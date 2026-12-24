@@ -280,6 +280,12 @@ test.describe( 'The editor in the admin app', () => {
 	} );
 
 	test( 'opens from a command', async ( { page, pageUtils } ) => {
+		// The palette can be ready before the app, and then loads the page of the editor.
+		await page.waitForFunction( () =>
+			Object.keys(
+				document.querySelector( '#wp-admin-app a[href]' )
+			).some( ( key ) => key.startsWith( '__react' ) )
+		);
 		await pageUtils.pressKeys( 'primary+k' );
 		await page.getByRole( 'combobox' ).fill( 'Add Post' );
 		await page.getByRole( 'option', { name: 'Add Post' } ).click();

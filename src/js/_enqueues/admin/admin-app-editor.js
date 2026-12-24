@@ -19,6 +19,7 @@
 	let isStarting = false;
 	let takesKeys = false;
 	let takesFocus = false;
+	let passesFocus = false;
 	let replayedPaste;
 	let titleCaret;
 	const heldInput = [];
@@ -249,6 +250,7 @@
 		const source = canvas?.contentDocument;
 		takesFocus = true;
 		if ( source && ( draft || point ) ) {
+			passesFocus = true;
 			canvas.focus();
 		}
 		if ( source ) {
@@ -317,12 +319,17 @@
 	 */
 	function holdKey( event ) {
 		const { ctrlKey, key, metaKey } = event;
-		if ( takesKeys || ctrlKey || metaKey ) {
+		const isLost = passesFocus && event.target === document.body;
+		if ( ( takesKeys && ! isLost ) || ctrlKey || metaKey ) {
 			return;
 		}
 		event.preventDefault();
 		event.stopImmediatePropagation();
 		heldInput.push( { key } );
+		if ( takesKeys ) {
+			takesKeys = false;
+			releaseInput();
+		}
 	}
 
 	/**
@@ -362,12 +369,57 @@
 	}
 
 	/**
+	 * Gives the focus to the canvas when this page has it instead. The app can only give it to
+	 * this page, which takes it away from the canvas, and nothing would get the keys then.
+	 *
+	 * @return {boolean} Whether that was necessary.
+	 */
+	function passFocus() {
+		const canvas = getCanvas();
+		if (
+			! passesFocus ||
+			! canvas ||
+			! [ canvas, document.body ].includes( document.activeElement ) ||
+			! document.hasFocus() ||
+			canvas.contentDocument.hasFocus()
+		) {
+			return false;
+		}
+		canvas.focus();
+		canvas.contentWindow.focus();
+		return true;
+	}
+	// After the browser moved the focus.
+	[ 'focus', 'focusout' ].forEach( ( type ) =>
+		window.addEventListener( type, () => setTimeout( passFocus ) )
+	);
+
+	/**
+	 * Writes a text where the caret is. A field can have the focus a moment before it has a
+	 * caret, and the browser writes nothing then.
+	 *
+	 * @param {Document} source The document with the content.
+	 * @param {string}   text   The text.
+	 */
+	async function write( source, text ) {
+		for ( let tries = 0; tries < 20; tries++ ) {
+			const before = source.activeElement.textContent;
+			source.execCommand( 'insertText', false, text );
+			if ( source.activeElement.textContent !== before ) {
+				return;
+			}
+			source.activeElement.focus();
+			await new Promise( ( resolve ) => window.requestAnimationFrame( resolve ) );
+		}
+	}
+
+	/**
 	 * Waits until the editor has shown a change, and knows where the caret is in it.
 	 */
 	async function waitForCaret() {
 		const isReady = () => {
 			const { clientId, attributeKey } = window.wp.data.select( 'core/block-editor' ).getSelectionStart();
-			return titleCaret ? placeTitleCaret() : ! clientId || attributeKey;
+			return ! passFocus() && ( titleCaret ? placeTitleCaret() : ! clientId || attributeKey );
 		};
 		// The keys wait too, also on a slow computer.
 		const end = Date.now() + 3000;
@@ -384,9 +436,11 @@
 		const source = getCanvas()?.contentDocument ?? document;
 		await waitForCaret();
 		while ( heldInput.length ) {
-			const { key, html, text = '', x, y } = heldInput.shift();
+			const { key, html, isInTitle, text = '', x, y } = heldInput.shift();
 			if ( x !== undefined ) {
 				placeCaret( source, x, y );
+			} else if ( isInTitle !== undefined ) {
+				focusField( isInTitle );
 			} else if ( 'Backspace' === key ) {
 				source.execCommand( 'delete' );
 			} else if ( 'Enter' === key ) {
@@ -396,7 +450,11 @@
 			} else if ( html !== undefined ) {
 				paste( source, text, html );
 			} else if ( text || 1 === key?.length ) {
-				source.execCommand( 'insertText', false, text || key );
+				let written = text || key;
+				while ( 1 === heldInput[ 0 ]?.key?.length ) {
+					written += heldInput.shift().key;
+				}
+				await write( source, written );
 			}
 			// Something can arrive while it waits.
 			await waitForCaret();
@@ -519,10 +577,9 @@
 			case 'rest':
 				heldInput.unshift( ...data.input );
 				releaseInput().then( function() {
-					if ( undefined !== data.isInTitle ) {
-						focusField( data.isInTitle );
-					}
 					focusDialog();
+					// The focus can still be on its way.
+					setTimeout( () => ( passesFocus = false ), 1000 );
 				} );
 				break;
 			case 'leave':
@@ -531,12 +588,12 @@
 				break;
 			case 'replace':
 				isOpen = false;
-				takesKeys = takesFocus = false;
+				takesKeys = takesFocus = passesFocus = false;
 				root.classList.add( 'is-admin-app-editor-replaced' );
 				break;
 			case 'close':
 				isOpen = false;
-				takesKeys = takesFocus = false;
+				takesKeys = takesFocus = passesFocus = false;
 				root.classList.remove( 'is-admin-app-editor-instant' );
 				root.classList.add( 'is-admin-app-editor-closed' );
 		}

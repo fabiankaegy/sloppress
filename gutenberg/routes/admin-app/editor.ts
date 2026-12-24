@@ -1,5 +1,5 @@
 import { __ } from '@wordpress/i18n';
-import { isSameWindow } from './admin-menu';
+import { getScreen, isSameWindow } from './admin-menu';
 import {
 	createCanvas,
 	rememberCanvasPlace,
@@ -150,7 +150,9 @@ export function getEditorPath( url: string ): string | undefined {
 		origin !== window.location.origin ||
 		Array.from( searchParams.keys() ).some( ( name ) =>
 			/nonce/i.test( name )
-		)
+		) ||
+		// The app has a screen of its own for it, such as the one of a file.
+		getScreen( pathname + search, page ) in page.screens
 	) {
 		return undefined;
 	}
@@ -381,18 +383,16 @@ function load( path: string ): Editor {
 		await canvas?.finishKey();
 		element.classList.remove( 'is-canvas' );
 		showStatus( element );
-		if (
-			frame.ownerDocument.activeElement === canvas?.frame &&
-			! canvas?.hasCaret()
-		) {
-			// With a caret, the editor does this itself.
+		if ( frame.ownerDocument.activeElement === canvas?.frame ) {
+			// Otherwise nothing gets the next key, because the canvas goes away.
 			frame.focus();
 		}
 		// It writes this first, and takes keys itself after that.
-		const { input = [], isInTitle } = canvas?.getRest() ?? {};
 		post( editor, 'rest', {
-			input: [ ...input, { text: takeEarlyKeys() } ],
-			isInTitle,
+			input: [
+				...( canvas?.getRest() ?? [] ),
+				{ text: takeEarlyKeys() },
+			],
 		} );
 		canvas?.frame.remove();
 		removePrevious( editor );
