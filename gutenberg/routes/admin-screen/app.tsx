@@ -4,6 +4,7 @@ import {
 	wp_admin_app_get_page_data,
 	wp_admin_app_get_screen_data,
 } from 'wordpress';
+import { AdminTheme } from '../admin-app/theme';
 import AdminPostList from '../admin-post-list/app';
 import { ContentScreen } from './content-screen';
 import { DashboardScreen } from './dashboard/dashboard-screen';
@@ -18,19 +19,25 @@ import { ThemesScreen } from './themes-screen';
  * from what their classic file prints.
  *
  * @param props
- * @param props.postType The post type, for the posts list.
- * @param props.page     The slug of a screen that only exists in the app.
- * @param props.screen   The name of the file, such as `users.php`.
+ * @param props.postType    The post type, for the posts list.
+ * @param props.page        The slug of a screen that only exists in the app.
+ * @param props.screen      The name of the file, such as `users.php`.
+ * @param props.colorScheme The admin color scheme, for only its colors. See `wp_admin_app_print_theme()`.
  */
 export default function AdminApp( {
 	postType,
 	page,
 	screen: file,
+	colorScheme,
 }: {
 	postType?: string;
 	page?: string;
 	screen?: string;
+	colorScheme?: string;
 } ) {
+	if ( colorScheme !== undefined ) {
+		return <AdminTheme colorScheme={ colorScheme } />;
+	}
 	if ( postType ) {
 		return <AdminPostList postType={ postType } />;
 	}

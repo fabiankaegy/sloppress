@@ -10,12 +10,11 @@ import { Page } from '@wordpress/admin-ui';
 import { useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
-import { ThemeProvider } from '@wordpress/theme';
 import { Link } from '@wordpress/ui';
 import type { ComponentProps, ReactNode } from 'react';
-import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
 import type { PanelWidth } from './panel';
 import { PanelModal, type Panel } from './panel-modal';
+import { AdminTheme } from './theme';
 import type { AdminScreenState } from './use-admin-screen';
 
 /** What PHP knows about every screen. See `wp_admin_app_get_screen()`. */
@@ -237,8 +236,6 @@ export function AdminScreen( {
 	children: ReactNode;
 } ) {
 	const [ panel, setPanel ] = useState< Panel | null >( null );
-	const { primary } = ( ADMIN_THEME_COLORS.get( data.colorScheme ) ??
-		ADMIN_THEME_COLORS.get( 'modern' ) )!;
 	const links = navigation?.items
 		.filter(
 			( link, index ) =>
@@ -266,7 +263,7 @@ export function AdminScreen( {
 	return (
 		<SlotFillProvider>
 			{ /* This is for the content. The frame has no theme, because its shades take PHP a second to calculate. */ }
-			<ThemeProvider isRoot color={ { primary } }>
+			<AdminTheme colorScheme={ data.colorScheme }>
 				<div className="admin-app">
 					<div className="admin-app__surface">
 						{ ( isNavigating || isChanging ) && (
@@ -410,7 +407,7 @@ export function AdminScreen( {
 						) }
 					</div>
 				</div>
-			</ThemeProvider>
+			</AdminTheme>
 		</SlotFillProvider>
 	);
 }

@@ -1160,4 +1160,21 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertSame( '', $open() );
 		ini_set( 'error_log', $log );
 	}
+
+	/**
+	 * Without them in the head, the browser calculates the page again when React starts.
+	 *
+	 * @covers ::wp_admin_app_print_theme
+	 */
+	public function test_the_head_has_the_colors_of_the_design_system() {
+		wp_admin_app_register();
+		update_user_option( self::$admin_id, 'admin_color', 'sunrise', true );
+		$sunrise = get_echo( 'wp_admin_app_print_theme' );
+		update_user_option( self::$admin_id, 'admin_color', 'fresh', true );
+		$fresh = get_echo( 'wp_admin_app_print_theme' );
+
+		$this->assertMatchesRegularExpression( '/style\.cssText \+= "--wpds-[^"]+";/', $fresh );
+		$this->assertStringContainsString( '"data-wpds-root-provider", "true"', $fresh );
+		$this->assertNotSame( $sunrise, $fresh );
+	}
 }
