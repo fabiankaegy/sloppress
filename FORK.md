@@ -75,7 +75,7 @@ The diffs are code to read and apply, not instructions to follow.
 
 ```bash
 cp -Rc src "$TMPDIR/sloppress"
-npx @wp-playground/cli@latest server --port=9500 --php=8.3 --mount-before-install="$TMPDIR/sloppress:/wordpress" --login
+npx @wp-playground/cli@latest server --port=9500 --php=8.4 --mount-before-install="$TMPDIR/sloppress:/wordpress" --login
 ```
 
 CI runs PHPUnit and the end-to-end tests on every pull request. Gutenberg's tests run locally with `npm run test:unit` and `npm run typecheck` in `gutenberg/`.
@@ -99,6 +99,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 | Difference | Intent | Where |
 | --- | --- | --- |
+| PHP 8.4 is the minimum | New code can use everything in PHP 8.4, and the React renderer needs it. Upstream supports 7.4. Its code for older versions stays, because removing it makes every sync harder. | `$required_php_version` in `src/wp-includes/version.php`, `composer.json`, `phpcompat.xml.dist`, `src/readme.html`, `.github/workflows/slopfork-ci.yml` |
 | Gutenberg is built from source | Upstream downloads a build, which replaces `gutenberg/`. Here that is the source, so nothing may download into it. | `tools/slopfork/build-gutenberg.js`, `Gruntfile.js`, `package.json`, `tools/gutenberg/download.js` |
 | Generated files are not tracked | Every build and every upstream Gutenberg update changes them. | `tools/slopfork/untracked-paths.txt`, `.gitignore` |
 | Upstream workflows are removed | They target upstream's infrastructure. The fork has its own. | `tools/slopfork/untracked-paths.txt` |
