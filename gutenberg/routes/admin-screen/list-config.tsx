@@ -2,6 +2,7 @@ import type { Action, Field, View } from '@wordpress/dataviews';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
 	check,
+	cloud,
 	comment,
 	external,
 	pencil,
@@ -17,6 +18,12 @@ import {
 	CommentReplyModal,
 	getReplyHeader,
 } from './screens/comments';
+import {
+	deletePlugins,
+	getPluginFields,
+	preparePlugins,
+	updatePlugins,
+} from './screens/extensions';
 import styles from './style.module.css';
 import type { AdminScreen } from './types';
 
@@ -31,7 +38,12 @@ export interface ListConfig {
 	/** What the fields of columns do differently, keyed by column. */
 	fields?: Record< string, Partial< Field< Row > > >;
 	/** Fields that are not columns. */
-	getExtraFields?: ( table: ListTable ) => Field< Row >[];
+	getExtraFields?: (
+		table: ListTable,
+		screen: AdminScreen
+	) => Field< Row >[];
+	/** Which of these show from the start, before the columns. */
+	extraColumns?: string[];
 	/** Short names for the filters, keyed by query argument. */
 	filterLabels?: Record< string, string >;
 	/** Actions that need more than the link of the classic list. */
@@ -40,7 +52,7 @@ export interface ListConfig {
 		screen: AdminScreen
 	) => Action< Row >[];
 	/** Adds to the rows what is elsewhere on the screen. */
-	prepare?: ( table: ListTable ) => void;
+	prepare?: ( table: ListTable, screen: AdminScreen ) => void;
 }
 
 const VIEW = { icon: external };
@@ -90,18 +102,24 @@ const users: ListConfig = {
 	view: { mediaField: 'avatar' },
 	merged: [ 'name' ],
 	fields: { username: { label: __( 'Name' ), render: UserName } },
-	getExtraFields: () => [
-		{
-			id: 'avatar',
-			label: __( 'Avatar' ),
-			enableSorting: false,
-			filterBy: false,
-			render: ( { item } ) => {
-				const image = getImage( item, 'username' );
-				return image ? <img src={ image.src } alt="" /> : null;
-			},
-		},
-	],
+	getExtraFields: ( { rows } ) =>
+		// Avatars can be off.
+		rows.some( ( row ) => getImage( row, 'username' ) )
+			? [
+					{
+						id: 'avatar',
+						label: __( 'Avatar' ),
+						enableSorting: false,
+						filterBy: false,
+						render: ( { item } ) => {
+							const image = getImage( item, 'username' );
+							return image ? (
+								<img src={ image.src } alt="" />
+							) : null;
+						},
+					},
+				]
+			: [],
 	getExtraActions: getRoleAction,
 };
 
@@ -197,6 +215,7 @@ const comments: ListConfig = {
 			),
 		},
 	],
+	extraColumns: [ 'status' ],
 	getExtraFields: () => [
 		{
 			id: 'status',
@@ -227,10 +246,72 @@ const links: ListConfig = {
 	},
 };
 
+const pluginList: ListConfig = {
+	actions: {
+		known: {
+			// The switch in front of the name does both.
+			activate: { hasListeners: true },
+			deactivate: { hasListeners: true },
+			'network-activate': { hasListeners: true },
+			'network-deactivate': { hasListeners: true },
+			resume: {},
+			update: {
+				label: __( 'Update' ),
+				icon: cloud,
+				isPrimary: true,
+				run: updatePlugins,
+			},
+			delete: {
+				icon: trash,
+				confirm: ( items ) =>
+					items.length === 1
+						? sprintf(
+								/* translators: %s: The name of a plugin. */
+								__(
+									'You are about to delete %s and its data. This cannot be undone.'
+								),
+								getText(
+									items[ 0 ].cells.name?.querySelector(
+										'strong'
+									)
+								)
+							)
+						: sprintf(
+								/* translators: %d: Number of plugins. */
+								_n(
+									'You are about to delete %d plugin and its data. This cannot be undone.',
+									'You are about to delete %d plugins and their data. This cannot be undone.',
+									items.length
+								),
+								items.length
+							),
+				run: deletePlugins,
+			},
+			'enable-auto-update': {},
+			'disable-auto-update': {},
+		},
+		bulkNames: {
+			'activate-selected': 'activate',
+			'deactivate-selected': 'deactivate',
+			'network-activate-selected': 'network-activate',
+			'network-deactivate-selected': 'network-deactivate',
+			'update-selected': 'update',
+			'delete-selected': 'delete',
+			'enable-auto-update-selected': 'enable-auto-update',
+			'disable-auto-update-selected': 'disable-auto-update',
+		},
+	},
+	view: { mediaField: 'state', descriptionField: 'description' },
+	extraColumns: [ 'version', 'author' ],
+	getExtraFields: getPluginFields,
+	prepare: preparePlugins,
+};
+
 const configs: Record< string, ListConfig > = {
 	'edit-comments.php': comments,
 	'edit-tags.php': terms,
 	'link-manager.php': links,
+	'plugins.php': pluginList,
 	'users.php': users,
 };
 

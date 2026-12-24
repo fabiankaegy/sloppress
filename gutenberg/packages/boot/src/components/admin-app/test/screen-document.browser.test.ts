@@ -173,6 +173,20 @@ wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/b":{"body":1}} ) );
 		document.getElementById( 'theme-js-after' )?.remove();
 	} );
 
+	it( 'runs a new inline script of a list that can show again only once', async () => {
+		( window as any ).testCalls = [];
+		rememberInlineScripts();
+		const footer = `<script>testCalls.push( document.title + "asks" );</script>`;
+		const open = () => {
+			const source = parse( { footer, data: { file: 'users.php' } } );
+			return addAssets( source, readScreen( source )!.content, true );
+		};
+
+		expect( await open() ).toBe( true );
+		expect( await open() ).toBe( true );
+		expect( ( window as any ).testCalls ).toHaveLength( 1 );
+	} );
+
 	it( 'reports the file of a plugin that would run twice', async () => {
 		const footer = `<script id="${ id }-js" src="data:text/javascript,"></script>`;
 		const open = () => {
@@ -182,6 +196,27 @@ wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/b":{"body":1}} ) );
 
 		expect( await open() ).toBe( true );
 		expect( await open() ).toBe( false );
+	} );
+
+	it( 'reports the modules of plugins that only work on a new page', async () => {
+		const module = ( name: string ) =>
+			`<script type="module" id="${ id }-${ name }-js" src="data:text/javascript,"></script>`;
+		const extra = `<script id="${ id }-b-js-extra">var testData = {};</script>`;
+		const open = ( footer: string, file: string ) => {
+			const source = parse( { footer, data: { file } } );
+			const screen = readScreen( source )!;
+			rememberScripts( screen, file );
+			return addAssets( source, screen.content );
+		};
+
+		expect( await open( module( 'a' ), '/index.php' ) ).toBe( true );
+		// It would not run again.
+		expect( await open( module( 'a' ), '/index.php' ) ).toBe( false );
+		expect( await open( module( 'c' ), '/tools.php' ) ).toBe( true );
+		// It has data, and can share code with the ones that ran already.
+		expect( await open( extra + module( 'b' ), '/users.php' ) ).toBe(
+			false
+		);
 	} );
 
 	it( 'shows the screen with its own styles, classes and elements', async () => {

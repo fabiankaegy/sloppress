@@ -34,6 +34,39 @@ export interface FormLayout {
 	fields?: Record< string, FieldLayout >;
 }
 
+/** A plugin of the list. See `wp_admin_app_get_plugin_items()` in core. */
+export interface PluginData {
+	version?: string;
+	author?: string;
+	authorUrl?: string;
+	icon?: string;
+}
+
+/** An installed theme. See `wp_admin_app_get_theme_items()` in core. */
+export interface ThemeData {
+	id: string;
+	name: string;
+	description: string;
+	version: string;
+	author: string;
+	authorUrl: string;
+	tags: string;
+	screenshot: string;
+	/** The name of the theme that this one is a child of. */
+	parent: string;
+	isActive: boolean;
+	isAutoUpdated: boolean;
+	/** The version that it can be updated to. */
+	newVersion: string;
+	canUpdate: boolean;
+	/** Why the theme or its update does not work here. */
+	problem: string;
+	/** The URLs of what the user can do. */
+	actions: Partial<
+		Record< 'activate' | 'customize' | 'delete' | 'autoupdate', string >
+	>;
+}
+
 /** What `wp_admin_app_print_screen_data()` prints. */
 export interface ScreenData {
 	/** The name of the file, such as `users.php`. */
@@ -42,6 +75,8 @@ export interface ScreenData {
 	classicUrl: string;
 	/** An empty array for a form without a layout. */
 	form: FormLayout | [];
+	/** What the markup does not say about the items of a list, keyed by item. */
+	items?: Record< string, unknown >;
 }
 
 /** A screen that the server renders. The shell of the app loads it. */

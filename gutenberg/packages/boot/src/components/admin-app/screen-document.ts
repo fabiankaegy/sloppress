@@ -275,7 +275,7 @@ function getShape( script: HTMLScriptElement ) {
  * All others are libraries, or handle the events of elements that come later.
  */
 const CONTENT_SCRIPTS =
-	/^(accordion|admin-comments|admin-widgets|application-passwords|auth-app|comment|dashboard|image-edit|link|media-gallery|nav-menu|plugin-install|plupload-handlers|privacy-tools|site-health|site-icon|tags-box|theme|user-profile|user-suggest|xfn)-js(-extra|-before|-after)?$/;
+	/^(accordion|admin-comments|admin-widgets|application-passwords|auth-app|comment|dashboard|image-edit|link|media-gallery|nav-menu|plugin-install|plupload-handlers|privacy-tools|site-health|site-icon|tags-box|theme|updates|user-profile|user-suggest|xfn)-js(-extra|-before|-after)?$/;
 
 /** The files of the admin that opened so far, such as `/export.php`. */
 const openedFiles = new Set< string >();
@@ -487,18 +487,90 @@ let lastStyle: Element | undefined;
 /** The IDs of all stylesheets of the server that are on the page. */
 const styleIds = new Set< string >();
 
+const getFolder = ( { src }: HTMLScriptElement ) =>
+	src.slice( 0, src.lastIndexOf( '/' ) );
+
+/**
+ * Checks whether a script file needs a new page to run again. The ones of plugins
+ * may not expect to run twice on a page, and a module can not.
+ *
+ * @param script A script that is on the page.
+ * @return Whether it has to run again, but can not.
+ */
+function needsNewPage( script: HTMLScriptElement ) {
+	return (
+		! isCoreFile( script ) &&
+		// Nothing tells yet which scripts all screens have when this is the first.
+		( openedFiles.size === 1 || isContentScript( script ) )
+	);
+}
+
+/**
+ * Checks whether the scripts of plugins work with a new version of a screen that
+ * the page shows.
+ *
+ * @param screen The document of the screen.
+ * @return Whether they do.
+ */
+export function canUpdateContent( screen: ScreenDocument ) {
+	return ! Array.from(
+		document.querySelectorAll< HTMLScriptElement >( 'script[id][src]' )
+	).some(
+		( script ) => screen.scripts.has( script.id ) && needsNewPage( script )
+	);
+}
+
+/**
+ * Checks whether the script files of plugins work on the page.
+ *
+ * @param source   The document of a screen.
+ * @param canReuse Whether scripts that ran for the screen before work without
+ *                 running again.
+ * @return Whether none of them needs a page load.
+ */
+function canRunFiles( source: Document, canReuse: boolean ) {
+	const folders = Array.from(
+		document.querySelectorAll< HTMLScriptElement >(
+			'script[type="module"][src]'
+		),
+		getFolder
+	);
+	return Array.from(
+		source.querySelectorAll< HTMLScriptElement >( 'script[id][src]' )
+	).every( ( script ) => {
+		if ( isCoreFile( script ) ) {
+			return true;
+		}
+		if ( document.getElementById( script.id ) ) {
+			return canReuse || ! needsNewPage( script );
+		}
+		// It has new data, but can share code with a module that ran without it.
+		return (
+			script.type !== 'module' ||
+			! source.getElementById( `${ script.id }-extra` ) ||
+			! folders.includes( getFolder( script ) )
+		);
+	} );
+}
+
 /**
  * Adds the styles and scripts of a screen that the page does not have, in their
  * order, and waits for them. The current screen stays as it is.
  *
- * @param source  The document of the screen.
- * @param content The markup of the screen, when its scripts work with it.
+ * @param source   The document of the screen.
+ * @param content  The markup of the screen, when its scripts work with it.
+ * @param canReuse Whether scripts that ran for the screen before work without
+ *                 running again.
  * @return Whether the scripts work on this page.
  */
 export async function addAssets(
 	source: Document,
-	content?: HTMLElement
+	content?: HTMLElement,
+	canReuse = ! content
 ): Promise< boolean > {
+	if ( ! canRunFiles( source, canReuse ) ) {
+		return false;
+	}
 	lastStyle ??= Array.from( document.head.querySelectorAll( STYLES ) ).pop();
 	await Promise.all(
 		Array.from( source.querySelectorAll( STYLES ), ( style ) => {
@@ -531,7 +603,16 @@ export async function addAssets(
 		script.matches(
 			'[type="module"], [type="importmap"], [type="speculationrules"]'
 		);
+	// One that the page never ran, such as from a plugin that was just turned on.
+	const isNewInline = ( script: HTMLScriptElement ) =>
+		! script.id &&
+		isCode( script ) &&
+		! PREFETCH_SCRIPT.test( script.textContent ?? '' ) &&
+		! knownShapes?.has( getShape( script ) );
 	const run = ( script: HTMLScriptElement, parent: HTMLElement ) => {
+		if ( ! script.id && ! script.src ) {
+			knownShapes?.add( getShape( script ) );
+		}
 		const copy = copyElement( script ) as HTMLScriptElement;
 		contentScripts.add( copy );
 		return insert(
@@ -546,22 +627,26 @@ export async function addAssets(
 			continue;
 		}
 		const isAgain =
-			!! content && isCode( script ) && isContentScript( script );
+			! canReuse && isCode( script ) && isContentScript( script );
 		const current = script.id && document.getElementById( script.id );
-		if ( current && isAgain && script.src && ! isCoreFile( script ) ) {
-			// It may not expect to run twice on a page.
-			return false;
-		}
 		if ( current && ( isAgain || isChangedData( script, current ) ) ) {
 			current.remove();
 			await run( script, document.body );
-		} else if ( ! current && ( script.id || isAgain ) ) {
+		} else if (
+			! current &&
+			( script.id || isAgain || isNewInline( script ) )
+		) {
 			await run( script, document.body );
 		}
 	}
 	// These run in their place, because some look for what is around them.
 	for ( const script of content?.querySelectorAll( 'script' ) ?? [] ) {
-		if ( isCode( script ) && ! isOther( script ) && script.parentElement ) {
+		if (
+			isCode( script ) &&
+			! isOther( script ) &&
+			script.parentElement &&
+			( ! canReuse || isNewInline( script ) )
+		) {
 			await run( script, script.parentElement );
 			script.remove();
 		}

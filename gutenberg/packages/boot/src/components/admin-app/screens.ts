@@ -2,6 +2,7 @@ import apiFetch from '@wordpress/api-fetch';
 import { getScreen } from './admin-menu';
 import {
 	addAssets,
+	canUpdateContent,
 	findUnknownScript,
 	getPreloads,
 	parseScreen,
@@ -168,9 +169,13 @@ function keepScreen( screen: Screen ) {
  */
 function isReusable( screen: ScreenDocument ) {
 	const { content } = screen;
-	const list = content?.querySelector( '.wp-list-table' );
+	const list = content?.querySelector( 'table.wp-list-table' );
 	return (
-		! content || ( !! list && ! list.closest( 'form:has(.form-table)' ) )
+		! content ||
+		( !! list &&
+			// Plugins listen to their own links there, to ask before they are off.
+			! list.matches( '.plugins' ) &&
+			! list.closest( 'form:has(.form-table)' ) )
 	);
 }
 
@@ -180,10 +185,7 @@ function getAssets( screen: Screen ) {
 	}
 	placeContent( screen );
 	rememberScripts( screen, getFile( screen.name ) );
-	return addAssets(
-		screen.document,
-		isReusable( screen ) ? undefined : screen.content
-	);
+	return addAssets( screen.document, screen.content, isReusable( screen ) );
 }
 
 function isFresh( { time }: Request ) {
@@ -360,12 +362,49 @@ export function connectApp( newApp: App ) {
 /** The screen that answers the last request of `submit()`. */
 let submitted: Screen | undefined;
 
+/**
+ * Sends a form like the browser does, so the answer is a new page.
+ *
+ * @param url  The URL.
+ * @param data The values.
+ * @return Never resolves, because the page goes.
+ */
+async function submitPage( url: string, data: FormData ) {
+	const form = document.createElement( 'form' );
+	form.method = 'post';
+	form.action = url;
+	form.hidden = true;
+	data.forEach( ( value, name ) => {
+		// A form with files is a page load from the start.
+		if ( typeof value !== 'string' ) {
+			return;
+		}
+		const input = document.createElement( 'textarea' );
+		input.name = name;
+		input.value = value;
+		form.append( input );
+	} );
+	document.body.append( form );
+	// The screen first shows that it is busy, and does not ask before it goes.
+	await new Promise( ( resolve ) => setTimeout( resolve ) );
+	// An element of the form can have the name `submit`.
+	HTMLFormElement.prototype.submit.call( form );
+	return new Promise< never >( () => {} );
+}
+
 async function submit(
 	url: string,
 	init: RequestInit = {}
 ): Promise< HTMLElement > {
 	if ( ! settings || ! currentScreen ) {
 		throw new Error( 'The app does not show a screen.' );
+	}
+	if (
+		init.body instanceof FormData &&
+		! isReusable( currentScreen ) &&
+		! canUpdateContent( currentScreen )
+	) {
+		return submitPage( url, init.body );
 	}
 	const response = await window.fetch( url, {
 		credentials: 'same-origin',
