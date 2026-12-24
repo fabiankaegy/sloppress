@@ -16,6 +16,21 @@ const paragraph = ( text ) =>
 const long =
 	'The harbour wakes up long before the town does and the first boats come back at five.';
 
+let reviewLock;
+
+/**
+ * Adds the example plugin once. Plugins stay until the next run, and a second copy would log an
+ * error in every later test.
+ *
+ * @param {Object} muPlugin The fixture that writes plugins.
+ */
+async function addReviewLock( muPlugin ) {
+	reviewLock ??= await muPlugin.write(
+		'review-lock.php',
+		await asset( 'review-lock.php' )
+	);
+}
+
 /**
  * Checks that a pin is next to the top of its block.
  *
@@ -123,10 +138,7 @@ test.describe( 'Marks in the canvas', () => {
 		pageUtils,
 		requestUtils,
 	} ) => {
-		await muPlugin.write(
-			'review-lock.php',
-			await asset( 'review-lock.php' )
-		);
+		await addReviewLock( muPlugin );
 		const { id } = await requestUtils.createPost( {
 			title: 'Harbour',
 			status: 'draft',
@@ -210,10 +222,7 @@ test.describe( 'Marks in the canvas', () => {
 		pageUtils,
 		requestUtils,
 	} ) => {
-		await muPlugin.write(
-			'review-lock.php',
-			await asset( 'review-lock.php' )
-		);
+		await addReviewLock( muPlugin );
 		const content = paragraph( 'First.' ) + paragraph( 'Second.' );
 		const { id } = await requestUtils.createPost( {
 			title: 'Harbour',
