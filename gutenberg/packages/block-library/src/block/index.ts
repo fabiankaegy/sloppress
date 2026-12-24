@@ -2,10 +2,12 @@ import { symbol as icon } from '@wordpress/icons';
 import { store as coreStore } from '@wordpress/core-data';
 import { select } from '@wordpress/data';
 import { decodeEntities } from '@wordpress/html-entities';
+import { __, sprintf } from '@wordpress/i18n';
 import initBlock from '../utils/init-block';
 import type { BlockModule } from '../utils/types';
 import blockJson from './block.json';
 import edit from './edit';
+import save from './save';
 import deprecated from './deprecated';
 import type { BlockAttributes } from './types';
 
@@ -17,8 +19,9 @@ export { metadata, name };
 export const settings: BlockModule< BlockAttributes >[ 'settings' ] = {
 	deprecated,
 	edit,
+	save,
 	icon,
-	label: ( { ref } ) => {
+	label: ( { ref }, { context } ) => {
 		if ( ! ref ) {
 			return;
 		}
@@ -41,7 +44,13 @@ export const settings: BlockModule< BlockAttributes >[ 'settings' ] = {
 			return;
 		}
 
-		return decodeEntities( title );
+		return context === 'appender'
+			? sprintf(
+					/* translators: %s: Title of the pattern to add. */
+					__( 'Add %s' ),
+					decodeEntities( title )
+				)
+			: decodeEntities( title );
 	},
 };
 

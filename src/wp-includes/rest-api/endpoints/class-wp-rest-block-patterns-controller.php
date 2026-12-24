@@ -164,7 +164,8 @@ class WP_REST_Block_Patterns_Controller extends WP_REST_Controller {
 	public function prepare_item_for_response( $item, $request ) {
 		// Inserting a synced pattern creates an instance of it.
 		if ( ! empty( $item['synced'] ) ) {
-			$item['content'] = wp_get_synced_pattern_instance( $item['name'] );
+			$item['content']      = wp_get_synced_pattern_instance( $item['name'] );
+			$item['categories'][] = 'components';
 		}
 
 		// Resolve pattern blocks so they don't need to be resolved client-side

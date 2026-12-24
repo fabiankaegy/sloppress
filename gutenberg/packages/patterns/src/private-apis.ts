@@ -13,6 +13,8 @@ import {
 	CreateTemplatePartModalContents,
 } from './components/create-template-part-modal';
 import { isOverridableBlock } from './api';
+import { applyChanges } from './api/pattern-options';
+import { getPatternRecord, getRecordBlocks } from './api/pattern-record';
 import RenamePatternModal from './components/rename-pattern-modal';
 import PatternsMenuItems from './components';
 import RenamePatternCategoryModal from './components/rename-pattern-category-modal';
@@ -41,6 +43,9 @@ lock( privateApis, {
 	PatternsMenuItems,
 	RenamePatternCategoryModal,
 	PatternOverridesControls,
+	applyChanges,
+	getPatternRecord,
+	getRecordBlocks,
 	ResetOverridesControl,
 	useAddPatternCategory,
 	PATTERN_TYPES,
