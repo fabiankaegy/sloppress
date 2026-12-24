@@ -142,3 +142,9 @@ One command makes a block that works, and changes show up in the open editor. `t
 - **`blocks.js`** compares components with their `block.json`, and writes types for TypeScript. `types/` has the types of what components import.
 - **Errors:** A block with an error does not take the page with it. Developers see the reason in its place.
 - **Tests:** `npm run test:react-build`, and `tests/e2e/specs/react-server.test.js`.
+
+### Blocks of WordPress as components
+
+`tests/react/demo/src/core/` has eleven blocks of WordPress as single components, to find out what primitives need. They are only a demo, and do not replace the originals.
+
+- **No JavaScript that a page does not need:** `tests/e2e/specs/react-server.test.js` proves that a page with static blocks loads no React at all.
