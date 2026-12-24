@@ -137,7 +137,7 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 	public function test_reads_attributes_like_the_editor( string $content, array $expected ) {
 		$block  = parse_blocks( $content )[0];
 		$schema = array_filter( WP_Block_Type_Registry::get_instance()->get_registered( $block['blockName'] )->attributes, static fn ( $attribute ) => isset( $attribute['source'] ) );
-		$actual = WordPress\React\Html::attributes( $block['innerHTML'], $schema, static fn ( $html ) => $html );
+		$actual = WordPress\React\Html::attributes( WordPress\React\Blocks::saved_html( $block ), $schema, static fn ( $html ) => $html );
 
 		// The editor removes spaces that have no effect.
 		$clean = static function ( $value ) use ( &$clean ) {
@@ -162,6 +162,14 @@ class Tests_React_Blocks extends WP_UnitTestCase {
 			}
 		}
 		return $data;
+	}
+
+	public function test_reads_raw_attributes_without_changes() {
+		$read = static fn ( $content ) => WordPress\React\Html::attributes( WordPress\React\Blocks::saved_html( parse_blocks( $content )[0] ), array( 'raw' => array( 'source' => 'raw' ) ), static fn ( $html ) => $html )['raw'];
+		$this->assertSame( '<br/><P>A & b', $read( '<!-- wp:html --><br/><P>A & b<!-- /wp:html -->' ) );
+
+		$slot = '<!-- wp:slot {"name":"Cards"} --><!-- wp:paragraph --><p>Two</p><!-- /wp:paragraph --><!-- /wp:slot -->';
+		$this->assertSame( $slot, $read( "<!-- wp:block {\"ref\":1} -->$slot<!-- /wp:block -->" ), 'The blocks in a synced pattern are the source of an attribute.' );
 	}
 
 	public function test_component_gets_what_it_needs() {

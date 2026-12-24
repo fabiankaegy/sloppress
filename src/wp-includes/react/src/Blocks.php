@@ -401,6 +401,16 @@ final class Blocks {
 		return $block->render();
 	}
 
+	/**
+	 * Returns the HTML that has attributes of a block, without its inner blocks.
+	 *
+	 * Those of a synced pattern come from the pattern. Blocks in the content are the source of an attribute instead.
+	 */
+	public static function saved_html( array $parsed_block ): string {
+		$inner_blocks = $parsed_block['innerBlocks'] ?? array();
+		return 'core/block' === $parsed_block['blockName'] && $inner_blocks ? serialize_blocks( $inner_blocks ) : $parsed_block['innerHTML'] ?? '';
+	}
+
 	/** Adds the attributes that are only in the HTML of the block. */
 	private static function attributes( \WP_Block $block, array $attributes ): array {
 		$all    = $block->block_type->attributes ?? array();
@@ -417,7 +427,7 @@ final class Blocks {
 				unset( $schema[ $name ] );
 			}
 		}
-		$attributes = Html::attributes( $block->parsed_block['innerHTML'] ?? '', $schema, self::text( ... ) ) + $attributes;
+		$attributes = Html::attributes( self::saved_html( $block->parsed_block ), $schema, self::text( ... ) ) + $attributes;
 		foreach ( $attributes as $name => $value ) {
 			// PHP does not know whether an empty array was an object.
 			if ( array() === $value && 'object' === ( $all[ $name ]['type'] ?? null ) ) {
