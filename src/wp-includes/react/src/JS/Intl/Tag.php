@@ -163,10 +163,9 @@ final class Tag {
 	/** Replaces parts that have a new name. */
 	private function canonicalize(): void {
 		sort( $this->variants, SORT_STRING );
-		$aliases = Data::table( 'metadata', 'alias' ) ?? array();
 		foreach ( $this->variants as $variant ) {
 			foreach ( array( "{$this->language}_$variant", "und_$variant" ) as $name ) {
-				$new = $aliases['language'][ $name ]['replacement'] ?? null;
+				$new = self::alias( 'language', $name );
 				if ( null !== $new && ( 'und' !== substr( $name, 0, 3 ) || $variant !== $new ) ) {
 					$this->variants = array_values( array_diff( $this->variants, array( $variant ) ) );
 					$this->replace( $new );
@@ -178,25 +177,30 @@ final class Tag {
 			$this->variants = array( ...array_diff( $this->variants, array( 'hepburn', 'heploc' ) ), 'alalc97' );
 		}
 		foreach ( $this->variants as $index => $variant ) {
-			$this->variants[ $index ] = $aliases['variant'][ $variant ]['replacement'] ?? $variant;
+			$this->variants[ $index ] = self::alias( 'variant', $variant ) ?? $variant;
 		}
 		$this->variants = array_values( array_unique( $this->variants ) );
 		sort( $this->variants, SORT_STRING );
 
-		$name = "{$this->language}_{$this->region}";
-		if ( isset( $aliases['language'][ $name ] ) ) {
+		$new = self::alias( 'language', "{$this->language}_{$this->region}" );
+		if ( null !== $new ) {
 			$this->region = '';
-			$this->replace( $aliases['language'][ $name ]['replacement'] );
-		} elseif ( isset( $aliases['language'][ $this->language ] ) ) {
-			$this->replace( $aliases['language'][ $this->language ]['replacement'] );
+			$this->replace( $new );
+		} else {
+			$this->replace( self::alias( 'language', $this->language ) ?? $this->language );
 		}
-		$this->script = $aliases['script'][ $this->script ]['replacement'] ?? $this->script;
-		$regions      = explode( ' ', $aliases['territory'][ $this->region ]['replacement'] ?? $this->region );
+		$this->script = self::alias( 'script', $this->script ) ?? $this->script;
+		$regions      = explode( ' ', self::alias( 'territory', $this->region ) ?? $this->region );
 		if ( count( $regions ) > 1 ) {
 			$likely  = self::likely( $this->language, $this->script, '' )[2];
 			$regions = in_array( $likely, $regions, true ) ? array( $likely ) : $regions;
 		}
 		$this->region = $regions[0];
+	}
+
+	/** Returns what replaces an old name. */
+	private static function alias( string $type, string $name ): ?string {
+		return '' === $name ? null : Data::table( 'metadata', 'alias', $type, $name, 'replacement' );
 	}
 
 	private function replace( string $replacement ): void {
