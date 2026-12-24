@@ -41,7 +41,11 @@ interface OptionControlProps {
 // More choices than this do not fit next to each other in the sidebar.
 const MAX_SEGMENTS = 3;
 
-function OptionControl( { option, value, onChange }: OptionControlProps ) {
+export function OptionControl( {
+	option,
+	value,
+	onChange,
+}: OptionControlProps ) {
 	const { label, choices, isColor } = option;
 	const palettes = useSettings(
 		'color.palette.custom',

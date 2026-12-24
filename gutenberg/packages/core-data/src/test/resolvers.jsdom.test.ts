@@ -3,6 +3,7 @@ import triggerFetch from '@wordpress/api-fetch';
 import type { Mock } from 'vitest';
 import { getEntitySyncManager } from '../entity-sync';
 import {
+	getBlockPatterns,
 	getEntityRecord,
 	getEntityRecords,
 	getEmbedPreview,
@@ -1208,6 +1209,64 @@ describe( 'getCurrentUser', () => {
 		expect( dispatch.receiveCurrentUser ).toHaveBeenCalledWith(
 			SUCCESSFUL_RESPONSE
 		);
+	} );
+} );
+
+describe( 'getBlockPatterns', () => {
+	it( 'stores what synced patterns show, unless it is already there', async () => {
+		const plain = { name: 'theme/plain', title: 'Plain', content: 'Plain' };
+		const card = {
+			name: 'theme/card',
+			title: 'Card',
+			content: '<!-- wp:block {"ref":"theme/card"} /-->',
+			synced_content: 'Card',
+		};
+		apiFetchMock.mockResolvedValue( [
+			plain,
+			card,
+			{ ...card, name: 'theme/known' },
+		] );
+		const dispatch = Object.assign( vi.fn(), {
+			receiveEntityRecords: vi.fn(),
+			finishResolution: vi.fn(),
+		} );
+
+		await getBlockPatterns()(
+			thunkArgs( {
+				dispatch,
+				registry: { batch: ( callback: () => void ) => callback() },
+				select: {
+					hasEntityRecord: (
+						_kind: string,
+						_name: string,
+						key: string
+					) => key === 'theme/known',
+				},
+			} )
+		);
+
+		const query = { context: 'view' };
+		expect( dispatch.receiveEntityRecords.mock.calls ).toEqual( [
+			[
+				'postType',
+				'wp_block',
+				{
+					id: 'theme/card',
+					slug: 'theme/card',
+					title: { raw: 'Card', rendered: 'Card' },
+					content: { raw: 'Card' },
+				},
+				query,
+			],
+		] );
+		expect( dispatch.finishResolution ).toHaveBeenCalledWith(
+			'getEntityRecord',
+			[ 'postType', 'wp_block', 'theme/card', query ]
+		);
+		expect( dispatch ).toHaveBeenCalledWith( {
+			type: 'RECEIVE_BLOCK_PATTERNS',
+			patterns: expect.arrayContaining( [ plain ] ),
+		} );
 	} );
 } );
 

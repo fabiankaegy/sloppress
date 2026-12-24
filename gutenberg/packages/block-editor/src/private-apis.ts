@@ -45,6 +45,8 @@ import {
 	userPatternCategoriesSelectKey,
 	globalStylesDataKey,
 	globalStylesLinksDataKey,
+	patternPreferencesKey,
+	patternOptionsKey,
 	sectionRootClientIdKey,
 	mediaEditKey,
 	getMediaSelectKey,
@@ -164,4 +166,6 @@ lock( privateApis, {
 	isElementVisible,
 	getPopulatedCategories,
 	searchItems,
+	patternPreferencesKey,
+	patternOptionsKey,
 } );

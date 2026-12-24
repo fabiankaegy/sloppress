@@ -12,6 +12,8 @@ export interface BlockPreviewProps {
 	viewportWidth?: number;
 	/** Minimum height of the preview iframe. */
 	minHeight?: number;
+	/** The content is cut off below this, in pixels of the viewport. */
+	maxHeight?: number;
 	/** Styles added to the preview iframe. */
 	additionalStyles?: EditorStylesStyle[];
 	/** @deprecated Use `minHeight` instead. */
@@ -25,6 +27,8 @@ export interface AutoBlockPreviewProps {
 	viewportWidth?: number;
 	/** Minimum height of the preview iframe. */
 	minHeight?: number;
+	/** The content is cut off below this, in pixels of the viewport. */
+	maxHeight?: number;
 	/** Styles added to the preview iframe. */
 	additionalStyles?: EditorStylesStyle[];
 }
