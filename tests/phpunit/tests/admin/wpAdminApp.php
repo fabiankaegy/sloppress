@@ -768,6 +768,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 * Anyone can call a server function with any arguments.
 	 *
 	 * @covers ::wp_admin_app_check_post_list_request
+	 * @covers ::wp_admin_app_get_post_list_problem
 	 *
 	 * @dataProvider data_server_functions
 	 *
@@ -784,8 +785,8 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		);
 		$fails   = static function ( $post_type, $nonce ) use ( $name, $args ) {
 			try {
-				$name( $post_type, $nonce, ...$args );
-				return false;
+				$result = $name( $post_type, $nonce, ...$args );
+				return isset( $result['done'] ) && 0 === $result['done'] && 1 === count( $result['errors'] );
 			} catch ( RuntimeException $error ) {
 				return true;
 			}

@@ -571,15 +571,19 @@ All of them open and save without a page load. The app asks before unsaved chang
 
 **Intent:** The admin does not wait for the server when it knows what will happen. When the server says no, the change goes back, and a message says why.
 
-**How it works:** Three parts in `gutenberg/routes/admin-app/`, which every screen uses:
+**How it works:** The parts are in `gutenberg/routes/admin-app/`, and every screen uses them:
 
 - `useOptimisticState()` shows a change while its request runs. The changes reach the server in the order they were made, and one that fails takes back only itself. The ones that the server saved belong to the data that it sent, so they are still there after going back to a screen.
+- `useOptimisticList()` does this for the rows of a list, the number of items and the numbers in the tabs. A change of a list says what is the case after it, so it can run again on the answer of the server. It also moves the focus to the next row when the one with the focus leaves.
+- `inOrder()` sends the changes of all lists and widgets one after another, so that the last answer has all of them.
 - `requests.ts` sends requests to `admin-ajax.php` and the files of the screens, and says what went wrong: refused, offline, or a session that ended. It also knows which changes still wait for an answer.
-- `showMessage()` in `messages.ts` shows a message, which can have actions such as "Undo". It stays when another screen opens, because an answer can come after that.
+- `showMessage()` in `messages.ts` shows a message, which can have actions such as "Undo". It stays when another screen opens, because an answer can come after that. Undo works from there too. The success notices of WordPress become messages, with their link to undo.
 
 After a change, all screens that were open before are old. A list shows at once and gets the new version. A screen with scripts of plugins waits for it, because these scripts must only run once.
 
-**Tests:** `gutenberg/routes/admin-app/test/` and "goes back when a change does not work" in `tests/e2e/specs/admin-app-dashboard.test.js`.
+`post-changes.tsx` in `gutenberg/routes/admin-post-list/` and `list-changes.ts` in `gutenberg/routes/admin-screen/` say what each action changes. Only the server knows some of it, such as the status that a post had before the trash, so that comes with the answer. The form of quick edit hides while it saves, and comes back with what someone typed when the server refuses it.
+
+**Tests:** The `test/` folders next to the JavaScript, `tests/e2e/specs/admin-app-changes.test.js`, and "goes back when a change does not work" in `tests/e2e/specs/admin-app-dashboard.test.js`.
 
 ### Dashboard
 

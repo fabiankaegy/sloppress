@@ -43,9 +43,12 @@ function getErrorMessage( error: unknown, message?: string ) {
 export function useAdminScreen( screen: ScreenData ) {
 	const messages = useMessages();
 
-	const { navigate, submit, isNavigating } = useAdminNavigation( screen, {
-		onMessage: showMessage,
-	} );
+	const { navigate, submit, undo, isNavigating } = useAdminNavigation(
+		screen,
+		{
+			onMessage: showMessage,
+		}
+	);
 
 	const isOpenRef = useRef( true );
 	useEffect( () => {
@@ -88,8 +91,13 @@ export function useAdminScreen( screen: ScreenData ) {
 			/** Opens a URL of the admin, without a page load when that is possible. */
 			navigate,
 			isNavigating,
-			/** Sends a form or a link of a classic screen, and shows the screen that the server answers with. */
+			/** Sends a form or a link of a classic screen, and shows the screen that the server answers with. Says whether it worked. */
 			submit,
+			/**
+			 * Follows a link that takes back a change. The user stays on the screen that is open by then.
+			 * The second argument can show the change before that.
+			 */
+			undo,
 			/**
 			 * Runs server functions that change something. What `useOptimistic()` shows stays until
 			 * the server has answered, and goes away when it fails. The function can return a message.
@@ -101,7 +109,16 @@ export function useAdminScreen( screen: ScreenData ) {
 			showMessage,
 			removeMessage,
 		} ),
-		[ screen, navigate, isNavigating, submit, change, isChanging, messages ]
+		[
+			screen,
+			navigate,
+			isNavigating,
+			submit,
+			undo,
+			change,
+			isChanging,
+			messages,
+		]
 	);
 }
 

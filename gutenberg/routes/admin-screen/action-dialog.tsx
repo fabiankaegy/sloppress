@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
  * @param props.isDisabled    Whether something is missing.
  * @param props.isDestructive Whether it deletes something.
  * @param props.closeModal    Closes the dialog.
- * @param props.onConfirm     Runs the action.
+ * @param props.onConfirm     Runs the action. The dialog stays open until it is done, and when it returns false.
  * @param props.children      The content.
  */
 export function ActionDialog( {
@@ -27,7 +27,7 @@ export function ActionDialog( {
 	isDisabled?: boolean;
 	isDestructive?: boolean;
 	closeModal?: () => void;
-	onConfirm: () => Promise< void >;
+	onConfirm: () => Promise< boolean | void > | void;
 	children: ReactNode;
 } ) {
 	const [ isBusy, setIsBusy ] = useState( false );
@@ -36,8 +36,11 @@ export function ActionDialog( {
 			onSubmit={ async ( event ) => {
 				event.preventDefault();
 				setIsBusy( true );
-				await onConfirm();
-				closeModal?.();
+				if ( ( await onConfirm() ) === false ) {
+					setIsBusy( false );
+				} else {
+					closeModal?.();
+				}
 			} }
 		>
 			<Stack direction="column" gap="xl">
