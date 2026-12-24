@@ -85,6 +85,14 @@ import isURLLike, {
 } from './components/link-control/is-url-like';
 import { isElementVisible } from './utils/dom';
 import { getSlotDefinition, getSlotLimits } from './store/pattern-slots';
+import {
+	getPreviewBlocks,
+	heart,
+	FavoriteButton,
+	PatternOptions,
+	PatternPreview,
+	PatternThumbnail,
+} from './components/pattern-library';
 
 const { getDuotoneFilter } = unlock( globalStylesEnginePrivateApis );
 
@@ -171,4 +179,10 @@ lock( privateApis, {
 	getSlotLimits,
 	patternPreferencesKey,
 	patternOptionsKey,
+	FavoriteButton,
+	PatternOptions,
+	PatternPreview,
+	PatternThumbnail,
+	getPreviewBlocks,
+	heart,
 } );
