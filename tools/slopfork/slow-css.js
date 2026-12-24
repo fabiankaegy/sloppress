@@ -6,6 +6,8 @@
  *   rule on the page has `:has()`, also one of a plugin, browsers calculate the styles of thousands
  *   of elements again for each one that something adds or changes. With a class at the end, they
  *   only look at the elements that have it.
+ * - `body:has(.footer) .message`. Browsers calculate the whole page again for each element that
+ *   something adds. Start at an element close to the other one, such as `.page:has(.footer) ~ .message`.
  * - `:has([class~="open"])`. Browsers check it for the whole page whenever any class changes. Use
  *   `:has(.open)`.
  * - `[class*="col-"] *`. The same, for everything in an element whose class changes.
@@ -91,7 +93,9 @@ for ( const file of process.argv.slice( 2 ) ) {
 			return;
 		}
 		for ( const selector of getSelectors( rule ) ) {
-			if ( /:has\([^{]*\[(class|style)[~^$*|]?=/.test( selector ) ) {
+			if ( /(^|[\s>+~(])(html|body|:root)[^\s>+~]*:has\(/.test( selector ) ) {
+				report( rule, `\`${ selector }\` has :has() on the whole page. Use an element closer to what it changes.` );
+			} else if ( /:has\([^{]*\[(class|style)[~^$*|]?=/.test( selector ) ) {
 				report( rule, `\`${ selector }\` checks an attribute in :has(). Use a class.` );
 			} else if ( selector.includes( ':has(' ) && ! hasName( selector ) ) {
 				report( rule, `\`${ selector }\` has :has() and no name at the end. Add a class there.` );
