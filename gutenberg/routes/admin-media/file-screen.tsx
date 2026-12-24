@@ -134,11 +134,9 @@ export function FileScreen( {
 
 	// Before `useForms()` removes the mark. After any other request, such as a changed image,
 	// the edits are not saved yet.
-	const isChangedRef = useRef( false );
 	const [ isChanged, setIsChanged ] = useState( false );
 	useLayoutEffect( () => {
 		if ( ref.current?.dataset.isSent ) {
-			isChangedRef.current = false;
 			setIsChanged( false );
 			setEdits( {} );
 			// The message is next to the file.
@@ -150,18 +148,11 @@ export function FileScreen( {
 		const container = ref.current!;
 		const onChange = ( { target }: Event ) => {
 			if ( ( target as HTMLInputElement ).form ) {
-				isChangedRef.current = true;
 				setIsChanged( true );
 			}
 		};
 		container.addEventListener( 'input', onChange );
 		container.addEventListener( 'change', onChange );
-		if ( isChangedRef.current ) {
-			// So that `useForms()` knows that this version of the screen has changes too.
-			container
-				.querySelector( '[data-admin-app-field]' )
-				?.dispatchEvent( new Event( 'change', { bubbles: true } ) );
-		}
 		return () => {
 			container.removeEventListener( 'input', onChange );
 			container.removeEventListener( 'change', onChange );

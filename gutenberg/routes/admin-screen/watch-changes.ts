@@ -49,6 +49,20 @@ function isDefault( control: Control ) {
 }
 
 /**
+ * Checks whether a hidden field has another value than on the server, which only those of a
+ * component know. One that is off sends nothing.
+ *
+ * @param control The control.
+ * @return Undefined when the control does not know it.
+ */
+function isKnownFieldChanged( control: Control ) {
+	const saved = control.dataset.adminAppValue;
+	return saved === undefined
+		? undefined
+		: ( control.disabled ? '' : control.value ) !== saved;
+}
+
+/**
  * Watches the forms of a screen, and shows on the button that saves whether there is
  * something to save.
  *
@@ -115,10 +129,12 @@ export function watchChanges(
 			) ||
 			current.some(
 				( control ) =>
-					! control.disabled &&
-					( control.type === 'hidden'
-						? control.value !== controls.get( control )
-						: ! controls.has( control ) || ! isDefault( control ) )
+					isKnownFieldChanged( control ) ??
+					( ! control.disabled &&
+						( control.type === 'hidden'
+							? control.value !== controls.get( control )
+							: ! controls.has( control ) ||
+								! isDefault( control ) ) )
 			);
 		if ( isDifferent !== isChanged ) {
 			isChanged = isDifferent;
