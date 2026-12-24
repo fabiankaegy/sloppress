@@ -87,12 +87,12 @@ export interface HeaderLink {
 }
 
 /** The class of the buttons that are in the menu on a phone. */
-const ONLY_WIDE = 'admin-app__only-wide';
+const NOT_ON_PHONE = 'admin-app__not-on-phone';
 
 /** Whether the header has no room for these buttons. The styles decide that. */
 function isInMenu() {
 	const button = document.querySelector(
-		`.admin-app__panel.is-main .${ ONLY_WIDE }`
+		`.admin-app__panel.is-main .${ NOT_ON_PHONE }`
 	);
 	return !! button && getComputedStyle( button ).display === 'none';
 }
@@ -337,7 +337,13 @@ export function AdminScreen( {
 		buttons.find( ( { variant } ) => variant === 'primary' ) ??
 		buttons.find( ( { isPressed } ) => isPressed === undefined );
 	const menuButtons = buttons.filter(
-		( button ) => button !== mainButton && button.isPressed === undefined
+		( button ) =>
+			button !== mainButton &&
+			button.isPressed === undefined &&
+			// One that saves is only of use where people see it.
+			! actions.some(
+				( { id, variant } ) => id === button.id && variant === 'primary'
+			)
 	);
 
 	return (
@@ -415,7 +421,7 @@ export function AdminScreen( {
 															'admin-app__only-narrow',
 														menuButtons.includes(
 															button
-														) && ONLY_WIDE,
+														) && NOT_ON_PHONE,
 													]
 														.filter( Boolean )
 														.join( ' ' ) ||
