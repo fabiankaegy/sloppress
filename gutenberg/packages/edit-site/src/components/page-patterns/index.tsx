@@ -39,9 +39,8 @@ import type { PatternItem } from './types';
 import {
 	filterByUses,
 	isStillCounting,
-	PlacesModal,
-	UsedByContext,
 	usedByField,
+	UsedByProvider,
 	useUsedBy,
 } from './used-by';
 import usePatternCategories from '../sidebar-navigation-screen-patterns/use-pattern-categories';
@@ -177,11 +176,6 @@ export default function DataviewsPatterns() {
 	}, [ view, updateView, fields ] );
 
 	const usedBy = useUsedBy( postType, hasFields && ! isResolving );
-	const [ placesOf, setPlacesOf ] = useState< PatternItem | null >( null );
-	const usedByContext = useMemo(
-		() => ( { usedBy, onShowPlaces: setPlacesOf } ),
-		[ usedBy ]
-	);
 	const usesFilter = shownView.filters?.find(
 		( { field } ) => field === usedByField.id
 	)?.value;
@@ -326,7 +320,7 @@ export default function DataviewsPatterns() {
 				}
 			>
 				<PatternOptionsContext.Provider value={ patternOptions }>
-					<UsedByContext.Provider value={ usedByContext }>
+					<UsedByProvider usedBy={ usedBy }>
 						<DataViews
 							key={ categoryId + postType }
 							paginationInfo={ paginationInfo }
@@ -367,13 +361,7 @@ export default function DataviewsPatterns() {
 							defaultLayouts={ defaultLayouts }
 							onReset={ isModified ? resetToDefault : false }
 						/>
-					</UsedByContext.Provider>
-					{ placesOf && (
-						<PlacesModal
-							item={ placesOf }
-							onClose={ () => setPlacesOf( null ) }
-						/>
-					) }
+					</UsedByProvider>
 					{ previewed && (
 						<PatternPreviewModal
 							item={ previewed }

@@ -28,10 +28,14 @@ export interface Uses {
 	state: UsedBySummary[ 'state' ];
 	/** The state and the numbers in a sentence. */
 	message: string;
+	/** Only the numbers, such as "3 pages, 7 posts, and 1 template part". */
+	where: string;
 	total: number;
 	items: Place[];
 	/** Signs of uses. */
 	maybe: ( Place & { reason: string } )[];
+	/** Whether all content is counted. */
+	complete: boolean;
 }
 
 export interface UsedByProps {
@@ -49,8 +53,34 @@ export interface UsedByProps {
 	isCompact?: boolean;
 }
 
+export interface UsesBeforeDeleteProps {
+	items: {
+		/** The post type, such as `wp_block`. */
+		type: string;
+		id: number | string;
+		title: string;
+	}[];
+	/** What `useUsesOfItems()` returned. */
+	uses?: ( Uses | null )[];
+}
+
+export interface UsesOfItemProps {
+	type: string;
+	id: number | string;
+	limit?: number;
+}
+
+export interface UsesDialogProps {
+	type: string;
+	id: number | string;
+	title: string;
+	onClose: () => void;
+}
+
 export interface UsesListProps {
 	uses: Uses;
+	/** Shown above the names, instead of the message of the uses. */
+	message?: string;
 	/** How many names to show. */
 	limit?: number;
 }

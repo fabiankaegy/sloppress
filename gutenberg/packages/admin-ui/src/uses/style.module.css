@@ -21,6 +21,19 @@
 	list-style: disc;
 }
 
+.items {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-md);
+	margin: 0;
+	max-height: 240px;
+	overflow: auto;
+
+	& > li {
+		margin: 0;
+	}
+}
+
 .reason {
 	display: block;
 	color: var(--wpds-color-foreground-content-neutral-weak);
