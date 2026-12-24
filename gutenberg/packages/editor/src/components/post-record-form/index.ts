@@ -16,6 +16,8 @@ interface PostRecordFormOptions {
 	titlePlaceholder?: string;
 	/** The names of the page templates by file, in a classic theme. */
 	templates?: Record< string, string > | null;
+	/** Whether no field can be edited. */
+	isReadOnly?: boolean;
 }
 
 /**
@@ -28,6 +30,7 @@ interface PostRecordFormOptions {
  * @param options.form
  * @param options.titlePlaceholder
  * @param options.templates
+ * @param options.isReadOnly
  */
 export default function usePostRecordForm( {
 	postType,
@@ -35,6 +38,7 @@ export default function usePostRecordForm( {
 	form,
 	titlePlaceholder,
 	templates,
+	isReadOnly,
 }: PostRecordFormOptions ) {
 	const { record, edited, saveError } = useSelect(
 		( select ) => {
@@ -75,8 +79,15 @@ export default function usePostRecordForm( {
 				titlePlaceholder,
 				hasTemplates:
 					! templates || Object.keys( templates ).length > 0,
+				isReadOnly,
 			} ),
-		[ registeredFields, editableMeta, titlePlaceholder, templates ]
+		[
+			registeredFields,
+			editableMeta,
+			titlePlaceholder,
+			templates,
+			isReadOnly,
+		]
 	);
 	const errors = useMemo( () => getFieldErrors( saveError ), [ saveError ] );
 

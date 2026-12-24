@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { RecordForm, type Form } from '@wordpress/dataviews';
+import { store as blockEditorStore } from '@wordpress/block-editor';
 import { store as coreStore } from '@wordpress/core-data';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useEvent } from '@wordpress/compose';
@@ -67,11 +68,14 @@ function FieldsAndCanvas( {
 } ) {
 	const isActive = mode === 'fields';
 	useTemplateInCanvas( isActive, setting.postType );
-	const { postId, titlePlaceholder } = useSelect( ( select ) => {
+	const { postId, titlePlaceholder, isReadOnly } = useSelect( ( select ) => {
 		const { getCurrentPostId, getEditorSettings } = select( editorStore );
 		return {
 			postId: getCurrentPostId() as number,
 			titlePlaceholder: getEditorSettings().titlePlaceholder as string,
+			// What locks the canvas locks the fields too.
+			isReadOnly:
+				!! select( blockEditorStore ).getSettings().isPreviewMode,
 		};
 	}, [] );
 	const { isReady, validate, formProps } = usePostRecordForm( {
@@ -79,6 +83,7 @@ function FieldsAndCanvas( {
 		postId,
 		form: setting.form as Form,
 		titlePlaceholder,
+		isReadOnly,
 	} );
 	const { formRef } = formProps;
 	const { switchEditorMode } = useDispatch( editorStore );

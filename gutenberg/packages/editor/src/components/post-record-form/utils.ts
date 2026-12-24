@@ -43,6 +43,7 @@ function toMetaObject( fields: Field< any >[], item: Record< string, any > ) {
  * @param options.editableMeta     The meta that the user can edit.
  * @param options.titlePlaceholder The placeholder of an empty title.
  * @param options.hasTemplates     Whether there are templates to choose from.
+ * @param options.isReadOnly       Whether no field can be edited.
  */
 export function prepareFields(
 	fields: Field< any >[],
@@ -50,16 +51,21 @@ export function prepareFields(
 		editableMeta,
 		titlePlaceholder,
 		hasTemplates,
+		isReadOnly,
 	}: {
 		editableMeta: string[];
 		titlePlaceholder?: string;
 		hasTemplates: boolean;
+		isReadOnly?: boolean;
 	}
 ): Field< Post >[] {
 	const availableFields = hasTemplates
 		? fields
 		: fields.filter( ( { id } ) => id !== 'template' );
-	return availableFields.map( ( field ) => {
+	return availableFields.map( ( availableField ) => {
+		const field = isReadOnly
+			? { ...availableField, readOnly: true }
+			: availableField;
 		if ( field.id === 'title' ) {
 			return {
 				...field,

@@ -516,9 +516,10 @@ function validateFormField< Item >(
 	formField: FormFieldToValidate< Item >,
 	promiseHandler: PromiseHandler< Item >
 ): FieldValidity | undefined {
-	if ( isFormFieldHidden( formField, item ) ) {
+	// Nobody could fix a problem of a field that is hidden or read-only.
+	if ( isFormFieldHidden( formField, item ) || formField.field?.readOnly ) {
 		// Invalidate in-flight async validations so a stale result cannot
-		// resurface for a field that is no longer rendered.
+		// resurface for a field that can no longer be edited.
 		const { customCounterRef, elementsCounterRef, path } = promiseHandler;
 		const key = getCounterKey( path, formField );
 		if ( customCounterRef.current[ key ] ) {

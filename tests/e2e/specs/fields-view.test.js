@@ -134,6 +134,15 @@ test.describe( 'Fields of a post with content', () => {
 		expect( post.meta.e2e_client ).toBe( 'Atomic & Sons' );
 		expect( post.meta.e2e_year ).toBe( 2026 );
 
+		// What locks the canvas locks the fields too, for example a review.
+		await page.evaluate( () =>
+			window.wp.data
+				.dispatch( 'core/block-editor' )
+				.updateSettings( { isPreviewMode: true } )
+		);
+		await expect( client ).toHaveCount( 0 );
+		await expect( form.getByText( 'Atomic & Sons' ) ).toBeVisible();
+
 		await requestUtils.rest( {
 			method: 'DELETE',
 			path: `${ path }/${ id }`,

@@ -218,6 +218,30 @@ describe( 'RecordForm', () => {
 	} );
 } );
 
+describe( 'Read-only fields', () => {
+	it( 'do not stop a save', async () => {
+		const user = userEvent.setup();
+		const onSave = vi.fn();
+		render(
+			<Screen
+				fields={ [
+					{ id: 'title', label: 'Title', type: 'text' },
+					{
+						id: 'budget',
+						label: 'Budget',
+						type: 'integer',
+						readOnly: true,
+						isValid: { required: true },
+					},
+				] }
+				onSave={ onSave }
+			/>
+		);
+		await user.click( screen.getByRole( 'button', { name: 'Save' } ) );
+		expect( onSave ).toHaveBeenCalled();
+	} );
+} );
+
 describe( 'Conditional fields', () => {
 	it( 'shows a field, and the group it is in, when the rules are met', async () => {
 		const user = userEvent.setup();

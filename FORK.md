@@ -327,7 +327,7 @@ Scripts that work with the content of a screen run each time that it opens. A sc
 
 - `useRecordForm()` and `RecordForm` show what is wrong next to each field, including what the server refused, and move the focus to the first problem. They do not save, so a screen can put its buttons anywhere.
 - `group` is a control for an object, `repeater` for a list of objects. Both take `fields` and `form`, like a DataForm.
-- `visibleWhen` shows a field only for certain values of another field. PHP can send it, because it is data. A field that is not shown is not validated.
+- `visibleWhen` shows a field only for certain values of another field. PHP can send it, because it is data. A field that is not shown or read-only is not validated.
 - `image`, `gallery`, `file`, `relation`, `link` and `richText` are in the script module `@wordpress/core-fields/controls`, which only loads when a field names one of them. `useFieldControls()` loads it on a screen without the editor.
 - The default export of a script module for fields can be a function. It gets each field, so a plugin can add controls by name in the same way.
 - An image, a file and a relation are stored as IDs, and a link as an address or an object. `richText` has bold, italic and links only. Longer content belongs in blocks.
@@ -403,6 +403,7 @@ A post type without `editor` support has no content to write, only fields. Its p
 - The canvas stays mounted and is scaled down, so switching is instant and keeps its state.
 - The canvas shows the template while the fields are open, because the template is what shows them. It stays when the canvas opens. Whoever hid the template does not get it.
 - Required and invalid fields stop a save from any mode, and lead to the field. A draft can be saved while required fields are empty.
+- What locks the canvas, such as `isPreviewMode`, makes the fields read-only.
 - A block shows a field that stores a number, as it does on the server. `&` in a field is stored as it is, and not as `&amp;`, which the form would show.
 
 **PHP:** `wp_get_fields_view_form()` and `wp_add_fields_view_editor_setting()` in `src/wp-includes/post-form.php`.

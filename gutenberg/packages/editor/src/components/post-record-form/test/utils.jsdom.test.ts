@@ -57,6 +57,17 @@ describe( 'prepareFields', () => {
 		] );
 	} );
 
+	it( 'makes all fields read-only', () => {
+		const fields = prepareFields(
+			[ { id: 'meta.pages' }, { id: 'title' } ],
+			{
+				...options,
+				isReadOnly: true,
+			}
+		);
+		expect( fields.every( ( { readOnly } ) => readOnly ) ).toBe( true );
+	} );
+
 	it( 'deletes a custom field that is empty', () => {
 		const [ field ] = prepareFields(
 			[ { id: 'meta.pages', type: 'integer' } ],
