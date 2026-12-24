@@ -90,6 +90,7 @@ export function PrivateBlockToolbar( {
 			getEnabledBlockParents,
 			isZoomOut,
 			isSectionBlock,
+			isOpenLayoutBlock,
 			getSelectedBlockStyleState,
 			isResponsiveEditing,
 		} = unlock( select( blockEditorStore ) );
@@ -157,7 +158,11 @@ export function PrivateBlockToolbar( {
 				) &&
 				selectedBlockClientIds.length === 1,
 			isUsingBindings: _isUsingBindings,
-			isSectionContainer: _isSectionBlock,
+			// Their controls are about the layout.
+			isSectionContainer:
+				_isSectionBlock ||
+				( !! parentSection &&
+					isOpenLayoutBlock( selectedBlockClientId ) ),
 			hasContentOnlyLocking: _hasTemplateLock,
 			// Sections, and all blocks while they are arranged like sections.
 			showChangeDesignButton:

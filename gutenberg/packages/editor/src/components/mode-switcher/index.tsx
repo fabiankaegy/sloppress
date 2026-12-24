@@ -49,8 +49,9 @@ function ModeSwitcher() {
 		);
 	const { switchEditorMode } = useDispatch( editorStore );
 
-	let selectedMode = mode;
-	if ( ! isRichEditingEnabled && mode === 'visual' ) {
+	// Registered views are part of the visual editor.
+	let selectedMode = mode === 'text' ? 'text' : 'visual';
+	if ( ! isRichEditingEnabled && selectedMode === 'visual' ) {
 		selectedMode = 'text';
 	}
 	if ( ! isCodeEditingEnabled && mode === 'text' ) {

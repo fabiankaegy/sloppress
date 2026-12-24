@@ -17,7 +17,8 @@ test.describe( 'Unsynced pattern', () => {
 		await requestUtils.deleteAllPatternCategories();
 	} );
 
-	test.beforeEach( async ( { admin } ) => {
+	test.beforeEach( async ( { admin, requestUtils } ) => {
+		await requestUtils.resetPreferences();
 		await admin.createNewPost();
 	} );
 
@@ -27,6 +28,7 @@ test.describe( 'Unsynced pattern', () => {
 	} );
 
 	test.afterAll( async ( { requestUtils } ) => {
+		await requestUtils.resetPreferences();
 		await requestUtils.deactivatePlugin(
 			'gutenberg-test-plugin-disable-client-side-media-processing'
 		);
@@ -136,9 +138,9 @@ test.describe( 'Unsynced pattern', () => {
 <h2 class="wp-block-heading">Test heading</h2>
 <!-- /wp:heading -->
 
-<!-- wp:separator -->
-<hr class="wp-block-separator has-alpha-channel-opacity"/>
-<!-- /wp:separator -->
+<!-- wp:spacer -->
+<div style="height:100px" aria-hidden="true" class="wp-block-spacer"></div>
+<!-- /wp:spacer -->
 
 <!-- wp:paragraph -->
 <p>Test paragraph</p>
@@ -162,17 +164,16 @@ test.describe( 'Unsynced pattern', () => {
 			.getByTestId( 'list-view-expander' )
 			.click( { force: true } );
 
-		// Assert that structural blocks (separator and group) are not present in List View.
-		await expect(
-			listView.getByRole( 'gridcell', {
-				name: 'Separator',
-				exact: true,
-			} )
-		).not.toBeAttached();
+		// The group is a content area, because it has text in it.
+		await listView
+			.getByRole( 'gridcell', { name: 'Group', exact: true } )
+			.getByTestId( 'list-view-expander' )
+			.click( { force: true } );
 
+		// Assert that structural blocks (spacer) are not present in List View.
 		await expect(
 			listView.getByRole( 'gridcell', {
-				name: 'Group',
+				name: 'Spacer',
 				exact: true,
 			} )
 		).not.toBeAttached();
@@ -217,7 +218,7 @@ test.describe( 'Unsynced pattern', () => {
 								name: 'core/heading',
 								attributes: { content: 'Test heading' },
 							},
-							{ name: 'core/separator' },
+							{ name: 'core/spacer' },
 							{
 								name: 'core/paragraph',
 								attributes: {
@@ -244,9 +245,9 @@ test.describe( 'Unsynced pattern', () => {
 <h2 class="wp-block-heading">Test heading</h2>
 <!-- /wp:heading -->
 
-<!-- wp:separator -->
-<hr class="wp-block-separator has-alpha-channel-opacity"/>
-<!-- /wp:separator -->
+<!-- wp:spacer -->
+<div style="height:100px" aria-hidden="true" class="wp-block-spacer"></div>
+<!-- /wp:spacer -->
 
 <!-- wp:paragraph -->
 <p>Test paragraph</p>
@@ -277,14 +278,14 @@ test.describe( 'Unsynced pattern', () => {
 		// Verify separator is initially hidden in content-only mode.
 		await expect(
 			listView.getByRole( 'gridcell', {
-				name: 'Separator',
+				name: 'Spacer',
 				exact: true,
 			} )
 		).not.toBeAttached();
 
 		// Double-click the separator to enter edit mode.
 		const separator = editor.canvas.getByRole( 'document', {
-			name: 'Block: Separator',
+			name: 'Block: Spacer',
 		} );
 		await separator.dblclick( { force: true } );
 
@@ -297,7 +298,7 @@ test.describe( 'Unsynced pattern', () => {
 		// Assert all blocks are now visible in List View.
 		await expect(
 			listView.getByRole( 'gridcell', {
-				name: 'Separator',
+				name: 'Spacer',
 				exact: true,
 			} )
 		).toBeVisible();
@@ -318,7 +319,7 @@ test.describe( 'Unsynced pattern', () => {
 		// Verify pattern is back to content-only mode (separator hidden again).
 		await expect(
 			listView.getByRole( 'gridcell', {
-				name: 'Separator',
+				name: 'Spacer',
 				exact: true,
 			} )
 		).not.toBeAttached();
@@ -359,9 +360,9 @@ test.describe( 'Unsynced pattern', () => {
 <h2 class="wp-block-heading">Test heading</h2>
 <!-- /wp:heading -->
 
-<!-- wp:separator -->
-<hr class="wp-block-separator has-alpha-channel-opacity"/>
-<!-- /wp:separator -->
+<!-- wp:spacer -->
+<div style="height:100px" aria-hidden="true" class="wp-block-spacer"></div>
+<!-- /wp:spacer -->
 
 <!-- wp:paragraph -->
 <p>Test paragraph</p>
@@ -385,10 +386,16 @@ test.describe( 'Unsynced pattern', () => {
 			.getByTestId( 'list-view-expander' )
 			.click( { force: true } );
 
+		// Expand the inner Group to see all blocks including separator.
+		await listView
+			.getByRole( 'gridcell', { name: 'Group' } )
+			.getByTestId( 'list-view-expander' )
+			.click( { force: true } );
+
 		// Verify separator is initially hidden in content-only mode.
 		await expect(
 			listView.getByRole( 'gridcell', {
-				name: 'Separator',
+				name: 'Spacer',
 				exact: true,
 			} )
 		).not.toBeAttached();
@@ -404,16 +411,10 @@ test.describe( 'Unsynced pattern', () => {
 			.getByRole( 'button', { name: 'Edit pattern' } )
 			.click();
 
-		// Expand the inner Group to see all blocks including separator.
-		await listView
-			.getByRole( 'gridcell', { name: 'Group' } )
-			.getByTestId( 'list-view-expander' )
-			.click( { force: true } );
-
 		// Assert all blocks are now visible in List View.
 		await expect(
 			listView.getByRole( 'gridcell', {
-				name: 'Separator',
+				name: 'Spacer',
 				exact: true,
 			} )
 		).toBeVisible();
@@ -434,7 +435,7 @@ test.describe( 'Unsynced pattern', () => {
 		// Verify pattern is back to content-only mode (separator hidden again).
 		await expect(
 			listView.getByRole( 'gridcell', {
-				name: 'Separator',
+				name: 'Spacer',
 				exact: true,
 			} )
 		).not.toBeAttached();
@@ -644,13 +645,13 @@ test.describe( 'Unsynced pattern', () => {
 		).toBeVisible();
 		await expect(
 			commandSuggestions.getByRole( 'option', {
-				name: 'Enable editing all patterns',
+				name: 'Switch to Design',
 			} )
 		).toBeVisible();
 
 		await commandSuggestions
 			.getByRole( 'option', {
-				name: 'Enable editing all patterns',
+				name: 'Switch to Design',
 			} )
 			.click();
 		await expect( commandSuggestions ).toBeHidden();
@@ -672,7 +673,7 @@ test.describe( 'Unsynced pattern', () => {
 		).toBeVisible();
 		await expect(
 			commandSuggestions.getByRole( 'option', {
-				name: 'Disable editing all patterns',
+				name: 'Switch to Write',
 			} )
 		).toBeVisible();
 	} );
@@ -718,10 +719,8 @@ test.describe( 'Unsynced pattern', () => {
 		await pageUtils.pressKeys( 'primary+k' );
 		await page
 			.getByRole( 'combobox', { name: 'Search commands and settings' } )
-			.fill( 'editing all patterns' );
-		await page
-			.getByRole( 'option', { name: 'Enable editing all patterns' } )
-			.click();
+			.fill( 'design mode' );
+		await page.getByRole( 'option', { name: 'Switch to Design' } ).click();
 
 		await expect(
 			editorSettings.getByRole( 'button', { name: 'Exit pattern' } )
@@ -775,9 +774,9 @@ test.describe( 'Unsynced pattern', () => {
 <h2 class="wp-block-heading">Test heading</h2>
 <!-- /wp:heading -->
 
-<!-- wp:separator -->
-<hr class="wp-block-separator has-alpha-channel-opacity"/>
-<!-- /wp:separator -->
+<!-- wp:spacer -->
+<div style="height:100px" aria-hidden="true" class="wp-block-spacer"></div>
+<!-- /wp:spacer -->
 
 <!-- wp:paragraph -->
 <p>Test paragraph</p>
@@ -801,10 +800,16 @@ test.describe( 'Unsynced pattern', () => {
 			.getByTestId( 'list-view-expander' )
 			.click( { force: true } );
 
+		// Expand the inner Group to see all blocks including separator.
+		await listView
+			.getByRole( 'gridcell', { name: 'Group' } )
+			.getByTestId( 'list-view-expander' )
+			.click( { force: true } );
+
 		// Verify separator is initially hidden in content-only mode.
 		await expect(
 			listView.getByRole( 'gridcell', {
-				name: 'Separator',
+				name: 'Spacer',
 				exact: true,
 			} )
 		).not.toBeAttached();
@@ -815,16 +820,10 @@ test.describe( 'Unsynced pattern', () => {
 		// Click "Edit pattern" in the block toolbar.
 		await editor.clickBlockToolbarButton( 'Edit pattern' );
 
-		// Expand the inner Group to see all blocks including separator.
-		await listView
-			.getByRole( 'gridcell', { name: 'Group' } )
-			.getByTestId( 'list-view-expander' )
-			.click( { force: true } );
-
 		// Assert all blocks are now visible in List View.
 		await expect(
 			listView.getByRole( 'gridcell', {
-				name: 'Separator',
+				name: 'Spacer',
 				exact: true,
 			} )
 		).toBeVisible();
@@ -842,7 +841,7 @@ test.describe( 'Unsynced pattern', () => {
 		// Verify pattern is back to content-only mode (separator hidden again).
 		await expect(
 			listView.getByRole( 'gridcell', {
-				name: 'Separator',
+				name: 'Spacer',
 				exact: true,
 			} )
 		).not.toBeAttached();
