@@ -38,7 +38,7 @@ export function FactPlaces( {
 		);
 	}
 	return (
-		<ul className="admin-app__fact-places">
+		<ul className="admin-app__site-fact-places">
 			{ places.map( ( { id, title, type, url } ) => (
 				<li key={ id }>
 					{ url ? (
@@ -48,7 +48,10 @@ export function FactPlaces( {
 					) : (
 						title || __( '(no title)' )
 					) }{ ' ' }
-					<Text variant="body-sm" className="admin-app__fact-quiet">
+					<Text
+						variant="body-sm"
+						className="admin-app__site-fact-quiet"
+					>
 						{ type }
 					</Text>
 				</li>

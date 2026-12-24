@@ -152,7 +152,15 @@ test( 'Facts are added, changed and removed in place', async ( {
 		.getByRole( 'button', { name: 'Remove “Ticket office”' } )
 		.click();
 	await expect( page.getByText( 'No facts yet' ) ).toBeVisible();
+
+	// The message stays when another screen opens, so its button works there too.
+	const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
+	await menu.getByRole( 'link', { name: 'Reading' } ).click();
+	await expect(
+		page.getByRole( 'heading', { name: 'Reading', level: 1 } )
+	).toBeVisible();
 	await page.getByRole( 'button', { name: 'Undo' } ).click();
+	await menu.getByRole( 'link', { name: 'Site Facts' } ).click();
 	await expect( renamed ).toBeVisible();
 
 	// The key is still the first one, so texts with it still work.
@@ -221,9 +229,11 @@ test( 'The screen says where a fact is used, also before it is removed', async (
 	] );
 
 	// The HTML from the server has everything.
+	const { cookies } = await page.context().storageState();
 	const context = await browser.newContext( {
 		javaScriptEnabled: false,
-		storageState: await page.context().storageState(),
+		// Firefox cannot restore the local storage without JavaScript.
+		storageState: { cookies, origins: [] },
 	} );
 	const plain = await context.newPage();
 	await plain.goto( page.url() );

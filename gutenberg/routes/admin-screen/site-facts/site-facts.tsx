@@ -288,7 +288,7 @@ export function SiteFacts( {
 								id: 'add',
 								label: __( 'Add fact' ),
 								isPrimary: true,
-								variant: 'primary',
+								variant: 'primary' as const,
 								hasPlus: true,
 								onClick: add,
 							},
@@ -297,12 +297,12 @@ export function SiteFacts( {
 		>
 			<div
 				ref={ containerRef }
-				className="admin-app__facts"
+				className="admin-app__site-facts"
 				// For the keyboard, when there is nothing else to focus.
 				tabIndex={ -1 }
 			>
 				{ isEmpty ? (
-					<EmptyState.Root className="admin-app__facts-empty">
+					<EmptyState.Root className="admin-app__site-facts-empty">
 						<EmptyState.Icon icon={ info } />
 						<EmptyState.Title>
 							{ __( 'No facts yet' ) }
@@ -326,7 +326,7 @@ export function SiteFacts( {
 				) : (
 					<>
 						{ facts.length > SEARCH_FROM && (
-							<div className="admin-app__facts-search">
+							<div className="admin-app__site-facts-search">
 								<SearchControl
 									label={ __( 'Search facts' ) }
 									placeholder={ __( 'Search facts' ) }
@@ -340,11 +340,11 @@ export function SiteFacts( {
 							editing?.key === null ) && (
 							<table>
 								<colgroup>
-									<col className="admin-app__fact-name-column" />
+									<col className="admin-app__site-fact-name-column" />
 									<col />
-									<col className="admin-app__fact-type-column" />
-									<col className="admin-app__fact-usage-column" />
-									<col className="admin-app__fact-actions-column" />
+									<col className="admin-app__site-fact-type-column" />
+									<col className="admin-app__site-fact-usage-column" />
+									<col className="admin-app__site-fact-actions-column" />
 								</colgroup>
 								<thead>
 									<tr>
@@ -357,7 +357,7 @@ export function SiteFacts( {
 								</thead>
 								<tbody>
 									{ editing?.key === null && (
-										<tr className="admin-app__fact-editing">
+										<tr className="admin-app__site-fact-editing">
 											<td colSpan={ 5 }>
 												<FactForm
 													fact={ editing.values }
@@ -377,7 +377,7 @@ export function SiteFacts( {
 										editing?.key === fact.key ? (
 											<tr
 												key={ fact.key }
-												className="admin-app__fact-editing"
+												className="admin-app__site-fact-editing"
 											>
 												<td colSpan={ 5 }>
 													<FactForm
@@ -425,7 +425,7 @@ export function SiteFacts( {
 						{ shownFacts.length === 0 && search && (
 							<Text
 								render={ <p /> }
-								className="admin-app__fact-quiet"
+								className="admin-app__site-fact-quiet"
 							>
 								{ __( 'No facts found.' ) }
 							</Text>
@@ -500,20 +500,20 @@ function FactRow( {
 		<tr>
 			<th scope="row">{ fact.label }</th>
 			<td>
-				<div className="admin-app__fact-value" dir="auto">
+				<div className="admin-app__site-fact-value" dir="auto">
 					<FactValue fact={ fact } />
 				</div>
 			</td>
-			<td className="admin-app__fact-type admin-app__fact-quiet">
+			<td className="admin-app__site-fact-type admin-app__site-fact-quiet">
 				{ typeLabel }
 			</td>
-			<td className="admin-app__fact-usage">
+			<td className="admin-app__site-fact-usage">
 				{ fact.places ? (
 					<Dropdown
 						popoverProps={ { placement: 'bottom-start' } }
 						// The links are not there yet, and Escape has to close it.
 						focusOnMount
-						contentClassName="admin-app__fact-popover"
+						contentClassName="admin-app__site-fact-popover"
 						renderToggle={ ( { isOpen, onToggle } ) => (
 							<WCButton
 								variant="link"
@@ -531,14 +531,14 @@ function FactRow( {
 						) }
 					/>
 				) : (
-					<span className="admin-app__fact-quiet">
+					<span className="admin-app__site-fact-quiet">
 						{ __( 'Not used' ) }
 					</span>
 				) }
 			</td>
-			<td className="admin-app__fact-actions">
+			<td className="admin-app__site-fact-actions">
 				{ fact.isReadOnly ? (
-					<span className="admin-app__fact-quiet">
+					<span className="admin-app__site-fact-quiet">
 						{ __( 'From a plugin' ) }
 					</span>
 				) : (

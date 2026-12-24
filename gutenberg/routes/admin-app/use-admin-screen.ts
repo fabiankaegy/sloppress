@@ -123,7 +123,7 @@ export function useAdminScreen( screen: ScreenData ) {
 			change,
 			isChanging,
 			messages,
-			/** Shows a message for a moment. It can have actions. */
+			/** Shows a message for a moment. */
 			showMessage,
 			removeMessage,
 		} ),
