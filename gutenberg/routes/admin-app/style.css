@@ -87,10 +87,39 @@ body.js #wpfooter {
 	font-weight: var(--wpds-typography-font-weight-default);
 }
 
+/* The header says it, so the footer of a list is only for its pages. */
+.admin-app__page:has(.admin-app__count) .dataviews-footer:not(:has(.dataviews-pagination)) {
+	display: none;
+}
+
+@container admin-app-surface (width >= 600px) {
+	.admin-app__page:has(.admin-app__count) .dataviews-footer__item-count {
+		display: none;
+	}
+}
+
+/* There is no room for it. */
 @container admin-app-surface (width < 600px) {
 	.admin-app__count {
 		display: none;
 	}
+}
+
+/*
+ * Links in the cells of a list. A row has several, and none of them is what it is about,
+ * so they have the color of the text around them. The line says that they are links.
+ */
+.admin-app .admin-app__plugin-html a:not(.button) {
+	color: inherit;
+	text-decoration: underline;
+	text-decoration-color: color-mix(in sRGB, currentcolor 60%, transparent);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+}
+
+.admin-app .admin-app__plugin-html a:not(.button):is(:hover, :focus-visible) {
+	color: var(--wp-admin-theme-color);
+	text-decoration-color: currentcolor;
 }
 
 /*

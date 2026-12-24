@@ -242,6 +242,32 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_prepare_comment_row
+	 */
+	public function test_all_comments_have_the_same_date_and_those_on_the_site_can_be_viewed() {
+		set_current_screen( 'edit-comments' );
+		$post_id = self::factory()->post->create();
+		foreach ( array( '1', '0' ) as $approved ) {
+			self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => $post_id,
+					'comment_approved' => $approved,
+					'comment_date'     => '2026-12-24 11:06:00',
+				)
+			);
+		}
+		$list = wp_admin_app_read_list( 'edit-comments.php', $this->parse( $this->print_list( _get_list_table( 'WP_Comments_List_Table', array( 'screen' => 'edit-comments' ) ) ) ) );
+		$rows = array_column( $list['rows'], null, 'id' );
+		ksort( $rows );
+		list( $approved, $pending ) = array_values( $rows );
+
+		$this->assertSame( '<time>Dec 24, 2026 11:06 am</time>', $approved['cells']->date );
+		$this->assertSame( $approved['cells']->date, $pending['cells']->date );
+		$this->assertSame( get_comment_link( (int) $approved['id'] ), $approved['actions']['view']['href'] );
+		$this->assertArrayNotHasKey( 'view', $pending['actions'] );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_read_list
 	 */
 	public function test_a_list_without_comments_has_no_rows() {

@@ -312,6 +312,19 @@ test.describe( 'Screens in the admin app', () => {
 		await expectSamePage();
 	} );
 
+	test( 'says once how many items a list has', async ( { admin, page } ) => {
+		await admin.visitAdminPage( 'users.php' );
+		const header = page.locator( '.admin-app__count' );
+		const footer = page.locator( '.dataviews-footer' );
+		await expect( header ).toBeVisible();
+		await expect( footer ).toBeHidden();
+
+		// There is no room in the header, and the views have the numbers.
+		await page.setViewportSize( { width: 390, height: 844 } );
+		await expect( header ).toBeHidden();
+		await expect( footer ).toBeHidden();
+	} );
+
 	test( 'opens from the list of posts, and goes back', async ( {
 		admin,
 		page,
