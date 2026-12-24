@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use WordPress\React\JS\Intl\NumberFormatProto;
+
 /** `BigInt` */
 final class BigIntProto extends Builtin {
 	public const LENGTH         = 1;
@@ -43,8 +45,7 @@ final class BigIntProto extends Builtin {
 	}
 
 	public static function toLocaleString( mixed $self, mixed $locales = null, mixed $options = null ): string {
-		$digits = self::valueOf( $self )->digits;
-		return Intl::formatNumber( is_int( $digits + 0 ) ? (int) $digits : (float) $digits, $locales, $options );
+		return NumberFormatProto::toText( self::valueOf( $self ), $locales, $options );
 	}
 
 	public static function asIntN( mixed $self, mixed $bits = null, mixed $value = null ): BigInt {

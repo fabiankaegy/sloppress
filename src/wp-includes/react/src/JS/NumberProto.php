@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use WordPress\React\JS\Intl\NumberFormatProto;
+
 /** `Number` */
 final class NumberProto extends Builtin {
 	public const LENGTH         = 1;
@@ -240,7 +242,7 @@ final class NumberProto extends Builtin {
 	}
 
 	public static function toLocaleString( mixed $self, mixed $locales = null, mixed $options = null ): string {
-		return Intl::formatNumber( self::self( $self ), $locales, $options );
+		return NumberFormatProto::toText( self::self( $self ), $locales, $options );
 	}
 
 	public static function isFinite( mixed $self, mixed $value = null ): bool {

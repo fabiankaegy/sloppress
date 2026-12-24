@@ -4,6 +4,8 @@ declare( strict_types = 1 );
 
 namespace WordPress\React\JS;
 
+use WordPress\React\JS\Intl\{CollatorProto, Service};
+
 /** `String` */
 final class StringProto extends Builtin {
 	public const LENGTH         = 1;
@@ -269,7 +271,7 @@ final class StringProto extends Builtin {
 	}
 
 	public static function localeCompare( mixed $self, mixed $other = null, mixed $locales = null, mixed $options = null ): int {
-		return Intl::compare( self::self( $self ), Rt::str( $other ), $locales, $options );
+		return CollatorProto::texts( self::self( $self ), Rt::str( $other ), $locales, $options );
 	}
 
 	/** Calls the method that a pattern has for this, if it is an object. */
@@ -523,12 +525,23 @@ final class StringProto extends Builtin {
 		return Str::isAscii( $self ) ? strtoupper( $self ) : Str::map( $self, static fn ( string $text ): string => mb_strtoupper( $text, 'UTF-8' ) );
 	}
 
-	public static function toLocaleLowerCase( mixed $self ): string {
-		return self::toLowerCase( $self );
+	public static function toLocaleLowerCase( mixed $self, mixed $locales = null ): string {
+		$self     = self::self( $self );
+		$language = self::casing( $locales );
+		return $language ? Str::map( $self, static fn ( string $text ): string => \Transliterator::create( "$language-Lower" )->transliterate( $text ) ) : self::toLowerCase( $self );
 	}
 
-	public static function toLocaleUpperCase( mixed $self ): string {
-		return self::toUpperCase( $self );
+	public static function toLocaleUpperCase( mixed $self, mixed $locales = null ): string {
+		$self     = self::self( $self );
+		$language = self::casing( $locales );
+		return $language ? Str::map( $self, static fn ( string $text ): string => \Transliterator::create( "$language-Upper" )->transliterate( $text ) ) : self::toUpperCase( $self );
+	}
+
+	/** Returns the language if it has its own rules for the case of letters. */
+	private static function casing( mixed $locales ): ?string {
+		$locale   = null === $locales ? Intl::locale() : ( Service::locales( $locales )[0] ?? Intl::locale() );
+		$language = strtok( $locale, '-' );
+		return in_array( $language, array( 'az', 'lt', 'tr' ), true ) && class_exists( \Transliterator::class ) ? $language : null;
 	}
 
 	public static function toString( mixed $self ): string {

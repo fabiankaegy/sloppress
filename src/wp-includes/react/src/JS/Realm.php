@@ -174,7 +174,7 @@ final class Realm {
 
 	/** @return class-string<Builtin>|null */
 	private static function classOf( string $name ): ?string {
-		return self::CLASSES[ $name ] ?? ( isset( ErrorProto::TYPES[ $name ] ) ? ErrorProto::class : Web::classOf( $name ) );
+		return self::CLASSES[ $name ] ?? Intl::CLASSES[ $name ] ?? ( isset( ErrorProto::TYPES[ $name ] ) ? ErrorProto::class : Web::classOf( $name ) );
 	}
 
 	/** Returns something that the language has, even if code replaced the global variable. */
@@ -210,13 +210,15 @@ final class Realm {
 		};
 		$convert  = match ( true ) {
 			method_exists( $class_name, 'convert' ) => $class_name::convert( ... ),
+			// The older ones of `Intl` also work without `new`.
+			defined( "$class_name::IS_FUNCTION" ) => static fn ( mixed $self, mixed ...$arguments ): Obj => $class_name::adopt( $self, $class_name::make( self::$intrinsics[ $name ], ...$arguments ) ),
 			default => static fn (): never => Rt::fail( 'TypeError', "Constructor $name requires 'new'" ),
 		};
 		$length   = match ( true ) {
 			$is_error => ErrorProto::TYPES[ $name ],
 			default => $class_name::LENGTH,
 		};
-		$function = new Func( $convert, $name, $length, $make );
+		$function = new Func( $convert, str_starts_with( $name, 'Intl.' ) ? substr( $name, 5 ) : $name, $length, $make );
 		if ( $is_error ) {
 			$function->call = static fn ( mixed $self, mixed ...$arguments ): Err => $make( $function, ...$arguments );
 		}
