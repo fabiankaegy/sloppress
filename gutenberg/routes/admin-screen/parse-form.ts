@@ -1,4 +1,4 @@
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { getText, takeChildren } from './dom';
 import type { FieldLayout, FormLayout, LayoutLink } from './types';
 
@@ -121,7 +121,10 @@ export function parseControl( cell: HTMLElement ): Control | undefined {
 		cell.querySelectorAll< HTMLElement >( CONTROLS )
 	);
 	const [ first ] = controls;
-	if ( ! first || first.matches( '.wp-color-picker, [data-setting]' ) ) {
+	if (
+		! first ||
+		first.matches( '.wp-color-picker, .wp-suggest-user, [data-setting]' )
+	) {
 		return undefined;
 	}
 
@@ -187,7 +190,21 @@ function getControl( first: Element ): Control | undefined {
 	return undefined;
 }
 
+const hasContent = ( element: Element ) =>
+	!! element.textContent?.trim() ||
+	element.querySelector( CONTROLS + ', img, iframe' ) !== null;
+
 let count = 0;
+
+/**
+ * Returns the ID of a form. When a control has the name "id", the property of the form
+ * is that control.
+ *
+ * @param form The form.
+ * @return The ID.
+ */
+export const getFormId = ( form: HTMLFormElement ) =>
+	form.getAttribute( 'id' ) ?? '';
 
 /**
  * Wraps an element like a row and its table do, for the styles that depend on them.
@@ -238,7 +255,9 @@ function takeMarkup( element: HTMLElement ) {
 	if ( form ) {
 		markup
 			.querySelectorAll( 'input, select, textarea, button' )
-			.forEach( ( input ) => input.setAttribute( 'form', form.id ) );
+			.forEach( ( input ) =>
+				input.setAttribute( 'form', getFormId( form ) )
+			);
 		form.append( markup );
 	}
 	return markup;
@@ -246,6 +265,24 @@ function takeMarkup( element: HTMLElement ) {
 
 function getInput( control: Control ) {
 	return 'inputs' in control ? control.inputs[ 0 ] : control.input;
+}
+
+/**
+ * Returns the label of a row. `DataForm` marks the required fields that it draws.
+ *
+ * @param element    The label in the markup.
+ * @param isOriginal Whether the control of the row stays as the server rendered it.
+ */
+function getLabel( element: Element | null | undefined, isOriginal: boolean ) {
+	const text = getText( element );
+	const label = text.replace( /\s*(\(required\)|\*)$/, '' );
+	return isOriginal && label !== text
+		? sprintf(
+				/* translators: %s: The label of a field. */
+				__( '%s (Required)' ),
+				label
+			)
+		: label;
 }
 
 function createRow(
@@ -267,7 +304,7 @@ function createRow(
 		id: input?.name || `row-${ ++count }`,
 		names: [ input?.name ?? '', source.id, ...source.classList ],
 		source,
-		label: getText( label ).replace( /\s*\(required\)$/, '' ),
+		label: getLabel( label, ! control ),
 		description:
 			control && texts.length
 				? texts.map( ( text ) => text.innerHTML.trim() ).join( '<br>' )
@@ -281,7 +318,10 @@ function createRow(
 		// A plugin or a script can need a field that the form does not, and only
 		// says so to screen readers.
 		isRequired:
-			!! input?.required || !! element.closest( '.form-required' ),
+			!! input?.required ||
+			// A choice can be empty, such as the default language.
+			( input?.type !== 'select-one' &&
+				!! element.closest( '.form-required' ) ),
 	};
 }
 
@@ -428,6 +468,9 @@ function applyLayout(
 
 	// The markup of a row can have controls that the layout shows elsewhere.
 	const isLeft = ( row: FormRow ) => {
+		if ( row.markup && ! hasContent( row.markup ) ) {
+			return false;
+		}
 		const inputs = Array.from(
 			row.markup?.querySelectorAll< HTMLElement >( CONTROLS ) ?? []
 		);
@@ -486,7 +529,9 @@ export function parseForm(
 	if ( known ) {
 		return known;
 	}
-	form.id ||= `admin-screen-form-${ ++count }`;
+	if ( ! getFormId( form ) ) {
+		form.id = `admin-screen-form-${ ++count }`;
+	}
 	const sections: FormSection[] = [
 		{ id: 'section-0', title: '', rows: [] },
 	];
@@ -504,7 +549,8 @@ export function parseForm(
 		}
 		if (
 			element.matches(
-				`input[type="hidden"], script, style, template, h1, hr, .clear, ${ HIDDEN }`
+				// The app marks required fields itself.
+				`input[type="hidden"], script, style, template, h1, hr, .clear, :has(> .required-field-message:only-child), ${ HIDDEN }`
 			)
 		) {
 			return;
@@ -561,10 +607,7 @@ export function parseForm(
 			);
 		} else if ( element.matches( 'input[type="submit"]' ) ) {
 			buttons.push( element );
-		} else if (
-			element.textContent?.trim() ||
-			element.querySelector( CONTROLS + ', img, iframe' )
-		) {
+		} else if ( hasContent( element ) ) {
 			const section = getSection();
 			if ( section.rows.length || element.querySelector( CONTROLS ) ) {
 				section.rows.push( createRow( element, null, element ) );

@@ -49,6 +49,12 @@ function OptionsMenu( { screen }: { screen: AdminScreen } ) {
 			label: __( 'Help' ),
 		},
 	].filter( ( { link } ) => document.getElementById( link ) );
+	// The network admin has these below the name of a site.
+	const links = Array.from(
+		screen.content.querySelectorAll< HTMLAnchorElement >(
+			'.edit-site-actions a'
+		)
+	);
 	return (
 		<>
 			<DropdownMenu
@@ -58,6 +64,18 @@ function OptionsMenu( { screen }: { screen: AdminScreen } ) {
 			>
 				{ ( { onClose } ) => (
 					<>
+						{ links.length > 0 && (
+							<MenuGroup>
+								{ links.map( ( link ) => (
+									<MenuItem
+										key={ link.href }
+										href={ link.href }
+									>
+										{ getText( link ) }
+									</MenuItem>
+								) ) }
+							</MenuGroup>
+						) }
 						{ panels.length > 0 && (
 							<MenuGroup>
 								{ panels.map( ( panel ) => (

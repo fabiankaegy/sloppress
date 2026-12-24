@@ -6,6 +6,7 @@ import { privateApis as routePrivateApis } from '@wordpress/route';
 import { unlock } from '@wordpress/routes-lock-unlock';
 import { useEvent } from '@wordpress/compose';
 import { useRun } from './actions';
+import { FormModal, getForms } from './form-modal';
 import { canSubmit, getRequest, ServerForm } from './form';
 import {
 	AdminNotices,
@@ -14,7 +15,8 @@ import {
 	getTitleActions,
 	HeaderActions,
 } from './header';
-import type { ParsedForm } from './parse-form';
+import { isListScreen } from './list-config';
+import { getFormId, type ParsedForm } from './parse-form';
 import { Description } from './section';
 import styles from './style.module.css';
 import type { AdminScreen } from './types';
@@ -66,6 +68,10 @@ export function FormScreen( {
 			} ) ),
 		[ parsed ]
 	);
+	const otherForms = useMemo(
+		() => getForms( screen ).filter( ( form ) => form !== parsed.form ),
+		[ screen, parsed ]
+	);
 	const { form: layout } = screen.data;
 	const hasLayout = ! Array.isArray( layout );
 
@@ -106,7 +112,15 @@ export function FormScreen( {
 				<HeaderActions
 					screen={ screen }
 					actions={ getTitleActions( screen.content ) }
-				/>
+				>
+					{ otherForms.map( ( form ) => (
+						<FormModal
+							key={ getFormId( form ) }
+							form={ form }
+							screen={ screen }
+						/>
+					) ) }
+				</HeaderActions>
 			}
 		>
 			<AdminNotices notices={ screen.notices } />
@@ -139,7 +153,10 @@ export function FormScreen( {
 								type={ index === 0 ? 'submit' : 'button' }
 								isBusy={ isBusy && index === 0 }
 								disabled={
-									isBusy || ( index === 0 && ! isDirty )
+									isBusy ||
+									( index === 0 &&
+										! isDirty &&
+										! isListScreen( screen ) )
 								}
 								accessibleWhenDisabled
 								onClick={

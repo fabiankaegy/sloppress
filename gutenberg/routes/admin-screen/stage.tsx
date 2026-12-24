@@ -22,6 +22,9 @@ interface Parsed {
 /** What is in each screen. Reading a list moves its cells, so it happens once. */
 const parsedScreens = new WeakMap< AdminScreen, Parsed >();
 
+/** Screens with a form, but more important content. */
+const CONTENT_FILES = [ 'my-sites.php' ];
+
 function getLayout( { data }: AdminScreen ) {
 	return Array.isArray( data.form ) ? undefined : data.form;
 }
@@ -39,7 +42,10 @@ function parse( screen: AdminScreen ): Parsed {
 		);
 		parsed = {
 			table,
-			form: ! table && form ? parseForm( form, layout ) : undefined,
+			form:
+				! table && form && ! CONTENT_FILES.includes( screen.data.file )
+					? parseForm( form, layout )
+					: undefined,
 		};
 		parsedScreens.set( screen, parsed );
 	}
