@@ -52,7 +52,10 @@ export function DomContent( {
 } ) {
 	const ref = useRef< HTMLDivElement >( null );
 	useLayoutEffect( () => {
+		const parent = element.parentElement;
 		ref.current?.replaceChildren( element );
+		// It can be a part of a form that still needs it.
+		return () => parent?.append( element );
 	}, [ element ] );
 	return <div ref={ ref } className={ className } />;
 }

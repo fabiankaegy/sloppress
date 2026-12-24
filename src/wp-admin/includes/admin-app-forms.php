@@ -21,14 +21,17 @@
  *
  *     @type string  $description Optional. What the screen is for.
  *     @type array   $link        Optional. A link to more information, with a `text` and a `url`.
+ *     @type string  $form        Optional. The CSS selector of the form. Default the one with a `.form-table`.
  *     @type array[] $sections    The sections. Each has an `id`, a `title`, a `description`, an optional
  *                                `link`, and `fields`. A field is the name of a control, or the class of
- *                                a table row. An array of fields shows them side by side.
+ *                                a table row. With a dot in front of it, it is the class of any element.
+ *                                An array of fields shows them side by side.
  *     @type array[] $fields      Optional. What is different from the markup, keyed by the name of the
  *                                field: `label`, `description`, `control` ('toggle', 'select', 'radio'
  *                                or 'combobox'), `options` with new labels keyed by value, `inverted`
- *                                for a checkbox that turns something off, and `visible_when`, an array
- *                                with a `field` and a `value`.
+ *                                for a checkbox that turns something off, `visible_when`, an array
+ *                                with a `field` and a `value`, `placeholder`, and `preview`, the CSS
+ *                                selector of an element with a text that replaces `%s` in the description.
  * }
  */
 function wp_get_admin_app_form_layout( $file ) {
@@ -45,6 +48,8 @@ function wp_get_admin_app_form_layout( $file ) {
 		case 'term.php':
 			$layout = wp_admin_app_get_term_form_layout();
 			break;
+		default:
+			$layout = wp_admin_app_get_settings_form_layout( $file );
 	}
 
 	/**
