@@ -92,6 +92,17 @@ do_action_deprecated( 'load-site-editor.php', array(), '7.3.0', 'load-post.php' 
 wp_deregister_script( 'wp-edit-site' );
 wp_register_script( 'wp-edit-site', false, array( 'wp-edit-post' ), false, array( 'in_footer' => true ) );
 
+if ( 'wp_block' !== $post_type ) {
+	// Plugins know the editor of templates by the name of the screen, and find the template in the request.
+	$screen       = get_current_screen();
+	$screen->id   = 'site-editor';
+	$screen->base = 'site-editor';
+	$_REQUEST    += array(
+		'postType' => $post_type,
+		'postId'   => $edited_block_template->id,
+	);
+}
+
 $title        = $post_type_object->labels->edit_item;
 $parent_file  = 'themes.php';
 $submenu_file = 'wp_block' === $post_type ? 'patterns' : 'templates';
