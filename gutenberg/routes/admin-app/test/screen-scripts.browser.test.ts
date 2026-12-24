@@ -6,7 +6,7 @@ const APP = '<div id="wp-admin-app"></div>';
 
 describe( 'the scripts of a screen', () => {
 	let scripts: Module;
-	let calls: string[];
+	let calls: unknown[];
 
 	/**
 	 * Returns a screen.
@@ -120,6 +120,28 @@ describe( 'the scripts of a screen', () => {
 		const isDone = release.mock.calls[ 0 ][ 0 ];
 		expect( isDone( screen.scripts.after[ 0 ] ) ).toBe( true );
 		expect( isDone( document.scripts[ 0 ] ) ).toBe( false );
+	} );
+
+	it( 'run again when they declare a constant, which can only exist once', async () => {
+		const code =
+			'<script id="test-const">const testRows = "x"; testCalls.push( testRows );</script>' +
+			'<script>\nlet testCount = 1;\ntestCalls.push( testCount );</script>';
+		const screen = getScreen( '/test.php', APP + code );
+		window.wpAdminAppListeners = {
+			start: () => {},
+			release: () => {},
+			isLibrary: () => false,
+			canRepeat: () => false,
+		};
+
+		await run( screen );
+		scripts.releaseScripts( screen );
+		await run( screen );
+		scripts.releaseScripts( screen );
+		await run( screen );
+
+		expect( calls ).toEqual( [ 'x', 1, 'x', 1, 'x', 1 ] );
+		delete window.wpAdminAppListeners;
 	} );
 
 	it( 'run once when all screens have them, but with new data', async () => {

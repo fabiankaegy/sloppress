@@ -77,6 +77,9 @@ let knownFiles: Files | undefined;
 /** The inline scripts without an ID that ran, without their strings and numbers. */
 const ranCode = new Set< string >();
 
+/** The scripts in the page that declare something for all scripts, and ran. */
+const declaredCode = new Set< string >();
+
 /** The files of plugins that already ran for a screen that is gone. */
 const spentFiles = new Set< string >();
 
@@ -384,6 +387,18 @@ export async function preloadScripts( { before, after }: ScreenScripts ) {
 	);
 }
 
+/**
+ * Checks whether a script in the page declares constants, variables or classes that all
+ * scripts can read. Unlike with `var`, it would fail when it runs again.
+ *
+ * @param script The script.
+ */
+const declaresNames = ( script: HTMLScriptElement ) =>
+	! script.src &&
+	isCode( script ) &&
+	! isModule( script ) &&
+	/(^|[;}])\s*(const|let|class)\s/m.test( script.textContent ?? '' );
+
 // A script that was parsed does not run, but its copy does.
 function copyScript( script: HTMLScriptElement ) {
 	const copy = document.createElement( 'script' );
@@ -392,6 +407,14 @@ function copyScript( script: HTMLScriptElement ) {
 	}
 	copy.textContent = script.textContent;
 	copy.async = false;
+	if ( declaresNames( script ) ) {
+		const key = getKey( script );
+		if ( declaredCode.has( key ) ) {
+			// A constant can only exist once, so this one is only in the block.
+			copy.textContent = `{\n${ script.textContent }\n}`;
+		}
+		declaredCode.add( key );
+	}
 	return copy;
 }
 
@@ -432,6 +455,9 @@ export function releaseScripts( screen: ScriptScreen, next?: ScriptScreen ) {
 	}
 }
 
+const rememberDeclarations = ( script: HTMLScriptElement ) =>
+	declaresNames( script ) && declaredCode.add( getKey( script ) );
+
 /**
  * Remembers the scripts that ran when the page loaded.
  *
@@ -442,7 +468,11 @@ export function releaseScripts( screen: ScriptScreen, next?: ScriptScreen ) {
 export function rememberPageScripts( { before, after }: ScreenScripts ) {
 	document
 		.querySelectorAll< HTMLScriptElement >( CONTENT_SCRIPTS )
-		.forEach( ( script ) => ( script.dataset.ran = '' ) );
+		.forEach( ( script ) => {
+			script.dataset.ran = '';
+			rememberDeclarations( script );
+		} );
+	[ ...before, ...after ].forEach( rememberDeclarations );
 	[ ...before, ...after ]
 		.filter( ( { id } ) => ! id )
 		.forEach( ( script ) => ranCode.add( getKey( script ) ) );
