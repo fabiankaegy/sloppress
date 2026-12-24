@@ -6,7 +6,7 @@ import { BaseTitleView } from './view';
 import styles from './style.module.css';
 import type { ItemWithTitle } from './get-item-title';
 
-type PatternWithTitle = ItemWithTitle & { type?: string };
+type PatternWithTitle = ItemWithTitle & { type?: string; synced?: boolean };
 
 /**
  * The title of a pattern, with a lock icon for the patterns that cannot be
@@ -26,7 +26,7 @@ export default function PatternTitleView( {
 				styles[ 'pattern-title' ]
 			) }
 		>
-			{ item.type === 'pattern' && (
+			{ item.type === 'pattern' && ! item.synced && (
 				<>
 					<VisuallyHidden>{ lockMessage }</VisuallyHidden>
 					<Tooltip.Root>

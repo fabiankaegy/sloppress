@@ -16,21 +16,23 @@ import apiFetch from '@wordpress/api-fetch';
 import { getItemTitle, isTemplateOrTemplatePart } from '../../shared/utils';
 import type {
 	CoreDataError,
+	Pattern,
 	Template,
 	TemplatePart,
 	ActionScriptParts,
 } from '../../shared/types';
 
-const isTemplateRevertable = (
-	templateOrTemplatePart: Template | TemplatePart
-) => {
+type Resettable = Template | TemplatePart | Pattern;
+
+const isTemplateRevertable = ( templateOrTemplatePart: Resettable ) => {
 	if ( ! templateOrTemplatePart ) {
 		return false;
 	}
 
 	return (
 		templateOrTemplatePart.source === 'custom' &&
-		( Boolean( templateOrTemplatePart?.plugin ) ||
+		( ( 'plugin' in templateOrTemplatePart &&
+			Boolean( templateOrTemplatePart.plugin ) ) ||
 			templateOrTemplatePart?.has_theme_file )
 	);
 };
@@ -44,7 +46,7 @@ const isTemplateRevertable = (
  *                                      reverting the template. Default true.
  */
 const revertTemplate = async (
-	template: TemplatePart | Template,
+	template: Resettable,
 	{ allowUndo = true } = {}
 ) => {
 	const noticeId = 'edit-site-template-reverted';
@@ -77,7 +79,10 @@ const revertTemplate = async (
 
 		const fileTemplatePath = addQueryArgs(
 			`${ templateEntityConfig.baseURL }/${ template.id }`,
-			{ context: 'edit', source: template.origin }
+			{
+				context: 'edit',
+				source: 'origin' in template ? template.origin : 'theme',
+			}
 		);
 
 		const fileTemplate = ( await apiFetch( {
@@ -171,10 +176,13 @@ const revertTemplate = async (
 	}
 };
 
-const resetPostAction: ActionScriptParts< Template | TemplatePart > = {
+const resetPostAction: ActionScriptParts< Resettable > = {
 	isEligible: ( item ) => {
+		if ( ! isTemplateOrTemplatePart( item ) ) {
+			// Only patterns that a theme or a plugin provides have a source.
+			return item.type === 'wp_block' && !! isTemplateRevertable( item );
+		}
 		return (
-			isTemplateOrTemplatePart( item ) &&
 			item?.source === 'custom' &&
 			( Boolean( item.type === 'wp_template' && item?.plugin ) ||
 				item?.has_theme_file )
@@ -227,6 +235,10 @@ const resetPostAction: ActionScriptParts< Template | TemplatePart > = {
 							: __(
 									'An error occurred while reverting the templates.'
 								);
+				} else if ( items[ 0 ].type === 'wp_block' ) {
+					fallbackErrorMessage = __(
+						'An error occurred while resetting the pattern.'
+					);
 				} else {
 					fallbackErrorMessage =
 						items.length === 1
@@ -285,7 +297,7 @@ const resetPostAction: ActionScriptParts< Template | TemplatePart > = {
 };
 
 /**
- * The JavaScript parts of the reset action for Template and TemplatePart; its
- * data is in `action.php`.
+ * The JavaScript parts of the reset action for Template, TemplatePart, and
+ * Pattern; its data is in `action.php`.
  */
 export default resetPostAction;

@@ -23,7 +23,16 @@ function render_block_core_block( $attributes, $content, $block_instance ) {
 		return '';
 	}
 
-	$reusable_block = get_post( $attributes['ref'] );
+	// A string is the slug of a pattern that a theme or a plugin registered.
+	$is_slug = is_string( $attributes['ref'] ) && ! is_numeric( $attributes['ref'] );
+	if ( $is_slug ) {
+		$reusable_block = wp_get_synced_pattern( $attributes['ref'] );
+		if ( ! $reusable_block ) {
+			return wp_get_missing_synced_pattern_notice( $attributes['ref'] );
+		}
+	} else {
+		$reusable_block = get_post( $attributes['ref'] );
+	}
 	if ( ! $reusable_block || 'wp_block' !== $reusable_block->post_type ) {
 		return '';
 	}
@@ -73,8 +82,10 @@ function render_block_core_block( $attributes, $content, $block_instance ) {
 		$attributes['content'] = $attributes['overrides'];
 	}
 
-	// Apply Block Hooks.
-	$content = apply_block_hooks_to_content_from_post_object( $content, $reusable_block );
+	// Apply Block Hooks. The registry already did for registered patterns, which have no ID.
+	if ( $reusable_block->ID ) {
+		$content = apply_block_hooks_to_content_from_post_object( $content, $reusable_block );
+	}
 
 	/**
 	 * We attach the blocks from $content as inner blocks to the Synced Pattern block instance.

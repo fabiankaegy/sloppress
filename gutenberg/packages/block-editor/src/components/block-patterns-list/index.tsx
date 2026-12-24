@@ -49,6 +49,9 @@ function BlockPattern< P extends BlockPatternsListPattern >( {
 	const instanceId = useInstanceId( BlockPattern );
 	const descriptionId = `block-editor-block-patterns-list__item-description-${ instanceId }`;
 	const isUserPattern = pattern.type === INSERTER_PATTERN_TYPES.user;
+	const isSynced =
+		pattern.synced || ( isUserPattern && ! pattern.syncStatus );
+	const isTitleVisible = ! showTitlesAsTooltip || isUserPattern || isSynced;
 
 	// When we have a selected category and the pattern is draggable, we need to update the
 	// pattern's categories in metadata to only contain the selected category, and pass this to
@@ -95,7 +98,7 @@ function BlockPattern< P extends BlockPatternsListPattern >( {
 					} }
 				>
 					<WithToolTip
-						showTooltip={ showTitlesAsTooltip && ! isUserPattern }
+						showTooltip={ ! isTitleVisible }
 						title={ pattern.title }
 					>
 						<Composite.Item
@@ -112,9 +115,7 @@ function BlockPattern< P extends BlockPatternsListPattern >( {
 										'block-editor-block-patterns-list__item',
 										{
 											'block-editor-block-patterns-list__list-item-synced':
-												pattern.type ===
-													INSERTER_PATTERN_TYPES.user &&
-												! pattern.syncStatus,
+												isSynced,
 											'is-selected': isSelected,
 										}
 									) }
@@ -141,12 +142,12 @@ function BlockPattern< P extends BlockPatternsListPattern >( {
 									viewportWidth={ viewportWidth }
 								/>
 							</BlockPreview.Async>
-							{ ( ! showTitlesAsTooltip || isUserPattern ) && (
+							{ isTitleVisible && (
 								<HStack
 									className="block-editor-patterns__pattern-details"
 									spacing={ 2 }
 								>
-									{ isUserPattern && ! pattern.syncStatus && (
+									{ isSynced && (
 										<div className="block-editor-patterns__pattern-icon-wrapper">
 											<Icon
 												className="block-editor-patterns__pattern-icon"

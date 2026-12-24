@@ -56,6 +56,9 @@ function render_block_core_pattern( $attributes ) {
 	}
 
 	$pattern = $registry->get_registered( $slug );
+	if ( ! empty( $pattern['synced'] ) ) {
+		return do_blocks( wp_get_synced_pattern_instance( $slug ) );
+	}
 	$content = $pattern['content'];
 
 	$seen_refs[ $slug ] = true;
