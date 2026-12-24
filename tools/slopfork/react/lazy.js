@@ -68,7 +68,13 @@ function isMutator( binding, linked ) {
 	if ( binding.isMutator === undefined ) {
 		binding.isMutator = false; // For a function that calls itself.
 		const node = binding.kind === 'function' || binding.kind === 'class' ? binding.node : binding.init;
-		binding.isMutator = !! node && ( isFunction( node ) || binding.kind === 'class' ) && changesModule( node, linked );
+		if ( node?.body?.type === 'ClassBody' ) {
+			// What `new` runs. Other methods run later.
+			const parts = node.body.body.map( ( { type, kind, value } ) => ( kind === 'constructor' ? value.body : type === 'PropertyDefinition' && value ) );
+			binding.isMutator = changesModule( node, linked ) || parts.some( ( part ) => part && changesModule( part, linked ) ) || ( !! node.superClass?.binding && isMutator( node.superClass.binding, linked ) );
+		} else {
+			binding.isMutator = !! node && isFunction( node ) && changesModule( node, linked );
+		}
 	}
 	return binding.isMutator;
 }
@@ -171,7 +177,7 @@ function findLazy( program, { annotated, pure, linked } ) {
 			node.id.binding.lazy = ! node.id.binding.reassigned;
 		} else if ( node.type === 'ClassDeclaration' && node.id ) {
 			node.id.binding.lazy = ! node.id.binding.reassigned && canWait( node.id.binding, node );
-		} else if ( node.type === 'VariableDeclaration' && node.kind !== 'var' ) {
+		} else if ( node.type === 'VariableDeclaration' ) {
 			for ( const { id, init } of node.declarations ) {
 				if ( id.type === 'Identifier' && init && ! isCheap( init ) ) {
 					id.binding.lazy = ! id.binding.reassigned && ( isPlain( init ) || canWait( id.binding, init ) );
