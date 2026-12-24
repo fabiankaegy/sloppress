@@ -245,10 +245,13 @@ export function showPage( url, payloads ) {
 let router;
 /** Everyone waits for the same promise, so that the last navigation is also the last one for the router. */
 const loadRouter = () => ( router ??= importModule( '@wordpress/interactivity-router' ).catch( () => null ) );
-const canNavigate = ( url ) => ! apps.has( document ) && new URL( url, window.location.href ).origin === window.location.origin;
+const canNavigate = ( url ) => ! isEditor && ! apps.has( document ) && new URL( url, window.location.href ).origin === window.location.origin;
 
 /** Opens a page without loading it as a new document, if that is possible. */
 async function navigate( url, options ) {
+	if ( isEditor ) {
+		return;
+	}
 	const { actions } = ( canNavigate( url ) && ( await loadRouter() ) ) || {};
 	if ( ! actions ) {
 		window.location.assign( url );
@@ -273,13 +276,17 @@ async function prefetch( url ) {
 export function useNavigation() {
 	const app = useContext( AppContext );
 	useEffect( () => {
+		// In the editor, there is no app, and nowhere to go.
+		if ( ! app ) {
+			return;
+		}
 		app.navigators++;
 		return () => void app.navigators--;
 	}, [ app ] );
 	const url = useSyncExternalStore(
 		subscribe,
 		() => pageUrl,
-		() => app.url ?? pageUrl
+		() => app?.url ?? pageUrl
 	);
 	const [ isPending, startNavigation ] = useTransition();
 	const go = useCallback( ( href, options ) => startNavigation( () => navigate( href, options ) ), [ startNavigation ] );
