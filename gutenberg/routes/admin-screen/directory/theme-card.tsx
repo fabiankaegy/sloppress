@@ -1,4 +1,5 @@
 import { __, _x, sprintf } from '@wordpress/i18n';
+import { Badge } from '@wordpress/ui';
 import { ItemButton, type Run } from './item-button';
 import type { Theme } from './types';
 
@@ -26,8 +27,58 @@ export const getByline = ( author: string ) =>
 	sprintf( __( 'By %s' ), author );
 
 /**
- * A theme in the directory. The screenshot is first, because people choose a theme by it. A
- * click anywhere on the card opens the details, like the button with the name does.
+ * What the user can do with a theme, or that it is there already.
+ *
+ * @param props
+ * @param props.theme  The theme.
+ * @param props.isBusy Whether its action runs.
+ * @param props.onRun  Runs its action.
+ */
+export function ThemeAction( {
+	theme: { slug, name, action, isInstalled },
+	isBusy,
+	onRun,
+}: {
+	theme: Theme;
+	isBusy: boolean;
+	onRun: Run;
+} ) {
+	if ( action?.isActive ) {
+		return <Badge>{ action.label }</Badge>;
+	}
+	if ( ! action && isInstalled ) {
+		return <Badge>{ _x( 'Installed', 'theme' ) }</Badge>;
+	}
+	return (
+		<ItemButton
+			action={ action }
+			isBusy={ isBusy }
+			onRun={ ( current ) => onRun( slug, name, current ) }
+		/>
+	);
+}
+
+/**
+ * The line below the name of a theme: what it is, or why it does not work here.
+ *
+ * @param props
+ * @param props.theme             The theme.
+ * @param props.theme.problem     Why it does not work here, if it does not.
+ * @param props.theme.description What it is.
+ */
+export const ThemeLine = ( {
+	theme: { problem, description },
+}: {
+	theme: { problem: string | null; description: string };
+} ) => (
+	<span className={ `admin-app__theme-line ${ problem ? 'is-error' : '' }` }>
+		{ problem || description }
+	</span>
+);
+
+/**
+ * A theme in the directory. It looks like the card of an installed theme, which DataViews makes.
+ * A click anywhere on the card opens the details, like the button with the name does.
  *
  * @param props
  * @param props.theme  The theme.
@@ -46,18 +97,13 @@ export function ThemeCard( {
 	onRun: Run;
 	onOpen: ( slug: string ) => void;
 } ) {
-	const { slug, name, author, action } = theme;
+	const { slug, name } = theme;
 	return (
 		<li
 			className="admin-app__card admin-app__theme-card"
 			data-slug={ slug }
 		>
 			<Screenshot src={ theme.screenshot } />
-			{ theme.isInstalled && ! action?.isActive && (
-				<span className="admin-app__theme-badge">
-					{ _x( 'Installed', 'theme' ) }
-				</span>
-			) }
 			<div className="admin-app__theme-card-body">
 				<div className="admin-app__card-heading">
 					<h2>
@@ -65,19 +111,14 @@ export function ThemeCard( {
 							{ name }
 						</button>
 					</h2>
-					{ author && <p>{ getByline( author ) }</p> }
+					<ThemeLine theme={ theme } />
 				</div>
-				<ItemButton
-					action={ action }
+				<ThemeAction
+					theme={ theme }
 					isBusy={ isBusy }
-					onRun={ () => onRun( slug, name, action! ) }
+					onRun={ onRun }
 				/>
 			</div>
-			{ theme.problem && (
-				<p className="admin-app__plugin-note is-error">
-					{ theme.problem }
-				</p>
-			) }
 		</li>
 	);
 }

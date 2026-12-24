@@ -267,14 +267,23 @@ test.describe(
 			await expect( heading( page, 'Themes' ) ).toBeVisible();
 			const expectSamePage = await markPage( page );
 
+			// The version and the author are only in the details.
+			const card = app
+				.getByRole( 'gridcell' )
+				.filter( { hasText: 'Active' } );
+			await expect( card ).toContainText( 'Twenty Twenty-One' );
+			await expect( card ).not.toContainText( 'Version' );
+
 			await app.getByRole( 'searchbox' ).fill( 'Twenty Twenty-Two' );
 			await app.getByText( 'Twenty Twenty-Two', { exact: true } ).click();
 			await expect( page ).toHaveURL( /theme=twentytwentytwo/ );
 			const dialog = page.getByRole( 'dialog', {
 				name: 'Twenty Twenty-Two',
 			} );
+			await expect( dialog ).toContainText( 'By the WordPress team' );
+			await expect( dialog ).toContainText( 'Version' );
 			await expectSamePage();
-			// The dialog has a URL.
+			// The drawer has a URL.
 			await page.reload();
 			await markPage( page );
 			await dialog.getByRole( 'button', { name: 'Activate' } ).click();

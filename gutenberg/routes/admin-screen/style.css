@@ -166,54 +166,9 @@
 	}
 }
 
-.admin-app__clamped {
-	display: -webkit-box;
-	max-width: 80ch;
-	overflow: hidden;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-}
-
-/* A theme that is not active has no status. */
+/* An item without any badges. */
 .admin-app .dataviews-view-grid__badge-fields:not(:has(> :not(:empty))) {
 	display: none;
-}
-
-/* The dialog with the details of a theme. */
-.admin-app__theme {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	gap: var(--wpds-dimension-gap-2xl);
-	align-items: start;
-
-	@media (max-width: 782px) {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	img {
-		width: 100%;
-		border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
-		border-radius: var(--wpds-border-radius-md);
-	}
-
-	dl {
-		display: grid;
-		grid-template-columns: max-content minmax(0, 1fr);
-		gap: var(--wpds-dimension-gap-sm) var(--wpds-dimension-gap-lg);
-		margin: 0;
-	}
-
-	dt {
-		color: var(--wpds-color-foreground-content-neutral-weak);
-	}
-
-	dd {
-		margin: 0;
-	}
-}
-
-.admin-app__theme-problem {
-	color: var(--wpds-color-foreground-content-error);
 }
 
 .admin-app__list :is(.plugin-description, .theme-description) {

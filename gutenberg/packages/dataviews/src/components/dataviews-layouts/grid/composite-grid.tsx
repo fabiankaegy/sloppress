@@ -678,6 +678,9 @@ export default function CompositeGrid< Item >( {
 								),
 							'has-media-fit-contain': isMediaContain,
 							'is-masonry': isMasonry && isAttached,
+							'has-frame':
+								view.layout?.hasFrame ||
+								( isMasonry && isAttached ),
 						} ) }
 						focusWrap
 						aria-busy={ isLoading }

@@ -1,11 +1,12 @@
 'use client';
 
-import { Modal, Button as WCButton } from '@wordpress/components';
+import { Button as WCButton } from '@wordpress/components';
 import {
 	DataViews,
 	filterSortAndPaginate,
 	type Action,
 	type Field,
+	type SupportedLayouts,
 	type View,
 } from '@wordpress/dataviews';
 import { useEffect, useMemo, useState } from '@wordpress/element';
@@ -17,30 +18,41 @@ import {
 	useAdminScreen,
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
-import { Stack, Text } from '@wordpress/ui';
+import { Badge, Text } from '@wordpress/ui';
 import { ActionDialog } from './action-dialog';
+import { getByline, ThemeLine } from './directory/theme-card';
+import { ThemeDrawer } from './directory/theme-details';
 import { ServerHtml } from './server-html';
 import type { Screen, ThemeData } from './types';
 import { runUpdates } from './updates';
-/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
+/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 import './style.css';
+import './directory/style.css';
+/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
-const LAYOUTS = { grid: {}, table: {} };
+// Who made a theme and its version are in the details, and in the table.
+const LAYOUTS = {
+	grid: {
+		fields: [ 'status' ],
+		layout: {
+			badgeFields: [ 'status' ],
+			previewSize: 290,
+			aspectRatio: '4/3',
+			hasFrame: true,
+		},
+	},
+	table: { fields: [ 'status', 'version', 'author' ], layout: {} },
+} satisfies SupportedLayouts;
 
 const DEFAULT_VIEW: View = {
 	type: 'grid',
 	titleField: 'name',
 	mediaField: 'screenshot',
 	descriptionField: 'description',
-	fields: [ 'status', 'version', 'author' ],
-	layout: {
-		badgeFields: [ 'status' ],
-		previewSize: 290,
-		aspectRatio: '4/3',
-	},
 	page: 1,
 	perPage: 100,
 	filters: [],
+	...LAYOUTS.grid,
 };
 
 const getItemId = ( { id }: ThemeData ) => id;
@@ -77,9 +89,7 @@ const fields: Field< ThemeData >[] = [
 		enableGlobalSearch: true,
 		enableSorting: false,
 		filterBy: false,
-		render: ( { item } ) => (
-			<span className="admin-app__clamped">{ item.description }</span>
-		),
+		render: ( { item } ) => <ThemeLine theme={ item } />,
 	},
 	{
 		id: 'status',
@@ -128,13 +138,13 @@ const fields: Field< ThemeData >[] = [
 ];
 
 /**
- * Everything that WordPress knows about a theme.
+ * Everything that WordPress knows about an installed theme.
  *
  * @param props
- * @param props.theme      The theme.
+ * @param props.theme      The theme, or undefined when the drawer is closed.
  * @param props.isBusy     Whether the server works on something.
  * @param props.onActivate Activates the theme.
- * @param props.onClose    Closes the dialog.
+ * @param props.onClose    Closes the drawer.
  */
 function ThemeDetails( {
 	theme,
@@ -142,71 +152,65 @@ function ThemeDetails( {
 	onActivate,
 	onClose,
 }: {
-	theme: ThemeData;
+	theme?: ThemeData;
 	isBusy: boolean;
 	onActivate: ( url: string ) => void;
 	onClose: () => void;
 } ) {
-	const { activate, customize } = theme.actions;
+	const { activate, customize } = theme?.actions ?? {};
 	return (
-		<Modal title={ theme.name } size="large" onRequestClose={ onClose }>
-			<div className="admin-app__theme">
-				{ theme.screenshot && <img src={ theme.screenshot } alt="" /> }
-				<Stack direction="column" gap="lg">
-					<Text>{ theme.description }</Text>
-					<dl>
-						<dt>{ __( 'Version' ) }</dt>
-						<dd>{ theme.version }</dd>
-						<dt>{ __( 'Author' ) }</dt>
-						<dd>
-							<Author item={ theme } />
-						</dd>
-						{ theme.parent && (
-							<>
-								<dt>{ __( 'Parent theme' ) }</dt>
-								<dd>{ theme.parent }</dd>
-							</>
-						) }
-						{ theme.tags && (
-							<>
-								<dt>{ __( 'Tags' ) }</dt>
-								<dd>{ theme.tags }</dd>
-							</>
-						) }
-					</dl>
-					{ theme.problem && (
-						<Text className="admin-app__theme-problem">
-							{ theme.problem }
-						</Text>
-					) }
-					<Stack direction="row" gap="sm">
-						{ activate && (
-							<WCButton
-								__next40pxDefaultSize
-								variant="primary"
-								isBusy={ isBusy }
-								disabled={ isBusy }
-								accessibleWhenDisabled
-								onClick={ () => onActivate( activate ) }
-							>
-								{ __( 'Activate' ) }
-							</WCButton>
-						) }
-						{ customize && (
-							<WCButton
-								__next40pxDefaultSize
-								variant="secondary"
-								href={ customize }
-							>
-								{ theme.isActive
-									? __( 'Customize' )
-									: __( 'Live preview' ) }
-							</WCButton>
-						) }
-					</Stack>
-				</Stack>
-			</div>
-		</Modal>
+		<ThemeDrawer
+			onClose={ onClose }
+			content={
+				theme && {
+					...theme,
+					author: theme.author && (
+						<Author
+							item={ {
+								...theme,
+								author: getByline( theme.author ),
+							} }
+						/>
+					),
+					facts: [
+						[ __( 'Version' ), theme.version ],
+						[ __( 'New version' ), theme.newVersion ],
+						[ __( 'Parent theme' ), theme.parent ],
+					],
+					features: theme.tags && <p>{ theme.tags }</p>,
+					footer: (
+						<>
+							{ theme.isActive && (
+								<Badge>{ _x( 'Active', 'theme' ) }</Badge>
+							) }
+							{ customize && (
+								<WCButton
+									variant="secondary"
+									size="compact"
+									href={ customize }
+								>
+									{ theme.isActive
+										? __( 'Customize' )
+										: __( 'Live preview' ) }
+								</WCButton>
+							) }
+							{ activate && (
+								<WCButton
+									variant="primary"
+									size="compact"
+									isBusy={ isBusy }
+									disabled={ isBusy }
+									accessibleWhenDisabled
+									onClick={ () => onActivate( activate ) }
+								>
+									{ __( 'Activate' ) }
+								</WCButton>
+							) }
+						</>
+					),
+				}
+			}
+		/>
 	);
 }
 
@@ -316,7 +320,7 @@ export function ThemesScreen( {
 
 	// The URL has the same argument as on the classic screen.
 	const [ openId, setOpenId ] = useState< string >();
-	// Not on the server, because a dialog needs the page.
+	// Not on the server, because a drawer needs the page.
 	useEffect( () => setOpenId( screen.args.theme ), [ screen ] );
 	const theme = themes.find( ( { id } ) => id === openId );
 	const open = ( id?: string ) => {
@@ -332,34 +336,32 @@ export function ThemesScreen( {
 
 	return (
 		<AdminScreen admin={ admin }>
-			<DataViews
-				data={ data }
-				fields={ fields }
-				view={ view }
-				onChangeView={ setView }
-				actions={ actions }
-				isLoading={ isNavigating }
-				paginationInfo={ paginationInfo }
-				defaultLayouts={ LAYOUTS }
-				getItemId={ getItemId }
-				onClickItem={ ( { id } ) => open( id ) }
-				isItemClickable={ () => true }
-			/>
+			<div className="admin-app__themes">
+				<DataViews
+					data={ data }
+					fields={ fields }
+					view={ view }
+					onChangeView={ setView }
+					actions={ actions }
+					isLoading={ isNavigating }
+					paginationInfo={ paginationInfo }
+					defaultLayouts={ LAYOUTS }
+					getItemId={ getItemId }
+					onClickItem={ ( { id } ) => open( id ) }
+					isItemClickable={ () => true }
+				/>
+			</div>
 			{ screen.html && (
 				<div className="admin-app__content is-page">
 					<ServerHtml html={ screen.html } />
 				</div>
 			) }
-			{ theme && (
-				<ThemeDetails
-					theme={ theme }
-					isBusy={ isNavigating }
-					onActivate={ ( url ) =>
-						void submit( ( send ) => send( url ) )
-					}
-					onClose={ () => open() }
-				/>
-			) }
+			<ThemeDetails
+				theme={ theme }
+				isBusy={ isNavigating }
+				onActivate={ ( url ) => void submit( ( send ) => send( url ) ) }
+				onClose={ () => open() }
+			/>
 		</AdminScreen>
 	);
 }
