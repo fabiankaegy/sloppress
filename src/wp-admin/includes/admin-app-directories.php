@@ -33,7 +33,7 @@ use Dom\Element;
  *     @type string      $search     What the user searches for.
  *     @type string      $searchType What the search looks at: `term`, `author` or `tag`.
  *     @type string|null $problem    Why the directory did not answer.
- *     @type array|null  $upload     The form for a file. See wp_admin_app_read_upload_form().
+ *     @type array|null  $upload     The form for a file. See wp_admin_app_read_plugin_upload().
  *     @type array|null  $favorites  The form for the favorites of a user, with the `user` and a `nonce`.
  *     @type string      $intro      The markup above the plugins.
  * }
@@ -58,7 +58,7 @@ function wp_admin_app_read_plugin_directory( $body ) {
 	}
 
 	$get_text = array( 'WP_Admin_App_Screen', 'get_text' );
-	$upload   = wp_admin_app_read_upload_form( $body );
+	$upload   = wp_admin_app_read_plugin_upload( $body );
 	$problem  = $list?->querySelector( '#the-list > .error p' );
 	$parts    = array( '.upload-plugin-wrap', 'p:has(+ .wp-filter)', '.wp-filter', 'br', '.spinner', '.screen-reader-text' );
 	if ( $nonce ) {
@@ -171,7 +171,7 @@ function wp_admin_app_read_plugin_card( $card, $plugin ) {
  *     @type string $help  What it is for.
  * }
  */
-function wp_admin_app_read_upload_form( $body ) {
+function wp_admin_app_read_plugin_upload( $body ) {
 	$form = $body->querySelector( '.wp-upload-form' );
 	$file = $form?->querySelector( 'input[type="file"]' );
 	if ( ! $file ) {

@@ -33,7 +33,7 @@ export interface Plugin {
 	untested: string;
 }
 
-/** What `wp_admin_app_read_upload_form()` returns. */
+/** What `wp_admin_app_read_plugin_upload()` returns. */
 export interface Upload {
 	url: string;
 	nonce: string;
