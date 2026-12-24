@@ -28,9 +28,10 @@ import './style.css';
  */
 export function PostFormScreen( { screen }: { screen: PostFormScreenData } ) {
 	const admin = useAdminScreen( screen );
-	const { form: data, listUrl } = screen;
+	const { form: data, boxes, listUrl } = screen;
 	const { heading, badge, footer, form, saved } = usePostForm( data, {
 		...admin,
+		boxes,
 		onSaved( _, isFirstSave ) {
 			if ( isFirstSave ) {
 				// A reload would create another post.
@@ -79,7 +80,13 @@ export function PostFormScreen( { screen }: { screen: PostFormScreenData } ) {
 					: []
 			}
 		>
-			<div className="admin-post-form__content">{ form }</div>
+			<div
+				className="admin-post-form__content"
+				// Styles and scripts of plugins look for it.
+				id={ boxes ? 'poststuff' : undefined }
+			>
+				{ form }
+			</div>
 			{ footer && (
 				<div className="admin-app__panel-footer">{ footer }</div>
 			) }

@@ -55,9 +55,24 @@ export interface PostFormData {
 	lockedBy: PostEditor | null;
 }
 
+/** The meta boxes, and what plugins print on the classic screen. See `wp_admin_app_get_post_boxes()`. */
+export interface PostBoxes {
+	/** The inputs that its request needs. */
+	hidden: string;
+	/** Above the fields. */
+	top: string;
+	/** Below the fields. */
+	main: string;
+	/** Below the settings. */
+	side: string;
+	/** Where the boxes are saved. */
+	url: string;
+}
+
 /** What `wp_admin_app_get_post_form_screen()` returns. */
 export interface PostFormScreenData extends ScreenData {
 	listUrl: string;
+	boxes: PostBoxes | null;
 	form: PostFormData;
 }
 
@@ -73,7 +88,13 @@ export interface RestError {
 }
 
 export type SaveResult =
-	{ lockedBy: PostEditor } | { saved: SavedPost; error: RestError | null };
+	| { lockedBy: PostEditor }
+	| {
+			saved: SavedPost;
+			error: RestError | null;
+			/** Whether the save made a revision, which the values of meta boxes belong to. */
+			hasNewRevision: boolean;
+	  };
 
 export interface LockResult {
 	/** The time and the user. */

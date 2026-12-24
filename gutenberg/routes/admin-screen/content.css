@@ -362,7 +362,7 @@
 	}
 
 	/* A list with something to select, such as on the updates screen. */
-	.widefat {
+	table.widefat {
 		margin-block: var(--wpds-dimension-gap-sm);
 		border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
 		border-radius: var(--wpds-border-radius-lg);
