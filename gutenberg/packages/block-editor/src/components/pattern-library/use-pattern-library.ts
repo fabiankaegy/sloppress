@@ -99,7 +99,7 @@ export function usePatternLibrary(
 					const clonedBlock = cloneBlock( block );
 					const metadata = clonedBlock.attributes.metadata as
 						{ categories?: string[] } | undefined;
-					// Shuffling a pattern stays in the category it is from.
+					// Changing the design starts in the category it is from.
 					if (
 						category &&
 						metadata?.categories?.includes( category )

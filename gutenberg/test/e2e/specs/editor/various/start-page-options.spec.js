@@ -13,7 +13,7 @@ test.describe( 'Start page options', () => {
 		);
 	} );
 
-	test( 'shows only the categories with page start patterns and filters the patterns by them', async ( {
+	test( 'opens the pattern library at the page start patterns', async ( {
 		admin,
 		editor,
 		page,
@@ -22,42 +22,28 @@ test.describe( 'Start page options', () => {
 
 		const modal = page.getByRole( 'dialog', { name: 'Choose a pattern' } );
 		await expect( modal ).toBeVisible();
-
-		// Only the categories containing page start patterns are listed,
-		// together with the synthetic "All" and "Uncategorized" entries. The
-		// category of the pattern restricted to posts is not.
-		const categoryTabs = modal.getByRole( 'tab' );
-		await expect( categoryTabs ).toHaveText( [
-			'All',
-			'Test About',
-			'Test Services',
-			'Uncategorized',
-		] );
+		await expect(
+			modal.getByRole( 'tab', { name: 'Pages' } )
+		).toHaveAttribute( 'aria-selected', 'true' );
 
 		// All page start patterns are shown; the post-only pattern is not.
-		const patterns = modal.getByRole( 'option' );
-		await expect( patterns ).toHaveText( [
-			'About page',
-			'Services page',
-			'Plain page',
-		] );
-
-		// Filter by a category.
-		await modal.getByRole( 'tab', { name: 'Test About' } ).click();
-		await expect( patterns ).toHaveText( [ 'About page' ] );
-
-		// "Uncategorized" lists the patterns without a registered category.
-		await modal.getByRole( 'tab', { name: 'Uncategorized' } ).click();
-		await expect( patterns ).toHaveText( [ 'Plain page' ] );
+		const getPattern = ( name ) =>
+			modal.getByRole( 'option', { name, exact: true } );
+		await expect( getPattern( 'About page' ) ).toBeVisible();
+		await expect( getPattern( 'Services page' ) ).toBeVisible();
+		await expect( getPattern( 'Plain page' ) ).toBeVisible();
+		await expect( getPattern( 'Post call to action' ) ).toBeHidden();
 
 		// Search filters the patterns.
-		await modal.getByRole( 'tab', { name: 'All' } ).click();
-		const searchBox = modal.getByRole( 'searchbox', { name: 'Search' } );
-		await searchBox.fill( 'Services' );
-		await expect( patterns ).toHaveText( [ 'Services page' ] );
+		const searchBox = modal.getByRole( 'searchbox', {
+			name: 'Search patterns',
+		} );
+		await searchBox.fill( 'Services page' );
+		await expect( getPattern( 'Services page' ) ).toBeVisible();
+		await expect( getPattern( 'About page' ) ).toBeHidden();
 
 		// A message is displayed when the search matches no patterns.
-		await searchBox.fill( 'Nonexistent' );
+		await searchBox.fill( 'qqqqqq' );
 		await expect( modal.getByText( 'No results found.' ) ).toBeVisible();
 		await searchBox.clear();
 
@@ -115,7 +101,7 @@ test.describe( 'Start page options', () => {
 		await expect( modal ).toBeVisible();
 	} );
 
-	test( 'only offers the patterns and categories matching the post type', async ( {
+	test( 'only offers the start patterns matching the post type', async ( {
 		admin,
 		page,
 	} ) => {
@@ -124,12 +110,11 @@ test.describe( 'Start page options', () => {
 		const modal = page.getByRole( 'dialog', { name: 'Choose a pattern' } );
 		await expect( modal ).toBeVisible();
 
-		await expect( modal.getByRole( 'tab' ) ).toHaveText( [
-			'All',
-			'Test Post Only',
-		] );
-		await expect( modal.getByRole( 'option' ) ).toHaveText( [
-			'Post call to action',
-		] );
+		const getPattern = ( name ) =>
+			modal.getByRole( 'option', { name, exact: true } );
+		await expect( getPattern( 'Post call to action' ) ).toBeVisible();
+		await expect( getPattern( 'About page' ) ).toBeHidden();
+		await expect( getPattern( 'Services page' ) ).toBeHidden();
+		await expect( getPattern( 'Plain page' ) ).toBeHidden();
 	} );
 } );

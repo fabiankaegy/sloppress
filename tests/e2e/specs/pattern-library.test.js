@@ -414,6 +414,201 @@ test.describe( 'Pattern library', () => {
 		).toHaveAccessibleName( text );
 	} );
 
+	test( 'shows where a pattern goes, and lets it be dragged there', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await admin.createNewPost( { title: 'Place' } );
+		await editor.setContent( `<!-- wp:paragraph -->
+<p>First</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>Second</p>
+<!-- /wp:paragraph -->` );
+		const library = await openPatterns( page );
+		await searchForTestPatterns( library );
+		const option = library.getByRole( 'option', { name: text } );
+		const previewed = editor.canvas.getByText( `Plain ${ id }` );
+
+		await option.hover();
+		await expect( previewed ).toBeVisible();
+		expect( await editor.getEditedPostContent() ).not.toContain( id );
+		await page.mouse.move( 0, 0 );
+		await expect( previewed ).toBeHidden();
+
+		await option.hover();
+		await page.mouse.down();
+		// The page moves back once the drag starts.
+		await page.mouse.move( 500, 500, { steps: 10 } );
+		await expect( previewed ).toBeHidden();
+		const target = await editor.canvas
+			.getByRole( 'document', { name: 'Block: Paragraph' } )
+			.filter( { hasText: 'Second' } )
+			.boundingBox();
+		await page.mouse.move( target.x + 200, target.y + 40, { steps: 10 } );
+		await page.mouse.move( target.x + 200, target.y + 2, { steps: 5 } );
+		// The line follows the pointer with a delay.
+		const line = page.locator(
+			'.block-editor-block-list__insertion-point-indicator'
+		);
+		await expect
+			.poll( async () => ( await line.boundingBox() )?.y )
+			.toBeLessThanOrEqual( target.y );
+		await page.mouse.up();
+
+		await expect
+			.poll( editor.getBlocks )
+			.toMatchObject( [
+				{ attributes: { content: 'First' } },
+				{ attributes: { content: `Plain ${ id }` } },
+				{ attributes: { content: 'Second' } },
+			] );
+		await expect( previewed ).toHaveCount( 1 );
+	} );
+
+	test( 'keeps the content of a section when its design changes', async ( {
+		admin,
+		editor,
+		muPlugin,
+		page,
+	} ) => {
+		const getSection = ( name, tag, level ) => `
+			register_block_pattern( 'e2e/${ name }-${ id }', array(
+				'title'   => '${ name } ${ id }',
+				'content' => '<!-- wp:${ tag } --><${ tag === 'quote' ? 'blockquote' : 'div' } class="wp-block-${ tag }"><!-- wp:heading {"level":${ level }} --><h${ level } class="wp-block-heading">Title</h${ level }><!-- /wp:heading --><!-- wp:paragraph --><p>${ name }</p><!-- /wp:paragraph --></${ tag === 'quote' ? 'blockquote' : 'div' }><!-- /wp:${ tag } -->',
+			) );`;
+		await muPlugin.write(
+			'pattern-designs.php',
+			`<?php add_action( 'init', function () {
+				${ getSection( 'Old', 'group', 2 ) }
+				${ getSection( 'New', 'quote', 3 ) }
+			} );`
+		);
+		await admin.createNewPost( { title: 'Design', postType: 'page' } );
+		await editor.setContent(
+			`<!-- wp:group {"metadata":{"patternName":"e2e/Old-${ id }","name":"Old ${ id }"}} --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">My title</h2><!-- /wp:heading --><!-- wp:paragraph --><p>Old</p><!-- /wp:paragraph --></div><!-- /wp:group -->`
+		);
+		await editor.selectBlocks(
+			editor.canvas.locator( '[data-type="core/group"]' )
+		);
+		await editor.clickBlockToolbarButton( 'Change design' );
+		const modal = page.getByRole( 'dialog', { name: 'Change design' } );
+		await modal.getByRole( 'searchbox' ).fill( id );
+		// A design with a place for everything comes first. The others say what is
+		// missing.
+		const options = modal.getByRole( 'option' );
+		await expect( options.first() ).toHaveAccessibleName( `New ${ id }` );
+		await expect( options.first() ).not.toHaveAccessibleDescription(
+			/No place for/
+		);
+		await expect(
+			modal.getByRole( 'option', { name: text } )
+		).toHaveAccessibleDescription( 'No place for: Heading.' );
+		await options.first().click();
+
+		// The title was changed, and the text was still that of the old pattern.
+		await expect.poll( editor.getBlocks ).toMatchObject( [
+			{
+				name: 'core/quote',
+				innerBlocks: [
+					{ attributes: { content: 'My title', level: 3 } },
+					{ attributes: { content: 'New' } },
+				],
+			},
+		] );
+	} );
+
+	test( 'keeps the blocks in a slot when the design of a component changes', async ( {
+		admin,
+		editor,
+		muPlugin,
+		page,
+	} ) => {
+		await muPlugin.write(
+			'pattern-designs.php',
+			`<?php add_action( 'init', function () {
+				register_block_pattern( 'e2e/other-${ id }', array(
+					'title'   => 'Other ${ id }',
+					'synced'  => true,
+					'content' => '<!-- wp:quote --><blockquote class="wp-block-quote"><!-- wp:group {"metadata":{"name":"Cards","slot":{"type":"free"}}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Sample</p><!-- /wp:paragraph --></div><!-- /wp:group --></blockquote><!-- /wp:quote -->',
+				) );
+			} );`
+		);
+		await admin.createNewPost( { title: 'Slots', postType: 'page' } );
+		const cards = [ 'yellow', 'purple' ]
+			.map(
+				( tone ) =>
+					`<!-- wp:block {"ref":"e2e/card-${ id }","options":{"tone":"${ tone }"}} /-->`
+			)
+			.join( '\n\n' );
+		const getInstance = ( name ) =>
+			`<!-- wp:block {"ref":"e2e/${ name }-${ id }"} -->
+<!-- wp:slot {"name":"Cards"} -->
+${ cards }
+<!-- /wp:slot -->
+<!-- /wp:block -->`;
+		await editor.setContent( getInstance( 'cards' ) );
+		await expect( editor.canvas.getByText( 'Card text' ) ).toHaveCount( 2 );
+
+		await editor.selectBlocks(
+			editor.canvas.locator( '[data-type="core/block"]' ).first()
+		);
+		await editor.clickBlockToolbarButton( 'Change design' );
+		const modal = page.getByRole( 'dialog', { name: 'Change design' } );
+		await modal.getByRole( 'searchbox' ).fill( id );
+		const option = modal.getByRole( 'option', { name: `Other ${ id }` } );
+		await expect( option ).not.toHaveAccessibleDescription(
+			/No place for/
+		);
+		await option.click();
+
+		await expect( editor.canvas.getByText( 'Card text' ) ).toHaveCount( 2 );
+		expect( await editor.getEditedPostContent() ).toBe(
+			getInstance( 'other' )
+		);
+	} );
+
+	test( 'starts a new page with a pattern', async ( {
+		admin,
+		editor,
+		muPlugin,
+		page,
+	} ) => {
+		const getStarter = ( postType ) => `
+			register_block_pattern( 'e2e/${ postType }-${ id }', array(
+				'title'      => 'Start ${ postType } ${ id }',
+				'blockTypes' => array( 'core/post-content' ),
+				'postTypes'  => array( '${ postType }' ),
+				'content'    => '<!-- wp:heading --><h2 class="wp-block-heading">Start</h2><!-- /wp:heading --><!-- wp:paragraph --><p>${ postType }</p><!-- /wp:paragraph -->',
+			) );`;
+		await muPlugin.write(
+			'pattern-starters.php',
+			`<?php add_action( 'init', function () {
+				${ getStarter( 'page' ) }
+				${ getStarter( 'post' ) }
+			} );`
+		);
+		await admin.createNewPost( { postType: 'page' } );
+		const modal = page.getByRole( 'dialog', { name: 'Choose a pattern' } );
+		await expect(
+			modal.getByRole( 'tab', { name: 'Pages' } )
+		).toHaveAttribute( 'aria-selected', 'true' );
+		await expect(
+			modal.getByRole( 'option', { name: `Start post ${ id }` } )
+		).toBeHidden();
+		await modal
+			.getByRole( 'option', { name: `Start page ${ id }` } )
+			.click();
+
+		await expect( modal ).toBeHidden();
+		await expect.poll( editor.getBlocks ).toMatchObject( [
+			{ name: 'core/heading', attributes: { content: 'Start' } },
+			{ name: 'core/paragraph', attributes: { content: 'page' } },
+		] );
+	} );
+
 	test( 'adds several patterns to a category in the Site Editor', async ( {
 		admin,
 		page,

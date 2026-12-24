@@ -12,6 +12,7 @@ import {
 	store as blocksStore,
 	__unstableGetInnerBlocksProps as getInnerBlocksProps,
 } from '@wordpress/blocks';
+import type { Block } from '@wordpress/blocks';
 import ButtonBlockAppender from './button-block-appender';
 import DefaultBlockAppender from './default-block-appender';
 import useNestedSettingsUpdate from './use-nested-settings-update';
@@ -261,6 +262,9 @@ export function useInnerBlocksProps<
 				getBlockEditingMode,
 				getBlockSettings,
 				getSectionRootClientId,
+				getInsertionPreview,
+				canInsertBlockType,
+				isDragging,
 			} = unlock( select( blockEditorStore ) );
 
 			if ( ! clientId ) {
@@ -289,6 +293,13 @@ export function useInnerBlocksProps<
 				// already disabled by the blocks themselves being disabled.
 				const sectionRootClientId = getSectionRootClientId();
 				_isDropZoneDisabled = clientId !== sectionRootClientId;
+			} else if ( isDragging() ) {
+				// A pattern that is over a block that cannot have it goes next
+				// to that block.
+				_isDropZoneDisabled ||= !! getInsertionPreview()?.some(
+					( block: Block ) =>
+						! canInsertBlockType( block.name, clientId )
+				);
 			}
 
 			return {

@@ -769,6 +769,37 @@ export function isDragging( state: State ) {
 }
 
 /**
+ * Returns the blocks to show at the insertion point.
+ *
+ * @param state Global application state.
+ *
+ * @return The blocks, if any.
+ */
+export function getInsertionPreview( state: State ) {
+	return state.insertionPreview;
+}
+
+/**
+ * Returns where in a block list to show the blocks that may be inserted. While
+ * they are dragged, only a line or a small gap shows it, as the page would move
+ * under the pointer otherwise.
+ *
+ * @param state        Global application state.
+ * @param rootClientId The root of the block list.
+ *
+ * @return The index, if they go to this list.
+ */
+export function getInsertionPreviewIndex( state: State, rootClientId = '' ) {
+	const cue = state.insertionCue;
+	return state.insertionPreview &&
+		! state.isDragging &&
+		cue &&
+		( cue.rootClientId ?? '' ) === rootClientId
+		? ( cue.index ?? undefined )
+		: undefined;
+}
+
+/**
  * Retrieves the expanded block from the state.
  *
  * @param state Block editor state.
