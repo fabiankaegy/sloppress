@@ -360,10 +360,17 @@
 	}
 }
 
+/* What fits into the column of the files, next to the picture. */
 .admin-app__upload-title {
 	display: flex;
 	gap: var(--wpds-dimension-gap-sm);
 	align-items: center;
+	width: min(324px, 60cqi);
+
+	> .admin-app__title {
+		flex: 1;
+		min-width: 0;
+	}
 }
 
 .admin-app__upload-card:not(.is-problem) .admin-app__upload-buttons {
@@ -391,8 +398,19 @@
 	}
 }
 
+/* A long reason takes another line, and does not make the column wider. */
 .admin-app__upload-detail[role="alert"] {
+	width: 0;
+	min-width: 100%;
 	color: var(--wpds-color-foreground-content-error);
+	white-space: normal;
+}
+
+/* The usual reason has room in the column of the files from the start, so nothing moves for it. */
+@container (min-width: 601px) {
+	.admin-app__list .dataviews-view-table td:has(.admin-app__library-image) {
+		min-width: 368px;
+	}
 }
 
 .admin-app__upload-image {
