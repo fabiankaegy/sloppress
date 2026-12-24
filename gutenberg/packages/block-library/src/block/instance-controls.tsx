@@ -363,7 +363,7 @@ function Controls( {
 	return (
 		<InspectorControls group="content">
 			{ hasNotices && (
-				<PanelBody>
+				<PanelBody name="notices">
 					<Stack direction="column" gap="lg">
 						{ lostContent.map( ( item ) => (
 							<LostContentNotice
@@ -386,6 +386,7 @@ function Controls( {
 			) }
 			{ options.length > 0 && (
 				<ToolsPanel
+					name="options"
 					label={ __( 'Options' ) }
 					panelId={ clientId }
 					resetAll={ () => {

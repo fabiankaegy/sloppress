@@ -1,7 +1,8 @@
 import clsx from 'clsx';
 import { useReducedMotion, useMergeRefs } from '@wordpress/compose';
-import { forwardRef, useRef } from '@wordpress/element';
+import { forwardRef, useContext, useRef } from '@wordpress/element';
 import { chevronUp, chevronDown } from '@wordpress/icons';
+import { ExtendPanelContext } from './context';
 import type { PanelBodyProps, PanelBodyTitleProps } from './types';
 import type { WordPressComponentProps } from '../context';
 import Button from '../button';
@@ -135,7 +136,22 @@ const PanelBodyTitle = forwardRef(
 	}
 );
 
-export const PanelBody = forwardRef( UnforwardedPanelBody );
+const PlainPanelBody = forwardRef( UnforwardedPanelBody );
+
+export const PanelBody = forwardRef(
+	(
+		{ name, ...props }: PanelBodyProps,
+		ref: React.ForwardedRef< HTMLDivElement >
+	) => {
+		const extendPanel = useContext( ExtendPanelContext );
+		const panel = <PlainPanelBody { ...props } ref={ ref } />;
+
+		// The function decides what a closed panel shows, so nothing is added.
+		return name && typeof props.children !== 'function'
+			? extendPanel( panel, name )
+			: panel;
+	}
+);
 PanelBody.displayName = 'PanelBody';
 
 export default PanelBody;
