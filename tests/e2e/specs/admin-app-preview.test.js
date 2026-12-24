@@ -104,6 +104,39 @@ test.describe( 'The list of posts with a preview', () => {
 		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
 	} );
 
+	// Chromium crashes when they run in a frame while the next page opens.
+	test( 'has no view transitions, whatever the theme does', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await page.setViewportSize( { width: 1440, height: 900 } );
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'app_tale_transitions',
+			`add_action( 'wp_head', function () {
+				echo '<style>@view-transition { navigation: auto; }</style>';
+				echo '<script>addEventListener( "pagereveal", ( event ) => { document.documentElement.dataset.moves = !! event.viewTransition; } );</script>';
+			} );`
+		);
+		await openPreviews( { admin, page, muPlugin }, 'app_tale_moves' );
+		const preview = page.frameLocator( 'iframe[title="Preview"]' );
+		await expect(
+			preview.getByText( 'The text of C tale.' )
+		).toBeVisible();
+		for ( const name of [ 'B tale', 'A tale' ] ) {
+			await getRow( page, name ).click();
+			await expect(
+				preview.getByText( `The text of ${ name }.` )
+			).toBeVisible();
+			await expect( preview.locator( 'html' ) ).toHaveAttribute(
+				'data-moves',
+				'false'
+			);
+		}
+	} );
+
 	test( 'opens the preview in place of the list on a phone', async ( {
 		admin,
 		page,

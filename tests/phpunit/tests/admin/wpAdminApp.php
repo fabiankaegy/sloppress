@@ -971,6 +971,16 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_stop_preview_transitions
+	 */
+	public function test_a_preview_has_no_view_transitions() {
+		$this->assertSame( PHP_INT_MAX, has_action( 'wp_head', 'wp_admin_app_stop_preview_transitions' ), 'It comes after the styles of the theme.' );
+		$this->assertSame( '', get_echo( 'wp_admin_app_stop_preview_transitions' ) );
+		$_GET['wp_site_preview'] = '1';
+		$this->assertStringContainsString( 'navigation: none', get_echo( 'wp_admin_app_stop_preview_transitions' ) );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_quick_edit
 	 * @covers ::wp_admin_app_get_quick_edit_layout
 	 */
