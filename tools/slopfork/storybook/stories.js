@@ -108,10 +108,11 @@ function createPatternStories( pattern ) {
 			empty[ key ] = '';
 		}
 	}
-	for ( const { name, min = 1, max, optional, items } of pattern.slots ) {
+	for ( const { name, min = 1, max, optional, items, allowedBlocks, allowedPatterns, allowedPatternCategories } of pattern.slots ) {
 		const key = `slot.${ name }`;
 		const repeat = ( length ) => Array.from( { length }, ( _, index ) => ( { markup: items[ index % items.length ] } ) );
-		argTypes[ key ] = { name, control: 'object', table: { category: 'Slots', type: { summary: `${ optional ? 0 : min }–${ max ?? '…' } blocks` } } };
+		const accepted = [ ...( allowedBlocks ?? [] ), ...( allowedPatterns ?? [] ), ...( allowedPatternCategories ?? [] ).map( ( category ) => `patterns in the category ${ category }` ) ];
+		argTypes[ key ] = { name, description: accepted.length ? `Accepts ${ accepted.join( ', ' ) }` : undefined, control: 'object', table: { category: 'Slots', type: { summary: `${ optional ? 0 : min }–${ max ?? '…' } blocks` } } };
 		if ( items.length ) {
 			long[ key ] = repeat( max ?? 12 );
 			const fewest = optional ? 0 : min;

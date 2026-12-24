@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { addons } from 'storybook/preview-api';
 import axe from 'virtual:axe';
 import catalog from 'virtual:wordpress-catalog';
-import { compare } from './compare';
+import { compare } from './compare.mjs';
 
 export const CHANNEL = { differences: 'wordpress/differences', markup: 'wordpress/markup' };
 

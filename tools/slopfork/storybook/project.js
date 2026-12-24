@@ -71,6 +71,12 @@ async function createProject( directory ) {
 		return pattern ? createPatternStories( pattern ) : null;
 	};
 
+	/** Returns the files that can have stories: those of blocks and patterns. */
+	const getSources = () => {
+		const patterns = path.join( project.root, 'patterns' );
+		return [ ...getBlocks().map( ( { source } ) => source ), ...( fs.existsSync( patterns ) ? fs.readdirSync( patterns, { recursive: true } ).filter( ( file ) => file.endsWith( '.php' ) ).map( ( file ) => path.join( patterns, file ) ) : [] ) ];
+	};
+
 	/** Returns the generated stories of the component that a file with stories belongs to. */
 	const getStoriesNextTo = ( file ) => {
 		const directory = path.dirname( file );
@@ -114,7 +120,9 @@ async function createProject( directory ) {
 		base: BASE,
 		php,
 		render,
+		getSources,
 		getStories,
+		getComponentFile: ( source ) => getBlocks().find( ( block ) => block.source === source )?.file ?? source,
 		getStoriesNextTo,
 		findStoriesFile,
 		getBlockOf: ( file ) => getBlocks().find( ( block ) => block.file === file ),

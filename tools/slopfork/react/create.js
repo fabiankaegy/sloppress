@@ -75,9 +75,17 @@ function getPlugin( plugin, directory ) {
 
 add_action( 'init', fn () => wp_register_react_app( __DIR__ . '/build' ) );
 `,
-		'package.json': toJson( { name: plugin, private: true, scripts: { start: `${ command } --watch`, build: command, storybook: `node ${ path.posix.join( tools, '../storybook/cli.js' ) }`, 'storybook:test': `node ${ path.posix.join( tools, '../storybook/cli.js' ) } test` } } ),
+		'package.json': toJson( { name: plugin, private: true, scripts: { start: `${ command } --watch`, build: command, storybook: `node ${ path.posix.join( tools, '../storybook/cli.js' ) }`, 'storybook:test': `node ${ path.posix.join( tools, '../storybook/cli.js' ) } test`, 'storybook:list': `node ${ path.posix.join( tools, '../storybook/cli.js' ) } list` } } ),
 		'tsconfig.json': toJson( { extends: `${ tools }/tsconfig.json`, files: [ `${ tools }/types/wordpress.d.ts`, 'build/types.d.ts' ], include: [ 'blocks' ] } ),
 		'.gitignore': 'build\nnode_modules\n',
+		'AGENTS.md': `# ${ toTitle( plugin ) }
+
+Use a component that exists before you write another one:
+
+- \`npm run storybook:list\` lists all of them in one line each.
+- \`npm run storybook:list -- card\` says everything about those with "card" in their title: their props, and the block markup to insert.
+- \`npm run storybook:test\` tests all of them. Run it after each change.
+`,
 	};
 }
 

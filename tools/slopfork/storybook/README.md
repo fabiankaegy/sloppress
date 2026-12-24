@@ -99,6 +99,17 @@ In a project from before, the script is `node …/tools/slopfork/storybook/cli.j
 
 **CI:** `github-workflow.yml` next to this file is for the repository of a theme or plugin. Copy it to `.github/workflows/stories.yml`, and change the first lines.
 
+## List the components, also for agents
+
+```bash
+npm run storybook:list
+npm run storybook:list -- card
+```
+
+The first one prints a line for each component. The second one prints everything about those with "card" in their title: what they are for, their props with all values, what their slots accept, and the block markup to insert. That is what an agent needs to use a component that exists, instead of writing another one. `--json` prints the same as data, with the markup of every story.
+
+New plugins have an `AGENTS.md` that says so. While Storybook runs, `/manifests/components.json` has the same list in Storybook's own format, for tools that read that. On a site, the abilities `core/block-types-query` and `core/patterns-query` list what is there.
+
 ## How it works
 
 Storybook is a dependency of `gutenberg/storybook`, so nothing here adds to the installation. It is another Storybook than the one of Gutenberg, which has the packages for the interface.
@@ -112,7 +123,8 @@ Storybook is a dependency of `gutenberg/storybook`, so nothing here adds to the 
 | `editor.js` | The post editor without its bars |
 | `vite.js`, `config/` | What this adds to Storybook |
 | `test.js` | The command that tests all stories |
-| `preview/` | The site and the editor in a story, and `compare.js` |
+| `list.js` | The list of components |
+| `preview/` | The site and the editor in a story, and `compare.mjs` |
 
 - **WordPress** consists of the files of core with a database of its own, which `php/fixtures.php` fills with six posts, three images and a page. This is in `~/.cache/wordpress-storybook`, and it is safe to delete it. Nothing is written to core or to the project.
 - **PHP** is the one of this computer, in version 8.4 or later with SQLite. `PHP` can have another command, such as one with Docker.

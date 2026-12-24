@@ -8,6 +8,7 @@ import { mergeConfig } from 'vite';
 
 const require = createRequire( import.meta.url );
 const { getProject } = require( '../project' );
+const { toManifest } = require( '../list' );
 const { toExport } = require( '../stories' );
 
 const packageDir = ( name ) => path.dirname( require.resolve( `${ name }/package.json` ) );
@@ -20,9 +21,10 @@ const indexer = {
 	async createIndex( file ) {
 		const { meta, stories } = project.getStories( file ) ?? { stories: [] };
 		const written = project.findStoriesFile( file );
-		// Such as `!test`, for a component that cannot pass.
+		// Storybook would read these files as JavaScript for its manifest. `list.js` writes that.
+		// Shared tags are such as `!test`, for a component that cannot pass.
 		const shared = written ? loadCsf( readFileSync( written, 'utf8' ), { fileName: written, makeTitle: () => meta.title } ).parse().meta.tags ?? [] : [];
-		return stories.map( ( { name, tags = [] } ) => ( { type: 'story', importPath: file, exportName: toExport( name ), name, title: meta.title, tags: [ 'autodocs', ...shared, ...tags ] } ) );
+		return stories.map( ( { name, tags = [] } ) => ( { type: 'story', importPath: file, exportName: toExport( name ), name, title: meta.title, tags: [ 'autodocs', '!manifest', ...shared, ...tags ] } ) );
 	},
 };
 
@@ -40,7 +42,9 @@ export default {
 	addons: [ packageDir( '@storybook/addon-docs' ), packageDir( '@storybook/addon-a11y' ) ],
 	managerHead: ( head ) => `${ head }<script>window.wordpressProject = ${ JSON.stringify( { title: project.title } ) };</script>`,
 	typescript: { reactDocgen: false },
-	features: { backgrounds: false, sidebarOnboardingChecklist: false },
+	features: { backgrounds: false, componentsManifest: true, sidebarOnboardingChecklist: false },
+	// For agents. Storybook only knows components that a file with stories imports.
+	experimental_manifests: async ( existing ) => ( { ...existing, components: await toManifest( project ) } ),
 	async viteFinal( config ) {
 		const { wordpress } = require( '../vite' );
 		return mergeConfig( config, {

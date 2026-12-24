@@ -2,7 +2,7 @@ import { useArgs } from 'storybook/preview-api';
 import { within } from 'storybook/test';
 import catalog from 'virtual:wordpress-catalog';
 import { Story } from '../preview/frames';
-import { toBlocks } from '../preview/reference';
+import { toBlocks } from '../preview/reference.mjs';
 import '../preview/style.css';
 
 import.meta.hot?.on( 'wordpress:change', ( detail ) => window.dispatchEvent( new CustomEvent( 'wordpress:change', { detail } ) ) );

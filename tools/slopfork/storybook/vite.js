@@ -103,7 +103,7 @@ function wordpress( project ) {
 		},
 		async resolveId( source, importer, options ) {
 			if ( source === '@wordpress/storybook' ) {
-				return path.join( __dirname, 'preview/reference.js' );
+				return path.join( __dirname, 'preview/reference.mjs' );
 			}
 			if ( source === 'virtual:wordpress-catalog' ) {
 				return '\0wordpress-catalog';
@@ -123,7 +123,7 @@ function wordpress( project ) {
 			}
 			// Themes and plugins have not installed any of these.
 			if ( /^(storybook|@storybook\/[^/]+|react|react-dom)(\/|$)/.test( source ) && importer?.startsWith( project.root + path.sep ) ) {
-				return this.resolve( source, path.join( __dirname, 'preview/reference.js' ), { ...options, skipSelf: true } );
+				return this.resolve( source, path.join( __dirname, 'preview/reference.mjs' ), { ...options, skipSelf: true } );
 			}
 			return null;
 		},

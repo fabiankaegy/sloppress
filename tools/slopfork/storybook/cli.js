@@ -4,6 +4,7 @@
  * Storybook for the components of a theme or a plugin. Run it in the folder of the project.
  *
  *     node tools/slopfork/storybook/cli.js [-p 6006]
+ *     node tools/slopfork/storybook/cli.js list [part of a title] [--json]
  *     node tools/slopfork/storybook/cli.js test [part of a title] [--browser firefox] [--pictures [--update]]
  */
 
@@ -56,15 +57,27 @@ async function runTests( args ) {
 	return test( url, { filter: positionals[ 0 ], browser: values.browser, workers: values.workers && Number( values.workers ), pictures: values.pictures && { directory: path.resolve( 'tests/pictures' ), update: values.update } } );
 }
 
+/** Prints the components, for people and agents. With a part of a title, it prints everything about these. */
+async function list( args ) {
+	const { positionals, values } = parseArgs( { args, allowPositionals: true, options: { json: { type: 'boolean' } } } );
+	const { getComponents, toText } = require( './list' );
+	const project = await require( './project' ).getProject();
+	const [ filter ] = positionals;
+	const components = await getComponents( project, { filter, hasMarkup: Boolean( filter || values.json ) } );
+	project.php.stop();
+	console.log( values.json ? JSON.stringify( components, null, 2 ) : components.length ? toText( components, Boolean( filter ) ) : `There is no component${ filter ? ` with "${ filter }" in its title` : '' }.` );
+}
+
+function fail( { message } ) {
+	console.error( message );
+	process.exit( 1 );
+}
+
 const [ command, ...rest ] = process.argv.slice( 2 );
 if ( command === 'test' ) {
-	runTests( rest ).then(
-		( isOk ) => process.exit( isOk ? 0 : 1 ),
-		( error ) => {
-			console.error( error.message );
-			process.exit( 1 );
-		}
-	);
+	runTests( rest ).then( ( isOk ) => process.exit( isOk ? 0 : 1 ), fail );
+} else if ( command === 'list' ) {
+	list( rest ).then( () => process.exit(), fail );
 } else {
 	const args = command === 'dev' ? rest : process.argv.slice( 2 );
 	const hasPort = args.some( ( arg ) => /^(-p|--port)/.test( arg ) );

@@ -122,6 +122,14 @@ test( 'a synced pattern has its options, and the styles that the toolbar chose',
 	await page.close();
 } );
 
+test( 'agents get the components in the format of Storybook', async () => {
+	const { components } = await ( await fetch( `${ url }/manifests/components.json` ) ).json();
+	assert.deepEqual( Object.keys( components ), [ 'components-banner', 'components-note' ] );
+	const { reactComponentMeta, stories } = components[ 'components-note' ];
+	assert.deepEqual( reactComponentMeta.props.size, { required: false, type: { name: '"small" | "large"' }, description: 'Size', defaultValue: { value: '"small"' } } );
+	assert.ok( stories.every( ( { id } ) => entries.some( ( entry ) => entry.id === id ) ) );
+} );
+
 test( 'other websites cannot use the server, which is an administrator', async () => {
 	const getStatus = ( headers ) => new Promise( ( resolve ) => http.get( `${ url }/wordpress/wp-json/wp/v2/users/me`, { headers }, ( response ) => resolve( response.resume().statusCode ) ) );
 	assert.equal( await getStatus( {} ), 200 );
