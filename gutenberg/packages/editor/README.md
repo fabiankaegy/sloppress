@@ -682,7 +682,7 @@ _Returns_
 
 Renders a button in the header that turns something in the editor on or off, for example an overlay on the canvas.
 
-The options menu lists it too. On small screens, and when plugins add more than three toggles, that is the only place that shows it.
+The options menu lists it too. On screens narrower than 960 pixels, and when plugins add more than three toggles, that is the only place that shows it.
 
 _Usage_
 
