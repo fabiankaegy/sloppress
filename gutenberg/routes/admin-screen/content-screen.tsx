@@ -49,6 +49,7 @@ export function ContentScreen( { screen }: { screen: AdminScreen } ) {
 
 	return (
 		<Page
+			className={ styles[ 'long-page' ] }
 			title={ title }
 			navigation={ navigation }
 			actions={

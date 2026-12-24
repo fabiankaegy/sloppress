@@ -110,6 +110,7 @@ export function FormScreen( {
 
 	return (
 		<Page
+			className={ styles[ 'long-page' ] }
 			title={ getTitle( screen ) }
 			navigation={ getNavigation( screen ) }
 			subTitle={
