@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,12 +10,14 @@ import {
 	store as blocksStore,
 } from '@wordpress/blocks';
 import {
+	PanelBody,
 	SlotFillProvider,
 	__experimentalToolsPanel as ToolsPanel,
 	__experimentalToolsPanelItem as ToolsPanelItem,
 } from '@wordpress/components';
 import { createRegistry, RegistryProvider } from '@wordpress/data';
 import InspectorControls from '../';
+import AdvancedControls from '../../inspector-controls-tabs/advanced-controls-panel';
 import {
 	registerInspectorControl,
 	unregisterInspectorControl,
@@ -95,18 +98,24 @@ function renderPanel( {
 	label = 'Filters',
 	hasOwnControl = true,
 	styleState = DEFAULT_BLOCK_STYLE_STATE,
+	slot = <InspectorControls.Slot />,
+	group,
+	panel,
 }: {
 	name?: string | null;
 	label?: string;
 	hasOwnControl?: boolean;
 	styleState?: typeof DEFAULT_BLOCK_STYLE_STATE;
+	slot?: ReactNode;
+	group?: string;
+	panel?: ReactNode;
 } = {} ) {
 	const { clientId } = blocks[ 0 ];
 	return render(
 		<RegistryProvider value={ registry }>
 			<SlotFillProvider>
 				<BlockStyleStateProvider value={ styleState }>
-					<InspectorControls.Slot />
+					{ slot }
 					<BlockEditContextProvider
 						value={ {
 							name: NAME,
@@ -114,31 +123,33 @@ function renderPanel( {
 							[ mayDisplayControlsKey ]: true,
 						} }
 					>
-						<InspectorControls>
-							<ToolsPanel
-								name={ name ?? undefined }
-								label={ label }
-								resetAll={ () =>
-									registry
-										.dispatch( blockEditorStore )
-										.updateBlockAttributes( clientId, {
-											query: {
-												...getQuery(),
-												author: undefined,
-											},
-										} )
-								}
-							>
-								{ hasOwnControl && (
-									<ToolsPanelItem
-										label="Author"
-										hasValue={ () => true }
-										isShownByDefault
-									>
-										<button>Author</button>
-									</ToolsPanelItem>
-								) }
-							</ToolsPanel>
+						<InspectorControls group={ group }>
+							{ panel ?? (
+								<ToolsPanel
+									name={ name ?? undefined }
+									label={ label }
+									resetAll={ () =>
+										registry
+											.dispatch( blockEditorStore )
+											.updateBlockAttributes( clientId, {
+												query: {
+													...getQuery(),
+													author: undefined,
+												},
+											} )
+									}
+								>
+									{ hasOwnControl && (
+										<ToolsPanelItem
+											label="Author"
+											hasValue={ () => true }
+											isShownByDefault
+										>
+											<button>Author</button>
+										</ToolsPanelItem>
+									) }
+								</ToolsPanel>
+							) }
 						</InspectorControls>
 					</BlockEditContextProvider>
 				</BlockStyleStateProvider>
@@ -262,26 +273,60 @@ describe( 'registerInspectorControl', () => {
 
 	it( 'adds controls to the panels of block supports', () => {
 		registerInspectorControl( CONTROL, { ...settings, panel: 'color' } );
-		render(
-			<RegistryProvider value={ registry }>
-				<SlotFillProvider>
-					<InspectorControls.Slot group="color" label="Color" />
-					<BlockEditContextProvider
-						value={ {
-							name: NAME,
-							clientId: blocks[ 0 ].clientId,
-							[ mayDisplayControlsKey ]: true,
-						} }
-					>
-						<InspectorControls group="color">
-							Text
-						</InspectorControls>
-					</BlockEditContextProvider>
-				</SlotFillProvider>
-			</RegistryProvider>
-		);
+		renderPanel( {
+			slot: <InspectorControls.Slot group="color" label="Color" />,
+			group: 'color',
+			panel: 'Text',
+		} );
 
 		expect( getControls() ).toEqual( [ 'Size: none' ] );
+	} );
+
+	it( 'adds controls to a PanelBody with a name, which always shows them', async () => {
+		const user = userEvent.setup();
+		registerInspectorControl( CONTROL, {
+			...settings,
+			isShownByDefault: false,
+		} );
+		registerInspectorControl( 'my-plugin/first', {
+			...settings,
+			order: -1,
+			edit: () => <button>First</button>,
+		} );
+		renderPanel( {
+			panel: (
+				<>
+					<PanelBody name="filters">
+						<button>Author</button>
+					</PanelBody>
+					<PanelBody title="Filters" />
+				</>
+			),
+		} );
+
+		expect( getControls() ).toEqual( [
+			'First',
+			'Author',
+			'Size: none',
+			'Filters',
+		] );
+		await user.click( screen.getByRole( 'button', { name: /Size/ } ) );
+		expect( getQuery() ).toEqual( { author: 1, size: 5 } );
+	} );
+
+	it( 'adds controls to the Advanced panel', () => {
+		registerInspectorControl( CONTROL, { ...settings, panel: 'advanced' } );
+		renderPanel( {
+			slot: <AdvancedControls initialOpen />,
+			group: 'advanced',
+			panel: <button>Anchor</button>,
+		} );
+
+		expect( getControls() ).toEqual( [
+			'Advanced',
+			'Anchor',
+			'Size: none',
+		] );
 	} );
 
 	it( 'keeps the panel when a control throws', () => {

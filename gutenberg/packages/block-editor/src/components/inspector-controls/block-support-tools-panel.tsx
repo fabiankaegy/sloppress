@@ -4,7 +4,7 @@ import { useCallback } from '@wordpress/element';
 import { store as blockEditorStore } from '../../store';
 import { cleanEmptyObject } from '../../hooks/utils';
 import { useToolsPanelDropdownMenuProps } from '../global-styles/utils';
-import ExtensibleToolsPanel from './extensible-tools-panel';
+import ExtensiblePanel from './extensible-panel';
 import type {
 	BlockSupportResetAllFilter,
 	BlockSupportToolsPanelProps,
@@ -95,7 +95,7 @@ export default function BlockSupportToolsPanel( {
 	);
 
 	return (
-		<ExtensibleToolsPanel
+		<ExtensiblePanel
 			name={ group }
 			clientId={ clientId }
 			blockName={ getBlockName( clientId ) }

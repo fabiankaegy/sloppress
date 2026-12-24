@@ -180,7 +180,7 @@ registerBlockType( 'my-plugin/inspector-controls-example', {
 
 ## Adding controls to the panels of other blocks
 
-`registerInspectorControl` adds a control to a panel that a block already has, next to the block's own controls. The control gets an entry in the panel's menu and takes part in _Reset all_. Unlike a filter on `editor.BlockEdit`, it does no work for blocks that are not selected.
+`registerInspectorControl` adds a control to a panel that a block already has, next to the block's own controls. The control gets an entry in the panel's menu and takes part in _Reset all_. A panel without a menu, such as Advanced, always shows it. Unlike a filter on `editor.BlockEdit`, it does no work for blocks that are not selected.
 
 ```jsx
 import { registerInspectorControl } from '@wordpress/block-editor';
@@ -223,13 +223,13 @@ registerInspectorControl( 'my-plugin/featured-image', {
 
 The name of a panel is its English label in lowercase, with dashes for spaces: `settings`, `display`, `filters`, `media`. The name does not change with the language of the site.
 
-The panels that block supports add have these names: `typography`, `color`, `background`, `layout`, `dimensions`, `border`, `transform` and `elements`.
+The panels that block supports add have these names: `typography`, `color`, `background`, `layout`, `dimensions`, `border`, `transform` and `elements`. The Advanced panel is `advanced`. The generated panel of a block that is registered only in PHP is `settings`.
 
 A control only appears where the block shows the panel. To add a panel, use `InspectorControls`.
 
 ### Letting plugins extend a panel of your block
 
-The panel with the label `__( 'Settings' )` is `settings`, without further code. Give any other `ToolsPanel` a `name`, and the Settings panel too if its label has the text domain of your plugin:
+A `ToolsPanel` with the label `__( 'Settings' )` is `settings`, without further code. Give any other `ToolsPanel` or `PanelBody` a `name`, and the Settings panel too if its label has the text domain of your plugin:
 
 ```jsx
 <InspectorControls>

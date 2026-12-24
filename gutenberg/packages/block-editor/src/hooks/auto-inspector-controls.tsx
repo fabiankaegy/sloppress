@@ -100,7 +100,7 @@ function AutoRegisterControls( {
 
 	return (
 		<InspectorControls>
-			<PanelBody title={ __( 'Settings' ) }>
+			<PanelBody name="settings" title={ __( 'Settings' ) }>
 				<DataForm
 					// The controls only render for a block in the store.
 					data={ attributes! }

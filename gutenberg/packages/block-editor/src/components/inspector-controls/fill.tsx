@@ -17,7 +17,7 @@ import {
 	useBlockStyleState,
 } from '../../hooks/block-style-state';
 import { ListViewContentFill } from './list-view-content-popover';
-import { extendBlockToolsPanel } from './extensible-tools-panel';
+import { extendBlockPanel } from './extensible-panel';
 import { unlock } from '../../lock-unlock';
 import type {
 	InspectorControlsFillProps,
@@ -25,7 +25,7 @@ import type {
 	ToolsPanelInspectorControlProps,
 } from './types';
 
-const { ExtendToolsPanelContext } = unlock( componentsPrivateApis );
+const { ExtendPanelContext } = unlock( componentsPrivateApis );
 
 const PATTERN_EDITING_GROUPS = [ 'content', 'list' ];
 
@@ -88,11 +88,11 @@ export default function InspectorControlsFill( {
 							fillProps={ fillProps }
 							resetAllFilter={ resetAllFilter }
 						>
-							<ExtendToolsPanelContext.Provider
-								value={ extendBlockToolsPanel }
+							<ExtendPanelContext.Provider
+								value={ extendBlockPanel }
 							>
 								{ children }
-							</ExtendToolsPanelContext.Provider>
+							</ExtendPanelContext.Provider>
 						</ToolsPanelInspectorControl>
 					) }
 				</Fill>

@@ -8,6 +8,7 @@ import type {
 } from 'react';
 import type {
 	createSlotFill,
+	PanelBody,
 	__experimentalToolsPanel as ToolsPanel,
 } from '@wordpress/components';
 import type { ResetAllContext, ResetAllFilter } from '../../hooks/types';
@@ -125,16 +126,16 @@ export interface RegisteredInspectorControl extends InspectorControlSettings {
 	order: number;
 }
 
-export type ToolsPanelElement = ReactElement<
-	ComponentProps< typeof ToolsPanel >
->;
+export type PanelElement =
+	| ReactElement< ComponentProps< typeof ToolsPanel > >
+	| ReactElement< ComponentProps< typeof PanelBody > >;
 
 /**
- * Props of the component that adds registered controls to a tools panel.
+ * Props of the component that adds registered controls to a panel.
  */
-export interface ExtensibleToolsPanelProps {
+export interface ExtensiblePanelProps {
 	name: string;
 	blockName: string | null;
 	clientId: string;
-	panel: ToolsPanelElement;
+	panel: PanelElement;
 }
