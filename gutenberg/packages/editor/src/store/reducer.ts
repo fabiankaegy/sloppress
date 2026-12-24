@@ -5,6 +5,7 @@ import type {
 	BlockInserterPanelState,
 	BrowserBackup,
 	DeletingState,
+	EditingView,
 	EditorAction,
 	EditorSettings,
 	PostLockState,
@@ -275,6 +276,39 @@ export function postAutosavingLock(
 			return { ...state, [ action.lockName as string ]: true };
 
 		case 'UNLOCK_POST_AUTOSAVING': {
+			const {
+				[ action.lockName as string ]: removedLockName,
+				...restState
+			} = state;
+			return restState;
+		}
+	}
+	return state;
+}
+
+/**
+ * Post content lock.
+ *
+ * Holds the message of each lock. While there is one, nobody can edit the post.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ *
+ * @return Updated state.
+ */
+export function postContentLock(
+	state: Record< string, string > = {},
+	action: EditorAction
+): Record< string, string > {
+	switch ( action.type ) {
+		case 'LOCK_POST_CONTENT':
+			return {
+				...state,
+				[ action.lockName as string ]:
+					( action.message as string | undefined ) ?? '',
+			};
+
+		case 'UNLOCK_POST_CONTENT': {
 			const {
 				[ action.lockName as string ]: removedLockName,
 				...restState
@@ -649,6 +683,32 @@ export function openWelcomeGuides(
 	return state;
 }
 
+/**
+ * Reducer returning the views that people can edit the page in, next to the
+ * Write and Design modes of the canvas.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ * @return Updated state.
+ */
+export function editingViews(
+	state: EditingView[] = [],
+	action: EditorAction
+): EditingView[] {
+	switch ( action.type ) {
+		case 'REGISTER_EDITING_VIEW': {
+			const view = action.view as EditingView;
+			return [
+				...state.filter( ( { name } ) => name !== view.name ),
+				view,
+			];
+		}
+		case 'UNREGISTER_EDITING_VIEW':
+			return state.filter( ( { name } ) => name !== action.name );
+	}
+	return state;
+}
+
 export default combineReducers( {
 	postId,
 	postType,
@@ -660,6 +720,7 @@ export default combineReducers( {
 	postSavingLock,
 	editorSettings,
 	postAutosavingLock,
+	postContentLock,
 	renderingMode,
 	canvasWidth,
 	canvasHeight,
@@ -678,5 +739,6 @@ export default combineReducers( {
 	showRevisionDiff,
 	selectedNote,
 	openWelcomeGuides,
+	editingViews,
 	dataviews: dataviewsReducer,
 } );

@@ -32,6 +32,7 @@ const v2: BlockDeprecation< BlockAttributes, V2BlockAttributes > = {
 	isEligible( { content }: V2BlockAttributes ) {
 		return (
 			!! content &&
+			Object.keys( content ).length > 0 &&
 			Object.keys( content ).every(
 				( contentKey ) =>
 					!! content[ contentKey ].values &&

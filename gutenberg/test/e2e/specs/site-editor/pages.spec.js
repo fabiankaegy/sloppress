@@ -128,9 +128,7 @@ test.describe( 'Pages', () => {
 		);
 		await templateNameInput.fill( templateName );
 		await page.keyboard.press( 'Enter' );
-		await page
-			.locator( '.block-editor-block-patterns-list__list-item' )
-			.click();
+		await page.getByRole( 'option', { name: 'Fallback content' } ).click();
 		await editor.saveSiteEditorEntities( {
 			isOnlyCurrentEntityDirty: true,
 		} );

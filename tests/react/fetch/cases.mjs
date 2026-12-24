@@ -130,11 +130,7 @@ await show( 'a late signal', async () => {
 } );
 
 // At the same time.
-await show( 'five at once', async () => {
-	const start = performance.now();
-	const texts = await Promise.all( Array.from( { length: 5 }, () => fetch( `${ origin }/slow` ).then( ( response ) => response.text() ) ) );
-	return [ texts, performance.now() - start < 700 ];
-} );
+await show( 'five at once', () => Promise.all( Array.from( { length: 5 }, () => fetch( `${ origin }/together` ).then( ( response ) => response.text() ) ) ) );
 
 // Mistakes and other URLs.
 await show( 'no server', () => fetch( 'http://127.0.0.1:1/' ) );

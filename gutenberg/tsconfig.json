@@ -132,6 +132,7 @@
 		{ "path": "routes/pattern-list" },
 		{ "path": "routes/post" },
 		{ "path": "routes/post-edit" },
+		{ "path": "routes/post-edit/tsconfig.test.json" },
 		{ "path": "routes/post-list" },
 		{ "path": "routes/post-new" },
 		{ "path": "routes/post-new/tsconfig.test.json" },

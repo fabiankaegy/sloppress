@@ -1,3 +1,5 @@
+import { __, sprintf } from '@wordpress/i18n';
+
 /**
  * Returns the appender label for a default block if available.
  *
@@ -36,6 +38,19 @@ export function getAppenderLabel(
 		| null
 		| undefined
 ): string | null {
+	// An item of a slot goes by the name that the pattern gives it.
+	const name = (
+		( defaultBlock || undefined )?.attributes?.metadata as
+			{ name?: string } | undefined
+	 )?.name;
+	if ( name ) {
+		return sprintf(
+			/* translators: %s: Name of a block, for example "Team member". */
+			__( 'Add %s' ),
+			name
+		);
+	}
+
 	const getLabel =
 		defaultBlockType?.label ?? defaultBlockType?.__experimentalLabel;
 

@@ -1,255 +1,48 @@
-import type { ForwardedRef, ReactElement, RefAttributes } from 'react';
-import type { Block } from '@wordpress/blocks';
-import clsx from 'clsx';
-import { cloneBlock } from '@wordpress/blocks';
-import { useEffect, useState, forwardRef, useMemo } from '@wordpress/element';
-import {
-	Composite,
-	__experimentalHStack as HStack,
-} from '@wordpress/components';
-import { VisuallyHidden, Text, Tooltip } from '@wordpress/ui';
-import { useInstanceId } from '@wordpress/compose';
 import { __ } from '@wordpress/i18n';
-import { Icon, symbol } from '@wordpress/icons';
-import BlockPreview from '../block-preview';
-import InserterDraggableBlocks from '../inserter-draggable-blocks';
-import BlockPatternsPaging from '../block-patterns-paging';
-import { INSERTER_PATTERN_TYPES } from '../inserter/block-patterns-tab/utils';
-import type {
-	BlockPatternProps,
-	BlockPatternsListPattern,
-	BlockPatternsListProps,
-	WithToolTipProps,
-} from './types';
+import { PatternGrid } from '../pattern-library/grid';
+import type { ParsedBlockPattern } from '../../store/types';
+import type { BlockPatternsListPattern, BlockPatternsListProps } from './types';
 
-const WithToolTip = ( { showTooltip, title, children }: WithToolTipProps ) => {
-	if ( showTooltip ) {
-		return (
-			<Tooltip.Root>
-				<Tooltip.Trigger render={ children } />
-				<Tooltip.Popup>{ title }</Tooltip.Popup>
-			</Tooltip.Root>
-		);
-	}
-	return <>{ children }</>;
-};
+const NO_OPTIONS = {};
+const NO_FAVORITES: string[] = [];
 
-function BlockPattern< P extends BlockPatternsListPattern >( {
-	id,
-	isDraggable,
-	pattern,
-	onClick,
-	onHover,
-	showTitlesAsTooltip,
-	category,
-	isSelected,
-}: BlockPatternProps< P > ) {
-	const [ isDragging, setIsDragging ] = useState( false );
-	const { blocks, viewportWidth } = pattern;
-	const instanceId = useInstanceId( BlockPattern );
-	const descriptionId = `block-editor-block-patterns-list__item-description-${ instanceId }`;
-	const isUserPattern = pattern.type === INSERTER_PATTERN_TYPES.user;
-
-	// When we have a selected category and the pattern is draggable, we need to update the
-	// pattern's categories in metadata to only contain the selected category, and pass this to
-	// InserterDraggableBlocks component. We do that because we use this information for pattern
-	// shuffling and it makes more sense to show only the ones from the initially selected category during insertion.
-	const patternBlocks = useMemo( () => {
-		if ( ! category || ! isDraggable ) {
-			return blocks;
-		}
-		return ( blocks ?? [] ).map( ( block ) => {
-			const clonedBlock = cloneBlock( block );
-			// The metadata attribute holds the pattern categories.
-			const metadata = clonedBlock.attributes.metadata as
-				{ categories?: string[] } | undefined;
-			if ( metadata?.categories?.includes( category ) ) {
-				metadata.categories = [ category ];
-			}
-			return clonedBlock;
-		} );
-	}, [ blocks, isDraggable, category ] );
-
-	return (
-		<InserterDraggableBlocks
-			isEnabled={ isDraggable }
-			blocks={ patternBlocks }
-			pattern={ pattern }
-		>
-			{ ( { draggable, onDragStart, onDragEnd } ) => (
-				<div
-					className="block-editor-block-patterns-list__list-item"
-					draggable={ draggable }
-					onDragStart={ ( event ) => {
-						setIsDragging( true );
-						if ( onDragStart ) {
-							onHover?.( null );
-							onDragStart( event );
-						}
-					} }
-					onDragEnd={ ( event ) => {
-						setIsDragging( false );
-						if ( onDragEnd ) {
-							onDragEnd( event );
-						}
-					} }
-				>
-					<WithToolTip
-						showTooltip={ showTitlesAsTooltip && ! isUserPattern }
-						title={ pattern.title }
-					>
-						<Composite.Item
-							render={
-								<div
-									role="option"
-									aria-label={ pattern.title }
-									aria-describedby={
-										pattern.description
-											? descriptionId
-											: undefined
-									}
-									className={ clsx(
-										'block-editor-block-patterns-list__item',
-										{
-											'block-editor-block-patterns-list__list-item-synced':
-												pattern.type ===
-													INSERTER_PATTERN_TYPES.user &&
-												! pattern.syncStatus,
-											'is-selected': isSelected,
-										}
-									) }
-								/>
-							}
-							id={ id }
-							onClick={ () => {
-								onClick( pattern, blocks );
-								onHover?.( null );
-							} }
-							onMouseEnter={ () => {
-								if ( isDragging ) {
-									return;
-								}
-								onHover?.( pattern );
-							} }
-							onMouseLeave={ () => onHover?.( null ) }
-						>
-							<BlockPreview.Async
-								placeholder={ <BlockPatternPlaceholder /> }
-							>
-								<BlockPreview
-									blocks={ blocks }
-									viewportWidth={ viewportWidth }
-								/>
-							</BlockPreview.Async>
-							{ ( ! showTitlesAsTooltip || isUserPattern ) && (
-								<HStack
-									className="block-editor-patterns__pattern-details"
-									spacing={ 2 }
-								>
-									{ isUserPattern && ! pattern.syncStatus && (
-										<div className="block-editor-patterns__pattern-icon-wrapper">
-											<Icon
-												className="block-editor-patterns__pattern-icon"
-												icon={ symbol }
-											/>
-										</div>
-									) }
-									<Text
-										render={ <div /> }
-										className="block-editor-block-patterns-list__item-title"
-										variant="body-sm"
-									>
-										{ pattern.title }
-									</Text>
-								</HStack>
-							) }
-
-							{ !! pattern.description && (
-								<VisuallyHidden id={ descriptionId }>
-									{ pattern.description }
-								</VisuallyHidden>
-							) }
-						</Composite.Item>
-					</WithToolTip>
-				</div>
-			) }
-		</InserterDraggableBlocks>
-	);
-}
-
-function BlockPatternPlaceholder() {
-	return (
-		<div className="block-editor-block-patterns-list__item is-placeholder" />
-	);
-}
-
-function BlockPatternsList< P extends BlockPatternsListPattern >(
-	{
-		isDraggable,
-		blockPatterns,
-		onHover,
-		onClickPattern,
-		orientation,
-		category,
-		label = __( 'Patterns' ),
-		showTitlesAsTooltip,
-		pagingProps,
-	}: BlockPatternsListProps< P >,
-	ref: ForwardedRef< HTMLDivElement >
-) {
-	const [ activeCompositeId, setActiveCompositeId ] = useState<
-		string | null | undefined
-	>( undefined );
-	const [ activePattern, setActivePattern ] = useState< string | null >(
-		null
-	); // State to track active pattern
-
-	useEffect( () => {
-		// Reset the active composite item whenever the available patterns change,
-		// to make sure that Composite widget can receive focus correctly when its
-		// composite items change. The first composite item will receive focus.
-		const firstCompositeItemId = blockPatterns[ 0 ]?.name;
-		setActiveCompositeId( firstCompositeItemId );
-	}, [ blockPatterns ] );
-
-	const handleClickPattern = ( pattern: P, blocks: Block[] ) => {
-		setActivePattern( pattern.name );
-		onClickPattern( pattern, blocks );
-	};
-
-	return (
-		<Composite
-			orientation={ orientation }
-			activeId={ activeCompositeId }
-			setActiveId={ setActiveCompositeId }
-			role="listbox"
-			className="block-editor-block-patterns-list"
-			aria-label={ label }
-			ref={ ref }
-		>
-			{ blockPatterns.map( ( pattern ) => (
-				<BlockPattern
-					key={ pattern.name }
-					id={ pattern.name }
-					pattern={ pattern }
-					onClick={ handleClickPattern }
-					onHover={ onHover }
-					isDraggable={ isDraggable }
-					showTitlesAsTooltip={ showTitlesAsTooltip }
-					category={ category }
-					isSelected={
-						!! activePattern && activePattern === pattern.name
-					}
-				/>
-			) ) }
-			{ pagingProps && <BlockPatternsPaging { ...pagingProps } /> }
-		</Composite>
-	);
-}
-
-// `forwardRef` drops the generic, so restore it for the callbacks.
-export default forwardRef( BlockPatternsList ) as <
+/**
+ * A list of patterns, or of anything else that has blocks to preview.
+ *
+ * @param props
+ * @param props.blockPatterns  The patterns, with their blocks.
+ * @param props.onClickPattern Called with the pattern that was clicked.
+ * @param props.onHover        Called with the pattern under the mouse, or `null`.
+ * @param props.isDraggable    Whether patterns can be dragged to the canvas.
+ * @param props.label          Accessible name of the list.
+ * @param props.minColumnWidth The narrowest that a column gets.
+ */
+export default function BlockPatternsList<
 	P extends BlockPatternsListPattern,
->(
-	props: BlockPatternsListProps< P > & RefAttributes< HTMLDivElement >
-) => ReactElement;
+>( {
+	blockPatterns,
+	onClickPattern,
+	onHover,
+	isDraggable,
+	label = __( 'Patterns' ),
+	minColumnWidth = 200,
+}: BlockPatternsListProps< P > ) {
+	return (
+		<PatternGrid
+			// The callbacks receive the patterns that the list was given.
+			patterns={ blockPatterns as unknown as ParsedBlockPattern[] }
+			label={ label }
+			minColumnWidth={ minColumnWidth }
+			options={ NO_OPTIONS }
+			favorites={ NO_FAVORITES }
+			onSelect={ ( pattern ) =>
+				onClickPattern( pattern as unknown as P, pattern.blocks )
+			}
+			onHover={
+				onHover &&
+				( ( pattern ) => onHover( pattern as unknown as P | null ) )
+			}
+			isDraggable={ isDraggable }
+		/>
+	);
+}

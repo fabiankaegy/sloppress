@@ -42,6 +42,7 @@ final class WP_Block_Bindings_Registry {
 		'label',
 		'get_value_callback',
 		'uses_context',
+		'fields',
 	);
 
 	/**
@@ -78,6 +79,8 @@ final class WP_Block_Bindings_Registry {
 	 *                                        The callback has a mixed return type; it may return a string to override
 	 *                                        the block's original value, null, false to remove an attribute, etc.
 	 *     @type string[] $uses_context       Optional. Array of values to add to block `uses_context` needed by the source.
+	 *     @type array[]|callable $fields     Optional. The values that a writer can choose from in the editor, or a
+	 *                                        function that returns them. See {@see register_block_bindings_source()}.
 	 * }
 	 * @return WP_Block_Bindings_Source|false Source when the registration was successful, or `false` on failure.
 	 *
@@ -158,6 +161,16 @@ final class WP_Block_Bindings_Registry {
 				__METHOD__,
 				__( 'The "uses_context" parameter must be an array.' ),
 				'6.5.0'
+			);
+			return false;
+		}
+
+		// Validates that the fields are a list or a valid callback.
+		if ( isset( $source_properties['fields'] ) && ! is_array( $source_properties['fields'] ) && ! is_callable( $source_properties['fields'] ) ) {
+			_doing_it_wrong(
+				__METHOD__,
+				__( 'The "fields" parameter must be an array or a valid callback.' ),
+				'7.3.0'
 			);
 			return false;
 		}

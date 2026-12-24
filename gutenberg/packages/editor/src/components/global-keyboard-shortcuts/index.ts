@@ -7,6 +7,7 @@ import {
 } from '@wordpress/block-editor';
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
+import useEditingViews from '../editing-mode-switcher/use-editing-views';
 
 const { usesNativeUndo } = unlock( blockEditorPrivateApis );
 
@@ -23,6 +24,13 @@ export default function EditorKeyboardShortcuts() {
 			select( editorStore ).getEditorSettings();
 		return ! richEditingEnabled || ! codeEditingEnabled;
 	}, [] );
+	const {
+		views,
+		current: currentView,
+		canSwitch,
+		isCodeEditor,
+	} = useEditingViews();
+	const { switchEditingView } = unlock( useDispatch( editorStore ) );
 	const { getBlockSelectionStart } = useSelect( blockEditorStore );
 	const { getActiveComplementaryArea } = useSelect( interfaceStore );
 	const { enableComplementaryArea, disableComplementaryArea } =
@@ -46,12 +54,22 @@ export default function EditorKeyboardShortcuts() {
 	useShortcut(
 		'core/editor/toggle-mode',
 		() => {
-			switchEditorMode(
-				getEditorMode() === 'visual' ? 'text' : 'visual'
-			);
+			switchEditorMode( getEditorMode() === 'text' ? 'visual' : 'text' );
 		},
 		{
 			isDisabled: isModeToggleDisabled,
+		}
+	);
+
+	useShortcut(
+		'core/editor/next-editing-view',
+		( event ) => {
+			event.preventDefault();
+			const index = views.indexOf( currentView );
+			switchEditingView( views[ ( index + 1 ) % views.length ].name );
+		},
+		{
+			isDisabled: ! canSwitch || isCodeEditor,
 		}
 	);
 

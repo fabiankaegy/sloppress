@@ -853,6 +853,7 @@ function Navigation( {
 			<InspectorControls>
 				{ hasSubmenus && (
 					<ToolsPanel
+						name="display"
 						label={ __( 'Display' ) }
 						resetAll={ () => {
 							setAttributes( {

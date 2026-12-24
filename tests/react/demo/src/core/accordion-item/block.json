@@ -1,0 +1,21 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "react-core/accordion-item",
+	"title": "Accordion Item (React)",
+	"category": "design",
+	"icon": "core/accordion-item",
+	"parent": [ "react-core/accordion" ],
+	"attributes": {
+		"title": { "type": "string" },
+		"openByDefault": { "type": "boolean", "default": false, "label": "Open by default" }
+	},
+	"supports": {
+		"color": { "gradients": true },
+		"layout": { "__experimentalSkipSerialization": true },
+		"spacing": { "blockGap": true, "margin": [ "top", "bottom" ] }
+	},
+	"component": "file:./view.jsx",
+	"template": [ [ "core/paragraph" ] ],
+	"style": [ "wp-block-accordion-heading", "wp-block-accordion-item", "wp-block-accordion-panel" ]
+}

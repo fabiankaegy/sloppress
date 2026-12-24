@@ -107,21 +107,19 @@ abstract class Service extends Builtin {
 
 		$name = $tag->base();
 		if ( ! array_key_exists( $name, $found ) ) {
-			$found[ $name ] = null;
-			$full           = clone $tag;
-			$full->maximize();
-			$short         = clone $full;
-			$short->script = '';
-			// The region decides about the script if the tag has none.
-			$variants = $tag->script
-				? array( $tag->icu(), "{$tag->language}_{$tag->script}" )
-				: array( $tag->icu(), $full->icu(), $short->icu() );
-			foreach ( array( ...$variants, $tag->language ) as $variant ) {
-				if ( isset( $available[ $variant ] ) ) {
-					$found[ $name ] = $variant;
-					break;
-				}
+			$variants = array( $tag->icu() );
+			if ( $tag->script ) {
+				$variants[] = "{$tag->language}_{$tag->script}";
+			} elseif ( ! isset( $available[ $variants[0] ] ) ) {
+				// The region decides about the script if the tag has none.
+				$full = clone $tag;
+				$full->maximize();
+				$variants[]   = $full->icu();
+				$full->script = '';
+				$variants[]   = $full->icu();
 			}
+			$variants[]     = $tag->language;
+			$found[ $name ] = array_find( $variants, static fn ( string $variant ): bool => isset( $available[ $variant ] ) );
 		}
 		return $found[ $name ];
 	}

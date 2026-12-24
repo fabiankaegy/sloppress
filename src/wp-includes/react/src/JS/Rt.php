@@ -783,7 +783,11 @@ final class Rt {
 
 	/** Returns the closure of a method, which gets the object and then the arguments. */
 	public static function methodOf( mixed $object, mixed $key ): \Closure {
-		$function = self::get( $object, $key );
+		// Two of three calls are of a method of a string.
+		$function = is_string( $object ) && is_string( $key ) ? Realm::$string->props[ $key ] ?? null : null;
+		if ( ! $function instanceof Func ) {
+			$function = self::get( $object, $key );
+		}
 		if ( $function instanceof Func ) {
 			return $function->call;
 		}
@@ -857,7 +861,8 @@ final class Rt {
 		if ( is_string( $value ) ) {
 			return Str::characters( $value );
 		}
-		return self::iterateObject( self::iterator( $value ) );
+		$iterator = self::iterator( $value );
+		return $iterator instanceof Gen && $iterator->isOrdinary() ? $iterator->iterate() : self::iterateObject( $iterator );
 	}
 
 	private static function iterateArray( Arr $value ): \Generator {

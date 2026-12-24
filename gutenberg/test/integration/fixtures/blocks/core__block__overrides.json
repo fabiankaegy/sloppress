@@ -8,7 +8,8 @@
 				"Nice paragraph": {
 					"content": "Some value"
 				}
-			}
+			},
+			"slots": ""
 		},
 		"innerBlocks": []
 	}

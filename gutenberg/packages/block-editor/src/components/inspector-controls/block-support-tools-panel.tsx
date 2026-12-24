@@ -4,6 +4,7 @@ import { useCallback } from '@wordpress/element';
 import { store as blockEditorStore } from '../../store';
 import { cleanEmptyObject } from '../../hooks/utils';
 import { useToolsPanelDropdownMenuProps } from '../global-styles/utils';
+import ExtensiblePanel from './extensible-panel';
 import type {
 	BlockSupportResetAllFilter,
 	BlockSupportToolsPanelProps,
@@ -74,7 +75,9 @@ export default function BlockSupportToolsPanel( {
 		]
 	);
 
-	return (
+	const clientId = panelId ?? getMultiSelectedBlockClientIds()[ 0 ];
+
+	const panel = (
 		<ToolsPanel
 			className={ `${ group }-block-support-panel` }
 			label={ label }
@@ -89,5 +92,14 @@ export default function BlockSupportToolsPanel( {
 		>
 			{ children }
 		</ToolsPanel>
+	);
+
+	return (
+		<ExtensiblePanel
+			name={ group }
+			clientId={ clientId }
+			blockName={ getBlockName( clientId ) }
+			panel={ panel }
+		/>
 	);
 }

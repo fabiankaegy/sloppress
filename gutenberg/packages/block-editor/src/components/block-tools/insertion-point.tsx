@@ -244,11 +244,16 @@ export default function InsertionPoint( props: InsertionPointProps ) {
 				getBlockInsertionPoint,
 				isBlockInsertionPointVisible,
 				getBlockCount,
-			} = select( blockEditorStore );
+				getInsertionPreview,
+				isDragging,
+			} = unlock( select( blockEditorStore ) );
 			const blockInsertionPoint = getBlockInsertionPoint();
 			return {
 				insertionPoint: blockInsertionPoint,
-				isVisible: isBlockInsertionPointVisible(),
+				isVisible:
+					isBlockInsertionPointVisible() &&
+					// A preview of the blocks shows the place by itself.
+					( ! getInsertionPreview() || isDragging() ),
 				isBlockListEmpty:
 					getBlockCount( blockInsertionPoint?.rootClientId ) === 0,
 			};

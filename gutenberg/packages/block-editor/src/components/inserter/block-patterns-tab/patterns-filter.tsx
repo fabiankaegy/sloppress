@@ -9,6 +9,7 @@ import {
 import { __, _x } from '@wordpress/i18n';
 import { Icon } from '@wordpress/icons';
 import { useMemo, createInterpolateElement } from '@wordpress/element';
+import { COMPONENTS_GROUP } from '../../pattern-library/groups';
 import {
 	sitePatternsCategory,
 	INSERTER_SYNC_TYPES,
@@ -18,7 +19,7 @@ import {
 import type { PatternCategory, PatternsFilterProps } from '../types';
 
 const getShouldDisableSyncFilter = ( sourceFilter: string ) =>
-	sourceFilter !== 'all' && sourceFilter !== 'user';
+	sourceFilter === INSERTER_PATTERN_TYPES.directory;
 const getShouldHideSourcesFilter = ( category: PatternCategory ) => {
 	return category.name === sitePatternsCategory.name;
 };
@@ -72,8 +73,7 @@ export function PatternsFilter( {
 			? INSERTER_PATTERN_TYPES.user
 			: patternSourceFilter;
 
-	// We need to disable the sync filter option if the source filter is not 'all' or 'user'
-	// otherwise applying them will just result in no patterns being shown.
+	// Patterns from the directory are never synced.
 	const shouldDisableSyncFilter = getShouldDisableSyncFilter(
 		currentPatternSourceFilter
 	);
@@ -173,23 +173,25 @@ export function PatternsFilter( {
 								/>
 							</MenuGroup>
 						) }
-						<MenuGroup label={ __( 'Type' ) }>
-							<MenuItemsChoice
-								choices={ patternSyncMenuOptions }
-								onSelect={ ( value ) => {
-									setPatternSyncFilter( value );
-									scrollContainerRef.current?.scrollTo(
-										0,
-										0
-									);
-								} }
-								value={ patternSyncFilter }
-							/>
-						</MenuGroup>
+						{ category.name !== COMPONENTS_GROUP && (
+							<MenuGroup label={ __( 'Type' ) }>
+								<MenuItemsChoice
+									choices={ patternSyncMenuOptions }
+									onSelect={ ( value ) => {
+										setPatternSyncFilter( value );
+										scrollContainerRef.current?.scrollTo(
+											0,
+											0
+										);
+									} }
+									value={ patternSyncFilter }
+								/>
+							</MenuGroup>
+						) }
 						<div className="block-editor-inserter__patterns-filter-help">
 							{ createInterpolateElement(
 								__(
-									'Patterns are available from the <Link>WordPress.org Pattern Directory</Link>, bundled in the active theme, or created by users on this site. Only patterns created on this site can be synced.'
+									'Patterns are available from the <Link>WordPress.org Pattern Directory</Link>, bundled in the active theme, or created by users on this site.'
 								),
 								{
 									Link: (

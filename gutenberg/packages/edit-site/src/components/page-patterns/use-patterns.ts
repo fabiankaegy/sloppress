@@ -3,16 +3,26 @@ import { useSelect, createSelector } from '@wordpress/data';
 import type { SelectFunction } from '@wordpress/data';
 import { store as coreStore } from '@wordpress/core-data';
 import type { TemplatePartArea, WpTemplatePart } from '@wordpress/core-data';
+import { privateApis as editorPrivateApis } from '@wordpress/editor';
 import { useMemo } from '@wordpress/element';
 import { filterOutDuplicatesByName } from './utils';
 import {
-	EXCLUDED_PATTERN_SOURCES,
+	PATTERN_DEFAULT_CATEGORY,
 	PATTERN_TYPES,
 	PATTERN_SYNC_TYPES,
 	TEMPLATE_PART_POST_TYPE,
 	TEMPLATE_PART_AREA_DEFAULT_CATEGORY,
 } from '../../utils/constants';
 import { unlock } from '../../lock-unlock';
+import {
+	COMPONENTS_GROUP,
+	FAVORITES_GROUP,
+	getPatternName,
+	isComponent,
+	isPage,
+	PAGES_GROUP,
+	sortPatterns,
+} from './pattern-groups';
 import { searchItems } from './search-items';
 import { store as editSiteStore } from '../../store';
 import type {
@@ -20,6 +30,8 @@ import type {
 	PatternPermissions,
 	UsePatternsOptions,
 } from './types';
+
+const { patternPreferences } = unlock( editorPrivateApis );
 
 const EMPTY_PATTERN_LIST: PatternItem[] = [];
 
@@ -95,7 +107,8 @@ const selectTemplateParts = createSelector(
 const selectThemePatterns = createSelector(
 	( select: SelectFunction ) => {
 		const { getSettings } = unlock( select( editSiteStore ) );
-		const { isResolving: isResolvingSelector } = select( coreStore );
+		const { isResolving: isResolvingSelector, hasFinishedResolution } =
+			select( coreStore );
 		const settings = getSettings();
 		const blockPatterns =
 			settings.__experimentalAdditionalBlockPatterns ??
@@ -107,10 +120,6 @@ const selectThemePatterns = createSelector(
 			...( blockPatterns || [] ),
 			...( restBlockPatterns || [] ),
 		]
-			.filter(
-				( pattern ) =>
-					! EXCLUDED_PATTERN_SOURCES.includes( pattern.source )
-			)
 			.filter( filterOutDuplicatesByName )
 			.filter( ( pattern ) => pattern.inserter !== false )
 			.map( ( pattern ) => ( {
@@ -124,6 +133,9 @@ const selectThemePatterns = createSelector(
 		return {
 			patterns,
 			isResolving: isResolvingSelector( 'getBlockPatterns' ),
+			isMissing:
+				! restBlockPatterns?.length &&
+				! hasFinishedResolution( 'getBlockPatterns' ),
 		};
 	},
 	( select ) => [
@@ -143,33 +155,75 @@ const selectPatterns = createSelector(
 		const {
 			patterns: themePatterns,
 			isResolving: isResolvingThemePatterns,
+			isMissing: isMissingThemePatterns,
 		} = selectThemePatterns( select );
 		const {
 			patterns: userPatterns,
 			isResolving: isResolvingUserPatterns,
+			isMissing: isMissingUserPatterns,
 			categories: userPatternCategories,
 		} = selectUserPatterns( select );
 
+		// Shown together, because the ones that come later would move the others.
+		if ( isMissingThemePatterns || isMissingUserPatterns ) {
+			return { patterns: EMPTY_PATTERN_LIST, isResolving: true };
+		}
+
+		// In the order of the inserter.
 		let patterns = [
-			...( themePatterns || [] ),
 			...( userPatterns || [] ),
+			...( themePatterns || [] ),
 		];
 
 		if ( syncStatus ) {
 			// User patterns can have their sync statuses checked directly
-			// Non-user patterns are all unsynced for the time being.
+			// Other patterns are only synced when they are registered that way.
 			patterns = patterns.filter( ( pattern ) => {
 				return pattern.type === PATTERN_TYPES.user
 					? ( pattern.wp_pattern_sync_status ||
 							PATTERN_SYNC_TYPES.full ) === syncStatus
-					: syncStatus === PATTERN_SYNC_TYPES.unsynced;
+					: ( pattern.synced
+							? PATTERN_SYNC_TYPES.full
+							: PATTERN_SYNC_TYPES.unsynced ) === syncStatus;
 			} );
 		}
 
+		const registeredCategories =
+			select( coreStore ).getBlockPatternCategories();
+		const getCategories = ( item: PatternItem ) =>
+			item.type === PATTERN_TYPES.user
+				? userPatternCategories
+						?.filter( ( { id } ) =>
+							item.wp_pattern_category?.includes( id )
+						)
+						.map( ( { label } ) => label )
+				: registeredCategories
+						?.filter( ( { name } ) =>
+							item.categories?.includes( name )
+						)
+						.map( ( { label } ) => label );
+
+		if ( categoryId === PATTERN_DEFAULT_CATEGORY ) {
+			patterns = sortPatterns( patterns, registeredCategories );
+		}
+
+		const favorites = patternPreferences.getFavorites( select );
 		if ( categoryId ) {
 			patterns = searchItems( patterns, search, {
 				categoryId,
+				getCategories,
 				hasCategory: ( item, currentCategory ) => {
+					if ( currentCategory === FAVORITES_GROUP ) {
+						return favorites?.includes( getPatternName( item ) );
+					}
+					if ( currentCategory === COMPONENTS_GROUP ) {
+						return isComponent( item );
+					}
+					if ( isPage( item ) || currentCategory === PAGES_GROUP ) {
+						return (
+							isPage( item ) && currentCategory === PAGES_GROUP
+						);
+					}
 					if ( item.type === PATTERN_TYPES.user ) {
 						return item.wp_pattern_category?.some(
 							( catId ) =>
@@ -183,7 +237,11 @@ const selectPatterns = createSelector(
 			} );
 		} else {
 			patterns = searchItems( patterns, search, {
+				getCategories,
 				hasCategory: ( item ) => {
+					if ( isComponent( item ) || isPage( item ) ) {
+						return false;
+					}
 					if ( item.type === PATTERN_TYPES.user ) {
 						return (
 							userPatternCategories?.length &&
@@ -196,7 +254,12 @@ const selectPatterns = createSelector(
 						);
 					}
 
-					return ! item.hasOwnProperty( 'categories' );
+					// Also when its categories are not registered.
+					return ! item.categories?.some( ( category ) =>
+						registeredCategories?.some(
+							( { name } ) => name === category
+						)
+					);
 				},
 			} );
 		}
@@ -208,6 +271,8 @@ const selectPatterns = createSelector(
 	( select ) => [
 		selectThemePatterns( select ),
 		selectUserPatterns( select ),
+		select( coreStore ).getBlockPatternCategories(),
+		patternPreferences.getFavorites( select ),
 	]
 );
 
@@ -216,6 +281,7 @@ const selectUserPatterns = createSelector(
 		const {
 			getEntityRecords,
 			isResolving: isResolvingSelector,
+			hasFinishedResolution,
 			getUserPatternCategories,
 		} = select( coreStore );
 
@@ -251,6 +317,13 @@ const selectUserPatterns = createSelector(
 		return {
 			patterns,
 			isResolving,
+			isMissing:
+				! patternPosts &&
+				! hasFinishedResolution( 'getEntityRecords', [
+					'postType',
+					PATTERN_TYPES.user,
+					query,
+				] ),
 			categories: userPatternCategories,
 		};
 	},

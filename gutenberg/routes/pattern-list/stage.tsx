@@ -177,17 +177,21 @@ function PatternListView( {
 		postType: 'wp_block',
 	} );
 	const patternCategoryField = usePatternCategoryField();
+	const hasSynced = patterns.some( ( { synced } ) => synced );
 	const fields = useMemo( (): Field< NormalizedPattern >[] => {
 		return [
 			previewField,
 			...( postTypeFields || [] ).filter(
-				// Registered patterns are never synced, so the sync status
-				// is not relevant to the "Registered" tab.
-				( field ) => type !== 'registered' || field.id !== 'sync-status'
+				// Without synced patterns, the sync status is not relevant to
+				// the "Registered" tab.
+				( field ) =>
+					type !== 'registered' ||
+					field.id !== 'sync-status' ||
+					hasSynced
 			),
 			patternCategoryField,
 		];
-	}, [ type, postTypeFields, patternCategoryField ] );
+	}, [ type, hasSynced, postTypeFields, patternCategoryField ] );
 
 	// Apply client-side sorting and pagination, and the author filter. The
 	// other filters are done server-side in usePatterns hook
@@ -346,7 +350,7 @@ function PatternListView( {
 					} );
 				} }
 				isItemClickable={ ( item ) =>
-					item.type !== PATTERN_TYPES.theme
+					item.type !== PATTERN_TYPES.theme || !! item.synced
 				}
 				renderItemLink={ ( {
 					item,

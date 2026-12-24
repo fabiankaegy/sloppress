@@ -82,6 +82,9 @@ final class Page {
 	public static function register( string $path ): string|false {
 		$path = wp_normalize_path( (string) realpath( $path ) );
 		$app  = require "$path/index.php";
+		if ( isset( $app['watch'] ) ) {
+			$app = self::watch( $path, $app );
+		}
 		if ( self::FORMAT !== ( $app['format'] ?? null ) ) {
 			/* translators: %s: Path of a directory. */
 			_doing_it_wrong( 'wp_register_react_app', sprintf( __( 'Another version of WordPress built the React app in %s. Build it again.' ), '<code>' . esc_html( $path ) . '</code>' ), '7.3.0' );
@@ -107,9 +110,68 @@ final class Page {
 		add_action( 'wp_head', array( self::class, 'print_head' ), 3 );
 		add_action( 'wp_footer', array( self::class, 'print_footer' ) );
 		if ( $app['blocks'] || $app['filters'] ) {
-			Blocks::register( $name, $app['blocks'], $app['filters'] );
+			Blocks::register( $name, $app['blocks'], $app['filters'], self::register_editor( $name, $url ) );
+		}
+		foreach ( $app['types'] ?? array() as $type ) {
+			if ( ! \WP_Block_Type_Registry::get_instance()->is_registered( substr( $type, strlen( 'types/' ) ) ) ) {
+				register_block_type( "$path/$type" );
+			}
 		}
 		return $name;
+	}
+
+	/**
+	 * Lets `watch.js` tell the browser about changes, while someone works on an app.
+	 *
+	 * Only people who can activate plugins get its script, because it is on their computer.
+	 */
+	private static function watch( string $path, array $app ): array {
+		// Otherwise, PHP looks for changes only every few seconds.
+		if ( function_exists( 'opcache_invalidate' ) && ! ini_get( 'opcache.restrict_api' ) ) {
+			array_map( opcache_invalidate( ... ), array( "$path/index.php", "$path/server.php", ...glob( "$path/client/*.php" ) ) );
+			$app = require "$path/index.php";
+		}
+		if ( isset( $app['watch'] ) && current_user_can( 'activate_plugins' ) ) {
+			$print = static fn () => wp_print_script_tag(
+				array(
+					'type' => 'module',
+					'src'  => $app['watch'],
+				)
+			);
+			add_action( 'wp_footer', $print );
+			add_action( 'admin_footer', $print );
+		}
+		return $app;
+	}
+
+	/** Whether someone works on an app right now, and should see its errors. */
+	public static function shows_errors(): bool {
+		return ( WP_DEBUG && WP_DEBUG_DISPLAY ) || ( array_filter( self::$apps, static fn ( array $app ): bool => isset( $app['watch'] ) ) && current_user_can( 'activate_plugins' ) );
+	}
+
+	/**
+	 * Registers the script that has the components for the editor.
+	 *
+	 * @return array<string, array{0: string, 1: ?string}> Its handle and that of the style, by the name of the block.
+	 */
+	private static function register_editor( string $name, string $url ): array {
+		$editor = self::$apps[ $name ]['editor'] ?? null;
+		if ( ! $editor ) {
+			return array();
+		}
+		$handle = 'react-' . str_replace( '/', '-', $name ) . '-editor';
+		$texts  = array( $editor['texts'] );
+		if ( $editor['parts'] ) {
+			Editor::register( $name, $editor['parts'] );
+			// What PHP renders can have client components.
+			$texts[] = self::$apps[ $name ]['texts'];
+		}
+		wp_register_script( $handle, "$url/{$editor['script']}", $editor['scripts'], null, true );
+		add_action(
+			'enqueue_block_editor_assets',
+			static fn () => wp_add_inline_script( $handle, implode( '', array_map( Api\I18n::script( ... ), $texts ) ), 'before' )
+		);
+		return array_fill_keys( $editor['blocks'], array( $handle, self::$apps[ $name ]['style_handle'] ?? null ) );
 	}
 
 	/** Returns a component that an app exports. */
@@ -234,11 +296,16 @@ final class Page {
 	 * @param bool        $has_html Whether to render the HTML. Without it, the browser does that.
 	 */
 	public static function island( mixed $node, string $prefix, array $source, ?string $name = null, bool $has_html = true ): string {
+		$options    = array(
+			'separateHead'  => true,
+			// WordPress adds `srcset` and `loading` later, so the browser might want another file, or none yet.
+			'preloadImages' => false,
+		);
 		$app        = match ( true ) {
 			is_string( $node ) => array( 'html' => $node ),
 			// Pages of the site can be in a cache that does not know the header.
 			! $has_html, is_admin() && isset( $_SERVER[ self::ROWS_HEADER ] ) => self::rows( $node, $prefix ),
-			default => App::render( $node, array( 'separateHead' => true ) + self::options( $prefix ) ),
+			default => App::render( $node, $options + self::options( $prefix ) ),
 		};
 		$html       = self::protect( $app['html'] );
 		$is_page    = ! self::$is_response && ! is_feed() && ! doing_filter( 'get_the_excerpt' ) && ! wp_is_serving_rest_request();

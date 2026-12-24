@@ -143,7 +143,7 @@ const MenuInspectorControls = ( props: MenuInspectorControlsProps ) => {
 	if ( ! showBlockTitle ) {
 		return (
 			<InspectorControls group="list">
-				<PanelBody title={ null }>
+				<PanelBody name="menu" title={ null }>
 					<NavigationListViewHeader
 						clientId={ clientId }
 						blockEditingMode={ blockEditingMode }
@@ -168,6 +168,7 @@ const MenuInspectorControls = ( props: MenuInspectorControlsProps ) => {
 	return (
 		<InspectorControls group="list">
 			<PanelBody
+				name="menu"
 				title={ blockTitle }
 				opened={ isOpened }
 				onToggle={ handleToggle }

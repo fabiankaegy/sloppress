@@ -9,6 +9,7 @@ import { __ } from '@wordpress/i18n';
 import { addQueryArgs } from '@wordpress/url';
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
+import PluginRevisionInfo from '../plugin-revision-info';
 import PostRevisionsTimeline from '../post-revisions-timeline';
 import PostPanelSection from '../post-panel-section';
 import PostCardPanel from '../post-card-panel';
@@ -43,6 +44,7 @@ export default function PostRevisionSummary() {
 							{ __( 'Open classic revisions screen' ) }
 						</ExternalLink>
 					) }
+					{ ! isViewingBrowserBackup && <PluginRevisionInfo.Slot /> }
 				</VStack>
 			</PostPanelSection>
 			<RevisionFieldsDiffPanel />
