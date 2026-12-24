@@ -156,6 +156,7 @@ const WP_ADMIN_APP_COMMON_WORDS = array(
 	'send',
 	'services',
 	'settings',
+	'setup',
 	'shortcuts',
 	'site',
 	'sites',
@@ -174,12 +175,14 @@ const WP_ADMIN_APP_COMMON_WORDS = array(
 	'title',
 	'to',
 	'toolbar',
+	'tools',
 	'translations',
 	'trash',
 	'type',
 	'types',
 	'update',
 	'updates',
+	'upgrade',
 	'upload',
 	'uploading',
 	'uploads',
@@ -223,6 +226,64 @@ function wp_admin_app_get_label( $label, $noun = '' ) {
 	);
 	return ( $is_common ? $changed : $label ) . $quote;
 }
+
+/**
+ * Puts the labels of WordPress in the admin menu in sentence case, such as "Add post", like the button on the screen.
+ *
+ * It runs before plugins add their items, so theirs stay as they are. The menu then only has the items of WordPress and
+ * of post types. The ones at the top have one word, or the name that a plugin gave to its post type.
+ *
+ * @global array[] $submenu The items of the admin menu, by their parent.
+ */
+function wp_admin_app_change_menu_labels() {
+	global $submenu;
+
+	if ( ! wp_get_admin_app_screens() ) {
+		return;
+	}
+	foreach ( $submenu as $parent => $items ) {
+		wp_parse_str( (string) wp_parse_url( $parent, PHP_URL_QUERY ), $args );
+		$labels = get_post_type_object( $args['post_type'] ?? 'post' )->labels ?? null;
+		foreach ( $items as $index => $item ) {
+			wp_parse_str( html_entity_decode( (string) wp_parse_url( $item[2], PHP_URL_QUERY ) ), $args );
+			$taxonomy = isset( $args['taxonomy'] ) ? get_taxonomy( $args['taxonomy'] ) : null;
+			if ( $taxonomy && ! $taxonomy->_builtin ) {
+				// The name that a plugin gave to its taxonomy.
+				continue;
+			}
+			// After the text, there can be a number.
+			$text  = substr( $item[0], 0, strcspn( $item[0], '<' ) );
+			$label = $text;
+			foreach ( $labels ? array( $labels->singular_name, $labels->name ) : array( '' ) as $noun ) {
+				$label = wp_admin_app_get_label( $label, $noun );
+			}
+			$submenu[ $parent ][ $index ][0] = $label . substr( $item[0], strlen( $text ) ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		}
+	}
+}
+add_action( 'admin_menu', 'wp_admin_app_change_menu_labels', PHP_INT_MIN );
+add_action( 'network_admin_menu', 'wp_admin_app_change_menu_labels', PHP_INT_MIN );
+
+/**
+ * Does the same for the editors of files, which WordPress adds together with the items of plugins.
+ *
+ * @global array[] $submenu The items of the admin menu, by their parent.
+ */
+function wp_admin_app_change_file_editor_labels() {
+	global $submenu;
+
+	if ( ! wp_get_admin_app_screens() ) {
+		return;
+	}
+	foreach ( array( 'themes.php', 'tools.php' ) as $parent ) {
+		foreach ( $submenu[ $parent ] ?? array() as $index => $item ) {
+			if ( in_array( $item[2], array( 'theme-editor.php', 'plugin-editor.php' ), true ) ) {
+				$submenu[ $parent ][ $index ][0] = wp_admin_app_get_label( $item[0] ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			}
+		}
+	}
+}
+add_action( 'admin_menu', 'wp_admin_app_change_file_editor_labels', 102 );
 
 /**
  * Returns the title of a screen of the settings: the name that it has in the menu, such as "General".

@@ -61,7 +61,7 @@ test.describe( 'Admin app', () => {
 		await expect( page ).toHaveURL( /\/edit\.php\?post_type=page$/ );
 		await expect( page ).toHaveTitle( /^Pages/ );
 		await expect(
-			menu.getByRole( 'link', { name: 'All Pages', exact: true } )
+			menu.getByRole( 'link', { name: 'All pages', exact: true } )
 		).toHaveAttribute( 'aria-current', 'page' );
 
 		await page.goBack();
