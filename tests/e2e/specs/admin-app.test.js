@@ -64,7 +64,7 @@ test.describe( 'Admin app', () => {
 		// The first page of the section, which opens next to the menu.
 		await expect(
 			menu.locator( '.wp-submenu [aria-current="page"]' )
-		).toHaveText( 'All Pages' );
+		).toHaveText( 'All pages' );
 
 		await page.goBack();
 		await expect( heading( page, 'Posts' ) ).toBeVisible();

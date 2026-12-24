@@ -989,7 +989,8 @@ A view of a plugin with the number 0 does not show, like the views of core.
 
 - **The words:** "Add", "Save" and "Saved", "Move to trash", "Restore", "Delete permanently", "Empty trash". "Delete" is for what has no trash, and "Remove" for what still exists somewhere else.
 - **Titles** say what is there. A screen of the settings has the name of its menu item, such as "General". The title of the browser is still "General Settings".
-- The admin menu and the toolbar still have the words of WordPress.
+- **The admin menu** has them too, so "Add post" is the same in the menu and on the button. `wp_admin_app_change_menu_labels()` runs before any plugin adds its items, so labels of plugins stay as they are. The slugs do not change, and plugins find items by these. Without the app, the menu has the words of WordPress.
+- The toolbar still has the words of WordPress.
 
 **When syncing:** A new word of WordPress in title case needs nothing when its words are in `WP_ADMIN_APP_COMMON_WORDS`. Otherwise, add them there.
 
