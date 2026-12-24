@@ -1,7 +1,20 @@
 <?php
 /**
  * Answers the requests of `Tests_React_Fetch`, in PHP's own web server.
+ *
+ * `php server.php 127.0.0.1:1234` starts it. It stops when its input closes, which also happens when the tests crash, and
+ * after 10 minutes at the latest. PHP's web server does not stop its workers, so all processes are in one group.
  */
+
+if ( 'cli' === PHP_SAPI ) {
+	posix_setsid();
+	$null   = array( 'file', '/dev/null', 'r+' );
+	$server = proc_open( array( PHP_BINARY, '-S', $argv[1], __FILE__ ), array( $null, $null, $null ), $pipes, null, array( 'PHP_CLI_SERVER_WORKERS' => '4' ) + getenv() );
+	$input  = array( STDIN );
+	$none   = null;
+	stream_select( $input, $none, $none, 600 );
+	posix_kill( 0, SIGKILL );
+}
 
 $path = parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH );
 if ( '/redirect' === $path ) {
