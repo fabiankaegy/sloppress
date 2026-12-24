@@ -58,7 +58,7 @@ export interface HeaderAction {
 	variant?: 'primary';
 	/** Another icon. */
 	icon?: ReactElement;
-	/** For a button that turns something on and off. It only shows its icon. */
+	/** For a button that turns a panel on and off. It only shows its icon, and only with room for the panel. */
 	isPressed?: boolean;
 	disabled?: boolean;
 	onClick: () => void;
@@ -350,7 +350,9 @@ export function AdminScreen( {
 													className={
 														opensPanel
 															? 'admin-app__only-narrow'
-															: undefined
+															: isToggle
+																? 'admin-app__only-wide'
+																: undefined
 													}
 													variant={
 														isMain

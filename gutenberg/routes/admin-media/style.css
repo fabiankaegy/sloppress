@@ -103,13 +103,6 @@
 	background-color: var(--dataviews-view-table-row-background);
 }
 
-/* Here, the details only show when a file is open. */
-@container admin-app-surface (width < 820px) {
-	.admin-app__panel:has(~ .admin-app__panel [data-details]) > :first-child [aria-pressed] {
-		display: none;
-	}
-}
-
 /* The details of a file. */
 
 /* A panel that is open from the start does not move. */
