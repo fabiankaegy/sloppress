@@ -49,6 +49,14 @@ abstract class WP_Block_Save_Runtime {
 	const DEPRECATED = array();
 
 	/**
+	 * Tags in a list that the editor does not change when it turns the list into blocks.
+	 *
+	 * @since 7.3.0
+	 * @var string[]
+	 */
+	const LIST_TAGS = array( 'a', 'abbr', 'b', 'br', 'cite', 'code', 'del', 'em', 'i', 'ins', 'kbd', 'li', 'mark', 'ol', 'p', 'q', 's', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'ul', 'var' );
+
+	/**
 	 * Callbacks added with `addFilter()`, by hook name and priority.
 	 *
 	 * @since 7.3.0
@@ -123,7 +131,8 @@ abstract class WP_Block_Save_Runtime {
 	 *
 	 * @param WP_Block_Type $block_type Block type. Its name has to be a key of `BLOCKS`.
 	 * @return array[] Versions, in the format of `get_version()`. Can also have `isEligible`, a closure that
-	 *                 returns whether the editor updates a block that is also valid in the current version.
+	 *                 returns whether the editor updates a block that is also valid in the current version,
+	 *                 and `migrate`, a closure for `migrate()`.
 	 */
 	public static function get_deprecated_versions( WP_Block_Type $block_type ): array {
 		$versions = array();
@@ -210,6 +219,53 @@ abstract class WP_Block_Save_Runtime {
 	}
 
 	/**
+	 * Updates the attributes and inner blocks of an older version of a block.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array                $version      Older version, from `get_deprecated_versions()`.
+	 * @param array<string, mixed> $attributes   Block attributes, including default values.
+	 * @param array[]              $inner_blocks Inner blocks, each with a `name`, `attributes`, `innerBlocks`, and
+	 *                                           `originalContent`.
+	 * @return array{0: array<string, mixed>, 1: array[]} Attributes and inner blocks.
+	 */
+	public static function migrate( array $version, array $attributes, array $inner_blocks ): array {
+		if ( ! isset( $version['migrate'] ) ) {
+			return array( $attributes, $inner_blocks );
+		}
+
+		$migrated = $version['migrate']( $attributes, $inner_blocks );
+		// Either the attributes, or a list with the attributes and inner blocks.
+		if ( array() === $migrated || ! self::is_array( $migrated ) ) {
+			$migrated = array( $migrated );
+		}
+		return array( self::remove_undefined( $migrated[0], $attributes ), $migrated[1] ?? $inner_blocks );
+	}
+
+	/**
+	 * Removes members that are `undefined` in JavaScript, because JSON does not have them.
+	 *
+	 * These are `null` here. A value that was `null` before stays.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $value  Object or array.
+	 * @param mixed $before Optional. The value before a function changed it. Default null.
+	 * @return array Object or array.
+	 */
+	private static function remove_undefined( array $value, $before = null ): array {
+		$is_list = self::is_array( $value );
+		foreach ( $value as $key => $member ) {
+			if ( is_array( $member ) ) {
+				$value[ $key ] = self::remove_undefined( $member, $before[ $key ] ?? null );
+			} elseif ( null === $member && ! $is_list && ! self::has_own_property( $before, $key ) ) {
+				unset( $value[ $key ] );
+			}
+		}
+		return $value;
+	}
+
+	/**
 	 * Returns the attributes that are stored in the block comment, instead of in the HTML.
 	 *
 	 * @since 7.3.0
@@ -234,6 +290,148 @@ abstract class WP_Block_Save_Runtime {
 			$comment_attributes[ $name ] = array() === $value && 'object' === ( $schema['type'] ?? null ) ? new stdClass() : $value;
 		}
 		return $comment_attributes;
+	}
+
+	/* Blocks: arrays with a `name`, `attributes`, and `innerBlocks`. */
+
+	protected static function create_block( $name, $attributes = null, $inner_blocks = null ) {
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+		if ( ! $block_type || ! array_key_exists( $name, static::BLOCKS ) ) {
+			throw new LogicException( "The block {$name} cannot be created on the server." );
+		}
+
+		$sanitized = array();
+		foreach ( self::get_version( $block_type )['attributes'] as $key => $schema ) {
+			$value = $attributes[ $key ] ?? $schema['default'] ?? null;
+			if ( is_string( $value ) && 'rich-text' === ( $schema['type'] ?? null ) ) {
+				$root = WP_Block_HTML_Node::parse( $value );
+				if ( ! $root ) {
+					throw new LogicException( 'This HTML is not supported.' );
+				}
+				$value = $root->get_inner_html();
+			}
+			if ( null !== $value ) {
+				$sanitized[ $key ] = $value;
+			}
+		}
+		return array(
+			'name'        => $name,
+			'attributes'  => self::remove_undefined( $sanitized ),
+			'innerBlocks' => $inner_blocks ?? array(),
+		);
+	}
+
+	protected static function parse_with_attribute_schema( $html, $schema ) {
+		$root = WP_Block_HTML_Node::parse( self::string( $html ) );
+		if ( ! $root ) {
+			throw new LogicException( 'This HTML is not supported.' );
+		}
+		return $root->get_value( $schema );
+	}
+
+	protected static function replace_post_template_block( $inner_blocks, $replacement ) {
+		foreach ( $inner_blocks as $index => $block ) {
+			if ( 'core/post-template' === $block['name'] ) {
+				$inner_blocks[ $index ] = $replacement;
+			} else {
+				$inner_blocks[ $index ]['innerBlocks'] = self::replace_post_template_block( $block['innerBlocks'], $replacement );
+			}
+		}
+		return $inner_blocks;
+	}
+
+	/**
+	 * Turns the HTML of a list into blocks.
+	 *
+	 * The editor converts it like pasted HTML, and repairs it. This only supports HTML that does
+	 * not need that, except for consecutive nested lists.
+	 */
+	protected static function migrate_to_list_v2( $attributes ) {
+		$html = $attributes['values'] ?? '';
+		$root = WP_Block_HTML_Node::parse( "<ul>{$html}</ul>" );
+		if ( ! $root || preg_match( '~<!--|\[(?:audio|caption|embed|gallery|video)\b~', $html ) ) {
+			throw new LogicException( 'This list is not supported.' );
+		}
+
+		$list = self::create_list_block(
+			$root->get_children()[0]->get_children(),
+			array(
+				'ordered'  => $attributes['ordered'] ?? null,
+				'start'    => $attributes['start'] ?? null,
+				'reversed' => self::truthy( $attributes['reversed'] ?? null ) ? true : null,
+				'type'     => $attributes['type'] ?? null,
+			)
+		);
+		return array(
+			array_replace( self::omit( $attributes, array( 'values', 'start', 'reversed', 'ordered', 'type' ) ), $list['attributes'] ),
+			$list['innerBlocks'],
+		);
+	}
+
+	private static function create_list_block( $items, $attributes ) {
+		$blocks = array();
+		foreach ( $items as $item ) {
+			if ( null === $item->get_tag() ) {
+				continue;
+			}
+
+			$content      = '';
+			$nested       = null;
+			$nested_items = array();
+			foreach ( $item->get_children() as $node ) {
+				if ( ! in_array( $node->get_tag(), array( 'ol', 'ul' ), true ) ) {
+					$is_supported = ! $nested || ( null === $node->get_tag() && '' === self::trim( $node->get_text() ) );
+					// The editor does not escape text again here, so `&lt;b&gt;` becomes a tag. That is not safe.
+					$content .= $node->get_outer_html();
+				} else {
+					$children = array_filter(
+						$node->get_children(),
+						static function ( $child ) {
+							return null !== $child->get_tag();
+						}
+					);
+					// The old list block made a list for each item. The editor merges these.
+					$is_supported = ! $nested || ( $nested->get_tag() === $node->get_tag() && 1 === count( $children ) );
+					$nested       = $nested ?? $node;
+					array_push( $nested_items, ...$children );
+				}
+				if ( ! $is_supported ) {
+					throw new LogicException( 'This list is not supported.' );
+				}
+			}
+			$content = self::trim( $content );
+			if ( 'li' !== $item->get_tag() || ( $nested && '' === $content ) || $item->has_other_tags( self::LIST_TAGS ) ) {
+				throw new LogicException( 'This list is not supported.' );
+			}
+
+			$blocks[] = $nested
+				? self::create_block(
+					'core/list-item',
+					array( 'content' => $content ),
+					array(
+						self::create_list_block(
+							$nested_items,
+							array(
+								'ordered'  => 'ol' === $nested->get_tag(),
+								'anchor'   => $nested->get_attribute( 'id' ),
+								'start'    => $nested->get_attribute( 'start' ),
+								'reversed' => null === $nested->get_attribute( 'reversed' ) ? null : true,
+								'type'     => $nested->get_attribute( 'type' ),
+							)
+						),
+					)
+				)
+				: self::create_block( 'core/list-item', array( 'content' => $item->get_inner_html() ) );
+		}
+
+		$attributes['start'] = self::truthy( $attributes['start'] ) ? self::parse_int( $attributes['start'] ) : null;
+		$attributes['type']  = array(
+			'A' => 'upper-alpha',
+			'a' => 'lower-alpha',
+			'I' => 'upper-roman',
+			'i' => 'lower-roman',
+		)[ $attributes['type'] ?? '' ] ?? null;
+		return self::create_block( 'core/list', $attributes, $blocks );
 	}
 
 	/* Block editor. */
@@ -585,6 +783,10 @@ abstract class WP_Block_Save_Runtime {
 		return array_map( null, self::object_keys( $value ), self::object_values( $value ) );
 	}
 
+	protected static function object_from_entries( $entries ) {
+		return array_column( $entries, 1, 0 );
+	}
+
 	protected static function has_own_property( $value, $key ) {
 		return is_array( $value ) && array_key_exists( self::string( $key ), $value );
 	}
@@ -720,6 +922,13 @@ abstract class WP_Block_Save_Runtime {
 
 	protected static function trim( $value ) {
 		return preg_replace( '~^[\s\x{FEFF}\pZ]+|[\s\x{FEFF}\pZ]+$~uD', '', $value );
+	}
+
+	protected static function reg_exp( $pattern, $flags = '' ) {
+		return array(
+			'regex'  => '~' . str_replace( '~', '\\~', $pattern ) . '~uD',
+			'global' => str_contains( $flags, 'g' ),
+		);
 	}
 
 	protected static function test( $pattern, $value ) {
