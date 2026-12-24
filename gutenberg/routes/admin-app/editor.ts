@@ -383,8 +383,9 @@ function load( path: string ): Editor {
 		await canvas?.finishKey();
 		element.classList.remove( 'is-canvas' );
 		showStatus( element );
-		if ( frame.ownerDocument.activeElement === canvas?.frame ) {
-			// Otherwise nothing gets the next key, because the canvas goes away.
+		if ( canvas?.frame.contentDocument?.hasFocus() ) {
+			// Someone clicked into it again, and it goes away now. The editor has the focus
+			// otherwise, and would lose it here.
 			frame.focus();
 		}
 		// It writes this first, and takes keys itself after that.
@@ -396,6 +397,14 @@ function load( path: string ): Editor {
 		} );
 		canvas?.frame.remove();
 		removePrevious( editor );
+	} );
+	frame.addEventListener( 'keydown', ( event ) => {
+		// It was on its way here when the focus moved to the frame, which has its own process.
+		const { key, ctrlKey, metaKey } = event;
+		if ( ! ctrlKey && ! metaKey ) {
+			event.preventDefault();
+			post( editor, 'rest', { input: [ { key } ] } );
+		}
 	} );
 	listen( frame, 'saved', () => {
 		editor.isSaved = true;

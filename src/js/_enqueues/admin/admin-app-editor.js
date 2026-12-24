@@ -22,6 +22,7 @@
 	let passesFocus = false;
 	let replayedPaste;
 	let titleCaret;
+	let releasing;
 	const heldInput = [];
 
 	/**
@@ -327,7 +328,6 @@
 		event.stopImmediatePropagation();
 		heldInput.push( { key } );
 		if ( takesKeys ) {
-			takesKeys = false;
 			releaseInput();
 		}
 	}
@@ -385,8 +385,16 @@
 		) {
 			return false;
 		}
+		const source = canvas.contentDocument;
+		const { anchorNode, anchorOffset } = source.getSelection();
 		canvas.focus();
 		canvas.contentWindow.focus();
+		if ( source.activeElement === source.body && anchorNode ) {
+			// Safari also takes it from the text.
+			( anchorNode.closest ? anchorNode : anchorNode.parentElement )
+				.closest( '[contenteditable="true"]' )?.focus( { preventScroll: true } );
+			source.getSelection().collapse( anchorNode, anchorOffset );
+		}
 		return true;
 	}
 	// After the browser moved the focus.
@@ -429,10 +437,21 @@
 	}
 
 	/**
-	 * Writes what it kept, one after another, and lets the browser do that from here on. What
-	 * someone enters meanwhile waits too, so that everything is in its order.
+	 * Writes what it kept, and lets the browser do that from here on.
+	 *
+	 * @return {Promise} Resolves when it is done.
 	 */
-	async function releaseInput() {
+	function releaseInput() {
+		takesKeys = false;
+		releasing = releasing ?? writeInput().finally( () => ( releasing = undefined ) );
+		return releasing;
+	}
+
+	/**
+	 * Writes what it kept, one after another. What someone enters meanwhile waits too, so that
+	 * everything is in its order.
+	 */
+	async function writeInput() {
 		const source = getCanvas()?.contentDocument ?? document;
 		await waitForCaret();
 		while ( heldInput.length ) {
