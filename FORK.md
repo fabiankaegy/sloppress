@@ -119,7 +119,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | Upstream workflows are removed | They target upstream's infrastructure. The fork has its own. | `tools/slopfork/untracked-paths.txt` |
 | Gutenberg's end-to-end tests run on core | Upstream runs them with the Gutenberg plugin and Docker. Here they show if a change to the fork breaks what the editor did before. They run for `trunk` and the branches of the sync, in Chromium. `known-failures.json` has the tests that can't pass here, each with the reason. A sync can add to it when the reason is the plugin or the setup, and never for a change of the fork: that needs a fix, or a new expectation in the test. `KNOWN_FAILURES=only` runs the ones in it, to find those that pass again. | `tools/slopfork/gutenberg-e2e/`, `npm run test:e2e:gutenberg`, `.github/workflows/slopfork-ci.yml` |
 | Core's CSS has another minifier | The one of upstream drops nested rules, `@starting-style`, and some selectors, and does not say so. A site in production then looks different from the one of a developer. This one comes with Gutenberg, and stops the build when it can not read something. | `tools/slopfork/minify-css.js` with its tests, `cssmin` in `Gruntfile.js` |
-| Linters only check what the fork changed | Upstream checks its own files, and all of them take too long. The rules are the ones of upstream. Adding a suppression needs a reason in a comment next to it. When a sync brings errors into files of the fork, fix the code. | `tools/slopfork/lint.sh`, `.github/workflows/slopfork-ci.yml` |
+| Linters only check what the fork changed | Upstream checks its own files, and all of them take too long. The rules are the ones of upstream. Adding a suppression needs a reason in a comment next to it. When a sync brings errors into files of the fork, fix the code. `check-minified-css.js` finds what the minifier of core can not read, such as nesting, because that is only missing in production. | `tools/slopfork/lint.sh`, `tools/slopfork/check-minified-css.js`, `.github/workflows/slopfork-ci.yml` |
 | Gutenberg builds with the `wp` prefix | Core calls the generated admin pages as `wp_*`, and `gutenberg_*` functions clash with the Gutenberg plugin. Upstream sets this name when it builds for core. | `wpPlugin.name` in `gutenberg/package.json` |
 | No `prepare` script in Gutenberg | It installs git hooks, and fails because `gutenberg/` is not a repository. | `gutenberg/package.json` |
 | Test for missing functions | Core blocks are built from the Gutenberg source, which can call a function that core does not have. That is a fatal error when the block renders. | `Blocks_CoreBlockFunctionsExist_Test.php` |
@@ -940,6 +940,24 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 - `gutenberg/packages/admin-ui/src/navigation/types.ts`: a label can have a quieter part, for the number of items of a view.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`, `tests/e2e/specs/admin-app-panels.test.js`, `gutenberg/routes/admin-app/test/panel.browser.test.tsx` and `tests/e2e/specs/toolbar-design.test.js`.
+
+### Screens hold more content than expected
+
+**Intent:** The admin works with the content of a real site: long names, 25 columns, many notices, languages from right to left, and pictures that are gone. Nothing covers something else, and every action stays in reach. That is part of the parts that all screens share, so a new screen has it too.
+
+**How it works:**
+
+- **Header:** On a phone, a button with a label of more than 12 characters only shows its icon, and the links of plugins are in the menu of the screen. The number of characters decides, so that the server knows it.
+- **Lists:** A title has one line, and two on a phone and in the layout "List". Other columns have 40 characters and three lines. The whole text is in a tooltip, and a title shows all of it with the keyboard focus. Below many notices, a list still has 60 % of the height of the window.
+- **Pictures** that do not load have an icon in their place. `admin-bar.js` does this for the toolbar, which is also on the site.
+- **Dates** in the lists of posts have the format of the settings.
+- **Quick edit** has the author of the post, also when that person can not write anymore.
+
+**To try it:** `php tools/slopfork/admin/worst-case/seed.php <folder of a test site>` fills a site with such content, and with a plugin that adds columns, notices, menus and fields. `?worst_notices=1` shows many notices on any screen. Only use it for a test site.
+
+**Files:** `content-limits.css` and `content-limits.ts` in `gutenberg/routes/admin-app/`, and the end of `src/wp-includes/css/admin-bar-design.css`. Small changes are in `screen.tsx` next to the first ones, `admin-screen/list-screen.tsx`, and `admin-app-quick-edit.php`.
+
+**Tests:** `tests/e2e/specs/admin-app-content-limits.test.js`, `gutenberg/routes/admin-app/test/content-limits.browser.test.ts` and `tests/phpunit/tests/admin/wpAdminApp.php`.
 
 ### All lists have the same rules
 

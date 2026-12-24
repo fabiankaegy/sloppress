@@ -19,6 +19,7 @@ import {
 import { AdminList } from '@wordpress/routes-admin-app/list';
 import { Stack, Text } from '@wordpress/ui';
 import { ActionDialog } from './action-dialog';
+import { Screenshot } from './directory/theme-card';
 import { ServerHtml } from './server-html';
 import type { Screen, ThemeData } from './types';
 import { runUpdates } from './updates';
@@ -62,7 +63,9 @@ const fields: Field< ThemeData >[] = [
 		render: ( { item } ) =>
 			item.screenshot ? (
 				<img src={ item.screenshot } alt="" loading="lazy" />
-			) : null,
+			) : (
+				<Screenshot src="" />
+			),
 	},
 	{
 		id: 'name',

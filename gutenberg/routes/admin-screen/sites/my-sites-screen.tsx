@@ -99,17 +99,22 @@ export function MySitesScreen( { screen, tool }: ToolProps< MySites > ) {
 													className="admin-app__tile"
 													style={
 														{
-															'--hue':
-																getHue( name ),
+															'--hue': getHue(
+																name || address
+															),
 														} as React.CSSProperties
 													}
 													aria-hidden="true"
 												>
-													{ getInitials( name ) }
+													{ getInitials(
+														name || address
+													) }
 												</span>
 												<div>
-													<h2>{ name }</h2>
-													<p>{ address }</p>
+													<h2>{ name || address }</h2>
+													{ name && (
+														<p>{ address }</p>
+													) }
 												</div>
 												{ id === primary && (
 													<Badge intent="informational">

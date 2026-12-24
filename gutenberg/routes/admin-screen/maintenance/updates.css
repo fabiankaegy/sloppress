@@ -198,6 +198,12 @@
 
 	> [aria-hidden] {
 		display: inline-flex;
+		flex-wrap: wrap;
+	}
+
+	> [aria-hidden] > span {
+		overflow-wrap: normal;
+		white-space: nowrap;
 	}
 
 	/* Outside of the version, which has its own direction. */

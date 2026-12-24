@@ -218,13 +218,15 @@ export function getFields( list: List ): Field< Row >[] {
 			render: ( { item } ) =>
 				item.detail ? (
 					<span className="admin-app__title">
-						<span>{ item.title }</span>
+						<span dir="auto">{ item.title }</span>
 						<span className="admin-app__title-detail">
 							{ item.detail }
 						</span>
 					</span>
 				) : (
-					<>{ item.title }</>
+					<span className="admin-app__title-text" dir="auto">
+						{ item.title }
+					</span>
 				),
 		},
 		{

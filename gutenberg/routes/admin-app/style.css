@@ -47,13 +47,16 @@ body.has-admin-app #wp-admin-app-place {
 	margin: 0;
 }
 
+/* The height of the bars alone. The row with the pages of a section is above them, on the frame. */
+body.has-admin-app {
+	--wp-admin-app-bars: calc(var(--wp-admin-app-top, 0px) - var(--wp-admin-section-height, 0px));
+}
+
 /* It is the first row of the panel. This is the surface behind it, because there can be several elements. */
 body.has-admin-app #wpcontent::before {
 	position: relative;
 	z-index: 0;
 	display: block;
-	/* The row of the menu above it is not a part of the panel. */
-	--wp-admin-app-bars: calc(var(--wp-admin-app-top, 0px) - var(--wp-admin-section-height, 0px));
 	height: var(--wp-admin-app-bars);
 	margin-block-end: calc(-1 * var(--wp-admin-app-bars));
 	background: var(--wpds-color-background-surface-neutral);
@@ -136,8 +139,8 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 	.admin-app__page {
 		border-radius: var(--wpds-border-radius-xl);
-		border-start-start-radius: max(0px, var(--wpds-border-radius-xl) - var(--wp-admin-app-top, 0px));
-		border-start-end-radius: max(0px, var(--wpds-border-radius-xl) - var(--wp-admin-app-top, 0px));
+		border-start-start-radius: max(0px, var(--wpds-border-radius-xl) - var(--wp-admin-app-bars, 0px));
+		border-start-end-radius: max(0px, var(--wpds-border-radius-xl) - var(--wp-admin-app-bars, 0px));
 	}
 }
 
