@@ -5,11 +5,12 @@ import {
 	MenuGroup,
 	MenuItem,
 } from '@wordpress/components';
-import { useEffect, useRef } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { moreVertical } from '@wordpress/icons';
 import type { ComponentProps } from 'react';
 import { getText } from './dom';
+import { PanelModal, type Panel } from './panel-modal';
 import styles from './style.module.css';
 import type { AdminScreen } from './types';
 
@@ -33,53 +34,60 @@ export function AdminNotices( { notices }: { notices: HTMLElement } ) {
 	return <div ref={ ref } className={ styles.notices } />;
 }
 
-/**
- * Opens one of the panels at the top of the screen, which WordPress and plugins
- * fill with help and screen options.
- *
- * @param id The ID of the button that opens the panel.
- */
-function openPanel( id: string ) {
-	document.getElementById( id )?.click();
-	window.scrollTo( { top: 0 } );
-}
-
 function OptionsMenu( { screen }: { screen: AdminScreen } ) {
+	const [ openPanel, setOpenPanel ] = useState< Panel >();
+	// WordPress prints a link for each panel that has something in it.
 	const panels = [
-		{ id: 'show-settings-link', label: __( 'Screen options' ) },
-		{ id: 'contextual-help-link', label: __( 'Help' ) },
-	].filter( ( { id } ) => document.getElementById( id ) );
+		{
+			id: 'screen-options-wrap',
+			link: 'show-settings-link',
+			label: __( 'Screen options' ),
+		},
+		{
+			id: 'contextual-help-wrap',
+			link: 'contextual-help-link',
+			label: __( 'Help' ),
+		},
+	].filter( ( { link } ) => document.getElementById( link ) );
 	return (
-		<DropdownMenu
-			icon={ moreVertical }
-			label={ __( 'Options' ) }
-			toggleProps={ { size: 'compact' } }
-		>
-			{ ( { onClose } ) => (
-				<>
-					{ panels.length > 0 && (
+		<>
+			<DropdownMenu
+				icon={ moreVertical }
+				label={ __( 'Options' ) }
+				toggleProps={ { size: 'compact' } }
+			>
+				{ ( { onClose } ) => (
+					<>
+						{ panels.length > 0 && (
+							<MenuGroup>
+								{ panels.map( ( panel ) => (
+									<MenuItem
+										key={ panel.id }
+										onClick={ () => {
+											onClose();
+											setOpenPanel( panel );
+										} }
+									>
+										{ panel.label }
+									</MenuItem>
+								) ) }
+							</MenuGroup>
+						) }
 						<MenuGroup>
-							{ panels.map( ( { id, label } ) => (
-								<MenuItem
-									key={ id }
-									onClick={ () => {
-										onClose();
-										openPanel( id );
-									} }
-								>
-									{ label }
-								</MenuItem>
-							) ) }
+							<MenuItem href={ screen.data.classicUrl }>
+								{ __( 'Switch to the classic screen' ) }
+							</MenuItem>
 						</MenuGroup>
-					) }
-					<MenuGroup>
-						<MenuItem href={ screen.data.classicUrl }>
-							{ __( 'Switch to the classic screen' ) }
-						</MenuItem>
-					</MenuGroup>
-				</>
+					</>
+				) }
+			</DropdownMenu>
+			{ openPanel && (
+				<PanelModal
+					panel={ openPanel }
+					onClose={ () => setOpenPanel( undefined ) }
+				/>
 			) }
-		</DropdownMenu>
+		</>
 	);
 }
 

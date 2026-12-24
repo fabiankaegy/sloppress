@@ -262,7 +262,7 @@
 }
 
 /* The header has the title and the tabs. */
-.content :global(:is([class*="-title-section"], .wp-header-end)) {
+.content :global(:is(.health-check-title-section, .privacy-settings-title-section, .wp-header-end)) {
 	display: none;
 }
 

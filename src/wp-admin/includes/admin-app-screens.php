@@ -34,6 +34,7 @@ function wp_get_admin_app_screens() {
 		'export-personal-data.php' => array(),
 		'export.php'               => array(),
 		'import.php'               => array(),
+		'index.php'                => array(),
 		'link-add.php'             => array(),
 		'link-manager.php'         => array(),
 		'link.php'                 => array( 'actions' => array( 'edit' ) ),

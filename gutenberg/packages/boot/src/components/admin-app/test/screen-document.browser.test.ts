@@ -221,4 +221,33 @@ wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {"/b":{"body":1}} ) );
 		expect( getValue( '--test-page' ) ).toBe( '1' );
 		expect( document.getElementById( `${ id }-post-element` ) ).toBeNull();
 	} );
+
+	it( 'keeps the elements of the screen options, for their scripts', async () => {
+		const parent = document.createElement( 'div' );
+		parent.id = 'wpbody-content';
+		parent.innerHTML = '<div id="screen-meta">Posts</div>';
+		document.body.append( parent );
+		const options = parent.firstElementChild;
+		const posts = {
+			...readScreen( parse( { type: 'post' } ) )!,
+			document: undefined,
+			meta: [ options! ],
+		};
+		const pages = readScreen(
+			parseScreen(
+				getHtml().replace(
+					'<div id="wpbody-content">',
+					'$&<div id="screen-meta">Pages</div><div id="screen-meta-links"></div>'
+				)
+			)
+		)!;
+
+		showScreen( pages, posts );
+		expect( parent ).toHaveTextContent( 'Pages' );
+		expect( parent.children ).toHaveLength( 2 );
+
+		showScreen( posts, pages );
+		expect( Array.from( parent.children ) ).toEqual( [ options ] );
+		parent.remove();
+	} );
 } );
