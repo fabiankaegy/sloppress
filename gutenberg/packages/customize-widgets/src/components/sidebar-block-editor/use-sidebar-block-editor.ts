@@ -1,5 +1,5 @@
 import fastDeepEqual from 'fast-deep-equal/es6/index.js';
-import { useState, useEffect, useCallback } from '@wordpress/element';
+import { useState, useEffect, useCallback, useRef } from '@wordpress/element';
 import { isShallowEqual } from '@wordpress/is-shallow-equal';
 import { getWidgetIdFromBlock, addWidgetIdToBlock } from '@wordpress/widgets';
 import type { Block } from '@wordpress/blocks';
@@ -15,10 +15,21 @@ export default function useSidebarBlockEditor( sidebar: SidebarAdapter ) {
 	const [ blocks, setBlocks ] = useState( () =>
 		widgetsToBlocks( sidebar.getWidgets() )
 	);
+	const blocksRef = useRef( blocks );
+
+	// Not an updater of `setBlocks()`: React can call it twice, and changing the
+	// sidebar creates widgets with new IDs.
+	const updateBlocks = useCallback(
+		( getBlocks: ( prevBlocks: Block[] ) => Block[] ) => {
+			blocksRef.current = getBlocks( blocksRef.current );
+			setBlocks( blocksRef.current );
+		},
+		[]
+	);
 
 	useEffect( () => {
 		return sidebar.subscribe( ( prevWidgets, nextWidgets ) => {
-			setBlocks( ( prevBlocks ) => {
+			updateBlocks( ( prevBlocks ) => {
 				const prevWidgetsMap = new Map(
 					prevWidgets.map( ( widget ) => [ widget.id, widget ] )
 				);
@@ -48,11 +59,11 @@ export default function useSidebarBlockEditor( sidebar: SidebarAdapter ) {
 				return nextBlocks;
 			} );
 		} );
-	}, [ sidebar ] );
+	}, [ sidebar, updateBlocks ] );
 
 	const onChangeBlocks = useCallback(
 		( nextBlocks: Block[] ) => {
-			setBlocks( ( prevBlocks ) => {
+			updateBlocks( ( prevBlocks ) => {
 				if ( isShallowEqual( prevBlocks, nextBlocks ) ) {
 					return prevBlocks;
 				}
@@ -118,7 +129,7 @@ export default function useSidebarBlockEditor( sidebar: SidebarAdapter ) {
 				);
 			} );
 		},
-		[ sidebar ]
+		[ sidebar, updateBlocks ]
 	);
 
 	return [ blocks, onChangeBlocks, onChangeBlocks ] as const;
