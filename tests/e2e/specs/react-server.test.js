@@ -23,6 +23,9 @@ function watchErrors( page ) {
 	return errors;
 }
 
+// The header is also sent to other servers, and the one that watches a block refuses it.
+test.use( { extraHTTPHeaders: {} } );
+
 test.describe( 'React on the server', () => {
 	let post, block;
 

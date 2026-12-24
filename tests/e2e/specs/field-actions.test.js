@@ -84,7 +84,7 @@ test.describe( 'Field actions', () => {
 				content,
 			} );
 			await admin.editPost( id );
-			await page.getByRole( 'button', { name: 'View' } ).last().click();
+			await page.getByRole( 'button', { name: 'View', exact: true } ).click();
 			await page
 				.getByRole( 'menuitemcheckbox', { name: 'Show template' } )
 				.check();
