@@ -456,7 +456,8 @@ async function open( href: string, options: object, navigate: Navigate ) {
 		await openEditor( path, options );
 		return;
 	}
-	const navigation = startNavigation();
+	startNavigation();
+	const navigation = lastNavigation;
 	const { hash } = new URL( href, window.location.href );
 	const isCurrent = path === getPath( window.location.href );
 	const known = visited.get( path );
