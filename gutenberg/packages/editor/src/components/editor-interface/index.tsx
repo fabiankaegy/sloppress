@@ -27,6 +27,7 @@ import {
 	RevisionsCanvas,
 	RevisionsCodeDiff,
 } from '../post-revisions-preview';
+import PluginCanvasMark from '../plugin-canvas-mark';
 import { CollaboratorsOverlay } from '../collaborators-overlay';
 import { useCollaboratorNotifications } from '../collaborators-presence/use-collaborator-notifications';
 import SavePublishPanels from '../save-publish-panels';
@@ -285,6 +286,7 @@ export default function EditorInterface( {
 								/>
 							) }
 							{ children }
+							<PluginCanvasMark.Slot />
 							<CollaboratorsOverlay
 								postId={ postId as number | null }
 								postType={ postType! }

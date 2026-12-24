@@ -24,6 +24,7 @@ function DocumentTools( {
 	const { setIsInserterOpened, setIsListViewOpened } =
 		useDispatch( editorStore );
 	const {
+		isContentLocked,
 		isDistractionFree,
 		isInserterOpened,
 		isListViewOpen,
@@ -41,6 +42,7 @@ function DocumentTools( {
 		const { getShortcutRepresentation } = select( keyboardShortcutsStore );
 
 		return {
+			isContentLocked: select( editorStore ).isPostContentLocked(),
 			isInserterOpened: select( editorStore ).isInserterOpened(),
 			isListViewOpen: isListViewOpened(),
 			listViewShortcut: getShortcutRepresentation(
@@ -113,7 +115,7 @@ function DocumentTools( {
 						isPressed={ isInserterOpened }
 						onMouseDown={ preventDefault }
 						onClick={ toggleInserter }
-						disabled={ disableBlockTools }
+						disabled={ disableBlockTools || isContentLocked }
 						icon={ plus }
 						label={ showIconLabels ? shortLabel : longLabel }
 						showTooltip={ ! showIconLabels }

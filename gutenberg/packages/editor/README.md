@@ -588,6 +588,49 @@ _Returns_
 
 - The rendered component.
 
+### PluginCanvasMark
+
+Marks a block, or some of its text, in the canvas. A pin next to the block tells what the mark is about. The content does not change.
+
+Marks stay on their block when it moves, and on their text when it is edited.
+
+_Usage_
+
+```jsx
+import { __ } from '@wordpress/i18n';
+import { PluginCanvasMark } from '@wordpress/editor';
+
+const LongSentence = ( { clientId, start, end } ) => (
+	<PluginCanvasMark
+		clientId={ clientId }
+		range={ { start, end } }
+		intent="medium"
+		label={ __( 'Long sentence' ) }
+	>
+		<p>{ __( 'Try to split this sentence.' ) }</p>
+	</PluginCanvasMark>
+);
+```
+
+_Parameters_
+
+- _props_ `Object`: Component properties.
+- _props.children_ `[React.ReactNode]`: What a popover shows when the user opens the mark.
+- _props.clientId_ `[string]`: The client ID of the block. Without it, the mark is on the title.
+- _props.icon_ `[React.ReactNode]`: An icon or an image for the pin, instead of a dot.
+- _props.intent_ `[string]`: The meaning of the mark, which decides its color: `high`, `medium`, `low`, `stable`, `informational`, `draft` or `none`.
+- _props.isActive_ `[boolean]`: Whether to emphasize the mark and outline its block.
+- _props.label_ `string`: What the mark is about.
+- _props.onClick_ `[() => void]`: The function to call when the user clicks the pin.
+- _props.range_ `[Object]`: The text to mark.
+- _props.range.attributeKey_ `[string]`: The attribute that contains the text.
+- _props.range.start_ `number`: The position of the first character, without formatting.
+- _props.range.end_ `number`: The position after the last character.
+
+_Returns_
+
+- The rendered component.
+
 ### PluginDocumentBadge
 
 Renders a badge next to the title of the post, for example to show that its translation is outdated. Use a post status for the steps before publishing.

@@ -1675,6 +1675,45 @@ describe( 'Editor actions', () => {
 		} );
 	} );
 
+	describe( 'lockPostContent', () => {
+		it( 'locks undo and redo until every lock is gone', () => {
+			const registry = createRegistryWithStores();
+			const { lockPostContent, unlockPostContent } =
+				registry.dispatch( editorStore );
+			const { isPostContentLocked, hasEditorUndo } =
+				registry.select( editorStore );
+			registry
+				.dispatch( coreStore )
+				.receiveEntityRecords( 'postType', 'post', {
+					id: postId,
+					title: { raw: 'Old' },
+				} );
+			registry
+				.dispatch( coreStore )
+				.editEntityRecord( 'postType', 'post', postId, {
+					title: 'New',
+				} );
+			const getTitle = () =>
+				registry
+					.select( editorStore )
+					.getEditedPostAttribute( 'title' );
+			registry.dispatch( editorStore ).setEditedPost( 'post', postId );
+
+			lockPostContent( 'a' );
+			lockPostContent( 'b' );
+			unlockPostContent( 'a' );
+			registry.dispatch( editorStore ).undo();
+			expect( isPostContentLocked() ).toBe( true );
+			expect( hasEditorUndo() ).toBe( false );
+			expect( getTitle() ).toBe( 'New' );
+
+			unlockPostContent( 'b' );
+			registry.dispatch( editorStore ).undo();
+			expect( isPostContentLocked() ).toBe( false );
+			expect( getTitle() ).toBe( 'Old' );
+		} );
+	} );
+
 	describe( 'enablePublishSidebar', () => {
 		it( 'enables the publish sidebar', () => {
 			const registry = createRegistryWithStores();

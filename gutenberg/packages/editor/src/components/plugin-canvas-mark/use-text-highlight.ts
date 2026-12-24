@@ -1,0 +1,91 @@
+import { store as blockEditorStore } from '@wordpress/block-editor';
+import { useInstanceId } from '@wordpress/compose';
+import { useSelect } from '@wordpress/data';
+import { useLayoutEffect, useRef } from '@wordpress/element';
+import { store as editorStore } from '../../store';
+import { resolveTargetElement } from '../collaborators-overlay/compute-selection';
+import { toRecord } from '../collab-sidebar/utils/rich-text';
+import { moveRange, type Highlighter, type TextRange } from './highlighter';
+
+/**
+ * Highlights the text of a mark, and keeps the highlight on it while it is
+ * edited, until the plugin passes a new range.
+ *
+ * @param props
+ * @param props.clientId      The client ID of the block, or undefined for the title.
+ * @param props.highlighter   The highlighter of the canvas.
+ * @param props.name          The name of the highlight, which decides its style.
+ * @param props.range         The text to highlight.
+ * @param props.titleSelector The selector of the title.
+ */
+export function useTextHighlight( {
+	clientId,
+	highlighter,
+	name,
+	range,
+	titleSelector,
+}: {
+	clientId?: string;
+	highlighter?: Highlighter;
+	name: string;
+	range?: TextRange & { attributeKey?: string };
+	titleSelector: string;
+} ) {
+	const id = useInstanceId( useTextHighlight, 'mark' );
+	const { attributeKey = 'content', start, end } = range ?? {};
+	const text = useSelect(
+		( select ) => {
+			if ( start === undefined ) {
+				return '';
+			}
+			return toRecord(
+				clientId
+					? select( blockEditorStore ).getBlockAttributes(
+							clientId
+						)?.[ attributeKey ]
+					: select( editorStore ).getEditedPostAttribute( 'title' )
+			).text;
+		},
+		[ attributeKey, clientId, start ]
+	);
+	const currentRef = useRef< { key: string; text: string } & TextRange >(
+		undefined
+	);
+
+	useLayoutEffect( () => {
+		if ( ! highlighter || start === undefined || end === undefined ) {
+			return;
+		}
+		const key = [ clientId, attributeKey, start, end ].join();
+		const current = currentRef.current;
+		const moved =
+			current?.key === key
+				? moveRange( current, current.text, text )
+				: { start, end };
+		currentRef.current = { key, text, ...moved };
+		highlighter.set( id, {
+			...moved,
+			name,
+			getElement: () =>
+				clientId
+					? resolveTargetElement( highlighter.ownerDocument, {
+							localClientId: clientId,
+							attributeKey,
+						} as Parameters< typeof resolveTargetElement >[ 1 ] )
+					: highlighter.ownerDocument.querySelector< HTMLElement >(
+							titleSelector
+						),
+		} );
+		return () => highlighter.delete( id );
+	}, [
+		attributeKey,
+		clientId,
+		end,
+		highlighter,
+		id,
+		name,
+		start,
+		text,
+		titleSelector,
+	] );
+}

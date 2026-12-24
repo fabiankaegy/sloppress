@@ -44,9 +44,10 @@ const EMPTY_OBJECT: PostRecord = {};
  *
  * @return {boolean} Whether undo history exists.
  */
-export const hasEditorUndo = createRegistrySelector( ( select ) => () => {
-	return select( coreStore ).hasUndo();
-} );
+export const hasEditorUndo = createRegistrySelector(
+	( select ) => ( state: EditorState ) =>
+		! isPostContentLocked( state ) && select( coreStore ).hasUndo()
+);
 
 /**
  * Returns true if any future editor history snapshots exist, or false
@@ -56,9 +57,10 @@ export const hasEditorUndo = createRegistrySelector( ( select ) => () => {
  *
  * @return {boolean} Whether redo history exists.
  */
-export const hasEditorRedo = createRegistrySelector( ( select ) => () => {
-	return select( coreStore ).hasRedo();
-} );
+export const hasEditorRedo = createRegistrySelector(
+	( select ) => ( state: EditorState ) =>
+		! isPostContentLocked( state ) && select( coreStore ).hasRedo()
+);
 
 /**
  * Returns true if the currently edited post is yet to be saved, or false if
@@ -1173,6 +1175,17 @@ export function isPostSavingLocked( state: EditorState ): boolean {
  */
 export function isPostAutosavingLocked( state: EditorState ): boolean {
 	return Object.keys( state.postAutosavingLock ).length > 0;
+}
+
+/**
+ * Returns whether the title and the blocks are locked, see `lockPostContent()`.
+ *
+ * @param state Global application state.
+ *
+ * @return Is locked.
+ */
+export function isPostContentLocked( state: EditorState ): boolean {
+	return Object.keys( state.postContentLock ).length > 0;
 }
 
 /**

@@ -726,8 +726,10 @@ export const __unstableSaveForPreview =
  */
 export const redo =
 	() =>
-	( { registry }: EditorThunkArgs ) => {
-		registry.dispatch( coreStore ).redo();
+	( { registry, select }: EditorThunkArgs ) => {
+		if ( ! select.isPostContentLocked() ) {
+			registry.dispatch( coreStore ).redo();
+		}
 	};
 
 /**
@@ -735,8 +737,10 @@ export const redo =
  */
 export const undo =
 	() =>
-	( { registry }: EditorThunkArgs ) => {
-		registry.dispatch( coreStore ).undo();
+	( { registry, select }: EditorThunkArgs ) => {
+		if ( ! select.isPostContentLocked() ) {
+			registry.dispatch( coreStore ).undo();
+		}
 	};
 
 /**
@@ -894,6 +898,48 @@ export function lockPostAutosaving( lockName: string ) {
 export function unlockPostAutosaving( lockName: string ) {
 	return {
 		type: 'UNLOCK_POST_AUTOSAVING',
+		lockName,
+	};
+}
+
+/**
+ * Action that locks the title and the blocks, for example while somebody
+ * reviews the post. People can still select blocks and read the post.
+ *
+ * It only changes the interface. It does not lock saving, or other fields like
+ * the status. Several locks can be active at once.
+ *
+ * @param lockName The lock name.
+ *
+ * @example
+ * ```
+ * wp.data.dispatch( 'core/editor' ).lockPostContent( 'my-plugin/review' );
+ * ```
+ *
+ * @return Action object
+ */
+export function lockPostContent( lockName: string ) {
+	return {
+		type: 'LOCK_POST_CONTENT',
+		lockName,
+	};
+}
+
+/**
+ * Action that unlocks the title and the blocks.
+ *
+ * @param lockName The lock name.
+ *
+ * @example
+ * ```
+ * wp.data.dispatch( 'core/editor' ).unlockPostContent( 'my-plugin/review' );
+ * ```
+ *
+ * @return Action object
+ */
+export function unlockPostContent( lockName: string ) {
+	return {
+		type: 'UNLOCK_POST_CONTENT',
 		lockName,
 	};
 }

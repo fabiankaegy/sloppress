@@ -286,6 +286,35 @@ export function postAutosavingLock(
 }
 
 /**
+ * Post content lock.
+ *
+ * When the post content is locked, nobody can change the title and the blocks.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ *
+ * @return Updated state.
+ */
+export function postContentLock(
+	state: Record< string, boolean > = {},
+	action: EditorAction
+): Record< string, boolean > {
+	switch ( action.type ) {
+		case 'LOCK_POST_CONTENT':
+			return { ...state, [ action.lockName as string ]: true };
+
+		case 'UNLOCK_POST_CONTENT': {
+			const {
+				[ action.lockName as string ]: removedLockName,
+				...restState
+			} = state;
+			return restState;
+		}
+	}
+	return state;
+}
+
+/**
  * Reducer returning the post editor setting.
  *
  * @param {Object} state  Current state.
@@ -660,6 +689,7 @@ export default combineReducers( {
 	postSavingLock,
 	editorSettings,
 	postAutosavingLock,
+	postContentLock,
 	renderingMode,
 	canvasWidth,
 	canvasHeight,

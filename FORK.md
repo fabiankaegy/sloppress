@@ -107,3 +107,15 @@ Add an entry with the intent, the files, and the tests that prove it works.
 **Files:** in `gutenberg/packages/editor/src/`: `components/plugin-document-badge/`, `components/plugin-header-toggle/`, `components/plugin-revision-info/`, `components/` (`document-bar`, `header`, `more-menu`, `post-card-panel`, `sidebar/post-revision-summary.tsx`), and `store/`.
 
 **Tests:** `tests/e2e/specs/editor-header-plugins.test.js` with the example plugins `editor-header-tools.php` and `revision-summary.php` in `tests/e2e/assets/`, and the unit tests next to the components.
+
+### Plugins can mark blocks and text in the canvas, and lock it for a review
+
+**Intent:** A plugin puts a pin next to a block or highlights a sentence, for example for comments and writing advice, and stops changes while someone reviews. Before, plugins waited for the canvas iframe, added their own elements to it, and measured every block again after each change. They locked the content with CSS.
+
+**How it works:** `PluginCanvasMark` marks a block, or the title. With `range` it also highlights text. CSS anchor positioning puts the pins next to their blocks, so nothing is measured. `highlighter.ts` paints text with the CSS Custom Highlight API and changes no content. Without marks, nothing is added to the canvas. `lockPostContent( name )` and `unlockPostContent( name )` lock the title and the blocks with the preview mode that the revisions use. A lock is only in the interface: the server has to check who may save.
+
+**When syncing:** `getInsertBlockTypeDependants()` lists `isPreviewMode`, so that blocks cannot be added right after the mode changes. Comments of core (`collab-sidebar`) do not use the marks. If upstream makes a public component for pins or highlights, use theirs.
+
+**Files:** in `gutenberg/packages/`: `editor/src/components/plugin-canvas-mark/`, `editor/src/components/` (`document-tools`, `editor-interface`, `post-text-editor`, `post-title/post-title-raw.tsx`, `provider/use-block-editor-settings.ts`), `editor/src/store/`, and `block-editor/src/store/utils.ts`.
+
+**Tests:** `tests/e2e/specs/canvas-marks.test.js` with the example plugins `long-sentences.php` and `review-lock.php` in `tests/e2e/assets/`, and the unit tests next to the changed files.

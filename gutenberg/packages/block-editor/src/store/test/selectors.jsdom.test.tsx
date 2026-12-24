@@ -2959,6 +2959,29 @@ describe( 'selectors', () => {
 			);
 		} );
 
+		it( 'should deny blocks as soon as the editor is in preview mode', () => {
+			const state = partial< State >( {
+				blocks: {
+					byClientId: new Map(),
+					attributes: new Map(),
+					parents: new Map(),
+					order: new Map(),
+					blockEditingModes: new Map(),
+				},
+				blockListSettings: new Map(),
+				settings: {},
+			} );
+			expect( canInsertBlockType( state, 'core/test-block-a' ) ).toBe(
+				true
+			);
+			expect(
+				canInsertBlockType(
+					{ ...state, settings: { isPreviewMode: true } },
+					'core/test-block-a'
+				)
+			).toBe( false );
+		} );
+
 		it( 'should deny blocks when the editor has a template lock', () => {
 			const state = partial< State >( {
 				blocks: {

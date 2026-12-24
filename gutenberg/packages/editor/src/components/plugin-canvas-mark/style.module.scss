@@ -1,0 +1,194 @@
+// These styles reach the canvas through `@wordpress/style-runtime`, like those
+// of the collaborators overlay.
+
+@use "@wordpress/base-styles/variables" as *;
+
+$pin-size: 24px;
+$pin-gap: 8px;
+// Where a pin goes while the canvas doesn't show its block.
+$off-canvas: -9999px;
+
+$colors: (
+	high: #cc1818,
+	medium: #b26200,
+	low: #dba617,
+	stable: #008a20,
+	informational: #3858e9,
+	draft: #757575,
+	none: #757575,
+);
+
+@each $intent, $color in $colors {
+	.is-#{$intent} {
+		--mark-color: #{$color};
+	}
+}
+
+.pins,
+.outline {
+	position: absolute;
+	// Below the cursors of collaborators.
+	z-index: 10000;
+	user-select: none;
+}
+
+.pins {
+	top: anchor(top, #{$off-canvas});
+	// Next to the block, or on it when the canvas is too narrow.
+	inset-inline-end: max(
+		$pin-gap,
+		calc(anchor(end, 0px) - #{$pin-size + $pin-gap})
+	);
+	display: flex;
+	flex-direction: column;
+	// Pins keep their size when the canvas is zoomed out.
+	scale: calc(1 / var(--wp-block-editor-iframe-zoom-out-scale, 1));
+	transform-origin: top;
+
+	&:hover,
+	&:focus-within {
+		z-index: 10001;
+	}
+}
+
+.outline {
+	top: anchor(top, #{$off-canvas});
+	right: anchor(right, 100%);
+	bottom: anchor(bottom, 100%);
+	left: anchor(left, 0);
+	margin: -$grid-unit-05;
+	border: 1.5px solid var(--mark-color);
+	border-radius: $radius-small;
+	pointer-events: none;
+}
+
+.pin {
+	all: unset;
+	box-sizing: border-box;
+	position: relative;
+	display: flex;
+	width: $pin-size;
+	height: $pin-size;
+	border-radius: $radius-round;
+	background: #fff;
+	border: 1.5px solid #fff;
+	box-shadow:
+		0 0 0 1px rgba(0, 0, 0, 0.12),
+		0 1px 3px rgba(0, 0, 0, 0.12);
+	color: var(--mark-color);
+	cursor: pointer;
+
+	// The pins of one block overlap until someone uses them.
+	& + & {
+		margin-top: -$grid-unit-15;
+
+		@media not (prefers-reduced-motion) {
+			transition: margin-top 0.15s ease-out;
+		}
+
+		.pins:is(:hover, :focus-within) & {
+			margin-top: $grid-unit-05;
+		}
+	}
+
+	@media (pointer: coarse) {
+		&::after {
+			position: absolute;
+			inset: -$grid-unit-05 (-$grid-unit-15);
+			content: "";
+		}
+	}
+
+	&:hover,
+	&.is-active {
+		box-shadow:
+			0 0 0 1.5px var(--mark-color),
+			0 1px 3px rgba(0, 0, 0, 0.12);
+		z-index: 1;
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--wp-admin-theme-color, #3858e9);
+		outline-offset: 2px;
+		z-index: 1;
+	}
+}
+
+.icon {
+	display: grid;
+	place-items: center;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	border-radius: inherit;
+
+	svg {
+		width: 18px;
+		height: 18px;
+		fill: currentColor;
+	}
+
+	img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+}
+
+.dot {
+	width: 10px;
+	height: 10px;
+	border-radius: $radius-round;
+	background: currentColor;
+	forced-color-adjust: none;
+}
+
+.label {
+	position: absolute;
+	top: 0;
+	inset-inline-end: calc(100% + #{$grid-unit-10});
+	max-width: 240px;
+	overflow: hidden;
+	padding: 0 $grid-unit-10;
+	border-radius: $radius-small;
+	background: #1e1e1e;
+	color: #f0f0f0;
+	font:
+		12px/24px -apple-system,
+		BlinkMacSystemFont,
+		"Segoe UI",
+		Roboto,
+		sans-serif;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	pointer-events: none;
+	opacity: 0;
+
+	@media (hover: hover) {
+		.pin:hover > & {
+			opacity: 1;
+		}
+	}
+
+	.pin:focus-visible > & {
+		opacity: 1;
+	}
+
+	.pin[aria-expanded="true"] > & {
+		opacity: 0;
+	}
+}
+
+// The highlighted text. The pin tells what the color means.
+:global {
+	@each $intent, $color in $colors {
+		::highlight(wp-mark-#{$intent}) {
+			text-decoration: underline 2px $color;
+		}
+
+		::highlight(wp-mark-#{$intent}-active) {
+			background-color: rgba($color, 0.2);
+			text-decoration: underline 2px $color;
+		}
+	}
+}
