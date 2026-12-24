@@ -272,6 +272,8 @@ if ( 'update' === $action ) { // We are saving settings sent from a settings pag
 	}
 
 	if ( 'general' === $option_page ) {
+		wp_save_site_logo_setting();
+
 		// Handle custom date/time formats.
 		if ( ! empty( $_POST['date_format'] ) && isset( $_POST['date_format_custom'] )
 			&& '\c\u\s\t\o\m' === wp_unslash( $_POST['date_format'] )

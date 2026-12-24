@@ -568,3 +568,91 @@ function wp_admin_app_read_number( $element ) {
 	$digits = preg_replace( '/\D/', '', $element?->textContent ?? '' );
 	return '' === $digits ? null : (int) $digits;
 }
+
+/**
+ * Gives the items of the lists a fixed order.
+ *
+ * Items with the same value, such as files that were uploaded in the same second, or tags
+ * without posts, have no order in the database. One of them can then be on two pages, and
+ * another one on none. The ID comes after every other order, also one of the user or a plugin.
+ * Comments have this already.
+ */
+function wp_admin_app_give_lists_a_fixed_order() {
+	add_filter( 'posts_orderby', 'wp_admin_app_order_posts', PHP_INT_MAX, 2 );
+	add_filter( 'terms_clauses', 'wp_admin_app_order_terms', PHP_INT_MAX, 3 );
+	add_filter( 'sites_clauses', 'wp_admin_app_order_sites', PHP_INT_MAX );
+	add_action( 'pre_user_query', 'wp_admin_app_order_users', PHP_INT_MAX );
+}
+
+/**
+ * Adds the ID to the end of an order, in the direction of the last column.
+ *
+ * @param string $orderby The columns, with their direction. An empty string has no order.
+ * @param string $id      The column with the ID.
+ * @return string The columns.
+ */
+function wp_admin_app_add_id_to_order( $orderby, $id ) {
+	if ( '' === trim( $orderby ) || str_contains( $orderby, $id ) || preg_match( '/\bRAND\(/i', $orderby ) ) {
+		return $orderby;
+	}
+	return "$orderby, $id " . ( preg_match( '/\bDESC\s*$/i', $orderby ) ? 'DESC' : 'ASC' );
+}
+
+/**
+ * Adds the ID to the order of the posts or files on the screen.
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param string   $orderby The columns.
+ * @param WP_Query $query   The query.
+ * @return string The columns.
+ */
+function wp_admin_app_order_posts( $orderby, $query ) {
+	global $wpdb;
+	return $query->is_main_query() ? wp_admin_app_add_id_to_order( $orderby, "$wpdb->posts.ID" ) : $orderby;
+}
+
+/**
+ * Adds the ID to the order of terms, when a query is for one page of them.
+ *
+ * @param string[] $clauses    The parts of the query.
+ * @param string[] $taxonomies The taxonomies.
+ * @param array    $args       The arguments of the query.
+ * @return string[] The parts of the query.
+ */
+function wp_admin_app_order_terms( $clauses, $taxonomies, $args ) {
+	if ( ! empty( $args['number'] ) && '' !== $clauses['orderby'] ) {
+		// The direction is a part of its own.
+		$orderby          = wp_admin_app_add_id_to_order( "{$clauses['orderby']} {$clauses['order']}", 't.term_id' );
+		$clauses['order'] = substr( $orderby, strlen( "{$clauses['orderby']} " ) );
+	}
+	return $clauses;
+}
+
+/**
+ * Adds the ID to the order of the sites in a network.
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param string[] $clauses The parts of the query.
+ * @return string[] The parts of the query.
+ */
+function wp_admin_app_order_sites( $clauses ) {
+	global $wpdb;
+	$clauses['orderby'] = wp_admin_app_add_id_to_order( $clauses['orderby'], "$wpdb->blogs.blog_id" );
+	return $clauses;
+}
+
+/**
+ * Adds the ID to the order of users, when a query is for one page of them.
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param WP_User_Query $query The query.
+ */
+function wp_admin_app_order_users( $query ) {
+	global $wpdb;
+	if ( $query->get( 'number' ) > 0 ) {
+		$query->query_orderby = wp_admin_app_add_id_to_order( $query->query_orderby, "$wpdb->users.ID" );
+	}
+}
