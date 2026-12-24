@@ -139,7 +139,7 @@ test.describe(
 				.getByRole( 'button', { name: 'Delete' } )
 				.click();
 			await expect( files ).toHaveCount( 0 );
-			await expect( details ).toContainText( 'Click a file' );
+			await expect( details ).toBeHidden();
 			await expect(
 				snackbar( page, 'Media file permanently deleted.' )
 			).toBeVisible();
@@ -204,12 +204,14 @@ test.describe(
 			await expect( details ).toBeHidden();
 			await expect( file ).toBeFocused();
 
-			// WordPress remembers whether they show.
+			// Without a file they are empty, and only show when someone wants that.
 			await page.reload();
 			await expect( file ).toBeVisible();
 			await expect( details ).toBeHidden();
 			await app.getByRole( 'button', { name: 'Show details' } ).click();
-			await expect( details ).toBeVisible();
+			await expect( details ).toContainText( 'Click a file' );
+			await page.reload();
+			await expect( details ).toContainText( 'Click a file' );
 
 			await page.setViewportSize( { width: 390, height: 844 } );
 			await expect( details ).toBeHidden();

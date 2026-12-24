@@ -347,6 +347,7 @@ class WP_Admin_App_Screen {
 			if ( $form ) {
 				$side_title = self::get_text( $form );
 				$form->remove();
+				$form_parts = wp_admin_app_arrange_side_form( $form_parts );
 			}
 			$side = implode( '', array_map( array( __CLASS__, 'take' ), $form_parts ) );
 			if ( isset( $config['side'] ) ) {

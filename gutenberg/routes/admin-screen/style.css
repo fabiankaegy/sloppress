@@ -237,6 +237,27 @@
 	margin-block-start: 0;
 }
 
+/* The footer is at the end of the panel, also when the form is short. */
+.admin-app__side,
+.admin-app__side :has(> form > .admin-app__form-footer),
+.admin-app__side form:has(> .admin-app__form-footer) {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+
+.admin-app__side .admin-app__form-footer {
+	margin: auto calc(-1 * var(--wpds-dimension-padding-2xl)) calc(-1 * var(--wpds-dimension-padding-xl));
+	/* The panel has a padding below it. */
+	inset-block-end: calc(-1 * var(--wpds-dimension-padding-xl));
+}
+
+.admin-app__side .edit-term-notes {
+	margin-block: var(--wpds-dimension-gap-lg) var(--wpds-dimension-gap-2xl);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+}
+
 /* Content. */
 
 .admin-app__content {

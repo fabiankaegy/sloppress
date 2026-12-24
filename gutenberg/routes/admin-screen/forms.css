@@ -20,6 +20,15 @@
 	display: none;
 }
 
+.admin-app__form-footer:has(#delete-link) .admin-app__form-status {
+	margin-inline-start: auto;
+	margin-inline-end: 0;
+}
+
+.admin-app__form-footer #delete-link {
+	margin-inline-end: auto;
+}
+
 .admin-app__form-footer .button-primary {
 	min-width: 100px;
 	margin: 0;
@@ -81,6 +90,19 @@
 
 #wp-admin-app .admin-app__section-fields input[type="url"] {
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231e1e1e' stroke-width='1.5'%3E%3Cpath d='M9.5 12L14.5 12M10 7.75H8.25C5.90279 7.75 4 9.65279 4 12C4 14.3472 5.90279 16.25 8.25 16.25H10M14 16.25H15.75C18.0972 16.25 20 14.3472 20 12C20 9.65279 18.0972 7.75 15.75 7.75L14 7.75'/%3E%3C/svg%3E");
+}
+
+/* A date has all of its parts in one line. */
+.admin-app .admin-app__section-fields .timestamp-wrap {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-xs);
+	align-items: center;
+}
+
+#wp-admin-app .admin-app__section-fields .timestamp-wrap :is(input, select) {
+	width: auto;
+	margin: 0;
 }
 
 /* On a phone, the classic form shows all fields as blocks. */

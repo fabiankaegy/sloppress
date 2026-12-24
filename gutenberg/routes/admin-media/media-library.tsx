@@ -179,16 +179,21 @@ export function MediaLibrary( {
 		file = item;
 	}
 
-	const [ hasDetails, setHasDetails ] = useState( media.hasDetails );
+	// They show for an open file, and always for someone who opened them without one.
+	const [ keepsDetails, setKeepsDetails ] = useState( media.hasDetails );
+	const [ isClosed, setIsClosed ] = useState( false );
+	const hasDetails = ! isClosed && ( keepsDetails || !! file );
 	const showDetails = ( isShown: boolean, id?: string ) => {
 		saveNow();
 		setItem( isShown ? id : undefined );
-		if ( isShown !== hasDetails ) {
-			setHasDetails( isShown );
+		setIsClosed( ! isShown );
+		const isKept = isShown && ( keepsDetails || ! id );
+		if ( isKept !== keepsDetails ) {
+			setKeepsDetails( isKept );
 			// WordPress remembers it, so the screens from before are outdated.
 			( window as any ).setUserSetting?.(
 				'mediadetails',
-				isShown ? 'show' : 'hide'
+				isKept ? 'show' : 'hide'
 			);
 			invalidateScreens();
 		}

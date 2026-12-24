@@ -53,6 +53,9 @@ function wp_get_admin_app_form_layout( $file ) {
 		case 'term.php':
 			$layout = wp_admin_app_get_term_form_layout();
 			break;
+		case 'comment.php':
+			$layout = wp_admin_app_get_comment_form_layout();
+			break;
 		default:
 			$layout = array( ...wp_admin_app_get_settings_form_layout( $file ), ...wp_admin_app_get_network_form_layout( $file ) );
 	}
@@ -202,6 +205,133 @@ function wp_admin_app_get_term_form_layout() {
 }
 
 /**
+ * Returns the layout of the form of a comment.
+ *
+ * @return array The layout.
+ */
+function wp_admin_app_get_comment_form_layout() {
+	return array(
+		'sections' => array(
+			array(
+				'id'          => 'comment',
+				'title'       => __( 'Comment' ),
+				'description' => __( 'What visitors read. Some HTML works too, such as links.' ),
+				'fields'      => array( 'comment-content' ),
+			),
+			array(
+				'id'          => 'author',
+				'title'       => __( 'Author' ),
+				'description' => __( 'Who wrote it. The email address does not show on the site.' ),
+				'fields'      => array( 'comment-author', array( 'comment-email', 'comment-url' ) ),
+			),
+			array(
+				'id'          => 'details',
+				'title'       => __( 'Details' ),
+				'description' => __( 'Whether it shows on the site, and where.' ),
+				'fields'      => array( 'comment-status', 'comment-date', 'comment-post', 'comment-parent', 'comment-link' ),
+			),
+		),
+	);
+}
+
+/**
+ * Makes table rows of the boxes in the form of a comment, for wp_admin_app_arrange_form().
+ *
+ * The elements stay the same ones, because scripts look for them.
+ *
+ * @param Element $form The form.
+ */
+function wp_admin_app_prepare_comment_form( $form ) {
+	$post = $form->querySelector( '#poststuff' );
+	if ( ! $post || ! $form->querySelector( '#comment-status-radio' ) ) {
+		return;
+	}
+	$document = $form->ownerDocument;
+	$body     = $document->createElement( 'tbody' );
+	$add      = static function ( $name, $label, ...$elements ) use ( $document, $body ) {
+		$elements = array_filter( $elements );
+		if ( ! $elements ) {
+			return;
+		}
+		$holder = $document->createElement( 'div' );
+		$holder->append( ...$elements );
+		$row            = wp_admin_app_create_form_row( $document, $label, $holder );
+		$row->className = $name;
+		$body->append( $row );
+	};
+	// What opens a control that shows right away here.
+	$hide = static function ( $selector ) use ( $form ) {
+		foreach ( $form->querySelectorAll( $selector ) as $element ) {
+			// Many styles are stronger than the `hidden` attribute.
+			$element->setAttribute( 'style', 'display: none' );
+		}
+	};
+
+	$add( 'comment-content', '', $form->querySelector( '#postdiv' ) );
+	foreach ( array(
+		'comment-author' => 'name',
+		'comment-email'  => 'email',
+		'comment-url'    => 'newcomment_author_url',
+	) as $name => $id ) {
+		$add( $name, $form->querySelector( "label[for=\"$id\"]" ), $form->querySelector( "#$id" ) );
+	}
+
+	$hide( '#comment-status-display, #timestamp, .edit-timestamp, #timestampdiv > p, #comment-parent-display, .edit-comment-parent, #comment-parent-div p, #comment-parent-div label' );
+	$add( 'comment-status', __( 'Status' ), $form->querySelector( '#comment-status-radio' ) );
+
+	$date = $form->querySelector( '.misc-pub-curtime' );
+	$date?->querySelector( '#timestampdiv' )?->classList->remove( 'hide-if-js' );
+	$add( 'comment-date', __( 'Submitted on' ), ...( $date ? WP_Admin_App_Screen::get_children( $date ) : array() ) );
+
+	$add( 'comment-post', __( 'In response to' ), $form->querySelector( '.misc-pub-response-to b' )?->firstChild );
+
+	$parent = $form->querySelector( '.misc-pub-reply-to' );
+	$choice = $parent?->querySelector( '#comment-parent-div' );
+	$choice?->classList->remove( 'hide-if-js' );
+	// Without threads, it is only text.
+	$add( 'comment-parent', __( 'In reply to' ), ...( $choice ? WP_Admin_App_Screen::get_children( $parent ) : array( $parent?->querySelector( 'b' )?->firstChild ) ) );
+
+	$link = $form->querySelector( '#sample-permalink a' );
+	$add( 'comment-link', __( 'Permalink' ), $link );
+
+	$table = $document->createElement( 'table' );
+	$table->setAttribute( 'class', 'form-table' );
+	$table->append( $body );
+
+	$footer            = $document->createElement( 'p' );
+	$footer->className = 'submit';
+	$delete            = $form->querySelector( '#delete-action a' );
+	if ( $delete ) {
+		$holder     = $document->createElement( 'span' );
+		$holder->id = 'delete-link';
+		$delete->setAttribute( 'class', 'delete' );
+		$holder->append( $delete );
+		$footer->append( $holder );
+	}
+	$footer->append( ...array_filter( array( $form->querySelector( '#save' ) ) ) );
+
+	// What plugins add: their boxes, and what the filter for the box with the button returns.
+	$more = $document->createElement( 'div' );
+	foreach ( $form->querySelectorAll( '#minor-publishing > *, #postbox-container-2 > *' ) as $element ) {
+		foreach ( $element->querySelectorAll( '.misc-pub-comment-status, .misc-pub-curtime, .misc-pub-response-to, .misc-pub-reply-to' ) as $moved ) {
+			$moved->remove();
+		}
+		if ( '' !== trim( $element->textContent ) || $element->querySelector( 'input, select, textarea, img' ) ) {
+			$more->append( $element );
+		}
+	}
+
+	$hidden = iterator_to_array( $post->querySelectorAll( 'input[type="hidden"]' ) );
+	$post->replaceWith( ...array_values( array_filter( $hidden, static fn ( $input ) => ! $table->contains( $input ) && ! $more->contains( $input ) ) ), ...array( $table ), ...( $more->hasChildNodes() ? array( $more ) : array() ), ...array( $footer ) );
+	// The script of the screen puts the cursor into the name, which is not what the screen is for.
+	foreach ( $form->ownerDocument->querySelectorAll( 'script:not([src])' ) as $script ) {
+		if ( str_contains( $script->textContent, 'document.post.name.focus' ) ) {
+			$script->remove();
+		}
+	}
+}
+
+/**
  * Moves the rows of a form into sections.
  *
  * A row can be in a section of the layout. The others stay in the order of the form,
@@ -211,6 +341,8 @@ function wp_admin_app_get_term_form_layout() {
  * @param array   $layout The layout. See wp_get_admin_app_form_layout().
  */
 function wp_admin_app_arrange_form( $form, $layout ) {
+	wp_admin_app_prepare_comment_form( $form );
+	wp_admin_app_shorten_term_descriptions( $form );
 	// A screen with meta boxes has its own columns.
 	if ( ! $form->querySelector( 'table.form-table' ) || $form->querySelector( '#poststuff' ) ) {
 		return;
@@ -349,12 +481,12 @@ function wp_admin_app_arrange_form( $form, $layout ) {
 		$bar = $document->createElement( 'div' );
 		$bar->setAttribute( 'class', 'admin-app__form-footer' );
 		$bar->append( ...$footer );
-		// The button that saves is the last one.
-		$bar->prepend( ...array_filter( array( $bar->querySelector( '#delete-link' ) ) ) );
 		$form->append( $bar );
 		if ( empty( $layout['is_new'] ) ) {
 			wp_admin_app_prepare_save_button( $bar );
 		}
+		// What removes the item is away from the button that saves, which is the last one.
+		$bar->prepend( ...array_filter( array( $bar->querySelector( '#delete-link' ) ) ) );
 	}
 	foreach ( $empty as $element ) {
 		// It can have a margin or a padding.
@@ -364,6 +496,70 @@ function wp_admin_app_arrange_form( $form, $layout ) {
 	}
 	// They run after the elements that were in front of them.
 	$form->append( ...$scripts );
+}
+
+/**
+ * Makes the help texts in the forms of terms shorter.
+ *
+ * Those of core say in many words what the labels already say. A text that a plugin changed
+ * stays.
+ *
+ * @global string $taxonomy The taxonomy.
+ *
+ * @param Element $form The form.
+ */
+function wp_admin_app_shorten_term_descriptions( $form ) {
+	$labels = get_taxonomy( $GLOBALS['taxonomy'] ?? '' )->labels ?? null;
+	if ( ! $labels ) {
+		return;
+	}
+	$defaults = WP_Taxonomy::get_default_labels();
+	foreach ( array(
+		'name'   => '',
+		'slug'   => __( 'The last part of its address. Without one, it comes from the name.' ),
+		'parent' => '',
+		'desc'   => __( 'Some themes show it.' ),
+	) as $name => $text ) {
+		$id      = ( 'desc' === $name ? 'description' : $name ) . '-description';
+		$element = $form->querySelector( "#$id" );
+		// Categories have a text of their own for the parent, which nobody can change.
+		if ( ! $element || ( ! in_array( $labels->{"{$name}_field_description"}, $defaults[ "{$name}_field_description" ], true ) && 'parent' !== $name ) ) {
+			continue;
+		}
+		if ( $text ) {
+			$element->textContent = $text;
+		} else {
+			$form->querySelector( "[aria-describedby=\"$id\"]" )?->removeAttribute( 'aria-describedby' );
+			$element->remove();
+		}
+	}
+}
+
+/**
+ * Arranges the form that adds a term, next to the list.
+ *
+ * Its button is in a footer, like in every other form.
+ *
+ * @param Element[] $parts The form, and what is below it.
+ * @return Element[] The parts.
+ */
+function wp_admin_app_arrange_side_form( $parts ) {
+	$form   = $parts[0]?->querySelector( 'form' );
+	$button = $form ? array_find( WP_Admin_App_Screen::get_children( $form ), static fn ( $child ) => $child->matches( '.submit' ) ) : null;
+	if ( ! $button ) {
+		return $parts;
+	}
+	$button->classList->add( 'admin-app__form-footer' );
+	foreach ( $parts as $index => $part ) {
+		// It is about the terms, and not about what saves the form.
+		if ( $part->matches( '.edit-term-notes' ) ) {
+			$button->before( $part );
+			unset( $parts[ $index ] );
+		}
+	}
+
+	wp_admin_app_shorten_term_descriptions( $form );
+	return array_values( $parts );
 }
 
 /**

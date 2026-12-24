@@ -9,8 +9,12 @@ const CONTROLS =
 const SAVED_BY_SCRIPTS =
 	'.application-passwords, body.profile-php #color-picker, .admin-app__quick-edit';
 
-/** Editors in a form do not say when their text changes. */
-const EDITORS = 'iframe, .wp-editor-wrap';
+/**
+ * Editors in a form do not say when their text changes. The one of a comment does: it has no
+ * visual version, so it is a text field with buttons.
+ */
+const EDITORS =
+	'iframe, .wp-editor-wrap:not(.html-active:not(:has(.wp-switch-editor)))';
 
 const getControls = ( container: HTMLElement ) =>
 	Array.from( container.querySelectorAll< Control >( CONTROLS ) ).filter(
@@ -131,7 +135,10 @@ export function watchChanges(
 				( control ) =>
 					isKnownFieldChanged( control ) ??
 					( ! control.disabled &&
-						( control.type === 'hidden'
+						( control.type === 'hidden' ||
+						// The editor writes its own version of the text when it starts.
+						( controls.has( control ) &&
+							control.closest( '.wp-editor-wrap' ) )
 							? control.value !== controls.get( control )
 							: ! controls.has( control ) ||
 								! isDefault( control ) ) )
