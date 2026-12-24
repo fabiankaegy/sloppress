@@ -390,6 +390,9 @@ test.describe(
 			await page.keyboard.press( 'ArrowRight' );
 			await expect( getFile( page, 'functions.php' ) ).toBeFocused();
 			await page.keyboard.press( 'ArrowDown' );
+			await expect( getFile( page, 'read-only.php' ) ).toBeFocused();
+			// The folders are after the files.
+			await page.keyboard.press( 'ArrowDown' );
 			await expect( getFile( page, 'admin' ) ).toBeFocused();
 			await page.keyboard.press( 'ArrowLeft' );
 			await expect( folder ).toBeFocused();
