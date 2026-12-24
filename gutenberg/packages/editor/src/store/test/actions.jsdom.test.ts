@@ -1678,8 +1678,9 @@ describe( 'Editor actions', () => {
 	describe( 'lockPostContent', () => {
 		it( 'locks undo and redo until every lock is gone', () => {
 			const registry = createRegistryWithStores();
-			const { lockPostContent, unlockPostContent } =
-				registry.dispatch( editorStore );
+			const { lockPostContent, unlockPostContent } = unlock(
+				registry.dispatch( editorStore )
+			);
 			const { isPostContentLocked, hasEditorUndo } =
 				registry.select( editorStore );
 			registry

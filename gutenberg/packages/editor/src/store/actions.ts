@@ -903,55 +903,6 @@ export function unlockPostAutosaving( lockName: string ) {
 }
 
 /**
- * Action that locks the content of the post, for example during a review: the
- * title, the blocks, and the settings of the post. People can still read it and
- * select blocks, and the controls of plugins keep working.
- *
- * It only changes the interface, and does not lock saving or publishing. See
- * `lockPostSaving()` for that. Several locks can be active at once.
- *
- * @param lockName The lock name.
- * @param message  One sentence that tells people why they can't edit, and who
- *                 can unlock the post. The editor shows it above the canvas.
- *
- * @example
- * ```
- * wp.data.dispatch( 'core/editor' ).lockPostContent(
- * 	'my-plugin/review',
- * 	__( 'Alex is reviewing this post. To edit it, ask Alex to end the review.' )
- * );
- * ```
- *
- * @return Action object
- */
-export function lockPostContent( lockName: string, message?: string ) {
-	return {
-		type: 'LOCK_POST_CONTENT',
-		lockName,
-		message,
-	};
-}
-
-/**
- * Action that unlocks the content of the post.
- *
- * @param lockName The lock name.
- *
- * @example
- * ```
- * wp.data.dispatch( 'core/editor' ).unlockPostContent( 'my-plugin/review' );
- * ```
- *
- * @return Action object
- */
-export function unlockPostContent( lockName: string ) {
-	return {
-		type: 'UNLOCK_POST_CONTENT',
-		lockName,
-	};
-}
-
-/**
  * Returns an action object used to signal that the blocks have been updated.
  *
  * @param blocks                                    Block Array.

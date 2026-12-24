@@ -1178,7 +1178,7 @@ export function isPostAutosavingLocked( state: EditorState ): boolean {
 }
 
 /**
- * Returns whether the content of the post is locked, see `lockPostContent()`.
+ * Returns whether a plugin locks the content of the post with `PluginContentLock`.
  *
  * @param state Global application state.
  *

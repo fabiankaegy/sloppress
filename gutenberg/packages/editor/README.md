@@ -600,14 +600,14 @@ _Usage_
 import { __ } from '@wordpress/i18n';
 import { PluginCanvasMark } from '@wordpress/editor';
 
-const LongSentence = ( { clientId, start, end } ) => (
+const WeakWord = ( { clientId } ) => (
 	<PluginCanvasMark
 		clientId={ clientId }
-		range={ { start, end } }
+		text="very"
 		intent="medium"
-		label={ __( 'Long sentence' ) }
+		label={ __( 'Weak word' ) }
 	>
-		<p>{ __( 'Try to split this sentence.' ) }</p>
+		<p>{ __( 'Try a stronger word.' ) }</p>
 	</PluginCanvasMark>
 );
 ```
@@ -622,7 +622,8 @@ _Parameters_
 - _props.isActive_ `[boolean]`: Whether to emphasize the mark and outline its block.
 - _props.label_ `string`: What the mark is about.
 - _props.onClick_ `[() => void]`: The function to call when the user clicks the pin.
-- _props.range_ `[Object]`: The text to mark.
+- _props.text_ `[string]`: The text to mark. The mark is on the first place in the block that has it, and only there while the block has it.
+- _props.range_ `[Object]`: The position of the text to mark, for example when the block has the same text twice.
 - _props.range.attributeKey_ `[string]`: The attribute that contains the text.
 - _props.range.start_ `number`: The position of the first character, without formatting.
 - _props.range.end_ `number`: The position after the last character.
@@ -630,6 +631,37 @@ _Parameters_
 _Returns_
 
 - The rendered component.
+
+### PluginContentLock
+
+Locks the title, the blocks, and the settings of the post while it is rendered, for example during a review. People can still read the post and select blocks, and the controls of plugins keep working.
+
+It only changes the interface, and does not lock saving or publishing. See the action `lockPostSaving()` for that.
+
+_Usage_
+
+```jsx
+import { __ } from '@wordpress/i18n';
+import { PluginContentLock } from '@wordpress/editor';
+
+const ReviewLock = ( { isInReview } ) =>
+	isInReview && (
+		<PluginContentLock>
+			{ __(
+				'Alex is reviewing this post. To edit it, ask Alex to end the review.'
+			) }
+		</PluginContentLock>
+	);
+```
+
+_Parameters_
+
+- _props_ `Object`: Component properties.
+- _props.children_ `string`: One sentence that tells people why they can't edit, and who can unlock the post. The editor shows it above the canvas.
+
+_Returns_
+
+- Nothing. The editor shows the sentence.
 
 ### PluginDocumentBadge
 
@@ -725,7 +757,7 @@ _Returns_
 
 Renders a button in the header that turns something in the editor on or off, for example an overlay on the canvas.
 
-The options menu lists it too. On small screens, and when plugins add more than three toggles, that is the only place that shows it.
+The options menu lists it too. On screens narrower than 960 pixels, and when plugins add more than three toggles, that is the only place that shows it.
 
 _Usage_
 
@@ -975,7 +1007,7 @@ _Returns_
 
 Renders a button next to the publish button, for example to submit a post for review. Like the publish button, it is disabled while the post can't be saved.
 
-On phones, only one of these buttons fits into the header, so an action that does not replace the publish button moves into the options menu.
+The header has room for one of these buttons. When plugins add more, those are in the options menu. On phones, all that don't replace the publish button are.
 
 It only changes the interface. Check on the server who may publish a post.
 

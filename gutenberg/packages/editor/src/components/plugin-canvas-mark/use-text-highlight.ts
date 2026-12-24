@@ -1,11 +1,43 @@
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import { useInstanceId } from '@wordpress/compose';
-import { useSelect } from '@wordpress/data';
+import { useSelect, type select as globalSelect } from '@wordpress/data';
 import { useLayoutEffect, useRef } from '@wordpress/element';
+import { RichTextData } from '@wordpress/rich-text';
 import { store as editorStore } from '../../store';
 import { resolveTargetElement } from '../collaborators-overlay/compute-selection';
 import { toRecord } from '../collab-sidebar/utils/rich-text';
 import { moveRange, type Highlighter, type TextRange } from './highlighter';
+
+export type MarkRange = TextRange & { attributeKey?: string };
+
+/**
+ * Finds the first place in a block, or in the title, that has some text.
+ *
+ * @param select   The `select` function of the registry.
+ * @param text     The text to find.
+ * @param clientId The client ID of the block, or undefined for the title.
+ * @return The range of the text, or undefined without that text.
+ */
+export function findText(
+	select: typeof globalSelect,
+	text: string,
+	clientId?: string
+): MarkRange | undefined {
+	const attributes = clientId
+		? select( blockEditorStore ).getBlockAttributes( clientId )
+		: { content: select( editorStore ).getEditedPostAttribute( 'title' ) };
+	for ( const [ attributeKey, value ] of Object.entries(
+		attributes ?? {}
+	) ) {
+		if ( ! clientId || value instanceof RichTextData ) {
+			const start = toRecord( value ).text.indexOf( text );
+			if ( start !== -1 ) {
+				return { attributeKey, start, end: start + text.length };
+			}
+		}
+	}
+	return undefined;
+}
 
 /**
  * Highlights the text of a mark, and keeps the highlight on it while it is
@@ -28,7 +60,7 @@ export function useTextHighlight( {
 	clientId?: string;
 	highlighter?: Highlighter;
 	name: string;
-	range?: TextRange & { attributeKey?: string };
+	range?: MarkRange;
 	titleSelector: string;
 } ) {
 	const id = useInstanceId( useTextHighlight, 'mark' );
