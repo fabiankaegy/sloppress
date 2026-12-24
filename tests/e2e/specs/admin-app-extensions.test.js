@@ -67,10 +67,18 @@ test.describe(
 				add_action( 'after_plugin_row_hello.php', function () {
 					echo '<tr class="plugin-update-tr"><td colspan="4">A note about Hello Dolly</td></tr>';
 				} );
+				if ( isset( $_GET['e2e_store'] ) ) {
+					header( 'Content-Type: text/javascript' );
+					echo 'window.e2eStores = ( window.e2eStores || 0 ) + 1; window.addEventListener( "hashchange", () => { window.e2eStoreHeard = true; } );';
+					exit;
+				}
 				add_action( 'admin_footer-plugins.php', function () {
+					// It has what other scripts work with, and nothing on the screen.
+					wp_print_script_tag( array( 'id' => 'e2e-store-js', 'src' => home_url( '/?e2e_store=1' ) ) );
 					?>
 					<script>
-						jQuery( 'tr[data-slug="hello-dolly"] .deactivate a' ).on( 'click', function ( event ) {
+						const e2eLinks = jQuery( 'tr[data-slug="hello-dolly"] .deactivate a' );
+						e2eLinks.on( 'click', function ( event ) {
 							if ( ! window.e2eAsked ) {
 								event.preventDefault();
 								window.e2eAsked = true;
@@ -81,6 +89,8 @@ test.describe(
 				} );`
 			);
 			await requestUtils.deactivatePlugin( 'hello-dolly' );
+			const errors = [];
+			page.on( 'pageerror', ( error ) => errors.push( error.message ) );
 			await admin.visitAdminPage( 'plugins.php' );
 			const app = getApp( page );
 			const toggle = app.getByRole( 'switch', {
@@ -118,6 +128,15 @@ test.describe(
 			await app.getByRole( 'link', { name: /^All/ } ).click();
 			await expect( toggle ).toBeVisible();
 			await expectSamePage();
+			// The scripts ran again each time, apart from the one that can stay.
+			expect( errors ).toEqual( [] );
+			expect( await page.evaluate( () => window.e2eStores ) ).toBe( 1 );
+			await page.evaluate( () =>
+				window.dispatchEvent( new Event( 'hashchange' ) )
+			);
+			expect( await page.evaluate( () => window.e2eStoreHeard ) ).toBe(
+				true
+			);
 
 			await app
 				.getByRole( 'row' )
