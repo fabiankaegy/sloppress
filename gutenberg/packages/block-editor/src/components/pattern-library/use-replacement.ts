@@ -8,6 +8,7 @@ import { store as blockEditorStore } from '../../store';
 import { getParsedPattern } from '../../store/utils';
 import { unlock } from '../../lock-unlock';
 import { carryContent } from './carry-content';
+import { carrySlots } from './carry-slots';
 import { getContentBlocks, getPatternRef, isComponent } from './groups';
 import type { BlockPattern, ParsedBlockPattern } from '../../store/types';
 import type { OptionValues } from './types';
@@ -95,10 +96,17 @@ export function useReplacement( clientId?: string ) {
 			options?: OptionValues
 		) => {
 			const isInstance = isComponent( pattern );
-			const { blocks, overrides, lost } = carryContent(
+			const carried = carrySlots(
+				isInstance
+					? ( block.attributes.slots as string | undefined )
+					: undefined,
 				from,
+				getContentBlocks( pattern )
+			);
+			const { blocks, overrides, lost } = carryContent(
+				carried.from,
 				original,
-				getContentBlocks( pattern ),
+				carried.to,
 				isInstance
 			);
 			return {
@@ -110,6 +118,7 @@ export function useReplacement( clientId?: string ) {
 								content: Object.keys( overrides ).length
 									? overrides
 									: undefined,
+								slots: carried.slots,
 							} ),
 						]
 					: blocks,

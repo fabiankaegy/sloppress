@@ -520,6 +520,56 @@ test.describe( 'Pattern library', () => {
 		] );
 	} );
 
+	test( 'keeps the blocks in a slot when the design of a component changes', async ( {
+		admin,
+		editor,
+		muPlugin,
+		page,
+	} ) => {
+		await muPlugin.write(
+			'pattern-designs.php',
+			`<?php add_action( 'init', function () {
+				register_block_pattern( 'e2e/other-${ id }', array(
+					'title'   => 'Other ${ id }',
+					'synced'  => true,
+					'content' => '<!-- wp:quote --><blockquote class="wp-block-quote"><!-- wp:group {"metadata":{"name":"Cards","slot":{"type":"free"}}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Sample</p><!-- /wp:paragraph --></div><!-- /wp:group --></blockquote><!-- /wp:quote -->',
+				) );
+			} );`
+		);
+		await admin.createNewPost( { title: 'Slots', postType: 'page' } );
+		const cards = [ 'yellow', 'purple' ]
+			.map(
+				( tone ) =>
+					`<!-- wp:block {"ref":"e2e/card-${ id }","options":{"tone":"${ tone }"}} /-->`
+			)
+			.join( '\n\n' );
+		const getInstance = ( name ) =>
+			`<!-- wp:block {"ref":"e2e/${ name }-${ id }"} -->
+<!-- wp:slot {"name":"Cards"} -->
+${ cards }
+<!-- /wp:slot -->
+<!-- /wp:block -->`;
+		await editor.setContent( getInstance( 'cards' ) );
+		await expect( editor.canvas.getByText( 'Card text' ) ).toHaveCount( 2 );
+
+		await editor.selectBlocks(
+			editor.canvas.locator( '[data-type="core/block"]' ).first()
+		);
+		await editor.clickBlockToolbarButton( 'Change design' );
+		const modal = page.getByRole( 'dialog', { name: 'Change design' } );
+		await modal.getByRole( 'searchbox' ).fill( id );
+		const option = modal.getByRole( 'option', { name: `Other ${ id }` } );
+		await expect( option ).not.toHaveAccessibleDescription(
+			/No place for/
+		);
+		await option.click();
+
+		await expect( editor.canvas.getByText( 'Card text' ) ).toHaveCount( 2 );
+		expect( await editor.getEditedPostContent() ).toBe(
+			getInstance( 'other' )
+		);
+	} );
+
 	test( 'starts a new page with a pattern', async ( {
 		admin,
 		editor,
