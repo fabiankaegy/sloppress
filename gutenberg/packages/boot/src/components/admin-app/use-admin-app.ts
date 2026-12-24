@@ -14,10 +14,28 @@ import {
 } from './screens';
 import { getAdminAppSettings } from './settings';
 
-const { useRouter } = unlock( routePrivateApis );
+const { useBlocker, useRouter } = unlock( routePrivateApis );
 
 /** How long the pointer is on a link before its screen loads. */
 const INTENT_DELAY = 80;
+
+/**
+ * Asks before the user loses changes that only a script of WordPress or a plugin
+ * knows about. Such a script expects that every link loads a page.
+ */
+function shouldBlock(): boolean {
+	const message = window.onbeforeunload?.( new Event( 'beforeunload' ) );
+	if (
+		typeof message === 'string' &&
+		// eslint-disable-next-line no-alert -- The browser asks the same way when a page unloads.
+		! window.confirm( message )
+	) {
+		return true;
+	}
+	// The next screen has other scripts.
+	window.onbeforeunload = null;
+	return false;
+}
 
 /**
  * Opens the screens of the app from links in the admin, such as the admin menu,
@@ -30,6 +48,7 @@ const INTENT_DELAY = 80;
  */
 export default function useAdminApp( screen: Screen | undefined ) {
 	const router: AnyRouter = useRouter();
+	useBlocker( { shouldBlockFn: shouldBlock, enableBeforeUnload: false } );
 
 	// Before the browser paints the new screen.
 	useLayoutEffect( () => {
@@ -95,7 +114,6 @@ export default function useAdminApp( screen: Screen | undefined ) {
 				return;
 			}
 			event.preventDefault();
-			setCurrentMenuItem( menu, target.name, settings );
 			document
 				.getElementById( 'wpwrap' )
 				?.classList.remove( 'wp-responsive-open' );
@@ -114,12 +132,14 @@ export default function useAdminApp( screen: Screen | undefined ) {
 			openLink: onClick,
 		} );
 
-		// The back and forward buttons change the screen without a click.
-		const unsubscribe = router.subscribe( 'onResolved', () => {
-			const { pathname, searchStr } = router.state.location;
+		// Not on a click, because the user can choose to stay when there are changes.
+		const unsubscribe = router.history.subscribe( () => {
+			const { pathname, search } = router.history.location;
 			setCurrentMenuItem(
 				menu,
-				getScreen( pathname + searchStr ),
+				getScreen(
+					pathname.slice( settings.basePath.length ) + search
+				),
 				settings
 			);
 		} );

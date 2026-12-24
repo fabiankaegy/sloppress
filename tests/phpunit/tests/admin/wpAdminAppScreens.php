@@ -51,6 +51,17 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_get_admin_app_screens
+	 */
+	public function test_only_the_classic_widgets_are_in_the_app() {
+		add_filter( 'use_widgets_block_editor', '__return_true' );
+		$this->assertArrayNotHasKey( 'widgets.php', wp_get_admin_app_screens() );
+
+		add_filter( 'use_widgets_block_editor', '__return_false', 11 );
+		$this->assertArrayHasKey( 'widgets.php', wp_get_admin_app_screens() );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_files
 	 * @covers ::wp_get_admin_app_screens
 	 */
