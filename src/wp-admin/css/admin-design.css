@@ -450,6 +450,42 @@
 	}
 }
 
+/* On a phone, the menu has the size and the submenus of core, in the colors of the frame. */
+@media screen and (max-width: 782px) {
+
+	#adminmenumain :is(#adminmenuback, #adminmenuwrap, #adminmenu) {
+		background: var(--wp-admin-chrome-bg);
+	}
+
+	#adminmenumain #adminmenu :is(a.menu-top, div.wp-menu-image, div.wp-menu-image::before, .wp-submenu a) {
+		color: var(--wp-admin-chrome-fg);
+	}
+
+	#adminmenumain #adminmenu li:is(.opensub, .menu-top:hover) > a.menu-top,
+	#adminmenumain #adminmenu li.menu-top:is(.opensub, :hover) {
+		background: transparent;
+	}
+
+	#adminmenumain #adminmenu .wp-submenu {
+		background: var(--wp-admin-chrome-hover);
+	}
+
+	#adminmenumain #adminmenu :is(li.wp-has-current-submenu a.wp-has-current-submenu, li.current a.menu-top),
+	#adminmenumain #adminmenu :is(li.wp-has-current-submenu a.wp-has-current-submenu, li.current a.menu-top) div.wp-menu-image,
+	#adminmenumain #adminmenu :is(li.wp-has-current-submenu a.wp-has-current-submenu, li.current a.menu-top) div.wp-menu-image::before {
+		background: var(--wp-admin-chrome-current-bg);
+		color: var(--wp-admin-chrome-current-fg);
+	}
+
+	#wpwrap.wp-responsive-open #wpadminbar #wp-admin-bar-menu-toggle a {
+		background: var(--wp-admin-chrome-hover);
+	}
+
+	#adminmenumain #adminmenu :is(a.wp-has-current-submenu, li.current > a.current)::after {
+		display: none;
+	}
+}
+
 /*
  * Screens
  *
@@ -533,6 +569,20 @@
 
 :is(.boot-layout-container, .admin-app) .dataviews-title-field.dataviews-title-field:not(:hover, :focus-visible) {
 	text-decoration: none;
+}
+
+/* The selected row has a light tint of the accent, and its lines are as quiet as the others. */
+:is(.boot-layout-container, .admin-app) .dataviews-view-list :is(div[role="row"], div[role="article"]).is-selected.is-selected,
+:is(.boot-layout-container, .admin-app) .dataviews-view-list :is(div[role="row"], div[role="article"]).is-selected.is-selected + :is(div[role="row"], div[role="article"]) {
+	border-block-start-color: color-mix(in oklab, var(--wpds-color-stroke-surface-brand) 70%, var(--wpds-color-stroke-surface-neutral));
+}
+
+:is(.boot-layout-container, .admin-app) .dataviews-view-list :is(div[role="row"], div[role="article"]).is-selected.is-selected .dataviews-view-list__item-wrapper {
+	background-color: color-mix(in oklab, var(--wpds-color-background-interactive-brand-weak-active) 75%, var(--wpds-color-background-surface-neutral));
+}
+
+:is(.boot-layout-container, .admin-app) .dataviews-view-table tr.is-selected.is-selected {
+	--dataviews-view-table-row-background: color-mix(in oklab, var(--wpds-color-background-interactive-brand-weak-active) 75%, var(--wpds-color-background-surface-neutral));
 }
 
 /* It can do nothing while some filters always show, and next to those is one to add more. */

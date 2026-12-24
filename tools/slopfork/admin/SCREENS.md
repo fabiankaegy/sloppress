@@ -5,7 +5,8 @@ The goal is that React on the server shows every screen of the admin. This table
 | State | What it means |
 | --- | --- |
 | done | The server renders the screen with React, with the lists and forms of the app. It opens from the menu, and works, without a page load. The classic screen is there when something fails |
-| markup | The same, but inside the frame and the header, the content is still the markup of WordPress, with the design of the app. This is on the way to `done`, and does not count as finished |
+| done, release text | The same, for the screens about WordPress. The header, the tabs and the design are React. The text is the markup of the release, because it is different in each one |
+| markup | The same as `done`, but inside the frame and the header, the content is still the markup of WordPress, with the design of the app. This is on the way to `done`, and does not count as finished |
 | open | The classic screen |
 | own app | Already an app in JavaScript, such as the block editor. It only needs the way in and out |
 | no screen | Nobody sees it |
@@ -16,7 +17,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | File | State | Notes |
 | --- | --- | --- |
 | `_index.php` | no screen | Part of `index.php` |
-| `about.php` | open |  |
+| `about.php` | done, release text |  |
 | `admin-ajax.php` | no screen | Answers requests |
 | `admin-footer.php` | no screen | Part of the screens |
 | `admin-functions.php` | no screen | Part of the screens |
@@ -24,10 +25,10 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `admin-post.php` | no screen | Answers requests |
 | `admin.php` | open | Loads WordPress. As `admin.php?page=`, it has the screens of plugins |
 | `async-upload.php` | no screen | Answers requests |
-| `authorize-application.php` | open |  |
+| `authorize-application.php` | done | Without JavaScript, the answer to the form is the classic screen |
 | `comment.php` | done |  |
-| `contribute.php` | open |  |
-| `credits.php` | open |  |
+| `contribute.php` | done, release text |  |
+| `credits.php` | done, release text |  |
 | `custom-background.php` | no screen | Only loads its class. The screen is `themes.php?page=` |
 | `custom-header.php` | no screen | Only loads its class. The screen is `themes.php?page=` |
 | `customize.php` | own app | The Customizer |
@@ -38,40 +39,40 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `edit-form-template.php` | own app | The block editor for templates. `post.php` loads it |
 | `edit-link-form.php` | no screen | Part of `link.php` and `link-add.php` |
 | `edit-tag-form.php` | no screen | Part of `term.php` |
-| `edit-tags.php` | done |  |
-| `edit.php` | done | The lists of posts. A few lists stay classic, see FORK.md |
-| `erase-personal-data.php` | open |  |
-| `export-personal-data.php` | open |  |
-| `export.php` | open |  |
+| `edit-tags.php` | done | The terms of every taxonomy. A list that a plugin sorts by dragging stays classic, such as the product categories of WooCommerce |
+| `edit.php` | done | The lists of posts, of every post type with a screen. One that a plugin sorts by dragging stays classic |
+| `erase-personal-data.php` | done |  |
+| `export-personal-data.php` | done |  |
+| `export.php` | done |  |
 | `font-library.php` | own app |  |
-| `freedoms.php` | open |  |
-| `import.php` | open |  |
+| `freedoms.php` | done, release text |  |
+| `import.php` | done |  |
 | `index.php` | done | The dashboard. Widgets of plugins keep their markup |
 | `install-helper.php` | setup |  |
 | `install.php` | setup |  |
-| `link-add.php` | open |  |
-| `link-manager.php` | open |  |
+| `link-add.php` | done | Boxes of plugins keep their markup |
+| `link-manager.php` | done | Only there when a plugin turns the links on |
 | `link-parse-opml.php` | no screen | Part of an importer |
-| `link.php` | open |  |
+| `link.php` | done | Boxes of plugins keep their markup |
 | `load-scripts.php` | no screen | Answers requests |
 | `load-styles.php` | no screen | Answers requests |
-| `media-new.php` | open |  |
+| `media-new.php` | done |  |
 | `media-upload.php` | no screen | The dialog for files from before the media modal, in an `iframe` |
 | `media.php` | no screen | Only redirects |
 | `menu-header.php` | no screen | Part of the screens |
 | `menu.php` | no screen | Part of the screens |
 | `moderation.php` | no screen | Only redirects |
 | `ms-admin.php` | no screen | Only redirects |
-| `ms-delete-site.php` | open |  |
+| `ms-delete-site.php` | done | The link in the email opens the classic answer |
 | `ms-edit.php` | no screen | Only redirects |
 | `ms-options.php` | no screen | Only redirects |
 | `ms-sites.php` | no screen | Only redirects |
 | `ms-themes.php` | no screen | Only redirects |
 | `ms-upgrade-network.php` | no screen | Only redirects |
 | `ms-users.php` | no screen | Only redirects |
-| `my-sites.php` | open |  |
+| `my-sites.php` | done | What plugins add keeps its markup |
 | `nav-menus.php` | open | Opens `themes.php?page=navigation`. `admin_screen=classic` still shows it, for boxes of plugins that only work there |
-| `network.php` | open |  |
+| `network.php` | done | Only shows with `WP_ALLOW_MULTISITE` |
 | `options-connectors.php` | own app |  |
 | `options-discussion.php` | done |  |
 | `options-general.php` | done |  |
@@ -81,74 +82,74 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `options-privacy.php` | done |  |
 | `options-reading.php` | done |  |
 | `options-writing.php` | done |  |
-| `options.php` | markup |  |
-| `plugin-editor.php` | markup |  |
-| `plugin-install.php` | markup |  |
+| `options.php` | done |  |
+| `plugin-editor.php` | done |  |
+| `plugin-install.php` | done | A tab that a plugin prints on its own keeps its markup |
 | `plugins.php` | done |  |
 | `post-new.php` | no screen | Loads the block editor or the classic form |
-| `post.php` | no screen | Loads the block editor or the classic form |
+| `post.php` | done | The page of a file. For other posts, it loads the block editor or the classic form |
 | `press-this.php` | no screen | Only loads the plugin with the same name |
-| `privacy-policy-guide.php` | open |  |
-| `privacy.php` | open |  |
+| `privacy-policy-guide.php` | done |  |
+| `privacy.php` | done, release text |  |
 | `profile.php` | done |  |
-| `revision.php` | open |  |
+| `revision.php` | done | The block editor has a view of its own |
 | `setup-config.php` | setup |  |
 | `site-editor.php` | own app | Its code does not run. The address leads to the screen that has the same part now |
 | `site-health-info.php` | no screen | Part of `site-health.php` |
-| `site-health.php` | open |  |
+| `site-health.php` | done |  |
 | `term.php` | done |  |
-| `theme-editor.php` | markup |  |
+| `theme-editor.php` | done |  |
 | `theme-install.php` | markup |  |
 | `themes.php` | done | Also has the background and the header, as `themes.php?page=` |
-| `tools.php` | open |  |
-| `update-core.php` | markup | An update of WordPress itself needs a page load. The fork has none |
+| `tools.php` | done |  |
+| `update-core.php` | done | An update of WordPress itself needs a page load. The fork has none |
 | `update.php` | markup | The answer when something is installed |
 | `upgrade-functions.php` | no screen | Part of the screens |
 | `upgrade.php` | setup |  |
-| `upload.php` | open |  |
+| `upload.php` | done |  |
 | `user-edit.php` | done |  |
 | `user-new.php` | done |  |
 | `users.php` | done |  |
 | `widgets-form-blocks.php` | own app | The widgets as blocks. `widgets.php` loads it |
 | `widgets-form.php` | open | The classic widgets. `widgets.php` loads it |
 | `widgets.php` | no screen | Loads one of the two widget screens |
-| `network/about.php` | open |  |
+| `network/about.php` | done, release text |  |
 | `network/admin.php` | open | Loads WordPress. As `admin.php?page=`, it has the screens of plugins |
-| `network/contribute.php` | open |  |
-| `network/credits.php` | open |  |
+| `network/contribute.php` | done, release text |  |
+| `network/credits.php` | done, release text |  |
 | `network/edit.php` | no screen | Answers requests |
-| `network/freedoms.php` | open |  |
+| `network/freedoms.php` | done, release text |  |
 | `network/index.php` | done |  |
 | `network/menu.php` | no screen | Part of the screens |
-| `network/plugin-editor.php` | open |  |
-| `network/plugin-install.php` | open |  |
-| `network/plugins.php` | open |  |
-| `network/privacy.php` | open |  |
-| `network/profile.php` | open |  |
-| `network/settings.php` | open |  |
-| `network/setup.php` | open |  |
-| `network/site-info.php` | open |  |
-| `network/site-new.php` | open |  |
-| `network/site-settings.php` | open |  |
-| `network/site-themes.php` | open |  |
-| `network/site-users.php` | open |  |
-| `network/sites.php` | open |  |
-| `network/theme-editor.php` | open |  |
-| `network/theme-install.php` | open |  |
-| `network/themes.php` | open |  |
-| `network/update-core.php` | open |  |
-| `network/update.php` | open |  |
-| `network/upgrade.php` | open |  |
-| `network/user-edit.php` | open |  |
-| `network/user-new.php` | open |  |
-| `network/users.php` | open |  |
-| `user/about.php` | open |  |
+| `network/plugin-editor.php` | done |  |
+| `network/plugin-install.php` | done |  |
+| `network/plugins.php` | done |  |
+| `network/privacy.php` | done, release text |  |
+| `network/profile.php` | done |  |
+| `network/settings.php` | done |  |
+| `network/setup.php` | done | Loads `network.php` |
+| `network/site-info.php` | done |  |
+| `network/site-new.php` | done |  |
+| `network/site-settings.php` | done |  |
+| `network/site-themes.php` | done |  |
+| `network/site-users.php` | done |  |
+| `network/sites.php` | done |  |
+| `network/theme-editor.php` | done |  |
+| `network/theme-install.php` | markup |  |
+| `network/themes.php` | done |  |
+| `network/update-core.php` | done |  |
+| `network/update.php` | markup |  |
+| `network/upgrade.php` | done | Updates the databases of a few sites after another |
+| `network/user-edit.php` | done |  |
+| `network/user-new.php` | done |  |
+| `network/users.php` | done |  |
+| `user/about.php` | done, release text |  |
 | `user/admin.php` | open | Loads WordPress. As `admin.php?page=`, it has the screens of plugins |
-| `user/contribute.php` | open |  |
-| `user/credits.php` | open |  |
-| `user/freedoms.php` | open |  |
+| `user/contribute.php` | done, release text |  |
+| `user/credits.php` | done, release text |  |
+| `user/freedoms.php` | done, release text |  |
 | `user/index.php` | done |  |
 | `user/menu.php` | no screen | Part of the screens |
-| `user/privacy.php` | open |  |
-| `user/profile.php` | open |  |
-| `user/user-edit.php` | open |  |
+| `user/privacy.php` | done, release text |  |
+| `user/profile.php` | done |  |
+| `user/user-edit.php` | done |  |
