@@ -26,36 +26,46 @@ class Tests_React_Fetch extends WP_UnitTestCase {
 	/** @var resource */
 	private static $server;
 
+	/** @var resource The server runs until this closes. */
+	private static $input;
+
 	private static string $url;
 
 	public static function wpSetUpBeforeClass() {
-		$socket = stream_socket_server( 'tcp://127.0.0.1:0' );
-		$host   = stream_socket_get_name( $socket, false );
-		fclose( $socket );
+		$host         = self::get_free_host();
 		self::$url    = "http://$host";
-		self::$server = proc_open(
-			array( PHP_BINARY, '-S', $host, DIR_TESTDATA . '/react/server.php' ),
-			array(
-				1 => array( 'file', '/dev/null', 'w' ),
-				2 => array( 'file', '/dev/null', 'w' ),
-			),
-			$pipes,
-			null,
-			array( 'PHP_CLI_SERVER_WORKERS' => '4' ) + getenv()
-		);
-		$end          = microtime( true ) + 10;
-		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- It takes a moment until the server is there.
-		while ( ! ( $connection = @stream_socket_client( "tcp://$host" ) ) && microtime( true ) < $end ) {
-			usleep( 20000 );
-		}
-		if ( $connection ) {
-			fclose( $connection );
-		}
+		self::$server = proc_open( array( PHP_BINARY, DIR_TESTDATA . '/react/server.php', $host ), array( array( 'pipe', 'r' ) ), $pipes );
+		self::$input  = $pipes[0];
+		self::wait_for_server( $host, true );
 	}
 
 	public static function wpTearDownAfterClass() {
-		proc_terminate( self::$server );
+		fclose( self::$input );
 		proc_close( self::$server );
+	}
+
+	private static function get_free_host(): string {
+		$socket = stream_socket_server( 'tcp://127.0.0.1:0' );
+		$host   = stream_socket_get_name( $socket, false );
+		fclose( $socket );
+		return $host;
+	}
+
+	/** Waits until a server runs or is gone, and returns whether that happened. */
+	private static function wait_for_server( string $host, bool $runs ): bool {
+		$end = microtime( true ) + 10;
+		do {
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Without a server, this is a warning.
+			$connection = @stream_socket_client( "tcp://$host" );
+			if ( $connection ) {
+				fclose( $connection );
+			}
+			if ( (bool) $connection === $runs ) {
+				return true;
+			}
+			usleep( 20000 );
+		} while ( microtime( true ) < $end );
+		return false;
 	}
 
 	/** Requests to the server of this test are not external. All others are blocked as usual. */
@@ -205,5 +215,16 @@ class Tests_React_Fetch extends WP_UnitTestCase {
 	public function test_relative_urls_belong_to_the_site() {
 		add_filter( 'pre_http_request', static fn ( $response, $args, $url ) => new WP_Error( 'url', $url ), 10, 3 );
 		$this->assertFails( home_url( '/wp-json/wp/v2/posts' ), 'wp-json/wp/v2/posts' );
+	}
+
+	public function test_server_stops_when_the_tests_crash() {
+		$host  = self::get_free_host();
+		$code  = '$server = proc_open( array( PHP_BINARY, $argv[1], $argv[2] ), array( array( "pipe", "r" ) ), $pipes ); sleep( 60 );';
+		$tests = proc_open( array( PHP_BINARY, '-r', $code, DIR_TESTDATA . '/react/server.php', $host ), array(), $pipes );
+		$this->assertTrue( self::wait_for_server( $host, true ), 'The server did not start.' );
+
+		proc_terminate( $tests, 9 );
+		proc_close( $tests );
+		$this->assertTrue( self::wait_for_server( $host, false ), 'The server still runs.' );
 	}
 }
