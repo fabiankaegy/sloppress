@@ -118,6 +118,7 @@ function TemplatesList( {
 			<BlockPatternsList
 				label={ __( 'Templates' ) }
 				blockPatterns={ filteredBlockTemplates }
+				minColumnWidth={ 320 }
 				onClickPattern={ onSelect }
 			/>
 		</>

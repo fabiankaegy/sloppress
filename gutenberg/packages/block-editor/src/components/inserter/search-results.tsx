@@ -6,12 +6,12 @@ import { useDebounce, useAsyncList } from '@wordpress/compose';
 import { speak } from '@wordpress/a11y';
 import { useSelect } from '@wordpress/data';
 import BlockTypesList from '../block-types-list';
-import BlockPatternsList from '../block-patterns-list';
+import { MIN_COLUMN_WIDTH, PatternGrid } from '../pattern-library/grid';
+import { usePatternLibrary } from '../pattern-library/use-pattern-library';
 import __unstableInserterMenuExtension from '../inserter-menu-extension';
 import InserterPanel from './panel';
 import InserterNoResults from './no-results';
 import useInsertionPoint from './hooks/use-insertion-point';
-import usePatternsState from './hooks/use-patterns-state';
 import useBlockTypesState from './hooks/use-block-types-state';
 import { searchBlockItems } from './search-items';
 import { searchItems } from '../../utils/search-ranking';
@@ -32,7 +32,6 @@ function InserterSearchResults( {
 	filterValue,
 	onSelect,
 	onHover,
-	onHoverPattern,
 	rootClientId,
 	clientId,
 	isAppender,
@@ -42,7 +41,6 @@ function InserterSearchResults( {
 	showBlockDirectory = false,
 	isDraggable = true,
 	shouldFocusBlock = true,
-	prioritizePatterns,
 	selectBlockOnInsert,
 	isQuick,
 }: InserterSearchResultsProps ) {
@@ -81,10 +79,9 @@ function InserterSearchResults( {
 			onInsertBlocks( blocks, { patternName }, ...args ),
 		[ onInsertBlocks ]
 	);
-	const [ patterns, , onClickPattern ] = usePatternsState(
+	const { patterns, insert, gridProps } = usePatternLibrary(
 		onInsertPattern,
 		destinationRootClientId,
-		undefined,
 		isQuick
 	);
 
@@ -98,13 +95,8 @@ function InserterSearchResults( {
 			: results;
 	}, [ filterValue, patterns, maxBlockPatterns ] );
 
-	let maxBlockTypesToShow = maxBlockTypes;
-	if ( prioritizePatterns && filteredBlockPatterns.length > 2 ) {
-		maxBlockTypesToShow = 0;
-	}
-
 	const filteredBlockTypes = useMemo( () => {
-		if ( maxBlockTypesToShow === 0 ) {
+		if ( maxBlockTypes === 0 ) {
 			return [];
 		}
 		const nonPatternBlockTypes = blockTypes.filter(
@@ -127,15 +119,15 @@ function InserterSearchResults( {
 			filterValue
 		);
 
-		return maxBlockTypesToShow !== undefined
-			? results.slice( 0, maxBlockTypesToShow )
+		return maxBlockTypes !== undefined
+			? results.slice( 0, maxBlockTypes )
 			: results;
 	}, [
 		filterValue,
 		blockTypes,
 		blockTypeCategories,
 		blockTypeCollections,
-		maxBlockTypesToShow,
+		maxBlockTypes,
 		prioritizedBlocks,
 	] );
 
@@ -183,14 +175,14 @@ function InserterSearchResults( {
 		<InserterPanel
 			title={ <VisuallyHidden>{ __( 'Patterns' ) }</VisuallyHidden> }
 		>
-			<div className="block-editor-inserter__quick-inserter-patterns">
-				<BlockPatternsList
-					blockPatterns={ filteredBlockPatterns }
-					onClickPattern={ onClickPattern }
-					onHover={ onHoverPattern }
-					isDraggable={ isDraggable }
-				/>
-			</div>
+			<PatternGrid
+				{ ...gridProps }
+				label={ __( 'Patterns' ) }
+				patterns={ filteredBlockPatterns }
+				minColumnWidth={ MIN_COLUMN_WIDTH }
+				onSelect={ ( pattern ) => insert( [ pattern ] ) }
+				isDraggable={ isDraggable }
+			/>
 		</InserterPanel>
 	);
 
@@ -198,14 +190,14 @@ function InserterSearchResults( {
 		<InserterListbox>
 			{ ! showBlockDirectory && ! hasItems && <InserterNoResults /> }
 
-			{ prioritizePatterns ? patternsUI : blocksUI }
+			{ blocksUI }
 
 			{ !! filteredBlockTypes.length &&
 				!! filteredBlockPatterns.length && (
 					<div className="block-editor-inserter__quick-inserter-separator" />
 				) }
 
-			{ prioritizePatterns ? blocksUI : patternsUI }
+			{ patternsUI }
 
 			{ showBlockDirectory && (
 				<__unstableInserterMenuExtension.Slot

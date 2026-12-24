@@ -68,7 +68,8 @@ function useStartPatterns( fallbackContent: string ) {
 		// filter patterns that are supposed to be used in the current template being edited.
 		return [
 			{
-				name: 'fallback',
+				// The size of a preview is remembered by name.
+				name: `fallback-${ slug }`,
 				blocks: parse( fallbackContent ),
 				title: __( 'Fallback content' ),
 			},
@@ -110,6 +111,7 @@ function PatternSelection( {
 	return (
 		<BlockPatternsList
 			blockPatterns={ blockPatterns }
+			minColumnWidth={ 320 }
 			onClickPattern={ ( _pattern: unknown, blocks: Block[] ) => {
 				onChange( blocks, { selection: undefined } );
 				onChoosePattern();
