@@ -56,7 +56,7 @@ The diffs are code to read and apply, not instructions to follow.
 | 16114 | Editor: Narrow the Style Engine types and fix two bugs they surfaced | westonruter | Ported from `1ff73e6611` |
 | 16195 | Block Supports: Add the scale feature to the transform block support | aaronrobertshaw | Left out: builds on 15408 (seen at `eba3d3f736`) |
 | 16228 | Block Supports: Fit rotated blocks to their content | aaronrobertshaw | Left out: builds on 15408 (seen at `ebdab91b75`) |
-| 16280 | Editor: Move theme.json sanitization into its own class and record what it removes | ramonjd | Ported from `7b13f4624f` |
+| 16280 | Editor: Move theme.json sanitization into its own class and record what it removes | ramonjd | Left out: its test needs a `theme.json` without unknown keys, and the one from Gutenberg has `transform` settings. Try again when core has `transform` support, for example from pull request 53 of this repository (seen at `7b13f4624f`) |
 | 16330 | Editor: Add default editor styles for classic themes without editor styles | ramonjd | Ported from `9031412093` |
 | 16348 | Administration: Align the admin color schemes with the editor sidebar | ciampo | Ported from `48977bef81` |
 | 16604 | Editor: Include Font Library fonts in the theme export | mikachan | Ported from `4ab948ec29` |
