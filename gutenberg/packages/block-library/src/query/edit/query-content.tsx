@@ -1,6 +1,5 @@
 import type { ElementType } from 'react';
 import { useSelect, useDispatch } from '@wordpress/data';
-import { useInstanceId } from '@wordpress/compose';
 import { useEffect, useCallback } from '@wordpress/element';
 import {
 	InspectorControls,
@@ -46,7 +45,8 @@ export default function QueryContent( {
 		useDispatch( blockEditorStore );
 	const { createNotice } = useDispatch( noticesStore );
 	const unsupportedBlocks = useUnsupportedBlocks( clientId );
-	const instanceId = useInstanceId( QueryContent );
+	const { getBlocksByName, getBlockAttributes } =
+		useSelect( blockEditorStore );
 	const blockProps = useBlockProps();
 	const innerBlocksProps = useInnerBlocksProps( blockProps );
 	const isSectionBlock = useSelect(
@@ -140,15 +140,26 @@ export default function QueryContent( {
 		updateQuery,
 	] );
 	// We need this for multi-query block pagination.
-	// Query parameters for each block are scoped to their ID.
+	// Query parameters for each block are scoped to their ID. It only depends on
+	// the other blocks, and not on what was rendered before, such as previews.
 	useEffect( () => {
 		if ( ! Number.isFinite( queryId ) ) {
+			const usedIds = getBlocksByName( name )
+				.filter( ( id ) => id !== clientId )
+				.map( ( id ) => getBlockAttributes( id )?.queryId );
+			let newId = 1;
+			while ( usedIds.includes( newId ) ) {
+				newId++;
+			}
 			__unstableMarkNextChangeAsNotPersistent();
-			setAttributes( { queryId: instanceId } );
+			setAttributes( { queryId: newId } );
 		}
 	}, [
 		queryId,
-		instanceId,
+		clientId,
+		name,
+		getBlocksByName,
+		getBlockAttributes,
 		__unstableMarkNextChangeAsNotPersistent,
 		setAttributes,
 	] );

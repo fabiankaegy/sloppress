@@ -509,4 +509,370 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$this->assertWPError( $error );
 		$this->assertSame( 'content_not_found', $error->get_error_code() );
 	}
+
+	private function create( array $data, ?array $fields = null ) {
+		return wp_get_ability( 'core/content-create' )->execute(
+			array_filter(
+				array(
+					'data'   => $data + array(
+						'type'  => 'page',
+						'title' => 'New page',
+					),
+					'fields' => $fields,
+				)
+			)
+		);
+	}
+
+	private function get_paragraph( string $text, array $attributes = array() ): array {
+		return array(
+			'name'       => 'core/paragraph',
+			'attributes' => array( 'content' => $text ) + $attributes,
+		);
+	}
+
+	private function assert_creates_nothing( string $code, array $data ): WP_Error {
+		global $wpdb;
+		$before = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts}" );
+		$result = $this->create( $data );
+
+		$this->assertWPError( $result );
+		$this->assertSame( $code, $result->get_error_code() );
+		$this->assertSame( $before, $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts}" ) );
+		return $result;
+	}
+
+	public function test_creates_an_item_from_blocks() {
+		$this->log_in( 'editor' );
+		$blocks = array(
+			array(
+				'name'        => 'core/group',
+				'innerBlocks' => array( $this->get_paragraph( 'One <em>two</em> & three' ) ),
+			),
+			$this->get_paragraph( 'Last' ),
+		);
+		$result = $this->create( array( 'blocks' => $blocks ) );
+
+		$this->assertSame( array( 'id', 'type', 'status', 'date', 'slug', 'title', 'blocks' ), array_keys( $result ) );
+		$this->assertSame( 'draft', $result['status'] );
+		$this->assertSame( wp_get_ability( 'core/block-markup-create' )->execute( array( 'blocks' => $blocks ) )['content'], get_post( $result['id'] )->post_content );
+		$this->assertSame( 'One two & three', $result['blocks'][0]['innerBlocks'][0]['text'] );
+		$this->assertSame( $this->execute( 'get', $result['id'] )['blocks'], $result['blocks'] );
+
+		$edit = array(
+			'action'     => 'update',
+			'ref'        => $result['blocks'][0]['innerBlocks'][0]['ref'],
+			'attributes' => array( 'content' => 'Four' ),
+		);
+		$this->assertNotWPError( $this->execute( 'update', $result['id'], array( 'edits' => array( $edit ) ) ) );
+		$this->assertStringContainsString( '<p>Four</p>', get_post( $result['id'] )->post_content );
+	}
+
+	public function test_creates_an_item_from_block_objects() {
+		$this->log_in( 'editor' );
+		$result = $this->create( array( 'blocks' => json_decode( '[{"name":"core/paragraph","attributes":{"content":"Hi","style":{"typography":{"lineHeight":"2"}}}}]' ) ) );
+
+		$this->assertSame( 'Hi', $result['blocks'][0]['text'] );
+		$this->assertStringContainsString( 'line-height:2', get_post( $result['id'] )->post_content );
+	}
+
+	public function test_creates_nothing_if_there_is_a_problem_with_a_block() {
+		$this->log_in( 'administrator' );
+		foreach (
+			array(
+				'unknown_block'     => array( 'name' => 'core/nope' ),
+				'unknown_attribute' => $this->get_paragraph( 'Hi', array( 'nope' => 1 ) ),
+				'unknown_value'     => $this->get_paragraph( 'Hi', array( 'textColor' => 'nope' ) ),
+				'unsafe_html'       => $this->get_paragraph( '<a href="javascript:alert(1)">Hi</a>' ),
+				'wrong_nesting'     => array( 'name' => 'core/list-item' ),
+			) as $code => $block
+		) {
+			$blocks = array( $this->get_paragraph( 'Fine' ), $block );
+			$error  = $this->assert_creates_nothing( $code, array( 'blocks' => $blocks ) );
+			$markup = wp_get_ability( 'core/block-markup-create' )->execute( array( 'blocks' => $blocks ) );
+
+			$this->assertStringStartsWith( 'blocks[1] (', $error->get_error_message() );
+			$this->assertSame( array( 'status' => 400 ), $error->get_error_data() );
+			$this->assertSame( $markup->errors, $error->errors );
+		}
+	}
+
+	public function test_takes_blocks_or_content_but_not_both() {
+		$this->log_in( 'editor' );
+		foreach ( array( self::CONTENT, '' ) as $content ) {
+			$error = $this->assert_creates_nothing(
+				'content_invalid_attribute',
+				array(
+					'content' => $content,
+					'blocks'  => array( $this->get_paragraph( 'Hi' ) ),
+				)
+			);
+			$this->assertStringContainsString( 'Send either `blocks` or `content`, not both.', $error->get_error_message() );
+		}
+		$this->assert_creates_nothing( 'ability_invalid_input', array( 'blocks' => array() ) );
+
+		// Raw content is still not checked, and saved as it is.
+		$content = "<p>Raw</p>\n<!-- wp:nope /-->";
+		$result  = $this->create( array( 'content' => $content ) );
+		$this->assertSame( $content, get_post( $result['id'] )->post_content );
+		$this->assertArrayNotHasKey( 'blocks', $result );
+	}
+
+	public function test_creating_from_blocks_needs_the_same_rights() {
+		$data = array(
+			'type'   => 'post',
+			'blocks' => array( $this->get_paragraph( 'Hi' ) ),
+		);
+		$this->log_in( 'subscriber' );
+		$this->assert_creates_nothing( 'ability_invalid_permissions', $data );
+
+		$this->log_in( 'contributor' );
+		$this->assert_creates_nothing( 'ability_invalid_permissions', array( 'status' => 'publish' ) + $data );
+		$this->assert_creates_nothing( 'ability_invalid_permissions', array( 'type' => 'page' ) + $data );
+		$this->assertSame( 'Hi', $this->create( $data )['blocks'][0]['text'] );
+	}
+
+	public function test_filters_blocks_like_other_content() {
+		$block = array(
+			'name'       => 'core/paragraph',
+			'attributes' => array( 'content' => 'Hi <video src="a.mp4"></video><custom-tag>there</custom-tag>' ),
+		);
+		$this->log_in( 'author' );
+		$result = $this->create(
+			array(
+				'type'   => 'post',
+				'blocks' => array( $block ),
+			)
+		);
+
+		$content = get_post( $result['id'] )->post_content;
+		$this->assertStringNotContainsString( 'custom-tag', $content );
+		// The refs are the ones of the saved content.
+		$this->assertSame( WP_Block_Markup::read( $content, null, 'post' ), $result['blocks'] );
+	}
+
+	public function test_only_returns_blocks_to_a_user_who_can_edit_the_new_item() {
+		$this->log_in( 'editor' );
+		$deny   = static fn( $caps, $cap ) => 'edit_post' === $cap ? array( 'do_not_allow' ) : $caps;
+		add_filter( 'map_meta_cap', $deny, 10, 2 );
+		$result = $this->create(
+			array(
+				'status' => 'publish',
+				'blocks' => array( $this->get_paragraph( 'Hi' ) ),
+			)
+		);
+		remove_filter( 'map_meta_cap', $deny );
+
+		$this->assertGreaterThan( 0, $result['id'] );
+		$this->assertArrayNotHasKey( 'blocks', $result );
+	}
+
+	public function test_creates_a_copy_of_a_pattern() {
+		$this->log_in( 'editor' );
+		register_block_pattern(
+			'test/hello',
+			array(
+				'title'   => 'Hello',
+				// The site has no such color, but the person who uses the pattern did not write it.
+				'content' => "<!-- wp:paragraph {\"textColor\":\"nope\"} -->\n<p class=\"has-nope-color has-text-color\">From the pattern</p>\n<!-- /wp:paragraph -->",
+			)
+		);
+		$pattern = array(
+			'name'       => 'core/pattern',
+			'attributes' => array( 'slug' => 'test/hello' ),
+		);
+		$result  = $this->create( array( 'blocks' => array( $pattern, $this->get_paragraph( 'Hi' ) ) ) );
+		unregister_block_pattern( 'test/hello' );
+
+		$this->assertSame( array( 'core/paragraph', 'core/paragraph' ), array_column( $result['blocks'], 'name' ) );
+		$this->assertSame( 'From the pattern', $result['blocks'][0]['text'] );
+		$this->assertStringNotContainsString( 'wp:pattern', get_post( $result['id'] )->post_content );
+
+		$error = $this->assert_creates_nothing( 'unknown_value', array( 'blocks' => array( $pattern ) ) );
+		$this->assertSame( 'blocks[0] (core/pattern).attributes.slug: There is no pattern with this name.', $error->get_error_message() );
+	}
+
+	/**
+	 * Returns what each ability that takes blocks makes from them.
+	 */
+	private function get_content_of_each_ability( array $blocks ): array {
+		$created = $this->create( array( 'blocks' => $blocks ) );
+		$id      = $this->create_page();
+		$insert  = array(
+			'action'   => 'insert',
+			'blocks'   => $blocks,
+			'position' => 'start',
+		);
+		$this->assertNotWPError( $created );
+		$this->assertNotWPError( $this->execute( 'update', $id, array( 'edits' => array( $insert ) ) ) );
+		return array(
+			'core/content-create'        => get_post( $created['id'] )->post_content,
+			'core/content-blocks-update' => str_replace( "\n\n" . self::CONTENT, '', get_post( $id )->post_content ),
+			'core/block-markup-create'   => wp_get_ability( 'core/block-markup-create' )->execute( array( 'blocks' => $blocks ) )['content'],
+		);
+	}
+
+	/**
+	 * A copy would not follow the changes to the pattern anymore.
+	 */
+	public function test_synced_patterns_stay_a_reference() {
+		$this->log_in( 'editor' );
+		register_block_pattern(
+			'test/synced',
+			array(
+				'title'   => 'Synced',
+				'synced'  => true,
+				'content' => self::CONTENT,
+			)
+		);
+		$id       = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_content' => self::CONTENT,
+			)
+		);
+		$content  = array( 'Title' => array( 'content' => 'Mine' ) );
+		$patterns = array(
+			array( 'core/pattern', array( 'slug' => 'test/synced' ), '<!-- wp:block {"ref":"test/synced"} /-->' ),
+			array( 'core/pattern', array( 'slug' => "core/block/{$id}" ), "<!-- wp:block {\"ref\":{$id}} /-->" ),
+			array(
+				'core/block',
+				array(
+					'ref'     => $id,
+					'content' => $content,
+				),
+				"<!-- wp:block {\"ref\":{$id},\"content\":{\"Title\":{\"content\":\"Mine\"}}} /-->",
+			),
+		);
+		foreach ( $patterns as list( $name, $attributes, $expected ) ) {
+			// Also inside of another block.
+			$block = array(
+				'name'        => 'core/group',
+				'innerBlocks' => array( compact( 'name', 'attributes' ) ),
+			);
+			foreach ( $this->get_content_of_each_ability( array( $block ) ) as $ability => $markup ) {
+				$this->assertSame( "<!-- wp:group -->\n<div class=\"wp-block-group\">{$expected}</div>\n<!-- /wp:group -->", $markup, $ability );
+			}
+		}
+		unregister_block_pattern( 'test/synced' );
+	}
+
+	public function test_synced_patterns_keep_their_options_and_slots() {
+		$this->log_in( 'editor' );
+		foreach ( array( 'card', 'cards' ) as $name ) {
+			register_block_pattern(
+				"synced-patterns-theme/{$name}",
+				array(
+					'title'    => $name,
+					'synced'   => true,
+					'filePath' => DIR_TESTDATA . "/synced-patterns/synced-patterns-theme/patterns/{$name}.php",
+				)
+			);
+		}
+		register_block_pattern(
+			'test/normal',
+			array(
+				'title'   => 'Normal',
+				'content' => '<!-- wp:group --><div class="wp-block-group"><!-- wp:pattern {"slug":"synced-patterns-theme/card"} /--></div><!-- /wp:group -->',
+			)
+		);
+		$card   = array(
+			'name'       => 'core/block',
+			'attributes' => array(
+				'ref'     => 'synced-patterns-theme/card',
+				'options' => array( 'tone' => 'dark' ),
+				'content' => array( 'Title' => array( 'content' => 'Mine' ) ),
+			),
+		);
+		$cards  = array(
+			'name'        => 'core/block',
+			'attributes'  => array( 'ref' => 'synced-patterns-theme/cards' ),
+			'innerBlocks' => array(
+				array(
+					'name'        => 'core/slot',
+					'attributes'  => array( 'name' => 'Cards' ),
+					'innerBlocks' => array(
+						$card,
+						array(
+							'name'       => 'core/pattern',
+							'attributes' => array( 'slug' => 'synced-patterns-theme/card' ),
+						),
+					),
+				),
+			),
+		);
+		$normal = array(
+			'name'       => 'core/pattern',
+			'attributes' => array( 'slug' => 'test/normal' ),
+		);
+
+		$contents = $this->get_content_of_each_ability( array( $cards, $normal ) );
+		foreach ( $contents as $ability => $content ) {
+			list( $instance, , $group ) = parse_blocks( $content );
+			$this->assertSame( array( 'ref' => 'synced-patterns-theme/cards' ), $instance['attrs'], $ability );
+			$this->assertSame( 'core/slot', $instance['innerBlocks'][0]['blockName'], $ability );
+			list( $first, $second ) = $instance['innerBlocks'][0]['innerBlocks'];
+			$this->assertSameSetsWithIndex( $card['attributes'], $first['attrs'], $ability );
+			$this->assertSame( array( 'ref' => 'synced-patterns-theme/card' ), $second['attrs'], $ability );
+			// The normal pattern is a copy, but the synced one inside of it is not.
+			$this->assertSame( 'core/group', $group['blockName'], $ability );
+			$this->assertSame( array( 'ref' => 'synced-patterns-theme/card' ), $group['innerBlocks'][0]['attrs'], $ability );
+			$this->assertSame( array(), WP_Block_Markup::validate( $content ), $ability );
+		}
+		foreach ( array( 'synced-patterns-theme/card', 'synced-patterns-theme/cards', 'test/normal' ) as $name ) {
+			unregister_block_pattern( $name );
+		}
+	}
+
+	public function test_updating_content_says_how_to_change_blocks() {
+		$this->log_in( 'editor' );
+		$id     = $this->create_page();
+		$update = static function ( $data ) use ( $id ) {
+			return wp_get_ability( 'core/content-update' )->execute(
+				array(
+					'where' => array(
+						'type' => 'page',
+						'id'   => $id,
+					),
+					'data'  => $data,
+				)
+			);
+		};
+		$error  = $update( array( 'blocks' => array( $this->get_paragraph( 'New' ) ) ) );
+
+		$this->assertWPError( $error );
+		$this->assertSame( 'ability_invalid_input', $error->get_error_code() );
+		$this->assertStringContainsString( '`core/content-blocks-update`', $error->get_error_message() );
+		$this->assertSame( self::CONTENT, get_post( $id )->post_content );
+		$this->assertStringNotContainsString( 'blocks', $update( array( 'nope' => 1 ) )->get_error_message() );
+	}
+
+	public function test_follows_the_rules_of_the_post_type() {
+		$this->log_in( 'administrator' );
+		$args = array(
+			'public'            => true,
+			'show_in_abilities' => true,
+			'capability_type'   => 'page',
+		);
+		register_post_type( 'test_no_editor', $args + array( 'supports' => array( 'title' ) ) );
+		register_post_type(
+			'test_locked',
+			$args + array(
+				'supports'      => array( 'title', 'editor' ),
+				'template'      => array( array( 'core/paragraph' ) ),
+				'template_lock' => 'all',
+			)
+		);
+		foreach ( array( 'core/content-create', 'core/content-update', 'core/content-delete', 'core/content-query' ) as $name ) {
+			wp_unregister_ability( $name );
+		}
+		$GLOBALS['wp_current_filter'][] = 'wp_abilities_api_init';
+		( new WP_Abilities_Content() )->register();
+		array_pop( $GLOBALS['wp_current_filter'] );
+
+		$blocks = array( 'blocks' => array( $this->get_paragraph( 'Hi' ) ) );
+		$error  = $this->assert_creates_nothing( 'content_invalid_attribute', array( 'type' => 'test_no_editor' ) + $blocks );
+		$this->assertStringContainsString( 'The blocks attribute is only supported for post types that support the editor feature.', $error->get_error_message() );
+		$this->assert_creates_nothing( 'locked', array( 'type' => 'test_locked' ) + $blocks );
+	}
 }
