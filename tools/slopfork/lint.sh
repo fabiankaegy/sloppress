@@ -75,9 +75,25 @@ lint() {
 
 phpcs="$top/gutenberg/vendor/bin/phpcs"
 
+# A rule such as `body:has(.app) .menu` makes browsers calculate the styles of the whole
+# page again for every element that something adds. A class does not. The package `boot`
+# has such rules from upstream.
+page_rules() {
+	local pattern='(^|[[:space:],(])(html|body|:root)[^[:space:],>+~{(]*:has\(' found
+	found="$(
+		changed_core 'src/*.css' | xargs -0 grep -nHE "$pattern"
+		cd gutenberg && changed_gutenberg '*.css' '*.scss' ':!packages/boot' | xargs -0 grep -nHE "$pattern"
+	)"
+	[ -z "$found" ] && return
+	echo "$found"
+	echo 'Set a class instead of body:has(). See "Admin design" in FORK.md.'
+	return 1
+}
+
 # Upstream allows warnings in PHP, but not in tests.
 lint 'Core PHP' xargs -0 "$phpcs" -n < <(changed_core '*.php' ':!gutenberg')
 lint 'Core PHP tests' xargs -0 "$phpcs" < <(changed_core 'tests/*.php')
+lint 'CSS rules for the whole page' page_rules
 lint 'Core JavaScript' npm run --silent grunt -- jshint:corejs
 lint 'Slow CSS' slow_css
 
