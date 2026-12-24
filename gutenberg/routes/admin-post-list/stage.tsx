@@ -29,10 +29,7 @@ import type { ComponentProps, MouseEvent } from 'react';
 import { drawerRight, listView, moreVertical } from '@wordpress/icons';
 import { addQueryArgs } from '@wordpress/url';
 import { unlock } from '@wordpress/routes-lock-unlock';
-import { QuickEditModal } from '../post-list/quick-edit-modal';
 import type { ViewListEntry } from '../post-list/view-utils';
-// The styles of the quick edit modal.
-import '../post-list/style.scss';
 import {
 	getActiveSlug,
 	getColumnTaxonomies,
@@ -50,6 +47,7 @@ import {
 	usePluginRows,
 } from './plugin-content';
 import PostDrawer from './post-drawer';
+import QuickEditDrawer from './quick-edit-drawer';
 import type { ScreenData } from './screen-data';
 import {
 	getListActions,
@@ -201,6 +199,7 @@ function PostList( {
 		posts,
 		columnTaxonomies
 	);
+	const isLoading = isResolving || ! hasResolved || ! hasNames;
 
 	const showsPluginColumn = screen.columns.some( ( { id } ) =>
 		view.fields?.includes( id )
@@ -326,28 +325,18 @@ function PostList( {
 		callback: () => window.location.assign( screen.classicUrl ),
 	} );
 
-	// The title comes first, like in the classic quick edit. The editor shows it
-	// elsewhere, so its form does not have it. The featured image needs the media
-	// library, whose scripts are not on this screen.
+	// The drawer puts the title first. The featured image needs the media library,
+	// whose scripts are not on this screen.
 	const quickEditForm = useMemo(
 		() =>
 			config.form && {
 				...config.form,
-				fields: [
-					{
-						id: 'title',
-						layout: {
-							type: 'regular' as const,
-							labelPosition: 'top' as const,
-						},
-					},
-					...( config.form.fields ?? [] ).filter(
-						( field ) =>
-							! [ 'title', 'featured_media' ].includes(
-								typeof field === 'string' ? field : field.id
-							)
-					),
-				],
+				fields: ( config.form.fields ?? [] ).filter(
+					( field ) =>
+						! [ 'title', 'featured_media' ].includes(
+							typeof field === 'string' ? field : field.id
+						)
+				),
 			},
 		[ config.form ]
 	);
@@ -494,7 +483,7 @@ function PostList( {
 					} )
 				}
 				actions={ actions }
-				isLoading={ isResolving || ! hasResolved || ! hasNames }
+				isLoading={ isLoading }
 				paginationInfo={ { totalItems, totalPages } }
 				defaultLayouts={ viewParams.defaultLayouts }
 				getItemId={ getItemId }
@@ -524,13 +513,14 @@ function PostList( {
 				}
 			/>
 			{ headerModal }
-			{ quickEditIds.length > 0 && (
-				<QuickEditModal
+			{ quickEditForm && (
+				<QuickEditDrawer
 					postType={ postType }
-					postId={ quickEditIds }
-					closeModal={ () => setQuickEditIds( [] ) }
+					postIds={ quickEditIds }
+					form={ quickEditForm }
+					isListLoading={ isLoading }
+					onClose={ () => setQuickEditIds( [] ) }
 					onSave={ refreshCounts }
-					quickEditForm={ quickEditForm }
 				/>
 			) }
 			{ screen.usesForm && (

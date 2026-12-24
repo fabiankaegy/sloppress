@@ -152,7 +152,7 @@ export function getNotificationArgumentsForSaveFail( data: SaveFailData ) {
 	}
 
 	if ( error.code === 'invalid_fields' ) {
-		return [ error.message, { id } ];
+		return [ error.message, { id, type: 'snackbar' } ];
 	}
 
 	const messages: Record< string, string > = {

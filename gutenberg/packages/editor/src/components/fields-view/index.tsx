@@ -1,11 +1,13 @@
 import clsx from 'clsx';
 import { RecordForm, type Form } from '@wordpress/dataviews';
+import { store as coreStore } from '@wordpress/core-data';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useEvent } from '@wordpress/compose';
 import { useEffect, useRef } from '@wordpress/element';
 import { addFilter, removeFilter } from '@wordpress/hooks';
 import { __ } from '@wordpress/i18n';
 import { formInput } from '@wordpress/icons';
+import { store as preferencesStore } from '@wordpress/preferences';
 import { inertValue } from '@wordpress/react-inert-value';
 import type { ReactNode } from 'react';
 import { store as editorStore } from '../../store';
@@ -14,6 +16,45 @@ import { unlock } from '../../lock-unlock';
 import usePostRecordForm from '../post-record-form';
 
 const LIVE_STATUSES = [ 'publish', 'private', 'future' ];
+
+/**
+ * Shows the template in the canvas while the fields are open, because it is what
+ * shows the fields. Whoever chose to hide the template does not get it.
+ *
+ * The template stays when the canvas opens, so that it is the page that was next
+ * to the fields.
+ *
+ * @param isActive Whether the fields are open.
+ * @param postType The post type.
+ */
+function useTemplateInCanvas( isActive: boolean, postType: string ) {
+	const isMissing = useSelect(
+		( select ) => {
+			const { getCurrentTemplateId, getRenderingMode } =
+				select( editorStore );
+			if (
+				! isActive ||
+				! getCurrentTemplateId() ||
+				getRenderingMode() === 'template-locked'
+			) {
+				return false;
+			}
+			const theme = select( coreStore ).getCurrentTheme()?.stylesheet;
+			const choices = select( preferencesStore ).get(
+				'core',
+				'renderingModes'
+			);
+			return !! theme && ! choices?.[ theme ]?.[ postType ];
+		},
+		[ isActive, postType ]
+	);
+	const { setRenderingMode } = useDispatch( editorStore );
+	useEffect( () => {
+		if ( isMissing ) {
+			setRenderingMode( 'template-locked' );
+		}
+	}, [ isMissing, setRenderingMode ] );
+}
 
 function FieldsAndCanvas( {
 	setting,
@@ -25,6 +66,7 @@ function FieldsAndCanvas( {
 	children: ReactNode;
 } ) {
 	const isActive = mode === 'fields';
+	useTemplateInCanvas( isActive, setting.postType );
 	const { postId, titlePlaceholder } = useSelect( ( select ) => {
 		const { getCurrentPostId, getEditorSettings } = select( editorStore );
 		return {

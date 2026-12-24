@@ -14,7 +14,7 @@ add_action( 'init', function () {
 		'rewrite'      => false,
 		'supports'     => array(
 			'title',
-			'editor' => array( 'default-view' => 'fields', 'default-mode' => 'template-locked' ),
+			'editor' => array( 'default-view' => 'fields' ),
 			'custom-fields',
 		),
 	) );

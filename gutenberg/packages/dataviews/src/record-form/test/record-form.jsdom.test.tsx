@@ -71,6 +71,27 @@ const REPEATER: EditConfigRepeater = {
 const STEPS: Field< Item > = { id: 'steps', label: 'Steps', Edit: REPEATER };
 
 describe( 'RecordForm', () => {
+	it( 'does not wait for options that are still loading', async () => {
+		const onSave = vi.fn();
+		const author: Field< Item > = {
+			id: 'author',
+			label: 'Author',
+			type: 'text',
+			isValid: { elements: true },
+			getElements: () => new Promise( () => {} ),
+		};
+		render(
+			<Screen
+				initialData={ { author: 'ada' } }
+				fields={ [ author ] }
+				onSave={ onSave }
+			/>
+		);
+
+		await userEvent.click( screen.getByRole( 'button', { name: 'Save' } ) );
+		expect( onSave ).toHaveBeenCalledTimes( 1 );
+	} );
+
 	it( 'shows the problems and moves the focus to the first one', async () => {
 		const onSave = vi.fn();
 		const user = userEvent.setup();

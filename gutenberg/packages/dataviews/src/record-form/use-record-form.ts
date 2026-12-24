@@ -137,7 +137,12 @@ export default function useRecordForm< Item >( {
 	}, [ refused, showProblems ] );
 
 	const validate = ( { isDraft = false }: { isDraft?: boolean } = {} ) => {
-		const isValid = isFormValid( validity, isDraft );
+		// The server checks the values too, so a save does not wait for a check
+		// that needs a request, such as the one for a list of options.
+		const isValid = isFormValid( validity, [
+			'validating',
+			...( isDraft ? [ 'required' ] : [] ),
+		] );
 		if ( ! isValid ) {
 			showProblems( isDraft );
 		}

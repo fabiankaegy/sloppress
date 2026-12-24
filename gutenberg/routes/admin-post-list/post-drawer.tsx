@@ -1,8 +1,4 @@
 import apiFetch from '@wordpress/api-fetch';
-import {
-	Button as WCButton,
-	__experimentalConfirmDialog as ConfirmDialog,
-} from '@wordpress/components';
 import { useEvent } from '@wordpress/compose';
 import { store as coreStore } from '@wordpress/core-data';
 import {
@@ -14,11 +10,7 @@ import {
 } from '@wordpress/data';
 import { PostLockedModal, store as editorStore } from '@wordpress/editor';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
-import { fullscreen } from '@wordpress/icons';
-import { SnackbarNotices } from '@wordpress/notices';
 import {
-	// It has its own layer below, so that it works with the other components.
 	// eslint-disable-next-line @wordpress/use-recommended-components
 	Drawer,
 	Spinner,
@@ -27,6 +19,7 @@ import { addQueryArgs } from '@wordpress/url';
 import type { ComponentProps } from 'react';
 import type { ScreenData } from '../post-form/screen-data';
 import { useEditedPost, usePostForm } from '../post-form/use-post-form';
+import ListDrawer, { ListDrawerHeader } from './list-drawer';
 import styles from './style.module.css';
 
 /**
@@ -111,19 +104,11 @@ function PostDrawerForm( {
 
 	return (
 		<>
-			<Drawer.Header>
-				<div className={ styles.heading }>
-					<Drawer.Title>{ heading }</Drawer.Title>
-					{ badge }
-				</div>
-				<WCButton
-					size="small"
-					icon={ fullscreen }
-					label={ __( 'Open as a page' ) }
-					href={ screen.editUrl }
-				/>
-				<Drawer.CloseIconButton />
-			</Drawer.Header>
+			<ListDrawerHeader
+				title={ heading }
+				badge={ badge }
+				pageUrl={ screen.editUrl }
+			/>
 			<Drawer.Content ref={ contentRef }>{ form }</Drawer.Content>
 			<Drawer.Footer>{ actions }</Drawer.Footer>
 			<PostLockedModal />
@@ -220,15 +205,6 @@ export default function PostDrawer( {
 		};
 	}, [ postType, postId, isLoaded, show ] );
 
-	// Closing waits until a save is done, and asks when there are changes left.
-	const canClose = isClosing && !! postId && ! hasEdits && ! isSaving;
-	const close = useEvent( () => onOpenPost() );
-	useEffect( () => {
-		if ( canClose ) {
-			close();
-		}
-	}, [ canClose, close ] );
-
 	const onFormSave = useEvent( ( isFirstSave: boolean ) => {
 		if ( isFirstSave && screen && ! isClosing ) {
 			onOpenPost( String( screen.postId ), { replace: true } );
@@ -237,67 +213,39 @@ export default function PostDrawer( {
 	} );
 
 	return (
-		<Drawer.Root
-			open={ !! postId }
-			swipeDirection="right"
-			onOpenChange={ ( isOpen ) => setIsClosing( ! isOpen ) }
-			onOpenChangeComplete={ ( isOpen ) => {
-				if ( ! isOpen ) {
-					show();
-					setIsClosing( false );
-				}
-			} }
+		<ListDrawer
+			isOpen={ !! postId }
+			isClosing={ isClosing }
+			setIsClosing={ setIsClosing }
+			hasEdits={ hasEdits }
+			isSaving={ isSaving }
+			onDiscard={ () =>
+				screen &&
+				clearEntityRecordEdits( 'postType', postType, screen.postId )
+			}
+			onClose={ () => onOpenPost() }
+			onClosed={ () => show() }
 		>
-			<Drawer.Popup
-				size="large"
-				portal={
-					// Outside of the layer for overlays, which would cover the
-					// media library and the dialogs that open from the form.
-					<Drawer.Portal
-						container={ document.body }
-						className={ styles.drawer }
+			{ screen ? (
+				<EditedPost
+					key={ screen.postId }
+					screen={ screen }
+					onSave={ onFormSave }
+				/>
+			) : (
+				<>
+					<ListDrawerHeader
+						title={
+							postId === 'new'
+								? labels?.add_new_item
+								: labels?.edit_item
+						}
 					/>
-				}
-			>
-				{ screen ? (
-					<EditedPost
-						key={ screen.postId }
-						screen={ screen }
-						onSave={ onFormSave }
-					/>
-				) : (
-					<>
-						<Drawer.Header>
-							<Drawer.Title>
-								{ postId === 'new'
-									? labels?.add_new_item
-									: labels?.edit_item }
-							</Drawer.Title>
-							<Drawer.CloseIconButton />
-						</Drawer.Header>
-						<Drawer.Content className={ styles.loading }>
-							<Spinner />
-						</Drawer.Content>
-					</>
-				) }
-				<SnackbarNotices className={ styles.snackbars } />
-				<ConfirmDialog
-					isOpen={ isClosing && hasEdits && ! isSaving }
-					confirmButtonText={ __( 'Discard changes' ) }
-					cancelButtonText={ __( 'Keep editing' ) }
-					onCancel={ () => setIsClosing( false ) }
-					onConfirm={ () =>
-						screen &&
-						clearEntityRecordEdits(
-							'postType',
-							postType,
-							screen.postId
-						)
-					}
-				>
-					{ __( 'This post has changes that are not saved.' ) }
-				</ConfirmDialog>
-			</Drawer.Popup>
-		</Drawer.Root>
+					<Drawer.Content className={ styles.loading }>
+						<Spinner />
+					</Drawer.Content>
+				</>
+			) }
+		</ListDrawer>
 	);
 }

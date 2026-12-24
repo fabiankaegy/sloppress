@@ -15,6 +15,7 @@ import { store as noticesStore } from '@wordpress/notices';
 import { unlock } from '@wordpress/routes-lock-unlock';
 import { Badge, Card } from '@wordpress/ui';
 import { useViewConfig } from '@wordpress/views';
+import { getSaveErrorMessage } from './save-error';
 import type { ScreenData } from './screen-data';
 
 const { usePostRecordForm } = unlock( editorPrivateApis );
@@ -90,7 +91,7 @@ export function usePostForm( screen: ScreenData, options: PostFormOptions ) {
 			return;
 		}
 		if ( ! validate( { isDraft } ) ) {
-			createErrorNotice( __( 'Not saved. Check the marked fields.' ), {
+			createErrorNotice( getSaveErrorMessage(), {
 				id: 'post-form-save',
 				type: 'snackbar',
 			} );
@@ -150,10 +151,10 @@ export function usePostForm( screen: ScreenData, options: PostFormOptions ) {
 				{ status: previousStatus },
 				{ undoIgnore: true }
 			);
-			createErrorNotice(
-				( error as Error )?.message || __( 'Saving failed.' ),
-				{ id: 'post-form-save', type: 'snackbar' }
-			);
+			createErrorNotice( getSaveErrorMessage( error as Error ), {
+				id: 'post-form-save',
+				type: 'snackbar',
+			} );
 		} finally {
 			setSavingStatus( undefined );
 		}

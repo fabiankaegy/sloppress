@@ -22,12 +22,12 @@ import type {
 /**
  * Whether no rule in a validity is broken.
  *
- * @param formValidity      The validity of the fields.
- * @param isRequiredIgnored Whether fields that need a value can be empty.
+ * @param formValidity The validity of the fields.
+ * @param ignored      The rules and types to ignore, such as `required` and `validating`.
  */
 export function isFormValid(
 	formValidity: FormValidity | undefined,
-	isRequiredIgnored = false
+	ignored: string[] = []
 ): boolean {
 	if ( ! formValidity ) {
 		return true;
@@ -36,7 +36,7 @@ export function isFormValid(
 	return Object.values( formValidity ).every( ( fieldValidation ) => {
 		return Object.entries( fieldValidation ).every(
 			( [ key, validation ] ) => {
-				if ( key === 'required' && isRequiredIgnored ) {
+				if ( ignored.includes( key ) ) {
 					return true;
 				}
 				if (
@@ -45,14 +45,12 @@ export function isFormValid(
 					typeof validation === 'object'
 				) {
 					// Recursively check children validations
-					return isFormValid(
-						validation as FormValidity,
-						isRequiredIgnored
-					);
+					return isFormValid( validation as FormValidity, ignored );
 				}
 				return (
-					validation.type !== 'invalid' &&
-					validation.type !== 'validating'
+					( validation.type !== 'invalid' &&
+						validation.type !== 'validating' ) ||
+					ignored.includes( validation.type )
 				);
 			}
 		);
