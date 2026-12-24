@@ -1,14 +1,14 @@
 import deepMerge from 'deepmerge';
 import fastDeepEqual from 'fast-deep-equal/es6/index.js';
-import {
-	useCallback,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { useIsomorphicLayoutEffect } from '@wordpress/compose';
+import { useCallback, useMemo, useRef, useState } from '@wordpress/element';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import normalizeFields from '../field-types';
+import {
+	getNestedFields,
+	getNestedForm,
+	getNestedItems,
+} from '../field-types/utils/nested-fields';
 import normalizeForm from '../components/dataform-layouts/normalize-form';
 import type {
 	Field,
@@ -19,7 +19,16 @@ import type {
 	NormalizedFormField,
 } from '../types';
 
-function isFormValid( formValidity: FormValidity | undefined ): boolean {
+/**
+ * Whether no rule in a validity is broken.
+ *
+ * @param formValidity      The validity of the fields.
+ * @param isRequiredIgnored Whether fields that need a value can be empty.
+ */
+export function isFormValid(
+	formValidity: FormValidity | undefined,
+	isRequiredIgnored = false
+): boolean {
 	if ( ! formValidity ) {
 		return true;
 	}
@@ -27,13 +36,19 @@ function isFormValid( formValidity: FormValidity | undefined ): boolean {
 	return Object.values( formValidity ).every( ( fieldValidation ) => {
 		return Object.entries( fieldValidation ).every(
 			( [ key, validation ] ) => {
+				if ( key === 'required' && isRequiredIgnored ) {
+					return true;
+				}
 				if (
 					key === 'children' &&
 					validation &&
 					typeof validation === 'object'
 				) {
 					// Recursively check children validations
-					return isFormValid( validation as FormValidity );
+					return isFormValid(
+						validation as FormValidity,
+						isRequiredIgnored
+					);
 				}
 				return (
 					validation.type !== 'invalid' &&
@@ -48,7 +63,26 @@ type FormFieldToValidate< Item > = {
 	id: string;
 	children: FormFieldToValidate< Item >[];
 	field?: NormalizedField< Item >;
+	nested?: {
+		control: 'group' | 'repeater';
+		fields: FormFieldToValidate< any >[];
+	};
 };
+
+function getNestedToValidate< Item >(
+	field: Field< Item >
+): FormFieldToValidate< Item >[ 'nested' ] {
+	const config = getNestedFields( field );
+	return (
+		config && {
+			control: config.control,
+			fields: getFormFieldsToValidate(
+				getNestedForm( config ),
+				config.fields
+			),
+		}
+	);
+}
 
 function getFormFieldsToValidate< Item >(
 	form: Form,
@@ -64,6 +98,9 @@ function getFormFieldsToValidate< Item >(
 	fields.forEach( ( field ) => {
 		fieldsMap.set( field.id, field );
 	} );
+	const normalizedFields = new Map(
+		normalizeFields( fields ).map( ( field ) => [ field.id, field ] )
+	);
 
 	// Recursive function to process form fields and their children
 	function processFormField(
@@ -95,11 +132,11 @@ function getFormFieldsToValidate< Item >(
 			return null;
 		}
 
-		const [ normalizedField ] = normalizeFields< Item >( [ fieldDef ] );
 		return {
 			id: formField.id,
 			children: [],
-			field: normalizedField,
+			field: normalizedFields.get( formField.id ),
+			nested: getNestedToValidate( fieldDef ),
 		} as FormFieldToValidate< Item >;
 	}
 
@@ -189,19 +226,27 @@ function removeValidationProperty(
 	return result;
 }
 
+// The items of a repeater have fields with the same id.
+function getCounterKey(
+	path: string[],
+	{ id }: FormFieldToValidate< any >
+): string {
+	return [ ...path, id ].join( '/' );
+}
+
 function handleElementsValidationAsync< Item >(
 	promise: Promise< any >,
 	formField: FormFieldToValidate< Item >,
 	promiseHandler: PromiseHandler< Item >
 ) {
 	const { elementsCounterRef, setFormValidity, path, item } = promiseHandler;
-	const currentToken =
-		( elementsCounterRef.current[ formField.id ] || 0 ) + 1;
-	elementsCounterRef.current[ formField.id ] = currentToken;
+	const key = getCounterKey( path, formField );
+	const currentToken = ( elementsCounterRef.current[ key ] || 0 ) + 1;
+	elementsCounterRef.current[ key ] = currentToken;
 
 	promise
 		.then( ( result ) => {
-			if ( currentToken !== elementsCounterRef.current[ formField.id ] ) {
+			if ( currentToken !== elementsCounterRef.current[ key ] ) {
 				return;
 			}
 
@@ -256,7 +301,7 @@ function handleElementsValidationAsync< Item >(
 			}
 		} )
 		.catch( ( error ) => {
-			if ( currentToken !== elementsCounterRef.current[ formField.id ] ) {
+			if ( currentToken !== elementsCounterRef.current[ key ] ) {
 				return;
 			}
 
@@ -293,12 +338,13 @@ function handleCustomValidationAsync< Item >(
 	promiseHandler: PromiseHandler< Item >
 ) {
 	const { customCounterRef, setFormValidity, path } = promiseHandler;
-	const currentToken = ( customCounterRef.current[ formField.id ] || 0 ) + 1;
-	customCounterRef.current[ formField.id ] = currentToken;
+	const key = getCounterKey( path, formField );
+	const currentToken = ( customCounterRef.current[ key ] || 0 ) + 1;
+	customCounterRef.current[ key ] = currentToken;
 
 	promise
 		.then( ( result ) => {
-			if ( currentToken !== customCounterRef.current[ formField.id ] ) {
+			if ( currentToken !== customCounterRef.current[ key ] ) {
 				return;
 			}
 
@@ -346,7 +392,7 @@ function handleCustomValidationAsync< Item >(
 			} );
 		} )
 		.catch( ( error ) => {
-			if ( currentToken !== customCounterRef.current[ formField.id ] ) {
+			if ( currentToken !== customCounterRef.current[ key ] ) {
 				return;
 			}
 
@@ -398,6 +444,75 @@ function isFormFieldHidden< Item >(
 	);
 }
 
+function getLengthMessage< Item >(
+	item: Item,
+	field: NormalizedField< Item >,
+	rule: 'minLength' | 'maxLength'
+): string {
+	const isMinimum = rule === 'minLength';
+	if ( ! Array.isArray( field.getValue( { item } ) ) ) {
+		return isMinimum
+			? __( 'Value is too short.' )
+			: __( 'Value is too long.' );
+	}
+
+	const count = field.isValid[ rule ]!.constraint;
+	const format = isMinimum
+		? /* translators: %d: Number of items. */
+			_n( 'Add at least %d item.', 'Add at least %d items.', count )
+		: /* translators: %d: Number of items. */
+			_n( 'Keep at most %d item.', 'Keep at most %d items.', count );
+	return sprintf( format, count );
+}
+
+function validateFormFields< Item >(
+	item: Item,
+	formFields: FormFieldToValidate< Item >[],
+	promiseHandler: PromiseHandler< Item >
+): FieldValidity | undefined {
+	const children: Record< string, FieldValidity > = {};
+	formFields.forEach( ( formField ) => {
+		const validity = validateFormField( item, formField, promiseHandler );
+		if ( validity ) {
+			children[ formField.id ] = validity;
+		}
+	} );
+	return Object.keys( children ).length > 0 ? { children } : undefined;
+}
+
+// The validity of a group has the ones of its fields as `children`. The one of a
+// repeater has its items as `children`, by index, and those have the fields.
+function validateNestedFields< Item >(
+	item: Item,
+	{ id, field, nested }: FormFieldToValidate< Item >,
+	promiseHandler: PromiseHandler< Item >
+): FieldValidity | undefined {
+	const { control, fields } = nested!;
+	const path = [ ...promiseHandler.path, id, 'children' ];
+	const items = getNestedItems( control, field!.getValue( { item } ) );
+	const results = items.map( ( nestedItem, index ) =>
+		validateFormFields< any >( nestedItem, fields, {
+			...promiseHandler,
+			item: nestedItem,
+			path:
+				control === 'group'
+					? path
+					: [ ...path, String( index ), 'children' ],
+		} )
+	);
+
+	if ( control === 'group' ) {
+		return results[ 0 ];
+	}
+	const children: Record< string, FieldValidity > = {};
+	results.forEach( ( validity, index ) => {
+		if ( validity ) {
+			children[ index ] = validity;
+		}
+	} );
+	return Object.keys( children ).length > 0 ? { children } : undefined;
+}
+
 function validateFormField< Item >(
 	item: Item,
 	formField: FormFieldToValidate< Item >,
@@ -406,12 +521,13 @@ function validateFormField< Item >(
 	if ( isFormFieldHidden( formField, item ) ) {
 		// Invalidate in-flight async validations so a stale result cannot
 		// resurface for a field that is no longer rendered.
-		const { customCounterRef, elementsCounterRef } = promiseHandler;
-		if ( customCounterRef.current[ formField.id ] ) {
-			customCounterRef.current[ formField.id ] += 1;
+		const { customCounterRef, elementsCounterRef, path } = promiseHandler;
+		const key = getCounterKey( path, formField );
+		if ( customCounterRef.current[ key ] ) {
+			customCounterRef.current[ key ] += 1;
 		}
-		if ( elementsCounterRef.current[ formField.id ] ) {
-			elementsCounterRef.current[ formField.id ] += 1;
+		if ( elementsCounterRef.current[ key ] ) {
+			elementsCounterRef.current[ key ] += 1;
 		}
 		return undefined;
 	}
@@ -473,7 +589,7 @@ function validateFormField< Item >(
 		return {
 			minLength: {
 				type: 'invalid',
-				message: __( 'Value is too short.' ),
+				message: getLengthMessage( item, formField.field, 'minLength' ),
 			},
 		};
 	}
@@ -486,7 +602,7 @@ function validateFormField< Item >(
 		return {
 			maxLength: {
 				type: 'invalid',
-				message: __( 'Value is too long.' ),
+				message: getLengthMessage( item, formField.field, 'maxLength' ),
 			},
 		};
 	}
@@ -587,28 +703,13 @@ function validateFormField< Item >(
 
 	// Validate its children.
 	if ( formField.children.length > 0 ) {
-		const result: Record< string, FieldValidity | undefined > = {};
-		formField.children.forEach( ( child ) => {
-			result[ child.id ] = validateFormField( item, child, {
-				...promiseHandler,
-				path: [ ...promiseHandler.path, formField.id, 'children' ],
-			} );
+		return validateFormFields( item, formField.children, {
+			...promiseHandler,
+			path: [ ...promiseHandler.path, formField.id, 'children' ],
 		} );
-
-		const filteredResult: Record< string, FieldValidity > = {};
-		Object.entries( result ).forEach( ( [ key, value ] ) => {
-			if ( value !== undefined ) {
-				filteredResult[ key ] = value;
-			}
-		} );
-
-		if ( Object.keys( filteredResult ).length === 0 ) {
-			return undefined;
-		}
-
-		return {
-			children: filteredResult,
-		};
+	}
+	if ( formField.nested ) {
+		return validateNestedFields( item, formField, promiseHandler );
 	}
 
 	// No errors for this field or its children.
@@ -734,7 +835,8 @@ export function useFormValidity< Item >(
 		} );
 	}, [ item, formFieldsToValidate ] );
 
-	useEffect( () => {
+	// Runs before the next event, which can be the shortcut to save.
+	useIsomorphicLayoutEffect( () => {
 		validate();
 	}, [ validate ] );
 

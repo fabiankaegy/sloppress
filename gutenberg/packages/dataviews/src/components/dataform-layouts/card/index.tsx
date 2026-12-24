@@ -90,7 +90,7 @@ function HeaderContent< Item >( {
 	data: Item;
 	fields: NormalizedField< Item >[];
 	label: string | undefined;
-	description: string | undefined;
+	description: FieldLayoutProps< Item >[ 'field' ][ 'description' ];
 	layout: NormalizedCardLayout;
 	isOpen: boolean;
 	touched: boolean;
