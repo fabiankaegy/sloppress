@@ -17,7 +17,7 @@
  * make it required.
  */
 function wp_register_post_meta_fields() {
-	foreach ( get_post_types( array( 'show_in_rest' => true ) ) as $post_type ) {
+	foreach ( get_post_types() as $post_type ) {
 		if ( ! post_type_supports( $post_type, 'custom-fields' ) ) {
 			continue;
 		}
@@ -441,7 +441,6 @@ function wp_post_type_uses_form( $post_type ) {
 
 	return $post_type_object
 		&& ! $post_type_object->_builtin
-		&& $post_type_object->show_in_rest
 		&& ! post_type_supports( $post_type, 'editor' );
 }
 

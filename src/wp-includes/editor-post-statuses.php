@@ -35,7 +35,7 @@ function wp_get_post_type_statuses( $post_type ) {
  * @access private
  */
 function _wp_add_post_type_statuses_to_status_field() {
-	foreach ( get_post_types( array( 'show_in_rest' => true ) ) as $post_type ) {
+	foreach ( get_post_types() as $post_type ) {
 		$statuses = wp_get_post_type_statuses( $post_type );
 		$fields   = array_column( wp_get_registered_entity_fields( 'postType', $post_type ), null, 'id' );
 		if ( ! $statuses || empty( $fields['status']['elements'] ) ) {
