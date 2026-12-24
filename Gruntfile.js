@@ -1866,6 +1866,17 @@ module.exports = function(grunt) {
 		} );
 	} );
 
+	grunt.registerTask( 'gutenberg:block-save', 'Compiles the save functions of the core blocks to PHP.', function() {
+		const done = this.async();
+		grunt.util.spawn( {
+			cmd: 'node',
+			args: [ 'tools/slopfork/block-save/build.js' ],
+			opts: { stdio: 'inherit' }
+		}, function( error ) {
+			done( ! error );
+		} );
+	} );
+
 	grunt.registerTask( '_watch', 'Runs the tasks of the watch targets whose files change.', require( './tools/watch/task.js' )( grunt ) );
 
 	grunt.registerTask( 'watch', 'Watches files for changes and runs the related tasks. Use watch:phpunit or --phpunit to also run PHPUnit tests.', function() {
@@ -2494,6 +2505,7 @@ module.exports = function(grunt) {
 		'build:routes',
 		'copy:gutenberg-js',
 		'gutenberg:copy',
+		'gutenberg:block-save',
 		'copy:gutenberg-modules',
 		'copy:gutenberg-styles',
 		'copy:gutenberg-theme-json',

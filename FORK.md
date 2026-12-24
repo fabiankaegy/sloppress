@@ -82,4 +82,16 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 
 ## Features
 
-None yet. Add an entry with the intent, the files, and the tests that prove it works.
+Add an entry with the intent, the files, and the tests that prove it works.
+
+### Create block markup on the server
+
+PHP can create the markup of a block from its name, attributes, and inner blocks. It must be exactly what the editor saves, for every core block, and stay so when upstream changes a `save` function. So the build compiles these functions to PHP. Do not port them by hand.
+
+- **Build:** `tools/slopfork/block-save/` writes `src/wp-includes/blocks/save.php`, which is not tracked. `Gruntfile.js` runs it after the Gutenberg build.
+- **PHP:** `WP_Block_Markup` in `class-wp-block-markup.php` is the only public class. Behind it are `class-wp-block-markup-creator.php`, `class-wp-block-type-details.php`, which has what blocks accept, `class-wp-block-html-node.php`, which reads HTML like a browser, and `class-wp-block-save-runtime.php`, which has what JavaScript does differently from PHP. The ability `core/block-markup-create` is in `abilities/class-wp-abilities-block-markup.php`. Upstream files only load these: `wp-settings.php`, `abilities.php`.
+- **Tests:** `blocks/wpBlockMarkup.php` compares with Gutenberg's own fixtures, `abilities-api/wpRegisterCoreBlockMarkupCreateAbility.php` tests the ability, and `tests/e2e/specs/block-markup.test.js` compares with the real editor.
+
+When a sync uses JavaScript that the compiler does not know, the build prints the block, file, and line, and leaves that block out. `test_every_core_block_is_supported` then fails. Add the syntax to `compiler.js`, or the function to the runtime. The build stops when upstream adds a file with a save filter: review it, and add it to `FILTER_FILES` in `build.js`.
+
+Attributes come from users, and PHP can call strings as functions. Compiled code must only call unknown functions through `self::call()`.
