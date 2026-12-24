@@ -193,6 +193,9 @@ final class WP_Admin_Notifications {
 	 * @return string The name, without what many plugins add to it.
 	 */
 	private static function get_name( $source ) {
+		if ( 'plugins/core' === $source ) {
+			return 'WordPress';
+		}
 		list( $type, $slug ) = explode( '/', $source, 2 );
 		$name                = '';
 		if ( 'themes' === $type ) {
@@ -372,9 +375,41 @@ final class WP_Admin_Notifications {
 	}
 
 	/**
+	 * Adds the notices that stay until they are solved. See wp_create_notice().
+	 */
+	private function add_stored_notices() {
+		$items = array();
+		foreach ( wp_get_notices() as $id => $notice ) {
+			// With the date, so that the same problem is new again when it comes back after it was solved.
+			$key = substr( md5( "$id {$notice['date']}" ), 0, 16 );
+			if ( is_int( $this->states[ $key ] ?? '' ) ) {
+				continue;
+			}
+			$html = '<p><strong>' . esc_html( $notice['content'] ) . '</strong></p>';
+			if ( $notice['details'] ) {
+				$html .= '<p>' . esc_html( $notice['details'] ) . '</p>';
+			}
+			foreach ( $notice['actions'] as $action ) {
+				$html .= sprintf( '<a class="button" href="%s">%s</a>', esc_url( $action['url'] ), esc_html( $action['label'] ) );
+			}
+			$items[ $key ] = array(
+				'key'    => $key,
+				'source' => 'plugins/' . strtok( $id, '/' ),
+				'text'   => $notice['content'],
+				'stored' => true,
+				'status' => $notice['status'],
+				// `common.js` adds the button that closes it.
+				'html'   => sprintf( '<div class="notice%s">%s</div>', $notice['isDismissible'] ? ' is-dismissible' : '', $html ),
+			);
+		}
+		$this->items = $items + $this->items;
+	}
+
+	/**
 	 * Prints one line on the page for a problem that the user has not seen, so that an error is never only in the tray.
 	 */
 	public function print_problem() {
+		$this->add_stored_notices();
 		$problems = array_values( array_filter( $this->items, fn( $item ) => 'error' === $item['status'] && $this->is_unseen( $item ) ) );
 		if ( ! $problems ) {
 			return;
@@ -395,19 +430,13 @@ final class WP_Admin_Notifications {
 	 * Prints the tray, and remembers what is new in it.
 	 */
 	public function print_tray() {
-		$new = array_diff_key( $this->items, $this->states );
-		if ( $new ) {
-			// Not with `array_merge()`, because a key can have only digits.
-			$states = $this->states + array_fill_keys( array_keys( $new ), 'new' );
-			update_user_option( get_current_user_id(), self::OPTION, array_slice( $states, -self::MAX_STATES, null, true ) );
-		}
+		$this->save_new_items();
 
 		$problems = array_filter( $this->items, static fn( $item ) => 'error' === $item['status'] );
-		$groups   = array_filter(
-			array(
-				__( 'Needs attention' ) => $problems,
-				__( 'Other' )           => array_diff_key( $this->items, $problems ),
-			)
+		// Both are there, because a notice can come while the page is open.
+		$groups = array(
+			__( 'Needs attention' ) => $problems,
+			__( 'Other' )           => array_diff_key( $this->items, $problems ),
 		);
 		?>
 		<div id="wp-admin-notifications" class="wrap" popover autofocus tabindex="-1" role="dialog" aria-labelledby="wp-admin-notifications-title" data-nonce="<?php echo esc_attr( wp_create_nonce( 'admin-notifications' ) ); ?>">
@@ -420,10 +449,7 @@ final class WP_Admin_Notifications {
 			<div class="wp-admin-notifications__content">
 				<?php
 				foreach ( $groups as $label => $items ) {
-					if ( count( $groups ) > 1 || $problems ) {
-						echo '<h3>', esc_html( $label ), '</h3>';
-					}
-					echo '<ul>';
+					echo '<h3', $problems && $items ? '>' : ' hidden>', esc_html( $label ), '</h3><ul>';
 					array_walk( $items, array( $this, 'print_item' ) );
 					echo '</ul>';
 				}
@@ -435,6 +461,27 @@ final class WP_Admin_Notifications {
 	}
 
 	/**
+	 * Prints the notices that stay until they are solved, for a page that is open.
+	 */
+	public function print_stored_items() {
+		$this->add_stored_notices();
+		array_walk( $this->items, array( $this, 'print_item' ) );
+		$this->save_new_items();
+	}
+
+	/**
+	 * Remembers what is new in the tray, so that the user can have seen it.
+	 */
+	private function save_new_items() {
+		$new = array_diff_key( $this->items, $this->states );
+		if ( $new ) {
+			// Not with `array_merge()`, because a key can have only digits.
+			$states = $this->states + array_fill_keys( array_keys( $new ), 'new' );
+			update_user_option( get_current_user_id(), self::OPTION, array_slice( $states, -self::MAX_STATES, null, true ) );
+		}
+	}
+
+	/**
 	 * Prints a notice in the tray.
 	 *
 	 * @param array $item The item.
@@ -442,9 +489,10 @@ final class WP_Admin_Notifications {
 	private function print_item( $item ) {
 		$is_unseen = $this->is_unseen( $item );
 		printf(
-			'<li class="wp-admin-notifications__item is-%s%s" data-key="%s"><p class="wp-admin-notifications__source">%s%s</p><div class="wp-admin-notifications__notice">%s</div></li>',
+			'<li class="wp-admin-notifications__item is-%s%s%s" data-key="%s"><p class="wp-admin-notifications__source">%s%s</p><div class="wp-admin-notifications__notice">%s</div></li>',
 			esc_attr( $item['status'] ),
 			$is_unseen ? ' is-new' : '',
+			isset( $item['stored'] ) ? ' is-stored' : '',
 			esc_attr( $item['key'] ),
 			esc_html( self::get_name( $item['source'] ) ),
 			/* translators: Hidden accessibility text. A notification that the user has not seen. */
