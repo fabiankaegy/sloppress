@@ -99,21 +99,24 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_use_admin_app_for_taxonomy
 	 */
-	public function test_the_terms_of_other_post_types_have_the_classic_screen() {
+	public function test_the_terms_of_every_post_type_are_in_the_app() {
 		register_post_type( 'app_drink' );
-		register_taxonomy( 'app_flavor', 'app_drink' );
+		register_post_type( 'app_glass' );
+		register_taxonomy( 'app_flavor', array( 'app_drink', 'app_glass' ) );
+		register_taxonomy( 'app_shape', 'app_glass' );
 		$this->assertTrue( wp_use_admin_app_for_taxonomy( 'category' ) );
-		$this->assertFalse( wp_use_admin_app_for_taxonomy( 'app_flavor' ) );
+		$this->assertTrue( wp_use_admin_app_for_taxonomy( 'app_flavor' ) );
 
 		add_filter(
 			'use_admin_app_for_post_type',
 			static function ( $use_app, $post_type ) {
-				return $use_app || 'app_drink' === $post_type;
+				return 'app_glass' !== $post_type && $use_app;
 			},
 			10,
 			2
 		);
-		$this->assertTrue( wp_use_admin_app_for_taxonomy( 'app_flavor' ) );
+		$this->assertTrue( wp_use_admin_app_for_taxonomy( 'app_flavor' ), 'The other post type still uses the app.' );
+		$this->assertFalse( wp_use_admin_app_for_taxonomy( 'app_shape' ) );
 	}
 
 	/**
