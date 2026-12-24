@@ -140,7 +140,7 @@ Every post type that a plugin registers with a screen (`show_ui`) and the usual 
 
 Large sites get less work for the database: the list of pages is flat above 5,000 pages, only the date can be sorted by above 100,000 posts, and a taxonomy with more than 250 terms has no filter.
 
-- `src/wp-includes/admin-app.php`: the number of posts in each view, pages below their parent, and a fixed order for posts with the same date, in the REST API. The login page also deletes the copies here. The Gutenberg plugin has its own versions of the first two (`view_list` counts and `orderby_hierarchy`). When core gets them, delete these.
+- `src/wp-includes/admin-app.php`: the views of the classic lists, pages below their parent, and a fixed order for posts with the same date, in the REST API. The endpoint of WordPress counts the posts in most views. This adds the posts of the current user, and the statuses of plugins in the view of all posts. The login page also deletes the copies here. The Gutenberg plugin has its own version of the pages (`orderby_hierarchy`). When core gets it, delete this one.
 - `src/wp-admin/includes/admin-app.php`: decides between the app and the classic list, and prepares the data that the app starts with. Two small branches in `src/wp-admin/edit.php` call it. The `use_admin_app_for_post_type` filter turns the app on or off for a post type.
 - `src/js/_enqueues/admin/admin-app-snapshot.js`: keeps and shows the copies of the screens.
 - `src/wp-admin/includes/class-wp-admin-app-posts-list-table.php`: runs the hooks of the list table to find what plugins add.
