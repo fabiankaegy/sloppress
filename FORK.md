@@ -651,12 +651,13 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 
 - **Addresses:** The address bar has the real address of the editor. When it loads, there is the editor without a list. Links and scripts in the editor never open an admin in the frame: the app opens their address in the window.
 - **Loading ahead:** The editor loads when the pointer rests on a link or the link has the focus, and shows when its post is there. Until then the list stays, with a line for the progress. Only one waits at a time, because it takes about 220 MB. Browsers that do not isolate it load it when the button goes down, because otherwise the list would stop for up to half a second. Touch screens and users who save data load it on the click. New posts do too, because WordPress puts them into the database.
+- **The post before the editor:** Right after a click, a document from the server shows the post in the place of the canvas, with the same pixels. The editor loads below it, and replaces it when its blocks, styles and fonts are there. It goes on where the user is: at the same scroll position, with the caret where they clicked, and with the text that they wrote meanwhile. The app learns from each editor where the canvas is, so the very first one in a browser shows when it is ready. So does a post that the server cannot show like the editor. The document covers the frame of the editor, and the frame is not transparent, because browsers hardly draw what nobody sees. In Firefox and Safari, the editor starts to load after the movement.
 - **Locks:** With `wp_admin_app_editor` in its address, the page does not lock the post, and does not delete an old autosave. The first heartbeat after it opened locks the post, or shows who else has it.
 - **Movement:** The frame has its last size from the start, and only `clip-path`, `transform` and `opacity` change.
 - **Previews:** An element with the address of the editor in `data-admin-app-editor`, such as the preview next to a list, is where the editor of that post grows from. Only the preview fades then, and the editor covers what is next to it.
 - **Without a frame:** A post type with the classic editor, a host that forbids frames, or an error: the app loads the page. The screens that `replace_editor` replaces do too.
 
-- `gutenberg/routes/admin-app/editor.ts`: the frame. `navigation.ts` next to it has the history and the links.
+- `gutenberg/routes/admin-app/editor.ts`: the frame. `editor-canvas.ts` next to it has the post before the editor, and `navigation.ts` the history and the links.
 - `src/js/_enqueues/admin/admin-app-editor.js`: the other side, in the page of the editor. `src/wp-admin/css/admin-app-editor.css` has the movement of its parts.
 - `src/wp-admin/includes/admin-app-editor.php`: prepares the page. Two small conditions in `src/wp-admin/edit-form-blocks.php` leave out the lock and the deletion.
 

@@ -239,7 +239,9 @@ test.describe( 'The list of posts with a preview', () => {
 
 		await preview.getByText( 'The text of B tale.' ).click();
 		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit$/ );
-		const editor = page.frameLocator( '.admin-app-editor.is-open iframe' );
+		const editor = page.frameLocator(
+			'.admin-app-editor.is-open .admin-app-editor__frame'
+		);
 		await expect(
 			editor.getByRole( 'region', { name: 'Editor content' } )
 		).toBeVisible();

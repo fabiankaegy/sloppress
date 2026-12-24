@@ -121,14 +121,81 @@
 		}, 1 );
 
 		const interval = setInterval( function() {
-			const canvas = document.querySelector( 'iframe[name="editor-canvas"]' );
-			const content = ( canvas ? canvas.contentDocument : document )?.querySelector( '.is-root-container' );
-			if ( ! getCurrentPostId() || ! content?.childElementCount ) {
+			const source = getCanvas()?.contentDocument ?? document;
+			const content = source.querySelector( '.is-root-container' );
+			if ( ! getCurrentPostId() || ! content?.childElementCount || ! hasStyles( source ) ) {
 				return;
 			}
 			clearInterval( interval );
+			sendPlace();
 			send( 'ready' );
 		}, 16 );
+	}
+
+	function getCanvas() {
+		return document.querySelector( 'iframe[name="editor-canvas"]' );
+	}
+
+	/**
+	 * Checks whether the text will not change its size anymore.
+	 *
+	 * @param {Document} source The document with the content.
+	 * @return {boolean} Whether it has its styles and fonts.
+	 */
+	function hasStyles( source ) {
+		return source.fonts.status === 'loaded' &&
+			Array.from( source.querySelectorAll( 'link[rel="stylesheet"]' ) ).every( ( link ) => link.sheet );
+	}
+
+	/** Tells the app where the canvas is, for the content that shows before the next editor. */
+	function sendPlace() {
+		const canvas = getCanvas();
+		if ( canvas ) {
+			const { top, right, bottom, left } = canvas.getBoundingClientRect();
+			send( 'place', { place: [ top, window.innerWidth - right, window.innerHeight - bottom, left ].map( Math.round ) } );
+		}
+	}
+
+	/**
+	 * Replaces the content that the app shows until the editor is there. The editor goes on
+	 * where the user was: at the same place, with the caret where they clicked, and with
+	 * the text that they wrote.
+	 *
+	 * @param {Object} state          What the user did.
+	 * @param {number} state.scroll   How far they scrolled.
+	 * @param {Object} [state.point]  Where they clicked, in the document.
+	 * @param {string} state.text     What they wrote after that.
+	 */
+	function replaceCanvas( { scroll, point, text } ) {
+		const canvas = getCanvas();
+		const source = canvas?.contentDocument;
+		if ( source ) {
+			canvas.contentWindow.scrollTo( { top: scroll, behavior: 'instant' } );
+		}
+		const target = point && source?.elementFromPoint( point.x, point.y - scroll );
+		const block = target?.closest( '[data-block]' );
+		const field = target?.closest( '[contenteditable="true"]' );
+		if ( field ) {
+			const position = source.caretPositionFromPoint?.( point.x, point.y - scroll ) ??
+				source.caretRangeFromPoint?.( point.x, point.y - scroll );
+			canvas.focus();
+			field.focus( { preventScroll: true } );
+			if ( position ) {
+				source.getSelection().collapse( position.offsetNode ?? position.startContainer, position.offset ?? position.startOffset );
+			}
+			if ( text ) {
+				source.execCommand( 'insertText', false, text );
+			}
+		} else if ( block ) {
+			window.wp.data.dispatch( 'core/block-editor' ).selectBlock( block.dataset.block );
+		}
+		// It has to be there before the app shows it.
+		window.requestAnimationFrame( function() {
+			window.requestAnimationFrame( function() {
+				send( 'shown' );
+				start();
+			} );
+		} );
 	}
 
 	/** Uses the post from here on. This locks it, or shows who else has it. */
@@ -146,9 +213,14 @@
 		}
 		switch ( data.wpAdminAppEditor ) {
 			case 'open':
-				start();
+				if ( data.canvas ) {
+					replaceCanvas( data.canvas );
+				} else {
+					start();
+				}
 				break;
 			case 'leave':
+				sendPlace();
 				send( 'left', { hasChanges: leave() } );
 				break;
 			case 'close':

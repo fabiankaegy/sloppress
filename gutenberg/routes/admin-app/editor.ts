@@ -1,4 +1,10 @@
 import { isSameWindow } from './admin-menu';
+import {
+	createCanvas,
+	rememberCanvasPlace,
+	type CanvasPlace,
+	type EditorCanvas,
+} from './editor-canvas';
 import { getPageData } from './page';
 
 /**
@@ -32,6 +38,14 @@ interface Editor {
 	title: string;
 	/** Whether it shows its post. False when the frame has no editor. */
 	ready: Promise< boolean >;
+	/** The post as the server shows it, until the editor does. */
+	canvas?: EditorCanvas;
+	/** Loads the page of the editor, unless it does that already. */
+	start: () => void;
+	/** Whether it is ready. */
+	isReady: boolean;
+	/** Whether it knows that the user has opened it. */
+	isOpened: boolean;
 	/** Whether something was saved since it opened. */
 	isSaved: boolean;
 }
@@ -42,6 +56,7 @@ interface Message {
 	title?: string;
 	url?: string;
 	hasChanges?: boolean;
+	place?: CanvasPlace;
 }
 
 export interface EditorListeners {
@@ -51,6 +66,8 @@ export interface EditorListeners {
 	onAddress: ( url: string ) => void;
 	/** The post was saved. */
 	onSave: () => void;
+	/** The editor that is open does not work in a frame. */
+	onFail: () => void;
 }
 
 /** The editor that shows. */
@@ -72,6 +89,12 @@ let isPointerStill = false;
 let isReturningFocus = false;
 
 const getSurface = () => document.querySelector( '.admin-app__surface' );
+
+/**
+ * Checks whether the browser isolates the page of the editor. Otherwise it stops this one
+ * for a moment while it loads.
+ */
+export const isEditorSeparate = () => 'userAgentData' in window.navigator;
 
 const isVisible = ( element: Element ) => element.getClientRects().length > 0;
 
@@ -147,11 +170,22 @@ export function getPreviewedEditorPath( element: Element ) {
 	return url ? getEditorPath( url ) : undefined;
 }
 
-const post = ( editor: Editor, type: string ) =>
+const post = ( editor: Editor, type: string, data?: object ) =>
 	editor.frame.contentWindow?.postMessage(
-		{ wpAdminAppEditor: type },
+		{ ...data, wpAdminAppEditor: type },
 		window.location.origin
 	);
+
+/**
+ * Tells an editor that the user has opened it. It locks the post then.
+ *
+ * @param editor The editor.
+ * @param canvas What the user did in the canvas that it replaces.
+ */
+function open( editor: Editor, canvas?: object ) {
+	editor.isOpened = true;
+	post( editor, 'open', { canvas } );
+}
 
 /**
  * Waits for a message of an editor.
@@ -219,10 +253,13 @@ function load( path: string ): Editor {
 	// It must not take the focus while it loads.
 	element.inert = true;
 	const frame = document.createElement( 'iframe' );
+	frame.className = 'admin-app-editor__frame';
 	const url = new URL( path, window.location.href );
 	url.searchParams.set( ARGUMENT, '1' );
-	frame.src = url.href;
-	element.append( frame );
+	const canvas = createCanvas( path );
+	if ( canvas ) {
+		element.append( canvas.frame );
+	}
 
 	const editor: Editor = {
 		path,
@@ -230,22 +267,34 @@ function load( path: string ): Editor {
 		element,
 		frame,
 		title: '',
+		canvas,
+		start: () => {
+			// With its address, because a frame that gets that later adds a step to the history.
+			if ( ! frame.src ) {
+				frame.src = url.href;
+				element.append( frame );
+			}
+		},
+		isReady: false,
+		isOpened: false,
 		isSaved: false,
-		ready: new Promise( ( resolve ) => {
+		ready: new Promise< boolean >( ( resolve ) => {
 			listen( frame, 'start', ( { title = '' } ) => {
 				editor.title = title;
 				frame.title = title;
+				if ( editor === current ) {
+					document.title = title;
+				}
 				setTimeout( () => resolve( true ), CONTENT_TIME );
 			} );
 			listen( frame, 'ready', () => resolve( true ) );
-			frame.addEventListener( 'load', () =>
-				setTimeout( () => {
-					if ( ! editor.title ) {
-						resolve( false );
-					}
-				}, ANSWER_TIME )
-			);
-		} ),
+			frame.addEventListener( 'load', () => {
+				setTimeout(
+					() => ! editor.title && resolve( false ),
+					ANSWER_TIME
+				);
+			} );
+		} ).then( ( isReady ) => ( editor.isReady = isReady ) ),
 	};
 	listen( frame, 'navigate', ( { url: target = '', hasChanges = false } ) =>
 		listeners?.onNavigate( target, hasChanges )
@@ -259,11 +308,28 @@ function load( path: string ): Editor {
 			listeners?.onAddress( address );
 		}
 	} );
+	listen( frame, 'place', ( { place } ) => {
+		rememberCanvasPlace( place! );
+		canvas?.setPlace( place! );
+	} );
+	listen( frame, 'shown', () => {
+		element.classList.remove( 'is-canvas' );
+		if ( frame.ownerDocument.activeElement === canvas?.frame ) {
+			frame.focus();
+		}
+		canvas?.frame.remove();
+	} );
 	listen( frame, 'saved', () => {
 		editor.isSaved = true;
 		listeners?.onSave();
 	} );
 	document.body.append( element );
+	if ( canvas && ! current && ! isEditorSeparate() ) {
+		// After the movement, so that it does not stop. See `showEditor()`.
+		void canvas.ready.then( ( is ) => ! is && editor.start() );
+	} else {
+		editor.start();
+	}
 	return editor;
 }
 
@@ -278,14 +344,17 @@ export function forgetPreparedEditor() {
  * There is only one at a time, because each is a complete page.
  *
  * @param path The path.
- * @return Whether the user can open it, once it is there.
+ * @return Whether the user can open it, once there is something to see.
  */
 export function prepareEditor( path: string ): Promise< boolean > {
 	if ( prepared?.path !== path || Date.now() - prepared.time > FRESH_TIME ) {
 		forgetPreparedEditor();
 		prepared = load( path );
 	}
-	return prepared.ready;
+	const { canvas, ready } = prepared;
+	return canvas && ! current
+		? Promise.race( [ canvas.ready.then( ( is ) => is || ready ), ready ] )
+		: ready;
 }
 
 /**
@@ -298,6 +367,18 @@ export const isIntent = ( event: Event ) =>
 
 /** Returns the path of the editor that is open. */
 export const getOpenEditor = () => current?.path;
+
+/**
+ * Waits until an element does not move anymore. Without a movement, there are no animations.
+ *
+ * @param element The element.
+ */
+const afterMovement = ( element: HTMLElement ) =>
+	Promise.allSettled(
+		element
+			.getAnimations( { subtree: true } )
+			.map( ( { finished } ) => finished )
+	);
 
 /**
  * Shows the editor that `prepareEditor()` has loaded.
@@ -331,8 +412,25 @@ export function showEditor() {
 	void editor.element.offsetWidth;
 	editor.element.style.transition = '';
 	editor.element.classList.add( 'is-open' );
-	post( editor, 'open' );
-	editor.frame.focus();
+	const { canvas, element, frame, isReady, ready, start } = editor;
+	( frame.isConnected ? frame : canvas?.frame )?.focus();
+	if ( isReady || ! canvas ) {
+		canvas?.frame.remove();
+		open( editor );
+		return;
+	}
+	element.classList.add( 'is-canvas' );
+	void afterMovement( element ).then( start );
+	void ready.then( ( is ) => {
+		if ( editor !== current ) {
+			return;
+		}
+		if ( is ) {
+			open( editor, canvas.getState() );
+		} else {
+			listeners?.onFail();
+		}
+	} );
 }
 
 /**
@@ -343,7 +441,7 @@ export function showEditor() {
 export function leaveEditor(): Promise< boolean > {
 	const editor = current;
 	return new Promise( ( resolve ) => {
-		if ( ! editor ) {
+		if ( ! editor?.isOpened ) {
 			resolve( false );
 			return;
 		}
@@ -362,8 +460,8 @@ export function leaveEditor(): Promise< boolean > {
 
 /** Goes on with the editor, after `leaveEditor()`. */
 export function stayInEditor() {
-	if ( current ) {
-		post( current, 'open' );
+	if ( current?.isOpened ) {
+		open( current );
 	}
 }
 
@@ -381,6 +479,21 @@ const getOpener = () =>
 	getSurface()?.querySelector< HTMLElement >(
 		'.is-selected .dataviews-view-list__item'
 	);
+
+/**
+ * Gives the focus back to what opened the editor.
+ *
+ * @param opener The element.
+ */
+function returnFocus( opener: HTMLElement ) {
+	isReturningFocus = true;
+	opener.focus( { preventScroll: true } );
+	isReturningFocus = false;
+	// A list is busy until React knows that the editor is there.
+	if ( ! current && opener.isConnected && opener.closest( '[inert]' ) ) {
+		requestAnimationFrame( () => returnFocus( opener ) );
+	}
+}
 
 /**
  * Closes the editor. The screen below can be used at once.
@@ -407,19 +520,15 @@ export function closeEditor(): boolean {
 	if ( document.title === editor.title && before ) {
 		document.title = before.title;
 	}
-	isReturningFocus = true;
-	getOpener()?.focus( { preventScroll: true } );
-	isReturningFocus = false;
+	const opener = getOpener();
+	if ( opener ) {
+		returnFocus( opener );
+	}
 	before = undefined;
 	isPointerStill = true;
 	window.addEventListener( 'pointermove', () => ( isPointerStill = false ), {
 		once: true,
 	} );
-	// Without a movement, there are no animations.
-	void Promise.allSettled(
-		element
-			.getAnimations( { subtree: true } )
-			.map( ( { finished } ) => finished )
-	).then( () => element.remove() );
+	void afterMovement( element ).then( () => element.remove() );
 	return editor.isSaved;
 }

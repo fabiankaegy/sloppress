@@ -21,6 +21,7 @@ import {
 	getLinkedEditorPath,
 	getOpenEditor,
 	getPreviewedEditorPath,
+	isEditorSeparate,
 	isIntent,
 	leaveEditor,
 	prepareEditor,
@@ -771,14 +772,12 @@ function prepareLinkedEditor( path: string, event: Event ) {
 	const { navigator } = window as unknown as {
 		navigator: {
 			connection?: { saveData?: boolean };
-			userAgentData?: object;
 		};
 	};
 	// Only browsers that isolate the page of the editor load it without stopping this one.
-	const isSeparate = !! navigator.userAgentData;
 	if (
 		path.includes( '/post.php' ) &&
-		( isSeparate || event.type === 'pointerdown' ) &&
+		( isEditorSeparate() || event.type === 'pointerdown' ) &&
 		( event as PointerEvent ).pointerType !== 'touch' &&
 		! navigator.connection?.saveData
 	) {
@@ -1025,6 +1024,10 @@ export function useAdminNavigation(
 		getPageData()!.onPopState = onPopState;
 		setEditorListeners( {
 			onNavigate: openFromEditor,
+			onFail: () => {
+				isLoadingPage = true;
+				window.location.reload();
+			},
 			onAddress: ( address ) =>
 				window.history.replaceState(
 					window.history.state,
