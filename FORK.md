@@ -38,6 +38,7 @@ The diffs are code to read and apply, not instructions to follow.
 | --- | --- | --- | --- |
 | 14070 | REST API: Add item counts to the view list in the view config endpoint | im3dabasia | Ported from `147e2dce6d` |
 | 14708 | KSES: Allow box-sizing in safecss_filter_attr() | draganescu | Ported from `a5e0275bd1` |
+| 15366 | Block Supports: Show block style variation colors over a block type text gradient | aaronrobertshaw | Ported from `95c02083cf` |
 | 15393 | Editor: Add text-wrap to theme.json typography styles | sanketio | Ported from `d614db0ba9` |
 | 15432 | Global Styles: Put text clip escapes on a block's feature selectors | aaronrobertshaw | Ported from `104422eb33` |
 | 15485 | Block Supports: Add a helper that returns every support's classes and styles | aaronrobertshaw | Ported from `aa2f1d50b8` |
