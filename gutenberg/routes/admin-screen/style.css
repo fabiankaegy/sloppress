@@ -286,6 +286,11 @@
 	max-width: none;
 }
 
+/* The controls of plugins have a high `z-index`, and stay below the footer. */
+.admin-app__sections:not(:has(.mce-fullscreen)) {
+	isolation: isolate;
+}
+
 .admin-app__sections {
 	box-sizing: border-box;
 	flex: 1;
@@ -372,8 +377,12 @@
 	display: none;
 }
 
-.admin-app__section-fields .form-table > tbody > tr > :is(th, td) {
+/* Plugins have styles for their own rows, by ID or with several classes. */
+#wp-admin-app .admin-app__section-fields .form-table > tbody > tr > :is(th, td) {
 	padding: 0;
+}
+
+.admin-app__section-fields .form-table > tbody > tr > :is(th, td) {
 	margin: 0;
 }
 
@@ -535,9 +544,19 @@
 	background: var(--wpds-color-background-surface-neutral-weak);
 }
 
-.admin-app__form-footer .submit {
+.admin-app__form-footer :is(.submit, .edit-tag-actions) {
 	margin: 0;
 	padding: 0;
+}
+
+.admin-app__form-footer .spinner:not(.is-active) {
+	display: none;
+}
+
+/* The classic editor in full screen is above the menu and the toolbar, as on a classic screen. */
+.admin-app:has(.mce-fullscreen) {
+	position: relative;
+	z-index: 100100;
 }
 
 @container (max-width: 720px) {

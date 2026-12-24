@@ -110,10 +110,10 @@ body.js:has(.admin-app) #wpfooter {
 }
 
 /*
- * Links in the cells of a list. A row has several, and none of them is what it is about,
+ * Links in the fields of a list. An item has several, and none of them is what it is about,
  * so they have the color of the text around them. The line says that they are links.
  */
-.admin-app .admin-app__plugin-html a:not(.button) {
+.admin-app :is(.admin-app__plugin-html, .dataviews-view-grid__fields) a:not(.button) {
 	color: inherit;
 	text-decoration: underline;
 	text-decoration-color: color-mix(in sRGB, currentcolor 60%, transparent);
@@ -121,7 +121,7 @@ body.js:has(.admin-app) #wpfooter {
 	text-underline-offset: 3px;
 }
 
-.admin-app .admin-app__plugin-html a:not(.button):is(:hover, :focus-visible) {
+.admin-app :is(.admin-app__plugin-html, .dataviews-view-grid__fields) a:not(.button):is(:hover, :focus-visible) {
 	color: var(--wp-admin-theme-color);
 	text-decoration-color: currentcolor;
 }
