@@ -12,7 +12,7 @@ import { __ } from '@wordpress/i18n';
 import { moreVertical } from '@wordpress/icons';
 import { ThemeProvider } from '@wordpress/theme';
 import { Link } from '@wordpress/ui';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
 import { PanelModal, type Panel } from './panel-modal';
 import type { AdminScreenState } from './use-admin-screen';
@@ -49,6 +49,11 @@ export interface HeaderAction {
 	id: string;
 	label: string;
 	isPrimary?: boolean;
+	/** The look, when it is the main button of the screen. */
+	variant?: 'primary';
+	icon?: ReactElement;
+	/** For a button that turns something on and off. It only shows its icon. */
+	isPressed?: boolean;
 	disabled?: boolean;
 	onClick: () => void;
 }
@@ -231,18 +236,38 @@ export function AdminScreen( {
 										.filter(
 											( { isPrimary } ) => isPrimary
 										)
-										.map( ( action ) => (
-											<WCButton
-												key={ action.id }
-												variant="secondary"
-												size="compact"
-												disabled={ action.disabled }
-												accessibleWhenDisabled
-												onClick={ action.onClick }
-											>
-												{ action.label }
-											</WCButton>
-										) ) }
+										.map( ( action ) => {
+											const isToggle =
+												action.isPressed !== undefined;
+											return (
+												<WCButton
+													key={ action.id }
+													variant={
+														isToggle
+															? undefined
+															: ( action.variant ??
+																'secondary' )
+													}
+													size="compact"
+													icon={ action.icon }
+													label={
+														isToggle
+															? action.label
+															: undefined
+													}
+													isPressed={
+														action.isPressed
+													}
+													disabled={ action.disabled }
+													accessibleWhenDisabled
+													onClick={ action.onClick }
+												>
+													{ isToggle
+														? undefined
+														: action.label }
+												</WCButton>
+											);
+										} ) }
 									{ data.links?.map( ( { label, url } ) => (
 										<WCButton
 											key={ label }

@@ -1,0 +1,565 @@
+/* The media library. */
+
+.admin-app__thumbnail {
+	display: block;
+	position: relative;
+	width: 100%;
+	height: 100%;
+	container-type: inline-size;
+
+	> img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+}
+
+.admin-app__format {
+	position: absolute;
+	inset-block-end: var(--wpds-dimension-gap-xs);
+	inset-inline-start: var(--wpds-dimension-gap-xs);
+	padding: 0 var(--wpds-dimension-padding-xs);
+	border-radius: var(--wpds-border-radius-sm);
+	background: rgb(0 0 0 / 70%);
+	color: #fff;
+	font-size: var(--wpds-typography-font-size-xs);
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+	text-transform: uppercase;
+}
+
+.admin-app__file-icon {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-xs);
+	align-items: center;
+	justify-content: center;
+	height: 100%;
+	background: var(--wpds-color-background-surface-neutral-weak);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+
+	> span {
+		box-sizing: border-box;
+		max-width: 100%;
+		padding: 0 var(--wpds-dimension-padding-md);
+		overflow: hidden;
+		font-size: var(--wpds-typography-font-size-sm);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+
+/* A row of the table has no room for more than the icon. */
+@container (max-width: 80px) {
+	.admin-app__format,
+	.admin-app__file-icon > span {
+		display: none;
+	}
+}
+
+/* The line is only below the title, and only when the pointer is there, as in the grid of themes. */
+.admin-app__list a:has(.admin-app__title, .admin-app__thumbnail) {
+	text-decoration: none;
+
+	&:hover .admin-app__title > :first-child {
+		text-decoration: underline;
+	}
+}
+
+.dataviews-view-grid .admin-app__title > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.admin-app__post-results {
+	height: 320px;
+	overflow-y: auto;
+}
+
+/* The tiles are the content, and the space between them is not. */
+.admin-app__page:has(.admin-app__panel-side) :is(.dataviews-view-grid, .dataviews-view-grid__row) {
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+/* The file whose details show. */
+.admin-app__library-image {
+	display: contents;
+}
+
+.dataviews-view-grid__card:has([data-open]) {
+	outline: var(--wpds-border-width-sm) solid var(--wpds-color-foreground-interactive-brand);
+	outline-offset: var(--wpds-border-width-sm);
+}
+
+.dataviews-view-table__row:has([data-open]) {
+	--dataviews-view-table-row-background: var(--wpds-color-background-interactive-neutral-weak-active);
+
+	background-color: var(--dataviews-view-table-row-background);
+}
+
+/* The number of files is next to the title. */
+.admin-app__page:has(.admin-app__panel-side) > :first-child {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	column-gap: var(--wpds-dimension-gap-lg);
+	align-items: center;
+
+	> :first-child,
+	> :first-child > :first-child {
+		display: contents;
+	}
+
+	h1 {
+		grid-area: 1 / 1;
+	}
+
+	p {
+		grid-area: 1 / 2;
+		padding: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	> :first-child > :nth-child(2) {
+		grid-area: 1 / 3;
+	}
+
+	nav {
+		grid-column: 1 / -1;
+	}
+}
+
+@container admin-app-panels (width <= 480px) {
+	.admin-app__page:has(.admin-app__panel-side) > :first-child p {
+		grid-area: 2 / 1 / 3 / -1;
+	}
+}
+
+/* The details of a file. */
+
+.admin-app__details {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-xl);
+	padding: var(--wpds-dimension-padding-xl);
+}
+
+.admin-app__details-empty {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-xl);
+	text-align: center;
+	text-wrap: balance;
+}
+
+.admin-app__copy.admin-app__copy {
+	align-self: center;
+	margin-inline-end: var(--wpds-dimension-gap-xs);
+}
+
+.admin-app__file-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+.admin-app__preview {
+	display: grid;
+	place-items: center;
+	min-height: 160px;
+	background: var(--wpds-color-background-surface-neutral-weak);
+
+	> :is(img, video) {
+		display: block;
+		max-width: 100%;
+		max-height: 320px;
+	}
+
+	> audio {
+		box-sizing: border-box;
+		width: 100%;
+		padding: var(--wpds-dimension-padding-lg);
+	}
+
+	> .admin-app__thumbnail {
+		height: 160px;
+	}
+}
+
+.admin-app__panel-content > .admin-app__preview {
+	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.admin-app__facts {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+	margin: 0;
+
+	> div {
+		display: grid;
+		grid-template-columns: 120px minmax(0, 1fr);
+		gap: var(--wpds-dimension-gap-md);
+	}
+
+	dt {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+
+	dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
+/* They are not what the user came for, so they have a line above them. */
+.admin-app__details > .admin-app__facts {
+	padding-block-start: var(--wpds-dimension-padding-xl);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+/* Uploads. */
+
+.admin-app__uploads {
+
+	> header {
+		display: flex;
+		gap: var(--wpds-dimension-gap-md);
+		align-items: baseline;
+		margin-block-end: var(--wpds-dimension-gap-md);
+	}
+
+	h2 {
+		margin: 0;
+	}
+
+	> ul {
+		margin: 0;
+		padding: 0;
+		border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		border-radius: var(--wpds-border-radius-lg);
+		list-style: none;
+	}
+
+	li {
+		display: flex;
+		gap: var(--wpds-dimension-gap-md);
+		align-items: center;
+		margin: 0;
+		padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+	}
+
+	li + li {
+		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	}
+
+	.admin-app__title {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+
+		> a {
+			color: inherit;
+			font-weight: 500;
+			text-decoration: none;
+
+			&:hover {
+				text-decoration: underline;
+			}
+		}
+	}
+
+	[role="alert"] {
+		color: var(--wpds-color-foreground-content-error);
+	}
+}
+
+/* Above the library. */
+.admin-app__page > .admin-app__uploads {
+	max-height: 240px;
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-2xl);
+	overflow-y: auto;
+}
+
+.admin-app__upload-image {
+	flex: none;
+	width: 48px;
+	height: 48px;
+	overflow: hidden;
+	border-radius: var(--wpds-border-radius-sm);
+}
+
+.admin-app__upload {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xl);
+	box-sizing: border-box;
+	width: 100%;
+	padding: var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__drop-area {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	justify-content: center;
+	min-height: 280px;
+	padding: var(--wpds-dimension-padding-2xl);
+	border: 1px dashed var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	text-align: center;
+
+	h2 {
+		margin: 0;
+	}
+
+	> svg {
+		fill: var(--wpds-color-foreground-content-neutral-weak);
+	}
+
+	/* Now the list is what matters. */
+	&[data-compact] {
+		min-height: 0;
+	}
+}
+
+.admin-app__hint {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+/* The screen of one file. */
+
+/* A little darker than the panel, so that a white image has an edge too. */
+.admin-app__stage {
+	background: color-mix(in srgb, var(--wpds-color-foreground-content-neutral) 6%, var(--wpds-color-background-surface-neutral));
+
+	> .admin-app__preview {
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+		box-sizing: border-box;
+		height: 100%;
+		padding: var(--wpds-dimension-padding-2xl);
+		background: none;
+
+		> :is(img, video) {
+			max-height: 100%;
+		}
+
+		> .admin-app__thumbnail > .admin-app__file-icon {
+			background: none;
+		}
+	}
+}
+
+.admin-app__panel-save.admin-app__panel-save {
+	justify-content: center;
+	min-width: 100px;
+	margin-inline-start: auto;
+}
+
+/* The table with the fields of plugins, in one column. */
+:is(.admin-app__plugin-fields, .admin-app__file-more) .compat-attachment-fields {
+
+	&,
+	:is(tbody, tr, th, td) {
+		display: block;
+		width: 100%;
+		padding: 0;
+		text-align: start;
+	}
+
+	tr + tr {
+		margin-block-start: var(--wpds-dimension-gap-lg);
+	}
+
+	th {
+		margin-block-end: var(--wpds-dimension-gap-xs);
+		font-weight: 500;
+	}
+
+	:is(input[type="text"], textarea, select) {
+		width: 100%;
+		max-width: none;
+		margin: 0;
+	}
+
+	.help {
+		margin: var(--wpds-dimension-gap-xs) 0 0;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+}
+
+/* Says what the asterisk means, also when nothing has one. */
+.admin-app__plugin-fields:not(:has([required], [aria-required])) .media-types-required-info {
+	display: none;
+}
+
+/* The classic form has two columns, and boxes. Here it is one list of sections. */
+.admin-app__file-more {
+	padding-block-start: var(--wpds-dimension-padding-xl);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+
+	&[hidden] {
+		display: none;
+	}
+
+	/* Room to drop a box, and to clear floats. */
+	#poststuff #post-body.columns-2 #side-sortables {
+		min-height: 0;
+	}
+
+	#poststuff br.clear {
+		display: none;
+	}
+
+	.wrap,
+	#poststuff {
+		width: 100%;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+	}
+
+	#poststuff #post-body.columns-2 {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--wpds-dimension-gap-xl);
+		margin: 0;
+
+		&::before,
+		&::after {
+			display: none;
+		}
+	}
+
+	#poststuff #post-body.columns-2 :is(#post-body-content, .postbox-container) {
+		float: none;
+		width: 100%;
+		min-width: 0;
+		margin: 0;
+	}
+
+	/* Scripts of WordPress keep these high enough to drop a box in them. */
+	#post-body .meta-box-sortables.meta-box-sortables {
+		display: grid;
+		gap: var(--wpds-dimension-gap-xl);
+		min-height: 0;
+		outline: none;
+	}
+
+	:is(#post-body-content, .postbox-container):not(:has(.compat-attachment-fields, .postbox:not(.hide-if-js))) {
+		display: none;
+	}
+
+	.postbox {
+		min-width: 0;
+		margin: 0;
+		border: 0;
+		background: none;
+		box-shadow: none;
+	}
+
+	#poststuff .postbox-header {
+		border: 0;
+
+		.hndle {
+			padding: 0;
+			font-size: var(--wpds-typography-font-size-md);
+			font-weight: 500;
+			cursor: default;
+		}
+
+		.handle-actions {
+			display: none;
+		}
+	}
+
+	.postbox .inside {
+		/* A box that is closed on the classic screen has no button to open it here. */
+		display: block;
+		margin: var(--wpds-dimension-gap-sm) 0 0;
+		padding: 0;
+	}
+}
+
+/* The image editor. */
+
+.admin-app__image-editor {
+	display: flex;
+	flex-direction: column;
+}
+
+.admin-app__image-canvas {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+}
+
+.admin-app__image-problem.admin-app__image-problem {
+	position: absolute;
+	z-index: 1;
+	inset: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-lg) auto;
+}
+
+/* The way out, the tools, and the size with the button that saves. */
+.admin-app__image-tools {
+	display: grid;
+	flex: none;
+	grid-template-columns: 1fr auto 1fr;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: center;
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-2xl);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	background: var(--wpds-color-background-surface-neutral);
+
+	> div {
+		display: flex;
+		gap: var(--wpds-dimension-gap-xs);
+		align-items: center;
+	}
+
+	> :last-child {
+		gap: var(--wpds-dimension-gap-md);
+		justify-content: flex-end;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+}
+
+@container admin-app-panels (width <= 1200px) {
+	.admin-app__image-tools {
+		grid-template-columns: auto 1fr;
+
+		> :nth-child(2) {
+			grid-row: 1;
+			grid-column: 1 / -1;
+			flex-wrap: wrap;
+			justify-content: center;
+		}
+	}
+}
+
+.admin-app__image-scale {
+
+	/* As in the other forms. */
+	.components-input-control__label.components-input-control__label.components-input-control__label {
+		font-size: var(--wpds-typography-font-size-md);
+		font-weight: 500;
+		text-transform: none;
+	}
+
+	display: grid;
+	gap: var(--wpds-dimension-gap-md);
+	width: 280px;
+	padding: var(--wpds-dimension-padding-md);
+
+	> div {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--wpds-dimension-gap-md);
+	}
+
+	> button {
+		justify-content: center;
+	}
+}

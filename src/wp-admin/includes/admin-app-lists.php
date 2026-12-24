@@ -89,6 +89,14 @@ function wp_admin_app_get_list_config( $file ) {
 				'styles'   => array( 'description' => array( 'width' => '45%' ) ),
 				'prepare'  => 'wp_admin_app_prepare_plugin_row',
 			);
+		case 'upload.php':
+			return array(
+				'run'     => array( 'detach', 'trash', 'untrash', 'delete' ),
+				'hidden'  => array(),
+				'order'   => array( 'author', 'parent', 'size', 'date' ),
+				'columns' => array( 'size' => array( 'label' => __( 'File size' ) ) ),
+				'prepare' => 'wp_admin_app_prepare_media_row',
+			);
 	}
 	return array(
 		'run'    => array(),
@@ -470,7 +478,7 @@ function wp_admin_app_read_list_row( $element, $columns, $primary, $config ) {
  */
 function wp_admin_app_read_list_filters( $body ) {
 	$filters = array();
-	foreach ( $body->querySelectorAll( '.tablenav.top select[name]' ) as $select ) {
+	foreach ( $body->querySelectorAll( ':is(.tablenav.top, .wp-filter .filter-items) select[name]' ) as $select ) {
 		$name = $select->getAttribute( 'name' );
 		if ( in_array( $name, array( 'action', 'new_role' ), true ) || str_ends_with( $name, '[]' ) || 'post' === strtolower( $select->closest( 'form' )?->getAttribute( 'method' ) ?? '' ) ) {
 			continue;

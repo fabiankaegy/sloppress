@@ -215,7 +215,7 @@ function wp_admin_app_print_page_data() {
 	}
 	foreach ( wp_get_admin_app_screens() as $file => $screen ) {
 		if ( wp_is_admin_app_screen( $file ) ) {
-			$screens[ "/$file" ] = $screen['actions'] ?? array();
+			$screens[ "/$file" . ( isset( $screen['post_type'] ) ? "?post_type={$screen['post_type']}" : '' ) ] = $screen['actions'] ?? array();
 		}
 	}
 	foreach ( wp_get_admin_app_pages() as $slug => $page ) {

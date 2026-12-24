@@ -105,8 +105,9 @@ export async function runListAction(
  * @param list   The list.
  * @param items  The rows.
  * @param values The controls that say what to do.
+ * @return The URL, and the options for `fetch()`.
  */
-function getBulkRequest(
+export function getBulkRequest(
 	list: List,
 	items: Row[],
 	values: Record< string, string >

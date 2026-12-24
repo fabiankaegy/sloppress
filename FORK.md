@@ -222,6 +222,18 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 
 **Plugins and themes:** Many plugins have scripts for their row in the list of plugins, for example to ask why someone deactivates them. So the classic list stays in the page, hidden, and the app clicks its controls. When no script stops the click, the app sends the request. `admin-app-extensions.php` reads what only these lists have, such as versions, links, updates and notes. The installed themes come from the same data as in the classic screen. Updating and deleting uses the requests of `wp.updates`, one item after another, and its dialog when the server needs credentials.
 
+**Files:** The library, the upload and the page of one file have parts of their own, in `gutenberg/routes/admin-media/`. The files come from the list table of `upload.php`, with the columns and actions of plugins.
+
+- **One library:** `upload.php` always prints the list, also for the grid, because only the list has rows to read. The setting `media_library_mode` decides between the grid and the table, so the choice of the user stays the same as on the classic screen. The type is a filter in every view.
+- **Details** are a panel next to the library. They show fields of `attachment_fields_to_edit` like the media modal does. Files that the user can not edit, and those in the Trash, are read-only. Changes save by themselves with the `save-attachment` action. On the page of a file, the title, the alternative text and the other fields save with the form, together with the meta boxes, whose markup stays.
+- **Uploads** go to `async-upload.php` one after another, with the parameters of plugins (`upload_post_params`).
+- **Editing an image** uses the editor of `@wordpress/image-editor`, and the `image-editor` action of WordPress with the same history, so sizes, backups and the hooks of plugins are the same.
+- **Grids** of `DataViews` have their items in the HTML of the server, also for the themes. The number of columns depends on the width, so CSS calculates the same one until React knows it, with `getServerColumns()` in `gutenberg/packages/dataviews/src/components/dataviews-layouts/grid/`.
+- **Bulk actions of plugins** load the page, because WordPress leads to a place that the plugin decides.
+- **Links:** `post.php` is only in the app for files. The app knows that before it opens a link from the `post_type` argument, which `wp_admin_app_filter_attachment_link()` adds in the admin.
+
+`panels.css` and `panel.tsx` put the library and the details next to each other.
+
 **Installing and updating** shows its messages when all are there, and not one by one, because `show_message()` does not send them early in the app. Updating WordPress itself stays classic, because it replaces the files of the app.
 
 `tools/slopfork/admin/SCREENS.md` lists every file of the admin, and whether it is converted. A test compares it with the code.
@@ -231,10 +243,11 @@ When it fails, the classic screen shows, as it does without JavaScript. `admin_s
 All of them open and save without a page load. The app asks before unsaved changes are lost, when the screen would ask before a page load. The screen options and the help are the elements that WordPress prints, in a dialog.
 
 - `src/wp-admin/includes/admin-app-screens.php`: the screens. `class-wp-admin-app-screen.php` reads them, `admin-app-lists.php` reads list tables, `admin-app-extensions.php` has what is special about plugins and themes, `admin-app-forms.php` moves the rows of forms, and `admin-app-settings-forms.php` has the layouts of the settings.
+- `src/wp-admin/includes/admin-app-media.php`: reads the library, the upload form and the form of a file.
 - `src/wp-admin/admin-footer.php`: the `admin_content_end` hook, where the app prints.
 - `gutenberg/routes/admin-screen/`: the app. `app.tsx` also has the list of posts. `content.css`, `core-pages.css` and `dashboard.css` have the design for the markup of WordPress.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js`, `tests/e2e/specs/admin-app-extensions.test.js` and `gutenberg/routes/admin-screen/test/`. The end-to-end tests of upstream are for the classic screens. They get them with a header that `tests/e2e/playwright.config.js` sends and `tests/e2e/assets/classic-screens.php` reads, so no upstream test has to change. The utilities of the tests, which read some classic pages, are recognized by their user agent.
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/e2e/specs/admin-app-screens.test.js`, `tests/e2e/specs/admin-app-extensions.test.js` and `gutenberg/routes/admin-screen/test/`. For files, `tests/phpunit/tests/admin/wpAdminAppMedia.php`, `tests/e2e/specs/admin-app-media.test.js`, `gutenberg/routes/admin-media/test/`, and `grid-columns.browser.test.tsx` in `gutenberg/packages/dataviews/src/dataviews/test/`. The end-to-end tests of upstream are for the classic screens. They get them with a header that `tests/e2e/playwright.config.js` sends and `tests/e2e/assets/classic-screens.php` reads, so no upstream test has to change. The utilities of the tests, which read some classic pages, are recognized by their user agent.
 
 ### New screens are screens of the admin app
 

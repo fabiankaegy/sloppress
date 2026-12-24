@@ -54,7 +54,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `link.php` | open |  |
 | `load-scripts.php` | no screen | Answers requests |
 | `load-styles.php` | no screen | Answers requests |
-| `media-new.php` | open |  |
+| `media-new.php` | done |  |
 | `media-upload.php` | no screen | The dialog for files from before the media modal, in an `iframe` |
 | `media.php` | no screen | Only redirects |
 | `menu-header.php` | no screen | Part of the screens |
@@ -85,7 +85,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `plugin-install.php` | markup |  |
 | `plugins.php` | done |  |
 | `post-new.php` | no screen | Loads the block editor or the classic form |
-| `post.php` | no screen | Loads the block editor or the classic form |
+| `post.php` | done | The page of a file. For other posts, it loads the block editor or the classic form |
 | `press-this.php` | no screen | Only loads the plugin with the same name |
 | `privacy-policy-guide.php` | open |  |
 | `privacy.php` | open |  |
@@ -104,7 +104,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `update.php` | markup | The answer when something is installed |
 | `upgrade-functions.php` | no screen | Part of the screens |
 | `upgrade.php` | setup |  |
-| `upload.php` | open |  |
+| `upload.php` | done |  |
 | `user-edit.php` | done |  |
 | `user-new.php` | done |  |
 | `users.php` | done |  |

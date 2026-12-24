@@ -279,17 +279,21 @@ export const canShowAgain = () =>
  * @param url          The URL.
  * @param url.origin
  * @param url.pathname
+ * @param url.search
  */
 export function isAppUrl( {
 	origin,
 	pathname,
-}: Pick< URL, 'origin' | 'pathname' > ): boolean {
+	search,
+}: Pick< URL, 'origin' | 'pathname' | 'search' > ): boolean {
 	const page = getPageData();
 	return (
 		!! page &&
 		origin === window.location.origin &&
 		pathname.startsWith( `${ page.basePath }/` ) &&
-		pathname.slice( page.basePath.length ) in page.screens
+		( pathname.slice( page.basePath.length ) in page.screens ||
+			// Such as the one for files, which `post.php` only shows for that post type.
+			getScreen( pathname + search, page ) in page.screens )
 	);
 }
 

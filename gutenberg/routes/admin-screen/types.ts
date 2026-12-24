@@ -1,4 +1,5 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
+import type { FileData, Media } from '../admin-media/types';
 
 export interface Column {
 	id: string;
@@ -37,6 +38,8 @@ export interface Row {
 	/** Whether a plugin or a theme is on, and the row action that changes it. */
 	switch?: { isOn: boolean; action: string | null };
 	slug?: string;
+	/** For the media library. */
+	file?: FileData;
 }
 
 export interface Filter {
@@ -141,6 +144,8 @@ export interface Screen extends ScreenData {
 	args: Record< string, string >;
 	list: List | null;
 	themes: ThemeData[] | null;
+	/** For the screens of files. */
+	media: Media | null;
 	/** The content, or what is next to the list. */
 	html: string;
 	htmlTitle: string;

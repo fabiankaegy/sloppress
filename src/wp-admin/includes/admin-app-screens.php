@@ -19,8 +19,9 @@
  * @return array[] {
  *     The screens, keyed by the name of their file.
  *
- *     @type string[] $actions Optional. The values of the `action` query argument that only show
- *                             something. The app never opens a link with any other action itself.
+ *     @type string[] $actions   Optional. The values of the `action` query argument that only show
+ *                               something. The app never opens a link with any other action itself.
+ *     @type string   $post_type Optional. The post type that the screen is for.
  * }
  */
 function wp_get_admin_app_screens() {
@@ -29,6 +30,7 @@ function wp_get_admin_app_screens() {
 		'edit-comments.php'         => array(),
 		'edit-tags.php'             => array(),
 		'index.php'                 => array(),
+		'media-new.php'             => array(),
 		'options.php'               => array(),
 		'options-discussion.php'    => array(),
 		'options-general.php'       => array(),
@@ -40,6 +42,10 @@ function wp_get_admin_app_screens() {
 		'plugin-editor.php'         => array(),
 		'plugin-install.php'        => array(),
 		'plugins.php'               => array(),
+		'post.php'                  => array(
+			'actions'   => array( 'edit' ),
+			'post_type' => 'attachment',
+		),
 		'profile.php'               => array(),
 		'term.php'                  => array( 'actions' => array( 'edit' ) ),
 		'theme-editor.php'          => array(),
@@ -48,6 +54,7 @@ function wp_get_admin_app_screens() {
 		// Its links install something, so the app only sends them.
 		'update.php'                => array( 'actions' => array() ),
 		'update-core.php'           => array(),
+		'upload.php'                => array(),
 		'user-edit.php'             => array(),
 		'user-new.php'              => array(),
 		'users.php'                 => array(),
@@ -127,6 +134,11 @@ function wp_admin_app_show_screen() {
 		return;
 	}
 
+	$post_type = wp_get_admin_app_screens()[ $pagenow ]['post_type'] ?? null;
+	if ( $post_type && get_current_screen()->post_type !== $post_type ) {
+		return;
+	}
+
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Picks what to show, like the `mode` argument of the classic lists.
 	if ( 'update-core.php' === $pagenow && in_array( $_GET['action'] ?? '', array( 'do-core-upgrade', 'do-core-reinstall' ), true ) ) {
 		// It replaces the files of the app.
@@ -142,6 +154,9 @@ function wp_admin_app_show_screen() {
 		return;
 	}
 
+	if ( 'upload.php' === $pagenow ) {
+		wp_admin_app_prepare_media_library();
+	}
 	require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-screen.php';
 	$wp_admin_app_screen = new WP_Admin_App_Screen( $pagenow );
 }

@@ -2,8 +2,11 @@
 
 import {
 	DataViews,
+	type Action,
 	type Field,
+	type SupportedLayouts,
 	type View,
+	type ViewGrid,
 	type ViewTable,
 } from '@wordpress/dataviews';
 import {
@@ -16,8 +19,14 @@ import {
 } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { brush, plugins as pluginIcon } from '@wordpress/icons';
-import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
+import {
+	AdminScreen,
+	useAdminScreen,
+	type AdminScreenState,
+	type HeaderAction,
+} from '@wordpress/routes-admin-app';
 import { Icon, Switch } from '@wordpress/ui';
+import type { ReactNode } from 'react';
 import { runListAction, useListActions } from './list-actions';
 import { getView, getViewUrl } from './list-view';
 import { ServerHtml } from './server-html';
@@ -110,7 +119,12 @@ function Cell( { item, column }: { item: Row; column: string } ) {
 	);
 }
 
-function getFields( list: List ): Field< Row >[] {
+/**
+ * Returns the fields of a list: the title, the image, the columns and the filters.
+ *
+ * @param list The list.
+ */
+export function getFields( list: List ): Field< Row >[] {
 	return [
 		{
 			id: list.titleField,
@@ -197,19 +211,73 @@ function saveColumns( list: List, visible: string[] ) {
  */
 export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const admin = useAdminScreen( screen );
+	const actions = useListActions( list, admin.submit );
+	const fields = useMemo( () => getFields( list ), [ list ] );
+	return (
+		<ListContent
+			admin={ admin }
+			screen={ screen }
+			list={ list }
+			actions={ actions }
+			fields={ fields }
+		/>
+	);
+}
+
+const DEFAULT_LAYOUTS: SupportedLayouts = { table: {} };
+
+/**
+ * The content of a list. A screen with more than the list uses it by itself.
+ *
+ * @param props
+ * @param props.admin         What `useAdminScreen()` returned.
+ * @param props.screen        The data of the screen.
+ * @param props.list          The list.
+ * @param props.actions       The actions for the rows.
+ * @param props.fields        The fields. See `getFields()`.
+ * @param props.layouts       The layouts that the user can choose.
+ * @param props.prepareView   Changes the view that the server rendered.
+ * @param props.headerActions More actions for the header.
+ * @param props.onOpen        Opens a row right here, instead of its screen.
+ * @param props.before        What is above the list.
+ * @param props.children      What is next to the list.
+ */
+export function ListContent( {
+	admin,
+	screen,
+	list,
+	actions,
+	fields,
+	layouts = DEFAULT_LAYOUTS,
+	prepareView = ( view ) => view,
+	headerActions,
+	onOpen,
+	before,
+	children,
+}: {
+	admin: AdminScreenState;
+	screen: Screen;
+	list: List;
+	actions: Action< Row >[];
+	fields: Field< Row >[];
+	layouts?: SupportedLayouts;
+	prepareView?: ( view: ViewTable ) => ViewTable | ViewGrid;
+	headerActions?: HeaderAction[];
+	onOpen?: ( item: Row ) => void;
+	before?: ReactNode;
+	children?: ReactNode;
+} ) {
 	const { navigate, submit, isNavigating } = admin;
 	const [ selection, setSelection ] = useState< string[] >( [] );
-	const actions = useListActions( list, submit );
-	const fields = useMemo( () => getFields( list ), [ list ] );
 	const side = useRef< HTMLDivElement >( null );
 	useForms( side, screen, admin );
 
 	// The controls show a change at once, and the rows follow.
-	const [ view, setView ] = useState( () => getView( list ) );
-	const [ lastList, setLastList ] = useState( list );
-	if ( list !== lastList ) {
-		setLastList( list );
-		setView( getView( list ) );
+	const [ view, setView ] = useState( () => prepareView( getView( list ) ) );
+	const [ lastScreen, setLastScreen ] = useState( screen );
+	if ( screen !== lastScreen ) {
+		setLastScreen( screen );
+		setView( prepareView( getView( list ) ) );
 		setSelection( [] );
 	}
 
@@ -217,10 +285,21 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 		const newView = {
 			...changed,
 			sort: changed.sort ?? view.sort,
-		} as ViewTable;
+		} as ViewTable | ViewGrid;
 		setView( newView );
-		if ( newView.fields?.join() !== view.fields?.join() ) {
+		if (
+			newView.type === 'table' &&
+			view.type === 'table' &&
+			newView.fields?.join() !== view.fields?.join()
+		) {
 			saveColumns( list, newView.fields ?? [] );
+		}
+		if ( newView.type !== view.type ) {
+			// WordPress remembers it, so the screens from before are outdated.
+			void submit( ( send ) =>
+				send( getViewUrl( screen.file, list, view, newView ) )
+			);
+			return;
 		}
 		if ( newView.perPage !== view.perPage ) {
 			void submit( ( send ) =>
@@ -264,7 +343,12 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	}, [ page ] );
 
 	return (
-		<AdminScreen admin={ admin } navigation={ getNavigation( screen ) }>
+		<AdminScreen
+			admin={ admin }
+			navigation={ getNavigation( screen ) }
+			actions={ headerActions }
+		>
+			{ before }
 			<div className="admin-app__columns">
 				<div className="admin-app__list">
 					<Context.Provider value={ context }>
@@ -276,7 +360,7 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 							actions={ actions }
 							isLoading={ isNavigating }
 							paginationInfo={ list }
-							defaultLayouts={ { table: {} } }
+							defaultLayouts={ layouts }
 							getItemId={ getItemId }
 							getItemLevel={ getItemLevel }
 							search={ list.hasSearch }
@@ -286,7 +370,31 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 								!! href && isLinked !== false
 							}
 							renderItemLink={ ( { item, ...props } ) => (
-								<a { ...props } href={ item.href ?? undefined }>
+								<a
+									{ ...props }
+									// Otherwise, only the title has a name.
+									aria-label={
+										view.type === 'grid' &&
+										view.showTitle === false
+											? item.title
+											: undefined
+									}
+									href={ item.href ?? undefined }
+									onClick={ ( event ) => {
+										props.onClick?.( event );
+										if (
+											onOpen &&
+											! (
+												event.metaKey ||
+												event.ctrlKey ||
+												event.shiftKey
+											)
+										) {
+											event.preventDefault();
+											onOpen( item );
+										}
+									} }
+								>
 									{ props.children }
 								</a>
 							) }
@@ -316,6 +424,7 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 						<ServerHtml html={ screen.html } />
 					</div>
 				) }
+				{ children }
 			</div>
 		</AdminScreen>
 	);

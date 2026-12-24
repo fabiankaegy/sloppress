@@ -4,6 +4,9 @@ import {
 	wp_admin_app_get_page_data,
 	wp_admin_app_get_screen_data,
 } from 'wordpress';
+import { FileScreen } from '../admin-media/file-screen';
+import { MediaLibrary } from '../admin-media/media-library';
+import { UploadScreen } from '../admin-media/upload-screen';
 import AdminPostList from '../admin-post-list/app';
 import { ContentScreen } from './content-screen';
 import { ListScreen } from './list-screen';
@@ -48,6 +51,33 @@ export default function AdminApp( {
 				themes={ screen.themes }
 			/>
 		);
+	}
+	if ( screen.media ) {
+		const { media, list } = screen;
+		if ( media.kind === 'library' && list ) {
+			return (
+				<MediaLibrary
+					key={ file }
+					screen={ screen }
+					media={ media }
+					list={ list }
+				/>
+			);
+		}
+		if ( media.kind === 'upload' ) {
+			return (
+				<UploadScreen key={ file } screen={ screen } media={ media } />
+			);
+		}
+		if ( media.kind === 'file' ) {
+			return (
+				<FileScreen
+					key={ media.file.id }
+					screen={ screen }
+					media={ media }
+				/>
+			);
+		}
 	}
 	return screen.list ? (
 		<ListScreen
