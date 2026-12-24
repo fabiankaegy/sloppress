@@ -94,8 +94,14 @@ export const ThemeProvider = ( {
 			'data-wpds-corner-radius'
 		);
 
-		root.setAttribute( 'data-wpds-root-provider', 'true' );
-		root.setAttribute( 'data-wpds-corner-radius', cornerRadiusPreset );
+		// Only what is different, for example on a page that has these values from
+		// the server. A new one makes the browser calculate the whole page.
+		if ( previousRootProvider !== 'true' ) {
+			root.setAttribute( 'data-wpds-root-provider', 'true' );
+		}
+		if ( previousCornerRadius !== cornerRadiusPreset ) {
+			root.setAttribute( 'data-wpds-corner-radius', cornerRadiusPreset );
+		}
 
 		for ( const [ rawKey, rawValue ] of Object.entries(
 			themeProviderStyles
@@ -107,8 +113,10 @@ export const ThemeProvider = ( {
 			) {
 				continue;
 			}
-			root.style.setProperty( rawKey, String( rawValue ) );
-			applied.push( rawKey );
+			if ( previous.get( rawKey )?.value !== String( rawValue ) ) {
+				root.style.setProperty( rawKey, String( rawValue ) );
+				applied.push( rawKey );
+			}
 		}
 
 		return () => {

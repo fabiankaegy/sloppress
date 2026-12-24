@@ -560,7 +560,18 @@ function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = fa
 	// The first paint needs the styles of the components, which are only known now.
 	wp_styles()->do_items( array_diff( wp_styles()->queue, $styles ) );
 	// For the styles of what is around the app.
-	wp_print_inline_script_tag( "document.body.classList.add( 'has-admin-app' );", array( 'id' => 'wp-admin-app-open' ) );
+	$script = "document.body.classList.add( 'has-admin-app' );";
+	/*
+	 * `ThemeProvider` also has its variables on the root element, for what is outside of the app. React can only add
+	 * them after the first paint, and the browser would calculate the whole page again. So they are there already.
+	 */
+	$provider = new WP_HTML_Tag_Processor( $html );
+	if ( $provider->next_tag() && 'true' === $provider->get_attribute( 'data-wpds-root-provider' ) ) {
+		foreach ( array( 'style', 'data-wpds-root-provider', 'data-wpds-corner-radius' ) as $name ) {
+			$script .= sprintf( 'document.documentElement.setAttribute( %s, %s );', wp_json_encode( $name ), wp_json_encode( (string) $provider->get_attribute( $name ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) );
+		}
+	}
+	wp_print_inline_script_tag( $script, array( 'id' => 'wp-admin-app-open' ) );
 	$position = strpos( $html, '>', strpos( $html, $notices ) ) + 1;
 	/*
 	 * Scripts of plugins look for this element, and add their own next to it or in it. The one of a classic screen

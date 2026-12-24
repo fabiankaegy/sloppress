@@ -352,7 +352,8 @@ const preparePage: PreparePage = async ( url, dom, { vdom } = {} ) => {
 		}
 	} );
 
-	const title = dom.querySelector( 'title' )?.innerText;
+	// Not `innerText`, which makes the browser calculate the layout of the page.
+	const title = dom.querySelector( 'title' )?.textContent;
 	const initialData = parseServerData( dom );
 
 	// Wait for styles and modules to be ready.
