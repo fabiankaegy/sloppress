@@ -864,6 +864,19 @@ async function completeScreen() {
 	} );
 }
 
+/** Opens the link of a click in the app, when it leads there. */
+let onLinkClick: ( ( event: MouseEvent ) => void ) | undefined;
+
+/**
+ * Opens a link in the app, when it leads there. For links whose click does not reach the
+ * window, such as the ones of the items in `DataViews`.
+ *
+ * @param event The click.
+ */
+export function openLink( event: MouseEvent ) {
+	onLinkClick?.( event );
+}
+
 /**
  * Loads the editor of a link that the user will probably follow. It is a complete page, so
  * this is not for everyone, and a new post would be in the database already.
@@ -985,13 +998,9 @@ function listenToLinks() {
 	intents.forEach( ( type ) =>
 		document.addEventListener( type, onIntent, { passive: true } )
 	);
-	// On the window, so the listeners of the menu and of the screen run first. A click that
-	// a component keeps from the rest of the page, such as on the title of a row, only gets
-	// as far as the element that React listens on.
-	const targets = [ window, document.getElementById( 'wp-admin-app' )! ];
-	targets.forEach( ( target ) =>
-		target.addEventListener( 'click', onClick as EventListener )
-	);
+	// On the window, so the listeners of the menu and of the screen run first.
+	window.addEventListener( 'click', onClick );
+	onLinkClick = onClick;
 	return () => {
 		stopIgnoringMovedItems();
 		window.navigation?.removeEventListener( 'navigate', onNavigate );
@@ -999,9 +1008,7 @@ function listenToLinks() {
 		intents.forEach( ( type ) =>
 			document.removeEventListener( type, onIntent )
 		);
-		targets.forEach( ( target ) =>
-			target.removeEventListener( 'click', onClick as EventListener )
-		);
+		window.removeEventListener( 'click', onClick );
 	};
 }
 
