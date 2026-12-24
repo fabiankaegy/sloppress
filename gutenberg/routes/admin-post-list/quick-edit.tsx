@@ -8,6 +8,7 @@ import { __, sprintf } from '@wordpress/i18n';
 import { mergeValues, useFormFields } from '@wordpress/routes-admin-app';
 import { Notice, Stack } from '@wordpress/ui';
 import { prepareMetaField } from '../../packages/editor/src/components/post-record-form/utils';
+import { getPostField } from '../admin-post-form/fields';
 import {
 	QuickEditContext,
 	type Changes,
@@ -17,51 +18,10 @@ import type { QuickEditData } from './types';
 
 type Values = Record< string, any >;
 
-/**
- * Adds to a field what only JavaScript can have.
- *
- * @param field The field, from PHP.
- * @return The field.
- */
-function getField( field: Field< Values > ): Field< Values > {
-	const { id, type, elements } = field;
-	if ( id === 'ping_status' ) {
-		return {
-			...field,
-			getValue: ( { item } ) => item.ping_status === 'open',
-			setValue: ( { value } ) => ( {
-				ping_status: value ? 'open' : 'closed',
-			} ),
-		};
-	}
-	if ( id.startsWith( 'meta.' ) ) {
-		return prepareMetaField( field );
-	}
-	if ( type === 'array' && elements ) {
-		// The control only accepts strings, and terms have numbers.
-		const getValue = ( { item }: { item: Values } ): string[] =>
-			( item[ id ] ?? [] ).map( String );
-		return {
-			...field,
-			elements: elements.map( ( { value, label } ) => ( {
-				value: String( value ),
-				label,
-			} ) ),
-			getValue,
-			setValue: ( { value } ) => ( { [ id ]: value.map( Number ) } ),
-			render: ( { item } ) => {
-				const value = getValue( { item } );
-				return elements
-					.filter( ( element ) =>
-						value.includes( String( element.value ) )
-					)
-					.map( ( { label } ) => label )
-					.join( ', ' );
-			},
-		};
-	}
-	return field;
-}
+const getField = ( field: Field< Values > ) =>
+	field.id.startsWith( 'meta.' )
+		? prepareMetaField( field )
+		: getPostField( field );
 
 /**
  * Quick edit for one post, or bulk edit for several. The browser only loads this

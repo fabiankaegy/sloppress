@@ -4078,4 +4078,91 @@ class WP_Test_REST_Post_Meta_Fields extends WP_Test_REST_TestCase {
 			'string default'  => array( 'string', 'string', 'string2' ),
 		);
 	}
+
+	/**
+	 * A form sends null for a field that was filled in and emptied again before it was saved.
+	 *
+	 * @covers WP_REST_Meta_Fields::update_value
+	 */
+	public function test_null_is_ignored_for_a_field_without_a_stored_value() {
+		wp_set_current_user( self::$editor_id );
+		register_post_meta(
+			'post',
+			'pages',
+			array(
+				'single'       => true,
+				'type'         => 'integer',
+				'show_in_rest' => array( 'schema' => array( 'minimum' => 1 ) ),
+			)
+		);
+		$post_id = self::factory()->post->create();
+
+		$request = new WP_REST_Request( 'POST', "/wp/v2/posts/$post_id" );
+		$request->set_body_params( array( 'meta' => array( 'pages' => null ) ) );
+
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		$this->assertFalse( metadata_exists( 'post', $post_id, 'pages' ) );
+	}
+
+	/**
+	 * A form has to know a number that nobody entered from a zero.
+	 *
+	 * @covers WP_REST_Meta_Fields::get_value
+	 */
+	public function test_number_without_a_value_is_null_for_editing() {
+		wp_set_current_user( self::$editor_id );
+		$args = array(
+			'single'       => true,
+			'type'         => 'integer',
+			'show_in_rest' => true,
+		);
+		register_post_meta( 'post', 'pages', $args + array( 'label' => 'Pages' ) );
+		register_post_meta(
+			'post',
+			'copies',
+			$args + array(
+				'label'   => 'Copies',
+				'default' => 1,
+			)
+		);
+		register_post_meta( 'post', 'counter', $args );
+		$post_id = self::factory()->post->create();
+		$request = new WP_REST_Request( 'GET', "/wp/v2/posts/$post_id" );
+
+		$meta = rest_do_request( $request )->get_data()['meta'];
+		$this->assertSame( 0, $meta['pages'] );
+
+		$request->set_param( 'context', 'edit' );
+		$meta = rest_do_request( $request )->get_data()['meta'];
+		$this->assertNull( $meta['pages'] );
+		$this->assertSame( 1, $meta['copies'], 'A default is a value.' );
+		$this->assertSame( 0, $meta['counter'], 'Only meta with a label is for forms.' );
+
+		update_post_meta( $post_id, 'pages', 0 );
+		$meta = rest_do_request( $request )->get_data()['meta'];
+		$this->assertSame( 0, $meta['pages'] );
+	}
+
+	/**
+	 * A format has a message of its own, which does not have the name of the field.
+	 */
+	public function test_error_of_an_invalid_value_has_the_name_of_the_field() {
+		register_post_meta(
+			'post',
+			'contact',
+			array(
+				'single'       => true,
+				'type'         => 'string',
+				'show_in_rest' => array( 'schema' => array( 'format' => 'email' ) ),
+			)
+		);
+		$this->grant_write_permission();
+
+		$request = new WP_REST_Request( 'POST', sprintf( '/wp/v2/posts/%d', self::$post_id ) );
+		$request->set_body_params( array( 'meta' => array( 'contact' => 'a@b' ) ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_email', $response, 400 );
+		$this->assertSame( 'contact', $response->as_error()->get_error_data()['key'] );
+	}
 }
