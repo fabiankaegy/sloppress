@@ -497,6 +497,7 @@ add_action( 'init', '_wp_register_default_run_limits', 0 );
 add_action( 'wp_continue_runs', array( 'WP_Run_Worker', 'continue_runs' ) );
 add_action( 'deleted_user', '_wp_delete_runs_of_user' );
 add_action( 'remove_user_from_blog', '_wp_delete_runs_of_user' );
+add_action( 'wp_app_disconnected', '_wp_check_runs_after_disconnect' );
 add_action( 'wp_set_password', '_wp_check_runs_after_new_password', 10, 3 );
 add_action( 'profile_update', '_wp_check_runs_after_profile_update', 10, 2 );
 add_action( 'updated_user_meta', '_wp_check_runs_of_user', 10, 3 );

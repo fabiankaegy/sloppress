@@ -127,6 +127,28 @@ function wp_register_run_limit( string $name, array $args ): bool {
  * @access private
  */
 function _wp_register_default_run_limits(): void {
+	wp_register_run_limit(
+		'access-token',
+		array(
+			'get'     => static fn() => wp_get_current_access_token() ?? WP_Run_Owner::NO_LIMIT,
+			'apply'   => static fn( array $claims, callable $work, WP_Run $run ) => ( $claims['user_id'] ?? 0 ) === $run->user_id
+				? wp_run_with_access_token( $claims, $work )
+				: new WP_Error( 'access_token_ended', __( 'The app is not connected with this account anymore.' ) ),
+			// Another token of the same connection is the same app, but only with the same rights.
+			'is_same' => static function ( array $mine, array $other ): bool {
+				foreach ( array( 'issuer', 'user_id', 'resource', 'connection', 'scopes' ) as $name ) {
+					if ( empty( $mine[ $name ] ) || ! isset( $other[ $name ] ) ) {
+						return false;
+					}
+				}
+				sort( $mine['scopes'] );
+				sort( $other['scopes'] );
+				return array( $mine['issuer'], $mine['user_id'], $mine['resource'], $mine['connection'], $mine['scopes'] )
+					=== array( $other['issuer'], $other['user_id'], $other['resource'], $other['connection'], $other['scopes'] );
+			},
+		)
+	);
+
 	if ( function_exists( 'wp_run_as_ability_caller' ) ) {
 		wp_register_run_limit(
 			'ability-callers',
@@ -139,6 +161,18 @@ function _wp_register_default_run_limits(): void {
 			)
 		);
 	}
+}
+
+/**
+ * Ends the runs of an app when somebody disconnects it.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array<string, mixed> $connection The connection.
+ */
+function _wp_check_runs_after_disconnect( array $connection ): void {
+	WP_Run_Worker::check_runs_of( (int) $connection['user_id'] );
 }
 
 /**
