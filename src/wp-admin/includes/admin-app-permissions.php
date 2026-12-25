@@ -1,9 +1,9 @@
 <?php
 /**
- * Admin app: the screen Settings → Agents, with its data and changes.
+ * Admin app: the screen Settings → App permissions, with its data and changes.
  *
  * It says what apps and AIs may do for the people of this site. The rules are in `wp-includes/ability-access.php`, and
- * the component is in `gutenberg/routes/admin-screen/agents/`.
+ * the component is in `gutenberg/routes/admin-screen/app-permissions/`.
  *
  * @package WordPress
  * @subpackage Administration
@@ -12,42 +12,42 @@
 /**
  * Adds the screen to the menu.
  */
-function wp_admin_app_add_agents_page() {
+function wp_admin_app_add_app_permissions_page() {
 	wp_register_admin_app_page(
-		'agents',
+		'app-permissions',
 		array(
 			'parent'     => 'options-general.php',
-			'title'      => __( 'Agents' ),
+			'title'      => __( 'App permissions' ),
 			'capability' => 'manage_options',
-			'data'       => 'wp_admin_app_get_agents_screen',
-			'script'     => 'wp-admin-app-agents',
+			'data'       => 'wp_admin_app_get_app_permissions_screen',
+			'script'     => 'wp-admin-app-permissions',
 		)
 	);
 }
-add_action( 'admin_menu', 'wp_admin_app_add_agents_page' );
+add_action( 'admin_menu', 'wp_admin_app_add_app_permissions_page' );
 
 /**
  * Registers what the screen can do.
  */
-function wp_admin_app_register_agents_functions() {
+function wp_admin_app_register_app_permissions_functions() {
 	foreach ( array( 'save', 'explain' ) as $action ) {
 		wp_register_admin_app_function(
-			"agents/$action",
+			"app-permissions/$action",
 			array(
-				'callback'            => "wp_admin_app_{$action}_agent_access",
+				'callback'            => "wp_admin_app_{$action}_app_permissions",
 				'permission_callback' => static fn() => current_user_can( 'manage_options' ),
 			)
 		);
 	}
 }
-add_action( 'admin_init', 'wp_admin_app_register_agents_functions' );
+add_action( 'admin_init', 'wp_admin_app_register_app_permissions_functions' );
 
 /**
  * Returns the data of the screen.
  *
- * @return array The data. See `AgentsData` in `gutenberg/routes/admin-screen/agents/types.ts`.
+ * @return array The data. See `AppPermissionsData` in `gutenberg/routes/admin-screen/app-permissions/types.ts`.
  */
-function wp_admin_app_get_agents_screen() {
+function wp_admin_app_get_app_permissions_screen() {
 	$settings  = wp_get_ability_access_settings();
 	$get_part  = static fn( $part ) => array_map( static fn( $values ) => (object) $values, $part ?? array( 'groups' => array(), 'abilities' => array() ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
 	$abilities = array();
@@ -98,9 +98,19 @@ function wp_admin_app_get_agents_screen() {
 	}
 	$people[] = array(
 		'scope'    => 'apps',
+		'id'       => WP_ABILITY_SITE_AI,
+		'name'     => __( 'AI features of this site' ),
+		'section'  => __( 'Apps' ),
+		'about'    => __( 'Such as an assistant in the admin' ),
+		'settings' => $get_part( $settings['apps'][ WP_ABILITY_SITE_AI ] ?? null ),
+		'defaults' => array(),
+		'cannot'   => array(),
+	);
+	$people[] = array(
+		'scope'    => 'apps',
 		'id'       => WP_ABILITY_OTHER_APPS,
 		'name'     => __( 'All other apps' ),
-		'section'  => __( 'Connected apps' ),
+		'section'  => __( 'Apps' ),
 		'about'    => __( 'Also those that connect later' ),
 		'settings' => $get_part( $settings['apps'][ WP_ABILITY_OTHER_APPS ] ?? null ),
 		'defaults' => array(),
@@ -111,7 +121,7 @@ function wp_admin_app_get_agents_screen() {
 			'scope'    => 'apps',
 			'id'       => (string) $id,
 			'name'     => '' === $app['name'] ? __( 'Unknown app' ) : $app['name'],
-			'section'  => __( 'Connected apps' ),
+			'section'  => __( 'Apps' ),
 			'about'    => implode( ', ', array_slice( $app['people'], 0, 3 ) ) . ( count( $app['people'] ) > 3 ? '…' : '' ),
 			'settings' => $get_part( $settings['apps'][ $id ] ?? null ),
 			'defaults' => array(),
@@ -128,15 +138,20 @@ function wp_admin_app_get_agents_screen() {
 		$groups[] = compact( 'id', 'label' );
 	}
 
+	// One switch for both ways to connect an app.
+	$has_switch = function_exists( 'wp_get_mcp_url' ) || function_exists( 'wp_is_oauth_server_enabled' );
+
 	return array(
-		'people'    => $people,
-		'choices'   => $choices,
-		'groups'    => $groups,
-		'abilities' => $abilities,
+		'people'     => $people,
+		'choices'    => $choices,
+		'groups'     => $groups,
+		'abilities'  => $abilities,
 		// It lists the connections and ends them. This screen only has their limits.
-		'appsUrl'   => isset( wp_get_admin_app_pages()['connected-apps'] ) ? menu_page_url( 'connected-apps', false ) : '',
+		'appsUrl'    => isset( wp_get_admin_app_pages()['connected-apps'] ) ? menu_page_url( 'connected-apps', false ) : '',
+		'switchUrl'  => $has_switch ? admin_url( 'options-connectors.php' ) : '',
+		'areAppsOff' => $has_switch && ! get_option( 'connected_apps_enabled' ),
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks what is open.
-		'open'      => isset( $_GET['who'] ) && is_string( $_GET['who'] ) ? wp_unslash( $_GET['who'] ) : null,
+		'open'       => isset( $_GET['who'] ) && is_string( $_GET['who'] ) ? wp_unslash( $_GET['who'] ) : null,
 	);
 }
 
@@ -270,10 +285,10 @@ function wp_admin_app_get_connected_apps() {
  * @param mixed $settings The `groups` and `abilities` that changed.
  * @throws RuntimeException When there is no such role or app.
  */
-function wp_admin_app_save_agent_access( $scope, $id, $settings ) {
+function wp_admin_app_save_app_permissions( $scope, $id, $settings ) {
 	$exists = 'everyone' === $scope
 		|| ( 'roles' === $scope && is_string( $id ) && wp_roles()->is_role( $id ) )
-		|| ( 'apps' === $scope && is_string( $id ) && ( WP_ABILITY_OTHER_APPS === $id || isset( wp_admin_app_get_connected_apps()[ $id ] ) ) );
+		|| ( 'apps' === $scope && is_string( $id ) && ( in_array( $id, array( WP_ABILITY_OTHER_APPS, WP_ABILITY_SITE_AI ), true ) || isset( wp_admin_app_get_connected_apps()[ $id ] ) ) );
 	if ( ! $exists ) {
 		throw new RuntimeException( 'There is no such role or app.' );
 	}
@@ -282,21 +297,21 @@ function wp_admin_app_save_agent_access( $scope, $id, $settings ) {
 }
 
 /**
- * Says why agents of somebody can or can not use an ability.
+ * Says why apps of somebody can or can not use an ability.
  *
  * @param mixed $scope 'everyone', 'roles' or 'apps'.
  * @param mixed $id    The role or the app.
  * @param mixed $name  The name of the ability.
  * @return array[] The answer for each case, with its `label`, `access`, and the `reason`.
  */
-function wp_admin_app_explain_agent_access( $scope, $id, $name ) {
+function wp_admin_app_explain_app_permissions( $scope, $id, $name ) {
 	$ability = is_string( $name ) && wp_has_ability( $name ) ? wp_get_ability( $name ) : null;
 	if ( ! $ability ) {
 		return array();
 	}
 	$is_role = 'roles' === $scope && is_string( $id ) && wp_roles()->is_role( $id );
-	$caller  = array( 'type' => 'app' );
-	if ( 'apps' === $scope && is_string( $id ) ) {
+	$caller  = array( 'type' => WP_ABILITY_SITE_AI === $id ? 'ai' : 'app' );
+	if ( 'app' === $caller['type'] && 'apps' === $scope && is_string( $id ) ) {
 		$caller += array(
 			'id'   => $id,
 			'name' => WP_ABILITY_OTHER_APPS === $id ? __( 'All other apps' ) : ( wp_admin_app_get_connected_apps()[ $id ]['name'] ?? '' ),

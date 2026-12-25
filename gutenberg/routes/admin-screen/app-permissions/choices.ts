@@ -14,6 +14,9 @@ import {
 /** The ID for all apps that have no choice of their own. */
 export const OTHER_APPS = '*';
 
+/** The ID for the AI features of the site, which are no connected app. */
+export const SITE_AI = 'site-ai';
+
 export const getKey = ( { scope, id }: Pick< Person, 'scope' | 'id' > ) =>
 	scope === 'everyone' ? scope : `${ scope }:${ id }`;
 
@@ -100,7 +103,10 @@ export function getGroupState(
 		return choice ? [ choice ] : [];
 	};
 	// A choice for everyone, or for all other apps, comes before the default.
-	const isFallback = person.scope === 'everyone' || person.id === OTHER_APPS;
+	const isFallback =
+		person.scope === 'everyone' ||
+		person.id === OTHER_APPS ||
+		person.id === SITE_AI;
 	const own = isFallback ? undefined : fallback.groups[ group.id ];
 	const inherited = own ? [ own ] : person.defaults;
 	return {
@@ -128,7 +134,7 @@ export function getGroupState(
 export const joinForRoles = ( texts: string[] ): string =>
 	texts.length === 2 && texts[ 0 ] !== texts[ 1 ]
 		? sprintf(
-				/* translators: 1: What agents of administrators can do. 2: What agents of others can do. */
+				/* translators: 1: What the apps of administrators can do. 2: What the apps of others can do. */
 				__( 'Administrators: %1$s · Others: %2$s' ),
 				texts[ 0 ],
 				texts[ 1 ]

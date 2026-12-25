@@ -23,7 +23,7 @@ import {
 	getInheritedText,
 	getKey,
 } from './choices';
-import type { AgentsData, Edits, Person } from './types';
+import type { AppPermissionsData, Edits, Person } from './types';
 
 /** A site with a few roles and apps has nothing to search. */
 const MIN_FOR_SEARCH = 12;
@@ -41,15 +41,19 @@ const VIEW: View = {
 };
 
 const getUrl = ( key: string ) =>
-	`options-general.php?page=agents&who=${ encodeURIComponent( key ) }`;
+	`options-general.php?page=app-permissions&who=${ encodeURIComponent( key ) }`;
 
 /**
- * What agents may do here: everyone, the roles and the apps, and next to them the limits of one.
+ * What apps may do here: everyone, the roles and the apps, and next to them the limits of one.
  *
  * @param props
- * @param props.screen What `wp_admin_app_get_agents_screen()` returned.
+ * @param props.screen What `wp_admin_app_get_app_permissions_screen()` returned.
  */
-export function AgentsScreen( { screen }: { screen: AgentsData } ) {
+export function AppPermissionsScreen( {
+	screen,
+}: {
+	screen: AppPermissionsData;
+} ) {
 	const { people, groups, choices, abilities } = screen;
 	const admin = useAdminScreen( screen );
 	const [ openKey, setOpenKey ] = useState( screen.open );
@@ -96,7 +100,12 @@ export function AgentsScreen( { screen }: { screen: AgentsData } ) {
 
 	const save = () =>
 		admin.change( async () => {
-			await callFunction( 'agents/save', person.scope, person.id, edits );
+			await callFunction(
+				'app-permissions/save',
+				person.scope,
+				person.id,
+				edits
+			);
 			// Unless someone changed something else meanwhile.
 			setEdits( ( current ) =>
 				current === edits ? NO_EDITS : current
@@ -134,7 +143,7 @@ export function AgentsScreen( { screen }: { screen: AgentsData } ) {
 						abilities
 					);
 					return sprintf(
-						/* translators: 1: Name of a group, such as "Content". 2: What agents can do, such as "Only read". */
+						/* translators: 1: Name of a group, such as "Content". 2: What apps can do, such as "Only read". */
 						__( '%1$s: %2$s' ),
 						groups[ 0 ].label,
 						isReadOnly
@@ -185,6 +194,8 @@ export function AgentsScreen( { screen }: { screen: AgentsData } ) {
 					groups={ groups }
 					abilities={ abilities }
 					appsUrl={ screen.appsUrl }
+					switchUrl={ screen.switchUrl }
+					areAppsOff={ screen.areAppsOff }
 					hasChanges={ hasChanges }
 					hasSaved={ hasSaved }
 					isBusy={ admin.isChanging }

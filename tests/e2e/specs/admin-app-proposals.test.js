@@ -40,7 +40,7 @@ test.describe( 'Admin app: Proposals', () => {
 		// Someone allows only proposals for this app.
 		await admin.visitAdminPage(
 			'options-general.php',
-			`page=agents&who=apps:${ password.uuid }`
+			`page=app-permissions&who=apps:${ password.uuid }`
 		);
 		const panel = page.locator( '.admin-app__panel' ).last();
 		await panel.getByRole( 'combobox', { name: 'Content' } ).click();

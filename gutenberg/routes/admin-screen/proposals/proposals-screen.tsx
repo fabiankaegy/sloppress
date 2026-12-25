@@ -281,7 +281,7 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 					phoneFields={ () => [ 'from', 'time' ] }
 					emptyTitle={ __( 'No proposals' ) }
 					emptyText={ __(
-						'When an agent may only propose changes to what visitors see, they wait here for a person.'
+						'When an app or an AI may only propose changes to what visitors see, they wait here for a person.'
 					) }
 				>
 					<DataViews.Layout />

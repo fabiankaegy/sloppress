@@ -1,8 +1,8 @@
 {
-	"name": "@wordpress/admin-app-agents",
+	"name": "@wordpress/admin-app-permissions",
 	"version": "1.0.0",
 	"private": true,
-	"description": "The screen \"Agents\" of the WordPress admin app.",
+	"description": "The screen \"App permissions\" of the WordPress admin app.",
 	"author": "The WordPress Contributors",
 	"license": "GPL-2.0-or-later",
 	"exports": {

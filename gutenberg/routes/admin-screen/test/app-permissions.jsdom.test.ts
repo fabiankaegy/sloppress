@@ -5,8 +5,14 @@ import {
 	getGroupState,
 	getInheritedText,
 	OTHER_APPS,
-} from '../agents/choices';
-import type { Ability, Answer, Choice, Effect, Person } from '../agents/types';
+} from '../app-permissions/choices';
+import type {
+	Ability,
+	Answer,
+	Choice,
+	Effect,
+	Person,
+} from '../app-permissions/types';
 
 const choice = (
 	id: string,

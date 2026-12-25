@@ -1215,27 +1215,27 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/phpunit/tests/uses.php`, `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/admin/wpAdminAppUses.php`, `tests/e2e/specs/used-by.test.js`, and the `test/` folders next to the JavaScript.
 
-### What agents may do
+### App permissions
 
-**Intent:** An app or an AI works with the rights of a person. Administrators decide what it may do with them, without code: at Settings → Agents, for everyone, for a role, or for one app. Before, each ability answered in a PHP callback, and nobody could see or change that.
+**Intent:** An app or an AI works with the rights of a person. Administrators decide what it may do with them, without code: at Settings → App permissions, for everyone, for a role, for one app, or for the AI features of the site. Before, each ability answered in a PHP callback, and nobody could see or change that.
 
 - **It only takes away.** What the person may do in WordPress is the most. Giving more would need capabilities for one call, and the code of an ability checks them again.
 - **People notice nothing.** The limits are for calls from outside and from AI. A REST request counts as one when its user does not come from the login cookie, also with a kind of login that WordPress does not know. Code that acts for a model says so: `wp_run_as_ability_caller()` in PHP, which the AI client always uses, and `executeAbility( name, input, { isAgent: true } )` in JavaScript. JavaScript has the rights of the person, so nothing can force it to say that.
 - **`WP_Ability::execute()` checks it,** after all filters, so REST, MCP, the AI client, and an ability that calls another get the same answer. `wp_get_ability_access()` returns it: `allow`, `ask`, `review` or `off`, with the level that decided and the reason. The strictest level wins.
-- **Defaults matter most,** because most people never open the screen. Agents of administrators can change everything and ask before they delete. All others also ask before visitors see something. Reading is always allowed.
+- **Defaults matter most,** because most people never open the screen. Apps of administrators can change everything and ask before they delete. All others also ask before visitors see something. Reading is always allowed.
 - **An ability says what it does** in the argument `access`: `effects` (`read`, `change`, `live`, `delete`), which can depend on the input, `capabilities` for people who read it, `group`, `subject` for the question, and `review_callback`. Rights that are needed for every input are in `required_capabilities` of upstream. The abilities of WordPress have theirs in one list, `_wp_add_core_ability_access()`, so the files of upstream stay as they are.
 - **An ability that says nothing** counts as the worst for apps. In the AI features of a plugin it works as before, until somebody makes a choice, because the plugin picked it.
 - **One choice for each group,** and exceptions for single abilities. A field shows the rule that counts also when nobody chose anything or nothing makes changes yet, because new abilities follow it, with "Default" as a quiet hint, and for everyone once for administrators and once for others when that differs.
-- **Connections** belong to Users → Connected apps, which lists and ends them. This screen only has their limits. Both get the apps from `wp_connected_apps`, and link to each other. An app can come back with a new ID, so there is a limit for all other apps, and single ones can have more.
-- **The option `ability_access`** has only what differs. It is in no REST route and in no ability, so that an agent can not change its limits. Choices for roles, apps and abilities that are gone stay, and count again when these are back. Each site of a network has its own, and the filter `wp_ability_access` can take away more.
+- **Three screens, one word:** a "connected app". Settings → Connectors turns them on or off, Users → Connected apps lists and ends connections, and each has links to the others. This screen only has their limits. Both get the apps from `wp_connected_apps`, and link to each other. An app can come back with a new ID, so there is a limit for all other apps, and single ones can have more.
+- **The option `ability_access`** has only what differs. It is in no REST route and in no ability, so that an app can not change its limits. Choices for roles, apps and abilities that are gone stay, and count again when these are back. Each site of a network has its own, and the filter `wp_ability_access` can take away more.
 - **Long work** stores `wp_get_ability_callers()` and runs with these. A changed role, setting or an ended connection counts at once.
 - **An application password** can also use the rest of the REST API, where no ability is involved. The screen says so.
 
 **When syncing:** A new ability of upstream needs an entry in that list. `test_every_ability_of_wordpress_says_which_rights_it_needs_and_what_it_does` fails until it has one.
 
-**Files:** `src/wp-includes/ability-access.php`, `ask-person.php` next to it, `src/wp-admin/includes/admin-app-agents.php`, and `gutenberg/routes/admin-screen/agents/` with the package `admin-app-agents`. Small changes are in `class-wp-ability.php`, `class-wp-ai-client-ability-function-resolver.php`, and in `api.ts` and `index.ts` of the packages `abilities` and `core-abilities`.
+**Files:** `src/wp-includes/ability-access.php`, `ask-person.php` next to it, `src/wp-admin/includes/admin-app-permissions.php`, and `gutenberg/routes/admin-screen/app-permissions/` with the package `admin-app-permissions`. Small changes are in `class-wp-ability.php`, `class-wp-ai-client-ability-function-resolver.php`, and in `api.ts` and `index.ts` of the packages `abilities` and `core-abilities`.
 
-**Tests:** `wpAbilityAccess.php` and `wpGetAbilityCallers.php` in `tests/phpunit/tests/abilities-api/`, `tests/phpunit/tests/admin/wpAdminAppAgents.php`, `agents-choices.jsdom.test.ts` in `gutenberg/routes/admin-screen/test/`, and `tests/e2e/specs/admin-app-agents.test.js`.
+**Tests:** `wpAbilityAccess.php` and `wpGetAbilityCallers.php` in `tests/phpunit/tests/abilities-api/`, `tests/phpunit/tests/admin/wpAdminAppPermissions.php`, `app-permissions.jsdom.test.ts` in `gutenberg/routes/admin-screen/test/`, and `tests/e2e/specs/admin-app-permissions.test.js`.
 
 ### Proposals of agents
 
