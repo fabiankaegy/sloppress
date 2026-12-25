@@ -327,7 +327,7 @@ test.describe( 'Tools in the admin app', () => {
 
 	test( 'shows the last results of Site Health until the new ones are there', async () => {
 		let finish;
-		const waiting = new Promise( ( resolve ) => ( finish = resolve ) );
+		let waiting = new Promise( ( resolve ) => ( finish = resolve ) );
 		await routeAjax( page, 'health-check-acme-async', async ( route ) => {
 			await waiting;
 			await route.fallback();
@@ -377,9 +377,11 @@ test.describe( 'Tools in the admin app', () => {
 			page.locator( '#adminmenu .site-health-counter .count' )
 		).toHaveText( '1' );
 
-		// Now the server knows a result.
+		// Now the server knows a result, which shows until the tests are done.
+		waiting = new Promise( ( resolve ) => ( finish = resolve ) );
 		await page.reload( { waitUntil: 'commit' } );
 		await expect( app ).toContainText( 'Last checked' );
+		finish();
 	} );
 
 	test( 'keeps the last results of Site Health without a connection', async () => {

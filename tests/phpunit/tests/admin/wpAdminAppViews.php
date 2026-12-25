@@ -92,16 +92,22 @@ class Tests_Admin_WpAdminAppViews extends WP_UnitTestCase {
 			'plugin'    => array( 'comments', 'reading_time' ),
 			'entry'     => null,
 			'persisted' => null,
+			'layouts'   => array(),
+			'has_form'  => false,
 		);
 		return wp_admin_app_get_view_layers(
 			$options['post_type'],
-			array( 'default_view' => $options['default'] ),
+			array(
+				'default_view'    => $options['default'],
+				'default_layouts' => $options['layouts'],
+			),
 			array(
 				'shown'  => $options['shown'],
 				'plugin' => $options['plugin'],
 			),
 			$options['entry'],
-			$options['persisted']
+			$options['persisted'],
+			$options['has_form']
 		);
 	}
 
@@ -269,6 +275,35 @@ class Tests_Admin_WpAdminAppViews extends WP_UnitTestCase {
 		$view = $get_view( array( 'type' => 'table' ) + $persisted );
 		$this->assertSame( array( 'date' ), $view['fields'] );
 		$this->assertFalse( $view['showMedia'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_view_layers
+	 * @covers ::wp_admin_app_resolve_view
+	 */
+	public function test_a_screen_only_opens_with_the_list_when_there_is_a_form_next_to_it() {
+		$get_view = fn( $has_form, $options ) => wp_admin_app_resolve_view(
+			$this->get_layers(
+				$options + array(
+					'layouts'  => array( 'list' => array( 'fields' => array( 'meta.isbn' ) ) ),
+					'has_form' => $has_form,
+				)
+			),
+			array()
+		);
+
+		$is_default = array( 'default' => array( 'type' => 'list' ) + self::DEFAULT_VIEW );
+		$view       = $get_view( true, $is_default );
+		$this->assertSame( array( 'list', array( 'meta.isbn' ) ), array( $view['type'], $view['fields'] ) );
+		$this->assertSame( 'table', $get_view( false, $is_default )['type'] );
+
+		// Someone chose the list, and then a plugin added a meta box. Without a page on the site, there is no preview.
+		$is_chosen = array(
+			'post_type' => 'nothing_public',
+			'persisted' => array( 'type' => 'list' ),
+		);
+		$this->assertSame( 'list', $get_view( true, $is_chosen )['type'] );
+		$this->assertSame( 'table', $get_view( false, $is_chosen )['type'] );
 	}
 
 	/**

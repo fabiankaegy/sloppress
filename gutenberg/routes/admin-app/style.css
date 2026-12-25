@@ -37,10 +37,15 @@ body.has-admin-app #wpbody-content {
 	padding-bottom: 0;
 }
 
-/* The menu of the screen has these. */
+/* The menu of the screen has these. Scripts of plugins change the footer in its `style` attribute. */
 body.has-admin-app #screen-meta-links,
 body.has-admin-app #wpfooter {
-	display: none;
+	display: none !important;
+}
+
+/* As an `inline-block`, which some plugins make of it, it is a few pixels too tall for the window. */
+body.has-admin-app #wpwrap #wpbody {
+	display: block;
 }
 
 /*
@@ -561,6 +566,16 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	text-align: center;
 }
 
+/* A message would cover the buttons. */
+:is(.admin-app__page, .admin-app__panel):has(.admin-app__panel-footer, .admin-app__drawer-place) ~ .admin-app__snackbars {
+	bottom: 88px;
+}
+
+/* The page is not as light as a panel, and the footer has the color of where it is. */
+.admin-app__panel.is-main > .admin-app__panel-footer {
+	background: var(--wpds-color-background-surface-neutral);
+}
+
 /* What is on its own at the start, such as a button to delete. */
 .admin-app__panel-footer > :first-child:not(:only-child) {
 	margin-inline-end: auto;
@@ -751,7 +766,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	margin-block-start: var(--wpds-dimension-gap-sm);
 }
 
-.admin-app :is(.notice, .updated, .error).is-dismissible {
+.admin-app :is(.notice, .updated, .error).is-dismissible:is(div) {
 	padding-inline-end: calc(2 * var(--wpds-dimension-padding-2xl));
 }
 

@@ -99,7 +99,7 @@ const getAllPagesText = ( items: Item[] ) =>
 		: undefined;
 
 /** The parts of the actions that change posts. The server has their names, and runs them. */
-const getActionParts = (): Record< string, ActionParts > => ( {
+export const getActionParts = (): Record< string, ActionParts > => ( {
 	'move-to-trash': {
 		icon: trash,
 		getRareQuestion: getTrashQuestion,
@@ -277,6 +277,7 @@ export function ActionForm< T >( {
  * @param options.onAsk       Shows a question that an action only sometimes has. The function runs the action.
  * @param options.onQuickEdit Opens the form to edit posts.
  * @param options.onHomepage  Opens the homepage settings.
+ * @param options.onEdit      Opens the form of a post, when there is one in the list. Quick edit is only for more then.
  * @return The actions for `DataViews`.
  */
 export function usePostActions( {
@@ -286,6 +287,7 @@ export function usePostActions( {
 	onAsk,
 	onQuickEdit,
 	onHomepage,
+	onEdit,
 }: {
 	screen: Screen;
 	items: Item[];
@@ -298,6 +300,7 @@ export function usePostActions( {
 	onAsk: ( question: Question, run: () => void ) => void;
 	onQuickEdit: ( items: Item[] ) => void;
 	onHomepage: ( items: Item[] ) => void;
+	onEdit?: ( item: Item ) => void;
 } ): Action< Item >[] {
 	// All rows render again with a new action, and most changes of a post do not change these.
 	const rowActionNames = Array.from(
@@ -320,11 +323,18 @@ export function usePostActions( {
 			if ( id === 'quick-edit' ) {
 				return {
 					...base,
-					label: ( items ) =>
-						items.length > 1 ? __( 'Bulk edit' ) : label,
+					label: ( items ) => {
+						if ( items.length > 1 ) {
+							return __( 'Bulk edit' );
+						}
+						return onEdit ? __( 'Edit' ) : label;
+					},
 					icon: drawerRight,
 					isPrimary: true,
-					callback: onQuickEdit,
+					callback: ( items ) =>
+						onEdit && items.length === 1
+							? onEdit( items[ 0 ] )
+							: onQuickEdit( items ),
 				};
 			}
 			if ( id === 'homepage-settings' ) {
@@ -432,5 +442,13 @@ export function usePostActions( {
 			...rowActions,
 			...bulkActions,
 		];
-	}, [ screen, rowActionNames, runAction, onAsk, onQuickEdit, onHomepage ] );
+	}, [
+		screen,
+		rowActionNames,
+		runAction,
+		onAsk,
+		onQuickEdit,
+		onHomepage,
+		onEdit,
+	] );
 }

@@ -30,7 +30,8 @@ function wp_admin_app_post_view_config( $data, $post_type = 'post' ) {
 	return $data->set(
 		array(
 			'default_view' => array(
-				'type'       => 'table',
+				// The form fits next to a list, and a post without content is only its form.
+				'type'       => wp_post_type_uses_form( $post_type ) ? 'list' : 'table',
 				'filters'    => array(),
 				'perPage'    => 20,
 				'sort'       => array(

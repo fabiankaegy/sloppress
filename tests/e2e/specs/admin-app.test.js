@@ -98,7 +98,7 @@ test.describe( 'Admin app', () => {
 			'app-types',
 			`add_action( 'init', function () {
 				register_post_type( 'app_story', array( 'labels' => array( 'name' => 'Stories', 'all_items' => 'All Stories' ), 'public' => true, 'show_in_rest' => true, 'supports' => array( 'title', 'editor', 'author' ) ) );
-				register_post_type( 'app_note', array( 'label' => 'Notes', 'public' => true, 'show_in_rest' => true, 'supports' => array( 'excerpt' ) ) );
+				register_post_type( 'app_note', array( 'label' => 'Notes', 'public' => true, 'show_in_rest' => true, 'supports' => array( 'editor', 'excerpt' ) ) );
 				register_post_type( 'app_ware', array( 'label' => 'Wares', 'public' => true, 'show_in_rest' => true ) );
 				register_post_status( 'app_pitch', array( 'label' => 'Pitch', 'protected' => true ) );
 				// The posts of an earlier run may still be there.

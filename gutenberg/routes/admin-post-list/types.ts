@@ -2,6 +2,8 @@ import type { Field, Form, SupportedLayouts, View } from '@wordpress/dataviews';
 import type { ScreenData } from '@wordpress/routes-admin-app';
 import type { ReactNode } from 'react';
 import type { ItemWords } from '../admin-screen/questions';
+import type { FieldModule } from '../admin-post-form/form-controls';
+import type { PostFormData } from '../admin-post-form/types';
 
 export type { View };
 
@@ -16,6 +18,8 @@ export interface ListSearch {
 	view?: string;
 	/** The ID of the post in the preview. */
 	post?: string;
+	/** The ID of the post whose form is open, or `new`. */
+	edit?: string;
 	/** What the posts have to use, such as `wp_block:12`. */
 	uses?: string;
 }
@@ -84,7 +88,7 @@ export type PostRecord = Record< string, any >;
 export interface Screen extends ScreenData {
 	postType: string;
 	labels: Record<
-		'views' | 'notFound' | 'notFoundInTrash' | 'search',
+		'views' | 'notFound' | 'notFoundInTrash' | 'search' | 'edit',
 		string
 	>;
 	/** What the posts are. */
@@ -110,6 +114,8 @@ export interface Screen extends ScreenData {
 	/** The bulk actions of plugins. */
 	bulkActions: { id: string; label: string }[];
 	bulkUrl: string;
+	/** Whether the list has a form for its posts, because they have no content to write. */
+	hasForm: boolean;
 }
 
 /** A post, as `wp_admin_app_get_posts()` returns it. */
@@ -156,6 +162,8 @@ export interface PostListData extends Pagination {
 	items: Post[];
 	/** The names of the terms in the filters of the view, by their ID. */
 	termNames: Record< string, string >;
+	/** The form of the post that is open. */
+	form: PostFormData | null;
 }
 
 /** A post in the list, with its cells. */
@@ -176,6 +184,8 @@ export type Item = Pick<
 	| 'editUrl'
 > & {
 	cells: Record< string, ReactNode >;
+	/** The name of the status, when the title has it because there is no column for it. */
+	statusLabel?: string;
 	/** Whether it is one of all posts that match, which only have what the actions of core need. */
 	isPartial?: boolean;
 };
@@ -206,6 +216,10 @@ export interface QuickEditData {
 		canCreate?: boolean;
 	} )[];
 	form: Form;
+	/** What plugins have for the fields in JavaScript. */
+	modules: FieldModule[];
+	/** Whether a field has a control that is only in the file of the form, such as the one for an image. */
+	needsControls: boolean;
 }
 
 export interface QuickEditResult extends ActionResult {

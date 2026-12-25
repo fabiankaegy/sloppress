@@ -474,7 +474,7 @@ The scripts of a screen run after it shows, in the order of its HTML, and then g
 
 Plugins extend the lists by name, as described under Extension points. A view that the URL of the classic list cannot express has its slug in the `view` argument. An action with the context `page-header` shows in the header of the screen, or in its menu when it is not primary. The fields and actions that a plugin renders with a script module load after the list. The hooks of the classic list also work, including to remove a column, a view or an action of core. A view that a plugin adds with a classic hook opens the list that is made from the classic table, because only the plugin knows what it shows.
 
-The layout "List" has a preview of the selected post next to it, which is a page of the site in a frame. A click on it opens the editor, also before the page in the frame is there. The selected post is in the `post` argument of the URL. The layout has its own columns, and those of the table come back with the table. The table is what a list opens with, also when the configuration of the post type says `list`, because that is for the site editor.
+The layout "List" has a preview of the selected post next to it, which is a page of the site in a frame. A click on it opens the editor, also before the page in the frame is there. The selected post is in the `post` argument of the URL. The layout has its own columns, and those of the table come back with the table. The table is what a list opens with, also when the configuration of the post type says `list`, because that is for the site editor. Posts without content have their form there, see below.
 
 Every post type that a plugin registers with a screen (`show_ui`) is in the app. Most lists are the one above, which has the records of the posts. The others are made from the table that WordPress prints, like the lists of the other screens, with the columns, the filters and the views of plugins:
 
@@ -566,7 +566,7 @@ All of them open and save without a page load. The app asks before unsaved chang
 - `useOptimisticList()` does this for the rows of a list, the number of items and the numbers in the tabs. A change of a list says what is the case after it, so it can run again on the answer of the server. It also moves the focus to the next row when the one with the focus leaves.
 - `inOrder()` sends the changes of all lists and widgets one after another, so that the last answer has all of them. A link that someone clicks in the meantime opens after them, also when it leads to another page, because the browser would stop the requests.
 - `requests.ts` sends requests to `admin-ajax.php` and the files of the screens, and says what went wrong: refused, offline, or a session that ended. `postAjaxJson()` is for actions that answer with JSON. It also knows which changes still wait for an answer.
-- `showMessage()` in `messages.ts` shows a message, which can have actions such as "Undo". It stays when another screen opens, because an answer can come after that. Undo works from there too. The success notices of WordPress become messages, with their link to undo. That is also so when the answer is another screen, such as the list after a post went to the trash, and when the editor loads that list as a page.
+- `showMessage()` in `messages.ts` shows a message, which can have actions such as "Undo". It stays when another screen opens, because an answer can come after that. Undo works from there too. The success notices of WordPress become messages, with their link to undo. That is also so when the answer is another screen, such as the list after a post went to the trash, and when the editor loads that list as a page. A message with a `topic` replaces the last one about the same, so that a form does not show a problem next to the save that solved it.
 
 After a change, all screens that were open before are old. A list shows at once and gets the new version. A screen with scripts of plugins waits for it, because these scripts must only run once.
 
@@ -1055,13 +1055,17 @@ Each entry has the intent, the files, and the tests that prove it works.
 - The default export of a script module for fields can be a function. It gets each field, so a plugin can add controls by name in the same way.
 - An image, a file and a relation are stored as IDs, and a link as an address or an object. `richText` has bold, italic and links only. Longer content belongs in blocks.
 
-**PHP:** `class-wp-entity-fields-registry.php` adds the module to a field that names one of its controls.
+**In the admin app:** The values are in the data of the screen, also what is not in them, such as the name of a page whose ID is stored. `wp_admin_app_prepare_form_fields()` looks those up. What needs the media library or the editor, which are large, loads when someone uses such a control, and continues where they are. Until then, `pending.tsx` looks the same. `useFormFields()` does all of that for a screen, and also loads the script modules that plugins have for their fields.
 
-**JavaScript:** `dataviews/src/record-form/`, `group.tsx` and `repeater.tsx` in `dataviews/src/components/dataform-controls/`, `dataviews/src/field-types/utils/`, `dataviews/src/hooks/use-form-validity.ts`, `core-fields/src/controls/` and `lazy-editor/src/hooks/use-field-controls.ts`. `richText` is the control of the notes in the editor, with a toolbar.
+**PHP:** `class-wp-entity-fields-registry.php` adds the module to a field that names one of its controls. `src/wp-admin/includes/admin-app-form.php` is for the admin app.
+
+**JavaScript:** `dataviews/src/record-form/`, `group.tsx` and `repeater.tsx` in `dataviews/src/components/dataform-controls/`, `dataviews/src/field-types/utils/`, `dataviews/src/hooks/use-form-validity.ts`, `core-fields/src/controls/` and `lazy-editor/src/hooks/use-field-controls.ts`, and `gutenberg/routes/admin-post-form/form-controls.tsx`. `richText` is the control of the notes in the editor, with a toolbar.
+
+`useFocusOnMount()` in `compose` skips controls that are not visible, because a row of a `repeater` can be closed.
 
 **When syncing:** If DataForm gets a control for a list or an object, or a rule for the visibility of a field that is data, use it and delete the one here.
 
-**Tests:** `dataviews/src/record-form/test/`, `core-fields/src/controls/test/`, `editor/src/dataviews/fields-loader/test/` and `tests/phpunit/tests/entity-fields/Entity_Fields_WpEntityFieldsRegistry_Test.php`.
+**Tests:** `dataviews/src/record-form/test/`, `core-fields/src/controls/test/`, `editor/src/dataviews/fields-loader/test/`, `tests/phpunit/tests/entity-fields/Entity_Fields_WpEntityFieldsRegistry_Test.php`, `tests/phpunit/tests/admin/wpAdminAppForm.php`, and `tests/e2e/specs/admin-app-fields.test.js`.
 
 ### Edit fields where the template shows them
 
@@ -1100,6 +1104,112 @@ A field of a post can be shown and edited without a custom block. A core block i
 **When syncing:** If upstream gives this source an argument for objects or images, use theirs, and keep reading `property` for content that has it. A new control for a field needs its parts in `_wp_get_meta_parts()` and `_wp_get_meta_detail()`, and in `getDetail()` in `meta-parts.ts`.
 
 **Tests:** `tests/phpunit/tests/block-bindings/postMetaParts.php`, `editor/src/bindings/test/meta-parts.jsdom.test.ts` and `tests/e2e/specs/field-parts.test.js`. Upstream's `block-bindings/post-meta.spec.js` expects that the menu has no lists and objects, which is different here.
+
+### Edit posts without content in a form
+
+A post type without `editor` support has no content to write, only fields. Its posts are edited in a form at the usual `post.php` and `post-new.php` addresses, and not in the classic screen. Registering the meta is enough to get the form.
+
+- Registered meta with `show_in_rest` and a `label` becomes the field `meta.<name>`. Its REST API schema decides the control and the validation. The label is the opt-in, so meta that a block or plugin edits stays out. This is for every post type with `custom-fields` support, so a plugin can put the fields into other forms too.
+- The form is the `form` of the view configuration. Entries with the `card` layout are the main column, and all others are the settings next to it. Meta that a plugin has not placed goes into a last card, "Details".
+- Nothing that a plugin adds to the classic screen may get lost. Its meta boxes, and what it prints on the hooks of that screen, are below the fields and the settings, in the order of the classic screen. They can be moved, closed and hidden as before. The `use_post_form` filter opens the classic screen for a post type.
+- Plugins also have callbacks for post types that are not theirs, which print nothing, hidden inputs or an empty element. So what the callbacks print decides whether there is something to show.
+- The markup of a box belongs to its plugin, and React only adds it. After a save, the answer also has the names of what plugins have set, such as a default category (`knownItems`). The fields and the boxes are in one form with the names of the classic one, `#post` in `#poststuff`, because scripts and styles look for these. The fields are saved first, and then the boxes with the request to `post.php` that the block editor sends too. When a plugin refuses it, a message says that the fields are saved and the boxes are not.
+- With boxes, a save is for plugins the same as on the classic screen. The buttons are `#publish` and `#save-post`, and send the form, so that a plugin can stop its `submit` event, for example to check required fields first. After a save, the boxes show what the server has, without a new page: `refresh-boxes.ts` updates the values, texts and attributes that the server changed. The page only loads again when it can not show what the server has: other inputs, such as rows that have an ID by now, because the next save would add them twice, another structure, or a new value for an input that a script has written in its own format, such as a time. It also does when a plugin has stopped a save on this page, because many only check their fields once for each page. One save makes one revision: when saving the fields made none, the boxes are saved without `meta-box-loader`, because plugins can write their values into the last revision then. The form also has the title and the slug in the inputs of the classic screen, which plugins read and write.
+- A plugin can put a button next to `#title`, as on the classic screen, for example to generate a code. It shows below the title, and what it writes into `#title` is in the form after the click.
+- When a plugin removed or replaced the box with the publish button (`submitdiv`), it has its own way to save. The form then has no buttons of its own, and no fields for what that box has: the status, the date, the password and sticky posts. The button of the plugin saves the fields first, and then the boxes, with its name and value, and what the plugin says shows as the message. The save shortcut clicks it. Such a post type has no form next to its list.
+- The boxes get the post with escaped texts, as on the classic screen (`get_post()` with `edit`), because plugins print them as they are, or decode them. A new post has what `default_title`, `default_content` and `default_excerpt` return, and the first save stores it.
+- The form never leads to the classic screen on its own. That screen is there without JavaScript, when the form fails, with `admin_screen=classic`, and for a post type with the `use_post_form` filter.
+- A plugin can print a field that the post type does not support, such as `excerpt`. It is saved with the boxes.
+- An error in a box, or an element that it does not close, stays in the box.
+- There is no code for one plugin. A script that checks a box stops `submit`, as on the classic screen. Many then scroll the window, which does nothing here, so `show-problem.ts` brings the first new notice into view, or else the first field that is marked as invalid, and moves the focus there.
+- The notices of plugins are after a `.wp-header-end`, as on the classic screen, because plugins can hide the ones that `common.js` does not move there.
+- A taxonomy with its own `meta_box_cb` has that box and no field.
+- A draft can be saved while required fields are empty. Publishing and submitting for review need them.
+- A number that nobody entered is empty, and not 0. For that, meta with a label is `null` in the `edit` context when nothing is stored and it has no default. Numbers show without thousands separators, because many are a year or an ID.
+- Meta that the user cannot edit is read-only, from the link `https://api.w.org/action-edit-meta`.
+- The buttons are in a bar below the fields and not in the header, because with the keyboard they have to come after the fields. The page and the list have the same bar.
+- It looks like the other forms of the admin: each card is a section with its heading at the start, and what is about the post itself, such as its status, is at the end. The boxes of plugins are sections too, and one with controls in its heading has all of the width. The title belongs to the first section, with the fields that no plugin has put into another one (`_wp_admin_app_get_form_sections()`). A form with only one section has no heading (`withoutOnlyHeading()`). The footer is the one of `AdminScreen` and `AdminPanel`. The editor keeps the cards.
+
+**In the admin app:** The form is a screen of the app, so its values are in the page as JSON, and the markup of the boxes next to it, so that their scripts run. PHP reads and saves the values with the REST API, and the browser needs neither `core-data` nor the editor. The form and its controls are a file of their own (`gutenberg/packages/admin-app-post-form/`), which only the screen of a post and a list with a form load, and quick edit when a field needs one of its controls. A save shows at once. When the server refuses it, the values are back in the form with the messages at their fields. The REST API can save a part of the values before it refuses meta, so the answer always has what is stored. The post is locked while its form is open, and who takes over gets the current values. Quick edit uses the same fields and layout.
+
+`post-new.php` opens with a page load, because WordPress creates a draft for every request, and the app loads links before someone clicks them.
+
+**PHP:** `src/wp-includes/post-form.php` has the fields and the form, and `view-config.php` calls it in two lines. `src/wp-admin/includes/admin-app-post-form.php` has the screen, saving and the lock, and `admin-app-post-boxes.php` the boxes. In `class-wp-rest-meta-fields.php`, `null` is accepted for a field without a stored value.
+
+**JavaScript:** `gutenberg/routes/admin-post-form/`. `usePostForm()` has the form, its buttons and its state, without a place on the screen. `usePostBoxes()` has the boxes, and `RecordForm` places for them. `classic-values.tsx` has the inputs of the classic screen. `functions.ts` has the calls to PHP. `AdminScreen` has the property `header`, for breadcrumbs, badges and buttons of its own. In DataViews, `compact` also works for the `date` control. A `Breadcrumb` of `@wordpress/ui` shows its first items again when there is space.
+
+**When syncing:** If core adds a meta box or a callback to the classic screen, add it to the lists in `_wp_get_replaced_post_boxes()` and `_wp_get_plugin_output()`. Otherwise the form of every post type has that box, and no list has a form next to it.
+
+**Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/admin/wpAdminAppPostForm.php` and `wpAdminAppPostBoxes.php` next to it, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/admin-app-post-form.test.js`, `tests/e2e/specs/admin-app-post-boxes.test.js` with the example plugin `tests/e2e/assets/post-boxes.php`, `tests/e2e/specs/admin-app-post-own-buttons.test.js` with `tests/e2e/assets/repairs.php`, `tests/e2e/specs/admin-app-post-rows.test.js`, which does the same on the classic screen and in the form, and compares the rows in the database (its plugin `tests/e2e/assets/wares.php` does what is difficult about large plugins, so add to it what a plugin needs), `gutenberg/routes/admin-post-form/test/`, and `dataviews/src/components/dataform-controls/test/date.jsdom.test.tsx`.
+
+### Edit posts with the classic editor in a form
+
+**Intent:** A post that has content, but not the block editor, gets the same form: a product of WooCommerce, or posts and pages on a site that turns the block editor off. The content is in the real classic editor, so everything that plugins add to it works.
+
+- It is also for post types that are not in the REST API, see below, and for posts and pages when a plugin turns the block editor off. When a user can choose the editor, `use_block_editor_for_post` decides for each post.
+- The page that shows the latest posts has no content and a notice, as on the classic screen.
+- People can write the name of a new category or tag in the control for terms, with `canCreate` in its configuration. It is created right away, as in the classic box, and always at the top level.
+- The editor is printed by `wp_editor()`, in the section with the title, between `edit_form_after_title` and `edit_form_after_editor`. Its scripts only load when there is content.
+- The content is saved with the fields, and not with the boxes after them. Otherwise, a post would be published without its content for a moment, and plugins send emails then.
+- Content that nobody changed is not sent. The editor cleans up what it shows, and the browser changes the line breaks, so that would change content that is made of blocks.
+- A field is not in the form when a plugin removed its box of the classic screen, or has its own.
+- "Preview" saves a draft, and makes an autosave of a post that visitors see, with the fields and the boxes. Every form has it. The script of the classic screen makes autosaves of the title, the content and the excerpt, and has a backup in the browser.
+- A new post tells plugins that it has no terms, like the classic screen does. A plugin can set a default category then.
+- When a plugin adds something inside of a box of core, such as a setting below the featured image, the whole box is there and not its fields. So the plugin has everything that it expects around it.
+- Custom fields and trackbacks are boxes that someone has to turn on in the screen options, as for posts on the classic screen. A key that has a field is only in the form, because the old value in the box would win. While the box is hidden, a new key in it needs no new page.
+- What a plugin says with `post_updated_messages` is the message after a save, also without content. Its links are buttons.
+- The revisions and the comments have links to their screens. The comments of a post have no box, because their screen can do more.
+
+**PHP:** `wp_use_post_form()`, `wp_admin_app_preview_post_form()` and `_wp_set_no_terms()` in `src/wp-admin/includes/admin-app-post-form.php`, `_wp_get_content_editor()`, `_wp_is_post_box_extended()` and `_wp_get_fields_of_plugin_boxes()` in `admin-app-post-boxes.php` next to it, and `_wp_add_content_card()` in `src/wp-includes/post-form.php`. In `class-wp-rest-posts-controller.php`, a sticky post can get a password when the same request makes it not sticky, as on the classic screen.
+
+**JavaScript:** `content-control.tsx`, `count-link.tsx`, `plugin-message.ts` and `getChangedContent()` in `use-post-boxes.tsx`, in `gutenberg/routes/admin-post-form/`. `useNewTerm()` in `core-fields/src/controls/relation.tsx`.
+
+**When syncing:** If core adds something to `edit-form-advanced.php` around the content, look whether `wp_admin_app_add_post_boxes()` needs it. A new hook inside of a box of core belongs in `_wp_is_post_box_extended()`. The button for the preview must not have the ID `post-preview`, because `post.js` would send the form and save the post.
+
+**Tests:** `tests/e2e/specs/admin-app-post-content.test.js`, `tests/e2e/specs/admin-app-post-classic.test.js` with the example plugin `tests/e2e/assets/tickets.php`, `tests/phpunit/tests/admin/wpAdminAppPostContent.php`, and `gutenberg/routes/admin-post-form/test/`.
+
+### Edit posts that are not in the REST API in a form
+
+**Intent:** Many plugins register a post type without `show_in_rest`. Its posts get the same form as all others, and nothing about them gets public.
+
+- There is one way to save. The form uses the posts controller of the REST API, in a server object of its own that only this request has. A post type with a REST controller that is not for posts gets it too. The routes that everybody can request do not change. The checks are the ones of the API, and match those of the classic screen: a test saves with both, for each role, and compares the rows.
+- Plugins get the hooks of a save, as always, and the ones of the REST API too, such as `rest_prepare_{$post_type}`.
+- A taxonomy without `show_in_rest` has a field as well. The terms are saved together with the post by the callback of the classic meta box, so `save_post` has them, and when the API refuses the post, they are not saved either. People choose from a list, or write new names, as in the box that the taxonomy would have.
+- Drafts, previews, autosaves and revisions work.
+- Only people who can publish have the field for a password. The REST API does not check that, but the classic screens do.
+- The list of these posts is still made from the classic table, so it has no form next to it.
+- In every form, the control for terms searches in their names, and people can type them.
+
+**PHP:** `src/wp-admin/includes/admin-app-private-posts.php`. The fields of core are registered for each post type with a screen, in `gutenberg/packages/core-fields/src/index.php`. The REST endpoints for fields and views refuse post types that are not in the API.
+
+**JavaScript:** `getPostField()` in `gutenberg/routes/admin-post-form/fields.ts` has the names of the terms.
+
+**When syncing:** If `WP_REST_Posts_Controller` gets another check for `show_in_rest`, look whether the subclass in `_wp_admin_app_get_private_server()` needs it.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppPrivatePosts.php`, `tests/e2e/specs/admin-app-private-posts.test.js`, and `fields.jsdom.test.ts` in `gutenberg/routes/admin-post-form/test/`.
+
+### Edit posts without content next to their list
+
+**Intent:** Someone who edits many posts that are only fields, such as books, does not leave the list. The list is on the left and the form of the selected post on the right. The table is still there for comparing and for changing several at once, and opens the same form in a drawer.
+
+- It is the default for every post type whose posts are edited in a form. A plugin changes that with `default_view` in its view configuration, and the fields in the list with `default_layouts`. Without that, the list has up to two fields: a number says little without its label, so only text and dates.
+- When plugins add something to the form of a post type, such as a meta box, its list stays a table. Their scripts are for one post, so the form is only on a page. The list runs `load-post.php` to find that out, and takes back everything it added.
+- The open post is `edit` in the address of the list. It opens without a new step in the history, because someone who goes back wants to leave the list and not see every post again.
+- Moving to another post only loads its form. It loads when the pointer or the arrow keys rest on it. The form before it stays until then.
+- Unsaved changes stay when the list shows other posts, because of a search for example. Opening another post asks first. When a save is not finished, the next form waits for it, because the server can refuse it.
+- A save shows in the list at once, and goes away when the server refuses it.
+- The post is only locked from when someone starts to work in the form, because the list shows many of them only to look at. The form then gets the current values.
+- The tabs stay, unlike in the list with a preview, because this is the first layout and people need a way to the trash.
+- Several posts change at once in the table. Bulk edit has the fields that they can have in common: choices, such as a format, and terms.
+
+**How it works:** The data of the list has the form of the post that is open. The functions `posts/get-form`, `posts/create-form` and `posts/save-form` have the others, and check what the user can do with the post. In a list, the answer to a save has the new list. On the page of a post, it only has the post, because the form keeps what someone does in the meantime. `useListAndDetail()` has the keyboard and the focus, and knows nothing about posts, so other lists can use it. `usePostDetail()` decides which post is open. The panels are those of the admin design.
+
+- **PHP:** `wp_admin_app_get_post_list_form()` and `wp_admin_app_create_post_form()` in `src/wp-admin/includes/admin-app-post-form.php`. `wp_admin_app_get_list_layout()` and `wp_admin_app_get_meta_texts()` in `admin-app.php`.
+- **JavaScript:** `use-list-and-detail.ts` and `use-post-detail.tsx` in `gutenberg/routes/admin-post-list/`, and `post-pane.tsx` and `list-drawer.tsx` in `gutenberg/routes/admin-post-form/`. `useBundle()` and `Bundle` in `gutenberg/routes/admin-app/use-bundle.ts` load the file of the form, so other lists do not have it.
+
+**When syncing:** `useListAndDetail()` finds the rows by the roles and class names of the list layout of `DataViews`. The drawer is outside of the layer that `@wordpress/ui` uses for overlays, because that layer is above the media library and the dialogs of `@wordpress/components`. Popovers have a slot in it, because Base UI hides everything outside of a drawer from screen readers.
+
+**Tests:** `tests/e2e/specs/admin-app-list-and-form.test.js`, `tests/phpunit/tests/admin/wpAdminAppPostForm.php` and `wpAdminAppViews.php` next to it.
 
 ### Switch between the fields and the page
 

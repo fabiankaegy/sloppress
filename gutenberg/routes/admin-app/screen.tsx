@@ -5,11 +5,16 @@ import { Button, ButtonLink, Link } from '@wordpress/ui';
 import type {
 	ComponentProps,
 	CSSProperties,
+	MouseEvent,
 	ReactElement,
 	ReactNode,
 	SVGProps,
 } from 'react';
-import { AdminPage, type AdminNavigationConfig } from './admin-page';
+import {
+	AdminPage,
+	type AdminNavigationConfig,
+	type AdminPageProps,
+} from './admin-page';
 import {
 	FrameIconButton,
 	getButtonProps,
@@ -78,13 +83,14 @@ export interface HeaderAction {
 	/** For a button that turns something on and off. It only shows its icon. */
 	isPressed?: boolean;
 	disabled?: boolean;
-	onClick: () => void;
+	/** Where it leads, for a button that also works in another tab. */
+	href?: string;
+	onClick: ( event?: MouseEvent ) => void;
 }
 
 /** What a button of the header does, no matter where it comes from. */
 interface HeaderButton extends Omit< HeaderAction, 'onClick' > {
-	href?: string;
-	onClick?: () => void;
+	onClick?: HeaderAction[ 'onClick' ];
 }
 
 /** The class of the buttons that are in the menu on a phone. */
@@ -331,7 +337,7 @@ function HeaderControl( {
 		),
 	} as const;
 	return href ? (
-		<ButtonLink { ...props } href={ href } />
+		<ButtonLink { ...props } href={ href } onClick={ onClick } />
 	) : (
 		<Button { ...props } disabled={ disabled } onClick={ onClick } />
 	);
@@ -343,6 +349,7 @@ function HeaderControl( {
  * @param props
  * @param props.admin      What `useAdminScreen()` returned.
  * @param props.title      The title, when it is more than the text of the screen.
+ * @param props.header     What to show in the header instead of the title and its button.
  * @param props.navigation The tabs below the title. The first one always shows.
  * @param props.actions    More actions for the header.
  * @param props.menu       A menu for the header, next to the one with what is less important.
@@ -363,6 +370,7 @@ export function AdminScreen( {
 		removeMessage,
 	},
 	title,
+	header,
 	navigation,
 	actions = [],
 	menu,
@@ -375,6 +383,7 @@ export function AdminScreen( {
 }: {
 	admin: AdminScreenState;
 	title?: ReactNode;
+	header?: Pick< AdminPageProps, 'breadcrumbs' | 'badges' >;
 	navigation?: Omit< AdminNavigationConfig, 'items' > & {
 		items: HeaderLink[];
 	};
@@ -471,17 +480,23 @@ export function AdminScreen( {
 				) }
 				<AdminPage
 					className={ `admin-app__page admin-app__panel is-main is-${ width } is-open` }
-					title={ title ?? data.title }
+					title={
+						header?.breadcrumbs
+							? undefined
+							: ( title ?? data.title )
+					}
 					ariaLabel={ data.title }
+					breadcrumbs={ header?.breadcrumbs }
 					badges={
-						count && (
+						header?.badges ??
+						( count && (
 							<span
 								className="admin-app__count"
 								aria-live="polite"
 							>
 								{ count }
 							</span>
-						)
+						) )
 					}
 					subTitle={
 						data.description && (

@@ -14,7 +14,8 @@
  *
  * @param string $post_type The post type.
  * @param int[]  $ids       The IDs of the posts. With more than one, it is a bulk edit.
- * @return array|WP_Error The `ids`, `title`, `item`, `fields` and `form`. An error when the user can not edit the posts.
+ * @return array|WP_Error The `ids`, `title`, `item`, `fields`, `form` and `modules`, and whether it
+ *                        `needsControls` that are not in DataForm. An error when the user can not edit the posts.
  */
 function wp_admin_app_get_quick_edit( $post_type, $ids ) {
 	$ids = wp_parse_id_list( $ids );
@@ -48,20 +49,38 @@ function wp_admin_app_get_quick_edit( $post_type, $ids ) {
 			unset( $field['terms'] );
 		}
 		if ( $is_bulk ) {
-			$field['placeholder'] = html_entity_decode( __( '&mdash; No Change &mdash;' ), ENT_QUOTES, 'UTF-8' );
+			$field['placeholder']         = html_entity_decode( __( '&mdash; No Change &mdash;' ), ENT_QUOTES, 'UTF-8' );
+			$field['isValid']['required'] = false;
+			if ( str_starts_with( $field['id'], 'meta.' ) && ! empty( $field['elements'] ) ) {
+				// An empty value is no change, so it can not be a choice.
+				$field['elements'] = array_merge(
+					array(
+						array(
+							'value' => '',
+							'label' => $field['placeholder'],
+						),
+					),
+					array_values( array_filter( $field['elements'], static fn( $element ) => '' !== $element['value'] ) )
+				);
+			}
 		}
 	}
 	unset( $field );
+	$modules = wp_admin_app_get_form_modules( $post_type, array_keys( $fields ) );
+	$large   = wp_list_filter( wp_get_registered_entity_field_modules( 'postType', $post_type ), array( 'id' => WP_Entity_Fields_Registry::CONTROLS_MODULE ) );
+	$large   = array_merge( array(), ...array_column( $large, 'fields' ) );
 	return array(
-		'ids'    => $ids,
-		'item'   => $item,
-		'fields' => array_values( $fields ),
-		'form'   => array(
+		'ids'           => $ids,
+		'item'          => $item,
+		'fields'        => wp_admin_app_prepare_form_fields( array_values( $fields ), $item ),
+		'modules'       => $modules,
+		'needsControls' => (bool) array_merge( $modules, array_intersect( $large, array_keys( $fields ) ) ),
+		'form'          => array(
 			'layout' => array(
 				'type'                   => 'panel',
 				'showPlaceholderIfEmpty' => $is_bulk,
 			),
-			'fields' => wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ),
+			'fields' => wp_admin_app_flatten_form_cards( wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) ),
 		),
 	);
 }
@@ -79,8 +98,8 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 	$fields = array();
 	foreach ( wp_get_registered_entity_fields( 'postType', $post_type ) as $field ) {
 		// These need the editor, or only show a value.
-		if ( empty( $field['readOnly'] ) && ! str_starts_with( $field['id'], 'meta.' ) && ! in_array( $field['id'], array( 'featured_media', 'notesCount', 'discussion', 'post-content-info', 'scheduled_date' ), true ) ) {
-			$fields[ $field['id'] ] = array_intersect_key( $field, array_flip( array( 'id', 'label', 'description', 'type', 'placeholder', 'elements', 'Edit', 'isValid' ) ) );
+		if ( empty( $field['readOnly'] ) && ! in_array( $field['id'], array( 'featured_media', 'notesCount', 'discussion', 'post-content-info', 'scheduled_date' ), true ) ) {
+			$fields[ $field['id'] ] = array_intersect_key( $field, array_flip( array( 'id', 'label', 'description', 'type', 'placeholder', 'elements', 'format', 'Edit', 'isValid', 'visibleWhen' ) ) );
 		}
 	}
 
@@ -99,7 +118,10 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 			)
 		);
 	}
-	if ( isset( $fields['password'] ) ) {
+	if ( ! current_user_can( $type->cap->publish_posts ) ) {
+		// They can not protect a post on the classic screens either.
+		unset( $fields['password'] );
+	} elseif ( isset( $fields['password'] ) ) {
 		$fields['password']['visibleWhen'] = array(
 			'field'    => 'status',
 			'operator' => 'isNot',
@@ -204,7 +226,7 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 			}
 		}
 
-		$id    = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+		$id    = wp_admin_app_get_taxonomy_field_id( $taxonomy );
 		$field = array(
 			'id'          => $id,
 			'label'       => $taxonomy->labels->name,
@@ -232,20 +254,33 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 }
 
 /**
+ * Returns the name that the REST API has for the terms of a post.
+ *
+ * @param WP_Taxonomy $taxonomy The taxonomy.
+ * @return string The name.
+ */
+function wp_admin_app_get_taxonomy_field_id( $taxonomy ) {
+	return $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+}
+
+/**
  * Returns the layout of quick edit: the one of the post type, without the fields
  * that quick edit does not have, and with those of the classic quick edit.
  *
- * @param string  $post_type The post type.
- * @param array[] $fields    The fields, by ID.
- * @param bool    $is_bulk   Whether the edit is for several posts.
+ * @param string     $post_type   The post type.
+ * @param array[]    $fields      The fields, by ID.
+ * @param bool       $is_bulk     Whether the edit is for several posts.
+ * @param array|null $form_fields Optional. The entries of the form. Default null, for those of the post type.
  * @return array The fields of the form.
  */
-function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) {
+function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk, $form_fields = null ) {
 	if ( $is_bulk ) {
 		$fields = array_filter(
 			$fields,
 			static function ( $field ) {
-				return isset( $field['searchPath'] ) || in_array( $field['id'], array( 'status', 'author', 'comment_status', 'ping_status', 'format', 'template', 'parent' ), true );
+				return isset( $field['searchPath'] ) || in_array( $field['id'], array( 'status', 'author', 'comment_status', 'ping_status', 'format', 'template', 'parent' ), true )
+					// What several posts can have in common is a choice. A title or an ISBN is not.
+					|| str_starts_with( $field['id'], 'meta.' ) && ! empty( $field['elements'] ) && 'array' !== ( $field['type'] ?? '' );
 			}
 		);
 	}
@@ -268,7 +303,8 @@ function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) {
 					$child                      = $field['children'][0];
 					$field['layout']['summary'] = is_array( $child ) ? $child['id'] : $child;
 				}
-			} elseif ( ! isset( $fields[ $id ] ) ) {
+			} elseif ( ! isset( $fields[ $id ] ) || $is_bulk && str_starts_with( $id, 'meta.' ) ) {
+				// In a bulk edit, each of them gets a row at the end.
 				continue;
 			} elseif ( is_array( $field ) ) {
 				unset( $field['layout']['summary'] );
@@ -279,22 +315,46 @@ function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) {
 		return $result;
 	};
 
-	$layout = $filter( wp_get_entity_view_config( 'postType', $post_type )['form']['fields'] ?? array() );
+	$layout = $filter( $form_fields ?? wp_get_entity_view_config( 'postType', $post_type )['form']['fields'] ?? array() );
 	$rest   = array_diff_key( $fields, $shown );
 	if ( isset( $rest['title'] ) ) {
-		array_unshift(
-			$layout,
-			array(
-				'id'     => 'title',
-				'layout' => array(
-					'type'          => 'regular',
-					'labelPosition' => 'top',
-				),
-			)
-		);
+		array_unshift( $layout, wp_admin_app_get_title_layout() );
 		unset( $rest['title'] );
 	}
 	return array_merge( $layout, array_keys( $rest ) );
+}
+
+/**
+ * Returns the layout of the title in a form with rows.
+ *
+ * @return array The entry of the form.
+ */
+function wp_admin_app_get_title_layout() {
+	return array(
+		'id'     => 'title',
+		'layout' => array(
+			'type'          => 'regular',
+			'labelPosition' => 'top',
+		),
+	);
+}
+
+/**
+ * Replaces the cards of a form with the fields in them. The cards are for a page, and
+ * quick edit has a row for each field.
+ *
+ * @param array $layout The fields of the form.
+ * @return array The fields without cards.
+ */
+function wp_admin_app_flatten_form_cards( $layout ) {
+	$rows = array();
+	foreach ( $layout as $field ) {
+		$is_card = is_array( $field ) && 'card' === ( $field['layout']['type'] ?? '' );
+		foreach ( $is_card ? $field['children'] : array( $field ) as $row ) {
+			$rows[] = 'title' === $row ? wp_admin_app_get_title_layout() : $row;
+		}
+	}
+	return $rows;
 }
 
 /**
@@ -346,10 +406,14 @@ function wp_admin_app_save_quick_edit( $post_type, $ids, $changes ) {
 	);
 	$changes = is_array( $changes ) ? $changes : array();
 	$ids     = wp_parse_id_list( $ids );
+	if ( count( $ids ) > 1 && is_array( $changes['meta'] ?? null ) ) {
+		// Someone chose "No Change" again.
+		$changes['meta'] = array_filter( $changes['meta'], static fn( $value ) => null !== $value && '' !== $value );
+	}
 
 	$term_changes = array();
 	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
-		$name = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+		$name = wp_admin_app_get_taxonomy_field_id( $taxonomy );
 		if ( ! $taxonomy->show_in_rest || ! is_array( $changes[ $name ] ?? null ) ) {
 			continue;
 		}

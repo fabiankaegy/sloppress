@@ -16,22 +16,22 @@ import { ContentScreen } from './content-screen';
 import { ErrorScreen, type AdminError } from './error-screen';
 import type { Screen } from './types';
 
-function LazyBundle( {
-	bundle,
+function ScreenBundle( {
+	name,
 	props,
 }: {
-	bundle: string;
+	name: string;
 	props: Record< string, any >;
 } ) {
 	const ScreenComponent = useSyncExternalStore( subscribeBundles, () =>
-		getRegisteredBundle( bundle )
+		getRegisteredBundle( name )
 	);
 	const [ error, setError ] = useState< Error >();
 	useEffect( () => {
 		if ( ! ScreenComponent ) {
-			loadBundle( bundle ).catch( setError );
+			loadBundle( name ).catch( setError );
 		}
-	}, [ bundle, ScreenComponent ] );
+	}, [ name, ScreenComponent ] );
 	if ( ! ScreenComponent ) {
 		if ( error && props.screen.classicUrl ) {
 			// `ClassicFallback` opens the classic screen.
@@ -65,17 +65,26 @@ function LazyBundle( {
  * live in split bundles loaded on demand or in idle time.
  */
 export function AdminApp() {
-	const { screen: data, page, posts, error } = useLocation().data;
+	const { screen: data, page, posts, post, error } = useLocation().data;
 	if ( error ) {
 		return <ErrorScreen screen={ data } error={ error as AdminError } />;
 	}
 	if ( posts ) {
 		const list = data as any;
 		return (
-			<LazyBundle
+			<ScreenBundle
 				key={ `posts-${ list.postType }` }
-				bundle="posts"
+				name="posts"
 				props={ { screen: list, posts } }
+			/>
+		);
+	}
+	if ( post ) {
+		return (
+			<ScreenBundle
+				key={ `post-${ post }` }
+				name="post-form"
+				props={ { screen: data } }
 			/>
 		);
 	}
@@ -91,18 +100,18 @@ export function AdminApp() {
 		screen.media
 	) {
 		return (
-			<LazyBundle
+			<ScreenBundle
 				key={ `more-${ screen.file }-${ page ?? '' }` }
-				bundle={ page ? getPageBundle( page ) : 'more' }
+				name={ page ? getPageBundle( page ) : 'more' }
 				props={ { screen, page } }
 			/>
 		);
 	}
 	if ( screen.list ) {
 		return (
-			<LazyBundle
+			<ScreenBundle
 				key={ `${ screen.file } ${ screen.list.args.taxonomy } ${ screen.list.args.id }` }
-				bundle="list"
+				name="list"
 				props={ { screen, list: screen.list } }
 			/>
 		);
