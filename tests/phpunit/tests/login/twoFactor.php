@@ -304,6 +304,80 @@ class Tests_Login_TwoFactor extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_turning_it_on_needs_the_password_or_a_code_by_email() {
+		require_once ABSPATH . 'wp-admin/includes/admin.php';
+		$mails = array();
+		add_filter(
+			'pre_wp_mail',
+			static function ( $sent, $mail ) use ( &$mails ) {
+				$mails[] = $mail['message'];
+				return true;
+			},
+			20,
+			2
+		);
+		$set_up = static function () {
+			$secret = WP_Two_Factor::start_app( self::$user )['secret'];
+			return wp_admin_app_confirm_two_factor_app( WP_Two_Factor::get_code( $secret, intdiv( time(), 30 ) ) );
+		};
+
+		$this->log_in();
+		$this->assertWPError( $set_up() );
+		$this->assertWPError( wp_admin_app_confirm_two_factor( 'wrong' ) );
+		$this->assertWPError( wp_admin_app_confirm_two_factor( '', 'email' ) );
+		$this->assertWPError( wp_admin_app_confirm_two_factor( '000000', 'email' ), 'There is no code.' );
+		$this->assertWPError( $set_up() );
+		$this->assertTrue( wp_admin_app_confirm_two_factor( 'password' ) );
+		$this->assertIsArray( $set_up() );
+		WP_Two_Factor::turn_off( self::$user );
+
+		// By email, in another session.
+		$this->log_in();
+		$this->assertWPError( $set_up() );
+		$mails = array();
+		$this->assertTrue( _wp_send_identity_code() );
+		preg_match( '/^\d{6}$/m', $mails[0], $code );
+		$first = $_COOKIE[ LOGGED_IN_COOKIE ];
+		$this->log_in();
+		$this->assertWPError( wp_admin_app_confirm_two_factor( $code[0], 'email' ), 'It belongs to one session.' );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = $first;
+		$this->assertTrue( wp_admin_app_confirm_two_factor( $code[0], 'email' ) );
+		$this->assertWPError( wp_admin_app_confirm_two_factor( $code[0], 'email' ), 'It works once.' );
+		$this->assertIsArray( $set_up() );
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+	}
+
+	public function test_recovery_codes_are_too_long_to_find_them() {
+		list( , $codes ) = $this->turn_on();
+		$this->assertMatchesRegularExpression( '/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/', $codes[0] );
+		$bits = WP_Two_Factor::RECOVERY_CODE_LENGTH * log( strlen( WP_Two_Factor::LETTERS ), 2 ) - log( WP_Two_Factor::RECOVERY_CODES, 2 );
+		$this->assertGreaterThan( 75, $bits );
+	}
+
+	public function test_a_reset_needs_the_code_of_the_administrator() {
+		require_once ABSPATH . 'wp-admin/includes/admin.php';
+		$other = self::factory()->user->create();
+		$this->turn_on();
+		$this->log_in();
+		$this->assertSame( 'two_factor_not_confirmed', wp_admin_app_reset_two_factor( $other )->get_error_code() );
+		WP_Two_Factor::confirm_session( self::$user );
+		$this->assertTrue( wp_admin_app_reset_two_factor( $other ) );
+		$this->assertSame( 'user_unknown', wp_admin_app_reset_two_factor( 999999 )->get_error_code() );
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+	}
+
+	public function test_an_empty_row_does_not_turn_it_off() {
+		update_user_meta( self::$user->ID, WP_Two_Factor::APP_KEY, '' );
+		$this->assertSame( array( 'core/email-code' ), $this->get_ways() );
+	}
+
+	public function test_the_last_recovery_code_is_enough() {
+		$this->turn_on();
+		add_filter( 'salt', static fn( $salt ) => $salt . 'new' );
+		delete_user_meta( self::$user->ID, WP_Two_Factor::RECOVERY_KEY );
+		$this->assertSame( array(), array_keys( wp_get_open_login_steps( self::$user, array( 'core/two-factor' ) ) ) );
+	}
+
 	public function test_few_codes_are_a_notification() {
 		wp_set_current_user( self::$user->ID );
 		$get             = static fn() => array_column( wp_get_notifications( array( 'kinds' => array( 'core/two-factor' ) ) ), 'title', 'id' );

@@ -48,9 +48,12 @@ final class WP_Two_Factor {
 	const CONFIRMED_FOR = 10 * MINUTE_IN_SECONDS;
 
 	/**
-	 * Letters of the recovery codes, without those that look the same.
+	 * Letters of the recovery codes, without those that look the same, and how many a code has.
+	 *
+	 * The hashes are fast, so a code has to be so long (79 bits) that nobody with the database can find it by trying.
 	 */
-	const LETTERS = '23456789abcdefghjkmnpqrstuvwxyz';
+	const LETTERS              = '23456789abcdefghjkmnpqrstuvwxyz';
+	const RECOVERY_CODE_LENGTH = 16;
 
 	const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -60,7 +63,7 @@ final class WP_Two_Factor {
 	 * @param int $user_id The user.
 	 */
 	public static function is_on( int $user_id ): bool {
-		return $user_id > 0 && '' !== get_user_meta( $user_id, self::APP_KEY, true );
+		return $user_id > 0 && metadata_exists( 'user', $user_id, self::APP_KEY );
 	}
 
 	/**
@@ -207,7 +210,7 @@ final class WP_Two_Factor {
 	 * @param string  $code The code.
 	 * @return string[]|WP_Error The recovery codes when there were none before, which nobody can read again.
 	 */
-	public static function confirm_app( WP_User $user, string $code ): array|WP_Error {
+	public static function confirm_app( WP_User $user, #[\SensitiveParameter] string $code ): array|WP_Error {
 		$new    = get_user_meta( $user->ID, self::NEW_APP_KEY, true );
 		$secret = is_array( $new ) && ( $new['expires'] ?? 0 ) > time() ? self::decrypt( $new['secret'] ?? '' ) : null;
 		if ( null === $secret ) {
@@ -253,10 +256,10 @@ final class WP_Two_Factor {
 		$codes = array();
 		while ( count( $codes ) < self::RECOVERY_CODES ) {
 			$code = '';
-			for ( $i = 0; $i < 10; $i++ ) {
+			for ( $i = 0; $i < self::RECOVERY_CODE_LENGTH; $i++ ) {
 				$code .= self::LETTERS[ random_int( 0, strlen( self::LETTERS ) - 1 ) ];
 			}
-			$codes[] = substr( $code, 0, 5 ) . '-' . substr( $code, 5 );
+			$codes[] = implode( '-', str_split( $code, 4 ) );
 		}
 
 		update_user_meta(
@@ -280,7 +283,7 @@ final class WP_Two_Factor {
 	 * @param bool  $is_test Optional. Whether to only check it. Default false.
 	 * @return int|WP_Error The number of recovery codes.
 	 */
-	public static function import( int $user_id, $secret, $hashes = array(), bool $is_test = false ): int|WP_Error {
+	public static function import( int $user_id, #[\SensitiveParameter] $secret, $hashes = array(), bool $is_test = false ): int|WP_Error {
 		if ( self::is_on( $user_id ) ) {
 			return new WP_Error( 'two_factor_exists', __( 'Two-factor authentication is on already.' ) );
 		}
@@ -341,7 +344,7 @@ final class WP_Two_Factor {
 	 * @param WP_User $user The user.
 	 * @param string  $code The code.
 	 */
-	public static function check_app_code( WP_User $user, string $code ): bool {
+	public static function check_app_code( WP_User $user, #[\SensitiveParameter] string $code ): bool {
 		$app     = get_user_meta( $user->ID, self::APP_KEY, true );
 		$secret  = self::get_secret( $user->ID );
 		$counter = null === $secret ? null : self::find_counter( $secret, $code, (int) ( $app['counter'] ?? 0 ) );
@@ -367,7 +370,7 @@ final class WP_Two_Factor {
 	 * @param WP_User $user The user.
 	 * @param string  $code The code.
 	 */
-	public static function use_recovery_code( WP_User $user, string $code ): bool {
+	public static function use_recovery_code( WP_User $user, #[\SensitiveParameter] string $code ): bool {
 		$code     = preg_replace( '/[^a-z0-9]/', '', strtolower( $code ) );
 		$recovery = get_user_meta( $user->ID, self::RECOVERY_KEY, true );
 		foreach ( (array) ( $recovery['hashes'] ?? array() ) as $i => $hash ) {
@@ -428,7 +431,7 @@ final class WP_Two_Factor {
 	 * @param string  $code A code of the app, or a recovery code.
 	 * @return true|WP_Error
 	 */
-	public static function confirm( WP_User $user, string $code ): true|WP_Error {
+	public static function confirm( WP_User $user, #[\SensitiveParameter] string $code ): true|WP_Error {
 		$limit = WP_Login_Limit::take( $user );
 		if ( is_wp_error( $limit ) ) {
 			// The text has markup for the login.
@@ -466,7 +469,7 @@ final class WP_Two_Factor {
 	 * @param string  $way  `app` or `recovery`.
 	 * @return true|WP_Error
 	 */
-	public static function check( WP_User $user, string $code, string $way ): true|WP_Error {
+	public static function check( WP_User $user, #[\SensitiveParameter] string $code, string $way ): true|WP_Error {
 		if ( '' === trim( $code ) ) {
 			return new WP_Error( 'two_factor_empty', __( 'Please enter the code.' ), 'message' );
 		}
@@ -564,7 +567,7 @@ final class WP_Two_Factor {
 	 * @param string $code   The code.
 	 * @param int    $after  The last one that was used. Only later ones count.
 	 */
-	private static function find_counter( string $secret, string $code, int $after ): ?int {
+	private static function find_counter( #[\SensitiveParameter] string $secret, #[\SensitiveParameter] string $code, int $after ): ?int {
 		$code = preg_replace( '/\s/', '', $code );
 		$now  = intdiv( time(), self::PERIOD );
 		foreach ( array( $now, $now - 1, $now + 1 ) as $counter ) {
@@ -581,7 +584,7 @@ final class WP_Two_Factor {
 	 * @param string $secret  The secret, in Base32.
 	 * @param int    $counter The number of the 30 seconds.
 	 */
-	public static function get_code( string $secret, int $counter ): string {
+	public static function get_code( #[\SensitiveParameter] string $secret, int $counter ): string {
 		$bits = '';
 		foreach ( str_split( $secret ) as $letter ) {
 			$bits .= str_pad( decbin( (int) strpos( self::BASE32, $letter ) ), 5, '0', STR_PAD_LEFT );
@@ -602,7 +605,7 @@ final class WP_Two_Factor {
 		return sodium_crypto_generichash( 'two-factor|' . wp_salt( 'secure_auth' ), '', SODIUM_CRYPTO_SECRETBOX_KEYBYTES );
 	}
 
-	private static function encrypt( string $text ): string {
+	private static function encrypt( #[\SensitiveParameter] string $text ): string {
 		$nonce = random_bytes( SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
 		return base64_encode( $nonce . sodium_crypto_secretbox( $text, $nonce, self::get_encryption_key() ) );
 	}

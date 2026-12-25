@@ -37,8 +37,8 @@ final class WP_Login_Email_Code {
 			return false;
 		}
 
-		// The app does not work anymore, and there is no recovery code left.
-		if ( WP_Two_Factor::is_on( $user->ID ) ) {
+		// The app does not work anymore, and there is no recovery code left. The last one can be the answer of this login.
+		if ( WP_Two_Factor::is_on( $user->ID ) && ! in_array( 'core/two-factor', $login['steps'], true ) ) {
 			return true;
 		}
 

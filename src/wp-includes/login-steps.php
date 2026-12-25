@@ -148,6 +148,8 @@ function wp_get_open_login_steps( WP_User $user, array $done = array(), array $l
 		'second_factor' => false,
 	);
 
+	$login['steps'] = $done;
+
 	_wp_get_login_step_names();
 
 	$steps = array_filter(

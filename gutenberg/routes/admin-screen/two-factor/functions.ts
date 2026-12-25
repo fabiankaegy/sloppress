@@ -42,10 +42,14 @@ export const turnOff = () =>
 /**
  * Confirms that it is the user.
  *
- * @param code A code of the app, or a recovery code.
+ * @param value A code of the app, a recovery code, the password, or the code by email.
+ * @param way   How someone without a second factor does it.
  */
-export const confirmSession = ( code: string ) =>
-	callFunction< boolean >( 'two-factor/confirm', code );
+export const confirmSession = ( value: string, way: 'password' | 'email' ) =>
+	callFunction< boolean >( 'two-factor/confirm', value, way );
+
+/** Sends a code by email, for someone who does not know their password. */
+export const sendCode = () => callFunction< boolean >( 'two-factor/send-code' );
 
 /**
  * Turns two-factor authentication off for another user.

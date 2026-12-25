@@ -5,8 +5,10 @@ export interface TwoFactorData extends Screen {
 	userName: string;
 	/** Whether someone looks at their own. Others can only turn it off. */
 	isSelf: boolean;
-	/** Whether this session had a second factor in the last minutes. */
+	/** Whether this session had a second factor in the last minutes, or the password when there is none yet. */
 	isConfirmed: boolean;
+	/** Whether the current user has a second factor. */
+	hasFactor: boolean;
 	/** What to do when they have nothing to confirm it with, and where. */
 	noCode: { text: string; url: string } | null;
 	/** What they have to do, so that they are not locked out one day. */

@@ -5,6 +5,9 @@
  * An application password and a connected app get around the second factor of the login. So somebody at an open computer
  * must not be able to create one.
  *
+ * And before someone turns two-factor authentication on: with a stolen session, somebody could otherwise set it up with
+ * their own phone, and the person could not log in anymore, also not with a new password.
+ *
  * @package WordPress
  */
 
@@ -164,4 +167,99 @@ function _wp_handle_two_factor_confirmation(): never {
 	<?php
 	login_footer();
 	exit;
+}
+
+/**
+ * Whether the current user has shown who they are, a short time ago, to turn two-factor authentication on.
+ *
+ * It lasts an hour, because someone may have to install an app first.
+ *
+ * @access private
+ *
+ * @return bool
+ */
+function _wp_is_identity_confirmed() {
+	$session = WP_Session_Tokens::get_instance( get_current_user_id() )->get( wp_get_session_token() );
+
+	return ( $session['identity_confirmed'] ?? 0 ) > time() - HOUR_IN_SECONDS;
+}
+
+/**
+ * Sends the current user a code by email, because not everybody knows their password.
+ *
+ * It is in the session, so it does not work in another browser.
+ *
+ * @access private
+ *
+ * @return true|WP_Error
+ */
+function _wp_send_identity_code() {
+	$user     = wp_get_current_user();
+	$sessions = WP_Session_Tokens::get_instance( $user->ID );
+	$session  = $sessions->get( wp_get_session_token() );
+	if ( ! $session || ! WP_Login_Limit::take_email( $user ) ) {
+		return new WP_Error( 'login_code_emails', __( 'There were too many emails with a code. Please try again in an hour.' ) );
+	}
+
+	$code = str_pad( (string) random_int( 0, 999999 ), 6, '0', STR_PAD_LEFT );
+	$sessions->update(
+		wp_get_session_token(),
+		array(
+			'identity_code' => array(
+				'hash'    => wp_fast_hash( $code ),
+				'expires' => time() + 10 * MINUTE_IN_SECONDS,
+			),
+		) + $session
+	);
+
+	$site = wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES );
+	$sent = wp_mail(
+		$user->user_email,
+		/* translators: %s: Name of the site. */
+		sprintf( __( '[%s] Your code' ), $site ),
+		/* translators: 1: Name of the site, 2: A code. */
+		sprintf( __( "Someone wants to turn on two-factor authentication for your account on %1\$s. If it was you, enter this code:\n\n%2\$s\n\nIf it was not you, someone else is logged in to your account. Please change your password now. Do not give the code to anybody." ), $site, $code )
+	);
+
+	return $sent ? true : new WP_Error( 'login_code_not_sent', __( 'The email with the code could not be sent.' ) );
+}
+
+/**
+ * Checks the password of the current user, or a code by email, and remembers it for this session.
+ *
+ * @access private
+ *
+ * @param string $value The password or the code.
+ * @param string $way   `password` or `email`.
+ * @return true|WP_Error
+ */
+function _wp_confirm_identity( #[\SensitiveParameter] $value, $way ) {
+	$value    = trim( $value );
+	$user     = wp_get_current_user();
+	$sessions = WP_Session_Tokens::get_instance( $user->ID );
+	$session  = $sessions->get( wp_get_session_token() );
+	if ( ! $session || '' === $value ) {
+		return new WP_Error( 'identity_empty', 'email' === $way ? __( 'Please enter the code.' ) : __( 'Please enter your password.' ) );
+	}
+
+	$limit = WP_Login_Limit::take( $user );
+	if ( is_wp_error( $limit ) ) {
+		// The text has markup for the login.
+		return new WP_Error( $limit->get_error_code(), wp_strip_all_tags( $limit->get_error_message() ) );
+	}
+
+	if ( 'email' === $way ) {
+		$code     = $session['identity_code'] ?? array();
+		$is_right = ( $code['expires'] ?? 0 ) > time() && wp_verify_fast_hash( preg_replace( '/\s/', '', $value ), $code['hash'] );
+	} else {
+		$is_right = wp_check_password( $value, $user->user_pass, $user->ID );
+	}
+	if ( ! $is_right ) {
+		return new WP_Error( 'identity_wrong', 'email' === $way ? __( 'This code is not correct, or it has expired.' ) : __( 'This password is not correct.' ) );
+	}
+
+	WP_Login_Limit::clear( $user );
+	unset( $session['identity_code'] );
+	$sessions->update( wp_get_session_token(), array( 'identity_confirmed' => time() ) + $session );
+	return true;
 }

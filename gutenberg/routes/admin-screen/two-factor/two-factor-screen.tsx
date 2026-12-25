@@ -15,6 +15,7 @@ import {
 	confirmSession,
 	createCodes,
 	resetUser,
+	sendCode,
 	turnOff,
 } from './functions';
 import { RecoveryCodes } from './recovery-codes';
@@ -157,25 +158,40 @@ function Factor( {
 }
 
 /**
- * Asks for a code before someone changes something, when the last one is some time ago.
+ * Asks for a code before someone changes something, when the last one is some time ago. Someone who
+ * turns it on has none, and enters the password.
  *
  * @param props
  * @param props.noCode      What to do instead, when there is nothing to confirm it with.
+ * @param props.hasFactor   Whether they have a second factor.
  * @param props.onConfirmed Goes on.
  * @param props.onClose     Closes the dialog.
  */
 function ConfirmItIsYou( {
 	noCode,
+	hasFactor,
 	onConfirmed,
 	onClose,
 }: {
 	noCode: TwoFactorData[ 'noCode' ];
+	hasFactor: boolean;
 	onConfirmed: () => void;
 	onClose: () => void;
 } ) {
 	const [ code, setCode ] = useState( '' );
 	const [ problem, setProblem ] = useState< string >();
 	const [ isBusy, setIsBusy ] = useState( false );
+	const [ way, setWay ] = useState< 'password' | 'email' >( 'password' );
+	const run = async ( action: () => Promise< unknown > ) => {
+		setIsBusy( true );
+		setProblem( undefined );
+		try {
+			await action();
+		} catch ( error ) {
+			setProblem( getMessage( error ) );
+		}
+		setIsBusy( false );
+	};
 	if ( noCode ) {
 		return (
 			<Modal
@@ -211,16 +227,12 @@ function ConfirmItIsYou( {
 			onRequestClose={ onClose }
 		>
 			<form
-				onSubmit={ async ( event ) => {
+				onSubmit={ ( event ) => {
 					event.preventDefault();
-					setIsBusy( true );
-					try {
-						await confirmSession( code );
+					void run( async () => {
+						await confirmSession( code, way );
 						onConfirmed();
-					} catch ( error ) {
-						setProblem( getMessage( error ) );
-						setIsBusy( false );
-					}
+					} );
 				} }
 			>
 				<Stack direction="column" gap="lg">
@@ -229,17 +241,66 @@ function ConfirmItIsYou( {
 							<Notice.Description>{ problem }</Notice.Description>
 						</Notice.Root>
 					) }
-					<InputControl
-						label={ __( 'Authentication code' ) }
-						description={ __(
-							'From your authenticator app. A recovery code works too.'
-						) }
-						className="two-factor__code"
-						value={ code }
-						onValueChange={ setCode }
-						autoComplete="one-time-code"
-						disabled={ isBusy }
-					/>
+					{ hasFactor && (
+						<InputControl
+							label={ __( 'Authentication code' ) }
+							description={ __(
+								'From your authenticator app. A recovery code works too.'
+							) }
+							className="two-factor__code"
+							value={ code }
+							onValueChange={ setCode }
+							autoComplete="one-time-code"
+							disabled={ isBusy }
+						/>
+					) }
+					{ ! hasFactor && way === 'password' && (
+						<InputControl
+							key="password"
+							type="password"
+							label={ __( 'Password' ) }
+							description={ __(
+								'The one that you log in with. So nobody else can turn this on for your account.'
+							) }
+							value={ code }
+							onValueChange={ setCode }
+							autoComplete="current-password"
+							disabled={ isBusy }
+						/>
+					) }
+					{ ! hasFactor && way === 'email' && (
+						<InputControl
+							key="email"
+							label={ __( 'Code' ) }
+							description={ __(
+								'It is in the email that you just got, and works for 10 minutes.'
+							) }
+							className="two-factor__code"
+							value={ code }
+							onValueChange={ setCode }
+							inputMode="numeric"
+							autoComplete="one-time-code"
+							disabled={ isBusy }
+						/>
+					) }
+					{ ! hasFactor && (
+						<WCButton
+							variant="link"
+							disabled={ isBusy }
+							accessibleWhenDisabled
+							onClick={ () =>
+								run( async () => {
+									await sendCode();
+									setCode( '' );
+									setWay( 'email' );
+								} )
+							}
+						>
+							{ way === 'email'
+								? __( 'Send a new code' )
+								: __( 'Send a code by email instead' ) }
+						</WCButton>
+					) }
 					<div className="two-factor__dialog-actions">
 						<WCButton
 							variant="tertiary"
@@ -279,6 +340,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 		isSelf,
 		isConfirmed,
 		noCode,
+		hasFactor,
 		userId,
 		userName,
 	} = screen;
@@ -438,7 +500,9 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 							variant="secondary"
 							isDestructive
 							__next40pxDefaultSize
-							onClick={ () => setQuestion( 'off' ) }
+							onClick={ () =>
+								confirmed( () => setQuestion( 'off' ) )
+							}
 						>
 							{ __( 'Reset' ) }
 						</WCButton>
@@ -461,6 +525,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 			{ next && (
 				<ConfirmItIsYou
 					noCode={ noCode }
+					hasFactor={ hasFactor }
 					onConfirmed={ () => {
 						next();
 						setNext( null );

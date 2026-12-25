@@ -44,6 +44,7 @@ function wp_admin_app_register_two_factor_functions() {
 		'create-codes' => 'wp_admin_app_create_recovery_codes',
 		'turn-off'     => 'wp_admin_app_turn_two_factor_off',
 		'confirm'      => 'wp_admin_app_confirm_two_factor',
+		'send-code'    => '_wp_send_identity_code',
 	);
 	foreach ( $functions as $name => $callback ) {
 		wp_register_admin_app_function(
@@ -99,16 +100,19 @@ function wp_admin_app_get_two_factor_screen() {
 		'userId'      => $user->ID,
 		'userName'    => $user->display_name,
 		'isSelf'      => $is_self,
-		'isConfirmed' => $is_self && WP_Two_Factor::is_confirmed( $user->ID ),
+		'isConfirmed' => ! _wp_admin_app_check_two_factor_session( $is_self ),
+		// Someone who turns it on has no code yet.
+		'hasFactor'   => WP_Two_Factor::is_on( get_current_user_id() ),
 		// What to do when there is no code to confirm it with.
-		'noCode'      => $is_self && $state['app'] && ! WP_Two_Factor::get_ways( $user ) ? array(
+		'noCode'      => WP_Two_Factor::is_on( get_current_user_id() ) && ! WP_Two_Factor::get_ways( wp_get_current_user() ) ? array(
 			'text' => WP_Two_Factor::get_text_without_ways(),
 			'url'  => html_entity_decode( wp_logout_url( wp_login_url( self_admin_url( 'profile.php?page=two-factor' ) ) ) ),
 		) : null,
 		'problem'     => $is_self ? WP_Two_Factor::get_problem( $user->ID ) : '',
 		'app'         => $state['app'] ? array(
 			'created'  => $date( $state['app']['created'] ),
-			'used'     => $state['app']['used'] ? human_time_diff( $state['app']['used'] ) : '',
+			// For others, this would be the time of the last login.
+			'used'     => $is_self && $state['app']['used'] ? human_time_diff( $state['app']['used'] ) : '',
 			'isBroken' => $state['app']['isBroken'],
 		) : null,
 		'recovery'    => $state['recovery'] ? array( 'created' => $date( $state['recovery']['created'] ) ) + $state['recovery'] : null,
@@ -133,10 +137,14 @@ function wp_admin_app_start_two_factor_app() {
 /**
  * Returns an error when the session has had no second factor for some time.
  *
+ * @param bool $is_setup Optional. Whether someone wants to turn it on, who has to show who they are in another way.
+ *                       Default false.
  * @return WP_Error|null
  */
-function _wp_admin_app_check_two_factor_session() {
-	return WP_Two_Factor::is_confirmed( get_current_user_id() )
+function _wp_admin_app_check_two_factor_session( $is_setup = false ) {
+	$user_id = get_current_user_id();
+
+	return WP_Two_Factor::is_confirmed( $user_id ) && ( ! $is_setup || WP_Two_Factor::is_on( $user_id ) || _wp_is_identity_confirmed() )
 		? null
 		: new WP_Error( 'two_factor_not_confirmed', __( 'Please confirm that it is you first. Reload the page.' ) );
 }
@@ -148,7 +156,7 @@ function _wp_admin_app_check_two_factor_session() {
  * @return string[]|WP_Error New recovery codes, when there were none.
  */
 function wp_admin_app_confirm_two_factor_app( $code ) {
-	$error = _wp_admin_app_check_two_factor_session();
+	$error = _wp_admin_app_check_two_factor_session( true );
 	if ( $error ) {
 		return $error;
 	}
@@ -191,23 +199,33 @@ function wp_admin_app_turn_two_factor_off() {
 }
 
 /**
- * Confirms that it is the user, with a code.
+ * Confirms that it is the user, with a code. Someone without a second factor uses their password or a code by email.
  *
- * @param string $code A code of the app, or a recovery code.
+ * @param string $value A code of the app, a recovery code, the password, or the code by email.
+ * @param string $way   Optional. `password` or `email`, for someone without a second factor. Default 'password'.
  * @return bool|WP_Error
  */
-function wp_admin_app_confirm_two_factor( $code ) {
-	return WP_Two_Factor::confirm( wp_get_current_user(), is_string( $code ) ? $code : '' );
+function wp_admin_app_confirm_two_factor( #[\SensitiveParameter] $value, $way = 'password' ) {
+	$value = is_string( $value ) ? $value : '';
+
+	return WP_Two_Factor::is_on( get_current_user_id() )
+		? WP_Two_Factor::confirm( wp_get_current_user(), $value )
+		: _wp_confirm_identity( $value, 'email' === $way ? 'email' : 'password' );
 }
 
 /**
  * Turns two-factor authentication off for another user.
  *
  * @param int $user_id The user.
- * @return bool
+ * @return bool|WP_Error
  */
 function wp_admin_app_reset_two_factor( $user_id ) {
-	WP_Two_Factor::turn_off( get_userdata( $user_id ) );
+	$user  = get_userdata( $user_id );
+	$error = $user ? _wp_admin_app_check_two_factor_session() : new WP_Error( 'user_unknown', __( 'This user does not exist anymore.' ) );
+	if ( $error ) {
+		return $error;
+	}
+	WP_Two_Factor::turn_off( $user );
 	return true;
 }
 

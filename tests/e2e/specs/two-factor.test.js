@@ -44,7 +44,7 @@ function getCode( secret, offset = 0 ) {
 }
 
 test.describe( 'Two-factor authentication', () => {
-	async function turnOn( page ) {
+	async function turnOn( page, password, getMailCode ) {
 		await page.goto( '/wp-admin/profile.php' );
 		await page
 			.locator( '.user-two-factor-wrap' )
@@ -56,6 +56,21 @@ test.describe( 'Two-factor authentication', () => {
 			} )
 		).toBeVisible();
 		await page.getByRole( 'button', { name: 'Set up' } ).click();
+		// Somebody with a stolen session does not know this.
+		const question = page.getByRole( 'dialog', { name: 'Confirm' } );
+		const submit = question.getByRole( 'button', { name: 'Continue' } );
+		await question.getByLabel( 'Password' ).fill( 'wrong' );
+		await submit.click();
+		await expect( question.getByText( 'is not correct' ) ).toBeVisible();
+		if ( getMailCode ) {
+			await question
+				.getByRole( 'button', { name: 'Send a code by email' } )
+				.click();
+			await question.getByLabel( 'Code' ).fill( await getMailCode() );
+		} else {
+			await question.getByLabel( 'Password' ).fill( password );
+		}
+		await submit.click();
 		await expect(
 			page.getByRole( 'img', { name: 'QR code' } )
 		).toBeVisible();
@@ -122,7 +137,7 @@ test.describe( 'Two-factor authentication', () => {
 		} );
 		await signIn( page, username, password );
 		await expect( page ).toHaveURL( /wp-admin/ );
-		const { secret, codes } = await turnOn( page );
+		const { secret, codes } = await turnOn( page, password );
 
 		// The codes can be saved as a file.
 		const download = page.waitForEvent( 'download' );
@@ -174,7 +189,7 @@ test.describe( 'Two-factor authentication', () => {
 		} );
 		await signIn( page, username, password );
 		await expect( page ).toHaveURL( /wp-admin/ );
-		const { codes } = await turnOn( page );
+		const { codes } = await turnOn( page, password );
 		await page.getByRole( 'button', { name: 'I have saved them' } ).click();
 
 		await page.getByRole( 'button', { name: 'Create new codes' } ).click();
@@ -222,7 +237,7 @@ test.describe( 'Two-factor authentication', () => {
 		} );
 		await signIn( page, username, password );
 		await expect( page ).toHaveURL( /wp-admin/ );
-		const { codes } = await turnOn( page );
+		const { codes } = await turnOn( page, password );
 		await page.goto( '/wp-admin/?e2e_forget_second_factor=1' );
 
 		// In the profile.
@@ -276,7 +291,20 @@ test.describe( 'Two-factor authentication', () => {
 		} );
 		await signIn( page, username, password );
 		await expect( page ).toHaveURL( /wp-admin/ );
-		await turnOn( page );
+		const getMailCode = async () => {
+			let code;
+			await expect( async () => {
+				const mail = await (
+					await page.request.get(
+						`/?e2e_2fa_mail=${ encodeURIComponent( user.email ) }`
+					)
+				).text();
+				code = mail.match( /(?<!\d)\d{6}(?!\d)/ )?.[ 0 ];
+				expect( code ).toBeTruthy();
+			} ).toPass( { timeout: 5000 } );
+			return code;
+		};
+		await turnOn( page, password, getMailCode );
 		await page.goto( '/wp-admin/?e2e_forget_second_factor=1' );
 		await page.goto( '/wp-admin/?e2e_break_app=1' );
 		await page.goto( '/wp-admin/profile.php?page=two-factor' );
@@ -292,14 +320,7 @@ test.describe( 'Two-factor authentication', () => {
 		await expect(
 			page.getByText( 'Enter the code that was sent' )
 		).toBeVisible();
-		const mail = await (
-			await page.request.get(
-				`/?e2e_2fa_mail=${ encodeURIComponent( user.email ) }`
-			)
-		).json();
-		await page
-			.getByLabel( 'Code' )
-			.fill( mail.match( /\b\d{6}\b|\b\d{3} \d{3}\b/ )[ 0 ] );
+		await page.getByLabel( 'Code' ).fill( await getMailCode() );
 		await page.locator( '#wp-submit' ).click();
 		await expect( page ).toHaveURL( /page=two-factor/ );
 		await page.getByRole( 'button', { name: 'Replace' } ).click();
@@ -319,7 +340,7 @@ test.describe( 'Two-factor authentication', () => {
 		} );
 		await signIn( loggedOutPage, username, password );
 		await expect( loggedOutPage ).toHaveURL( /wp-admin/ );
-		await turnOn( loggedOutPage );
+		await turnOn( loggedOutPage, password );
 
 		await page.goto( `/wp-admin/user-edit.php?user_id=${ user.id }` );
 		await page

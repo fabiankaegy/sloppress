@@ -156,7 +156,7 @@
 
 .two-factor__codes {
 	display: grid;
-	grid-template-columns: 1fr 1fr;
+	grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
 	gap: var(--wpds-dimension-gap-md);
 	margin: 0;
 	padding: var(--wpds-dimension-padding-lg);
