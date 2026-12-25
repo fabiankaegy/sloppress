@@ -316,6 +316,14 @@ test.describe( 'The budget of the admin', () => {
 					'The blocking admin-app shell must stay below 32 KB compressed.'
 				).toBeLessThanOrEqual( 32 );
 			}
+			expect(
+				await page.evaluate(
+					() =>
+						document.querySelectorAll( 'style[data-wp-hash]' )
+							.length
+				),
+				'Component styles should come from the enqueued stylesheets instead of injected <style> tags.'
+			).toBe( 0 );
 		} );
 	}
 } );
