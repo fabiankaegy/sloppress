@@ -12,7 +12,8 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { speak } from '@wordpress/a11y';
+import { __, sprintf } from '@wordpress/i18n';
 import { privateApis as patternsPrivateApis } from '@wordpress/patterns';
 import { store as editorStore } from '../../store';
 import type { ViewportSettings } from '../../utils/types';
@@ -39,7 +40,7 @@ import { findText, type Position } from './position';
 import { useThrottledValue } from './use-throttled-value';
 import useComponentWidth from './use-component-width';
 import useLayoutProblems from './use-layout-problems';
-import { getSameVersions } from './same-versions';
+import { getSameVersions, isIdentical } from './same-versions';
 import { getScale } from './get-scale';
 import {
 	getHiddenBlocks,
@@ -255,6 +256,7 @@ export default function Board( {
 		setSelectedBlockStyleState,
 		setStyleStateViewport,
 	} = unlock( useDispatch( blockEditorStore ) );
+	const { getBlockOrder } = useSelect( blockEditorStore );
 	const componentWidth = useComponentWidth();
 	const showChoice = useShowChoice();
 
@@ -267,7 +269,8 @@ export default function Board( {
 	const desktop = sizes.find( ( { key } ) => key === DESKTOP )!;
 	const {
 		hasPostData,
-		content,
+		content: chosenContent,
+		shown: content,
 		choose: chooseContent,
 		getNext: getNextContent,
 		versions: contentVersions,
@@ -422,8 +425,12 @@ export default function Board( {
 		versions,
 		active.key
 	);
-	// A version that looks like another one does not show. Once it is there, it stays, so that
-	// nothing goes away while someone works.
+	// A version that looks like another one does not show. Once someone works here, those that are
+	// there stay, so that nothing goes away. Before that, pictures and posts can still load.
+	const [ hasChosen, setHasChosen ] = useState( false );
+	const [ firstBlocks ] = useState( blocks );
+	const isInUse =
+		blocks !== firstBlocks || activeKey !== DESKTOP || hasChosen;
 	const [ shownKeys, setShownKeys ] = useState< Set< string > >();
 	const same = useMemo(
 		() =>
@@ -451,17 +458,23 @@ export default function Board( {
 						key === activeKey ||
 						key === DESKTOP
 				);
+			if ( ! isInUse ) {
+				return new Set( next );
+			}
 			return previous && next.every( ( key ) => previous.has( key ) )
 				? previous
 				: new Set( [ ...( previous ?? [] ), ...next ] );
 		} );
-	}, [ snapshots, same, versions, activeKey ] );
-	const show = ( keys: string[] ) =>
+	}, [ snapshots, same, versions, activeKey, isInUse ] );
+	const show = ( keys: string[] ) => {
+		setHasChosen( true );
 		setShownKeys(
 			( previous ) => new Set( [ ...( previous ?? [] ), ...keys ] )
 		);
+	};
+	// The canvas is there at once, and the others when it is known how they look.
 	const isHidden = ( { key }: Version ) =>
-		!! shownKeys && ! shownKeys.has( key ) && !! same[ key ];
+		shownKeys ? ! shownKeys.has( key ) && !! same[ key ] : key !== DESKTOP;
 
 	// The versions in a row have the same scale, so that people can compare them.
 	const scales = Object.fromEntries(
@@ -469,14 +482,18 @@ export default function Board( {
 			group.name,
 			zoom *
 				getScale(
-					group.versions
-						.filter( ( version ) => ! isHidden( version ) )
-						.map( ( version ) => {
-							const width = getWidth( version );
-							return width && width < version.width
-								? { width, around: 2 * PADDING }
-								: { width: version.width, around: 0 };
-						} ),
+					// Until then, there is most likely one more next to it.
+					( shownKeys
+						? group.versions.filter(
+								( version ) => ! isHidden( version )
+							)
+						: [ desktop, desktop ]
+					).map( ( version ) => {
+						const width = getWidth( version );
+						return width && width < version.width
+							? { width, around: 2 * PADDING }
+							: { width: version.width, around: 0 };
+					} ),
 					boardWidth,
 					PADDING,
 					!! componentWidth
@@ -689,10 +706,19 @@ export default function Board( {
 			setIsReady( false );
 			const clientId =
 				version.state?.clientId ??
-				version.choices?.[ 0 ].clientIds[ 0 ];
+				version.choices?.[ 0 ].clientIds[ 0 ] ??
+				getBlockOrder()[ 0 ];
+			// Also with the keyboard, people are in the canvas then.
 			setPosition( clicked ?? ( clientId ? { clientId } : undefined ) );
+			speak(
+				sprintf(
+					/* translators: %s: Name of a version of a component, such as "Tablet". */
+					__( 'Editing “%s”' ),
+					version.label
+				)
+			);
 		},
-		[ setActiveKey, setIsReady, showChoice ]
+		[ getBlockOrder, setActiveKey, setIsReady, showChoice ]
 	);
 	const addCombination = ( choices: Record< string, string > ) =>
 		setCombinations( ( previous ) =>
@@ -757,9 +783,14 @@ export default function Board( {
 						scale={ scale }
 						zoom={ zoom }
 						onZoom={ setZoom }
-						content={ content }
+						content={ chosenContent }
 						onChooseContent={
-							hasPostData ? chooseContent : undefined
+							hasPostData
+								? ( post ) => {
+										setHasChosen( true );
+										chooseContent( post );
+									}
+								: undefined
 						}
 						getNextContent={ getNextContent }
 						optionGroups={ optionGroups }
@@ -812,6 +843,12 @@ export default function Board( {
 										isActive={ version.key === active.key }
 										isHidden={ isHidden( version ) }
 										others={ others }
+										isExact={ others.every( ( { key } ) =>
+											isIdentical(
+												snapshots?.[ key ],
+												snapshots?.[ version.key ]
+											)
+										) }
 										onShowOthers={ () =>
 											show(
 												others.map( ( { key } ) => key )

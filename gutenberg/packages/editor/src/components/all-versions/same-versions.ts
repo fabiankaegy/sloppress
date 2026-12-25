@@ -108,9 +108,9 @@ export function getSnapshot( target: Document ): Snapshot {
 	} );
 }
 
-const isClose = ( a: number, b: number ) =>
+const isClose = ( a: number, b: number, share = 0.2, pixels = 4 ) =>
 	Math.abs( a - b ) <=
-	Math.max( 4, Math.max( Math.abs( a ), Math.abs( b ) ) * 0.2 );
+	Math.max( pixels, Math.max( Math.abs( a ), Math.abs( b ) ) * share );
 
 /**
  * Whether two versions look the same to people.
@@ -133,6 +133,22 @@ export const looksSame = ( a: Snapshot, b: Snapshot ) =>
 			)
 		);
 	} );
+
+/**
+ * Whether two versions are the same to the pixel, for example to say so.
+ *
+ * @param a What the first one looks like.
+ * @param b What the second one looks like.
+ */
+export const isIdentical = ( a: Snapshot = [], b: Snapshot = [] ) =>
+	looksSame( a, b ) &&
+	a.every(
+		( { width, isFull, sizes }, index ) =>
+			( isFull || isClose( width, b[ index ].width, 0, 1 ) ) &&
+			sizes.every( ( size, sizeIndex ) =>
+				isClose( size, b[ index ].sizes[ sizeIndex ], 0, 0.5 )
+			)
+	);
 
 /**
  * Returns the version that shows in place of others. A screen size only stands for those next to

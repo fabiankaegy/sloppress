@@ -64,7 +64,8 @@
 }
 
 // Until it is known which versions look the same.
-.editor-all-versions__board:not(.is-ready) {
+.editor-all-versions__board:not(.is-ready)
+	.editor-all-versions__group:not(:first-child) {
 	visibility: hidden;
 }
 
@@ -125,6 +126,9 @@
 
 .editor-all-versions__screen {
 	overflow: clip;
+	// The screen is wider than the component, and starts at the left.
+	/*rtl:ignore*/
+	direction: ltr;
 
 	iframe {
 		display: block;
@@ -136,6 +140,8 @@
 
 .editor-all-versions__bar {
 	@include reset;
+	flex-wrap: wrap;
+	flex-shrink: 0;
 	box-sizing: border-box;
 	min-height: $grid-unit-70;
 	padding: $grid-unit-10 $grid-unit-30;

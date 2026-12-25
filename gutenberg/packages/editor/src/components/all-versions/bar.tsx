@@ -179,43 +179,7 @@ export default function Bar( {
 				align="center"
 				gap="xs"
 			>
-				{ onChooseContent && (
-					<>
-						<ContentControl
-							value={ content }
-							onChange={ onChooseContent }
-						/>
-						{ (
-							[
-								[ -1, __( 'Previous post' ), previousIcon ],
-								[ 1, __( 'Next post' ), nextIcon ],
-							] as const
-						 ).map( ( [ step, label, icon ] ) => {
-							const post = getNextContent( step );
-							return (
-								<WCButton
-									key={ step }
-									size="compact"
-									icon={ icon }
-									label={ label }
-									accessibleWhenDisabled
-									disabled={ ! post }
-									onClick={ () => {
-										if ( post ) {
-											onChooseContent( post );
-										}
-									} }
-								/>
-							);
-						} ) }
-					</>
-				) }
-				{ optionGroups.length > 1 && (
-					<CombineMenu
-						groups={ optionGroups }
-						onCombine={ onCombine }
-					/>
-				) }
+				{ /* First, so that the others stay where they are when it comes. */ }
 				{ problems.length > 0 && (
 					<Menu.Root modal={ false }>
 						<Menu.Trigger
@@ -254,6 +218,43 @@ export default function Bar( {
 							) ) }
 						</Menu.Popup>
 					</Menu.Root>
+				) }
+				{ onChooseContent && (
+					<>
+						<ContentControl
+							value={ content }
+							onChange={ onChooseContent }
+						/>
+						{ (
+							[
+								[ -1, __( 'Previous post' ), previousIcon ],
+								[ 1, __( 'Next post' ), nextIcon ],
+							] as const
+						 ).map( ( [ step, label, icon ] ) => {
+							const post = getNextContent( step );
+							return (
+								<WCButton
+									key={ step }
+									size="compact"
+									icon={ icon }
+									label={ label }
+									accessibleWhenDisabled
+									disabled={ ! post }
+									onClick={ () => {
+										if ( post ) {
+											onChooseContent( post );
+										}
+									} }
+								/>
+							);
+						} ) }
+					</>
+				) }
+				{ optionGroups.length > 1 && (
+					<CombineMenu
+						groups={ optionGroups }
+						onCombine={ onCombine }
+					/>
 				) }
 				<WCButton
 					size="compact"

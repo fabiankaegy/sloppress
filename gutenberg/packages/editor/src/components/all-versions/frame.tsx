@@ -39,6 +39,8 @@ interface FrameProps {
 	problems: VersionProblem[];
 	/** The screen sizes that look like this one. They do not show. */
 	others: Version[];
+	/** Whether they are the same to the pixel. */
+	isExact: boolean;
 	onShowOthers: () => void;
 	/** Whether another version shows in place of this one. */
 	isHidden: boolean;
@@ -79,6 +81,7 @@ export default function Frame( {
 	isActive,
 	problems,
 	others,
+	isExact,
 	onShowOthers,
 	isHidden,
 	componentWidth,
@@ -240,11 +243,17 @@ export default function Frame( {
 					>
 						{ sprintf(
 							/* translators: %d: The number of screen sizes that look the same. */
-							_n(
-								'Same in %d more size',
-								'Same in %d more sizes',
-								others.length
-							),
+							isExact
+								? _n(
+										'Same in %d more size',
+										'Same in %d more sizes',
+										others.length
+									)
+								: _n(
+										'Nearly the same in %d more size',
+										'Nearly the same in %d more sizes',
+										others.length
+									),
 							others.length
 						) }
 					</WCButton>

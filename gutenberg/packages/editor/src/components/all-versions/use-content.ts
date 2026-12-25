@@ -9,6 +9,7 @@ import { useMemo, useState } from '@wordpress/element';
 import { decodeEntities } from '@wordpress/html-entities';
 import { __ } from '@wordpress/i18n';
 import type { PostContent, Version } from './get-versions';
+import useReadyPost from './use-ready-post';
 import { unlock } from '../../lock-unlock';
 
 interface PostRecord {
@@ -86,7 +87,7 @@ export default function useContent( blocks: Block[], size: Version ) {
 		[ hasPostData, postType ]
 	);
 
-	return useMemo( () => {
+	const data = useMemo( () => {
 		const first =
 			posts?.find( ( { featured_media: picture } ) => picture ) ??
 			posts?.[ 0 ];
@@ -109,7 +110,7 @@ export default function useContent( blocks: Block[], size: Version ) {
 		];
 		return {
 			hasPostData,
-			/** The post that all versions show. */
+			/** The post that someone chose for all versions. */
 			content: hasPostData ? shown : undefined,
 			choose: setChosen,
 			/**
@@ -141,4 +142,7 @@ export default function useContent( blocks: Block[], size: Version ) {
 			),
 		};
 	}, [ posts, chosen, postType, hasPostData, size ] );
+	// The bar has the post that someone chose at once, and the versions as soon as it is loaded.
+	const shown = useReadyPost( data.content, data.getNext( 1 ) );
+	return { ...data, shown: hasPostData ? shown : undefined };
 }
