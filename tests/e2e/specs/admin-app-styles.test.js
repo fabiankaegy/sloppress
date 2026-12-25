@@ -274,6 +274,8 @@ test.describe( 'Styles in the admin app', () => {
 				'rgb(27, 27, 27)'
 			);
 			await getSave( page ).click();
+			// The button is also disabled while it saves.
+			await expect( getSave( page ) ).toHaveText( 'Saved' );
 			await expect( getSave( page ) ).toBeDisabled();
 
 			// The choice is there before the scripts of the editor.

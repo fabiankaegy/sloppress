@@ -142,7 +142,7 @@ Every form looks the same, on a page and in a panel, no matter whether it is for
 
 ### What a check finds
 
-`npm run lint:css` fails for a color, a space of more than 2 pixels, a corner or a text that is not from the design system. The rules are in `tools/stylelint/admin-app.js`. For an exception, put the reason next to it: `/* stylelint-disable-next-line color-no-hex -- It is on top of a picture. */`. `test/integration/admin-app-design.test.js` fails for a screen with its own header or its own `DataViews`.
+`npm run lint:css` fails for a color, a space of more than 2 pixels, a corner or a text that is not from the design system. The rules are in `tools/stylelint/admin-app.js`. For an exception, put the reason next to it: `/* stylelint-disable-next-line color-no-hex -- It is on top of a picture. */`. `test/integration/admin-app-design.test.js` fails for a screen with its own header or its own `DataViews`. It also fails when two screens style the same class name. All styles are in one file, so start a name with the one of its screen.
 
 ## 3. Change something
 

@@ -223,7 +223,7 @@ export function DashboardScreen( { screen }: { screen: DashboardData } ) {
 				) }
 				{ hasComponent ? (
 					<div
-						className="inside admin-app__widget"
+						className="inside admin-app__card-content"
 						hidden={ isConfigured }
 					>
 						{ renderWidget( id ) }

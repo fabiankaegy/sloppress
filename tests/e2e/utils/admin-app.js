@@ -30,9 +30,12 @@ export const openWithoutRequests = async ( page, url, run ) => {
 			? route.abort()
 			: route.fallback();
 	await page.route( '**/*', block );
-	await page.goto( url );
-	await run();
-	await page.unroute( '**/*', block );
+	try {
+		await page.goto( url );
+		await run();
+	} finally {
+		await page.unroute( '**/*', block );
+	}
 };
 
 /**
