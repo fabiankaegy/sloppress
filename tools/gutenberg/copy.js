@@ -495,12 +495,23 @@ function generateScriptLoaderPackages() {
 			}
 
 			if ( Object.hasOwn( STYLE_BUNDLES, entry.name ) ) {
-				const { hashes } = getExtractedPackageStyles(
+				const { hashes, css } = getExtractedPackageStyles(
 					gutenbergBuildDir,
 					entry.name
 				);
 				if ( hashes.length > 0 ) {
 					assetData.styleHashes = hashes;
+					// A file of its own, because it has to come after all other stylesheets.
+					const stylesDir = path.join(
+						wpIncludesDir,
+						'css/dist',
+						entry.name
+					);
+					fs.mkdirSync( stylesDir, { recursive: true } );
+					fs.writeFileSync(
+						path.join( stylesDir, 'modules.css' ),
+						css
+					);
 				}
 			}
 

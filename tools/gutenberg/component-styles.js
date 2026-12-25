@@ -8,11 +8,12 @@ const COMPONENT_STYLE =
 	/\bregisterStyle(?:\$\d+)?\(\s*("[^"]*"),\s*("(?:[^"\\]|\\.)*")\s*\)/g;
 
 /**
- * Maps a stylesheet package under `wp-includes/css/dist/<target>/style*.css`
- * to the built Gutenberg script bundles whose CSS modules belong in it.
+ * Maps a stylesheet `wp-includes/css/dist/<target>/modules.css` to the built
+ * Gutenberg script bundles whose CSS modules belong in it.
  *
- * `admin-app` depends on `wp-components`, so hashes already in `components`
- * are omitted from `admin-app` to avoid shipping duplicate CSS rules.
+ * A screen with the one of `admin-app` always has the one of `components` too,
+ * so hashes already in `components` are omitted from `admin-app` to avoid
+ * shipping duplicate CSS rules.
  */
 const STYLE_BUNDLES = {
 	components: [ 'components' ],
@@ -87,7 +88,7 @@ function getExtractedPackageStyles( gutenbergBuildDir, target ) {
 
 	return {
 		hashes: [ ...styles.keys() ],
-		css: styles.size ? '\n' + [ ...styles.values() ].join( '\n' ) : '',
+		css: [ ...styles.values() ].join( '\n' ),
 	};
 }
 
