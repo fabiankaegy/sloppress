@@ -1040,7 +1040,7 @@ A layout where a click already selects, such as "List" and the pickers, stays as
 - **Most blocks render as on the site,** and get the few classes and elements that they only have in the editor.
 - **`WP_Editor_Canvas_Blocks` renders the others,** such as the posts of a query, social links, and shortcodes. For a query, it asks the REST API for the same posts as the editor, without a request. As in the editor, all posts but the first one are previews, which have no placeholders.
 
-Whoever shows the canvas has to wait until the editor has the posts of a query, and not only its blocks.
+Whoever shows the canvas has to wait until the editor has the posts of a query, and not only its blocks. The feature below does.
 
 **When syncing:** This repeats what the canvas does in JavaScript: `visual-editor/index.tsx` and `getTemplateId()` for the layout, `iframe/index.tsx` and `get-compatibility-styles.ts` for the styles, `use-available-alignments` for the alignments, `collapseWhiteSpace()` for spaces, and the `edit` functions of the blocks. When the end-to-end test fails after a sync, it names the block that moved. Change the PHP, or take the block out of the list until someone does.
 
@@ -1071,6 +1071,28 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **Files:** `src/wp-includes/media-picker.php`, `src/js/_enqueues/admin/media-frames.js`, `site-logo.js` and `site-icon.js` next to it, `src/wp-includes/script-loader.php`, `check_list_permission()` in the controllers for posts and attachments in `src/wp-includes/rest-api/endpoints/`, and in `gutenberg/packages/`: `edit-post/package.json`, `media-utils/src/components/media-upload-modal/`, `media-utils/src/components/choose-image/`, `media-fields/src/upload_overlay/`, `editor/src/hooks/media-upload.tsx`, `block-library/src/freeform/modal.tsx`, and `onConfirmItem` of `DataViewsPicker` in `dataviews`.
 
 **Tests:** `tests/phpunit/tests/media/Media_Picker_Test.php`, `tests/e2e/specs/media-picker.test.js`, `tests/e2e/specs/admin-app-site-logo.test.js`, and the unit tests next to the dialogs. `media-modal-client-side-upload.test.js` of upstream is about the dialog from before, so it turns the new one off with `use_media_picker`. These tests of Gutenberg use the new one: `gallery`, `playlist`, `adding-inline-tokens`, `multi-block-selection`, `media-upload-filter` and `undo`.
+
+### A post shows right after the click, while its editor loads
+
+**Intent:** The editor needs a second or more to start, mostly with large plugins, and until then people saw the list, and then an empty page. Now the text of the post is there after about 100 ms, at the place where the editor has it, and nothing moves when the editor takes over. The editor is still a page of its own, so plugins, locks and the address work as always.
+
+**How it works:** `editor-first-frame.js` is on the screens of the admin app and in the page of the editor. On the first, it gets the canvas from the server (see above) when the pointer rests on a link to a post, and shows it with the click, in an empty frame of the editor. It hands both over in the `sessionStorage`, so the next page shows the same picture before anything else, and does not ask the server again. An editor that someone opens in another way asks for the canvas itself.
+
+- **It is a picture:** It has the header, the sidebar and the footer as empty areas, and no buttons, because none of them would work. The pointer says that the page is busy. Screen readers do not get it, and wait for the editor.
+- **Nothing gets lost:** The editor goes on where someone scrolled to, with the caret where they clicked, and with the text that they typed after that.
+- **All or nothing:** When the server does not know how the post looks in the editor, for example because the template is around it or it opens with the fields, there is no frame either, and everything is as before.
+- **The place of the parts** depends on the screen, the settings of the user and the meta boxes of plugins. So each editor remembers it in the browser, for the next post of the same type. The first one in a browser opens as before.
+- **No fade:** The text is the same, so a fade would only make it blink.
+- **Its price:** The editor can be used about 5 % later, because the browser draws the same text twice on its page. Fewer stylesheets in the picture did not change that.
+- **Between the two pages,** the browser keeps the last one until the picture is there (`blocking="render"`).
+- **It goes away** when someone stops the page with Escape, stays because of unsaved changes, comes back with the back button, or when the editor does not start.
+- The Navigation API says which page opens, for links, the command palette and scripts. A browser without it opens the editor as before.
+
+**When syncing:** `PARTS` in the script has the class names of the parts of the editor. The script also expects the canvas in the frame `editor-canvas`.
+
+**Files:** `src/js/_enqueues/admin/editor-first-frame.js`. `wp_print_editor_first_frame()` in `src/wp-admin/includes/editor-canvas.php` prints it in the editor, called from `edit-form-blocks.php`, and `wp_admin_app_enqueue()` loads it in the app.
+
+**Tests:** `tests/e2e/specs/editor-first-frame.test.js`.
 
 ### Where something is used
 

@@ -425,6 +425,12 @@ if ( $post->ID && (int) get_option( 'page_for_posts' ) === $post->ID ) {
 	add_action( 'admin_enqueue_scripts', '_wp_block_editor_posts_page_notice' );
 }
 
+if ( ! $edited_block_template ) {
+	add_action( 'admin_print_styles', 'wp_print_editor_first_frame_blocker', 0 );
+	// After the toolbar, which stays in front of it.
+	add_action( 'in_admin_header', 'wp_print_editor_first_frame', 1 );
+}
+
 require_once ABSPATH . 'wp-admin/admin-header.php';
 ?>
 
