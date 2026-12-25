@@ -33,9 +33,12 @@ describe( 'useFileChanges', () => {
 	/** Runs a change like `useAdminScreen()`, which tells the user about the error. */
 	const admin = {
 		change: ( run: () => Promise< unknown >, message?: string ) =>
-			startTransition( async () => {
-				await run().catch( () => onError( message ) );
-			} ),
+			new Promise< boolean >( ( resolve ) =>
+				startTransition( async () => {
+					await run().catch( () => onError( message ) );
+					resolve( true );
+				} )
+			),
 	};
 	const render = () => {
 		const files = [ FILE, OTHER ];

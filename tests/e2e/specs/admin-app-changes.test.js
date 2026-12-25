@@ -41,7 +41,7 @@ const logInAgain = async ( page, { username, password } ) => {
 	await login.getByLabel( 'Username or Email Address' ).fill( username );
 	await login.getByLabel( 'Password', { exact: true } ).fill( password );
 	await login.getByRole( 'button', { name: 'Log In' } ).click();
-	await expect( page.locator( '#wp-auth-check-wrap' ) ).toBeHidden();
+	await expect( page.locator( '#wp-auth-check-frame' ) ).toHaveCount( 0 );
 };
 
 /** Moves a post to the Trash. There is no question, because "Undo" takes it back. */
@@ -226,8 +226,13 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		postFactory,
 	} ) => {
 		const [ post ] = await openPosts( { admin, postFactory }, [ 'draft' ] );
-		await admin.visitAdminPage( 'post.php', `post=${ post.id }&action=edit` );
-		await editor.setPreferences( 'core/edit-post', { welcomeGuide: false } );
+		await admin.visitAdminPage(
+			'post.php',
+			`post=${ post.id }&action=edit`
+		);
+		await editor.setPreferences( 'core/edit-post', {
+			welcomeGuide: false,
+		} );
 		await editor.openDocumentSettingsSidebar();
 		await page
 			.getByRole( 'region', { name: 'Editor settings' } )
@@ -413,6 +418,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await expect( snackbar( page, 'You are logged out.' ) ).toBeVisible();
 		await logInAgain( page, requestUtils.user );
 		await expect( tagline ).toHaveValue( text );
+		await expect( save ).toBeFocused();
 
 		await save.click();
 		await expect( snackbar( page, 'Settings saved.' ) ).toBeVisible();
@@ -867,6 +873,58 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			true
 		);
 	} );
+
+	for ( const [ reason, breakRequests, repairRequests ] of [
+		[
+			'nobody is logged in anymore',
+			( page ) => page.context().clearCookies( { name: /^wordpress_/ } ),
+			async ( page, user ) => {
+				await logInAgain( page, user );
+				// The row that had the focus is gone.
+				await expect( page.locator( '#wpbody-content' ) ).toBeFocused();
+			},
+		],
+		[
+			'the server can not be reached',
+			( page ) => page.context().setOffline( true ),
+			( page ) => page.context().setOffline( false ),
+		],
+	] ) {
+		test( `still offers to undo when ${ reason }`, async ( {
+			admin,
+			page,
+			postFactory,
+			requestUtils,
+		} ) => {
+			const [ post ] = await openPosts( { admin, postFactory }, [
+				'publish',
+				'draft',
+			] );
+			await trashPost( page, post.title );
+			const message = snackbar( page, post.title );
+			const undoButton = message.getByRole( 'button', { name: 'Undo' } );
+			await expect( undoButton ).toBeVisible();
+
+			await breakRequests( page );
+			await undoButton.click();
+			const error = snackbar( page, 'try again.' );
+			await expect( error ).toBeVisible();
+			await expect( row( page, post.title ) ).toHaveCount( 0 );
+
+			await repairRequests( page, requestUtils.user );
+			await undoButton.click();
+			await expect(
+				snackbar( page, '1 post restored from the Trash.' )
+			).toBeVisible();
+			// It would be wrong next to that.
+			await expect( error ).toHaveCount( 0 );
+			await expect( message ).toHaveCount( 0 );
+			await expect( row( page, post.title ) ).toBeVisible();
+			expect( ( await getPost( requestUtils, post ) ).status ).toBe(
+				'publish'
+			);
+		} );
+	}
 
 	test( 'moderates comments at once, and takes it back', async ( {
 		admin,
