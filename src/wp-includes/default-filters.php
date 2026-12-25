@@ -492,6 +492,7 @@ add_action( 'wp_privacy_personal_data_cleanup_requests', 'wp_privacy_personal_da
 
 // Cron tasks.
 add_action( 'wp_scheduled_delete', 'wp_scheduled_delete' );
+add_action( 'plugins_loaded', array( 'WP_Change_Log', 'init' ), 0 );
 add_action( 'wp_scheduled_auto_draft_delete', 'wp_delete_auto_drafts' );
 add_action( 'importer_scheduled_cleanup', 'wp_delete_attachment' );
 add_action( 'upgrader_scheduled_cleanup', 'wp_delete_attachment' );

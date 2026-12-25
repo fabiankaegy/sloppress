@@ -84,7 +84,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @since 7.3.0
 	 * @var string
 	 */
-	private const SUMMARY_KEY = '_change_summary';
+	public const SUMMARY_KEY = '_change_summary';
 
 	/**
 	 * Names of the locks that this request has.
@@ -1158,7 +1158,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param WP_Post $post Post.
 	 * @return string|null Name of the user, or null if it is not open.
 	 */
-	private static function get_editor( WP_Post $post ): ?string {
+	public static function get_editor( WP_Post $post ): ?string {
 		list( $time, $user_id ) = array_map( 'intval', explode( ':', (string) get_post_meta( $post->ID, '_edit_lock', true ) ) ) + array( 0, 0 );
 		/** This filter is documented in wp-admin/includes/ajax-actions.php */
 		if ( $time <= time() - apply_filters( 'wp_check_post_lock_window', 150 ) ) {

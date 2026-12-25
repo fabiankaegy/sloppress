@@ -635,6 +635,23 @@ An agent that changes one heading should not have to read and send the whole pag
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreStylesAbilities.php`.
 
+### Undo everything that one request changed
+
+**Intent:** "Sorry, wrong number. Undo all of it." A request to an agent can change posts, a template and the styles in many steps. All of them have the same ID, and `wp_undo_change()` takes them back together. That is what makes it safe to let an agent work.
+
+- **WordPress notes it, not the abilities.** `wp_run_as_change( $id, $callback )` runs something as a change. Hooks of core note what each field was before: of posts, also templates, patterns and styles, their terms, their meta that people can edit, and settings. So nothing has to be done for a new ability or a plugin.
+- **The ID** is the one of the outermost work, such as a run. What an app does without an ID is one change for each request (`wp_get_ability_callers()`). What people do themselves in the admin is not noted.
+- **Undoing compares each field.** It goes back only if it still has the value of the change. Otherwise it stays, and is named with the reason. The rest of the same post still goes back. The rights are the ones that the person has now.
+- **It is undoable itself,** has an ID of its own, and can be called again when there was no time for all of it. Nothing happens twice.
+- **What can not go back** is noted as a sentence: emails, users, comments, terms, plugins, and what was deleted for good. New files stay in the media library. The old value of a secret is not kept.
+- **It does not need revisions.** When a revision has the old content and none is ever deleted, the log only has its ID. Otherwise it has the content.
+- **Written before the change:** when PHP stops in between, the field is still what it was, and undoing does nothing.
+- Changes are kept for 30 days, and only their owner has them. The abilities are `core/changes-query` and `core/change-undo`.
+
+**Files:** `src/wp-includes/changes.php`, `class-wp-change-log.php` and `abilities/class-wp-abilities-changes.php` next to it. Each change is a private post of the type `wp_change`, with one row in its meta for each field.
+
+**Tests:** `tests/phpunit/tests/changes.php`.
+
 ### Admin app: the lists of posts
 
 **Intent:** The lists of posts, pages and the post types of plugins open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the user prefers it, the classic list shows.

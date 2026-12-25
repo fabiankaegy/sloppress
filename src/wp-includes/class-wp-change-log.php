@@ -1,0 +1,1043 @@
+<?php
+/**
+ * Changes: WP_Change_Log class
+ *
+ * @package WordPress
+ * @since 7.3.0
+ */
+
+/**
+ * Notes what things were before a change, and brings them back.
+ *
+ * Each change is a private post. Each field that it changes is one row in its meta, with the value from before and a
+ * hash of the value after. The key is the name of the field, so a field that changes several times still has one row.
+ * The row is written before the field is saved. When PHP stops in between, the field is what it was, and undoing does
+ * nothing.
+ *
+ * @since 7.3.0
+ *
+ * @access private
+ */
+final class WP_Change_Log {
+
+	/**
+	 * Post type of the changes.
+	 *
+	 * @since 7.3.0
+	 */
+	public const POST_TYPE = 'wp_change';
+
+	/**
+	 * Start of the meta keys.
+	 *
+	 * @since 7.3.0
+	 */
+	private const PREFIX = '_was:';
+
+	/**
+	 * Meta key with the ID of the change that took this one back.
+	 *
+	 * @since 7.3.0
+	 */
+	private const UNDONE_KEY = '_undone';
+
+	/**
+	 * Fields of a post.
+	 *
+	 * @since 7.3.0
+	 */
+	private const FIELDS = array( 'post_title', 'post_content', 'post_excerpt', 'post_status', 'post_name', 'post_parent', 'post_author', 'post_date', 'post_date_gmt', 'post_password', 'menu_order', 'comment_status', 'ping_status' );
+
+	/**
+	 * Meta of a post that WordPress has a control for. Registered meta counts too.
+	 *
+	 * @since 7.3.0
+	 */
+	private const META = array( '_thumbnail_id', '_wp_attachment_image_alt', '_wp_page_template' );
+
+	/**
+	 * Settings that are not registered in every request, or not at all. Registered settings count too.
+	 *
+	 * @since 7.3.0
+	 */
+	private const OPTIONS = array( 'blogname', 'blogdescription', 'site_logo', 'site_icon', 'admin_email', 'timezone_string', 'gmt_offset', 'date_format', 'time_format', 'start_of_week', 'WPLANG', 'default_category', 'default_post_format', 'posts_per_page', 'show_on_front', 'page_on_front', 'page_for_posts', 'blog_public', 'permalink_structure', 'default_ping_status', 'default_comment_status', 'users_can_register', 'default_role', 'site_menu', 'site_facts', 'sticky_posts', 'sidebars_widgets' );
+
+	/**
+	 * Post types that nobody edits.
+	 *
+	 * @since 7.3.0
+	 */
+	private const IGNORED_TYPES = array( 'revision', self::POST_TYPE, 'customize_changeset', 'oembed_cache', 'user_request' );
+
+	/**
+	 * How long a change is kept, in days.
+	 *
+	 * @since 7.3.0
+	 */
+	private const DAYS = 30;
+
+	/**
+	 * How many names a list has.
+	 *
+	 * @since 7.3.0
+	 */
+	private const MAX_NAMES = 50;
+
+	/**
+	 * The ID of the current change.
+	 *
+	 * @since 7.3.0
+	 * @var string
+	 */
+	private static $id = '';
+
+	/**
+	 * The title of the current change.
+	 *
+	 * @since 7.3.0
+	 * @var string
+	 */
+	private static $title = '';
+
+	/**
+	 * The ID for what an app does in this request without one.
+	 *
+	 * @since 7.3.0
+	 * @var string
+	 */
+	private static $request_id = '';
+
+	/**
+	 * The posts of the changes, by the ID of the change.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, int>
+	 */
+	private static $records = array();
+
+	/**
+	 * Values of meta that is about to change, by post and key.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, array>
+	 */
+	private static $meta = array();
+
+	/**
+	 * Whether this class writes something itself.
+	 *
+	 * @since 7.3.0
+	 * @var bool
+	 */
+	private static $is_writing = false;
+
+	/**
+	 * Adds the hooks.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function init(): void {
+		add_action( 'init', array( self::class, 'register_post_type' ), 0 );
+		add_action( 'wp_scheduled_delete', array( self::class, 'delete_old' ) );
+
+		add_action( 'pre_post_update', array( self::class, 'before_post' ), PHP_INT_MAX, 2 );
+		add_action( 'post_updated', array( self::class, 'after_post' ), 0, 2 );
+		add_action( 'transition_post_status', array( self::class, 'after_status' ), 0, 3 );
+		add_action( 'wp_insert_post', array( self::class, 'after_new_post' ), 0, 3 );
+		add_action( 'before_delete_post', array( self::class, 'before_delete' ), 0, 2 );
+		add_action( 'delete_attachment', array( self::class, 'before_delete' ), 0, 2 );
+		add_action( 'set_object_terms', array( self::class, 'after_terms' ), 0, 6 );
+
+		add_action( 'add_post_meta', static fn( $post_id, $key ) => self::before_meta( $post_id, $key ), 0, 2 );
+		add_action( 'update_post_meta', static fn( $meta_id, $post_id, $key ) => self::before_meta( $post_id, $key ), 0, 3 );
+		add_action( 'delete_post_meta', static fn( $meta_ids, $post_id, $key ) => self::before_meta( $post_id, $key ), 0, 3 );
+		foreach ( array( 'added_post_meta', 'updated_post_meta', 'deleted_post_meta' ) as $hook ) {
+			add_action( $hook, static fn( $meta_id, $post_id, $key ) => self::after_meta( $post_id, $key ), 0, 3 );
+		}
+
+		add_action( 'update_option', static fn( $name, $old, $value ) => self::note_option( $name, array( 'value' => $old ), $value ), 0, 3 );
+		add_action( 'add_option', static fn( $name, $value ) => self::note_option( $name, array(), $value ), 0, 2 );
+		add_action( 'delete_option', static fn( $name ) => self::note_option( $name, array( 'value' => get_option( $name ) ), null ), 0 );
+
+		self::add_sentences();
+	}
+
+	/**
+	 * Adds the hooks for what can not go back.
+	 *
+	 * @since 7.3.0
+	 */
+	private static function add_sentences(): void {
+		/* translators: %s: Subject of an email. */
+		add_action( 'wp_mail_succeeded', static fn( $mail ) => self::note( static fn() => sprintf( __( 'An email was sent: “%s”.' ), $mail['subject'] ) ) );
+		/* translators: %s: Name of a user. */
+		add_action( 'user_register', static fn( $id ) => self::note( static fn() => sprintf( __( 'The user “%s” was added.' ), get_userdata( $id )->user_login ) ) );
+		/* translators: %s: Name of a user. */
+		add_action( 'profile_update', static fn( $id ) => self::note( static fn() => sprintf( __( 'The user “%s” was changed.' ), get_userdata( $id )->user_login ) ) );
+		/* translators: %s: Name of a user. */
+		add_action( 'deleted_user', static fn( $id, $reassign, $user ) => self::note( static fn() => sprintf( __( 'The user “%s” was deleted.' ), $user->user_login ) ), 10, 3 );
+		/* translators: %s: Name of a category, tag or menu. */
+		add_action( 'created_term', static fn( $id ) => self::note( static fn() => sprintf( __( 'The term “%s” was added.' ), get_term( $id )->name ) ) );
+		/* translators: %s: Name of a category, tag or menu. */
+		add_action( 'edited_term', static fn( $id ) => self::note( static fn() => sprintf( __( 'The term “%s” was changed.' ), get_term( $id )->name ) ) );
+		/* translators: %s: Name of a category, tag or menu. */
+		add_action( 'delete_term', static fn( $id, $tt_id, $taxonomy, $term ) => self::note( static fn() => sprintf( __( 'The term “%s” was deleted.' ), $term->name ) ), 10, 4 );
+		/* translators: %s: Name of a person. */
+		add_action( 'wp_insert_comment', static fn( $id, $comment ) => self::note( static fn() => sprintf( __( 'A comment by “%s” was added.' ), $comment->comment_author ) ), 10, 2 );
+		/* translators: %s: Name of a person. */
+		add_action( 'transition_comment_status', static fn( $status, $before, $comment ) => self::note( static fn() => sprintf( __( 'The status of a comment by “%s” was changed.' ), $comment->comment_author ) ), 10, 3 );
+		/* translators: %s: File of a plugin. */
+		add_action( 'activated_plugin', static fn( $plugin ) => self::note( static fn() => sprintf( __( 'The plugin “%s” was activated.' ), $plugin ) ) );
+		/* translators: %s: File of a plugin. */
+		add_action( 'deactivated_plugin', static fn( $plugin ) => self::note( static fn() => sprintf( __( 'The plugin “%s” was deactivated.' ), $plugin ) ) );
+		/* translators: %s: Name of a theme. */
+		add_action( 'switch_theme', static fn( $name ) => self::note( static fn() => sprintf( __( 'The theme “%s” was activated.' ), $name ) ) );
+	}
+
+	/**
+	 * Registers the post type.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function register_post_type(): void {
+		register_post_type(
+			self::POST_TYPE,
+			array(
+				'label'            => __( 'Changes' ),
+				'public'           => false,
+				'show_in_rest'     => false,
+				'rewrite'          => false,
+				'query_var'        => false,
+				'can_export'       => false,
+				'delete_with_user' => true,
+				'supports'         => array( 'title', 'author' ),
+			)
+		);
+	}
+
+	/**
+	 * Deletes changes that are too old.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function delete_old(): void {
+		$ids = get_posts(
+			array(
+				'post_type'   => self::POST_TYPE,
+				'numberposts' => 500,
+				'fields'      => 'ids',
+				'orderby'     => 'ID',
+				'order'       => 'ASC',
+				'date_query'  => array(
+					'column' => 'post_date_gmt',
+					'before' => self::DAYS . ' days ago',
+				),
+			)
+		);
+		foreach ( $ids as $id ) {
+			wp_delete_post( $id, true );
+		}
+	}
+
+	/**
+	 * Runs something as part of a change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see wp_run_as_change()
+	 *
+	 * @param string   $id       ID.
+	 * @param callable $callback What to run.
+	 * @param string   $title    What the person asked for.
+	 * @return mixed What the callback returns, or a WP_Error.
+	 */
+	public static function run( string $id, callable $callback, string $title ) {
+		if ( '' !== self::$id ) {
+			return $callback();
+		}
+		if ( ! preg_match( '/^[A-Za-z0-9_-]{1,64}$/D', $id ) ) {
+			return new WP_Error( 'change_invalid_id', __( 'The ID of a change can have up to 64 letters, numbers, hyphens, and underscores.' ), array( 'status' => 400 ) );
+		}
+		$id     = strtolower( $id );
+		$record = self::find( $id );
+		if ( $record && get_current_user_id() !== (int) $record->post_author ) {
+			return new WP_Error( 'change_forbidden', __( 'This change belongs to somebody else.' ), array( 'status' => 403 ) );
+		}
+
+		self::$id    = $id;
+		self::$title = $title;
+		try {
+			return $callback();
+		} finally {
+			self::$id    = '';
+			self::$title = '';
+		}
+	}
+
+	/**
+	 * Returns the ID of the current change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return string ID, or an empty string.
+	 */
+	public static function get_id(): string {
+		if ( '' === self::$id && function_exists( 'wp_get_ability_callers' ) && wp_get_ability_callers() ) {
+			self::$request_id = self::$request_id ? self::$request_id : wp_generate_uuid4();
+			return self::$request_id;
+		}
+		return self::$id;
+	}
+
+	/**
+	 * Whether to note something now.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post|null $post Optional. The post that it is about.
+	 */
+	private static function is_on( ?WP_Post $post = null ): bool {
+		return ! self::$is_writing && ( ! $post || ! in_array( $post->post_type, self::IGNORED_TYPES, true ) ) && '' !== self::get_id();
+	}
+
+	/**
+	 * Returns a post if something about it has to be noted now.
+	 *
+	 * Without a change, this does not even look for the post, because these hooks run all the time.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $post_id ID of the post.
+	 */
+	private static function get_noted_post( $post_id ): ?WP_Post {
+		$post = self::is_on() ? get_post( $post_id ) : null;
+		return $post && self::is_on( $post ) ? $post : null;
+	}
+
+	/**
+	 * Finds a change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $id ID.
+	 * @return WP_Post|null The change, also of somebody else.
+	 */
+	private static function find( string $id ): ?WP_Post {
+		$record = isset( self::$records[ $id ] ) ? get_post( self::$records[ $id ] ) : null;
+		if ( ! $record || self::POST_TYPE !== $record->post_type || $id !== $record->post_name ) {
+			$posts = get_posts(
+				array(
+					'post_type'   => self::POST_TYPE,
+					'post_status' => 'publish',
+					'name'        => $id,
+					'numberposts' => 1,
+				)
+			);
+			$record = $posts[0] ?? null;
+			if ( $record ) {
+				self::$records[ $id ] = $record->ID;
+			}
+		}
+		return $record;
+	}
+
+	/**
+	 * Writes a row.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $key    What it is about, such as `post:12:post_title`.
+	 * @param array  $before The value from before, as `value`. Empty if there was none.
+	 * @param mixed  $after  The value after.
+	 */
+	private static function write( string $key, array $before, $after ): void {
+		self::$is_writing = true;
+		try {
+			$id     = self::get_id();
+			$record = self::find( $id );
+			if ( ! $record ) {
+				$callers              = function_exists( 'wp_get_ability_callers' ) ? array_filter( array_column( wp_get_ability_callers(), 'name' ) ) : array();
+				self::$records[ $id ] = wp_insert_post(
+					wp_slash(
+						array(
+							'post_type'   => self::POST_TYPE,
+							'post_status' => 'publish',
+							'post_name'   => $id,
+							'post_title'  => sanitize_text_field( '' === self::$title ? (string) reset( $callers ) : self::$title ),
+						)
+					)
+				);
+				if ( ! self::$records[ $id ] ) {
+					unset( self::$records[ $id ] );
+					return;
+				}
+			}
+			$name = self::PREFIX . $key;
+			$row  = get_post_meta( self::$records[ $id ], $name, true );
+			// Only the first one was there before the change.
+			$row = array(
+				'before' => is_array( $row ) ? $row['before'] : $before,
+				'after'  => self::get_hash( $after ),
+			);
+			update_post_meta( self::$records[ $id ], $name, wp_slash( $row ) );
+		} finally {
+			self::$is_writing = false;
+		}
+	}
+
+	/**
+	 * Returns a hash of a value.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $value Value.
+	 */
+	private static function get_hash( $value ): string {
+		// The database returns numbers as text.
+		return md5( is_scalar( $value ) ? (string) $value : (string) wp_json_encode( $value ) );
+	}
+
+	/**
+	 * Notes a sentence about something that can not go back.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param callable $get_text Returns the sentence.
+	 */
+	private static function note( callable $get_text ): void {
+		if ( self::is_on() ) {
+			$text = $get_text();
+			self::write( 'note:' . md5( $text ), array( 'value' => $text ), '' );
+		}
+	}
+
+	/**
+	 * Notes the fields of a post before they change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int   $post_id ID of the post.
+	 * @param array $data    The new fields.
+	 */
+	public static function before_post( $post_id, $data ): void {
+		$post = self::get_noted_post( $post_id );
+		if ( ! $post ) {
+			return;
+		}
+		foreach ( self::FIELDS as $field ) {
+			if ( isset( $data[ $field ] ) && (string) $post->$field !== (string) $data[ $field ] ) {
+				self::write( "post:{$post->ID}:{$field}", self::keep( $post, $field ), $data[ $field ] );
+			}
+		}
+	}
+
+	/**
+	 * Returns how to find a field again.
+	 *
+	 * Content can be long. When a revision has it, and none is ever deleted, its ID is enough.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post  Post.
+	 * @param string  $field Name of the field.
+	 * @return array The `value`, or the ID of a `revision`.
+	 */
+	private static function keep( WP_Post $post, string $field ): array {
+		if ( 'post_content' === $field && wp_revisions_to_keep( $post ) < 0 ) {
+			$revisions = wp_get_post_revisions( $post, array( 'posts_per_page' => 1 ) );
+			$revision  = reset( $revisions );
+			if ( $revision && $revision->post_content === $post->post_content && ! wp_is_post_autosave( $revision ) ) {
+				return array( 'revision' => $revision->ID );
+			}
+		}
+		return array( 'value' => $post->$field );
+	}
+
+	/**
+	 * Notes what a post is after a change, because plugins and the database can change it once more.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int     $post_id ID of the post.
+	 * @param WP_Post $post    The post after the change.
+	 */
+	public static function after_post( $post_id, $post ): void {
+		if ( ! self::is_on( $post ) ) {
+			return;
+		}
+		$record = self::find( self::get_id() );
+		if ( ! $record ) {
+			return;
+		}
+		foreach ( self::FIELDS as $field ) {
+			$row = get_post_meta( $record->ID, self::PREFIX . "post:{$post_id}:{$field}", true );
+			if ( is_array( $row ) && self::get_hash( $post->$field ) !== $row['after'] ) {
+				self::write( "post:{$post_id}:{$field}", $row['before'], $post->$field );
+			}
+		}
+		if ( get_post_meta( $record->ID, self::PREFIX . "new:{$post_id}", true ) ) {
+			self::write( "new:{$post_id}", array(), self::get_state( $post ) );
+		}
+	}
+
+	/**
+	 * Notes a new status, because `wp_publish_post()` writes it into the database directly.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string  $status New status.
+	 * @param string  $before Old status.
+	 * @param WP_Post $post   Post.
+	 */
+	public static function after_status( $status, $before, $post ): void {
+		if ( $status !== $before && 'new' !== $before && 'auto-draft' !== $before && self::is_on( $post ) ) {
+			self::write( "post:{$post->ID}:post_status", array( 'value' => $before ), $status );
+		}
+	}
+
+	/**
+	 * Notes a new post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int     $post_id   ID of the post.
+	 * @param WP_Post $post      Post.
+	 * @param bool    $is_update Whether it was there before.
+	 */
+	public static function after_new_post( $post_id, $post, $is_update ): void {
+		// The one for the global styles is there as soon as somebody reads them.
+		if ( ! $is_update && 'auto-draft' !== $post->post_status && 'wp_global_styles' !== $post->post_type && self::is_on( $post ) ) {
+			self::write( "new:{$post_id}", array(), self::get_state( $post ) );
+		}
+	}
+
+	/**
+	 * Returns what somebody would lose with a post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post Post.
+	 * @return string[] Values.
+	 */
+	private static function get_state( WP_Post $post ): array {
+		return array( $post->post_title, $post->post_content, $post->post_excerpt );
+	}
+
+	/**
+	 * Notes a post that is deleted for good.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int     $post_id ID of the post.
+	 * @param WP_Post $post    Post.
+	 */
+	public static function before_delete( $post_id, $post ): void {
+		if ( $post && self::is_on( $post ) ) {
+			/* translators: %s: Title of a post or a file. */
+			self::note( static fn() => sprintf( __( '“%s” was deleted permanently.' ), $post->post_title ) );
+		}
+	}
+
+	/**
+	 * Notes the terms of a post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $post_id   ID of the post.
+	 * @param array  $terms     Terms.
+	 * @param int[]  $tt_ids    IDs of the terms in the taxonomy.
+	 * @param string $taxonomy  Taxonomy.
+	 * @param bool   $is_append Whether the old ones stay.
+	 * @param int[]  $old       IDs of the terms before.
+	 */
+	public static function after_terms( $post_id, $terms, $tt_ids, $taxonomy, $is_append, $old ): void {
+		$post = self::get_noted_post( $post_id );
+		// The objects of a taxonomy can be something else, such as users.
+		if ( ! $post || ! is_object_in_taxonomy( $post->post_type, $taxonomy ) ) {
+			return;
+		}
+		$old = self::sort( $old );
+		$new = self::sort( $is_append ? array_merge( $old, $tt_ids ) : $tt_ids );
+		if ( $old !== $new ) {
+			self::write( "terms:{$post_id}:{$taxonomy}", array( 'value' => $old ), $new );
+		}
+	}
+
+	/**
+	 * Sorts IDs, because their order says nothing.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $ids IDs.
+	 * @return int[] IDs.
+	 */
+	private static function sort( array $ids ): array {
+		$ids = array_values( array_unique( array_map( 'intval', $ids ) ) );
+		sort( $ids );
+		return $ids;
+	}
+
+	/**
+	 * Whether somebody can change a meta value in a form.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post Post.
+	 * @param string  $key  Meta key.
+	 */
+	private static function has_meta( WP_Post $post, string $key ): bool {
+		if ( in_array( $key, self::META, true ) ) {
+			return true;
+		}
+		$args = get_registered_meta_keys( 'post', $post->post_type )[ $key ] ?? get_registered_meta_keys( 'post' )[ $key ] ?? array();
+		return ! empty( $args['show_in_rest'] ) || ! empty( $args['label'] );
+	}
+
+	/**
+	 * Remembers meta before it changes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $post_id ID of the post.
+	 * @param string $key     Meta key.
+	 */
+	private static function before_meta( $post_id, $key ): void {
+		$post = self::get_noted_post( $post_id );
+		if ( $post && self::has_meta( $post, $key ) ) {
+			self::$meta[ "{$post_id}:{$key}" ] = get_post_meta( $post_id, $key );
+		}
+	}
+
+	/**
+	 * Notes meta that changed.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $post_id ID of the post.
+	 * @param string $key     Meta key.
+	 */
+	private static function after_meta( $post_id, $key ): void {
+		if ( ! self::$is_writing && isset( self::$meta[ "{$post_id}:{$key}" ] ) ) {
+			$before = self::$meta[ "{$post_id}:{$key}" ];
+			unset( self::$meta[ "{$post_id}:{$key}" ] );
+			self::write( "meta:{$post_id}:{$key}", array( 'value' => $before ), get_post_meta( $post_id, $key ) );
+		}
+	}
+
+	/**
+	 * Notes a setting before it changes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name   Name of the option.
+	 * @param array  $before The `value` from before. Empty if there was none.
+	 * @param mixed  $after  The new value, or null if it is deleted.
+	 */
+	private static function note_option( $name, array $before, $after ): void {
+		if ( ! self::is_on() ) {
+			return;
+		}
+		$is_setting = isset( get_registered_settings()[ $name ] ) || in_array( $name, self::OPTIONS, true ) || 'theme_mods_' . get_stylesheet() === $name || str_starts_with( $name, 'widget_' );
+		if ( ! $is_setting ) {
+			return;
+		}
+		if ( preg_match( '/key|secret|token|password/i', $name ) ) {
+			// Nobody expects a copy of it here.
+			/* translators: %s: Name of a setting. */
+			self::note( static fn() => sprintf( __( 'The setting “%s” was changed. WordPress does not keep the old value of a secret.' ), $name ) );
+			return;
+		}
+		self::write( "option:{$name}", $before, $after );
+	}
+
+	/**
+	 * Reads the rows of a change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $record The change.
+	 * @return array {
+	 *     @type array    $posts   What changed in each post, by ID: `is_new`, and rows in `post`, `terms` and `meta`.
+	 *     @type array    $options Rows by the name of the option.
+	 *     @type string[] $notes   Sentences.
+	 * }
+	 */
+	private static function read( WP_Post $record ): array {
+		$changes = array(
+			'posts'   => array(),
+			'options' => array(),
+			'notes'   => array(),
+		);
+		foreach ( get_post_meta( $record->ID ) as $key => $values ) {
+			if ( ! str_starts_with( $key, self::PREFIX ) ) {
+				continue;
+			}
+			$row                 = maybe_unserialize( $values[0] );
+			list( $kind, $rest ) = explode( ':', substr( $key, strlen( self::PREFIX ) ), 2 );
+			if ( 'note' === $kind ) {
+				$changes['notes'][] = $row['before']['value'];
+			} elseif ( 'option' === $kind ) {
+				$changes['options'][ $rest ] = $row;
+			} elseif ( 'new' === $kind ) {
+				$changes['posts'][ (int) $rest ]['new'] = $row;
+			} else {
+				list( $post_id, $name )                             = explode( ':', $rest, 2 );
+				$changes['posts'][ (int) $post_id ][ $kind ][ $name ] = $row;
+			}
+		}
+		return $changes;
+	}
+
+	/**
+	 * Returns the changes of the current user.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see wp_get_changes()
+	 *
+	 * @param string $id Only this one, if it is not empty.
+	 * @return array[] Changes.
+	 */
+	public static function get_changes( string $id ): array {
+		if ( ! get_current_user_id() ) {
+			return array();
+		}
+		$args = array(
+			'post_type'   => self::POST_TYPE,
+			'author'      => get_current_user_id(),
+			'numberposts' => 20,
+			'orderby'     => 'ID',
+		);
+		return array_map(
+			static function ( WP_Post $record ): array {
+				$changes = self::read( $record );
+				$ids     = array_keys( $changes['posts'] );
+				_prime_post_caches( array_slice( $ids, 0, self::MAX_NAMES ), false, false );
+				$items = array_map( array( self::class, 'describe_post' ), array_slice( $ids, 0, self::MAX_NAMES ) );
+				return array(
+					'id'          => $record->post_name,
+					'title'       => $record->post_title,
+					'date'        => mysql_to_rfc3339( $record->post_date_gmt ) . 'Z',
+					'count'       => count( $ids ) + count( $changes['options'] ),
+					'items'       => array_merge( $items, array_map( array( self::class, 'describe_option' ), array_keys( $changes['options'] ) ) ),
+					'cannot_undo' => $changes['notes'],
+					'is_undone'   => (bool) get_post_meta( $record->ID, self::UNDONE_KEY, true ),
+				);
+			},
+			get_posts( '' === $id ? $args : $args + array( 'name' => strtolower( $id ) ) )
+		);
+	}
+
+	/**
+	 * Describes a post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $post_id ID of the post.
+	 * @return array Its `type`, `id`, and `title`.
+	 */
+	private static function describe_post( int $post_id ): array {
+		$post = get_post( $post_id );
+		return array(
+			'type'  => $post ? $post->post_type : '',
+			'id'    => $post_id,
+			// The rights can be others by now.
+			'title' => $post && current_user_can( 'read_post', $post_id ) ? $post->post_title : '',
+		);
+	}
+
+	/**
+	 * Describes a setting.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Name of the option.
+	 * @return array Its `type`, `id`, and `title`.
+	 */
+	private static function describe_option( string $name ): array {
+		return array(
+			'type'  => 'option',
+			'id'    => $name,
+			'title' => get_registered_settings()[ $name ]['label'] ?? $name,
+		);
+	}
+
+	/**
+	 * Takes a change back.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see wp_undo_change()
+	 *
+	 * @param string $id      ID.
+	 * @param float  $seconds How long it can take.
+	 * @return array|WP_Error Result.
+	 */
+	public static function undo( string $id, float $seconds ) {
+		$end    = microtime( true ) + $seconds;
+		$record = preg_match( '/^[A-Za-z0-9_-]{1,64}$/D', $id ) ? self::find( strtolower( $id ) ) : null;
+		if ( ! $record || get_current_user_id() !== (int) $record->post_author ) {
+			return new WP_Error( 'change_not_found', __( 'You have no such change, or it is more than 30 days old.' ), array( 'status' => 404 ) );
+		}
+		if ( self::$id === $record->post_name ) {
+			return new WP_Error( 'change_running', __( 'A change can not undo itself.' ), array( 'status' => 409 ) );
+		}
+		if ( '' === self::get_id() ) {
+			// A second call goes on with the same one.
+			$undo_id = get_post_meta( $record->ID, self::UNDONE_KEY, true );
+			$undo_id = $undo_id ? $undo_id : wp_generate_uuid4();
+			/* translators: %s: What a person asked for. */
+			$title = '' === $record->post_title ? __( 'Undone' ) : sprintf( __( 'Undone: %s' ), $record->post_title );
+			return self::run( $undo_id, static fn() => self::undo( $id, $seconds ), $title );
+		}
+
+		$changes = self::read( $record );
+		$result  = array(
+			'is_done'     => true,
+			'change'      => self::get_id(),
+			'items'       => array(),
+			'others'      => array(),
+			'cannot_undo' => $changes['notes'],
+		);
+		self::$is_writing = true;
+		update_post_meta( $record->ID, self::UNDONE_KEY, self::get_id() );
+		self::$is_writing = false;
+
+		// What is new comes last, because the others can use it.
+		uasort( $changes['posts'], static fn( array $a, array $b ): int => isset( $a['new'] ) <=> isset( $b['new'] ) );
+		foreach ( $changes['posts'] as $post_id => $rows ) {
+			if ( microtime( true ) > $end ) {
+				$result['is_done'] = false;
+				return $result;
+			}
+			$item   = self::describe_post( $post_id );
+			$reason = WP_Abilities_Content_Blocks::run_alone(
+				array( 'where' => array( 'id' => $post_id ) ),
+				static fn(): string => isset( $rows['new'] ) ? self::remove_post( $post_id, $rows['new'] ) : self::restore_post( $post_id, $rows )
+			);
+			if ( is_wp_error( $reason ) ) {
+				$reason = $reason->get_error_message();
+			}
+			if ( '' === $reason ) {
+				$result['items'][] = self::describe_post( $post_id );
+			} else {
+				$result['others'][] = $item + compact( 'reason' );
+			}
+		}
+		foreach ( $changes['options'] as $name => $row ) {
+			$reason = self::restore_option( $name, $row );
+			if ( '' === $reason ) {
+				$result['items'][] = self::describe_option( $name );
+			} else {
+				$result['others'][] = self::describe_option( $name ) + compact( 'reason' );
+			}
+		}
+		return $result;
+	}
+
+	/**
+	 * Says why a value can not go back.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $row     Row.
+	 * @param mixed $current The value now.
+	 * @param mixed $before  The value from before.
+	 * @return bool|null True if it can go back, false if somebody changed it, and null if it is back already.
+	 */
+	private static function can_restore( array $row, $current, $before ): ?bool {
+		if ( self::get_hash( $current ) === self::get_hash( $before ) ) {
+			return null;
+		}
+		return self::get_hash( $current ) === $row['after'];
+	}
+
+	/**
+	 * Brings the values of a post back.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int   $post_id ID of the post.
+	 * @param array $rows    Rows in `post`, `terms` and `meta`.
+	 * @return string Why it stays as it is, also if this is only about a part. Empty if all of it is back.
+	 */
+	private static function restore_post( int $post_id, array $rows ): string {
+		clean_post_cache( $post_id );
+		$post = get_post( $post_id );
+		if ( ! $post ) {
+			return __( 'It was deleted permanently.' );
+		}
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			return __( 'You are not allowed to edit it.' );
+		}
+
+		$changed = array();
+		$fields  = array();
+		foreach ( $rows['post'] ?? array() as $field => $row ) {
+			$before = $row['before']['value'] ?? get_post( $row['before']['revision'] ?? 0 )->$field ?? null;
+			if ( null === $before ) {
+				return __( 'The revision with its old content was deleted.' );
+			}
+			$can = self::can_restore( $row, $post->$field, $before );
+			if ( $can ) {
+				$fields[ $field ] = $before;
+			} elseif ( false === $can ) {
+				$changed[] = $field;
+			}
+		}
+		if ( $fields ) {
+			$editor = WP_Abilities_Content_Blocks::get_editor( $post );
+			if ( null !== $editor ) {
+				/* translators: %s: Name of a user. */
+				return sprintf( __( '%s has it open in the editor, and would overwrite this with the next save.' ), $editor );
+			}
+			$reason = self::save_post( $post, $fields );
+			if ( '' !== $reason ) {
+				return $reason;
+			}
+		}
+
+		foreach ( $rows['terms'] ?? array() as $taxonomy => $row ) {
+			$current = taxonomy_exists( $taxonomy ) ? wp_get_object_terms( $post_id, $taxonomy, array( 'fields' => 'tt_ids' ) ) : array();
+			$can     = self::can_restore( $row, self::sort( $current ), $row['before']['value'] );
+			if ( $can && taxonomy_exists( $taxonomy ) && current_user_can( get_taxonomy( $taxonomy )->cap->assign_terms ) ) {
+				$ids = array_map( static fn( $tt_id ) => get_term_by( 'term_taxonomy_id', $tt_id )->term_id ?? 0, $row['before']['value'] );
+				wp_set_object_terms( $post_id, array_filter( $ids ), $taxonomy );
+			} elseif ( null !== $can ) {
+				$changed[] = $taxonomy;
+			}
+		}
+		foreach ( $rows['meta'] ?? array() as $key => $row ) {
+			$can = self::can_restore( $row, get_post_meta( $post_id, $key ), $row['before']['value'] );
+			// WordPress has no right of its own for the ones that it has a control for.
+			if ( $can && ( in_array( $key, self::META, true ) || current_user_can( 'edit_post_meta', $post_id, $key ) ) ) {
+				delete_post_meta( $post_id, $key );
+				foreach ( $row['before']['value'] as $value ) {
+					add_post_meta( $post_id, $key, wp_slash( $value ) );
+				}
+			} elseif ( null !== $can ) {
+				$changed[] = $key;
+			}
+		}
+		if ( ! $changed ) {
+			return '';
+		}
+		/* translators: %s: Names of fields, such as "post_title". */
+		return sprintf( __( 'Somebody changed this since: %s.' ), implode( ', ', $changed ) );
+	}
+
+	/**
+	 * Saves the old fields of a post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post   Post.
+	 * @param array   $fields Fields.
+	 * @return string Why it did not work, or an empty string.
+	 */
+	private static function save_post( WP_Post $post, array $fields ): string {
+		$type   = get_post_type_object( $post->post_type );
+		$status = $fields['post_status'] ?? $post->post_status;
+		if ( $status !== $post->post_status && in_array( $status, array( 'publish', 'future', 'private' ), true ) && ! current_user_can( $type->cap->publish_posts ) ) {
+			return __( 'You are not allowed to publish it.' );
+		}
+		foreach ( array_intersect_key( $fields, array_flip( array( 'post_title', 'post_content', 'post_excerpt' ) ) ) as $field => $value ) {
+			if ( wp_unslash( sanitize_post_field( $field, wp_slash( $value ), $post->ID, 'db' ) ) !== $value ) {
+				return __( 'It had code that you are not allowed to save.' );
+			}
+		}
+		if ( 'trash' === $status && 'trash' !== $post->post_status ) {
+			if ( ! current_user_can( 'delete_post', $post->ID ) || ! wp_trash_post( $post->ID ) ) {
+				return __( 'It can not go back to the trash.' );
+			}
+			return '';
+		}
+		if ( 'trash' === $post->post_status && 'trash' !== $status && ! wp_untrash_post( $post->ID ) ) {
+			return __( 'It can not be restored from the trash.' );
+		}
+
+		$revision_id     = 0;
+		$set_revision_id = static function ( $id ) use ( &$revision_id ): void {
+			$revision_id = (int) $id;
+		};
+		add_action( '_wp_put_post_revision', $set_revision_id );
+		// Without `edit_date`, WordPress does not take the date of a draft.
+		$result = wp_update_post(
+			wp_slash(
+				array(
+					'ID'        => $post->ID,
+					'edit_date' => true,
+				) + $fields
+			),
+			true
+		);
+		remove_action( '_wp_put_post_revision', $set_revision_id );
+		if ( $revision_id ) {
+			update_metadata( 'post', $revision_id, WP_Abilities_Content_Blocks::SUMMARY_KEY, wp_slash( self::$title ? self::$title : __( 'Undone' ) ) );
+		}
+		if ( 'wp_global_styles' === $post->post_type ) {
+			wp_clean_theme_json_cache();
+		}
+		return is_wp_error( $result ) ? $result->get_error_message() : '';
+	}
+
+	/**
+	 * Moves a post that the change created to the trash.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int   $post_id ID of the post.
+	 * @param array $row     Row.
+	 * @return string Why it stays, or an empty string.
+	 */
+	private static function remove_post( int $post_id, array $row ): string {
+		clean_post_cache( $post_id );
+		$post = get_post( $post_id );
+		if ( ! $post || 'trash' === $post->post_status ) {
+			return '';
+		}
+		if ( 'attachment' === $post->post_type ) {
+			return __( 'The file stays in the media library.' );
+		}
+		if ( self::get_hash( self::get_state( $post ) ) !== $row['after'] ) {
+			return __( 'It is new, and somebody changed it since.' );
+		}
+		if ( ! current_user_can( 'delete_post', $post_id ) ) {
+			return __( 'You are not allowed to delete it.' );
+		}
+		$uses = in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true ) ? wp_get_uses( $post->post_type, $post_id ) : array();
+		if ( ! is_wp_error( $uses ) && ! empty( $uses['total'] ) ) {
+			return __( 'It is new, and something else uses it by now.' );
+		}
+		return wp_trash_post( $post_id ) ? '' : __( 'It can not be moved to the trash.' );
+	}
+
+	/**
+	 * Brings a setting back.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Name of the option.
+	 * @param array  $row  Row.
+	 * @return string Why it stays as it is, or an empty string.
+	 */
+	private static function restore_option( string $name, array $row ): string {
+		$is_new = ! array_key_exists( 'value', $row['before'] );
+		$can    = self::can_restore( $row, get_option( $name, null ), $row['before']['value'] ?? null );
+		if ( null === $can ) {
+			return '';
+		}
+		if ( ! $can ) {
+			return __( 'Somebody changed it since.' );
+		}
+		if ( ! current_user_can( str_starts_with( $name, 'widget_' ) || str_starts_with( $name, 'theme_mods_' ) || in_array( $name, array( 'sidebars_widgets', 'site_menu' ), true ) ? 'edit_theme_options' : 'manage_options' ) ) {
+			return __( 'You are not allowed to change it.' );
+		}
+		if ( $is_new ) {
+			delete_option( $name );
+		} else {
+			update_option( $name, $row['before']['value'] );
+		}
+		return '';
+	}
+}
