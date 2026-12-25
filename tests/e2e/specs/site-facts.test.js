@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { waitForFunction } from '../utils/admin-app';
 
 // The screen is a screen of the admin app.
 test.use( { extraHTTPHeaders: {} } );
@@ -182,8 +183,11 @@ test.describe( 'Site facts', () => {
 		// Nothing uses it, so there is no question, but "Undo".
 		await footer.getByRole( 'button', { name: 'Delete' } ).click();
 		await expect( row( `Other ${ id }` ) ).toBeHidden();
+		// The row is back before the server answers.
+		const restored = waitForFunction( page, 'site-facts/save' );
 		await page.getByRole( 'button', { name: 'Undo' } ).click();
 		await expect( row( `Other ${ id }` ) ).toContainText( '€16' );
+		await restored;
 		await page.reload();
 		await expect( row( `Other ${ id }` ) ).toContainText( '€16' );
 	} );
