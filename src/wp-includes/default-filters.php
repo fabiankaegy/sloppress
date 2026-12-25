@@ -492,6 +492,20 @@ add_action( 'wp_privacy_personal_data_cleanup_requests', 'wp_privacy_personal_da
 
 // Cron tasks.
 add_action( 'wp_scheduled_delete', 'wp_scheduled_delete' );
+add_action( 'wp_scheduled_delete', '_wp_delete_old_runs' );
+add_action( 'init', '_wp_register_default_run_limits', 0 );
+add_action( 'wp_continue_runs', array( 'WP_Run_Worker', 'continue_runs' ) );
+add_action( 'deleted_user', '_wp_delete_runs_of_user' );
+add_action( 'remove_user_from_blog', '_wp_delete_runs_of_user' );
+add_action( 'wp_app_disconnected', '_wp_check_runs_after_disconnect' );
+add_action( 'update_option_connected_apps_enabled', '_wp_check_runs_after_apps_changed' );
+add_action( 'delete_option_connected_apps_enabled', '_wp_check_runs_after_apps_changed' );
+add_action( 'wp_set_password', '_wp_check_runs_after_new_password', 10, 3 );
+add_action( 'profile_update', '_wp_check_runs_after_profile_update', 10, 2 );
+add_action( 'updated_user_meta', '_wp_check_runs_of_user', 10, 3 );
+add_action( 'deleted_user_meta', '_wp_check_runs_of_user', 10, 3 );
+add_filter( 'wp_privacy_personal_data_exporters', '_wp_register_runs_exporter' );
+add_filter( 'wp_privacy_personal_data_erasers', '_wp_register_runs_eraser' );
 add_action( 'wp_scheduled_auto_draft_delete', 'wp_delete_auto_drafts' );
 add_action( 'importer_scheduled_cleanup', 'wp_delete_attachment' );
 add_action( 'upgrader_scheduled_cleanup', 'wp_delete_attachment' );

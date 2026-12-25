@@ -34,6 +34,7 @@ class Tests_OAuth_RemovedHtml extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
+		update_option( 'connected_apps_enabled', 1 );
 		unset( $GLOBALS['wp_protected_resources'] );
 		add_action( 'wp_protected_resources_init', static fn() => wp_register_protected_resource( '/', array( 'title' => 'REST API' ) ) );
 		add_filter( 'wp_protected_resource_authorization_servers', static fn() => array( 'https://login.example.com' ) );

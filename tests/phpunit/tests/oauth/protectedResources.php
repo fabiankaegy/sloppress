@@ -54,6 +54,7 @@ class Tests_OAuth_ProtectedResources extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
+		update_option( 'connected_apps_enabled', 1 );
 		$this->server_vars = $_SERVER;
 		$this->set_permalink_structure( '/%postname%/' );
 
@@ -855,6 +856,24 @@ class Tests_OAuth_ProtectedResources extends WP_UnitTestCase {
 		$claims = array( 'user_id' => (string) self::$users['admin'] );
 		$this->assertSame( 200, $this->serve( '/test/v1/a', $this->create_token( '/test/v1/a', array( 'read' ), 'admin', $claims ) )['status'] );
 		$this->assertFalse( current_user_can( 'manage_options' ) );
+	}
+
+	/**
+	 * One switch for all apps, also for those that log in somewhere else.
+	 */
+	public function test_no_token_works_while_apps_may_not_connect() {
+		$token = $this->create_token( '/test/v1/a' );
+		$this->assertSame( 200, $this->serve( '/test/v1/a', $token )['status'] );
+
+		update_option( 'connected_apps_enabled', 0 );
+		$this->assertFalse( wp_can_apps_connect() );
+		$response = $this->serve( '/test/v1/a', $token );
+		$this->assertRefused( $response );
+		$this->assertArrayNotHasKey( 'WWW-Authenticate', $response['headers'], 'There is no login to lead to.' );
+		$this->assertSame( array(), wp_get_protected_resource_authorization_servers( wp_get_protected_resource_for_route( '/test/v1/a' ) ) );
+
+		update_option( 'connected_apps_enabled', 1 );
+		$this->assertSame( 200, $this->serve( '/test/v1/a', $token )['status'] );
 	}
 
 	public function test_plugin_can_block_the_tokens_of_a_user() {
