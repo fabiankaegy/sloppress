@@ -1,3 +1,4 @@
+import { useEvent } from '@wordpress/compose';
 import type { Action, RenderModalProps } from '@wordpress/dataviews';
 import { useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -404,12 +405,14 @@ const getDeleteQuestion = ( items: Row[] ) =>
  * @return The actions for `DataViews`.
  */
 export function useListActions( changedList: ChangedList ): Action< Row >[] {
+	const { screen, list, submit } = changedList;
+	// All rows render again with a new action, so these do not depend on the changes.
+	const getChangedList = useEvent( () => changedList );
 	return useMemo( () => {
-		const { screen, list, submit } = changedList;
 		const getAction = ( action: ListAction ): Action< Row > => {
 			const { id, label, bulkId, isRun, confirm } = action;
 			const run = ( items: Row[] ) =>
-				runListAction( changedList, action, items );
+				runListAction( getChangedList(), action, items );
 			const base = {
 				id,
 				label,
@@ -502,7 +505,7 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 						list={ list }
 						onConfirm={ ( role ) =>
 							void submitChange(
-								changedList,
+								getChangedList(),
 								getRoleChange(
 									list.roles!.find(
 										( { value } ) => value === role
@@ -521,5 +524,5 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 			} );
 		}
 		return actions;
-	}, [ changedList ] );
+	}, [ screen, list, submit, getChangedList ] );
 }

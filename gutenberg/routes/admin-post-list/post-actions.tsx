@@ -241,6 +241,12 @@ export function usePostActions( {
 	) => void;
 	onQuickEdit: ( items: Item[] ) => void;
 } ): Action< Item >[] {
+	// All rows render again with a new action, and most changes of a post do not change these.
+	const rowActionNames = Array.from(
+		new Set(
+			allItems.flatMap( ( { rowActions } ) => Object.keys( rowActions ) )
+		)
+	).join( '\n' );
 	return useMemo( () => {
 		const allParts = getActionParts();
 		const isEligible = ( id: string ) => ( item: Item ) =>
@@ -314,10 +320,8 @@ export function usePostActions( {
 			};
 		};
 
-		const names = new Set(
-			allItems.flatMap( ( { rowActions } ) => Object.keys( rowActions ) )
-		);
-		const rowActions = Array.from( names, ( name ): Action< Item > => ( {
+		const names = rowActionNames ? rowActionNames.split( '\n' ) : [];
+		const rowActions = names.map( ( name ): Action< Item > => ( {
 			id: `row-${ name }`,
 			label: ( [ item ] ) =>
 				getText( item?.rowActions[ name ] ?? '' ) || name,
@@ -348,7 +352,7 @@ export function usePostActions( {
 			...rowActions,
 			...bulkActions,
 		];
-	}, [ screen, allItems, runAction, onQuickEdit ] );
+	}, [ screen, rowActionNames, runAction, onQuickEdit ] );
 }
 
 /**

@@ -71,6 +71,38 @@ async function holdRequests( page, isMatch ) {
 	return release;
 }
 
+/**
+ * Remembers what React drew. An element has new props when its component renders again.
+ *
+ * @param {Object} page The page.
+ * @return {Promise<Function>} Returns the text of the rows that it drew again since then.
+ */
+async function watchRows( page ) {
+	const getProps = ( isFirst ) => {
+		const key = ( element ) =>
+			Object.keys( element ).find( ( name ) =>
+				name.startsWith( '__reactProps$' )
+			);
+		const rows = Array.from(
+			document.querySelectorAll( '#wp-admin-app tbody tr' )
+		);
+		if ( isFirst ) {
+			window.e2eProps = new Map(
+				rows.map( ( element ) => [ element, element[ key( element ) ] ] )
+			);
+			return rows.length;
+		}
+		return rows
+			.filter(
+				( element ) =>
+					window.e2eProps.get( element ) !== element[ key( element ) ]
+			)
+			.map( ( { textContent } ) => textContent );
+	};
+	expect( await page.evaluate( getProps, true ) ).toBeGreaterThan( 1 );
+	return () => page.evaluate( getProps, false );
+}
+
 test.use( { extraHTTPHeaders: {} } );
 
 test.describe( 'Changes in the lists of the admin app', () => {
@@ -179,6 +211,70 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		expect( ( await getPost( requestUtils, first ) ).status ).toBe(
 			'publish'
 		);
+	} );
+
+	test( 'draws only the row that changes', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const [ first, second ] = await openPosts( { admin, postFactory }, [
+			'draft',
+			'draft',
+			'draft',
+		] );
+		await expect( row( page, first.title ) ).toBeVisible();
+		let getRows = await watchRows( page );
+		await row( page, first.title ).getByRole( 'checkbox' ).click();
+		await expect(
+			row( page, first.title ).getByRole( 'checkbox' )
+		).toBeChecked();
+		expect( await getRows() ).toEqual( [
+			expect.stringContaining( first.title ),
+		] );
+
+		await row( page, first.title ).getByRole( 'checkbox' ).click();
+		const release = await holdRequests( page, isFunction );
+		getRows = await watchRows( page );
+		await runAction( page, second.title, 'Rename' );
+		await page
+			.getByRole( 'dialog' )
+			.getByRole( 'textbox' )
+			.fill( `${ second.title } new` );
+		await page.keyboard.press( 'Enter' );
+		await expect( row( page, `${ second.title } new` ) ).toBeVisible();
+		expect( await getRows() ).toEqual( [
+			expect.stringContaining( `${ second.title } new` ),
+		] );
+		release();
+
+		// A list that is made from the classic table.
+		const fixtures = { admin, page, postFactory, requestUtils };
+		await openComment( fixtures );
+		const text = await openComment( fixtures );
+		await admin.visitAdminPage( 'edit-comments.php' );
+		await expect( row( page, text ) ).toBeVisible();
+		getRows = await watchRows( page );
+		await row( page, text ).getByRole( 'checkbox' ).click();
+		await expect(
+			row( page, text ).getByRole( 'checkbox' )
+		).toBeChecked();
+		expect( await getRows() ).toEqual( [
+			expect.stringContaining( text ),
+		] );
+		await row( page, text ).getByRole( 'checkbox' ).click();
+		const releaseComment = await holdRequests( page, isCommentAction );
+		getRows = await watchRows( page );
+		await runAction( page, text, 'Approve' );
+		await expect( row( page, text ) ).toContainText( 'Approved' );
+		expect( await getRows() ).toEqual( [
+			expect.stringContaining( text ),
+		] );
+		releaseComment();
+		await expect(
+			snackbar( page, 'comment approved' )
+		).toBeVisible();
 	} );
 
 	test( 'takes a change back when it does not work', async ( {

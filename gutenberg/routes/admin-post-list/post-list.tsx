@@ -1,14 +1,10 @@
 import { Button as WCButton } from '@wordpress/components';
+import { useEvent } from '@wordpress/compose';
 import { DataViews } from '@wordpress/dataviews';
 import type { Action, Field } from '@wordpress/dataviews';
-import {
-	useCallback,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from '@wordpress/element';
+import { useLayoutEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import type { ComponentProps } from 'react';
 import {
 	AdminPanel,
 	AdminScreen,
@@ -43,6 +39,17 @@ const getItemId = ( item: Item ) => String( item.id );
 const getItemLevel = ( item: Item ) => item.level;
 const canEdit = ( item: Item ) => item.actions.includes( 'edit' );
 const getEditUrl = ( item: Item ) => `post.php?post=${ item.id }&action=edit`;
+
+// Outside of the list, because all links render again with a new one.
+const renderItemLink = ( {
+	item,
+	children,
+	...props
+}: ComponentProps< 'a' > & { item: Item } ) => (
+	<a { ...props } href={ getEditUrl( item ) }>
+		{ children }
+	</a>
+);
 
 /**
  * The posts list.
@@ -221,8 +228,15 @@ export function PostList( {
 		} ),
 	} );
 	const quickEditRowRef = useRef( 0 );
-	const onQuickEdit = useCallback(
-		( posts: Item[] ) => {
+	// All rows render again with a new action, so these stay the same.
+	const actions: Action< Item >[] = usePostActions( {
+		screen,
+		items,
+		runAction: useEvent( ( ...args: Parameters< typeof runAction > ) => {
+			setSelection( [] );
+			runAction( ...args );
+		} ),
+		onQuickEdit: useEvent( ( posts: Item[] ) => {
 			quickEditRowRef.current = items.indexOf( posts[ 0 ] );
 			change(
 				async () =>
@@ -236,17 +250,7 @@ export function PostList( {
 					'The form could not be opened. Reload the page and try again.'
 				)
 			);
-		},
-		[ items, change, postType ]
-	);
-	const actions: Action< Item >[] = usePostActions( {
-		screen,
-		items,
-		runAction: ( ...args ) => {
-			setSelection( [] );
-			runAction( ...args );
-		},
-		onQuickEdit,
+		} ),
 	} );
 
 	// Another page starts at the top, and the element that scrolls stays the same.
@@ -368,11 +372,7 @@ export function PostList( {
 				searchLabel={ labels.search }
 				onReset={ layers.persistedView ? () => save( null ) : false }
 				isItemClickable={ canEdit }
-				renderItemLink={ ( { item, ...props } ) => (
-					<a { ...props } href={ getEditUrl( item ) }>
-						{ props.children }
-					</a>
-				) }
+				renderItemLink={ renderItemLink }
 				empty={ labels.notFound }
 			/>
 			<QuickEditContext.Provider value={ quickEditContext }>

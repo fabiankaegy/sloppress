@@ -1,3 +1,4 @@
+import { useEvent } from '@wordpress/compose';
 import {
 	DataViews,
 	type Action,
@@ -9,6 +10,7 @@ import {
 } from '@wordpress/dataviews';
 import {
 	createContext,
+	useCallback,
 	useContext,
 	useLayoutEffect,
 	useMemo,
@@ -28,7 +30,7 @@ import {
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
 import { Badge, Icon, Switch } from '@wordpress/ui';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, MouseEvent, ReactNode } from 'react';
 import {
 	getBulkRequest,
 	runListAction,
@@ -50,6 +52,8 @@ import { useForms } from './use-forms';
 
 const getItemId = ( { id }: Row ) => id;
 const getItemLevel = ( { level }: Row ) => level;
+const isItemClickable = ( { href, isLinked }: Row ) =>
+	!! href && isLinked !== false;
 const PAGE_SIZES = [ 10, 20, 50, 100 ];
 
 /** How the states of a row look, by their name. */
@@ -514,17 +518,55 @@ export function ListContent( {
 		}
 	};
 
-	const context = {
-		list,
-		isNavigating,
-		order,
-		run: ( id: string, item: Row ) => {
-			const action = list.actions.find( ( other ) => other.id === id );
-			if ( action ) {
-				void runListAction( changedList, action, [ item ] );
+	const run = useEvent( ( id: string, item: Row ) => {
+		const action = list.actions.find( ( other ) => other.id === id );
+		if ( action ) {
+			void runListAction( changedList, action, [ item ] );
+		}
+	} );
+	// All cells render again with a new one.
+	const context = useMemo(
+		() => ( { list, isNavigating, order, run } ),
+		[ list, isNavigating, order, run ]
+	);
+
+	const openItem = useEvent(
+		( event: MouseEvent< HTMLAnchorElement >, item: Row ) => {
+			if (
+				onOpen &&
+				! ( event.metaKey || event.ctrlKey || event.shiftKey )
+			) {
+				event.preventDefault();
+				onOpen( item );
+			} else {
+				openLink( event.nativeEvent );
 			}
-		},
-	};
+		}
+	);
+	const isOrdered = !! order;
+	const hasNoTitle = view.type === 'grid' && view.showTitle === false;
+	// All links render again with a new one.
+	const renderItemLink = useCallback(
+		( { item, ...props }: ComponentProps< 'a' > & { item: Row } ) =>
+			isOrdered && props.className?.includes( '__media' ) ? (
+				// The handle can not be in a link. The title is one.
+				<div className={ props.className }>{ props.children }</div>
+			) : (
+				<a
+					{ ...props }
+					// Otherwise, only the title has a name.
+					aria-label={ hasNoTitle ? item.title : undefined }
+					href={ item.href ?? undefined }
+					onClick={ ( event ) => {
+						props.onClick?.( event );
+						openItem( event, item );
+					} }
+				>
+					{ props.children }
+				</a>
+			),
+		[ isOrdered, hasNoTitle, openItem ]
+	);
 
 	// Another page starts at the top, and the element that scrolls stays the same.
 	const page = list.args.paged;
@@ -618,47 +660,8 @@ export function ListContent( {
 						searchLabel={ list.searchLabel ?? undefined }
 						selection={ selection }
 						onChangeSelection={ setSelection }
-						isItemClickable={ ( { href, isLinked } ) =>
-							!! href && isLinked !== false
-						}
-						renderItemLink={ ( { item, ...props } ) =>
-							order && props.className?.includes( '__media' ) ? (
-								// The handle can not be in a link. The title is one.
-								<div className={ props.className }>
-									{ props.children }
-								</div>
-							) : (
-								<a
-									{ ...props }
-									// Otherwise, only the title has a name.
-									aria-label={
-										view.type === 'grid' &&
-										view.showTitle === false
-											? item.title
-											: undefined
-									}
-									href={ item.href ?? undefined }
-									onClick={ ( event ) => {
-										props.onClick?.( event );
-										if (
-											onOpen &&
-											! (
-												event.metaKey ||
-												event.ctrlKey ||
-												event.shiftKey
-											)
-										) {
-											event.preventDefault();
-											onOpen( item );
-										} else {
-											openLink( event.nativeEvent );
-										}
-									} }
-								>
-									{ props.children }
-								</a>
-							)
-						}
+						isItemClickable={ isItemClickable }
+						renderItemLink={ renderItemLink }
 						empty={ empty }
 						config={ {
 							perPageSizes: list.perPage
