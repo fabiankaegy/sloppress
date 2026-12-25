@@ -6,6 +6,7 @@
  * selected, but here people also select what is in the block, to say what does not show in
  * the state. So it goes on as long as the selection is in the block.
  */
+import { hasBlockSupport } from '@wordpress/blocks';
 import { createSelector } from '@wordpress/data';
 import type { Reducer, State } from './types';
 
@@ -54,6 +55,38 @@ export const getDesignedState = createSelector(
 			? [ state.selectedBlockStyleState, state.blocks.parents ]
 			: [ undefined ]
 );
+
+/**
+ * Whether a block has a layout, and with it a space of its own. A block without one, such as an
+ * image, follows the space of the block around it.
+ *
+ * @param blockName Name of the block type.
+ * @return Whether it has.
+ */
+export const supportsSpace = ( blockName: string ) =>
+	hasBlockSupport( blockName, 'layout' ) || blockName === 'core/media-text';
+
+/**
+ * Returns the size of the space that a block has styles for right now: its own one, or the one
+ * that someone designs for a block around it.
+ *
+ * @param state    Editor state.
+ * @param clientId The block.
+ * @return Name of the size, such as `@narrow`, if there is one.
+ */
+export function getSelectedSpace( state: State, clientId: string ) {
+	// Almost always, nobody designs one.
+	if ( ! state.selectedBlockStyleState?.value?.space ) {
+		return undefined;
+	}
+	const designed = getDesignedState( state, clientId );
+	const block = state.blocks.byClientId.get( clientId );
+	return designed?.name.startsWith( '@' ) &&
+		( designed.clientId === clientId ||
+			( block && ! supportsSpace( block.name ) ) )
+		? designed.name
+		: undefined;
+}
 
 /**
  * Higher-order reducer that keeps the state while the selection stays in its block.
