@@ -225,7 +225,7 @@ final class WP_Abilities_Content {
 				'label'               => __( 'Create Content' ),
 				'description'         => sprintf(
 					/* translators: %s: Comma-separated list of content types. */
-					__( 'Creates a new content item of one of these types: %s. Requires an authenticated user who can create items of that type. The item is saved as a draft unless another status is given. Publishing it, scheduling it, or making it private requires the capability to publish items of that type. Each call creates a separate item. Returns the item ID and the default or requested `fields`. If the current user cannot read the saved item, only its ID is returned. Send the content as `blocks` instead of writing block markup by hand: get their attributes from `core/block-types-query`, and colors and sizes from `core/design-tokens-get`. If there is a problem with a block, nothing is created.' ),
+					__( 'Creates a new content item of one of these types: %s. Requires an authenticated user who can create items of that type. The item is saved as a draft unless another status is given. Publishing it, scheduling it, or making it private requires the capability to publish items of that type. Each call creates a separate item. Returns the item ID and the default or requested `fields`. If the current user cannot read the saved item, only its ID is returned. Send the content as `blocks`, with attributes from `core/block-types-query`, and colors and sizes from `core/design-tokens-get`.' ),
 					$type_list
 				),
 				'category'            => self::CATEGORY,
