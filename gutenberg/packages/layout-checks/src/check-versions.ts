@@ -30,7 +30,7 @@ interface VersionsProblem {
 }
 
 const SCREEN_HEIGHT = 900;
-/** Many frames at once are slower, because the server renders each of them. */
+// Many frames at once are slower, because the server renders each of them.
 const AT_ONCE = 4;
 
 function load( { url, width }: ComponentVersion ) {
@@ -77,8 +77,11 @@ export async function checkVersions( {
 	) => {
 		const block = element.getAttribute( 'data-wp-block-type' ) ?? '';
 		const name = element.getAttribute( 'data-wp-block-label' ) ?? '';
+		// Among those of its type, because other blocks can be hidden in a version.
 		const index = [
-			...element.ownerDocument.querySelectorAll( '[data-wp-block-type]' ),
+			...element.ownerDocument.querySelectorAll(
+				`[data-wp-block-type="${ block }"]`
+			),
 		].indexOf( element );
 		const id = `${ type } ${ block } ${ index }`;
 		const known = found.get( id );

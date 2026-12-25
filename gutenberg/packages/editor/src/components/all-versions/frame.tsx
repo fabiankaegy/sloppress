@@ -4,11 +4,11 @@ import { useLayoutEffect, useRef, useState } from '@wordpress/element';
 import { Button as WCButton } from '@wordpress/components';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { inertValue } from '@wordpress/react-inert-value';
-import { getRange } from '../../utils/device-type';
-import ProblemMark from './problem-mark';
 import { Icon, Stack, Text } from '@wordpress/ui';
 import { putIntoState } from '@wordpress/layout-checks';
 import type { CSSProperties } from 'react';
+import ProblemMark from './problem-mark';
+import { getRange } from '../../utils/device-type';
 import {
 	createEmptyDocument,
 	type CopiedDocument,
@@ -18,7 +18,7 @@ import { getPosition, type Position } from './position';
 import type { Version } from './get-versions';
 import type { VersionProblem } from './use-layout-problems';
 
-/** Before the size of the content is known. A block with the height of the screen keeps it. */
+// Before the size of the content is known. A block with the height of the screen keeps it.
 const SCREEN_HEIGHT = 800;
 
 interface Box {
@@ -55,11 +55,15 @@ interface FrameProps {
 
 const NO_STATES = {};
 
-/** Visitors do not see the hints of the editor where a text is missing. */
+// Visitors do not see the hints of the editor where a text is missing.
 const WITHOUT_HINTS =
 	':has(> [data-rich-text-placeholder]), p:has(> a:only-child:empty){display:none!important}';
 
-/** People click into each text of a copy, and only the block it belongs to matters then. */
+// The editor breaks long words in each block, so that nobody sees that they are cut on the site.
+const LONG_WORDS =
+	'.block-editor-block-list__block{overflow-wrap:inherit!important}';
+
+// People click into each text of a copy, and only the block it belongs to matters then.
 const REACHABLE =
 	'*{pointer-events:auto!important;user-select:text!important;-webkit-user-select:text!important}';
 
@@ -173,7 +177,9 @@ export default function Frame( {
 	}, [ source, frameDocument, key, onChangeDocument, onUpdate ] );
 
 	useLayoutEffect( () => {
-		copyRef.current?.setStyles( css + WITHOUT_HINTS + REACHABLE );
+		copyRef.current?.setStyles(
+			css + LONG_WORDS + WITHOUT_HINTS + REACHABLE
+		);
 	}, [ css, source, frameDocument ] );
 	const stateId = state?.clientId;
 	const stateName = state?.name;
@@ -241,21 +247,25 @@ export default function Frame( {
 						variant="tertiary"
 						onClick={ onShowOthers }
 					>
-						{ sprintf(
-							/* translators: %d: The number of screen sizes that look the same. */
-							isExact
-								? _n(
+						{ isExact
+							? sprintf(
+									/* translators: %d: The number of screen sizes that look the same. */
+									_n(
 										'Same in %d more size',
 										'Same in %d more sizes',
 										others.length
-									)
-								: _n(
+									),
+									others.length
+								)
+							: sprintf(
+									/* translators: %d: The number of screen sizes that look nearly the same. */
+									_n(
 										'Nearly the same in %d more size',
 										'Nearly the same in %d more sizes',
 										others.length
 									),
-							others.length
-						) }
+									others.length
+								) }
 					</WCButton>
 				) }
 			</Stack>

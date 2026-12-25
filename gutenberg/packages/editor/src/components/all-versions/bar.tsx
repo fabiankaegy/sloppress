@@ -55,7 +55,7 @@ interface BarProps {
 	onCombine: ( choices: Record< string, string > ) => void;
 }
 
-/** Shows choices of several options at once. */
+// Shows choices of several options at once.
 function CombineMenu( {
 	groups,
 	onCombine,
@@ -230,11 +230,11 @@ export default function Bar( {
 								[ -1, __( 'Previous post' ), previousIcon ],
 								[ 1, __( 'Next post' ), nextIcon ],
 							] as const
-						 ).map( ( [ step, label, icon ] ) => {
-							const post = getNextContent( step );
+						 ).map( ( [ direction, label, icon ] ) => {
+							const post = getNextContent( direction );
 							return (
 								<WCButton
-									key={ step }
+									key={ direction }
 									size="compact"
 									icon={ icon }
 									label={ label }

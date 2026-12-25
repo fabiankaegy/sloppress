@@ -73,15 +73,15 @@ const {
 };
 
 const DESKTOP = 'Desktop';
-/** What the blocks look like when each option has its default. */
+// What the blocks look like when each option has its default.
 const DEFAULT_LOOK = 'default';
 const PADDING = 24;
 
-/** The choices that change attributes, and do not only leave out blocks. */
+// The choices that change attributes, and do not only leave out blocks.
 const getDesignChoices = ( version?: Version ) =>
 	version?.choices?.filter( ( { hasAttributes } ) => hasAttributes ) ?? [];
 
-/** The versions whose blocks have other attributes, or another post, need a render of their own. */
+// The versions whose blocks have other attributes, or another post, need a render of their own.
 const getLook = ( version: Version ) =>
 	version.content || getDesignChoices( version ).length
 		? version.key
@@ -124,7 +124,7 @@ function useCanvasDocument( canvas: HTMLElement | null ) {
 	return source;
 }
 
-/** Sets the attributes that are gone to `undefined`, because an update keeps the others. */
+// Sets the attributes that are gone to `undefined`, because an update keeps the others.
 const unsetMissing = ( before: Attributes, after: Attributes ) => ( {
 	...Object.fromEntries(
 		Object.keys( before ).map( ( key ) => [ key, undefined ] )
@@ -132,7 +132,7 @@ const unsetMissing = ( before: Attributes, after: Attributes ) => ( {
 	...after,
 } );
 
-/** Returns a function that makes the blocks in the canvas look like the choice of a version. */
+// Returns a function that makes the blocks in the canvas look like the choice of a version.
 function useShowChoice() {
 	const registry = useRegistry();
 	return useCallback(
@@ -175,7 +175,7 @@ function useShowChoice() {
 	);
 }
 
-/** Returns the choice of each option in a version: its own, and the default of all others. */
+// Returns the choice of each option in a version: its own, and the default of all others.
 const getShownChoices = (
 	options: PatternOptionOverview[],
 	version?: Version
@@ -279,6 +279,14 @@ export default function Board( {
 	const [ combinations, setCombinations ] = useState<
 		Record< string, string >[]
 	>( [] );
+	const addCombination = ( choices: Record< string, string > ) =>
+		setCombinations( ( previous ) =>
+			previous.some(
+				( item ) => getChoicesKey( item ) === getChoicesKey( choices )
+			)
+				? previous
+				: [ ...previous, choices ]
+		);
 	const optionGroups = useMemo(
 		() => getOptionGroups( options, desktop ),
 		[ options, desktop ]
@@ -409,16 +417,16 @@ export default function Board( {
 
 	const getWidth = ( version: Version ) =>
 		version.componentWidth ?? componentWidth;
+	const hidingStyles = useMemo(
+		() => getHiddenBlocks( blocks, viewport ),
+		[ blocks, viewport ]
+	);
 	const getCss = ( version: Version ) =>
 		getVersionStyles( getWidth( version ) ) +
 		hidingStyles +
 		getStylesWithout(
 			version.choices?.flatMap( ( { hiddenIds } ) => hiddenIds )
 		);
-	const hidingStyles = useMemo(
-		() => getHiddenBlocks( blocks, viewport ),
-		[ blocks, viewport ]
-	);
 	const canvasCss = getCss( active );
 
 	const { problems, snapshots, setDocument, check } = useLayoutProblems(
@@ -720,14 +728,6 @@ export default function Board( {
 		},
 		[ getBlockOrder, setActiveKey, setIsReady, showChoice ]
 	);
-	const addCombination = ( choices: Record< string, string > ) =>
-		setCombinations( ( previous ) =>
-			previous.some(
-				( item ) => getChoicesKey( item ) === getChoicesKey( choices )
-			)
-				? previous
-				: [ ...previous, choices ]
-		);
 
 	// The same problem is often in several versions, and there is only one thing to fix then.
 	const foundProblems = new Map< string, FoundProblem >();

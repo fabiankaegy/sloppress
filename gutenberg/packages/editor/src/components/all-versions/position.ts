@@ -12,7 +12,7 @@ export interface Position {
 const getText = ( text: string | null ) =>
 	( text ?? '' ).replaceAll( '\uFEFF', '' );
 
-/** Returns the node and the character at a point. */
+// Returns the node and the character at a point.
 function getCaret( target: Document, x: number, y: number ) {
 	// Older versions of Safari only have the second function.
 	if ( 'caretPositionFromPoint' in target ) {

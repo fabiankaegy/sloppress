@@ -328,6 +328,29 @@ The same card is a row with a large image in the content, and a small stack in t
 
 **Tests:** `tests/phpunit/tests/theme/viewportSizes.php`, `tests/e2e/specs/block-space.test.js`, `global-styles-engine/src/test/viewport-sizes.test.ts` and `block-editor/src/store/test/designed-state.ts`.
 
+### All versions of a component
+
+**Intent:** A component has screen sizes, spaces, states and options. Someone who changes it sees all of that at once, changes it right there, and knows that nothing is broken. It is a view of one component, and not of the whole site.
+
+- **Where:** "All versions" in the menu that has Write and Design, for patterns, synced patterns and template parts.
+- **One thing at a time:** each size, space, state and choice shows alone, with the default of everything else. A combination shows when someone designed it, such as a state for one size, or asks for it with "Combine". So ten choices of three options are ten versions, and not thirty.
+- **Only the differences:** Versions that look the same are one frame. A size that someone designed always shows. Others count as the same up to 20 %, because themes change sizes a little with the screen, and the link then says "Nearly the same". A state or choice that changes nothing is named, because that is often a mistake. While someone works, no version goes away.
+- **One editor:** The canvas of the editor moves on top of the version that someone clicks, with its width, state and choice. So selection, toolbar, sidebar, undo and plugins work as always. The others are copies of its elements in frames (`copy-document.ts`), and an observer changes only what changed. No block renders twice.
+- **A render of its own** is only for what the canvas does not have: a choice with other attributes, another post, and a component with states, because the canvas shows a selected block in its state. These are `BlockPreview`, out of sight, and the frames are copies of them.
+- **Speed:** With 12 versions of a card with 16 blocks, it opened in about 0.4 s, and a key took 12 ms of work and not 9. With React previews for all, that was 31 ms. So do not render versions as previews.
+- **What a change is for** is in the bar: "Styles only here" or "All versions". Text is always in all of them.
+- **Content:** A component with data of a post shows it with a real one, and with the longest title and without a picture. In this view, nobody can change the post.
+- **From the format:** Sizes and spaces come from `settings.viewport`, and states from `getBlockCustomStates()`. No names of blocks or states are here.
+- **What is broken:** The package `layout-checks` finds text that is cut, scrolling to the side, too little contrast, targets that are hard to tap, and states that only have another color. When only a person can judge it, such as a text on a picture, it says nothing. The results are a check of the content (`core/layout`), so there is no second system for marks.
+- **For agents:** `core/component-check` and `wp component check` do the same with the page of the site in a browser without a window, because PHP can not lay out a page. Only WP-CLI looks for a browser on its own. For requests, the site has to name one with `WP_BROWSER_PATH`. Without it, an agent opens the address of the check itself. That has a token for one pattern and ten minutes.
+- **Not in it:** hover and focus, and other sizes for a block that decides them in JavaScript.
+
+**When syncing:** `EDITING_CLASSES` and `EDITING_ELEMENTS` in `copy-document.ts` name what the canvas only has for editing. A view with `isCanvas` in `registerEditingView()` leaves the mode at `visual`. `keepHiddenBlocksKey` keeps blocks in the canvas that do not show at its size. The rule for which versions there are is in JavaScript and PHP, and both must match.
+
+**Files:** `gutenberg/packages/editor/src/components/all-versions/`, `gutenberg/packages/layout-checks/`, `gutenberg/packages/patterns/src/api/pattern-choices.ts`, `src/wp-includes/component-versions.php`, `class-wp-cli-component-command.php` and `abilities/class-wp-abilities-component-versions.php` next to it. Small changes are in `block-editor/src/components/block-list/`, in `editor/src/` (`store/`, `editing-mode-switcher`, `content-checks/core-checks.tsx`, `utils/device-type.ts`), and in `block-template-preview.php`.
+
+**Tests:** `tests/e2e/specs/all-versions.test.js`, `tests/phpunit/tests/blocks/componentVersions.php`, `tests/phpunit/tests/abilities-api/wpRegisterCoreComponentVersionsAbility.php`, the `test/` folders of the first two, and `pattern-choices.jsdom.test.ts`.
+
 ### Give a change of the look to matching blocks
 
 **Intent:** Someone changes how a button in a card looks, and the same buttons in the other cards can get that change with one key. It never asks, and who does not want it can go on as if it was not there. The idea was inspired by Mike McAlister's work on the block editor.

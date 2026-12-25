@@ -61,10 +61,10 @@ const isCopied = ( node: Node ) =>
 	( isElement( node ) && ! node.matches( EDITING_ELEMENTS ) );
 
 function copyAttribute( from: Element, to: Element, name: string ) {
-	const value = from.getAttribute( name );
 	if ( EDITING_ATTRIBUTES.has( name ) || name.startsWith( 'on' ) ) {
 		return;
 	}
+	const value = from.getAttribute( name );
 	if ( value === null ) {
 		to.removeAttribute( name );
 		return;

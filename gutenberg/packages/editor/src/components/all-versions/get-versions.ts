@@ -84,12 +84,16 @@ export interface VersionGroup {
 	versions: Version[];
 }
 
-/** A normal window on a laptop, for a theme that says nothing else. */
+// A normal window on a laptop, for a theme that says nothing else.
 const DESKTOP_WIDTH = 1280;
 
 /**
  * Returns the width that shows a screen size. It is a common one in the middle for the desktop,
  * and the limit for the others, as in the preview of the editor.
+ * @param root0
+ * @param root0.type
+ * @param root0.min
+ * @param root0.max
  */
 function getScreenWidth( {
 	type,
@@ -122,7 +126,7 @@ export const getSizes = ( viewport?: ViewportSettings ): Version[] =>
 		width: getScreenWidth( device ),
 	} ) );
 
-/** All blocks that belong to the component. Those in another component belong to that one. */
+// All blocks that belong to the component. Those in another component belong to that one.
 const getOwnBlocks = ( blocks: Block[] ): Block[] =>
 	blocks.flatMap( ( block ) => [
 		block,

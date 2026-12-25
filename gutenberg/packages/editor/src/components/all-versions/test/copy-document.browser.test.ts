@@ -70,10 +70,10 @@ describe( 'watchDocument', () => {
 		root.prepend( added );
 		await nextFrame();
 
-		expect( a.textContent ).toBe( 'Two' );
+		expect( a ).toHaveTextContent( 'Two' );
 		expect( a.className ).toBe( 'wp-block has-background' );
 		const copy = target.querySelector( '.is-root-container' )!;
-		expect( copy.firstElementChild!.textContent ).toBe( 'New' );
+		expect( copy.firstElementChild! ).toHaveTextContent( 'New' );
 		expect( copy.lastElementChild ).toBe( a );
 		expect( copy.contains( b ) ).toBe( true );
 
@@ -111,7 +111,7 @@ describe( 'watchDocument', () => {
 			createFrame( '<p data-block="c">Three</p>' )
 		);
 		second.copyTo( target ).setStyles( 'p { margin: 2px; }' );
-		expect( target.body.textContent ).toBe( 'Three' );
+		expect( target.body ).toHaveTextContent( 'Three' );
 		expect( target.querySelectorAll( 'html > style' ) ).toHaveLength( 1 );
 		first.stop();
 		second.stop();

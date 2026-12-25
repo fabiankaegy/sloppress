@@ -65,7 +65,7 @@
 
 // Until it is known which versions look the same.
 .editor-all-versions__board:not(.is-ready)
-	.editor-all-versions__group:not(:first-child) {
+	> .editor-all-versions__group:not(:first-child) {
 	visibility: hidden;
 }
 
@@ -217,8 +217,8 @@
 // It has to have a size, because its content depends on it.
 .editor-all-versions__look {
 	position: fixed;
-	top: 0;
-	left: 0;
+	inset-block-start: 0;
+	inset-inline-start: 0;
 	height: 1px;
 	overflow: clip;
 	visibility: hidden;
@@ -230,7 +230,9 @@
 .is-active > .editor-all-versions__scroller > .editor-all-versions__canvas {
 	position: absolute;
 	top: anchor(top);
-	left: anchor(left);
+	left: anchor(
+		left
+	); /* stylelint-disable-line logical-css/require-logical-properties -- See above. */
 	width: anchor-size(width);
 	height: anchor-size(height);
 	// The screen is wider than the component, and starts at the left.
@@ -247,7 +249,9 @@
 		flex: none;
 		width: var(--screen);
 		height: var(--height);
-		margin-left: var(--left);
+		margin-left: var(
+			--left
+		); /* stylelint-disable-line logical-css/require-logical-properties -- See above. */
 		padding: 0;
 		background: none;
 

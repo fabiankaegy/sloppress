@@ -35,8 +35,7 @@ export default function useEditingViews() {
 				getEditingViews,
 				getEditingMode,
 				canSwitchEditingMode,
-			} =
-				unlock( select( editorStore ) );
+			} = unlock( select( editorStore ) );
 			return {
 				registeredViews: getEditingViews() as EditingView[],
 				mode: getEditingMode() as EditingMode,

@@ -27,13 +27,13 @@ export interface CheckOptions {
 	ignoredSelector?: string;
 }
 
-/** Rounding, and what nobody sees. */
+// Rounding, and what nobody sees.
 const TOLERANCE = 2;
-/** WCAG 2.2, 2.5.8. */
+// WCAG 2.2, 2.5.8.
 const TARGET_SIZE = 24;
 const TARGETS =
 	'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="tab"], .wp-block-button__link';
-/** What is closed or there for screen readers only. */
+// What is closed or there for screen readers only.
 const UNSEEN = '[hidden], [inert], details:not([open]) > :not(summary)';
 
 const getExcerpt = ( element: Element ) => {
@@ -78,7 +78,7 @@ function createContext(
 	return { view, getStyle, isSeen };
 }
 
-/** Elements that have text of their own, and not only in others. */
+// Elements that have text of their own, and not only in others.
 const getTexts = ( root: Element ) =>
 	[ root, ...root.querySelectorAll( '*' ) ].filter(
 		( element ) =>
@@ -91,7 +91,7 @@ const getTexts = ( root: Element ) =>
 			)
 	);
 
-/** Something is wider than the screen, so people scroll to the side. */
+// Something is wider than the screen, so people scroll to the side.
 function findOverflow(
 	root: Element,
 	{ getStyle, isSeen, view }: Context,
@@ -135,12 +135,11 @@ function findOverflow(
 	} ) );
 }
 
-/** A text is cut off, or goes over the edge of the box around it. */
+// A text is cut off, or goes over the edge of the box around it.
 function findCutText( element: Element, root: Element, context: Context ) {
 	const { getStyle } = context;
 	const range = element.ownerDocument.createRange();
 	range.selectNodeContents( element );
-	const text = range.getBoundingClientRect();
 	const style = getStyle( element );
 	// Someone wants it to end with dots.
 	if (
@@ -149,6 +148,7 @@ function findCutText( element: Element, root: Element, context: Context ) {
 	) {
 		return undefined;
 	}
+	const text = range.getBoundingClientRect();
 	for (
 		let box: Element | null = element;
 		box && root.contains( box );
@@ -167,8 +167,8 @@ function findCutText( element: Element, root: Element, context: Context ) {
 			( isOver.x && [ 'hidden', 'clip' ].includes( overflowX ) ) ||
 			( isOver.y && [ 'hidden', 'clip' ].includes( overflowY ) )
 		) {
-			/* translators: %s: The start of a text. */
 			return sprintf(
+				/* translators: %s: The start of a text. */
 				__( 'The text “%s” is cut.' ),
 				getExcerpt( element )
 			);
@@ -193,6 +193,9 @@ function findCutText( element: Element, root: Element, context: Context ) {
 /**
  * Returns the color behind an element, or nothing when only a person can say it, such as for a
  * text on an image.
+ * @param element
+ * @param root0
+ * @param root0.getStyle
  */
 function getBackground( element: Element, { getStyle }: Context ) {
 	const layers: Colord[] = [];
@@ -244,7 +247,7 @@ const blend = ( below: Colord, above: Colord ) => {
 	} );
 };
 
-/** A text is hard to read on its background. */
+// A text is hard to read on its background.
 function findLowContrast( element: Element, context: Context ) {
 	const { color, fontSize, fontWeight } = context.getStyle( element );
 	const text = colord( color );
@@ -270,7 +273,7 @@ function findLowContrast( element: Element, context: Context ) {
 		: undefined;
 }
 
-/** Something to tap is small, and so close to another one that people hit the wrong one. */
+// Something to tap is small, and so close to another one that people hit the wrong one.
 function findSmallTargets( root: Element, context: Context ) {
 	const targets = [ ...root.querySelectorAll( TARGETS ) ].filter(
 		context.isSeen
@@ -342,6 +345,9 @@ export function findLayoutProblems(
 	options: CheckOptions
 ): LayoutProblem[] {
 	const context = createContext( root, options );
+	const blocks: Element[] = [
+		...root.querySelectorAll( options.blockSelector ),
+	];
 	const getBlock = ( element: Element ) =>
 		element.closest( options.blockSelector );
 	const problems: ( Omit< LayoutProblem, 'block' > & {
@@ -369,16 +375,12 @@ export function findLayoutProblems(
 					( other ) => other.block === block && other.type === type
 				) === index
 		) as LayoutProblem[]
-	 ).sort( ( a, b ) =>
-		a.block !== b.block &&
-		a.block.compareDocumentPosition( b.block ) &
-			Node.DOCUMENT_POSITION_PRECEDING
-			? 1
-			: 0
+	 ).sort(
+		( a, b ) => blocks.indexOf( a.block ) - blocks.indexOf( b.block )
 	);
 }
 
-/** Everything about the look of an element that is not a color. */
+// Everything about the look of an element that is not a color.
 const SHAPE = [
 	'display',
 	'visibility',
@@ -462,7 +464,7 @@ export const getOnlyColorMessage = ( state: string ) =>
 		state
 	);
 
-/** An attribute with a value, or a class, in a selector. */
+// An attribute with a value, or a class, in a selector.
 const TOKEN = /\[([\w-]+)\s*=\s*["']?([^"'\]]+)["']?\]|\.([\w-]+)/g;
 
 /**
