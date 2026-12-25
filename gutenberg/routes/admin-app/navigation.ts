@@ -19,8 +19,8 @@ import type { ScreenData } from './screen';
 import { settleServerHtml, showServerHtml } from './morph';
 import { getPageData, isPageReady, onPageReady } from './page';
 import { getScreenBundle, loadBundle, preloadBundleForPath } from './bundles';
-import type { Message } from './messages';
-import { takeMessages } from './notice-messages';
+import { removeOldMessages, type Message } from './messages';
+import { sendUndo, takeMessages } from './notice-messages';
 import {
 	askToLogIn,
 	fetchAdmin,
@@ -586,7 +586,7 @@ interface AnswerOptions {
 	/** Gets the notices that only confirm the change. */
 	onMessage?: ( message: Message ) => void;
 	/** Takes the change back, with the link in such a notice. */
-	undo?: ( url: string ) => void;
+	undo?: ( url: string ) => Promise< boolean >;
 	/** Whether it takes back a change. The user can be on another screen by then, and stays there. */
 	isUndo?: boolean;
 	/** Whether the answer is another screen, and not a new version of this one. */
@@ -1067,13 +1067,14 @@ export function useAdminNavigation(
 				} );
 			} );
 		const takeBack = ( href: string, showUndo?: () => void ) => {
+			removeOldMessages();
 			const path = new URL( href ).searchParams.get( '_wp_http_referer' );
-			return void sendWith( ( sendRequest ) => {
+			return sendWith( ( sendRequest ) => {
 				// Another page has other items.
 				if ( path === currentPath ) {
 					showUndo?.();
 				}
-				return inOrder( () => sendRequest( href ) );
+				return inOrder( () => sendUndo( href, sendRequest ) );
 			}, true );
 		};
 		return [

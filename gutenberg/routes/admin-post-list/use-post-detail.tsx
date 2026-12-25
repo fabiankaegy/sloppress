@@ -10,6 +10,7 @@ import { __ } from '@wordpress/i18n';
 import {
 	canLeave,
 	replaceAddress,
+	RequestError,
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
 import { createPostForm, getPostForm } from '../admin-post-form/functions';
@@ -215,9 +216,11 @@ export function usePostDetail( {
 				// eslint-disable-next-line no-console
 				console.error( error );
 				showMessage(
-					__(
-						'The form could not be opened. Reload the page and try again.'
-					)
+					error instanceof RequestError
+						? error.message
+						: __(
+								'The form could not be opened. Reload the page and try again.'
+							)
 				);
 			}
 			// When the server refuses the last form, it has to stay, with what is in it.
