@@ -27,7 +27,7 @@
  *     worker_until: string, wanted_until: string, ticket: string, state_since: string, created_gmt: string,
  *     ended_gmt: string|null, expires: string
  * }
- * @phpstan-type Run_Event array{ seq: int, time: float, type: string, data: mixed }
+ * @phpstan-type Run_Event array{ seq: int, time: float, part: string, type: string, data: mixed }
  */
 final class WP_Run_Store {
 
@@ -43,7 +43,7 @@ final class WP_Run_Store {
 	 *
 	 * @since 7.3.0
 	 */
-	const DB_VERSION = 1;
+	const DB_VERSION = 2;
 
 	/**
 	 * Option with the version of the tables that this site has.
@@ -177,11 +177,12 @@ final class WP_Run_Store {
 	 * @param string      $type   Type of the event.
 	 * @param mixed       $data   Data of the event.
 	 * @param string|null $worker Token of the worker. Null for an event that is not from a worker.
+	 * @param string      $part   Optional. Path of the work inside of the run that it belongs to.
 	 * @return int Number of the event. 0 if the worker does not have the run anymore.
 	 *
 	 * @throws RuntimeException If the event can not be stored.
 	 */
-	public static function append( string $id, string $type, $data, ?string $worker = null ): int {
+	public static function append( string $id, string $type, $data, ?string $worker = null, string $part = '' ): int {
 		global $wpdb;
 
 		$json = wp_json_encode( $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION );
@@ -197,12 +198,13 @@ final class WP_Run_Store {
 		for ( $attempt = 0; $attempt < 5 && false === $written; $attempt++ ) {
 			$written = $wpdb->query(
 				$wpdb->prepare(
-					'INSERT INTO %i (run_id, seq, time, type, data)
-					SELECT r.id, 1 + COALESCE( ( SELECT MAX( e.seq ) FROM %i e WHERE e.run_id = r.id ), 0 ), %s, %s, %s
+					'INSERT INTO %i (run_id, seq, time, part, type, data)
+					SELECT r.id, 1 + COALESCE( ( SELECT MAX( e.seq ) FROM %i e WHERE e.run_id = r.id ), 0 ), %s, %s, %s, %s
 					FROM %i r WHERE r.id = %s',
 					$wpdb->run_events,
 					$wpdb->run_events,
 					sprintf( '%.3F', microtime( true ) ),
+					$part,
 					$type,
 					$json,
 					$wpdb->runs,
@@ -258,7 +260,7 @@ final class WP_Run_Store {
 
 		$where = $types ? $wpdb->prepare( ' AND type IN (' . implode( ', ', array_fill( 0, count( $types ), '%s' ) ) . ')', $types ) : ''; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Only placeholders.
 		$rows  = $wpdb->get_results(
-			$wpdb->prepare( 'SELECT seq, time, type, data FROM %i WHERE run_id = %s AND seq > %d', $wpdb->run_events, $id, $after )
+			$wpdb->prepare( 'SELECT seq, time, part, type, data FROM %i WHERE run_id = %s AND seq > %d', $wpdb->run_events, $id, $after )
 			. $where // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
 			. $wpdb->prepare( ' ORDER BY seq LIMIT %d', $limit ),
 			ARRAY_A
@@ -268,6 +270,7 @@ final class WP_Run_Store {
 			static fn( array $row ): array => array(
 				'seq'  => (int) $row['seq'],
 				'time' => (float) $row['time'],
+				'part' => $row['part'],
 				'type' => $row['type'],
 				'data' => json_decode( $row['data'], true ),
 			),
@@ -282,15 +285,17 @@ final class WP_Run_Store {
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
-	 * @param string $id   ID of the run.
-	 * @param string $type Type of the event.
+	 * @param string      $id   ID of the run.
+	 * @param string      $type Type of the event.
+	 * @param string|null $part Optional. Path of the work inside of the run. Null for all of it.
 	 * @return array<string, mixed>|null The event.
 	 * @phpstan-return Run_Event|null
 	 */
-	public static function get_newest_event( string $id, string $type ): ?array {
+	public static function get_newest_event( string $id, string $type, ?string $part = null ): ?array {
 		global $wpdb;
 
-		$number = $wpdb->get_var( $wpdb->prepare( 'SELECT seq FROM %i WHERE run_id = %s AND type = %s ORDER BY seq DESC LIMIT 1', $wpdb->run_events, $id, $type ) );
+		$where  = null === $part ? '' : $wpdb->prepare( ' AND part = %s', $part );
+		$number = $wpdb->get_var( $wpdb->prepare( 'SELECT seq FROM %i WHERE run_id = %s AND type = %s', $wpdb->run_events, $id, $type ) . $where . ' ORDER BY seq DESC LIMIT 1' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
 
 		return $number ? self::get_events( $id, $number - 1, 1 )[0] : null;
 	}

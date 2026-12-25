@@ -308,6 +308,8 @@ function _wp_continue_runs_after_visit(): void {
 	}
 	WP_Run_Worker::continue_runs();
 }
+// Not in default-filters.php: when WordPress stops early, `shutdown` comes before this file is loaded.
+add_action( 'shutdown', '_wp_continue_runs_after_visit', 1000 );
 
 /**
  * Deletes runs that are over for a while, and those that nobody answered for a month.

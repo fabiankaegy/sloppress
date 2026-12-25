@@ -49,6 +49,13 @@ final class WP_Run implements JsonSerializable {
 	private ?WP_Run_Worker $worker;
 
 	/**
+	 * Path of the work inside of the run that this object is for. Empty for the run itself.
+	 *
+	 * @since 7.3.0
+	 */
+	private string $part = '';
+
+	/**
 	 * Constructor. Use wp_get_run().
 	 *
 	 * @since 7.3.0
@@ -84,8 +91,9 @@ final class WP_Run implements JsonSerializable {
 			case 'created':
 				return $this->row['created_gmt'];
 			case 'input':
+				return json_decode( $this->row['input'] ?? 'null', true );
 			case 'saved':
-				return json_decode( $this->row[ $name ] ?? 'null', true );
+				return json_decode( $this->row['saved'] ?? '[]', true )[ $this->part ] ?? null;
 			case 'context':
 				return $this->get_settings()['context'] ?? array();
 			case 'result':
@@ -142,7 +150,7 @@ final class WP_Run implements JsonSerializable {
 	 * @phpstan-return Run_Event|null
 	 */
 	public function get_last_event( string $type ): ?array {
-		return WP_Run_Store::get_newest_event( $this->id, $type );
+		return WP_Run_Store::get_newest_event( $this->id, $type, $this->part );
 	}
 
 	/**
@@ -160,7 +168,7 @@ final class WP_Run implements JsonSerializable {
 	 * }
 	 */
 	public function get_progress(): ?array {
-		$event = $this->get_last_event( 'progress' );
+		$event = WP_Run_Store::get_newest_event( $this->id, 'progress' );
 
 		return $event ? array( 'time' => $event['time'] ) + (array) $event['data'] : null;
 	}
@@ -295,10 +303,52 @@ final class WP_Run implements JsonSerializable {
 	 * @access private
 	 */
 	public function stop_elsewhere(): void {
-		$type = WP_Run_Types_Registry::get_instance()->get( $this->type );
-		if ( $type && $type['cancel_callback'] ) {
-			call_user_func( $type['cancel_callback'], $this );
+		// What works inside of it can have something, too.
+		$parts = array( '' => $this );
+		foreach ( WP_Run_Store::get_events( $this->id, 0, PHP_INT_MAX, array( 'step' ) ) as $event ) {
+			$name = $event['data']['name'];
+			if ( isset( $event['data']['result'] ) ) {
+				unset( $parts[ $name ] );
+			} elseif ( isset( $event['data']['inside'] ) ) {
+				$parts[ $name ] = $this->get_part( $name, $event['data']['inside'], $event['data']['input'] );
+			}
 		}
+
+		foreach ( $parts as $part ) {
+			$type = WP_Run_Types_Registry::get_instance()->get( $part->type );
+			if ( $type && $type['cancel_callback'] ) {
+				call_user_func( $type['cancel_callback'], $part );
+			}
+		}
+	}
+
+	/**
+	 * Returns an object for work that happens inside of this run.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @param string $part  Path of the work.
+	 * @param string $type  Name of its run type.
+	 * @param mixed  $input Its input.
+	 */
+	public function get_part( string $part, string $type, $input ): self {
+		$inside               = clone $this;
+		$inside->part         = $part;
+		$inside->row['type']  = $type;
+		$inside->row['input'] = (string) wp_json_encode( $input );
+		return $inside;
+	}
+
+	/**
+	 * Returns the full name of something in this part of the run.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name The name.
+	 */
+	private function get_path( string $name ): string {
+		return '' === $this->part ? $name : $this->part . '/' . $name;
 	}
 
 	/**
@@ -351,6 +401,9 @@ final class WP_Run implements JsonSerializable {
 	 *
 	 * What someone would not want twice, such as sending an email, belongs into a step of its own.
 	 *
+	 * When the callback returns a run that has just started, this run does its work itself, like run() does, and returns
+	 * its result.
+	 *
 	 * @since 7.3.0
 	 *
 	 * @param string               $name     Name of the step, only once in a run.
@@ -369,7 +422,26 @@ final class WP_Run implements JsonSerializable {
 		$repeat = $args['repeat'] ?? false;
 		$repeat = true === $repeat ? 3 : (int) $repeat;
 
-		return $this->worker( __METHOD__ )->step( $name, $callback, $repeat );
+		return $this->worker( __METHOD__ )->step( $this, $this->get_path( $name ), $callback, $repeat );
+	}
+
+	/**
+	 * Does the work of another run type inside of this run. Only for the callback of the type.
+	 *
+	 * It has the same worker, owner, limits and log. Canceling this run also stops it, and its questions are questions of
+	 * this run. Two runs can not do that: the first one would wait with the only place that the second one needs.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name  Name of the step, only once in a run.
+	 * @param string $type  Name of the run type.
+	 * @param mixed  $input Optional. Its input.
+	 * @return mixed What its callback returns. A WP_Error if the user is not allowed to do it.
+	 *
+	 * @throws WP_Run_Pause When this request is over.
+	 */
+	public function run( string $name, string $type, $input = null ) {
+		return $this->worker( __METHOD__ )->run_inside( $this, $this->get_path( $name ), $type, $input );
 	}
 
 	/**
@@ -384,7 +456,7 @@ final class WP_Run implements JsonSerializable {
 	 * @throws WP_Run_Pause When somebody canceled the run.
 	 */
 	public function append( string $type, $data = null ): int {
-		return $this->worker( __METHOD__ )->append( $type, $data );
+		return $this->worker( __METHOD__ )->append( $type, $data, $this->part );
 	}
 
 	/**
@@ -406,7 +478,7 @@ final class WP_Run implements JsonSerializable {
 	 * @throws WP_Run_Pause When there is no answer yet.
 	 */
 	public function ask( string $name, array $question ) {
-		return $this->worker( __METHOD__ )->ask( $name, $question );
+		return $this->worker( __METHOD__ )->ask( $this->get_path( $name ), $question );
 	}
 
 	/**
@@ -452,9 +524,10 @@ final class WP_Run implements JsonSerializable {
 	 * @param mixed $where Anything that JSON can store. In $saved from then on.
 	 */
 	public function save( $where ): void {
-		$worker = $this->worker( __METHOD__ );
-		$json   = (string) wp_json_encode( $where );
-		$worker->save( $json );
+		$saved                = json_decode( WP_Run_Store::get( $this->id )['saved'] ?? '[]', true );
+		$saved[ $this->part ] = $where;
+		$json                 = (string) wp_json_encode( $saved );
+		$this->worker( __METHOD__ )->save( $json );
 		$this->row['saved'] = $json;
 	}
 

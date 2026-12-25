@@ -6,6 +6,8 @@ export interface RunEvent< Data = any > {
 	seq: number;
 	/** A timestamp in seconds. */
 	time: number;
+	/** Path of the work inside of the run that it belongs to. Empty for the run itself. */
+	part: string;
 	type: string;
 	data: Data;
 }

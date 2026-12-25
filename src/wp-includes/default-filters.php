@@ -474,7 +474,6 @@ add_action( 'wp_scheduled_delete', 'wp_scheduled_delete' );
 add_action( 'wp_scheduled_delete', '_wp_delete_old_runs' );
 add_action( 'init', '_wp_register_default_run_limits', 0 );
 add_action( 'wp_continue_runs', array( 'WP_Run_Worker', 'continue_runs' ) );
-add_action( 'shutdown', '_wp_continue_runs_after_visit', 1000 );
 add_action( 'deleted_user', '_wp_delete_runs_of_user' );
 add_action( 'updated_user_meta', '_wp_check_runs_of_user', 10, 3 );
 add_action( 'deleted_user_meta', '_wp_check_runs_of_user', 10, 3 );

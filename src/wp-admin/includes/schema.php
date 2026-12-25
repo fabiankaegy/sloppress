@@ -392,6 +392,7 @@ CREATE TABLE $wpdb->run_events (
 	run_id char(36) NOT NULL,
 	seq int(10) unsigned NOT NULL,
 	time decimal(14,3) NOT NULL default '0.000',
+	part varchar(190) NOT NULL default '',
 	type varchar(50) NOT NULL default '',
 	data longtext,
 	PRIMARY KEY  (run_id,seq)

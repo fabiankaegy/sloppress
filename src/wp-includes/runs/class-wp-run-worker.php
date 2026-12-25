@@ -122,6 +122,13 @@ final class WP_Run_Worker {
 	private bool $is_leaving = false;
 
 	/**
+	 * Whether this request works on a run now.
+	 *
+	 * @since 7.3.0
+	 */
+	private static bool $is_working = false;
+
+	/**
 	 * Whether this request looks for the next worker when it ends.
 	 *
 	 * @since 7.3.0
@@ -168,8 +175,15 @@ final class WP_Run_Worker {
 	 *                                few seconds.
 	 * @param string        $dead     Token of a worker whose connection broke.
 	 * @return bool Whether it worked. False if somebody else does, if the run has to wait, or if there is nothing to do.
+	 *
+	 * @throws LogicException When a run waits for another one.
 	 */
 	public static function work( string $id, float $seconds, ?callable $listener = null, string $dead = '' ): bool {
+		if ( self::$is_working ) {
+			// The other one could never start, because this one has its place.
+			throw new LogicException( esc_html__( 'A run can not wait for another run. Use WP_Run::run(), or return the other run from a step.' ) );
+		}
+
 		$row = WP_Run_Store::get( $id );
 		if ( ! $row || ! WP_Run_Owner::can_work( new WP_Run( $row ) ) ) {
 			return false;
@@ -190,9 +204,11 @@ final class WP_Run_Worker {
 			set_time_limit( (int) $seconds + 5 * MINUTE_IN_SECONDS );
 		}
 
+		self::$is_working = true;
 		try {
 			$worker->run_callback( $row );
 		} finally {
+			self::$is_working = false;
 			WP_Run_Store::let_go( $id );
 		}
 
@@ -405,17 +421,21 @@ final class WP_Run_Worker {
 	 *
 	 * @see WP_Run::step()
 	 *
-	 * @param string   $name     Name of the step.
+	 * @param WP_Run   $run      The run, or the part of it that does this.
+	 * @param string   $name     Path of the step.
 	 * @param callable $callback What to do.
 	 * @param int      $repeat   How often it can run again when PHP died in the middle.
 	 * @return mixed The result.
 	 *
 	 * @throws WP_Run_Pause When this request is over.
 	 */
-	public function step( string $name, callable $callback, int $repeat ) {
+	public function step( WP_Run $run, string $name, callable $callback, int $repeat ) {
 		$before = $this->known['step'][ $name ] ?? array();
 		if ( isset( $before['result'] ) ) {
 			return WP_Run::decode( $before['result'] );
+		}
+		if ( isset( $before['inside'] ) ) {
+			return $this->run_inside( $run, $name, $before['inside'], $before['input'] );
 		}
 
 		// It started, and did not say that it only paused. So PHP died, and nobody knows if it happened.
@@ -449,6 +469,73 @@ final class WP_Run_Worker {
 				$this->is_asking ? null : $this->token
 			);
 			throw $pause;
+		}
+		if ( $result instanceof WP_Run ) {
+			if ( ! $result->is_over() ) {
+				return $this->run_inside( $run, $name, $result->type, $result->input, $result->id );
+			}
+			$result = $result->result;
+		}
+		$this->remember_step( $name, array( 'result' => WP_Run::encode( $result ) ) );
+
+		return $result;
+	}
+
+	/**
+	 * Does the work of another run type inside of this run, or returns its result from before.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Run::run()
+	 *
+	 * @param WP_Run      $run      The run, or the part of it that does this.
+	 * @param string      $name     Path of the step.
+	 * @param string      $type     Name of the run type.
+	 * @param mixed       $input    Its input.
+	 * @param string|null $replaces Optional. ID of a run that is not needed anymore, because this does its work.
+	 * @return mixed The result.
+	 *
+	 * @throws WP_Run_Pause When this request is over.
+	 */
+	public function run_inside( WP_Run $run, string $name, string $type, $input, ?string $replaces = null ) {
+		$before = $this->known['step'][ $name ] ?? null;
+		if ( isset( $before['result'] ) ) {
+			return WP_Run::decode( $before['result'] );
+		}
+
+		if ( ! isset( $before['inside'] ) ) {
+			$before = array(
+				'inside'   => $type,
+				'input'    => $input,
+				'replaces' => $replaces,
+			);
+			$this->remember_step( $name, $before );
+		}
+		if ( $before['replaces'] && WP_Run_Store::change_state( $before['replaces'], array( 'queued' ), 'canceled' ) ) {
+			WP_Run_Store::delete( array( $before['replaces'] ) );
+		}
+
+		$part       = $run->get_part( $name, $before['inside'], $before['input'] );
+		$registered = WP_Run_Types_Registry::get_instance()->get( $part->type );
+		if ( ! $registered ) {
+			/* translators: %s: Name of a run type. */
+			$result = new WP_Error( 'run_unknown_type', sprintf( __( 'There is no run type "%s".' ), $part->type ) );
+		} else {
+			try {
+				$result = call_user_func( $registered['permission_callback'], $part->input );
+				if ( ! $result ) {
+					$result = new WP_Error( 'run_forbidden', __( 'Sorry, you are not allowed to do that.' ) );
+				} elseif ( ! is_wp_error( $result ) ) {
+					$result = call_user_func( $registered['callback'], $part );
+				}
+			} catch ( WP_Run_Pause $pause ) {
+				throw $pause;
+			} catch ( Throwable $error ) {
+				$result = new WP_Error( 'run_exception', $error->getMessage() );
+			}
+			if ( $this->is_leaving ) {
+				throw new WP_Run_Pause();
+			}
 		}
 		$this->remember_step( $name, array( 'result' => WP_Run::encode( $result ) ) );
 
@@ -537,15 +624,16 @@ final class WP_Run_Worker {
 	 *
 	 * @param string $type Type of the event.
 	 * @param mixed  $data Data of the event.
+	 * @param string $part Path of the work inside of the run that it belongs to.
 	 * @return int Number of the event.
 	 */
-	public function append( string $type, $data ): int {
+	public function append( string $type, $data, string $part ): int {
 		if ( in_array( $type, array( 'step', 'question', 'answer', 'completed', 'failed', 'canceled' ), true ) ) {
 			/* translators: %s: Type of an event. */
 			_doing_it_wrong( 'WP_Run::append', sprintf( __( 'Runs use the event type "%s" themselves.' ), esc_html( $type ) ), '7.3.0' );
 			return 0;
 		}
-		return $this->write( $type, $data );
+		return $this->write( $type, $data, $part );
 	}
 
 	/**
@@ -555,12 +643,13 @@ final class WP_Run_Worker {
 	 *
 	 * @param string $type Type of the event.
 	 * @param mixed  $data Data of the event.
+	 * @param string $part Optional. Path of the work inside of the run that it belongs to.
 	 * @return int Number of the event.
 	 *
 	 * @throws WP_Run_Pause When the run belongs to somebody else by now, or was canceled.
 	 */
-	private function write( string $type, $data ): int {
-		$number = $this->is_done ? 0 : WP_Run_Store::append( $this->id, $type, $data, $this->token );
+	private function write( string $type, $data, string $part = '' ): int {
+		$number = $this->is_done ? 0 : WP_Run_Store::append( $this->id, $type, $data, $this->token, $part );
 		if ( ! $number ) {
 			$this->is_done = true;
 			$this->leave();
@@ -571,6 +660,7 @@ final class WP_Run_Worker {
 				array(
 					'seq'  => $number,
 					'time' => microtime( true ),
+					'part' => $part,
 					'type' => $type,
 					'data' => $data,
 				)

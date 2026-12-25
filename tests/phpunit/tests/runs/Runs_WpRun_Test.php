@@ -50,6 +50,7 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 
 	public function tear_down() {
 		wp_unregister_run_type( 'test/work' );
+		wp_unregister_run_type( 'test/inner' );
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
 		parent::tear_down();
 	}
@@ -329,6 +330,117 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		$this->assertNotNull( WP_Run_Store::claim( $first->id, 'one' ) );
 		$this->assertNotNull( WP_Run_Store::claim( $second->id, 'two' ) );
 		$this->assertNull( WP_Run_Store::claim( $third->id, 'three' ) );
+	}
+
+	public function test_waiting_for_another_run_inside_of_a_run_fails_at_once() {
+		$other = $this->start( static fn() => 1 );
+		$run   = $this->start( static fn() => wp_work_on_run( $other )->state );
+		$this->assertSame( 'failed', wp_work_on_run( $run )->state );
+		$this->assertStringContainsString( 'WP_Run::run()', $run->result->get_error_message() );
+		$this->assertSame( 'completed', wp_work_on_run( $other )->state );
+	}
+
+	/**
+	 * Registers a type that works inside of others.
+	 */
+	private function register_inner( callable $callback, ?callable $cancel = null, bool $is_allowed = true ): void {
+		wp_unregister_run_type( 'test/inner' );
+		wp_register_run_type(
+			'test/inner',
+			array(
+				'callback'            => $callback,
+				'permission_callback' => static fn() => $is_allowed,
+				'cancel_callback'     => $cancel,
+			)
+		);
+	}
+
+	public function test_a_type_works_inside_of_a_run_with_its_own_names() {
+		$calls = array();
+		$this->register_inner(
+			static function ( WP_Run $run ) use ( &$calls ) {
+				$run->step(
+					'same-name',
+					static function () use ( &$calls, $run ) {
+						$calls[] = $run->input;
+					}
+				);
+				$run->save( $run->saved . $run->input );
+				$run->append( 'text', $run->input );
+				if ( strlen( $run->saved ) < 2 ) {
+					$run->pause();
+				}
+				return array( $run->saved, $run->get_last_event( 'text' )['data'] );
+			}
+		);
+		$run = $this->start(
+			static function ( WP_Run $run ) {
+				$run->step( 'same-name', static fn() => 1 );
+				$run->append( 'text', 'outer' );
+				$results = array( $run->run( 'one', 'test/inner', 'a' ), $run->run( 'two', 'test/inner', 'b' ) );
+				return array( $results, $run->saved, $run->get_last_event( 'text' )['data'] );
+			}
+		);
+		for ( $i = 0; $i < 5 && ! $run->is_over(); $i++ ) {
+			wp_work_on_run( $run );
+		}
+		$this->assertSame( array( array( array( 'aa', 'a' ), array( 'bb', 'b' ) ), null, 'outer' ), $run->result );
+		$this->assertSame( array( 'a', 'b' ), $calls, 'Each step happens once.' );
+		$this->assertSame( 3, $i );
+		$parts = array_unique( wp_list_pluck( wp_list_filter( $run->get_events(), array( 'type' => 'text' ) ), 'part' ) );
+		$this->assertSame( array( '', 'one', 'two' ), array_values( $parts ) );
+	}
+
+	public function test_a_run_that_a_step_starts_works_inside_of_it() {
+		$this->register_inner( static fn( WP_Run $run ) => $run->ask( 'ok', array( 'message' => 'Ok?' ) ) . $run->input );
+		$starts = 0;
+		$start  = static function () use ( &$starts ) {
+			++$starts;
+			return wp_start_run( 'test/inner', '!' );
+		};
+		$run    = $this->start( static fn( WP_Run $run ) => $run->step( 'ability', $start ) );
+		wp_work_on_run( $run );
+		$this->assertSame( 'waiting', $run->state );
+		$this->assertSame( array( 'ability/ok' ), array_keys( $run->get_questions() ), 'It is a question of the outer run.' );
+		$this->assertCount( 1, WP_Run_Store::find( self::$owner ), 'There is only one run.' );
+
+		$run->answer( 'ability/ok', 'yes' );
+		$this->assertSame( 'yes!', wp_work_on_run( $run )->result );
+		$this->assertSame( 1, $starts );
+	}
+
+	public function test_canceling_also_stops_what_works_inside() {
+		$canceled = array();
+		$this->register_inner(
+			static fn( WP_Run $run ) => 'done' === $run->input ? 1 : $run->pause(),
+			static function ( WP_Run $run ) use ( &$canceled ) {
+				$canceled[] = $run->input;
+			}
+		);
+		$run = $this->start(
+			static function ( WP_Run $run ) {
+				$run->run( 'one', 'test/inner', 'done' );
+				$run->run( 'two', 'test/inner', 'open' );
+			}
+		);
+		wp_work_on_run( $run )->cancel();
+		$this->assertSame( array( 'open' ), $canceled );
+	}
+
+	public function test_work_inside_needs_the_rights_and_can_fail_alone() {
+		$outer = static fn( WP_Run $run ) => $run->run( 'one', 'test/inner' )->get_error_code();
+		$this->register_inner( static fn() => 1, null, false );
+		$this->assertSame( 'run_forbidden', wp_work_on_run( $this->start( $outer ) )->result );
+
+		$this->register_inner(
+			static function () {
+				throw new Error( 'x' );
+			}
+		);
+		$this->assertSame( 'run_exception', wp_work_on_run( $this->start( $outer ) )->result );
+
+		wp_unregister_run_type( 'test/inner' );
+		$this->assertSame( 'run_unknown_type', wp_work_on_run( $this->start( $outer ) )->result );
 	}
 
 	public function test_a_long_run_lets_others_go_first() {

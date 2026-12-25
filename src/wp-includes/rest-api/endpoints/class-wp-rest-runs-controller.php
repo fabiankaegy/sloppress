@@ -528,6 +528,7 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 						'properties' => array(
 							'seq'  => array( 'type' => 'integer' ),
 							'time' => array( 'type' => 'number' ),
+							'part' => array( 'type' => 'string' ),
 							'type' => array( 'type' => 'string' ),
 							'data' => array(),
 						),
