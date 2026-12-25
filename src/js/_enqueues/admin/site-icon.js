@@ -16,7 +16,21 @@
 		$removeButton = $( '#js-remove-site-icon' ),
 		$adminBarSiteName = $( '#wp-admin-bar-site-name' ),
 		$adminBarSiteNameLink = $adminBarSiteName.children( 'a' ).first(),
+		isOpening = false,
 		frame;
+
+	/**
+	 * Loads the media library. In the admin app, it is only there when someone needs it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see wp_admin_app_enqueue_media()
+	 */
+	function loadMedia() {
+		return window.wpAdminAppListeners?.run( document.querySelector( 'template.wp-media-scripts' ) );
+	}
+
+	$chooseButton.one( 'pointerover focus', loadMedia );
 
 	/**
 	 * Calculate image selection options based on the attachment dimensions.
@@ -73,8 +87,15 @@
 	 *
 	 * @since 6.5.0
 	 */
-	$chooseButton.on( 'click', function () {
+	$chooseButton.on( 'click', async function () {
 		var $el = $( this );
+
+		if ( isOpening ) {
+			return;
+		}
+		isOpening = true;
+		await loadMedia();
+		isOpening = false;
 
 		// Create the media frame.
 		frame = wp.media( {

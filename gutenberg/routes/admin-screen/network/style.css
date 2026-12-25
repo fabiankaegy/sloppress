@@ -1,0 +1,116 @@
+/* What is only in the network admin. */
+
+.admin-app__states {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-xs);
+	white-space: nowrap;
+}
+
+/* The sites of a user. */
+.admin-app__cell.column-blogs {
+	:is(ul, li) {
+		margin: 0;
+	}
+
+	summary {
+		cursor: var(--wpds-cursor-control);
+	}
+}
+
+/* The address of a new site, next to the one of the network. */
+.admin-app__section-fields span.code:has(> [name="blog[domain]"]) {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+
+	code {
+		flex: none;
+	}
+}
+
+.admin-app__leaving-user {
+	display: flex;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: center;
+
+	img {
+		flex: none;
+		width: 32px;
+		height: 32px;
+		border-radius: 50%;
+	}
+
+	.admin-app__title-detail {
+		display: block;
+		font-weight: var(--wpds-typography-font-weight-default);
+	}
+}
+
+.admin-app__content-choice {
+	display: grid;
+	gap: var(--wpds-dimension-gap-lg);
+	max-width: 420px;
+
+	+ .admin-app__content-choice {
+		margin-block-start: var(--wpds-dimension-gap-2xl);
+	}
+}
+
+.admin-app__network-upgrade {
+	display: grid;
+	gap: var(--wpds-dimension-gap-lg);
+	justify-items: start;
+
+	:is(p, ul, li) {
+		margin: 0;
+	}
+
+	ul {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		overflow-wrap: anywhere;
+	}
+}
+
+.admin-app__setup-text {
+	max-width: 640px;
+	padding-inline: var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__setup-code {
+	margin: var(--wpds-dimension-gap-md) 0;
+
+	figcaption {
+		display: flex;
+		gap: var(--wpds-dimension-gap-sm);
+		align-items: center;
+		justify-content: space-between;
+		margin-block-end: var(--wpds-dimension-gap-xs);
+		font: var(--wp-admin-text-label);
+	}
+
+	pre {
+		max-height: 320px;
+		margin: 0;
+		padding: var(--wpds-dimension-padding-md);
+		overflow: auto;
+		border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		border-radius: var(--wpds-border-radius-md);
+		background: var(--wpds-color-background-surface-neutral-weak);
+		font-family: var(--wpds-typography-font-family-mono);
+		font-size: var(--wpds-typography-font-size-sm);
+		line-height: 1.6;
+	}
+}
+
+/* The label of a group is in capitals, which changes the name of a site. */
+.admin-app__content-choice [role="radiogroup"] > :first-child {
+	font-size: var(--wpds-typography-font-size-md);
+	letter-spacing: normal;
+	text-transform: none;
+}
+
+/* The forms that add a user to a site have their button right after the fields. */
+.admin-app .admin-app__side .submit:not(.admin-app__form-footer) {
+	margin-block-start: var(--wpds-dimension-gap-lg);
+}

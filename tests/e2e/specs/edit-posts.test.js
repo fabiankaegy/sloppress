@@ -18,7 +18,7 @@ test.describe( 'Edit Posts', () => {
 	async function visitPostList( admin, title ) {
 		await admin.visitAdminPage(
 			'edit.php',
-			new URLSearchParams( { s: title } ).toString()
+			new URLSearchParams( { posts_list: 'classic', s: title } ).toString()
 		);
 	}
 
@@ -187,7 +187,7 @@ test( 'bulk edits only the selected posts', async ( {
 
 	await admin.visitAdminPage(
 		'edit.php',
-		new URLSearchParams( { s: titlePrefix } ).toString()
+		new URLSearchParams( { posts_list: 'classic', s: titlePrefix } ).toString()
 	);
 	for ( const post of posts.slice( 0, 2 ) ) {
 		await postRow( page, post.id ).getByRole( 'checkbox' ).check();

@@ -48,7 +48,7 @@ class WP_Entity_Actions_Registry {
 	 * @var array<string, string[]>
 	 */
 	const SUPPORTED_VALUES = array(
-		'context'   => array( 'list' ),
+		'context'   => array( 'list', 'page-header' ),
 		'modalSize' => array( 'small', 'medium', 'large', 'fill' ),
 	);
 

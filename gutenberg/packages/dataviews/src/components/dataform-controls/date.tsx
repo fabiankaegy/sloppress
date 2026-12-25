@@ -47,6 +47,7 @@ import type {
 	NormalizedField,
 } from '../../types';
 import getCustomValidity from './utils/get-custom-validity';
+import ValidatedText from './utils/validated-input';
 
 type DateRange = [ string, string ] | undefined;
 
@@ -376,7 +377,7 @@ function CalendarDateControl< Item >( {
 	if ( isValid?.required && ! markWhenOptional ) {
 		displayLabel = sprintf(
 			/* translators: %s: Field label. */
-			__( '%s (Required)' ),
+			__( '%s (required)' ),
 			label
 		);
 	} else if ( ! isValid?.required && markWhenOptional ) {
@@ -639,7 +640,7 @@ function CalendarDateRangeControl< Item >( {
 	if ( field.isValid?.required && ! markWhenOptional ) {
 		displayLabel = sprintf(
 			/* translators: %s: Field label. */
-			__( '%s (Required)' ),
+			__( '%s (required)' ),
 			label
 		);
 	} else if ( ! field.isValid?.required && markWhenOptional ) {
@@ -766,6 +767,7 @@ export default function DateControl< Item >( {
 	markWhenOptional,
 	operator,
 	validity,
+	config,
 }: DataFormControlProps< Item > ) {
 	if ( operator === OPERATOR_IN_THE_PAST || operator === OPERATOR_OVER ) {
 		return (
@@ -789,6 +791,20 @@ export default function DateControl< Item >( {
 				hideLabelFromVision={ hideLabelFromVision }
 				markWhenOptional={ markWhenOptional }
 				validity={ validity }
+			/>
+		);
+	}
+
+	if ( config?.compact ) {
+		return (
+			<ValidatedText
+				data={ data }
+				field={ field }
+				onChange={ onChange }
+				hideLabelFromVision={ hideLabelFromVision }
+				markWhenOptional={ markWhenOptional }
+				validity={ validity }
+				type="date"
 			/>
 		);
 	}

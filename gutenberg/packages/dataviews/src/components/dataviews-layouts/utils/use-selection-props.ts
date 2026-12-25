@@ -125,6 +125,16 @@ export function getClosestSelectedId( {
 	return closestId;
 }
 
+// A click on a place that cannot have the focus would move it to the page,
+// where the keyboard does nothing. The checkbox of the item can continue.
+function focusItem( element: Element ) {
+	if ( ! element.contains( element.ownerDocument.activeElement ) ) {
+		element
+			.querySelector< HTMLElement >( `.${ SELECTION_CHECKBOX_CLASS }` )
+			?.focus( { preventScroll: true } );
+	}
+}
+
 // How many items the selection can hold, and — for single selection — whether a
 // plain click on the selected item may clear it. See `useSelectionProps`.
 export type SelectionMode = 'multi' | 'single-required' | 'single-clearable';
@@ -169,6 +179,11 @@ export interface SelectionProps {
 // (e.g. the grid) pass their items flattened to reading order, so a
 // Shift+Click range follows that order rather than a rectangular block of
 // rows and columns.
+//
+// Once a layout where a plain click opens the item has a selection, it is
+// selecting: a plain click anywhere on an item toggles it, like its checkbox,
+// until nothing is selected. Links and controls inside of the item still work
+// with the keyboard, because nobody needs a larger target there.
 //
 // Clicks with a modifier are intercepted during the capture phase, before
 // inner clickable elements (item links, checkboxes) can handle them. When no
@@ -219,6 +234,14 @@ export default function useSelectionProps< Item >( {
 	const anchorTo = ( id: string ) => {
 		gestureRef.current = { anchorId: id, lastTargetId: null };
 	};
+	const toggle = ( id: string ) => {
+		onChangeSelection(
+			selection.includes( id )
+				? selection.filter( ( itemId ) => id !== itemId )
+				: [ ...selection, id ]
+		);
+		anchorTo( id );
+	};
 	// Set to true on the first `touchstart` anywhere in the document, and
 	// used to exclude touchscreen devices from the modifier-click gestures.
 	const isTouchDeviceRef = useRef( false );
@@ -267,6 +290,24 @@ export default function useSelectionProps< Item >( {
 			if ( event.button === 0 && event.shiftKey && hasRangeGesture() ) {
 				event.preventDefault();
 			}
+			// A click on a link or button only selects then, so the focus
+			// goes to the checkbox and not to it. Other text can still be
+			// selected.
+			const control =
+				event.target instanceof Element &&
+				event.target.closest( 'a, button, [tabindex]' );
+			if (
+				event.button === 0 &&
+				! shouldSelectOnClick &&
+				selection.length &&
+				hasRangeGesture() &&
+				control &&
+				control !== event.currentTarget &&
+				event.currentTarget.contains( control ) &&
+				! control.closest( `.${ SELECTION_CHECKBOX_CLASS }` )
+			) {
+				event.preventDefault();
+			}
 		}
 	);
 
@@ -290,8 +331,28 @@ export default function useSelectionProps< Item >( {
 				// A plain click on the item's selection checkbox toggles
 				// it in the checkbox's own handler; it only anchors a new
 				// gesture here.
-				if ( isSelectable && isSelectionCheckboxClick ) {
-					anchorTo( id );
+				if ( isSelectionCheckboxClick ) {
+					if ( isSelectable ) {
+						anchorTo( id );
+					}
+					return;
+				}
+				const isPointerClick = event.detail > 0;
+				if (
+					shouldSelectOnClick ||
+					! selection.length ||
+					! isPointerClick ||
+					// Popovers and dialogs of the item are elsewhere.
+					! event.currentTarget.contains( event.target as Node ) ||
+					document.getSelection()?.type === 'Range'
+				) {
+					return;
+				}
+				event.stopPropagation();
+				event.preventDefault();
+				if ( isSelectable ) {
+					toggle( id );
+					focusItem( event.currentTarget );
 				}
 				return;
 			}
@@ -355,13 +416,9 @@ export default function useSelectionProps< Item >( {
 				};
 			} else {
 				// Handle non-consecutive selection with Ctrl/Cmd+Click.
-				onChangeSelection(
-					selection.includes( id )
-						? selection.filter( ( itemId ) => id !== itemId )
-						: [ ...selection, id ]
-				);
-				anchorTo( id );
+				toggle( id );
 			}
+			focusItem( event.currentTarget );
 		}
 	);
 

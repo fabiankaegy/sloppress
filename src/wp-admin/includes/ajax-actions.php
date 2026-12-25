@@ -3709,7 +3709,7 @@ function wp_ajax_query_themes() {
 		$theme->block_theme = $is_theme_installed && wp_get_theme( $theme->slug )->is_block_theme();
 
 		if ( ! is_multisite() && current_user_can( 'edit_theme_options' ) && current_user_can( 'customize' ) ) {
-			$customize_url = $theme->block_theme ? admin_url( 'site-editor.php' ) : wp_customize_url( $theme->slug );
+			$customize_url = $theme->block_theme ? admin_url( wp_admin_app_get_styles_url( $theme->slug ) ) : wp_customize_url( $theme->slug );
 
 			$theme->customize_url = add_query_arg(
 				array(

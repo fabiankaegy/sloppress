@@ -37,13 +37,16 @@
  *     @type string      $state    `used`, `maybe` if there are only signs of a use, `none` if there are none, or
  *                                 `counting` if there are none so far, but not all content is counted.
  *     @type string      $message  The same in a sentence.
+ *     @type string      $where    Only the numbers, such as "3 pages, 7 posts, and 1 template part". Empty if there
+ *                                 are none.
  *     @type int         $total    How many places use it.
  *     @type int[]       $counts   The number of places for each type. The types are post types, `widget`,
  *                                 `setting`, and `menu_location`.
  *     @type string|null $rule     For a template that WordPress chooses on its own, what it is for.
- *     @type array[]     $items    The places, each with `type`, `id`, and `title`.
- *     @type array[]     $maybe    Signs of uses, each with `type`, `id`, `title`, and `reason`. The title is
- *                                 null if the current user can't read it.
+ *     @type array[]     $items    The places, each with `type`, `id`, `title`, and `url`, which is where the current
+ *                                 user can edit it, or null.
+ *     @type array[]     $maybe    Signs of uses, each with the same and a `reason`. The title is null if the current
+ *                                 user can't read it.
  *     @type bool        $complete Whether all content is counted.
  * }
  */
@@ -89,6 +92,13 @@ function wp_get_uses( string $type, $id, array $args = array() ) {
 		}
 		unset( $sign );
 	}
+	foreach ( array( &$items, &$maybe ) as &$list ) {
+		foreach ( $list as &$place ) {
+			$place['url'] = _wp_get_use_url( $place );
+		}
+		unset( $place );
+	}
+	unset( $list );
 
 	$complete = WP_Uses_Index::is_complete();
 	if ( $total || null !== $counted['rule'] ) {
@@ -102,6 +112,7 @@ function wp_get_uses( string $type, $id, array $args = array() ) {
 	return array(
 		'state'    => $state,
 		'message'  => _wp_get_uses_message( $state, $counted, $complete ),
+		'where'    => wp_sprintf( '%l', array_map( '_wp_get_use_count_label', array_keys( $counted['counts'] ), $counted['counts'] ) ),
 		'total'    => $total,
 		'counts'   => $counted['counts'],
 		'rule'     => $counted['rule'],
@@ -510,16 +521,12 @@ function _wp_get_possible_uses( string $type, $id, array $keys, array $counted )
 		foreach ( _wp_get_object_types_with_uses( $type ) as $object_type ) {
 			$fields = $wpdb->get_results(
 				$wpdb->prepare(
-					'SELECT %i AS object_id, meta_key FROM %i WHERE meta_value LIKE %s AND meta_value RLIKE %s AND meta_key NOT IN ( %s, %s, %s, %s ) ORDER BY %i DESC LIMIT 200',
+					'SELECT %i AS object_id, meta_key FROM %i WHERE meta_value LIKE %s AND meta_value RLIKE %s AND meta_key NOT IN ( %s, %s, %s, %s, %s ) ORDER BY %i DESC LIMIT 200',
 					"{$object_type}_id",
 					_get_meta_table( $object_type ),
 					"%$id%",
 					"(^|[^0-9]){$id}([^0-9]|$)",
-					'_edit_lock',
-					'_edit_last',
-					'_wp_attachment_metadata',
-					'_wp_attached_file',
-					'user' === $object_type ? 'umeta_id' : 'meta_id'
+					...array_merge( _wp_get_fields_without_uses(), array( 'user' === $object_type ? 'umeta_id' : 'meta_id' ) )
 				)
 			);
 			foreach ( $fields as $field ) {
@@ -613,18 +620,24 @@ function _wp_find_in_theme_php( string $type, $id, array $keys ): array {
 		$names[] = '"(?:id|ref|mediaId)":' . (int) $id . '\b';
 	}
 
-	$found = array();
-	foreach ( array_unique( array( get_stylesheet_directory(), get_template_directory() ) ) as $folder ) {
-		$theme = wp_get_theme( basename( $folder ) );
-		foreach ( $theme->get_files( 'php', -1 ) as $path => $file ) {
-			// Patterns are blocks, and their own file always has their name.
-			if ( ! str_starts_with( $path, 'patterns/' ) && preg_match( '~' . implode( '|', array_filter( $names ) ) . '~', (string) file_get_contents( $file ) ) ) {
-				$found[] = basename( $folder ) . '/' . $path;
+	// A list asks for many things at once.
+	static $files = array();
+
+	$folders   = array_unique( array( get_stylesheet_directory(), get_template_directory() ) );
+	$cache_key = implode( ' ', $folders );
+	if ( ! isset( $files[ $cache_key ] ) ) {
+		$files = array( $cache_key => array() );
+		foreach ( $folders as $folder ) {
+			foreach ( wp_get_theme( basename( $folder ) )->get_files( 'php', -1 ) as $path => $file ) {
+				// Patterns are blocks, and their own file always has their name.
+				if ( ! str_starts_with( $path, 'patterns/' ) ) {
+					$files[ $cache_key ][ basename( $folder ) . '/' . $path ] = (string) file_get_contents( $file );
+				}
 			}
 		}
 	}
 
-	return $found;
+	return array_keys( preg_grep( '~' . implode( '|', array_filter( $names ) ) . '~', $files[ $cache_key ] ) );
 }
 
 /**
@@ -736,11 +749,21 @@ function _wp_get_uses_message( string $state, array $counted, bool $complete ): 
 function _wp_get_use_count_label( string $type, int $count ): string {
 	$labels = array(
 		/* translators: %s: Number. */
-		'widget'        => _n_noop( '%s widget', '%s widgets' ),
+		'post'             => _n_noop( '%s post', '%s posts' ),
 		/* translators: %s: Number. */
-		'setting'       => _n_noop( '%s setting', '%s settings' ),
+		'page'             => _n_noop( '%s page', '%s pages' ),
 		/* translators: %s: Number. */
-		'menu_location' => _n_noop( '%s menu location', '%s menu locations' ),
+		'wp_template'      => _n_noop( '%s template', '%s templates' ),
+		/* translators: %s: Number. */
+		'wp_template_part' => _n_noop( '%s template part', '%s template parts' ),
+		/* translators: %s: Number. */
+		'wp_block'         => _n_noop( '%s pattern', '%s patterns' ),
+		/* translators: %s: Number. */
+		'widget'           => _n_noop( '%s widget', '%s widgets' ),
+		/* translators: %s: Number. */
+		'setting'          => _n_noop( '%s setting', '%s settings' ),
+		/* translators: %s: Number. */
+		'menu_location'    => _n_noop( '%s menu location', '%s menu locations' ),
 	);
 	if ( isset( $labels[ $type ] ) ) {
 		return sprintf( translate_nooped_plural( $labels[ $type ], $count ), number_format_i18n( $count ) );
@@ -754,35 +777,311 @@ function _wp_get_use_count_label( string $type, int $count ): string {
 }
 
 /**
+ * Returns where the current user can edit a place that uses something.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array $place The place, with `type` and `id`.
+ * @return string|null The URL, or null if there is none.
+ */
+function _wp_get_use_url( array $place ): ?string {
+	$id = $place['id'];
+	if ( null === $id ) {
+		return null;
+	}
+
+	switch ( $place['type'] ) {
+		case 'wp_template':
+		case 'wp_template_part':
+			return admin_url( 'site-editor.php?p=' . rawurlencode( "/{$place['type']}/$id" ) . '&canvas=edit' );
+		case 'wp_global_styles':
+			return admin_url( 'site-editor.php?p=' . rawurlencode( '/styles' ) );
+		case 'wp_block':
+			if ( ! is_numeric( $id ) ) {
+				return admin_url( 'site-editor.php?p=' . rawurlencode( "/wp_block/$id" ) . '&canvas=edit' );
+			}
+			break;
+		case 'widget':
+			return admin_url( 'widgets.php' );
+		case 'menu_location':
+			return admin_url( 'nav-menus.php?action=locations' );
+		case 'setting':
+			return 'site_icon' === $id ? admin_url( 'options-general.php' ) : null;
+		case 'term':
+			return get_edit_term_link( $id );
+	}
+
+	return is_int( $id ) ? get_edit_post_link( $id, 'raw' ) : null;
+}
+
+/**
+ * Returns the custom fields that are no sign of a use, because WordPress knows what is in them.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return string[] The names of the fields.
+ */
+function _wp_get_fields_without_uses(): array {
+	return array( '_edit_lock', '_edit_last', '_wp_attachment_metadata', '_wp_attached_file', '_thumbnail_id' );
+}
+
+/**
+ * Finds out which numbers are in the custom fields that plugins can keep an ID in.
+ *
+ * The same check as in {@see _wp_get_possible_uses()}, but for a whole list at once, because the database has to read
+ * all custom fields for it.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param int[]  $ids  The IDs of posts.
+ * @param string $type The type of the posts.
+ * @return int[] Those that are in a custom field.
+ */
+function _wp_find_ids_in_custom_fields( array $ids, string $type ): array {
+	global $wpdb;
+
+	$found = array();
+	// A pattern with thousands of numbers is slower than to look at all of them here.
+	$numbers = count( $ids ) > 500 ? '[0-9]+' : implode( '|', array_map( 'intval', $ids ) );
+	foreach ( $ids ? _wp_get_object_types_with_uses( $type ) : array() as $object_type ) {
+		$table  = _get_meta_table( $object_type );
+		$column = 'user' === $object_type ? 'umeta_id' : 'meta_id';
+		$fields = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT meta_key FROM %i WHERE meta_value <> ''", $table ) );
+		$names  = array_flip( $fields );
+		$fields = array_filter(
+			array_diff( $fields, _wp_get_fields_without_uses() ),
+			static fn( $field ) => _wp_can_field_have_uses( $object_type, $field ) ||
+				( isset( $names[ "_$field" ] ) && str_starts_with( (string) $wpdb->get_var( $wpdb->prepare( 'SELECT meta_value FROM %i WHERE meta_key = %s LIMIT 1', $table, "_$field" ) ), 'field_' ) )
+		);
+		if ( ! $fields ) {
+			continue;
+		}
+
+		$limit = 5000;
+		$last  = 0;
+		do {
+			$values = $wpdb->get_results(
+				$wpdb->prepare(
+					sprintf( 'SELECT %%i AS id, meta_value FROM %%i WHERE meta_key IN ( %s ) AND meta_value RLIKE %%s AND %%i > %%d ORDER BY %%i LIMIT %%d', implode( ', ', array_fill( 0, count( $fields ), '%s' ) ) ),
+					$column,
+					$table,
+					...array_values( $fields ),
+					...array( "(^|[^0-9])($numbers)([^0-9]|$)", $column, $last, $column, $limit )
+				)
+			);
+			foreach ( $values as $value ) {
+				preg_match_all( '~[0-9]+~', $value->meta_value, $matches );
+				$found += array_flip( $matches[0] );
+				$last   = $value->id;
+			}
+		} while ( count( $values ) === $limit );
+	}
+
+	return array_values( array_filter( $ids, static fn( $id ) => isset( $found[ $id ] ) ) );
+}
+
+/**
+ * Looks at the custom fields for the things in a response that have no uses.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_REST_Response|WP_HTTP_Response|WP_Error|mixed $response The response.
+ * @param array                                            $handler  The route.
+ * @param WP_REST_Request                                  $request  The request.
+ * @return WP_REST_Response|WP_HTTP_Response|WP_Error|mixed The response.
+ */
+function _wp_check_custom_fields_for_uses( $response, $handler, $request ) {
+	if ( ! $response instanceof WP_REST_Response || ! isset( $request['_fields'] ) || ! is_array( $response->get_data() ) ) {
+		return $response;
+	}
+
+	$data    = $response->get_data();
+	$is_list = array_is_list( $data );
+	$items   = $is_list ? $data : array( $data );
+	$unused  = array();
+	foreach ( $items as $index => $item ) {
+		if ( is_array( $item ) && 'none' === ( $item['used_by']['state'] ?? '' ) && is_int( $item['id'] ?? null ) ) {
+			$unused[ $index ] = $item['id'];
+		}
+	}
+	$type = $unused ? (string) get_post_type( reset( $unused ) ) : '';
+	foreach ( array_intersect( $unused, _wp_find_ids_in_custom_fields( array_values( $unused ), $type ) ) as $index => $id ) {
+		$items[ $index ]['used_by']['state'] = 'maybe';
+	}
+
+	if ( $unused ) {
+		$response->set_data( $is_list ? $items : $items[0] );
+	}
+	return $response;
+}
+
+/**
+ * Returns what a list shows about the uses of something.
+ *
+ * The names of the places come from {@see wp_get_uses()}. The state is the same, except for custom fields, which are
+ * for {@see _wp_check_custom_fields_for_uses()}.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string     $type The type of the thing.
+ * @param int|string $id   Its ID.
+ * @return array|null {
+ *     The uses, or null if there is no such thing.
+ *
+ *     @type string      $state    See wp_get_uses().
+ *     @type int         $total    How many places use it.
+ *     @type int[]       $counts   The number of places for each type.
+ *     @type array[]     $places   The same to show, each with a `type`, a `label` such as "3 pages", and the `url` of a
+ *                                 list of them, or null if there is none.
+ *     @type string|null $rule     What a template is for that WordPress chooses on its own.
+ *     @type bool        $complete Whether all content is counted.
+ * }
+ */
+function _wp_get_uses_summary( string $type, $id ): ?array {
+	$keys = _wp_get_use_keys( $type, $id );
+	if ( ! $keys ) {
+		return null;
+	}
+
+	$counted  = _wp_count_uses( $type, $id, $keys );
+	$complete = WP_Uses_Index::is_complete();
+	if ( $counted['counts'] || null !== $counted['rule'] ) {
+		$state = 'used';
+	} elseif ( $counted['others'] || $counted['trash'] || ( is_numeric( $id ) && WP_Uses_Index::count( array( "maybe:$id" ) ) ) || _wp_find_in_theme_php( $type, $id, $keys ) ) {
+		$state = 'maybe';
+	} else {
+		$state = $complete ? 'none' : 'counting';
+	}
+
+	$places = array();
+	foreach ( $counted['counts'] as $use_type => $count ) {
+		$post_type = get_post_type_object( $use_type );
+		$has_list  = $post_type && $post_type->show_ui && ! in_array( $use_type, array( 'attachment', 'wp_block', 'wp_navigation' ), true ) && ! in_array( $use_type, _wp_get_theme_use_types(), true );
+		$places[]  = array(
+			'type'  => $use_type,
+			'label' => _wp_get_use_count_label( $use_type, $count ),
+			'url'   => $has_list && current_user_can( $post_type->cap->edit_posts ) ? add_query_arg(
+				array(
+					'post_type' => 'post' === $use_type ? false : $use_type,
+					'uses'      => rawurlencode( "$type:$id" ),
+				),
+				admin_url( 'edit.php' )
+			) : null,
+		);
+	}
+
+	return array(
+		'state'    => $state,
+		'total'    => array_sum( $counted['counts'] ),
+		'counts'   => (object) $counted['counts'],
+		'places'   => $places,
+		'rule'     => $counted['rule'],
+		'complete' => $complete,
+	);
+}
+
+/**
+ * Returns what the list of posts is limited to by the `uses` argument of its URL.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return array|null The `value` of the argument, the `label` of what the posts use, and its `keys` in the index. Null
+ *                    without the argument.
+ */
+function _wp_get_requested_use(): ?array {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
+	$value = wp_unslash( $_GET['uses'] ?? '' );
+	if ( ! is_string( $value ) || '' === $value ) {
+		return null;
+	}
+
+	list( $type, $id ) = explode( ':', $value, 2 ) + array( '', '' );
+
+	$keys = _wp_current_user_can_get_uses( $type, $id ) ? _wp_get_use_keys( $type, $id ) : array();
+	$name = '';
+	if ( $keys ) {
+		if ( 'nav_menu' === $type ) {
+			$name = wp_get_nav_menu_object( (int) $id )->name;
+		} elseif ( is_numeric( $id ) ) {
+			$name = _wp_get_post_as_use( (int) $id )['title'];
+		} elseif ( 'wp_block' === $type ) {
+			$name = WP_Block_Patterns_Registry::get_instance()->get_registered( $id )['title'] ?? '';
+		} else {
+			$name = get_block_template( $id, $type )->title;
+		}
+	}
+
+	return array(
+		'value' => $value,
+		'label' => '' === $name ? $id : $name,
+		'keys'  => $keys,
+	);
+}
+
+/**
+ * Limits the list of posts to those that use something, for example with
+ * `edit.php?post_type=page&uses=wp_block:12`.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array $vars The query variables.
+ * @return array The query variables.
+ */
+function _wp_filter_list_by_use( $vars ) {
+	$use = is_admin() && 'edit.php' === $GLOBALS['pagenow'] ? _wp_get_requested_use() : null;
+	if ( ! $use ) {
+		return $vars;
+	}
+	if ( ! $use['keys'] ) {
+		$vars['post__in'] = array( 0 );
+		return $vars;
+	}
+
+	$vars['meta_query'][] = array(
+		'key'         => array_map( array( 'WP_Uses_Index', 'get_meta_key' ), $use['keys'] ),
+		'compare_key' => 'IN',
+		'compare'     => 'EXISTS',
+	);
+	return $vars;
+}
+
+/**
  * Adds the field `used_by` to things that can be shared in the REST API.
  *
- * It only has the numbers. The ability `core/uses-get` has the names, and looks for signs of other uses.
+ * The ability `core/uses-get` has the names, and looks for more signs of other uses.
  *
  * @since 7.3.0
  * @access private
  */
 function _wp_register_uses_rest_field(): void {
 	register_rest_field(
-		array( 'wp_template', 'wp_template_part', 'wp_block', 'wp_navigation', 'attachment' ),
+		// The last one has the patterns from files.
+		array( 'wp_template', 'wp_template_part', 'wp_block', 'wp_navigation', 'attachment', 'block-pattern' ),
 		'used_by',
 		array(
 			'get_callback' => static function ( array $item, string $field, WP_REST_Request $request, string $type ): ?array {
-				$id = $item['id'] ?? 0;
+				$id = $item['id'] ?? $item['name'] ?? 0;
+				if ( 'block-pattern' === $type ) {
+					$type = 'wp_block';
+					// The others become copies, and nobody can tell where these are.
+					if ( empty( WP_Block_Patterns_Registry::get_instance()->get_registered( (string) $id )['synced'] ) ) {
+						return null;
+					}
+				}
 				// Every item needs a query, so only who asks for the field gets it.
 				if ( ! isset( $request['_fields'] ) || ! rest_is_field_included( $field, wp_parse_list( $request['_fields'] ) ) || ! _wp_current_user_can_get_uses( $type, $id ) ) {
 					return null;
 				}
-				$keys = _wp_get_use_keys( $type, $id );
-				if ( ! $keys ) {
-					return null;
-				}
-				$counted = _wp_count_uses( $type, $id, $keys );
-				return array(
-					'total'    => array_sum( $counted['counts'] ),
-					'counts'   => (object) $counted['counts'],
-					'rule'     => $counted['rule'],
-					'complete' => WP_Uses_Index::is_complete(),
-				);
+				return _wp_get_uses_summary( $type, $id );
 			},
 			'schema'       => array(
 				'description' => __( 'Where it is used. Only there if `_fields` asks for it.' ),
@@ -790,6 +1089,23 @@ function _wp_register_uses_rest_field(): void {
 				'context'     => array( 'edit' ),
 				'readonly'    => true,
 				'properties'  => array(
+					'state'    => array(
+						'description' => __( 'Whether it is used. With `maybe`, only something that WordPress does not know can use it.' ),
+						'type'        => 'string',
+						'enum'        => array( 'used', 'maybe', 'none', 'counting' ),
+					),
+					'places'   => array(
+						'description' => __( 'The number of places for each type, with a link to a list of them.' ),
+						'type'        => 'array',
+						'items'       => array(
+							'type'       => 'object',
+							'properties' => array(
+								'type'  => array( 'type' => 'string' ),
+								'label' => array( 'type' => 'string' ),
+								'url'   => array( 'type' => array( 'string', 'null' ) ),
+							),
+						),
+					),
 					'total'    => array(
 						'description' => __( 'How many places use it.' ),
 						'type'        => 'integer',
@@ -815,6 +1131,8 @@ function _wp_register_uses_rest_field(): void {
 
 WP_Uses_Index::add_hooks();
 add_action( 'rest_api_init', '_wp_register_uses_rest_field' );
+add_filter( 'rest_request_after_callbacks', '_wp_check_custom_fields_for_uses', 10, 3 );
+add_filter( 'request', '_wp_filter_list_by_use' );
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	require_once ABSPATH . WPINC . '/class-wp-cli-uses-command.php';
 	WP_CLI::add_command( 'uses', 'WP_CLI_Uses_Command' );

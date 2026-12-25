@@ -75,7 +75,6 @@ switch ( $action ) {
 		);
 
 		wp_enqueue_script( 'comment' );
-		require_once ABSPATH . 'wp-admin/admin-header.php';
 
 		if ( ! $comment ) {
 			comment_footer_die( __( 'Invalid comment ID.' ) . sprintf( ' <a href="%s">' . __( 'Go back' ) . '</a>.', 'javascript:history.go(-1)' ) );
@@ -88,6 +87,9 @@ switch ( $action ) {
 		if ( 'trash' === $comment->comment_approved ) {
 			comment_footer_die( __( 'This comment is in the Trash. Please move it out of the Trash if you want to edit it.' ) );
 		}
+
+		// After the checks, so that an error has a page of its own.
+		require_once ABSPATH . 'wp-admin/admin-header.php';
 
 		$comment = get_comment_to_edit( $comment_id );
 

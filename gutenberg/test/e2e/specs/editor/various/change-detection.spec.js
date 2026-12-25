@@ -106,12 +106,6 @@ test.describe( 'Change detection', () => {
 
 		await editor.publishPost();
 
-		// Close publish panel.
-		await page
-			.getByRole( 'region', { name: 'Editor publish' } )
-			.getByRole( 'button', { name: 'Close panel' } )
-			.click();
-
 		const updateButton = page
 			.getByRole( 'region', { name: 'Editor top bar' } )
 			.getByRole( 'button', { name: 'Save' } );

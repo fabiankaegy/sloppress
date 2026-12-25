@@ -34,6 +34,7 @@ import {
 import attachMediaInPost from './utils/attach-media-in-post';
 import { unlock } from '../lock-unlock';
 import { setCanvasWidth } from './private-actions';
+import copyLink from '../utils/copy-link';
 import { getCanvasWidthByDeviceType } from '../utils/device-type';
 import { AUTOSAVE_RETRY_SLOT } from './constants';
 import type {
@@ -56,6 +57,7 @@ const CLIENT_GENERATED_ERROR_CODES = [
 	'offline_error',
 	'fetch_error',
 	'invalid_json',
+	'invalid_fields',
 ];
 
 // How long to wait for a save request, in milliseconds. Browsers have no limit
@@ -557,6 +559,9 @@ export const savePost =
 					typeof getNotificationArgumentsForSaveSuccess
 				>[ 0 ][ 'postType' ],
 				options,
+				onCopy: window.navigator.clipboard
+					? () => copyLink( updatedRecord.link as string, registry )
+					: undefined,
 			} );
 			if ( args.length ) {
 				registry
@@ -1347,8 +1352,24 @@ export const toggleTopToolbar =
  */
 export const switchEditorMode =
 	( mode: string ) =>
-	( { dispatch, registry }: EditorThunkArgs ) => {
-		registry.dispatch( preferencesStore ).set( 'core', 'editorMode', mode );
+	( { select, dispatch, registry }: EditorThunkArgs ) => {
+		// Only some post types have fields, so the choice is kept for each of
+		// them, next to the mode that all post types share.
+		const fieldsView = select.getFieldsView();
+		if ( fieldsView && mode !== 'text' ) {
+			const { get } = registry.select( preferencesStore );
+			registry.dispatch( preferencesStore ).set( 'core', 'fieldsViews', {
+				...get( 'core', 'fieldsViews' ),
+				[ fieldsView.postType ]: mode === 'fields',
+			} );
+		}
+		registry
+			.dispatch( preferencesStore )
+			.set(
+				'core',
+				'editorMode',
+				fieldsView && mode === 'fields' ? 'visual' : mode
+			);
 
 		if ( mode !== 'visual' ) {
 			// Unselect blocks when we switch to a non visual mode.
@@ -1359,14 +1380,19 @@ export const switchEditorMode =
 
 		if ( mode === 'visual' ) {
 			speak( __( 'Visual editor selected' ), 'assertive' );
-		} else if ( mode === 'text' ) {
+		} else {
 			const isDistractionFree = registry
 				.select( preferencesStore )
 				.get( 'core', 'distractionFree' );
 			if ( isDistractionFree ) {
 				dispatch.toggleDistractionFree();
 			}
-			speak( __( 'Code editor selected' ), 'assertive' );
+			speak(
+				mode === 'fields'
+					? __( 'Fields selected' )
+					: __( 'Code editor selected' ),
+				'assertive'
+			);
 		}
 	};
 

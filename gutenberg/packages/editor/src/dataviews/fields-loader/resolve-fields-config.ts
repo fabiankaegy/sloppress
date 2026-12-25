@@ -16,12 +16,13 @@ export type FieldsConfig = {
  * The JavaScript parts of the fields a script module provides, keyed by field
  * id: what PHP cannot serialize, such as `render`, `Edit`, or `getElements`.
  * It is the shape of the default export of a script module registered along
- * with fields on the server.
+ * with fields on the server. The export can also be a function that returns the
+ * parts of a field from its server data.
  */
-type FieldsScriptParts< Item > = Record<
-	string,
-	Partial< Omit< Field< Item >, 'id' > >
->;
+type FieldParts< Item > = Partial< Omit< Field< Item >, 'id' > >;
+type FieldsScriptParts< Item > =
+	| Record< string, FieldParts< Item > >
+	| ( ( field: FieldsConfig[ 'fields' ][ number ] ) => FieldParts< Item > );
 
 type ModuleImporter = ( id: string ) => Promise< unknown >;
 
@@ -55,7 +56,8 @@ export async function resolveFieldsConfig< Item >(
 		modules.map( ( { id } ) => importer( id ) )
 	);
 
-	const partsById = new Map< string, FieldsScriptParts< Item >[ string ] >();
+	const partsById = new Map< string, FieldParts< Item > >();
+	const fields = config.fields ?? [];
 	results.forEach( ( result, index ) => {
 		const { id: moduleId, fields: fieldIds } = modules[ index ];
 		if ( result.status === 'rejected' ) {
@@ -70,16 +72,21 @@ export async function resolveFieldsConfig< Item >(
 			( result.value as { default?: FieldsScriptParts< Item > } )
 				?.default ?? {};
 		for ( const fieldId of fieldIds ?? [] ) {
-			if ( parts[ fieldId ] ) {
+			const field = fields.find( ( { id } ) => id === fieldId );
+			const fieldParts =
+				typeof parts === 'function'
+					? field && parts( field )
+					: parts[ fieldId ];
+			if ( fieldParts ) {
 				const previous = partsById.get( fieldId );
 				partsById.set( fieldId, {
 					...previous,
-					...parts[ fieldId ],
+					...fieldParts,
 					// Every plugin can add actions to a field.
 					...( previous?.actions && {
 						actions: [
 							...previous.actions,
-							...( parts[ fieldId ].actions ?? [] ),
+							...( fieldParts.actions ?? [] ),
 						],
 					} ),
 				} );
@@ -87,7 +94,7 @@ export async function resolveFieldsConfig< Item >(
 		}
 	} );
 
-	return ( config.fields ?? [] ).map(
+	return fields.map(
 		( field ) =>
 			( {
 				...field,

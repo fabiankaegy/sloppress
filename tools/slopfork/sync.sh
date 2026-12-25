@@ -78,3 +78,10 @@ esac
 # source in gutenberg/, and merges core's generated output into that source.
 sync core -X no-renames
 sync gutenberg -X subtree=gutenberg
+
+# A new classic screen does not stop the sync, but someone has to convert it.
+php tools/slopfork/admin/classic-code.php --update
+if [ -n "$(git status --porcelain tools/slopfork/admin)" ]; then
+	git add tools/slopfork/admin
+	git commit --quiet -m "List the classic screens of this sync"
+fi

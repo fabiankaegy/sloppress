@@ -34,6 +34,7 @@ import type {
 	ActionModal as ActionModalType,
 } from '../../../types';
 import getDataByGroup from '../utils/get-data-by-group';
+import useItemMenu from '../utils/use-item-menu';
 import useSelectionProps from '../utils/use-selection-props';
 import type { ItemSelectionHandler } from '../utils/use-selection-props';
 import getActionLabel from '../../../utils/get-action-label';
@@ -55,6 +56,7 @@ interface ListViewItemProps< Item > {
 	onItemClick?: ( id: string ) => void;
 	onItemMouseDown: ItemSelectionHandler;
 	onItemClickCapture: ItemSelectionHandler;
+	onItemContextMenu: ItemSelectionHandler;
 	otherFields: NormalizedField< Item >[];
 	onDropdownTriggerKeyDown: React.KeyboardEventHandler< HTMLButtonElement >;
 	posinset?: number;
@@ -156,6 +158,7 @@ function UnmemoizedListItem< Item >( {
 	onItemClick,
 	onItemMouseDown,
 	onItemClickCapture,
+	onItemContextMenu,
 	otherFields,
 	onDropdownTriggerKeyDown,
 	posinset,
@@ -287,6 +290,7 @@ function UnmemoizedListItem< Item >( {
 				<div aria-posinset={ posinset } aria-setsize={ setsize } />
 			}
 			role={ isInfiniteScroll ? 'article' : 'row' }
+			onContextMenu={ ( event ) => onItemContextMenu( itemId, event ) }
 			className={ clsx( {
 				'is-selected': isSelected,
 			} ) }
@@ -434,6 +438,12 @@ export default function ViewList< Item >( props: ViewListProps< Item > ) {
 			selectionMode: 'single-required',
 			shouldSelectOnClick: true,
 		} );
+
+	const [ onItemContextMenu, itemMenu ] = useItemMenu( {
+		data,
+		getItemId,
+		actions,
+	} );
 
 	const generateCompositeItemIdPrefix = useCallback(
 		( item: Item ) => `${ baseId }-${ getItemId( item ) }`,
@@ -620,6 +630,7 @@ export default function ViewList< Item >( props: ViewListProps< Item > ) {
 				role="grid"
 			>
 				<Stack direction="column" gap="lg" className={ listClassName }>
+					{ itemMenu }
 					{ Array.from( dataByGroup.entries() ).map(
 						( [ groupName, groupItems ] ) => (
 							<Stack direction="column" key={ groupName }>
@@ -655,6 +666,9 @@ export default function ViewList< Item >( props: ViewListProps< Item > ) {
 											onItemClickCapture={
 												onItemClickCapture
 											}
+											onItemContextMenu={
+												onItemContextMenu
+											}
 											mediaField={ mediaField }
 											titleField={ titleField }
 											descriptionField={
@@ -679,6 +693,7 @@ export default function ViewList< Item >( props: ViewListProps< Item > ) {
 	// Render ungrouped data
 	return (
 		<>
+			{ itemMenu }
 			<Composite
 				{ ...compositeProps }
 				className={ listClassName }
@@ -701,6 +716,7 @@ export default function ViewList< Item >( props: ViewListProps< Item > ) {
 							onItemClick={ onItemClick }
 							onItemMouseDown={ onItemMouseDown }
 							onItemClickCapture={ onItemClickCapture }
+							onItemContextMenu={ onItemContextMenu }
 							mediaField={ mediaField }
 							titleField={ titleField }
 							descriptionField={ descriptionField }

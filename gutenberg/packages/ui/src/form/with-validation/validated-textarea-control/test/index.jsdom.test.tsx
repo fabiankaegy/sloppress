@@ -17,7 +17,7 @@ describe( 'ValidatedTextareaControl', () => {
 		render( <ValidatedTextareaControl label="Bio" required /> );
 
 		expect(
-			screen.getByRole( 'textbox', { name: 'Bio (Required)' } )
+			screen.getByRole( 'textbox', { name: 'Bio (required)' } )
 		).toBeVisible();
 	} );
 

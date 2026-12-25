@@ -619,16 +619,19 @@ test.describe( 'Post Meta source', () => {
 					name: 'Boolean custom field',
 				} )
 			).toBeHidden();
+			// The parts of an object are texts, but the object is not.
 			await expect(
 				page.getByRole( 'menuitemcheckbox', {
 					name: 'Object custom field',
+					exact: true,
 				} )
 			).toBeHidden();
+			// A text shows a list of texts like a sentence.
 			await expect(
 				page.getByRole( 'menuitemcheckbox', {
 					name: 'Array custom field',
 				} )
-			).toBeHidden();
+			).toBeVisible();
 		} );
 	} );
 } );

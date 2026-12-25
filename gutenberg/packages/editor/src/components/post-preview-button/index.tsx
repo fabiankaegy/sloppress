@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { renderToString } from '@wordpress/element';
 import { Button as WCButton, Path, SVG } from '@wordpress/components';
 import { __, _x } from '@wordpress/i18n';
@@ -314,7 +315,7 @@ export default function PostPreviewButton( {
 	onPreview,
 }: {
 	className?: string;
-	textContent?: string;
+	textContent?: ReactNode;
 	forceIsAutosaveable?: boolean;
 	role?: string;
 	onPreview?: () => void;

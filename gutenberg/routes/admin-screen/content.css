@@ -1,0 +1,365 @@
+/*
+ * Screens that keep the markup of WordPress. The rules use its class names, and only
+ * change what is different from the components of the app.
+ */
+
+/* The links in the texts of WordPress, whose own color is not from the color scheme. */
+.admin-app a:where(:not([class])) {
+	color: var(--wp-admin-theme-color);
+}
+
+.admin-app a:where(:not([class])):hover {
+	color: var(--wp-admin-theme-color-darker-20);
+}
+
+/* The headings of a component of WordPress, such as a widget, have their own styles. */
+:where(.admin-app__server-html) :is(h2, h3) {
+	margin: var(--wpds-dimension-gap-2xl) 0 var(--wpds-dimension-gap-sm);
+	padding: 0;
+	font: var(--wp-admin-text-section);
+}
+
+.admin-app__server-html {
+	p {
+		text-wrap: pretty;
+	}
+
+	/* The search and the filters of a directory. The header has its tabs. */
+	.wp-filter {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--wpds-dimension-gap-sm);
+		align-items: center;
+		margin: 0 0 var(--wpds-dimension-gap-lg);
+		padding: 0;
+		border: 0;
+		background: none;
+		box-shadow: none;
+
+		> * {
+			float: none;
+			margin: 0;
+		}
+
+		.search-form {
+			display: flex;
+			gap: var(--wpds-dimension-gap-sm);
+			align-items: center;
+			margin: 0;
+		}
+
+		.filter-links ~ .search-form:not(.search-plugins) {
+			margin-inline-start: auto;
+		}
+
+		.search-box {
+			display: flex;
+			gap: var(--wpds-dimension-gap-sm);
+			align-items: center;
+			position: static;
+			margin: 0;
+		}
+
+		.search-form label:not(.screen-reader-text) {
+			/* The placeholder of the app, as text that everybody can read. */
+			color: var(--wpds-color-foreground-content-neutral-weak);
+		}
+
+		:is(input[type="search"], select) {
+			width: auto;
+			min-height: 32px;
+			margin: 0;
+			font: var(--wp-admin-text-body);
+		}
+
+		input[type="search"] {
+			width: 240px;
+		}
+	}
+
+	.plugin-install-php & .wp-filter .filter-links:has([href*="tab="]) {
+		display: none;
+	}
+
+	.wp-filter .filter-links {
+		display: flex;
+		gap: var(--wpds-dimension-gap-xs);
+
+		li {
+			margin: 0;
+		}
+
+		li > a {
+			display: block;
+			margin: 0;
+			padding: 0 var(--wpds-dimension-padding-md);
+			border: 0;
+			border-radius: var(--wpds-border-radius-sm);
+			color: var(--wpds-color-foreground-content-neutral);
+			line-height: var(--wpds-typography-line-height-xl);
+
+			&:hover {
+				background: var(--wpds-color-background-interactive-neutral-weak-active);
+			}
+
+			&.current {
+				background: var(--wpds-color-background-interactive-neutral-weak-active);
+				font: var(--wp-admin-text-label);
+			}
+		}
+	}
+
+	/* The number of all themes. Screen readers hear the number of results. */
+	.wp-filter .filter-count {
+		display: none;
+	}
+
+	.wp-filter .drawer-toggle {
+		margin: 0;
+	}
+
+	.wp-filter :is(.filter-drawer, .favorites-form) {
+		width: 100%;
+		border: 0;
+	}
+
+	.filter-group {
+		border-color: var(--wpds-color-stroke-surface-neutral-weak);
+		border-radius: var(--wpds-border-radius-lg);
+	}
+
+	/* The upload form of plugins and themes. */
+	:is(.upload-plugin, .upload-theme) {
+		padding: 0;
+	}
+
+	:is(.upload-plugin, .upload-theme) .install-help {
+		margin: 0 0 var(--wpds-dimension-gap-md);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font-size: var(--wpds-typography-font-size-md);
+		font-style: normal;
+		text-align: start;
+	}
+
+	:is(.upload-plugin, .upload-theme) .wp-upload-form {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--wpds-dimension-gap-md);
+		align-items: center;
+		justify-content: space-between;
+		max-width: 640px;
+		margin: 0 0 var(--wpds-dimension-gap-2xl);
+		padding: var(--wpds-dimension-padding-2xl);
+		border: 1px dashed var(--wpds-color-stroke-surface-neutral);
+		border-radius: var(--wpds-border-radius-lg);
+		background: var(--wpds-color-background-surface-neutral-weak);
+	}
+
+	.tablenav {
+		height: auto;
+		margin: 0;
+		padding: 0;
+	}
+
+	.tablenav-pages {
+		margin: 0 0 var(--wpds-dimension-gap-md);
+	}
+
+	.tablenav-pages.one-page {
+		display: none;
+	}
+
+	/* The cards of themes. */
+	.theme-browser .themes {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+		gap: var(--wpds-dimension-gap-xl);
+		padding: 0;
+	}
+
+	.theme-browser .theme {
+		float: none;
+		width: auto !important;
+		margin: 0 !important;
+		overflow: hidden;
+		border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		border-radius: var(--wpds-border-radius-lg);
+		box-shadow: none;
+
+		.notice {
+			inset-block-start: var(--wpds-dimension-padding-sm);
+			inset-inline: var(--wpds-dimension-padding-sm) auto;
+			margin: 0;
+			padding: 2px var(--wpds-dimension-padding-sm);
+			border: 0;
+			border-radius: var(--wpds-border-radius-sm);
+			background: var(--wpds-color-background-surface-neutral-strong);
+			box-shadow: var(--wpds-shadow-outer-xs);
+			font-size: var(--wpds-typography-font-size-sm);
+
+			p {
+				margin: 0;
+				padding: 0;
+				font-size: inherit;
+			}
+
+			p::before {
+				margin-inline-end: 2px;
+				font-size: var(--wpds-typography-font-size-lg);
+				line-height: var(--wpds-typography-line-height-sm);
+			}
+		}
+
+		.theme-screenshot {
+			border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		}
+
+		.theme-name {
+			height: auto;
+			padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+			background: none;
+			box-shadow: none;
+			font: var(--wp-admin-text-label);
+			/* As high as the buttons next to it. */
+			line-height: var(--wpds-typography-line-height-xl);
+		}
+
+		.theme-actions {
+			padding: 0 var(--wpds-dimension-padding-md);
+			border: 0;
+			background: none;
+			box-shadow: none;
+		}
+	}
+
+	/* A list with something to select, such as on the updates screen. */
+	table.widefat {
+		margin-block: var(--wpds-dimension-gap-sm);
+		border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		border-radius: var(--wpds-border-radius-lg);
+		border-spacing: 0;
+		overflow: hidden;
+		background: var(--wpds-color-background-surface-neutral-strong);
+		box-shadow: none;
+	}
+
+	.widefat > :is(thead, tfoot) > tr > * {
+		padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+		border: 0;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font: var(--wp-admin-text-body);
+	}
+
+	.widefat > tbody > tr {
+		background: none;
+	}
+
+	.widefat > tbody > tr > * {
+		padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		box-shadow: none;
+	}
+
+	.widefat > :is(thead, tbody, tfoot) > tr > .check-column {
+		width: 24px;
+		padding-inline-end: 0;
+
+		input {
+			margin: 0;
+		}
+	}
+
+	/* The tabs that plugins add to Site Health. */
+	.health-check-body {
+		max-width: 800px;
+		margin: 0;
+
+		h2:first-child {
+			margin-block-start: 0;
+		}
+
+		h3 {
+			font: var(--wp-admin-text-label);
+		}
+	}
+
+	/* Sections that open and close. */
+	.health-check-accordion {
+		margin: var(--wpds-dimension-gap-md) 0 var(--wpds-dimension-gap-2xl);
+		overflow: hidden;
+		border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		border-radius: var(--wpds-border-radius-lg);
+		background: var(--wpds-color-background-surface-neutral-strong);
+
+		:is(h3, h4, .health-check-accordion-heading) {
+			margin: 0;
+			border-color: var(--wpds-color-stroke-surface-neutral-weak);
+			font: var(--wp-admin-text-label);
+		}
+
+		> :first-child {
+			border-block-start: 0;
+		}
+
+		.health-check-accordion-trigger {
+			min-height: 48px;
+			border-radius: 0;
+			background: none;
+		}
+
+		.health-check-accordion-trigger:hover {
+			background: var(--wpds-color-background-interactive-neutral-weak-active);
+		}
+
+		.title {
+			font: var(--wp-admin-text-label);
+		}
+
+		.badge {
+			padding: 2px var(--wpds-dimension-padding-sm);
+			border: 0;
+			border-radius: var(--wpds-border-radius-sm);
+			background: var(--wpds-color-background-surface-neutral-weak);
+			color: var(--wpds-color-foreground-content-neutral-weak);
+			font: var(--wp-admin-text-small);
+		}
+	}
+}
+
+/* The title of an error is a sentence. */
+.admin-app__page:has(.admin-app__error-actions) h1 {
+	white-space: normal;
+}
+
+.admin-app__error {
+	padding-block-start: var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__error-message {
+	max-width: 720px;
+	margin-block-end: var(--wpds-dimension-gap-lg);
+	font-size: var(--wpds-typography-font-size-md);
+	line-height: var(--wpds-typography-line-height-md);
+	overflow-wrap: anywhere;
+
+	> :first-child {
+		margin-block-start: 0;
+	}
+
+	> :last-child {
+		margin-block-end: 0;
+	}
+}
+
+/* The part to crop is on top of the image, at any size. */
+.admin-app__content [id="crop_image"] {
+	isolation: isolate;
+	width: fit-content;
+	max-width: 100%;
+}
+
+.admin-app__content [id="crop_image"] > img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}

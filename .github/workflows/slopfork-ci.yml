@@ -112,10 +112,19 @@ jobs:
       - run: npm run env:composer -- update --no-interaction
       - run: npm run env:install
       - if: matrix.script == 'test:e2e'
-        run: npm exec --no -- playwright install --with-deps chromium
+        run: npm exec --no -- playwright install --with-deps chromium firefox webkit
       - run: npm run "$SCRIPT"
         env:
           SCRIPT: ${{ matrix.script }}
+      # Some screens only exist in a network, so the site is installed again as one. The theme of the tests has to be
+      # allowed there.
+      - if: matrix.script == 'test:e2e' && ! cancelled()
+        run: |
+          npm run env:install
+          npm run env:cli -- theme enable twentytwentyone --network
+          npm run test:e2e -- admin-app-network admin-app-sites
+        env:
+          LOCAL_MULTISITE: 'true'
       # It needs the build, which this job has. The version of Playwright is the one
       # of Gutenberg, which can need another browser, and looks for it in the cache folder.
       # Some tests copy a project to `/tmp`, so PHP needs that, too.

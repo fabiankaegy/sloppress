@@ -641,6 +641,14 @@ async function bundlePackage( packageName, options = {} ) {
 			generatedCode: { symbols: false },
 		};
 
+		const packageExternals = packageJson.wpScriptExternals;
+		const scriptHandleRequest = packageExternals
+			? async ( specifier, context ) =>
+					Object.hasOwn( packageExternals, specifier )
+						? packageExternals[ specifier ]
+						: handleExternalRequest( specifier, context )
+			: handleExternalRequest;
+
 		const baseBundlePlugins = [
 			momentTimezoneAliasPlugin(),
 			styleRuntimeAliasPlugin(),
@@ -664,7 +672,7 @@ async function bundlePackage( packageName, options = {} ) {
 				plugins: [
 					...baseBundlePlugins,
 					wordPressExternals( {
-						handleRequest: handleExternalRequest,
+						handleRequest: scriptHandleRequest,
 						extraDependencies:
 							packageJson.wpScriptExtraDependencies || [],
 						generateAssetFile: true, // Generate asset file for minified build
@@ -691,7 +699,7 @@ async function bundlePackage( packageName, options = {} ) {
 					plugins: [
 						...baseBundlePlugins,
 						wordPressExternals( {
-							handleRequest: handleExternalRequest,
+							handleRequest: scriptHandleRequest,
 							extraDependencies:
 								packageJson.wpScriptExtraDependencies || [],
 							generateAssetFile: false, // Skip asset file for non-minified build

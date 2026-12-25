@@ -1,3 +1,24 @@
+.editor-rich-text-control__toolbar.is-unstyled {
+	display: flex;
+	align-self: stretch;
+	gap: var(--wpds-dimension-gap-xs);
+	padding: var(--wpds-dimension-padding-xs);
+	border-block-end: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+
+	.components-button.components-button {
+		width: 28px;
+		min-width: 0;
+		height: 28px;
+		padding: 0;
+
+		// The toolbar draws the pressed and the focused state for larger buttons.
+		&::before {
+			inset: 0;
+			height: auto;
+		}
+	}
+}
+
 .editor-rich-text-control {
 	// The rich-text hook renders the placeholder as a child
 	// `<span data-rich-text-placeholder>`; `::placeholder` only applies to

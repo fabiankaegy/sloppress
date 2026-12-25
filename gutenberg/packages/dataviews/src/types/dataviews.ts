@@ -177,6 +177,13 @@ export type DataViewsProps< Item > = {
 	 * to hide the button altogether (no reset support).
 	 */
 	onReset?: ( () => void ) | false;
+
+	/**
+	 * Returns all items that match the view, on all pages. With it, people can
+	 * select all of them, and not only those of the page. The items only need
+	 * what the bulk actions use.
+	 */
+	getAllItems?: () => Promise< Item[] >;
 } & ( Item extends ItemWithId
 	? {
 			/**
@@ -539,9 +546,15 @@ export interface ViewGrid extends ViewBase {
 		 *
 		 * With `'auto'`, every preview keeps its own height, and the grid
 		 * closes the gaps below shorter items. Not used while scrolling
-		 * infinitely.
+		 * infinitely. The items have a frame then, as with `hasFrame`.
 		 */
 		aspectRatio?: MediaAspectRatio;
+
+		/**
+		 * Whether each item has a frame, with the title and the actions in
+		 * its footer.
+		 */
+		hasFrame?: boolean;
 
 		/**
 		 * How the media field fills the preview box. `'cover'` crops it to
@@ -686,11 +699,11 @@ interface ActionBase< Item > {
 	supportsBulk?: boolean;
 
 	/**
-	 * The context the action is limited to: `list` for the lists of items.
-	 * Without it, the action shows everywhere. DataViews does not filter
+	 * The context the action is limited to: `list` for the lists of items,
+	 * `page-header` for the header of a screen that lists them. Without it, the action shows everywhere. DataViews does not filter
 	 * the actions by context: the consumer does, before passing them.
 	 */
-	context?: 'list';
+	context?: 'list' | 'page-header';
 }
 
 /**

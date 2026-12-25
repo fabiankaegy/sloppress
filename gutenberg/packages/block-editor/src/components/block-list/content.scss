@@ -103,6 +103,22 @@
 		margin-bottom: 0 !important;
 	}
 
+	// Blocks that are hidden on the site because the fields in them are empty.
+	.block-editor-block-list__block.is-hidden-when-empty {
+		display: none !important;
+	}
+
+	// A field in the block can be filled in, so it stays in reach.
+	.block-editor-block-list__block.has-empty-fields {
+		@media not (prefers-reduced-motion) {
+			transition: opacity 0.15s ease-out;
+		}
+
+		&:not(.is-selected, .has-child-selected, :hover) {
+			opacity: 0.5;
+		}
+	}
+
 	&.is-layout-flex:not(.is-vertical) > .is-block-hidden {
 		width: 0;
 		height: auto;

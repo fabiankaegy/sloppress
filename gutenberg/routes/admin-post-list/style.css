@@ -1,0 +1,137 @@
+/* The list, and the form next to it. */
+
+.admin-post-list__items {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.admin-post-list__no-form {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-3xl) var(--wpds-dimension-padding-2xl);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	text-align: center;
+}
+
+/*
+ * A panel in a drawer over a list. It is above the admin menu and the toolbar, and below the media library. It has the
+ * styles of the app, but is only a layer.
+ */
+
+.admin-app.admin-app__drawer {
+	display: block;
+	position: relative;
+	z-index: 99999;
+	min-height: 0;
+	background: none;
+}
+
+.admin-app__drawer .admin-app__panel {
+	flex: none;
+	height: 100%;
+}
+
+.admin-app__drawer .admin-app__panel-back {
+	display: none;
+}
+
+/* Cells. Most columns of plugins only have a word or two, so they need room. */
+
+.admin-app td > .dataviews-view-table__cell-content-wrapper {
+	min-width: 9ch;
+}
+
+.admin-post-list__title {
+	display: flex;
+	align-items: center;
+	gap: var(--wpds-dimension-gap-sm);
+	min-width: 0;
+}
+
+.admin-post-list__title-text,
+.admin-post-list__author {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.admin-post-list__title-text {
+	white-space: nowrap;
+}
+
+/* On a phone, the marks are on the line below, before the status. */
+@container (max-width: 600px) {
+	.dataviews-view-table .admin-post-list__title {
+		display: inline;
+	}
+
+	.admin-app__phone-value > .admin-post-list__icon-cell {
+		display: flex;
+	}
+}
+
+.admin-post-list__icon-cell {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--wpds-dimension-gap-xs);
+}
+
+.admin-post-list__icon,
+.admin-post-list__avatar {
+	flex-shrink: 0;
+	inline-size: 16px;
+}
+
+.admin-post-list__icon {
+	display: flex;
+	align-items: center;
+	/* One line of text tall, so it is on the first line of a label that wraps. */
+	block-size: 1lh;
+}
+
+.admin-post-list__icon svg {
+	flex-shrink: 0;
+	/* Safari does not show it without a size. */
+	inline-size: 24px;
+	block-size: 24px;
+	fill: currentColor;
+	/* The icons have empty edges. */
+	margin-inline: calc(-1 * var(--wpds-dimension-gap-xs));
+}
+
+.admin-post-list__avatar {
+	margin-block: calc((1lh - var(--wpds-dimension-size-2xs)) / 2);
+	border-radius: 50%;
+}
+
+.admin-post-list__image {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+/* The preview is a page of the site, which has its own background and scrolls. */
+.admin-post-list__preview {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+
+.admin-post-list__preview iframe {
+	flex: 1;
+	border: 0;
+}
+
+span.admin-post-list__image {
+	background: color-mix(in sRGB, currentcolor 5%, transparent);
+}
+
+/* No image. The place stays when other rows have one, so that the titles are below each other. */
+.admin-app .dataviews-view-list__media-wrapper:empty {
+	background: color-mix(in sRGB, currentcolor 5%, transparent);
+}
+
+.admin-app .dataviews-view-list__media-wrapper:empty::after,
+.admin-app .dataviews-view-list:not(:has(.dataviews-view-list__media-wrapper > *)) .dataviews-view-list__media-wrapper {
+	display: none;
+}

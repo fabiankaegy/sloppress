@@ -41,6 +41,7 @@ final class WP_Abilities_Uses {
 			'type'  => array( 'type' => 'string' ),
 			'id'    => $id,
 			'title' => array( 'type' => array( 'string', 'null' ) ),
+			'url'   => array( 'type' => array( 'string', 'null' ) ),
 		);
 
 		wp_register_ability(
@@ -86,6 +87,7 @@ final class WP_Abilities_Uses {
 							'description' => __( 'With `maybe`, look at the places in `maybe` first. With `none`, only the code or the options of a plugin can still use it. With `counting`, ask again later.' ),
 						),
 						'message'  => array( 'type' => 'string' ),
+						'where'    => array( 'type' => 'string' ),
 						'total'    => array( 'type' => 'integer' ),
 						'counts'   => array(
 							'type'                 => 'object',
