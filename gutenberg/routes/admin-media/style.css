@@ -355,7 +355,7 @@
 	display: flex;
 	gap: var(--wpds-dimension-gap-sm);
 	align-items: center;
-	width: min(324px, 60cqi);
+	width: min(356px, 60cqi);
 
 	> .admin-app__title {
 		flex: 1;
@@ -404,7 +404,7 @@
 /* The usual reason has room in the column of the files from the start, so nothing moves for it. */
 @container (min-width: 601px) {
 	.admin-app__list .dataviews-view-table td:has(.admin-app__library-image) {
-		min-width: 368px;
+		min-width: 400px;
 	}
 }
 
