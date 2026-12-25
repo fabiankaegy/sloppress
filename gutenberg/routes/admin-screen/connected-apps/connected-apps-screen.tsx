@@ -5,7 +5,11 @@ import {
 	type Field,
 	type View,
 } from '@wordpress/dataviews';
-import { useMemo, useState } from '@wordpress/element';
+import {
+	createInterpolateElement,
+	useMemo,
+	useState,
+} from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	AdminScreen,
@@ -18,6 +22,7 @@ import {
 	getItemCount,
 	type ItemWords,
 } from '@wordpress/routes-admin-app/list';
+import { Link, Text } from '@wordpress/ui';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- `@wordpress/element` does not have it yet.
 import { useOptimistic } from 'react';
 import { ConfirmDialog, QuestionForm } from '../confirm-dialog';
@@ -69,7 +74,15 @@ export function ConnectedAppsScreen( {
 	screen: ConnectedAppsData;
 } ) {
 	const admin = useAdminScreen( screen );
-	const { isOn, isSupported, canManage, isEveryone, limitsUrl } = screen;
+	const {
+		isOn,
+		isSupported,
+		canManage,
+		isEveryone,
+		stopped,
+		passwordUrl,
+		limitsUrl,
+	} = screen;
 	const total = Math.max( screen.total, screen.connections.length );
 	const [ isAsking, setIsAsking ] = useState( false );
 	const [ view, setView ] = useState< View >( {
@@ -198,10 +211,12 @@ export function ConnectedAppsScreen( {
 			return {
 				content: value
 					? __( 'People can connect apps now.' )
-					: __( 'No app can use this site now.' ),
+					: __( 'Connected apps are stopped.' ),
 				isVisible: true,
 			};
 		}, __( 'The setting could not be saved.' ) );
+
+	const allow = () => ( stopped ? setIsAsking( true ) : turnOn( true ) );
 
 	const getEmpty = () => {
 		if ( ! isSupported ) {
@@ -223,7 +238,7 @@ export function ConnectedAppsScreen( {
 						variant="primary"
 						__next40pxDefaultSize
 						isBusy={ admin.isChanging }
-						onClick={ () => turnOn( true ) }
+						onClick={ allow }
 					>
 						{ __( 'Allow connections' ) }
 					</WCButton>
@@ -245,12 +260,12 @@ export function ConnectedAppsScreen( {
 		<AdminScreen
 			admin={ admin }
 			count={
-				isOn && connections.length
+				connections.length
 					? getItemCount( data.length, total, getWords() )
 					: undefined
 			}
 			navigation={
-				canManage && isOn
+				canManage && ( isOn || stopped )
 					? {
 							items: [
 								{ label: __( 'Yours' ), href: url },
@@ -261,18 +276,25 @@ export function ConnectedAppsScreen( {
 					: undefined
 			}
 			actions={
-				canManage && isOn
+				canManage && ( isOn || connections.length )
 					? [
-							{
-								id: 'turn-off',
-								label: __( 'Stop all apps' ),
-								onClick: () => setIsAsking( true ),
-							},
+							isOn
+								? {
+										id: 'turn-off',
+										label: __( 'Stop all apps' ),
+										onClick: () => setIsAsking( true ),
+									}
+								: {
+										id: 'turn-on',
+										label: __( 'Allow connections' ),
+										isPrimary: true,
+										onClick: allow,
+									},
 						]
 					: []
 			}
 		>
-			{ isOn && connections.length ? (
+			{ connections.length ? (
 				<AdminList
 					data={ data }
 					fields={ fields }
@@ -300,15 +322,44 @@ export function ConnectedAppsScreen( {
 					{ empty.action }
 				</Empty>
 			) }
-			{ isAsking && (
+			{ isAsking && isOn && (
 				<ConfirmDialog
 					title={ __( 'Stop all apps?' ) }
 					label={ __( 'Stop all apps' ) }
 					text={ __(
-						'No app can use this site until you allow connections again. After that, those that are connected now work again. End a connection to stop an app for good.'
+						'The connections work again when you allow them again. End a connection to stop an app for good.'
 					) }
 					isDestructive
 					onConfirm={ () => turnOn( false ) }
+					onClose={ () => setIsAsking( false ) }
+				>
+					<Text>
+						{ __( 'All connected apps stop immediately.' ) }
+					</Text>
+					{ passwordUrl && (
+						<Text>
+							{ createInterpolateElement(
+								__(
+									'Apps that use an application password can still use the REST API. <a>Remove the password in the profile</a> to stop them.'
+								),
+								{ a: <Link href={ passwordUrl } /> }
+							) }
+						</Text>
+					) }
+				</ConfirmDialog>
+			) }
+			{ isAsking && ! isOn && (
+				<ConfirmDialog
+					title={ __( 'Allow connections again?' ) }
+					label={ __( 'Allow connections' ) }
+					text={ sprintf(
+						/* translators: %s: Number of apps, such as "3 apps". */
+						__(
+							'This includes the connections from before, with %s. End those that you do not want first.'
+						),
+						getItems( stopped, getWords() )
+					) }
+					onConfirm={ () => turnOn( true ) }
 					onClose={ () => setIsAsking( false ) }
 				/>
 			) }

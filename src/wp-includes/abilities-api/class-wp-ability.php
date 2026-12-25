@@ -915,6 +915,7 @@ class WP_Ability {
 	 *
 	 * @since 6.9.0
 	 * @since 7.1.0 Exceptions thrown by the callback are now caught and returned as a `WP_Error`.
+	 * @since 7.3.0 The error does not have the text of the exception anymore.
 	 *
 	 * @param callable $callback The callable to invoke.
 	 * @param mixed    $input    Optional. The input data for the ability. Default `null`.
@@ -929,15 +930,35 @@ class WP_Ability {
 		try {
 			return $callback( ...$args );
 		} catch ( Throwable $e ) {
+			$this->report_exception( $e );
 			return new WP_Error(
 				'ability_callback_exception',
 				sprintf(
-					/* translators: 1: Ability name, 2: Exception message. */
-					__( 'Ability "%1$s" callback threw an exception: %2$s' ),
-					$this->name,
-					esc_html( $e->getMessage() )
+					/* translators: %s: Ability name. */
+					__( 'The ability "%s" failed because of an error in its code. The error log of the site says what happened.' ),
+					$this->name
 				)
 			);
+		}
+	}
+
+	/**
+	 * Tells the people who take care of the site what went wrong.
+	 *
+	 * The text of an exception can have a password, a path or a query in it, for example when the database fails. The
+	 * error of an ability goes to apps, and from there to AI providers. So it must never have this text, also not while
+	 * debugging: PHP can not know who reads the error in the end.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param Throwable $e What the callback threw.
+	 */
+	private function report_exception( Throwable $e ): void {
+		error_log( sprintf( 'The ability %s failed: %s', $this->name, $e ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Nobody else gets to know the reason.
+
+		// On the page, for somebody who looks at it in a browser. PHP does not print it into JSON.
+		if ( WP_DEBUG && WP_DEBUG_DISPLAY && ! wp_is_json_request() && ! wp_is_serving_rest_request() ) {
+			wp_trigger_error( '', esc_html( sprintf( 'The ability %1$s failed: %2$s', $this->name, $e->getMessage() ) ) );
 		}
 	}
 

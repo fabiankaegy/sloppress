@@ -32,5 +32,9 @@ export interface ConnectedAppsData extends ScreenData {
 	limitsUrl: string;
 	isEveryone: boolean;
 	total: number;
+	/** How many connections of everyone work again when it is turned on. */
+	stopped: number;
+	/** Where the user finds their application passwords. */
+	passwordUrl: string;
 	connections: Connection[];
 }

@@ -856,6 +856,14 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'subject' => $styles_subject,
 		),
 		'core/design-tokens-get'     => array( 'group' => 'design' ),
+		'core/pattern-create'        => array(
+			'group'        => 'design',
+			'capabilities' => $get_caps( array( get_post_type_object( 'wp_block' ) ), array( 'publish_posts' ) ),
+			'effects'      => array( 'live' ),
+			'subject'      => static fn( $input ): array => array(
+				'url' => admin_url( 'themes.php?page=patterns' ),
+			),
+		),
 		'core/bits-query'            => array(),
 	);
 	if ( isset( $abilities[ $name ] ) ) {
