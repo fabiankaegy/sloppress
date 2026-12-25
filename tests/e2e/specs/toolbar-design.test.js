@@ -9,6 +9,9 @@ const ICON =
 
 const TOOLBAR_HEIGHT = 32;
 
+// WordPress remembers the choice of the classic list, which other tests make.
+const LIST_URL = '/wp-admin/edit.php?posts_list=app';
+
 // The design is for the screens of the admin app.
 test.use( { extraHTTPHeaders: {} } );
 
@@ -81,7 +84,7 @@ test.describe( 'Toolbar', () => {
 				await scriptsLoad;
 				await route.continue();
 			} );
-			await page.goto( '/wp-admin/edit.php', { waitUntil: 'commit' } );
+			await page.goto( LIST_URL, { waitUntil: 'commit' } );
 			await expect(
 				page.getByRole( 'menuitem', { name: 'Open command palette' } )
 			).toBeVisible();
@@ -111,7 +114,7 @@ test.describe( 'Toolbar', () => {
 				usleep( 700000 );
 			}, 99 );`
 		);
-		await page.goto( '/wp-admin/edit.php', { waitUntil: 'commit' } );
+		await page.goto( LIST_URL, { waitUntil: 'commit' } );
 		await page
 			.getByRole( 'menuitem', { name: 'Open command palette' } )
 			.click( { noWaitAfter: true } );
