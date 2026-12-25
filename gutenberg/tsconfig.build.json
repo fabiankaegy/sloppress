@@ -110,7 +110,21 @@
 		{ "path": "packages/wordcount/tsconfig.build.json" },
 		{ "path": "packages/worker-threads/tsconfig.build.json" },
 		{ "path": "packages/workflow/tsconfig.build.json" },
-		{ "path": "packages/wp-build" }
+		{ "path": "packages/wp-build" },
+		{ "path": "packages/admin-app/tsconfig.json" },
+		{ "path": "packages/admin-app-connectors/tsconfig.json" },
+		{ "path": "packages/admin-app-dataviews/tsconfig.json" },
+		{ "path": "packages/admin-app-fonts/tsconfig.json" },
+		{ "path": "packages/admin-app-list/tsconfig.json" },
+		{ "path": "packages/admin-app-more/tsconfig.json" },
+		{ "path": "packages/admin-app-navigation/tsconfig.json" },
+		{ "path": "packages/admin-app-overlays/tsconfig.json" },
+		{ "path": "packages/admin-app-patterns/tsconfig.json" },
+		{ "path": "packages/admin-app-plugin-details/tsconfig.json" },
+		{ "path": "packages/admin-app-posts/tsconfig.json" },
+		{ "path": "packages/admin-app-quick-edit/tsconfig.json" },
+		{ "path": "packages/admin-app-styles/tsconfig.json" },
+		{ "path": "packages/admin-app-templates/tsconfig.json" }
 	],
 	"files": []
 }

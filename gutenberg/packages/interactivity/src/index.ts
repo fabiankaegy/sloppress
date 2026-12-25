@@ -16,8 +16,6 @@ import {
 	parseDirectiveValue,
 	toVdom,
 } from './vdom';
-import { connectReactElement } from './react-elements';
-import { getReactPayloads, isInReactIsland } from './react-islands';
 import { directive } from './hooks';
 import { getNamespace } from './namespaces';
 import { getScope, runWithoutScope } from './scopes';
@@ -98,9 +96,6 @@ export const privateApis = (
 			getScope,
 			/** Runs a callback without a directive scope and restores the caller's stack. */
 			runWithoutScope,
-			connectReactElement,
-			getReactPayloads,
-			isInReactIsland,
 		};
 	}
 

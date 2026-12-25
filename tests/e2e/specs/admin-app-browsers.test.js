@@ -22,7 +22,10 @@ for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 					messages.push( message.text() );
 				}
 			} );
-			await page.goto( new URL( 'wp-admin/edit.php', baseURL ).href );
+			// WordPress remembers the choice of the classic list, which other tests make.
+			await page.goto(
+				new URL( 'wp-admin/edit.php?posts_list=app', baseURL ).href
+			);
 			await markPage( page );
 
 			const app = page.locator( '#wp-admin-app' );

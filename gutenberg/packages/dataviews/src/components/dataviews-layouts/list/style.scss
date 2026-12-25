@@ -44,7 +44,7 @@ div.dataviews-view-list {
 				height: var(--wpds-dimension-size-sm);
 			}
 
-			> :not(:last-child) {
+			> [role="gridcell"]:not(:last-child) {
 				flex: 0;
 				overflow: hidden;
 				width: 0;
@@ -54,7 +54,7 @@ div.dataviews-view-list {
 		// The actions menu renders outside the row, so the row is neither hovered
 		// nor focused while the menu is open.
 		&:where(.is-selected, :hover, :focus-within, :has([aria-expanded="true"])) {
-			.dataviews-view-list__item-actions > :not(:last-child) {
+			.dataviews-view-list__item-actions > [role="gridcell"]:not(:last-child) {
 				flex-basis: min-content;
 				width: auto;
 				overflow: unset;
@@ -63,7 +63,7 @@ div.dataviews-view-list {
 
 		@media (hover: none) {
 			// Show primary action on devices that do not support hover.
-			.dataviews-view-list__item-actions > :not(:last-child) {
+			.dataviews-view-list__item-actions > [role="gridcell"]:not(:last-child) {
 				flex-basis: min-content;
 				width: auto;
 				overflow: unset;

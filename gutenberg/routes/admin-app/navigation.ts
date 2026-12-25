@@ -1,12 +1,13 @@
+import { speak } from '@wordpress/a11y';
 import {
 	useCallback,
 	useEffect,
 	useLayoutEffect,
 	useMemo,
+	useSyncExternalStore,
 	useTransition,
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { useNavigation } from '@wordpress/react-server';
 import {
 	canPreload,
 	getLinkedPath,
@@ -16,16 +17,25 @@ import {
 } from './admin-menu';
 import type { ScreenData } from './screen';
 import { settleServerHtml, showServerHtml } from './morph';
-import { getPageData } from './page';
+import { getPageData, isPageReady, onPageReady } from './page';
+import { preloadBundleForPath } from './bundles';
 import type { Message } from './messages';
 import {
 	fetchAdmin,
 	hasPendingChanges,
 	inOrder,
+	RequestError,
 	waitForChanges,
 } from './requests';
 import {
-	enableScriptStyles,
+	getLocation,
+	navigate,
+	showData,
+	useLocation,
+	type AppData,
+} from './router';
+import {
+	hasNewNoticeControls,
 	parseScreen,
 	readScreen,
 	rememberNotices,
@@ -35,13 +45,13 @@ import {
 } from './screen-document';
 import {
 	findBlockingScript,
-	getMissingScreens,
 	preloadScripts,
 	releaseScripts,
 	rememberPageScripts,
 	rememberScripts,
 	runScripts,
 } from './screen-scripts';
+import { preloadStyles, rememberStyles } from './screen-styles';
 
 /** How long a screen shows without a request for a new version. */
 const FRESH_TIME = 30000;
@@ -49,13 +59,15 @@ const FRESH_TIME = 30000;
 /** How long the pointer is on a link before its screen loads. */
 const INTENT_DELAY = 80;
 
+/** Says that a request is from the app, which reads the answer and does not show it as a page. */
+const HEADER = 'X-WP-Admin-App';
+
 /** The session's screens that need a page load. */
 const PAGES_KEY = 'wpAdminAppPages';
 
 /** Another version of a screen, from the server. */
 interface Version {
 	time: number;
-	html: string;
 	source: Document;
 }
 
@@ -65,7 +77,11 @@ interface VisitedScreen extends ScreenDocument {
 	time: number;
 }
 
-type Navigate = ( path: string, options?: object ) => void;
+/** How a screen opens. */
+export interface NavigateOptions {
+	/** Whether it takes the place of the current step in the history. */
+	replace?: boolean;
+}
 
 /** What the server sent for paths that nobody has opened yet. */
 const requests = new Map<
@@ -73,7 +89,10 @@ const requests = new Map<
 	{ time: number; response: Promise< Version | undefined > }
 >();
 
-/** The screens that were open, by their path. The router has their content. */
+/** How many screens stay in memory. The app asks the server again for the ones before. */
+const MAX_VISITED = 10;
+
+/** The screens that were open last, by their path. The current one is at the end. */
 const visited = new Map< string, VisitedScreen >();
 
 /** The path of the screen that the page is on, and its document. */
@@ -86,14 +105,14 @@ let update: VisitedScreen | undefined;
 /** The complete version of a screen that the page shows without its slow parts, or an old one. */
 let completion: VisitedScreen | undefined;
 
-/** Shows a page, from the screen that is open. */
-let showPage: Navigate | undefined;
-
 /** When something changed that screens from before may not show. */
 let changeTime = 0;
 
 /** The last navigation. Those before it stop when they notice. */
 let lastNavigation = 0;
+
+/** For `callFunction()`. The one that the server sent last, because screens from before can have an old one. */
+let nonce: string | undefined;
 
 /** How often the user opened a screen. */
 let openedScreens = 0;
@@ -104,6 +123,28 @@ let onShown: ( () => void ) | undefined;
 function startNavigation() {
 	onShown?.();
 	return ++lastNavigation;
+}
+
+/**
+ * Keeps a screen in memory, and forgets the ones that nobody opened for the longest time.
+ *
+ * @param path   The path. A screen can have several, when it changed its address.
+ * @param screen The screen.
+ */
+function keepScreen( path: string, screen: VisitedScreen ) {
+	visited.delete( path );
+	visited.set( path, screen );
+	const last = new Set(
+		[ ...new Set( [ ...visited.values() ].reverse() ) ].slice(
+			0,
+			MAX_VISITED
+		)
+	);
+	for ( const [ key, value ] of visited ) {
+		if ( ! last.has( value ) ) {
+			visited.delete( key );
+		}
+	}
 }
 
 const getPath = ( url: string ) => {
@@ -126,13 +167,13 @@ function settleCells() {
 
 /**
  * Lets all screens load again before they show, because something changed. Call
- * it after a server function.
+ * it after a change on the server.
  */
 export function invalidateScreens() {
 	settleCells();
 	changeTime = Date.now();
 	requests.clear();
-	// The server function has already sent a new version of this one.
+	// The answer already had a new version of this one.
 	if ( currentScreen && currentPath === getPath( window.location.href ) ) {
 		currentScreen.time = changeTime + 1;
 	}
@@ -148,7 +189,7 @@ export function replaceAddress( url: string ) {
 	window.history.replaceState( window.history.state, '', url );
 	currentPath = getPath( url );
 	if ( currentScreen ) {
-		visited.set( currentPath, currentScreen );
+		keepScreen( currentPath, currentScreen );
 	}
 }
 
@@ -156,7 +197,7 @@ const getFile = ( path: string ) =>
 	path.slice( getPageData()!.basePath.length ).split( '?' )[ 0 ];
 
 /**
- * Keeps a screen for when the router shows its path.
+ * Keeps a screen for when someone opens its path.
  *
  * @param path   The path.
  * @param screen The screen.
@@ -164,7 +205,8 @@ const getFile = ( path: string ) =>
  */
 function visit( path: string, screen: ScreenDocument, time: number ) {
 	const visitedScreen = { ...screen, file: getFile( path ), time };
-	visited.set( path, visitedScreen );
+	keepScreen( path, visitedScreen );
+	nonce = screen.data.nonce;
 	rememberScripts( visitedScreen );
 	return visitedScreen;
 }
@@ -180,11 +222,12 @@ const isSameScreen = ( path: string ) =>
 	getScreen( currentPath, getPageData()! );
 
 function start() {
-	const screen = readScreen();
-	if ( currentScreen || ! screen ) {
+	if ( currentScreen ) {
 		return;
 	}
+	const screen = readScreen( document, getLocation().data )!;
 	currentPath = getPath( window.location.href );
+	screen.styles = rememberStyles();
 	currentScreen = visit( currentPath, screen, Date.now() );
 	rememberPageScripts( screen.scripts );
 	rememberNotices();
@@ -208,7 +251,12 @@ function getPageScreens(): string[] {
  */
 function needsPageLoad( path: string ): boolean {
 	const page = getPageData();
-	if ( ! page || ! currentScreen ) {
+	if (
+		! page ||
+		! currentScreen ||
+		// All data on the page is about the theme of a preview, or not.
+		/[?&]wp_theme_preview=/.test( path + currentPath )
+	) {
 		return true;
 	}
 	// Such a script only does that when the page loads, so other rows need that too.
@@ -264,19 +312,22 @@ function request(
 		.then( () => {
 			time = Math.max( Date.now(), changeTime + 1 );
 			return fetchAdmin( path, {
-				// The page has the components, so PHP only has to send their data.
-				headers: { 'X-WP-React-Rows': isComplete ? 'complete' : '1' },
+				headers: { [ HEADER ]: isComplete ? 'complete' : '1' },
 			} );
 		} )
 		.then( async ( result ) => {
 			if ( ! result.ok || result.redirected ) {
 				return undefined;
 			}
-			const html = await result.text();
-			return { time, html, source: parseScreen( html ) };
+			return { time, source: parseScreen( await result.text() ) };
 		} )
 		.catch( () => undefined );
 	if ( ! isComplete ) {
+		for ( const [ key, old ] of requests ) {
+			if ( Date.now() - old.time >= FRESH_TIME ) {
+				requests.delete( key );
+			}
+		}
 		requests.set( path, { time, response } );
 	}
 	return response;
@@ -359,33 +410,17 @@ export function isActionLink( link: HTMLAnchorElement ): boolean {
 }
 
 /**
- * Requests screens that nobody has opened, to know which scripts of plugins all screens have.
- * Otherwise, the first screens in a new browser would load the page.
+ * Loads the scripts and styles of a screen that the page does not have, without using them yet.
+ *
+ * @param screen The screen.
+ * @param source Its document.
  */
-async function learnScripts() {
-	const page = getPageData()!;
-	const { count, files } = getMissingScreens();
-	const paths = new Map< string, string >();
-	document
-		.querySelectorAll< HTMLAnchorElement >( '#adminmenu a[href]' )
-		.forEach( ( link ) => {
-			const path = getLinkedPath( link, page );
-			const file = path && getFile( path );
-			if ( file && ! files.includes( file ) && ! paths.has( file ) ) {
-				paths.set( file, path );
-			}
-		} );
-	await Promise.all(
-		Array.from( paths )
-			.slice( 0, count )
-			.map( async ( [ file, path ] ) => {
-				const version = await request( path );
-				const screen = version && readScreen( version.source );
-				if ( screen ) {
-					rememberScripts( { ...screen, file } );
-				}
-			} )
-	);
+async function preloadFiles( screen: ScreenDocument, source: Document ) {
+	const [ styles ] = await Promise.all( [
+		preloadStyles( source ),
+		preloadScripts( screen.scripts ),
+	] );
+	screen.styles = styles;
 }
 
 /**
@@ -394,13 +429,13 @@ async function learnScripts() {
  * @param path       The path of the screen.
  * @param isActual   Tells whether someone still waits for the screen.
  * @param isComplete Whether to wait for its slow parts.
- * @return The HTML of the screen, or undefined when it needs a page load.
+ * @return The screen, or undefined when it needs a page load.
  */
 async function loadScreen(
 	path: string,
 	isActual: () => boolean,
 	isComplete?: boolean
-): Promise< string | undefined > {
+): Promise< VisitedScreen | undefined > {
 	settleCells();
 	const version = await request( path, isComplete );
 	const screen = version && readScreen( version.source );
@@ -408,22 +443,15 @@ async function loadScreen(
 		return undefined;
 	}
 	updateSettingsTime( version.source );
-	const getBlockingScript = () =>
+	// The more screens it knows, the better it knows which scripts all of them have.
+	rememberScripts( { ...screen, file: getFile( path ) } );
+	const script =
 		screen.kind === 'list' && isSameScreen( path )
 			? undefined
 			: findBlockingScript(
 					{ ...screen, file: getFile( path ) },
 					currentScreen!
 				);
-	let script = getBlockingScript();
-	if ( script && getMissingScreens().count ) {
-		rememberScripts( { ...screen, file: getFile( path ) } );
-		await learnScripts();
-		if ( ! isActual() ) {
-			return undefined;
-		}
-		script = getBlockingScript();
-	}
 	if ( script ) {
 		// eslint-disable-next-line no-console
 		console.info(
@@ -431,13 +459,15 @@ async function loadScreen(
 		);
 		return undefined;
 	}
-	await preloadScripts( screen.scripts );
+	if ( ! isSameScreen( path ) && hasNewNoticeControls( screen ) ) {
+		return undefined;
+	}
+	await preloadFiles( screen, version.source );
 	if ( ! isActual() ) {
 		return undefined;
 	}
 	requests.delete( path );
-	visit( path, screen, version.time );
-	return version.html;
+	return visit( path, screen, version.time );
 }
 
 /**
@@ -461,16 +491,17 @@ async function leavePage( url: string, isActual: () => boolean ) {
  * Opens a path of the app. A screen that was open before shows right away, unless
  * something changed since then.
  *
- * @param href     The URL.
- * @param options  The options for the router.
- * @param navigate Shows a page.
+ * @param href            The URL.
+ * @param options
+ * @param options.replace Whether it takes the place of the current step in the history.
  */
-async function open( href: string, options: object, navigate: Navigate ) {
+async function open( href: string, { replace }: NavigateOptions = {} ) {
 	openedScreens++;
 	settleCells();
 	startNavigation();
 	const navigation = lastNavigation;
 	const path = getPath( href );
+	preloadBundleForPath( path );
 	const { hash } = new URL( href, window.location.href );
 	const isCurrent = path === getPath( window.location.href );
 	const known = visited.get( path );
@@ -483,27 +514,22 @@ async function open( href: string, options: object, navigate: Navigate ) {
 		! findBlockingScript( known, currentScreen! )
 	) {
 		if ( canLeave() ) {
-			navigate( path + hash, options );
+			navigate( path + hash, known.data, replace );
 		}
 		return;
 	}
 	const isActual = () => navigation === lastNavigation;
-	const html = needsPageLoad( path )
+	const screen = needsPageLoad( path )
 		? undefined
 		: await loadScreen( path, isActual );
 	if ( ! isActual() ) {
 		return;
 	}
-	if ( ! html ) {
+	if ( ! screen ) {
 		// The page load shows what is wrong when the request failed.
 		await leavePage( path + hash, isActual );
 	} else if ( canLeave() ) {
-		navigate( path + hash, {
-			replace: isCurrent,
-			...options,
-			html,
-			force: true,
-		} );
+		navigate( path + hash, screen.data, replace ?? isCurrent );
 	}
 }
 
@@ -570,7 +596,13 @@ function takeMessages(
 			}
 			const label = link?.textContent?.trim() ?? '';
 			const text = notice.textContent?.trim() ?? '';
-			const content = label ? text.replace( label, '' ).trim() : text;
+			const [ before, ...rest ] = label ? text.split( label ) : [ text ];
+			let after = rest.join( label );
+			if ( ! canUndo && before.trim() ) {
+				// "Visit your site to see how it looks." is only about the link.
+				after = after.replace( /^\s[^.!?。]*[.!?。]?/, '' );
+			}
+			const content = ( before + after ).trim();
 			if ( label && ! /[.!?。]$/.test( content ) ) {
 				// The link is a part of the sentence.
 				return [];
@@ -595,6 +627,22 @@ function takeMessages(
 		} );
 }
 
+/** How the answer to a request shows. */
+interface AnswerOptions {
+	/** Gets the notices that only confirm the change. */
+	onMessage?: ( message: Message ) => void;
+	/** Takes the change back, with the link in such a notice. */
+	undo?: ( url: string ) => void;
+	/** Whether it takes back a change. The user can be on another screen by then, and stays there. */
+	isUndo?: boolean;
+	/** Whether the answer is another screen, and not a new version of this one. */
+	opensScreen?: boolean;
+	/** The navigation that the request belongs to. Undefined when the user has opened something else. */
+	navigation?: number;
+	/** The path of the screen in the answer, when the request was for that. */
+	path?: string;
+}
+
 /**
  * Sends a request that changes something, such as the one of a form or of a link with
  * a nonce. The server answers with the screen, and with a notice.
@@ -602,40 +650,55 @@ function takeMessages(
  * It is done when the page shows the answer, so that what the user sees until then can stay
  * until then.
  *
- * @param url               The URL.
- * @param init              The request.
- * @param options
- * @param options.navigate  Shows a page.
- * @param options.onMessage Gets the notices that only confirm the change.
- * @param options.undo      Takes the change back, with the link in such a notice.
- * @param options.isUndo    Whether it takes back a change. The user can be on another screen by then, and stays there.
- * @param options.opened    The number of `openedScreens` when the user made the change.
+ * @param url     The URL.
+ * @param init    The request.
+ * @param opened  The number of `openedScreens` when the user made the change.
+ * @param options How the answer shows.
  */
 async function send(
 	url: string,
 	init: SendInit | undefined,
-	{
-		navigate,
-		onMessage,
-		undo,
-		isUndo,
-		opened,
-	}: {
-		navigate: Navigate;
-		onMessage?: ( message: Message ) => void;
-		undo: ( url: string ) => void;
-		isUndo?: boolean;
-		opened: number;
-	}
+	opened: number,
+	options: AnswerOptions
 ) {
 	// A change waits for the ones before it. A screen that the user opens in the meantime stays.
 	const navigation = opened === openedScreens ? startNavigation() : undefined;
 	const response = await fetchAdmin( url, {
 		...init,
-		headers: { 'X-WP-React-Rows': '1' },
+		headers: { [ HEADER ]: '1' },
 	} );
-	const html = await response.text();
-	const source = parseScreen( html );
+	await showAnswer( response, {
+		...options,
+		navigation,
+		opensScreen: init?.opensScreen,
+	} );
+}
+
+/**
+ * Shows the screen that the server answered a request with.
+ *
+ * @param response            The answer.
+ * @param options             How it shows.
+ * @param options.onMessage
+ * @param options.undo
+ * @param options.isUndo
+ * @param options.opensScreen
+ * @param options.navigation
+ * @param options.path
+ * @return The data of the screen.
+ */
+async function showAnswer(
+	response: Response,
+	{
+		onMessage,
+		undo,
+		isUndo,
+		opensScreen,
+		navigation,
+		path: ownPath,
+	}: AnswerOptions
+): Promise< AppData | undefined > {
+	const source = parseScreen( await response.text() );
 	const screen = readScreen( source );
 	invalidateScreens();
 	if ( ! screen && ! ( response.ok && response.redirected ) ) {
@@ -644,7 +707,7 @@ async function send(
 		for ( const line of message?.querySelectorAll( 'br, p' ) ?? [] ) {
 			line.after( ' ' );
 		}
-		throw new Error(
+		throw new RequestError(
 			message?.textContent?.replace( /\s+/g, ' ' ).trim() ||
 				__( 'Something went wrong. Reload the page and try again.' )
 		);
@@ -653,23 +716,28 @@ async function send(
 	const canonical = source
 		.getElementById( 'wp-admin-canonical' )
 		?.getAttribute( 'href' );
-	const isOther = init?.opensScreen && ! response.redirected;
+	const isOther = opensScreen && ! response.redirected;
 	const path =
 		response.redirected || isOther
 			? getPath( canonical || response.url )
-			: currentPath;
+			: ( ownPath ?? currentPath );
 	const isSame = ! isOther && isSameScreen( path );
 	const isActual = navigation === lastNavigation;
 	// The notices of this screen go away with it.
-	if ( screen && onMessage && ( isSame || isUndo || ! isActual ) ) {
+	if ( screen && onMessage && undo && ( isSame || isUndo || ! isActual ) ) {
 		takeMessages( screen, path, undo ).forEach( onMessage );
 	}
 	if ( ! isActual ) {
-		return;
+		if ( screen?.isDrawn && ownPath ) {
+			// For when the user goes back.
+			await preloadFiles( screen, source );
+			visit( ownPath, screen, Date.now() );
+		}
+		return screen?.data;
 	}
 	if ( isUndo && ! isSame ) {
 		refreshScreen();
-		return;
+		return undefined;
 	}
 	if (
 		! screen ||
@@ -680,32 +748,65 @@ async function send(
 			) )
 	) {
 		window.location.assign( response.url );
-		return;
+		return screen?.data;
 	}
 
 	updateSettingsTime( source );
-	await preloadScripts( screen.scripts );
+	await preloadFiles( screen, source );
 	const answer = visit( path, screen, Date.now() + 1 );
 	if ( isSame && screen.kind !== 'page' ) {
 		update = answer;
 	}
 	const shown = new Promise< void >( ( resolve ) => ( onShown = resolve ) );
-	navigate( path, {
-		html,
-		force: true,
-		replace: isSame,
-		loadingAnimation: false,
-		screenReaderAnnouncement: false,
-	} );
+	navigate( path, answer.data, isSame );
 	await shown;
+	return answer.data;
 }
 
 /**
- * Replaces the current screen with a new version, when it is from a while ago.
+ * Calls a PHP function that `wp_register_admin_app_function()` has registered, at the address of the
+ * current screen. It runs with the hooks and the checks of that screen.
  *
- * @param navigate Shows a page.
+ * A function that changes something also answers with the new version of the screen, which shows
+ * before this is done. Such calls belong into `change()` of `useAdminScreen()`.
+ *
+ * @param name The name.
+ * @param args Its arguments.
+ * @return What the function returned.
  */
-async function refreshOldScreen( navigate: Navigate ) {
+export async function callFunction< Result >(
+	name: string,
+	...args: unknown[]
+): Promise< Result > {
+	const opened = openedScreens;
+	const path = getPath( window.location.href );
+	const response = await fetchAdmin( path, {
+		method: 'POST',
+		body: JSON.stringify( args ),
+		headers: {
+			[ HEADER ]: '1',
+			'X-WP-Admin-App-Function': name,
+			'X-WP-Nonce': nonce ?? getLocation().data.nonce,
+			'Content-Type': 'application/json',
+		},
+	} );
+	if ( response.headers.get( 'Content-Type' )?.includes( 'json' ) ) {
+		const answer = await response.json();
+		if ( ! response.ok ) {
+			nonce = answer.nonce ?? nonce;
+			throw new RequestError( answer.message );
+		}
+		return answer.result;
+	}
+	const data = await showAnswer( response, {
+		navigation: opened === openedScreens ? startNavigation() : undefined,
+		path,
+	} );
+	return data?.result as Result;
+}
+
+/** Replaces the current screen with a new version, when it is from a while ago. */
+async function refreshOldScreen() {
 	const path = currentPath;
 	const screen = currentScreen;
 	if (
@@ -719,23 +820,17 @@ async function refreshOldScreen( navigate: Navigate ) {
 	const navigation = lastNavigation;
 	const isActual = () =>
 		navigation === lastNavigation && currentScreen === screen;
-	const html = await loadScreen( path, isActual );
-	if ( html && isActual() ) {
-		navigate( path, {
-			html,
-			force: true,
-			replace: true,
-			loadingAnimation: false,
-			screenReaderAnnouncement: false,
-		} );
+	const version = await loadScreen( path, isActual );
+	if ( version && isActual() ) {
+		showData( path, version.data );
 	}
 }
 
 /** Shows a new version of the current screen, because something changed that can be on it. */
-export function refreshScreen() {
-	if ( currentScreen && showPage ) {
+export async function refreshScreen() {
+	if ( currentScreen ) {
 		currentScreen.time = 0;
-		void refreshOldScreen( showPage );
+		await refreshOldScreen();
 	}
 }
 
@@ -747,22 +842,16 @@ async function completeScreen() {
 	const path = currentPath;
 	const screen = currentScreen;
 	const isActual = () => currentScreen === screen && currentPath === path;
-	const html = await loadScreen( path, isActual, true );
+	const version = await loadScreen( path, isActual, true );
 	if ( ! isActual() ) {
 		return;
 	}
-	if ( ! html || ! showPage ) {
+	if ( ! version ) {
 		window.location.reload();
 		return;
 	}
-	completion = visited.get( path );
-	showPage( path, {
-		html,
-		force: true,
-		replace: true,
-		loadingAnimation: false,
-		screenReaderAnnouncement: false,
-	} );
+	completion = version;
+	showData( path, version.data );
 }
 
 /** Opens the link of a click in the app, when it leads there. */
@@ -807,6 +896,7 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 			timeout = setTimeout(
 				() => {
 					const known = visited.get( path );
+					preloadBundleForPath( path );
 					if ( ! known || known.time <= changeTime ) {
 						void request( path );
 					}
@@ -888,6 +978,7 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 	if ( ! screen || ! previous || screen === previous ) {
 		return;
 	}
+	keepScreen( path, screen );
 	const isUpdate =
 		screen === update || ( screen.kind === 'list' && isSameScreen( path ) );
 	const isCompletion = screen === completion;
@@ -901,11 +992,12 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 		return;
 	}
 	if ( ! previous.isPartial ) {
-		releaseScripts( previous );
+		releaseScripts( previous, screen );
 	}
 	showScreen( screen, previous );
 	if ( isNewPath ) {
 		document.querySelector( '.admin-app__page' )?.scrollTo( 0, 0 );
+		speak( screen.title );
 	}
 	if ( findBlockingScript( screen, previous ) ) {
 		// It was open before, and the user went back to it.
@@ -920,7 +1012,9 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 		void completeScreen();
 		return;
 	}
-	void runScripts( screen, () => currentScreen === screen ).then( () => {
+	const scripts = runScripts( screen, () => currentScreen === screen );
+	getPageData()!.scripts = scripts;
+	void scripts.then( () => {
 		const { hash } = window.location;
 		if ( currentScreen === screen && hash ) {
 			document
@@ -931,15 +1025,14 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 }
 
 /**
- * Connects a screen of the admin to the router, which the site also uses.
+ * Connects a screen of the admin to the page around the app.
  *
- * The router shows the content of a page. This does what an admin screen needs
- * around that: it requests screens, runs the scripts of plugins, and updates the
- * admin menu, the toolbar and the notices. It loads the page instead when a screen
- * can not work without that.
+ * The router only knows the data. This requests screens, runs the scripts of plugins, and updates the
+ * admin menu, the toolbar and the notices. It loads the page instead when a screen can not work without
+ * that.
  *
- * @param data              What the server rendered the screen with. It is another object
- *                          for every version of the screen.
+ * @param data              What PHP knows about the screen. It is another object for every version
+ *                          of the screen.
  * @param options
  * @param options.onMessage Shows what a request has changed, or why it did not work.
  * @return How to open a URL and to send a request, and whether one is loading.
@@ -948,13 +1041,14 @@ export function useAdminNavigation(
 	data: ScreenData,
 	{ onMessage }: { onMessage?: ( message: string | Message ) => void } = {}
 ) {
-	const { url, isPending, navigate } = useNavigation();
-	const [ isLoading, startLoading ] = useTransition();
+	const { url } = useLocation();
+	const isReady = useSyncExternalStore( onPageReady, isPageReady );
+	const [ isNavigating, startLoading ] = useTransition();
 
 	const openUrl = useCallback(
-		( href: string, options: { replace?: boolean } = {} ) =>
-			startLoading( () => open( href, options, navigate ) ),
-		[ navigate ]
+		( href: string, options?: NavigateOptions ) =>
+			startLoading( () => open( href, options ) ),
+		[]
 	);
 
 	const [ submit, undo ] = useMemo( () => {
@@ -973,13 +1067,11 @@ export function useAdminNavigation(
 				startLoading( async () => {
 					try {
 						await run( ( href, init, showUndo ) =>
-							send( href, init, {
-								navigate,
+							send( href, init, opened, {
 								onMessage,
 								undo: ( undoUrl ) =>
 									takeBack( undoUrl, showUndo ),
 								isUndo,
-								opened,
 							} )
 						);
 						resolve( true );
@@ -1004,38 +1096,49 @@ export function useAdminNavigation(
 				sendWith( run ),
 			takeBack,
 		];
-	}, [ navigate, onMessage ] );
+	}, [ onMessage ] );
 
 	// Before the browser paints the new screen.
 	useLayoutEffect( () => {
-		start();
-		enableScriptStyles();
-		showPage = navigate;
-		showCurrentScreen( getPath( url ), {
-			'': data.html ?? '',
-			...data.parts,
-		} );
-	}, [ url, data, navigate ] );
+		if ( isReady ) {
+			start();
+			showCurrentScreen( getPath( url ), {
+				'': data.html ?? '',
+				...data.parts,
+			} );
+		}
+	}, [ url, data, isReady ] );
 
 	useEffect( () => {
-		void refreshOldScreen( navigate );
-	}, [ url, navigate ] );
+		void refreshOldScreen();
+	}, [ url ] );
 
 	useEffect( () => {
 		const onPopState = () => {
-			openedScreens++;
+			const { href } = window.location;
+			const path = getPath( href );
+			preloadBundleForPath( path );
+			if ( path === currentPath ) {
+				return;
+			}
+			const known = visited.get( path );
 			startNavigation();
+			openedScreens++;
+			if ( known ) {
+				showData( path, known.data );
+			} else {
+				openUrl( href, { replace: true } );
+			}
 		};
 		window.addEventListener( 'popstate', onPopState );
 		return () => window.removeEventListener( 'popstate', onPopState );
-	}, [] );
+	}, [ openUrl ] );
 
-	useEffect( () => listenToLinks( openUrl ), [ openUrl ] );
+	// Someone can click right after the screen shows.
+	useLayoutEffect(
+		() => ( isReady ? listenToLinks( openUrl ) : undefined ),
+		[ openUrl, isReady ]
+	);
 
-	return {
-		navigate: openUrl,
-		submit,
-		undo,
-		isNavigating: isLoading || isPending,
-	};
+	return { navigate: openUrl, submit, undo, isNavigating };
 }

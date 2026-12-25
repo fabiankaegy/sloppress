@@ -161,9 +161,6 @@ class WP_Styles extends WP_Dependencies {
 			$processor = new WP_HTML_Tag_Processor( '<style></style>' );
 			$processor->next_tag();
 			$processor->set_attribute( 'id', "{$handle}-inline-css" );
-			if ( isset( $obj->extra['hash'] ) ) {
-				$processor->set_attribute( 'data-wp-hash', $obj->extra['hash'] );
-			}
 			$processor->set_modifiable_text( "\n{$inline_style}\n" );
 			$inline_style_tag = "{$processor->get_updated_html()}\n";
 		} else {

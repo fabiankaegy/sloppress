@@ -3,6 +3,7 @@ import { useRegistry } from '@wordpress/data';
 import { cloneBlock } from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
 import { store as blockEditorStore } from '../../store';
+import { unlock } from '../../lock-unlock';
 import { SelectionContext } from './selection-context';
 import type { BlockSelection } from '../../store/types';
 import type {
@@ -578,6 +579,8 @@ export default function useBlockSync( {
 		let isPersistent = isLastBlockChangePersistent();
 		let blockHistoryMode = __unstableGetLastBlockChangeHistoryMode();
 		let previousAreBlocksDifferent = false;
+		const { getBlockTree } = unlock( registry.select( blockEditorStore ) );
+		let blockTree = getBlockTree();
 		let prevSelectionStart = getSelectionStart();
 		let prevSelectionEnd = getSelectionEnd();
 
@@ -613,10 +616,14 @@ export default function useBlockSync( {
 
 			// Since we often dispatch an action to mark the previous action as
 			// persistent, we need to make sure that the blocks changed on the
-			// previous action before committing the change.
+			// previous action before committing the change. When any block
+			// changed since then, it is another change, in blocks of another
+			// entity.
+			const newBlockTree = getBlockTree();
 			const didPersistenceChange =
 				previousAreBlocksDifferent &&
 				! areBlocksDifferent &&
+				newBlockTree === blockTree &&
 				newIsPersistent &&
 				! isPersistent;
 
@@ -723,6 +730,7 @@ export default function useBlockSync( {
 				} );
 			}
 			previousAreBlocksDifferent = areBlocksDifferent;
+			blockTree = newBlockTree;
 		}, blockEditorStore );
 
 		return () => {

@@ -29,6 +29,7 @@ class Tests_Bits_RenderBlockBits extends WP_UnitTestCase {
 			array(
 				'post_title'    => 'First post',
 				'post_author'   => self::$author_id,
+				'post_excerpt'  => 'Goats & <em>walls</em>',
 				'post_date'     => '2026-03-03 10:00:00',
 				'post_category' => array(
 					$factory->category->create( array( 'name' => 'News' ) ),
@@ -94,6 +95,7 @@ class Tests_Bits_RenderBlockBits extends WP_UnitTestCase {
 			'linked title'       => array( '<data class="wp-bit" value="core/post-data" data-field="title" data-link="true">x</data>', '<a href="%post%">First post</a>' ),
 			'author'             => array( '<data class="wp-bit" value="core/post-data" data-field="author">x</data>', 'Ana &amp; Bo' ),
 			'linked author'      => array( '<data class="wp-bit" value="core/post-data" data-field="author" data-link="true">x</data>', '<a href="%author%" rel="author">Ana &amp; Bo</a>' ),
+			'excerpt'            => array( '<data class="wp-bit" value="core/post-data" data-field="excerpt">x</data>', 'Goats &amp; <em>walls</em>' ),
 			'date'               => array( '<data class="wp-bit" value="core/post-data" data-field="date">x</data>', '<time datetime="2026-03-03T10:00:00+00:00">March 3, 2026</time>' ),
 			'date with a format' => array( '<data class="wp-bit" value="core/post-data" data-field="date" data-format="F j">x</data>', '<time datetime="2026-03-03T10:00:00+00:00">March 3</time>' ),
 			'modified date'      => array( '<data class="wp-bit" value="core/post-data" data-field="modified" data-format="Y">x</data>', '<time datetime="2026-03-03T10:00:00+00:00">2026</time>' ),

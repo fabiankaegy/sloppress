@@ -1,9 +1,8 @@
-import { renderToString } from 'react-dom/server';
-import { act, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { render } from 'vitest-browser-react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import '@wordpress/theme/design-tokens.css';
-import { hydrateRoot, useLayoutEffect } from '@wordpress/element';
+import { useLayoutEffect } from '@wordpress/element';
 import '../../style.scss';
 import DataViews from '../index';
 import { LAYOUT_GRID } from '../../constants';
@@ -57,61 +56,11 @@ function Grid( { layout }: { layout?: ViewGrid[ 'layout' ] } ) {
 			getItemId={ ( item ) => item.id.toString() }
 			paginationInfo={ { totalItems: 3, totalPages: 1 } }
 			defaultLayouts={ { [ LAYOUT_GRID ]: true } }
-		>
-			{ /* The IDs of the controls differ when a page renders them twice. */ }
-			<DataViews.Layout />
-		</DataViews>
+		/>
 	);
 }
 
-const columnsOf = ( element: Element ) =>
-	window.getComputedStyle( element ).gridTemplateColumns.split( ' ' ).length;
-
 describe( 'DataViews grid columns', () => {
-	it.each( [
-		// Close to where another column fits, for each gap.
-		{ width: 540, layout: {} },
-		{ width: 520, layout: { density: 'compact' } },
-		{ width: 530, layout: { density: 'comfortable' } },
-		{ width: 1035, layout: {} },
-		{ width: 1045, layout: {} },
-		{ width: 200, layout: { previewSize: 300 } },
-	] as const )(
-		'has the items in the HTML from a server, in the same columns ($width, $layout)',
-		async ( { width, layout } ) => {
-			const container = document.createElement( 'div' );
-			container.style.width = `${ width }px`;
-			document.body.append( container );
-			const app = <Grid layout={ layout } />;
-			container.innerHTML = renderToString( app );
-			const grid = screen.getByRole( 'grid' );
-			const items = screen.getAllByRole( 'gridcell' );
-			const columns = columnsOf( grid );
-			expect( items ).toHaveLength( data.length );
-
-			const onRecoverableError = vi.fn();
-			let root: ReturnType< typeof hydrateRoot >;
-			await act( async () => {
-				root = hydrateRoot( container, app, { onRecoverableError } );
-			} );
-
-			// React keeps the elements, and nothing moves.
-			expect( onRecoverableError ).not.toHaveBeenCalled();
-			expect( columnsOf( grid ) ).toBe( columns );
-			screen
-				.getAllByRole( 'gridcell' )
-				.forEach( ( item, index ) =>
-					expect( item ).toBe( items[ index ] )
-				);
-			expect( screen.getAllByRole( 'row' ) ).toHaveLength(
-				Math.ceil( data.length / columns )
-			);
-
-			await act( async () => root.unmount() );
-			container.remove();
-		}
-	);
-
 	it( 'paints the grid at its real column count on the first frame', async () => {
 		let firstFrameRowCount: number | undefined;
 

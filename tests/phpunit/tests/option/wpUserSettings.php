@@ -69,4 +69,25 @@ class Tests_Option_wpUserSettings extends WP_UnitTestCase {
 		// The companion timestamp cookie is also sent.
 		$this->assertArrayHasKey( 'wp-settings-time-' . $user_id, $this->sent_cookies );
 	}
+
+	/**
+	 * Tests that the browser gets the settings that the server changes, also when it had others.
+	 *
+	 * @covers ::wp_set_all_user_settings
+	 */
+	public function test_changed_settings_replace_those_of_the_browser() {
+		set_current_screen( 'edit.php' );
+		$user_id = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+		$_COOKIE[ 'wp-settings-' . $user_id ]      = 'foo=old';
+		$_COOKIE[ 'wp-settings-time-' . $user_id ] = (string) ( time() + 2 );
+		add_filter( 'send_cookie', array( $this, 'filter_send_cookie' ), 10, 4 );
+
+		wp_set_all_user_settings( array( 'foo' => 'new' ) );
+
+		$sent = $this->sent_cookies[ 'wp-settings-' . $user_id ]['value'] ?? null;
+		unset( $_COOKIE[ 'wp-settings-' . $user_id ], $_COOKIE[ 'wp-settings-time-' . $user_id ], $GLOBALS['_updated_user_settings'] );
+		$this->assertSame( 'foo=new', $sent );
+		$this->assertSame( 'foo=new', get_user_option( 'user-settings', $user_id ) );
+	}
 }

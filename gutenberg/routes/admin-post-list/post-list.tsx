@@ -1,91 +1,88 @@
-'use client';
-
-import { Button as WCButton } from '@wordpress/components';
+import { useEvent } from '@wordpress/compose';
 import { DataViews } from '@wordpress/dataviews';
 import type { Action, Field } from '@wordpress/dataviews';
 import {
-	useCallback,
+	useEffect,
 	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { refresh } from '@wordpress/react-server';
-import type { ReactNode } from 'react';
+import { ButtonLink } from '@wordpress/ui';
+import type { ComponentProps, ComponentType } from 'react';
 import {
 	AdminPanel,
 	AdminScreen,
 	focusRow,
 	getItemCount,
+	getRegisteredBundle,
+	loadBundle,
+	refreshScreen,
 	replaceAddress,
 	useAdminScreen,
 	useOptimisticList,
 } from '@wordpress/routes-admin-app';
 import { getUserModifications } from '../../packages/views/src/resolve-view';
-import {
-	getActiveSlug,
-	getChangedView,
-	getEntrySearch,
-	getListUrl,
-	getStatus,
-	getViewLayers,
-	isSortedByRelevance,
-} from './list-view';
+import { getChangedView, getListUrl, getStatus } from './list-view';
 import { EmptyTrash } from './empty-trash';
+import { getFieldElements, getQuickEdit, saveView } from './functions';
 import { PreviewCanvas } from './preview-canvas';
 import { usePostActions } from './post-actions';
 import { QuickEditContext } from './quick-edit-context';
+import { getTermsFilter } from './terms-filter';
 import { usePostChanges } from './use-post-changes';
 import { useRegisteredParts } from './registered-parts';
 import type {
 	Item,
 	ListSearch,
 	Pagination,
+	QuickEditData,
 	Screen,
-	ServerFunctions,
 	View,
 	ViewOverrides,
 } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../../packages/dataviews/build-style/style.css';
-import '../admin-app/style.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const getItemId = ( item: Item ) => String( item.id );
 const getItemLevel = ( item: Item ) => item.level;
 const canEdit = ( item: Item ) => item.actions.includes( 'edit' );
 const getEditUrl = ( item: Item ) => `post.php?post=${ item.id }&action=edit`;
 
+// Outside of the list, because all links render again with a new one.
+const renderItemLink = ( {
+	item,
+	children,
+	...props
+}: ComponentProps< 'a' > & { item: Item } ) => (
+	<a { ...props } href={ getEditUrl( item ) }>
+		{ children }
+	</a>
+);
+
 /**
- * The posts list. The server renders it with the posts and their cells, and this
- * continues in the browser.
+ * The posts list.
  *
  * @param props
- * @param props.screen          The data of the screen.
- * @param props.view            The view that the posts are for.
- * @param props.items           The posts, as the server has them.
- * @param props.pagination      The number of posts and pages.
- * @param props.serverFunctions The functions from `actions.ts`. They come from the server, so that React knows which
- *                              app to update, also for calls from a dialog, which is outside of the app.
+ * @param props.screen        The data of the screen.
+ * @param props.view          The view that the posts are for.
+ * @param props.isByRelevance Whether the best matches of the search come first.
+ * @param props.items         The posts, as the server has them.
+ * @param props.pagination    The number of posts and pages.
  */
 export function PostList( {
 	screen,
 	view: serverView,
+	isByRelevance,
 	items: serverItems,
 	pagination,
-	serverFunctions,
 }: {
 	screen: Screen;
 	view: View;
+	isByRelevance: boolean;
 	items: Item[];
 	pagination: Pagination;
-	serverFunctions: ServerFunctions;
 } ) {
-	const { postType, nonce, search, viewList, labels } = screen;
-	const { getFieldElements, saveView } = serverFunctions;
-	const layers = useMemo( () => getViewLayers( screen ), [ screen ] );
+	const { postType, search, viewList, activeView, layers, labels } = screen;
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const admin = useAdminScreen( screen );
 	const { navigate, submit, change, showMessage } = admin;
@@ -104,19 +101,20 @@ export function PostList( {
 			getItemId
 		);
 	const [ isEmptyingTrash, setIsEmptyingTrash ] = useState( false );
-	const [ quickEdit, setQuickEdit ] = useState< ReactNode >( null );
+	const [ quickEdit, setQuickEdit ] = useState< QuickEditData | null >(
+		null
+	);
 
 	// The controls show a change at once, and the posts follow.
 	const [ view, setView ] = useState( serverView );
 	const [ lastServerView, setLastServerView ] = useState( serverView );
-	const activeSlug = getActiveSlug( search, viewList );
-	const [ lastSlug, setLastSlug ] = useState( activeSlug );
+	const [ lastSlug, setLastSlug ] = useState( activeView );
 	if ( serverView !== lastServerView ) {
 		setLastServerView( serverView );
 		setView( serverView );
 	}
-	if ( activeSlug !== lastSlug ) {
-		setLastSlug( activeSlug );
+	if ( activeView !== lastSlug ) {
+		setLastSlug( activeView );
 		setSelection( [] );
 	}
 
@@ -151,7 +149,7 @@ export function PostList( {
 
 	const save = ( changes: ViewOverrides | null ) =>
 		change(
-			() => saveView( postType, nonce, changes ),
+			() => saveView( postType, changes ),
 			__( 'The view could not be saved. Reload the page and try again.' )
 		);
 
@@ -169,9 +167,14 @@ export function PostList( {
 		const isNewUrl =
 			( newView.page ?? 1 ) !== view.page ||
 			( newView.search ?? '' ) !== view.search;
-		const changes = getUserModifications( newView, layers );
+		const changes = getUserModifications( newView, {
+			...layers,
+			activeViewOverrides: layers.activeViewOverrides ?? undefined,
+			persistedView: layers.persistedView ?? undefined,
+		} );
 		if (
-			JSON.stringify( changes ) === JSON.stringify( layers.persistedView )
+			JSON.stringify( changes ?? null ) ===
+			JSON.stringify( layers.persistedView )
 		) {
 			if ( isNewUrl ) {
 				navigate( url, {
@@ -188,11 +191,11 @@ export function PostList( {
 		save( changes ?? null );
 	};
 
-	const plugins = useRegisteredParts( {
+	const plugins = useRegisteredParts< Item >( {
 		screen,
 		onChange: () => {
 			setSelection( [] );
-			change( async () => refresh() );
+			change( refreshScreen );
 		},
 		onMessage: showMessage,
 	} );
@@ -200,17 +203,36 @@ export function PostList( {
 	const hasLockedStatus = !! layers.activeViewOverrides?.filters?.some(
 		( { field } ) => field === 'status'
 	);
+	// The filters ask again for each new list, but their values stay the same.
+	const getElements = useMemo( () => {
+		const requests = new Map<
+			string,
+			ReturnType< typeof getFieldElements >
+		>();
+		return ( id: string ) => {
+			const request =
+				requests.get( id ) ?? getFieldElements( postType, id );
+			requests.set( id, request );
+			request.catch( () => requests.delete( id ) );
+			return request;
+		};
+	}, [ postType ] );
 	const fields = useMemo(
 		() =>
 			screen.fields.map(
-				( { hasElements, registered, ...field } ): Field< Item > => {
+				( {
+					hasElements,
+					searchPath,
+					registered,
+					...field
+				} ): Field< Item > => {
 					const { id } = field;
 					return {
 						...field,
 						...( hasElements && {
-							getElements: () =>
-								getFieldElements( postType, nonce, id ),
+							getElements: () => getElements( id ),
 						} ),
+						...( searchPath && getTermsFilter( searchPath ) ),
 						getValue: ( { item } ) =>
 							id === 'title' ? item.title : item.cells[ id ],
 						render: ( { item } ) => <>{ item.cells[ id ] }</>,
@@ -221,14 +243,7 @@ export function PostList( {
 					};
 				}
 			),
-		[
-			screen.fields,
-			plugins.fields,
-			postType,
-			nonce,
-			getFieldElements,
-			hasLockedStatus,
-		]
+		[ screen.fields, plugins.fields, getElements, hasLockedStatus ]
 	);
 
 	const { runAction, saveQuickEdit } = usePostChanges( {
@@ -236,19 +251,27 @@ export function PostList( {
 		screen,
 		items,
 		showChange,
-		shownStatus: getStatus( { view: layers.activeViewOverrides } ),
-		serverFunctions,
+		shownStatus: getStatus( {
+			view: layers.activeViewOverrides ?? undefined,
+		} ),
 	} );
 	const quickEditRowRef = useRef( 0 );
-	const onQuickEdit = useCallback(
-		( posts: Item[] ) => {
+	// All rows render again with a new action, so these stay the same.
+	const actions: Action< Item >[] = usePostActions( {
+		screen,
+		items,
+		runAction: useEvent( ( ...args: Parameters< typeof runAction > ) => {
+			setSelection( [] );
+			runAction( ...args );
+		} ),
+		onQuickEdit: useEvent( ( posts: Item[] ) => {
 			quickEditRowRef.current = items.indexOf( posts[ 0 ] );
+			void loadBundle( 'quick-edit' );
 			change(
 				async () =>
 					setQuickEdit(
-						await serverFunctions.openQuickEdit(
+						await getQuickEdit(
 							postType,
-							nonce,
 							posts.map( ( { id } ) => id )
 						)
 					),
@@ -256,17 +279,7 @@ export function PostList( {
 					'The form could not be opened. Reload the page and try again.'
 				)
 			);
-		},
-		[ items, change, nonce, postType, serverFunctions ]
-	);
-	const actions: Action< Item >[] = usePostActions( {
-		screen,
-		items,
-		runAction: ( ...args ) => {
-			setSelection( [] );
-			runAction( ...args );
-		},
-		onQuickEdit,
+		} ),
 	} );
 
 	// Another page starts at the top, and the element that scrolls stays the same.
@@ -285,15 +298,24 @@ export function PostList( {
 		[ saveQuickEdit ]
 	);
 
-	const trashCount = ( activeSlug === 'trash' && counts.trash ) || 0;
+	const [ QuickEditComponent, setQuickEditComponent ] = useState<
+		ComponentType< any > | undefined
+	>( () => getRegisteredBundle( 'quick-edit' ) );
+	useEffect( () => {
+		if ( quickEdit && ! QuickEditComponent ) {
+			void loadBundle( 'quick-edit' ).then( ( comp ) =>
+				setQuickEditComponent( () => comp )
+			);
+		}
+	}, [ quickEdit, QuickEditComponent ] );
+
+	const trashCount = ( activeView === 'trash' && counts.trash ) || 0;
 
 	const links = viewList.map( ( entry ) => ( {
 		slug: entry.slug,
 		label: entry.title,
 		count: counts[ entry.slug ],
-		href: getListUrl(
-			getEntrySearch( entry, viewList, postType, screen.userId )
-		),
+		href: entry.url,
 	} ) );
 
 	return (
@@ -310,13 +332,12 @@ export function PostList( {
 						actions={
 							previewed &&
 							canEdit( previewed ) && (
-								<WCButton
-									variant="primary"
+								<ButtonLink
 									size="compact"
 									href={ getEditUrl( previewed ) }
 								>
 									{ __( 'Edit' ) }
-								</WCButton>
+								</ButtonLink>
 							)
 						}
 					>
@@ -331,7 +352,7 @@ export function PostList( {
 			}
 			navigation={
 				// The filters say what a narrow list shows, and there is no room for both.
-				hasPreview && activeSlug === 'all'
+				hasPreview && activeView === 'all'
 					? undefined
 					: {
 							items: [
@@ -345,7 +366,7 @@ export function PostList( {
 								),
 							],
 							currentHref: links.find(
-								( { slug } ) => slug === activeSlug
+								( { slug } ) => slug === activeView
 							)?.href,
 							ariaLabel: labels.views,
 						}
@@ -370,7 +391,7 @@ export function PostList( {
 				fields={ fields }
 				view={
 					// No column is the one that the list is sorted by then.
-					isSortedByRelevance( view, layers.defaultView )
+					isByRelevance && view.sort === serverView.sort
 						? { ...view, sort: undefined }
 						: view
 				}
@@ -388,17 +409,18 @@ export function PostList( {
 				selection={ previewed ? [ getItemId( previewed ) ] : selection }
 				onChangeSelection={ onChangeSelection }
 				searchLabel={ labels.search }
-				onReset={ screen.persistedView ? () => save( null ) : false }
+				onReset={ layers.persistedView ? () => save( null ) : false }
 				isItemClickable={ canEdit }
-				renderItemLink={ ( { item, ...props } ) => (
-					<a { ...props } href={ getEditUrl( item ) }>
-						{ props.children }
-					</a>
-				) }
+				renderItemLink={ renderItemLink }
 				empty={ labels.notFound }
 			/>
 			<QuickEditContext.Provider value={ quickEditContext }>
-				{ quickEdit }
+				{ quickEdit && QuickEditComponent && (
+					<QuickEditComponent
+						{ ...quickEdit }
+						context={ quickEditContext }
+					/>
+				) }
 			</QuickEditContext.Provider>
 			{ plugins.modal }
 			{ isEmptyingTrash && (

@@ -1,5 +1,3 @@
-'use client';
-
 import {
 	Button as WCButton,
 	DropdownMenu,
@@ -29,8 +27,6 @@ import { changeImage } from './change-image';
 import { getHistory } from './image-history';
 import { ScaleControl } from './scale-control';
 import type { FileData } from './types';
-/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../../packages/image-editor/build-style/style.css';
 
 const RATIOS = [
 	{ value: 'free', label: __( 'Free' ) },

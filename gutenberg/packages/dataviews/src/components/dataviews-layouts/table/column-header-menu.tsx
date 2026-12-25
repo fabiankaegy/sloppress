@@ -101,8 +101,10 @@ const _HeaderMenu = forwardRef( function HeaderMenu< Item >(
 	// indexes that move and insert rely on.
 	const visibleFieldIds = getTableColumns( view, fields );
 	const index = visibleFieldIds.indexOf( fieldId );
-	const hiddenFields = getHideableFields( view, fields ).filter(
-		( f ) => ! visibleFieldIds.includes( f.id )
+	// Sorts only the hidden ones. That takes long, and each header does it.
+	const hiddenFields = getHideableFields(
+		view,
+		fields.filter( ( f ) => ! visibleFieldIds.includes( f.id ) )
 	);
 	const canInsert =
 		( canInsertLeft || canInsertRight ) && !! hiddenFields.length;

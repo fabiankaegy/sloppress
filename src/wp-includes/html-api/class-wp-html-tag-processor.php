@@ -1552,7 +1552,8 @@ class WP_HTML_Tag_Processor {
 		$at         = $this->bytes_already_parsed;
 
 		while ( false !== $at && $at < $doc_length ) {
-			$at += strcspn( $html, '-<', $at );
+			// Only the end of a comment starts with "-", and without a comment it changes nothing.
+			$at += strcspn( $html, 'unescaped' === $state ? '<' : '-<', $at );
 
 			/*
 			 * Optimization: Terminating a complete script element requires at least eight

@@ -88,13 +88,18 @@ test.describe( 'Panels of the admin app', () => {
 		await page.setViewportSize( { width: 1440, height: 400 } );
 		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
 		const before = await getBoxes( page );
-		await page.evaluate( () =>
-			window.scrollTo( 0, document.documentElement.scrollHeight )
-		);
-		expect( await page.evaluate( () => window.scrollY ) ).toBeGreaterThan(
-			50
-		);
-		expect( ( await getBoxes( page ) )[ 0 ].top ).toBe( before[ 0 ].top );
+		// Only the menu scrolls.
+		const last = page
+			.locator( '#adminmenu > li:not( .hidden ) > a' )
+			.last();
+		await expect( last ).not.toBeInViewport();
+		await page
+			.locator( '#adminmenu' )
+			.hover( { position: { x: 20, y: 60 } } );
+		await page.mouse.wheel( 0, 5000 );
+		await expect( last ).toBeInViewport();
+		expect( await page.evaluate( () => window.scrollY ) ).toBe( 0 );
+		expect( await getBoxes( page ) ).toEqual( before );
 		await page
 			.locator( '#wp-admin-bar-wp-logo > .ab-item' )
 			.click( { trial: true } );

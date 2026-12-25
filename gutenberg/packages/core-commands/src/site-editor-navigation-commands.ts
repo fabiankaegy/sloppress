@@ -17,6 +17,7 @@ import type {
 } from '@wordpress/core-data';
 import type { RouterPrivateApis } from '@wordpress/router';
 import { unlock } from './lock-unlock';
+import { getScreenURL } from './utils/get-screen-url';
 import { orderEntityRecordsBySearch } from './utils/order-entity-records-by-search';
 import type {
 	NavigationPostType,
@@ -108,11 +109,11 @@ function goToStylesSection(
 		history.navigate( addQueryArgs( '/styles', { section, preview } ) );
 	} else if ( window.__experimentalExtensibleSiteEditor ) {
 		// This site editor's router only reads `p`, so `section` goes inside it.
-		document.location = addQueryArgs( getSiteEditorPage(), {
+		document.location = getScreenURL( getSiteEditorPage(), {
 			p: `/styles?section=${ section }`,
 		} );
 	} else {
-		document.location = addQueryArgs( getSiteEditorPage(), {
+		document.location = getScreenURL( getSiteEditorPage(), {
 			p: '/styles',
 			section,
 		} );
@@ -212,7 +213,7 @@ const getNavigationCommandLoaderPerPostType = (
 								`/${ postType }/${ record.id }?canvas=edit`
 							);
 						} else {
-							document.location = addQueryArgs(
+							document.location = getScreenURL(
 								getSiteEditorPage(),
 								{
 									p: `/${ postType }/${ record.id }`,
@@ -302,7 +303,7 @@ const getNavigationCommandLoaderPerTemplate = (
 									`/${ templateType }/${ record.id }?canvas=edit`
 								);
 							} else {
-								document.location = addQueryArgs(
+								document.location = getScreenURL(
 									getSiteEditorPage(),
 									{
 										p: `/${ templateType }/${ record.id }`,
@@ -332,7 +333,7 @@ const getNavigationCommandLoaderPerTemplate = (
 								)
 							);
 						} else {
-							document.location = addQueryArgs(
+							document.location = getScreenURL(
 								getSiteEditorPage(),
 								{
 									p: mapRoute( '/pattern' ),
@@ -412,7 +413,7 @@ const getSiteEditorBasicNavigationCommands = () =>
 								history.navigate( '/styles?preview=stylebook' );
 							}
 						} else {
-							document.location = addQueryArgs(
+							document.location = getScreenURL(
 								getSiteEditorPage(),
 								window.__experimentalExtensibleSiteEditor
 									? { p: '/styles' }
@@ -431,7 +432,7 @@ const getSiteEditorBasicNavigationCommands = () =>
 						if ( isSiteEditor ) {
 							history.navigate( '/navigation' );
 						} else {
-							document.location = addQueryArgs(
+							document.location = getScreenURL(
 								getSiteEditorPage(),
 								{
 									p: '/navigation',
@@ -450,7 +451,7 @@ const getSiteEditorBasicNavigationCommands = () =>
 						if ( isSiteEditor ) {
 							history.navigate( mapRoute( '/template' ) );
 						} else {
-							document.location = addQueryArgs(
+							document.location = getScreenURL(
 								getSiteEditorPage(),
 								{
 									p: mapRoute( '/template' ),
@@ -472,7 +473,7 @@ const getSiteEditorBasicNavigationCommands = () =>
 							if ( isSiteEditor ) {
 								history.navigate( mapRoute( '/pattern' ) );
 							} else {
-								document.location = addQueryArgs(
+								document.location = getScreenURL(
 									getSiteEditorPage(),
 									{
 										p: mapRoute( '/pattern' ),
@@ -482,8 +483,7 @@ const getSiteEditorBasicNavigationCommands = () =>
 							close();
 						} else {
 							// If a user cannot access the site editor.
-							document.location.href =
-								'edit.php?post_type=wp_block';
+							document.location.href = 'themes.php?page=patterns';
 						}
 					},
 				} );

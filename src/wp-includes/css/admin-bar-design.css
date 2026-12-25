@@ -685,3 +685,270 @@ body {
 	background: none;
 	content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23a7aaad'%3E%3Cpath d='M12 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM5 19v-1a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v1Z'/%3E%3C/svg%3E");
 }
+
+/*
+ * One line. `admin-bar-more.js` puts the items of plugins that have no space into the menu "More".
+ * Without it, the toolbar has as many lines as it needs, so that everything can be reached.
+ */
+#wpadminbar.nojs:not(.has-more-menu) {
+	block-size: auto;
+}
+
+#wpadminbar.nojs:not(.has-more-menu) > #wp-toolbar {
+	display: flow-root;
+}
+
+#wpadminbar.has-more-menu > #wp-toolbar,
+#wpadminbar.has-more-menu > #wp-toolbar > .ab-top-menu {
+	display: flex;
+}
+
+#wpadminbar.has-more-menu > #wp-toolbar > #wp-admin-bar-root-default {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+#wpadminbar.has-more-menu > #wp-toolbar > .ab-top-secondary {
+	flex: none;
+	/* It is from right to left in the markup, for the floats that WordPress has. */
+	flex-direction: row-reverse;
+}
+
+#wpadminbar.has-more-menu > #wp-toolbar > .ab-top-menu > li {
+	flex: none;
+}
+
+#wpadminbar #wp-admin-bar-more[hidden] {
+	display: none;
+}
+
+/*
+ * Plugins draw their items for the toolbar. In the menu, each one only has its name, in a row like all others.
+ * That needs `!important`, because every plugin has its own rules for the parts of its item.
+ */
+/* stylelint-disable declaration-no-important */
+#wpadminbar #wp-admin-bar-more-default > li,
+#wpadminbar #wp-admin-bar-more-default > li:not(.hover) > .ab-item:not(:focus-visible) {
+	background: transparent !important;
+}
+
+#wpadminbar #wp-admin-bar-more-default > li {
+	margin: 0 !important;
+}
+
+#wpadminbar #wp-admin-bar-more-default > [data-has-name] > .ab-item {
+	block-size: auto !important;
+	box-sizing: border-box;
+	color: var(--wp-admin-chrome-fg) !important;
+	align-items: center !important;
+	display: flex !important;
+	font-size: 0 !important;
+	gap: 0 !important;
+	inline-size: auto !important;
+	margin: 0 !important;
+	min-block-size: var(--wp-admin-chrome-menu-row);
+	padding-block: 0 !important;
+	padding-inline: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md) !important;
+	text-indent: 0 !important;
+}
+
+#wpadminbar #wp-admin-bar-more-default > [data-has-name] > .ab-item > :not(.wp-admin-bar-more-name, .wp-admin-bar-arrow),
+#wpadminbar #wp-admin-bar-more-default > [data-has-name] > .ab-item::before,
+#wpadminbar #wp-admin-bar-more-default > [data-has-name]:not(.menupop) > .ab-item::after {
+	display: none !important;
+}
+
+#wpadminbar #wp-admin-bar-more-default .wp-admin-bar-more-name {
+	align-items: center;
+	color: inherit;
+	display: flex;
+	flex: 1;
+	font-size: var(--wpds-typography-font-size-md);
+	gap: var(--wpds-dimension-gap-sm);
+	line-height: 20px;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+	padding-block: 6px;
+	white-space: normal;
+}
+
+/* For items that share a name. */
+#wpadminbar .wp-admin-bar-more-picture {
+	background: center / contain no-repeat;
+	block-size: 20px;
+	flex: none;
+	font-size: 20px;
+	inline-size: 20px;
+	line-height: 20px;
+	text-align: center;
+}
+
+#wpadminbar .wp-admin-bar-more-picture[style*="mask"] {
+	background: currentColor;
+	mask: center / contain no-repeat;
+}
+
+#wpadminbar .wp-admin-bar-more-picture > * {
+	block-size: 20px;
+	display: block;
+	fill: currentColor;
+	inline-size: 20px;
+	object-fit: contain;
+}
+
+#wpadminbar .wp-admin-bar-more-name-count {
+	background: var(--wp-admin-chrome-badge);
+	block-size: 18px;
+	border-radius: var(--wpds-border-radius-xl);
+	box-sizing: border-box;
+	font-size: var(--wpds-typography-font-size-xs);
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+	line-height: 18px;
+	min-inline-size: 18px;
+	padding-inline: var(--wpds-dimension-padding-xs);
+	text-align: center;
+}
+/* stylelint-enable declaration-no-important */
+
+@media screen and (min-width: 783px) {
+
+	/* WordPress ignores the size that a picture has in its markup. */
+	#wpadminbar.has-more-menu > #wp-toolbar .ab-top-menu > li > .ab-item img {
+		inline-size: auto;
+		max-block-size: 20px;
+	}
+
+	#wpadminbar.is-tight > #wp-toolbar > .ab-top-menu > #wp-admin-bar-site-name {
+		flex: 0 1 auto;
+		min-inline-size: 0;
+	}
+
+	#wpadminbar > #wp-toolbar #wp-admin-bar-more > .ab-item {
+		padding-inline: var(--wpds-dimension-padding-xs);
+	}
+
+	#wpadminbar > #wp-toolbar #wp-admin-bar-more.is-reversed > .ab-sub-wrapper {
+		inset-inline: auto 0;
+	}
+
+	/* A long name has more lines. */
+	#wpadminbar > #wp-toolbar #wp-admin-bar-more .ab-sub-wrapper {
+		inline-size: max-content;
+		max-inline-size: 320px;
+		/* Otherwise, the menus in it are fixed to this one, and not to the window. */
+		translate: none;
+	}
+
+	#wpadminbar > #wp-toolbar #wp-admin-bar-more-default > li,
+	#wpadminbar > #wp-toolbar #wp-admin-bar-more-default .ab-sub-wrapper li {
+		position: static;
+	}
+
+	#wpadminbar > #wp-toolbar #wp-admin-bar-more-default .ab-sub-wrapper .ab-item {
+		block-size: auto;
+		box-sizing: border-box;
+		line-height: 20px;
+		min-block-size: var(--wp-admin-chrome-menu-row);
+		overflow-wrap: anywhere;
+		padding-block: 6px;
+		white-space: normal;
+	}
+
+	/* A long list scrolls. */
+	#wpadminbar > #wp-toolbar #wp-admin-bar-more-default,
+	#wpadminbar > #wp-toolbar #wp-admin-bar-more-default .ab-sub-wrapper {
+		max-block-size: calc(100dvh - var(--wp-admin--admin-bar--height, 32px) - var(--wpds-dimension-gap-lg));
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-color: var(--wp-admin-chrome-badge) transparent;
+		scrollbar-width: thin;
+	}
+
+	#wpadminbar > #wp-toolbar #wp-admin-bar-more-default .ab-sub-wrapper {
+		box-sizing: border-box;
+	}
+
+	/* The menus of its items open next to it, on the side with space. The script places them. */
+	#wpadminbar > #wp-toolbar #wp-admin-bar-more-default .menupop > .ab-sub-wrapper {
+		margin: 0;
+		position: fixed;
+	}
+
+	body:not(.rtl) #wpadminbar > #wp-toolbar .is-reversed #wp-admin-bar-more-default > .menupop > .ab-item::after {
+		transform: scaleX(-1);
+	}
+
+	.rtl #wpadminbar > #wp-toolbar .is-reversed #wp-admin-bar-more-default > .menupop > .ab-item::after {
+		transform: none;
+	}
+}
+
+@media screen and (max-width: 782px) {
+
+	#wpadminbar {
+		--wp-admin-chrome-menu-row: 44px;
+	}
+
+	#wpadminbar li#wp-admin-bar-more:not([hidden]) {
+		display: block;
+		position: static;
+	}
+
+	/* All items share the line. */
+	#wpadminbar.is-tight > #wp-toolbar > .ab-top-menu {
+		display: contents;
+	}
+
+	#wpadminbar.has-more-menu.is-tight > #wp-toolbar > .ab-top-menu > li {
+		flex: 1 1 0;
+		min-inline-size: 0;
+	}
+
+	#wpadminbar.is-tight > #wp-toolbar > .ab-top-menu > li > :is(.ab-item, button),
+	#wpadminbar.is-tight > #wp-toolbar > .ab-top-menu > li > :is(.ab-item, button) > .ab-icon {
+		inline-size: 100%;
+	}
+
+	#wpadminbar #wp-admin-bar-more-default > li {
+		display: list-item;
+	}
+
+	/* The page can have a height of its own, so the menu scrolls. */
+	#wpadminbar #wp-admin-bar-more > .ab-sub-wrapper {
+		inline-size: 100%;
+		inset-inline: 0;
+		min-inline-size: 0;
+		max-block-size: calc(100dvh - var(--wp-admin--admin-bar--height, 46px));
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	#wpadminbar #wp-admin-bar-more-default > .menupop > .ab-item::after {
+		background: var(--wp-admin-chrome-fg-muted);
+		block-size: 24px;
+		content: "";
+		flex: none;
+		inline-size: 24px;
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17.5 11.6 12 16l-5.5-4.4.9-1.2L12 14l4.5-3.6 1 1.2z'/%3E%3C/svg%3E") center no-repeat;
+	}
+
+	#wpadminbar #wp-admin-bar-more-default .wp-admin-bar-more-name {
+		padding-block: 12px;
+	}
+
+	#wpadminbar #wp-admin-bar-more-default .ab-sub-wrapper .ab-item {
+		block-size: auto;
+		line-height: 1.4;
+		overflow-wrap: anywhere;
+		padding-block: 12px;
+		white-space: normal;
+	}
+
+	/* On a phone, there is no space next to the menu. */
+	#wpadminbar #wp-admin-bar-more-default .menupop > .ab-sub-wrapper {
+		box-shadow: none;
+		inline-size: 100%;
+		margin: 0;
+		position: static;
+	}
+}

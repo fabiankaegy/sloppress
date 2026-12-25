@@ -1,0 +1,22 @@
+{
+	"name": "@wordpress/admin-app-overlays",
+	"version": "1.0.0",
+	"private": true,
+	"description": "The menu, the dialog and the tooltip of the frame of the WordPress admin app.",
+	"author": "The WordPress Contributors",
+	"license": "GPL-2.0-or-later",
+	"exports": {
+		".": "./src/index.ts",
+		"./package.json": "./package.json"
+	},
+	"wpScript": true,
+	"wpScriptExternals": {
+		"@wordpress/routes-admin-app": {
+			"global": "wp.adminApp",
+			"handle": "wp-admin-app"
+		}
+	},
+	"dependencies": {
+		"@wordpress/routes-admin-app": "file:../../routes/admin-app"
+	}
+}

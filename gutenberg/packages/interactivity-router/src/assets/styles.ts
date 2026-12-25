@@ -237,8 +237,7 @@ export const applyStyles = ( styles: StyleElement[] ) => {
 	window.document
 		.querySelectorAll( 'style,link[rel=stylesheet]' )
 		.forEach( ( el: HTMLLinkElement | HTMLStyleElement ) => {
-			// Components bring their own styles later, which no page has.
-			if ( el.sheet && ! ( 'wpReact' in el.dataset ) ) {
+			if ( el.sheet ) {
 				if ( styles.includes( el ) ) {
 					// Only update mediaText when necessary.
 					if ( el.sheet.media.mediaText === 'preload' ) {

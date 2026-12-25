@@ -1,3 +1,4 @@
+import { useEvent } from '@wordpress/compose';
 import type { Action } from '@wordpress/dataviews';
 import { useMemo } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -50,22 +51,21 @@ export function useMediaActions(
 	const { submit, showMessage } = admin;
 	const { list } = changedList;
 	const listActions = useListActions( changedList );
+	/**
+	 * Runs an action that takes the files out of the list.
+	 *
+	 * @param id    The name of the action.
+	 * @param items The files.
+	 */
+	const remove = useEvent( ( id: string, items: Row[] ) => {
+		onRemove();
+		void runListAction(
+			changedList,
+			list.actions.find( ( action ) => action.id === id )!,
+			items
+		);
+	} );
 	return useMemo( () => {
-		/**
-		 * Runs an action that takes the files out of the list.
-		 *
-		 * @param id    The name of the action.
-		 * @param items The files.
-		 */
-		const remove = ( id: string, items: Row[] ) => {
-			onRemove();
-			void runListAction(
-				changedList,
-				list.actions.find( ( action ) => action.id === id )!,
-				items
-			);
-		};
-
 		const special: Record< string, Partial< Action< Row > > > = {
 			copy: {
 				icon: copy,
@@ -131,13 +131,5 @@ export function useMediaActions(
 			actions.splice( index < 0 ? actions.length : index, 0, attach );
 		}
 		return actions;
-	}, [
-		changedList,
-		list,
-		listActions,
-		submit,
-		showMessage,
-		findNonce,
-		onRemove,
-	] );
+	}, [ list, listActions, submit, showMessage, findNonce, remove ] );
 }

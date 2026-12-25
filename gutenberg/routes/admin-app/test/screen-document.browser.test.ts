@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-	enableScriptStyles,
 	parseScreen,
 	readScreen,
 	rememberNotices,
@@ -19,7 +18,11 @@ function getHtml( { head = '', footer = '', type = 'page' } = {} ) {
 </head>
 <body class="wp-admin no-js post-type-${ type }">
 <div id="wpwrap"><div id="wpcontent"><div id="wpbody"><div id="wpbody-content">
-	<div id="wp-admin-app" data-kind="list"><div id="wp-admin-app-notices"><div class="notice">About ${ type }s</div></div></div>
+	<div id="wp-admin-app" data-kind="list">
+		<div id="wp-admin-app-root"></div>
+		<div id="wp-admin-app-printed" hidden><div id="wp-admin-app-notices"><div class="notice">About ${ type }s</div></div><div data-part=""><p>Classic</p></div><div data-part="submit"><button>Save</button></div></div>
+		<script id="wp-admin-app-data" type="application/json">{"nonce":"1","screen":{"title":"${ type }"}}</script>
+	</div>
 </div></div></div></div>
 ${ footer }
 </body></html>`;
@@ -59,6 +62,17 @@ describe( 'the document of an admin screen', () => {
 			'wp-admin',
 			'post-type-page',
 		] );
+	} );
+
+	it( 'has the data, with the markup of the classic screen', () => {
+		expect( readScreen( parse() )?.data ).toEqual( {
+			nonce: '1',
+			screen: {
+				title: 'page',
+				html: '<p>Classic</p>',
+				parts: { submit: '<button>Save</button>' },
+			},
+		} );
 	} );
 
 	it( 'is undefined for a screen that is not in the app', () => {
@@ -134,23 +148,5 @@ describe( 'the document of an admin screen', () => {
 
 		showScreen( getScreen( '' ), getScreen( '<p>Blog</p>' ) );
 		expect( content?.innerHTML ).toBe( '<div id="wpbody"></div>' );
-	} );
-
-	it( 'turns the styles of scripts on again, and leaves those of the server alone', () => {
-		document.body.insertAdjacentHTML(
-			'beforeend',
-			`<div id="${ id }"><style>body { --test-script: 1; }</style><style>body { --test-server: 1; }</style></div>`
-		);
-		const styles = Array.from(
-			document.querySelectorAll< HTMLStyleElement >( `#${ id } style` )
-		);
-		styles.forEach( ( { sheet } ) => ( sheet!.disabled = true ) );
-		window.wpAdminAppPage = { styles: new Set( [ styles[ 1 ] ] ) } as any;
-		enableScriptStyles();
-
-		expect( styles.map( ( { sheet } ) => sheet!.disabled ) ).toEqual( [
-			false,
-			true,
-		] );
 	} );
 } );

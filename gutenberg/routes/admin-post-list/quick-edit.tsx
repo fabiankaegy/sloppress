@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton, Modal } from '@wordpress/components';
 import { RecordForm, useRecordForm } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
@@ -11,6 +9,7 @@ import {
 	type Changes,
 	type QuickEditProblem,
 } from './quick-edit-context';
+import { getTermChanges, TermsControl, type Term } from './terms-control';
 import type { QuickEditData } from './types';
 
 type Values = Record< string, any >;
@@ -18,11 +17,14 @@ type Values = Record< string, any >;
 /**
  * Adds to a field what only JavaScript can have.
  *
- * @param field The field, from PHP.
+ * @param data The field, from PHP.
  * @return The field.
  */
-function getField( field: Field< Values > ): Field< Values > {
-	const { id, type, elements } = field;
+function getField(
+	data: QuickEditData[ 'fields' ][ number ]
+): Field< Values > {
+	const { searchPath, canCreate, ...field } = data;
+	const { id } = field;
 	if ( id === 'ping_status' ) {
 		return {
 			...field,
@@ -32,46 +34,51 @@ function getField( field: Field< Values > ): Field< Values > {
 			} ),
 		};
 	}
-	if ( type === 'array' && elements ) {
-		// The control only accepts strings, and terms have numbers.
-		const getValue = ( { item }: { item: Values } ): string[] =>
-			( item[ id ] ?? [] ).map( String );
+	if ( searchPath ) {
 		return {
 			...field,
-			elements: elements.map( ( { value, label } ) => ( {
-				value: String( value ),
-				label,
-			} ) ),
-			getValue,
-			setValue: ( { value } ) => ( { [ id ]: value.map( Number ) } ),
-			render: ( { item } ) => {
-				const value = getValue( { item } );
-				return elements
-					.filter( ( element ) =>
-						value.includes( String( element.value ) )
-					)
-					.map( ( { label } ) => label )
-					.join( ', ' );
-			},
+			Edit: ( props ) => (
+				<TermsControl
+					{ ...props }
+					searchPath={ searchPath }
+					canCreate={ canCreate }
+				/>
+			),
+			render: ( { item } ) =>
+				( item[ id ] as Term[] | undefined )
+					?.map( ( { name } ) => name )
+					.join( ', ' ),
 		};
 	}
 	return field;
 }
 
 /**
- * Quick edit for one post, or bulk edit for several. The browser only loads this
- * when someone opens it.
+ * Quick edit for one post, or bulk edit for several.
  *
  * @param props What `wp_admin_app_get_quick_edit()` returned.
  */
-export function QuickEdit( props: QuickEditData ) {
+export function QuickEdit(
+	props: QuickEditData & {
+		context?: {
+			onClose: () => void;
+			onHide: () => void;
+			save: (
+				ids: number[],
+				changes: Changes,
+				statusLabel?: string
+			) => Promise< QuickEditProblem | undefined >;
+		};
+	}
+) {
 	const { ids, form } = props;
 	const fields = useMemo(
 		() => props.fields.map( getField ),
 		[ props.fields ]
 	);
 	const isBulk = ids.length > 1;
-	const { onClose, onHide, save } = useContext( QuickEditContext );
+	const fallbackContext = useContext( QuickEditContext );
+	const { onClose, onHide, save } = props.context ?? fallbackContext;
 	const [ changes, setChanges ] = useState< Changes >( {} );
 	const [ problem, setProblem ] = useState< QuickEditProblem >();
 	const [ isSaving, setIsSaving ] = useState( false );
@@ -101,7 +108,16 @@ export function QuickEdit( props: QuickEditData ) {
 			.find( ( { id } ) => id === 'status' )
 			?.elements?.find( ( { value } ) => value === changes.status );
 		setIsSaving( true );
-		const newProblem = await save( ids, changes, status?.label );
+		const values = { ...changes };
+		for ( const { id, searchPath } of props.fields ) {
+			if ( searchPath && changes[ id ] ) {
+				values[ id ] = getTermChanges(
+					changes[ id ] as Term[],
+					props.item[ id ] as Term[]
+				);
+			}
+		}
+		const newProblem = await save( ids, values, status?.label );
 		if ( newProblem ) {
 			setProblem( newProblem );
 			setIsSaving( false );

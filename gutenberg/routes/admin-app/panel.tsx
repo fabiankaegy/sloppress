@@ -1,10 +1,10 @@
-import { Button as WCButton } from '@wordpress/components';
-import { Page } from '@wordpress/admin-ui';
 import { useLayoutEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { chevronLeft, closeSmall } from '@wordpress/icons';
 import { Text } from '@wordpress/ui';
 import type { ReactNode } from 'react';
+import { AdminPage } from './admin-page';
+import { FrameIconButton } from './icon-button';
 
 /**
  * How wide a panel is next to another one: the rest of the room, a list with a preview, a
@@ -26,6 +26,7 @@ const isHidden = ( element: Element | null ) =>
  *
  * @param props
  * @param props.title      The title, which is also the name of the panel.
+ * @param props.heading    What shows in place of the title, such as a menu with the title on its button.
  * @param props.hasHeader  Whether there is a header. One with a way back always shows without room for other panels.
  * @param props.badges     What is next to the title.
  * @param props.actions    Buttons at the end of the header.
@@ -39,6 +40,7 @@ const isHidden = ( element: Element | null ) =>
  */
 export function AdminPanel( {
 	title,
+	heading,
 	hasHeader = true,
 	badges,
 	actions,
@@ -51,6 +53,7 @@ export function AdminPanel( {
 	children,
 }: {
 	title: string;
+	heading?: ReactNode;
 	hasHeader?: boolean;
 	badges?: ReactNode;
 	actions?: ReactNode;
@@ -108,17 +111,15 @@ export function AdminPanel( {
 				.filter( Boolean )
 				.join( ' ' ) }
 		>
-			<Page
+			<AdminPage
 				className="admin-app__page"
 				ariaLabel={ title }
-				showSidebarToggle={ false }
 				breadcrumbs={
 					<>
-						<WCButton
+						<FrameIconButton
 							className="admin-app__panel-back"
 							icon={ chevronLeft }
 							label={ __( 'Back' ) }
-							size="compact"
 							onClick={ onClose }
 						/>
 						<Text
@@ -126,7 +127,7 @@ export function AdminPanel( {
 							render={ <h2 /> }
 							variant="heading-lg"
 						>
-							{ title }
+							{ heading || title }
 						</Text>
 					</>
 				}
@@ -135,11 +136,10 @@ export function AdminPanel( {
 					<>
 						{ actions }
 						{ canClose && (
-							<WCButton
+							<FrameIconButton
 								className="admin-app__panel-close"
 								icon={ closeSmall }
 								label={ __( 'Close' ) }
-								size="compact"
 								onClick={ onClose }
 							/>
 						) }
@@ -156,7 +156,7 @@ export function AdminPanel( {
 				{ footer && (
 					<div className="admin-app__panel-footer">{ footer }</div>
 				) }
-			</Page>
+			</AdminPage>
 		</div>
 	);
 }

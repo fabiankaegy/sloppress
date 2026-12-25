@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
-import { waitForReact } from '../utils/admin-app';
+import { openWithoutRequests, waitForApp } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -28,7 +28,7 @@ const compare = ( page ) =>
 
 const open = async ( page, id ) => {
 	await page.goto( `/wp-admin/revision.php?revision=${ id }` );
-	await waitForReact( page );
+	await waitForApp( page );
 };
 
 test.use( { extraHTTPHeaders: {} } );
@@ -83,15 +83,17 @@ test.describe( 'Revisions in the admin app', () => {
 		const { ids } = await createRevisions( 6 );
 		const last = ids.length - 1;
 
-		// The first HTML has the difference.
-		const html = await (
-			await page.request.get(
-				`/wp-admin/revision.php?revision=${ ids[ last ] }`
-			)
-		).text();
-		const app = html.slice( html.indexOf( 'id="wp-admin-app"' ) );
-		expect( app ).toMatch( /Text <ins>6<\/ins>/ );
-		expect( app ).toContain( 'long ago' );
+		// The page has the difference.
+		await openWithoutRequests(
+			page,
+			`/wp-admin/revision.php?revision=${ ids[ last ] }`,
+			async () => {
+				await expect(
+					getApp( page ).locator( 'ins', { hasText: /^6$/ } ).first()
+				).toBeVisible();
+				await expect( getApp( page ) ).toContainText( 'long ago' );
+			}
+		);
 
 		await open( page, ids[ last ] );
 		await expect( field( page, 'Content' ) ).toContainText( 'Text 5' );

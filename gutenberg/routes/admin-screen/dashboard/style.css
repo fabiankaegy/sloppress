@@ -68,7 +68,7 @@
 		min-width: 0;
 	}
 
-	.admin-app__board-side:not(:has(.admin-app__board-slot:not([hidden]))) > :first-child {
+	.admin-app__board-side:not(:has(.admin-app__board-slot:not([hidden]))) > .admin-app__board-list:first-child {
 		--empty-height: 160px;
 		--empty-margin: var(--gap);
 		--empty-outline: 1px dashed var(--wpds-color-stroke-surface-neutral);

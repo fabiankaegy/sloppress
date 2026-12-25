@@ -340,3 +340,15 @@
 .admin-app__form.privacy-settings-body td > strong {
 	font-weight: inherit;
 }
+
+.admin-app__section-fields input[type="file"]::file-selector-button {
+	min-height: 40px;
+	margin-inline-end: var(--wpds-dimension-gap-md);
+	padding: 0 var(--wpds-dimension-padding-lg);
+	border: 1px solid var(--wpds-color-stroke-interactive-neutral);
+	border-radius: var(--wpds-border-radius-sm);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: var(--wpds-cursor-control);
+}

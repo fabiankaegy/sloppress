@@ -1,11 +1,12 @@
-import { useLayoutEffect, useRef, useState } from '@wordpress/element';
-import { rememberServerHtml } from '@wordpress/routes-admin-app';
+import { useLayoutEffect, useRef } from '@wordpress/element';
+import { placePrinted, rememberServerHtml } from '@wordpress/routes-admin-app';
 
 /**
  * Markup of the classic screen, which scripts of WordPress and plugins work with.
  *
- * React only adds it. `useAdminNavigation()` shows other versions of it, because it
- * knows whether one replaces everything, or what the user and scripts changed stays.
+ * PHP has printed it in the page already, so its elements only move here. For a screen that opens later,
+ * this adds it once. `useAdminNavigation()` shows other versions of it, because it knows whether one
+ * replaces everything, or what the user and scripts changed stays.
  *
  * @param props
  * @param props.html      The markup.
@@ -14,7 +15,7 @@ import { rememberServerHtml } from '@wordpress/routes-admin-app';
  */
 export function ServerHtml( {
 	html,
-	name,
+	name = '',
 	className,
 }: {
 	html: string;
@@ -22,15 +23,19 @@ export function ServerHtml( {
 	className?: string;
 } ) {
 	const ref = useRef< HTMLDivElement >( null );
-	const [ firstHtml ] = useState( html );
-	useLayoutEffect( () => rememberServerHtml( ref.current! ), [] );
+	const htmlRef = useRef( html );
+	useLayoutEffect( () => {
+		const element = ref.current!;
+		if ( ! placePrinted( name, element ) ) {
+			element.innerHTML = htmlRef.current;
+		}
+		rememberServerHtml( element );
+	}, [ name ] );
 	return (
 		<div
 			ref={ ref }
 			className={ `admin-app__server-html ${ className ?? '' }`.trim() }
 			data-part={ name }
-			suppressHydrationWarning
-			dangerouslySetInnerHTML={ { __html: firstHtml } }
 		/>
 	);
 }

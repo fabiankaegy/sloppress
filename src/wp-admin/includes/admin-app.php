@@ -1,11 +1,11 @@
 <?php
 /**
- * Admin app: the lists of posts, pages and other post types, rendered with React on the server.
+ * Admin app: the page around its screens, and the lists of posts, pages and other post types.
  *
- * The list is the React app in `gutenberg/routes/admin-post-list/`. It has the URL
- * of the classic screen, runs the same main query, and renders inside the classic
- * admin. So the hooks of the screen and of the query work, as do the admin menu,
- * the toolbar and admin notices.
+ * WordPress prints the frame, the title, the notices, and what the screen shows as JSON. React draws
+ * the screen from that, in `gutenberg/routes/`. It has the URL of the classic screen, runs the same main
+ * query, and is inside the classic admin. So the hooks of the screen and of the query work, as do the
+ * admin menu, the toolbar and admin notices.
  *
  * @package WordPress
  * @subpackage Administration
@@ -35,7 +35,9 @@ function wp_is_admin_app_off() {
  */
 function wp_admin_app_has_post_records( $post_type ) {
 	$post_type_object = get_post_type_object( $post_type );
+	// The records of patterns and navigation menus are made for the site editor.
 	return $post_type_object
+		&& ( ! $post_type_object->_builtin || in_array( $post_type, array( 'post', 'page' ), true ) )
 		&& $post_type_object->get_rest_controller() instanceof WP_REST_Posts_Controller
 		&& current_user_can( $post_type_object->cap->edit_others_posts );
 }
@@ -43,8 +45,7 @@ function wp_admin_app_has_post_records( $post_type ) {
 /**
  * Determines whether the app can list the posts of a post type for the current user.
  *
- * That is the case for posts, pages, and every post type of a plugin with a screen in the
- * admin. The other post types of core have screens of their own, such as the media library.
+ * That is the case for every post type with a screen in the admin. Files have the media library.
  *
  * @param string $post_type The post type.
  * @return bool Whether the app can list the posts.
@@ -53,9 +54,8 @@ function wp_admin_app_supports_post_type( $post_type ) {
 	$post_type_object = get_post_type_object( $post_type );
 	return $post_type_object
 		&& $post_type_object->show_ui
-		&& ( ! $post_type_object->_builtin || in_array( $post_type, array( 'post', 'page' ), true ) )
-		&& current_user_can( $post_type_object->cap->edit_posts )
-		&& wp_supports_react_server();
+		&& 'attachment' !== $post_type
+		&& current_user_can( $post_type_object->cap->edit_posts );
 }
 
 /**
@@ -224,16 +224,64 @@ function wp_admin_app_get_row_sorting() {
  * Enqueues what every screen of the app needs.
  */
 function wp_admin_app_enqueue() {
-	if ( wp_style_is( 'react-wordpress-admin-app' ) ) {
+	if ( wp_style_is( 'wp-admin-app' ) ) {
 		return;
 	}
-	wp_enqueue_style( 'wp-components' );
-	// The app renders after the head, and the first paint needs its styles.
-	wp_enqueue_style( 'react-wordpress-admin-app' );
-	// The router. Otherwise, it only loads when someone opens the first link.
-	wp_enqueue_script_module( '@wordpress/interactivity-router' );
+	wp_enqueue_style( 'wp-admin-app' );
+	remove_action( 'admin_head', 'wp_prefetch_admin_assets' );
+	add_action( 'admin_footer', 'wp_admin_app_print_prefetch_script' );
+	// Before the toolbar, because someone can use the palette while the rest of the page is still on its way. And
+	// before the styles, because the browser would wait for them until it runs the script and reads on.
+	add_action( 'admin_print_styles', 'wp_print_command_palette_loader', 0 );
 	// Scripts of the admin expect that everything they listen to is gone on the next screen.
 	wp_add_inline_script( 'jquery-core', (string) file_get_contents( ABSPATH . 'wp-admin/js/admin-app-listeners' . wp_scripts_get_suffix() . '.js' ) );
+}
+
+/**
+ * Prints the script that loads the files of the editor ahead when the page is there. Before that, they would only
+ * slow down the app.
+ *
+ * @since 7.3.0
+ */
+function wp_admin_app_print_prefetch_script() {
+	ob_start();
+	wp_prefetch_admin_assets();
+	$html = ob_get_clean();
+	if ( $html ) {
+		wp_print_inline_script_tag(
+			sprintf(
+				"window.addEventListener( 'load', () => setTimeout( () => document.head.append( document.createRange().createContextualFragment( %s ) ), 1000 ) );",
+				wp_json_encode( $html, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
+			),
+			array( 'id' => 'wp-admin-app-prefetch' )
+		);
+	}
+}
+
+/**
+ * Enqueues the media library for a button that opens it. On a screen of the app, its scripts are in a template, and
+ * the script of the button runs them with `wpAdminAppListeners.run()` when someone gets close to it.
+ *
+ * When something else on the screen has asked for the library, it is in the page as always.
+ *
+ * @since 7.3.0
+ */
+function wp_admin_app_enqueue_media() {
+	if ( ! wp_style_is( 'wp-admin-app' ) || did_action( 'wp_enqueue_media' ) ) {
+		wp_enqueue_media();
+		return;
+	}
+	$scripts = wp_scripts();
+	$queue   = $scripts->queue;
+	wp_enqueue_media();
+	$waiting = array_diff( $scripts->queue, $queue );
+	wp_dequeue_script( $waiting );
+	$done = $scripts->done;
+	echo '<template class="wp-media-scripts">';
+	$scripts->do_items( $waiting );
+	echo '</template>';
+	// Another script on the screen can need some of them.
+	$scripts->done = $done;
 }
 
 /**
@@ -271,13 +319,17 @@ function wp_admin_app_post_list_init( $post_type ) {
 /**
  * Prepares a screen of the app that WordPress prints no classic version of.
  *
- * @param array  $props       The props of the app. See `gutenberg/routes/admin-screen/app.tsx`.
+ * @param array  $request     What the app shows. See wp_admin_app_get_data().
  * @param string $classic_url Optional. The URL of the classic screen. Default empty string.
  * @return Closure Prints the app up to its notices, once. Returns the rest, or an empty string when it fails. It also
  *                 runs before the notices.
  */
-function wp_admin_app_init( $props, $classic_url = '' ) {
+function wp_admin_app_init( $request, $classic_url = '' ) {
 	wp_admin_app_enqueue();
+	$page_style = wp_get_admin_app_pages()[ $request['page'] ?? '' ]['script'] ?? '';
+	if ( wp_style_is( $page_style, 'registered' ) ) {
+		wp_enqueue_style( $page_style );
+	}
 	add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
 
 	/*
@@ -285,13 +337,13 @@ function wp_admin_app_init( $props, $classic_url = '' ) {
 	 * the app is in there.
 	 */
 	$end  = null;
-	$open = static function () use ( $props, $classic_url, &$end ) {
+	$open = static function () use ( $request, $classic_url, &$end ) {
 		if ( null === $end ) {
 			try {
-				$end = wp_admin_app_open( $props, $classic_url );
+				$end = wp_admin_app_open( $request, $classic_url );
 			} catch ( Throwable $error ) {
 				// Most likely, the code of a plugin.
-				error_log( 'The admin app can not show ' . wp_json_encode( $props ) . ". $error" );
+				error_log( 'The admin app can not show ' . wp_json_encode( $request ) . ". $error" );
 				$end = '';
 			}
 		}
@@ -308,7 +360,7 @@ function wp_admin_app_init( $props, $classic_url = '' ) {
  * The class `wp-admin-app-page` is for styles that are needed before the app is in the page.
  */
 function wp_admin_app_print_start_script() {
-	wp_print_inline_script_tag( 'window.wpAdminAppPage = { bodyClass: document.body.className }; document.documentElement.classList.add( "wp-admin-app-page" );', array( 'id' => 'wp-admin-app-start' ) );
+	wp_print_inline_script_tag( 'window.wpAdminAppPage = { bodyClass: document.body.className, elements: new WeakMap(), pluginHtml: [] }; document.documentElement.classList.add( "wp-admin-app-page" );', array( 'id' => 'wp-admin-app-start' ) );
 }
 
 /**
@@ -436,7 +488,7 @@ function wp_admin_app_print_page_data() {
 	}
 	foreach ( $is_site ? wp_get_admin_app_pages() : array() as $slug => $page ) {
 		if ( current_user_can( $page['capability'] ) ) {
-			$screens[ "/{$page['parent']}?page=$slug" ] = array();
+			$screens[ isset( $page['file'] ) ? "/{$page['file']}" : "/{$page['parent']}?page=$slug" ] = array();
 		}
 	}
 	$data = array(
@@ -460,16 +512,15 @@ function wp_admin_app_print_page_data() {
 				document.getElementById( id ).children
 			).filter( ( element ) => ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, #screen-meta, #screen-meta-links, .clear, script, noscript, style, link' ) ).map( ( element ) => element.cloneNode( true ) );
 		}
-		page.styles = new Set( document.querySelectorAll( 'style, link[rel="stylesheet"]' ) );
 		page.parts = {};
-		page.elements = new WeakMap();
 		const copyElements = ( element ) => {
 			const copy = element.cloneNode( true );
 			const copies = copy.querySelectorAll( '*' );
 			element.querySelectorAll( '*' ).forEach( ( child, index ) => page.elements.set( child, copies[ index ] ) );
 			return copy;
 		};
-		document.querySelectorAll( '.admin-app__server-html' ).forEach( copyElements );
+		// Scripts can have moved what is in these parts, and put it back for the copy.
+		document.dispatchEvent( new Event( 'wp-admin-screen-change' ) );
 		page.pluginHtml = Array.from( document.querySelectorAll( '.admin-app__plugin-html' ), ( element ) => [ element, element.innerHTML ] );
 		for ( const id of [ 'adminmenu', 'wpadminbar', 'screen-meta', 'screen-meta-links' ] ) {
 			const element = document.getElementById( id );
@@ -477,6 +528,7 @@ function wp_admin_app_print_page_data() {
 				page.parts[ id ] = copyElements( element );
 			}
 		}
+		document.dispatchEvent( new Event( 'wp-admin-screen-shown' ) );
 		// The place for scripts of plugins is above the content. What they put at its end belongs below that.
 		page.endObserver = new MutationObserver( ( records ) => {
 			for ( const { target, addedNodes } of records ) {
@@ -497,39 +549,59 @@ function wp_admin_app_print_page_data() {
 }
 
 /**
- * Renders the app, and prints it up to its notices.
+ * Prints the app up to its notices.
  *
- * @param array  $props       The props of the app. See `gutenberg/routes/admin-screen/app.tsx`.
- * @param string $classic_url The URL that browsers without JavaScript open, or an empty string for a screen that works without it.
+ * React draws the screen as soon as the browser gets to the end of it, before the scripts of plugins. It finds
+ * everything in the page: the data as JSON, and the notices and the markup of the classic screen in an element, from
+ * where the app moves them to their place. So their scripts run, and nothing is there twice.
+ *
+ * @param array  $request     What the app shows. See wp_admin_app_get_data().
+ * @param string $classic_url The URL that browsers without JavaScript open, or an empty string for a screen that has no classic version.
  * @param string $kind        Optional. How the app shows the screen: a 'list', a 'form' in sections, or a 'page' with the
  *                            markup of the classic screen. Default 'list'.
- * @param bool   $has_html    Optional. Whether there is markup of the classic screen in it. Default false.
  * @return string The rest of the app, from the end of the element for the notices. Empty for a list that a plugin sorts
  *                by dragging, before it prints anything.
  */
-function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = false ) {
+function wp_admin_app_open( $request, $classic_url, $kind = 'list' ) {
 	$styles = wp_styles()->queue;
-	$html   = wp_render_react_app( 'wordpress/admin-app', $props );
-	if ( isset( $props['postType'] ) && '' !== wp_admin_app_get_row_sorting() ) {
+	$data   = wp_admin_app_get_data( $request );
+	if ( isset( $request['postType'] ) && '' !== wp_admin_app_get_row_sorting() ) {
 		return '';
 	}
 
-	add_action( 'admin_print_footer_scripts', 'wp_admin_app_print_page_data', PHP_INT_MIN );
-	add_action( 'admin_print_footer_scripts', array( 'WordPress\React\Page', 'print_footer' ), 5 );
-
-	$notices = 'id="wp-admin-app-notices"';
-	if ( ! str_contains( $html, $notices ) ) {
-		// The app is open already, and only asked for the data of another screen.
-		$html = "<div $notices></div>$html";
+	// The markup is not in the JSON, because the page has it already.
+	$markup = '';
+	foreach ( array( '' => $data['screen']['html'] ?? '' ) + (array) ( $data['screen']['parts'] ?? array() ) as $name => $html ) {
+		if ( '' !== $html ) {
+			$markup .= sprintf( '<div data-part="%s">%s</div>', esc_attr( $name ), $html );
+		}
 	}
+	unset( $data['screen']['html'], $data['screen']['parts'] );
+	$json = wp_json_encode( $data, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR );
 	if ( $classic_url ) {
 		// Only for this request. The user has not chosen the classic screen.
 		$classic_url = add_query_arg( 'admin_app', 'off', remove_query_arg( array( 'posts_list', 'admin_screen' ), $classic_url ) );
-		printf( '<noscript><meta http-equiv="refresh" content="0;url=%s"></noscript>', esc_url( $classic_url ) );
 	}
-	// The first paint needs the styles of the components, which are only known now.
+	$rest = "</div>$markup</div>" . wp_get_inline_script_tag(
+		$json,
+		array(
+			'type' => 'application/json',
+			'id'   => 'wp-admin-app-data',
+		)
+	) . wp_admin_app_get_scripts( $classic_url, $data ) . '</div>';
+
+	add_action( 'admin_print_footer_scripts', 'wp_admin_app_print_page_data', PHP_INT_MIN );
+	if ( $classic_url ) {
+		printf( '<noscript><meta http-equiv="refresh" content="0;url=%s"></noscript>', esc_url( $classic_url ) );
+	} else {
+		$message = isset( $request['error'] ) ? '<h1>' . esc_html( $request['error']['title'] ) . '</h1>' . $request['error']['html'] : '<p>' . esc_html__( 'This screen needs JavaScript.' ) . '</p>';
+		echo "<noscript><div class=\"wrap\">$message</div></noscript>"; // phpcs:ignore WordPress.Security.EscapeOutput -- wp_admin_app_read_error() sanitizes the message.
+	}
+	// Those that plugins only enqueue for a part of the screen.
 	wp_styles()->do_items( array_diff( wp_styles()->queue, $styles ) );
-	$position = strpos( $html, '>', strpos( $html, $notices ) ) + 1;
+	// For the styles of what is around the app.
+	wp_print_inline_script_tag( "document.body.classList.add( 'has-admin-app' );", array( 'id' => 'wp-admin-app-open' ) );
+	wp_print_command_palette_loader();
 	/*
 	 * Scripts of plugins look for this element, and add their own next to it or in it. The one of a classic screen
 	 * has the content, which React has here. So this is outside of what React knows. Nothing else has this class,
@@ -537,8 +609,201 @@ function wp_admin_app_open( $props, $classic_url, $kind = 'list', $has_html = fa
 	 */
 	echo '<div class="wrap" id="wp-admin-app-place"><i hidden></i></div>';
 	wp_admin_app_print_layout_script();
-	echo '<div id="wp-admin-app" data-kind="', esc_attr( $kind ), $has_html ? '" data-has-html>' : '">', substr( $html, 0, $position ); // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
-	return substr( $html, $position ) . '</div>';
+	printf(
+		'<div id="wp-admin-app" data-kind="%s"%s><div id="wp-admin-app-root"></div><div id="wp-admin-app-printed" hidden><div id="wp-admin-app-notices">',
+		esc_attr( $kind ),
+		$markup ? ' data-has-html' : ''
+	);
+	return $rest;
+}
+
+/**
+ * Returns what the app shows, for its components.
+ *
+ * @global array $wp_admin_app_result The result of the function that the request asked for, as `result`.
+ *
+ * @param array $request {
+ *     What to show. One of these.
+ *
+ *     @type string $postType The post type, for the list of its posts.
+ *     @type string $page     The slug of a screen that only exists in the app.
+ *     @type array  $error    An error, in place of a screen. See wp_admin_app_read_error().
+ *     @type string $screen   The name of the file, such as `users.php`, for what it printed.
+ * }
+ * @return array The data. See `AppData` in `gutenberg/routes/admin-app/router.ts`.
+ */
+function wp_admin_app_get_data( $request ) {
+	$data = array( 'nonce' => wp_create_nonce( 'admin-app' ) ) + ( $GLOBALS['wp_admin_app_result'] ?? array() );
+	if ( isset( $request['error'] ) ) {
+		return $data + array(
+			'screen' => array( 'title' => $request['error']['title'] ) + wp_admin_app_get_screen(),
+			'error'  => $request['error'] + array( 'homeUrl' => self_admin_url() ),
+		);
+	}
+	if ( isset( $request['postType'] ) ) {
+		$screen = wp_admin_app_get_post_list_screen( $request['postType'] );
+		return $data + array(
+			'screen' => $screen,
+			'posts'  => wp_admin_app_get_post_list( $screen ),
+		);
+	}
+	if ( isset( $request['page'] ) ) {
+		return $data + array(
+			'screen' => wp_admin_app_get_page_data( $request['page'] ),
+			'page'   => $request['page'],
+		);
+	}
+	return $data + array( 'screen' => $GLOBALS['wp_admin_app_screen']->get_data() );
+}
+
+/**
+ * Picks the split screen script handle needed for the initial screen, if any.
+ * ContentScreen (such as General Settings) and ErrorScreen live inside the small `wp-admin-app` shell.
+ *
+ * @since 7.3.0
+ *
+ * @param array $data Screen data from wp_admin_app_get_data().
+ * @return string The script handle, or an empty string for ContentScreen and ErrorScreen.
+ */
+function wp_admin_app_get_screen_handle( $data ) {
+	if ( ! empty( $data['error'] ) ) {
+		return '';
+	}
+	if ( ! empty( $data['posts'] ) ) {
+		return 'wp-admin-app-posts';
+	}
+	$screen      = $data['screen'] ?? array();
+	$page_script = wp_get_admin_app_pages()[ $data['page'] ?? '' ]['script'] ?? '';
+	if ( $page_script ) {
+		return $page_script;
+	}
+	if (
+		! empty( $data['page'] ) ||
+		! empty( $screen['dashboard'] ) ||
+		! empty( $screen['request'] ) ||
+		! empty( $screen['options'] ) ||
+		! empty( $screen['directory'] ) ||
+		! empty( $screen['themes'] ) ||
+		! empty( $screen['tool'] ) ||
+		! empty( $screen['media'] )
+	) {
+		return 'wp-admin-app-more';
+	}
+	if ( ! empty( $screen['list'] ) ) {
+		return 'wp-admin-app-list';
+	}
+	return '';
+}
+
+/**
+ * Resolves the ordered list of scripts (plus inline before/after code) still needed
+ * to dynamically load a split admin-app bundle after the initial screen has printed.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Scripts $scripts The WordPress scripts registry after the initial do_items().
+ * @param string     $handle  The target split bundle handle.
+ * @param true[]     $known   Optional. The scripts that another bundle describes already, by handle. The new ones are
+ *                            added. The translations of a script are in its description, so it is only there once.
+ * @return array<int, array<string, string>|string> Ordered script descriptors. Only the handle for a known script.
+ */
+function wp_admin_app_resolve_bundle_entries( $scripts, $handle, &$known = array() ) {
+	if ( ! isset( $scripts->registered[ $handle ] ) ) {
+		return array();
+	}
+	$clone        = clone $scripts;
+	$clone->to_do = array();
+	$clone->all_deps( array( $handle ) );
+
+	$entries = array();
+	foreach ( $clone->to_do as $dep ) {
+		if ( in_array( $dep, $scripts->done, true ) || ! isset( $scripts->registered[ $dep ] ) ) {
+			continue;
+		}
+		$obj = $scripts->registered[ $dep ];
+		$src = $obj->src;
+		if ( ! $src ) {
+			continue;
+		}
+		if ( isset( $known[ $dep ] ) ) {
+			$entries[] = $dep;
+			continue;
+		}
+		$known[ $dep ] = true;
+		if ( ! preg_match( '|^(https?:)?//|', $src ) && ! ( $scripts->content_url && str_starts_with( $src, $scripts->content_url ) ) ) {
+			$src = $scripts->base_url . $src;
+		}
+		$ver = null === $obj->ver ? '' : ( $obj->ver ? $obj->ver : $scripts->default_version );
+		if ( $ver ) {
+			$src = add_query_arg( 'ver', $ver, $src );
+		}
+		$before_parts = array_filter(
+			array(
+				$scripts->get_data( $dep, 'data' ),
+				$scripts->print_translations( $dep, false ),
+				$scripts->get_inline_script_data( $dep, 'before' ),
+			)
+		);
+		$after        = $scripts->get_inline_script_data( $dep, 'after' );
+		$entry        = array(
+			'id'  => $dep,
+			'src' => $src,
+		);
+		if ( $before_parts ) {
+			$entry['before'] = implode( "\n", $before_parts );
+		}
+		if ( $after ) {
+			$entry['after'] = $after;
+		}
+		$entries[] = $entry;
+	}
+	return $entries;
+}
+
+/**
+ * Returns the script of the app, with everything that it needs. It is not in the footer, so that the screen does not wait
+ * for the scripts of plugins.
+ *
+ * @param string $classic_url The URL that opens when they do not load, or an empty string.
+ * @param array  $data        Optional. Screen data used to pick the initial split screen bundle.
+ * @return string The HTML.
+ */
+function wp_admin_app_get_scripts( $classic_url, $data = array() ) {
+	$scripts = wp_scripts();
+	// The page has started, so one file for all of them would come too late.
+	$do_concat          = $scripts->do_concat;
+	$scripts->do_concat = false;
+	ob_start();
+	$screen_handle = wp_admin_app_get_screen_handle( $data );
+	$handles       = $screen_handle && isset( $scripts->registered[ $screen_handle ] )
+		? array( 'wp-admin-app', $screen_handle )
+		: 'wp-admin-app';
+	$scripts->do_items( $handles );
+	$scripts->do_concat = $do_concat;
+
+	$known      = array();
+	$bundle_map = array(
+		'posts'          => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-posts', $known ),
+		'list'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-list', $known ),
+		'overlays'       => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-overlays', $known ),
+		'quick-edit'     => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-quick-edit', $known ),
+		'plugin-details' => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-plugin-details', $known ),
+		'more'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-more', $known ),
+	);
+	foreach ( wp_get_admin_app_pages() as $slug => $page ) {
+		if ( isset( $page['script'] ) ) {
+			$bundle_map[ "page-$slug" ] = wp_admin_app_resolve_bundle_entries( $scripts, $page['script'], $known );
+		}
+	}
+	wp_print_inline_script_tag(
+		'window.wpAdminAppBundles = ' . wp_json_encode( $bundle_map, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ';',
+		array( 'id' => 'wp-admin-app-bundles' )
+	);
+	wp_print_inline_script_tag( 'window.wp?.adminApp?.start?.();', array( 'id' => 'wp-admin-app-boot' ) );
+	if ( $classic_url ) {
+		wp_print_inline_script_tag( 'document.querySelector( "#wp-admin-app-root > *" ) || location.replace( ' . wp_json_encode( $classic_url, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ' );' );
+	}
+	return ob_get_clean();
 }
 
 /**
@@ -594,7 +859,6 @@ function wp_admin_app_get_screen() {
  */
 function wp_admin_app_get_post_list_screen( $post_type ) {
 	$type = get_post_type_object( $post_type );
-	// A server function can render the list again, without the checks of the screen.
 	if ( ! $type || ! current_user_can( $type->cap->edit_posts ) || ! current_user_can( $type->cap->edit_others_posts ) ) {
 		throw new RuntimeException( 'The user is not allowed to see this list.' );
 	}
@@ -602,15 +866,18 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 	$table       = wp_admin_app_get_posts_list_table();
 	$is_large    = array_sum( (array) wp_count_posts( $post_type ) ) > 100000;
 	$config      = wp_get_entity_view_config( 'postType', $post_type );
-	$preferences = get_user_meta( get_current_user_id(), $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences', true );
 	$removed     = $table->get_removed_views();
+	$use         = _wp_get_requested_use();
+
+	// Asking for the authors takes a request, so a few come with the page.
+	$authors = wp_is_large_user_count() ? array() : wp_admin_app_get_authors( $post_type, 51 );
 
 	$modules = wp_admin_app_get_plugin_modules( $post_type );
 	$fields  = array();
 	foreach ( wp_get_registered_entity_fields( 'postType', $post_type ) as $field ) {
 		$fields[] = array_merge(
 			array_intersect_key( $field, array_flip( array( 'id', 'label', 'type', 'elements', 'enableHiding', 'enableSorting', 'enableGlobalSearch', 'filterBy' ) ) ),
-			'author' === $field['id'] ? array( 'hasElements' => true ) : array(),
+			'author' === $field['id'] ? ( $authors && count( $authors ) <= 50 ? array( 'elements' => $authors ) : array( 'hasElements' => true ) ) : array(),
 			// The most common filters are always there.
 			in_array( $field['id'], array( 'author', 'status' ), true ) && ! empty( $field['filterBy'] ) ? array( 'filterBy' => array( 'isPrimary' => true ) + $field['filterBy'] ) : array(),
 			isset( $modules['fields'][ $field['id'] ] ) || 'core' !== $field['origin']['registeredBy'] ? array( 'registered' => $modules['fields'][ $field['id'] ] ?? array() ) : array()
@@ -638,16 +905,16 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		}
 		$id        = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
 		$columns[] = $id;
-		// The filter lists all terms, which is too much for a taxonomy with many.
-		$can_filter = (int) wp_count_terms( array( 'taxonomy' => $taxonomy->name ) ) <= 250;
-		$fields[]   = array(
+		// The filter lists all terms. For a taxonomy with many, it searches them.
+		$has_list = (int) wp_count_terms( array( 'taxonomy' => $taxonomy->name ) ) <= 250;
+		$fields[] = array(
 			'id'            => $id,
 			'label'         => $taxonomy->labels->name,
 			'type'          => 'array',
 			'enableSorting' => false,
-			'filterBy'      => $can_filter ? array( 'operators' => array( 'isAny', 'isAll', 'isNone' ) ) : false,
-			'hasElements'   => $can_filter,
-		);
+			'filterBy'      => $has_list || $taxonomy->show_in_rest ? array( 'operators' => array( 'isAny', 'isAll', 'isNone' ) ) : false,
+			'hasElements'   => $has_list,
+		) + ( ! $has_list && $taxonomy->show_in_rest ? array( 'searchPath' => rest_get_route_for_taxonomy_items( $taxonomy->name ) ) : array() );
 	}
 
 	$extra_columns = $table->get_extra_columns();
@@ -669,49 +936,80 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		}
 	}
 
+	$columns = array(
+		'shown'  => array_merge( $columns, wp_list_pluck( wp_list_filter( $extra_columns, array( 'isHidden' => false ) ), 'id' ) ),
+		'plugin' => wp_list_pluck( $extra_columns, 'id' ),
+	);
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
+	$search = array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view', 'post', 'uses' ) ) ) ), 'is_string' );
+	$views  = array_filter( wp_admin_app_count_view_list( $post_type, $config['view_list'] ), static fn( $view ) => ! in_array( $view['slug'], $removed, true ) );
+	$views  = array_map( static fn( $view ) => $view + array( 'url' => wp_admin_app_get_view_url( $view, $views, $post_type ) ), array_values( $views ) );
+	$active = wp_admin_app_get_active_view( $search, $views );
+	$tab    = current( wp_list_filter( $views, array( 'slug' => $active ) ) );
+
 	return wp_admin_app_get_screen() + array(
 		'title'          => $type->labels->name,
 		'primaryAction'  => current_user_can( $type->cap->create_posts ) ? array(
 			'label' => $type->labels->add_new_item,
 			'url'   => admin_url( 'post' === $post_type ? 'post-new.php' : "post-new.php?post_type=$post_type" ),
 		) : null,
+		'description'    => $use ? array(
+			/* translators: %s: Name of a pattern, a template part, or an image. */
+			'text' => sprintf( __( 'Only what uses “%s”.' ), $use['label'] ),
+			'link' => array(
+				'text'     => __( 'Show all' ),
+				'url'      => wp_admin_app_post_list_url( $post_type ),
+				'isScreen' => true,
+			),
+		) : null,
 		'classicUrl'     => wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ),
 		'classicLabel'   => __( 'Switch to the classic list' ),
 		'classicInfo'    => has_action( 'restrict_manage_posts' ) ? __( 'Has the filters that your plugins add.' ) : null,
 		'postType'       => $post_type,
-		'hasPreview'     => is_post_type_viewable( $type ),
-		'nonce'          => wp_create_nonce( "admin-app-posts-$post_type" ),
-		'userId'         => get_current_user_id(),
 		'labels'         => array(
 			'views'    => $type->labels->filter_items_list,
 			'notFound' => $type->labels->not_found,
 			'search'   => $type->labels->search_items,
 		),
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
-		'search'         => (object) array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view', 'post' ) ) ) ), 'is_string' ),
-		'defaultView'    => $config['default_view'],
-		'defaultLayouts' => $config['default_layouts'],
-		'viewList'       => array_values(
-			array_filter(
-				wp_admin_app_count_view_list( $post_type, $config['view_list'] ),
-				static function ( $view ) use ( $removed ) {
-					return ! in_array( $view['slug'], $removed, true );
-				}
-			)
-		),
-		'persistedView'  => $preferences['core/views'][ "dataviews-postType-$post_type-admin" ] ?? null,
+		'search'         => (object) $search,
+		'viewList'       => $views,
+		'activeView'     => $active,
+		'layers'         => wp_admin_app_get_view_layers( $post_type, $config, $columns, $tab ? $tab : null, wp_admin_app_get_post_list_preferences( $post_type ) ),
 		'fields'         => $shown_fields,
-		'columns'        => array_merge(
-			$columns,
-			wp_list_pluck( wp_list_filter( $extra_columns, array( 'isHidden' => false ) ), 'id' )
-		),
-		'pluginColumns'  => wp_list_pluck( $extra_columns, 'id' ),
+		'pluginColumns'  => $columns['plugin'],
 		'pluginViews'    => $table->get_extra_views(),
 		'actions'        => wp_admin_app_get_post_actions( $post_type, $table ),
 		'pluginActions'  => wp_admin_app_get_plugin_actions( $post_type, $modules['actions'] ),
 		'bulkActions'    => $table->get_extra_bulk_actions(),
 		'bulkUrl'        => add_query_arg( '_wpnonce', wp_create_nonce( 'bulk-posts' ), wp_admin_app_post_list_url( $post_type ) ),
 	);
+}
+
+/**
+ * Returns the posts of the current view of a list.
+ *
+ * @param array $screen The data of the screen. See wp_admin_app_get_post_list_screen().
+ * @return array The `view`, whether the best matches of the search come first in it, as `isByRelevance`, and what
+ *               wp_admin_app_get_posts() returns.
+ */
+function wp_admin_app_get_post_list( $screen ) {
+	$view         = wp_admin_app_resolve_view( $screen['layers'], (array) $screen['search'] );
+	$is_relevance = wp_admin_app_is_sorted_by_relevance( $view, $screen['layers']['defaultView'] );
+	return array(
+		'view'          => $view,
+		'isByRelevance' => $is_relevance,
+	) + wp_admin_app_get_posts( $screen['postType'], $view, $is_relevance );
+}
+
+/**
+ * Returns how the current user changed the view of the posts list.
+ *
+ * @param string $post_type The post type.
+ * @return array|null The parts of the view that are different, or null for none.
+ */
+function wp_admin_app_get_post_list_preferences( $post_type ) {
+	$preferences = get_user_meta( get_current_user_id(), $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences', true );
+	return $preferences['core/views'][ "dataviews-postType-$post_type-admin" ] ?? null;
 }
 
 /**
@@ -834,9 +1132,10 @@ function wp_admin_app_get_plugin_actions( $post_type, $modules ) {
  * @param string $post_type The post type of the screen.
  */
 function wp_admin_app_enqueue_plugin_modules( $post_type ) {
-	$ids = array();
-	foreach ( get_post_types( array( 'show_ui' => true ) ) as $name ) {
-		if ( wp_is_admin_app_post_type( $name ) && wp_admin_app_has_post_records( $name ) ) {
+	$ids       = array();
+	$templates = array( 'wp_template', 'wp_template_part' );
+	foreach ( array_merge( get_post_types( array( 'show_ui' => true ) ), $templates ) as $name ) {
+		if ( in_array( $name, $templates, true ) || ( wp_is_admin_app_post_type( $name ) && wp_admin_app_has_post_records( $name ) ) ) {
 			$modules = wp_admin_app_get_plugin_modules( $name );
 			$modules = array_unique( array_merge( array(), ...array_values( $modules['fields'] ), ...array_values( $modules['actions'] ) ) );
 			$ids     = array_merge( $ids, $modules );
@@ -920,7 +1219,7 @@ function wp_admin_app_get_posts( $post_type, $view, $is_relevance ) {
 	};
 	add_filter( "edit_{$post_type}_per_page", $set_per_page, PHP_INT_MIN );
 	add_filter( 'request', $set_query, PHP_INT_MIN );
-	// The screen has its headers. The answer to a server function has another content type.
+	// The screen has its headers. This runs after they are sent.
 	add_filter( 'wp_headers', '__return_empty_array', PHP_INT_MAX );
 	$table->prepare_items();
 	remove_filter( 'wp_headers', '__return_empty_array', PHP_INT_MAX );
@@ -939,7 +1238,35 @@ function wp_admin_app_get_posts( $post_type, $view, $is_relevance ) {
 		'items'      => wp_admin_app_get_post_rows( $wp_query->posts, $table, $view, $levels ),
 		'totalItems' => (int) $table->get_pagination_arg( 'total_items' ),
 		'totalPages' => (int) $table->get_pagination_arg( 'total_pages' ),
+		'termNames'  => (object) wp_admin_app_get_filter_term_names( $post_type, $view ),
 	);
+}
+
+/**
+ * Returns the names of the terms that a view filters by. A filter that searches the terms does not know them.
+ *
+ * @param string $post_type The post type.
+ * @param array  $view      The view.
+ * @return string[] The names, by the ID of the term.
+ */
+function wp_admin_app_get_filter_term_names( $post_type, $view ) {
+	$ids = array();
+	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
+		foreach ( wp_list_filter( $view['filters'] ?? array(), array( 'field' => $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name ) ) as $filter ) {
+			$ids = array_merge( $ids, wp_parse_id_list( $filter['value'] ?? array() ) );
+		}
+	}
+	if ( ! $ids ) {
+		return array();
+	}
+	$names = get_terms(
+		array(
+			'include'    => $ids,
+			'hide_empty' => false,
+			'fields'     => 'id=>name',
+		)
+	);
+	return array_map( static fn( $name ) => html_entity_decode( $name, ENT_QUOTES, 'UTF-8' ), $names );
 }
 
 /**
@@ -1177,37 +1504,29 @@ function wp_admin_app_get_available_post_actions( $post, $revisions = 0 ) {
 }
 
 /**
- * Returns why someone can not call the server functions of the posts list.
- *
- * Anyone can call a server function with any arguments, so each one checks this.
- *
- * @param string $post_type The post type.
- * @param string $nonce     The nonce of the screen.
- * @return string|null The message, or null when nothing is wrong.
+ * Registers the functions of the posts list. See `gutenberg/routes/admin-post-list/functions.ts`.
  */
-function wp_admin_app_get_post_list_problem( $post_type, $nonce ) {
-	$type = is_string( $post_type ) ? get_post_type_object( $post_type ) : null;
-	if ( ! $type || ! current_user_can( $type->cap->edit_posts ) ) {
-		return __( 'Sorry, you are not allowed to do that.' );
-	}
-	if ( ! is_string( $nonce ) || ! wp_verify_nonce( $nonce, "admin-app-posts-$post_type" ) ) {
-		// The answer has the current version of the list.
-		return __( 'This page was out of date. Try again.' );
-	}
-	return null;
-}
-
-/**
- * Checks a call of a server function of the posts list that can not say what is wrong.
- *
- * @param string $post_type The post type.
- * @param string $nonce     The nonce of the screen.
- * @throws RuntimeException When the user can not do this.
- */
-function wp_admin_app_check_post_list_request( $post_type, $nonce ) {
-	$problem = wp_admin_app_get_post_list_problem( $post_type, $nonce );
-	if ( $problem ) {
-		throw new RuntimeException( $problem );
+function wp_admin_app_register_post_functions() {
+	$functions = array(
+		'run-action'         => 'wp_admin_app_run_post_action',
+		'save-view'          => 'wp_admin_app_save_post_list_view',
+		'get-field-elements' => 'wp_admin_app_get_field_elements',
+		'get-quick-edit'     => 'wp_admin_app_get_quick_edit',
+		'save-quick-edit'    => 'wp_admin_app_save_quick_edit',
+	);
+	foreach ( $functions as $name => $callback ) {
+		wp_register_admin_app_function(
+			"posts/$name",
+			array(
+				'callback'            => $callback,
+				// Those that change posts also check each of them.
+				'permission_callback' => static function ( $post_type ) {
+					$type = is_string( $post_type ) ? get_post_type_object( $post_type ) : null;
+					return $type && current_user_can( $type->cap->edit_posts );
+				},
+				'is_readonly'         => str_starts_with( $name, 'get-' ),
+			)
+		);
 	}
 }
 
@@ -1215,21 +1534,12 @@ function wp_admin_app_check_post_list_request( $post_type, $nonce ) {
  * Runs an action of core on posts.
  *
  * @param string $post_type The post type.
- * @param string $nonce     The nonce of the screen.
  * @param string $action    The ID of the action.
  * @param int[]  $ids       The IDs of the posts.
  * @param mixed  $value     The new title, or the new order.
  * @return array The number of posts that were `done`, and the messages in `errors`.
  */
-function wp_admin_app_run_post_action( $post_type, $nonce, $action, $ids, $value = null ) {
-	$problem = wp_admin_app_get_post_list_problem( $post_type, $nonce );
-	if ( $problem ) {
-		return array(
-			'done'   => 0,
-			'errors' => array( $problem ),
-		);
-	}
-
+function wp_admin_app_run_post_action( $post_type, $action, $ids, $value = null ) {
 	$done   = 0;
 	$errors = array();
 	foreach ( wp_parse_id_list( $ids ) as $id ) {
@@ -1298,13 +1608,10 @@ function wp_admin_app_set_site_page( $option, $id ) {
  * Saves how the current user changed the view of the posts list.
  *
  * @param string     $post_type The post type.
- * @param string     $nonce     The nonce of the screen.
  * @param array|null $changes   The parts of the view that are different from the
  *                              default, or null for none.
  */
-function wp_admin_app_save_post_list_view( $post_type, $nonce, $changes ) {
-	wp_admin_app_check_post_list_request( $post_type, $nonce );
-
+function wp_admin_app_save_post_list_view( $post_type, $changes ) {
 	$key         = $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences';
 	$preferences = get_user_meta( get_current_user_id(), $key, true );
 	$preferences = is_array( $preferences ) ? $preferences : array();
@@ -1326,13 +1633,10 @@ function wp_admin_app_save_post_list_view( $post_type, $nonce, $changes ) {
  * Returns the values that the list can filter a field by.
  *
  * @param string $post_type The post type.
- * @param string $nonce     The nonce of the screen.
  * @param string $field     The ID of the field.
  * @return array[] The `value` and `label` of each.
  */
-function wp_admin_app_get_field_elements( $post_type, $nonce, $field ) {
-	wp_admin_app_check_post_list_request( $post_type, $nonce );
-
+function wp_admin_app_get_field_elements( $post_type, $field ) {
 	if ( 'author' === $field ) {
 		return wp_admin_app_get_authors( $post_type );
 	}
@@ -1348,14 +1652,16 @@ function wp_admin_app_get_field_elements( $post_type, $nonce, $field ) {
  * Returns the users who can be the author of a post.
  *
  * @param string $post_type The post type.
+ * @param int    $number    Optional. How many at most. Default -1, for all.
  * @return array[] The `value` and `label` of each.
  */
-function wp_admin_app_get_authors( $post_type ) {
+function wp_admin_app_get_authors( $post_type, $number = -1 ) {
 	$users = get_users(
 		array(
 			'capability' => array( get_post_type_object( $post_type )->cap->edit_posts ),
 			'fields'     => array( 'ID', 'display_name' ),
 			'orderby'    => 'display_name',
+			'number'     => $number,
 		)
 	);
 	return array_map(

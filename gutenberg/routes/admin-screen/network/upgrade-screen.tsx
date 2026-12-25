@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -12,12 +10,6 @@ import { Progress } from '@wordpress/ui';
 import { PluginSections, Section } from '../tools/section';
 import type { ToolProps } from '../tools/types';
 import type { NetworkUpgrade } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../content.css';
-import '../tools/style.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const FIRST_STEP = 'upgrade.php?action=upgrade';
 

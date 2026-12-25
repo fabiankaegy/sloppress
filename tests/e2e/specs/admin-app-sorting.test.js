@@ -8,7 +8,7 @@ import { readFile } from 'node:fs/promises';
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
-import { waitForReact } from '../utils/admin-app';
+import { waitForApp } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -53,7 +53,7 @@ test.describe( 'Lists that a plugin sorts in the admin app', () => {
 		);
 		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=acme_shelf' );
 		await expectOrder( page, [ 'Tea', 'Green', 'Black', 'Teaware', 'Other' ] );
-		await waitForReact( page );
+		await waitForApp( page );
 	} );
 
 	test.afterEach( () => {

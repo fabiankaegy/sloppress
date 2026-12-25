@@ -5,6 +5,15 @@
 		.root {
 			--_checkbox-input-size: var(--wp-ui-checkbox-input-size, var(--wpds-dimension-size-2xs));
 
+			/*
+			 * The hidden input of Base UI is "fixed" when the checkbox has no name. Browsers keep a
+			 * layer for each of them, so that a list with hundreds of checkboxes scrolls slowly.
+			 */
+			& + input[aria-hidden="true"] {
+				position: absolute !important;
+				inset: auto !important;
+			}
+
 			position: relative;
 			display: inline-block;
 			flex-shrink: 0;

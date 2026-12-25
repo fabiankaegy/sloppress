@@ -87,7 +87,6 @@ add_filter( 'wp_refresh_nonces', 'wp_refresh_heartbeat_nonces' );
 
 add_filter( 'heartbeat_settings', 'wp_heartbeat_set_suspension' );
 
-add_filter( 'use_block_editor_for_post_type', '_disable_block_editor_for_navigation_post_type', 10, 2 );
 add_action( 'edit_form_after_title', '_disable_content_editor_for_navigation_post_type' );
 add_action( 'edit_form_after_editor', '_enable_content_editor_for_navigation_post_type' );
 
@@ -174,3 +173,8 @@ add_filter( 'list_pages', '_wp_privacy_settings_filter_draft_page_titles', 10, 2
 add_action( 'admin_print_styles', '_wp_limit_admin_font_faces', 49 );
 add_action( 'admin_print_styles', 'wp_print_font_faces', 50 );
 add_action( 'admin_print_styles', 'wp_print_font_faces_from_style_variations', 50 );
+
+// Errors have the frame of the admin app.
+add_filter( 'wp_die_handler', 'wp_admin_app_filter_die_handler', PHP_INT_MAX );
+add_action( 'admin_init', 'wp_admin_app_register_post_functions' );
+add_action( 'current_screen', 'wp_admin_app_prepare_function' );

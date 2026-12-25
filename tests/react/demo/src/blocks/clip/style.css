@@ -1,4 +1,0 @@
-.wp-block-react-demo-clip > :is(video, audio) {
-	display: block;
-	width: 100%;
-}

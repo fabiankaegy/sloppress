@@ -1,5 +1,4 @@
-'use client';
-
+import { useEvent } from '@wordpress/compose';
 import {
 	DataViews,
 	type Action,
@@ -11,6 +10,7 @@ import {
 } from '@wordpress/dataviews';
 import {
 	createContext,
+	useCallback,
 	useContext,
 	useLayoutEffect,
 	useMemo,
@@ -30,7 +30,7 @@ import {
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
 import { Badge, Icon, Switch } from '@wordpress/ui';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, MouseEvent, ReactNode } from 'react';
 import {
 	getBulkRequest,
 	runListAction,
@@ -38,6 +38,7 @@ import {
 	type ChangedList,
 } from './list-actions';
 import { ConfirmDialog } from './confirm-dialog';
+import { PluginLinks } from './directory/plugin-links';
 import { getTabName } from './list-changes';
 import { getView, getViewUrl } from './list-view';
 import { QuickEditPanel } from './quick-edit-panel';
@@ -47,15 +48,11 @@ import { useRowOrder, type RowOrder } from './sorting/use-row-order';
 import { getNavigation } from './tabs';
 import type { List, Row, Screen } from './types';
 import { useForms } from './use-forms';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import './style.css';
-import './network/style.css';
-import './quick-edit.css';
-import './sorting/style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const getItemId = ( { id }: Row ) => id;
 const getItemLevel = ( { level }: Row ) => level;
+const isItemClickable = ( { href, isLinked }: Row ) =>
+	!! href && isLinked !== false;
 const PAGE_SIZES = [ 10, 20, 50, 100 ];
 
 /** How the states of a row look, by their name. */
@@ -137,7 +134,6 @@ function Cell( { item, column }: { item: Row; column: string } ) {
 		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- For the controls in it.
 		<div
 			className={ `admin-app__plugin-html admin-app__cell column-${ column }` }
-			suppressHydrationWarning
 			onClick={ ( event ) => {
 				const id = ( event.target as Element ).closest< HTMLElement >(
 					'[data-admin-app-control]'
@@ -180,7 +176,6 @@ function Empty( { list: { empty, emptyHtml } }: { list: List } ) {
 	return emptyHtml ? (
 		<div
 			className="admin-app__plugin-html"
-			suppressHydrationWarning
 			dangerouslySetInnerHTML={ { __html: emptyHtml } }
 		/>
 	) : (
@@ -311,24 +306,25 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const fields = useMemo( () => getFields( list ), [ list ] );
 	const [ isEmptying, setIsEmptying ] = useState( false );
 	const { emptyAll } = list;
+	const headerActions: HeaderAction[] = [
+		...( emptyAll && list.form
+			? [
+					{
+						id: 'empty-all',
+						label: emptyAll,
+						isPrimary: true,
+						onClick: () => setIsEmptying( true ),
+					},
+				]
+			: [] ),
+	];
 	return (
 		<ListContent
 			admin={ admin }
 			changedList={ changedList }
 			actions={ actions }
 			fields={ fields }
-			headerActions={
-				emptyAll && list.form
-					? [
-							{
-								id: 'empty-all',
-								label: emptyAll,
-								isPrimary: true,
-								onClick: () => setIsEmptying( true ),
-							},
-						]
-					: undefined
-			}
+			headerActions={ headerActions }
 		>
 			{ isEmptying && emptyAll && (
 				<ConfirmDialog
@@ -507,24 +503,67 @@ export function ListContent( {
 		}
 	};
 
-	const context = {
-		list,
-		isNavigating,
-		order,
-		run: ( id: string, item: Row ) => {
-			const action = list.actions.find( ( other ) => other.id === id );
-			if ( action ) {
-				void runListAction( changedList, action, [ item ] );
+	const run = useEvent( ( id: string, item: Row ) => {
+		const action = list.actions.find( ( other ) => other.id === id );
+		if ( action ) {
+			void runListAction( changedList, action, [ item ] );
+		}
+	} );
+	// All cells render again with a new one.
+	const context = useMemo(
+		() => ( { list, isNavigating, order, run } ),
+		[ list, isNavigating, order, run ]
+	);
+
+	const openItem = useEvent(
+		( event: MouseEvent< HTMLAnchorElement >, item: Row ) => {
+			if (
+				onOpen &&
+				! ( event.metaKey || event.ctrlKey || event.shiftKey )
+			) {
+				event.preventDefault();
+				onOpen( item );
+			} else {
+				openLink( event.nativeEvent );
 			}
-		},
-	};
+		}
+	);
+	const isOrdered = !! order;
+	const hasNoTitle = view.type === 'grid' && view.showTitle === false;
+	// All links render again with a new one.
+	const renderItemLink = useCallback(
+		( { item, ...props }: ComponentProps< 'a' > & { item: Row } ) =>
+			isOrdered && props.className?.includes( '__media' ) ? (
+				// The handle can not be in a link. The title is one.
+				<div className={ props.className }>{ props.children }</div>
+			) : (
+				<a
+					{ ...props }
+					// Otherwise, only the title has a name.
+					aria-label={ hasNoTitle ? item.title : undefined }
+					href={ item.href ?? undefined }
+					onClick={ ( event ) => {
+						props.onClick?.( event );
+						openItem( event, item );
+					} }
+				>
+					{ props.children }
+				</a>
+			),
+		[ isOrdered, hasNoTitle, openItem ]
+	);
 
 	// Another page starts at the top, and the element that scrolls stays the same.
 	const page = list.args.paged;
+	const lastPageRef = useRef( page );
 	useLayoutEffect( () => {
-		document
-			.querySelector( '#wp-admin-app .dataviews-layout__container' )
-			?.scrollTo( 0, 0 );
+		// A new list is there already. The browser would have to calculate all of it right now.
+		if ( page !== lastPageRef.current ) {
+			lastPageRef.current = page;
+			document
+				.querySelector( '#wp-admin-app .dataviews-layout__container' )
+				?.scrollTo( 0, 0 );
+		}
 	}, [ page ] );
 
 	// What is next to the list.
@@ -606,47 +645,8 @@ export function ListContent( {
 						searchLabel={ list.searchLabel ?? undefined }
 						selection={ selection }
 						onChangeSelection={ setSelection }
-						isItemClickable={ ( { href, isLinked } ) =>
-							!! href && isLinked !== false
-						}
-						renderItemLink={ ( { item, ...props } ) =>
-							order && props.className?.includes( '__media' ) ? (
-								// The handle can not be in a link. The title is one.
-								<div className={ props.className }>
-									{ props.children }
-								</div>
-							) : (
-								<a
-									{ ...props }
-									// Otherwise, only the title has a name.
-									aria-label={
-										view.type === 'grid' &&
-										view.showTitle === false
-											? item.title
-											: undefined
-									}
-									href={ item.href ?? undefined }
-									onClick={ ( event ) => {
-										props.onClick?.( event );
-										if (
-											onOpen &&
-											! (
-												event.metaKey ||
-												event.ctrlKey ||
-												event.shiftKey
-											)
-										) {
-											event.preventDefault();
-											onOpen( item );
-										} else {
-											openLink( event.nativeEvent );
-										}
-									} }
-								>
-									{ props.children }
-								</a>
-							)
-						}
+						isItemClickable={ isItemClickable }
+						renderItemLink={ renderItemLink }
 						empty={ empty }
 						config={ {
 							perPageSizes: list.perPage
@@ -672,6 +672,7 @@ export function ListContent( {
 				) }
 				{ children }
 			</div>
+			<PluginLinks admin={ admin } />
 		</AdminScreen>
 	);
 }

@@ -84,7 +84,9 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 		await expect( row( page, 'Sencha' ) ).toContainText( 'Draft' );
 		await expect( row( page, 'Oolong' ) ).toContainText( '€' );
 
-		await getApp( page ).getByRole( 'link', { name: /^Draft/ } ).click();
+		await getApp( page )
+			.getByRole( 'link', { name: /^Draft/ } )
+			.click();
 		await expect( row( page, 'Oolong' ) ).toHaveCount( 0 );
 		await expect( row( page, 'Sencha' ) ).toBeVisible();
 		await getApp( page ).getByRole( 'link', { name: /^All/ } ).click();
@@ -111,7 +113,9 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 			/\d/
 		);
 		await quickEdit( page ).getByLabel( 'Price' ).fill( price );
-		await quickEdit( page ).getByRole( 'button', { name: 'Update' } ).click();
+		await quickEdit( page )
+			.getByRole( 'button', { name: 'Update' } )
+			.click();
 		await expect( row( page, 'Oolong' ) ).toContainText( `${ price } €` );
 		await expect( quickEdit( page ) ).toBeHidden();
 		await expect( snackbar( page, 'Changes saved.' ) ).toBeVisible();
@@ -133,8 +137,12 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 			.click();
 		await expect( quickEdit( page ) ).toContainText( 'Oolong' );
 		await expect( quickEdit( page ) ).toContainText( 'Assam' );
-		await quickEdit( page ).getByLabel( 'Status' ).selectOption( 'pending' );
-		await quickEdit( page ).getByRole( 'button', { name: 'Update' } ).click();
+		await quickEdit( page )
+			.getByLabel( 'Status' )
+			.selectOption( 'pending' );
+		await quickEdit( page )
+			.getByRole( 'button', { name: 'Update' } )
+			.click();
 		await expect( row( page, 'Oolong' ) ).toContainText( 'Pending' );
 		await expect( row( page, 'Assam' ) ).toContainText( 'Pending' );
 		await expect( quickEdit( page ) ).toBeHidden();
@@ -167,7 +175,9 @@ test.describe( 'Lists of posts with a table of a plugin in the admin app', () =>
 		await expect( row( page, 'Assam' ) ).toBeVisible();
 
 		await runRowAction( page, 'Assam', 'Trash' );
-		await getApp( page ).getByRole( 'link', { name: /^Trash/ } ).click();
+		await getApp( page )
+			.getByRole( 'link', { name: /^Trash/ } )
+			.click();
 		await expect( row( page, 'Assam' ) ).toBeVisible();
 		await getApp( page )
 			.getByRole( 'button', { name: 'Empty Trash' } )

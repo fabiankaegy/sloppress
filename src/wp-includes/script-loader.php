@@ -867,7 +867,7 @@ function wp_default_scripts( $scripts ) {
 
 	$scripts->add( 'site-icon', '/wp-admin/js/site-icon.js', array( 'jquery' ), false, 1 );
 	$scripts->set_translations( 'site-icon' );
-	$scripts->add( 'site-logo', '/wp-admin/js/site-logo.js', array( 'media-editor' ), false, 1 );
+	$scripts->add( 'site-logo', '/wp-admin/js/site-logo.js', array(), false, 1 );
 
 	// WordPress no longer uses or bundles Prototype or script.aculo.us. These are now pulled from an external source.
 	$scripts->add( 'prototype', 'https://ajax.googleapis.com/ajax/libs/prototype/1.7.1.0/prototype.js', array(), '1.7.1' );
@@ -1357,8 +1357,8 @@ function wp_default_scripts( $scripts ) {
 				__( 'https://wordpress.org/documentation/article/site-editor/' ),
 				sprintf(
 					'<button type="button" data-action="%1$s" class="button switch-to-editor">%2$s</button>',
-					esc_url( admin_url( 'site-editor.php' ) ),
-					__( 'Use Site Editor' )
+					esc_url( admin_url( wp_admin_app_get_styles_url() ) ),
+					__( 'Edit styles' )
 				)
 			),
 		)
@@ -1751,6 +1751,13 @@ function wp_default_styles( $styles ) {
 	did_action( 'init' ) && $styles->add_inline_style( 'wp-view-transitions-admin', wp_get_view_transitions_admin_css() );
 
 	$package_styles = array(
+		'admin-app'            => array( 'wp-components' ),
+		'admin-app-connectors' => array( 'wp-admin-app' ),
+		'admin-app-fonts'      => array( 'wp-admin-app' ),
+		'admin-app-navigation' => array( 'wp-admin-app' ),
+		'admin-app-patterns'   => array( 'wp-admin-app' ),
+		'admin-app-styles'     => array( 'wp-admin-app' ),
+		'admin-app-templates'  => array( 'wp-admin-app' ),
 		'block-editor'         => array( 'wp-components', 'wp-preferences' ),
 		'block-library'        => array(),
 		'block-directory'      => array(),
@@ -1869,6 +1876,13 @@ function wp_default_styles( $styles ) {
 		'wp-jquery-ui-dialog',
 		'wp-block-template-skip-link',
 		// Package styles.
+		'wp-admin-app',
+		'wp-admin-app-connectors',
+		'wp-admin-app-fonts',
+		'wp-admin-app-navigation',
+		'wp-admin-app-patterns',
+		'wp-admin-app-styles',
+		'wp-admin-app-templates',
 		'wp-reset-editor-styles',
 		'wp-editor-classic-layout-styles',
 		'wp-block-library-theme',
@@ -2509,6 +2523,15 @@ function wp_prefetch_admin_assets(): void {
 		$next_screen = add_query_arg( 'post_type', $post_type, admin_url( 'post-new.php' ) );
 	}
 
+	/*
+	 * post-new.php always opens the editor, while post.php also handles trashing, restoring and
+	 * bulk edits, so it counts only when it is editing.
+	 */
+	$next_screen_path  = (string) wp_parse_url( $next_screen, PHP_URL_PATH );
+	$next_screen_file  = str_ends_with( $next_screen_path, '/' ) ? '' : basename( $next_screen_path );
+	$next_screen_query = array();
+	wp_parse_str( (string) wp_parse_url( $next_screen, PHP_URL_QUERY ), $next_screen_query );
+
 	if ( $on_login ) {
 		/*
 		 * The handles that block rendering on every admin screen: the stylesheets, and the scripts
@@ -2540,7 +2563,46 @@ function wp_prefetch_admin_assets(): void {
 		$script_roots = array(
 			'jquery',
 			'utils',
+			// The admin app draws the screen, so here the first paint needs its script too.
+			'wp-admin-app',
 		);
+
+		/*
+		 * Also prefetch the split bundle of the admin screen that login leads to, so that
+		 * first paint after login does not wait for it. Settings and profile screens use only
+		 * the small `wp-admin-app` shell.
+		 */
+		$list_screens = array(
+			'users.php',
+			'plugins.php',
+			'edit-comments.php',
+			'edit-tags.php',
+			'link-manager.php',
+		);
+		$more_screens = array(
+			'',
+			'index.php',
+			'upload.php',
+			'media-new.php',
+			'themes.php',
+			'theme-install.php',
+			'plugin-install.php',
+			'tools.php',
+			'import.php',
+			'export.php',
+			'site-health.php',
+			'export-personal-data.php',
+			'erase-personal-data.php',
+			'options.php',
+			'authorize-application.php',
+		);
+		if ( 'edit.php' === $next_screen_file && empty( $next_screen_query['page'] ) ) {
+			$script_roots[] = 'wp-admin-app-posts';
+		} elseif ( in_array( $next_screen_file, $list_screens, true ) && empty( $next_screen_query['page'] ) ) {
+			$script_roots[] = 'wp-admin-app-list';
+		} elseif ( in_array( $next_screen_file, $more_screens, true ) && empty( $next_screen_query['page'] ) ) {
+			$script_roots[] = 'wp-admin-app-more';
+		}
 
 		$style_roots = array(
 			'wp-admin',
@@ -2548,16 +2610,9 @@ function wp_prefetch_admin_assets(): void {
 			'admin-bar',
 			'wp-auth-check',
 			'wp-commands',
+			'wp-admin-app',
 		);
 	}
-
-	/*
-	 * post-new.php always opens the editor, while post.php also handles trashing, restoring and
-	 * bulk edits, so it counts only when it is editing.
-	 */
-	$next_screen_file  = basename( (string) wp_parse_url( $next_screen, PHP_URL_PATH ) );
-	$next_screen_query = array();
-	wp_parse_str( (string) wp_parse_url( $next_screen, PHP_URL_QUERY ), $next_screen_query );
 
 	$next_screen_is_block_editor = 'post-new.php' === $next_screen_file
 		|| ( 'post.php' === $next_screen_file && 'edit' === ( $next_screen_query['action'] ?? '' ) );

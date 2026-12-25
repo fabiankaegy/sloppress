@@ -66,8 +66,6 @@ export function getCells(
 			cells[ field ] = (
 				<div
 					className={ `admin-app__plugin-html column-${ field }` }
-					// A script can change it before React starts.
-					suppressHydrationWarning
 					dangerouslySetInnerHTML={ {
 						__html: post.cells[ field ] ?? '',
 					} }

@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton } from '@wordpress/components';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -7,11 +5,6 @@ import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
 import { RadioGroupControl, SelectControl } from '@wordpress/ui';
 import { PluginSections, Section } from './section';
 import type { Export, ExportFilter, ToolProps } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../content.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 function Filter( { filter }: { filter: ExportFilter } ) {
 	const { name, label, elements } = filter;

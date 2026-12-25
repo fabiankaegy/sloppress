@@ -130,6 +130,17 @@ class WP_Admin_App_Screen {
 	}
 
 	/**
+	 * Does not show the screen, because of an error. It has not printed anything yet.
+	 */
+	public function stop() {
+		remove_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ), PHP_INT_MAX );
+		remove_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
+		remove_action( $this->notices_hook, 'ob_start', PHP_INT_MIN );
+		remove_action( 'all_admin_notices', array( $this, 'capture_notices' ), PHP_INT_MAX );
+		remove_action( 'admin_content_end', array( $this, 'print_screen' ) );
+	}
+
+	/**
 	 * Skips the form that replies to a comment, and the editor in it. The app has a dialog.
 	 *
 	 * @param string $content What a plugin shows in place of the form.
@@ -163,9 +174,15 @@ class WP_Admin_App_Screen {
 			'wp_script_is'
 		);
 		wp_dequeue_script( $this->removed_scripts );
-		if ( 'authorize-application.php' === $this->file ) {
-			$script                            = wp_scripts()->registered['auth-app'];
-			$this->emptied_scripts['auth-app'] = $script->src;
+		// Scripts of plugins can depend on these.
+		$emptied = match ( $this->file ) {
+			'authorize-application.php' => 'auth-app',
+			'widgets.php' => 'admin-widgets',
+			default => null,
+		};
+		if ( $emptied ) {
+			$script                            = wp_scripts()->registered[ $emptied ];
+			$this->emptied_scripts[ $emptied ] = $script->src;
 			$script->src                       = false;
 		}
 	}
@@ -196,7 +213,7 @@ class WP_Admin_App_Screen {
 
 		try {
 			$this->read( $content );
-			$rest = wp_admin_app_open( array( 'screen' => $this->file ), $this->data['classicUrl'], $this->data['kind'], '' !== $this->data['html'] || ! empty( $this->data['parts'] ) );
+			$rest = wp_admin_app_open( array( 'screen' => $this->file ), $this->data['classicUrl'], $this->data['kind'] );
 		} catch ( Throwable $error ) {
 			error_log( "The admin app can not show {$this->file}. $error" );
 			array_map( 'wp_enqueue_script', $this->removed_scripts );
@@ -219,7 +236,7 @@ class WP_Admin_App_Screen {
 			list( $this->notices, $forms ) = wp_admin_app_take_forms( $this->notices );
 		}
 		// `common.js` moves the notices of plugins after this element.
-		echo '<div class="admin-app__classic-start"><hr class="wp-header-end">', $this->notices, '</div>', $rest, $forms; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and React escapes.
+		echo '<div class="admin-app__classic-start"><hr class="wp-header-end">', $this->notices, '</div>', $rest, $forms; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and the rest is escaped.
 		$this->dashboard?->print_late_widgets();
 	}
 
@@ -369,6 +386,9 @@ class WP_Admin_App_Screen {
 				$side       = '<div class="admin-app__section-fields">' . implode( '', array_map( array( __CLASS__, 'take' ), iterator_to_array( $body->querySelectorAll( $config['side'] ) ) ) ) . '</div>';
 			}
 		} else {
+			if ( in_array( $this->file, array( 'custom-background.php', 'custom-header.php' ), true ) ) {
+				wp_admin_app_prepare_theme_image( $body );
+			}
 			foreach ( iterator_to_array( $body->querySelectorAll( 'form' ) ) as $form ) {
 				wp_admin_app_arrange_form( $form, $layout );
 			}

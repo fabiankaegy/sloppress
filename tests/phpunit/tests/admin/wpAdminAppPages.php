@@ -69,4 +69,50 @@ class Tests_Admin_WpAdminAppPages extends WP_UnitTestCase {
 			get_echo( 'do_action', array( get_plugin_page_hook( 'test-page', 'tools.php' ) ) )
 		);
 	}
+
+	/**
+	 * @covers ::wp_register_admin_app_page
+	 */
+	public function test_a_page_can_take_the_place_of_a_file() {
+		$hook = wp_register_admin_app_page(
+			'test-file',
+			array(
+				'parent'     => 'themes.php',
+				'file'       => 'test-file.php',
+				'title'      => 'Test file',
+				'capability' => 'manage_options',
+			)
+		);
+
+		$this->assertSame( 'test-file.php', $hook );
+		$this->assertStringContainsString( '"/test-file.php":[]', get_echo( 'wp_admin_app_print_page_data' ) );
+		$this->assertArrayNotHasKey( 'themes.php', $GLOBALS['submenu'], 'The menu has the file already.' );
+		$this->assertSame( 'test-file.php', wp_admin_app_get_page_data( 'test-file' )['file'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_screen_handle
+	 * @covers ::wp_admin_app_get_scripts
+	 */
+	public function test_a_page_can_have_a_script_that_only_it_loads() {
+		wp_register_script( 'test-screen', '/test-screen.js', array( 'wp-admin-app' ), '1' );
+		wp_register_admin_app_page(
+			'test-script',
+			array(
+				'parent'     => 'tools.php',
+				'title'      => 'Test script',
+				'capability' => 'manage_options',
+				'script'     => 'test-screen',
+			)
+		);
+
+		$this->assertSame( 'test-screen', wp_admin_app_get_screen_handle( array( 'page' => 'test-script' ) ) );
+		$this->assertSame( 'wp-admin-app-more', wp_admin_app_get_screen_handle( array( 'page' => 'test-page' ) ) );
+
+		$settings              = wp_admin_app_get_scripts( '', array( 'screen' => array( 'file' => 'options-general.php' ) ) );
+		$GLOBALS['wp_scripts'] = null;
+		$this->assertStringNotContainsString( 'id="test-screen-js"', $settings );
+		$this->assertMatchesRegularExpression( '/"page-test-script":\[[^\]]*\{"id":"test-screen"/', $settings );
+		$this->assertSame( 1, substr_count( $settings, '{"id":"wp-components"' ), 'A script that several screens need should be described once.' );
+	}
 }

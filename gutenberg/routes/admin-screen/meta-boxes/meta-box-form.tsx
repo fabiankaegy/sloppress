@@ -18,13 +18,6 @@ import { useForms } from '../use-forms';
 import { HiddenFields, type HiddenField } from './hidden-fields';
 import { SaveButton } from './save-button';
 import { CONTEXTS, type MetaBoxes } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../content.css';
-import '../forms.css';
-import '../dashboard/style.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const changeLayout = ( layout: Layout, change: Partial< Layout > ) => ( {
 	...layout,

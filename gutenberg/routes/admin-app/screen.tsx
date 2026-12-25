@@ -1,29 +1,28 @@
-import {
-	Button as WCButton,
-	DropdownMenu,
-	MenuGroup,
-	MenuItem,
-	SlotFillProvider,
-	SnackbarList,
-} from '@wordpress/components';
-import { Page } from '@wordpress/admin-ui';
-import { useEffect, useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
-import { ThemeProvider } from '@wordpress/theme';
-import { Link } from '@wordpress/ui';
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
-import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
-import { watchContent } from './content-limits';
+import { Button, ButtonLink, Link } from '@wordpress/ui';
+import type { ComponentProps, ReactElement, ReactNode, SVGProps } from 'react';
+import { AdminPage, type AdminNavigationConfig } from './admin-page';
+import {
+	FrameIconButton,
+	getButtonProps,
+	loadOverlays,
+	PlainIconButton,
+	useOverlays,
+} from './icon-button';
+import { showMessage } from './messages';
+import type { FrameMenuItem } from './overlays';
 import type { PanelWidth } from './panel';
-import { PanelModal, type Panel } from './panel-modal';
+import type { Panel } from './panel-content';
+import { placePrinted } from './screen-data';
+import { Snackbars } from './snackbars';
 import type { AdminScreenState } from './use-admin-screen';
-/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import './content-limits.css';
+import { watchContent } from './content-limits';
 
 /**
  * Whether there is no room for the label of a button next to the title on a phone. This
- * depends on the text and not on its size, so that the server knows it too.
+ * depends on the text and not on its size, so that nothing moves after the first paint.
  *
  * @param label The label.
  */
@@ -40,6 +39,16 @@ const getActionClass = ( label: string, ...names: ( string | false )[] ) =>
 		.filter( Boolean )
 		.join( ' ' );
 
+/**
+ * The label of a button in the header.
+ *
+ * @param props
+ * @param props.children The text.
+ */
+const ActionLabel = ( { children }: { children: string } ) => (
+	<span className="admin-app__action-label">{ children }</span>
+);
+
 /** What PHP knows about every screen. See `wp_admin_app_get_screen()`. */
 export interface ScreenData {
 	title: string;
@@ -50,7 +59,8 @@ export interface ScreenData {
 	/** What the screen is for. */
 	description?: {
 		text: string;
-		link: { text: string; url: string } | null;
+		/** With `isScreen`, the URL is a screen of the admin, and not a help page. */
+		link: { text: string; url: string; isScreen?: boolean } | null;
 	} | null;
 	/** Whether there is a help for the screen. */
 	hasHelp: boolean;
@@ -74,12 +84,17 @@ export interface HeaderAction {
 	id: string;
 	label: string;
 	isPrimary?: boolean;
-	/** Whether it is the main button, for a panel. It only shows when that panel has no room. */
+	/** Whether it is for a panel. It only shows when that panel has no room. */
 	opensPanel?: boolean;
-	/** Whether it is the main button of the screen, which has a plus. */
-	variant?: 'primary';
+	/**
+	 * `primary` is for the main button of a screen, such as the one that saves. A button for a panel
+	 * is the one that adds something, with a plus, unless this is `secondary`.
+	 */
+	variant?: 'primary' | 'secondary';
+	/** Whether it adds something. */
+	hasPlus?: boolean;
 	/** Another icon. */
-	icon?: ReactElement;
+	icon?: ReactElement< SVGProps< SVGSVGElement > >;
 	/** For a button that turns something on and off. It only shows its icon. */
 	isPressed?: boolean;
 	disabled?: boolean;
@@ -93,6 +108,17 @@ export interface HeaderLink {
 	/** The number of items. A view without any only shows while it is the current one. */
 	count?: number | null;
 }
+
+/**
+ * Moves the notices that PHP printed into their place.
+ *
+ * @param element The place.
+ */
+const placeNotices = ( element: HTMLElement | null ) => {
+	if ( element ) {
+		placePrinted( 'notices', element );
+	}
+};
 
 /** The buttons of the classic screen for its help and its options, and what they open. */
 const PANELS = {
@@ -116,45 +142,28 @@ function clickTitleAction( label: string ) {
 }
 
 /**
- * The menu with what is less important for a screen.
+ * The menu with what is less important for a screen, and the dialogs that it opens.
  *
  * @param props
- * @param props.data    The data of the screen.
- * @param props.actions The actions of plugins.
- * @param props.onOpen  Opens the help or the screen options.
+ * @param props.data     The data of the screen.
+ * @param props.actions  The actions of plugins.
+ * @param props.onSubmit Gets the form of the screen options.
  */
 function ScreenMenu( {
 	data,
 	actions,
-	onOpen,
+	onSubmit,
 }: {
 	data: ScreenData;
 	actions: HeaderAction[];
-	onOpen: ( panel: Panel ) => void;
+	onSubmit: ( form: HTMLFormElement ) => void;
 } ) {
-	const renderButton = (
-		[ id, panel ]: [ string, string ],
-		onClose: () => void
-	) => {
-		const label = document.getElementById( id )?.textContent;
-		if (
-			! label ||
-			( id === 'show-settings-link' && ! data.hasScreenSettings )
-		) {
-			return null;
-		}
-		return (
-			<MenuItem
-				key={ id }
-				onClick={ () => {
-					onOpen( { id: panel, label } );
-					onClose();
-				} }
-			>
-				{ label }
-			</MenuItem>
-		);
-	};
+	const buttonRef = useRef< HTMLButtonElement >( null );
+	// The menu shows when it has loaded.
+	const [ isClicked, setIsClicked ] = useState( false );
+	const overlays = useOverlays( buttonRef, isClicked );
+	const [ panel, setPanel ] = useState< Panel | null >( null );
+	const [ isPanelOpen, setIsPanelOpen ] = useState( false );
 
 	if (
 		! actions.length &&
@@ -165,55 +174,97 @@ function ScreenMenu( {
 	) {
 		return null;
 	}
+
+	const loadMenu = () => {
+		setIsClicked( true );
+		loadOverlays().catch( () => {
+			setIsClicked( false );
+			showMessage(
+				__(
+					'The menu could not be loaded. Check your connection and try again.'
+				)
+			);
+		} );
+	};
+
+	const items: FrameMenuItem[] = actions.map(
+		( { id, label, disabled, onClick } ) => ( {
+			id,
+			label,
+			disabled,
+			onClick,
+		} )
+	);
+	for ( const { label, url } of data.links ?? [] ) {
+		items.push( {
+			id: `link-${ label }`,
+			label,
+			// On a phone, there is no room for them in the header.
+			isOnlyNarrow: true,
+			...( url
+				? { href: url }
+				: { onClick: () => clickTitleAction( label ) } ),
+		} );
+	}
+	for ( const [ id, panelId ] of Object.entries( PANELS ) ) {
+		const label = document.getElementById( id )?.textContent;
+		if (
+			label &&
+			( id !== 'show-settings-link' || data.hasScreenSettings )
+		) {
+			items.push( {
+				id,
+				label,
+				onClick: () => {
+					setPanel( { id: panelId, label } );
+					setIsPanelOpen( true );
+				},
+			} );
+		}
+	}
+	if ( data.classicUrl ) {
+		items.push( {
+			id: 'classic',
+			label: data.classicLabel ?? '',
+			info: data.classicInfo ?? undefined,
+			href: data.classicUrl,
+		} );
+	}
+
+	const button = {
+		icon: moreVertical,
+		label: __( 'Options' ),
+	};
+	if ( ! overlays ) {
+		return (
+			<PlainIconButton
+				{ ...button }
+				buttonRef={ buttonRef }
+				aria-haspopup="menu"
+				aria-expanded={ false }
+				onClick={ loadMenu }
+			/>
+		);
+	}
 	return (
-		<DropdownMenu
-			icon={ moreVertical }
-			label={ __( 'Options' ) }
-			toggleProps={ { size: 'compact' } }
-		>
-			{ ( { onClose } ) => (
-				<MenuGroup>
-					{ actions.map( ( { id, label, disabled, onClick } ) => (
-						<MenuItem
-							key={ id }
-							disabled={ disabled }
-							onClick={ () => {
-								onClick();
-								onClose();
-							} }
-						>
-							{ label }
-						</MenuItem>
-					) ) }
-					{ data.links?.map( ( { label, url } ) => (
-						<MenuItem
-							key={ label }
-							className="admin-app__only-in-narrow-menu"
-							href={ url ?? undefined }
-							onClick={ () => {
-								if ( ! url ) {
-									clickTitleAction( label );
-								}
-								onClose();
-							} }
-						>
-							{ label }
-						</MenuItem>
-					) ) }
-					{ Object.entries( PANELS ).map( ( panel ) =>
-						renderButton( panel, onClose )
-					) }
-					{ data.classicUrl && (
-						<MenuItem
-							href={ data.classicUrl }
-							info={ data.classicInfo ?? undefined }
-						>
-							{ data.classicLabel }
-						</MenuItem>
-					) }
-				</MenuGroup>
+		<>
+			<overlays.FrameMenu
+				button={ getButtonProps( button ) }
+				items={ items }
+				isInitialOpen={ isClicked }
+			/>
+			{ panel && (
+				<overlays.PanelDialog
+					panel={ panel }
+					isOpen={ isPanelOpen }
+					onClose={ () => setIsPanelOpen( false ) }
+					onSubmit={ ( form ) => {
+						setIsPanelOpen( false );
+						onSubmit( form );
+					} }
+				/>
 			) }
-		</DropdownMenu>
+		</>
 	);
 }
 
@@ -243,10 +294,12 @@ export function getItemCount( shown: number, total: number ) {
  *
  * @param props
  * @param props.admin      What `useAdminScreen()` returned.
+ * @param props.title      The title, when it is more than the text of the screen.
  * @param props.navigation The tabs below the title. The first one always shows.
  * @param props.actions    More actions for the header.
  * @param props.menu       A menu for the header, next to the one with what is less important.
  * @param props.count      How many items a list has, as text next to the title.
+ * @param props.footer     What stays at the bottom, such as a button to save.
  * @param props.width      How wide the content is, next to panels.
  * @param props.panels     One or two `AdminPanel`s next to the content.
  * @param props.form       The attributes of a form around the content and the panels. The notices can not have a form then.
@@ -261,33 +314,33 @@ export function AdminScreen( {
 		messages,
 		removeMessage,
 	},
+	title,
 	navigation,
 	actions = [],
 	menu,
 	count,
+	footer,
 	width = 'fill',
 	panels,
 	form,
 	children,
 }: {
 	admin: AdminScreenState;
-	navigation?: Omit<
-		NonNullable< ComponentProps< typeof Page >[ 'navigation' ] >,
-		'items'
-	> & { items: HeaderLink[] };
+	title?: ReactNode;
+	navigation?: Omit< AdminNavigationConfig, 'items' > & {
+		items: HeaderLink[];
+	};
 	actions?: HeaderAction[];
 	menu?: ReactNode;
 	count?: string;
+	footer?: ReactNode;
 	width?: PanelWidth;
 	panels?: ReactNode;
 	form?: ComponentProps< 'form' >;
 	children: ReactNode;
 } ) {
-	const [ panel, setPanel ] = useState< Panel | null >( null );
 	useEffect( () => watchContent( document.getElementById( 'wpwrap' )! ), [] );
 	const Surface = ( form ? 'form' : 'div' ) as 'form';
-	const { primary } = ( ADMIN_THEME_COLORS.get( data.colorScheme ) ??
-		ADMIN_THEME_COLORS.get( 'modern' ) )!;
 	const links = navigation?.items
 		.filter(
 			( link, index ) =>
@@ -313,188 +366,178 @@ export function AdminScreen( {
 		} ) );
 
 	return (
-		<SlotFillProvider>
-			{ /* This is for the content. The frame has no theme, because its shades take PHP a second to calculate. */ }
-			<ThemeProvider isRoot color={ { primary } }>
-				<div className="admin-app">
-					<Surface
-						{ ...form }
-						className={ `admin-app__surface ${
-							form?.className ?? ''
-						}`.trim() }
-					>
-						{ ( isNavigating || isChanging ) && (
-							<div className="admin-app__progress" />
-						) }
-						<Page
-							className={ `admin-app__page admin-app__panel is-main is-${ width } is-open` }
-							title={ data.title }
-							badges={
-								count && (
-									<span
-										className="admin-app__count"
-										aria-live="polite"
+		<div className="admin-app">
+			<Surface
+				{ ...form }
+				className={ `admin-app__surface ${
+					form?.className ?? ''
+				}`.trim() }
+			>
+				{ ( isNavigating || isChanging ) && (
+					<div className="admin-app__progress" />
+				) }
+				<AdminPage
+					className={ `admin-app__page admin-app__panel is-main is-${ width } is-open` }
+					title={ title ?? data.title }
+					ariaLabel={ data.title }
+					badges={
+						count && (
+							<span
+								className="admin-app__count"
+								aria-live="polite"
+							>
+								{ count }
+							</span>
+						)
+					}
+					subTitle={
+						data.description && (
+							<>
+								{ data.description.text }{ ' ' }
+								{ data.description.link && (
+									<Link
+										href={ data.description.link.url }
+										openInNewTab={
+											! data.description.link.isScreen
+										}
 									>
-										{ count }
-									</span>
+										{ data.description.link.text }
+									</Link>
+								) }
+							</>
+						)
+					}
+					navigation={
+						links && links.length > 1
+							? { ...navigation, items: links }
+							: undefined
+					}
+					actions={
+						<>
+							{ actions
+								.filter(
+									( { isPrimary, opensPanel } ) =>
+										isPrimary || opensPanel
 								)
-							}
-							subTitle={
-								data.description && (
-									<>
-										{ data.description.text }{ ' ' }
-										{ data.description.link && (
-											<Link
-												href={
-													data.description.link.url
+								.map( ( action ) => {
+									const {
+										id,
+										label,
+										icon,
+										isPressed,
+										opensPanel,
+										disabled,
+										onClick,
+									} = action;
+									const narrow =
+										!! opensPanel &&
+										'admin-app__only-narrow';
+									if ( isPressed !== undefined && icon ) {
+										return (
+											<FrameIconButton
+												key={ id }
+												className={
+													narrow || undefined
 												}
-												openInNewTab
-											>
-												{ data.description.link.text }
-											</Link>
-										) }
-									</>
-								)
-							}
-							navigation={
-								links && links.length > 1
-									? { ...navigation, items: links }
-									: undefined
-							}
-							actions={
-								<>
-									{ actions
-										.filter(
-											( { isPrimary, opensPanel } ) =>
-												isPrimary || opensPanel
-										)
-										.map( ( action ) => {
-											const { isPressed, opensPanel } =
-												action;
-											const isToggle =
-												isPressed !== undefined;
-											const isMain =
-												opensPanel ||
-												action.variant === 'primary';
-											return (
-												<WCButton
-													key={ action.id }
-													className={ getActionClass(
-														action.label,
-														!! opensPanel &&
-															'admin-app__only-narrow'
-													) }
-													variant={
-														isMain
-															? 'primary'
-															: 'secondary'
-													}
-													icon={
-														action.icon ??
-														( isMain
-															? plus
-															: undefined )
-													}
-													{ ...( isToggle && {
-														variant: undefined,
-														label: action.label,
-														isPressed,
-													} ) }
-													size="compact"
-													disabled={ action.disabled }
-													accessibleWhenDisabled
-													onClick={ action.onClick }
-												>
-													{ isToggle ? undefined : (
-														<span className="admin-app__action-label">
-															{ action.label }
-														</span>
-													) }
-												</WCButton>
-											);
-										} ) }
-									{ data.links?.map( ( { label, url } ) => (
-										<WCButton
-											key={ label }
+												icon={ icon }
+												label={ label }
+												aria-pressed={ isPressed }
+												disabled={ disabled }
+												onClick={ onClick }
+											/>
+										);
+									}
+									const variant =
+										action.variant ??
+										( opensPanel
+											? 'primary'
+											: 'secondary' );
+									const hasPlus =
+										action.hasPlus ||
+										( opensPanel && ! action.variant );
+									const shownIcon =
+										icon ?? ( hasPlus ? plus : undefined );
+									return (
+										<Button
+											key={ id }
 											className={ getActionClass(
 												label,
-												'is-link'
+												narrow,
+												!! shownIcon && 'has-icon'
 											) }
-											variant="secondary"
-											size="compact"
-											href={ url ?? undefined }
-											onClick={
-												url
-													? undefined
-													: () =>
-															clickTitleAction(
-																label
-															)
+											variant={
+												variant === 'primary'
+													? 'solid'
+													: 'outline'
 											}
-										>
-											<span className="admin-app__action-label">
-												{ label }
-											</span>
-										</WCButton>
-									) ) }
-									{ data.primaryAction && (
-										<WCButton
-											className={ getActionClass(
-												data.primaryAction.label
-											) }
-											variant="primary"
-											icon={ plus }
 											size="compact"
-											href={ data.primaryAction.url }
+											disabled={ disabled }
+											onClick={ onClick }
 										>
-											<span className="admin-app__action-label">
-												{ data.primaryAction.label }
-											</span>
-										</WCButton>
-									) }
-									{ menu }
-									<ScreenMenu
-										data={ data }
-										actions={ actions.filter(
-											( { isPrimary, opensPanel } ) =>
-												! isPrimary && ! opensPanel
+											{ shownIcon && (
+												<Button.Icon
+													icon={ shownIcon }
+												/>
+											) }
+											<ActionLabel>{ label }</ActionLabel>
+										</Button>
+									);
+								} ) }
+							{ data.links?.map( ( { label, url } ) =>
+								url ? (
+									<ButtonLink
+										key={ label }
+										className={ getActionClass(
+											label,
+											'is-link'
 										) }
-										onOpen={ setPanel }
-									/>
-								</>
-							}
-						>
-							{ /* PHP prints the notices in here, and scripts of plugins change them. */ }
-							<div
-								// eslint-disable-next-line no-restricted-syntax -- A page has one, and PHP looks for it.
-								id="wp-admin-app-notices"
-								className="admin-app__notices"
-								suppressHydrationWarning
-								dangerouslySetInnerHTML={ { __html: '' } }
-							/>
-							{ children }
-							{ /* What scripts of plugins put at the end of the classic screen. */ }
-							<div
-								// eslint-disable-next-line no-restricted-syntax -- A page has one, and PHP looks for it.
-								id="wp-admin-app-end"
-								className="admin-app__end"
-								suppressHydrationWarning
-								dangerouslySetInnerHTML={ { __html: '' } }
-							/>
-						</Page>
-						{ panels }
-						<SnackbarList
-							className="admin-app__snackbars"
-							notices={ messages }
-							onRemove={ removeMessage }
-						/>
-						{ panel && (
-							<PanelModal
-								panel={ panel }
-								onClose={ () => setPanel( null ) }
+										variant="outline"
+										size="compact"
+										href={ url }
+									>
+										<ActionLabel>{ label }</ActionLabel>
+									</ButtonLink>
+								) : (
+									<Button
+										key={ label }
+										className={ getActionClass(
+											label,
+											'is-link'
+										) }
+										variant="outline"
+										size="compact"
+										onClick={ () =>
+											clickTitleAction( label )
+										}
+									>
+										<ActionLabel>{ label }</ActionLabel>
+									</Button>
+								)
+							) }
+							{ data.primaryAction && (
+								<ButtonLink
+									className={ getActionClass(
+										data.primaryAction.label,
+										'has-icon'
+									) }
+									size="compact"
+									href={ data.primaryAction.url }
+								>
+									<Button.Icon icon={ plus } />
+									<ActionLabel>
+										{ data.primaryAction.label }
+									</ActionLabel>
+								</ButtonLink>
+							) }
+							{ menu }
+							<ScreenMenu
+								data={ data }
+								actions={ actions.filter(
+									( { isPrimary, opensPanel } ) =>
+										! isPrimary && ! opensPanel
+								) }
 								onSubmit={ ( options ) => {
 									const body = new FormData( options );
-									setPanel( null );
 									void submit( ( send ) =>
 										send( window.location.href, {
 											method: 'POST',
@@ -503,10 +546,32 @@ export function AdminScreen( {
 									);
 								} }
 							/>
-						) }
-					</Surface>
-				</div>
-			</ThemeProvider>
-		</SlotFillProvider>
+						</>
+					}
+				>
+					{ /* The notices of PHP move in here, and scripts of plugins change them. */ }
+					<div
+						ref={ placeNotices }
+						// eslint-disable-next-line no-restricted-syntax -- A page has one.
+						id="wp-admin-app-notices"
+						className="admin-app__notices"
+					/>
+					{ children }
+					{ /* What scripts of plugins put at the end of the classic screen. */ }
+					<div
+						// eslint-disable-next-line no-restricted-syntax -- A page has one, and PHP looks for it.
+						id="wp-admin-app-end"
+						className="admin-app__end"
+					/>
+					{ footer && (
+						<div className="admin-app__panel-footer">
+							{ footer }
+						</div>
+					) }
+				</AdminPage>
+				{ panels }
+				<Snackbars messages={ messages } onRemove={ removeMessage } />
+			</Surface>
+		</div>
 	);
 }

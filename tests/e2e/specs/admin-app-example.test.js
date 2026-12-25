@@ -63,7 +63,7 @@ test.describe( 'A new screen of the admin app', () => {
 
 		const list = page.locator( '#wp-admin-app .dataviews-wrapper' );
 		await page.getByLabel( 'New note' ).fill( 'Call back' );
-		await page.getByRole( 'button', { name: 'Add' } ).click();
+		await page.getByRole( 'button', { name: 'Add', exact: true } ).click();
 		await expect( list.getByText( 'Call back' ) ).toBeVisible();
 		await expect( page.getByLabel( 'New note' ) ).toHaveValue( '' );
 
@@ -97,7 +97,7 @@ test.describe( 'A new screen of the admin app', () => {
 		await expect( list.getByText( 'Call back' ) ).toBeHidden();
 	} );
 
-	test( 'is in the first HTML', async ( { admin, page, browser } ) => {
+	test( 'says that it needs JavaScript', async ( { admin, page, browser } ) => {
 		await admin.visitAdminPage( 'users.php' );
 		const context = await browser.newContext( {
 			storageState: await page.context().storageState(),
@@ -108,9 +108,9 @@ test.describe( 'A new screen of the admin app', () => {
 			new URL( 'tools.php?page=admin-app-example', page.url() ).href
 		);
 		await expect(
-			plain.getByRole( 'heading', { name: 'Notes', level: 1 } )
-		).toBeVisible();
-		await expect( plain.getByText( 'Locked' ) ).toBeVisible();
+			// The search for text leaves out this element.
+			plain.locator( 'noscript p' )
+		).toHaveText( 'This screen needs JavaScript.' );
 		await context.close();
 	} );
 } );

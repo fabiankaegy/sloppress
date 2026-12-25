@@ -362,8 +362,43 @@ function wp_admin_app_arrange_form( $form, $layout ) {
 			$element->setAttribute( 'hidden', '' );
 		}
 	}
+	wp_admin_app_hide_form_rows( $form );
 	// They run after the elements that were in front of them.
 	$form->append( ...$scripts );
+}
+
+/**
+ * Hides the rows that depend on the value of another field, as `updateRows()` does in the
+ * browser. Without this, everything below them would move when the scripts are there.
+ *
+ * @param Element $form The form.
+ */
+function wp_admin_app_hide_form_rows( $form ) {
+	foreach ( $form->querySelectorAll( '[data-visible-when]' ) as $row ) {
+		list( $name, $value ) = json_decode( $row->getAttribute( 'data-visible-when' ), true );
+
+		$is_field = false;
+		$is_shown = false;
+		foreach ( $form->querySelectorAll( '[name]:not([type="hidden"])' ) as $control ) {
+			if ( $name !== $control->getAttribute( 'name' ) ) {
+				continue;
+			}
+			$is_field = true;
+			if ( in_array( $control->getAttribute( 'type' ), array( 'radio', 'checkbox' ), true ) ) {
+				$is_match = $control->hasAttribute( 'checked' ) && ( true === $value || $control->getAttribute( 'value' ) === $value );
+			} elseif ( 'SELECT' === $control->nodeName ) {
+				$option   = $control->querySelector( 'option[selected]' ) ?? $control->querySelector( 'option' );
+				$is_match = ( $option?->getAttribute( 'value' ) ?? $option?->textContent ) === $value;
+			} else {
+				$is_match = $control->getAttribute( 'value' ) === $value;
+			}
+			$is_shown = $is_shown || $is_match;
+		}
+		// A plugin can remove the field.
+		if ( $is_field && ! $is_shown ) {
+			$row->setAttribute( 'hidden', '' );
+		}
+	}
 }
 
 /**
@@ -391,6 +426,33 @@ function wp_admin_app_arrange_privacy_settings( $body, $layout ) {
 		$content->append( $footer );
 	}
 	wp_admin_app_arrange_form( $content, $layout );
+}
+
+/**
+ * Prepares the screen for the background or the header of a theme. Its first table is around several
+ * forms, and the heading of the last form is in front of it.
+ *
+ * @param Element $body The content of the screen.
+ */
+function wp_admin_app_prepare_theme_image( $body ) {
+	foreach ( iterator_to_array( $body->querySelectorAll( 'h2 + :is(table.form-table, form)' ) ) as $element ) {
+		$heading = $element->previousElementSibling;
+		if ( $element->matches( 'form' ) ) {
+			$element->prepend( $heading );
+			continue;
+		}
+		if ( $element->closest( 'form' ) ) {
+			continue;
+		}
+		$sections = $body->ownerDocument->createElement( 'div' );
+		$section  = array(
+			'title'   => WP_Admin_App_Screen::get_text( $heading ),
+			'heading' => $heading,
+		);
+		$sections->setAttribute( 'class', 'admin-app__sections' );
+		$element->replaceWith( $sections );
+		$sections->append( wp_admin_app_create_form_section( $body->ownerDocument, $section, array(), array( $element ) ) );
+	}
 }
 
 /**

@@ -1,5 +1,3 @@
-'use client';
-
 import { useRef, useState } from '@wordpress/element';
 import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
 import { SelectControl } from '@wordpress/ui';
@@ -9,10 +7,6 @@ import { FileTree } from './file-tree';
 import { HtmlText } from './html';
 import type { FileEditor } from './file-editor-types';
 import { WarningDialog } from './warning-dialog';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import './file-editor.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /**
  * The editor for the files of plugins or themes.

@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
-import { markPage } from '../utils/admin-app';
+import { markPage, waitForApp } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -188,6 +188,43 @@ test.describe( 'Screens in the admin app', () => {
 
 		await signIn( loggedOutPage, username, password );
 		await expect( heading( loggedOutPage, 'Profile' ) ).toBeVisible();
+	} );
+
+	test( 'leaves the form for a new user without a question', async ( {
+		admin,
+		page,
+	} ) => {
+		const questions = [];
+		page.on( 'dialog', ( dialog ) => {
+			questions.push( dialog.message() );
+			return dialog.dismiss();
+		} );
+		// The form gets its first password when this is there.
+		let load;
+		const canLoad = new Promise( ( resolve ) => ( load = resolve ) );
+		await page.route( '**/zxcvbn.min.js*', async ( route ) => {
+			await canLoad;
+			await route.continue();
+		} );
+		await admin.visitAdminPage( 'user-new.php' );
+		await markPage( page );
+		const password = page.locator( '#pass1' );
+		await expect( password ).toHaveValue( '' );
+		load();
+		await expect( password ).not.toHaveValue( '' );
+
+		const users = page
+			.locator( '#adminmenu' )
+			.getByRole( 'link', { name: 'All Users' } );
+		await users.click();
+		await expect( heading( page, 'Users' ) ).toBeVisible();
+		expect( questions ).toEqual( [] );
+
+		// A change still asks.
+		await page.goBack();
+		await page.getByLabel( 'First Name' ).fill( 'Ada' );
+		await users.click();
+		await expect.poll( () => questions ).toHaveLength( 1 );
 	} );
 
 	test( 'creates and revokes an application password', async ( {
@@ -379,18 +416,15 @@ test.describe( 'Screens in the admin app', () => {
 		// The menu is at the end of the window here, where its submenu would move up if it was closed.
 		await page.setViewportSize( { width: 1280, height: 600 } );
 		await admin.visitAdminPage( 'users.php' );
-		// Before React is there, the links load the page.
-		await page.waitForFunction( () =>
-			Object.keys( document.querySelector( '#wp-admin-app h1' ) ).some(
-				( key ) => key.startsWith( '__reactFiber' )
-			)
-		);
 		const expectSamePage = await markPage( page );
 		const menu = page.locator( '#menu-settings' );
 		await menu.locator( '> a' ).click();
 		await expect( heading( page, 'General Settings' ) ).toBeVisible();
 
-		const link = menu.getByRole( 'link', { name: 'Permalinks', exact: true } );
+		const link = menu.getByRole( 'link', {
+			name: 'Permalinks',
+			exact: true,
+		} );
 		await link.focus();
 		await expect( menu.locator( '.wp-submenu' ) ).toHaveCSS(
 			'margin-top',
@@ -425,7 +459,7 @@ test.describe( 'Screens in the admin app', () => {
 		const app = getApp( page );
 		const open = async ( name, title = `${ name } Settings` ) => {
 			await page
-				.locator( '#menu-settings .wp-submenu' )
+				.locator( '#adminmenu .wp-has-current-submenu .wp-submenu' )
 				.getByRole( 'link', { name, exact: true } )
 				.click();
 			await expect( heading( page, title ) ).toBeVisible();
@@ -442,7 +476,7 @@ test.describe( 'Screens in the admin app', () => {
 		// The browser would ask before it leaves the page, too.
 		const question = page.waitForEvent( 'dialog' );
 		await page
-			.locator( '#menu-settings .wp-submenu' )
+			.locator( '#adminmenu .wp-has-current-submenu .wp-submenu' )
 			.getByRole( 'link', { name: 'Reading', exact: true } )
 			.click( { noWaitAfter: true } );
 		await ( await question ).dismiss();
@@ -475,6 +509,56 @@ test.describe( 'Screens in the admin app', () => {
 		await page.goBack();
 		await expect( heading( page, 'Permalink Settings' ) ).toBeVisible();
 		await useYear();
+		await expectSamePage();
+	} );
+
+	test( 'runs the file of a plugin again when nothing of it is left', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_repeated_file',
+			`
+			add_action( 'init', function () {
+				if ( isset( $_GET['e2e-script'] ) ) {
+					header( 'Content-Type: text/javascript' );
+					echo 'jQuery( window ).on( "load", () => jQuery( "form [name=description]" ).after( "<output>Added</output>" ) );
+						jQuery( document ).on( "click", "output", () => { window.outputClicks = ( window.outputClicks || 0 ) + 1; } );';
+					exit( 'timer' === $_GET['e2e-script'] ? 'setInterval( () => {}, 1000 );' : '' );
+				}
+			} );
+			add_action( 'admin_enqueue_scripts', function ( $file ) {
+				if ( in_array( $file, array( 'edit-tags.php', 'term.php' ), true ) ) {
+					wp_enqueue_script( 'e2e-terms', home_url( '/?e2e-script=' . ( 'post_tag' === get_current_screen()->taxonomy ? 'timer' : '1' ) ), array( 'jquery' ), '1', true );
+				}
+			} );`
+		);
+		const app = getApp( page );
+		const output = app.locator( 'output' );
+		const openTerm = () =>
+			app.locator( '.dataviews-view-table tbody a' ).first().click();
+		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
+		await expect( output ).toHaveCount( 1 );
+		const expectSamePage = await markPage( page );
+		for ( const clicks of [ 1, 2 ] ) {
+			await openTerm();
+			await expect( heading( page, 'Edit Category' ) ).toBeVisible();
+			await expect( output ).toHaveCount( 1 );
+			await output.click();
+			// The listeners from before are gone.
+			expect( await page.evaluate( () => window.outputClicks ) ).toBe(
+				clicks
+			);
+			await page
+				.locator( '#adminmenu' )
+				.getByRole( 'link', { name: 'Categories', exact: true } )
+				.click();
+			await expect( heading( page, 'Categories' ) ).toBeVisible();
+			await expect( output ).toHaveCount( 1 );
+		}
 		await expectSamePage();
 	} );
 
@@ -519,6 +603,250 @@ test.describe( 'Screens in the admin app', () => {
 			await expectSamePage();
 		}
 		expect( await page.evaluate( () => window.e2eRuns ) ).toBe( 1 );
+	} );
+
+	test( 'loads the page at most once on the first walk in a new browser, with a script of a plugin that can only run once', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_walk',
+			`
+			add_action( 'init', function () {
+				if ( isset( $_GET['e2e-hook'] ) ) {
+					header( 'Content-Type: text/javascript' );
+					exit( 'window.wp.hooks.addAction( "e2e", "e2e/walk", () => {} ); window.e2eRuns = ( window.e2eRuns || 0 ) + 1;' );
+				}
+			} );
+			add_action( 'admin_enqueue_scripts', function () {
+				wp_enqueue_script( 'e2e-hook', home_url( '/?e2e-hook=1' ), array( 'wp-hooks' ), '1', true );
+			} );`
+		);
+		await admin.visitAdminPage( 'index.php' );
+		await waitForApp( page );
+		const pageLoads = [];
+		const requested = [];
+		page.on( 'request', ( request ) => {
+			if ( request.isNavigationRequest() ) {
+				pageLoads.push( request.url() );
+			}
+			if ( request.headers()[ 'x-wp-admin-app' ] ) {
+				requested.push( request.url() );
+			}
+		} );
+
+		const walk = async () => {
+			for ( const [ link, title ] of [
+				[ 'Users', 'Users' ],
+				[ 'Settings', 'General Settings' ],
+				[ 'Posts', 'Posts' ],
+				[ 'Comments', 'Comments' ],
+				[ 'Plugins', 'Plugins' ],
+				[ 'Settings', 'General Settings' ],
+				[ 'Dashboard', 'Dashboard' ],
+			] ) {
+				await page
+					.locator( '#adminmenu > li > a' )
+					.filter( { hasText: new RegExp( `^\\s*${ link }` ) } )
+					.click();
+				await expect( heading( page, title ) ).toBeVisible();
+				await waitForApp( page );
+			}
+		};
+		// The app does not know yet which scripts all screens have.
+		await walk();
+		expect( pageLoads.length ).toBeLessThanOrEqual( 1 );
+		// Otherwise, the app did not open them either.
+		expect( requested.length ).toBeGreaterThanOrEqual( 5 );
+
+		pageLoads.length = 0;
+		await walk();
+		expect( pageLoads ).toEqual( [] );
+		expect( await page.evaluate( () => window.e2eRuns ) ).toBe( 1 );
+	} );
+
+	test( 'goes back to the first screen with a link', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		// A script removes a style, and the file after it has another address each time.
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_first_again',
+			`add_action( 'admin_footer', function () {
+				if ( 'options-general' === get_current_screen()->id ) {
+					printf(
+						'<style id="e2e-removed">.e2e { color: red; }</style><link rel="stylesheet" id="e2e-footer" href="%s"><script>document.getElementById( "e2e-removed" )?.remove();</script>',
+						esc_url( includes_url( 'css/buttons.css?e2e=' . uniqid() ) )
+					);
+				}
+			} );`
+		);
+		await admin.visitAdminPage( 'options-general.php' );
+		const expectSamePage = await markPage( page );
+		for ( const [ link, title ] of [
+			[ 'Comments', 'Comments' ],
+			[ 'Settings', 'General Settings' ],
+			[ 'Comments', 'Comments' ],
+			[ 'Settings', 'General Settings' ],
+		] ) {
+			await page
+				.locator( '#adminmenu > li > a' )
+				.filter( { hasText: new RegExp( `^\\s*${ link }` ) } )
+				.click();
+			await expect( heading( page, title ) ).toBeVisible();
+			await expectSamePage();
+		}
+		await expect(
+			page.locator( '#e2e-footer:not([media="not all"])' )
+		).toHaveCount( 1 );
+	} );
+
+	test( 'keeps the buttons in the notices of plugins working', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		// The script is on every screen, and looks for the buttons once.
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_notices',
+			`add_action( 'admin_notices', function () {
+				printf( '<div class="notice is-dismissible" id="e2e-tour"><p>Take the tour <button type="button" class="button">Start</button> <a class="e2e-later" href="%s">Later</a></p></div>', esc_url( wp_nonce_url( add_query_arg( 'e2e-later', '1' ) ) ) );
+				if ( 'users' === get_current_screen()->id ) {
+					echo '<div class="notice" id="e2e-sync"><p>Users are new <button type="button" class="button">Sync</button></p></div>';
+				}
+				if ( 'edit-comments' === get_current_screen()->id ) {
+					echo '<div class="notice" id="e2e-hint"><p>Read the comments</p></div>';
+				}
+			} );
+			add_action( 'admin_enqueue_scripts', function () {
+				wp_enqueue_script( 'e2e-notices', home_url( '/?e2e-notices=1' ), array( 'jquery' ), '1', true );
+			} );
+			add_action( 'init', function () {
+				if ( isset( $_GET['e2e-notices'] ) ) {
+					header( 'Content-Type: text/javascript' );
+					exit( 'jQuery( function( $ ) { $( ".notice .button" ).on( "click", function() { this.dataset.clicks = ++window.e2eClicks; } ); window.e2eClicks = 0; } );' );
+				}
+			} );`
+		);
+		await admin.visitAdminPage( 'index.php' );
+		const expectSamePage = await markPage( page );
+		const notices = page.locator( '#wp-admin-app-notices' );
+		const openScreen = async ( link, title ) => {
+			await page
+				.locator( '#adminmenu > li > a' )
+				.filter( { hasText: new RegExp( `^\\s*${ link }` ) } )
+				.click();
+			await expect( heading( page, title ) ).toBeVisible();
+		};
+
+		await openScreen( 'Comments', 'Comments' );
+		await expect( notices.getByText( 'Read the comments' ) ).toBeVisible();
+		await notices.getByRole( 'button', { name: 'Start' } ).click();
+		await expect( notices.locator( '#e2e-tour .button' ) ).toHaveAttribute(
+			'data-clicks',
+			'1'
+		);
+		// The link goes back to this screen, and not to the first one.
+		await expect( notices.locator( '.e2e-later' ) ).toHaveAttribute(
+			'href',
+			/edit-comments\.php/
+		);
+		await openScreen( 'Dashboard', 'Dashboard' );
+		await page.goBack();
+		await expect( heading( page, 'Comments' ) ).toBeVisible();
+		await notices.locator( '#e2e-tour .button' ).click();
+		await expect( notices.locator( '#e2e-tour .button' ) ).toHaveAttribute(
+			'data-clicks',
+			'2'
+		);
+		await expectSamePage();
+
+		// The app can not know which script a new button needs.
+		await openScreen( 'Users', 'Users' );
+		await notices.getByRole( 'button', { name: 'Sync' } ).click();
+		await expect( notices.locator( '#e2e-sync .button' ) ).toHaveAttribute(
+			'data-clicks',
+			'1'
+		);
+		expect(
+			await page.evaluate( () => window.isSameDocument )
+		).toBeUndefined();
+	} );
+
+	test( 'keeps only the last screens in memory, and goes back to all of them', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		// It tells the screens apart.
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_memory',
+			`add_action( 'admin_notices', function () {
+				echo '<div class="notice"><p>Screen ' . esc_html( $_GET['e2e'] ?? '0' ) . '</p></div>';
+			} );`
+		);
+		await admin.visitAdminPage( 'users.php', 'e2e=0' );
+		await waitForApp( page );
+		const expectSamePage = await markPage( page );
+		const requested = [];
+		page.on( 'request', ( request ) => {
+			if ( request.headers()[ 'x-wp-admin-app' ] ) {
+				requested.push( request.url() );
+			}
+		} );
+		const expectScreen = ( index ) =>
+			expect(
+				page.locator( '#wp-admin-app-notices' ).getByText( /^Screen/ )
+			).toHaveText( `Screen ${ index }` );
+		const client = await page.context().newCDPSession( page );
+		const countDocuments = async () => {
+			await client.send( 'HeapProfiler.collectGarbage' );
+			return ( await client.send( 'Memory.getDOMCounters' ) ).documents;
+		};
+
+		const count = 30;
+		const documents = [];
+		for ( let index = 1; index <= count; index++ ) {
+			await page.evaluate( ( number ) => {
+				const link = document.createElement( 'a' );
+				link.href = `${
+					number % 2 ? 'edit-comments' : 'users'
+				}.php?e2e=${ number }`;
+				document.body.append( link );
+				link.click();
+				link.remove();
+			}, index );
+			await expectScreen( index );
+			if ( index % 15 === 0 ) {
+				documents.push( await countDocuments() );
+			}
+		}
+		// It does not grow with the number of screens.
+		expect( documents[ 1 ] - documents[ 0 ] ).toBeLessThan( 5 );
+
+		requested.length = 0;
+		for ( let index = count - 1; index >= count - 5; index-- ) {
+			await page.goBack();
+			await expectScreen( index );
+		}
+		expect( requested ).toEqual( [] );
+		await page.evaluate(
+			( steps ) => window.history.go( -steps ),
+			count - 6
+		);
+		await expectScreen( 1 );
+		expect( requested ).toHaveLength( 1 );
+		await expectSamePage();
 	} );
 
 	test( 'opens the help and the screen options of the current screen', async ( {

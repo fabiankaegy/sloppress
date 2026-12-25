@@ -73,6 +73,12 @@ get_admin_page_parent();
 function _wp_menu_output( $menu, $submenu, $submenu_as_parent = true ) {
 	global $self, $parent_file, $submenu_file, $plugin_page, $typenow;
 
+	// Many screens need the same capability, and plugins filter each check.
+	$allowed    = array();
+	$is_allowed = static function ( $capability ) use ( &$allowed ) {
+		return $allowed[ $capability ] ??= current_user_can( $capability );
+	};
+
 	$first = true;
 	// 0 = menu_title, 1 = capability, 2 = menu_slug, 3 = page_title, 4 = classes, 5 = hookname, 6 = icon_url.
 	foreach ( $menu as $key => $item ) {
@@ -199,7 +205,7 @@ function _wp_menu_output( $menu, $submenu, $submenu_as_parent = true ) {
 			} else {
 				echo "\n\t<a href='{$submenu_items[0][2]}'$class $aria_attributes><div class='wp-menu-image$img_class'$img_style aria-hidden='true'>$img</div><div class='wp-menu-name'>$title</div></a>";
 			}
-		} elseif ( ! empty( $item[2] ) && current_user_can( $item[1] ) ) {
+		} elseif ( ! empty( $item[2] ) && $is_allowed( $item[1] ) ) {
 			$menu_hook = get_plugin_page_hook( $item[2], 'admin.php' );
 			$menu_file = $item[2];
 			$pos       = strpos( $menu_file, '?' );
@@ -228,7 +234,7 @@ function _wp_menu_output( $menu, $submenu, $submenu_as_parent = true ) {
 
 			// 0 = menu_title, 1 = capability, 2 = menu_slug, 3 = page_title, 4 = classes.
 			foreach ( $submenu_items as $sub_key => $sub_item ) {
-				if ( ! current_user_can( $sub_item[1] ) ) {
+				if ( ! $is_allowed( $sub_item[1] ) ) {
 					continue;
 				}
 
@@ -324,7 +330,7 @@ function _wp_menu_output( $menu, $submenu, $submenu_as_parent = true ) {
 
 <?php
 
-_wp_menu_output( $menu, $submenu );
+_wp_menu_output( wp_group_admin_menu( $menu ), $submenu );
 /**
  * Fires after the admin menu has been output.
  *

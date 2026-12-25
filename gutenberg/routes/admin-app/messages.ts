@@ -6,7 +6,7 @@ export interface Message {
 	actions?: { label: string; url?: string; onClick?: () => void }[];
 }
 
-type ShownMessage = Message & { id: string };
+export type ShownMessage = Message & { id: string };
 
 /** A message stays when another screen opens, because the server can answer after that. */
 let messages: ShownMessage[] = [];
@@ -30,16 +30,20 @@ function subscribe( listener: () => void ) {
 /**
  * Shows a message for a moment, on the screen that is open.
  *
- * @param message The text, or a message with actions.
+ * @param message The text, or a message with actions. Without a text, there is nothing to show.
+ * @return The ID, for `removeMessage()`.
  */
-export const showMessage = ( message: string | Message ) =>
-	update( [
-		...messages,
-		{
-			...( typeof message === 'string' ? { content: message } : message ),
-			id: String( ++lastId ),
-		},
-	] );
+export const showMessage = ( message: string | Message ) => {
+	const { content, actions } =
+		typeof message === 'string'
+			? { content: message, actions: undefined }
+			: message;
+	const id = String( ++lastId );
+	if ( content ) {
+		update( [ ...messages, { content, actions, id } ] );
+	}
+	return id;
+};
 
 export const removeMessage = ( id: string ) =>
 	update( messages.filter( ( message ) => message.id !== id ) );

@@ -1,10 +1,13 @@
 import { morphChildren } from './morph';
 import { getPageData } from './page';
+import type { AppData } from './router';
+import { readData } from './screen-data';
 import {
 	getScripts,
 	GLOBALS_SCRIPT,
 	type ScreenScripts,
 } from './screen-scripts';
+import { showStyles } from './screen-styles';
 
 /**
  * How the app shows a screen: a list that it draws, a form whose rows PHP put into
@@ -14,12 +17,18 @@ export type ScreenKind = 'list' | 'form' | 'page';
 
 /** What the document of an admin screen has around the app. */
 export interface ScreenDocument {
+	/** What PHP knows about it, for its component. */
+	data: AppData;
+	/** The title of the page. */
+	title: string;
 	kind: ScreenKind;
 	/** Whether nothing on the screen is markup of the classic one. */
 	isDrawn: boolean;
 	/** Whether slow parts are not in the document, so that it needs another request. */
 	isPartial: boolean;
 	scripts: ScreenScripts;
+	/** Its styles, as they are in the page. */
+	styles: ( HTMLStyleElement | HTMLLinkElement )[];
 	/** The admin notices, and the heading of the classic screen. */
 	notices: Node[];
 	bodyClasses: string[];
@@ -121,19 +130,24 @@ function getSurroundings( source: Document ): Record< string, Element[] > {
 /**
  * Reads the document of an admin screen.
  *
- * @param source The document. The page itself by default.
+ * @param source The document.
+ * @param data   The data of the screen. By default, the one in the document.
  * @return What the document has, or undefined when the app does not show it.
  */
 export function readScreen(
-	source: Document = document
+	source: Document,
+	data: AppData | undefined = readData( source )
 ): ScreenDocument | undefined {
 	const page = source === document ? getPageData() : undefined;
 	const app = source.getElementById( APP_ID );
-	if ( ! app || ( source === document && ! page ) ) {
+	if ( ! app || ! data ) {
 		return undefined;
 	}
 
 	return {
+		data,
+		title: source.title,
+		styles: [],
 		kind: app.dataset.kind as ScreenKind,
 		isDrawn: ! app.hasAttribute( 'data-has-html' ),
 		isPartial: !! source.getElementById( 'wp-admin-app-partial' ),
@@ -169,27 +183,6 @@ export function updateSettingsTime( source: Document ) {
 	if ( time && window.userSettings ) {
 		window.userSettings.time = time;
 	}
-}
-
-/**
- * Turns the styles back on that scripts added, and those of the components. The
- * router turns off all that are not in the document of the page that it shows, and
- * it marks those it adds.
- */
-export function enableScriptStyles() {
-	const styles = getPageData()?.styles;
-	document
-		.querySelectorAll< HTMLStyleElement | HTMLLinkElement >(
-			'style:not([media="preload"]), link[rel="stylesheet"]:not([media="preload"])'
-		)
-		.forEach( ( style ) => {
-			if (
-				style.sheet &&
-				( style.dataset.wpHash || ! styles?.has( style ) )
-			) {
-				style.sheet.disabled = false;
-			}
-		} );
 }
 
 /**
@@ -248,6 +241,92 @@ function placeSurroundings( screen: ScreenDocument, previous: ScreenDocument ) {
 /** Where the notices are that show now. React can replace the element. */
 let noticesElement: HTMLElement | null = null;
 
+/** A control that needs a script. `common.js` adds the button that dismisses a notice. */
+const NOTICE_CONTROLS =
+	':is(button, [role="button"]):not(.notice-dismiss), input:not([type="hidden"]), select, a:not([href]), a[href^="#"]';
+
+/**
+ * Returns the notices one by one. The ones above the classic screen have an element around them.
+ *
+ * @param nodes The nodes.
+ */
+const getNotices = ( nodes: Iterable< Node > ): Element[] =>
+	Array.from( nodes ).flatMap( ( node ) => {
+		if ( ! ( node instanceof Element ) ) {
+			return [];
+		}
+		return node.matches( '.admin-app__classic-start' )
+			? getNotices( node.children )
+			: [ node ];
+	} );
+
+function getNoticeText( notice: Element ) {
+	const copy = notice.cloneNode( true ) as Element;
+	copy.querySelectorAll( '.notice-dismiss, script, style' ).forEach(
+		( element ) => element.remove()
+	);
+	return copy.textContent!.replace( /\s+/g, ' ' ).trim();
+}
+
+/**
+ * Finds a notice on the page, whose controls a script may have connected already.
+ *
+ * @param notice The notice, from another screen.
+ */
+function findNotice( notice: Element ) {
+	const text = getNoticeText( notice );
+	return getNotices( noticesElement?.childNodes ?? [] ).find(
+		( current ) =>
+			text &&
+			current.id === notice.id &&
+			getNoticeText( current ) === text
+	);
+}
+
+/**
+ * Checks whether a screen has a notice that the page does not have, with a control. The script
+ * for it can be on all screens, and does not run again.
+ *
+ * @param screen The screen.
+ */
+export const hasNewNoticeControls = ( screen: ScreenDocument ) =>
+	getNotices( screen.notices ).some(
+		( notice ) =>
+			notice.querySelector( NOTICE_CONTROLS ) && ! findNotice( notice )
+	);
+
+/**
+ * Moves the notices that the page has to the screen that opens, because scripts listen to what
+ * is in them. The ones from the server take their place on the last screen.
+ *
+ * @param screen The screen that opens.
+ */
+function keepNotices( screen: ScreenDocument ) {
+	for ( const notice of getNotices( screen.notices ) ) {
+		const current = findNotice( notice );
+		if ( ! current || current === notice ) {
+			continue;
+		}
+		// A link that dismisses a notice leads back to its screen.
+		const links = current.querySelectorAll( 'a[href]' );
+		notice.querySelectorAll( 'a[href]' ).forEach( ( link, index ) => {
+			const href = link.getAttribute( 'href' )!;
+			const currentHref = links[ index ]?.getAttribute( 'href' );
+			if ( currentHref ) {
+				link.setAttribute( 'href', currentHref );
+				links[ index ].setAttribute( 'href', href );
+			}
+		} );
+		const place = document.createComment( '' );
+		current.replaceWith( place );
+		notice.replaceWith( current );
+		place.replaceWith( notice );
+		screen.notices = screen.notices.map( ( node ) =>
+			node === notice ? current : node
+		);
+	}
+}
+
 /**
  * Makes the page around the app the one of another screen.
  *
@@ -264,6 +343,8 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 		}
 	}
 
+	document.title = screen.title;
+	showStyles( screen.styles );
 	document.body.classList.remove( ...previous.bodyClasses );
 	document.body.classList.add( ...screen.bodyClasses );
 	Object.assign( window, screen.globals );
@@ -284,6 +365,8 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 		}
 	}
 
+	// The toolbar puts the items back that it moved into its menu, and moves the new ones after. See `admin-bar-more.js`.
+	document.dispatchEvent( new Event( 'wp-admin-screen-change' ) );
 	for ( const id of SHARED_PARTS ) {
 		const element = document.getElementById( id );
 		const newElement = screen.parts[ id ];
@@ -291,6 +374,7 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 			morphChildren( element, newElement, elements );
 		}
 	}
+	document.dispatchEvent( new Event( 'wp-admin-screen-shown' ) );
 	placeMeta( screen );
 	placeSurroundings( screen, previous );
 	const place = document.getElementById( PLACE_ID );
@@ -300,7 +384,10 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 	( window as any ).wp?.svgPainter?.paint?.();
 
 	// They stay as they are for when the user comes back.
+	keepNotices( screen );
 	previous.notices = Array.from( noticesElement?.childNodes ?? [] );
+	// Otherwise, they keep the whole screen that they were on in memory.
+	noticesElement?.replaceChildren();
 	rememberNotices();
 	noticesElement?.replaceChildren( ...screen.notices );
 	document.getElementById( END_ID )?.replaceChildren();

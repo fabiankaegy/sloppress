@@ -1,11 +1,13 @@
-'use client';
-
 import { Button as WCButton } from '@wordpress/components';
 import { DataViews } from '@wordpress/dataviews';
 import type { Field, View } from '@wordpress/dataviews';
 import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
+import {
+	AdminScreen,
+	callFunction,
+	useAdminScreen,
+} from '@wordpress/routes-admin-app';
 import { InputControl } from '@wordpress/ui';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- `@wordpress/element` does not have it yet.
 import { useOptimistic } from 'react';
@@ -16,21 +18,13 @@ const fields: Field< Note >[] = [
 ];
 
 /**
- * This part renders on the server, and React continues with it in the browser.
+ * The example of the guide in `README.md`.
  *
  * @param props
- * @param props.screen          The data of the screen. It is new after each change.
- * @param props.serverFunctions The functions of `actions.ts`.
+ * @param props.screen What the `data` function of the screen returned, in PHP. It is new after each change.
  */
-export function ExampleScreen( {
-	screen,
-	serverFunctions: { addNote, removeNote },
-}: {
-	screen: ExampleData;
-	serverFunctions: typeof import( './actions' );
-} ) {
+export function ExampleScreen( { screen }: { screen: ExampleData } ) {
 	const admin = useAdminScreen( screen );
-	const { nonce } = screen;
 	const [ text, setText ] = useState( '' );
 	const [ view, setView ] = useState< View >( {
 		type: 'table',
@@ -51,7 +45,7 @@ export function ExampleScreen( {
 				onSubmit={ ( event ) => {
 					event.preventDefault();
 					admin.change( async () => {
-						await addNote( nonce, text );
+						await callFunction( 'example/add-note', text );
 						// Unless there is already something else.
 						setText( ( current ) =>
 							current === text ? '' : current
@@ -88,7 +82,7 @@ export function ExampleScreen( {
 						callback: ( [ { id } ] ) =>
 							admin.change( async () => {
 								hideNote( id );
-								await removeNote( nonce, id );
+								await callFunction( 'example/remove-note', id );
 							}, __( 'The note could not be removed.' ) ),
 					},
 				] }

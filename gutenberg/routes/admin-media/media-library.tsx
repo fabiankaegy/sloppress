@@ -1,5 +1,3 @@
-'use client';
-
 import { DropZone } from '@wordpress/components';
 import type { Field, SupportedLayouts, ViewTable } from '@wordpress/dataviews';
 import { useEffect, useMemo, useState } from '@wordpress/element';
@@ -29,8 +27,6 @@ import type { Library } from './types';
 import { UploadList } from './upload-list';
 import { useFileChanges, type FileChange } from './use-file-changes';
 import { useUploads } from './use-uploads';
-/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import './style.css';
 
 /** The files are the content, so there is nothing else in the grid. */
 const GRID = {

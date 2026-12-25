@@ -179,6 +179,9 @@ require_once ABSPATH . WPINC . '/class-wp-locale-switcher.php';
 // Run the installer if WordPress is not installed.
 wp_not_installed();
 
+require ABSPATH . WPINC . '/admin-options.php';
+_wp_prime_admin_options();
+
 // Load most of WordPress.
 require ABSPATH . WPINC . '/class-wp-walker.php';
 require ABSPATH . WPINC . '/class-wp-ajax-response.php';
@@ -201,6 +204,13 @@ require ABSPATH . WPINC . '/class-wp-block-template.php';
 require ABSPATH . WPINC . '/class-wp-block-templates-registry.php';
 require ABSPATH . WPINC . '/block-template-utils.php';
 require ABSPATH . WPINC . '/block-template.php';
+require ABSPATH . WPINC . '/block-template-preview.php';
+require ABSPATH . WPINC . '/block-template-groups.php';
+require ABSPATH . WPINC . '/styles-preview.php';
+require ABSPATH . WPINC . '/class-wp-editable-menu.php';
+require ABSPATH . WPINC . '/class-wp-block-menu.php';
+require ABSPATH . WPINC . '/class-wp-classic-menu.php';
+require ABSPATH . WPINC . '/site-menu.php';
 require ABSPATH . WPINC . '/theme-templates.php';
 require ABSPATH . WPINC . '/theme-previews.php';
 require ABSPATH . WPINC . '/template.php';
@@ -269,7 +279,6 @@ require ABSPATH . WPINC . '/class-wp-term-query.php';
 require ABSPATH . WPINC . '/class-wp-tax-query.php';
 require ABSPATH . WPINC . '/update.php';
 require ABSPATH . WPINC . '/slopfork.php';
-require ABSPATH . WPINC . '/react.php';
 require ABSPATH . WPINC . '/admin-app.php';
 require ABSPATH . WPINC . '/admin-design.php';
 require ABSPATH . WPINC . '/canonical.php';
@@ -441,6 +450,9 @@ require ABSPATH . WPINC . '/block-editor.php';
 require ABSPATH . WPINC . '/block-patterns.php';
 require ABSPATH . WPINC . '/synced-patterns.php';
 require ABSPATH . WPINC . '/pattern-instances.php';
+require ABSPATH . WPINC . '/class-wp-uses-finder.php';
+require ABSPATH . WPINC . '/class-wp-uses-index.php';
+require ABSPATH . WPINC . '/uses.php';
 require ABSPATH . WPINC . '/class-wp-block-supports.php';
 require ABSPATH . WPINC . '/block-supports/utils.php';
 require ABSPATH . WPINC . '/block-supports/align.php';

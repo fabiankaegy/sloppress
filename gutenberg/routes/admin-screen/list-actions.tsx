@@ -1,3 +1,4 @@
+import { useEvent } from '@wordpress/compose';
 import type { Action, RenderModalProps } from '@wordpress/dataviews';
 import { useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -19,6 +20,7 @@ import {
 	type ListChange,
 	type ListState,
 	type SendInit,
+	waitForScripts,
 } from '@wordpress/routes-admin-app';
 import { SelectControl, Text, TextareaControl } from '@wordpress/ui';
 import { ActionDialog } from './action-dialog';
@@ -81,16 +83,23 @@ const submitChange = (
 /**
  * Clicks the control of the classic table, which is still in the page. Scripts of
  * plugins can listen to it. When none stops the click, `useForms()` sends the request.
+ * A link that is not among the row actions there, such as "Visit plugin site", is
+ * clicked in a copy.
  *
  * @param item The row.
  * @param id   The name of the row action.
  */
-function clickControl( item: Row, id: string ) {
-	document
-		.querySelector< HTMLElement >(
-			`[data-admin-app-row="${ CSS.escape( item.id ) }"] [data-admin-app-control="${ CSS.escape( id ) }"]`
-		)
-		?.click();
+async function clickControl( item: Row, id: string ) {
+	await waitForScripts();
+	const control = document.querySelector< HTMLElement >(
+		`[data-admin-app-row="${ CSS.escape( item.id ) }"] [data-admin-app-control="${ CSS.escape( id ) }"]`
+	);
+	const html = item.actions[ id ]?.html;
+	if ( control ) {
+		control.click();
+	} else if ( html ) {
+		await clickRowAction( html );
+	}
 }
 
 /**
@@ -99,7 +108,8 @@ function clickControl( item: Row, id: string ) {
  * @param items  The rows.
  * @param bulkId The name of the bulk action.
  */
-function clickBulkAction( items: Row[], bulkId: string ) {
+async function clickBulkAction( items: Row[], bulkId: string ) {
+	await waitForScripts();
 	const ids = new Set( items.map( ( { id } ) => id ) );
 	document
 		.querySelectorAll< HTMLInputElement >(
@@ -142,21 +152,21 @@ export async function runListAction(
 			);
 		} else {
 			// The script of WordPress asks for the credentials of the server.
-			clickControl( items[ 0 ], id );
+			await clickControl( items[ 0 ], id );
 		}
 		return;
 	}
 	if ( isOne && isClick ) {
-		clickControl( items[ 0 ], id );
+		await clickControl( items[ 0 ], id );
 		return;
 	}
 	if ( isClick && bulkId && ! itemType ) {
-		clickBulkAction( items, bulkId );
+		await clickBulkAction( items, bulkId );
 		return;
 	}
 	// Without markup, only the request for several rows does it.
 	if ( isOne && action.html && ! ( ( isRun || isOpen ) && action.href ) ) {
-		clickRowAction( action.html );
+		await clickRowAction( action.html );
 		return;
 	}
 	let request: [ string, SendInit? ];
@@ -395,12 +405,14 @@ const getDeleteQuestion = ( items: Row[] ) =>
  * @return The actions for `DataViews`.
  */
 export function useListActions( changedList: ChangedList ): Action< Row >[] {
+	const { screen, list, submit } = changedList;
+	// All rows render again with a new action, so these do not depend on the changes.
+	const getChangedList = useEvent( () => changedList );
 	return useMemo( () => {
-		const { screen, list, submit } = changedList;
 		const getAction = ( action: ListAction ): Action< Row > => {
 			const { id, label, bulkId, isRun, confirm } = action;
 			const run = ( items: Row[] ) =>
-				runListAction( changedList, action, items );
+				runListAction( getChangedList(), action, items );
 			const base = {
 				id,
 				label,
@@ -493,7 +505,7 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 						list={ list }
 						onConfirm={ ( role ) =>
 							void submitChange(
-								changedList,
+								getChangedList(),
 								getRoleChange(
 									list.roles!.find(
 										( { value } ) => value === role
@@ -512,5 +524,5 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 			} );
 		}
 		return actions;
-	}, [ changedList ] );
+	}, [ screen, list, submit, getChangedList ] );
 }

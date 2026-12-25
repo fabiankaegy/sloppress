@@ -39,6 +39,11 @@ const getPlugin = ( id ) => `<?php
 			'synced'  => true,
 			'content' => '<!-- wp:group {"metadata":{"name":"Board","slot":{"type":"repeat"}}} --><div class="wp-block-group"><!-- wp:block {"ref":"e2e/notes-${ id }"} /--></div><!-- /wp:group -->',
 		) );
+		register_block_pattern( 'e2e/questions-${ id }', array(
+			'title'   => 'Questions ${ id }',
+			'synced'  => true,
+			'content' => '<!-- wp:accordion {"iconPosition":"left","metadata":{"name":"Questions","slot":{"type":"repeat"}}} --><div role="group" class="wp-block-accordion"><!-- wp:accordion-item --><div class="wp-block-accordion-item"><!-- wp:accordion-heading {"iconPosition":"left"} --><h3 class="wp-block-accordion-heading has-icon has-icon-left"><button type="button" class="wp-block-accordion-heading__toggle"><span class="wp-block-accordion-heading__toggle-icon" aria-hidden="true">+</span><span class="wp-block-accordion-heading__toggle-title">A question</span></button></h3><!-- /wp:accordion-heading --><!-- wp:accordion-panel --><div role="region" class="wp-block-accordion-panel"><!-- wp:paragraph --><p>An answer</p><!-- /wp:paragraph --></div><!-- /wp:accordion-panel --></div><!-- /wp:accordion-item --></div><!-- /wp:accordion -->',
+		) );
 		register_block_pattern( 'e2e/plain-${ id }', array(
 			'title'   => 'Plain ${ id }',
 			'synced'  => true,
@@ -167,8 +172,11 @@ test.describe( 'Options and slots of synced patterns', () => {
 			.getByRole( 'region', { name: 'Editor top bar' } )
 			.getByRole( 'button', { name: 'Save', exact: true } )
 			.click();
+		// The notice from above can still be there.
 		await expect(
-			page.getByRole( 'button', { name: 'Dismiss this notice' } ).first()
+			page
+				.getByRole( 'button', { name: 'Dismiss this notice' } )
+				.filter( { hasText: 'Post updated.' } )
 		).toBeVisible();
 
 		await admin.editPost( postId );
@@ -788,6 +796,28 @@ test.describe( 'Options and slots of synced patterns', () => {
 		await expect( note ).toHaveCount( 2 );
 		await editor.selectBlocks( note.first() );
 		await expect( buttons ).toHaveText( [ 'Add to Notes' ] );
+	} );
+
+	test( 'gives the blocks in a slot the context of its container', async ( {
+		admin,
+		editor,
+		postFactory,
+	} ) => {
+		const { id: postId } = await postFactory.create( {
+			title: 'Questions',
+			content: `<!-- wp:block {"ref":"e2e/questions-${ id }"} /-->`,
+		} );
+		await admin.editPost( postId );
+
+		const headings = editor.canvas.getByRole( 'document', {
+			name: 'Block: Accordion Heading',
+		} );
+		await expect( headings ).toHaveClass( [ /has-icon-left/ ] );
+		await expect( headings ).toContainText( [ '+' ] );
+		// The headings store the position of the icon, but nobody changed the slot.
+		expect( await editor.getEditedPostContent() ).toBe(
+			`<!-- wp:block {"ref":"e2e/questions-${ id }"} /-->`
+		);
 	} );
 
 	test( 'keeps content when the pattern changes around it', async ( {

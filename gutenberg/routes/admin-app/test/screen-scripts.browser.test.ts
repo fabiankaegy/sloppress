@@ -6,7 +6,7 @@ const APP = '<div id="wp-admin-app"></div>';
 
 describe( 'the scripts of a screen', () => {
 	let scripts: Module;
-	let calls: string[];
+	let calls: unknown[];
 
 	/**
 	 * Returns a screen.
@@ -72,7 +72,9 @@ describe( 'the scripts of a screen', () => {
 		window.wpAdminAppListeners = {
 			start,
 			release: vi.fn(),
+			run: async () => {},
 			isLibrary: () => false,
+			canRepeat: () => false,
 		};
 
 		await run(
@@ -106,8 +108,10 @@ describe( 'the scripts of a screen', () => {
 		const release = vi.fn();
 		window.wpAdminAppListeners = {
 			start: vi.fn(),
+			run: async () => {},
 			release,
 			isLibrary: () => false,
+			canRepeat: () => false,
 		};
 
 		await run( screen );
@@ -118,6 +122,29 @@ describe( 'the scripts of a screen', () => {
 		const isDone = release.mock.calls[ 0 ][ 0 ];
 		expect( isDone( screen.scripts.after[ 0 ] ) ).toBe( true );
 		expect( isDone( document.scripts[ 0 ] ) ).toBe( false );
+	} );
+
+	it( 'run again when they declare a constant, which can only exist once', async () => {
+		const code =
+			'<script id="test-const">const testRows = "x"; testCalls.push( testRows );</script>' +
+			'<script>\nlet testCount = 1;\ntestCalls.push( testCount );</script>';
+		const screen = getScreen( '/test.php', APP + code );
+		window.wpAdminAppListeners = {
+			start: () => {},
+			run: async () => {},
+			release: () => {},
+			isLibrary: () => false,
+			canRepeat: () => false,
+		};
+
+		await run( screen );
+		scripts.releaseScripts( screen );
+		await run( screen );
+		scripts.releaseScripts( screen );
+		await run( screen );
+
+		expect( calls ).toEqual( [ 'x', 1, 'x', 1, 'x', 1 ] );
+		delete window.wpAdminAppListeners;
 	} );
 
 	it( 'run once when all screens have them, but with new data', async () => {
@@ -188,13 +215,37 @@ describe( 'the scripts of a screen', () => {
 		window.wpAdminAppListeners = {
 			release: () => {},
 			start: () => {},
+			run: async () => {},
 			isLibrary: ( { id } ) => id === 'test-lib-js',
+			canRepeat: () => false,
 		};
 		await run( users );
 		expect( scripts.findBlockingScript( comments, users ) ).toBeUndefined();
 		scripts.releaseScripts( users );
 		await run( comments );
 		expect( calls ).toEqual( [ 'test-lib' ] );
+		delete window.wpAdminAppListeners;
+	} );
+
+	it( 'run the file of a plugin again when the app can remove what it did', async () => {
+		const screen = getScreen( '/term.php', getFile( 'test-form' ) + APP );
+		const list = getScreen( '/edit-tags.php', APP );
+		addToAllScreens( '' );
+		window.wpAdminAppListeners = {
+			release: vi.fn(),
+			start: () => {},
+			run: async () => {},
+			isLibrary: () => false,
+			canRepeat: ( { id } ) => id === 'test-form-js',
+		};
+		await run( screen );
+		expect( scripts.findBlockingScript( screen, screen ) ).toBeUndefined();
+		scripts.releaseScripts( screen, list );
+		await run( list );
+		expect( scripts.findBlockingScript( screen, list ) ).toBeUndefined();
+		scripts.releaseScripts( list, screen );
+		await run( screen );
+		expect( calls ).toEqual( [ 'test-form', 'test-form' ] );
 		delete window.wpAdminAppListeners;
 	} );
 

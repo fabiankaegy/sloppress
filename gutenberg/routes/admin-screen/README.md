@@ -1,6 +1,6 @@
 # Add a screen to the admin app
 
-Every new screen of the admin is one of this app. PHP renders it with React, so the first HTML has the content. In the browser, React continues with it, and other screens open without a page load. A test fails when new code in WordPress uses `admin-header.php`, `add_settings_field()`, `WP_List_Table` or `.form-table`. Plugins can use all of these as before.
+Every new screen of the admin is one of this app. PHP puts its data into the page, so React draws it without a request, and other screens open without a page load. A test fails when new code in WordPress uses `admin-header.php`, `add_settings_field()`, `WP_List_Table` or `.form-table`. Plugins can use all of these as before.
 
 The folder `example/` is a complete screen, a list of notes. Its PHP is in `tests/e2e/assets/admin-app-example.php`, and `tests/e2e/specs/admin-app-example.test.js` tests it.
 
@@ -17,28 +17,24 @@ add_action( 'admin_menu', function () {
 } );
 ```
 
-The URL is `tools.php?page=notes`. The function in `data` returns an array with everything that the component needs, such as the notes and a nonce. It runs again after each change. The app checks the capability before it calls the function.
+The URL is `tools.php?page=notes`. The function in `data` returns an array with everything that the component needs, such as the notes. It ends up in the page as JSON, so return only what this user can see. It runs again after each change. The app checks the capability before it calls the function.
+
+A screen that WordPress has already, with a file of its own, keeps its address: `'file' => 'font-library.php'` shows the app in place of what the file prints. The file still checks what the user can do, and its entry in the menu stays.
 
 Core has a function for this in the file of the feature, on the `admin_menu` hook.
 
 ## 2. Render it
 
-Add the component to `pages.ts`, by the slug. It runs only on the server, so it can call PHP functions, which it imports from `wordpress`. It gives the data and the server functions to a client component:
+Add the component to `pages.ts`, by the slug. Its prop `screen` is what the function in `data` returned:
 
 ```tsx
-export function Notes( { screen }: { screen: NotesData } ) {
-	return <NotesScreen screen={ screen } serverFunctions={ { ...serverFunctions } } />;
-}
-```
-
-The file of the client component starts with `'use client'`. It renders on the server and in the browser:
-
-```tsx
-export function NotesScreen( { screen, serverFunctions }: Props ) {
+export function NotesScreen( { screen }: { screen: NotesData } ) {
 	const admin = useAdminScreen( screen );
 	return <AdminScreen admin={ admin }>…</AdminScreen>;
 }
 ```
+
+The components in `pages.ts` are in one script, with the dashboard and the other screens that are not lists. A screen with much code has a script of its own, which only loads there: add a package like `gutenberg/packages/admin-app-fonts/`, whose `index.ts` calls `registerBundle( 'page-notes', NotesScreen )`, and name it in PHP with `'script' => 'wp-admin-app-notes'`. The stylesheet of the package has the same handle, and needs an entry in `wp_default_styles()`.
 
 `AdminScreen` has the frame, the header, the notices and the messages. What to put in it:
 
@@ -76,8 +72,9 @@ const [ isOpen, setIsOpen ] = useState( false );
 </AdminScreen>
 ```
 
-- **`isOpen` is for narrow windows.** Without room for all panels, the last one that is open shows alone, with a button to go back that calls `onClose`. With room, all of them show. The styles decide that, not JavaScript, so it is right in the first HTML. Do the same for anything that is only for one of the two cases: the class `admin-app__only-narrow` hides an element when there is room.
+- **`isOpen` is for narrow windows.** Without room for all panels, the last one that is open shows alone, with a button to go back that calls `onClose`. With room, all of them show. The styles decide that, not JavaScript, so nothing jumps when the screen opens. Do the same for anything that is only for one of the two cases: the class `admin-app__only-narrow` hides an element when there is room.
 - **The way in:** When nothing in the first panel opens the other one, give `actions` a button with `opensPanel: true`. It only shows when the panel has no room, like "Add Category" on a phone.
+- **Buttons of the header** are `actions` with `isPrimary: true`. `variant: 'primary'` is for the main one, such as the one that saves, and `hasPlus: true` for one that adds something. `footer` is what stays at the bottom of the first panel. When the title is more than text, `AdminScreen` has `title`, and `AdminPanel` has `heading`.
 - **`canClose`** is for a panel that people open and close, such as the details of a file. It also goes away when there is room, and closes with its button or Escape. Leave it in `panels` with `isOpen={ false }`, so that the focus can go back to where it was.
 - **`width`:** `list` (320 to 420 pixels) for a list with a preview, `navigation` (300 to 340) for a tree, and `details` (356) for a few fields next to a wide list. The default is the rest of the room. The one of the first panel is a prop of `AdminScreen`.
 - **A list with a preview,** such as posts, styles or a menu, is always the same two panels: `width="list"` on `AdminScreen`, and an `AdminPanel` for the rest of the room. Both headers have the same height, so do not add a description there. `hasHeader={ false }` gives the preview all of the panel. The header with the way back still shows without room for two panels. Put what is in the preview into one component, such as `PreviewCanvas` in `../admin-post-list/`, without a `key`: it keeps the last item until the next one is there.
@@ -85,32 +82,34 @@ const [ isOpen, setIsOpen ] = useState( false );
 
 `panels` can come and go. The content keeps its state.
 
-The first render has to be the same on the server and in the browser. So do not read `window`, the time or a random number while rendering.
-
 ## 3. Change something
 
-A server function is in a file that starts with `'use server'`. It calls a function of PHP, which **checks the nonce and the capability itself**, because anyone can send the request. `refresh()` sends the new screen with the answer.
+Register a function in PHP. Its `permission_callback` **checks the capability**, because anyone can send the request. The app checks the nonce.
 
-```ts
-export async function removeNote( nonce: string, id: string ) {
-	my_remove_note( nonce, id );
-	refresh();
-}
+```php
+add_action( 'admin_init', function () {
+	wp_register_admin_app_function( 'my-plugin/remove-note', array(
+		'callback'            => 'my_remove_note',
+		'permission_callback' => fn() => current_user_can( 'manage_options' ),
+	) );
+} );
 ```
 
-`admin.change()` runs it. To show the result before the server answers, use `useOptimistic()`:
+`callFunction( 'my-plugin/remove-note', id )` calls it, and returns what it returns. The answer also has the new data of the screen. A function that changes nothing has `'is_readonly' => true`, and then the screen stays as it is. When the REST API already has the change that you need, use that instead.
+
+`admin.change()` waits for it, and shows what went wrong. To show the result before the server answers, use `useOptimistic()`:
 
 ```tsx
 const [ notes, hideNote ] = useOptimistic( screen.notes, ( all, id ) => all.filter( ( note ) => note.id !== id ) );
 
 admin.change( async () => {
 	hideNote( id );
-	await removeNote( nonce, id );
+	await callFunction( 'my-plugin/remove-note', id );
 	return __( 'Note removed.' );
 }, __( 'The note could not be removed.' ) );
 ```
 
-What `hideNote()` did lasts as long as the change. When the answer is there, the list is the one of the server. When PHP throws an exception, the note is back, and the second text shows. PHP only sends the text of an exception in development, so return what the user can do about it, like quick edit does.
+What `hideNote()` did lasts as long as the change. When the answer is there, the list is the one of the server. When PHP returns a `WP_Error`, the note is back, and the second text shows with the message of the error behind it.
 
 ## 4. Leave it
 
@@ -122,4 +121,4 @@ Follow "Extension points" in `FORK.md`. For fields, columns, actions and views, 
 
 ## Before you open the pull request
 
-Run `npx grunt build:admin-app`, add a test to `tests/e2e/specs/` that works with the screen and also looks at it without JavaScript, and add the screen to your entry in `FORK.md`.
+Run `npm run build:dev`, add a test to `tests/e2e/specs/` that works with the screen, and add the screen to your entry in `FORK.md`.

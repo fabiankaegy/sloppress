@@ -74,17 +74,19 @@ function Harness( {
 	data = items,
 	onChangeSelection,
 	onClickItem,
+	hasLinks = false,
 }: {
 	view: View;
 	selection?: string[];
 	data?: Item[];
 	onChangeSelection?: ( selection: string[] ) => void;
 	onClickItem?: ( item: Item ) => void;
+	hasLinks?: boolean;
 } ) {
 	const [ view, setView ] = useState< View >( initialView );
 	const [ selection, setSelection ] = useState( initialSelection );
 	const [ width, setWidth ] = useState( 1000 );
-	const [ , setRenders ] = useState( 0 );
+	const [ renders, setRenders ] = useState( 0 );
 	return (
 		<>
 			<button onClick={ () => setRenders( ( count ) => count + 1 ) }>
@@ -104,13 +106,13 @@ function Harness( {
 					flexDirection: 'column',
 				} }
 			>
-				{ /* `paginationInfo` and the callbacks are new on every render, as in most consumers. */ }
+				{ /* `paginationInfo`, `actions` and the callbacks are new on every render, as in most consumers. */ }
 				<DataViews
 					data={ data }
 					fields={ fields }
 					view={ view }
 					onChangeView={ ( newView ) => setView( newView ) }
-					actions={ actions }
+					actions={ [ ...actions ] }
 					paginationInfo={ {
 						totalItems: data.length,
 						totalPages: 1,
@@ -123,6 +125,18 @@ function Harness( {
 					onClickItem={
 						onClickItem
 							? ( item ) => onClickItem( item )
+							: undefined
+					}
+					renderItemLink={
+						hasLinks
+							? ( { item, ...props } ) => (
+									<a
+										{ ...props }
+										href={ `#${ item.id }-${ renders }` }
+									>
+										{ props.children }
+									</a>
+								)
 							: undefined
 					}
 					defaultLayouts={ defaultLayouts }
@@ -468,6 +482,32 @@ describe( 'DataViews rendering', () => {
 			expect( third.top ).toBeGreaterThanOrEqual( first.bottom );
 		} );
 	} );
+
+	it.each( [ 'table', 'grid' ] as const )(
+		'renders the links again and not the items for a new link (%s)',
+		async ( type ) => {
+			await render(
+				<Harness hasLinks view={ { ...tableView, type } as View } />
+			);
+			await settle();
+			const link = page.getByRole( 'link', {
+				name: 'Item 2',
+				exact: true,
+			} );
+			await expect
+				.element( link.first() )
+				.toHaveAttribute( 'href', '#2-0' );
+
+			const rendered = await renderedAfter( () =>
+				page.getByRole( 'button', { name: 'Render again' } ).click()
+			);
+
+			await expect
+				.element( link.first() )
+				.toHaveAttribute( 'href', '#2-1' );
+			expect( rendered ).toEqual( [] );
+		}
+	);
 
 	describe( 'list layout', () => {
 		it( 'only re-renders the items whose selection changes', async () => {

@@ -38,6 +38,8 @@
 	grid-auto-rows: 4px;
 	grid-auto-flow: dense;
 	row-gap: 0;
+	// So the last row has one too.
+	padding-block-end: 0;
 }
 
 .dataviews-view-grid,
@@ -201,6 +203,11 @@
 
 		.dataviews-view-grid__media {
 			aspect-ratio: auto;
+		}
+	}
+
+	&.has-frame {
+		.dataviews-view-grid__media {
 			border-radius: 0;
 			border-block-end: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
 
@@ -209,8 +216,8 @@
 			}
 		}
 
-		// Next to previews of any height, a frame around the preview, the title
-		// and the actions shows what belongs together.
+		// A frame around the preview, the title and the actions shows what
+		// belongs together, also next to previews of any height.
 		.dataviews-view-grid__card {
 			background: var(--wpds-color-background-surface-neutral-strong);
 			box-shadow: 0 0 0 var(--wpds-border-width-xs) var(--wpds-color-stroke-surface-neutral);
@@ -231,7 +238,7 @@
 			}
 
 			// The footer: the title, and then everything on its own line.
-			> :last-child {
+			> .dataviews-view-grid__card-content {
 				// `Stack` sets its direction inline.
 				flex-flow: row wrap !important;
 				align-items: center;
@@ -248,7 +255,7 @@
 				}
 			}
 
-			&:has(.dataviews-view-grid__media-actions) > :last-child {
+			&:has(.dataviews-view-grid__media-actions) > .dataviews-view-grid__card-content {
 				padding-inline-end: calc(var(--wpds-dimension-size-sm) + var(--wpds-dimension-padding-md));
 			}
 		}
@@ -388,7 +395,7 @@
 }
 
 // In the footer of the card, where nothing has to be uncovered.
-.dataviews-view-grid.is-masonry .dataviews-view-grid__media-actions {
+.dataviews-view-grid.has-frame .dataviews-view-grid__media-actions {
 	display: flex;
 	top: auto;
 	bottom: var(--wpds-dimension-padding-sm);

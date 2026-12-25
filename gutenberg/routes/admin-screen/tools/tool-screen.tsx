@@ -9,6 +9,7 @@ import { SetupScreen } from '../network/setup-screen';
 import { UpgradeScreen } from '../network/upgrade-screen';
 import { UserDeletionScreen } from '../network/user-deletion-screen';
 import type { Screen } from '../types';
+import { WidgetsScreen } from '../widgets/widgets-screen';
 import { ExportScreen } from './export-screen';
 import { HealthScreen } from './health-screen';
 import { ImportScreen } from './import-screen';
@@ -60,6 +61,8 @@ export function ToolScreen( { screen, tool }: { screen: Screen; tool: Tool } ) {
 			return <DeleteSiteScreen screen={ screen } tool={ tool } />;
 		case 'updates':
 			return <UpdatesScreen screen={ screen } tool={ tool } />;
+		case 'widgets':
+			return <WidgetsScreen screen={ screen } tool={ tool } />;
 		case 'installation':
 			return <InstallationScreen screen={ screen } tool={ tool } />;
 		case 'file-editor':

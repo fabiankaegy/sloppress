@@ -444,6 +444,11 @@ if ( isset( $_REQUEST['s'] ) && strlen( $_REQUEST['s'] ) ) {
 	);
 	echo '</span>';
 }
+$requested_use = _wp_get_requested_use();
+if ( $requested_use ) {
+	/* translators: %s: Name of a pattern, a template part, or an image. */
+	echo '<span class="subtitle">' . esc_html( sprintf( __( 'Only what uses “%s”.' ), $requested_use['label'] ) ) . '</span>';
+}
 ?>
 
 <hr class="wp-header-end">
@@ -496,7 +501,7 @@ unset( $messages );
 $_SERVER['REQUEST_URI'] = remove_query_arg( array( 'locked', 'skipped', 'updated', 'deleted', 'trashed', 'untrashed' ), $_SERVER['REQUEST_URI'] );
 
 if ( $admin_app_end ) {
-	echo '</div>', $admin_app_end; // phpcs:ignore WordPress.Security.EscapeOutput -- React escapes it.
+	echo '</div>', $admin_app_end; // phpcs:ignore WordPress.Security.EscapeOutput -- It is escaped.
 	require_once ABSPATH . 'wp-admin/admin-footer.php';
 	return;
 }

@@ -36,6 +36,13 @@ import { optionsField, PatternOptionsContext } from './pattern-options';
 import PatternPreviewModal from './pattern-preview-modal';
 import { sourceField } from './pattern-source';
 import type { PatternItem } from './types';
+import {
+	filterByUses,
+	isStillCounting,
+	usedByField,
+	UsedByProvider,
+	useUsedBy,
+} from './used-by';
 import usePatternCategories from '../sidebar-navigation-screen-patterns/use-pattern-categories';
 
 const { ExperimentalBlockEditorProvider, NoPatternsFound, patternFilterRules } =
@@ -143,6 +150,7 @@ export default function DataviewsPatterns() {
 					// All components are synced.
 					id !== 'sync-status' || categoryId !== COMPONENTS_GROUP
 			),
+			usedByField,
 		];
 	}, [ postTypeFields, postType, categoryId ] );
 
@@ -167,22 +175,42 @@ export default function DataviewsPatterns() {
 		];
 	}, [ view, updateView, fields ] );
 
+	const usedBy = useUsedBy( postType, hasFields && ! isResolving );
+	const usesFilter = shownView.filters?.find(
+		( { field } ) => field === usedByField.id
+	)?.value;
+	// Without the filter, the list stays the same when the uses are there.
+	const usedByToFilter = usesFilter ? usedBy : undefined;
+
 	const { data, paginationInfo } = useMemo( () => {
 		// Search is managed server-side as well as filters for patterns.
 		// However, the author and source filters are done client-side.
 		const viewWithoutFilters = { ...shownView };
 		delete viewWithoutFilters.search;
-		if ( postType !== TEMPLATE_PART_POST_TYPE ) {
-			viewWithoutFilters.filters = shownView.filters?.filter(
-				( { field } ) => field === 'author' || field === sourceField.id
-			);
-		}
+		viewWithoutFilters.filters = shownView.filters?.filter(
+			( { field } ) =>
+				field !== usedByField.id &&
+				( postType === TEMPLATE_PART_POST_TYPE ||
+					field === 'author' ||
+					field === sourceField.id )
+		);
+		const items = hasFields ? patterns : [];
 		return filterSortAndPaginate(
-			hasFields ? patterns : [],
+			usesFilter
+				? filterByUses( items, usesFilter, usedByToFilter )
+				: items,
 			viewWithoutFilters,
 			fields
 		);
-	}, [ patterns, shownView, fields, hasFields, postType ] );
+	}, [
+		patterns,
+		shownView,
+		fields,
+		hasFields,
+		postType,
+		usesFilter,
+		usedByToFilter,
+	] );
 
 	const dataWithPermissions = useAugmentPatternsWithPermissions( data );
 
@@ -255,7 +283,11 @@ export default function DataviewsPatterns() {
 	);
 
 	let empty;
-	if ( postType === PATTERN_TYPES.user && unfilteredPatterns.length ) {
+	if ( usesFilter && isStillCounting( usedBy ) ) {
+		empty = __(
+			'WordPress is still counting where things are used. Try again in a few minutes.'
+		);
+	} else if ( postType === PATTERN_TYPES.user && unfilteredPatterns.length ) {
 		empty = (
 			<NoPatternsFound
 				hiddenCount={ unfilteredPatterns.length }
@@ -288,42 +320,48 @@ export default function DataviewsPatterns() {
 				}
 			>
 				<PatternOptionsContext.Provider value={ patternOptions }>
-					<DataViews
-						key={ categoryId + postType }
-						paginationInfo={ paginationInfo }
-						fields={ fields }
-						actions={ actions }
-						data={ dataWithPermissions }
-						getItemId={ ( item ) =>
-							( item.name ?? item.id ) as string
-						}
-						isLoading={ isResolving || ! hasFields }
-						empty={ empty }
-						onClickItem={ ( item ) => {
-							if ( item.type === PATTERN_TYPES.theme ) {
-								if ( editAction.isEligible( item ) ) {
-									editAction.callback( [ item ] );
-								} else {
-									setPreviewed( item );
-								}
-								return;
+					<UsedByProvider usedBy={ usedBy }>
+						<DataViews
+							key={ categoryId + postType }
+							paginationInfo={ paginationInfo }
+							fields={ fields }
+							actions={ actions }
+							data={ dataWithPermissions }
+							getItemId={ ( item ) =>
+								( item.name ?? item.id ) as string
 							}
-							history.navigate(
-								`/${ item.type }/${
-									[
-										PATTERN_TYPES.user,
-										TEMPLATE_PART_POST_TYPE,
-									].includes( item.type )
-										? item.id
-										: item.name
-								}?canvas=edit`
-							);
-						} }
-						view={ shownView }
-						onChangeView={ onChangeView }
-						defaultLayouts={ defaultLayouts }
-						onReset={ isModified ? resetToDefault : false }
-					/>
+							isLoading={
+								isResolving ||
+								! hasFields ||
+								( !! usesFilter && ! usedBy )
+							}
+							empty={ empty }
+							onClickItem={ ( item ) => {
+								if ( item.type === PATTERN_TYPES.theme ) {
+									if ( editAction.isEligible( item ) ) {
+										editAction.callback( [ item ] );
+									} else {
+										setPreviewed( item );
+									}
+									return;
+								}
+								history.navigate(
+									`/${ item.type }/${
+										[
+											PATTERN_TYPES.user,
+											TEMPLATE_PART_POST_TYPE,
+										].includes( item.type )
+											? item.id
+											: item.name
+									}?canvas=edit`
+								);
+							} }
+							view={ shownView }
+							onChangeView={ onChangeView }
+							defaultLayouts={ defaultLayouts }
+							onReset={ isModified ? resetToDefault : false }
+						/>
+					</UsedByProvider>
 					{ previewed && (
 						<PatternPreviewModal
 							item={ previewed }

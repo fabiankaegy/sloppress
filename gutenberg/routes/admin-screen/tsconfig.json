@@ -22,7 +22,13 @@
 			"path": "../../packages/api-fetch/tsconfig.build.json"
 		},
 		{
+			"path": "../../packages/block-editor/tsconfig.build.json"
+		},
+		{
 			"path": "../../packages/components/tsconfig.build.json"
+		},
+		{
+			"path": "../../packages/compose/tsconfig.build.json"
 		},
 		{
 			"path": "../../packages/dataviews/tsconfig.build.json"
@@ -31,7 +37,13 @@
 			"path": "../../packages/date/tsconfig.build.json"
 		},
 		{
+			"path": "../../packages/editor/tsconfig.build.json"
+		},
+		{
 			"path": "../../packages/element/tsconfig.build.json"
+		},
+		{
+			"path": "../../packages/global-styles-ui/tsconfig.build.json"
 		},
 		{
 			"path": "../../packages/i18n/tsconfig.build.json"

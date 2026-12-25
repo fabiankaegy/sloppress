@@ -13,6 +13,9 @@
 	},
 	"references": [
 		{
+			"path": "../../packages/a11y/tsconfig.build.json"
+		},
+		{
 			"path": "../../packages/admin-ui/tsconfig.build.json"
 		},
 		{
@@ -36,8 +39,7 @@
 	],
 	"include": [
 		"**/*.ts",
-		"**/*.tsx",
-		"../admin-post-list/wordpress.d.ts"
+		"**/*.tsx"
 	],
 	"exclude": [
 		"**/test/**",

@@ -26,10 +26,6 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 
 	public function tear_down() {
 		unset( $GLOBALS['_updated_user_settings'], $GLOBALS['wp_admin_app_screen'] );
-		if ( wp_supports_react_server() ) {
-			// Otherwise, the scripts of the app are also on the pages of later tests.
-			( new ReflectionProperty( 'WordPress\React\Page', 'scripts' ) )->setValue( null, array( 'wp-react-server' => true ) );
-		}
 		parent::tear_down();
 	}
 
@@ -221,6 +217,22 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$list = wp_admin_app_read_list( 'edit-tags.php', $this->parse( $table ) );
 		$this->assertFalse( $list['isSortable'] );
 		$this->assertNull( $list['tableHtml'] );
+	}
+
+	/**
+	 * Nobody can delete the default category, so its row has no checkbox.
+	 *
+	 * @covers ::wp_admin_app_mark_list_rows
+	 */
+	public function test_a_row_without_a_checkbox_has_an_id() {
+		set_current_screen( 'edit-category' );
+		$GLOBALS['taxonomy'] = 'category';
+		$table               = $this->print_list( _get_list_table( 'WP_Terms_List_Table', array( 'screen' => 'edit-category' ) ) );
+		$list                = wp_admin_app_read_list( 'edit-tags.php', $this->parse( $table ), true );
+		$id                  = 'tag-' . get_option( 'default_category' );
+		$row                 = array_column( $list['rows'], null, 'id' )[ $id ];
+		$this->assertFalse( $row['isSelectable'] );
+		$this->assertSame( $id, $this->parse( $list['tableHtml'] )->querySelector( "[data-admin-app-row=\"$id\"]" )->id );
 	}
 
 	/**
@@ -575,7 +587,40 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$this->assertSame( 'Send an email', trim( $form->querySelector( '.admin-app__toggle-label' )->textContent ) );
 		$this->assertSame( '["email",true]', $form->querySelector( '[name="days"]' )->closest( 'tr' )->getAttribute( 'data-visible-when' ) );
 		$this->assertSame( 'days', $form->querySelector( '[name="days"]' )->closest( 'tr' )->querySelector( 'label' )->getAttribute( 'for' ) );
+		$this->assertSame( $form->querySelector( '[name="email"]' )->hasAttribute( 'checked' ), ! $form->querySelector( '[name="days"]' )->closest( 'tr' )->hasAttribute( 'hidden' ) );
 		$this->assertSame( 'SCRIPT', $form->lastChild->nodeName, 'A script runs after the elements that it looks for.' );
+	}
+
+	/**
+	 * @dataProvider data_rows_that_depend_on_a_field
+	 *
+	 * @covers ::wp_admin_app_hide_form_rows
+	 *
+	 * @param string $control   The other field.
+	 * @param mixed  $value     The value that shows the row.
+	 * @param bool   $is_hidden Whether the row is hidden.
+	 */
+	public function test_rows_that_depend_on_a_field_are_hidden_in_the_first_html( $control, $value, $is_hidden ) {
+		$document = Dom\HTMLDocument::createFromString( "<!DOCTYPE html><form><input type=\"hidden\" name=\"front\" value=\"no\">$control<p id=\"row\"></p></form>" );
+		$row      = $document->getElementById( 'row' );
+		$row->setAttribute( 'data-visible-when', wp_json_encode( array( 'front', $value ) ) );
+		wp_admin_app_hide_form_rows( $document->querySelector( 'form' ) );
+		$this->assertSame( $is_hidden, $row->hasAttribute( 'hidden' ) );
+	}
+
+	public function data_rows_that_depend_on_a_field() {
+		$radios = '<input type="radio" name="front" value="posts"%s><input type="radio" name="front" value="page"%s>';
+		$select = '<select name="front"><option value="posts">Posts</option><option value="page"%s>Page</option></select>';
+		return array(
+			'another radio is on'    => array( sprintf( $radios, ' checked', '' ), 'page', true ),
+			'the radio is on'        => array( sprintf( $radios, '', ' checked' ), 'page', false ),
+			'the checkbox is off'    => array( '<input type="checkbox" name="front" value="1">', true, true ),
+			'the checkbox is on'     => array( '<input type="checkbox" name="front" value="1" checked>', true, false ),
+			'the first option is on' => array( sprintf( $select, '' ), 'page', true ),
+			'the option is on'       => array( sprintf( $select, ' selected' ), 'page', false ),
+			'the text is different'  => array( '<input name="front" value="posts">', 'page', true ),
+			'there is no field'      => array( '', 'page', false ),
+		);
 	}
 
 	/**
@@ -803,7 +848,6 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	 * @return string The HTML.
 	 */
 	private function print_screen( $content ) {
-		wp_admin_app_register();
 		foreach ( array( 'admin_notices', 'all_admin_notices', 'admin_content_end' ) as $hook ) {
 			remove_all_actions( $hook );
 		}
@@ -827,20 +871,24 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	/**
 	 * @covers WP_Admin_App_Screen
 	 */
-	public function test_the_server_renders_what_the_file_printed() {
+	public function test_the_page_has_what_the_file_printed() {
 		$html = $this->print_screen(
 			'<div class="wrap"><h1 class="wp-heading-inline">Users</h1><a class="page-title-action" href="add.php">Add</a><hr class="wp-header-end">
 			<div id="message" class="updated"><p>One more.</p></div><p>Tea &amp; milk</p></div>'
 		);
 		$body = $this->parse( $html );
 
-		$this->assertSame( 1, $body->querySelectorAll( 'h1' )->length );
-		$this->assertSame( 'Users', $body->querySelector( '#wp-admin-app h1' )->textContent );
 		$notices = $body->querySelector( '#wp-admin-app-notices' )->textContent;
 		$this->assertStringContainsString( 'A notice of a plugin', $notices );
 		$this->assertStringContainsString( 'One more.', $notices );
-		$this->assertStringContainsString( '<p>Tea &amp; milk</p>', $body->querySelector( '.admin-app__server-html' )->innerHTML );
+		$this->assertStringContainsString( '<p>Tea &amp; milk</p>', $body->querySelector( '#wp-admin-app-printed > [data-part=""]' )->innerHTML );
 		$this->assertStringNotContainsString( 'page-title-action', $html );
+
+		// React draws the title. What is in the page already is not in the data too.
+		$screen = json_decode( $body->querySelector( '#wp-admin-app-data' )->textContent, true )['screen'];
+		$this->assertSame( 'Users', $screen['title'] );
+		$this->assertArrayNotHasKey( 'html', $screen );
+		$this->assertSame( 0, $body->querySelectorAll( 'h1' )->length );
 	}
 
 	/**
@@ -860,5 +908,22 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'A notice of a plugin', $html );
 		$this->assertStringEndsWith( $content, $html );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_prepare_theme_image
+	 */
+	public function test_the_forms_for_the_image_of_a_theme_are_in_sections() {
+		$body = $this->parse(
+			'<h3>Background Image</h3><h2>Background Image</h2><table class="form-table"><tr><th>Upload</th><td><form id="upload-form"><input type="file"></form></td></tr></table>' .
+			'<h2>Display Options</h2><form method="post"><table class="form-table"><tr><th>Color</th><td><input name="color"></td></tr></table></form>'
+		);
+		wp_admin_app_prepare_theme_image( $body );
+
+		$section = $body->querySelector( '.admin-app__sections' );
+		$this->assertStringContainsString( 'Background Image', $section->textContent );
+		$this->assertNotNull( $section->querySelector( '#upload-form [type="file"]' ) );
+		$this->assertSame( 'Display Options', $body->querySelector( 'form[method] > h2' )->textContent );
+		$this->assertCount( 2, $body->querySelectorAll( 'h2' ), 'Nothing is there twice.' );
 	}
 }

@@ -104,6 +104,38 @@ test.describe( 'The list of posts with a preview', () => {
 		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
 	} );
 
+	test( 'keeps a click from before it is ready', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await page.setViewportSize( { width: 1440, height: 900 } );
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'app_tale_slow',
+			`add_action( 'wp_footer', function () {
+				echo '<img src="/never-there.png" alt="">';
+			} );`
+		);
+		await openPreviews( { admin, page, muPlugin }, 'app_tale_early' );
+		const preview = page.frameLocator( 'iframe[title="Preview"]' );
+		await expect(
+			preview.getByText( 'The text of C tale.' )
+		).toBeVisible();
+
+		// The post is there, but one of its images is not.
+		await page.route( '**/never-there.png', () => {} );
+		await page.reload( { waitUntil: 'commit' } );
+		await expect(
+			preview.getByText( 'The text of C tale.' )
+		).toBeVisible();
+		await preview
+			.getByText( 'The text of C tale.' )
+			.click( { noWaitAfter: true } );
+		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
+	} );
+
 	// Chromium crashes when they run in a frame while the next page opens.
 	test( 'has no view transitions, whatever the theme does', async ( {
 		admin,

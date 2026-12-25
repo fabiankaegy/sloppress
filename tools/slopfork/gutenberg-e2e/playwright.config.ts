@@ -30,7 +30,8 @@ export default {
 		}`,
 		url: `${ url }/wp-login.php`,
 		timeout: 180_000,
-		reuseExistingServer: ! process.env.CI,
+		// The tests delete all content, so they only run on sites of their own.
+		reuseExistingServer: false,
 	} ) ),
 	projects: upstream.projects!.map( ( project ) =>
 		process.env.KNOWN_FAILURES === 'only'

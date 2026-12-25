@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton } from '@wordpress/components';
 import {
 	RecordForm,
@@ -36,10 +34,6 @@ import { getDeleteText } from './media-actions';
 import { Preview } from './preview';
 import { RestoreDialog } from './restore-dialog';
 import type { FileForm, FormField } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../admin-screen/content.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const ImageEditor = lazy( () => import( './image-editor' ) );
 

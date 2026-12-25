@@ -612,6 +612,10 @@ final class WP_Block_Markup_Editor {
 		}
 
 		if ( $inner_blocks ) {
+			if ( WP_Block_Type_Details::is_only_in_php( $block['name'] ) ) {
+				$this->errors->add( 'invalid_inner_blocks', "{$path}: " . __( 'This block cannot have inner blocks.' ) );
+				return $block;
+			}
 			$block['innerBlocks'] = $inner_blocks;
 		}
 		$schemas    = WP_Block_Type_Details::get_attribute_schemas( $block_type );

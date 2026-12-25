@@ -1,147 +1,91 @@
-// The functions of PHP have the names that they have there.
-/* eslint-disable camelcase, @eslint-community/eslint-comments/disable-enable-pair */
 import {
-	wp_admin_app_get_page_data,
-	wp_admin_app_get_screen_data,
-} from 'wordpress';
-import { FileScreen } from '../admin-media/file-screen';
-import { MediaLibrary } from '../admin-media/media-library';
-import { UploadScreen } from '../admin-media/upload-screen';
-import AdminPostList from '../admin-post-list/app';
+	createElement,
+	useEffect,
+	useSyncExternalStore,
+} from '@wordpress/element';
+import {
+	getPageBundle,
+	getRegisteredBundle,
+	loadBundle,
+	subscribeBundles,
+	useLocation,
+} from '@wordpress/routes-admin-app';
 import { ContentScreen } from './content-screen';
-import { AuthorizeScreen } from './core-pages/authorize-screen';
-import { OptionsScreen } from './core-pages/options-screen';
-import { DashboardScreen } from './dashboard/dashboard-screen';
-import { PluginsScreen } from './directory/plugins-screen';
-import { ThemeDirectoryScreen } from './directory/themes-screen';
-import { ListScreen } from './list-screen';
-import { pages } from './pages';
-import { ThemesScreen } from './themes-screen';
-import { ToolScreen } from './tools/tool-screen';
+import { ErrorScreen, type AdminError } from './error-screen';
+import type { Screen } from './types';
+
+function LazyBundle( {
+	bundle,
+	props,
+}: {
+	bundle: string;
+	props: Record< string, any >;
+} ) {
+	const ScreenComponent = useSyncExternalStore( subscribeBundles, () =>
+		getRegisteredBundle( bundle )
+	);
+	useEffect( () => {
+		if ( ! ScreenComponent ) {
+			void loadBundle( bundle );
+		}
+	}, [ bundle, ScreenComponent ] );
+	if ( ! ScreenComponent ) {
+		return null;
+	}
+	return createElement( ScreenComponent, props );
+}
 
 /**
- * The admin app. All screens are in one app, so that one can replace another.
- *
- * It renders in PHP. The posts list has its own data. The other screens are made
- * from what their classic file prints.
- *
- * @param props
- * @param props.postType The post type, for the posts list.
- * @param props.page     The slug of a screen that only exists in the app.
- * @param props.screen   The name of the file, such as `users.php`.
+ * The admin app shell. ContentScreen and ErrorScreen live in the shell;
+ * heavier screens (Posts, ListScreen, Dashboard, Media, Tools, Directory, Themes)
+ * live in split bundles loaded on demand or in idle time.
  */
-export default function AdminApp( {
-	postType,
-	page,
-	screen: file,
-}: {
-	postType?: string;
-	page?: string;
-	screen?: string;
-} ) {
-	if ( postType ) {
-		return <AdminPostList postType={ postType } />;
+export function AdminApp() {
+	const { screen: data, page, posts, error } = useLocation().data;
+	if ( error ) {
+		return <ErrorScreen screen={ data } error={ error as AdminError } />;
 	}
-	if ( page ) {
-		const Page = pages[ page ];
+	if ( posts ) {
+		const list = data as any;
 		return (
-			<Page key={ page } screen={ wp_admin_app_get_page_data( page ) } />
-		);
-	}
-	const screen = wp_admin_app_get_screen_data();
-	if ( screen.dashboard ) {
-		return (
-			<DashboardScreen
-				key={ screen.dashboard.page }
-				screen={ { ...screen, dashboard: screen.dashboard } }
+			<LazyBundle
+				key={ `posts-${ list.postType }` }
+				bundle="posts"
+				props={ { screen: list, posts } }
 			/>
 		);
 	}
-	if ( screen.request ) {
+	const screen = data as Screen;
+	if (
+		page ||
+		screen.dashboard ||
+		screen.request ||
+		screen.options ||
+		screen.directory ||
+		screen.themes ||
+		screen.tool ||
+		screen.media
+	) {
 		return (
-			<AuthorizeScreen
-				key={ file }
-				screen={ screen }
-				request={ screen.request }
+			<LazyBundle
+				key={ `more-${ screen.file }-${ page ?? '' }` }
+				bundle={ page ? getPageBundle( page ) : 'more' }
+				props={ { screen, page } }
 			/>
 		);
 	}
-	if ( screen.options ) {
+	if ( screen.list ) {
 		return (
-			<OptionsScreen
-				key={ `${ file } ${ screen.args.id }` }
-				screen={ screen }
-				options={ screen.options }
+			<LazyBundle
+				key={ `${ screen.file } ${ screen.list.args.taxonomy } ${ screen.list.args.id }` }
+				bundle="list"
+				props={ { screen, list: screen.list } }
 			/>
 		);
 	}
-	if ( screen.directory?.itemType === 'theme' ) {
-		return (
-			<ThemeDirectoryScreen
-				key={ file }
-				screen={ screen }
-				directory={ screen.directory }
-			/>
-		);
-	}
-	if ( screen.directory ) {
-		return (
-			<PluginsScreen
-				key={ file }
-				screen={ screen }
-				directory={ screen.directory }
-			/>
-		);
-	}
-	if ( screen.themes ) {
-		return (
-			<ThemesScreen
-				key={ file }
-				screen={ screen }
-				themes={ screen.themes }
-			/>
-		);
-	}
-	if ( screen.tool ) {
-		return (
-			<ToolScreen
-				key={ `${ file } ${ screen.tool.type }` }
-				screen={ screen }
-				tool={ screen.tool }
-			/>
-		);
-	}
-	if ( screen.media ) {
-		const { media } = screen;
-		if ( media.kind === 'library' ) {
-			return (
-				<MediaLibrary key={ file } screen={ screen } media={ media } />
-			);
-		}
-		if ( media.kind === 'upload' ) {
-			return (
-				<UploadScreen key={ file } screen={ screen } media={ media } />
-			);
-		}
-		if ( media.kind === 'file' ) {
-			return (
-				<FileScreen
-					key={ media.file.id }
-					screen={ screen }
-					media={ media }
-				/>
-			);
-		}
-	}
-	return screen.list ? (
-		<ListScreen
-			key={ `${ file } ${ screen.list.args.taxonomy } ${ screen.list.args.id }` }
-			screen={ screen }
-			list={ screen.list }
-		/>
-	) : (
+	return (
 		<ContentScreen
-			key={ `${ file } ${ screen.args.id }` }
+			key={ `${ screen.file } ${ screen.args.id }` }
 			screen={ screen }
 		/>
 	);

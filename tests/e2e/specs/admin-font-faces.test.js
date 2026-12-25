@@ -36,7 +36,7 @@ test.describe( 'Fonts of the theme in the admin', () => {
 	test( 'are on the screens that show them', async ( { admin, page } ) => {
 		for ( const [ path, query ] of [
 			[ 'post-new.php' ],
-			[ 'site-editor.php', 'p=/styles' ],
+			[ 'themes.php', 'page=styles' ],
 			[ 'font-library.php' ],
 		] ) {
 			await admin.visitAdminPage( path, query );

@@ -1,4 +1,4 @@
-import { ColorSpace, sRGB, to } from 'colorjs.io/fn';
+import { ColorSpace, getLuminance, sRGB, to } from 'colorjs.io/fn';
 
 /**
  * Reference shadow opacity on white. On other backgrounds, the scale is the
@@ -97,15 +97,11 @@ export const SHADOW_LEVELS: Record< 'xs' | 'sm' | 'md' | 'lg', ShadowLayer[] > =
  * @param coords sRGB channels, 0 to 1.
  */
 function lightness( coords: number[] ): number {
-	// The same as `getLuminance()`, which takes much longer for the many calls
-	// of the search below, because it converts between color spaces.
-	const [ r, g, b ] = coords.map( ( channel ) =>
-		channel <= 0.04045
-			? channel / 12.92
-			: ( ( channel + 0.055 ) / 1.055 ) ** 2.4
-	);
-	const y =
-		0.21263900587151 * r + 0.71516867876776 * g + 0.07219231536073 * b;
+	const y = getLuminance( {
+		space: sRGB,
+		coords: coords as [ number, number, number ],
+		alpha: 1,
+	} );
 	const f =
 		y > 216 / 24389 ? Math.cbrt( y ) : ( ( 24389 / 27 ) * y + 16 ) / 116;
 	return 116 * f - 16;

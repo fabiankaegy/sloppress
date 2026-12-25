@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton } from '@wordpress/components';
 import { useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
@@ -12,12 +10,6 @@ import { getHue, getInitials } from '../tools/tile';
 import type { ToolProps } from '../tools/types';
 import { useForms } from '../use-forms';
 import type { MySites } from './types';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../content.css';
-import '../forms.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 /**
  * All sites of the user in a network. The user picks the primary one here, and plugins can

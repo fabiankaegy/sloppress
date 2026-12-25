@@ -13,18 +13,14 @@
  * Returns what quick edit shows: the values of a post, its fields, and their layout.
  *
  * @param string $post_type The post type.
- * @param string $nonce     The nonce of the screen.
  * @param int[]  $ids       The IDs of the posts. With more than one, it is a bulk edit.
- * @return array The `ids`, `title`, `item`, `fields` and `form`.
- * @throws RuntimeException When the user can not edit the posts.
+ * @return array|WP_Error The `ids`, `title`, `item`, `fields` and `form`. An error when the user can not edit the posts.
  */
-function wp_admin_app_get_quick_edit( $post_type, $nonce, $ids ) {
-	wp_admin_app_check_post_list_request( $post_type, $nonce );
-
+function wp_admin_app_get_quick_edit( $post_type, $ids ) {
 	$ids = wp_parse_id_list( $ids );
 	foreach ( $ids as $id ) {
 		if ( get_post_type( $id ) !== $post_type || ! current_user_can( 'edit_post', $id ) ) {
-			throw new RuntimeException( 'The user can not edit these posts.' );
+			return new WP_Error( 'not_allowed', __( 'Sorry, you are not allowed to do that.' ), array( 'status' => 403 ) );
 		}
 	}
 
@@ -35,7 +31,7 @@ function wp_admin_app_get_quick_edit( $post_type, $nonce, $ids ) {
 		$request['context'] = 'edit';
 		$response           = rest_do_request( $request );
 		if ( $response->is_error() ) {
-			throw new RuntimeException( $response->as_error()->get_error_message() );
+			return $response->as_error();
 		}
 		foreach ( $response->get_data() as $name => $value ) {
 			$item[ $name ] = is_array( $value ) && isset( $value['raw'] ) ? $value['raw'] : $value;
@@ -47,6 +43,10 @@ function wp_admin_app_get_quick_edit( $post_type, $nonce, $ids ) {
 		// The form can have a value that nobody can choose: none in a bulk edit, or a
 		// user who was deleted. The API checks the values that change.
 		$field['isValid'] = array( 'elements' => false ) + ( $field['isValid'] ?? array() );
+		if ( isset( $field['terms'] ) ) {
+			$item[ $field['id'] ] = $field['terms'];
+			unset( $field['terms'] );
+		}
 		if ( $is_bulk ) {
 			$field['placeholder'] = html_entity_decode( __( '&mdash; No Change &mdash;' ), ENT_QUOTES, 'UTF-8' );
 		}
@@ -93,8 +93,8 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 				static function ( $element ) use ( $post, $can_publish ) {
 					return $element['value'] === $post->post_status
 						|| in_array( $element['value'], array( 'draft', 'pending' ), true )
-						// The date decides about a scheduled post.
-						|| $can_publish && 'future' !== $element['value'];
+						// The date decides about a scheduled post, and the action for the Trash keeps the status for the way back.
+						|| $can_publish && ! in_array( $element['value'], array( 'future', 'trash' ), true );
 				}
 			)
 		);
@@ -182,16 +182,51 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 	}
 
 	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
-		// The control lists all terms, which is too much for a taxonomy with many.
-		if ( $taxonomy->show_in_quick_edit && $taxonomy->show_in_rest && current_user_can( $taxonomy->cap->assign_terms ) && (int) wp_count_terms( array( 'taxonomy' => $taxonomy->name ) ) <= 250 ) {
-			$id            = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
-			$fields[ $id ] = array(
-				'id'       => $id,
-				'label'    => $taxonomy->labels->name,
-				'type'     => 'array',
-				'elements' => wp_admin_app_get_terms( $taxonomy->name ),
-			);
+		if ( ! $taxonomy->show_in_quick_edit || ! $taxonomy->show_in_rest || ! current_user_can( $taxonomy->cap->assign_terms ) ) {
+			continue;
 		}
+		$counts = array();
+		$names  = array();
+		foreach ( wp_get_object_terms( $ids, $taxonomy->name, array( 'fields' => 'all_with_object_id' ) ) as $term ) {
+			$counts[ $term->term_id ] = ( $counts[ $term->term_id ] ?? 0 ) + 1;
+			$names[ $term->term_id ]  = html_entity_decode( $term->name, ENT_QUOTES, 'UTF-8' );
+		}
+		$some  = array();
+		$terms = array();
+		foreach ( $names as $term_id => $name ) {
+			if ( $counts[ $term_id ] < count( $ids ) ) {
+				$some[] = $name;
+			} else {
+				$terms[] = array(
+					'id'   => $term_id,
+					'name' => $name,
+				);
+			}
+		}
+
+		$id    = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+		$field = array(
+			'id'          => $id,
+			'label'       => $taxonomy->labels->name,
+			'description' => '',
+			'terms'       => $terms,
+			'searchPath'  => rest_get_route_for_taxonomy_items( $taxonomy->name ),
+			'canCreate'   => ! $taxonomy->hierarchical,
+		);
+		if ( ! $taxonomy->hierarchical ) {
+			$field['description'] = __( 'Press Enter to create a new one.' );
+		}
+		// As on the classic list, a bulk edit removes categories, but only adds tags.
+		if ( count( $ids ) > 1 && ! $taxonomy->hierarchical ) {
+			/* translators: %s: The name of a taxonomy, such as "Tags". */
+			$field['label']       = sprintf( __( '%s to add' ), $taxonomy->labels->name );
+			$field['description'] = __( 'The items keep the ones that they have.' ) . ' ' . $field['description'];
+			$field['terms']       = array();
+		} elseif ( $some ) {
+			/* translators: %l: A list of categories. */
+			$field['description'] = wp_sprintf( __( 'On some of the items: %l.' ), $some );
+		}
+		$fields[ $id ] = $field;
 	}
 	return $fields;
 }
@@ -207,7 +242,12 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
  */
 function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) {
 	if ( $is_bulk ) {
-		$fields = array_intersect_key( $fields, array_flip( array( 'status', 'author', 'comment_status', 'ping_status', 'format', 'template', 'parent' ) ) );
+		$fields = array_filter(
+			$fields,
+			static function ( $field ) {
+				return isset( $field['searchPath'] ) || in_array( $field['id'], array( 'status', 'author', 'comment_status', 'ping_status', 'format', 'template', 'parent' ), true );
+			}
+		);
 	}
 
 	$shown  = array();
@@ -258,27 +298,71 @@ function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) {
 }
 
 /**
+ * Returns the IDs of terms, and creates those that do not exist.
+ *
+ * @param WP_Taxonomy    $taxonomy The taxonomy.
+ * @param (int|string)[] $terms    The ID of each term, or the name of a new one.
+ * @return int[]|WP_Error The IDs, or an error when the user can not create one.
+ */
+function wp_admin_app_get_or_create_terms( $taxonomy, $terms ) {
+	$ids = array();
+	foreach ( $terms as $term ) {
+		if ( ! is_string( $term ) ) {
+			$ids[] = (int) $term;
+			continue;
+		}
+		// The API checks what the user can do.
+		$request = new WP_REST_Request( 'POST', rest_get_route_for_taxonomy_items( $taxonomy->name ) );
+		$request->set_body_params( array( 'name' => $term ) );
+		$response = rest_do_request( $request );
+		$error    = $response->as_error();
+		if ( ! $error ) {
+			$ids[] = $response->get_data()['id'];
+		} elseif ( 'term_exists' === $error->get_error_code() ) {
+			// Someone else can have created it in the meantime.
+			$ids[] = $error->get_error_data()['term_id'];
+		} else {
+			return $error;
+		}
+	}
+	return $ids;
+}
+
+/**
  * Saves the changes of quick edit or bulk edit.
  *
  * @param string $post_type The post type.
- * @param string $nonce     The nonce of the screen.
  * @param int[]  $ids       The IDs of the posts.
- * @param array  $changes   The new values, as the REST API accepts them.
+ * @param array  $changes   The new values, as the REST API accepts them. For a taxonomy, the terms to `add`, by
+ *                          their ID or the name of a new one, and the IDs of those to `remove`.
  * @return array The number of posts that were `done`, the messages in `errors`, and
  *               those for a field in `fieldErrors`.
  */
-function wp_admin_app_save_quick_edit( $post_type, $nonce, $ids, $changes ) {
-	$problem = wp_admin_app_get_post_list_problem( $post_type, $nonce );
+function wp_admin_app_save_quick_edit( $post_type, $ids, $changes ) {
 	$result  = array(
 		'done'        => 0,
-		'errors'      => $problem ? array( $problem ) : array(),
+		'errors'      => array(),
 		'fieldErrors' => array(),
 	);
-	if ( $problem ) {
-		return $result;
-	}
 	$changes = is_array( $changes ) ? $changes : array();
-	foreach ( wp_parse_id_list( $ids ) as $id ) {
+	$ids     = wp_parse_id_list( $ids );
+
+	$term_changes = array();
+	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
+		$name = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+		if ( ! $taxonomy->show_in_rest || ! is_array( $changes[ $name ] ?? null ) ) {
+			continue;
+		}
+		$added = wp_admin_app_get_or_create_terms( $taxonomy, (array) ( $changes[ $name ]['add'] ?? array() ) );
+		if ( is_wp_error( $added ) ) {
+			$result['fieldErrors'][ $name ] = $added->get_error_message();
+			return $result;
+		}
+		$term_changes[ $name ] = array( $taxonomy->name, $added, wp_parse_id_list( $changes[ $name ]['remove'] ?? array() ) );
+		unset( $changes[ $name ] );
+	}
+
+	foreach ( $ids as $id ) {
 		$user = wp_check_post_lock( $id );
 		if ( $user ) {
 			/* translators: 1: Title of a post. 2: Name of a user. */
@@ -293,6 +377,15 @@ function wp_admin_app_save_quick_edit( $post_type, $nonce, $ids, $changes ) {
 		// The API checks what the user can do, and the values.
 		$request = new WP_REST_Request( 'POST', rest_get_route_for_post( $id ) );
 		$request->set_body_params( $changes );
+		foreach ( $term_changes as $name => list( $taxonomy, $added, $removed ) ) {
+			$terms = wp_get_object_terms( $id, $taxonomy, array( 'fields' => 'ids' ) );
+			$terms = array_values( array_unique( array_merge( array_diff( $terms, $removed ), $added ) ) );
+			if ( ! $terms && 'category' === $taxonomy && 'post' === $post_type ) {
+				// The API does not do that, but the classic list does.
+				$terms = array( (int) get_option( 'default_category' ) );
+			}
+			$request[ $name ] = $terms;
+		}
 		$response = rest_do_request( $request );
 		if ( ! $response->is_error() ) {
 			++$result['done'];

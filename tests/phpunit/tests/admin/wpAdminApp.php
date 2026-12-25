@@ -44,10 +44,6 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		unset( $GLOBALS['wp_admin_app_posts_list_table'] );
 		$_GET     = array();
 		$_REQUEST = array();
-		if ( wp_supports_react_server() ) {
-			// Otherwise, the scripts of the app are also on the pages of later tests.
-			( new ReflectionProperty( 'WordPress\React\Page', 'scripts' ) )->setValue( null, array( 'wp-react-server' => true ) );
-		}
 		array_map( 'unregister_post_type', get_post_types( array( '_builtin' => false ) ) );
 		parent::tear_down();
 	}
@@ -106,7 +102,10 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertFalse( wp_admin_app_has_post_records( 'app_no_rest' ), 'The app shows the classic table.' );
 		$this->assertFalse( wp_is_admin_app_post_type( 'app_no_ui' ) );
 		$this->assertFalse( wp_is_admin_app_post_type( 'attachment' ), 'The media library is a screen of its own.' );
-		$this->assertFalse( wp_is_admin_app_post_type( 'wp_block' ), 'The patterns are a screen of their own.' );
+		foreach ( array( 'wp_block', 'wp_navigation' ) as $post_type ) {
+			$this->assertTrue( wp_is_admin_app_post_type( $post_type ) );
+			$this->assertFalse( wp_admin_app_has_post_records( $post_type ), 'The app shows the classic table.' );
+		}
 		$this->assertFalse( wp_is_admin_app_post_type( 'does_not_exist' ) );
 
 		add_filter( 'use_admin_app_for_post_type', '__return_false' );
@@ -321,7 +320,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->set_list_choice( 'classic' );
 		$this->assertStringContainsString( 'post_type=app_book', $get_link( 'app_book' ) );
 		$this->assertStringContainsString( 'posts_list=app', $get_link( 'app_book' ) );
-		$this->assertSame( '', $get_link( 'wp_block' ) );
+		$this->assertSame( '', $get_link( 'attachment' ) );
 	}
 
 	/**
@@ -590,6 +589,35 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_post_list_screen
+	 */
+	public function test_list_shows_what_uses_something() {
+		$pattern = self::factory()->post->create(
+			array(
+				'post_type'  => 'wp_block',
+				'post_title' => 'Hero',
+			)
+		);
+		$page    = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => "<!-- wp:block {\"ref\":$pattern} /-->",
+			)
+		);
+		self::factory()->post->create( array( 'post_type' => 'page' ) );
+
+		$_GET['uses']       = "wp_block:$pattern";
+		$GLOBALS['pagenow'] = 'edit.php';
+		$posts              = $this->get_posts( 'page' );
+		$screen             = wp_admin_app_get_post_list_screen( 'page' );
+		$GLOBALS['pagenow'] = 'index.php';
+
+		$this->assertSame( array( $page ), wp_list_pluck( $posts['items'], 'id' ) );
+		$this->assertSame( "wp_block:$pattern", $screen['search']->uses );
+		$this->assertSame( 'Only what uses “Hero”.', $screen['description']['text'] );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_posts
 	 * @covers ::wp_admin_app_get_view_query
 	 */
@@ -749,7 +777,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 * @covers ::wp_admin_app_get_post_list_screen
 	 * @covers ::wp_admin_app_get_field_elements
 	 */
-	public function test_large_taxonomies_are_no_filters() {
+	public function test_the_filter_of_a_large_taxonomy_searches_it() {
 		// WordPress keeps the columns of a screen for the whole request.
 		register_post_type(
 			'app_essay',
@@ -761,9 +789,9 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		set_current_screen( 'edit-app_essay' );
 		$has_elements = static function () {
 			$fields = array_column( wp_admin_app_get_post_list_screen( 'app_essay' )['fields'], null, 'id' );
-			return array( $fields['categories']['hasElements'], $fields['tags']['hasElements'] );
+			return array( $fields['categories']['hasElements'], $fields['tags']['hasElements'], $fields['tags']['searchPath'] ?? null );
 		};
-		$this->assertSame( array( true, true ), $has_elements() );
+		$this->assertSame( array( true, true, null ), $has_elements() );
 
 		add_filter(
 			'terms_pre_query',
@@ -773,7 +801,59 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 			10,
 			2
 		);
-		$this->assertSame( array( true, false ), $has_elements() );
+		$this->assertSame( array( true, false, '/wp/v2/tags' ), $has_elements() );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_filter_term_names
+	 */
+	public function test_the_posts_come_with_the_names_of_the_terms_in_the_filters() {
+		$tag_id = self::factory()->tag->create( array( 'name' => 'Food & drinks' ) );
+		$view   = array(
+			'filters' => array(
+				array(
+					'field'    => 'tags',
+					'operator' => 'isAny',
+					'value'    => array( $tag_id ),
+				),
+				array(
+					'field'    => 'author',
+					'operator' => 'isAny',
+					'value'    => array( self::$admin_id ),
+				),
+			),
+		);
+		$this->assertSame( array( $tag_id => 'Food & drinks' ), wp_admin_app_get_filter_term_names( 'post', $view ) );
+		$this->assertSame( array(), wp_admin_app_get_filter_term_names( 'post', array() ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_post_list_screen
+	 * @covers ::wp_admin_app_get_authors
+	 */
+	public function test_a_few_authors_come_with_the_page() {
+		// WordPress keeps the columns of a screen for the whole request, and other tests change those of the posts.
+		register_post_type(
+			'app_letter',
+			array(
+				'show_ui'  => true,
+				'supports' => array( 'title', 'author' ),
+			)
+		);
+		set_current_screen( 'edit-app_letter' );
+		$get_author = static function () {
+			return array_column( wp_admin_app_get_post_list_screen( 'post' )['fields'], null, 'id' )['author'];
+		};
+		$author     = $get_author();
+		$ids        = array_column( $author['elements'], 'value' );
+		$this->assertContains( self::$author_id, $ids );
+		$this->assertArrayNotHasKey( 'hasElements', $author );
+
+		self::factory()->user->create_many( 51 - count( $ids ), array( 'role' => 'author' ) );
+		$author = $get_author();
+		$this->assertTrue( $author['hasElements'], 'With many authors, the filter asks for them.' );
+		$this->assertArrayNotHasKey( 'elements', $author );
+		$this->assertCount( 51, wp_admin_app_get_field_elements( 'post', 'author' ) );
 	}
 
 	/**
@@ -824,42 +904,40 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Anyone can call a server function with any arguments.
+	 * Anyone can call a function with any arguments.
 	 *
-	 * @covers ::wp_admin_app_check_post_list_request
-	 * @covers ::wp_admin_app_get_post_list_problem
+	 * @covers ::wp_admin_app_call_function
+	 * @covers ::wp_admin_app_register_post_functions
 	 *
-	 * @dataProvider data_server_functions
+	 * @dataProvider data_functions
 	 *
-	 * @param string $name The PHP function.
-	 * @param array  $args Its arguments after the nonce.
+	 * @param string $name The function.
+	 * @param array  $args Its arguments after the post type.
 	 */
-	public function test_server_functions_check_the_nonce_and_the_user( $name, $args ) {
-		$post_id = self::factory()->post->create( array( 'post_title' => 'Tea' ) );
-		$args    = array_map(
+	public function test_functions_check_the_user( $name, $args ) {
+		wp_admin_app_register_post_functions();
+		$post_id  = self::factory()->post->create( array( 'post_title' => 'Tea' ) );
+		$args     = array_map(
 			static function ( $arg ) use ( $post_id ) {
 				return array( 'the post' ) === $arg ? array( $post_id ) : $arg;
 			},
 			$args
 		);
-		$fails   = static function ( $post_type, $nonce ) use ( $name, $args ) {
-			try {
-				$result = $name( $post_type, $nonce, ...$args );
-				return isset( $result['done'] ) && 0 === $result['done'] && 1 === count( $result['errors'] );
-			} catch ( RuntimeException $error ) {
-				return true;
-			}
+		$get_code = static function ( $post_type ) use ( $name, $args ) {
+			$result = wp_admin_app_call_function( $name, array( $post_type, ...$args ) );
+			return is_wp_error( $result ) ? $result->get_error_code() : null;
 		};
 
-		$this->assertTrue( $fails( 'post', 'wrong' ), 'A wrong nonce' );
-		$this->assertTrue( $fails( 'post', array() ), 'A nonce of another type' );
-		$this->assertTrue( $fails( 'post', wp_create_nonce( 'admin-app-posts-page' ) ), 'The nonce of another screen' );
-		$this->assertTrue( $fails( 'gone', wp_create_nonce( 'admin-app-posts-gone' ) ), 'An unknown post type' );
+		$this->assertSame( 'not_allowed', $get_code( 'gone' ), 'An unknown post type' );
+		$this->assertSame( 'not_allowed', $get_code( array( 'post' ) ), 'A post type of another type' );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
-		$this->assertTrue( $fails( 'post', wp_create_nonce( 'admin-app-posts-post' ) ), 'A user who can not edit posts' );
+		$this->assertSame( 'not_allowed', $get_code( 'post' ), 'A user who can not edit posts' );
 		$this->assertSame( 'Tea', get_post( $post_id )->post_title );
 		$this->assertSame( 'publish', get_post_status( $post_id ) );
+
+		wp_set_current_user( self::$admin_id );
+		$this->assertNull( $get_code( 'post' ) );
 	}
 
 	/**
@@ -867,14 +945,14 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 *
 	 * @return array[]
 	 */
-	public function data_server_functions() {
+	public function data_functions() {
 		$ids = array( 'the post' );
 		return array(
-			'an action'      => array( 'wp_admin_app_run_post_action', array( 'move-to-trash', $ids ) ),
-			'the view'       => array( 'wp_admin_app_save_post_list_view', array( array( 'perPage' => 50 ) ) ),
-			'filter values'  => array( 'wp_admin_app_get_field_elements', array( 'author' ) ),
-			'quick edit'     => array( 'wp_admin_app_get_quick_edit', array( $ids ) ),
-			'saving changes' => array( 'wp_admin_app_save_quick_edit', array( $ids, array( 'title' => 'Coffee' ) ) ),
+			'an action'      => array( 'posts/run-action', array( 'move-to-trash', $ids ) ),
+			'the view'       => array( 'posts/save-view', array( array( 'perPage' => 50 ) ) ),
+			'filter values'  => array( 'posts/get-field-elements', array( 'author' ) ),
+			'quick edit'     => array( 'posts/get-quick-edit', array( $ids ) ),
+			'saving changes' => array( 'posts/save-quick-edit', array( $ids, array( 'title' => 'Coffee' ) ) ),
 		);
 	}
 
@@ -883,7 +961,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 * @covers ::wp_admin_app_get_quick_edit
 	 * @covers ::wp_admin_app_save_quick_edit
 	 */
-	public function test_server_functions_check_each_post() {
+	public function test_functions_check_each_post() {
 		$own     = self::factory()->post->create( array( 'post_author' => self::$author_id ) );
 		$other   = self::factory()->post->create( array( 'post_author' => self::$admin_id ) );
 		$page_id = self::factory()->post->create(
@@ -894,23 +972,21 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		);
 		$ids     = array( $own, $other, $page_id );
 		wp_set_current_user( self::$author_id );
-		$nonce = wp_create_nonce( 'admin-app-posts-post' );
 
-		$result = wp_admin_app_save_quick_edit( 'post', $nonce, $ids, array( 'title' => 'New' ) );
+		$result = wp_admin_app_save_quick_edit( 'post', $ids, array( 'title' => 'New' ) );
 		$this->assertSame( 1, $result['done'] );
 		$this->assertCount( 2, $result['errors'] );
 		$this->assertSame( 'New', get_post( $own )->post_title );
 		$this->assertNotSame( 'New', get_post( $other )->post_title );
 		$this->assertNotSame( 'New', get_post( $page_id )->post_title );
 
-		$result = wp_admin_app_run_post_action( 'post', $nonce, 'move-to-trash', $ids );
+		$result = wp_admin_app_run_post_action( 'post', 'move-to-trash', $ids );
 		$this->assertSame( 1, $result['done'] );
 		$this->assertCount( 1, $result['errors'], 'The same message shows once.' );
 		$this->assertSame( array( 'trash', 'publish', 'publish' ), array_map( 'get_post_status', $ids ) );
-		$this->assertSame( 0, wp_admin_app_run_post_action( 'post', $nonce, 'set-as-homepage', array( $own ) )['done'] );
+		$this->assertSame( 0, wp_admin_app_run_post_action( 'post', 'set-as-homepage', array( $own ) )['done'] );
 
-		$this->expectException( RuntimeException::class );
-		wp_admin_app_get_quick_edit( 'post', $nonce, array( $other ) );
+		$this->assertWPError( wp_admin_app_get_quick_edit( 'post', array( $other ) ) );
 	}
 
 	/**
@@ -930,7 +1006,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				'post_status' => $status,
 			)
 		);
-		$result  = wp_admin_app_run_post_action( 'page', wp_create_nonce( 'admin-app-posts-page' ), $action, array( $page_id ), $value );
+		$result  = wp_admin_app_run_post_action( 'page', $action, array( $page_id ), $value );
 
 		$this->assertSame(
 			array(
@@ -963,12 +1039,11 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	public function test_a_post_that_someone_else_edits_does_not_change() {
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Tea' ) );
 		update_post_meta( $post_id, '_edit_lock', time() . ':' . self::$author_id );
-		$nonce = wp_create_nonce( 'admin-app-posts-post' );
-		$name  = get_userdata( self::$author_id )->display_name;
+		$name = get_userdata( self::$author_id )->display_name;
 
 		foreach ( array(
-			wp_admin_app_run_post_action( 'post', $nonce, 'rename-post', array( $post_id ), 'Coffee' ),
-			wp_admin_app_save_quick_edit( 'post', $nonce, array( $post_id ), array( 'title' => 'Coffee' ) ),
+			wp_admin_app_run_post_action( 'post', 'rename-post', array( $post_id ), 'Coffee' ),
+			wp_admin_app_save_quick_edit( 'post', array( $post_id ), array( 'title' => 'Coffee' ) ),
 		) as $result ) {
 			$this->assertSame( 0, $result['done'] );
 			$this->assertStringContainsString( $name, $result['errors'][0] );
@@ -983,18 +1058,17 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	public function test_the_view_is_saved_next_to_other_preferences() {
 		$key = $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences';
 		update_user_meta( self::$admin_id, $key, array( 'core' => array( 'fixedToolbar' => true ) ) );
-		$nonce = wp_create_nonce( 'admin-app-posts-post' );
 
 		$changes = array(
 			'perPage' => 50,
 			'evil'    => 'x',
 		);
-		wp_admin_app_save_post_list_view( 'post', $nonce, $changes );
-		$this->assertSame( array( 'perPage' => 50 ), wp_admin_app_get_post_list_screen( 'post' )['persistedView'] );
+		wp_admin_app_save_post_list_view( 'post', $changes );
+		$this->assertSame( array( 'perPage' => 50 ), wp_admin_app_get_post_list_screen( 'post' )['layers']['persistedView'] );
 		$this->assertTrue( get_user_meta( self::$admin_id, $key, true )['core']['fixedToolbar'] );
 
-		wp_admin_app_save_post_list_view( 'post', $nonce, null );
-		$this->assertNull( wp_admin_app_get_post_list_screen( 'post' )['persistedView'] );
+		wp_admin_app_save_post_list_view( 'post', null );
+		$this->assertNull( wp_admin_app_get_post_list_screen( 'post' )['layers']['persistedView'] );
 	}
 
 	/**
@@ -1021,10 +1095,15 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 * @covers ::wp_admin_app_get_post_list_screen
 	 */
 	public function test_only_posts_with_a_page_on_the_site_have_a_preview() {
-		$this->assertTrue( wp_admin_app_get_post_list_screen( 'post' )['hasPreview'] );
+		$get_layouts = static fn() => array_keys( wp_admin_app_get_post_list_screen( 'post' )['layers']['defaultLayouts'] );
+		$this->assertSame( array( 'table', 'grid', 'list' ), $get_layouts() );
+
+		$_GET['post_status'] = 'trash';
+		$this->assertSame( array( 'table', 'grid' ), $get_layouts() );
+		unset( $_GET['post_status'] );
 
 		add_filter( 'is_post_type_viewable', '__return_false' );
-		$this->assertFalse( wp_admin_app_get_post_list_screen( 'post' )['hasPreview'] );
+		$this->assertSame( array( 'table', 'grid' ), $get_layouts() );
 	}
 
 	/**
@@ -1052,7 +1131,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 */
 	public function test_quick_edit_only_has_the_fields_that_the_user_can_change() {
 		$get = static function ( $ids ) {
-			$data = wp_admin_app_get_quick_edit( 'post', wp_create_nonce( 'admin-app-posts-post' ), $ids );
+			$data = wp_admin_app_get_quick_edit( 'post', $ids );
 			return array( $data['item'], array_column( $data['fields'], null, 'id' ), $data['form']['fields'] );
 		};
 		$ids = self::factory()->post->create_many(
@@ -1070,7 +1149,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertSame( 'title', $layout[0]['id'] );
 
 		list( $item, , $layout ) = $get( $ids );
-		$this->assertSame( array(), $item, 'The values of several posts can be different.' );
+		$this->assertSame( array( 'categories', 'tags' ), array_keys( $item ), 'All other values of several posts can be different.' );
 		$this->assertNotContains( 'title', wp_list_pluck( array_filter( $layout, 'is_array' ), 'id' ) );
 
 		wp_set_current_user( self::$author_id );
@@ -1105,11 +1184,107 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_quick_edit
+	 * @covers ::wp_admin_app_save_quick_edit
+	 * @covers ::wp_admin_app_get_or_create_terms
+	 */
+	public function test_a_bulk_edit_changes_the_terms_as_the_classic_list() {
+		list( $all, $some, $new ) = self::factory()->category->create_many( 3 );
+		wp_update_term( $some, 'category', array( 'name' => 'Food & drinks' ) );
+		$ids   = self::factory()->post->create_many( 2 );
+		$names = static function ( $id ) {
+			return wp_get_post_tags( $id, array( 'fields' => 'names' ) );
+		};
+		wp_set_post_categories( $ids[0], array( $all, $some ) );
+		wp_set_post_categories( $ids[1], array( $all ) );
+		wp_set_post_tags( $ids[0], 'tea' );
+		wp_set_post_tags( $ids[1], 'tea' );
+
+		$data   = wp_admin_app_get_quick_edit( 'post', $ids );
+		$fields = array_column( $data['fields'], null, 'id' );
+		$this->assertSame( array( $all ), array_column( $data['item']['categories'], 'id' ) );
+		$this->assertSame( 'Categories', $fields['categories']['label'] );
+		$this->assertSame( 'On some of the items: Food & drinks.', $fields['categories']['description'] );
+		$this->assertSame( array(), $data['item']['tags'] );
+		$this->assertSame( 'Tags to add', $fields['tags']['label'] );
+		$this->assertSame( 'The items keep the ones that they have. Press Enter to create a new one.', $fields['tags']['description'] );
+
+		$changes = array(
+			'categories' => array(
+				'add'    => array( $new ),
+				'remove' => array( $all ),
+			),
+			'tags'       => array( 'add' => array( 'Coffee', '2026' ) ),
+		);
+		$this->assertSame( 2, wp_admin_app_save_quick_edit( 'post', $ids, $changes )['done'] );
+		$this->assertSameSets( array( $some, $new ), wp_get_post_categories( $ids[0] ) );
+		$this->assertSame( array( $new ), wp_get_post_categories( $ids[1] ) );
+		$this->assertSameSets( array( 'tea', 'Coffee', '2026' ), $names( $ids[0] ) );
+		$this->assertSameSets( array( 'tea', 'Coffee', '2026' ), $names( $ids[1] ) );
+
+		// A post always has a category.
+		wp_admin_app_save_quick_edit( 'post', $ids, array( 'categories' => array( 'remove' => array( $new ) ) ) );
+		$this->assertSame( array( $some ), wp_get_post_categories( $ids[0] ) );
+		$this->assertSame( array( (int) get_option( 'default_category' ) ), wp_get_post_categories( $ids[1] ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_quick_edit
+	 * @covers ::wp_admin_app_save_quick_edit
+	 * @covers ::wp_admin_app_get_or_create_terms
+	 */
+	public function test_quick_edit_has_the_terms_of_the_post_in_a_taxonomy_of_any_size() {
+		$post_id = self::factory()->post->create();
+		wp_set_post_tags( $post_id, 'Coffee,Tea' );
+		$data   = wp_admin_app_get_quick_edit( 'post', array( $post_id ) );
+		$fields = array_column( $data['fields'], null, 'id' );
+		$this->assertSame( array( 'Coffee', 'Tea' ), array_column( $data['item']['tags'], 'name' ) );
+		$this->assertSame( '/wp/v2/tags', $fields['tags']['searchPath'] );
+		$this->assertArrayNotHasKey( 'elements', $fields['tags'] );
+
+		// Someone can have created a tag since the form opened. It is not created again.
+		self::factory()->tag->create( array( 'name' => 'Milk' ) );
+		$changes = array(
+			'tags' => array(
+				'add'    => array( 'milk' ),
+				'remove' => array( $data['item']['tags'][0]['id'] ),
+			),
+		);
+		wp_admin_app_save_quick_edit( 'post', array( $post_id ), $changes );
+		$this->assertSameSets( array( 'Milk', 'Tea' ), wp_get_post_tags( $post_id, array( 'fields' => 'names' ) ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_quick_edit_fields
+	 * @covers ::wp_admin_app_get_or_create_terms
+	 */
+	public function test_quick_edit_only_creates_terms_that_the_user_can_create() {
+		$post_id = self::factory()->post->create( array( 'post_author' => self::$author_id ) );
+		wp_set_current_user( self::$author_id );
+		$fields = array_column( wp_admin_app_get_quick_edit( 'post', array( $post_id ) )['fields'], null, 'id' );
+		$this->assertFalse( $fields['categories']['canCreate'] );
+		$this->assertTrue( $fields['tags']['canCreate'] );
+
+		$result = wp_admin_app_save_quick_edit(
+			'post',
+			array( $post_id ),
+			array(
+				'title'      => 'New',
+				'categories' => array( 'add' => array( 'Drinks' ) ),
+			)
+		);
+		$this->assertSame( 0, $result['done'] );
+		$this->assertSame( array( 'categories' ), array_keys( $result['fieldErrors'] ) );
+		$this->assertNull( term_exists( 'Drinks', 'category' ) );
+		$this->assertNotSame( 'New', get_post( $post_id )->post_title );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_save_quick_edit
 	 */
 	public function test_quick_edit_returns_the_problems_of_the_fields() {
 		$post_id = self::factory()->post->create();
-		$result  = wp_admin_app_save_quick_edit( 'post', wp_create_nonce( 'admin-app-posts-post' ), array( $post_id ), array( 'comment_status' => 'maybe' ) );
+		$result  = wp_admin_app_save_quick_edit( 'post', array( $post_id ), array( 'comment_status' => 'maybe' ) );
 
 		$this->assertSame( 0, $result['done'] );
 		$this->assertSame( array( 'comment_status' ), array_keys( $result['fieldErrors'] ) );
@@ -1117,18 +1292,17 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 
 	/**
 	 * @covers ::wp_admin_app_post_list_init
-	 *
-	 * @requires PHP >= 8.4
+	 * @covers ::wp_admin_app_open
+	 * @covers ::wp_admin_app_get_data
 	 */
-	public function test_the_server_renders_the_list_with_the_notices_in_it() {
-		self::factory()->post->create( array( 'post_title' => 'Tea & milk' ) );
-		wp_admin_app_register();
+	public function test_the_page_has_the_posts_and_the_notices() {
+		self::factory()->post->create( array( 'post_title' => 'Tea & <b>milk</b></script>' ) );
 		$_GET['post_type'] = 'post';
 
 		$filter = new MockAction();
 		add_filter( 'post_row_actions', array( $filter, 'filter' ) );
 		$open = wp_admin_app_post_list_init( 'post' );
-		$this->assertSame( 0, $filter->get_call_count(), 'The rows render after the hooks of the header.' );
+		$this->assertSame( 0, $filter->get_call_count(), 'The rows come after the hooks of the header.' );
 		add_action(
 			'admin_notices',
 			static function () {
@@ -1137,16 +1311,21 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		);
 		$html = get_echo(
 			static function () use ( $open ) {
+				$rest = $open();
 				do_action( 'admin_notices' );
-				echo $open();
+				echo $rest;
 			}
 		);
 		$this->assertGreaterThan( 0, $filter->get_call_count() );
 
-		$processor = new WP_HTML_Tag_Processor( $html );
-		$this->assertTrue( $processor->next_tag( array( 'class_name' => 'dataviews-view-table' ) ), 'The table is in the HTML.' );
-		$this->assertStringContainsString( '>Tea &amp; milk<', $html );
-		$this->assertMatchesRegularExpression( '/id="wp-admin-app-notices"[^>]*><div[^>]*><p>A notice of a plugin/', $html );
+		$body = Dom\HTMLDocument::createFromString( "<!DOCTYPE html><body>$html", LIBXML_NOERROR )->body;
+		$this->assertStringContainsString( 'A notice of a plugin', $body->querySelector( '#wp-admin-app-printed > #wp-admin-app-notices' )->textContent );
+		$data = json_decode( $body->querySelector( '#wp-admin-app-data' )->textContent, true );
+		$this->assertSame( array( 'Tea & milk' ), array_column( $data['posts']['items'], 'title' ) );
+		$this->assertSame( 1, $data['posts']['totalItems'] );
+		$this->assertSame( 1, wp_verify_nonce( $data['nonce'], 'admin-app' ) );
+		$this->assertSame( '', $body->querySelector( '#wp-admin-app-root' )->innerHTML, 'React draws the list.' );
+		$this->assertStringContainsString( 'admin_app=off', $body->querySelector( 'noscript' )->innerHTML );
 	}
 
 	/**
@@ -1159,47 +1338,11 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The app opens another screen with the data only, because it has the components.
-	 *
-	 * @covers ::wp_admin_app_post_list_open
-	 *
-	 * @requires PHP >= 8.4
-	 */
-	public function test_the_app_gets_only_the_data_of_another_screen() {
-		self::factory()->post->create( array( 'post_title' => 'Tea & milk' ) );
-		wp_admin_app_register();
-		$_GET['post_type']               = 'post';
-		$_SERVER['HTTP_X_WP_REACT_ROWS'] = '1';
-
-		$open = wp_admin_app_post_list_init( 'post' );
-		add_action(
-			'admin_notices',
-			static function () {
-				wp_admin_notice( 'A notice of a plugin' );
-			}
-		);
-		$html = get_echo(
-			static function () use ( $open ) {
-				do_action( 'admin_notices' );
-				echo $open();
-			}
-		);
-		$data = get_echo( array( 'WordPress\React\Page', 'print_footer' ) );
-		unset( $_SERVER['HTTP_X_WP_REACT_ROWS'] );
-
-		$this->assertMatchesRegularExpression( '/id="wp-admin-app-notices"[^>]*><div[^>]*><p>A notice of a plugin/', $html );
-		$this->assertStringNotContainsString( 'Tea', $html );
-		$this->assertStringContainsString( 'id="wp-react-data"', $data );
-		$this->assertStringContainsString( 'Tea \\u0026 milk', $data );
-	}
-
-	/**
 	 * The classic list shows when the app returns nothing.
 	 *
 	 * @covers ::wp_admin_app_post_list_init
 	 */
 	public function test_the_app_leaves_the_list_to_the_classic_screen_when_it_fails() {
-		wp_admin_app_register();
 		add_filter(
 			'views_edit-post',
 			static function () {
@@ -1211,5 +1354,159 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->expectOutputString( '' );
 		$this->assertSame( '', $open() );
 		ini_set( 'error_log', $log );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_enqueue
+	 * @covers ::wp_admin_app_print_prefetch_script
+	 */
+	public function test_the_files_of_the_editor_load_ahead_when_the_page_is_there() {
+		// Other tests printed some of the files already.
+		$GLOBALS['wp_styles']  = null;
+		$GLOBALS['wp_scripts'] = null;
+		wp_admin_app_enqueue();
+		$is_in_head = has_action( 'admin_head', 'wp_prefetch_admin_assets' );
+		$html       = get_echo( 'wp_admin_app_print_prefetch_script' );
+
+		$this->assertFalse( $is_in_head );
+		$this->assertStringContainsString( "addEventListener( 'load'", $html );
+		$this->assertStringContainsString( '/css/dist/edit-post/style', $html );
+		$this->assertStringNotContainsString( '<link', $html, 'The browser would load it with the page.' );
+	}
+
+	/**
+	 * @covers ::wp_prefetch_admin_assets
+	 */
+	public function test_the_login_page_loads_the_app_ahead() {
+		$GLOBALS['wp_styles']  = null;
+		$GLOBALS['wp_scripts'] = null;
+		// One of its callbacks sends headers.
+		remove_all_actions( 'login_init' );
+		do_action( 'login_init' );
+		// Default login lands on the Dashboard (`wp-admin-app-more`).
+		$html = get_echo( 'wp_prefetch_admin_assets' );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app(?:\.min)?\.js#', $html );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app-more#', $html );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app-dataviews#', $html );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/vendor/react-dom#', $html );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/css/dist/admin-app/style#', $html );
+
+		// Redirect to Posts prefetches `wp-admin-app-posts`.
+		$_REQUEST['redirect_to'] = admin_url( 'edit.php' );
+		$html                    = get_echo( 'wp_prefetch_admin_assets' );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app-posts#', $html );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app-dataviews#', $html );
+		$this->assertDoesNotMatchRegularExpression( '#<link[^>]*/js/dist/admin-app-more#', $html );
+
+		// Redirect to Users prefetches `wp-admin-app-list`.
+		$_REQUEST['redirect_to'] = admin_url( 'users.php' );
+		$html                    = get_echo( 'wp_prefetch_admin_assets' );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app-list#', $html );
+		$this->assertDoesNotMatchRegularExpression( '#<link[^>]*/js/dist/admin-app-posts#', $html );
+
+		// Redirect to General Settings prefetches only the small shell.
+		$_REQUEST['redirect_to'] = admin_url( 'options-general.php' );
+		$html                    = get_echo( 'wp_prefetch_admin_assets' );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app(?:\.min)?\.js#', $html );
+		$this->assertDoesNotMatchRegularExpression( '#<link[^>]*/js/dist/admin-app-dataviews#', $html );
+		$this->assertDoesNotMatchRegularExpression( '#<link[^>]*/js/dist/admin-app-posts#', $html );
+
+		$_REQUEST['redirect_to'] = home_url( '/shop/' );
+		$html                    = get_echo( 'wp_prefetch_admin_assets' );
+		unset( $_REQUEST['redirect_to'] );
+		$this->assertSame( '', $html );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_screen_handle
+	 * @covers ::wp_admin_app_get_scripts
+	 * @covers ::wp_admin_app_resolve_bundle_entries
+	 */
+	public function test_each_screen_prints_only_its_own_split_scripts() {
+		$cases = array(
+			'settings' => array(
+				'data'     => array( 'screen' => array( 'file' => 'options-general.php' ) ),
+				'expected' => '',
+				'present'  => array( 'wp-admin-app-js' ),
+				'absent'   => array(
+					'wp-components-js',
+					'wp-theme-js',
+					'wp-admin-app-overlays-js',
+					'wp-admin-app-dataviews-js',
+					'wp-admin-app-posts-js',
+					'wp-admin-app-list-js',
+					'wp-admin-app-quick-edit-js',
+					'wp-admin-app-plugin-details-js',
+					'wp-admin-app-more-js',
+				),
+			),
+			'posts'    => array(
+				'data'     => array(
+					'screen' => array( 'postType' => 'post' ),
+					'posts'  => array( 'items' => array() ),
+				),
+				'expected' => 'wp-admin-app-posts',
+				'present'  => array( 'wp-admin-app-js', 'wp-admin-app-dataviews-js', 'wp-admin-app-posts-js' ),
+				'absent'   => array(
+					'wp-theme-js',
+					'wp-admin-app-overlays-js',
+					'wp-admin-app-list-js',
+					'wp-admin-app-quick-edit-js',
+					'wp-admin-app-plugin-details-js',
+					'wp-admin-app-more-js',
+				),
+			),
+			'list'     => array(
+				'data'     => array(
+					'screen' => array(
+						'file' => 'users.php',
+						'list' => array( 'args' => array() ),
+					),
+				),
+				'expected' => 'wp-admin-app-list',
+				'present'  => array( 'wp-admin-app-js', 'wp-admin-app-dataviews-js', 'wp-admin-app-list-js' ),
+				'absent'   => array(
+					'wp-theme-js',
+					'wp-admin-app-overlays-js',
+					'wp-admin-app-posts-js',
+					'wp-admin-app-quick-edit-js',
+					'wp-admin-app-plugin-details-js',
+					'wp-admin-app-more-js',
+				),
+			),
+			'more'     => array(
+				'data'     => array(
+					'screen' => array(
+						'file'      => 'index.php',
+						'dashboard' => array( 'page' => 'index.php' ),
+					),
+				),
+				'expected' => 'wp-admin-app-more',
+				'present'  => array( 'wp-admin-app-js', 'wp-admin-app-dataviews-js', 'wp-admin-app-more-js' ),
+				'absent'   => array(
+					'wp-theme-js',
+					'wp-admin-app-overlays-js',
+					'wp-admin-app-posts-js',
+					'wp-admin-app-list-js',
+					'wp-admin-app-quick-edit-js',
+					'wp-admin-app-plugin-details-js',
+				),
+			),
+		);
+
+		foreach ( $cases as $name => $case ) {
+			$GLOBALS['wp_scripts'] = null;
+			$this->assertSame( $case['expected'], wp_admin_app_get_screen_handle( $case['data'] ), $name );
+
+			$html = wp_admin_app_get_scripts( '', $case['data'] );
+			foreach ( $case['present'] as $script_id ) {
+				$this->assertStringContainsString( "id=\"$script_id\"", $html, "$name should print $script_id" );
+			}
+			foreach ( $case['absent'] as $script_id ) {
+				$this->assertStringNotContainsString( "id=\"$script_id\"", $html, "$name should not print $script_id" );
+			}
+			$this->assertStringContainsString( 'window.wpAdminAppBundles =', $html, "$name should publish remaining bundle map" );
+			$this->assertStringContainsString( 'window.wp?.adminApp?.start?.();', $html, "$name should boot the app" );
+		}
 	}
 }

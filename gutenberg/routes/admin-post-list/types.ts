@@ -15,6 +15,8 @@ export interface ListSearch {
 	view?: string;
 	/** The ID of the post in the preview. */
 	post?: string;
+	/** What the posts have to use, such as `wp_block:12`. */
+	uses?: string;
 }
 
 /** A part of a view, on top of another one. */
@@ -30,6 +32,7 @@ export interface ViewListEntry {
 	slug: string;
 	count?: number | null;
 	view?: ViewOverrides;
+	url: string;
 }
 
 export interface Element {
@@ -51,6 +54,8 @@ export type ListField = Pick<
 > & {
 	/** Whether the server has the values to filter by. */
 	hasElements?: boolean;
+	/** The route of the REST API with the terms to filter by, for a taxonomy with many. */
+	searchPath?: string;
 	/** The script modules of the plugin that registered the field. */
 	registered?: string[];
 };
@@ -77,20 +82,19 @@ export type PostRecord = Record< string, any >;
 /** What `wp_admin_app_get_post_list_screen()` returns. */
 export interface Screen extends ScreenData {
 	postType: string;
-	/** Proves to the server functions that the screen sent the request. */
-	nonce: string;
-	userId: number;
 	labels: Record< 'views' | 'notFound' | 'search', string >;
-	/** Whether the site has a page for each post. */
-	hasPreview: boolean;
 	search: ListSearch;
-	defaultView: View;
-	defaultLayouts?: SupportedLayouts;
 	viewList: ViewListEntry[];
-	persistedView: ViewOverrides | null;
+	/** The slug of the open view. */
+	activeView: string;
+	/** What the view is made of. See `wp_admin_app_get_view_layers()`. */
+	layers: {
+		defaultView: View;
+		defaultLayouts: SupportedLayouts;
+		activeViewOverrides: ViewOverrides | null;
+		persistedView: ViewOverrides | null;
+	};
 	fields: ListField[];
-	/** The fields that the classic list shows and the default view may not have. */
-	columns: string[];
 	/** The columns of plugins, and the comments column. */
 	pluginColumns: string[];
 	/** The views of plugins, which open the classic list. */
@@ -133,11 +137,18 @@ export interface Pagination {
 	totalPages: number;
 }
 
-export interface PostList extends Pagination {
+/** What `wp_admin_app_get_post_list()` returns. */
+export interface PostListData extends Pagination {
+	/** The view that the posts are for. */
+	view: View;
+	/** Whether the best matches of the search come first. */
+	isByRelevance: boolean;
 	items: Post[];
+	/** The names of the terms in the filters of the view, by their ID. */
+	termNames: Record< string, string >;
 }
 
-/** A post in the browser, with the cells that the server rendered. */
+/** A post in the list, with its cells. */
 export type Item = Pick<
 	Post,
 	| 'id'
@@ -164,7 +175,12 @@ export interface QuickEditData {
 	ids: number[];
 	/** The values of the post, as the REST API has them. */
 	item: Record< string, unknown >;
-	fields: Field< Record< string, unknown > >[];
+	fields: ( Field< Record< string, unknown > > & {
+		/** The route of the REST API that has the terms. Only the fields of terms have it. */
+		searchPath?: string;
+		/** Whether people can add a term that does not exist. */
+		canCreate?: boolean;
+	} )[];
 	form: Form;
 }
 
@@ -172,5 +188,3 @@ export interface QuickEditResult extends ActionResult {
 	/** The messages for values that are not valid, by field. */
 	fieldErrors: Record< string, string >;
 }
-
-export type ServerFunctions = typeof import( './actions' );

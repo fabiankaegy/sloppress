@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton, Modal } from '@wordpress/components';
 import { lazy, Suspense, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';

@@ -1,94 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import {
-	getActiveSlug,
-	getChangedView,
-	getEntrySearch,
-	getListUrl,
-	getViewLayers,
-	isSortedByRelevance,
-} from '../list-view';
+import { getChangedView, getListUrl } from '../list-view';
 import {
 	getUserModifications,
 	resolveView,
 } from '../../../packages/views/src/resolve-view';
-import type { Screen, View, ViewListEntry } from '../types';
-
-const viewList: ViewListEntry[] = [
-	{ title: 'All', slug: 'all' },
-	{
-		title: 'Mine',
-		slug: 'mine',
-		view: {
-			filters: [ { field: 'author', operator: 'isAny', value: [ 7 ] } ],
-		},
-	},
-	{
-		title: 'Drafts',
-		slug: 'drafts',
-		view: {
-			filters: [ { field: 'status', operator: 'isAny', value: 'draft' } ],
-		},
-	},
-	{
-		title: 'Old drafts',
-		slug: 'acme/old-drafts',
-		view: {
-			filters: [
-				{ field: 'status', operator: 'isAny', value: 'draft' },
-				{ field: 'date', operator: 'before', value: '2020-01-01' },
-			],
-		},
-	},
-];
-
-const defaultView = {
-	type: 'table',
-	perPage: 20,
-	sort: { field: 'date', direction: 'desc' },
-	fields: [ 'author', 'categories', 'date' ],
-} as View;
-
-const screen = {
-	postType: 'post',
-	search: {},
-	defaultView,
-	viewList,
-	persistedView: null,
-	columns: [ 'categories', 'reading_time' ],
-	pluginColumns: [ 'comments', 'reading_time' ],
-} as unknown as Screen;
-
-describe( 'the URL of a view', () => {
-	it( 'opens the view', () => {
-		expect( getActiveSlug( {}, viewList ) ).toBe( 'all' );
-		expect( getActiveSlug( { post_status: 'draft' }, viewList ) ).toBe(
-			'drafts'
-		);
-		expect( getActiveSlug( { author: '7' }, viewList ) ).toBe( 'mine' );
-		expect( getActiveSlug( { post_status: 'gone' }, viewList ) ).toBe(
-			'all'
-		);
-	} );
-
-	it( 'has the query arguments of the classic list', () => {
-		const [ all, mine, drafts ] = viewList;
-		expect( getEntrySearch( all, viewList, 'post', 7 ) ).toEqual( {} );
-		expect( getEntrySearch( mine, viewList, 'post', 7 ) ).toEqual( {
-			author: '7',
-		} );
-		expect( getEntrySearch( drafts, viewList, 'page', 7 ) ).toEqual( {
-			post_type: 'page',
-			post_status: 'draft',
-		} );
-	} );
-
-	it( 'has the slug of a view that the classic list does not have', () => {
-		const search = getEntrySearch( viewList[ 3 ], viewList, 'post', 7 );
-		expect( search ).toEqual( { view: 'acme/old-drafts' } );
-		expect( getActiveSlug( search, viewList ) ).toBe( 'acme/old-drafts' );
-		expect( getActiveSlug( { view: 'gone' }, viewList ) ).toBe( 'all' );
-	} );
-} );
+import type { View } from '../types';
 
 describe( 'getListUrl', () => {
 	it( 'leaves out what is empty', () => {
@@ -99,86 +15,54 @@ describe( 'getListUrl', () => {
 	} );
 } );
 
-describe( 'getViewLayers', () => {
-	const getFields = ( changes: Partial< Screen > ) =>
-		getViewLayers( { ...screen, ...changes } ).defaultView.fields;
-
-	it( 'shows the columns of the classic list, in its order', () => {
-		expect( getFields( {} ) ).toEqual( [
-			'author',
-			'categories',
-			'date',
-			'reading_time',
-		] );
-	} );
-
-	it( 'keeps the columns that a plugin removes from posts removed', () => {
-		const changes = {
-			defaultView: { ...defaultView, fields: [ 'author' ] } as View,
-			columns: [ 'categories' ],
-			pluginColumns: [],
-		};
-		expect( getFields( changes ) ).toEqual( [ 'author' ] );
-		// The configuration of pages never has them.
-		expect( getFields( { ...changes, postType: 'page' } ) ).toEqual( [
-			'author',
-			'categories',
-			'date',
-		] );
-	} );
-
-	it( 'has the view that the URL opens', () => {
-		const layers = getViewLayers( {
-			...screen,
-			search: { post_status: 'draft' },
-		} );
-		expect( layers.activeViewOverrides ).toEqual( viewList[ 2 ].view );
-	} );
-
-	it( 'has a layout with a preview, for what the site shows', () => {
-		const getLayouts = ( changes: Partial< Screen > ) =>
-			Object.keys(
-				getViewLayers( { ...screen, ...changes } ).defaultLayouts
-			);
-		const trash = { title: 'Trash', slug: 'trash' };
-		expect( getLayouts( {} ) ).toEqual( [ 'table', 'grid' ] );
-		expect( getLayouts( { hasPreview: true } ) ).toEqual( [
-			'table',
-			'grid',
-			'list',
-		] );
+describe( 'getChangedView', () => {
+	it( 'keeps the order when `DataViews` has none', () => {
+		const view = {
+			type: 'table',
+			sort: { field: 'date', direction: 'desc' },
+		} as View;
 		expect(
-			getLayouts( {
-				hasPreview: true,
-				viewList: [ ...viewList, trash ],
-				search: { view: 'trash' },
-			} )
-		).toEqual( [ 'table', 'grid' ] );
+			getChangedView( { ...view, sort: undefined }, view ).sort
+		).toEqual( view.sort );
 	} );
 
 	it( 'keeps the columns of the table while the list has its own', () => {
-		let current: Screen = { ...screen, hasPreview: true };
-		const getCurrentView = () => resolveView( getViewLayers( current ) );
-		// Like `DataViews` and the server do.
+		// Like `wp_admin_app_get_view_layers()`.
+		const getLayers = ( persistedView: any ) => ( {
+			defaultView: {
+				type: 'table',
+				fields: [ 'author', 'categories', 'date' ],
+			} as View,
+			defaultLayouts: {
+				table: {
+					showMedia: false,
+					fields: persistedView?.tableFields ?? [
+						'author',
+						'categories',
+						'date',
+					],
+				},
+				grid: {},
+				list: { showMedia: true, fields: [ 'author', 'status' ] },
+			} as any,
+			persistedView,
+		} );
+		let persistedView: any = null;
+		const getCurrentView = () => resolveView( getLayers( persistedView ) );
+		// Like `DataViews` does.
 		const change = ( changes: Partial< View > ) => {
-			const layers = getViewLayers( current );
 			const view = getCurrentView();
-			const newView = getChangedView(
-				{ ...view, ...changes } as View,
-				view
-			);
-			current = {
-				...current,
-				persistedView: getUserModifications( newView, layers ) ?? null,
-			};
+			persistedView =
+				getUserModifications(
+					getChangedView( { ...view, ...changes } as View, view ),
+					getLayers( persistedView )
+				) ?? null;
 		};
 		const changeType = ( type: 'table' | 'list' ) =>
 			change( {
 				type,
-				...( getViewLayers( current ).defaultLayouts[
-					type
-				] as object ),
-			} as Partial< View > );
+				...getLayers( persistedView ).defaultLayouts[ type ],
+			} );
 
 		change( { fields: [ 'date' ] } );
 		changeType( 'list' );
@@ -194,21 +78,5 @@ describe( 'getViewLayers', () => {
 			fields: [ 'date' ],
 			showMedia: false,
 		} );
-	} );
-} );
-
-describe( 'isSortedByRelevance', () => {
-	it( 'lists the best matches of a search first, until the user picks an order', () => {
-		const isRelevance = ( view: Partial< View > ) =>
-			isSortedByRelevance(
-				{ ...defaultView, search: 'tea', ...view } as View,
-				defaultView
-			);
-		expect( isRelevance( {} ) ).toBe( true );
-		expect( isRelevance( { search: '' } ) ).toBe( false );
-		expect( isRelevance( { showLevels: true } ) ).toBe( false );
-		expect(
-			isRelevance( { sort: { field: 'date', direction: 'asc' } } )
-		).toBe( false );
 	} );
 } );

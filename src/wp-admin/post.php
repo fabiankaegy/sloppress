@@ -130,6 +130,11 @@ switch ( $action ) {
 	case 'edit':
 		$editing = true;
 
+		if ( isset( $_GET['template'] ) ) {
+			require ABSPATH . 'wp-admin/edit-form-template.php';
+			break;
+		}
+
 		if ( empty( $post_id ) ) {
 			wp_redirect( admin_url( 'post.php' ) );
 			exit;
@@ -141,6 +146,12 @@ switch ( $action ) {
 
 		if ( ! $post_type_object ) {
 			wp_die( __( 'Invalid post type.' ), 400 );
+		}
+
+		if ( in_array( $post_type, array( 'wp_template', 'wp_template_part' ), true ) && current_user_can( 'edit_post', $post_id ) ) {
+			// The address of a template has its ID, which stays the same when the template is reset.
+			wp_safe_redirect( get_edit_post_link( $post, 'url' ) );
+			exit;
 		}
 
 		if ( ! in_array( $typenow, get_post_types( array( 'show_ui' => true ) ), true ) ) {

@@ -324,10 +324,10 @@
 	cursor: var(--wpds-cursor-control);
 }
 
-/* Themes. */
+/* Themes. The cards of the directory look like those of the installed themes, from DataViews. */
 
 .admin-app__cards.admin-app__theme-cards {
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
 	gap: var(--wpds-dimension-gap-xl);
 }
 
@@ -336,6 +336,12 @@
 	overflow: hidden;
 	min-height: 0;
 	padding: 0;
+	border-color: var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-md);
+}
+
+.admin-app__theme-card .admin-app__card-heading h2 button {
+	font-weight: 500;
 }
 
 /* The directory asks for this format. */
@@ -361,22 +367,7 @@
 }
 
 .admin-app__theme-card .admin-app__theme-screenshot {
-	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
-}
-
-/* Many screenshots are white, so the badge has a line around it. */
-.admin-app__theme-badge {
-	position: absolute;
-	inset-block-start: var(--wpds-dimension-padding-sm);
-	inset-inline-start: var(--wpds-dimension-padding-sm);
-	padding: 2px var(--wpds-dimension-padding-xs);
-	border-radius: var(--wpds-border-radius-sm);
-	background: var(--wpds-color-background-surface-neutral-strong);
-	box-shadow: 0 0 0 1px var(--wpds-color-stroke-surface-neutral);
-	color: var(--wpds-color-foreground-content-neutral);
-	font-size: var(--wpds-typography-font-size-sm);
-	font-weight: var(--wpds-typography-font-weight-emphasis);
-	line-height: var(--wpds-typography-line-height-xs);
+	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral);
 }
 
 .admin-app__theme-card-body {
@@ -384,18 +375,63 @@
 	align-items: center;
 	gap: var(--wpds-dimension-gap-md);
 	min-height: 40px;
-	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+	padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);
 }
 
-.admin-app__cards .admin-app__theme-card .admin-app__card-heading p {
+.admin-app__theme-line {
+	display: block;
 	overflow: hidden;
+	color: var(--wpds-color-foreground-content-neutral-weak);
 	font-size: var(--wpds-typography-font-size-sm);
+	line-height: var(--wpds-typography-line-height-xs);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.admin-app__cards .admin-app__theme-card > .admin-app__plugin-note {
-	margin: 0 var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-md);
+.admin-app__themes {
+	display: contents;
+}
+
+.admin-app__themes .dataviews-view-grid__media img {
+	object-position: top;
+}
+
+/* The name and one line, then the status, and the menu at the end. */
+.admin-app__themes .dataviews-view-grid__card > :last-child {
+	display: grid !important; /* It is inline. */
+	grid-template-columns: minmax(0, 1fr) auto;
+	column-gap: var(--wpds-dimension-gap-md);
+	row-gap: 0 !important;
+	min-height: 40px;
+}
+
+.admin-app__themes .dataviews-view-grid__card .dataviews-view-grid__badge-fields {
+	grid-area: 1 / 2 / 3;
+}
+
+.admin-app__theme-line.is-error {
+	color: var(--wpds-color-foreground-content-error);
+}
+
+.admin-app__themes .dataviews-view-grid__card .admin-app__theme-line {
+	grid-area: 2 / 1;
+}
+
+/* The table has room for more. */
+.admin-app__themes .dataviews-view-table .admin-app__theme-line {
+	display: -webkit-box;
+	max-width: 80ch;
+	white-space: normal;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.admin-app__themes .dataviews-view-grid__card .dataviews-view-grid__fields {
+	grid-column: 1 / -1;
+}
+
+.admin-app__themes .has-frame .dataviews-view-grid__card .dataviews-view-grid__media-actions {
+	inset-block-end: 16px;
 }
 
 /* The filter for features. */
@@ -451,6 +487,10 @@
 	white-space: pre-line;
 }
 
+.admin-app__theme-tags p {
+	margin: 0;
+}
+
 .admin-app__theme-tags ul {
 	display: flex;
 	flex-wrap: wrap;
@@ -468,6 +508,6 @@
 	flex-wrap: wrap;
 }
 
-.admin-app__theme-footer > :first-child {
+.admin-app__theme-footer > .admin-app__theme-link {
 	margin-inline-end: auto;
 }

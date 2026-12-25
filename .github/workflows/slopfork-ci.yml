@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A new push makes the run before it useless.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 env:
   LOCAL_PHP: 8.4-fpm
   LOCAL_PHP_XDEBUG: false
@@ -95,6 +100,9 @@ jobs:
             gutenberg/package-lock.json
       - run: npm ci
       - run: npm run build:dev
+      # Only `npm run build` has this check, and CI does not run that.
+      - if: matrix.script == 'test:php'
+        run: npm run grunt -- verify:old-files --dev
       # Lets the containers write to the checkout, which the runner's user owns.
       - run: |
           echo "PHP_FPM_UID=$(id -u)" >> "$GITHUB_ENV"
@@ -116,11 +124,17 @@ jobs:
           npm run test:e2e -- admin-app-network admin-app-sites
         env:
           LOCAL_MULTISITE: 'true'
-      # This compares the renderer in PHP with React, so it needs both on one machine.
-      - if: matrix.script == 'test:php'
-        run: npm run test:react && npm run test:react-build
+      # It needs the build, which this job has. The version of Playwright is the one
+      # of Gutenberg, which can need another browser, and looks for it in the cache folder.
+      # Some tests copy a project to `/tmp`, so PHP needs that, too.
+      - if: matrix.script == 'test:e2e'
+        run: |
+          ( cd gutenberg/storybook && npm exec --no -- playwright install chromium )
+          npm run test:storybook
+          ( cd tools/slopfork/components-demo && node ../storybook/cli.js test )
         env:
-          PHP: docker run --rm --network host --volume ${{ github.workspace }}:${{ github.workspace }} --env TZ=UTC --entrypoint php wordpressdevelop/php:8.4-fpm
+          XDG_CACHE_HOME: ${{ github.workspace }}/.cache
+          PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --volume /tmp:/tmp --env PHP_CLI_SERVER_WORKERS --env WP_STORYBOOK --entrypoint php wordpressdevelop/php:8.4-fpm
       # Reads the packages that `build:dev` made.
       - if: matrix.script == 'test:php'
         run: npm run lint:published-deps

@@ -25,6 +25,9 @@
 			"path": "../../packages/admin-ui/tsconfig.build.json"
 		},
 		{
+			"path": "../../packages/api-fetch/tsconfig.build.json"
+		},
+		{
 			"path": "../../packages/components/tsconfig.build.json"
 		},
 		{

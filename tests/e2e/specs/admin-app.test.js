@@ -61,9 +61,10 @@ test.describe( 'Admin app', () => {
 		).toBeVisible();
 		await expect( page ).toHaveURL( /\/edit\.php\?post_type=page$/ );
 		await expect( page ).toHaveTitle( /^Pages/ );
+		// The first page of the section, which opens next to the menu.
 		await expect(
-			menu.getByRole( 'link', { name: 'All Pages', exact: true } )
-		).toHaveAttribute( 'aria-current', 'page' );
+			menu.locator( '.wp-submenu [aria-current="page"]' )
+		).toHaveText( 'All Pages' );
 
 		await page.goBack();
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
@@ -149,9 +150,9 @@ test.describe( 'Admin app', () => {
 			.getByRole( 'dialog', { name: 'Empty Trash' } )
 			.getByRole( 'button', { name: 'Delete permanently' } )
 			.click();
-		await expect(
-			page.locator( '#wp-admin-app' )
-		).toContainText( '1 post permanently deleted.' );
+		await expect( page.locator( '#wp-admin-app' ) ).toContainText(
+			'1 post permanently deleted.'
+		);
 
 		// This plugin draws its own table, without the title column. The app shows that.
 		await page.locator( '#menu-posts-app_ware > a' ).click();
@@ -506,9 +507,11 @@ test.describe( 'Admin app', () => {
 		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
 		await menu.getByRole( 'link', { name: 'Pages', exact: true } ).click();
 		await expect( heading( page, 'Pages' ) ).toBeVisible();
-		await page.evaluate( () =>
-			window.wp.media( { title: 'Pick an image' } ).open()
-		);
+		await page.evaluate( async () => {
+			// The scripts of a screen run after it shows.
+			await window.wpAdminAppPage.scripts;
+			window.wp.media( { title: 'Pick an image' } ).open();
+		} );
 		const library = page.getByRole( 'dialog' );
 		await expect(
 			library.getByRole( 'heading', { name: 'Pick an image' } )
@@ -584,10 +587,12 @@ test.describe( 'Admin app', () => {
 		await page.getByRole( 'link', { name: /^Published/ } ).click();
 		await page.waitForURL( /post_status=publish/ );
 		await expect( scores.first() ).toHaveText( 'Good' );
-		await expect( scores.filter( { hasText: 'Loading' } ) ).toHaveCount( 0 );
+		await expect( scores.filter( { hasText: 'Loading' } ) ).toHaveCount(
+			0
+		);
 	} );
 
-	test( 'shows the list before its scripts are there', async ( {
+	test( 'opens the classic list when the app can not start', async ( {
 		admin,
 		browser,
 		page,
@@ -600,53 +605,15 @@ test.describe( 'Admin app', () => {
 		await visitList( admin );
 		const { baseURL } = test.info().project.use;
 
-		// Shows the list with this post, and returns a function that lets the scripts arrive.
-		const openWithoutScripts = async () => {
-			let send;
-			const isSent = new Promise( ( resolve ) => {
-				send = resolve;
-			} );
-			await page.route( /\/react-apps\/.*\.js/, async ( route ) => {
-				await isSent;
-				await route.continue();
-			} );
-			await page.goto( '/wp-admin/edit.php?posts_list=app', {
-				waitUntil: 'commit',
-			} );
-			await expect( heading( page, 'Posts' ) ).toBeVisible();
-			return send;
-		};
-		const row = page.getByRole( 'row' ).filter( { hasText: title.raw } );
-		let sendScripts = await openWithoutScripts();
-		await expect( page.locator( 'h1' ) ).toHaveCount( 1 );
-		await expect(
-			page.getByRole( 'link', { name: title.raw } )
-		).toBeVisible();
-
-		// What someone does before they are there still counts.
-		await page
-			.getByRole( 'searchbox', { name: 'Search' } )
-			.fill( title.raw );
-		sendScripts();
-		await expect( page ).toHaveURL( /[?&]s=App\+server/ );
-		await expect(
-			page.getByRole( 'table' ).getByRole( 'link', { name: /App/ } )
-		).toHaveText( [ title.raw ] );
-
+		// Without the script of the app, the classic list works.
+		await page.route( '**/js/dist/admin-app*.js*', ( route ) =>
+			route.abort()
+		);
+		await page.goto( '/wp-admin/edit.php' );
+		await expect( page.locator( '#the-list' ) ).toContainText( title.raw );
 		await page.unrouteAll();
-		sendScripts = await openWithoutScripts();
-		await row.getByRole( 'checkbox' ).click();
-		await row.hover();
-		await row.getByRole( 'button', { name: 'Actions' } ).click();
-		sendScripts();
-		await expect(
-			page.getByRole( 'menuitem', { name: 'Trash' } )
-		).toBeVisible();
-		await page.keyboard.press( 'Escape' );
-		await expect( row.getByRole( 'checkbox' ) ).toBeChecked();
-		await expect( page.getByText( '1 Item selected' ) ).toBeVisible();
 
-		// Without JavaScript at all, the classic list works.
+		// It also does without JavaScript.
 		const context = await browser.newContext( {
 			baseURL,
 			javaScriptEnabled: false,
@@ -662,6 +629,41 @@ test.describe( 'Admin app', () => {
 		// That is not a choice of the user, so the app still shows in other browsers.
 		await page.goto( '/wp-admin/edit.php' );
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
+	} );
+
+	test( 'shows the posts before the scripts of plugins at the end of the page', async ( {
+		page,
+		muPlugin,
+		postFactory,
+	} ) => {
+		const title = postFactory.uniqueTitle( 'App early' );
+		await postFactory.create( { title, status: 'draft' } );
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_slow_script',
+			`add_action( 'admin_enqueue_scripts', function () {
+				wp_enqueue_script( 'e2e-slow', home_url( '/e2e-slow.js' ), array(), '1', true );
+			} );`
+		);
+		let release;
+		const wait = new Promise( ( resolve ) => ( release = resolve ) );
+		await page.route( /e2e-slow\.js/, async ( route ) => {
+			await wait;
+			await route.fulfill( {
+				contentType: 'text/javascript',
+				body: 'window.e2eSlow = true;',
+			} );
+		} );
+		await page.goto( '/wp-admin/edit.php?posts_list=app', {
+			waitUntil: 'commit',
+		} );
+		await expect( page.getByRole( 'link', { name: title } ) ).toBeVisible();
+		expect(
+			await page.evaluate( () => [ document.readyState, window.e2eSlow ] )
+		).toEqual( [ 'loading', undefined ] );
+		release();
+		await page.waitForFunction( () => window.e2eSlow );
 	} );
 
 	test( 'pages, sorts and searches without a page load', async ( {
@@ -706,6 +708,153 @@ test.describe( 'Admin app', () => {
 		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
 			true
 		);
+	} );
+
+	test( 'does not ask for the values of a filter again', async ( {
+		admin,
+		page,
+		requestUtils,
+		postFactory,
+	} ) => {
+		const name = postFactory.uniqueTitle( 'App filtered' );
+		const category = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/categories',
+			data: { name },
+		} );
+		for ( const drink of [ 'Coffee', 'Tea' ] ) {
+			await postFactory.create( {
+				title: `${ name } ${ drink }`,
+				status: 'draft',
+				categories: [ category.id ],
+			} );
+		}
+		const asked = [];
+		page.on( 'request', ( request ) => {
+			if (
+				request.headers()[ 'x-wp-admin-app-function' ] ===
+				'posts/get-field-elements'
+			) {
+				asked.push( request.postData() );
+			}
+		} );
+
+		// The authors come with the page.
+		await visitList( admin );
+		await page.getByRole( 'button', { name: 'Author' } ).first().click();
+		await expect(
+			page.getByRole( 'option', { name: 'admin', exact: true } )
+		).toBeVisible();
+		expect( asked ).toEqual( [] );
+
+		// The categories can be many, so the first use of the filter asks.
+		await page.keyboard.press( 'Escape' );
+		await page.getByRole( 'button', { name: 'Add filter' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Categories' } ).click();
+		await page.getByRole( 'option', { name } ).click();
+		await page.keyboard.press( 'Escape' );
+		const links = page
+			.getByRole( 'table' )
+			.getByRole( 'link', { name: new RegExp( name ) } );
+		await expect( links ).toHaveCount( 2 );
+		await page
+			.getByRole( 'searchbox', { name: 'Search' } )
+			.fill( `${ name } Tea` );
+		await expect( links ).toHaveCount( 1 );
+		await expect(
+			page.getByRole( 'button', {
+				name: `Categories includes: ${ name }`,
+			} )
+		).toBeVisible();
+		expect( asked ).toHaveLength( 1 );
+
+		// WordPress keeps the filter for the next visit.
+		const saved = page.waitForResponse(
+			( response ) =>
+				response.request().headers()[ 'x-wp-admin-app-function' ] ===
+				'posts/save-view'
+		);
+		await page
+			.getByRole( 'button', { name: 'Reset', exact: true } )
+			.click();
+		await saved;
+	} );
+
+	test( 'searches the terms of a large taxonomy in its filter', async ( {
+		admin,
+		page,
+		muPlugin,
+		postFactory,
+		requestUtils,
+	} ) => {
+		// As if the site had thousands of categories, of which the first answer only has some.
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_large_taxonomy',
+			`add_filter( 'terms_pre_query', fn( $terms, $query ) => 'count' === $query->query_vars['fields'] && in_array( 'category', $query->query_vars['taxonomy'], true ) ? '5000' : $terms, 10, 2 );
+			add_filter( 'rest_category_query', fn( $args ) => array( 'number' => 1 ) + $args );`
+		);
+		const id = randomUUID();
+		const [ tea, milk ] = await Promise.all(
+			[ 'Tea', 'Milk' ].map( ( name ) =>
+				requestUtils.rest( {
+					method: 'POST',
+					path: '/wp/v2/categories',
+					data: { name: `${ name } ${ id }` },
+				} )
+			)
+		);
+		for ( const { id: categoryId, name } of [ tea, milk ] ) {
+			await postFactory.create( {
+				title: `About ${ name }`,
+				status: 'draft',
+				categories: [ categoryId ],
+			} );
+		}
+		await visitList( admin );
+		await page.getByRole( 'button', { name: 'Add filter' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Categories' } ).click();
+		const input = page.getByRole( 'combobox', { name: 'Add item' } );
+		const link = ( { name } ) =>
+			page
+				.getByRole( 'table' )
+				.getByRole( 'link', { name: `About ${ name }` } );
+		await input.fill( `Tea ${ id.slice( 0, 12 ) }` );
+		await page.getByRole( 'option', { name: tea.name } ).click();
+		await expect( link( tea ) ).toBeVisible();
+		await expect( link( milk ) ).toBeHidden();
+		// The control stays while the list changes, so another one can follow.
+		await input.fill( `Milk ${ id.slice( 0, 12 ) }` );
+		await page.getByRole( 'option', { name: milk.name } ).click();
+		await expect( link( milk ) ).toBeVisible();
+		await page.keyboard.press( 'Escape' );
+		const filter = page.getByRole( 'button', {
+			name: `Categories includes: ${ tea.name }, ${ milk.name }`,
+		} );
+		await expect( filter ).toBeVisible();
+
+		// The names come with the page.
+		await page.reload();
+		await expect( filter ).toBeVisible();
+		await expect( link( tea ) ).toBeVisible();
+
+		const saved = page.waitForResponse(
+			( response ) =>
+				response.request().headers()[ 'x-wp-admin-app-function' ] ===
+				'posts/save-view'
+		);
+		await page
+			.getByRole( 'button', { name: 'Reset', exact: true } )
+			.click();
+		await saved;
+		for ( const category of [ tea, milk ] ) {
+			await requestUtils.rest( {
+				method: 'DELETE',
+				path: `/wp/v2/categories/${ category.id }`,
+				params: { force: true },
+			} );
+		}
 	} );
 
 	test( 'edits several posts at once', async ( {

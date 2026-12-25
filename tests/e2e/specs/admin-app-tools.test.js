@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
-import { markPage } from '../utils/admin-app';
+import { markPage, openWithoutRequests } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -137,7 +137,7 @@ test.describe( 'Tools in the admin app', () => {
 			).toBeVisible();
 			await checkPage();
 			await page
-				.locator( '#adminmenu' )
+				.locator( '#adminmenu .wp-has-current-submenu .wp-submenu' )
 				.getByRole( 'link', { name: 'Available Tools' } )
 				.click();
 			await expect( section( page, 'Acme Card' ) ).toBeVisible();
@@ -145,7 +145,7 @@ test.describe( 'Tools in the admin app', () => {
 		await checkPage();
 	} );
 
-	test( 'has the screens in the first HTML', async () => {
+	test( 'shows the screens without another request', async () => {
 		const texts = {
 			'tools.php': 'Open Site Health',
 			'import.php': 'Imports everything from Acme.',
@@ -158,13 +158,11 @@ test.describe( 'Tools in the admin app', () => {
 			'privacy-policy-guide.php': 'Acme Privacy',
 		};
 		for ( const [ path, text ] of Object.entries( texts ) ) {
-			const app = await page.evaluate( async ( url ) => {
-				const response = await fetch( url );
-				return new DOMParser()
-					.parseFromString( await response.text(), 'text/html' )
-					.querySelector( '#wp-admin-app' )?.textContent;
-			}, path );
-			expect( app, path ).toContain( text );
+			await openWithoutRequests( page, `/wp-admin/${ path }`, () =>
+				expect( page.locator( '#wp-admin-app' ), path ).toContainText(
+					text
+				)
+			);
 		}
 	} );
 
@@ -242,15 +240,24 @@ test.describe( 'Tools in the admin app', () => {
 		expect( slugs ).toEqual( [ 'tumblr-importer', 'tumblr-importer' ] );
 		await checkPage();
 
+		// The panel of the app, and not the frame of WordPress.
+		await page.route( /tab=plugin-information/, ( route ) =>
+			route.fulfill( {
+				contentType: 'text/html',
+				body: `<!DOCTYPE html><body id="plugin-information">
+					<div id="plugin-information-title"><h2>Tumblr Importer</h2></div>
+					<div id="plugin-information-tabs"><a name="description" href="#">Description</a></div>
+					<div id="section-holder"><div id="section-description">Posts from Tumblr.</div></div>`,
+			} )
+		);
 		await card( 'Tumblr' )
 			.getByRole( 'link', { name: 'Details of the Tumblr importer' } )
 			.click();
-		await expect( page.locator( '#TB_window' ) ).toBeVisible();
-		await expect(
-			page.getByRole( 'dialog', { name: 'Plugin details' } )
-		).toBeVisible();
+		const details = page.getByRole( 'dialog', { name: 'Tumblr Importer' } );
+		await expect( details ).toContainText( 'Posts from Tumblr.' );
+		await expect( page.locator( '#TB_window' ) ).toHaveCount( 0 );
 		await page.keyboard.press( 'Escape' );
-		await expect( page.locator( '#TB_window' ) ).toBeHidden();
+		await expect( details ).toHaveCount( 0 );
 
 		await card( 'Acme Platform' )
 			.getByRole( 'link', { name: 'Run the Acme Platform importer' } )

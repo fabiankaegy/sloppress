@@ -35,7 +35,7 @@
 
 /* The menu is outside of the app. Below this width, the app is as wide as the window. */
 @media (min-width: 600px) {
-	.admin-app__only-in-narrow-menu.components-menu-item__button {
+	.admin-app__only-in-narrow-menu.admin-app__only-in-narrow-menu {
 		display: none;
 	}
 }

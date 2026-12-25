@@ -1,0 +1,10 @@
+.wp-block-storybook-test-note img {
+	max-width: 100%;
+	height: auto;
+}
+
+/* A mistake that the comparison has to find: it is only in the editor. */
+.editor-styles-wrapper .wp-block-storybook-test-note[data-moved="true"] h2 {
+	margin-left: 20px;
+	color: #f00;
+}

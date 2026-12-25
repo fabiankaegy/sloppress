@@ -65,6 +65,10 @@ class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'body.admin-color-modern{--wp-admin-chrome-bg:#1e1e1e;', $css );
 		$this->assertStringContainsString( 'body.admin-color-stone{--wp-admin-chrome-bg:#d4d4d2;', $css );
 		$this->assertStringContainsString( 'body.admin-color-my-scheme{--wp-admin-chrome-bg:#123456;', $css );
+		$this->assertStringContainsString( 'body.admin-color-sunrise{', $css );
+		$this->assertStringContainsString( '--wpds-color-background-interactive-brand-strong:#ad631e;', $css );
+		$this->assertStringContainsString( '--wpds-color-foreground-interactive-brand:#a1580c;', $css );
+		$this->assertStringContainsString( '--wpds-color-background-surface-brand:#fdebde;', $css );
 	}
 
 	/**
@@ -92,5 +96,18 @@ class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
 		wp_admin_design_enqueue_styles();
 
 		$this->assertFalse( wp_style_is( 'admin-bar-design' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_design_enqueue_styles
+	 */
+	public function test_only_the_old_media_window_has_its_stylesheet() {
+		set_current_screen( 'media' );
+		wp_admin_design_enqueue_styles();
+		$this->assertFalse( wp_style_is( 'deprecated-media-design' ) );
+
+		wp_enqueue_style( 'deprecated-media' );
+		wp_admin_design_enqueue_styles();
+		$this->assertTrue( wp_style_is( 'deprecated-media-design' ) );
 	}
 }

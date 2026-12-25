@@ -1,5 +1,3 @@
-'use client';
-
 import { Button as WCButton } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
@@ -27,11 +25,6 @@ import { Nag } from './widgets/nag';
 import { Network } from './widgets/network';
 import { QuickDraft } from './widgets/quick-draft';
 import { SiteHealth } from './widgets/site-health';
-/* eslint-disable @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
-import '../style.css';
-import '../content.css';
-import './style.css';
-/* eslint-enable @wordpress/no-non-module-stylesheet-imports */
 
 const COMPONENTS: Record< string, ComponentType< WidgetProps< any > > > = {
 	dashboard_browser_nag: Nag,

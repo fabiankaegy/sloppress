@@ -40,21 +40,6 @@ export async function fetchAdmin( url: string, init?: RequestInit ) {
 }
 
 /**
- * Runs a server function, and says why when the server could not be reached.
- *
- * @param run Calls the function.
- * @return What the function returned.
- */
-export async function callServer< Result >( run: () => Promise< Result > ) {
-	try {
-		return await run();
-	} catch ( error ) {
-		// This is how `fetch()` fails without an answer.
-		throw error instanceof TypeError ? createOfflineError() : error;
-	}
-}
-
-/**
  * Checks the answer of `admin-ajax.php`.
  *
  * @param  status The status. 0 when there was no answer.

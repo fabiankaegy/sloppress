@@ -121,7 +121,7 @@ abstract class WP_Block_Save_Runtime {
 	 * @return array{name: string, attributes: array, supports: array, apiVersion: int, save: Closure|null} Version.
 	 */
 	public static function get_version( WP_Block_Type $block_type ): array {
-		$method = static::BLOCKS[ $block_type->name ];
+		$method = static::BLOCKS[ $block_type->name ] ?? null;
 		return self::filter_block_type(
 			array(
 				'name'       => $block_type->name,

@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
-import { markPage } from '../utils/admin-app';
+import { markPage, waitForApp } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -116,14 +116,12 @@ test.describe( 'Dashboard in the admin app', () => {
 			} );
 			await signIn( page, username, password );
 			await expect( card( page, 'Acme Greeting' ) ).toBeVisible();
-			// This button needs React, like dragging does.
-			await expect(
-				page.getByRole( 'button', { name: / location$/ } )
-			).toBeVisible();
+			// The scripts of the widgets run at the end of the page.
+			await waitForApp( page );
 		}
 	);
 
-	test( 'has the widgets in the first HTML, and does not wait for a slow one', async () => {
+	test( 'has the widgets in the page, and does not wait for a slow one', async () => {
 		const html = await page.evaluate( async () => {
 			const answer = await window.fetch( window.location.href );
 			return answer.text();
