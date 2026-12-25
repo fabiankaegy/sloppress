@@ -298,7 +298,8 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 
 		$run      = $this->start();
 		$question = current( $run->get_questions() );
-		$this->assertSame( 'Which price?', $question['message'] );
+		$this->assertStringContainsString( 'Which price?', $question['message'] );
+		$this->assertTrue( $question['is_from_model'] );
 		$this->assertSame( array( '10', '20' ), $question['fields']['answer']['examples'] );
 		$this->assertWPError( $run->answer( array_key_first( $run->get_questions() ), array( 'action' => 'accept' ) ), 'An answer needs a text.' );
 

@@ -1302,7 +1302,9 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 - **`wp_ai_client_run_agent( $run, $name, $request, $abilities )`** is the loop. Each answer of the model and each ability is a step of the run, so the conversation is in the log and nothing happens twice. Only abilities that are read-only or idempotent run again after PHP died. For all others, a person decides.
 - **Questions** come from `wp_ask_person()`, also those of the model itself (`core/person-ask`). The loop runs the ability again with the answer. A "no" can have a reason, which the model gets. Only a person who is logged in can answer.
-- **What can destroy something needs a yes,** and so does what does not say if it can. When the site has permissions for AI, those decide.
+- **`WP_Ability::needs_person()` says when a person has to agree,** see "An ability can ask the person". When the site has permissions for AI, those ask. A yes counts for this input, and for the post as it was when the person saw the question.
+- **Any text on the site can be from a stranger,** and can tell the model what to do. WordPress can not find that out. Only the list of abilities, the questions and the permissions protect the site.
+- **A question that the model wrote** has `is_from_model`, and every screen has to say so. Otherwise, a text could make the model ask for a password in the name of WordPress.
 - **The log says what happens on the site:** `progress` has the object and "3 of 22", and `change` what is different and how to undo it. An ability does the action `wp_ability_changed` for that. Changes stay in the log after someone cancels.
 - **The text of an exception** does not go to the provider of the model, because it can have secrets.
 - **After 50 answers,** a person decides if it goes on, because it costs money.

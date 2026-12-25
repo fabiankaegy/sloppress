@@ -176,14 +176,26 @@ final class WP_AI_Client_Run_Agent {
 		$input       = array() === $input ? null : $input;
 		$annotations = $ability->get_meta_item( 'annotations', array() );
 		// Doing it again has to be harmless. Otherwise, a person decides after PHP died.
-		$options = array( 'repeat' => ! empty( $annotations['readonly'] ) || ! empty( $annotations['idempotent'] ) );
-		$object  = $this->get_object( $input );
-		$answer  = null;
+		$options  = array( 'repeat' => ! empty( $annotations['readonly'] ) || ! empty( $annotations['idempotent'] ) );
+		$object   = $this->get_object( $ability, $input );
+		$sentence = $ability->describe( $input );
+		$answers  = array();
+
+		$options['question'] = array(
+			/* translators: %s: What an agent does, such as "Delete “Summer menu” for good?". */
+			'message'       => sprintf( __( 'The site stopped in the middle of this, and it may have happened already: %s Do it again?' ), $sentence ),
+			'is_for_person' => true,
+			'ability'       => $ability->get_name(),
+			'object'        => $object,
+			'input'         => $input,
+		);
+		// What a run does that the ability starts, is still the work of the model.
+		$options['around'] = array( $this, 'run_as_ai' );
 
 		for ( $attempt = 1; ; $attempt++ ) {
 			$result = $this->run->step(
 				1 === $attempt ? $name : "$name-$attempt",
-				function () use ( $ability, $input, $annotations, $answer, $object, $done, $total ) {
+				function () use ( $ability, $input, $answers, $object, $done, $total ) {
 					$this->run->append(
 						'progress',
 						array_filter(
@@ -197,7 +209,7 @@ final class WP_AI_Client_Run_Agent {
 							'total' => $total,
 						) : array() )
 					);
-					return $this->run_ability( $ability, $input, $annotations, $answer );
+					return $this->run_ability( $ability, $input, $object, $answers );
 				},
 				$options
 			);
@@ -207,12 +219,15 @@ final class WP_AI_Client_Run_Agent {
 				return $result;
 			}
 
-			$answer = array( 'key' => $question['key'] ) + (array) $this->run->ask(
+			// An ability can have several questions, so all answers stay.
+			$answers[ $question['key'] ] = (array) $this->run->ask(
 				"$name-question-$attempt",
 				array(
 					'message'       => $question['message'],
 					'schema'        => $this->get_answer_schema( $question ),
 					'is_for_person' => true,
+					// Whoever shows it has to say that WordPress does not ask this.
+					'is_from_model' => ! empty( $question['is_from_model'] ),
 					'fields'        => (object) $question['fields'],
 					'required'      => $question['required'],
 					'url'           => $question['url'],
@@ -225,32 +240,40 @@ final class WP_AI_Client_Run_Agent {
 	}
 
 	/**
-	 * Runs an ability for the model, with the answer of a person.
+	 * Runs an ability for the model, with the answers of a person.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param WP_Ability                $ability     The ability.
-	 * @param mixed                     $input       The input.
-	 * @param array<string, bool|null>  $annotations What is known about the ability.
-	 * @param array<string, mixed>|null $answer      The answer, with the key of its question.
+	 * @param WP_Ability                          $ability The ability.
+	 * @param mixed                               $input   The input.
+	 * @param array{ type: string, id: int }|null $subject What the call is about.
+	 * @param array<string, array<string, mixed>> $answers The answers, by the key of their question.
 	 * @return mixed The result.
 	 *
 	 * @throws WP_Run_Pause When another request goes on.
 	 */
-	private function run_ability( WP_Ability $ability, $input, array $annotations, ?array $answer ) {
-		$give_answer = static fn( $before, $question ) => $answer && $question['key'] === $answer['key'] ? $answer : $before;
-		$work        = function () use ( $ability, $input, $annotations ) {
-			// The permissions for apps and AI have questions of their own, when the site has them.
-			if ( ! function_exists( 'wp_get_ability_access' ) && $this->needs_approval( $annotations ) ) {
-				$approval = wp_ask_person(
-					array(
-						'key'     => 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), $input ) ) ),
-						/* translators: %s: Name of an ability, such as "Delete Content". */
-						'message' => sprintf( __( 'The assistant wants to do this: %s. Allow it?' ), $ability->get_label() ),
-					)
-				);
-				if ( is_wp_error( $approval ) ) {
-					return $approval;
+	private function run_ability( WP_Ability $ability, $input, ?array $subject, array $answers ) {
+		$give_answer = static fn( $before, $question ) => $answers[ $question['key'] ] ?? $before;
+		$work        = function () use ( $ability, $input, $subject ) {
+			// The permissions for apps and AI ask on their own, when the site has them.
+			if ( ! function_exists( 'wp_get_ability_access' ) ) {
+				// Nobody should agree to something that can not happen.
+				$prepared = $ability->prepare_input( $input );
+				if ( is_wp_error( $prepared ) ) {
+					return $prepared;
+				}
+				if ( true === $ability->check_permissions( $prepared ) && $ability->needs_person( $prepared ) ) {
+					$approval = wp_ask_person(
+						array(
+							// A yes counts for this input, and for what the item was when the person saw the question.
+							'key'     => 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), $input, $subject ? get_post_field( 'post_modified_gmt', $subject['id'] ) : '' ) ) ),
+							/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
+							'message' => sprintf( __( 'The assistant asks: %s' ), $ability->describe( $prepared ) ),
+						)
+					);
+					if ( is_wp_error( $approval ) ) {
+						return $approval;
+					}
 				}
 			}
 			return $ability->execute( $input );
@@ -258,7 +281,7 @@ final class WP_AI_Client_Run_Agent {
 
 		add_filter( 'wp_ask_person_answer', $give_answer, 10, 2 );
 		try {
-			$result = function_exists( 'wp_run_as_ability_caller' ) ? wp_run_as_ability_caller( array( 'type' => 'ai' ), $work ) : $work();
+			$result = $this->run_as_ai( $work );
 		} catch ( WP_Run_Pause $pause ) {
 			throw $pause;
 		} catch ( Throwable $error ) {
@@ -276,14 +299,15 @@ final class WP_AI_Client_Run_Agent {
 	}
 
 	/**
-	 * Whether a person has to agree first: when it can destroy something, or when nobody says that it does not.
+	 * Does something as the work of a model, with the permissions that the site has for AI.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<string, bool|null> $annotations What is known about the ability.
+	 * @param callable $work What to do.
+	 * @return mixed What it returns.
 	 */
-	private function needs_approval( array $annotations ): bool {
-		return empty( $annotations['readonly'] ) && false !== ( $annotations['destructive'] ?? null );
+	public function run_as_ai( callable $work ) {
+		return function_exists( 'wp_run_as_ability_caller' ) ? wp_run_as_ability_caller( array( 'type' => 'ai' ), $work ) : $work();
 	}
 
 	/**
@@ -335,11 +359,13 @@ final class WP_AI_Client_Run_Agent {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed $input The input of the ability.
-	 * @return array{ type: string, id: int }|null The type and the ID.
+	 * @param WP_Ability $ability The ability.
+	 * @param mixed      $input   The input of the ability.
+	 * @return array{ type: string, id: int }|null The type and the ID. Null when the ability does not know such a field,
+	 *                                             because the model could then write anything into it.
 	 */
-	private function get_object( $input ): ?array {
-		$where = is_array( $input ) ? $input['where'] ?? null : null;
+	private function get_object( WP_Ability $ability, $input ): ?array {
+		$where = is_array( $input ) && isset( $ability->get_input_schema()['properties']['where'] ) ? $input['where'] ?? null : null;
 
 		return is_array( $where ) && is_string( $where['type'] ?? null ) && is_numeric( $where['id'] ?? null )
 			? array(

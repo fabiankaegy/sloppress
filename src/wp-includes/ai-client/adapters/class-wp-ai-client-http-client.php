@@ -76,8 +76,8 @@ class WP_AI_Client_HTTP_Client implements ClientInterface, ClientWithOptionsInte
 				/* translators: 1: HTTP method (e.g. GET, POST). 2: Request URL. 3: Error message. */
 				__( 'Network error occurred while sending %1$s request to %2$s: %3$s' ),
 				$request->getMethod(),
-				$url,
-				$response->get_error_message()
+				$request->getUri()->withQuery( '' ), // Some providers have the key in there.
+				str_replace( $url, (string) $request->getUri()->withQuery( '' ), $response->get_error_message() )
 			);
 			throw new NetworkException( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
@@ -116,8 +116,8 @@ class WP_AI_Client_HTTP_Client implements ClientInterface, ClientWithOptionsInte
 				/* translators: 1: HTTP method (e.g. GET, POST). 2: Request URL. 3: Error message. */
 				__( 'Network error occurred while sending %1$s request to %2$s: %3$s' ),
 				$request->getMethod(),
-				$url,
-				$response->get_error_message()
+				$request->getUri()->withQuery( '' ), // Some providers have the key in there.
+				str_replace( $url, (string) $request->getUri()->withQuery( '' ), $response->get_error_message() )
 			);
 
 			throw new NetworkException(

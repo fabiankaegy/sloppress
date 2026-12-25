@@ -387,6 +387,36 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 'ability', 5 ), array( $change['part'], $change['data']['object']['id'] ) );
 	}
 
+	/**
+	 * The permissions for AI hold for what an ability starts, also in later requests.
+	 */
+	public function test_what_is_around_a_step_is_around_the_run_that_it_starts() {
+		$who  = 'person';
+		$seen = array();
+		$this->register_inner(
+			static function ( WP_Run $run ) use ( &$who, &$seen ) {
+				$seen[] = $who;
+				$run->ask( 'go', array( 'message' => 'x' ) );
+				$seen[] = $who;
+				return 1;
+			}
+		);
+		$around = static function ( callable $work ) use ( &$who ) {
+			$who = 'ai';
+			try {
+				return $work();
+			} finally {
+				$who = 'person';
+			}
+		};
+		$run    = $this->start( static fn( WP_Run $run ) => $run->step( 'ability', static fn() => wp_start_run( 'test/inner' ), array( 'around' => $around ) ) );
+		wp_work_on_run( $run );
+		$this->assertSame( 'person', $who );
+		$run->answer( array_key_first( $run->get_questions() ), 'yes' );
+		$this->assertSame( 1, wp_work_on_run( $run )->result );
+		$this->assertSame( array( 'ai', 'ai', 'ai' ), $seen );
+	}
+
 	public function test_it_can_wait_while_somebody_else_works() {
 		$run = $this->start( static fn() => 'mine' );
 		WP_Run_Store::claim( $run->id, 'other' );

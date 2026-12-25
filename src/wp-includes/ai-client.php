@@ -152,9 +152,13 @@ function wp_ai_client_generate_in_run( WP_Run $run, string $name, WP_AI_Client_P
  * - `change`: something on the site is different, see the `wp_ability_changed` action. These stay when somebody cancels
  *   the run.
  *
+ * **Any text on the site can be from a stranger,** and can tell the model to do something. WordPress can not find that out. So
+ * give it as few abilities as it needs. A person has to agree to each call for which WP_Ability::needs_person() says so,
+ * such as a new user, publishing, or a deletion. Changes to blocks and styles need no question, because there is a way back.
+ *
  * An ability can ask the person with wp_ask_person(). The run waits then. The answer is `{ "action": "accept", "content":
- * { … } }`, or `{ "action": "decline", "reason": "…" }`, which the model gets, so that it can do something else. A person
- * also has to agree to abilities that can destroy something.
+ * { … } }`, or `{ "action": "decline", "reason": "…" }`, which the model gets, so that it can do something else. A question
+ * with `is_from_model` is one that the model wrote. Whoever shows it has to say that.
  *
  * Example, for the callback of a run type:
  *

@@ -405,6 +405,15 @@ final class WP_Run implements JsonSerializable {
 	}
 
 	/**
+	 * Whether nobody has worked on the run yet.
+	 *
+	 * @since 7.3.0
+	 */
+	public function is_new(): bool {
+		return 'queued' === $this->row['state'] && ! (int) $this->row['worker_since'];
+	}
+
+	/**
 	 * Returns how many changes to the site are in the log. See the `wp_ability_changed` action.
 	 *
 	 * @since 7.3.0
@@ -487,6 +496,10 @@ final class WP_Run implements JsonSerializable {
 	 *
 	 *     @type bool|int $repeat Whether it can run again when PHP died in the middle, or how often. True is three times.
 	 *                            After that, a person decides. Default false. For what costs money, once is enough.
+	 *     @type array    $question The question to this person, see ask(). By default, it names the step. Without
+	 *                            `is_for_person`, the app that started the run can answer it.
+	 *     @type callable $around Calls the function that it gets. It is around the work of a run that the step starts and
+	 *                            that happens inside of this one, also in later requests.
 	 * }
 	 * @return mixed The result.
 	 *
@@ -496,7 +509,7 @@ final class WP_Run implements JsonSerializable {
 		$repeat = $args['repeat'] ?? false;
 		$repeat = true === $repeat ? 3 : (int) $repeat;
 
-		return $this->worker( __METHOD__ )->step( $this, $this->get_path( $name ), $callback, $repeat );
+		return $this->worker( __METHOD__ )->step( $this, $this->get_path( $name ), $callback, $repeat, $args );
 	}
 
 	/**

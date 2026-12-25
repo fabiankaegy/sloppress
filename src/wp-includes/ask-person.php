@@ -37,6 +37,8 @@
  *                           booleans, and lists of choices. Without it, the person only agrees or not.
  *     @type array  $required Optional. The names of the fields that are required.
  *     @type string $url     Optional. Where the person can do the same in the admin, when nobody can be asked.
+ *     @type bool   $is_from_model Optional. Whether a model wrote the question. Whoever shows it has to say that WordPress
+ *                           does not ask this.
  *     @type string $hint    Optional. What the agent can do instead, when nobody can be asked.
  * }
  * @return array|WP_Error What the person filled in, or an error: `person_needed`, with all of $args as `question` in its
@@ -159,10 +161,13 @@ function _wp_register_person_ask_ability(): void {
 				}
 				return wp_ask_person(
 					array(
-						'key'      => 'ask-' . md5( $input['question'] ),
-						'message'  => $input['question'],
-						'fields'   => array( 'answer' => $field ),
-						'required' => array( 'answer' ),
+						'key'           => 'ask-' . md5( $input['question'] ),
+						// Any text can make the model ask for a password, so the question has to say who asks.
+						/* translators: %s: A question. */
+						'message'       => sprintf( __( 'The assistant wants to know: %s' ), '“' . $input['question'] . '”' ),
+						'is_from_model' => true,
+						'fields'        => array( 'answer' => $field ),
+						'required'      => array( 'answer' ),
 					)
 				);
 			},

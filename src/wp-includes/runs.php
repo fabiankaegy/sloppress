@@ -375,6 +375,10 @@ function wp_get_run( string $id ): ?WP_Run {
  * @return WP_Run The run, with its new state.
  */
 function wp_work_on_run( WP_Run $run, float $seconds = 20, float $wait = 0 ): WP_Run {
+	if ( $run->is_over() ) {
+		return $run;
+	}
+
 	$start = microtime( true );
 	WP_Run_Worker::work( $run->id, $seconds );
 	$run->refresh();

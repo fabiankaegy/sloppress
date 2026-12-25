@@ -622,24 +622,26 @@ final class WP_Run_Worker {
 	 * @param string   $name     Path of the step.
 	 * @param callable $callback What to do.
 	 * @param int      $repeat   How often it can run again when PHP died in the middle.
+	 * @param array<string, mixed> $args Optional. `around` and `question`, see WP_Run::step().
 	 * @return mixed The result.
 	 *
 	 * @throws WP_Run_Pause When this request is over.
 	 */
-	public function step( WP_Run $run, string $name, callable $callback, int $repeat ) {
+	public function step( WP_Run $run, string $name, callable $callback, int $repeat, array $args = array() ) {
+		$around = $args['around'] ?? static fn( callable $work ) => $work();
 		$before = $this->known['step'][ $name ] ?? array();
 		if ( isset( $before['result'] ) ) {
 			return WP_Run::decode( $before['result'] );
 		}
 		if ( isset( $before['inside'] ) ) {
-			return $this->run_inside( $run, $name, $before['inside'], $before['input'] );
+			return $around( fn() => $this->run_inside( $run, $name, $before['inside'], $before['input'] ) );
 		}
 
 		// It started, and did not say that it only paused. So PHP died, and nobody knows if it happened.
 		$deaths = $before['deaths'] ?? 0;
 		if ( $before && empty( $before['paused'] ) ) {
 			++$deaths;
-			if ( $deaths > $repeat && ! $this->ask_to_repeat( $name, $deaths ) ) {
+			if ( $deaths > $repeat && ! $this->ask_to_repeat( $name, $deaths, $args['question'] ?? array() ) ) {
 				$result = new WP_Error( 'run_step_unknown', __( 'Nobody knows if this happened, because the site stopped in the middle.' ) );
 				$this->remember_step( $name, array( 'result' => WP_Run::encode( $result ) ) );
 				return $result;
@@ -668,10 +670,11 @@ final class WP_Run_Worker {
 			throw $pause;
 		}
 		if ( $result instanceof WP_Run ) {
-			if ( ! $result->is_over() ) {
-				return $this->run_inside( $run, $name, $result->type, $result->input, $result->id );
+			if ( $result->is_new() ) {
+				return $around( fn() => $this->run_inside( $run, $name, $result->type, $result->input, $result->id ) );
 			}
-			$result = $result->result;
+			// Another request works on it, or it waits for somebody. Doing the same here would do it twice.
+			$result = $result->is_over() ? $result->result : $result->jsonSerialize();
 		}
 		$this->remember_step( $name, array( 'result' => WP_Run::encode( $result ) ) );
 
@@ -708,8 +711,12 @@ final class WP_Run_Worker {
 			);
 			$this->remember_step( $name, $before );
 		}
-		if ( $before['replaces'] && WP_Run_Store::change_state( $before['replaces'], array( 'queued' ), 'canceled' ) ) {
-			WP_Run_Store::delete( array( $before['replaces'] ) );
+		if ( $before['replaces'] ) {
+			$row = WP_Run_Store::get( $before['replaces'] );
+			WP_Run_Store::change_state( $before['replaces'], array( 'queued' ), 'canceled' );
+			if ( $row && null === $row['run_key'] ) {
+				WP_Run_Store::delete( array( $before['replaces'] ) );
+			}
 		}
 
 		$part       = $run->get_part( $name, $before['inside'], $before['input'] );
@@ -738,9 +745,28 @@ final class WP_Run_Worker {
 				throw new WP_Run_Pause();
 			}
 		}
+		if ( $before['replaces'] ) {
+			$this->end_replaced( $before['replaces'], $result );
+		}
 		$this->remember_step( $name, array( 'result' => WP_Run::encode( $result ) ) );
 
 		return $result;
+	}
+
+	/**
+	 * Ends a run whose work happened inside of this one.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $id     ID of the run.
+	 * @param mixed  $result The result.
+	 */
+	private function end_replaced( string $id, $result ): void {
+		$row = WP_Run_Store::get( $id );
+		if ( $row ) {
+			// Only one with a key is still there. Whoever starts it again gets this result, and not the same work again.
+			WP_Run_Store::change_state( $id, array( 'canceled' ), is_wp_error( $result ) ? 'failed' : 'completed', ( new WP_Run( $row ) )->get_expiry(), (string) wp_json_encode( WP_Run::encode( $result ) ) );
+		}
 	}
 
 	/**
@@ -765,13 +791,14 @@ final class WP_Run_Worker {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string $name   Name of the step.
-	 * @param int    $deaths How often PHP died in it.
+	 * @param string               $name     Name of the step.
+	 * @param int                  $deaths   How often PHP died in it.
+	 * @param array<string, mixed> $question Optional. A better question than the general one.
 	 */
-	private function ask_to_repeat( string $name, int $deaths ): bool {
+	private function ask_to_repeat( string $name, int $deaths, array $question = array() ): bool {
 		return (bool) $this->ask(
 			"step:$name:$deaths",
-			array(
+			$question + array(
 				'message' => sprintf(
 					/* translators: 1: Name of a step, such as "send-email". 2: Number of times. */
 					_n( 'The site stopped %2$s time in the middle of "%1$s". It may have happened already. Do it again?', 'The site stopped %2$s times in the middle of "%1$s". It may have happened already. Do it again?', $deaths ),
