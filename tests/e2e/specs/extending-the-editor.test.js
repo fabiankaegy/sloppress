@@ -245,6 +245,34 @@ if ( '${ slug }' === ( $_COOKIE['${ COOKIE }'] ?? '' ) && file_exists( $file ) )
 		await expect( pins ).toHaveCount( 1 );
 	} );
 
+	test( 'should check the content', async ( {
+		admin,
+		baseURL,
+		context,
+		editor,
+		muPlugin,
+		page,
+		requestUtils,
+	} ) => {
+		await activate( 'Check the content', { baseURL, context, muPlugin } );
+		const { id } = await requestUtils.createPost( {
+			title: 'Harbour',
+			status: 'draft',
+			content:
+				'<!-- wp:heading --><h2 class="wp-block-heading">Boats are back!!</h2><!-- /wp:heading -->',
+		} );
+		await admin.editPost( id );
+		const mark = editor.canvas.getByRole( 'button', {
+			name: 'This heading shouts.',
+		} );
+		await mark.click();
+		await page.getByRole( 'button', { name: 'Say it calmly' } ).click();
+		await expect(
+			editor.canvas.getByText( 'Boats are back.', { exact: true } )
+		).toBeFocused();
+		await expect( mark ).toBeHidden();
+	} );
+
 	test( 'should stop changes during a review', async ( {
 		admin,
 		baseURL,

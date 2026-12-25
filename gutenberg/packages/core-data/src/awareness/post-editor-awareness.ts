@@ -1,6 +1,6 @@
 import { dispatch, select, subscribe } from '@wordpress/data';
 import { Y } from '@wordpress/sync';
-import { store as blockEditorStore } from '@wordpress/block-editor';
+import { blockEditorStore } from '../block-editor-store';
 import { BaseAwarenessState, baseEqualityFieldChecks } from './base-awareness';
 import { isCollaboratorInfo } from './utils';
 import {
@@ -63,17 +63,17 @@ export class PostEditorAwareness extends BaseAwarenessState< PostEditorState > {
 	 * Subscribe to collaborator selection changes and update the selection state.
 	 */
 	private subscribeToCollaboratorSelectionChanges(): void {
-		const {
-			getSelectionStart,
-			getSelectionEnd,
-			getSelectedBlocksInitialCaretPosition,
-		} = select( blockEditorStore );
+		// The code of the block editor can load later than the post.
+		let blockEditor: ReturnType<
+			typeof select< typeof blockEditorStore >
+		> | null = select( blockEditorStore ) ?? null;
 
 		// Keep track of the current selection in the outer scope so we can compare
 		// in the subscription.
 		// An empty selection is `{}`, which the selection helpers check for.
-		let selectionStart = getSelectionStart() as WPBlockSelection;
-		let selectionEnd = getSelectionEnd() as WPBlockSelection;
+		let selectionStart =
+			blockEditor?.getSelectionStart() as WPBlockSelection;
+		let selectionEnd = blockEditor?.getSelectionEnd() as WPBlockSelection;
 		let localCursorTimeout: NodeJS.Timeout | null = null;
 
 		// During rapid selection changes (e.g. undo restoring content and
@@ -89,9 +89,22 @@ export class PostEditorAwareness extends BaseAwarenessState< PostEditorState > {
 		} | null = null;
 
 		subscribe( () => {
+			if ( ! blockEditor ) {
+				blockEditor = select( blockEditorStore ) ?? null;
+				selectionStart =
+					blockEditor?.getSelectionStart() as WPBlockSelection;
+				selectionEnd =
+					blockEditor?.getSelectionEnd() as WPBlockSelection;
+			}
+			if ( ! blockEditor ) {
+				return;
+			}
+
 			// An empty selection is `{}`, see above.
-			const newSelectionStart = getSelectionStart() as WPBlockSelection;
-			const newSelectionEnd = getSelectionEnd() as WPBlockSelection;
+			const newSelectionStart =
+				blockEditor.getSelectionStart() as WPBlockSelection;
+			const newSelectionEnd =
+				blockEditor.getSelectionEnd() as WPBlockSelection;
 
 			if (
 				newSelectionStart === selectionStart &&
@@ -115,7 +128,8 @@ export class PostEditorAwareness extends BaseAwarenessState< PostEditorState > {
 			// Typically selection position is only persisted after typing in a block, which
 			// can cause selection position to be reset by other users making block updates.
 			// Ensure we update the controlled selection right away, persisting our cursor position locally.
-			const initialPosition = getSelectedBlocksInitialCaretPosition();
+			const initialPosition =
+				blockEditor.getSelectedBlocksInitialCaretPosition();
 			void this.updateSelectionInEntityRecord(
 				selectionStart,
 				selectionEnd,

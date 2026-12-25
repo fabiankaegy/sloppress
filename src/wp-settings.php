@@ -179,6 +179,9 @@ require_once ABSPATH . WPINC . '/class-wp-locale-switcher.php';
 // Run the installer if WordPress is not installed.
 wp_not_installed();
 
+require ABSPATH . WPINC . '/admin-options.php';
+_wp_prime_admin_options();
+
 // Load most of WordPress.
 require ABSPATH . WPINC . '/class-wp-walker.php';
 require ABSPATH . WPINC . '/class-wp-ajax-response.php';
@@ -269,7 +272,6 @@ require ABSPATH . WPINC . '/class-wp-term-query.php';
 require ABSPATH . WPINC . '/class-wp-tax-query.php';
 require ABSPATH . WPINC . '/update.php';
 require ABSPATH . WPINC . '/slopfork.php';
-require ABSPATH . WPINC . '/react.php';
 require ABSPATH . WPINC . '/admin-app.php';
 require ABSPATH . WPINC . '/admin-design.php';
 require ABSPATH . WPINC . '/canonical.php';

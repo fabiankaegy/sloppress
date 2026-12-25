@@ -87,6 +87,11 @@ function _block_bindings_post_data_get_value( array $source_args, $block_instanc
 		return empty( $source_args['link'] ) ? $title : sprintf( '<a href="%1$s">%2$s</a>', esc_url( get_permalink( $post ) ), $title );
 	}
 
+	if ( 'excerpt' === $field ) {
+		// Only one that someone wrote. The automatic one would render the whole post.
+		return $post->post_excerpt;
+	}
+
 	if ( 'author' === $field ) {
 		$author = get_userdata( $post->post_author );
 		if ( ! $author ) {
@@ -143,6 +148,10 @@ function _block_bindings_post_data_get_fields(): array {
 			'label'    => _x( 'Title', 'post field' ),
 			'args'     => array( 'field' => 'title' ),
 			'settings' => $link,
+		),
+		array(
+			'label' => _x( 'Excerpt', 'post field' ),
+			'args'  => array( 'field' => 'excerpt' ),
 		),
 		array(
 			'label'    => _x( 'Author', 'post field' ),

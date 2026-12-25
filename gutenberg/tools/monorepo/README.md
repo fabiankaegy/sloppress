@@ -29,10 +29,6 @@ See the TypeScript section of [`packages/README.md`](../../packages/README.md) f
 
 `npm run --workspace @wordpress/monorepo-tools list-experimental-apis` prints a Markdown list of every `__experimental` API in `packages/` and `lib/`, each linked to a GitHub search for it. Release leads run it to audit experimental APIs ahead of a major WordPress release, as in [the WordPress 6.2 audit](https://github.com/WordPress/gutenberg/issues/47196).
 
-## Colors of the admin color schemes
-
-`wpds/generate-admin-color-schemes.mts` prebuilds what `ThemeProvider` calculates from their primary colors, `packages/theme/src/color-ramps/lib/admin-color-schemes.ts`, because it needs that on every page. Run it with `npm run wpds:admin-color-schemes --workspace @wordpress/monorepo-tools` after changing the theme's color ramps or the admin color schemes. `test/admin-color-schemes.ts` fails when they are old.
-
 ## Admin design tokens experiment
 
 `wpds/generate-admin-scheme-tokens.mjs` writes the per-colour-scheme design token stylesheet for the admin design tokens experiment, `lib/experimental/wpds-admin/css/05-scheme-tokens.css`. Run it with `npm run wpds:admin-scheme-tokens --workspace @wordpress/monorepo-tools` after changing the theme's colour ramps or the admin colour schemes. It is temporary; the generated file's header says what replaces it.

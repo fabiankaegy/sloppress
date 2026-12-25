@@ -150,9 +150,6 @@ wp_print_inline_script_tag(
 	)
 );
 
-// Firefox does not accept an import map after the first module, and plugins and the app can print one anywhere.
-wp_script_modules()->hold_page_for_import_map();
-
 /**
  * Fires when enqueuing scripts for all admin pages.
  *
@@ -313,11 +310,7 @@ if ( current_user_can( 'customize' ) ) {
 ?>
 
 <div id="wpwrap">
-<?php
-require ABSPATH . 'wp-admin/menu-header.php';
-// The menu can show while WordPress makes the rest of the page.
-wp_script_modules()->show_page_until_first_module();
-?>
+<?php require ABSPATH . 'wp-admin/menu-header.php'; ?>
 <div id="wpcontent">
 
 <?php

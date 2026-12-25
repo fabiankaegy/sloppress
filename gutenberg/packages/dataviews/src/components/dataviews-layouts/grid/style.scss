@@ -236,7 +236,7 @@
 			}
 
 			// The footer: the title, and then everything on its own line.
-			> :last-child {
+			> .dataviews-view-grid__card-content {
 				// `Stack` sets its direction inline.
 				flex-flow: row wrap !important;
 				align-items: center;
@@ -253,7 +253,7 @@
 				}
 			}
 
-			&:has(.dataviews-view-grid__media-actions) > :last-child {
+			&:has(.dataviews-view-grid__media-actions) > .dataviews-view-grid__card-content {
 				padding-inline-end: calc(var(--wpds-dimension-size-sm) + var(--wpds-dimension-padding-md));
 			}
 		}

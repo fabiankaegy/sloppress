@@ -5,7 +5,6 @@ import type {
 	BlockType,
 	ColorProps,
 } from '@wordpress/blocks';
-import type { Field } from '@wordpress/dataviews';
 import type { GlobalStylesConfig } from '@wordpress/global-styles-engine';
 import type {
 	PanelResetAllFilter,
@@ -267,8 +266,6 @@ export interface AutoGenerateAttribute extends BlockAttribute {
 	autoGenerateControl?: boolean;
 	label?: string;
 	items?: Pick< BlockAttribute, 'type' | 'enum' >;
-	/** A control to use instead of the one for the type. */
-	Edit?: Field< Record< string, unknown > >[ 'Edit' ];
 }
 
 /**

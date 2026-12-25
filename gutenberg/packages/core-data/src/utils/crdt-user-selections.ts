@@ -1,6 +1,6 @@
 import { select } from '@wordpress/data';
 import { Y } from '@wordpress/sync';
-import { store as blockEditorStore } from '@wordpress/block-editor';
+import { blockEditorStore } from '../block-editor-store';
 import { CRDT_RECORD_MAP_KEY } from '../sync';
 import type { YPostRecord } from './crdt';
 import type { YBlock, YBlocks } from './crdt-blocks';

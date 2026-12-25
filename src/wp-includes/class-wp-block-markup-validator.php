@@ -209,7 +209,7 @@ final class WP_Block_Markup_Validator {
 		if ( in_array( $name, WP_Block_Save_Functions::SPECIAL_BLOCKS, true ) ) {
 			return $result;
 		}
-		if ( ! array_key_exists( $name, WP_Block_Save_Functions::BLOCKS ) ) {
+		if ( ! WP_Block_Type_Details::can_create( $name ) ) {
 			$result['problem'] = self::get_problem( 'not_checked', __( 'This block can only be checked in the editor.' ) );
 			return $result;
 		}

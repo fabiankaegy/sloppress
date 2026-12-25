@@ -249,6 +249,30 @@ class Tests_Uses extends WP_UnitTestCase {
 		$this->assertSame( array( '_uses:pattern:7' ), $this->get_rows( $id ) );
 	}
 
+	public function test_stops_counting_when_the_database_has_an_error() {
+		global $wpdb;
+
+		WP_Uses_Index::start_again();
+		$count = 0;
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$count, $wpdb ) {
+				if ( str_contains( $query, 'IF( post_type =' ) ) {
+					++$count;
+					return str_replace( $wpdb->posts, 'missing_table', $query );
+				}
+				return $query;
+			}
+		);
+		$suppress = $wpdb->suppress_errors();
+		do_action( 'wp_count_uses' );
+		$wpdb->suppress_errors( $suppress );
+
+		$this->assertSame( 1, $count );
+		$this->assertFalse( WP_Uses_Index::is_complete() );
+		$this->assertFalse( wp_next_scheduled( 'wp_count_uses' ) );
+	}
+
 	public function test_pattern() {
 		$pattern = $this->create( '', array( 'post_type' => 'wp_block' ) );
 		$content = "<!-- wp:block {\"ref\":$pattern} /-->";

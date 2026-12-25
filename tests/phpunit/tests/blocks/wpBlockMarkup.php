@@ -274,4 +274,49 @@ class Tests_Blocks_wpBlockMarkup extends WP_UnitTestCase {
 
 		$this->assertCount( 2, $result->get_error_messages( 'unknown_block' ) );
 	}
+
+	/**
+	 * Blocks that only PHP registers have no JavaScript, so nobody has to know what it saves.
+	 *
+	 * @covers WP_Block_Type_Details::is_only_in_php
+	 */
+	public function test_blocks_that_only_php_registers() {
+		register_block_type(
+			'test/auto',
+			array(
+				'supports'        => array( 'autoRegister' => true ),
+				'attributes'      => array(
+					'count' => array(
+						'type'  => 'integer',
+						'label' => 'Number of posts',
+					),
+					'size'  => array(
+						'type' => 'string',
+						'enum' => array( 'line', 'small' ),
+					),
+				),
+				'render_callback' => '__return_empty_string',
+			)
+		);
+		$block  = array(
+			'name'       => 'test/auto',
+			'attributes' => array( 'count' => 2 ),
+		);
+		$markup = '<!-- wp:test/auto {"count":2} /-->';
+		$this->assertSame( $markup, WP_Block_Markup::create( array( $block ) ) );
+		$this->assertSame( array(), WP_Block_Markup::validate( $markup ) );
+
+		$update = array(
+			'action' => 'update',
+			'ref'    => WP_Block_Markup::read( $markup )[0]['ref'],
+		);
+		$this->assertSame( str_replace( '2', '3', $markup ), WP_Block_Markup::edit( $markup, array( $update + array( 'attributes' => array( 'count' => 3 ) ) ) ) );
+		$this->assertWPError( WP_Block_Markup::edit( $markup, array( $update + array( 'attributes' => array( 'size' => 'huge' ) ) ) ) );
+		$this->assertWPError( WP_Block_Markup::create( array( $block + array( 'innerBlocks' => array( $block ) ) ) ) );
+
+		$details = WP_Block_Type_Details::describe( WP_Block_Type_Registry::get_instance()->get_registered( 'test/auto' ) );
+		$this->assertFalse( $details['accepts_inner_blocks'] );
+		$this->assertSame( 'Number of posts', $details['attributes']['count']['description'] );
+		unregister_block_type( 'test/auto' );
+	}
 }

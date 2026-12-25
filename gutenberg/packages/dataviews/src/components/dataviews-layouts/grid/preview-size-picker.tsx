@@ -9,7 +9,7 @@ import type { ViewGrid } from '../../../types';
 
 // Default preview size if no preview size is set. It matches the third
 // smallest size in the preview size picker.
-export const DEFAULT_PREVIEW_SIZE = 230;
+const DEFAULT_PREVIEW_SIZE = 230;
 
 /**
  * Calculate the number of grid columns based on container width and preview size.

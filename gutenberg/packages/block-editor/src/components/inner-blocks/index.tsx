@@ -84,7 +84,6 @@ function UncontrolledInnerBlocks( props: InnerBlocksProps ) {
 		templateInsertUpdatesSelection,
 		__experimentalCaptureToolbars: captureToolbars,
 		__experimentalAppenderTagName,
-		__unstableRenderItems,
 		renderAppender,
 		orientation,
 		placeholder,
@@ -160,28 +159,25 @@ function UncontrolledInnerBlocks( props: InnerBlocksProps ) {
 			rootClientId={ clientId }
 			renderAppender={ renderAppender }
 			__experimentalAppenderTagName={ __experimentalAppenderTagName }
-			__unstableRenderItems={ __unstableRenderItems }
 			layout={ memoedLayout }
 			placeholder={ placeholder }
 		/>
 	);
 
-	if ( isPatternSlot ) {
-		return (
-			<BlockContextProvider value={ SLOT_CONTEXT }>
-				{ items }
-			</BlockContextProvider>
+	const itemsWithContext =
+		Object.keys( blockType?.providesContext ?? {} ).length === 0 ? (
+			items
+		) : (
+			<BlockContext clientId={ clientId }>{ items }</BlockContext>
 		);
-	}
 
-	if (
-		! blockType?.providesContext ||
-		Object.keys( blockType.providesContext ).length === 0
-	) {
-		return items;
-	}
-
-	return <BlockContext clientId={ clientId }>{ items }</BlockContext>;
+	return isPatternSlot ? (
+		<BlockContextProvider value={ SLOT_CONTEXT }>
+			{ itemsWithContext }
+		</BlockContextProvider>
+	) : (
+		itemsWithContext
+	);
 }
 
 /**

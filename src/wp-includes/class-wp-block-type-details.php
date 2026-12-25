@@ -25,7 +25,25 @@ final class WP_Block_Type_Details {
 	 * @return bool Whether it supports the block.
 	 */
 	public static function can_create( string $name ): bool {
-		return array_key_exists( $name, WP_Block_Save_Functions::BLOCKS );
+		return array_key_exists( $name, WP_Block_Save_Functions::BLOCKS ) || self::is_only_in_php( $name );
+	}
+
+	/**
+	 * Checks if a block has no JavaScript, so that it only saves its attributes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see _wp_enqueue_auto_register_blocks()
+	 *
+	 * @param string $name Block name, including the namespace.
+	 * @return bool Whether PHP registers the block in the editor.
+	 */
+	public static function is_only_in_php( string $name ): bool {
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+		return ! array_key_exists( $name, WP_Block_Save_Functions::BLOCKS )
+			&& $block_type
+			&& ! empty( $block_type->supports['autoRegister'] )
+			&& ! empty( $block_type->render_callback );
 	}
 
 	/**
@@ -166,6 +184,9 @@ final class WP_Block_Type_Details {
 	 */
 	private static function describe_attribute( array $schema ): array {
 		$description = array_intersect_key( $schema, array_flip( array( 'type', 'enum', 'default', 'description' ) ) );
+		if ( ! isset( $description['description'] ) && is_string( $schema['label'] ?? null ) ) {
+			$description['description'] = $schema['label'];
+		}
 		if ( 'query' === ( $schema['source'] ?? null ) ) {
 			$description['items'] = array(
 				'type'       => 'object',

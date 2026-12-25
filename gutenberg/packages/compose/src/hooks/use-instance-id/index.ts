@@ -1,37 +1,16 @@
-import { useId, useMemo } from '@wordpress/element';
+import { useMemo } from '@wordpress/element';
 
 const instanceMap = new WeakMap< object, number >();
-
-/** The ids of what the server rendered, by the object and the id from React. */
-const hydratedMap = new WeakMap< object, Map< string, number > >();
-
-/**
- * What `useId()` returns for HTML from the server has an uppercase R, such as `_R_1il_`,
- * after the prefix of the root.
- */
-const HYDRATED_ID = /R_?[0-9a-v]*(H[0-9a-v]+)?[_:]$/;
 
 /**
  * Creates a new id for a given object.
  *
- * React can start again while it hydrates the HTML of the server, for example when
- * someone clicks. A component has to get the same id then.
- *
- * @param object  Object reference to create an id for.
- * @param reactId The id from React, which stays the same while it hydrates.
+ * @param object Object reference to create an id for.
  * @return The instance id (index).
  */
-function createId( object: object, reactId: string ): number {
-	const known = hydratedMap.get( object )?.get( reactId );
-	if ( known !== undefined ) {
-		return known;
-	}
+function createId( object: object ): number {
 	const instances = instanceMap.get( object ) || 0;
 	instanceMap.set( object, instances + 1 );
-	if ( HYDRATED_ID.test( reactId ) ) {
-		const ids = hydratedMap.get( object ) ?? new Map();
-		hydratedMap.set( object, ids.set( reactId, instances ) );
-	}
 	return instances;
 }
 
@@ -68,15 +47,14 @@ function useInstanceId(
 	prefix?: string,
 	preferredId?: string | number
 ): string | number {
-	const reactId = useId();
 	return useMemo( () => {
 		if ( preferredId ) {
 			return preferredId;
 		}
-		const id = createId( object, reactId );
+		const id = createId( object );
 
 		return prefix ? `${ prefix }-${ id }` : id;
-	}, [ object, preferredId, prefix, reactId ] );
+	}, [ object, preferredId, prefix ] );
 }
 
 export default useInstanceId;

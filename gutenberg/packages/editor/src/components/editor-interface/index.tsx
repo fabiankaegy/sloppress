@@ -28,6 +28,7 @@ import {
 	RevisionsCodeDiff,
 } from '../post-revisions-preview';
 import ContentLockNotice from '../content-lock-notice';
+import ContentCheckMarks from '../content-checks/marks';
 import PluginCanvasMark from '../plugin-canvas-mark';
 import { CollaboratorsOverlay } from '../collaborators-overlay';
 import { useCollaboratorNotifications } from '../collaborators-presence/use-collaborator-notifications';
@@ -288,6 +289,9 @@ export default function EditorInterface( {
 								/>
 							) }
 							{ children }
+							{ ! isPreviewMode && mode === 'visual' && (
+								<ContentCheckMarks />
+							) }
 							<PluginCanvasMark.Slot />
 							<CollaboratorsOverlay
 								postId={ postId as number | null }
