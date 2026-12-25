@@ -26,6 +26,8 @@ const getAppScriptIds = ( page ) =>
 			.map( ( script ) => script.id );
 	} );
 
+test.use( { extraHTTPHeaders: {} } );
+
 test.describe( 'Split bundles in the admin app', () => {
 	test( 'loads only the split scripts needed for each screen', async ( {
 		admin,
