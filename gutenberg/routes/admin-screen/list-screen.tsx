@@ -652,7 +652,7 @@ export function ListContent( {
 									total.toLocaleString()
 								)
 							: list.countLabel ) ??
-						getItemCount( rows.length, total ) )
+						getItemCount( rows.length, total, list.itemWords ) )
 					: undefined
 			}
 			actions={
@@ -717,6 +717,7 @@ export function ListContent( {
 							screen.primaryAction
 						}
 						noMatchLink={ list.emptyLink }
+						itemWords={ list.itemWords }
 						allItems={ Math.max(
 							0,
 							...screen.tabs.map( ( { count } ) => count ?? 0 )

@@ -5,9 +5,9 @@ import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import type { ComponentProps, MouseEvent, ReactNode } from 'react';
 import { Empty } from './empty';
-import { getItemCount } from './item-count';
+import { getItemCount, type ItemWords } from './item-count';
 
-export { getItemCount };
+export { getItemCount, type ItemWords };
 export * from './use-optimistic-list';
 
 /** With fewer items, looking is faster than filtering. */
@@ -156,6 +156,8 @@ export type AdminListProps< Item > = Omit<
 	noMatchText?: string;
 	/** The markup of a plugin, in the place of all of these. */
 	emptyContent?: ReactNode;
+	/** What the items are, for screen readers. */
+	itemWords?: ItemWords | null;
 	/** The number of items in all views, when the list has the ones of one view. */
 	allItems?: number;
 	/**
@@ -183,6 +185,7 @@ export type AdminListProps< Item > = Omit<
  * @param props.noMatchLink
  * @param props.noMatchText
  * @param props.emptyContent
+ * @param props.itemWords
  * @param props.allItems
  * @param props.phoneFields
  * @param props.getPhoneUnit
@@ -194,6 +197,7 @@ export function AdminList< Item >( {
 	noMatchLink,
 	noMatchText,
 	emptyContent,
+	itemWords,
 	allItems = 0,
 	phoneFields,
 	getPhoneUnit,
@@ -246,7 +250,7 @@ export function AdminList< Item >( {
 	const title =
 		emptyTitle ??
 		( isFiltered ? __( 'Nothing found' ) : __( 'Nothing here' ) );
-	const message = total ? getItemCount( total, total ) : title;
+	const message = total ? getItemCount( total, total, itemWords ) : title;
 	useEffect( () => {
 		if ( ! isLoading && lastMatchKeyRef.current !== matchKey ) {
 			lastMatchKeyRef.current = matchKey;

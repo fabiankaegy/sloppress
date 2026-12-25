@@ -16,7 +16,11 @@ import {
 	useAdminScreen,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
-import { getItemCount, AdminList } from '@wordpress/routes-admin-app/list';
+import {
+	getItemCount,
+	AdminList,
+	type ItemWords,
+} from '@wordpress/routes-admin-app/list';
 import { ConfirmDialog } from '../confirm-dialog';
 import { pickFiles } from '../patterns/files';
 import { getDeleteQuestion } from '../questions';
@@ -27,6 +31,14 @@ import { getNavigation } from './navigation';
 import { readFonts } from './read-files';
 import { isSameStyles } from './styles';
 import type { Font, FontsData } from './types';
+
+/** What the items are. */
+const getWords = (): ItemWords => [
+	/* translators: %s: Number of fonts. */
+	__( '%s font' ),
+	/* translators: %s: Number of fonts. */
+	__( '%s fonts' ),
+];
 
 const FILE_TYPES = '.ttf,.otf,.woff,.woff2';
 
@@ -237,7 +249,11 @@ export function LibraryScreen( { screen }: { screen: FontsData } ) {
 			actions={ headerActions }
 			count={
 				fonts.length
-					? getItemCount( data.length, paginationInfo.totalItems )
+					? getItemCount(
+							data.length,
+							paginationInfo.totalItems,
+							getWords()
+						)
 					: undefined
 			}
 			width={ open ? 'list' : 'fill' }

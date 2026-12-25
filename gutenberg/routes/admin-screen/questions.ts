@@ -1,4 +1,7 @@
 import { __, _n, sprintf } from '@wordpress/i18n';
+import { getItems, type ItemWords } from '../admin-app/item-count';
+
+export { getItems, type ItemWords };
 
 /** What a dialog says before an action. */
 export interface Question {
@@ -11,22 +14,6 @@ export interface Question {
 	/** Whether it deletes something. */
 	isDestructive?: boolean;
 }
-
-/** What the items of a list are, with `%s` for how many: "%s category" and "%s categories". */
-export type ItemWords = [ one: string, several: string ];
-
-/**
- * Returns the number of items with the word for them, such as "3 categories".
- *
- * @param count The number of items.
- * @param words What they are. Otherwise, they are items.
- */
-export const getItems = ( count: number, words?: ItemWords | null ) =>
-	(
-		words?.[ count === 1 ? 0 : 1 ] ??
-		/* translators: %s: Number of items. */
-		_n( '%s item', '%s items', count )
-	).replace( '%s', count.toLocaleString() );
 
 /** What a question says about an action that is final. */
 export const CANNOT_BE_UNDONE = () => __( 'You can’t undo this.' );
@@ -74,6 +61,20 @@ export const getDeleteLabel = (
 				__( 'Delete %s' ),
 				getItems( count, words )
 			);
+
+/**
+ * Returns the question before a theme becomes the one of the site.
+ *
+ * @param name The name of the theme.
+ */
+export const getActivateQuestion = ( name: string ): Question => ( {
+	/* translators: %s: Name of a theme. */
+	title: sprintf( __( 'Activate “%s”?' ), name ),
+	label: __( 'Activate' ),
+	text: __(
+		'This changes how the whole site looks to visitors, immediately.'
+	),
+} );
 
 /**
  * Returns what happens to everything in the trash or in the spam.

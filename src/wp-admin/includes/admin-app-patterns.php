@@ -139,6 +139,7 @@ function wp_admin_app_get_patterns_screen() {
 	$sources    = explode( ',', $search['source'] ?? '' );
 	return array(
 		'url'            => wp_admin_app_get_patterns_url(),
+		'itemWords'      => wp_admin_app_get_item_words( $type->labels ),
 		'labels'         => array(
 			'add'      => __( 'Add pattern' ),
 			'search'   => __( 'Search patterns' ),

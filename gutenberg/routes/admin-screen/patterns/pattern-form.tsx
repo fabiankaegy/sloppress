@@ -6,6 +6,7 @@ import {
 import { useState } from '@wordpress/element';
 import { __, _x } from '@wordpress/i18n';
 import { InputControl, Notice, Stack, SwitchControl } from '@wordpress/ui';
+import { CancelButton } from '../action-dialog';
 import type { NewPattern, PatternCategory } from './types';
 
 /**
@@ -49,9 +50,7 @@ const FormButtons = ( {
 	onClose?: () => void;
 } ) => (
 	<Stack direction="row" gap="sm" justify="flex-end">
-		<WCButton __next40pxDefaultSize variant="tertiary" onClick={ onClose }>
-			{ __( 'Cancel' ) }
-		</WCButton>
+		<CancelButton onClick={ onClose } />
 		<WCButton
 			__next40pxDefaultSize
 			variant="primary"

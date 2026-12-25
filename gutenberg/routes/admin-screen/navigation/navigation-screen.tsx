@@ -852,7 +852,6 @@ export function NavigationScreen( { screen }: { screen: NavigationData } ) {
 					label: item.children.length
 						? __( 'Remove…' )
 						: __( 'Remove' ),
-					isDestructive: true,
 				},
 			],
 		];

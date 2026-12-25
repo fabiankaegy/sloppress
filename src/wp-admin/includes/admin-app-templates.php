@@ -124,6 +124,7 @@ function wp_admin_app_get_templates_screen() {
 		'tabs'           => $tabs,
 		'postType'       => $type,
 		'url'            => wp_admin_app_get_templates_url( $type ),
+		'itemWords'      => wp_admin_app_get_item_words( $labels ),
 		'labels'         => array(
 			'add'      => $is_part ? __( 'Add template part' ) : __( 'Add template' ),
 			'search'   => $is_part ? __( 'Search template parts' ) : __( 'Search templates' ),

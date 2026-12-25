@@ -9,13 +9,25 @@ import {
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
 import { Empty } from '@wordpress/routes-admin-app/empty';
-import { getItemCount, AdminList } from '@wordpress/routes-admin-app/list';
+import {
+	getItemCount,
+	AdminList,
+	type ItemWords,
+} from '@wordpress/routes-admin-app/list';
 import type { ReactNode } from 'react';
 import { NameCell, StylesPanel } from './font-parts';
 import { allowCollection, saveFonts } from './functions';
 import { downloadFiles, installFont } from './install';
 import { getNavigation } from './navigation';
 import type { Font, FontCollection, FontsData } from './types';
+
+/** What the items are. */
+const getWords = (): ItemWords => [
+	/* translators: %s: Number of fonts. */
+	__( '%s font' ),
+	/* translators: %s: Number of fonts. */
+	__( '%s fonts' ),
+];
 
 /** Where the font library of the editor keeps the same permission. */
 const PERMISSION = 'wp-font-library-google-fonts-permission';
@@ -266,7 +278,11 @@ export function CollectionScreen( {
 			admin={ admin }
 			navigation={ getNavigation( screen ) }
 			actions={ headerActions }
-			count={ total ? getItemCount( fonts.length, total ) : undefined }
+			count={
+				total
+					? getItemCount( fonts.length, total, getWords() )
+					: undefined
+			}
 			width={ open ? 'list' : 'fill' }
 			panels={
 				open && (

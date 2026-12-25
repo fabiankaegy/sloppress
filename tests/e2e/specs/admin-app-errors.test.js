@@ -76,4 +76,12 @@ test.describe( 'Errors in the admin app', () => {
 		await getApp( page ).getByRole( 'button', { name: 'Go back' } ).click();
 		await expect( page ).toHaveURL( /tools\.php/ );
 	} );
+
+	test( 'show for a comment that does not exist', async ( { page } ) => {
+		await page.goto(
+			'/wp-admin/comment.php?action=editcomment&c=99999999'
+		);
+		await expect( title( page ) ).toHaveText( 'Something went wrong' );
+		await expect( getApp( page ) ).toContainText( 'Invalid comment ID.' );
+	} );
 } );

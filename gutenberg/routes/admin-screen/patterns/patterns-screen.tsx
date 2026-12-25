@@ -802,7 +802,11 @@ export function PatternsScreen( { screen }: { screen: PatternsData } ) {
 			} }
 			count={
 				paginationInfo.totalItems
-					? getItemCount( data.length, paginationInfo.totalItems )
+					? getItemCount(
+							data.length,
+							paginationInfo.totalItems,
+							screen.itemWords
+						)
 					: undefined
 			}
 			actions={ headerActions }
@@ -865,6 +869,7 @@ export function PatternsScreen( { screen }: { screen: PatternsData } ) {
 						isItemClickable={ () => true }
 						renderItemLink={ renderItemLink }
 						searchLabel={ labels.search }
+						itemWords={ screen.itemWords }
 						emptyTitle={
 							countingMessage ||
 							( isFavorites

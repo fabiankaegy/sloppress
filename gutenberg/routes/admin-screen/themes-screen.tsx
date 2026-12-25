@@ -15,15 +15,32 @@ import {
 	useAdminScreen,
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
-import { AdminList } from '@wordpress/routes-admin-app/list';
+import {
+	AdminList,
+	getItemCount,
+	type ItemWords,
+} from '@wordpress/routes-admin-app/list';
 import { Badge, Text } from '@wordpress/ui';
 import { ActionDialog } from './action-dialog';
+import { ConfirmDialog, QuestionForm } from './confirm-dialog';
 import { getByline, ThemeLine } from './directory/theme-card';
 import { ThemeDrawer } from './directory/theme-details';
-import { CANNOT_BE_UNDONE, getDeleteQuestion } from './questions';
+import {
+	CANNOT_BE_UNDONE,
+	getActivateQuestion,
+	getDeleteQuestion,
+} from './questions';
 import { ServerHtml } from './server-html';
 import type { Screen, ThemeData } from './types';
 import { runUpdates } from './updates';
+
+/** What the items are. */
+const getWords = (): ItemWords => [
+	/* translators: %s: Number of themes. */
+	__( '%s theme' ),
+	/* translators: %s: Number of themes. */
+	__( '%s themes' ),
+];
 
 // Who made a theme and its version are in the details, and in the table.
 const LAYOUTS = {
@@ -139,7 +156,7 @@ const fields: Field< ThemeData >[] = [
  * @param props
  * @param props.theme      The theme, or undefined when the drawer is closed.
  * @param props.isBusy     Whether the server works on something.
- * @param props.onActivate Activates the theme.
+ * @param props.onActivate Asks before the theme becomes the one of the site.
  * @param props.onClose    Closes the drawer.
  */
 function ThemeDetails( {
@@ -150,7 +167,7 @@ function ThemeDetails( {
 }: {
 	theme?: ThemeData;
 	isBusy: boolean;
-	onActivate: ( url: string ) => void;
+	onActivate: () => void;
 	onClose: () => void;
 } ) {
 	const { activate, customize } = theme?.actions ?? {};
@@ -197,7 +214,7 @@ function ThemeDetails( {
 									isBusy={ isBusy }
 									disabled={ isBusy }
 									accessibleWhenDisabled
-									onClick={ () => onActivate( activate ) }
+									onClick={ onActivate }
 								>
 									{ __( 'Activate' ) }
 								</WCButton>
@@ -219,8 +236,18 @@ const getThemeActions = (
 		icon: check,
 		isPrimary: true,
 		isEligible: ( { actions } ) => !! actions.activate,
-		callback: ( [ { actions } ] ) =>
-			void submit( ( send ) => send( actions.activate! ) ),
+		modalHeader: ( [ { name } ] ) => getActivateQuestion( name ).title,
+		modalSize: 'small',
+		modalFocusOnMount: 'firstContentElement',
+		RenderModal: ( { items: [ { name, actions } ], closeModal } ) => (
+			<QuestionForm
+				{ ...getActivateQuestion( name ) }
+				closeModal={ closeModal }
+				onConfirm={ () =>
+					submit( ( send ) => send( actions.activate! ) )
+				}
+			/>
+		),
 	},
 	{
 		id: 'customize',
@@ -311,6 +338,7 @@ export function ThemesScreen( {
 	const [ openId, setOpenId ] = useState< string >();
 	// Not on the server, because a drawer needs the page.
 	useEffect( () => setOpenId( screen.args.theme ), [ screen ] );
+	const [ activation, setActivation ] = useState< ThemeData >();
 	const theme = themes.find( ( { id } ) => id === openId );
 	const open = ( id?: string ) => {
 		setOpenId( id );
@@ -324,7 +352,14 @@ export function ThemesScreen( {
 	};
 
 	return (
-		<AdminScreen admin={ admin }>
+		<AdminScreen
+			admin={ admin }
+			count={ getItemCount(
+				data.length,
+				paginationInfo.totalItems,
+				getWords()
+			) }
+		>
 			<div className="admin-app__themes">
 				<AdminList
 					data={ data }
@@ -335,6 +370,8 @@ export function ThemesScreen( {
 					phoneFields={ getPhoneFields }
 					isLoading={ isNavigating }
 					allItems={ themes.length }
+					searchLabel={ __( 'Search themes' ) }
+					itemWords={ getWords() }
 					emptyTitle={ __( 'No themes found' ) }
 					emptyAction={ screen.primaryAction }
 					paginationInfo={ paginationInfo }
@@ -352,9 +389,20 @@ export function ThemesScreen( {
 			<ThemeDetails
 				theme={ theme }
 				isBusy={ isNavigating }
-				onActivate={ ( url ) => void submit( ( send ) => send( url ) ) }
+				onActivate={ () => setActivation( theme ) }
 				onClose={ () => open() }
 			/>
+			{ activation && (
+				<ConfirmDialog
+					{ ...getActivateQuestion( activation.name ) }
+					onClose={ () => setActivation( undefined ) }
+					onConfirm={ () =>
+						submit( ( send ) =>
+							send( activation.actions.activate! )
+						)
+					}
+				/>
+			) }
 		</AdminScreen>
 	);
 }

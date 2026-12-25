@@ -1,4 +1,3 @@
-import { Modal } from '@wordpress/components';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
@@ -6,8 +5,8 @@ import {
 	replaceAddress,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
-import { Text } from '@wordpress/ui';
-import { ActionDialog } from '../action-dialog';
+import { ConfirmDialog } from '../confirm-dialog';
+import { getActivateQuestion } from '../questions';
 import { ServerHtml } from '../server-html';
 import { getNavigation } from '../tabs';
 import type { Screen } from '../types';
@@ -238,29 +237,13 @@ export function ThemeDirectoryScreen( {
 				onClose={ () => open() }
 			/>
 			{ activation && (
-				<Modal
-					title={ sprintf(
-						/* translators: %s: The name of a theme. */
-						__( 'Activate %s?' ),
-						activation.name
-					) }
-					size="small"
-					onRequestClose={ () => setActivation( undefined ) }
-				>
-					<ActionDialog
-						label={ __( 'Activate' ) }
-						closeModal={ () => setActivation( undefined ) }
-						onConfirm={ () =>
-							submit( ( send ) => send( activation.url ) )
-						}
-					>
-						<Text>
-							{ __(
-								'This changes how the whole site looks to visitors, immediately.'
-							) }
-						</Text>
-					</ActionDialog>
-				</Modal>
+				<ConfirmDialog
+					{ ...getActivateQuestion( activation.name ) }
+					onClose={ () => setActivation( undefined ) }
+					onConfirm={ () =>
+						submit( ( send ) => send( activation.url ) )
+					}
+				/>
 			) }
 			{ isUploading && upload && (
 				<UploadDialog

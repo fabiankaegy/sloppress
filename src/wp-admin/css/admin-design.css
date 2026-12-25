@@ -955,9 +955,10 @@
 /* The labels of fields, in the page and in dialogs. */
 .dataforms-layouts__wrapper :is(label, legend):not(.components-toggle-control__label, .components-checkbox-control__label, .components-radio-control__label),
 .dataforms-layouts__wrapper .components-input-control__label.components-input-control__label.components-input-control__label,
-:is(.boot-layout-container, .admin-app, .components-modal__content) label[id^="base-ui-"],
+:is(.boot-layout-container, .admin-app, .components-modal__content, .dataviews-config__popover) label[id^="base-ui-"],
 :is(.boot-layout-container, .admin-app, .components-modal__content) [role="radiogroup"] > div[id^="base-ui-"],
-:is(.boot-layout-container, .admin-app, .components-modal__content) .components-base-control__label.components-base-control__label {
+:is(.admin-app, .components-modal__content) .components-form-token-field__label.components-form-token-field__label,
+:is(.boot-layout-container, .admin-app, .components-modal__content, .dataviews-config__popover) .components-base-control__label.components-base-control__label {
 	color: var(--wpds-color-foreground-content-neutral);
 	font: var(--wp-admin-text-label);
 	text-transform: none;

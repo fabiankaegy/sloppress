@@ -476,7 +476,8 @@ export function PostList( {
 					? getItemCount(
 							// A homepage with the latest posts is not a page.
 							items.filter( ( { id } ) => id ).length,
-							total
+							total,
+							screen.itemWords
 						)
 					: undefined
 			}
@@ -519,6 +520,7 @@ export function PostList( {
 				selection={ previewed ? [ getItemId( previewed ) ] : selection }
 				onChangeSelection={ onChangeSelection }
 				searchLabel={ labels.search }
+				itemWords={ screen.itemWords }
 				getAllItems={ total <= MAX_ITEMS ? getAllItems : undefined }
 				onReset={ layers.persistedView ? () => save( null ) : false }
 				isItemClickable={ canEdit }

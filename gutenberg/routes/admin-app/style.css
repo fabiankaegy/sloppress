@@ -4,7 +4,7 @@
 	overflow-y: auto;
 }
 
-@media (min-width: 782px) {
+@media (min-width: 783px) {
 	#wpwrap {
 		overflow-y: initial;
 	}
@@ -112,7 +112,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	border-block-start: min(1px, var(--wp-admin-app-bars, 0px)) solid var(--wpds-color-stroke-surface-neutral-weak);
 }
 
-@media (min-width: 782px) {
+@media (min-width: 783px) {
 	/* The admin menu can be taller than the window. The screen stays in view then, with what is above it. */
 	.admin-app {
 		min-height: calc(max(100vh - 32px, var(--wp-admin-app-menu, 0px)) - var(--wp-admin-app-top, 0px));
@@ -681,6 +681,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 .admin-app__notices {
 	padding: 0 var(--wpds-dimension-padding-2xl);
+}
+
+/* A list is lighter than the page. */
+.admin-app__notices:has(+ .dataviews-wrapper) {
+	background: var(--wpds-color-background-surface-neutral-strong);
 }
 
 /* Some plugins have a banner that covers the padding of the classic screen. */

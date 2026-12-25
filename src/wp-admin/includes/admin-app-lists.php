@@ -99,6 +99,7 @@ function wp_admin_app_get_list_config( $file ) {
 				// Plugins add fields to the quick edit form, and scripts that fill them.
 				'keep'    => true,
 				'rows'    => 'tr:not(.no-items, .inline-edit-row, .hidden)',
+				'words'   => wp_admin_app_get_item_words( get_post_type_object( get_current_screen()->post_type )->labels ),
 				// Both open the form for quick edit, with one post or several.
 				'aliases' => array( 'edit' => 'inline' ),
 				'prepare' => 'wp_admin_app_prepare_post_row',
@@ -158,6 +159,8 @@ function wp_admin_app_get_list_config( $file ) {
 				'order'       => array( 'author', 'parent', 'size', 'date' ),
 				'columns'     => array( 'size' => array( 'label' => __( 'File size' ) ) ),
 				'prepare'     => 'wp_admin_app_prepare_media_row',
+				/* translators: %s: Number of files. */
+				'itemLabels'  => _n_noop( '%s file', '%s files' ),
 				'searchLabel' => __( 'Search media' ),
 			);
 	}

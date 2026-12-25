@@ -310,7 +310,6 @@ export function WidgetsScreen( { screen, tool }: ToolProps< Widgets > ) {
 		}
 		last.push( {
 			label: __( 'Delete' ),
-			isDestructive: true,
 			onClick: () => setQuestion( { type: 'delete', id } ),
 		} );
 		return [

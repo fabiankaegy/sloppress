@@ -160,3 +160,9 @@
 .admin-app__style-book > svg {
 	place-self: center;
 }
+
+/* The package of the controls has these in uppercase and small, with `!important`. */
+.admin-app .global-styles-ui-subtitle {
+	font: var(--wp-admin-text-heading) !important;
+	text-transform: none;
+}
