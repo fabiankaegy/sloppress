@@ -188,6 +188,8 @@ CREATE TABLE $wpdb->posts (
 	KEY type_status_author (post_type,post_status,post_author)
 ) $charset_collate;\n";
 
+	$blog_tables .= wp_get_runs_schema();
+
 	// Single site users table. The multisite flavor of the users table is handled below.
 	$users_single_table = "CREATE TABLE $wpdb->users (
 	ID bigint(20) unsigned NOT NULL auto_increment,
@@ -342,6 +344,62 @@ CREATE TABLE $wpdb->signups (
 	}
 
 	return $queries;
+}
+
+/**
+ * Returns the SQL for the tables of runs.
+ *
+ * They have a version of their own, `WP_Run_Store::DB_VERSION`, and WP_Run_Store::install() creates them on a site that
+ * is older than them.
+ *
+ * @since 7.3.0
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @return string The SQL.
+ */
+function wp_get_runs_schema() {
+	global $wpdb;
+
+	$charset_collate = $wpdb->get_charset_collate();
+
+	return "CREATE TABLE $wpdb->runs (
+	id char(36) NOT NULL,
+	type varchar(100) NOT NULL default '',
+	state varchar(20) NOT NULL default 'queued',
+	state_since bigint(20) unsigned NOT NULL default '0',
+	user_id bigint(20) unsigned NOT NULL default '0',
+	run_key char(32) default NULL,
+	input longtext,
+	context longtext,
+	saved longtext,
+	result longtext,
+	worker varchar(64) NOT NULL default '',
+	worker_since bigint(20) unsigned NOT NULL default '0',
+	worker_seen bigint(20) unsigned NOT NULL default '0',
+	worker_until bigint(20) unsigned NOT NULL default '0',
+	wanted_until bigint(20) unsigned NOT NULL default '0',
+	not_before bigint(20) unsigned NOT NULL default '0',
+	deaths smallint(5) unsigned NOT NULL default '0',
+	died_after int(10) unsigned NOT NULL default '0',
+	ticket varchar(64) NOT NULL default '',
+	created_gmt datetime NOT NULL default '0000-00-00 00:00:00',
+	ended_gmt datetime default NULL,
+	expires bigint(20) unsigned NOT NULL default '0',
+	PRIMARY KEY  (id),
+	UNIQUE KEY run_key (run_key),
+	KEY state_since (state,state_since),
+	KEY user_created (user_id,created_gmt),
+	KEY expires (expires)
+) $charset_collate;
+CREATE TABLE $wpdb->run_events (
+	run_id char(36) NOT NULL,
+	seq int(10) unsigned NOT NULL,
+	time decimal(14,3) NOT NULL default '0.000',
+	type varchar(50) NOT NULL default '',
+	data longtext,
+	PRIMARY KEY  (run_id,seq)
+) $charset_collate;\n";
 }
 
 // Populate for back compat.

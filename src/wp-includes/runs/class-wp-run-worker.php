@@ -1,0 +1,880 @@
+<?php
+/**
+ * Runs: WP_Run_Worker class
+ *
+ * @package WordPress
+ * @subpackage Runs
+ * @since 7.3.0
+ */
+
+/**
+ * Works on a run for as long as this request may, and finds the next one who does.
+ *
+ * Who works, the best first:
+ *
+ * - The request of an open browser, which gets the events at the same time. So one run needs one PHP worker.
+ * - A request of the site to itself, when nobody watches.
+ * - WP-Cron, once a minute at most, when PHP died and nobody watches.
+ * - Any other request after its answer, where requests of the site to itself do not work.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+final class WP_Run_Worker {
+
+	/**
+	 * How long a worker without a browser works, the best first. A host that kills PHP earlier gets the next one.
+	 *
+	 * @since 7.3.0
+	 */
+	const LIMITS = array( 240, 110, 50, 25 );
+
+	/**
+	 * How long a worker works while a browser waits for its answer. Proxies wait 60 seconds.
+	 *
+	 * @since 7.3.0
+	 */
+	const LIMIT_WITH_BROWSER = 25;
+
+	/**
+	 * How long a run keeps its turn while others wait.
+	 *
+	 * @since 7.3.0
+	 */
+	const TURN = 120;
+
+	/**
+	 * How often PHP can die at the same place.
+	 *
+	 * @since 7.3.0
+	 */
+	const MAX_DEATHS = 5;
+
+	/**
+	 * Seconds between two slices of a run that only pauses. It waits for something elsewhere, and should not ask all the time.
+	 *
+	 * @since 7.3.0
+	 */
+	const PAUSE = 5;
+
+	/**
+	 * Cron hook that looks for runs without a worker.
+	 *
+	 * @since 7.3.0
+	 */
+	const CRON_HOOK = 'wp_continue_runs';
+
+	/**
+	 * Option with what this site learned about its host.
+	 *
+	 * @since 7.3.0
+	 */
+	const HOST_OPTION = 'wp_runs_host';
+
+	/**
+	 * ID of the run.
+	 *
+	 * @since 7.3.0
+	 */
+	private string $id;
+
+	/**
+	 * Token of this worker.
+	 *
+	 * @since 7.3.0
+	 */
+	private string $token;
+
+	/**
+	 * When it has to stop.
+	 *
+	 * @since 7.3.0
+	 */
+	private float $end;
+
+	/**
+	 * When it said last that it is alive.
+	 *
+	 * @since 7.3.0
+	 */
+	private float $renewed;
+
+	/**
+	 * Gets each event.
+	 *
+	 * @since 7.3.0
+	 * @var callable|null
+	 */
+	private $listener;
+
+	/**
+	 * Whether the callback has to end.
+	 *
+	 * @since 7.3.0
+	 */
+	private bool $is_done = false;
+
+	/**
+	 * Whether a browser waits to continue the work itself.
+	 *
+	 * @since 7.3.0
+	 */
+	private bool $is_wanted = false;
+
+	/**
+	 * Whether the run waits for an answer now.
+	 *
+	 * @since 7.3.0
+	 */
+	private bool $is_asking = false;
+
+	/**
+	 * Whether the callback was told to end.
+	 *
+	 * @since 7.3.0
+	 */
+	private bool $is_leaving = false;
+
+	/**
+	 * Whether there is something new since this worker started.
+	 *
+	 * @since 7.3.0
+	 */
+	private bool $has_progress = false;
+
+	/**
+	 * Whether the callback paused by itself, and did not only run out of time.
+	 *
+	 * @since 7.3.0
+	 */
+	private bool $has_paused = false;
+
+	/**
+	 * When this worker started.
+	 *
+	 * @since 7.3.0
+	 */
+	private float $started;
+
+	/**
+	 * Whether this request looks for the next worker when it ends.
+	 *
+	 * @since 7.3.0
+	 */
+	private static bool $is_expected = false;
+
+	/**
+	 * Results of steps and answers from before, by name.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, array<string, array<string, mixed>>>
+	 */
+	private array $known = array(
+		'step'     => array(),
+		'question' => array(),
+		'answer'   => array(),
+	);
+
+	/**
+	 * Constructor.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string        $id       ID of the run.
+	 * @param float         $seconds  How long it can work.
+	 * @param callable|null $listener Gets each event.
+	 */
+	private function __construct( string $id, float $seconds, ?callable $listener ) {
+		$this->id       = $id;
+		$this->token    = getmypid() . '-' . wp_generate_password( 20, false );
+		$this->end      = microtime( true ) + $seconds;
+		$this->started  = microtime( true );
+		$this->renewed  = microtime( true );
+		$this->listener = $listener;
+	}
+
+	/**
+	 * Works on a run.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string        $id       ID of the run.
+	 * @param float         $seconds  How long it can work.
+	 * @param callable|null $listener Gets each event as an array, the token of the worker at the start, and null every
+	 *                                few seconds.
+	 * @param string        $dead     Token of a worker whose connection broke.
+	 * @return bool Whether it worked. False if somebody else does, if the run has to wait, or if there is nothing to do.
+	 */
+	public static function work( string $id, float $seconds, ?callable $listener = null, string $dead = '' ): bool {
+		$row = WP_Run_Store::get( $id );
+		if ( ! $row || ! WP_Run_Owner::can_work( new WP_Run( $row ) ) ) {
+			return false;
+		}
+
+		$worker = new self( $id, $seconds, $listener );
+		$row    = WP_Run_Store::claim( $id, $worker->token, $dead );
+		if ( ! $row ) {
+			return false;
+		}
+		if ( '' !== $row['worker'] && $row['worker'] !== $dead ) {
+			self::learn_from_death( (int) $row['worker_seen'] - (int) $row['worker_since'] );
+		}
+
+		self::expect_death();
+		ignore_user_abort( true );
+		if ( function_exists( 'set_time_limit' ) ) {
+			set_time_limit( (int) $seconds + 5 * MINUTE_IN_SECONDS );
+		}
+
+		try {
+			$worker->run_callback( $row );
+		} finally {
+			WP_Run_Store::let_go( $id );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Returns how many runs a site works on at the same time.
+	 *
+	 * Each one keeps a PHP worker busy, and WordPress can not find out how many of them a host has. Two runs stop a site
+	 * that has two.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function get_max_runs(): int {
+		/**
+		 * Filters how many runs a site works on at the same time. The others are queued.
+		 *
+		 * @since 7.3.0
+		 *
+		 * @param int $max_runs Highest number. Default 1, or the constant `WP_MAX_RUNS`.
+		 */
+		return max( 1, (int) apply_filters( 'wp_max_runs', defined( 'WP_MAX_RUNS' ) ? WP_MAX_RUNS : 1 ) );
+	}
+
+	/**
+	 * Calls the callback and stores how it ended.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, string|null> $row The row of the run.
+	 */
+	private function run_callback( array $row ): void {
+		$row['worker'] = $this->token;
+		$row['state']  = 'running';
+		$run           = new WP_Run( $row, $this );
+
+		if ( $this->listener ) {
+			( $this->listener )( array( 'worker' => $this->token ) );
+		}
+
+		if ( (int) $row['deaths'] >= self::MAX_DEATHS ) {
+			/* translators: %s: Number of times. */
+			$this->finish( $run, new WP_Error( 'run_dies', sprintf( __( 'PHP stopped %s times at the same place, so this can not go on. The error log of the server may say why.' ), number_format_i18n( $row['deaths'] ) ) ) );
+			return;
+		}
+
+		try {
+			foreach ( WP_Run_Store::get_events( $this->id, 0, PHP_INT_MAX, array( 'step', 'question', 'answer' ) ) as $event ) {
+				$name = $event['data']['name'];
+				if ( 'step' === $event['type'] || ! isset( $this->known[ $event['type'] ][ $name ] ) ) {
+					$this->known[ $event['type'] ][ $name ] = $event['data'];
+				}
+			}
+
+			$result = WP_Run_Owner::check( $run );
+			if ( is_wp_error( $result ) && 'run_logged_out' === $result->get_error_code() ) {
+				self::ask_after_logout( $run );
+				return;
+			}
+			if ( true === $result ) {
+				$type  = WP_Run_Types_Registry::get_instance()->get( $run->type );
+				$depth = count( $GLOBALS['_wp_switched_stack'] ?? array() );
+				try {
+					$result = WP_Run_Owner::run_as( $run, static fn() => call_user_func( $type['callback'], $run ) );
+				} finally {
+					// The end of a slice can come while the callback is on another site of the network.
+					while ( count( $GLOBALS['_wp_switched_stack'] ?? array() ) > $depth ) {
+						restore_current_blog();
+					}
+				}
+				if ( $this->is_leaving ) {
+					// The callback caught what should end it.
+					throw new WP_Run_Pause();
+				}
+			}
+		} catch ( WP_Run_Pause $pause ) {
+			$this->give_back( $run );
+			return;
+		} catch ( Throwable $error ) {
+			// Its text can have secrets, such as the address of a server.
+			error_log( sprintf( 'The run %s of the type %s failed: %s', $run->id, $run->type, $error ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Nobody else gets to know the reason.
+			$result = new WP_Error( 'run_exception', __( 'Something went wrong. The error log of the server says what.' ) );
+		}
+
+		$this->finish( $run, $result );
+	}
+
+	/**
+	 * Ends the callback.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return never
+	 *
+	 * @throws WP_Run_Pause Always.
+	 */
+	public function leave(): void {
+		$this->is_leaving = true;
+		throw new WP_Run_Pause();
+	}
+
+	/**
+	 * Ends the callback, because it wants to.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return never
+	 *
+	 * @throws WP_Run_Pause Always.
+	 */
+	public function pause(): void {
+		$this->has_paused = $this->has_time();
+		$this->leave();
+	}
+
+	/**
+	 * Gives the run back, for the next worker.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run The run.
+	 */
+	private function give_back( WP_Run $run ): void {
+		if ( $this->is_done ) {
+			return;
+		}
+
+		WP_Run_Store::update(
+			$this->id,
+			$this->token,
+			array(
+				'worker'       => '',
+				'worker_until' => 0,
+				'not_before'   => $this->has_paused && ! $this->has_progress ? (int) $this->started + self::PAUSE : 0,
+			)
+		);
+
+		// The others should not wait until an agent is done after an hour.
+		$run->refresh();
+		if ( 'running' === $run->state && $run->since < time() - self::TURN && WP_Run_Store::count( 'queued' ) ) {
+			WP_Run_Store::change_state( $this->id, array( 'running' ), 'queued' );
+		}
+	}
+
+	/**
+	 * Stores the result.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run    The run.
+	 * @param mixed  $result What the callback returned.
+	 */
+	private function finish( WP_Run $run, $result ): void {
+		if ( null !== WP_Run_Store::renew( $this->id, $this->token ) ) {
+			self::end( $run, $result );
+		}
+	}
+
+	/**
+	 * Ends a run with a result.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run    The run.
+	 * @param mixed  $result The result, or a WP_Error.
+	 */
+	private static function end( WP_Run $run, $result ): void {
+		$json = wp_json_encode( WP_Run::encode( $result ) );
+		if ( false === $json ) {
+			$result = new WP_Error( 'run_result', __( 'The result can not be stored as JSON.' ) );
+			$json   = (string) wp_json_encode( WP_Run::encode( $result ) );
+		}
+
+		$state = is_wp_error( $result ) ? 'failed' : 'completed';
+		if ( ! WP_Run_Store::change_state( $run->id, array( 'queued', 'running', 'waiting' ), $state, $run->get_expiry(), $json ) ) {
+			return;
+		}
+
+		WP_Run_Store::append( $run->id, $state, is_wp_error( $result ) ? array( 'message' => $result->get_error_message() ) : null );
+		$run->refresh();
+		if ( 'failed' === $state ) {
+			$run->stop_elsewhere();
+		}
+		self::announce_end( $run );
+	}
+
+	/**
+	 * Checks the runs of a user after something about this user changed.
+	 *
+	 * A worker that is in the middle of something finds out within a few seconds.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int  $user_id ID of the user.
+	 * @param bool $is_new  Optional. Whether the password is new. Then somebody else could have started them, so all of
+	 *                      them wait for the user. Default false.
+	 */
+	public static function check_runs_of( int $user_id, bool $is_new = false ): void {
+		foreach ( WP_Run_Store::find( $user_id, array( 'queued', 'running', 'waiting' ), 1000 ) as $row ) {
+			$run   = new WP_Run( $row );
+			$check = WP_Run_Owner::check( $run );
+			if ( true === $check && $is_new ) {
+				$check = new WP_Error( 'run_logged_out' );
+			}
+			// A plugin that is missing in this request can be there in the one that works.
+			if ( ! is_wp_error( $check ) || 'run_unknown_type' === $check->get_error_code() ) {
+				continue;
+			}
+			if ( 'run_logged_out' === $check->get_error_code() ) {
+				if ( 'waiting' !== $run->state ) {
+					self::ask_after_logout( $run );
+				}
+			} else {
+				self::end( $run, $check );
+			}
+		}
+	}
+
+	/**
+	 * Lets a run wait for its owner, who logged out.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run The run.
+	 */
+	private static function ask_after_logout( WP_Run $run ): void {
+		WP_Run_Store::append(
+			$run->id,
+			'question',
+			array(
+				'name'     => 'session:' . microtime( true ),
+				'question' => array(
+					'message' => __( 'This stopped because you logged out or changed your password. Continue?' ),
+					'schema'  => array( 'type' => 'boolean' ),
+				),
+			)
+		);
+		WP_Run_Store::change_state( $run->id, array( 'queued', 'running' ), 'waiting' );
+		self::expect_at_end();
+	}
+
+	/**
+	 * Does a step, or returns its result from before.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Run::step()
+	 *
+	 * @param string   $name     Name of the step.
+	 * @param callable $callback What to do.
+	 * @param int      $repeat   How often it can run again when PHP died in the middle.
+	 * @return mixed The result.
+	 *
+	 * @throws WP_Run_Pause When this request is over.
+	 */
+	public function step( string $name, callable $callback, int $repeat ) {
+		$before = $this->known['step'][ $name ] ?? array();
+		if ( isset( $before['result'] ) ) {
+			return WP_Run::decode( $before['result'] );
+		}
+
+		// It started, and did not say that it only paused. So PHP died, and nobody knows if it happened.
+		$deaths = $before['deaths'] ?? 0;
+		if ( $before && empty( $before['paused'] ) ) {
+			++$deaths;
+			if ( $deaths > $repeat && ! $this->ask_to_repeat( $name, $deaths ) ) {
+				$result = new WP_Error( 'run_step_unknown', __( 'Nobody knows if this happened, because the site stopped in the middle.' ) );
+				$this->remember_step( $name, array( 'result' => WP_Run::encode( $result ) ) );
+				return $result;
+			}
+		}
+
+		if ( ! $this->has_time() ) {
+			$this->leave();
+		}
+
+		$this->remember_step( $name, array( 'deaths' => $deaths ) );
+		try {
+			$result = $callback();
+		} catch ( WP_Run_Pause $pause ) {
+			// The next worker goes on in the middle of it.
+			WP_Run_Store::append(
+				$this->id,
+				'step',
+				array(
+					'name'   => $name,
+					'deaths' => $deaths,
+					'paused' => true,
+				),
+				$this->is_asking ? null : $this->token
+			);
+			throw $pause;
+		}
+		$this->remember_step( $name, array( 'result' => WP_Run::encode( $result ) ) );
+
+		return $result;
+	}
+
+	/**
+	 * Asks whether a step runs again after PHP died in it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name   Name of the step.
+	 * @param int    $deaths How often PHP died in it.
+	 */
+	private function ask_to_repeat( string $name, int $deaths ): bool {
+		return (bool) $this->ask(
+			"step:$name:$deaths",
+			array(
+				'message' => sprintf(
+					/* translators: 1: Name of a step, such as "send-email". 2: Number of times. */
+					_n( 'The site stopped %2$s time in the middle of "%1$s". It may have happened already. Do it again?', 'The site stopped %2$s times in the middle of "%1$s". It may have happened already. Do it again?', $deaths ),
+					$name,
+					number_format_i18n( $deaths )
+				),
+				'schema'  => array( 'type' => 'boolean' ),
+			)
+		);
+	}
+
+	/**
+	 * Writes to the log what happened to a step.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string               $name Name of the step.
+	 * @param array<string, mixed> $data What happened.
+	 */
+	private function remember_step( string $name, array $data ): void {
+		$data = array( 'name' => $name ) + $data;
+		$this->write( 'step', $data );
+		$this->known['step'][ $name ] = $data;
+	}
+
+	/**
+	 * Asks a person, or returns the answer.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Run::ask()
+	 *
+	 * @param string               $name     Name of the question.
+	 * @param array<string, mixed> $question The question.
+	 * @return mixed The answer.
+	 *
+	 * @throws WP_Run_Pause When there is no answer yet.
+	 */
+	public function ask( string $name, array $question ) {
+		if ( isset( $this->known['answer'][ $name ] ) ) {
+			return $this->known['answer'][ $name ]['answer'];
+		}
+
+		if ( ! isset( $this->known['question'][ $name ] ) ) {
+			$this->write(
+				'question',
+				array(
+					'name'     => $name,
+					'question' => $question,
+				)
+			);
+		}
+		if ( null !== WP_Run_Store::renew( $this->id, $this->token ) ) {
+			WP_Run_Store::change_state( $this->id, array( 'running' ), 'waiting' );
+		}
+		$this->is_done   = true;
+		$this->is_asking = true;
+
+		$this->leave();
+	}
+
+	/**
+	 * Appends an event of the callback.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Run::append()
+	 *
+	 * @param string $type Type of the event.
+	 * @param mixed  $data Data of the event.
+	 * @return int Number of the event.
+	 */
+	public function append( string $type, $data ): int {
+		if ( in_array( $type, array( 'step', 'question', 'answer', 'completed', 'failed', 'canceled' ), true ) ) {
+			/* translators: %s: Type of an event. */
+			_doing_it_wrong( 'WP_Run::append', sprintf( __( 'Runs use the event type "%s" themselves.' ), esc_html( $type ) ), '7.3.0' );
+			return 0;
+		}
+		return $this->write( $type, $data );
+	}
+
+	/**
+	 * Writes an event.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $type Type of the event.
+	 * @param mixed  $data Data of the event.
+	 * @return int Number of the event.
+	 *
+	 * @throws WP_Run_Pause When the run belongs to somebody else by now, or was canceled.
+	 */
+	private function write( string $type, $data ): int {
+		$number = $this->is_done ? 0 : WP_Run_Store::append( $this->id, $type, $data, $this->token );
+		if ( ! $number ) {
+			$this->is_done = true;
+			$this->leave();
+		}
+
+		$this->has_progress = true;
+		if ( $this->listener ) {
+			( $this->listener )(
+				array(
+					'seq'  => $number,
+					'time' => microtime( true ),
+					'type' => $type,
+					'data' => $data,
+				)
+			);
+		}
+		$this->renew();
+
+		return $number;
+	}
+
+	/**
+	 * Stores where the work is.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $json The value.
+	 *
+	 * @throws WP_Run_Pause When the run belongs to somebody else by now.
+	 */
+	public function save( string $json ): void {
+		WP_Run_Store::update( $this->id, $this->token, array( 'saved' => $json ) );
+		$this->has_progress = true;
+		$this->renew();
+		if ( $this->is_done ) {
+			$this->leave();
+		}
+	}
+
+	/**
+	 * Whether there is time to go on.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param float $seconds How much time is needed.
+	 */
+	public function has_time( float $seconds = 0 ): bool {
+		$this->renew();
+		return ! $this->is_done && ! $this->is_wanted && microtime( true ) + $seconds < $this->end;
+	}
+
+	/**
+	 * Whether somebody canceled the run, or has it by now.
+	 *
+	 * @since 7.3.0
+	 */
+	public function is_canceled(): bool {
+		$this->renew();
+		return $this->is_done;
+	}
+
+	/**
+	 * Says every few seconds that this worker is alive, and finds out if somebody canceled the run.
+	 *
+	 * @since 7.3.0
+	 */
+	private function renew(): void {
+		$now = microtime( true );
+		if ( ! $this->is_done && $now - $this->renewed >= 3 ) {
+			$this->renewed = $now;
+			if ( $this->listener ) {
+				( $this->listener )( null );
+			}
+			$wanted          = WP_Run_Store::renew( $this->id, $this->token );
+			$this->is_done   = null === $wanted;
+			$this->is_wanted = $wanted && ! $this->listener;
+		}
+	}
+
+	/**
+	 * Returns how long a worker without a browser can work here.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function get_limit(): int {
+		$host = get_option( self::HOST_OPTION, array() );
+		return isset( $host['limit'], $host['limit_until'] ) && $host['limit_until'] > time() ? (int) $host['limit'] : self::LIMITS[0];
+	}
+
+	/**
+	 * Learns how long PHP can work here from a worker that died.
+	 *
+	 * One death can be an update of the site or a full memory. Two after about the same time are a limit of the host.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $seconds How long the worker lived. It says this every three seconds, so it was a bit longer.
+	 */
+	private static function learn_from_death( int $seconds ): void {
+		$host = get_option( self::HOST_OPTION, array() );
+
+		if ( isset( $host['died_after'] ) && abs( $host['died_after'] - $seconds ) <= 5 && $seconds > 10 ) {
+			$limits              = array_filter( self::LIMITS, static fn( int $limit ): bool => $limit < $seconds );
+			$host['limit']       = $limits ? max( $limits ) : min( self::LIMITS );
+			$host['limit_until'] = time() + 30 * DAY_IN_SECONDS;
+		}
+		$host['died_after'] = $seconds;
+
+		update_option( self::HOST_OPTION, $host, false );
+	}
+
+	/**
+	 * Finds the next worker when this request ends.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function expect_at_end(): void {
+		self::expect_death();
+		if ( ! self::$is_expected ) {
+			self::$is_expected = true;
+			add_action( 'shutdown', array( self::class, 'expect_after_answer' ), 1000 );
+		}
+	}
+
+	/**
+	 * Finds the next worker, after the answer to the browser.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function expect_after_answer(): void {
+		self::$is_expected = false;
+		self::expect( _wp_finish_request() );
+	}
+
+	/**
+	 * Lets another request of the site continue the run that needs it the most.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $can_wait Optional. Whether nobody waits for this request, so that it can stay until a run goes on
+	 *                       that only paused. Default false.
+	 */
+	public static function expect( bool $can_wait = false ): void {
+		$id = self::has_loopback() ? WP_Run_Store::get_next() : null;
+		if ( ! $id && $can_wait && self::has_loopback() ) {
+			$pause = WP_Run_Store::get_pause();
+			if ( null !== $pause && $pause <= self::PAUSE ) {
+				sleep( $pause );
+				$id = WP_Run_Store::get_next();
+			}
+		}
+		if ( ! $id ) {
+			return;
+		}
+
+		// The answer comes before the work. When all PHP workers are busy, the request waits in their queue.
+		$response = wp_remote_post(
+			admin_url( 'admin-ajax.php' ),
+			array(
+				'timeout'   => 1,
+				'cookies'   => array(),
+				/** This filter is documented in wp-includes/class-wp-http-streams.php */
+				'sslverify' => apply_filters( 'https_local_ssl_verify', false ),
+				'body'      => array(
+					'action' => 'continue_run',
+					'run'    => $id,
+					'ticket' => WP_Run_Store::create_ticket( $id ),
+				),
+			)
+		);
+
+		// With 409, it arrived, but another request was faster.
+		$is_refused = is_wp_error( $response )
+			? ! str_contains( $response->get_error_message(), 'timed out' )
+			: ! in_array( wp_remote_retrieve_response_code( $response ), array( 202, 409 ), true );
+		if ( $is_refused ) {
+			$host                      = get_option( self::HOST_OPTION, array() );
+			$host['no_loopback_until'] = time() + HOUR_IN_SECONDS;
+			$host['loopback_error']    = is_wp_error( $response ) ? $response->get_error_message() : (string) wp_remote_retrieve_response_code( $response );
+			update_option( self::HOST_OPTION, $host, false );
+		}
+	}
+
+	/**
+	 * Whether requests of the site to itself work, as far as it knows.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function has_loopback(): bool {
+		$host = get_option( self::HOST_OPTION, array() );
+		return ! isset( $host['no_loopback_until'] ) || $host['no_loopback_until'] <= time();
+	}
+
+	/**
+	 * Schedules somebody who looks after the run when PHP dies.
+	 *
+	 * @since 7.3.0
+	 */
+	private static function expect_death(): void {
+		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::CRON_HOOK );
+		}
+	}
+
+	/**
+	 * Continues runs that nobody works on. Runs with WP-Cron, or after the answer of another request.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function continue_runs(): void {
+		wp_clear_scheduled_hook( self::CRON_HOOK );
+
+		$id = WP_Run_Store::get_next();
+		if ( $id ) {
+			// Other events of WP-Cron wait while this one works, so it takes less time.
+			self::work( $id, min( self::LIMIT_WITH_BROWSER, self::get_limit() ) );
+			self::expect_at_end();
+		}
+
+		if ( WP_Run_Store::is_installed() && WP_Run_Store::count( 'running' ) + WP_Run_Store::count( 'queued' ) ) {
+			self::expect_death();
+		}
+	}
+
+	/**
+	 * Tells others that a run is over.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run The run.
+	 */
+	public static function announce_end( WP_Run $run ): void {
+		self::expect_at_end();
+
+		/**
+		 * Fires when a run is completed, failed or was canceled.
+		 *
+		 * @since 7.3.0
+		 *
+		 * @param WP_Run $run The run.
+		 */
+		do_action( 'wp_run_ended', $run );
+	}
+}

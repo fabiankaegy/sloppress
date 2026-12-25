@@ -86,6 +86,7 @@
 		{ "path": "packages/rich-text/tsconfig.build.json" },
 		{ "path": "packages/route/tsconfig.build.json" },
 		{ "path": "packages/router/tsconfig.build.json" },
+		{ "path": "packages/runs/tsconfig.build.json" },
 		{ "path": "packages/server-side-render/tsconfig.build.json" },
 		{ "path": "packages/shortcode/tsconfig.build.json" },
 		{ "path": "packages/style-engine/tsconfig.build.json" },
