@@ -129,6 +129,54 @@ test( 'a change to a file shows up on both sides', async () => {
 	await page.close();
 } );
 
+test( 'an editor that loads again has the content that changed in the meantime', async () => {
+	const file = `${ theme }/blocks/note/index.js`;
+	const code = readFileSync( file, 'utf8' );
+	const { page, site, editor } = await open( 'note--default' );
+	const frame = page.locator( 'iframe[title="Editor"]' );
+	await page.route( '**/@story/editor/**', async ( route ) => {
+		// There is also an editor that nobody sees. It writes the new HTML, so it must not wait.
+		if ( route.request().url().endsWith( await frame.getAttribute( 'src' ) ) ) {
+			await site.getByText( 'Just added' ).waitFor();
+		}
+		await route.continue();
+	} );
+	await frame.evaluate( ( { contentWindow } ) => ( contentWindow.isOld = true ) );
+	try {
+		writeFileSync( file, code.replace( "=> isNew && h( 'button', { type: 'button' }, 'Clicked 0 times' )", "=> h( 'p', {}, 'Just added' )" ) );
+		await page.waitForFunction( () => {
+			const { contentWindow } = document.querySelector( 'iframe[title="Editor"]' );
+			return ! contentWindow.isOld && contentWindow.setStory;
+		} );
+		await editor.getByText( 'Just added' ).waitFor();
+	} finally {
+		await page.unrouteAll( { behavior: 'ignoreErrors' } );
+		writeFileSync( file, code );
+	}
+	await page.close();
+} );
+
+test( 'content that arrives while the editor starts is in the editor', async () => {
+	const page = await storybook.openPage( 'components-note--default', 'view:site' );
+	await page.addInitScript( () => {
+		if ( window.frameElement?.title !== 'Editor' ) {
+			return;
+		}
+		let setStory;
+		Object.defineProperty( window, 'setStory', {
+			get: () => setStory,
+			set: ( value ) => {
+				setStory = value;
+				// The script has just started, and the editor does not have its post yet.
+				setStory( '<!-- wp:paragraph --><p>Arrived early</p><!-- /wp:paragraph -->' );
+			},
+		} );
+	} );
+	await page.goto( page.url().replace( 'view:site', 'view:both' ) );
+	await page.frameLocator( 'iframe[title="Editor"]' ).frameLocator( 'iframe[name="editor-canvas"]' ).getByText( 'Arrived early' ).waitFor();
+	await page.close();
+} );
+
 test( 'a preview that cannot start says why, and not only that it is loading', async () => {
 	const page = await storybook.openStorybook( 'components-note--default', ( next ) => next.route( '**/config/preview.jsx*', ( route ) => route.fulfill( { contentType: 'text/javascript', body: 'throw new Error( "The catalog is empty" );' } ) ) );
 	const alert = page.getByRole( 'alert' ).filter( { hasText: 'Storybook cannot start: The catalog is empty' } );
