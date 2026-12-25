@@ -28,6 +28,16 @@ const visitList = ( admin, query = {} ) =>
 const heading = ( page, name ) =>
 	page.getByRole( 'heading', { level: 1, name, exact: true } );
 
+/** Creates posts, because a short list has no filters. */
+const fillList = async ( postFactory ) => {
+	for ( let i = 0; i < 10; i++ ) {
+		await postFactory.create( {
+			title: postFactory.uniqueTitle( 'App other' ),
+			status: 'draft',
+		} );
+	}
+};
+
 test.use( { extraHTTPHeaders: {} } );
 
 test.describe( 'Admin app', () => {
@@ -721,6 +731,7 @@ test.describe( 'Admin app', () => {
 				categories: [ category.id ],
 			} );
 		}
+		await fillList( postFactory );
 		const asked = [];
 		page.on( 'request', ( request ) => {
 			if (
@@ -804,6 +815,7 @@ test.describe( 'Admin app', () => {
 				categories: [ categoryId ],
 			} );
 		}
+		await fillList( postFactory );
 		await visitList( admin );
 		await page.getByRole( 'button', { name: 'Add filter' } ).click();
 		await page.getByRole( 'menuitem', { name: 'Categories' } ).click();
