@@ -1209,6 +1209,21 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `loginSteps.php` and `loginStepsRestApi.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/login-steps.test.js` with the example plugin `tests/e2e/assets/login-steps.php`.
 
+### Other ways to log in
+
+**Intent:** A plugin adds "Continue with Acme" to the login without printing any HTML, and a site can allow only that. Before, each plugin had a button of its own, moved it with a script, copied the end of the login, and hid the form with CSS while the password still worked.
+
+- **`wp_register_login_method( $name, $args )`** on the action `login_methods_init`: a label, an icon, an order, and a callback for the address. The callback runs after the click, so nothing is created for people who only look at the login.
+- **`wp_finish_login( $user, $args )`** is the end for the plugin, with a `WP_User` or a `WP_Error`. It does the steps, cookies, hooks and the redirect. WordPress remembers the page where someone started. The text of an error is in the address, with a key, so that nobody else can put a text on the login.
+- **`second_factor`** is a promise of the plugin, and the comment of the function says exactly when it may make it. Steps get it, with the name of the method, as the second argument of `is_needed`. The session keeps both as `login_method`.
+- **"Only with Acme"** is the option `login_only_with`, in the general settings. WordPress refuses passwords then, with the same answer for a right and a wrong one, also over XML-RPC and REST. Application passwords work. The login leads to the provider at once, except after an error, after logging out, and in the dialog, where the button opens a new tab.
+- **The way back:** After an error, or after three visits to the provider in a minute without an answer, the login has a link for administrators. They need their password and a code by email, and the administrator of the site gets an email about it. The rule does not apply while its plugin is not active. `define( 'WP_LOGIN_ONLY_WITH', '' )` turns it off.
+- **The code by email** (`WP_Login_Email_Code`) has 6 digits, works once and for one login, and lasts 10 minutes. There are 5 tries for a code, and 20 tries and 5 emails for each user and hour. `_wp_count_login_attempt()` counts in the database, so tries at the same time all count.
+
+**Files:** `login-methods.php` and `class-wp-login-email-code.php` in `src/wp-includes/`, and `src/wp-admin/includes/login-settings.php`. Small changes are in `src/wp-login.php`, `src/wp-admin/options.php`, `options-general.php` and `includes/admin-app-settings-forms.php` next to them.
+
+**Tests:** `tests/phpunit/tests/login/loginMethods.php`, and `tests/e2e/specs/login-methods.test.js` with the example plugin `tests/e2e/assets/login-methods.php`, which is also the company.
+
 ### Where something is used
 
 **Intent:** Before someone changes or deletes a template, template part, pattern, menu, image, or site fact, they can see which pages it changes. `wp_get_uses( $type, $id )` answers this for a site of any size without searching all content. After a design idea by James Koster.

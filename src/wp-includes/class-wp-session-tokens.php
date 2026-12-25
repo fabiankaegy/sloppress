@@ -196,7 +196,7 @@ abstract class WP_Session_Tokens {
 		$session['login'] = time();
 
 		// Only WordPress says which steps are done.
-		unset( $session['pending'], $session['login_steps'] );
+		unset( $session['pending'], $session['login_steps'], $session['login_method'] );
 		$session = array_merge( $session, WP_Pending_Login::get_session_values( (int) $this->user_id ) );
 		if ( $this->is_pending( $session ) ) {
 			$session['expiration'] = min( $expiration, time() + WP_Pending_Login::LIFETIME );

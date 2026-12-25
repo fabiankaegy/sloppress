@@ -49,7 +49,9 @@
  *     @type string   $title       The title of the page.
  *     @type string   $description One sentence that says what to do. Default empty string.
  *     @type string   $button      The text of the button. Default "Continue".
- *     @type callable $is_needed   Gets the user, and returns whether they need this step now.
+ *     @type callable $is_needed   Gets the user, and returns whether they need this step now. The second argument says
+ *                                 how they log in: `method` is the name of a registered way to log in, or an empty
+ *                                 string, and `second_factor` whether that way has checked one already.
  *     @type callable $render      Gets the user, and prints the fields. The form and the button are there.
  *     @type callable $submit      Gets the user, and returns true or a WP_Error. The fields are in `$_POST`, with
  *                                 slashes. WordPress has checked where the form comes from. A step that checks a
@@ -114,12 +116,18 @@ function wp_unregister_login_step( $name ) {
  *
  * @global array[]|null $wp_login_steps The steps, by name. Null until something asks for them.
  *
- * @param WP_User  $user The user.
- * @param string[] $done Optional. The names of the steps that are done. Default none.
+ * @param WP_User  $user  The user.
+ * @param string[] $done  Optional. The names of the steps that are done. Default none.
+ * @param array    $login Optional. How they log in, with `method` and `second_factor`. Default with a password.
  * @return array[] The steps by name, in their order.
  */
-function wp_get_open_login_steps( WP_User $user, array $done = array() ) {
+function wp_get_open_login_steps( WP_User $user, array $done = array(), array $login = array() ) {
 	global $wp_login_steps;
+
+	$login += array(
+		'method'        => '',
+		'second_factor' => false,
+	);
 
 	if ( null === $wp_login_steps ) {
 		$wp_login_steps = array();
@@ -132,12 +140,45 @@ function wp_get_open_login_steps( WP_User $user, array $done = array() ) {
 
 	$steps = array_filter(
 		$wp_login_steps,
-		static fn( $step, $name ) => ! in_array( (string) $name, $done, true ) && call_user_func( $step['is_needed'], $user ),
+		static fn( $step, $name ) => ! in_array( (string) $name, $done, true ) && call_user_func( $step['is_needed'], $user, $login ),
 		ARRAY_FILTER_USE_BOTH
 	);
 	uasort( $steps, static fn( $a, $b ) => $a['order'] <=> $b['order'] );
 
 	return $steps;
+}
+
+/**
+ * Counts something that someone can only do a few times in an hour, such as entering a code.
+ *
+ * The database adds one, so requests at the same time all count. There is one row for each name, which stays.
+ *
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param string $name What it is, and for whom.
+ * @return int How often it was in this hour, with this time.
+ */
+function _wp_count_login_attempt( $name ) {
+	global $wpdb;
+
+	// The number has the hour in front of the count, so a new hour starts at one.
+	$hour   = (int) floor( time() / HOUR_IN_SECONDS ) * 100000;
+	$option = '_login_attempts_' . $name;
+
+	$wpdb->query(
+		$wpdb->prepare(
+			"INSERT INTO $wpdb->options (option_name, option_value, autoload) VALUES (%s, %d, 'off')
+			ON DUPLICATE KEY UPDATE option_value = CASE WHEN option_value + 0 < %d THEN %d ELSE option_value + 1 END",
+			$option,
+			$hour + 1,
+			$hour,
+			$hour + 1
+		)
+	);
+
+	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM $wpdb->options WHERE option_name = %s", $option ) ) - $hour;
 }
 
 /**
