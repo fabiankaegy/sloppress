@@ -44,33 +44,8 @@ function wp_print_command_palette_loader() {
 				[ 'pointerover', 'focusin' ].forEach( ( type ) => document[ method ]( type, onApproach ) );
 			};
 
-			// Runs the scripts of the template that the page does not have, in their order.
 			const run = async () => {
-				let files = [];
-				for ( const script of document.querySelector( 'template.wp-command-palette-scripts' )?.content.querySelectorAll( 'script' ) ?? [] ) {
-					if ( document.getElementById( script.id ) ) {
-						continue;
-					}
-					const copy = document.createElement( 'script' );
-					for ( const { name, value } of script.attributes ) {
-						copy.setAttribute( name, value );
-					}
-					copy.text = script.text;
-					copy.async = false;
-					if ( script.hasAttribute( 'src' ) ) {
-						files.push( new Promise( ( resolve ) => {
-							copy.onload = copy.onerror = resolve;
-						} ) );
-					} else {
-						// It needs the files before it.
-						await Promise.all( files );
-						files = [];
-					}
-					document.body.append( copy );
-				}
-				await Promise.all( files );
-				// Those of plugins can wait for the page to load, which it did already.
-				window.wpAdminAppListeners?.start();
+				await window.wpAdminAppListeners.run( document.querySelector( 'template.wp-command-palette-scripts' ) );
 				if ( ! window.wp?.coreCommands ) {
 					// It did not load, so the shortcut belongs to the browser again.
 					palette.stop();

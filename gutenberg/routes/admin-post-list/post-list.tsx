@@ -195,6 +195,20 @@ export function PostList( {
 	const hasLockedStatus = !! layers.activeViewOverrides?.filters?.some(
 		( { field } ) => field === 'status'
 	);
+	// The filters ask again for each new list, but their values stay the same.
+	const getElements = useMemo( () => {
+		const requests = new Map<
+			string,
+			ReturnType< typeof getFieldElements >
+		>();
+		return ( id: string ) => {
+			const request =
+				requests.get( id ) ?? getFieldElements( postType, id );
+			requests.set( id, request );
+			request.catch( () => requests.delete( id ) );
+			return request;
+		};
+	}, [ postType ] );
 	const fields = useMemo(
 		() =>
 			screen.fields.map(
@@ -203,7 +217,7 @@ export function PostList( {
 					return {
 						...field,
 						...( hasElements && {
-							getElements: () => getFieldElements( postType, id ),
+							getElements: () => getElements( id ),
 						} ),
 						getValue: ( { item } ) =>
 							id === 'title' ? item.title : item.cells[ id ],
@@ -215,7 +229,7 @@ export function PostList( {
 					};
 				}
 			),
-		[ screen.fields, plugins.fields, postType, hasLockedStatus ]
+		[ screen.fields, plugins.fields, getElements, hasLockedStatus ]
 	);
 
 	const { runAction, saveQuickEdit } = usePostChanges( {

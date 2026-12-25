@@ -35,6 +35,8 @@ declare global {
 			release: (
 				isDone: ( script: HTMLScriptElement ) => boolean
 			) => void;
+			/** Runs the scripts in a template, after the ones that run already. */
+			run: ( template?: HTMLTemplateElement | null ) => Promise< void >;
 			/** Calls the listeners that wait for the page to load. */
 			start: () => void;
 		};
@@ -506,6 +508,7 @@ export async function runScripts(
 ) {
 	// Both can have the same script, and it must only run once.
 	await window.wpCommandPalette?.load();
+	await window.wpAdminAppListeners?.run();
 	// An error later, such as after a click, has another reason.
 	window.addEventListener( 'error', onScriptError );
 	try {

@@ -192,7 +192,52 @@
 		return 'module' !== script.type && Boolean( ownScript.compareDocumentPosition( script ) & Node.DOCUMENT_POSITION_FOLLOWING );
 	};
 
+	// Files load at the same time and run in their order. Code in the page needs the files before it.
+	const runTemplate = async function( template ) {
+		let files = [];
+		for ( const script of template ? template.content.querySelectorAll( 'script' ) : [] ) {
+			if ( document.getElementById( script.id ) ) {
+				continue;
+			}
+			// A script that was parsed in a template does not run, but its copy does.
+			const copy = document.createElement( 'script' );
+			for ( const { name, value } of script.attributes ) {
+				copy.setAttribute( name, value );
+			}
+			copy.text = script.text;
+			copy.async = false;
+			if ( script.hasAttribute( 'src' ) ) {
+				files.push( new Promise( function( resolve ) {
+					copy.onload = copy.onerror = resolve;
+				} ) );
+			} else {
+				await Promise.all( files );
+				files = [];
+			}
+			document.body.append( copy );
+		}
+		await Promise.all( files );
+		if ( template ) {
+			// They can wait for the page to load, which it did already.
+			window.wpAdminAppListeners.start();
+		}
+	};
+	let running = Promise.resolve();
+
 	window.wpAdminAppListeners = {
+		/**
+		 * Runs the scripts in a template that the page does not have, after the ones that run already.
+		 *
+		 * @param {HTMLTemplateElement|null} [template] The element. Without it, this only waits for the others.
+		 * @return {Promise} Resolves when they ran.
+		 */
+		run: function( template ) {
+			running = running.then( function() {
+				return runTemplate( template );
+			} );
+			return running;
+		},
+
 		/**
 		 * Checks whether a script did nothing with the page while it ran.
 		 *

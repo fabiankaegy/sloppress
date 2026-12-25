@@ -256,6 +256,32 @@ function wp_admin_app_print_prefetch_script() {
 }
 
 /**
+ * Enqueues the media library for a button that opens it. On a screen of the app, its scripts are in a template, and
+ * the script of the button runs them with `wpAdminAppListeners.run()` when someone gets close to it.
+ *
+ * When something else on the screen has asked for the library, it is in the page as always.
+ *
+ * @since 7.3.0
+ */
+function wp_admin_app_enqueue_media() {
+	if ( ! wp_style_is( 'wp-admin-app' ) || did_action( 'wp_enqueue_media' ) ) {
+		wp_enqueue_media();
+		return;
+	}
+	$scripts = wp_scripts();
+	$queue   = $scripts->queue;
+	wp_enqueue_media();
+	$waiting = array_diff( $scripts->queue, $queue );
+	wp_dequeue_script( $waiting );
+	$done = $scripts->done;
+	echo '<template class="wp-media-scripts">';
+	$scripts->do_items( $waiting );
+	echo '</template>';
+	// Another script on the screen can need some of them.
+	$scripts->done = $done;
+}
+
+/**
  * Prepares the screen for the posts list.
  *
  * The list renders after the start of the page, like the classic list, because the
@@ -704,12 +730,15 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 	$removed     = $table->get_removed_views();
 	$use         = _wp_get_requested_use();
 
+	// Asking for the authors takes a request, so a few come with the page.
+	$authors = wp_is_large_user_count() ? array() : wp_admin_app_get_authors( $post_type, 51 );
+
 	$modules = wp_admin_app_get_plugin_modules( $post_type );
 	$fields  = array();
 	foreach ( wp_get_registered_entity_fields( 'postType', $post_type ) as $field ) {
 		$fields[] = array_merge(
 			array_intersect_key( $field, array_flip( array( 'id', 'label', 'type', 'elements', 'enableHiding', 'enableSorting', 'enableGlobalSearch', 'filterBy' ) ) ),
-			'author' === $field['id'] ? array( 'hasElements' => true ) : array(),
+			'author' === $field['id'] ? ( $authors && count( $authors ) <= 50 ? array( 'elements' => $authors ) : array( 'hasElements' => true ) ) : array(),
 			// The most common filters are always there.
 			in_array( $field['id'], array( 'author', 'status' ), true ) && ! empty( $field['filterBy'] ) ? array( 'filterBy' => array( 'isPrimary' => true ) + $field['filterBy'] ) : array(),
 			isset( $modules['fields'][ $field['id'] ] ) || 'core' !== $field['origin']['registeredBy'] ? array( 'registered' => $modules['fields'][ $field['id'] ] ?? array() ) : array()
@@ -1455,14 +1484,16 @@ function wp_admin_app_get_field_elements( $post_type, $field ) {
  * Returns the users who can be the author of a post.
  *
  * @param string $post_type The post type.
+ * @param int    $number    Optional. How many at most. Default -1, for all.
  * @return array[] The `value` and `label` of each.
  */
-function wp_admin_app_get_authors( $post_type ) {
+function wp_admin_app_get_authors( $post_type, $number = -1 ) {
 	$users = get_users(
 		array(
 			'capability' => array( get_post_type_object( $post_type )->cap->edit_posts ),
 			'fields'     => array( 'ID', 'display_name' ),
 			'orderby'    => 'display_name',
+			'number'     => $number,
 		)
 	);
 	return array_map(

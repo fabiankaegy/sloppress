@@ -805,6 +805,26 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_post_list_screen
+	 * @covers ::wp_admin_app_get_authors
+	 */
+	public function test_a_few_authors_come_with_the_page() {
+		$get_author = static function () {
+			return array_column( wp_admin_app_get_post_list_screen( 'post' )['fields'], null, 'id' )['author'];
+		};
+		$author     = $get_author();
+		$ids        = array_column( $author['elements'], 'value' );
+		$this->assertContains( self::$author_id, $ids );
+		$this->assertArrayNotHasKey( 'hasElements', $author );
+
+		self::factory()->user->create_many( 51 - count( $ids ), array( 'role' => 'author' ) );
+		$author = $get_author();
+		$this->assertTrue( $author['hasElements'], 'With many authors, the filter asks for them.' );
+		$this->assertArrayNotHasKey( 'elements', $author );
+		$this->assertCount( 51, wp_admin_app_get_field_elements( 'post', 'author' ) );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_plugin_modules
 	 * @covers ::wp_admin_app_get_plugin_actions
 	 * @covers ::wp_admin_app_get_post_records

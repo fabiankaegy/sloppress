@@ -149,9 +149,9 @@ test.describe( 'Admin app', () => {
 			.getByRole( 'dialog', { name: 'Empty Trash' } )
 			.getByRole( 'button', { name: 'Delete permanently' } )
 			.click();
-		await expect(
-			page.locator( '#wp-admin-app' )
-		).toContainText( '1 post permanently deleted.' );
+		await expect( page.locator( '#wp-admin-app' ) ).toContainText(
+			'1 post permanently deleted.'
+		);
 
 		// This plugin draws its own table, without the title column. The app shows that.
 		await page.locator( '#menu-posts-app_ware > a' ).click();
@@ -584,7 +584,9 @@ test.describe( 'Admin app', () => {
 		await page.getByRole( 'link', { name: /^Published/ } ).click();
 		await page.waitForURL( /post_status=publish/ );
 		await expect( scores.first() ).toHaveText( 'Good' );
-		await expect( scores.filter( { hasText: 'Loading' } ) ).toHaveCount( 0 );
+		await expect( scores.filter( { hasText: 'Loading' } ) ).toHaveCount(
+			0
+		);
 	} );
 
 	test( 'opens the classic list when the app can not start', async ( {
@@ -668,6 +670,65 @@ test.describe( 'Admin app', () => {
 		expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
 			true
 		);
+	} );
+
+	test( 'does not ask for the values of a filter again', async ( {
+		admin,
+		page,
+		requestUtils,
+		postFactory,
+	} ) => {
+		const name = postFactory.uniqueTitle( 'App filtered' );
+		const category = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/categories',
+			data: { name },
+		} );
+		for ( const drink of [ 'Coffee', 'Tea' ] ) {
+			await postFactory.create( {
+				title: `${ name } ${ drink }`,
+				status: 'draft',
+				categories: [ category.id ],
+			} );
+		}
+		const asked = [];
+		page.on( 'request', ( request ) => {
+			if (
+				request.headers()[ 'x-wp-admin-app-function' ] ===
+				'posts/get-field-elements'
+			) {
+				asked.push( request.postData() );
+			}
+		} );
+
+		// The authors come with the page.
+		await visitList( admin );
+		await page.getByRole( 'button', { name: 'Author' } ).first().click();
+		await expect(
+			page.getByRole( 'option', { name: 'admin', exact: true } )
+		).toBeVisible();
+		expect( asked ).toEqual( [] );
+
+		// The categories can be many, so the first use of the filter asks.
+		await page.keyboard.press( 'Escape' );
+		await page.getByRole( 'button', { name: 'Add filter' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Categories' } ).click();
+		await page.getByRole( 'option', { name } ).click();
+		await page.keyboard.press( 'Escape' );
+		const links = page
+			.getByRole( 'table' )
+			.getByRole( 'link', { name: new RegExp( name ) } );
+		await expect( links ).toHaveCount( 2 );
+		await page
+			.getByRole( 'searchbox', { name: 'Search' } )
+			.fill( `${ name } Tea` );
+		await expect( links ).toHaveCount( 1 );
+		await expect(
+			page.getByRole( 'button', {
+				name: `Categories includes: ${ name }`,
+			} )
+		).toBeVisible();
+		expect( asked ).toHaveLength( 1 );
 	} );
 
 	test( 'edits several posts at once', async ( {

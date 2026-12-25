@@ -10,10 +10,16 @@
 	const chooseButton = document.getElementById( 'choose-site-logo' );
 	const removeButton = document.getElementById( 'remove-site-logo' );
 	let frame;
+	let isOpening = false;
 
 	if ( ! field ) {
 		return;
 	}
+
+	// In the admin app, the media library is only there when someone needs it. See wp_admin_app_enqueue_media().
+	const loadMedia = () => window.wpAdminAppListeners?.run( document.querySelector( 'template.wp-media-scripts' ) );
+	chooseButton.addEventListener( 'pointerover', loadMedia, { once: true } );
+	chooseButton.addEventListener( 'focus', loadMedia, { once: true } );
 
 	/**
 	 * Shows a logo, or that there is none.
@@ -29,7 +35,13 @@
 		chooseButton.textContent = id ? chooseButton.dataset.change : chooseButton.dataset.choose;
 	}
 
-	chooseButton.addEventListener( 'click', function() {
+	chooseButton.addEventListener( 'click', async function() {
+		if ( isOpening ) {
+			return;
+		}
+		isOpening = true;
+		await loadMedia();
+		isOpening = false;
 		if ( ! frame ) {
 			frame = window.wp.media( {
 				title: chooseButton.dataset.choose,
