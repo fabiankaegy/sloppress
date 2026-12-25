@@ -8,14 +8,35 @@ const getState = (
 	( {
 		blocks: {
 			byClientId: new Map( [
-				[ 'query', {} ],
+				[ 'query', { name: 'core/query' } ],
 				[ 'hint', {} ],
 				[ 'other', {} ],
+				[ 'message', {} ],
+				[ 'text', {} ],
+			] ),
+			attributes: new Map( [
+				[
+					'message',
+					{
+						metadata: {
+							blockVisibility: {
+								states: {
+									'core/query': {
+										'-loading': true,
+										'-error': true,
+									},
+								},
+							},
+						},
+					},
+				],
 			] ),
 			parents: new Map( [
 				[ 'hint', 'query' ],
 				[ 'query', '' ],
 				[ 'other', '' ],
+				[ 'message', 'query' ],
+				[ 'text', 'message' ],
 			] ),
 		},
 		selection: { selectionStart: { clientId: selected } },
@@ -77,6 +98,22 @@ describe( 'withDesignedState', () => {
 
 	it( 'ends with the selection of another block', () => {
 		expect( select( 'other' ) ).toBeNull();
+	} );
+
+	it( 'starts the state that the selected block needs to show', () => {
+		// Also for what is in that block.
+		for ( const clientId of [ 'message', 'text' ] ) {
+			expect( select( clientId ) ).toMatchObject( {
+				clientId: 'query',
+				value: { custom: '-loading' },
+			} );
+		}
+		// It shows in this one, too.
+		const error = {
+			clientId: 'query',
+			value: { ...noResults.value, custom: '-error' },
+		};
+		expect( select( 'text', error ) ).toBe( error );
 	} );
 
 	it( 'leaves other states alone', () => {

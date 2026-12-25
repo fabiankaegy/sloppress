@@ -165,11 +165,39 @@ class Tests_Block_Supports_CustomStates extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/^:is\(\.wp-block-query:has\(.+\)\) \.wp-block-hidden-core-query-no-results\{display:none !important;\}$/', $css );
 
 		WP_Style_Engine_CSS_Rules_Store::remove_all_stores();
-		foreach ( array( array( 'core/query' => array( '-no-results' => true ) ), array( 'core/query' => array( '-gone' => false ) ), array( 'core/gone' => array( '-open' => false ) ), 'text' ) as $states ) {
+		foreach ( array( array( 'core/query' => array( '-gone' => true ) ), array( 'core/query' => array( '-gone' => false ) ), array( 'core/gone' => array( '-open' => false ) ), 'text' ) as $states ) {
 			list( $html, $css ) = $this->render( 'core/paragraph', $get( $states ), '<p>Hint</p>' );
 			$this->assertStringNotContainsString( 'hidden', $html );
 			$this->assertSame( '', $css );
 		}
+	}
+
+	/**
+	 * @covers ::_wp_hide_block_in_states
+	 */
+	public function test_shows_a_block_only_in_some_states_of_a_block_around_it() {
+		register_block_type(
+			'tests/form',
+			array(
+				'selectors' => array(
+					'states' => array(
+						'-success' => '[data-status="success"]',
+						'-error'   => '[data-status="error"]',
+					),
+				),
+			)
+		);
+		$states             = array(
+			'tests/form' => array(
+				'-success' => true,
+				'-error'   => true,
+			),
+		);
+		list( $html, $css ) = $this->render( 'core/paragraph', array( 'metadata' => array( 'blockVisibility' => array( 'states' => $states ) ) ), '<p>Send another one</p>' );
+		unregister_block_type( 'tests/form' );
+
+		$this->assertStringContainsString( 'wp-block-only-tests-form-success-error', $html );
+		$this->assertSame( '.wp-block-tests-form:not(.wp-block-tests-form[data-status="success"], .wp-block-tests-form[data-status="error"]) .wp-block-only-tests-form-success-error{display:none !important;}', $css );
 	}
 
 	/**

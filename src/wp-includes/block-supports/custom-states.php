@@ -194,13 +194,14 @@ function _wp_get_custom_state_style_rules( $style, $block_type, $pseudo_states, 
  * Hides a block while a block around it is in a state.
  *
  * It is in `metadata.blockVisibility`, next to the screen sizes, by the name of the block type
- * that has the state: `"states": { "core/query": { "-no-results": false } }`.
+ * that has the state: `"states": { "core/query": { "-no-results": false } }`. With `true`, the
+ * block only shows in that state, such as the message of a form that has an error.
  *
  * @since 7.3.0
  * @access private
  *
  * @param string $block_content HTML of the block.
- * @param mixed  $config        The states, by block type. False hides the block.
+ * @param mixed  $config        The states, by block type. False hides the block, and true hides it in all others.
  * @return string HTML with a class for each state that hides it.
  */
 function _wp_hide_block_in_states( $block_content, $config ) {
@@ -211,7 +212,20 @@ function _wp_hide_block_in_states( $block_content, $config ) {
 	$class_names = array();
 	$css_rules   = array();
 	foreach ( $config as $block_name => $states ) {
-		$declared = is_array( $states ) ? wp_get_block_custom_states( WP_Block_Type_Registry::get_instance()->get_registered( $block_name ) ) : array();
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $block_name );
+		$declared   = is_array( $states ) ? wp_get_block_custom_states( $block_type ) : array();
+
+		// The states that the block only shows in.
+		$only = array_filter( $declared, static fn( $state, $name ) => true === ( $states[ $name ] ?? null ) && ! $state['is_inner'], ARRAY_FILTER_USE_BOTH );
+		if ( $only ) {
+			$class_name    = 'wp-block-only-' . sanitize_html_class( str_replace( '/', '-', $block_name ) . implode( '', array_keys( $only ) ) );
+			$class_names[] = $class_name;
+			$css_rules[]   = array(
+				'selector'     => sprintf( '%s:not(%s) .%s', wp_get_block_css_selector( $block_type ), implode( ', ', array_column( $only, 'selector' ) ), $class_name ),
+				'declarations' => array( 'display' => 'none !important' ),
+			);
+		}
+
 		foreach ( $declared as $name => $state ) {
 			if ( false !== ( $states[ $name ] ?? null ) || $state['is_inner'] ) {
 				continue;

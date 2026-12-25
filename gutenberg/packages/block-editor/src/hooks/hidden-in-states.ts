@@ -92,6 +92,20 @@ function useBlockProps( {
 							`${ getCanvasStateSelector( state ) } ${ block }`
 						)
 					);
+				const only = getBlockCustomStates( blockName ).filter(
+					( { name, isInner } ) =>
+						! isInner &&
+						getStates( metadata )?.[ blockName ]?.[ name ] === true
+				);
+				if ( owner && only.length ) {
+					states.push(
+						getHidingCSS(
+							`[data-block="${ owner }"]:not(${ only
+								.map( getCanvasStateSelector )
+								.join() }) ${ block }`
+						)
+					);
+				}
 				// The space of the block around this one.
 				const sizes = getContainerSizes( settings ).filter(
 					( { name } ) => isHiddenIn( blockName, `@${ name }` )

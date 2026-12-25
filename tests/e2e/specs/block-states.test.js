@@ -178,4 +178,57 @@ test.describe( 'States of blocks', () => {
 		await page.goto( `/?p=${ id }` );
 		await expect( page.getByText( 'Pick an article' ) ).toBeVisible();
 	} );
+
+	test( 'shows other content in the states of a form', async ( { admin, editor, muPlugin, page } ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'form-with-states',
+			await readFile( join( __dirname, '../assets/form-with-states.php' ), 'utf8' )
+		);
+		await admin.createNewPost( { title: 'Contact' } );
+		await editor.insertBlock( {
+			name: 'example/form',
+			innerBlocks: [
+				{ name: 'core/paragraph', attributes: { content: 'Write to us' } },
+				{ name: 'core/group', innerBlocks: [ { name: 'core/heading', attributes: { content: 'Thank you' } } ] },
+				{ name: 'core/group', innerBlocks: [ { name: 'core/paragraph', attributes: { content: 'Check the address' } } ] },
+			],
+		} );
+		await editor.openDocumentSettingsSidebar();
+		const form = editor.canvas.locator( '[data-type="example/form"]' );
+		const groups = form.locator( '[data-type="core/group"]' );
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		for ( const [ index, state ] of [ 'Success', 'Error' ].entries() ) {
+			await editor.selectBlocks( form );
+			await pickState( page, state );
+			await editor.selectBlocks( groups.nth( index ) );
+			await settings.getByRole( 'switch', { name: 'Only in this state' } ).click();
+			await settings.getByRole( 'button', { name: 'Done' } ).click();
+		}
+		await editor.selectBlocks( editor.canvas.getByText( 'Write to us' ) );
+		await expect( groups.nth( 0 ) ).toBeHidden();
+		await expect( groups.nth( 1 ) ).toBeHidden();
+
+		// Selecting something in a message shows its state.
+		const { innerBlocks } = ( await editor.getBlocks( { full: true } ) )[ 0 ];
+		for ( const [ shown, hidden, state ] of [ [ 2, 0, 'Error' ], [ 1, 1, 'Success' ] ] ) {
+			await page.evaluate(
+				( clientId ) => window.wp.data.dispatch( 'core/block-editor' ).selectBlock( clientId ),
+				innerBlocks[ shown ].innerBlocks[ 0 ].clientId
+			);
+			await expect( settings.getByRole( 'heading', { name: `Editing “${ state }”` } ) ).toBeVisible();
+			await expect( groups.nth( shown - 1 ) ).toBeVisible();
+			await expect( groups.nth( hidden ) ).toBeHidden();
+		}
+
+		// On the site, without JavaScript.
+		const id = await editor.publishPost();
+		for ( const [ query, thanks, problem ] of [ [ '', false, false ], [ '&email=no', false, true ], [ '&email=a@example.com', true, false ] ] ) {
+			await page.goto( `/?p=${ id }${ query }` );
+			await expect( page.getByText( 'Write to us' ) ).toBeVisible();
+			await expect( page.getByRole( 'heading', { name: 'Thank you' } ) ).toBeVisible( { visible: thanks } );
+			await expect( page.getByText( 'Check the address' ) ).toBeVisible( { visible: problem } );
+		}
+	} );
 } );

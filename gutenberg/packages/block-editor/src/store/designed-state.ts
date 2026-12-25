@@ -5,6 +5,9 @@
  * `@narrow`. That ends when another block is
  * selected, but here people also select what is in the block, to say what does not show in
  * the state. So it goes on as long as the selection is in the block.
+ *
+ * A block that only shows in some states, such as the message of a form with an error, brings
+ * its state along when someone selects it, for example in the list view.
  */
 import { hasBlockSupport } from '@wordpress/blocks';
 import { createSelector } from '@wordpress/data';
@@ -89,7 +92,42 @@ export function getSelectedSpace( state: State, clientId: string ) {
 }
 
 /**
- * Higher-order reducer that keeps the state while the selection stays in its block.
+ * Returns the state that a block needs to show, when it or a block around it only shows in some.
+ *
+ * @param state    Editor state.
+ * @param clientId The block.
+ * @return The block that has the state, and the names of the states.
+ */
+function getNeededState( state: State, clientId: string ) {
+	const { attributes, byClientId, parents } = state.blocks;
+	let current: string | undefined = clientId;
+	while ( current ) {
+		const visibility = attributes.get( current )?.metadata
+			?.blockVisibility as
+			| { states?: Record< string, Record< string, unknown > > }
+			| undefined;
+		for ( const [ blockName, states ] of Object.entries(
+			visibility?.states ?? {}
+		) ) {
+			const names = Object.keys( states ).filter(
+				( name ) => states[ name ] === true
+			);
+			let owner = names.length ? parents.get( current ) : undefined;
+			while ( owner && byClientId.get( owner )?.name !== blockName ) {
+				owner = parents.get( owner );
+			}
+			if ( owner ) {
+				return { clientId: owner, names };
+			}
+		}
+		current = parents.get( current );
+	}
+	return null;
+}
+
+/**
+ * Higher-order reducer that keeps the state while the selection stays in its block, and starts
+ * the state that the selected block needs to show.
  *
  * @param reducer Original reducer.
  *
@@ -98,23 +136,53 @@ export function getSelectedSpace( state: State, clientId: string ) {
 export const withDesignedState =
 	( reducer: Reducer< State > ): Reducer< State > =>
 	( state, action ) => {
-		const nextState = reducer( state, action );
+		const nextState = keepState( state, reducer( state, action ) );
+		const selected = nextState.selection?.selectionStart?.clientId;
 		if (
-			! state?.selectedBlockStyleState ||
-			nextState.selectedBlockStyleState ||
-			nextState.selection === state.selection ||
-			! getDesigned( state )
+			! selected ||
+			selected === state?.selection?.selectionStart?.clientId
 		) {
 			return nextState;
 		}
-		const { clientId } = state.selectedBlockStyleState;
-		const selected = nextState.selection.selectionStart?.clientId;
-		return selected &&
-			nextState.blocks.byClientId.has( clientId ) &&
-			isWithin( nextState, selected, clientId )
-			? {
+		const needed = getNeededState( nextState, selected );
+		const designed = getDesigned( nextState );
+		return ! needed ||
+			( designed?.clientId === needed.clientId &&
+				needed.names.includes( designed.name ) )
+			? nextState
+			: {
 					...nextState,
-					selectedBlockStyleState: state.selectedBlockStyleState,
-				}
-			: nextState;
+					selectedBlockStyleState: {
+						clientId: needed.clientId,
+						showStateOnCanvas: true,
+						value: {
+							viewport:
+								nextState.selectedBlockStyleState?.value
+									?.viewport ?? 'default',
+							pseudo: 'default',
+							custom: needed.names[ 0 ],
+						},
+					},
+				};
 	};
+
+function keepState( state: State | undefined, nextState: State ): State {
+	if (
+		! state?.selectedBlockStyleState ||
+		nextState.selectedBlockStyleState ||
+		nextState.selection === state.selection ||
+		! getDesigned( state )
+	) {
+		return nextState;
+	}
+	const { clientId } = state.selectedBlockStyleState;
+	const selected = nextState.selection.selectionStart?.clientId;
+	return selected &&
+		nextState.blocks.byClientId.has( clientId ) &&
+		isWithin( nextState, selected, clientId )
+		? {
+				...nextState,
+				selectedBlockStyleState: state.selectedBlockStyleState,
+			}
+		: nextState;
+}
