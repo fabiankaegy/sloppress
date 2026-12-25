@@ -371,7 +371,9 @@ The blocks:
 - **Whoever types in the search** while the menu gets its button goes with it: the menu opens, and the focus stays.
 - **Without JavaScript,** the block stays in the header.
 - **The canvas** shows the block in the menu while that is open, with a portal, so it can be edited there. While the menu is closed, the block only shows when List View has selected it.
-- **Limits:** A block does not get the events of the header around it anymore while it is in the menu, and it has the styles of the menu. With an overlay of its own, the canvas does not show the blocks in it, but the site does.
+- **A menu that is open stays open on a larger screen,** so its blocks only go back to the header when it closes.
+- **Limits:** While a block is in the menu, it has the styles of the menu. A container that is around the block, but not around the menu, does not get its events. The README of the Navigation block says what works. With an overlay of its own, the canvas does not show the blocks in it, but the site does. The panel says that next to the switch.
+- **What a block opens can be behind the menu,** as the cart of WooCommerce is: its layer has the `z-index` 9999, and the menu 100000. That is the same for a cart in the Navigation block itself, so nothing here works around it.
 - The script is in the page, so no `<` may be in front of a letter in it: WordPress takes that for a tag and changes what follows. `menuPlace.php` tests this.
 
 **When syncing:** `_wp_render_menu_button_size()` and `getMenuButtonCSS()` repeat what `navigation/style.scss` does at 600 pixels.

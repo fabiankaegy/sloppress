@@ -34,6 +34,8 @@ type Metadata = { placeInMenu?: boolean } & Record< string, unknown >;
 interface MenuAttributes {
 	overlayMenu?: string;
 	menuButtonAt?: string;
+	/** The template part that shows in place of the menu, if it has one. */
+	overlay?: string;
 }
 
 // The elements in open menus, by the client ID of the Navigation block.
@@ -201,7 +203,7 @@ function MenuPlaceEdit( {
 	metadata?: Metadata;
 	setAttributes: ( attributes: { metadata?: Metadata } ) => void;
 } ) {
-	const { menuId } = useMenuOf( clientId );
+	const { menuId, attributes } = useMenuOf( clientId );
 	const isDefaultMode = useBlockEditingMode() === 'default';
 	if ( ! menuId || ! isDefaultMode ) {
 		return null;
@@ -228,9 +230,13 @@ function MenuPlaceEdit( {
 				>
 					<SwitchControl
 						label={ __( 'Move into the menu' ) }
-						description={ __(
-							'Where the menu is behind a button.'
-						) }
+						description={
+							attributes?.overlay
+								? __(
+										'Where the menu is behind a button. This menu has its own overlay, so you only see the block in it on the site, and not here.'
+									)
+								: __( 'Where the menu is behind a button.' )
+						}
 						checked={ !! metadata?.placeInMenu }
 						onCheckedChange={ change }
 					/>

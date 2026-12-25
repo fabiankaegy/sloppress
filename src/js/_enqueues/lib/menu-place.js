@@ -16,6 +16,7 @@
 	}
 
 	const nav = button.closest( '.wp-block-navigation' );
+	const container = nav.querySelector( '.wp-block-navigation__responsive-container' );
 	const place = document.createElement( 'div' );
 	place.className = 'wp-block-navigation__place';
 	( nav.querySelector( '.wp-block-navigation__overlay-container' ) || nav.querySelector( '.wp-block-navigation__responsive-container-content' ) ).append( place );
@@ -68,6 +69,14 @@
 	// Before the menu opens, so that it knows what can get the focus.
 	button.addEventListener( 'click', () => move( true ), true );
 
+	// A menu that is open stays open on a larger screen, and covers the header. So the blocks wait until it closes.
+	function moveHome() {
+		if ( ! isBehindButton() && ! container.classList.contains( 'is-menu-open' ) ) {
+			move( false );
+		}
+	}
+	new window.MutationObserver( moveHome ).observe( container, { attributeFilter: [ 'class' ] } );
+
 	window.addEventListener( 'resize', () => {
 		const isNow = isBehindButton();
 		if ( isNow === wasBehindButton ) {
@@ -76,7 +85,7 @@
 		wasBehindButton = isNow;
 		const focused = used;
 		if ( ! isNow ) {
-			move( false );
+			moveHome();
 		} else if ( focused ) {
 			// The block would be gone while someone uses it, such as the search.
 			button.click();

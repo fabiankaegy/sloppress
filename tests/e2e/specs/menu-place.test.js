@@ -18,12 +18,13 @@ const TABLET = { width: 700, height: 900 };
 const HEADER = `<!-- wp:group {"metadata":{"name":"Bar"},"layout":{"type":"flex","justifyContent":"space-between"}} --><div class="wp-block-group">
 <!-- wp:navigation {"menuButtonAt":"@tablet"} --><!-- wp:navigation-link {"label":"Bags","url":"#bags"} /--><!-- wp:navigation-link {"label":"Garden","url":"#garden"} /--><!-- /wp:navigation -->
 <!-- wp:search {"label":"Search","showLabel":false,"buttonPosition":"no-button","metadata":{"placeInMenu":true}} /-->
-<!-- wp:example/cart {"metadata":{"placeInMenu":true}} /-->
+<!-- wp:group {"metadata":{"name":"Around the cart"}} --><div class="wp-block-group"><!-- wp:example/cart {"metadata":{"placeInMenu":true}} /--></div><!-- /wp:group -->
 </div><!-- /wp:group -->`;
 
-async function useHeader( page, tabKey ) {
+async function useHeader( page, tabKey, direction ) {
 	await page.setViewportSize( DESKTOP );
 	await page.goto( '/' );
+	await expect( page.locator( 'html' ) ).toHaveCSS( 'direction', direction );
 	const header = page.locator( 'header' ).first();
 	const search = page.getByRole( 'searchbox' );
 	const cart = page.getByRole( 'button', { name: /^Cart/ } );
@@ -47,6 +48,22 @@ async function useHeader( page, tabKey ) {
 	await menu.getByRole( 'button', { name: 'Cart: 2' } ).click();
 	await expect( menu.getByRole( 'button', { name: 'Cart: 0' } ) ).toBeVisible();
 
+	// What is around the cart in the header does not get its clicks here. The README of the Navigation block says so.
+	await expect( page.locator( 'body' ) ).not.toHaveAttribute( 'data-around' );
+
+	// Everything starts at the same side, below each other, and inside of the window.
+	const boxes = await Promise.all(
+		[ menu.getByRole( 'link', { name: 'Garden' } ), search, cart ].map( ( locator ) =>
+			// The search has a border and space around its field.
+			locator.evaluate( ( element ) => {
+				const { left, right, top } = ( element.closest( '[data-in-menu]' ) || element ).getBoundingClientRect();
+				return { start: Math.round( document.documentElement.dir === 'rtl' ? window.innerWidth - right : left ), top, isInside: left >= 0 && right <= window.innerWidth };
+			} )
+		)
+	);
+	expect( boxes.every( ( { start, isInside } ) => isInside && start === boxes[ 0 ].start ) ).toBe( true );
+	expect( boxes[ 0 ].top < boxes[ 1 ].top && boxes[ 1 ].top < boxes[ 2 ].top ).toBe( true );
+
 	// The keys go through the links, the search, the cart, and back to the start.
 	await menu.getByRole( 'link', { name: 'Garden' } ).focus();
 	await page.keyboard.press( tabKey );
@@ -64,13 +81,24 @@ async function useHeader( page, tabKey ) {
 	await expect( search ).toBeVisible();
 	await expect( page.getByRole( 'button', { name: 'Cart: 0' } ) ).toBeVisible();
 	await page.getByRole( 'button', { name: 'Add' } ).click();
-	await expect( page.getByRole( 'button', { name: 'Cart: 1' } ) ).toBeVisible();
+	await page.getByRole( 'button', { name: 'Cart: 1' } ).click();
+	await expect( page.locator( 'body' ) ).toHaveAttribute( 'data-around', '1' );
 
 	// Whoever types in the search goes with it into the menu.
 	await search.fill( 'linen' );
 	await page.setViewportSize( PHONE );
 	await expect( menu.getByRole( 'searchbox' ) ).toBeFocused();
 	await expect( search ).toHaveValue( 'linen' );
+
+	// An open menu covers a larger screen too, so the search only goes back when it closes.
+	await page.setViewportSize( DESKTOP );
+	await expect( menu.getByRole( 'searchbox' ) ).toBeFocused();
+	// Not with Escape, which empties a search in some browsers.
+	await menu.getByRole( 'button', { name: 'Close menu' } ).click();
+	await expect( menu ).toBeHidden();
+	await expect( header.getByRole( 'searchbox' ) ).toBeVisible();
+	await expect( search ).toHaveValue( 'linen' );
+	await expect( page.locator( '.wp-block-navigation__place > *' ) ).toHaveCount( 0 );
 }
 
 test.describe( 'Blocks of the header in the menu', () => {
@@ -91,7 +119,16 @@ test.describe( 'Blocks of the header in the menu', () => {
 			const context = await browser.newContext( { baseURL } );
 			await context.addCookies( await page.context().cookies() );
 			// Safari only goes to links and buttons with the Option key.
-			await useHeader( await context.newPage(), name === 'webkit' ? 'Alt+Tab' : 'Tab' );
+			await useHeader( await context.newPage(), name === 'webkit' ? 'Alt+Tab' : 'Tab', 'ltr' );
+			await browser.close();
+		} );
+
+		test( `they are there from right to left too in ${ name }`, async ( { page, baseURL, muPlugin } ) => {
+			await addPagePlugin( page, muPlugin, 'rtl', "<?php $GLOBALS['text_direction'] = 'rtl';", { isForRequests: true } );
+			const browser = await type.launch();
+			const context = await browser.newContext( { baseURL } );
+			await context.addCookies( await page.context().cookies() );
+			await useHeader( await context.newPage(), name === 'webkit' ? 'Alt+Tab' : 'Tab', 'rtl' );
 			await browser.close();
 		} );
 	}
@@ -146,10 +183,21 @@ test.describe( 'Blocks of the header in the menu', () => {
 		await expect( search ).toHaveCount( 1 );
 		await editor.selectBlocks( inMenu );
 		await expect( isPlaced ).toBeChecked();
+		await expect( settings.getByText( 'This menu has its own overlay' ) ).toBeHidden();
 
 		await page.getByRole( 'button', { name: 'Document Overview' } ).click();
 		await expect( page.getByRole( 'treegrid', { name: 'Block navigation structure' } ).getByRole( 'link', { name: 'Search' } ) ).toHaveCount( 1 );
 		await editor.canvas.getByRole( 'button', { name: 'Close menu' } ).click();
 		await expect( editor.canvas.locator( '[data-type="core/search"]' ) ).toHaveCount( 1 );
+
+		// The canvas does not open an overlay of its own, so the panel says it.
+		await page.evaluate( () => {
+			const { getBlocksByName, getBlockAttributes } = window.wp.data.select( 'core/block-editor' );
+			const { updateBlockAttributes, selectBlock } = window.wp.data.dispatch( 'core/block-editor' );
+			const [ menu ] = getBlocksByName( 'core/navigation' );
+			updateBlockAttributes( menu, { ...getBlockAttributes( menu ), overlay: 'my-overlay' } );
+			selectBlock( getBlocksByName( 'core/search' )[ 0 ] );
+		} );
+		await expect( settings.getByText( 'This menu has its own overlay' ) ).toBeVisible();
 	} );
 } );

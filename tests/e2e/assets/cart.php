@@ -25,6 +25,22 @@ add_action(
 	}
 );
 
+// A container that is only around the cart gets its clicks in the header, but not in the menu.
+add_filter(
+	'render_block_core/group',
+	static function ( $html, $block ) {
+		if ( 'Around the cart' === ( $block['attrs']['metadata']['name'] ?? '' ) ) {
+			$processor = new WP_HTML_Tag_Processor( $html );
+			$processor->next_tag();
+			$processor->set_attribute( 'data-wp-on--click', 'actions.countAround' );
+			$html = $processor->get_updated_html();
+		}
+		return $html;
+	},
+	10,
+	2
+);
+
 // The header has the state, and not the cart itself.
 add_filter(
 	'render_block_core/group',
@@ -41,6 +57,7 @@ add_filter(
 					actions: {
 						add() { getContext().things++; },
 						empty() { getContext().things = 0; },
+						countAround() { document.body.dataset.around = Number( document.body.dataset.around || 0 ) + 1; },
 					},
 				} );',
 				array( 'type' => 'module' )
