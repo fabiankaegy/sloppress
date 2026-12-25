@@ -8,6 +8,7 @@ import useBlockVisibility from './use-block-visibility';
 import { useBlockElement } from '../block-list/use-block-props/use-block-refs';
 import { deviceTypeKey } from '../../store/private-keys';
 import { BLOCK_VISIBILITY_VIEWPORTS } from './constants';
+import { getBlockVisibilityViewportEntries } from './utils';
 import type { BlockVisibilityViewport } from './constants';
 import type {
 	BlockVisibility,
@@ -27,6 +28,11 @@ const DEFAULT_VISIBILITY_STATE: VisibilityState = {
 	hasParentHiddenEverywhere: false,
 	selectedDeviceType: BLOCK_VISIBILITY_VIEWPORTS.desktop.key,
 };
+
+const getViewportLabel = ( viewport: string, settings?: ViewportBreakpoints ) =>
+	getBlockVisibilityViewportEntries( settings ).find(
+		( [ name ] ) => name === viewport
+	)?.[ 1 ].label ?? viewport;
 
 export default function ViewportVisibilityInfo( {
 	clientId,
@@ -107,9 +113,10 @@ export default function ViewportVisibilityInfo( {
 		if ( currentBlockVisibility === false ) {
 			label = __( 'Hidden' );
 		} else {
-			const viewportLabel =
-				BLOCK_VISIBILITY_VIEWPORTS[ currentViewport ]?.label ||
-				currentViewport;
+			const viewportLabel = getViewportLabel(
+				currentViewport,
+				viewportSettings
+			);
 			label = sprintf(
 				/* translators: %s: viewport name (Desktop, Tablet, Mobile) */
 				__( 'Hidden on %s' ),
@@ -122,9 +129,10 @@ export default function ViewportVisibilityInfo( {
 	if ( hasParentHiddenEverywhere ) {
 		label = __( 'Parent hidden' );
 	} else if ( isBlockParentHiddenAtViewport ) {
-		const viewportLabel =
-			BLOCK_VISIBILITY_VIEWPORTS[ currentViewport ]?.label ||
-			currentViewport;
+		const viewportLabel = getViewportLabel(
+			currentViewport,
+			viewportSettings
+		);
 		label = sprintf(
 			/* translators: %s: viewport name (Desktop, Tablet, Mobile) */
 			__( 'Parent hidden on %s' ),

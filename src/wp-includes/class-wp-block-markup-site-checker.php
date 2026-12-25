@@ -390,6 +390,12 @@ final class WP_Block_Markup_Site_Checker {
 				continue;
 			}
 			if ( '' === $prefix && preg_match( '/^[:@]/', (string) $key ) && is_array( $value ) ) {
+				$sizes = array_keys( WP_Theme_JSON::get_viewport_media_queries( wp_get_global_settings( array( 'viewport' ) ) ) );
+				if ( str_starts_with( $key, '@' ) && ! in_array( $key, $sizes, true ) ) {
+					/* translators: %s: Name of a screen size, such as "@mobile". */
+					$this->add_problem( "{$path}.{$key}", 'unknown_value', sprintf( __( 'This site has no screen size with the name "%s".' ), $key ) . ' ' . __( 'It has:' ), $sizes );
+					continue;
+				}
 				// Styles for a state or screen size are never in the HTML.
 				$this->check_style( $value, $block_type, false, '', "{$path}.{$key}" );
 				continue;

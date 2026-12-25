@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-	getResponsiveMediaQueries,
 	getViewportBreakpoints,
 	getViewportBreakpointValueInPixels,
-	getViewportMediaQueries,
 } from '../utils/viewport';
+import {
+	getResponsiveMediaQueries,
+	getViewportMediaQueries,
+} from '../utils/viewport-sizes';
 
 describe( 'viewport utils', () => {
 	describe( 'getViewportBreakpointValueInPixels', () => {

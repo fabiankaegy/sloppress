@@ -264,9 +264,9 @@ final class WP_Abilities_Block_Catalog {
 				'output_schema'    => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
-					'required'             => array( 'tokens', 'layout' ),
+					'required'             => array( 'tokens', 'layout', 'screen_sizes' ),
 					'properties'           => array(
-						'tokens' => array(
+						'tokens'       => array(
 							'type'  => 'array',
 							'items' => array(
 								'type'                 => 'object',
@@ -291,7 +291,21 @@ final class WP_Abilities_Block_Catalog {
 								),
 							),
 						),
-						'layout' => array(
+						'screen_sizes' => array(
+							'type'        => 'array',
+							'description' => __( 'Styles without a screen size are for all of them. A block can have others for one size, under its name: `{"style":{"@mobile":{"spacing":{"padding":{"top":"var:preset|spacing|20"}}}}}`. To hide a block at a size, use the name without the `@`: `{"metadata":{"blockVisibility":{"viewport":{"mobile":false}}}}`.' ),
+							'items'       => array(
+								'type'                 => 'object',
+								'additionalProperties' => false,
+								'required'             => array( 'name', 'label', 'media_query' ),
+								'properties'           => array(
+									'name'        => array( 'type' => 'string' ),
+									'label'       => array( 'type' => 'string' ),
+									'media_query' => array( 'type' => 'string' ),
+								),
+							),
+						),
+						'layout'       => array(
 							'type'                 => 'object',
 							'additionalProperties' => false,
 							'properties'           => array(
@@ -663,10 +677,18 @@ final class WP_Abilities_Block_Catalog {
 			}
 		}
 
-		$settings = wp_get_global_settings();
+		$settings     = wp_get_global_settings();
+		$screen_sizes = array();
+		foreach ( WP_Viewport_Sizes::get_all( $settings['viewport'] ?? null ) as $name => $size ) {
+			if ( 'desktop' !== $name ) {
+				$screen_sizes[] = array( 'name' => "@{$name}" ) + $size;
+			}
+		}
+
 		return array(
-			'tokens' => $tokens,
-			'layout' => (object) array_filter(
+			'tokens'       => $tokens,
+			'screen_sizes' => $screen_sizes,
+			'layout'       => (object) array_filter(
 				array(
 					'content_size' => $settings['layout']['contentSize'] ?? null,
 					'wide_size'    => $settings['layout']['wideSize'] ?? null,

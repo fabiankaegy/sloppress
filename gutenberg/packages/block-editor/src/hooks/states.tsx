@@ -1,6 +1,6 @@
 import { useMemo } from '@wordpress/element';
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
-import { __, _x } from '@wordpress/i18n';
+import { _x } from '@wordpress/i18n';
 import StateControl from '../components/global-styles/state-control';
 import StateControlBadges from '../components/global-styles/state-control-badges';
 import { useSettings } from '../components/use-settings';
@@ -9,7 +9,11 @@ import { unlock } from '../lock-unlock';
 import type { StyleStateOption } from '../components/global-styles/types';
 import type { BlockStatesControlProps, BlockStateBadgesProps } from './types';
 
-const { getViewportBreakpoints } = unlock( globalStylesEnginePrivateApis );
+const { getViewportSizes } = unlock( globalStylesEnginePrivateApis ) as {
+	getViewportSizes: (
+		settings: unknown
+	) => { name: string; label: string }[];
+};
 
 export const PSEUDO_STATE_LABELS: Record< string, string > = {
 	':hover': _x( 'Hover', 'Name for the CSS pseudo-class selector' ),
@@ -21,28 +25,14 @@ export const PSEUDO_STATE_LABELS: Record< string, string > = {
 	':active': _x( 'Active', 'Name for the CSS pseudo-class selector' ),
 };
 
-export const RESPONSIVE_STATE_LABELS = {
-	'@tablet': __( 'Tablet' ),
-	'@mobile': __( 'Mobile' ),
-};
-
 // Viewport states are selected globally via the editor's device preview.
-function getDeviceStateOptions(
+const getDeviceStateOptions = (
 	viewportSettings: unknown
-): StyleStateOption[] {
-	const breakpoints = getViewportBreakpoints( viewportSettings );
-
-	return Object.entries( RESPONSIVE_STATE_LABELS )
-		.filter(
-			( [ value ] ) =>
-				( value !== '@tablet' || breakpoints.tablet !== undefined ) &&
-				( value !== '@mobile' || breakpoints.mobile !== undefined )
-		)
-		.map( ( [ value, label ] ) => ( {
-			value,
-			label,
-		} ) );
-}
+): StyleStateOption[] =>
+	getViewportSizes( viewportSettings )
+		.filter( ( { name } ) => name !== 'desktop' )
+		.map( ( { name, label } ) => ( { value: `@${ name }`, label } ) )
+		.reverse();
 
 // Keep in sync with WP_Theme_JSON_Gutenberg::VALID_BLOCK_PSEUDO_SELECTORS
 // and packages/global-styles-engine/src/core/render.tsx.

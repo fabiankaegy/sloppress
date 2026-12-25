@@ -4,7 +4,7 @@ import { store as blockEditorStore } from '@wordpress/block-editor';
 import { Icon, Stack } from '@wordpress/ui';
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
-import { DEVICE_TYPE_METADATA } from '../../utils/device-type';
+import { getDevice } from '../../utils/device-type';
 
 /** Reports the width-constrained viewport and responsive editing state in the footer. */
 export default function ViewportStatus() {
@@ -12,23 +12,20 @@ export default function ViewportStatus() {
 		deviceType,
 		canvasWidth,
 		canvasHeight,
-		physicalCanvasWidth,
 		isResponsiveEditing,
+		viewportSettings,
 	} = useSelect( ( select ) => {
-		const {
-			getDeviceType,
-			getCanvasWidth,
-			getCanvasHeight,
-			getPhysicalCanvasWidth,
-		} = unlock( select( editorStore ) );
+		const { getDeviceType, getCanvasWidth, getCanvasHeight } = unlock(
+			select( editorStore )
+		);
+		const { isResponsiveEditing: _isResponsiveEditing, getSettings } =
+			unlock( select( blockEditorStore ) );
 		return {
 			deviceType: getDeviceType(),
 			canvasWidth: getCanvasWidth(),
 			canvasHeight: getCanvasHeight(),
-			physicalCanvasWidth: getPhysicalCanvasWidth(),
-			isResponsiveEditing: unlock(
-				select( blockEditorStore )
-			).isResponsiveEditing(),
+			isResponsiveEditing: _isResponsiveEditing(),
+			viewportSettings: getSettings().__experimentalFeatures?.viewport,
 		};
 	}, [] );
 
@@ -36,28 +33,20 @@ export default function ViewportStatus() {
 		return null;
 	}
 
-	const { label, icon } =
-		DEVICE_TYPE_METADATA[ deviceType as keyof typeof DEVICE_TYPE_METADATA ];
-	// Allow a pixel of rounding difference between layout and the requested size.
-	const isConstrained =
-		physicalCanvasWidth !== undefined &&
-		physicalCanvasWidth < canvasWidth - 1;
-	let dimensions;
-	if ( ! isConstrained ) {
-		dimensions =
-			typeof canvasHeight === 'number'
-				? sprintf(
-						// translators: 1: Canvas width in pixels. 2: Canvas height in pixels.
-						__( '%1$d × %2$d' ),
-						Math.round( canvasWidth ),
-						Math.round( canvasHeight )
-					)
-				: sprintf(
-						// translators: %d: Canvas width in pixels. "auto" means the height is unconstrained.
-						__( '%d × auto' ),
-						Math.round( canvasWidth )
-					);
-	}
+	const { label, icon } = getDevice( deviceType, viewportSettings );
+	const dimensions =
+		typeof canvasHeight === 'number'
+			? sprintf(
+					// translators: 1: Canvas width in pixels. 2: Canvas height in pixels.
+					__( '%1$d × %2$d' ),
+					Math.round( canvasWidth ),
+					Math.round( canvasHeight )
+				)
+			: sprintf(
+					// translators: %d: Canvas width in pixels. "auto" means the height is unconstrained.
+					__( '%d × auto' ),
+					Math.round( canvasWidth )
+				);
 
 	return (
 		<Stack
@@ -78,14 +67,12 @@ export default function ViewportStatus() {
 				className="editor-viewport-status__device"
 			>
 				<Icon icon={ icon } size={ 16 } />
-				{ dimensions
-					? sprintf(
-							// translators: 1: Viewport type, e.g. "Tablet". 2: Canvas dimensions, e.g. "800 × 400".
-							__( '%1$s (%2$s)' ),
-							label,
-							dimensions
-						)
-					: label }
+				{ sprintf(
+					// translators: 1: Viewport type, e.g. "Tablet". 2: Canvas dimensions, e.g. "800 × 400".
+					__( '%1$s (%2$s)' ),
+					label,
+					dimensions
+				) }
 			</Stack>
 		</Stack>
 	);

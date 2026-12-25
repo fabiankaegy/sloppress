@@ -6,7 +6,14 @@ const DEFAULT_VIEWPORT_BREAKPOINTS = {
 };
 
 type ViewportBreakpoint = keyof typeof DEFAULT_VIEWPORT_BREAKPOINTS;
-type ViewportSettings = Partial< Record< ViewportBreakpoint, string > >;
+
+/** A size of `mobile` or `tablet`, or one that the theme adds. */
+export type ViewportSizeSettings =
+	string | { label?: string; max?: string; min?: string };
+export type ViewportSettings = Record<
+	string,
+	ViewportSizeSettings | undefined
+>;
 type ViewportBreakpoints = Partial< Record< ViewportBreakpoint, string > >;
 
 // Matches positive CSS length values supported for viewport breakpoints, and
@@ -17,10 +24,10 @@ const DEFAULT_FONT_SIZE = 16;
 function isViewportSettings(
 	configOrSettings: GlobalStylesConfig | ViewportSettings
 ): configOrSettings is ViewportSettings {
-	return 'mobile' in configOrSettings || 'tablet' in configOrSettings;
+	return ! ( 'settings' in configOrSettings || 'styles' in configOrSettings );
 }
 
-function getViewportSettings(
+export function getViewportSettings(
 	configOrSettings?: GlobalStylesConfig | ViewportSettings
 ): ViewportSettings {
 	if ( ! configOrSettings || typeof configOrSettings !== 'object' ) {
@@ -99,7 +106,9 @@ export function getViewportBreakpoints(
 	Object.keys( DEFAULT_VIEWPORT_BREAKPOINTS ).forEach( ( breakpoint ) => {
 		const key = breakpoint as ViewportBreakpoint;
 		const value = viewportSettings[ key ];
-		const px = getViewportBreakpointValueInPixels( value );
+		const px = isValidViewportSize( value )
+			? getViewportBreakpointValueInPixels( value )
+			: undefined;
 		if ( px !== undefined && isValidViewportSize( value ) ) {
 			breakpoints[ key ] = value.trim();
 			breakpointValuesInPixels[ key ] = px;
@@ -124,42 +133,4 @@ export function getViewportBreakpoints(
 	}
 
 	return { mobile, tablet };
-}
-
-/**
- * Returns responsive media query aliases for the configured viewport
- * breakpoints.
- *
- * @param configOrSettings Global styles config or viewport settings.
- * @return Responsive media queries keyed by alias.
- */
-export function getResponsiveMediaQueries(
-	configOrSettings?: GlobalStylesConfig | ViewportSettings
-): Record< string, string > {
-	const breakpoints = getViewportBreakpoints( configOrSettings );
-	const mediaQueries: Record< string, string > = {};
-
-	if ( breakpoints.mobile ) {
-		mediaQueries[ '@mobile' ] = `@media (width <= ${ breakpoints.mobile })`;
-	}
-
-	if ( breakpoints.tablet ) {
-		mediaQueries[ '@tablet' ] = breakpoints.mobile
-			? `@media (${ breakpoints.mobile } < width <= ${ breakpoints.tablet })`
-			: `@media (width <= ${ breakpoints.tablet })`;
-	}
-
-	return mediaQueries;
-}
-
-/**
- * Returns responsive media query aliases for viewport settings.
- *
- * @param viewportSettings Viewport settings.
- * @return Responsive media queries keyed by alias.
- */
-export function getViewportMediaQueries(
-	viewportSettings?: ViewportSettings
-): Record< string, string > {
-	return getResponsiveMediaQueries( viewportSettings );
 }

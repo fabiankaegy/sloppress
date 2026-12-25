@@ -2,14 +2,13 @@ import type { ComponentProps } from 'react';
 import clsx from 'clsx';
 import { useViewportMatch } from '@wordpress/compose';
 import { Button as WCButton } from '@wordpress/components';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { useSelect, useDispatch } from '@wordpress/data';
 import { useEffect, useRef } from '@wordpress/element';
 import { store as coreStore } from '@wordpress/core-data';
 import { store as preferencesStore } from '@wordpress/preferences';
 import { ActionItem, store as interfaceStore } from '@wordpress/interface';
 import { store as blockEditorStore } from '@wordpress/block-editor';
-import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
 import {
 	// eslint-disable-next-line @wordpress/use-recommended-components
 	Menu,
@@ -20,13 +19,8 @@ import MoreMenuItem from '../more-menu/more-menu-item';
 import { toMenuItems } from '../more-menu/more-menu-submenu';
 import { PostPreviewMenuItem } from '../post-preview-button';
 import { sidebars } from '../sidebar/constants';
-import {
-	DEVICE_TYPE_METADATA,
-	VIEWPORT_STATE_BY_DEVICE_TYPE,
-} from '../../utils/device-type';
+import { getDevice, getDevices } from '../../utils/device-type';
 import { unlock } from '../../lock-unlock';
-
-const { getViewportBreakpoints } = unlock( globalStylesEnginePrivateApis );
 
 interface PreviewDropdownProps {
 	forceIsAutosaveable?: boolean;
@@ -49,8 +43,7 @@ function PreviewMenu( {
 	const {
 		deviceType,
 		homeUrl,
-		hasMobileViewport,
-		hasTabletViewport,
+		viewportSettings,
 		isTemplate,
 		isViewable,
 		showIconLabels,
@@ -77,17 +70,13 @@ function PreviewMenu( {
 		const { getEntityRecord, getPostType } = select( coreStore );
 		const { get } = select( preferencesStore );
 		const _currentPostType = getCurrentPostType();
-		const viewportBreakpoints = getViewportBreakpoints(
-			getSettings().__experimentalFeatures?.viewport
-		);
 		return {
 			deviceType: getDeviceType() as DeviceType,
 			homeUrl: (
 				getEntityRecord( 'root', '__unstableBase' ) as
 					{ home?: string } | undefined
 			 )?.home,
-			hasMobileViewport: viewportBreakpoints.mobile !== undefined,
-			hasTabletViewport: viewportBreakpoints.tablet !== undefined,
+			viewportSettings: getSettings().__experimentalFeatures?.viewport,
 			isTemplate: _currentPostType === 'wp_template',
 			isViewable: getPostType( _currentPostType! )?.viewable ?? false,
 			showIconLabels: get( 'core', 'showIconLabels' ),
@@ -120,7 +109,7 @@ function PreviewMenu( {
 		setResponsiveEditing( newIsResponsiveEditing );
 		setStyleStateViewport(
 			newIsResponsiveEditing
-				? ( VIEWPORT_STATE_BY_DEVICE_TYPE[ deviceType ] ?? 'default' )
+				? getDevice( deviceType, viewportSettings ).viewportState
 				: 'default'
 		);
 		// Only auto-open the block inspector when enabling responsive styles
@@ -134,42 +123,40 @@ function PreviewMenu( {
 		}
 	};
 
-	/**
-	 * The choices for the device type.
-	 * Duplicated in block-editor block-visibility constants, and in the edit-site
-	 * and boot `viewport` modules. Update all four when adding new viewport types.
-	 */
-	const choices = [
-		{
-			value: 'Desktop',
-			label: DEVICE_TYPE_METADATA.Desktop.label,
+	const previews: Record< string, string > = {
+		Desktop: __( 'Preview desktop viewport.' ),
+		Tablet: __( 'Preview tablet viewport.' ),
+		Mobile: __( 'Preview mobile viewport.' ),
+	};
+	const styles: Record< string, string > = {
+		Desktop: __( 'Style all viewports.' ),
+		Tablet: __( 'Style tablet only.' ),
+		Mobile: __( 'Style mobile only.' ),
+	};
+	const { max: desktopMax = Infinity } = getDevice(
+		'Desktop',
+		viewportSettings
+	);
+	const choices = getDevices( viewportSettings ).map(
+		( { type, label, min, max } ) => ( {
+			value: type,
+			label,
 			info: isResponsiveEditing
-				? __( 'Style all viewports.' )
-				: __( 'Preview desktop viewport.' ),
-		},
-		...( hasTabletViewport
-			? [
-					{
-						value: 'Tablet',
-						label: DEVICE_TYPE_METADATA.Tablet.label,
-						info: isResponsiveEditing
-							? __( 'Style tablet only.' )
-							: __( 'Preview tablet viewport.' ),
-					},
-				]
-			: [] ),
-		...( hasMobileViewport
-			? [
-					{
-						value: 'Mobile',
-						label: DEVICE_TYPE_METADATA.Mobile.label,
-						info: isResponsiveEditing
-							? __( 'Style mobile only.' )
-							: __( 'Preview mobile viewport.' ),
-					},
-				]
-			: [] ),
-	];
+				? ( styles[ type ] ?? __( 'Style this size only.' ) )
+				: ( previews[ type ] ??
+					( min && min >= desktopMax
+						? sprintf(
+								/* translators: %d: Width of a screen in pixels. */
+								__( 'From %dpx.' ),
+								min
+							)
+						: sprintf(
+								/* translators: %d: Width of a screen in pixels. */
+								__( 'Up to %dpx.' ),
+								max!
+							) ) ),
+		} )
+	);
 
 	return (
 		<Menu.Root modal={ false } actionsRef={ menuActionsRef }>
@@ -182,7 +169,7 @@ function PreviewMenu( {
 								isResponsiveEditing && deviceType !== 'Desktop',
 						} ) }
 						size="compact"
-						icon={ DEVICE_TYPE_METADATA[ deviceType ].icon }
+						icon={ getDevice( deviceType, viewportSettings ).icon }
 						label={ __( 'View' ) }
 						showTooltip={ ! showIconLabels }
 						accessibleWhenDisabled={ disabled }

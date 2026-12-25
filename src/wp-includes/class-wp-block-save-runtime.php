@@ -819,6 +819,10 @@ abstract class WP_Block_Save_Runtime {
 		return array_map( null, self::object_keys( $value ), self::object_values( $value ) );
 	}
 
+	protected static function get_responsive_media_queries( $settings = null ) {
+		return WP_Theme_JSON::get_viewport_media_queries( $settings );
+	}
+
 	protected static function object_from_entries( $entries ) {
 		return array_column( $entries, 1, 0 );
 	}

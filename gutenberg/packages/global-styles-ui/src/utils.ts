@@ -9,7 +9,7 @@ import type {
 import { __ } from '@wordpress/i18n';
 import { unlock } from './lock-unlock';
 
-const { getBlockCustomStates, getViewportBreakpoints, resolveStyle } = unlock(
+const { getBlockCustomStates, getViewportSizes, resolveStyle } = unlock(
 	globalStylesEnginePrivateApis
 );
 
@@ -66,15 +66,6 @@ export const VALID_BLOCK_STATES: Record< string, StateDefinition[] > = {
 };
 
 /**
- * Responsive breakpoint states available for all blocks.
- * These map to CSS media queries wrapping the block's styles.
- */
-export const RESPONSIVE_STATES: StateDefinition[] = [
-	{ value: '@tablet', label: __( 'Tablet' ) },
-	{ value: '@mobile', label: __( 'Mobile' ) },
-];
-
-/**
  * Get the valid pseudo states for a given block or element.
  *
  * @param name The block name (e.g., 'core/button') or element name (e.g., 'button')
@@ -118,13 +109,13 @@ export function getValidCustomStates( name: string ): StateDefinition[] {
 export function getValidViewportStates(
 	viewportSettings?: GlobalStylesSettings[ 'viewport' ]
 ): StateDefinition[] {
-	const breakpoints = getViewportBreakpoints( viewportSettings );
-
-	return RESPONSIVE_STATES.filter(
-		( state ) =>
-			( state.value !== '@tablet' || breakpoints.tablet !== undefined ) &&
-			( state.value !== '@mobile' || breakpoints.mobile !== undefined )
-	);
+	return getViewportSizes( viewportSettings )
+		.filter( ( { name }: { name: string } ) => name !== 'desktop' )
+		.map( ( { name, label }: { name: string; label: string } ) => ( {
+			value: `@${ name }`,
+			label,
+		} ) )
+		.reverse();
 }
 
 /**

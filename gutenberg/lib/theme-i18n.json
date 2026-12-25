@@ -43,6 +43,11 @@
 				}
 			]
 		},
+		"viewport": {
+			"*": {
+				"label": "Screen size label"
+			}
+		},
 		"dimensions": {
 			"aspectRatios": [
 				{

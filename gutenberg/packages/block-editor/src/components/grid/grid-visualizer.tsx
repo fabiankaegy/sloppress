@@ -54,6 +54,22 @@ import type {
 	ManualGridVisualizerProps,
 } from './types';
 
+/**
+ * The canvas can be smaller than the screen that it shows. The tracks have the sizes of the
+ * screen, so they need the same scale.
+ *
+ * @param element An element on the canvas.
+ * @return The scale, or undefined when there is none.
+ */
+function getFrameScale( element: Element ) {
+	const frame = element.ownerDocument.defaultView?.frameElement as
+		HTMLElement | null | undefined;
+	const scale = frame?.offsetWidth
+		? frame.getBoundingClientRect().width / frame.offsetWidth
+		: 1;
+	return Math.abs( scale - 1 ) > 0.01 ? scale : undefined;
+}
+
 export function GridVisualizer( {
 	clientId,
 	contentRef,
@@ -180,7 +196,10 @@ const GridVisualizerGrid = forwardRef(
 				<div
 					ref={ ref }
 					className="block-editor-grid-visualizer__grid"
-					style={ gridInfo.style }
+					style={ {
+						...gridInfo.style,
+						zoom: getFrameScale( gridElement ),
+					} }
 				>
 					{ isManualGrid ? (
 						<ManualGridVisualizer

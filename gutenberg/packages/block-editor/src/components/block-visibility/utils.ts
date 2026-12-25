@@ -1,9 +1,7 @@
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
 import { __, sprintf } from '@wordpress/i18n';
-import {
-	BLOCK_VISIBILITY_VIEWPORT_ENTRIES,
-	BLOCK_VISIBILITY_VIEWPORTS,
-} from './constants';
+import { desktop, tablet } from '@wordpress/icons';
+import { BLOCK_VISIBILITY_VIEWPORTS } from './constants';
 import { unlock } from '../../lock-unlock';
 import type { BlockVisibilityViewport } from './constants';
 import type {
@@ -14,25 +12,36 @@ import type { BlockWithVisibility } from './types';
 
 type ViewportVisibility = Exclude< BlockVisibility, boolean >;
 
-const { getViewportBreakpoints } = unlock< {
-	getViewportBreakpoints: (
+const { getViewportSizes } = unlock< {
+	getViewportSizes: (
 		viewportSettings?: ViewportBreakpoints
-	) => ViewportBreakpoints;
+	) => { name: string; label: string; max?: number }[];
 } >( globalStylesEnginePrivateApis );
 
+/**
+ * Returns the screen sizes at which a block can be hidden, from large to small.
+ *
+ * @param viewportSettings Viewport settings.
+ * @return Entries of the name of a size, and how to show it.
+ */
 export function getBlockVisibilityViewportEntries(
 	viewportSettings?: ViewportBreakpoints
 ) {
-	const breakpoints = getViewportBreakpoints( viewportSettings );
-
-	// Desktop has no breakpoint, so only filter mobile/tablet by configured viewport support.
-	return BLOCK_VISIBILITY_VIEWPORT_ENTRIES.filter(
-		( [ viewport ] ) =>
-			( viewport !== BLOCK_VISIBILITY_VIEWPORTS.tablet.key ||
-				breakpoints.tablet !== undefined ) &&
-			( viewport !== BLOCK_VISIBILITY_VIEWPORTS.mobile.key ||
-				breakpoints.mobile !== undefined )
-	);
+	return getViewportSizes( viewportSettings )
+		.map(
+			( { name, label, max } ) =>
+				[
+					name,
+					BLOCK_VISIBILITY_VIEWPORTS[
+						name as keyof typeof BLOCK_VISIBILITY_VIEWPORTS
+					] ?? {
+						label,
+						icon: max === undefined ? desktop : tablet,
+						key: name,
+					},
+				] as const
+		)
+		.reverse();
 }
 
 /**
@@ -71,17 +80,7 @@ function isBlockHiddenForViewport(
 		return false;
 	}
 
-	// Check if the viewport is valid.
-	if (
-		! BLOCK_VISIBILITY_VIEWPORT_ENTRIES.some(
-			( [ , { key } ] ) => key === viewport
-		)
-	) {
-		return false;
-	}
-
 	// Check if the specific viewport is hidden.
-	// Checked to be one of the viewports above.
 	return viewportConfig[ viewport as BlockVisibilityViewport ] === false;
 }
 

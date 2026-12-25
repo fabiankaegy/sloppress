@@ -45,7 +45,6 @@ import {
 	isDecorativeMedia,
 	isPatternRoot,
 } from './content-areas';
-import { BLOCK_VISIBILITY_VIEWPORTS } from '../components/block-visibility/constants';
 import type { BlockVisibility } from '../components/block-visibility/use-block-visibility';
 import type { BlockVisibilityViewport } from '../components/block-visibility/constants';
 import type {
@@ -56,7 +55,9 @@ import type {
 } from './types';
 
 const { isContentBlock, editableRootKey } = unlock( blocksPrivateApis );
-const { getViewportBreakpoints } = unlock( globalStylesEnginePrivateApis );
+const { getViewportSizes } = unlock( globalStylesEnginePrivateApis ) as {
+	getViewportSizes: ( settings: unknown ) => { name: string }[];
+};
 
 export { getBlockSettings } from './get-block-settings';
 export {
@@ -109,15 +110,9 @@ export function canEditBlocksVisibility( state: State, clientIds: string[] ) {
 }
 
 function isViewportAvailable( state: State, viewport: string ) {
-	if ( viewport === BLOCK_VISIBILITY_VIEWPORTS.desktop.key ) {
-		return true;
-	}
-
-	return (
-		getViewportBreakpoints(
-			getSettings( state )?.__experimentalFeatures?.viewport
-		)[ viewport ] !== undefined
-	);
+	return getViewportSizes(
+		getSettings( state )?.__experimentalFeatures?.viewport
+	).some( ( { name } ) => name === viewport );
 }
 
 /**
@@ -1191,10 +1186,9 @@ export const isBlockHiddenAnywhere = ( state: State, clientId: string ) => {
 		blockVisibility?.viewport !== null
 	) {
 		// Check if the block is hidden at any viewport.
-		return Object.values( BLOCK_VISIBILITY_VIEWPORTS ).some(
-			( viewport ) =>
-				isViewportAvailable( state, viewport.key ) &&
-				blockVisibility?.viewport?.[ viewport.key ] === false
+		return Object.entries( blockVisibility.viewport ).some(
+			( [ viewport, isVisible ] ) =>
+				isVisible === false && isViewportAvailable( state, viewport )
 		);
 	}
 	return false;

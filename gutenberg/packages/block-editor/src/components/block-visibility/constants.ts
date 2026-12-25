@@ -3,9 +3,10 @@ import { __ } from '@wordpress/i18n';
 import { desktop, tablet, mobile } from '@wordpress/icons';
 
 /**
- * The viewports for which block visibility can be controlled.
+ * The viewports for which block visibility can be controlled: `desktop`, `tablet`, `mobile`,
+ * and the screen sizes that the theme adds.
  */
-export type BlockVisibilityViewport = 'desktop' | 'tablet' | 'mobile';
+export type BlockVisibilityViewport = string;
 
 /**
  * The choices for the block visibility.
@@ -34,10 +35,6 @@ export const BLOCK_VISIBILITY_VIEWPORTS = {
 		key: 'mobile',
 	},
 } satisfies Record<
-	BlockVisibilityViewport,
+	string,
 	{ label: string; icon: ReactElement; key: BlockVisibilityViewport }
 >;
-
-export const BLOCK_VISIBILITY_VIEWPORT_ENTRIES = Object.entries(
-	BLOCK_VISIBILITY_VIEWPORTS
-);

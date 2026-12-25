@@ -1,14 +1,15 @@
-import { useMediaQuery } from '@wordpress/compose';
+import { useCallback, useMemo, useSyncExternalStore } from '@wordpress/element';
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
 import type { BlockVisibilityViewport } from './constants';
 import { unlock } from '../../lock-unlock';
 
 /**
- * Viewport breakpoints keyed by viewport. Desktop has no breakpoint: it
- * applies above the largest configured one.
+ * The setting `viewport` of the theme: a width for `mobile` and `tablet`, and the
+ * sizes that the theme adds. Desktop is what is left.
  */
-export type ViewportBreakpoints = Partial<
-	Record< 'mobile' | 'tablet', string >
+export type ViewportBreakpoints = Record<
+	string,
+	string | { label?: string; max?: string; min?: string } | undefined
 >;
 
 /**
@@ -26,10 +27,10 @@ export type BlockVisibility =
 			states?: Record< string, Record< string, boolean > >;
 	  };
 
-const { getViewportBreakpoints } = unlock< {
-	getViewportBreakpoints: (
+const { getViewportSizes } = unlock< {
+	getViewportSizes: (
 		viewportSettings?: ViewportBreakpoints
-	) => ViewportBreakpoints;
+	) => { name: string; label: string; query: string }[];
 } >( globalStylesEnginePrivateApis );
 
 type UseBlockVisibilityOptions = {
@@ -56,34 +57,42 @@ export function useCurrentViewport( {
 	UseBlockVisibilityOptions,
 	'blockVisibility'
 > = {} ): BlockVisibilityViewport {
-	const viewportBreakpoints = getViewportBreakpoints( viewportSettings );
-	const mobileMediaQuery = viewportBreakpoints.mobile
-		? `(width <= ${ viewportBreakpoints.mobile })`
-		: undefined;
-	const isMobileViewport = useMediaQuery( mobileMediaQuery, view );
-	let tabletMediaQuery;
-	if ( viewportBreakpoints.tablet ) {
-		tabletMediaQuery = viewportBreakpoints.mobile
-			? `(${ viewportBreakpoints.mobile } < width <= ${ viewportBreakpoints.tablet })`
-			: `(width <= ${ viewportBreakpoints.tablet })`;
-	}
-	const isTabletViewport = useMediaQuery( tabletMediaQuery, view );
+	const sizes = useMemo(
+		() => getViewportSizes( viewportSettings ),
+		[ viewportSettings ]
+	);
+	const queries = useMemo(
+		() =>
+			view?.matchMedia
+				? sizes.map( ( { name, query } ) => ( {
+						name,
+						list: view.matchMedia( query ),
+					} ) )
+				: [],
+		[ sizes, view ]
+	);
+	const current = useSyncExternalStore(
+		useCallback(
+			( onChange ) => {
+				queries.forEach( ( { list } ) =>
+					list?.addEventListener?.( 'change', onChange )
+				);
+				return () =>
+					queries.forEach( ( { list } ) =>
+						list?.removeEventListener?.( 'change', onChange )
+					);
+			},
+			[ queries ]
+		),
+		() => queries.find( ( { list } ) => list?.matches )?.name ?? 'desktop',
+		() => 'desktop'
+	);
 
-	/*
-	 * Priority:
-	 * 1. Device type override (Mobile/Tablet) - uses device type to determine viewport
-	 * 2. Actual window size (Desktop mode) - uses viewport detection
-	 */
-	if ( deviceType === 'mobile' && viewportBreakpoints.mobile ) {
-		return 'mobile';
-	} else if ( deviceType === 'tablet' && viewportBreakpoints.tablet ) {
-		return 'tablet';
-	} else if ( isMobileViewport ) {
-		return 'mobile';
-	} else if ( isTabletViewport && viewportBreakpoints.tablet ) {
-		return 'tablet';
-	}
-	return 'desktop';
+	// The size that someone chose for the preview comes before the one of the window.
+	return deviceType !== 'desktop' &&
+		sizes.some( ( { name } ) => name === deviceType )
+		? deviceType
+		: current;
 }
 
 /**

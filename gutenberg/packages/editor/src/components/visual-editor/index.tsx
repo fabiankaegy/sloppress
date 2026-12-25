@@ -157,6 +157,7 @@ function VisualEditor( {
 		styles,
 		hasCanvasWidth,
 		canvasWidth,
+		physicalCanvasWidth,
 		areNotesMinimized,
 	} = useSelect( ( select ) => {
 		const {
@@ -167,6 +168,7 @@ function VisualEditor( {
 			getRenderingMode,
 			getDeviceType,
 			getCanvasWidth,
+			getPhysicalCanvasWidth,
 		} = unlock( select( editorStore ) );
 		const { getPostType, getEditedEntityRecord } = select( coreStore );
 		const postTypeSlug = getCurrentPostType();
@@ -211,6 +213,7 @@ function VisualEditor( {
 			styles: editorSettings.styles,
 			hasCanvasWidth: _canvasWidth !== undefined,
 			canvasWidth: _canvasWidth,
+			physicalCanvasWidth: getPhysicalCanvasWidth(),
 			areNotesMinimized:
 				select( preferencesStore ).get( 'core', 'notesDisplayMode' ) ===
 				'minimized',
@@ -499,6 +502,25 @@ function VisualEditor( {
 		canvasMarginCSS,
 	] );
 
+	// A screen that is wider than the space for it is shown smaller, so that the
+	// styles for its size apply.
+	const canvasScaleStyle = useMemo( () => {
+		if (
+			! canvasWidth ||
+			! physicalCanvasWidth ||
+			physicalCanvasWidth >= canvasWidth - 1
+		) {
+			return undefined;
+		}
+		const scale = physicalCanvasWidth / canvasWidth;
+		return {
+			width: `${ canvasWidth }px`,
+			height: `${ 100 / scale }%`,
+			transform: `scale(${ scale })`,
+			transformOrigin: '0 0',
+		};
+	}, [ canvasWidth, physicalCanvasWidth ] );
+
 	const typewriterRef = useTypewriter();
 	contentRef = useMergeRefs( [
 		localRef,
@@ -551,7 +573,7 @@ function VisualEditor( {
 					height="100%"
 					iframeProps={ {
 						...iframeProps,
-						style: iframeProps?.style,
+						style: { ...iframeProps?.style, ...canvasScaleStyle },
 					} }
 				>
 					{ themeSupportsLayout &&

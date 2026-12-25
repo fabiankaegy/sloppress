@@ -783,6 +783,7 @@ class WP_Theme_JSON {
 	 * When `$options['include_desktop']` is truthy, `@desktop` is included.
 	 *
 	 * @since 7.1.0
+	 * @since 7.3.0 Includes the sizes that a theme adds, see `WP_Viewport_Sizes`.
 	 *
 	 * @param mixed $viewport_settings Viewport settings from theme.json.
 	 * @param array $options           {
@@ -792,43 +793,16 @@ class WP_Theme_JSON {
 	 * }
 	 * @return array<string, string> Responsive media queries, keyed by style-state name.
 	 *
-	 * @phpstan-return array{
-	 *     '@mobile'?: non-falsy-string,
-	 *     '@tablet'?: non-falsy-string,
-	 *     '@desktop'?: non-falsy-string,
-	 * }
+	 * @phpstan-return array<non-falsy-string, non-falsy-string>
 	 */
 	public static function get_viewport_media_queries( $viewport_settings = null, $options = array() ) {
-		$breakpoints = WP_Theme_JSON_Sanitizer::sanitize_viewport_settings( $viewport_settings );
-
-		$responsive_media_queries = array();
-
-		if ( isset( $breakpoints['mobile'] ) ) {
-			$responsive_media_queries['@mobile'] = "@media (width <= {$breakpoints['mobile']})";
-		}
-
-		if ( isset( $breakpoints['tablet'] ) ) {
-			$responsive_media_queries['@tablet'] = isset( $breakpoints['mobile'] )
-				? sprintf(
-					'@media (%s < width <= %s)',
-					$breakpoints['mobile'],
-					$breakpoints['tablet']
-				)
-				: "@media (width <= {$breakpoints['tablet']})";
-		}
-
-		if ( ! empty( $options['include_desktop'] ) ) {
-			if ( isset( $breakpoints['tablet'] ) ) {
-				$desktop_breakpoint = $breakpoints['tablet'];
-			} else {
-				$desktop_breakpoint = $breakpoints['mobile'];
+		$media_queries = array();
+		foreach ( WP_Viewport_Sizes::get_all( $viewport_settings ) as $name => $size ) {
+			if ( 'desktop' !== $name || ! empty( $options['include_desktop'] ) ) {
+				$media_queries[ "@{$name}" ] = $size['media_query'];
 			}
-
-			$responsive_media_queries['@desktop'] =
-				"@media (width > {$desktop_breakpoint})";
 		}
-
-		return $responsive_media_queries;
+		return $media_queries;
 	}
 
 	/**

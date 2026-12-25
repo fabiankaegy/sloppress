@@ -977,6 +977,33 @@
 							"pattern": "^(?:\\d+|\\d*\\.\\d+)(?:px|em|rem)$"
 						}
 					},
+					"patternProperties": {
+						"^(?!(mobile|tablet|desktop|default)$)[a-z][a-z0-9-]*$": {
+							"description": "A screen size with a name of its own. Styles can use it with an `@`, such as `@wide`. Each width belongs to one size only: with `max`, it starts where the next smaller size ends, and with `min`, it ends where the next larger size starts. A `min` has to be larger than every `max`.",
+							"type": "object",
+							"properties": {
+								"label": {
+									"description": "Name for people, in the editor.",
+									"type": "string"
+								},
+								"max": {
+									"description": "Largest width of the screen.",
+									"type": "string",
+									"pattern": "^(?:\\d+|\\d*\\.\\d+)(?:px|em|rem)$"
+								},
+								"min": {
+									"description": "Smallest width of the screen, for sizes that are larger than a desktop.",
+									"type": "string",
+									"pattern": "^(?:\\d+|\\d*\\.\\d+)(?:px|em|rem)$"
+								}
+							},
+							"oneOf": [
+								{ "required": [ "max" ] },
+								{ "required": [ "min" ] }
+							],
+							"additionalProperties": false
+						}
+					},
 					"additionalProperties": false
 				}
 			}
@@ -2286,26 +2313,21 @@
 		"stylesBlocksResponsiveSelectorsProperties": {
 			"description": "Responsive block states keyed by breakpoint name. Each breakpoint supports the same style properties as the default block state, plus per-element styles.",
 			"type": "object",
-			"properties": {
-				"@mobile": {
-					"$ref": "#/definitions/stylesBlocksResponsiveStatePropertiesComplete"
-				},
-				"@tablet": {
+			"patternProperties": {
+				"^@[a-z][a-z0-9-]*$": {
 					"$ref": "#/definitions/stylesBlocksResponsiveStatePropertiesComplete"
 				}
 			}
 		},
 		"stylesBlocksResponsiveSelectorsPropertyNames": {
-			"enum": [ "@mobile", "@tablet" ]
+			"type": "string",
+			"pattern": "^@(?!(desktop|default)$)[a-z][a-z0-9-]*$"
 		},
 		"stylesBlocksResponsiveSelectorsWithPseudoProperties": {
 			"description": "Responsive block states for blocks that support pseudo-selectors. Each breakpoint supports the same style properties as the default block state, plus per-element styles and the block's pseudo-selectors.",
 			"type": "object",
-			"properties": {
-				"@mobile": {
-					"$ref": "#/definitions/stylesBlocksResponsiveStateWithPseudoPropertiesComplete"
-				},
-				"@tablet": {
+			"patternProperties": {
+				"^@[a-z][a-z0-9-]*$": {
 					"$ref": "#/definitions/stylesBlocksResponsiveStateWithPseudoPropertiesComplete"
 				}
 			}

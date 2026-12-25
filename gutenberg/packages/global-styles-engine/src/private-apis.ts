@@ -1,8 +1,11 @@
 import {
-	getResponsiveMediaQueries,
 	getViewportBreakpoints,
 	getViewportBreakpointValueInPixels,
 } from './utils/viewport';
+import {
+	getResponsiveMediaQueries,
+	getViewportSizes,
+} from './utils/viewport-sizes';
 import {
 	getDuotoneFilter,
 	getDuotoneStylesheet,
@@ -20,6 +23,7 @@ lock( privateApis, {
 	getResponsiveMediaQueries,
 	getViewportBreakpoints,
 	getViewportBreakpointValueInPixels,
+	getViewportSizes,
 	getDuotoneFilter,
 	getDuotoneStylesheet,
 	getDuotoneUnsetStylesheet,
