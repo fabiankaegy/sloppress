@@ -523,10 +523,39 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		wp_set_current_user( self::$users['editor'] );
 		$result = wp_run_as_ability_caller(
 			array( 'type' => 'app' ),
-			static fn() => wp_run_as_ability_caller( array(), static fn() => wp_get_ability( 'test/delete' )->execute() )
+			static fn() => wp_run_as_ability_caller( array( 'type' => 'ai' ), static fn() => wp_get_ability( 'test/delete' )->execute() )
 		);
 		$this->assert_code( 'person_needed', $result );
 		$this->assertSame( array(), wp_get_ability_callers() );
+	}
+
+	/**
+	 * @dataProvider data_damaged
+	 */
+	public function test_a_damaged_record_of_work_allows_nothing( $stored ): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$result = wp_run_as_ability_caller( (array) json_decode( $stored, true ), static fn() => wp_get_ability( 'test/act' )->execute() );
+		$this->assert_code( 'ability_not_allowed', $result );
+		$this->assertSame( 'app', $result->get_error_data()['level'] );
+		$this->assertSame( 0, self::$runs );
+	}
+
+	public static function data_damaged(): array {
+		return array(
+			'gone'                   => array( '' ),
+			'null'                   => array( 'null' ),
+			'empty'                  => array( '[]' ),
+			'an app without a proof' => array( '[{"type":"app","id":"one"}]' ),
+			'no type'                => array( '[{}]' ),
+			'an app and an AI'       => array( '[{"type":"app"},{"type":"ai"}]' ),
+			'claims that are broken' => array( '[{"type":"app","claims":"x"}]' ),
+			'claims of nobody'       => array( '[{"type":"app","claims":{"connection":1}}]' ),
+		);
+	}
+
+	public function test_work_of_an_ai_feature_goes_on(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$this->assertSame( 'done', wp_run_as_ability_caller( array( array( 'type' => 'ai' ) ), static fn() => wp_get_ability( 'test/act' )->execute() ) );
 	}
 
 	public function test_a_caller_without_a_type_is_an_app(): void {

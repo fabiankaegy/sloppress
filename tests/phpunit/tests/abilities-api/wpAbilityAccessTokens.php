@@ -109,6 +109,25 @@ class Tests_Abilities_API_WpAbilityAccessTokens extends WP_UnitTestCase {
 		$this->assertSame( array( 'off', 'app' ), $get(), 'It is another connection.' );
 		$now = new WP_Error( 'ended' );
 		$this->assertSame( array( 'off', 'app' ), $get() );
+
+		foreach ( array(
+			'user_id'  => self::factory()->user->create( array( 'role' => 'administrator' ) ),
+			'resource' => rest_url( 'other' ),
+			'issuer'   => 'https://another.example.com',
+		) as $name => $value ) {
+			$now = array( $name => $value ) + $this->claims;
+			$this->assertSame( array( 'off', 'app' ), $get(), $name );
+		}
+		$now = $this->claims;
+		$this->assertSame( array( 'allow', '' ), $get() );
+		$this->assertSame( $this->claims['user_id'], get_current_user_id(), 'The check does not change the user.' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( array( 'off', 'app' ), $get(), 'It runs for somebody else.' );
+		wp_set_current_user( $this->claims['user_id'] );
+
+		add_filter( 'wp_can_use_access_tokens', '__return_false' );
+		$this->assertSame( array( 'off', 'app' ), $get(), 'Somebody has blocked the user.' );
 	}
 
 	public function test_an_app_of_two_people_is_one_entry(): void {

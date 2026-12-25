@@ -1276,7 +1276,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **One choice for each group,** and exceptions for single abilities. A field shows the rule that counts also when nobody chose anything or nothing makes changes yet, because new abilities follow it, with "Default" as a quiet hint, and for everyone once for administrators and once for others when that differs.
 - **Three screens, one word:** a "connected app". Settings → Connectors turns them on or off, Users → Connected apps lists and ends connections, and each has links to the others. This screen only has their limits. Both get the apps from the connections, and link to each other. An app can come back with a new ID, so there is a limit for all other apps, and single ones can have more.
 - **The option `ability_access`** has only what differs. It is in no REST route and in no ability, so that an app can not change its limits. Choices for roles, apps and abilities that are gone stay, and count again when these are back. Each site of a network has its own, and the filter `wp_ability_access` can take away more.
-- **Long work** stores `wp_get_ability_callers()` and runs with these. A changed role, setting or an ended connection counts at once.
+- **Long work** stores `wp_get_ability_callers()` and runs with these. A changed role, setting or an ended connection counts at once. A record that is empty or damaged allows nothing, so work of a person has to be stored as that.
 - **An application password** can also use the rest of the REST API, where no ability is involved. The screen says so.
 
 **When syncing:** A new ability of upstream needs an entry in that list. `test_every_ability_of_wordpress_says_which_rights_it_needs_and_what_it_does` fails until it has one.
