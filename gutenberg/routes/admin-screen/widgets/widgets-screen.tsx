@@ -254,7 +254,7 @@ export function WidgetsScreen( { screen, tool }: ToolProps< Widgets > ) {
 			} finally {
 				setBusyIds( ( ids ) => without( ids, id ) );
 			}
-			return __( 'Widget saved.' );
+			return { content: __( 'Widget saved.' ), isVisible: true };
 		} );
 	};
 

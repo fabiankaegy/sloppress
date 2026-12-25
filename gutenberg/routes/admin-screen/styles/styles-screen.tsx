@@ -205,15 +205,17 @@ export function StylesScreen( {
 	}, [ isOpen ] );
 
 	const { change } = admin;
+	const [ hasSaved, setHasSaved ] = useState( false );
 	const save = useCallback( () => {
 		if ( ! state?.isDirty ) {
 			return;
 		}
 		change( async () => {
 			await state.save();
+			setHasSaved( true );
 			// This waits until the change is done, so the change can not wait for it.
 			void refreshScreen();
-			return __( 'Styles saved.' );
+			return { content: __( 'Styles saved.' ), isVisible: true };
 		}, __( 'The styles could not be saved. Please try again.' ) );
 	}, [ change, state ] );
 
@@ -321,7 +323,7 @@ export function StylesScreen( {
 			accessibleWhenDisabled
 			onClick={ save }
 		>
-			{ __( 'Save' ) }
+			{ hasSaved && ! state?.isDirty ? __( 'Saved' ) : __( 'Save' ) }
 		</WCButton>
 	);
 	return (

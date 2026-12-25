@@ -1,3 +1,4 @@
+import { speak } from '@wordpress/a11y';
 import {
 	useCallback,
 	useEffect,
@@ -15,6 +16,7 @@ import {
 } from './messages';
 import {
 	invalidateScreens,
+	openedScreens,
 	refreshScreen,
 	useAdminNavigation,
 } from './navigation';
@@ -85,6 +87,7 @@ export function useAdminScreen( screen: ScreenData ) {
 				isBackground?: boolean;
 			}
 		) => {
+			const opened = openedScreens;
 			// The screens from before do not show it from here on.
 			invalidateScreens();
 			const request = run().finally( async () => {
@@ -100,12 +103,16 @@ export function useAdminScreen( screen: ScreenData ) {
 			}
 			try {
 				const message = await request;
-				if ( message ) {
-					showMessage(
-						typeof message === 'string'
-							? { content: message, topic }
-							: message
-					);
+				if ( typeof message === 'string' ) {
+					showMessage( { content: message, topic } );
+				} else if (
+					message?.isVisible &&
+					isOpenRef.current &&
+					opened === openedScreens
+				) {
+					speak( message.content );
+				} else if ( message ) {
+					showMessage( message );
 				}
 			} catch ( error ) {
 				// eslint-disable-next-line no-console
