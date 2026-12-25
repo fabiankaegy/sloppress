@@ -23,8 +23,12 @@ jobs:
           node-version-file: gutenberg/.nvmrc
           package-manager-cache: false
       - run: echo "GUTENBERG_BUILD=$( node tools/slopfork/build-gutenberg.js --print-key )" >> "$GITHUB_ENV"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/slopfork/gutenberg
           key: gutenberg-${{ env.GUTENBERG_BUILD }}
+      # Without a build in the cache, there would be nothing to compare, and this would always pass.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: node tools/slopfork/build-gutenberg.js
       - run: node tools/slopfork/build-gutenberg.js --force
