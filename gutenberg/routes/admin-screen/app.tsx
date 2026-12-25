@@ -94,6 +94,16 @@ export function AdminApp() {
 		);
 	}
 	const { file, args, list } = screen;
+	if ( bundle === 'terms' ) {
+		return (
+			<ScreenBundle
+				// The list stays when another term opens.
+				key={ `terms ${ args.taxonomy }` }
+				name={ bundle }
+				props={ { screen } }
+			/>
+		);
+	}
 	if ( bundle === 'list' ) {
 		return (
 			<ScreenBundle

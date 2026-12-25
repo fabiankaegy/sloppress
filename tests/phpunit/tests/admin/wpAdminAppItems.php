@@ -79,6 +79,18 @@ class Tests_Admin_WpAdminAppItems extends WP_UnitTestCase {
 		$this->assertNull( wp_admin_app_get_item( 'user-edit.php' ) );
 	}
 
+	/**
+	 * @covers ::wp_admin_app_get_screen_handle
+	 */
+	public function test_the_form_of_a_term_has_the_script_of_the_list_next_to_it() {
+		$screen = array(
+			'file'   => 'term.php',
+			'parent' => array( 'label' => 'Tags' ),
+		);
+		$this->assertSame( 'wp-admin-app-list', wp_admin_app_get_screen_handle( array( 'screen' => $screen ) ) );
+		$this->assertSame( '', wp_admin_app_get_screen_handle( array( 'screen' => array( 'parent' => null ) + $screen ) ) );
+	}
+
 	public function test_other_screens_have_no_item() {
 		$this->assertNull( wp_admin_app_get_item( 'options-general.php' ) );
 		$_GET['tag_ID'] = PHP_INT_MAX;

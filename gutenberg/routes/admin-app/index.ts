@@ -13,6 +13,7 @@ export {
 	type SendInit,
 } from './navigation';
 export { getUndoUrl } from './notice-messages';
+export { loadData } from './load-data';
 export { getPageData, waitForScripts } from './page';
 export {
 	AdminPage,
