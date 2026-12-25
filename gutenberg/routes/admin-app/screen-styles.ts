@@ -68,8 +68,9 @@ export async function preloadStyles(
 					} )
 				);
 			}
-			// The order decides which rule counts.
-			if ( previous ) {
+			// The order decides which rule counts. A script can have removed the one before, and nothing
+			// loads next to that.
+			if ( previous?.isConnected ) {
 				previous.after( style );
 			} else {
 				document.head.append( style );

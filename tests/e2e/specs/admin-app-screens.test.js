@@ -421,7 +421,10 @@ test.describe( 'Screens in the admin app', () => {
 		await menu.locator( '> a' ).click();
 		await expect( heading( page, 'General Settings' ) ).toBeVisible();
 
-		const link = menu.getByRole( 'link', { name: 'Permalinks', exact: true } );
+		const link = menu.getByRole( 'link', {
+			name: 'Permalinks',
+			exact: true,
+		} );
 		await link.focus();
 		await expect( menu.locator( '.wp-submenu' ) ).toHaveCSS(
 			'margin-top',
@@ -536,10 +539,7 @@ test.describe( 'Screens in the admin app', () => {
 		const app = getApp( page );
 		const output = app.locator( 'output' );
 		const openTerm = () =>
-			app
-				.locator( '.dataviews-view-table tbody a' )
-				.first()
-				.click();
+			app.locator( '.dataviews-view-table tbody a' ).first().click();
 		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
 		await expect( output ).toHaveCount( 1 );
 		const expectSamePage = await markPage( page );
@@ -659,6 +659,45 @@ test.describe( 'Screens in the admin app', () => {
 		expect( await page.evaluate( () => window.e2eRuns ) ).toBe( 1 );
 	} );
 
+	test( 'goes back to the first screen with a link', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		// A script removes a style, and the file after it has another address each time.
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_first_again',
+			`add_action( 'admin_footer', function () {
+				if ( 'options-general' === get_current_screen()->id ) {
+					printf(
+						'<style id="e2e-removed">.e2e { color: red; }</style><link rel="stylesheet" id="e2e-footer" href="%s"><script>document.getElementById( "e2e-removed" )?.remove();</script>',
+						esc_url( includes_url( 'css/buttons.css?e2e=' . uniqid() ) )
+					);
+				}
+			} );`
+		);
+		await admin.visitAdminPage( 'options-general.php' );
+		const expectSamePage = await markPage( page );
+		for ( const [ link, title ] of [
+			[ 'Comments', 'Comments' ],
+			[ 'Settings', 'General Settings' ],
+			[ 'Comments', 'Comments' ],
+			[ 'Settings', 'General Settings' ],
+		] ) {
+			await page
+				.locator( '#adminmenu > li > a' )
+				.filter( { hasText: new RegExp( `^\\s*${ link }` ) } )
+				.click();
+			await expect( heading( page, title ) ).toBeVisible();
+			await expectSamePage();
+		}
+		await expect(
+			page.locator( '#e2e-footer:not([media="not all"])' )
+		).toHaveCount( 1 );
+	} );
+
 	test( 'keeps only the last screens in memory, and goes back to all of them', async ( {
 		admin,
 		page,
@@ -718,7 +757,10 @@ test.describe( 'Screens in the admin app', () => {
 			await expectScreen( index );
 		}
 		expect( requested ).toEqual( [] );
-		await page.evaluate( ( steps ) => window.history.go( -steps ), count - 6 );
+		await page.evaluate(
+			( steps ) => window.history.go( -steps ),
+			count - 6
+		);
 		await expectScreen( 1 );
 		expect( requested ).toHaveLength( 1 );
 		await expectSamePage();
