@@ -177,6 +177,7 @@ final class WP_Change_Log {
 
 		add_action( 'pre_post_update', array( self::class, 'before_post' ), PHP_INT_MAX, 2 );
 		add_action( 'post_updated', array( self::class, 'after_post' ), 0, 2 );
+		add_action( '_wp_put_post_revision', array( self::class, 'after_revision' ), 0 );
 		add_action( 'transition_post_status', array( self::class, 'after_status' ), 0, 3 );
 		add_action( 'wp_insert_post', array( self::class, 'after_new_post' ), 0, 3 );
 		add_action( 'before_delete_post', array( self::class, 'before_delete' ), 0, 2 );
@@ -184,15 +185,17 @@ final class WP_Change_Log {
 
 		// Once before and once after: the first one is there also when PHP stops in between.
 		add_action( 'created_term', array( self::class, 'after_new_term' ), 0, 3 );
-		add_action( 'edit_terms', array( self::class, 'note_term' ), 0 );
-		add_action( 'edited_term', array( self::class, 'note_term' ), 0 );
+		add_action( 'edit_terms', static fn( $term_id ) => self::note_term( $term_id, true ), 0 );
+		add_action( 'edited_term', static fn( $term_id ) => self::note_term( $term_id, false ), 0 );
 		add_action( 'pre_delete_term', array( self::class, 'before_delete_term' ), PHP_INT_MAX, 2 );
 		foreach ( array( 'add_term_relationship', 'added_term_relationship', 'delete_term_relationships', 'deleted_term_relationships' ) as $hook ) {
-			add_action( $hook, array( self::class, 'note_terms' ), 0, 3 );
+			$is_now = in_array( $hook, array( 'add_term_relationship', 'delete_term_relationships' ), true );
+			add_action( $hook, static fn( $post_id, $tt_ids, $taxonomy ) => self::note_terms( $post_id, $taxonomy, $is_now ), 0, 3 );
 		}
-		add_action( 'add_post_meta', static fn( $post_id, $key ) => self::note_meta( $post_id, $key ), 0, 2 );
+		add_action( 'add_post_meta', static fn( $post_id, $key ) => self::note_meta( $post_id, $key, true ), 0, 2 );
 		foreach ( array( 'added_post_meta', 'update_post_meta', 'updated_post_meta', 'delete_post_meta', 'deleted_post_meta' ) as $hook ) {
-			add_action( $hook, static fn( $meta_id, $post_id, $key ) => self::note_meta( $post_id, $key ), 0, 3 );
+			$is_now = in_array( $hook, array( 'update_post_meta', 'delete_post_meta' ), true );
+			add_action( $hook, static fn( $meta_id, $post_id, $key ) => self::note_meta( $post_id, $key, $is_now ), 0, 3 );
 		}
 
 		add_action( 'update_option', static fn( $name, $old, $value ) => self::note_option( $name, array( 'value' => $old ), $value ), 0, 3 );
@@ -529,11 +532,12 @@ final class WP_Change_Log {
 	 * @param string $key    What it is about, such as `post:12:post_title`.
 	 * @param array  $before The value from before, as `value`. Empty if there was none.
 	 * @param mixed  $after  The value after.
+	 * @param bool   $is_now Optional. Whether `$before` is the value right now, before it changes. Default false.
 	 */
-	private static function write( string $key, array $before, $after ): void {
+	private static function write( string $key, array $before, $after, bool $is_now = false ): void {
 		self::$is_writing = true;
 		try {
-			self::write_row( $key, $before, $after );
+			self::write_row( $key, $before, $after, $is_now );
 			if ( is_multisite() && get_current_blog_id() !== self::$site_id ) {
 				// Each site has its own part. The one where it started knows the others.
 				$site_id = get_current_blog_id();
@@ -557,8 +561,9 @@ final class WP_Change_Log {
 	 * @param string $key    What it is about.
 	 * @param array  $before The value from before.
 	 * @param mixed  $after  The value after.
+	 * @param bool   $is_now Optional. Whether `$before` is the value right now. Default false.
 	 */
-	private static function write_row( string $key, array $before, $after ): void {
+	private static function write_row( string $key, array $before, $after, bool $is_now = false ): void {
 		$id     = self::get_id();
 		$record = self::find( $id );
 		if ( $record ) {
@@ -584,12 +589,109 @@ final class WP_Change_Log {
 		}
 		$name = self::PREFIX . $key;
 		$row  = get_post_meta( $record_id, $name, true );
-		// Only the first one was there before the change.
+		if ( is_array( $row ) ) {
+			// Only the first one was there before the change. What somebody else did since must not go back with it.
+			$current = $is_now ? self::get_value( $before, 'post_content' ) : null;
+			$before  = null === $current || self::get_hash( $current ) === $row['after'] ? $row['before'] : self::get_value_without_change( $key, $row, $before );
+		}
 		$row = array(
-			'before' => is_array( $row ) ? $row['before'] : $before,
+			'before' => $before,
 			'after'  => self::get_hash( $after ),
 		);
+		if ( str_ends_with( $key, ':post_content' ) ) {
+			// Single blocks can go back later, also when others are different by then.
+			$row['left'] = array( 'value' => $after );
+		}
 		update_post_meta( $record_id, $name, wp_slash( $row ) );
+	}
+
+	/**
+	 * Returns a value that `keep()` has stored.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array  $kept  The `value`, or the ID of a `revision`.
+	 * @param string $field Name of the field in the revision.
+	 * @return mixed The value. Null if there was none, or if the revision was deleted.
+	 */
+	private static function get_value( array $kept, string $field ) {
+		return $kept['value'] ?? get_post( $kept['revision'] ?? 0 )->$field ?? null;
+	}
+
+	/**
+	 * Returns what a value would be now without the change, when somebody else has changed it in between.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $key What it is about.
+	 * @param array  $row The row until now.
+	 * @param array  $now The value now, as in `keep()`.
+	 * @return array The value from before, as in `keep()`.
+	 */
+	private static function get_value_without_change( string $key, array $row, array $now ): array {
+		if ( ! str_ends_with( $key, ':post_content' ) ) {
+			return $now;
+		}
+		$result = self::take_back_content( (int) explode( ':', $key )[1], $row, (string) self::get_value( $now, 'post_content' ) );
+		return $result ? array( 'value' => $result['content'] ) : $now;
+	}
+
+	/**
+	 * Takes the change of some content back, block by block, or each style on its own.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $post_id ID of the post.
+	 * @param array  $row     The row of the content.
+	 * @param string $now     The content now.
+	 * @return array|null The new `content`, and the names of what stays in `left`. Null if this is not possible.
+	 */
+	private static function take_back_content( int $post_id, array $row, string $now ): ?array {
+		$before = self::get_value( $row['before'], 'post_content' );
+		$after  = self::get_value( $row['left'] ?? array(), 'post_content' );
+		if ( ! is_string( $before ) || ! is_string( $after ) ) {
+			return null;
+		}
+		$post_type = (string) get_post_type( $post_id );
+		if ( 'wp_global_styles' !== $post_type ) {
+			WP_Block_Markup::load();
+			return WP_Block_Markup_Undo::take_back( $before, $after, $now, $post_type );
+		}
+		$values = array_map( static fn( string $json ) => json_decode( $json, true ), array( $before, $after, $now ) );
+		if ( count( array_filter( $values, 'is_array' ) ) < 3 ) {
+			return null;
+		}
+		WP_Block_Markup::load();
+		$result = WP_Block_Markup_Undo::take_back_value( ...$values );
+		return array(
+			'content' => array() === $result['left'] || $result['value'] !== $values[2] ? (string) wp_json_encode( $result['value'] ) : $now,
+			'left'    => $result['left'],
+		);
+	}
+
+	/**
+	 * Notes the revision that has the content as a change left it, so that people can look at it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $revision_id ID of the revision.
+	 */
+	public static function after_revision( $revision_id ): void {
+		$revision = self::is_on() ? get_post( $revision_id ) : null;
+		$record   = $revision && ! wp_is_post_autosave( $revision ) ? self::find( self::get_id() ) : null;
+		$key      = $revision ? self::PREFIX . "post:{$revision->post_parent}:post_content" : '';
+		$row      = $record ? get_post_meta( $record->ID, $key, true ) : '';
+		if ( ! is_array( $row ) || self::get_hash( $revision->post_content ) !== $row['after'] ) {
+			return;
+		}
+		$row['revision'] = $revision->ID;
+		if ( wp_revisions_to_keep( get_post( $revision->post_parent ) ) < 0 ) {
+			// Nobody deletes it, so it does not have to be here too.
+			$row['left'] = array( 'revision' => $revision->ID );
+		}
+		self::$is_writing = true;
+		update_post_meta( $record->ID, $key, wp_slash( $row ) );
+		self::$is_writing = false;
 	}
 
 	/**
@@ -633,7 +735,7 @@ final class WP_Change_Log {
 		}
 		foreach ( self::FIELDS as $field ) {
 			if ( isset( $data[ $field ] ) && (string) $post->$field !== (string) $data[ $field ] ) {
-				self::write( "post:{$post->ID}:{$field}", self::keep( $post, $field ), $data[ $field ] );
+				self::write( "post:{$post->ID}:{$field}", self::keep( $post, $field ), $data[ $field ], true );
 			}
 		}
 	}
@@ -750,16 +852,16 @@ final class WP_Change_Log {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param int       $post_id  ID of the post.
-	 * @param int|int[] $tt_ids   IDs of the terms that change.
-	 * @param string    $taxonomy Taxonomy.
+	 * @param int    $post_id  ID of the post.
+	 * @param string $taxonomy Taxonomy.
+	 * @param bool   $is_now   Whether this is before they change.
 	 */
-	public static function note_terms( $post_id, $tt_ids, $taxonomy ): void {
+	private static function note_terms( $post_id, $taxonomy, bool $is_now ): void {
 		$post = self::get_noted_post( $post_id );
 		// The objects of a taxonomy can be something else, such as users.
 		if ( $post && is_object_in_taxonomy( $post->post_type, $taxonomy ) ) {
 			$terms = self::get_terms( $post_id, $taxonomy );
-			self::write( "terms:{$post_id}:{$taxonomy}", array( 'value' => $terms ), $terms );
+			self::write( "terms:{$post_id}:{$taxonomy}", array( 'value' => $terms ), $terms, $is_now );
 		}
 	}
 
@@ -803,7 +905,8 @@ final class WP_Change_Log {
 	 */
 	public static function after_new_term( $term_id ): void {
 		$term = self::get_noted_term( $term_id );
-		if ( $term ) {
+		// WordPress adds these on its own, and nobody sees them.
+		if ( $term && ! in_array( $term->taxonomy, array( 'wp_theme', 'wp_template_part_area' ), true ) ) {
 			self::write( "term:{$term_id}:new", array(), $term->name );
 		}
 	}
@@ -813,12 +916,13 @@ final class WP_Change_Log {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param int $term_id ID of the term.
+	 * @param int  $term_id ID of the term.
+	 * @param bool $is_now  Whether this is before they change.
 	 */
-	public static function note_term( $term_id ): void {
+	private static function note_term( $term_id, bool $is_now ): void {
 		$term = self::get_noted_term( $term_id );
 		foreach ( $term ? self::TERM_FIELDS : array() as $field ) {
-			self::write( "term:{$term_id}:{$field}", array( 'value' => $term->$field ), $term->$field );
+			self::write( "term:{$term_id}:{$field}", array( 'value' => $term->$field ), $term->$field, $is_now );
 		}
 	}
 
@@ -892,12 +996,13 @@ final class WP_Change_Log {
 	 *
 	 * @param int    $post_id ID of the post.
 	 * @param string $key     Meta key.
+	 * @param bool   $is_now  Whether this is before it changes.
 	 */
-	private static function note_meta( $post_id, $key ): void {
+	private static function note_meta( $post_id, $key, bool $is_now ): void {
 		$post = self::get_noted_post( $post_id );
 		if ( $post && self::has_meta( $post, $key ) ) {
 			$values = get_post_meta( $post_id, $key );
-			self::write( "meta:{$post_id}:{$key}", array( 'value' => $values ), $values );
+			self::write( "meta:{$post_id}:{$key}", array( 'value' => $values ), $values, $is_now );
 		}
 	}
 
@@ -924,7 +1029,7 @@ final class WP_Change_Log {
 			self::note( static fn() => sprintf( __( 'The setting “%s” was changed. WordPress does not keep the old value of a secret.' ), $name ) );
 			return;
 		}
-		self::write( "option:{$name}", $before, $after );
+		self::write( "option:{$name}", $before, $after, true );
 	}
 
 	/**
@@ -1159,6 +1264,7 @@ final class WP_Change_Log {
 			'items'       => array(),
 			'others'      => array(),
 			'cannot_undo' => array(),
+			'is_partly'   => false,
 		);
 		foreach ( $records as $record ) {
 			self::for_each_site(
@@ -1167,9 +1273,10 @@ final class WP_Change_Log {
 					// Before the work, so that a second call finds it when PHP stops.
 					self::set_undone( $part, true );
 					$count                 = count( $result['items'] );
+					$result['is_partly']   = false;
 					$result['cannot_undo'] = array_values( array_unique( array_merge( $result['cannot_undo'], $changes['notes'] ) ) );
 					$result['is_done']     = $result['is_done'] && self::undo_changes( $changes, $end, $result );
-					if ( $result['is_done'] && count( $result['items'] ) === $count && ( $changes['posts'] || $changes['options'] || $changes['terms'] ) && $result['others'] ) {
+					if ( $result['is_done'] && count( $result['items'] ) === $count && ! $result['is_partly'] && ( $changes['posts'] || $changes['options'] || $changes['terms'] ) && $result['others'] ) {
 						self::set_undone( $part, false );
 					}
 					return $result['is_done'];
@@ -1177,6 +1284,7 @@ final class WP_Change_Log {
 			);
 		}
 
+		unset( $result['is_partly'] );
 		// The same thing can be in several of the changes. When one of them can not go back, it is not as before.
 		$result['others'] = array_values( $result['others'] );
 		$result['items']  = array_values( array_diff_key( $result['items'], array_flip( array_map( array( self::class, 'get_item_key' ), $result['others'] ) ) ) );
@@ -1308,10 +1416,13 @@ final class WP_Change_Log {
 	 * @return bool Whether there was time for all of it.
 	 */
 	private static function undo_changes( array $changes, float $end, array &$result ): bool {
-		$add = static function ( array $item, string $reason ) use ( &$result ): void {
-			$list = '' === $reason ? 'items' : 'others';
+		$add = static function ( array $item, $reason ) use ( &$result ): void {
+			$more = is_array( $reason ) ? $reason : array_filter( compact( 'reason' ) );
+			$list = $more ? 'others' : 'items';
 
-			$result[ $list ][ self::get_item_key( $item ) ] = $item + array_filter( compact( 'reason' ) );
+			$result['is_partly'] = $result['is_partly'] || ! empty( $more['is_partly'] );
+			unset( $more['is_partly'] );
+			$result[ $list ][ self::get_item_key( $item ) ] = $item + $more;
 		};
 
 		// Terms that are gone come first, because posts had them.
@@ -1336,7 +1447,7 @@ final class WP_Change_Log {
 			$item   = self::describe_post( $post_id );
 			$reason = WP_Abilities_Content_Blocks::run_alone(
 				array( 'where' => array( 'id' => $post_id ) ),
-				static fn(): string => isset( $rows['new'] ) ? self::remove_post( $post_id, $rows['new'] ) : self::restore_post( $post_id, $rows )
+				static fn() => isset( $rows['new'] ) ? self::remove_post( $post_id, $rows ) : self::restore_post( $post_id, $rows )
 			);
 			$reason = is_wp_error( $reason ) ? $reason->get_error_message() : $reason;
 			$add( '' === $reason ? self::describe_post( $post_id ) : $item, $reason );
@@ -1376,9 +1487,11 @@ final class WP_Change_Log {
 	 *
 	 * @param int   $post_id ID of the post.
 	 * @param array $rows    Rows in `post`, `terms` and `meta`.
-	 * @return string Why it stays as it is, also if this is only about a part. Empty if all of it is back.
+	 * @return string|array Why it stays as it is. Empty if all of it is back. If this is only about a part, an array with
+	 *                      the `reason`, whether something is back in `is_partly`, and maybe the names of `blocks` and the
+	 *                      `url` of a revision.
 	 */
-	private static function restore_post( int $post_id, array $rows ): string {
+	private static function restore_post( int $post_id, array $rows ) {
 		clean_post_cache( $post_id );
 		$post = get_post( $post_id );
 		if ( ! $post ) {
@@ -1389,19 +1502,29 @@ final class WP_Change_Log {
 		}
 
 		$changed = array();
+		$blocks  = array();
 		$fields  = array();
 		foreach ( $rows['post'] ?? array() as $field => $row ) {
-			$before = $row['before']['value'] ?? get_post( $row['before']['revision'] ?? 0 )->$field ?? null;
+			$before = self::get_value( $row['before'], $field );
 			if ( null === $before ) {
 				return __( 'The revision with its old content was deleted.' );
 			}
 			$can = self::can_restore( $row, $post->$field, $before );
 			if ( $can ) {
 				$fields[ $field ] = $before;
+				continue;
+			}
+			$result = false === $can && 'post_content' === $field ? self::take_back_content( $post_id, $row, $post->post_content ) : null;
+			if ( $result ) {
+				$blocks = $result['left'];
+				if ( $result['content'] !== $post->post_content ) {
+					$fields[ $field ] = $result['content'];
+				}
 			} elseif ( false === $can ) {
 				$changed[] = $field;
 			}
 		}
+		$is_partly = (bool) $fields;
 		if ( $fields ) {
 			$editor = WP_Abilities_Content_Blocks::get_editor( $post );
 			if ( null !== $editor ) {
@@ -1419,6 +1542,7 @@ final class WP_Change_Log {
 			if ( $can && taxonomy_exists( $taxonomy ) && current_user_can( get_taxonomy( $taxonomy )->cap->assign_terms ) ) {
 				$ids = array_map( static fn( $tt_id ) => get_term_by( 'term_taxonomy_id', $tt_id )->term_id ?? 0, $row['before']['value'] );
 				wp_set_object_terms( $post_id, array_filter( $ids ), $taxonomy );
+				$is_partly = true;
 			} elseif ( null !== $can ) {
 				$changed[] = $taxonomy;
 			}
@@ -1431,15 +1555,40 @@ final class WP_Change_Log {
 				foreach ( $row['before']['value'] as $value ) {
 					add_post_meta( $post_id, $key, wp_slash( $value ) );
 				}
+				$is_partly = true;
 			} elseif ( null !== $can ) {
 				$changed[] = $key;
 			}
 		}
-		if ( ! $changed ) {
+		if ( ! $changed && ! $blocks ) {
 			return '';
 		}
-		/* translators: %s: Names of fields, such as "post_title". */
-		return sprintf( __( 'Somebody changed this since: %s.' ), implode( ', ', $changed ) );
+		$reasons = array();
+		if ( $blocks ) {
+			$reasons[] = sprintf(
+				/* translators: %s: Names of blocks or styles, such as "Heading “Prices”". */
+				'wp_global_styles' === $post->post_type ? __( 'These styles stay, because they were changed again since: %s.' ) : __( 'These blocks stay, because they were changed again since: %s.' ),
+				implode( ', ', $blocks )
+			);
+		}
+		if ( $changed ) {
+			/* translators: %s: Names of fields, such as "post_title". */
+			$reasons[] = sprintf( __( 'Somebody changed this since: %s.' ), implode( ', ', $changed ) );
+		}
+		if ( $is_partly ) {
+			$reasons[] = __( 'The rest of the change is taken back.' );
+		}
+		$revision = 'wp_global_styles' === $post->post_type ? null : get_post( $rows['post']['post_content']['revision'] ?? 0 );
+		return array(
+			'reason'    => implode( ' ', $reasons ),
+			'is_partly' => $is_partly,
+		) + array_filter(
+			array(
+				'blocks' => $blocks,
+				// It shows what the change did.
+				'url'    => $blocks && $revision ? admin_url( "revision.php?revision={$revision->ID}" ) : '',
+			)
+		);
 	}
 
 	/**
@@ -1481,8 +1630,10 @@ final class WP_Change_Log {
 		$result = wp_update_post(
 			wp_slash(
 				array(
-					'ID'        => $post->ID,
-					'edit_date' => true,
+					'ID'            => $post->ID,
+					'edit_date'     => true,
+					// It is not about the template, and WordPress stops when the theme does not have it anymore.
+					'page_template' => '',
 				) + $fields
 			),
 			true
@@ -1503,10 +1654,10 @@ final class WP_Change_Log {
 	 * @since 7.3.0
 	 *
 	 * @param int   $post_id ID of the post.
-	 * @param array $row     Row.
-	 * @return string Why it stays, or an empty string.
+	 * @param array $rows    Rows, with `new`.
+	 * @return string|array Why it stays, or an empty string. See `restore_post()`.
 	 */
-	private static function remove_post( int $post_id, array $row ): string {
+	private static function remove_post( int $post_id, array $rows ) {
 		clean_post_cache( $post_id );
 		$post = get_post( $post_id );
 		if ( ! $post || 'trash' === $post->post_status ) {
@@ -1515,7 +1666,12 @@ final class WP_Change_Log {
 		if ( 'attachment' === $post->post_type ) {
 			return __( 'The file stays in the media library.' );
 		}
-		if ( self::get_hash( self::get_state( $post ) ) !== $row['after'] ) {
+		if ( self::get_hash( self::get_state( $post ) ) !== $rows['new']['after'] ) {
+			$content = $rows['post']['post_content'] ?? null;
+			if ( $content && WP_Abilities_Design_Content::is_like_file( $post, (string) self::get_value( $content['before'], 'post_content' ) ) ) {
+				// It was a file before, and the changes of others need the post.
+				return self::restore_post( $post_id, array( 'post' => array( 'post_content' => $content ) ) );
+			}
 			return __( 'It is new, and somebody changed it since.' );
 		}
 		if ( ! current_user_can( 'delete_post', $post_id ) ) {

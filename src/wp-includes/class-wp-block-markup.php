@@ -252,5 +252,6 @@ final class WP_Block_Markup {
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-site-checker.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-updater.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-editor.php';
+		require_once ABSPATH . WPINC . '/class-wp-block-markup-undo.php';
 	}
 }

@@ -213,6 +213,10 @@ final class WP_Block_Markup_Tree {
 			$markup[ $place - 1 ] = rtrim( $markup[ $place - 1 ] );
 		}
 		array_splice( $markup, $place, 1 );
+		if ( isset( $markup[ $place - 1 ], $markup[ $place ] ) && ( $place > 1 || null === $parent_block['name'] ) ) {
+			// The next block that is removed has to find all of the space. The first part of a block is its comment.
+			array_splice( $markup, $place - 1, 2, $markup[ $place - 1 ] . $markup[ $place ] );
+		}
 		array_splice( $parent_block['innerBlocks'], $index, 1 );
 		$parent_block['markup'] = $markup;
 		return $parent_block;

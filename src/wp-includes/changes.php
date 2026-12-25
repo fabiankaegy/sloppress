@@ -71,7 +71,7 @@ function wp_get_changes( string $id = '' ): array {
 /**
  * Takes changes back: everything goes back to what it was before.
  *
- * What somebody has changed since stays as it is. Calling it again goes on where it stopped, and does nothing twice.
+ * What somebody has changed since stays as it is, block by block in content, and key by key in global styles. Calling it again goes on where it stopped, and does nothing twice.
  * Undoing is a change with an ID of its own, so it can be undone too. Several changes go back together, the newest first,
  * because an app often needs more than one request for what a person asked for.
  *
@@ -87,7 +87,8 @@ function wp_get_changes( string $id = '' ): array {
  *     @type bool     $is_done     Whether there was time for all of it. Otherwise, call this again.
  *     @type string   $change      ID of the change that undoing it made.
  *     @type array[]  $items       What is as before now, each with `type`, `id`, and `title`.
- *     @type array[]  $others      What stays as it is, also with a `reason`.
+ *     @type array[]  $others      What stays as it is, also with a `reason`. When only some blocks of a post stay, it has
+ *                                 their names in `blocks`, and the `url` of the revision that shows the change.
  *     @type string[] $cannot_undo Sentences about what can not go back.
  * }
  */

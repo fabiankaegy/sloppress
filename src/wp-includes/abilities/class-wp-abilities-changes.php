@@ -94,7 +94,7 @@ final class WP_Abilities_Changes {
 			'core/change-undo',
 			array(
 				'label'               => __( 'Undo Changes' ),
-				'description'         => __( 'Takes back everything that a request changed: posts, templates, patterns, styles, terms, and settings. When you needed several calls for what the person asked for, send the IDs of all of them. What somebody has changed since stays, and is in `others` with the reason. Tell the person about these, and about `cannot_undo`. If `is_done` is false, call it again with the same `ids`. The answer has a `change` of its own, so this can be undone too.' ),
+				'description'         => __( 'Takes back everything that a request changed: posts, templates, patterns, styles, terms, and settings. When you needed several calls for what the person asked for, send the IDs of all of them. Only what is still as the request left it goes back, block by block, so newer requests and changes of people stay. What stays is in `others` with the reason, and with the names of the `blocks` and a `url` where the person can compare. Tell the person about these, and about `cannot_undo`. If `is_done` is false, call it again with the same `ids`. The answer has a `change` of its own, so this can be undone too.' ),
 				'category'            => 'site',
 				'input_schema'        => array(
 					'type'                 => 'object',
