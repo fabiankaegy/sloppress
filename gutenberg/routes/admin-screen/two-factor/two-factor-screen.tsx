@@ -215,7 +215,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 		} );
 
 	const isOn = !! app;
-	let sentence = __(
+	let sentence: string = __(
 		'A stolen password is enough to get into your account. With two-factor authentication, WordPress also asks for a code from your phone.'
 	);
 	if ( ! isSelf ) {
