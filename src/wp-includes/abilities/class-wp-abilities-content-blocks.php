@@ -601,7 +601,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param array<string, mixed> $input Input of the ability.
 	 * @return WP_Post|null Post, or null if there is none of this type.
 	 */
-	private static function get_post( array $input ): ?WP_Post {
+	public static function get_post( array $input ): ?WP_Post {
 		$where = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
 		if ( in_array( $where['type'] ?? null, WP_Abilities_Design_Content::TYPES, true ) ) {
 			return WP_Abilities_Design_Content::find( $where['type'], $where['id'] ?? 0 );
@@ -644,7 +644,7 @@ final class WP_Abilities_Content_Blocks {
 	 *
 	 * @return string[] Names.
 	 */
-	private static function get_post_types(): array {
+	public static function get_post_types(): array {
 		$types = array_filter( get_post_types( array( 'show_in_abilities' => true ) ), static fn( $type ) => 'attachment' !== $type && post_type_supports( $type, 'editor' ) );
 		// Only the abilities for blocks know that these can be a file.
 		return array_values( array_unique( array_merge( $types, array_filter( WP_Abilities_Design_Content::TYPES, 'post_type_exists' ) ) ) );
@@ -672,7 +672,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param array<string, mixed> $input Input of the ability.
 	 * @return array<string, mixed> Output of the ability.
 	 */
-	private static function search( array $input ): array {
+	public static function search( array $input ): array {
 		$where      = WP_Abilities_Utils::get_input_object( $input, 'where' );
 		$pagination = WP_Abilities_Utils::get_input_object( $input, 'pagination' ) ?? array();
 		$search     = $where['search'] ?? '';
@@ -1030,9 +1030,10 @@ final class WP_Abilities_Content_Blocks {
 	 * @param WP_Post $post    Post.
 	 * @param string  $content New content.
 	 * @param string  $summary What changed.
+	 * @param string  $title   Optional. New title. Without it, the title stays.
 	 * @return int|WP_Error ID of the revision, 0 if there are no revisions, or an error if nothing was saved.
 	 */
-	private static function save( WP_Post $post, string $content, string $summary ) {
+	public static function save( WP_Post $post, string $content, string $summary, ?string $title = null ) {
 		$is_new = ! $post->ID;
 		if ( $is_new ) {
 			// Until now, it was only a file. This makes it the first revision, so that the change can be undone.
@@ -1061,6 +1062,7 @@ final class WP_Abilities_Content_Blocks {
 				array(
 					'ID'           => $post->ID,
 					'post_content' => $content,
+					'post_title'   => $title ?? $post->post_title,
 				)
 			),
 			true
@@ -1090,7 +1092,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param int     $revision_id Revision that the change made.
 	 * @return array<string, string|bool>|WP_Error The change for `change()`, or an error if the change cannot be undone.
 	 */
-	private static function get_undo( WP_Post $post, int $revision_id ) {
+	public static function get_undo( WP_Post $post, int $revision_id ) {
 		// The newest one first.
 		$revisions = array_filter( wp_get_post_revisions( $post->ID, array( 'orderby' => 'ID' ) ), static fn( $revision ) => $revision->ID <= $revision_id && ! wp_is_post_autosave( $revision ) );
 		$summary   = isset( $revisions[ $revision_id ] ) ? get_metadata( 'post', $revision_id, self::SUMMARY_KEY, true ) : '';
@@ -1103,6 +1105,7 @@ final class WP_Abilities_Content_Blocks {
 		}
 		return array(
 			'content' => $previous->post_content,
+			'title'   => $previous->post_title,
 			/* translators: %s: What the change was, for example "Removed Heading." */
 			'summary' => sprintf( __( 'Undone: %s' ), $summary ),
 			'is_file' => WP_Abilities_Design_Content::is_like_file( $post, $previous->post_content ),
@@ -1118,7 +1121,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param string $after  New content.
 	 * @return string Lines that start with `-` or `+`.
 	 */
-	private static function get_diff( string $before, string $after ): string {
+	public static function get_diff( string $before, string $after ): string {
 		if ( ! class_exists( 'Text_Diff', false ) ) {
 			require ABSPATH . WPINC . '/wp-diff.php';
 		}
@@ -1158,7 +1161,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param WP_Post $post Post.
 	 * @return string|null Name of the user, or null if it is not open.
 	 */
-	private static function get_editor( WP_Post $post ): ?string {
+	public static function get_editor( WP_Post $post ): ?string {
 		list( $time, $user_id ) = array_map( 'intval', explode( ':', (string) get_post_meta( $post->ID, '_edit_lock', true ) ) ) + array( 0, 0 );
 		/** This filter is documented in wp-admin/includes/ajax-actions.php */
 		if ( $time <= time() - apply_filters( 'wp_check_post_lock_window', 150 ) ) {

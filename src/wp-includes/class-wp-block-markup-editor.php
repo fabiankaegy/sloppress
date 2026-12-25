@@ -269,6 +269,32 @@ final class WP_Block_Markup_Editor {
 	}
 
 	/**
+	 * Finds the smallest blocks of a type that have a text in them, also in their inner blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Name of the block type. Any type if it is empty.
+	 * @param string $text Words. All blocks of the type if it is empty.
+	 * @return string[] References.
+	 */
+	public function find_blocks( string $name, string $text ): array {
+		$found = array();
+		// Returns whether the text is somewhere in the block, and collects from the inside.
+		$walk = static function ( array $block ) use ( &$walk, &$found, $name, $text ): bool {
+			$count   = count( $found );
+			$has     = in_array( true, array_map( $walk, $block['innerBlocks'] ), true );
+			$has     = '' === $text || $has || null !== self::find_words( self::get_text( $block ), $text );
+			$is_type = null !== $block['name'] && ( '' === $name || $name === $block['name'] );
+			if ( $has && $is_type && count( $found ) === $count ) {
+				$found[] = $block['ref'];
+			}
+			return $has;
+		};
+		array_map( $walk, $this->tree['innerBlocks'] );
+		return $found;
+	}
+
+	/**
 	 * Finds blocks that someone should look at.
 	 *
 	 * @since 7.3.0
@@ -738,7 +764,7 @@ final class WP_Block_Markup_Editor {
 		};
 		$walk( $this->get_block( $target ) );
 
-		$expected = (int) ( $edit['count'] ?? 1 );
+		$expected = empty( $edit['is_any_count'] ) ? (int) ( $edit['count'] ?? 1 ) : $count;
 		if ( $count !== $expected ) {
 			if ( $count ) {
 				/* translators: 1: How often the text is there. 2: How often it should be. */

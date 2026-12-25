@@ -1,0 +1,280 @@
+<?php
+/**
+ * Tests for the ability `core/content-update-many`.
+ *
+ * @package WordPress
+ * @subpackage Abilities_API
+ *
+ * @covers WP_Abilities_Many_Items
+ * @covers WP_Block_Markup_Editor::find_blocks
+ *
+ * @group abilities-api
+ * @group runs
+ */
+class Tests_Abilities_API_WpRegisterCoreContentUpdateManyAbility extends WP_UnitTestCase {
+
+	const HOURS = "<!-- wp:paragraph -->\n<p>Open from 10 to 2.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>From 10 to 2</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->";
+
+	const BOX = "<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:group {\"layout\":{\"type\":\"constrained\"}} -->\n<div class=\"wp-block-group\"><!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Want to try it?</h2>\n<!-- /wp:heading --></div>\n<!-- /wp:group -->\n\n<!-- wp:group {\"layout\":{\"type\":\"constrained\"}} -->\n<div class=\"wp-block-group\"><!-- wp:paragraph -->\n<p>Another box</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:group -->";
+
+	/**
+	 * The questions that a person got.
+	 *
+	 * @var string[]
+	 */
+	private array $questions = array();
+
+	public static function set_up_before_class(): void {
+		parent::set_up_before_class();
+
+		remove_action( 'wp_abilities_api_categories_init', '_unhook_core_ability_categories_registration', 1 );
+		remove_action( 'wp_abilities_api_init', '_unhook_core_abilities_registration', 1 );
+		add_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_categories' );
+		add_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
+		do_action( 'wp_abilities_api_categories_init' );
+		do_action( 'wp_abilities_api_init' );
+	}
+
+	public static function tear_down_after_class(): void {
+		add_action( 'wp_abilities_api_categories_init', '_unhook_core_ability_categories_registration', 1 );
+		add_action( 'wp_abilities_api_init', '_unhook_core_abilities_registration', 1 );
+		foreach ( wp_get_abilities() as $ability ) {
+			wp_unregister_ability( $ability->get_name() );
+		}
+		foreach ( wp_get_ability_categories() as $category ) {
+			wp_unregister_ability_category( $category->get_slug() );
+		}
+
+		parent::tear_down_after_class();
+	}
+
+	public function set_up(): void {
+		parent::set_up();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		add_filter( 'pre_http_request', static fn() => new WP_Error( 'no', 'timed out' ) );
+	}
+
+	private function run_ability( array $input ) {
+		return wp_get_ability( 'core/content-update-many' )->execute( $input );
+	}
+
+	private function answer( string $action ): void {
+		add_filter(
+			'wp_ask_person_answer',
+			function ( $answer, $question ) use ( $action ) {
+				$this->questions[] = $question['message'];
+				return compact( 'action' );
+			},
+			10,
+			2
+		);
+	}
+
+	private static function create_posts( int $count, string $content, array $more = array() ): array {
+		$ids = array();
+		for ( $i = 1; $i <= $count; $i++ ) {
+			$ids[] = self::factory()->post->create( $more + array( 'post_title' => "Post $i" ) + array( 'post_content' => $content ) );
+		}
+		return $ids;
+	}
+
+	private static function get_replacement(): array {
+		return array(
+			array(
+				'action'  => 'replace',
+				'find'    => '10 to 2',
+				'replace' => '10 to 4',
+			),
+		);
+	}
+
+	private static function get_contents( array $ids ): array {
+		return array_map(
+			static function ( int $id ): string {
+				clean_post_cache( $id );
+				return get_post( $id )->post_title . get_post( $id )->post_content;
+			},
+			$ids
+		);
+	}
+
+	public function test_makes_exactly_the_change_of_the_dry_run_and_takes_it_back() {
+		$ids    = self::create_posts( 3, self::HOURS );
+		$other  = self::create_posts( 1, self::BOX );
+		$titled = self::create_posts( 1, self::BOX, array( 'post_title' => 'From 10 to 2' ) );
+		$before = self::get_contents( array_merge( $ids, $other, $titled ) );
+
+		$check = $this->run_ability( array( 'edits' => self::get_replacement() ) );
+		$this->assertSame( 'checked', $check['state'] );
+		$this->assertSame( 4, $check['count'] );
+		$this->assertStringContainsString( '+<p>Open from 10 to 4.</p>', $check['examples'][1]['diff'] );
+		$this->assertStringContainsString( '+From 10 to 4', $check['examples'][0]['diff'] );
+		$this->assertSame( $before, self::get_contents( array_merge( $ids, $other, $titled ) ), 'A dry run changes nothing.' );
+
+		// Nobody can be asked, so nothing happens.
+		$refused = $this->run_ability( array( 'check' => $check['check'] ) );
+		$this->assertSame( 'person_needed', $refused->get_error_code() );
+		$this->assertSame( $before, self::get_contents( array_merge( $ids, $other, $titled ) ) );
+
+		$this->answer( 'accept' );
+		$change = $this->run_ability( array( 'check' => $check['check'] ) );
+		$this->assertSame( array( 'changed', 4, 0 ), array( $change['state'], $change['count'], $change['other_count'] ) );
+		$this->assertStringContainsString( 'Change 4 items (Posts: 4) in the same way? For example “From 10 to 2”, “Post 3”, “Post 2”: Replaced “10 to 2” with “10 to 4”.', $this->questions[0] );
+		foreach ( $ids as $id ) {
+			$this->assertSame( str_replace( '10 to 2', '10 to 4', self::HOURS ), get_post( $id )->post_content );
+		}
+		$this->assertSame( 'From 10 to 4', get_post( $titled[0] )->post_title );
+		$this->assertCount( 0, wp_get_post_revisions( $other[0] ), 'Other items are not saved.' );
+
+		// The same request again does nothing.
+		$changed = self::get_contents( $ids );
+		$again   = $this->run_ability( array( 'check' => $check['check'] ) );
+		$this->assertSame( 4, $again['count'] );
+		$this->assertSame( $changed, self::get_contents( $ids ) );
+		$this->assertCount( 2, wp_get_post_revisions( $ids[0] ) );
+
+		$undo = $this->run_ability( array( 'undo' => $check['check'] ) );
+		$this->assertSame( array( 'undone', 4, 0 ), array( $undo['state'], $undo['count'], $undo['other_count'] ) );
+		$this->assertSame( $before, self::get_contents( array_merge( $ids, $other, $titled ) ) );
+
+		$this->assertSame( 0, $this->run_ability( array( 'undo' => $check['check'] ) )['count'] );
+		$this->assertSame( 'change_undone', $this->run_ability( array( 'check' => $check['check'] ) )->get_error_code() );
+	}
+
+	public function test_leaves_items_alone_that_somebody_else_changes() {
+		$ids   = self::create_posts( 4, self::HOURS );
+		$check = $this->run_ability( array( 'edits' => self::get_replacement() ) )['check'];
+		$this->answer( 'accept' );
+
+		// Between the dry run and the change.
+		wp_update_post(
+			array(
+				'ID'           => $ids[0],
+				'post_content' => self::HOURS . '<!-- wp:paragraph --><p>New</p><!-- /wp:paragraph -->',
+			)
+		);
+		update_post_meta( $ids[1], '_edit_lock', time() . ':' . get_current_user_id() );
+		$change = $this->run_ability( compact( 'check' ) );
+		$this->assertSame( array( 2, 2 ), array( $change['count'], $change['other_count'] ) );
+		$this->assertEqualSets( array( $ids[0], $ids[1] ), array_column( $change['other_items'], 'id' ) );
+		$this->assertStringContainsString( 'Open from 10 to 2.', get_post( $ids[0] )->post_content );
+		$this->assertStringContainsString( 'open in the editor', implode( ' ', array_column( $change['other_items'], 'reason' ) ) );
+
+		// Between the change and undoing it.
+		wp_update_post(
+			array(
+				'ID'         => $ids[2],
+				'post_title' => 'New title',
+			)
+		);
+		$undo = $this->run_ability( array( 'undo' => $check ) );
+		$this->assertSame( array( 1, 1 ), array( $undo['count'], $undo['other_count'] ) );
+		$this->assertSame( $ids[2], $undo['other_items'][0]['id'] );
+		$this->assertStringContainsString( 'revision.php?revision=', $undo['other_items'][0]['url'] );
+		$this->assertSame( 'New title', get_post( $ids[2] )->post_title );
+		$this->assertSame( self::HOURS, get_post( $ids[3] )->post_content );
+	}
+
+	/**
+	 * Copies of a box are often not exactly the same.
+	 */
+	public function test_replaces_a_block_by_its_type_and_text() {
+		$ids   = self::create_posts( 1, self::BOX );
+		$ids[] = self::create_posts( 1, str_replace( 'Want to try it?', 'So: <em>want</em> to try it?', self::BOX ) )[0];
+		$loose = self::create_posts( 1, "<!-- wp:paragraph -->\n<p>Want to try it?</p>\n<!-- /wp:paragraph -->" );
+		$block = array(
+			'name' => 'core/group',
+			'text' => 'want to try',
+		);
+		$check = $this->run_ability(
+			array(
+				'where' => array( 'search' => 'want to try' ),
+				'edits' => array(
+					array(
+						'action'   => 'insert',
+						'position' => 'before',
+						'block'    => $block,
+						'blocks'   => array(
+							array(
+								'name'       => 'core/paragraph',
+								'attributes' => array( 'content' => 'Come by' ),
+							),
+						),
+					),
+					array(
+						'action' => 'remove',
+						'block'  => $block,
+					),
+				),
+			)
+		);
+		$this->assertSame( 2, $check['count'] );
+		$this->assertSame( $loose, array_column( $check['other_items'], 'id' ) );
+
+		$this->answer( 'accept' );
+		$this->run_ability( array( 'check' => $check['check'] ) );
+		foreach ( $ids as $id ) {
+			$this->assertSame(
+				"<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Come by</p>\n<!-- /wp:paragraph -->\n\n" . substr( self::BOX, strrpos( self::BOX, '<!-- wp:group' ) ),
+				get_post( $id )->post_content
+			);
+		}
+	}
+
+	public function test_says_before_the_change_where_it_can_not_be_undone() {
+		self::create_posts( 2, self::HOURS );
+		add_filter( 'wp_revisions_to_keep', static fn( $number, $post ) => 'Post 1' === $post->post_title ? 0 : $number, 10, 2 );
+		$check = $this->run_ability( array( 'edits' => self::get_replacement() ) );
+		$this->assertSame( array( 'Post 1' ), array_column( $check['without_undo'], 'title' ) );
+
+		$this->answer( 'accept' );
+		$this->run_ability( array( 'check' => $check['check'] ) );
+		$this->assertStringContainsString( 'This can not be undone in 1 of them, because it keeps no revisions: “Post 1”.', $this->questions[0] );
+
+		$undo = $this->run_ability( array( 'undo' => $check['check'] ) );
+		$this->assertSame( array( 1, array( 'Post 1' ) ), array( $undo['count'], array_column( $undo['other_items'], 'title' ) ) );
+	}
+
+	/**
+	 * PHP can stop between two writes. Then the item is saved, and nobody noted it.
+	 */
+	public function test_goes_on_after_php_stopped() {
+		$ids   = self::create_posts( 2, self::HOURS );
+		$check = $this->run_ability( array( 'edits' => self::get_replacement() ) )['check'];
+		WP_Abilities_Content_Blocks::save( get_post( $ids[1] ), str_replace( '10 to 2', '10 to 4', self::HOURS ), 'Replaced' );
+
+		$this->answer( 'accept' );
+		$this->assertSame( 2, $this->run_ability( compact( 'check' ) )['count'] );
+		$this->assertCount( 2, wp_get_post_revisions( $ids[1] ) );
+		$this->assertSame( 2, $this->run_ability( array( 'undo' => $check ) )['count'] );
+		$this->assertSame( self::HOURS, get_post( $ids[1] )->post_content );
+	}
+
+	public function test_people_only_change_what_they_can_edit() {
+		$ids = self::create_posts( 1, self::HOURS );
+		$id  = get_current_user_id();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$own = self::create_posts( 1, self::HOURS );
+
+		$check = $this->run_ability( array( 'edits' => self::get_replacement() ) );
+		$this->assertSame( $own, array_column( $check['items'], 'id' ) );
+
+		// Others can not use it, and learn nothing from it.
+		wp_set_current_user( $id );
+		$this->answer( 'accept' );
+		$this->assertSame( 'change_not_found', $this->run_ability( array( 'check' => $check['check'] ) )->get_error_code() );
+		$this->assertSame( 'change_not_found', $this->run_ability( array( 'run' => $check['check'] ) )->get_error_code() );
+		$this->assertSame( self::HOURS, get_post( $ids[0] )->post_content );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertWPError( $this->run_ability( array( 'edits' => self::get_replacement() ) ) );
+	}
+
+	public function test_no_from_the_person_changes_nothing() {
+		$ids   = self::create_posts( 1, self::HOURS );
+		$check = $this->run_ability( array( 'edits' => self::get_replacement() ) )['check'];
+		$this->answer( 'decline' );
+		$this->assertSame( 'person_declined', $this->run_ability( compact( 'check' ) )->get_error_code() );
+		$this->assertSame( self::HOURS, get_post( $ids[0] )->post_content );
+	}
+}
