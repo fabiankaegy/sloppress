@@ -613,6 +613,25 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 
 **Tests:** `tests/phpunit/tests/runs/`, which has those of a security review, `tests/phpunit/tests/rest-api/rest-runs-controller.php`, and `gutenberg/packages/runs/src/test/`.
 
+### Answers of AI models that arrive live, and take as long as they need
+
+**Intent:** A large model thinks for minutes and then writes a long draft. The person sees the text while it is written, can close the tab, and finds it when they come back. This is the AI part of "Work that takes longer than a request".
+
+- **`wp_ai_client_generate_in_run( $run, $name, $prompt )`** is all that a plugin needs. The result is the same as without a run. The text is in the log of the run as `text` events, with the reasoning as `thought`.
+- **A provider says what it can do.** A model with `ResumableTextGenerationModelInterface` goes on after a position, such as a background job, so each request can take over in the middle. All others need one connection until the end. Then a worker without a browser does it, because it can live for many minutes, and the browser asks every second.
+- **Nothing is paid twice in silence.** When PHP dies during an answer that can not go on, it starts again once, with a `restart` event for the readers. After that, a person decides. A connection that breaks is an error, with what arrived still there.
+- **Stopping** a run also stops the job at the provider.
+- **Streaming is inside of the HTTP API,** so its filters, proxy settings and checks for private addresses apply. The request runs in a Fiber, which stops at each piece until somebody reads it. It needs cURL. Without it, the answer comes as a whole.
+- **`Requests` sends a request again when it can not decompress the answer.** So a streamed request asks for no compression.
+
+To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that only pretends, and a plugin with a screen.
+
+**When syncing:** The streaming in `php-ai-client/` is open work from upstream, on top of version 1.5.1. Take upstream's version when it has it, and keep `ResumableTextGenerationModelInterface` with the position in the chunks. The files have to look like those of `tools/php-ai-client/installer.sh` with PHP 8.4, because PHP 8.5 prints them differently.
+
+**Files:** `ai-client.php`, `class-wp-ai-client-run-answer.php` and `adapters/class-wp-ai-client-response-stream.php` in `src/wp-includes/ai-client/`, and `src/wp-includes/php-ai-client/src/`.
+
+**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_GenerateInRun_Test.php`.
+
 ### Admin app: the lists of posts
 
 **Intent:** The lists of posts, pages and the post types of plugins open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the user prefers it, the classic list shows.

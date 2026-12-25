@@ -119,10 +119,10 @@ final class WP_AI_Client_Response_Stream implements StreamInterface {
 	 *                                            everything else, the response or the error.
 	 */
 	public function start( string $url, array $args ) {
-		$this->timeout           = (float) ( $args['timeout'] ?? 30 );
-		$this->last_arrival      = microtime( true );
-		$args['timeout']         = DAY_IN_SECONDS;
-		$args['headers']         = array_change_key_case( $args['headers'] ?? array() );
+		$this->timeout      = (float) ( $args['timeout'] ?? 30 );
+		$this->last_arrival = microtime( true );
+		$args['timeout']    = DAY_IN_SECONDS;
+		$args['headers']    = array_change_key_case( $args['headers'] ?? array() );
 		// When Requests can not decompress a response, it sends the request again, which costs money.
 		$args['headers']['accept-encoding'] = 'identity';
 

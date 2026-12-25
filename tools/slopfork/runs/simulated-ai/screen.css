@@ -1,7 +1,13 @@
 .long-answers__form {
 	display: grid;
 	gap: 16px;
-	padding: 0 24px 24px;
+	padding: 24px;
+}
+
+.long-answers__form .components-base-control__label,
+.long-answers__form .components-input-control__label {
+	font: var(--wp-admin-text-label);
+	text-transform: none;
 }
 
 .long-answers__form > .components-button {
@@ -10,7 +16,7 @@
 
 .long-answers__list {
 	margin: 0;
-	padding: 8px 12px;
+	padding: 12px;
 	border-top: 1px solid var(--wpds-color-stroke-surface-neutral-weak, #ddd);
 	list-style: none;
 }
