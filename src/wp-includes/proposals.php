@@ -311,6 +311,64 @@ function wp_get_proposal_changes( WP_Post $proposal ): array {
 }
 
 /**
+ * Returns what WordPress removes from a text for somebody without the capability `unfiltered_html`.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $html    The HTML.
+ * @param string $context The context for wp_kses().
+ * @param string $place   Where it is, for people.
+ * @return string[] What is removed, such as "<script> in Custom HTML".
+ */
+function _wp_get_removed_html( string $html, string $context, string $place ): array {
+	$names = WP_Removed_Html::find( $html, wp_kses( $html, $context ) ) ?? array( __( 'markup that WordPress can not compare' ) );
+	// The start of a tag says it already.
+	$names = array_filter( $names, static fn( $name ) => ! str_starts_with( $name, '</' ) );
+	/* translators: 1: HTML, such as "<script>" or "onclick". 2: Name of a block, such as "Custom HTML". */
+	return array_map( static fn( $name ) => sprintf( __( '%1$s in %2$s' ), $name, $place ), array_values( $names ) );
+}
+
+/**
+ * Returns the HTML in the blocks of some content that only people with the capability `unfiltered_html` can save.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $content The content.
+ * @param string $before  The content before. A block that is there in the same way does not count.
+ * @return string[] What was found, such as "<script> in Custom HTML".
+ */
+function _wp_find_unfiltered_html( string $content, string $before ): array {
+	$read  = static function ( array $blocks ) use ( &$read ): array {
+		$all = array();
+		foreach ( $blocks as $block ) {
+			$type  = $block['blockName'] ? WP_Block_Type_Registry::get_instance()->get_registered( $block['blockName'] ) : null;
+			$inner = $block['innerBlocks'];
+			// Only its own markup.
+			$block['innerBlocks']  = array();
+			$block['innerContent'] = array( $block['innerHTML'] );
+			$all[]                 = array(
+				'html'  => serialize_block( $block ),
+				'title' => $type && $type->title ? $type->title : ( $block['blockName'] ?? __( 'Classic' ) ),
+			);
+			array_push( $all, ...$read( $inner ) );
+		}
+		return $all;
+	};
+	$known = array_count_values( array_column( $read( parse_blocks( $before ) ), 'html' ) );
+	$found = array();
+	foreach ( $read( parse_blocks( $content ) ) as $block ) {
+		if ( ! empty( $known[ $block['html'] ] ) ) {
+			--$known[ $block['html'] ];
+			continue;
+		}
+		array_push( $found, ..._wp_get_removed_html( $block['html'], 'post', $block['title'] ) );
+	}
+	return $found;
+}
+
+/**
  * Returns a warning about HTML in a proposal that the page does not show, such as a script.
  *
  * It can be there when the app works for somebody who may use it. The one who publishes has to know.
@@ -332,19 +390,11 @@ function wp_get_proposal_warning( WP_Post $proposal ): array {
 	$found      = array();
 	foreach ( wp_get_proposal_changes( $proposal )['fields'] as $name => $field ) {
 		if ( 'post_content' === $name ) {
-			$pieces = _wp_find_unfiltered_html( $field['proposed'] );
-			$pieces = $is_removed ? $pieces : _wp_get_new_unfiltered_html( $pieces, _wp_find_unfiltered_html( $field['current'] ) );
+			$pieces = _wp_find_unfiltered_html( $field['proposed'], $is_removed ? '' : $field['current'] );
 		} else {
-			$context = 'post_title' === $name ? 'title_save_pre' : 'post';
-			$find    = static fn( $text ) => _wp_compare_filtered_html( $text, wp_kses( $text, $context ) );
-			$pieces  = $is_removed ? $find( $field['proposed'] ) : _wp_get_new_unfiltered_html( $find( $field['proposed'] ), $find( $field['current'] ) );
-			$label   = 'post_title' === $name ? __( 'Title' ) : __( 'Excerpt' );
-			$pieces  = array_map( static fn( $piece ) => $piece + array( 'block' => $label ), $pieces );
+			$pieces = _wp_get_removed_html( $field['proposed'], 'post_title' === $name ? 'title_save_pre' : 'post', 'post_title' === $name ? __( 'Title' ) : __( 'Excerpt' ) );
 		}
-		foreach ( $pieces as $piece ) {
-			/* translators: 1: HTML, such as "<script>" or "onclick". 2: Name of a block, such as "Custom HTML". */
-			$found[] = sprintf( __( '%1$s in %2$s' ), $piece['what'], $piece['block'] );
-		}
+		array_push( $found, ...$pieces );
 	}
 	$found = array_values( array_unique( $found ) );
 	if ( ! $found ) {
@@ -440,6 +490,10 @@ function _wp_propose_with_ability( callable $execute, $input ): WP_Error {
 	$stop  = static function ( $is_empty, $postarr ) use ( &$saved ) {
 		// The post from before the change gets a revision, when it has none. That changes nothing.
 		if ( 'revision' === ( $postarr['post_type'] ?? '' ) ) {
+			return $is_empty;
+		}
+		// The limits of an access token. What the app may not save, it may not propose.
+		if ( is_wp_error( $is_empty ) ) {
 			return $is_empty;
 		}
 		$saved = $saved ?? $postarr;

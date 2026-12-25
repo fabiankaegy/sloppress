@@ -350,9 +350,9 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		return array(
 			'a script in a block' => array( "<!-- wp:group -->\n<div class=\"wp-block-group\"><!-- wp:html -->\n<script>alert(1)</script>\n<!-- /wp:html --></div>\n<!-- /wp:group -->", '<script> in Custom HTML' ),
 			'an iframe'           => array( "<!-- wp:html -->\n<iframe src=\"https://example.com\"></iframe>\n<!-- /wp:html -->", '<iframe> in Custom HTML' ),
-			'an event'            => array( "<!-- wp:paragraph -->\n<p onclick=\"alert(1)\">Hi</p>\n<!-- /wp:paragraph -->", 'onclick in Paragraph' ),
-			'an address'          => array( "<!-- wp:paragraph -->\n<p><a href=\"java&#115;cript:alert(1)\">Hi</a></p>\n<!-- /wp:paragraph -->", 'href in Paragraph' ),
-			'an attribute'        => array( '<!-- wp:paragraph {"x":["\u003cimg src=x onerror=alert(1)\u003e"]} -->' . "\n<p>Hi</p>\n<!-- /wp:paragraph -->", 'onerror in Paragraph' ),
+			'an event'            => array( "<!-- wp:paragraph -->\n<p onclick=\"alert(1)\">Hi</p>\n<!-- /wp:paragraph -->", 'onclick (<p>) in Paragraph' ),
+			'an address'          => array( "<!-- wp:paragraph -->\n<p><a href=\"java&#115;cript:alert(1)\">Hi</a></p>\n<!-- /wp:paragraph -->", 'href (<a>) in Paragraph' ),
+			'an attribute'        => array( '<!-- wp:paragraph {"x":["\u003cimg src=x onerror=alert(1)\u003e"]} -->' . "\n<p>Hi</p>\n<!-- /wp:paragraph -->", 'x.0 (paragraph) in Paragraph' ),
 			'without blocks'      => array( '<p>Hi</p><script src="https://example.com/x.js"></script>', '<script> in Classic' ),
 			'not closed'          => array( "<!-- wp:html -->\n<script>alert(1)\n<!-- /wp:html -->", 'in Custom HTML' ),
 			'nothing'             => array( "<!-- wp:paragraph {\"style\":{\"color\":{\"text\":\"#111111\"}}} -->\n<p class=\"has-text-color\" style=\"color:#111111; margin-top: 1px\">Tom & <a href='/x?a=1&b=2'>Jerry</a>&nbsp;“ok”<br></p>\n<!-- /wp:paragraph -->", '' ),
@@ -389,6 +389,14 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$user->remove_cap( 'unfiltered_html' );
 		$this->assertStringNotContainsString( '<script', get_post( $page )->post_content );
 		$this->assertStringContainsString( '<b>x</b>', get_post( $page )->post_content );
+	}
+
+	public function test_a_refusal_of_the_access_token_counts(): void {
+		$page = $this->create_page();
+		add_filter( 'wp_insert_post_empty_content', static fn() => new WP_Error( 'insufficient_scope', 'No.' ), PHP_INT_MAX );
+		$result = $this->update( $page, array( 'title' => 'New hours' ) );
+		$this->assertSame( 'insufficient_scope', $result->get_error_code() );
+		$this->assertSame( array(), wp_get_proposals() );
 	}
 
 	/**

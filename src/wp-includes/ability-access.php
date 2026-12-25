@@ -116,8 +116,17 @@ function _wp_get_ability_caller_of_request(): ?array {
 	global $wp_rest_auth_cookie;
 
 	$caller = null;
+	$claims = wp_get_current_access_token();
 	$uuid   = rest_get_authenticated_app_password();
-	if ( $uuid ) {
+	if ( $claims ) {
+		// Tokens of another authorization server may not say which app it is.
+		$caller = array(
+			'type'   => 'app',
+			'id'     => $claims['client'] ?? '',
+			'name'   => $claims['client_name'] ?? '',
+			'claims' => $claims,
+		);
+	} elseif ( $uuid ) {
 		$password = WP_Application_Passwords::get_user_application_password( get_current_user_id(), $uuid );
 		$caller   = array(
 			'type'     => 'app',
@@ -343,6 +352,14 @@ function _wp_get_default_ability_choice( array $roles, bool $is_current = false 
  * @return bool Whether it is.
  */
 function _wp_is_ability_caller_connected( array $caller ): bool {
+	$claims = $caller['claims'] ?? null;
+	if ( $claims && ( wp_get_current_access_token()['connection'] ?? null ) !== ( $claims['connection'] ?? null ) ) {
+		/** This filter is documented in wp-includes/class-wp-access-token-guard.php */
+		$now = apply_filters( 'wp_verify_access_token_connection', null, $claims );
+		if ( empty( $claims['connection'] ) || ! is_array( $now ) || ( $now['connection'] ?? null ) !== $claims['connection'] ) {
+			return false;
+		}
+	}
 	$is_connected = empty( $caller['password'] )
 		|| rest_get_authenticated_app_password() === $caller['password']
 		|| null !== WP_Application_Passwords::get_user_application_password( get_current_user_id(), $caller['password'] );
@@ -661,11 +678,11 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 	// Zero would be the global post.
 	$get_post = static fn( $input ) => $get_id( $input ) ? get_post( $get_id( $input ) ) : null;
 	// Visitors see these right away. Some are only files of the theme, and have no post.
-	$design_types = array( 'wp_block', 'wp_global_styles', 'wp_navigation', 'wp_template', 'wp_template_part' );
-	$is_design    = static fn( $input ): bool => in_array( $get_value( $input, 'where', 'type' ) ?? $get_value( $input, 'data', 'type' ), $design_types, true );
-	$get_group    = static fn( $input ): string => $is_design( $input ) ? 'design' : 'content';
-	$change_post  = static fn( $input ): array => $is_design( $input ) || ( $get_post( $input ) && $is_live( $get_post( $input )->post_status ) ) || $is_live( $get_value( $input, 'data', 'status' ) ) ? array( 'live' ) : array( 'change' );
-	$post_subject = static function ( $input ) use ( $get_post, $get_value, $is_live, $is_design ): array {
+	$design_types   = array( 'wp_block', 'wp_global_styles', 'wp_navigation', 'wp_template', 'wp_template_part' );
+	$is_design      = static fn( $input ): bool => in_array( $get_value( $input, 'where', 'type' ) ?? $get_value( $input, 'data', 'type' ), $design_types, true );
+	$get_group      = static fn( $input ): string => $is_design( $input ) ? 'design' : 'content';
+	$change_post    = static fn( $input ): array => $is_design( $input ) || ( $get_post( $input ) && $is_live( $get_post( $input )->post_status ) ) || $is_live( $get_value( $input, 'data', 'status' ) ) ? array( 'live' ) : array( 'change' );
+	$post_subject   = static function ( $input ) use ( $get_post, $get_value, $is_live, $is_design ): array {
 		$post = $is_design( $input ) ? WP_Abilities_Content_Blocks::get_post( (array) $input ) : $get_post( $input );
 		if ( ! $post ) {
 			return array();
@@ -702,7 +719,7 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'time' => $post->post_modified_gmt,
 		);
 	};
-	$term_subject = static function ( $input ) use ( $get_id ): array {
+	$term_subject   = static function ( $input ) use ( $get_id ): array {
 		$term = get_term( $get_id( $input ) );
 		return $term instanceof WP_Term ? array(
 			/* translators: %s: Name of a term or a person. */
@@ -710,7 +727,7 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'url'  => (string) get_edit_term_link( $term ),
 		) : array();
 	};
-	$user_subject = static function ( $input ) use ( $get_id ): array {
+	$user_subject   = static function ( $input ) use ( $get_id ): array {
 		$user = get_userdata( $get_id( $input ) );
 		return $user ? array(
 			/* translators: %s: Name of a term or a person. */
@@ -718,13 +735,29 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'url'  => admin_url( 'users.php' ),
 		) : array();
 	};
-	$edit_posts   = $get_caps( $post_types, array( 'edit_posts' ) );
-	$block_caps   = array(
+	$styles_subject = static function ( $input ): array {
+		$parts = array();
+		foreach ( (array) ( ( (array) $input )['changes'] ?? array() ) as $change ) {
+			$change  = (array) $change;
+			$parts[] = $change['block'] ?? $change['element'] ?? __( 'the basic styles' );
+		}
+		foreach ( (array) ( ( (array) $input )['tokens'] ?? array() ) as $token ) {
+			$parts[] = ( (array) $token )['slug'] ?? '';
+		}
+		$parts = array_slice( array_unique( array_filter( $parts, 'is_string' ) ), 0, 8 );
+		return array(
+			/* translators: %s: List of what changes, such as "heading, core/button". */
+			'text' => $parts ? sprintf( __( 'the look of the whole site: %s' ), implode( ', ', array_filter( $parts ) ) ) : __( 'the look of the whole site' ),
+			'url'  => admin_url( 'themes.php?page=styles' ),
+		);
+	};
+	$edit_posts     = $get_caps( $post_types, array( 'edit_posts' ) );
+	$block_caps     = array(
 		'content' => $edit_posts,
 		'design'  => array( 'edit_theme_options', 'edit_others_posts' ),
 	);
-	$everyone     = array( 'exist' );
-	$abilities    = array(
+	$everyone       = array( 'exist' );
+	$abilities      = array(
 		'core/get-site-info'         => array(),
 		'core/get-environment-info'  => array(),
 		'core/settings-get'          => array(),
@@ -818,6 +851,12 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 		),
 		'core/block-types-query'     => array( 'group' => 'design' ),
 		'core/patterns-query'        => array( 'group' => 'design' ),
+		'core/styles-get'            => array( 'group' => 'design' ),
+		'core/styles-update'         => array(
+			'group'   => 'design',
+			'effects' => array( 'live' ),
+			'subject' => $styles_subject,
+		),
 		'core/design-tokens-get'     => array( 'group' => 'design' ),
 		'core/bits-query'            => array(),
 	);
