@@ -6,6 +6,16 @@ const path = require( 'path' );
 
 const IGNORED = /(^|\/)(node_modules|vendor|build|dist|wp-admin|wp-includes|uploads|storybook-static|tests?)(\/|$)/;
 
+const IS_IGNORED = /[\\/](node_modules|vendor|\.git)[\\/]/;
+
+/** Lists the files of a folder. It does not even look into those that are ignored, because they can be very large. */
+const listFiles = ( directory ) =>
+	fs
+		.readdirSync( directory, { withFileTypes: true } )
+		.map( ( entry ) => [ entry, path.join( directory, entry.name ) ] )
+		.filter( ( [ , file ] ) => ! IS_IGNORED.test( file + path.sep ) )
+		.flatMap( ( [ entry, file ] ) => ( entry.isDirectory() ? listFiles( file ) : [ file ] ) );
+
 const readJson = ( file ) => ( fs.existsSync( file ) ? JSON.parse( fs.readFileSync( file, 'utf8' ) ) : {} );
 
 /** Returns a value from the comment at the start of a `style.css` or of the main file of a plugin. */
@@ -38,7 +48,7 @@ function findDirectories( root ) {
 	try {
 		files = execFileSync( 'git', [ 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*style.css', '*.php' ], { cwd: root, maxBuffer: 1024 ** 3, stdio: [ 'ignore', 'pipe', 'ignore' ] } ).toString().split( '\0' );
 	} catch {
-		files = fs.readdirSync( root, { recursive: true } );
+		files = listFiles( root ).map( ( file ) => path.relative( root, file ) );
 	}
 	const directories = new Set( files.filter( ( file ) => /style\.css$|\.php$/.test( file ) && ! IGNORED.test( file ) ).map( ( file ) => path.dirname( file ) ) );
 	return [ ...directories ].filter( ( directory ) => directory.split( path.sep ).length <= 5 ).sort( ( a, b ) => a.length - b.length ).map( ( directory ) => path.join( root, directory ) );
@@ -88,4 +98,4 @@ function findProject( directory ) {
 	return { root, name: name ?? path.basename( root ), title: sources.length === 1 ? sources[ 0 ].title : name ?? path.basename( root ), sources, needs, theme, settings };
 }
 
-module.exports = { findProject, readJson };
+module.exports = { findProject, listFiles, IS_IGNORED };

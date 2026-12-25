@@ -380,6 +380,7 @@ Whoever builds a theme or plugin has Storybook without setting it up, in any pro
 - **Every kind of block:** PHP renders blocks with `render.php` in a normal WordPress. PHP cannot know what `save` returns, so a hidden editor writes that HTML.
 - **Stories without writing them:** They come from attributes, options, slots, styles and the `example` of a block. A `*.stories.tsx` next to a component is for more.
 - **Real projects decide:** Public themes and plugins found most of its mistakes. When something does not work with one of them, fix the general cause, and add it to `tests/storybook/project/`. No code or name of a single one belongs here.
+- **React components without a block** get stories from their TypeScript props, which `react-docgen` reads, a part of Storybook. A written story always wins. There are no rules for single names or libraries: if a required prop has no obvious value, the story says so.
 - **It has to be the real thing:** PHP renders the site, and the editor is that of posts. Do not add a second way to render for Storybook, because then it no longer finds what is different.
 - **Nothing is missing silently:** What does not work has a story that says why, such as an empty file, an error in PHP, or a project that nobody has built.
 - **The number of differences has to be right,** or nobody looks at it. The editor's hints for missing content do not count, and one cause is one difference, no matter what follows from it. A story can say that a difference is intended, and why.

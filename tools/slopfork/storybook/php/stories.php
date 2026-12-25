@@ -28,6 +28,10 @@ function respond( string $view, array $story ): void {
 		// For components that are not blocks.
 		header( 'Content-Type: text/css; charset=utf-8' );
 		echo wp_get_global_stylesheet();
+		// The files of the fonts are in a style element of their own.
+		ob_start();
+		wp_print_font_faces();
+		echo wp_strip_all_tags( preg_replace( '#</?style[^>]*>#', '', ob_get_clean() ) );
 		return;
 	}
 	if ( 'catalog' === $view ) {
