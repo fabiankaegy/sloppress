@@ -38,6 +38,7 @@ const WP_ADMIN_APP_COMMON_WORDS = array(
 	'box',
 	'categories',
 	'category',
+	'change',
 	'clause',
 	'color',
 	'comment',

@@ -1234,14 +1234,103 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		list( $item, $fields, $layout ) = $get( array( $ids[0] ) );
 		$this->assertSame( 'Tea &amp; <b>milk</b>', $item['title'] );
 		$this->assertArrayHasKey( 'author', $fields );
-		$this->assertSame( 'title', $layout[0]['id'] );
+		$this->assertSame( 'title', $layout[0] );
 
 		list( $item, , $layout ) = $get( $ids );
 		$this->assertSame( array( 'categories', 'tags' ), array_keys( $item ), 'All other values of several posts can be different.' );
-		$this->assertNotContains( 'title', wp_list_pluck( array_filter( $layout, 'is_array' ), 'id' ) );
+		$this->assertContains( 'status', $layout );
+		$this->assertNotContains( 'title', $layout );
 
 		wp_set_current_user( self::$author_id );
 		$this->assertArrayNotHasKey( 'author', $get( array( $ids[0] ) )[1] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_quick_edit
+	 */
+	public function test_quick_edit_is_not_for_posts_in_the_trash() {
+		$post_id = self::factory()->post->create();
+		$this->assertIsArray( wp_admin_app_get_quick_edit( 'post', array( $post_id ) ) );
+
+		wp_trash_post( $post_id );
+		$this->assertWPError( wp_admin_app_get_quick_edit( 'post', array( $post_id ) ) );
+	}
+
+	/**
+	 * @covers ::_wp_admin_app_stack_form_fields
+	 */
+	public function test_quick_edit_has_its_fields_below_each_other() {
+		$fields = _wp_admin_app_stack_form_fields(
+			array(
+				array(
+					'id'     => 'title',
+					'layout' => array( 'type' => 'panel' ),
+				),
+				array(
+					'id'       => 'details',
+					'layout'   => array( 'type' => 'card' ),
+					'children' => array(
+						'slug',
+						array(
+							'id'       => 'discussion',
+							'children' => array( 'comment_status', 'ping_status' ),
+						),
+						array(
+							'id'       => 'size',
+							'layout'   => array( 'type' => 'row' ),
+							'children' => array( 'width', array( 'id' => 'height' ) ),
+						),
+					),
+				),
+			)
+		);
+
+		$row = array(
+			'children' => array( 'width', 'height' ),
+			'id'       => 'size',
+			'layout'   => array( 'type' => 'row' ),
+		);
+		$this->assertSame( array( 'title', 'slug', 'comment_status', 'ping_status', $row ), $fields, 'A row of a plugin stays.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_quick_edit
+	 * @covers ::wp_admin_app_save_quick_edit
+	 * @covers ::_wp_admin_app_get_bulk_edit_field
+	 */
+	public function test_a_bulk_edit_only_changes_what_someone_chose() {
+		add_filter( 'theme_post_templates', static fn() => array( 'wide.php' => 'Wide' ) );
+		$ids = self::factory()->post->create_many(
+			2,
+			array(
+				'post_status'    => 'draft',
+				'comment_status' => 'open',
+				'ping_status'    => 'open',
+				'meta_input'     => array( '_wp_page_template' => 'wide.php' ),
+			)
+		);
+
+		$fields = array_column( wp_admin_app_get_quick_edit( 'post', $ids )['fields'], null, 'id' );
+		foreach ( array( 'status', 'comment_status', 'ping_status', 'template' ) as $id ) {
+			$this->assertSame( '', $fields[ $id ]['elements'][0]['value'] );
+			$this->assertSame( 'No change', $fields[ $id ]['elements'][0]['label'] );
+		}
+		$this->assertSame( array( '', 'open', 'closed' ), array_column( $fields['ping_status']['elements'], 'value' ) );
+		$this->assertSame( array( '', 'default', 'wide.php' ), array_column( $fields['template']['elements'], 'value' ) );
+
+		$changes = array(
+			'status'         => '',
+			'comment_status' => '',
+			'ping_status'    => 'closed',
+			'template'       => '',
+		);
+		$this->assertSame( 2, wp_admin_app_save_quick_edit( 'post', $ids, $changes )['done'] );
+		$post = get_post( $ids[1] );
+		$this->assertSame( array( 'draft', 'open', 'closed' ), array( $post->post_status, $post->comment_status, $post->ping_status ) );
+		$this->assertSame( 'wide.php', get_page_template_slug( $post ) );
+
+		$this->assertSame( 2, wp_admin_app_save_quick_edit( 'post', $ids, array( 'template' => 'default' ) )['done'] );
+		$this->assertSame( '', get_page_template_slug( $post ) );
 	}
 
 	/**

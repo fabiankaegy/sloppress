@@ -20,7 +20,8 @@
 function wp_admin_app_get_quick_edit( $post_type, $ids ) {
 	$ids = wp_parse_id_list( $ids );
 	foreach ( $ids as $id ) {
-		if ( get_post_type( $id ) !== $post_type || ! current_user_can( 'edit_post', $id ) ) {
+		// Nobody can edit what is in the trash.
+		if ( get_post_type( $id ) !== $post_type || 'trash' === get_post_status( $id ) || ! current_user_can( 'edit_post', $id ) ) {
 			return new WP_Error( 'not_allowed', __( 'Sorry, you are not allowed to do that.' ), array( 'status' => 403 ) );
 		}
 	}
@@ -48,21 +49,18 @@ function wp_admin_app_get_quick_edit( $post_type, $ids ) {
 			$item[ $field['id'] ] = $field['terms'];
 			unset( $field['terms'] );
 		}
+		$control = $field['Edit'] ?? null;
+		if ( 'radio' === $control ) {
+			$field['Edit'] = 'select';
+		} elseif ( in_array( $field['type'] ?? '', array( 'date', 'datetime' ), true ) && ( null === $control || is_string( $control ) ) ) {
+			// A calendar for each date would be most of the form.
+			$field['Edit'] = array(
+				'control' => $control ?? $field['type'],
+				'compact' => true,
+			);
+		}
 		if ( $is_bulk ) {
-			$field['placeholder']         = html_entity_decode( __( '&mdash; No Change &mdash;' ), ENT_QUOTES, 'UTF-8' );
-			$field['isValid']['required'] = false;
-			if ( str_starts_with( $field['id'], 'meta.' ) && ! empty( $field['elements'] ) ) {
-				// An empty value is no change, so it can not be a choice.
-				$field['elements'] = array_merge(
-					array(
-						array(
-							'value' => '',
-							'label' => $field['placeholder'],
-						),
-					),
-					array_values( array_filter( $field['elements'], static fn( $element ) => '' !== $element['value'] ) )
-				);
-			}
+			$field = _wp_admin_app_get_bulk_edit_field( $field );
 		}
 	}
 	unset( $field );
@@ -77,12 +75,60 @@ function wp_admin_app_get_quick_edit( $post_type, $ids ) {
 		'needsControls' => (bool) array_merge( $modules, array_intersect( $large, array_keys( $fields ) ) ),
 		'form'          => array(
 			'layout' => array(
-				'type'                   => 'panel',
-				'showPlaceholderIfEmpty' => $is_bulk,
+				'type'          => 'regular',
+				'labelPosition' => 'top',
 			),
-			'fields' => wp_admin_app_flatten_form_cards( wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) ),
+			'fields' => _wp_admin_app_stack_form_fields( wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) ),
 		),
 	);
+}
+
+/**
+ * Changes a field for a bulk edit: it is empty at first, because the posts can have different values, and that is no change.
+ *
+ * @access private
+ *
+ * @param array $field The field.
+ * @return array The field.
+ */
+function _wp_admin_app_get_bulk_edit_field( $field ) {
+	$no_change                    = html_entity_decode( __( '&mdash; No Change &mdash;' ), ENT_QUOTES, 'UTF-8' );
+	$field['placeholder']         = wp_admin_app_get_label( preg_replace( '/^[\s—]+|[\s—]+$/u', '', $no_change ) );
+	$field['isValid']['required'] = false;
+	if ( 'ping_status' === $field['id'] ) {
+		// A checkbox would say that it is off.
+		$field['type']     = 'text';
+		$field['Edit']     = 'select';
+		$field['elements'] = array(
+			array(
+				'value' => 'open',
+				'label' => __( 'Yes' ),
+			),
+			array(
+				'value' => 'closed',
+				'label' => __( 'No' ),
+			),
+		);
+	}
+	// A combobox shows the placeholder.
+	if ( ! empty( $field['elements'] ) && 'combobox' !== ( $field['Edit'] ?? '' ) ) {
+		$elements = array(
+			array(
+				'value' => '',
+				'label' => $field['placeholder'],
+			),
+		);
+		foreach ( $field['elements'] as $element ) {
+			if ( '' === $element['value'] && 'template' === $field['id'] ) {
+				$element['value'] = 'default';
+			}
+			if ( '' !== $element['value'] ) {
+				$elements[] = $element;
+			}
+		}
+		$field['elements'] = $elements;
+	}
+	return $field;
 }
 
 /**
@@ -340,21 +386,29 @@ function wp_admin_app_get_title_layout() {
 }
 
 /**
- * Replaces the cards of a form with the fields in them. The cards are for a page, and
- * quick edit has a row for each field.
+ * Puts the fields of a form below each other. The cards are for a page, and the entries that open a popover for a
+ * sidebar. The rows, details and headings that a plugin has for its fields stay.
+ *
+ * @access private
  *
  * @param array $layout The fields of the form.
- * @return array The fields without cards.
+ * @return array The fields without cards and popovers.
  */
-function wp_admin_app_flatten_form_cards( $layout ) {
-	$rows = array();
+function _wp_admin_app_stack_form_fields( $layout ) {
+	$fields = array();
 	foreach ( $layout as $field ) {
-		$is_card = is_array( $field ) && 'card' === ( $field['layout']['type'] ?? '' );
-		foreach ( $is_card ? $field['children'] : array( $field ) as $row ) {
-			$rows[] = 'title' === $row ? wp_admin_app_get_title_layout() : $row;
+		if ( ! is_array( $field ) || ! isset( $field['children'] ) ) {
+			$fields[] = is_array( $field ) ? $field['id'] : $field;
+			continue;
+		}
+		$children = _wp_admin_app_stack_form_fields( $field['children'] );
+		if ( in_array( $field['layout']['type'] ?? 'panel', array( 'panel', 'card' ), true ) ) {
+			array_push( $fields, ...$children );
+		} else {
+			$fields[] = array( 'children' => $children ) + $field;
 		}
 	}
-	return $rows;
+	return $fields;
 }
 
 /**
@@ -409,6 +463,12 @@ function wp_admin_app_save_quick_edit( $post_type, $ids, $changes ) {
 	if ( count( $ids ) > 1 && is_array( $changes['meta'] ?? null ) ) {
 		// Someone chose "No Change" again.
 		$changes['meta'] = array_filter( $changes['meta'], static fn( $value ) => null !== $value && '' !== $value );
+	}
+	if ( count( $ids ) > 1 ) {
+		$changes = array_filter( $changes, static fn( $value ) => null !== $value && '' !== $value );
+		if ( 'default' === ( $changes['template'] ?? '' ) ) {
+			$changes['template'] = '';
+		}
 	}
 
 	$term_changes = array();

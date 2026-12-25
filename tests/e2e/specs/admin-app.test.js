@@ -889,9 +889,9 @@ test.describe( 'Admin app', () => {
 			.click();
 		await page.getByRole( 'button', { name: 'Bulk edit' } ).click();
 		const dialog = page.getByRole( 'dialog', { name: 'Edit 2 items' } );
-		await dialog.getByRole( 'button', { name: 'Edit Status' } ).click();
-		await page.getByRole( 'radio', { name: 'Pending' } ).click();
-		await page.keyboard.press( 'Escape' );
+		await dialog
+			.getByRole( 'combobox', { name: 'Status' } )
+			.selectOption( 'pending' );
 		await dialog.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( dialog ).toBeHidden();
 		await expect(
