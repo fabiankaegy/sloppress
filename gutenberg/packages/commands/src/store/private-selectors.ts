@@ -13,3 +13,14 @@ export function isLoading( state: State ) {
 		( [ name, loading ] ) => loading && !! state.commandLoaders[ name ]
 	);
 }
+
+/**
+ * Returns whether someone opened the palette with a click, and not with the keys.
+ *
+ * @param {Object} state State tree.
+ *
+ * @return {boolean} Whether it was a click.
+ */
+export function isOpenedByPointer( state: State ) {
+	return state.isOpenedByPointer;
+}

@@ -49,6 +49,8 @@ function useSpokenMessage(
 	}, [ spokenMessage, politeness ] );
 }
 
+const MAX_ACTIONS = 2;
+
 function UnforwardedSnackbar(
 	{
 		className,
@@ -154,13 +156,12 @@ function UnforwardedSnackbar(
 	const classes = clsx( className, 'components-snackbar', {
 		'components-snackbar-explicit-dismiss': !! explicitDismiss,
 	} );
-	if ( actions && actions.length > 1 ) {
-		// We need to inform developers that snackbar only accepts 1 action.
+	if ( actions && actions.length > MAX_ACTIONS ) {
+		// We need to inform developers that snackbar only accepts a few actions.
 		warning(
-			'Snackbar can only have one action. Use Notice if your message requires many actions.'
+			'Snackbar can only have two actions. Use Notice if your message requires many actions.'
 		);
-		// return first element only while keeping it inside an array
-		actions = [ actions[ 0 ] ];
+		actions = actions.slice( 0, MAX_ACTIONS );
 	}
 
 	const snackbarContentClassnames = clsx( 'components-snackbar__content', {

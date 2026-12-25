@@ -140,9 +140,6 @@ test.describe( 'Preview', () => {
 		await editorPage.bringToFront();
 		await editor.publishPost();
 
-		// Close the panel.
-		await page.getByRole( 'button', { name: 'Close panel' } ).click();
-
 		// Return to editor to change title.
 		await editorPage.bringToFront();
 		await editor.canvas
@@ -251,9 +248,6 @@ test.describe( 'Preview', () => {
 		} );
 		await editor.publishPost();
 
-		// Close the panel.
-		await page.getByRole( 'button', { name: 'Close panel' } ).click();
-
 		// Change the title and preview to trigger an autosave.
 		await editor.canvas
 			.locator( 'role=textbox[name="Add title"i]' )
@@ -299,9 +293,6 @@ test.describe( 'Preview', () => {
 		// Return to editor and publish post.
 		await editorPage.bringToFront();
 		await editor.publishPost();
-
-		// Close the panel.
-		await page.getByRole( 'button', { name: 'Close panel' } ).click();
 
 		// Change the title and preview again.
 		await editor.canvas
@@ -388,11 +379,8 @@ test.describe( 'Preview with Custom Fields enabled', () => {
 			attributes: { content: 'content 1' },
 		} );
 
-		// Publish the post and then close the publish panel.
+		// Publish the post.
 		await editor.publishPost();
-
-		// Close the panel.
-		await page.getByRole( 'button', { name: 'Close panel' } ).click();
 
 		// Open the preview page.
 		const previewPage = await editor.openPreviewPage();

@@ -427,6 +427,12 @@ test.describe( 'Block Toolbar', () => {
 
 		// TEST: Small screen toolbar with fixed toolbar setting should be the first tabstop before the editor. Even though the fixed toolbar setting is on, it should not render within the header since it's visually after it.
 		await pageUtils.setBrowserViewport( 'small' );
+		// Wait until the toolbar has left the header, as above.
+		await expect(
+			page
+				.getByRole( 'region', { name: 'Editor top bar' } )
+				.getByRole( 'button', { name: 'Paragraph', exact: true } )
+		).toBeHidden();
 		await pageUtils.pressKeys( 'shift+Tab' );
 		// check focus is within the block toolbar
 		await expect( blockToolbarParagraphButton ).toBeFocused();

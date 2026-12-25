@@ -459,7 +459,7 @@ describe( 'Snackbar', () => {
 	} );
 
 	describe( 'actions', () => {
-		it( 'should render only the first action with a warning when multiple actions are passed', async () => {
+		it( 'should render only the first two actions with a warning when more are passed', async () => {
 			await render(
 				<Snackbar
 					actions={ [
@@ -473,14 +473,17 @@ describe( 'Snackbar', () => {
 			);
 
 			expect( console ).toHaveWarnedWith(
-				'Snackbar can only have one action. Use Notice if your message requires many actions.'
+				'Snackbar can only have two actions. Use Notice if your message requires many actions.'
 			);
 
 			const snackbar = screen.getByTestId( testId );
-			const action = within( snackbar ).getByRole( 'link' );
+			const actions = within( snackbar ).getAllByRole( 'link' );
 
-			expect( action ).toBeVisible();
-			expect( action ).toHaveTextContent( 'One' );
+			expect( actions ).toHaveLength( 2 );
+			expect( actions[ 0 ] ).toBeVisible();
+			expect( actions[ 0 ] ).toHaveTextContent( 'One' );
+			expect( actions[ 1 ] ).toBeVisible();
+			expect( actions[ 1 ] ).toHaveTextContent( 'Two' );
 		} );
 
 		it( 'should be rendered as a link when the `url` prop is set', async () => {

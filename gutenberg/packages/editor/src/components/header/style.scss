@@ -256,7 +256,9 @@
 	}
 }
 
-.editor-header__post-preview-button {
+.editor-header__post-preview-button.components-button {
+	padding-inline: $grid-unit-05;
+
 	@include break-mobile {
 		display: none;
 	}

@@ -189,7 +189,8 @@ export default function StartPageOptions() {
 	// check in the effect could miss the guide and open on top of it. Checking
 	// here doesn't depend on that order: the modal stays queued while a guide is
 	// registered and appears once it is dismissed.
-	if ( ! isOpen || isWelcomeGuideActive ) {
+	// A template can open in place of an empty post, so `enabled` matters here too.
+	if ( ! isOpen || ! enabled || isWelcomeGuideActive ) {
 		return null;
 	}
 

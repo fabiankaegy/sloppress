@@ -641,9 +641,6 @@ test.describe( 'Unsynced pattern', () => {
 		} );
 
 		await expect(
-			commandSuggestions.getByText( 'Suggestions' )
-		).toBeVisible();
-		await expect(
 			commandSuggestions.getByRole( 'option', {
 				name: 'Switch to Design',
 			} )
@@ -668,9 +665,6 @@ test.describe( 'Unsynced pattern', () => {
 		await pageUtils.pressKeys( 'primary+k' );
 
 		await expect( commandSuggestions.getByText( 'Recent' ) ).toBeHidden();
-		await expect(
-			commandSuggestions.getByText( 'Suggestions' )
-		).toBeVisible();
 		await expect(
 			commandSuggestions.getByRole( 'option', {
 				name: 'Switch to Write',

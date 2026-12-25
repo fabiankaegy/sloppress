@@ -23,6 +23,7 @@ import {
 	useAdminScreen,
 	useOptimisticList,
 } from '@wordpress/routes-admin-app';
+import { ActionCommands } from './action-commands';
 import { getUserModifications } from '../../packages/views/src/resolve-view';
 import { getChangedView, getListUrl, getStatus } from './list-view';
 import { EmptyTrash } from './empty-trash';
@@ -413,6 +414,17 @@ export function PostList( {
 				isItemClickable={ canEdit }
 				renderItemLink={ renderItemLink }
 				empty={ labels.notFound }
+			/>
+			<ActionCommands
+				actions={ [ ...actions, ...plugins.actions ] }
+				items={
+					previewed
+						? [ previewed ]
+						: items.filter( ( item ) =>
+								selection.includes( getItemId( item ) )
+							)
+				}
+				getTitle={ ( { title } ) => title || __( '(no title)' ) }
 			/>
 			<QuickEditContext.Provider value={ quickEditContext }>
 				{ quickEdit && QuickEditComponent && (
