@@ -604,8 +604,8 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	if ( is_array( $subject['question'] ?? null ) && ! empty( $subject['question']['key'] ) && ! empty( $subject['question']['message'] ) ) {
 		return wp_ask_person( $subject['question'] );
 	}
-	$name    = _wp_get_ability_caller_name( $callers[0] );
-	$reason  = _wp_get_reason_of_app( is_array( $input ) ? ( $input['reason'] ?? '' ) : '' );
+	$name   = _wp_get_ability_caller_name( $callers[0] );
+	$reason = _wp_get_reason_of_app( is_array( $input ) ? ( $input['reason'] ?? '' ) : '' );
 	/* translators: 1: Name of an app. 2: Why it wants to do something, in its own words. */
 	$reason = '' === $reason ? '' : ' ' . sprintf( __( '%1$s says why: “%2$s”' ), $name, $reason );
 	return wp_ask_person(
@@ -825,11 +825,11 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 		$args['access'] = $abilities[ $name ];
 		if ( in_array( $name, array( 'core/content-create', 'core/content-update', 'core/content-blocks-update', 'core/content-blocks-undo' ), true ) ) {
 			$args['access']['review_callback'] = static fn( $input ) => _wp_propose_with_ability( $args['execute_callback'], $input );
-			// The ability ignores it. It is for the person who has to agree.
+			// The ability ignores it. It is for the person who has to agree. Short, because it is part of every conversation: a
+			// longer reason is cut later.
 			$args['input_schema']['properties']['reason'] = array(
 				'type'        => 'string',
-				'maxLength'   => 200,
-				'description' => __( 'Why, in one sentence, for the person who approves it.' ),
+				'description' => __( 'Why, for the approver.' ),
 			);
 		}
 	}
