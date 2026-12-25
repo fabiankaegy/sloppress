@@ -4,9 +4,7 @@ import {
 	getAbilityText,
 	getGroupState,
 	getInheritedText,
-	getOptions,
-	getSameOption,
-	getSummary,
+	OTHER_APPS,
 } from '../agents/choices';
 import type { Ability, Answer, Choice, Effect, Person } from '../agents/types';
 
@@ -38,47 +36,6 @@ const ability = ( ...cases: Effect[][] ): Ability => ( {
 	category: 'x',
 	isDeclared: true,
 	cases: cases.map( ( effects ) => ( { label: '', effects, group: 'x' } ) ),
-} );
-
-const getIds = ( group: string, abilities: Ability[] ) =>
-	getOptions( CHOICES, group, abilities ).map( ( { id } ) => id );
-
-describe( 'getOptions', () => {
-	it( 'only offers what makes a difference', () => {
-		expect( getIds( 'media', [ ability( [ 'read' ] ) ] ) ).toEqual( [
-			'off',
-			'read',
-		] );
-		expect(
-			getIds( 'users', [
-				ability( [ 'read' ] ),
-				ability( [ 'change' ] ),
-				ability( [ 'delete' ] ),
-			] )
-		).toEqual( [ 'off', 'read', 'ask', 'change', 'all' ] );
-	} );
-
-	it( 'offers a review only for content', () => {
-		const abilities = [
-			ability( [ 'read' ] ),
-			ability( [ 'change' ], [ 'live' ] ),
-			ability( [ 'delete' ], [ 'live', 'delete' ] ),
-		];
-		expect( getIds( 'content', abilities ) ).toHaveLength( 7 );
-		expect( getIds( 'plugins', abilities ) ).not.toContain( 'review' );
-	} );
-
-	it( 'offers everything for a group that is still empty', () => {
-		expect( getIds( 'plugins', [] ) ).toHaveLength( 6 );
-	} );
-} );
-
-it( 'shows a choice as the option with the same meaning', () => {
-	const abilities = [ ability( [ 'read' ] ) ];
-	const options = getOptions( CHOICES, 'media', abilities );
-	expect( getSameOption( CHOICES[ 4 ], options, abilities ).id ).toBe(
-		'read'
-	);
 } );
 
 it( 'takes a choice away with null', () => {
@@ -117,42 +74,47 @@ describe( 'the state of a group', () => {
 		getGroupState( person, person.settings, all, group, CHOICES, used );
 
 	it( 'says what administrators and others have, only when it differs', () => {
-		const state = getState( everyone );
-		expect( getInheritedText( state.inherited ) ).toBe(
+		expect( getInheritedText( getState( everyone ).inherited ) ).toBe(
 			'Administrators: change · Others: draft'
 		);
-		expect( getSummary( [ state ] ) ).toEqual( [
-			'Content, for administrators: they can read and make changes, also to what visitors see. They ask before they delete.',
-			'Content, for all others: they can read and make changes. They ask before visitors see one, and before they delete.',
+		expect(
+			getInheritedText(
+				getState( { ...everyone, defaults: [ 'ask', 'ask' ] } )
+					.inherited
+			)
+		).toBe( 'ask' );
+	} );
+
+	it( 'shows the rule, also when nothing changes anything yet', () => {
+		const state = getState( getPerson( {} ), [ ability( [ 'read' ] ) ] );
+		expect( state.inherited[ 0 ].id ).toBe( 'draft' );
+		expect( state.hasChanges ).toBe( false );
+		expect( state.isReadOnly ).toBe( false );
+	} );
+
+	it( 'is read-only when the role has no rights for more', () => {
+		const get = { ...ability( [ 'read' ] ), name: 'get' };
+		const state = getState( getPerson( { cannot: [ 'x:x' ] } ), [
+			get,
+			ability( [ 'change' ] ),
 		] );
-		const same = getState( everyone, [ ability( [ 'read' ] ) ] );
-		expect( getInheritedText( same.inherited ) ).toBe( 'read' );
-		expect( getSummary( [ same ] ) ).toEqual( [
-			'Content: they can only read.',
-		] );
+		expect( state.isReadOnly ).toBe( true );
+		expect( state.isUsable ).toBe( true );
 	} );
 
 	it( 'takes what everyone has, and then the default', () => {
 		const role = getPerson( {} );
+		const all = { groups: { x: 'ask' }, abilities: {} };
 		expect( getState( role ).inherited[ 0 ].id ).toBe( 'draft' );
-		expect(
-			getState( role, abilities, { groups: { x: 'ask' }, abilities: {} } )
-				.inherited[ 0 ].id
-		).toBe( 'ask' );
-	} );
-
-	it( 'only names visitors where they see it, and nothing without rights', () => {
-		expect(
-			getSummary( [
-				getState( getPerson( { defaults: [ 'change' ] } ), [
-					ability( [ 'change' ] ),
-					ability( [ 'delete' ] ),
-				] ),
-				getState( getPerson( { cannot: [ 'x:x' ] } ) ),
-			] )
-		).toEqual( [
-			'Content: they can read and make changes. They ask before they delete.',
-		] );
+		expect( getState( role, abilities, all ).inherited[ 0 ].id ).toBe(
+			'ask'
+		);
+		const other = getPerson( {
+			scope: 'apps',
+			id: OTHER_APPS,
+			defaults: [],
+		} );
+		expect( getState( other, abilities, all ).inherited ).toEqual( [] );
 	} );
 
 	it( 'says what happens to an ability, with the limit for everyone', () => {

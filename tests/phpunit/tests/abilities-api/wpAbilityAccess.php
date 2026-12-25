@@ -271,6 +271,24 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->assertSame( array( 'off', 'site' ), array( $get( 'test/delete' )['access'], $get( 'test/delete' )['level'] ) );
 	}
 
+	public function test_an_app_that_comes_back_with_a_new_id(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$known = array(
+			'type' => 'app',
+			'id'   => 'known',
+		);
+		$new   = array(
+			'type' => 'app',
+			'id'   => 'new',
+		);
+		$this->choose( 'apps', '*', 'plugins', 'read' );
+		$this->choose( 'apps', 'known', 'plugins', 'change' );
+		$this->assertSame( 'done', $this->run_for_app( 'test/act', null, $known ) );
+		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/act', null, $new ) );
+		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/act' ), 'Without an ID.' );
+		$this->assertSame( 'done', $this->run_for_app( 'test/act', null, array( 'type' => 'ai' ) ), 'The AI of the site is no app.' );
+	}
+
 	public function test_a_second_role_does_not_open_or_close_anything_by_itself(): void {
 		$user = self::factory()->user->create_and_get( array( 'role' => 'editor' ) );
 		$user->add_role( 'subscriber' );

@@ -1,5 +1,5 @@
 import { Button as WCButton } from '@wordpress/components';
-import { useId, useState } from '@wordpress/element';
+import { useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { AdminPanel } from '@wordpress/routes-admin-app';
 import { Collapsible, Link, SelectControl, Stack } from '@wordpress/ui';
@@ -8,7 +8,7 @@ import {
 	getAbilityText,
 	getGroupState,
 	getInheritedText,
-	getSummary,
+	OTHER_APPS,
 	type GroupState,
 } from './choices';
 import { Question } from './question';
@@ -89,7 +89,16 @@ function ChoiceControl( {
  * @param props.onChange Changes a choice.
  */
 function GroupRow( {
-	state: { group, usable, isUsable, options, chosen, inherited },
+	state: {
+		group,
+		usable,
+		isUsable,
+		isReadOnly,
+		hasChanges,
+		options,
+		chosen,
+		inherited,
+	},
 	person,
 	settings,
 	everyone,
@@ -120,8 +129,27 @@ function GroupRow( {
 		);
 	}
 
+	if ( isReadOnly ) {
+		return (
+			<div className="admin-app__agents-group">
+				<h3>{ group.label }</h3>
+				<p>
+					{ __(
+						'Only read. This role has no rights to change it in WordPress.'
+					) }
+				</p>
+			</div>
+		);
+	}
+
 	const isApp = person.scope === 'apps';
 	const current = chosen ? [ chosen ] : inherited;
+	let hint = __( 'Default' );
+	if ( isApp && inherited.length ) {
+		hint = __( 'As all other apps' );
+	} else if ( person.scope === 'roles' && everyone.groups[ group.id ] ) {
+		hint = __( 'As everyone' );
+	}
 	const answerItems = ( Object.keys( answers ) as Answer[] )
 		.filter( ( answer ) => answer !== 'review' || group.id === 'content' )
 		.map( ( value ) => ( { value, label: answers[ value ] } ) );
@@ -130,16 +158,19 @@ function GroupRow( {
 		<div className="admin-app__agents-group">
 			<ChoiceControl
 				label={ group.label }
+				description={
+					hasChanges
+						? undefined
+						: __(
+								'Nothing here makes changes yet. This is for new abilities.'
+							)
+				}
 				inherited={
-					isApp
+					isApp && ! inherited.length
 						? __( 'As the role of the person' )
 						: getInheritedText( inherited )
 				}
-				hint={
-					person.scope === 'roles' && everyone.groups[ group.id ]
-						? __( 'As everyone' )
-						: __( 'Default' )
-				}
+				hint={ hint }
 				items={ options.map( ( { id, label } ) => ( {
 					value: id,
 					label,
@@ -221,9 +252,6 @@ function GroupRow( {
 					</Collapsible.Panel>
 				</Collapsible.Root>
 			) }
-			{ ! usable.length && (
-				<p>{ __( 'There are none now. This is for new ones.' ) }</p>
-			) }
 		</div>
 	);
 }
@@ -235,6 +263,7 @@ function GroupRow( {
  * @param props.person     Whose agents it is about.
  * @param props.settings   Their settings, with changes.
  * @param props.everyone   The settings for everyone.
+ * @param props.otherApps  The settings for all other apps.
  * @param props.choices    What a group can have.
  * @param props.groups     The groups.
  * @param props.abilities  All abilities.
@@ -249,6 +278,7 @@ export function AccessPanel( {
 	person,
 	settings,
 	everyone,
+	otherApps,
 	choices,
 	groups,
 	abilities,
@@ -263,6 +293,7 @@ export function AccessPanel( {
 	person: Person;
 	settings: Settings;
 	everyone: Settings;
+	otherApps: Settings;
 	choices: Choice[];
 	groups: Group[];
 	abilities: Ability[];
@@ -276,21 +307,23 @@ export function AccessPanel( {
 	ComponentProps< typeof AdminPanel >,
 	'isOpen' | 'onClose' | 'panelProps'
 > ) {
-	const summaryId = useId();
+	const fallback = person.scope === 'apps' ? otherApps : everyone;
 	const states = groups.map( ( group ) =>
-		getGroupState( person, settings, everyone, group, choices, abilities )
+		getGroupState( person, settings, fallback, group, choices, abilities )
 	);
-	const summary = getSummary( states );
+	const isOtherApps = person.scope === 'apps' && person.id === OTHER_APPS;
 	const intro = {
 		everyone: __(
 			'This is for all roles that have no choice of their own. An exception for a single ability is a limit for all roles.'
 		),
-		roles: __(
-			'An agent is an app or an AI that works for a person. It never gets more rights than that person has in WordPress.'
-		),
-		apps: __(
-			'This only takes away from what the role of the person allows. An app with an application password can also use the rest of the REST API, where these limits do not count.'
-		),
+		roles: '',
+		apps: isOtherApps
+			? __(
+					'This is for all apps that have no choice of their own, also those that connect later.'
+				)
+			: __(
+					'An app can connect again as a new one. So limit all other apps, and allow more to the ones that you know.'
+				),
 	}[ person.scope ];
 
 	return (
@@ -311,36 +344,26 @@ export function AccessPanel( {
 			}
 		>
 			<Stack direction="column" gap="2xl" className="admin-app__agents">
-				<section
-					aria-labelledby={ summaryId }
-					className="admin-app__agents-summary"
-				>
-					<h3 id={ summaryId }>
-						{ __( 'What agents can do here' ) }
-					</h3>
-					{ person.scope === 'apps' && ! summary.length && (
+				<div className="admin-app__agents-intro">
+					<p>
+						{ __(
+							'Agents never get more rights than the person they work for.'
+						) }{ ' ' }
+						{ intro }
+					</p>
+					{ person.scope === 'apps' && (
 						<p>
 							{ __(
-								'They can do the same as the role of the person who connected it.'
+								'An app with an application password can also use the rest of the REST API, where these limits do not count.'
+							) }{ ' ' }
+							{ ! isOtherApps && appsUrl && (
+								<Link href={ appsUrl }>
+									{ __( 'See and end its connections' ) }
+								</Link>
 							) }
 						</p>
 					) }
-					{ summary.length > 0 && (
-						<ul aria-live="polite">
-							{ summary.map( ( sentence ) => (
-								<li key={ sentence }>{ sentence }</li>
-							) ) }
-						</ul>
-					) }
-					<p>{ intro }</p>
-					{ person.scope === 'apps' && appsUrl && (
-						<p>
-							<Link href={ appsUrl }>
-								{ __( 'See and end its connections' ) }
-							</Link>
-						</p>
-					) }
-				</section>
+				</div>
 				<div className="admin-app__agents-groups">
 					{ states.map( ( state ) => (
 						<GroupRow

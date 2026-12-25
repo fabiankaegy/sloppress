@@ -68,8 +68,8 @@ test.describe( 'Admin app: Agents', () => {
 		await panel.getByRole( 'combobox', { name: 'Content' } ).click();
 		await page.getByRole( 'option', { name: 'Only read' } ).click();
 		await expect(
-			panel.getByText( 'Content: they can only read.' )
-		).toBeVisible();
+			panel.getByRole( 'combobox', { name: 'Content' } )
+		).toHaveText( 'Only read' );
 		await save.click();
 		await expect(
 			panel.getByRole( 'button', { name: 'Saved' } )
@@ -117,7 +117,7 @@ test.describe( 'Admin app: Agents', () => {
 			page.getByText( 'This role has no rights for it in WordPress.' )
 		).not.toHaveCount( 0 );
 		await expect(
-			page.getByText( /Content.*: they can only read\./ )
-		).toBeVisible();
+			page.getByText( 'Only read. This role has no rights to change it' )
+		).not.toHaveCount( 0 );
 	} );
 } );

@@ -96,6 +96,16 @@ function wp_admin_app_get_agents_screen() {
 			'cannot'   => $cannot,
 		);
 	}
+	$people[] = array(
+		'scope'    => 'apps',
+		'id'       => WP_ABILITY_OTHER_APPS,
+		'name'     => __( 'All other apps' ),
+		'section'  => __( 'Connected apps' ),
+		'about'    => __( 'Also those that connect later' ),
+		'settings' => $get_part( $settings['apps'][ WP_ABILITY_OTHER_APPS ] ?? null ),
+		'defaults' => array(),
+		'cannot'   => array(),
+	);
 	foreach ( wp_admin_app_get_connected_apps() as $id => $app ) {
 		$people[] = array(
 			'scope'    => 'apps',
@@ -263,7 +273,7 @@ function wp_admin_app_get_connected_apps() {
 function wp_admin_app_save_agent_access( $scope, $id, $settings ) {
 	$exists = 'everyone' === $scope
 		|| ( 'roles' === $scope && is_string( $id ) && wp_roles()->is_role( $id ) )
-		|| ( 'apps' === $scope && is_string( $id ) && isset( wp_admin_app_get_connected_apps()[ $id ] ) );
+		|| ( 'apps' === $scope && is_string( $id ) && ( WP_ABILITY_OTHER_APPS === $id || isset( wp_admin_app_get_connected_apps()[ $id ] ) ) );
 	if ( ! $exists ) {
 		throw new RuntimeException( 'There is no such role or app.' );
 	}
@@ -289,7 +299,7 @@ function wp_admin_app_explain_agent_access( $scope, $id, $name ) {
 	if ( 'apps' === $scope && is_string( $id ) ) {
 		$caller += array(
 			'id'   => $id,
-			'name' => wp_admin_app_get_connected_apps()[ $id ]['name'] ?? '',
+			'name' => WP_ABILITY_OTHER_APPS === $id ? __( 'All other apps' ) : ( wp_admin_app_get_connected_apps()[ $id ]['name'] ?? '' ),
 		);
 	}
 	$user = $is_role ? wp_admin_app_get_user_of_role( $id ) : null;

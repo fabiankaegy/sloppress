@@ -11,8 +11,8 @@ import {
 	type Settings,
 } from './types';
 
-/** Which of two choices to offer when both do the same in a group. The first one says it best. */
-const PREFERRED = [ 'off', 'read', 'ask', 'change', 'all', 'draft', 'review' ];
+/** The ID for all apps that have no choice of their own. */
+export const OTHER_APPS = '*';
 
 export const getKey = ( { scope, id }: Pick< Person, 'scope' | 'id' > ) =>
 	scope === 'everyone' ? scope : `${ scope }:${ id }`;
@@ -30,66 +30,6 @@ export const getAnswer = ( choice: Choice, effects: Effect[] ): Answer =>
 			)
 		)
 	];
-
-/**
- * What a choice means for the abilities of a group.
- * @param choice
- * @param abilities
- */
-const getMeaning = ( choice: Choice, abilities: Ability[] ) =>
-	abilities
-		.flatMap( ( { cases } ) => cases )
-		.map( ( { effects } ) => getAnswer( choice, effects ) )
-		.join();
-
-/**
- * Returns the choices that make a difference in a group. For example, a group that only reads has no question before a
- * change.
- *
- * @param choices   All choices.
- * @param group     The name of the group.
- * @param abilities The abilities in the group.
- */
-export function getOptions(
-	choices: Choice[],
-	group: string,
-	abilities: Ability[]
-): Choice[] {
-	// Only content can hold a proposal.
-	const possible = choices.filter(
-		( { id } ) => id !== 'review' || group === 'content'
-	);
-	if ( ! abilities.length ) {
-		return possible;
-	}
-	const byMeaning = new Map< string, Choice >();
-	for ( const choice of [ ...possible ].sort(
-		( a, b ) => PREFERRED.indexOf( a.id ) - PREFERRED.indexOf( b.id )
-	) ) {
-		const meaning = getMeaning( choice, abilities );
-		if ( ! byMeaning.has( meaning ) ) {
-			byMeaning.set( meaning, choice );
-		}
-	}
-	const kept = [ ...byMeaning.values() ];
-	return possible.filter( ( choice ) => kept.includes( choice ) );
-}
-
-/**
- * Returns the option with the same meaning, because the choice itself may not be one of them.
- * @param choice
- * @param options
- * @param abilities
- */
-export const getSameOption = (
-	choice: Choice,
-	options: Choice[],
-	abilities: Ability[]
-): Choice =>
-	options.find(
-		( option ) =>
-			getMeaning( option, abilities ) === getMeaning( choice, abilities )
-	) ?? choice;
 
 /**
  * The settings with the changes that nobody saved yet.
@@ -119,6 +59,10 @@ export interface GroupState {
 	usable: Ability[];
 	/** Whether the role has rights for any of it. */
 	isUsable: boolean;
+	/** Whether something here changes anything. It can come later, for example with a plugin. */
+	hasChanges: boolean;
+	/** Whether the role has no rights for what changes something. */
+	isReadOnly: boolean;
 	options: Choice[];
 	/** The own choice. */
 	chosen?: Choice;
@@ -132,7 +76,7 @@ const isReadOnly = ( { cases }: Ability ) =>
 export function getGroupState(
 	person: Person,
 	settings: Settings,
-	everyone: Settings,
+	fallback: Settings,
 	group: Group,
 	choices: Choice[],
 	abilities: Ability[]
@@ -150,22 +94,29 @@ export function getGroupState(
 		...inGroup.filter( ( ability ) => ! isReadOnly( ability ) ),
 		...inGroup.filter( isReadOnly ),
 	];
-	const options = getOptions( choices, group.id, usable );
+	const changes = all.filter( ( ability ) => ! isReadOnly( ability ) );
 	const find = ( id: string ) => {
 		const choice = choices.find( ( item ) => item.id === id );
-		return choice ? [ getSameOption( choice, options, usable ) ] : [];
+		return choice ? [ choice ] : [];
 	};
-	const forRoles =
-		person.scope === 'roles' && everyone.groups[ group.id ]
-			? [ everyone.groups[ group.id ] ]
-			: person.defaults;
+	// A choice for everyone, or for all other apps, comes before the default.
+	const isFallback = person.scope === 'everyone' || person.id === OTHER_APPS;
+	const own = isFallback ? undefined : fallback.groups[ group.id ];
+	const inherited = own ? [ own ] : person.defaults;
 	return {
 		group,
 		usable,
 		isUsable: ! all.length || usable.length > 0,
-		options,
+		hasChanges: changes.length > 0,
+		isReadOnly:
+			changes.length > 0 &&
+			! usable.some( ( ability ) => changes.includes( ability ) ),
+		// Only content can hold a proposal.
+		options: choices.filter(
+			( { id } ) => id !== 'review' || group.id === 'content'
+		),
 		chosen: find( settings.groups[ group.id ] )[ 0 ],
-		inherited: [ ...new Set( forRoles.flatMap( find ) ) ],
+		inherited: [ ...new Set( inherited.flatMap( find ) ) ],
 	};
 }
 
@@ -232,109 +183,3 @@ export const getAbilityText = (
 						.join( ' · ' );
 		} )
 	);
-
-/**
- * The sentence for a choice, and the groups that have it.
- *
- * @param id     The name of the choice.
- * @param groups The names of the groups, as a list in the language of the user.
- */
-function getSentence( id: string, groups: string ): string {
-	switch ( id ) {
-		case 'change-unseen':
-			return sprintf(
-				/* translators: %s: List of groups, such as "content and media". */
-				__(
-					'%s: they can read and make changes. They ask before they delete.'
-				),
-				groups
-			);
-		case 'off':
-			/* translators: %s: List of groups, such as "content and media". */
-			return sprintf( __( '%s: they can not do anything.' ), groups );
-		case 'read':
-			/* translators: %s: List of groups, such as "content and media". */
-			return sprintf( __( '%s: they can only read.' ), groups );
-		case 'ask':
-			return sprintf(
-				/* translators: %s: List of groups, such as "content and media". */
-				__( '%s: they can read, and ask before each change.' ),
-				groups
-			);
-		case 'review':
-			return sprintf(
-				/* translators: %s: List of groups, such as "content and media". */
-				__(
-					'%s: they can read and change drafts. A person has to publish changes that visitors see.'
-				),
-				groups
-			);
-		case 'draft':
-			return sprintf(
-				/* translators: %s: List of groups, such as "content and media". */
-				__(
-					'%s: they can read and make changes. They ask before visitors see one, and before they delete.'
-				),
-				groups
-			);
-		case 'change':
-			return sprintf(
-				/* translators: %s: List of groups, such as "content and media". */
-				__(
-					'%s: they can read and make changes, also to what visitors see. They ask before they delete.'
-				),
-				groups
-			);
-		default:
-			return sprintf(
-				/* translators: %s: List of groups, such as "content and media". */
-				__( '%s: they can do everything without asking.' ),
-				groups
-			);
-	}
-}
-
-/**
- * Says in words what agents of somebody can do.
- *
- * @param states The groups, with what somebody has in them.
- */
-export function getSummary( states: GroupState[] ): string[] {
-	const byChoice = new Map< string, string[] >();
-	const add = ( choice: Choice, label: string, usable: Ability[] ) => {
-		const isSeen = usable.some( ( { cases } ) =>
-			cases.some( ( { effects } ) => effects.includes( 'live' ) )
-		);
-		const id =
-			choice.id === 'change' && ! isSeen ? 'change-unseen' : choice.id;
-		byChoice.set( id, [ ...( byChoice.get( id ) ?? [] ), label ] );
-	};
-	for ( const { group, usable, chosen, inherited } of states ) {
-		const current = chosen ? [ chosen ] : inherited;
-		if ( ! usable.length || ! current.length ) {
-			continue;
-		}
-		if ( current.length === 1 ) {
-			add( current[ 0 ], group.label, usable );
-			continue;
-		}
-		add(
-			current[ 0 ],
-			/* translators: %s: Name of a group, such as "Content". */
-			sprintf( __( '%s, for administrators' ), group.label ),
-			usable
-		);
-		add(
-			current[ 1 ],
-			/* translators: %s: Name of a group, such as "Content". */
-			sprintf( __( '%s, for all others' ), group.label ),
-			usable
-		);
-	}
-	const list = new Intl.ListFormat(
-		document.documentElement.lang || undefined
-	);
-	return Array.from( byChoice, ( [ id, labels ] ) =>
-		getSentence( id, list.format( labels ) )
-	);
-}

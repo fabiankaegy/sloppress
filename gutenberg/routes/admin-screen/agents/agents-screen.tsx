@@ -16,13 +16,20 @@ import {
 import { AdminList } from '@wordpress/routes-admin-app/list';
 import { useListAndDetail } from '../../admin-post-list/use-list-and-detail';
 import { AccessPanel } from './access-panel';
-import { applyEdits, getGroupState, getInheritedText, getKey } from './choices';
+import {
+	OTHER_APPS,
+	applyEdits,
+	getGroupState,
+	getInheritedText,
+	getKey,
+} from './choices';
 import type { AgentsData, Edits, Person } from './types';
 
 /** A site with a few roles and apps has nothing to search. */
 const MIN_FOR_SEARCH = 12;
 
-const NO_EDITS: Edits = { groups: {}, abilities: {} };
+const NO_SETTINGS = { groups: {}, abilities: {} };
+const NO_EDITS: Edits = NO_SETTINGS;
 
 const VIEW: View = {
 	type: 'list',
@@ -118,7 +125,7 @@ export function AgentsScreen( { screen }: { screen: AgentsData } ) {
 						return item.about;
 					}
 					// The other groups are in the panel. This is what people ask for first.
-					const { chosen, inherited } = getGroupState(
+					const { chosen, inherited, isReadOnly } = getGroupState(
 						item,
 						item.settings,
 						people[ 0 ].settings,
@@ -130,7 +137,9 @@ export function AgentsScreen( { screen }: { screen: AgentsData } ) {
 						/* translators: 1: Name of a group, such as "Content". 2: What agents can do, such as "Only read". */
 						__( '%1$s: %2$s' ),
 						groups[ 0 ].label,
-						chosen?.label ?? getInheritedText( inherited )
+						isReadOnly
+							? __( 'Only read' )
+							: ( chosen?.label ?? getInheritedText( inherited ) )
 					);
 				},
 			},
@@ -168,6 +177,10 @@ export function AgentsScreen( { screen }: { screen: AgentsData } ) {
 					person={ person }
 					settings={ settings }
 					everyone={ people[ 0 ].settings }
+					otherApps={
+						people.find( ( { id } ) => id === OTHER_APPS )
+							?.settings ?? NO_SETTINGS
+					}
 					choices={ choices }
 					groups={ groups }
 					abilities={ abilities }

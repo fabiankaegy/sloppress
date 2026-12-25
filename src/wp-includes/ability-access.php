@@ -26,6 +26,14 @@
 const WP_ABILITY_ACCESS_ANSWERS = array( 'allow', 'ask', 'review', 'off' );
 
 /**
+ * The ID in the settings for all apps that have no choice of their own.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+const WP_ABILITY_OTHER_APPS = '*';
+
+/**
  * Runs something for an app or an AI, so that the limits for these count for every ability that it uses.
  *
  * Whoever lets a model decide what to do has to use this:
@@ -239,7 +247,12 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 		if ( ! _wp_is_ability_caller_connected( $caller ) ) {
 			$add( 'off', 'app', __( 'The connection of this app has ended.' ) );
 		}
-		$answer = _wp_get_ability_answer( $settings['apps'][ $caller['id'] ?? '' ] ?? array(), $name, $group, $effects );
+		$answer = null;
+		if ( 'app' === $caller['type'] ) {
+			// An app can come back with a new ID, so a limit for one app alone is easy to get around.
+			$answer = _wp_get_ability_answer( $settings['apps'][ $caller['id'] ?? '' ] ?? array(), $name, $group, $effects )
+				?? _wp_get_ability_answer( $settings['apps'][ WP_ABILITY_OTHER_APPS ] ?? array(), $name, $group, $effects );
+		}
 		if ( null !== $answer ) {
 			/* translators: %s: Name of an app. */
 			$add( $answer, 'app', sprintf( __( 'This is the limit for the app “%s”.' ), _wp_get_ability_caller_name( $caller ) ) );
@@ -456,7 +469,8 @@ function _wp_get_possible_ability_groups( WP_Ability $ability, $input = null ): 
  *
  *     @type array   $everyone For everyone. An exception for an ability here is a limit for all roles.
  *     @type array[] $roles    By role.
- *     @type array[] $apps     By the ID of the app.
+ *     @type array[] $apps     By the ID of the app, and '*' for all others. The ID is not a proof: an app can come back with
+ *                             a new one. So allow more to a known app, and do not only close single ones.
  * }
  */
 function wp_get_ability_access_settings(): array {
