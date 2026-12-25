@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isModalActive } from '../selectors';
+
+vi.hoisted( () => globalThis.wpVitest.mockMatchMedia() );
 
 describe( 'selectors', () => {
 	describe( 'isModalActive', () => {
 		it( 'returns true if the provided name matches the value in the preferences activeModal property', () => {
 			const state = {
 				complementaryAreas: {},
+				smallViewportVisibility: {},
 				activeModal: 'test-modal',
 			};
 
@@ -15,6 +18,7 @@ describe( 'selectors', () => {
 		it( 'returns false if the provided name does not match the preferences activeModal property', () => {
 			const state = {
 				complementaryAreas: {},
+				smallViewportVisibility: {},
 				activeModal: 'something-else',
 			};
 
@@ -24,6 +28,7 @@ describe( 'selectors', () => {
 		it( 'returns false if the preferences activeModal property is null', () => {
 			const state = {
 				complementaryAreas: {},
+				smallViewportVisibility: {},
 				activeModal: null,
 			};
 
