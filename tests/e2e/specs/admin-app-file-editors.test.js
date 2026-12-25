@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { PLUGINS, UPGRADER } from '../utils/locks';
-import { markPage, waitForApp } from '../utils/admin-app';
+import { markPage, openWithoutRequests, waitForApp } from '../utils/admin-app';
 
 const PLUGIN = 'e2e-files/e2e-files';
 const EDITOR = `plugin=${ PLUGIN }.php`;
@@ -529,15 +529,17 @@ test.describe(
 			).toBe( '<?php\n// Changed.\n' );
 		} );
 
-		test( 'is in the first HTML, and works without JavaScript', async ( {
+		test( 'shows without another request, and works without JavaScript', async ( {
 			browser,
 			page,
 		} ) => {
 			const url = `/wp-admin/plugin-editor.php?${ EDITOR }`;
-			const html = await ( await page.request.get( url ) ).text();
-			const app = html.slice( html.indexOf( 'id="wp-admin-app"' ) );
-			expect( app ).toContain( 'admin-app__files' );
-			expect( app ).toContain( '* Plugin Name: E2E Files' );
+			await openWithoutRequests( page, url, async () => {
+				await expect( getTree( page ) ).toBeVisible();
+				await expect( getApp( page ) ).toContainText(
+					'* Plugin Name: E2E Files'
+				);
+			} );
 
 			const context = await browser.newContext( {
 				javaScriptEnabled: false,

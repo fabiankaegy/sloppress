@@ -77,7 +77,7 @@ interface VisitedScreen extends ScreenDocument {
 }
 
 /** How a screen opens. */
-interface NavigateOptions {
+export interface NavigateOptions {
 	/** Whether it takes the place of the current step in the history. */
 	replace?: boolean;
 }
@@ -106,6 +106,9 @@ let changeTime = 0;
 
 /** The last navigation. Those before it stop when they notice. */
 let lastNavigation = 0;
+
+/** For `callFunction()`. The one that the server sent last, because screens from before can have an old one. */
+let nonce: string | undefined;
 
 /** How often the user opened a screen. */
 let openedScreens = 0;
@@ -177,6 +180,7 @@ const getFile = ( path: string ) =>
 function visit( path: string, screen: ScreenDocument, time: number ) {
 	const visitedScreen = { ...screen, file: getFile( path ), time };
 	visited.set( path, visitedScreen );
+	nonce = screen.data.nonce;
 	rememberScripts( visitedScreen );
 	return visitedScreen;
 }
@@ -632,6 +636,8 @@ interface AnswerOptions {
 	opensScreen?: boolean;
 	/** The navigation that the request belongs to. Undefined when the user has opened something else. */
 	navigation?: number;
+	/** The path of the screen in the answer, when the request was for that. */
+	path?: string;
 }
 
 /**
@@ -668,13 +674,26 @@ async function send(
 /**
  * Shows the screen that the server answered a request with.
  *
- * @param response The answer.
- * @param options  How it shows.
+ * @param response            The answer.
+ * @param options             How it shows.
+ * @param options.onMessage
+ * @param options.undo
+ * @param options.isUndo
+ * @param options.opensScreen
+ * @param options.navigation
+ * @param options.path
  * @return The data of the screen.
  */
 async function showAnswer(
 	response: Response,
-	{ onMessage, undo, isUndo, opensScreen, navigation }: AnswerOptions
+	{
+		onMessage,
+		undo,
+		isUndo,
+		opensScreen,
+		navigation,
+		path: ownPath,
+	}: AnswerOptions
 ): Promise< AppData | undefined > {
 	const source = parseScreen( await response.text() );
 	const screen = readScreen( source );
@@ -698,7 +717,7 @@ async function showAnswer(
 	const path =
 		response.redirected || isOther
 			? getPath( canonical || response.url )
-			: currentPath;
+			: ( ownPath ?? currentPath );
 	const isSame = ! isOther && isSameScreen( path );
 	const isActual = navigation === lastNavigation;
 	// The notices of this screen go away with it.
@@ -706,6 +725,11 @@ async function showAnswer(
 		takeMessages( screen, path, undo ).forEach( onMessage );
 	}
 	if ( ! isActual ) {
+		if ( screen?.isDrawn && ownPath ) {
+			// For when the user goes back.
+			await preloadFiles( screen, source );
+			visit( ownPath, screen, Date.now() );
+		}
 		return screen?.data;
 	}
 	if ( isUndo && ! isSame ) {
@@ -752,25 +776,28 @@ export async function callFunction< Result >(
 	...args: unknown[]
 ): Promise< Result > {
 	const opened = openedScreens;
-	const response = await fetchAdmin( window.location.href, {
+	const path = getPath( window.location.href );
+	const response = await fetchAdmin( path, {
 		method: 'POST',
 		body: JSON.stringify( args ),
 		headers: {
 			[ HEADER ]: '1',
 			'X-WP-Admin-App-Function': name,
-			'X-WP-Nonce': getLocation().data.nonce,
+			'X-WP-Nonce': nonce ?? getLocation().data.nonce,
 			'Content-Type': 'application/json',
 		},
 	} );
 	if ( response.headers.get( 'Content-Type' )?.includes( 'json' ) ) {
 		const answer = await response.json();
 		if ( ! response.ok ) {
+			nonce = answer.nonce ?? nonce;
 			throw new RequestError( answer.message );
 		}
 		return answer.result;
 	}
 	const data = await showAnswer( response, {
 		navigation: opened === openedScreens ? startNavigation() : undefined,
+		path,
 	} );
 	return data?.result as Result;
 }
@@ -980,7 +1007,9 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 		void completeScreen();
 		return;
 	}
-	void runScripts( screen, () => currentScreen === screen ).then( () => {
+	const scripts = runScripts( screen, () => currentScreen === screen );
+	getPageData()!.scripts = scripts;
+	void scripts.then( () => {
 		const { hash } = window.location;
 		if ( currentScreen === screen && hash ) {
 			document
@@ -1083,10 +1112,10 @@ export function useAdminNavigation(
 		const onPopState = () => {
 			const { href } = window.location;
 			const path = getPath( href );
-			const known = visited.get( path );
 			if ( path === currentPath ) {
 				return;
 			}
+			const known = visited.get( path );
 			startNavigation();
 			openedScreens++;
 			if ( known ) {

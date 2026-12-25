@@ -1,10 +1,13 @@
+import { waitForScripts } from './page';
+
 /**
  * Clicks the link or the button of a row action, as if it was in the page. That
  * also runs the scripts that listen to it.
  *
  * @param html The markup of the row action.
  */
-export function clickRowAction( html: string ) {
+export async function clickRowAction( html: string ) {
+	await waitForScripts();
 	const container = document.createElement( 'div' );
 	container.className = 'row-actions';
 	container.hidden = true;

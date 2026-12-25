@@ -54,10 +54,6 @@ class Tests_Admin_WpAdminAppMedia extends WP_UnitTestCase {
 		$_GET     = array();
 		$_REQUEST = array();
 		unset( $GLOBALS['_updated_user_settings'], $GLOBALS['mode'], $GLOBALS['post'] );
-		if ( wp_supports_react_server() ) {
-			// Otherwise, the scripts of the app are also on the pages of later tests.
-			( new ReflectionProperty( 'WordPress\React\Page', 'scripts' ) )->setValue( null, array( 'wp-react-server' => true ) );
-		}
 		parent::tear_down();
 	}
 

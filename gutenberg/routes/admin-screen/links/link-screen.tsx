@@ -19,7 +19,6 @@ import type { ToolProps } from '../tools/types';
 import { LinkCategories } from './link-categories';
 import { LinkRelationship } from './link-relationship';
 import type { LinkForm, LinkValues } from './types';
-/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 
 const getRatings = () =>
 	Array.from( { length: 11 }, ( _, rating ) => ( {

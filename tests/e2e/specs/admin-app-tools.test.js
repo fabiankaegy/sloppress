@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
-import { markPage } from '../utils/admin-app';
+import { markPage, openWithoutRequests } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -145,7 +145,7 @@ test.describe( 'Tools in the admin app', () => {
 		await checkPage();
 	} );
 
-	test( 'has the screens in the first HTML', async () => {
+	test( 'shows the screens without another request', async () => {
 		const texts = {
 			'tools.php': 'Open Site Health',
 			'import.php': 'Imports everything from Acme.',
@@ -158,13 +158,11 @@ test.describe( 'Tools in the admin app', () => {
 			'privacy-policy-guide.php': 'Acme Privacy',
 		};
 		for ( const [ path, text ] of Object.entries( texts ) ) {
-			const app = await page.evaluate( async ( url ) => {
-				const response = await fetch( url );
-				return new DOMParser()
-					.parseFromString( await response.text(), 'text/html' )
-					.querySelector( '#wp-admin-app' )?.textContent;
-			}, path );
-			expect( app, path ).toContain( text );
+			await openWithoutRequests( page, `/wp-admin/${ path }`, () =>
+				expect( page.locator( '#wp-admin-app' ), path ).toContainText(
+					text
+				)
+			);
 		}
 	} );
 

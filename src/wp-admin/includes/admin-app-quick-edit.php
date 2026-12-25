@@ -14,15 +14,13 @@
  *
  * @param string $post_type The post type.
  * @param int[]  $ids       The IDs of the posts. With more than one, it is a bulk edit.
- * @return array The `ids`, `title`, `item`, `fields` and `form`.
- * @throws RuntimeException When the user can not edit the posts.
+ * @return array|WP_Error The `ids`, `title`, `item`, `fields` and `form`. An error when the user can not edit the posts.
  */
 function wp_admin_app_get_quick_edit( $post_type, $ids ) {
-
 	$ids = wp_parse_id_list( $ids );
 	foreach ( $ids as $id ) {
 		if ( get_post_type( $id ) !== $post_type || ! current_user_can( 'edit_post', $id ) ) {
-			throw new RuntimeException( 'The user can not edit these posts.' );
+			return new WP_Error( 'not_allowed', __( 'Sorry, you are not allowed to do that.' ), array( 'status' => 403 ) );
 		}
 	}
 
@@ -33,7 +31,7 @@ function wp_admin_app_get_quick_edit( $post_type, $ids ) {
 		$request['context'] = 'edit';
 		$response           = rest_do_request( $request );
 		if ( $response->is_error() ) {
-			throw new RuntimeException( $response->as_error()->get_error_message() );
+			return $response->as_error();
 		}
 		foreach ( $response->get_data() as $name => $value ) {
 			$item[ $name ] = is_array( $value ) && isset( $value['raw'] ) ? $value['raw'] : $value;

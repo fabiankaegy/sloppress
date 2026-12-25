@@ -10,8 +10,29 @@ import { expect } from '@wordpress/e2e-test-utils-playwright';
  * @param {import('@playwright/test').Page} page The page.
  */
 export const waitForApp = async ( page ) => {
-	await expect( page.locator( '#wp-admin-app h1' ) ).toBeVisible();
-	await page.waitForFunction( () => window.wpAdminAppPage.screens );
+	await expect( page.locator( '#wp-admin-app h1' ).first() ).toBeVisible();
+	await page.waitForFunction(
+		() =>
+			window.wpAdminAppPage.screens && document.readyState !== 'loading'
+	);
+};
+
+/**
+ * Opens a screen, whose scripts can not request anything. So everything that it shows was in the page.
+ *
+ * @param {import('@playwright/test').Page} page The page.
+ * @param {string}                          url  The URL.
+ * @param {Function}                        run  Checks what the screen shows.
+ */
+export const openWithoutRequests = async ( page, url, run ) => {
+	const block = ( route ) =>
+		[ 'fetch', 'xhr' ].includes( route.request().resourceType() )
+			? route.abort()
+			: route.fallback();
+	await page.route( '**/*', block );
+	await page.goto( url );
+	await run();
+	await page.unroute( '**/*', block );
 };
 
 /**

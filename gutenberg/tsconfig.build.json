@@ -3,6 +3,7 @@
 	"references": [
 		{ "path": "packages/a11y/tsconfig.build.json" },
 		{ "path": "packages/abilities/tsconfig.build.json" },
+		{ "path": "packages/admin-app/tsconfig.json" },
 		{ "path": "packages/admin-ui/tsconfig.build.json" },
 		{ "path": "packages/annotations/tsconfig.build.json" },
 		{ "path": "packages/api-fetch/tsconfig.build.json" },

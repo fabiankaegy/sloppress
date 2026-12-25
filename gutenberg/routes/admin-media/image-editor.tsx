@@ -27,7 +27,6 @@ import { changeImage } from './change-image';
 import { getHistory } from './image-history';
 import { ScaleControl } from './scale-control';
 import type { FileData } from './types';
-/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 
 const RATIOS = [
 	{ value: 'free', label: __( 'Free' ) },

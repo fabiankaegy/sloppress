@@ -8,6 +8,5 @@
 		"emitDeclarationOnly": false,
 		"composite": false,
 		"types": [ "style-imports" ]
-	},
-	"references": [ { "path": "../../routes/admin-screen" } ]
+	}
 }

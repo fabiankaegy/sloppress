@@ -1,8 +1,5 @@
 import { useLayoutEffect, useRef } from '@wordpress/element';
-import {
-	placePrinted,
-	rememberServerHtml,
-} from '@wordpress/routes-admin-app';
+import { placePrinted, rememberServerHtml } from '@wordpress/routes-admin-app';
 
 /**
  * Markup of the classic screen, which scripts of WordPress and plugins work with.

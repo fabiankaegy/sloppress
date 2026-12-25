@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
-import { markPage, waitForApp } from '../utils/admin-app';
+import { markPage, openWithoutRequests, waitForApp } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -169,18 +169,21 @@ test.describe( 'Links in the admin app', () => {
 		await expect( row( page, 'Bus Map' ) ).toBeHidden();
 	} );
 
-	test( 'has the form in the first HTML, and the classic one without JavaScript', async ( {
+	test( 'shows the form without another request, and the classic one without JavaScript', async ( {
 		browser,
 	} ) => {
-		const html = await (
-			await page.request.get(
-				`/wp-admin/link.php?action=edit&link_id=${ ids[ 'Bus Map' ] }`
-			)
-		).text();
-		const app = html.slice( html.indexOf( 'id="wp-admin-app"' ) );
-		expect( app ).toContain( 'value="https://bus-map.example/"' );
-		expect( app ).toContain( 'id="acme-icon-field"' );
-		expect( app ).toContain( 'Acme has checked it.' );
+		await openWithoutRequests(
+			page,
+			`/wp-admin/link.php?action=edit&link_id=${ ids[ 'Bus Map' ] }`,
+			async () => {
+				const app = getApp( page );
+				await expect( app.locator( '#link_url' ) ).toHaveValue(
+					'https://bus-map.example/'
+				);
+				await expect( app.locator( '#acme-icon-field' ) ).toBeVisible();
+				await expect( app ).toContainText( 'Acme has checked it.' );
+			}
+		);
 
 		const context = await browser.newContext( {
 			baseURL: test.info().project.use.baseURL,

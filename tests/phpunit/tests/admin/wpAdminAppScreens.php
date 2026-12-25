@@ -26,10 +26,6 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 
 	public function tear_down() {
 		unset( $GLOBALS['_updated_user_settings'], $GLOBALS['wp_admin_app_screen'] );
-		if ( wp_supports_react_server() ) {
-			// Otherwise, the scripts of the app are also on the pages of later tests.
-			( new ReflectionProperty( 'WordPress\React\Page', 'scripts' ) )->setValue( null, array( 'wp-react-server' => true ) );
-		}
 		parent::tear_down();
 	}
 
@@ -852,7 +848,6 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	 * @return string The HTML.
 	 */
 	private function print_screen( $content ) {
-		wp_admin_app_register();
 		foreach ( array( 'admin_notices', 'all_admin_notices', 'admin_content_end' ) as $hook ) {
 			remove_all_actions( $hook );
 		}
@@ -876,20 +871,24 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	/**
 	 * @covers WP_Admin_App_Screen
 	 */
-	public function test_the_server_renders_what_the_file_printed() {
+	public function test_the_page_has_what_the_file_printed() {
 		$html = $this->print_screen(
 			'<div class="wrap"><h1 class="wp-heading-inline">Users</h1><a class="page-title-action" href="add.php">Add</a><hr class="wp-header-end">
 			<div id="message" class="updated"><p>One more.</p></div><p>Tea &amp; milk</p></div>'
 		);
 		$body = $this->parse( $html );
 
-		$this->assertSame( 1, $body->querySelectorAll( 'h1' )->length );
-		$this->assertSame( 'Users', $body->querySelector( '#wp-admin-app h1' )->textContent );
 		$notices = $body->querySelector( '#wp-admin-app-notices' )->textContent;
 		$this->assertStringContainsString( 'A notice of a plugin', $notices );
 		$this->assertStringContainsString( 'One more.', $notices );
-		$this->assertStringContainsString( '<p>Tea &amp; milk</p>', $body->querySelector( '.admin-app__server-html' )->innerHTML );
+		$this->assertStringContainsString( '<p>Tea &amp; milk</p>', $body->querySelector( '#wp-admin-app-printed > [data-part=""]' )->innerHTML );
 		$this->assertStringNotContainsString( 'page-title-action', $html );
+
+		// React draws the title. What is in the page already is not in the data too.
+		$screen = json_decode( $body->querySelector( '#wp-admin-app-data' )->textContent, true )['screen'];
+		$this->assertSame( 'Users', $screen['title'] );
+		$this->assertArrayNotHasKey( 'html', $screen );
+		$this->assertSame( 0, $body->querySelectorAll( 'h1' )->length );
 	}
 
 	/**

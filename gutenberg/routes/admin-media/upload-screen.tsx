@@ -15,7 +15,6 @@ import { useFileInput } from './file-input';
 import type { UploadForm } from './types';
 import { UploadList } from './upload-list';
 import { useUploads } from './use-uploads';
-/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 
 /**
  * The screen that uploads files.

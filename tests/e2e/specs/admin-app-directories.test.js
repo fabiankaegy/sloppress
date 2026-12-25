@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { PLUGINS, UPGRADER } from '../utils/locks';
-import { markPage } from '../utils/admin-app';
+import { markPage, openWithoutRequests } from '../utils/admin-app';
 
 const PLUGIN = 'e2e-test-plugin/e2e-test-plugin';
 const THEME = 'e2e-test-theme';
@@ -337,11 +337,10 @@ test.describe(
 		} );
 
 		test( 'searches, filters and has pages', async ( { admin, page } ) => {
-			const response = await page.request.get(
-				'/wp-admin/theme-install.php'
-			);
-			expect( await response.text() ).toMatch(
-				/id="wp-admin-app"[\s\S]*<button[^>]*>Leaf 2</
+			await openWithoutRequests(
+				page,
+				'/wp-admin/theme-install.php',
+				() => expect( getCard( page, 'Leaf 2' ) ).toBeVisible()
 			);
 
 			await admin.visitAdminPage( 'theme-install.php' );

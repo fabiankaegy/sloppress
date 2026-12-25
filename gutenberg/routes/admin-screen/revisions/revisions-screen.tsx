@@ -58,9 +58,7 @@ function RevisionInfo( {
 	return (
 		<div className="admin-app__revision-info">
 			{ avatar && (
-				<span
-					dangerouslySetInnerHTML={ { __html: avatar } }
-				/>
+				<span dangerouslySetInnerHTML={ { __html: avatar } } />
 			) }
 			<div>
 				<h2>{ label }</h2>

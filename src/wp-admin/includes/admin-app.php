@@ -481,7 +481,6 @@ function wp_admin_app_print_page_data() {
 			}
 		} );
 		page.endObserver.observe( document.getElementById( 'wp-admin-app-place' ), { childList: true } );
-		document.dispatchEvent( new Event( 'wp-admin-app-page' ) );
 	} )
 	JS;
 	wp_print_inline_script_tag(

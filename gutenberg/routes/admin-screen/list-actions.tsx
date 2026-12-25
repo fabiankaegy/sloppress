@@ -19,6 +19,7 @@ import {
 	type ListChange,
 	type ListState,
 	type SendInit,
+	waitForScripts,
 } from '@wordpress/routes-admin-app';
 import { SelectControl, Text, TextareaControl } from '@wordpress/ui';
 import { ActionDialog } from './action-dialog';
@@ -87,7 +88,8 @@ const submitChange = (
  * @param item The row.
  * @param id   The name of the row action.
  */
-function clickControl( item: Row, id: string ) {
+async function clickControl( item: Row, id: string ) {
+	await waitForScripts();
 	const control = document.querySelector< HTMLElement >(
 		`[data-admin-app-row="${ CSS.escape( item.id ) }"] [data-admin-app-control="${ CSS.escape( id ) }"]`
 	);
@@ -95,7 +97,7 @@ function clickControl( item: Row, id: string ) {
 	if ( control ) {
 		control.click();
 	} else if ( html ) {
-		clickRowAction( html );
+		await clickRowAction( html );
 	}
 }
 
@@ -105,7 +107,8 @@ function clickControl( item: Row, id: string ) {
  * @param items  The rows.
  * @param bulkId The name of the bulk action.
  */
-function clickBulkAction( items: Row[], bulkId: string ) {
+async function clickBulkAction( items: Row[], bulkId: string ) {
+	await waitForScripts();
 	const ids = new Set( items.map( ( { id } ) => id ) );
 	document
 		.querySelectorAll< HTMLInputElement >(
@@ -148,21 +151,21 @@ export async function runListAction(
 			);
 		} else {
 			// The script of WordPress asks for the credentials of the server.
-			clickControl( items[ 0 ], id );
+			await clickControl( items[ 0 ], id );
 		}
 		return;
 	}
 	if ( isOne && isClick ) {
-		clickControl( items[ 0 ], id );
+		await clickControl( items[ 0 ], id );
 		return;
 	}
 	if ( isClick && bulkId && ! itemType ) {
-		clickBulkAction( items, bulkId );
+		await clickBulkAction( items, bulkId );
 		return;
 	}
 	// Without markup, only the request for several rows does it.
 	if ( isOne && action.html && ! ( ( isRun || isOpen ) && action.href ) ) {
-		clickRowAction( action.html );
+		await clickRowAction( action.html );
 		return;
 	}
 	let request: [ string, SendInit? ];

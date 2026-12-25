@@ -85,7 +85,14 @@ function wp_admin_app_run_function() {
 	$name = wp_unslash( $_SERVER['HTTP_X_WP_ADMIN_APP_FUNCTION'] );
 	$args = json_decode( (string) file_get_contents( 'php://input' ), true );
 	if ( ! wp_verify_nonce( $_SERVER['HTTP_X_WP_NONCE'] ?? '', 'admin-app' ) ) {
-		$result = new WP_Error( 'invalid_nonce', __( 'This page is out of date. Reload it and try again.' ), array( 'status' => 403 ) );
+		// Nothing has run. With a current nonce, the next try works without a page load.
+		wp_send_json(
+			array(
+				'message' => __( 'This page was out of date. Try again.' ),
+				'nonce'   => wp_create_nonce( 'admin-app' ),
+			),
+			403
+		);
 	} elseif ( ! is_array( $args ) || ! array_is_list( $args ) ) {
 		$result = new WP_Error( 'invalid_arguments', __( 'Something went wrong. Reload the page and try again.' ), array( 'status' => 400 ) );
 	} else {

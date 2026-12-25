@@ -40,7 +40,7 @@ class Tests_Admin_WpAdminAppDashboard extends WP_UnitTestCase {
 			$GLOBALS['wp_meta_boxes'],
 			$GLOBALS['wp_dashboard_control_callbacks'],
 			$_GET['edit'],
-			$_SERVER['HTTP_X_WP_REACT_ROWS']
+			$_SERVER['HTTP_X_WP_ADMIN_APP']
 		);
 		parent::tear_down();
 	}
@@ -252,12 +252,12 @@ class Tests_Admin_WpAdminAppDashboard extends WP_UnitTestCase {
 		};
 		set_transient( 'admin_app_slow_widgets', array( 'acme' => 5000 ) );
 
-		$_SERVER['HTTP_X_WP_REACT_ROWS'] = '1';
-		$dashboard                       = $this->print_dashboard( $setup )['dashboard'];
+		$_SERVER['HTTP_X_WP_ADMIN_APP'] = '1';
+		$dashboard                      = $this->print_dashboard( $setup )['dashboard'];
 		$this->assertSame( '<div hidden id="wp-admin-app-partial"></div>', get_echo( array( $dashboard, 'print_late_widgets' ) ) );
 
 		unset( $GLOBALS['wp_meta_boxes'] );
-		$_SERVER['HTTP_X_WP_REACT_ROWS']                     = 'complete';
+		$_SERVER['HTTP_X_WP_ADMIN_APP']                      = 'complete';
 		list( 'dashboard' => $dashboard, 'parts' => $parts ) = $this->print_dashboard( $setup );
 		$this->assertSame( 'Hello from Acme', $parts['acme'] );
 		$this->assertSame( '', get_echo( array( $dashboard, 'print_late_widgets' ) ) );

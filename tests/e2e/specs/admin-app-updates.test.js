@@ -10,7 +10,7 @@ import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { PLUGINS, UPGRADER } from '../utils/locks';
 import { deleteTheme } from '../utils/themes';
-import { markPage, waitForApp } from '../utils/admin-app';
+import { markPage, openWithoutRequests, waitForApp } from '../utils/admin-app';
 
 const PLUGIN = 'e2e-test-plugin/e2e-test-plugin';
 
@@ -442,16 +442,15 @@ test.describe(
 			await expect( app.getByRole( 'checkbox' ) ).toHaveCount( 0 );
 		} );
 
-		test( 'is in the first HTML, and works without JavaScript', async ( {
+		test( 'shows without another request, and works without JavaScript', async ( {
 			admin,
 			browser,
 			page,
 		} ) => {
-			const response = await page.request.get(
-				'/wp-admin/update-core.php'
-			);
-			expect( await response.text() ).toMatch(
-				/id="wp-admin-app"[\s\S]*Select E2E Test Plugin/
+			await openWithoutRequests( page, '/wp-admin/update-core.php', () =>
+				expect(
+					section( page, /^Plugins/ ).getByText( 'E2E Test Plugin' )
+				).toBeVisible()
 			);
 
 			const context = await browser.newContext( {

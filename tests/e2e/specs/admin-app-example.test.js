@@ -108,8 +108,9 @@ test.describe( 'A new screen of the admin app', () => {
 			new URL( 'tools.php?page=admin-app-example', page.url() ).href
 		);
 		await expect(
-			plain.getByText( 'This screen needs JavaScript.' )
-		).toBeVisible();
+			// The search for text leaves out this element.
+			plain.locator( 'noscript p' )
+		).toHaveText( 'This screen needs JavaScript.' );
 		await context.close();
 	} );
 } );

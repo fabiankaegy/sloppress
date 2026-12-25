@@ -27,7 +27,6 @@ import type { Library } from './types';
 import { UploadList } from './upload-list';
 import { useFileChanges, type FileChange } from './use-file-changes';
 import { useUploads } from './use-uploads';
-/* eslint-disable-next-line @wordpress/no-non-module-stylesheet-imports -- `tools/slopfork/react/` makes one stylesheet for the app. */
 
 /** The files are the content, so there is nothing else in the grid. */
 const GRID = {

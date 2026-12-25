@@ -86,7 +86,9 @@ export function PostList( {
 			getItemId
 		);
 	const [ isEmptyingTrash, setIsEmptyingTrash ] = useState( false );
-	const [ quickEdit, setQuickEdit ] = useState< QuickEditData | null >( null );
+	const [ quickEdit, setQuickEdit ] = useState< QuickEditData | null >(
+		null
+	);
 
 	// The controls show a change at once, and the posts follow.
 	const [ view, setView ] = useState( serverView );
@@ -214,7 +216,9 @@ export function PostList( {
 		screen,
 		items,
 		showChange,
-		shownStatus: getStatus( { view: layers.activeViewOverrides ?? undefined } ),
+		shownStatus: getStatus( {
+			view: layers.activeViewOverrides ?? undefined,
+		} ),
 	} );
 	const quickEditRowRef = useRef( 0 );
 	const onQuickEdit = useCallback(

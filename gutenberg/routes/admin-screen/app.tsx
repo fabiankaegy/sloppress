@@ -29,9 +29,7 @@ import type { Screen } from './types';
 export function AdminApp() {
 	const { screen: data, page, posts, error } = useLocation().data;
 	if ( error ) {
-		return (
-			<ErrorScreen screen={ data } error={ error as AdminError } />
-		);
+		return <ErrorScreen screen={ data } error={ error as AdminError } />;
 	}
 	if ( posts ) {
 		const list = data as PostListScreen;
