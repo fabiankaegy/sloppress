@@ -170,7 +170,8 @@ function _wp_handle_two_factor_confirmation(): never {
 }
 
 /**
- * Whether the current user has shown who they are, a short time ago, to turn two-factor authentication on.
+ * Whether the current user has shown who they are, a short time ago, to turn two-factor authentication on, or to
+ * reset it for someone else.
  *
  * It lasts an hour, because someone may have to install an app first.
  *
@@ -218,7 +219,7 @@ function _wp_send_identity_code() {
 		/* translators: %s: Name of the site. */
 		sprintf( __( '[%s] Your code' ), $site ),
 		/* translators: 1: Name of the site, 2: A code. */
-		sprintf( __( "Someone wants to turn on two-factor authentication for your account on %1\$s. If it was you, enter this code:\n\n%2\$s\n\nIf it was not you, someone else is logged in to your account. Please change your password now. Do not give the code to anybody." ), $site, $code )
+		sprintf( __( "Someone wants to change two-factor authentication on %1\$s with your account. If it was you, enter this code:\n\n%2\$s\n\nIf it was not you, someone else is logged in to your account. Please change your password now. Do not give the code to anybody." ), $site, $code )
 	);
 
 	return $sent ? true : new WP_Error( 'login_code_not_sent', __( 'The email with the code could not be sent.' ) );

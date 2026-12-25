@@ -356,6 +356,9 @@ test.describe( 'Two-factor authentication', () => {
 			page.getByRole( 'heading', { name: 'Recovery codes' } )
 		).toHaveCount( 0 );
 		await page.getByRole( 'button', { name: 'Reset' } ).click();
+		const question = page.getByRole( 'dialog', { name: 'Confirm' } );
+		await question.getByLabel( 'Password' ).fill( 'password' );
+		await question.getByRole( 'button', { name: 'Continue' } ).click();
 		await page
 			.getByRole( 'dialog' )
 			.getByRole( 'button', { name: 'Reset' } )

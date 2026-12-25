@@ -363,6 +363,13 @@ class Tests_Login_TwoFactor extends WP_UnitTestCase {
 		WP_Two_Factor::confirm_session( self::$user );
 		$this->assertTrue( wp_admin_app_reset_two_factor( $other ) );
 		$this->assertSame( 'user_unknown', wp_admin_app_reset_two_factor( 999999 )->get_error_code() );
+
+		// Without a second factor, it is the password.
+		WP_Two_Factor::turn_off( self::$user );
+		$this->log_in();
+		$this->assertSame( 'two_factor_not_confirmed', wp_admin_app_reset_two_factor( $other )->get_error_code() );
+		$this->assertTrue( wp_admin_app_confirm_two_factor( 'password' ) );
+		$this->assertTrue( wp_admin_app_reset_two_factor( $other ) );
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
 	}
 

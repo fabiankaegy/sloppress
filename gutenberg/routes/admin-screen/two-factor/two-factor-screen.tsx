@@ -260,7 +260,7 @@ function ConfirmItIsYou( {
 							type="password"
 							label={ __( 'Password' ) }
 							description={ __(
-								'The one that you log in with. So nobody else can turn this on for your account.'
+								'The one that you log in with. So nobody else can change this from your account.'
 							) }
 							value={ code }
 							onValueChange={ setCode }
