@@ -346,6 +346,8 @@ function _wp_redirect_to_login_step( $location ) {
 
 	return _wp_get_login_step_url( array( 'redirect_to' => wp_validate_redirect( $location, '' ) ) );
 }
+// Not in `default-filters.php`: without an installed site, WordPress leads to the installation before it loads this file.
+add_filter( 'wp_redirect', '_wp_redirect_to_login_step', PHP_INT_MAX );
 
 /**
  * Leads to the open step from a page of the site, after a login that did not redirect, such as one with JavaScript.
