@@ -1,4 +1,5 @@
 export * from './components';
+export { chooseImage } from './components/choose-image';
 
 export { uploadMedia } from './utils/upload-media';
 export { transformAttachment } from './utils/transform-attachment';
