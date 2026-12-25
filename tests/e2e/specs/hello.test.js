@@ -11,3 +11,7 @@ test.describe( 'Hello World', () => {
 		).toBeVisible();
 	} );
 } );
+
+test( 'PLANTED hello', () => {
+	expect( 1 ).toBe( 2 );
+} );

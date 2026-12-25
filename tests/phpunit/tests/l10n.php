@@ -528,4 +528,8 @@ class Tests_L10n extends WP_UnitTestCase {
 			$this->assertSame( array( $counts[0] + 4, $counts[1] + 4 ), array( did_filter( $name ), did_filter( "{$name}_goats" ) ) );
 		}
 	}
+
+	public function test_planted(): void {
+		$this->assertSame( 1, 2 );
+	}
 }

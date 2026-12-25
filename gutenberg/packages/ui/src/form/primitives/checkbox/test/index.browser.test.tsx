@@ -20,3 +20,7 @@ describe( 'Checkbox', () => {
 		expect( Math.abs( top - checkbox.top ) ).toBeLessThan( 30 );
 	} );
 } );
+
+it( 'PLANTED browser', () => {
+	expect( 1 ).toBe( 2 );
+} );
