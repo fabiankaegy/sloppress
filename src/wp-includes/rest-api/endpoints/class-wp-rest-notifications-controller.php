@@ -86,6 +86,27 @@ class WP_REST_Notifications_Controller extends WP_REST_Controller {
 				),
 			)
 		);
+		register_rest_route(
+			$this->namespace,
+			"/$this->rest_base/done",
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'finish_comment' ),
+				'permission_callback' => array( $this, 'get_items_permissions_check' ),
+				'args'                => array(
+					'comment' => array(
+						'description' => __( 'The comment that waits for the user.' ),
+						'type'        => 'integer',
+						'required'    => true,
+					),
+					'isDone'  => array(
+						'description' => __( 'Whether the user is done with it. Otherwise, it waits again.' ),
+						'type'        => 'boolean',
+						'default'     => true,
+					),
+				),
+			)
+		);
 	}
 
 	/**
@@ -182,6 +203,19 @@ class WP_REST_Notifications_Controller extends WP_REST_Controller {
 	 */
 	public function postpone_item( $request ) {
 		return rest_ensure_response( array( 'time' => wp_postpone_notification( $request['id'], $request['isLater'] ) ) );
+	}
+
+	/**
+	 * Says that the user is done with a comment, or not anymore.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error The response.
+	 */
+	public function finish_comment( $request ) {
+		// The same answer for a comment that does not exist, so that nobody learns about one.
+		return wp_finish_comment_notification( $request['comment'], $request['isDone'] )
+			? rest_ensure_response( array( 'isDone' => $request['isDone'] ) )
+			: new WP_Error( 'rest_comment_invalid_id', __( 'Invalid comment ID.' ), array( 'status' => 404 ) );
 	}
 
 	/**

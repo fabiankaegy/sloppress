@@ -10,7 +10,7 @@ test.use( { extraHTTPHeaders: {} } );
 const PLUGIN = `
 add_action( 'wp_loaded', static function () {
 	foreach ( array_keys( wp_get_notification_kinds() ) as $name ) {
-		if ( 'core/comment' !== $name ) {
+		if ( ! in_array( $name, array( 'core/comment', 'core/mention' ), true ) ) {
 			wp_register_notification_kind( $name, array( 'label' => $name ) );
 		}
 	}
@@ -323,6 +323,68 @@ test.describe( 'Notifications, one at a time', () => {
 		seen.delete( '3 2 2' );
 		expect( [ ...seen ] ).toEqual( [ '4 3 3' ] );
 		expect( await getNumbers() ).toBe( '4 3 3' );
+	} );
+
+	test( 'has a note that mentions someone until they answer it', async ( {
+		page,
+		requestUtils,
+	} ) => {
+		const { id: me } = await requestUtils.rest( {
+			path: '/wp/v2/users/me',
+		} );
+		const mara = await requestUtils.createUser( {
+			username: 'mara',
+			email: 'mara@example.org',
+			firstName: 'Mara',
+			password: 'password',
+			roles: [ 'editor' ],
+		} );
+		const { post } = comments[ 0 ];
+		const { id: note } = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/comments',
+			data: {
+				post,
+				author: mara.id,
+				author_name: 'Mara',
+				type: 'note',
+				status: 'hold',
+				content: `<span class="wp-note-mention user-${ me }">@admin</span> 14 or 16?`,
+			},
+		} );
+
+		await page.goto( '/wp-admin/tools.php' );
+		await expect( getButton( page ) ).toHaveAccessibleName(
+			'Notifications, 5 wait for you'
+		);
+		await getButton( page ).click();
+		await page.keyboard.press( 'j' );
+		await expect( getTitle( page ) ).toHaveText(
+			'Mara mentioned you on “Opening hours”'
+		);
+		await waitForClicks( page );
+		await getAction( page, 'Done' ).click();
+		await expect( getTitle( page ) ).toHaveText( 'Cleo on “Opening hours”' );
+		await page.getByRole( 'button', { name: 'Undo' } ).click();
+		await expect( getTitle( page ) ).toHaveText(
+			'Mara mentioned you on “Opening hours”'
+		);
+
+		await waitForClicks( page );
+		await getAction( page, 'Reply' ).click();
+		await page.getByLabel( 'Your answer' ).fill( '14, please' );
+		await getAction( page, 'Reply' ).click();
+		await expect( getTitle( page ) ).toHaveText( 'Cleo on “Opening hours”' );
+		const [ answer ] = await requestUtils.rest( {
+			path: '/wp/v2/comments',
+			params: { type: 'note', status: 'all', parent: note },
+		} );
+		expect( answer.content.rendered ).toContain( '14, please' );
+		await page.reload();
+		await expect( getButton( page ) ).toHaveAccessibleName(
+			'Notifications, 4 wait for you'
+		);
+		await requestUtils.deleteAllUsers();
 	} );
 
 	test( 'opens in the post editor', async ( { page } ) => {

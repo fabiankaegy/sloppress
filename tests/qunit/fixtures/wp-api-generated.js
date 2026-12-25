@@ -13737,10 +13737,10 @@ mockedApiResponse.Schema = {
                     ],
                     "args": {
                         "id": {
-                            "description": "The ID of the notification.",
+                            "description": "The ID of the notification. Without it, all of them come back.",
                             "type": "string",
-                            "maxLength": 200,
                             "default": "",
+                            "maxLength": 200,
                             "required": false
                         },
                         "isLater": {
@@ -13756,6 +13756,39 @@ mockedApiResponse.Schema = {
                 "self": [
                     {
                         "href": "http://example.org/index.php?rest_route=/wp/v2/notifications/later"
+                    }
+                ]
+            }
+        },
+        "/wp/v2/notifications/done": {
+            "namespace": "wp/v2",
+            "methods": [
+                "POST"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "POST"
+                    ],
+                    "args": {
+                        "comment": {
+                            "description": "The comment that waits for the user.",
+                            "type": "integer",
+                            "required": true
+                        },
+                        "isDone": {
+                            "description": "Whether the user is done with it. Otherwise, it waits again.",
+                            "type": "boolean",
+                            "default": true,
+                            "required": false
+                        }
+                    }
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp/v2/notifications/done"
                     }
                 ]
             }

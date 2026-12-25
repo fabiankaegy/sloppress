@@ -13,7 +13,7 @@
 			"css": 229,
 			"html": 40,
 			"files": 101,
-			"queries": 40,
+			"queries": 41,
 			"styled": 2
 		},
 		"Posts": {
@@ -21,7 +21,7 @@
 			"css": 230,
 			"html": 41,
 			"files": 91,
-			"queries": 40,
+			"queries": 41,
 			"styled": 3
 		},
 		"Media": {
@@ -29,7 +29,7 @@
 			"css": 227,
 			"html": 50,
 			"files": 90,
-			"queries": 24,
+			"queries": 25,
 			"styled": 3
 		},
 		"Comments": {
@@ -37,7 +37,7 @@
 			"css": 227,
 			"html": 40,
 			"files": 90,
-			"queries": 22,
+			"queries": 23,
 			"styled": 3
 		},
 		"Categories": {
@@ -45,7 +45,7 @@
 			"css": 227,
 			"html": 38,
 			"files": 90,
-			"queries": 18,
+			"queries": 19,
 			"styled": 2
 		},
 		"Plugins": {
@@ -53,7 +53,7 @@
 			"css": 228,
 			"html": 41,
 			"files": 98,
-			"queries": 19,
+			"queries": 20,
 			"styled": 2
 		},
 		"Users": {
@@ -61,7 +61,7 @@
 			"css": 227,
 			"html": 40,
 			"files": 90,
-			"queries": 21,
+			"queries": 22,
 			"styled": 3
 		},
 		"Settings": {
@@ -69,7 +69,7 @@
 			"css": 227,
 			"html": 46,
 			"files": 90,
-			"queries": 16,
+			"queries": 17,
 			"styled": 3
 		}
 	},

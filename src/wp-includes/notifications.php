@@ -576,35 +576,20 @@ function _wp_count_comment_notifications( $later ) {
  * @return array[] The notifications, by ID.
  */
 function _wp_get_comment_notifications( $args ) {
-	$query = array(
-		'status'          => 'hold',
-		'number'          => $args['number'],
-		'orderby'         => array(
-			'comment_date_gmt' => 'DESC',
-			'comment_ID'       => 'DESC',
-		),
-		'comment__not_in' => $args['exclude'],
-		'comment__in'     => $args['include'] ?? '',
+	$comments = get_comments(
+		array(
+			'status'          => 'hold',
+			'comment__not_in' => $args['exclude'],
+			'comment__in'     => $args['include'] ?? '',
+		) + _wp_get_comment_notification_query( $args )
 	);
-	if ( null !== $args['before'] ) {
-		$query['date_query'] = array(
-			'column'    => 'comment_date_gmt',
-			'before'    => gmdate( 'Y-m-d H:i:s', $args['before'] ),
-			'inclusive' => true,
-		);
-	}
-
-	$comments = get_comments( $query );
 	$before   = _wp_count_approved_comments( wp_list_pluck( $comments, 'comment_author_email' ) );
 	$items    = array();
 	foreach ( $comments as $comment ) {
-		$id     = (int) $comment->comment_ID;
-		$path   = "/wp/v2/comments/$id";
-		$person = html_entity_decode( wp_strip_all_tags( get_comment_author( $comment ) ), ENT_QUOTES );
-		$title  = html_entity_decode( wp_strip_all_tags( get_the_title( $comment->comment_post_ID ) ), ENT_QUOTES );
-		$hosts  = _wp_get_linked_hosts( $comment->comment_content . ' ' . $comment->comment_author_url );
-		$title  = '' === $title ? __( '(no title)' ) : $title;
-		$line   = array();
+		$id    = (int) $comment->comment_ID;
+		$path  = "/wp/v2/comments/$id";
+		$hosts = _wp_get_linked_hosts( $comment->comment_content . ' ' . $comment->comment_author_url );
+		$line  = array();
 		if ( $comment->comment_author_email ) {
 			$count  = $before[ strtolower( $comment->comment_author_email ) ] ?? 0;
 			$line[] = $count
@@ -617,17 +602,10 @@ function _wp_get_comment_notifications( $args ) {
 			/* translators: %s: Names of sites. */
 			$line[] = sprintf( __( 'links to %s' ), implode( ', ', $hosts ) );
 		}
-		$items[ $id ] = array(
-			/* translators: 1: Name of a person, 2: Title of a post. */
-			'title'     => sprintf( __( '%1$s on “%2$s”' ), $person, _wp_shorten_name( $title ) ),
-			/* translators: 1: Name of a person, 2: Title of a post. */
-			'longTitle' => sprintf( __( '%1$s on “%2$s”' ), $person, $title ),
-			'line'      => ucfirst( implode( ' · ', $line ) ),
-			'text'      => _wp_get_notification_text( $comment->comment_content ),
-			'isQuote'   => true,
-			'person'    => $person,
-			'date'      => (int) mysql2date( 'U', $comment->comment_date_gmt, false ),
-			'actions'   => array(
+		/* translators: 1: Name of a person, 2: Title of a post. */
+		$items[ $id ] = _wp_get_comment_notification_texts( $comment, __( '%1$s on “%2$s”' ) ) + array(
+			'line'    => ucfirst( implode( ' · ', $line ) ),
+			'actions' => array(
 				array(
 					'label'    => __( 'Approve' ),
 					'requests' => array(
@@ -682,6 +660,55 @@ function _wp_get_comment_notifications( $args ) {
 		);
 	}
 	return $items;
+}
+
+/**
+ * Returns the parts of a query that all notifications about comments have.
+ *
+ * @access private
+ *
+ * @param array $args Which ones. See wp_register_notification_kind().
+ * @return array The arguments for get_comments().
+ */
+function _wp_get_comment_notification_query( $args ) {
+	$query = array(
+		'number'  => $args['number'],
+		'orderby' => array(
+			'comment_date_gmt' => 'DESC',
+			'comment_ID'       => 'DESC',
+		),
+	);
+	if ( null !== $args['before'] ) {
+		$query['date_query'] = array(
+			'column'    => 'comment_date_gmt',
+			'before'    => gmdate( 'Y-m-d H:i:s', $args['before'] ),
+			'inclusive' => true,
+		);
+	}
+	return $query;
+}
+
+/**
+ * Returns what a notification says about a comment.
+ *
+ * @access private
+ *
+ * @param WP_Comment $comment The comment.
+ * @param string     $title   The title, with a place for the person and the post.
+ * @return array The titles, the text, the person and the date.
+ */
+function _wp_get_comment_notification_texts( $comment, $title ) {
+	$person = html_entity_decode( wp_strip_all_tags( get_comment_author( $comment ) ), ENT_QUOTES );
+	$post   = html_entity_decode( wp_strip_all_tags( get_the_title( $comment->comment_post_ID ) ), ENT_QUOTES );
+	$post   = '' === $post ? __( '(no title)' ) : $post;
+	return array(
+		'title'     => sprintf( $title, $person, _wp_shorten_name( $post ) ),
+		'longTitle' => sprintf( $title, $person, $post ),
+		'text'      => _wp_get_notification_text( $comment->comment_content ),
+		'isQuote'   => true,
+		'person'    => $person,
+		'date'      => (int) mysql2date( 'U', $comment->comment_date_gmt, false ),
+	);
 }
 
 /**

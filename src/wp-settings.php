@@ -285,6 +285,7 @@ require ABSPATH . WPINC . '/admin-app.php';
 require ABSPATH . WPINC . '/admin-design.php';
 require ABSPATH . WPINC . '/notices.php';
 require ABSPATH . WPINC . '/notifications.php';
+require ABSPATH . WPINC . '/comment-notifications.php';
 require ABSPATH . WPINC . '/post-form.php';
 require ABSPATH . WPINC . '/post-meta-parts.php';
 require ABSPATH . WPINC . '/post-field-revisions.php';
