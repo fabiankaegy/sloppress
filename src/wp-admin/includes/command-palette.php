@@ -256,7 +256,7 @@ function wp_get_command_index_version() {
 				get_user_locale(),
 				wp_get_wp_version(),
 				get_option( 'active_plugins' ),
-				is_multisite() ? get_site_option( 'active_sitewide_plugins' ) : null,
+				is_multisite() ? array( get_site_option( 'active_sitewide_plugins' ), is_super_admin(), wp_list_pluck( get_blogs_of_user( $user->ID ), 'blogname' ) ) : null,
 				get_stylesheet(),
 				get_option( WP_SETTINGS_SCREENS_OPTION ),
 				$wp_admin_commands,
@@ -336,7 +336,7 @@ function wp_get_command_index( $screens ) {
 		}
 	}
 
-	if ( wp_is_block_theme() && ! is_network_admin() && current_user_can( 'edit_theme_options' ) ) {
+	if ( wp_is_block_theme() && 'site' === wp_get_command_scope() && current_user_can( 'edit_theme_options' ) ) {
 		$index[] = array(
 			'name'  => 'core/edit-site/open-template-parts',
 			'label' => __( 'Template parts' ),
@@ -346,6 +346,7 @@ function wp_get_command_index( $screens ) {
 			'menu'  => 'themes.php',
 		);
 	}
+	array_push( $index, ...wp_get_site_commands() );
 	foreach ( $GLOBALS['wp_admin_commands'] ?? array() as $name => $command ) {
 		if ( current_user_can( $command['capability'] ) ) {
 			$index[] = array_filter(
@@ -364,6 +365,55 @@ function wp_get_command_index( $screens ) {
 }
 
 /**
+ * Returns which admin this is, because each has its own content.
+ *
+ * @since 7.3.0
+ *
+ * @return string Either `site`, `network`, or `user` for the personal dashboard in a network, which has no content.
+ */
+function wp_get_command_scope() {
+	return is_network_admin() ? 'network' : ( is_user_admin() ? 'user' : 'site' );
+}
+
+/**
+ * Returns the ways from one admin of a network to the others: the sites of the user, and the network.
+ *
+ * @since 7.3.0
+ *
+ * @return array[] The items. See wp_get_command_index().
+ */
+function wp_get_site_commands() {
+	if ( ! is_multisite() ) {
+		return array();
+	}
+	$scope = wp_get_command_scope();
+	$items = array();
+	if ( 'network' !== $scope && current_user_can( 'manage_network' ) ) {
+		$items[] = array(
+			'name'  => 'core/network-admin',
+			'label' => __( 'Network Admin' ),
+			'url'   => network_admin_url(),
+			'type'  => 'command',
+		);
+	}
+	foreach ( get_blogs_of_user( get_current_user_id() ) as $site ) {
+		if ( 'site' === $scope && get_current_blog_id() === $site->userblog_id ) {
+			continue;
+		}
+		$name    = html_entity_decode( $site->blogname, ENT_QUOTES, 'UTF-8' );
+		$items[] = array(
+			'name'     => "core/site/$site->userblog_id",
+			'label'    => '' === $name ? $site->domain . $site->path : $name,
+			'url'      => get_admin_url( $site->userblog_id ),
+			'type'     => 'command',
+			'path'     => __( 'My Sites' ),
+			'keywords' => $site->domain . $site->path,
+		);
+	}
+	return $items;
+}
+
+/**
  * Returns what the user can add with a text that finds nothing.
  *
  * @since 7.3.0
@@ -372,7 +422,7 @@ function wp_get_command_index( $screens ) {
  */
 function wp_get_create_commands() {
 	$commands = array();
-	foreach ( is_network_admin() ? array() : array( 'page', 'post' ) as $name ) {
+	foreach ( 'site' === wp_get_command_scope() ? array( 'page', 'post' ) : array() as $name ) {
 		$type = get_post_type_object( $name );
 		if ( $type && $type->show_ui && current_user_can( $type->cap->create_posts ) ) {
 			$commands[] = array(
@@ -407,6 +457,12 @@ function wp_get_current_command_item() {
 		case 'user-edit.php':
 			$user = get_userdata( absint( $_REQUEST['user_id'] ?? 0 ) );
 			return $user ? WP_REST_Admin_Search_Controller::prepare_user( $user ) : null;
+		case 'site-info.php':
+		case 'site-users.php':
+		case 'site-themes.php':
+		case 'site-settings.php':
+			$site = get_site( absint( $_REQUEST['id'] ?? 0 ) );
+			return $site ? WP_REST_Admin_Search_Controller::prepare_site( $site ) : null;
 	}
 	// phpcs:enable
 	return null;
@@ -843,9 +899,8 @@ function wp_get_setting_words() {
 function wp_enqueue_command_palette_with_index() {
 	global $menu;
 
-	$command_palette_settings = array(
-		'is_network_admin' => is_network_admin(),
-	);
+	$scope                    = wp_get_command_scope();
+	$command_palette_settings = array( 'scope' => $scope );
 	if ( $menu ) {
 		$command_palette_settings += array(
 			'index'   => array(
@@ -854,7 +909,8 @@ function wp_enqueue_command_palette_with_index() {
 			),
 			'create'  => wp_get_create_commands(),
 			'current' => wp_get_current_command_item(),
-			'user'    => get_current_user_id(),
+			// The sites of a network can share the storage of the browser.
+			'recents' => 'wp-recent-' . get_current_user_id() . ( 'site' !== $scope ? "-$scope" : ( is_multisite() ? '-' . get_current_blog_id() : '' ) ),
 		);
 	}
 

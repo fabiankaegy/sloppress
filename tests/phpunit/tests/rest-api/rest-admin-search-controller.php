@@ -132,4 +132,32 @@ class Tests_REST_WpRestAdminSearchController extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->find( (string) $other ) );
 		$this->assertSame( array(), $this->find( 'harriet' ) );
 	}
+
+	/**
+	 * @group ms-required
+	 */
+	public function test_finds_the_sites_and_users_of_a_network() {
+		$site    = self::factory()->blog->create(
+			array(
+				'path'  => '/studio/',
+				'title' => 'Studio',
+			)
+		);
+		$user    = self::factory()->user->create( array( 'display_name' => 'Studio Person' ) );
+		$request = new WP_REST_Request( 'GET', '/wp-block-editor/v1/admin-search' );
+		$request->set_param( 'search', 'studio' );
+		$request->set_param( 'scope', 'network' );
+		remove_user_from_blog( $user, get_current_blog_id() );
+
+		wp_set_current_user( self::$admin );
+		$this->assertSame( 403, rest_do_request( $request )->get_status(), 'The administrator of a site can not manage the network.' );
+
+		grant_super_admin( self::$admin );
+		$items = array_column( rest_do_request( $request )->get_data(), null, 'name' );
+		revoke_super_admin( self::$admin );
+		$this->assertSame( array( "site-$site", "user-$user" ), array_keys( $items ) );
+		$this->assertSame( 'Studio', $items[ "site-$site" ]['label'] );
+		$this->assertSame( network_admin_url( "site-info.php?id=$site" ), $items[ "site-$site" ]['url'] );
+		$this->assertSame( network_admin_url( "user-edit.php?user_id=$user" ), $items[ "user-$user" ]['url'] );
+	}
 }

@@ -44,14 +44,6 @@ declare global {
 	}
 }
 
-// Several users can share a browser.
-function getRecentsKey( settings: CommandPaletteSettings ) {
-	const { user, is_network_admin: isNetworkAdmin } = settings;
-	return user
-		? `wp-recent-${ user }${ isNetworkAdmin ? '-network' : '' }`
-		: undefined;
-}
-
 /**
  * Opens the palette when someone wanted it before it was there. It has to be after the palette.
  *
@@ -71,8 +63,7 @@ function EarlyOpener( { onText }: { onText: ( text: string ) => void } ) {
 
 // Register core commands and render the Command Palette.
 function CommandPalette( { settings }: { settings: CommandPaletteSettings } ) {
-	const { create, is_network_admin: isNetworkAdmin } = settings;
-	const recentsKey = getRecentsKey( settings );
+	const { create, recents: recentsKey, scope } = settings;
 	const isOpen = useSelect(
 		( select ) => select( commandsStore ).isOpen(),
 		[]
@@ -87,8 +78,8 @@ function CommandPalette( { settings }: { settings: CommandPaletteSettings } ) {
 	// The last one with an address stays, and those of the index know their menu.
 	useScreenCommands();
 	useAdminNavigationCommands();
-	useContentCommands( { recentsKey, create, isDisabled: isNetworkAdmin } );
-	useSiteEditorNavigationCommands( isNetworkAdmin, true );
+	useContentCommands( { recentsKey, create, scope } );
+	useSiteEditorNavigationCommands( scope !== 'site', true );
 	return (
 		<RouterProvider pathArg="p">
 			<CommandMenu
@@ -110,9 +101,8 @@ let root: ReturnType< typeof createRoot > | undefined;
  * @param settings Command palette settings.
  */
 export function initializeCommandPalette( settings: CommandPaletteSettings ) {
-	const recentsKey = getRecentsKey( settings );
-	if ( settings.current && recentsKey ) {
-		rememberRecent( recentsKey, settings.current );
+	if ( settings.current && settings.recents ) {
+		rememberRecent( settings.recents, settings.current );
 	}
 	if ( settings.index ) {
 		prepareCommandIndex( settings.index );

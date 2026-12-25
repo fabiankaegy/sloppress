@@ -13017,6 +13017,16 @@ mockedApiResponse.Schema = {
                             "minLength": 1,
                             "maxLength": 500,
                             "required": true
+                        },
+                        "scope": {
+                            "description": "Whether to search the site, or the sites and users of the network.",
+                            "type": "string",
+                            "enum": [
+                                "site",
+                                "network"
+                            ],
+                            "default": "site",
+                            "required": false
                         }
                     }
                 }
