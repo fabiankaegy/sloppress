@@ -839,7 +839,7 @@ function wp_print_command_palette_loader() {
 	}
 	$script = <<<'JS'
 		( () => {
-			const openers = '#wp-admin-bar-command-palette, #menu-search';
+			const openers = '#wp-admin-bar-command-palette, #menu-search, [data-command-palette="open"]';
 			const isApple = /Mac|iP(hone|ad)/.test( navigator.platform );
 			const listener = ( event ) => {
 				const isIt = event.type === 'click'
@@ -849,6 +849,7 @@ function wp_print_command_palette_loader() {
 					event.preventDefault();
 					event.stopPropagation();
 					palette.isWanted = true;
+					palette.isByPointer = event.detail > 0;
 					start();
 				} else if ( palette.isWanted && event.type === 'keydown' && ! event.isComposing && ! event.metaKey && ! event.ctrlKey ) {
 					if ( event.key === 'Escape' ) {

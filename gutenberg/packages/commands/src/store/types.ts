@@ -53,6 +53,8 @@ export interface CommandConfig {
 	 * Where it is, such as "Settings › General". It shows next to the label.
 	 */
 	path?: string;
+	/** The menu of the admin that its screen is in. The palette shows the screens of one together. */
+	menu?: string;
 	/**
 	 * What it is, such as "Page". It shows at the end of the row.
 	 */
@@ -66,6 +68,13 @@ export interface CommandConfig {
 	 */
 	about?: string;
 
+	/**
+	 * Whether it is what is open. Its label is the heading of what someone can do with it. Without it,
+	 * that is the screen.
+	 */
+	isCurrent?: boolean;
+	/** Whether what is open uses it, such as the template of a page. */
+	isUsedHere?: boolean;
 	/** Whether it only shows when nothing else matches, such as to add what someone looked for. */
 	isFallback?: boolean;
 	/**
@@ -128,7 +137,7 @@ export type Action =
 			category: RegisterableCommandCategory;
 	  } )
 	| { type: 'UNREGISTER_COMMAND_LOADER'; name: string }
-	| { type: 'OPEN' }
+	| { type: 'OPEN'; isByPointer: boolean }
 	| { type: 'CLOSE' }
 	| { type: 'SET_CONTEXT'; context: string }
 	| {
@@ -141,6 +150,7 @@ export interface State {
 	commands: Record< string, Command >;
 	commandLoaders: Record< string, CommandLoader >;
 	isOpen: boolean;
+	isOpenedByPointer: boolean;
 	context: string;
 	loaderStates: Record< string, boolean | undefined >;
 }

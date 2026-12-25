@@ -601,8 +601,9 @@ test.describe( 'The editor in the admin app', () => {
 			await getEditor( page )
 				.getByRole( 'button', { name: post.title.raw } )
 				.click();
+			await getEditor( page ).getByRole( 'combobox' ).fill( 'Lake' );
 			await getEditor( page )
-				.getByRole( 'link', { name: 'Lake' } )
+				.getByRole( 'option', { name: 'Lake' } )
 				.click();
 
 			await expect(

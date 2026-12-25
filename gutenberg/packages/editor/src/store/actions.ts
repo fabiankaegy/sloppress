@@ -34,6 +34,7 @@ import {
 import attachMediaInPost from './utils/attach-media-in-post';
 import { unlock } from '../lock-unlock';
 import { setCanvasWidth } from './private-actions';
+import copyLink from '../utils/copy-link';
 import { getCanvasWidthByDeviceType } from '../utils/device-type';
 import { AUTOSAVE_RETRY_SLOT } from './constants';
 import type {
@@ -558,17 +559,7 @@ export const savePost =
 				>[ 0 ][ 'postType' ],
 				options,
 				onCopy: window.navigator.clipboard
-					? async () => {
-							await window.navigator.clipboard.writeText(
-								updatedRecord.link as string
-							);
-							registry
-								.dispatch( noticesStore )
-								.createSuccessNotice(
-									__( 'Copied address to clipboard.' ),
-									{ id: 'editor-save', type: 'snackbar' }
-								);
-						}
+					? () => copyLink( updatedRecord.link as string, registry )
 					: undefined,
 			} );
 			if ( args.length ) {

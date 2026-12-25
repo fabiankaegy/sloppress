@@ -6,6 +6,9 @@ import { test, expect } from '../fixtures';
 const getTopBar = ( page ) =>
 	page.getByRole( 'region', { name: 'Editor top bar' } );
 
+const getPalette = ( page ) =>
+	page.getByRole( 'dialog', { name: 'Command palette' } );
+
 test.describe( 'The document in the header of the editor', () => {
 	test.beforeEach( async ( { page, requestUtils } ) => {
 		await requestUtils.activateTheme( 'twentytwentyfive' );
@@ -29,24 +32,21 @@ test.describe( 'The document in the header of the editor', () => {
 		} );
 		await admin.editPost( id );
 		const topBar = getTopBar( page );
-		await expect( topBar.getByRole( 'heading', { level: 1 } ) ).toHaveText(
-			'Harbour· Post'
-		);
-
-		await topBar.getByRole( 'button', { name: 'Document menu' } ).click();
-		await expect(
-			page.getByRole( 'menuitem', { name: 'View', exact: true } )
-		).toBeVisible();
-		await page.getByRole( 'menuitem', { name: 'Rename' } ).click();
+		const actions = page.getByRole( 'group', { name: 'Harbour' } );
+		await topBar.getByRole( 'button', { name: 'Harbour Post' } ).click();
+		await expect( actions.getByRole( 'option' ) ).toHaveText( [
+			'View',
+			'Copy link',
+			'Rename',
+			'Trash',
+		] );
+		await actions.getByRole( 'option', { name: 'Rename' } ).click();
 		const dialog = page.getByRole( 'dialog', { name: 'Rename' } );
 		await dialog.getByRole( 'textbox', { name: 'Name' } ).fill( 'Pier' );
 		await dialog.getByRole( 'button', { name: 'Save' } ).click();
-		await expect( topBar.getByRole( 'heading', { level: 1 } ) ).toHaveText(
-			'Pier· Post'
-		);
 
-		await topBar.getByRole( 'button', { name: 'Document menu' } ).click();
-		await page.getByRole( 'menuitem', { name: 'Trash' } ).click();
+		await topBar.getByRole( 'button', { name: 'Pier Post' } ).click();
+		await page.getByRole( 'option', { name: 'Trash' } ).click();
 		await page
 			.getByRole( 'dialog' )
 			.getByRole( 'button', { name: 'Trash' } )
@@ -65,42 +65,29 @@ test.describe( 'The document in the header of the editor', () => {
 		] );
 		await admin.editPost( first.id );
 		const button = getTopBar( page ).getByRole( 'button', {
-			name: 'Harbour',
+			name: 'Harbour Post',
 		} );
 		await button.click();
-		const switcher = page.getByRole( 'dialog', {
-			name: 'Open another page',
-		} );
-		const recent = switcher.getByRole( 'list', {
-			name: 'Recently edited',
-		} );
-		await expect(
-			recent.getByRole( 'link', { name: 'Lighthouse' } )
-		).toBeVisible();
-		await expect(
-			recent.getByRole( 'link', { name: 'Harbour' } )
-		).toBeHidden();
-
+		await expect( getPalette( page ) ).toBeVisible();
 		await page.keyboard.press( 'Escape' );
-		await expect( switcher ).toBeHidden();
+		await expect( getPalette( page ) ).toBeHidden();
 		await expect( button ).toBeFocused();
 
 		await button.press( 'Enter' );
-		await expect( switcher.getByRole( 'searchbox' ) ).toBeFocused();
-		await page.keyboard.type( 'light' );
-		await expect( recent ).toBeHidden();
-		await expect( switcher.getByRole( 'link' ) ).toHaveCount( 1 );
-		await page.keyboard.press( 'ArrowDown' );
 		await expect(
-			switcher.getByRole( 'link', { name: 'Lighthouse' } )
+			getPalette( page ).getByRole( 'combobox' )
 		).toBeFocused();
+		await page.keyboard.type( 'lighth' );
+		await expect(
+			page.getByRole( 'option', { name: 'Lighthouse' } )
+		).toHaveAttribute( 'aria-selected', 'true' );
 		await page.keyboard.press( 'Enter' );
 		await expect( page ).toHaveURL(
 			new RegExp( `post\\.php\\?post=${ second.id }&action=edit` )
 		);
 		await expect(
-			getTopBar( page ).getByRole( 'heading', { level: 1 } )
-		).toHaveText( 'Lighthouse· Page' );
+			getTopBar( page ).getByRole( 'button', { name: 'Lighthouse Page' } )
+		).toBeVisible();
 	} );
 
 	test( 'should show the path to a template and to what is in it', async ( {
@@ -119,41 +106,55 @@ test.describe( 'The document in the header of the editor', () => {
 		} );
 		const topBar = getTopBar( page );
 		const heading = topBar.getByRole( 'heading', { level: 1 } );
-		await topBar.getByRole( 'button', { name: 'Harbour' } ).click();
-		const templates = page.getByRole( 'list', { name: 'Templates' } );
-		// The one of the post is the first.
-		await expect( templates.getByRole( 'listitem' ).first() ).toContainText(
-			'Used here'
-		);
-		await templates.getByRole( 'button', { name: 'Page: 404' } ).click();
-		await expect( heading ).toContainText( '404' );
-
-		// Another template replaces it, because it is not inside of it.
-		await heading.click();
-		await page
-			.getByRole( 'list', { name: 'Templates' } )
-			.getByRole( 'button', { name: 'Index' } )
-			.click();
-		await expect( heading ).toContainText( 'Index' );
-		await expect(
-			topBar.getByRole( 'button', { name: /^Back to/ } )
-		).toHaveText( [ 'Harbour' ] );
-
-		await page.evaluate( () =>
-			window.wp.data
-				.select( 'core/editor' )
-				.getEditorSettings()
-				.onNavigateToEntityRecord( {
-					postId: 'twentytwentyfive//header',
-					postType: 'wp_template_part',
-				} )
-		);
-		await expect( heading ).toContainText( 'Header' );
 		const parents = topBar.getByRole( 'button', { name: /^Back to/ } );
-		await expect( parents ).toHaveText( [ 'Harbour', 'Index' ] );
-		await parents.first().click();
-		await expect( heading ).toHaveText( 'Harbour· Post' );
+		const used = page.getByRole( 'group', { name: 'Used on this page' } );
+		await heading.click();
+		await used.getByRole( 'option', { name: /Template$/ } ).click();
+		await expect( heading ).toContainText( 'Template' );
+		await expect( parents ).toHaveText( [ 'Harbour' ] );
+
+		await heading.click();
+		await used.getByRole( 'option', { name: /^Header/ } ).click();
+		await expect( heading ).toContainText( 'Header' );
+		await expect( parents ).toHaveText( [ 'Harbour', /./ ] );
+		// The focus stays on the name, so that people hear what is open.
+		await expect(
+			topBar.getByRole( 'button', { name: 'Header', exact: true } )
+		).toBeFocused();
+
+		// The first row is the way back.
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		const first = getPalette( page ).getByRole( 'option' ).first();
+		await expect( first ).toHaveText( /^Back to/ );
+		await expect( first ).toHaveAttribute( 'aria-selected', 'true' );
+		await page.keyboard.press( 'Enter' );
+		await expect( parents ).toHaveText( [ 'Harbour' ] );
+		await parents.click();
+		await expect( heading ).toHaveText( 'HarbourPost' );
 		await expect( parents ).toHaveCount( 0 );
+	} );
+
+	test( 'should keep the actions of the post while a block is selected', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await admin.createNewPost( { title: 'Harbour' } );
+		await editor.insertBlock( {
+			name: 'core/paragraph',
+			attributes: { content: 'Boats' },
+		} );
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		await expect(
+			page
+				.getByRole( 'group', { name: 'Harbour' } )
+				.getByRole( 'option', { name: 'Rename' } )
+		).toBeVisible();
+		await expect(
+			page
+				.getByRole( 'group', { name: 'Selected block' } )
+				.getByRole( 'option', { name: 'Duplicate' } )
+		).toBeVisible();
 	} );
 
 	test( 'should leave a message after publishing, and no panel', async ( {
@@ -176,7 +177,7 @@ test.describe( 'The document in the header of the editor', () => {
 			.filter( { hasText: 'published' } );
 		const link = message.getByRole( 'link', { name: 'View Post' } );
 		const address = await link.getAttribute( 'href' );
-		await message.getByRole( 'button', { name: 'Copy address' } ).click();
+		await message.getByRole( 'button', { name: 'Copy link' } ).click();
 		await expect(
 			page.getByTestId( 'snackbar' ).filter( { hasText: 'Copied' } )
 		).toBeVisible();

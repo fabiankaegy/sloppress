@@ -29,10 +29,10 @@ test.describe( 'Post view link (@firefox, @webkit)', () => {
 		const view = async () => {
 			await page
 				.getByRole( 'region', { name: 'Editor top bar' } )
-				.getByRole( 'button', { name: 'Document menu' } )
+				.getByRole( 'button', { name: 'Named window' } )
 				.click();
 			await page
-				.getByRole( 'menuitem', { name: 'View', exact: true } )
+				.getByRole( 'option', { name: 'View', exact: true } )
 				.click();
 		};
 

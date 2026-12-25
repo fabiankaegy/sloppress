@@ -76,7 +76,7 @@ test.describe( 'Site editor command palette @site-editor-v1-only', () => {
 		await expect( input ).toHaveValue( '' );
 	} );
 
-	test( 'Suggestions section shows contextual commands on open', async ( {
+	test( 'Appearance section shows contextual commands on open', async ( {
 		page,
 		pageUtils,
 	} ) => {
@@ -86,8 +86,8 @@ test.describe( 'Site editor command palette @site-editor-v1-only', () => {
 			name: 'Command suggestions',
 		} );
 
-		// The Suggestions heading should be visible with contextual commands.
-		await expect( list.getByText( 'Suggestions' ) ).toBeVisible();
+		// The menu that the site editor belongs to is the heading of the contextual commands.
+		await expect( list.getByText( 'Appearance' ) ).toBeVisible();
 		await expect(
 			list.getByRole( 'option', { name: /^Styles/ } )
 		).toBeVisible();

@@ -306,16 +306,17 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-cont
 
 ### The header of the editor says what people edit
 
-**Intent:** The middle of the header has the icon, the name and the kind of what is open. The name opens another page, and the arrow next to it has the actions. Before, it opened the command palette, which the toolbar does too. In a template, a header or a pattern it is a path, "About › Header", so that nobody changes something shared by mistake: shared things have a purple icon. After an idea by James Koster.
+**Intent:** The middle of the header is a quiet field with the icon, the name and the kind of what is open. In a template, a header or a pattern it is a path, "About / Header", so that nobody changes something shared by mistake: shared things have a purple icon and name. After an idea by James Koster.
 
-- **Another page:** The list has what was edited last, the templates with the one of this page first, and a search for all. Posts and pages are links to their editor, so they also open in a new tab. A template opens in place, with a path back.
-- **One place to view the page:** That is the toolbar of WordPress, so the header has no button for it. The menu has it too, because the toolbar is not always there.
-- **After publishing:** The panel closes, and a message has "View Post" and "Copy address". The panel stays when a plugin uses `PluginPostPublishPanel`. A snackbar can have two actions for that.
+- **It is only a button:** It opens the command palette, which covers it. The palette starts with the actions of the document, and then has the template, the parts and the synced patterns that the page uses. These open in place. There is no second list or menu here, so add a command and not a control.
+- **What the palette gets:** `use-document-commands.ts` has the document with `isCurrent`, the way back, and what is used with `isUsedHere`. `post-actions/commands.tsx` has the actions.
+- **One place to view the page:** That is the toolbar of WordPress, so the header has no button for it, except on phones, where it takes the place of the preview menu. The palette has "View" and "Copy link" too, because the toolbar is not always there.
+- **After publishing:** The panel closes, and a message has "View Post" and "Copy link". The panel stays when a plugin uses `PluginPostPublishPanel`. A snackbar can have two actions for that.
 - **The path:** The post editor has the setting `previousEntityRecords`, which has the documents that lead to the current one. The site editor does not know their names, so it only has "Back".
 
 **When syncing:** `document-bar/index.tsx` is mostly new. `PostViewLink` still exists, but nothing uses it. Upstream tests that close the panel after publishing do not have to do that here.
 
-**Files:** in `gutenberg/packages/`: `editor/src/components/` (`document-bar`, `header`, `post-actions`, `post-publish-panel`, `save-publish-panels`), `editor/src/store/actions.ts` and `utils/notice-builder.ts` next to it, `edit-post/src/hooks/use-navigate-to-entity-record.ts`, and `components/src/snackbar/`.
+**Files:** in `gutenberg/packages/`: `editor/src/components/` (`commands`, `document-bar`, `header`, `post-actions`, `post-preview-button`, `post-publish-panel`, `save-publish-panels`), `editor/src/store/actions.ts` and `utils/notice-builder.ts` next to it, `edit-post/src/hooks/use-navigate-to-entity-record.ts`, and `components/src/snackbar/`.
 
 **Tests:** `tests/e2e/specs/editor-document-header.test.js`, and the unit tests next to the changed files. Changed for this in `gutenberg/test/e2e/specs/editor/`: `post-view-link`, `publish-panel`, `post-editor-template-mode`, `post-content-focus-mode`, `preview`, `undo`, `change-detection` and `table-of-contents`.
 
@@ -629,6 +630,9 @@ All of them open and save without a page load. The app asks before unsaved chang
 
 **How it works:** There is no list by hand. The index of what has an address comes from what is registered, and everything else from the actions that the screens already have.
 
+- **The same everywhere:** The palette is one panel (`panel.tsx`), with the same place, size, keys and order on every screen and in the editor. There are no variants. A slight backdrop covers the whole window with the toolbar and the menu, and a click on it only closes the palette.
+- **Before someone types:** `getStart()` has the sections, always in this order: what is open, with its name as the heading, the selected block, what this page uses, "Recent", and "Go to". What is open comes from the command with `isCurrent`, from the content of the screen, or from the menu, whose other screens are there too, such as the categories of the posts. What deletes something is the last row of its section.
+- **What is selected:** With the keys, the first row, when it opens something. With the mouse, nothing, because people did not choose that row. `open()` finds out by itself. It stays the first row when others come above it, until someone moves.
 - **Screens and settings:** `wp_get_command_index()` reads the admin menu, the layouts of the settings screens and the Settings API, with the rights of the user. The first screen of a menu has the name and the icon of the menu, such as "Posts", and "All Posts" finds it too. A setting has an address with `#setting=<name>`, which opens the screen, moves the focus to the control and marks it. A plugin that uses another name for its settings page than for its screen has its settings in the index after the screen was open once, because only `do_settings_sections()` knows both.
 - **Where the index is:** Not in the page, which only has its address and its version. The browser loads it once, right after the palette. It stays in the `sessionStorage` until the version changes. `wp_get_command_index_version()` makes the version from everything that the index depends on, such as the menu, the rights of the user and the active plugins. So a new part of the index that depends on something else needs it there too. The request is a screen of the admin, because the REST API has no admin menu. Someone who is faster than the index can type already, and the rows come together.
 - **Its scripts come after the page:** The palette needs `wp-core-data`, and that needs the block editor, which was about half of what a screen loaded on a site without plugins. `wp_print_command_palette_scripts()` puts the scripts that nothing else on the page needs into a `<template>`, where browsers do not run them. `wp_print_command_palette_loader()` prints the script in the head that runs them, when the browser has nothing else to do, or as soon as someone gets close to the search or uses the keys. `wp-core-commands` is still enqueued like any other script until the footer.
@@ -636,22 +640,22 @@ All of them open and save without a page load. The app asks before unsaved chang
 - **In the admin app,** `placePalette()` in `screen-document.ts` gives the loader the scripts of the next screen. The loader and `runScripts()` wait for each other, because both can have the same script, and it must only run once.
 - **Words:** `wp_get_screen_words()` and `wp_get_setting_words()` have the words that people use and the screens do not, such as "favicon" for the site icon. They can be translated.
 - **Content:** `/wp-block-editor/v1/admin-search` finds posts of all types, media, users, terms, templates, patterns and menus by title in one request, only what the user can edit. It has its own group, which starts empty, so what is there already never moves.
-- **Order:** `rank.ts` compares words, not letters. What someone picked before for the same text comes first, and nothing else changes the order, so it stays predictable. What deletes something is never the first result (`isDestructive()`). Without text, the palette shows what was open last, then the actions of the screen. The first row is only ready for Enter when it opens something.
+- **Order:** `rank.ts` compares words, not letters. What someone picked before for the same text comes first. Between matches that are equally good, it is what they used last, then the shorter name. What deletes something is never the first result (`isDestructive()`).
 - **Actions:** `useScreenCommands()` and `ActionCommands` of the admin app add the header, the tabs and the actions of the selected rows. `PostActionCommands` does it for the editor. They use the same actions as the menus, with the same dialogs.
 - **Nothing found:** It offers to add a page or a post with that title. A command with `isFallback` shows only there.
 - **From plugins:** `wp_register_command()` adds an address from PHP. `useCommand()`, `useCommandLoader()` and abilities work as before. A command can have a `url` too, and is a link then.
-- **Speed:** The list has a fixed height, so nothing jumps. The dialog opens without a movement and with one layout. The loader remembers the keys, the click, and what someone types after them, until the palette is there.
+- **Speed:** The list has a fixed height, so nothing jumps. With the keys, it opens without a movement and with one layout. The loader remembers the keys, the click, and what someone types after them, until the palette is there.
 - What was open last is in the `localStorage` of the browser, for each user. What someone picked is in their preferences.
 
-**When syncing:** Upstream works on the same component. The names for assistive technology and the class names are the ones of upstream, because its tests use them. Upstream shows a category on each command, and starts labels with "Go to:". Here the rows have a path and a kind instead. When a settings screen gets a new field, `wp_get_admin_app_form_layout()` needs it anyway, and the palette has it then. The extensible Site Editor is not in the build of the fork, and gets the same commands from `core-commands`.
+**When syncing:** Upstream works on the same component. The names for assistive technology and the class names are the ones of upstream, because its tests use them. Upstream shows a category on each command, and starts labels with "Go to:". Here the rows have a path and a kind instead, both at the end. Upstream uses a modal, and here it is a panel, so take over changes to its focus and keys by hand. The commands of the site editor for a screen that is in the menu too are left out (`site-editor-navigation-commands.ts`). When a settings screen gets a new field, `wp_get_admin_app_form_layout()` needs it anyway, and the palette has it then. The extensible Site Editor is not in the build of the fork, and gets the same commands from `core-commands`.
 
 - `src/wp-admin/includes/command-palette.php`: the index, its version, the words, the loader and the template. `wp_enqueue_command_palette_assets()` in `script-loader.php` prints what the page has.
 - `src/wp-includes/rest-api/endpoints/class-wp-rest-admin-search-controller.php`: the content.
-- `gutenberg/packages/commands/src/`: the palette. `utils/` has the order and the groups, `components/use-palette-commands.tsx` runs the loaders.
+- `gutenberg/packages/commands/src/`: the palette. `utils/` has the order and the groups, `components/use-palette-commands.tsx` runs the loaders. `find-screen.ts` finds the screen that is open.
 - `gutenberg/packages/core-commands/src/`: `command-index.ts`, which loads the index, `index-commands.ts`, `content-commands.ts` and `mark-field.ts`.
 - `gutenberg/routes/admin-app/use-commands.tsx` and `gutenberg/packages/editor/src/components/post-actions/commands.tsx`: the actions.
 
-**Tests:** `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/phpunit/tests/rest-api/rest-admin-search-controller.php`, `tests/e2e/specs/command-palette.test.js`, and the tests next to the JavaScript.
+**Tests:** `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/phpunit/tests/rest-api/rest-admin-search-controller.php`, `tests/e2e/specs/command-palette.test.js`, and the tests next to the JavaScript. In `gutenberg/test/e2e/specs/`, `editor/various/patterns.spec.js` and `site-editor/command-center.spec.js` do not expect the heading "Suggestions" of upstream.
 
 ### Changes show right away
 

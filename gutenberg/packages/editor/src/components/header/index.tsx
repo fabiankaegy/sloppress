@@ -3,10 +3,13 @@ import { useSelect } from '@wordpress/data';
 import { useMediaQuery, useViewportMatch } from '@wordpress/compose';
 import { store as preferencesStore } from '@wordpress/preferences';
 import type { ReactNode } from 'react';
+import { Icon as WCIcon } from '@wordpress/components';
 import { useState } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
+import { external } from '@wordpress/icons';
 import { PinnedItems } from '@wordpress/interface';
+import { VisuallyHidden } from '@wordpress/ui';
 import CollapsibleBlockToolbar from '../collapsible-block-toolbar';
-import type { OnActionPerformed } from '../post-actions/types';
 import type { PostPublishButtonProps } from '../post-publish-button/types';
 import DocumentBar from '../document-bar';
 import DocumentTools from '../document-tools';
@@ -28,18 +31,16 @@ import { unlock } from '../../lock-unlock';
 function Header( {
 	customSaveButton,
 	forceIsDirty,
-	onActionPerformed,
 	setEntitiesSavedStatesCallback,
 }: {
 	customSaveButton?: ReactNode;
 	forceIsDirty?: boolean;
-	onActionPerformed?: OnActionPerformed;
 	setEntitiesSavedStatesCallback?: PostPublishButtonProps[ 'setEntitiesSavedStatesCallback' ];
 } ) {
 	const isWideViewport = useViewportMatch( 'large' );
 	const isLargeViewport = useViewportMatch( 'medium' );
 	const isPublishButtonReplaced = useIsPublishButtonReplaced();
-	const isTooNarrowForDocumentBar = useMediaQuery( '(max-width: 403px)' );
+	const isTooNarrowForDocumentBar = useMediaQuery( '(max-width: 340px)' );
 	const {
 		postId,
 		postType,
@@ -117,7 +118,7 @@ function Header( {
 							postType={ postType }
 							postId={ postId as number | null }
 						/>
-						<DocumentBar onActionPerformed={ onActionPerformed } />
+						<DocumentBar />
 					</>
 				) : undefined
 			}
@@ -148,6 +149,15 @@ function Header( {
 					<PostPreviewButton
 						className="editor-header__post-preview-button"
 						forceIsAutosaveable={ forceIsDirty }
+						textContent={
+							// It is only there on phones, where the document needs the space.
+							<>
+								<WCIcon icon={ external } />
+								<VisuallyHidden render={ <span /> }>
+									{ __( 'Preview (opens in a new tab)' ) }
+								</VisuallyHidden>
+							</>
+						}
 					/>
 
 					{ isWideViewport && canBeZoomedOut && (

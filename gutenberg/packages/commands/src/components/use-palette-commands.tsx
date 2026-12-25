@@ -84,16 +84,23 @@ const isSame = ( a: CommandConfig, b: CommandConfig ) =>
  * Returns all commands, and the loaders that have to run for them.
  */
 export function usePaletteCommands() {
-	const { commands, contextualCommands, loaders, contextualLoaders } =
-		useSelect( ( select ) => {
-			const { getCommands, getCommandLoaders } = select( commandsStore );
-			return {
-				commands: getCommands( false ),
-				contextualCommands: getCommands( true ),
-				loaders: getCommandLoaders( false ),
-				contextualLoaders: getCommandLoaders( true ),
-			};
-		}, [] );
+	const {
+		commands,
+		contextualCommands,
+		loaders,
+		contextualLoaders,
+		isBlockSelected,
+	} = useSelect( ( select ) => {
+		const { getCommands, getCommandLoaders, getContext } =
+			select( commandsStore );
+		return {
+			commands: getCommands( false ),
+			contextualCommands: getCommands( true ),
+			loaders: getCommandLoaders( false ),
+			contextualLoaders: getCommandLoaders( true ),
+			isBlockSelected: getContext() === 'block-selection-edit',
+		};
+	}, [] );
 
 	const latest = useRef( new Map< string, CommandConfig[] >() );
 	const [ resolved, setResolved ] = useState(
@@ -113,7 +120,7 @@ export function usePaletteCommands() {
 		} );
 	}, [] );
 
-	const { all, contextual } = useMemo( () => {
+	const { all, contextual, selection } = useMemo( () => {
 		const unique = new Map< string, CommandConfig >();
 		const names = new Set< string >();
 		const add = ( list: CommandConfig[] ) =>
@@ -136,11 +143,32 @@ export function usePaletteCommands() {
 		add( contextualCommands );
 		addLoaded( contextualLoaders );
 		const count = unique.size;
+		if ( isBlockSelected ) {
+			// The post that has the block is still open.
+			const isOfPost = ( { context }: { context?: string } ) =>
+				context === 'entity-edit';
+			add( commands.filter( isOfPost ) );
+			addLoaded( loaders.filter( isOfPost ) );
+		}
+		const countWithPost = unique.size;
 		add( commands );
 		addLoaded( loaders );
 		const list = Array.from( unique.values() );
-		return { all: list, contextual: list.slice( 0, count ) };
-	}, [ commands, contextualCommands, loaders, contextualLoaders, resolved ] );
+		return {
+			all: list,
+			contextual: isBlockSelected
+				? list.slice( count, countWithPost )
+				: list.slice( 0, count ),
+			selection: isBlockSelected ? list.slice( 0, count ) : NO_COMMANDS,
+		};
+	}, [
+		commands,
+		contextualCommands,
+		loaders,
+		contextualLoaders,
+		isBlockSelected,
+		resolved,
+	] );
 
 	/** Returns the command with its newest callback. */
 	const getLatest = useCallback( ( command: CommandConfig ) => {
@@ -156,6 +184,7 @@ export function usePaletteCommands() {
 	return {
 		commands: all,
 		contextual,
+		selection,
 		loaders: useMemo(
 			() => [ ...contextualLoaders, ...loaders ],
 			[ contextualLoaders, loaders ]

@@ -91,7 +91,7 @@ export function getNotificationArgumentsForSaveSuccess(
 	}
 	// People often want to send the address to someone after publishing.
 	if ( shouldShowLink && onCopy && ! isPublished && willPublish ) {
-		actions.push( { label: __( 'Copy address' ), onClick: onCopy } );
+		actions.push( { label: __( 'Copy link' ), onClick: onCopy } );
 	}
 	return [
 		noticeMessage,

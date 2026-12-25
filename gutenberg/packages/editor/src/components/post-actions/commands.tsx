@@ -2,17 +2,42 @@ import { useCommandLoader } from '@wordpress/commands';
 import type { CommandConfig } from '@wordpress/commands';
 import { store as coreStore } from '@wordpress/core-data';
 import { useDispatch, useRegistry, useSelect } from '@wordpress/data';
-import { decodeEntities } from '@wordpress/html-entities';
 import { useMemo, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { drafts, pencil, published } from '@wordpress/icons';
+import {
+	backup,
+	copy as copyIcon,
+	download,
+	drafts,
+	formatListNumbered,
+	home,
+	link as linkIcon,
+	pencil,
+	postList,
+	published,
+} from '@wordpress/icons';
 import { store as editorStore } from '../../store';
+import copyLink from '../../utils/copy-link';
+import useDocument from '../document-bar/use-document';
 import { useIsPublishButtonReplaced } from '../plugin-publish-action';
 import { ActionModal, useEligibleActions, type ModalActionItem } from '.';
 import type { OnActionPerformed } from './types';
 
-// The palette has a command for these already.
-const KNOWN_ACTIONS = [ 'view-post' ];
+// These come first. What the header has a button for follows them.
+const MAIN_ACTIONS = [ 'view-post', 'rename-post' ];
+
+/** The icons of actions of WordPress that have none in the menus. */
+const ICONS: Record< string, CommandConfig[ 'icon' ] > = {
+	'duplicate-pattern': copyIcon,
+	'duplicate-post': copyIcon,
+	'duplicate-template-part': copyIcon,
+	'export-pattern': download,
+	'order-pages': formatListNumbered,
+	'rename-post': pencil,
+	'set-as-homepage': home,
+	'set-as-posts-page': postList,
+	'view-post-revisions': backup,
+};
 
 interface OpenAction {
 	action: ModalActionItem;
@@ -107,18 +132,34 @@ export default function PostActionCommands( {
 		() =>
 			function usePostActionCommands() {
 				const registry = useRegistry();
-				const { postType, postId, title } = useSelect( ( select ) => {
-					const {
-						getCurrentPostType,
-						getCurrentPostId,
-						getEditedPostAttribute,
-					} = select( editorStore );
-					return {
-						postType: getCurrentPostType() ?? undefined,
-						postId: getCurrentPostId() ?? undefined,
-						title: getEditedPostAttribute( 'title' ),
-					};
-				}, [] );
+				const { postType, postId, viewLabel, copiedLink } = useSelect(
+					( select ) => {
+						const {
+							getCurrentPostType,
+							getCurrentPostId,
+							getEditedPostAttribute,
+							isCurrentPostPublished,
+						} = select( editorStore );
+						const type = select( coreStore ).getPostType(
+							getCurrentPostType()!
+						);
+						return {
+							postType: getCurrentPostType() ?? undefined,
+							postId: getCurrentPostId() ?? undefined,
+							viewLabel: type?.labels?.view_item,
+							copiedLink:
+								type?.viewable &&
+								isCurrentPostPublished() &&
+								window.navigator.clipboard
+									? ( getEditedPostAttribute(
+											'link'
+										) as string )
+									: undefined,
+						};
+					},
+					[]
+				);
+				const { title } = useDocument( postType, postId );
 				const isReady = useSelect(
 					( select ) =>
 						!! postType &&
@@ -133,38 +174,72 @@ export default function PostActionCommands( {
 				const saveCommands = useSaveCommands( isPublishButtonReplaced );
 
 				const commands = useMemo< CommandConfig[] >( () => {
-					const path =
-						typeof title === 'string'
-							? decodeEntities( title )
-							: undefined;
+					const getCommand = (
+						action: ( typeof actions )[ number ]
+					): CommandConfig => {
+						const isView = action.id === 'view-post';
+						return {
+							// It replaces the one of the editor, which has the same name.
+							name: isView
+								? 'core/view-link'
+								: `core/editor/action/${ action.id }`,
+							label:
+								typeof action.label === 'string'
+									? action.label
+									: action.label( [ item ] ),
+							searchLabel: isView ? viewLabel : undefined,
+							icon: ( action.icon ??
+								ICONS[ action.id ] ) as CommandConfig[ 'icon' ],
+							category: isView ? 'view' : 'command',
+							callback: ( { close } ) => {
+								close();
+								if ( 'RenderModal' in action ) {
+									setOpen( { action, items: [ item ] } );
+								} else {
+									action.callback( [ item ], { registry } );
+								}
+							},
+						};
+					};
+					const [ view, rename ] = MAIN_ACTIONS.map( ( id ) =>
+						actions
+							.filter( ( action ) => action.id === id )
+							.map( getCommand )
+					);
+					const copy: CommandConfig[] = copiedLink
+						? [
+								{
+									name: 'core/editor/copy-link',
+									label: __( 'Copy link' ),
+									icon: linkIcon,
+									category: 'command',
+									callback: ( { close } ) => {
+										close();
+										void copyLink( copiedLink, registry );
+									},
+								},
+							]
+						: [];
 					return [
+						...view,
+						...copy,
+						...rename,
 						...saveCommands,
 						...actions
 							.filter(
-								( { id } ) => ! KNOWN_ACTIONS.includes( id )
+								( { id } ) => ! MAIN_ACTIONS.includes( id )
 							)
-							.map( ( action ): CommandConfig => ( {
-								name: `core/editor/action/${ action.id }`,
-								label:
-									typeof action.label === 'string'
-										? action.label
-										: action.label( [ item ] ),
-								icon: ( action.icon ??
-									pencil ) as CommandConfig[ 'icon' ],
-								category: 'command',
-								callback: ( { close } ) => {
-									close();
-									if ( 'RenderModal' in action ) {
-										setOpen( { action, items: [ item ] } );
-									} else {
-										action.callback( [ item ], {
-											registry,
-										} );
-									}
-								},
-							} ) ),
-					].map( ( command ) => ( { ...command, path } ) );
-				}, [ actions, item, registry, saveCommands, title ] );
+							.map( getCommand ),
+					].map( ( command ) => ( { ...command, path: title } ) );
+				}, [
+					actions,
+					copiedLink,
+					item,
+					registry,
+					saveCommands,
+					title,
+					viewLabel,
+				] );
 
 				return { commands, isLoading: ! isReady };
 			},

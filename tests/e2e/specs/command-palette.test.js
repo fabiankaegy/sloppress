@@ -184,6 +184,120 @@ test.describe( 'Command palette', () => {
 		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
 	} );
 
+	test( 'is the same on every screen', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const { id } = await requestUtils.createPage( {
+			title: 'Boathouse',
+			status: 'publish',
+		} );
+		const dialog = page.getByRole( 'dialog', { name: 'Command palette' } );
+		const groups = dialog.getByRole( 'group' );
+		const getRows = ( name ) =>
+			dialog.getByRole( 'group', { name } ).getByRole( 'option' );
+
+		await admin.visitAdminPage( 'edit.php' );
+		await open( page );
+		await expect( getRows( 'Posts' ) ).toHaveText( [
+			'Add Post',
+			'Categories',
+			'Tags',
+		] );
+		await expect( getRows( 'Posts' ).first() ).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+		const place = await dialog.boundingBox();
+
+		await admin.visitAdminPage( 'options-general.php' );
+		await open( page );
+		await expect( groups.first() ).toHaveAccessibleName( 'Settings' );
+		await expect( getRows( 'Settings' ) ).toContainText( [
+			'Writing',
+			'Reading',
+		] );
+		expect( await dialog.boundingBox() ).toEqual( place );
+
+		await admin.editPost( id );
+		await open( page );
+		await expect( groups.first() ).toHaveAccessibleName( 'Boathouse' );
+		await expect( groups.last() ).toHaveAccessibleName( 'Go to' );
+		await expect( getRows( 'Boathouse' ).last() ).toHaveText( 'Trash' );
+		expect( await dialog.boundingBox() ).toEqual( place );
+	} );
+
+	test( 'selects nothing when someone opens it with the mouse', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'edit.php' );
+		await page
+			.getByRole( 'navigation', { name: 'Toolbar' } )
+			.getByRole( 'menuitem', { name: /command palette/i } )
+			.click();
+		await expect( getOption( page, 'Add Post' ) ).toBeVisible();
+		await expect(
+			page.getByRole( 'option', { selected: true } )
+		).toHaveCount( 0 );
+		await page.keyboard.press( 'Enter' );
+		await expect( getInput( page ) ).toBeFocused();
+		await page.keyboard.press( 'ArrowDown' );
+		await expect( getOption( page, 'Add Post' ) ).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+	} );
+
+	test( 'covers the page, so that a click there only closes it', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'edit.php' );
+		const toolbar = page.getByRole( 'navigation', { name: 'Toolbar' } );
+		const menu = page.locator( '#adminmenu' );
+		const url = page.url();
+		for ( const target of [
+			toolbar.getByRole( 'menuitem', { name: 'New', exact: true } ),
+			menu.getByRole( 'link', { name: 'Comments' } ),
+		] ) {
+			const { x, y } = await target.boundingBox();
+			await page.locator( '#wp-admin-app a' ).first().focus();
+			await open( page );
+			await page.mouse.click( x + 10, y + 10 );
+			await expect( getInput( page ) ).toBeHidden();
+			await expect(
+				page.locator( '#wp-admin-app a' ).first()
+			).toBeFocused();
+			expect( page.url() ).toBe( url );
+		}
+	} );
+
+	test( 'has a screen of the menu only once', async ( {
+		admin,
+		muPlugin,
+		page,
+		requestUtils,
+	} ) => {
+		await requestUtils.activateTheme( 'twentytwentyfive' );
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'palette_templates',
+			`add_action( 'admin_menu', function () {
+				add_theme_page( 'Templates', 'Templates', 'edit_theme_options', 'templates', '__return_null' );
+			} );`
+		);
+		await admin.visitAdminPage( 'index.php' );
+		await open( page, 'templ' );
+		await expect( getOption( page, /^Template Parts/ ) ).toBeVisible();
+		await expect( getOption( page, /^Templates/ ) ).toHaveText( [
+			'TemplatesAppearance',
+		] );
+		await requestUtils.activateTheme( 'twentytwentyone' );
+	} );
+
 	test( 'opens a result in a new tab', async ( { admin, page } ) => {
 		await admin.visitAdminPage( 'index.php' );
 		await open( page, 'permalinks' );
@@ -280,6 +394,8 @@ test.describe( 'Command palette', () => {
 		await open( page, 'Zzyzx festival' );
 		await getOption( page, 'Add Page “Zzyzx festival”' ).click();
 		await page.waitForURL( /post-new\.php/ );
+		// The editor is in a frame over the screen, and has the page for itself after this.
+		await page.goto( page.url() );
 		await page.waitForFunction( () =>
 			window.wp?.data?.dispatch( 'core/preferences' )
 		);
@@ -298,12 +414,12 @@ test.describe( 'Command palette', () => {
 			.getByRole( 'button', { name: 'Publish', exact: true } )
 			.click();
 		await expect(
-			page.getByRole( 'region', { name: 'Editor publish' } )
-		).toContainText( 'is now live' );
+			page.getByTestId( 'snackbar' ).filter( { hasText: 'published' } )
+		).toBeVisible();
 
 		await open( page );
 		await expect( getOption( page, /^(Publish…|Save)/ ) ).toHaveCount( 0 );
-		await getOption( page, 'Trash Zzyzx festival' ).click();
+		await getOption( page, 'Trash' ).click();
 		await page
 			.getByRole( 'dialog' )
 			.getByRole( 'button', { name: /trash/i } )

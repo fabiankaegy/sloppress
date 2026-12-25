@@ -1,6 +1,11 @@
 import { useCommandLoader } from '@wordpress/commands';
 import { __ } from '@wordpress/i18n';
-import { useMemo, useEffect, useState } from '@wordpress/element';
+import {
+	createElement,
+	useMemo,
+	useEffect,
+	useState,
+} from '@wordpress/element';
 import { useSelect } from '@wordpress/data';
 import { store as coreStore } from '@wordpress/core-data';
 import { post, page, layout, symbolFilled, backup } from '@wordpress/icons';
@@ -16,6 +21,8 @@ import type {
 	WpTemplatePart,
 } from '@wordpress/core-data';
 import type { RouterPrivateApis } from '@wordpress/router';
+import { useCommandIndex } from './command-index';
+import { MenuIcon } from './menu-icon';
 import { unlock } from './lock-unlock';
 import { orderEntityRecordsBySearch } from './utils/order-entity-records-by-search';
 import type {
@@ -498,8 +505,29 @@ const getSiteEditorBasicNavigationCommands = () =>
 			isBlockBasedTheme,
 		] );
 
+		// A screen in the menu with the same name takes the place of one here.
+		const index = useCommandIndex();
 		return {
-			commands,
+			commands: useMemo( () => {
+				const screens = index?.commands.filter(
+					( { type } ) => type === 'screen'
+				);
+				const icon = index?.icons[ 'themes.php' ];
+				return commands
+					.filter(
+						( { label } ) =>
+							! screens?.some(
+								( screen ) => screen.label === label
+							)
+					)
+					.map( ( command ) => ( {
+						...command,
+						path: __( 'Editor' ),
+						icon: icon
+							? createElement( MenuIcon, { icon } )
+							: undefined,
+					} ) );
+			}, [ commands, index ] ),
 			isLoading: false,
 		};
 	};

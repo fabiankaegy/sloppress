@@ -17,6 +17,9 @@ export interface Match {
 /** The score of what the person chose for the same text before. */
 export const PICK_SCORE = 9;
 
+/** The score of a label that starts with the text. */
+const START_SCORE = 7;
+
 /** Matches with this score or less only show below everything else. */
 export const WEAK_SCORE = 2;
 
@@ -111,7 +114,7 @@ export function getScore( command: CommandConfig, query: string ): number {
 		return 8;
 	}
 	if ( startsWith( words.label, terms ) ) {
-		return 7;
+		return START_SCORE;
 	}
 	if ( isIn( words.label ) ) {
 		return 6;
@@ -192,8 +195,8 @@ function getLooseScore( command: CommandConfig, query: string ): number {
  * Finds the commands that match a text, the best one first.
  *
  * What the person chose for the same text before comes first. After that, only the text
- * counts, and what they used last decides between matches that are equally good. The rest
- * keeps the order that it has.
+ * counts, and what they used last decides between matches that are equally good. Then comes the
+ * shortest label of those that start with the text. The rest keeps the order that it has.
  *
  * @param commands The commands.
  * @param search   The text.
@@ -228,7 +231,16 @@ export function findCommands(
 		const index = memory.recent.indexOf( name );
 		return index === -1 ? memory.recent.length : index;
 	};
+	// Among names that start with the text, "Templates" is closer to "templ" than "Template Parts".
+	const getRest = ( { command, score }: Match ) =>
+		score === START_SCORE ? command.label.length : 0;
 	return matches.sort(
-		( a, b ) => b.score - a.score || getAge( a ) - getAge( b )
+		( a, b ) =>
+			b.score - a.score ||
+			getAge( a ) - getAge( b ) ||
+			getRest( a ) - getRest( b ) ||
+			// The screen "Pages" is what people mean, and not the template that this page uses.
+			Number( !! a.command.isUsedHere ) -
+				Number( !! b.command.isUsedHere )
 	);
 }

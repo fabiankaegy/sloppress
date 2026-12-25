@@ -11,7 +11,6 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
 	Button as WCButton,
-	Modal,
 	// The ones of `@wordpress/ui` would add that package to every page of the admin.
 	Spinner as WCSpinner,
 	VisuallyHidden as WCVisuallyHidden,
@@ -42,9 +41,11 @@ import {
 	type Shown,
 } from '../utils/arrange';
 import { openUrl } from '../utils/open-url';
+import { findScreen } from '../utils/find-screen';
 import { findCommands } from '../utils/rank';
 import type { CommandConfig } from '../store/types';
 import { CommandItem } from './command-item';
+import { Panel } from './panel';
 import type { CommandItemProps, CommandMenuProps } from './types';
 import { useMemory } from './use-memory';
 import {
@@ -110,65 +111,110 @@ function useResults(
 }
 
 /**
- * Returns what shows before someone types.
+ * Returns the place of a command among those for what is open: the way back to the document around
+ * it, what opens something, everything else, and what deletes it.
+ *
+ * @param command The command.
+ */
+function getRank( command: CommandConfig ) {
+	if ( command.category === 'edit' ) {
+		return 0;
+	}
+	if ( isOpener( command ) ) {
+		return 1;
+	}
+	return isDestructive( command ) ? 3 : 2;
+}
+
+/**
+ * Returns what shows before someone types. The order is the same on every screen.
  *
  * @param commands   All commands.
  * @param contextual The commands for what is open.
+ * @param selection  The commands for the selected blocks.
  * @param recent     The names of what was used, the last one first.
- * @param current    The name of what is open.
+ * @param current    The name of the content on the screen.
  */
 function getStart(
 	commands: CommandConfig[],
 	contextual: CommandConfig[],
+	selection: CommandConfig[],
 	recent: string[],
 	current?: string
 ): Section[] {
 	const byName = new Map(
 		commands.map( ( command ) => [ command.name, command ] )
 	);
-	const isHere = ( { name, url }: CommandConfig ) =>
-		name === current ||
-		( !! url &&
-			new URL( url, window.location.href ).href ===
+	const open =
+		contextual.find( ( { isCurrent } ) => isCurrent ) ??
+		byName.get( current! ) ??
+		findScreen( commands, window.location.href );
+	const isOpen = ( command: CommandConfig ) =>
+		command === open ||
+		command.name === current ||
+		( !! command.url &&
+			new URL( command.url, window.location.href ).href ===
 				window.location.href );
+	// The other screens of a menu are about the same, such as the categories of the posts.
+	const heading =
+		( open?.menu && open.path ) || open?.label || __( 'This screen' );
+	const actions = [
+		...contextual,
+		...commands.filter(
+			( command ) =>
+				!! open?.menu &&
+				command.menu === open.menu &&
+				! contextual.includes( command )
+		),
+	].filter( ( command ) => ! isOpen( command ) );
 	const recentCommands = recent
 		.map( ( name ) => byName.get( name ) )
 		.filter(
 			( command ): command is CommandConfig =>
 				!! command &&
-				! contextual.includes( command ) &&
-				! isHere( command )
+				! actions.includes( command ) &&
+				! selection.includes( command ) &&
+				! isOpen( command )
 		)
 		.slice( 0, MAX_RECENT );
-	const screens = commands
-		.filter(
-			( { category, url, kind } ) => category === 'view' && url && ! kind
-		)
+	const menus = new Set( [ open?.menu ] );
+	const screens = commands.filter( ( command ) => {
 		// The first screen of each menu.
-		.filter(
-			( { path }, index, all ) =>
-				! path ||
-				path !== ( all[ index - 1 ]?.path ?? all[ index - 1 ]?.label )
-		)
-		.filter(
-			( command ) =>
-				! isHere( command ) &&
-				! contextual.includes( command ) &&
-				! recentCommands.includes( command )
+		const isFirst = !! command.menu && ! menus.has( command.menu );
+		menus.add( command.menu );
+		return isFirst && ! recentCommands.includes( command );
+	} );
+	const rows = actions
+		.filter( ( { isUsedHere } ) => ! isUsedHere )
+		// The heading says already what they are for.
+		.map( ( { path, ...command } ) =>
+			path === heading ? command : { ...command, path }
 		);
 	return [
+		{
+			name: 'open',
+			heading,
+			commands: rows.sort( ( a, b ) => getRank( a ) - getRank( b ) ),
+		},
+		{
+			name: 'selection',
+			heading: __( 'Selected block' ),
+			commands: selection,
+		},
+		{
+			name: 'here',
+			heading: __( 'Used on this page' ),
+			commands: contextual.filter( ( { isUsedHere } ) => isUsedHere ),
+		},
 		{
 			name: 'recent',
 			heading: __( 'Recent' ),
 			commands: recentCommands,
 		},
 		{
-			name: 'suggestions',
-			heading: __( 'Suggestions' ),
-			commands: [ ...contextual, ...screens ].slice(
-				0,
-				Math.max( contextual.length, MAX_SUGGESTIONS )
-			),
+			name: 'screens',
+			heading: __( 'Go to' ),
+			commands: screens.slice( 0, MAX_SUGGESTIONS ),
 		},
 	];
 }
@@ -219,16 +265,19 @@ function Palette( {
 	initialSearch = '',
 }: CommandMenuProps ) {
 	const { close } = useDispatch( commandsStore );
+	const { isOpenedByPointer } = unlock( useSelect( commandsStore ) );
 	const [ search, setSearch ] = useState( initialSearch );
 	const [ selected, setSelected ] = useState( '' );
 	const [ hasMoved, setHasMoved ] = useState( false );
 	const [ expanded, setExpanded ] = useState< string[] >( [] );
+	// Someone who clicked did not choose the first row, so Enter must not open it.
+	const [ isByPointer ] = useState( isOpenedByPointer );
 	const input = useRef< HTMLInputElement >( null );
 	const isLoading = useSelect(
 		( select ) => unlock( select( commandsStore ) ).isLoading(),
 		[]
 	);
-	const { commands, contextual, loaders, onResolved, getLatest } =
+	const { commands, contextual, selection, loaders, onResolved, getLatest } =
 		usePaletteCommands();
 	const { memory, remember } = useMemory( recentsKey );
 	const query = search.trim();
@@ -243,6 +292,13 @@ function Palette( {
 	// calculate the layout of the page twice.
 	const [ isReady, setIsReady ] = useState( false );
 	useLayoutEffect( () => setIsReady( true ), [] );
+
+	// A loader of a plugin that never finishes must not keep the others away.
+	const [ isLate, setIsLate ] = useState( false );
+	useEffect( () => {
+		const timeout = window.setTimeout( () => setIsLate( true ), 1000 );
+		return () => window.clearTimeout( timeout );
+	}, [] );
 
 	const run = ( command: CommandConfig, isNewTab = false ) => {
 		const { callback, url } = getLatest( command );
@@ -304,6 +360,8 @@ function Palette( {
 		( sum, name ) => sum + ( groups?.[ name ].length ?? 0 ),
 		0
 	);
+	// All rows come together, so that none has to move.
+	const isComplete = ! isWaiting && ( !! query || ! isLoading || isLate );
 	const isEmpty = !! query && ! count && ! isLoading && ! isWaiting;
 	const sections = (
 		groups
@@ -327,14 +385,18 @@ function Palette( {
 						),
 					},
 				]
-			: getStart( commands, contextual, memory.recent, current ).map(
-					( { name, heading, commands: items } ) => ( {
-						name,
-						heading,
-						rows: getRows( name, items, Infinity ),
-					} )
-				)
-	).filter( ( { rows } ) => rows.length > 0 && ! isWaiting );
+			: getStart(
+					commands,
+					contextual,
+					selection,
+					memory.recent,
+					current
+				).map( ( { name, heading, commands: items } ) => ( {
+					name,
+					heading,
+					rows: getRows( name, items, Infinity ),
+				} ) )
+	).filter( ( { rows } ) => rows.length > 0 && isComplete );
 
 	// The first row is ready for Enter, but only if that cannot do anything by accident.
 	const first = sections[ 0 ]?.rows[ 0 ];
@@ -342,18 +404,27 @@ function Palette( {
 		! first ||
 		( query
 			? ! isDestructive( first.command )
-			: isOpener( first.command ) );
-	const value =
-		selected === first?.value && ! isFirstSafe && ! hasMoved
-			? ''
-			: selected;
+			: isOpener( first.command ) && ! isByPointer );
+	// Rows can still arrive above the others, so this follows the first row until someone moves.
+	// `cmdk` selects the first row by itself, and only gives that up for a value that is new to it.
+	const firstValue = isFirstSafe ? first?.value : `not:${ first?.value }`;
+	const value = hasMoved || ! firstValue ? selected : firstValue;
+	const startMoving = () => {
+		if ( ! hasMoved ) {
+			setHasMoved( true );
+			setSelected( value );
+		}
+	};
 
 	const onKeyDown = ( event: ReactKeyboardEvent ) => {
 		if ( event.nativeEvent.isComposing ) {
 			return;
 		}
-		if ( [ 'ArrowDown', 'ArrowUp', 'Home', 'End' ].includes( event.key ) ) {
-			setHasMoved( true );
+		if (
+			[ 'ArrowDown', 'ArrowUp', 'Home', 'End' ].includes( event.key ) ||
+			( event.ctrlKey && [ 'n', 'j', 'p', 'k' ].includes( event.key ) )
+		) {
+			startMoving();
 		}
 		if ( event.key === 'Escape' ) {
 			event.preventDefault();
@@ -372,6 +443,92 @@ function Palette( {
 		}
 	};
 
+	const content = (
+		<div className="commands-command-menu__container">
+			<Command
+				label={ inputLabel }
+				loop
+				shouldFilter={ false }
+				value={ value }
+				onValueChange={ setSelected }
+				onKeyDown={ onKeyDown }
+			>
+				<div className="commands-command-menu__header">
+					<Icon
+						className="commands-command-menu__header-search-icon"
+						icon={ inputIcon }
+					/>
+					<Command.Input
+						ref={ input }
+						value={ search }
+						onValueChange={ ( text ) => {
+							setSearch( text );
+							setExpanded( [] );
+							setHasMoved( false );
+						} }
+						placeholder={ __(
+							'Search content, settings and actions'
+						) }
+					/>
+					{ ( ! isComplete || ( query && isLoading ) ) && (
+						<WCSpinner />
+					) }
+					<WCButton
+						size="compact"
+						className="commands-command-menu__close"
+						icon={ closeIcon }
+						label={ __( 'Close' ) }
+						onClick={ close }
+					/>
+				</div>
+				<Command.List
+					label={ __( 'Command suggestions' ) }
+					onPointerMoveCapture={ startMoving }
+				>
+					{ isEmpty && (
+						<div
+							className="commands-command-menu__empty"
+							role="presentation"
+						>
+							{ __( 'No results found.' ) }
+						</div>
+					) }
+					{ sections.map( ( { name, heading, rows } ) => (
+						<Command.Group
+							key={ name }
+							value={ name }
+							heading={ heading }
+						>
+							{ rows.map( ( { key, ...row } ) => (
+								<CommandItem
+									key={ key }
+									search={
+										row.command.name === 'show-all'
+											? ''
+											: query
+									}
+									{ ...row }
+								/>
+							) ) }
+						</Command.Group>
+					) ) }
+				</Command.List>
+				<Hints />
+			</Command>
+			<WCVisuallyHidden role="status">
+				{ query &&
+					! isLoading &&
+					( count
+						? sprintf(
+								/* translators: %d: Number of results. */
+								_n( '%d result', '%d results', count ),
+								count
+							)
+						: __( 'No results found.' ) ) }
+			</WCVisuallyHidden>
+		</div>
+	);
+
 	return (
 		<>
 			{ loaders.map( ( loader ) => (
@@ -383,104 +540,9 @@ function Palette( {
 				/>
 			) ) }
 			{ isReady && (
-				<Modal
-					className="commands-command-menu"
-					overlayClassName="commands-command-menu__overlay"
-					onRequestClose={ close }
-					focusOnMount={ false }
-					__experimentalHideHeader
-					size="medium"
-					contentLabel={ __( 'Command palette' ) }
-				>
-					<div className="commands-command-menu__container">
-						<Command
-							label={ inputLabel }
-							loop
-							shouldFilter={ false }
-							value={ value }
-							onValueChange={ setSelected }
-							onKeyDown={ onKeyDown }
-						>
-							<div className="commands-command-menu__header">
-								<Icon
-									className="commands-command-menu__header-search-icon"
-									icon={ inputIcon }
-								/>
-								<Command.Input
-									ref={ input }
-									value={ search }
-									onValueChange={ ( text ) => {
-										setSearch( text );
-										setExpanded( [] );
-										setHasMoved( false );
-									} }
-									placeholder={ __(
-										'Search content, settings and actions'
-									) }
-								/>
-								{ ( isWaiting || ( query && isLoading ) ) && (
-									<WCSpinner />
-								) }
-								<WCButton
-									size="compact"
-									className="commands-command-menu__close"
-									icon={ closeIcon }
-									label={ __( 'Close' ) }
-									onClick={ close }
-								/>
-							</div>
-							<Command.List
-								label={ __( 'Command suggestions' ) }
-								onPointerMove={ () => setHasMoved( true ) }
-							>
-								{ isEmpty && (
-									<div
-										className="commands-command-menu__empty"
-										role="presentation"
-									>
-										{ __( 'No results found.' ) }
-									</div>
-								) }
-								{ sections.map( ( { name, heading, rows } ) => (
-									<Command.Group
-										key={ name }
-										value={ name }
-										heading={ heading }
-									>
-										{ rows.map( ( { key, ...row } ) => (
-											<CommandItem
-												key={ key }
-												search={
-													row.command.name ===
-													'show-all'
-														? ''
-														: query
-												}
-												{ ...row }
-											/>
-										) ) }
-									</Command.Group>
-								) ) }
-							</Command.List>
-							<Hints />
-						</Command>
-						<WCVisuallyHidden role="status">
-							{ query &&
-								! isLoading &&
-								( count
-									? sprintf(
-											/* translators: %d: Number of results. */
-											_n(
-												'%d result',
-												'%d results',
-												count
-											),
-											count
-										)
-									: __( 'No results found.' ) ) }
-						</WCVisuallyHidden>
-					</div>
-				</Modal>
+				<Panel isByPointer={ isByPointer } onClose={ close }>
+					{ content }
+				</Panel>
 			) }
 			{ isReady && <InitialFocus input={ input } /> }
 		</>

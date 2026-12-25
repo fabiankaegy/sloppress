@@ -1,4 +1,6 @@
 import clsx from 'clsx';
+import type { MouseEvent } from 'react';
+import { useEffect, useRef } from '@wordpress/element';
 import { __, isRTL, sprintf } from '@wordpress/i18n';
 import { useSelect, useDispatch } from '@wordpress/data';
 import {
@@ -9,24 +11,19 @@ import {
 	type IconType,
 } from '@wordpress/components';
 import { store as blockEditorStore } from '@wordpress/block-editor';
-import {
-	chevronDown,
-	chevronLeftSmall,
-	chevronRightSmall,
-	symbol,
-} from '@wordpress/icons';
+import { store as commandsStore } from '@wordpress/commands';
+import { chevronLeftSmall, chevronRightSmall, symbol } from '@wordpress/icons';
 import { store as coreStore } from '@wordpress/core-data';
 import { usePrevious, useReducedMotion } from '@wordpress/compose';
 import { decodeEntities } from '@wordpress/html-entities';
+import { displayShortcut } from '@wordpress/keycodes';
 import { __unstableStripHTML as stripHTML } from '@wordpress/dom';
 import { store as editorStore } from '../../store';
 import usePageTypeBadge from '../../utils/pageTypeBadge';
 import { getStylesCanvasTitle } from '../styles-canvas';
 import { unlock } from '../../lock-unlock';
 import PluginDocumentBadge from '../plugin-document-badge';
-import PostActions from '../post-actions';
-import type { OnActionPerformed } from '../post-actions/types';
-import DocumentSwitcher, { type PreviousDocument } from './document-switcher';
+import type { DocumentSettings } from './types';
 import useDocument from './use-document';
 import useEditedSectionDetails from './useEditedSectionDetails';
 
@@ -49,11 +46,11 @@ function DocumentParent( {
 } ) {
 	const title = useDocument( postType, postId ).title || __( 'No title' );
 	return (
-		<div className="editor-document-bar__step">
+		<span className="editor-document-bar__step">
 			<WCButton
 				className="editor-document-bar__parent"
 				onClick={ onNavigate }
-				size="compact"
+				size="small"
 				label={ sprintf(
 					/* translators: %s: The title of a post, a template or a pattern. */
 					__( 'Back to %s' ),
@@ -61,45 +58,44 @@ function DocumentParent( {
 				) }
 				showTooltip={ false }
 			>
-				{ /* Only visible without room for the name. */ }
-				<WCIcon
-					icon={ isRTL() ? chevronRightSmall : chevronLeftSmall }
-				/>
 				<span>{ title }</span>
 			</WCButton>
-			<WCIcon
-				className="editor-document-bar__separator"
-				icon={ isRTL() ? chevronLeftSmall : chevronRightSmall }
-			/>
-		</div>
+			<span className="editor-document-bar__separator" aria-hidden>
+				/
+			</span>
+		</span>
 	);
 }
 
 /**
- * Says what people edit: its icon, its name and its kind. The name opens a list of other
- * documents, and the button next to it has the actions. In something that is part of the
- * document, such as a header or a pattern, it is a path that leads back.
+ * Says what people edit: its icon, its name and its kind. It is a button that opens the command
+ * palette over it, with the actions of the document and what it uses. In something that is part of
+ * the document, such as a header or a pattern, it is a path that leads back.
  *
  * @example
  * ```jsx
  * <DocumentBar />
  * ```
  *
- * @param props                   The component props.
- * @param props.title             A title for the document, defaulting to the document or template title currently being edited.
- * @param props.icon              An icon for the document, defaulting to the one of its post type.
- * @param props.onActionPerformed Called after an action, such as when the document was moved to the trash.
+ * @param props       The component props.
+ * @param props.title A title for the document, defaulting to the document or template title currently being edited.
+ * @param props.icon  An icon for the document, defaulting to the one of its post type.
  *
  * @return The rendered DocumentBar component.
  */
 export default function DocumentBar( props: {
 	title?: string;
 	icon?: IconType;
-	onActionPerformed?: OnActionPerformed;
 } ) {
 	// Get action to lock the pattern design
 	const { stopEditingContentOnlySection } = unlock(
 		useDispatch( blockEditorStore )
+	);
+
+	const { open } = useDispatch( commandsStore );
+	const isPaletteOpen = useSelect(
+		( select ) => select( commandsStore ).isOpen(),
+		[]
 	);
 
 	// Get details about the currently edited content-only section
@@ -128,7 +124,7 @@ export default function DocumentBar( props: {
 		const { getStylesPath, getShowStylebook } = unlock(
 			select( editorStore )
 		);
-		const settings = getEditorSettings();
+		const settings = getEditorSettings() as DocumentSettings;
 
 		return {
 			postId: _postId,
@@ -142,10 +138,8 @@ export default function DocumentBar( props: {
 					_postId,
 				] ),
 			onNavigateToPreviousEntityRecord:
-				settings.onNavigateToPreviousEntityRecord as
-					( () => void ) | undefined,
-			previousEntityRecords: settings.previousEntityRecords as
-				PreviousDocument[] | undefined,
+				settings.onNavigateToPreviousEntityRecord,
+			previousEntityRecords: settings.previousEntityRecords,
 			stylesCanvasTitle: getStylesCanvasTitle(
 				getStylesPath(),
 				getShowStylebook()
@@ -182,12 +176,26 @@ export default function DocumentBar( props: {
 		title = customTitle;
 		kind = stylesCanvasTitle && ! props.title ? kind : undefined;
 	}
-	// Only the document itself has actions, and only it can be left for another one.
-	const isDocument = ! unlockedPatternInfo && ! customTitle;
+	const goBack =
+		( unlockedPatternInfo && stopEditingContentOnlySection ) ||
+		parents.at( -1 )?.navigate ||
+		onNavigateToPreviousEntityRecord;
 
 	const previousDepth = usePrevious( depth );
-	const slideFromEnd = isRTL() ? 'translateX(-15%)' : 'translateX(15%)';
-	const slideFromStart = isRTL() ? 'translateX(15%)' : 'translateX(-15%)';
+	const button = useRef< HTMLButtonElement >( null );
+	useEffect( () => {
+		// Another document has a new path. The focus must not get lost with the old one.
+		const { activeElement, body } = button.current?.ownerDocument ?? {};
+		if (
+			previousDepth !== undefined &&
+			depth !== previousDepth &&
+			activeElement === body
+		) {
+			button.current?.focus();
+		}
+	}, [ depth, previousDepth ] );
+	const slideFromEnd = isRTL() ? '-15%' : '15%';
+	const slideFromStart = isRTL() ? '15%' : '-15%';
 
 	if ( isNotFound ) {
 		return (
@@ -197,37 +205,28 @@ export default function DocumentBar( props: {
 		);
 	}
 
-	const name = (
-		<>
-			<WCIcon
-				className={ clsx( 'editor-document-bar__icon', {
-					'is-shared': isShared,
-				} ) }
-				icon={ props.icon ?? icon }
-			/>
-			<WCText
-				className="editor-document-bar__title"
-				size="body"
-				as="h1"
-				color="inherit"
-			>
-				<span className="editor-document-bar__post-title">
-					{ stripHTML( title ) || __( 'No title' ) }
-				</span>
-				{ kind && (
-					<span className="editor-document-bar__post-type-label">
-						<span aria-hidden="true">·</span> { kind }
-					</span>
-				) }
-				{ ! unlockedPatternInfo && ! stylesCanvasTitle && (
-					<PluginDocumentBadge.BarSlot />
-				) }
-			</WCText>
-		</>
-	);
+	function openPalette( event: MouseEvent< HTMLElement > ) {
+		// Safari does not do it, and the focus has to come back here.
+		event.currentTarget.focus();
+		void open();
+	}
 
 	return (
-		<div className="editor-document-bar">
+		<div
+			className={ clsx( 'editor-document-bar', {
+				'has-parent': depth > 0,
+				'has-back-button': hasBackButton && ! unlockedPatternInfo,
+			} ) }
+		>
+			{ goBack && (
+				<WCButton
+					className="editor-document-bar__back"
+					icon={ isRTL() ? chevronRightSmall : chevronLeftSmall }
+					label={ __( 'Back' ) }
+					onClick={ () => goBack() }
+					size="small"
+				/>
+			) }
 			<motion.div
 				className="editor-document-bar__path"
 				// Force entry animation when people go into something, or back out of it.
@@ -237,25 +236,16 @@ export default function DocumentBar( props: {
 						? false // Don't show entry animation when DocumentBar mounts.
 						: {
 								opacity: 0,
-								transform:
+								x:
 									depth > previousDepth
 										? slideFromEnd
 										: slideFromStart,
 							}
 				}
-				animate={ { opacity: 1, transform: 'translateX(0%)' } }
+				// No transform may stay, because the button covers the field and not only this.
+				animate={ { opacity: 1, x: 0 } }
 				transition={ isReducedMotion ? { duration: 0 } : undefined }
 			>
-				{ hasBackButton && ! unlockedPatternInfo && (
-					<WCButton
-						className="editor-document-bar__back"
-						icon={ isRTL() ? chevronRightSmall : chevronLeftSmall }
-						onClick={ () => onNavigateToPreviousEntityRecord() }
-						size="compact"
-					>
-						{ __( 'Back' ) }
-					</WCButton>
-				) }
 				{ parents.map( ( parent, index ) => (
 					<DocumentParent
 						key={ index }
@@ -271,30 +261,42 @@ export default function DocumentBar( props: {
 						onNavigate={ stopEditingContentOnlySection }
 					/>
 				) }
-				{ isDocument ? (
-					<DocumentSwitcher>{ name }</DocumentSwitcher>
-				) : (
-					<div className="editor-document-bar__document">
-						{ name }
-					</div>
-				) }
-				{ isDocument && (
-					<PostActions
-						postType={ postType! }
-						postId={ postId! }
-						onActionPerformed={ props.onActionPerformed }
-						trigger={
-							<WCButton
-								className="editor-document-bar__actions"
-								icon={ chevronDown }
-								label={ __( 'Document menu' ) }
-								size="compact"
-								accessibleWhenDisabled
-							/>
-						}
-					/>
-				) }
+				<WCButton
+					ref={ button }
+					__next40pxDefaultSize
+					className={ clsx( 'editor-document-bar__document', {
+						'is-shared': isShared,
+					} ) }
+					data-command-palette="open"
+					description={ __( 'Open another page or find a command' ) }
+					aria-haspopup="dialog"
+					aria-expanded={ isPaletteOpen }
+					onClick={ openPalette }
+				>
+					<WCIcon icon={ props.icon ?? icon } size={ 20 } />
+					<WCText
+						className="editor-document-bar__title"
+						size="body"
+						as="h1"
+						color="inherit"
+					>
+						<span className="editor-document-bar__post-title">
+							{ stripHTML( title ) || __( 'No title' ) }
+						</span>
+						{ kind && (
+							<span className="editor-document-bar__post-type-label">
+								{ kind }
+							</span>
+						) }
+						{ ! unlockedPatternInfo && ! stylesCanvasTitle && (
+							<PluginDocumentBadge.BarSlot />
+						) }
+					</WCText>
+				</WCButton>
 			</motion.div>
+			<kbd className="editor-document-bar__shortcut" aria-hidden>
+				{ displayShortcut.primary( 'k' ) }
+			</kbd>
 		</div>
 	);
 }

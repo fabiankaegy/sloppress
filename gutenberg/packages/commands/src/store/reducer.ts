@@ -95,6 +95,18 @@ function isOpen( state: boolean = false, action: Action ): boolean {
 }
 
 /**
+ * Reducer returning whether someone opened the palette with a click.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ *
+ * @return Updated state.
+ */
+function isOpenedByPointer( state: boolean = false, action: Action ): boolean {
+	return action.type === 'OPEN' ? action.isByPointer : state;
+}
+
+/**
  * Reducer returning the command palette's active context.
  *
  * @param state  Current state.
@@ -135,6 +147,7 @@ const reducer = combineReducers( {
 	commands,
 	commandLoaders,
 	isOpen,
+	isOpenedByPointer,
 	context,
 	loaderStates,
 } );

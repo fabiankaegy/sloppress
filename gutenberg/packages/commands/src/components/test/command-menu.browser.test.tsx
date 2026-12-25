@@ -113,6 +113,91 @@ describe( 'CommandMenu', () => {
 		expect( callback ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	it( 'keeps the first row selected when more come above it', async () => {
+		const register = ( command: Partial< CommandConfig > ) =>
+			dispatch( commandsStore ).registerCommand( {
+				context: 'root',
+				url: `#${ command.name }`,
+				...command,
+			} as CommandConfig );
+		register( { name: 'test/broken', label: 'Second' } );
+		dispatch( commandsStore ).open();
+		await render( <CommandMenu /> );
+		const option = ( name: string ) =>
+			page.getByRole( 'option', { name, exact: true } );
+		const isSelected = [ 'aria-selected', 'true' ] as const;
+		await expect
+			.element( option( 'Second' ) )
+			.toHaveAttribute( ...isSelected );
+
+		// The way back is always the first row.
+		register( { name: NAME, label: 'First', category: 'edit' } );
+		await expect
+			.element( option( 'First' ) )
+			.toHaveAttribute( ...isSelected );
+		await userEvent.keyboard( '{ArrowDown}' );
+		await expect
+			.element( option( 'Second' ) )
+			.toHaveAttribute( ...isSelected );
+	} );
+
+	it( 'selects nothing when a click opens it', async () => {
+		dispatch( commandsStore ).registerCommand( {
+			name: NAME,
+			label: 'Test command',
+			context: 'root',
+			category: 'view',
+			callback: () => {},
+		} );
+		await render(
+			<>
+				<button onClick={ () => void dispatch( commandsStore ).open() }>
+					Open
+				</button>
+				<CommandMenu />
+			</>
+		);
+		const button = page.getByRole( 'button', { name: 'Open' } );
+		const option = page.getByRole( 'option', { name: 'Test command' } );
+		await userEvent.click( button );
+		await expect.element( option ).toBeVisible();
+		expect( option.element().ariaSelected ).toBe( 'false' );
+
+		await userEvent.keyboard( '{Escape}' );
+		await expect.element( button ).toHaveFocus();
+		await userEvent.keyboard( '{Enter}' );
+		await expect
+			.element( option )
+			.toHaveAttribute( 'aria-selected', 'true' );
+	} );
+
+	it( 'starts with what is open, and has what deletes it last', async () => {
+		const names = [ 'test/delete', 'test/other', NAME ];
+		names.forEach( ( name ) =>
+			dispatch( commandsStore ).registerCommand( {
+				name,
+				label: name,
+				context: 'root',
+				category: name === NAME ? 'view' : 'command',
+				callback: () => {},
+			} )
+		);
+		dispatch( commandsStore ).open();
+		await render( <CommandMenu /> );
+		await expect
+			.element( page.getByRole( 'option', { name: NAME } ) )
+			.toBeVisible();
+		expect(
+			page
+				.getByRole( 'option' )
+				.elements()
+				.map( ( { textContent } ) => textContent )
+		).toEqual( [ NAME, 'test/other', 'test/delete' ] );
+		names.forEach( ( name ) =>
+			dispatch( commandsStore ).unregisterCommand( name )
+		);
+	} );
+
 	it( 'works when a plugin has a command without a label', async () => {
 		dispatch( commandsStore ).registerCommand( {
 			name: 'test/broken',

@@ -42,6 +42,33 @@ describe( 'findCommands', () => {
 		expect( find( 'timezone' ) ).toEqual( [ 'timezone' ] );
 	} );
 
+	it( 'puts the shorter of two labels that start with the text first', () => {
+		const search = ( recent: string[] ) =>
+			findCommands(
+				[
+					command( 'parts', 'Template Parts' ),
+					command( 'templates', 'Templates' ),
+				],
+				'templ',
+				{ ...NOTHING, recent }
+			).map( ( match ) => match.command.name );
+		expect( search( [] ) ).toEqual( [ 'templates', 'parts' ] );
+		expect( search( [ 'parts' ] ) ).toEqual( [ 'parts', 'templates' ] );
+	} );
+
+	it( 'puts a screen before what the page uses, when both have the same name', () => {
+		expect(
+			findCommands(
+				[
+					command( 'template', 'Pages', { isUsedHere: true } ),
+					command( 'pages', 'Pages' ),
+				],
+				'pages',
+				NOTHING
+			).map( ( match ) => match.command.name )
+		).toEqual( [ 'pages', 'template' ] );
+	} );
+
 	it( 'does not depend on spaces, capitals and accents', () => {
 		expect( find( 'Time ZONE' )[ 0 ] ).toBe( 'timezone' );
 		expect( find( 'cafe' ) ).toEqual( [ 'cafe' ] );

@@ -1,40 +1,67 @@
 @use "@wordpress/base-styles/mixins" as *;
 @use "@wordpress/base-styles/variables" as *;
 @use "@wordpress/base-styles/colors" as *;
+@use "@wordpress/base-styles/z-index" as *;
 
-$palette-row-height: 40px;
+$palette-width: 560px;
+$palette-offset: 14px;
+$palette-row-height: 36px;
 $palette-list-height: 440px;
 
-// Here we extend the modal styles to be tighter, and to the center. Because the palette uses the modal as a container.
-.commands-command-menu.components-modal__frame {
-	// It has to be there with the next frame after the keys, so it does not move in.
-	animation: none;
+// It covers the toolbar and the menu too. The page stays easy to read behind it.
+.commands-command-menu__backdrop {
+	position: fixed;
+	z-index: z-index(".components-popover");
+	inset: 0;
+	background: rgba($black, 0.15);
+}
 
-	// On a phone, the keyboard is over the lower half, so the palette starts at the top.
-	align-self: stretch;
-	max-height: none;
-	border-radius: 0;
+// It has the same place on every screen. In the editor, that is over the field in the header, which
+// seems to turn into it.
+.commands-command-menu {
+	position: fixed;
+	z-index: z-index(".components-popover");
+	inset-block-start: calc(var(--wp-admin--admin-bar--height, 0px) + #{$palette-offset});
+	inset-inline: $grid-unit-10;
+	max-width: $palette-width;
+	margin-inline: auto;
+	overflow: hidden;
+	background: var(--wpds-color-background-surface-neutral-strong);
+	border-radius: var(--wpds-border-radius-md);
+	box-shadow: var(--wpds-shadow-outer-lg);
 
-	@include break-small() {
-		align-self: auto;
-		position: relative;
-		margin: 0 auto;
-		top: min(12vh, #{$header-height * 2});
-		border-radius: var(--wpds-border-radius-lg);
-	}
-
-	.components-modal__content {
-		margin: 0;
-		padding: 0;
-		overflow: hidden;
+	&:focus {
+		outline: none;
 	}
 }
 
-.commands-command-menu__overlay.components-modal__screen-overlay {
-	animation: none;
+// After the keys, both are there with the next frame.
+.commands-command-menu,
+.commands-command-menu__backdrop {
+	&.is-by-pointer {
+		animation:
+			commands-command-menu-open 0.15s
+			cubic-bezier(0.23, 1, 0.32, 1);
 
-	@include break-small() {
-		align-items: start;
+		@media (prefers-reduced-motion: reduce) {
+			animation: none;
+		}
+	}
+}
+
+.commands-command-menu.is-by-pointer {
+	animation-name: commands-command-menu-open, commands-command-menu-grow;
+}
+
+@keyframes commands-command-menu-open {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes commands-command-menu-grow {
+	from {
+		transform: scale(0.98);
 	}
 }
 
@@ -71,19 +98,11 @@ $palette-list-height: 440px;
 }
 
 .commands-command-menu__container {
-	height: 100%;
-
-	[cmdk-root] {
-		display: flex;
-		flex-direction: column;
-		height: 100%;
-	}
-
 	[cmdk-input] {
 		border: none;
 		width: 100%;
 		min-width: 0;
-		padding: $grid-unit-20 $grid-unit-05;
+		padding: $grid-unit-10 $grid-unit-05;
 		outline: none;
 		color: $gray-900;
 		background: transparent;
@@ -118,35 +137,27 @@ $palette-list-height: 440px;
 
 		&[aria-selected="true"] > .commands-command-menu__item,
 		&:active > .commands-command-menu__item {
-			background: var(--wp-admin-theme-color);
-			color: $white;
+			background: $gray-200;
 			// Forced colors remove the background, and give the outline a color.
 			outline: 2px solid transparent;
 			outline-offset: -2px;
 
-			svg {
-				fill: $white;
-			}
+			&.is-destructive {
+				color: $alert-red;
 
-			.commands-command-menu__item-path,
-			.commands-command-menu__item-kind {
-				color: rgba($white, 0.8);
+				svg {
+					fill: currentColor;
+				}
 			}
 		}
 	}
 
 	[cmdk-list] {
-		flex: 1;
 		// The height does not depend on the results, so the palette never changes its size.
-		min-height: 0;
+		height: min(#{$palette-list-height}, 60vh);
 		overflow: auto;
 		overscroll-behavior: contain;
 		scroll-padding: $grid-unit-10;
-
-		@include break-small() {
-			flex: none;
-			height: min(#{$palette-list-height}, 60vh);
-		}
 	}
 
 	[cmdk-group-items] {
@@ -210,29 +221,26 @@ $palette-list-height: 440px;
 }
 
 .commands-command-menu__item-label,
-.commands-command-menu__item-path {
+.commands-command-menu__item-detail {
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 .commands-command-menu__item-label {
-	flex: 0 1 auto;
-	min-width: 0;
+	flex: 1 1 auto;
 }
 
-.commands-command-menu__item-path {
+.commands-command-menu__item-detail {
 	// The label is what people read, so this gives way first.
 	flex: 0 100 auto;
-	min-width: 0;
-	color: $gray-700;
-}
-
-.commands-command-menu__item-kind {
-	flex: none;
-	margin-inline-start: auto;
 	padding-inline-start: $grid-unit-10;
 	color: $gray-700;
+
+	&.is-kind {
+		flex-shrink: 0;
+	}
 }
 
 .commands-command-menu__empty {
@@ -293,6 +301,8 @@ $palette-list-height: 440px;
 	0%,
 	40% {
 		background: color-mix(in srgb, var(--wp-admin-theme-color) 12%, transparent);
-		box-shadow: 0 0 0 $grid-unit-10 color-mix(in srgb, var(--wp-admin-theme-color) 12%, transparent);
+		box-shadow:
+			0 0 0 $grid-unit-10
+			color-mix(in srgb, var(--wp-admin-theme-color) 12%, transparent);
 	}
 }

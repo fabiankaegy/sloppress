@@ -116,7 +116,7 @@ describe( 'getNotificationArgumentsForSaveSuccess()', () => {
 			} )[ 1 ];
 		const view = { label: 'view', openInNewTab: true, url: 'some_link' };
 		expect( getActions( 'draft' ) ).toMatchObject( {
-			actions: [ view, { label: 'Copy address', onClick: onCopy } ],
+			actions: [ view, { label: 'Copy link', onClick: onCopy } ],
 		} );
 		expect( getActions( 'publish' ) ).toMatchObject( {
 			actions: [ view ],

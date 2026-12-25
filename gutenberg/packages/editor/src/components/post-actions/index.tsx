@@ -1,4 +1,3 @@
-import type { ReactElement } from 'react';
 import { useRegistry, useSelect } from '@wordpress/data';
 import { useState, useMemo } from '@wordpress/element';
 import { __, sprintf, _x } from '@wordpress/i18n';
@@ -106,20 +105,10 @@ export default function PostActions< Item = any >( {
 	postType,
 	postId,
 	onActionPerformed,
-	trigger = (
-		<WCButton
-			size="small"
-			icon={ moreVertical }
-			label={ __( 'Actions' ) }
-			accessibleWhenDisabled
-			className="editor-all-actions-button"
-		/>
-	),
 }: {
 	postType?: string;
 	postId?: string | number;
 	onActionPerformed?: OnActionPerformed< Item >;
-	trigger?: ReactElement< Record< string, unknown > >;
 } ) {
 	const [ activeModalAction, setActiveModalAction ] =
 		useState< ModalActionItem | null >( null );
@@ -134,7 +123,15 @@ export default function PostActions< Item = any >( {
 			<Menu.Root>
 				<Menu.Trigger
 					disabled={ ! actions.length }
-					render={ trigger }
+					render={
+						<WCButton
+							size="small"
+							icon={ moreVertical }
+							label={ __( 'Actions' ) }
+							accessibleWhenDisabled
+							className="editor-all-actions-button"
+						/>
+					}
 				/>
 				<Menu.Popup
 					positioner={ <Menu.Positioner side="bottom" align="end" /> }

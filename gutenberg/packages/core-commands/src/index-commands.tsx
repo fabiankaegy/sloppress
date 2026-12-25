@@ -1,5 +1,4 @@
 import type { CommandConfig } from '@wordpress/commands';
-import { __ } from '@wordpress/i18n';
 import { settings } from '@wordpress/icons';
 import { MenuIcon } from './menu-icon';
 import type { IndexItem } from './types';
@@ -26,12 +25,13 @@ export function getIndexCommands(
 		label: item.label,
 		url: item.url,
 		path: item.path,
+		menu: isSetting( item ) ? undefined : item.menu,
 		about: item.about,
 		keywords: item.keywords?.split( ',' ),
 		category: 'view',
 		...( icons[ item.menu! ] && {
 			icon: <MenuIcon icon={ icons[ item.menu! ] } />,
 		} ),
-		...( isSetting( item ) && { icon: settings, kind: __( 'Setting' ) } ),
+		...( isSetting( item ) && { icon: settings } ),
 	} ) );
 }

@@ -5,6 +5,7 @@ import { isValidElement } from '@wordpress/element';
 import { Icon as WCIcon, TextHighlight } from '@wordpress/components';
 import type { IconType } from '@wordpress/components';
 import { arrowRight } from '@wordpress/icons';
+import { isDestructive } from '../utils/arrange';
 import type { CommandItemProps } from './types';
 
 /**
@@ -59,12 +60,12 @@ export function CommandItem( props: CommandItemProps ) {
 				<TextHighlight text={ label } highlight={ search } />
 			</span>
 			{ path && (
-				<span className="commands-command-menu__item-path">
+				<span className="commands-command-menu__item-detail">
 					{ path }
 				</span>
 			) }
 			{ kind && (
-				<span className="commands-command-menu__item-kind">
+				<span className="commands-command-menu__item-detail is-kind">
 					{ kind }
 				</span>
 			) }
@@ -72,6 +73,7 @@ export function CommandItem( props: CommandItemProps ) {
 	);
 	const className = clsx( 'commands-command-menu__item', {
 		'has-icon': !! icon || !! image,
+		'is-destructive': isDestructive( command ),
 	} );
 	return (
 		<Command.Item value={ value } onSelect={ onSelect }>

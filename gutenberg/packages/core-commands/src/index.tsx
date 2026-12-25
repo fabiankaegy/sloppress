@@ -30,6 +30,7 @@ declare global {
 		/** What someone did before the palette was there. See `wp_print_command_palette_loader()`. */
 		wpCommandPalette?: {
 			isWanted: boolean;
+			isByPointer?: boolean;
 			text: string;
 			stop: () => void;
 		};
@@ -51,16 +52,16 @@ function getRecentsKey( settings: CommandPaletteSettings ) {
  * @param props.onText Gets what they typed since then.
  */
 function EarlyOpener( { onText }: { onText: ( text: string ) => void } ) {
-	const { open } = useDispatch( commandsStore );
+	const { open, openByPointer } = unlock( useDispatch( commandsStore ) );
 	useEffect( () => {
 		const early = window.wpCommandPalette;
 		early?.stop();
 		if ( early?.isWanted ) {
 			early.isWanted = false;
 			onText( early.text );
-			void open();
+			void ( early.isByPointer ? openByPointer() : open() );
 		}
-	}, [ open, onText ] );
+	}, [ open, openByPointer, onText ] );
 	return null;
 }
 

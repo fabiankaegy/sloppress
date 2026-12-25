@@ -10,7 +10,6 @@ import {
 	listView,
 	external,
 	symbol,
-	layout,
 	rotateRight,
 	rotateLeft,
 } from '@wordpress/icons';
@@ -35,6 +34,7 @@ import { modalName as patternDuplicateModalName } from '../pattern-duplicate-mod
 import isTemplateRevertable from '../../store/utils/is-template-revertable';
 import type { TemplateOrTemplatePart } from '../../store/utils/types';
 import useEditingViews from '../editing-mode-switcher/use-editing-views';
+import useDocumentCommands from './use-document-commands';
 
 /**
  * Returns the commands that switch how the page is edited, with one for each
@@ -452,81 +452,6 @@ const getEditedEntityContextualCommands = () =>
 		return { isLoading: false, commands };
 	};
 
-const getPageContentFocusCommands = () =>
-	function usePageContentFocusCommands() {
-		const {
-			onNavigateToEntityRecord,
-			goBack,
-			templateId,
-			isPreviewMode,
-			canEditTemplate,
-		} = useSelect( ( select ) => {
-			const {
-				getEditorSettings: _getEditorSettings,
-				getCurrentTemplateId,
-			} = unlock( select( editorStore ) );
-			const editorSettings = _getEditorSettings();
-			const _templateId = getCurrentTemplateId();
-			return {
-				onNavigateToEntityRecord:
-					editorSettings.onNavigateToEntityRecord,
-				goBack: editorSettings.onNavigateToPreviousEntityRecord,
-				templateId: _templateId,
-				isPreviewMode: editorSettings.isPreviewMode,
-				canEditTemplate:
-					!! _templateId &&
-					select( coreStore ).canUser( 'update', {
-						kind: 'postType',
-						name: 'wp_template',
-						id: _templateId,
-					} ),
-			};
-		}, [] );
-		const { editedRecord: template, hasResolved } = useEntityRecord< {
-			title?: string;
-		} >( 'postType', 'wp_template', templateId );
-
-		if ( isPreviewMode ) {
-			return { isLoading: false, commands: [] };
-		}
-
-		const commands: CommandConfig[] = [];
-
-		if ( templateId && hasResolved && canEditTemplate ) {
-			commands.push( {
-				name: 'core/switch-to-template-focus',
-				label: sprintf(
-					/* translators: %s: template title */
-					__( 'Edit template: %s' ),
-					decodeEntities( template.title! )
-				),
-				icon: layout,
-				category: 'edit',
-				callback: ( { close } ) => {
-					onNavigateToEntityRecord( {
-						postId: templateId,
-						postType: 'wp_template',
-					} );
-					close();
-				},
-			} );
-		}
-
-		if ( !! goBack ) {
-			commands.push( {
-				name: 'core/switch-to-previous-entity',
-				label: __( 'Back' ),
-				category: 'view',
-				callback: ( { close } ) => {
-					goBack();
-					close();
-				},
-			} );
-		}
-
-		return { isLoading: false, commands };
-	};
-
 const getManipulateDocumentCommands = () =>
 	function useManipulateDocumentCommands() {
 		const { postType, postId } = useSelect( ( select ) => {
@@ -611,8 +536,8 @@ export default function useCommands() {
 	} );
 
 	useCommandLoader( {
-		name: 'core/editor/page-content-focus',
-		hook: getPageContentFocusCommands(),
+		name: 'core/editor/documents',
+		hook: useDocumentCommands,
 		context: 'entity-edit',
 	} );
 
