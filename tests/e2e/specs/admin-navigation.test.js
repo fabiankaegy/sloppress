@@ -214,7 +214,7 @@ test.describe( 'The navigation of the admin', () => {
 		await getItem( tablet, 'Settings' ).tap();
 		await expect( tablet.getByRole( 'heading', { name: 'General', level: 1 } ) ).toBeVisible();
 		await getSection( tablet ).getByRole( 'link', { name: 'Writing' } ).tap();
-		await expect( tablet.getByRole( 'heading', { name: 'Writing Settings', level: 1 } ) ).toBeVisible();
+		await expect( tablet.getByRole( 'heading', { name: 'Writing', level: 1 } ) ).toBeVisible();
 		await context.close();
 	} );
 

@@ -87,11 +87,18 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	color: var(--wpds-color-foreground-content-neutral);
 	font: var(--wp-admin-text-body);
 	isolation: isolate;
+	--admin-app-search-width: 360px;
 }
 
 /* The lists have the text of the other screens. */
 .admin-app .dataviews-wrapper {
 	line-height: inherit;
+}
+
+/* A search has the same width on every screen, unless its row has less room. */
+.admin-app .dataviews__search .dataviews-search {
+	flex: 0 1 var(--admin-app-search-width);
+	min-width: 0;
 }
 
 .admin-app__surface {

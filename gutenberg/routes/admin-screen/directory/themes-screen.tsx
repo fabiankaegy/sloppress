@@ -110,6 +110,8 @@ export function ThemeDirectoryScreen( {
 			if ( directory.isNetwork ) {
 				void submit( ( send ) => send( url! ) );
 			} else {
+				// The drawer would be on top of the question.
+				open();
 				setActivation( { name, url: url! } );
 			}
 			return;

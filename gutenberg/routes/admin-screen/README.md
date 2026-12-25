@@ -110,6 +110,14 @@ All screens are one design, so a screen never needs its own version of something
 
 Look at the screen when it is empty, when nothing matches, with one item and with a thousand, on a phone, at 200 % zoom, in a right-to-left language, and with texts that are 40 % longer, like German.
 
+### Adding something
+
+Where the form for a new item is depends on the form:
+
+- **A panel next to the list** when the list and the form help each other, such as for categories and tags. People see what is there while they name the new one, and can add several.
+- **A dialog** when the editor opens after it, such as for patterns and templates. It only asks for what the editor needs to start.
+- **A screen** for a long form, such as for users.
+
 ### Forms
 
 Every form looks the same, on a page and in a panel, no matter whether it is for settings, a new item, or one that exists.

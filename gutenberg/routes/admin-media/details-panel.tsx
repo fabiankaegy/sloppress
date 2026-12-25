@@ -239,13 +239,15 @@ export function DetailsPanel( {
 			canClose
 			onClose={ onClose }
 			footer={
-				remove && (
+				( remove || file?.nonce ) && (
 					<>
-						<RemoveButton
-							key={ id }
-							item={ item }
-							action={ remove }
-						/>
+						{ remove && (
+							<RemoveButton
+								key={ id }
+								item={ item }
+								action={ remove }
+							/>
+						) }
 						<Text className="admin-app__hint" aria-live="polite">
 							{ status === 'saving' && __( 'Saving…' ) }
 							{ status === 'saved' && __( 'Saved' ) }

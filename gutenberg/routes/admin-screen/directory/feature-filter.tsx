@@ -1,6 +1,5 @@
 import { Button as WCButton, Dropdown } from '@wordpress/components';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { funnel } from '@wordpress/icons';
 import { CheckboxControl, Stack } from '@wordpress/ui';
 import type { ThemeDirectory } from './types';
 
@@ -28,7 +27,6 @@ export function FeatureFilter( {
 				<WCButton
 					size="compact"
 					variant="tertiary"
-					icon={ funnel }
 					isPressed={ value.length > 0 }
 					aria-expanded={ isOpen }
 					onClick={ onToggle }
@@ -39,7 +37,7 @@ export function FeatureFilter( {
 								_n( '%d feature', '%d features', value.length ),
 								value.length
 							)
-						: __( 'Features' ) }
+						: __( 'Add filter' ) }
 				</WCButton>
 			) }
 			renderContent={ () => (

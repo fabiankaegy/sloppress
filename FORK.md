@@ -566,7 +566,7 @@ All of them open and save without a page load. The app asks before unsaved chang
 - `useOptimisticList()` does this for the rows of a list, the number of items and the numbers in the tabs. A change of a list says what is the case after it, so it can run again on the answer of the server. It also moves the focus to the next row when the one with the focus leaves.
 - `inOrder()` sends the changes of all lists and widgets one after another, so that the last answer has all of them. A link that someone clicks in the meantime opens after them, also when it leads to another page, because the browser would stop the requests.
 - `requests.ts` sends requests to `admin-ajax.php` and the files of the screens, and says what went wrong: refused, offline, or a session that ended. `postAjaxJson()` is for actions that answer with JSON. It also knows which changes still wait for an answer.
-- `showMessage()` in `messages.ts` shows a message, which can have actions such as "Undo". It stays when another screen opens, because an answer can come after that. Undo works from there too. The success notices of WordPress become messages, with their link to undo.
+- `showMessage()` in `messages.ts` shows a message, which can have actions such as "Undo". It stays when another screen opens, because an answer can come after that. Undo works from there too. The success notices of WordPress become messages, with their link to undo. That is also so when the answer is another screen, such as the list after a post went to the trash, and when the editor loads that list as a page.
 
 After a change, all screens that were open before are old. A list shows at once and gets the new version. A screen with scripts of plugins waits for it, because these scripts must only run once.
 
@@ -806,6 +806,7 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 
 - Without any items, there is only a message, and a button that adds the first one. There is nothing to search or to configure.
 - When nothing matches, the message says why, and a button shows everything again. The focus goes back to the search.
+- A search is 360 pixels wide, or as wide as its row (`--admin-app-search-width`).
 - Up to three filters are always in view, and the others are in the menu of "Add filter". A list with fewer than ten items has none. All views of a list count for that, so filters do not come and go between them.
 - Screen readers hear how many items a search finds.
 - The number next to the title says what it counts, such as "15 posts" or "Showing 20 of 50 patterns" (`itemWords`). The words come from the labels of a post type or a taxonomy.

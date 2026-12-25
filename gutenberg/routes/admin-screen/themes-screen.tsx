@@ -389,7 +389,11 @@ export function ThemesScreen( {
 			<ThemeDetails
 				theme={ theme }
 				isBusy={ isNavigating }
-				onActivate={ () => setActivation( theme ) }
+				onActivate={ () => {
+					// The drawer would be on top of the question.
+					open();
+					setActivation( theme );
+				} }
 				onClose={ () => open() }
 			/>
 			{ activation && (
