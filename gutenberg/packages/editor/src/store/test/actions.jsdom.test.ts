@@ -1415,10 +1415,11 @@ describe( 'Post actions', () => {
 		 * Sets up a registry with the given post open in the editor, and
 		 * records the data sent with each save.
 		 *
-		 * @param {Object}                   post             The post to edit.
-		 * @param {Object}                   [options]        Options.
-		 * @param {Object}                   [options.edits]  Unsaved edits to apply to the post.
-		 * @param {(data: Object) => Object} [options.onSave] Handles a save request. Returns the response.
+		 * @param {Object}                   post                   The post to edit.
+		 * @param {Object}                   [options]              Options.
+		 * @param {Object}                   [options.edits]        Unsaved edits to apply to the post.
+		 * @param {Object}                   [options.revisionMeta] The meta of the revision.
+		 * @param {(data: Object) => Object} [options.onSave]       Handles a save request. Returns the response.
 		 * @return {Object} The registry and the data sent with each save.
 		 */
 		function setUpRestore(
@@ -1426,8 +1427,10 @@ describe( 'Post actions', () => {
 			{
 				edits,
 				onSave,
+				revisionMeta,
 			}: {
 				edits?: Record< string, unknown >;
+				revisionMeta?: Record< string, unknown >;
 				onSave?: ( data: Record< string, unknown > ) => unknown;
 			} = {}
 		) {
@@ -1452,7 +1455,7 @@ describe( 'Post actions', () => {
 						`/wp/v2/posts/${ postId }/revisions/${ revisionId }`
 					)
 				) {
-					return revision;
+					return { ...revision, meta: revisionMeta };
 				} else if (
 					method === 'GET' &&
 					path!.startsWith( '/wp/v2/types/post' )
@@ -1505,6 +1508,62 @@ describe( 'Post actions', () => {
 			expect(
 				registry.select( editorStore ).getEditedPostContent()
 			).toBe( 'autosaved content' );
+		} );
+
+		it( 'leaves the post alone when the server has to restore it', async () => {
+			const post = {
+				id: postId,
+				type: 'post',
+				title: 'Saved title',
+				content: 'saved content',
+				excerpt: '',
+				status: 'publish',
+			};
+			const { registry, savedData } = setUpRestore( post );
+			registry
+				.dispatch( editorStore )
+				.updateEditorSettings( { restoreRevisionsOnServer: true } );
+
+			// The revision has no link to restore it, as for a user who cannot edit the post.
+			await unlock( registry.dispatch( editorStore ) ).restoreRevision(
+				revisionId
+			);
+
+			expect( savedData ).toHaveLength( 0 );
+			expect(
+				registry.select( editorStore ).getEditedPostContent()
+			).toBe( 'saved content' );
+			expect( registry.select( noticesStore ).getNotices() ).toEqual( [
+				expect.objectContaining( {
+					content: 'The revision could not be restored.',
+				} ),
+			] );
+		} );
+
+		it( 'leaves out the fields that the user cannot edit', async () => {
+			const post = {
+				id: postId,
+				type: 'post',
+				title: 'Saved title',
+				content: 'saved content',
+				excerpt: '',
+				status: 'publish',
+				meta: { client: 'Saved', budget: 2 },
+				_links: { 'wp:action-edit-meta': [ { keys: [ 'client' ] } ] },
+			};
+			const { registry, savedData } = setUpRestore( post, {
+				revisionMeta: { client: 'Restored', budget: 1 },
+			} );
+
+			await unlock( registry.dispatch( editorStore ) ).restoreRevision(
+				revisionId
+			);
+
+			expect( savedData ).toHaveLength( 1 );
+			expect( savedData[ 0 ].meta ).toEqual( {
+				client: 'Restored',
+				budget: 2,
+			} );
 		} );
 
 		it( 'does not save first for a published post', async () => {
@@ -1958,6 +2017,43 @@ describe( 'Editor actions', () => {
 					.select( preferencesStore )
 					.get( 'core', 'distractionFree' )
 			).toBe( false );
+		} );
+
+		describe( 'with the fields view', () => {
+			const getMode = () =>
+				registry.select( editorStore ).getEditorMode();
+			const setUp = ( isDefault: boolean, postType = 'project' ) => {
+				const { dispatch } = registry;
+				dispatch( editorStore ).updateEditorSettings( {
+					fieldsView: { postType: 'project', form: {}, isDefault },
+				} );
+				dispatch( editorStore ).setEditedPost( postType, 1 );
+			};
+
+			it( 'should only open in it when the post type asks for it', () => {
+				setUp( false );
+				expect( getMode() ).toBe( 'visual' );
+				setUp( true );
+				expect( getMode() ).toBe( 'fields' );
+			} );
+
+			it( 'should keep the choice after the code editor', () => {
+				setUp( true );
+				registry.dispatch( editorStore ).switchEditorMode( 'visual' );
+				expect( getMode() ).toBe( 'visual' );
+				registry.dispatch( editorStore ).switchEditorMode( 'fields' );
+				registry.dispatch( editorStore ).switchEditorMode( 'text' );
+				expect( getMode() ).toBe( 'text' );
+				registry.dispatch( editorStore ).switchEditorMode( 'fields' );
+				expect( getMode() ).toBe( 'fields' );
+			} );
+
+			it( 'should not change the mode of other post types', () => {
+				setUp( true );
+				registry.dispatch( editorStore ).switchEditorMode( 'fields' );
+				setUp( true, 'wp_template' );
+				expect( getMode() ).toBe( 'visual' );
+			} );
 		} );
 	} );
 

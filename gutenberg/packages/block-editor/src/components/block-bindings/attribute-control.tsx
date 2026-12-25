@@ -88,11 +88,13 @@ export default function BlockBindingsAttributeControl( {
 								type,
 								key,
 								args,
+								alongside,
 							}: BlockBindingsField ) => ( {
 								label,
 								type,
 								key,
 								args,
+								alongside,
 							} )
 						);
 					if ( compatibleFieldsList.length ) {

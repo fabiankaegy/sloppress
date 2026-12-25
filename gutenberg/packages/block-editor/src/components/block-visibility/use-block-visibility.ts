@@ -13,12 +13,14 @@ export type ViewportBreakpoints = Partial<
 
 /**
  * Block visibility metadata: `false` hides the block on all viewports,
- * per-viewport `false` flags hide it on specific viewports.
+ * per-viewport `false` flags hide it on specific viewports, and `whenEmpty:
+ * false` hides it when all the fields it shows are empty.
  */
 export type BlockVisibility =
 	| boolean
 	| {
 			viewport?: Partial< Record< BlockVisibilityViewport, boolean > >;
+			whenEmpty?: boolean;
 	  };
 
 const { getViewportBreakpoints } = unlock< {

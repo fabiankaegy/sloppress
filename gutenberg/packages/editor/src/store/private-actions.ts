@@ -17,6 +17,7 @@ import {
 } from '../utils/device-type';
 import { unlock } from '../lock-unlock';
 import { BROWSER_BACKUP_NOTICE_ID, STORE_NAME } from './constants';
+import type { PostWithEditableMeta } from '../bindings/types';
 import type {
 	EditingView,
 	EditorThunkArgs,
@@ -968,6 +969,36 @@ function shouldSaveBeforeRestore(
 }
 
 /**
+ * Restores a revision like the classic screen does, which runs the hooks that
+ * plugins restore their own values with. Opens the editor again after that.
+ *
+ * @param path     The path of the revision in the REST API.
+ * @param registry The registry.
+ */
+async function restoreRevisionOnServer(
+	path: string,
+	registry: EditorThunkArgs[ 'registry' ]
+) {
+	try {
+		// The link is only valid for a while, so it is not from the store.
+		const { _links: links } = await apiFetch< {
+			_links: Record< string, { href: string }[] | undefined >;
+		} >( {
+			path: addQueryArgs( path, { context: 'edit', _fields: '_links' } ),
+		} );
+		window.location.assign( links[ 'wp:action-restore' ]![ 0 ].href );
+	} catch {
+		registry
+			.dispatch( noticesStore )
+			.createErrorNotice( __( 'The revision could not be restored.' ), {
+				type: 'snackbar',
+				explicitDismiss: true,
+				id: 'editor-revision-restore-failed',
+			} );
+	}
+}
+
+/**
  * Restore a revision by replacing the current content with the revision's content
  * and auto-saving.
  *
@@ -1027,7 +1058,17 @@ export const restoreRevision =
 			edits.excerpt = ( revision.excerpt as { raw?: string } ).raw;
 		}
 		if ( revision.meta !== undefined ) {
-			edits.meta = revision.meta;
+			// The server refuses the save when a field that the user cannot edit is different.
+			const editableMeta = (
+				select.getCurrentPostAttribute(
+					'_links'
+				) as PostWithEditableMeta[ '_links' ]
+			 )?.[ 'wp:action-edit-meta' ]?.[ 0 ]?.keys;
+			edits.meta = Object.fromEntries(
+				Object.entries( revision.meta ).filter(
+					( [ key ] ) => editableMeta?.includes( key ) ?? true
+				)
+			);
 		}
 
 		// A save that is already in progress would make the save below a
@@ -1086,6 +1127,14 @@ export const restoreRevision =
 		// Nothing has been changed yet, so it is safe to stop here.
 		if ( select.isSavingPost() ) {
 			createRestoreWhileSavingNotice( registry );
+			return;
+		}
+
+		if ( select.getEditorSettings().restoreRevisionsOnServer ) {
+			await restoreRevisionOnServer(
+				entityConfig!.getRevisionsUrl!( postId, revisionId ),
+				registry
+			);
 			return;
 		}
 

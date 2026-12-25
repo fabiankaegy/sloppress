@@ -239,7 +239,7 @@ describe( 'useMetaBoxInitialization', () => {
 		expect( setCollaborationSupported ).not.toHaveBeenCalled();
 	} );
 
-	it( 'disables visual revisions when metaboxes are present', () => {
+	it( 'restores revisions on the server when metaboxes are present', () => {
 		const mockStores = createMockStores( {
 			metaBoxes: [ { id: 'my-metabox', title: 'My Meta Box' } ],
 		} );
@@ -248,11 +248,11 @@ describe( 'useMetaBoxInitialization', () => {
 		renderHook( registry );
 
 		expect( updateEditorSettings ).toHaveBeenCalledWith( {
-			disableVisualRevisions: true,
+			restoreRevisionsOnServer: true,
 		} );
 	} );
 
-	it( 'does not disable visual revisions when there are no metaboxes', () => {
+	it( 'restores revisions in the editor when there are no metaboxes', () => {
 		const mockStores = createMockStores( { metaBoxes: [] } );
 		const registry = createRegistry( mockStores );
 

@@ -61,3 +61,13 @@ export default function getControlParts(
 			}
 		: {};
 }
+
+/**
+ * Requests what a control needs to show a value right away.
+ *
+ * @param config The configuration of the control.
+ * @param value  The value of the field.
+ */
+export async function prepareControl( config: ControlConfig, value: unknown ) {
+	await CONTROLS[ config.control ].prepare?.( config, value );
+}

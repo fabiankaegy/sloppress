@@ -2,23 +2,19 @@ import { BlockEditorProvider, LinkControl } from '@wordpress/block-editor';
 import { Button as WCButton, Dropdown } from '@wordpress/components';
 import { __experimentalFetchLinkSuggestions as fetchLinkSuggestions } from '@wordpress/core-data';
 import { __ } from '@wordpress/i18n';
-import { closeSmall, link as linkIcon } from '@wordpress/icons';
+import { closeSmall } from '@wordpress/icons';
 import { Field } from '@wordpress/ui';
 import { filterURLForDisplay } from '@wordpress/url';
+import { LinkButton, toLink, type Link } from './link-button';
 import type { ConfigOf, Control } from './types';
 import { Validated } from './validated';
 import styles from './style.module.css';
-
-type Link = { url?: string; title?: string; opensInNewTab?: boolean };
 
 const EDITOR_SETTINGS = {
 	__experimentalFetchLinkSuggestions: fetchLinkSuggestions,
 };
 const POPOVER_PROPS = { placement: 'bottom-start' as const };
 const NO_SETTINGS: [] = [];
-
-const toLink = ( value: string | Link | null | undefined ): Link =>
-	typeof value === 'string' ? { url: value } : ( value ?? {} );
 
 /**
  * A link to a page of the site or to any other address.
@@ -65,41 +61,11 @@ export const link: Control< ConfigOf< 'link' > > = {
 								className={ styles[ 'link-dropdown' ] }
 								popoverProps={ POPOVER_PROPS }
 								renderToggle={ ( { isOpen, onToggle } ) => (
-									<WCButton
-										__next40pxDefaultSize
-										className={ styles[ 'link-toggle' ] }
-										icon={ linkIcon }
+									<LinkButton
+										link={ { url, title } }
 										aria-expanded={ isOpen }
-										aria-haspopup="dialog"
 										onClick={ onToggle }
-									>
-										{ url ? (
-											<span
-												className={
-													styles[ 'link-text' ]
-												}
-											>
-												{ title && (
-													<span>{ title }</span>
-												) }
-												<span
-													className={
-														title
-															? styles[
-																	'link-url'
-																]
-															: undefined
-													}
-												>
-													{ filterURLForDisplay(
-														url
-													) }
-												</span>
-											</span>
-										) : (
-											__( 'Choose a link' )
-										) }
-									</WCButton>
+									/>
 								) }
 								renderContent={ ( { onClose } ) => (
 									<BlockEditorProvider
