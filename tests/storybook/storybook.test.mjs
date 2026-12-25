@@ -172,7 +172,7 @@ test( 'content that arrives while the editor starts is in the editor', async () 
 			},
 		} );
 	} );
-	await page.goto( page.url().replace( 'view:site', 'view:both' ) );
+	await page.goto( `${ storybook.url }/iframe.html?id=components-note--default&globals=view:both` );
 	await page.frameLocator( 'iframe[title="Editor"]' ).frameLocator( 'iframe[name="editor-canvas"]' ).getByText( 'Arrived early' ).waitFor();
 	await page.close();
 } );
