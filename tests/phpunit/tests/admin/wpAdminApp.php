@@ -1333,10 +1333,33 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		// One of its callbacks sends headers.
 		remove_all_actions( 'login_init' );
 		do_action( 'login_init' );
+		// Default login lands on the Dashboard (`wp-admin-app-more`).
 		$html = get_echo( 'wp_prefetch_admin_assets' );
-		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app#', $html );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app(?:\.min)?\.js#', $html );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app-more#', $html );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app-dataviews#', $html );
 		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/vendor/react-dom#', $html );
 		$this->assertMatchesRegularExpression( '#<link[^>]*/css/dist/admin-app/style#', $html );
+
+		// Redirect to Posts prefetches `wp-admin-app-posts`.
+		$_REQUEST['redirect_to'] = admin_url( 'edit.php' );
+		$html                    = get_echo( 'wp_prefetch_admin_assets' );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app-posts#', $html );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app-dataviews#', $html );
+		$this->assertDoesNotMatchRegularExpression( '#<link[^>]*/js/dist/admin-app-more#', $html );
+
+		// Redirect to Users prefetches `wp-admin-app-list`.
+		$_REQUEST['redirect_to'] = admin_url( 'users.php' );
+		$html                    = get_echo( 'wp_prefetch_admin_assets' );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app-list#', $html );
+		$this->assertDoesNotMatchRegularExpression( '#<link[^>]*/js/dist/admin-app-posts#', $html );
+
+		// Redirect to General Settings prefetches only the small shell.
+		$_REQUEST['redirect_to'] = admin_url( 'options-general.php' );
+		$html                    = get_echo( 'wp_prefetch_admin_assets' );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app(?:\.min)?\.js#', $html );
+		$this->assertDoesNotMatchRegularExpression( '#<link[^>]*/js/dist/admin-app-dataviews#', $html );
+		$this->assertDoesNotMatchRegularExpression( '#<link[^>]*/js/dist/admin-app-posts#', $html );
 
 		$_REQUEST['redirect_to'] = home_url( '/shop/' );
 		$html                    = get_echo( 'wp_prefetch_admin_assets' );

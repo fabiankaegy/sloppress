@@ -188,4 +188,56 @@ test.describe( 'Split bundles in the admin app', () => {
 		await expect( getApp( page ).locator( 'tbody tr' ).first() ).toBeVisible();
 		await expectSamePage();
 	} );
+
+	test( 'uses the Sunrise color scheme variables on buttons without ThemeProvider', async ( {
+		admin,
+		page,
+	} ) => {
+		const setScheme = async ( scheme ) => {
+			await admin.visitAdminPage( 'profile.php' );
+			await expect( heading( page, 'Profile' ) ).toBeVisible();
+			const bodyClass = `admin-color-${ scheme }`;
+			const hasClass = await page.evaluate(
+				( cls ) => document.body.classList.contains( cls ),
+				bodyClass
+			);
+			if ( hasClass ) {
+				return;
+			}
+			await getApp( page )
+				.locator( `label[for="admin_color_${ scheme }"]` )
+				.click();
+			await expect( page.locator( 'body' ) ).toHaveClass(
+				new RegExp( `\\b${ bodyClass }\\b` )
+			);
+		};
+
+		await setScheme( 'sunrise' );
+		try {
+			await admin.visitAdminPage( 'edit.php' );
+			await expect( heading( page, 'Posts' ) ).toBeVisible();
+
+			const colors = await page.evaluate( () => {
+				const app = document.getElementById( 'wp-admin-app' );
+				const primaryBtn = app?.querySelector(
+					'.components-button.is-primary'
+				);
+				return {
+					brandStrong: getComputedStyle( document.body )
+						.getPropertyValue(
+							'--wpds-color-background-interactive-brand-strong'
+						)
+						.trim(),
+					buttonBg: primaryBtn
+						? getComputedStyle( primaryBtn ).backgroundColor
+						: '',
+				};
+			} );
+
+			expect( colors.brandStrong ).toBe( '#ad631e' );
+			expect( colors.buttonBg ).toBe( 'rgb(173, 99, 30)' );
+		} finally {
+			await setScheme( 'fresh' );
+		}
+	} );
 } );

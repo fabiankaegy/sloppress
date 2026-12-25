@@ -2,7 +2,7 @@
 	"name": "@wordpress/admin-app-quick-edit",
 	"version": "1.0.0",
 	"private": true,
-	"description": "Quick Edit and DataForm controls bundle for the WordPress admin app.",
+	"description": "Quick Edit panel bundle for the WordPress admin app.",
 	"author": "The WordPress Contributors",
 	"license": "GPL-2.0-or-later",
 	"exports": {
@@ -14,11 +14,14 @@
 		"@wordpress/routes-admin-app": {
 			"global": "wp.adminApp",
 			"handle": "wp-admin-app"
+		},
+		"@wordpress/dataviews": {
+			"global": "wp.adminAppDataviews",
+			"handle": "wp-admin-app-dataviews"
 		}
 	},
 	"dependencies": {
 		"@wordpress/admin-post-list": "file:../../routes/admin-post-list",
-		"@wordpress/dataviews": "file:../dataviews",
 		"@wordpress/routes-admin-app": "file:../../routes/admin-app"
 	}
 }

@@ -573,34 +573,6 @@ function scriptGlobalPlugin( scriptGlobal, globalMember, exposeDefault ) {
 }
 
 /**
- * Replaces configured relative module paths during bundling with local shims.
- *
- * @param {Record<string, string>|undefined} aliases    Map of repo-relative target path to package-relative replacement path.
- * @param {string}                           packageDir Package directory.
- * @return {import('rolldown').Plugin|null} Rolldown plugin, or null when unused.
- */
-function scriptAliasPlugin( aliases, packageDir ) {
-	if ( ! aliases || Object.keys( aliases ).length === 0 ) {
-		return null;
-	}
-	const resolved = Object.entries( aliases ).map( ( [ from, to ] ) => [
-		path.resolve( ROOT_DIR, from ),
-		path.resolve( packageDir, to ),
-	] );
-	return {
-		name: 'wp-script-aliases',
-		resolveId( source, importer ) {
-			if ( ! importer || ! source.startsWith( '.' ) ) {
-				return null;
-			}
-			const candidate = path.resolve( path.dirname( importer ), source );
-			const match = resolved.find( ( [ from ] ) => candidate === from );
-			return match ? match[ 1 ] : null;
-		},
-	};
-}
-
-/**
  * Bundle a package for WordPress using Rolldown.
  *
  * @param {string} packageName Package name.
@@ -678,7 +650,6 @@ async function bundlePackage( packageName, options = {} ) {
 			: handleExternalRequest;
 
 		const baseBundlePlugins = [
-			scriptAliasPlugin( packageJson.wpScriptAliases, packageDir ),
 			momentTimezoneAliasPlugin(),
 			styleRuntimeAliasPlugin(),
 			shouldExposeGlobal &&
@@ -687,7 +658,7 @@ async function bundlePackage( packageName, options = {} ) {
 					camelCase( packageName ),
 					!! packageJson.wpScriptDefaultExport
 				),
-		].filter( Boolean );
+		];
 
 		builds.push(
 			buildWithConcurrency( {
