@@ -1,0 +1,8 @@
+/* What agents propose. The differences are the ones of the revisions. */
+
+.admin-app__proposal-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-lg);
+	margin: 0;
+}

@@ -1237,6 +1237,24 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `wpAbilityAccess.php` and `wpGetAbilityCallers.php` in `tests/phpunit/tests/abilities-api/`, `tests/phpunit/tests/admin/wpAdminAppAgents.php`, `agents-choices.jsdom.test.ts` in `gutenberg/routes/admin-screen/test/`, and `tests/e2e/specs/admin-app-agents.test.js`.
 
+### Proposals of agents
+
+**Intent:** Where agents may only propose changes to what visitors see, a change waits for a person. Nobody overwrites something without knowing it.
+
+- **A proposal is a revision with the status `pending`.** WordPress only lists revisions with the status `inherit`, so it is in no list, is not cleaned up, and the next save does not compare with it. There is no new table and no new post type. It goes away with its post.
+- **It holds the title, the content and the excerpt,** and what these were when it was made. Everything else can't be proposed, such as the address, and the answer to the agent says so. A new page or a draft gets the status `pending`, as always.
+- **The ability runs as always,** with all of its checks, also for blocks. `_wp_propose_with_ability()` takes what it would save, right before WordPress saves it, from the filter `wp_insert_post_empty_content`. So no ability needs code for this.
+- **A person decides** at Dashboard → Proposals, from a link or a notification. It needs the right to publish the post, and never works for an app or an AI.
+- **When the post changed in the meantime,** the screen says it and shows both differences. Publishing sends what the person has seen, so a change from the last second is refused. Fields that the proposal does not have stay as they are.
+- **One open proposal for each person and post,** because a second one would not have the changes of the first. Proposals of several people are separate, and each says when another one was published.
+- The menu only has the screen while something waits.
+
+**When syncing:** If upstream gets a way to propose changes to published posts, use it.
+
+**Files:** `src/wp-includes/proposals.php`, `src/wp-admin/includes/admin-app-proposals.php`, and `gutenberg/routes/admin-screen/proposals/`. The differences have the styles of the revisions.
+
+**Tests:** `tests/phpunit/tests/abilities-api/wpProposals.php` and `tests/e2e/specs/admin-app-proposals.test.js`.
+
 ### Menu of the admin
 
 **Intent:** The menu that people know, with a clear order, also with twenty plugins. The content is at the same place on every screen. Before, the order of the items was only what each plugin had chosen.

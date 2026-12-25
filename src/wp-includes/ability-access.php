@@ -772,6 +772,9 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 	);
 	if ( isset( $abilities[ $name ] ) ) {
 		$args['access'] = $abilities[ $name ];
+		if ( in_array( $name, array( 'core/content-create', 'core/content-update', 'core/content-blocks-update', 'core/content-blocks-undo' ), true ) ) {
+			$args['access']['review_callback'] = static fn( $input ) => _wp_propose_with_ability( $args['execute_callback'], $input );
+		}
 	}
 	return $args;
 }
