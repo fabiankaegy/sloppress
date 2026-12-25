@@ -170,6 +170,8 @@ function Site( { story, version, isInDocs, onReady } ) {
 function Editor( { story, version, onEdit, onReady } ) {
 	const frame = useRef( null );
 	const markup = useRef( null );
+	/** What the document in the frame started with. */
+	const loaded = useRef( null );
 	const [ src, setSrc ] = useState();
 	const { markup: content, globals } = story;
 	const handlers = useRef( {} );
@@ -197,9 +199,19 @@ function Editor( { story, version, onEdit, onReady } ) {
 			handlers.current.onReady?.( canvas );
 		}
 	};
+	/** The content can change after the frame asked for a new document, and before that is there. */
+	const handleLoad = () => {
+		if ( loaded.current !== markup.current ) {
+			frame.current.contentWindow.setStory?.( markup.current );
+		}
+		connect();
+	};
 	// Colors, languages and new code need a new document.
 	useEffect( () => {
-		post( 'add', story ).then( ( { id } ) => setSrc( `${ catalog.base }/@story/editor/${ id }?${ version }` ) );
+		post( 'add', story ).then( ( { id } ) => {
+			loaded.current = content;
+			setSrc( `${ catalog.base }/@story/editor/${ id }?${ version }` );
+		} );
 	}, [ JSON.stringify( globals ), version ] );
 	useEffect( () => {
 		if ( markup.current !== null && markup.current !== content ) {
@@ -208,7 +220,7 @@ function Editor( { story, version, onEdit, onReady } ) {
 		}
 		markup.current = content;
 	}, [ content ] );
-	return <div className="wordpress-frame">{ src && <iframe ref={ frame } src={ src } title="Editor" data-ready onLoad={ connect } /> }</div>;
+	return <div className="wordpress-frame">{ src && <iframe ref={ frame } src={ src } title="Editor" data-ready onLoad={ handleLoad } /> }</div>;
 }
 
 /**
