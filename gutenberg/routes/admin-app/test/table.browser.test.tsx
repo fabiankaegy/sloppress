@@ -92,7 +92,11 @@ const leave = () =>
 	} );
 
 describe( 'The actions of a row', () => {
-	beforeEach( () => page.viewport( 1000, 600 ) );
+	beforeEach( async () => {
+		await page.viewport( 1000, 600 );
+		// Another file can leave it where the row is going to be.
+		await leave();
+	} );
 	afterEach( leave );
 
 	it( 'show on top of it, and nothing moves', async () => {
