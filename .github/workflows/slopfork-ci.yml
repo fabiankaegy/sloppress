@@ -313,3 +313,16 @@ jobs:
           path: artifacts/gutenberg-e2e/test-results
           if-no-files-found: ignore
           retention-days: 3
+
+  # Its name says how much ran, because a green draft looks the same as a pull request that can be merged.
+  summary:
+    name: "${{ github.event.pull_request.draft && 'Draft: small set only' || 'Full set of tests' }}"
+    needs: [lint, gutenberg, build, core, storybook, gutenberg-e2e]
+    if: ${{ ! cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - if: contains( needs.*.result, 'failure' ) || contains( needs.*.result, 'cancelled' )
+        run: exit 1
+      - if: github.event.pull_request.draft
+        run: echo 'Only a small set of tests ran. Mark the pull request as ready to run all of them before the merge.' >> "$GITHUB_STEP_SUMMARY"
