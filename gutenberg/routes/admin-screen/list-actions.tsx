@@ -13,12 +13,12 @@ import {
 } from '@wordpress/icons';
 import {
 	canShowAgain,
-	clickRowAction,
 	inOrder,
 	type AdminScreenState,
 	type SendInit,
 	waitForScripts,
 } from '@wordpress/routes-admin-app';
+import { clickRowAction } from '@wordpress/routes-admin-app/row-action';
 import {
 	revertChange,
 	type ListChange,

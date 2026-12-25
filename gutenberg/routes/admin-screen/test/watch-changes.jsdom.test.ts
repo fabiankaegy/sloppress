@@ -126,6 +126,24 @@ describe( 'watchChanges', () => {
 		expect( getButton() ).toEqual( [ 'Save', 'false' ] );
 	} );
 
+	it( 'detects an editor change made before watchChanges attaches when given initial values', () => {
+		container.innerHTML = `
+			<form>
+				<div class="wp-editor-wrap html-active">
+					<textarea name="content">Always.</textarea>
+				</div>
+				<input type="submit" value="Save" data-admin-app-save aria-disabled="true">
+			</form>`;
+		const textarea = find< HTMLTextAreaElement >( '[name="content"]' );
+		const initialValues = new Map< Element, string >( [
+			[ textarea, textarea.value ],
+		] );
+		textarea.value = 'Never.';
+		stop = watchChanges( container, false, onChange, initialValues );
+		expect( getButton() ).toEqual( [ 'Save', 'false' ] );
+		expect( onChange ).toHaveBeenLastCalledWith( true );
+	} );
+
 	it( 'sees fields that a script adds', async () => {
 		start();
 		fireEvent.pointerDown( container );
