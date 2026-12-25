@@ -43,7 +43,7 @@ final class WP_Uses_Index {
 	 * @since 7.3.0
 	 * @var int
 	 */
-	private const VERSION = 2;
+	private const VERSION = 3;
 
 	/**
 	 * How many posts are counted at once.
@@ -311,6 +311,30 @@ final class WP_Uses_Index {
 				ORDER BY p.ID DESC ' . $wpdb->prepare( 'LIMIT %d, %d', $offset, $limit )
 			)
 		);
+	}
+
+	/**
+	 * Returns everything of some kinds that posts use.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string[] $kinds The kinds, such as `file`.
+	 * @return array<string, true> The keys, as array keys.
+	 */
+	public static function get_all_keys( array $kinds ): array {
+		global $wpdb;
+
+		$keys = array();
+		foreach ( $kinds as $kind ) {
+			$meta_keys = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT meta_key FROM $wpdb->postmeta WHERE meta_key LIKE %s", $wpdb->esc_like( self::PREFIX . "$kind:" ) . '%' ) );
+			foreach ( $meta_keys as $meta_key ) {
+				$keys[ substr( $meta_key, strlen( self::PREFIX ) ) ] = true;
+			}
+		}
+
+		return $keys;
 	}
 
 	/**

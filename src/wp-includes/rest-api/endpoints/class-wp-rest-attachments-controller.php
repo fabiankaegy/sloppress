@@ -3577,4 +3577,21 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 
 		return $this->prepare_item_for_response( $post, $response_request );
 	}
+
+	/**
+	 * Checks if a file can be in a list.
+	 *
+	 * Everyone who can upload can choose any file of the library, also those that they cannot
+	 * change, as with wp_ajax_query_attachments().
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post         $post    Post object.
+	 * @param WP_REST_Request $request Full details about the request for the list.
+	 * @return bool Whether the file can be in it.
+	 */
+	protected function check_list_permission( $post, $request ) {
+		return parent::check_list_permission( $post, $request ) ||
+			( 'inherit' === $post->post_status && wp_is_media_picker_request( $request ) && current_user_can( 'upload_files' ) );
+	}
 }

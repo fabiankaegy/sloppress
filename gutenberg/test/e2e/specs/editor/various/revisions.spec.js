@@ -604,6 +604,8 @@ test.describe( 'Post revisions with classic meta boxes', () => {
 		} );
 		const oldestRevisionId = revisions[ revisions.length - 1 ].id;
 
+		// Turns off the welcome guide, also when no other test ran before.
+		await admin.editPost( post.id );
 		await admin.visitAdminPage(
 			'post.php',
 			`post=${ post.id }&action=edit&revision=${ oldestRevisionId }`

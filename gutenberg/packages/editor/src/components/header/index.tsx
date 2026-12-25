@@ -3,12 +3,8 @@ import { useSelect } from '@wordpress/data';
 import { useMediaQuery, useViewportMatch } from '@wordpress/compose';
 import { store as preferencesStore } from '@wordpress/preferences';
 import type { ReactNode } from 'react';
-import { Icon as WCIcon } from '@wordpress/components';
 import { useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
-import { external } from '@wordpress/icons';
 import { PinnedItems } from '@wordpress/interface';
-import { VisuallyHidden } from '@wordpress/ui';
 import CollapsibleBlockToolbar from '../collapsible-block-toolbar';
 import type { PostPublishButtonProps } from '../post-publish-button/types';
 import DocumentField from '../document-field';
@@ -19,10 +15,10 @@ import PluginHeaderToggle from '../plugin-header-toggle';
 import PluginPublishAction, {
 	useIsPublishButtonReplaced,
 } from '../plugin-publish-action';
-import PostPreviewButton from '../post-preview-button';
 import PostPublishButtonOrToggle from '../post-publish-button/post-publish-button-or-toggle';
 import PostSavedState from '../post-saved-state';
 import PreviewDropdown from '../preview-dropdown';
+import SaveError from '../save-error';
 import ZoomOutToggle from '../zoom-out-toggle';
 import { store as editorStore } from '../../store';
 import { CollaboratorsPresence } from '../collaborators-presence/index';
@@ -47,6 +43,7 @@ function Header( {
 		isCanvasHidden,
 		isPublishSidebarOpened,
 		showIconLabels,
+		isDistractionFree,
 		hasFixedToolbar,
 		hasBlockSelection,
 		hasSectionRootClientId,
@@ -72,6 +69,7 @@ function Header( {
 			isCanvasHidden: getEditorMode() !== 'visual',
 			isPublishSidebarOpened: _isPublishSidebarOpened(),
 			showIconLabels: getPreference( 'core', 'showIconLabels' ),
+			isDistractionFree: getPreference( 'core', 'distractionFree' ),
 			hasFixedToolbar: getPreference( 'core', 'fixedToolbar' ),
 			hasBlockSelection: !! getBlockSelectionStart(),
 			hasSectionRootClientId: !! getSectionRootClientId(),
@@ -140,24 +138,13 @@ function Header( {
 						 */
 						<PostSavedState forceIsDirty={ forceIsDirty } />
 					) }
+					{ ! customSaveButton &&
+						! isPublishSidebarOpened &&
+						! isDistractionFree && <SaveError /> }
 
 					<PreviewDropdown
 						forceIsAutosaveable={ forceIsDirty }
 						disabled={ isStylesCanvasActive }
-					/>
-
-					<PostPreviewButton
-						className="editor-header__post-preview-button"
-						forceIsAutosaveable={ forceIsDirty }
-						textContent={
-							// It is only there on phones, where the document needs the space.
-							<>
-								<WCIcon icon={ external } />
-								<VisuallyHidden render={ <span /> }>
-									{ __( 'Preview (opens in a new tab)' ) }
-								</VisuallyHidden>
-							</>
-						}
 					/>
 
 					{ isWideViewport && canBeZoomedOut && (
@@ -181,7 +168,7 @@ function Header( {
 						/>
 					) }
 					{ customSaveButton }
-					<MoreMenu />
+					<MoreMenu forceIsDirty={ forceIsDirty } />
 				</>
 			}
 		/>

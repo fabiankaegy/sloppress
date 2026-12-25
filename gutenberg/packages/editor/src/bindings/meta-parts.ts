@@ -49,19 +49,13 @@ export const findMetaPart = (
 	);
 
 /**
- * Returns where the value of a part is stored: the path in the value of the
- * meta, and the detail that is only known from somewhere else.
+ * Whether a part only refers to what it shows, such as the ID of an image to
+ * its address. Nobody can edit that in the place where it shows.
  *
- * @param args          The arguments.
- * @param args.property
- * @param part          The part.
+ * @param field The part.
  */
-function parsePath( { property }: MetaArgs, part?: BlockBindingsSourceField ) {
-	const path = property?.split( '.' ) ?? [];
-	const detail =
-		part?.entity || part?.elements ? ( path.pop() as string ) : undefined;
-	return { path, detail };
-}
+export const isReference = ( field: BlockBindingsSourceField ) =>
+	!! ( field.entity || field.elements );
 
 function getDetail( record: EntityRecord, detail: string ) {
 	switch ( detail ) {
@@ -85,34 +79,36 @@ function getDetail( record: EntityRecord, detail: string ) {
 }
 
 /**
- * Selects what a part of a field shows, with changes that are not saved. The
- * server does the same in `_wp_get_meta_part()`.
+ * Selects what a part of a value shows. The server does the same in
+ * `_wp_get_meta_part()` and `_wp_get_item_part()`.
  *
- * @param select The select function.
- * @param meta   The meta of the post.
- * @param args   The arguments, with a `property`.
- * @param part   The part.
+ * @param select   The select function.
+ * @param value    The value, such as a group or the ID of an image.
+ * @param property Where the part is in the value.
+ * @param field    The part.
  * @return HTML, a list of it, or undefined when there is nothing to show.
  */
-export function selectMetaPart(
+export function selectPart(
 	select: BindingSelect,
-	meta: Meta | undefined,
-	args: MetaArgs,
-	part: BlockBindingsSourceField
+	value: unknown,
+	property: string | undefined,
+	field: BlockBindingsSourceField
 ): unknown {
-	const { path, detail } = parsePath( args, part );
-	const value = path.reduce< unknown >(
+	const path = property?.split( '.' ) ?? [];
+	// The last name is a detail that is only known from somewhere else.
+	const detail = isReference( field ) ? path.pop() : undefined;
+	const stored = path.reduce< unknown >(
 		( parent, name ) => ( parent as Meta | null | undefined )?.[ name ],
-		meta?.[ args.key ]
+		value
 	);
 	if ( ! detail ) {
-		return value ?? undefined;
+		return stored ?? undefined;
 	}
 
 	const { getEntityRecord } = select( coreDataStore );
 	const show = ( item: unknown ) => {
-		if ( part.elements ) {
-			const element = part.elements.find(
+		if ( field.elements ) {
+			const element = field.elements.find(
 				( option ) => String( option.value ) === String( item ?? '' )
 			);
 			return element && element.value !== ''
@@ -122,8 +118,8 @@ export function selectMetaPart(
 		const record =
 			item &&
 			getEntityRecord(
-				part.entity!.kind,
-				part.entity!.name,
+				field.entity!.kind,
+				field.entity!.name,
 				item as number,
 				{ context: 'view' }
 			);
@@ -131,24 +127,22 @@ export function selectMetaPart(
 			? getDetail( record as unknown as EntityRecord, detail )
 			: undefined;
 	};
-	return Array.isArray( value )
-		? value.map( show ).filter( ( item ) => item !== undefined )
-		: show( value );
+	return Array.isArray( stored )
+		? stored.map( show ).filter( ( item ) => item !== undefined )
+		: show( stored );
 }
 
 /**
- * Puts a new value into the meta of a post.
+ * Puts a new value into a copy of a group.
  *
- * @param meta          The meta.
- * @param args          The arguments that select the part.
- * @param args.key
- * @param args.property
- * @param value         The new value.
- * @return The changed value of the key.
+ * @param group    The group.
+ * @param property Where the value belongs. Without it, the new value replaces
+ *                 the group.
+ * @param value    The new value.
  */
-export function setMetaPart(
-	meta: Meta,
-	{ key, property }: MetaArgs,
+export function setPart(
+	group: unknown,
+	property: string | undefined,
 	value: unknown
 ): unknown {
 	const set = ( parent: unknown, path: string[] ): unknown =>
@@ -161,5 +155,62 @@ export function setMetaPart(
 					),
 				}
 			: value;
-	return set( meta[ key ], property?.split( '.' ) ?? [] );
+	return set( group, property?.split( '.' ) ?? [] );
+}
+
+/** A field in the menu that connects a block. */
+export type ListedField = {
+	label: string;
+	args: Record< string, unknown >;
+	type?: string;
+	alongside?: Record< string, BlockBindingsSourceField[ 'args' ] >;
+	items?: BlockBindingsSourceField[];
+};
+
+/**
+ * Returns the parts that a block can be connected to.
+ *
+ * @param parts All parts of a field.
+ */
+export const getListedParts = (
+	parts: BlockBindingsSourceField[]
+): ListedField[] =>
+	parts
+		.filter( ( { type } ) => type !== 'raw' )
+		.map( ( { label, args, type, items } ) => ( {
+			label,
+			args,
+			type: { id: 'number', list: 'array' }[ type as string ] ?? 'string',
+			...( items && { items } ),
+			...( args.property?.match( /(^|\.)url$/ ) && {
+				alongside: getImageParts( args, parts ),
+			} ),
+		} ) );
+
+/**
+ * Returns the parts of an image that a block gets together with its address.
+ *
+ * @param args          The arguments of the address.
+ * @param args.key
+ * @param args.property
+ * @param parts         All parts.
+ */
+function getImageParts(
+	{ key, property }: BlockBindingsSourceField[ 'args' ],
+	parts: BlockBindingsSourceField[]
+) {
+	const path = property.split( '.' ).slice( 0, -1 );
+	const find = ( name?: string ) => {
+		const other = [ ...path, name ].filter( Boolean ).join( '.' );
+		return parts.find(
+			( { args } ) =>
+				args.key === key && ( args.property ?? '' ) === other
+		)?.args;
+	};
+	return Object.fromEntries(
+		[
+			[ 'id', find() ],
+			[ 'alt', find( 'alt' ) ],
+		].filter( ( [ , args ] ) => args )
+	) as Record< string, BlockBindingsSourceField[ 'args' ] >;
 }

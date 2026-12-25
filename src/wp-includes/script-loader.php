@@ -294,7 +294,7 @@ function wp_default_packages_scripts( $scripts ) {
 				array_push( $dependencies, 'editor' );
 				break;
 			case 'wp-edit-post':
-				array_push( $dependencies, 'media-models', 'media-views', 'postbox', 'wp-dom-ready' );
+				array_push( $dependencies, 'postbox', 'wp-dom-ready' );
 				break;
 			case 'wp-preferences':
 				array_push( $dependencies, 'wp-preferences-persistence' );
@@ -865,7 +865,7 @@ function wp_default_scripts( $scripts ) {
 
 	$scripts->add( 'wp-lists', "/wp-includes/js/wp-lists$suffix.js", array( 'wp-ajax-response', 'jquery-color' ), false, 1 );
 
-	$scripts->add( 'site-icon', '/wp-admin/js/site-icon.js', array( 'jquery' ), false, 1 );
+	$scripts->add( 'site-icon', '/wp-admin/js/site-icon.js', array( 'jquery', 'wp-i18n' ), false, 1 );
 	$scripts->set_translations( 'site-icon' );
 	$scripts->add( 'site-logo', '/wp-admin/js/site-logo.js', array(), false, 1 );
 
@@ -1431,6 +1431,9 @@ function wp_default_scripts( $scripts ) {
 		$scripts->add( 'tags-suggest', "/wp-admin/js/tags-suggest$suffix.js", array( 'common', 'jquery-ui-autocomplete', 'wp-a11y', 'wp-i18n' ), false, 1 );
 		$scripts->set_translations( 'tags-suggest' );
 
+		$scripts->add( 'editor-first-frame', "/wp-admin/js/editor-first-frame$suffix.js", array(), false, 1 );
+		$scripts->add_inline_script( 'editor-first-frame', 'wpEditorFirstFrame.watch();' );
+
 		$scripts->add( 'post', "/wp-admin/js/post$suffix.js", array( 'suggest', 'wp-lists', 'postbox', 'tags-box', 'underscore', 'word-count', 'wp-a11y', 'wp-sanitize', 'clipboard' ), false, 1 );
 		$scripts->set_translations( 'post' );
 
@@ -1500,6 +1503,7 @@ function wp_default_scripts( $scripts ) {
 		$scripts->add( 'media', "/wp-admin/js/media$suffix.js", array( 'jquery', 'clipboard', 'wp-i18n', 'wp-a11y' ), false, 1 );
 		$scripts->set_translations( 'media' );
 
+		$scripts->add( 'media-frames', "/wp-admin/js/media-frames$suffix.js", array(), false, 1 );
 		$scripts->add( 'media-upload-pipeline', "/wp-admin/js/media-upload-pipeline$suffix.js", array( 'plupload', 'wp-upload-media', 'wp-media-utils', 'wp-api-fetch', 'wp-data', 'wp-element', 'wp-i18n' ), false, 1 );
 		$scripts->set_translations( 'media-upload-pipeline' );
 
@@ -1781,7 +1785,9 @@ function wp_default_styles( $styles ) {
 			'wp-patterns',
 			'wp-preferences',
 			'wp-media-utils',
+			'wp-notices',
 		),
+		'notices'              => array(),
 		'format-library'       => array(),
 		'list-reusable-blocks' => array( 'wp-components' ),
 		'media-utils'          => array( 'wp-components' ),
@@ -1820,6 +1826,9 @@ function wp_default_styles( $styles ) {
 		),
 	);
 
+	$package_assets_file = ABSPATH . WPINC . '/assets/script-loader-packages.php';
+	$package_assets      = is_readable( $package_assets_file ) ? include $package_assets_file : array();
+
 	foreach ( $package_styles as $package => $dependencies ) {
 		$handle = 'wp-' . $package;
 		$path   = "/wp-includes/css/dist/$package/style$suffix.css";
@@ -1838,6 +1847,9 @@ function wp_default_styles( $styles ) {
 
 		$styles->add( $handle, $path, $dependencies );
 		$styles->add_data( $handle, 'path', ABSPATH . $path );
+		if ( ! empty( $package_assets[ "$package.js" ]['styleHashes'] ) ) {
+			$styles->add_data( $handle, 'hash', implode( ' ', $package_assets[ "$package.js" ]['styleHashes'] ) );
+		}
 	}
 
 	// RTL CSS.
@@ -1902,6 +1914,7 @@ function wp_default_styles( $styles ) {
 		'wp-format-library',
 		'wp-list-reusable-blocks',
 		'wp-media-utils',
+		'wp-notices',
 		'wp-reusable-blocks',
 		'wp-patterns',
 		'wp-nux',

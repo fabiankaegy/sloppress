@@ -32,6 +32,26 @@ export function complementaryAreas(
 }
 
 /**
+ * Reducer for storing whether the complementary area of each scope is open on
+ * small viewports.
+ *
+ * @param state  Previous state.
+ * @param action Action object.
+ *
+ * @return Updated state
+ */
+export function smallViewportVisibility(
+	state: StoreState[ 'smallViewportVisibility' ] = {},
+	action: Action
+): StoreState[ 'smallViewportVisibility' ] {
+	if ( action.type === 'SET_SMALL_VIEWPORT_VISIBILITY' ) {
+		return { ...state, [ action.scope ]: action.isVisible };
+	}
+
+	return state;
+}
+
+/**
  * Reducer for storing the name of the open modal, or null if no modal is open.
  *
  * @param state  Previous state.
@@ -55,5 +75,6 @@ export function activeModal(
 
 export default combineReducers( {
 	complementaryAreas,
+	smallViewportVisibility,
 	activeModal,
 } );

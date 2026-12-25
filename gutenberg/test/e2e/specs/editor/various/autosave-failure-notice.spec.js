@@ -15,7 +15,7 @@ const UPDATING_FAILED_OFFLINE =
 	'Updating failed because you were offline. Please verify your connection and try again.';
 
 const SAVING_FAILED =
-	'Saving failed. Keep this page open and try saving again.';
+	'Saving failed. The server did not answer. Keep this page open, or your changes will be lost.';
 
 const withDetails = ( details ) => ( { content: AUTOSAVE_FAILED, details } );
 
@@ -245,9 +245,8 @@ test.describe( 'Autosave failure notice', () => {
 	test( 'session expired', async ( { autosaveFailure, context } ) => {
 		await context.clearCookies( { name: /^wordpress_/ } );
 		await autosaveFailure.autosave();
-		// TODO: Say the session expired and offer to log in again.
 		expect( await autosaveFailure.getNotices() ).toEqual( [
-			withDetails( 'Error code 403. Cookie check failed' ),
+			'Auto-save failed because you are logged out. Log in again in another tab.',
 		] );
 	} );
 
@@ -391,7 +390,7 @@ test.describe( 'Autosave failure notice', () => {
 			await autosaveFailure.autosave();
 
 			const notice = page
-				.getByRole( 'region', { name: 'Editor content' } )
+				.locator( '.editor-save-error__popover' )
 				.locator( '.notices-inline-notices__notice' );
 			await expect( notice ).toContainText(
 				new RegExp(
@@ -417,7 +416,7 @@ test.describe( 'Autosave failure notice', () => {
 			await autosaveFailure.fail( 'slow' );
 
 			const notice = page
-				.getByRole( 'region', { name: 'Editor content' } )
+				.locator( '.editor-save-error__popover' )
 				.locator( '.notices-inline-notices__notice' );
 			await expect( notice ).toContainText(
 				`${ AUTOSAVE_FAILED_NO_RESPONSE } Retrying…`

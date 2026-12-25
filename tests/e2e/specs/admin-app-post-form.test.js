@@ -53,7 +53,7 @@ if ( isset( $_GET['e2e_meta_box'] ) ) {
 const getForm = ( page ) => ( {
 	heading: page.getByRole( 'heading', { level: 1 } ),
 	title: page.getByRole( 'textbox', { name: 'Title' } ),
-	isbn: page.getByRole( 'textbox', { name: 'ISBN' } ),
+		isbn: page.getByRole( 'textbox', { name: 'ISBN (required)' } ),
 	pages: page.getByRole( 'spinbutton', { name: 'Pages' } ),
 	save: page.getByRole( 'button', { name: 'Save', exact: true } ),
 	saved: page.getByRole( 'button', { name: 'Saved', exact: true } ),

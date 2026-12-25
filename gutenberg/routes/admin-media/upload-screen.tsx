@@ -40,9 +40,6 @@ export function UploadScreen( {
 					),
 					link: null,
 				},
-				links: [
-					{ label: __( 'Go to the library' ), url: 'upload.php' },
-				],
 			} ),
 			[ screen ]
 		)

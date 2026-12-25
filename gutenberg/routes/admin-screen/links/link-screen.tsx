@@ -223,7 +223,7 @@ export function LinkScreen( { screen, tool }: ToolProps< LinkForm > ) {
 								{ ...getProps( 'notes', 'link_notes' ) }
 							/>
 							<SelectControl
-								className="admin-app__rating"
+								className="admin-app__link-rating"
 								label={ __( 'Rating' ) }
 								items={ ratings }
 								value={ ratings[ Number( values.rating ) ] }

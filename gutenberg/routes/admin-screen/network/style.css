@@ -19,14 +19,14 @@
 }
 
 /* The address of a new site, next to the one of the network. */
-.admin-app__section-fields span.code:has(> [name="blog[domain]"]) {
+.admin-app__section-fields span.code:has(> #site-address) {
 	display: flex;
 	gap: var(--wpds-dimension-gap-sm);
 	align-items: center;
+}
 
-	code {
-		flex: none;
-	}
+.admin-app__section-fields span.code > .no-break {
+	flex: none;
 }
 
 .admin-app__leaving-user {

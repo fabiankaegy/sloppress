@@ -9,6 +9,7 @@ import {
 	// eslint-disable-next-line @wordpress/use-recommended-components
 	Menu,
 } from '@wordpress/ui';
+import PhoneMenuGroup from '../document-field/phone-menu-group';
 import { EditingModeMenuGroup } from '../editing-mode-switcher';
 import CopyContentMenuItem from './copy-content-menu-item';
 import MoreMenuItem from './more-menu-item';
@@ -24,8 +25,10 @@ import { store as editorStore } from '../../store';
 
 export default function MoreMenu( {
 	isRevisionMode = false,
+	forceIsDirty,
 }: {
 	isRevisionMode?: boolean;
+	forceIsDirty?: boolean;
 } ) {
 	const { openModal } = useDispatch( interfaceStore );
 	const { set: setPreference } = useDispatch( preferencesStore );
@@ -78,6 +81,7 @@ export default function MoreMenu( {
 				positioner={ positioner }
 			>
 				<PluginPublishAction.MenuSlot />
+				<PhoneMenuGroup forceIsDirty={ forceIsDirty } />
 				<Menu.Group>
 					<Menu.GroupLabel>{ _x( 'View', 'noun' ) }</Menu.GroupLabel>
 					<MoreMenuSubmenu label={ __( 'Appearance' ) }>

@@ -431,6 +431,45 @@ class Tests_Uses extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A language pack has words such as "and", also when it does not have the sentence.
+	 *
+	 * @covers ::_wp_fill_sentence
+	 */
+	public function test_a_sentence_is_in_one_language() {
+		$this->create_template( 'wp_template', 'single', '' );
+		$pattern = $this->create( '', array( 'post_type' => 'wp_block' ) );
+		$block   = "<!-- wp:block {\"ref\":$pattern} /-->";
+		$this->create( $block );
+		$this->create( $block, array( 'post_type' => 'wp_navigation' ) );
+		$pack      = array(
+			'%1$s and %2$s'   => '%1$s und %2$s',
+			'Navigation Menu' => 'Navigationsmenü',
+			'All posts'       => 'Alle Beiträge',
+		);
+		$translate = static function ( $translation, $text ) use ( &$pack ) {
+			return $pack[ $text ] ?? $translation;
+		};
+		add_filter( 'determine_locale', static fn() => 'de_DE' );
+		add_filter( 'gettext', $translate, 10, 2 );
+		add_filter( 'gettext_with_context', $translate, 10, 2 );
+
+		$uses = wp_get_uses( 'wp_block', $pattern );
+		// The database decides on the order.
+		$this->assertContains( $uses['where'], array( '1 post and 1 Navigation Menu', '1 Navigation Menu and 1 post' ) );
+		$this->assertStringContainsString( '1 Navigation Menu', $uses['message'] );
+		$uses = wp_get_uses( 'wp_template', 'twentytwentyfive//single' );
+		$this->assertSame( 'Used by: All posts.', $uses['message'] );
+		$this->assertSame( 'Alle Beiträge', $uses['rule'], 'It is also shown without a sentence.' );
+
+		$pack += array(
+			'It disappears from %s.' => 'Es verschwindet aus %s.',
+			'Used by: %s.'           => 'Verwendet von: %s.',
+		);
+		$this->assertContains( wp_get_uses( 'wp_block', $pattern )['where'], array( '1 post und 1 Navigationsmenü', '1 Navigationsmenü und 1 post' ) );
+		$this->assertSame( 'Verwendet von: Alle Beiträge.', wp_get_uses( 'wp_template', 'twentytwentyfive//single' )['message'] );
+	}
+
+	/**
 	 * @dataProvider data_rules
 	 */
 	public function test_templates_that_nobody_has_to_choose( $slug, $rule ) {
@@ -720,5 +759,109 @@ class Tests_Uses extends WP_UnitTestCase {
 		$request->set_param( '_fields', 'id,used_by' );
 		$parts = array_column( rest_do_request( $request )->get_data(), 'used_by', 'id' );
 		$this->assertGreaterThan( 1, $parts['twentytwentyfive//header']['total'] );
+	}
+
+	/**
+	 * Someone deletes what this filter shows, so it must never have a file that wp_get_uses() has a sign for.
+	 */
+	public function test_the_library_finds_files_without_uses() {
+		$create  = fn( $name, $post = 0 ) => self::factory()->attachment->create_object( "2025/01/$name.jpg", $post );
+		$files   = array();
+		$gallery = $this->create( '[gallery]' );
+		foreach ( array( 'image', 'address', 'featured', 'trash', 'plugin', 'post-field', 'banner', 'term-field', 'user-field', 'logo', 'widget', 'template', 'user-setting', 'gallery-block', 'builder', 'none' ) as $name ) {
+			$files[ $name ] = $create( $name );
+		}
+		$files['gallery'] = $create( 'gallery', $gallery );
+		$files['parent']  = $create( 'parent', $this->create( '' ) );
+		foreach ( array( 'file-block', 'link' ) as $name ) {
+			$files[ $name ] = self::factory()->attachment->create_object( "2025/01/$name.pdf", 0 );
+		}
+
+		$image   = fn( $id ) => "<!-- wp:image {\"id\":$id} --><figure></figure><!-- /wp:image -->";
+		$this->create( $image( $files['image'] ) );
+		$uploads = wp_get_upload_dir()['baseurl'] . '/2025/01';
+		$this->create( '<!-- wp:gallery --><figure class="wp-block-gallery">' . $image( $files['gallery-block'] ) . '</figure><!-- /wp:gallery -->' );
+		$this->create( "<!-- wp:file {\"id\":{$files['file-block']},\"href\":\"$uploads/file-block.pdf\"} --><div class=\"wp-block-file\"></div><!-- /wp:file -->" );
+		$this->create( "<!-- wp:paragraph --><p><a href=\"$uploads/link.pdf\">The menu</a></p><!-- /wp:paragraph -->" );
+		$this->create( '<img src="' . wp_get_upload_dir()['baseurl'] . '/2025/01/address-300x200.jpg">' );
+		add_post_meta( $this->create( '' ), '_thumbnail_id', $files['featured'] );
+		wp_trash_post( $this->create( $image( $files['trash'] ) ) );
+		$this->create( '<!-- wp:shop/hero {"imageId":' . $files['plugin'] . '} /-->' );
+		add_post_meta( $this->create( '' ), 'hero_image', $files['post-field'] );
+		add_post_meta( $this->create( '' ), 'shop_banner', $files['banner'] );
+		// JSON with its slashes, and one of the smaller sizes.
+		add_post_meta( $this->create( '' ), '_layout', wp_slash( wp_json_encode( array( 'hero' => array( 'url' => "$uploads/builder-300x200.jpg" ) ) ) ) );
+		add_term_meta( self::factory()->category->create(), 'image', $files['term-field'] );
+		update_user_meta( 1, 'avatar', array( 'media_id' => $files['user-field'] ) );
+		update_user_meta( 1, 'wp_dashboard_quick_press_last_post_id', $files['user-setting'] );
+		set_theme_mod( 'custom_logo', $files['logo'] );
+		update_option( 'widget_media_image', array( 2 => array( 'attachment_id' => $files['widget'] ) ) );
+		wp_set_sidebars_widgets( array( 'wp_inactive_widgets' => array( 'media_image-2' ) ) );
+		$this->create_template( 'wp_template', 'landing', $image( $files['template'] ), 'other' );
+
+		$found = _wp_find_files_without_uses();
+		foreach ( $files as $name => $id ) {
+			$this->assertSame( 'none' === wp_get_uses( 'attachment', $id )['state'], in_array( $id, $found, true ), $name );
+		}
+		$this->assertSameSets( array( 'none', 'parent', 'user-setting' ), array_keys( array_intersect( $files, $found ) ) );
+
+		$get_library = static function () {
+			$_GET['uses']       = 'none';
+			$GLOBALS['pagenow'] = 'upload.php';
+			set_current_screen( 'upload' );
+			$vars   = apply_filters( 'request', array( 'post_type' => 'attachment' ) );
+			$filter = get_echo( 'do_action', array( 'restrict_manage_posts', 'attachment', 'bar' ) );
+			unset( $_GET['uses'] );
+			$GLOBALS['pagenow'] = 'index.php';
+			set_current_screen( 'front' );
+			return array( $vars['post__in'], str_contains( $filter, "selected='selected'>No uses found" ) );
+		};
+		$this->assertSame( array( $found, true ), $get_library() );
+
+		// While WordPress counts, it does not know any.
+		WP_Uses_Index::start_again();
+		$this->assertSame( array( array( 0 ), false ), $get_library() );
+	}
+
+	public function test_the_address_in_a_custom_field_is_a_sign() {
+		$file  = self::factory()->attachment->create_object( '2025/01/pier-scaled.jpg', 0 );
+		$other = self::factory()->attachment->create_object( '2025/01/pier-at-night.jpg', 0 );
+		$page  = $this->create( '' );
+		add_post_meta( $page, '_layout', wp_slash( wp_json_encode( array( 'url' => wp_get_upload_dir()['baseurl'] . '/2025/01/pier-1024x683.jpg' ) ) ) );
+
+		$uses = wp_get_uses( 'attachment', $file );
+
+		$this->assertSame( 'maybe', $uses['state'] );
+		$this->assertSame( $page, $uses['maybe'][0]['id'] );
+		$this->assertSame( 'The custom field "_layout" has the address of the file.', $uses['maybe'][0]['reason'] );
+		$this->assertSame( 'none', wp_get_uses( 'attachment', $other )['state'] );
+	}
+
+	public function test_a_file_in_the_php_of_the_theme_has_a_sign() {
+		$logo   = self::factory()->attachment->create_object( '2025/01/logo-in-code.png', 0 );
+		$number = self::factory()->attachment->create_object( '2025/01/number-in-code.png', 0 );
+		$other  = self::factory()->attachment->create_object( '2025/01/not-in-code.png', 0 );
+		$folder = get_temp_dir() . 'uses-files-theme';
+		wp_mkdir_p( "$folder/files" );
+		file_put_contents( "$folder/files/style.css", '/* Theme Name: Files */' );
+		file_put_contents( "$folder/files/index.php", "<?php\necho '<img src=\"/uploads/logo-in-code.png\">';\necho wp_get_attachment_image( $number, 'large' );" );
+		$folders = $GLOBALS['wp_theme_directories'];
+		register_theme_directory( $folder );
+		search_theme_directories( true );
+		switch_theme( 'files' );
+
+		$found  = _wp_find_files_without_uses();
+		$states = array();
+		foreach ( array( $logo, $number, $other ) as $id ) {
+			$states[] = wp_get_uses( 'attachment', $id )['state'];
+		}
+
+		$GLOBALS['wp_theme_directories'] = $folders;
+		search_theme_directories( true );
+		$this->rmdir( $folder );
+		$this->delete_folders( $folder );
+
+		$this->assertSame( array( 'maybe', 'maybe', 'none' ), $states );
+		$this->assertSame( array( $other ), array_values( array_intersect( array( $logo, $number, $other ), $found ) ) );
 	}
 }

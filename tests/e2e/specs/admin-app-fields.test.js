@@ -103,19 +103,18 @@ test.describe( 'Fields in the admin app', () => {
 			return dialog;
 		};
 		const dialog = await open();
-		const edit = ( name ) =>
-			dialog.getByRole( 'button', { name: `Edit ${ name }` } ).click();
-
 		// The server knows the names and the previews.
-		await expect( dialog.getByText( venue.title.raw ) ).toBeVisible();
+		await expect(
+			dialog.getByRole( 'combobox', { name: 'Venue' } )
+		).toHaveValue( venue.title.raw );
 		await expect( dialog.getByText( 'Quiet songs' ) ).toBeVisible();
 		await expect( dialog.getByText( 'Low Tide' ) ).toBeVisible();
 		await expect( dialog.locator( 'img[src*="test-image"]' ) ).toHaveCount(
 			2
 		);
 
-		await edit( 'Introduction' );
-		const intro = page.getByRole( 'textbox', { name: 'Introduction' } );
+		const intro = dialog.getByRole( 'textbox', { name: 'Introduction' } );
+		await intro.click();
 		// The real control is there, with the focus.
 		await expect( intro ).toHaveAttribute( 'contenteditable', 'true' );
 		await expect( intro ).toBeFocused();
@@ -127,39 +126,36 @@ test.describe( 'Fields in the admin app', () => {
 		sendPluginScript();
 		await pluginScript;
 		await page.keyboard.type( 'songs' );
-		await page.keyboard.press( 'Escape' );
 		await expect( dialog.getByText( 'Loud songs' ) ).toBeVisible();
 
-		await edit( 'Bands' );
-		await page.getByRole( 'button', { name: 'Low Tide' } ).click();
-		await page.getByRole( 'textbox', { name: 'Name' } ).fill( 'High Tide' );
-		await page.keyboard.press( 'Escape' );
+		await dialog.getByRole( 'button', { name: 'Low Tide' } ).click();
+		await dialog
+			.getByRole( 'textbox', { name: 'Name' } )
+			.fill( 'High Tide' );
 		await expect( dialog.getByText( 'High Tide' ) ).toBeVisible();
 
-		await edit( 'Poster' );
-		await page
-			.getByRole( 'button', { name: /^Remove/ } )
-			.first()
-			.click();
-		await page.keyboard.press( 'Escape' );
+		// The pointer is enough to get the real control.
+		const poster = dialog.locator( '.media-edit__expanded-item' ).first();
+		await poster.hover();
+		await poster.getByRole( 'button', { name: /^Remove/ } ).click();
 
 		// The control of the plugin.
-		await edit( 'Rating' );
-		await page.getByRole( 'slider', { name: 'Stars' } ).fill( '5' );
-		await page.keyboard.press( 'Escape' );
+		await dialog.getByRole( 'slider', { name: 'Stars' } ).fill( '5' );
 
 		await dialog.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( dialog ).toBeHidden();
 		await open();
 		await expect( dialog.getByText( 'Loud songs' ) ).toBeVisible();
 		await expect( dialog.getByText( 'High Tide' ) ).toBeVisible();
-		await expect( dialog.getByText( venue.title.raw ) ).toBeVisible();
+		await expect(
+			dialog.getByRole( 'combobox', { name: 'Venue' } )
+		).toHaveValue( venue.title.raw );
 		await expect( dialog.locator( 'img[src*="test-image"]' ) ).toHaveCount(
 			1
 		);
 		await expect(
-			dialog.getByText( '5', { exact: true } )
-		).toBeVisible();
+			dialog.getByRole( 'slider', { name: 'Stars' } )
+		).toHaveValue( '5' );
 		expect( errors ).toEqual( [] );
 	} );
 } );

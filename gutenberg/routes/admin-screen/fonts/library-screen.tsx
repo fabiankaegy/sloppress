@@ -82,8 +82,6 @@ export function LibraryScreen( { screen }: { screen: FontsData } ) {
 	const [ draft, setDraft ] = useState< Draft >( {} );
 	const [ openId, setOpenId ] = useState( screen.font );
 	const [ isOpen, setIsOpen ] = useState( !! screen.font );
-	const hasSources =
-		new Set( fonts.map( ( { source } ) => source ) ).size > 1;
 	const [ ownView, setView ] = useState< View >( {
 		type: 'list',
 		titleField: 'name',
@@ -96,11 +94,10 @@ export function LibraryScreen( { screen }: { screen: FontsData } ) {
 	const view = useMemo(
 		(): View => ( {
 			...ownView,
-			groupBy: hasSources
-				? { field: 'source', direction: 'desc', showLabel: false }
-				: undefined,
+			// Whether a font is from the theme decides whether someone can delete it.
+			groupBy: { field: 'source', direction: 'desc', showLabel: false },
 		} ),
-		[ ownView, hasSources ]
+		[ ownView ]
 	);
 
 	const open = fonts.find( ( { id } ) => id === openId ) ?? fonts[ 0 ];
@@ -129,11 +126,13 @@ export function LibraryScreen( { screen }: { screen: FontsData } ) {
 		replaceAddress( `${ screen.url }?font=${ encodeURIComponent( id ) }` );
 	};
 
+	const [ hasSaved, setHasSaved ] = useState( false );
 	const save = () =>
 		change( async () => {
 			await saveFonts( changes );
 			setDraft( {} );
-			return __( 'Fonts saved.' );
+			setHasSaved( true );
+			return { content: __( 'Fonts saved.' ), isVisible: true };
 		}, __( 'The fonts could not be saved.' ) );
 
 	const [ deleting, setDeleting ] = useState< Font | null >( null );
@@ -289,7 +288,9 @@ export function LibraryScreen( { screen }: { screen: FontsData } ) {
 									isBusy={ isDirty && isChanging }
 									onClick={ save }
 								>
-									{ __( 'Save' ) }
+									{ hasSaved && ! isDirty
+										? __( 'Saved' )
+										: __( 'Save' ) }
 								</WCButton>
 							</>
 						}

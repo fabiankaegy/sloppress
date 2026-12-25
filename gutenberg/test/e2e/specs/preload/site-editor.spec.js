@@ -49,6 +49,8 @@ test.describe( 'Preload', () => {
 		// To do: these should all be removed or preloaded.
 		expect( Array.from( new Set( requests ) ).sort() ).toEqual(
 			[
+				// The command palette, once for each session of the browser.
+				'GET /wp-admin/admin.php?action=wp-command-index',
 				'GET /wp/v2/posts?context=edit&offset=0&order=desc&orderby=date&per_page=10&ignore_sticky=false',
 				'GET /wp/v2/template-parts/emptytheme//header?context=edit',
 				'OPTIONS /wp/v2/settings',
@@ -81,8 +83,9 @@ test.describe( 'Preload', () => {
 		// To do: these should all be removed or preloaded.
 		expect( Array.from( new Set( requests ) ).sort() ).toEqual(
 			[
+				// The command palette, once for each session of the browser.
+				'GET /wp-admin/admin.php?action=wp-command-index',
 				`GET /wp/v2/comments?context=edit&post=${ pageId }&type=note&status=all&per_page=100`,
-				`GET /wp/v2/pages/${ pageId }/autosaves?context=edit`,
 				'GET /wp/v2/taxonomies?context=edit',
 				'GET /wp/v2/templates/lookup?slug=front-page',
 				'GET /wp/v2/templates?context=edit&per_page=100&post_type=page',

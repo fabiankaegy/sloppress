@@ -18,6 +18,8 @@ export interface MediaUploadModalWrapperProps {
 	onSelect: ( media: unknown ) => void;
 	onClose?: () => void;
 	title?: string;
+	gallery?: boolean;
+	featuredImageFlow?: boolean;
 	modalClass?: string;
 	render: ( args: { open: () => void } ) => React.ReactNode;
 }

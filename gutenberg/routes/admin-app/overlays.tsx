@@ -1,7 +1,7 @@
 /*
  * What opens above the frame. It is a script of its own, because the shell must stay small. See `useOverlays()`.
  */
-import { useRef } from '@wordpress/element';
+import { useRef, useState } from '@wordpress/element';
 import {
 	Dialog,
 	IconButton,
@@ -10,9 +10,16 @@ import {
 } from '@wordpress/ui';
 import type { ComponentProps, MouseEvent } from 'react';
 import { PanelContent, type Panel } from './panel-content';
+import type { ScreenData } from './screen';
 
 export { Divider } from './divider';
 export { IconButton };
+
+/** The buttons of the classic screen for its help and its options, and what they open. */
+const PANELS = {
+	'contextual-help-link': 'contextual-help-wrap',
+	'show-settings-link': 'screen-options-wrap',
+};
 
 export interface FrameMenuItem {
 	id: string;
@@ -122,5 +129,100 @@ export function PanelDialog( {
 				</Dialog.Content>
 			</Dialog.Popup>
 		</Dialog.Root>
+	);
+}
+
+/**
+ * The loaded Options menu and Help / Screen Options dialog of a screen.
+ *
+ * @param props
+ * @param props.button        The props of the trigger icon button.
+ * @param props.data          The screen data.
+ * @param props.actions       Secondary header actions.
+ * @param props.buttons       Header buttons shown in the menu on narrow viewports.
+ * @param props.isInitialOpen Whether someone clicked the button before overlays loaded.
+ * @param props.onSubmit      Submits the screen options form.
+ */
+export function ScreenMenuOverlay( {
+	button,
+	data,
+	actions,
+	buttons,
+	isInitialOpen,
+	onSubmit,
+}: {
+	button: ComponentProps< typeof IconButton >;
+	data: ScreenData;
+	actions: FrameMenuItem[];
+	buttons: FrameMenuItem[];
+	isInitialOpen: boolean;
+	onSubmit: ( form: HTMLFormElement ) => void;
+} ) {
+	const [ panel, setPanel ] = useState< Panel | null >( null );
+	const [ isPanelOpen, setIsPanelOpen ] = useState( false );
+
+	const getItems = () => {
+		const hiddenButton = document.querySelector(
+			'.admin-app__panel.is-main .admin-app__not-on-phone'
+		);
+		const showButtonsInMenu =
+			!! hiddenButton &&
+			getComputedStyle( hiddenButton ).display === 'none';
+		const items: FrameMenuItem[] = [
+			...( showButtonsInMenu ? buttons : [] ),
+			...actions,
+		].map( ( { id, label, disabled, href, onClick } ) => ( {
+			id,
+			label,
+			disabled,
+			href,
+			onClick,
+		} ) );
+		for ( const [ id, panelId ] of Object.entries( PANELS ) ) {
+			const label = document.getElementById( id )?.textContent;
+			if (
+				label &&
+				( id !== 'show-settings-link' || data.hasScreenSettings )
+			) {
+				items.push( {
+					id,
+					label,
+					onClick: () => {
+						setPanel( { id: panelId, label } );
+						setIsPanelOpen( true );
+					},
+				} );
+			}
+		}
+		if ( data.classicUrl ) {
+			items.push( {
+				id: 'classic',
+				label: data.classicLabel ?? '',
+				info: data.classicInfo ?? undefined,
+				href: data.classicUrl,
+			} );
+		}
+		return items;
+	};
+
+	return (
+		<>
+			<FrameMenu
+				button={ button }
+				getItems={ getItems }
+				isInitialOpen={ isInitialOpen }
+			/>
+			{ panel && (
+				<PanelDialog
+					panel={ panel }
+					isOpen={ isPanelOpen }
+					onClose={ () => setIsPanelOpen( false ) }
+					onSubmit={ ( form ) => {
+						setIsPanelOpen( false );
+						onSubmit( form );
+					} }
+				/>
+			) }
+		</>
 	);
 }

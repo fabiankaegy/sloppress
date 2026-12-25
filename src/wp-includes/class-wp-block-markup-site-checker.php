@@ -507,7 +507,7 @@ final class WP_Block_Markup_Site_Checker {
 		if ( ! $source ) {
 			return null;
 		}
-		return null === $source->get_fields() ? 'url' : _wp_parse_bit( $source, $attributes )['type'] ?? null;
+		return ! $source->has_fields() ? 'url' : _wp_parse_bit( $source, $attributes )['type'] ?? null;
 	}
 
 	/**

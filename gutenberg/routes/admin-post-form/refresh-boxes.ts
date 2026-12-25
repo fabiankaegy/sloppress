@@ -71,6 +71,39 @@ function getControls( roots: Element[] ): Controls {
 	return controls;
 }
 
+/**
+ * Returns what is in the boxes, as one text to compare. It finds what a script writes into a
+ * hidden input without an event, or into a box from somewhere else. Moving a box changes nothing.
+ *
+ * @param form The form.
+ */
+export function getBoxValues( form: HTMLFormElement ) {
+	const boxes: Record< string, string[] > = {};
+	form.querySelectorAll< Control >(
+		'[data-part] :is(input, select, textarea)[name]'
+	).forEach( ( control ) => {
+		if (
+			BUTTON_TYPES.includes( control.type ) ||
+			// WordPress renews its nonces there.
+			control.closest( '[data-part="hidden"]' ) ||
+			// An autosave cleans up the text of an editor.
+			control.matches( '.wp-editor-area' )
+		) {
+			return;
+		}
+		const box = control.closest( '.postbox' )?.id ?? '';
+		( boxes[ box ] ??= [] ).push(
+			JSON.stringify( [
+				control.name,
+				getValue( control ),
+				isCheckable( control ) && control.value,
+				control.disabled,
+			] )
+		);
+	} );
+	return JSON.stringify( Object.entries( boxes ).sort() );
+}
+
 const getBoxIds = ( roots: Element[] ) =>
 	roots
 		.flatMap( ( root ) =>

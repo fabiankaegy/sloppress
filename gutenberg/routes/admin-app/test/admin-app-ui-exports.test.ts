@@ -86,9 +86,11 @@ describe( 'admin-app-ui shared exports', () => {
 			join( gutenbergRoot, 'packages/admin-app-ui/src/index.ts' )
 		);
 		const imported = collectUiImports( [
+			join( gutenbergRoot, 'packages/core-fields/src/controls' ),
 			join( gutenbergRoot, 'packages/dataviews/src' ),
 			join( gutenbergRoot, 'routes/admin-app' ),
 			join( gutenbergRoot, 'routes/admin-media' ),
+			join( gutenbergRoot, 'routes/admin-post-form' ),
 			join( gutenbergRoot, 'routes/admin-post-list' ),
 			join( gutenbergRoot, 'routes/admin-screen' ),
 		] );

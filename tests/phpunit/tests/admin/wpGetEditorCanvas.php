@@ -180,6 +180,31 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 		$this->assertNull( $this->get_canvas() );
 	}
 
+	public function test_makes_no_canvas_when_the_editor_opens_with_the_fields() {
+		register_post_type(
+			'recipe',
+			array(
+				'public'       => true,
+				'show_in_rest' => true,
+				'supports'     => array(
+					'title',
+					'editor' => array( 'default-view' => 'fields' ),
+				),
+			)
+		);
+		$card = array(
+			'id'       => 'basics',
+			'layout'   => array( 'type' => 'card' ),
+			'children' => array( 'title' ),
+		);
+		add_filter( 'get_entity_view_config_posttype_recipe', static fn( $config ) => $config->merge( array( 'form' => array( 'fields' => array( $card ) ) ), 1 ) );
+
+		$this->assertNull( $this->get_canvas( post: array( 'post_type' => 'recipe' ) ) );
+
+		update_user_option( self::$editor_id, 'persisted_preferences', array( 'core' => array( 'fieldsViews' => array( 'recipe' => false ) ) ) );
+		$this->assertNotNull( $this->get_canvas( post: array( 'post_type' => 'recipe' ) ) );
+	}
+
 	public function test_makes_no_canvas_next_to_open_notes() {
 		$post = self::factory()->post->create_and_get( array( 'post_content' => '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->' ) );
 		$this->assertNotNull( wp_get_editor_canvas( $post ) );

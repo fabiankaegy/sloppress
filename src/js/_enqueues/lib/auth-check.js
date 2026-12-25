@@ -10,7 +10,8 @@
 ( function( $ ) {
 	var /** @type {JQuery} */ wrap,
 		/** @type {boolean|undefined} */ tempHidden,
-		/** @type {number|undefined} */ tempHiddenTimeout;
+		/** @type {number|undefined} */ tempHiddenTimeout,
+		/** @type {Element|null} */ lastFocus;
 
 	/**
 	 * Shows the authentication form popup.
@@ -23,6 +24,8 @@
 			form = $( '#wp-auth-check-form' ),
 			noframe = wrap.find( '.wp-auth-fallback-expired' ),
 			frame, loaded = false;
+
+		lastFocus = document.activeElement;
 
 		if ( form.length ) {
 			// Add unload confirmation to counter (frame-busting) JS redirects.
@@ -112,6 +115,15 @@
 			wrap.addClass( 'hidden' ).css( 'display', '' );
 			$( '#wp-auth-check-frame' ).remove();
 			$( 'body' ).removeClass( 'modal-open' );
+			// Otherwise it is lost together with the frame.
+			if ( wrap[0].contains( document.activeElement ) || document.activeElement === document.body ) {
+				// Such as a button in a row that is gone by now.
+				if ( lastFocus && lastFocus.isConnected ) {
+					$( lastFocus ).trigger( 'focus' );
+				} else {
+					$( '#wpbody-content' ).attr( 'tabindex', '-1' ).trigger( 'focus' );
+				}
+			}
 		});
 	}
 

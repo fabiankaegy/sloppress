@@ -99,6 +99,25 @@ test( 'a change to a file shows up on both sides', async () => {
 	const file = `${ theme }/blocks/note/index.js`;
 	const code = readFileSync( file, 'utf8' );
 	const { page, site, editor } = await open( 'note--default' );
+	// The site loads with the old HTML first. On a slow computer, that is only ready when the new one has taken its place.
+	// The new HTML can also be there before the old one has loaded. Then there is nothing to wait for.
+	await page.addInitScript( () => {
+		const { frameElement: frame, parent, requestAnimationFrame } = window;
+		if ( frame?.title === 'Site' ) {
+			window.requestAnimationFrame = parent.eval( `( frame, requestAnimationFrame ) => ( callback ) => {
+				if ( frame.contentDocument.body.textContent.includes( 'Just added' ) ) {
+					requestAnimationFrame( callback );
+					return;
+				}
+				const interval = setInterval( () => {
+					if ( ! frame.isConnected ) {
+						clearInterval( interval );
+						callback();
+					}
+				}, 10 );
+			}` )( frame, requestAnimationFrame.bind( window ) );
+		}
+	} );
 	try {
 		writeFileSync( file, code.replace( "=> isNew && h( 'button', { type: 'button' }, 'Clicked 0 times' )", "=> h( 'p', {}, 'Just added' )" ) );
 		await Promise.all( [ site, editor ].map( ( frame ) => frame.getByText( 'Just added' ).waitFor() ) );

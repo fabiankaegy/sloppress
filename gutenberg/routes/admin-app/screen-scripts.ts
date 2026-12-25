@@ -65,9 +65,12 @@ const HANDLED_ID = /^(utils-js-extra|wp-react-.*|wp-admin-app-.*)$/;
 const HANDLED_CODE =
 	/\b__wpReactFailed\b|'wp-admin-canonical'|^\/\/# sourceURL=wp_prefetch_admin_assets$/m;
 
-/** The files of WordPress that work with the markup of a screen. The others are libraries. */
+/**
+ * The files of WordPress that work with the markup of a screen. The others are libraries, or follow the
+ * screen on their own.
+ */
 const CONTENT_FILE =
-	/\/wp-admin\/js\/(?!common|svg-painter)|\/(plupload\/handlers|media-grid)(\.min)?\.js/;
+	/\/wp-admin\/js\/(?!common|svg-painter|admin-notifications)|\/(plupload\/handlers|media-grid)(\.min)?\.js/;
 
 /** The packages of WordPress, and what they need, and jQuery. The app adds its own script to that one. */
 const LIBRARY_FILE = /\/wp-includes\/js\/(dist\/|jquery\/jquery(\.min)?\.js)/;

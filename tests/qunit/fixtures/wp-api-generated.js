@@ -13017,6 +13017,16 @@ mockedApiResponse.Schema = {
                             "minLength": 1,
                             "maxLength": 500,
                             "required": true
+                        },
+                        "scope": {
+                            "description": "Whether to search the site, or the sites and users of the network.",
+                            "type": "string",
+                            "enum": [
+                                "site",
+                                "network"
+                            ],
+                            "default": "site",
+                            "required": false
                         }
                     }
                 }
@@ -13514,6 +13524,274 @@ mockedApiResponse.Schema = {
                     }
                 }
             ]
+        },
+        "/wp/v2/notices": {
+            "namespace": "wp/v2",
+            "methods": [
+                "GET"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": []
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp/v2/notices"
+                    }
+                ]
+            }
+        },
+        "/wp/v2/notices/(?P<id>[\\w.-]+/[\\w./-]+)": {
+            "namespace": "wp/v2",
+            "methods": [
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "POST",
+                        "PUT",
+                        "PATCH"
+                    ],
+                    "args": {
+                        "id": {
+                            "description": "A name with a prefix, such as \"my-plugin/key\".",
+                            "type": "string",
+                            "required": false
+                        },
+                        "status": {
+                            "default": "info",
+                            "description": "How important it is.",
+                            "type": "string",
+                            "enum": [
+                                "error",
+                                "warning",
+                                "info",
+                                "success"
+                            ],
+                            "required": false
+                        },
+                        "content": {
+                            "description": "What happened, as plain text.",
+                            "type": "string",
+                            "required": true
+                        },
+                        "details": {
+                            "description": "What it means, as plain text.",
+                            "type": "string",
+                            "required": false
+                        },
+                        "actions": {
+                            "description": "What the user can do.",
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "label": {
+                                        "type": "string",
+                                        "required": true
+                                    },
+                                    "url": {
+                                        "type": "string",
+                                        "required": true
+                                    }
+                                }
+                            },
+                            "required": false
+                        },
+                        "kind": {
+                            "description": "The kind of notification, when it waits for someone.",
+                            "type": "string",
+                            "required": false
+                        },
+                        "person": {
+                            "description": "The name of the person who waits.",
+                            "type": "string",
+                            "required": false
+                        },
+                        "line": {
+                            "description": "What helps to decide, in a few words.",
+                            "type": "string",
+                            "required": false
+                        },
+                        "isDismissible": {
+                            "description": "Whether the user can close it.",
+                            "type": "boolean",
+                            "required": false
+                        },
+                        "capability": {
+                            "description": "The capability that someone needs to see it.",
+                            "type": [
+                                "string",
+                                "array"
+                            ],
+                            "items": {
+                                "type": [
+                                    "string",
+                                    "integer"
+                                ]
+                            },
+                            "required": false
+                        },
+                        "personal": {
+                            "default": false,
+                            "description": "Whether only the current user sees it.",
+                            "type": "boolean",
+                            "required": false
+                        }
+                    }
+                },
+                {
+                    "methods": [
+                        "DELETE"
+                    ],
+                    "args": {
+                        "personal": {
+                            "type": "boolean",
+                            "default": false,
+                            "required": false
+                        }
+                    }
+                }
+            ]
+        },
+        "/wp/v2/notifications": {
+            "namespace": "wp/v2",
+            "methods": [
+                "GET"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": {
+                        "kinds": {
+                            "description": "Limit the result to these kinds.",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "default": [],
+                            "required": false
+                        },
+                        "per_page": {
+                            "description": "Maximum number of items to be returned in result set.",
+                            "type": "integer",
+                            "default": 20,
+                            "minimum": 1,
+                            "maximum": 50,
+                            "required": false
+                        },
+                        "before": {
+                            "description": "Limit the result to those up to this time, as a timestamp.",
+                            "type": "integer",
+                            "required": false
+                        },
+                        "exclude": {
+                            "description": "Ensure result set excludes specific IDs.",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "maxItems": 200,
+                            "required": false
+                        },
+                        "include": {
+                            "description": "Limit result set to specific IDs.",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "maxItems": 200,
+                            "required": false
+                        }
+                    }
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp/v2/notifications"
+                    }
+                ]
+            }
+        },
+        "/wp/v2/notifications/later": {
+            "namespace": "wp/v2",
+            "methods": [
+                "POST"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "POST"
+                    ],
+                    "args": {
+                        "id": {
+                            "description": "The ID of the notification. Without it, all of them come back.",
+                            "type": "string",
+                            "default": "",
+                            "maxLength": 200,
+                            "required": false
+                        },
+                        "isLater": {
+                            "description": "Whether it comes back tomorrow. Otherwise, it comes back now.",
+                            "type": "boolean",
+                            "default": true,
+                            "required": false
+                        }
+                    }
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp/v2/notifications/later"
+                    }
+                ]
+            }
+        },
+        "/wp/v2/notifications/done": {
+            "namespace": "wp/v2",
+            "methods": [
+                "POST"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "POST"
+                    ],
+                    "args": {
+                        "comment": {
+                            "description": "The comment that waits for the user.",
+                            "type": "integer",
+                            "required": true
+                        },
+                        "isDone": {
+                            "description": "Whether the user is done with it. Otherwise, it waits again.",
+                            "type": "boolean",
+                            "default": true,
+                            "required": false
+                        }
+                    }
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp/v2/notifications/done"
+                    }
+                ]
+            }
         },
         "/wp/v2/icon-collections": {
             "namespace": "wp/v2",

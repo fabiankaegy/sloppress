@@ -39,6 +39,7 @@ export default function PostSavedState( {
 		isNew,
 		isPublished,
 		isSaveable,
+		hasFailed,
 		isSaving,
 		isSavingLocked,
 		isSavingNonPostEntityChanges,
@@ -57,6 +58,7 @@ export default function PostSavedState( {
 				isDirty: forceIsDirty || store.isEditedPostDirty(),
 				isNew: store.isEditedPostNew(),
 				isPublished: store.isCurrentPostPublished(),
+				hasFailed: store.didPostSaveRequestFail(),
 				isSaving: store.isSavingPost(),
 				isSaveable: store.isEditedPostSaveable(),
 				isSavingLocked: store.isPostSavingLocked(),
@@ -82,7 +84,7 @@ export default function PostSavedState( {
 	useEffect( () => {
 		let timeoutId: ReturnType< typeof setTimeout > | undefined;
 
-		if ( wasSaving && ! isSaving ) {
+		if ( wasSaving && ! isSaving && ! hasFailed ) {
 			setForceSavedMessage( true );
 			timeoutId = setTimeout( () => {
 				setForceSavedMessage( false );

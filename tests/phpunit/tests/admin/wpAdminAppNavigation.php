@@ -169,6 +169,54 @@ class Tests_Admin_WpAdminAppNavigation extends WP_UnitTestCase {
 
 	/**
 	 * @covers ::wp_admin_app_save_menu
+	 * @dataProvider data_themes
+	 *
+	 * @param string $theme The theme.
+	 * @param string $hook  A hook that runs while the menu is saved.
+	 */
+	public function test_a_new_menu_is_created_once_when_a_hook_fails( $theme, $hook ) {
+		switch_theme( $theme );
+		$throw = static fn() => throw new Error( 'Broken.' );
+		$log   = ini_set( 'error_log', '/dev/null' );
+		$count = count( WP_Editable_Menu::get_all() );
+		$save  = static function ( $name ) {
+			remove_all_actions( 'shutdown' );
+			$result = wp_admin_app_save_menu(
+				'new',
+				'',
+				array(
+					'name'      => $name,
+					'items'     => array(),
+					'locations' => array(),
+				),
+				'draft'
+			);
+			do_action( 'shutdown' );
+			return $result;
+		};
+
+		add_action( $hook, $throw );
+		$this->assertWPError( $save( 'First try' ) );
+		remove_action( $hook, $throw );
+		$key = $save( 'Second try' );
+		ini_set( 'error_log', $log );
+
+		$this->assertCount( $count + 1, WP_Editable_Menu::get_all() );
+		$this->assertSame( 'Second try', WP_Editable_Menu::find( $key )->get_name() );
+
+		WP_Editable_Menu::find( $key )->delete();
+		$this->assertNotSame( $key, $save( 'After someone deleted it' ) );
+	}
+
+	public function data_themes() {
+		return array(
+			'blocks'  => array( 'block-theme', 'save_post_wp_navigation' ),
+			'classic' => array( 'default', 'wp_create_nav_menu' ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_save_menu
 	 */
 	public function test_an_error_in_a_hook_says_whether_the_menu_is_saved() {
 		$key   = $this->create_menu( '<!-- wp:navigation-link {"label":"One","url":"/one"} /-->' );

@@ -5,8 +5,8 @@ import {
 	AdminScreen,
 	postAjax,
 	useAdminScreen,
-	useOptimisticState,
 } from '@wordpress/routes-admin-app';
+import { useOptimisticState } from '@wordpress/routes-admin-app/optimistic-state';
 import { Empty } from '@wordpress/routes-admin-app/empty';
 import type { ComponentType } from 'react';
 import { ServerHtml } from '../server-html';
@@ -223,7 +223,7 @@ export function DashboardScreen( { screen }: { screen: DashboardData } ) {
 				) }
 				{ hasComponent ? (
 					<div
-						className="inside admin-app__widget"
+						className="inside admin-app__card-content"
 						hidden={ isConfigured }
 					>
 						{ renderWidget( id ) }

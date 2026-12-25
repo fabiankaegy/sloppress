@@ -15,9 +15,9 @@ import {
 	replaceAddress,
 	RequestError,
 	useAdminScreen,
-	useOptimisticState,
 } from '@wordpress/routes-admin-app';
 import { getItemCount, AdminList } from '@wordpress/routes-admin-app/list';
+import { useOptimisticState } from '@wordpress/routes-admin-app/optimistic-state';
 import type { ComponentProps } from 'react';
 import { ActionCommands } from '../../admin-post-list/action-commands';
 import { saveView } from '../../admin-post-list/functions';

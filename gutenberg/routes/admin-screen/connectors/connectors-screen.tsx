@@ -161,12 +161,19 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 				return undefined;
 			}
 			if ( value === '' ) {
-				/* translators: %s: Name of a service. */
-				return sprintf( __( 'Disconnected from %s.' ), name );
+				// The card and the panel say it.
+				return {
+					/* translators: %s: Name of a service. */
+					content: sprintf( __( 'Disconnected from %s.' ), name ),
+					isVisible: true,
+				};
 			}
 			open( null );
-			/* translators: %s: Name of a service. */
-			return sprintf( __( 'Connected to %s.' ), name );
+			return {
+				/* translators: %s: Name of a service. */
+				content: sprintf( __( 'Connected to %s.' ), name ),
+				isVisible: true,
+			};
 		} );
 
 	const current = connectors.find(

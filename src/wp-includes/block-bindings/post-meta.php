@@ -16,9 +16,10 @@
  * @param array    $source_args    Array containing source arguments used to look up the override value.
  *                                 Example: array( "key" => "foo" ).
  * @param WP_Block $block_instance The block instance.
+ * @param string   $attribute_name Optional. The attribute that gets the value. Default empty.
  * @return mixed The value computed for the source.
  */
-function _block_bindings_post_meta_get_value( array $source_args, $block_instance ) {
+function _block_bindings_post_meta_get_value( array $source_args, $block_instance, string $attribute_name = '' ) {
 	if ( empty( $source_args['key'] ) ) {
 		return null;
 	}
@@ -54,7 +55,9 @@ function _block_bindings_post_meta_get_value( array $source_args, $block_instanc
 		return _wp_get_meta_part( $value, _wp_get_shown_meta_field( $source_args['key'], $args ), $source_args['property'] ) ?? '';
 	}
 
-	return get_post_meta( $post_id, $source_args['key'], true );
+	// A list can be in several rows.
+	$is_list = empty( $meta_keys[ $source_args['key'] ]['single'] ) && 'array' === ( $block_instance->block_type->attributes[ $attribute_name ]['type'] ?? '' );
+	return get_post_meta( $post_id, $source_args['key'], ! $is_list );
 }
 
 /**

@@ -65,29 +65,14 @@ test.describe( 'Page List', () => {
 						name: 'Set featured image',
 					} );
 					await placeholder.click();
-					const mediaLibrary = page.getByRole( 'dialog' );
-					const TEST_IMAGE_FILE_PATH =
-						'./assets/10x10_e2e_test_image_z9T8jK.png';
-
-					// The media modal opens on the "Media Library" tab once
-					// the library has items (e.g. after a previous upload),
-					// so make sure the upload tab is the active one.
+					const mediaLibrary = page.getByRole( 'dialog', {
+						name: 'Featured image',
+					} );
 					await mediaLibrary
-						.getByRole( 'tab', { name: 'Upload files' } )
-						.click();
-
-					const selectFiles =
-						mediaLibrary.getByText( 'Select files' );
-					const fileChooserPromise =
-						page.waitForEvent( 'filechooser' );
-					await selectFiles.click();
-					const fileChooser = await fileChooserPromise;
-					await fileChooser.setFiles( TEST_IMAGE_FILE_PATH );
-					await mediaLibrary
-						.locator( '.media-frame-toolbar' )
-						.waitFor( {
-							state: 'hidden',
-						} );
+						.getByTestId( 'form-file-upload-input' )
+						.setInputFiles(
+							'./assets/10x10_e2e_test_image_z9T8jK.png'
+						);
 
 					await mediaLibrary
 						.getByRole( 'button', {

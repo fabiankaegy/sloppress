@@ -222,7 +222,8 @@ export default function ViewPickerActivity< Item >( {
 	className,
 	empty,
 }: ViewPickerActivityProps< Item > ) {
-	const { itemListLabel, paginationInfo } = useContext( DataViewsContext );
+	const { itemListLabel, paginationInfo, onConfirmItem } =
+		useContext( DataViewsContext );
 	const isMultiselect = useIsMultiselectPicker( actions );
 
 	const titleField = fields.find(
@@ -261,6 +262,7 @@ export default function ViewPickerActivity< Item >( {
 		onChangeSelection,
 		selectionMode: isMultiselect ? 'multi' : 'single-clearable',
 		shouldSelectOnClick: true,
+		onConfirm: onConfirmItem,
 	} );
 
 	const renderItem = ( item: Item ) => (

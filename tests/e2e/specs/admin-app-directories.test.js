@@ -478,7 +478,7 @@ test.describe(
 				.getByRole( 'link', { name: 'Go to Themes page' } )
 				.click();
 			await page
-				.getByRole( 'link', { name: 'Add Theme', exact: true } )
+				.getByRole( 'link', { name: 'Add theme', exact: true } )
 				.first()
 				.click();
 			await upload( 'tests/e2e/assets/e2e-test-theme-2.0.zip' );

@@ -195,6 +195,18 @@ export const SevenBoats = {
 	await page.close();
 } );
 
+test( 'a change shows up after one that changes nothing on the site', async () => {
+	const page = await storybook.openStorybook( 'bay-blocks-components-rendered--default' );
+	const site = page.frameLocator( '#storybook-preview-iframe' ).frameLocator( 'iframe[title="Site"][data-ready]' );
+	await site.locator( 'body' ).waitFor();
+	await page.getByRole( 'button', { name: /Where to show the component/ } ).click();
+	await page.getByRole( 'option', { name: 'Site and editor' } ).click();
+	await page.frameLocator( '#storybook-preview-iframe' ).getByRole( 'heading', { name: /^Editor/ } ).waitFor();
+	await page.locator( '#control-count' ).fill( '7' );
+	await site.getByText( 'Boats: 7' ).waitFor();
+	await page.close();
+} );
+
 test( 'the toolbar chooses dark mode and the language', async () => {
 	const getBackground = ( frame ) => frame.locator( 'body' ).evaluate( ( body ) => getComputedStyle( body ).backgroundColor );
 	const { page, site, editor } = await storybook.open( 'bay-patterns-visit--default', ';scheme:dark;locale:de_DE' );

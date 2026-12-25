@@ -161,6 +161,9 @@ class WP_Styles extends WP_Dependencies {
 			$processor = new WP_HTML_Tag_Processor( '<style></style>' );
 			$processor->next_tag();
 			$processor->set_attribute( 'id', "{$handle}-inline-css" );
+			if ( ! $src && ! empty( $obj->extra['hash'] ) ) {
+				$processor->set_attribute( 'data-wp-hash', $obj->extra['hash'] );
+			}
 			$processor->set_modifiable_text( "\n{$inline_style}\n" );
 			$inline_style_tag = "{$processor->get_updated_html()}\n";
 		} else {
@@ -186,11 +189,17 @@ class WP_Styles extends WP_Dependencies {
 		$rel   = isset( $obj->extra['alt'] ) && $obj->extra['alt'] ? 'alternate stylesheet' : 'stylesheet';
 		$title = $obj->extra['title'] ?? '';
 
+		$attributes = $title ? sprintf( " title='%s'", esc_attr( $title ) ) : '';
+		// The styles of components in the file, for `@wordpress/style-runtime`.
+		if ( ! empty( $obj->extra['hash'] ) ) {
+			$attributes .= sprintf( " data-wp-hash='%s'", esc_attr( $obj->extra['hash'] ) );
+		}
+
 		$tag = sprintf(
 			"<link rel='%s' id='%s-css'%s href='%s' media='%s' />\n",
 			$rel,
 			esc_attr( $handle ),
-			$title ? sprintf( " title='%s'", esc_attr( $title ) ) : '',
+			$attributes,
 			$href,
 			esc_attr( $media )
 		);
@@ -217,7 +226,7 @@ class WP_Styles extends WP_Dependencies {
 				"<link rel='%s' id='%s-rtl-css'%s href='%s' media='%s' />\n",
 				$rel,
 				esc_attr( $handle ),
-				$title ? sprintf( " title='%s'", esc_attr( $title ) ) : '',
+				$attributes,
 				$rtl_href,
 				esc_attr( $media )
 			);

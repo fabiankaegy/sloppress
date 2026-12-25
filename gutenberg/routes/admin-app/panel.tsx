@@ -6,6 +6,7 @@ import { Text } from '@wordpress/ui';
 import type { ComponentProps, ReactNode } from 'react';
 import { AdminPage } from './admin-page';
 import { FrameIconButton } from './icon-button';
+import { useMovementClass } from './panel-movement';
 
 /**
  * How wide a panel is next to another one: the rest of the room, a list with a preview, a
@@ -75,6 +76,7 @@ export function AdminPanel( {
 	const ref = useRef< HTMLDivElement >( null );
 	const mergedRef = useMergeRefs( [ ref, panelProps?.ref ] );
 	const openerRef = useRef< Element >( null );
+	const movement = useMovementClass( isOpen );
 
 	// The focus only moves when what had it is not there anymore.
 	const lastRef = useRef( { isOpen, isEmpty } );
@@ -133,7 +135,7 @@ export function AdminPanel( {
 				.join( ' ' ) }
 		>
 			<AdminPage
-				className="admin-app__page"
+				className={ `admin-app__page ${ movement }`.trim() }
 				ariaLabel={ title }
 				breadcrumbs={
 					<>

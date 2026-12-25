@@ -370,6 +370,8 @@ test.describe( 'Pattern library', () => {
 			.click();
 		const content = page.getByRole( 'region', { name: 'Text' } );
 		await content.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
+		// Cards move while the list gets shorter, so a click could miss it.
+		await expect( content.getByRole( 'gridcell' ) ).toHaveCount( 1 );
 		await content.getByRole( 'button', { name: text } ).first().click();
 
 		const modal = page.getByRole( 'dialog', { name: 'Preview' } );

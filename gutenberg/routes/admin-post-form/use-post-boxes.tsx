@@ -1,5 +1,6 @@
 import {
 	flushSync,
+	useCallback,
 	useEffect,
 	useLayoutEffect,
 	useRef,
@@ -20,7 +21,7 @@ import { ServerHtml } from '../admin-screen/server-html';
 import { ClassicValues, getClassicTitle } from './classic-values';
 import { BOXES_CLASS } from './content-control';
 import { withPluginMessage } from './plugin-message';
-import { followBoxes, normalize } from './refresh-boxes';
+import { followBoxes, getBoxValues, normalize } from './refresh-boxes';
 import { followProblems, getNoticeText } from './show-problem';
 import type { PostBoxes, SavedBoxes, SavedPost, Values } from './types';
 
@@ -69,6 +70,21 @@ interface TinyMceEditor {
 
 /** What says that someone works in an editor, whose frame keeps the events of the page to itself. */
 const EDITOR_EVENTS = 'dirty change undo redo';
+
+/**
+ * Checks whether an element only moves or closes a box. Plugins can have controls in the heading.
+ *
+ * @param element The element.
+ */
+const isBoxHandle = ( element: Element ) =>
+	!! element.closest(
+		'.handlediv, .handle-order-higher, .handle-order-lower'
+	) ||
+	( !! element.closest( '.postbox-header' ) &&
+		! element.closest( 'a, button, input, label, select, textarea' ) );
+
+/** The buttons that save. */
+const SAVE_BUTTONS = '#publish, #save-post';
 
 /** Keys that only move the focus. */
 const MOVING_KEYS = [ 'Tab', 'Shift', 'Escape' ];
@@ -265,6 +281,14 @@ export function usePostBoxes(
 ) {
 	const isChangedRef = useRef( false );
 	const [ isUsed, setIsUsed ] = useState( false );
+	const isUsedRef = useRef( false );
+	const setUsed = useCallback( ( value: boolean ) => {
+		isUsedRef.current = value;
+		setIsUsed( value );
+	}, [] );
+	/** What was in the boxes when someone started to work, or after the last save. */
+	const valuesRef = useRef< string >( undefined );
+	const isOwnClickRef = useRef( false );
 	const isLeavingRef = useRef( false );
 	const isSavedRef = useRef( false );
 	// Whether a plugin has stopped a save, to check something first. Many do that once for each page.
@@ -284,6 +308,7 @@ export function usePostBoxes(
 		if ( ! hasBoxes || ! form ) {
 			return;
 		}
+		let isOpen = true;
 		const onChange = ( event: Event ) => {
 			// Scripts change inputs too, for example when they start.
 			if (
@@ -291,7 +316,7 @@ export function usePostBoxes(
 				( event.target as Element ).closest( `.${ BOXES_CLASS }` )
 			) {
 				isChangedRef.current = true;
-				setIsUsed( true );
+				setUsed( true );
 			}
 		};
 		// Nobody knows what a click in a box does. Its script can keep the change to itself.
@@ -300,18 +325,56 @@ export function usePostBoxes(
 			if (
 				event.isTrusted &&
 				target.closest( `.${ BOXES_CLASS }` ) &&
-				// It only moves or closes the box.
-				! target.closest( '.postbox-header' ) &&
+				! isBoxHandle( target ) &&
 				! (
 					event instanceof KeyboardEvent &&
 					MOVING_KEYS.includes( event.key )
 				)
 			) {
-				setIsUsed( true );
+				setUsed( true );
 			}
 		};
-		const useEvents = [ 'pointerdown', 'keydown', 'drop' ];
-		const onEditorUse = () => setIsUsed( true );
+		// Assistive technology can click without a pointer.
+		const useEvents = [ 'pointerdown', 'click', 'keydown', 'drop' ];
+		// What scripts write into the boxes when they start is not a change.
+		let hasScripts = false;
+		const compare = () => {
+			const values = getBoxValues( form );
+			valuesRef.current ??= values;
+			if ( values !== valuesRef.current ) {
+				setUsed( true );
+			}
+		};
+		// Scripts can also write into a box from somewhere else on the page, and later than the click.
+		const onPageUse = ( event: Event ) => {
+			const button = ( event.target as Element ).closest?.(
+				SAVE_BUTTONS
+			);
+			if (
+				button &&
+				event.type === 'click' &&
+				! event.isTrusted &&
+				! isOwnClickRef.current
+			) {
+				// A script of a plugin saves, and knows why.
+				flushSync( () => setUsed( true ) );
+			} else if ( ! hasScripts || isUsedRef.current ) {
+			} else if ( button ) {
+				flushSync( compare );
+			} else if ( event.type !== 'pointerover' ) {
+				valuesRef.current ??= getBoxValues( form );
+				setTimeout( () => isOpen && compare() );
+			}
+		};
+		const pageEvents = [
+			'pointerdown',
+			'pointerover',
+			'focusin',
+			'keydown',
+			'click',
+			'change',
+		];
+		const onEditorUse = () => setUsed( true );
 		const onAddEditor = ( { editor }: { editor: TinyMceEditor } ) =>
 			editor.on( EDITOR_EVENTS, onEditorUse );
 		const problems = followProblems( form );
@@ -341,11 +404,14 @@ export function usePostBoxes(
 		useEvents.forEach( ( name ) =>
 			form.addEventListener( name, onUse, true )
 		);
+		pageEvents.forEach( ( name ) =>
+			window.addEventListener( name, onPageUse, true )
+		);
 		window.addEventListener( 'submit', onBeforeSubmit, true );
 		window.addEventListener( 'submit', onSubmitEvent );
-		let isOpen = true;
 		void waitForScripts().then( () => {
 			if ( isOpen ) {
+				hasScripts = true;
 				window.removeEventListener( 'submit', onSubmitEvent );
 				window.addEventListener( 'submit', onSubmitEvent );
 				getTinyMce()?.editors?.forEach( ( editor ) =>
@@ -372,10 +438,13 @@ export function usePostBoxes(
 			getTinyMce()?.editors?.forEach( ( editor ) =>
 				editor.off( EDITOR_EVENTS, onEditorUse )
 			);
+			pageEvents.forEach( ( name ) =>
+				window.removeEventListener( name, onPageUse, true )
+			);
 			window.removeEventListener( 'submit', onBeforeSubmit, true );
 			window.removeEventListener( 'submit', onSubmitEvent );
 		};
-	}, [ formRef, hasBoxes, submit ] );
+	}, [ formRef, hasBoxes, setUsed, submit ] );
 
 	useLayoutEffect( () => {
 		const saved = window.sessionStorage.getItem( AFTER_RELOAD_KEY );
@@ -466,6 +535,16 @@ export function usePostBoxes(
 			boxes.hasOwnButtons &&
 			new window.FormData( formRef.current! ).get( 'wp-preview' ) ===
 				'dopreview',
+		/**
+		 * Clicks a button that saves, for the save shortcut. It does nothing when there is nothing to save.
+		 *
+		 * @param id The ID of the button.
+		 */
+		clickSave( id: string ) {
+			isOwnClickRef.current = true;
+			document.getElementById( id )?.click();
+			isOwnClickRef.current = false;
+		},
 		/** Clicks the button of a plugin that saves, for the save shortcut. */
 		clickOwnButton() {
 			const buttons = Array.from(
@@ -567,10 +646,10 @@ export function usePostBoxes(
 			};
 			isChangedRef.current = false;
 			isSavedRef.current = false;
-			setIsUsed( false );
+			setUsed( false );
 			const keep = () => {
 				isChangedRef.current = true;
-				setIsUsed( true );
+				setUsed( true );
 				openForm();
 			};
 			const leave = (
@@ -653,6 +732,8 @@ export function usePostBoxes(
 					if ( editor && content !== undefined ) {
 						editor.startContent = content;
 					}
+					// What someone changed during the save has told the form already.
+					valuesRef.current = undefined;
 					// They stop when the form is sent.
 					wp?.autosave?.local.resume?.();
 					wp?.autosave?.server.resume?.();

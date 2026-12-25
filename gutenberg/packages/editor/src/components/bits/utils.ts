@@ -3,10 +3,12 @@ import {
 	getBlockBindingsSources,
 } from '@wordpress/blocks';
 import type {
+	BlockBindingsSource,
 	BlockBindingsSourceField,
 	BlockBindingsSourceFieldSetting,
 } from '@wordpress/blocks';
 import type { RichTextFormat } from '@wordpress/rich-text';
+import type { ItemContext } from '../../bindings/item';
 
 export const BIT_FORMAT_NAME = 'core/bit';
 
@@ -99,17 +101,38 @@ function parseSetting(
 }
 
 /**
+ * Returns the values that a source has in a place.
+ *
+ * @param source  The source.
+ * @param context The context of the block that holds the text.
+ */
+function getFields(
+	source: Omit< BlockBindingsSource, 'name' > | undefined,
+	context?: BlockContext
+) {
+	// The items of each list have other parts.
+	const item = source?.usesContext?.includes( 'repeat/item' )
+		? ( context?.[ 'repeat/item' ] as ItemContext | undefined )
+		: undefined;
+	return item?.fields ?? source?.fields ?? [];
+}
+
+/**
  * Finds the field that saved attributes refer to, and reads its arguments. The
  * server does the same in `_wp_parse_bit()`.
  *
- * @param object The object in rich text.
+ * @param object  The object in rich text.
+ * @param context The context of the block that holds the text.
  *
  * @return The bit, or nothing when its source does not offer it.
  */
-export function parseBit( object: RichTextFormat ): Bit | undefined {
+export function parseBit(
+	object: RichTextFormat,
+	context?: BlockContext
+): Bit | undefined {
 	const saved = getSavedAttributes( object );
 	const source = getBlockBindingsSource( saved.value );
-	const field = source?.fields?.find( ( { args } ) =>
+	const field = getFields( source, context ).find( ( { args } ) =>
 		Object.entries( args ).every(
 			( [ name, value ] ) =>
 				saved[ getAttributeName( name ) ] === String( value )
@@ -194,15 +217,23 @@ export function getAvailableBits(
 	types: BlockBindingsSourceField[ 'type' ][] = [ 'string', 'date' ]
 ): Bit[] {
 	return Object.entries( getBlockBindingsSources() ).flatMap(
-		( [ name, { fields = [], usesContext = [] } ] ) => {
+		( [ name, source ] ) => {
+			const { usesContext = [] } = source;
 			// Unlike a post, a term is never known later: a template is for
 			// posts, unless a block around the text lists terms.
 			if ( usesContext.includes( 'termId' ) && ! context.termId ) {
 				return [];
 			}
-			return ( fields ?? [] )
+			if (
+				usesContext.includes( 'repeat/item' ) &&
+				! context[ 'repeat/item' ]
+			) {
+				return [];
+			}
+			return getFields( source, context )
 				.filter(
-					( { type, post_types: postTypes } ) =>
+					( { type, post_types: postTypes, removed } ) =>
+						! removed &&
 						types.includes( type ) &&
 						( ! postTypes?.length ||
 							! context.postType ||

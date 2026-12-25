@@ -258,6 +258,15 @@ class Tests_Block_Bindings_Post_Meta_Parts extends WP_UnitTestCase {
 		$this->assertSame( '', $this->show( 'next', 'name', $term + 1000 ), 'It was deleted.' );
 	}
 
+	public function test_a_user_without_a_display_name_has_no_name() {
+		global $wpdb;
+		$user = self::factory()->user->create();
+		$wpdb->update( $wpdb->users, array( 'display_name' => '' ), array( 'ID' => $user ) );
+		clean_user_cache( $user );
+
+		$this->assertSame( '', $this->show( 'guide', 'name', $user ), 'Not the login or the email address.' );
+	}
+
 	public function test_nobody_sees_the_title_of_a_related_draft() {
 		$draft = self::factory()->post->create(
 			array(
@@ -310,7 +319,10 @@ class Tests_Block_Bindings_Post_Meta_Parts extends WP_UnitTestCase {
 				'guide.name string'          => 'Guide',
 				'guide.link url'             => 'Guide: Link',
 				'tags string'                => 'Tags',
+				'tags list'                  => 'Tags',
 				'trips.name string'          => 'Trips',
+				'trips list'                 => 'Trips',
+				'stops list'                 => 'Stops',
 				'place.city string'          => 'Place: City',
 				'place.photo.url url'        => 'Place: Photo',
 				'place.photo.alt string'     => 'Place: Photo: Alternative text',

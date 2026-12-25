@@ -451,6 +451,11 @@ function generateScriptModulesPackages() {
 	);
 }
 
+const {
+	STYLE_BUNDLES,
+	getExtractedPackageStyles,
+} = require( './component-styles' );
+
 /**
  * Generate script-loader-packages.php from individual asset files.
  * Reads all .min.asset.php files from scripts/ and combines them into a PHP file for script registration.
@@ -487,6 +492,16 @@ function generateScriptLoaderPackages() {
 			// For regular scripts, use dependencies as-is.
 			if ( ! assetData.dependencies ) {
 				assetData.dependencies = [];
+			}
+
+			if ( Object.hasOwn( STYLE_BUNDLES, entry.name ) ) {
+				const { hashes } = getExtractedPackageStyles(
+					gutenbergBuildDir,
+					entry.name
+				);
+				if ( hashes.length > 0 ) {
+					assetData.styleHashes = hashes;
+				}
 			}
 
 			assets[ `${ entry.name }.js` ] = assetData;

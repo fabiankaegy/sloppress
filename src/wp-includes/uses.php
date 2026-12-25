@@ -7,7 +7,7 @@
  */
 
 /**
- * Tells where a template, template part, pattern, menu, or file of the media library is used.
+ * Tells where a template, template part, pattern, menu, file of the media library, or site fact is used.
  *
  * Call this before you change or delete one of them. It looks at the content of all posts, at the files of the
  * active theme, at block widgets, and at the settings of the site.
@@ -21,9 +21,9 @@
  * @since 7.3.0
  *
  * @param string     $type The post type: `wp_template`, `wp_template_part`, `wp_block`, `wp_navigation`, or
- *                         `attachment`. Or `nav_menu` for a classic menu.
+ *                         `attachment`. Or `nav_menu` for a classic menu, and `site_fact`.
  * @param int|string $id   The ID. For templates and template parts, it is `theme//slug`. For a pattern from a
- *                         file, it is the slug.
+ *                         file, it is the slug, and for a site fact, the key.
  * @param array      $args {
  *     Optional. An array of arguments.
  *
@@ -61,7 +61,7 @@ function wp_get_uses( string $type, $id, array $args = array() ) {
 	);
 	$keys = _wp_get_use_keys( $type, $id );
 	if ( ! $keys ) {
-		return new WP_Error( 'uses_not_found', __( 'There is no such template, template part, pattern, menu, or file.' ), array( 'status' => 404 ) );
+		return new WP_Error( 'uses_not_found', __( 'There is no such template, template part, pattern, menu, file, or site fact.' ), array( 'status' => 404 ) );
 	}
 
 	$counted = _wp_count_uses( $type, $id, $keys );
@@ -111,8 +111,18 @@ function wp_get_uses( string $type, $id, array $args = array() ) {
 
 	return array(
 		'state'    => $state,
-		'message'  => _wp_get_uses_message( $state, $counted, $complete ),
-		'where'    => wp_sprintf( '%l', array_map( '_wp_get_use_count_label', array_keys( $counted['counts'] ), $counted['counts'] ) ),
+		'message'  => 'used' === $state ? _wp_fill_sentence(
+			/* translators: %s: List of places, such as "3 pages, 1 template". */
+			__( 'Used by: %s.' ),
+			'Used by: %s.',
+			static fn() => _wp_get_uses_message( $state, 'wp_template' === $type ? array( 'rule' => _wp_get_template_rule( (string) $id ) ) + $counted : $counted, $complete )
+		) : _wp_get_uses_message( $state, $counted, $complete ),
+		'where'    => _wp_fill_sentence(
+			/* translators: %s: List of places, such as "3 pages, 7 posts, and 1 template part". */
+			__( 'It disappears from %s.' ),
+			'It disappears from %s.',
+			static fn() => wp_sprintf( '%l', array_map( '_wp_get_use_count_label', array_keys( $counted['counts'] ), $counted['counts'] ) )
+		),
 		'total'    => $total,
 		'counts'   => $counted['counts'],
 		'rule'     => $counted['rule'],
@@ -173,6 +183,9 @@ function _wp_get_use_keys( string $type, $id ): array {
 
 		case 'nav_menu':
 			return wp_get_nav_menu_object( (int) $id ) ? array( 'classic-menu:' . (int) $id ) : array();
+
+		case 'site_fact':
+			return isset( wp_get_site_facts()[ $id ] ) ? array( "fact:$id" ) : array();
 
 		case 'attachment':
 			if ( 'attachment' !== get_post_type( (int) $id ) ) {
@@ -519,7 +532,7 @@ function _wp_get_possible_uses( string $type, $id, array $keys, array $counted )
 
 		// Custom fields of plugins. The number can be alone, in a list, or in serialized data.
 		foreach ( _wp_get_object_types_with_uses( $type ) as $object_type ) {
-			$fields = $wpdb->get_results(
+			$fields    = $wpdb->get_results(
 				$wpdb->prepare(
 					'SELECT %i AS object_id, meta_key FROM %i WHERE meta_value LIKE %s AND meta_value RLIKE %s AND meta_key NOT IN ( %s, %s, %s, %s, %s ) ORDER BY %i DESC LIMIT 200',
 					"{$object_type}_id",
@@ -529,21 +542,31 @@ function _wp_get_possible_uses( string $type, $id, array $keys, array $counted )
 					...array_merge( _wp_get_fields_without_uses(), array( 'user' === $object_type ? 'umeta_id' : 'meta_id' ) )
 				)
 			);
+			$get_place = static fn( int $object_id ) => 'post' === $object_type ? _wp_get_post_as_use( $object_id ) : array(
+				'type'  => $object_type,
+				'id'    => $object_id,
+				'title' => 'term' === $object_type ? (string) get_term_field( 'name', $object_id ) : (string) get_the_author_meta( 'display_name', $object_id ),
+			);
 			foreach ( $fields as $field ) {
 				// The field plugin that most sites have keeps the kind of each field in a second one with this name.
 				$is_field = str_starts_with( (string) get_metadata( $object_type, (int) $field->object_id, "_$field->meta_key", true ), 'field_' );
 				if ( ! $is_field && ! _wp_can_field_have_uses( $object_type, $field->meta_key ) ) {
 					continue;
 				}
-				$place = 'post' === $object_type ? _wp_get_post_as_use( (int) $field->object_id ) : array(
-					'type'  => $object_type,
-					'id'    => (int) $field->object_id,
-					'title' => 'term' === $object_type ? (string) get_term_field( 'name', (int) $field->object_id ) : (string) get_the_author_meta( 'display_name', (int) $field->object_id ),
-				);
 				/* translators: 1: Name of a custom field, 2: ID. */
-				$add( $place, sprintf( __( 'The custom field "%1$s" has the number %2$d.' ), $field->meta_key, $id ) );
+				$add( $get_place( (int) $field->object_id ), sprintf( __( 'The custom field "%1$s" has the number %2$d.' ), $field->meta_key, $id ) );
 				if ( count( $signs ) >= $limit ) {
 					break 2;
+				}
+			}
+			if ( 'attachment' !== $type ) {
+				continue;
+			}
+			// Page builders keep the address of a file, in the layout of the whole page.
+			foreach ( _wp_get_custom_fields_with_addresses( $object_type, (int) $id ) as $field ) {
+				if ( array_intersect( $keys, WP_Uses_Finder::in_text( $field->meta_value ) ) ) {
+					/* translators: %s: Name of a custom field. */
+					$add( $get_place( (int) $field->object_id ), sprintf( __( 'The custom field "%s" has the address of the file.' ), $field->meta_key ) );
 				}
 			}
 		}
@@ -614,12 +637,28 @@ function _wp_find_in_theme_php( string $type, $id, array $keys ): array {
 	if ( 'attachment' === $type ) {
 		$names = array( preg_quote( wp_basename( (string) get_post_meta( (int) $id, '_wp_attached_file', true ) ), '~' ) );
 	}
+	if ( 'site_fact' === $type ) {
+		// Its key is an ordinary word.
+		$names = array( '\bcore/site-facts\b[^>}]*' . $names[0] );
+	}
 	if ( is_numeric( $id ) ) {
 		// In a call or in block markup, but not as any other number.
 		$names[] = '\(\s*["\']?' . (int) $id . '["\']?\s*[,)]';
 		$names[] = '"(?:id|ref|mediaId)":' . (int) $id . '\b';
 	}
 
+	return array_keys( preg_grep( '~' . implode( '|', array_filter( $names ) ) . '~', _wp_get_theme_php() ) );
+}
+
+/**
+ * Reads the PHP files of the active theme, apart from its patterns.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return array<string, string> The code of each file, by its path in the folder for themes.
+ */
+function _wp_get_theme_php(): array {
 	// A list asks for many things at once.
 	static $files = array();
 
@@ -637,7 +676,7 @@ function _wp_find_in_theme_php( string $type, $id, array $keys ): array {
 		}
 	}
 
-	return array_keys( preg_grep( '~' . implode( '|', array_filter( $names ) ) . '~', $files[ $cache_key ] ) );
+	return $files[ $cache_key ];
 }
 
 /**
@@ -702,7 +741,39 @@ function _wp_current_user_can_get_uses( string $type, $id ): bool {
 		return current_user_can( 'edit_posts' ) && ( ! is_numeric( $id ) || ! get_post( (int) $id ) || current_user_can( 'read_post', (int) $id ) );
 	}
 
-	return current_user_can( 'edit_theme_options' );
+	return current_user_can( 'site_fact' === $type ? 'manage_options' : 'edit_theme_options' );
+}
+
+/**
+ * Returns what goes into a sentence, in the language of the sentence.
+ *
+ * WordPress has translations for a part of it, such as "and" and "All posts". Without one for the sentence, it would be
+ * in two languages.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string   $translation The translation of the sentence.
+ * @param string   $sentence    The sentence in English. It is the same when there is no translation.
+ * @param callable $get         Returns the text.
+ * @return string The text.
+ */
+function _wp_fill_sentence( string $translation, string $sentence, callable $get ): string {
+	if ( $translation !== $sentence || 'en_US' === determine_locale() ) {
+		return $get();
+	}
+	$get_text   = static fn( $translation, $text ) => $text;
+	$get_number = static fn( $translation, $single, $plural, $number ) => 1 === (int) $number ? $single : $plural;
+	add_filter( 'gettext_default', $get_text, PHP_INT_MAX, 2 );
+	add_filter( 'gettext_with_context_default', $get_text, PHP_INT_MAX, 2 );
+	add_filter( 'ngettext_default', $get_number, PHP_INT_MAX, 4 );
+	try {
+		return $get();
+	} finally {
+		remove_filter( 'gettext_default', $get_text, PHP_INT_MAX );
+		remove_filter( 'gettext_with_context_default', $get_text, PHP_INT_MAX );
+		remove_filter( 'ngettext_default', $get_number, PHP_INT_MAX );
+	}
 }
 
 /**
@@ -730,8 +801,10 @@ function _wp_get_uses_message( string $state, array $counted, bool $complete ): 
 	foreach ( $counted['counts'] as $type => $count ) {
 		$parts[] = _wp_get_use_count_label( $type, $count );
 	}
+	/* translators: Used between list items, there is a space after the comma. */
+	$list = implode( __( ', ' ), $parts );
 	/* translators: %s: List of places, such as "3 pages, 1 template". */
-	$message = sprintf( __( 'Used by: %s.' ), implode( wp_get_list_item_separator(), $parts ) );
+	$message = sprintf( __( 'Used by: %s.' ), $list );
 
 	return $complete ? $message : $message . ' ' . __( 'Not all content is counted yet.' );
 }
@@ -769,8 +842,13 @@ function _wp_get_use_count_label( string $type, int $count ): string {
 		return sprintf( translate_nooped_plural( $labels[ $type ], $count ), number_format_i18n( $count ) );
 	}
 
-	$post_type = get_post_type_object( $type );
-	$name      = $post_type ? ( 1 === $count ? $post_type->labels->singular_name : $post_type->labels->name ) : $type;
+	if ( 'wp_navigation' === $type ) {
+		// The labels of the post type are only in one language.
+		$name = 1 === $count ? _x( 'Navigation Menu', 'post type singular name' ) : _x( 'Navigation Menus', 'post type general name' );
+	} else {
+		$post_type = get_post_type_object( $type );
+		$name      = $post_type ? ( 1 === $count ? $post_type->labels->singular_name : $post_type->labels->name ) : $type;
+	}
 
 	/* translators: 1: Number, 2: Name of a post type, such as "Pages". */
 	return sprintf( _x( '%1$s %2$s', 'number of posts' ), number_format_i18n( $count ), $name );
@@ -810,6 +888,8 @@ function _wp_get_use_url( array $place ): ?string {
 			return 'site_icon' === $id ? admin_url( 'options-general.php' ) : null;
 		case 'term':
 			return get_edit_term_link( $id );
+		case 'user':
+			return get_edit_user_link( $id );
 	}
 
 	return is_int( $id ) ? get_edit_post_link( $id, 'raw' ) : null;
@@ -825,6 +905,47 @@ function _wp_get_use_url( array $place ): ?string {
  */
 function _wp_get_fields_without_uses(): array {
 	return array( '_edit_lock', '_edit_last', '_wp_attachment_metadata', '_wp_attached_file', '_thumbnail_id' );
+}
+
+/**
+ * Returns custom fields that can have the address of an uploaded file.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param string $object_type Whose fields: `post`, `term`, or `user`.
+ * @param int    $file        Optional. The ID of a file, to only return fields that can have this one. Default 0.
+ * @param int    $after       Optional. Only fields with a higher ID. Default 0.
+ * @param int    $limit       Optional. How many fields to return. Default 200.
+ * @return object[] The fields, with `id`, `object_id`, `meta_key`, and `meta_value`, by their ID.
+ */
+function _wp_get_custom_fields_with_addresses( string $object_type, int $file = 0, int $after = 0, int $limit = 200 ): array {
+	global $wpdb;
+
+	$folder = '%' . $wpdb->esc_like( wp_basename( wp_get_upload_dir()['baseurl'] ) ) . '%';
+	$name   = '%';
+	if ( $file ) {
+		// The start of the name, which all sizes of an image share.
+		$name = pathinfo( (string) get_post_meta( $file, '_wp_attached_file', true ), PATHINFO_FILENAME );
+		$name = '%' . $wpdb->esc_like( preg_replace( '~(?:-e\d{13})?(?:-scaled|-rotated)?$~', '', $name ) ) . '%';
+	}
+	$column = 'user' === $object_type ? 'umeta_id' : 'meta_id';
+
+	return $wpdb->get_results(
+		$wpdb->prepare(
+			'SELECT %i AS id, %i AS object_id, meta_key, meta_value FROM %i WHERE %i > %d AND meta_value LIKE %s AND meta_value LIKE %s AND meta_key NOT IN ( %s, %s, %s, %s, %s ) ORDER BY 1 LIMIT %d',
+			$column,
+			"{$object_type}_id",
+			_get_meta_table( $object_type ),
+			$column,
+			$after,
+			$folder,
+			$name,
+			...array_merge( _wp_get_fields_without_uses(), array( $limit ) )
+		)
+	);
 }
 
 /**
@@ -1008,7 +1129,9 @@ function _wp_get_requested_use(): ?array {
 	$keys = _wp_current_user_can_get_uses( $type, $id ) ? _wp_get_use_keys( $type, $id ) : array();
 	$name = '';
 	if ( $keys ) {
-		if ( 'nav_menu' === $type ) {
+		if ( 'site_fact' === $type ) {
+			$name = wp_get_site_facts()[ $id ]['label'];
+		} elseif ( 'nav_menu' === $type ) {
 			$name = wp_get_nav_menu_object( (int) $id )->name;
 		} elseif ( is_numeric( $id ) ) {
 			$name = _wp_get_post_as_use( (int) $id )['title'];
@@ -1027,8 +1150,92 @@ function _wp_get_requested_use(): ?array {
 }
 
 /**
- * Limits the list of posts to those that use something, for example with
- * `edit.php?post_type=page&uses=wp_block:12`.
+ * Finds all files of the media library that have no uses and no signs of any.
+ *
+ * It has the same rules as {@see wp_get_uses()}, but reads everything at once, because there can be many files.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @return int[] The IDs. Empty while not all content is counted, because nobody knows it yet.
+ */
+function _wp_find_files_without_uses(): array {
+	global $wpdb;
+
+	if ( ! WP_Uses_Index::is_complete() ) {
+		return array();
+	}
+
+	$used = WP_Uses_Index::get_all_keys( array( 'file', 'attached', 'maybe' ) );
+	foreach ( array_merge( _wp_get_uses_in_theme(), _wp_get_uses_in_settings() ) as $place ) {
+		$used += array_fill_keys( $place['keys'], true );
+	}
+	foreach ( _wp_get_object_types_with_uses( 'attachment' ) as $object_type ) {
+		$last = 0;
+		do {
+			$fields = _wp_get_custom_fields_with_addresses( $object_type, 0, $last, 500 );
+			foreach ( $fields as $field ) {
+				$used += array_fill_keys( WP_Uses_Finder::in_text( $field->meta_value ), true );
+				$last  = (int) $field->id;
+			}
+		} while ( count( $fields ) === 500 );
+	}
+	$code = implode( "\n", _wp_get_theme_php() );
+	preg_match_all( '~\(\s*["\']?(\d+)["\']?\s*[,)]|"(?:id|ref|mediaId)":(\d+)\b~', $code, $matches );
+	$used += array_fill_keys( preg_filter( '~^(?=.)~', 'maybe:', array_merge( $matches[1], $matches[2] ) ), true );
+
+	$files = array();
+	foreach (
+		$wpdb->get_results(
+			"SELECT p.ID, p.post_parent, m.meta_value AS path FROM $wpdb->posts p
+			LEFT JOIN $wpdb->postmeta m ON m.post_id = p.ID AND m.meta_key = '_wp_attached_file'
+			WHERE p.post_type = 'attachment'"
+		) as $file
+	) {
+		$keys   = _wp_get_file_use_keys( (int) $file->ID, (int) $file->post_parent, (string) $file->path );
+		$keys[] = "maybe:$file->ID";
+		if ( ! array_intersect_key( array_flip( $keys ), $used ) ) {
+			$files[ $file->ID ] = wp_basename( (string) $file->path );
+		}
+	}
+
+	// Only the lines with the end of a file name matter, so that there is not much to search.
+	$types = array_filter( array_unique( array_map( static fn( $name ) => preg_quote( pathinfo( $name, PATHINFO_EXTENSION ), '~' ), $files ) ) );
+	preg_match_all( '~^.*\.(?:' . implode( '|', $types ) . ').*$~m', $code, $matches );
+	$code  = implode( "\n", array_unique( $matches[0] ) );
+	$files = array_keys( array_filter( $files, static fn( $name ) => '' === $name || ! str_contains( $code, $name ) ) );
+
+	return array_values( array_diff( $files, _wp_find_ids_in_custom_fields( $files, 'attachment' ) ) );
+}
+
+/**
+ * Prints the filter for files without uses above the media library.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $post_type The post type of the list.
+ */
+function _wp_print_uses_filter( $post_type ): void {
+	// While WordPress still counts, nobody can tell.
+	if ( 'attachment' !== $post_type || ! current_user_can( 'edit_posts' ) || ! WP_Uses_Index::is_complete() ) {
+		return;
+	}
+	?>
+	<label for="filter-by-uses" class="screen-reader-text"><?php esc_html_e( 'Filter by uses' ); ?></label>
+	<select name="uses" id="filter-by-uses">
+		<option value=""><?php esc_html_e( 'With and without uses' ); ?></option>
+		<?php // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads. ?>
+		<option value="none"<?php selected( 'none', $_GET['uses'] ?? '' ); ?>><?php esc_html_e( 'No uses found' ); ?></option>
+	</select>
+	<?php
+}
+
+/**
+ * Limits the media library to the files without uses, with `upload.php?uses=none`, and the list of posts to those
+ * that use something, for example with `edit.php?post_type=page&uses=wp_block:12`.
  *
  * @since 7.3.0
  * @access private
@@ -1037,6 +1244,13 @@ function _wp_get_requested_use(): ?array {
  * @return array The query variables.
  */
 function _wp_filter_list_by_use( $vars ) {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
+	if ( is_admin() && 'upload.php' === $GLOBALS['pagenow'] && 'none' === ( $_GET['uses'] ?? '' ) ) {
+		$files            = current_user_can( 'edit_posts' ) ? _wp_find_files_without_uses() : array();
+		$vars['post__in'] = $files ? $files : array( 0 );
+		return $vars;
+	}
+
 	$use = is_admin() && 'edit.php' === $GLOBALS['pagenow'] ? _wp_get_requested_use() : null;
 	if ( ! $use ) {
 		return $vars;
@@ -1133,6 +1347,7 @@ WP_Uses_Index::add_hooks();
 add_action( 'rest_api_init', '_wp_register_uses_rest_field' );
 add_filter( 'rest_request_after_callbacks', '_wp_check_custom_fields_for_uses', 10, 3 );
 add_filter( 'request', '_wp_filter_list_by_use' );
+add_action( 'restrict_manage_posts', '_wp_print_uses_filter' );
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	require_once ABSPATH . WPINC . '/class-wp-cli-uses-command.php';
 	WP_CLI::add_command( 'uses', 'WP_CLI_Uses_Command' );

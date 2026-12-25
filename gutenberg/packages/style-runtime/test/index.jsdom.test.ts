@@ -91,4 +91,40 @@ describe( 'style runtime', () => {
 
 		expect( iframeDocument.head.childElementCount ).toBe( 0 );
 	} );
+
+	it( 'skips injection when a stylesheet link declares matching space-separated hashes', () => {
+		const link = document.createElement( 'link' );
+		link.rel = 'stylesheet';
+		link.href = '/style.css';
+		link.setAttribute( 'data-wp-hash', 'hash-a hash-b' );
+		document.head.appendChild( link );
+
+		registerStyle( 'hash-a', '.a{color:red;}' );
+		registerStyle( 'hash-b', '.b{color:blue;}' );
+		registerStyle( 'hash-c', '.c{color:green;}' );
+
+		const styles = document.head.querySelectorAll( 'style[data-wp-hash]' );
+		expect( styles ).toHaveLength( 1 );
+		expect( styles[ 0 ] ).toHaveAttribute( 'data-wp-hash', 'hash-c' );
+	} );
+
+	it( 'still replays styles into new documents without the stylesheet link', () => {
+		const link = document.createElement( 'link' );
+		link.rel = 'stylesheet';
+		link.href = '/style.css';
+		link.setAttribute( 'data-wp-hash', 'hash-a' );
+		document.head.appendChild( link );
+
+		registerStyle( 'hash-a', '.a{color:red;}' );
+		expect(
+			document.head.querySelectorAll( 'style[data-wp-hash]' )
+		).toHaveLength( 0 );
+
+		const iframeDocument = document.implementation.createHTMLDocument();
+		registerDocument( iframeDocument );
+
+		expect( iframeDocument.head.innerHTML ).toBe(
+			'<style data-wp-hash="hash-a">.a{color:red;}</style>'
+		);
+	} );
 } );

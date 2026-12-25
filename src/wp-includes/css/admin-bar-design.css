@@ -393,8 +393,16 @@ body {
 	 * with `style` in `:has()`, browsers calculate styles again after every
 	 * change of a `style` on the page.
 	 */
-	#wpadminbar > #wp-toolbar .ab-sub-wrapper:has(> ul > li > .ab-item > :is(.ab-icon, .blavatar, img)) > ul > li > .ab-item:not(:has(> :is(.ab-icon, .blavatar, img))) {
-		padding-inline-start: var(--wp-admin-chrome-label-start);
+	#wpadminbar .ab-sub-wrapper {
+		--wp-admin-chrome-row-start: var(--wpds-dimension-padding-sm);
+	}
+
+	#wpadminbar .ab-sub-wrapper:has(> ul > li > .ab-item > :is(.ab-icon, .blavatar, img)) {
+		--wp-admin-chrome-row-start: var(--wp-admin-chrome-label-start);
+	}
+
+	#wpadminbar > #wp-toolbar .ab-sub-wrapper > ul > li > .ab-item:not(:has(> :is(.ab-icon, .blavatar, img))) {
+		padding-inline-start: var(--wp-admin-chrome-row-start);
 	}
 
 	/* Submenus: a chevron at the row's end, not core's dashicon triangle. */
@@ -708,9 +716,13 @@ body {
 	min-inline-size: 0;
 }
 
-#wpadminbar.has-more-menu > #wp-toolbar > .ab-top-secondary {
+/*
+ * It is from right to left in the markup, for the floats that WordPress has. This does not wait for the script,
+ * because the browser can paint the toolbar before it runs, and the items would change places then.
+ */
+#wpadminbar > #wp-toolbar > .ab-top-secondary {
+	display: flex;
 	flex: none;
-	/* It is from right to left in the markup, for the floats that WordPress has. */
 	flex-direction: row-reverse;
 }
 

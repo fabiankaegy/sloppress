@@ -2,12 +2,40 @@ import apiFetch from '@wordpress/api-fetch';
 import { createReduxStore, register } from '@wordpress/data';
 import { addQueryArgs } from '@wordpress/url';
 
-type State = Record< string, string | null >;
+/**
+ * The parts of an item by their name, as HTML.
+ */
+export type ServerItem = Record< string, unknown >;
 
-type Action = { type: 'RECEIVE_VALUE'; query: string; value: string | null };
+type Value = string | ServerItem[] | null;
 
-function receiveValue( query: string, value: string | null ): Action {
+type State = Record< string, Value >;
+
+type Action = { type: 'RECEIVE_VALUE'; query: string; value: Value };
+
+function receiveValue( query: string, value: Value ): Action {
 	return { type: 'RECEIVE_VALUE', query, value };
+}
+
+function request( query: string ) {
+	return async ( { dispatch }: { dispatch: any } ) => {
+		let value: Value = null;
+		try {
+			const response = await apiFetch< {
+				value: string | null;
+				items?: ServerItem[];
+			} >( {
+				path: addQueryArgs(
+					'/wp-block-editor/v1/bit',
+					JSON.parse( query )
+				),
+			} );
+			value = response.items ?? response.value;
+		} catch {
+			// Without a value, the saved text shows.
+		}
+		dispatch.receiveValue( query, value );
+	};
 }
 
 /**
@@ -38,27 +66,22 @@ export const store = createReduxStore( 'core/bits', {
 			// eslint-disable-next-line @typescript-eslint/no-unused-vars -- For the resolver.
 			version?: unknown
 		) {
-			return state[ query ];
+			return state[ query ] as string | null | undefined;
+		},
+		/**
+		 * Returns the items of a list.
+		 *
+		 * @param state The state.
+		 * @param query The request, as JSON.
+		 *
+		 * @return The items, null when there are none, or undefined while they
+		 *         load.
+		 */
+		getServerItems( state: State, query: string ) {
+			return state[ query ] as ServerItem[] | null | undefined;
 		},
 	},
-	resolvers: {
-		getServerValue:
-			( query: string ) =>
-			async ( { dispatch }: { dispatch: any } ) => {
-				let value: string | null = null;
-				try {
-					( { value } = await apiFetch< { value: string | null } >( {
-						path: addQueryArgs(
-							'/wp-block-editor/v1/bit',
-							JSON.parse( query )
-						),
-					} ) );
-				} catch {
-					// Without a value, the saved text shows.
-				}
-				dispatch.receiveValue( query, value );
-			},
-	},
+	resolvers: { getServerValue: request, getServerItems: request },
 } );
 
 register( store );

@@ -1,5 +1,6 @@
 import { __ } from '@wordpress/i18n';
 import { ATTACHMENT_POST_TYPE } from '../constants';
+import { getSaveErrorMessage, isLoggedOutError } from './save-error-reason';
 import type {
 	NoticeAction,
 	SaveFailData,
@@ -13,6 +14,10 @@ const AUTO_SAVE_FAILURE_NOTICE = __(
 
 const AUTO_SAVE_NO_RESPONSE_FAILURE_NOTICE = __(
 	'Auto-save failed because there was no response from the server. You can also save manually.'
+);
+
+const AUTO_SAVE_LOGGED_OUT_FAILURE_NOTICE = __(
+	'Auto-save failed because you are logged out. Log in again in another tab.'
 );
 
 const AUTO_SAVE_OFFLINE_FAILURE_NOTICE = __(
@@ -181,11 +186,15 @@ export function getNotificationArgumentsForSaveFail( data: SaveFailData ) {
 			? messages[ edits.status! ]
 			: messages.default;
 
-	if ( options?.isAutosave ) {
+	if ( options?.isAutosave && isLoggedOutError( error ) ) {
+		noticeMessage = AUTO_SAVE_LOGGED_OUT_FAILURE_NOTICE;
+	} else if ( options?.isAutosave ) {
 		noticeMessage =
 			error.code === 'fetch_error' || error.code === 'timeout_error'
 				? AUTO_SAVE_NO_RESPONSE_FAILURE_NOTICE
 				: AUTO_SAVE_FAILURE_NOTICE;
+	} else {
+		noticeMessage = getSaveErrorMessage( data ) ?? noticeMessage;
 	}
 
 	return [ noticeMessage, { id } ];

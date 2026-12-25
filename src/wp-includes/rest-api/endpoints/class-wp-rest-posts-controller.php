@@ -465,13 +465,7 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 			}
 
 			foreach ( $query_result as $post ) {
-				if ( 'edit' === $request['context'] ) {
-					$permission = $this->check_update_permission( $post );
-				} else {
-					$permission = $this->check_read_permission( $post );
-				}
-
-				if ( ! $permission ) {
+				if ( ! $this->check_list_permission( $post, $request ) ) {
 					continue;
 				}
 
@@ -1830,6 +1824,21 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 		}
 
 		return current_user_can( 'edit_post', $post->ID );
+	}
+
+	/**
+	 * Checks if a post can be in a list.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post         $post    Post object.
+	 * @param WP_REST_Request $request Full details about the request for the list.
+	 * @return bool Whether the post can be in it.
+	 */
+	protected function check_list_permission( $post, $request ) {
+		return 'edit' === $request['context']
+			? $this->check_update_permission( $post )
+			: $this->check_read_permission( $post );
 	}
 
 	/**

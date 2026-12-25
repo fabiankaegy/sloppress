@@ -53,7 +53,7 @@ export const BitSettings = forwardRef< HTMLDivElement, SettingsProps >(
 			editableContentElement: contentRef.current,
 			settings: ANCHOR_SETTINGS,
 		} );
-		const bit = parseBit( object );
+		const bit = parseBit( object, context );
 		const name = getSavedAttributes( object ).value;
 
 		return (

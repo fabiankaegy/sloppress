@@ -201,7 +201,7 @@ test.describe( 'Command palette', () => {
 		await admin.visitAdminPage( 'edit.php' );
 		await open( page );
 		await expect( getRows( 'Posts' ) ).toHaveText( [
-			'Add Post',
+			'Add post',
 			'Categories',
 			'Tags',
 		] );
@@ -237,14 +237,14 @@ test.describe( 'Command palette', () => {
 			.getByRole( 'navigation', { name: 'Toolbar' } )
 			.getByRole( 'menuitem', { name: /command palette/i } )
 			.click();
-		await expect( getOption( page, 'Add Post' ) ).toBeVisible();
+		await expect( getOption( page, 'Add post' ) ).toBeVisible();
 		await expect(
 			page.getByRole( 'option', { selected: true } )
 		).toHaveCount( 0 );
 		await page.keyboard.press( 'Enter' );
 		await expect( getInput( page ) ).toBeFocused();
 		await page.keyboard.press( 'ArrowDown' );
-		await expect( getOption( page, 'Add Post' ) ).toHaveAttribute(
+		await expect( getOption( page, 'Add post' ) ).toHaveAttribute(
 			'aria-selected',
 			'true'
 		);
@@ -472,7 +472,7 @@ test.describe( 'Command palette', () => {
 			.click();
 		const dialog = page.getByRole( 'dialog', { name: 'Command palette' } );
 		await expect( getInput( page ) ).toBeFocused();
-		await expect( dialog.getByText( 'Open in a new tab' ) ).toBeHidden();
+		await expect( dialog.getByText( 'Open in new tab' ) ).toBeHidden();
 		const { width } = await dialog.boundingBox();
 		expect( width ).toBeGreaterThan( 340 );
 		await dialog.getByRole( 'button', { name: 'Close' } ).click();

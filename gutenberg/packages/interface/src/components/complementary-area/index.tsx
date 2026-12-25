@@ -15,7 +15,6 @@ import {
 	cloneElement,
 	isValidElement,
 	useEffect,
-	useRef,
 	useState,
 } from '@wordpress/element';
 import { store as viewportStore } from '@wordpress/viewport';
@@ -138,59 +137,22 @@ function ComplementaryAreaFill( {
 	);
 }
 
-function useAdjustComplementaryListener(
-	scope: string,
-	identifier: string,
-	activeArea: string | null | undefined,
-	isActive: boolean,
-	isSmall: boolean
-) {
-	const previousIsSmallRef = useRef( false );
-	const shouldOpenWhenNotSmallRef = useRef( false );
-	const { enableComplementaryArea, disableComplementaryArea } =
-		useDispatch( interfaceStore );
+/**
+ * Closes the complementary area when the viewport gets small, because it covers
+ * the content there. The preference of the user stays, so the area is back when
+ * there is room for it again.
+ *
+ * @param scope   Complementary area scope.
+ * @param isSmall Whether the viewport is small.
+ */
+function useCloseOnSmallViewport( scope: string, isSmall: boolean ) {
+	const wasSmall = usePrevious( isSmall );
+	const { disableComplementaryArea } = useDispatch( interfaceStore );
 	useEffect( () => {
-		// If the complementary area is active and the editor is switching from
-		// a big to a small window size.
-		if ( isActive && isSmall && ! previousIsSmallRef.current ) {
+		if ( isSmall && wasSmall === false ) {
 			disableComplementaryArea( scope );
-			// Flag the complementary area to be reopened when the window size
-			// goes from small to big.
-			shouldOpenWhenNotSmallRef.current = true;
-		} else if (
-			// If there is a flag indicating the complementary area should be
-			// enabled when we go from small to big window size and we are going
-			// from a small to big window size.
-			shouldOpenWhenNotSmallRef.current &&
-			! isSmall &&
-			previousIsSmallRef.current
-		) {
-			// Remove the flag indicating the complementary area should be
-			// enabled.
-			shouldOpenWhenNotSmallRef.current = false;
-			enableComplementaryArea( scope, identifier );
-		} else if (
-			// If the flag is indicating the current complementary should be
-			// reopened but another complementary area becomes active, remove
-			// the flag.
-			shouldOpenWhenNotSmallRef.current &&
-			activeArea &&
-			activeArea !== identifier
-		) {
-			shouldOpenWhenNotSmallRef.current = false;
 		}
-		if ( isSmall !== previousIsSmallRef.current ) {
-			previousIsSmallRef.current = isSmall;
-		}
-	}, [
-		isActive,
-		isSmall,
-		scope,
-		identifier,
-		activeArea,
-		disableComplementaryArea,
-		enableComplementaryArea,
-	] );
+	}, [ isSmall, wasSmall, scope, disableComplementaryArea ] );
 }
 
 function ComplementaryArea( {
@@ -254,27 +216,15 @@ function ComplementaryArea( {
 	const hasMenuItem = useHasComplementaryAreaMenuItem( scope, name );
 	const isMobileViewport = useViewportMatch( 'medium', '<' );
 
-	useAdjustComplementaryListener(
-		scope,
-		identifier,
-		activeArea,
-		isActive,
-		isSmall
-	);
-	const {
-		enableComplementaryArea,
-		disableComplementaryArea,
-		pinItem,
-		unpinItem,
-	} = useDispatch( interfaceStore );
+	useCloseOnSmallViewport( scope, isSmall );
+	const { enableComplementaryArea, pinItem, unpinItem } =
+		useDispatch( interfaceStore );
 
 	useEffect( () => {
-		// Set initial visibility: For large screens, enable if it's active by
-		// default. For small screens, always initially disable.
-		if ( isActiveByDefault && activeArea === undefined && ! isSmall ) {
+		// Set initial visibility: enable if it's active by default, and the
+		// user has never toggled it. It's never `undefined` on small screens.
+		if ( isActiveByDefault && activeArea === undefined ) {
 			enableComplementaryArea( scope, identifier );
-		} else if ( activeArea === undefined && isSmall ) {
-			disableComplementaryArea( scope );
 		}
 		setIsReady( true );
 	}, [
@@ -282,9 +232,7 @@ function ComplementaryArea( {
 		isActiveByDefault,
 		scope,
 		identifier,
-		isSmall,
 		enableComplementaryArea,
-		disableComplementaryArea,
 	] );
 
 	if ( ! isReady ) {

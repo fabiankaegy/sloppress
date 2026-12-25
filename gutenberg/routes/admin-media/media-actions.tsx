@@ -4,7 +4,6 @@ import { useMemo } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { copy, download, link, linkOff } from '@wordpress/icons';
 import type { AdminScreenState } from '@wordpress/routes-admin-app';
-import { QuestionForm } from '../admin-screen/confirm-dialog';
 import {
 	getBulkRequest,
 	runListAction,
@@ -12,6 +11,7 @@ import {
 	type ChangedList,
 } from '../admin-screen/list-actions';
 import {
+	CANNOT_BE_UNDONE,
 	getDeleteQuestion,
 	getQuestion,
 	type Question,
@@ -19,6 +19,7 @@ import {
 import type { Row } from '../admin-screen/types';
 import { AttachDialog } from './attach-dialog';
 import { copyText } from './copy-text';
+import { DeleteFiles } from './delete-files';
 
 /**
  * Returns the question before files are deleted.
@@ -39,14 +40,7 @@ export function getFileQuestion( names: string[], label: string ): Question {
 				? getDeleteQuestion( names )
 				: getQuestion( labelForAll ),
 		label: count === 1 ? label : labelForAll,
-		text:
-			count === 1
-				? __(
-						'Posts that use it will no longer show it. You can’t undo this.'
-					)
-				: __(
-						'Posts that use them will no longer show them. You can’t undo this.'
-					),
+		text: CANNOT_BE_UNDONE(),
 		isDestructive: true,
 	};
 }
@@ -110,12 +104,11 @@ export function useMediaActions(
 			delete: {
 				modalHeader: ( items ) =>
 					getFileQuestion( getNames( items ), '' ).title,
+				modalSize: 'medium',
 				RenderModal: ( { items, closeModal } ) => (
-					<QuestionForm
-						{ ...getFileQuestion(
-							getNames( items ),
-							__( 'Delete permanently' )
-						) }
+					<DeleteFiles
+						files={ items }
+						label={ __( 'Delete permanently' ) }
 						closeModal={ closeModal }
 						onConfirm={ () => remove( 'delete', items ) }
 					/>

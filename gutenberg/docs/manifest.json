@@ -1074,6 +1074,12 @@
 		"parent": "core-blocks-theme"
 	},
 	{
+		"title": "List of Items",
+		"slug": "core-block-repeat",
+		"markdown_source": "../packages/block-library/src/repeat/README.md",
+		"parent": "core-blocks-design"
+	},
+	{
 		"title": "RSS",
 		"slug": "core-block-rss",
 		"markdown_source": "../packages/block-library/src/rss/README.md",
@@ -1114,6 +1120,12 @@
 		"slug": "core-block-site-title",
 		"markdown_source": "../packages/block-library/src/site-title/README.md",
 		"parent": "core-blocks-theme"
+	},
+	{
+		"title": "Slot",
+		"slug": "core-block-slot",
+		"markdown_source": "../packages/block-library/src/slot/README.md",
+		"parent": "core-blocks-design"
 	},
 	{
 		"title": "Social Icon",

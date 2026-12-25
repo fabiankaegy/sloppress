@@ -110,6 +110,7 @@ import * as quote from './quote';
 import * as reusableBlock from './block';
 import * as readMore from './read-more';
 import * as rss from './rss';
+import * as repeat from './repeat';
 import * as search from './search';
 import * as separator from './separator';
 import * as shortcode from './shortcode';
@@ -245,6 +246,7 @@ const getAllBlocks = () => {
 		queryNoResults,
 		queryTotal,
 		readMore,
+		repeat,
 		comments,
 		commentAuthorName,
 		commentContent,

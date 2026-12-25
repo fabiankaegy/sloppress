@@ -15,6 +15,8 @@ site="$folder/site-$port"
 content="$site/wp-content"
 read -ra php <<< "${PHP:-php}"
 
+"$tools/require-free-ports.sh" "$port"
+
 # Prints the folder of a plugin or a theme from WordPress.org.
 download() {
 	local target="$folder/downloads/$2"
@@ -34,6 +36,7 @@ download() {
 mkdir -p "$folder"
 rm -rf "$site"
 cp -R "$root/src" "$site"
+echo "$E2E_RUN" > "$site/e2e-run.txt"
 mkdir -p "$content/mu-plugins" "$content/plugins" "$content/themes" "$content/uploads"
 cp -R "$gutenberg/packages/e2e-tests/mu-plugins/." "$tools"/*.php "$content/mu-plugins/"
 cp -R "$gutenberg/packages/e2e-tests/plugins" "$content/plugins/gutenberg-test-plugins"
@@ -84,12 +87,5 @@ cd "$site"
 	$wp_rewrite->flush_rules();
 ' "$site"
 
-# Requests of the editor wait for each other without workers. A few tests kill
-# the process that answers them, so the server has to start again, without the
-# workers that are left.
-export PHP_CLI_SERVER_WORKERS=4
-while true; do
-	"${php[@]}" -d upload_max_filesize=1G -d post_max_size=1G -d memory_limit=512M -d output_buffering=0 -d display_errors=0 -d log_errors=0 \
-		-S "127.0.0.1:$port" -t "$site" >> "$site.log" 2>&1 || true
-	pkill -f -- "-S 127.0.0.1:$port" || true
-done
+exec node "$tools/serve.js" "$port" "$site" "$site.log" "${php[@]}" \
+	-d upload_max_filesize=1G -d post_max_size=1G -d memory_limit=512M -d output_buffering=0 -d display_errors=0 -d log_errors=0

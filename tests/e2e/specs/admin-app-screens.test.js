@@ -23,6 +23,10 @@ const getApp = ( page ) => page.locator( '#wp-admin-app' );
 const heading = ( page, name ) =>
 	getApp( page ).getByRole( 'heading', { level: 1, name, exact: true } );
 
+/** What a screen reader reads out when the screen shows the result already. */
+const status = ( page, text ) =>
+	page.locator( '#a11y-speak-polite' ).filter( { hasText: text } );
+
 /** @param {Object} page The page. */
 const snackbars = ( page ) => page.getByTestId( 'snackbar' ).last();
 
@@ -123,17 +127,85 @@ test.describe( 'Screens in the admin app', () => {
 		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
 		const expectSamePage = await markPage( page );
 		await getApp( page ).getByRole( 'link', { name, exact: true } ).click();
-		await expect( heading( page, 'Edit category' ) ).toBeVisible();
+		await expect( heading( page, name ) ).toBeVisible();
 		await getApp( page )
 			.getByLabel( 'Description' )
 			.fill( 'About this category' );
 		await getApp( page ).getByRole( 'button', { name: 'Save' } ).click();
 		await expect( getApp( page ) ).toContainText( 'Category updated.' );
+		// Without room for the list, the title leads back to it.
+		await page.setViewportSize( { width: 700, height: 800 } );
+		await getApp( page )
+			.getByRole( 'navigation', { name: 'Breadcrumbs' } )
+			.getByRole( 'link', { name: 'Categories' } )
+			.click();
+		await expect( heading( page, 'Categories' ) ).toBeVisible();
 		await expectSamePage();
 		const { description } = await requestUtils.rest( {
 			path: `/wp/v2/categories/${ id }`,
 		} );
 		expect( description ).toBe( 'About this category' );
+	} );
+
+	test( 'moves between the terms next to the form of one', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const run = randomUUID().slice( 0, 8 );
+		for ( const letter of [ 'A', 'B', 'C' ] ) {
+			await requestUtils.rest( {
+				method: 'POST',
+				path: '/wp/v2/tags',
+				data: { name: `${ run } ${ letter }` },
+			} );
+		}
+		await admin.visitAdminPage(
+			'edit-tags.php',
+			`taxonomy=post_tag&s=${ run }`
+		);
+		const expectSamePage = await markPage( page );
+		await getApp( page )
+			.getByRole( 'link', { name: `${ run } A`, exact: true } )
+			.click();
+		const field = getApp( page ).getByRole( 'textbox', { name: 'Name' } );
+		await expect( field ).toHaveValue( `${ run } A` );
+
+		// The list is the one from before, with its search.
+		const list = page.locator( '.admin-app__terms' );
+		const term = ( letter ) =>
+			list.getByRole( 'row' ).filter( { hasText: `${ run } ${ letter }` } );
+		await expect( list.getByRole( 'row' ) ).toHaveCount( 3 );
+		await expect( list.getByRole( 'searchbox' ) ).toHaveValue( run );
+		await term( 'B' ).click();
+		await expect( field ).toHaveValue( `${ run } B` );
+		await expect( term( 'B' ) ).toHaveClass( /is-selected/ );
+		await page.keyboard.press( 'ArrowDown' );
+		await expect( field ).toHaveValue( `${ run } C` );
+		await page.keyboard.press( 'Enter' );
+		await expect( field ).toBeFocused();
+
+		// It follows a new name.
+		await field.fill( `${ run } D` );
+		await getApp( page ).getByRole( 'button', { name: 'Save' } ).click();
+		await expect( term( 'D' ) ).toBeVisible();
+		await expect( term( 'C' ) ).toHaveCount( 0 );
+
+		// Changes do not get lost without a question.
+		await field.fill( 'Something else' );
+		page.once( 'dialog', ( question ) => question.dismiss() );
+		await term( 'A' ).click();
+		await expect( field ).toHaveValue( 'Something else' );
+		await expect( term( 'D' ) ).toHaveClass( /is-selected/ );
+		page.once( 'dialog', ( question ) => question.accept() );
+		await term( 'A' ).click();
+		await expect( field ).toHaveValue( `${ run } A` );
+		await expectSamePage();
+
+		// A narrow window only has the form.
+		await page.setViewportSize( { width: 700, height: 800 } );
+		await expect( list ).toBeHidden();
+		await expect( heading( page, `${ run } A` ) ).toBeVisible();
 	} );
 
 	test( 'searches the users, and changes the role of one', async ( {
@@ -368,7 +440,7 @@ test.describe( 'Screens in the admin app', () => {
 		await getApp( page )
 			.getByRole( 'button', { name: 'Save', exact: true } )
 			.click();
-		await expect( snackbars( page ) ).toContainText( 'Profile updated.' );
+		await expect( status( page, 'Profile updated.' ) ).toHaveCount( 1 );
 		await expect( desk ).toHaveValue( `${ value }, Politics` );
 		await expectSamePage();
 	} );
@@ -545,7 +617,9 @@ test.describe( 'Screens in the admin app', () => {
 		const expectSamePage = await markPage( page );
 		for ( const clicks of [ 1, 2 ] ) {
 			await openTerm();
-			await expect( heading( page, 'Edit category' ) ).toBeVisible();
+			await expect(
+				app.getByRole( 'navigation', { name: 'Breadcrumbs' } )
+			).toBeVisible();
 			await expect( output ).toHaveCount( 1 );
 			await output.click();
 			// The listeners from before are gone.
@@ -717,7 +791,9 @@ test.describe( 'Screens in the admin app', () => {
 			page,
 			muPlugin,
 			'e2e_admin_app_notices',
-			`add_action( 'admin_notices', function () {
+			`// See admin-notifications.test.js for those in the tray.
+			add_filter( 'admin_notice_place', static fn() => 'page' );
+			add_action( 'admin_notices', function () {
 				printf( '<div class="notice is-dismissible" id="e2e-tour"><p>Take the tour <button type="button" class="button">Start</button> <a class="e2e-later" href="%s">Later</a></p></div>', esc_url( wp_nonce_url( add_query_arg( 'e2e-later', '1' ) ) ) );
 				if ( 'users' === get_current_screen()->id ) {
 					echo '<div class="notice" id="e2e-sync"><p>Users are new <button type="button" class="button">Sync</button></p></div>';
@@ -806,7 +882,7 @@ test.describe( 'Screens in the admin app', () => {
 		} );
 		const expectScreen = ( index ) =>
 			expect(
-				page.locator( '#wp-admin-app-notices' ).getByText( /^Screen/ )
+				page.locator( '.wp-admin-notifications__notice' ).getByText( /^Screen/ )
 			).toHaveText( `Screen ${ index }` );
 		const client = await page.context().newCDPSession( page );
 		const countDocuments = async () => {
@@ -951,9 +1027,7 @@ test.describe( 'Screens in the admin app', () => {
 			await expect( app ).toContainText( 'You have unsaved changes.' );
 			await save.focus();
 			await page.keyboard.press( 'Enter' );
-			await expect( snackbars( page ) ).toContainText(
-				'Settings saved.'
-			);
+			await expect( status( page, 'Settings saved.' ) ).toHaveCount( 1 );
 			await expect( save ).toHaveAccessibleName( 'Saved' );
 			await expect( save ).toBeDisabled();
 			await expect( save ).toBeFocused();

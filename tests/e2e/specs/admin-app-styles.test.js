@@ -9,7 +9,7 @@ const getFrame = ( page ) =>
 	page.locator( '.admin-app__canvas > iframe' ).contentFrame();
 
 const getSave = ( page ) =>
-	page.getByRole( 'button', { name: 'Save', exact: true } );
+	page.getByRole( 'button', { name: /^Saved?$/ } );
 
 test.use( { extraHTTPHeaders: {} } );
 
@@ -69,10 +69,13 @@ test.describe( 'Styles in the admin app', () => {
 			);
 
 			await getSave( page ).click();
-			await expect(
-				page.locator( '.components-snackbar' )
-			).toHaveText( 'Styles saved.' );
+			await expect( getSave( page ) ).toHaveText( 'Saved' );
 			await expect( getSave( page ) ).toBeDisabled();
+			// The button says it, so there is no message.
+			await expect(
+				page.locator( '#a11y-speak-polite' )
+			).toContainText( 'Styles saved.' );
+			await expect( page.locator( '.components-snackbar' ) ).toHaveCount( 0 );
 			await page.reload();
 			await expect( body ).toHaveCSS(
 				'background-color',
@@ -271,6 +274,8 @@ test.describe( 'Styles in the admin app', () => {
 				'rgb(27, 27, 27)'
 			);
 			await getSave( page ).click();
+			// The button is also disabled while it saves.
+			await expect( getSave( page ) ).toHaveText( 'Saved' );
 			await expect( getSave( page ) ).toBeDisabled();
 
 			// The choice is there before the scripts of the editor.

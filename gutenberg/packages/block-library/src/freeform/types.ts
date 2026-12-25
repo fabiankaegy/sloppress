@@ -49,6 +49,7 @@ declare global {
 			};
 		};
 		wp?: {
+			loadMediaFrames?: () => Promise< void >;
 			oldEditor: {
 				initialize: (
 					id: string,
