@@ -202,6 +202,7 @@ final class WP_Abilities_Content {
 						'idempotent'  => true,
 					),
 					'public'      => true,
+					'essential'   => true,
 				),
 			)
 		);
@@ -243,6 +244,7 @@ final class WP_Abilities_Content {
 						'idempotent'  => false,
 					),
 					'public'      => true,
+					'essential'   => true,
 				),
 			)
 		);

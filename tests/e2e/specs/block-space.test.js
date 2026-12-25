@@ -75,6 +75,54 @@ test.describe( 'The space of a block', () => {
 		await expect( page.getByText( 'Introduction' ).last() ).toBeHidden();
 	} );
 
+	test( 'gives a title in the card another size of the theme', async ( { admin, editor, page } ) => {
+		await admin.createNewPost( { title: 'Titles' } );
+		await editor.insertBlock( {
+			name: 'core/columns',
+			attributes: { isStackedOnMobile: false, align: 'wide' },
+			innerBlocks: [ '250px', '500px' ].map( ( width ) => ( {
+				name: 'core/column',
+				attributes: { width },
+				innerBlocks: [
+					{
+						...card(),
+						innerBlocks: [ { name: 'core/heading', attributes: { content: 'Orchid', fontSize: 'extra-large' } } ],
+					},
+				],
+			} ) ),
+		} );
+		await editor.openDocumentSettingsSidebar();
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await page.evaluate( () => {
+			const { select, dispatch } = window.wp.data;
+			const { getBlockName, getClientIdsWithDescendants } = select( 'core/block-editor' );
+			const id = getClientIdsWithDescendants().find( ( clientId ) => getBlockName( clientId ) === 'core/heading' );
+			dispatch( 'core/block-editor' ).updateBlockAttributes( select( 'core/block-editor' ).getClientIdsWithDescendants().filter( ( clientId ) => getBlockName( clientId ) === 'core/heading' ).at( -1 ), {
+				style: { '@narrow': { typography: { fontSize: 'var:preset|font-size|small' } } },
+			} );
+			dispatch( 'core/block-editor' ).selectBlock( select( 'core/block-editor' ).getBlockRootClientId( id ) );
+		} );
+		await settings.getByRole( 'button', { name: /^State:/ } ).click();
+		await page.getByRole( 'menuitemradio', { name: 'Narrow space' } ).click();
+		await editor.selectBlocks( editor.canvas.getByText( 'Orchid' ).first() );
+		await expect( settings.getByText( 'You can also hide this block there' ) ).toBeVisible();
+		await settings.getByRole( 'combobox', { name: 'Font size' } ).click();
+		await page.getByRole( 'option', { name: /^Small/ } ).click();
+
+		const [ { innerBlocks } ] = await editor.getBlocks();
+		expect( innerBlocks[ 0 ].innerBlocks[ 0 ].innerBlocks[ 0 ].attributes ).toMatchObject( {
+			fontSize: 'extra-large',
+			style: { '@narrow': { typography: { fontSize: 'var:preset|font-size|small' } } },
+		} );
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		const getSize = ( title ) => title.evaluate( ( element ) => parseFloat( getComputedStyle( element ).fontSize ) );
+		const titles = page.getByRole( 'heading', { name: 'Orchid' } );
+		expect( await getSize( titles.first() ) ).toBeLessThan( 20 );
+		expect( await getSize( titles.last() ) ).toBeGreaterThan( 30 );
+	} );
+
 	test( 'offers a group for a card that is next to others', async ( { admin, editor, page } ) => {
 		await admin.createNewPost( { title: 'Cards' } );
 		await editor.insertBlock( {
