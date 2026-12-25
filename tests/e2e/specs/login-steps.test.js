@@ -108,7 +108,7 @@ test.describe( 'Steps of the login', () => {
 
 		await page.goto( '/wp-login.php' );
 		await expect( page ).toHaveTitle( /Enter the code/ );
-		await page.getByRole( 'link', { name: 'Back to login' } ).click();
+		await page.getByRole( 'link', { name: 'Back to log in' } ).click();
 		await expect(
 			page.getByLabel( 'Username or Email Address' )
 		).toBeVisible();
