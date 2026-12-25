@@ -125,7 +125,7 @@ class Tests_Changes extends WP_UnitTestCase {
 		// An older one alone would take the newer ones away.
 		$this->assertSame( array( $post->ID ), array_column( wp_undo_change( 'change-First' )['others'], 'id' ) );
 		$this->assertFalse( wp_get_changes( 'change-First' )[0]['is_undone'] );
-		$this->assertSame( 'change_not_found', wp_undo_change( array( 'change-Third', 'no' ) )->get_error_code() );
+		$this->assertStringContainsString( '“no”', wp_undo_change( array( 'change-Third', 'no' ) )->get_error_message() );
 		$this->assertSame( 'Third', get_post( $post->ID )->post_content );
 
 		// The order does not matter.

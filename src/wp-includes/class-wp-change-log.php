@@ -1033,7 +1033,8 @@ final class WP_Change_Log {
 		foreach ( $ids as $id ) {
 			$record = preg_match( '/^[A-Za-z0-9_-]{1,64}$/D', $id ) ? self::find( strtolower( $id ) ) : null;
 			if ( ! $record || ! self::is_own( $record ) ) {
-				return new WP_Error( 'change_not_found', __( 'You have no such change, or it is more than 30 days old. Nothing was undone.' ), array( 'status' => 404 ) );
+				/* translators: %s: ID of a change. */
+				return new WP_Error( 'change_not_found', sprintf( __( 'Nothing was undone, because you have no change “%s”. Either nothing was saved there, or it is more than 30 days old. Leave it out to undo the others.' ), sanitize_key( $id ) ), array( 'status' => 404 ) );
 			}
 			if ( self::get_id() === $record->post_name ) {
 				return new WP_Error( 'change_running', __( 'A change can not undo itself.' ), array( 'status' => 409 ) );
