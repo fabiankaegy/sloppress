@@ -63,7 +63,7 @@
 .admin-app__list a:has(.admin-app__title, .admin-app__thumbnail) {
 	text-decoration: none;
 
-	&:hover .admin-app__title > :first-child {
+	&:hover .admin-app__title > .admin-app__phone-title {
 		text-decoration: underline;
 	}
 }
