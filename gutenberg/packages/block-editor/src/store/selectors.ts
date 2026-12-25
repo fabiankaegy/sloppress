@@ -19,6 +19,7 @@ import {
 	createRegistrySelector,
 	select as globalSelect,
 } from '@wordpress/data';
+import { getSelectedSpace } from './designed-state';
 import {
 	isFiltered,
 	checkAllowListRecursive,
@@ -3965,14 +3966,17 @@ export const getSelectedBlockStyleState = createSelector(
 			// merging the global viewport themselves, and selectors derived
 			// from this stay consistent.
 			// Only the space of a block belongs to the block, and comes first.
+			space: getSelectedSpace( state, clientId ),
 			viewport:
-				( perBlockState as { space?: string } ).space ||
+				getSelectedSpace( state, clientId ) ||
 				getStyleStateViewport( state ),
 		};
 	},
 	( state: State ) => [
 		state.styleStateViewport,
 		state.selectedBlockStyleState,
+		// Only a space also counts for the blocks in a block.
+		state.selectedBlockStyleState?.value?.space && state.blocks.parents,
 	]
 );
 

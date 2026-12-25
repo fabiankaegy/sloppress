@@ -1,5 +1,6 @@
 import { useDispatch, useSelect } from '@wordpress/data';
-import { getContainerSizes, supportsSpace } from '../../hooks/block-space';
+import { getContainerSizes } from '../../hooks/block-space';
+import { supportsSpace } from '../../store/designed-state';
 import { getBlockCustomStates } from '../../hooks/custom-states';
 import { useSettings } from '../use-settings';
 import { store as blockEditorStore } from '../../store';
