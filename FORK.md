@@ -657,6 +657,7 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 - **Nothing is paid twice in silence.** When PHP dies during an answer that can not go on, it starts again once, with a `restart` event for the readers. After that, a person decides. A connection that breaks is an error, with what arrived still there.
 - **Stopping** a run also stops the job at the provider.
 - **Streaming is inside of the HTTP API,** so its filters, proxy settings and checks for private addresses apply. The request runs in a Fiber, which stops at each piece until somebody reads it. It needs cURL. Without it, the answer comes as a whole.
+- **No redirects:** a request to a provider has its key in a header, which would go to the new address too. A provider that needs redirects says so with `setMaxRedirects()`.
 - **`Requests` sends a request again when it can not decompress the answer.** So a streamed request asks for no compression.
 
 To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that only pretends, and a plugin with a screen.

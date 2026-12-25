@@ -145,6 +145,8 @@ class WP_AI_Client_HTTP_Client implements ClientInterface, ClientWithOptionsInte
 			'body'        => $this->prepare_body( $request ),
 			'httpversion' => $request->getProtocolVersion(),
 			'blocking'    => true,
+			// The header with the key would go to the new address, too. A provider that needs redirects sets the option.
+			'redirection' => 0,
 		);
 
 		if ( null !== $options ) {
