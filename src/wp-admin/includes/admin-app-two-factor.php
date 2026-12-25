@@ -27,6 +27,8 @@ function wp_admin_app_add_two_factor_page() {
 			'title'      => __( 'Two-factor authentication' ),
 			'capability' => 'read',
 			'data'       => 'wp_admin_app_get_two_factor_screen',
+			// Few people open it, and the dashboard does not have to load it.
+			'script'     => 'wp-admin-app-two-factor',
 		)
 	);
 	if ( 'two-factor' === ( $_GET['page'] ?? '' ) ) {

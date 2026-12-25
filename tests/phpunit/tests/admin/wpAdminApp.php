@@ -1761,6 +1761,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 			'wp-admin-app-post-form',
 			'wp-admin-app-styles',
 			'wp-admin-app-templates',
+			'wp-admin-app-two-factor',
 		) as $handle ) {
 			$this->assertContains(
 				'wp-admin-app-ui',
