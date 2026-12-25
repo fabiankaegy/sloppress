@@ -162,6 +162,8 @@ final class WP_Block_Type_Details {
 	 *                                                      such as `spacing.padding`.
 	 *     @type array[]              $states               States that can have styles of their own, with `name` and
 	 *                                                      `label`. Only for blocks that declare some.
+	 *     @type array[]              $display_as           Forms of the block, with `name` and `label`. The first
+	 *                                                      one is the default. Only for blocks that have some.
 	 * }
 	 */
 	public static function describe( WP_Block_Type $block_type ): array {
@@ -174,6 +176,12 @@ final class WP_Block_Type_Details {
 			$description['states'][] = array(
 				'name'  => $name,
 				'label' => $state['label'],
+			);
+		}
+		foreach ( wp_get_block_forms( $block_type ) as $name => $label ) {
+			$description['display_as'][] = array(
+				'name'  => $name,
+				'label' => $label,
 			);
 		}
 		if ( self::can_create( $block_type->name ) ) {

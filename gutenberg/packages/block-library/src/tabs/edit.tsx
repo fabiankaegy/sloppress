@@ -1,13 +1,21 @@
-import { useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
+import {
+	useBlockProps,
+	useDisplayAs,
+	useInnerBlocksProps,
+} from '@wordpress/block-editor';
 import type { BlockEditProps } from '@wordpress/blocks';
 import TabToolbarControls from './tab-toolbar-controls';
 import useTabListItemsSync from './use-tab-list-items-sync';
+import { TabsFormContext } from './display-as';
 import type { TabsAttributes } from './types';
 
 function Edit( { clientId }: BlockEditProps< TabsAttributes > ) {
 	useTabListItemsSync( clientId );
 
-	const blockProps = useBlockProps();
+	const form = useDisplayAs( clientId );
+	const blockProps = useBlockProps( {
+		'data-display-as': form,
+	} );
 
 	// The template in the block type settings only specifies the two
 	// structural child blocks, without inner block entries for
@@ -30,7 +38,9 @@ function Edit( { clientId }: BlockEditProps< TabsAttributes > ) {
 	return (
 		<div { ...innerBlockProps }>
 			<TabToolbarControls tabsClientId={ clientId } />
-			{ innerBlockProps.children }
+			<TabsFormContext.Provider value={ form }>
+				{ innerBlockProps.children }
+			</TabsFormContext.Provider>
 		</div>
 	);
 }

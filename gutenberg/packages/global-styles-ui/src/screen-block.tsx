@@ -135,6 +135,8 @@ const {
 	ImageSettingsPanel,
 	AdvancedPanel: StylesAdvancedPanel,
 	useToolsPanelDropdownMenuProps,
+	DisplayAsControl,
+	getBlockForms,
 } = unlock( blockEditorPrivateApis );
 
 interface ScreenBlockProps {
@@ -231,6 +233,20 @@ function ScreenBlock( {
 	// The Default state a selected state layers over.
 	const [ baseStyle ] = useStyle( prefix, name, 'merged', false );
 	const baseValue = hasSelectedState ? baseStyle : undefined;
+	// Another form, such as an accordion in place of tabs, is for all screens or for a size.
+	const forms =
+		variation ||
+		effectiveSelectedCustomState !== 'default' ||
+		selectedPseudoState !== 'default'
+			? []
+			: getBlockForms( name );
+	const [ themeStyle ] = useStyle(
+		prefix,
+		name,
+		'base',
+		false,
+		hasSelectedState ? stateParam : undefined
+	);
 	const inheritedStyleWithResolvedBackground =
 		useStyleWithResolvedBackground( inheritedStyle );
 
@@ -421,6 +437,22 @@ function ScreenBlock( {
 				stateStyles={ hasSelectedState ? inheritedStyle : undefined }
 				viewportSettings={ viewportSettings }
 			/>
+			{ forms.length > 1 && (
+				<div className="global-styles-ui-screen-variations">
+					<DisplayAsControl
+						forms={ forms }
+						value={ style?.displayAs }
+						inherited={
+							themeStyle?.displayAs ??
+							baseStyle?.displayAs ??
+							forms[ 0 ].name
+						}
+						onChange={ ( displayAs?: string ) =>
+							setStyle( { ...style, displayAs } )
+						}
+					/>
+				</div>
+			) }
 			{ hasVariationsPanel && (
 				<div className="global-styles-ui-screen-variations">
 					<VStack spacing={ 3 }>

@@ -1,3 +1,29 @@
 .wp-block-tabs {
 	box-sizing: border-box;
 }
+
+// Tabs that are an accordion where they have less space. The classes of the Accordion block have
+// the look of the accordion.
+.wp-block-tabs:is([data-wp-display-as], [data-display-as]) {
+	.wp-block-tab-list[hidden] + .wp-block-tab-panels {
+		margin-block-start: 0;
+	}
+
+	// The layout of the list would show it.
+	.wp-block-tab-list[hidden] {
+		display: none !important;
+	}
+
+	.wp-block-tab-list .wp-block-accordion-heading__toggle-icon {
+		display: none;
+	}
+
+	// Without JavaScript, the buttons are only text.
+	button:disabled {
+		cursor: default;
+
+		.wp-block-accordion-heading__toggle-icon {
+			display: none;
+		}
+	}
+}

@@ -4,15 +4,19 @@ import {
 	store as blockEditorStore,
 } from '@wordpress/block-editor';
 import { useSelect, useDispatch } from '@wordpress/data';
-import { useEffect } from '@wordpress/element';
+import { useContext, useEffect } from '@wordpress/element';
 import type { BlockEditProps } from '@wordpress/blocks';
+import { TabsFormContext } from '../tabs/display-as';
+import AccordionItem from './accordion-item';
 import Controls from './controls';
 import type { TabsAttributes } from '../tabs/types';
 import type { TabPanelAttributes } from './types';
 
 export default function Edit( {
+	attributes,
 	clientId,
 	isSelected,
+	setAttributes,
 }: BlockEditProps< TabPanelAttributes > ) {
 	const {
 		activeTabIndex,
@@ -101,20 +105,46 @@ export default function Edit( {
 	// Visible when selected, containing the selection, or the active tab.
 	const isSelectedTab = isSelected || hasInnerBlocksSelected || isActiveTab;
 
+	const isAccordion = useContext( TabsFormContext ) === 'accordion';
 	const blockProps = useBlockProps( {
-		hidden: ! isSelectedTab,
+		hidden: ! isSelectedTab && ! isAccordion,
 		tabIndex: isSelectedTab ? 0 : -1,
 	} );
 
-	const innerBlocksProps = useInnerBlocksProps( blockProps, {} );
+	const innerBlocksProps = useInnerBlocksProps(
+		isAccordion ? {} : blockProps,
+		{}
+	);
+	const controls = (
+		<Controls
+			tabsClientId={ tabsClientId }
+			blockIndex={ blockIndex }
+			isDefaultTab={ isDefaultTab }
+		/>
+	);
+
+	if ( isAccordion ) {
+		return (
+			<AccordionItem
+				blockProps={ blockProps }
+				panelProps={ {
+					...innerBlocksProps,
+					children: isSelectedTab && innerBlocksProps.children,
+				} }
+				tabsClientId={ tabsClientId }
+				blockIndex={ blockIndex }
+				isOpen={ isSelectedTab }
+				label={ attributes.label }
+				onChange={ ( label ) => setAttributes( { label } ) }
+			>
+				{ controls }
+			</AccordionItem>
+		);
+	}
 
 	return (
 		<section { ...innerBlocksProps }>
-			<Controls
-				tabsClientId={ tabsClientId }
-				blockIndex={ blockIndex }
-				isDefaultTab={ isDefaultTab }
-			/>
+			{ controls }
 			{ isSelectedTab && innerBlocksProps.children }
 		</section>
 	);

@@ -153,6 +153,14 @@ class WP_Theme_JSON_Sanitizer {
 				$schema_styles_blocks[ $block ][ $pseudo_selector ] = $styles_non_top_level;
 			}
 
+			// Which form a block has, such as an accordion in place of tabs. See `block-supports/display-as.php`.
+			if ( wp_get_block_forms( WP_Block_Type_Registry::get_instance()->get_registered( $block ) ) ) {
+				foreach ( $breakpoint_states as $breakpoint_state ) {
+					$schema_styles_blocks[ $block ][ $breakpoint_state ]['displayAs'] = null;
+				}
+				$schema_styles_blocks[ $block ]['displayAs'] = null;
+			}
+
 			// Add custom states for blocks that support them (e.g. '-current' for navigation).
 			$custom_states = WP_Theme_JSON::get_block_custom_states( $block );
 			if ( $custom_states ) {

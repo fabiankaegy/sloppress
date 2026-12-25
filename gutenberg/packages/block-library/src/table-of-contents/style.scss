@@ -2,3 +2,40 @@
 	// This block has customizable padding, border-box makes that more predictable.
 	box-sizing: border-box;
 }
+
+.wp-block-table-of-contents__toggle {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1em;
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 44px;
+	margin: 0;
+	padding: 0.5em 1em;
+	border: 1px solid;
+	border-radius: 4px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+
+	&[hidden] {
+		display: none;
+	}
+
+	&::after {
+		content: "";
+		flex-shrink: 0;
+		width: 0.4em;
+		height: 0.4em;
+		border: solid;
+		border-width: 0 2px 2px 0;
+		transform: translateY(-25%) rotate(45deg);
+	}
+
+	&[aria-expanded="true"]::after {
+		transform: translateY(25%) rotate(225deg);
+	}
+}

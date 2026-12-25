@@ -34,6 +34,7 @@ import { BlockStatesPanel } from '../block-states';
 import AdvancedControls from '../inspector-controls-tabs/advanced-controls-panel';
 import PositionControls from '../inspector-controls-tabs/position-controls-panel';
 import useBlockInspectorAnimationSettings from './useBlockInspectorAnimationSettings';
+import { BlockDisplayAs } from '../../hooks/display-as';
 import { BlockStateBadges, BlockStatesControl } from '../../hooks/states';
 import ContentTab from '../inspector-controls-tabs/content-tab';
 import ViewportVisibilityInfo from '../block-visibility/viewport-visibility-info';
@@ -592,6 +593,12 @@ const BlockInspectorSingleBlock = ( {
 				</div>
 			) }
 			<BlockStatesPanel clientId={ renderedBlockClientId } />
+			<BlockDisplayAs
+				clientId={ renderedBlockClientId }
+				selectedState={
+					isEditingStyleState ? selectedBlockStyleState : undefined
+				}
+			/>
 			<ViewportVisibilityInfo clientId={ renderedBlockClientId } />
 			<EditContents clientId={ renderedBlockClientId } />
 			<PrivateBlockInspectorEditOriginal.Slot

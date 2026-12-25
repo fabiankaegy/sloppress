@@ -30,7 +30,12 @@ const { actions, state }: TabsStore = store< TabsStore >(
 					( attributes?.id as string | undefined )?.replace(
 						'tab__',
 						''
-					) || null;
+					) ||
+					// The item around both has no ID of its own.
+					( attributes as Record< string, string > | undefined )?.[
+						'data-tab'
+					] ||
+					null;
 				if ( ! tabId ) {
 					return null;
 				}
@@ -44,9 +49,46 @@ const { actions, state }: TabsStore = store< TabsStore >(
 			 * Whether the tab panel or tab label is the active tab.
 			 */
 			get isActiveTab(): boolean {
-				const { activeTabIndex } = getContext< TabsStoreContext >();
-				const { tabIndex } = state;
-				return activeTabIndex === tabIndex;
+				const { activeTabIndex, openTabs } =
+					getContext< TabsStoreContext >();
+				const { tabIndex, isAccordion } = state;
+				return isAccordion
+					? openTabs!.includes( tabIndex! )
+					: activeTabIndex === tabIndex;
+			},
+			/**
+			 * Whether these tabs are an accordion in the space that they have. Then the
+			 * buttons are in headings, each one in front of its panel.
+			 */
+			get isAccordion(): boolean {
+				return getContext< TabsStoreContext >().form === 'accordion';
+			},
+			get isUndecided(): boolean {
+				return getContext< TabsStoreContext >().form === '';
+			},
+			get isOpenItem(): boolean {
+				return state.isAccordion && state.isActiveTab;
+			},
+			get isSelected(): boolean | null {
+				return state.isAccordion || state.isUndecided
+					? null
+					: state.isActiveTab;
+			},
+			get isExpanded(): boolean | null {
+				return state.isAccordion ? state.isActiveTab : null;
+			},
+			get tabRole(): string | null {
+				return state.isAccordion || state.isUndecided ? null : 'tab';
+			},
+			get listRole(): string | null {
+				return state.isAccordion || state.isUndecided
+					? null
+					: 'tablist';
+			},
+			get panelRole(): string | null {
+				return state.isAccordion || state.isUndecided
+					? 'region'
+					: 'tabpanel';
 			},
 			/**
 			 * The value of the hidden attribute for tab panels.
@@ -58,6 +100,11 @@ const { actions, state }: TabsStore = store< TabsStore >(
 			 * where the matching tab gets activated.
 			 */
 			get isHidden(): string | null {
+				if ( state.isUndecided ) {
+					// Leave what the script after the block has closed.
+					const { attributes } = getElement();
+					return ( attributes?.hidden as unknown as string ) || null;
+				}
 				return state.isActiveTab ? null : 'until-found';
 			},
 			/**
@@ -67,8 +114,14 @@ const { actions, state }: TabsStore = store< TabsStore >(
 			 * An inactive panel is hidden with `until-found`, which leaves it
 			 * in the layout, so it stays focusable unless it is taken out of
 			 * the tab sequence here.
+			 *
+			 * In an accordion, each button is in the tab sequence, and the panels
+			 * are not.
 			 */
-			get tabIndexAttribute(): number {
+			get tabIndexAttribute(): number | null {
+				if ( state.isAccordion || state.isUndecided ) {
+					return null;
+				}
 				return state.isActiveTab ? 0 : -1;
 			},
 		},
@@ -81,7 +134,7 @@ const { actions, state }: TabsStore = store< TabsStore >(
 			handleTabKeyDown: withSyncEvent( ( event: KeyboardEvent ) => {
 				const { tabIndex, tabsList } = state;
 
-				if ( tabIndex === null ) {
+				if ( tabIndex === null || state.isAccordion ) {
 					return;
 				}
 
@@ -113,7 +166,18 @@ const { actions, state }: TabsStore = store< TabsStore >(
 				event.preventDefault();
 
 				const { tabIndex } = state;
-				if ( tabIndex !== null ) {
+				if ( tabIndex === null ) {
+					return;
+				}
+				const context = getContext< TabsStoreContext >();
+				if ( state.isAccordion && state.isActiveTab ) {
+					context.openTabs = context.openTabs!.filter(
+						( index ) => index !== tabIndex
+					);
+					// The tab to go back to is one that is still open.
+					context.activeTabIndex =
+						context.openTabs.at( -1 ) ?? tabIndex;
+				} else {
 					actions.setActiveTab( tabIndex );
 				}
 			} ),
@@ -176,6 +240,16 @@ const { actions, state }: TabsStore = store< TabsStore >(
 
 				const context = getContext< TabsStoreContext >();
 				context.activeTabIndex = newIndex;
+				if ( context.openTabs ) {
+					// Others stay open in an accordion, because closing one above moves
+					// what people look at.
+					context.openTabs = [
+						...( state.isAccordion ? context.openTabs : [] ).filter(
+							( index ) => index !== newIndex
+						),
+						newIndex,
+					];
+				}
 
 				if ( scrollToTab ) {
 					const tabId = tabsList[ newIndex ];
@@ -189,6 +263,49 @@ const { actions, state }: TabsStore = store< TabsStore >(
 			},
 		},
 		callbacks: {
+			/**
+			 * Takes over the form that the script after the block has picked.
+			 */
+			initForm: () => {
+				const { ref } = getElement();
+				const context = getContext< TabsStoreContext >();
+				context.form = ( ref!.dataset.displayAs ??
+					'' ) as TabsStoreContext[ 'form' ];
+				// The browser can have opened one already, for text that someone looks for.
+				const found = state.tabsList.findIndex(
+					( id, index ) =>
+						index !== context.activeTabIndex &&
+						document.getElementById( id )?.hidden === false
+				);
+				if ( context.form && found >= 0 ) {
+					actions.setActiveTab( found );
+				}
+				ref!.dataset.displayAsReady = '';
+			},
+			/**
+			 * Follows the form, for example when someone turns the phone. What is open
+			 * stays open, and the focus stays where it is.
+			 *
+			 * @param event The event, with the new form.
+			 */
+			changeForm: ( event: CustomEvent< TabsStoreContext[ 'form' ] > ) => {
+				const context = getContext< TabsStoreContext >();
+				if ( event.detail === 'tabs' ) {
+					// Only one panel can be open, so take the one that someone is in.
+					const { activeElement } = document;
+					const index = state.tabsList.findIndex( ( id ) =>
+						document.getElementById( id )?.contains( activeElement )
+					);
+					if ( context.openTabs!.includes( index ) ) {
+						context.activeTabIndex = index;
+					}
+				} else if (
+					! context.openTabs!.includes( context.activeTabIndex )
+				) {
+					context.openTabs = [ context.activeTabIndex ];
+				}
+				context.form = event.detail;
+			},
 			activateTabByHash: () => {
 				const { tabsList } = state;
 

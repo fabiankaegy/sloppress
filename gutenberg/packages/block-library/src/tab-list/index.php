@@ -34,6 +34,16 @@ function block_core_tab_list_render_callback( array $attributes, string $content
 		return $tag_processor->get_updated_html();
 	}
 
+	if ( ! empty( $block->context['core/tabs-accordion'] ) ) {
+		// The buttons are in front of their panels, and a script moves them here.
+		$tag_processor->remove_attribute( 'role' );
+		$tag_processor->set_attribute( 'hidden', true );
+		$tag_processor->set_attribute( 'data-display-as-only', 'tabs' );
+		$tag_processor->set_attribute( 'data-display-as-place-for', 'tabs' );
+		$tag_processor->set_attribute( 'data-wp-bind--role', 'state.listRole' );
+		return (string) preg_replace( '~<button\b.*?</button>~s', '', $tag_processor->get_updated_html() );
+	}
+
 	$tab_index = 0;
 
 	while ( $tag_processor->next_tag( 'button' ) ) {

@@ -7,7 +7,7 @@
 	"category": "design",
 	"textdomain": "default",
 	"parent": [ "core/tabs" ],
-	"usesContext": [ "core/tabs-list" ],
+	"usesContext": [ "core/tabs-list", "core/tabs-accordion" ],
 	"attributes": {
 		"tabs": {
 			"type": "array",

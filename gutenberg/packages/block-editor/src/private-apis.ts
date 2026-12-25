@@ -1,3 +1,4 @@
+import { DisplayAsControl, getBlockForms } from './hooks/display-as';
 import type { Block } from '@wordpress/blocks';
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
 import * as globalStyles from './components/global-styles';
@@ -192,6 +193,8 @@ lock( privateApis, {
 	openMediaEditorModalKey,
 	dynamicLinksKey,
 	useBlockElement,
+	getBlockForms,
+	DisplayAsControl,
 	useBlockElementRef,
 	LinkPicker,
 	useRemoteUrlData,

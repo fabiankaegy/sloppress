@@ -400,6 +400,13 @@ final class WP_Block_Markup_Site_Checker {
 				$this->check_style( $value, $block_type, false, '', "{$path}.{$key}" );
 				continue;
 			}
+			if ( 'displayAs' === $property ) {
+				$forms = array_keys( wp_get_block_forms( $block_type ) );
+				if ( ! in_array( $value, $forms, true ) ) {
+					$this->add_problem( "{$path}.{$key}", 'unknown_value', $forms ? __( 'This block does not have this form. It has:' ) : __( 'This block has only one form.' ), $forms );
+				}
+				continue;
+			}
 			if ( '' === $prefix && str_starts_with( (string) $key, '-' ) ) {
 				// Styles for a state that the block declares, such as `-open`.
 				$states = array_keys( wp_get_block_custom_states( $block_type ) );

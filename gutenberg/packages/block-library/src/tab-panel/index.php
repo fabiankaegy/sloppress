@@ -51,7 +51,56 @@ function block_core_tab_panel_render( array $attributes, string $content, \WP_Bl
 	$tag_processor->set_attribute( 'data-wp-bind--tabindex', 'state.tabIndexAttribute' );
 	$tag_processor->set_attribute( 'data-wp-on--beforematch', 'actions.handleBeforeMatch' );
 
-	return (string) $tag_processor->get_updated_html();
+	$parts = $block->context['core/tabs-accordion'] ?? null;
+	if ( empty( $parts['buttons'][ $tab_number - 1 ] ) ) {
+		return (string) $tag_processor->get_updated_html();
+	}
+
+	$tag_processor->remove_attribute( 'role' );
+	$tag_processor->remove_attribute( 'tabindex' );
+	$tag_processor->set_attribute( 'data-wp-bind--role', 'state.panelRole' );
+	$tag_processor->set_attribute( 'data-display-as-class', 'accordion wp-block-accordion-panel' );
+	$tag_processor->add_class( 'wp-block-accordion-panel' );
+	if ( $parts['active'] !== $tab_number - 1 ) {
+		$tag_processor->set_attribute( 'data-display-as-closed', 'tabs accordion' );
+	}
+
+	$button = new WP_HTML_Tag_Processor( $parts['buttons'][ $tab_number - 1 ] );
+	$button->next_tag();
+	$button->remove_attribute( 'role' );
+	$button->add_class( 'wp-block-accordion-heading__toggle' );
+	foreach (
+		array(
+			'id'                          => 'tab__' . $tab_id,
+			'aria-controls'               => $tab_id,
+			'disabled'                    => true,
+			'data-display-as-place'       => 'tabs',
+			'data-display-as-class'       => 'accordion wp-block-accordion-heading__toggle',
+			'data-wp-on--click'           => 'actions.handleTabClick',
+			'data-wp-on--keydown'         => 'actions.handleTabKeyDown',
+			'data-wp-bind--role'          => 'state.tabRole',
+			'data-wp-bind--aria-selected' => 'state.isSelected',
+			'data-wp-bind--aria-expanded' => 'state.isExpanded',
+			'data-wp-bind--tabindex'      => 'state.tabIndexAttribute',
+			'data-wp-bind--disabled'      => 'state.isUndecided',
+		) as $name => $value
+	) {
+		$button->set_attribute( $name, $value );
+	}
+	// The same elements as in the Accordion block, for its styles.
+	$button_html = (string) preg_replace(
+		'~^(<button\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>)(.*)</button>$~s',
+		'$1<span class="wp-block-accordion-heading__toggle-title">$2</span><span class="wp-block-accordion-heading__toggle-icon" aria-hidden="true">+</span></button>',
+		$button->get_updated_html()
+	);
+
+	return sprintf(
+		'<div class="wp-block-tabs__item wp-block-accordion-item is-layout-flow wp-block-accordion-item-is-layout-flow" data-display-as-class="accordion wp-block-accordion-item is-layout-flow wp-block-accordion-item-is-layout-flow" data-tab="%1$s" data-wp-class--is-open="state.isOpenItem"><h%2$d class="wp-block-accordion-heading has-icon has-icon-right" data-display-as-only="accordion">%3$s</h%2$d>%4$s</div>',
+		esc_attr( $tab_id ),
+		$parts['level'],
+		$button_html,
+		$tag_processor->get_updated_html()
+	);
 }
 
 /**

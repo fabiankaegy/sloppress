@@ -17,8 +17,9 @@ import {
 	__experimentalToolsPanelItem as ToolsPanelItem,
 } from '@wordpress/components';
 import { useSelect, useDispatch, useRegistry } from '@wordpress/data';
-import { useEffect, useMemo, useRef } from '@wordpress/element';
+import { useContext, useEffect, useMemo, useRef } from '@wordpress/element';
 import type { Block } from '@wordpress/blocks';
+import { TabsFormContext } from '../tabs/display-as';
 import TabToolbarControls from '../tabs/tab-toolbar-controls';
 import TabMovers from './tab-movers';
 import useTabActions from '../tabs/use-tab-actions';
@@ -156,7 +157,10 @@ function Edit( {
 		tabsList.length,
 	] );
 
+	// Each button is in front of its panel then.
+	const isAccordion = useContext( TabsFormContext ) === 'accordion';
 	const blockProps = useBlockProps( {
+		hidden: isAccordion,
 		role: 'tablist',
 		ref: menuRef,
 		// Applied manually since this block has no inner blocks for the layout

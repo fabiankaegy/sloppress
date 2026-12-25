@@ -1540,6 +1540,11 @@
 		"stylesProperties": {
 			"type": "object",
 			"properties": {
+				"displayAs": {
+					"description": "The form of a block that has several in `supports.displayAs`, such as `accordion` for tabs. Mostly for a screen size, for example in `@mobile`. It has no effect outside of `styles.blocks`.",
+					"type": "string",
+					"pattern": "^[a-z][a-z0-9-]*$"
+				},
 				"background": {
 					"description": "Background styles.",
 					"type": "object",
@@ -2185,6 +2190,7 @@
 				"color",
 				"css",
 				"dimensions",
+				"displayAs",
 				"filter",
 				"outline",
 				"shadow",

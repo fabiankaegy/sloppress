@@ -1,7 +1,6 @@
 {
 	"$schema": "https://schemas.wp.org/trunk/block.json",
 	"apiVersion": 3,
-	"__experimental": "pluginOnly",
 	"name": "core/table-of-contents",
 	"title": "Table of Contents",
 	"category": "design",
@@ -25,6 +24,10 @@
 	"supports": {
 		"anchor": true,
 		"ariaLabel": true,
+		"displayAs": {
+			"list": { "label": "List" },
+			"dropdown": { "label": "Dropdown" }
+		},
 		"html": false,
 		"background": {
 			"backgroundImage": true,
