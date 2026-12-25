@@ -168,6 +168,29 @@ class Tests_Admin_WpAdminAppNavigation extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_save_menu
+	 */
+	public function test_an_error_in_a_hook_says_whether_the_menu_is_saved() {
+		$key   = $this->create_menu( '<!-- wp:navigation-link {"label":"One","url":"/one"} /-->' );
+		$throw = static fn() => throw new Error( 'Broken.' );
+		$log   = ini_set( 'error_log', '/dev/null' );
+
+		add_filter( 'wp_insert_post_data', $throw );
+		$before = $this->save( $this->get_screen( $key ), array( 'items' => array() ) );
+		remove_filter( 'wp_insert_post_data', $throw );
+		$this->assertCount( 1, $this->get_screen( $key )['menu'] );
+
+		add_action( 'save_post', $throw );
+		$after = $this->save( $this->get_screen( $key ), array( 'items' => array() ) );
+		remove_action( 'save_post', $throw );
+		$this->assertSame( array(), $this->get_screen( $key )['menu'] );
+
+		ini_set( 'error_log', $log );
+		$this->assertStringContainsString( 'could not be saved', $before->get_error_message() );
+		$this->assertStringContainsString( 'may be missing', $after->get_error_message() );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_delete_menu
 	 */
 	public function test_deletes_only_menus() {

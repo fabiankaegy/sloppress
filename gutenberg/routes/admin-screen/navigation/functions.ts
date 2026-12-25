@@ -15,9 +15,14 @@ type SavedMenu = Omit< MenuState, 'items' > & {
  * @param key     What identifies the menu.
  * @param version The version that the screen has.
  * @param menu    The menu.
+ * @param draft   What identifies this screen. The server knows with it which changes are from here.
  */
-export const saveMenu = ( key: string, version: string, menu: SavedMenu ) =>
-	callFunction< string >( 'navigation/save', key, version, menu );
+export const saveMenu = (
+	key: string,
+	version: string,
+	menu: SavedMenu,
+	draft: string
+) => callFunction< string >( 'navigation/save', key, version, menu, draft );
 
 /**
  * Creates a menu.

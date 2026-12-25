@@ -440,6 +440,88 @@ test.describe( 'Navigation in the admin app', () => {
 			).toBeEnabled();
 		} );
 
+		test( 'saves again after an error in a plugin', async ( {
+			admin,
+			muPlugin,
+			page,
+			requestUtils,
+		} ) => {
+			await addPagePlugin(
+				page,
+				muPlugin,
+				'e2e-broken-hook',
+				`add_action( 'save_post_wp_navigation', function ( $id, $post ) {
+					if ( str_contains( $post->post_content, 'Team' ) ) {
+						return;
+					}
+					if ( str_contains( $post->post_content, 'Jobs' ) ) {
+						throw new Error( 'Broken.' );
+					}
+					if ( str_contains( $post->post_content, 'News' ) ) {
+						wp_die( 'Stopped.' );
+					}
+				}, 10, 2 );`
+			);
+			const { id } = await openMenu( { admin, requestUtils } );
+			const saveButton = page.getByRole( 'button', {
+				name: 'Save',
+				exact: true,
+			} );
+
+			await runAction( page, 'Team', 'Remove' );
+			await saveButton.click();
+			await expect(
+				getMessage( page, 'caused an error while the menu was saved' )
+			).toBeVisible();
+
+			await runAction( page, 'Jobs', 'Remove' );
+			await saveButton.click();
+			await expect( getMessage( page, 'Stopped.' ) ).toBeVisible();
+
+			await runAction( page, 'News', 'Remove' );
+			await save( page );
+			const { content } = await requestUtils.rest( {
+				path: `/wp/v2/navigation/${ id }?context=edit`,
+			} );
+			expect( content.raw ).not.toContain( 'News' );
+			await expect( saveButton ).toBeDisabled();
+		} );
+
+		test( 'shows no old results when a search does not work', async ( {
+			admin,
+			page,
+			requestUtils,
+		} ) => {
+			for ( const title of [ 'Opening hours', 'Prices' ] ) {
+				await requestUtils.createPage( { title, status: 'publish' } );
+			}
+			await openMenu( { admin, requestUtils } );
+			await runAction( page, 'News', 'Add below' );
+			const search = page.getByRole( 'combobox', {
+				name: 'Find a page or paste a link',
+			} );
+			const getOption = ( name ) => page.getByRole( 'option', { name } );
+			await search.fill( 'Opening' );
+			await expect( getOption( 'Opening hours' ) ).toBeVisible();
+
+			await page.context().setOffline( true );
+			await search.fill( 'Prices' );
+			await expect(
+				page.getByText( 'The search did not work.' )
+			).toBeVisible();
+			await expect( page.getByRole( 'option' ) ).toHaveCount( 0 );
+			// This searches again, and adds nothing.
+			await search.press( 'Enter' );
+			await expect( search ).toHaveValue( 'Prices' );
+
+			await page.context().setOffline( false );
+			await page.getByRole( 'button', { name: 'Try again' } ).click();
+			await expect( getOption( 'Prices' ).first() ).toBeVisible();
+			await search.press( 'Enter' );
+			await expect( getRow( page, 'Prices' ) ).toBeVisible();
+			await expect( getRow( page, 'Opening hours' ) ).toHaveCount( 0 );
+		} );
+
 		test( 'shows one panel at a time on a phone', async ( {
 			admin,
 			page,

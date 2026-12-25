@@ -20,7 +20,7 @@ import {
 	search as searchIcon,
 } from '@wordpress/icons';
 import { Icon, Spinner } from '@wordpress/ui';
-import type { ClipboardEvent, KeyboardEvent } from 'react';
+import type { ClipboardEvent, KeyboardEvent, MouseEvent } from 'react';
 import { getIcon } from './kinds';
 import {
 	createFolder,
@@ -122,7 +122,15 @@ export function ItemPicker( {
 	// The server knows which page has an address of this site.
 	const isReady = isCurrent || ( isAddress( search ) && ! isLocal( search ) );
 	const [ isLoading, setIsLoading ] = useState( false );
-	const [ hasFailed, setHasFailed ] = useState( false );
+	/** What did not work: to search, to load more results, or to add an item. */
+	const [ failed, setFailed ] = useState< 'search' | 'more' | 'add' | null >(
+		null
+	);
+	/** The results are for something else, so nobody should choose one. */
+	const isBroken = failed === 'search' && ! isReady;
+	// Someone has to see that an item is missing, also when the search works.
+	const forgetSearch = () =>
+		setFailed( ( old ) => ( old === 'add' ? old : null ) );
 
 	// Someone can type while the server is searching.
 	const isWanted = useEvent(
@@ -131,7 +139,6 @@ export function ItemPicker( {
 	);
 	const load = useEvent( async ( page: number ) => {
 		setIsLoading( true );
-		setHasFailed( false );
 		try {
 			const found = await findItems(
 				search,
@@ -151,11 +158,12 @@ export function ItemPicker( {
 					page,
 				} ) );
 				setIsLoading( false );
+				forgetSearch();
 			}
 		} catch {
 			if ( isWanted( search, source ) ) {
 				setIsLoading( false );
-				setHasFailed( true );
+				setFailed( page > 1 ? 'more' : 'search' );
 			}
 		}
 	} );
@@ -165,6 +173,7 @@ export function ItemPicker( {
 		}
 		if ( ! search && ! source ) {
 			setResult( first );
+			forgetSearch();
 			return;
 		}
 		const timeout = window.setTimeout( () => load( 1 ), search ? 120 : 0 );
@@ -233,8 +242,8 @@ export function ItemPicker( {
 		[ inMenu, canAdd, canCreatePage, createPage ]
 	);
 	const options = useMemo(
-		() => getOptions( search, result.items ),
-		[ getOptions, search, result ]
+		() => ( isBroken ? [] : getOptions( search, result.items ) ),
+		[ getOptions, search, result, isBroken ]
 	);
 
 	const [ active, setActive ] = useState( 0 );
@@ -269,7 +278,7 @@ export function ItemPicker( {
 	const queueRef = useRef( Promise.resolve( true ) );
 	const add = useEvent( ( item: MenuItem ) => onAdd( [ item ] ) );
 	const restore = useEvent( ( wanted: string ) => {
-		setHasFailed( true );
+		setFailed( 'add' );
 		if ( ! text ) {
 			setText( wanted );
 		}
@@ -359,6 +368,8 @@ export function ItemPicker( {
 					}
 				} else if ( checked.size ) {
 					addChecked();
+				} else if ( isBroken ) {
+					void load( 1 );
 				} else if ( ! isReady ) {
 					chooseFirst();
 				} else if ( options[ activeIndex ] ) {
@@ -419,9 +430,9 @@ export function ItemPicker( {
 					ref={ inputRef }
 					type="text"
 					role="combobox"
-					aria-expanded
+					aria-expanded={ ! isBroken }
 					aria-autocomplete="list"
-					aria-controls={ `${ id }-list` }
+					aria-controls={ isBroken ? undefined : `${ id }-list` }
 					aria-activedescendant={
 						options.length ? `${ id }-${ activeIndex }` : undefined
 					}
@@ -430,7 +441,10 @@ export function ItemPicker( {
 					autoComplete="off"
 					spellCheck={ false }
 					value={ text }
-					onChange={ ( event ) => setText( event.target.value ) }
+					onChange={ ( event ) => {
+						setText( event.target.value );
+						setFailed( ( old ) => ( old === 'add' ? null : old ) );
+					} }
 					onPaste={ onPaste }
 				/>
 				{ ( isLoading || pending > 0 ) && <Spinner /> }
@@ -462,82 +476,101 @@ export function ItemPicker( {
 					</button>
 				) ) }
 			</div>
-			<ul
-				id={ `${ id }-list` }
-				role="listbox"
-				aria-multiselectable
-				aria-label={ __( 'Results' ) }
-				className={ checked.size ? 'has-checked' : undefined }
-				onScroll={ ( { currentTarget: list } ) => {
-					if (
-						isCurrent &&
-						result.hasMore &&
-						! isLoading &&
-						list.scrollTop + list.clientHeight >
-							list.scrollHeight - 100
-					) {
-						void load( result.page + 1 );
-					}
-				} }
-			>
-				{ options.map( ( option, index ) => (
-					// eslint-disable-next-line jsx-a11y/click-events-have-key-events -- The search field has the keys.
-					<li
-						key={ option.id }
-						id={ `${ id }-${ index }` }
-						role="option"
-						aria-selected={ checked.has( option.id ) }
-						className={
-							index === activeIndex ? 'is-active' : undefined
-						}
-						onMouseMove={ () => setActive( index ) }
+			{ isBroken ? (
+				<div className="admin-app__picker-error" role="alert">
+					<p>{ __( 'The search did not work.' ) }</p>
+					<WCButton
+						size="compact"
+						variant="secondary"
 						// The focus stays in the search field.
-						onMouseDown={ ( event ) => event.preventDefault() }
-						onClick={ () => choose( option, false ) }
+						onMouseDown={ ( event: MouseEvent ) =>
+							event.preventDefault()
+						}
+						onClick={ () => load( 1 ) }
 					>
-						<Icon icon={ option.icon } />
-						{ option.item && (
-							// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Shift and Enter do the same.
-							<span
-								className="admin-app__picker-checkbox"
-								title={ __( 'Select' ) }
-								onClick={ ( event ) => {
-									event.stopPropagation();
-									toggle( option );
-								} }
-							>
-								{ checked.has( option.id ) && (
-									<Icon icon={ check } />
-								) }
+						{ __( 'Try again' ) }
+					</WCButton>
+				</div>
+			) : (
+				<ul
+					id={ `${ id }-list` }
+					role="listbox"
+					aria-multiselectable
+					aria-label={ __( 'Results' ) }
+					className={ checked.size ? 'has-checked' : undefined }
+					onScroll={ ( { currentTarget: list } ) => {
+						if (
+							isCurrent &&
+							result.hasMore &&
+							! isLoading &&
+							list.scrollTop + list.clientHeight >
+								list.scrollHeight - 100
+						) {
+							void load( result.page + 1 );
+						}
+					} }
+				>
+					{ options.map( ( option, index ) => (
+						// eslint-disable-next-line jsx-a11y/click-events-have-key-events -- The search field has the keys.
+						<li
+							key={ option.id }
+							id={ `${ id }-${ index }` }
+							role="option"
+							aria-selected={ checked.has( option.id ) }
+							className={
+								index === activeIndex ? 'is-active' : undefined
+							}
+							onMouseMove={ () => setActive( index ) }
+							// The focus stays in the search field.
+							onMouseDown={ ( event ) => event.preventDefault() }
+							onClick={ () => choose( option, false ) }
+						>
+							<Icon icon={ option.icon } />
+							{ option.item && (
+								// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Shift and Enter do the same.
+								<span
+									className="admin-app__picker-checkbox"
+									title={ __( 'Select' ) }
+									onClick={ ( event ) => {
+										event.stopPropagation();
+										toggle( option );
+									} }
+								>
+									{ checked.has( option.id ) && (
+										<Icon icon={ check } />
+									) }
+								</span>
+							) }
+							<span className="admin-app__menu-item-label">
+								{ option.label }
 							</span>
-						) }
-						<span className="admin-app__menu-item-label">
-							{ option.label }
-						</span>
-						{ option.status && (
-							<span className="admin-app__menu-item-status">
-								{ option.status }
+							{ option.status && (
+								<span className="admin-app__menu-item-status">
+									{ option.status }
+								</span>
+							) }
+							<span className="admin-app__picker-kind">
+								{ option.kindLabel }
 							</span>
-						) }
-						<span className="admin-app__picker-kind">
-							{ option.kindLabel }
-						</span>
-						{ option.isInMenu && (
-							<Icon
-								icon={ check }
-								role="img"
-								aria-hidden={ false }
-								aria-label={ __( 'In the menu' ) }
-							/>
-						) }
-					</li>
-				) ) }
-			</ul>
+							{ option.isInMenu && (
+								<Icon
+									icon={ check }
+									role="img"
+									aria-hidden={ false }
+									aria-label={ __( 'In the menu' ) }
+								/>
+							) }
+						</li>
+					) ) }
+				</ul>
+			) }
 			{ hasNoResults && ! search && (
 				<p>{ __( 'Everything is in the menu.' ) }</p>
 			) }
-			{ hasFailed && (
-				<p>{ __( 'That did not work. Please try again.' ) }</p>
+			{ ( failed === 'add' || ( failed === 'more' && isCurrent ) ) && (
+				<p role="alert">
+					{ __( 'That did not work. Please try again.' ) }
+				</p>
 			) }
 			{ checked.size > 0 && (
 				<footer>

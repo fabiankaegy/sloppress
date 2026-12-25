@@ -932,25 +932,45 @@ function wp_admin_app_get_site_path( $url ) {
  * @param string $key     The key of the menu, or `new`.
  * @param string $version The version that the screen has. See WP_Editable_Menu::get_version().
  * @param array  $data    The menu. See WP_Editable_Menu::save().
+ * @param string $draft   Optional. What identifies the screen that sends this, so that it can save again when
+ *                        the answer got lost, for example because of an error in a plugin. Default empty.
  * @return string|WP_Error The key of the menu, or an error.
  */
-function wp_admin_app_save_menu( $key, $version, $data ) {
-	$menu = 'new' === $key ? WP_Editable_Menu::create() : ( $key ? WP_Editable_Menu::find( $key ) : WP_Editable_Menu::get_main() );
+function wp_admin_app_save_menu( $key, $version, $data, $draft = '' ) {
+	$find = static fn() => $key ? WP_Editable_Menu::find( $key ) : WP_Editable_Menu::get_main();
+	$menu = 'new' === $key ? WP_Editable_Menu::create() : $find();
 	if ( ! $menu ) {
 		return new WP_Error( 'menu_not_found', __( 'This menu no longer exists.' ) );
 	}
-	if ( 'new' !== $key && $menu->get_version() !== $version ) {
+	$current = 'new' === $key ? '' : $menu->get_version();
+	$saves   = 'saved_menu_' . get_current_user_id() . '_' . sanitize_key( $draft );
+	if ( 'new' !== $key && $current !== $version && ( ! $draft || get_transient( $saves ) !== $current ) ) {
 		return new WP_Error( 'menu_changed', __( 'Someone else changed this menu. Reload the screen to see their version.' ) );
 	}
-	$name  = trim( (string) $data['name'] );
-	$saved = $menu->save(
-		array(
-			'name'        => '' === $name ? __( 'Navigation' ) : $name,
-			'items'       => (array) $data['items'],
-			'hasNewPages' => ! empty( $data['hasNewPages'] ),
-			'locations'   => array_filter( (array) $data['locations'], 'is_string' ),
-		)
-	);
+	if ( 'new' !== $key && $draft ) {
+		// This also runs after a fatal error or `wp_die()` in a hook.
+		add_action( 'shutdown', static fn() => set_transient( $saves, $find()?->get_version(), HOUR_IN_SECONDS ) );
+	}
+	$name = trim( (string) $data['name'] );
+	try {
+		$saved = $menu->save(
+			array(
+				'name'        => '' === $name ? __( 'Navigation' ) : $name,
+				'items'       => (array) $data['items'],
+				'hasNewPages' => ! empty( $data['hasNewPages'] ),
+				'locations'   => array_filter( (array) $data['locations'], 'is_string' ),
+			)
+		);
+	} catch ( Throwable $error ) {
+		error_log( (string) $error );
+		return new WP_Error(
+			'menu_save_error',
+			'new' !== $key && $find()?->get_version() === $current
+				? __( 'The navigation could not be saved, because a plugin or the theme caused an error.' )
+				: __( 'A plugin or the theme caused an error while the menu was saved. Some changes may be missing, so check your site.' ),
+			array( 'status' => 500 )
+		);
+	}
 	return is_wp_error( $saved )
 		? new WP_Error( $saved->get_error_code(), wp_strip_all_tags( $saved->get_error_message() ) )
 		: $saved->get_key();
