@@ -613,6 +613,11 @@ export interface State {
 	editedContentOnlySection: string | undefined;
 	blockVisibility: Record< string, boolean >;
 	viewportModalClientIds: string[] | null;
+	quickStyles: {
+		clientId: string;
+		point?: { x: number; y: number };
+	} | null;
+	attributesPreview: Record< string, BlockAttributes > | null;
 	styleOverrides: Map< unknown, StyleOverride >;
 	removalPromptData: RemovalPromptData | false;
 	blockRemovalRules: BlockRemovalRule[] | false;
@@ -649,6 +654,14 @@ export type Action =
 	| { type: 'HIDE_BLOCK_INTERFACE' }
 	| { type: 'HIDE_INSERTION_POINT' }
 	| { type: 'HIDE_VIEWPORT_MODAL' }
+	| {
+			type: 'SET_QUICK_STYLES';
+			quickStyles: State[ 'quickStyles' ];
+	  }
+	| {
+			type: 'SET_ATTRIBUTES_PREVIEW';
+			attributes: State[ 'attributesPreview' ];
+	  }
 	| { type: 'INCREMENT_LIST_VIEW_EXPAND_REVISION' }
 	| {
 			type: 'INSERT_BLOCKS';

@@ -712,7 +712,7 @@ function BlockListBlockProvider( props: BlockListBlockProviderProps ) {
 				isSectionBlock: _isSectionBlock,
 				getParentSectionBlock,
 				getBlockWithoutAttributes,
-				getBlockAttributes,
+				getShownBlockAttributes,
 				canRemoveBlock,
 				canMoveBlock,
 
@@ -759,7 +759,7 @@ function BlockListBlockProvider( props: BlockListBlockProviderProps ) {
 				getAllBlockBindingsSources,
 			} = unlock( select( blocksStore ) );
 			const attributes =
-				getBlockAttributes( clientId ) ?? ghostAttributes;
+				getShownBlockAttributes( clientId ) ?? ghostAttributes;
 			const { name: blockName, isValid } = blockWithoutAttributes;
 			const blockType = getBlockType( blockName );
 			const settings = getSettings();

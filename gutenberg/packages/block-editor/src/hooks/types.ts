@@ -684,6 +684,8 @@ export interface DimensionsHookPanelProps {
 	name: string;
 	setAttributes: ( attributes: Record< string, unknown > ) => void;
 	settings: StyleSettings;
+	/** Renders the panel outside its inspector group. */
+	asWrapper?: ComponentType< StyleToolsPanelProps >;
 }
 
 /**
@@ -715,6 +717,8 @@ export interface BorderHookPanelProps {
 	name: string;
 	setAttributes: ( attributes: Record< string, unknown > ) => void;
 	settings: StyleSettings;
+	/** Renders the panel outside its inspector group. */
+	asWrapper?: ComponentType< StyleToolsPanelProps >;
 }
 
 /**

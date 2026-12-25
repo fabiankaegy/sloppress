@@ -24,6 +24,8 @@ export interface BlockStylesProps {
 	onSwitch?: () => void;
 	/** Called with the name of the hovered style, or `null`. */
 	onHoverClassName?: ( className: string | null ) => void;
+	/** Leaves out the preview and the tooltips. */
+	isCompact?: boolean;
 }
 
 export interface BlockStylesMenuItemsProps {

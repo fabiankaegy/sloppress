@@ -78,6 +78,26 @@ function KeyboardShortcutsRegister() {
 		} );
 
 		registerShortcut( {
+			name: 'core/block-editor/quick-styles',
+			category: 'block',
+			description: __( 'Change styles at the pointer.' ),
+			keyCombination: {
+				modifier: 'primaryShift',
+				character: 'enter',
+			},
+		} );
+
+		registerShortcut( {
+			name: 'core/block-editor/apply-to-matching-blocks',
+			category: 'block',
+			description: __( 'Apply a style change to matching blocks.' ),
+			keyCombination: {
+				modifier: 'primary',
+				character: 'enter',
+			},
+		} );
+
+		registerShortcut( {
 			name: 'core/block-editor/insert-before',
 			category: 'block',
 			description: __(
