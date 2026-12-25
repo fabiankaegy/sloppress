@@ -302,8 +302,8 @@ class Tests_Login_LoginMethods extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'action=login_with', ob_get_clean() );
 
 		// The way through Acme does not have the step.
-		$_COOKIE[ LOGIN_RETURN_COOKIE ] = wp_slash( wp_json_encode( array( 'time' => time() ) ) );
-		$this->assertStringNotContainsString( 'login_step', $this->finish( self::$editor ) );
+		( new ReflectionProperty( WP_Pending_Login::class, 'held' ) )->setValue( null, null );
+		$this->assertStringNotContainsString( 'login_step', $this->finish( self::$editor, array( 'state' => $this->start() ) ) );
 		$this->assertFalse( WP_Pending_Login::is_held() );
 	}
 
@@ -347,26 +347,115 @@ class Tests_Login_LoginMethods extends WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * Starts a login with Acme, and returns the state that Acme gets.
+	 *
+	 * @param string $redirect_to Where to go after it.
+	 */
+	private function start( string $redirect_to = '' ): string {
+		$state = '';
+		add_action(
+			'login_methods_init',
+			static function () use ( &$state ) {
+				wp_register_login_method(
+					'test/acme',
+					array(
+						'label' => 'Acme',
+						'url'   => static function ( $value ) use ( &$state ) {
+							$state = $value;
+							return 'https://acme.example/';
+						},
+					)
+				);
+			},
+			20
+		);
+		$GLOBALS['wp_login_methods'] = null;
+
+		$keep = static function ( $send, $name, $value ) {
+			if ( LOGIN_RETURN_COOKIE === $name ) {
+				$_COOKIE[ $name ] = wp_slash( $value );
+			}
+			return $send;
+		};
+		$stop = static function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'send_cookie', $keep, 5, 3 );
+		add_filter( 'wp_redirect', $stop, PHP_INT_MAX );
+		$_GET = array(
+			'method'      => 'test/acme',
+			'redirect_to' => $redirect_to,
+		);
+		try {
+			_wp_start_login_method();
+		} catch ( RuntimeException $error ) {
+			$this->assertSame( 'https://acme.example/', $error->getMessage() );
+		} finally {
+			$_GET = array();
+			remove_filter( 'send_cookie', $keep, 5 );
+			remove_filter( 'wp_redirect', $stop, PHP_INT_MAX );
+		}
+		return $state;
+	}
+
+	public function test_the_state_belongs_to_one_browser_and_one_way() {
+		$this->allow_only_acme();
+		$first = $this->start();
+		$this->assertStringNotContainsString( $first, $_COOKIE[ LOGIN_RETURN_COOKIE ] );
+		$this->assertSame( $first, $this->start(), 'Another tab does not end the first one.' );
+		$this->assertTrue( _wp_is_login_state( 'test/acme', $first ) );
+		$this->assertFalse( _wp_is_login_state( 'test/other', $first ) );
+		$this->assertFalse( _wp_is_login_state( 'test/acme', array( $first ) ) );
+
+		// Another website has started the login here, and sends an answer for its own account.
+		unset( $_COOKIE[ LOGIN_RETURN_COOKIE ] );
+		$mine = $this->start();
+		$this->assertNotSame( $first, $mine );
+		$this->assertStringContainsString( 'not started in this browser', $this->finish( self::$editor, array( 'state' => $first ) ) );
+		$this->assertFalse( _wp_is_login_state( 'test/acme', $first ) );
+
+		// After an hour.
+		$old = array( 'time' => time() - HOUR_IN_SECONDS - 1 ) + _wp_get_login_return();
+
+		$_COOKIE[ LOGIN_RETURN_COOKIE ] = wp_slash( wp_json_encode( $old ) );
+		$this->assertFalse( _wp_is_login_state( 'test/acme', $mine ) );
+		unset( $_COOKIE[ LOGIN_RETURN_COOKIE ] );
+		$this->assertFalse( _wp_is_login_state( 'test/acme', _wp_get_login_state( 'test/acme', '' ) ) );
+	}
+
+	/**
+	 * @expectedIncorrectUsage wp_finish_login
+	 */
+	public function test_a_plugin_that_forgets_the_state() {
+		$this->allow_only_acme();
+		$this->start();
+		$this->assertStringContainsString( 'not started in this browser', $this->finish( self::$editor ) );
+	}
+
+	public function test_a_new_password_gives_new_emails() {
+		$take = static function () {
+			$number = 0;
+			while ( WP_Login_Limit::take_email( self::$admin ) ) {
+				++$number;
+			}
+			return $number;
+		};
+		$this->assertSame( WP_Login_Limit::EMAILS_PER_ADDRESS, $take() );
+		reset_password( get_userdata( self::$admin->ID ), 'password' );
+		$this->assertSame( WP_Login_Limit::EMAILS_PER_ADDRESS, $take() );
+		reset_password( get_userdata( self::$admin->ID ), 'password' );
+		$this->assertSame( 0, $take(), 'Once a day.' );
+	}
+
 	public function test_the_end_of_a_login() {
 		$this->allow_only_acme();
-		$start = function () {
-			$_COOKIE[ LOGIN_RETURN_COOKIE ] = wp_slash(
-				wp_json_encode(
-					array(
-						'redirect_to' => admin_url( 'edit.php' ),
-						'time'        => time(),
-					)
-				)
-			);
-		};
-
-		$this->assertStringContainsString( 'not started in this browser', $this->finish( self::$editor ) );
+		$this->assertStringContainsString( 'not started in this browser', $this->finish( self::$editor, array( 'state' => '' ) ) );
 		$this->assertSame( admin_url(), $this->finish( self::$editor, array( 'is_unasked' => true ) ) );
-		$start();
-		$this->assertSame( admin_url( 'edit.php' ), $this->finish( self::$editor ) );
+		$this->assertSame( admin_url( 'edit.php' ), $this->finish( self::$editor, array( 'state' => $this->start( admin_url( 'edit.php' ) ) ) ) );
 
 		add_filter( 'wp_authenticate_user', static fn( $user ) => self::$editor->ID === $user->ID ? new WP_Error( 'blocked', 'This account is blocked.' ) : $user );
-		$this->assertStringContainsString( 'This account is blocked.', $this->finish( self::$editor ) );
+		$this->assertStringContainsString( 'This account is blocked.', $this->finish( self::$editor, array( 'is_unasked' => true ) ) );
 		$this->assertStringContainsString( 'No.', $this->finish( new WP_Error( 'x', '<b>No.</b>' ) ) );
 	}
 

@@ -802,7 +802,116 @@ class Tests_Login_LoginSteps extends WP_UnitTestCase {
 
 		$answers = array( true );
 		$this->assertTrue( $answer() );
+		$this->assertSame( 11, WP_Login_Limit::read( self::$user->ID )['count'], 'They are not in yet.' );
+		$this->assertTrue( WP_Pending_Login::get_current()->finish() );
 		$this->assertSame( 0, WP_Login_Limit::read( self::$user->ID )['count'] );
+	}
+
+	/**
+	 * Gives answers in a new login, until it ends or there were enough.
+	 *
+	 * @param int $number How many.
+	 */
+	private function give_answers( int $number ): void {
+		$this->jar = array();
+		unset( $_COOKIE[ PENDING_LOGIN_COOKIE ] );
+		$this->sign_on();
+		$this->next_request();
+		for ( $i = 0; $i < $number; $i++ ) {
+			$login = WP_Pending_Login::get_current();
+			if ( ! $login ) {
+				return;
+			}
+			$login->submit( $login->get_step() );
+			$this->next_request();
+		}
+	}
+
+	public function test_an_easy_step_gives_no_new_tries_for_the_code_after_it() {
+		$checks = 0;
+		$this->add_step( 'test/easy', array( 'order' => 5 ) );
+		$this->add_step(
+			'test/code',
+			array(
+				'submit' => static function () use ( &$checks ) {
+					++$checks;
+					return new WP_Error( 'wrong', 'Wrong' );
+				},
+			)
+		);
+		for ( $i = 0; $i < 10; $i++ ) {
+			$this->give_answers( 5 );
+		}
+		$this->assertSame( 5, $checks );
+	}
+
+	public function test_the_email_about_wrong_answers_comes_once_a_day() {
+		global $wpdb;
+		$mails = 0;
+		add_filter(
+			'pre_wp_mail',
+			static function () use ( &$mails ) {
+				++$mails;
+				return true;
+			}
+		);
+		for ( $i = 0; $i < 9; $i++ ) {
+			WP_Login_Limit::take( self::$user );
+			$state = WP_Login_Limit::read( self::$user->ID );
+			$wpdb->update( $wpdb->options, array( 'option_value' => "0:{$state['count']}:{$state['last']}" ), array( 'option_name' => '_login_limit_' . self::$user->ID ) );
+		}
+		$this->assertSame( 0, $mails );
+		for ( $i = 0; $i < 5; $i++ ) {
+			$this->assertTrue( WP_Login_Limit::take( self::$user ) );
+			WP_Login_Limit::give_back( self::$user );
+		}
+		$this->assertSame( 1, $mails );
+	}
+
+	/**
+	 * @dataProvider data_new_passwords
+	 */
+	public function test_a_new_password_ends_the_wait_once_a_day( callable $change ) {
+		$wait = static function () {
+			do {
+				$result = WP_Login_Limit::take( self::$user );
+			} while ( true === $result );
+		};
+		$wait();
+		$change( self::$user->ID, 'new-password' );
+		$this->assertTrue( WP_Login_Limit::take( self::$user ) );
+		$this->assertSame( 6, WP_Login_Limit::read( self::$user->ID )['count'], 'The wrong answers still count.' );
+		$wait();
+		$this->assertSame( 10, WP_Login_Limit::read( self::$user->ID )['count'] );
+		$change( self::$user->ID, 'newer-password' );
+		$this->assertWPError( WP_Login_Limit::take( self::$user ) );
+	}
+
+	public static function data_new_passwords(): array {
+		return array(
+			'with the link in an email' => array( static fn( $id, $password ) => reset_password( get_userdata( $id ), $password ) ),
+			'from an administrator'     => array(
+				static fn( $id, $password ) => wp_update_user(
+					array(
+						'ID'        => $id,
+						'user_pass' => $password,
+					)
+				),
+			),
+		);
+	}
+
+	public function test_another_change_of_the_profile_does_not_end_the_wait() {
+		for ( $i = 0; $i < 5; $i++ ) {
+			WP_Login_Limit::take( self::$user );
+		}
+		wp_update_user(
+			array(
+				'ID'         => self::$user->ID,
+				'first_name' => 'Mara',
+			)
+		);
+		$this->assertWPError( WP_Login_Limit::take( self::$user ) );
 	}
 
 	public function test_a_wrong_password_does_not_count() {

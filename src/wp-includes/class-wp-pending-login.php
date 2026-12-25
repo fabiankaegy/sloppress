@@ -386,7 +386,7 @@ final class WP_Pending_Login {
 		}
 
 		if ( true === $result ) {
-			WP_Login_Limit::clear( $this->user );
+			WP_Login_Limit::give_back( $this->user );
 			$this->save( array( 'steps' => array( $step['name'] => time() ) + $this->data['steps'] ) );
 			$this->replace_token();
 			return true;
@@ -501,6 +501,7 @@ final class WP_Pending_Login {
 				return false;
 			}
 
+			WP_Login_Limit::clear( $this->user );
 			_wp_after_login( $this->user );
 		} finally {
 			remove_filter( 'attach_session_information', $attach );
