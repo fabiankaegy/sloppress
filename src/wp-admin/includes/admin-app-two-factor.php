@@ -29,6 +29,9 @@ function wp_admin_app_add_two_factor_page() {
 			'data'       => 'wp_admin_app_get_two_factor_screen',
 		)
 	);
+	if ( 'two-factor' === ( $_GET['page'] ?? '' ) ) {
+		add_action( 'admin_enqueue_scripts', static fn() => wp_enqueue_script( 'wp-passkeys' ) );
+	}
 	add_action( 'admin_head', static fn() => remove_submenu_page( $parent, 'two-factor' ) );
 	add_filter( 'submenu_file', static fn( $file ) => 'two-factor' !== ( $GLOBALS['plugin_page'] ?? '' ) ? $file : ( isset( $_GET['user_id'] ) ? 'users.php' : 'profile.php' ) );
 }
@@ -39,12 +42,15 @@ add_action( 'admin_menu', 'wp_admin_app_add_two_factor_page' );
  */
 function wp_admin_app_register_two_factor_functions() {
 	$functions = array(
-		'start'        => 'wp_admin_app_start_two_factor_app',
-		'confirm-app'  => 'wp_admin_app_confirm_two_factor_app',
-		'create-codes' => 'wp_admin_app_create_recovery_codes',
-		'turn-off'     => 'wp_admin_app_turn_two_factor_off',
-		'confirm'      => 'wp_admin_app_confirm_two_factor',
-		'send-code'    => '_wp_send_identity_code',
+		'start'          => 'wp_admin_app_start_two_factor_app',
+		'confirm-app'    => 'wp_admin_app_confirm_two_factor_app',
+		'create-codes'   => 'wp_admin_app_create_recovery_codes',
+		'turn-off'       => 'wp_admin_app_turn_two_factor_off',
+		'confirm'        => 'wp_admin_app_confirm_two_factor',
+		'send-code'      => '_wp_send_identity_code',
+		'add-passkey'    => 'wp_admin_app_add_passkey',
+		'rename-passkey' => 'wp_admin_app_rename_passkey',
+		'remove-passkey' => 'wp_admin_app_remove_passkey',
 	);
 	foreach ( $functions as $name => $callback ) {
 		wp_register_admin_app_function(
@@ -89,6 +95,9 @@ function wp_admin_app_get_two_factor_screen() {
 	}
 	$is_self = get_current_user_id() === $user->ID;
 	$state   = WP_Two_Factor::get_state( $user->ID );
+	$keys    = WP_Passkeys::get_all( $user->ID );
+	$usable  = WP_Passkeys::get_usable( $user->ID );
+	$created = array_filter( array( $state['app']['created'] ?? 0, ...array_column( $keys, 'created' ) ) );
 	$date    = static fn( $time ) => $time ? wp_date( __( 'F j, Y' ), $time ) : '';
 
 	return array(
@@ -103,6 +112,24 @@ function wp_admin_app_get_two_factor_screen() {
 		'isConfirmed' => ! _wp_admin_app_check_two_factor_session( $is_self ),
 		// Someone who turns it on has no code yet.
 		'hasFactor'   => WP_Two_Factor::is_on( get_current_user_id() ),
+		'hasPasskey'  => (bool) WP_Passkeys::get_usable( get_current_user_id() ),
+		'since'       => $created ? $date( min( $created ) ) : '',
+		// Browsers only have passkeys with HTTPS.
+		'canAdd'      => WP_Passkeys::is_available(),
+		'domain'      => WP_Passkeys::get_domain(),
+		'passkeys'    => ! $is_self ? array() : array_map(
+			static fn( $key, $passkey ) => array(
+				'key'      => $key,
+				'name'     => $passkey['name'],
+				'created'  => $date( $passkey['created'] ),
+				'used'     => $passkey['used'] ? human_time_diff( $passkey['used'] ) : '',
+				'isSynced' => $passkey['is_synced'],
+				'domain'   => $passkey['domain'],
+				'works'    => isset( $usable[ $key ] ),
+			),
+			array_keys( $keys ),
+			array_values( $keys )
+		),
 		// What to do when there is no code to confirm it with.
 		'noCode'      => WP_Two_Factor::is_on( get_current_user_id() ) && ! WP_Two_Factor::get_ways( wp_get_current_user() ) ? array(
 			'text' => WP_Two_Factor::get_text_without_ways(),
@@ -171,6 +198,53 @@ function wp_admin_app_confirm_two_factor_app( $code ) {
 }
 
 /**
+ * Adds a passkey. When it is the first thing that someone sets up, they have to log in again everywhere else.
+ *
+ * @param array  $response The answer of the browser.
+ * @param string $name     What the user calls it.
+ * @return string[]|WP_Error New recovery codes, when there were none.
+ */
+function wp_admin_app_add_passkey( $response, $name = '' ) {
+	$error = _wp_admin_app_check_two_factor_session( true );
+	if ( $error ) {
+		return $error;
+	}
+
+	$user   = wp_get_current_user();
+	$was_on = WP_Two_Factor::is_on( $user->ID );
+	$result = WP_Two_Factor::add_passkey( $user, is_array( $response ) ? $response : array(), is_string( $name ) ? $name : '' );
+	if ( ! is_wp_error( $result ) ) {
+		WP_Two_Factor::confirm_session( $user );
+		if ( ! $was_on ) {
+			wp_destroy_other_sessions();
+		}
+	}
+	return $result;
+}
+
+/**
+ * Gives a passkey another name.
+ *
+ * @param string $key  The passkey.
+ * @param string $name The name.
+ * @return bool
+ */
+function wp_admin_app_rename_passkey( $key, $name ) {
+	return is_string( $key ) && is_string( $name ) && WP_Passkeys::rename( get_current_user_id(), $key, $name );
+}
+
+/**
+ * Removes a passkey.
+ *
+ * @param string $key The passkey.
+ * @return bool|WP_Error
+ */
+function wp_admin_app_remove_passkey( $key ) {
+	$error = _wp_admin_app_check_two_factor_session();
+	return $error ? $error : is_string( $key ) && WP_Two_Factor::remove_passkey( wp_get_current_user(), $key );
+}
+
+/**
  * Creates new recovery codes.
  *
  * @return string[]|WP_Error The codes.
@@ -201,15 +275,16 @@ function wp_admin_app_turn_two_factor_off() {
 /**
  * Confirms that it is the user, with a code. Someone without a second factor uses their password or a code by email.
  *
- * @param string $value A code of the app, a recovery code, the password, or the code by email.
- * @param string $way   Optional. `password` or `email`, for someone without a second factor. Default 'password'.
+ * @param string $value A code of the app, a recovery code, the answer of a passkey, the password, or the code by email.
+ * @param string $way   Optional. `passkey`, or `password` or `email` for someone without a second factor. Default
+ *                      'password'.
  * @return bool|WP_Error
  */
 function wp_admin_app_confirm_two_factor( #[\SensitiveParameter] $value, $way = 'password' ) {
 	$value = is_string( $value ) ? $value : '';
 
 	return WP_Two_Factor::is_on( get_current_user_id() )
-		? WP_Two_Factor::confirm( wp_get_current_user(), $value )
+		? WP_Two_Factor::confirm( wp_get_current_user(), $value, 'passkey' === $way ? 'passkey' : '' )
 		: _wp_confirm_identity( $value, 'email' === $way ? 'email' : 'password' );
 }
 
@@ -257,7 +332,7 @@ function wp_two_factor_setting_row( $user ) {
 			?>
 		</a>
 		<p class="description">
-			<?php echo esc_html( $is_self ? __( 'Asks for a code from your phone after the password, so that a stolen password is not enough.' ) : __( 'Asks for a code from their phone after the password.' ) ); ?>
+			<?php echo esc_html( $is_self ? __( 'Passkeys, or a code from your phone after the password, so that a stolen password is not enough.' ) : __( 'A passkey, or a code from their phone after the password.' ) ); ?>
 		</p>
 	</td>
 </tr>

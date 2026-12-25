@@ -80,12 +80,19 @@ function _wp_check_two_factor_for_application_password( $request ) {
 		return new WP_Error( 'two_factor_no_code', WP_Two_Factor::get_text_without_ways(), array( 'status' => 403 ) );
 	}
 
+	// Without an app, the page has the passkey.
+	$ways = WP_Two_Factor::get_ways( wp_get_current_user() );
+	$data = array( 'status' => 403 );
+	if ( isset( $ways['passkey'] ) ) {
+		$data['url'] = add_query_arg( 'redirect_to', rawurlencode( get_edit_user_link( (int) $request['user_id'] ) . '#application-passwords-section' ), site_url( 'wp-login.php?action=confirm_two_factor', 'login' ) );
+	}
+
 	$code   = $request['two_factor_code'];
 	$result = is_string( $code ) && '' !== trim( $code )
 		? WP_Two_Factor::confirm( wp_get_current_user(), $code )
 		: new WP_Error( 'two_factor_needed', __( 'Please confirm that it is you, with a code from your authenticator app or a recovery code.' ) );
 	if ( is_wp_error( $result ) ) {
-		$result = new WP_Error( $result->get_error_code(), $result->get_error_message(), array( 'status' => 403 ) );
+		$result = new WP_Error( $result->get_error_code(), $result->get_error_message(), $data );
 	}
 
 	return $result;
@@ -115,8 +122,7 @@ function _wp_handle_two_factor_confirmation(): never {
 	$errors = new WP_Error();
 	$nonce  = $_POST['_wpnonce'] ?? '';
 	if ( $way && 'POST' === $_SERVER['REQUEST_METHOD'] && is_string( $nonce ) && wp_verify_nonce( $nonce, 'confirm_two_factor' ) ) {
-		$code   = $_POST[ 'recovery' === $way ? 'recovery_code' : 'two_factor_code' ] ?? '';
-		$result = WP_Two_Factor::confirm( $user, is_string( $code ) ? wp_unslash( $code ) : '' );
+		$result = WP_Two_Factor::confirm( $user, WP_Two_Factor::get_posted_code( $way ), 'passkey' === $way ? 'passkey' : '' );
 		if ( true === $result ) {
 			wp_safe_redirect( $url );
 			exit;
@@ -138,7 +144,7 @@ function _wp_handle_two_factor_confirmation(): never {
 	<form name="loginstepform" id="loginstepform" action="<?php echo esc_url( site_url( 'wp-login.php?action=confirm_two_factor', 'login_post' ) ); ?>" method="post">
 		<?php if ( $way ) : ?>
 			<p class="login-step-description"><?php _e( 'You are about to give an app access to your account. It will not need your second factor.' ); ?></p>
-			<?php WP_Two_Factor::render_step( $user, $way ); ?>
+			<?php WP_Two_Factor::render_step( $user, $way, 'confirm' ); ?>
 			<?php wp_nonce_field( 'confirm_two_factor', '_wpnonce', false ); ?>
 			<input type="hidden" name="way" value="<?php echo esc_attr( $way ); ?>" />
 			<input type="hidden" name="redirect_to" value="<?php echo esc_attr( $url ); ?>" />

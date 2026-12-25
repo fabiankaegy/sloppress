@@ -111,6 +111,11 @@ test.describe( 'Two-factor authentication', () => {
 					unset( $session['two_factor'], $session['login_steps'] );
 					$sessions->update( wp_get_session_token(), $session );
 				}
+				if ( isset( $_GET['e2e_use_codes'] ) ) {
+					$codes           = get_user_meta( get_current_user_id(), WP_Two_Factor::RECOVERY_KEY, true );
+					$codes['hashes'] = array_slice( $codes['hashes'], 0, 2 );
+					update_user_meta( get_current_user_id(), WP_Two_Factor::RECOVERY_KEY, $codes );
+				}
 				// As after new salts, without recovery codes.
 				if ( isset( $_GET['e2e_break_app'] ) ) {
 					update_user_meta( get_current_user_id(), WP_Two_Factor::APP_KEY, array( 'secret' => 'x' ) );
@@ -192,6 +197,15 @@ test.describe( 'Two-factor authentication', () => {
 		const { codes } = await turnOn( page, password );
 		await page.getByRole( 'button', { name: 'I have saved them' } ).click();
 
+		// With two codes left, the bell says so, and stops right after there are new ones.
+		await page.goto( '/wp-admin/?e2e_use_codes=1' );
+		await page.goto( '/wp-admin/profile.php?page=two-factor' );
+		const bell = page.locator( '#wp-admin-bar-notifications' );
+		await expect( bell ).toContainText( '1' );
+		await expect(
+			page.getByText( 'You have only 2 recovery codes left' ).first()
+		).toBeVisible();
+
 		await page.getByRole( 'button', { name: 'Create new codes' } ).click();
 		await page
 			.getByRole( 'dialog' )
@@ -201,6 +215,7 @@ test.describe( 'Two-factor authentication', () => {
 		await expect( list ).toHaveCount( 10 );
 		const newCodes = await list.allInnerTexts();
 		expect( newCodes ).not.toContain( codes[ 0 ] );
+		await expect( bell ).not.toContainText( '1' );
 		await page.getByRole( 'button', { name: 'I have saved them' } ).click();
 
 		// Ten minutes after the last code, it asks for one first.

@@ -1,0 +1,314 @@
+<?php
+/**
+ * Tests passkeys: who has them, where they work, and what they are good for.
+ *
+ * @group auth
+ * @group login
+ *
+ * @covers WP_Passkeys
+ * @covers WP_Two_Factor
+ */
+
+require_once dirname( __DIR__, 2 ) . '/includes/class-passkey-device.php';
+
+class Tests_Login_Passkeys extends WP_UnitTestCase {
+	private static WP_User $user;
+	private static WP_User $other;
+	private array $mails = array();
+
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+		self::$user  = $factory->user->create_and_get( array( 'role' => 'editor' ) );
+		self::$other = $factory->user->create_and_get( array( 'role' => 'editor' ) );
+	}
+
+	public function set_up() {
+		parent::set_up();
+		$_SERVER['HTTPS'] = 'on';
+		unset( $_COOKIE[ PASSKEY_COOKIE ] );
+		add_filter( 'send_cookie', '__return_false' );
+		add_filter(
+			'pre_wp_mail',
+			function ( $sent, $mail ) {
+				$this->mails[] = $mail['subject'];
+				return true;
+			},
+			10,
+			2
+		);
+	}
+
+	public function tear_down() {
+		unset( $_SERVER['HTTPS'], $_COOKIE[ PASSKEY_COOKIE ], $_COOKIE[ LOGGED_IN_COOKIE ] );
+		foreach ( array( 'held', 'method' ) as $name ) {
+			( new ReflectionProperty( WP_Pending_Login::class, $name ) )->setValue( null, null );
+		}
+		parent::tear_down();
+	}
+
+	private function get_device(): Passkey_Device {
+		return new Passkey_Device( WP_Passkeys::get_domain(), 'https://' . wp_parse_url( site_url(), PHP_URL_HOST ) );
+	}
+
+	private function add( ?Passkey_Device $device = null, ?WP_User $user = null, string $name = 'Phone' ): Passkey_Device {
+		$device = $device ?? $this->get_device();
+		$user   = $user ?? self::$user;
+		$result = WP_Two_Factor::add_passkey( $user, $device->create( WP_Passkeys::get_question( 'create', $user )['challenge'] ), $name );
+		$this->assertIsArray( $result );
+		return $device;
+	}
+
+	private function get_handle( WP_User $user ): string {
+		return WP_Passkeys::get_question( 'create', $user )['user'];
+	}
+
+	/** Uses a passkey, and returns the user or the code of the error. */
+	private function use( Passkey_Device $device, string $purpose = 'login', ?WP_User $user = null, array $args = array() ) {
+		$args  += array( 'user' => $this->get_handle( self::$user ) );
+		$answer = $device->get( $args['challenge'] ?? WP_Passkeys::get_question( $purpose, $user )['challenge'], $args );
+		$result = WP_Passkeys::check( $answer, $args['purpose'] ?? $purpose, $user );
+		return is_wp_error( $result ) ? $result->get_error_code() : $result->ID;
+	}
+
+	public function test_the_first_one_turns_it_on_and_gives_recovery_codes() {
+		$device = $this->get_device();
+		$codes  = WP_Two_Factor::add_passkey( self::$user, $device->create( WP_Passkeys::get_question( 'create', self::$user )['challenge'] ), ' <b>My</b> phone ' );
+		$this->assertCount( 10, $codes );
+		$this->assertTrue( WP_Two_Factor::is_on( self::$user->ID ) );
+		$this->assertFalse( WP_Two_Factor::has_app( self::$user->ID ) );
+		$this->assertSame( array( 'passkey', 'recovery' ), array_keys( WP_Two_Factor::get_ways( self::$user ) ) );
+		$this->assertSame( array( 'core/two-factor' ), array_keys( wp_get_open_login_steps( self::$user ) ) );
+		$this->assertSame( array( 'My phone' ), array_values( array_column( WP_Passkeys::get_all( self::$user->ID ), 'name' ) ) );
+		$this->assertStringContainsString( 'Two-factor authentication is on', $this->mails[0] );
+		$this->assertContains( self::$user->ID, WP_Two_Factor::get_user_ids() );
+		$this->assertSame( 1, WP_Passkeys::count_users() );
+
+		$this->assertSame( array(), WP_Two_Factor::add_passkey( self::$user, $this->get_device()->create( WP_Passkeys::get_question( 'create', self::$user )['challenge'] ), '' ), 'The codes stay the same.' );
+		$this->assertCount( 2, WP_Passkeys::get_question( 'confirm', self::$user )['ids'] );
+	}
+
+	public function test_it_finds_the_person() {
+		$mine   = $this->add();
+		$theirs = $this->add( null, self::$other );
+		$this->assertSame( self::$user->ID, $this->use( $mine ) );
+		$this->assertSame( self::$user->ID, $this->use( $mine ), 'More than once.' );
+		$this->assertSame( self::$other->ID, $this->use( $theirs, 'login', null, array( 'user' => $this->get_handle( self::$other ) ) ) );
+		$this->assertSame( 'passkey_unknown', $this->use( $theirs ), 'The device says another person.' );
+		$this->assertSame( 'passkey_unknown', $this->use( $mine, 'login', null, array( 'user' => '' ) ) );
+		$this->assertSame( 'passkey_unknown', $this->use( $this->get_device() ) );
+		$this->assertGreaterThan( 0, array_values( WP_Passkeys::get_all( self::$user->ID ) )[0]['used'] );
+
+		// As a second step, it has to be the same person. Not every device says who it is then.
+		$this->assertSame( self::$user->ID, $this->use( $mine, 'step', self::$user, array( 'user' => '' ) ) );
+		$this->assertSame( 'passkey_unknown', $this->use( $theirs, 'step', self::$user, array( 'user' => '' ) ) );
+	}
+
+	public function test_an_answer_works_once_for_one_purpose_and_one_browser() {
+		$device    = $this->add();
+		$challenge = WP_Passkeys::get_question( 'login' )['challenge'];
+		foreach ( array( 'step', 'confirm' ) as $purpose ) {
+			$this->assertSame( 'passkey_expired', $this->use( $device, 'login', null, compact( 'challenge', 'purpose' ) ) );
+		}
+		$this->assertSame( 'passkey_expired', $this->use( $device, 'login', self::$user, compact( 'challenge' ) ), 'It was for nobody.' );
+
+		$cookie                    = $_COOKIE[ PASSKEY_COOKIE ];
+		$_COOKIE[ PASSKEY_COOKIE ] = str_repeat( 'a', 40 );
+		$this->assertSame( 'passkey_expired', $this->use( $device, 'login', null, compact( 'challenge' ) ) );
+		unset( $_COOKIE[ PASSKEY_COOKIE ] );
+		$this->assertSame( 'passkey_expired', WP_Passkeys::check( $device->get( $challenge, array( 'user' => $this->get_handle( self::$user ) ) ), 'step' )->get_error_code() );
+
+		$_COOKIE[ PASSKEY_COOKIE ] = $cookie;
+		$answer                    = $device->get( $challenge, array( 'user' => $this->get_handle( self::$user ) ) );
+		$this->assertInstanceOf( WP_User::class, WP_Passkeys::check( $answer, 'login' ) );
+		$this->assertWPError( WP_Passkeys::check( $answer, 'login' ), 'The same again.' );
+		$this->assertSame( 'passkey_expired', $this->use( $device, 'login', null, compact( 'challenge' ) ) );
+		$this->assertSame( 'passkey_expired', $this->use( $device, 'login', null, array( 'challenge' => WP_WebAuthn::encode( random_bytes( 52 ) ) ) ) );
+	}
+
+	public function test_a_question_gets_old() {
+		$device = $this->add();
+		$start  = pack( 'N', time() - WP_Passkeys::LASTS - 1 ) . random_bytes( 16 );
+		$sign   = new ReflectionMethod( WP_Passkeys::class, 'sign' );
+		WP_Passkeys::get_question( 'login' );
+		$old = WP_WebAuthn::encode( $start . $sign->invoke( null, $start, 'login', null, $_COOKIE[ PASSKEY_COOKIE ] ) );
+		$this->assertSame( 'passkey_expired', $this->use( $device, 'login', null, array( 'challenge' => $old ) ) );
+	}
+
+	/**
+	 * @dataProvider data_damaged
+	 *
+	 * @param mixed $answer What someone sends.
+	 */
+	public function test_damaged_answers( $answer ) {
+		$this->add();
+		$this->assertWPError( WP_Passkeys::check( $answer, 'login' ) );
+		$this->assertWPError( WP_Passkeys::check( $answer, 'step', self::$user ) );
+		$this->assertWPError( WP_Passkeys::add( self::$user, $answer, '' ) );
+	}
+
+	public static function data_damaged(): array {
+		return array(
+			array( array() ),
+			array( array( 'id' => array() ) ),
+			array(
+				array(
+					'id'             => 'AAAA',
+					'clientDataJSON' => 'bnVsbA',
+				),
+			),
+			array( array( 'clientDataJSON' => array( 'x' ) ) ),
+			array(
+				array(
+					'id'         => 'AAAA',
+					'userHandle' => array(),
+				),
+			),
+		);
+	}
+
+	public function test_without_a_check_of_the_person() {
+		$this->assertSame( 'passkey_not_verified', $this->use( $this->add(), 'login', null, array( 'flags' => 0x01 ) ) );
+	}
+
+	public function test_the_same_passkey_for_two_people() {
+		$device = $this->add();
+		$result = WP_Passkeys::add( self::$other, $device->create( WP_Passkeys::get_question( 'create', self::$other )['challenge'] ), '' );
+		$this->assertSame( 'passkey_exists', $result->get_error_code() );
+	}
+
+	public function test_another_address() {
+		$device = $this->add();
+		$move   = static fn( $url ) => str_replace( '://' . WP_TESTS_DOMAIN, '://new.example', $url );
+		add_filter( 'site_url', $move );
+		$this->assertSame( 'new.example', WP_Passkeys::get_domain() );
+		$this->assertSame( 'passkey_unknown', $this->use( $device ) );
+		$this->assertSame( 'address', WP_Two_Factor::get_problem( self::$user->ID ) );
+		$this->assertTrue( WP_Two_Factor::is_on( self::$user->ID ), 'It does not go off.' );
+		$this->assertSame( array( 'recovery' ), array_keys( WP_Two_Factor::get_ways( self::$user ) ) );
+		delete_user_meta( self::$user->ID, WP_Two_Factor::RECOVERY_KEY );
+		$this->assertSame( array( 'core/email-code' ), array_keys( wp_get_open_login_steps( self::$user ) ) );
+		wp_set_current_user( self::$user->ID );
+		$this->assertSame( array( 'core/two-factor/address' ), array_column( wp_get_notifications( array( 'kinds' => array( 'core/two-factor' ) ) ), 'id' ) );
+		remove_filter( 'site_url', $move );
+		$this->assertSame( self::$user->ID, $this->use( $device ), 'It is back.' );
+	}
+
+	public function test_www_is_the_same_domain() {
+		$device = $this->add();
+		add_filter( 'site_url', static fn( $url ) => str_replace( '://' . WP_TESTS_DOMAIN, '://www.' . WP_TESTS_DOMAIN, $url ) );
+		$this->assertSame( WP_TESTS_DOMAIN, WP_Passkeys::get_domain() );
+		$this->assertSame( self::$user->ID, $this->use( $device, 'login', null, array( 'origin' => 'https://www.' . WP_TESTS_DOMAIN ) ) );
+		$this->assertSame( 'passkey_wrong', $this->use( $device ), 'The page is another one.' );
+	}
+
+	/**
+	 * @dataProvider data_addresses
+	 */
+	public function test_where_passkeys_are_available( string $address, bool $is_ssl, bool $expected ) {
+		add_filter( 'site_url', static fn() => $address );
+		$_SERVER['HTTPS'] = $is_ssl ? 'on' : 'off';
+		$this->assertSame( $expected, WP_Passkeys::is_available() );
+	}
+
+	public static function data_addresses(): array {
+		return array(
+			array( 'https://example.com', true, true ),
+			array( 'http://example.com', false, false ),
+			array( 'http://localhost:8080', false, true ),
+			array( 'http://localhost.example.com', false, false ),
+			array( 'https://192.0.2.1', true, false ),
+			array( 'https://[2001:db8::1]', true, false ),
+		);
+	}
+
+	public function test_removing() {
+		$this->add();
+		$this->add( null, null, 'Key' );
+		list( $first, $second ) = array_keys( WP_Passkeys::get_all( self::$user->ID ) );
+		$this->assertFalse( WP_Two_Factor::remove_passkey( self::$other, $first ) );
+		$this->assertFalse( WP_Two_Factor::remove_passkey( self::$user, WP_Two_Factor::RECOVERY_KEY ) );
+		$this->assertTrue( WP_Passkeys::rename( self::$user->ID, $first, 'New' ) );
+		$this->assertFalse( WP_Passkeys::rename( self::$other->ID, $first, 'New' ) );
+		$this->assertSame( 'New', WP_Passkeys::get_all( self::$user->ID )[ $first ]['name'] );
+
+		$this->assertTrue( WP_Two_Factor::remove_passkey( self::$user, $first ) );
+		$this->assertTrue( WP_Two_Factor::is_on( self::$user->ID ) );
+		$this->assertTrue( WP_Two_Factor::remove_passkey( self::$user, $second ) );
+		$this->assertFalse( WP_Two_Factor::is_on( self::$user->ID ) );
+		$this->assertStringNotContainsString( 'two_factor', wp_json_encode( array_keys( get_user_meta( self::$user->ID ) ) ) );
+	}
+
+	public function test_a_damaged_row_does_not_turn_it_off() {
+		$this->add();
+		$key = array_key_first( WP_Passkeys::get_all( self::$user->ID ) );
+		update_user_meta( self::$user->ID, $key, 'x' );
+		$this->assertTrue( WP_Two_Factor::is_on( self::$user->ID ) );
+		$this->assertSame( array( 'recovery' ), array_keys( WP_Two_Factor::get_ways( self::$user ) ) );
+	}
+
+	public function test_the_login_with_it() {
+		$device   = $this->add();
+		$log_in   = function ( array $args = array() ) use ( $device ) {
+			$answer           = $device->get( WP_Passkeys::get_question( 'login' )['challenge'], $args + array( 'user' => $this->get_handle( self::$user ) ) );
+			$_POST['passkey'] = wp_slash( wp_json_encode( $answer ) );
+			$stop             = static function ( $location ) {
+				throw new RuntimeException( $location );
+			};
+			add_filter( 'wp_redirect', $stop );
+			try {
+				return _wp_handle_passkey_login()->ID;
+			} catch ( RuntimeException $error ) {
+				return urldecode( $error->getMessage() );
+			} finally {
+				remove_filter( 'wp_redirect', $stop );
+				$_POST = array();
+			}
+		};
+		$sessions = WP_Session_Tokens::get_instance( self::$user->ID );
+		$this->assertSame( self::$user->ID, $log_in() );
+		$this->assertFalse( WP_Pending_Login::is_held(), 'It is both factors.' );
+		$this->assertSame(
+			array(
+				'method'        => 'core/passkey',
+				'second_factor' => true,
+			),
+			array_values( $sessions->get_all() )[0]['login_method']
+		);
+
+		$sessions->destroy_all();
+		$this->assertStringContainsString( 'login_error', $log_in( array( 'flags' => 0x01 ) ) );
+		add_filter( 'wp_authenticate_user', static fn() => new WP_Error( 'blocked', 'You are blocked.' ) );
+		$this->assertStringContainsString( 'You are blocked.', $log_in() );
+		remove_all_filters( 'wp_authenticate_user' );
+
+		// Nothing gets around "Only with …".
+		update_option( 'login_only_with', 'test/acme' );
+		$this->assertStringContainsString( 'can not log in with a passkey', $log_in() );
+		$this->assertSame( array(), $sessions->get_all() );
+	}
+
+	public function test_it_confirms_a_session() {
+		$device = $this->add();
+		wp_set_current_user( self::$user->ID );
+		WP_Pending_Login::set_method( self::$user->ID, 'test', true );
+		$token                       = WP_Session_Tokens::get_instance( self::$user->ID )->create( time() + 1000 );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( self::$user->ID, time() + 1000, 'logged_in', $token );
+		$this->assertFalse( WP_Two_Factor::is_confirmed( self::$user->ID ) );
+
+		$answer = static fn( $purpose ) => wp_json_encode( $device->get( WP_Passkeys::get_question( $purpose, self::$user )['challenge'] ) );
+		$this->assertWPError( WP_Two_Factor::confirm( self::$user, $answer( 'step' ), 'passkey' ) );
+		$this->assertWPError( WP_Two_Factor::confirm( self::$user, $answer( 'create' ), 'passkey' ) );
+		$this->assertWPError( WP_Two_Factor::confirm( self::$user, 'x', 'passkey' ) );
+		$this->assertTrue( WP_Two_Factor::confirm( self::$user, $answer( 'confirm' ), 'passkey' ) );
+		$this->assertTrue( WP_Two_Factor::is_confirmed( self::$user->ID ) );
+	}
+
+	public function test_there_is_a_highest_number() {
+		$this->add();
+		$passkey = array_values( WP_Passkeys::get_all( self::$user->ID ) )[0];
+		for ( $i = 1; $i < WP_Passkeys::MAX_NUMBER; $i++ ) {
+			add_user_meta( self::$user->ID, WP_Passkeys::KEY_PREFIX . $i, $passkey );
+		}
+		$result = WP_Passkeys::add( self::$user, $this->get_device()->create( WP_Passkeys::get_question( 'create', self::$user )['challenge'] ), '' );
+		$this->assertSame( 'passkey_too_many', $result->get_error_code() );
+	}
+}

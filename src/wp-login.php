@@ -493,6 +493,7 @@ $default_actions = array(
 	'confirmaction',
 	'login_step',
 	'login_with',
+	'passkey',
 	'login',
 	WP_Recovery_Mode_Link_Service::LOGIN_ACTION_ENTERED,
 );
@@ -1336,8 +1337,12 @@ switch ( $action ) {
 		_wp_start_login_method();
 		// It exits.
 
+	case 'passkey':
+		$user_after_steps = _wp_handle_passkey_login();
+		// Everything after a login is the same.
+
 	case 'login_step':
-		$user_after_steps = _wp_handle_login_step();
+		$user_after_steps ??= _wp_handle_login_step();
 		// Everything after a login is the same.
 
 	case 'login':
@@ -1709,6 +1714,7 @@ switch ( $action ) {
 		<?php
 
 		_wp_print_login_methods( false, $interim_login, $requested_redirect_to );
+		_wp_print_passkey_login( $interim_login, $requested_redirect_to );
 
 		if ( ! $interim_login ) {
 			?>

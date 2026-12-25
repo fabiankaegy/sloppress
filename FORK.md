@@ -1288,6 +1288,23 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/phpunit/tests/login/twoFactor.php` and `tests/e2e/specs/two-factor.test.js`.
 
+### Passkeys
+
+**Intent:** People log in with their finger, their face or a PIN, without a password, and nobody can use that on a fake site. A passkey is also a second factor after the password.
+
+- **It is part of two-factor authentication,** see above. The first passkey turns it on: the password alone is not enough after that, and there are recovery codes, so a passkey is never the only way in. Without an app, removing the last one turns it off.
+- **A passkey alone logs someone in,** because the device has to check the person. An answer without that check is refused. The steps of plugins still show, and "Only with …" has no way around it with a passkey.
+- **One domain:** Browsers bind a passkey to the domain of the site. It is without `www.`, and in a network with subdomains the one of the network. The dialog says so before someone adds one, and the general settings before someone changes the address. After a change, two-factor authentication stays on, the bell says that the passkeys do not work, and people use their app, a recovery code or a code by email.
+- **Only with HTTPS** or on the own computer, and with OpenSSL in PHP.
+- **`WP_WebAuthn` is all that decides if an answer is right.** It only calculates, so it can be read and tested on its own. There is no library and no parser for the format of the device, because browsers give the public key in a format that OpenSSL reads. It does not check who made the device.
+- **`WP_Passkeys` has the rest:** a row in the user meta for each one, with a hash of its ID in the key, so that the login finds the person with one query. A challenge is signed for one purpose, one user and one browser, lasts 15 minutes, and works once.
+- **The login offers passkeys in the field for the name** when somebody on the site has one, and has a button.
+- **Any page can ask for one:** `_wp_print_passkey_field()` puts a field into a form, and `wp-passkeys` fills it before the form is sent.
+
+**Files:** `class-wp-webauthn.php`, `class-wp-passkeys.php` and `passkeys.php` in `src/wp-includes/`, `src/js/_enqueues/lib/passkeys.js`, and `passkeys.tsx` in `gutenberg/routes/admin-screen/two-factor/`. Small changes are in `class-wp-two-factor.php`, `src/wp-login.php`, `src/wp-admin/options-general.php` and `includes/admin-app-settings-forms.php` next to it.
+
+**Tests:** `webAuthn.php` in `tests/phpunit/tests/login/` has the examples of the specification, and compares each result with the library `lbuchs/webauthn`, which is only there for that. `passkeys.php` next to it, and `tests/e2e/specs/passkeys.test.js`, which uses the device for tests that Chromium has.
+
 ### An ability can ask the person
 
 **Intent:** An agent can do a lot on its own, but some things only a person decides, such as publishing or deleting. The ability itself says what that is, so the question is the same for every agent and every app.

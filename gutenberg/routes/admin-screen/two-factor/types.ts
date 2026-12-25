@@ -9,10 +9,19 @@ export interface TwoFactorData extends Screen {
 	isConfirmed: boolean;
 	/** Whether the current user has a second factor. */
 	hasFactor: boolean;
+	/** Whether the current user has a passkey that works here. */
+	hasPasskey: boolean;
+	/** Since when it is on. */
+	since: string;
+	/** Whether browsers have passkeys at this address. */
+	canAdd: boolean;
+	/** What passkeys are for, such as "example.com". */
+	domain: string;
+	passkeys: Passkey[];
 	/** What to do when they have nothing to confirm it with, and where. */
 	noCode: { text: string; url: string } | null;
 	/** What they have to do, so that they are not locked out one day. */
-	problem: '' | 'app' | 'codes';
+	problem: '' | 'app' | 'address' | 'codes';
 	app: {
 		created: string;
 		/** How long ago, such as "2 hours". */
@@ -21,6 +30,28 @@ export interface TwoFactorData extends Screen {
 		isBroken: boolean;
 	} | null;
 	recovery: { left: number; total: number; created: string } | null;
+}
+
+export interface Passkey {
+	key: string;
+	name: string;
+	created: string;
+	/** How long ago, such as "2 hours". */
+	used: string;
+	/** Whether it is on all devices of the same account. */
+	isSynced: boolean;
+	domain: string;
+	/** Whether it is for the current address. */
+	works: boolean;
+}
+
+/** `wp.passkeys` of `src/js/_enqueues/lib/passkeys.js`. The question and the answer are for the server. */
+export interface PasskeysOfBrowser {
+	isSupported: () => boolean;
+	ask: ( purpose: 'create' | 'confirm' ) => Promise< object >;
+	create: ( question: object ) => Promise< object >;
+	get: ( question: object ) => Promise< object >;
+	getMessage: ( error: unknown ) => string;
 }
 
 /** An app that someone sets up. */

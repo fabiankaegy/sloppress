@@ -1,0 +1,162 @@
+<?php
+/**
+ * The login with a passkey, and what the pages with one share.
+ *
+ * @package WordPress
+ */
+
+/**
+ * Whether the login offers a passkey. When a site allows only one way to log in, no passkey gets around that.
+ *
+ * @access private
+ */
+function _wp_can_log_in_with_passkey(): bool {
+	return WP_Passkeys::is_available() && get_site_option( 'passkeys_in_use' ) && null === wp_get_only_login_method();
+}
+
+/**
+ * Answers the script of a page that needs a challenge. It is `wp-login.php?action=passkey_question`.
+ *
+ * The page does not have it from the start, because the browser also gets a cookie, and because a login can be open for
+ * hours.
+ *
+ * @access private
+ */
+function _wp_send_passkey_question(): never {
+	$purpose = 'POST' === $_SERVER['REQUEST_METHOD'] ? $_POST['purpose'] ?? '' : '';
+	$login   = WP_Pending_Login::get_current();
+	$user    = match ( $purpose ) {
+		'step'              => $login?->user,
+		'create', 'confirm' => is_user_logged_in() ? wp_get_current_user() : null,
+		default             => null,
+	};
+	if ( ! WP_Passkeys::is_available() || ( ! $user && ! ( 'login' === $purpose && _wp_can_log_in_with_passkey() ) ) ) {
+		wp_send_json_error( null, 400 );
+	}
+
+	wp_send_json_success( WP_Passkeys::get_question( $purpose, $user ) );
+}
+
+/**
+ * Reads the answer of a passkey from a form.
+ *
+ * @access private
+ *
+ * @return array The answer, or an empty array.
+ */
+function _wp_get_posted_passkey(): array {
+	$json   = isset( $_POST['passkey'] ) && is_string( $_POST['passkey'] ) ? wp_unslash( $_POST['passkey'] ) : '';
+	$answer = json_decode( $json, true );
+
+	return is_array( $answer ) ? $answer : array();
+}
+
+/**
+ * Logs someone in with a passkey and without a name or a password. It is `wp-login.php?action=passkey`.
+ *
+ * Returns only when they are logged in. wp-login.php then does what it does after every login.
+ *
+ * @access private
+ *
+ * @return WP_User The user.
+ */
+function _wp_handle_passkey_login(): WP_User {
+	$args = array(
+		'redirect_to'     => isset( $_REQUEST['redirect_to'] ) && is_string( $_REQUEST['redirect_to'] ) ? wp_unslash( $_REQUEST['redirect_to'] ) : '',
+		'interim-login'   => isset( $_REQUEST['interim-login'] ) ? '1' : '',
+		'customize-login' => isset( $_REQUEST['customize-login'] ) ? '1' : '',
+	);
+
+	$user = _wp_can_log_in_with_passkey()
+		? WP_Passkeys::check( _wp_get_posted_passkey(), 'login' )
+		: new WP_Error( 'passkey_off', __( 'You can not log in with a passkey here.' ) );
+	if ( ! is_wp_error( $user ) ) {
+		$user = wp_authenticate_spam_check( $user );
+	}
+	if ( ! is_wp_error( $user ) ) {
+		/** This filter is documented in wp-includes/user.php */
+		$user = apply_filters( 'wp_authenticate_user', $user, '' );
+	}
+
+	if ( ! $user instanceof WP_User ) {
+		$message = is_wp_error( $user ) ? wp_strip_all_tags( $user->get_error_message() ) : __( 'That did not work. Please try again.' );
+		$args   += array(
+			'login_error'     => $message,
+			'login_error_key' => wp_hash( 'login_error|' . $message, 'nonce' ),
+		);
+		wp_safe_redirect( add_query_arg( urlencode_deep( array_filter( $args ) ), site_url( 'wp-login.php', 'login' ) ) );
+		exit;
+	}
+
+	// The device has checked the person, so this is both factors. The steps of plugins still show.
+	WP_Pending_Login::set_method( $user->ID, 'core/passkey', true );
+	wp_set_auth_cookie( $user->ID, ! empty( $_POST['rememberme'] ) );
+	if ( WP_Pending_Login::is_held( $user->ID ) ) {
+		wp_safe_redirect( _wp_get_login_step_url( $args ) );
+		exit;
+	}
+	_wp_after_login( $user );
+
+	return $user;
+}
+
+/**
+ * Prints the button for the login. The script shows it when the browser has passkeys.
+ *
+ * @access private
+ *
+ * @param bool   $interim_login Whether this is the dialog for a session that has ended.
+ * @param string $redirect_to   Where to go after the login, or an empty string.
+ */
+function _wp_print_passkey_login( $interim_login, $redirect_to ) {
+	if ( ! _wp_can_log_in_with_passkey() ) {
+		return;
+	}
+	wp_enqueue_script( 'wp-passkeys' );
+	?>
+	<form class="passkey-login" action="<?php echo esc_url( site_url( 'wp-login.php?action=passkey', 'login_post' ) ); ?>" method="post" hidden>
+		<?php _wp_print_passkey_field( 'login' ); ?>
+		<input type="hidden" name="rememberme" value="" />
+		<?php if ( $interim_login ) : ?>
+			<input type="hidden" name="interim-login" value="1" />
+		<?php endif; ?>
+		<?php if ( $redirect_to ) : ?>
+			<input type="hidden" name="redirect_to" value="<?php echo esc_attr( $redirect_to ); ?>" />
+		<?php endif; ?>
+		<button type="submit" class="button button-large"><?php _e( 'Use a passkey' ); ?></button>
+	</form>
+	<?php
+}
+
+/**
+ * Prints the field that the script fills in before it sends the form.
+ *
+ * @access private
+ *
+ * @param string $purpose See WP_Passkeys::get_question().
+ */
+function _wp_print_passkey_field( $purpose ) {
+	wp_enqueue_script( 'wp-passkeys' );
+	?>
+	<input type="hidden" name="passkey" value="" data-passkey="<?php echo esc_attr( $purpose ); ?>" />
+	<p class="passkey-message" role="alert" hidden></p>
+	<?php
+}
+
+/**
+ * Returns the warning for the address of the site: passkeys do not move to another one.
+ *
+ * @access private
+ *
+ * @return string The text, or an empty string when nobody has a passkey.
+ */
+function _wp_get_passkey_address_warning(): string {
+	$number = WP_Passkeys::count_users();
+
+	return $number ? sprintf(
+		/* translators: 1: Number of people, 2: A domain, such as example.com. */
+		_n( '%1$s person has a passkey for %2$s. Passkeys do not work with another domain. After a change, they need the code of their app or a recovery code.', '%1$s people have a passkey for %2$s. Passkeys do not work with another domain. After a change, they need the code of their app or a recovery code.', $number ),
+		number_format_i18n( $number ),
+		WP_Passkeys::get_domain()
+	) : '';
+}

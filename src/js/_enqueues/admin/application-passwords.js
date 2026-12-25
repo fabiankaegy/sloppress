@@ -86,7 +86,7 @@
 		} ).fail( function( xhr, textStatus, errorThrown ) {
 			// Someone with a second factor has to enter a code first.
 			if ( ! $codeField && xhr.responseJSON && 'two_factor_needed' === xhr.responseJSON.code ) {
-				addCodeField( xhr.responseJSON.message );
+				addCodeField( xhr.responseJSON.message, xhr.responseJSON.data.url );
 				return;
 			}
 			handleErrorResponse( xhr, textStatus, errorThrown );
@@ -224,13 +224,15 @@
 	 * Adds the field for a code, and moves the focus there.
 	 *
 	 * @param {string} message What to do.
+	 * @param {string} url     The page that asks for a passkey, for someone who has one.
 	 */
-	function addCodeField( message ) {
+	function addCodeField( message, url ) {
 		$codeField = $( '<input type="text" id="new_application_password_code" class="input ltr" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" aria-describedby="new_application_password_code_desc" />' );
 		$( '<div class="form-field"></div>' )
 			.append( $( '<label for="new_application_password_code"></label>' ).text( wp.i18n.__( 'Authentication code' ) ) )
 			.append( $codeField )
 			.append( $( '<p class="description" id="new_application_password_code_desc"></p>' ).text( message ) )
+			.append( url ? $( '<p></p>' ).append( $( '<a></a>' ).attr( 'href', url ).text( wp.i18n.__( 'Use a passkey' ) ) ) : '' )
 			.insertBefore( $newAppPassButton );
 		$codeField.on( 'keypress', clickOnEnter ).trigger( 'focus' );
 	}
