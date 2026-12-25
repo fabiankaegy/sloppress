@@ -305,9 +305,9 @@ test.describe( 'The navigation of the admin', () => {
 			)
 		);
 		// The screens of the app have no view transition.
-		await admin.visitAdminPage( 'index.php', 'admin_screen=classic' );
+		await admin.visitAdminPage( 'index.php', 'admin_app=off' );
 		await page.evaluate( () =>
-			window.location.assign( 'options-general.php?admin_screen=classic' )
+			window.location.assign( 'options-general.php?admin_app=off' )
 		);
 		await page.waitForURL( '**/options-general.php*' );
 		await expect.poll( () => page.evaluate( () => window.menuLayers ) ).toBe( 'clip' );
