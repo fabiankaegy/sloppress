@@ -245,9 +245,8 @@ test.describe( 'Autosave failure notice', () => {
 	test( 'session expired', async ( { autosaveFailure, context } ) => {
 		await context.clearCookies( { name: /^wordpress_/ } );
 		await autosaveFailure.autosave();
-		// TODO: Say the session expired and offer to log in again.
 		expect( await autosaveFailure.getNotices() ).toEqual( [
-			withDetails( 'Error code 403. Cookie check failed' ),
+			'Auto-save failed because you are logged out. Log in again in another tab.',
 		] );
 	} );
 

@@ -215,6 +215,16 @@ describe( 'getNotificationArgumentsForSaveFail()', () => {
 			{ isAutosave: true },
 		],
 		[
+			'when the user is logged out during an autosave',
+			'rest_cookie_invalid_nonce',
+			[ 'publish', 'publish' ],
+			[
+				'Auto-save failed because you are logged out. Log in again in another tab.',
+				{ id: 'editor-autosave' },
+			],
+			{ isAutosave: true },
+		],
+		[
 			'when the autosave got no response',
 			'fetch_error',
 			[ 'publish', 'publish' ],
