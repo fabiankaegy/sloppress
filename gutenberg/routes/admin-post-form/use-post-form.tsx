@@ -629,13 +629,11 @@ export function usePostForm(
 								if ( hasOwnButtons ) {
 									postBoxes?.clickOwnButton();
 								} else if ( postBoxes ) {
-									document
-										.getElementById(
-											isLive
-												? BUTTON_IDS.main
-												: BUTTON_IDS.draft
-										)
-										?.click();
+									postBoxes.clickSave(
+										isLive
+											? BUTTON_IDS.main
+											: BUTTON_IDS.draft
+									);
 								} else if ( canSave ) {
 									saveAsBefore();
 								}
