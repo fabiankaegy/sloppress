@@ -394,6 +394,66 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await expect( snackbar( page, 'Settings saved.' ) ).toBeVisible();
 	} );
 
+	test( 'keeps a form that needs a page load when nobody is logged in anymore', async ( {
+		admin,
+		page,
+		requestUtils,
+		muPlugin,
+	} ) => {
+		// The app can not run a file with a timer again.
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_form_with_page_load',
+			`
+			add_action( 'init', function () {
+				if ( isset( $_GET['e2e-timer'] ) ) {
+					header( 'Content-Type: text/javascript' );
+					exit( 'setInterval( () => {}, 1000 ); jQuery( document ).on( "submit", "form", () => { sessionStorage.submits = 1 + Number( sessionStorage.submits || 0 ); } );' );
+				}
+			} );
+			add_action( 'admin_enqueue_scripts', function ( $file ) {
+				if ( 'options-general.php' === $file ) {
+					wp_enqueue_script( 'e2e-timer', home_url( '/?e2e-timer=1' ), array( 'jquery' ), '1', true );
+				}
+			} );`
+		);
+		await admin.visitAdminPage( 'options-general.php' );
+		await waitForApp( page );
+		const tagline = page.getByRole( 'textbox', { name: 'Tagline' } );
+		const before = await tagline.inputValue();
+		const text = `Tagline ${ randomUUID() }`;
+		await tagline.fill( text );
+		const save = getApp( page ).getByRole( 'button', { name: 'Save' } );
+		// The plugin of this test has a cookie too.
+		await page.context().clearCookies( { name: /^wordpress_/ } );
+		await save.click();
+		await expect( snackbar( page, 'You are logged out.' ) ).toBeVisible();
+		await logInAgain( page, requestUtils.user );
+		await expect( tagline ).toHaveValue( text );
+
+		const saveWithPageLoad = async () => {
+			const load = page.waitForEvent( 'load' );
+			await save.click();
+			await load;
+			await waitForApp( page );
+		};
+		await saveWithPageLoad();
+		await expect( tagline ).toHaveValue( text );
+		await page.reload();
+		await waitForApp( page );
+		await expect( tagline ).toHaveValue( text );
+
+		// Without a new login, the scripts see the form once.
+		const getSubmits = () =>
+			page.evaluate( () => Number( window.sessionStorage.submits ) );
+		const submits = await getSubmits();
+		await tagline.fill( before );
+		await saveWithPageLoad();
+		expect( await getSubmits() ).toBe( submits + 1 );
+		await expect( tagline ).toHaveValue( before );
+	} );
+
 	test( 'shows a quick edit at once, and keeps it when it does not work', async ( {
 		admin,
 		page,

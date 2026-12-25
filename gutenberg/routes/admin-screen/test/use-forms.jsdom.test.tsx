@@ -16,6 +16,7 @@ const fetchAdmin = vi.fn();
 
 // The router comes from the server.
 vi.mock( '@wordpress/routes-admin-app', () => ( {
+	askToLogIn: () => new Error( 'Logged out' ),
 	canShowAgain: () => canShowAgain(),
 	fetchAdmin: ( url: string ) => fetchAdmin( url ),
 	isAppUrl: ( { pathname }: URL ) => pathname.startsWith( '/wp-admin/' ),
@@ -160,8 +161,27 @@ describe( 'useForms', () => {
 		);
 	} );
 
-	it( 'lets the browser send a form when a script can not run twice', async () => {
+	it.each( [
+		[
+			'lets the browser send a form when a script can not run twice',
+			true,
+		],
+		[ 'keeps such a form when nobody is logged in anymore', false ],
+	] )( '%s', async ( _title, isLoggedIn ) => {
 		canShowAgain.mockReturnValue( false );
+		vi.stubGlobal(
+			'XMLHttpRequest',
+			class {
+				open = vi.fn();
+				setRequestHeader = vi.fn();
+				send = vi.fn();
+				responseText = isLoggedIn
+					? '{"success":false}'
+					: '{"wp-auth-check":false,"server_time":1}';
+			}
+		);
+		const submit = vi.mocked( admin.submit );
+		submit.mockResolvedValueOnce( false );
 		const { find } = renderForm();
 		let isStopped;
 		window.addEventListener(
@@ -173,7 +193,9 @@ describe( 'useForms', () => {
 			{ once: true }
 		);
 		await act( async () => find( 'button' ).click() );
-		expect( isStopped ).toBe( false );
+		vi.unstubAllGlobals();
+		submit.mockReset().mockImplementation( ( run: any ) => run( send ) );
+		expect( isStopped ).toBe( ! isLoggedIn );
 		expect( send ).not.toHaveBeenCalled();
 	} );
 

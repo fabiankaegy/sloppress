@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
+	askToLogIn,
 	canShowAgain,
 	checkAnswer,
 	fetchAdmin,
@@ -102,6 +103,29 @@ async function updateNonces( form: HTMLFormElement, data: FormData ) {
 }
 
 /**
+ * Asks WordPress whether someone has to log in, before the browser leaves with a form. The page waits for
+ * the answer: sending the form afterwards would run the scripts of plugins twice.
+ */
+function isLoggedOut() {
+	const request = new XMLHttpRequest();
+	request.open(
+		'POST',
+		( window as { ajaxurl?: string } ).ajaxurl ?? 'admin-ajax.php',
+		false
+	);
+	request.setRequestHeader(
+		'Content-Type',
+		'application/x-www-form-urlencoded'
+	);
+	try {
+		request.send( 'action=heartbeat' );
+	} catch {
+		return false;
+	}
+	return request.responseText.includes( '"wp-auth-check":false' );
+}
+
+/**
  * Returns the request of a form.
  *
  * @param form      The form.
@@ -169,6 +193,7 @@ export function useForms(
 	// The version of the screen that has changes.
 	const changedRef = useRef< Screen >( undefined );
 	const isSendingRef = useRef( false );
+	const needsNoncesRef = useRef( false );
 	useEffect( () => {
 		const container = ref.current;
 		if ( ! container ) {
@@ -203,6 +228,28 @@ export function useForms(
 			}
 			const request = getRequest( form, event.submitter );
 			if ( needsPageLoad( form, request ) ) {
+				if (
+					request.isPost &&
+					request.url.origin === window.location.origin
+				) {
+					if ( isLoggedOut() ) {
+						event.preventDefault();
+						needsNoncesRef.current = true;
+						void submit( () => Promise.reject( askToLogIn() ) );
+						return;
+					}
+					if ( needsNoncesRef.current ) {
+						// The old ones do not work after a new login.
+						event.preventDefault();
+						needsNoncesRef.current = false;
+						void updateNonces( form, request.data )
+							.catch( () => {} )
+							.then( () =>
+								form.requestSubmit( event.submitter )
+							);
+						return;
+					}
+				}
 				changedRef.current = undefined;
 				return;
 			}

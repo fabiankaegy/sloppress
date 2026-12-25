@@ -1014,7 +1014,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **When something does not work:**
 
-- **Nobody is logged in anymore:** The login dialog of WordPress opens on top of the screen, and what someone typed stays (`askToLogIn()` in `requests.ts`). A page from an old session, or one that was open for a day, gets its new nonce with the first answer, and sends the change again. A form does that only when WordPress refused it with a 403 and its nonce is really another one now (`updateNonces()` in `use-forms.ts`), so nothing is saved twice.
+- **Nobody is logged in anymore:** The login dialog of WordPress opens on top of the screen, and what someone typed stays (`askToLogIn()` in `requests.ts`). A page from an old session, or one that was open for a day, gets its new nonce with the first answer, and sends the change again. A form does that only when WordPress refused it with a 403 and its nonce is really another one now (`updateNonces()` in `use-forms.ts`), so nothing is saved twice. A form that needs a page load asks WordPress for the login before it leaves (`isLoggedOut()`), and gets its new nonces the first time that someone sends it after that.
 - **Notices** with an open element, comment or `<style>` can not contain the rest of the page. `wp_admin_app_balance_html()` closes them.
 - **A column that cuts a character** shows `�` there, and not the classic list.
 - **A script that does not load** opens the classic screen, or says so when there is none.
