@@ -8,7 +8,7 @@
  */
 
 /**
- * Controller which tells the block editor which states posts are in, such as an event that is sold out.
+ * Controller which tells the block editor which states posts are in, such as an event that is over.
  *
  * @since 7.3.0
  *
@@ -163,7 +163,7 @@ class WP_REST_Content_States_Controller extends WP_REST_Controller {
 				)
 			);
 			foreach ( $query->posts as $post ) {
-				if ( wp_get_content_state_value( $request['state'], $post ) && current_user_can( 'read_post', $post->ID ) ) {
+				if ( _wp_is_in_content_state( wp_get_content_state_value( $request['state'], $post ) ) && current_user_can( 'read_post', $post->ID ) ) {
 					$id = $post->ID;
 					break;
 				}
@@ -193,7 +193,7 @@ class WP_REST_Content_States_Controller extends WP_REST_Controller {
 					'readonly'    => true,
 				),
 				'states' => array(
-					'description' => __( 'The states by their name in the attributes of blocks: whether the post is in it.' ),
+					'description' => __( 'The states by their name in the attributes of blocks: whether the post is in it, or the times when that changes.' ),
 					'type'        => 'object',
 					'context'     => array( 'view', 'edit' ),
 					'readonly'    => true,

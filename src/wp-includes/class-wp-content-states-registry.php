@@ -14,7 +14,7 @@
  */
 final class WP_Content_States_Registry {
 	/**
-	 * States by their key, such as `-events-sold-out`.
+	 * States by their key, such as `-events-over`.
 	 *
 	 * @since 7.3.0
 	 * @var array[]

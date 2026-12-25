@@ -11,6 +11,8 @@ import { test, expect } from '../fixtures';
 import { addPagePlugin, deletePosts } from '../fixtures/page-plugin';
 
 const RED = 'rgb(120, 0, 0)';
+const HOUR = 60 * 60 * 1000;
+const inHours = ( hours ) => new Date( Date.now() + hours * HOUR ).toISOString().slice( 0, 19 ) + 'Z';
 const background = { color: { background: RED } };
 
 /** Says in which states a block shows. */
@@ -50,14 +52,14 @@ test.describe( 'States of posts', () => {
 		await requestUtils.deleteAllPages();
 	} );
 
-	const createEvent = ( requestUtils, title, isCancelled = false ) =>
+	const createEvent = ( requestUtils, title, starts, ends, ticketsLeft = 5 ) =>
 		requestUtils.rest( {
 			method: 'POST',
 			path: '/wp/v2/event',
 			data: {
 				title,
 				status: 'publish',
-				meta: { cancelled: isCancelled, tickets_left: 5 },
+				meta: { starts: inHours( starts ), ends: inHours( ends ), tickets_left: ticketsLeft },
 			},
 		} );
 
@@ -72,9 +74,9 @@ test.describe( 'States of posts', () => {
 	/** The card that people edit, and not the previews of the others. */
 	const getCard = ( editor ) => editor.canvas.locator( '[data-type="core/post-template"] li:not([role="button"]) [data-type="core/group"]' );
 
-	test( 'designs an event that is cancelled, only with the keyboard', async ( { admin, editor, page, requestUtils } ) => {
-		await createEvent( requestUtils, 'Autumn walk' );
-		await createEvent( requestUtils, 'Birds at sunrise', true );
+	test( 'designs an event that is over, only with the keyboard', async ( { admin, editor, page, requestUtils } ) => {
+		await createEvent( requestUtils, 'Autumn walk', 48, 50 );
+		await createEvent( requestUtils, 'Birds at sunrise', -50, -48 );
 		await admin.createNewPost( { postType: 'page', title: 'What is on' } );
 		await editor.insertBlock( list( 'event', {}, [ text( 'Get tickets' ) ] ) );
 		await editor.openDocumentSettingsSidebar();
@@ -86,33 +88,33 @@ test.describe( 'States of posts', () => {
 		await settings.getByRole( 'button', { name: /^State:/ } ).focus();
 		await page.keyboard.press( 'Enter' );
 		await expect( page.getByRole( 'menuitemradio', { name: 'Sold out' } ) ).toBeVisible();
-		await page.keyboard.type( 'Cancelled' );
+		await page.keyboard.type( 'Over' );
 		await page.keyboard.press( 'Enter' );
 
-		// An event that is cancelled takes the place of the other one.
+		// An event that is over takes the place of the other one.
 		await expect( card ).toContainText( 'Birds at sunrise' );
-		await expect( page.getByRole( 'toolbar', { name: 'Block tools' } ).getByRole( 'button', { name: 'State: Cancelled' } ) ).toBeVisible();
+		await expect( page.getByRole( 'toolbar', { name: 'Block tools' } ).getByRole( 'button', { name: 'State: Over' } ) ).toBeVisible();
 
 		await page.evaluate( ( style ) => {
 			const { getSelectedBlockClientId } = window.wp.data.select( 'core/block-editor' );
-			window.wp.data.dispatch( 'core/block-editor' ).updateBlockAttributes( getSelectedBlockClientId(), { style: { '-events-cancelled': style } } );
+			window.wp.data.dispatch( 'core/block-editor' ).updateBlockAttributes( getSelectedBlockClientId(), { style: { '-events-over': style } } );
 		}, background );
 		await expect( card ).toHaveCSS( 'background-color', RED );
-		await expect( card ).toHaveAttribute( 'data-wp-state', /events-cancelled/ );
+		await expect( card ).toHaveAttribute( 'data-wp-state', /events-over/ );
 		const other = editor.canvas.locator( '.wp-block-post' ).filter( { hasText: 'Autumn walk', visible: true } ).locator( '.wp-block-group' );
 		await expect( other ).not.toHaveCSS( 'background-color', RED );
 
 		// A color is not enough.
-		await expect( settings.getByText( 'Only the look says “Cancelled”.' ) ).toBeVisible();
+		await expect( settings.getByText( 'Only the look says “Over”.' ) ).toBeVisible();
 		await settings.getByRole( 'button', { name: 'Add text' } ).focus();
 		await page.keyboard.press( 'Enter' );
-		await expect( card.getByText( 'Cancelled', { exact: true } ) ).toBeVisible();
-		await expect( settings.getByText( 'Only the look says “Cancelled”.' ) ).toBeHidden();
-		await expect( other.getByText( 'Cancelled', { exact: true } ) ).toBeHidden();
+		await expect( card.getByText( 'Over', { exact: true } ) ).toBeVisible();
+		await expect( settings.getByText( 'Only the look says “Over”.' ) ).toBeHidden();
+		await expect( other.getByText( 'Over', { exact: true } ) ).toBeHidden();
 
 		// The state goes on with the next block of the card.
 		await editor.selectBlocks( card.getByText( 'Get tickets' ) );
-		await expect( settings.getByRole( 'heading', { name: 'Editing “Cancelled”' } ) ).toBeVisible();
+		await expect( settings.getByRole( 'heading', { name: 'Editing “Over”' } ) ).toBeVisible();
 		await settings.getByRole( 'switch', { name: 'Show this block' } ).focus();
 		await page.keyboard.press( 'Space' );
 		await expect( settings.getByRole( 'listitem' ).filter( { hasText: 'Hidden' } ) ).toHaveCount( 1 );
@@ -125,10 +127,10 @@ test.describe( 'States of posts', () => {
 		await page.goto( `/?page_id=${ id }` );
 		const onSite = ( title ) => page.locator( '.wp-block-post' ).filter( { hasText: title } );
 		await expect( onSite( 'Birds' ).locator( '.wp-block-group' ) ).toHaveCSS( 'background-color', RED );
-		await expect( onSite( 'Birds' ) ).toContainText( 'Cancelled' );
+		await expect( onSite( 'Birds' ) ).toContainText( 'Over' );
 		await expect( onSite( 'Birds' ) ).not.toContainText( 'Get tickets' );
 		await expect( onSite( 'Autumn' ).locator( '.wp-block-group' ) ).not.toHaveCSS( 'background-color', RED );
-		await expect( onSite( 'Autumn' ).getByText( 'Cancelled', { exact: true } ) ).toBeHidden();
+		await expect( onSite( 'Autumn' ).getByText( 'Over', { exact: true } ) ).toBeHidden();
 		await expect( onSite( 'Autumn' ).getByText( 'Get tickets' ) ).toBeVisible();
 	} );
 
@@ -322,25 +324,39 @@ test.describe( 'States of posts', () => {
 	} );
 
 	for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
-		test( `Shows the states on the site in ${ name }`, async ( { page, playwright, requestUtils } ) => {
-			await createEvent( requestUtils, 'Open greenhouse', true );
+		test( `A page from a cache changes when an event is over in ${ name }`, async ( { page, playwright, requestUtils } ) => {
+			await createEvent( requestUtils, 'Open greenhouse', -1, 1 );
 			const { link } = await requestUtils.createPage( {
 				title: 'What is on',
 				status: 'publish',
 				content: `<!-- wp:query {"query":{"inherit":false,"postType":"event","perPage":3}} --><div class="wp-block-query"><!-- wp:post-template -->
-<!-- wp:paragraph ${ JSON.stringify( { style: { '-events-cancelled': background }, ...shows( { '-events-cancelled': true } ) } ) } --><p>Cancelled</p><!-- /wp:paragraph -->
-<!-- wp:paragraph ${ JSON.stringify( shows( { '-events-cancelled': false } ) ) } --><p>Get tickets</p><!-- /wp:paragraph -->
+<!-- wp:paragraph ${ JSON.stringify( shows( { '-events-over': true } ) ) } --><p>This event is over</p><!-- /wp:paragraph -->
+<!-- wp:paragraph ${ JSON.stringify( { style: { '-events-over': background }, ...shows( { '-events-today': true } ) } ) } --><p>Today</p><!-- /wp:paragraph -->
+<!-- wp:paragraph ${ JSON.stringify( shows( { '-events-over': false } ) ) } --><p>Get tickets</p><!-- /wp:paragraph -->
 <!-- /wp:post-template --></div><!-- /wp:query -->`,
 			} );
-			// Only the page of the test has the plugin.
 			const html = await ( await page.request.get( link ) ).text();
+
 			const browser = await playwright[ name ].launch();
 			try {
 				const visitor = await browser.newPage();
+				// As from a cache: always the same HTML.
 				await visitor.route( link, ( route ) => route.fulfill( { body: html, contentType: 'text/html' } ) );
+				await visitor.clock.install( { time: new Date() } );
 				await visitor.goto( link );
-				await expect( visitor.getByText( 'Cancelled' ) ).toHaveCSS( 'background-color', RED );
-				await expect( visitor.getByText( 'Get tickets' ) ).toHaveCount( 0 );
+				await expect( visitor.getByText( 'Get tickets' ) ).toBeVisible();
+				await expect( visitor.getByText( 'This event is over' ) ).toBeHidden();
+
+				// While the page is open.
+				await visitor.clock.fastForward( 2 * HOUR );
+				await expect( visitor.getByText( 'This event is over' ) ).toBeVisible();
+				await expect( visitor.getByText( 'Get tickets' ) ).toBeHidden();
+				await expect( visitor.getByText( 'Today', { exact: true } ) ).toBeHidden();
+
+				// Someone who comes later.
+				await visitor.reload();
+				await expect( visitor.getByText( 'This event is over' ) ).toBeVisible();
+				await expect( visitor.getByText( 'Get tickets' ) ).toBeHidden();
 			} finally {
 				await browser.close();
 			}

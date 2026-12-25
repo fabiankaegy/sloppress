@@ -306,7 +306,7 @@ export default function PostTemplateEdit( {
 		[ posts ]
 	);
 
-	// While someone designs how a post looks when it is sticky, for example, one that is sticky shows.
+	// While someone designs how a post looks when it is over, for example, one that is over shows.
 	const chosenId = activeBlockContextId || blockContexts?.[ 0 ]?.postId;
 	const statePostId = useContentStatePost(
 		clientId,

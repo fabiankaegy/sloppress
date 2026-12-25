@@ -1,5 +1,5 @@
 /**
- * States of the post that a block shows, such as an event that is sold out. PHP registers them for the
+ * States of the post that a block shows, such as an event that is over. PHP registers them for the
  * whole site, with `wp_register_content_state()`, so they are the same for every editor on the page,
  * like block types.
  */
@@ -10,7 +10,7 @@ import type { BlockCustomState } from '../hooks/custom-states';
 import type { BlockAttributes, State } from '../store/types';
 
 export interface ContentState {
-	/** Name of the state in the attributes of blocks, such as `-events-sold-out`. */
+	/** Name of the state in the attributes of blocks, such as `-events-over`. */
 	name: string;
 	/** Name for people. */
 	label: string;

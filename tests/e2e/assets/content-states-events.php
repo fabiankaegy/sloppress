@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Example: events with states
- * Description: Events with tickets. It says when an event is sold out or cancelled, and the theme designs it.
+ * Description: Events with a date and tickets. It says when an event is today, sold out, or over, and the theme designs it.
  */
 
 add_action(
@@ -24,7 +24,8 @@ add_action(
 		);
 
 		foreach ( array(
-			'cancelled'    => array( 'boolean', 'Cancelled', array() ),
+			'starts'       => array( 'string', 'Starts', array( 'format' => 'date-time' ) ),
+			'ends'         => array( 'string', 'Ends', array( 'format' => 'date-time' ) ),
 			'place'        => array( 'string', 'Place', array() ),
 			'intro'        => array( 'string', 'Introduction', array() ),
 			'tickets_left' => array( 'integer', 'Tickets left', array( 'minimum' => 0 ) ),
@@ -41,6 +42,23 @@ add_action(
 			);
 		}
 
+		$get_time = static fn( WP_Post $post, $key ) => strlen( get_post_meta( $post->ID, $key, true ) ) ? date_create_immutable( get_post_meta( $post->ID, $key, true ), wp_timezone() ) : false;
+
+		wp_register_content_state(
+			'events/today',
+			array(
+				'label'              => 'Today',
+				'post_type'          => 'event',
+				'get_value_callback' => static function ( WP_Post $post ) use ( $get_time ) {
+					$starts = $get_time( $post, 'starts' );
+					$ends   = $get_time( $post, 'ends' );
+					return $starts && $ends ? array(
+						'from'  => $starts->setTime( 0, 0 )->getTimestamp(),
+						'until' => $ends->getTimestamp(),
+					) : false;
+				},
+			)
+		);
 		wp_register_content_state(
 			'events/sold-out',
 			array(
@@ -51,11 +69,35 @@ add_action(
 			)
 		);
 		wp_register_content_state(
-			'events/cancelled',
+			'events/over',
 			array(
-				'label'     => 'Cancelled',
-				'post_type' => 'event',
-				'meta_key'  => 'cancelled',
+				'label'              => 'Over',
+				'post_type'          => 'event',
+				'get_value_callback' => static function ( WP_Post $post ) use ( $get_time ) {
+					$ends = $get_time( $post, 'ends' );
+					return $ends ? array( 'from' => $ends->getTimestamp() ) : false;
+				},
+			)
+		);
+
+		// The date as a sentence, for any text.
+		register_block_bindings_source(
+			'events/details',
+			array(
+				'label'              => 'Event',
+				'uses_context'       => array( 'postId', 'postType' ),
+				'get_value_callback' => static function ( array $args, $block ) use ( $get_time ) {
+					$post   = get_post( $block->context['postId'] ?? 0 );
+					$starts = $post ? $get_time( $post, 'starts' ) : false;
+					return $starts ? wp_date( 'l, F j, g:i a', $starts->getTimestamp() ) : '';
+				},
+				'fields'             => array(
+					array(
+						'label'      => 'Date and time',
+						'args'       => array( 'key' => 'date' ),
+						'post_types' => array( 'event' ),
+					),
+				),
 			)
 		);
 	}

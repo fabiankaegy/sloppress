@@ -2,10 +2,12 @@ import apiFetch from '@wordpress/api-fetch';
 import { createReduxStore, register } from '@wordpress/data';
 import { addQueryArgs } from '@wordpress/url';
 
+/** Whether a post is in a state, or the times in seconds when that changes. */
+type Answer = boolean | { from: number | null; until: number | null };
+
 interface PostStates {
 	id: number;
-	/** Whether the post is in a state, by the name of the state. */
-	states: Record< string, boolean >;
+	states: Record< string, Answer >;
 }
 
 interface State {
@@ -32,6 +34,25 @@ const actions = {
 };
 
 const NOTHING: string[] = [];
+
+/**
+ * Returns the names of the states that apply.
+ *
+ * @param states The answers of the server.
+ * @param now    The time in seconds.
+ */
+export const getNamesOfStates = (
+	states: PostStates[ 'states' ],
+	now: number
+) =>
+	Object.entries( states )
+		.filter( ( [ , answer ] ) =>
+			typeof answer === 'object'
+				? ( answer.from ?? 0 ) <= now &&
+					now < ( answer.until ?? Infinity )
+				: answer
+		)
+		.map( ( [ name ] ) => name );
 
 let waiting: Set< number > | undefined;
 let request: Promise< State[ 'posts' ] > | undefined;
@@ -66,8 +87,9 @@ function fetchPost( id: number ) {
 						),
 					} );
 					response.forEach( ( { id: post, states } ) => {
-						posts[ post ] = Object.keys( states ).filter(
-							( name ) => states[ name ]
+						posts[ post ] = getNamesOfStates(
+							states,
+							Date.now() / 1000
 						);
 					} );
 				} catch {
