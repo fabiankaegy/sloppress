@@ -635,6 +635,19 @@ An agent that changes one heading should not have to read and send the whole pag
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreStylesAbilities.php`.
 
+### Add and change media
+
+**Intent:** `core/media-upload` adds a file from an address or from its data, and `core/media-update` changes the texts of up to 100 files. Both make an image the featured one of posts, which no ability could do before.
+
+- An address goes through `wp_safe_remote_get()`, so it can not reach the network of the server, and stops at the upload limit of the site. The type is what the file really is, and the rights are the ones of the media library.
+- The answer has the block that shows the image, so an agent does not have to put it together.
+- `before` has the old values in the format of a change, so sending them takes it back. There are no revisions of files.
+- Images that are in content already keep their own alternative text, as in the editor. The description says so, and `core/content-blocks-query` finds the ones without.
+
+**Files:** `src/wp-includes/abilities/class-wp-abilities-media-files.php`.
+
+**Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreMediaFilesAbilities.php`.
+
 ### Admin app: the lists of posts
 
 **Intent:** The lists of posts, pages and the post types of plugins open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the user prefers it, the classic list shows.
