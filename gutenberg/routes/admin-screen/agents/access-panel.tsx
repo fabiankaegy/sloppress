@@ -2,14 +2,14 @@ import { Button as WCButton } from '@wordpress/components';
 import { useId, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { AdminPanel } from '@wordpress/routes-admin-app';
-import { Collapsible, SelectControl, Stack } from '@wordpress/ui';
+import { Collapsible, Link, SelectControl, Stack } from '@wordpress/ui';
 import type { ComponentProps } from 'react';
 import {
-	getAnswer,
-	getInherited,
-	getOptions,
-	getSameOption,
+	getAbilityText,
+	getGroupState,
+	getInheritedText,
 	getSummary,
+	type GroupState,
 } from './choices';
 import { Question } from './question';
 import type { Ability, Answer, Choice, Group, Person, Settings } from './types';
@@ -27,49 +27,82 @@ export const getAnswerLabels = (): Record< Answer, string > => ( {
 	off: __( 'Off' ),
 } );
 
-const isReadOnly = ( { cases }: Ability ) =>
-	cases.every( ( { effects } ) => effects.join() === 'read' );
-
-const getInheritedLabel = ( { scope }: Person ) =>
-	( {
-		everyone: __( 'Default, which depends on the role' ),
-		roles: '',
-		apps: __( 'No limit of its own' ),
-	} )[ scope ];
+/**
+ * A field that shows what counts, also when nobody chose anything. Then it says quietly where that comes from.
+ *
+ * @param props
+ * @param props.inherited What counts without a choice.
+ * @param props.hint      Where that comes from.
+ * @param props.items     The choices.
+ * @param props.value     The choice, when there is one.
+ * @param props.onChange  Changes it. Null takes it away.
+ */
+function ChoiceControl( {
+	inherited,
+	hint,
+	items,
+	value,
+	onChange,
+	...props
+}: {
+	inherited: string;
+	hint: string;
+	items: { value: string; label: string }[];
+	value?: string;
+	onChange: ( value: string | null ) => void;
+} & Pick<
+	ComponentProps< typeof SelectControl >,
+	'label' | 'description' | 'size'
+> ) {
+	const all = [
+		{ value: null, label: inherited, description: hint },
+		...items,
+	];
+	const current =
+		all.find( ( item ) => item.value === ( value ?? null ) ) ?? all[ 0 ];
+	return (
+		<SelectControl
+			{ ...props }
+			items={ all }
+			value={ current }
+			onValueChange={ ( item ) => onChange( item?.value ?? null ) }
+			trigger={
+				<SelectControl.Trigger>
+					<span className="admin-app__agents-value">
+						<span title={ current.label }>{ current.label }</span>
+						{ current.value === null && <small>{ hint }</small> }
+					</span>
+				</SelectControl.Trigger>
+			}
+		/>
+	);
+}
 
 /**
  * One group with its choice, and the exceptions for single abilities.
  *
  * @param props
- * @param props.group     The group.
- * @param props.person    Whose agents it is about.
- * @param props.settings  The settings, with changes.
- * @param props.inherited The choice when there is none here, or null when it depends on something else.
- * @param props.options   The choices that make a difference.
- * @param props.abilities The abilities of the group that this person can use, with those that change something first.
- * @param props.isUsable  Whether the role has the rights for any of them.
- * @param props.onChange  Changes a choice.
+ * @param props.state    The group, with what the person has in it.
+ * @param props.person   Whose agents it is about.
+ * @param props.settings The settings, with changes.
+ * @param props.everyone The settings for everyone.
+ * @param props.onChange Changes a choice.
  */
 function GroupRow( {
-	group,
+	state: { group, usable, isUsable, options, chosen, inherited },
 	person,
 	settings,
-	inherited,
-	options,
-	abilities: usable,
-	isUsable,
+	everyone,
 	onChange,
 }: {
-	group: Group;
+	state: GroupState;
 	person: Person;
 	settings: Settings;
-	inherited: Choice | null;
-	options: Choice[];
-	abilities: Ability[];
-	isUsable: boolean;
+	everyone: Settings;
 	onChange: OnChange;
 } ) {
 	const answers = getAnswerLabels();
+	const [ isExpanded, setIsExpanded ] = useState( false );
 	// One that is in several groups has its exception in the first one.
 	const abilities = usable.filter(
 		( ability ) => ability.group === group.id
@@ -77,25 +110,6 @@ function GroupRow( {
 	const exceptions = abilities.filter(
 		( { name } ) => settings.abilities[ name ]
 	).length;
-	const [ isExpanded, setIsExpanded ] = useState( false );
-
-	const items = [
-		{
-			value: null,
-			label: inherited
-				? sprintf(
-						/* translators: %s: What a group of abilities can do, such as "Only read". */
-						__( 'Default: %s' ),
-						getSameOption( inherited, options, usable ).label
-					)
-				: getInheritedLabel( person ),
-		},
-		...options.map( ( { id, label } ) => ( { value: id, label } ) ),
-	];
-	const chosen = options.find(
-		( { id } ) => id === settings.groups[ group.id ]
-	);
-	const current = chosen ?? inherited;
 
 	if ( ! isUsable ) {
 		return (
@@ -106,43 +120,34 @@ function GroupRow( {
 		);
 	}
 
-	const getExceptionItems = ( { cases }: Ability ) => {
-		const inGroup = current
-			? cases.map( ( { effects } ) => getAnswer( current, effects ) )
-			: [];
-		const isSame = new Set( inGroup ).size === 1;
-		return [
-			{
-				value: null,
-				label: isSame
-					? sprintf(
-							/* translators: %s: What happens, such as "Ask first". */
-							__( 'As the group: %s' ),
-							answers[ inGroup[ 0 ] ]
-						)
-					: __( 'As the group' ),
-			},
-			...( Object.keys( answers ) as Answer[] )
-				.filter(
-					( answer ) => answer !== 'review' || group.id === 'content'
-				)
-				.map( ( value ) => ( { value, label: answers[ value ] } ) ),
-		];
-	};
+	const isApp = person.scope === 'apps';
+	const current = chosen ? [ chosen ] : inherited;
+	const answerItems = ( Object.keys( answers ) as Answer[] )
+		.filter( ( answer ) => answer !== 'review' || group.id === 'content' )
+		.map( ( value ) => ( { value, label: answers[ value ] } ) );
 
 	return (
 		<div className="admin-app__agents-group">
-			<SelectControl
+			<ChoiceControl
 				label={ group.label }
-				items={ items }
-				value={ items.find(
-					( { value } ) => value === ( chosen?.id ?? null )
-				) }
-				onValueChange={ ( item ) =>
-					onChange( 'groups', group.id, item?.value ?? null )
+				inherited={
+					isApp
+						? __( 'As the role of the person' )
+						: getInheritedText( inherited )
 				}
+				hint={
+					person.scope === 'roles' && everyone.groups[ group.id ]
+						? __( 'As everyone' )
+						: __( 'Default' )
+				}
+				items={ options.map( ( { id, label } ) => ( {
+					value: id,
+					label,
+				} ) ) }
+				value={ chosen?.id }
+				onChange={ ( value ) => onChange( 'groups', group.id, value ) }
 			/>
-			{ abilities.length > 0 ? (
+			{ abilities.length > 0 && (
 				<Collapsible.Root
 					open={ isExpanded }
 					onOpenChange={ setIsExpanded }
@@ -171,10 +176,9 @@ function GroupRow( {
 						<ul className="admin-app__agents-abilities">
 							{ abilities.map( ( ability ) => {
 								const { name, label, isDeclared } = ability;
-								const choices = getExceptionItems( ability );
 								return (
 									<li key={ name }>
-										<SelectControl
+										<ChoiceControl
 											label={ label }
 											description={
 												isDeclared
@@ -184,19 +188,29 @@ function GroupRow( {
 														)
 											}
 											size="compact"
-											items={ choices }
-											value={ choices.find(
-												( { value } ) =>
-													value ===
-													( settings.abilities[
-														name
-													] ?? null )
-											) }
-											onValueChange={ ( item ) =>
+											inherited={
+												getAbilityText(
+													ability,
+													current,
+													person.scope === 'everyone'
+														? undefined
+														: everyone.abilities[
+																name
+															],
+													answers
+												) ||
+												__(
+													'As the role of the person'
+												)
+											}
+											hint={ __( 'As the group' ) }
+											items={ answerItems }
+											value={ settings.abilities[ name ] }
+											onChange={ ( value ) =>
 												onChange(
 													'abilities',
 													name,
-													item?.value ?? null
+													value
 												)
 											}
 										/>
@@ -206,10 +220,9 @@ function GroupRow( {
 						</ul>
 					</Collapsible.Panel>
 				</Collapsible.Root>
-			) : (
-				! usable.length && (
-					<p>{ __( 'There are none now. This is for new ones.' ) }</p>
-				)
+			) }
+			{ ! usable.length && (
+				<p>{ __( 'There are none now. This is for new ones.' ) }</p>
 			) }
 		</div>
 	);
@@ -225,6 +238,7 @@ function GroupRow( {
  * @param props.choices    What a group can have.
  * @param props.groups     The groups.
  * @param props.abilities  All abilities.
+ * @param props.appsUrl    The screen that ends the connections of apps.
  * @param props.hasChanges Whether something is not saved.
  * @param props.hasSaved   Whether something was saved.
  * @param props.isBusy     Whether the server saves.
@@ -238,6 +252,7 @@ export function AccessPanel( {
 	choices,
 	groups,
 	abilities,
+	appsUrl,
 	hasChanges,
 	hasSaved,
 	isBusy,
@@ -251,6 +266,7 @@ export function AccessPanel( {
 	choices: Choice[];
 	groups: Group[];
 	abilities: Ability[];
+	appsUrl: string;
 	hasChanges: boolean;
 	hasSaved: boolean;
 	isBusy: boolean;
@@ -261,45 +277,13 @@ export function AccessPanel( {
 	'isOpen' | 'onClose' | 'panelProps'
 > ) {
 	const summaryId = useId();
-	const rows = groups.map( ( group ) => {
-		const all = abilities.flatMap( ( ability ) => {
-			const cases = ability.cases.filter(
-				( item ) => item.group === group.id
-			);
-			return cases.length ? [ { ...ability, cases } ] : [];
-		} );
-		const usable = all.filter(
-			( { name } ) =>
-				! person.cannot.includes( `${ name }:${ group.id }` )
-		);
-		const inGroup = [
-			...usable.filter( ( ability ) => ! isReadOnly( ability ) ),
-			...usable.filter( isReadOnly ),
-		];
-		const options = getOptions( choices, group.id, inGroup );
-		const inherited = getInherited( person, group.id, everyone, choices );
-		const chosen =
-			options.find( ( { id } ) => id === settings.groups[ group.id ] ) ??
-			inherited;
-		return {
-			group,
-			options,
-			inherited,
-			abilities: inGroup,
-			choice: chosen && getSameOption( chosen, options, inGroup ),
-			isUsable: ! all.length || usable.length > 0,
-		};
-	} );
-	const summary = getSummary(
-		rows.flatMap( ( { group, choice, abilities: usable } ) =>
-			choice && usable.length
-				? [ { group, choice, abilities: usable } ]
-				: []
-		)
+	const states = groups.map( ( group ) =>
+		getGroupState( person, settings, everyone, group, choices, abilities )
 	);
+	const summary = getSummary( states );
 	const intro = {
 		everyone: __(
-			'This is for all roles that have no choice of their own. By default, agents of administrators can make changes, and ask before they delete. All others also ask before visitors see something.'
+			'This is for all roles that have no choice of their own. An exception for a single ability is a limit for all roles.'
 		),
 		roles: __(
 			'An agent is an app or an AI that works for a person. It never gets more rights than that person has in WordPress.'
@@ -337,7 +321,7 @@ export function AccessPanel( {
 					{ person.scope === 'apps' && ! summary.length && (
 						<p>
 							{ __(
-								'The same as the role of the person who connected it.'
+								'They can do the same as the role of the person who connected it.'
 							) }
 						</p>
 					) }
@@ -349,18 +333,22 @@ export function AccessPanel( {
 						</ul>
 					) }
 					<p>{ intro }</p>
+					{ person.scope === 'apps' && appsUrl && (
+						<p>
+							<Link href={ appsUrl }>
+								{ __( 'See and end its connections' ) }
+							</Link>
+						</p>
+					) }
 				</section>
 				<div className="admin-app__agents-groups">
-					{ rows.map( ( { group, options, inherited, ...row } ) => (
+					{ states.map( ( state ) => (
 						<GroupRow
-							key={ group.id }
-							group={ group }
+							key={ state.group.id }
+							state={ state }
 							person={ person }
 							settings={ settings }
-							inherited={ inherited }
-							options={ options }
-							abilities={ row.abilities }
-							isUsable={ row.isUsable }
+							everyone={ everyone }
 							onChange={ onChange }
 						/>
 					) ) }

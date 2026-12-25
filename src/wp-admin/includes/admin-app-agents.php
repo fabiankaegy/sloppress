@@ -71,7 +71,7 @@ function wp_admin_app_get_agents_screen() {
 			'section'  => '',
 			'about'    => __( 'All roles that have no choice of their own' ),
 			'settings' => $get_part( $settings['everyone'] ),
-			'default'  => null,
+			'defaults' => array( 'change', 'draft' ),
 			'cannot'   => array(),
 		),
 	);
@@ -92,7 +92,7 @@ function wp_admin_app_get_agents_screen() {
 			'section'  => __( 'Roles' ),
 			'about'    => '',
 			'settings' => $get_part( $settings['roles'][ $id ] ?? null ),
-			'default'  => _wp_get_default_ability_choice( array( $id ) ),
+			'defaults' => array( _wp_get_default_ability_choice( array( $id ) ) ),
 			'cannot'   => $cannot,
 		);
 	}
@@ -104,7 +104,7 @@ function wp_admin_app_get_agents_screen() {
 			'section'  => __( 'Connected apps' ),
 			'about'    => implode( ', ', array_slice( $app['people'], 0, 3 ) ) . ( count( $app['people'] ) > 3 ? '…' : '' ),
 			'settings' => $get_part( $settings['apps'][ $id ] ?? null ),
-			'default'  => null,
+			'defaults' => array(),
 			'cannot'   => array(),
 		);
 	}
@@ -123,6 +123,8 @@ function wp_admin_app_get_agents_screen() {
 		'choices'   => $choices,
 		'groups'    => $groups,
 		'abilities' => $abilities,
+		// It lists the connections and ends them. This screen only has their limits.
+		'appsUrl'   => isset( wp_get_admin_app_pages()['connected-apps'] ) ? menu_page_url( 'connected-apps', false ) : '',
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks what is open.
 		'open'      => isset( $_GET['who'] ) && is_string( $_GET['who'] ) ? wp_unslash( $_GET['who'] ) : null,
 	);

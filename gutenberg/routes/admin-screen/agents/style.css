@@ -88,3 +88,24 @@
 		font: var(--wp-admin-text-label);
 	}
 }
+
+/* What counts, and quietly where it comes from. */
+.admin-app__agents-value {
+	display: flex;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: baseline;
+	justify-content: space-between;
+	color: var(--wpds-color-foreground-content-neutral);
+
+	> span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	small {
+		flex: none;
+		font: var(--wp-admin-text-small);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+}

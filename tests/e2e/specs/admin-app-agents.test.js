@@ -96,7 +96,7 @@ test.describe( 'Admin app: Agents', () => {
 
 		await panel.getByRole( 'combobox', { name: 'Content' } ).click();
 		await page
-			.getByRole( 'option', { name: 'No limit of its own' } )
+			.getByRole( 'option', { name: 'As the role of the person' } )
 			.click();
 		await save.click();
 		await expect(

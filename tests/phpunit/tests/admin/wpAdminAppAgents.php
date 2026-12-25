@@ -54,15 +54,15 @@ class Tests_Admin_WpAdminAppAgents extends WP_UnitTestCase {
 		$this->assertNotContains( 'core/content-query:content', $this->get_person( 'Subscriber' )['cannot'] );
 		$this->assertContains( 'core/settings-update:settings', $this->get_person( 'Editor' )['cannot'] );
 		$this->assertNotContains( 'core/content-update:content', $this->get_person( 'Editor' )['cannot'] );
-		$this->assertSame( 'draft', $this->get_person( 'Editor' )['default'] );
-		$this->assertSame( 'change', $this->get_person( 'Administrator' )['default'] );
+		$this->assertSame( array( 'draft' ), $this->get_person( 'Editor' )['defaults'] );
+		$this->assertSame( array( 'change' ), $this->get_person( 'Administrator' )['defaults'] );
 	}
 
 	public function test_a_role_of_a_plugin_is_there() {
 		add_role( 'shop_manager', 'Shop manager', array( 'read' => true ) );
 		$person = $this->get_person( 'Shop manager' );
 		remove_role( 'shop_manager' );
-		$this->assertSame( 'draft', $person['default'] );
+		$this->assertSame( array( 'draft' ), $person['defaults'] );
 	}
 
 	public function test_saving_for_a_role_and_an_app() {

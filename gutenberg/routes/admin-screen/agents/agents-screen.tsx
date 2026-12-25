@@ -5,7 +5,7 @@ import {
 	type View,
 } from '@wordpress/dataviews';
 import { useEffect, useMemo, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import {
 	AdminScreen,
 	callFunction,
@@ -16,7 +16,7 @@ import {
 import { AdminList } from '@wordpress/routes-admin-app/list';
 import { useListAndDetail } from '../../admin-post-list/use-list-and-detail';
 import { AccessPanel } from './access-panel';
-import { applyEdits, getKey } from './choices';
+import { applyEdits, getGroupState, getInheritedText, getKey } from './choices';
 import type { AgentsData, Edits, Person } from './types';
 
 /** A site with a few roles and apps has nothing to search. */
@@ -43,7 +43,7 @@ const getUrl = ( key: string ) =>
  * @param props.screen What `wp_admin_app_get_agents_screen()` returned.
  */
 export function AgentsScreen( { screen }: { screen: AgentsData } ) {
-	const { people } = screen;
+	const { people, groups, choices, abilities } = screen;
 	const admin = useAdminScreen( screen );
 	const [ openKey, setOpenKey ] = useState( screen.open );
 	const [ isOpen, setIsOpen ] = useState( !! screen.open );
@@ -113,18 +113,29 @@ export function AgentsScreen( { screen }: { screen: AgentsData } ) {
 				filterBy: false,
 				enableSorting: false,
 				enableGlobalSearch: true,
-				getValue: ( { item: { scope, about, settings: own } } ) => {
-					if ( scope !== 'roles' ) {
-						return about;
+				getValue: ( { item } ) => {
+					if ( item.scope !== 'roles' ) {
+						return item.about;
 					}
-					return Object.keys( { ...own.groups, ...own.abilities } )
-						.length
-						? __( 'Own limits' )
-						: __( 'Default limits' );
+					// The other groups are in the panel. This is what people ask for first.
+					const { chosen, inherited } = getGroupState(
+						item,
+						item.settings,
+						people[ 0 ].settings,
+						groups[ 0 ],
+						choices,
+						abilities
+					);
+					return sprintf(
+						/* translators: 1: Name of a group, such as "Content". 2: What agents can do, such as "Only read". */
+						__( '%1$s: %2$s' ),
+						groups[ 0 ].label,
+						chosen?.label ?? getInheritedText( inherited )
+					);
 				},
 			},
 		],
-		[]
+		[ people, groups, choices, abilities ]
 	);
 
 	// They come in groups, so the order stays the one of PHP.
@@ -157,9 +168,10 @@ export function AgentsScreen( { screen }: { screen: AgentsData } ) {
 					person={ person }
 					settings={ settings }
 					everyone={ people[ 0 ].settings }
-					choices={ screen.choices }
-					groups={ screen.groups }
-					abilities={ screen.abilities }
+					choices={ choices }
+					groups={ groups }
+					abilities={ abilities }
+					appsUrl={ screen.appsUrl }
 					hasChanges={ hasChanges }
 					hasSaved={ hasSaved }
 					isBusy={ admin.isChanging }

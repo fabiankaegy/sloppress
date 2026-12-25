@@ -1,6 +1,6 @@
 <?php
 /**
- * Asking the person who works with an ability.
+ * Asks the person before an ability goes on.
  *
  * @package WordPress
  * @subpackage Abilities API
@@ -69,6 +69,9 @@ function wp_ask_person( $args ) {
 	 */
 	$answer = apply_filters( 'wp_ask_person_answer', null, $args );
 
+	if ( is_array( $answer ) && 'cancel' === ( $answer['action'] ?? '' ) ) {
+		return new WP_Error( 'person_declined', __( 'Nobody answered the question, so nothing changed. Do not try again on your own. Say what is still to do.' ), array( 'status' => 403 ) );
+	}
 	if ( is_array( $answer ) && 'accept' !== ( $answer['action'] ?? '' ) ) {
 		return new WP_Error( 'person_declined', __( 'The person said no. Nothing changed. Do not ask again, and ask them what they want instead.' ), array( 'status' => 403 ) );
 	}
@@ -85,7 +88,16 @@ function wp_ask_person( $args ) {
 	}
 	return new WP_Error(
 		'person_needed',
-		$args['message'],
+		// For whoever can not ask. Something that can uses the question in the data.
+		sprintf(
+			/* translators: 1: A question, such as "Publish “Summer menu”?". 2: What to do instead. */
+			__( 'Nothing changed, because a person has to agree first: %1$s %2$s' ),
+			$args['message'],
+			'' === $args['hint'] && '' !== $args['url']
+				/* translators: %s: URL. */
+				? sprintf( __( 'They can do it at %s instead.' ), $args['url'] )
+				: $args['hint']
+		),
 		array(
 			'status'   => 409,
 			'question' => $args,

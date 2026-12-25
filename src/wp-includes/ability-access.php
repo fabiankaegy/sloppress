@@ -365,21 +365,22 @@ function _wp_get_ability_caller_name( array $caller ): string {
  *
  * @since 7.3.0
  *
- * @return array[] The choices by name, each with a `label` and `answers`.
+ * @return array[] The choices by name, each with a `label`, a `short` one for a list, and `answers`.
  */
 function wp_get_ability_access_choices(): array {
-	$get = static fn( string $label, string $read, string $change, string $live, string $delete ): array => array(
+	$get = static fn( string $label, string $short, string $read, string $change, string $live, string $delete ): array => array(
 		'label'   => $label,
+		'short'   => $short,
 		'answers' => compact( 'read', 'change', 'live', 'delete' ),
 	);
 	return array(
-		'off'    => $get( __( 'Nothing' ), 'off', 'off', 'off', 'off' ),
-		'read'   => $get( __( 'Only read' ), 'allow', 'off', 'off', 'off' ),
-		'ask'    => $get( __( 'Ask before each change' ), 'allow', 'ask', 'ask', 'ask' ),
-		'review' => $get( __( 'Change drafts, propose changes to what is published' ), 'allow', 'allow', 'review', 'review' ),
-		'draft'  => $get( __( 'Make changes, ask before visitors see them' ), 'allow', 'allow', 'ask', 'ask' ),
-		'change' => $get( __( 'Make changes, ask before deleting' ), 'allow', 'allow', 'allow', 'ask' ),
-		'all'    => $get( __( 'Everything without asking' ), 'allow', 'allow', 'allow', 'allow' ),
+		'off'    => $get( __( 'Nothing' ), __( 'Nothing' ), 'off', 'off', 'off', 'off' ),
+		'read'   => $get( __( 'Only read' ), __( 'Only read' ), 'allow', 'off', 'off', 'off' ),
+		'ask'    => $get( __( 'Ask before each change' ), __( 'Ask before each change' ), 'allow', 'ask', 'ask', 'ask' ),
+		'review' => $get( __( 'Change drafts, propose changes to what is published' ), __( 'Propose what visitors see' ), 'allow', 'allow', 'review', 'review' ),
+		'draft'  => $get( __( 'Make changes, ask before visitors see them' ), __( 'Ask before visitors see it' ), 'allow', 'allow', 'ask', 'ask' ),
+		'change' => $get( __( 'Make changes, ask before deleting' ), __( 'Ask before deleting' ), 'allow', 'allow', 'allow', 'ask' ),
+		'all'    => $get( __( 'Everything without asking' ), __( 'Never ask' ), 'allow', 'allow', 'allow', 'allow' ),
 	);
 }
 
@@ -574,6 +575,10 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 				$subject['text']
 			),
 			'url'     => $subject['url'],
+			'hint'    => $subject['url']
+				/* translators: %s: URL. */
+				? sprintf( __( 'A person can do it at %s instead. Give them this link.' ), $subject['url'] )
+				: __( 'A person can do it in the admin of the site instead. Tell them what to do.' ),
 		)
 	);
 }

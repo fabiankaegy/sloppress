@@ -309,6 +309,8 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$first = $get();
 		$this->assertStringContainsString( 'About us', $first['message'] );
 		$this->assertStringContainsString( 'Delete Content', $first['message'] );
+		// A client that can not ask still says what the person can do.
+		$this->assertStringContainsString( "post=$page&action=edit", $this->run_for_app( 'core/content-delete', $input )->get_error_message() );
 		$this->assertSame( $first['key'], $get()['key'] );
 
 		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_modified_gmt' => '2030-01-01 00:00:00' ), array( 'ID' => $page ) );

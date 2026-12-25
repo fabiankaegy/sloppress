@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
 	applyEdits,
+	getAbilityText,
+	getGroupState,
+	getInheritedText,
 	getOptions,
 	getSameOption,
 	getSummary,
 } from '../agents/choices';
-import type { Ability, Answer, Choice, Effect } from '../agents/types';
+import type { Ability, Answer, Choice, Effect, Person } from '../agents/types';
 
 const choice = (
 	id: string,
@@ -13,6 +16,7 @@ const choice = (
 ): Choice => ( {
 	id,
 	label: id,
+	short: id,
 	answers: { read, change, live, delete: remove },
 } );
 
@@ -86,35 +90,98 @@ it( 'takes a choice away with null', () => {
 	).toEqual( { groups: { b: 'all' }, abilities: { x: 'off' } } );
 } );
 
-it( 'says what agents can do, and only names visitors where they see it', () => {
-	const change = CHOICES[ 5 ];
-	const group = ( label: string ) => ( { id: label, label } );
-	expect(
-		getSummary( [
-			{
-				group: group( 'Content' ),
-				choice: change,
-				abilities: [ ability( [ 'change' ], [ 'live' ] ) ],
-			},
-			{
-				group: group( 'Users' ),
-				choice: change,
-				abilities: [ ability( [ 'change' ] ) ],
-			},
-			{
-				group: group( 'Media' ),
-				choice: CHOICES[ 1 ],
-				abilities: [ ability( [ 'read' ] ) ],
-			},
-			{
-				group: group( 'Design' ),
-				choice: CHOICES[ 1 ],
-				abilities: [ ability( [ 'read' ] ) ],
-			},
-		] )
-	).toEqual( [
-		'Content: they can read and make changes, also to what visitors see. They ask before they delete.',
-		'Users: they can read and make changes. They ask before they delete.',
-		'Media and Design: they can only read.',
-	] );
+describe( 'the state of a group', () => {
+	const group = { id: 'x', label: 'Content' };
+	const none = { groups: {}, abilities: {} };
+	const abilities = [
+		ability( [ 'read' ] ),
+		ability( [ 'change' ], [ 'live' ] ),
+		ability( [ 'delete' ] ),
+	];
+	const getPerson = ( person: Partial< Person > ): Person => ( {
+		scope: 'roles',
+		id: 'x',
+		name: 'x',
+		section: '',
+		about: '',
+		settings: none,
+		defaults: [ 'draft' ],
+		cannot: [],
+		...person,
+	} );
+	const everyone = getPerson( {
+		scope: 'everyone',
+		defaults: [ 'change', 'draft' ],
+	} );
+	const getState = ( person: Person, used = abilities, all = none ) =>
+		getGroupState( person, person.settings, all, group, CHOICES, used );
+
+	it( 'says what administrators and others have, only when it differs', () => {
+		const state = getState( everyone );
+		expect( getInheritedText( state.inherited ) ).toBe(
+			'Administrators: change · Others: draft'
+		);
+		expect( getSummary( [ state ] ) ).toEqual( [
+			'Content, for administrators: they can read and make changes, also to what visitors see. They ask before they delete.',
+			'Content, for all others: they can read and make changes. They ask before visitors see one, and before they delete.',
+		] );
+		const same = getState( everyone, [ ability( [ 'read' ] ) ] );
+		expect( getInheritedText( same.inherited ) ).toBe( 'read' );
+		expect( getSummary( [ same ] ) ).toEqual( [
+			'Content: they can only read.',
+		] );
+	} );
+
+	it( 'takes what everyone has, and then the default', () => {
+		const role = getPerson( {} );
+		expect( getState( role ).inherited[ 0 ].id ).toBe( 'draft' );
+		expect(
+			getState( role, abilities, { groups: { x: 'ask' }, abilities: {} } )
+				.inherited[ 0 ].id
+		).toBe( 'ask' );
+	} );
+
+	it( 'only names visitors where they see it, and nothing without rights', () => {
+		expect(
+			getSummary( [
+				getState( getPerson( { defaults: [ 'change' ] } ), [
+					ability( [ 'change' ] ),
+					ability( [ 'delete' ] ),
+				] ),
+				getState( getPerson( { cannot: [ 'x:x' ] } ) ),
+			] )
+		).toEqual( [
+			'Content: they can read and make changes. They ask before they delete.',
+		] );
+	} );
+
+	it( 'says what happens to an ability, with the limit for everyone', () => {
+		const answers = {
+			allow: 'Allowed',
+			ask: 'Ask first',
+			review: 'Review',
+			off: 'Off',
+		};
+		const change = {
+			...ability(),
+			cases: [
+				{ label: 'Draft', effects: [ 'change' as const ], group: 'x' },
+				{ label: 'Live', effects: [ 'live' as const ], group: 'x' },
+			],
+		};
+		const get = ( ids: number[], limit?: Answer ) =>
+			getAbilityText(
+				change,
+				ids.map( ( id ) => CHOICES[ id ] ),
+				limit,
+				answers
+			);
+		expect( get( [ 4 ] ) ).toBe( 'Draft: Allowed · Live: Ask first' );
+		expect( get( [ 5 ] ) ).toBe( 'Allowed' );
+		expect( get( [ 4 ], 'ask' ) ).toBe( 'Ask first' );
+		expect( get( [ 5, 2 ] ) ).toBe(
+			'Administrators: Allowed · Others: Ask first'
+		);
+		expect( get( [] ) ).toBe( '' );
+	} );
 } );

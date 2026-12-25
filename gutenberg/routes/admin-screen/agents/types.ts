@@ -11,6 +11,8 @@ export type Answer = ( typeof ANSWERS )[ number ];
 export interface Choice {
 	id: string;
 	label: string;
+	/** For a list. */
+	short: string;
 	answers: Record< Effect, Answer >;
 }
 
@@ -51,8 +53,11 @@ export interface Person {
 	section: string;
 	about: string;
 	settings: Settings;
-	/** The choice when nobody made one. Null when it depends on something else. */
-	default: string | null;
+	/**
+	 * The choice when nobody made one. Everyone has two, for administrators and for all others. An app has none, because
+	 * the role of the person decides.
+	 */
+	defaults: string[];
 	/** The abilities that the role can not use in WordPress, as `name:group`. */
 	cannot: string[];
 }
@@ -70,6 +75,8 @@ export interface AgentsData extends ScreenData {
 	choices: Choice[];
 	groups: Group[];
 	abilities: Ability[];
+	/** The screen that lists the connected apps and ends their connections, when there is one. */
+	appsUrl: string;
 	/** Who is open, as `getKey()` returns it. */
 	open: string | null;
 }

@@ -112,25 +112,126 @@ export function applyEdits( settings: Settings, edits: Edits ): Settings {
 	};
 }
 
-/**
- * What a group has when somebody has no choice for it. Null when that depends on the role or the app.
- * @param person
- * @param group
- * @param everyone
- * @param choices
- */
-export function getInherited(
-	person: Person,
-	group: string,
-	everyone: Settings,
-	choices: Choice[]
-): Choice | null {
-	const id =
-		person.scope === 'roles'
-			? ( everyone.groups[ group ] ?? person.default )
-			: null;
-	return choices.find( ( choice ) => choice.id === id ) ?? null;
+/** A group, with what somebody has in it. */
+export interface GroupState {
+	group: Group;
+	/** What the person can use, with only the cases of this group. */
+	usable: Ability[];
+	/** Whether the role has rights for any of it. */
+	isUsable: boolean;
+	options: Choice[];
+	/** The own choice. */
+	chosen?: Choice;
+	/** What counts without an own choice: nothing for an app, and one for administrators and one for others for everyone. */
+	inherited: Choice[];
 }
+
+const isReadOnly = ( { cases }: Ability ) =>
+	cases.every( ( { effects } ) => effects.join() === 'read' );
+
+export function getGroupState(
+	person: Person,
+	settings: Settings,
+	everyone: Settings,
+	group: Group,
+	choices: Choice[],
+	abilities: Ability[]
+): GroupState {
+	const all = abilities.flatMap( ( ability ) => {
+		const cases = ability.cases.filter(
+			( item ) => item.group === group.id
+		);
+		return cases.length ? [ { ...ability, cases } ] : [];
+	} );
+	const inGroup = all.filter(
+		( { name } ) => ! person.cannot.includes( `${ name }:${ group.id }` )
+	);
+	const usable = [
+		...inGroup.filter( ( ability ) => ! isReadOnly( ability ) ),
+		...inGroup.filter( isReadOnly ),
+	];
+	const options = getOptions( choices, group.id, usable );
+	const find = ( id: string ) => {
+		const choice = choices.find( ( item ) => item.id === id );
+		return choice ? [ getSameOption( choice, options, usable ) ] : [];
+	};
+	const forRoles =
+		person.scope === 'roles' && everyone.groups[ group.id ]
+			? [ everyone.groups[ group.id ] ]
+			: person.defaults;
+	return {
+		group,
+		usable,
+		isUsable: ! all.length || usable.length > 0,
+		options,
+		chosen: find( settings.groups[ group.id ] )[ 0 ],
+		inherited: [ ...new Set( forRoles.flatMap( find ) ) ],
+	};
+}
+
+/**
+ * Says something once, or for administrators and for others when it is different for them.
+ *
+ * @param texts One text, or two in this order.
+ */
+export const joinForRoles = ( texts: string[] ): string =>
+	texts.length === 2 && texts[ 0 ] !== texts[ 1 ]
+		? sprintf(
+				/* translators: 1: What agents of administrators can do. 2: What agents of others can do. */
+				__( 'Administrators: %1$s · Others: %2$s' ),
+				texts[ 0 ],
+				texts[ 1 ]
+			)
+		: ( texts[ 0 ] ?? '' );
+
+/**
+ * What a group has without an own choice, for its field.
+ * @param inherited
+ */
+export const getInheritedText = ( inherited: Choice[] ): string =>
+	inherited.length > 1
+		? joinForRoles( inherited.map( ( { short } ) => short ) )
+		: ( inherited[ 0 ]?.label ?? '' );
+
+/**
+ * What happens to an ability without an exception of its own.
+ *
+ * @param ability       The ability, with the cases of the group.
+ * @param ability.cases
+ * @param current       What counts for the group.
+ * @param limit         The exception for everyone, which is a limit for all roles.
+ * @param answers       The names of the answers.
+ */
+export const getAbilityText = (
+	{ cases }: Ability,
+	current: Choice[],
+	limit: Answer | undefined,
+	answers: Record< Answer, string >
+): string =>
+	joinForRoles(
+		current.map( ( choice ) => {
+			const texts = cases.map( ( { label, effects } ) => {
+				const answer = getAnswer( choice, effects );
+				return {
+					label,
+					answer: answers[
+						limit &&
+						ANSWERS.indexOf( limit ) > ANSWERS.indexOf( answer )
+							? limit
+							: answer
+					],
+				};
+			} );
+			return texts.every( ( { answer } ) => answer === texts[ 0 ].answer )
+				? texts[ 0 ].answer
+				: texts
+						.map( ( { label, answer } ) =>
+							/* translators: 1: What changes, such as "A draft". 2: What happens, such as "Ask first". */
+							sprintf( __( '%1$s: %2$s' ), label, answer )
+						)
+						.join( ' · ' );
+		} )
+	);
 
 /**
  * The sentence for a choice, and the groups that have it.
@@ -196,19 +297,39 @@ function getSentence( id: string, groups: string ): string {
 /**
  * Says in words what agents of somebody can do.
  *
- * @param rows The groups, each with its choice and the abilities that somebody can use.
+ * @param states The groups, with what somebody has in them.
  */
-export function getSummary(
-	rows: { group: Group; choice: Choice; abilities: Ability[] }[]
-): string[] {
+export function getSummary( states: GroupState[] ): string[] {
 	const byChoice = new Map< string, string[] >();
-	for ( const { group, choice, abilities } of rows ) {
-		const isSeen = abilities.some( ( { cases } ) =>
+	const add = ( choice: Choice, label: string, usable: Ability[] ) => {
+		const isSeen = usable.some( ( { cases } ) =>
 			cases.some( ( { effects } ) => effects.includes( 'live' ) )
 		);
 		const id =
 			choice.id === 'change' && ! isSeen ? 'change-unseen' : choice.id;
-		byChoice.set( id, [ ...( byChoice.get( id ) ?? [] ), group.label ] );
+		byChoice.set( id, [ ...( byChoice.get( id ) ?? [] ), label ] );
+	};
+	for ( const { group, usable, chosen, inherited } of states ) {
+		const current = chosen ? [ chosen ] : inherited;
+		if ( ! usable.length || ! current.length ) {
+			continue;
+		}
+		if ( current.length === 1 ) {
+			add( current[ 0 ], group.label, usable );
+			continue;
+		}
+		add(
+			current[ 0 ],
+			/* translators: %s: Name of a group, such as "Content". */
+			sprintf( __( '%s, for administrators' ), group.label ),
+			usable
+		);
+		add(
+			current[ 1 ],
+			/* translators: %s: Name of a group, such as "Content". */
+			sprintf( __( '%s, for all others' ), group.label ),
+			usable
+		);
 	}
 	const list = new Intl.ListFormat(
 		document.documentElement.lang || undefined
