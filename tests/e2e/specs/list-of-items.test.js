@@ -233,11 +233,8 @@ test.describe( 'List of Items', () => {
 			.getByRole( 'menuitem', { name: 'Open Media Library' } )
 			.click();
 		const dialog = page.getByRole( 'dialog' );
-		await dialog.getByRole( 'tab', { name: 'Media Library' } ).click();
-		await dialog.getByRole( 'checkbox', { name: 'A frozen lake' } ).click();
-		await dialog
-			.getByRole( 'button', { name: 'Select', exact: true } )
-			.click();
+		await dialog.getByRole( 'option', { name: 'A frozen lake' } ).click();
+		await dialog.getByRole( 'button', { name: 'Replace image' } ).click();
 		await expect(
 			speakers.getByRole( 'img', { name: 'A frozen lake' } )
 		).toHaveCount( 2 );
