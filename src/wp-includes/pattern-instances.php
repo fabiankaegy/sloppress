@@ -303,6 +303,12 @@ function _wp_update_static_block_wrapper( $block, $previous, $changed ) {
 		array_push( $supported, 'mediaPosition', 'mediaWidth', 'verticalAlignment' );
 	}
 	$unsupported = array_diff( $changed, $supported );
+	if ( $unsupported || _wp_block_saves_own_styles( $block['blockName'] ) ) {
+		$saved = _wp_save_static_block( $block, $previous );
+		if ( $saved ) {
+			return $saved;
+		}
+	}
 	if ( $unsupported ) {
 		_doing_it_wrong(
 			__FUNCTION__,
@@ -345,6 +351,47 @@ function _wp_update_static_block_wrapper( $block, $previous, $changed ) {
 	$block['innerContent'][0] = $processor->get_updated_html();
 
 	return $block;
+}
+
+/**
+ * Determines whether a block puts some of its classes and styles into its HTML itself.
+ *
+ * A button has its colors on the link, for example. The block supports in PHP leave these out.
+ *
+ * @access private
+ *
+ * @param string $name Name of the block type.
+ * @return bool Whether it does.
+ */
+function _wp_block_saves_own_styles( $name ) {
+	$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+	foreach ( (array) ( $block_type->supports ?? array() ) as $support ) {
+		if ( is_array( $support ) && ! empty( $support['__experimentalSkipSerialization'] ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Creates the HTML of a static block again after its attributes changed, like the editor does.
+ *
+ * @access private
+ *
+ * @param array $block    Parsed block with its new attributes.
+ * @param array $previous Parsed block with the attributes that its HTML was saved with.
+ * @return array|null Parsed block, or null if PHP does not know how to save it.
+ */
+function _wp_save_static_block( $block, $previous ) {
+	$changes = $block['attrs'] + array_fill_keys( array_keys( $previous['attrs'] ), null );
+	foreach ( $previous['attrs'] as $name => $value ) {
+		if ( $changes[ $name ] === $value ) {
+			unset( $changes[ $name ] );
+		}
+	}
+	$markup = WP_Block_Markup::change_attributes( serialize_block( $previous ), $changes );
+
+	return is_wp_error( $markup ) ? null : parse_blocks( $markup )[0];
 }
 
 /**
