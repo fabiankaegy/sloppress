@@ -33,9 +33,10 @@ test.describe( 'Movement in the admin app', () => {
 
 		await openFromMenu( page, 'edit-tags.php?taxonomy=category' );
 		await expect( edge ).toHaveCount( 1 );
-		// A real click where the edge has not been yet, which waits for nothing.
+		// Where the edge has not been yet. `click()` would wait until nothing moves.
 		const field = getApp( page ).getByRole( 'textbox', { name: 'Name', exact: true } );
-		await field.click( { timeout: 3000 } );
+		const { x, y, width, height } = await field.boundingBox();
+		await page.mouse.click( x + width / 2, y + height / 2 );
 		await expect( field ).toBeFocused();
 		await expect( edge ).toHaveCount( 1 );
 
