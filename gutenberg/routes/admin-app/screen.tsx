@@ -2,14 +2,7 @@ import { useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
 import { Button, ButtonLink, Link } from '@wordpress/ui';
-import type {
-	ComponentProps,
-	CSSProperties,
-	ReactElement,
-	ReactNode,
-	SVGProps,
-} from 'react';
-import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
+import type { ComponentProps, ReactElement, ReactNode, SVGProps } from 'react';
 import { AdminPage, type AdminNavigationConfig } from './admin-page';
 import {
 	FrameIconButton,
@@ -305,11 +298,6 @@ export function AdminScreen( {
 	children: ReactNode;
 } ) {
 	const Surface = ( form ? 'form' : 'div' ) as 'form';
-	const { primary } = ( ADMIN_THEME_COLORS.get( data.colorScheme ) ??
-		ADMIN_THEME_COLORS.get( 'modern' ) )!;
-	const themeStyle = {
-		'--wp-admin-theme-color': primary,
-	} as CSSProperties;
 	const links = navigation?.items
 		.filter(
 			( link, index ) =>
@@ -335,7 +323,7 @@ export function AdminScreen( {
 		} ) );
 
 	return (
-		<div className="admin-app" style={ themeStyle }>
+		<div className="admin-app">
 			<Surface
 				{ ...form }
 				className={ `admin-app__surface ${
