@@ -766,6 +766,7 @@ function wp_admin_app_get_scripts( $classic_url, $data = array() ) {
 	$bundle_map = array(
 		'posts'          => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-posts' ),
 		'list'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-list' ),
+		'overlays'       => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-overlays' ),
 		'quick-edit'     => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-quick-edit' ),
 		'plugin-details' => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-plugin-details' ),
 		'more'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-more' ),

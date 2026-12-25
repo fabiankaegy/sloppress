@@ -1358,6 +1358,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				'absent'   => array(
 					'wp-components-js',
 					'wp-theme-js',
+					'wp-admin-app-overlays-js',
 					'wp-admin-app-dataviews-js',
 					'wp-admin-app-posts-js',
 					'wp-admin-app-list-js',
@@ -1375,6 +1376,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				'present'  => array( 'wp-admin-app-js', 'wp-admin-app-dataviews-js', 'wp-admin-app-posts-js' ),
 				'absent'   => array(
 					'wp-theme-js',
+					'wp-admin-app-overlays-js',
 					'wp-admin-app-list-js',
 					'wp-admin-app-quick-edit-js',
 					'wp-admin-app-plugin-details-js',
@@ -1392,6 +1394,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				'present'  => array( 'wp-admin-app-js', 'wp-admin-app-dataviews-js', 'wp-admin-app-list-js' ),
 				'absent'   => array(
 					'wp-theme-js',
+					'wp-admin-app-overlays-js',
 					'wp-admin-app-posts-js',
 					'wp-admin-app-quick-edit-js',
 					'wp-admin-app-plugin-details-js',
@@ -1409,6 +1412,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				'present'  => array( 'wp-admin-app-js', 'wp-admin-app-dataviews-js', 'wp-admin-app-more-js' ),
 				'absent'   => array(
 					'wp-theme-js',
+					'wp-admin-app-overlays-js',
 					'wp-admin-app-posts-js',
 					'wp-admin-app-list-js',
 					'wp-admin-app-quick-edit-js',

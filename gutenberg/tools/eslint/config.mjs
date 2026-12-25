@@ -1254,6 +1254,22 @@ export default dedupePlugins( [
 		},
 	},
 
+	// Override: The frame of the admin app — it must not load the script of `@wordpress/components`, which is most of
+	// the code of a first visit, so its buttons, menu and dialog are the ones of `@wordpress/ui`.
+	{
+		files: [
+			'routes/admin-app/*.tsx',
+			'routes/admin-post-list/post-list.tsx',
+			'routes/admin-screen/error-screen.tsx',
+		],
+		rules: {
+			'@wordpress/use-recommended-components': [
+				'error',
+				{ allowUseWithCaution: true },
+			],
+		},
+	},
+
 	// --- Merged package-level configs ---
 
 	// From packages/dependency-extraction-webpack-plugin/lib/.eslintrc.json:

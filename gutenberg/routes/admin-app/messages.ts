@@ -6,7 +6,7 @@ export interface Message {
 	actions?: { label: string; url?: string; onClick?: () => void }[];
 }
 
-type ShownMessage = Message & { id: string };
+export type ShownMessage = Message & { id: string };
 
 /** A message stays when another screen opens, because the server can answer after that. */
 let messages: ShownMessage[] = [];

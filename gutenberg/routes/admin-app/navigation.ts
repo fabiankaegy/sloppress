@@ -18,7 +18,7 @@ import {
 import type { ScreenData } from './screen';
 import { settleServerHtml, showServerHtml } from './morph';
 import { getPageData, isPageReady, onPageReady } from './page';
-import { preloadBundleForPath } from './frame-controls';
+import { preloadBundleForPath } from './bundles';
 import type { Message } from './messages';
 import {
 	fetchAdmin,

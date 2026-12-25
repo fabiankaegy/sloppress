@@ -21,19 +21,14 @@ export {
 	type AdminPageProps,
 } from './admin-page';
 export {
-	AppButton,
-	AppDropdownMenu,
-	AppSnackbarList,
 	getRegisteredBundle,
 	loadBundle,
 	preloadBundleForPath,
 	registerBundle,
 	scheduleIdleBundles,
 	subscribeBundles,
-	type AppButtonProps,
 	type BundleScriptEntry,
-	type DropdownMenuItem,
-} from './frame-controls';
+} from './bundles';
 export { AdminPanel, type PanelWidth } from './panel';
 export * from './screen';
 export * from './use-admin-screen';

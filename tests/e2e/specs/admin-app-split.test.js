@@ -52,6 +52,7 @@ test.describe( 'Split bundles in the admin app', () => {
 			'wp-admin-app-quick-edit-js',
 			'wp-admin-app-plugin-details-js',
 			'wp-admin-app-more-js',
+			'wp-admin-app-overlays-js',
 		] ) {
 			expect( settingsScripts ).not.toContain( unexpected );
 		}
@@ -87,6 +88,41 @@ test.describe( 'Split bundles in the admin app', () => {
 		] ) {
 			expect( usersScripts ).not.toContain( unexpected );
 		}
+	} );
+
+	test( 'loads the menu of the frame when someone uses it, and loses no click', async ( {
+		admin,
+		page,
+	} ) => {
+		await page.addInitScript( () => {
+			Object.defineProperty( navigator, 'connection', {
+				configurable: true,
+				value: { saveData: true },
+			} );
+		} );
+		await admin.visitAdminPage( 'options-general.php' );
+		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		const script = page.locator( 'script#wp-admin-app-overlays-js' );
+		await expect( script ).toHaveCount( 0 );
+
+		const options = getApp( page ).getByRole( 'button', {
+			name: 'Options',
+			exact: true,
+		} );
+		await options.click();
+		const menu = page.getByRole( 'menu', { name: 'Options' } );
+		await expect( menu ).toBeVisible();
+		await expect( script ).toHaveCount( 1 );
+
+		await menu.getByRole( 'menuitem', { name: 'Help' } ).click();
+		const dialog = page.getByRole( 'dialog', { name: 'Help' } );
+		await expect( dialog ).toBeFocused();
+		await expect(
+			dialog.locator( '#contextual-help-wrap' )
+		).toBeVisible();
+		await page.keyboard.press( 'Escape' );
+		await expect( dialog ).toHaveCount( 0 );
+		await expect( options ).toBeFocused();
 	} );
 
 	test( 'loads quick edit only after its first click', async ( {

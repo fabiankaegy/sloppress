@@ -337,6 +337,14 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 .admin-app__snackbars .components-snackbar {
 	margin-inline: auto;
+
+	@media not (prefers-reduced-motion) {
+		transition: opacity var(--wpds-motion-duration-md) var(--wpds-motion-easing-subtle);
+	}
+
+	@starting-style {
+		opacity: 0;
+	}
 }
 
 /* Admin notices. */
@@ -454,6 +462,8 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 /* The screen options and the help, in a dialog. WordPress prints their markup. */
 .admin-app__dialog {
+	/* For the focus ring of what is at the top, because the dialog scrolls. */
+	padding-block-start: var(--wpds-border-width-focus);
 
 	:is(#screen-options-wrap, #contextual-help-wrap) {
 		display: block;
@@ -679,7 +689,8 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	flex-shrink: 0;
 }
 
-.admin-app__page-nav-item {
+/* `@wordpress/ui` has a color for all links, and adds it after this file. */
+.admin-app .admin-app__page-nav-item {
 	display: flex;
 	align-items: center;
 	min-block-size: 44px;
@@ -709,55 +720,15 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	}
 }
 
-/* Lightweight header menu and native modal dialog in the shell. */
-.admin-app__menu {
-	position: relative;
-	display: inline-flex;
+/* A button with only an icon. `IconButton` of `@wordpress/ui` sets the same, but always loads its tooltip. */
+.admin-app__icon-button {
+	--wp-ui-button-aspect-ratio: 1;
+	--wp-ui-button-min-width: unset;
+	--wp-ui-button-padding-inline: 0;
 }
 
-.admin-app__menu-popover {
-	position: absolute;
-	top: 100%;
-	inset-inline-end: 0;
-	margin-top: 4px;
-	min-width: 200px;
-	background: #fff;
-	border: 1px solid #ddd;
-	border-radius: 4px;
-	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-	padding: 4px;
-	z-index: 100000;
-}
-
-.admin-app__menu-item {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	width: 100%;
-	height: auto;
-	padding: 8px 12px;
-	text-decoration: none;
-}
-
-.admin-app__panel-modal {
-	border: 0;
-	border-radius: 8px;
-	padding: 0;
-	width: min(92vw, 720px);
-	max-height: 85vh;
-	overflow: auto;
-	box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
-
-	&.is-large {
-		width: min(92vw, 840px);
-	}
-
-	&::backdrop {
-		background: rgba(0, 0, 0, 0.35);
-	}
-}
-
-.admin-app__snackbar-dismiss {
-	color: inherit;
-	margin-inline-start: 8px;
+/* Like the other buttons with an icon in the app, which are from `@wordpress/components`. */
+.admin-app__icon-button:not([aria-pressed="true"]) {
+	--wp-ui-button-background-color-active: transparent;
+	--wp-ui-button-foreground-color-active: var(--wpds-color-foreground-interactive-brand);
 }

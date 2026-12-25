@@ -2,11 +2,10 @@ import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
 	AdminScreen,
-	AppButton,
 	useAdminScreen,
 	type ScreenData,
 } from '@wordpress/routes-admin-app';
-import { Stack } from '@wordpress/ui';
+import { Button, ButtonLink, Stack } from '@wordpress/ui';
 
 /** What `wp_admin_app_read_error()` returns. */
 export interface AdminError {
@@ -52,25 +51,20 @@ export function ErrorScreen( {
 						wrap="wrap"
 					>
 						{ actions.map( ( { label, url } ) => (
-							<AppButton
-								key={ url }
-								variant="primary"
-								href={ url }
-							>
+							<ButtonLink key={ url } href={ url }>
 								{ label }
-							</AppButton>
+							</ButtonLink>
 						) ) }
-						<AppButton
-							variant="secondary"
+						<Button
+							variant="outline"
 							disabled={ ! canGoBack }
-							accessibleWhenDisabled
 							onClick={ () => window.history.back() }
 						>
 							{ __( 'Go back' ) }
-						</AppButton>
-						<AppButton variant="secondary" href={ homeUrl }>
+						</Button>
+						<ButtonLink variant="outline" href={ homeUrl }>
 							{ __( 'Go to Dashboard' ) }
-						</AppButton>
+						</ButtonLink>
 					</Stack>
 				</div>
 			</div>

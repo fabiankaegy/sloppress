@@ -9,11 +9,11 @@ import {
 	useState,
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import { ButtonLink } from '@wordpress/ui';
 import type { ComponentProps, ComponentType } from 'react';
 import {
 	AdminPanel,
 	AdminScreen,
-	AppButton,
 	focusRow,
 	getItemCount,
 	getRegisteredBundle,
@@ -325,13 +325,12 @@ export function PostList( {
 						actions={
 							previewed &&
 							canEdit( previewed ) && (
-								<AppButton
-									variant="primary"
+								<ButtonLink
 									size="compact"
 									href={ getEditUrl( previewed ) }
 								>
 									{ __( 'Edit' ) }
-								</AppButton>
+								</ButtonLink>
 							)
 						}
 					>
