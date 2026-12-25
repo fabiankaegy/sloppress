@@ -30,9 +30,10 @@ const WP_PROPOSAL_KEY = '_wp_proposal';
  * @param int    $post_id The post.
  * @param array  $changes The new `post_title`, `post_content` and `post_excerpt`, without slashes. Only those that change.
  * @param string $app     Optional. The name of the app that made it.
+ * @param string $reason  Optional. Why, as the app says it.
  * @return int|WP_Error The ID of the proposal, or an error when nothing was stored.
  */
-function wp_create_proposal( int $post_id, array $changes, string $app = '' ) {
+function wp_create_proposal( int $post_id, array $changes, string $app = '', string $reason = '' ) {
 	$post = get_post( $post_id );
 	if ( ! $post || ! current_user_can( 'edit_post', $post_id ) ) {
 		return new WP_Error( 'proposal_not_allowed', __( 'You can not change this.' ), array( 'status' => 403 ) );
@@ -53,6 +54,9 @@ function wp_create_proposal( int $post_id, array $changes, string $app = '' ) {
 			array( 'status' => 409 )
 		);
 	}
+
+	// The page as it is now, if it has no revision yet. Otherwise nobody could see what changed after the proposal.
+	wp_save_post_revision( $post_id );
 
 	$now = current_time( 'mysql' );
 	$id  = wp_insert_post(
@@ -82,8 +86,9 @@ function wp_create_proposal( int $post_id, array $changes, string $app = '' ) {
 			WP_PROPOSAL_KEY,
 			wp_slash(
 				array(
-					'base' => $base,
-					'app'  => $app,
+					'base'   => $base,
+					'app'    => $app,
+					'reason' => _wp_get_reason_of_app( $reason ),
 				)
 			)
 		);
@@ -165,6 +170,22 @@ function wp_get_proposal_editor_url( WP_Post $proposal ): string {
 }
 
 /**
+ * Returns the address of the newest revision of a post in the editor, which marks its changes on the page.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int $post_id The post.
+ * @return string The URL. An empty string when there are no revisions to compare.
+ */
+function _wp_get_newest_revision_url( int $post_id ): string {
+	$revisions = wp_get_latest_revision_id_and_total_count( $post_id );
+	return is_wp_error( $revisions ) || $revisions['count'] < 2 || ! wp_revisions_enabled( get_post( $post_id ) )
+		? ''
+		: add_query_arg( 'revision', $revisions['latest_id'], (string) get_edit_post_link( $post_id, 'raw' ) );
+}
+
+/**
  * Adds the proposal in the address to the settings of the editor.
  *
  * @since 7.3.0
@@ -197,7 +218,9 @@ function wp_add_proposal_editor_setting( $settings, $context ) {
 		'date'       => mysql_to_rfc3339( $proposal->post_date ),
 		'app'        => '' === $changes['app'] ? __( 'AI' ) : $changes['app'],
 		'person'     => html_entity_decode( (string) get_the_author_meta( 'display_name', (int) $proposal->post_author ), ENT_QUOTES ),
+		'reason'     => $changes['reason'],
 		'isOutdated' => $changes['is_outdated'],
+		'newerUrl'   => $changes['is_outdated'] ? _wp_get_newest_revision_url( $proposal->post_parent ) : '',
 		'markupUrl'  => add_query_arg( 'view', 'markup', wp_get_proposal_url( $id ) ),
 	);
 	return $settings;
@@ -260,6 +283,7 @@ function _wp_register_proposal_routes(): void {
  *     @type bool    $is_outdated Whether one of these fields has changed since the proposal was made.
  *     @type string  $version     Stands for the fields as they are now. Publishing needs it.
  *     @type string  $app         The name of the app that made it.
+ *     @type string  $reason      Why, as the app says it. It is plain text, and nobody has checked it.
  * }
  */
 function wp_get_proposal_changes( WP_Post $proposal ): array {
@@ -279,6 +303,7 @@ function wp_get_proposal_changes( WP_Post $proposal ): array {
 		'is_outdated' => (bool) array_filter( $fields, static fn( $field ) => $field['current'] !== $field['base'] && $field['current'] !== $field['proposed'] ),
 		'version'     => md5( (string) wp_json_encode( array_column( $fields, 'current' ) ) ),
 		'app'         => (string) ( $meta['app'] ?? '' ),
+		'reason'      => (string) ( $meta['reason'] ?? '' ),
 	);
 }
 
@@ -387,7 +412,7 @@ function _wp_propose_with_ability( callable $execute, $input ): WP_Error {
 		return new WP_Error( 'proposal_not_possible', sprintf( $message, str_replace( 'post_', '', implode( ', ', $others ) ) ), array( 'status' => 403 ) );
 	}
 
-	$id = wp_create_proposal( $post->ID, $changes, _wp_get_ability_caller_name( wp_get_ability_callers()[0] ) );
+	$id = wp_create_proposal( $post->ID, $changes, _wp_get_ability_caller_name( wp_get_ability_callers()[0] ), (string) ( $input['reason'] ?? '' ) );
 	if ( is_wp_error( $id ) ) {
 		return $id;
 	}
@@ -477,7 +502,8 @@ function _wp_get_proposal_notifications( $args ): array {
 			'longTitle' => sprintf( $sentence, $app, $title ),
 			/* translators: %s: Name of a person. */
 			'line'      => sprintf( __( 'For %s' ), html_entity_decode( (string) get_the_author_meta( 'display_name', (int) $proposal->post_author ), ENT_QUOTES ) ),
-			'text'      => $changes['is_outdated'] ? __( 'This has changed since the proposal was made.' ) : '',
+			/* translators: %s: Why an app wants to change something, in its own words. */
+			'text'      => '' === $changes['reason'] ? '' : sprintf( __( '“%s”' ), $changes['reason'] ),
 			'date'      => $date,
 			'actions'   => array(
 				array(

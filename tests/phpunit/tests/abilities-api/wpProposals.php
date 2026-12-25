@@ -2,6 +2,8 @@
 
 declare( strict_types=1 );
 
+require_once ABSPATH . 'wp-admin/includes/admin.php';
+
 /**
  * Tests for proposals: changes to something published that wait for a person.
  *
@@ -40,6 +42,7 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
+		remove_post_type_support( 'page', 'excerpt' );
 		unset( $_GET['proposal'], $GLOBALS['wp_rest_application_password_uuid'], $GLOBALS['wp_rest_server'] );
 		foreach ( wp_get_abilities() as $ability ) {
 			wp_unregister_ability( $ability->get_name() );
@@ -139,9 +142,9 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 
 	public function test_it_is_no_revision(): void {
 		$page  = $this->create_page();
-		$count = count( wp_get_post_revisions( $page ) );
 		$id    = $this->propose( $page );
-		$this->assertCount( $count, wp_get_post_revisions( $page ) );
+		$this->assertArrayNotHasKey( $id, wp_get_post_revisions( $page ) );
+		$this->assertSame( array( 'Hours' ), array_values( wp_list_pluck( wp_get_post_revisions( $page ), 'post_title' ) ), 'Only the page as it was.' );
 		add_filter( 'wp_revisions_to_keep', static fn() => 1 );
 		foreach ( array( 'A', 'B', 'C' ) as $content ) {
 			wp_update_post(
@@ -283,15 +286,134 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$this->assertFalse( has_filter( 'wp_insert_post_empty_content' ) );
 	}
 
-	public function test_html_that_the_agent_may_not_use(): void {
+	/**
+	 * @dataProvider data_html
+	 */
+	public function test_the_rights_of_the_person_count_and_not_those_of_who_publishes( array $data ): void {
+		add_post_type_support( 'page', 'excerpt' );
 		$page = $this->create_page();
 		$user = get_userdata( self::$editor );
 		$user->add_cap( 'unfiltered_html', false );
 		wp_set_current_user( 0 );
 		wp_set_current_user( self::$editor );
-		$id = $this->propose( $page, array( 'content' => '<p>Hi</p><script>alert(1)</script>' ) );
+		$id = $this->propose( $page, $data );
 		$user->remove_cap( 'unfiltered_html' );
-		$this->assertStringNotContainsString( '<script', wp_get_proposal( $id )->post_content );
+
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $admin );
+		}
+		wp_set_current_user( $admin );
+		$this->assertTrue( current_user_can( 'unfiltered_html' ) );
+		$_GET['proposal'] = (string) $id;
+		$shown            = wp_json_encode( wp_add_proposal_editor_setting( array(), new WP_Block_Editor_Context( array( 'post' => get_post( $page ) ) ) ) );
+		wp_publish_proposal( $id, $this->get_version( $id ) );
+		foreach ( array( $shown, wp_json_encode( get_post( $page )->to_array() ) ) as $text ) {
+			$this->assertStringNotContainsStringIgnoringCase( '<script', $text );
+			$this->assertStringNotContainsStringIgnoringCase( 'onerror', $text );
+			$this->assertStringNotContainsStringIgnoringCase( 'javascript:', $text );
+		}
+	}
+
+	public static function data_html(): array {
+		return array(
+			'content' => array( array( 'content' => '<p>Hi</p><script>alert(1)</script><img src="x" onerror="alert(1)"><a href="javascript:alert(1)">x</a>' ) ),
+			'a block' => array( array( 'content' => "<!-- wp:html -->\n<script>alert(1)</script><b>x</b>\n<!-- /wp:html -->" ) ),
+			'title'   => array( array( 'title' => 'Hi <img src="x" onerror="alert(1)"><script>alert(1)</script>' ) ),
+			'excerpt' => array( array( 'excerpt' => 'Hi <script>alert(1)</script>' ) ),
+		);
+	}
+
+	/**
+	 * @dataProvider data_not_public
+	 */
+	public function test_only_people_who_can_edit_it_see_a_proposal( array $post ): void {
+		$page = $this->create_page();
+		$id   = $this->propose( $page );
+		// It was public when the proposal was made.
+		wp_update_post( array( 'ID' => $page ) + $post );
+		$path = "/wp/v2/pages/$page/revisions/$id";
+		$get  = static function () use ( $path ) {
+			$request = new WP_REST_Request( 'GET', $path );
+			$request->set_param( 'context', 'edit' );
+			return rest_do_request( $request )->get_status();
+		};
+		foreach ( array( 'author', 'contributor', 'subscriber' ) as $role ) {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+			$this->assertSame( 403, $get(), $role );
+			$this->assertSame( array(), _wp_get_proposals_to_decide(), $role );
+			$this->assertSame( array(), wp_admin_app_get_proposals_screen()['proposals'], $role );
+		}
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $get() );
+		foreach ( array( "?p=$id", "?page_id=$id", "?p=$id&post_type=revision", "?p=$id&post_type=any&post_status=pending" ) as $url ) {
+			$this->go_to( home_url( $url ) );
+			$this->assertStringNotContainsString( 'New hours', wp_json_encode( $GLOBALS['wp_query']->posts ), $url );
+		}
+		wp_set_current_user( self::$other );
+		$this->assertSame( 200, $get() );
+		$this->assertArrayHasKey( $id, _wp_get_proposals_to_decide() );
+	}
+
+	public static function data_not_public(): array {
+		return array(
+			'private'    => array( array( 'post_status' => 'private' ) ),
+			'a password' => array( array( 'post_password' => 'secret' ) ),
+			'trash'      => array( array( 'post_status' => 'trash' ) ),
+		);
+	}
+
+	public function test_the_reason_is_plain_text_and_short(): void {
+		$page   = $this->create_page();
+		$result = $this->run_ability(
+			'core/content-update',
+			array(
+				'where'  => array(
+					'type' => 'page',
+					'id'   => $page,
+				),
+				'data'   => array( 'title' => 'New hours' ),
+				'reason' => "New hours <b>from</b>\n the email<script>alert(1)</script>",
+			)
+		);
+		$id     = $result->get_error_data()['proposal'];
+		$this->assertSame( 'New hours from the email', wp_get_proposal_changes( wp_get_proposal( $id ) )['reason'] );
+		$this->assertStringContainsString( 'Bot: “New hours from the email”', wp_admin_app_get_proposals_screen()['proposals'][0]['reason'] );
+		$this->assertSame( 201, mb_strlen( _wp_get_reason_of_app( str_repeat( 'é', 300 ) ) ) );
+
+		// A question has it too.
+		wp_update_ability_access_settings( 'everyone', '', array( 'groups' => array( 'content' => 'ask' ) ) );
+		$result = $this->run_ability(
+			'core/content-update',
+			array(
+				'where'  => array(
+					'type' => 'page',
+					'id'   => $page,
+				),
+				'data'   => array( 'title' => 'Again' ),
+				'reason' => 'Because.',
+			)
+		);
+		$this->assertStringContainsString( 'Bot says why: “Because.”', $result->get_error_data()['question']['message'] );
+	}
+
+	public function test_the_newer_changes_are_the_newest_revision(): void {
+		$page = $this->create_page();
+		$id   = $this->propose( $page );
+		$get  = static function () use ( $page, $id ) {
+			$_GET['proposal'] = (string) $id;
+			return wp_add_proposal_editor_setting( array(), new WP_Block_Editor_Context( array( 'post' => get_post( $page ) ) ) )['proposal']['newerUrl'];
+		};
+		$this->assertSame( '', $get() );
+		wp_update_post(
+			array(
+				'ID'         => $page,
+				'post_title' => 'By hand',
+			)
+		);
+		$this->assertStringContainsString( 'revision=' . array_key_first( wp_get_post_revisions( $page ) ), $get() );
+		add_filter( 'wp_revisions_to_keep', '__return_zero' );
+		$this->assertSame( '', $get() );
 	}
 
 	public function test_the_editor_gets_it_only_for_people_who_can_decide(): void {

@@ -7,6 +7,15 @@
 	white-space: nowrap;
 }
 
+.editor-proposal__exit.components-button {
+	// "Edit" also leads to the editor, and there is no room for both on a phone.
+	display: none;
+
+	@include break-medium {
+		display: inline-flex;
+	}
+}
+
 .editor-proposal__info {
 	display: flex;
 	flex-direction: column;
@@ -36,10 +45,15 @@
 	gap: var(--wpds-dimension-gap-xs);
 	overflow-wrap: anywhere;
 
+	p {
+		margin: 0;
+	}
+
 	h3 {
 		margin: 0;
 		font-size: var(--wpds-typography-font-size-md);
 		font-weight: var(--wpds-typography-font-weight-emphasis);
+		text-transform: none;
 	}
 
 	// The colors of the marks on the page.

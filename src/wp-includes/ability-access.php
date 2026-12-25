@@ -574,6 +574,21 @@ function _wp_get_ability_not_allowed_error( WP_Ability $ability, array $limit ):
 }
 
 /**
+ * Returns the reason that an app gives for a change, as one line of plain text.
+ *
+ * It comes from outside, so it always shows as something that the app says.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $reason The reason.
+ * @return string The reason, with 200 characters at most.
+ */
+function _wp_get_reason_of_app( $reason ): string {
+	return is_string( $reason ) ? wp_html_excerpt( sanitize_text_field( $reason ), 200, '…' ) : '';
+}
+
+/**
  * Asks the person before an agent does something.
  *
  * @since 7.3.0
@@ -586,6 +601,10 @@ function _wp_get_ability_not_allowed_error( WP_Ability $ability, array $limit ):
 function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	$callers = wp_get_ability_callers();
 	$subject = $ability->get_subject( $input );
+	$name    = _wp_get_ability_caller_name( $callers[0] );
+	$reason  = _wp_get_reason_of_app( is_array( $input ) ? ( $input['reason'] ?? '' ) : '' );
+	/* translators: 1: Name of an app. 2: Why it wants to do something, in its own words. */
+	$reason = '' === $reason ? '' : ' ' . sprintf( __( '%1$s says why: “%2$s”' ), $name, $reason );
 	return wp_ask_person(
 		array(
 			// The answer only counts for the same input, and for what the item was when the person saw the question.
@@ -593,10 +612,10 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 			'message' => sprintf(
 				/* translators: 1: Name of an app. 2: Name of an ability, such as "Delete Content". 3: What it is about, such as the title of a page. */
 				'' === $subject['text'] ? __( '%1$s wants to do this: %2$s. Allow it?' ) : __( '%1$s wants to do this: %2$s, for %3$s. Allow it?' ),
-				_wp_get_ability_caller_name( $callers[0] ),
+				$name,
 				$ability->get_label(),
 				$subject['text']
-			),
+			) . $reason,
 			'url'     => $subject['url'],
 			'hint'    => $subject['url']
 				/* translators: %s: URL. */
@@ -783,6 +802,12 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 		$args['access'] = $abilities[ $name ];
 		if ( in_array( $name, array( 'core/content-create', 'core/content-update', 'core/content-blocks-update', 'core/content-blocks-undo' ), true ) ) {
 			$args['access']['review_callback'] = static fn( $input ) => _wp_propose_with_ability( $args['execute_callback'], $input );
+			// The ability ignores it. It is for the person who has to agree.
+			$args['input_schema']['properties']['reason'] = array(
+				'type'        => 'string',
+				'maxLength'   => 200,
+				'description' => __( 'Why, in one sentence, for a person who may have to approve it. Example: `New opening hours from the email of Mara`.' ),
+			);
 		}
 	}
 	return $args;

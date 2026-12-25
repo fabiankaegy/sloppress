@@ -9,6 +9,8 @@ export interface Proposal {
 	/** The person that the agent works for. */
 	person: string;
 	timeAgo: string;
+	/** Why, in the words of the app, with its name. Can be empty. */
+	reason: string;
 	/** Whether the post has changed since the proposal was made. */
 	isOutdated: boolean;
 	/** The page with the changes marked. Empty for a post without the block editor. */

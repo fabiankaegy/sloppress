@@ -1247,6 +1247,10 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **A person decides in the editor,** which shows the page with the changes marked, as for a revision. The view of the editor for revisions can show a version that is in no list, the backup of the browser, and a proposal has the same place in its state. PHP puts it into the settings of the editor (`?proposal=<ID>`). It needs the right to publish the post, and never works for an app or an AI.
 - **Dashboard → Proposals** is the list. Its address with an ID leads to the editor, so agents and notifications only know that one. It also has the markup, for people who want it, and for posts without the block editor.
 - **When the post changed in the meantime,** the screen says it and shows both differences. Publishing sends what the person has seen, so a change from the last second is refused. Fields that the proposal does not have stay as they are.
+- **Then "Publish" is "Publish anyway",** with a question, because it takes back the work of somebody. The newer changes open as the newest revision, marked on the page.
+- **"Edit" puts it into the editor** as changes that are not saved. The next save is the decision, so the proposal goes away then.
+- **The app can say why,** with `reason`. It is one line of plain text that nobody checked, so it always shows with the name of the app. Questions before a change have it too.
+- **The rights of the person that the app works for** count for its HTML, also when an administrator publishes it.
 - **One open proposal for each person and post,** because a second one would not have the changes of the first. Proposals of several people are separate, and each says when another one was published.
 - The menu only has the screen while something waits.
 

@@ -16,6 +16,7 @@ import {
 } from '@wordpress/routes-admin-app';
 import { AdminList } from '@wordpress/routes-admin-app/list';
 import { Link, Notice, Stack } from '@wordpress/ui';
+import { ConfirmDialog } from '../confirm-dialog';
 import type { FieldDiff, Proposal, ProposalsData } from './types';
 
 /** The markup. The page with the changes is in the editor. */
@@ -28,6 +29,7 @@ const getOpenUrl = ( { id, editorUrl }: Proposal ) =>
 const VIEW: View = {
 	type: 'table',
 	titleField: 'title',
+	descriptionField: 'reason',
 	fields: [ 'from', 'time', 'state' ],
 	perPage: 100,
 	page: 1,
@@ -64,6 +66,7 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 	const admin = useAdminScreen( screen );
 	const [ view, setView ] = useState( VIEW );
 	const [ problem, setProblem ] = useState( '' );
+	const [ isAsking, setIsAsking ] = useState( false );
 	const current = proposals.find( ( { id } ) => id === open?.id );
 
 	const close = () => void admin.navigate( 'index.php?page=proposals' );
@@ -96,6 +99,12 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 	const fields = useMemo(
 		(): Field< Proposal >[] => [
 			{ id: 'title', label: __( 'Title' ), filterBy: false },
+			{
+				id: 'reason',
+				label: __( 'Reason' ),
+				filterBy: false,
+				enableSorting: false,
+			},
 			{
 				id: 'from',
 				label: __( 'From' ),
@@ -176,16 +185,24 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 								</WCButton>
 								<WCButton
 									__next40pxDefaultSize
-									variant="primary"
+									variant={
+										current.isOutdated
+											? 'secondary'
+											: 'primary'
+									}
 									accessibleWhenDisabled
 									disabled={
 										admin.isChanging || !! open.lockedBy
 									}
 									onClick={ () =>
-										decide( 'publish', current )
+										current.isOutdated
+											? setIsAsking( true )
+											: decide( 'publish', current )
 									}
 								>
-									{ __( 'Publish change' ) }
+									{ current.isOutdated
+										? __( 'Publish anyway' )
+										: __( 'Publish change' ) }
 								</WCButton>
 							</>
 						}
@@ -213,6 +230,11 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 										) }
 									</Notice.Description>
 								</Notice.Root>
+							) }
+							{ current.reason && (
+								<p className="admin-app__proposal-reason">
+									{ current.reason }
+								</p>
 							) }
 							<p className="admin-app__proposal-links">
 								{ open.viewUrl && (
@@ -287,6 +309,18 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 					<DataViews.Layout />
 				</AdminList>
 			</div>
+			{ isAsking && current && (
+				<ConfirmDialog
+					title={ __( 'Publish over the newer changes?' ) }
+					text={ __(
+						'Somebody changed this after the proposal was made. Visitors will see the proposal, and the newer changes are only in the revisions.'
+					) }
+					label={ __( 'Publish anyway' ) }
+					isDestructive
+					onConfirm={ () => void decide( 'publish', current ) }
+					onClose={ () => setIsAsking( false ) }
+				/>
+			) }
 		</AdminScreen>
 	);
 }

@@ -135,6 +135,9 @@ function RevisionsHeader( {
 						__next40pxDefaultSize
 						variant="secondary"
 						size="compact"
+						className={
+							proposal ? 'editor-proposal__exit' : undefined
+						}
 						onClick={ () => setCurrentRevisionId( null ) }
 					>
 						{ __( 'Exit' ) }

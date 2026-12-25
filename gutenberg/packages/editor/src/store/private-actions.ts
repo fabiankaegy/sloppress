@@ -799,6 +799,53 @@ export function viewProposal( proposal: Proposal ) {
 }
 
 /**
+ * Puts the proposal into the editor as changes that are not saved, so that a person can correct it. The next save is
+ * the decision about it, so the proposal goes away then. Until that, it stays, also when the person leaves.
+ */
+export const editProposal =
+	() =>
+	( { select, dispatch, registry }: EditorThunkArgs ) => {
+		const proposal = select.getBrowserBackup()?.proposal as
+			Proposal | undefined;
+		if ( ! proposal ) {
+			return;
+		}
+		dispatch.setCurrentRevisionId( null );
+		dispatch.editPost( {
+			title: proposal.title,
+			excerpt: proposal.excerpt,
+		} );
+		dispatch.resetEditorBlocks( parse( proposal.content ) );
+		registry
+			.dispatch( noticesStore )
+			.createInfoNotice(
+				__(
+					'The proposal is in the editor. Visitors see it when you save.'
+				),
+				{ type: 'snackbar', id: 'proposal-in-editor' }
+			);
+
+		let isSaving = false;
+		const unsubscribe = registry.subscribe( () => {
+			const wasSaving = isSaving;
+			isSaving = select.isSavingPost() && ! select.isAutosavingPost();
+			if (
+				wasSaving &&
+				! select.isSavingPost() &&
+				select.didPostSaveRequestSucceed()
+			) {
+				unsubscribe();
+				apiFetch( {
+					path: `/wp-block-editor/v1/proposals/${ proposal.id }/decline`,
+					method: 'POST',
+				} ).catch( () => {
+					// It is still in the list, where a person can decline it.
+				} );
+			}
+		}, STORE_NAME );
+	};
+
+/**
  * Replaces the editor's content with the browser backup shown in the
  * revisions view. Like any edit, it is saved by the next save or autosave.
  *

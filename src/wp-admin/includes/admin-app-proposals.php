@@ -136,6 +136,8 @@ function wp_admin_app_get_proposals_screen() {
 			'person'     => html_entity_decode( (string) get_the_author_meta( 'display_name', (int) $proposal->post_author ), ENT_QUOTES ),
 			/* translators: %s: Time, such as "5 minutes". */
 			'timeAgo'    => sprintf( __( '%s ago' ), human_time_diff( (int) get_post_timestamp( $proposal ) ) ),
+			/* translators: 1: Name of an app. 2: Why it wants to change something, in its own words. */
+			'reason'     => '' === $changes['reason'] ? '' : sprintf( __( '%1$s: “%2$s”' ), '' === $changes['app'] ? __( 'AI' ) : $changes['app'], $changes['reason'] ),
 			'isOutdated' => $changes['is_outdated'],
 			'editorUrl'  => wp_get_proposal_editor_url( $proposal ),
 		);

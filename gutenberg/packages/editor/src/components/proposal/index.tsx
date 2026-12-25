@@ -1,5 +1,8 @@
 import apiFetch from '@wordpress/api-fetch';
-import { Button as WCButton } from '@wordpress/components';
+import {
+	Button as WCButton,
+	__experimentalConfirmDialog as ConfirmDialog,
+} from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useEffect, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
@@ -26,7 +29,11 @@ export interface Proposal {
 	person: string;
 	/** Whether somebody changed the same since the proposal was made. */
 	isOutdated: boolean;
-	/** Where the markup and the newer changes are. */
+	/** Why, in the words of the app. Nobody has checked it. Can be empty. */
+	reason: string;
+	/** The newest revision, with its changes marked on the page. Empty without revisions. */
+	newerUrl: string;
+	/** Where the markup is, also of the newer changes. */
 	markupUrl: string;
 }
 
@@ -94,6 +101,8 @@ export function ProposalActions( { proposal }: { proposal: Proposal } ) {
 		( select ) => unlock( select( editorStore ) ).isPostContentLocked(),
 		[]
 	);
+	const { editProposal } = unlock( useDispatch( editorStore ) );
+	const [ isAsking, setIsAsking ] = useState( false );
 	const [ busy, setBusy ] = useState< 'publish' | 'decline' | null >( null );
 	const decide = async ( action: 'publish' | 'decline' ) => {
 		setBusy( action );
@@ -130,30 +139,67 @@ export function ProposalActions( { proposal }: { proposal: Proposal } ) {
 			);
 		}
 	};
-	const getProps = ( action: 'publish' | 'decline' ) => ( {
+	const props = {
 		size: 'compact' as const,
-		isBusy: busy === action,
 		disabled: !! busy || isLocked,
 		accessibleWhenDisabled: true,
-		onClick: () => void decide( action ),
-	} );
+	};
 	return (
 		<>
 			<WCButton
 				__next40pxDefaultSize
+				{ ...props }
 				variant="tertiary"
 				isDestructive
-				{ ...getProps( 'decline' ) }
+				isBusy={ busy === 'decline' }
+				onClick={ () => void decide( 'decline' ) }
 			>
 				{ __( 'Decline' ) }
 			</WCButton>
 			<WCButton
 				__next40pxDefaultSize
-				variant="primary"
-				{ ...getProps( 'publish' ) }
+				{ ...props }
+				variant="secondary"
+				onClick={ () => void editProposal() }
 			>
-				{ __( 'Publish' ) }
+				{ __( 'Edit' ) }
 			</WCButton>
+			{ proposal.isOutdated ? (
+				<WCButton
+					__next40pxDefaultSize
+					{ ...props }
+					variant="secondary"
+					isBusy={ busy === 'publish' }
+					onClick={ () => setIsAsking( true ) }
+				>
+					{ __( 'Publish anyway' ) }
+				</WCButton>
+			) : (
+				<WCButton
+					__next40pxDefaultSize
+					{ ...props }
+					variant="primary"
+					isBusy={ busy === 'publish' }
+					onClick={ () => void decide( 'publish' ) }
+				>
+					{ __( 'Publish' ) }
+				</WCButton>
+			) }
+			<ConfirmDialog
+				isOpen={ isAsking }
+				title={ __( 'Publish over the newer changes?' ) }
+				confirmButtonText={ __( 'Publish anyway' ) }
+				size="small"
+				onCancel={ () => setIsAsking( false ) }
+				onConfirm={ () => {
+					setIsAsking( false );
+					void decide( 'publish' );
+				} }
+			>
+				{ __(
+					'Somebody changed this after the proposal was made. Visitors will see the proposal, and the newer changes are only in the revisions.'
+				) }
+			</ConfirmDialog>
 		</>
 	);
 }
@@ -176,6 +222,18 @@ export function ProposalInfo( { proposal }: { proposal: Proposal } ) {
 		<PostPanelSection className="editor-proposal__info">
 			{ /* The header has no room for it on a phone. */ }
 			<ProposalLabel proposal={ proposal } />
+			{ proposal.reason && (
+				<div className="editor-proposal__text">
+					<h3>
+						{ sprintf(
+							/* translators: %s: Name of an app. */
+							__( 'Why, in the words of %s' ),
+							proposal.app
+						) }
+					</h3>
+					<p>{ proposal.reason }</p>
+				</div>
+			) }
 			{ excerpt !== proposal.excerpt && (
 				// The page marks everything else.
 				<div className="editor-proposal__text">
@@ -184,22 +242,21 @@ export function ProposalInfo( { proposal }: { proposal: Proposal } ) {
 					{ proposal.excerpt && <ins>{ proposal.excerpt }</ins> }
 				</div>
 			) }
-			{ proposal.isOutdated ? (
+			{ proposal.isOutdated && (
 				<Notice.Root intent="warning">
 					<Notice.Description>
 						{ __(
 							'Somebody changed this after the proposal was made. Publishing it also takes back these newer changes.'
 						) }{ ' ' }
-						<Link href={ proposal.markupUrl }>
+						<Link href={ proposal.newerUrl || proposal.markupUrl }>
 							{ __( 'See the newer changes' ) }
 						</Link>
 					</Notice.Description>
 				</Notice.Root>
-			) : (
-				<Link href={ proposal.markupUrl }>
-					{ __( 'See the changes as markup' ) }
-				</Link>
 			) }
+			<Link href={ proposal.markupUrl }>
+				{ __( 'See the changes as markup' ) }
+			</Link>
 		</PostPanelSection>
 	);
 }
