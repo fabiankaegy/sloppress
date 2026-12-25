@@ -584,7 +584,7 @@ An agent that changes one heading should not have to read and send the whole pag
 - They work for posts and pages, and for synced patterns, templates, template parts and menus of blocks. Without the last four, an agent could not change a footer or a menu, and one wrote a sentence into all posts that belonged into their template. The rights are the ones that WordPress has for each type.
 - A template, a template part or a synced pattern can be only a file. It is read with the patterns in it, and gets a post with the first change, as in the editor. Undoing that change removes the post again, so that an update of the theme still counts.
 - A change to one of these says in `uses` where it shows up.
-- Global styles are not part of it. An agent that could change templates, but no styles, wrote a color into all eight templates. So the description says that this is not the way.
+- The look of the whole site is not part of it, see "Change the look of the whole site". The description says so, because an agent wrote a color into all eight templates.
 - Nobody overwrites someone else. A reference is made from the markup of the block, so it stops working when the block changes. A change also fails while the post is open in the editor, which would overwrite it with the next save.
 - Changes to the same post run one after another, also the ones of `core/content-update` and `core/content-delete`. Core saves all fields of a post, so a new title would otherwise bring the old content back. The rows of these locks stay in the options table, because deleting them made MySQL stop waiting requests with a deadlock.
 - Each change has a revision of core that says what changed, and the editor shows this in the list of revisions. The content before the change always has one too, so that undoing is exact. Undoing fails when the content changed again after it.
@@ -601,6 +601,19 @@ An agent that changes one heading should not have to read and send the whole pag
 - **PHP:** `WP_Block_Markup::create_content()`, `::read()`, `::search()`, and `::edit()`, with `class-wp-block-markup-editor.php`, and `abilities/class-wp-abilities-content-blocks.php`. `class-wp-abilities-design-content.php` next to it finds everything that is not a post or page. The upstream file `abilities.php` only loads it. In the upstream file `abilities/class-wp-abilities-content.php`, the description of `core/content-query` sends agents to these abilities, because reading `content` is what costs them most, updating and deleting use `run_alone()`, and creating takes `blocks`. `default-filters.php` adds `summary` to the revisions in the REST API, and the hint to `core/content-update` for someone who sends `blocks`.
 - **JavaScript:** the timeline in `gutenberg/packages/editor/src/components/post-revisions-timeline/` shows `summary`, which `private-selectors.ts` requests.
 - **Tests:** `blocks/wpBlockMarkupEdit.php`, `abilities-api/wpRegisterCoreContentBlocksAbilities.php`, and `tests/e2e/specs/content-blocks.test.js`, which makes the same changes in the real editor, and several at the same time.
+
+### Change the look of the whole site
+
+**Intent:** "All headings in dark green" is one change in the global styles. `core/styles-get` and `core/styles-update` read and change them, for elements, blocks, their styles, sizes and states, and the values of tokens. Before, an agent wrote such a color into every template, or gave people CSS to paste.
+
+- The values have the format of the `style` attribute of a block, so an agent has to know only one.
+- **It says what is not true about the change.** `exceptions` are the rules and blocks that have their own value, so "all headings" is not all of them. `low_contrast` are the sections where a text is hard to read now, such as dark green on violet. Agents then repair these, or tell the person.
+- WordPress leaves out keys that it does not know when it reads styles, without a word. Here they are errors, from the list that `WP_Theme_JSON_Sanitizer::collect()` returns, and nothing is saved.
+- Each change has a revision, which is also in the Styles screen, and `undo` takes it back. There is no CSS, because nothing could check what it does.
+
+**Files:** `src/wp-includes/abilities/class-wp-abilities-styles.php`. Saving, the lock and undoing are the ones of `class-wp-abilities-content-blocks.php`.
+
+**Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreStylesAbilities.php`.
 
 ### Admin app: the lists of posts
 
