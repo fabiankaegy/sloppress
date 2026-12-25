@@ -7,11 +7,17 @@
 
 /**
  * The Heading block's default level when no `level` attribute is saved.
+ *
+ * The Gutenberg plugin has the same block, so its constant needs another name.
+ *
+ * @since 7.3.0
  */
-const BLOCK_CORE_TABLE_OF_CONTENTS_DEFAULT_HEADING_LEVEL = 2;
+const WP_TABLE_OF_CONTENTS_DEFAULT_HEADING_LEVEL = 2;
 
 /**
  * Adds an aria-label to the table of contents block content.
+ *
+ * @since 7.3.0
  *
  * @param array  $attributes Attributes of the block being rendered.
  * @param string $content    Content of the block being rendered.
@@ -41,6 +47,8 @@ function block_core_table_of_contents_add_aria_label( $attributes, $content ) {
  * Headings without an id cannot be linked. Non-paginated posts can use a local
  * fragment link. Paginated posts need a full permalink so headings on later
  * pages link to the correct page before applying the fragment.
+ *
+ * @since 7.3.0
  *
  * @param string $id      Heading id.
  * @param array  $context Heading resolution context used while scanning the
@@ -78,6 +86,8 @@ function block_core_table_of_contents_get_heading_link( $id, $context = array() 
  * markers as `core/nextpage` blocks lets the ToC count paginated post pages in
  * the same pass that it scans headings.
  *
+ * @since 7.3.0
+ *
  * @param string $content Serialized block content.
  *
  * @return string Content with page breaks wrapped as nextpage blocks.
@@ -102,6 +112,8 @@ function block_core_table_of_contents_normalize_nextpage_blocks( $content ) {
 /**
  * Gets the heading data from a heading block.
  *
+ * @since 7.3.0
+ *
  * @param array $block     Parsed heading block.
  * @param int   $max_level Maximum heading level to include.
  * @param array $context   Heading resolution context.
@@ -115,7 +127,7 @@ function block_core_table_of_contents_get_heading_from_block( $block, $max_level
 
 	$level = isset( $block['attrs']['level'] )
 		? (int) $block['attrs']['level']
-		: BLOCK_CORE_TABLE_OF_CONTENTS_DEFAULT_HEADING_LEVEL;
+		: WP_TABLE_OF_CONTENTS_DEFAULT_HEADING_LEVEL;
 
 	if ( $max_level && $level > $max_level ) {
 		return null;
@@ -173,6 +185,8 @@ function block_core_table_of_contents_get_heading_from_block( $block, $max_level
  * page-aware heading links. Callers can pass partial context, so this helper
  * fills defaults and normalizes booleans and page numbers before scanning.
  *
+ * @since 7.3.0
+ *
  * @param string $content Serialized block content.
  * @param array  $context Heading resolution context.
  *
@@ -201,6 +215,8 @@ function block_core_table_of_contents_normalize_heading_context( $content, $cont
 
 /**
  * Collects heading data from block content.
+ *
+ * @since 7.3.0
  *
  * @param string $content   Block content to scan.
  * @param int    $max_level Maximum heading level to include.
@@ -252,6 +268,8 @@ function block_core_table_of_contents_get_headings_from_content( $content, $max_
 /**
  * Gets the current page number for paginated post content.
  *
+ * @since 7.3.0
+ *
  * @global int $page Current page number of the content.
  *
  * @return int Current page number.
@@ -269,6 +287,8 @@ function block_core_table_of_contents_get_current_page_number() {
 
 /**
  * Converts a flat list of headings to a nested list.
+ *
+ * @since 7.3.0
  *
  * @param array $headings Flat heading data.
  *
@@ -325,6 +345,8 @@ function block_core_table_of_contents_linear_to_nested_heading_list( $headings )
 /**
  * Builds the table of contents list items.
  *
+ * @since 7.3.0
+ *
  * @param array  $nested_headings Nested heading data.
  * @param string $list_tag        List tag name.
  *
@@ -368,6 +390,8 @@ function block_core_table_of_contents_build_list_items( $nested_headings, $list_
 
 /**
  * Renders the table of contents block from current post headings.
+ *
+ * @since 7.3.0
  *
  * @global string[] $wp_current_filter Stores the list of current filters with the current one last.
  *
@@ -451,6 +475,8 @@ function block_core_table_of_contents_render( $attributes, $content, $block = nu
 
 /**
  * Registers the `core/table-of-contents` block on the server.
+ *
+ * @since 7.3.0
  */
 function register_block_core_table_of_contents() {
 	register_block_type_from_metadata(
