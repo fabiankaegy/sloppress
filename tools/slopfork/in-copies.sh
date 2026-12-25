@@ -42,7 +42,7 @@ for (( copy = 1; copy <= copies; copy++ )); do
 		failed+=( "$copy" )
 		# A test only says that a page is not right. These say why.
 		echo "::group::Errors of the server in copy $copy"
-		docker logs "copy-$copy-php-1" 2>&1 | grep -vE '" 200$|NOTICE: (fpm|ready)' | tail -40 || true
+		docker logs "copy-$copy-php-1" 2>&1 | grep -vE '" [23][0-9][0-9]$|NOTICE: (fpm|ready)' | tail -40 || true
 		docker logs "copy-$copy-wordpress-develop-1" 2>&1 | grep -E '\[(error|crit|alert)\]|" 5[0-9][0-9] ' | tail -40 || true
 		sudo tail -n 40 "$folder/copy-$copy/src/wp-content/debug.log" || true
 		echo '::endgroup::'
