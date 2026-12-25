@@ -354,10 +354,50 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 
 	public function test_waiting_for_another_run_inside_of_a_run_fails_at_once() {
 		$other = $this->start( static fn() => 1 );
-		$run   = $this->start( static fn() => wp_work_on_run( $other )->state );
+		$run   = $this->start(
+			static function () use ( $other ) {
+				do {
+					wp_work_on_run( $other, 20, 20 );
+				} while ( ! $other->is_over() );
+			}
+		);
 		$this->assertSame( 'failed', wp_work_on_run( $run )->state );
 		$this->assertStringContainsString( 'WP_Run::run()', $run->result->get_error_message() );
 		$this->assertSame( 'completed', wp_work_on_run( $other )->state );
+	}
+
+	/**
+	 * An ability that starts a run does the same everywhere. It does not know who calls it.
+	 */
+	public function test_what_an_ability_starts_works_inside_of_the_run_that_calls_it() {
+		$this->register_inner(
+			static function ( WP_Run $run ) {
+				do_action( 'wp_ability_changed', array( 'object' => array( 'id' => 5 ) ) );
+				return $run->input . '!';
+			}
+		);
+		$ability = static fn() => wp_work_on_run( wp_start_run( 'test/inner', 'a' ), 20, 20 );
+		$this->assertSame( 'a!', $ability()->result );
+
+		$run   = $this->start( static fn( WP_Run $run ) => $run->step( 'ability', $ability ) );
+		$start = microtime( true );
+		$this->assertSame( 'a!', wp_work_on_run( $run )->result );
+		$this->assertLessThan( 1, microtime( true ) - $start );
+		$change = current( wp_list_filter( $run->get_events(), array( 'type' => 'change' ) ) );
+		$this->assertSame( array( 'ability', 5 ), array( $change['part'], $change['data']['object']['id'] ) );
+	}
+
+	public function test_it_can_wait_while_somebody_else_works() {
+		$run = $this->start( static fn() => 'mine' );
+		WP_Run_Store::claim( $run->id, 'other' );
+		WP_Run_Store::let_go( $run->id );
+		$start = microtime( true );
+		$this->assertSame( 'running', wp_work_on_run( $run, 20, 1 )->state );
+		$this->assertGreaterThan( 0.9, microtime( true ) - $start );
+
+		// The other one dies.
+		$GLOBALS['wpdb']->query( "UPDATE {$GLOBALS['wpdb']->runs} SET worker_until = 1" );
+		$this->assertSame( 'mine', wp_work_on_run( $run, 20, 5 )->result );
 	}
 
 	/**

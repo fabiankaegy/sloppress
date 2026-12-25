@@ -157,6 +157,21 @@ final class WP_Run_Worker {
 	private static bool $is_working = false;
 
 	/**
+	 * Runs that something in the current run wanted to work on, by their ID.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, bool>
+	 */
+	private static array $offered = array();
+
+	/**
+	 * Path of the work inside of the run that happens now.
+	 *
+	 * @since 7.3.0
+	 */
+	private string $part = '';
+
+	/**
 	 * How many workers died before this one, without a step that got a result.
 	 *
 	 * @since 7.3.0
@@ -222,6 +237,15 @@ final class WP_Run_Worker {
 	}
 
 	/**
+	 * Whether this request works on a run at the moment.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function is_working(): bool {
+		return self::$is_working;
+	}
+
+	/**
 	 * Works on a run.
 	 *
 	 * @since 7.3.0
@@ -237,7 +261,12 @@ final class WP_Run_Worker {
 	 */
 	public static function work( string $id, float $seconds, ?callable $listener = null, string $dead = '' ): bool {
 		if ( self::$is_working ) {
-			// The other one could never start, because this one has its place.
+			if ( ! isset( self::$offered[ $id ] ) ) {
+				// An ability does not have to know that it is in a run. It returns this one, and the step does its work.
+				self::$offered[ $id ] = true;
+				return false;
+			}
+			// Whoever asks again waits. The other one could never start, because this one has its place.
 			throw new LogicException( esc_html__( 'A run can not wait for another run. Use WP_Run::run(), or return the other run from a step.' ), self::CODE_NESTED );
 		}
 
@@ -262,10 +291,14 @@ final class WP_Run_Worker {
 		}
 
 		self::$is_working = true;
+		$log_change       = array( $worker, 'log_change' );
+		add_action( 'wp_ability_changed', $log_change );
 		try {
 			$worker->run_callback( $row );
 		} finally {
+			remove_action( 'wp_ability_changed', $log_change );
 			self::$is_working = false;
+			self::$offered    = array();
 			WP_Run_Store::let_go( $id );
 		}
 
@@ -631,6 +664,8 @@ final class WP_Run_Worker {
 			/* translators: %s: Name of a run type. */
 			$result = new WP_Error( 'run_unknown_type', sprintf( __( 'There is no run type "%s".' ), $part->type ) );
 		} else {
+			$outer      = $this->part;
+			$this->part = $name;
 			try {
 				$result = call_user_func( $registered['permission_callback'], $part->input );
 				if ( ! $result ) {
@@ -642,6 +677,8 @@ final class WP_Run_Worker {
 				throw $pause;
 			} catch ( Throwable $error ) {
 				$result = $this->get_error( $part, $error );
+			} finally {
+				$this->part = $outer;
 			}
 			if ( $this->is_leaving ) {
 				throw new WP_Run_Pause();
@@ -650,6 +687,23 @@ final class WP_Run_Worker {
 		$this->remember_step( $name, array( 'result' => WP_Run::encode( $result ) ) );
 
 		return $result;
+	}
+
+	/**
+	 * Writes into the log that something on the site is different.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @param array<string, mixed> $change The change. See the `wp_ability_changed` action.
+	 */
+	public function log_change( array $change ): void {
+		try {
+			$this->write( 'change', $change, $this->part );
+		} catch ( WP_Run_Pause $pause ) {
+			// Somebody canceled the run at this moment. It happened, so it has to be in the log, and what did it ends normally.
+			WP_Run_Store::append( $this->id, 'change', $change, null, $this->part );
+		}
 	}
 
 	/**

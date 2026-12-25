@@ -99,7 +99,8 @@ final class WP_Block_Markup_Creator {
 
 		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
 		if ( ! $block_type ) {
-			$this->errors->add( 'unknown_block', "{$path}: " . __( 'There is no block with this name.' ) );
+			$names = array_map( static fn( WP_Block_Type $type ): array => array_merge( array( $type->title ), $type->keywords ), WP_Block_Type_Registry::get_instance()->get_all_registered() );
+			$this->errors->add( 'unknown_block', "{$path}: " . __( 'There is no block with this name.' ) . WP_Block_Type_Details::suggest( (string) $name, $names ) );
 			return '';
 		}
 		if ( ! WP_Block_Type_Details::can_create( $name ) ) {

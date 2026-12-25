@@ -302,20 +302,34 @@ function wp_get_run( string $id ): ?WP_Run {
 }
 
 /**
- * Works on a run in this request.
+ * Works on a run in this request, for some seconds. If somebody else does, it can wait for the result.
  *
- * It returns when the work is over, when it waits for an answer, or when the time is over. When somebody else works
- * on it already, it returns at once.
+ * An ability can start a run and return what this returns, no matter who calls it. For an app from outside, that is the
+ * run as it is after this time. When the ability is a step of a run itself, such as for an agent, this returns the new
+ * run at once, and the step does its work and gives the result. Waiting for a run there in another way fails, because
+ * it could never start.
  *
  * @since 7.3.0
  *
  * @param WP_Run $run     The run.
- * @param float  $seconds Optional. How long at most. A step that has started can take longer. Default 20.
- * @return WP_Run The run, with its current state.
+ * @param float  $seconds Optional. Highest number of seconds to work. Default 20.
+ * @param float  $wait    Optional. Highest number of seconds to wait while another request works, or while it is not its
+ *                        turn. So who asks for the result, such as a model, does not have to ask again at once. The time
+ *                        of the work counts. Default 0.
+ * @return WP_Run The run, with its new state.
  */
-function wp_work_on_run( WP_Run $run, float $seconds = 20 ): WP_Run {
+function wp_work_on_run( WP_Run $run, float $seconds = 20, float $wait = 0 ): WP_Run {
+	$start = microtime( true );
 	WP_Run_Worker::work( $run->id, $seconds );
 	$run->refresh();
+
+	while ( ! WP_Run_Worker::is_working() && in_array( $run->state, array( 'queued', 'running' ), true ) && microtime( true ) - $start < $wait ) {
+		// Somebody has to do it, also when that one dies meanwhile.
+		WP_Run_Worker::expect();
+		sleep( 1 );
+		WP_Run_Worker::work( $run->id, max( 1, $start + $wait - microtime( true ) ) );
+		$run->refresh();
+	}
 
 	if ( ! $run->is_over() ) {
 		WP_Run_Worker::expect_at_end();

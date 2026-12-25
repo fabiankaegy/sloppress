@@ -239,14 +239,6 @@ final class WP_AI_Client_Run_Agent {
 	 */
 	private function run_ability( WP_Ability $ability, $input, array $annotations, ?array $answer ) {
 		$give_answer = static fn( $before, $question ) => $answer && $question['key'] === $answer['key'] ? $answer : $before;
-		$log_change  = function ( array $change ): void {
-			try {
-				$this->run->append( 'change', $change );
-			} catch ( WP_Run_Pause $pause ) {
-				// Somebody canceled the run at this moment. It happened, so it has to be in the log, and the ability ends normally.
-				WP_Run_Store::append( $this->run->id, 'change', $change, null, $this->run->part );
-			}
-		};
 		$work        = function () use ( $ability, $input, $annotations ) {
 			// The permissions for apps and AI have questions of their own, when the site has them.
 			if ( ! function_exists( 'wp_get_ability_access' ) && $this->needs_approval( $annotations ) ) {
@@ -265,7 +257,6 @@ final class WP_AI_Client_Run_Agent {
 		};
 
 		add_filter( 'wp_ask_person_answer', $give_answer, 10, 2 );
-		add_action( 'wp_ability_changed', $log_change );
 		try {
 			$result = function_exists( 'wp_run_as_ability_caller' ) ? wp_run_as_ability_caller( array( 'type' => 'ai' ), $work ) : $work();
 		} catch ( WP_Run_Pause $pause ) {
@@ -274,7 +265,6 @@ final class WP_AI_Client_Run_Agent {
 			$result = new WP_Error( 'ability_callback_exception', $error->getMessage() );
 		} finally {
 			remove_filter( 'wp_ask_person_answer', $give_answer );
-			remove_action( 'wp_ability_changed', $log_change );
 		}
 
 		if ( is_wp_error( $result ) && 'ability_callback_exception' === $result->get_error_code() ) {
