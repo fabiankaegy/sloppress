@@ -294,6 +294,32 @@ test.describe( 'Split bundles in the admin app', () => {
 
 			expect( colors.brandStrong ).toBe( '#ad631e' );
 			expect( colors.buttonBg ).toBe( 'rgb(173, 99, 30)' );
+
+			// Switching color scheme on Profile via SPA keeps the new scheme when navigating back.
+			const expectSamePage = await markPage( page );
+			await page.locator( '#wp-admin-bar-my-account > a' ).click();
+			await expect( heading( page, 'Profile' ) ).toBeVisible();
+			await getApp( page )
+				.locator( 'label[for="admin_color_midnight"]' )
+				.click();
+			await expect( page.locator( 'body' ) ).toHaveClass(
+				/\badmin-color-midnight\b/
+			);
+			page.once( 'dialog', ( dialog ) => dialog.accept() );
+			await page
+				.locator( '#adminmenu a[href="edit.php"]' )
+				.first()
+				.click();
+			await expect( heading( page, 'Posts' ) ).toBeVisible();
+			const midnightBrand = await page.evaluate( () =>
+				getComputedStyle( document.body )
+					.getPropertyValue(
+						'--wpds-color-background-interactive-brand-strong'
+					)
+					.trim()
+			);
+			expect( midnightBrand ).toBe( '#bf332b' );
+			await expectSamePage();
 		} finally {
 			await setScheme( initialScheme );
 		}
