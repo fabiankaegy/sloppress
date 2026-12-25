@@ -293,6 +293,63 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 		$this->assertSame( '<!-- wp:block {"ref":"test/synced"} /-->', $pattern['content'] );
 	}
 
+	/**
+	 * An agent only knows what a pattern can change from here.
+	 */
+	public function test_says_what_a_synced_pattern_can_change() {
+		register_block_pattern(
+			'test/component',
+			array(
+				'title'   => 'Component',
+				'synced'  => true,
+				'content' => '<!-- wp:group {"metadata":{"options":{"side":{"label":"Side","default":"1","choices":[{"value":"0","label":"Left"},{"value":"1","label":"Right","attributes":{"align":"right"}}]}}}} --><div class="wp-block-group">'
+					. '<!-- wp:heading {"metadata":{"name":"Title","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><h2 class="wp-block-heading">Sample</h2><!-- /wp:heading -->'
+					. '<!-- wp:image {"metadata":{"name":"Picture","bindings":{"url":{"source":"core/pattern-overrides"}}}} --><figure class="wp-block-image"><img alt=""/></figure><!-- /wp:image -->'
+					. '<!-- wp:buttons {"metadata":{"name":"Actions","slot":{"type":"repeat","max":2,"optional":true}}} --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button">Go</a></div><!-- /wp:button --></div><!-- /wp:buttons -->'
+					. '</div><!-- /wp:group -->',
+			)
+		);
+		$pattern = $this->query( 'patterns', array( 'names' => array( 'test/component' ) ) )['test/component'];
+		$content = WP_Block_Markup::create( array( $pattern['example'] ) );
+		unregister_block_pattern( 'test/component' );
+
+		$this->assertSame(
+			array(
+				'content' => array(
+					'Title'   => array(
+						'block'      => 'core/heading',
+						'attributes' => array( 'content' ),
+					),
+					'Picture' => array(
+						'block'      => 'core/image',
+						'attributes' => array( 'url' ),
+					),
+				),
+				'options' => array(
+					'side' => array(
+						'label'   => 'Side',
+						'default' => '1',
+						'choices' => array( 'Left', 'Right' ),
+					),
+				),
+				'slots'   => array(
+					'Actions' => array(
+						'type'     => 'repeat',
+						'max'      => 2,
+						'optional' => true,
+						'accepts'  => array( 'core/button' ),
+					),
+				),
+			),
+			json_decode( wp_json_encode( $pattern['parts'] ), true )
+		);
+		$this->assertSame(
+			'<!-- wp:block {"ref":"test/component","content":{"Title":{"content":"Sample"},"Picture":{"url":""}},"options":{"side":"1"}} -->'
+			. "\n<!-- wp:slot {\"name\":\"Actions\"} -->\n<!-- wp:button -->\n<div class=\"wp-block-button\"><a class=\"wp-block-button__link wp-element-button\">Go</a></div>\n<!-- /wp:button -->\n<!-- /wp:slot -->\n<!-- /wp:block -->",
+			$content
+		);
+	}
+
 	public function test_lists_patterns_from_users() {
 		$args     = array(
 			'post_type'    => 'wp_block',

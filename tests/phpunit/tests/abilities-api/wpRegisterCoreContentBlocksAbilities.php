@@ -802,6 +802,62 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$this->assertNotWPError( $this->execute( 'update', $id, $insert( $this->get_paragraph( 'Hi' ) ) ) );
 	}
 
+	/**
+	 * People forget to replace the sample texts of a pattern, and so do agents.
+	 */
+	public function test_shows_the_texts_that_an_instance_has_from_its_pattern() {
+		$this->log_in( 'editor' );
+		$text    = static fn( string $name, string $more = '' ): string => "<!-- wp:paragraph {\"metadata\":{\"name\":\"{$name}\",\"bindings\":{\"__default\":{\"source\":\"core/pattern-overrides\"}}{$more}}} --><p>Sample {$name}</p><!-- /wp:paragraph -->";
+		$pattern = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_title'   => 'Card',
+				'post_content' => $text( 'Title' ) . $text( 'Text' ) . $text( 'Note', ',"options":{"note":{"choices":[{"value":"show"},{"value":"hide","hidden":true}]}}' )
+					. '<!-- wp:group {"metadata":{"name":"More","slot":{"type":"free"}}} --><div class="wp-block-group"><!-- wp:paragraph --><p>One</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Two</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+			)
+		);
+		$create  = function ( array $attributes, array $slots = array() ) use ( $pattern ): array {
+			$block = array(
+				'name'        => 'core/block',
+				'attributes'  => array( 'ref' => $pattern ) + $attributes,
+				'innerBlocks' => $slots,
+			);
+			return $this->create( array( 'blocks' => array( $block ) ) );
+		};
+
+		$block = $create( array( 'content' => array( 'Title' => array( 'content' => 'My <em>title</em> zebra' ) ) ) )['blocks'][0];
+		$this->assertSame( 'Card | My title zebra', $block['text'] );
+		$this->assertSame(
+			array(
+				'Text' => 'Sample Text',
+				'Note' => 'Sample Note',
+				'More' => 'One | Two',
+			),
+			$block['from_pattern']
+		);
+
+		$slot  = array(
+			'name'        => 'core/slot',
+			'attributes'  => array( 'name' => 'More' ),
+			'innerBlocks' => array( $this->get_paragraph( 'Mine' ) ),
+		);
+		$block = $create(
+			array(
+				'content' => array(
+					'Title' => array( 'content' => 'A' ),
+					'Text'  => array( 'content' => 'B' ),
+				),
+				'options' => array( 'note' => 'hide' ),
+			),
+			array( $slot )
+		)['blocks'][0];
+		$this->assertArrayNotHasKey( 'from_pattern', $block );
+
+		// The content of an instance is in attributes, and people still look for it.
+		$found = wp_get_ability( 'core/content-blocks-query' )->execute( array( 'where' => array( 'search' => 'zebra' ) ) );
+		$this->assertSame( 'Card | My title zebra', $found['items'][0]['blocks'][0]['text'] );
+	}
+
 	public function test_synced_patterns_keep_their_options_and_slots() {
 		$this->log_in( 'editor' );
 		foreach ( array( 'card', 'cards' ) as $name ) {
