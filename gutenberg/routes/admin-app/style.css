@@ -191,9 +191,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 /*
  * Movement between screens. The content fades in, and that of a panel at the side also comes a short way.
  * A new screen has new elements, so nothing here runs for a change in a list or for another item in a panel.
- * All of it can be used from the first moment. `panel-movement.ts` moves the edges between the panels.
+ * All of it can be used from the first moment. `panel-movement.ts` moves the edges between the panels, and says
+ * which pages have the class. It is there from the start, because browsers calculate everything in an element
+ * again when it gets this class later.
  */
-.has-movement .admin-app__page > * {
+.admin-app__page.has-movement > * {
 	transition:
 		opacity 150ms ease-out,
 		transform var(--wpds-motion-duration-md) var(--wpds-motion-easing-expressive);
@@ -205,7 +207,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	.has-movement .admin-app__panel:not(.is-main) > .admin-app__page > * {
+	.admin-app__panel:not(.is-main) > .admin-app__page.has-movement > * {
 		@starting-style {
 			transform: translateX(16px);
 		}

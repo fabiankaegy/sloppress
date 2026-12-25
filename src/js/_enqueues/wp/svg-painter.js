@@ -38,7 +38,8 @@ wp.svgPainter = ( function( $, window, document, undefined ) {
 
 		findElements: function() {
 			selector.each( function() {
-				var $this = $(this), bgImage = $this.css( 'background-image' );
+				// Not with `css()`, because jQuery then makes the browser calculate the layout three times before the first paint.
+				var $this = $(this), bgImage = window.getComputedStyle( this ).backgroundImage;
 
 				if ( bgImage && bgImage.indexOf( 'data:image/svg+xml;base64' ) != -1 ) {
 					elements.push( $this );
@@ -92,7 +93,7 @@ wp.svgPainter = ( function( $, window, document, undefined ) {
 			}
 
 			if ( ! xml ) {
-				encoded = $element.css( 'background-image' ).match( /.+data:image\/svg\+xml;base64,([A-Za-z0-9\+\/\=]+)/ );
+				encoded = window.getComputedStyle( $element[0] ).backgroundImage.match( /.+data:image\/svg\+xml;base64,([A-Za-z0-9\+\/\=]+)/ );
 
 				if ( ! encoded || ! encoded[1] ) {
 					$element.data( 'wp-ui-svg-' + color, 'none' );

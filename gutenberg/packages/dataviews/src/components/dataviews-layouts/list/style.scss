@@ -85,7 +85,7 @@ div.dataviews-view-list {
 			&:has([aria-expanded="true"]) {
 				background-color: var(--wpds-color-background-interactive-neutral-weak-active);
 
-				.dataviews-title-field,
+				.dataviews-view-list__title-field,
 				.dataviews-view-list__field {
 					color: var(--wpds-color-foreground-interactive-neutral-active);
 				}

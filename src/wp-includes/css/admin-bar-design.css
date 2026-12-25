@@ -393,8 +393,16 @@ body {
 	 * with `style` in `:has()`, browsers calculate styles again after every
 	 * change of a `style` on the page.
 	 */
-	#wpadminbar > #wp-toolbar .ab-sub-wrapper:has(> ul > li > .ab-item > :is(.ab-icon, .blavatar, img)) > ul > li > .ab-item:not(:has(> :is(.ab-icon, .blavatar, img))) {
-		padding-inline-start: var(--wp-admin-chrome-label-start);
+	#wpadminbar .ab-sub-wrapper {
+		--wp-admin-chrome-row-start: var(--wpds-dimension-padding-sm);
+	}
+
+	#wpadminbar .ab-sub-wrapper:has(> ul > li > .ab-item > :is(.ab-icon, .blavatar, img)) {
+		--wp-admin-chrome-row-start: var(--wp-admin-chrome-label-start);
+	}
+
+	#wpadminbar > #wp-toolbar .ab-sub-wrapper > ul > li > .ab-item:not(:has(> :is(.ab-icon, .blavatar, img))) {
+		padding-inline-start: var(--wp-admin-chrome-row-start);
 	}
 
 	/* Submenus: a chevron at the row's end, not core's dashicon triangle. */
