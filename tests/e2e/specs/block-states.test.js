@@ -8,6 +8,7 @@ import { join } from 'node:path';
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { addPagePlugin } from '../fixtures/page-plugin';
 
 const RED = 'rgb(120, 0, 0)';
 const background = { color: { background: RED } };
@@ -25,9 +26,11 @@ const question = ( title, isOpen, style ) => ( {
 } );
 
 test.describe( 'States of blocks', () => {
-	test.beforeEach( async ( { muPlugin } ) => {
-		await muPlugin.write(
-			'block-with-states.php',
+	test.beforeEach( async ( { muPlugin, page } ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'block-with-states',
 			await readFile( join( __dirname, '../assets/block-with-states.php' ), 'utf8' )
 		);
 	} );

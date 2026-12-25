@@ -144,7 +144,7 @@ class Tests_Block_Supports_CustomStates extends WP_UnitTestCase {
 	 * @covers ::wp_render_layout_support_flag
 	 */
 	public function test_changes_the_layout_in_a_state() {
-		$attributes = array(
+		$attributes         = array(
 			'layout' => array( 'type' => 'flex' ),
 			'style'  => array( '-no-results' => array( 'layout' => array( 'justifyContent' => 'center' ) ) ),
 		);
@@ -217,7 +217,7 @@ class Tests_Block_Supports_CustomStates extends WP_UnitTestCase {
 				'styles'  => array( 'blocks' => array( $name => array( '-open' => array( 'color' => array( 'text' => 'red' ) ) ) ) ),
 			)
 		);
-		$css = $theme->get_stylesheet( array( 'styles' ), null, array( 'skip_root_layout_styles' => true ) );
+		$css   = $theme->get_stylesheet( array( 'styles' ), null, array( 'skip_root_layout_styles' => true ) );
 		unregister_block_type( $name );
 
 		$this->assertStringContainsString( ':root :where(.wp-block-tests-menu-with-label[open] .label){color: red;}', $css );
