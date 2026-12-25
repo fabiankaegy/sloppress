@@ -1177,6 +1177,20 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/e2e/specs/editor-first-frame.test.js`.
 
+### An ability can ask the person
+
+**Intent:** An agent can do a lot on its own, but some things only a person decides, such as publishing or deleting. The ability itself says what that is, so the question is the same for every agent and every app.
+
+- **`wp_ask_person()`** returns the answer, or an error that the ability returns as it is. Nothing waits: whoever runs the ability shows the question, and runs it again with the same input and the answer. So nothing may change before the question.
+- **Who asks** depends on where the agent is. It gives the answer with the filter `wp_ask_person_answer`. The question is in the data of the error `person_needed`.
+- **Without anyone who can ask,** the message of that error says what a person has to decide, and where they can do it. An agent can read that.
+- **An answer only counts for its `key`,** so the key has everything that the answer is about, such as the version of a post.
+- A "no" is another error than no answer, and both tell the agent not to try again on its own.
+
+**Files:** `src/wp-includes/ask-person.php`.
+
+**Tests:** `tests/phpunit/tests/abilities-api/wpAskPerson.php`.
+
 ### Where something is used
 
 **Intent:** Before someone changes or deletes a template, template part, pattern, menu, image, or site fact, they can see which pages it changes. `wp_get_uses( $type, $id )` answers this for a site of any size without searching all content. After a design idea by James Koster.
