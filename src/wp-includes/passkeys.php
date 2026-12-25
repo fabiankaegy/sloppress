@@ -26,7 +26,7 @@ function _wp_send_passkey_question(): never {
 	$purpose = 'POST' === $_SERVER['REQUEST_METHOD'] ? $_POST['purpose'] ?? '' : '';
 	$login   = WP_Pending_Login::get_current();
 	$user    = match ( $purpose ) {
-		'step'              => $login?->user,
+		'step', 'setup'     => $login?->user,
 		'create', 'confirm' => is_user_logged_in() ? wp_get_current_user() : null,
 		default             => null,
 	};

@@ -672,4 +672,38 @@ function _wp_register_core_login_steps() {
 			'submit'    => array( 'WP_Two_Factor', 'submit_step' ),
 		)
 	);
+	wp_register_login_step(
+		'core/two-factor-setup',
+		array(
+			'button'    => __( 'Continue' ),
+			'order'     => 6,
+			'is_needed' => array( 'WP_Two_Factor_Rule', 'needs_setup' ),
+			'ways'      => array( 'WP_Two_Factor_Rule', 'get_setup_ways' ),
+			'render'    => array( 'WP_Two_Factor_Rule', 'render_setup' ),
+			'submit'    => array( 'WP_Two_Factor_Rule', 'submit_setup' ),
+		)
+	);
+	wp_register_login_step(
+		'core/recovery-codes',
+		array(
+			'title'       => __( 'Save your recovery codes' ),
+			'description' => __( 'With one of these codes, you can log in when you do not have your phone. Each code works once. Nobody can show them again, so save them now, in a password manager or on paper.' ),
+			'button'      => __( 'I have saved them' ),
+			'order'       => 7,
+			'is_needed'   => array( 'WP_Two_Factor_Rule', 'needs_codes' ),
+			'render'      => array( 'WP_Two_Factor_Rule', 'render_codes' ),
+			'submit'      => '__return_true',
+		)
+	);
+	wp_register_login_step(
+		'core/two-factor-reminder',
+		array(
+			'title'     => __( 'Protect your account' ),
+			'button'    => __( 'Set up now' ),
+			'order'     => 100,
+			'is_needed' => array( 'WP_Two_Factor_Rule', 'needs_reminder' ),
+			'render'    => array( 'WP_Two_Factor_Rule', 'render_reminder' ),
+			'submit'    => array( 'WP_Two_Factor_Rule', 'submit_reminder' ),
+		)
+	);
 }

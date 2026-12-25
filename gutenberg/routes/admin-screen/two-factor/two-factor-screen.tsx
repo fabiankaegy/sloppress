@@ -51,7 +51,15 @@ function State( { screen }: { screen: TwoFactorData } ) {
 	const { passkeys, recovery, isOn, isSelf, problem, since } = screen;
 	const canUsePasskey = passkeys.some( ( { works } ) => works );
 	let text: string;
-	if ( ! isOn && canUsePasskey ) {
+	if ( ! isOn && isSelf && screen.isRequired ) {
+		text = sprintf(
+			/* translators: %s: Date. */
+			__(
+				'This site requires it for your role from %s on. Set it up before, or you do that the next time that you log in.'
+			),
+			screen.deadline
+		);
+	} else if ( ! isOn && canUsePasskey ) {
 		text = __(
 			'You can log in with a passkey. Your password alone still works too, so a stolen password is enough to get into your account.'
 		);
@@ -135,6 +143,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 		app,
 		passkeys,
 		isOn,
+		isRequired,
 		canReset,
 		recovery,
 		problem: toDo,
@@ -346,7 +355,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 						{ __( 'Turn on two-factor' ) }
 					</WCButton>
 				) }
-				{ isSelf && isOn && (
+				{ isSelf && isOn && ! isRequired && (
 					<WCButton
 						className="two-factor__off"
 						variant="tertiary"
@@ -378,7 +387,11 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 					change={ change }
 					onAdded={ () => {
 						setIsAdding( false );
-						setIsOffering( ! isOn && ! canUsePasskey );
+						if ( ! isOn && isRequired ) {
+							void turnOn();
+						} else {
+							setIsOffering( ! isOn && ! canUsePasskey );
+						}
 					} }
 					onClose={ () => setIsAdding( false ) }
 				/>

@@ -556,6 +556,13 @@ final class WP_Pending_Login {
 		$this->save( array( 'values' => array( $name => $value ) + ( $this->data['values'] ?? array() ) ) );
 	}
 
+	/**
+	 * Logs the person out everywhere else, and ends their other logins.
+	 */
+	public function destroy_other_sessions(): void {
+		WP_Session_Tokens::get_instance( $this->user->ID )->destroy_others_than_pending( $this->token );
+	}
+
 	private function save( array $changes ): void {
 		// A step can have stored something since.
 		$manager    = WP_Session_Tokens::get_instance( $this->user->ID );

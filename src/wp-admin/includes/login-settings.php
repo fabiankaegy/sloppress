@@ -94,3 +94,66 @@ function wp_save_login_setting() {
 		}
 	}
 }
+
+/**
+ * Prints the row that says which roles need two-factor authentication. In a network, only the network has it.
+ */
+function wp_two_factor_rule_setting_row() {
+	if ( is_multisite() && ! is_network_admin() ) {
+		return;
+	}
+	$rule   = WP_Two_Factor_Rule::get();
+	$reason = WP_Two_Factor_Rule::can_turn_on();
+	// Who can not turn it on can still turn it off.
+	$is_locked = is_wp_error( $reason ) && ! $rule['roles'];
+	?>
+<tr class="two-factor-required-wrap">
+<th scope="row"><?php _e( 'Require two-factor authentication' ); ?></th>
+<td>
+	<fieldset aria-describedby="two-factor-required-description"<?php disabled( $is_locked || WP_Two_Factor_Rule::is_off_by_constant() ); ?>>
+		<legend class="screen-reader-text"><span><?php _e( 'Require two-factor authentication' ); ?></span></legend>
+		<input type="hidden" name="two_factor_rule" value="1" />
+		<?php foreach ( WP_Two_Factor_Rule::get_choices() as $role => $label ) : ?>
+			<label><input type="checkbox" name="two_factor_roles[]" value="<?php echo esc_attr( $role ); ?>"<?php checked( isset( $rule['roles'][ $role ] ) ); ?> /> <?php echo esc_html( $label ); ?></label><br />
+		<?php endforeach; ?>
+		<label for="two_factor_days"><?php _e( 'Days to set it up' ); ?></label>
+		<input type="number" class="small-text" name="two_factor_days" id="two_factor_days" min="0" max="<?php echo WP_Two_Factor_Rule::LONGEST_DAYS; ?>" value="<?php echo $rule['days']; ?>" />
+	</fieldset>
+	<p class="description" id="two-factor-required-description">
+		<?php
+		if ( WP_Two_Factor_Rule::is_off_by_constant() ) {
+			/* translators: 1: Name of a constant, 2: Name of a file. */
+			printf( __( '%1$s in %2$s turns this off.' ), '<code>WP_TWO_FACTOR_REQUIRED</code>', '<code>wp-config.php</code>' );
+		} elseif ( $is_locked ) {
+			echo esc_html( $reason->get_error_message() ) . ' <a href="' . esc_url( WP_Two_Factor::get_url() ) . '">' . __( 'Two-factor authentication' ) . '</a>';
+		} else {
+			_e( 'The login reminds people until then. After that, they get a code by email when they log in, and set it up right there. So the site has to be able to send emails. People who log in with the account of a company are not asked.' );
+		}
+		?>
+	</p>
+</td>
+</tr>
+	<?php
+}
+
+/**
+ * Saves which roles need two-factor authentication. See wp_save_login_setting().
+ */
+function wp_save_two_factor_rule() {
+	// phpcs:disable WordPress.Security.NonceVerification.Missing -- `options.php` checks it.
+	if ( ! isset( $_POST['two_factor_rule'] ) || ( is_multisite() && ! is_network_admin() ) ) {
+		return;
+	}
+	$roles = array_filter( (array) wp_unslash( $_POST['two_factor_roles'] ?? array() ), 'is_string' );
+	$days  = $_POST['two_factor_days'] ?? '';
+	$days  = is_numeric( $days ) ? (int) $days : WP_Two_Factor_Rule::DAYS;
+	// phpcs:enable
+
+	// Someone who has not tried it can only take roles out.
+	if ( is_wp_error( WP_Two_Factor_Rule::can_turn_on() ) ) {
+		$old   = WP_Two_Factor_Rule::get();
+		$roles = array_intersect( $roles, array_keys( $old['roles'] ) );
+		$days  = max( $days, $old['days'] );
+	}
+	WP_Two_Factor_Rule::save( $roles, $days );
+}

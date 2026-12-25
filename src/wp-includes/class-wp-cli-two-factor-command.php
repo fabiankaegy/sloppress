@@ -82,6 +82,42 @@ final class WP_CLI_Two_Factor_Command {
 	}
 
 	/**
+	 * Says which roles need two-factor authentication.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [<role>...]
+	 * : The roles, such as administrator. In a network, super_admin is one too.
+	 *
+	 * [--days=<days>]
+	 * : How many days people have to set it up.
+	 *
+	 * [--none]
+	 * : Nobody needs it anymore, for example when the site can not send emails.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp two-factor require administrator editor --days=14
+	 *     wp two-factor require --none
+	 *
+	 * @subcommand require
+	 *
+	 * @param string[]              $args       The roles.
+	 * @param array<string, string> $assoc_args The options.
+	 */
+	public function require_( $args, $assoc_args ) {
+		$unknown = array_diff( $args, array_keys( WP_Two_Factor_Rule::get_choices() ) );
+		if ( $unknown ) {
+			WP_CLI::error( 'There is no role ' . implode( ', ', $unknown ) . '.' );
+		}
+		if ( $args || isset( $assoc_args['none'] ) ) {
+			WP_Two_Factor_Rule::save( isset( $assoc_args['none'] ) ? array() : $args, (int) ( $assoc_args['days'] ?? WP_Two_Factor_Rule::get()['days'] ) );
+		}
+		$rule = WP_Two_Factor_Rule::get();
+		WP_CLI::success( $rule['roles'] ? implode( ', ', array_keys( $rule['roles'] ) ) . " need it after {$rule['days']} days." : 'Nobody needs it.' );
+	}
+
+	/**
 	 * Takes over what a plugin has stored, so that nobody has to set up their app again.
 	 *
 	 * It reads the user meta of the plugin, and does not change it. Turn the plugin off after that, or people are

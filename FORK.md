@@ -1307,6 +1307,25 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `webAuthn.php` in `tests/phpunit/tests/login/` has the examples of the specification, and compares each result with the library `lbuchs/webauthn`, which is only there for that. `passkeys.php` next to it, and `tests/e2e/specs/passkeys.test.js`, which uses the device for tests that Chromium has.
 
+### Some roles need two-factor authentication
+
+**Intent:** A site or a network says that its administrators, or other roles, need a second step. Nobody is locked out by that, and somebody who only has the password of an account can not set it up with their own phone.
+
+- **People have some days,** 7 by default. The login reminds them until then, with "Later", and so does the bell. After that, the setup is a part of the login.
+- **That setup starts with a code by email,** because the password alone could be the one of a thief. After it, there are the QR code or a passkey, and the recovery codes, and the person is logged out everywhere else.
+- **The days count from the moment when the role was added to the rule,** or when the user was created, and not from the next login. Otherwise, somebody who finds the password of an account that nobody uses has these days, too.
+- **Who can turn it on:** only someone who has logged in to this site with a password and a second step. So the step shows here, although a plugin can lead away from the login, and one person gets in even if the emails of the site do not arrive. Everybody else who can change the settings can only make the rule weaker.
+- **In a network,** only the network has a rule. It counts for the roles of someone on any site, because they are logged in on all of them, and for super admins.
+- **Whoever has the rule can not turn it off** for themselves, and adding a passkey turns it on. After a reset, it is part of the next login.
+- **Another way to log in,** such as the account of a company, has rules of its own, so this one is only for passwords. Someone who is logged in when the rule starts stays logged in.
+- **An app that uses the password,** over XML-RPC or REST, works until the deadline. Application passwords work after that.
+- **When nobody gets in anymore:** `wp two-factor require --none`, or `define( 'WP_TWO_FACTOR_REQUIRED', false )`.
+- The setup in the login has to be done in 10 minutes, as every login with a step. Someone who has to install an app first may have to start again.
+
+**Files:** `src/wp-includes/class-wp-two-factor-rule.php`, and the row in `src/wp-admin/includes/login-settings.php`. The steps are registered in `login-methods.php`.
+
+**Tests:** `twoFactorRule.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/two-factor-rule.test.js`.
+
 ### An ability can ask the person
 
 **Intent:** An agent can do a lot on its own, but some things only a person decides, such as publishing or deleting. The ability itself says what that is, so the question is the same for every agent and every app.

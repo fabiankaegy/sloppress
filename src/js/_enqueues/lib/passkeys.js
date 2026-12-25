@@ -24,7 +24,7 @@
 	/**
 	 * Gets what the server asks.
 	 *
-	 * @param {string} purpose What for: `create`, `login`, `step` or `confirm`.
+	 * @param {string} purpose What for: `create`, `setup`, `login`, `step` or `confirm`.
 	 */
 	async function ask( purpose ) {
 		const response = await window.fetch( wpPasskeys.url, {
@@ -154,7 +154,8 @@
 			say( '' );
 			autofill?.abort();
 			try {
-				send( await get( await ( isOld() ? prepare() : question ) ) );
+				const use = 'setup' === purpose ? create : get;
+				send( await use( await ( isOld() ? prepare() : question ) ) );
 			} catch ( error ) {
 				say( getMessage( error ) );
 				offerInField();

@@ -742,6 +742,11 @@ function wp_get_setting_words() {
 			// As in wp_login_setting_row().
 			'is_available' => null !== wp_get_only_login_method() || array_filter( wp_get_login_methods(), static fn( $method ) => ! $method['is_hidden'] ),
 		),
+		'two-factor-required-wrap'      => array(
+			'label'        => __( 'Require two-factor authentication' ),
+			'keywords'     => __( '2FA, MFA, security, authenticator app, roles' ),
+			'is_available' => $is_single,
+		),
 		'users_can_register'            => array(
 			'label'        => __( 'Anyone can register' ),
 			'keywords'     => __( 'registration, sign up, membership, new accounts' ),

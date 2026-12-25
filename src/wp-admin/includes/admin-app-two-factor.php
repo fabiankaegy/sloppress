@@ -49,7 +49,7 @@ function wp_admin_app_register_two_factor_functions() {
 		'confirm'        => 'wp_admin_app_confirm_two_factor',
 		'send-code'      => '_wp_send_identity_code',
 		'add-passkey'    => 'wp_admin_app_add_passkey',
-		'turn-on' => 'wp_admin_app_turn_on_with_passkeys',
+		'turn-on'        => 'wp_admin_app_turn_on_with_passkeys',
 		'rename-passkey' => 'wp_admin_app_rename_passkey',
 		'remove-passkey' => 'wp_admin_app_remove_passkey',
 	);
@@ -115,6 +115,8 @@ function wp_admin_app_get_two_factor_screen() {
 		'hasFactor'   => WP_Two_Factor::is_on( get_current_user_id() ),
 		'hasPasskey'  => (bool) WP_Passkeys::get_usable( get_current_user_id() ),
 		'isOn'        => WP_Two_Factor::is_on( $user->ID ),
+		'isRequired'  => WP_Two_Factor_Rule::is_required( $user ),
+		'deadline'    => $date( WP_Two_Factor_Rule::get_deadline( $user ) ),
 		'since'       => $since ? $date( min( $since ) ) : '',
 		// For someone else, who has lost their device.
 		'canReset'    => ! $is_self && ( WP_Two_Factor::is_on( $user->ID ) || WP_Passkeys::has_any( $user->ID ) ),
@@ -252,7 +254,25 @@ function wp_admin_app_rename_passkey( $key, $name ) {
  */
 function wp_admin_app_remove_passkey( $key ) {
 	$error = _wp_admin_app_check_two_factor_session();
-	return $error ? $error : is_string( $key ) && WP_Two_Factor::remove_passkey( wp_get_current_user(), $key );
+	if ( $error ) {
+		return $error;
+	}
+
+	$user = wp_get_current_user();
+	$keys = WP_Passkeys::get_all( $user->ID );
+	if ( 1 === count( $keys ) && WP_Two_Factor::is_on( $user->ID ) && ! WP_Two_Factor::has_app( $user->ID ) && WP_Two_Factor_Rule::is_required( $user ) ) {
+		return _wp_admin_app_get_two_factor_required_error();
+	}
+	return is_string( $key ) && WP_Two_Factor::remove_passkey( $user, $key );
+}
+
+/**
+ * Returns the error for someone who can not be without two-factor authentication.
+ *
+ * @return WP_Error
+ */
+function _wp_admin_app_get_two_factor_required_error() {
+	return new WP_Error( 'two_factor_required', __( 'This site requires two-factor authentication for your role. Add something else first, or replace it.' ) );
 }
 
 /**
@@ -278,6 +298,9 @@ function wp_admin_app_turn_two_factor_off() {
 	$error = _wp_admin_app_check_two_factor_session();
 	if ( $error ) {
 		return $error;
+	}
+	if ( WP_Two_Factor_Rule::is_required( wp_get_current_user() ) ) {
+		return _wp_admin_app_get_two_factor_required_error();
 	}
 	WP_Two_Factor::turn_off( wp_get_current_user() );
 	return true;
