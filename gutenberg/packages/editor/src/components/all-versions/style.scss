@@ -64,8 +64,7 @@
 }
 
 // Until it is known which versions look the same.
-.editor-all-versions__board:not(.is-ready)
-	> .editor-all-versions__group:not(:first-child) {
+.editor-all-versions__board:not(.is-ready) > section + section {
 	visibility: hidden;
 }
 
@@ -156,9 +155,10 @@
 	width: 260px;
 }
 
-.editor-all-versions__content
+.editor-all-versions__content {
 	.components-combobox-control__suggestions-container {
-	width: 220px;
+		width: 220px;
+	}
 }
 
 .editor-all-versions__bar-end {
@@ -230,9 +230,8 @@
 .is-active > .editor-all-versions__scroller > .editor-all-versions__canvas {
 	position: absolute;
 	top: anchor(top);
-	left: anchor(
-		left
-	); /* stylelint-disable-line logical-css/require-logical-properties -- See above. */
+	/* stylelint-disable-next-line logical-css/require-logical-properties -- See above. */
+	left: anchor(left);
 	width: anchor-size(width);
 	height: anchor-size(height);
 	// The screen is wider than the component, and starts at the left.
@@ -249,9 +248,8 @@
 		flex: none;
 		width: var(--screen);
 		height: var(--height);
-		margin-left: var(
-			--left
-		); /* stylelint-disable-line logical-css/require-logical-properties -- See above. */
+		/* stylelint-disable-next-line logical-css/require-logical-properties -- See above. */
+		margin-left: var(--left);
 		padding: 0;
 		background: none;
 
