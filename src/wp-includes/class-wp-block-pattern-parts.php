@@ -53,6 +53,105 @@ final class WP_Block_Pattern_Parts {
 	}
 
 	/**
+	 * Describes what an instance can change, for someone who creates one.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $ref The `ref` of the instance.
+	 * @return array {
+	 *     An empty array if there is no such pattern.
+	 *
+	 *     @type array $parts   The parts of `get()`. A slot has what it `accepts`, if that is limited.
+	 *     @type array $example An instance with everything that it can change, in the format of `WP_Block_Markup::create()`.
+	 *                          Its values are the ones of the pattern.
+	 * }
+	 */
+	public static function describe( $ref ): array {
+		$parts = self::get( $ref );
+		if ( ! $parts ) {
+			return array();
+		}
+
+		$editor     = new WP_Block_Markup_Editor( self::get_pattern( $ref )->post_content, 'wp_block' );
+		$blocks     = $editor->read( $editor->get_refs() );
+		$attributes = array( 'ref' => is_numeric( $ref ) ? (int) $ref : $ref );
+		foreach ( $parts['content'] as $name => $content ) {
+			$block  = self::find_block( $blocks, $name );
+			$values = array_intersect_key( $block['attributes'] ?? array(), array_flip( $content['attributes'] ) );
+			// An empty list of values would not be an object in JSON.
+			$attributes['content'][ $name ] = $values ? $values : array_fill_keys( array_slice( $content['attributes'], 0, 1 ), '' );
+		}
+		foreach ( $parts['options'] as $name => $option ) {
+			if ( isset( $option['choices'] ) ) {
+				$attributes['options'][ $name ] = $option['default'];
+				// Values such as 0 and 1 would make it a list in JSON.
+				$parts['options'][ $name ]['choices'] = (object) $option['choices'];
+			}
+		}
+		$slots = array();
+		foreach ( $parts['slots'] as $name => $slot ) {
+			$accepts                 = self::get_alternatives( $slot, '', array() );
+			$parts['slots'][ $name ] = array_intersect_key( $slot, array_flip( array( 'type', 'min', 'max', 'optional' ) ) ) + ( null === $accepts ? array() : array( 'accepts' => $accepts ) );
+			$container               = self::find_block( $blocks, $slot['block']['attrs']['metadata']['name'] ?? '', $slot );
+			$slots[]                 = array(
+				'name'        => 'core/slot',
+				'attributes'  => array( 'name' => $name ),
+				'innerBlocks' => self::simplify( $container['innerBlocks'] ?? array() ),
+			);
+		}
+		return array(
+			'parts'   => array_filter( $parts ),
+			'example' => array(
+				'name'       => 'core/block',
+				'attributes' => $attributes,
+			) + ( $slots ? array( 'innerBlocks' => $slots ) : array() ),
+		);
+	}
+
+	/**
+	 * Finds a block by its name in the pattern.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[]    $blocks Blocks from `WP_Block_Markup::read()`.
+	 * @param string     $name   Name in the `metadata`.
+	 * @param array|null $slot   Optional. The slot that the block must be. Default null.
+	 * @return array|null Block.
+	 */
+	private static function find_block( array $blocks, string $name, ?array $slot = null ): ?array {
+		foreach ( $blocks as $block ) {
+			$metadata = $block['attributes']['metadata'] ?? array();
+			$is_block = $slot ? ( _wp_get_pattern_slot( array( 'attrs' => array( 'metadata' => $metadata ) ) )['name'] ?? null ) === $slot['name'] : ( $metadata['name'] ?? null ) === $name;
+			$found    = $is_block ? $block : self::find_block( $block['innerBlocks'] ?? array(), $name, $slot );
+			if ( $found ) {
+				return $found;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Keeps only what is needed to create blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[] $blocks Blocks from `WP_Block_Markup::read()`.
+	 * @return array[] Blocks for `WP_Block_Markup::create()`.
+	 */
+	private static function simplify( array $blocks ): array {
+		return array_map(
+			static function ( array $block ): array {
+				$block = array_intersect_key( $block, array_flip( array( 'name', 'attributes', 'innerBlocks' ) ) );
+				if ( isset( $block['innerBlocks'] ) ) {
+					$block['innerBlocks'] = self::simplify( $block['innerBlocks'] );
+				}
+				return $block;
+			},
+			$blocks
+		);
+	}
+
+	/**
 	 * Checks if a slot accepts a block.
 	 *
 	 * @since 7.3.0
@@ -97,6 +196,18 @@ final class WP_Block_Pattern_Parts {
 	}
 
 	/**
+	 * Returns a synced pattern.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $ref The `ref` of an instance.
+	 * @return WP_Post|null Pattern, without an ID if it is from a file. Null if there is none that visitors can see.
+	 */
+	public static function get_pattern( $ref ): ?WP_Post {
+		return is_string( $ref ) && ! is_numeric( $ref ) ? wp_get_synced_pattern( $ref ) : WP_Block_Pattern_Content::get_user_pattern( $ref );
+	}
+
+	/**
 	 * Returns the blocks of a synced pattern.
 	 *
 	 * @since 7.3.0
@@ -105,7 +216,7 @@ final class WP_Block_Pattern_Parts {
 	 * @return array[]|null Parsed blocks, or null if there is no such pattern that visitors can see.
 	 */
 	private static function get_blocks( $ref ): ?array {
-		$pattern = is_string( $ref ) && ! is_numeric( $ref ) ? wp_get_synced_pattern( $ref ) : WP_Block_Pattern_Content::get_user_pattern( $ref );
+		$pattern = self::get_pattern( $ref );
 		return $pattern ? parse_blocks( $pattern->post_content ) : null;
 	}
 

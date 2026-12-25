@@ -142,7 +142,7 @@ final class WP_Abilities_Block_Catalog {
 			'core/patterns-query',
 			array(
 				'label'            => __( 'Query Patterns' ),
-				'description'      => __( 'Lists the block patterns of this site. These are ready-made sections that fit its design, so prefer them over building the same from single blocks. Ask for some with `where.names` to get their content.' ),
+				'description'      => __( 'Lists the block patterns of this site. These are ready-made sections that fit its design, so prefer them over building the same from single blocks. Ask for some with `where.names` to get their content. For synced patterns, this also returns what you can change in them, and an `example` block that you can edit and insert: replace its sample texts, and leave out what should stay like in the pattern.' ),
 				'input_schema'     => $this->get_query_input_schema(
 					__( 'Only these patterns, with their content.' ),
 					__( 'Words that are all in the name, title, description, keywords, or categories.' )
@@ -164,11 +164,19 @@ final class WP_Abilities_Block_Catalog {
 							'type'        => 'string',
 							'description' => __( 'The block markup to insert.' ),
 						),
+						'parts'          => array(
+							'type'        => 'object',
+							'description' => __( 'What an instance of the synced pattern can change: `content` by the name of the block, `options` with their `choices`, and `slots`, which take blocks.' ),
+						),
+						'example'        => array(
+							'type'        => 'object',
+							'description' => __( 'An instance of the synced pattern with everything that it can change, and with the values of the pattern.' ),
+						),
 					),
 					array( 'name', 'title', 'description', 'categories', 'synced' )
 				),
 				'execute_callback' => function ( $input = array() ): array {
-					return $this->query( rest_sanitize_object( $input ), array_merge( $this->get_registered_patterns(), $this->get_user_patterns() ), static fn( string $name ) => array( 'content' => WP_Block_Pattern_Content::get( $name ) ) );
+					return $this->query( rest_sanitize_object( $input ), array_merge( $this->get_registered_patterns(), $this->get_user_patterns() ), array( $this, 'get_pattern_details' ) );
 				},
 			)
 		);
@@ -586,6 +594,22 @@ final class WP_Abilities_Block_Catalog {
 			);
 		}
 		return $patterns;
+	}
+
+	/**
+	 * Returns what is needed to use a pattern.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Name of the pattern.
+	 * @return array<string, mixed> More properties for the pattern.
+	 */
+	private function get_pattern_details( string $name ): array {
+		$content = (string) WP_Block_Pattern_Content::get( $name );
+		$block   = parse_blocks( $content )[0] ?? array();
+		// Only a synced pattern is a reference to itself.
+		$ref = 'core/block' === ( $block['blockName'] ?? '' ) ? $block['attrs']['ref'] ?? null : null;
+		return array( 'content' => $content ) + ( in_array( $name, array( $ref, WP_Block_Pattern_Content::USER_PATTERN_PREFIX . $ref ), true ) ? WP_Block_Pattern_Parts::describe( $ref ) : array() );
 	}
 
 	/**
