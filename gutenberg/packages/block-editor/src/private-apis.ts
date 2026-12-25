@@ -17,6 +17,7 @@ import InspectorControlsLastItem from './components/inspector-controls/last-item
 import { PrivateBlockInspectorEditOriginal } from './components/block-inspector/edit-original-slot-fill';
 import { useHasBlockToolbar } from './components/block-toolbar/use-has-block-toolbar';
 import { showPlaceholderKey as blockToolbarShowPlaceholderKey } from './components/block-toolbar';
+import { useSpacePreview } from './hooks/block-space';
 import { cleanEmptyObject, usePrivateStyleOverride } from './hooks/utils';
 import { isDefaultBlockStyleState } from './hooks/block-style-state';
 import BlockQuickNavigation from './components/block-quick-navigation';
@@ -162,6 +163,7 @@ lock( privateApis, {
 	usesContextKey,
 	selectObjectContentKey,
 	useFlashEditableBlocks,
+	useSpacePreview,
 	HTMLElementControl,
 	useZoomOut,
 	globalStylesDataKey,

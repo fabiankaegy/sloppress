@@ -22,6 +22,10 @@ export interface MediaTextAttributes extends Record< string, unknown > {
 	mediaWidth: number;
 	mediaSizeSlug?: string;
 	isStackedOnMobile: boolean;
+	/**
+	 * Size of the theme at which the parts are below each other, such as `@tablet`.
+	 */
+	stackAt?: string;
 	verticalAlignment?:
 		'top' | 'center' | 'bottom' | 'stretch' | 'space-between';
 	className?: string;

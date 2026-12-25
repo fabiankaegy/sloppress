@@ -328,6 +328,20 @@ The same card is a row with a large image in the content, and a small stack in t
 
 **Tests:** `tests/phpunit/tests/theme/viewportSizes.php`, `tests/e2e/specs/block-space.test.js`, `global-styles-engine/src/test/viewport-sizes.test.ts` and `block-editor/src/store/test/designed-state.ts`.
 
+### Where columns stack
+
+Columns and Media & Text have a fixed width at which their parts go below each other, 781 and 600 pixels. Themes with other sizes had to fight that with `!important`. Now it is any size of the theme.
+
+- **"Stack at"** in the block is a screen size, or the space of the block, and counts for all smaller ones too: `"stackAt": "@tablet"`. "Stack on mobile" still turns all of it off.
+- **For all blocks of a theme:** `settings.layout.stackAt` in `theme.json`, or for one type in `settings.blocks`. A block can have another one.
+- **Without a size,** the blocks and their CSS are the same as in upstream. With one, the block gets the class that turns off the fixed width, and a rule for the size.
+- **A column has another width at a size.** It is in `layout.flexSize`, where every block in a flexible layout has it. It wins over the inline style and over stacking, so four columns can be two by two on a tablet. Columns in percent leave room for the gap, and grow until they fill the line.
+- Justification and the width of the content already differ at a size.
+
+**Files:** `src/wp-includes/block-supports/stack-at.php`, `stackAt` in `class-wp-theme-json.php` and in the `block.json` of both blocks, `gutenberg/packages/block-library/src/utils/stack-at.tsx`, and small changes in the `edit.tsx` of `columns`, `column` and `media-text`.
+
+**Tests:** `tests/phpunit/tests/block-supports/stackAt.php`, `tests/e2e/specs/stack-at.test.js`, and `getQueryUpTo` in `global-styles-engine/src/test/viewport-sizes.test.ts`.
+
 ### Give a change of the look to matching blocks
 
 **Intent:** Someone changes how a button in a card looks, and the same buttons in the other cards can get that change with one key. It never asks, and who does not want it can go on as if it was not there. The idea was inspired by Mike McAlister's work on the block editor.

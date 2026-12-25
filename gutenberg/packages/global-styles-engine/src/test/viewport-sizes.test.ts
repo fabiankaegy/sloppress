@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	getContainerSizes,
+	getQueryUpTo,
 	getResponsiveMediaQueries,
 	getViewportSizes,
 } from '../utils/viewport-sizes';
@@ -102,5 +103,26 @@ describe( 'getContainerSizes', () => {
 			'@narrow': '@container wp-space (width <= 480px)',
 			'@roomy': '@container wp-space (width >= 900px)',
 		} );
+	} );
+} );
+
+describe( 'getQueryUpTo', () => {
+	it( 'has the size and all smaller ones', () => {
+		const settings = {
+			tablet: '1024px',
+			wide: { min: '1600px' },
+			narrow: { max: '30rem', container: true },
+		};
+		expect( getQueryUpTo( settings, '@tablet' ) ).toBe(
+			'@media (width <= 1024px)'
+		);
+		expect( getQueryUpTo( {}, '@mobile' ) ).toBe(
+			'@media (width <= 480px)'
+		);
+		expect( getQueryUpTo( settings, '@narrow' ) ).toBe(
+			'@container wp-space (width <= 30rem)'
+		);
+		expect( getQueryUpTo( settings, '@wide' ) ).toBeUndefined();
+		expect( getQueryUpTo( settings, '@gone' ) ).toBeUndefined();
 	} );
 } );
