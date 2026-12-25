@@ -161,7 +161,7 @@ export function isDecorativeMedia( state: State, clientId: string ) {
  * @param clientId Client ID of the container.
  * @return The type of the layout, or undefined if the blocks just follow each other.
  */
-function getArrangement( state: State, clientId: string ) {
+export function getArrangement( state: State, clientId: string ) {
 	const layout = state.blocks.attributes.get( clientId )?.layout as
 		{ type?: string } | undefined;
 	const type =
@@ -231,7 +231,12 @@ function hasSameLayout( state: State, a: string, b: string ): boolean {
  * @param isArranged Whether they are in a row, a stack, or a grid.
  * @return Whether the containers are similar.
  */
-function isSimilar( state: State, a: string, b: string, isArranged: boolean ) {
+export function isSimilar(
+	state: State,
+	a: string,
+	b: string,
+	isArranged: boolean
+) {
 	if ( ! isArranged ) {
 		return (
 			hasSameLayout( state, a, b ) &&

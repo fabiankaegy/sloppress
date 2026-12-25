@@ -18,6 +18,7 @@ import BlockHTMLConvertButton from './block-html-convert-button';
 import __unstableBlockSettingsMenuFirstItem from './block-settings-menu-first-item';
 import BlockSettingsMenuControls from '../block-settings-menu-controls';
 import BlockParentSelectorMenuItem from './block-parent-selector-menu-item';
+import QuickStylesMenuItem from '../quick-styles/menu-item';
 import { store as blockEditorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
 import { useNotifyCopy } from '../../utils/use-notify-copy';
@@ -377,6 +378,15 @@ export function BlockSettingsDropdown( {
 								</MenuGroup>
 								{ canCopyStyles && ! isContentOnly && (
 									<MenuGroup>
+										{ canEdit && count === 1 && (
+											<QuickStylesMenuItem
+												clientId={ firstBlockClientId }
+												anchor={
+													props.popoverProps?.anchor
+												}
+												onClose={ onClose }
+											/>
+										) }
 										<CopyMenuItem
 											clientIds={ clientIds }
 											onCopy={ onCopy }

@@ -31,6 +31,7 @@ function BlockStyles( {
 	clientId,
 	onSwitch = noop,
 	onHoverClassName = noop,
+	isCompact = false,
 }: BlockStylesProps ) {
 	const canEdit = useSelect(
 		( select ) => select( blockEditorStore ).canEditBlock( clientId ),
@@ -66,7 +67,7 @@ function BlockStyles( {
 	}, [ stylesToRender ] );
 
 	const previewBlocks = useMemo( () => {
-		if ( ! hoveredStyle || ! genericPreviewBlock ) {
+		if ( isCompact || ! hoveredStyle || ! genericPreviewBlock ) {
 			return null;
 		}
 		const previewClassName = replaceActiveStyle(
@@ -83,7 +84,13 @@ function BlockStyles( {
 				},
 			},
 		];
-	}, [ hoveredStyle, genericPreviewBlock, className, activeStyle ] );
+	}, [
+		isCompact,
+		hoveredStyle,
+		genericPreviewBlock,
+		className,
+		activeStyle,
+	] );
 
 	if ( ! canEdit || ! stylesToRender || stylesToRender.length === 0 ) {
 		return null;
@@ -170,7 +177,10 @@ function BlockStyles( {
 								className="block-editor-block-styles__row"
 							>
 								{ row.map( ( style ) => (
-									<Tooltip.Root key={ style.name }>
+									<Tooltip.Root
+										key={ style.name }
+										disabled={ isCompact }
+									>
 										<Composite.Item
 											id={ getCompositeItemId(
 												instanceId,

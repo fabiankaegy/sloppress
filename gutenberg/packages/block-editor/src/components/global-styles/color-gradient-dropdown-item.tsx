@@ -6,12 +6,13 @@ import {
 	Button as WCButton,
 	__experimentalToolsPanelItem as ToolsPanelItem,
 } from '@wordpress/components';
-import { useRef } from '@wordpress/element';
+import { useContext, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { reset as resetIcon, caution as cautionIcon } from '@wordpress/icons';
 import { Stack, Tabs } from '@wordpress/ui';
 import type { ReactNode } from 'react';
 import ColorGradientControl from '../colors-gradients/control';
+import { InlineColors, InlineColorsContext } from './inline-colors';
 import { useToolsPanelItemPopoverProps } from './utils';
 import type { ColorGradientOptions } from '../colors-gradients/types';
 import type {
@@ -209,6 +210,19 @@ export default function ColorGradientDropdownItem( {
 	const popoverProps = useToolsPanelItemPopoverProps();
 	const colorGradientDropdownButtonRef =
 		useRef< HTMLButtonElement >( undefined );
+	const isInline = !! useContext( InlineColorsContext );
+	if ( isInline ) {
+		const { key, ...tab } =
+			tabs.find( ( { isGradient } ) => ! isGradient ) ??
+			( {} as ColorGradientTabConfig );
+		return key ? (
+			<InlineColors
+				{ ...tab }
+				name={ key }
+				colors={ colorGradientControlSettings.colors }
+			/>
+		) : null;
+	}
 	return (
 		<ToolsPanelItem
 			className={ clsx( 'block-editor-color-gradient-item', className ) }

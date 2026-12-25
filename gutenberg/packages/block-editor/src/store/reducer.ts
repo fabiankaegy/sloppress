@@ -1869,6 +1869,37 @@ export function viewportModalClientIds(
 }
 
 /**
+ * Reducer returning the block whose most used styles are open next to it, and
+ * where on the screen they were opened.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ *
+ * @return The block and the point, or null.
+ */
+export function quickStyles(
+	state: State[ 'quickStyles' ] = null,
+	action: Action
+) {
+	return action.type === 'SET_QUICK_STYLES' ? action.quickStyles : state;
+}
+
+/**
+ * Reducer returning attributes that blocks only show, without having them.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ *
+ * @return The attributes by client ID, or null.
+ */
+export function attributesPreview(
+	state: State[ 'attributesPreview' ] = null,
+	action: Action
+) {
+	return action.type === 'SET_ATTRIBUTES_PREVIEW' ? action.attributes : state;
+}
+
+/**
  * Reducer returning the data needed to display a prompt when certain blocks
  * are removed, or `false` if no such prompt is requested.
  *
@@ -2828,6 +2859,8 @@ const combinedReducers = combineReducers( {
 	editedContentOnlySection,
 	blockVisibility,
 	viewportModalClientIds,
+	quickStyles,
+	attributesPreview,
 	styleOverrides,
 	removalPromptData,
 	blockRemovalRules,

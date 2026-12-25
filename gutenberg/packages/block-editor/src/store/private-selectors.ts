@@ -72,6 +72,7 @@ export {
 	isOpenLayoutBlock,
 	isWithinOpenPattern,
 } from './content-areas';
+export { getMatchingBlocks } from './matching-blocks';
 
 /**
  * Checks whether the current multi-selection is stored as a list of block client IDs
@@ -1586,3 +1587,34 @@ export function isSelectedBlockStyleStateShownOnCanvas(
 export function getBlockTree( state: State ) {
 	return state.blocks.tree;
 }
+
+/**
+ * Returns the block whose most used styles are open next to it.
+ *
+ * @param state Global application state.
+ *
+ * @return The block, and the point where they were opened, or null.
+ */
+export function getQuickStyles( state: State ) {
+	return state.quickStyles;
+}
+
+/**
+ * Returns the attributes of a block with those that it only shows.
+ *
+ * @param state    Global application state.
+ * @param clientId The block client ID.
+ *
+ * @return The attributes to render.
+ */
+export const getShownBlockAttributes = createSelector(
+	( state: State, clientId: string ) => {
+		const attributes = getBlockAttributes( state, clientId );
+		const preview = state.attributesPreview?.[ clientId ];
+		return preview ? { ...attributes, ...preview } : attributes;
+	},
+	( state: State, clientId: string ) => [
+		getBlockAttributes( state, clientId ),
+		state.attributesPreview?.[ clientId ],
+	]
+);

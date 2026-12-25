@@ -759,3 +759,44 @@ export function setResponsiveEditing( enabled: boolean ) {
 		enabled,
 	};
 }
+
+/**
+ * Opens the most used styles of a block next to it.
+ *
+ * @param clientId The block client ID.
+ * @param point    Where to open them, in pixels of the window. Default is at
+ *                 the block.
+ *
+ * @param point.x
+ * @param point.y
+ * @return Action object.
+ */
+export function openQuickStyles(
+	clientId: string,
+	point?: { x: number; y: number }
+) {
+	return { type: 'SET_QUICK_STYLES', quickStyles: { clientId, point } };
+}
+
+/**
+ * Closes the most used styles.
+ *
+ * @return Action object.
+ */
+export function closeQuickStyles() {
+	return { type: 'SET_QUICK_STYLES', quickStyles: null };
+}
+
+/**
+ * Shows blocks with other attributes, without changing them.
+ *
+ * @param attributes The attributes by client ID, or null to show the blocks as
+ *                   they are.
+ *
+ * @return Action object.
+ */
+export function setAttributesPreview(
+	attributes: Record< string, Record< string, unknown > > | null
+) {
+	return { type: 'SET_ATTRIBUTES_PREVIEW', attributes };
+}
