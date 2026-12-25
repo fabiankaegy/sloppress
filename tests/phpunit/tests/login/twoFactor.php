@@ -209,6 +209,101 @@ class Tests_Login_TwoFactor extends WP_UnitTestCase {
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
 	}
 
+	/**
+	 * Gives the current user a session that has had no second factor for some time.
+	 *
+	 * @param array $values What the session has.
+	 */
+	private function log_in( array $values = array() ): void {
+		wp_set_current_user( self::$user->ID );
+		WP_Pending_Login::set_method( self::$user->ID, 'test', true );
+		$sessions = WP_Session_Tokens::get_instance( self::$user->ID );
+		$token    = $sessions->create( time() + 1000 );
+		$sessions->update( $token, $values + $sessions->get( $token ) );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( self::$user->ID, time() + 1000, 'logged_in', $token );
+	}
+
+	private function create_application_password( array $values = array() ): WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users/me/application-passwords' );
+		$request->set_body_params( $values + array( 'name' => 'App ' . wp_generate_uuid4() ) );
+		return rest_do_request( $request );
+	}
+
+	public function test_an_application_password_needs_a_code() {
+		add_filter( 'wp_is_application_passwords_available', '__return_true' );
+		$this->log_in();
+		$this->assertSame( 201, $this->create_application_password()->get_status(), 'Without a second factor.' );
+
+		list( , $codes ) = $this->turn_on();
+		$response        = $this->create_application_password();
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 'two_factor_needed', $response->get_data()['code'] );
+		$this->assertSame( 'two_factor_wrong_code', $this->create_application_password( array( 'two_factor_code' => 'abcdef' ) )->get_data()['code'] );
+		$this->assertSame( 'two_factor_needed', $this->create_application_password( array( 'two_factor_code' => array( $codes[0] ) ) )->get_data()['code'] );
+		$this->assertSame( 201, $this->create_application_password( array( 'two_factor_code' => $codes[0] ) )->get_status() );
+		$this->assertSame( 201, $this->create_application_password()->get_status(), 'For ten minutes.' );
+
+		// With an application password, there is no session.
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		$this->assertSame( 403, $this->create_application_password()->get_status() );
+		$this->assertSame( 201, $this->create_application_password( array( 'two_factor_code' => $codes[1] ) )->get_status() );
+		$this->assertSame( 403, $this->create_application_password()->get_status() );
+		$this->assertCount( 4, WP_Application_Passwords::get_user_application_passwords( self::$user->ID ) );
+	}
+
+	public function test_a_code_by_email_confirms_only_when_there_is_nothing_else() {
+		$this->turn_on();
+		$this->log_in( array( 'login_steps' => array( 'core/email-code' => time() ) ) );
+		$this->assertFalse( WP_Two_Factor::is_confirmed( self::$user->ID ) );
+		add_filter( 'salt', static fn( $salt ) => $salt . 'new' );
+		$this->log_in( array( 'login_steps' => array( 'core/email-code' => time() ) ) );
+		$this->assertFalse( WP_Two_Factor::is_confirmed( self::$user->ID ), 'There are recovery codes.' );
+		delete_user_meta( self::$user->ID, WP_Two_Factor::RECOVERY_KEY );
+		$this->assertTrue( WP_Two_Factor::is_confirmed( self::$user->ID ) );
+		$this->log_in( array( 'login_steps' => array( 'core/email-code' => time() - 10 * MINUTE_IN_SECONDS - 1 ) ) );
+		$this->assertFalse( WP_Two_Factor::is_confirmed( self::$user->ID ) );
+		add_filter( 'wp_is_application_passwords_available', '__return_true' );
+		$this->assertSame( 'two_factor_no_code', $this->create_application_password()->get_data()['code'] );
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+	}
+
+	/**
+	 * @dataProvider data_pages_for_apps
+	 */
+	public function test_the_pages_for_apps_ask_for_a_code( callable $open ) {
+		$this->turn_on();
+		$this->log_in();
+		$stop = static function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $stop );
+		$_REQUEST = array(
+			'app_name'    => 'A & B',
+			'success_url' => 'https://app.example/?a=1&b=2',
+		);
+		try {
+			$open();
+			$this->fail( 'It did not ask.' );
+		} catch ( RuntimeException $error ) {
+			wp_parse_str( wp_parse_url( $error->getMessage(), PHP_URL_QUERY ), $query );
+			$this->assertSame( 'confirm_two_factor', $query['action'] );
+			wp_parse_str( wp_parse_url( $query['redirect_to'], PHP_URL_QUERY ), $query );
+			$this->assertSame( 'https://app.example/?a=1&b=2', $query['success_url'] );
+		}
+
+		WP_Two_Factor::confirm_session( self::$user );
+		$open();
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+	}
+
+	public static function data_pages_for_apps(): array {
+		return array(
+			// phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- It has the name of the file.
+			'a password'   => array( static fn() => do_action( 'load-authorize-application.php' ) ),
+			'a connection' => array( static fn() => do_action( 'wp_before_oauth_consent', wp_get_current_user(), add_query_arg( 'success_url', rawurlencode( 'https://app.example/?a=1&b=2' ), site_url( 'wp-login.php?action=authorize_app' ) ) ) ),
+		);
+	}
+
 	public function test_few_codes_are_a_notification() {
 		wp_set_current_user( self::$user->ID );
 		$get             = static fn() => array_column( wp_get_notifications( array( 'kinds' => array( 'core/two-factor' ) ) ), 'title', 'id' );

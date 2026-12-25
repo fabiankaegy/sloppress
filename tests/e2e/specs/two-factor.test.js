@@ -83,6 +83,36 @@ test.describe( 'Two-factor authentication', () => {
 		return { secret, codes };
 	}
 
+	/** Adds addresses that change the session, as if some time had passed. */
+	const addSessionPlugin = ( muPlugin ) =>
+		muPlugin.write(
+			'two-factor-session.php',
+			`<?php
+			add_filter( 'pre_option_connected_apps_enabled', static fn() => 1 );
+			add_action( 'admin_init', static function () {
+				if ( isset( $_GET['e2e_forget_second_factor'] ) ) {
+					$sessions = WP_Session_Tokens::get_instance( get_current_user_id() );
+					$session  = $sessions->get( wp_get_session_token() );
+					unset( $session['two_factor'], $session['login_steps'] );
+					$sessions->update( wp_get_session_token(), $session );
+				}
+				// As after new salts, without recovery codes.
+				if ( isset( $_GET['e2e_break_app'] ) ) {
+					update_user_meta( get_current_user_id(), WP_Two_Factor::APP_KEY, array( 'secret' => 'x' ) );
+					delete_user_meta( get_current_user_id(), WP_Two_Factor::RECOVERY_KEY );
+				}
+			} );
+			add_filter( 'pre_wp_mail', static function ( $sent, $mail ) {
+				update_option( 'e2e_2fa_mail_' . md5( $mail['to'] ), $mail['message'] );
+				return true;
+			}, 10, 2 );
+			add_action( 'init', static function () {
+				if ( isset( $_GET['e2e_2fa_mail'] ) ) {
+					wp_send_json( get_option( 'e2e_2fa_mail_' . md5( $_GET['e2e_2fa_mail'] ) ) );
+				}
+			} );`
+		);
+
 	test( 'someone sets it up, and logs in with it', async ( {
 		loggedOutPage: page,
 		userFactory,
@@ -108,7 +138,9 @@ test.describe( 'Two-factor authentication', () => {
 		await page.context().clearCookies();
 		await signIn( page, username, password );
 		await expect( page ).toHaveTitle( /Enter your code/ );
-		await page.getByLabel( 'Authentication code' ).fill( getCode( secret ) );
+		await page
+			.getByLabel( 'Authentication code' )
+			.fill( getCode( secret ) );
 		await page.getByRole( 'button', { name: 'Verify' } ).click();
 		await expect( page ).toHaveURL( /wp-admin/ );
 
@@ -136,18 +168,7 @@ test.describe( 'Two-factor authentication', () => {
 		userFactory,
 		muPlugin,
 	} ) => {
-		await muPlugin.write(
-			'two-factor-session.php',
-			`<?php
-			add_action( 'admin_init', static function () {
-				if ( isset( $_GET['e2e_forget_second_factor'] ) ) {
-					$sessions = WP_Session_Tokens::get_instance( get_current_user_id() );
-					$session  = $sessions->get( wp_get_session_token() );
-					unset( $session['two_factor'], $session['login_steps'] );
-					$sessions->update( wp_get_session_token(), $session );
-				}
-			} );`
-		);
+		await addSessionPlugin( muPlugin );
 		const { username, password } = await userFactory.create( {
 			roles: [ 'subscriber' ],
 		} );
@@ -177,9 +198,7 @@ test.describe( 'Two-factor authentication', () => {
 		await dialog.getByLabel( 'Authentication code' ).fill( 'wrong-code' );
 		await dialog.getByRole( 'button', { name: 'Continue' } ).click();
 		await expect( dialog.getByText( 'not correct' ) ).toBeVisible();
-		await dialog
-			.getByLabel( 'Authentication code' )
-			.fill( newCodes[ 0 ] );
+		await dialog.getByLabel( 'Authentication code' ).fill( newCodes[ 0 ] );
 		await dialog.getByRole( 'button', { name: 'Continue' } ).click();
 		await page
 			.getByRole( 'dialog' )
@@ -189,6 +208,103 @@ test.describe( 'Two-factor authentication', () => {
 			page.getByRole( 'heading', {
 				name: 'Two-factor authentication is off',
 			} )
+		).toBeVisible();
+	} );
+
+	test( 'another program only gets access after a code', async ( {
+		loggedOutPage: page,
+		userFactory,
+		muPlugin,
+	} ) => {
+		await addSessionPlugin( muPlugin );
+		const { username, password } = await userFactory.create( {
+			roles: [ 'editor' ],
+		} );
+		await signIn( page, username, password );
+		await expect( page ).toHaveURL( /wp-admin/ );
+		const { codes } = await turnOn( page );
+		await page.goto( '/wp-admin/?e2e_forget_second_factor=1' );
+
+		// In the profile.
+		await page.goto( '/wp-admin/profile.php' );
+		const section = page.locator( '#application-passwords-section' );
+		await section.getByRole( 'textbox' ).fill( 'My app' );
+		await section.getByRole( 'textbox' ).press( 'Enter' );
+		const code = section.getByLabel( 'Authentication code' );
+		await expect( code ).toBeFocused();
+		await code.fill( 'wrong-code' );
+		await code.press( 'Enter' );
+		await expect( section.getByText( 'not correct' ) ).toBeVisible();
+		await code.fill( codes[ 0 ] );
+		await code.press( 'Enter' );
+		await expect(
+			section.getByText( 'Your new password for My app is' )
+		).toBeVisible();
+		await expect( code ).toHaveCount( 0 );
+
+		// On the page that an app opens.
+		const address =
+			'/wp-admin/authorize-application.php?app_name=Phone%20%26%20co';
+		await page.goto( '/wp-admin/?e2e_forget_second_factor=1' );
+		await page.goto( address );
+		await expect( page ).toHaveTitle( /Confirm that it is you/ );
+		await page.getByRole( 'link', { name: 'Use a recovery code' } ).click();
+		await page.getByLabel( 'Recovery code' ).fill( codes[ 0 ] );
+		await page.getByRole( 'button', { name: 'Continue' } ).click();
+		await expect( page.locator( '#login_error' ) ).toBeVisible();
+		await page.getByLabel( 'Recovery code' ).fill( codes[ 1 ] );
+		await page.getByRole( 'button', { name: 'Continue' } ).click();
+		await expect( page ).toHaveURL( /authorize-application\.php/ );
+		await expect(
+			page.getByLabel( 'New application password name' )
+		).toHaveValue( 'Phone & co' );
+
+		// And on the one that connects an app.
+		await page.goto( '/wp-admin/?e2e_forget_second_factor=1' );
+		await page.goto( '/wp-login.php?action=authorize_app&client_id=x' );
+		await expect( page ).toHaveTitle( /Confirm that it is you/ );
+	} );
+
+	test( 'someone whose app is broken can set it up again', async ( {
+		loggedOutPage: page,
+		userFactory,
+		muPlugin,
+	} ) => {
+		await addSessionPlugin( muPlugin );
+		const { user, username, password } = await userFactory.create( {
+			roles: [ 'editor' ],
+		} );
+		await signIn( page, username, password );
+		await expect( page ).toHaveURL( /wp-admin/ );
+		await turnOn( page );
+		await page.goto( '/wp-admin/?e2e_forget_second_factor=1' );
+		await page.goto( '/wp-admin/?e2e_break_app=1' );
+		await page.goto( '/wp-admin/profile.php?page=two-factor' );
+		await page.getByRole( 'button', { name: 'Replace' } ).click();
+		const dialog = page.getByRole( 'dialog', { name: 'Confirm' } );
+		await expect( dialog.getByText( 'code by email' ) ).toBeVisible();
+		await dialog.getByRole( 'link', { name: 'Log out' } ).click();
+
+		await expect( page.locator( '#user_login' ) ).toBeVisible();
+		await page.locator( '#user_login' ).fill( username );
+		await page.locator( '#user_pass' ).fill( password );
+		await page.locator( '#wp-submit' ).click();
+		await expect(
+			page.getByText( 'Enter the code that was sent' )
+		).toBeVisible();
+		const mail = await (
+			await page.request.get(
+				`/?e2e_2fa_mail=${ encodeURIComponent( user.email ) }`
+			)
+		).json();
+		await page
+			.getByLabel( 'Code' )
+			.fill( mail.match( /\b\d{6}\b|\b\d{3} \d{3}\b/ )[ 0 ] );
+		await page.locator( '#wp-submit' ).click();
+		await expect( page ).toHaveURL( /page=two-factor/ );
+		await page.getByRole( 'button', { name: 'Replace' } ).click();
+		await expect(
+			page.getByRole( 'img', { name: 'QR code' } )
 		).toBeVisible();
 	} );
 

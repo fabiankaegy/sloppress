@@ -221,7 +221,7 @@ class WP_REST_Application_Passwords_Controller extends WP_REST_Controller {
 			);
 		}
 
-		return true;
+		return _wp_check_two_factor_for_application_password( $request );
 	}
 
 	/**

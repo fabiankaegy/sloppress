@@ -405,8 +405,20 @@ final class WP_Two_Factor {
 			return true;
 		}
 		$session = WP_Session_Tokens::get_instance( $user_id )->get( wp_get_session_token() );
-		$time    = max( (int) ( $session['two_factor'] ?? 0 ), (int) ( $session['login_steps']['core/two-factor'] ?? 0 ) );
+		$steps   = $session['login_steps'] ?? array();
+		$time    = max( (int) ( $session['two_factor'] ?? 0 ), (int) ( $steps['core/two-factor'] ?? 0 ) );
+		if ( ! self::get_ways( get_userdata( $user_id ) ) ) {
+			// They have nothing else than the code by email. Without this, they could not set the app up again.
+			$time = max( $time, (int) ( $steps['core/email-code'] ?? 0 ) );
+		}
 		return $time > time() - self::CONFIRMED_FOR;
+	}
+
+	/**
+	 * Returns what someone can do who has no code to confirm a session with, see get_ways().
+	 */
+	public static function get_text_without_ways(): string {
+		return __( 'Your app does not work anymore, and you have no recovery codes. Log out and log in again, with a code by email. Then you have 10 minutes.' );
 	}
 
 	/**

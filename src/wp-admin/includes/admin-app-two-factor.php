@@ -100,6 +100,11 @@ function wp_admin_app_get_two_factor_screen() {
 		'userName'    => $user->display_name,
 		'isSelf'      => $is_self,
 		'isConfirmed' => $is_self && WP_Two_Factor::is_confirmed( $user->ID ),
+		// What to do when there is no code to confirm it with.
+		'noCode'      => $is_self && $state['app'] && ! WP_Two_Factor::get_ways( $user ) ? array(
+			'text' => WP_Two_Factor::get_text_without_ways(),
+			'url'  => html_entity_decode( wp_logout_url( wp_login_url( self_admin_url( 'profile.php?page=two-factor' ) ) ) ),
+		) : null,
 		'problem'     => $is_self ? WP_Two_Factor::get_problem( $user->ID ) : '',
 		'app'         => $state['app'] ? array(
 			'created'  => $date( $state['app']['created'] ),

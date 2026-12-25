@@ -237,6 +237,7 @@ require ABSPATH . WPINC . '/class-wp-login-limit.php';
 require ABSPATH . WPINC . '/login-steps.php';
 require ABSPATH . WPINC . '/class-wp-login-email-code.php';
 require ABSPATH . WPINC . '/class-wp-two-factor.php';
+require ABSPATH . WPINC . '/two-factor-confirmation.php';
 require ABSPATH . WPINC . '/class-wp-qr-code.php';
 require ABSPATH . WPINC . '/login-methods.php';
 require ABSPATH . WPINC . '/general-template.php';

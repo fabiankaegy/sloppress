@@ -7,6 +7,8 @@ export interface TwoFactorData extends Screen {
 	isSelf: boolean;
 	/** Whether this session had a second factor in the last minutes. */
 	isConfirmed: boolean;
+	/** What to do when they have nothing to confirm it with, and where. */
+	noCode: { text: string; url: string } | null;
 	/** What they have to do, so that they are not locked out one day. */
 	problem: '' | 'app' | 'codes';
 	app: {

@@ -1265,6 +1265,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **A code works once,** also when it comes several times at the same moment, because only one request can change the row in the database. Wrong ones count for `WP_Login_Limit`, also when someone confirms a change in the profile.
 - **The QR code** comes from PHP (`WP_QR_Code`), so no other service sees the secret, and nothing loads for it.
 - **The screen** is `page=two-factor`. The profile has one row that says whether it is on, and leads there. Changing something needs a second factor from the last 10 minutes. Turning it on logs the person out everywhere else. "Replace" keeps the old app until someone has entered a code of the new one.
+- **What gets around the login:** An application password and a connected app do not need the second factor. So creating one needs a code from the last 10 minutes too: at the REST API (`two_factor_code`), and on the page `wp-login.php?action=confirm_two_factor` before `authorize-application.php` and the question about an app. The function in PHP does not ask, for WP-CLI and plugins.
 - **Before it is too late:** With two recovery codes or fewer, or when the app does not work anymore, the screen says so first, and there is a notification (`core/two-factor`).
 - **For someone else,** who can edit the user can only see whether it is on and since when, and reset it. Nobody can set it up for others. The person gets an email about every change.
 - **WP-CLI:** `wp two-factor list`, `reset` for someone who is locked out, and `import`, which reads the secrets and codes of a plugin from any meta key.
@@ -1272,7 +1273,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **When syncing:** `wp_salt( 'secure_auth' )` is the key for the encryption, and the text of it in `get_encryption_key()` must not change.
 
-**Files:** `class-wp-two-factor.php`, `class-wp-qr-code.php` and `class-wp-cli-two-factor-command.php` in `src/wp-includes/`, `src/wp-admin/includes/admin-app-two-factor.php`, and `gutenberg/routes/admin-screen/two-factor/`. Small changes are in `src/wp-admin/user-edit.php` and `src/wp-admin/includes/admin-app-forms.php`.
+**Files:** `class-wp-two-factor.php`, `two-factor-confirmation.php`, `class-wp-qr-code.php` and `class-wp-cli-two-factor-command.php` in `src/wp-includes/`, `src/wp-admin/includes/admin-app-two-factor.php`, and `gutenberg/routes/admin-screen/two-factor/`. Small changes are in `src/wp-admin/user-edit.php`, `src/wp-admin/includes/admin-app-forms.php`, `application-passwords.js` and `auth-app.js` in `src/js/_enqueues/admin/`, `authorization.ts` in `gutenberg/routes/admin-screen/core-pages/`, and the REST controller for application passwords.
 
 **Tests:** `tests/phpunit/tests/login/twoFactor.php` and `tests/e2e/specs/two-factor.test.js`.
 

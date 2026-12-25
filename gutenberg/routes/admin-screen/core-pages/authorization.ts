@@ -5,7 +5,7 @@ type Request = { name: string; app_id?: string };
 type Response = { name: string; password: string };
 
 interface JQueryRequest {
-	responseJSON?: { message?: string };
+	responseJSON?: { code?: string; message?: string };
 	done: (
 		callback: (
 			response: Response,
@@ -91,6 +91,10 @@ export async function approveApplication(
 					errorThrown,
 					jqXHR
 				);
+				if ( error?.code === 'two_factor_needed' ) {
+					// The page asks for the code when it opens.
+					window.location.reload();
+				}
 				reject(
 					new Error(
 						error?.message ||

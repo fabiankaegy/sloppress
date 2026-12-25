@@ -160,19 +160,49 @@ function Factor( {
  * Asks for a code before someone changes something, when the last one is some time ago.
  *
  * @param props
+ * @param props.noCode      What to do instead, when there is nothing to confirm it with.
  * @param props.onConfirmed Goes on.
  * @param props.onClose     Closes the dialog.
  */
 function ConfirmItIsYou( {
+	noCode,
 	onConfirmed,
 	onClose,
 }: {
+	noCode: TwoFactorData[ 'noCode' ];
 	onConfirmed: () => void;
 	onClose: () => void;
 } ) {
 	const [ code, setCode ] = useState( '' );
 	const [ problem, setProblem ] = useState< string >();
 	const [ isBusy, setIsBusy ] = useState( false );
+	if ( noCode ) {
+		return (
+			<Modal
+				title={ __( 'Confirm that it is you' ) }
+				size="small"
+				onRequestClose={ onClose }
+			>
+				<p>{ noCode.text }</p>
+				<div className="two-factor__dialog-actions">
+					<WCButton
+						variant="tertiary"
+						__next40pxDefaultSize
+						onClick={ onClose }
+					>
+						{ __( 'Cancel' ) }
+					</WCButton>
+					<WCButton
+						variant="primary"
+						__next40pxDefaultSize
+						href={ noCode.url }
+					>
+						{ __( 'Log out' ) }
+					</WCButton>
+				</div>
+			</Modal>
+		);
+	}
 	return (
 		<Modal
 			title={ __( 'Confirm that it is you' ) }
@@ -248,6 +278,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 		problem: toDo,
 		isSelf,
 		isConfirmed,
+		noCode,
 		userId,
 		userName,
 	} = screen;
@@ -429,6 +460,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 			</div>
 			{ next && (
 				<ConfirmItIsYou
+					noCode={ noCode }
 					onConfirmed={ () => {
 						next();
 						setNext( null );
