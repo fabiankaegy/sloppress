@@ -1,5 +1,3 @@
-import { isRTL } from '@wordpress/i18n';
-
 /*
  * When a panel comes, goes, or has another width on the next screen, the edge between the panels moves to
  * its new place. The panels have their last size at once and can be used. What moves is a strip on top of
@@ -11,8 +9,13 @@ import { isRTL } from '@wordpress/i18n';
 interface Panels {
 	surface: HTMLElement;
 	width: number;
-	/** Where the gaps between them start, in pixels. */
+	/** The width of a gap. */
+	gap: number;
+	/** Where the gaps between them start, in pixels from the left. */
 	gaps: number[];
+	/** Where a gap is that is not there: after the last panel. */
+	outside: number;
+	isRTL: boolean;
 }
 
 /** On the element of the app from the second screen on, because the first one shows at once. */
@@ -22,50 +25,54 @@ let last: Panels | undefined;
 /** What moves now, by the place of the gap in the row. */
 let strips: HTMLElement[] = [];
 
-function readPanels( surface: HTMLElement ): Panels & { gap: number } {
+function readPanels( surface: HTMLElement ): Panels {
 	const panels = Array.from(
 		surface.querySelectorAll< HTMLElement >( ':scope > .admin-app__panel' )
 	).filter( ( { offsetWidth } ) => offsetWidth );
-	const gap = parseFloat( window.getComputedStyle( surface ).columnGap ) || 0;
+	const { columnGap, direction } = window.getComputedStyle( surface );
+	const gap = parseFloat( columnGap ) || 0;
+	const width = surface.offsetWidth;
+	const isRTL = direction === 'rtl';
 	return {
 		surface,
-		width: surface.offsetWidth,
+		width,
 		gap,
 		gaps: panels
 			.slice( 1 )
 			.map( ( { offsetLeft, offsetWidth } ) =>
-				isRTL() ? offsetLeft + offsetWidth : offsetLeft - gap
+				isRTL ? offsetLeft + offsetWidth : offsetLeft - gap
 			),
+		outside: isRTL ? -gap : width,
+		isRTL,
 	};
 }
 
 /**
  * Moves an edge.
  *
- * @param surface The element with the panels.
- * @param from    Where the gap was.
- * @param to      Where it is now.
- * @param gap     Its width.
+ * @param panels         The panels.
+ * @param panels.surface
+ * @param panels.width
+ * @param panels.gap
+ * @param panels.isRTL
+ * @param from           Where the gap was.
+ * @param to             Where it is now.
  * @return The element that moves.
  */
 function moveEdge(
-	surface: HTMLElement,
+	{ surface, width, gap, isRTL }: Panels,
 	from: number,
-	to: number,
-	gap: number
+	to: number
 ) {
 	const strip = document.createElement( 'div' );
 	const edge = document.createElement( 'div' );
 	strip.className = 'admin-app__moving-edge';
 	strip.ariaHidden = 'true';
-	strip.dataset.to = to < from !== isRTL() ? 'start' : 'end';
+	strip.dataset.to = to < from !== isRTL ? 'start' : 'end';
 	strip.append( edge );
 	// The sheet covers the round corners at the new gap, too.
 	const left = Math.max( 0, Math.min( from, to ) - 2 * gap );
-	const right = Math.min(
-		surface.offsetWidth,
-		Math.max( from, to ) + 3 * gap
-	);
+	const right = Math.min( width, Math.max( from, to ) + 3 * gap );
 	Object.assign( strip.style, {
 		left: `${ left }px`,
 		width: `${ right - left }px`,
@@ -88,7 +95,7 @@ const observer = new window.ResizeObserver( () => {
 	if ( ! surface ) {
 		return;
 	}
-	const { gap, ...next } = readPanels( surface );
+	const next = readPanels( surface );
 	const previous = last;
 	last = next;
 	surface.closest( '#wp-admin-app-root' )?.classList.add( READY_CLASS );
@@ -111,13 +118,13 @@ const observer = new window.ResizeObserver( () => {
 	);
 	strips.forEach( ( strip ) => strip.remove() );
 	strips = [];
-	const outside = isRTL() ? -gap : next.width;
+	const { outside } = next;
 	const count = Math.max( previous.gaps.length, next.gaps.length );
 	for ( let index = 0; index < count; index++ ) {
 		const from = places[ index ] ?? previous.gaps[ index ] ?? outside;
 		const to = next.gaps[ index ] ?? outside;
 		if ( from !== to ) {
-			strips[ index ] = moveEdge( surface, from, to, gap );
+			strips[ index ] = moveEdge( next, from, to );
 		}
 	}
 } );

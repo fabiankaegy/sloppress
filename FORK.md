@@ -635,6 +635,7 @@ After a change, all screens that were open before are old. A list shows at once 
 - **Before the first draw:** The browser shows the page before the app has drawn the screen. Until then, the frame has an empty sheet where the panels come, so only the content appears. The class `wp-admin-app-page` is for that, and `start()` takes it away. There is no skeleton, because nothing knows the size of the rows.
 - **A click** never leads to an empty screen. The last one stays until the data and the script of the next one are there (`preloadFiles()`).
 - **Page loads** of the app have no view transition. The one of WordPress keeps the last page and ignores clicks until it is over, which took longer than the screen itself. The first frame still waits for the toolbar, so nobody sees half of the menu. Other screens still have it between them.
+- **Between screens,** the edge between two panels moves to its new place when a panel comes, goes, or gets another width (`panel-movement.ts`), and the content fades in (`style.css`). The new screen has its last size at once and can be used. What moves is a strip on top of it that ignores clicks. It does not use view transitions, because no browser gives clicks to an element while it is in one. No screen has to do anything for it, and none should have a movement of its own.
 - **The end of the classic screen:** Scripts of plugins add boxes to the end of `.wrap`, which is `#wp-admin-app-place` above the content here. `endObserver` moves what they put at its end to `#wp-admin-app-end`, below the content. A screen has only one `.wrap`, because jQuery adds a copy to each.
 - **Widgets that load later:** The browser remembers the height of each widget on the dashboard (`widget-heights.ts`), so only the first visit moves.
 - **Before the answer:** Another layout of the posts keeps the cells that it knows (`use-known-cells.ts`), and has room for the pictures that will come.
@@ -643,7 +644,7 @@ After a change, all screens that were open before are old. A list shows at once 
 
 **When syncing:** `modal/style.scss` and `use-modal-exit-animation.ts` in the components package replace the keyframes of upstream. If upstream does that too, take theirs.
 
-**Tests:** `tests/e2e/specs/admin-app-layout-shift.test.js` with the example plugin `tests/e2e/assets/late-content.php` loads the main screens with late scripts, at two widths, and fails when something moves. Also `use-known-cells.jsdom.test.ts`, `widget-heights.test.ts` and the tests of the snackbar.
+**Tests:** `tests/e2e/specs/admin-app-layout-shift.test.js` with the example plugin `tests/e2e/assets/late-content.php` loads the main screens with late scripts, at two widths, and fails when something moves. `tests/e2e/specs/admin-app-movement.test.js` clicks while something moves. Also `panel-movement.browser.test.ts`, `use-known-cells.jsdom.test.ts`, `widget-heights.test.ts` and the tests of the snackbar.
 
 ### Dashboard
 

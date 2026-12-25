@@ -200,7 +200,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 	/* Not from nothing, because an empty screen would flash. */
 	@starting-style {
-		opacity: 0.3;
+		opacity: 0.5;
 	}
 }
 
