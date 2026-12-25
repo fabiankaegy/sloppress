@@ -230,6 +230,8 @@ function wp_admin_app_enqueue() {
 		return;
 	}
 	wp_enqueue_style( 'wp-admin-app' );
+	// Shows a post right after the click, while the page of the editor loads.
+	wp_enqueue_script( 'editor-first-frame' );
 	remove_action( 'admin_head', 'wp_prefetch_admin_assets' );
 	add_action( 'admin_footer', 'wp_admin_app_print_prefetch_script' );
 	// Before the toolbar, because someone can use the palette while the rest of the page is still on its way. And
