@@ -267,6 +267,17 @@ class Tests_Post_FeaturedImageCrops extends WP_UnitTestCase {
 	}
 
 	public function test_rest_api() {
+		global $wp_rest_server, $wp_rest_additional_fields;
+		// Without crops of the theme, there is no field.
+		$fields = $wp_rest_additional_fields;
+		remove_filter( 'wp_theme_json_data_theme', array( $this, 'add_crops' ) );
+		wp_clean_theme_json_cache();
+		_wp_register_featured_image_crops_field();
+		$this->assertSame( $fields, $wp_rest_additional_fields );
+		add_filter( 'wp_theme_json_data_theme', array( $this, 'add_crops' ) );
+		wp_clean_theme_json_cache();
+		$wp_rest_server = null;
+
 		$request = static function ( $post, $value ) {
 			$request = new WP_REST_Request( 'POST', "/wp/v2/posts/$post" );
 			$request->set_body_params( array( 'featured_image_crops' => $value ) );
@@ -291,6 +302,8 @@ class Tests_Post_FeaturedImageCrops extends WP_UnitTestCase {
 
 		wp_set_current_user( 0 );
 		$this->assertArrayNotHasKey( 'featured_image_crops', rest_do_request( "/wp/v2/posts/$own" )->get_data() );
+		$wp_rest_additional_fields = $fields;
+		$wp_rest_server            = null;
 	}
 
 	public function test_agents_learn_about_a_wrong_name() {

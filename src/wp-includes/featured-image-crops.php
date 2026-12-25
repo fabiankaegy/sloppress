@@ -330,7 +330,7 @@ function _wp_render_featured_image_crops_for_sizes( $block_content, $block, $ins
 add_filter( 'render_block_core/post-featured-image', '_wp_render_featured_image_crops_for_sizes', 20, 3 );
 
 /**
- * Adds the crops to the REST API, for posts that can have a featured image.
+ * Adds the crops to the REST API, for posts that can have a featured image, when the theme has some.
  *
  * Only people who can edit the post get the value, and can change it. The controller of posts
  * checks that before it changes anything.
@@ -339,6 +339,10 @@ add_filter( 'render_block_core/post-featured-image', '_wp_render_featured_image_
  * @access private
  */
 function _wp_register_featured_image_crops_field() {
+	if ( ! wp_get_featured_image_crops() ) {
+		return;
+	}
+
 	$point = array(
 		'type'       => 'object',
 		'properties' => array(
