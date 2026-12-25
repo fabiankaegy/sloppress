@@ -247,7 +247,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 /*
  * A list on a phone. An item has its title first, and then its marks and the values that its list
- * has chosen. See `preparePhoneFields()`. There are no columns, so they need no titles. All of it
+ * has chosen. See `PhoneCell`. There are no columns, so they need no titles. All of it
  * is text that flows: only the title has a line of its own, and the rest shares the next one.
  */
 

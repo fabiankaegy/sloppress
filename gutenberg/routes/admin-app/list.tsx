@@ -1,7 +1,20 @@
 import { speak } from '@wordpress/a11y';
 import { Button as WCButton } from '@wordpress/components';
-import { DataViews, type Field, type ViewTable } from '@wordpress/dataviews';
-import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
+import {
+	DataViews,
+	type DataViewRenderFieldProps,
+	type Field,
+	type ViewTable,
+} from '@wordpress/dataviews';
+import {
+	createContext,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import type { ComponentProps, MouseEvent, ReactNode } from 'react';
 import { Empty } from './empty';
@@ -83,60 +96,82 @@ export function getReason( search: string | undefined, hasFilters: boolean ) {
 /** How many fields an item has on a phone. The others are on its own screen. */
 const PHONE_FIELDS = 2;
 
+interface PhoneOptions {
+	fields: Field< any >[];
+	view: Pick< ViewTable, 'fields' | 'layout' >;
+	phoneFields?: ( item: any ) => string[];
+	getPhoneUnit?: ( item: any, field: string ) => string | undefined;
+}
+
+const PhoneContext = createContext< PhoneOptions >( null! );
+
 /**
- * Returns the fields with a mark on the values that show on a phone, where an item has its
- * title first and these below it. `style.css` hides the others there.
+ * A cell of a table, with a mark on a value that shows on a phone. There, an item has its title first
+ * and these below it. `style.css` hides the others.
  *
- * @param fields       The fields.
- * @param view         The view.
- * @param view.fields
- * @param view.layout
- * @param phoneFields  Returns the ones of an item.
- * @param getPhoneUnit Returns what a number counts.
+ * It gets the list from the context, because a function for each field would be another component after
+ * each answer of the server. React would replace all cells then, and a button in one loses the focus.
+ *
+ * @param props What `DataViews` gives a cell.
  */
-export function preparePhoneFields< Item >(
-	fields: Field< Item >[],
-	{ fields: shown = [], layout }: Pick< ViewTable, 'fields' | 'layout' >,
-	phoneFields: ( item: Item ) => string[] = () =>
-		shown.slice( 0, PHONE_FIELDS ),
-	getPhoneUnit?: ( item: Item, field: string ) => string | undefined
-): Field< Item >[] {
-	return fields.map( ( field ) => {
-		if ( ! shown.includes( field.id ) ) {
-			return field;
+function PhoneCell( props: DataViewRenderFieldProps< any > ) {
+	const {
+		fields,
+		view: { fields: shown = [], layout },
+		phoneFields = () => shown.slice( 0, PHONE_FIELDS ),
+		getPhoneUnit,
+	} = useContext( PhoneContext );
+	const { item, field } = props;
+	const { id, label } = field;
+	const Render = fields.find( ( original ) => original.id === id )?.render;
+	const value = Render ? (
+		<Render { ...props } />
+	) : (
+		field.getValueFormatted( props )
+	);
+	if ( ! phoneFields( item ).includes( id ) ) {
+		return <>{ value }</>;
+	}
+	const unit = getPhoneUnit?.( item, id );
+	const isNumber = layout?.styles?.[ id ]?.align === 'end';
+	return (
+		<span className="admin-app__phone-value">
+			{ isNumber && ! unit && (
+				// A number says nothing without it.
+				<span className="admin-app__phone-label">{ label }</span>
+			) }
+			{ value }
+			{ unit && (
+				<span className="admin-app__phone-label">{ ` ${ unit }` }</span>
+			) }
+		</span>
+	);
+}
+
+/**
+ * Gives the focus back after the list has loaded. `DataViews` makes its rows inert until then, and
+ * browsers take the focus away from what is inert.
+ *
+ * @param isLoading Whether the list loads.
+ */
+function useKeptFocus( isLoading: boolean ) {
+	const ref = useRef< Element | null >( null );
+	useLayoutEffect( () => {
+		if ( isLoading ) {
+			ref.current = document.querySelector( ':focus' );
 		}
-		const { id, label, render: Render } = field;
-		const isNumber = layout?.styles?.[ id ]?.align === 'end';
-		return {
-			...field,
-			render: ( props ) => {
-				const value = Render ? (
-					<Render { ...props } />
-				) : (
-					props.field.getValueFormatted( props )
-				);
-				const unit = getPhoneUnit?.( props.item, id );
-				return phoneFields( props.item ).includes( id ) ? (
-					<span className="admin-app__phone-value">
-						{ isNumber && ! unit && (
-							// A number says nothing without it.
-							<span className="admin-app__phone-label">
-								{ label }
-							</span>
-						) }
-						{ value }
-						{ unit && (
-							<span className="admin-app__phone-label">
-								{ ` ${ unit }` }
-							</span>
-						) }
-					</span>
-				) : (
-					<>{ value }</>
-				);
-			},
-		};
-	} );
+	}, [ isLoading ] );
+	useEffect( () => {
+		const element = ref.current as HTMLElement | null;
+		if ( ! isLoading && element ) {
+			ref.current = null;
+			const { activeElement, body } = document;
+			// Someone can be somewhere else by now.
+			if ( activeElement === body ) {
+				element.focus( { preventScroll: true } );
+			}
+		}
+	}, [ isLoading ] );
 }
 
 /** `DataViews`, with what the list of a screen needs on top. */
@@ -204,6 +239,7 @@ export function AdminList< Item >( {
 	...props
 }: AdminListProps< Item > ) {
 	const { view, fields, onChangeView, isLoading, paginationInfo } = props;
+	useKeptFocus( !! isLoading );
 	const total = paginationInfo.totalItems;
 	const { search, filters = [] } = view as FilterView;
 	// The other filters belong to the tab.
@@ -234,22 +270,22 @@ export function AdminList< Item >( {
 	const shownFields = useMemo( () => {
 		const prepared = prepareFilters( fields, hasFilters );
 		return isTable
-			? preparePhoneFields(
-					prepared,
-					{ fields: columns, layout },
-					phoneFields,
-					getPhoneUnit
+			? prepared.map( ( field ) =>
+					columns?.includes( field.id )
+						? { ...field, render: PhoneCell }
+						: field
 				)
 			: prepared;
-	}, [
-		fields,
-		hasFilters,
-		isTable,
-		columns,
-		layout,
-		phoneFields,
-		getPhoneUnit,
-	] );
+	}, [ fields, hasFilters, isTable, columns ] );
+	const phoneOptions = useMemo(
+		() => ( {
+			fields,
+			view: { fields: columns, layout },
+			phoneFields,
+			getPhoneUnit,
+		} ),
+		[ fields, columns, layout, phoneFields, getPhoneUnit ]
+	);
 
 	const matchKey = JSON.stringify( [ search ?? '', activeFilters ] );
 	const lastMatchKeyRef = useRef( matchKey );
@@ -335,5 +371,9 @@ export function AdminList< Item >( {
 	) : undefined;
 	// The type of `getItemId` depends on the items, which TypeScript can not follow here.
 	const listProps = { ...props, fields: shownFields, empty } as any;
-	return <DataViews< Item > { ...listProps } />;
+	return (
+		<PhoneContext.Provider value={ phoneOptions }>
+			<DataViews< Item > { ...listProps } />
+		</PhoneContext.Provider>
+	);
 }

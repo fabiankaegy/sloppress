@@ -1,5 +1,9 @@
 import { useEvent } from '@wordpress/compose';
-import type { Action, Field } from '@wordpress/dataviews';
+import type {
+	Action,
+	DataViewRenderFieldProps,
+	Field,
+} from '@wordpress/dataviews';
 import { useLayoutEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { ButtonLink } from '@wordpress/ui';
@@ -70,6 +74,11 @@ import { usePostDetail } from './use-post-detail';
 
 const getItemId = ( item: Item ) => String( item.id );
 const getItemLevel = ( item: Item ) => item.level;
+// Not inside of the fields, or all cells are replaced after each answer of the server.
+function Cell( { item, field }: DataViewRenderFieldProps< Item > ) {
+	return <>{ item.cells[ field.id ] }</>;
+}
+
 const canEdit = ( item: Item ) => item.actions.includes( 'edit' );
 const getEditUrl = ( item: Item ) =>
 	item.editUrl ?? `post.php?post=${ item.id }&action=edit`;
@@ -342,7 +351,7 @@ export function PostList( {
 						...( searchPath && getTermsFilter( searchPath ) ),
 						getValue: ( { item } ) =>
 							id === 'title' ? item.title : item.cells[ id ],
-						render: ( { item } ) => <>{ item.cells[ id ] }</>,
+						render: Cell,
 						...plugins.fields.find( ( part ) => part.id === id ),
 						// The tab has one.
 						...( id === 'status' &&

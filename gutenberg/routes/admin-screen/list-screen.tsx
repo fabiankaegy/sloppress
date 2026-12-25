@@ -1,6 +1,7 @@
 import { useEvent } from '@wordpress/compose';
 import {
 	type Action,
+	type DataViewRenderFieldProps,
 	type Field,
 	type SupportedLayouts,
 	type View,
@@ -124,7 +125,7 @@ interface ListContext {
 	list: List;
 	isNavigating: boolean;
 	/** Runs a row action. */
-	run: ( id: string, item: Row ) => void;
+	run: ( id: string, item: Row ) => Promise< void >;
 	/** For a list whose rows the user can move. */
 	order?: RowOrder;
 }
@@ -139,7 +140,8 @@ const Context = createContext< ListContext >( null! );
  */
 function ItemSwitch( { item }: { item: Row } ) {
 	const { list, isNavigating, run } = useContext( Context );
-	const [ isClicked, setIsClicked ] = useState( false );
+	// It waits for the scripts of the page, sends the request, and then waits for the answer.
+	const [ step, setStep ] = useState< 'click' | 'answer' >();
 	const isPlugin = list.itemType === 'plugin';
 	const label = isPlugin
 		? /* translators: %s: The name of a plugin. */
@@ -147,20 +149,26 @@ function ItemSwitch( { item }: { item: Row } ) {
 		: /* translators: %s: The name of a theme. */
 			__( '%s is enabled' );
 	const { isOn, action } = item.switch!;
-	if ( isClicked && ! isNavigating ) {
+	if ( step === 'answer' && ! isNavigating ) {
 		// The answer is here, or a script asks something first.
-		setIsClicked( false );
+		setStep( undefined );
 	}
 	return (
 		<span className="admin-app__switch">
 			<Switch
 				// It moves right away, and back when the request fails.
-				checked={ isOn !== isClicked }
-				disabled={ isClicked || ! action }
+				checked={ isOn !== !! step }
+				disabled={ ! action }
+				// Disabled, it would lose the focus.
+				readOnly={ !! step }
 				aria-label={ sprintf( label, item.title ) }
-				onCheckedChange={ () => {
-					setIsClicked( true );
-					run( action!, item );
+				onCheckedChange={ async () => {
+					setStep( 'click' );
+					try {
+						await run( action!, item );
+					} finally {
+						setStep( 'answer' );
+					}
 				} }
 			/>
 			<span className={ `admin-app__icon is-${ list.itemType }` }>
@@ -193,7 +201,7 @@ function Cell( { item, column }: { item: Row; column: string } ) {
 				)?.dataset.adminAppControl;
 				if ( id ) {
 					event.preventDefault();
-					run( id, item );
+					void run( id, item );
 				}
 			} }
 			dangerouslySetInnerHTML={ { __html: item.cells[ column ] ?? '' } }
@@ -245,6 +253,40 @@ function Media( { item }: { item: Row } ) {
 	);
 }
 
+type CellProps = DataViewRenderFieldProps< Row >;
+
+/*
+ * What `getFields()` renders. These are not functions inside of it. React would take them for other
+ * components after each answer of the server, and replace all cells. A switch loses the focus then.
+ */
+
+export function TitleCell( { item }: CellProps ) {
+	return item.detail ? (
+		<span className="admin-app__title">
+			<span className="admin-app__phone-title" dir="auto">
+				{ item.title }
+			</span>
+			<span className="admin-app__title-detail">{ item.detail }</span>
+		</span>
+	) : (
+		<span className="admin-app__title-text" dir="auto">
+			{ item.title }
+		</span>
+	);
+}
+
+function MediaCell( { item }: CellProps ) {
+	return item.switch ? <ItemSwitch item={ item } /> : <Media item={ item } />;
+}
+
+function ColumnCell( { item, field: { id } }: CellProps ) {
+	return id === 'status' && item.states?.length ? (
+		<States states={ item.states } />
+	) : (
+		<Cell item={ item } column={ id } />
+	);
+}
+
 /**
  * Returns the fields of a list: the title, the image, the columns and the filters.
  *
@@ -259,33 +301,14 @@ export function getFields( list: List ): Field< Row >[] {
 			enableHiding: false,
 			filterBy: false,
 			getValue: ( { item } ) => item.title,
-			render: ( { item } ) =>
-				item.detail ? (
-					<span className="admin-app__title">
-						<span className="admin-app__phone-title" dir="auto">
-							{ item.title }
-						</span>
-						<span className="admin-app__title-detail">
-							{ item.detail }
-						</span>
-					</span>
-				) : (
-					<span className="admin-app__title-text" dir="auto">
-						{ item.title }
-					</span>
-				),
+			render: TitleCell,
 		},
 		{
 			id: 'image',
 			label: __( 'Image' ),
 			enableSorting: false,
 			filterBy: false,
-			render: ( { item } ) =>
-				item.switch ? (
-					<ItemSwitch item={ item } />
-				) : (
-					<Media item={ item } />
-				),
+			render: MediaCell,
 		},
 		...list.columns.map( ( { id, label, orderby } ): Field< Row > => ( {
 			id,
@@ -293,12 +316,7 @@ export function getFields( list: List ): Field< Row >[] {
 			enableSorting: !! orderby,
 			filterBy: false,
 			getValue: ( { item } ) => item.cells[ id ],
-			render: ( { item } ) =>
-				id === 'status' && item.states?.length ? (
-					<States states={ item.states } />
-				) : (
-					<Cell item={ item } column={ id } />
-				),
+			render: ColumnCell,
 		} ) ),
 		...list.filters.map( ( { name, label, elements } ): Field< Row > => ( {
 			id: name,
@@ -535,10 +553,10 @@ export function ListContent( {
 		}
 	};
 
-	const run = useEvent( ( id: string, item: Row ) => {
+	const run = useEvent( async ( id: string, item: Row ) => {
 		const action = list.actions.find( ( other ) => other.id === id );
 		if ( action ) {
-			void runListAction( changedList, action, [ item ] );
+			await runListAction( changedList, action, [ item ] );
 		}
 	} );
 	// All cells render again with a new one.
