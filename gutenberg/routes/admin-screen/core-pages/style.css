@@ -14,12 +14,11 @@
 	grid-template-columns: max-content minmax(0, 1fr);
 	gap: var(--wpds-dimension-gap-2xl) var(--wpds-dimension-gap-xl);
 	margin: 0;
-	font-size: var(--wpds-typography-font-size-md);
-	line-height: var(--wpds-typography-line-height-sm);
+	font: var(--wp-admin-text-body);
 }
 
 .admin-app__outcomes dt {
-	font-weight: 500;
+	font: var(--wp-admin-text-label);
 }
 
 .admin-app__outcomes dd {

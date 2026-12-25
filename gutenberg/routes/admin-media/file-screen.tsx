@@ -30,7 +30,7 @@ import { ConfirmDialog } from '../admin-screen/confirm-dialog';
 import { FileLinks } from './details-panel';
 import { Facts } from './facts';
 import { FileUrl } from './file-url';
-import { getDeleteText } from './media-actions';
+import { getFileQuestion } from './media-actions';
 import { Preview } from './preview';
 import { RestoreDialog } from './restore-dialog';
 import type { FileForm, FormField } from './types';
@@ -292,7 +292,7 @@ export function FileScreen( {
 								accessibleWhenDisabled
 								onClick={ save }
 							>
-								{ __( 'Update' ) }
+								{ __( 'Save' ) }
 							</WCButton>
 						</>
 					}
@@ -332,8 +332,7 @@ export function FileScreen( {
 			) }
 			{ dialog === 'delete' && remove && (
 				<ConfirmDialog
-					title={ remove.label }
-					text={ getDeleteText( 1 ) }
+					{ ...getFileQuestion( [ file.title ], remove.label ) }
 					onClose={ () => setDialog( undefined ) }
 					onConfirm={ runDelete }
 				/>

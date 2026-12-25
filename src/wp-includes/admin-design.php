@@ -244,3 +244,16 @@ function wp_admin_design_print_toolbar_script() {
 	);
 }
 add_action( 'wp_after_admin_bar_render', 'wp_admin_design_print_toolbar_script' );
+
+/**
+ * Enqueues the stylesheet that gives the classes of core the values of the design system.
+ *
+ * The stylesheets of core are enqueued before the action, and those of plugins in it. So
+ * this one is between them, and what a plugin changes still wins.
+ */
+function wp_admin_design_enqueue_core_classes() {
+	$suffix = SCRIPT_DEBUG ? '' : '.min';
+	// It works in both directions, like the ones above.
+	wp_enqueue_style( 'admin-classes', "/wp-admin/css/admin-classes$suffix.css", array( 'colors', 'wp-theme' ) );
+}
+add_action( 'admin_enqueue_scripts', 'wp_admin_design_enqueue_core_classes', PHP_INT_MIN );

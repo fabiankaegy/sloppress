@@ -39,8 +39,8 @@ import {
 	parseScreen,
 	readScreen,
 	rememberNotices,
+	runSettingsClock,
 	showScreen,
-	updateSettingsTime,
 	type ScreenDocument,
 } from './screen-document';
 import {
@@ -232,6 +232,7 @@ function start() {
 	rememberPageScripts( screen.scripts );
 	rememberNotices();
 	settleServerHtml();
+	runSettingsClock();
 }
 
 function getPageScreens(): string[] {
@@ -442,7 +443,6 @@ async function loadScreen(
 	if ( ! screen || ! isActual() ) {
 		return undefined;
 	}
-	updateSettingsTime( version.source );
 	// The more screens it knows, the better it knows which scripts all of them have.
 	rememberScripts( { ...screen, file: getFile( path ) } );
 	const script =
@@ -751,7 +751,6 @@ async function showAnswer(
 		return screen?.data;
 	}
 
-	updateSettingsTime( source );
 	await preloadFiles( screen, source );
 	const answer = visit( path, screen, Date.now() + 1 );
 	if ( isSame && screen.kind !== 'page' ) {

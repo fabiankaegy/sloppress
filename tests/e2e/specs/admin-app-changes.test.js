@@ -35,14 +35,8 @@ const runAction = async ( page, text, name ) => {
 		.click();
 };
 
-/** Moves a post to the Trash, and confirms it. */
-const trashPost = async ( page, title ) => {
-	await runAction( page, title, 'Trash' );
-	await page
-		.getByRole( 'dialog' )
-		.getByRole( 'button', { name: 'Trash' } )
-		.click();
-};
+/** Moves a post to the Trash. There is no question, because "Undo" takes it back. */
+const trashPost = ( page, title ) => runAction( page, title, 'Move to trash' );
 
 const isFunction = ( request ) =>
 	'x-wp-admin-app-function' in request.headers();
@@ -737,7 +731,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await runAction( page, text, 'Approve' );
 		await expect( row( page, text ) ).toContainText( 'Approved' );
 		// The server gets this one after the first.
-		await runAction( page, text, 'Trash' );
+		await runAction( page, text, 'Move to trash' );
 		await expect( row( page, text ) ).toHaveCount( 0 );
 		release();
 
@@ -781,7 +775,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		const checkPage = await markPage( page );
 		let release = await holdRequests( page, isCommentAction );
 		await runAction( page, text, 'Approve' );
-		await runAction( page, text, 'Trash' );
+		await runAction( page, text, 'Move to trash' );
 		await getApp( page )
 			.getByRole( 'link', { name: /^Trash/ } )
 			.click();
@@ -795,7 +789,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await waitForApp( page );
 		release = await holdRequests( page, isCommentAction );
 		await runAction( page, text, 'Approve' );
-		await runAction( page, text, 'Trash' );
+		await runAction( page, text, 'Move to trash' );
 		await page.evaluate( () => {
 			const link = document.createElement( 'a' );
 			link.href = '/';

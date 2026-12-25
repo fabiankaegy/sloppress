@@ -1,4 +1,4 @@
-import type { ListChange } from '@wordpress/routes-admin-app';
+import { type ListChange } from '@wordpress/routes-admin-app/list';
 import { getStatus } from './list-view';
 import { Status, Title } from './post-cells';
 import type { Item, Screen, ViewListEntry } from './types';
@@ -50,19 +50,35 @@ const STATUS_AFTER: Record< string, string | undefined > = {
  * @param action          The name of the action.
  * @param items           The posts.
  * @param value           The new title, or the new order.
+ * @param shown           The posts on the page.
  */
 export function getActionChange(
 	{ viewList }: Screen,
 	action: string,
 	items: Item[],
-	value = ''
+	value = '',
+	shown = items
 ): ListChange< Item > {
 	const ids = new Set( items.map( ( { id } ) => id ) );
 	if ( action in STATUS_AFTER ) {
+		const getItemCounts = ( { status }: Item ) =>
+			getCounts( viewList, status, STATUS_AFTER[ action ] );
+		const shownIds = new Set( shown.map( ( { id } ) => id ) );
+		const others = items.filter( ( { id } ) => ! shownIds.has( id ) );
+		const counts: Record< string, number > = {};
+		for ( const item of others ) {
+			for ( const [ view, number ] of Object.entries(
+				getItemCounts( item )
+			) ) {
+				counts[ view ] = ( counts[ view ] ?? 0 ) + number;
+			}
+		}
 		return {
 			update: ( item ) => ( ids.has( item.id ) ? null : item ),
-			getCounts: ( { status } ) =>
-				getCounts( viewList, status, STATUS_AFTER[ action ] ),
+			getCounts: getItemCounts,
+			...( others.length && {
+				elsewhere: { total: -others.length, counts },
+			} ),
 		};
 	}
 	if ( action === 'rename-post' ) {

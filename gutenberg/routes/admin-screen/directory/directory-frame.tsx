@@ -2,9 +2,10 @@ import { Button as WCButton } from '@wordpress/components';
 import { DataViews, type View } from '@wordpress/dataviews';
 import { useMemo, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import { Empty } from '@wordpress/routes-admin-app/empty';
 import type { AdminScreenState } from '@wordpress/routes-admin-app';
-import { EmptyState, InputControl, SelectControl, Stack } from '@wordpress/ui';
-import type { ReactNode } from 'react';
+import { InputControl, SelectControl, Stack } from '@wordpress/ui';
+import type { MouseEvent, ReactNode } from 'react';
 import { ServerHtml } from '../server-html';
 import type { Directory } from './types';
 
@@ -206,33 +207,52 @@ export function DirectoryFrame( {
 				{ children }
 				{ ! items.length &&
 					( ! favorites || favorites.user || directory.problem ) && (
-						<EmptyState.Root className="admin-app__directory-empty">
-							<EmptyState.Title>
-								{ directory.problem
+						<Empty
+							title={
+								directory.problem
 									? __( 'The directory did not answer' )
-									: __( 'Nothing found' ) }
-							</EmptyState.Title>
-							<EmptyState.Description>
-								{ directory.problem ??
-									getEmptyText( tab, hasFilters ) }
-							</EmptyState.Description>
+									: __( 'Nothing found' )
+							}
+							text={
+								directory.problem ??
+								getEmptyText( tab, hasFilters )
+							}
+						>
 							{ directory.problem && (
-								<EmptyState.Actions>
-									<WCButton
-										__next40pxDefaultSize
-										variant="secondary"
-										isBusy={ isNavigating }
-										onClick={ () =>
-											navigate( window.location.href, {
-												replace: true,
-											} )
-										}
-									>
-										{ __( 'Try again' ) }
-									</WCButton>
-								</EmptyState.Actions>
+								<WCButton
+									__next40pxDefaultSize
+									variant="secondary"
+									isBusy={ isNavigating }
+									onClick={ () =>
+										navigate( window.location.href, {
+											replace: true,
+										} )
+									}
+								>
+									{ __( 'Try again' ) }
+								</WCButton>
 							) }
-						</EmptyState.Root>
+							{ ! directory.problem && search && (
+								<WCButton
+									variant="secondary"
+									size="compact"
+									onClick={ ( {
+										currentTarget,
+									}: MouseEvent< HTMLElement > ) => {
+										// This button goes away.
+										currentTarget
+											.closest( '.dataviews-wrapper' )
+											?.querySelector< HTMLElement >(
+												'input[type="search"]'
+											)
+											?.focus();
+										onQuery( { tab: firstTab } );
+									} }
+								>
+									{ __( 'Clear search' ) }
+								</WCButton>
+							) }
+						</Empty>
 					) }
 				{ directory.totalPages > 1 && (
 					<Stack

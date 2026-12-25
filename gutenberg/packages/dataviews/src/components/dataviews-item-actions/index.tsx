@@ -76,7 +76,7 @@ function ButtonTrigger< Item >( {
 	);
 }
 
-function MenuItemTrigger< Item >( {
+export function MenuItemTrigger< Item >( {
 	action,
 	onClick,
 	items,
@@ -216,10 +216,7 @@ export default function ItemActions< Item >( {
 				actions={ primaryActions }
 				registry={ registry }
 			/>
-			{ ( primaryActions.length < eligibleActions.length ||
-				// Since we hide primary actions on mobile, we need to show the menu
-				// there if there are any actions at all.
-				isMobileViewport ) && (
+			{ ( eligibleActions.length > 0 || isMobileViewport ) && (
 				<CompactItemActions
 					item={ item }
 					actions={ eligibleActions }

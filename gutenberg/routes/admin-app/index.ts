@@ -30,6 +30,8 @@ export {
 	subscribeBundles,
 	type BundleScriptEntry,
 } from './bundles';
+// Only for some screens, so they are not in the small file that all of them wait for: `AdminList` in
+// `@wordpress/routes-admin-app/list`, and `Empty` in `@wordpress/routes-admin-app/empty`.
 export { AdminPanel, type PanelWidth } from './panel';
 export * from './screen';
 export * from './use-admin-screen';
@@ -38,7 +40,11 @@ export { showData, useLocation, type AppData } from './router';
 export { placePrinted, readData, takePrinted } from './screen-data';
 export * from './requests';
 export * from './row-action';
-export * from './use-optimistic-list';
 export * from './use-optimistic-state';
-export { showMessage, type Message } from './messages';
+export {
+	removeMessage,
+	showMessage,
+	updateMessage,
+	type Message,
+} from './messages';
 export { isSameWindow } from './admin-menu';

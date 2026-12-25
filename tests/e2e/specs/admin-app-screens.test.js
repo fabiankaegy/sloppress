@@ -81,7 +81,7 @@ test.describe( 'Screens in the admin app', () => {
 
 		const field = getApp( page ).getByLabel( 'Name', { exact: true } );
 		const add = getApp( page ).getByRole( 'button', {
-			name: 'Add Category',
+			name: 'Add category',
 		} );
 		await field.fill( name );
 		await add.click();
@@ -91,7 +91,7 @@ test.describe( 'Screens in the admin app', () => {
 		// The form has the new category, too.
 		await expect(
 			getApp( page )
-				.getByLabel( 'Parent Category' )
+				.getByLabel( 'Parent category' )
 				.getByRole( 'option', { name } )
 		).toHaveCount( 1 );
 
@@ -105,7 +105,7 @@ test.describe( 'Screens in the admin app', () => {
 
 		await runAction( page, name, 'Delete' );
 		await page
-			.getByRole( 'dialog' )
+			.getByRole( 'dialog', { name: `Delete “${ name }”?` } )
 			.getByRole( 'button', { name: 'Delete' } )
 			.click();
 		await expect( snackbars( page ) ).toContainText( 'Category deleted.' );
@@ -123,7 +123,7 @@ test.describe( 'Screens in the admin app', () => {
 		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
 		const expectSamePage = await markPage( page );
 		await getApp( page ).getByRole( 'link', { name, exact: true } ).click();
-		await expect( heading( page, 'Edit Category' ) ).toBeVisible();
+		await expect( heading( page, 'Edit category' ) ).toBeVisible();
 		await getApp( page )
 			.getByLabel( 'Description' )
 			.fill( 'About this category' );
@@ -169,8 +169,8 @@ test.describe( 'Screens in the admin app', () => {
 		const username = `e2e-app-${ randomUUID() }`;
 		await userFactory.adopt( username );
 		await admin.visitAdminPage( 'users.php' );
-		await getApp( page ).getByRole( 'link', { name: 'Add User' } ).click();
-		await expect( heading( page, 'Add User' ) ).toBeVisible();
+		await getApp( page ).getByRole( 'link', { name: 'Add user' } ).click();
+		await expect( heading( page, 'Add user' ) ).toBeVisible();
 
 		await getApp( page ).getByLabel( 'Username' ).fill( username );
 		await getApp( page )
@@ -181,7 +181,7 @@ test.describe( 'Screens in the admin app', () => {
 		await expect( page.locator( '#pass1' ) ).toHaveValue( /.{12,}/ );
 		const password = await page.locator( '#pass1' ).inputValue();
 		await getApp( page )
-			.getByRole( 'button', { name: 'Add User', exact: true } )
+			.getByRole( 'button', { name: 'Add user', exact: true } )
 			.click();
 		await expect( getApp( page ) ).toContainText( 'New user created.' );
 		await expect( row( page, username ) ).toBeVisible();
@@ -238,9 +238,9 @@ test.describe( 'Screens in the admin app', () => {
 		// The form belongs to a classic script.
 		await loggedOutPage.waitForLoadState();
 		const app = getApp( loggedOutPage );
-		await app.getByLabel( 'New Application Password Name' ).fill( 'Phone' );
+		await app.getByLabel( 'New application password name' ).fill( 'Phone' );
 		await app
-			.getByRole( 'button', { name: 'Add Application Password' } )
+			.getByRole( 'button', { name: 'Add application password' } )
 			.click();
 		await expect( app ).toContainText( 'Your new password for Phone is:' );
 		const phone = app.getByRole( 'row' ).filter( { hasText: 'Phone' } );
@@ -310,11 +310,11 @@ test.describe( 'Screens in the admin app', () => {
 		const expectSamePage = await markPage( page );
 		await expect( row( page, content ) ).toBeVisible();
 		await getApp( page )
-			.getByRole( 'button', { name: 'Empty Spam' } )
+			.getByRole( 'button', { name: 'Empty spam' } )
 			.click();
 		await page
-			.getByRole( 'dialog', { name: 'Empty Spam' } )
-			.getByRole( 'button', { name: 'Empty Spam' } )
+			.getByRole( 'dialog', { name: 'Empty spam?' } )
+			.getByRole( 'button', { name: 'Empty spam' } )
 			.click();
 		await expect( snackbars( page ) ).toContainText(
 			'permanently deleted.'
@@ -419,7 +419,7 @@ test.describe( 'Screens in the admin app', () => {
 		const expectSamePage = await markPage( page );
 		const menu = page.locator( '#menu-settings' );
 		await menu.locator( '> a' ).click();
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 
 		const link = menu.getByRole( 'link', {
 			name: 'Permalinks',
@@ -431,7 +431,7 @@ test.describe( 'Screens in the admin app', () => {
 			'0px'
 		);
 		await link.click();
-		await expect( heading( page, 'Permalink Settings' ) ).toBeVisible();
+		await expect( heading( page, 'Permalinks' ) ).toBeVisible();
 		await expectSamePage();
 	} );
 
@@ -457,19 +457,19 @@ test.describe( 'Screens in the admin app', () => {
 			} );`
 		);
 		const app = getApp( page );
-		const open = async ( name, title = `${ name } Settings` ) => {
+		const open = async ( name ) => {
 			await page
 				.locator( '#adminmenu .wp-has-current-submenu .wp-submenu' )
 				.getByRole( 'link', { name, exact: true } )
 				.click();
-			await expect( heading( page, title ) ).toBeVisible();
+			await expect( heading( page, name ) ).toBeVisible();
 		};
 		await admin.visitAdminPage( 'users.php' );
 		await expect( heading( page, 'Users' ) ).toBeVisible();
 		const expectSamePage = await markPage( page );
 
 		await page.locator( '#menu-settings > a' ).click();
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		await app.locator( '#date_format_custom' ).fill( '\\t\\e\\s\\t' );
 		await expect( app.locator( '.example' ).first() ).toHaveText( 'test' );
 
@@ -480,7 +480,7 @@ test.describe( 'Screens in the admin app', () => {
 			.getByRole( 'link', { name: 'Reading', exact: true } )
 			.click( { noWaitAfter: true } );
 		await ( await question ).dismiss();
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		page.once( 'dialog', ( dialog ) => dialog.accept() );
 		await open( 'Reading' );
 		await expect( app.locator( 'output' ) ).toHaveText(
@@ -488,7 +488,7 @@ test.describe( 'Screens in the admin app', () => {
 		);
 		await app.locator( 'output' ).click();
 
-		await open( 'Permalinks', 'Permalink Settings' );
+		await open( 'Permalinks' );
 		const useYear = async () => {
 			// The field is only there for a structure that is not in the list.
 			await app.locator( '#custom_selection' ).check();
@@ -507,7 +507,7 @@ test.describe( 'Screens in the admin app', () => {
 		expect( await page.evaluate( () => window.outputClicks ) ).toBe( 2 );
 
 		await page.goBack();
-		await expect( heading( page, 'Permalink Settings' ) ).toBeVisible();
+		await expect( heading( page, 'Permalinks' ) ).toBeVisible();
 		await useYear();
 		await expectSamePage();
 	} );
@@ -591,8 +591,8 @@ test.describe( 'Screens in the admin app', () => {
 		const expectSamePage = await markPage( page );
 
 		for ( const [ link, title ] of [
-			[ 'Settings', 'General Settings' ],
-			[ 'Reading', 'Reading Settings' ],
+			[ 'Settings', 'General' ],
+			[ 'Reading', 'Reading' ],
 		] ) {
 			await page
 				.locator( '#adminmenu' )
@@ -868,7 +868,7 @@ test.describe( 'Screens in the admin app', () => {
 			}, 10, 2 );`
 		);
 		await admin.visitAdminPage( 'options-general.php' );
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		const expectSamePage = await markPage( page );
 		await page
 			.locator( '#adminmenu' )
@@ -933,7 +933,7 @@ test.describe( 'Screens in the admin app', () => {
 		try {
 			await admin.visitAdminPage( 'options-reading.php' );
 			const app = getApp( page );
-			await expect( heading( page, 'Reading Settings' ) ).toBeVisible();
+			await expect( heading( page, 'Reading' ) ).toBeVisible();
 			const expectSamePage = await markPage( page );
 			const save = app.locator( '[data-admin-app-save]' );
 			await expect( save ).toHaveAccessibleName( 'Save' );
@@ -1011,7 +1011,7 @@ test.describe( 'Screens in the admin app', () => {
 		] );
 		await expect(
 			app.getByRole( 'button', {
-				name: 'Create a new Privacy Policy page',
+				name: 'Create a privacy policy page',
 			} )
 		).toBeEnabled();
 		const save = app.locator( '[data-admin-app-save]' );

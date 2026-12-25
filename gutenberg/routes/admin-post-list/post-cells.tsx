@@ -27,11 +27,11 @@ const STATUS_ICONS: Record< string, ReactNode > = {
 export function Title( { title, states }: Pick< Post, 'title' | 'states' > ) {
 	return (
 		<span className="admin-post-list__title">
-			<span className="admin-post-list__title-text">
+			<span className="admin-post-list__title-text admin-app__phone-title">
 				{ title || __( '(no title)' ) }
 			</span>
 			{ states.map( ( state ) => (
-				<span key={ state } className="admin-post-list__state">
+				<span key={ state } className="admin-app__badge">
 					{ state }
 				</span>
 			) ) }

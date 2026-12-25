@@ -7,7 +7,8 @@ import {
 	RequestError,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
-import { EmptyState, Link, Notice } from '@wordpress/ui';
+import { Empty } from '@wordpress/routes-admin-app/empty';
+import { Link, Notice } from '@wordpress/ui';
 import { installUpdate, runUpdate, UpdateCanceled } from '../updates';
 import { ConnectorCard } from './connector-card';
 import { ConnectorPanel } from './connector-panel';
@@ -300,16 +301,12 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 						} ) }
 					</div>
 				) : (
-					<EmptyState.Root>
-						<EmptyState.Title>
-							{ __( 'No connectors yet' ) }
-						</EmptyState.Title>
-						<EmptyState.Description>
-							{ __(
-								'They appear here when you install a plugin that uses another service.'
-							) }
-						</EmptyState.Description>
-					</EmptyState.Root>
+					<Empty
+						title={ __( 'No connectors yet' ) }
+						text={ __(
+							'They appear here when you install a plugin that uses another service.'
+						) }
+					/>
 				) }
 				{ screen.searchUrl && (
 					<p className="admin-app__import-more">

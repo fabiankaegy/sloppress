@@ -55,7 +55,7 @@
 		inset-block-start: 14px;
 		inset-inline: 0;
 		height: 4px;
-		border-radius: 2px;
+		border-radius: var(--wpds-border-radius-sm);
 		background: var(--wpds-color-stroke-surface-neutral-weak);
 	}
 
@@ -148,18 +148,16 @@
 	:is(h2, p) {
 		margin: 0;
 		padding: 0;
-		font-size: var(--wpds-typography-font-size-md);
-		line-height: var(--wpds-typography-line-height-sm);
+		font: var(--wp-admin-text-body);
 	}
 
 	h2 {
 		color: var(--wpds-color-foreground-content-neutral-weak);
-		font-size: var(--wpds-typography-font-size-sm);
-		font-weight: 400;
+		font: var(--wp-admin-text-small);
 	}
 
 	strong {
-		font-weight: 500;
+		font: var(--wp-admin-text-label);
 	}
 
 	p:last-child:not(:nth-child(2)) {
@@ -192,9 +190,7 @@
 	> section > h2 {
 		margin: 0 0 var(--wpds-dimension-gap-sm);
 		padding: 0;
-		font-size: var(--wpds-typography-font-size-md);
-		font-weight: 600;
-		line-height: var(--wpds-typography-line-height-sm);
+		font: var(--wp-admin-text-heading);
 	}
 
 	table.diff {
@@ -230,10 +226,9 @@
 
 		:is(td, th) {
 			display: block;
-			padding-block: 6px;
-			padding-inline: 36px var(--wpds-dimension-padding-lg);
-			font-size: 13px;
-			line-height: 20px;
+			padding-block: var(--wpds-dimension-padding-xs);
+			padding-inline: calc(var(--wpds-dimension-padding-2xl) + var(--wpds-dimension-padding-md)) var(--wpds-dimension-padding-lg);
+			font: var(--wp-admin-text-code);
 			white-space: pre-wrap;
 			overflow-wrap: anywhere;
 		}
@@ -246,10 +241,10 @@
 		:is(.diff-deletedline, .diff-addedline) .dashicons {
 			inset-block-start: 9px;
 			inset-inline: var(--wpds-dimension-padding-md) auto;
-			width: 14px;
-			height: 14px;
-			font-size: 14px;
-			line-height: 14px;
+			width: var(--wpds-dimension-size-2xs);
+			height: var(--wpds-dimension-size-2xs);
+			font-size: var(--wpds-typography-font-size-lg);
+			line-height: var(--wpds-typography-line-height-xs);
 		}
 	}
 }
@@ -324,10 +319,10 @@
 	li > * > span:not([class]) {
 		display: grid;
 		flex: 1;
-		line-height: 20px;
+		line-height: var(--wpds-typography-line-height-sm);
 
 		strong {
-			font-weight: 500;
+			font: var(--wp-admin-text-label);
 			font-variant-numeric: tabular-nums;
 		}
 

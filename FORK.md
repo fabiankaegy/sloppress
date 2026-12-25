@@ -509,7 +509,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 **How it works:** The file of a screen, such as `users.php`, runs as it always did, with its queries, permission checks and hooks. `WP_Admin_App_Screen` keeps what it prints, and makes the data for the app from that. Each thing is drawn in one place. What WordPress and plugins print as a control, such as the rows of a form or a meta box, is in the page, hidden, and React moves these elements to their place and never renders them. Everything else, such as the header and the rows of a list, React draws from the data:
 
 - **A list table** becomes `DataViews`. Columns, views, filters, row actions and bulk actions come from the table. The arguments in the URL are the same, and an action sends the same request as on the classic list. The app only runs the actions of core without a page load. For others, it follows the link or clicks the control of the plugin. Links in the cells have the color of the text and a quiet line, because no row is about them. The number of items is only in the header, so the footer is there for pages.
-- **A form** keeps its controls. PHP moves their table rows into sections, so what the form sends is the same, and scripts still find their elements. A layout says which row is in which section. Rows that no layout mentions have a section of their own. PHP hides a row that depends on another field, so that nothing moves when the scripts are there. After saving, only the markup that is different changes. The button says "Save" and waits until something is different from what the server has, and says "Saved" afterwards. A form with several buttons, or an editor whose changes the app cannot see, keeps its buttons as they are. A value that nobody can change is text, and its control stays hidden for scripts.
+- **A form** keeps its controls. PHP moves their table rows into sections, so what the form sends is the same, and scripts still find their elements. A layout says which row is in which section. Rows that no layout mentions have a section of their own. PHP hides a row that depends on another field, so that nothing moves when the scripts are there. After saving, only the markup that is different changes. The button says "Save" and waits until something is different from what the server has, and says "Saved" afterwards. A form with several buttons, or an editor whose changes the app cannot see, keeps its buttons as they are. The button that saves is at the end of the footer, and what deletes the item at its start. The form next to a list has the same footer. The form of a comment has no rows, so `wp_admin_app_prepare_comment_form()` makes them from its boxes. A value that nobody can change is text, and its control stays hidden for scripts.
 - **Authorize Application and All Settings** have components of their own, in `core-pages/`. The files still run all checks, and `admin-app-core-pages.php` reads the texts, the fields of plugins and the rules from what they print. The first one has the hooks of `auth-app.js`, and builds the same address for the application. All Settings only sends the options that are different, because the others can have changed since the screen opened. An option whose name PHP would change in a form can only be read there. The classic form empties it.
 - **The screens about WordPress** have their title, sentence and tabs in the header. Their text belongs to the release, so it stays as it is, and `core-pages.css` gives it the design.
 - **The plugin directory** has cards, a drawer with the details, and a dialog for a file. A card has what the classic card prints, with the links and notes of plugins. Only the numbers come from the answer of WordPress.org. The button installs, updates or activates in its place, with the requests of `wp.updates`. A plugin that is open is in the `plugin` argument of the URL. The drawer also opens for links to the details that WordPress shows in a frame (`tab=plugin-information`), on every list and form, and that address leads to it in a new tab. Only a real frame still gets the page of WordPress. A tab that a plugin prints on its own keeps its markup.
@@ -532,7 +532,7 @@ The end-to-end tests of these screens, `admin-app-network.test.js`, need a netwo
 **Files:** The library, the upload and the page of one file have parts of their own, in `gutenberg/routes/admin-media/`. The files come from the list table of `upload.php`, with the columns and actions of plugins.
 
 - **One library:** `upload.php` always prints the list, also for the grid, because only the list has rows to read. The setting `media_library_mode` decides between the grid and the table, so the choice of the user stays the same as on the classic screen. The type is a filter in every view. `wp_admin_app_count_media()` counts the files of the views with one query, and the object cache keeps that until a post changes. The grid has 48 files per page and the table 20, unless the user chose a number. Changing the layout stays at the same files.
-- **Details** are a panel next to the library. They show fields of `attachment_fields_to_edit` like the media modal does. Files that the user can not edit, and those in the Trash, are read-only. Changes show at once and save by themselves with the `save-attachment` action, a moment after the last one. On the page of a file, the title, the alternative text and the other fields save with the form, together with the meta boxes, whose markup stays.
+- **Details** are a panel next to the library. It opens with a file. Without one, it only shows for someone who opened it with the button, and WordPress remembers that. They show fields of `attachment_fields_to_edit` like the media modal does. Files that the user can not edit, and those in the Trash, are read-only. Changes show at once and save by themselves with the `save-attachment` action, a moment after the last one. On the page of a file, the title, the alternative text and the other fields save with the form, together with the meta boxes, whose markup stays.
 - **Uploads** go to `async-upload.php` one after another, with the parameters of plugins (`upload_post_params`).
 - **Editing an image** uses the editor of `@wordpress/image-editor`, and the `image-editor` action of WordPress with the same history, so sizes, backups and the hooks of plugins are the same. In the library it opens on top of the list, without a request, and the list is still at the same place after. The address is the one of the classic grid, `upload.php?item=…&mode=edit`. The screen of a file has the editor in place of the preview, with `image-editor` in the address.
 - **Bulk actions of plugins** load the page, because WordPress leads to a place that the plugin decides.
@@ -601,6 +601,7 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 - **Actions:** They use the ajax actions, the REST routes and the forms of WordPress, with their nonces. A personal data request runs each exporter or eraser, page by page, like the script of WordPress, which does not load.
 - **Site Health:** The page has the results of the tests that run on the server, and for the others the status of the last time. The browser runs those one after another. A test that did not run says why, and is not stored.
 - **Downloads** and running an importer are ordinary requests.
+- **One screen for two tools:** Importing and exporting is one item in the menu, with a tab for each. The two for personal data are another one. `wp_admin_app_get_joined_tools()` has them. The files, addresses and permissions stay the same, and so does what plugins add to each. Someone who can only open one of them sees that one, as before. The second item of the menu has the class `hide-if-js`, so it is still in `$submenu`, and browsers without JavaScript show it.
 - **Lists with more than the classic table:** The requests use `ListContent` in `list-screen.tsx`, like the library of files.
 
 **When syncing:** The descriptions of the tools are in `admin-app-tools.php`, because the classic screen has none. A new tool of WordPress shows without a description until it gets one there. When `privacy-tools.js` or `site-health.js` changes, look at `request-data.ts` and `health-tests.ts`.
@@ -754,7 +755,7 @@ Each of these screens has a package `gutenberg/packages/admin-app-*` for its scr
 
 A screen has the height of the window, and what is in it scrolls. A bar that a plugin prints above it takes its room from the screen. It is the first row of the panel, with its background and a line below, also when it repeats the title. CSS can not know how tall that is, or the admin menu, so a small script measures both (`wp_admin_app_print_layout_script()`). It also remembers the first one for each screen, because most plugins print their bar with a script, and nothing should move then.
 
-Things next to each other, such as a list and a form, are panels on that frame. `AdminPanel` is one, and `README.md` in `gutenberg/routes/admin-screen/` explains them. Container queries decide how many fit, so the server does not have to know the size of the window. Without room, one shows at a time.
+Things next to each other, such as a list and a form, are panels on that frame. `AdminPanel` is one, and `README.md` in `gutenberg/routes/admin-screen/` explains them. Container queries decide how many fit, so the server does not have to know the size of the window. Without room, one shows at a time. A panel that only has a hint (`isEmpty`) needs room for two. On a phone, the header has one button, and `AdminScreen` moves the others into its menu, so that there is room for the title. Only a button that saves stays too.
 
 No rule may start with `body:has(…)` or something else around the app. Browsers then calculate the styles of the whole page again for every element that something adds, which took half a second on a slow laptop. The class `has-admin-app` of the body says that the app is open. For the same reason, a rule with `:has()` ends with a class, and not with `> *` or `> :first-child`. `tools/slopfork/lint.sh` finds such rules.
 
@@ -762,6 +763,9 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 - `src/wp-includes/css/admin-bar-design.css`: the toolbar. No rule is for one plugin: it is about what the items of plugins have in common, such as an icon as a background image, or the classes of WordPress for a count. An item that a plugin draws on its own can sit a few pixels off.
 - `wp_prefetch_admin_assets()` in `src/wp-includes/script-loader.php`: the login page loads the script, the matching split screen bundle (such as `wp-admin-app-posts` or `wp-admin-app-more` for the Dashboard), and the styles of the app ahead, when it leads to the admin. A list loads the styles of the editor ahead only when the page is there, see `wp_admin_app_print_prefetch_script()`.
 - `src/wp-admin/includes/command-palette.php`: the command palette and the scripts of plugins that add commands to it run after the page, because nothing else on a screen needs its libraries. Its button and shortcut work before that, as soon as the toolbar is there. This is only for the screens of the app. Other screens are the same as upstream.
+- `src/wp-admin/css/admin-classes.css`: the classes of core, such as `.button`, `.notice` and `.form-table`, with the values of the components, also on the screens of plugins. It has the selectors of core, no layout and no `!important`, and is printed between core and plugins. So a plugin with its own design keeps it. When upstream changes one of its values to a token, delete it here.
+- The seven text styles, such as `--wp-admin-text-label`, are at the start of `admin-classes.css`.
+- `gutenberg/tools/stylelint/admin-app.js`: the rules that keep it one design. The CSS of the app can only use the variables of the design system, and the text styles. `gutenberg/.stylelintrc.mjs` loads them. `gutenberg/test/integration/admin-app-design.test.js` does the same for headers and lists. The guide is `README.md` in `gutenberg/routes/admin-screen/`.
 - `src/wp-admin/css/admin-design.css`: the menu, and what every screen of the app has. It changes the look of the Gutenberg packages from here, so that the packages stay the same as upstream.
 - `src/wp-admin/css/deprecated-media-design.css`: the media window from before the media modal, which only plugins open. It loads only there. Plugins fill it with their own markup, so it is not in the app.
 - `gutenberg/packages/boot/src/components/root/_layout.module.scss`: the backdrop.
@@ -769,7 +773,128 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 - `gutenberg/packages/admin-app*`: the app is split into a small shell (`wp-admin-app`, used alone for settings and content screens) and on-demand screen bundles (`wp-admin-app-dataviews`, `wp-admin-app-posts`, `wp-admin-app-list`, `wp-admin-app-quick-edit`, `wp-admin-app-plugin-details`, `wp-admin-app-more`, and `wp-admin-app-overlays` for the frame). `bundles.ts` in `gutenberg/routes/admin-app/` loads them. After the initial screen mounts, `scheduleIdleBundles()` loads and runs the scripts of `posts`, `list` and `overlays` one per `requestIdleCallback` tick unless `navigator.connection.saveData` is enabled. `wp-build` supports a generic per-package `wpScriptExternals` field in `package.json` so split scripts share `wp-admin-app` and `wp-admin-app-dataviews` without modifying upstream `packages/dataviews` or `packages/admin-ui`.
 - `gutenberg/packages/admin-ui/src/navigation/types.ts`: a label can have a quieter part, for the number of items of a view.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`, `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/e2e/specs/admin-app-panels.test.js`, `tests/e2e/specs/admin-app-split.test.js`, `tests/e2e/specs/toolbar-design.test.js` and `gutenberg/routes/admin-app/test/frame.browser.test.tsx`.
+**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`, `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/e2e/specs/admin-app-panels.test.js`, `tests/e2e/specs/admin-app-split.test.js`, `tests/e2e/specs/toolbar-design.test.js` and `frame.browser.test.tsx`, `header.browser.test.tsx` and `panel.browser.test.tsx` in `gutenberg/routes/admin-app/test/`.
+
+### All forms have the same rules
+
+**Intent:** A form looks and works the same on every screen: for settings, for a new item and for one that exists. Before, the footers had two colors and two sizes of buttons, and what deletes was bold in one place and not in the other.
+
+**How it works:** "Forms" in `gutenberg/routes/admin-screen/README.md` has the rule. `AdminPanel` and the class `admin-app__form-footer`, which PHP gives to the end of a classic form, share the styles of the footer. So a screen has none of its own for it.
+
+**Files:** `gutenberg/routes/admin-app/style.css`, and `style.css` and `forms.css` in `gutenberg/routes/admin-screen/` for the sections and the fields.
+
+**Tests:** "The footer of a form" in `gutenberg/routes/admin-app/test/footer.browser.test.tsx`.
+
+### All lists have the same rules
+
+**Intent:** A list looks and works the same on every screen, also when it is empty, short, or nothing matches.
+
+**How it works:** `AdminList` is `DataViews` with these rules, and every list of the admin uses it:
+
+- Without any items, there is only a message, and a button that adds the first one. There is nothing to search or to configure.
+- When nothing matches, the message says why, and a button shows everything again. The focus goes back to the search.
+- Up to three filters are always in view, and the others are in the menu of "Add filter". A list with fewer than ten items has none. All views of a list count for that, so filters do not come and go between them.
+- Screen readers hear how many items a search finds.
+- In a narrow table, a text gets up to 240 pixels, and the table scrolls. Otherwise, it had one word in each line.
+- The column of the actions is only as wide as its menu, and has no visible title. The other buttons lie on top of the row while the pointer or the focus is in it, so they cover no column before that, and nothing moves. They make room for what has the focus in the last column. On a touch screen, there is only the menu, so every item has one. "Edit" is only in the menu when the title already leads there.
+- On a phone, an item has its title first, and its marks and at most two values on the line below, such as the status and the date of a post. A post that has a mark and is published has no status, because only a different one is news. A number says what it counts, such as "3 posts" (`getPhoneUnit`). `phoneFields` of the list has them, and `PHONE_COLUMNS` in `list-screen.tsx` for the lists of WordPress. So a column that a plugin adds to one of these never shows up there by itself. A list that says nothing, such as one of a plugin, has its first two columns. There is no header, and the actions for selected items are at the bottom, so nothing moves.
+
+`Empty` is the message on its own. The other screens use it, also when something did not load. A plugin that shows markup in its empty table keeps it.
+
+A view of a plugin with the number 0 does not show, like the views of core.
+
+**Files:** `list.tsx` and `empty.tsx` in `gutenberg/routes/admin-app/`. The styles for the actions are in `src/wp-admin/css/admin-design.css`, so the site editor has them too. `index.ts` does not export the list, so that forms do not load its styles. `wp_admin_app_read_empty_list()` in `src/wp-admin/includes/admin-app-lists.php`, and `get_extra_views()` in `class-wp-admin-app-posts-list-table.php`.
+
+**Tests:** `gutenberg/routes/admin-app/test/list.browser.test.tsx` and `table.browser.test.tsx` next to it, `tests/phpunit/tests/admin/wpAdminAppScreens.php` and `tests/e2e/specs/admin-app-empty.test.js`.
+
+### One word for each action, in sentence case
+
+**Intent:** "Delete Permanently" and "Delete permanently" were on the same screen, and what saves was called Save, Update, and Update File. The app has one word for each action, and sentence case everywhere. The strings of WordPress stay the same, because upstream changes them every week.
+
+**How it works:** `wp_admin_app_change_labels()` changes the titles, labels and buttons that a file of WordPress printed, before the app reads them. `wp_admin_app_get_label()` puts a label in sentence case when all of its other words are in a list of common words. A label with a name in it, such as "Add Acme Template", stays as it is. Only English needs this, so other languages keep their translations.
+
+- **The words:** "Add", "Save" and "Saved", "Move to trash", "Restore", "Delete permanently", "Empty trash". "Delete" is for what has no trash, and "Remove" for what still exists somewhere else.
+- **Titles** say what is there. A screen of the settings has the name of its menu item, such as "General". The title of the browser is still "General Settings".
+- The admin menu and the toolbar still have the words of WordPress.
+
+**When syncing:** A new word of WordPress in title case needs nothing when its words are in `WP_ADMIN_APP_COMMON_WORDS`. Otherwise, add them there.
+
+**Files:** `src/wp-admin/includes/admin-app-words.php`. `WP_Admin_App_Screen::read()` calls it.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppWords.php`.
+
+### One kind of question before an action
+
+**Intent:** Deleting asked in five ways, with and without a title, and moving a post to the trash asked although there is "Undo". Now every question looks the same, and there is none where "Undo" works.
+
+**How it works:** The title is the question, the text says what is going to happen, and the button names the action, such as "Delete 3 categories". `itemWords` of a list has the word. "Cancel" has no color, because some color schemes are red. `ConfirmDialog` and `QuestionForm` have the look, and `questions.ts` the texts. The trash only asks for the homepage and the posts page, because visitors notice that at once. Questions that WordPress or a plugin asks with `confirm()` stay as they are.
+
+**Files:** `confirm-dialog.tsx`, `action-dialog.tsx` and `questions.ts` in `gutenberg/routes/admin-screen/`, `post-actions.tsx` in `gutenberg/routes/admin-post-list/`, and `media-actions.tsx` in `gutenberg/routes/admin-media/`. The header of these dialogs is in `src/wp-admin/css/admin-design.css`.
+
+**Tests:** `tests/e2e/specs/admin-app.test.js`, `admin-app-changes.test.js`, `admin-app-screens.test.js` and `admin-app-homepage.test.js` next to it.
+
+### Selecting is a state of a list
+
+**Intent:** People who select the first item of a list usually want to select more. From then on, a click anywhere on an item selects it, and the actions for all of them are in the place of the column headers. Nothing moves when this starts or ends.
+
+**How it works:** Upstream already has the bar with the actions, and ranges with Shift. While something is selected, `DataViews` also:
+
+- selects an item when someone clicks its title, a link or a button in it. The focus goes to its checkbox. The keyboard still opens links, because the checkbox is one key away there.
+- hides the actions of single items, because they look like they are for all that are selected. All checkboxes of a grid show.
+- has a menu on "2 items selected", with all items of the page, or none.
+- ends with Escape, in the list and in the bar. A menu or dialog that is open closes first.
+
+A layout where a click already selects, such as "List" and the pickers, stays as it is.
+
+"Select all 312 items" in that menu selects everything that matches, on all pages. `DataViews` has the prop `getAllItems` for it. In the lists of posts, the server runs the query of the list again and says what the user can do with each post, so the question before an action has the right number. Then:
+
+- The server gets 50 posts at a time (`steps.ts`), and a message says how many are done, with "Stop". Undo works in the same way, and gives each post the status that it had.
+- This does not hold up the rest of the admin: other screens open meanwhile, and the message stays. The browser asks before it closes the page.
+- Actions of plugins are hidden then, because they need the data of each post, or put the IDs in the URL.
+- Another search or filter ends the selection. Above 5,000 posts, the menu only has the page.
+
+**When syncing:** When upstream has a mode for this, take it.
+
+**Files:** in `gutenberg/packages/dataviews/src/components/`: `dataviews-layouts/utils/` (`use-selection-props.ts`, `use-leave-selection.ts`), `dataviews-bulk-actions/`, and `table/` and `grid/` in `dataviews-layouts/`. The color of a selected card is in `src/wp-admin/css/admin-design.css`. `wp_admin_app_get_all_posts()` in `src/wp-admin/includes/admin-app.php`, `steps.ts` in `gutenberg/routes/admin-app/`, and `use-post-changes.ts` in `gutenberg/routes/admin-post-list/`.
+
+**Tests:** `gutenberg/packages/dataviews/src/dataviews/test/bulk-selection.browser.test.tsx`, `gutenberg/routes/admin-app/test/steps.jsdom.test.ts`, `tests/phpunit/tests/admin/wpAdminApp.php` and `tests/e2e/specs/admin-app-selecting.test.js`.
+
+### Right-click on an item opens its actions
+
+**Intent:** People who come from a desktop app right-click on a row, and got the menu of the browser, which has nothing about the row.
+
+**How it works:** `DataViews` opens the actions of the item at the pointer, in every layout with actions. On an item that is one of several selected ones, they are for all of them, and the menu says how many. The menu of the browser stays on links, in fields, on selected text, and with Shift, because people need "Open in new tab" and "Copy" there. Browsers on a Mac select a word before they send the event, so the hook reads the selection when the button goes down.
+
+**When syncing:** When upstream has a context menu for items, take it.
+
+**Files:** `use-item-menu.tsx` in `gutenberg/packages/dataviews/src/components/dataviews-layouts/utils/`, and the handler for an item in each layout next to it.
+
+**Tests:** `gutenberg/packages/dataviews/src/dataviews/test/item-menu.browser.test.tsx`.
+
+### A list and its preview share the room as the user likes
+
+**Intent:** Some people need long titles, and others a large preview.
+
+**How it works:** The gap between the two panels is a separator that can be dragged. The arrow keys, Home and End work too, and a double-click goes back to the default. While it moves, only the line does, because the page in the preview can take long to change its size. The width is in the settings of the user that WordPress keeps in a cookie (`setUserSetting()`), with a name for each screen, so the server has it for the first HTML and nothing jumps. The preview always has 40 % of the room.
+
+**Files:** `gutenberg/routes/admin-app/divider.tsx`, `screen.tsx` and `style.css` next to it, and `listWidth` in `wp_admin_app_get_screen()`.
+
+**Tests:** "remembers the width of the list" in `tests/e2e/specs/admin-app-preview.test.js`, and `test_the_width_of_a_list_is_a_setting_of_the_user` in `tests/phpunit/tests/admin/wpAdminApp.php`.
+
+### The homepage is always in the list of pages
+
+**Intent:** Almost everyone looks for the homepage first, and expects it in Pages. A homepage that shows the latest posts is not a page, so it was nowhere.
+
+**How it works:** The homepage and the posts page are the first rows of the list, in every order. They have a mark, "Homepage" and "Posts page". When the homepage shows the latest posts, it has a row too, which is not a post and has the ID 0. Searches and filters do not have these rows on top, because they are for something else.
+
+- **Order:** It is in the SQL of the list (`wp_admin_app_order_site_pages()`), so the pages and the numbers of the list stay right.
+- **It opens what visitors see:** The posts page, and a homepage with the latest posts, open in the Site Editor in block themes, because their own content is not on the site.
+- **"Homepage settings…"** is in the menu of both rows: the latest posts or a page. The fields can create a page, by its title.
+- **Trash:** The question says what visitors see then. WordPress forgets that a page was the homepage when it goes to the trash. Here it is the homepage again after "Undo", unless someone chose another one.
+
+**Files:** `src/wp-admin/includes/admin-app-homepage.php`, the end of `src/wp-includes/admin-app.php` for the trash, and `homepage-settings.tsx` in `gutenberg/routes/admin-post-list/`.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppHomepage.php` and `tests/e2e/specs/admin-app-homepage.test.js`.
 
 ### The canvas of the editor, from the server
 

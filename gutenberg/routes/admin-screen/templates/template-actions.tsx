@@ -19,9 +19,25 @@ const getActionParts = (): Record< string, ActionParts< Template > > => ( {
 	},
 	'reset-post': {
 		icon: backup,
-		submitLabel: __( 'Reset' ),
-		getQuestion: () =>
-			__( 'Reset to default and clear all customizations?' ),
+		getQuestion: ( items ) => ( {
+			title:
+				items.length > 1
+					? sprintf(
+							/* translators: %d: The number of items. */
+							__( 'Reset %d items?' ),
+							items.length
+						)
+					: sprintf(
+							/* translators: %s: Name of a template. */
+							__( 'Reset “%s”?' ),
+							getTitle( items )
+						),
+			label: __( 'Reset' ),
+			text: __(
+				'It goes back to how the theme has it. All changes to it are lost.'
+			),
+			isDestructive: true,
+		} ),
 		getMessage: ( items ) =>
 			items.length > 1
 				? sprintf(
@@ -128,8 +144,9 @@ export function getTemplateActions(
 				{
 					...base,
 					icon: parts.icon,
-					modalHeader: label,
-					hideModalHeader: ! parts.input,
+					modalHeader: ( items ) =>
+						parts.getQuestion?.( items ).title ?? label,
+					modalSize: 'small',
 					modalFocusOnMount: 'firstContentElement',
 					RenderModal: ( props ) => (
 						<ActionForm

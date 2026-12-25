@@ -1,5 +1,5 @@
+import { type ListChange } from '@wordpress/routes-admin-app/list';
 import { __, _x } from '@wordpress/i18n';
-import type { ListChange } from '@wordpress/routes-admin-app';
 import type { List, Row, Screen } from './types';
 
 /** The views of the comments that a comment is in, by its status. */
@@ -29,8 +29,6 @@ const VIEW_ARGS: Record< string, string[] > = {
 	'edit-comments.php': [ 'comment_status', 'comment_type', 'p', 'user_id' ],
 	'sites.php': [ 'status' ],
 	'upload.php': [ 'attachment-filter' ],
-	'export-personal-data.php': [ 'filter-status' ],
-	'erase-personal-data.php': [ 'filter-status' ],
 };
 
 /**

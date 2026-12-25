@@ -8,14 +8,19 @@ const TIMEOUT = 6000;
 const TIMEOUT_WITH_ACTIONS = 10000;
 
 /**
- * One message. A click anywhere on it closes it.
+ * One message. A click anywhere on it closes it, unless it is about something that still runs.
  *
  * @param props
  * @param props.message  The message.
  * @param props.onRemove Removes it.
  */
 function Snackbar( {
-	message: { content, actions = [] },
+	message: {
+		content,
+		spokenMessage = content,
+		actions = [],
+		explicitDismiss,
+	},
 	onRemove,
 }: {
 	message: Message;
@@ -29,26 +34,29 @@ function Snackbar( {
 		onRemoveRef.current = onRemove;
 	} );
 
-	useEffect( () => speak( content ), [ content ] );
+	useEffect( () => speak( spokenMessage ), [ spokenMessage ] );
 
 	const timeout = actions.length ? TIMEOUT_WITH_ACTIONS : TIMEOUT;
 	useEffect( () => {
-		if ( isRead ) {
+		if ( isRead || explicitDismiss ) {
 			return undefined;
 		}
 		const timer = window.setTimeout( () => onRemoveRef.current(), timeout );
 		return () => window.clearTimeout( timer );
-	}, [ isRead, timeout ] );
+	}, [ isRead, explicitDismiss, timeout ] );
 
 	return (
 		<div className="components-snackbar-list__notice-container">
+			{ /* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- It is a button, unless it can not be closed. */ }
 			<div
 				className="components-snackbar"
 				data-testid="snackbar"
-				role="button"
-				tabIndex={ 0 }
-				aria-label={ __( 'Dismiss this notice' ) }
-				onClick={ onRemove }
+				{ ...( ! explicitDismiss && {
+					role: 'button',
+					tabIndex: 0,
+					'aria-label': __( 'Dismiss this notice' ),
+					onClick: onRemove,
+				} ) }
 				onKeyDown={ ( event ) => {
 					if (
 						event.target === event.currentTarget &&

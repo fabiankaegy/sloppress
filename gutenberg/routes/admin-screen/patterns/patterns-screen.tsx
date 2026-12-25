@@ -1,4 +1,4 @@
-import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
+import { filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
 import {
 	createContext,
@@ -8,11 +8,10 @@ import {
 	useMemo,
 	useState,
 } from '@wordpress/element';
-import { Button as WCButton, Modal } from '@wordpress/components';
+import { Modal } from '@wordpress/components';
 import { __, _x, sprintf } from '@wordpress/i18n';
 import {
 	AdminScreen,
-	getItemCount,
 	openLink,
 	refreshScreen,
 	replaceAddress,
@@ -21,13 +20,16 @@ import {
 	useOptimisticState,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
-import { Icon, Stack, Text } from '@wordpress/ui';
+import { getItemCount, AdminList } from '@wordpress/routes-admin-app/list';
+import { Icon } from '@wordpress/ui';
 import { symbol } from '@wordpress/icons';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import { ActionForm } from '../../admin-post-list/post-actions';
 import { saveView } from '../../admin-post-list/functions';
 import { useRegisteredParts } from '../../admin-post-list/registered-parts';
 import type { View } from '../../admin-post-list/types';
+import { ConfirmDialog } from '../confirm-dialog';
+import { getDeleteQuestion } from '../questions';
 import { TemplatePreview } from '../templates/preview';
 import {
 	getCountingMessage,
@@ -752,61 +754,12 @@ export function PatternsScreen( { screen }: { screen: PatternsData } ) {
 			: `${ screen.url }&group=${ encodeURIComponent( name ) }`;
 	const open = items.find( ( { id } ) => id === openId );
 
-	let empty: ReactNode = labels.notFound;
-	if ( hasUsesFilter && getCountingMessage( uses ) ) {
-		empty = getCountingMessage( uses );
-	} else if ( inGroup.length && view.filters?.length ) {
-		empty = (
-			<Stack direction="column" gap="md" align="center">
-				<Text>
-					{ sprintf(
-						/* translators: %d: Number of patterns. */
-						__( 'Your filters hide %d patterns.' ),
-						inGroup.length
-					) }
-				</Text>
-				<WCButton
-					variant="secondary"
-					size="compact"
-					onClick={ () => onChangeView( { ...view, filters: [] } ) }
-				>
-					{ __( 'Clear filters' ) }
-				</WCButton>
-			</Stack>
-		);
-	} else if (
-		view.search &&
+	const countingMessage = hasUsesFilter && getCountingMessage( uses );
+	const isOnlySite =
+		!! view.search &&
 		hasSourceFilter( group ) &&
-		! sources.includes( 'directory' )
-	) {
-		empty = (
-			<Stack direction="column" gap="md" align="center">
-				<Text>{ labels.notFound }</Text>
-				<WCButton
-					variant="secondary"
-					size="compact"
-					onClick={ () =>
-						onChangeView( {
-							...view,
-							filters: [
-								{
-									field: 'source',
-									operator: 'isAny',
-									value: [ ...DEFAULT_SOURCES, 'directory' ],
-								},
-							],
-						} )
-					}
-				>
-					{ __( 'Search the pattern directory' ) }
-				</WCButton>
-			</Stack>
-		);
-	} else if ( group === FAVORITES && ! view.search ) {
-		empty = __(
-			'No favorites yet. Select the heart on a pattern to find it here.'
-		);
-	}
+		! sources.includes( 'directory' );
+	const isFavorites = group === FAVORITES && ! view.search;
 
 	const renderItemLink = ( {
 		item,
@@ -879,7 +832,7 @@ export function PatternsScreen( { screen }: { screen: PatternsData } ) {
 		>
 			<CellsContext.Provider value={ cells }>
 				<UsedByProvider uses={ uses }>
-					<DataViews
+					<AdminList
 						data={ data }
 						fields={ allFields }
 						view={ view }
@@ -912,7 +865,51 @@ export function PatternsScreen( { screen }: { screen: PatternsData } ) {
 						isItemClickable={ () => true }
 						renderItemLink={ renderItemLink }
 						searchLabel={ labels.search }
-						empty={ empty }
+						emptyTitle={
+							countingMessage ||
+							( isFavorites
+								? __( 'No favorites yet' )
+								: labels.notFound )
+						}
+						emptyText={
+							isFavorites &&
+							__(
+								'Select the heart on a pattern to find it here.'
+							)
+						}
+						noMatchText={
+							inGroup.length && view.filters?.length
+								? sprintf(
+										/* translators: %d: Number of patterns. */
+										__( 'Your filters hide %d patterns.' ),
+										inGroup.length
+									)
+								: undefined
+						}
+						noMatchLink={
+							isOnlySite
+								? {
+										label: __(
+											'Search the pattern directory'
+										),
+										onClick: () =>
+											onChangeView( {
+												...view,
+												filters: [
+													{
+														field: 'source',
+														operator: 'isAny',
+														value: [
+															...DEFAULT_SOURCES,
+															'directory',
+														],
+													},
+												],
+											} ),
+									}
+								: undefined
+						}
+						allItems={ items.length }
 					/>
 				</UsedByProvider>
 			</CellsContext.Provider>
@@ -927,13 +924,9 @@ export function PatternsScreen( { screen }: { screen: PatternsData } ) {
 					onClose={ () => setModal( null ) }
 				/>
 			) }
-			{ category && categoryAction && (
+			{ category && categoryAction === 'rename' && (
 				<Modal
-					title={
-						categoryAction === 'rename'
-							? __( 'Rename category' )
-							: __( 'Delete category' )
-					}
+					title={ __( 'Rename category' ) }
 					size="small"
 					focusOnMount="firstContentElement"
 					onRequestClose={ () => setCategoryAction( null ) }
@@ -941,32 +934,27 @@ export function PatternsScreen( { screen }: { screen: PatternsData } ) {
 					<ActionForm
 						items={ [ category ] }
 						closeModal={ () => setCategoryAction( null ) }
-						parts={
-							categoryAction === 'rename'
-								? {
-										input: {
-											label: __( 'Name' ),
-											getValue: ( { label } ) => label,
-										},
-									}
-								: {
-										submitLabel: __( 'Delete' ),
-										isDestructive: true,
-										getQuestion: ( [ { label } ] ) =>
-											sprintf(
-												/* translators: %s: Name of a category. */
-												__(
-													'Delete the category “%s”? Its patterns stay.'
-												),
-												label
-											),
-									}
-						}
+						parts={ {
+							input: {
+								label: __( 'Name' ),
+								getValue: ( { label } ) => label,
+							},
+						} }
 						run={ ( _items, label ) =>
 							changeCategory( label ?? null )
 						}
 					/>
 				</Modal>
+			) }
+			{ category && categoryAction === 'delete' && (
+				<ConfirmDialog
+					title={ getDeleteQuestion( [ category.label ] ) }
+					label={ __( 'Delete category' ) }
+					text={ __( 'Its patterns stay.' ) }
+					isDestructive
+					onClose={ () => setCategoryAction( null ) }
+					onConfirm={ () => changeCategory( null ) }
+				/>
 			) }
 			{ plugins.modal }
 		</AdminScreen>
