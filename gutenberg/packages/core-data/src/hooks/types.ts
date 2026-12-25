@@ -6,6 +6,8 @@ import type { Block } from '@wordpress/blocks';
  */
 export interface EntityBlockEditorChangeOptions {
 	selection?: unknown;
+	/** Whether someone continues their last change, such as typing in the same block. */
+	isContinued?: boolean;
 	[ key: string ]: unknown;
 }
 
