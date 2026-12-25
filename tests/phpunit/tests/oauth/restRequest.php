@@ -21,6 +21,7 @@ class Tests_OAuth_RestRequest extends WP_UnitTestCase {
 	 * @preserveGlobalState disabled
 	 */
 	public function test_token_works_in_a_rest_request() {
+		update_option( 'connected_apps_enabled', 1 );
 		define( 'REST_REQUEST', true );
 		$user = self::factory()->user->create( array( 'role' => 'editor' ) );
 		add_action( 'wp_protected_resources_init', static fn() => wp_register_protected_resource( '/', array( 'title' => 'REST API' ) ) );

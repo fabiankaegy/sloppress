@@ -146,6 +146,23 @@ final class WP_Block_Markup {
 	}
 
 	/**
+	 * Changes attributes of one block, and creates its HTML again like the editor.
+	 *
+	 * Unlike `edit()`, this does not check if the values fit the site.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $markup  Markup of one block. Its inner blocks stay as they are.
+	 * @param array  $changes Attributes to change. Null resets one.
+	 * @return string|WP_Error Block markup, or an error if PHP can not save this block.
+	 */
+	public static function change_attributes( string $markup, array $changes ) {
+		self::load();
+
+		return ( new WP_Block_Markup_Editor( $markup, '' ) )->change_first_block( $changes );
+	}
+
+	/**
 	 * Checks block markup.
 	 *
 	 * These problems are the ones that the block editor finds when it loads a post:
@@ -228,6 +245,7 @@ final class WP_Block_Markup {
 		require_once ABSPATH . WPINC . '/class-wp-block-design-tokens.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-pattern-content.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-pattern-parts.php';
+		require_once ABSPATH . WPINC . '/class-wp-block-pattern-maker.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-creator.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-tree.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-validator.php';

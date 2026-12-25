@@ -27,7 +27,9 @@ test.describe( 'Connected apps', () => {
 		app = createServer( ( request, response ) =>
 			response.end( 'The app has the answer.' )
 		);
-		await new Promise( ( resolve ) => app.listen( 0, '127.0.0.1', resolve ) );
+		await new Promise( ( resolve ) =>
+			app.listen( 0, '127.0.0.1', resolve )
+		);
 		callback = `http://127.0.0.1:${ app.address().port }/callback`;
 	} );
 
@@ -289,9 +291,9 @@ test.describe( 'Connected apps', () => {
 		).toHaveValue( callback );
 
 		// A plugin can send people somewhere else first, also when the page is open already.
-		await page.context().addCookies( [
-			{ name: 'test_step', value: '1', url: baseURL },
-		] );
+		await page
+			.context()
+			.addCookies( [ { name: 'test_step', value: '1', url: baseURL } ] );
 		await page.getByRole( 'button', { name: 'Connect' } ).click();
 		await expect( page ).toHaveURL( /profile\.php/ );
 
@@ -392,8 +394,9 @@ test.describe( 'Connected apps', () => {
 	test( 'a token does nothing outside of the REST API', async ( {
 		page,
 	} ) => {
-		const token = ( await connect( page, { resource: `${ baseURL }/wp-json/` } ) )
-			.access_token;
+		const token = (
+			await connect( page, { resource: `${ baseURL }/wp-json/` } )
+		).access_token;
 		expect(
 			( await ( await get( '/wp-json/wp/v2/users/me', token ) ).json() )
 				.slug
@@ -406,7 +409,11 @@ test.describe( 'Connected apps', () => {
 			);
 			expect( await ajax.json() ).toEqual( { user: '' } );
 		}
-		for ( const address of [ '/', '/page/wp-json/wp/v2/users/me', '/?x=/wp-json/' ] ) {
+		for ( const address of [
+			'/',
+			'/page/wp-json/wp/v2/users/me',
+			'/?x=/wp-json/',
+		] ) {
 			const response = await get( address, token );
 			expect( response.headers.get( 'x-test-user' ), address ).toBe( '' );
 		}
@@ -426,8 +433,11 @@ test.describe( 'Connected apps', () => {
 		const { access_token: token } = await connect( page );
 		expect( ( await get( A, token ) ).status ).toBe( 200 );
 		expect(
-			( await ( await fetch( `${ baseURL }/wp-json/wp/v2/types` ) ).json() )
-				.code
+			(
+				await (
+					await fetch( `${ baseURL }/wp-json/wp/v2/types` )
+				).json()
+			).code
 		).toBe( 'closed' );
 	} );
 
@@ -458,10 +468,77 @@ test.describe( 'Connected apps', () => {
 			.toBe( 401 );
 	} );
 
-	test( 'nothing is there while it is off', async ( {
+	test( 'an administrator stops all apps, and allows them again', async ( {
 		page,
 		muPlugin,
 	} ) => {
+		const { access_token: token } = await connect( page );
+		// Other tests need the option as it is. So only requests with this cookie read and write another one.
+		await muPlugin.write(
+			'oauth-switch.php',
+			`<?php if ( isset( $_COOKIE['test_apps'] ) ) {
+				add_filter( 'pre_option_connected_apps_enabled', fn() => (int) get_option( 'test_apps', 1 ), 30 );
+				add_filter( 'pre_update_option_connected_apps_enabled', function ( $value, $old ) {
+					update_option( 'test_apps', $value );
+					return $old;
+				}, 10, 2 );
+			}`
+		);
+		await page
+			.context()
+			.addCookies( [ { name: 'test_apps', value: '1', url: baseURL } ] );
+		const getStatus = async () =>
+			(
+				await fetch( baseURL + A, {
+					headers: {
+						Authorization: `Bearer ${ token }`,
+						Cookie: 'test_apps=1',
+					},
+				} )
+			).status;
+		expect( await getStatus() ).toBe( 200 );
+
+		await page.goto(
+			`${ baseURL }/wp-admin/users.php?page=connected-apps&view=everyone`
+		);
+		await page
+			.getByRole( 'button', { name: 'Options', exact: true } )
+			.click();
+		await page.getByRole( 'menuitem', { name: 'Stop all apps' } ).click();
+		const stop = page.getByRole( 'dialog', { name: 'Stop all apps?' } );
+		await expect(
+			stop.getByRole( 'link', {
+				name: 'Remove the password in the profile',
+			} )
+		).toHaveAttribute(
+			'href',
+			/profile\.php#application-passwords-section$/
+		);
+		await stop.getByRole( 'button', { name: 'Stop all apps' } ).click();
+
+		// What works again later is still there.
+		const stopped = page.getByText(
+			'Apps are stopped. These connections work again'
+		);
+		await expect( stopped ).toBeVisible();
+		await expect(
+			page.getByRole( 'row' ).filter( { hasText: 'Test app' } ).first()
+		).toBeVisible();
+		expect( await getStatus() ).toBe( 401 );
+
+		await page.getByRole( 'button', { name: 'Allow connections' } ).click();
+		const allow = page.getByRole( 'dialog', {
+			name: 'Allow connections again?',
+		} );
+		await expect( allow ).toContainText( /with \d+ apps?\./ );
+		await allow
+			.getByRole( 'button', { name: 'Allow connections' } )
+			.click();
+		await expect( stopped ).toBeHidden();
+		expect( await getStatus() ).toBe( 200 );
+	} );
+
+	test( 'nothing is there while it is off', async ( { page, muPlugin } ) => {
 		const { access_token: token, app: flow } = await connect( page );
 		await muPlugin.write(
 			'oauth-off.php',
@@ -471,9 +548,9 @@ test.describe( 'Connected apps', () => {
 		const response = await get( A, token );
 		expect( response.status ).toBe( 401 );
 		expect( response.headers.get( 'www-authenticate' ) ).toBeNull();
-		expect( ( await fetch( flow.server.registration_endpoint ) ).status ).toBe(
-			404
-		);
+		expect(
+			( await fetch( flow.server.registration_endpoint ) ).status
+		).toBe( 404 );
 		await page.goto( flow.url );
 		await expect(
 			page.getByRole( 'button', { name: 'Connect' } )
