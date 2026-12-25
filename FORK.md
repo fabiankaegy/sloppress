@@ -333,14 +333,15 @@ The same card is a row with a large image in the content, and a small stack in t
 **Intent:** Filters are next to a list, and behind a button on a phone. A table of contents is a list next to the text, and a dropdown above it. Agencies print these twice and hide one, or write a script for each. Here it is one block that is on the page once, and people choose its form for a size.
 
 - **A block names its forms** in `block.json`, and the first one is the default: `"supports": { "displayAs": { "tabs": { "label": "Tabs" }, "accordion": { "label": "Accordion" } } }`.
-- **The choice is a style:** `style["@mobile"].displayAs = "accordion"`, or `styles.blocks["core/tabs"]["@mobile"].displayAs` in `theme.json` for all of them. It works for every size of a theme, also for the space of a block (`@narrow`). There is no fixed width.
+- **The choice is a style:** `style["@tablet"].displayAs = "accordion"`, or `styles.blocks["core/tabs"]["@tablet"].displayAs` in `theme.json` for all of them. It works for every size of a theme, also for the space of a block (`@narrow`). There is no fixed width.
+- **It counts for all smaller sizes too,** as "Stack at" does, until a smaller one has a form of its own. So only the size that someone picked is stored, and a size that the theme adds later leaves no gap. A space only counts for smaller spaces.
 - **CSS decides, and a script applies it.** CSS can not change what a block is for a screen reader and the keyboard. So the media or container query sets `--wp--display-as`, and a small script reads that. Styles and form change at exactly the same width.
 - **Before the first paint:** The CSS and the script are right after the block, so nobody sees another form and nothing moves. Until then, the block does not show, because a browser paints half of a page on a slow connection.
 - **Without JavaScript,** the page has headings with their content, and all of it is open. When the script of a block does not load, everything opens again.
 - **The HTML says what is different,** with attributes such as `data-display-as-only`. `display-as.js` has the list. Only small things move, such as a button or its text, because a frame that moves loads again. The focus stays where it is.
 - **While someone is in it,** the open part stays open when the form changes.
 - **Text in what is closed can be found** with the search of the browser, which opens it.
-- **In the editor,** "Display as" is in the Layout panel, with a line for each size. The canvas has the form that fits its width, and everything can be edited in it. A Group has the control only after someone adds it to the panel, because pages have many groups.
+- **In the editor,** the Layout panel asks from which size on it is different: "Accordion at: Mobile". "Stack at" has the same control (`SizeControl` in `block-editor`), so use it for every setting like this. More than one step is possible in the responsive styles. The canvas has the form that fits its width, and everything can be edited in it. A Group has the control only after someone adds it to the panel, because pages have many groups.
 - **For plugins:** The attribute `data-display-as` is for their CSS, the event `wp-display-as` for their script, and `useDisplayAs( clientId )` for the editor. Opening and closing needs no script (`data-display-as-toggle`).
 - **For agents:** `core/block-types-query` lists the forms, and the check of markup reports one that the block does not have.
 - A page without such a block has no script and no CSS for it.
@@ -358,6 +359,20 @@ The blocks:
 **JavaScript:** `block-editor/src/hooks/display-as.tsx`, and in `block-library/src/`: `tabs/`, `tab-list/`, `tab-panel/` with `accordion-item.tsx`, `tab-panels/`, `table-of-contents/` and `group/edit.tsx`. The control for all blocks of a type is in `global-styles-ui/src/screen-block.tsx`.
 
 **Tests:** `tests/phpunit/tests/block-supports/displayAs.php`, `tests/e2e/specs/display-as.test.js`, and `block-editor/src/hooks/test/display-as.jsdom.test.ts`.
+
+### Where columns stack
+
+Columns and Media & Text have a fixed width at which their parts go below each other, 781 and 600 pixels. Themes with other sizes had to fight that with `!important`. Now it is any size of the theme.
+
+- **"Stack at"** in the block is a screen size, or the space of the block, and counts for all smaller ones too: `"stackAt": "@tablet"`. "Stack on mobile" still turns all of it off.
+- **For all blocks of a theme:** `settings.layout.stackAt` in `theme.json`, or for one type in `settings.blocks`. A block can have another one.
+- **Without a size,** the blocks and their CSS are the same as in upstream. With one, the block gets the class that turns off the fixed width, and a rule for the size.
+- **A column has another width at a size.** It is in `layout.flexSize`, where every block in a flexible layout has it. It wins over the inline style and over stacking, so four columns can be two by two on a tablet. Columns in percent leave room for the gap, and grow until they fill the line.
+- Justification and the width of the content already differ at a size.
+
+**Files:** `src/wp-includes/block-supports/stack-at.php`, `stackAt` in `class-wp-theme-json.php` and in the `block.json` of both blocks, `gutenberg/packages/block-library/src/utils/stack-at.tsx`, and small changes in the `edit.tsx` of `columns`, `column` and `media-text`.
+
+**Tests:** `tests/phpunit/tests/block-supports/stackAt.php`, `tests/e2e/specs/stack-at.test.js`, and `getQueryUpTo` in `global-styles-engine/src/test/viewport-sizes.test.ts`.
 
 ### Give a change of the look to matching blocks
 

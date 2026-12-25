@@ -17,6 +17,7 @@ add_filter( 'wp_theme_json_data_theme', static fn( $data ) => $data->update_with
 	'version'  => 3,
 	'settings' => array( 'viewport' => array(
 		'mobile' => '600px',
+		'tablet' => '782px',
 		'narrow' => array( 'label' => 'Narrow space', 'max' => '400px', 'container' => true ),
 	) ),
 ) ) );`;
@@ -364,6 +365,50 @@ test.describe( 'Blocks in another form', () => {
 		await checkOpen();
 	} );
 
+	test( 'filters and footer columns work with the keyboard, also from right to left', async ( { requestUtils, page } ) => {
+		const group = ( title, html ) =>
+			`<!-- wp:group {"style":{"@mobile":{"displayAs":"button"}}} --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">${ title }</h2><!-- /wp:heading -->${ html }</div><!-- /wp:group -->`;
+		const links = ( ...names ) => `<!-- wp:html --><ul>${ names.map( ( name ) => `<li><a href="#">${ name }</a></li>` ).join( '' ) }</ul><!-- /wp:html -->`;
+		const { link } = await publish(
+			requestUtils,
+			group( 'Filters', '<!-- wp:html --><label><input type="checkbox"> New</label><!-- /wp:html -->' ) + group( 'Shop', links( 'Bags', 'Garden' ) ) + group( 'Help', links( 'Returns' ) )
+		);
+		await page.route( /[?&]p=|linen-bag/, async ( route ) => {
+			const response = await route.fetch();
+			await route.fulfill( { response, body: ( await response.text() ).replace( '<html ', '<html dir="rtl" ' ) } );
+		} );
+		await page.setViewportSize( PHONE );
+		await page.goto( link );
+		await expect( page.locator( 'html' ) ).toHaveCSS( 'direction', 'rtl' );
+
+		// Each button is a stop, and what is closed is not.
+		const press = async ( ...keys ) => {
+			for ( const key of keys ) {
+				await page.keyboard.press( key );
+			}
+			return getFocused( page );
+		};
+		await page.getByRole( 'button', { name: 'Filters' } ).focus();
+		expect( await press( 'Tab' ) ).toBe( 'Shop' );
+		expect( await press( 'Tab' ) ).toBe( 'Help' );
+		expect( await press( 'Shift+Tab', 'Space', 'Tab' ) ).toBe( 'Bags' );
+		expect( await press( 'Tab', 'Tab' ) ).toBe( 'Help' );
+		expect( await press( 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Enter', 'Tab' ) ).toBe( '' );
+		await press( 'Space' );
+		await expect( page.getByRole( 'checkbox', { name: 'New' } ) ).toBeChecked();
+
+		// The text starts on the right and the arrow is on the left, inside of the window.
+		const places = await page.getByRole( 'button', { name: /Filters|Shop|Help/ } ).evaluateAll( ( buttons ) =>
+			buttons.map( ( button ) => {
+				const text = button.firstElementChild.getBoundingClientRect();
+				const { left, right } = button.getBoundingClientRect();
+				return right - text.right < 1 && text.left - left > 100 && left >= 0;
+			} )
+		);
+		expect( places ).toEqual( [ true, true, true ] );
+		expect( await page.evaluate( () => document.documentElement.scrollWidth <= window.innerWidth ) ).toBe( true );
+	} );
+
 	test( 'people choose the form for a screen size, and edit in it', async ( { admin, editor, page } ) => {
 		await admin.createNewPost( { title: 'Linen bag' } );
 		await editor.setContent( getTabs() );
@@ -371,19 +416,20 @@ test.describe( 'Blocks in another form', () => {
 		const block = editor.canvas.locator( '[data-type="core/tabs"]' );
 		await editor.selectBlocks( block );
 		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
-		await expect( settings.getByRole( 'radio', { name: 'Tabs' } ) ).toBeChecked();
 
 		const pickSize = async ( name ) => {
 			await page.getByRole( 'button', { name: 'View', exact: true } ).click();
 			await page.getByRole( 'menuitemradio', { name } ).click();
 			await page.keyboard.press( 'Escape' );
 		};
-		await settings.getByRole( 'combobox', { name: 'Mobile' } ).selectOption( 'Accordion' );
+		await settings.getByRole( 'combobox', { name: 'Accordion at' } ).click();
+		await page.getByRole( 'option', { name: 'Tablet (up to 782 px)' } ).click();
 		await expect( block ).toHaveAttribute( 'data-display-as', 'tabs' );
 		await pickSize( /^Mobile/ );
 		await expect( block ).toHaveAttribute( 'data-display-as', 'accordion' );
 		const [ { attributes } ] = await editor.getBlocks();
-		expect( attributes.style ).toEqual( { '@mobile': { displayAs: 'accordion' } } );
+		// Only the size that someone picked. The phone is smaller, so it is the same there.
+		expect( attributes.style ).toEqual( { '@tablet': { displayAs: 'accordion' } } );
 
 		// The text of a button and what is in the panel.
 		const heading = block.getByRole( 'textbox', { name: /Accordion title|Shipping/ } ).filter( { hasText: 'Shipping' } );

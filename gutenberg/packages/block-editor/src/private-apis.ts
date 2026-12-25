@@ -1,6 +1,6 @@
 import type { Block } from '@wordpress/blocks';
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
-import { DisplayAsControl, getBlockForms } from './hooks/display-as';
+import { DisplayAsFields, getBlockForms } from './hooks/display-as';
 import * as globalStyles from './components/global-styles';
 import { ExperimentalBlockEditorProvider } from './components/provider';
 import { lock, unlock } from './lock-unlock';
@@ -17,7 +17,9 @@ import { PrivateListView } from './components/list-view';
 import InspectorControlsLastItem from './components/inspector-controls/last-item';
 import { PrivateBlockInspectorEditOriginal } from './components/block-inspector/edit-original-slot-fill';
 import { useHasBlockToolbar } from './components/block-toolbar/use-has-block-toolbar';
+import SizeControl from './components/size-control';
 import { showPlaceholderKey as blockToolbarShowPlaceholderKey } from './components/block-toolbar';
+import { useSpacePreview } from './hooks/block-space';
 import { cleanEmptyObject, usePrivateStyleOverride } from './hooks/utils';
 import { isDefaultBlockStyleState } from './hooks/block-style-state';
 import BlockQuickNavigation from './components/block-quick-navigation';
@@ -163,6 +165,7 @@ lock( privateApis, {
 	usesContextKey,
 	selectObjectContentKey,
 	useFlashEditableBlocks,
+	useSpacePreview,
 	HTMLElementControl,
 	useZoomOut,
 	globalStylesDataKey,
@@ -194,7 +197,8 @@ lock( privateApis, {
 	dynamicLinksKey,
 	useBlockElement,
 	getBlockForms,
-	DisplayAsControl,
+	DisplayAsFields,
+	SizeControl,
 	useBlockElementRef,
 	LinkPicker,
 	useRemoteUrlData,

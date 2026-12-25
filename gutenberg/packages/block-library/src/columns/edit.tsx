@@ -22,6 +22,7 @@ import {
 } from '@wordpress/blocks';
 import type { BlockEditProps } from '@wordpress/blocks';
 import { useToolsPanelDropdownMenuProps } from '../utils/hooks';
+import { StackAtControl, useStackAt } from '../utils/stack-at';
 import type {
 	ColumnInspectorControlsProps,
 	ColumnsAttributes,
@@ -36,6 +37,7 @@ const DEFAULT_BLOCK = {
 function ColumnInspectorControls( {
 	setAttributes,
 	isStackedOnMobile,
+	stackAt,
 }: ColumnInspectorControlsProps ) {
 	const dropdownMenuProps = useToolsPanelDropdownMenuProps();
 
@@ -45,6 +47,7 @@ function ColumnInspectorControls( {
 			resetAll={ () => {
 				setAttributes( {
 					isStackedOnMobile: true,
+					stackAt: undefined,
 				} );
 			} }
 			dropdownMenuProps={ dropdownMenuProps }
@@ -69,6 +72,14 @@ function ColumnInspectorControls( {
 					}
 				/>
 			</ToolsPanelItem>
+			{ isStackedOnMobile && (
+				<StackAtControl
+					value={ stackAt }
+					onChange={ ( value ) =>
+						setAttributes( { stackAt: value } )
+					}
+				/>
+			) }
 		</ToolsPanel>
 	);
 }
@@ -78,14 +89,22 @@ function ColumnsEditContainer( {
 	setAttributes,
 	clientId,
 }: ColumnsEditContainerProps ) {
-	const { isStackedOnMobile, verticalAlignment, templateLock } = attributes;
+	const { isStackedOnMobile, stackAt, verticalAlignment, templateLock } =
+		attributes;
+	const hasStackSize = useStackAt( {
+		clientId,
+		name: 'core/columns',
+		stackAt,
+		isEnabled: isStackedOnMobile,
+	} );
 	const registry = useRegistry();
 	const { getBlockOrder } = useSelect( blockEditorStore );
 	const { updateBlockAttributes } = useDispatch( blockEditorStore );
 
 	const classes = clsx( {
 		[ `are-vertically-aligned-${ verticalAlignment }` ]: verticalAlignment,
-		[ `is-not-stacked-on-mobile` ]: ! isStackedOnMobile,
+		// A size replaces the fixed width of the stylesheet.
+		[ `is-not-stacked-on-mobile` ]: ! isStackedOnMobile || hasStackSize,
 	} );
 
 	const blockProps = useBlockProps( {
@@ -147,6 +166,7 @@ function ColumnsEditContainer( {
 				<ColumnInspectorControls
 					setAttributes={ setAttributes }
 					isStackedOnMobile={ isStackedOnMobile }
+					stackAt={ stackAt }
 				/>
 			</InspectorControls>
 			<div { ...innerBlocksProps } />

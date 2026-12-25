@@ -5,8 +5,6 @@
  */
 import { getBlockSupport } from '@wordpress/blocks';
 import {
-	// eslint-disable-next-line @wordpress/use-recommended-components -- The one of `@wordpress/ui` has no label next to the control, and there is a line for each size.
-	SelectControl as WCSelectControl,
 	__experimentalToggleGroupControl as ToggleGroupControl,
 	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
 	__experimentalToolsPanelItem as ToolsPanelItem,
@@ -19,10 +17,11 @@ import {
 	useState,
 } from '@wordpress/element';
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { useBlockElement } from '../components/block-list/use-block-props/use-block-refs';
 import { useBlockEditingMode } from '../components/block-editing-mode';
 import { InspectorControls } from '../components';
+import SizeControl, { NEVER } from '../components/size-control';
 import { useSettings } from '../components/use-settings';
 import { store as blockEditorStore } from '../store';
 import { globalStylesDataKey } from '../store/private-keys';
@@ -32,25 +31,24 @@ import {
 	useSpacePreview,
 } from './block-space';
 import {
-	getStyleForState,
 	hasCustomBlockStyleState,
 	hasPseudoBlockStyleState,
 	hasViewportBlockStyleState,
-	setStyleForState,
 } from './block-style-state';
 import { unlock } from '../lock-unlock';
 import { cleanEmptyObject } from './utils';
 import type { BlockStyle, BlockStyleState, ResetAllFilter } from './types';
 
-const { getResponsiveMediaQueries, getViewportSizes } = unlock(
+const { getQueryUpTo, getResponsiveMediaQueries, getViewportSizes } = unlock(
 	globalStylesEnginePrivateApis
 ) as {
+	getQueryUpTo: ( settings: unknown, size: string ) => string | undefined;
 	getResponsiveMediaQueries: (
 		settings: unknown
 	) => Record< string, string >;
 	getViewportSizes: (
 		settings: unknown
-	) => { name: string; label: string }[];
+	) => { name: string; label: string; max?: number }[];
 };
 
 export interface BlockForm {
@@ -63,7 +61,7 @@ export interface BlockForm {
 interface DisplayAs {
 	/** The form, when no size matches. */
 	form: string;
-	/** Other forms, by size, such as `@mobile`. The last one that matches counts. */
+	/** Other forms, by size, such as `@mobile`. Each one also counts for smaller sizes without one. */
 	sizes: Record< string, string >;
 }
 
@@ -155,11 +153,19 @@ const getCSS = (
 			? [ getContainerRules( selector ) ]
 			: [] ),
 		`${ selector }{--wp--display-as:${ form }}`,
-		...Object.entries( getResponsiveMediaQueries( settings ) )
-			.filter( ( [ size ] ) => sizes[ size ] )
+		// From large to small, so that a smaller size with a form of its own wins. Spaces come last.
+		...[
+			...getViewportSizes( settings ).reverse(),
+			...getContainerSizes( settings ).reverse(),
+		]
+			.map( ( { name } ) => `@${ name }` )
+			.filter( ( size ) => sizes[ size ] )
 			.map(
-				( [ size, query ] ) =>
-					`${ query }{${ selector }{--wp--display-as:${ sizes[ size ] }}}`
+				( size ) =>
+					`${
+						getQueryUpTo( settings ?? {}, size ) ??
+						getResponsiveMediaQueries( settings )[ size ]
+					}{${ selector }{--wp--display-as:${ sizes[ size ] }}}`
 			),
 	].join( '' );
 
@@ -291,7 +297,7 @@ export function useDisplayAs( clientId: string ): string | undefined {
  * @param props.inherited Name of the form without a choice.
  * @param props.onChange  Gets the name, or undefined for the one without a choice.
  */
-export function DisplayAsControl( {
+function DisplayAsControl( {
 	forms,
 	value,
 	inherited,
@@ -304,18 +310,7 @@ export function DisplayAsControl( {
 } ) {
 	const change = ( name?: string | number ) =>
 		onChange( name === inherited ? undefined : ( name as string ) );
-	// Longer names do not fit next to each other.
-	return forms.length > 3 ? (
-		<WCSelectControl
-			label={ __( 'Display as' ) }
-			value={ value ?? inherited }
-			options={ forms.map( ( { name, label } ) => ( {
-				value: name,
-				label,
-			} ) ) }
-			onChange={ change }
-		/>
-	) : (
+	return (
 		<ToggleGroupControl
 			label={ __( 'Display as' ) }
 			value={ value ?? inherited }
@@ -358,9 +353,197 @@ const hasChoice = ( style: Styles ) =>
 			name.startsWith( '@' ) && !! ( value as Styles )?.displayAs
 	);
 
+const getMax = ( settings: unknown, size?: string ) =>
+	[ ...getViewportSizes( settings ), ...getContainerSizes( settings ) ].find(
+		( { name } ) => `@${ name }` === size
+	)?.max;
+
+const isSpace = ( settings: unknown, size: string ) =>
+	getContainerSizes( settings ).some( ( { name } ) => `@${ name }` === size );
+
 /**
- * The control for a single block, in its layout panel. It has the form for all sizes, and one
- * line for each size. While someone designs a size, it is only for that.
+ * Returns the size from which on a block has a form.
+ *
+ * @param forms    The forms.
+ * @param form     Name of the form.
+ * @param styles   Styles of the block, or of its type.
+ * @param settings The setting `viewport`.
+ */
+const getSizeOf = (
+	forms: BlockForm[],
+	form: string,
+	styles: Styles,
+	settings: unknown
+) =>
+	Object.keys( styles ?? {} )
+		.filter(
+			( name ) =>
+				name.startsWith( '@' ) &&
+				getFormOf( forms, styles, name ) === form
+		)
+		.sort(
+			( a, b ) =>
+				( getMax( settings, b ) ?? 0 ) - ( getMax( settings, a ) ?? 0 )
+		)[ 0 ];
+
+/**
+ * Returns the styles of a block that has a form from a size on.
+ *
+ * @param forms     The forms.
+ * @param form      Name of the form.
+ * @param style     The styles.
+ * @param size      The size, `never`, or undefined for what the theme has.
+ * @param themeSize The size of the theme, if it has one.
+ * @param settings  The setting `viewport`.
+ */
+export function setSizeOfForm(
+	forms: BlockForm[],
+	form: string,
+	style: Styles,
+	size: string | undefined,
+	themeSize: string | undefined,
+	settings: unknown
+): Styles {
+	const isDifferent = themeSize && size && size !== themeSize;
+	// The one of the theme would win for all sizes between them.
+	const isThemeSizeOff =
+		isDifferent &&
+		( size === NEVER ||
+			isSpace( settings, size ) !== isSpace( settings, themeSize ) ||
+			getMax( settings, size )! < getMax( settings, themeSize )! );
+	const changes = [
+		...( isThemeSizeOff ? [ [ themeSize, forms[ 0 ].name ] ] : [] ),
+		...( size && size !== NEVER ? [ [ size, form ] ] : [] ),
+	];
+	return changes.reduce(
+		( result, [ name, displayAs ] ) => ( {
+			...result,
+			[ name ]: { ...( result?.[ name ] as object ), displayAs },
+		} ),
+		withoutChoice( style ) as Styles
+	);
+}
+
+/**
+ * The controls for the form of a block: from which size on it has another one. While someone
+ * designs a size, it is the form for that one.
+ *
+ * @param props            Component props.
+ * @param props.forms      The forms.
+ * @param props.style      The styles of the block, or of all blocks of a type.
+ * @param props.themeStyle Styles that count without a choice.
+ * @param props.size       The size that someone designs, if there is one.
+ * @param props.settings   The setting `viewport`.
+ * @param props.onChange   Gets the changed styles.
+ */
+export function DisplayAsFields( {
+	forms,
+	style,
+	themeStyle,
+	size,
+	settings,
+	onChange,
+}: {
+	forms: BlockForm[];
+	style: Styles;
+	themeStyle: Styles;
+	size?: string;
+	settings: unknown;
+	onChange: ( style: Styles ) => void;
+} ) {
+	if ( size || style?.displayAs ) {
+		// The form of this size, or else of the next larger one.
+		const max = getMax( settings, size ) ?? 0;
+		const larger = size
+			? [
+					...getViewportSizes( settings ),
+					...getContainerSizes( settings ),
+				]
+					.filter(
+						( { name, max: other = 0 } ) =>
+							other > max &&
+							isSpace( settings, `@${ name }` ) ===
+								isSpace( settings, size )
+					)
+					.sort( ( a, b ) => a.max! - b.max! )
+					.map(
+						( { name } ) =>
+							getFormOf( forms, style, `@${ name }` ) ??
+							getFormOf( forms, themeStyle, `@${ name }` )
+					)
+					.find( Boolean )
+			: undefined;
+		const own = ( size ? style?.[ size ] : style ) as Styles;
+		return (
+			<DisplayAsControl
+				forms={ forms }
+				value={ getFormOf( forms, style, size ) }
+				inherited={
+					( size && getFormOf( forms, themeStyle, size ) ) ??
+					larger ??
+					( size ? getFormOf( forms, style ) : undefined ) ??
+					getFormOf( forms, themeStyle ) ??
+					forms[ 0 ].name
+				}
+				onChange={ ( displayAs ) => {
+					const changed = { ...own, displayAs };
+					onChange(
+						cleanEmptyObject(
+							size ? { ...style, [ size ]: changed } : changed
+						) as Styles
+					);
+				} }
+			/>
+		);
+	}
+
+	return (
+		<>
+			{ forms.slice( 1 ).map( ( { name, label } ) => {
+				const themeSize = getSizeOf(
+					forms,
+					name,
+					themeStyle,
+					settings
+				);
+				const isOff =
+					themeSize &&
+					getFormOf( forms, style, themeSize ) === forms[ 0 ].name;
+				return (
+					<SizeControl
+						key={ name }
+						label={ sprintf(
+							/* translators: %s: Name of a form of a block, for example "Accordion" for tabs. The control asks for the screen size at which it starts, such as "Accordion at: Mobile". */
+							__( '%s at' ),
+							label
+						) }
+						value={
+							getSizeOf( forms, name, style, settings ) ??
+							( isOff ? NEVER : undefined )
+						}
+						themeSize={ themeSize }
+						canOptOut
+						onChange={ ( value ) =>
+							onChange(
+								setSizeOfForm(
+									forms,
+									name,
+									style,
+									value,
+									themeSize,
+									settings
+								)
+							)
+						}
+					/>
+				);
+			} ) }
+		</>
+	);
+}
+
+/**
+ * The controls for a single block, in its layout panel.
  *
  * @param props               Component props.
  * @param props.clientId      The client ID of the block.
@@ -417,26 +600,6 @@ function DisplayAsEdit( {
 	const size = hasViewportBlockStyleState( selectedState )
 		? selectedState.viewport
 		: undefined;
-	const all = getDisplayAs(
-		blockName,
-		[ stylesOfType, style as Styles ],
-		settings
-	);
-	const base = getFormOf( forms, stylesOfType ) ?? forms[ 0 ].name;
-	const inherited = size
-		? ( getFormOf( forms, stylesOfType, size ) ?? all?.form ?? base )
-		: base;
-	const sizes = [
-		...getViewportSizes( settings ),
-		...getContainerSizes( settings ),
-	].filter( ( { name } ) => name !== 'desktop' );
-	const change = ( state: BlockStyleState | undefined, displayAs?: string ) =>
-		setAttributes( {
-			style: setStyleForState( style, state, {
-				...getStyleForState( style, state ),
-				displayAs: displayAs || undefined,
-			} as BlockStyle ),
-		} );
 
 	return (
 		<InspectorControls
@@ -455,56 +618,16 @@ function DisplayAsEdit( {
 				isShownByDefault={ blockName !== 'core/group' }
 				panelId={ clientId }
 			>
-				<div className="block-editor-display-as">
-					<DisplayAsControl
-						forms={ forms }
-						value={ getFormOf( forms, style as Styles, size ) }
-						inherited={ inherited }
-						onChange={ ( form ) => change( selectedState, form ) }
-					/>
-					{ ! size &&
-						sizes.map( ( { name, label } ) => {
-							const state = { viewport: `@${ name }` };
-							const ofType = getFormOf(
-								forms,
-								stylesOfType,
-								state.viewport
-							);
-							const options = forms.map( ( form ) => ( {
-								value: form.name === ofType ? '' : form.name,
-								label: form.label,
-							} ) );
-							return (
-								<WCSelectControl
-									key={ name }
-									label={ label }
-									labelPosition="edge"
-									size="compact"
-									value={
-										getFormOf(
-											forms,
-											style as Styles,
-											state.viewport
-										) ?? ''
-									}
-									options={
-										ofType
-											? options
-											: [
-													{
-														value: '',
-														label: __( 'Default' ),
-													},
-													...options,
-												]
-									}
-									onChange={ ( form ) =>
-										change( state, form )
-									}
-								/>
-							);
-						} ) }
-				</div>
+				<DisplayAsFields
+					forms={ forms }
+					style={ style as Styles }
+					themeStyle={ stylesOfType }
+					size={ size }
+					settings={ settings }
+					onChange={ ( changed ) =>
+						setAttributes( { style: changed as BlockStyle } )
+					}
+				/>
 			</ToolsPanelItem>
 		</InspectorControls>
 	);

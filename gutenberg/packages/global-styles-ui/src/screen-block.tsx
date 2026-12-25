@@ -135,7 +135,7 @@ const {
 	ImageSettingsPanel,
 	AdvancedPanel: StylesAdvancedPanel,
 	useToolsPanelDropdownMenuProps,
-	DisplayAsControl,
+	DisplayAsFields,
 	getBlockForms,
 } = unlock( blockEditorPrivateApis );
 
@@ -240,13 +240,8 @@ function ScreenBlock( {
 		selectedPseudoState !== 'default'
 			? []
 			: getBlockForms( name );
-	const [ themeStyle ] = useStyle(
-		prefix,
-		name,
-		'base',
-		false,
-		hasSelectedState ? stateParam : undefined
-	);
+	const [ themeStyle ] = useStyle( prefix, name, 'base', false );
+	const [ typeStyle, setTypeStyle ] = useStyle( prefix, name, 'user', false );
 	const inheritedStyleWithResolvedBackground =
 		useStyleWithResolvedBackground( inheritedStyle );
 
@@ -439,17 +434,17 @@ function ScreenBlock( {
 			/>
 			{ forms.length > 1 && (
 				<div className="global-styles-ui-screen-variations">
-					<DisplayAsControl
+					<DisplayAsFields
 						forms={ forms }
-						value={ style?.displayAs }
-						inherited={
-							themeStyle?.displayAs ??
-							baseStyle?.displayAs ??
-							forms[ 0 ].name
+						style={ typeStyle }
+						themeStyle={ themeStyle }
+						size={
+							effectiveSelectedViewport === 'default'
+								? undefined
+								: effectiveSelectedViewport
 						}
-						onChange={ ( displayAs?: string ) =>
-							setStyle( { ...style, displayAs } )
-						}
+						settings={ viewportSettings }
+						onChange={ setTypeStyle }
 					/>
 				</div>
 			) }

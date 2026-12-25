@@ -2,21 +2,6 @@
 	padding: 0 var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-lg);
 }
 
-.block-editor-display-as {
-	display: flex;
-	flex-direction: column;
-	gap: var(--wpds-dimension-gap-sm);
-	.components-base-control,
-	.components-base-control__field {
-		margin: 0;
-	}
-
-	// One line for each size, with the same width for all of them.
-	.components-input-control__container {
-		flex: 0 0 60%;
-	}
-}
-
 .block-editor-block-states__help {
 	color: var(--wpds-color-foreground-content-neutral-weak);
 }

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerBlockType, unregisterBlockType } from '@wordpress/blocks';
-import { getBlockForms, getDisplayAs } from '../display-as';
+import { getBlockForms, getDisplayAs, setSizeOfForm } from '../display-as';
 
 // The same cases as in `tests/phpunit/tests/block-supports/displayAs.php`.
 describe( 'Forms of a block', () => {
@@ -38,6 +38,68 @@ describe( 'Forms of a block', () => {
 			{ name: 'behind-a-tab', label: 'Behind a tab' },
 		] );
 		expect( getBlockForms( 'tests/unknown' ) ).toEqual( [] );
+	} );
+
+	describe( 'from a size on', () => {
+		const FORMS = [
+			{ name: 'open', label: 'Open' },
+			{ name: 'button', label: 'Behind a button' },
+		];
+		const sizes = {
+			mobile: '500px',
+			tablet: '900px',
+			narrow: { max: '400px', container: true },
+		};
+		const button = { displayAs: 'button' };
+		const open = { displayAs: 'open' };
+		const style = { '@mobile': { ...button, color: { text: 'red' } } };
+
+		it.each( [
+			[
+				'replaces the size, and keeps other styles',
+				'@tablet',
+				undefined,
+				{ '@mobile': { color: { text: 'red' } }, '@tablet': button },
+			],
+			[
+				'follows the theme without a choice',
+				undefined,
+				'@mobile',
+				{ '@mobile': { color: { text: 'red' } } },
+			],
+			[
+				'turns off a larger size of the theme',
+				'@mobile',
+				'@tablet',
+				{ ...style, '@tablet': open },
+			],
+			[
+				'keeps a smaller size of the theme',
+				'@tablet',
+				'@mobile',
+				{ '@mobile': { color: { text: 'red' } }, '@tablet': button },
+			],
+			[
+				'turns off a screen for a space',
+				'@narrow',
+				'@tablet',
+				{
+					'@mobile': { color: { text: 'red' } },
+					'@tablet': open,
+					'@narrow': button,
+				},
+			],
+			[
+				'never',
+				'never',
+				'@mobile',
+				{ '@mobile': { ...open, color: { text: 'red' } } },
+			],
+		] )( '%s', ( _name, size, themeSize, expected ) => {
+			expect(
+				setSizeOfForm( FORMS, 'button', style, size, themeSize, sizes )
+			).toEqual( expected );
+		} );
 	} );
 
 	it.each( [

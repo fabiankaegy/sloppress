@@ -13,7 +13,9 @@
  *
  * Which one shows is a style, for one block and for all of them in `theme.json`:
  *
- *     "style": { "@mobile": { "displayAs": "accordion" } }
+ *     "style": { "@tablet": { "displayAs": "accordion" } }
+ *
+ * It also counts for all smaller sizes that have no form of their own.
  *
  * The page has the block once. CSS can change how it looks, but not what it is for assistive
  * technology and the keyboard. So CSS decides about the form, in the same media or container
@@ -58,7 +60,8 @@ function wp_get_block_forms( $block_type ) {
  *     The forms, or null if the block always has its default form.
  *
  *     @type string                $form  The form, when no size matches.
- *     @type array<string, string> $sizes Other forms, by size, such as `@mobile`. The last one that matches counts.
+ *     @type array<string, string> $sizes Other forms, by size, such as `@mobile`. Each one also counts for smaller
+ *                                        sizes that have none.
  * }
  */
 function wp_get_block_display_as( $block_name, $style ) {
@@ -144,8 +147,13 @@ function _wp_get_display_as_css( $selector, $display_as ) {
 	if ( array_intersect_key( $display_as['sizes'], array_flip( array_map( static fn( $name ) => "@{$name}", array_keys( WP_Viewport_Sizes::get_containers( $settings ) ) ) ) ) ) {
 		$css = WP_Viewport_Sizes::get_container_css( $selector ) . $css;
 	}
-	foreach ( array_intersect_key( WP_Theme_JSON::get_viewport_media_queries( $settings ), $display_as['sizes'] ) as $size => $query ) {
-		$css .= "{$query}{{$selector}{--wp--display-as:{$display_as['sizes'][ $size ]}}}";
+	// From large to small, so that a smaller size with a form of its own wins. Spaces come last.
+	foreach ( array_reverse( WP_Viewport_Sizes::get_all( $settings ) ) + array_reverse( WP_Viewport_Sizes::get_containers( $settings ) ) as $name => $size ) {
+		$form = $display_as['sizes'][ "@{$name}" ] ?? null;
+		if ( $form ) {
+			$query = WP_Viewport_Sizes::get_query_up_to( $settings, "@{$name}" ) ?? $size['media_query'];
+			$css  .= "{$query}{{$selector}{--wp--display-as:{$form}}}";
+		}
 	}
 
 	return $css;

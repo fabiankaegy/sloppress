@@ -8,6 +8,9 @@ import {
 	useBlockProps,
 	useSettings,
 	useInnerBlocksProps,
+	useStyleOverride,
+	getStyleForState,
+	setStyleForState,
 	store as blockEditorStore,
 } from '@wordpress/block-editor';
 import {
@@ -20,11 +23,12 @@ import { useSelect, useDispatch } from '@wordpress/data';
 import { useState } from '@wordpress/element';
 import { sprintf, __ } from '@wordpress/i18n';
 import { useToolsPanelDropdownMenuProps } from '../utils/hooks';
+import { getColumnWidthCSS } from '../utils/stack-at';
 import type { ColumnAttributes, ColumnInspectorControlsProps } from './types';
 
 function ColumnInspectorControls( {
 	width,
-	setAttributes,
+	onChange,
 }: ColumnInspectorControlsProps ) {
 	const [ availableUnits ] = useSettings( 'spacing.units' );
 	const units = useCustomUnits( {
@@ -41,14 +45,14 @@ function ColumnInspectorControls( {
 		<ToolsPanel
 			label={ __( 'Settings' ) }
 			resetAll={ () => {
-				setAttributes( { width: undefined } );
+				onChange( undefined );
 			} }
 			dropdownMenuProps={ dropdownMenuProps }
 		>
 			<ToolsPanelItem
-				hasValue={ () => width !== undefined }
+				hasValue={ () => width !== undefined && width !== '%' }
 				label={ __( 'Width' ) }
-				onDeselect={ () => setAttributes( { width: undefined } ) }
+				onDeselect={ () => onChange( undefined ) }
 				isShownByDefault
 			>
 				<UnitControl
@@ -58,7 +62,7 @@ function ColumnInspectorControls( {
 					onChange={ ( nextWidth ) => {
 						nextWidth =
 							0 > parseFloat( nextWidth! ) ? '0' : nextWidth;
-						setAttributes( { width: nextWidth } );
+						onChange( nextWidth || undefined );
 					} }
 					units={ units }
 				/>
@@ -76,17 +80,32 @@ function ColumnInspectorControls( {
  */
 function ColumnEdit( props: BlockEditProps< ColumnAttributes > ) {
 	const {
-		attributes: { verticalAlignment, width, templateLock, allowedBlocks },
+		attributes: {
+			verticalAlignment,
+			width,
+			templateLock,
+			allowedBlocks,
+			style,
+		},
 		setAttributes,
 		clientId,
 	} = props;
 	const classes = clsx( 'block-core-columns', {
 		[ `is-vertically-aligned-${ verticalAlignment }` ]: verticalAlignment,
 	} );
-	const { columnsIds, hasChildBlocks, rootClientId } = useSelect(
+	const [ viewportSettings ] = useSettings( 'viewport' );
+	useStyleOverride( {
+		css:
+			getColumnWidthCSS( clientId, style, viewportSettings ) || undefined,
+	} );
+	const { columnsIds, hasChildBlocks, rootClientId, size } = useSelect(
 		( select ) => {
-			const { getBlockOrder, getBlockRootClientId } =
-				select( blockEditorStore );
+			const {
+				getBlockOrder,
+				getBlockRootClientId,
+				getSelectedBlockStyleState,
+			} = select( blockEditorStore );
+			const { viewport } = getSelectedBlockStyleState( clientId );
 
 			const rootId = getBlockRootClientId( clientId );
 
@@ -94,6 +113,7 @@ function ColumnEdit( props: BlockEditProps< ColumnAttributes > ) {
 				hasChildBlocks: getBlockOrder( clientId ).length > 0,
 				rootClientId: rootId,
 				columnsIds: getBlockOrder( rootId ),
+				size: viewport === 'default' ? undefined : viewport,
 			};
 		},
 		[ clientId ]
@@ -109,6 +129,27 @@ function ColumnEdit( props: BlockEditProps< ColumnAttributes > ) {
 			verticalAlignment: null,
 		} );
 	};
+
+	// At a size, a width is where all blocks in a flexible layout have it.
+	const sizeStyle = getStyleForState( style, { viewport: size } );
+	const sizeLayout = sizeStyle?.layout as { flexSize?: string } | undefined;
+	const setWidth = ( value?: string ) =>
+		size
+			? setAttributes( {
+					style: setStyleForState(
+						style,
+						{ viewport: size },
+						{
+							...sizeStyle,
+							layout: {
+								...sizeLayout,
+								selfStretch: value ? 'fixed' : undefined,
+								flexSize: value,
+							},
+						}
+					) as ColumnAttributes[ 'style' ],
+				} )
+			: setAttributes( { width: value } );
 
 	const widthWithUnit = Number.isFinite( width ) ? width + '%' : width;
 	// State, not a ref, so that the element is there on the next render.
@@ -156,10 +197,12 @@ function ColumnEdit( props: BlockEditProps< ColumnAttributes > ) {
 					controls={ [ 'top', 'center', 'bottom', 'stretch' ] }
 				/>
 			</BlockControls>
-			<InspectorControls>
+			<InspectorControls group={ size ? 'style-state' : 'default' }>
 				<ColumnInspectorControls
-					width={ width }
-					setAttributes={ setAttributes }
+					key={ size }
+					// Only a unit is an empty value that starts with percent.
+					width={ size ? ( sizeLayout?.flexSize ?? '%' ) : width }
+					onChange={ setWidth }
 				/>
 			</InspectorControls>
 			<div { ...innerBlocksProps } />

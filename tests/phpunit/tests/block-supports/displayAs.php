@@ -43,6 +43,7 @@ class Tests_Block_Supports_DisplayAs extends WP_UnitTestCase {
 				'settings' => array(
 					'viewport' => array(
 						'mobile' => '500px',
+						'tablet' => '782px',
 						'narrow' => array(
 							'max'       => '20rem',
 							'container' => true,
@@ -166,6 +167,31 @@ class Tests_Block_Supports_DisplayAs extends WP_UnitTestCase {
 		$this->assertStringContainsString( '@container wp-space (width <= 20rem){[data-wp-display-as=', $html );
 		$this->assertStringContainsString( 'container: wp-space / inline-size', $html, 'The block around it should be a container.' );
 		$this->assertStringNotContainsString( 'inline-size', $render( array( '@mobile' => array( 'displayAs' => 'behind-a-tab' ) ) ) );
+	}
+
+	/**
+	 * @covers ::_wp_get_display_as_css
+	 */
+	public function test_a_size_counts_for_smaller_ones_without_a_form() {
+		$get_css = static fn( $sizes ) => _wp_get_display_as_css(
+			'.block',
+			array(
+				'form'  => 'open',
+				'sizes' => $sizes,
+			)
+		);
+
+		$this->assertSame( '.block{--wp--display-as:open}@media (width <= 782px){.block{--wp--display-as:behind-a-tab}}', $get_css( array( '@tablet' => 'behind-a-tab' ) ) );
+		// A smaller size comes later, and wins.
+		$this->assertStringEndsWith(
+			'@media (width <= 782px){.block{--wp--display-as:behind-a-tab}}@media (width <= 500px){.block{--wp--display-as:open}}',
+			$get_css(
+				array(
+					'@mobile' => 'open',
+					'@tablet' => 'behind-a-tab',
+				)
+			)
+		);
 	}
 
 	/**

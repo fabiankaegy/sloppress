@@ -398,6 +398,11 @@
 							"description": "Enable or disable the custom content and wide size controls.",
 							"type": "boolean",
 							"default": true
+						},
+						"stackAt": {
+							"description": "Size at which Columns and Media & Text put their parts below each other, such as `@tablet`. It is one of `viewport`, and counts for all smaller ones too. Without it, the blocks have a fixed width for this.",
+							"type": "string",
+							"pattern": "^@[a-z][a-z0-9-]*$"
 						}
 					},
 					"additionalProperties": false

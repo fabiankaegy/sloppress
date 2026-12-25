@@ -7,6 +7,7 @@ import {
 	getContainerQuery,
 	getContainerRules,
 	getContainerSizes,
+	getQueryUpTo,
 	getViewportSizes,
 } from './utils/viewport-sizes';
 import {
@@ -29,6 +30,7 @@ lock( privateApis, {
 	getContainerQuery,
 	getContainerRules,
 	getContainerSizes,
+	getQueryUpTo,
 	getViewportSizes,
 	getDuotoneFilter,
 	getDuotoneStylesheet,
