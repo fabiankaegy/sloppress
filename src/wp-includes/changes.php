@@ -75,6 +75,8 @@ function wp_get_changes( string $id = '' ): array {
  * Undoing is a change with an ID of its own, so it can be undone too. Several changes go back together, the newest first,
  * because an app often needs more than one request for what a person asked for.
  *
+ * This can publish a post, when the change was to unpublish it. The ability `core/change-undo` asks the person before that.
+ *
  * @since 7.3.0
  *
  * @param string|string[] $ids     ID of the change, or several.

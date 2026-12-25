@@ -1138,23 +1138,10 @@ final class WP_Change_Log {
 	 */
 	public static function undo( array $ids, float $seconds ) {
 		$end     = microtime( true ) + $seconds;
-		$records = array();
-		foreach ( $ids as $id ) {
-			$record = preg_match( '/^[A-Za-z0-9_-]{1,64}$/D', $id ) ? self::find( strtolower( $id ) ) : null;
-			if ( ! $record || ! self::is_own( $record ) ) {
-				/* translators: %s: ID of a change. */
-				return new WP_Error( 'change_not_found', sprintf( __( 'Nothing was undone, because you have no change “%s”. Either nothing was saved there, or it is more than 30 days old. Leave it out to undo the others.' ), sanitize_key( $id ) ), array( 'status' => 404 ) );
-			}
-			if ( self::get_id() === $record->post_name ) {
-				return new WP_Error( 'change_running', __( 'A change can not undo itself.' ), array( 'status' => 409 ) );
-			}
-			$records[ $record->ID ] = $record;
+		$records = self::find_all( $ids );
+		if ( is_wp_error( $records ) ) {
+			return $records;
 		}
-		if ( ! $records ) {
-			return new WP_Error( 'change_not_found', __( 'There is no change to undo.' ), array( 'status' => 400 ) );
-		}
-		// The newest first: an older one knows nothing about what came after it.
-		krsort( $records );
 
 		if ( '' === self::get_id() ) {
 			// A second call goes on with the same one.
@@ -1194,6 +1181,90 @@ final class WP_Change_Log {
 		$result['others'] = array_values( $result['others'] );
 		$result['items']  = array_values( array_diff_key( $result['items'], array_flip( array_map( array( self::class, 'get_item_key' ), $result['others'] ) ) ) );
 		return $result;
+	}
+
+	/**
+	 * Finds changes that the current user can take back.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $ids IDs.
+	 * @return WP_Post[]|WP_Error The changes, or an error if one of them is not there.
+	 */
+	private static function find_all( array $ids ) {
+		$records = array();
+		foreach ( $ids as $id ) {
+			$record = preg_match( '/^[A-Za-z0-9_-]{1,64}$/D', $id ) ? self::find( strtolower( $id ) ) : null;
+			if ( ! $record || ! self::is_own( $record ) ) {
+				/* translators: %s: ID of a change. */
+				return new WP_Error( 'change_not_found', sprintf( __( 'Nothing was undone, because you have no change “%s”. Either nothing was saved there, or it is more than 30 days old. Leave it out to undo the others.' ), sanitize_key( $id ) ), array( 'status' => 404 ) );
+			}
+			if ( self::get_id() === $record->post_name ) {
+				return new WP_Error( 'change_running', __( 'A change can not undo itself.' ), array( 'status' => 409 ) );
+			}
+			$records[ $record->ID ] = $record;
+		}
+		if ( ! $records ) {
+			return new WP_Error( 'change_not_found', __( 'There is no change to undo.' ), array( 'status' => 400 ) );
+		}
+		// The newest first: an older one knows nothing about what came after it.
+		krsort( $records );
+		return $records;
+	}
+
+	/**
+	 * Returns the posts that visitors could see again if these changes were taken back.
+	 *
+	 * An ability asks the person before that, because undoing "back to draft" or "to the trash" publishes a post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $ids IDs of the changes.
+	 * @return array[] The `post_title` and `post_content` that each post has now, by its site and ID.
+	 */
+	public static function get_posts_to_publish( array $ids ): array {
+		$records = self::find_all( $ids );
+		if ( is_wp_error( $records ) ) {
+			return array();
+		}
+		$posts      = array();
+		$is_visible = static fn( array $post ): bool => in_array( $post['post_status'], array( 'future', 'private' ), true ) || is_post_status_viewable( $post['post_status'] );
+		foreach ( $records as $record ) {
+			// The same steps as when they are taken back, without saving anything.
+			self::for_each_site(
+				$record,
+				static function ( array $changes ) use ( &$posts ): bool {
+					foreach ( $changes['posts'] as $post_id => $rows ) {
+						$key  = get_current_blog_id() . ":{$post_id}";
+						$post = get_post( $post_id );
+						if ( ! $post || ! is_post_type_viewable( $post->post_type ) || ! current_user_can( 'edit_post', $post_id ) || ! current_user_can( get_post_type_object( $post->post_type )->cap->publish_posts ) ) {
+							continue;
+						}
+						$now           = array_intersect_key( $post->to_array(), array_flip( array( 'post_title', 'post_content', 'post_status', 'post_password' ) ) );
+						$posts[ $key ] = $posts[ $key ] ?? array(
+							'now'  => $now,
+							'then' => $now,
+						);
+						if ( isset( $rows['new'] ) ) {
+							$posts[ $key ]['then']['post_status'] = 'trash';
+							continue;
+						}
+						foreach ( array_intersect_key( $rows['post'] ?? array(), array_flip( array( 'post_status', 'post_password' ) ) ) as $field => $row ) {
+							if ( self::can_restore( $row, $posts[ $key ]['then'][ $field ], $row['before']['value'] ) ) {
+								$posts[ $key ]['then'][ $field ] = $row['before']['value'];
+							}
+						}
+					}
+					return true;
+				}
+			);
+		}
+		$posts = array_filter(
+			$posts,
+			static fn( array $post ): bool => $is_visible( $post['then'] )
+				&& ( ! $is_visible( $post['now'] ) || ( '' === $post['then']['post_password'] && '' !== $post['now']['post_password'] ) )
+		);
+		return array_map( static fn( array $post ): array => array_intersect_key( $post['now'], array_flip( array( 'post_title', 'post_content' ) ) ), $posts );
 	}
 
 	/**
