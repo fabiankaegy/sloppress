@@ -243,7 +243,7 @@ When upstream changes a file that is removed here, look whether the new files ne
 
 ### Icons
 
-`gutenberg/packages/icons` has the icons that upstream does not have: `heart` and `heart-filled` for favorites, and `cursor` for the Design mode.
+`gutenberg/packages/icons` has the icons that upstream does not have: `heart` and `heart-filled` for favorites, `cursor` for the Design mode, and `monitor` for screens that are larger than a desktop.
 
 - **Use an icon of upstream first.** A new one goes into this package, as an SVG in `src/library/` and an entry in `src/manifest.json`, not into the feature that needs it.
 - **Draw it like its neighbors:** a line of 1.5 on a 24 by 24 canvas, one object, about 14 to 16 wide. Compare it with them at 24 pixels.
@@ -297,7 +297,7 @@ A theme names the screen sizes that it designs for, such as an open foldable or 
 - **In `theme.json`:** `"viewport": { "mobile": "480px", "foldable": { "label": "Open foldable", "max": "720px" }, "tablet": "1024px", "wide": { "label": "Extra large", "min": "1600px" } }`. The styles use the name, as `@foldable` and `@wide`, in all places where `@mobile` works. A label can be translated.
 - **Each width belongs to one size.** One with `max` starts where the next smaller one ends, and one with `min` ends where the next larger one starts. What is between them is the desktop. So a new size below the tablet makes the tablet smaller, and no rule depends on the order.
 - **A theme with only `mobile` and `tablet`** has the same media queries as before. A size that cannot work is left out.
-- **In the editor,** the sizes are in the preview menu, in the states of the global styles, and in the dialog that hides a block. The canvas has the width of the size. When the window is too small for it, the canvas is scaled down, because only then its media queries apply.
+- **In the editor,** the sizes are in the preview menu, each with its widths, in the states of the global styles, and in the dialog that hides a block. The canvas has the width of the size. When the window is too small for it, the canvas is scaled down, because only then its media queries apply.
 - **For agents:** `core/design-tokens-get` lists the sizes, and the check of markup reports a name that the site does not have.
 
 **When syncing:** Upstream reads the two widths in a few places, with `getViewportBreakpoints()` and lists of `tablet` and `mobile`. Here they use `getViewportSizes()` in JavaScript and `WP_Viewport_Sizes` in PHP, which must do the same. `editor/src/utils/device-type.ts` has the devices of the preview. The extensible Site Editor still only knows the old ones in its address.

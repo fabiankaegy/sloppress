@@ -129,17 +129,20 @@ describe( 'device type utilities', () => {
 			wide: { min: '1600px' },
 		};
 		expect(
-			getDevices( settings ).map( ( { type, label, viewportState } ) => [
-				type,
-				label,
-				viewportState,
-			] )
+			getDevices( settings ).map(
+				( { type, label, viewportState, range } ) => [
+					type,
+					label,
+					viewportState,
+					range,
+				]
+			)
 		).toEqual( [
-			[ 'wide', 'Wide', '@wide' ],
-			[ 'Desktop', 'Desktop', 'default' ],
-			[ 'Tablet', 'Tablet', '@tablet' ],
-			[ 'foldable', 'Open foldable', '@foldable' ],
-			[ 'Mobile', 'Mobile', '@mobile' ],
+			[ 'wide', 'Wide', '@wide', 'From 1600 px' ],
+			[ 'Desktop', 'Desktop', 'default', '1025 to 1599 px' ],
+			[ 'Tablet', 'Tablet', '@tablet', '721 to 1024 px' ],
+			[ 'foldable', 'Open foldable', '@foldable', '481 to 720 px' ],
+			[ 'Mobile', 'Mobile', '@mobile', 'Up to 480 px' ],
 		] );
 		// The canvas of a size is in it.
 		for ( const [ type, width ] of [

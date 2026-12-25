@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 import clsx from 'clsx';
 import { useViewportMatch } from '@wordpress/compose';
 import { Button as WCButton } from '@wordpress/components';
-import { __, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 import { useSelect, useDispatch } from '@wordpress/data';
 import { useEffect, useRef } from '@wordpress/element';
 import { store as coreStore } from '@wordpress/core-data';
@@ -123,40 +123,7 @@ function PreviewMenu( {
 		}
 	};
 
-	const previews: Record< string, string > = {
-		Desktop: __( 'Preview desktop viewport.' ),
-		Tablet: __( 'Preview tablet viewport.' ),
-		Mobile: __( 'Preview mobile viewport.' ),
-	};
-	const styles: Record< string, string > = {
-		Desktop: __( 'Style all viewports.' ),
-		Tablet: __( 'Style tablet only.' ),
-		Mobile: __( 'Style mobile only.' ),
-	};
-	const { max: desktopMax = Infinity } = getDevice(
-		'Desktop',
-		viewportSettings
-	);
-	const choices = getDevices( viewportSettings ).map(
-		( { type, label, min, max } ) => ( {
-			value: type,
-			label,
-			info: isResponsiveEditing
-				? ( styles[ type ] ?? __( 'Style this size only.' ) )
-				: ( previews[ type ] ??
-					( min && min >= desktopMax
-						? sprintf(
-								/* translators: %d: Width of a screen in pixels. */
-								__( 'From %dpx.' ),
-								min
-							)
-						: sprintf(
-								/* translators: %d: Width of a screen in pixels. */
-								__( 'Up to %dpx.' ),
-								max!
-							) ) ),
-		} )
-	);
+	const choices = getDevices( viewportSettings );
 
 	return (
 		<Menu.Root modal={ false } actionsRef={ menuActionsRef }>
@@ -188,12 +155,12 @@ function PreviewMenu( {
 				>
 					{ choices.map( ( choice ) => (
 						<Menu.RadioItem
-							key={ choice.value }
-							value={ choice.value }
+							key={ choice.type }
+							value={ choice.type }
 						>
 							<Menu.ItemLabel>{ choice.label }</Menu.ItemLabel>
 							<Menu.ItemDescription>
-								{ choice.info }
+								{ choice.range }
 							</Menu.ItemDescription>
 						</Menu.RadioItem>
 					) ) }

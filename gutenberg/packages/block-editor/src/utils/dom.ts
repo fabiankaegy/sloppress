@@ -585,3 +585,18 @@ export function getElementBounds( element: Element ) {
 
 	return bounds;
 }
+
+/**
+ * Returns how much smaller the canvas is than the screen that it shows. What is on the canvas
+ * has the sizes of that screen, and what is on top of it the ones of the window.
+ *
+ * @param element An element on the canvas.
+ * @return The scale. It is 1 when there is none.
+ */
+export function getFrameScale( element: Element ) {
+	const frame = element.ownerDocument.defaultView?.frameElement as
+		HTMLElement | null | undefined;
+	return frame?.offsetWidth
+		? frame.getBoundingClientRect().width / frame.offsetWidth
+		: 1;
+}

@@ -1,5 +1,6 @@
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
-import { desktop, tablet, mobile } from '@wordpress/icons';
+import { __, sprintf } from '@wordpress/i18n';
+import { desktop, mobile, monitor, tablet } from '@wordpress/icons';
 import { unlock } from '../lock-unlock';
 import type { DeviceType, ViewportSettings } from './types';
 
@@ -36,8 +37,30 @@ interface Device {
 	icon: typeof desktop;
 	/** The state in styles, such as `@tablet`. */
 	viewportState: string;
+	/** The widths that belong to it, for people. */
+	range: string;
 	min?: number;
 	max?: number;
+}
+
+/**
+ * Says which widths belong to a size.
+ *
+ * @param first The smallest width in pixels, if there is one.
+ * @param last  The largest width in pixels, if there is one.
+ * @return The widths, for people.
+ */
+function getRange( first: number | undefined, last: number | undefined ) {
+	if ( first === undefined ) {
+		/* translators: %d: Width of a screen in pixels. */
+		return sprintf( __( 'Up to %d px' ), last! );
+	}
+	if ( last === undefined ) {
+		/* translators: %d: Width of a screen in pixels. */
+		return sprintf( __( 'From %d px' ), first );
+	}
+	/* translators: 1: Smallest width of a screen in pixels. 2: Largest width. */
+	return sprintf( __( '%1$d to %2$d px' ), first, last );
 }
 
 /**
@@ -47,14 +70,28 @@ interface Device {
  * @return The devices.
  */
 export function getDevices( viewportSettings?: ViewportSettings ): Device[] {
-	return getViewportSizes( viewportSettings )
-		.map( ( { name, label, min, max } ) => ( {
+	const sizes = getViewportSizes( viewportSettings );
+	const desktopIndex = sizes.findIndex( ( { name } ) => name === 'desktop' );
+	return sizes
+		.map( ( { name, label, min, max }, index ) => ( {
 			type: DEVICE_TYPES[ name ] ?? name,
 			label,
 			icon:
 				ICONS[ DEVICE_TYPES[ name ] as keyof typeof ICONS ] ??
-				( max === undefined || min! > 1024 ? desktop : tablet ),
+				( index > desktopIndex ? monitor : tablet ),
 			viewportState: name === 'desktop' ? 'default' : `@${ name }`,
+			// The limit between two sizes belongs to the smaller one up to the
+			// desktop, and to the larger one above it.
+			range: getRange(
+				min &&
+					( index > desktopIndex
+						? Math.ceil( min )
+						: Math.floor( min ) + 1 ),
+				max &&
+					( index < desktopIndex
+						? Math.floor( max )
+						: Math.ceil( max ) - 1 )
+			),
 			min,
 			max,
 		} ) )
