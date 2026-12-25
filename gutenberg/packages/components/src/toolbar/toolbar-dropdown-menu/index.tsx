@@ -3,6 +3,7 @@ import type { ForwardedRef } from 'react';
 import ToolbarItem from '../toolbar-item';
 import ToolbarContext from '../toolbar-context';
 import DropdownMenu from '../../dropdown-menu';
+import { MenuEntryDropdown, useMenuEntryPlace } from '../../menu-entries';
 import type { DropdownMenuProps } from '../../dropdown-menu/types';
 
 function UnforwardedToolbarDropdownMenu(
@@ -10,6 +11,11 @@ function UnforwardedToolbarDropdownMenu(
 	ref: ForwardedRef< any >
 ) {
 	const accessibleToolbarState = useContext( ToolbarContext );
+	const { store: menuEntries } = useMenuEntryPlace();
+
+	if ( menuEntries ) {
+		return <MenuEntryDropdown { ...props } store={ menuEntries } />;
+	}
 
 	if ( ! accessibleToolbarState ) {
 		return <DropdownMenu { ...props } />;

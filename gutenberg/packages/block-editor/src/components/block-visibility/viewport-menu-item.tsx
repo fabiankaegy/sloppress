@@ -43,6 +43,7 @@ export default function BlockVisibilityViewportMenuItem( {
 			onClick={ () => showViewportModal( clientIds ) }
 			// `MenuItem` shows no shortcut for `null`.
 			shortcut={ shortcut as string | undefined }
+			data-menu-section="more"
 		>
 			{ areBlocksHiddenAnywhere ? __( 'Show' ) : __( 'Hide' ) }
 		</MenuItem>

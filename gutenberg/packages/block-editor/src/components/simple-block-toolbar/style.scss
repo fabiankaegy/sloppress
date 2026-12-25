@@ -1,0 +1,129 @@
+@use "@wordpress/base-styles/variables" as *;
+
+.block-editor-block-toolbar.block-editor-simple-block-toolbar {
+	align-items: center;
+
+	.components-toolbar-group,
+	.block-editor-block-mover,
+	.block-editor-block-toolbar__slot {
+		align-items: center;
+		position: static;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		min-height: 0;
+
+		&::after {
+			content: none;
+		}
+	}
+}
+
+.block-editor-simple-block-toolbar__section {
+	display: flex;
+	align-items: center;
+
+	// Without anything to see, a section is only there for the controls that
+	// are in the Options menu.
+	&:has([data-toolbar-item]:not([hidden] *)),
+	&:has(button:not([aria-hidden], [hidden] *)) {
+		padding-inline: ($grid-unit-05 + 2px);
+
+		&:not(.block-editor-simple-block-toolbar__name)::before {
+			content: "";
+			width: var(--wpds-border-width-xs);
+			height: $grid-unit-30;
+			margin-inline: (-$grid-unit-05 - 2px) ($grid-unit-05 + 2px);
+			background: var(--wpds-color-stroke-surface-neutral-weak);
+		}
+	}
+
+	// Words are easier to read when they are not bold and tight.
+	.components-button.has-text,
+	.components-button:not(.has-icon) {
+		padding-inline: $grid-unit-10;
+		white-space: nowrap;
+	}
+}
+
+// The controls in the Options menu lie on its button, which is the last one
+// here, so that what they open appears there.
+.block-editor-simple-block-toolbar__actions {
+	display: flex;
+	position: relative;
+}
+
+.block-editor-simple-block-toolbar__last:has(button) {
+	padding-inline-end: $grid-unit-05 + 2px;
+}
+
+// The controls that do not fit, until somebody asks for them.
+.block-editor-simple-block-toolbar__controls {
+	display: contents;
+
+	&.is-collapsed :is(button, a, input, select):not([data-is-primary]) {
+		display: none;
+	}
+}
+
+.block-editor-simple-block-toolbar__parents.components-button.has-icon.has-icon {
+	width: $grid-unit-30;
+	min-width: 0;
+	padding: 0;
+}
+
+.block-editor-simple-block-toolbar__selection .block-editor-block-toolbar__slot {
+	display: flex;
+}
+
+// Moving has buttons of the full size, next to each other.
+.block-editor-simple-block-toolbar .block-editor-block-mover.components-toolbar-group {
+	.block-editor-block-mover__move-button-container.block-editor-block-mover__move-button-container {
+		flex-direction: row;
+		align-items: center;
+		width: auto;
+		height: auto;
+		position: static;
+	}
+
+	.block-editor-grid-item-mover__move-vertical-button-container {
+		flex-direction: row;
+		height: auto;
+		position: static;
+	}
+
+	.block-editor-block-mover-button.has-icon.has-icon.has-icon,
+	.block-editor-grid-item-mover-button.has-icon.has-icon.has-icon,
+	.block-editor-block-mover__drag-handle.has-icon.has-icon.has-icon {
+		width: $grid-unit-40;
+		min-width: $grid-unit-40 !important; // Overrides the one of the movers.
+		height: $button-size-next-default-40px !important; // Overrides the one of the movers in a grid.
+		padding: 0;
+
+		svg {
+			position: static;
+			height: $grid-unit-30;
+		}
+	}
+}
+
+// Shows that the button opens something.
+.block-editor-simple-block-toolbar__name .components-dropdown-menu__toggle,
+.block-editor-simple-block-toolbar__has-chevron {
+	&.components-button::after {
+		content: "";
+		flex-shrink: 0;
+		width: 16px;
+		height: 16px;
+		margin-inline: 2px (-$grid-unit-05);
+		background: currentColor;
+		mask:
+			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 4 16 16'%3E%3Cpath d='m15 11-3 3-3-3' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E")
+			center / contain no-repeat;
+	}
+}
+
+// In the header, the toolbar is as high as the bar around it.
+.editor-collapsible-block-toolbar .block-editor-simple-block-toolbar.block-editor-block-toolbar {
+	padding-top: 0;
+}
