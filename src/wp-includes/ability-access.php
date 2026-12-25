@@ -263,9 +263,12 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 	} else {
 		$answer    = _wp_get_ability_answer( $settings['everyone'], $name, $group, $effects );
 		$is_chosen = null !== $answer;
-		// Without a choice, an old ability that says nothing keeps working in the AI features of its plugin, which picked it.
-		$is_trusted = ! $ability->declares_effects() && ! in_array( 'app', array_column( $callers, 'type' ), true );
-		if ( ! $is_chosen && $is_trusted ) {
+		/*
+		 * Code of a plugin from before there were questions: it runs an ability that says nothing about itself, for a model,
+		 * and nobody there could ask. It goes on as before, until somebody makes a choice. An agent of WordPress can ask.
+		 */
+		$is_from_before = ! $ability->declares_effects() && array_all( $callers, static fn( $caller ) => 'ai' === $caller['type'] && false === ( $caller['can_ask'] ?? null ) );
+		if ( ! $is_chosen && $is_from_before ) {
 			$answer = 'allow';
 		} elseif ( ! $is_chosen ) {
 			$is_current = ! isset( $args['roles'] );
@@ -337,7 +340,8 @@ function _wp_get_ability_answer( array $scope, string $name, string $group, arra
 /**
  * Returns the choice for apps of people with these roles, when nobody has made one.
  *
- * An owner wants an agent that works on its own. For all others, a person agrees before visitors see something.
+ * An owner wants an agent that works on its own. It still asks for what a person has to decide, because any text that the
+ * agent reads can tell it to do something. For all others, a person also agrees before visitors see something.
  *
  * @since 7.3.0
  * @access private
@@ -418,25 +422,27 @@ function _wp_get_ability_caller_name( array $caller ): string {
  * - `change`: it changes something that visitors do not see, such as a draft.
  * - `live`: visitors see the change right away.
  * - `delete`: nobody can take it back.
+ * - `person`: a person has to decide about it, see WP_Ability::needs_person(). Only the most open choice goes over that.
  *
  * @since 7.3.0
  *
- * @return array[] The choices by name, each with a `label`, a `short` one for a list, and `answers`.
+ * @return array[] The choices by name, each with a `label`, a `short` one for a list, a `hint`, and `answers`.
  */
 function wp_get_ability_access_choices(): array {
-	$get = static fn( string $label, string $short, string $read, string $change, string $live, string $delete ): array => array(
+	$get = static fn( string $label, string $short, string $read, string $change, string $live, string $delete, string $person = 'ask', string $hint = '' ): array => array(
 		'label'   => $label,
 		'short'   => $short,
-		'answers' => compact( 'read', 'change', 'live', 'delete' ),
+		'hint'    => $hint,
+		'answers' => compact( 'read', 'change', 'live', 'delete', 'person' ),
 	);
 	return array(
-		'off'    => $get( __( 'Nothing' ), __( 'Nothing' ), 'off', 'off', 'off', 'off' ),
+		'off'    => $get( __( 'Nothing' ), __( 'Nothing' ), 'off', 'off', 'off', 'off', 'off' ),
 		'read'   => $get( __( 'Only read' ), __( 'Only read' ), 'allow', 'off', 'off', 'off' ),
 		'ask'    => $get( __( 'Ask before each change' ), __( 'Ask before each change' ), 'allow', 'ask', 'ask', 'ask' ),
 		'review' => $get( __( 'Change drafts, propose changes to what is published' ), __( 'Propose what visitors see' ), 'allow', 'allow', 'review', 'review' ),
 		'draft'  => $get( __( 'Make changes, ask before visitors see them' ), __( 'Ask before visitors see it' ), 'allow', 'allow', 'ask', 'ask' ),
-		'change' => $get( __( 'Make changes, ask before deleting' ), __( 'Ask before deleting' ), 'allow', 'allow', 'allow', 'ask' ),
-		'all'    => $get( __( 'Everything without asking' ), __( 'Never ask' ), 'allow', 'allow', 'allow', 'allow' ),
+		'change' => $get( __( 'Make changes, ask before important ones' ), __( 'Ask before important changes' ), 'allow', 'allow', 'allow', 'ask', 'ask', __( 'Important are users, settings, publishing, deleting, and everything that nobody has checked.' ) ),
+		'all'    => $get( __( 'Everything without asking' ), __( 'Never ask' ), 'allow', 'allow', 'allow', 'allow', 'allow' ),
 	);
 }
 
@@ -641,18 +647,14 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	$name   = _wp_get_ability_caller_name( $callers[0] );
 	$reason = _wp_get_reason_of_app( is_array( $input ) ? ( $input['reason'] ?? '' ) : '' );
 	/* translators: 1: Name of an app. 2: Why it wants to do something, in its own words. */
-	$reason = '' === $reason ? '' : ' ' . sprintf( __( '%1$s says why: “%2$s”' ), $name, $reason );
+	$reason   = '' === $reason ? '' : ' ' . sprintf( __( '%1$s says why: “%2$s”' ), $name, $reason );
+	$sentence = $ability->describe( $input );
 	return wp_ask_person(
 		array(
 			// The answer only counts for the same input, and for what the item was when the person saw the question.
-			'key'     => 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $input, $subject ) ) ),
-			'message' => sprintf(
-				/* translators: 1: Name of an app. 2: Name of an ability, such as "Delete Content". 3: What it is about, such as the title of a page. */
-				'' === $subject['text'] ? __( '%1$s wants to do this: %2$s. Allow it?' ) : __( '%1$s wants to do this: %2$s, for %3$s. Allow it?' ),
-				$name,
-				$ability->get_label(),
-				$subject['text']
-			) . $reason,
+			'key'     => 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $input, $subject, $sentence ) ) ),
+			/* translators: 1: Name of an app. 2: What it wants to do, as a question or a sentence, such as "Delete “Summer menu” for good?". */
+			'message' => sprintf( __( '%1$s asks: %2$s' ), $name, $sentence ) . $reason,
 			'url'     => $subject['url'],
 			'hint'    => $subject['url']
 				/* translators: %s: URL. */
@@ -695,86 +697,44 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 	// Zero would be the global post.
 	$get_post = static fn( $input ) => $get_id( $input ) ? get_post( $get_id( $input ) ) : null;
 	// Visitors see these right away. Some are only files of the theme, and have no post.
-	$design_types   = array( 'wp_block', 'wp_global_styles', 'wp_navigation', 'wp_template', 'wp_template_part' );
-	$is_design      = static fn( $input ): bool => in_array( $get_value( $input, 'where', 'type' ) ?? $get_value( $input, 'data', 'type' ), $design_types, true );
-	$get_group      = static fn( $input ): string => $is_design( $input ) ? 'design' : 'content';
-	$change_post    = static fn( $input ): array => $is_design( $input ) || ( $get_post( $input ) && $is_live( $get_post( $input )->post_status ) ) || $is_live( $get_value( $input, 'data', 'status' ) ) ? array( 'live' ) : array( 'change' );
-	$post_subject   = static function ( $input ) use ( $get_post, $get_value, $is_live, $is_design ): array {
+	$design_types = array( 'wp_block', 'wp_global_styles', 'wp_navigation', 'wp_template', 'wp_template_part' );
+	$is_design    = static fn( $input ): bool => in_array( $get_value( $input, 'where', 'type' ) ?? $get_value( $input, 'data', 'type' ), $design_types, true );
+	$get_group    = static fn( $input ): string => $is_design( $input ) ? 'design' : 'content';
+	$change_post  = static fn( $input ): array => $is_design( $input ) || ( $get_post( $input ) && $is_live( $get_post( $input )->post_status ) ) || $is_live( $get_value( $input, 'data', 'status' ) ) ? array( 'live' ) : array( 'change' );
+	// Where a person can do the same. An answer only counts for the version that the person saw.
+	$post_subject = static function ( $input ) use ( $get_post, $get_value, $is_design ): array {
 		$post = $is_design( $input ) ? WP_Abilities_Content_Blocks::get_post( (array) $input ) : $get_post( $input );
 		if ( ! $post ) {
 			return array();
 		}
-		if ( ! $post->ID ) {
-			// Only a file of the theme.
+		if ( $post->ID ) {
 			return array(
-				/* translators: 1: Title of a post. 2: Type, such as "Page". */
-				'text' => sprintf( __( '“%1$s” (%2$s), which visitors see' ), $post->post_title, get_post_type_object( $post->post_type )->labels->singular_name ?? $post->post_type ),
-				'url'  => add_query_arg(
-					array(
-						'post_type' => $post->post_type,
-						'template'  => rawurlencode( (string) $get_value( $input, 'where', 'id' ) ),
-						'action'    => 'edit',
-					),
-					admin_url( 'post.php' )
-				),
-				'time' => md5( $post->post_content ),
+				'url'     => (string) get_edit_post_link( $post, 'raw' ),
+				'version' => $post->post_modified_gmt,
 			);
 		}
-		if ( $is_design( $input ) || $is_live( $post->post_status ) ) {
-			/* translators: 1: Title of a post. 2: Type, such as "Page". */
-			$text = __( '“%1$s” (%2$s), which visitors see' );
-		} elseif ( $is_live( $get_value( $input, 'data', 'status' ) ) ) {
-			/* translators: 1: Title of a post. 2: Type, such as "Page". */
-			$text = __( '“%1$s” (%2$s), and publish it' );
-		} else {
-			/* translators: 1: Title of a post. 2: Type, such as "Page". */
-			$text = __( '“%1$s” (%2$s)' );
-		}
+		// Only a file of the theme.
 		return array(
-			'text' => sprintf( $text, get_the_title( $post ), get_post_type_object( $post->post_type )->labels->singular_name ?? $post->post_type ),
-			'url'  => (string) get_edit_post_link( $post, 'raw' ),
-			'time' => $post->post_modified_gmt,
+			'url'     => add_query_arg(
+				array(
+					'post_type' => $post->post_type,
+					'template'  => rawurlencode( (string) $get_value( $input, 'where', 'id' ) ),
+					'action'    => 'edit',
+				),
+				admin_url( 'post.php' )
+			),
+			'version' => md5( $post->post_content ),
 		);
 	};
-	$term_subject   = static function ( $input ) use ( $get_id ): array {
-		$term = get_term( $get_id( $input ) );
-		return $term instanceof WP_Term ? array(
-			/* translators: %s: Name of a term or a person. */
-			'text' => sprintf( __( '“%s”' ), $term->name ),
-			'url'  => (string) get_edit_term_link( $term ),
-		) : array();
-	};
-	$user_subject   = static function ( $input ) use ( $get_id ): array {
-		$user = get_userdata( $get_id( $input ) );
-		return $user ? array(
-			/* translators: %s: Name of a term or a person. */
-			'text' => sprintf( __( '“%s”' ), $user->display_name ),
-			'url'  => admin_url( 'users.php' ),
-		) : array();
-	};
-	$styles_subject = static function ( $input ): array {
-		$parts = array();
-		foreach ( (array) ( ( (array) $input )['changes'] ?? array() ) as $change ) {
-			$change  = (array) $change;
-			$parts[] = $change['block'] ?? $change['element'] ?? __( 'the basic styles' );
-		}
-		foreach ( (array) ( ( (array) $input )['tokens'] ?? array() ) as $token ) {
-			$parts[] = ( (array) $token )['slug'] ?? '';
-		}
-		$parts = array_slice( array_unique( array_filter( $parts, 'is_string' ) ), 0, 8 );
-		return array(
-			/* translators: %s: List of what changes, such as "heading, core/button". */
-			'text' => $parts ? sprintf( __( 'the look of the whole site: %s' ), implode( ', ', array_filter( $parts ) ) ) : __( 'the look of the whole site' ),
-			'url'  => admin_url( 'themes.php?page=styles' ),
-		);
-	};
-	$edit_posts     = $get_caps( $post_types, array( 'edit_posts' ) );
-	$block_caps     = array(
+	$term_subject = static fn( $input ): array => array( 'url' => (string) get_edit_term_link( $get_id( $input ) ) );
+	$user_subject = static fn(): array => array( 'url' => admin_url( 'users.php' ) );
+	$edit_posts   = $get_caps( $post_types, array( 'edit_posts' ) );
+	$block_caps   = array(
 		'content' => $edit_posts,
 		'design'  => array( 'edit_theme_options', 'edit_others_posts' ),
 	);
-	$everyone       = array( 'exist' );
-	$abilities      = array(
+	$everyone     = array( 'exist' );
+	$abilities    = array(
 		'core/get-site-info'         => array(),
 		'core/get-environment-info'  => array(),
 		'core/settings-get'          => array(),
@@ -800,10 +760,6 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'group'        => $get_group,
 			'capabilities' => $get_caps( $post_types, array( 'create_posts' ) ),
 			'effects'      => $change_post,
-			'subject'      => static fn( $input ): array => array(
-				/* translators: %s: Title of a post. */
-				'text' => sprintf( $is_live( $get_value( $input, 'data', 'status' ) ) ? __( '“%s”, and publish it' ) : __( '“%s”' ), wp_html_excerpt( (string) $get_value( $input, 'data', 'title' ), 200, '…' ) ),
-			),
 		),
 		'core/content-update'        => array(
 			'group'        => $get_group,
@@ -872,21 +828,24 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 		'core/styles-update'         => array(
 			'group'   => 'design',
 			'effects' => array( 'live' ),
-			'subject' => $styles_subject,
+			'subject' => static fn(): array => array( 'url' => admin_url( 'themes.php?page=styles' ) ),
 		),
 		'core/design-tokens-get'     => array( 'group' => 'design' ),
+		'core/pattern-create'        => array(
+			'group'        => 'design',
+			'capabilities' => $get_caps( array( get_post_type_object( 'wp_block' ) ), array( 'publish_posts' ) ),
+			'effects'      => array( 'live' ),
+			'subject'      => static fn(): array => array( 'url' => admin_url( 'themes.php?page=patterns' ) ),
+		),
 		'core/bits-query'            => array(),
 	);
 	if ( isset( $abilities[ $name ] ) ) {
 		$args['access'] = $abilities[ $name ];
 		if ( in_array( $name, array( 'core/content-create', 'core/content-update', 'core/content-blocks-update', 'core/content-blocks-undo' ), true ) ) {
 			$args['access']['review_callback'] = static fn( $input ) => _wp_propose_with_ability( $args['execute_callback'], $input );
-			// The ability ignores it. It is for the person who has to agree. Short, because it is part of every conversation: a
-			// longer reason is cut later.
-			$args['input_schema']['properties']['reason'] = array(
-				'type'        => 'string',
-				'description' => __( 'Why, for the approver.' ),
-			);
+			// Why it wants this, for the person who has to agree. The ability ignores it, and a long one is cut later. It has no
+			// description, because it is part of every conversation, and the name says enough.
+			$args['input_schema']['properties']['reason'] = array( 'type' => 'string' );
 		}
 	}
 	return $args;

@@ -163,7 +163,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-query',
 			array(
 				'label'               => __( 'Search the Blocks of Content Items' ),
-				'description'         => __( 'Finds text in the titles and blocks of everything that you can edit: posts and pages, also drafts, synced patterns (`wp_block`), templates, template parts such as the header and the footer, and menus (`wp_navigation`). Use this instead of reading whole pages. Returns a short part of the text of each matching block, and its `ref` for `core/content-blocks-get` and `core/content-blocks-update`. With a `type` and without `search`, lists all items of this type. With `only`, finds what somebody should repair.' ),
+				'description'         => __( 'Finds text in the titles and blocks of everything that you can edit: posts and pages, also drafts, synced patterns (`wp_block`), templates, template parts such as the footer, and menus (`wp_navigation`). Use this instead of reading whole pages. Returns the `ref` of each matching block for `core/content-blocks-get` and `core/content-blocks-update`. With a `type` and without `search`, lists all items of this type. With `only`, finds what somebody should repair.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -298,7 +298,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-get',
 			array(
 				'label'               => __( 'Get the Blocks of a Content Item' ),
-				'description'         => __( 'Returns an outline of a post, page, synced pattern, template, template part, or menu, which is much shorter than its raw content: the `ref`, name, start of the text, and problems of each block. Ask for some blocks with `refs` to get all of their attributes and inner blocks, in the format of `core/block-markup-create`.' ),
+				'description'         => __( 'Returns an outline of an item, which is much shorter than its raw content: the `ref`, name, start of the text, and problems of each block. Ask for some blocks with `refs` to get all of their attributes and inner blocks, in the format of `core/block-markup-create`.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -345,7 +345,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-update',
 			array(
 				'label'               => __( 'Update the Blocks of a Content Item' ),
-				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. What belongs on every page or every post goes into a template or template part, and not into each of them. The look of the whole site, such as the color of all headings or buttons, is not for this ability but for `core/styles-update`. Everything else stays exactly as it is. Get each `ref` from `core/content-blocks-get`: it is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. Several items need several calls. Returns the changed blocks and what is different in the saved content, so there is no need to read or check it again. A block with `from_pattern` still shows these texts of its pattern, which are often only samples. To use a pattern, insert the block `core/pattern` with the name of the pattern as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit. Other changes to it can follow in the same call.' ),
+				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. Everything else stays exactly as it is. What belongs on every page or every post goes into a template or template part. The look of the whole site, such as the color of all headings, is not for this ability but for `core/styles-update`. A `ref` is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. Returns what is different, so there is no need to check it again. To use a pattern, insert the block `core/pattern` with its name as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`. If a text does not fit into it, the error names it.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -373,6 +373,10 @@ final class WP_Abilities_Content_Blocks {
 									'attributes' => array(
 										'type'        => 'object',
 										'description' => __( 'Only the ones to change. Each one replaces the whole old value, also `style`. Null resets an attribute.' ),
+									),
+									'can_lose_content' => array(
+										'type'        => 'boolean',
+										'description' => __( 'For a repair: what the error named can go.' ),
 									),
 									'find'       => array(
 										'type'        => 'string',
@@ -553,7 +557,7 @@ final class WP_Abilities_Content_Blocks {
 							),
 							'from_pattern' => array(
 								'type'        => 'object',
-								'description' => __( 'Texts of a synced pattern that the instance did not replace, by the name of the content or slot.' ),
+								'description' => __( 'Texts of a synced pattern that the instance did not replace, by the name of the content or slot. Visitors see them, and they are often only samples.' ),
 							),
 							'attributes'  => array(
 								'type'        => 'object',
@@ -644,7 +648,7 @@ final class WP_Abilities_Content_Blocks {
 	 *
 	 * @return string[] Names.
 	 */
-	private static function get_post_types(): array {
+	public static function get_post_types(): array {
 		$types = array_filter( get_post_types( array( 'show_in_abilities' => true ) ), static fn( $type ) => 'attachment' !== $type && post_type_supports( $type, 'editor' ) );
 		// Only the abilities for blocks know that these can be a file.
 		return array_values( array_unique( array_merge( $types, array_filter( WP_Abilities_Design_Content::TYPES, 'post_type_exists' ) ) ) );
@@ -1158,7 +1162,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param WP_Post $post Post.
 	 * @return string|null Name of the user, or null if it is not open.
 	 */
-	private static function get_editor( WP_Post $post ): ?string {
+	public static function get_editor( WP_Post $post ): ?string {
 		list( $time, $user_id ) = array_map( 'intval', explode( ':', (string) get_post_meta( $post->ID, '_edit_lock', true ) ) ) + array( 0, 0 );
 		/** This filter is documented in wp-admin/includes/ajax-actions.php */
 		if ( $time <= time() - apply_filters( 'wp_check_post_lock_window', 150 ) ) {

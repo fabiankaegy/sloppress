@@ -48,7 +48,7 @@ final class WP_Abilities_Uses {
 			'core/uses-get',
 			array(
 				'label'               => __( 'Get Uses' ),
-				'description'         => __( 'Tells where a template, template part, pattern, menu, image, or site fact is used. Call this before you change or delete one of them, because the change shows up in all of these places. `total` has every use, but `items` only has the names that you can read.' ),
+				'description'         => __( 'Tells where a template, template part, pattern, menu, image, or site fact is used. Call this before you change or delete one, because the change shows up in all of these places.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',

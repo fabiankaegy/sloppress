@@ -13663,6 +13663,186 @@ mockedApiResponse.Schema = {
                 }
             ]
         },
+        "/wp/v2/runs": {
+            "namespace": "wp/v2",
+            "methods": [
+                "GET",
+                "POST"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": {
+                        "state": {
+                            "description": "Limit the result to runs with these states.",
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "queued",
+                                    "running",
+                                    "waiting",
+                                    "completed",
+                                    "failed",
+                                    "canceled"
+                                ]
+                            },
+                            "default": [],
+                            "required": false
+                        },
+                        "all": {
+                            "description": "Whether to include the runs of other users. These only have what is needed to cancel them.",
+                            "type": "boolean",
+                            "default": false,
+                            "required": false
+                        }
+                    }
+                },
+                {
+                    "methods": [
+                        "POST"
+                    ],
+                    "args": {
+                        "type": {
+                            "description": "Name of the run type.",
+                            "type": "string",
+                            "required": true
+                        },
+                        "input": {
+                            "description": "What the work is about.",
+                            "required": false
+                        },
+                        "key": {
+                            "description": "A second request with the same key returns the first run.",
+                            "type": "string",
+                            "maxLength": 200,
+                            "required": false
+                        }
+                    }
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp/v2/runs"
+                    }
+                ]
+            }
+        },
+        "/wp/v2/runs/(?P<id>[0-9a-f-]{36})": {
+            "namespace": "wp/v2",
+            "methods": [
+                "GET",
+                "DELETE"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": {
+                        "id": {
+                            "description": "Unique identifier for the run.",
+                            "type": "string",
+                            "format": "uuid",
+                            "required": false
+                        },
+                        "after": {
+                            "description": "Number of the last event that the client knows.",
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0,
+                            "required": false
+                        }
+                    }
+                },
+                {
+                    "methods": [
+                        "DELETE"
+                    ],
+                    "args": {
+                        "id": {
+                            "description": "Unique identifier for the run.",
+                            "type": "string",
+                            "format": "uuid",
+                            "required": false
+                        }
+                    }
+                }
+            ]
+        },
+        "/wp/v2/runs/(?P<id>[0-9a-f-]{36})/answer": {
+            "namespace": "wp/v2",
+            "methods": [
+                "POST"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "POST"
+                    ],
+                    "args": {
+                        "id": {
+                            "description": "Unique identifier for the run.",
+                            "type": "string",
+                            "format": "uuid",
+                            "required": false
+                        },
+                        "question": {
+                            "description": "Name of the question.",
+                            "type": "string",
+                            "required": true
+                        },
+                        "answer": {
+                            "description": "The answer.",
+                            "required": true
+                        }
+                    }
+                }
+            ]
+        },
+        "/wp/v2/runs/(?P<id>[0-9a-f-]{36})/stream": {
+            "namespace": "wp/v2",
+            "methods": [
+                "POST"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "POST"
+                    ],
+                    "args": {
+                        "id": {
+                            "description": "Unique identifier for the run.",
+                            "type": "string",
+                            "format": "uuid",
+                            "required": false
+                        },
+                        "after": {
+                            "description": "Number of the last event that the client knows.",
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0,
+                            "required": false
+                        },
+                        "dead": {
+                            "description": "The worker of a stream that broke. The run continues at once.",
+                            "type": "string",
+                            "default": "",
+                            "required": false
+                        },
+                        "isPadded": {
+                            "description": "Whether each event fills the buffer of a server that waits for more.",
+                            "type": "boolean",
+                            "default": false,
+                            "required": false
+                        }
+                    }
+                }
+            ]
+        },
         "/wp/v2/notifications": {
             "namespace": "wp/v2",
             "methods": [

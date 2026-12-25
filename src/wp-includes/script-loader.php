@@ -1231,6 +1231,8 @@ function wp_default_scripts( $scripts ) {
 	$scripts->add( 'auth-app', "/wp-admin/js/auth-app$suffix.js", array( 'clipboard', 'jquery', 'wp-api-request', 'wp-i18n', 'wp-a11y', 'wp-hooks' ), false, 1 );
 	$scripts->set_translations( 'auth-app' );
 
+	$scripts->add( 'login-page', "/wp-admin/js/login-page$suffix.js", array(), false, 1 );
+
 	$scripts->add( 'user-profile', "/wp-admin/js/user-profile$suffix.js", array( 'clipboard', 'jquery', 'password-strength-meter', 'wp-util', 'wp-a11y' ), false, 1 );
 	$scripts->set_translations( 'user-profile' );
 	$user_id = isset( $_GET['user_id'] ) ? (int) $_GET['user_id'] : 0;
@@ -1631,6 +1633,8 @@ function wp_default_styles( $styles ) {
 	 * is declared here as well.
 	 */
 	$styles->add( 'login', "/wp-admin/css/login$suffix.css", array( 'wp-theme', 'dashicons', 'buttons', 'forms', 'l10n', 'wp-base-styles', 'wp-tooltip' ) );
+	// It takes the place of `login` on a site that did not change how the login looks, and works in both directions.
+	$styles->add( 'login-design', "/wp-admin/css/login-design$suffix.css", array( 'wp-theme' ) );
 	$styles->add( 'install', "/wp-admin/css/install$suffix.css", array( 'dashicons', 'buttons', 'forms', 'l10n', 'wp-base-styles' ) );
 	$styles->add( 'wp-color-picker', "/wp-admin/css/color-picker$suffix.css" );
 	$styles->add( 'customize-controls', "/wp-admin/css/customize-controls$suffix.css", array( 'wp-admin', 'colors', 'imgareaselect' ) );

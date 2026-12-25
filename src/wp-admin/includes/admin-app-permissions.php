@@ -165,7 +165,7 @@ function wp_admin_app_get_app_permissions_screen() {
  */
 function wp_admin_app_get_ability_cases( $ability ) {
 	$effects = $ability->get_effects();
-	$live    = array_merge( array_diff( $effects, array( 'read', 'change', 'live' ) ), array( 'live' ) );
+	$live    = array_values( array_merge( array_diff( $effects, array( 'read', 'change', 'live' ) ), array( 'live' ) ) );
 	$group   = wp_get_ability_group( $ability );
 	$others  = array_diff( _wp_get_possible_ability_groups( $ability ), array( $group ) );
 	$cases   = array(
@@ -180,6 +180,14 @@ function wp_admin_app_get_ability_cases( $ability ) {
 		$cases[]           = array(
 			'label'   => __( 'Something that visitors see' ),
 			'effects' => $live,
+			'group'   => $group,
+		);
+	}
+	if ( ! in_array( 'person', $effects, true ) && $ability->can_need_person() ) {
+		$cases[0]['label'] = $cases[0]['label'] ? $cases[0]['label'] : __( 'Usually' );
+		$cases[]           = array(
+			'label'   => 'content' === $group ? __( 'Publishing or hiding it' ) : __( 'Something important' ),
+			'effects' => array_merge( $live, array( 'person' ) ),
 			'group'   => $group,
 		);
 	}

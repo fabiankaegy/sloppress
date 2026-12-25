@@ -112,6 +112,7 @@ class Tests_Admin_WpAdminAppPermissions extends WP_UnitTestCase {
 				'category'            => 'content',
 				'execute_callback'    => '__return_true',
 				'permission_callback' => '__return_true',
+				'needs_person'        => false,
 				'access'              => array(
 					'group'        => static fn( $input ) => $input['group'] ?? 'content',
 					'effects'      => static fn() => array( 'change' ),
@@ -138,16 +139,21 @@ class Tests_Admin_WpAdminAppPermissions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'edit_posts', $explain( 'roles', 'subscriber', 'core/content-update' )[0]['reason'] );
 
 		$answers = $explain( 'roles', 'editor', 'core/content-update' );
-		$this->assertSame( array( 'allow', 'ask' ), array_column( $answers, 'access' ) );
+		$this->assertSame( array( 'allow', 'ask', 'ask' ), array_column( $answers, 'access' ) );
 		$this->assertStringContainsString( 'default', $answers[1]['reason'] );
+
+		// A draft, something that visitors see, and publishing.
+		$answers = $explain( 'roles', 'administrator', 'core/content-update' );
+		$this->assertSame( array( 'allow', 'allow', 'ask' ), array_column( $answers, 'access' ) );
+		$this->assertSame( array( 'ask' ), array_column( $explain( 'roles', 'administrator', 'core/user-update' ), 'access' ) );
 
 		wp_admin_app_save_app_permissions( 'roles', 'editor', array( 'groups' => array( 'content' => 'read' ) ) );
 		$answers = $explain( 'roles', 'editor', 'core/content-update' );
-		$this->assertSame( array( 'off', 'off' ), array_column( $answers, 'access' ) );
+		$this->assertSame( array( 'off', 'off', 'off' ), array_column( $answers, 'access' ) );
 		$this->assertStringContainsString( 'Editor', $answers[0]['reason'] );
 
 		// The answer does not depend on who asks.
-		$this->assertSame( array( 'allow', 'allow' ), array_column( $explain( 'roles', 'administrator', 'core/content-update' ), 'access' ) );
+		$this->assertSame( array( 'allow', 'allow', 'ask' ), array_column( $explain( 'roles', 'administrator', 'core/content-update' ), 'access' ) );
 		$this->assertSame( array(), $explain( 'roles', 'editor', 'no/ability' ) );
 	}
 }

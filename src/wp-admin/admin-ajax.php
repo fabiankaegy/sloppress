@@ -170,6 +170,8 @@ add_action( 'wp_ajax_nopriv_generate-password', 'wp_ajax_nopriv_generate_passwor
 
 add_action( 'wp_ajax_nopriv_heartbeat', 'wp_ajax_nopriv_heartbeat', 1 );
 
+add_action( 'wp_ajax_nopriv_continue_run', 'wp_ajax_nopriv_continue_run' );
+
 // Register Plugin Dependencies Ajax calls.
 add_action( 'wp_ajax_check_plugin_dependencies', array( 'WP_Plugin_Dependencies', 'check_plugin_dependencies_during_ajax' ) );
 

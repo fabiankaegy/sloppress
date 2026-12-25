@@ -48,7 +48,7 @@ function ChoiceControl( {
 }: {
 	inherited: string;
 	hint: string;
-	items: { value: string; label: string }[];
+	items: { value: string; label: string; description?: string }[];
 	value?: string;
 	onChange: ( value: string | null ) => void;
 } & Pick<
@@ -172,9 +172,10 @@ function GroupRow( {
 						: getInheritedText( inherited )
 				}
 				hint={ hint }
-				items={ options.map( ( { id, label } ) => ( {
+				items={ options.map( ( { id, label, hint: description } ) => ( {
 					value: id,
 					label,
+					description: description || undefined,
 				} ) ) }
 				value={ chosen?.id }
 				onChange={ ( value ) => onChange( 'groups', group.id, value ) }

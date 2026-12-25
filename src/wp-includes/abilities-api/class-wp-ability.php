@@ -114,6 +114,22 @@ class WP_Ability {
 	protected $output_schema = array();
 
 	/**
+	 * Whether a person has to agree before an agent runs the ability: a boolean, or a function that gets the input.
+	 *
+	 * @since 7.3.0
+	 * @var bool|callable|null
+	 */
+	protected $needs_person = null;
+
+	/**
+	 * Returns what the ability is about to do, as one sentence for a person. Gets the input.
+	 *
+	 * @since 7.3.0
+	 * @var callable|null
+	 */
+	protected $describe_callback = null;
+
+	/**
 	 * The ability execute callback.
 	 *
 	 * @since 6.9.0
@@ -194,8 +210,9 @@ class WP_Ability {
 	 *                                                      gets the input, or null. By default, the annotations decide.
 	 *         @type string|callable       $group           Optional. 'content', 'media', 'design', 'users' or 'settings'. A
 	 *                                                      callback gets the input, or null for the main one.
-	 *         @type callable              $subject         Optional. Gets the input, and returns what a question to a person is
-	 *                                                      about, as `text`, and a `url` where the person can do it.
+	 *         @type callable              $subject         Optional. Gets the input, and returns a `url` where the person can do
+	 *                                                      the same, and a `version`, because an answer only counts for the
+	 *                                                      one that the person saw. The question is `$describe_callback`.
 	 *                                                      An ability that asks by itself returns its `question`, as
 	 *                                                      wp_ask_person() takes it. Then the person only gets that one: the
 	 *                                                      answer counts for both, because it is the same question.
@@ -434,6 +451,18 @@ class WP_Ability {
 			);
 		}
 
+		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && ! is_callable( $args['needs_person'] ) ) {
+			throw new InvalidArgumentException(
+				__( 'The ability properties should provide a boolean or a function as `needs_person`.' )
+			);
+		}
+
+		if ( isset( $args['describe_callback'] ) && ! is_callable( $args['describe_callback'] ) ) {
+			throw new InvalidArgumentException(
+				__( 'The ability properties should provide a valid `describe_callback` function.' )
+			);
+		}
+
 		if ( isset( $args['access'] ) && ! is_array( $args['access'] ) ) {
 			throw new InvalidArgumentException(
 				__( 'The ability properties should provide a valid `access` array.' )
@@ -577,9 +606,23 @@ class WP_Ability {
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input Optional. The input. Default `null`.
-	 * @return list<string> 'read', 'change', 'live' and 'delete'. At least one of them.
+	 * @return list<string> 'read', 'change', 'live' and 'delete', at least one of them, and 'person' when a person has to
+	 *                      decide about it, see needs_person().
 	 */
 	public function get_effects( $input = null ): array {
+		$effects = $this->get_declared_effects( $input );
+		return $this->needs_person( $input ) ? array_merge( $effects, array( 'person' ) ) : $effects;
+	}
+
+	/**
+	 * Retrieves what the ability does, without the question who decides about it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return list<string> See get_effects().
+	 */
+	private function get_declared_effects( $input ): array {
 		$effects = $this->access['effects'] ?? null;
 		if ( is_callable( $effects ) ) {
 			try {
@@ -600,7 +643,18 @@ class WP_Ability {
 	}
 
 	/**
-	 * Says whether the ability tells what it does. Many of plugins do not, because nothing asked for it before.
+	 * Says whether it depends on the input if a person has to agree.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return bool Whether it does.
+	 */
+	public function can_need_person(): bool {
+		return null !== $this->needs_person && ! is_bool( $this->needs_person );
+	}
+
+	/**
+	 * Says whether the ability tells anything about what it does. Many of plugins do not, because nothing asked for it before.
 	 *
 	 * @since 7.3.0
 	 *
@@ -608,29 +662,88 @@ class WP_Ability {
 	 */
 	public function declares_effects(): bool {
 		$annotations = (array) $this->get_meta_item( 'annotations' );
-		return isset( $this->access['effects'] ) || isset( $annotations['readonly'] ) || isset( $annotations['destructive'] );
+		return isset( $this->access['effects'] )
+			|| null !== $this->needs_person
+			|| isset( $annotations['readonly'] )
+			|| isset( $annotations['destructive'] )
+			|| isset( $annotations['open_world'] );
 	}
 
 	/**
-	 * Retrieves what the ability is about, for a question to a person.
+	 * Retrieves what belongs to a question to a person, next to describe().
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input The input.
-	 * @return array{ text: string, url: string, question?: array } The text can be empty.
+	 * @return array{ url: string, version?: mixed, question?: array } The address can be empty.
 	 */
 	public function get_subject( $input ): array {
-		$subject = array();
-		if ( is_callable( $this->access['subject'] ?? null ) ) {
-			$subject = $this->invoke_callback( $this->access['subject'], $input );
-		} elseif ( null !== $input && array() !== $input ) {
-			// Better than a question that leaves out the most important part.
-			$subject = array( 'text' => wp_html_excerpt( (string) wp_json_encode( $input, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ), 200, '…' ) );
+		$subject = is_callable( $this->access['subject'] ?? null ) ? $this->invoke_callback( $this->access['subject'], $input ) : array();
+		return ( is_array( $subject ) ? $subject : array() ) + array( 'url' => '' );
+	}
+
+	/**
+	 * Says whether a person has to agree before an agent or an app runs the ability with this input.
+	 *
+	 * That is another question than `destructive`, which only says whether something gets lost. Nothing does when somebody
+	 * creates an administrator, or publishes a draft. So an ability that does not say it needs a person, except when it only
+	 * reads something from this site.
+	 *
+	 * This only answers. Whoever runs an ability for an agent asks the person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return bool Whether a person has to agree.
+	 */
+	public function needs_person( $input = null ): bool {
+		$annotations = (array) $this->get_meta_item( 'annotations' );
+		if ( true === ( $annotations['open_world'] ?? null ) ) {
+			// It can send what the agent has read to somebody else, for example in an address.
+			return true;
 		}
-		return ( is_array( $subject ) ? $subject : array() ) + array(
-			'text' => '',
-			'url'  => '',
-		);
+
+		$needs = $this->needs_person;
+		if ( null === $needs ) {
+			return true !== ( $annotations['readonly'] ?? null );
+		}
+		if ( ! is_bool( $needs ) ) {
+			try {
+				$needs = is_callable( $needs ) ? $needs( $input ) : true;
+			} catch ( Throwable $error ) {
+				$needs = true;
+			}
+		}
+		return false !== $needs;
+	}
+
+	/**
+	 * Says in one sentence what the ability is about to do with this input, for a question to a person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return string One line of text, such as `Delete “Summer menu” for good?`. Without a function for it, the label and
+	 *                all of the input. It is not escaped, and tags in a title are in it, so that a person sees them.
+	 */
+	public function describe( $input = null ): string {
+		$text = '';
+		if ( is_callable( $this->describe_callback ) ) {
+			try {
+				$text = ( $this->describe_callback )( $input );
+			} catch ( Throwable $error ) {
+				$text = '';
+			}
+		}
+		if ( is_string( $text ) && '' !== trim( $text ) ) {
+			return trim( (string) preg_replace( '/\s+/', ' ', $text ) );
+		}
+
+		$details = _wp_describe_ability_input( $input );
+		return '' === $details
+			? $this->get_label()
+			/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
+			: sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details );
 	}
 
 	/**
@@ -915,6 +1028,7 @@ class WP_Ability {
 	 *
 	 * @since 6.9.0
 	 * @since 7.1.0 Exceptions thrown by the callback are now caught and returned as a `WP_Error`.
+	 * @since 7.3.0 The error does not have the text of the exception anymore.
 	 *
 	 * @param callable $callback The callable to invoke.
 	 * @param mixed    $input    Optional. The input data for the ability. Default `null`.
@@ -929,15 +1043,35 @@ class WP_Ability {
 		try {
 			return $callback( ...$args );
 		} catch ( Throwable $e ) {
+			$this->report_exception( $e );
 			return new WP_Error(
 				'ability_callback_exception',
 				sprintf(
-					/* translators: 1: Ability name, 2: Exception message. */
-					__( 'Ability "%1$s" callback threw an exception: %2$s' ),
-					$this->name,
-					esc_html( $e->getMessage() )
+					/* translators: %s: Ability name. */
+					__( 'The ability "%s" failed because of an error in its code. The error log of the site says what happened.' ),
+					$this->name
 				)
 			);
+		}
+	}
+
+	/**
+	 * Tells the people who take care of the site what went wrong.
+	 *
+	 * The text of an exception can have a password, a path or a query in it, for example when the database fails. The
+	 * error of an ability goes to apps, and from there to AI providers. So it must never have this text, also not while
+	 * debugging: PHP can not know who reads the error in the end.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param Throwable $e What the callback threw.
+	 */
+	private function report_exception( Throwable $e ): void {
+		error_log( sprintf( 'The ability %s failed: %s', $this->name, $e ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Nobody else gets to know the reason.
+
+		// On the page, for somebody who looks at it in a browser. PHP does not print it into JSON.
+		if ( WP_DEBUG && WP_DEBUG_DISPLAY && ! wp_is_json_request() && ! wp_is_serving_rest_request() ) {
+			wp_trigger_error( '', esc_html( sprintf( 'The ability %1$s failed: %2$s', $this->name, $e->getMessage() ) ) );
 		}
 	}
 

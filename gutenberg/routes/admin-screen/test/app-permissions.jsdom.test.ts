@@ -16,23 +16,24 @@ import type {
 
 const choice = (
 	id: string,
-	[ read, change, live, remove ]: Answer[]
+	[ read, change, live, remove, person ]: Answer[]
 ): Choice => ( {
 	id,
 	label: id,
 	short: id,
-	answers: { read, change, live, delete: remove },
+	hint: '',
+	answers: { read, change, live, delete: remove, person },
 } );
 
 // The same as `wp_get_ability_access_choices()`.
 const CHOICES = [
-	choice( 'off', [ 'off', 'off', 'off', 'off' ] ),
-	choice( 'read', [ 'allow', 'off', 'off', 'off' ] ),
-	choice( 'ask', [ 'allow', 'ask', 'ask', 'ask' ] ),
-	choice( 'review', [ 'allow', 'allow', 'review', 'review' ] ),
-	choice( 'draft', [ 'allow', 'allow', 'ask', 'ask' ] ),
-	choice( 'change', [ 'allow', 'allow', 'allow', 'ask' ] ),
-	choice( 'all', [ 'allow', 'allow', 'allow', 'allow' ] ),
+	choice( 'off', [ 'off', 'off', 'off', 'off', 'off' ] ),
+	choice( 'read', [ 'allow', 'off', 'off', 'off', 'ask' ] ),
+	choice( 'ask', [ 'allow', 'ask', 'ask', 'ask', 'ask' ] ),
+	choice( 'review', [ 'allow', 'allow', 'review', 'review', 'ask' ] ),
+	choice( 'draft', [ 'allow', 'allow', 'ask', 'ask', 'ask' ] ),
+	choice( 'change', [ 'allow', 'allow', 'allow', 'ask', 'ask' ] ),
+	choice( 'all', [ 'allow', 'allow', 'allow', 'allow', 'allow' ] ),
 ];
 
 const ability = ( ...cases: Effect[][] ): Ability => ( {

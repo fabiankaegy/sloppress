@@ -30,6 +30,7 @@ class Tests_Abilities_API_WpAbilityAccessTokens extends WP_UnitTestCase {
 		add_action( 'wp_protected_resources_init', static fn() => wp_register_protected_resource( '/', array( 'title' => 'Everything' ) ) );
 		add_filter( 'wp_protected_resource_authorization_servers', static fn() => array( 'https://login.example.com' ) );
 		add_filter( 'wp_verify_access_token', fn( $claims, $token ) => 'one' === $token ? $this->claims : $claims, 10, 2 );
+		update_option( 'connected_apps_enabled', 1 );
 		$this->claims = array(
 			'issuer'      => 'https://login.example.com',
 			'user_id'     => self::factory()->user->create( array( 'role' => 'administrator' ) ),
@@ -61,6 +62,7 @@ class Tests_Abilities_API_WpAbilityAccessTokens extends WP_UnitTestCase {
 				'execute_callback'    => '__return_true',
 				'permission_callback' => '__return_true',
 				'access'              => array( 'effects' => array( 'change' ) ),
+				'needs_person'        => false,
 			)
 		);
 		$access  = wp_get_ability_access( $ability );
