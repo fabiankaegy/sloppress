@@ -124,6 +124,8 @@ Every form looks the same, on a page and in a panel, no matter whether it is for
 
 - **Sections, no cards.** A section has its heading at the start, one sentence below it that says what it is for, and the fields next to it. On a phone, and in a panel, the fields are below the heading. A line is between two sections. A short form in a panel, such as the one to add a category, needs no sections.
 - **Fields** have their label above them, and what explains them below. Two short ones that belong together, such as a first and a last name, share a line. A form does not get wider than its fields need.
+- **A switch** is for something that is on or off. A checkbox is for picking several, or for agreeing to something.
+- **A required field** says "(required)" after its label. A star would need a text that explains it.
 - **One footer,** in the color of the panel, with a line above it. It stays in view. `AdminPanel` has it as `footer`, and the class `admin-app__form-footer` is for a form that is the whole page. Do not add styles for the buttons in it.
 - **"Save" is always at the end** and the only primary button. It waits until something is different, and says "Saved" afterwards. A form for something new says what it adds there, such as "Add category".
 - **What deletes is at the start,** as red text in the normal weight: a tertiary button with `isDestructive`, as the first child. Everything else that someone can do with the item is in the menu of the header.
