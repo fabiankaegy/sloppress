@@ -79,7 +79,14 @@ export function usePostChanges( {
 					const onClick = () =>
 						undo( url, () =>
 							showChange(
-								revertChange( listChange, items, posts )
+								revertChange(
+									listChange,
+									items,
+									// The post in the form can be on another page of the list.
+									items.filter( ( { id } ) =>
+										ids.includes( id )
+									)
+								)
 							)
 						);
 					return {
@@ -111,7 +118,7 @@ export function usePostChanges( {
 									ids.includes( id )
 								),
 								{ ...changes, statusLabel },
-								shownStatus ? [ shownStatus ].flat() : undefined
+								shownStatus
 							)
 						);
 						try {

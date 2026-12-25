@@ -121,6 +121,7 @@
 		{ "path": "packages/admin-app-overlays/tsconfig.json" },
 		{ "path": "packages/admin-app-patterns/tsconfig.json" },
 		{ "path": "packages/admin-app-plugin-details/tsconfig.json" },
+		{ "path": "packages/admin-app-post-form/tsconfig.json" },
 		{ "path": "packages/admin-app-posts/tsconfig.json" },
 		{ "path": "packages/admin-app-quick-edit/tsconfig.json" },
 		{ "path": "packages/admin-app-styles/tsconfig.json" },

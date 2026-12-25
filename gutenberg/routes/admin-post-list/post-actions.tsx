@@ -29,7 +29,7 @@ export interface ActionParts< T = Item > {
 const getTitle = ( items: Item[] ) => items[ 0 ].title || __( '(no title)' );
 
 /** The parts of the actions that change posts. The server has their names, and runs them. */
-const getActionParts = (): Record< string, ActionParts > => ( {
+export const getActionParts = (): Record< string, ActionParts > => ( {
 	'move-to-trash': {
 		icon: trash,
 		submitLabel: _x( 'Trash', 'verb' ),
@@ -236,6 +236,7 @@ export function ActionForm< T >( {
  * @param options.items       The posts on the page.
  * @param options.runAction   Runs an action of core. The message is for when it is done.
  * @param options.onQuickEdit Opens the form to edit posts.
+ * @param options.onEdit      Opens the form of a post, when there is one in the list. Quick edit is only for more then.
  * @return The actions for `DataViews`.
  */
 export function usePostActions( {
@@ -243,6 +244,7 @@ export function usePostActions( {
 	items: allItems,
 	runAction,
 	onQuickEdit,
+	onEdit,
 }: {
 	screen: Screen;
 	items: Item[];
@@ -253,6 +255,7 @@ export function usePostActions( {
 		value?: string
 	) => void;
 	onQuickEdit: ( items: Item[] ) => void;
+	onEdit?: ( item: Item ) => void;
 } ): Action< Item >[] {
 	// All rows render again with a new action, and most changes of a post do not change these.
 	const rowActionNames = Array.from(
@@ -274,11 +277,18 @@ export function usePostActions( {
 			if ( id === 'quick-edit' ) {
 				return {
 					...base,
-					label: ( items ) =>
-						items.length > 1 ? __( 'Bulk edit' ) : label,
+					label: ( items ) => {
+						if ( items.length > 1 ) {
+							return __( 'Bulk edit' );
+						}
+						return onEdit ? __( 'Edit' ) : label;
+					},
 					icon: drawerRight,
 					isPrimary: true,
-					callback: onQuickEdit,
+					callback: ( items ) =>
+						onEdit && items.length === 1
+							? onEdit( items[ 0 ] )
+							: onQuickEdit( items ),
 				};
 			}
 			if ( id === 'view-post' ) {
@@ -365,5 +375,5 @@ export function usePostActions( {
 			...rowActions,
 			...bulkActions,
 		];
-	}, [ screen, rowActionNames, runAction, onQuickEdit ] );
+	}, [ screen, rowActionNames, runAction, onQuickEdit, onEdit ] );
 }

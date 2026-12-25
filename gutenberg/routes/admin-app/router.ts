@@ -12,6 +12,8 @@ export interface AppData {
 	page?: string;
 	/** The view and the posts, for a list of posts. */
 	posts?: unknown;
+	/** The ID of the post, for its form. */
+	post?: number;
 	/** An error, in place of a screen. */
 	error?: unknown;
 	/** What the function returned that the request ran. See `callFunction()`. */

@@ -13,7 +13,7 @@ export {
 	type Send,
 	type SendInit,
 } from './navigation';
-export { waitForScripts } from './page';
+export { getPageData, waitForScripts } from './page';
 export {
 	AdminPage,
 	type AdminNavigationConfig,
@@ -30,6 +30,7 @@ export {
 	subscribeBundles,
 	type BundleScriptEntry,
 } from './bundles';
+export { Bundle, useBundle } from './use-bundle';
 export { AdminPanel, type PanelWidth } from './panel';
 export * from './screen';
 export * from './use-admin-screen';

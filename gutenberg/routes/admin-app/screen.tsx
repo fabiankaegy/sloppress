@@ -3,7 +3,11 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
 import { Button, ButtonLink, Link } from '@wordpress/ui';
 import type { ComponentProps, ReactElement, ReactNode, SVGProps } from 'react';
-import { AdminPage, type AdminNavigationConfig } from './admin-page';
+import {
+	AdminPage,
+	type AdminNavigationConfig,
+	type AdminPageProps,
+} from './admin-page';
 import {
 	FrameIconButton,
 	getButtonProps,
@@ -253,6 +257,7 @@ export function getItemCount( shown: number, total: number ) {
  * @param props
  * @param props.admin      What `useAdminScreen()` returned.
  * @param props.title      The title, when it is more than the text of the screen.
+ * @param props.header     What to show in the header instead of the title and its button.
  * @param props.navigation The tabs below the title. The first one always shows.
  * @param props.actions    More actions for the header.
  * @param props.menu       A menu for the header, next to the one with what is less important.
@@ -273,6 +278,7 @@ export function AdminScreen( {
 		removeMessage,
 	},
 	title,
+	header,
 	navigation,
 	actions = [],
 	menu,
@@ -285,6 +291,7 @@ export function AdminScreen( {
 }: {
 	admin: AdminScreenState;
 	title?: ReactNode;
+	header?: Pick< AdminPageProps, 'breadcrumbs' | 'badges' | 'actions' >;
 	navigation?: Omit< AdminNavigationConfig, 'items' > & {
 		items: HeaderLink[];
 	};
@@ -335,17 +342,23 @@ export function AdminScreen( {
 				) }
 				<AdminPage
 					className={ `admin-app__page admin-app__panel is-main is-${ width } is-open` }
-					title={ title ?? data.title }
+					title={
+						header?.breadcrumbs
+							? undefined
+							: ( title ?? data.title )
+					}
 					ariaLabel={ data.title }
+					breadcrumbs={ header?.breadcrumbs }
 					badges={
-						count && (
+						header?.badges ??
+						( count && (
 							<span
 								className="admin-app__count"
 								aria-live="polite"
 							>
 								{ count }
 							</span>
-						)
+						) )
 					}
 					subTitle={
 						data.description && (
@@ -371,6 +384,7 @@ export function AdminScreen( {
 					}
 					actions={
 						<>
+							{ header?.actions }
 							{ actions
 								.filter(
 									( { isPrimary, opensPanel } ) =>

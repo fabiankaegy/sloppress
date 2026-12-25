@@ -4,6 +4,8 @@ export interface Message {
 	content: string;
 	/** What the user can do about it, such as undo it. */
 	actions?: { label: string; url?: string; onClick?: () => void }[];
+	/** What it is about, such as a form. A newer message about the same replaces it. */
+	topic?: string;
 }
 
 export type ShownMessage = Message & { id: string };
@@ -34,13 +36,15 @@ function subscribe( listener: () => void ) {
  * @return The ID, for `removeMessage()`.
  */
 export const showMessage = ( message: string | Message ) => {
-	const { content, actions } =
-		typeof message === 'string'
-			? { content: message, actions: undefined }
-			: message;
+	const newMessage =
+		typeof message === 'string' ? { content: message } : message;
+	const { topic } = newMessage;
 	const id = String( ++lastId );
-	if ( content ) {
-		update( [ ...messages, { content, actions, id } ] );
+	if ( newMessage.content ) {
+		update( [
+			...messages.filter( ( old ) => ! topic || old.topic !== topic ),
+			{ ...newMessage, id },
+		] );
 	}
 	return id;
 };

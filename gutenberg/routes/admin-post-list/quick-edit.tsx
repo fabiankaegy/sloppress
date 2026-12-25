@@ -4,6 +4,8 @@ import type { Field } from '@wordpress/dataviews';
 import { useContext, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Notice, Stack } from '@wordpress/ui';
+import { prepareMetaField } from '../../packages/editor/src/components/post-record-form/utils';
+import { mergeValues } from '../admin-post-form/merge-values';
 import {
 	QuickEditContext,
 	type Changes,
@@ -25,6 +27,9 @@ function getField(
 ): Field< Values > {
 	const { searchPath, canCreate, ...field } = data;
 	const { id } = field;
+	if ( id.startsWith( 'meta.' ) ) {
+		return prepareMetaField( field );
+	}
 	if ( id === 'ping_status' ) {
 		return {
 			...field,
@@ -83,7 +88,7 @@ export function QuickEdit(
 	const [ problem, setProblem ] = useState< QuickEditProblem >();
 	const [ isSaving, setIsSaving ] = useState( false );
 	const data = useMemo(
-		() => ( { ...props.item, ...changes } ),
+		() => mergeValues( props.item, changes ),
 		[ props.item, changes ]
 	);
 
@@ -92,7 +97,7 @@ export function QuickEdit(
 		fields,
 		form,
 		onChange: ( edits ) =>
-			setChanges( ( old ) => ( { ...old, ...edits } ) ),
+			setChanges( ( old ) => mergeValues( old, edits ) ),
 		errors: problem?.fieldErrors,
 	} );
 

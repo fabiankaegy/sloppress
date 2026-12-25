@@ -296,6 +296,7 @@ function wp_admin_app_enqueue_media() {
  */
 function wp_admin_app_post_list_init( $post_type ) {
 	wp_admin_app_enqueue_plugin_modules( $post_type );
+	wp_admin_app_enqueue_form();
 	$open     = wp_admin_app_init( array( 'postType' => $post_type ), wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ) );
 	$is_table = false;
 	add_action(
@@ -626,6 +627,7 @@ function wp_admin_app_open( $request, $classic_url, $kind = 'list' ) {
  *     What to show. One of these.
  *
  *     @type string $postType The post type, for the list of its posts.
+ *     @type int    $post     The ID of a post, for the form that edits it.
  *     @type string $page     The slug of a screen that only exists in the app.
  *     @type array  $error    An error, in place of a screen. See wp_admin_app_read_error().
  *     @type string $screen   The name of the file, such as `users.php`, for what it printed.
@@ -645,6 +647,12 @@ function wp_admin_app_get_data( $request ) {
 		return $data + array(
 			'screen' => $screen,
 			'posts'  => wp_admin_app_get_post_list( $screen ),
+		);
+	}
+	if ( isset( $request['post'] ) ) {
+		return $data + array(
+			'screen' => wp_admin_app_get_post_form_screen( $request['post'] ),
+			'post'   => $request['post'],
 		);
 	}
 	if ( isset( $request['page'] ) ) {
@@ -671,6 +679,9 @@ function wp_admin_app_get_screen_handle( $data ) {
 	}
 	if ( ! empty( $data['posts'] ) ) {
 		return 'wp-admin-app-posts';
+	}
+	if ( ! empty( $data['post'] ) ) {
+		return 'wp-admin-app-post-form';
 	}
 	$screen      = $data['screen'] ?? array();
 	$page_script = wp_get_admin_app_pages()[ $data['page'] ?? '' ]['script'] ?? '';
@@ -777,7 +788,10 @@ function wp_admin_app_get_scripts( $classic_url, $data = array() ) {
 	$screen_handle = wp_admin_app_get_screen_handle( $data );
 	$handles       = $screen_handle && isset( $scripts->registered[ $screen_handle ] )
 		? array( 'wp-admin-app', $screen_handle )
-		: 'wp-admin-app';
+		: array( 'wp-admin-app' );
+	if ( ! empty( $data['posts']['form'] ) ) {
+		$handles[] = 'wp-admin-app-post-form';
+	}
 	$scripts->do_items( $handles );
 	$scripts->do_concat = $do_concat;
 
@@ -787,6 +801,7 @@ function wp_admin_app_get_scripts( $classic_url, $data = array() ) {
 		'list'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-list', $known ),
 		'overlays'       => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-overlays', $known ),
 		'quick-edit'     => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-quick-edit', $known ),
+		'post-form'      => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-post-form', $known ),
 		'plugin-details' => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-plugin-details', $known ),
 		'more'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-more', $known ),
 	);
@@ -866,6 +881,7 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 	$table       = wp_admin_app_get_posts_list_table();
 	$is_large    = array_sum( (array) wp_count_posts( $post_type ) ) > 100000;
 	$config      = wp_get_entity_view_config( 'postType', $post_type );
+	$has_form    = wp_admin_app_list_has_form( $post_type );
 	$removed     = $table->get_removed_views();
 	$use         = _wp_get_requested_use();
 
@@ -941,7 +957,10 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		'plugin' => wp_list_pluck( $extra_columns, 'id' ),
 	);
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
-	$search = array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view', 'post', 'uses' ) ) ) ), 'is_string' );
+	$search = array_filter( wp_unslash( array_intersect_key( $_GET, array_flip( array( 'post_type', 'post_status', 'author', 's', 'paged', 'view', 'post', 'edit', 'uses' ) ) ) ), 'is_string' );
+	if ( $has_form ) {
+		$config['default_layouts']['list'] = wp_admin_app_get_list_layout( $post_type, $config );
+	}
 	$views  = array_filter( wp_admin_app_count_view_list( $post_type, $config['view_list'] ), static fn( $view ) => ! in_array( $view['slug'], $removed, true ) );
 	$views  = array_map( static fn( $view ) => $view + array( 'url' => wp_admin_app_get_view_url( $view, $views, $post_type ) ), array_values( $views ) );
 	$active = wp_admin_app_get_active_view( $search, $views );
@@ -969,12 +988,14 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		'labels'         => array(
 			'views'    => $type->labels->filter_items_list,
 			'notFound' => $type->labels->not_found,
-			'search'   => $type->labels->search_items,
+			'search'   => wp_admin_app_get_search_label( $type ),
+			'edit'     => $type->labels->edit_item,
 		),
 		'search'         => (object) $search,
 		'viewList'       => $views,
 		'activeView'     => $active,
-		'layers'         => wp_admin_app_get_view_layers( $post_type, $config, $columns, $tab ? $tab : null, wp_admin_app_get_post_list_preferences( $post_type ) ),
+		'layers'         => wp_admin_app_get_view_layers( $post_type, $config, $columns, $tab ? $tab : null, wp_admin_app_get_post_list_preferences( $post_type ), $has_form ),
+		'hasForm'        => $has_form,
 		'fields'         => $shown_fields,
 		'pluginColumns'  => $columns['plugin'],
 		'pluginViews'    => $table->get_extra_views(),
@@ -986,19 +1007,72 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 }
 
 /**
+ * Returns the label of the search of a list.
+ *
+ * WordPress has "Search Posts" for a post type without its own label.
+ *
+ * @param WP_Post_Type $type The post type.
+ * @return string The label.
+ */
+function wp_admin_app_get_search_label( $type ) {
+	$label = $type->labels->search_items;
+	if ( 'post' === $type->name || get_post_type_object( 'post' )->labels->search_items !== $label ) {
+		return $label;
+	}
+	/* translators: %s: Name of a post type, such as "Books". */
+	return sprintf( __( 'Search %s' ), $type->labels->name );
+}
+
+/**
+ * Returns the default view for the list next to the form of a post: its image, and the two fields that say the most.
+ *
+ * @param string $post_type The post type.
+ * @param array  $config    The view configuration. A plugin can have other fields in `default_layouts`.
+ * @return array The parts of the view that are different from the default view.
+ */
+function wp_admin_app_get_list_layout( $post_type, $config ) {
+	$fields = array();
+	foreach ( wp_get_registered_entity_fields( 'postType', $post_type ) as $field ) {
+		$control = $field['Edit']['control'] ?? $field['Edit'] ?? null;
+		// A number says little without its label, and a long text is too long.
+		if ( str_starts_with( $field['id'], 'meta.' ) && in_array( $field['type'] ?? '', array( 'text', 'date', 'datetime' ), true ) && in_array( $control, array( null, 'date', 'datetime', 'select', 'radio', 'toggleGroup' ), true ) ) {
+			$fields[] = $field['id'];
+		}
+	}
+	// Those that the table shows come first.
+	$fields = array_merge( array_intersect( $config['default_view']['fields'] ?? array(), $fields ), $fields );
+
+	return ( $config['default_layouts']['list'] ?? array() ) + array(
+		'fields'    => array_slice( array_values( array_unique( $fields ) ), 0, 2 ),
+		'showMedia' => post_type_supports( $post_type, 'thumbnail' ),
+	);
+}
+
+/**
  * Returns the posts of the current view of a list.
  *
  * @param array $screen The data of the screen. See wp_admin_app_get_post_list_screen().
- * @return array The `view`, whether the best matches of the search come first in it, as `isByRelevance`, and what
- *               wp_admin_app_get_posts() returns.
+ * @return array The `view`, whether the best matches of the search come first in it, as `isByRelevance`, what
+ *               wp_admin_app_get_posts() returns, and the `form` of the post that is open.
  */
 function wp_admin_app_get_post_list( $screen ) {
 	$view         = wp_admin_app_resolve_view( $screen['layers'], (array) $screen['search'] );
 	$is_relevance = wp_admin_app_is_sorted_by_relevance( $view, $screen['layers']['defaultView'] );
+	$posts        = wp_admin_app_get_posts( $screen['postType'], $view, $is_relevance );
+	$form         = null;
+	$edit         = $screen['search']->edit ?? '';
+	if ( $screen['hasForm'] && 'new' !== $edit ) {
+		$form = $edit ? wp_admin_app_get_post_list_form( $screen['postType'], (int) $edit ) : null;
+		// A list opens with its first post.
+		if ( ! $form && 'list' === $view['type'] && $posts['items'] ) {
+			$form = wp_admin_app_get_post_list_form( $screen['postType'], $posts['items'][0]['id'] );
+		}
+	}
 	return array(
 		'view'          => $view,
 		'isByRelevance' => $is_relevance,
-	) + wp_admin_app_get_posts( $screen['postType'], $view, $is_relevance );
+		'form'          => $form,
+	) + $posts;
 }
 
 /**
@@ -1377,7 +1451,8 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 	if ( $modules['actions'] || array_intersect_key( $modules['fields'], array_flip( $shown ) ) ) {
 		$records = wp_admin_app_get_post_records( $posts, $table->screen->post_type );
 	}
-	$rows = array();
+	$texts = wp_admin_app_get_meta_texts( $ids, $table->screen->post_type, $shown );
+	$rows  = array();
 	foreach ( $posts as $post ) {
 		$status  = get_post_status_object( $post->post_status );
 		$author  = get_userdata( $post->post_author );
@@ -1410,7 +1485,7 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 				'template'       => array_search( get_page_template_slug( $post ), get_page_templates( $post ), true ),
 				'comment_status' => $post->comment_status,
 				'excerpt'        => $post->post_excerpt,
-				default          => null,
+				default          => $texts[ $field ][ $post->ID ] ?? null,
 			};
 		}
 		if ( $has_image && has_post_thumbnail( $post ) ) {
@@ -1426,6 +1501,70 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 		$rows[] = $row;
 	}
 	return $rows;
+}
+
+/**
+ * Returns the meta of posts as text, for the cells of its fields.
+ *
+ * @param int[]    $ids       The IDs of the posts.
+ * @param string   $post_type The post type.
+ * @param string[] $shown     The IDs of the fields that the view shows.
+ * @return array[] The texts by the ID of the field and the ID of the post.
+ */
+function wp_admin_app_get_meta_texts( $ids, $post_type, $shown ) {
+	$keys    = array();
+	$private = array();
+	foreach ( get_registered_meta_keys( 'post', $post_type ) + get_registered_meta_keys( 'post' ) as $key => $args ) {
+		$id          = 'meta.' . ( $args['show_in_rest']['name'] ?? $key );
+		$keys[ $id ] = $key;
+		// Only people who can edit it may see it, as in the REST API.
+		$private[ $id ] = ! $args['show_in_rest'];
+	}
+
+	$texts = array();
+	foreach ( wp_get_registered_entity_fields( 'postType', $post_type ) as $field ) {
+		$id = $field['id'];
+		if ( ! isset( $keys[ $id ] ) || ! in_array( $id, $shown, true ) ) {
+			continue;
+		}
+		$values = array();
+		foreach ( $ids as $post_id ) {
+			if ( ! $private[ $id ] || current_user_can( 'edit_post_meta', $post_id, $keys[ $id ] ) ) {
+				$values[ $post_id ] = get_post_meta( $post_id, $keys[ $id ], true );
+			}
+		}
+		// The names of what has only its ID in the value.
+		$edit = $field['Edit'] ?? array();
+		$edit = is_array( $edit ) ? $edit : array( 'control' => $edit );
+		if ( in_array( $edit['control'] ?? '', array( 'image', 'gallery', 'file', 'relation' ), true ) ) {
+			$labels = wp_list_pluck( wp_admin_app_get_control_items( $edit, $values ), 'label' );
+		} else {
+			$labels = array_column( $field['elements'] ?? array(), 'label', 'value' );
+		}
+		$type = $field['type'] ?? 'text';
+		foreach ( $values as $post_id => $value ) {
+			if ( is_array( $value ) && is_array( $value[0] ?? null ) ) {
+				/* translators: %s: Number of items. */
+				$texts[ $id ][ $post_id ] = sprintf( _n( '%s item', '%s items', count( $value ) ), number_format_i18n( count( $value ) ) );
+				continue;
+			}
+			$parts = array();
+			foreach ( is_array( $value ) ? $value : array( $value ) as $part ) {
+				if ( ! is_scalar( $part ) || ( '' === $part && 'boolean' !== $type ) ) {
+					continue;
+				}
+				$parts[] = match ( true ) {
+					'boolean' === $type       => $part ? __( 'Yes' ) : __( 'No' ),
+					isset( $labels[ $part ] ) => $labels[ $part ],
+					'date' === $type          => mysql2date( __( 'M j, Y' ), $part ),
+					'datetime' === $type      => mysql2date( __( 'M j, Y g:i a' ), $part ),
+					default                   => wp_strip_all_tags( (string) $part ),
+				};
+			}
+			$texts[ $id ][ $post_id ] = html_entity_decode( implode( wp_get_list_item_separator(), array_filter( $parts, 'strlen' ) ), ENT_QUOTES, 'UTF-8' );
+		}
+	}
+	return $texts;
 }
 
 /**
