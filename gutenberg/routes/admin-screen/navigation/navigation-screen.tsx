@@ -893,7 +893,7 @@ export function NavigationScreen( { screen }: { screen: NavigationData } ) {
 		change( async () => {
 			const menuToSave = toStored( state );
 			if ( isNew ) {
-				const key = await createMenu( menuToSave );
+				const key = await createMenu( menuToSave, draft );
 				isDoneRef.current = true;
 				navigate( getUrl( key ) );
 			} else {
