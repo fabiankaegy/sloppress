@@ -550,6 +550,102 @@ final class WP_Block_Markup_Editor {
 	}
 
 	/**
+	 * Finds blocks that are next to each other.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $refs References, in the order of the blocks.
+	 * @return array[]|WP_Error Blocks in the format of `WP_Block_Markup_Tree`, or an error.
+	 */
+	public function get_siblings( array $refs ) {
+		$this->errors = new WP_Error();
+		$paths        = array();
+		foreach ( array_values( $refs ) as $index => $ref ) {
+			$paths[] = $this->find( $ref, "refs[{$index}]" );
+		}
+		if ( $this->errors->has_errors() ) {
+			return $this->errors;
+		}
+		foreach ( $paths as $index => $path ) {
+			$expected                             = $paths[0];
+			$expected[ count( $expected ) - 1 ] += $index;
+			if ( $path !== $expected ) {
+				$this->errors->add( 'invalid_edit', "refs[{$index}]: " . __( 'These blocks must be next to each other, in this order.' ) );
+				return $this->errors;
+			}
+		}
+		return array_map( fn( array $path ): array => $this->get_block( $path ), $paths );
+	}
+
+	/**
+	 * Finds blocks of some types next to each other, anywhere in the content.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $names Names of the block types, in their order.
+	 * @return array[] A list of references for each place. No block is in two of them.
+	 */
+	public function find_runs( array $names ): array {
+		$runs = array();
+		$walk = static function ( array $blocks ) use ( &$walk, &$runs, $names ): void {
+			for ( $index = 0; $index < count( $blocks ); ++$index ) {
+				$run = array_slice( $blocks, $index, count( $names ) );
+				if ( array_column( $run, 'name' ) === $names ) {
+					$runs[] = array_column( $run, 'ref' );
+					$index += count( $names ) - 1;
+				} else {
+					$walk( $blocks[ $index ]['innerBlocks'] );
+				}
+			}
+		};
+		$walk( $this->tree['innerBlocks'] );
+		return $runs;
+	}
+
+	/**
+	 * Puts something else in the place of blocks that are next to each other.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $refs   References, in the order of the blocks.
+	 * @param string   $markup Block markup.
+	 * @return WP_Error|null Error, or null if it worked.
+	 */
+	public function replace_siblings( array $refs, string $markup ): ?WP_Error {
+		$blocks = $this->get_siblings( $refs );
+		if ( is_wp_error( $blocks ) ) {
+			return $blocks;
+		}
+		$path  = $this->find( $refs[0], 'refs[0]' );
+		$index = array_pop( $path );
+		if ( in_array( $this->get_template_lock( $path ), array( 'all', 'insert', 'contentOnly' ), true ) ) {
+			$this->add_lock_error( 'refs' );
+			return $this->errors;
+		}
+		$parent_block = &$this->get_block( $path );
+		$parent_block = WP_Block_Markup_Tree::insert( $parent_block, $index, WP_Block_Markup_Tree::parse( $markup )['innerBlocks'] );
+		foreach ( $refs as $ref ) {
+			$parent_block = WP_Block_Markup_Tree::remove( $parent_block, $index + 1 );
+		}
+		return null;
+	}
+
+	/**
+	 * Returns the content after changes that were not made with `edit()`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return string|WP_Error Block markup, or an error if there are problems that were not there before.
+	 */
+	public function get_content() {
+		$this->errors   = new WP_Error();
+		$this->accepted = array( $this->content );
+		$content        = WP_Block_Markup_Tree::serialize( $this->tree );
+		$this->check( $content );
+		return $this->errors->has_errors() ? $this->errors : $content;
+	}
+
+	/**
 	 * Turns blocks into new content.
 	 *
 	 * @since 7.3.0
