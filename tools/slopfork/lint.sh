@@ -61,13 +61,17 @@ slow_css() {
 	return 1
 }
 
-failed=()
+# All linters run at the same time. What each one says is printed together, in the order below.
+logs="$(mktemp -d)"
+trap 'rm -rf "$logs"' EXIT
+names=()
+pids=()
 lint() {
-	local name="$1"
+	names+=("$1")
 	shift
-	echo
-	echo "== $name"
-	"$@" || failed+=("$name")
+	# Without `<&0`, a command in the background gets an empty list of files, and finds nothing.
+	"$@" <&0 > "$logs/${#names[@]}" 2>&1 &
+	pids+=("$!")
 }
 
 phpcs="$top/gutenberg/vendor/bin/phpcs"
@@ -85,6 +89,13 @@ lint 'Gutenberg JavaScript' xargs -0 npm run --silent lint:js -- --quiet --no-wa
 	< <(changed_gutenberg '*.js' '*.jsx' '*.ts' '*.tsx' '*.cjs' '*.mjs' '*.cts' '*.mts')
 lint 'Gutenberg CSS' npm run --silent lint:css
 lint 'Gutenberg TypeScript config' npm run --silent lint:tsconfig
+
+failed=()
+for i in "${!names[@]}"; do
+	wait "${pids[i]}" || failed+=("${names[i]}")
+	printf '\n== %s\n' "${names[i]}"
+	cat "$logs/$((i + 1))"
+done
 
 echo
 if [ "${#failed[@]}" -gt 0 ]; then
