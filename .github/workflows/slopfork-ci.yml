@@ -31,23 +31,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           filter: blob:none
-      - &node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      # The other jobs use what this one keeps.
+      - uses: ./.github/actions/slopfork-install
         with:
-          node-version-file: gutenberg/.nvmrc
-          package-manager-cache: false
-      # Only the build of `trunk` saves it. If every branch did, they would push each other out.
-      - &npm-cache
-        id: npm-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.npm
-          key: npm-${{ hashFiles( 'package-lock.json', 'gutenberg/package-lock.json' ) }}
-          restore-keys: npm-
-      - run: |
-          npm ci --prefix gutenberg &
-          npm ci
-          wait $!
+          gutenberg: true
+          save: ${{ github.ref == 'refs/heads/trunk' }}
       - run: composer install --no-interaction --no-progress
         working-directory: gutenberg
       - run: tools/slopfork/lint.sh
@@ -76,9 +64,10 @@ jobs:
           persist-credentials: false
           # On a pull request, the commit before is what it merges into.
           fetch-depth: 2
-      - *node
-      - *npm-cache
-      - run: npm ci
+      - uses: ./.github/actions/slopfork-install
+        with:
+          core: false
+          gutenberg: true
       # Some packages generate files that their tests import.
       - if: matrix.name != 'typecheck'
         run: npm run --if-present --workspace ./packages build
@@ -114,8 +103,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - *node
-      - *npm-cache
+      - uses: ./.github/actions/slopfork-install
       - run: echo "GUTENBERG_BUILD=$( node tools/slopfork/build-gutenberg.js --print-key )" >> "$GITHUB_ENV"
       # The script takes a build from this folder only for exactly the same files and settings.
       - id: gutenberg-cache
@@ -123,11 +111,11 @@ jobs:
         with:
           path: ~/.cache/slopfork/gutenberg
           key: gutenberg-${{ env.GUTENBERG_BUILD }}
-      # Gutenberg takes longest, and needs nothing of core.
-      - run: |
-          node tools/slopfork/build-gutenberg.js &
-          npm ci
-          wait $!
+      - if: steps.gutenberg-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/slopfork-install
+        with:
+          core: false
+          gutenberg: true
       - run: npm run build:dev
       # Only `npm run build` has this check, and CI does not run that.
       - run: npm run grunt -- verify:old-files --dev
@@ -147,11 +135,6 @@ jobs:
         with:
           path: ~/.cache/slopfork/gutenberg
           key: gutenberg-${{ env.GUTENBERG_BUILD }}
-      - if: github.ref == 'refs/heads/trunk' && steps.npm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.npm
-          key: ${{ steps.npm-cache.outputs.cache-primary-key }}
 
   core:
     name: Core ${{ matrix.name }}
@@ -162,16 +145,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Several parts at the same time, each with its own WordPress.
+          # Several parts at the same time, each with its own WordPress. The first ones have the slowest files, so each
+          # job gets one of these.
           - { name: PHP, copies: 4, run: node tools/slopfork/phpunit-shard.js $COPY/4 && npm run test:php }
-          - { name: e2e 1/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $COPY/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 2/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 3 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 3/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 6 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 4/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 9 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 5/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 12 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 6/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 15 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 7/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 18 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 8/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 21 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 1/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 7 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 2/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 6 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 3/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 5 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 4/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 4 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 5/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 3 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 6/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 2 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 7/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 1 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 8/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
           # WebKit needs 200 MB of packages, which took more than 10 minutes on some days. So only one job has it.
           # Some screens only exist in a network, so the site is then installed again as one. The theme of the tests has
           # to be allowed there.
@@ -189,9 +173,7 @@ jobs:
       OTHER_BROWSERS: ' in (firefox|webkit)$'
     steps:
       - *checkout
-      - *node
-      - *npm-cache
-      - run: npm ci
+      - uses: ./.github/actions/slopfork-install
       - &download-build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -218,6 +200,14 @@ jobs:
         env:
           COPIES: ${{ matrix.copies }}
           RUN: ${{ matrix.run }}
+      # Shows each step of a test that failed, with `npx playwright show-trace`.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: traces-core-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/copies.*/copy-?/artifacts/test-results
+          if-no-files-found: ignore
+          retention-days: 3
       # This job needs all of them.
       - if: github.ref == 'refs/heads/trunk' && startsWith( matrix.name, 'e2e in other' )
         run: |
@@ -243,12 +233,9 @@ jobs:
       XDG_CACHE_HOME: ${{ github.workspace }}/.cache
     steps:
       - *checkout
-      - *node
-      - *npm-cache
-      - run: |
-          npm ci --prefix gutenberg &
-          npm ci
-          wait $!
+      - uses: ./.github/actions/slopfork-install
+        with:
+          gutenberg: true
       - *download-build
       - *unpack-build
       - *packages
@@ -281,9 +268,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - *node
-      - *npm-cache
-      - run: npm ci --prefix gutenberg
+      - uses: ./.github/actions/slopfork-install
+        with:
+          core: false
+          gutenberg: true
       - *download-build
       - *unpack-build
       - *packages
@@ -293,3 +281,10 @@ jobs:
       - run: npm run test:e2e:gutenberg -- --project=chromium --fully-parallel ${{ matrix.part == 'a few' && '$( tools/slopfork/gutenberg-e2e/pull-request-specs.sh HEAD^1 )' || format( '$( node tools/slopfork/e2e-part.js gutenberg {0} )', matrix.part ) }}
         env:
           PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --env PHP_CLI_SERVER_WORKERS --entrypoint php wordpressdevelop/php:8.4-fpm
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: traces-gutenberg-${{ strategy.job-index }}
+          path: artifacts/gutenberg-e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 3

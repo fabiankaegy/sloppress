@@ -1,0 +1,98 @@
+@use "@wordpress/base-styles/variables" as *;
+
+.block-editor-matching-styles {
+	display: flex;
+	align-items: center;
+	gap: $grid-unit-05;
+	color: var(--wpds-color-foreground-content-neutral);
+
+	// On top of the canvas, so that nothing in it moves.
+	&:not(.is-in-panel) {
+		position: absolute;
+		z-index: 1;
+		inset-block-end: $grid-unit-30;
+		inset-inline: $grid-unit-30;
+		box-sizing: border-box;
+		width: fit-content;
+		max-width: calc(100% - #{$grid-unit-60});
+		margin-inline: auto;
+		padding: $grid-unit-05;
+		padding-inline-end: $grid-unit-10;
+		background: var(--wpds-color-background-surface-neutral-strong);
+		border: $border-width solid transparent;
+		border-radius: var(--wpds-border-radius-md);
+		box-shadow: var(--wpds-shadow-outer-sm);
+	}
+
+	&[data-place^="top"] {
+		inset-block: $grid-unit-30 auto;
+	}
+
+	&[data-place$="-start"] {
+		margin-inline-start: 0;
+	}
+
+	&[data-place$="-end"] {
+		margin-inline-end: 0;
+	}
+
+	&.is-in-panel {
+		margin-inline-start: auto;
+	}
+
+	@media not (prefers-reduced-motion) {
+		transition: opacity 0.12s ease-out;
+
+		@starting-style {
+			opacity: 0;
+		}
+	}
+}
+
+.block-editor-matching-styles__apply.components-button {
+	gap: $grid-unit-10;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+
+	kbd {
+		padding: 0;
+		background: none;
+		font: inherit;
+		font-weight: 400;
+		opacity: 0.7;
+	}
+
+	// A finger needs more room than the button has in a panel.
+	@media (pointer: coarse) {
+		position: relative;
+
+		&::after {
+			content: "";
+			position: absolute;
+			inset: (-$grid-unit-10) 0;
+		}
+	}
+
+	// There are no keys on a touch screen.
+	@media (hover: none) {
+		kbd {
+			display: none;
+		}
+	}
+}
+
+.block-editor-matching-styles__outside {
+	font-weight: 400;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+// Between the title of the panel and its menu, where nothing else is. It takes
+// no room, so the settings below stay where they are.
+.block-editor-block-inspector [data-wp-component="ToolsPanelHeader"] {
+	position: relative;
+
+	.block-editor-matching-styles {
+		position: absolute;
+		inset-inline-end: $grid-unit-40;
+	}
+}

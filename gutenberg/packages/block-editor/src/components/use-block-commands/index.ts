@@ -14,12 +14,14 @@ import {
 	group,
 	ungroup,
 	seen,
+	styles,
 	unseen,
 	blockDefault as blockDefaultIcon,
 } from '@wordpress/icons';
 import type { ReactElement } from 'react';
 import type { Block } from '@wordpress/blocks';
 import { store as blockEditorStore } from '../../store';
+import { hasQuickStyles } from '../quick-styles/use-quick-styles-shortcut';
 import { groupBlocks } from '../../utils/group-blocks';
 import { unlock } from '../../lock-unlock';
 import type { TransformCommandItem, TransformCommandsSelection } from './types';
@@ -201,6 +203,8 @@ const getQuickActionsCommands = () =>
 			canRemoveBlocks,
 			isBlockHiddenAnywhere,
 			canEditBlocksVisibility,
+			canEditBlock,
+			getBlockEditingMode,
 		} = unlock( useSelect( blockEditorStore ) );
 		const { getGroupingBlockName } = useSelect( blocksStore );
 
@@ -248,7 +252,8 @@ const getQuickActionsCommands = () =>
 			return { isLoading: false, commands: [] };
 		}
 
-		const { showViewportModal } = unlock( blockEditorDispatch );
+		const { openQuickStyles, showViewportModal } =
+			unlock( blockEditorDispatch );
 		const rootClientId = getBlockRootClientId( clientIds[ 0 ] );
 		const canDuplicate = blocks.every( ( block: Block | null ) => {
 			return (
@@ -260,6 +265,21 @@ const getQuickActionsCommands = () =>
 		const canRemove = canRemoveBlocks( clientIds );
 
 		const commands = [];
+
+		if (
+			clientIds.length === 1 &&
+			blocks[ 0 ] &&
+			hasQuickStyles( blocks[ 0 ].name ) &&
+			getBlockEditingMode( clientIds[ 0 ] ) === 'default' &&
+			canEditBlock( clientIds[ 0 ] )
+		) {
+			commands.push( {
+				name: 'quick-styles',
+				label: __( 'Quick styles' ),
+				callback: () => openQuickStyles( clientIds[ 0 ] ),
+				icon: styles,
+			} );
+		}
 
 		if ( canDuplicate ) {
 			commands.push( {
