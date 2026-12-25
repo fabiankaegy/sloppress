@@ -87,8 +87,8 @@ function moveEdge(
 	return strip;
 }
 
-/** Runs after the layout and before the browser paints, so reading costs nothing. */
-const observer = new window.ResizeObserver( () => {
+/** Compares the panels with the ones from before, and moves the edges that are at another place now. */
+function onResize() {
 	const surface = document.querySelector< HTMLElement >(
 		'#wp-admin-app .admin-app__surface'
 	);
@@ -127,7 +127,10 @@ const observer = new window.ResizeObserver( () => {
 			strips[ index ] = moveEdge( next, from, to );
 		}
 	}
-} );
+}
+
+/** It runs after the layout and before the browser paints, so reading costs nothing. */
+let observer: ResizeObserver | undefined;
 
 /**
  * Watches the panels of a screen. Call it after each render, because panels can come and go.
@@ -135,8 +138,9 @@ const observer = new window.ResizeObserver( () => {
  * @param surface The element with the panels.
  */
 export function watchPanels( surface: HTMLElement ) {
+	observer ??= new window.ResizeObserver( onResize );
 	observer.observe( surface );
 	surface
 		.querySelectorAll( ':scope > .admin-app__panel' )
-		.forEach( ( panel ) => observer.observe( panel ) );
+		.forEach( ( panel ) => observer!.observe( panel ) );
 }

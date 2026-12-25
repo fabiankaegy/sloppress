@@ -5,12 +5,7 @@ import {
 	type Field,
 	type Form,
 } from '@wordpress/dataviews';
-import {
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from '@wordpress/element';
+import { useLayoutEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { external } from '@wordpress/icons';
 import { AdminPanel, type AdminScreenState } from '@wordpress/routes-admin-app';
