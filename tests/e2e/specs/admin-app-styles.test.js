@@ -305,7 +305,8 @@ test.describe( 'Styles in the admin app', () => {
 				);
 			} );
 			await expect( page.getByText( 'Colors Custom' ) ).toBeVisible();
-			await getChoice( 'Colors', 'Default' ).check( { force: true } );
+			await getChoice( 'Colors', 'Default' ).click( { force: true } );
+			await expect( getChoice( 'Colors', 'Default' ) ).toBeChecked();
 			await expect( body ).toHaveCSS(
 				'background-color',
 				'rgb(255, 255, 255)'

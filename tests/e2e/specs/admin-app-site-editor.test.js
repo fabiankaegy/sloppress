@@ -75,8 +75,8 @@ test.describe( 'Screens instead of the Site Editor', () => {
 				)
 			).toBe( false );
 		};
-		await run( 'Go to: Templates', /page=templates/ );
-		await run( 'Go to: Patterns', /page=patterns/ );
+		await run( 'Templates', /page=templates/ );
+		await run( 'Patterns', /page=patterns/ );
 	} );
 
 	test( 'is as closed as before', async ( {

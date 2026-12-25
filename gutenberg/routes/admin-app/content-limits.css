@@ -32,7 +32,7 @@
  * A list always has room for some rows. When there is a lot above it, such as many notices,
  * the panel scrolls.
  */
-.admin-app__page .admin-app__notices ~ :is(.admin-app__list, .dataviews-wrapper) {
+.admin-app__page .admin-app__notices ~ :is(.admin-app__list, .admin-post-list__items, .dataviews-wrapper) {
 	min-height: max(320px, 60vh);
 }
 

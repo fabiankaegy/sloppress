@@ -221,8 +221,14 @@ export function AdminList< Item >( {
 		setIsBlank( isBlankNow );
 	}
 
-	const hasFilters =
-		isFiltered || Math.max( total, allItems ) >= MIN_ITEMS_FOR_FILTERS;
+	// They come and go with a search or a filter, and not while someone adds items, because that would move the list.
+	const filterKey = JSON.stringify( [ search ?? '', filters ] );
+	const isLongNow = Math.max( total, allItems ) >= MIN_ITEMS_FOR_FILTERS;
+	const [ long, setLong ] = useState( { filterKey, isLong: isLongNow } );
+	if ( ! isLoading && long.filterKey !== filterKey ) {
+		setLong( { filterKey, isLong: isLongNow } );
+	}
+	const hasFilters = isFiltered || long.isLong;
 	const { fields: columns, layout } = view as ViewTable;
 	const isTable = view.type === 'table';
 	const shownFields = useMemo( () => {

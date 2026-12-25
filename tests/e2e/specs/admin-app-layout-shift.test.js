@@ -160,7 +160,7 @@ test.describe( 'The admin app holds still', () => {
 		await answer;
 		await page.waitForTimeout( 300 );
 		const title = page.locator( '#wp-admin-app h1' );
-		await expect( title ).toHaveText( 'General Settings' );
+		await expect( title ).toHaveText( 'General' );
 		load();
 		await expect( title ).toHaveText( 'Import' );
 		expect( await page.evaluate( () => window.isSamePage ) ).toBe( true );
