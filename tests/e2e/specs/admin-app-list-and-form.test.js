@@ -55,6 +55,9 @@ add_action( 'admin_init', function () {
 
 const LIST_URL = '/wp-admin/edit.php?post_type=e2e_list_book';
 
+/** When a post was saved, in an answer of the server. */
+const MODIFIED = /"modified_gmt":"[^"]*"/g;
+
 test.use( { extraHTTPHeaders: {} } );
 
 test.describe( 'List with a form next to it', () => {
@@ -231,6 +234,54 @@ test.describe( 'List with a form next to it', () => {
 		// Nothing asks before that, because it can be undone.
 		await page.getByRole( 'button', { name: 'Undo' } ).click();
 		await expect( list.row( 'Harbour Lights' ) ).toContainText( 'Draft' );
+	} );
+
+	test( 'keeps what is saved when the answer about the lock is from before', async ( {
+		page,
+	} ) => {
+		let getTime;
+		const time = new Promise( ( resolve ) => ( getTime = resolve ) );
+		const isCall = ( request, name ) =>
+			request.headers()[ 'x-wp-admin-app-function' ] === name;
+		const waitForAnswer = ( name ) =>
+			page.waitForResponse( ( response ) =>
+				isCall( response.request(), name )
+			);
+		const locks = new Map();
+		await page.route( /edit\.php/, async ( route ) => {
+			const request = route.request();
+			if ( ! isCall( request, 'posts/lock' ) ) {
+				await route.fallback();
+				return;
+			}
+			const response = await route.fetch();
+			const body = await response.text();
+			locks.set( request.postDataJSON()[ 1 ], request );
+			// The time only has seconds.
+			await route.fulfill( {
+				response,
+				body: body.replaceAll( MODIFIED, await time ),
+			} );
+		} );
+		const [ created ] = await Promise.all( [
+			waitForAnswer( 'posts/create-form' ),
+			list.add.click(),
+		] );
+		const { id } = ( await created.json() ).result;
+		await expect( form.heading ).toHaveText( 'Add list book' );
+		await form.title.fill( 'Harbour Lights' );
+		await expect.poll( () => locks.has( id ) ).toBe( true );
+		const [ saved ] = await Promise.all( [
+			waitForAnswer( 'posts/save-form' ),
+			page.getByRole( 'button', { name: 'Save draft' } ).click(),
+		] );
+		await expect( form.heading ).toHaveText( 'Harbour Lights' );
+		getTime( ( await saved.text() ).match( MODIFIED ).sort().at( -1 ) );
+		await ( await locks.get( id ).response() ).finished();
+		// The answer would have shown by then.
+		await page.waitForTimeout( 300 );
+		await expect( form.heading ).toHaveText( 'Harbour Lights' );
+		await expect( form.title ).toHaveValue( 'Harbour Lights' );
 	} );
 
 	test( 'shows one at a time in a small window', async ( { page } ) => {

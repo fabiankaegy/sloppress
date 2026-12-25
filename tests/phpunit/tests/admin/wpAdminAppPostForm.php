@@ -368,6 +368,22 @@ class Tests_Admin_WpAdminAppPostForm extends WP_UnitTestCase {
 
 	/**
 	 * @covers ::wp_admin_app_list_has_form
+	 * @covers ::wp_prefers_classic_post_form
+	 */
+	public function test_someone_can_choose_the_classic_screen() {
+		$classic_url = wp_admin_app_get_post_form_screen( $this->book_id )['classicUrl'];
+		$this->assertStringContainsString( "post=$this->book_id", $classic_url );
+		$this->assertStringContainsString( 'admin_screen=classic', $classic_url );
+
+		update_user_option( self::$editor_id, 'user-settings', 'form_app_book=classic', false );
+		unset( $GLOBALS['_updated_user_settings'] );
+		$this->assertTrue( wp_prefers_classic_post_form( 'app_book' ) );
+		$this->assertFalse( wp_prefers_classic_post_form( 'post' ) );
+		$this->assertFalse( wp_admin_app_list_has_form( 'app_book' ), 'The list leads to the same screen.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_list_has_form
 	 */
 	public function test_list_has_no_form_when_a_plugin_adds_a_meta_box() {
 		add_action( 'add_meta_boxes', static fn() => add_meta_box( 'rating', 'Rating', '__return_empty_string' ) );

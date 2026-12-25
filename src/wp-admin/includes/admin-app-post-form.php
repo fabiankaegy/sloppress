@@ -207,18 +207,50 @@ function _wp_is_visible_output( $html, $with_empty = true ) {
 }
 
 /**
+ * Returns the name of the user setting with the choice between the form and the classic screen.
+ *
+ * @param string $post_type The post type.
+ * @return string The name.
+ */
+function _wp_get_post_form_setting( $post_type ) {
+	return 'form_' . str_replace( '-', '_', $post_type );
+}
+
+/**
+ * Checks whether the current user prefers the classic screen for the posts of a post type, for
+ * example because a box of a plugin does not work in the form.
+ *
+ * @param string $post_type The post type.
+ * @return bool Whether they do.
+ */
+function wp_prefers_classic_post_form( $post_type ) {
+	return 'classic' === get_user_setting( _wp_get_post_form_setting( $post_type ) );
+}
+
+/**
  * Shows the form in place of the editor.
+ *
+ * It also saves the choice between the form and the classic screen, which the `admin_screen`
+ * query argument makes for all posts of the post type.
  *
  * @param bool    $replace Whether something replaces the editor already.
  * @param WP_Post $post    The post.
  * @return bool Whether the editor is replaced.
  */
 function wp_admin_app_show_post_form( $replace, $post ) {
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Picks what to show.
-	$is_classic = 'classic' === ( $_GET['admin_screen'] ?? '' ) || wp_is_admin_app_off();
 	// WP_Screen applies the filter too, only to ask: before there is a current screen, or for a plugin in one of its hooks.
 	$is_question = ! get_current_screen() || count( $GLOBALS['wp_current_filter'] ) > 1;
-	if ( $replace || $is_classic || $is_question || ! wp_use_post_form( $post ) ) {
+	if ( $replace || $is_question || wp_is_admin_app_off() || ! wp_use_post_form( $post ) ) {
+		return $replace;
+	}
+
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Picks what to show.
+	$choice = $_GET['admin_screen'] ?? '';
+	if ( in_array( $choice, array( 'app', 'classic' ), true ) ) {
+		set_user_setting( _wp_get_post_form_setting( $post->post_type ), $choice );
+	}
+	if ( wp_prefers_classic_post_form( $post->post_type ) ) {
+		add_action( 'all_admin_notices', 'wp_admin_app_print_screen_link', PHP_INT_MAX );
 		return $replace;
 	}
 
@@ -251,7 +283,7 @@ add_filter( 'replace_editor', 'wp_admin_app_show_post_form', 20, 2 );
  * @return bool Whether it can.
  */
 function wp_admin_app_list_has_form( $post_type ) {
-	if ( ! wp_post_type_uses_form( $post_type ) ) {
+	if ( ! wp_post_type_uses_form( $post_type ) || wp_prefers_classic_post_form( $post_type ) ) {
 		return false;
 	}
 	$post = get_default_post_to_edit( $post_type );
@@ -301,14 +333,17 @@ function wp_admin_app_get_post_form_screen( $id ) {
 	$parts = $boxes ? array_intersect_key( $boxes, array_flip( array( 'hidden', 'top', 'content', 'main', 'side' ) ) ) : array();
 	// The screen options have the boxes.
 	return ( $boxes ? array( 'hasScreenSettings' => true ) : array() ) + wp_admin_app_get_screen() + array(
-		'title'  => get_post_type_object( $post_type )->labels->edit_item,
-		'parent' => array(
+		'title'        => get_post_type_object( $post_type )->labels->edit_item,
+		'parent'       => array(
 			'label' => get_post_type_object( $post_type )->labels->name,
 			'url'   => wp_admin_app_post_list_url( $post_type ),
 		),
-		'boxes'  => $boxes ? array_diff_key( $boxes, $parts ) : null,
-		'parts'  => $parts,
-		'form'   => wp_admin_app_get_post_form( $post_type, $id, $post ),
+		'classicUrl'   => add_query_arg( 'admin_screen', 'classic', get_edit_post_link( $id, 'raw' ) ),
+		'classicLabel' => __( 'Switch to the classic screen' ),
+		'classicInfo'  => $boxes ? __( 'When a box of a plugin does not work here.' ) : null,
+		'boxes'        => $boxes ? array_diff_key( $boxes, $parts ) : null,
+		'parts'        => $parts,
+		'form'         => wp_admin_app_get_post_form( $post_type, $id, $post ),
 	);
 }
 

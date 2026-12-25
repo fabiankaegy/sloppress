@@ -208,6 +208,165 @@ test.describe( 'Meta boxes in the form of a post', () => {
 		await expect( form.lender ).toHaveCount( 1 );
 	} );
 
+	test( 'can be saved after a change that only a script knows', async ( {
+		page,
+		muPlugin,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_hidden_fields',
+			`add_action( 'add_meta_boxes_e2e_exhibit', function () {
+				wp_enqueue_script( 'jquery-ui-sortable' );
+				wp_enqueue_script( 'wp-color-picker' );
+				wp_enqueue_style( 'wp-color-picker' );
+				add_meta_box( 'exhibit-hidden', 'Hidden <button type="button" class="in-heading">Reset</button>', function ( $post ) {
+					foreach ( array( 'photo', 'order', 'color', 'heading', 'outside', 'later' ) as $name ) {
+						printf( '<input type="%s" name="hidden_%2$s" id="hidden-%2$s" value="%3$s">', 'color' === $name ? 'text' : 'hidden', $name, esc_attr( get_post_meta( $post->ID, '_hidden_' . $name, true ) ) );
+					}
+					echo '<button type="button" id="choose-photo">Choose photo</button><ul id="works"><li>One</li><li>Two</li></ul>';
+				} );
+			} );
+			add_action( 'in_admin_header', function () {
+				echo '<div>Fill in the exhibit: <button type="button" id="outside">Fill in</button> <button type="button" id="later">Ask the server</button> <button type="button" id="by-script">Save it</button></div>';
+			} );
+			add_action( 'admin_print_footer_scripts', function () {
+				?>
+				<script>
+				jQuery( ( $ ) => {
+					const set = ( name, value ) => ( document.getElementById( 'hidden-' + name ).value = value );
+					// Some plugins keep the events to themselves.
+					document.getElementById( 'choose-photo' ).addEventListener( 'click', ( event ) => { event.stopImmediatePropagation(); set( 'photo', '7' ); } );
+					document.querySelector( '#exhibit-hidden .in-heading' ).addEventListener( 'click', ( event ) => { event.stopPropagation(); set( 'heading', 'reset' ); } );
+					document.getElementById( 'outside' ).addEventListener( 'click', () => set( 'outside', 'filled' ) );
+					document.getElementById( 'later' ).addEventListener( 'click', () => setTimeout( () => set( 'later', 'answer' ), 300 ) );
+					document.getElementById( 'by-script' ).addEventListener( 'click', () => $( '#publish' ).trigger( 'click' ) );
+					$( '#works' ).sortable( { update: () => set( 'order', $( '#works' ).text() ) } );
+					$( '#hidden-color' ).wpColorPicker();
+				} );
+				</script>
+				<?php
+			}, 99 );
+			add_action( 'save_post_e2e_exhibit', function ( $id ) {
+				foreach ( $_POST as $name => $value ) {
+					if ( str_starts_with( $name, 'hidden_' ) ) {
+						update_post_meta( $id, '_' . $name, sanitize_text_field( $value ) );
+					}
+				}
+			} );`
+		);
+		await page.goto( NEW_EXHIBIT );
+		const form = getForm( page );
+		await form.title.fill( 'Hidden' );
+		await form.publish.click();
+		await expect( form.message ).toHaveText( [ /published/ ] );
+		await page.reload();
+		await expect( form.save ).toBeDisabled();
+		// Neither looking around nor working in the page around it is a change.
+		await page.getByRole( 'heading', { name: 'Hidden' } ).last().hover();
+		await form.save.hover();
+		await page.getByText( 'Fill in the exhibit:' ).click();
+		await expect( form.save ).toBeDisabled();
+
+		const works = page.locator( '#works li' );
+		for ( const [ name, value, change ] of [
+			[ 'photo', '7', () => page.locator( '#choose-photo' ).click() ],
+			[
+				'order',
+				'TwoOne',
+				async () => {
+					await works.first().hover();
+					await page.mouse.down();
+					const { x, y, height } = await works.last().boundingBox();
+					await page.mouse.move( x + 20, y + height, { steps: 8 } );
+					await page.mouse.up();
+				},
+			],
+			[
+				'color',
+				'#dd3333',
+				async () => {
+					await page
+						.getByRole( 'button', { name: 'Select Color' } )
+						.click();
+					await page.locator( '.iris-palette' ).nth( 2 ).click();
+				},
+			],
+			[
+				'heading',
+				'reset',
+				() => page.locator( '#exhibit-hidden .in-heading' ).click(),
+			],
+			[ 'outside', 'filled', () => page.locator( '#outside' ).click() ],
+			[
+				'later',
+				'answer',
+				async () => {
+					await page.locator( '#later' ).click();
+					await expect( page.locator( '#hidden-later' ) ).toHaveValue(
+						'answer'
+					);
+				},
+			],
+		] ) {
+			await test.step( name, async () => {
+				await change();
+				await page.getByRole( 'button', { name: /^Saved?$/ } ).hover();
+				await expect( form.save ).toBeEnabled();
+				await form.save.click();
+				await expect( form.saved ).toBeDisabled();
+				await expect( page.locator( `#hidden-${ name }` ) ).toHaveValue(
+					value
+				);
+				await page.reload();
+				await expect( form.save ).toBeDisabled();
+				await expect( page.locator( `#hidden-${ name }` ) ).toHaveValue(
+					value
+				);
+			} );
+		}
+
+		// A script that saves knows why.
+		await Promise.all( [
+			page.waitForResponse( /post\.php/ ),
+			page.locator( '#by-script' ).click(),
+		] );
+		await expect( form.saved ).toBeDisabled();
+	} );
+
+	test( 'has a way to the classic screen, and back', async ( { page } ) => {
+		await page.goto( `${ NEW_EXHIBIT }&admin_screen=app` );
+		const form = getForm( page );
+		await form.title.fill( 'Two ways' );
+		await form.publish.click();
+		await expect( form.message ).toHaveText( [ /published/ ] );
+		const { pathname, search } = new URL( page.url() );
+
+		await page
+			.getByRole( 'button', { name: 'Options', exact: true } )
+			.click();
+		await page
+			.getByRole( 'menuitem', { name: 'Switch to the classic screen' } )
+			.click();
+		const classicTitle = page.locator( '#titlewrap #title' );
+		await expect( classicTitle ).toHaveValue( 'Two ways' );
+		// It stays, also after a save and for other posts.
+		await classicTitle.fill( 'Two ways, again' );
+		await page.locator( '#publish' ).click();
+		await expect( page.locator( '#message' ) ).toBeVisible();
+		await page.goto( NEW_EXHIBIT );
+		await expect( classicTitle ).toBeVisible();
+
+		await page.goto( pathname + search );
+		await page
+			.getByRole( 'link', { name: 'Switch to the new screen' } )
+			.click();
+		await expect( form.artist ).toBeVisible();
+		await expect( form.title ).toHaveValue( 'Two ways, again' );
+		await page.goto( pathname + search );
+		await expect( form.artist ).toBeVisible();
+	} );
+
 	// Plugins with a bar of their own do all of this.
 	test( 'fit into the window below what a plugin adds', async ( {
 		page,

@@ -112,6 +112,11 @@ test( 'The form of a post works for a post type that is not in the REST API', as
 		await expect( page.locator( '#tagsdiv-e2e_tool' ) ).toContainText(
 			"Plumber's wrench"
 		);
+		// The user has chosen it by that.
+		await page
+			.getByRole( 'link', { name: 'Switch to the new screen' } )
+			.click();
+		await expect( title ).toHaveValue( 'Dripping "tap"' );
 	} );
 
 	await test.step( 'nothing of it is in the REST API', async () => {
