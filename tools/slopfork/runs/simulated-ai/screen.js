@@ -196,7 +196,7 @@
 			setIsStarting( true );
 			try {
 				const title = question.trim();
-				const started = await runs.startRun( seconds === 'agent' ? 'simulated-ai/agent' : 'simulated-ai/answer', { question: title, model, seconds: Number( seconds ) || undefined, thinking: 6 }, { title } );
+				const started = await runs.startRun( [ 'agent', 'publish' ].includes( seconds ) ? 'simulated-ai/agent' : 'simulated-ai/answer', { question: seconds === 'publish' ? `Publish: ${ title }` : title, model, seconds: Number( seconds ) || undefined, thinking: 6 }, { title } );
 				setList( ( all ) => [ started, ...all ] );
 				setQuestion( '' );
 				open( started.id );
@@ -228,7 +228,7 @@
 				'form',
 				{ className: 'long-answers__form', onSubmit: start },
 				el( TextareaControl, { label: 'What do you want?', value: question, onChange: setQuestion, rows: 3, required: true, __nextHasNoMarginBottom: true } ),
-				el( SelectControl, { label: 'What to do', value: seconds, onChange: setSeconds, options: [ { value: '60', label: 'Write for one minute' }, { value: '300', label: 'Write for five minutes' }, { value: '600', label: 'Write for ten minutes' }, { value: 'agent', label: 'Change the titles of the posts' } ], __next40pxDefaultSize: true, __nextHasNoMarginBottom: true } ),
+				el( SelectControl, { label: 'What to do', value: seconds, onChange: setSeconds, options: [ { value: '60', label: 'Write for one minute' }, { value: '300', label: 'Write for five minutes' }, { value: '600', label: 'Write for ten minutes' }, { value: 'agent', label: 'Change the titles of the posts' }, { value: 'publish', label: 'Publish the newest draft' } ], __next40pxDefaultSize: true, __nextHasNoMarginBottom: true } ),
 				el( SelectControl, { label: 'Provider', value: model, onChange: setModel, options: [ { value: 'simulated-long', label: 'Goes on in the background' }, { value: 'simulated-plain', label: 'Needs an open connection' } ], help: model === 'simulated-plain' ? 'The site keeps the connection, not your browser.' : undefined, __next40pxDefaultSize: true, __nextHasNoMarginBottom: true } ),
 				el( Button, { variant: 'primary', type: 'submit', __next40pxDefaultSize: true, isBusy: isStarting, disabled: isStarting || ! question.trim(), accessibleWhenDisabled: true }, 'Start' )
 			),

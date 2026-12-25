@@ -182,7 +182,7 @@ add_action(
 						$run,
 						'agent',
 						$run->input['question'],
-						array( 'core/content-query', 'core/content-update', 'core/person-ask' ),
+						array( 'core/content-query', 'core/content-update', 'core/content-delete', 'core/person-ask' ),
 						static fn( array $messages ) => simulated_ai_get_prompt( $run->input, $messages )
 					);
 					return is_wp_error( $result ) ? $result : array( 'text' => $result->toText() );

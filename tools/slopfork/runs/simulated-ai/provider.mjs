@@ -10,7 +10,8 @@
  *   again, also after the connection was closed. `POST /v1/jobs/<id>/cancel` stops it.
  *
  * With functions, it is an agent that gives the posts of a site better titles: it looks for them, asks the person which
- * style they want, changes one after another, and says what it did.
+ * style they want, changes one after another, and says what it did. When the request has the word "publish", it
+ * publishes the newest draft, which needs a yes, and then tries to delete it for good, which needs another one.
  *
  * `simulated` in the request says how: `seconds` for the whole answer, `thinking` for the seconds before the first word,
  * and `cut` for the number of the word at which the connection breaks once.
@@ -84,8 +85,25 @@ function getAgentChunks( { messages, model } ) {
 		];
 	} );
 	const posts = results[ 0 ]?.posts ?? results[ 0 ]?.items ?? [];
+	const request = JSON.stringify( messages.find( ( { role } ) => role === 'user' )?.content ?? '' );
 	let chunks;
-	if ( turn === 0 ) {
+	if ( /publish/i.test( request ) ) {
+		const where = { type: 'post', id: posts[ 0 ]?.id };
+		const isNo = results.at( -1 )?.error;
+		if ( turn === 0 ) {
+			chunks = [ ...say( 'I look for your newest draft. ' ), ...call( [ 'content-query', { where: { type: 'post', status: [ 'draft' ] }, fields: [ 'id', 'title' ] } ] ) ];
+		} else if ( ! posts.length ) {
+			chunks = say( 'There is no draft.' );
+		} else if ( isNo ) {
+			chunks = say( `Then I leave it as it is. ${ isNo }` );
+		} else if ( results.length === 1 ) {
+			chunks = call( [ 'content-update', { where, data: { status: 'publish' } } ] );
+		} else if ( results.length === 2 ) {
+			chunks = [ ...say( 'It is published. Now I try to delete it for good, to show you that question. ' ), ...call( [ 'content-delete', { where, permanent: true } ] ) ];
+		} else {
+			chunks = say( 'It is gone, because you allowed it.' );
+		}
+	} else if ( turn === 0 ) {
 		chunks = [ ...say( 'I look at your posts first. ' ), ...call( [ 'content-query', { where: { type: 'post' }, fields: [ 'id', 'title' ] } ] ) ];
 	} else if ( results.length === 1 ) {
 		chunks = call( [ 'person-ask', { question: `How should the titles of these ${ posts.length } posts be?`, choices: Object.keys( STYLES ) } ] );
