@@ -29,6 +29,11 @@
 	}
 }
 
+// The same color as the menu and the toolbar next to it.
+.layout-single-page {
+	background: var(--wp-admin-chrome-bg, var(--wpds-color-background-surface-neutral-weak));
+}
+
 :where(.layout) img {
 	max-width: 100%;
 	height: auto;

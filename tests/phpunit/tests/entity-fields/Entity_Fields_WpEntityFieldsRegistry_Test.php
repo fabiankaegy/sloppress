@@ -281,6 +281,84 @@ class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTes
 	}
 
 	/**
+	 * The script module with the controls of WordPress applies to every field that
+	 * names one of them, also inside of a group, and before the module of a plugin.
+	 */
+	public function test_fields_get_the_script_module_of_their_control() {
+		add_action(
+			'wp_entity_fields_api_init',
+			static function () {
+				wp_register_entity_fields(
+					'my-plugin',
+					'postType',
+					'page',
+					array(
+						array(
+							'id'   => 'summary',
+							'Edit' => 'textarea',
+						),
+						array(
+							'id'   => 'poster',
+							'Edit' => 'image',
+						),
+						array(
+							'id'   => 'speakers',
+							'Edit' => array(
+								'control' => 'repeater',
+								'fields'  => array(
+									array( 'id' => 'name' ),
+									array(
+										'id'   => 'profile',
+										'Edit' => array(
+											'control' => 'relation',
+											'kind'    => 'postType',
+											'name'    => 'page',
+										),
+									),
+								),
+							),
+						),
+						array( 'id' => 'brochure' ),
+					),
+					'my-plugin/fields'
+				);
+				wp_update_entity_fields(
+					'my-plugin',
+					'postType',
+					'page',
+					array(
+						array(
+							'id'   => 'brochure',
+							'Edit' => 'file',
+						),
+					)
+				);
+			},
+			100
+		);
+
+		$modules = array_filter(
+			WP_Entity_Fields_Registry::get_instance()->get_registered_field_modules( 'postType', 'page' ),
+			static function ( $module ) {
+				return in_array( $module['id'], array( '@wordpress/core-fields/controls', 'my-plugin/fields' ), true );
+			}
+		);
+		$this->assertSame(
+			array(
+				array(
+					'id'     => '@wordpress/core-fields/controls',
+					'fields' => array( 'poster', 'speakers', 'brochure' ),
+				),
+				array(
+					'id'     => 'my-plugin/fields',
+					'fields' => array( 'summary', 'poster', 'speakers', 'brochure' ),
+				),
+			),
+			array_values( $modules )
+		);
+	}
+
+	/**
 	 * Unregistering returns the definitions it removes, in registration
 	 * order and with their origin, whatever the order of the ids asked for;
 	 * ids not registered are ignored, and nothing is returned when none is.

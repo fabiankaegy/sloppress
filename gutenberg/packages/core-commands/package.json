@@ -41,6 +41,7 @@
 	"types": "build-types",
 	"sideEffects": false,
 	"dependencies": {
+		"@wordpress/api-fetch": "file:../api-fetch",
 		"@wordpress/commands": "file:../commands",
 		"@wordpress/compose": "file:../compose",
 		"@wordpress/core-data": "file:../core-data",

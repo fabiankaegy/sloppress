@@ -12,6 +12,9 @@ import { escapeText, getPlainText, sanitizeInlineHTML } from './html';
 import { store as bitsStore } from './store';
 import { getBitAttributes, parseBit } from './utils';
 import type { Bit, BitArgs, BlockContext } from './utils';
+import { findMetaPart, selectMetaPart } from '../../bindings/meta-parts';
+import type { MetaArgs } from '../../bindings/meta-parts';
+import type { BindingSelect } from '../../bindings/types';
 import { store as editorStore } from '../../store';
 
 type EntityRecord = Record< string, unknown >;
@@ -27,7 +30,12 @@ const toText = ( text: unknown ) =>
 const toLink = ( html: string, { link }: BitArgs ) =>
 	link && html ? `<a>${ html }</a>` : html;
 
-function toList( items: string[] ) {
+/**
+ * Joins texts into a part of a sentence, such as "a, b, and c".
+ *
+ * @param items The texts.
+ */
+export function toList( items: string[] ) {
 	return new Intl.ListFormat( document.documentElement.lang || undefined, {
 		type: 'conjunction',
 	} ).format( items );
@@ -149,12 +157,22 @@ const sourceSelectors: Record< string, SourceSelector > = {
 
 	'core/post-meta'( select, args, context ) {
 		const post = selectPost( select, context );
+		if ( ! post ) {
+			return;
+		}
+		const meta = post.meta as EntityRecord | undefined;
+		const part =
+			args.property &&
+			findMetaPart( args as MetaArgs, context.postType as string );
 		return (
-			post &&
-			( ( post.meta as EntityRecord | undefined )?.[
-				args.key as string
-			] ??
-				null )
+			( part
+				? selectMetaPart(
+						select as BindingSelect,
+						meta,
+						args as MetaArgs,
+						part
+					)
+				: meta?.[ args.key as string ] ) ?? null
 		);
 	},
 

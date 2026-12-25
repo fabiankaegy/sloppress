@@ -232,9 +232,17 @@ if ( $doaction ) {
 	exit;
 }
 
-$wp_list_table->prepare_items();
+$use_admin_app = wp_use_admin_app_post_list( $post_type, $wp_list_table );
 
-wp_enqueue_script( 'inline-edit-post' );
+if ( $use_admin_app ) {
+	$open_admin_app = wp_admin_app_post_list_init( $post_type );
+} else {
+	if ( wp_is_admin_app_post_type( $post_type ) ) {
+		wp_admin_app_show_posts_table();
+	}
+	$wp_list_table->prepare_items();
+	wp_enqueue_script( 'inline-edit-post' );
+}
 wp_enqueue_script( 'heartbeat' );
 
 if ( 'wp_block' === $post_type ) {
@@ -409,13 +417,18 @@ $bulk_messages = apply_filters( 'bulk_post_updated_messages', $bulk_messages, $b
 $bulk_counts   = array_filter( $bulk_counts );
 
 require_once ABSPATH . 'wp-admin/admin-header.php';
+
+// What closes the app. Empty when the classic list shows.
+$admin_app_end = $use_admin_app ? $open_admin_app() : '';
 ?>
-<div class="wrap">
+<div class="<?php echo $admin_app_end ? 'admin-app__classic-start' : 'wrap'; ?>">
+<?php if ( ! $admin_app_end ) : // The app has its own. ?>
 <h1 class="wp-heading-inline">
-<?php
-echo esc_html( $post_type_object->labels->name );
-?>
+	<?php
+	echo esc_html( $post_type_object->labels->name );
+	?>
 </h1>
+<?php endif; ?>
 
 <?php
 if ( current_user_can( $post_type_object->cap->create_posts ) ) {
@@ -430,6 +443,11 @@ if ( isset( $_REQUEST['s'] ) && strlen( $_REQUEST['s'] ) ) {
 		'<strong>' . get_search_query() . '</strong>'
 	);
 	echo '</span>';
+}
+$requested_use = _wp_get_requested_use();
+if ( $requested_use ) {
+	/* translators: %s: Name of a pattern, a template part, or an image. */
+	echo '<span class="subtitle">' . esc_html( sprintf( __( 'Only what uses “%s”.' ), $requested_use['label'] ) ) . '</span>';
 }
 ?>
 
@@ -481,6 +499,18 @@ if ( $messages ) {
 unset( $messages );
 
 $_SERVER['REQUEST_URI'] = remove_query_arg( array( 'locked', 'skipped', 'updated', 'deleted', 'trashed', 'untrashed' ), $_SERVER['REQUEST_URI'] );
+
+if ( $admin_app_end ) {
+	echo '</div>', $admin_app_end; // phpcs:ignore WordPress.Security.EscapeOutput -- It is escaped.
+	require_once ABSPATH . 'wp-admin/admin-footer.php';
+	return;
+}
+if ( $use_admin_app ) {
+	$wp_list_table->prepare_items();
+	wp_enqueue_script( 'inline-edit-post' );
+}
+
+wp_admin_app_post_list_link( $post_type );
 ?>
 
 <?php $wp_list_table->views(); ?>

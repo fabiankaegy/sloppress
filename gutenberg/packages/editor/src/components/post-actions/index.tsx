@@ -15,7 +15,7 @@ import { usePostActions } from './actions';
 import type { OnActionPerformed } from './types';
 
 type ActionItem = ReturnType< typeof usePostActions >[ number ];
-type ModalActionItem = Extract< ActionItem, { RenderModal: unknown } >;
+export type ModalActionItem = Extract< ActionItem, { RenderModal: unknown } >;
 
 // The actions of core that change the post, which a locked post does not have.
 const EDIT_ACTIONS = [
@@ -27,7 +27,15 @@ const EDIT_ACTIONS = [
 	'delete-post',
 ];
 
-export default function PostActions< Item = any >( {
+/**
+ * Returns a post, and its actions that someone can use now.
+ *
+ * @param options
+ * @param options.postType          Its type.
+ * @param options.postId            Its ID.
+ * @param options.onActionPerformed Runs after an action.
+ */
+export function useEligibleActions< Item = any >( {
 	postType,
 	postId,
 	onActionPerformed,
@@ -36,9 +44,6 @@ export default function PostActions< Item = any >( {
 	postId?: string | number;
 	onActionPerformed?: OnActionPerformed< Item >;
 } ) {
-	const [ activeModalAction, setActiveModalAction ] =
-		useState< ModalActionItem | null >( null );
-
 	const { item, permissions, isLocked } = useSelect(
 		( select ) => {
 			const { getEditedEntityRecord, getEntityRecordPermissions } =
@@ -75,6 +80,26 @@ export default function PostActions< Item = any >( {
 			);
 		} );
 	}, [ allActions, itemWithPermissions, isLocked ] );
+
+	return { actions, item: itemWithPermissions };
+}
+
+export default function PostActions< Item = any >( {
+	postType,
+	postId,
+	onActionPerformed,
+}: {
+	postType?: string;
+	postId?: string | number;
+	onActionPerformed?: OnActionPerformed< Item >;
+} ) {
+	const [ activeModalAction, setActiveModalAction ] =
+		useState< ModalActionItem | null >( null );
+	const { actions, item: itemWithPermissions } = useEligibleActions( {
+		postType,
+		postId,
+		onActionPerformed,
+	} );
 
 	return (
 		<>

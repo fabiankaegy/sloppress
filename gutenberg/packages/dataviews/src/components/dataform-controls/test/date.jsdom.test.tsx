@@ -465,4 +465,25 @@ describe( 'DateControl', () => {
 			);
 		} );
 	} );
+
+	it( 'should render only the input when compact', async () => {
+		const onChange = vi.fn();
+		render(
+			<DateControl
+				data={ {} as TestItem }
+				field={ field }
+				onChange={ onChange }
+				config={ { compact: true } }
+			/>
+		);
+
+		const input = screen.getByLabelText( 'Published' );
+		expect( screen.queryByRole( 'grid' ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button' ) ).not.toBeInTheDocument();
+
+		await userEvent.type( input, '2026-02-01' );
+		expect( onChange ).toHaveBeenLastCalledWith( {
+			published: '2026-02-01',
+		} );
+	} );
 } );

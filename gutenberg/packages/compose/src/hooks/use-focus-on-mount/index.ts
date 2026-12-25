@@ -69,9 +69,12 @@ export function useFocusOnMount(
 		const timerId = setTimeout( () => {
 			// For 'firstInputElement' mode, try to find a form input element first
 			if ( focusOnMountRef.current === 'firstInputElement' ) {
-				const formInput = node.querySelector< HTMLElement >(
-					'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])'
-				);
+				const formInput = Array.from(
+					node.querySelectorAll< HTMLElement >(
+						'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])'
+					)
+					// One in a closed section can not have the focus.
+				).find( ( input ) => ! input.closest( '[hidden]' ) );
 
 				if ( formInput ) {
 					setFocus( formInput );

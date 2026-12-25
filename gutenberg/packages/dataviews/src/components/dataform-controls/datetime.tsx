@@ -159,7 +159,7 @@ function CalendarDateTimeControl< Item >( {
 	if ( isValid?.required && ! markWhenOptional && ! hideLabelFromVision ) {
 		displayLabel = sprintf(
 			/* translators: %s: Field label. */
-			__( '%s (Required)' ),
+			__( '%s (required)' ),
 			label
 		);
 	} else if (

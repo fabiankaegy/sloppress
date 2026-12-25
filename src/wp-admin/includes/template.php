@@ -1750,6 +1750,8 @@ function do_settings_sections( $page ) {
 		return;
 	}
 
+	wp_remember_settings_screen( $page );
+
 	foreach ( (array) $wp_settings_sections[ $page ] as $section ) {
 		if ( '' !== $section['before_section'] ) {
 			if ( '' !== $section['section_class'] ) {

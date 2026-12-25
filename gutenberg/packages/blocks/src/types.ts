@@ -959,7 +959,7 @@ export interface BlockBindingsSourceField {
 	/**
 	 * What the value is.
 	 */
-	type: 'string' | 'date' | 'url';
+	type: 'string' | 'date' | 'url' | 'id' | 'raw';
 	/**
 	 * The arguments that select the value.
 	 */
@@ -972,6 +972,15 @@ export interface BlockBindingsSourceField {
 	 * The post types that have the value. All of them when empty.
 	 */
 	post_types?: string[] | null;
+	/**
+	 * What the stored IDs belong to, when the value is something about it, such
+	 * as its name.
+	 */
+	entity?: { kind: string; name: string };
+	/**
+	 * The options of the field, when the value is the label of one.
+	 */
+	elements?: { value: string | number; label: string }[];
 }
 
 /**

@@ -59,6 +59,16 @@
 			} );
 		}
 
+		// Mark pictures that do not load, so that the styles can replace them.
+		adminBar.querySelectorAll( 'img' ).forEach( function( image ) {
+			if ( image.complete && image.currentSrc && ! image.naturalWidth ) {
+				image.setAttribute( 'data-is-missing', '' );
+			}
+			image.addEventListener( 'error', function() {
+				image.setAttribute( 'data-is-missing', '' );
+			} );
+		} );
+
 		// Scroll page to top when clicking on the admin bar.
 		adminBar.addEventListener( 'click', scrollToTop );
 

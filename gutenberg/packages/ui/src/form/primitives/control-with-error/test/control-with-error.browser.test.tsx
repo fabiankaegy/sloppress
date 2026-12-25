@@ -20,7 +20,7 @@ describe( 'ControlWithError', () => {
 
 			expect( screen.getByRole( 'textbox' ) ).toHaveAttribute(
 				'aria-label',
-				'Opacity (Required)'
+				'Opacity (required)'
 			);
 		} );
 	} );

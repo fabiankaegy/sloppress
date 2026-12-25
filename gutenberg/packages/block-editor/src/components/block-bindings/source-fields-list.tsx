@@ -9,6 +9,8 @@ import {
 } from '@wordpress/ui';
 import useBlockBindingsUtils from './use-block-bindings-utils';
 import BlockContext from '../block-context';
+import { useBlockEditContext } from '../block-edit';
+import { store as blockEditorStore } from '../../store';
 import type {
 	BlockBindingsField,
 	BlockBindingsSourceFieldsListItemProps,
@@ -46,11 +48,58 @@ function BlockBindingsSourceFieldsListItem( {
 		[ attribute, blockContext, itemBindings, source ]
 	);
 	const { updateBlockBindings } = useBlockBindingsUtils();
+	const { clientId } = useBlockEditContext();
+	const { getBlockAttributes, getBlockName, getSettings } =
+		useSelect( blockEditorStore );
+
+	/**
+	 * Returns the bindings of the attributes that come with this field.
+	 *
+	 * @param checked Whether the field gets connected.
+	 */
+	function getOtherBindings( checked: boolean ) {
+		if ( ! field.alongside ) {
+			return;
+		}
+		const bindable = (
+			getSettings().__experimentalBlockBindingsSupportedAttributes as
+				Record< string, string[] > | undefined
+		 )?.[ getBlockName( clientId )! ];
+		const { bindings } = getBlockAttributes( clientId! )?.metadata ?? {};
+		return Object.fromEntries(
+			Object.entries( field.alongside )
+				.map(
+					( [ name, otherArgs ] ) =>
+						[
+							name,
+							{ source: sourceKey, args: otherArgs },
+						] as const
+				)
+				.filter( ( [ name, binding ] ) => {
+					const current = bindings?.[ name ];
+					if ( ! checked ) {
+						return fastDeepEqual( current, binding );
+					}
+					return (
+						bindable?.includes( name ) &&
+						// What someone connected to something else stays.
+						( ! current ||
+							( current.source === sourceKey &&
+								current.args?.key === args?.key ) )
+					);
+				} )
+				.map( ( [ name, binding ] ) => [
+					name,
+					checked ? binding : undefined,
+				] )
+		);
+	}
 
 	return (
 		<Menu.CheckboxItem
 			onCheckedChange={ ( checked ) => {
 				updateBlockBindings( {
+					...getOtherBindings( checked ),
 					[ attribute ]: checked ? itemBindings : undefined,
 				} );
 			} }

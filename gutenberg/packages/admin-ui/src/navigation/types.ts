@@ -1,4 +1,8 @@
-import { type AnchorHTMLAttributes, type ComponentType } from 'react';
+import {
+	type AnchorHTMLAttributes,
+	type ComponentType,
+	type ReactNode,
+} from 'react';
 
 export type NavigationLinkProps = Omit<
 	AnchorHTMLAttributes< HTMLAnchorElement >,
@@ -10,7 +14,7 @@ export interface NavigationItem {
 	/**
 	 * The label text for the navigation item.
 	 */
-	label: string;
+	label: ReactNode;
 
 	/**
 	 * The URL the item links to.

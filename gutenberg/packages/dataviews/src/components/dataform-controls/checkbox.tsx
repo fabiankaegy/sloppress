@@ -28,7 +28,7 @@ export default function Checkbox< Item >( {
 			hidden={ hideLabelFromVision }
 			label={ label }
 			help={ description }
-			checked={ getValue( { item: data } ) }
+			checked={ !! getValue( { item: data } ) }
 			onChange={ onChangeControl }
 			disabled={ disabled }
 		/>

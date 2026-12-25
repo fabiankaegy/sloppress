@@ -1,0 +1,29 @@
+@use "@wordpress/base-styles/colors";
+@use "@wordpress/base-styles/variables";
+
+.media-fields-upload-overlay {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: variables.$grid-unit-05;
+	background: rgba(colors.$white, 0.7);
+
+	&[data-failed] {
+		color: colors.$alert-red;
+		font-weight: 500;
+		background: rgba(colors.$white, 0.9);
+	}
+}
+
+.media-fields-upload-overlay__progress {
+	width: 60%;
+
+	// The track, which has to be visible on any picture.
+	> * {
+		height: 4px;
+		background-color: rgba(colors.$gray-900, 0.35);
+	}
+}

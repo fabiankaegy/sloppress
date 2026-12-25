@@ -81,8 +81,18 @@ abstract class WP_REST_Meta_Fields {
 		$response = array();
 
 		foreach ( $fields as $meta_key => $args ) {
+			if ( $args['is_private'] && ( 'edit' !== $request['context'] || ! current_user_can( "edit_{$this->get_meta_type()}_meta", $object_id, $meta_key ) ) ) {
+				continue;
+			}
+
 			$name       = $args['name'];
 			$all_values = get_metadata( $this->get_meta_type(), $object_id, $meta_key, false );
+
+			// A form has to know a number that nobody entered from a zero.
+			if ( empty( $all_values ) && $args['is_empty_number'] && 'edit' === $request['context'] ) {
+				$response[ $name ] = null;
+				continue;
+			}
 
 			if ( $args['single'] ) {
 				if ( empty( $all_values ) ) {
@@ -152,6 +162,17 @@ abstract class WP_REST_Meta_Fields {
 			$value = $meta[ $name ];
 
 			/*
+			 * The editor sends every field when one of them changes. Do not refuse the
+			 * request because of a field that the user cannot edit and did not change.
+			 */
+			if (
+				! current_user_can( "edit_{$this->get_meta_type()}_meta", $object_id, $meta_key )
+				&& $this->is_response_value( $object_id, $name, $value )
+			) {
+				continue;
+			}
+
+			/*
 			 * A null value means reset the field, which is essentially deleting it
 			 * from the database and then relying on the default value.
 			 *
@@ -159,6 +180,11 @@ abstract class WP_REST_Meta_Fields {
 			 */
 			if ( is_null( $value ) || ( array() === $value && ! $args['single'] ) ) {
 				$args = $this->get_registered_fields()[ $meta_key ];
+
+				// Without a stored value, there is nothing to reset.
+				if ( $args['single'] && ! metadata_exists( $this->get_meta_type(), $object_id, $meta_key ) ) {
+					continue;
+				}
 
 				if ( $args['single'] ) {
 					$current = get_metadata( $this->get_meta_type(), $object_id, $meta_key, true );
@@ -193,7 +219,12 @@ abstract class WP_REST_Meta_Fields {
 
 			$is_valid = rest_validate_value_from_schema( $value, $args['schema'], 'meta.' . $name );
 			if ( is_wp_error( $is_valid ) ) {
-				$is_valid->add_data( array( 'status' => 400 ) );
+				$is_valid->add_data(
+					array(
+						'key'    => $name,
+						'status' => 400,
+					)
+				);
 				$error->merge_from( $is_valid );
 				continue;
 			}
@@ -217,6 +248,42 @@ abstract class WP_REST_Meta_Fields {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Retrieves the names of the fields that the current user can edit on an object.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $object_id Object ID to check the fields of.
+	 * @return string[] Field names, as exposed in the REST API.
+	 */
+	public function get_editable_fields( $object_id ) {
+		$names = array();
+
+		foreach ( $this->get_registered_fields() as $meta_key => $args ) {
+			if ( current_user_can( "edit_{$this->get_meta_type()}_meta", $object_id, $meta_key ) ) {
+				$names[] = $args['name'];
+			}
+		}
+
+		return $names;
+	}
+
+	/**
+	 * Checks if a value is the one that a response has for the field.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $object_id Object ID the field belongs to.
+	 * @param string $name      Name for the field that is exposed in the REST API.
+	 * @param mixed  $value     The value provided by the user.
+	 * @return bool Whether the value is the same.
+	 */
+	private function is_response_value( $object_id, $name, $value ) {
+		$response = $this->get_value( $object_id, new WP_REST_Request() );
+
+		return array_key_exists( $name, $response ) && rest_are_values_equal( $response[ $name ], $value );
 	}
 
 	/**
@@ -462,7 +529,9 @@ abstract class WP_REST_Meta_Fields {
 		}
 
 		foreach ( $meta_keys as $name => $args ) {
-			if ( empty( $args['show_in_rest'] ) ) {
+			// Meta that is only edited in forms is not for anybody else.
+			$is_private = empty( $args['show_in_rest'] );
+			if ( $is_private && ( empty( $args['label'] ) || empty( $args['field'] ) ) ) {
 				continue;
 			}
 
@@ -493,8 +562,19 @@ abstract class WP_REST_Meta_Fields {
 			$type = ! empty( $rest_args['type'] ) ? $rest_args['type'] : null;
 			$type = ! empty( $rest_args['schema']['type'] ) ? $rest_args['schema']['type'] : $type;
 
+			// Only for meta with a label, which is the opt-in for forms.
+			$rest_args['is_empty_number'] = ! empty( $args['label'] )
+				&& $rest_args['single']
+				&& null === $rest_args['schema']['default']
+				&& in_array( $type, array( 'integer', 'number' ), true );
+
 			if ( null === $rest_args['schema']['default'] ) {
 				$rest_args['schema']['default'] = static::get_empty_value_for_type( $type );
+			}
+
+			// Without a schema, only the sanitize callback knows what is inside of an object.
+			if ( $is_private && 'object' === $type ) {
+				$rest_args['schema']['additionalProperties'] = true;
 			}
 
 			$rest_args['schema'] = rest_default_additional_properties_to_false( $rest_args['schema'] );
@@ -509,6 +589,11 @@ abstract class WP_REST_Meta_Fields {
 					'items' => $rest_args['schema'],
 				);
 			}
+
+			if ( $is_private ) {
+				$rest_args['schema']['context'] = array( 'edit' );
+			}
+			$rest_args['is_private'] = $is_private;
 
 			$registered[ $name ] = $rest_args;
 		}

@@ -88,7 +88,7 @@ test.describe( 'Quick Draft', () => {
 		).toBeVisible();
 
 		// Check that the new draft appears in the Posts page.
-		await admin.visitAdminPage( '/edit.php', `author=${ userId }` );
+		await admin.visitAdminPage( '/edit.php', `author=${ userId }&posts_list=classic` );
 
 		await expect(
 			page
@@ -123,7 +123,7 @@ test.describe( 'Quick Draft', () => {
 		).toHaveText( 'Cannot create a draft post with empty title and content.' );
 
 		// Check that no new draft appears in the Posts page.
-		await admin.visitAdminPage( '/edit.php', `author=${ userId }` );
+		await admin.visitAdminPage( '/edit.php', `author=${ userId }&posts_list=classic` );
 
 		await expect(
 			page.getByRole( 'cell', { name: 'No posts found.' } )
@@ -163,7 +163,7 @@ test.describe( 'Quick Draft', () => {
 		).toHaveText( 'Quick Draft test title' );
 
 		// Check that the new draft appears in the Posts page.
-		await admin.visitAdminPage( '/edit.php', `author=${ userId }` );
+		await admin.visitAdminPage( '/edit.php', `author=${ userId }&posts_list=classic` );
 
 		await expect(
 			page
@@ -212,7 +212,7 @@ test.describe( 'Quick Draft', () => {
 		).toBeVisible();
 
 		// Check that the new draft appears in the Posts page.
-		await admin.visitAdminPage( '/edit.php', `author=${ userId }` );
+		await admin.visitAdminPage( '/edit.php', `author=${ userId }&posts_list=classic` );
 
 		await expect(
 			page

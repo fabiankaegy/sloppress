@@ -310,7 +310,10 @@ if ( current_user_can( 'customize' ) ) {
 ?>
 
 <div id="wpwrap">
-<?php require ABSPATH . 'wp-admin/menu-header.php'; ?>
+<?php
+require ABSPATH . 'wp-admin/menu-header.php';
+wp_print_admin_navigation_script();
+?>
 <div id="wpcontent">
 
 <?php

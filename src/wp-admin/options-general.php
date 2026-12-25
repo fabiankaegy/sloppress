@@ -130,12 +130,14 @@ $tagline_description = sprintf(
 <p class="description" id="tagline-description"><?php echo $tagline_description; ?></p></td>
 </tr>
 
+<?php wp_site_logo_setting_row(); ?>
+
 <?php if ( current_user_can( 'upload_files' ) ) : ?>
 <tr class="hide-if-no-js site-icon-section">
 <th scope="row"><?php _e( 'Site Icon' ); ?></th>
 <td>
 	<?php
-	wp_enqueue_media();
+	wp_admin_app_enqueue_media();
 	wp_enqueue_script( 'site-icon' );
 
 	$classes_for_upload_button = 'upload-button button-hero button';

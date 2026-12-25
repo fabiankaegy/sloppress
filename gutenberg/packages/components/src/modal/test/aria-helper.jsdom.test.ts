@@ -15,6 +15,13 @@ describe( 'aria-helper', () => {
 			expect( elementShouldBeHidden( element ) ).toBe( false );
 		} );
 
+		it( 'should return false for the container of the popovers in a modal', () => {
+			const element = document.createElement( 'div' );
+			element.className = 'components-popover__fallback-container';
+
+			expect( elementShouldBeHidden( element ) ).toBe( false );
+		} );
+
 		it( 'should return false when an element has the aria-hidden attribute with value "true"', () => {
 			const element = document.createElement( 'div' );
 			element.setAttribute( 'aria-hidden', 'true' );

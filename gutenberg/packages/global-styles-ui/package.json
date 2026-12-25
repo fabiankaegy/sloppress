@@ -37,8 +37,15 @@
 			"import": "./build-module/index.mjs",
 			"default": "./build/index.cjs"
 		},
+		"./font-file": {
+			"types": "./src/font-library/lib/lib-font.browser.d.ts",
+			"import": "./build-module/font-library/lib/lib-font.browser.mjs"
+		},
 		"./package.json": "./package.json",
 		"./build-style/*": "./build-style/*"
+	},
+	"wpScriptModuleExports": {
+		"./font-file": "./build-module/font-library/lib/lib-font.browser.mjs"
 	},
 	"types": "build-types",
 	"dependencies": {

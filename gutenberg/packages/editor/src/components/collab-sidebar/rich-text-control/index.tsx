@@ -1,7 +1,9 @@
 import clsx from 'clsx';
 import type { ReactNode } from 'react';
 import {
+	Slot,
 	SlotFillProvider,
+	Toolbar,
 	privateApis as componentsPrivateApis,
 	__unstableUseAutocompleteProps as useAutocompleteProps,
 } from '@wordpress/components';
@@ -16,6 +18,7 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 import { withIgnoreIMEEvents } from '@wordpress/keycodes';
 import {
 	insert,
@@ -59,6 +62,19 @@ type Completer = Parameters<
 // renders and the autocomplete hook doesn't re-run for consumers that don't
 // opt into it.
 const EMPTY_COMPLETERS: Array< Completer > = [];
+
+const TOOLBAR_FORMATS = [ 'bold', 'italic', 'link' ];
+
+/**
+ * Puts the selection of a value at its end, for buttons that are used before the
+ * field had the focus.
+ *
+ * @param value The value.
+ */
+function atEnd( value: RichTextValue ): RichTextValue {
+	const { length } = value.text;
+	return { ...value, start: length, end: length };
+}
 
 export type RichTextControlProps = {
 	/**
@@ -144,6 +160,11 @@ export type RichTextControlProps = {
 	 */
 	focusOnMount?: boolean;
 	/**
+	 * Whether to show buttons for bold, italic and links, as far as these
+	 * formats are allowed. Without them, the formats only have shortcuts.
+	 */
+	hasToolbar?: boolean;
+	/**
 	 * Autocompleters to wire to the field (e.g. an `@` mention completer).
 	 * Each is a `WPCompleter` object as consumed by `@wordpress/components`'
 	 * `Autocomplete`. Omit to disable autocomplete.
@@ -193,6 +214,7 @@ export default function RichTextControl( {
 	preserveWhiteSpace,
 	disableLineBreaks,
 	focusOnMount,
+	hasToolbar,
 	completers = EMPTY_COMPLETERS,
 }: RichTextControlProps ) {
 	const [ selection, setSelection ] = useState< {
@@ -460,22 +482,44 @@ export default function RichTextControl( {
 					// plain text only drives its hidden validity delegate.
 					value={ value.text }
 					aria-multiline={ ! disableLineBreaks }
+					toolbar={
+						hasToolbar &&
+						! disabled && (
+							<Toolbar
+								label={ __( 'Formatting' ) }
+								variant="unstyled"
+								className="editor-rich-text-control__toolbar"
+							>
+								{ TOOLBAR_FORMATS.map( ( format ) => (
+									<Slot
+										key={ format }
+										name={ `RichText.ToolbarControls.${ format }` }
+									/>
+								) ) }
+							</Toolbar>
+						)
+					}
 					{ ...autocompleteProps }
 					ref={ editableRef }
 				/>
 				{ /*
-				 * The format assembly mounts only while the field is selected —
-				 * the shell is presentational and knows nothing about selection,
-				 * so this module owns both the state and the gating.
+				 * The format assembly mounts only while the field is selected, or
+				 * always when its buttons are in the toolbar — the shell is
+				 * presentational and knows nothing about selection, so this
+				 * module owns both the state and the gating.
 				 */ }
-				{ isSelected && ! disabled && (
+				{ ( isSelected || hasToolbar ) && ! disabled && (
 					<KeyboardShortcutContext.Provider
 						value={ keyboardShortcuts }
 					>
 						<InputEventContext.Provider value={ inputEvents }>
 							{ /* Format types gate their inline UIs on `isVisible`. */ }
 							<FormatEdit
-								value={ value }
+								value={
+									value.start === undefined
+										? atEnd( value )
+										: value
+								}
 								onChange={ onRichTextChange }
 								onFocus={ onFocus }
 								formatTypes={ formatTypes }

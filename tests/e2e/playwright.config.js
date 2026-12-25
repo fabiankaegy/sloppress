@@ -19,6 +19,7 @@ const SERIAL_SPECS = [
 	'install.test.js',
 	'maintenance-mode.test.js',
 	'gutenberg-plugin.test.js',
+	'template-fields.test.js',
 	'theme-activation.test.js',
 ];
 
@@ -28,6 +29,11 @@ const config = defineConfig( {
 	workers: '50%',
 	retries: process.env.CI ? 1 : 0,
 	reporter: process.env.CI ? [ [ 'github' ], [ 'list' ] ] : [ [ 'list' ] ],
+	use: {
+		...baseConfig.use,
+		// The tests of the admin app do not send it. See assets/classic-screens.php.
+		extraHTTPHeaders: { 'X-E2E-Classic-Screens': '1' },
+	},
 	webServer: {
 		...baseConfig.webServer,
 		command: 'npm run env:start',

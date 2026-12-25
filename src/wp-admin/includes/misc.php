@@ -620,8 +620,11 @@ function show_message( $message ) {
 	}
 
 	echo "<p>$message</p>\n";
-	wp_ob_end_flush_all();
-	flush();
+	// The admin app shows the messages when all are there.
+	if ( ! isset( $GLOBALS['wp_admin_app_screen'] ) ) {
+		wp_ob_end_flush_all();
+		flush();
+	}
 }
 
 /**
