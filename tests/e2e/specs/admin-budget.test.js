@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib';
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { wpCli } from '../utils/wp-cli';
 
 /*
  * What a screen of the admin may load. These numbers do not depend on how busy a computer
@@ -144,6 +145,29 @@ function findForcedLayouts( events ) {
 test.use( { extraHTTPHeaders: { 'X-E2E-Count-Queries': '1' } } );
 
 test.describe( 'The budget of the admin', () => {
+	// The number of queries depends on what the site has, so it is the same as after other tests.
+	test.beforeAll( async ( { baseURL, requestUtils } ) => {
+		// The privacy page of a new site needs queries on each screen.
+		await requestUtils.deleteAllPages();
+		wpCli( [
+			`--url=${ baseURL }`,
+			'eval',
+			`
+				// Saving the general settings adds these. Each one that does not exist needs a query.
+				add_option( 'site_logo', '' );
+				add_option( 'new_admin_email', get_option( 'admin_email' ) );
+				delete_option( 'admin_option_names' );
+			`,
+		] );
+		// WordPress loads the options that two different screens read with one query from then on.
+		for ( const path of [ 'index.php', 'edit.php' ] ) {
+			// Without this, the plugin for the classic screens takes it for a utility of the tests.
+			await requestUtils.request.get( `/wp-admin/${ path }`, {
+				headers: { 'User-Agent': 'Mozilla/5.0' },
+			} );
+		}
+	} );
+
 	test.beforeEach( async ( { muPlugin } ) => {
 		await muPlugin.write(
 			'count-queries.php',

@@ -396,6 +396,11 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 			$GLOBALS[ $global ] = null;
 		}
 
+		// These keep the duotone filters of the theme that a test used, and the next one can have another theme.
+		foreach ( array( 'global_styles_block_names', 'global_styles_presets' ) as $name ) {
+			( new ReflectionProperty( WP_Duotone::class, $name ) )->setValue( null, null );
+		}
+
 		// Reset the Customizer global so that `is_customize_preview()` is false when the next test runs.
 		$GLOBALS['wp_customize'] = null;
 

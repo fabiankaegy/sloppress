@@ -151,18 +151,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: PHP 1/2, run: node tools/slopfork/phpunit-shard.js 1/2 && npm run test:php }
-          - { name: PHP 2/2, run: node tools/slopfork/phpunit-shard.js 2/2 && npm run test:php }
-          - { name: e2e 1/6, run: npm run test:e2e -- --shard=1/6 --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 2/6, run: npm run test:e2e -- --shard=2/6 --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 3/6, run: npm run test:e2e -- --shard=3/6 --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 4/6, run: npm run test:e2e -- --shard=4/6 --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 5/6, run: npm run test:e2e -- --shard=5/6 --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 6/6, run: npm run test:e2e -- --shard=6/6 --grep-invert="$OTHER_BROWSERS" }
+          # Several parts at the same time, each with its own WordPress.
+          - { name: PHP, copies: 4, run: node tools/slopfork/phpunit-shard.js $COPY/4 && npm run test:php }
+          - { name: e2e 1/6, copies: 3, run: npm run test:e2e -- --shard=$COPY/18 --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 2/6, copies: 3, run: npm run test:e2e -- --shard=$(( COPY + 3 ))/18 --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 3/6, copies: 3, run: npm run test:e2e -- --shard=$(( COPY + 6 ))/18 --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 4/6, copies: 3, run: npm run test:e2e -- --shard=$(( COPY + 9 ))/18 --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 5/6, copies: 3, run: npm run test:e2e -- --shard=$(( COPY + 12 ))/18 --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 6/6, copies: 3, run: npm run test:e2e -- --shard=$(( COPY + 15 ))/18 --grep-invert="$OTHER_BROWSERS" }
           # WebKit needs 200 MB of packages, which took more than 10 minutes on some days. So only one job has it.
           # Some screens only exist in a network, so the site is then installed again as one. The theme of the tests has
           # to be allowed there.
           - name: e2e in other browsers and in a network
+            copies: 1
             run: |
               npm exec --no -- playwright install --with-deps firefox webkit
               npm run test:e2e -- --grep="$OTHER_BROWSERS"
@@ -189,12 +190,14 @@ jobs:
       - run: |
           echo "PHP_FPM_UID=$(id -u)" >> "$GITHUB_ENV"
           echo "PHP_FPM_GID=$(id -g)" >> "$GITHUB_ENV"
-      - run: npm run env:start
-      - run: npm run env:composer -- update --no-interaction
-      - run: npm run env:install
       - if: startsWith( matrix.name, 'e2e' )
         run: npm exec --no -- playwright install --with-deps chromium
-      - run: ${{ matrix.run }}
+      # Once for all copies.
+      - run: npm run env:composer -- update --no-interaction
+      - run: tools/slopfork/in-copies.sh "$COPIES" "npm run env:start && npm run env:install && $RUN"
+        env:
+          COPIES: ${{ matrix.copies }}
+          RUN: ${{ matrix.run }}
 
   storybook:
     name: Storybook

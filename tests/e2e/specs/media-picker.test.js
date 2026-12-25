@@ -148,7 +148,8 @@ test.describe( 'Choosing media', () => {
 		await expect( getCards( page ) ).toHaveCount( 4 );
 		await expect(
 			getCards( page ).first().getByText( 'Not uploaded' )
-		).toBeVisible();
+			// The browser makes the sizes first.
+		).toBeVisible( { timeout: 30000 } );
 
 		await page.unrouteAll();
 		await dialog.getByRole( 'button', { name: 'Try again' } ).click();
@@ -156,7 +157,7 @@ test.describe( 'Choosing media', () => {
 			.getByRole( 'textbox', { name: 'Alternative text' } )
 			.fill( 'A quiet harbour' );
 		await dialog.getByRole( 'button', { name: 'Add image' } ).click();
-		await expect( dialog ).toBeHidden();
+		await expect( dialog ).toBeHidden( { timeout: 30000 } );
 		const [ { attributes } ] = await editor.getBlocks();
 		expect( attributes.alt ).toBe( 'A quiet harbour' );
 		await expect
@@ -185,7 +186,8 @@ test.describe( 'Choosing media', () => {
 		await getDialog( page )
 			.getByRole( 'button', { name: 'Add image' } )
 			.click();
-		await expect( getDialog( page ) ).toBeHidden();
+		// It waits until the browser has made all sizes.
+		await expect( getDialog( page ) ).toBeHidden( { timeout: 30000 } );
 		expect( counts.create ).toBe( 1 );
 		expect( counts.sideload ).toBeGreaterThan( 0 );
 		expect( counts.finalize ).toBe( 1 );
