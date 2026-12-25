@@ -108,7 +108,7 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 	}
 
 	public function test_the_sentence_of_an_ability() {
-		$this->assertSame( 'Send 5 emails?', $this->create( array( 'describe_callback' => static fn( $input ) => "Send <b>$input</b> emails?\n" ) )->describe( 5 ) );
+		$this->assertSame( 'Send 5 emails?', $this->create( array( 'describe_callback' => static fn( $input ) => "Send $input\n\temails?\n" ) )->describe( 5 ) );
 	}
 
 	public function test_without_a_sentence_all_values_are_there() {
@@ -135,6 +135,13 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 'Do Something (id: 5)', $broken->describe( array( 'id' => 5 ) ) );
+	}
+
+	public function test_a_person_sees_what_is_really_there() {
+		$describe = fn( $value ) => $this->create( array() )->describe( array( 'title' => $value ) );
+		$this->assertSame( 'Do Something (title: Hello <script src="x">)', $describe( 'Hello <script src="x">' ) );
+		$this->assertStringContainsString( 'Caf', $describe( "Caf\xE9 menu" ), 'Not empty, also when it is no valid text.' );
+		$this->assertSame( 'Do Something (title: a b)', $describe( "a\u{202E}\u{200B}\n b" ) );
 	}
 
 	public function test_a_long_value_hides_no_other_one() {
@@ -212,7 +219,7 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 				true,
 				'Publish “Buy this”?',
 			),
-			'a new draft'               => array( 'core/content-create', static fn() => array( 'data' => array( 'title' => 'x' ) ), false, null ),
+			'a new draft'               => array( 'core/content-create', static fn() => array( 'data' => array( 'title' => 'x' ) ), false, 'Add the draft “x”?' ),
 			'publish a draft'           => array( 'core/content-update', self::with_post( 'draft', array( 'status' => 'publish' ) ), true, 'Publish “Summer menu”?' ),
 			'publish it later'          => array(
 				'core/content-update',
@@ -228,9 +235,12 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			),
 			'hide it'                   => array( 'core/content-update', self::with_post( 'publish', array( 'status' => 'draft' ) ), true, 'Hide “Summer menu” from visitors?' ),
 			'hide it with a date'       => array( 'core/content-update', self::with_post( 'publish', array( 'date' => '2099-05-01T10:00:00' ) ), true, null ),
-			'a new title'               => array( 'core/content-update', self::with_post( 'publish', array( 'title' => 'x' ) ), false, null ),
+			'a new title'               => array( 'core/content-update', self::with_post( 'publish', array( 'title' => 'x' ) ), false, 'Change “Summer menu”, which visitors see?' ),
+			'a password'                => array( 'core/content-update', self::with_post( 'publish', array( 'password' => 'x' ) ), true, 'Show “Summer menu” only to visitors with a password?' ),
+			'no password'               => array( 'core/content-update', self::with_post( 'publish', array( 'password' => '' ) ), true, 'Show “Summer menu” to visitors without a password?' ),
+			'a new term'                => array( 'core/term-create', static fn() => array( 'data' => array( 'name' => 'Soup' ) ), false, 'Add the term “Soup”?' ),
 			'the same status'           => array( 'core/content-update', self::with_post( 'publish', array( 'status' => 'publish' ) ), false, null ),
-			'for review'                => array( 'core/content-update', self::with_post( 'draft', array( 'status' => 'pending' ) ), false, null ),
+			'for review'                => array( 'core/content-update', self::with_post( 'draft', array( 'status' => 'pending' ) ), false, 'Change “Summer menu”, which visitors do not see?' ),
 			'to the trash'              => array( 'core/content-delete', self::with_post( 'draft' ), true, 'Move “Summer menu” to the trash?' ),
 			'for good'                  => array( 'core/content-delete', self::with_post( 'draft', array(), array( 'permanent' => true ) ), true, 'Delete “Summer menu” for good?' ),
 			'an item that is not there' => array( 'core/content-delete', static fn() => array( 'nonsense' => 1 ), true, null ),

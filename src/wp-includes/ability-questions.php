@@ -59,12 +59,12 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		if ( null !== $after && $after !== $before && ( $is_live( $before ) || $is_live( $after ) ) ) {
 			return true;
 		}
-		// Another date can hide what is published, or publish it at another time.
-		return $is_live( $before ) && null !== $get( $input, 'data', 'date' );
+		// Another date can hide what is published, or publish it at another time. A password hides it, too.
+		return $is_live( $before ) && ( null !== $get( $input, 'data', 'date' ) || null !== $get( $input, 'data', 'password' ) );
 	};
 	$describe_post             = static function ( $input ) use ( $get, $get_post, $is_live, $quote ): string {
 		$post   = $get_post( $input );
-		$title  = $quote( $post ? get_the_title( $post ) : $get( $input, 'data', 'title' ) );
+		$title  = $quote( $post ? $post->post_title : $get( $input, 'data', 'title' ) );
 		$after  = $get( $input, 'data', 'status' );
 		$before = $post ? $post->post_status : 'draft';
 		if ( 'future' === $after || ( $is_live( $before ) && null !== $get( $input, 'data', 'date' ) ) ) {
@@ -72,12 +72,26 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			/* translators: 1: Title of a post. 2: Date. */
 			return is_string( $date ) ? sprintf( __( 'Publish %1$s on %2$s?' ), $title, _wp_shorten_for_question( $date ) ) : sprintf( __( 'Schedule %s?' ), $title );
 		}
-		if ( $is_live( $before ) && ! $is_live( $after ) ) {
+		if ( $is_live( $before ) && null !== $after && ! $is_live( $after ) ) {
 			/* translators: %s: Title of a post. */
 			return sprintf( __( 'Hide %s from visitors?' ), $title );
 		}
+		if ( ! $is_live( $before ) && $is_live( $after ) ) {
+			/* translators: %s: Title of a post. */
+			return sprintf( __( 'Publish %s?' ), $title );
+		}
+		if ( $is_live( $before ) && null !== $get( $input, 'data', 'password' ) ) {
+			/* translators: %s: Title of a post. */
+			return sprintf( '' === $get( $input, 'data', 'password' ) ? __( 'Show %s to visitors without a password?' ) : __( 'Show %s only to visitors with a password?' ), $title );
+		}
+
+		// Some sites also ask in these cases.
+		if ( ! $post ) {
+			/* translators: %s: Title of a post. */
+			return sprintf( __( 'Add the draft %s?' ), $title );
+		}
 		/* translators: %s: Title of a post. */
-		return sprintf( __( 'Publish %s?' ), $title );
+		return sprintf( $is_live( $before ) ? __( 'Change %s, which visitors see?' ) : __( 'Change %s, which visitors do not see?' ), $title );
 	};
 	$describe_fields           = static fn( $input ): string => _wp_describe_ability_input( (array) ( ( (array) $input )['data'] ?? array() ) );
 
@@ -89,14 +103,25 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		// There is a way back.
 		'core/content-blocks-update' => array( false ),
 		'core/content-blocks-undo'   => array( false ),
-		'core/pattern-create'        => array( false ),
+		'core/pattern-create'        => array(
+			false,
+			/* translators: %s: Title of a pattern. */
+			static fn( $input ): string => isset( ( (array) $input )['title'] ) ? sprintf( __( 'Add the pattern %s?' ), $quote( $input['title'] ) ) : '',
+		),
 		'core/styles-update'         => array( false ),
-		'core/term-create'           => array( false ),
+		'core/term-create'           => array(
+			false,
+			/* translators: %s: Name of a term. */
+			static fn( $input ): string => sprintf( __( 'Add the term %s?' ), $quote( $get( $input, 'data', 'name' ) ) ),
+		),
 		// The address of a term has no redirect.
 		'core/term-update'           => array(
 			static fn( $input ): bool => null !== $get( $input, 'data', 'slug' ),
-			/* translators: 1: Name of a term. 2: Slug. */
-			static fn( $input ): string => sprintf( __( 'Change the address of %1$s to %2$s? Links to the old one stop working.' ), $get_term( $input ), $quote( $get( $input, 'data', 'slug' ) ) ),
+			static fn( $input ): string => null === $get( $input, 'data', 'slug' )
+				/* translators: 1: Name of a term. 2: Names and values. */
+				? sprintf( __( 'Change %1$s? %2$s' ), $get_term( $input ), $describe_fields( $input ) )
+				/* translators: 1: Name of a term. 2: Slug. */
+				: sprintf( __( 'Change the address of %1$s to %2$s? Links to the old one stop working.' ), $get_term( $input ), $quote( $get( $input, 'data', 'slug' ) ) ),
 		),
 
 		'core/content-create'        => array( $changes_what_visitors_see, $describe_post ),
@@ -105,7 +130,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			true,
 			static function ( $input ) use ( $get_post, $quote ): string {
 				$post  = $get_post( $input );
-				$title = $post ? $quote( get_the_title( $post ) ) : __( 'an unknown item' );
+				$title = $post ? $quote( $post->post_title ) : __( 'an unknown item' );
 				return empty( ( (array) $input )['permanent'] )
 					/* translators: %s: Title of a post. */
 					? sprintf( __( 'Move %s to the trash?' ), $title )
@@ -162,18 +187,21 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 /**
  * Shortens a value for a question to a person.
  *
+ * Tags stay, because the person has to see them. So whoever shows the text has to escape it.
+ *
  * @since 7.3.0
  * @access private
  *
  * @param mixed $value The value.
- * @return string Plain text in one line.
+ * @return string One line of text, not escaped.
  */
 function _wp_shorten_for_question( $value ): string {
 	if ( is_bool( $value ) ) {
 		return $value ? __( 'Yes' ) : __( 'No' );
 	}
 	$text = is_scalar( $value ) ? (string) $value : (string) wp_json_encode( $value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
-	$text = trim( (string) preg_replace( '/[\s\p{C}]+/u', ' ', wp_strip_all_tags( $text ) ) );
+	// Some characters have no width, or turn the direction of the text around.
+	$text = trim( (string) preg_replace( '/[\s\p{C}]+/u', ' ', wp_check_invalid_utf8( $text, true ) ) );
 
 	return mb_strlen( $text ) > 100 ? mb_substr( $text, 0, 99 ) . '…' : $text;
 }
