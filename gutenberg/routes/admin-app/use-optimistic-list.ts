@@ -22,6 +22,8 @@ export interface ListChange< Row > {
 	limit?: number;
 	/** What a row that changes adds to the number of items in the views. */
 	getCounts?: ( row: Row ) => Record< string, number >;
+	/** What rows on other pages that change too add to the number of items. */
+	elsewhere?: { total: number; counts: Record< string, number > };
 }
 
 /**
@@ -33,19 +35,18 @@ export interface ListChange< Row > {
  * @param change.insert
  * @param change.limit
  * @param change.getCounts
+ * @param change.elsewhere
  * @param getId            Returns the ID of a row.
  * @return The list after the change.
  */
 export function changeList< Row extends object >(
 	state: ListState< Row >,
-	{ update, insert = [], limit, getCounts }: ListChange< Row >,
+	{ update, insert = [], limit, getCounts, elsewhere }: ListChange< Row >,
 	getId: ( row: Row ) => string
 ): ListState< Row > {
 	const counts = { ...state.counts };
-	const count = ( row: Row ) => {
-		for ( const [ view, number ] of Object.entries(
-			getCounts?.( row ) ?? {}
-		) ) {
+	const addCounts = ( numbers: Record< string, number > = {} ) => {
+		for ( const [ view, number ] of Object.entries( numbers ) ) {
 			const before = counts[ view ];
 			// A view has no number when nobody counted it.
 			if ( typeof before === 'number' ) {
@@ -53,6 +54,8 @@ export function changeList< Row extends object >(
 			}
 		}
 	};
+	const count = ( row: Row ) => addCounts( getCounts?.( row ) );
+	addCounts( elsewhere?.counts );
 
 	const rows = state.rows.flatMap( ( row ) => {
 		const changed = update ? update( row ) : row;
@@ -71,7 +74,10 @@ export function changeList< Row extends object >(
 	}
 	return {
 		rows: rows.slice( 0, limit ),
-		total: Math.max( 0, state.total - removed + missing.length ),
+		total: Math.max(
+			0,
+			state.total - removed + missing.length + ( elsewhere?.total ?? 0 )
+		),
 		counts,
 		isChanged: true,
 	};
@@ -82,29 +88,34 @@ export function changeList< Row extends object >(
  *
  * @param change           The change.
  * @param change.getCounts
+ * @param change.elsewhere
  * @param rows             The rows before the change.
  * @param removed          Those that come back.
  * @return The change that takes it back.
  */
 export function revertChange< Row >(
-	{ getCounts }: ListChange< Row >,
+	{ getCounts, elsewhere }: ListChange< Row >,
 	rows: Row[],
 	removed: Row[]
 ): ListChange< Row > {
+	const negate = ( numbers: Record< string, number > ) =>
+		Object.fromEntries(
+			Object.entries( numbers ).map( ( [ view, number ] ) => [
+				view,
+				-number,
+			] )
+		);
 	return {
 		insert: removed.map( ( row ) => ( {
 			row,
 			index: rows.indexOf( row ),
 		} ) ),
 		limit: rows.length,
-		getCounts:
-			getCounts &&
-			( ( row ) =>
-				Object.fromEntries(
-					Object.entries( getCounts( row ) ).map(
-						( [ view, number ] ) => [ view, -number ]
-					)
-				) ),
+		getCounts: getCounts && ( ( row ) => negate( getCounts( row ) ) ),
+		elsewhere: elsewhere && {
+			total: -elsewhere.total,
+			counts: negate( elsewhere.counts ),
+		},
 	};
 }
 
@@ -134,6 +145,12 @@ export function focusRow( index: number ) {
 		? row
 		: buttons?.[ buttons.length - 1 ];
 	target?.focus( { preventScroll: true } );
+	if ( target && target.ownerDocument.activeElement !== target ) {
+		// The actions of a row are hidden while something is selected.
+		row.querySelector< HTMLElement >( '[role="checkbox"]' )?.focus( {
+			preventScroll: true,
+		} );
+	}
 }
 
 /**

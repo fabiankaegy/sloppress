@@ -46,9 +46,11 @@ export function ActionDialog( {
 			<Stack direction="column" gap="xl">
 				{ children }
 				<Stack direction="row" gap="sm" justify="flex-end">
+					{ /* It has no color, because that of the scheme can be the red of what deletes. */ }
 					<WCButton
 						__next40pxDefaultSize
-						variant="tertiary"
+						variant="secondary"
+						className="admin-app__cancel"
 						onClick={ closeModal }
 					>
 						{ __( 'Cancel' ) }

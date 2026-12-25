@@ -13,6 +13,18 @@
 	white-space: normal;
 }
 
+/* Without room, the table scrolls, instead of having one word in each line. A phone has no columns. */
+@container (600px < width <= 960px) {
+	.dataviews-view-table .admin-app__cell {
+		width: max-content;
+		max-width: 240px;
+
+		&.column-description {
+			max-width: 480px;
+		}
+	}
+}
+
 .admin-app__cell p {
 	margin: 0;
 	font-size: inherit;
@@ -50,8 +62,7 @@
 
 .admin-app__title-detail {
 	color: var(--wpds-color-foreground-content-neutral-weak);
-	font-size: var(--wpds-typography-font-size-sm);
-	font-weight: var(--wpds-typography-font-weight-default);
+	font: var(--wp-admin-text-small);
 }
 
 .admin-app__image {
@@ -60,64 +71,19 @@
 	object-fit: cover;
 }
 
-.admin-app__badge {
-	display: inline-block;
-	padding: 0 var(--wpds-dimension-padding-sm);
-	border-radius: var(--wpds-border-radius-sm);
-	background: var(--wpds-color-background-surface-caution);
-	color: var(--wpds-color-foreground-content-caution);
-	font-size: 12px;
-	line-height: 24px;
-}
-
-/* On a phone, a comment is below its author. */
+/* On a phone, only what needs attention. */
 @container (max-width: 600px) {
-	.admin-app__list .dataviews-view-table:has(.column-comment),
-	.admin-app__list .dataviews-view-table:has(.column-comment) tbody {
-		display: block;
-	}
-
-	.admin-app__list .dataviews-view-table:has(.column-comment) thead,
-	.admin-app__list .dataviews-view-table tr:has(.column-comment) > td:has(.column-response, .column-date),
-	.admin-app__list .dataviews-view-table tr:has(.column-comment) > td:has(.column-status):not(:has(.admin-app__badge)) {
+	.dataviews-view-table .admin-app__cell.column-description > :not(.admin-app__row-notes) {
 		display: none;
 	}
 
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
-		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	/* The switch is next to the icon. The notes start at the icon, so they have more room. */
+	.admin-app__list tr:has(.admin-app__switch) {
+		--admin-app-phone-media-width: 76px;
 	}
 
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) > td {
-		grid-row: 1;
-		/* The width of a column is in its style attribute. */
-		width: auto !important;
-		/* The line between the rows. */
-		background-image: none;
-	}
-
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment)::before,
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment)::after,
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) > td::before {
-		display: none;
-	}
-
-	.admin-app__list .dataviews-view-table tbody tr > td:has(.column-comment) {
-		grid-row: 2;
-		grid-column: 2 / -1;
-		padding-block-start: 0;
-		padding-inline-end: var(--wpds-dimension-padding-2xl);
-	}
-
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) > td:has(.column-status) {
-		grid-row: 3;
-		grid-column: 2;
-		padding-block-start: 0;
-	}
-
-	.admin-app__list .dataviews-view-table tbody tr:has(.column-comment) > td:first-child {
-		padding-inline-start: var(--wpds-dimension-padding-2xl);
+	.admin-app__phone-value .admin-app__row-notes {
+		margin-inline-start: calc(-1 * var(--wpds-dimension-size-md) - var(--wpds-dimension-gap-md));
 	}
 }
 
@@ -190,6 +156,28 @@
 /* The panel has the space above the first field. */
 .admin-app__side form > .form-field:first-of-type {
 	margin-block-start: 0;
+}
+
+/* The footer is at the end of the panel, also when the form is short. */
+.admin-app__side,
+.admin-app__side > .admin-app__server-html:has(.admin-app__form-footer),
+.admin-app__side .form-wrap:has(> form > .admin-app__form-footer),
+.admin-app__side form:has(> .admin-app__form-footer) {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+
+.admin-app__side .admin-app__form-footer {
+	margin: auto calc(-1 * var(--wpds-dimension-padding-2xl)) calc(-1 * var(--wpds-dimension-padding-xl));
+	/* The panel has a padding below it. */
+	inset-block-end: calc(-1 * var(--wpds-dimension-padding-xl));
+}
+
+.admin-app__side .edit-term-notes {
+	margin-block: var(--wpds-dimension-gap-lg) var(--wpds-dimension-gap-2xl);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
 }
 
 /* Content. */
@@ -278,9 +266,7 @@
 .admin-app__section-about :is(h2, h3) {
 	margin: 0;
 	padding: 0;
-	font-size: var(--wpds-typography-font-size-lg);
-	font-weight: var(--wpds-typography-font-weight-emphasis);
-	line-height: var(--wpds-typography-line-height-sm);
+	font: var(--wp-admin-text-section);
 }
 
 .admin-app__section-about p {
@@ -291,6 +277,11 @@
 	line-height: var(--wpds-typography-line-height-sm);
 	overflow-wrap: anywhere;
 	text-wrap: pretty;
+}
+
+/* The links in a text have the color of the scheme, like the one in the header. */
+.admin-app .admin-app__section a:not([class]) {
+	color: var(--wpds-color-foreground-interactive-brand);
 }
 
 .admin-app__section-fields {
@@ -354,9 +345,7 @@
 .admin-app__section-fields .form-table > tbody > tr > th,
 .admin-app__side .form-field > label {
 	color: var(--wpds-color-foreground-content-neutral);
-	font-size: var(--wpds-typography-font-size-md);
-	font-weight: 500;
-	line-height: var(--wpds-typography-line-height-sm);
+	font: var(--wp-admin-text-label);
 }
 
 .admin-app__section-fields .form-table > tbody > tr > th:not(:empty, .screen-reader-text) {
@@ -370,6 +359,27 @@
 }
 
 /* The controls. */
+
+/* On a phone, WordPress makes these larger than the ones of the components. Their labels are easy to hit. */
+@media (max-width: 782px) {
+	.admin-app input:is([type="radio"], [type="checkbox"]):not(.admin-app__toggle) {
+		width: 16px;
+		height: 16px;
+	}
+
+	.admin-app input[type="radio"]:checked::before {
+		width: 8px;
+		height: 8px;
+		margin: auto;
+	}
+
+	.admin-app input[type="checkbox"]:not(.admin-app__toggle):checked::before {
+		width: 21px;
+		height: 21px;
+		margin: 0;
+		translate: -4px -3px;
+	}
+}
 
 /* The ID is because the classic forms have styles by their ID. */
 #wp-admin-app :is(.admin-app__section-fields, .admin-app__side) :is(input:is([type="text"], [type="email"], [type="url"], [type="tel"], [type="number"], [type="password"]), select, textarea) {
@@ -391,7 +401,7 @@
 	width: fit-content;
 	margin: 0;
 	padding-block: var(--wpds-dimension-padding-xs);
-	line-height: 1.5;
+	line-height: var(--wpds-typography-line-height-sm);
 }
 
 .admin-app .admin-app__section-fields label:has(input) + br {
@@ -407,9 +417,8 @@
 .admin-app__side .form-field p {
 	margin: var(--wpds-dimension-gap-sm) 0 0;
 	color: var(--wpds-color-foreground-content-neutral-weak);
-	font-size: var(--wpds-typography-font-size-sm);
+	font: var(--wp-admin-text-small);
 	font-style: normal;
-	line-height: var(--wpds-typography-line-height-sm);
 }
 
 .admin-app .admin-app__section-fields td .admin-app__toggle-label {
@@ -417,12 +426,12 @@
 	gap: var(--wpds-dimension-gap-sm);
 	align-items: center;
 	padding: 0;
-	font-weight: 400;
+	font-weight: var(--wpds-typography-font-weight-default);
 }
 
 .admin-app .admin-app__section-fields td:has(.admin-app__toggle) :is(.description, .admin-app__toggle-label ~ a) {
 	margin-block-start: var(--wpds-dimension-gap-xs);
-	padding-inline-start: calc(32px + var(--wpds-dimension-gap-sm));
+	padding-inline-start: calc(var(--wpds-dimension-size-md) + var(--wpds-dimension-gap-sm));
 }
 
 .admin-app__section-fields .available-structure-tags ul {
@@ -456,7 +465,7 @@
 	margin: 0;
 	padding: 0;
 	border: 1px solid var(--wpds-color-foreground-content-neutral-weak);
-	border-radius: 8px;
+	border-radius: var(--wpds-border-radius-lg);
 	background: transparent;
 	box-shadow: none;
 	transition: background-color 0.1s, border-color 0.1s;
@@ -480,7 +489,7 @@
 }
 
 .admin-app input.admin-app__toggle[type="checkbox"]:checked::before {
-	background: #fff;
+	background: var(--wpds-color-background-surface-neutral-strong);
 	transform: translateX(16px);
 }
 
@@ -496,17 +505,11 @@
 	}
 }
 
+/* The rest of it is in `../admin-app/style.css`. */
 .admin-app__form-footer {
-	display: flex;
-	gap: var(--wpds-dimension-gap-sm);
-	align-items: center;
-	justify-content: flex-end;
 	position: sticky;
 	inset-block-end: 0;
 	z-index: 1;
-	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
-	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
-	background: var(--wpds-color-background-surface-neutral-weak);
 }
 
 .admin-app__form-footer :is(.submit, .edit-tag-actions) {

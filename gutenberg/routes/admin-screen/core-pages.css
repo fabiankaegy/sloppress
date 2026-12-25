@@ -56,9 +56,7 @@
 
 		h4,
 		h3.is-smaller-heading {
-			font-size: var(--wpds-typography-font-size-lg);
-			font-weight: var(--wpds-typography-font-weight-emphasis);
-			line-height: var(--wpds-typography-line-height-md);
+			font: var(--wp-admin-text-section);
 		}
 
 		:is(p, li) {
@@ -96,8 +94,7 @@
 
 		.wp-person .web {
 			color: var(--wpds-color-foreground-content-neutral);
-			font-size: var(--wpds-typography-font-size-md);
-			font-weight: 500;
+			font: var(--wp-admin-text-label);
 		}
 
 		.wp-person .title {
@@ -199,8 +196,7 @@
 			border: 0;
 			background: none;
 			color: var(--wpds-color-foreground-content-neutral);
-			font-size: var(--wpds-typography-font-size-md);
-			font-weight: 500;
+			font: var(--wp-admin-text-label);
 		}
 
 		.accordion-section-title:hover {
@@ -245,7 +241,7 @@
 
 		.menu-name-label {
 			margin: 0;
-			font-weight: 500;
+			font: var(--wp-admin-text-label);
 		}
 
 		:is(.menu-name, .publishing-action) {
@@ -263,9 +259,8 @@
 
 		:is(h3, .menu-settings-group-name) {
 			margin: 0 0 var(--wpds-dimension-gap-sm);
-			font-size: var(--wpds-typography-font-size-md);
+			font: var(--wp-admin-text-label);
 			font-style: normal;
-			font-weight: 500;
 		}
 
 		.menu-settings {
@@ -350,13 +345,11 @@
 	}
 
 	.widget .widget-title h3 {
-		font-size: var(--wpds-typography-font-size-md);
-		font-weight: 500;
+		font: var(--wp-admin-text-label);
 	}
 
 	:is(.widgets-holder-wrap .sidebar-name, .widget-liquid-left) h2 {
-		font-size: var(--wpds-typography-font-size-lg);
-		font-weight: 500;
+		font: var(--wp-admin-text-section);
 	}
 
 	.widget-access-link {
@@ -400,8 +393,7 @@
 
 			.drag-drop-info {
 				color: var(--wpds-color-foreground-content-neutral);
-				font-size: var(--wpds-typography-font-size-lg);
-				font-weight: 500;
+				font: var(--wp-admin-text-section);
 			}
 		}
 
@@ -472,7 +464,7 @@
 		}
 
 		.media-list-title strong {
-			font-weight: 500;
+			font: var(--wp-admin-text-label);
 		}
 
 		.media-list-subtitle {
@@ -504,7 +496,7 @@
 			width: 200px;
 			height: 6px;
 			margin: 0;
-			border-radius: 6px;
+			border-radius: var(--wpds-border-radius-md);
 			background: var(--wpds-color-stroke-surface-neutral-weak);
 			box-shadow: none;
 

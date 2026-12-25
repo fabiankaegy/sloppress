@@ -1,6 +1,7 @@
 import type { Field, Form, SupportedLayouts, View } from '@wordpress/dataviews';
 import type { ScreenData } from '@wordpress/routes-admin-app';
 import type { ReactNode } from 'react';
+import type { ItemWords } from '../admin-screen/questions';
 
 export type { View };
 
@@ -82,7 +83,12 @@ export type PostRecord = Record< string, any >;
 /** What `wp_admin_app_get_post_list_screen()` returns. */
 export interface Screen extends ScreenData {
 	postType: string;
-	labels: Record< 'views' | 'notFound' | 'search', string >;
+	labels: Record<
+		'views' | 'notFound' | 'notFoundInTrash' | 'search',
+		string
+	>;
+	/** What the posts are. */
+	itemWords: ItemWords;
 	search: ListSearch;
 	viewList: ViewListEntry[];
 	/** The slug of the open view. */
@@ -130,6 +136,10 @@ export interface Post {
 	rowActions: Record< string, string >;
 	/** For the JavaScript of plugins, when there is some. */
 	record: PostRecord | null;
+	/** Whether visitors see it as the homepage, or as the page with the latest posts. */
+	sitePage: 'homepage' | 'posts' | null;
+	/** Where it opens, when that is not the editor for its content. */
+	editUrl: string | null;
 }
 
 export interface Pagination {
@@ -162,7 +172,21 @@ export type Item = Pick<
 	| 'order'
 	| 'rowActions'
 	| 'record'
-> & { cells: Record< string, ReactNode > };
+	| 'sitePage'
+	| 'editUrl'
+> & {
+	cells: Record< string, ReactNode >;
+	/** Whether it is one of all posts that match, which only have what the actions of core need. */
+	isPartial?: boolean;
+};
+
+/** Posts that are the same, from `wp_admin_app_get_all_posts()`. */
+export interface PostGroup extends Pick<
+	Post,
+	'status' | 'actions' | 'sitePage'
+> {
+	ids: number[];
+}
 
 export interface ActionResult {
 	done: number;
@@ -188,3 +212,21 @@ export interface QuickEditResult extends ActionResult {
 	/** The messages for values that are not valid, by field. */
 	fieldErrors: Record< string, string >;
 }
+
+/** A page that someone can choose. */
+export interface PageOption {
+	value: string;
+	label: string;
+}
+
+/** What `wp_admin_app_get_homepage_settings()` returns. */
+export interface HomepageSettingsData {
+	homepage: PageOption | null;
+	posts: PageOption | null;
+	/** The first pages, before someone searches. */
+	pages: PageOption[];
+	canCreate: boolean;
+}
+
+/** A page that exists, or the title of one to create. */
+export type ChosenPage = { id: number } | { title: string };

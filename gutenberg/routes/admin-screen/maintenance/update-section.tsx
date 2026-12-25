@@ -80,9 +80,9 @@ function getDescription( type: UpdateType, count: number ) {
  */
 function getButtonLabel( type: UpdateType, count: number ) {
 	const labels: Record< UpdateType, string > = {
-		plugins: __( 'Update Plugins' ),
-		themes: __( 'Update Themes' ),
-		translations: __( 'Update Translations' ),
+		plugins: __( 'Update plugins' ),
+		themes: __( 'Update themes' ),
+		translations: __( 'Update translations' ),
 	};
 	return count
 		? sprintf(
@@ -385,7 +385,7 @@ export function UpdateSection( {
 										)
 									}
 								/>
-								{ __( 'Select All' ) }
+								{ __( 'Select all' ) }
 							</label>
 							<WCButton
 								__next40pxDefaultSize

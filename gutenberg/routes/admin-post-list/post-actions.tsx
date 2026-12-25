@@ -1,20 +1,34 @@
-import { Button as WCButton } from '@wordpress/components';
 import type { Action, RenderModalProps } from '@wordpress/dataviews';
 import { useMemo, useState } from '@wordpress/element';
-import { __, _n, _x, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { backup, drawerRight, external, trash } from '@wordpress/icons';
 import { clickRowAction } from '@wordpress/routes-admin-app';
 import type { ReactNode } from 'react';
-import { InputControl, Stack, Text } from '@wordpress/ui';
+import { InputControl, Text } from '@wordpress/ui';
+import { ActionDialog } from '../admin-screen/action-dialog';
+import {
+	CANNOT_BE_UNDONE,
+	getDeleteLabel,
+	getDeleteQuestion,
+	getItems,
+	type ItemWords,
+	type Question,
+} from '../admin-screen/questions';
 import { getText } from './get-text';
 import type { Item, ListAction, Screen } from './types';
 
 export interface ActionParts< T = Item > {
 	icon?: ReactNode;
 	/** What to confirm before the action runs. */
-	getQuestion?: ( items: T[] ) => string;
+	getQuestion?: ( items: T[], words?: ItemWords | null ) => Question;
+	/** The same, for an action that only asks about some items. */
+	getRareQuestion?: (
+		items: T[],
+		words?: ItemWords | null
+	) => Question | undefined;
+	/** The text of the button, when there is no question. */
 	submitLabel?: string;
-	/** Whether it deletes something for good. */
+	/** Whether it deletes something, when there is no question. */
 	isDestructive?: boolean;
 	/** The input for the new value. */
 	input?: {
@@ -28,29 +42,67 @@ export interface ActionParts< T = Item > {
 
 const getTitle = ( items: Item[] ) => items[ 0 ].title || __( '(no title)' );
 
+/**
+ * Returns what visitors see when the homepage or the posts page is gone.
+ *
+ * @param items The posts that are gone then.
+ */
+function getSitePageText( items: Item[] ) {
+	const has = ( page: Item[ 'sitePage' ] ) =>
+		items.some( ( { sitePage } ) => sitePage === page );
+	if ( has( 'homepage' ) ) {
+		return __(
+			'This is your homepage. Without it, visitors see your latest posts there.'
+		);
+	}
+	return has( 'posts' )
+		? __(
+				'This page shows your latest posts. Without it, they have no page of their own.'
+			)
+		: undefined;
+}
+
+/**
+ * Returns the question before posts go to the trash. There is an "Undo" after it, so only
+ * what visitors see at once needs a question.
+ *
+ * @param items The posts.
+ */
+function getTrashQuestion(
+	items: Item[],
+	words?: ItemWords | null
+): Question | undefined {
+	const text = getSitePageText( items );
+	return text
+		? {
+				title:
+					items.length === 1
+						? sprintf(
+								/* translators: %s: Title of a page. */
+								__( 'Move “%s” to the trash?' ),
+								getTitle( items )
+							)
+						: sprintf(
+								/* translators: %s: Number of posts and what they are, such as "3 pages". */
+								__( 'Move %s to the trash?' ),
+								getItems( items.length, words )
+							),
+				label: __( 'Move to trash' ),
+				text,
+			}
+		: undefined;
+}
+
+const getAllPagesText = ( items: Item[] ) =>
+	items.some( ( { isPartial } ) => isPartial )
+		? __( 'They are on all pages of this list, not only on this one.' )
+		: undefined;
+
 /** The parts of the actions that change posts. The server has their names, and runs them. */
 const getActionParts = (): Record< string, ActionParts > => ( {
 	'move-to-trash': {
 		icon: trash,
-		submitLabel: _x( 'Trash', 'verb' ),
-		getQuestion: ( items ) =>
-			items.length === 1
-				? sprintf(
-						// translators: %s: The item's title.
-						__(
-							'Are you sure you want to move "%s" to the trash?'
-						),
-						getTitle( items )
-					)
-				: sprintf(
-						// translators: %d: The number of items (2 or more).
-						_n(
-							'Are you sure you want to move %d item to the trash?',
-							'Are you sure you want to move %d items to the trash?',
-							items.length
-						),
-						items.length
-					),
+		getRareQuestion: getTrashQuestion,
 		getMessage: ( items ) =>
 			items.length === 1
 				? sprintf(
@@ -85,25 +137,25 @@ const getActionParts = (): Record< string, ActionParts > => ( {
 	},
 	'permanently-delete': {
 		icon: trash,
-		submitLabel: __( 'Delete permanently' ),
-		getQuestion: ( items ) =>
-			items.length === 1
-				? sprintf(
-						// translators: %s: The item's title.
-						__(
-							'Are you sure you want to permanently delete "%s"?'
-						),
-						getTitle( items )
-					)
-				: sprintf(
-						// translators: %d: number of items to delete.
-						_n(
-							'Are you sure you want to permanently delete %d item?',
-							'Are you sure you want to permanently delete %d items?',
-							items.length
-						),
-						items.length
-					),
+		getQuestion: ( items, words ) => ( {
+			title: getDeleteQuestion(
+				items.map( ( { title } ) => title ),
+				words
+			),
+			label: getDeleteLabel(
+				items.length,
+				__( 'Delete permanently' ),
+				words
+			),
+			text: [
+				getAllPagesText( items ),
+				getSitePageText( items ),
+				CANNOT_BE_UNDONE(),
+			]
+				.filter( Boolean )
+				.join( ' ' ),
+			isDestructive: true,
+		} ),
 		getMessage: ( items ) =>
 			items.length === 1
 				? sprintf(
@@ -132,99 +184,86 @@ const getActionParts = (): Record< string, ActionParts > => ( {
 		getMessage: () => __( 'Order updated.' ),
 	},
 	'set-as-homepage': {
-		submitLabel: __( 'Set homepage' ),
-		getQuestion: ( items ) =>
-			sprintf(
-				// translators: %s: Title of a page.
-				__( 'Set "%s" as the site homepage?' ),
+		getQuestion: ( items ) => ( {
+			title: sprintf(
+				/* translators: %s: Title of a page. */
+				__( 'Set “%s” as the homepage?' ),
 				getTitle( items )
 			),
+			label: __( 'Set homepage' ),
+			text: __( 'Visitors see it first when they open your site.' ),
+		} ),
 		getMessage: () => __( 'Homepage updated.' ),
 	},
 	'set-as-posts-page': {
-		submitLabel: __( 'Set posts page' ),
-		getQuestion: ( items ) =>
-			sprintf(
-				// translators: %s: Title of a page.
-				__( 'Set "%s" as the posts page?' ),
+		getQuestion: ( items ) => ( {
+			title: sprintf(
+				/* translators: %s: Title of a page. */
+				__( 'Set “%s” as the posts page?' ),
 				getTitle( items )
 			),
+			label: __( 'Set posts page' ),
+			text: __(
+				'It shows your latest posts, instead of its own content.'
+			),
+		} ),
 		getMessage: () => __( 'Posts page updated.' ),
 	},
 } );
 
 /**
- * The form in the dialog of an action.
+ * What is in the dialog of an action: its question, or an input for the new value.
  *
  * @param props
  * @param props.items      The items.
  * @param props.closeModal Closes the dialog.
- * @param props.parts      The parts of the action.
+ * @param props.parts      What the dialog shows.
+ * @param props.words      What the items are.
  * @param props.run        Runs the action.
- * @param props.children   What someone should know before.
+ * @param props.children   What to know before that, such as where the item is used.
  * @param props.isWaiting  Whether that is not there yet.
  */
 export function ActionForm< T >( {
 	items,
 	closeModal,
 	parts,
+	words,
 	run,
 	children,
 	isWaiting,
 }: RenderModalProps< T > & {
 	parts: Omit< ActionParts< T >, 'getMessage' >;
+	words?: ItemWords | null;
 	run: ( items: T[], value?: string ) => void;
 	children?: ReactNode;
 	isWaiting?: boolean;
 } ) {
 	const { getQuestion, input, submitLabel, isDestructive } = parts;
+	const question = getQuestion?.( items, words );
 	const [ value, setValue ] = useState(
 		() => input?.getValue( items[ 0 ] ) ?? ''
 	);
-
 	return (
-		<form
-			onSubmit={ ( event ) => {
-				event.preventDefault();
-				// The list shows the change at once.
-				closeModal?.();
-				run( items, input && value );
-			} }
+		<ActionDialog
+			label={ question?.label ?? submitLabel ?? __( 'Save' ) }
+			isDestructive={ question?.isDestructive ?? isDestructive }
+			isDisabled={ isWaiting }
+			closeModal={ closeModal }
+			onConfirm={ () => run( items, value ) }
 		>
-			<Stack direction="column" gap="lg">
-				{ getQuestion && <Text>{ getQuestion( items ) }</Text> }
-				{ children }
-				{ input && (
-					<InputControl
-						label={ input.label }
-						description={ input.help }
-						type={ input.type ?? 'text' }
-						value={ value }
-						onValueChange={ setValue }
-						required
-					/>
-				) }
-				<Stack direction="row" gap="sm" justify="flex-end">
-					<WCButton
-						__next40pxDefaultSize
-						variant="tertiary"
-						onClick={ closeModal }
-					>
-						{ __( 'Cancel' ) }
-					</WCButton>
-					<WCButton
-						__next40pxDefaultSize
-						variant="primary"
-						isDestructive={ isDestructive }
-						disabled={ isWaiting }
-						accessibleWhenDisabled
-						type="submit"
-					>
-						{ submitLabel ?? __( 'Save' ) }
-					</WCButton>
-				</Stack>
-			</Stack>
-		</form>
+			{ question && <Text>{ question.text }</Text> }
+			{ children }
+			{ input && (
+				<InputControl
+					label={ input.label }
+					description={ input.help }
+					type={ input.type ?? 'text' }
+					value={ value }
+					onValueChange={ setValue }
+					required
+				/>
+			) }
+		</ActionDialog>
 	);
 }
 
@@ -234,25 +273,31 @@ export function ActionForm< T >( {
  * @param options
  * @param options.screen      The data of the screen.
  * @param options.items       The posts on the page.
- * @param options.runAction   Runs an action of core. The message is for when it is done.
+ * @param options.runAction   Runs an action of core. The function returns the message for when it is done.
+ * @param options.onAsk       Shows a question that an action only sometimes has. The function runs the action.
  * @param options.onQuickEdit Opens the form to edit posts.
+ * @param options.onHomepage  Opens the homepage settings.
  * @return The actions for `DataViews`.
  */
 export function usePostActions( {
 	screen,
 	items: allItems,
 	runAction,
+	onAsk,
 	onQuickEdit,
+	onHomepage,
 }: {
 	screen: Screen;
 	items: Item[];
 	runAction: (
 		id: string,
 		items: Item[],
-		message: string,
+		getMessage: ( items: Item[] ) => string,
 		value?: string
 	) => void;
+	onAsk: ( question: Question, run: () => void ) => void;
 	onQuickEdit: ( items: Item[] ) => void;
+	onHomepage: ( items: Item[] ) => void;
 } ): Action< Item >[] {
 	// All rows render again with a new action, and most changes of a post do not change these.
 	const rowActionNames = Array.from(
@@ -262,6 +307,7 @@ export function usePostActions( {
 	).join( '\n' );
 	return useMemo( () => {
 		const allParts = getActionParts();
+		const words = screen.itemWords;
 		const isEligible = ( id: string ) => ( item: Item ) =>
 			item.actions.includes( id );
 
@@ -280,6 +326,9 @@ export function usePostActions( {
 					isPrimary: true,
 					callback: onQuickEdit,
 				};
+			}
+			if ( id === 'homepage-settings' ) {
+				return { ...base, label, callback: onHomepage };
 			}
 			if ( id === 'view-post' ) {
 				return {
@@ -311,24 +360,39 @@ export function usePostActions( {
 				return null;
 			}
 			const run = ( items: Item[], value?: string ) =>
-				runAction( id, items, parts.getMessage( items ), value );
-			if ( ! parts.getQuestion && ! parts.input ) {
+				runAction( id, items, parts.getMessage, value );
+			const { input, getQuestion, getRareQuestion } = parts;
+			if ( ! input && ! getQuestion ) {
 				return {
 					...base,
 					label,
 					icon: parts.icon,
-					callback: ( items ) => run( items ),
+					callback: ( items ) => {
+						const question = getRareQuestion?.( items, words );
+						if ( question ) {
+							onAsk( question, () => run( items ) );
+						} else {
+							run( items );
+						}
+					},
 				};
 			}
 			return {
 				...base,
 				label,
 				icon: parts.icon,
-				modalHeader: label,
-				hideModalHeader: ! parts.input,
+				modalHeader: getQuestion
+					? ( items ) => getQuestion( items, words ).title
+					: label,
+				modalSize: 'small',
 				modalFocusOnMount: 'firstContentElement',
 				RenderModal: ( props ) => (
-					<ActionForm { ...props } parts={ parts } run={ run } />
+					<ActionForm
+						{ ...props }
+						parts={ parts }
+						words={ words }
+						run={ run }
+					/>
 				),
 			};
 		};
@@ -348,6 +412,9 @@ export function usePostActions( {
 				id: `bulk-${ id }`,
 				label,
 				supportsBulk: true,
+				// A homepage with the latest posts is not a post. The URL has no room for the
+				// posts of all pages.
+				isEligible: ( item ) => !! item.id && ! item.isPartial,
 				callback: ( items ) => {
 					const url = new URL( screen.bulkUrl );
 					url.searchParams.set( 'action', id );
@@ -365,5 +432,5 @@ export function usePostActions( {
 			...rowActions,
 			...bulkActions,
 		];
-	}, [ screen, rowActionNames, runAction, onQuickEdit ] );
+	}, [ screen, rowActionNames, runAction, onAsk, onQuickEdit, onHomepage ] );
 }

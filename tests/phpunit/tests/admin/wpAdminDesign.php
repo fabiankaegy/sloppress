@@ -115,6 +115,43 @@ class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
 	}
 
 	/**
+	 * What a plugin changes has to win over the design, like it wins over core.
+	 *
+	 * @covers ::wp_admin_design_enqueue_core_classes
+	 */
+	public function test_the_classes_of_core_are_after_core_and_before_plugins() {
+		set_current_screen( 'dashboard' );
+		wp_enqueue_style( 'colors' );
+		add_action(
+			'admin_enqueue_scripts',
+			static function () {
+				wp_enqueue_style( 'acme', 'https://example.org/acme.css', array(), null );
+			},
+			0
+		);
+		do_action( 'admin_enqueue_scripts', 'index.php' );
+
+		$styles = clone wp_styles();
+		$styles->all_deps( $styles->queue );
+		$order = array_flip( array_values( array_intersect( $styles->to_do, array( 'forms', 'buttons', 'common', 'admin-classes', 'acme' ) ) ) );
+		$this->assertCount( 5, $order );
+		$this->assertSame( 3, $order['admin-classes'] );
+		$this->assertSame( 4, $order['acme'] );
+	}
+
+	/**
+	 * The file only has values that a plugin can change with the selectors of core.
+	 *
+	 * @coversNothing
+	 */
+	public function test_the_classes_of_core_have_no_layout() {
+		$css = preg_replace( '#/\*.*?\*/#s', '', file_get_contents( ABSPATH . 'wp-admin/css/admin-classes.css' ) );
+		$this->assertStringNotContainsString( '!important', $css );
+		$this->assertDoesNotMatchRegularExpression( '/#[\w-]+\s*[{,.:]/', $css, 'IDs are stronger than what plugins use.' );
+		$this->assertDoesNotMatchRegularExpression( '/^\s*(display|position|float|width|height|margin|inset|flex|grid)[\w-]*:/m', $css );
+	}
+
+	/**
 	 * @covers ::wp_admin_design_enqueue_styles
 	 */
 	public function test_visitors_get_no_stylesheet() {

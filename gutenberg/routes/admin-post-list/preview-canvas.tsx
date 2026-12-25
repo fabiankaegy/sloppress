@@ -7,23 +7,22 @@ const DELAY = 150;
 /**
  * Opens the editor, in a new tab if someone asks for that.
  *
- * @param event  The click.
- * @param postId The ID of the post.
+ * @param event   The click.
+ * @param editUrl The URL of the editor.
  */
 function openEditor(
 	event: Pick<
 		MouseEvent,
 		'metaKey' | 'ctrlKey' | 'preventDefault' | 'stopPropagation'
 	>,
-	postId: number
+	editUrl: string
 ) {
 	event.preventDefault();
 	event.stopPropagation();
-	const url = `post.php?post=${ postId }&action=edit`;
 	if ( event.metaKey || event.ctrlKey ) {
-		window.open( url );
+		window.open( editUrl );
 	} else {
-		window.location.assign( url );
+		window.location.assign( editUrl );
 	}
 }
 
@@ -38,14 +37,17 @@ function openEditor(
  *
  * @param props
  * @param props.postType The post type.
- * @param props.postId   The ID of the post.
+ * @param props.postId   The ID of the post, or 0 for a homepage that is not a post.
+ * @param props.editUrl  The URL of the editor.
  */
 export function PreviewCanvas( {
 	postType,
 	postId,
+	editUrl,
 }: {
 	postType: string;
 	postId: number;
+	editUrl: string;
 } ) {
 	const frameRef = useRef< HTMLIFrameElement >( null );
 	const lastChangeRef = useRef( -DELAY );
@@ -74,9 +76,12 @@ export function PreviewCanvas( {
 				const frame = frameRef.current!;
 				const last = frame.contentDocument;
 				const query = new URLSearchParams( {
-					[ postType === 'page' ? 'page_id' : 'p' ]: String( postId ),
-					post_type: postType,
-					preview: 'true',
+					...( postId && {
+						[ postType === 'page' ? 'page_id' : 'p' ]:
+							String( postId ),
+						post_type: postType,
+						preview: 'true',
+					} ),
 					wp_site_preview: '1',
 				} );
 				// The address of the frame would be a step in the history.
@@ -92,7 +97,7 @@ export function PreviewCanvas( {
 					}
 					page?.addEventListener(
 						'click',
-						( event ) => openEditor( event, postId ),
+						( event ) => openEditor( event, editUrl ),
 						true
 					);
 					setIsReady( true );
@@ -105,13 +110,13 @@ export function PreviewCanvas( {
 			clearTimeout( timer );
 			window.cancelAnimationFrame( request );
 		};
-	}, [ postType, postId, isVisible ] );
+	}, [ postType, postId, editUrl, isVisible ] );
 
 	return (
 		<div
 			className="admin-post-list__preview"
 			role="presentation"
-			onClick={ ( event ) => openEditor( event, postId ) }
+			onClick={ ( event ) => openEditor( event, editUrl ) }
 		>
 			<iframe
 				ref={ frameRef }

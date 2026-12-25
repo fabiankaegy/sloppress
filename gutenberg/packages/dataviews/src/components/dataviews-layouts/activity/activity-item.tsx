@@ -6,6 +6,7 @@ import { Stack, VisuallyHidden } from '@wordpress/ui';
 import ItemActions, { PrimaryActions } from '../../dataviews-item-actions';
 import DataViewsContext from '../../dataviews-context';
 import { ItemClickWrapper } from '../utils/item-click-wrapper';
+import type { ItemSelectionHandler } from '../utils/use-selection-props';
 import type { NormalizedField, ViewActivityProps } from '../../../types';
 
 function ActivityItem< Item >(
@@ -16,6 +17,7 @@ function ActivityItem< Item >(
 		descriptionField?: NormalizedField< Item >;
 		otherFields: NormalizedField< Item >[];
 		posinset?: number;
+		onItemContextMenu: ItemSelectionHandler;
 	}
 ) {
 	const {
@@ -27,6 +29,8 @@ function ActivityItem< Item >(
 		descriptionField,
 		otherFields,
 		posinset,
+		getItemId,
+		onItemContextMenu,
 		onClickItem,
 		renderItemLink,
 		isItemClickable,
@@ -96,6 +100,9 @@ function ActivityItem< Item >(
 	return (
 		<div
 			role={ infiniteScrollEnabled ? 'article' : undefined }
+			onContextMenu={ ( event ) =>
+				onItemContextMenu( getItemId( item ), event )
+			}
 			aria-posinset={ posinset }
 			aria-setsize={
 				infiniteScrollEnabled ? paginationInfo.totalItems : undefined

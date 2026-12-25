@@ -1,5 +1,4 @@
 import { useEvent } from '@wordpress/compose';
-import { DataViews } from '@wordpress/dataviews';
 import type { Action, Field } from '@wordpress/dataviews';
 import {
 	useEffect,
@@ -14,26 +13,45 @@ import type { ComponentProps, ComponentType } from 'react';
 import {
 	AdminPanel,
 	AdminScreen,
-	focusRow,
-	getItemCount,
 	getRegisteredBundle,
+	inOrder,
 	loadBundle,
 	refreshScreen,
 	replaceAddress,
 	useAdminScreen,
-	useOptimisticList,
 } from '@wordpress/routes-admin-app';
+import {
+	focusRow,
+	changeList,
+	useOptimisticList,
+	type ListChange,
+	getItemCount,
+	AdminList,
+} from '@wordpress/routes-admin-app/list';
 import { getUserModifications } from '../../packages/views/src/resolve-view';
 import { getChangedView, getListUrl, getStatus } from './list-view';
-import { EmptyTrash } from './empty-trash';
-import { getFieldElements, getQuickEdit, saveView } from './functions';
+import {
+	findPages,
+	getAllPosts,
+	getFieldElements,
+	getHomepageSettings,
+	getQuickEdit,
+	saveView,
+} from './functions';
 import { PreviewCanvas } from './preview-canvas';
 import { usePostActions } from './post-actions';
+import { ConfirmDialog } from '../admin-screen/confirm-dialog';
+import {
+	getEmptyText,
+	getQuestion,
+	type Question,
+} from '../admin-screen/questions';
 import { QuickEditContext } from './quick-edit-context';
 import { getTermsFilter } from './terms-filter';
 import { usePostChanges } from './use-post-changes';
 import { useRegisteredParts } from './registered-parts';
 import type {
+	HomepageSettingsData,
 	Item,
 	ListSearch,
 	Pagination,
@@ -46,7 +64,33 @@ import type {
 const getItemId = ( item: Item ) => String( item.id );
 const getItemLevel = ( item: Item ) => item.level;
 const canEdit = ( item: Item ) => item.actions.includes( 'edit' );
-const getEditUrl = ( item: Item ) => `post.php?post=${ item.id }&action=edit`;
+const getEditUrl = ( item: Item ) =>
+	item.editUrl ?? `post.php?post=${ item.id }&action=edit`;
+
+/** What shows below the title on a phone. */
+const getPhoneFields = ( { cells, status, states }: Item ) =>
+	// Most pages with a mark, such as the homepage, are published.
+	( states.length && status === 'publish'
+		? [ 'date' ]
+		: [ 'status', 'date' ]
+	).filter( ( id ) => cells[ id ] );
+
+/** With more posts, an action for all of them would take too long. The server has the same limit. */
+const MAX_ITEMS = 5000;
+
+const PARTIAL_ITEM = {
+	title: '',
+	level: 0,
+	states: [],
+	link: '',
+	revisions: null,
+	order: 0,
+	rowActions: {},
+	record: null,
+	editUrl: null,
+	cells: {},
+	isPartial: true,
+};
 
 // Outside of the list, because all links render again with a new one.
 const renderItemLink = ( {
@@ -86,24 +130,36 @@ export function PostList( {
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const admin = useAdminScreen( screen );
 	const { navigate, submit, change, showMessage } = admin;
+	const [ longChange, setLongChange ] = useState< ListChange< Item > | null >(
+		null
+	);
 	const [ { rows: items, total, counts, isChanged }, showChange ] =
 		useOptimisticList(
-			useMemo(
-				() => ( {
+			useMemo( () => {
+				const list = {
 					rows: serverItems,
 					total: pagination.totalItems,
 					counts: Object.fromEntries(
 						viewList.map( ( { slug, count } ) => [ slug, count ] )
 					),
-				} ),
-				[ serverItems, pagination, viewList ]
-			),
+				};
+				return longChange
+					? changeList( list, longChange, getItemId )
+					: list;
+			}, [ serverItems, pagination, viewList, longChange ] ),
 			getItemId
 		);
 	const [ isEmptyingTrash, setIsEmptyingTrash ] = useState( false );
+	const [ question, setQuestion ] = useState<
+		( Question & { run: () => void } ) | null
+	>( null );
 	const [ quickEdit, setQuickEdit ] = useState< QuickEditData | null >(
 		null
 	);
+	const [ homepageSettings, setHomepageSettings ] = useState< {
+		data: HomepageSettingsData;
+		Form: ComponentType< any >;
+	} | null >( null );
 
 	// The controls show a change at once, and the posts follow.
 	const [ view, setView ] = useState( serverView );
@@ -246,15 +302,33 @@ export function PostList( {
 		[ screen.fields, plugins.fields, getElements, hasLockedStatus ]
 	);
 
-	const { runAction, saveQuickEdit } = usePostChanges( {
+	const { runAction, saveQuickEdit, saveHomepage } = usePostChanges( {
 		admin,
 		screen,
 		items,
 		showChange,
+		setLongChange,
 		shownStatus: getStatus( {
 			view: layers.activeViewOverrides ?? undefined,
 		} ),
 	} );
+	/** Returns all posts that match, with only what the actions of core need. */
+	const getAllItems = async (): Promise< Item[] > => {
+		try {
+			// After the changes that the list already shows.
+			const groups = await inOrder( () => getAllPosts( postType ) );
+			return groups.flatMap( ( { ids, ...group } ) =>
+				ids.map( ( id ) => ( { ...PARTIAL_ITEM, ...group, id } ) )
+			);
+		} catch ( error ) {
+			showMessage(
+				__(
+					'The items could not be selected. Reload the page and try again.'
+				)
+			);
+			throw error;
+		}
+	};
 	const quickEditRowRef = useRef( 0 );
 	// All rows render again with a new action, so these stay the same.
 	const actions: Action< Item >[] = usePostActions( {
@@ -280,6 +354,22 @@ export function PostList( {
 				)
 			);
 		} ),
+		onAsk: useEvent( ( asked: Question, run: () => void ) =>
+			setQuestion( { ...asked, run } )
+		),
+		onHomepage: useEvent( () =>
+			change( async () => {
+				const [ data ] = await Promise.all( [
+					getHomepageSettings(),
+					// It has both forms.
+					loadBundle( 'quick-edit' ),
+				] );
+				setHomepageSettings( {
+					data,
+					Form: getRegisteredBundle( 'homepage-settings' )!,
+				} );
+			}, __( 'The form could not be opened. Reload the page and try again.' ) )
+		),
 	} );
 
 	// Another page starts at the top, and the element that scrolls stays the same.
@@ -296,6 +386,15 @@ export function PostList( {
 			onHide: () => focusRow( quickEditRowRef.current ),
 		} ),
 		[ saveQuickEdit ]
+	);
+
+	const homepageContext = useMemo(
+		() => ( {
+			onClose: () => setHomepageSettings( null ),
+			findPages,
+			save: saveHomepage,
+		} ),
+		[ saveHomepage ]
 	);
 
 	const [ QuickEditComponent, setQuickEditComponent ] = useState<
@@ -345,6 +444,7 @@ export function PostList( {
 							<PreviewCanvas
 								postType={ postType }
 								postId={ previewed.id }
+								editUrl={ getEditUrl( previewed ) }
 							/>
 						) }
 					</AdminPanel>
@@ -371,13 +471,21 @@ export function PostList( {
 							ariaLabel: labels.views,
 						}
 			}
-			count={ total ? getItemCount( items.length, total ) : undefined }
+			count={
+				total
+					? getItemCount(
+							// A homepage with the latest posts is not a page.
+							items.filter( ( { id } ) => id ).length,
+							total
+						)
+					: undefined
+			}
 			actions={ [
 				...( trashCount
 					? [
 							{
 								id: 'empty-trash',
-								label: __( 'Empty Trash' ),
+								label: __( 'Empty trash' ),
 								isPrimary: true,
 								onClick: () => setIsEmptyingTrash( true ),
 							},
@@ -386,7 +494,7 @@ export function PostList( {
 				...plugins.headerActions,
 			] }
 		>
-			<DataViews
+			<AdminList
 				data={ items }
 				fields={ fields }
 				view={
@@ -398,7 +506,9 @@ export function PostList( {
 				onChangeView={ onChangeView }
 				actions={ [ ...actions, ...plugins.actions ] }
 				isLoading={
-					( admin.isNavigating || admin.isChanging ) &&
+					( admin.isNavigating ||
+						admin.isChanging ||
+						!! longChange ) &&
 					// The next posts are on their way.
 					( ! isChanged || ( ! items.length && total > 0 ) )
 				}
@@ -409,10 +519,18 @@ export function PostList( {
 				selection={ previewed ? [ getItemId( previewed ) ] : selection }
 				onChangeSelection={ onChangeSelection }
 				searchLabel={ labels.search }
+				getAllItems={ total <= MAX_ITEMS ? getAllItems : undefined }
 				onReset={ layers.persistedView ? () => save( null ) : false }
 				isItemClickable={ canEdit }
 				renderItemLink={ renderItemLink }
-				empty={ labels.notFound }
+				emptyTitle={
+					activeView === 'trash'
+						? labels.notFoundInTrash
+						: labels.notFound
+				}
+				emptyAction={ activeView === 'all' && screen.primaryAction }
+				allItems={ counts.all ?? undefined }
+				phoneFields={ getPhoneFields }
 			/>
 			<QuickEditContext.Provider value={ quickEditContext }>
 				{ quickEdit && QuickEditComponent && (
@@ -422,10 +540,19 @@ export function PostList( {
 					/>
 				) }
 			</QuickEditContext.Provider>
+			{ homepageSettings && (
+				<homepageSettings.Form
+					{ ...homepageSettings.data }
+					context={ homepageContext }
+				/>
+			) }
 			{ plugins.modal }
 			{ isEmptyingTrash && (
-				<EmptyTrash
-					count={ trashCount }
+				<ConfirmDialog
+					title={ getQuestion( __( 'Empty trash' ) ) }
+					label={ __( 'Empty trash' ) }
+					isDestructive
+					text={ getEmptyText( trashCount, screen.itemWords ) }
 					onClose={ () => setIsEmptyingTrash( false ) }
 					// WordPress deletes the posts, and comes back with a notice.
 					onConfirm={ () =>
@@ -435,6 +562,13 @@ export function PostList( {
 							)
 						)
 					}
+				/>
+			) }
+			{ question && (
+				<ConfirmDialog
+					{ ...question }
+					onClose={ () => setQuestion( null ) }
+					onConfirm={ question.run }
 				/>
 			) }
 		</AdminScreen>

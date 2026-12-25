@@ -1,4 +1,4 @@
-import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
+import { filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
 import {
 	createContext,
@@ -10,7 +10,6 @@ import {
 import { __, _x, sprintf } from '@wordpress/i18n';
 import {
 	AdminScreen,
-	getItemCount,
 	openLink,
 	refreshScreen,
 	replaceAddress,
@@ -18,6 +17,7 @@ import {
 	useAdminScreen,
 	useOptimisticState,
 } from '@wordpress/routes-admin-app';
+import { getItemCount, AdminList } from '@wordpress/routes-admin-app/list';
 import type { ComponentProps } from 'react';
 import { saveView } from '../../admin-post-list/functions';
 import { useRegisteredParts } from '../../admin-post-list/registered-parts';
@@ -385,7 +385,7 @@ export function TemplatesScreen( { screen }: { screen: TemplatesData } ) {
 		>
 			<CellsContext.Provider value={ cells }>
 				<UsedByProvider uses={ uses }>
-					<DataViews
+					<AdminList
 						data={ data }
 						fields={ fields }
 						view={ view }
@@ -417,10 +417,11 @@ export function TemplatesScreen( { screen }: { screen: TemplatesData } ) {
 						isItemClickable={ () => true }
 						renderItemLink={ renderItemLink }
 						searchLabel={ labels.search }
-						empty={
+						emptyTitle={
 							( hasUsesFilter && getCountingMessage( uses ) ) ||
 							labels.notFound
 						}
+						allItems={ items.length }
 					/>
 				</UsedByProvider>
 			</CellsContext.Provider>

@@ -107,7 +107,7 @@ test.describe( 'The navigation of the admin', () => {
 			measure();
 		} );
 		await getItem( page, 'Settings' ).click();
-		await expect( page.getByRole( 'heading', { name: 'General Settings', level: 1 } ) ).toBeVisible();
+		await expect( page.getByRole( 'heading', { name: 'General', level: 1 } ) ).toBeVisible();
 		await expect( page.locator( '#adminmenu > .is-closing' ) ).toHaveCount( 0 );
 		const sizes = await page.evaluate( () => window.sizes );
 		expect( sizes.length ).toBeGreaterThan( 2 );
@@ -212,7 +212,7 @@ test.describe( 'The navigation of the admin', () => {
 		const tablet = await context.newPage();
 		await tablet.goto( page.url() );
 		await getItem( tablet, 'Settings' ).tap();
-		await expect( tablet.getByRole( 'heading', { name: 'General Settings', level: 1 } ) ).toBeVisible();
+		await expect( tablet.getByRole( 'heading', { name: 'General', level: 1 } ) ).toBeVisible();
 		await getSection( tablet ).getByRole( 'link', { name: 'Writing' } ).tap();
 		await expect( tablet.getByRole( 'heading', { name: 'Writing Settings', level: 1 } ) ).toBeVisible();
 		await context.close();

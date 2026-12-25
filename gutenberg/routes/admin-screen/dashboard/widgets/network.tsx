@@ -46,8 +46,8 @@ export function Network( {
 					},
 				] }
 			/>
-			<Search action="users.php" label={ __( 'Search Users' ) } />
-			<Search action="sites.php" label={ __( 'Search Sites' ) } />
+			<Search action="users.php" label={ __( 'Search users' ) } />
+			<Search action="sites.php" label={ __( 'Search sites' ) } />
 			<Stack direction="row" gap="sm" wrap="wrap">
 				{ canCreateSites && (
 					<WCButton
@@ -55,7 +55,7 @@ export function Network( {
 						size="compact"
 						href="site-new.php"
 					>
-						{ __( 'Create a New Site' ) }
+						{ __( 'Create a site' ) }
 					</WCButton>
 				) }
 				{ canCreateUsers && (
@@ -64,7 +64,7 @@ export function Network( {
 						size="compact"
 						href="user-new.php"
 					>
-						{ __( 'Create a New User' ) }
+						{ __( 'Create a user' ) }
 					</WCButton>
 				) }
 			</Stack>

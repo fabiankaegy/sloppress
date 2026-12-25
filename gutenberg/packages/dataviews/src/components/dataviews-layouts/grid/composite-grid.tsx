@@ -401,6 +401,7 @@ interface GridCellProps< Item > extends GridItemOwnProps< Item > {
 	rowId?: string;
 	onItemMouseDown: ItemSelectionHandler;
 	onItemClickCapture: ItemSelectionHandler;
+	onItemContextMenu: ItemSelectionHandler;
 }
 
 // Memoized: keep every prop primitive or referentially stable, and don't read
@@ -410,6 +411,7 @@ function UnmemoizedGridCell< Item >( {
 	rowId,
 	onItemMouseDown,
 	onItemClickCapture,
+	onItemContextMenu,
 	...itemProps
 }: GridCellProps< Item > ) {
 	const { itemId } = itemProps;
@@ -432,6 +434,9 @@ function UnmemoizedGridCell< Item >( {
 						props.onClickCapture?.( event );
 						onItemClickCapture( itemId, event );
 					} }
+					onContextMenu={ ( event ) =>
+						onItemContextMenu( itemId, event )
+					}
 				/>
 			) }
 		/>
@@ -461,6 +466,8 @@ interface CompositeGridProps< Item > {
 	actions: Action< Item >[];
 	onItemMouseDown: ItemSelectionHandler;
 	onItemClickCapture: ItemSelectionHandler;
+	onItemContextMenu: ItemSelectionHandler;
+	onKeyDown?: React.KeyboardEventHandler;
 }
 
 export default function CompositeGrid< Item >( {
@@ -480,6 +487,8 @@ export default function CompositeGrid< Item >( {
 	actions,
 	onItemMouseDown,
 	onItemClickCapture,
+	onItemContextMenu,
+	onKeyDown,
 }: CompositeGridProps< Item > ) {
 	const { paginationInfo, resizeObserverRef, intersectionObserver } =
 		useContext( DataViewsContext );
@@ -592,6 +601,7 @@ export default function CompositeGrid< Item >( {
 						}
 						role="feed"
 						focusWrap
+						onKeyDown={ onKeyDown }
 						inert={ inertValue( inert ) }
 					>
 						{ /* Render placeholders for unloaded items in first row */ }
@@ -631,6 +641,7 @@ export default function CompositeGrid< Item >( {
 									actions={ actions }
 									onItemMouseDown={ onItemMouseDown }
 									onItemClickCapture={ onItemClickCapture }
+									onItemContextMenu={ onItemContextMenu }
 									mediaField={ mediaField }
 									titleField={ titleField }
 									descriptionField={ descriptionField }
@@ -670,6 +681,7 @@ export default function CompositeGrid< Item >( {
 							'has-frame': view.layout?.hasFrame || isMasonry,
 						} ) }
 						focusWrap
+						onKeyDown={ onKeyDown }
 						aria-busy={ isLoading }
 						aria-rowcount={ totalRows }
 						ref={ gridRef }
@@ -728,6 +740,7 @@ export default function CompositeGrid< Item >( {
 									actions={ actions }
 									onItemMouseDown={ onItemMouseDown }
 									onItemClickCapture={ onItemClickCapture }
+									onItemContextMenu={ onItemContextMenu }
 									mediaField={ mediaField }
 									titleField={ titleField }
 									descriptionField={ descriptionField }
