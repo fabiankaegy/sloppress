@@ -708,9 +708,13 @@ body {
 	min-inline-size: 0;
 }
 
-#wpadminbar.has-more-menu > #wp-toolbar > .ab-top-secondary {
+/*
+ * It is from right to left in the markup, for the floats that WordPress has. This does not wait for the script,
+ * because the browser can paint the toolbar before it runs, and the items would change places then.
+ */
+#wpadminbar > #wp-toolbar > .ab-top-secondary {
+	display: flex;
 	flex: none;
-	/* It is from right to left in the markup, for the floats that WordPress has. */
 	flex-direction: row-reverse;
 }
 

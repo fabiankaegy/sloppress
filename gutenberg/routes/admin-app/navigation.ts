@@ -686,8 +686,15 @@ async function showAnswer(
 			: ( ownPath ?? currentPath );
 	const isSame = ! isOther && isSameScreen( path );
 	const isActual = navigation === lastNavigation;
+	const spoken: string[] = [];
 	if ( screen && onMessage && undo && ! isOther ) {
-		takeMessages( screen, path, undo ).forEach( onMessage );
+		takeMessages(
+			screen,
+			path,
+			undo,
+			undefined,
+			isSame && isActual ? spoken : undefined
+		).forEach( onMessage );
 	}
 	if ( ! isActual ) {
 		if ( screen?.isDrawn && ownPath ) {
@@ -724,6 +731,10 @@ async function showAnswer(
 	const shown = new Promise< void >( ( resolve ) => ( onShown = resolve ) );
 	navigate( path, answer.data, isSame );
 	await shown;
+	if ( spoken.length ) {
+		// After the title of the screen.
+		speak( spoken.join( ' ' ) );
+	}
 	return answer.data;
 }
 

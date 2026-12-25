@@ -77,6 +77,7 @@ class Block_Bindings_SourceRegistration_Test extends WP_UnitTestCase {
 			'core/pattern-overrides' => get_block_bindings_source( 'core/pattern-overrides' ),
 			'core/term-data'         => get_block_bindings_source( 'core/term-data' ),
 			'core/site-data'         => get_block_bindings_source( 'core/site-data' ),
+			'core/site-facts'        => get_block_bindings_source( 'core/site-facts' ),
 		);
 
 		$registered = get_all_registered_block_bindings_sources();

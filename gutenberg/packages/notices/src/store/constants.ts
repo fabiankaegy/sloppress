@@ -18,3 +18,8 @@ export const DEFAULT_STATUS: Notice[ 'status' ] = 'info';
  * notice's text, which is what gets announced and copied.
  */
 export const NOTICE_SLOT = Symbol( 'NOTICE_SLOT' );
+
+/**
+ * The type of a notice that the site keeps until it is solved, and the context to remove it from.
+ */
+export const PERSISTENT_TYPE = 'persistent';

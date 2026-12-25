@@ -1,7 +1,5 @@
 <?php
 
-require_once dirname( __DIR__ ) . '/canonical.php';
-
 /**
  * @group canonical
  * @group rewrite

@@ -31,7 +31,7 @@
 	min-width: 0;
 
 	// Each field decides whether it shows, so the card can be empty.
-	> :has(> * > .dataforms-layouts__wrapper:empty) {
+	> .dataforms-record__card:has(> * > .dataforms-layouts__wrapper:empty) {
 		display: none;
 	}
 }

@@ -63,7 +63,7 @@
 .admin-app__list a:has(.admin-app__title, .admin-app__thumbnail) {
 	text-decoration: none;
 
-	&:hover .admin-app__title > :first-child {
+	&:hover .admin-app__title > .admin-app__phone-title {
 		text-decoration: underline;
 	}
 }
@@ -101,57 +101,6 @@
 }
 
 /* The details of a file. */
-
-/* A panel that is open from the start does not move. */
-.admin-app__panel:has([data-details="ready"]) {
-	transition:
-		opacity 200ms ease-out,
-		transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
-
-	@starting-style {
-		opacity: 0;
-		transform: translateX(24px);
-	}
-
-	&:dir(rtl) {
-		@starting-style {
-			transform: translateX(-24px);
-		}
-	}
-
-	/* Over the library, which has the whole width at once. */
-	&.can-close:not(.is-open) {
-		position: absolute;
-		inset-block: 0;
-		inset-inline-end: 0;
-		width: min(100%, 356px);
-		opacity: 0;
-		pointer-events: none;
-		transform: translateX(12px);
-		transition:
-			opacity 150ms ease-out,
-			transform 150ms ease-out,
-			display 150ms allow-discrete;
-	}
-
-	&.can-close:not(.is-open):dir(rtl) {
-		transform: translateX(-12px);
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-
-		&,
-		&:dir(rtl),
-		&.can-close:not(.is-open),
-		&.can-close:not(.is-open):dir(rtl) {
-			transform: none;
-
-			@starting-style {
-				transform: none;
-			}
-		}
-	}
-}
 
 .admin-app__details {
 	display: flex;

@@ -10,6 +10,7 @@ import {
 	category,
 	commentAuthorAvatar,
 	file,
+	globe,
 	image,
 	layout,
 	navigation,
@@ -47,6 +48,7 @@ const ICONS: Record< string, CommandConfig[ 'icon' ] > = {
 	wp_block: symbol,
 	wp_navigation: navigation,
 	nav_menu: navigation,
+	site: globe,
 	image,
 };
 
@@ -59,12 +61,16 @@ const SITE_EDITOR_NAME =
 const answers = new Map< string, { time: number; items: ContentItem[] } >();
 
 /**
- * Searches the content of the site, some time after someone typed.
+ * Searches the content of the site or the network, some time after someone typed.
  *
  * @param search The text.
+ * @param scope  Which of them.
  * @return What the server found last, for which text, and whether it is searching.
  */
-function useContentSearch( search: string ) {
+function useContentSearch(
+	search: string,
+	scope?: CommandPaletteSettings[ 'scope' ]
+) {
 	const [ answer, setAnswer ] = useState< {
 		search: string;
 		items: ContentItem[];
@@ -86,6 +92,7 @@ function useContentSearch( search: string ) {
 			apiFetch< ContentItem[] >( {
 				path: addQueryArgs( '/wp-block-editor/v1/admin-search', {
 					search,
+					scope,
 				} ),
 				signal: controller.signal,
 			} )
@@ -101,7 +108,7 @@ function useContentSearch( search: string ) {
 			clearTimeout( timeout );
 			controller.abort();
 		};
-	}, [ search, isTooShort ] );
+	}, [ search, scope, isTooShort ] );
 
 	return { answer, isLoading: ! isTooShort && answer.search !== search };
 }
@@ -132,14 +139,16 @@ const getCommand = ( item: ContentItem, found = '' ): CommandConfig => ( {
  *
  * @param recentsKey The key of what was open last in the storage of the browser.
  * @param create     What the user can add.
+ * @param scope      Which admin this is.
  */
 const getContentCommandLoader = (
 	recentsKey?: string,
-	create: CommandPaletteSettings[ 'create' ] = NOTHING
+	create: CommandPaletteSettings[ 'create' ] = NOTHING,
+	scope?: CommandPaletteSettings[ 'scope' ]
 ): CommandLoaderHook =>
 	function useContentLoader( { search } ) {
 		const history = useHistory();
-		const { answer, isLoading } = useContentSearch( search );
+		const { answer, isLoading } = useContentSearch( search, scope );
 		// They are there at once, and also when nobody has typed yet.
 		const [ recents ] = useState( () =>
 			getRecents( recentsKey ).filter(
@@ -212,25 +221,25 @@ const getContentCommandLoader = (
  * @param options
  * @param options.recentsKey The key of what was open last in the storage of the browser.
  * @param options.create     What the user can add with the text that finds nothing.
- * @param options.isDisabled Whether there is no content, as in the admin of a network.
+ * @param options.scope      Which admin this is.
  */
 export function useContentCommands( {
 	recentsKey,
 	create,
-	isDisabled,
+	scope,
 }: {
 	recentsKey?: string;
 	create?: CommandPaletteSettings[ 'create' ];
-	isDisabled?: boolean;
+	scope: CommandPaletteSettings[ 'scope' ];
 } ) {
 	const hook = useMemo(
-		() => getContentCommandLoader( recentsKey, create ),
-		[ recentsKey, create ]
+		() => getContentCommandLoader( recentsKey, create, scope ),
+		[ recentsKey, create, scope ]
 	);
 	useCommandLoader( {
 		name: 'core/content',
 		category: 'edit',
 		hook,
-		disabled: isDisabled,
+		disabled: scope === 'user',
 	} );
 }

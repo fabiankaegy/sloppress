@@ -163,6 +163,53 @@ export type NoticeOptions = {
 	__unstableHTML?: boolean;
 };
 
+/**
+ * The options of a notice that stays for everyone who can do something about it, until it is
+ * solved. It shows in the notifications of the toolbar.
+ */
+export type PersistentNoticeOptions = {
+	type: 'persistent';
+
+	/**
+	 * A name with a prefix, such as `my-plugin/key`. The same ID again updates the notice.
+	 */
+	id: string;
+
+	/**
+	 * What it means, as plain text.
+	 */
+	details?: string;
+
+	/**
+	 * What the user can do. Only links, because the page is not there anymore.
+	 */
+	actions?: Array< { label: string; url: string } >;
+
+	/**
+	 * Whether the user can close it.
+	 *
+	 * @default true, and false for an error
+	 */
+	isDismissible?: boolean;
+
+	/**
+	 * The capability that someone needs to see it, such as `edit_posts`.
+	 *
+	 * @default 'manage_options'
+	 */
+	capability?: string;
+
+	/**
+	 * Whether only the current user sees it.
+	 */
+	personal?: boolean;
+};
+
+export type StoredNoticeThunk = ( args: {
+	registry: any;
+	dispatch: any;
+} ) => Promise< void >;
+
 export type ReducerAction =
 	| {
 			type: 'CREATE_NOTICE';

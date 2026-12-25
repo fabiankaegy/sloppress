@@ -214,11 +214,14 @@ export function useRegisteredParts< T extends Item >( {
 		} );
 	}, [ parts, onMessage ] );
 
+	// The server sends the same ones with each answer. New fields would replace all of their cells.
+	const configs = JSON.stringify(
+		fields.filter( ( { registered } ) => registered )
+	);
 	const pluginFields = useMemo(
 		() =>
-			fields
-				.filter( ( { registered } ) => registered )
-				.map( ( config ): Field< T > => ( {
+			( JSON.parse( configs ) as ListField[] ).map(
+				( config ): Field< T > => ( {
 					id: config.id,
 					render: ( { item } ) => (
 						<CellBoundary>
@@ -229,8 +232,9 @@ export function useRegisteredParts< T extends Item >( {
 							/>
 						</CellBoundary>
 					),
-				} ) ),
-		[ fields, parts ]
+				} )
+			),
+		[ configs, parts ]
 	);
 
 	const listActions = useMemo( () => {

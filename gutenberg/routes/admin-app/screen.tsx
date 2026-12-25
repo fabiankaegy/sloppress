@@ -1,4 +1,4 @@
-import { useRef, useState } from '@wordpress/element';
+import { useLayoutEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
 import { Button, ButtonLink, Link } from '@wordpress/ui';
@@ -24,6 +24,7 @@ import { showMessage } from './messages';
 import { ItemTitle, type ParentLink } from './page-title';
 import type { FrameMenuItem } from './overlays';
 import type { PanelWidth } from './panel';
+import { watchPanels } from './panel-movement';
 import type { Panel } from './panel-content';
 import { placePrinted } from './screen-data';
 import { Snackbars } from './snackbars';
@@ -410,6 +411,10 @@ export function AdminScreen( {
 	const [ listWidth, setListWidth ] = useListWidth( data.listWidth );
 	const overlays = useLoadedOverlays();
 	const Surface = ( form ? 'form' : 'div' ) as 'form';
+	const appRef = useRef< HTMLDivElement >( null );
+	useLayoutEffect( () =>
+		watchPanels( appRef.current!.firstElementChild as HTMLElement )
+	);
 	const links = navigation?.items
 		.filter(
 			( link, index ) =>
@@ -508,7 +513,7 @@ export function AdminScreen( {
 	];
 
 	return (
-		<div className="admin-app">
+		<div ref={ appRef } className="admin-app">
 			<Surface
 				{ ...form }
 				className={ `admin-app__surface ${

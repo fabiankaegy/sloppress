@@ -20,6 +20,16 @@ const getCard = ( page, name ) =>
 	} );
 
 /**
+ * Finds the preview of a template, which only loads when it is almost on the screen.
+ *
+ * @param {Object} card The card of the template.
+ */
+const getPreview = async ( card ) => {
+	await card.scrollIntoViewIfNeeded();
+	return card.locator( 'iframe' ).contentFrame();
+};
+
+/**
  * Opens an action of a template.
  *
  * @param {Object} page   The page.
@@ -83,12 +93,12 @@ test.describe( 'Templates in the admin app', () => {
 		).toBeVisible();
 
 		// The preview is the site, with a real post.
-		const preview = getCard( page, 'Single Posts' ).locator( 'iframe' );
+		const preview = await getPreview( getCard( page, 'Single Posts' ) );
+		await expect( preview.locator( 'main h1' ) ).toHaveText(
+			'A post for the preview'
+		);
 		await expect(
-			preview.contentFrame().locator( 'main h1' )
-		).toHaveText( 'A post for the preview' );
-		await expect(
-			preview.contentFrame().locator( '#wpadminbar, script, [rel=modulepreload]' )
+			preview.locator( '#wpadminbar, script, [rel=modulepreload]' )
 		).toHaveCount( 0 );
 
 		await page.getByRole( 'searchbox', { name: 'Search templates' } ).fill( 'archives' );
@@ -171,12 +181,9 @@ test.describe( 'Templates in the admin app', () => {
 		await page.getByRole( 'textbox', { name: 'Name' } ).fill( 'Shop footer' );
 		await page.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( getCard( page, 'Shop footer By admin' ) ).toBeVisible();
+		const preview = await getPreview( getCard( page, 'Shop footer By admin' ) );
 		await expect(
-			getCard( page, 'Shop footer By admin' )
-				.locator( 'iframe' )
-				.contentFrame()
-				.locator( '.wp-block-site-title' )
-				.first()
+			preview.locator( '.wp-block-site-title' ).first()
 		).toBeVisible();
 	} );
 
@@ -222,18 +229,28 @@ test.describe( 'Templates in the admin app', () => {
 		await admin.visitAdminPage( 'themes.php', 'page=templates' );
 		const card = getCard( page, 'Everything else Customized' );
 		await expect(
-			card.locator( 'iframe' ).contentFrame().getByText( 'Changed by someone' )
+			( await getPreview( card ) ).getByText( 'Changed by someone' )
 		).toBeVisible();
 		await openAction( page, 'Everything else Customized', 'Reset' );
 		await page.getByRole( 'button', { name: 'Reset' } ).click();
 		await expect( getMessage( page, '"Everything else" reset.' ) ).toBeVisible();
+		const preview = await getPreview( getCard( page, 'Everything else' ) );
 		await expect(
-			getCard( page, 'Everything else' )
-				.locator( 'iframe' )
-				.contentFrame()
-				.locator( '.wp-block-site-title' )
-				.first()
+			preview.locator( '.wp-block-site-title' ).first()
 		).toBeVisible();
+	} );
+
+	test( 'loads a preview when it is almost on the screen', async ( {
+		admin,
+		page,
+	} ) => {
+		await page.setViewportSize( { width: 1280, height: 400 } );
+		await admin.visitAdminPage( 'themes.php', 'page=templates' );
+		const cards = page.locator( '#wp-admin-app .dataviews-view-grid__card' );
+		await expect( cards.first().locator( 'iframe' ) ).toBeAttached();
+		await expect( cards.last().locator( 'iframe' ) ).toHaveCount( 0 );
+		await cards.last().scrollIntoViewIfNeeded();
+		await expect( cards.last().locator( 'iframe' ) ).toBeAttached();
 	} );
 
 	test( 'has the fields and actions of plugins', async ( {

@@ -10,8 +10,9 @@
 /**
  * Controller which finds the content of the site by its title, for the command palette.
  *
- * One request finds posts of all types, files, templates, terms and users. The result only has
- * what the current user can edit, with the address where they do that.
+ * One request finds posts of all types, files, templates, terms and users. In the admin of a network,
+ * it finds the sites and all users. The result only has what the current user can edit, with the
+ * address where they do that.
  *
  * @since 7.3.0
  *
@@ -59,6 +60,12 @@ class WP_REST_Admin_Search_Controller extends WP_REST_Controller {
 							'minLength'   => 1,
 							'maxLength'   => 500,
 						),
+						'scope'  => array(
+							'description' => __( 'Whether to search the site, or the sites and users of the network.' ),
+							'type'        => 'string',
+							'enum'        => array( 'site', 'network' ),
+							'default'     => 'site',
+						),
 					),
 				),
 				'schema' => array( $this, 'get_public_item_schema' ),
@@ -75,7 +82,10 @@ class WP_REST_Admin_Search_Controller extends WP_REST_Controller {
 	 * @return true|WP_Error True if the request has access, WP_Error object otherwise.
 	 */
 	public function get_items_permissions_check( $request ) {
-		if ( ! current_user_can( 'edit_posts' ) && ! current_user_can( 'upload_files' ) && ! current_user_can( 'list_users' ) ) {
+		$can_search = 'network' === $request['scope']
+			? is_multisite() && ( current_user_can( 'manage_sites' ) || current_user_can( 'manage_network_users' ) )
+			: current_user_can( 'edit_posts' ) || current_user_can( 'upload_files' ) || current_user_can( 'list_users' );
+		if ( ! $can_search ) {
 			return new WP_Error(
 				'rest_forbidden',
 				__( 'Sorry, you are not allowed to search the content of this site.' ),
@@ -97,6 +107,9 @@ class WP_REST_Admin_Search_Controller extends WP_REST_Controller {
 		$search = trim( $request['search'] );
 		if ( '' === $search ) {
 			return rest_ensure_response( array() );
+		}
+		if ( 'network' === $request['scope'] ) {
+			return rest_ensure_response( array( ...$this->find_sites( $search ), ...$this->find_users( $search, true ) ) );
 		}
 		return rest_ensure_response(
 			array(
@@ -345,11 +358,12 @@ class WP_REST_Admin_Search_Controller extends WP_REST_Controller {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string $search The words.
+	 * @param string $search     The words.
+	 * @param bool   $is_network Optional. Whether to find the users of all sites. Default false.
 	 * @return array[] The items.
 	 */
-	private function find_users( $search ) {
-		if ( ! current_user_can( 'list_users' ) ) {
+	private function find_users( $search, $is_network = false ) {
+		if ( ! current_user_can( $is_network ? 'manage_network_users' : 'list_users' ) ) {
 			return array();
 		}
 		$users = get_users(
@@ -358,9 +372,35 @@ class WP_REST_Admin_Search_Controller extends WP_REST_Controller {
 				'search_columns' => array( 'user_login', 'user_email', 'display_name' ),
 				'number'         => self::PER_KIND,
 				'count_total'    => false,
+				'blog_id'        => $is_network ? 0 : get_current_blog_id(),
 			)
 		);
-		return array_values( array_filter( array_map( array( self::class, 'prepare_user' ), $users ) ) );
+		$items = array_values( array_filter( array_map( array( self::class, 'prepare_user' ), $users ) ) );
+		foreach ( $is_network ? $items : array() as $index => $item ) {
+			// The REST API is always the one of a site.
+			$items[ $index ]['url'] = str_replace( admin_url(), network_admin_url(), $item['url'] );
+		}
+		return $items;
+	}
+
+	/**
+	 * Finds sites of the network by their address, like the list of sites.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $search The words.
+	 * @return array[] The items.
+	 */
+	private function find_sites( $search ) {
+		if ( ! current_user_can( 'manage_sites' ) ) {
+			return array();
+		}
+		$args = array(
+			'number'     => self::PER_KIND,
+			'network_id' => get_current_network_id(),
+		);
+		$args[ ctype_digit( $search ) ? 'ID' : 'search' ] = $search;
+		return array_values( array_filter( array_map( array( self::class, 'prepare_site' ), get_sites( $args ) ) ) );
 	}
 
 	/**
@@ -425,11 +465,28 @@ class WP_REST_Admin_Search_Controller extends WP_REST_Controller {
 	}
 
 	/**
+	 * Returns the data of a site in the network.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Site $site The site.
+	 * @return array|null The item, or null when the user can not edit it. See get_item_schema().
+	 */
+	public static function prepare_site( $site ) {
+		if ( ! current_user_can( 'manage_sites' ) ) {
+			return null;
+		}
+		$address = untrailingslashit( $site->domain . $site->path );
+		$url     = network_admin_url( "site-info.php?id=$site->blog_id" );
+		return self::prepare_item( 'site', $site->blog_id, __( 'Site' ), $site->blogname ? $site->blogname : $address, $url, array( 'path' => $address ) );
+	}
+
+	/**
 	 * Returns the data of an item.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string     $type  The post type, the taxonomy, or `user`.
+	 * @param string     $type  The post type, the taxonomy, `user` or `site`.
 	 * @param int|string $id    The ID.
 	 * @param string     $kind  The name of the type.
 	 * @param string     $title The title.
@@ -458,11 +515,11 @@ class WP_REST_Admin_Search_Controller extends WP_REST_Controller {
 	public function get_item_schema() {
 		$properties = array(
 			'name'  => __( 'A name that is only used once.' ),
-			'type'  => __( 'The post type, the taxonomy, or `user`.' ),
+			'type'  => __( 'The post type, the taxonomy, `user` or `site`.' ),
 			'kind'  => __( 'What it is, such as "Page", with the status of a post that is not published.' ),
 			'label' => __( 'The title.' ),
 			'url'   => __( 'The address where the user edits it.' ),
-			'path'  => __( 'The email address of a user.' ),
+			'path'  => __( 'The email address of a user, or the address of a site.' ),
 			'image' => __( 'The address of a small version of an image.' ),
 		);
 		$schema     = array(
