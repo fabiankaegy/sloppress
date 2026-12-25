@@ -208,20 +208,42 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 	 */
 	public static function data_unknown_values(): array {
 		return array(
-			'color'          => array( 'paragraph {"backgroundColor":"100%s"}', 'backgroundColor', 'This site has no color with the slug "100%s". It has: ' ),
-			'hex color'      => array( 'cover {"overlayColor":"#ff0000"}', 'overlayColor', 'This site has no color with the slug "#ff0000".' ),
-			'font size'      => array( 'paragraph {"fontSize":"nope"}', 'fontSize', 'This site has no font-size with the slug "nope". It has: ' ),
-			'text shadow'    => array( 'heading {"textShadow":"nope"}', 'textShadow', 'This site has no text-shadow with the slug "nope".' ),
-			'style'          => array( 'group {"style":{"spacing":{"padding":{"top":"var:preset|spacing|999"}}}}', 'style.spacing.padding.top', 'This site has no spacing with the slug "999". It has: 20, ' ),
-			'token type'     => array( 'group {"style":{"spacing":{"padding":{"top":"var:preset|space|40"}}}}', 'style.spacing.padding.top', 'There are no design tokens with the type "space". There are: ' ),
-			'block style'    => array( 'separator {"className":"is-style-nope"}', 'className', 'This block has no style with the name "nope". It has: default, wide, dots' ),
-			'layout'         => array( 'group {"layout":{"type":"nope"}}', 'layout.type', 'There is no layout with the type "nope". There are: default, constrained, flex, grid.' ),
-			'pattern'        => array( 'pattern {"slug":"test/nope"}', 'slug', 'There is no pattern with this name.' ),
-			'broken pattern' => array( 'pattern {"slug":["test"]}', 'slug', 'There is no pattern with this name.' ),
-			'synced pattern' => array( 'block {"ref":999999}', 'ref', 'There is no published synced pattern with this ID.' ),
-			'pattern file'   => array( 'block {"ref":"test/nope"}', 'ref', 'There is no synced pattern with this name.' ),
-			'no reference'   => array( 'block', 'ref', 'There is no published synced pattern with this ID.' ),
+			'color'             => array( 'paragraph {"backgroundColor":"100%s"}', 'backgroundColor', 'This site has no color with the slug "100%s". It has: ' ),
+			'hex color'         => array( 'cover {"overlayColor":"#ff0000"}', 'overlayColor', 'This site has no color with the slug "#ff0000".' ),
+			'font size'         => array( 'paragraph {"fontSize":"nope"}', 'fontSize', 'This site has no font-size with the slug "nope". It has: ' ),
+			'text shadow'       => array( 'heading {"textShadow":"nope"}', 'textShadow', 'This site has no text-shadow with the slug "nope".' ),
+			'style'             => array( 'group {"style":{"spacing":{"padding":{"top":"var:preset|spacing|999"}}}}', 'style.spacing.padding.top', 'This site has no spacing with the slug "999". It has: 20, ' ),
+			'token type'        => array( 'group {"style":{"spacing":{"padding":{"top":"var:preset|space|40"}}}}', 'style.spacing.padding.top', 'There are no design tokens with the type "space". There are: ' ),
+			'block style'       => array( 'separator {"className":"is-style-nope"}', 'className', 'This block has no style with the name "nope". It has: default, wide, dots' ),
+			'layout'            => array( 'group {"layout":{"type":"nope"}}', 'layout.type', 'There is no layout with the type "nope". There are: default, constrained, flex, grid.' ),
+			'pattern'           => array( 'pattern {"slug":"test/nope"}', 'slug', 'There is no pattern with this name.' ),
+			'broken pattern'    => array( 'pattern {"slug":["test"]}', 'slug', 'There is no pattern with this name.' ),
+			'synced pattern'    => array( 'block {"ref":999999}', 'ref', 'There is no published synced pattern with this ID.' ),
+			'pattern file'      => array( 'block {"ref":"test/nope"}', 'ref', 'There is no synced pattern with this name.' ),
+			'no reference'      => array( 'block', 'ref', 'There is no published synced pattern with this ID.' ),
+			'state that hides'  => array( 'paragraph {"metadata":{"blockVisibility":{"states":{"post":{"-no-imgae":false}}}}}', 'metadata.blockVisibility.states.post.-no-imgae', 'Posts have no state with the name "-no-imgae". It has: ' ),
+			'state that shows'  => array( 'paragraph {"metadata":{"blockVisibility":{"states":{"post":{"-no-imgae":true}}}}}', 'metadata.blockVisibility.states.post.-no-imgae', 'Posts have no state with the name "-no-imgae". It has: ' ),
+			'state of a term'   => array( 'paragraph {"metadata":{"blockVisibility":{"states":{"post":{"-category-nope":false}}}}}', 'metadata.blockVisibility.states.post.-category-nope', 'Posts have no state with the name "-category-nope".' ),
+			'state of a block'  => array( 'paragraph {"metadata":{"blockVisibility":{"states":{"core/query":{"-no-result":false}}}}}', 'metadata.blockVisibility.states.core/query.-no-result', 'core/query has no state with the name "-no-result" that can hide a block in it. It has: -no-results.' ),
+			'state of a tab'    => array( 'paragraph {"metadata":{"blockVisibility":{"states":{"core/tab-list":{"-current":false}}}}}', 'metadata.blockVisibility.states.core/tab-list.-current', 'core/tab-list has no state' ),
+			'states of nothing' => array( 'paragraph {"metadata":{"blockVisibility":{"states":{"core/querry":{"-no-results":false}}}}}', 'metadata.blockVisibility.states.core/querry', 'There is no block with the name "core/querry". The states of the post are in `post`.' ),
+			'state as text'     => array( 'paragraph {"metadata":{"blockVisibility":{"states":{"post":{"-no-image":"false"}}}}}', 'metadata.blockVisibility.states.post.-no-image', 'This has to be `false`' ),
 		);
+	}
+
+	public function test_accepts_states_that_decide_whether_a_block_shows() {
+		$category = self::factory()->category->create_and_get();
+		$states   = array(
+			'post'       => array(
+				'-no-image'                   => false,
+				'-first'                      => true,
+				"-category-{$category->slug}" => true,
+			),
+			'core/query' => array( '-no-results' => true ),
+			'core/group' => array( '-empty' => false ),
+		);
+		$metadata = array( 'metadata' => array( 'blockVisibility' => array( 'states' => $states ) ) );
+		$this->assertSame( array(), self::find_problems( '<!-- wp:paragraph ' . wp_json_encode( $metadata ) . ' /-->' ) );
 	}
 
 	/**

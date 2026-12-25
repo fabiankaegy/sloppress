@@ -88,7 +88,7 @@ export default function ContentStatePanel( {
 	);
 	const { getBlockAttributes, getBlockIndex, getBlockRootClientId } =
 		useSelect( blockEditorStore );
-	const { select } = useRegistry();
+	const registry = useRegistry();
 	const {
 		insertBlock,
 		updateBlockAttributes,
@@ -121,7 +121,7 @@ export default function ContentStatePanel( {
 	};
 	const addText = () => {
 		const next =
-			getBlocksOfPost( select, clientId ).find( ( block ) =>
+			getBlocksOfPost( registry.select, clientId ).find( ( block ) =>
 				[ 'core/post-title', 'core/heading' ].includes( block.name )
 			)?.clientId ?? clientId;
 		insertBlock(
@@ -294,16 +294,9 @@ function ContentStateBlock( {
 			),
 		[ props.clientId, name ]
 	);
-	return (
-		<ChangedBlock
-			{ ...props }
-			note={
-				shows === undefined
-					? undefined
-					: shows
-						? __( 'Only here' )
-						: __( 'Hidden' )
-			}
-		/>
-	);
+	let note;
+	if ( shows !== undefined ) {
+		note = shows ? __( 'Only here' ) : __( 'Hidden' );
+	}
+	return <ChangedBlock { ...props } note={ note } />;
 }

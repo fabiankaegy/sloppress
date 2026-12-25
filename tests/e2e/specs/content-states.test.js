@@ -322,7 +322,7 @@ test.describe( 'States of posts', () => {
 	} );
 
 	for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
-		test( `Shows the states on the site in ${ name }`, async ( { playwright, requestUtils } ) => {
+		test( `Shows the states on the site in ${ name }`, async ( { page, playwright, requestUtils } ) => {
 			await createEvent( requestUtils, 'Open greenhouse', true );
 			const { link } = await requestUtils.createPage( {
 				title: 'What is on',
@@ -332,9 +332,12 @@ test.describe( 'States of posts', () => {
 <!-- wp:paragraph ${ JSON.stringify( shows( { '-events-cancelled': false } ) ) } --><p>Get tickets</p><!-- /wp:paragraph -->
 <!-- /wp:post-template --></div><!-- /wp:query -->`,
 			} );
+			// Only the page of the test has the plugin.
+			const html = await ( await page.request.get( link ) ).text();
 			const browser = await playwright[ name ].launch();
 			try {
 				const visitor = await browser.newPage();
+				await visitor.route( link, ( route ) => route.fulfill( { body: html, contentType: 'text/html' } ) );
 				await visitor.goto( link );
 				await expect( visitor.getByText( 'Cancelled' ) ).toHaveCSS( 'background-color', RED );
 				await expect( visitor.getByText( 'Get tickets' ) ).toHaveCount( 0 );

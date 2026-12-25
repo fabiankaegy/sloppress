@@ -304,7 +304,7 @@ A block says which states it can be in, such as an open item, the current page o
 - **Caches of pages:** The answer is as old as the HTML. What changes only because time goes by, such as an event that is over, is not here: `feature/content-states-over-time` has it, for when a site needs it.
 - **In the editor,** the canvas shows a post that is in the state, or the current one as an example, and says so. Unsaved values of fields count at once. When only the look says something that people must know, the panel says that and adds a text. For a post without an image, it adds a picture for all of them.
 - **A row that becomes a stack** in a state (also a state of a block) loses the widths of its blocks, because they would be heights.
-- **For agents:** the check of markup reports a state or a term that the site does not have.
+- **For agents:** the check of markup reports a state or a term that the site does not have, in the styles and in the visibility of a block.
 - **Not supported:** the number of items, because CSS can do it, states in the global styles, and the first of a List of Items or of terms.
 
 **When syncing:** The PHP and the JavaScript must agree about the names, the order and what is empty: `content-states.php` and `utils/content-states.ts`.

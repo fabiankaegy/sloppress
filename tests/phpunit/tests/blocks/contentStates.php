@@ -150,7 +150,7 @@ class Tests_Blocks_ContentStates extends WP_UnitTestCase {
 	public function test_states_combine_with_each_other_and_with_a_screen_size() {
 		$style = array(
 			'-events-cancelled' => array( 'color' => array( 'text' => '#777' ) ),
-			'@mobile'      => array( '-events-sold-out' => array( 'color' => array( 'background' => '#eee' ) ) ),
+			'@mobile'           => array( '-events-sold-out' => array( 'color' => array( 'background' => '#eee' ) ) ),
 		);
 		$html  = $this->render( $this->get_card( array( 'style' => $style ) ), $this->create_event( true, 0 ) );
 		$this->assertStringContainsString( 'data-wp-state="events-cancelled events-sold-out"', $html );
@@ -159,8 +159,8 @@ class Tests_Blocks_ContentStates extends WP_UnitTestCase {
 
 	public function test_a_block_is_not_in_the_html_when_the_server_knows_the_state() {
 		$cancelled = $this->create_event( true, 0 );
-		$sold = $this->create_event( false, 0 );
-		$free = $this->create_event();
+		$sold      = $this->create_event( false, 0 );
+		$free      = $this->create_event();
 
 		$not_cancelled = $this->get_card( $this->get_visibility( array( '-events-cancelled' => false ) ) );
 		$this->assertSame( '', $this->render( $not_cancelled, $cancelled ) );
@@ -169,8 +169,8 @@ class Tests_Blocks_ContentStates extends WP_UnitTestCase {
 		$only = $this->get_card(
 			$this->get_visibility(
 				array(
-					'-events-cancelled'     => true,
-					'-events-sold-out' => true,
+					'-events-cancelled' => true,
+					'-events-sold-out'  => true,
 				)
 			)
 		);
@@ -180,8 +180,8 @@ class Tests_Blocks_ContentStates extends WP_UnitTestCase {
 		$both = $this->get_card(
 			$this->get_visibility(
 				array(
-					'-events-cancelled'     => false,
-					'-events-sold-out' => true,
+					'-events-cancelled' => false,
+					'-events-sold-out'  => true,
 				)
 			)
 		);
@@ -203,7 +203,7 @@ class Tests_Blocks_ContentStates extends WP_UnitTestCase {
 			array(
 				'style' => array(
 					'-events-cancelled' => array( 'color' => array( 'text' => '#777' ) ),
-					'-no-image'    => array( 'color' => array( 'text' => '#111' ) ),
+					'-no-image'         => array( 'color' => array( 'text' => '#111' ) ),
 				),
 			)
 		);
