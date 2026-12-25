@@ -1,9 +1,10 @@
-import { render } from 'vitest-browser-react';
+import { render, renderHook } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@wordpress/theme/design-tokens.css';
 import '@wordpress/components/src/style.scss';
 import { registerBundle } from '../bundles';
+import { showMessage, useMessages, type Message } from '../messages';
 import * as overlays from '../overlays';
 import { AdminScreen, type HeaderAction, type ScreenData } from '../screen';
 import type { AdminScreenState } from '../use-admin-screen';
@@ -245,6 +246,19 @@ describe( 'A message of the frame', () => {
 		await expect
 			.element( page.getByTestId( 'snackbar-list' ) )
 			.toHaveFocus();
+	} );
+
+	it( 'does not show without a text', async () => {
+		const { result, act } = await renderHook( () => useMessages() );
+		await act( () => {
+			// The answer of a server that somebody took for a message.
+			showMessage( { id: 1 } as unknown as Message );
+			showMessage( '' );
+			showMessage( 'Saved.' );
+		} );
+		expect( result.current.map( ( { content } ) => content ) ).toEqual( [
+			'Saved.',
+		] );
 	} );
 
 	it( 'lets its action move the focus', async () => {

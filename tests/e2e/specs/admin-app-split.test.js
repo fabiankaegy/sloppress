@@ -29,6 +29,14 @@ const getAppScriptIds = ( page ) =>
 test.use( { extraHTTPHeaders: {} } );
 
 test.describe( 'Split bundles in the admin app', () => {
+	// The other tests delete the posts of the site.
+	test.beforeAll( async ( { requestUtils } ) => {
+		await requestUtils.createPost( {
+			title: 'A post for the split',
+			status: 'publish',
+		} );
+	} );
+
 	test( 'loads only the split scripts needed for each screen', async ( {
 		admin,
 		page,
@@ -142,7 +150,7 @@ test.describe( 'Split bundles in the admin app', () => {
 			.first()
 			.click();
 		await page
-			.getByRole( 'menuitem', { name: 'Quick Edit', exact: true } )
+			.getByRole( 'menuitem', { name: 'Quick edit', exact: true } )
 			.click();
 
 		await expect(
@@ -257,9 +265,9 @@ test.describe( 'Split bundles in the admin app', () => {
 
 			const colors = await page.evaluate( () => {
 				const app = document.getElementById( 'wp-admin-app' );
-				const primaryBtn = app?.querySelector(
-					'.components-button.is-primary'
-				);
+				const primaryBtn = Array.from(
+					app?.querySelectorAll( 'a' ) ?? []
+				).find( ( { textContent } ) => /^Add post$/i.test( textContent ) );
 				return {
 					brandStrong: getComputedStyle( document.body )
 						.getPropertyValue(

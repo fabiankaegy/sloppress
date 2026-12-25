@@ -63,7 +63,10 @@ export function PluginFields( {
 			data.set( 'action', 'save-attachment-compat' );
 			data.set( 'id', id );
 			data.set( 'nonce', nonce );
-			change( () => postAjaxJson< void >( data ) );
+			change( async () => {
+				// The answer is the file, and not a message.
+				await postAjaxJson( data );
+			} );
 		};
 		form.on( 'change', save );
 		return () => form.off( 'change', save );

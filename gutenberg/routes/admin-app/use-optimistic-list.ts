@@ -118,7 +118,7 @@ export function focusRow( index: number ) {
 	const { activeElement, body } = document;
 	if (
 		activeElement !== body &&
-		! activeElement?.closest( '.components-snackbar' )
+		! activeElement?.closest( '.admin-app__snackbars' )
 	) {
 		return;
 	}
