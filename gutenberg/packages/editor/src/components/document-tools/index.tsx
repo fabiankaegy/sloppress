@@ -72,6 +72,8 @@ function DocumentTools( {
 	const isWideViewport = useViewportMatch( 'wide' );
 	// Undo and redo aren't rendered below this, so they stay out of the roving tabindex.
 	const isMediumViewport = useViewportMatch( 'medium' );
+	// On a phone, the overview is in the Options menu.
+	const isPhone = useViewportMatch( 'mobile', '<' );
 
 	/* translators: accessibility text for the editor toolbar */
 	const toolbarAriaLabel = __( 'Document tools' );
@@ -147,7 +149,7 @@ function DocumentTools( {
 								/>
 							</>
 						) }
-						{ ! isDistractionFree && (
+						{ ! isDistractionFree && ! isPhone && (
 							<ToolbarButton
 								className="editor-document-tools__document-overview-toggle"
 								icon={ listView }
