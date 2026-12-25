@@ -1,7 +1,7 @@
 import { Button as WCButton, Modal } from '@wordpress/components';
 import { useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { Icon, key, mobile, shield } from '@wordpress/icons';
+import { caution, Icon, key, mobile, shield } from '@wordpress/icons';
 import {
 	AdminScreen,
 	RequestError,
@@ -40,15 +40,81 @@ const getAppText = ( {
 		: /* translators: %s: Date. */
 			sprintf( __( 'Set up on %s. Not used yet.' ), created );
 
-function getNoCodesText( isSelf: boolean, isOn: boolean ) {
-	if ( ! isSelf ) {
-		return __( 'There are none.' );
-	}
-	return isOn
+const getNoCodesText = ( isOn: boolean ) =>
+	isOn
 		? __( 'For when you do not have your phone. You have none yet.' )
 		: __(
 				'For when you do not have your phone. You get them when you set up the app.'
 			);
+
+/**
+ * Whether it is on, as the first thing that people see, and what they have to do.
+ *
+ * @param props
+ * @param props.screen The data of the screen.
+ */
+function State( { screen }: { screen: TwoFactorData } ) {
+	const { app, recovery, isSelf, problem } = screen;
+	let text: string;
+	if ( ! app ) {
+		text = isSelf
+			? __(
+					'A stolen password is enough to get into your account. With two-factor authentication, WordPress also asks for a code from your phone.'
+				)
+			: __(
+					'They only need their password to log in. Only they can set it up, in their profile.'
+				);
+	} else if ( ! isSelf ) {
+		text = sprintf(
+			/* translators: %s: Date. */
+			__( 'Since %s. They need a code from their phone to log in.' ),
+			app.created
+		);
+	} else if ( problem === 'app' ) {
+		text = __(
+			'The codes of your app do not work anymore, because the security keys of this site have changed. Set the app up again. Until then, you need a recovery code or a code by email to log in.'
+		);
+	} else if ( problem === 'codes' ) {
+		text = recovery?.left
+			? sprintf(
+					/* translators: %d: Number of codes. */
+					_n(
+						'You have only %d recovery code left. Create new ones before you need them.',
+						'You have only %d recovery codes left. Create new ones before you need them.',
+						recovery.left
+					),
+					recovery.left
+				)
+			: __(
+					'You have no recovery codes left. Without your phone, you can not log in. Create new ones now.'
+				);
+	} else {
+		text = __(
+			'After your password, WordPress asks for a code from your phone.'
+		);
+	}
+
+	let className = 'two-factor__state';
+	if ( problem ) {
+		className += ' has-problem';
+	} else if ( app ) {
+		className += ' is-on';
+	}
+	return (
+		<div className={ className }>
+			<span className="two-factor__icon">
+				<Icon icon={ problem ? caution : shield } />
+			</span>
+			<div>
+				<h2>
+					{ app
+						? __( 'Two-factor authentication is on' )
+						: __( 'Two-factor authentication is off' ) }
+				</h2>
+				<p>{ text }</p>
+			</div>
+		</div>
+	);
 }
 
 /**
@@ -176,7 +242,15 @@ function ConfirmItIsYou( {
  * @param props.screen The data of the screen.
  */
 export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
-	const { app, recovery, isSelf, isConfirmed, userId, userName } = screen;
+	const {
+		app,
+		recovery,
+		problem: toDo,
+		isSelf,
+		isConfirmed,
+		userId,
+		userName,
+	} = screen;
 	const admin = useAdminScreen( screen );
 	const { change, isChanging } = admin;
 	const [ isSettingUp, setIsSettingUp ] = useState( false );
@@ -215,22 +289,6 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 		} );
 
 	const isOn = !! app;
-	let sentence: string = __(
-		'A stolen password is enough to get into your account. With two-factor authentication, WordPress also asks for a code from your phone.'
-	);
-	if ( ! isSelf ) {
-		sentence = isOn
-			? __(
-					'They need a code from their phone to log in. If they have lost it, you can turn this off. They can then log in with their password, and set it up again.'
-				)
-			: __(
-					'They only need their password to log in. Only they can set it up, in their profile.'
-				);
-	} else if ( isOn ) {
-		sentence = __(
-			'After your password, WordPress asks for a code from your phone.'
-		);
-	}
 
 	return (
 		<AdminScreen
@@ -254,33 +312,8 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 			}
 		>
 			<div className="two-factor">
-				<div className={ `two-factor__state${ isOn ? ' is-on' : '' }` }>
-					<span className="two-factor__icon">
-						<Icon icon={ shield } />
-					</span>
-					<div>
-						<h2>
-							{ isOn
-								? __( 'Two-factor authentication is on' )
-								: __( 'Two-factor authentication is off' ) }
-						</h2>
-						<p>{ sentence }</p>
-					</div>
-				</div>
-				{ app?.isBroken && (
-					<Notice.Root intent="warning">
-						<Notice.Description>
-							{ isSelf
-								? __(
-										'The codes of your app do not work anymore, because the security keys of this site have changed. Until you set the app up again, you get a code by email.'
-									)
-								: __(
-										'The codes of their app do not work anymore, because the security keys of this site have changed. They get a code by email until they set it up again.'
-									) }
-						</Notice.Description>
-					</Notice.Root>
-				) }
-				{ ( isSelf || isOn ) && (
+				<State screen={ screen } />
+				{ isSelf && (
 					<ul className="two-factor__factors">
 						<Factor
 							icon={ mobile }
@@ -300,18 +333,16 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 										)
 							}
 						>
-							{ isSelf && (
-								<WCButton
-									variant={ isOn ? 'secondary' : 'primary' }
-									size="compact"
-									aria-expanded={ isSettingUp }
-									disabled={ !! codes }
-									accessibleWhenDisabled
-									onClick={ () => confirmed( openSetup ) }
-								>
-									{ isOn ? __( 'Replace' ) : __( 'Set up' ) }
-								</WCButton>
-							) }
+							<WCButton
+								variant={ isOn ? 'secondary' : 'primary' }
+								size="compact"
+								aria-expanded={ isSettingUp }
+								disabled={ !! codes }
+								accessibleWhenDisabled
+								onClick={ () => confirmed( openSetup ) }
+							>
+								{ isOn ? __( 'Replace' ) : __( 'Set up' ) }
+							</WCButton>
 						</Factor>
 						<Factor
 							icon={ key }
@@ -339,12 +370,16 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 											recovery.total,
 											recovery.created
 										)
-									: getNoCodesText( isSelf, isOn )
+									: getNoCodesText( isOn )
 							}
 						>
-							{ isSelf && isOn && (
+							{ isOn && (
 								<WCButton
-									variant="secondary"
+									variant={
+										toDo === 'codes'
+											? 'primary'
+											: 'secondary'
+									}
 									size="compact"
 									disabled={ !! codes }
 									accessibleWhenDisabled
@@ -360,16 +395,32 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 						</Factor>
 					</ul>
 				) }
-				{ isOn && (
+				{ ! isSelf && isOn && (
+					<div className="two-factor__reset">
+						<h3>{ __( 'Have they lost their phone?' ) }</h3>
+						<p>
+							{ __(
+								'After a reset, they log in with only their password, and can set it up again. Their app and their recovery codes do not work anymore. They get an email about it.'
+							) }
+						</p>
+						<WCButton
+							variant="secondary"
+							isDestructive
+							__next40pxDefaultSize
+							onClick={ () => setQuestion( 'off' ) }
+						>
+							{ __( 'Reset' ) }
+						</WCButton>
+					</div>
+				) }
+				{ isSelf && isOn && (
 					<WCButton
 						className="two-factor__off"
 						variant="tertiary"
 						isDestructive
 						size="compact"
 						onClick={ () =>
-							isSelf
-								? confirmed( () => setQuestion( 'off' ) )
-								: setQuestion( 'off' )
+							confirmed( () => setQuestion( 'off' ) )
 						}
 					>
 						{ __( 'Turn off two-factor authentication' ) }
@@ -413,7 +464,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 							: sprintf(
 									/* translators: %s: Name of a user. */
 									__(
-										'Turn off two-factor authentication for %s?'
+										'Reset two-factor authentication for %s?'
 									),
 									userName
 								)
@@ -427,7 +478,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 									'Their password is then enough to log in. They get an email about it.'
 								)
 					}
-					label={ __( 'Turn off' ) }
+					label={ isSelf ? __( 'Turn off' ) : __( 'Reset' ) }
 					isDestructive
 					onClose={ () => setQuestion( null ) }
 					onConfirm={ async () => {

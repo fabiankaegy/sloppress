@@ -209,6 +209,29 @@ class Tests_Login_TwoFactor extends WP_UnitTestCase {
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
 	}
 
+	public function test_few_codes_are_a_notification() {
+		wp_set_current_user( self::$user->ID );
+		$get             = static fn() => array_column( wp_get_notifications( array( 'kinds' => array( 'core/two-factor' ) ) ), 'title', 'id' );
+		$this->assertSame( array(), $get() );
+		list( , $codes ) = $this->turn_on();
+		for ( $i = 0; $i < 7; $i++ ) {
+			WP_Two_Factor::use_recovery_code( self::$user, $codes[ $i ] );
+		}
+		$this->assertSame( array(), $get() );
+		$this->assertArrayNotHasKey( 'core/two-factor', wp_get_notification_counts() );
+		WP_Two_Factor::use_recovery_code( self::$user, $codes[7] );
+		$this->assertSame( array( 'core/two-factor/codes' => 'You have only 2 recovery codes left' ), $get() );
+		$this->assertSame( 1, wp_get_notification_counts()['core/two-factor'] );
+		wp_postpone_notification( 'core/two-factor/codes' );
+		$this->assertArrayNotHasKey( 'core/two-factor', wp_get_notification_counts() );
+
+		// Another problem is another notification.
+		add_filter( 'salt', static fn( $salt ) => $salt . 'new' );
+		$this->assertSame( array( 'core/two-factor/app' ), array_keys( $get() ) );
+		wp_set_current_user( 0 );
+		$this->assertSame( array(), $get() );
+	}
+
 	public function test_turn_off() {
 		$this->turn_on();
 		WP_Two_Factor::turn_off( self::$user );

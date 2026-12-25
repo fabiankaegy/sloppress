@@ -42,6 +42,28 @@
 	color: var(--wpds-color-foreground-content-success);
 }
 
+.two-factor__state.has-problem .two-factor__icon {
+	background: var(--wpds-color-background-surface-caution-weak);
+	color: var(--wpds-color-foreground-content-caution);
+}
+
+.two-factor__reset {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: start;
+	padding-top: var(--wpds-dimension-padding-xl);
+	border-top: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+
+	h3 {
+		font: var(--wp-admin-text-heading);
+	}
+
+	p {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+}
+
 .two-factor__factors {
 	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
 	border-radius: var(--wpds-border-radius-lg);

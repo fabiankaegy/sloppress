@@ -75,6 +75,13 @@ export function SetupApp( {
 			}
 		>
 			<Stack direction="column" gap="lg">
+				{ isReplacing && (
+					<Text>
+						{ __(
+							'The app that you have now works until you have entered a code from the new one.'
+						) }
+					</Text>
+				) }
 				<section className="two-factor__step">
 					<h3>{ __( '1. Scan the QR code' ) }</h3>
 					<Text>

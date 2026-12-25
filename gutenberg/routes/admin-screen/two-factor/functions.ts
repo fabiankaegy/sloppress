@@ -6,6 +6,18 @@ import type { NewApp } from './types';
  * `wp-admin/includes/admin-app-two-factor.php`.
  */
 
+/**
+ * Lets the bell ask the server again, because it can have a problem that is solved now.
+ *
+ * @param result What to return.
+ */
+function refreshBell< Result >( result: Result ) {
+	document
+		.getElementById( 'wp-admin-notifications' )
+		?.dispatchEvent( new Event( 'wp-notifications-changed' ) );
+	return result;
+}
+
 /** Starts to set up an app. */
 export const startApp = () => callFunction< NewApp >( 'two-factor/start' );
 
@@ -15,14 +27,17 @@ export const startApp = () => callFunction< NewApp >( 'two-factor/start' );
  * @param code A code of the app.
  */
 export const confirmApp = ( code: string ) =>
-	callFunction< string[] >( 'two-factor/confirm-app', code );
+	callFunction< string[] >( 'two-factor/confirm-app', code ).then(
+		refreshBell
+	);
 
 /** Creates new recovery codes. Those before do not work anymore. */
 export const createCodes = () =>
-	callFunction< string[] >( 'two-factor/create-codes' );
+	callFunction< string[] >( 'two-factor/create-codes' ).then( refreshBell );
 
 /** Turns two-factor authentication off. */
-export const turnOff = () => callFunction< boolean >( 'two-factor/turn-off' );
+export const turnOff = () =>
+	callFunction< boolean >( 'two-factor/turn-off' ).then( refreshBell );
 
 /**
  * Confirms that it is the user.

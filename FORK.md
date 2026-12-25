@@ -1241,8 +1241,9 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Recovery codes** are hashes. They show once, to copy, download or print.
 - **A code works once,** also when it comes several times at the same moment, because only one request can change the row in the database. Wrong ones count for `WP_Login_Limit`, also when someone confirms a change in the profile.
 - **The QR code** comes from PHP (`WP_QR_Code`), so no other service sees the secret, and nothing loads for it.
-- **The screen** is `page=two-factor`. The profile has one row that says whether it is on, and leads there. Changing something needs a second factor from the last 10 minutes. Turning it on logs the person out everywhere else.
-- **For someone else,** who can edit the user can see what is set up and turn it off. Nobody can set it up for others. The person gets an email about every change.
+- **The screen** is `page=two-factor`. The profile has one row that says whether it is on, and leads there. Changing something needs a second factor from the last 10 minutes. Turning it on logs the person out everywhere else. "Replace" keeps the old app until someone has entered a code of the new one.
+- **Before it is too late:** With two recovery codes or fewer, or when the app does not work anymore, the screen says so first, and there is a notification (`core/two-factor`).
+- **For someone else,** who can edit the user can only see whether it is on and since when, and reset it. Nobody can set it up for others. The person gets an email about every change.
 - **WP-CLI:** `wp two-factor list`, `reset` for someone who is locked out, and `import`, which reads the secrets and codes of a plugin from any meta key.
 - **Only in the app:** The classic profile does not have the row.
 

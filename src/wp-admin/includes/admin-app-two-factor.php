@@ -100,6 +100,7 @@ function wp_admin_app_get_two_factor_screen() {
 		'userName'    => $user->display_name,
 		'isSelf'      => $is_self,
 		'isConfirmed' => $is_self && WP_Two_Factor::is_confirmed( $user->ID ),
+		'problem'     => $is_self ? WP_Two_Factor::get_problem( $user->ID ) : '',
 		'app'         => $state['app'] ? array(
 			'created'  => $date( $state['app']['created'] ),
 			'used'     => $state['app']['used'] ? human_time_diff( $state['app']['used'] ) : '',
@@ -217,15 +218,7 @@ function wp_two_factor_setting_row( $user ) {
 	}
 	$is_self = get_current_user_id() === $user->ID;
 	$is_on   = WP_Two_Factor::is_on( $user->ID );
-	$url     = add_query_arg(
-		array_filter(
-			array(
-				'page'    => 'two-factor',
-				'user_id' => $is_self ? 0 : $user->ID,
-			)
-		),
-		self_admin_url( current_user_can( 'edit_users' ) ? 'users.php' : 'profile.php' )
-	);
+	$url     = WP_Two_Factor::get_url( $is_self ? 0 : $user->ID );
 	?>
 <tr class="user-two-factor-wrap">
 	<th scope="row"><?php _e( 'Two-factor authentication' ); ?></th>

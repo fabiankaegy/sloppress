@@ -216,14 +216,12 @@ test.describe( 'Two-factor authentication', () => {
 			} )
 		).toBeVisible();
 		await expect(
-			page.getByRole( 'button', { name: 'Replace' } )
+			page.getByRole( 'heading', { name: 'Recovery codes' } )
 		).toHaveCount( 0 );
-		await page
-			.getByRole( 'button', { name: 'Turn off two-factor' } )
-			.click();
+		await page.getByRole( 'button', { name: 'Reset' } ).click();
 		await page
 			.getByRole( 'dialog' )
-			.getByRole( 'button', { name: 'Turn off' } )
+			.getByRole( 'button', { name: 'Reset' } )
 			.click();
 		await expect(
 			page.getByRole( 'heading', {

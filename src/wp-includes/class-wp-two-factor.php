@@ -38,6 +38,11 @@ final class WP_Two_Factor {
 	const RECOVERY_CODES = 10;
 
 	/**
+	 * With this many recovery codes or fewer, someone should create new ones.
+	 */
+	const FEW_CODES = 2;
+
+	/**
 	 * How long a second factor counts for changing the settings of it, in seconds.
 	 */
 	const CONFIRMED_FOR = 10 * MINUTE_IN_SECONDS;
@@ -55,7 +60,7 @@ final class WP_Two_Factor {
 	 * @param int $user_id The user.
 	 */
 	public static function is_on( int $user_id ): bool {
-		return '' !== get_user_meta( $user_id, self::APP_KEY, true );
+		return $user_id > 0 && '' !== get_user_meta( $user_id, self::APP_KEY, true );
 	}
 
 	/**
@@ -88,6 +93,79 @@ final class WP_Two_Factor {
 				'total'   => self::RECOVERY_CODES,
 				'created' => (int) ( $recovery['created'] ?? 0 ),
 			) : null,
+		);
+	}
+
+	/**
+	 * Returns what someone has to do so that they are not locked out one day.
+	 *
+	 * @param int $user_id The user.
+	 * @return string `app` when it does not work anymore, `codes` when few are left, or an empty string.
+	 */
+	public static function get_problem( int $user_id ): string {
+		if ( ! self::is_on( $user_id ) ) {
+			return '';
+		}
+		if ( self::is_app_broken( $user_id ) ) {
+			return 'app';
+		}
+		return ( self::get_state( $user_id )['recovery']['left'] ?? 0 ) <= self::FEW_CODES ? 'codes' : '';
+	}
+
+	/**
+	 * Returns the address of the screen where someone sets it up.
+	 *
+	 * @param int $user_id Optional. Another user. Default 0, for the current one.
+	 */
+	public static function get_url( int $user_id = 0 ): string {
+		return add_query_arg(
+			array_filter(
+				array(
+					'page'    => 'two-factor',
+					'user_id' => $user_id,
+				)
+			),
+			self_admin_url( current_user_can( 'edit_users' ) ? 'users.php' : 'profile.php' )
+		);
+	}
+
+	/**
+	 * Returns the notification for the current user, see get_problem().
+	 *
+	 * @param array $args Which ones. See wp_register_notification_kind().
+	 * @return array[] The notifications, by ID.
+	 */
+	public static function get_notifications( array $args ): array {
+		$problem = self::get_problem( get_current_user_id() );
+		if ( ! $problem || null !== $args['before'] ) {
+			return array();
+		}
+
+		$left = self::get_state( get_current_user_id() )['recovery']['left'] ?? 0;
+		return array(
+			$problem => 'app' === $problem ? array(
+				'title'    => __( 'Your authenticator app does not work anymore' ),
+				'text'     => __( 'The security keys of this site have changed. Until you set the app up again, you need a recovery code or a code by email to log in.' ),
+				'isBroken' => true,
+				'actions'  => array(
+					array(
+						'label' => __( 'Set up the app' ),
+						'url'   => self::get_url(),
+					),
+				),
+			) : array(
+				'title'   => $left
+					/* translators: %d: Number of codes. */
+					? sprintf( _n( 'You have only %d recovery code left', 'You have only %d recovery codes left', $left ), $left )
+					: __( 'You have no recovery codes left' ),
+				'text'    => __( 'Without your phone, you need one of them to log in. Create new ones before that happens.' ),
+				'actions' => array(
+					array(
+						'label' => __( 'Create new codes' ),
+						'url'   => self::get_url(),
+					),
+				),
+			),
 		);
 	}
 
