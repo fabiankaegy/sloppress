@@ -1186,6 +1186,23 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **Files:** `content-limits.css` and `content-limits.ts` in `gutenberg/routes/admin-app/`, and the end of `src/wp-includes/css/admin-bar-design.css`. Small changes are in `screen.tsx` next to the first ones, `admin-screen/list-screen.tsx`, and `admin-app-quick-edit.php`.
 
 **Tests:** `tests/e2e/specs/admin-app-content-limits.test.js`, `tests/e2e/specs/admin-app-changes.test.js`, `gutenberg/routes/admin-app/test/content-limits.browser.test.ts`, `request-error.jsdom.test.ts` next to it, and `tests/phpunit/tests/admin/wpAdminApp.php`.
+### A failed save shows at the button that saves
+
+**Intent:** When the post can not be saved, people see it where they clicked, and it stays there until the post is saved. Before, the message was above the content, where it moved everything down, and nothing said it anymore after someone closed it.
+
+**How it works:** The notices `editor-save` and `editor-autosave` stay in the store `core/notices` with their IDs, because the editor and plugins look for them and remove them. Only the place is different: `SaveError` draws them below a button "Not saved" in the header, or in the panel that publishes, because the panel covers the header. Closing one only hides it. Saving by hand opens it each time, and an autosave only when the reason is another one. "Try again" saves with the same options.
+
+- `save-error-reason.ts` says why, when it is known: logged out, not allowed, no answer, or a problem of the server. Offline has a message of upstream. Without a reason, the general message of upstream shows. The page only has to stay open when there are changes that are not saved.
+- Without the header of the editor (distraction-free mode, revisions, or a save button of its own), the notice is above the content, as before.
+- `InlineNotices` has `filter` and `onRemove` for this.
+- "Saved" no longer shows for a moment after a save that failed.
+- Core loads the styles of the notices package, `wp-notices`. Without them, the details of an error have no line breaks.
+
+**When syncing:** The snackbar after saving has the ID `editor-save`, too, so `isSaveError()` also looks at the status.
+
+**Files:** `gutenberg/packages/editor/src/components/save-error/`, with small changes in `header`, `editor-interface`, `post-publish-panel` and `post-saved-state` next to it, in `store/actions.ts`, and in `store/utils/`. `gutenberg/packages/notices/src/components/inline-notices/`, and `src/wp-includes/script-loader.php`.
+
+**Tests:** `tests/e2e/specs/save-error.test.js` and `gutenberg/packages/editor/src/store/utils/test/save-error-reason.ts`.
 
 ### DataViews and DataForm only render what changed
 

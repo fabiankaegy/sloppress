@@ -27,4 +27,9 @@
 
 .notices-inline-notices__copy-status {
 	align-self: center;
+
+	// Without a line of its own in a narrow notice.
+	&:empty {
+		position: absolute;
+	}
 }

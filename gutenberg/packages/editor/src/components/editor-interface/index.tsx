@@ -11,7 +11,7 @@ import {
 } from '@wordpress/block-editor';
 import { useViewportMatch } from '@wordpress/compose';
 import { useState, useCallback, useLayoutEffect } from '@wordpress/element';
-import type { ReactNode, Ref } from 'react';
+import type { ComponentProps, ReactNode, Ref } from 'react';
 import { decodeEntities } from '@wordpress/html-entities';
 import { InlineNotices } from '@wordpress/notices';
 import { ThemeProvider } from '@wordpress/theme';
@@ -33,6 +33,7 @@ import ContentCheckMarks from '../content-checks/marks';
 import PluginCanvasMark from '../plugin-canvas-mark';
 import { CollaboratorsOverlay } from '../collaborators-overlay';
 import { useCollaboratorNotifications } from '../collaborators-presence/use-collaborator-notifications';
+import { isNoSaveError } from '../save-error';
 import SavePublishPanels from '../save-publish-panels';
 import TextEditor from '../text-editor';
 import VisualEditor from '../visual-editor';
@@ -54,7 +55,11 @@ const interfaceLabels = {
 	footer: __( 'Editor footer' ),
 };
 
-function Notices() {
+function Notices( {
+	filter,
+}: {
+	filter?: ComponentProps< typeof InlineNotices >[ 'filter' ];
+} ) {
 	const isValidTemplate = useSelect( ( select ) => {
 		return select( blockEditorStore ).isValidTemplate();
 	}, [] );
@@ -65,6 +70,7 @@ function Notices() {
 				className="editor-notices"
 				pinnedNoticesClassName="editor-notices__pinned"
 				dismissibleNoticesClassName="editor-notices__dismissible"
+				filter={ filter }
 			>
 				<ContentLockNotice />
 				{ ! isValidTemplate && <TemplateValidationNotice /> }
@@ -259,7 +265,14 @@ export default function EditorInterface( {
 			}
 			content={
 				<>
-					{ ! isDistractionFree && ! isPreviewMode && <Notices /> }
+					{ ! isDistractionFree && ! isPreviewMode && (
+						// Those about saving are next to the button.
+						<Notices
+							filter={
+								customSaveButton ? undefined : isNoSaveError
+							}
+						/>
+					) }
 					{ shouldShowStylesCanvas && <StylesCanvas /> }
 					{ shouldShowBlockEditor && (
 						<>
