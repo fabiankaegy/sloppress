@@ -87,15 +87,15 @@ function wp_get_postponed_notifications() {
 /**
  * Hides a notification from the current user until the next day at 9:00, or brings it back.
  *
- * @param string $id       The ID.
+ * @param string $id       The ID. An empty string brings all of them back.
  * @param bool   $is_later Optional. Whether to hide it. Default true.
  * @return int When it comes back. 0 for right away.
  */
 function wp_postpone_notification( $id, $is_later = true ) {
-	$times = wp_get_postponed_notifications();
+	$times = '' === $id ? array() : wp_get_postponed_notifications();
 	unset( $times[ $id ] );
 	$time = 0;
-	if ( $is_later ) {
+	if ( $is_later && '' !== $id ) {
 		$time         = ( new DateTimeImmutable( 'tomorrow 9:00', wp_timezone() ) )->getTimestamp();
 		$times[ $id ] = $time;
 	}
@@ -124,12 +124,28 @@ function wp_get_notification_counts() {
 }
 
 /**
+ * Returns the number for the button that opens the notifications.
+ *
+ * @return array {
+ *     @type int  $number   How many wait for the current user.
+ *     @type bool $isBroken Whether something does not work.
+ * }
+ */
+function wp_get_notification_summary() {
+	$counts = wp_get_notification_counts();
+	return array(
+		'number'   => array_sum( $counts ),
+		'isBroken' => (bool) array_intersect_key( array_filter( wp_get_notification_kinds(), static fn( $kind ) => $kind['isBroken'] ), $counts ),
+	);
+}
+
+/**
  * Returns the notifications of the current user: what is broken, then what has no date, then the newest.
  *
  * @param array $args {
  *     Optional. Which ones.
  *
- *     @type string   $kind    Only this kind. Default all.
+ *     @type string[] $kinds   Only these kinds. Default all.
  *     @type int      $number  How many. Default 20.
  *     @type int|null $before  Only those with a date, up to this time. For the next ones after a list.
  *     @type string[] $exclude Not these IDs. The ones of a list with the same time as its last one.
@@ -156,7 +172,7 @@ function wp_get_notifications( $args = array() ) {
 	$args  = wp_parse_args(
 		$args,
 		array(
-			'kind'    => '',
+			'kinds'   => array(),
 			'number'  => 20,
 			'before'  => null,
 			'exclude' => array(),
@@ -169,11 +185,12 @@ function wp_get_notifications( $args = array() ) {
 	}
 
 	$kinds = wp_get_notification_kinds();
-	if ( $args['kind'] ) {
-		$kinds = array_intersect_key( $kinds, array( $args['kind'] => 0 ) );
+	if ( $args['kinds'] ) {
+		$kinds = array_intersect_key( $kinds, array_flip( $args['kinds'] ) );
 	}
 	foreach ( $kinds as $name => $kind ) {
 		$include = null === $args['include'] ? null : _wp_get_notification_object_ids( $name, $args['include'] );
+		$exclude = _wp_get_notification_object_ids( $name, $args['exclude'] );
 		if ( ! $kind['items_callback'] || array() === $include ) {
 			continue;
 		}
@@ -182,11 +199,15 @@ function wp_get_notifications( $args = array() ) {
 			array(
 				'number'  => $args['number'],
 				'before'  => $args['before'],
-				'exclude' => _wp_get_notification_object_ids( $name, $args['exclude'] ),
+				'exclude' => $exclude,
 				'include' => $include,
 			)
 		);
 		foreach ( $own as $id => $item ) {
+			// A callback of a plugin can return all that it has.
+			if ( in_array( (string) $id, $exclude, true ) || ( null !== $include && ! in_array( (string) $id, $include, true ) ) ) {
+				continue;
+			}
 			$items[ "$name/$id" ] = $item + array( 'kind' => $name );
 		}
 	}
@@ -200,7 +221,7 @@ function wp_get_notifications( $args = array() ) {
 				'person'  => $notice['person'] ?? '',
 				'date'    => $notice['date'],
 				'actions' => $notice['actions'],
-			) + ( 'error' === $notice['status'] ? array( 'isBroken' => true ) : array() );
+			);
 		}
 	}
 
@@ -263,7 +284,7 @@ function _wp_get_notices_of_kinds() {
  * An action has a `label`, and a `url` or `requests`. A request has a `path` of the REST API with `data`, or the `ajax`
  * action of WordPress with `data` and the name of its `nonce`. With `hasPages`, it runs with the next `page` until the
  * server says that it is `done`. Without a way back (`undo`, another request), it can have a `question`. `done` is what the
- * user reads after it, and `short` is a shorter label for phones and for the button below the question. With a `field`, the user writes a text first, which is sent with the first request.
+ * user reads after it. With `goesOn`, a request that does not work does not stop the ones after it, and `short` is a shorter label for phones and for the button below the question. With a `field`, the user writes a text first, which is sent with the first request.
  *
  * @access private
  *
@@ -349,7 +370,7 @@ function _wp_register_notification_kinds() {
 		array(
 			'label'          => __( 'Privacy request' ),
 			'plural'         => __( 'Privacy requests' ),
-			'icon'           => 'core/people',
+			'icon'           => 'core-admin/lock',
 			'count_callback' => '_wp_count_privacy_notifications',
 			'items_callback' => '_wp_get_privacy_notifications',
 		)
@@ -495,6 +516,7 @@ function _wp_get_update_notifications( $args ) {
 					'label'    => 1 === count( $requests ) ? __( 'Update' ) : __( 'Update all' ),
 					'short'    => __( 'Update' ),
 					'requests' => $requests,
+					'goesOn'   => true,
 					'question' => $is_plugin
 						/* translators: %s: Number of plugins. */
 						? sprintf( _n( 'Update %s plugin?', 'Update %s plugins?', count( $requests ) ), $number )
@@ -697,7 +719,8 @@ function _wp_count_approved_comments( $emails ) {
  * @return string The name with at most 36 characters.
  */
 function _wp_shorten_name( $name ) {
-	return mb_strlen( $name ) > 36 ? rtrim( mb_substr( $name, 0, 35 ) ) . '…' : $name;
+	// Not in the middle of a word, unless there is only one.
+	return mb_strlen( $name ) > 36 ? preg_replace( '/\s+\S*$/u', '', mb_substr( $name, 0, 36 ) ) . '…' : $name;
 }
 
 /**

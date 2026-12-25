@@ -40,10 +40,11 @@ class WP_REST_Notifications_Controller extends WP_REST_Controller {
 					'callback'            => array( $this, 'get_items' ),
 					'permission_callback' => array( $this, 'get_items_permissions_check' ),
 					'args'                => array(
-						'kind'     => array(
-							'description' => __( 'Limit the result to one kind.' ),
-							'type'        => 'string',
-							'default'     => '',
+						'kinds'    => array(
+							'description' => __( 'Limit the result to these kinds.' ),
+							'type'        => 'array',
+							'items'       => array( 'type' => 'string' ),
+							'default'     => array(),
 						),
 						'per_page' => array(
 							'description' => __( 'Maximum number of items to be returned in result set.' ),
@@ -72,9 +73,9 @@ class WP_REST_Notifications_Controller extends WP_REST_Controller {
 				'permission_callback' => array( $this, 'get_items_permissions_check' ),
 				'args'                => array(
 					'id'      => array(
-						'description' => __( 'The ID of the notification.' ),
+						'description' => __( 'The ID of the notification. Without it, all of them come back.' ),
 						'type'        => 'string',
-						'required'    => true,
+						'default'     => '',
 						'maxLength'   => 200,
 					),
 					'isLater' => array(
@@ -107,7 +108,7 @@ class WP_REST_Notifications_Controller extends WP_REST_Controller {
 		$items = array();
 		foreach ( wp_get_notifications(
 			array(
-				'kind'    => $request['kind'],
+				'kinds'   => $request['kinds'],
 				'number'  => $request['per_page'],
 				'before'  => $request['before'],
 				'exclude' => $request['exclude'] ?? array(),
@@ -118,7 +119,9 @@ class WP_REST_Notifications_Controller extends WP_REST_Controller {
 		}
 
 		$counts = wp_get_notification_counts();
-		$kinds  = array();
+		// Someone can have finished some of them in the meantime.
+		$later = array_keys( wp_get_postponed_notifications() );
+		$kinds = array();
 		foreach ( wp_get_notification_kinds() as $name => $kind ) {
 			if ( isset( $counts[ $name ] ) || in_array( $name, array_column( $items, 'kind' ), true ) ) {
 				$kinds[] = array(
@@ -135,7 +138,14 @@ class WP_REST_Notifications_Controller extends WP_REST_Controller {
 			array(
 				'items' => $items,
 				'kinds' => $kinds,
-				'later' => count( wp_get_postponed_notifications() ),
+				'later' => $later ? count(
+					wp_get_notifications(
+						array(
+							'include' => $later,
+							'number'  => count( $later ),
+						)
+					)
+				) : 0,
 				'next'  => count( $items ) < $request['per_page'] ? null : $this->get_next_page( $items, $request ),
 			)
 		);

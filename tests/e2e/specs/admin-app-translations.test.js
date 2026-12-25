@@ -215,13 +215,17 @@ test.describe( 'Translations of the admin app', () => {
 		await expect( page.getByRole( 'option' ).first() ).toBeVisible();
 		expect( await getMissing( page ), 'the command palette' ).toEqual( [] );
 		await page.keyboard.press( 'Escape' );
+		// The name says how many there are, when other tests left something.
 		await page
-			.getByRole( 'menuitem', { name: '⟦Notifications⟧' } )
-			.or( page.getByRole( 'button', { name: '⟦Notifications⟧' } ) )
+			.getByRole( 'button', { name: /^⟦Notifications/ } )
 			.first()
 			.click();
+		const box = page.getByRole( 'dialog', { name: '⟦Notifications⟧' } );
 		await expect(
-			page.getByRole( 'dialog', { name: '⟦Notifications⟧' } )
+			box
+				.getByRole( 'heading', { level: 3 } )
+				.or( box.getByText( '⟦Nothing waits for you⟧' ) )
+				.first()
 		).toBeVisible();
 		expect( await getMissing( page ), 'the notifications' ).toEqual( [] );
 

@@ -104,13 +104,13 @@ final class WP_Admin_Notifications {
 	 * Saves that the current user has seen or closed notices. One that is seen does not open again.
 	 *
 	 * @param string[] $keys  The keys. Those that were never in the tray are ignored.
-	 * @param string   $state `seen` or `closed`.
+	 * @param string   $state `seen`, `closed`, or `open` for one that was closed.
 	 */
 	public static function update_states( $keys, $state ) {
 		$states = self::get_states();
 		$new    = $states;
 		foreach ( $keys as $key ) {
-			if ( isset( $new[ $key ] ) && ! is_int( $new[ $key ] ) ) {
+			if ( isset( $new[ $key ] ) && ( 'open' === $state || ! is_int( $new[ $key ] ) ) ) {
 				$new[ $key ] = 'closed' === $state ? time() : 'seen';
 			}
 		}
@@ -171,19 +171,74 @@ final class WP_Admin_Notifications {
 	 * @return string The source. See get_source().
 	 */
 	private static function get_screen_source() {
-		global $plugin_page, $hook_suffix, $wp_filter;
+		global $plugin_page, $hook_suffix;
 
-		if ( ! empty( $plugin_page ) && isset( $wp_filter[ $hook_suffix ] ) ) {
-			foreach ( $wp_filter[ $hook_suffix ]->callbacks as $callbacks ) {
-				foreach ( $callbacks as $callback ) {
-					$source = self::get_source( $callback['function'] );
-					if ( $source ) {
-						return $source;
-					}
+		return empty( $plugin_page ) ? '' : self::get_page_source( $hook_suffix );
+	}
+
+	/**
+	 * Returns the plugin that prints a page.
+	 *
+	 * @global WP_Hook[] $wp_filter All hooks.
+	 *
+	 * @param string $hook The hook of the page.
+	 * @return string The source. See get_source().
+	 */
+	private static function get_page_source( $hook ) {
+		global $wp_filter;
+
+		foreach ( $wp_filter[ $hook ]->callbacks ?? array() as $callbacks ) {
+			foreach ( $callbacks as $callback ) {
+				$source = self::get_source( $callback['function'] );
+				if ( $source ) {
+					return $source;
 				}
 			}
 		}
 		return '';
+	}
+
+	/**
+	 * Returns the icons that plugins have in the admin menu.
+	 *
+	 * @global array[] $menu The admin menu. It is not there in a request without a page.
+	 *
+	 * @return string[] The icons as `add_menu_page()` gets them, by source.
+	 */
+	private static function get_menu_icons() {
+		global $menu;
+
+		$icons = array();
+		foreach ( $menu ?? array() as $item ) {
+			if ( empty( $item[6] ) ) {
+				continue;
+			}
+			// A plugin can have several items. The main one often has the name of its folder.
+			$icons[ 'plugins/' . $item[2] ] = $item[6];
+			$source                         = self::get_page_source( get_plugin_page_hookname( $item[2], '' ) );
+			if ( $source ) {
+				$icons[ $source ] ??= $item[6];
+			}
+		}
+		return $icons;
+	}
+
+	/**
+	 * Returns an icon for the tray, in the color of the text. A picture that has its own colors is not one.
+	 *
+	 * @param string $icon The icon from the menu, or an empty string.
+	 * @return string The HTML.
+	 */
+	private static function get_icon( $icon ) {
+		$name = WP_Icons_Registry::get_instance()->get_admin_icon_name_for_dashicon( $icon ) ?? $icon;
+		if ( str_starts_with( $icon, 'data:image/svg+xml;base64,' ) ) {
+			return sprintf( '<span class="wp-admin-notifications__icon is-mask" style="--icon:url(\'%s\')"></span>', esc_attr( $icon ) );
+		}
+		if ( $name === $icon && str_starts_with( $icon, 'dashicons-' ) ) {
+			return sprintf( '<span class="wp-admin-notifications__icon dashicons %s" aria-hidden="true"></span>', sanitize_html_class( $icon ) );
+		}
+		$svg = wp_is_valid_icon_name( $name ) && WP_Icons_Registry::get_instance()->is_registered( $name ) ? wp_get_icon( $name ) : '';
+		return '<span class="wp-admin-notifications__icon">' . ( $svg ? $svg : wp_get_icon( 'core-admin/plugins' ) ) . '</span>';
 	}
 
 	/**
@@ -379,16 +434,14 @@ final class WP_Admin_Notifications {
 	 */
 	private function add_stored_notices() {
 		$items = array();
-		foreach ( wp_get_notices() as $id => $notice ) {
+		// One with a kind is a notification.
+		foreach ( array_diff_key( wp_get_notices(), _wp_get_notices_of_kinds() ) as $id => $notice ) {
 			// With the date, so that the same problem is new again when it comes back after it was solved.
 			$key = substr( md5( "$id {$notice['date']}" ), 0, 16 );
 			if ( is_int( $this->states[ $key ] ?? '' ) ) {
 				continue;
 			}
 			$html = '<p><strong>' . esc_html( $notice['content'] ) . '</strong></p>';
-			if ( ! empty( $notice['line'] ) ) {
-				$html .= '<p>' . esc_html( $notice['line'] ) . '</p>';
-			}
 			if ( $notice['details'] ) {
 				$html .= '<p>' . esc_html( $notice['details'] ) . '</p>';
 			}
@@ -431,34 +484,37 @@ final class WP_Admin_Notifications {
 
 	/**
 	 * Prints the tray, and remembers what is new in it.
+	 *
+	 * `admin-notifications.js` adds the notifications of the user, and a line that leads to the notices.
 	 */
 	public function print_tray() {
 		$this->save_new_items();
-
-		$problems = array_filter( $this->items, static fn( $item ) => 'error' === $item['status'] );
-		// Both are there, because a notice can come while the page is open.
-		$groups = array(
-			__( 'Needs attention' ) => $problems,
-			__( 'Other' )           => array_diff_key( $this->items, $problems ),
-		);
 		// Not a `.wrap`, because `common.js` moves the notices of a page after the first heading in one.
 		?>
-		<div id="wp-admin-notifications" popover autofocus tabindex="-1" role="dialog" aria-labelledby="wp-admin-notifications-title" data-nonce="<?php echo esc_attr( wp_create_nonce( 'admin-notifications' ) ); ?>">
-			<div class="wp-admin-notifications__header">
-				<h2 id="wp-admin-notifications-title"><?php _e( 'Notifications' ); ?></h2>
-				<button type="button" class="wp-admin-notifications__close" popovertarget="wp-admin-notifications" popovertargetaction="hide" aria-label="<?php esc_attr_e( 'Close' ); ?>">
-					<?php echo wp_get_icon( 'core-admin/close' ); // phpcs:ignore WordPress.Security.EscapeOutput -- An icon of WordPress. ?>
+		<div id="wp-admin-notifications" popover autofocus tabindex="-1" role="dialog" aria-label="<?php esc_attr_e( 'Notifications' ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'admin-notifications' ) ); ?>">
+			<div class="wp-admin-notifications__sheet">
+				<div class="wp-admin-notifications__deck">
+					<div class="wp-admin-notifications__header"><h2><?php _e( 'Notifications' ); ?></h2></div>
+				</div>
+				<div id="wp-admin-notifications-plugins">
+					<div class="wp-admin-notifications__header">
+						<button type="button" class="wp-admin-notifications__back hide-if-no-js" aria-label="<?php esc_attr_e( 'Back' ); ?>">
+							<?php echo wp_get_icon( is_rtl() ? 'core-admin/chevron-right' : 'core-admin/chevron-left' ); // phpcs:ignore WordPress.Security.EscapeOutput -- An icon of WordPress. ?>
+						</button>
+						<h2><?php _e( 'From plugins' ); ?></h2>
+					</div>
+					<div class="wp-admin-notifications__content">
+						<ul class="wp-admin-notifications__sources">
+							<?php $this->print_items(); ?>
+						</ul>
+						<p class="wp-admin-notifications__empty"<?php echo $this->items ? ' hidden' : ''; ?>><?php _e( 'Plugins have no messages for you.' ); ?></p>
+					</div>
+				</div>
+				<button type="button" class="wp-admin-notifications__foot" hidden>
+					<?php echo wp_get_icon( 'core-admin/plugins' ); // phpcs:ignore WordPress.Security.EscapeOutput -- An icon of WordPress. ?>
+					<span></span>
+					<?php echo wp_get_icon( is_rtl() ? 'core-admin/chevron-left' : 'core-admin/chevron-right' ); // phpcs:ignore WordPress.Security.EscapeOutput -- An icon of WordPress. ?>
 				</button>
-			</div>
-			<div class="wp-admin-notifications__content">
-				<?php
-				foreach ( $groups as $label => $items ) {
-					echo '<h3', $problems && $items ? '>' : ' hidden>', esc_html( $label ), '</h3><ul>';
-					array_walk( $items, array( $this, 'print_item' ) );
-					echo '</ul>';
-				}
-				?>
-				<p class="wp-admin-notifications__empty"<?php echo $this->items ? ' hidden' : ''; ?>><?php _e( 'There are no notifications.' ); ?></p>
 			</div>
 		</div>
 		<?php
@@ -469,7 +525,7 @@ final class WP_Admin_Notifications {
 	 */
 	public function print_stored_items() {
 		$this->add_stored_notices();
-		array_walk( $this->items, array( $this, 'print_item' ) );
+		$this->print_items();
 		$this->save_new_items();
 	}
 
@@ -486,22 +542,37 @@ final class WP_Admin_Notifications {
 	}
 
 	/**
-	 * Prints a notice in the tray.
-	 *
-	 * @param array $item The item.
+	 * Prints the notices in the tray, below the plugin that they are from. Those with a problem come first.
 	 */
-	private function print_item( $item ) {
-		$is_unseen = $this->is_unseen( $item );
-		printf(
-			'<li class="wp-admin-notifications__item is-%s%s%s" data-key="%s"><p class="wp-admin-notifications__source">%s%s</p><div class="wp-admin-notifications__notice">%s</div></li>',
-			esc_attr( $item['status'] ),
-			$is_unseen ? ' is-new' : '',
-			isset( $item['stored'] ) ? ' is-stored' : '',
-			esc_attr( $item['key'] ),
-			esc_html( self::get_name( $item['source'] ) ),
-			/* translators: Hidden accessibility text. A notification that the user has not seen. */
-			$is_unseen ? '<span class="screen-reader-text">, ' . esc_html__( 'new' ) . '</span>' : '',
-			$item['html'] // phpcs:ignore WordPress.Security.EscapeOutput -- What the plugin printed.
-		);
+	private function print_items() {
+		$sources = array();
+		foreach ( $this->items as $item ) {
+			$sources[ $item['source'] ][] = $item;
+		}
+		$has_problem = static fn( $items ) => array_any( $items, static fn( $item ) => 'error' === $item['status'] );
+		uasort( $sources, static fn( $a, $b ) => $has_problem( $b ) <=> $has_problem( $a ) );
+		$icons       = $sources ? self::get_menu_icons() : array();
+		foreach ( $sources as $source => $items ) {
+			printf(
+				'<li class="wp-admin-notifications__plugin" data-source="%s"><details><summary>%s<strong>%s</strong><span class="wp-admin-notifications__first">%s</span><span class="wp-admin-notifications__number" aria-hidden="true">%s</span></summary><ul>',
+				esc_attr( $source ),
+				self::get_icon( $icons[ $source ] ?? '' ), // phpcs:ignore WordPress.Security.EscapeOutput -- Is HTML already.
+				esc_html( self::get_name( $source ) ),
+				esc_html( $items[0]['text'] ),
+				count( $items ) > 1 ? esc_html( number_format_i18n( count( $items ) ) ) : ''
+			);
+			foreach ( $items as $item ) {
+				printf(
+					'<li class="wp-admin-notifications__item is-%s%s%s" data-key="%s"><div class="wp-admin-notifications__notice">%s</div></li>',
+					esc_attr( $item['status'] ),
+					$this->is_unseen( $item ) ? ' is-new' : '',
+					isset( $item['stored'] ) ? ' is-stored' : '',
+					esc_attr( $item['key'] ),
+					$item['html'] // phpcs:ignore WordPress.Security.EscapeOutput -- What the plugin printed.
+				);
+			}
+			// The notices stay for the same time when the plugin does not say that they are closed.
+			printf( '</ul><button type="button" class="wp-admin-notifications__hide hide-if-no-js">%s</button></details></li>', esc_html__( 'Hide for 30 days' ) );
+		}
 	}
 }
