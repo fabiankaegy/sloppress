@@ -38,7 +38,6 @@ test.describe( 'A result that is visible in its place has no message', () => {
 		const row = page.locator( 'tr' ).filter( { hasText: 'A post for the trash' } ).first();
 		await row.getByRole( 'button', { name: 'Actions' } ).click();
 		await page.getByRole( 'menuitem', { name: /trash/i } ).click();
-		await page.getByRole( 'dialog' ).getByRole( 'button', { name: 'Trash' } ).click();
 		await expect( getMessage( page ).getByRole( 'button', { name: 'Undo' } ) ).toBeVisible();
 	} );
 } );
