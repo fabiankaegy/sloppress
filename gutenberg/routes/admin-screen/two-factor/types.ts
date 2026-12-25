@@ -11,8 +11,11 @@ export interface TwoFactorData extends Screen {
 	hasFactor: boolean;
 	/** Whether the current user has a passkey that works here. */
 	hasPasskey: boolean;
-	/** Since when it is on. */
+	isOn: boolean;
+	/** Since when it is on, or an empty string when nobody knows. */
 	since: string;
+	/** Whether someone else can remove everything, for a person who has lost their device. */
+	canReset: boolean;
 	/** Whether browsers have passkeys at this address. */
 	canAdd: boolean;
 	/** What passkeys are for, such as "example.com". */

@@ -33,6 +33,12 @@ final class WP_Two_Factor {
 	 */
 	const RECOVERY_KEY = '_two_factor_recovery_codes';
 
+	/**
+	 * The time since when a passkey is the second step, for someone without an app. It stays when no passkey works, so
+	 * that two-factor authentication never goes off on its own.
+	 */
+	const PASSKEYS_KEY = '_two_factor_with_passkeys';
+
 	const DIGITS         = 6;
 	const PERIOD         = 30;
 	const RECOVERY_CODES = 10;
@@ -63,7 +69,7 @@ final class WP_Two_Factor {
 	 * @param int $user_id The user.
 	 */
 	public static function is_on( int $user_id ): bool {
-		return self::has_app( $user_id ) || WP_Passkeys::has_any( $user_id );
+		return self::has_app( $user_id ) || ( $user_id > 0 && metadata_exists( 'user', $user_id, self::PASSKEYS_KEY ) );
 	}
 
 	/**
@@ -76,14 +82,14 @@ final class WP_Two_Factor {
 	}
 
 	/**
-	 * Returns the IDs of all users who have set it up.
+	 * Returns the IDs of all users who have it on.
 	 *
 	 * @return int[]
 	 */
 	public static function get_user_ids(): array {
 		global $wpdb;
 
-		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT user_id FROM $wpdb->usermeta WHERE meta_key = %s OR meta_key LIKE %s ORDER BY user_id", self::APP_KEY, $wpdb->esc_like( WP_Passkeys::KEY_PREFIX ) . '%' ) ) );
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT user_id FROM $wpdb->usermeta WHERE meta_key IN ( %s, %s ) ORDER BY user_id", self::APP_KEY, self::PASSKEYS_KEY ) ) );
 	}
 
 	/**
@@ -293,30 +299,47 @@ final class WP_Two_Factor {
 	/**
 	 * Adds a passkey.
 	 *
+	 * It is a way to log in, and changes nothing about the password. So it does not turn two-factor authentication on:
+	 * the screen offers that after the first one, see turn_on_with_passkeys(). To turn it on right away, call that here.
+	 *
 	 * @param WP_User $user     The current user.
 	 * @param array   $response The answer of the browser.
 	 * @param string  $name     What the user calls it.
+	 * @return true|WP_Error
+	 */
+	public static function add_passkey( WP_User $user, array $response, string $name ): true|WP_Error {
+		$result = WP_Passkeys::add( $user, $response, $name );
+		if ( true === $result ) {
+			self::tell(
+				$user,
+				__( 'A passkey was added' ),
+				__( 'A passkey was added to your account. Whoever has it can log in without your password, also after you change it.' )
+			);
+		}
+		return $result;
+	}
+
+	/**
+	 * Asks for a second step after the password from now on, which is a passkey.
+	 *
+	 * @param WP_User $user The user.
 	 * @return string[]|WP_Error The recovery codes when there were none before, which nobody can read again.
 	 */
-	public static function add_passkey( WP_User $user, array $response, string $name ): array|WP_Error {
-		$was_on = self::is_on( $user->ID );
-		$result = WP_Passkeys::add( $user, $response, $name );
-		if ( is_wp_error( $result ) ) {
-			return $result;
+	public static function turn_on_with_passkeys( WP_User $user ): array|WP_Error {
+		if ( ! WP_Passkeys::get_usable( $user->ID ) ) {
+			return new WP_Error( 'two_factor_no_passkey', __( 'Please add a passkey first.' ) );
+		}
+		if ( self::is_on( $user->ID ) ) {
+			return array();
 		}
 
-		self::tell(
-			$user,
-			$was_on ? __( 'A passkey was added' ) : __( 'Two-factor authentication is on' ),
-			__( 'A passkey was added to your account. Whoever has it can log in without your password.' )
-			. ( $was_on ? '' : ' ' . __( 'From now on, your password alone is not enough to log in.' ) )
-		);
-
+		update_user_meta( $user->ID, self::PASSKEYS_KEY, time() );
+		self::tell( $user, __( 'Two-factor authentication is on' ), __( 'From now on, your password alone is not enough to log in. WordPress also asks for a passkey or a recovery code.' ) );
 		return self::get_first_recovery_codes( $user->ID );
 	}
 
 	/**
-	 * Removes a passkey. Without anything else than recovery codes, two-factor authentication is off after that.
+	 * Removes a passkey. When it was the only second step, two-factor authentication is off after that.
 	 *
 	 * @param WP_User $user The user.
 	 * @param string  $key  The key from WP_Passkeys::get_all().
@@ -325,12 +348,12 @@ final class WP_Two_Factor {
 		if ( ! isset( WP_Passkeys::get_all( $user->ID )[ $key ] ) ) {
 			return false;
 		}
-		if ( ! self::has_app( $user->ID ) && 1 === count( WP_Passkeys::get_all( $user->ID ) ) ) {
-			self::turn_off( $user );
-			return true;
-		}
 		WP_Passkeys::remove( $user->ID, $key );
-		self::tell( $user, __( 'A passkey was removed' ), __( 'A passkey of your account does not work here anymore.' ) );
+		if ( self::is_on( $user->ID ) && ! self::has_app( $user->ID ) && ! WP_Passkeys::has_any( $user->ID ) ) {
+			self::turn_off( $user );
+		} else {
+			self::tell( $user, __( 'A passkey was removed' ), __( 'A passkey of your account does not work here anymore.' ) );
+		}
 		return true;
 	}
 
@@ -408,7 +431,7 @@ final class WP_Two_Factor {
 	}
 
 	/**
-	 * Turns two-factor authentication off.
+	 * Turns two-factor authentication off. Passkeys stay, because they are also a way to log in without a password.
 	 *
 	 * @param WP_User $user The user.
 	 */
@@ -416,15 +439,38 @@ final class WP_Two_Factor {
 		if ( ! self::is_on( $user->ID ) ) {
 			return;
 		}
-		foreach ( array( self::APP_KEY, self::NEW_APP_KEY, self::RECOVERY_KEY ) as $key ) {
-			delete_user_meta( $user->ID, $key );
-		}
-		WP_Passkeys::remove_all( $user->ID );
+		self::delete_all( $user->ID );
 		self::tell(
 			$user,
 			__( 'Two-factor authentication is off' ),
+			__( 'Your password is enough to log in now. Your app and your recovery codes do not work anymore.' )
+		);
+	}
+
+	/**
+	 * Removes everything that someone has, also passkeys, because they have lost their device.
+	 *
+	 * @param WP_User $user The user.
+	 * @return bool Whether there was something.
+	 */
+	public static function reset( WP_User $user ): bool {
+		if ( ! self::is_on( $user->ID ) && ! WP_Passkeys::has_any( $user->ID ) ) {
+			return false;
+		}
+		self::delete_all( $user->ID );
+		WP_Passkeys::remove_all( $user->ID );
+		self::tell(
+			$user,
+			__( 'Two-factor authentication was reset' ),
 			__( 'You only need your password to log in now. Your app, your passkeys and your recovery codes do not work anymore.' )
 		);
+		return true;
+	}
+
+	private static function delete_all( int $user_id ): void {
+		foreach ( array( self::APP_KEY, self::NEW_APP_KEY, self::RECOVERY_KEY, self::PASSKEYS_KEY ) as $key ) {
+			delete_user_meta( $user_id, $key );
+		}
 	}
 
 	/**

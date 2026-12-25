@@ -42,7 +42,8 @@ test.describe( 'Passkeys', () => {
 		};
 	}
 
-	async function addPasskey( page, device, password ) {
+	/** Adds the first passkey, and says yes or no to the second step. Returns the recovery codes. */
+	async function addPasskey( page, device, password, isSecondStep ) {
 		await page.goto( '/wp-admin/profile.php' );
 		await page
 			.locator( '.user-two-factor-wrap' )
@@ -56,10 +57,28 @@ test.describe( 'Passkeys', () => {
 		await expect(
 			dialog.getByText( 'only works at localhost' )
 		).toBeVisible();
-		await expect( dialog.getByText( 'recovery codes' ) ).toBeVisible();
 		await dialog.getByLabel( 'Name' ).fill( 'My laptop' );
 		await device.setIsThere( true );
 		await dialog.getByRole( 'button', { name: 'Create passkey' } ).click();
+		const offer = page.getByRole( 'dialog', {
+			name: 'Your passkey works',
+		} );
+		await expect(
+			offer.getByText( 'Your password alone still works too' )
+		).toBeVisible();
+		await device.setIsThere( false );
+		if ( ! isSecondStep ) {
+			await offer.getByRole( 'button', { name: 'Not now' } ).click();
+			await expect(
+				page.getByRole( 'heading', {
+					name: 'Two-factor authentication is off',
+				} )
+			).toBeVisible();
+			return [];
+		}
+		await offer
+			.getByRole( 'button', { name: 'Turn on two-factor' } )
+			.click();
 		await expect(
 			page.getByRole( 'heading', {
 				name: 'Two-factor authentication is on',
@@ -69,7 +88,6 @@ test.describe( 'Passkeys', () => {
 			.locator( '.two-factor__codes code' )
 			.allInnerTexts();
 		expect( codes ).toHaveLength( 10 );
-		await device.setIsThere( false );
 		await page.getByRole( 'button', { name: 'I have saved them' } ).click();
 		return codes;
 	}
@@ -107,6 +125,16 @@ test.describe( 'Passkeys', () => {
 			page.getByRole( 'heading', { name: 'Work' } )
 		).toBeVisible();
 
+		// The password goes on as before, and the offer does not come back.
+		await page.context().clearCookies();
+		await signIn( page, username, password );
+		await expect( page ).toHaveURL( /wp-admin/ );
+		await page.goto( '/wp-admin/profile.php?page=two-factor' );
+		await expect(
+			page.getByRole( 'button', { name: 'Turn on two-factor' } )
+		).toBeVisible();
+		await expect( page.getByRole( 'dialog' ) ).toHaveCount( 0 );
+
 		// Without a name or a password, and to the page that they wanted to see. The browser does not offer it in the
 		// field for the name here, because the device would answer that before the click.
 		await page.addInitScript( () => {
@@ -125,7 +153,7 @@ test.describe( 'Passkeys', () => {
 		await expect( page ).toHaveURL( /wp-admin\/edit\.php/ );
 	} );
 
-	test( 'a password is not enough anymore', async ( {
+	test( 'a password is not enough after turning on two-factor', async ( {
 		loggedOutPage: page,
 		userFactory,
 	} ) => {
@@ -135,7 +163,7 @@ test.describe( 'Passkeys', () => {
 		} );
 		await signIn( page, username, password );
 		await expect( page ).toHaveURL( /wp-admin/ );
-		const codes = await addPasskey( page, device, password );
+		const codes = await addPasskey( page, device, password, true );
 
 		await page.context().clearCookies();
 		await signIn( page, username, password );
@@ -193,7 +221,7 @@ test.describe( 'Passkeys', () => {
 		} );
 		await signIn( page, username, password );
 		await expect( page ).toHaveURL( /wp-admin/ );
-		await addPasskey( page, device, password );
+		await addPasskey( page, device, password, true );
 		await device.setIsThere( true );
 
 		await page.goto( '/wp-admin/?e2e_forget_passkey=1' );
@@ -205,9 +233,7 @@ test.describe( 'Passkeys', () => {
 		// Someone who changes the address of the site has to know it.
 		await administrator.goto( '/wp-admin/options-general.php' );
 		await expect(
-			administrator.getByText(
-				'Passkeys do not work with another domain'
-			)
+			administrator.getByText( 'nothing else as a second step' )
 		).toBeVisible();
 
 		await page.goto( '/wp-admin/?e2e_forget_passkey=1' );

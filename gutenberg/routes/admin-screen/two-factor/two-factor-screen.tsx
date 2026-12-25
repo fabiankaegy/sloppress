@@ -6,10 +6,16 @@ import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
 import { Badge } from '@wordpress/ui';
 import { ConfirmDialog } from '../confirm-dialog';
 import { ConfirmItIsYou } from './confirm-it-is-you';
-import { confirmApp, createCodes, resetUser, turnOff } from './functions';
+import {
+	confirmApp,
+	createCodes,
+	resetUser,
+	turnOff,
+	turnOnWithPasskeys,
+} from './functions';
 import { Factor } from './factor';
 import { getMessage } from './messages';
-import { AddPasskey, Passkeys } from './passkeys';
+import { AddPasskey, OfferSecondStep, Passkeys } from './passkeys';
 import { RecoveryCodes } from './recovery-codes';
 import { SetupApp } from './setup-app';
 import type { TwoFactorData } from './types';
@@ -32,7 +38,7 @@ const getNoCodesText = ( isOn: boolean ) =>
 	isOn
 		? __( 'For when you do not have your phone. You have none yet.' )
 		: __(
-				'For when you do not have your phone. You get them with the app or the first passkey.'
+				'For when you do not have your phone. You get them when you turn on two-factor authentication.'
 			);
 
 /**
@@ -42,9 +48,14 @@ const getNoCodesText = ( isOn: boolean ) =>
  * @param props.screen The data of the screen.
  */
 function State( { screen }: { screen: TwoFactorData } ) {
-	const { passkeys, recovery, isSelf, problem, since } = screen;
+	const { passkeys, recovery, isOn, isSelf, problem, since } = screen;
+	const canUsePasskey = passkeys.some( ( { works } ) => works );
 	let text: string;
-	if ( ! since ) {
+	if ( ! isOn && canUsePasskey ) {
+		text = __(
+			'You can log in with a passkey. Your password alone still works too, so a stolen password is enough to get into your account.'
+		);
+	} else if ( ! isOn ) {
 		text = isSelf
 			? __(
 					'A stolen password is enough to get into your account. With two-factor authentication, people also need your device or a code from your phone.'
@@ -93,7 +104,7 @@ function State( { screen }: { screen: TwoFactorData } ) {
 	let className = 'two-factor__state';
 	if ( problem ) {
 		className += ' has-problem';
-	} else if ( since ) {
+	} else if ( isOn ) {
 		className += ' is-on';
 	}
 	return (
@@ -103,7 +114,7 @@ function State( { screen }: { screen: TwoFactorData } ) {
 			</span>
 			<div>
 				<h2>
-					{ since
+					{ isOn
 						? __( 'Two-factor authentication is on' )
 						: __( 'Two-factor authentication is off' ) }
 				</h2>
@@ -122,7 +133,9 @@ function State( { screen }: { screen: TwoFactorData } ) {
 export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 	const {
 		app,
-		since,
+		passkeys,
+		isOn,
+		canReset,
 		recovery,
 		problem: toDo,
 		isSelf,
@@ -137,6 +150,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 	const { change, isChanging } = admin;
 	const [ isSettingUp, setIsSettingUp ] = useState( false );
 	const [ isAdding, setIsAdding ] = useState( false );
+	const [ isOffering, setIsOffering ] = useState( false );
 	const [ codes, setCodes ] = useState< string[] | null >( null );
 	const [ problem, setProblem ] = useState< string | null >( null );
 	const [ question, setQuestion ] = useState< 'codes' | 'off' | null >(
@@ -171,7 +185,16 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 			};
 		} );
 
-	const isOn = !! since;
+	const canUsePasskey = passkeys.some( ( { works } ) => works );
+	const turnOn = () =>
+		change( async () => {
+			const newCodes = await turnOnWithPasskeys();
+			setCodes( newCodes.length ? newCodes : null );
+			return {
+				content: __( 'Two-factor authentication is on.' ),
+				isVisible: true,
+			};
+		}, __( 'It could not be turned on.' ) );
 
 	return (
 		<AdminScreen
@@ -217,7 +240,11 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 							}
 						>
 							<WCButton
-								variant={ isOn ? 'secondary' : 'primary' }
+								variant={
+									isOn || canUsePasskey
+										? 'secondary'
+										: 'primary'
+								}
 								size="compact"
 								aria-expanded={ isSettingUp }
 								disabled={ !! codes }
@@ -287,9 +314,9 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 						</Factor>
 					</ul>
 				) }
-				{ ! isSelf && isOn && (
+				{ canReset && (
 					<div className="two-factor__reset">
-						<h3>{ __( 'Have they lost their phone?' ) }</h3>
+						<h3>{ __( 'Have they lost their device?' ) }</h3>
 						<p>
 							{ __(
 								'After a reset, they log in with only their password, and can set it up again. Their app, their passkeys and their recovery codes do not work anymore. They get an email about it.'
@@ -306,6 +333,18 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 							{ __( 'Reset' ) }
 						</WCButton>
 					</div>
+				) }
+				{ isSelf && ! isOn && canUsePasskey && (
+					<WCButton
+						className="two-factor__on"
+						variant="primary"
+						__next40pxDefaultSize
+						disabled={ isChanging }
+						accessibleWhenDisabled
+						onClick={ () => confirmed( () => void turnOn() ) }
+					>
+						{ __( 'Turn on two-factor' ) }
+					</WCButton>
 				) }
 				{ isSelf && isOn && (
 					<WCButton
@@ -337,11 +376,20 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 				<AddPasskey
 					screen={ screen }
 					change={ change }
-					onAdded={ ( newCodes ) => {
+					onAdded={ () => {
 						setIsAdding( false );
-						setCodes( newCodes.length ? newCodes : null );
+						setIsOffering( ! isOn && ! canUsePasskey );
 					} }
 					onClose={ () => setIsAdding( false ) }
+				/>
+			) }
+			{ isOffering && (
+				<OfferSecondStep
+					onAccept={ () => {
+						setIsOffering( false );
+						void turnOn();
+					} }
+					onClose={ () => setIsOffering( false ) }
 				/>
 			) }
 			{ question === 'codes' && (
@@ -380,7 +428,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 					text={
 						isSelf
 							? __(
-									'Your password is then enough to log in. The app, the passkeys and the recovery codes do not work anymore.'
+									'Your password is then enough to log in. The app and the recovery codes do not work anymore.'
 								)
 							: __(
 									'Their password is then enough to log in. They get an email about it.'

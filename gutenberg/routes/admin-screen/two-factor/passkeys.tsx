@@ -65,7 +65,7 @@ function getName() {
  * @param props.onAdd      Starts to add one.
  */
 export function Passkeys( {
-	screen: { passkeys, canAdd, domain, since, app },
+	screen: { passkeys, canAdd, domain, isOn, app },
 	change,
 	confirmed,
 	isDisabled,
@@ -79,7 +79,7 @@ export function Passkeys( {
 } ) {
 	const [ renamed, setRenamed ] = useState< Passkey >();
 	const [ removed, setRemoved ] = useState< Passkey >();
-	const isLast = ! app && passkeys.length === 1;
+	const isLast = isOn && ! app && passkeys.length === 1;
 	return (
 		<>
 			<Factor
@@ -170,7 +170,7 @@ export function Passkeys( {
 					onClose={ () => setRenamed( undefined ) }
 				/>
 			) }
-			{ removed && since && (
+			{ removed && (
 				<ConfirmDialog
 					title={ sprintf(
 						/* translators: %s: Name of a passkey. */
@@ -271,18 +271,18 @@ function RenamePasskey( {
  * @param props
  * @param props.screen  The data of the screen.
  * @param props.change  Changes something on the server.
- * @param props.onAdded Gets the recovery codes when these are the first ones.
+ * @param props.onAdded Runs when it is there.
  * @param props.onClose Closes the dialog.
  */
 export function AddPasskey( {
-	screen: { since, domain },
+	screen: { domain },
 	change,
 	onAdded,
 	onClose,
 }: {
 	screen: TwoFactorData;
 	change: Change;
-	onAdded: ( codes: string[] ) => void;
+	onAdded: () => void;
 	onClose: () => void;
 } ) {
 	const [ name, setName ] = useState( getName );
@@ -307,7 +307,8 @@ export function AddPasskey( {
 					.catch( ( error ) => {
 						throw new BrowserError( passkeys!.getMessage( error ) );
 					} );
-				onAdded( await addPasskey( answer, name ) );
+				await addPasskey( answer, name );
+				onAdded();
 			} catch ( error ) {
 				setProblem( getMessage( error ) );
 				setIsBusy( false );
@@ -352,13 +353,6 @@ export function AddPasskey( {
 							domain
 						) }
 					</Text>
-					{ ! since && (
-						<Text>
-							{ __(
-								'After that, your password alone is not enough to log in anymore. You also get recovery codes, for when you do not have your device.'
-							) }
-						</Text>
-					) }
 					<InputControl
 						label={ __( 'Name' ) }
 						description={ __(
@@ -390,6 +384,59 @@ export function AddPasskey( {
 					</div>
 				</Stack>
 			</form>
+		</Modal>
+	);
+}
+
+/**
+ * Offers a second step after the password. It shows once after the first passkey. Later, the button is on the screen.
+ *
+ * @param props
+ * @param props.onAccept Turns it on.
+ * @param props.onClose  Leaves everything as it is.
+ */
+export function OfferSecondStep( {
+	onAccept,
+	onClose,
+}: {
+	onAccept: () => void;
+	onClose: () => void;
+} ) {
+	return (
+		<Modal
+			title={ __( 'Your passkey works now' ) }
+			size="small"
+			focusOnMount="firstContentElement"
+			onRequestClose={ onClose }
+		>
+			<Stack direction="column" gap="lg">
+				<Text>
+					{ __(
+						'Your password alone still works too. Do you want WordPress to ask for a second step after it? Then a stolen password is not enough to get into your account.'
+					) }
+				</Text>
+				<Text>
+					{ __(
+						'The second step is your passkey. You also get recovery codes, for when you do not have your device.'
+					) }
+				</Text>
+				<div className="two-factor__dialog-actions">
+					<WCButton
+						variant="tertiary"
+						__next40pxDefaultSize
+						onClick={ onClose }
+					>
+						{ __( 'Not now' ) }
+					</WCButton>
+					<WCButton
+						variant="primary"
+						__next40pxDefaultSize
+						onClick={ onAccept }
+					>
+						{ __( 'Turn on two-factor' ) }
+					</WCButton>
+				</div>
+			</Stack>
 		</Modal>
 	);
 }

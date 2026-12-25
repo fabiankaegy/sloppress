@@ -51,15 +51,19 @@ export const confirmSession = (
 ) => callFunction< boolean >( 'two-factor/confirm', value, way );
 
 /**
- * Adds a passkey. Returns new recovery codes when there were none.
+ * Adds a passkey.
  *
  * @param response The answer of the browser.
  * @param name     What the user calls it.
  */
 export const addPasskey = ( response: object, name: string ) =>
-	callFunction< string[] >( 'two-factor/add-passkey', response, name ).then(
+	callFunction< boolean >( 'two-factor/add-passkey', response, name ).then(
 		refreshBell
 	);
+
+/** Asks for a passkey after the password from now on. Returns the recovery codes. */
+export const turnOnWithPasskeys = () =>
+	callFunction< string[] >( 'two-factor/turn-on' ).then( refreshBell );
 
 /**
  * Gives a passkey another name.

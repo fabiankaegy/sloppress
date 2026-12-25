@@ -53,7 +53,7 @@ class Tests_Login_Passkeys extends WP_UnitTestCase {
 		$device = $device ?? $this->get_device();
 		$user   = $user ?? self::$user;
 		$result = WP_Two_Factor::add_passkey( $user, $device->create( WP_Passkeys::get_question( 'create', $user )['challenge'] ), $name );
-		$this->assertIsArray( $result );
+		$this->assertTrue( $result );
 		return $device;
 	}
 
@@ -69,21 +69,92 @@ class Tests_Login_Passkeys extends WP_UnitTestCase {
 		return is_wp_error( $result ) ? $result->get_error_code() : $result->ID;
 	}
 
-	public function test_the_first_one_turns_it_on_and_gives_recovery_codes() {
-		$device = $this->get_device();
-		$codes  = WP_Two_Factor::add_passkey( self::$user, $device->create( WP_Passkeys::get_question( 'create', self::$user )['challenge'] ), ' <b>My</b> phone ' );
-		$this->assertCount( 10, $codes );
+	/** Asks for a passkey after the password from now on, and returns the recovery codes. */
+	private function turn_on(): array {
+		$codes = WP_Two_Factor::turn_on_with_passkeys( self::$user );
+		$this->assertIsArray( $codes );
+		return $codes;
+	}
+
+	public function test_adding_one_changes_nothing_about_the_password() {
+		$this->add( null, null, ' <b>My</b> phone ' );
+		$this->assertFalse( WP_Two_Factor::is_on( self::$user->ID ) );
+		$this->assertSame( array(), wp_get_open_login_steps( self::$user ) );
+		$this->assertNull( WP_Two_Factor::get_state( self::$user->ID )['recovery'] );
+		$this->assertSame( '', WP_Two_Factor::get_problem( self::$user->ID ) );
+		$this->assertNotContains( self::$user->ID, WP_Two_Factor::get_user_ids() );
+		$this->assertSame( array( 'My phone' ), array_values( array_column( WP_Passkeys::get_all( self::$user->ID ), 'name' ) ) );
+		$this->assertStringContainsString( 'A passkey was added', $this->mails[0] );
+		$this->assertSame(
+			array(
+				'all'         => 1,
+				'second_step' => 0,
+			),
+			WP_Passkeys::count_users()
+		);
+		$this->assertStringNotContainsString( 'Be careful', _wp_get_passkey_address_warning() );
+
+		// Without two-factor authentication, removing the last one is only that.
+		$this->assertTrue( WP_Two_Factor::remove_passkey( self::$user, array_key_first( WP_Passkeys::get_all( self::$user->ID ) ) ) );
+		$this->assertStringContainsString( 'A passkey was removed', $this->mails[1] );
+		$this->assertCount( 2, $this->mails );
+	}
+
+	public function test_turning_it_on_gives_recovery_codes() {
+		$this->assertWPError( WP_Two_Factor::turn_on_with_passkeys( self::$user ), 'There is no passkey.' );
+		$this->assertFalse( WP_Two_Factor::is_on( self::$user->ID ) );
+		$this->add();
+		$this->assertCount( 10, $this->turn_on() );
 		$this->assertTrue( WP_Two_Factor::is_on( self::$user->ID ) );
 		$this->assertFalse( WP_Two_Factor::has_app( self::$user->ID ) );
 		$this->assertSame( array( 'passkey', 'recovery' ), array_keys( WP_Two_Factor::get_ways( self::$user ) ) );
 		$this->assertSame( array( 'core/two-factor' ), array_keys( wp_get_open_login_steps( self::$user ) ) );
-		$this->assertSame( array( 'My phone' ), array_values( array_column( WP_Passkeys::get_all( self::$user->ID ), 'name' ) ) );
-		$this->assertStringContainsString( 'Two-factor authentication is on', $this->mails[0] );
 		$this->assertContains( self::$user->ID, WP_Two_Factor::get_user_ids() );
-		$this->assertSame( 1, WP_Passkeys::count_users() );
+		$this->assertSame( 1, WP_Passkeys::count_users()['second_step'] );
+		$this->assertStringContainsString( 'Be careful', _wp_get_passkey_address_warning() );
+		$this->assertSame( array(), $this->turn_on(), 'The codes stay the same.' );
 
-		$this->assertSame( array(), WP_Two_Factor::add_passkey( self::$user, $this->get_device()->create( WP_Passkeys::get_question( 'create', self::$user )['challenge'] ), '' ), 'The codes stay the same.' );
-		$this->assertCount( 2, WP_Passkeys::get_question( 'confirm', self::$user )['ids'] );
+		WP_Two_Factor::turn_off( self::$user );
+		$this->assertFalse( WP_Two_Factor::is_on( self::$user->ID ) );
+		$this->assertCount( 1, WP_Passkeys::get_all( self::$user->ID ), 'It is still a way to log in.' );
+	}
+
+	public function test_next_to_an_app_it_is_a_second_step() {
+		$secret = WP_Two_Factor::start_app( self::$user )['secret'];
+		WP_Two_Factor::confirm_app( self::$user, WP_Two_Factor::get_code( $secret, intdiv( time(), 30 ) ) );
+		$this->add();
+		$this->assertSame( array( 'passkey', 'app', 'recovery' ), array_keys( WP_Two_Factor::get_ways( self::$user ) ) );
+		$this->assertSame( 0, WP_Passkeys::count_users()['second_step'] );
+		WP_Two_Factor::remove_passkey( self::$user, array_key_first( WP_Passkeys::get_all( self::$user->ID ) ) );
+		$this->assertTrue( WP_Two_Factor::is_on( self::$user->ID ) );
+	}
+
+	public function test_a_reset_removes_everything() {
+		$this->assertFalse( WP_Two_Factor::reset( self::$user ) );
+		$this->add();
+		$this->assertTrue( WP_Two_Factor::reset( self::$user ), 'Also without two-factor authentication.' );
+		$this->add();
+		$this->turn_on();
+		$this->assertTrue( WP_Two_Factor::reset( self::$user ) );
+		$this->assertStringNotContainsString( 'two_factor', wp_json_encode( array_keys( get_user_meta( self::$user->ID ) ) ) );
+	}
+
+	public function test_turning_it_on_needs_to_know_who_it_is() {
+		require_once ABSPATH . 'wp-admin/includes/admin.php';
+		$device = $this->add();
+		wp_set_current_user( self::$user->ID );
+		$token                       = WP_Session_Tokens::get_instance( self::$user->ID )->create( time() + 1000 );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( self::$user->ID, time() + 1000, 'logged_in', $token );
+		$this->assertWPError( wp_admin_app_turn_on_with_passkeys() );
+		$this->assertWPError( wp_admin_app_add_passkey( array(), '' ) );
+
+		// A passkey shows that, too.
+		$answer = static fn( $purpose ) => wp_json_encode( $device->get( WP_Passkeys::get_question( $purpose, self::$user )['challenge'] ) );
+		$this->assertWPError( wp_admin_app_confirm_two_factor( $answer( 'step' ), 'passkey' ) );
+		$this->assertWPError( wp_admin_app_turn_on_with_passkeys() );
+		$this->assertTrue( wp_admin_app_confirm_two_factor( $answer( 'confirm' ), 'passkey' ) );
+		$this->assertCount( 10, wp_admin_app_turn_on_with_passkeys() );
+		$this->assertTrue( WP_Two_Factor::is_confirmed( self::$user->ID ) );
 	}
 
 	public function test_it_finds_the_person() {
@@ -177,7 +248,8 @@ class Tests_Login_Passkeys extends WP_UnitTestCase {
 
 	public function test_another_address() {
 		$device = $this->add();
-		$move   = static fn( $url ) => str_replace( '://' . WP_TESTS_DOMAIN, '://new.example', $url );
+		$this->turn_on();
+		$move = static fn( $url ) => str_replace( '://' . WP_TESTS_DOMAIN, '://new.example', $url );
 		add_filter( 'site_url', $move );
 		$this->assertSame( 'new.example', WP_Passkeys::get_domain() );
 		$this->assertSame( 'passkey_unknown', $this->use( $device ) );
@@ -223,6 +295,7 @@ class Tests_Login_Passkeys extends WP_UnitTestCase {
 	public function test_removing() {
 		$this->add();
 		$this->add( null, null, 'Key' );
+		$this->turn_on();
 		list( $first, $second ) = array_keys( WP_Passkeys::get_all( self::$user->ID ) );
 		$this->assertFalse( WP_Two_Factor::remove_passkey( self::$other, $first ) );
 		$this->assertFalse( WP_Two_Factor::remove_passkey( self::$user, WP_Two_Factor::RECOVERY_KEY ) );
@@ -234,11 +307,12 @@ class Tests_Login_Passkeys extends WP_UnitTestCase {
 		$this->assertTrue( WP_Two_Factor::is_on( self::$user->ID ) );
 		$this->assertTrue( WP_Two_Factor::remove_passkey( self::$user, $second ) );
 		$this->assertFalse( WP_Two_Factor::is_on( self::$user->ID ) );
-		$this->assertStringNotContainsString( 'two_factor', wp_json_encode( array_keys( get_user_meta( self::$user->ID ) ) ) );
+		$this->assertNull( WP_Two_Factor::get_state( self::$user->ID )['recovery'] );
 	}
 
 	public function test_a_damaged_row_does_not_turn_it_off() {
 		$this->add();
+		$this->turn_on();
 		$key = array_key_first( WP_Passkeys::get_all( self::$user->ID ) );
 		update_user_meta( self::$user->ID, $key, 'x' );
 		$this->assertTrue( WP_Two_Factor::is_on( self::$user->ID ) );
@@ -288,6 +362,7 @@ class Tests_Login_Passkeys extends WP_UnitTestCase {
 
 	public function test_it_confirms_a_session() {
 		$device = $this->add();
+		$this->turn_on();
 		wp_set_current_user( self::$user->ID );
 		WP_Pending_Login::set_method( self::$user->ID, 'test', true );
 		$token                       = WP_Session_Tokens::get_instance( self::$user->ID )->create( time() + 1000 );

@@ -114,6 +114,7 @@
 	list-style: none;
 }
 
+.two-factor__on,
 .two-factor__use-passkey {
 	align-self: start;
 }

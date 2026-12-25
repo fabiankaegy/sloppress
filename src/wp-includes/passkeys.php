@@ -152,11 +152,23 @@ function _wp_print_passkey_field( $purpose ) {
  */
 function _wp_get_passkey_address_warning(): string {
 	$number = WP_Passkeys::count_users();
+	if ( ! $number['all'] ) {
+		return '';
+	}
 
-	return $number ? sprintf(
+	$text = sprintf(
 		/* translators: 1: Number of people, 2: A domain, such as example.com. */
-		_n( '%1$s person has a passkey for %2$s. Passkeys do not work with another domain. After a change, they need the code of their app or a recovery code.', '%1$s people have a passkey for %2$s. Passkeys do not work with another domain. After a change, they need the code of their app or a recovery code.', $number ),
-		number_format_i18n( $number ),
+		_n( '%1$s person has a passkey for %2$s. It does not work with another domain.', '%1$s people have a passkey for %2$s. These do not work with another domain.', $number['all'] ),
+		number_format_i18n( $number['all'] ),
 		WP_Passkeys::get_domain()
-	) : '';
+	);
+	if ( $number['second_step'] ) {
+		$text .= ' ' . sprintf(
+			/* translators: %s: Number of people. */
+			_n( 'Be careful: %s person has nothing else as a second step after the password, and then needs a recovery code to log in.', 'Be careful: %s people have nothing else as a second step after the password, and then need a recovery code to log in.', $number['second_step'] ),
+			number_format_i18n( $number['second_step'] )
+		);
+	}
+
+	return $text;
 }

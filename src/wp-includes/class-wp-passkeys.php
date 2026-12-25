@@ -372,12 +372,22 @@ final class WP_Passkeys {
 
 	/**
 	 * Returns how many people have a passkey, for the warning before the address of the site changes.
+	 *
+	 * @return array{all: int, second_step: int} All, and those whose only second step after the password it is.
 	 */
-	public static function count_users(): int {
+	public static function count_users(): array {
 		global $wpdb;
 
-		return get_site_option( 'passkeys_in_use' )
-			? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT user_id) FROM $wpdb->usermeta WHERE meta_key LIKE %s", $wpdb->esc_like( self::KEY_PREFIX ) . '%' ) )
-			: 0;
+		if ( ! get_site_option( 'passkeys_in_use' ) ) {
+			return array(
+				'all'         => 0,
+				'second_step' => 0,
+			);
+		}
+
+		return array(
+			'all'         => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT user_id) FROM $wpdb->usermeta WHERE meta_key LIKE %s", $wpdb->esc_like( self::KEY_PREFIX ) . '%' ) ),
+			'second_step' => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT user_id) FROM $wpdb->usermeta WHERE meta_key = %s AND user_id NOT IN ( SELECT user_id FROM $wpdb->usermeta WHERE meta_key = %s )", WP_Two_Factor::PASSKEYS_KEY, WP_Two_Factor::APP_KEY ) ),
+		);
 	}
 }

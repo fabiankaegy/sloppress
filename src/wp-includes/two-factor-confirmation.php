@@ -232,12 +232,12 @@ function _wp_send_identity_code() {
 }
 
 /**
- * Checks the password of the current user, or a code by email, and remembers it for this session.
+ * Checks the password of the current user, a code by email or a passkey, and remembers it for this session.
  *
  * @access private
  *
- * @param string $value The password or the code.
- * @param string $way   `password` or `email`.
+ * @param string $value The password, the code, or the answer of the passkey as JSON.
+ * @param string $way   `password`, `email` or `passkey`.
  * @return true|WP_Error
  */
 function _wp_confirm_identity( #[\SensitiveParameter] $value, $way ) {
@@ -255,14 +255,20 @@ function _wp_confirm_identity( #[\SensitiveParameter] $value, $way ) {
 		return new WP_Error( $limit->get_error_code(), wp_strip_all_tags( $limit->get_error_message() ) );
 	}
 
-	if ( 'email' === $way ) {
+	if ( 'passkey' === $way ) {
+		$is_right = true === WP_Two_Factor::check( $user, $value, 'passkey', 'confirm' );
+	} elseif ( 'email' === $way ) {
 		$code     = $session['identity_code'] ?? array();
 		$is_right = ( $code['expires'] ?? 0 ) > time() && wp_verify_fast_hash( preg_replace( '/\s/', '', $value ), $code['hash'] );
 	} else {
 		$is_right = wp_check_password( $value, $user->user_pass, $user->ID );
 	}
 	if ( ! $is_right ) {
-		return new WP_Error( 'identity_wrong', 'email' === $way ? __( 'This code is not correct, or it has expired.' ) : __( 'This password is not correct.' ) );
+		$messages = array(
+			'email'   => __( 'This code is not correct, or it has expired.' ),
+			'passkey' => __( 'This passkey could not be checked. Please try again.' ),
+		);
+		return new WP_Error( 'identity_wrong', $messages[ $way ] ?? __( 'This password is not correct.' ) );
 	}
 
 	WP_Login_Limit::clear( $user );
