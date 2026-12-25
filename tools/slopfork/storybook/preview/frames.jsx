@@ -224,8 +224,10 @@ function useComparison( storyId, intended ) {
 		let timeout;
 		const observers = {};
 		const run = () => {
-			// The canvas is in the document of the editor.
-			if ( sides.current.editor?.contentWindow?.parent.isLoading() ) {
+			const { contentDocument: canvas, contentWindow } = sides.current.editor ?? {};
+			// The canvas is in the document of the editor. On a slow computer, a block still shows that it loads for a
+			// while after its answer is there, and before it asks.
+			if ( contentWindow?.parent.isLoading() || canvas?.querySelector( '.is-root-container .components-spinner' ) ) {
 				return schedule();
 			}
 			const roots = [ sides.current.site?.contentDocument?.querySelector( '.wp-block-post-content, .wp-site-blocks' ), sides.current.editor?.contentDocument?.querySelector( '.is-root-container' ) ];
