@@ -17,6 +17,11 @@ export interface Message {
 	explicitDismiss?: boolean;
 	/** What a screen reader says, when that is not all of it. */
 	spokenMessage?: string;
+	/**
+	 * Whether the screen shows the same thing in its place, such as a button that says "Saved". Then it is only
+	 * read out, unless the user has opened another screen by then. Only for `change()`.
+	 */
+	isVisible?: boolean;
 	/** What it is about, such as a form. A newer message about the same replaces it. */
 	topic?: string;
 }

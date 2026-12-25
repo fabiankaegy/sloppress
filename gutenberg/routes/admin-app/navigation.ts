@@ -118,8 +118,8 @@ let lastNavigation = 0;
 /** For `callFunction()`. The one that the server sent last, because screens from before can have an old one. */
 let nonce: string | undefined;
 
-/** How often the user opened a screen. */
-let openedScreens = 0;
+/** How often the user opened a screen. It only shows when the change that runs is done. */
+export let openedScreens = 0;
 
 /** Tells `send()` that the page shows the answer, or that someone opened something else. */
 let onShown: ( () => void ) | undefined;

@@ -129,11 +129,13 @@ export function LibraryScreen( { screen }: { screen: FontsData } ) {
 		replaceAddress( `${ screen.url }?font=${ encodeURIComponent( id ) }` );
 	};
 
+	const [ hasSaved, setHasSaved ] = useState( false );
 	const save = () =>
 		change( async () => {
 			await saveFonts( changes );
 			setDraft( {} );
-			return __( 'Fonts saved.' );
+			setHasSaved( true );
+			return { content: __( 'Fonts saved.' ), isVisible: true };
 		}, __( 'The fonts could not be saved.' ) );
 
 	const [ deleting, setDeleting ] = useState< Font | null >( null );
@@ -289,7 +291,9 @@ export function LibraryScreen( { screen }: { screen: FontsData } ) {
 									isBusy={ isDirty && isChanging }
 									onClick={ save }
 								>
-									{ __( 'Save' ) }
+									{ hasSaved && ! isDirty
+										? __( 'Saved' )
+										: __( 'Save' ) }
 								</WCButton>
 							</>
 						}

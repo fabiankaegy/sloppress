@@ -81,7 +81,12 @@ const getMessage = ( page, text ) =>
 
 const save = async ( page ) => {
 	await page.getByRole( 'button', { name: 'Save', exact: true } ).click();
-	await expect( getMessage( page, 'Navigation saved.' ) ).toBeVisible();
+	// The button says it. Only a new menu has a message, because it opens at another address.
+	await expect(
+		page
+			.getByRole( 'button', { name: 'Saved', exact: true } )
+			.or( getMessage( page, 'Navigation saved.' ) )
+	).toBeVisible();
 };
 
 const getPreview = ( page ) =>
@@ -463,10 +468,7 @@ test.describe( 'Navigation in the admin app', () => {
 				}, 10, 2 );`
 			);
 			const { id } = await openMenu( { admin, requestUtils } );
-			const saveButton = page.getByRole( 'button', {
-				name: 'Save',
-				exact: true,
-			} );
+			const saveButton = page.getByRole( 'button', { name: /^Saved?$/ } );
 
 			await runAction( page, 'Team', 'Remove' );
 			await saveButton.click();
