@@ -1070,6 +1070,24 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`, `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/e2e/specs/admin-app-panels.test.js`, `tests/e2e/specs/admin-app-split.test.js`, `tests/e2e/specs/toolbar-design.test.js` and `frame.browser.test.tsx`, `header.browser.test.tsx` and `panel.browser.test.tsx` in `gutenberg/routes/admin-app/test/`.
 
+### The login looks like the admin
+
+**Intent:** What people see before the admin belongs to the same product: the login, the forms for a new password and for registering, the messages after them, and the dialog when a session has expired. It is plain PHP and CSS. A site that changed how its login looks keeps exactly that.
+
+- **It draws the components:** `login-design.css` has the values of the components of `@wordpress/ui` for the markup of WordPress, so the page needs no React, and none of `login.css`, `buttons.css`, `forms.css` and the icon font. A test compares the styles of both. When it fails after a sync, change the stylesheet.
+- **All IDs, names, classes and hooks stay,** also their order. The last part of the stylesheet is for what plugins add. A form has room for a captcha of 304 pixels.
+- **Who changed the login keeps the old one:** `_wp_get_login_look()` reads the CSS that a site and its plugins have on the page. When it changes the page, the forms, the fields or the buttons, the page has the stylesheets of before, without a title. A logo, or the styles of a part that a plugin adds, do not count: these get the new design, with that logo. When it is not certain, such as with a file of another server, the old one stays. The filter `use_login_design` decides otherwise.
+- **Texts:** The title is "Log in to" with the name of the site, when there is a translation of it, and "Log in" otherwise. "Back to log in" is the same.
+- **In place:** With `login-page.js`, an error shows without a new page, and so does the form for a lost password, with its address. The script sends each form once. An answer that it does not know, such as a second step, is shown as it is, because sending the password again would count as another attempt. It does nothing when a plugin has something in the form, in the footer or a script on the page (`_wp_can_login_change_in_place()`), because a captcha is only good for one attempt. Without it, everything works with new pages.
+- **Redirects:** Browsers do not tell a script where a redirect leads. So the server puts it into the header `X-WP-Login-Redirect`, only for requests of this script.
+- **For plugins with a page of their own:** `login_header()` and `login_footer()` are in `login-page.php`, which can be loaded without `wp-login.php`.
+
+**When syncing:** Upstream has the two functions in `wp-login.php`. Move its changes to `login-page.php`. `login.css` stays as upstream has it. When upstream adds an element to a form, look whether `login-design.css` needs it.
+
+**Files:** in `src/wp-includes/`: `login-page.php`, `login-design.php`, `css/wp-auth-check.css` and `script-loader.php`. Also `src/wp-login.php`, `src/wp-admin/css/login-design.css`, `src/wp-admin/images/wordpress-logo-login.svg`, `src/js/_enqueues/admin/login-page.js` and `src/js/_enqueues/lib/auth-check.js`. The icons `seen` and `unseen` are in the collection `core-admin`, in `gutenberg/packages/icons/src/manifest.json`, so they are not in `$_old_files` anymore.
+
+**Tests:** `tests/phpunit/tests/login/wpGetLoginLook.php`, `tests/e2e/specs/login.test.js`, which also saves a form after a new login in the dialog, in three browsers, and `gutenberg/routes/admin-app/test/login-design.browser.test.tsx`.
+
 ### All forms have the same rules
 
 **Intent:** A form looks and works the same on every screen: for settings, for a new item and for one that exists. Before, the footers had two colors and two sizes of buttons, and what deletes was bold in one place and not in the other.
