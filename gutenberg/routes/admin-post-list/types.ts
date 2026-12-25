@@ -122,6 +122,7 @@ export interface Post {
 	revisions: { count: number; id: number } | null;
 	order: number;
 	image?: string;
+	hasImage?: boolean;
 	/** The values of the fields that the view shows. */
 	values?: Record< string, unknown >;
 	/** The markup of the cells of plugins, by column. */

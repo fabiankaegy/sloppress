@@ -18,6 +18,12 @@ export interface Attachment {
 	url: string;
 }
 
+/** Why an upload did not work. */
+export interface UploadError extends Error {
+	/** Whether another try would end the same way. */
+	isFinal?: boolean;
+}
+
 /** How often the server gets another try to make the smaller versions of an image. */
 const MAX_TRIES = 4;
 
@@ -121,6 +127,10 @@ export function uploadFile(
 			try {
 				resolve( readJson( request.responseText ) );
 			} catch ( error ) {
+				// The server got the file and does not want it, for example because of its type.
+				( error as UploadError ).isFinal = /^\s*\{"success":false/.test(
+					request.responseText
+				);
 				reject( error );
 			}
 		};

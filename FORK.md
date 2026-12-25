@@ -139,7 +139,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | Popovers in the second dialog of a page can be reached | A dialog hides everything around it from screen readers. Without a `Popover.Slot`, popovers open in a container next to the dialog, which stays in the page. So the first dialog was fine, and all popovers of the next one were hidden, such as the fields of quick edit. Drop this when upstream fixes it. | `elementShouldBeHidden()` in `gutenberg/packages/components/src/modal/aria-helper.ts`, and its test |
 | Numbers in generated controls stay numbers | A select returns text. An attribute with the type `integer` and an `enum` then lost its value when someone opened the post again. Drop this when upstream fixes it. | `generate-fields-from-attributes.ts` in `gutenberg/packages/block-editor/src/hooks/`, and its test |
 | The ID of a query is the first free one | It came from a counter that previews increased too, so the saved post depended on what someone had hovered, and a new query could get the ID of one that was there already. Both then changed the page together. | `query-content.tsx` in `gutenberg/packages/block-library/src/query/edit/`; `tests/e2e/specs/inserter.test.js` |
-| Settings of the user stay | WordPress keeps settings that scripts change, such as a folded menu, in a cookie and in the database, and the newer one counts. The cookie had the time when the page loaded, so a change could get lost, mostly on a page that stays open while another tab saves something. Now it has the time of the change, and settings that the server saves go to the browser right away. | `setUserSetting()` in `src/js/_enqueues/lib/cookies.js`, `wp_set_all_user_settings()` in `src/wp-includes/option.php`; `tests/phpunit/tests/option/wpUserSettings.php`, `tests/e2e/specs/user-settings-tabs.test.js` |
+| Settings of the user stay | WordPress keeps settings that scripts change, such as a folded menu or the layout of the media library, in a cookie and in the database, and the newer one counts. The cookie had the time when the page loaded, so a change could get lost, mostly on a page that stays open while another tab saves something, and in the admin app. Now it has the time of the change, and settings that the server saves go to the browser right away. | `setUserSetting()` in `src/js/_enqueues/lib/cookies.js`, `wp_set_all_user_settings()` in `src/wp-includes/option.php`; `tests/phpunit/tests/option/wpUserSettings.php`, `tests/e2e/specs/user-settings-tabs.test.js` and `user-settings.test.js` |
 | Twenty Twenty-Five breaks lines in the editor like on the site | Its `text-wrap: pretty` was only in the stylesheet for the site, so headings and texts ended their lines at other words in the editor. Drop this when upstream has it. | `src/wp-content/themes/twentytwentyfive/assets/css/editor-style.css` |
 
 ## Features
@@ -533,7 +533,7 @@ The end-to-end tests of these screens, `admin-app-network.test.js`, need a netwo
 
 - **One library:** `upload.php` always prints the list, also for the grid, because only the list has rows to read. The setting `media_library_mode` decides between the grid and the table, so the choice of the user stays the same as on the classic screen. The type is a filter in every view. `wp_admin_app_count_media()` counts the files of the views with one query, and the object cache keeps that until a post changes. The grid has 48 files per page and the table 20, unless the user chose a number. Changing the layout stays at the same files.
 - **Details** are a panel next to the library. They show fields of `attachment_fields_to_edit` like the media modal does. Files that the user can not edit, and those in the Trash, are read-only. Changes show at once and save by themselves with the `save-attachment` action, a moment after the last one. On the page of a file, the title, the alternative text and the other fields save with the form, together with the meta boxes, whose markup stays.
-- **Uploads** go to `async-upload.php` one after another, with the parameters of plugins (`upload_post_params`).
+- **Uploads** go to `async-upload.php` one after another, with the parameters of plugins (`upload_post_params`). Each file is a card or a row from the first moment, in the place where it stays, so that nothing moves when it is done (`upload-rows.ts`). One that did not work stays there with the reason, until someone tries it again or removes it. The state on a card is `UploadOverlay` in `gutenberg/packages/media-fields/`.
 - **Editing an image** uses the editor of `@wordpress/image-editor`, and the `image-editor` action of WordPress with the same history, so sizes, backups and the hooks of plugins are the same. In the library it opens on top of the list, without a request, and the list is still at the same place after. The address is the one of the classic grid, `upload.php?item=…&mode=edit`. The screen of a file has the editor in place of the preview, with `image-editor` in the address.
 - **Bulk actions of plugins** load the page, because WordPress leads to a place that the plugin decides.
 - **Links:** `post.php` is only in the app for files. The app knows that before it opens a link from the `post_type` argument, which `wp_admin_app_filter_attachment_link()` adds in the admin.
@@ -573,6 +573,22 @@ After a change, all screens that were open before are old. A list shows at once 
 `post-changes.tsx` in `gutenberg/routes/admin-post-list/` and `list-changes.ts` in `gutenberg/routes/admin-screen/` say what each action changes. Only the server knows some of it, such as the status that a post had before the trash, so that comes with the answer. The form of quick edit hides while it saves, and comes back with what someone typed when the server refuses it.
 
 **Tests:** The `test/` folders next to the JavaScript, `tests/e2e/specs/admin-app-changes.test.js`, and "goes back when a change does not work" in `tests/e2e/specs/admin-app-dashboard.test.js`.
+
+### The admin app holds still
+
+**Intent:** Nothing moves unless the user asked for it, also on a slow connection and with plugins that add content later. A movement can turn around halfway, and never blocks a click.
+
+**How it works:** The size of what comes later is known before it is there. The styles, not components, decide what a phone shows, so the first draw is the right one.
+
+- **The end of the classic screen:** Scripts of plugins add boxes to the end of `.wrap`, which is `#wp-admin-app-place` above the content here. `endObserver` moves what they put at its end to `#wp-admin-app-end`, below the content. A screen has only one `.wrap`, because jQuery adds a copy to each.
+- **Widgets that load later:** The browser remembers the height of each widget on the dashboard (`widget-heights.ts`), so only the first visit moves.
+- **Before the answer:** Another layout of the posts keeps the cells that it knows (`use-known-cells.ts`), and has room for the pictures that will come.
+- **Dialogs** use CSS transitions between two states, and no keyframes, which always start from the beginning. The page behind one can be used as soon as it starts to close.
+- **Messages** wait while someone reads them, or is in another tab.
+
+**When syncing:** `modal/style.scss` and `use-modal-exit-animation.ts` in the components package replace the keyframes of upstream. If upstream does that too, take theirs.
+
+**Tests:** `tests/e2e/specs/admin-app-layout-shift.test.js` with the example plugin `tests/e2e/assets/late-content.php` loads the main screens with late scripts, at two widths, and fails when something moves. Also `use-known-cells.jsdom.test.ts`, `widget-heights.test.ts` and the tests of the snackbar.
 
 ### Dashboard
 

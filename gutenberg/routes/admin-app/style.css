@@ -313,6 +313,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 /* Only for the last one that is open. */
 @container admin-app-surface (width < 820px) {
+	.admin-app .admin-app__only-wide,
 	.admin-app__panel:not(.is-open),
 	.admin-app__panel:has(~ .admin-app__panel.is-open),
 	.admin-app__panel-close {

@@ -293,9 +293,12 @@ export function HealthScreen( { screen, tool }: ToolProps< Health > ) {
 			? /* translators: %s: Human-readable time difference, such as "2 hours ago". */
 				sprintf( __( 'Last checked %s.' ), tool.lastRun )
 			: '';
-	const time = [ lastRun, isRunning && isMissing && __( 'Checking again…' ) ]
-		.filter( Boolean )
-		.join( ' ' );
+	// It always says something, because the results below would move without it.
+	const time = isMissing
+		? [ lastRun, isRunning && __( 'Checking again…' ) ]
+				.filter( Boolean )
+				.join( ' ' )
+		: __( 'Checked just now.' );
 
 	const issues = STATUSES.filter(
 		( status ) => status !== 'good' && counts[ status ]

@@ -170,22 +170,6 @@ export function readScreen(
 }
 
 /**
- * Keeps the time of the user settings. Otherwise the server ignores the settings
- * that scripts change after it, such as a folded menu, because it only accepts
- * them from pages that are newer than the last change.
- *
- * @param source The document of an admin screen.
- */
-export function updateSettingsTime( source: Document ) {
-	const time = source
-		.getElementById( 'utils-js-extra' )
-		?.textContent?.match( /"time":"(\d+)"/ )?.[ 1 ];
-	if ( time && window.userSettings ) {
-		window.userSettings.time = time;
-	}
-}
-
-/**
  * Replaces the screen options and the help. `common.js` listens to their elements.
  *
  * @param screen The screen.

@@ -77,7 +77,11 @@ function ReplyForm( {
 						( event.metaKey || event.ctrlKey )
 					) {
 						submit( event );
-					} else if ( event.key === 'Escape' ) {
+					} else if (
+						event.key === 'Escape' &&
+						// Then it is for the word that someone writes, for example in Japanese.
+						! event.nativeEvent.isComposing
+					) {
 						onClose();
 					}
 				} }

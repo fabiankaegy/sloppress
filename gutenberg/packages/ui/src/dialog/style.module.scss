@@ -13,6 +13,11 @@
 				opacity: 0;
 			}
 
+			/* What is behind it can be used right away. */
+			&[data-ending-style] {
+				pointer-events: none;
+			}
+
 			&[data-open] {
 				opacity: 1;
 			}

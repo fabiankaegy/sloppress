@@ -252,6 +252,7 @@
 
 /* Without an ID, so that a widget of a plugin can still have content up to the edge. */
 .admin-app__card .inside {
+	box-sizing: border-box;
 	margin: 0;
 	padding: var(--wpds-dimension-padding-lg) 20px 20px;
 	font-size: var(--wpds-typography-font-size-md);

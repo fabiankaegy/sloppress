@@ -31,6 +31,7 @@ import { PreviewCanvas } from './preview-canvas';
 import { usePostActions } from './post-actions';
 import { QuickEditContext } from './quick-edit-context';
 import { getTermsFilter } from './terms-filter';
+import { useKnownCells } from './use-known-cells';
 import { usePostChanges } from './use-post-changes';
 import { useRegisteredParts } from './registered-parts';
 import type {
@@ -73,7 +74,7 @@ export function PostList( {
 	screen,
 	view: serverView,
 	isByRelevance,
-	items: serverItems,
+	items: shownItems,
 	pagination,
 }: {
 	screen: Screen;
@@ -83,6 +84,7 @@ export function PostList( {
 	pagination: Pagination;
 } ) {
 	const { postType, search, viewList, activeView, layers, labels } = screen;
+	const serverItems = useKnownCells( shownItems, serverView );
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const admin = useAdminScreen( screen );
 	const { navigate, submit, change, showMessage } = admin;
@@ -154,7 +156,7 @@ export function PostList( {
 		);
 
 	const onChangeView = ( changed: View ) => {
-		const newView = getChangedView( changed, view );
+		const newView = getChangedView( changed, view, layers.defaultView );
 		setView( newView );
 
 		const url = getListUrl( {

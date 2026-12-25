@@ -65,7 +65,7 @@ export interface HeaderAction {
 	hasPlus?: boolean;
 	/** Another icon. */
 	icon?: ReactElement< SVGProps< SVGSVGElement > >;
-	/** For a button that turns something on and off. It only shows its icon. */
+	/** For a button that turns a panel on and off. It only shows its icon, and only with room for the panel. */
 	isPressed?: boolean;
 	disabled?: boolean;
 	onClick: () => void;
@@ -393,7 +393,7 @@ export function AdminScreen( {
 										return (
 											<FrameIconButton
 												key={ id }
-												className={ className }
+												className="admin-app__only-wide"
 												icon={ icon }
 												label={ label }
 												aria-pressed={ isPressed }

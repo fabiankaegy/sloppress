@@ -54,7 +54,11 @@ describe( 'getChangedView', () => {
 			const view = getCurrentView();
 			persistedView =
 				getUserModifications(
-					getChangedView( { ...view, ...changes } as View, view ),
+					getChangedView(
+						{ ...view, ...changes } as View,
+						view,
+						getLayers( persistedView ).defaultView
+					),
 					getLayers( persistedView )
 				) ?? null;
 		};
@@ -78,5 +82,11 @@ describe( 'getChangedView', () => {
 			fields: [ 'date' ],
 			showMedia: false,
 		} );
+
+		// Columns that nobody changed are not saved, so that new ones of plugins show.
+		change( { fields: getLayers( persistedView ).defaultView.fields } );
+		changeType( 'list' );
+		changeType( 'table' );
+		expect( persistedView ).toBeNull();
 	} );
 } );

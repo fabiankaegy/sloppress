@@ -45,7 +45,9 @@ export const OpenFile = createContext< string | undefined >( undefined );
  * @param props.file The file.
  */
 export function LibraryThumbnail( { file }: { file: FileData } ) {
-	const isOpen = useContext( OpenFile ) === file.id;
+	const openId = useContext( OpenFile );
+	// An upload has no ID yet.
+	const isOpen = !! openId && openId === file.id;
 	return (
 		<span
 			className="admin-app__library-image"
