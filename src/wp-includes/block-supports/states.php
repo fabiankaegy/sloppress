@@ -810,10 +810,8 @@ function wp_render_block_states_support( $block_content, $block ) {
 
 	$supported_pseudo_states  = WP_Theme_JSON::VALID_BLOCK_PSEUDO_SELECTORS[ $block_name ] ?? array();
 	$css_rules                = array();
-	$default_root_style       = wp_get_root_state_style(
-		$style,
-		array_merge( array( 'elements' ), $supported_pseudo_states )
-	);
+	$nested_state_keys        = array_merge( array( 'elements' ), $supported_pseudo_states, array_keys( wp_get_block_custom_states( $block_type ) ) );
+	$default_root_style       = wp_get_root_state_style( $style, $nested_state_keys );
 	$viewport_settings        = wp_get_global_settings( array( 'viewport' ) );
 	$responsive_media_queries = WP_Theme_JSON::get_viewport_media_queries( $viewport_settings );
 	$state_keys               = array_merge( $supported_pseudo_states, array_keys( $responsive_media_queries ) );
@@ -848,15 +846,17 @@ function wp_render_block_states_support( $block_content, $block ) {
 		);
 	}
 
+	$css_rules = array_merge(
+		$css_rules,
+		_wp_get_custom_state_style_rules( $style, $block_type, $supported_pseudo_states, null, $get_base_style( array() ) )
+	);
+
 	foreach ( $responsive_media_queries as $breakpoint => $media_query ) {
 		if ( empty( $style[ $breakpoint ] ) || ! is_array( $style[ $breakpoint ] ) ) {
 			continue;
 		}
 
-		$root_state_style = wp_get_root_state_style(
-			$style[ $breakpoint ],
-			array_merge( array( 'elements' ), $supported_pseudo_states )
-		);
+		$root_state_style = wp_get_root_state_style( $style[ $breakpoint ], $nested_state_keys );
 
 		if ( ! empty( $root_state_style ) ) {
 			$css_rules = array_merge(
@@ -945,6 +945,17 @@ function wp_render_block_states_support( $block_content, $block ) {
 				)
 			);
 		}
+
+		$css_rules = array_merge(
+			$css_rules,
+			_wp_get_custom_state_style_rules(
+				$style[ $breakpoint ],
+				$block_type,
+				$supported_pseudo_states,
+				$media_query,
+				wp_merge_state_style_objects( $get_base_style( array( $breakpoint ) ), $root_state_style )
+			)
+		);
 	}
 
 	if ( empty( $css_rules ) ) {
@@ -981,12 +992,14 @@ function wp_render_block_states_support( $block_content, $block ) {
 				)
 			);
 		}
-		$selector             = wp_build_state_selector(
-			".$unique_class",
-			$rule['selector'],
-			$rule['state'],
-			$block_name
-		);
+		$selector             = isset( $rule['custom_state'] )
+			? _wp_build_custom_state_selector( ".$unique_class", $rule['custom_state'], (string) $rule['selector'], $rule['state'], $block_name )
+			: wp_build_state_selector(
+				".$unique_class",
+				$rule['selector'],
+				$rule['state'],
+				$block_name
+			);
 		$important_style_rule = array(
 			'selector'     => $selector,
 			'declarations' => $important_declarations,

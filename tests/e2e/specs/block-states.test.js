@@ -1,0 +1,178 @@
+/**
+ * External dependencies
+ */
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+/**
+ * Internal dependencies
+ */
+import { test, expect } from '../fixtures';
+
+const RED = 'rgb(120, 0, 0)';
+const background = { color: { background: RED } };
+
+const question = ( title, isOpen, style ) => ( {
+	name: 'core/accordion-item',
+	attributes: { openByDefault: isOpen, style },
+	innerBlocks: [
+		{ name: 'core/accordion-heading', attributes: { title } },
+		{
+			name: 'core/accordion-panel',
+			innerBlocks: [ { name: 'core/paragraph', attributes: { content: `About ${ title }` } } ],
+		},
+	],
+} );
+
+test.describe( 'States of blocks', () => {
+	test.beforeEach( async ( { muPlugin } ) => {
+		await muPlugin.write(
+			'block-with-states.php',
+			await readFile( join( __dirname, '../assets/block-with-states.php' ), 'utf8' )
+		);
+	} );
+
+	test.afterEach( async ( { requestUtils } ) => {
+		await requestUtils.deleteAllPosts();
+		await requestUtils.deleteAllPages();
+	} );
+
+	/**
+	 * Picks a state in the settings of the selected block.
+	 */
+	const pickState = async ( page, name ) => {
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await settings.getByRole( 'button', { name: /^State:/ } ).click();
+		await page.getByRole( 'menuitemradio', { name } ).click();
+		return settings;
+	};
+
+	test( 'designs an open item', async ( { admin, editor, page, browser } ) => {
+		await admin.createNewPost( { title: 'Questions' } );
+		await editor.insertBlock( {
+			name: 'core/accordion',
+			innerBlocks: [ question( 'Price' ), question( 'Delivery' ) ],
+		} );
+		await editor.openDocumentSettingsSidebar();
+		const item = editor.canvas.locator( '[data-type="core/accordion-item"]' ).first();
+		await editor.selectBlocks( item );
+
+		const settings = await pickState( page, 'Open' );
+		await expect( settings.getByRole( 'heading', { name: 'Editing “Open”' } ) ).toBeVisible();
+		await expect( page.getByRole( 'toolbar', { name: 'Block tools' } ).getByRole( 'button', { name: 'State: Open' } ) ).toBeVisible();
+
+		const panel = settings.locator( '.components-tools-panel' ).filter( { has: page.getByRole( 'heading', { name: 'Background' } ) } );
+		await panel.getByRole( 'button', { name: 'Background options' } ).click();
+		await page.getByRole( 'menuitemcheckbox', { name: 'Color, show' } ).click();
+		await page.keyboard.press( 'Escape' );
+		await panel.getByRole( 'button', { name: 'Color', exact: true } ).click();
+		await page.getByRole( 'option', { name: 'Blue', exact: true } ).click();
+		await page.keyboard.press( 'Escape' );
+		const [ { innerBlocks } ] = await editor.getBlocks();
+		expect( innerBlocks[ 0 ].attributes ).toMatchObject( {
+			style: { '-open': { color: { background: 'var:preset|color|blue' } } },
+		} );
+		expect( innerBlocks[ 0 ].attributes.backgroundColor ).toBeUndefined();
+
+		const getColor = ( locator ) => locator.evaluate( ( element ) => getComputedStyle( element ).backgroundColor );
+		const designed = await getColor( item );
+		expect( designed ).not.toBe( 'rgba(0, 0, 0, 0)' );
+		await settings.getByRole( 'button', { name: 'Done' } ).click();
+		// The editor opens an item that is selected, so it is closed after that.
+		await editor.selectBlocks( editor.canvas.locator( '[data-type="core/accordion-item"]' ).last() );
+		await expect.poll( () => getColor( item ) ).toBe( 'rgba(0, 0, 0, 0)' );
+
+		// On the site, with the keyboard and on a touch screen.
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		const onSite = page.locator( '.wp-block-accordion-item' );
+		await page.getByRole( 'button', { name: 'Price' } ).focus();
+		await page.keyboard.press( 'Enter' );
+		await expect.poll( () => getColor( onSite.first() ) ).toBe( designed );
+		expect( await getColor( onSite.last() ) ).toBe( 'rgba(0, 0, 0, 0)' );
+		await page.keyboard.press( 'Enter' );
+		await expect.poll( () => getColor( onSite.first() ) ).toBe( 'rgba(0, 0, 0, 0)' );
+
+		const phone = await browser.newPage( { hasTouch: true, viewport: { width: 390, height: 844 }, baseURL: page.url() } );
+		await phone.goto( page.url() );
+		await phone.getByRole( 'button', { name: 'Price' } ).tap();
+		await expect.poll( () => getColor( phone.locator( '.wp-block-accordion-item' ).first() ) ).toBe( designed );
+		await phone.close();
+	} );
+
+	test( 'styles the current tab', async ( { admin, editor, page } ) => {
+		await admin.createNewPost( { title: 'Tabs' } );
+		await editor.insertBlock( { name: 'core/tabs' } );
+		await page.evaluate( ( style ) => {
+			const { getClientIdsWithDescendants, getBlockName } = window.wp.data.select( 'core/block-editor' );
+			const list = getClientIdsWithDescendants().find( ( id ) => getBlockName( id ) === 'core/tab-list' );
+			window.wp.data.dispatch( 'core/block-editor' ).updateBlockAttributes( list, { style: { '-current': style } } );
+		}, background );
+		const inEditor = editor.canvas.locator( '.wp-block-tab-list [aria-selected="true"]' );
+		await expect( inEditor.first() ).toHaveCSS( 'background-color', RED );
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		const tabs = page.getByRole( 'tab' );
+		await expect( tabs.first() ).toHaveCSS( 'background-color', RED );
+		await tabs.first().focus();
+		await page.keyboard.press( 'ArrowRight' );
+		await page.keyboard.press( 'Enter' );
+		await expect( tabs.nth( 1 ) ).toHaveCSS( 'background-color', RED );
+		await expect( tabs.first() ).not.toHaveCSS( 'background-color', RED );
+	} );
+
+	test( 'styles the current link of a block that a plugin registers in PHP', async ( { admin, editor, page } ) => {
+		await admin.createNewPost( { title: 'Topics' } );
+		await editor.insertBlock( { name: 'example/topics', attributes: { style: { '-current': background } } } );
+		await editor.openDocumentSettingsSidebar();
+		await expect( editor.canvas.getByRole( 'link', { name: 'Plants' } ) ).toHaveCSS( 'background-color', RED );
+		const settings = await pickState( page, 'Current topic' );
+		await expect( settings.getByText( 'Different here' ) ).toBeVisible();
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		await expect( page.getByRole( 'link', { name: 'Plants' } ) ).toHaveCSS( 'background-color', RED );
+		await expect( page.getByRole( 'link', { name: 'Tools' } ) ).not.toHaveCSS( 'background-color', RED );
+		await page.goto( `/?p=${ id }&topic=Tools` );
+		await expect( page.getByRole( 'link', { name: 'Tools' } ) ).toHaveCSS( 'background-color', RED );
+	} );
+
+	test( 'hides a block when a query has no results', async ( { admin, editor, page, requestUtils } ) => {
+		const search = `states${ Date.now() }`;
+		await admin.createNewPost( { title: 'News' } );
+		await editor.insertBlock( {
+			name: 'core/query',
+			attributes: { query: { inherit: false, postType: 'page', perPage: 5, search } },
+			innerBlocks: [
+				{ name: 'core/paragraph', attributes: { content: 'Pick an article' } },
+				{ name: 'core/post-template', innerBlocks: [ { name: 'core/post-title' } ] },
+				{
+					name: 'core/query-no-results',
+					innerBlocks: [ { name: 'core/paragraph', attributes: { content: 'Nothing here' } } ],
+				},
+			],
+		} );
+		await editor.openDocumentSettingsSidebar();
+		await editor.selectBlocks( editor.canvas.locator( '[data-type="core/query"]' ) );
+		await pickState( page, 'No results' );
+
+		// The state goes on while people select what is in the block.
+		const hint = editor.canvas.getByText( 'Pick an article' );
+		await editor.selectBlocks( hint );
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await settings.getByRole( 'switch', { name: 'Show this block' } ).click();
+		await editor.selectBlocks( editor.canvas.getByText( 'Nothing here' ) );
+		await expect( hint ).toBeHidden();
+		await settings.getByRole( 'button', { name: 'Done' } ).click();
+
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		await expect( page.getByText( 'Nothing here' ) ).toBeVisible();
+		await expect( page.getByText( 'Pick an article' ) ).toBeHidden();
+
+		await requestUtils.createPage( { title: `${ search } news`, status: 'publish' } );
+		await page.goto( `/?p=${ id }` );
+		await expect( page.getByText( 'Pick an article' ) ).toBeVisible();
+	} );
+} );

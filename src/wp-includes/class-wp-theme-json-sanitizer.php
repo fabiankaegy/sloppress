@@ -154,8 +154,9 @@ class WP_Theme_JSON_Sanitizer {
 			}
 
 			// Add custom states for blocks that support them (e.g. '-current' for navigation).
-			if ( isset( WP_Theme_JSON::VALID_BLOCK_CUSTOM_STATES[ $block ] ) ) {
-				foreach ( WP_Theme_JSON::VALID_BLOCK_CUSTOM_STATES[ $block ] as $custom_state ) {
+			$custom_states = WP_Theme_JSON::get_block_custom_states( $block );
+			if ( $custom_states ) {
+				foreach ( $custom_states as $custom_state ) {
 					$custom_state_schema = $styles_non_top_level;
 					/*
 					 * The same pseudo-selectors valid for the block at the top level

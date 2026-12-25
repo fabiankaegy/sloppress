@@ -4,6 +4,7 @@ import { __, _x } from '@wordpress/i18n';
 import StateControl from '../components/global-styles/state-control';
 import StateControlBadges from '../components/global-styles/state-control-badges';
 import { useSettings } from '../components/use-settings';
+import { getBlockCustomStates } from './custom-states';
 import { unlock } from '../lock-unlock';
 import type { StyleStateOption } from '../components/global-styles/types';
 import type { BlockStatesControlProps, BlockStateBadgesProps } from './types';
@@ -61,6 +62,12 @@ function getPseudoStateOptions( name: string ): StyleStateOption[] {
 		} ) );
 }
 
+const getCustomStateOptions = ( name: string ): StyleStateOption[] =>
+	getBlockCustomStates( name ).map( ( state ) => ( {
+		value: state.name,
+		label: state.label,
+	} ) );
+
 const DEFAULT_STATE_VALUE = 'default';
 const EMPTY_STATE_OPTIONS: StyleStateOption[] = [];
 
@@ -84,23 +91,30 @@ export function BlockStatesControl( {
 	onChange,
 	children,
 }: BlockStatesControlProps ) {
+	const customStateOptions = useMemo(
+		() => getCustomStateOptions( name ),
+		[ name ]
+	);
 	const pseudoStateOptions = useMemo(
 		() => getPseudoStateOptions( name ),
 		[ name ]
 	);
 
-	if ( ! pseudoStateOptions.length ) {
+	if ( ! customStateOptions.length && ! pseudoStateOptions.length ) {
 		return null;
 	}
 
 	return (
 		<StateControl
+			customStates={ customStateOptions }
+			customStateValue={ value?.custom ?? DEFAULT_STATE_VALUE }
+			onChangeCustomState={ ( custom ) => onChange( { custom } ) }
 			pseudoStates={ pseudoStateOptions }
 			pseudoStateValue={ value?.pseudo ?? DEFAULT_STATE_VALUE }
 			onChangePseudoState={ ( pseudo ) => onChange( { pseudo } ) }
 			showText={ false }
 		>
-			{ children }
+			{ pseudoStateOptions.length > 0 && children }
 		</StateControl>
 	);
 }
@@ -119,6 +133,10 @@ export function BlockStateBadges( {
 	value,
 	isResponsiveEditing,
 }: BlockStateBadgesProps ) {
+	const customStateOptions = useMemo(
+		() => getCustomStateOptions( name ),
+		[ name ]
+	);
 	const pseudoStateOptions = useMemo(
 		() => getPseudoStateOptions( name ),
 		[ name ]
@@ -129,7 +147,11 @@ export function BlockStateBadges( {
 		[ viewportSettings ]
 	);
 
-	if ( ! pseudoStateOptions.length && ! isResponsiveEditing ) {
+	if (
+		! customStateOptions.length &&
+		! pseudoStateOptions.length &&
+		! isResponsiveEditing
+	) {
 		return null;
 	}
 
@@ -138,6 +160,8 @@ export function BlockStateBadges( {
 			viewportStates={
 				isResponsiveEditing ? deviceStateOptions : EMPTY_STATE_OPTIONS
 			}
+			customStates={ customStateOptions }
+			customStateValue={ value?.custom ?? DEFAULT_STATE_VALUE }
 			pseudoStates={ pseudoStateOptions }
 			viewportValue={ value?.viewport ?? DEFAULT_STATE_VALUE }
 			pseudoStateValue={ value?.pseudo ?? DEFAULT_STATE_VALUE }

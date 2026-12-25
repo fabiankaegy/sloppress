@@ -94,6 +94,18 @@ final class WP_Abilities_Block_Catalog {
 							'items'       => array( 'type' => 'string' ),
 							'description' => __( 'What the `style` attribute can have, as paths. For example, `spacing.padding` means `{"style":{"spacing":{"padding":{"top":"var:preset|spacing|40"}}}}`. Use the values from `core/design-tokens-get`.' ),
 						),
+						'states'               => array(
+							'type'        => 'array',
+							'description' => __( 'States that the block can be in, such as an open accordion item. Each one can have styles in the `style` attribute, under its name: `{"style":{"-open":{"color":{"background":"var:preset|color|contrast"}}}}`. A block inside of it can be hidden in the state with `{"metadata":{"blockVisibility":{"states":{"core/query":{"-no-results":false}}}}}`.' ),
+							'items'       => array(
+								'type'                 => 'object',
+								'additionalProperties' => false,
+								'properties'           => array(
+									'name'  => array( 'type' => 'string' ),
+									'label' => array( 'type' => 'string' ),
+								),
+							),
+						),
 						'styles'               => array(
 							'type'        => 'array',
 							'description' => __( 'Looks of the block. To use one, set the `className` attribute to `is-style-` and the name.' ),

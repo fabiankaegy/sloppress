@@ -27,12 +27,13 @@ import { useBlockEditingMode } from '../components/block-editing-mode';
 import { LAYOUT_DEFINITIONS } from '../layouts/definitions';
 import { normalizeLegacyLayout } from '../layouts/utils';
 import { cleanEmptyObject, useBlockSettings, useStyleOverride } from './utils';
+import { getBlockCustomStates, getCanvasStateSelector } from './custom-states';
 import { unlock } from '../lock-unlock';
 import { globalStylesDataKey } from '../store/private-keys';
 import { getVariationNameFromClass } from './block-style-variation';
 import {
-	DEFAULT_BLOCK_STYLE_STATE,
 	getStyleForState,
+	hasCustomBlockStyleState,
 	hasPseudoBlockStyleState,
 	hasViewportBlockStyleState,
 	isDefaultBlockStyleState,
@@ -306,12 +307,28 @@ export function getResponsiveLayoutStyles( {
 	globalBlockGapValue,
 	viewportSettings,
 }: ResponsiveLayoutStylesOptions ): string {
-	return Object.entries( getResponsiveMediaQueries( viewportSettings ) )
-		.map( ( [ viewport, mediaQuery ] ) => {
-			const viewportStyle = getStyleForState( attributes?.style, {
-				viewport,
-				pseudo: DEFAULT_BLOCK_STYLE_STATE.pseudo,
-			} );
+	const states = [
+		...Object.entries( getResponsiveMediaQueries( viewportSettings ) ).map(
+			( [ viewport, mediaQuery ] ) => ( {
+				state: { viewport },
+				mediaQuery,
+				stateSelector: selector,
+			} )
+		),
+		// The layout is the one of the block itself, and not of something in it.
+		...getBlockCustomStates( blockName )
+			.filter( ( { isInner } ) => ! isInner )
+			.map( ( customState ) => ( {
+				state: { custom: customState.name },
+				mediaQuery: '',
+				stateSelector: `${ selector }${ getCanvasStateSelector(
+					customState
+				) }`,
+			} ) ),
+	];
+	return states
+		.map( ( { state, mediaQuery, stateSelector } ) => {
+			const viewportStyle = getStyleForState( attributes?.style, state );
 			const viewportLayout = getLayoutContainerValues(
 				// A style state holds the layout it overrides.
 				viewportStyle?.layout as Layout | undefined
@@ -334,7 +351,7 @@ export function getResponsiveLayoutStyles( {
 			const layoutType = getLayoutType( layout?.type || 'default' );
 			const viewportCSS = layoutType?.getLayoutStyle?.( {
 				blockName,
-				selector,
+				selector: stateSelector,
 				layout,
 				viewportOverrides: viewportLayout,
 				style: viewportStyle,
@@ -342,7 +359,9 @@ export function getResponsiveLayoutStyles( {
 				globalBlockGapValue,
 			} );
 
-			return viewportCSS ? `${ mediaQuery }{${ viewportCSS }}` : '';
+			return viewportCSS && mediaQuery
+				? `${ mediaQuery }{${ viewportCSS }}`
+				: ( viewportCSS ?? '' );
 		} )
 		.filter( Boolean )
 		.join( '' );
@@ -420,7 +439,8 @@ function LayoutPanelPure( {
 
 	const blockEditingMode = useBlockEditingMode();
 	const isViewportLayoutState =
-		hasViewportBlockStyleState( selectedState ) &&
+		( hasViewportBlockStyleState( selectedState ) ||
+			hasCustomBlockStyleState( selectedState ) ) &&
 		! hasPseudoBlockStyleState( selectedState );
 	const resetLayoutFilter = useCallback(
 		( ...resetArgs: Parameters< ResetAllFilter > ) => {

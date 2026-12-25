@@ -53,6 +53,8 @@ export interface PrivateBlockContextValue {
 	isEditingDisabled?: boolean;
 	hasEditableOutline?: boolean;
 	isEditingContentOnlySection?: boolean;
+	/** The state of the block that someone designs, such as `-open`. */
+	designedState?: string;
 	mayDisplayControls?: boolean;
 	mayDisplayParentControls?: boolean;
 	/**

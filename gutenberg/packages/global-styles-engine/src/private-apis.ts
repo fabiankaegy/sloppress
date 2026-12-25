@@ -11,6 +11,7 @@ import {
 import { transformToStylesWithTextClipBase } from './core/render';
 import { resolveStyle } from './resolve-style';
 import { getVariationStyle } from './variation';
+import { getBlockCustomStates } from './utils/custom-states';
 import { isZeroRotation } from './utils/transform';
 import { lock } from './lock-unlock';
 
@@ -26,4 +27,5 @@ lock( privateApis, {
 	getVariationStyle,
 	transformToStylesWithTextClipBase,
 	isZeroRotation,
+	getBlockCustomStates,
 } );

@@ -216,9 +216,14 @@ export function getUpdatedBlockVisibility(
 		}
 	} );
 
+	const visibility = block.attributes?.metadata?.blockVisibility;
+	const states =
+		typeof visibility === 'object' && visibility?.states
+			? { states: visibility.states }
+			: {};
 	return ( whenEmpty ?? isHiddenWhenEmpty( block ) )
-		? { viewport, whenEmpty: false }
-		: { viewport };
+		? { viewport, whenEmpty: false, ...states }
+		: { viewport, ...states };
 }
 
 /**

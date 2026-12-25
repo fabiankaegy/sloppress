@@ -11,7 +11,7 @@ import {
 	useSettings,
 	store as blockEditorStore,
 } from '@wordpress/block-editor';
-import { useDispatch } from '@wordpress/data';
+import { useDispatch, useSelect } from '@wordpress/data';
 import type {
 	AccordionHeadingAttributes,
 	AccordionHeadingBlockContext,
@@ -21,6 +21,7 @@ export default function Edit( {
 	attributes,
 	setAttributes,
 	context,
+	clientId,
 }: BlockEditProps< AccordionHeadingAttributes > & {
 	context: AccordionHeadingBlockContext;
 } ) {
@@ -30,6 +31,24 @@ export default function Edit( {
 		'core/accordion-show-icon': showIcon,
 		'core/accordion-heading-level': headingLevel,
 	} = context;
+	// The item is open while it is selected. The states of the item look at this.
+	const isOpen = useSelect(
+		( select ) => {
+			const {
+				getBlockAttributes,
+				getBlockRootClientId,
+				hasSelectedInnerBlock,
+				isBlockSelected,
+			} = select( blockEditorStore );
+			const itemId = getBlockRootClientId( clientId )!;
+			return (
+				!! getBlockAttributes( itemId )?.openByDefault ||
+				isBlockSelected( itemId ) ||
+				hasSelectedInnerBlock( itemId, true )
+			);
+		},
+		[ clientId ]
+	);
 	const TagName = ( 'h' + ( level || 3 ) ) as
 		'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 	const { __unstableMarkNextChangeAsNotPersistent } =
@@ -90,6 +109,7 @@ export default function Edit( {
 		<TagName { ...blockProps }>
 			<button
 				className="wp-block-accordion-heading__toggle"
+				aria-expanded={ isOpen }
 				style={ spacingProps.style }
 				tabIndex={ -1 }
 			>

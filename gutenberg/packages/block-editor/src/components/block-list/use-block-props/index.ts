@@ -12,6 +12,7 @@ import warning from '@wordpress/warning';
 import type { Block } from '@wordpress/blocks';
 import useMovingAnimation from '../../use-moving-animation';
 import { store as blockEditorStore } from '../../../store';
+import { STATE_ATTRIBUTE } from '../../../hooks/custom-states';
 import { PrivateBlockContext } from '../private-block-context';
 import { useFocusFirstElement } from './use-focus-first-element';
 import { useIsHovered } from './use-is-hovered';
@@ -169,6 +170,7 @@ export function useBlockProps<
 		hasChildSelected,
 		isEditingDisabled,
 		hasEditableOutline,
+		designedState,
 		isEditingContentOnlySection,
 		isSectionBlock,
 		isWithinSectionBlock,
@@ -259,6 +261,7 @@ export function useBlockProps<
 		'data-block': clientId,
 		'data-type': name,
 		'data-title': blockTitle,
+		[ STATE_ATTRIBUTE ]: designedState,
 		inert: inertValue( isSubtreeDisabled ),
 		className: clsx(
 			'block-editor-block-list__block',

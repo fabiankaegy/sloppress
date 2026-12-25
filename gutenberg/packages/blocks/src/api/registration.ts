@@ -217,12 +217,15 @@ function translateBlockSettingUsingI18nSchema(
 	) {
 		return Object.keys( settingValue ).reduce(
 			( accumulator: Record< string, unknown >, key ) => {
-				if ( ! ( i18nSchema as Record< string, unknown > )[ key ] ) {
+				const schemas = i18nSchema as Record< string, unknown >;
+				// The same as on the server: `*` is for all other keys.
+				const schema = schemas[ key ] ?? schemas[ '*' ];
+				if ( ! schema ) {
 					accumulator[ key ] = settingValue[ key ];
 					return accumulator;
 				}
 				accumulator[ key ] = translateBlockSettingUsingI18nSchema(
-					( i18nSchema as Record< string, unknown > )[ key ],
+					schema,
 					settingValue[ key ],
 					textdomain
 				);

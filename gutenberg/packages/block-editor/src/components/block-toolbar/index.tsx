@@ -23,6 +23,7 @@ import BlockEditVisuallyButton from '../block-edit-visually-button';
 import { useShowHoveredOrFocusedGestures } from './utils';
 import { store as blockEditorStore } from '../../store';
 import NavigableToolbar from '../navigable-toolbar';
+import { BlockStatesToolbar } from '../block-states';
 import { useHasBlockToolbar } from './use-has-block-toolbar';
 import ChangeDesign from './change-design';
 import SwitchSectionStyle from './switch-section-style';
@@ -251,6 +252,9 @@ export function PrivateBlockToolbar( {
 			) }
 			{ showChangeDesignButton && ! isMultiToolbar && (
 				<ChangeDesign clientId={ blockClientIds[ 0 ] } />
+			) }
+			{ ! isPlaceholder && ! isMultiToolbar && showGroupButtons && (
+				<BlockStatesToolbar clientId={ blockClientIds[ 0 ] } />
 			) }
 			{ showSwitchSectionStyleButton && (
 				<SwitchSectionStyle clientId={ blockClientIds[ 0 ] } />

@@ -30,15 +30,18 @@ import { SectionStyleControls } from '../inspector-controls-tabs/styles-tab';
 import useInspectorControlsTabs from '../inspector-controls-tabs/use-inspector-controls-tabs';
 import { PrivateInspectorControlsStyleStateAdvanced } from '../inspector-controls/groups';
 import InspectorControlsLastItem from '../inspector-controls/last-item';
+import { BlockStatesPanel } from '../block-states';
 import AdvancedControls from '../inspector-controls-tabs/advanced-controls-panel';
 import PositionControls from '../inspector-controls-tabs/position-controls-panel';
 import useBlockInspectorAnimationSettings from './useBlockInspectorAnimationSettings';
 import { BlockStateBadges, BlockStatesControl } from '../../hooks/states';
 import ContentTab from '../inspector-controls-tabs/content-tab';
 import ViewportVisibilityInfo from '../block-visibility/viewport-visibility-info';
+import { getBlockCustomStates } from '../../hooks/custom-states';
 import { unlock } from '../../lock-unlock';
 import {
 	BlockStyleStateProvider,
+	hasCustomBlockStyleState,
 	hasPseudoBlockStyleState,
 	hasViewportBlockStyleState,
 	isDefaultBlockStyleState,
@@ -118,6 +121,13 @@ function StyleStateInspectorSlots( {
 	const isViewportStyleState =
 		hasViewportBlockStyleState( selectedBlockStyleState ) &&
 		! hasPseudoBlockStyleState( selectedBlockStyleState );
+	// The layout is the one of the block, and not of something in it, such as a tab.
+	const hasLayoutInState =
+		! hasPseudoBlockStyleState( selectedBlockStyleState ) &&
+		getBlockCustomStates( blockName ).some(
+			( { name, isInner } ) =>
+				! isInner && name === selectedBlockStyleState?.custom
+		);
 	const showSectionStyleControls =
 		isSectionBlock && blockName !== 'core/template-part';
 	return (
@@ -147,7 +157,7 @@ function StyleStateInspectorSlots( {
 						label={ __( 'Background' ) }
 						className="background-block-support-panel__inner-wrapper"
 					/>
-					{ isViewportStyleState && (
+					{ ( isViewportStyleState || hasLayoutInState ) && (
 						<InspectorControls.Slot
 							group="layout"
 							label={ __( 'Layout' ) }
@@ -471,10 +481,16 @@ const BlockInspectorSingleBlock = ( {
 	const isEditingStyleState =
 		( hasViewportBlockStyleState( selectedBlockStyleState ) &&
 			isResponsiveEditing ) ||
+		hasCustomBlockStyleState( selectedBlockStyleState ) ||
 		hasPseudoBlockStyleState( selectedBlockStyleState );
 	// When a style state is active, the badges replace the block description.
+	// `BlockStatesPanel` has the name of a state that the block declares.
 	const showStateBadges =
-		blockEditingMode === 'default' && isEditingStyleState;
+		blockEditingMode === 'default' &&
+		isEditingStyleState &&
+		( ! hasCustomBlockStyleState( selectedBlockStyleState ) ||
+			hasPseudoBlockStyleState( selectedBlockStyleState ) ||
+			hasViewportBlockStyleState( selectedBlockStyleState ) );
 	const hasParentChildBlockCards =
 		editedContentOnlySection &&
 		editedContentOnlySection !== renderedBlockClientId;
@@ -514,7 +530,9 @@ const BlockInspectorSingleBlock = ( {
 			<BlockCard
 				{ ...blockInformation }
 				description={
-					showStateBadges ? undefined : blockInformation.description
+					isEditingStyleState && blockEditingMode === 'default'
+						? undefined
+						: blockInformation.description
 				}
 				allowParentNavigation
 				// `BlockCard` passes the class name to `clsx`.
@@ -572,6 +590,7 @@ const BlockInspectorSingleBlock = ( {
 					/>
 				</div>
 			) }
+			<BlockStatesPanel clientId={ renderedBlockClientId } />
 			<ViewportVisibilityInfo clientId={ renderedBlockClientId } />
 			<EditContents clientId={ renderedBlockClientId } />
 			<PrivateBlockInspectorEditOriginal.Slot

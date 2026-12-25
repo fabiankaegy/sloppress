@@ -347,6 +347,24 @@ describe( 'theme.json schema', () => {
 		expect( ajv.validate( themeSchema, theme ) ).toBe( false );
 	} );
 
+	test.each( [
+		[ 'accepts', 'core/accordion-item', '-open', true ],
+		[ 'rejects', 'core/accordion-item', '-current', false ],
+		[ 'accepts', 'my-plugin/menu', '-sold-out', true ],
+		[ 'rejects', 'my-plugin/menu', '-Sold out', false ],
+	] )(
+		'%s a state of %s with the name %s',
+		( verb, block, state, isValid ) => {
+			const styles = { color: { text: 'green' } };
+			const theme = {
+				version: 3,
+				styles: { blocks: { [ block ]: { [ state ]: styles } } },
+			};
+
+			expect( ajv.validate( themeSchema, theme ) ).toBe( isValid );
+		}
+	);
+
 	test.each( invalidFiles )( 'invalidates schema for `%s`', ( filepath ) => {
 		// We want to validate the theme.json file using the local schema.
 		const { $schema, ...metadata } = JSON.parse(

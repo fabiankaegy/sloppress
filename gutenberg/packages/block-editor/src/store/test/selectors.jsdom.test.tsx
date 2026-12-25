@@ -5726,6 +5726,7 @@ describe( 'getBlockEditingMode', () => {
 				getSelectedBlockStyleState( state, undefined )
 			).toEqual( {
 				viewport: 'default',
+				custom: 'default',
 				pseudo: 'default',
 			} );
 		} );
@@ -5735,6 +5736,7 @@ describe( 'getBlockEditingMode', () => {
 
 			expect( getSelectedBlockStyleState( state, 'client-1' ) ).toEqual( {
 				viewport: 'default',
+				custom: 'default',
 				pseudo: 'default',
 			} );
 		} );
@@ -5763,6 +5765,7 @@ describe( 'getBlockEditingMode', () => {
 
 			expect( getSelectedBlockStyleState( state, 'client-1' ) ).toEqual( {
 				viewport: 'default',
+				custom: 'default',
 				pseudo: 'default',
 			} );
 		} );
@@ -5778,6 +5781,7 @@ describe( 'getBlockEditingMode', () => {
 
 			expect( getSelectedBlockStyleState( state, 'client-1' ) ).toEqual( {
 				viewport: '@mobile',
+				custom: 'default',
 				pseudo: 'default',
 			} );
 		} );

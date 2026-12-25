@@ -16,10 +16,13 @@ import { useToolsPanelDropdownMenuProps } from './utils';
  *
  * @param props                     Component props.
  * @param props.viewportStates      Array of available viewport states.
+ * @param props.customStates        Array of available states that the block declares.
  * @param props.pseudoStates        Array of available pseudo states.
  * @param props.viewportValue       Currently selected viewport value.
+ * @param props.customStateValue    Currently selected value of the states that the block declares.
  * @param props.pseudoStateValue    Currently selected pseudo state value.
  * @param props.onChangeViewport    Callback when viewport selection changes.
+ * @param props.onChangeCustomState Callback when the selection of a state that the block declares changes.
  * @param props.onChangePseudoState Callback when pseudo state selection changes.
  * @param props.showText            Whether to show text label on the toggle. Default true.
  * @param props.popoverProps        Popover props for the dropdown menu.
@@ -28,10 +31,13 @@ import { useToolsPanelDropdownMenuProps } from './utils';
  */
 export default function StateControl( {
 	viewportStates = [],
+	customStates = [],
 	pseudoStates = [],
 	viewportValue = 'default',
+	customStateValue = 'default',
 	pseudoStateValue = 'default',
 	onChangeViewport,
+	onChangeCustomState,
 	onChangePseudoState,
 	showText = true,
 	popoverProps,
@@ -41,13 +47,24 @@ export default function StateControl( {
 	const menuPopoverProps =
 		popoverProps ?? dropdownMenuProps.popoverProps ?? {};
 
-	if ( ! viewportStates.length && ! pseudoStates.length ) {
+	if (
+		! viewportStates.length &&
+		! customStates.length &&
+		! pseudoStates.length
+	) {
 		return null;
 	}
 
 	const viewportOptions = [
 		{ label: __( 'Default' ), value: 'default' },
 		...viewportStates.map( ( state ) => ( {
+			label: state.label,
+			value: state.value,
+		} ) ),
+	];
+	const customStateOptions = [
+		{ label: __( 'Default' ), value: 'default' },
+		...customStates.map( ( state ) => ( {
 			label: state.label,
 			value: state.value,
 		} ) ),
@@ -61,6 +78,7 @@ export default function StateControl( {
 	];
 
 	const hasViewportOptions = viewportStates.length > 0;
+	const hasCustomStateOptions = customStates.length > 0;
 	const hasPseudoStateOptions = pseudoStates.length > 0;
 	const triggerLabel = __( 'States' );
 	const activeStates: { key: string; label: string }[] = [];
@@ -74,6 +92,19 @@ export default function StateControl( {
 			activeStates.push( {
 				key: `viewport-${ selectedViewport.value }`,
 				label: selectedViewport.label,
+			} );
+		}
+	}
+
+	if ( hasCustomStateOptions && customStateValue !== 'default' ) {
+		const selectedCustomState = customStateOptions.find(
+			( option ) => option.value === customStateValue
+		);
+
+		if ( selectedCustomState ) {
+			activeStates.push( {
+				key: `custom-${ selectedCustomState.value }`,
+				label: selectedCustomState.label,
 			} );
 		}
 	}
@@ -182,7 +213,9 @@ export default function StateControl( {
 									key={ `viewport-${ option.value }` }
 									value={ option.value }
 									closeOnClick={
-										! hasPseudoStateOptions && ! children
+										! hasCustomStateOptions &&
+										! hasPseudoStateOptions &&
+										! children
 									}
 								>
 									<Menu.ItemLabel>
@@ -192,9 +225,32 @@ export default function StateControl( {
 							) ) }
 						</Menu.RadioGroup>
 					) }
-					{ hasViewportOptions && hasPseudoStateOptions && (
+					{ hasViewportOptions && hasCustomStateOptions && (
 						<Menu.Separator />
 					) }
+					{ hasCustomStateOptions && (
+						<Menu.RadioGroup
+							value={ customStateValue }
+							onValueChange={ ( value ) =>
+								onChangeCustomState?.( value )
+							}
+						>
+							<Menu.GroupLabel>{ __( 'State' ) }</Menu.GroupLabel>
+							{ customStateOptions.map( ( option ) => (
+								<Menu.RadioItem
+									key={ `custom-${ option.value }` }
+									value={ option.value }
+									closeOnClick
+								>
+									<Menu.ItemLabel>
+										{ option.label }
+									</Menu.ItemLabel>
+								</Menu.RadioItem>
+							) ) }
+						</Menu.RadioGroup>
+					) }
+					{ ( hasViewportOptions || hasCustomStateOptions ) &&
+						hasPseudoStateOptions && <Menu.Separator /> }
 					{ hasPseudoStateOptions && (
 						<Menu.RadioGroup
 							value={ pseudoStateValue }
@@ -210,7 +266,9 @@ export default function StateControl( {
 									key={ `pseudo-${ option.value }` }
 									value={ option.value }
 									closeOnClick={
-										! hasViewportOptions && ! children
+										! hasViewportOptions &&
+										! hasCustomStateOptions &&
+										! children
 									}
 								>
 									<Menu.ItemLabel>

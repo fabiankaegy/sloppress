@@ -7,6 +7,7 @@ const DEFAULT_STATE_VALUE = 'default';
 
 export const DEFAULT_BLOCK_STYLE_STATE = {
 	viewport: DEFAULT_STATE_VALUE,
+	custom: DEFAULT_STATE_VALUE,
 	pseudo: DEFAULT_STATE_VALUE,
 };
 
@@ -53,6 +54,21 @@ export function hasPseudoBlockStyleState(
 }
 
 /**
+ * Returns true when a state is selected that the block declares, such as an open
+ * accordion item.
+ *
+ * @param selectedState Selected block style state.
+ * @return Whether a custom state is selected.
+ */
+export function hasCustomBlockStyleState(
+	selectedState: BlockStyleState | undefined
+): boolean {
+	return (
+		!! selectedState?.custom && selectedState.custom !== DEFAULT_STATE_VALUE
+	);
+}
+
+/**
  * Returns true when the default style state is selected.
  *
  * @param selectedState Selected block style state.
@@ -63,6 +79,7 @@ export function isDefaultBlockStyleState(
 ): boolean {
 	return (
 		! hasViewportBlockStyleState( selectedState ) &&
+		! hasCustomBlockStyleState( selectedState ) &&
 		! hasPseudoBlockStyleState( selectedState )
 	);
 }
@@ -81,9 +98,11 @@ function getStyleStatePath(
 	}
 
 	// A non-default state is always set, and the filter drops the unset parts.
-	return [ selectedState!.viewport, selectedState!.pseudo ].filter(
-		( state ) => state && state !== DEFAULT_STATE_VALUE
-	) as string[];
+	return [
+		selectedState!.viewport,
+		selectedState!.custom,
+		selectedState!.pseudo,
+	].filter( ( state ) => state && state !== DEFAULT_STATE_VALUE ) as string[];
 }
 
 /**

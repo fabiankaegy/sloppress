@@ -22,6 +22,7 @@ import {
 	isOpenLayoutBlock,
 	isPatternRoot,
 } from './content-areas';
+import { withDesignedState } from './designed-state';
 import { unlock } from '../lock-unlock';
 import type {
 	Action,
@@ -2677,6 +2678,7 @@ export function selectedBlockStyleState(
 				clientId: action.clientId,
 				showStateOnCanvas,
 				value: {
+					custom: 'default',
 					pseudo: 'default',
 					...previousValue,
 					...action.value,
@@ -2696,6 +2698,7 @@ export function selectedBlockStyleState(
 				clientId: action.clientId,
 				showStateOnCanvas: action.value,
 				value: {
+					custom: 'default',
 					pseudo: 'default',
 					...previousValue,
 				},
@@ -3899,5 +3902,6 @@ export default pipe(
 	withDerivedBlockEditingModes,
 	withSelectionReset,
 	withOrderedBlockSelection,
-	withAutomaticChangeReset
+	withAutomaticChangeReset,
+	withDesignedState
 )( combinedReducers ) as Reducer< State >;

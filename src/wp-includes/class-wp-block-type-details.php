@@ -160,6 +160,8 @@ final class WP_Block_Type_Details {
 	 *                                                      one. Lists of objects also have `items`.
 	 *     @type string[]             $style_properties     Paths that the block supports in its `style` attribute,
 	 *                                                      such as `spacing.padding`.
+	 *     @type array[]              $states               States that can have styles of their own, with `name` and
+	 *                                                      `label`. Only for blocks that declare some.
 	 * }
 	 */
 	public static function describe( WP_Block_Type $block_type ): array {
@@ -168,6 +170,12 @@ final class WP_Block_Type_Details {
 			'attributes'       => array_map( array( self::class, 'describe_attribute' ), $schemas ),
 			'style_properties' => isset( $schemas['style'] ) ? self::get_style_properties( $block_type ) : array(),
 		);
+		foreach ( wp_get_block_custom_states( $block_type ) as $name => $state ) {
+			$description['states'][] = array(
+				'name'  => $name,
+				'label' => $state['label'],
+			);
+		}
 		if ( self::can_create( $block_type->name ) ) {
 			$description['accepts_inner_blocks'] = self::accepts_inner_blocks( $block_type, $schemas );
 		}

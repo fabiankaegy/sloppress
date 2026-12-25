@@ -19,6 +19,7 @@ import AdvancedPanel, {
 import { cleanEmptyObject, usePrivateStyleOverride } from './utils';
 import {
 	getStyleForState,
+	hasCustomBlockStyleState,
 	isDefaultBlockStyleState,
 	setStyleForState,
 } from './block-style-state';
@@ -167,7 +168,11 @@ function CustomCSSControl( {
 }: CustomCSSControlProps ) {
 	const blockEditingMode = useBlockEditingMode();
 
-	if ( blockEditingMode !== 'default' ) {
+	// The states that a block declares have no CSS of their own.
+	if (
+		blockEditingMode !== 'default' ||
+		hasCustomBlockStyleState( selectedState )
+	) {
 		return null;
 	}
 	const blockType = getBlockType( blockName );
