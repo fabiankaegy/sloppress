@@ -1343,4 +1343,29 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$this->assertStringContainsString( 'The blocks attribute is only supported for post types that support the editor feature.', $error->get_error_message() );
 		$this->assert_creates_nothing( 'locked', array( 'type' => 'test_locked' ) + $blocks );
 	}
+
+	/**
+	 * Raw content is saved without the checks of `blocks`, so the answer says what is wrong with it.
+	 */
+	public function test_says_what_is_wrong_with_raw_content() {
+		$this->log_in( 'administrator' );
+		$html   = '<!-- wp:html --><h2>Title</h2><!-- /wp:html -->';
+		$result = $this->create( array( 'content' => $html ) );
+		$this->assertSame( array( 'raw_html' ), array_column( $result['problems'], 'code' ) );
+
+		// Only what is new.
+		$update = static fn( string $content ) => wp_get_ability( 'core/content-update' )->execute(
+			array(
+				'where' => array(
+					'type' => 'page',
+					'id'   => $result['id'],
+				),
+				'data'  => compact( 'content' ),
+			)
+		);
+		$this->assertArrayNotHasKey( 'problems', $update( $html . '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->' ) );
+		$this->assertSame( array( 'invalid_markup' ), array_column( $update( $html . '<!-- wp:heading --><p>Text</p><!-- /wp:heading -->' )['problems'], 'code' ) );
+		// Content of the classic editor has no blocks.
+		$this->assertArrayNotHasKey( 'problems', $update( '<p>Text</p>' ) );
+	}
 }

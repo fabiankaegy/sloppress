@@ -95,6 +95,13 @@ final class WP_Abilities_Content_Blocks {
 	private static $locks = array();
 
 	/**
+	 * How many problems of raw content an answer has.
+	 *
+	 * @since 7.3.0
+	 */
+	private const MAX_PROBLEMS = 20;
+
+	/**
 	 * Registers the abilities.
 	 *
 	 * Must run on the `wp_abilities_api_init` hook.
@@ -639,6 +646,39 @@ final class WP_Abilities_Content_Blocks {
 			$error->add_data( array( 'status' => $is_conflict ? 409 : 400 ) );
 		}
 		return $error;
+	}
+
+	/**
+	 * Adds to the answer of an ability what is wrong with raw content that it saved.
+	 *
+	 * Only what is new, because an agent should not repair what it did not do.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed>|WP_Error $result Output of the ability, or an error.
+	 * @param string                        $before Content before the change.
+	 * @return array<string, mixed>|WP_Error The output with `problems`, if there are any.
+	 */
+	public static function add_problems( $result, string $before ) {
+		$post = is_wp_error( $result ) ? null : get_post( $result['id'] );
+		// A post without any block is for the classic editor.
+		if ( ! $post || ! has_blocks( $post->post_content ) || ! current_user_can( 'edit_post', $post->ID ) ) {
+			return $result;
+		}
+		$known    = array_count_values( array_column( WP_Block_Markup::validate( $before, $post->post_type ), 'message' ) );
+		$problems = array();
+		foreach ( WP_Block_Markup::validate( $post->post_content, $post->post_type ) as $problem ) {
+			// Nobody can do anything about these, or the editor does it.
+			if ( in_array( $problem['code'], array( 'not_checked', 'outdated_markup' ), true ) ) {
+				continue;
+			}
+			if ( empty( $known[ $problem['message'] ] ) ) {
+				$problems[] = array_intersect_key( $problem, array_flip( array( 'path', 'code', 'message' ) ) );
+			} else {
+				--$known[ $problem['message'] ];
+			}
+		}
+		return $problems ? $result + array( 'problems' => array_slice( $problems, 0, self::MAX_PROBLEMS ) ) : $result;
 	}
 
 	/**

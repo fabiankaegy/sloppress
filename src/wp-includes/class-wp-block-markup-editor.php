@@ -286,8 +286,8 @@ final class WP_Block_Markup_Editor {
 	 * @return array[] Blocks, in the format of `search()`, with their `problems`.
 	 */
 	public function check_blocks( string $what ): array {
-		// The editor updates outdated markup on its own, so nobody has to repair it.
-		$is_wrong = static fn( string $problem ): bool => ! preg_match( '/^(?:outdated_markup|ignored_attribute|not_checked):/', $problem );
+		// The editor updates outdated markup on its own, so nobody has to repair it. Raw HTML can be there on purpose.
+		$is_wrong = static fn( string $problem ): bool => ! preg_match( '/^(?:outdated_markup|ignored_attribute|not_checked|raw_html):/', $problem );
 		$problems = 'problems' === $what ? array_filter( array_map( static fn( array $list ): array => array_values( array_filter( $list, $is_wrong ) ), $this->get_problems() ) ) : array();
 		$walk     = function ( array $blocks, string $path, string $key ) use ( &$walk, $what, $problems ): array {
 			$found = array();
