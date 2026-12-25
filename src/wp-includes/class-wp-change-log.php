@@ -35,6 +35,13 @@ final class WP_Change_Log {
 	private const PREFIX = '_was:';
 
 	/**
+	 * Meta key with the apps that made the change, from the outside to the inside.
+	 *
+	 * @since 7.3.0
+	 */
+	private const CALLERS_KEY = '_callers';
+
+	/**
 	 * Meta key with the ID of the change that took this one back.
 	 *
 	 * @since 7.3.0
@@ -77,6 +84,13 @@ final class WP_Change_Log {
 	private const DAYS = 30;
 
 	/**
+	 * How many changes a list has.
+	 *
+	 * @since 7.3.0
+	 */
+	private const MAX_CHANGES = 20;
+
+	/**
 	 * How many names a list has.
 	 *
 	 * @since 7.3.0
@@ -90,6 +104,22 @@ final class WP_Change_Log {
 	 * @var string
 	 */
 	private static $id = '';
+
+	/**
+	 * The site of a network where the current change started.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	private static $site_id = 0;
+
+	/**
+	 * Whether this request is at its end, so that what plugins save now does not belong to the app.
+	 *
+	 * @since 7.3.0
+	 * @var bool
+	 */
+	private static $is_request_over = false;
 
 	/**
 	 * The title of the current change.
@@ -108,20 +138,12 @@ final class WP_Change_Log {
 	private static $request_id = '';
 
 	/**
-	 * The posts of the changes, by the ID of the change.
+	 * The posts of the changes, by the site and the ID of the change.
 	 *
 	 * @since 7.3.0
 	 * @var array<string, int>
 	 */
 	private static $records = array();
-
-	/**
-	 * Values of meta that is about to change, by post and key.
-	 *
-	 * @since 7.3.0
-	 * @var array<string, array>
-	 */
-	private static $meta = array();
 
 	/**
 	 * Whether this class writes something itself.
@@ -139,6 +161,12 @@ final class WP_Change_Log {
 	public static function init(): void {
 		add_action( 'init', array( self::class, 'register_post_type' ), 0 );
 		add_action( 'wp_scheduled_delete', array( self::class, 'delete_old' ) );
+		// Before WordPress gives the posts of the user to somebody else.
+		add_action( 'delete_user', array( self::class, 'delete_of_user' ), 0 );
+		add_action( 'remove_user_from_blog', array( self::class, 'delete_of_user' ), 0 );
+		add_filter( 'wp_privacy_personal_data_exporters', array( self::class, 'add_exporter' ) );
+		add_filter( 'wp_privacy_personal_data_erasers', array( self::class, 'add_eraser' ) );
+		add_action( 'shutdown', array( self::class, 'leave' ), PHP_INT_MIN );
 
 		add_action( 'pre_post_update', array( self::class, 'before_post' ), PHP_INT_MAX, 2 );
 		add_action( 'post_updated', array( self::class, 'after_post' ), 0, 2 );
@@ -146,13 +174,14 @@ final class WP_Change_Log {
 		add_action( 'wp_insert_post', array( self::class, 'after_new_post' ), 0, 3 );
 		add_action( 'before_delete_post', array( self::class, 'before_delete' ), 0, 2 );
 		add_action( 'delete_attachment', array( self::class, 'before_delete' ), 0, 2 );
-		add_action( 'set_object_terms', array( self::class, 'after_terms' ), 0, 6 );
 
-		add_action( 'add_post_meta', static fn( $post_id, $key ) => self::before_meta( $post_id, $key ), 0, 2 );
-		add_action( 'update_post_meta', static fn( $meta_id, $post_id, $key ) => self::before_meta( $post_id, $key ), 0, 3 );
-		add_action( 'delete_post_meta', static fn( $meta_ids, $post_id, $key ) => self::before_meta( $post_id, $key ), 0, 3 );
-		foreach ( array( 'added_post_meta', 'updated_post_meta', 'deleted_post_meta' ) as $hook ) {
-			add_action( $hook, static fn( $meta_id, $post_id, $key ) => self::after_meta( $post_id, $key ), 0, 3 );
+		// Once before and once after: the first one is there also when PHP stops in between.
+		foreach ( array( 'add_term_relationship', 'added_term_relationship', 'delete_term_relationships', 'deleted_term_relationships' ) as $hook ) {
+			add_action( $hook, array( self::class, 'note_terms' ), 0, 3 );
+		}
+		add_action( 'add_post_meta', static fn( $post_id, $key ) => self::note_meta( $post_id, $key ), 0, 2 );
+		foreach ( array( 'added_post_meta', 'update_post_meta', 'updated_post_meta', 'delete_post_meta', 'deleted_post_meta' ) as $hook ) {
+			add_action( $hook, static fn( $meta_id, $post_id, $key ) => self::note_meta( $post_id, $key ), 0, 3 );
 		}
 
 		add_action( 'update_option', static fn( $name, $old, $value ) => self::note_option( $name, array( 'value' => $old ), $value ), 0, 3 );
@@ -240,6 +269,115 @@ final class WP_Change_Log {
 	}
 
 	/**
+	 * Ends the current change, also when a callback did not come back, because it called `exit`.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function leave(): void {
+		self::$id              = '';
+		self::$title           = '';
+		self::$is_writing      = false;
+		self::$is_request_over = true;
+	}
+
+	/**
+	 * Deletes the changes of a user on this site.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $user_id ID of the user.
+	 * @return int How many there were.
+	 */
+	public static function delete_of_user( $user_id ): int {
+		$ids = get_posts(
+			array(
+				'post_type'   => self::POST_TYPE,
+				'author'      => (int) $user_id,
+				'numberposts' => -1,
+				'fields'      => 'ids',
+			)
+		);
+		foreach ( $ids as $id ) {
+			wp_delete_post( $id, true );
+		}
+		return count( $ids );
+	}
+
+	/**
+	 * Adds the changes to the export of personal data.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[] $exporters Exporters.
+	 * @return array[] Exporters.
+	 */
+	public static function add_exporter( $exporters ) {
+		$exporters['wordpress-changes'] = array(
+			'exporter_friendly_name' => __( 'Changes by Apps and Agents' ),
+			'callback'               => static function ( $email ): array {
+				$user    = get_user_by( 'email', $email );
+				$records = $user ? get_posts(
+					array(
+						'post_type'   => self::POST_TYPE,
+						'author'      => $user->ID,
+						'numberposts' => -1,
+					)
+				) : array();
+				return array(
+					'data' => array_map(
+						static function ( WP_Post $record ): array {
+							$changes = self::read( $record );
+							$titles  = array_filter( array_map( 'get_the_title', array_keys( $changes['posts'] ) ) );
+							$fields  = array(
+								__( 'Request' ) => $record->post_title,
+								__( 'Date' )    => $record->post_date_gmt,
+								__( 'Changed' ) => implode( ', ', array_merge( $titles, array_keys( $changes['options'] ), $changes['notes'] ) ),
+							);
+							return array(
+								'group_id'    => 'changes',
+								'group_label' => __( 'Changes by Apps and Agents' ),
+								'item_id'     => "change-{$record->post_name}",
+								'data'        => array_map(
+									static fn( string $name, string $value ): array => compact( 'name', 'value' ),
+									array_keys( $fields ),
+									$fields
+								),
+							);
+						},
+						$records
+					),
+					'done' => true,
+				);
+			},
+		);
+		return $exporters;
+	}
+
+	/**
+	 * Lets the eraser of personal data delete the changes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[] $erasers Erasers.
+	 * @return array[] Erasers.
+	 */
+	public static function add_eraser( $erasers ) {
+		$erasers['wordpress-changes'] = array(
+			'eraser_friendly_name' => __( 'Changes by Apps and Agents' ),
+			'callback'             => static function ( $email ): array {
+				$user = get_user_by( 'email', $email );
+				return array(
+					'items_removed'  => $user ? self::delete_of_user( $user->ID ) : 0,
+					'items_retained' => false,
+					'messages'       => array(),
+					'done'           => true,
+				);
+			},
+		);
+		return $erasers;
+	}
+
+	/**
 	 * Runs something as part of a change.
 	 *
 	 * @since 7.3.0
@@ -260,12 +398,13 @@ final class WP_Change_Log {
 		}
 		$id     = strtolower( $id );
 		$record = self::find( $id );
-		if ( $record && get_current_user_id() !== (int) $record->post_author ) {
+		if ( $record && ! self::is_own( $record ) ) {
 			return new WP_Error( 'change_forbidden', __( 'This change belongs to somebody else.' ), array( 'status' => 403 ) );
 		}
 
-		self::$id    = $id;
-		self::$title = $title;
+		self::$id      = $id;
+		self::$title   = $title;
+		self::$site_id = get_current_blog_id();
 		try {
 			return $callback();
 		} finally {
@@ -282,11 +421,44 @@ final class WP_Change_Log {
 	 * @return string ID, or an empty string.
 	 */
 	public static function get_id(): string {
-		if ( '' === self::$id && function_exists( 'wp_get_ability_callers' ) && wp_get_ability_callers() ) {
-			self::$request_id = self::$request_id ? self::$request_id : wp_generate_uuid4();
+		if ( '' === self::$id && ! self::$is_request_over && self::get_callers() ) {
+			if ( ! self::$request_id ) {
+				self::$request_id = wp_generate_uuid4();
+				// The first one is where the request started.
+				self::$site_id = (int) ( $GLOBALS['_wp_switched_stack'][0] ?? get_current_blog_id() );
+			}
 			return self::$request_id;
 		}
 		return self::$id;
+	}
+
+	/**
+	 * Returns the apps and models that something runs for.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array[] Callers. Empty for a person.
+	 */
+	private static function get_callers(): array {
+		return function_exists( 'wp_get_ability_callers' ) ? wp_get_ability_callers() : array();
+	}
+
+	/**
+	 * Whether a change belongs to whoever asks now.
+	 *
+	 * A person has everything that was done for them. An app only has what it did itself.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $record The change.
+	 */
+	private static function is_own( WP_Post $record ): bool {
+		if ( ! get_current_user_id() || get_current_user_id() !== (int) $record->post_author ) {
+			return false;
+		}
+		$get_app = static fn( array $callers ): array => array( $callers[0]['type'] ?? '', $callers[0]['id'] ?? '' );
+		$callers = self::get_callers();
+		return ! $callers || $get_app( $callers ) === $get_app( (array) get_post_meta( $record->ID, self::CALLERS_KEY, true ) );
 	}
 
 	/**
@@ -323,7 +495,8 @@ final class WP_Change_Log {
 	 * @return WP_Post|null The change, also of somebody else.
 	 */
 	private static function find( string $id ): ?WP_Post {
-		$record = isset( self::$records[ $id ] ) ? get_post( self::$records[ $id ] ) : null;
+		$key    = get_current_blog_id() . ":{$id}";
+		$record = isset( self::$records[ $key ] ) ? get_post( self::$records[ $key ] ) : null;
 		if ( ! $record || self::POST_TYPE !== $record->post_type || $id !== $record->post_name ) {
 			$posts = get_posts(
 				array(
@@ -335,14 +508,14 @@ final class WP_Change_Log {
 			);
 			$record = $posts[0] ?? null;
 			if ( $record ) {
-				self::$records[ $id ] = $record->ID;
+				self::$records[ $key ] = $record->ID;
 			}
 		}
 		return $record;
 	}
 
 	/**
-	 * Writes a row.
+	 * Notes a value.
 	 *
 	 * @since 7.3.0
 	 *
@@ -353,36 +526,63 @@ final class WP_Change_Log {
 	private static function write( string $key, array $before, $after ): void {
 		self::$is_writing = true;
 		try {
-			$id     = self::get_id();
-			$record = self::find( $id );
-			if ( ! $record ) {
-				$callers              = function_exists( 'wp_get_ability_callers' ) ? array_filter( array_column( wp_get_ability_callers(), 'name' ) ) : array();
-				self::$records[ $id ] = wp_insert_post(
-					wp_slash(
-						array(
-							'post_type'   => self::POST_TYPE,
-							'post_status' => 'publish',
-							'post_name'   => $id,
-							'post_title'  => sanitize_text_field( '' === self::$title ? (string) reset( $callers ) : self::$title ),
-						)
-					)
-				);
-				if ( ! self::$records[ $id ] ) {
-					unset( self::$records[ $id ] );
-					return;
+			self::write_row( $key, $before, $after );
+			if ( is_multisite() && get_current_blog_id() !== self::$site_id ) {
+				// Each site has its own part. The one where it started knows the others.
+				$site_id = get_current_blog_id();
+				switch_to_blog( self::$site_id );
+				try {
+					self::write_row( "site:{$site_id}", array( 'value' => $site_id ), '' );
+				} finally {
+					restore_current_blog();
 				}
 			}
-			$name = self::PREFIX . $key;
-			$row  = get_post_meta( self::$records[ $id ], $name, true );
-			// Only the first one was there before the change.
-			$row = array(
-				'before' => is_array( $row ) ? $row['before'] : $before,
-				'after'  => self::get_hash( $after ),
-			);
-			update_post_meta( self::$records[ $id ], $name, wp_slash( $row ) );
 		} finally {
 			self::$is_writing = false;
 		}
+	}
+
+	/**
+	 * Writes a row on the current site.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $key    What it is about.
+	 * @param array  $before The value from before.
+	 * @param mixed  $after  The value after.
+	 */
+	private static function write_row( string $key, array $before, $after ): void {
+		$id     = self::get_id();
+		$record = self::find( $id );
+		if ( $record ) {
+			$record_id = $record->ID;
+		} else {
+			$callers   = self::get_callers();
+			$names     = array_filter( array_column( $callers, 'name' ) );
+			$record_id = wp_insert_post(
+				wp_slash(
+					array(
+						'post_type'   => self::POST_TYPE,
+						'post_status' => 'publish',
+						'post_name'   => $id,
+						'post_title'  => sanitize_text_field( '' === self::$title ? (string) reset( $names ) : self::$title ),
+						'meta_input'  => array( self::CALLERS_KEY => array_map( static fn( array $caller ): array => array_intersect_key( $caller, array_flip( array( 'type', 'id' ) ) ), $callers ) ),
+					)
+				)
+			);
+			if ( ! $record_id ) {
+				return;
+			}
+			self::$records[ get_current_blog_id() . ":{$id}" ] = $record_id;
+		}
+		$name = self::PREFIX . $key;
+		$row  = get_post_meta( $record_id, $name, true );
+		// Only the first one was there before the change.
+		$row = array(
+			'before' => is_array( $row ) ? $row['before'] : $before,
+			'after'  => self::get_hash( $after ),
+		);
+		update_post_meta( $record_id, $name, wp_slash( $row ) );
 	}
 
 	/**
@@ -543,24 +743,31 @@ final class WP_Change_Log {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param int    $post_id   ID of the post.
-	 * @param array  $terms     Terms.
-	 * @param int[]  $tt_ids    IDs of the terms in the taxonomy.
-	 * @param string $taxonomy  Taxonomy.
-	 * @param bool   $is_append Whether the old ones stay.
-	 * @param int[]  $old       IDs of the terms before.
+	 * @param int       $post_id  ID of the post.
+	 * @param int|int[] $tt_ids   IDs of the terms that change.
+	 * @param string    $taxonomy Taxonomy.
 	 */
-	public static function after_terms( $post_id, $terms, $tt_ids, $taxonomy, $is_append, $old ): void {
+	public static function note_terms( $post_id, $tt_ids, $taxonomy ): void {
 		$post = self::get_noted_post( $post_id );
 		// The objects of a taxonomy can be something else, such as users.
-		if ( ! $post || ! is_object_in_taxonomy( $post->post_type, $taxonomy ) ) {
-			return;
+		if ( $post && is_object_in_taxonomy( $post->post_type, $taxonomy ) ) {
+			$terms = self::get_terms( $post_id, $taxonomy );
+			self::write( "terms:{$post_id}:{$taxonomy}", array( 'value' => $terms ), $terms );
 		}
-		$old = self::sort( $old );
-		$new = self::sort( $is_append ? array_merge( $old, $tt_ids ) : $tt_ids );
-		if ( $old !== $new ) {
-			self::write( "terms:{$post_id}:{$taxonomy}", array( 'value' => $old ), $new );
-		}
+	}
+
+	/**
+	 * Returns the terms that a post has now.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $post_id  ID of the post.
+	 * @param string $taxonomy Taxonomy.
+	 * @return int[] IDs of the terms in the taxonomy.
+	 */
+	private static function get_terms( int $post_id, string $taxonomy ): array {
+		$ids = taxonomy_exists( $taxonomy ) ? wp_get_object_terms( $post_id, $taxonomy, array( 'fields' => 'tt_ids' ) ) : array();
+		return is_wp_error( $ids ) ? array() : self::sort( $ids );
 	}
 
 	/**
@@ -594,33 +801,18 @@ final class WP_Change_Log {
 	}
 
 	/**
-	 * Remembers meta before it changes.
+	 * Notes meta.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param int    $post_id ID of the post.
 	 * @param string $key     Meta key.
 	 */
-	private static function before_meta( $post_id, $key ): void {
+	private static function note_meta( $post_id, $key ): void {
 		$post = self::get_noted_post( $post_id );
 		if ( $post && self::has_meta( $post, $key ) ) {
-			self::$meta[ "{$post_id}:{$key}" ] = get_post_meta( $post_id, $key );
-		}
-	}
-
-	/**
-	 * Notes meta that changed.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param int    $post_id ID of the post.
-	 * @param string $key     Meta key.
-	 */
-	private static function after_meta( $post_id, $key ): void {
-		if ( ! self::$is_writing && isset( self::$meta[ "{$post_id}:{$key}" ] ) ) {
-			$before = self::$meta[ "{$post_id}:{$key}" ];
-			unset( self::$meta[ "{$post_id}:{$key}" ] );
-			self::write( "meta:{$post_id}:{$key}", array( 'value' => $before ), get_post_meta( $post_id, $key ) );
+			$values = get_post_meta( $post_id, $key );
+			self::write( "meta:{$post_id}:{$key}", array( 'value' => $values ), $values );
 		}
 	}
 
@@ -660,6 +852,7 @@ final class WP_Change_Log {
 	 *     @type array    $posts   What changed in each post, by ID: `is_new`, and rows in `post`, `terms` and `meta`.
 	 *     @type array    $options Rows by the name of the option.
 	 *     @type string[] $notes   Sentences.
+	 *     @type int[]    $sites   Other sites of the network that have a part of the change.
 	 * }
 	 */
 	private static function read( WP_Post $record ): array {
@@ -667,6 +860,7 @@ final class WP_Change_Log {
 			'posts'   => array(),
 			'options' => array(),
 			'notes'   => array(),
+			'sites'   => array(),
 		);
 		foreach ( get_post_meta( $record->ID ) as $key => $values ) {
 			if ( ! str_starts_with( $key, self::PREFIX ) ) {
@@ -676,6 +870,8 @@ final class WP_Change_Log {
 			list( $kind, $rest ) = explode( ':', substr( $key, strlen( self::PREFIX ) ), 2 );
 			if ( 'note' === $kind ) {
 				$changes['notes'][] = $row['before']['value'];
+			} elseif ( 'site' === $kind ) {
+				$changes['sites'][] = (int) $rest;
 			} elseif ( 'option' === $kind ) {
 				$changes['options'][ $rest ] = $row;
 			} elseif ( 'new' === $kind ) {
@@ -702,30 +898,77 @@ final class WP_Change_Log {
 		if ( ! get_current_user_id() ) {
 			return array();
 		}
-		$args = array(
-			'post_type'   => self::POST_TYPE,
-			'author'      => get_current_user_id(),
-			'numberposts' => 20,
-			'orderby'     => 'ID',
+		$records = get_posts(
+			array(
+				'post_type'   => self::POST_TYPE,
+				'author'      => get_current_user_id(),
+				'numberposts' => 200,
+				'orderby'     => 'ID',
+			) + ( '' === $id ? array() : array( 'name' => strtolower( $id ) ) )
 		);
-		return array_map(
-			static function ( WP_Post $record ): array {
-				$changes = self::read( $record );
-				$ids     = array_keys( $changes['posts'] );
+		return array_map( array( self::class, 'describe' ), array_slice( array_values( array_filter( $records, array( self::class, 'is_own' ) ) ), 0, self::MAX_CHANGES ) );
+	}
+
+	/**
+	 * Describes a change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $record The change.
+	 * @return array See `wp_get_changes()`.
+	 */
+	private static function describe( WP_Post $record ): array {
+		$result = array(
+			'id'          => $record->post_name,
+			'title'       => $record->post_title,
+			'date'        => mysql_to_rfc3339( $record->post_date_gmt ) . 'Z',
+			'count'       => 0,
+			'items'       => array(),
+			'cannot_undo' => array(),
+			'is_undone'   => (bool) get_post_meta( $record->ID, self::UNDONE_KEY, true ),
+		);
+		self::for_each_site(
+			$record,
+			static function ( array $changes ) use ( &$result ): bool {
+				$ids = array_keys( $changes['posts'] );
 				_prime_post_caches( array_slice( $ids, 0, self::MAX_NAMES ), false, false );
-				$items = array_map( array( self::class, 'describe_post' ), array_slice( $ids, 0, self::MAX_NAMES ) );
-				return array(
-					'id'          => $record->post_name,
-					'title'       => $record->post_title,
-					'date'        => mysql_to_rfc3339( $record->post_date_gmt ) . 'Z',
-					'count'       => count( $ids ) + count( $changes['options'] ),
-					'items'       => array_merge( $items, array_map( array( self::class, 'describe_option' ), array_keys( $changes['options'] ) ) ),
-					'cannot_undo' => $changes['notes'],
-					'is_undone'   => (bool) get_post_meta( $record->ID, self::UNDONE_KEY, true ),
-				);
-			},
-			get_posts( '' === $id ? $args : $args + array( 'name' => strtolower( $id ) ) )
+				$result['count'] += count( $ids ) + count( $changes['options'] );
+				array_push( $result['items'], ...array_map( array( self::class, 'describe_post' ), array_slice( $ids, 0, self::MAX_NAMES ) ), ...array_map( array( self::class, 'describe_option' ), array_keys( $changes['options'] ) ) );
+				array_push( $result['cannot_undo'], ...$changes['notes'] );
+				return true;
+			}
 		);
+		return $result;
+	}
+
+	/**
+	 * Calls something for the part that each site has of a change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post  $record   The change, on the site where it started.
+	 * @param callable $callback Gets what `read()` returns, and the post of the change on the current site. Returns false
+	 *                           to stop.
+	 */
+	private static function for_each_site( WP_Post $record, callable $callback ): void {
+		$changes = self::read( $record );
+		if ( ! $callback( $changes, $record ) ) {
+			return;
+		}
+		foreach ( is_multisite() ? $changes['sites'] : array() as $site_id ) {
+			if ( ! get_site( $site_id ) ) {
+				continue;
+			}
+			switch_to_blog( $site_id );
+			try {
+				$part = self::find( $record->post_name );
+				if ( $part && self::is_own( $part ) && ! $callback( self::read( $part ), $part ) ) {
+					return;
+				}
+			} finally {
+				restore_current_blog();
+			}
+		}
 	}
 
 	/**
@@ -743,7 +986,7 @@ final class WP_Change_Log {
 			'id'    => $post_id,
 			// The rights can be others by now.
 			'title' => $post && current_user_can( 'read_post', $post_id ) ? $post->post_title : '',
-		);
+		) + self::get_site_of_item();
 	}
 
 	/**
@@ -759,7 +1002,18 @@ final class WP_Change_Log {
 			'type'  => 'option',
 			'id'    => $name,
 			'title' => get_registered_settings()[ $name ]['label'] ?? $name,
-		);
+		) + self::get_site_of_item();
+	}
+
+	/**
+	 * Returns the site of an item, if it is another one than the current request is about.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array The `site`, or an empty array.
+	 */
+	private static function get_site_of_item(): array {
+		return is_multisite() && ms_is_switched() ? array( 'site' => get_current_blog_id() ) : array();
 	}
 
 	/**
@@ -778,7 +1032,7 @@ final class WP_Change_Log {
 		$records = array();
 		foreach ( $ids as $id ) {
 			$record = preg_match( '/^[A-Za-z0-9_-]{1,64}$/D', $id ) ? self::find( strtolower( $id ) ) : null;
-			if ( ! $record || get_current_user_id() !== (int) $record->post_author ) {
+			if ( ! $record || ! self::is_own( $record ) ) {
 				return new WP_Error( 'change_not_found', __( 'You have no such change, or it is more than 30 days old. Nothing was undone.' ), array( 'status' => 404 ) );
 			}
 			if ( self::get_id() === $record->post_name ) {
@@ -810,15 +1064,20 @@ final class WP_Change_Log {
 			'cannot_undo' => array(),
 		);
 		foreach ( $records as $record ) {
-			// Before the work, so that a second call finds it when PHP stops.
-			self::set_undone( $record, true );
-			$changes               = self::read( $record );
-			$count                 = count( $result['items'] );
-			$result['cannot_undo'] = array_values( array_unique( array_merge( $result['cannot_undo'], $changes['notes'] ) ) );
-			$result['is_done']     = $result['is_done'] && self::undo_changes( $changes, $end, $result );
-			if ( $result['is_done'] && count( $result['items'] ) === $count && ( $changes['posts'] || $changes['options'] ) && $result['others'] ) {
-				self::set_undone( $record, false );
-			}
+			self::for_each_site(
+				$record,
+				static function ( array $changes, WP_Post $part ) use ( &$result, $end ): bool {
+					// Before the work, so that a second call finds it when PHP stops.
+					self::set_undone( $part, true );
+					$count                 = count( $result['items'] );
+					$result['cannot_undo'] = array_values( array_unique( array_merge( $result['cannot_undo'], $changes['notes'] ) ) );
+					$result['is_done']     = $result['is_done'] && self::undo_changes( $changes, $end, $result );
+					if ( $result['is_done'] && count( $result['items'] ) === $count && ( $changes['posts'] || $changes['options'] ) && $result['others'] ) {
+						self::set_undone( $part, false );
+					}
+					return $result['is_done'];
+				}
+			);
 		}
 
 		// The same thing can be in several of the changes. When one of them can not go back, it is not as before.
@@ -853,7 +1112,7 @@ final class WP_Change_Log {
 	 * @param array $item Item with a `type` and `id`.
 	 */
 	private static function get_item_key( array $item ): string {
-		return ( 'option' === $item['type'] ? 'option:' : 'post:' ) . $item['id'];
+		return ( $item['site'] ?? '' ) . ( 'option' === $item['type'] ? ':option:' : ':post:' ) . $item['id'];
 	}
 
 	/**
@@ -956,8 +1215,7 @@ final class WP_Change_Log {
 		}
 
 		foreach ( $rows['terms'] ?? array() as $taxonomy => $row ) {
-			$current = taxonomy_exists( $taxonomy ) ? wp_get_object_terms( $post_id, $taxonomy, array( 'fields' => 'tt_ids' ) ) : array();
-			$can     = self::can_restore( $row, self::sort( $current ), $row['before']['value'] );
+			$can = self::can_restore( $row, self::get_terms( $post_id, $taxonomy ), $row['before']['value'] );
 			if ( $can && taxonomy_exists( $taxonomy ) && current_user_can( get_taxonomy( $taxonomy )->cap->assign_terms ) ) {
 				$ids = array_map( static fn( $tt_id ) => get_term_by( 'term_taxonomy_id', $tt_id )->term_id ?? 0, $row['before']['value'] );
 				wp_set_object_terms( $post_id, array_filter( $ids ), $taxonomy );

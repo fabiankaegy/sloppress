@@ -47,6 +47,8 @@ function wp_get_change_id(): string {
 /**
  * Returns the changes that were made for the current user, the newest first.
  *
+ * An app only gets the ones that it made itself.
+ *
  * @since 7.3.0
  *
  * @param string $id Optional. Only the one with this ID.
@@ -57,7 +59,7 @@ function wp_get_change_id(): string {
  *     @type string   $title       What the person asked for, or who made the change.
  *     @type string   $date        When it started, in GMT and ISO 8601 format.
  *     @type int      $count       How many things it changed.
- *     @type array[]  $items       The things, each with `type`, `id`, and `title`.
+ *     @type array[]  $items       The things, each with `type`, `id`, and `title`, and `site` for another one of a network.
  *     @type string[] $cannot_undo Sentences about what can not go back.
  *     @type bool     $is_undone   Whether somebody took it back.
  * }

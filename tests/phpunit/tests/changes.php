@@ -19,6 +19,12 @@ class Tests_Changes extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 	}
 
+	public function tear_down(): void {
+		// The other tests are not at the end of a request.
+		( new ReflectionProperty( WP_Change_Log::class, 'is_request_over' ) )->setValue( null, false );
+		parent::tear_down();
+	}
+
 	private static function create( array $more = array() ): WP_Post {
 		return self::factory()->post->create_and_get(
 			$more + array(
@@ -242,6 +248,7 @@ class Tests_Changes extends WP_UnitTestCase {
 	 * Somebody who can not save a script must not bring one back.
 	 */
 	public function test_undoing_does_not_save_code_without_the_right() {
+		kses_remove_filters();
 		$post = self::create( array( 'post_content' => 'A<script>alert( 1 )</script>' ) );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 		kses_init_filters();
@@ -274,6 +281,145 @@ class Tests_Changes extends WP_UnitTestCase {
 		$this->assertCount( 2, $second['items'] );
 	}
 
+	/**
+	 * A callback can call `exit`, for example with `wp_die()`. Then PHP does not come back to end the change.
+	 */
+	public function test_shutdown_does_not_belong_to_the_change() {
+		$post = self::create();
+		wp_run_as_change(
+			'a',
+			static function () use ( $post ): void {
+				WP_Change_Log::leave();
+				self::update( $post->ID, array( 'post_content' => 'By a plugin on shutdown' ) );
+			}
+		);
+		$this->assertSame( '', wp_get_change_id() );
+		$this->assertSame( array(), wp_get_changes() );
+	}
+
+	/**
+	 * What was before has to be there first, because PHP can stop between two writes.
+	 */
+	public function test_what_was_before_is_noted_before_it_changes() {
+		$post     = self::create();
+		$category = self::factory()->category->create();
+		update_post_meta( $post->ID, '_wp_page_template', 'old' );
+		$get_rows = static function (): array {
+			$record = get_page_by_path( 'a', OBJECT, 'wp_change' );
+			return $record ? array_keys( get_post_meta( $record->ID ) ) : array();
+		};
+		$seen     = array();
+		$look     = static function ( $value = null ) use ( &$seen, $get_rows ) {
+			$seen[ current_action() ] = $seen[ current_action() ] ?? $get_rows();
+			return $value;
+		};
+		foreach ( array( 'pre_post_update', 'update_post_meta', 'add_term_relationship', 'delete_term_relationships', 'update_option' ) as $hook ) {
+			add_action( $hook, $look, PHP_INT_MAX );
+		}
+		wp_run_as_change(
+			'a',
+			static function () use ( $post, $category ): void {
+				self::update( $post->ID, array( 'post_content' => 'After' ) );
+				update_post_meta( $post->ID, '_wp_page_template', 'new' );
+				wp_set_post_categories( $post->ID, array( $category ) );
+				update_option( 'blogdescription', 'New' );
+			}
+		);
+
+		$this->assertContains( "_was:post:{$post->ID}:post_content", $seen['pre_post_update'] );
+		$this->assertContains( "_was:meta:{$post->ID}:_wp_page_template", $seen['update_post_meta'] );
+		$this->assertContains( "_was:terms:{$post->ID}:category", $seen['add_term_relationship'] );
+		$this->assertContains( '_was:option:blogdescription', $seen['update_option'] );
+	}
+
+	public function test_an_app_only_has_its_own_changes() {
+		$post   = self::create();
+		$change = '';
+		wp_run_as_ability_caller(
+			array(
+				'type' => 'app',
+				'id'   => 'one',
+				'name' => 'App One',
+			),
+			static function () use ( $post, &$change ): void {
+				self::update( $post->ID, array( 'post_content' => 'After' ) );
+				$change = wp_get_change_id();
+			}
+		);
+		$this->assertNotSame( '', $change );
+
+		$other = wp_run_as_ability_caller(
+			array(
+				'type' => 'app',
+				'id'   => 'two',
+			),
+			static fn(): array => array( wp_get_changes(), wp_undo_change( $change )->get_error_code() )
+		);
+		$this->assertSame( array( array(), 'change_not_found' ), $other );
+
+		// The person has all of them.
+		$this->assertSame( array( 'App One' ), array_column( wp_get_changes(), 'title' ) );
+		$this->assertSame( array( $post->ID ), array_column( wp_undo_change( $change )['items'], 'id' ) );
+	}
+
+	/**
+	 * What was before can be private, so nobody inherits it.
+	 */
+	public function test_changes_go_away_with_the_user() {
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		$owner = get_current_user_id();
+		$other = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$post  = self::create();
+		wp_run_as_change( 'a', static fn() => self::update( $post->ID, array( 'post_content' => 'After' ) ) );
+
+		$email = wp_get_current_user()->user_email;
+		$data  = apply_filters( 'wp_privacy_personal_data_exporters', array() )['wordpress-changes']['callback']( $email, 1 );
+		$this->assertStringContainsString( 'Title', $data['data'][0]['data'][2]['value'] );
+
+		wp_delete_user( $owner, $other );
+		$this->assertNull( get_page_by_path( 'a', OBJECT, 'wp_change' ) );
+	}
+
+	public function test_the_eraser_deletes_the_changes() {
+		$post = self::create();
+		wp_run_as_change( 'a', static fn() => self::update( $post->ID, array( 'post_content' => 'After' ) ) );
+		$result = apply_filters( 'wp_privacy_personal_data_erasers', array() )['wordpress-changes']['callback']( wp_get_current_user()->user_email, 1 );
+		$this->assertSame( 1, $result['items_removed'] );
+		$this->assertSame( array(), wp_get_changes() );
+	}
+
+	/**
+	 * @group ms-required
+	 */
+	public function test_goes_back_on_all_sites_of_a_network() {
+		grant_super_admin( get_current_user_id() );
+		$site = self::factory()->blog->create();
+		$here = self::create();
+		switch_to_blog( $site );
+		$there = self::create();
+		restore_current_blog();
+
+		wp_run_as_change(
+			'a',
+			static function () use ( $site, $here, $there ): void {
+				self::update( $here->ID, array( 'post_content' => 'After' ) );
+				switch_to_blog( $site );
+				self::update( $there->ID, array( 'post_content' => 'After' ) );
+				restore_current_blog();
+			}
+		);
+		$this->assertSame( 2, wp_get_changes( 'a' )[0]['count'] );
+		$this->assertSame( array( $site ), array_column( wp_get_changes( 'a' )[0]['items'], 'site' ) );
+
+		$undo = wp_undo_change( 'a' );
+		$this->assertCount( 2, $undo['items'] );
+		$this->assertSame( 'Before', get_post( $here->ID )->post_content );
+		switch_to_blog( $site );
+		$content = get_post( $there->ID )->post_content;
+		restore_current_blog();
+		$this->assertSame( 'Before', $content );
+	}
+
 	public function test_old_changes_are_deleted() {
 		$post = self::create();
 		wp_run_as_change( 'a', static fn() => self::update( $post->ID, array( 'post_content' => 'After' ) ) );
@@ -292,5 +438,21 @@ class Tests_Changes extends WP_UnitTestCase {
 		);
 		do_action( 'wp_scheduled_delete' );
 		$this->assertSame( array(), wp_get_changes() );
+	}
+}
+
+// Until WordPress knows who acts, the tests have the smallest version of it.
+if ( ! function_exists( 'wp_get_ability_callers' ) ) {
+	function wp_get_ability_callers(): array {
+		return $GLOBALS['wp_ability_callers'] ?? array();
+	}
+
+	function wp_run_as_ability_caller( array $caller, callable $callback ) {
+		$GLOBALS['wp_ability_callers'] = array( $caller );
+		try {
+			return $callback();
+		} finally {
+			unset( $GLOBALS['wp_ability_callers'] );
+		}
 	}
 }

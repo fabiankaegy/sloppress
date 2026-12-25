@@ -645,8 +645,10 @@ An agent that changes one heading should not have to read and send the whole pag
 - **It is undoable itself,** has an ID of its own, and can be called again when there was no time for all of it. Nothing happens twice.
 - **What can not go back** is noted as a sentence: emails, users, comments, terms, plugins, and what was deleted for good. New files stay in the media library. The old value of a secret is not kept.
 - **It does not need revisions.** When a revision has the old content and none is ever deleted, the log only has its ID. Otherwise it has the content.
-- **Written before the change:** when PHP stops in between, the field is still what it was, and undoing does nothing.
-- Changes are kept for 30 days, and only their owner has them. The abilities are `core/changes-query` and `core/change-undo`.
+- **Written before the change:** when PHP stops in between, the field is still what it was, and undoing does nothing. When a callback ends with `exit`, `shutdown` ends the change, so what plugins save there does not belong to it.
+- **Private:** Only the person that something was done for has the change, and an app only has its own ones. The ID gives no right. It is in the tools for personal data, and is deleted with the user, and after 30 days.
+- **In a network,** each site has its part, and undoing goes to all of them.
+- The abilities are `core/changes-query` and `core/change-undo`.
 
 **Files:** `src/wp-includes/changes.php`, `class-wp-change-log.php` and `abilities/class-wp-abilities-changes.php` next to it. Each change is a private post of the type `wp_change`, with one row in its meta for each field.
 
