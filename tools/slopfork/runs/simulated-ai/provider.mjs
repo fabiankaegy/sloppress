@@ -13,6 +13,9 @@
  * style they want, changes one after another, and says what it did. When the request has the word "publish", it
  * publishes the newest draft, which needs a yes, and then tries to delete it for good, which needs another one.
  *
+ * `POST /v1/decisions` picks one of the given answers, with probabilities, and writes no text. It looks for words of a
+ * comment, so it is no AI at all. A chat request with a `response_format` gets the same decision as text.
+ *
  * `simulated` in the request says how: `seconds` for the whole answer, `thinking` for the seconds before the first word,
  * and `cut` for the number of the word at which the connection breaks once.
  */
@@ -50,7 +53,7 @@ function getChunks( { messages = [], model = 'simulated', simulated = {}, tools 
 	}
 	const { seconds = 20, thinking = 4 } = simulated;
 	const content = messages.findLast?.( ( { role } ) => role === 'user' )?.content ?? '';
-	const question = ( Array.isArray( content ) ? content.map( ( { text } ) => text ?? '' ).join( ' ' ) : content ) || 'Untitled';
+	const question = getText( content ) || 'Untitled';
 	const id = 'sim-' + Math.random().toString( 36 ).slice( 2, 12 );
 	const chunk = ( delta, more = {} ) => ( { id, object: 'chat.completion.chunk', model, choices: [ { index: 0, delta, finish_reason: null } ], ...more } );
 	const words = Math.max( 20, Math.round( ( seconds - thinking ) * 8 ) );
@@ -120,6 +123,24 @@ function getAgentChunks( { messages, model } ) {
 	return { id, model, chunks, usage };
 }
 
+const getText = ( content ) => ( Array.isArray( content ) ? content.map( ( { text } ) => text ?? '' ).join( ' ' ) : content );
+
+const SIGNS = {
+	spam: [ /https?:|www\./i, /buy|cheap|casino|offer|discount/i, /click|visit/i ],
+	approve: [ /thank|great|lovely|helpful|agree|enjoyed/i, /recipe|library|article|post|story/i ],
+};
+
+/** Decides about a comment. Without a sign, it is unsure, and does not make something up. */
+function decide( state, names ) {
+	const { comment } = typeof state === 'string' && state.startsWith( '{' ) ? JSON.parse( state ) : state;
+	const text = comment ?? JSON.stringify( state );
+	const points = names.map( ( name ) => ( name === 'unsure' ? 1 : 2 * ( SIGNS[ name ] ?? [] ).filter( ( sign ) => sign.test( text ) ).length ) );
+	const weights = points.map( ( point ) => Math.exp( 1.5 * point ) );
+	const sum = weights.reduce( ( a, b ) => a + b, 0 );
+	const probabilities = Object.fromEntries( names.map( ( name, index ) => [ name, weights[ index ] / sum ] ) );
+	return { choice: names[ points.indexOf( Math.max( ...points ) ) ], probabilities };
+}
+
 const isOver = ( job ) => job.isCanceled || job.sent.length === job.chunks.length;
 async function work( job ) {
 	for ( const [ pause, chunk ] of job.chunks ) {
@@ -180,6 +201,15 @@ http.createServer( async ( request, response ) => {
 			return answer( 200, { canceled: !! job.isCanceled, words: job.sent.length } );
 		}
 		return follow( job, Number( url.searchParams.get( 'after' ) ?? 0 ), response );
+	}
+	if ( request.method === 'POST' && url.pathname === '/v1/decisions' ) {
+		const answers = Object.fromEntries( Object.entries( data.questions ).map( ( [ name, { options } ] ) => [ name, decide( data.state, options.map( ( { value } ) => value ) ) ] ) );
+		return answer( 200, { id: 'dec-' + Math.random().toString( 36 ).slice( 2 ), answers, usage: { input_tokens: Math.ceil( body.length / 4 ) } } );
+	}
+	if ( request.method === 'POST' && url.pathname === '/v1/chat/completions' && data.response_format ) {
+		const names = JSON.stringify( data.response_format ).match( /"enum":\[(.*?)\]/ )[ 1 ].split( ',' ).map( ( name ) => JSON.parse( name ) );
+		const content = JSON.stringify( { answer: decide( getText( data.messages.findLast( ( { role } ) => role === 'user' ).content ), names ).choice } );
+		return answer( 200, { id: 'sim-decision', model: data.model, choices: [ { index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' } ], usage: { prompt_tokens: Math.ceil( body.length / 4 ), completion_tokens: 6, total_tokens: Math.ceil( body.length / 4 ) + 6 } } );
 	}
 	if ( request.method === 'POST' && url.pathname === '/v1/chat/completions' ) {
 		const { id: name, model, chunks, usage } = getChunks( data );
