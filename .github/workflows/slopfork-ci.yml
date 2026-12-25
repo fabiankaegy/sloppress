@@ -164,12 +164,12 @@ jobs:
         include:
           # Several parts at the same time, each with its own WordPress.
           - { name: PHP, copies: 4, run: node tools/slopfork/phpunit-shard.js $COPY/4 && npm run test:php }
-          - { name: e2e 1/6, copies: 3, run: npm run test:e2e -- --shard=$COPY/18 --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 2/6, copies: 3, run: npm run test:e2e -- --shard=$(( COPY + 3 ))/18 --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 3/6, copies: 3, run: npm run test:e2e -- --shard=$(( COPY + 6 ))/18 --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 4/6, copies: 3, run: npm run test:e2e -- --shard=$(( COPY + 9 ))/18 --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 5/6, copies: 3, run: npm run test:e2e -- --shard=$(( COPY + 12 ))/18 --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 6/6, copies: 3, run: npm run test:e2e -- --shard=$(( COPY + 15 ))/18 --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 1/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js $COPY/18 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 2/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js $(( COPY + 3 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 3/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js $(( COPY + 6 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 4/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js $(( COPY + 9 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 5/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js $(( COPY + 12 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 6/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js $(( COPY + 15 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
           # WebKit needs 200 MB of packages, which took more than 10 minutes on some days. So only one job has it.
           # Some screens only exist in a network, so the site is then installed again as one. The theme of the tests has
           # to be allowed there.
@@ -223,10 +223,14 @@ jobs:
           key: ${{ env.PACKAGES }}
 
   storybook:
-    name: Storybook
+    name: Storybook ${{ matrix.part }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests, demo]
     env:
       # Playwright looks for its browser here, too.
       XDG_CACHE_HOME: ${{ github.workspace }}/.cache
@@ -245,13 +249,11 @@ jobs:
       - run: npm exec --no -- playwright install --with-deps chromium
         working-directory: gutenberg/storybook
       # Some tests copy a project to `/tmp`, so PHP needs that, too.
-      - run: |
-          npm run test:storybook
-          ( cd tools/slopfork/components-demo && node ../storybook/cli.js test )
+      - run: ${{ matrix.part == 'tests' && 'npm run test:storybook' || 'cd tools/slopfork/components-demo && node ../storybook/cli.js test' }}
         env:
           PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --volume /tmp:/tmp --env PHP_CLI_SERVER_WORKERS --env WP_STORYBOOK --entrypoint php wordpressdevelop/php:8.4-fpm
       # Not about Storybook, but it needs the same: the packages of the build, and the dependencies of Gutenberg.
-      - if: ${{ ! cancelled() }}
+      - if: ${{ ! cancelled() && matrix.part == 'demo' }}
         run: npm run lint:published-deps
         working-directory: gutenberg
 
