@@ -431,6 +431,45 @@ class Tests_Uses extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A language pack has words such as "and", also when it does not have the sentence.
+	 *
+	 * @covers ::_wp_fill_sentence
+	 */
+	public function test_a_sentence_is_in_one_language() {
+		$this->create_template( 'wp_template', 'single', '' );
+		$pattern = $this->create( '', array( 'post_type' => 'wp_block' ) );
+		$block   = "<!-- wp:block {\"ref\":$pattern} /-->";
+		$this->create( $block );
+		$this->create( $block, array( 'post_type' => 'wp_navigation' ) );
+		$pack      = array(
+			'%1$s and %2$s'   => '%1$s und %2$s',
+			'Navigation Menu' => 'Navigationsmenü',
+			'All posts'       => 'Alle Beiträge',
+		);
+		$translate = static function ( $translation, $text ) use ( &$pack ) {
+			return $pack[ $text ] ?? $translation;
+		};
+		add_filter( 'determine_locale', static fn() => 'de_DE' );
+		add_filter( 'gettext', $translate, 10, 2 );
+		add_filter( 'gettext_with_context', $translate, 10, 2 );
+
+		$uses = wp_get_uses( 'wp_block', $pattern );
+		// The database decides on the order.
+		$this->assertContains( $uses['where'], array( '1 post and 1 Navigation Menu', '1 Navigation Menu and 1 post' ) );
+		$this->assertStringContainsString( '1 Navigation Menu', $uses['message'] );
+		$uses = wp_get_uses( 'wp_template', 'twentytwentyfive//single' );
+		$this->assertSame( 'Used by: All posts.', $uses['message'] );
+		$this->assertSame( 'Alle Beiträge', $uses['rule'], 'It is also shown without a sentence.' );
+
+		$pack += array(
+			'It disappears from %s.' => 'Es verschwindet aus %s.',
+			'Used by: %s.'           => 'Verwendet von: %s.',
+		);
+		$this->assertContains( wp_get_uses( 'wp_block', $pattern )['where'], array( '1 post und 1 Navigationsmenü', '1 Navigationsmenü und 1 post' ) );
+		$this->assertSame( 'Verwendet von: Alle Beiträge.', wp_get_uses( 'wp_template', 'twentytwentyfive//single' )['message'] );
+	}
+
+	/**
 	 * @dataProvider data_rules
 	 */
 	public function test_templates_that_nobody_has_to_choose( $slug, $rule ) {

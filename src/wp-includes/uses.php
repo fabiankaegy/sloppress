@@ -111,8 +111,18 @@ function wp_get_uses( string $type, $id, array $args = array() ) {
 
 	return array(
 		'state'    => $state,
-		'message'  => _wp_get_uses_message( $state, $counted, $complete ),
-		'where'    => wp_sprintf( '%l', array_map( '_wp_get_use_count_label', array_keys( $counted['counts'] ), $counted['counts'] ) ),
+		'message'  => 'used' === $state ? _wp_fill_sentence(
+			/* translators: %s: List of places, such as "3 pages, 1 template". */
+			__( 'Used by: %s.' ),
+			'Used by: %s.',
+			static fn() => _wp_get_uses_message( $state, 'wp_template' === $type ? array( 'rule' => _wp_get_template_rule( (string) $id ) ) + $counted : $counted, $complete )
+		) : _wp_get_uses_message( $state, $counted, $complete ),
+		'where'    => _wp_fill_sentence(
+			/* translators: %s: List of places, such as "3 pages, 7 posts, and 1 template part". */
+			__( 'It disappears from %s.' ),
+			'It disappears from %s.',
+			static fn() => wp_sprintf( '%l', array_map( '_wp_get_use_count_label', array_keys( $counted['counts'] ), $counted['counts'] ) )
+		),
 		'total'    => $total,
 		'counts'   => $counted['counts'],
 		'rule'     => $counted['rule'],
@@ -735,6 +745,38 @@ function _wp_current_user_can_get_uses( string $type, $id ): bool {
 }
 
 /**
+ * Returns what goes into a sentence, in the language of the sentence.
+ *
+ * WordPress has translations for a part of it, such as "and" and "All posts". Without one for the sentence, it would be
+ * in two languages.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string   $translation The translation of the sentence.
+ * @param string   $sentence    The sentence in English. It is the same when there is no translation.
+ * @param callable $get         Returns the text.
+ * @return string The text.
+ */
+function _wp_fill_sentence( string $translation, string $sentence, callable $get ): string {
+	if ( $translation !== $sentence || 'en_US' === determine_locale() ) {
+		return $get();
+	}
+	$get_text   = static fn( $translation, $text ) => $text;
+	$get_number = static fn( $translation, $single, $plural, $number ) => 1 === (int) $number ? $single : $plural;
+	add_filter( 'gettext_default', $get_text, PHP_INT_MAX, 2 );
+	add_filter( 'gettext_with_context_default', $get_text, PHP_INT_MAX, 2 );
+	add_filter( 'ngettext_default', $get_number, PHP_INT_MAX, 4 );
+	try {
+		return $get();
+	} finally {
+		remove_filter( 'gettext_default', $get_text, PHP_INT_MAX );
+		remove_filter( 'gettext_with_context_default', $get_text, PHP_INT_MAX );
+		remove_filter( 'ngettext_default', $get_number, PHP_INT_MAX );
+	}
+}
+
+/**
  * Describes where something is used in a sentence.
  *
  * @since 7.3.0
@@ -759,8 +801,10 @@ function _wp_get_uses_message( string $state, array $counted, bool $complete ): 
 	foreach ( $counted['counts'] as $type => $count ) {
 		$parts[] = _wp_get_use_count_label( $type, $count );
 	}
+	/* translators: Used between list items, there is a space after the comma. */
+	$list = implode( __( ', ' ), $parts );
 	/* translators: %s: List of places, such as "3 pages, 1 template". */
-	$message = sprintf( __( 'Used by: %s.' ), implode( wp_get_list_item_separator(), $parts ) );
+	$message = sprintf( __( 'Used by: %s.' ), $list );
 
 	return $complete ? $message : $message . ' ' . __( 'Not all content is counted yet.' );
 }
@@ -798,8 +842,13 @@ function _wp_get_use_count_label( string $type, int $count ): string {
 		return sprintf( translate_nooped_plural( $labels[ $type ], $count ), number_format_i18n( $count ) );
 	}
 
-	$post_type = get_post_type_object( $type );
-	$name      = $post_type ? ( 1 === $count ? $post_type->labels->singular_name : $post_type->labels->name ) : $type;
+	if ( 'wp_navigation' === $type ) {
+		// The labels of the post type are only in one language.
+		$name = 1 === $count ? _x( 'Navigation Menu', 'post type singular name' ) : _x( 'Navigation Menus', 'post type general name' );
+	} else {
+		$post_type = get_post_type_object( $type );
+		$name      = $post_type ? ( 1 === $count ? $post_type->labels->singular_name : $post_type->labels->name ) : $type;
+	}
 
 	/* translators: 1: Number, 2: Name of a post type, such as "Pages". */
 	return sprintf( _x( '%1$s %2$s', 'number of posts' ), number_format_i18n( $count ), $name );
