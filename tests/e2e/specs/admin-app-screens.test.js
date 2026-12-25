@@ -659,6 +659,71 @@ test.describe( 'Screens in the admin app', () => {
 		expect( await page.evaluate( () => window.e2eRuns ) ).toBe( 1 );
 	} );
 
+	test( 'keeps only the last screens in memory, and goes back to all of them', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		// It tells the screens apart.
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_memory',
+			`add_action( 'admin_notices', function () {
+				echo '<div class="notice"><p>Screen ' . esc_html( $_GET['e2e'] ?? '0' ) . '</p></div>';
+			} );`
+		);
+		await admin.visitAdminPage( 'users.php', 'e2e=0' );
+		await waitForApp( page );
+		const expectSamePage = await markPage( page );
+		const requested = [];
+		page.on( 'request', ( request ) => {
+			if ( request.headers()[ 'x-wp-admin-app' ] ) {
+				requested.push( request.url() );
+			}
+		} );
+		const expectScreen = ( index ) =>
+			expect(
+				page.locator( '#wp-admin-app-notices' ).getByText( /^Screen/ )
+			).toHaveText( `Screen ${ index }` );
+		const client = await page.context().newCDPSession( page );
+		const countDocuments = async () => {
+			await client.send( 'HeapProfiler.collectGarbage' );
+			return ( await client.send( 'Memory.getDOMCounters' ) ).documents;
+		};
+
+		const count = 30;
+		const documents = [];
+		for ( let index = 1; index <= count; index++ ) {
+			await page.evaluate( ( number ) => {
+				const link = document.createElement( 'a' );
+				link.href = `${
+					number % 2 ? 'edit-comments' : 'users'
+				}.php?e2e=${ number }`;
+				document.body.append( link );
+				link.click();
+				link.remove();
+			}, index );
+			await expectScreen( index );
+			if ( index % 15 === 0 ) {
+				documents.push( await countDocuments() );
+			}
+		}
+		// It does not grow with the number of screens.
+		expect( documents[ 1 ] - documents[ 0 ] ).toBeLessThan( 5 );
+
+		requested.length = 0;
+		for ( let index = count - 1; index >= count - 5; index-- ) {
+			await page.goBack();
+			await expectScreen( index );
+		}
+		expect( requested ).toEqual( [] );
+		await page.evaluate( ( steps ) => window.history.go( -steps ), count - 6 );
+		await expectScreen( 1 );
+		expect( requested ).toHaveLength( 1 );
+		await expectSamePage();
+	} );
+
 	test( 'opens the help and the screen options of the current screen', async ( {
 		admin,
 		page,

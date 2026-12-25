@@ -296,6 +296,8 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 
 	// They stay as they are for when the user comes back.
 	previous.notices = Array.from( noticesElement?.childNodes ?? [] );
+	// Otherwise, they keep the whole screen that they were on in memory.
+	noticesElement?.replaceChildren();
 	rememberNotices();
 	noticesElement?.replaceChildren( ...screen.notices );
 	document.getElementById( END_ID )?.replaceChildren();

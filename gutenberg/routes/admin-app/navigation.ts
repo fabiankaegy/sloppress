@@ -88,7 +88,10 @@ const requests = new Map<
 	{ time: number; response: Promise< Version | undefined > }
 >();
 
-/** The screens that were open, by their path. */
+/** How many screens stay in memory. The app asks the server again for the ones before. */
+const MAX_VISITED = 10;
+
+/** The screens that were open last, by their path. The current one is at the end. */
 const visited = new Map< string, VisitedScreen >();
 
 /** The path of the screen that the page is on, and its document. */
@@ -119,6 +122,28 @@ let onShown: ( () => void ) | undefined;
 function startNavigation() {
 	onShown?.();
 	return ++lastNavigation;
+}
+
+/**
+ * Keeps a screen in memory, and forgets the ones that nobody opened for the longest time.
+ *
+ * @param path   The path. A screen can have several, when it changed its address.
+ * @param screen The screen.
+ */
+function keepScreen( path: string, screen: VisitedScreen ) {
+	visited.delete( path );
+	visited.set( path, screen );
+	const last = new Set(
+		[ ...new Set( [ ...visited.values() ].reverse() ) ].slice(
+			0,
+			MAX_VISITED
+		)
+	);
+	for ( const [ key, value ] of visited ) {
+		if ( ! last.has( value ) ) {
+			visited.delete( key );
+		}
+	}
 }
 
 const getPath = ( url: string ) => {
@@ -163,7 +188,7 @@ export function replaceAddress( url: string ) {
 	window.history.replaceState( window.history.state, '', url );
 	currentPath = getPath( url );
 	if ( currentScreen ) {
-		visited.set( currentPath, currentScreen );
+		keepScreen( currentPath, currentScreen );
 	}
 }
 
@@ -179,7 +204,7 @@ const getFile = ( path: string ) =>
  */
 function visit( path: string, screen: ScreenDocument, time: number ) {
 	const visitedScreen = { ...screen, file: getFile( path ), time };
-	visited.set( path, visitedScreen );
+	keepScreen( path, visitedScreen );
 	nonce = screen.data.nonce;
 	rememberScripts( visitedScreen );
 	return visitedScreen;
@@ -292,6 +317,11 @@ function request(
 		} )
 		.catch( () => undefined );
 	if ( ! isComplete ) {
+		for ( const [ key, old ] of requests ) {
+			if ( Date.now() - old.time >= FRESH_TIME ) {
+				requests.delete( key );
+			}
+		}
 		requests.set( path, { time, response } );
 	}
 	return response;
@@ -974,6 +1004,7 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 	if ( ! screen || ! previous || screen === previous ) {
 		return;
 	}
+	keepScreen( path, screen );
 	const isUpdate =
 		screen === update || ( screen.kind === 'list' && isSameScreen( path ) );
 	const isCompletion = screen === completion;
