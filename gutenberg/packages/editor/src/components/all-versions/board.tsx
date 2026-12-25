@@ -17,7 +17,7 @@ import { Text } from '@wordpress/ui';
 import { store as editorStore } from '../../store';
 import type { ViewportSettings } from '../../utils/types';
 import { unlock } from '../../lock-unlock';
-import Bar from './bar';
+import Bar, { type FoundProblem } from './bar';
 import { watchDocument, type CopiedDocument } from './copy-document';
 import Frame from './frame';
 import {
@@ -188,6 +188,8 @@ const getShownChoices = (
  * @param props.isReady    Whether the canvas is in its place, so that it can get the focus.
  * @param props.setIsReady Changes that.
  * @param props.setContext Sets the block context of the canvas.
+ * @param props.zoom       How much larger than usual the versions are.
+ * @param props.setZoom    Changes that.
  */
 export default function Board( {
 	canvas,
@@ -195,12 +197,16 @@ export default function Board( {
 	isReady,
 	setIsReady,
 	setContext,
+	zoom,
+	setZoom,
 }: {
 	canvas: HTMLElement | null;
 	barElement: HTMLElement | null;
 	isReady: boolean;
 	setIsReady: ( isReady: boolean ) => void;
 	setContext: ( context: object ) => void;
+	zoom: number;
+	setZoom: ( zoom: number ) => void;
 } ) {
 	const source = useCanvasDocument( canvas );
 	const {
@@ -381,7 +387,6 @@ export default function Board( {
 	}, [] );
 
 	// All versions have the same scale, so that people can compare them.
-	const [ zoom, setZoom ] = useState( 1 );
 	const widest = Math.max( ...sizes.map( ( { width } ) => width ) );
 	const fit = componentWidth
 		? Math.min( 1, ( boardWidth - 2 * PADDING ) / componentWidth )
@@ -431,7 +436,11 @@ export default function Board( {
 		showChoice,
 	] );
 
-	const [ canvasBox, setCanvasBox ] = useState( { left: 0, height: 0 } );
+	const [ canvasBox, setCanvasBox ] = useState( {
+		left: 0,
+		width: 0,
+		height: 0,
+	} );
 	const canvasDocument = source?.target;
 	useLayoutEffect( () => {
 		if ( ! canvasDocument ) {
@@ -449,18 +458,23 @@ export default function Board( {
 			return;
 		}
 		const observer = new window.ResizeObserver( () => {
-			const { left, height } = root.getBoundingClientRect();
-			setCanvasBox( { left, height: Math.ceil( height ) } );
+			const { left, width, height } = root.getBoundingClientRect();
+			setCanvasBox( { left, width, height: Math.ceil( height ) } );
 		} );
 		observer.observe( root );
 		return () => observer.disconnect();
 	}, [ canvasDocument ] );
 	useLayoutEffect( () => {
-		canvas?.style.setProperty( '--screen', `${ active.width * scale }px` );
-		canvas?.style.setProperty( '--left', `${ -canvasBox.left * scale }px` );
-		canvas?.style.setProperty(
-			'--height',
-			`${ canvasBox.height * scale }px`
+		const { left, width, height } = canvasBox;
+		Object.entries( {
+			'--screen': active.width * scale,
+			'--height': height * scale,
+			'--left': -left * scale,
+			// Before the browser scales it.
+			'--clip-left': left,
+			'--clip-right': active.width - left - width,
+		} ).forEach( ( [ name, value ] ) =>
+			canvas?.style.setProperty( name, `${ value }px` )
 		);
 	}, [ canvas, active.width, scale, canvasBox ] );
 
@@ -590,29 +604,21 @@ export default function Board( {
 				: [ ...previous, choices ]
 		);
 
-	// Goes from one problem to the next, through all versions.
-	const problemRef = useRef( -1 );
-	// The same one is often in every version, and there is only one thing to fix then.
-	const allProblems = versions
-		.flatMap( ( version ) =>
-			( problems[ version.key ] ?? [] ).map( ( { clientId, type } ) => ( {
-				version,
+	// The same problem is often in several versions, and there is only one thing to fix then.
+	const foundProblems = new Map< string, FoundProblem >();
+	for ( const version of versions ) {
+		for ( const problem of problems[ version.key ] ?? [] ) {
+			const { clientId, type, message } = problem;
+			const id = `${ clientId } ${ type }`;
+			const known = foundProblems.get( id );
+			foundProblems.set( id, {
+				id,
 				clientId,
-				type,
-			} ) )
-		)
-		.filter(
-			( { clientId, type }, index, all ) =>
-				all.findIndex(
-					( other ) =>
-						other.clientId === clientId && other.type === type
-				) === index
-		);
-	const showNextProblem = () => {
-		problemRef.current = ( problemRef.current + 1 ) % allProblems.length;
-		const { version, clientId } = allProblems[ problemRef.current ];
-		open( version, { clientId } );
-	};
+				message: known?.message ?? message,
+				versions: [ ...( known?.versions ?? [] ), version ],
+			} );
+		}
+	}
 
 	const isLocal = !! (
 		( active.state && active.state.clientId === selectedId ) ||
@@ -640,8 +646,15 @@ export default function Board( {
 									}
 								: undefined
 						}
-						problemCount={ allProblems.length }
-						onShowNextProblem={ showNextProblem }
+						problems={ [ ...foundProblems.values() ] }
+						onShowProblem={ ( { clientId, versions: broken } ) =>
+							open(
+								// A change there is for all versions.
+								broken.find( ( { key } ) => key === DESKTOP ) ??
+									broken[ 0 ],
+								{ clientId }
+							)
+						}
 						scale={ scale }
 						zoom={ zoom }
 						onZoom={ setZoom }

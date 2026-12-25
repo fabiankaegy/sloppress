@@ -17,14 +17,22 @@ import type { PostContent, Version, VersionGroup } from './get-versions';
 
 const ZOOM_STEPS = [ 0.5, 0.75, 1, 1.5, 2 ];
 
+/** Something that is broken, and where. */
+export interface FoundProblem {
+	id: string;
+	clientId: string;
+	message: string;
+	versions: Version[];
+}
+
 interface BarProps {
 	active: Version;
 	/** Whether a change of the look only counts for this version. */
 	isLocal: boolean;
 	/** Chooses that, where people can. */
 	onChangeLocal?: ( isLocal: boolean ) => void;
-	problemCount: number;
-	onShowNextProblem: () => void;
+	problems: FoundProblem[];
+	onShowProblem: ( problem: FoundProblem ) => void;
 	/** The size that the versions have right now. 1 is their real size. */
 	scale: number;
 	zoom: number;
@@ -100,8 +108,8 @@ export default function Bar( {
 	active,
 	isLocal,
 	onChangeLocal,
-	problemCount,
-	onShowNextProblem,
+	problems,
+	onShowProblem,
 	scale,
 	zoom,
 	onZoom,
@@ -169,22 +177,44 @@ export default function Bar( {
 						onCombine={ onCombine }
 					/>
 				) }
-				{ problemCount > 0 && (
-					<WCButton
-						size="compact"
-						icon={ caution }
-						onClick={ onShowNextProblem }
-					>
-						{ sprintf(
-							/* translators: %d: The number of problems. */
-							_n(
-								'%d thing to check',
-								'%d things to check',
-								problemCount
-							),
-							problemCount
-						) }
-					</WCButton>
+				{ problems.length > 0 && (
+					<Menu.Root modal={ false }>
+						<Menu.Trigger
+							render={
+								<WCButton size="compact" icon={ caution }>
+									{ sprintf(
+										/* translators: %d: The number of problems. */
+										_n(
+											'%d thing to check',
+											'%d things to check',
+											problems.length
+										),
+										problems.length
+									) }
+								</WCButton>
+							}
+						/>
+						<Menu.Popup
+							className="editor-all-versions__problems"
+							positioner={ <Menu.Positioner align="end" /> }
+						>
+							{ problems.map( ( problem ) => (
+								<Menu.Item
+									key={ problem.id }
+									onClick={ () => onShowProblem( problem ) }
+								>
+									<Menu.ItemLabel>
+										{ problem.message }
+									</Menu.ItemLabel>
+									<Menu.ItemDescription>
+										{ problem.versions
+											.map( ( { label } ) => label )
+											.join( ', ' ) }
+									</Menu.ItemDescription>
+								</Menu.Item>
+							) ) }
+						</Menu.Popup>
+					</Menu.Root>
 				) }
 				<WCButton
 					size="compact"

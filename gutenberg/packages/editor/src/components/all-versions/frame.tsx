@@ -212,14 +212,17 @@ export default function Frame( {
 						} }
 					/>
 				</div>
-				<Pins
-					target={ frameDocument }
-					problems={ problems }
-					scale={ scale }
-					left={ box?.left ?? 0 }
-					height={ box?.height }
-					onSelect={ ( clientId ) => open( { clientId } ) }
-				/>
+				{ /* The canvas has marks of its own. */ }
+				{ ! isActive && (
+					<Pins
+						target={ frameDocument }
+						problems={ problems }
+						scale={ scale }
+						left={ box?.left ?? 0 }
+						height={ box?.height }
+						onSelect={ ( clientId ) => open( { clientId } ) }
+					/>
+				) }
 			</div>
 		</li>
 	);

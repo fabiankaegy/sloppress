@@ -19,9 +19,14 @@
 	position: relative;
 	flex: 1 1 0;
 	min-height: 0;
-	overflow: auto;
+	// All versions fit, and only the empty part of a screen can be outside.
+	overflow: hidden auto;
 	background-color: var(--wpds-color-background-surface-neutral);
 	color: var(--wpds-color-foreground-content-neutral);
+}
+
+.editor-all-versions.is-zoomed > .editor-all-versions__scroller {
+	overflow-x: auto;
 }
 
 .editor-all-versions__board {
@@ -146,6 +151,10 @@
 	font-variant-numeric: tabular-nums;
 }
 
+.editor-all-versions__problems {
+	max-width: 400px;
+}
+
 .editor-all-versions__pin.components-button.has-icon {
 	position: absolute;
 	z-index: 1;
@@ -153,8 +162,12 @@
 	border-radius: 50%;
 	background: var(--wpds-color-background-surface-warning);
 	color: var(--wpds-color-foreground-content-warning);
-	// On the corner of the block, so that it covers no text.
-	transform: translate(-50%, -50%);
+	// Next to the block, so that it covers no text.
+	transform: translate($grid-unit-05, 0);
+
+	.is-part > & {
+		margin: $grid-unit-30 0 0 $grid-unit-30;
+	}
 }
 
 // It has to have a size, because its content depends on it.
@@ -168,14 +181,16 @@
 	pointer-events: none;
 }
 
-// The editor is on top of the copy that someone chose.
+// The editor is on top of the copy that someone chose. The directions are those of the screen.
+/*rtl:begin:ignore*/
 .is-active > .editor-all-versions__scroller > .editor-all-versions__canvas {
 	position: absolute;
 	top: anchor(top);
 	left: anchor(left);
 	width: anchor-size(width);
 	height: anchor-size(height);
-	overflow: clip;
+	// The screen is wider than the component, and starts at the left.
+	direction: ltr;
 
 	.editor-visual-editor {
 		flex: none;
@@ -184,6 +199,10 @@
 		margin-left: var(--left);
 		padding: 0;
 		background: none;
+
+		[dir="rtl"] & {
+			direction: rtl;
+		}
 	}
 
 	.editor-resizable-editor {
@@ -194,4 +213,10 @@
 			display: none;
 		}
 	}
+
+	// Only the screen is cut, because toolbars are often wider than a small version.
+	iframe[name="editor-canvas"] {
+		clip-path: inset(0 var(--clip-right) 0 var(--clip-left));
+	}
 }
+/*rtl:end:ignore*/

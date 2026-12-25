@@ -46,11 +46,13 @@ function VersionsAndCanvas( { children }: { children: ReactNode } ) {
 		null
 	);
 	const [ isReady, setIsReady ] = useState( false );
+	const [ zoom, setZoom ] = useState( 1 );
 	const [ context, setContext ] = useState< object >( NO_CONTEXT );
 	return (
 		<div
 			className={ clsx( 'editor-all-versions', {
 				'is-active': isActive,
+				'is-zoomed': zoom > 1,
 			} ) }
 		>
 			{ isActive && <div ref={ setBarElement } /> }
@@ -62,6 +64,8 @@ function VersionsAndCanvas( { children }: { children: ReactNode } ) {
 						isReady={ isReady }
 						setIsReady={ setIsReady }
 						setContext={ setContext }
+						zoom={ zoom }
+						setZoom={ setZoom }
 					/>
 				) }
 				<div
