@@ -11,6 +11,7 @@ import {
 	createContext,
 	useCallback,
 	useContext,
+	useEffect,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -52,6 +53,7 @@ import { RowHandle } from './sorting/row-handle';
 import { useRowOrder, type RowOrder } from './sorting/use-row-order';
 import { getNavigation } from './tabs';
 import type { List, Row, Screen } from './types';
+import { rememberTerms } from './use-term-list';
 import { useForms } from './use-forms';
 
 const getItemId = ( { id }: Row ) => id;
@@ -344,6 +346,11 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 	const fields = useMemo( () => getFields( list ), [ list ] );
 	const [ isEmptying, setIsEmptying ] = useState( false );
 	const { emptyAll } = list;
+	useEffect( () => {
+		if ( screen.file === 'edit-tags.php' ) {
+			rememberTerms( screen );
+		}
+	}, [ screen ] );
 	const headerActions: HeaderAction[] = [
 		...( emptyAll && list.form
 			? [

@@ -259,15 +259,6 @@ export function FileScreen( {
 					width="details"
 					isOpen={ hasDetails }
 					onClose={ () => setHasDetails( false ) }
-					actions={
-						<WCButton
-							variant="tertiary"
-							size="compact"
-							href="upload.php"
-						>
-							{ __( 'Go to the library' ) }
-						</WCButton>
-					}
 					footer={
 						<>
 							{ remove && (

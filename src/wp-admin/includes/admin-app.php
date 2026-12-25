@@ -746,7 +746,8 @@ function wp_admin_app_get_screen_handle( $data ) {
 	) {
 		return 'wp-admin-app-more';
 	}
-	if ( ! empty( $screen['list'] ) ) {
+	// The form of a term has the list of all of them next to it.
+	if ( ! empty( $screen['list'] ) || ( 'term.php' === ( $screen['file'] ?? '' ) && ! empty( $screen['parent'] ) ) ) {
 		return 'wp-admin-app-list';
 	}
 	return '';
@@ -845,6 +846,7 @@ function wp_admin_app_get_scripts( $classic_url, $data = array() ) {
 	$bundle_map = array(
 		'posts'          => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-posts', $known ),
 		'list'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-list', $known ),
+		'terms'          => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-list', $known ),
 		'forms'          => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-forms', $known ),
 		'overlays'       => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-overlays', $known ),
 		'quick-edit'     => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-quick-edit', $known ),
