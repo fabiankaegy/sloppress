@@ -663,6 +663,23 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		display: block;
 	}
 
+	/* The list says what the item is. Its title is the larger one, as when the item is a panel. */
+	.admin-app__panel.is-list ~ .is-main .admin-app__item-title {
+		li:first-child,
+		li + li::before {
+			display: none;
+		}
+
+		h1 {
+			font: var(--wp-admin-text-section);
+			line-height: var(--wp-admin-title-height);
+		}
+	}
+
+	.admin-app__panel.is-list:not(.is-main) .admin-app__panel-title {
+		font: var(--wp-admin-text-title);
+	}
+
 	/* The preview always has some room. */
 	.admin-app__panel.is-list {
 		max-width: 60%;

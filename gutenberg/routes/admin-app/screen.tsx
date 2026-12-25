@@ -363,6 +363,7 @@ function HeaderControl( {
  * @param props.count      How many items a list has, as text next to the title.
  * @param props.footer     What stays at the bottom, such as a button to save.
  * @param props.width      How wide the content is, next to panels.
+ * @param props.start      A list that is before the content, as an `AdminPanel`.
  * @param props.panels     One or two `AdminPanel`s next to the content.
  * @param props.form       The attributes of a form around the content and the panels. The notices can not have a form then.
  * @param props.children   The content.
@@ -384,6 +385,7 @@ export function AdminScreen( {
 	count,
 	footer,
 	width = 'fill',
+	start,
 	panels,
 	form,
 	children,
@@ -399,6 +401,7 @@ export function AdminScreen( {
 	count?: string;
 	footer?: ReactNode;
 	width?: PanelWidth;
+	start?: ReactNode;
 	panels?: ReactNode;
 	form?: ComponentProps< 'form' >;
 	children: ReactNode;
@@ -521,6 +524,13 @@ export function AdminScreen( {
 			>
 				{ ( isNavigating || isChanging ) && (
 					<div className="admin-app__progress" />
+				) }
+				{ start }
+				{ start && overlays && (
+					<overlays.Divider
+						width={ listWidth }
+						onChange={ setListWidth }
+					/>
 				) }
 				<AdminPage
 					className={ `admin-app__page admin-app__panel is-main is-${ width } is-open` }
