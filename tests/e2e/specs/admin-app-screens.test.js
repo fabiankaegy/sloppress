@@ -605,7 +605,7 @@ test.describe( 'Screens in the admin app', () => {
 		expect( await page.evaluate( () => window.e2eRuns ) ).toBe( 1 );
 	} );
 
-	test( 'never loads the page on a walk through the admin, with a script of a plugin that can only run once', async ( {
+	test( 'loads the page at most once on the first walk in a new browser, with a script of a plugin that can only run once', async ( {
 		admin,
 		page,
 		muPlugin,
@@ -638,24 +638,33 @@ test.describe( 'Screens in the admin app', () => {
 			}
 		} );
 
-		for ( const [ link, title ] of [
-			[ 'Users', 'Users' ],
-			[ 'Settings', 'General Settings' ],
-			[ 'Posts', 'Posts' ],
-			[ 'Comments', 'Comments' ],
-			[ 'Plugins', 'Plugins' ],
-			[ 'Settings', 'General Settings' ],
-			[ 'Users', 'Users' ],
-		] ) {
-			await page
-				.locator( '#adminmenu > li > a' )
-				.filter( { hasText: new RegExp( `^\\s*${ link }` ) } )
-				.click();
-			await expect( heading( page, title ) ).toBeVisible();
-		}
-		expect( pageLoads ).toEqual( [] );
+		const walk = async () => {
+			for ( const [ link, title ] of [
+				[ 'Users', 'Users' ],
+				[ 'Settings', 'General Settings' ],
+				[ 'Posts', 'Posts' ],
+				[ 'Comments', 'Comments' ],
+				[ 'Plugins', 'Plugins' ],
+				[ 'Settings', 'General Settings' ],
+				[ 'Dashboard', 'Dashboard' ],
+			] ) {
+				await page
+					.locator( '#adminmenu > li > a' )
+					.filter( { hasText: new RegExp( `^\\s*${ link }` ) } )
+					.click();
+				await expect( heading( page, title ) ).toBeVisible();
+				await waitForApp( page );
+			}
+		};
+		// The app does not know yet which scripts all screens have.
+		await walk();
+		expect( pageLoads.length ).toBeLessThanOrEqual( 1 );
 		// Otherwise, the app did not open them either.
 		expect( requested.length ).toBeGreaterThanOrEqual( 5 );
+
+		pageLoads.length = 0;
+		await walk();
+		expect( pageLoads ).toEqual( [] );
 		expect( await page.evaluate( () => window.e2eRuns ) ).toBe( 1 );
 	} );
 

@@ -44,7 +44,6 @@ import {
 } from './screen-document';
 import {
 	findBlockingScript,
-	getMissingScreens,
 	preloadScripts,
 	releaseScripts,
 	rememberPageScripts,
@@ -405,36 +404,6 @@ export function isActionLink( link: HTMLAnchorElement ): boolean {
 }
 
 /**
- * Requests screens that nobody has opened, to know which scripts of plugins all screens have.
- * Otherwise, the first screens in a new browser would load the page.
- */
-async function learnScripts() {
-	const page = getPageData()!;
-	const { count, files } = getMissingScreens();
-	const paths = new Map< string, string >();
-	document
-		.querySelectorAll< HTMLAnchorElement >( '#adminmenu a[href]' )
-		.forEach( ( link ) => {
-			const path = getLinkedPath( link, page );
-			const file = path && getFile( path );
-			if ( file && ! files.includes( file ) && ! paths.has( file ) ) {
-				paths.set( file, path );
-			}
-		} );
-	await Promise.all(
-		Array.from( paths )
-			.slice( 0, count )
-			.map( async ( [ file, path ] ) => {
-				const version = await request( path );
-				const screen = version && readScreen( version.source );
-				if ( screen ) {
-					rememberScripts( { ...screen, file } );
-				}
-			} )
-	);
-}
-
-/**
  * Loads the scripts and styles of a screen that the page does not have, without using them yet.
  *
  * @param screen The screen.
@@ -468,22 +437,15 @@ async function loadScreen(
 		return undefined;
 	}
 	updateSettingsTime( version.source );
-	const getBlockingScript = () =>
+	// The more screens it knows, the better it knows which scripts all of them have.
+	rememberScripts( { ...screen, file: getFile( path ) } );
+	const script =
 		screen.kind === 'list' && isSameScreen( path )
 			? undefined
 			: findBlockingScript(
 					{ ...screen, file: getFile( path ) },
 					currentScreen!
 				);
-	let script = getBlockingScript();
-	if ( script && getMissingScreens().count ) {
-		rememberScripts( { ...screen, file: getFile( path ) } );
-		await learnScripts();
-		if ( ! isActual() ) {
-			return undefined;
-		}
-		script = getBlockingScript();
-	}
 	if ( script ) {
 		// eslint-disable-next-line no-console
 		console.info(

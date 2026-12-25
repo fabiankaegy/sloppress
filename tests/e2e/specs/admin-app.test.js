@@ -628,6 +628,41 @@ test.describe( 'Admin app', () => {
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
 	} );
 
+	test( 'shows the posts before the scripts of plugins at the end of the page', async ( {
+		page,
+		muPlugin,
+		postFactory,
+	} ) => {
+		const title = postFactory.uniqueTitle( 'App early' );
+		await postFactory.create( { title, status: 'draft' } );
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_slow_script',
+			`add_action( 'admin_enqueue_scripts', function () {
+				wp_enqueue_script( 'e2e-slow', home_url( '/e2e-slow.js' ), array(), '1', true );
+			} );`
+		);
+		let release;
+		const wait = new Promise( ( resolve ) => ( release = resolve ) );
+		await page.route( /e2e-slow\.js/, async ( route ) => {
+			await wait;
+			await route.fulfill( {
+				contentType: 'text/javascript',
+				body: 'window.e2eSlow = true;',
+			} );
+		} );
+		await page.goto( '/wp-admin/edit.php?posts_list=app', {
+			waitUntil: 'commit',
+		} );
+		await expect( page.getByRole( 'link', { name: title } ) ).toBeVisible();
+		expect(
+			await page.evaluate( () => [ document.readyState, window.e2eSlow ] )
+		).toEqual( [ 'loading', undefined ] );
+		release();
+		await page.waitForFunction( () => window.e2eSlow );
+	} );
+
 	test( 'pages, sorts and searches without a page load', async ( {
 		admin,
 		page,

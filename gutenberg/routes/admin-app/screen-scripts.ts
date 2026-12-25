@@ -307,15 +307,6 @@ export function rememberScripts( screen: ScriptScreen ) {
 }
 
 /**
- * Returns how many screens are missing to know which scripts all of them have, and the files
- * that are known already.
- */
-export function getMissingScreens() {
-	const files = getKnownFiles().map( ( [ file ] ) => file );
-	return { count: Math.max( 0, MIN_FILES - files.length ), files };
-}
-
-/**
  * Checks whether a script works with the markup of its screen, so that it has to run
  * each time the screen opens. A script that all screens have does not.
  *
