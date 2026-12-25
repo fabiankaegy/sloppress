@@ -666,6 +666,7 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 - **WordPress notes it, not the abilities.** `wp_run_as_change( $id, $callback )` runs something as a change. Hooks of core note what each field was before: of posts, also templates, patterns and styles, their terms, their meta that people can edit, categories and other terms, and settings. So nothing has to be done for a new ability or a plugin.
 - **The ID** is the one of the outermost work. A run is one change in all of its slices, with the ID of the request that started it, or with its own. What an app does without an ID is one change for each of its calls (`wp_get_ability_callers()`), because apps do not say which calls belong together. The app knows it, so undoing takes several IDs. What people do themselves in the admin is not noted.
 - **Undoing goes from the newest to the oldest, and compares each field.** It goes back only if it still has the value of the change. Otherwise it stays, and is named with the reason. The rest of the same post still goes back. The rights are the ones that the person has now.
+- **It can publish.** Undoing "back to draft" or "to the trash" makes a post public again, so `core/change-undo` asks the person first (`wp_ask_person()`). `wp_undo_change()` does not ask: who calls it from PHP has to.
 - **It is undoable itself,** has an ID of its own, and can be called again when there was no time for all of it. Nothing happens twice.
 - **What can not go back** is noted as a sentence: emails, users, comments, plugins, and posts that were deleted for good. A deleted category does come back, with its ID, because menus and blocks know that, and the posts get it again. New files stay in the media library. The old value of a secret is not kept.
 - **It does not need revisions.** When a revision has the old content and none is ever deleted, the log only has its ID. Otherwise it has the content.
@@ -676,7 +677,7 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 
 **Files:** `src/wp-includes/changes.php`, `class-wp-change-log.php` and `abilities/class-wp-abilities-changes.php` next to it. Each change is a private post of the type `wp_change`, with one row in its meta for each field.
 
-**Tests:** `tests/phpunit/tests/changes.php`.
+**Tests:** `tests/phpunit/tests/changes.php` and `abilities-api/wpRegisterCoreChangesAbilities.php` next to it.
 
 ### Turn blocks into a component
 

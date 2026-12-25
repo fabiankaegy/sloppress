@@ -122,7 +122,7 @@ final class WP_Abilities_Changes {
 						'cannot_undo' => $notes,
 					),
 				),
-				'execute_callback'    => static fn( $input ) => wp_undo_change( rest_sanitize_object( $input )['ids'] ),
+				'execute_callback'    => static fn( $input ) => self::undo( rest_sanitize_object( $input )['ids'] ),
 				// Each item has its own check.
 				'permission_callback' => static fn(): bool => current_user_can( 'edit_posts' ),
 				'meta'                => array(
@@ -135,5 +135,37 @@ final class WP_Abilities_Changes {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Takes changes back. A person has to agree before that publishes something.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $ids IDs of the changes.
+	 * @return array|WP_Error Result.
+	 */
+	private static function undo( array $ids ) {
+		$posts = WP_Change_Log::get_posts_to_publish( $ids );
+		if ( $posts ) {
+			$titles = array_map( static fn( array $post ): string => '“' . ( '' === $post['post_title'] ? __( '(no title)' ) : wp_specialchars_decode( wp_strip_all_tags( $post['post_title'] ), ENT_QUOTES ) ) . '”', array_slice( array_values( $posts ), 0, 5 ) );
+			$count  = count( $posts );
+			$answer = wp_ask_person(
+				array(
+					// When there is not enough time for all of them, the next question is about the others.
+					'key'     => 'change-undo-' . md5( (string) wp_json_encode( array( $ids, $posts ) ) ),
+					'message' => 1 === $count
+						/* translators: %s: Title of a post. */
+						? sprintf( __( 'Undo this, and publish %s again? Visitors can see it then.' ), $titles[0] )
+						/* translators: 1: Number of posts. 2: Titles, at most five of them. */
+						: sprintf( __( 'Undo this, and publish %1$s items again? Visitors can see them then. They are %2$s.' ), number_format_i18n( $count ), implode( ', ', $titles ) . ( $count > 5 ? ', …' : '' ) ),
+					'hint'    => __( 'Without that, you can only undo the changes that do not publish anything.' ),
+				)
+			);
+			if ( is_wp_error( $answer ) ) {
+				return $answer;
+			}
+		}
+		return wp_undo_change( $ids );
 	}
 }
