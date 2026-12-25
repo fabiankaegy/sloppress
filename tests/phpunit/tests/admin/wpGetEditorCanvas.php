@@ -272,7 +272,7 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 			array(
 				'post_date'     => '2020-02-03 10:00:00',
 				'post_password' => 'secret',
-				'post_content'  => '<!-- wp:paragraph --><p>One two three</p><!-- /wp:paragraph -->',
+				'post_content'  => '<!-- wp:paragraph --><p></p><!-- /wp:paragraph --> <!-- wp:paragraph --><p>One two three</p><!-- /wp:paragraph -->',
 				'post_excerpt'  => '',
 			)
 		);
