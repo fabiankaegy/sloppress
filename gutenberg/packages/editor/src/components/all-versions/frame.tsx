@@ -59,10 +59,6 @@ const NO_STATES = {};
 const WITHOUT_HINTS =
 	':has(> [data-rich-text-placeholder]), p:has(> a:only-child:empty){display:none!important}';
 
-// The editor breaks long words in each block, so that nobody sees that they are cut on the site.
-const LONG_WORDS =
-	'.block-editor-block-list__block{overflow-wrap:inherit!important}';
-
 // People click into each text of a copy, and only the block it belongs to matters then.
 const REACHABLE =
 	'*{pointer-events:auto!important;user-select:text!important;-webkit-user-select:text!important}';
@@ -177,9 +173,7 @@ export default function Frame( {
 	}, [ source, frameDocument, key, onChangeDocument, onUpdate ] );
 
 	useLayoutEffect( () => {
-		copyRef.current?.setStyles(
-			css + LONG_WORDS + WITHOUT_HINTS + REACHABLE
-		);
+		copyRef.current?.setStyles( css + WITHOUT_HINTS + REACHABLE );
 	}, [ css, source, frameDocument ] );
 	const stateId = state?.clientId;
 	const stateName = state?.name;

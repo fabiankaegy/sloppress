@@ -65,7 +65,8 @@ export function getHiddenBlocks(
 }
 
 /**
- * Returns the styles that the canvas and its copies have in this view.
+ * Returns the styles that the canvas and its copies have in this view. Elsewhere, the editor breaks
+ * long words in each block, so nobody sees there that they run out of their box on the site.
  *
  * @param componentWidth The width that the component has on a page, if it is not all of it.
  */
@@ -79,6 +80,7 @@ html{background:none!important}
 			: ''
 	}}
 [data-style-state]{outline:none!important}
+.block-editor-block-list__block{overflow-wrap:inherit!important}
 `;
 
 /**
