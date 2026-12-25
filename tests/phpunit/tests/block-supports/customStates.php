@@ -197,7 +197,7 @@ class Tests_Block_Supports_CustomStates extends WP_UnitTestCase {
 		unregister_block_type( 'tests/form' );
 
 		$this->assertMatchesRegularExpression( '/class="[^"]*wp-block-hidden-unless-\w+/', $html );
-		$this->assertMatchesRegularExpression( '/^\.wp-block-hidden-unless-\w+:not\(:is\(\.wp-block-tests-form\[data-status="success"\]\) \*, :is\(\.wp-block-tests-form\[data-status="error"\]\) \*\)\{display:none !important;\}$/', $css );
+		$this->assertMatchesRegularExpression( '/^\.wp-block-hidden-unless-\w+:not\(\.wp-block-tests-form\[data-status="success"\] \*, \.wp-block-tests-form\[data-status="error"\] \*\)\{display:none !important;\}$/', $css );
 	}
 
 	/**

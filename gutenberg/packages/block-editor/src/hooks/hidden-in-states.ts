@@ -1,6 +1,7 @@
 import { hasBlockSupport } from '@wordpress/blocks';
 import { useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
+import { splitSelectorList } from '@wordpress/global-styles-engine';
 import { useSettings } from '../components/use-settings';
 import { store as blockEditorStore } from '../store';
 import {
@@ -88,9 +89,13 @@ function useBlockProps( {
 						( { name, isInner } ) =>
 							! isInner && states?.[ name ] === true
 					)
-					.map(
-						( state ) => `${ getCanvasStateSelector( state ) } *`
-					)
+					// Without `:is()`, because Safari does not notice when a `:has()` in it changes.
+					.flatMap( ( { name, selector } ) => [
+						...splitSelectorList( selector ).map(
+							( part ) => `${ part } *`
+						),
+						`[${ STATE_ATTRIBUTE }="${ name }"] *`,
+					] )
 		);
 
 		return ( JSON.parse( owners ) as [ string, string? ][] )

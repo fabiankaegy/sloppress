@@ -236,13 +236,14 @@ test.describe( 'States of blocks', () => {
 		await page.keyboard.press( 'Enter' );
 		await expect( problem ).toBeVisible();
 		await expect( email ).toBeFocused();
+		await expect( email ).toHaveValue( 'no' );
 		await expect( email ).toHaveAccessibleDescription( /Check the address/ );
-		await expect( page.locator( '#a11y-speak-assertive' ) ).toContainText( 'Check the address' );
+		await expect( page.locator( '#a11y-speak-assertive' ) ).toHaveText( /^Check the address/ );
 		await email.fill( 'a@example.com' );
 		await page.keyboard.press( 'Enter' );
 		await expect( thanks ).toBeVisible();
 		await expect( problem ).toBeHidden();
-		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText( 'Thank you' );
+		await expect( page.locator( '#a11y-speak-polite' ) ).toHaveText( /^Thank you/ );
 
 		// Without JavaScript, the next page has the state.
 		const context = await browser.newContext( { javaScriptEnabled: false, baseURL: page.url() } );
@@ -257,6 +258,8 @@ test.describe( 'States of blocks', () => {
 			await plain.getByRole( 'button', { name: 'Send' } ).click();
 			await expect( plain.getByText( shown ) ).toBeVisible();
 			await expect( plain.getByText( hidden ) ).toBeHidden();
+			// What someone typed stays, so that they can correct it.
+			await expect( plain.getByRole( 'textbox', { name: 'Email' } ) ).toHaveValue( address === 'no' ? 'no' : '' );
 		}
 		await context.close();
 	} );

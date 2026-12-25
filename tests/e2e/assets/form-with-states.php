@@ -21,6 +21,7 @@ add_action(
 		wp_add_inline_script(
 			'example-form-view',
 			<<<'JS'
+			let message = '';
 			document.addEventListener( 'submit', async ( event ) => {
 				const form = event.target.closest( '.wp-block-example-form' );
 				if ( ! form ) {
@@ -30,6 +31,8 @@ add_action(
 				const response = await fetch( '?' + new URLSearchParams( new FormData( form ) ) );
 				const page = new DOMParser().parseFromString( await response.text(), 'text/html' );
 				const next = page.getElementById( form.id );
+				const blocks = [ ...form.querySelector( '.message' ).children ];
+				const before = blocks.filter( ( block ) => block.checkVisibility() );
 				form.dataset.status = next.dataset.status;
 				for ( const input of form.querySelectorAll( 'input:not([type=hidden])' ) ) {
 					const invalid = next.querySelector( `[name=${ input.name }]` ).ariaInvalid;
@@ -40,7 +43,10 @@ add_action(
 				if ( problem ) {
 					problem.focus();
 				}
-				wp.a11y.speak( form.querySelector( '.message' ).innerText, problem ? 'assertive' : 'polite' );
+				// Only what appeared, and the same again when nothing changed.
+				const appeared = blocks.filter( ( block ) => block.checkVisibility() && ! before.includes( block ) );
+				message = appeared.map( ( block ) => block.innerText ).join( ' ' ) || message;
+				wp.a11y.speak( message, problem ? 'assertive' : 'polite' );
 			} );
 			JS
 		);

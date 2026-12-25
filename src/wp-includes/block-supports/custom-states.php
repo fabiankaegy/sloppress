@@ -224,7 +224,10 @@ function _wp_hide_block_in_states( $block_content, $config ) {
 				continue;
 			}
 			if ( $states[ $name ] ) {
-				$shown_in[] = ":is({$state['selector']}) *";
+				// Without `:is()`, because Safari does not notice when a `:has()` in it changes.
+				foreach ( wp_split_selector_list( $state['selector'] ) as $selector ) {
+					$shown_in[] = trim( $selector ) . ' *';
+				}
 				continue;
 			}
 			$class_name    = 'wp-block-hidden-' . sanitize_html_class( str_replace( '/', '-', $block_name ) . $name );
