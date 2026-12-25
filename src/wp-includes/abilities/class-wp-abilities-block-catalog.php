@@ -75,7 +75,7 @@ final class WP_Abilities_Block_Catalog {
 						'description'          => array( 'type' => 'string' ),
 						'can_create'           => array(
 							'type'        => 'boolean',
-							'description' => __( 'Whether `core/block-markup-create` can create this block. If not, only the editor can.' ),
+							'description' => __( 'False if only the editor can create this block. Left out otherwise.' ),
 						),
 						'parent'               => $names + array( 'description' => __( 'The block must be directly inside one of these blocks.' ) ),
 						'ancestor'             => $names + array( 'description' => __( 'The block must be somewhere inside one of these blocks.' ) ),
@@ -119,7 +119,7 @@ final class WP_Abilities_Block_Catalog {
 							),
 						),
 					),
-					array( 'name', 'title', 'description', 'can_create' )
+					array( 'name', 'title' )
 				),
 				'execute_callback' => function ( $input = array() ): array {
 					return $this->query( rest_sanitize_object( $input ), $this->get_blocks(), array( $this, 'get_block_details' ) );
@@ -155,7 +155,7 @@ final class WP_Abilities_Block_Catalog {
 						'categories'     => $names,
 						'synced'         => array(
 							'type'        => 'boolean',
-							'description' => __( 'Whether the pattern stays connected. Its content is then a reference, and changes to the pattern show up everywhere. Otherwise the content is a copy that can be changed.' ),
+							'description' => __( 'True if the pattern stays connected. Its content is then a reference, and changes to the pattern show up everywhere. Left out if the content is a copy that can be changed.' ),
 						),
 						'block_types'    => $names + array( 'description' => __( 'The blocks that the pattern is made for, such as `core/template-part/header`.' ) ),
 						'post_types'     => $names + array( 'description' => __( 'The pattern is only available in these post types.' ) ),
@@ -173,7 +173,7 @@ final class WP_Abilities_Block_Catalog {
 							'description' => __( 'An instance of the synced pattern with everything that it can change, and with the values of the pattern.' ),
 						),
 					),
-					array( 'name', 'title', 'description', 'categories', 'synced' )
+					array( 'name', 'title' )
 				),
 				'execute_callback' => function ( $input = array() ): array {
 					return $this->query( rest_sanitize_object( $input ), array_merge( $this->get_registered_patterns(), $this->get_user_patterns() ), array( $this, 'get_pattern_details' ) );
@@ -423,6 +423,10 @@ final class WP_Abilities_Block_Catalog {
 						'properties'           => $properties,
 					),
 				),
+				'hint'  => array(
+					'type'        => 'string',
+					'description' => __( 'What to do when nothing was found.' ),
+				),
 			),
 		);
 	}
@@ -438,7 +442,7 @@ final class WP_Abilities_Block_Catalog {
 	 * @param array[]              $items       List of items, each with the `item` to return, a list of more `keywords`,
 	 *                                          and whether it is `insertable`.
 	 * @param callable             $get_details Returns more properties for the name of an item.
-	 * @return array{items: array[]} Output of the ability.
+	 * @return array{items: array[], hint?: string} Output of the ability.
 	 */
 	private function query( array $input, array $items, callable $get_details ): array {
 		$where = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
@@ -456,9 +460,37 @@ final class WP_Abilities_Block_Catalog {
 					continue 2;
 				}
 			}
-			$result[] = isset( $where['names'] ) ? $item + $get_details( $item['name'] ) : $item;
+			$item = isset( $where['names'] ) ? $item + $get_details( $item['name'] ) : $item;
+			// There are more than a hundred, so what is empty or like the others is left out.
+			if ( true === ( $item['can_create'] ?? null ) ) {
+				unset( $item['can_create'] );
+			}
+			if ( false === ( $item['synced'] ?? null ) ) {
+				unset( $item['synced'] );
+			}
+			if ( ! isset( $where['names'] ) ) {
+				unset( $item['block_types'], $item['template_types'] );
+			}
+			$result[] = array_filter( $item, static fn( $value ): bool => '' !== $value && array() !== $value );
 		}
-		return array( 'items' => $result );
+		if ( $result ) {
+			// The ones that the site made for itself.
+			usort( $result, static fn( array $a, array $b ): int => (int) isset( $b['synced'] ) <=> (int) isset( $a['synced'] ) );
+			return array( 'items' => $result );
+		}
+		if ( ! isset( $where['names'] ) ) {
+			$hint = __( 'Nothing has all of these words. Try fewer or other words, or leave out `search` for the whole list.' );
+		} else {
+			$names = array();
+			foreach ( $items as $entry ) {
+				$names[ $entry['item']['name'] ] = array_merge( array( $entry['item']['title'] ), $entry['keywords'] );
+			}
+			$hint = __( 'There is nothing with this name.' ) . WP_Block_Type_Details::suggest( (string) $where['names'][0], $names );
+		}
+		return array(
+			'items' => array(),
+			'hint'  => $hint,
+		);
 	}
 
 	/**

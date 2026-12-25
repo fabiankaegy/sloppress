@@ -184,16 +184,7 @@ final class WP_Block_Markup_Editor {
 	 * @return array[]|WP_Error Blocks, or an error if a reference does not exist.
 	 */
 	public function read( ?array $refs ) {
-		$problems = array();
-		foreach ( WP_Block_Markup::validate( $this->content, $this->post_type ) as $problem ) {
-			preg_match( '/^blocks\[\d+\](?: \([^)]*\)\.innerBlocks\[\d+\])*/', $problem['path'], $matches );
-			preg_match_all( '/\[(\d+)\]/', $matches[0], $matches );
-			$attribute = strrchr( $problem['path'], ')' );
-			$attribute = $attribute && strlen( $attribute ) > 2 ? substr( $attribute, 2 ) . ': ' : '';
-
-			$problems[ '/' . implode( '/', $matches[1] ) ][] = "{$problem['code']}: {$attribute}{$problem['message']}";
-		}
-
+		$problems = $this->get_problems();
 		if ( null === $refs ) {
 			return $this->describe_blocks( $this->tree, '', $problems, false );
 		}
@@ -207,6 +198,26 @@ final class WP_Block_Markup_Editor {
 			}
 		}
 		return $this->errors->has_errors() ? $this->errors : $blocks;
+	}
+
+	/**
+	 * Returns the problems of all blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, string[]> Problems by the path of the block, such as `/2/0`.
+	 */
+	private function get_problems(): array {
+		$problems = array();
+		foreach ( WP_Block_Markup::validate( $this->content, $this->post_type ) as $problem ) {
+			preg_match( '/^blocks\[\d+\](?: \([^)]*\)\.innerBlocks\[\d+\])*/', $problem['path'], $matches );
+			preg_match_all( '/\[(\d+)\]/', $matches[0], $matches );
+			$attribute = strrchr( $problem['path'], ')' );
+			$attribute = $attribute && strlen( $attribute ) > 2 ? substr( $attribute, 2 ) . ': ' : '';
+
+			$problems[ '/' . implode( '/', $matches[1] ) ][] = "{$problem['code']}: {$attribute}{$problem['message']}";
+		}
+		return $problems;
 	}
 
 	/**
@@ -255,6 +266,46 @@ final class WP_Block_Markup_Editor {
 			array_push( $found, ...self::search_in( $block['innerBlocks'], $search, "{$block_path}.innerBlocks" ) );
 		}
 		return $found;
+	}
+
+	/**
+	 * Finds blocks that someone should look at.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $what `problems` for blocks with a problem from `WP_Block_Markup::validate()`, or `no_alt_text` for
+	 *                     images without an alternative text.
+	 * @return array[] Blocks, in the format of `search()`, with their `problems`.
+	 */
+	public function check_blocks( string $what ): array {
+		// The editor updates outdated markup on its own, so nobody has to repair it.
+		$is_wrong = static fn( string $problem ): bool => ! preg_match( '/^(?:outdated_markup|ignored_attribute|not_checked):/', $problem );
+		$problems = 'problems' === $what ? array_filter( array_map( static fn( array $list ): array => array_values( array_filter( $list, $is_wrong ) ), $this->get_problems() ) ) : array();
+		$walk     = function ( array $blocks, string $path, string $key ) use ( &$walk, $what, $problems ): array {
+			$found = array();
+			foreach ( $blocks as $index => $block ) {
+				$block_path = "{$path}[{$index}]" . ( null === $block['name'] ? '' : " ({$block['name']})" );
+				$text       = self::get_text( $block );
+				$is_found   = isset( $problems[ "{$key}/{$index}" ] );
+				if ( 'no_alt_text' === $what && 'core/image' === $block['name'] ) {
+					// The rules are the ones of the editor, in `core-checks.tsx`.
+					$attributes = $this->read_attributes( $block )['attributes'];
+					$bindings   = $attributes['metadata']['bindings'] ?? array();
+					$is_found   = ! empty( $attributes['url'] ) && '' === trim( $attributes['alt'] ?? '' ) && empty( $attributes['isDecorative'] ) && ! isset( $bindings['alt'] ) && ! isset( $bindings['__default'] );
+					$text       = $is_found ? wp_basename( $attributes['url'] ) : $text;
+				}
+				if ( $is_found ) {
+					$found[] = array(
+						'ref'  => $block['ref'],
+						'path' => $block_path,
+						'text' => self::shorten( $text ),
+					) + ( isset( $problems[ "{$key}/{$index}" ] ) ? array( 'problems' => $problems[ "{$key}/{$index}" ] ) : array() );
+				}
+				array_push( $found, ...$walk( $block['innerBlocks'], "{$block_path}.innerBlocks", "{$key}/{$index}" ) );
+			}
+			return $found;
+		};
+		return $walk( $this->tree['innerBlocks'], 'blocks', '' );
 	}
 
 	/**

@@ -74,7 +74,8 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 	public function test_lists_the_blocks_that_people_can_insert() {
 		$blocks = $this->query( 'block-types' );
 
-		$this->assertSame( array( 'name', 'title', 'description', 'can_create' ), array_keys( $blocks['core/paragraph'] ) );
+		$this->assertSame( array( 'name', 'title', 'description' ), array_keys( $blocks['core/paragraph'] ) );
+		$this->assertFalse( $blocks['core/legacy-widget']['can_create'] );
 		$this->assertSame( array( 'core/list' ), $blocks['core/list-item']['parent'] );
 		$this->assertArrayNotHasKey( 'core/text-columns', $blocks );
 	}
@@ -188,7 +189,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 	 * The list must not promise anything that `create()` refuses.
 	 */
 	public function test_blocks_can_be_created_with_the_listed_defaults() {
-		$names = array_keys( array_filter( array_column( $this->query( 'block-types' ), 'can_create', 'name' ) ) );
+		$names = array_keys( array_filter( $this->query( 'block-types' ), static fn( array $block ): bool => $block['can_create'] ?? true ) );
 		$this->assertGreaterThan( 90, count( $names ) );
 
 		foreach ( array_chunk( $names, 50 ) as $chunk ) {
@@ -244,12 +245,10 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 		$this->assertSame(
 			array(
 				'test/outer' => array(
-					'name'        => 'test/outer',
-					'title'       => 'Outer',
-					'description' => '',
-					'categories'  => array( 'banner', 'posts' ),
-					'synced'      => false,
-					'post_types'  => array( 'page' ),
+					'name'       => 'test/outer',
+					'title'      => 'Outer',
+					'categories' => array( 'banner', 'posts' ),
+					'post_types' => array( 'page' ),
 				),
 			),
 			$list
@@ -367,7 +366,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 		$this->assertCount( 2, $patterns );
 		$this->assertTrue( $patterns[ "core/block/{$synced}" ]['synced'] );
 		$this->assertSame( "<!-- wp:block {\"ref\":{$synced}} /-->", $patterns[ "core/block/{$synced}" ]['content'] );
-		$this->assertFalse( $patterns[ "core/block/{$unsynced}" ]['synced'] );
+		$this->assertArrayNotHasKey( 'synced', $patterns[ "core/block/{$unsynced}" ] );
 		$this->assertStringStartsWith( "<!-- wp:separator {\"metadata\":{\"categories\":[],\"patternName\":\"core/block/{$unsynced}\",\"name\":\"Mine\"}} /-->", $patterns[ "core/block/{$unsynced}" ]['content'] );
 	}
 

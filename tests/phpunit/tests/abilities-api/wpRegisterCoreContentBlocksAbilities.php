@@ -119,7 +119,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		);
 		$this->assertSame( array( $first ), array_column( $this->search( 'zebra', array( 'type' => 'post' ) )['items'], 'id' ) );
 		$this->assertSame( array( $draft ), array_column( $this->search( 'zebra', array( 'ids' => array( $draft ) ) )['items'], 'id' ) );
-		$this->assertSame( array( 'items' => array() ), $this->search( 'zebra horse' ) );
+		$this->assertSame( array(), $this->search( 'zebra horse' )['items'] );
 	}
 
 	public function test_returns_all_results_in_pages() {
@@ -1032,6 +1032,44 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 			),
 			$can
 		);
+	}
+
+	public function test_finds_what_somebody_should_repair() {
+		$this->log_in( 'editor' );
+		$create  = static fn( string $content, array $more = array() ): int => self::factory()->post->create( array( 'post_content' => $content ) + $more );
+		$image   = static fn( string $attributes, string $html ): string => "<!-- wp:image{$attributes} --><figure class=\"wp-block-image\"><img {$html}/></figure><!-- /wp:image -->";
+		$broken  = $create( '<!-- wp:heading --><h3 class="wp-block-heading">Wrong level</h3><!-- /wp:heading -->' );
+		$no_text = $create( $image( '', 'src="https://example.org/a/cat.jpg" alt=""' ) . $image( '', 'src="b.jpg" alt="Text"' ) . $image( ' {"isDecorative":true}', 'src="c.jpg" alt="" role="none"' ) );
+		// The editor updates this one on its own.
+		$create( '<!-- wp:paragraph {"align":"center"} --><p class="has-text-align-center">Old</p><!-- /wp:paragraph -->' );
+		$image_id = self::factory()->attachment->create();
+		$fine     = $create( '<!-- wp:paragraph --><p>Fine</p><!-- /wp:paragraph -->' );
+		update_post_meta( $fine, '_thumbnail_id', $image_id );
+		$find = static fn( string $only, array $where = array() ): array => wp_get_ability( 'core/content-blocks-query' )->execute( array( 'where' => compact( 'only' ) + $where ) );
+
+		$items = $find( 'problems' )['items'];
+		$this->assertSame( array( $broken ), array_column( $items, 'id' ) );
+		$this->assertSame( 'Wrong level', $items[0]['blocks'][0]['text'] );
+		$this->assertStringStartsWith( 'invalid_markup: ', $items[0]['blocks'][0]['problems'][0] );
+
+		$items = $find( 'no_alt_text' )['items'];
+		$this->assertSame( array( $no_text ), array_column( $items, 'id' ) );
+		$this->assertSame( array( 'cat.jpg' ), array_column( $items[0]['blocks'], 'text' ) );
+
+		$ids = array_column( $find( 'no_featured_image', array( 'type' => 'post' ) )['items'], 'id' );
+		$this->assertContains( $broken, $ids );
+		$this->assertNotContains( $fine, $ids );
+
+		// It can also be only for what has some words.
+		$this->assertSame( array(), $find( 'problems', array( 'search' => 'zebra' ) )['items'] );
+	}
+
+	public function test_says_what_to_do_when_nothing_is_found() {
+		$this->log_in( 'editor' );
+
+		$this->assertStringContainsString( 'Try fewer or other words.', $this->search( 'quokka' )['hint'] );
+		$this->assertStringContainsString( 'Try fewer or other words', wp_get_ability( 'core/patterns-query' )->execute( array( 'where' => array( 'search' => 'quokka' ) ) )['hint'] );
+		$this->assertStringContainsString( 'Did you mean `core/heading`?', wp_get_ability( 'core/block-types-query' )->execute( array( 'where' => array( 'names' => array( 'core/headline' ) ) ) )['hint'] );
 	}
 
 	/**
