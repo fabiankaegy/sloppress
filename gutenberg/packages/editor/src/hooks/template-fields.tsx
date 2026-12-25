@@ -70,6 +70,8 @@ function TemplateField( {
 	const lockedProps = useMemo( () => {
 		const metadata = attributes.metadata as { bindings: object };
 		const bindings = {
+			// The link of an image cannot be connected, but it has a control.
+			href: LOCKED_BINDING,
 			...Object.fromEntries(
 				( bindableAttributes ?? [] ).map( ( name ) => [
 					name,

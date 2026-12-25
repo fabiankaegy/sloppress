@@ -107,6 +107,7 @@ import {
 } from './components/pattern-library';
 import {
 	useBlocksWithEditableFields,
+	useBoundList,
 	useEditableBoundAttributes,
 } from './utils/bound-fields';
 import {
@@ -221,6 +222,7 @@ lock( privateApis, {
 	getPreviewBlocks,
 	patternFilterRules,
 	useBlocksWithEditableFields,
+	useBoundList,
 	useEditableBoundAttributes,
 	BlockEditContextProvider,
 	blockBindingsKey,

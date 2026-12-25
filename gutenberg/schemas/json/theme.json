@@ -1394,6 +1394,9 @@
 				"core/read-more": {
 					"$ref": "#/definitions/settingsBlockPropertiesComplete"
 				},
+				"core/repeat": {
+					"$ref": "#/definitions/settingsBlockPropertiesComplete"
+				},
 				"core/rss": {
 					"$ref": "#/definitions/settingsBlockPropertiesComplete"
 				},
@@ -3233,6 +3236,9 @@
 				"core/read-more": {
 					"$ref": "#/definitions/stylesPropertiesAndElementsComplete"
 				},
+				"core/repeat": {
+					"$ref": "#/definitions/stylesPropertiesAndElementsComplete"
+				},
 				"core/rss": {
 					"$ref": "#/definitions/stylesPropertiesAndElementsComplete"
 				},
@@ -3800,6 +3806,9 @@
 					"$ref": "#/definitions/stylesVariationBlockPropertiesComplete"
 				},
 				"core/read-more": {
+					"$ref": "#/definitions/stylesVariationBlockPropertiesComplete"
+				},
+				"core/repeat": {
 					"$ref": "#/definitions/stylesVariationBlockPropertiesComplete"
 				},
 				"core/rss": {

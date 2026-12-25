@@ -39,35 +39,55 @@ function getRuntime() {
 }
 
 /**
- * Checks whether a document already contains a style tag for a hash.
+ * Checks whether a document already contains a style or stylesheet link for a hash.
+ *
+ * Also caches every discovered hash in `injectedStyles` so subsequent calls hit
+ * the Set directly without re-scanning the DOM.
  *
  * @param targetDocument Document to inspect.
  * @param hash           Stable hash for the transformed CSS.
+ * @param injectedStyles Cache of style hashes already present in the document.
  *
  * @return Whether the style hash already exists in the document.
  */
 function documentContainsStyleHash(
 	targetDocument: Document,
-	hash: string
+	hash: string,
+	injectedStyles: Set< string >
 ): boolean {
-	if ( ! targetDocument.head ) {
-		return false;
-	}
-
-	for ( const style of targetDocument.head.querySelectorAll(
-		`style[${ STYLE_HASH_ATTRIBUTE }]`
+	// A server can print a style tag or a link to a stylesheet containing the
+	// CSS for one or several space-separated hashes.
+	let found = false;
+	for ( const element of targetDocument.querySelectorAll(
+		`style[${ STYLE_HASH_ATTRIBUTE }], link[${ STYLE_HASH_ATTRIBUTE }]`
 	) ) {
-		if ( style.getAttribute( STYLE_HASH_ATTRIBUTE ) === hash ) {
-			return true;
+		const hashes = element.getAttribute( STYLE_HASH_ATTRIBUTE );
+		if ( ! hashes ) {
+			continue;
+		}
+		if ( ! hashes.includes( ' ' ) ) {
+			injectedStyles.add( hashes );
+			if ( hashes === hash ) {
+				found = true;
+			}
+		} else {
+			for ( const item of hashes.split( ' ' ) ) {
+				if ( item ) {
+					injectedStyles.add( item );
+					if ( item === hash ) {
+						found = true;
+					}
+				}
+			}
 		}
 	}
 
-	return false;
+	return found;
 }
 
 /**
  * Injects a registered style into a document, unless that document already
- * contains a style tag for the same hash.
+ * contains a style tag or stylesheet link for the same hash.
  *
  * @param targetDocument Document to inject the style into.
  * @param hash           Stable hash for the transformed CSS.
@@ -93,8 +113,7 @@ function injectStyle( targetDocument: Document, hash: string, css: string ) {
 	// Older generated CSS module output can still inject matching style tags
 	// after this document's cache is created, so keep the DOM as the fallback
 	// source of truth on cache misses.
-	if ( documentContainsStyleHash( targetDocument, hash ) ) {
-		injectedStyles.add( hash );
+	if ( documentContainsStyleHash( targetDocument, hash, injectedStyles ) ) {
 		return;
 	}
 

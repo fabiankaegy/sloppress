@@ -121,6 +121,8 @@ export default {
 			'core/post-date',
 			'core/navigation-link',
 			'core/navigation-submenu',
+			// It has a control of its own.
+			'core/repeat',
 		].includes( name );
 	},
 };

@@ -45,11 +45,15 @@ export function getBitURL( bit: Bit, fallback: string ) {
 /**
  * Reads the bit from the address of a link.
  *
- * @param url The URL.
+ * @param url     The URL.
+ * @param context The context of the block that holds the link.
  *
  * @return The bit, or nothing when it is a normal URL or its source is gone.
  */
-export function parseBitURL( url: string ): Bit | undefined {
+export function parseBitURL(
+	url: string,
+	context?: BlockContext
+): Bit | undefined {
 	const start = url.indexOf( MARKER );
 	if ( start === -1 ) {
 		return;
@@ -57,18 +61,21 @@ export function parseBitURL( url: string ): Bit | undefined {
 	const { 'wp-bit': value, ...attributes } = Object.fromEntries(
 		new URLSearchParams( url.slice( start + 1 ) )
 	);
-	return parseBit( {
-		type: BIT_FORMAT_NAME,
-		attributes: {
-			value,
-			...Object.fromEntries(
-				Object.entries( attributes ).map( ( [ name, saved ] ) => [
-					`data-${ name }`,
-					saved,
-				] )
-			),
+	return parseBit(
+		{
+			type: BIT_FORMAT_NAME,
+			attributes: {
+				value,
+				...Object.fromEntries(
+					Object.entries( attributes ).map( ( [ name, saved ] ) => [
+						`data-${ name }`,
+						saved,
+					] )
+				),
+			},
 		},
-	} );
+		context
+	);
 }
 
 /**
@@ -151,7 +158,7 @@ export const bitLinks = {
 		url: string,
 		context: BlockContext
 	) {
-		const bit = parseBitURL( url );
+		const bit = parseBitURL( url, context );
 		if ( ! bit ) {
 			return;
 		}

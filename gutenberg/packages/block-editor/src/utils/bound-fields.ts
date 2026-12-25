@@ -2,7 +2,10 @@ import fastDeepEqual from 'fast-deep-equal/es6/index.js';
 import { useContext } from '@wordpress/element';
 import { useSelect } from '@wordpress/data';
 import { getBlockType, store as blocksStore } from '@wordpress/blocks';
-import type { BlockBindingsSource } from '@wordpress/blocks';
+import type {
+	BlockBindingsSource,
+	BlockBindingsSourceField,
+} from '@wordpress/blocks';
 import type { SelectFunction } from '@wordpress/data';
 import { unlock } from '../lock-unlock';
 import { store as blockEditorStore } from '../store';
@@ -18,10 +21,34 @@ export interface BoundField {
 	attribute: string;
 	args?: Record< string, unknown >;
 	source: Omit< BlockBindingsSource, 'name' >;
+	/**
+	 * The list that has the field, for a block inside of a List of Items block.
+	 */
+	list?: BoundField;
 }
 
+/** A field as a source lists it. */
+type ListedField = {
+	args?: unknown;
+	type?: string | string[];
+	label?: string;
+	items?: BlockBindingsSourceField[];
+};
+
+type BoundList = {
+	label?: string;
+	/** The parts that each item has. Undefined when the list does not exist. */
+	fields?: BlockBindingsSourceField[];
+	isEditable: boolean;
+};
+
 /**
- * Blocks that show the fields of another post, term, or comment than the
+ * The block that shows its inner blocks for each item of a list.
+ */
+const LIST_BLOCK = 'core/repeat';
+
+/**
+ * Blocks that show the fields of another post, term, comment, or item than the
  * blocks around them do.
  *
  * Keep in sync with `WP_Block::FIELD_SCOPES`.
@@ -32,6 +59,7 @@ const FIELD_SCOPES = [
 	'core/comments',
 	'core/navigation',
 	'core/post-content',
+	LIST_BLOCK,
 ];
 
 /**
@@ -48,13 +76,15 @@ const FIELD_BLOCKS = [
  * Returns the fields shown by a block and the blocks inside it, in the order
  * of the document.
  *
- * @param select   The select function of the registry.
- * @param clientId The block. An empty string returns the fields of all blocks.
+ * @param select    The select function of the registry.
+ * @param clientId  The block. An empty string returns the fields of all blocks.
+ * @param withItems Whether to return the fields of the items of a list too.
  * @return The fields.
  */
 export function getBoundFields(
 	select: SelectFunction,
-	clientId: string
+	clientId: string,
+	withItems = false
 ): BoundField[] {
 	const { getBlockAttributes, getBlockName, getBlockOrder, getSettings } =
 		select( blockEditorStore );
@@ -68,7 +98,7 @@ export function getBoundFields(
 	>;
 	const fields: BoundField[] = [];
 
-	function visit( id: string ) {
+	function visit( id: string, list?: BoundField ) {
 		const name = getBlockName( id ) ?? '';
 		const bindings = getBlockAttributes( id )?.metadata?.bindings as
 			Bindings | undefined;
@@ -88,12 +118,19 @@ export function getBoundFields(
 					attribute,
 					args: binding.args,
 					source,
+					list,
 				} );
 			}
 		}
 
-		if ( ! FIELD_SCOPES.includes( name ) ) {
-			getBlockOrder( id ).forEach( visit );
+		const isList = withItems && name === LIST_BLOCK;
+		if ( isList || ! FIELD_SCOPES.includes( name ) ) {
+			const ownList = isList
+				? fields.find( ( field ) => field.clientId === id )
+				: list;
+			getBlockOrder( id ).forEach( ( innerId ) =>
+				visit( innerId, ownList )
+			);
 		}
 	}
 	visit( clientId );
@@ -147,11 +184,18 @@ export function isFieldEditable(
 	field: BoundField,
 	blockContext: Record< string, unknown >
 ): boolean {
-	const { clientId, attribute, args, source } = field;
+	const { clientId, attribute, args, source, list } = field;
 	const name = select( blockEditorStore ).getBlockName( clientId ) ?? '';
-	const context = getBlockBindingsContext( blockContext, undefined, [
-		source,
-	] );
+	const context = getBlockBindingsContext(
+		list
+			? {
+					...blockContext,
+					'repeat/item': getList( select, list, blockContext ),
+				}
+			: blockContext,
+		undefined,
+		[ source ]
+	);
 	if (
 		FIELD_BLOCKS.includes( name ) ||
 		! source.setValues ||
@@ -161,16 +205,66 @@ export function isFieldEditable(
 	}
 
 	// Text in a field for numbers would make the post impossible to save.
-	const fieldType = (
-		source.getFieldsList?.( { select, context } ) as
-			Array< { args?: unknown; type?: string } > | undefined
-	 )?.find( ( item ) => fastDeepEqual( item.args, args ) )?.type;
+	const fieldTypes = (
+		( source.getFieldsList?.( { select, context } ) ?? [] ) as ListedField[]
+	 )
+		.filter( ( item ) => fastDeepEqual( item.args, args ) )
+		.map( ( { type } ) => ( type === 'integer' ? 'number' : type ) );
 	const attributeType = getBlockType( name )?.attributes[ attribute ]?.type;
 
 	return (
-		! fieldType ||
-		( fieldType === 'integer' ? 'number' : fieldType ) ===
-			( attributeType === 'rich-text' ? 'string' : attributeType )
+		! fieldTypes.length ||
+		fieldTypes.includes(
+			attributeType === 'rich-text' ? 'string' : attributeType
+		)
+	);
+}
+
+/**
+ * Returns what is known about the items of a list.
+ *
+ * @param select       The select function of the registry.
+ * @param list         The list.
+ * @param blockContext The block context around the list.
+ * @return The parts that each item has, and whether the user may edit them.
+ */
+function getList(
+	select: SelectFunction,
+	list: BoundField,
+	blockContext: Record< string, unknown >
+): BoundList {
+	const { source, args } = list;
+	const context = getBlockBindingsContext( blockContext, undefined, [
+		source,
+	] );
+	const field = (
+		( source.getFieldsList?.( { select, context } ) ?? [] ) as ListedField[]
+	 ).find( ( item ) => item.items && fastDeepEqual( item.args, args ) );
+	return {
+		label: field?.label,
+		fields: field?.items,
+		isEditable: isFieldEditable( select, list, blockContext ),
+	};
+}
+
+/**
+ * Returns what is known about the list that a List of Items block shows.
+ *
+ * @param clientId The block.
+ * @return The parts that each item has, and whether the user may edit them.
+ */
+export function useBoundList( clientId: string ): BoundList {
+	const blockContext = useContext( BlockContext );
+	return useSelect(
+		( select ) => {
+			const list = getBoundFields( select, clientId ).find(
+				( field ) => field.clientId === clientId
+			);
+			return list
+				? getList( select, list, blockContext )
+				: { isEditable: false };
+		},
+		[ clientId, blockContext ]
 	);
 }
 
@@ -205,9 +299,18 @@ export function useBlocksWithEditableFields(): string[] {
 	return useSelect(
 		( select ) => [
 			...new Set(
-				getBoundFields( select, '' )
-					.filter( ( field ) =>
-						isFieldEditable( select, field, blockContext )
+				getBoundFields( select, '', true )
+					.filter(
+						( field ) =>
+							// The items are edited, and not the list.
+							select( blockEditorStore ).getBlockName(
+								field.clientId
+							) !== LIST_BLOCK &&
+							! (
+								field.list &&
+								isFieldEmpty( select, field.list, blockContext )
+							) &&
+							isFieldEditable( select, field, blockContext )
 					)
 					.map( ( { clientId } ) => clientId )
 			),
