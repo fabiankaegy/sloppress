@@ -586,6 +586,16 @@ Lists are short, and only have what people can insert. Anything else needs its n
 
 **Tests:** the last two in `tests/phpunit/tests/abilities-api/wpRegisterCoreBlockCatalogAbilities.php`.
 
+### Requests for real agents
+
+**Intent:** Tests can show that an ability works, but not that an agent uses it well. So 20 requests that site owners make go to a real agent, with the abilities as its only tools, and a script compares the site before and after. The first run found that an agent could not put a button into a component, whatever it tried, and that nothing told it so.
+
+- Run it after a change to an ability, also when only a description or an error message changed: `tools/slopfork/agent-tasks/run.sh`. Its README explains the result. It costs about two dollars, so it is not part of CI.
+- An agent that did more than someone asked for is a worse result than one that says that it can not do something.
+- An agent must not get any other tool, so the script looks at the list that it really has, and stops otherwise.
+
+**Files:** `tools/slopfork/agent-tasks/`.
+
 ### Find and change single blocks of a post
 
 An agent that changes one heading should not have to read and send the whole page. `core/content-blocks-query` searches for text in the titles and blocks of all posts that the user can edit, and returns a short part of the text and a reference for each block. `core/content-blocks-get` returns an outline of a post, with a reference for each block. An instance of a synced pattern has `from_pattern` there: the texts that it did not replace, which are often samples that somebody forgot. `core/content-blocks-update` updates, inserts, moves, and removes blocks by their reference, and saves the post. Everything else keeps its exact source, and the changed blocks are what the editor saves. `core/content-blocks-undo` takes one of these changes back. `core/content-create` takes `blocks` too, and returns their references.
