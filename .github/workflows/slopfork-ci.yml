@@ -239,5 +239,4 @@ jobs:
         working-directory: gutenberg/test/e2e
       - run: npm run test:e2e:gutenberg -- --project=chromium --fully-parallel ${{ matrix.part == 'a few' && '$( tools/slopfork/gutenberg-e2e/pull-request-specs.sh HEAD^1 )' || format( '--shard={0}', matrix.part ) }}
         env:
-          SITES: 3
           PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --env PHP_CLI_SERVER_WORKERS --entrypoint php wordpressdevelop/php:8.4-fpm
