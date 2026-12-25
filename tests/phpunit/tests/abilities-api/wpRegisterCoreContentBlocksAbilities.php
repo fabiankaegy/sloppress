@@ -728,7 +728,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$id       = self::factory()->post->create(
 			array(
 				'post_type'    => 'wp_block',
-				'post_content' => self::CONTENT,
+				'post_content' => '<!-- wp:heading {"metadata":{"name":"Title","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><h2 class="wp-block-heading">Title</h2><!-- /wp:heading -->',
 			)
 		);
 		$content  = array( 'Title' => array( 'content' => 'Mine' ) );
@@ -755,6 +755,51 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 			}
 		}
 		unregister_block_pattern( 'test/synced' );
+	}
+
+	/**
+	 * It would be saved, but nobody would see it.
+	 */
+	public function test_content_that_a_synced_pattern_does_not_have_is_not_saved() {
+		$this->log_in( 'editor' );
+		$pattern = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_content' => '<!-- wp:paragraph {"metadata":{"name":"Text","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><p>Text</p><!-- /wp:paragraph -->',
+			)
+		);
+		$block   = static fn( string $name ): array => array(
+			'name'       => 'core/block',
+			'attributes' => array(
+				'ref'     => $pattern,
+				'content' => array( $name => array( 'content' => 'Mine' ) ),
+			),
+		);
+		$id      = $this->create_page();
+		$insert  = static fn( array $block ): array => array(
+			'edits' => array(
+				array(
+					'action' => 'insert',
+					'blocks' => array( $block ),
+				),
+			),
+		);
+
+		$this->assert_creates_nothing( 'unknown_value', array( 'blocks' => array( $block( 'Title' ) ) ) );
+		$error = $this->execute( 'update', $id, $insert( $block( 'Title' ) ) );
+		$this->assertWPError( $error );
+		$this->assertStringEndsWith( 'It has: Text.', $error->get_error_message() );
+		$this->assertSame( self::CONTENT, get_post( $id )->post_content );
+
+		// The pattern can lose a name later. That must not stop other changes.
+		$this->assertNotWPError( $this->execute( 'update', $id, $insert( $block( 'Text' ) ) ) );
+		wp_update_post(
+			array(
+				'ID'           => $pattern,
+				'post_content' => '<!-- wp:separator /-->',
+			)
+		);
+		$this->assertNotWPError( $this->execute( 'update', $id, $insert( $this->get_paragraph( 'Hi' ) ) ) );
 	}
 
 	public function test_synced_patterns_keep_their_options_and_slots() {
