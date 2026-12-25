@@ -1624,7 +1624,8 @@ module.exports = function(grunt) {
 				options: {
 					patterns: [
 						{
-							match: new RegExp( '\/\/# sourceMappingURL=.*\\s*', 'g' ),
+							// Only the link. The script of a worker can be a string in another file, which goes on after it.
+							match: /\/\/# sourceMappingURL=[^\s'"`]*\s*/g,
 							replacement: ''
 						}
 					]
