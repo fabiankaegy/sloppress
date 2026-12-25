@@ -1,0 +1,116 @@
+{
+	"tolerance": {
+		"js": 5,
+		"css": 2,
+		"html": 3,
+		"files": 0,
+		"queries": 3,
+		"styled": 3
+	},
+	"screens": {
+		"Dashboard": {
+			"js": 1250,
+			"css": 192,
+			"html": 41,
+			"files": 100,
+			"queries": 40,
+			"styled": 3
+		},
+		"Posts": {
+			"js": 1132,
+			"css": 192,
+			"html": 43,
+			"files": 90,
+			"queries": 40,
+			"styled": 3
+		},
+		"Media": {
+			"js": 1217,
+			"css": 189,
+			"html": 51,
+			"files": 89,
+			"queries": 24,
+			"styled": 3
+		},
+		"Comments": {
+			"js": 1135,
+			"css": 189,
+			"html": 42,
+			"files": 89,
+			"queries": 22,
+			"styled": 4
+		},
+		"Categories": {
+			"js": 1135,
+			"css": 189,
+			"html": 39,
+			"files": 89,
+			"queries": 18,
+			"styled": 2
+		},
+		"Plugins": {
+			"js": 1165,
+			"css": 190,
+			"html": 42,
+			"files": 97,
+			"queries": 19,
+			"styled": 2
+		},
+		"Users": {
+			"js": 1135,
+			"css": 189,
+			"html": 42,
+			"files": 89,
+			"queries": 21,
+			"styled": 3
+		},
+		"Settings": {
+			"js": 838,
+			"css": 202,
+			"html": 61,
+			"files": 92,
+			"queries": 17,
+			"styled": 9
+		}
+	},
+	"files": {
+		"wp-admin/css/common.css": 14,
+		"wp-admin/css/dashboard.css": 5,
+		"wp-admin/css/edit.css": 7,
+		"wp-admin/css/forms.css": 7,
+		"wp-admin/css/list-tables.css": 8,
+		"wp-admin/css/media.css": 5,
+		"wp-admin/css/themes.css": 7,
+		"wp-admin/js/common.js": 9,
+		"wp-admin/js/updates.js": 10,
+		"wp-includes/css/dashicons.css": 36,
+		"wp-includes/css/dist/admin-app/style.css": 15,
+		"wp-includes/css/dist/components/style.css": 43,
+		"wp-includes/css/media-views.css": 9,
+		"wp-includes/js/dist/admin-app-dataviews.js": 98,
+		"wp-includes/js/dist/admin-app-list.js": 19,
+		"wp-includes/js/dist/admin-app-more.js": 102,
+		"wp-includes/js/dist/admin-app-posts.js": 17,
+		"wp-includes/js/dist/admin-app-ui.js": 181,
+		"wp-includes/js/dist/admin-app.js": 30,
+		"wp-includes/js/dist/blocks.js": 50,
+		"wp-includes/js/dist/commands.js": 24,
+		"wp-includes/js/dist/components.js": 332,
+		"wp-includes/js/dist/compose.js": 11,
+		"wp-includes/js/dist/core-commands.js": 8,
+		"wp-includes/js/dist/core-data.js": 79,
+		"wp-includes/js/dist/data.js": 9,
+		"wp-includes/js/dist/date.js": 25,
+		"wp-includes/js/dist/dom.js": 7,
+		"wp-includes/js/dist/element.js": 5,
+		"wp-includes/js/dist/notices.js": 47,
+		"wp-includes/js/dist/rich-text.js": 15,
+		"wp-includes/js/dist/router.js": 6,
+		"wp-includes/js/dist/vendor/moment.js": 19,
+		"wp-includes/js/dist/vendor/react-dom.js": 67,
+		"wp-includes/js/jquery/jquery-migrate.js": 7,
+		"wp-includes/js/jquery/jquery.js": 30,
+		"wp-includes/js/jquery/ui/core.js": 7,
+		"wp-includes/js/underscore.js": 7
+	}
+}
