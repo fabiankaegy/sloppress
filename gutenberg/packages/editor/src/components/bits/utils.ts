@@ -232,7 +232,8 @@ export function getAvailableBits(
 			}
 			return getFields( source, context )
 				.filter(
-					( { type, post_types: postTypes } ) =>
+					( { type, post_types: postTypes, removed } ) =>
+						! removed &&
 						types.includes( type ) &&
 						( ! postTypes?.length ||
 							! context.postType ||

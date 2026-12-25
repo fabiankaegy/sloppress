@@ -198,6 +198,29 @@ describe( 'CommandMenu', () => {
 		);
 	} );
 
+	it( 'goes to the first screen of a menu, also when the screen has an action of it', async () => {
+		const register = ( command: Partial< CommandConfig > ) =>
+			dispatch( commandsStore ).registerCommand( {
+				menu: 'users.php',
+				...command,
+			} as CommandConfig );
+		// Another name than in the tests before, because of "Recent".
+		register( { name: 'test/users', label: 'Users', url: 'users.php' } );
+		register( {
+			name: 'test/broken',
+			label: 'Add User',
+			url: 'user-new.php',
+			path: 'Users',
+			context: 'root',
+		} );
+		dispatch( commandsStore ).open();
+		await render( <CommandMenu /> );
+		const group = page.getByRole( 'group', { name: 'Go to' } );
+		await expect.element( group ).toHaveTextContent( /Users$/ );
+		expect( group.getByRole( 'option' ).elements() ).toHaveLength( 1 );
+		dispatch( commandsStore ).unregisterCommand( 'test/users' );
+	} );
+
 	it( 'works when a plugin has a command without a label', async () => {
 		dispatch( commandsStore ).registerCommand( {
 			name: 'test/broken',

@@ -376,7 +376,9 @@ test.describe( 'Meta boxes in the form of a post', () => {
 			page,
 			muPlugin,
 			'e2e_post_surroundings',
-			`add_action( 'in_admin_header', function () {
+			`// And a notice on the page, not in the tray.
+			add_filter( 'admin_notice_place', static fn() => 'page' );
+			add_action( 'in_admin_header', function () {
 				echo '<div style="height:60px">Shop</div><style>#wpbody { display: inline-block; width: 100%; }</style>';
 			} );
 			add_action( 'admin_notices', function () {

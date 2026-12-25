@@ -11,12 +11,11 @@
 /* global MutationObserver, ResizeObserver */
 
 /**
- * Starts the menu.
+ * Starts the menu. Its icon is in the template `wp-admin-bar-more-icon`.
  *
  * @param {Object}   settings
  * @param {string[]} settings.core  The IDs of the items that always stay.
  * @param {string}   settings.label The name of the menu.
- * @param {string}   settings.icon  Its icon, as HTML.
  */
 window.wpAdminBarMore = function( settings ) {
 	const PREFIX = 'wp-admin-bar-';
@@ -47,7 +46,8 @@ window.wpAdminBarMore = function( settings ) {
 	button.setAttribute( 'aria-expanded', 'false' );
 	button.setAttribute( 'aria-label', settings.label );
 	button.title = settings.label;
-	button.innerHTML = settings.icon;
+	// Not with `innerHTML`, which a site can forbid with its Content Security Policy.
+	button.append( document.getElementById( 'wp-admin-bar-more-icon' ).content.cloneNode( true ) );
 	const wrapper = document.createElement( 'div' );
 	wrapper.className = 'ab-sub-wrapper';
 	const list = document.createElement( 'ul' );

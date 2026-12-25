@@ -1,11 +1,12 @@
 /*
  * Shared `@wordpress/ui` runtime for the split admin-app bundles (not the shell).
  * Re-exports only the symbols used by those bundles so unused primitives
- * (such as Combobox, Breadcrumb, Avatar, Meter, and AlertDialog) are not
+ * (such as Avatar, Meter, and AlertDialog) are not
  * shipped. Kept in sync by `routes/admin-app/test/admin-app-ui-exports.test.ts`.
  */
 export {
 	Badge,
+	Breadcrumb,
 	Button,
 	ButtonLink,
 	Calendar,
@@ -32,6 +33,7 @@ export {
 	Progress,
 	RadioGroupControl,
 	RangeCalendar,
+	SearchableChipSelectControl,
 	Select,
 	SelectControl,
 	Skeleton,

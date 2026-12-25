@@ -13,11 +13,8 @@ class Diff_WpTextDiffRendererTable_Test extends WP_UnitTestCase {
 
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
-		require_once ABSPATH . 'wp-includes/Text/Diff.php';
-		require_once ABSPATH . 'wp-includes/Text/Diff/Renderer.php';
-		require_once ABSPATH . 'wp-includes/Text/Diff/Renderer/inline.php';
-		require_once ABSPATH . 'wp-includes/class-wp-text-diff-renderer-table.php';
-		require_once ABSPATH . 'wp-includes/class-wp-text-diff-renderer-inline.php';
+		// Loads all classes, because other code checks for one of them, and expects all.
+		require_once ABSPATH . 'wp-includes/wp-diff.php';
 	}
 
 	public function set_up() {

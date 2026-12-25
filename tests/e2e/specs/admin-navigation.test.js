@@ -68,7 +68,7 @@ test.describe( 'The navigation of the admin', () => {
 		const app = page.locator( '.admin-app__surface' );
 		const place = await app.boundingBox();
 		expect( place.y ).toBe( await page.locator( '#wpadminbar' ).evaluate( ( { offsetHeight } ) => offsetHeight ) );
-		await expect( section.locator( '[aria-current]' ) ).toHaveText( 'All Posts' );
+		await expect( section.locator( '[aria-current]' ) ).toHaveText( 'All posts' );
 		await expect( getItem( page, 'Posts' ) ).toHaveAttribute( 'aria-current', 'true' );
 
 		await markPage( page );

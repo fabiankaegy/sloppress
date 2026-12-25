@@ -55,6 +55,8 @@ function wp_admin_app_supports_post_type( $post_type ) {
 	return $post_type_object
 		&& $post_type_object->show_ui
 		&& 'attachment' !== $post_type
+		// Without the screen for patterns, only the classic list can import one.
+		&& ( 'wp_block' !== $post_type || wp_get_admin_app_screens() )
 		&& current_user_can( $post_type_object->cap->edit_posts );
 }
 
@@ -556,7 +558,7 @@ function wp_admin_app_print_page_data() {
 		for ( const id of [ 'wpcontent', 'wpbody-content' ] ) {
 			page.surroundings[ id ] = Array.from(
 				document.getElementById( id ).children
-			).filter( ( element ) => ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, #screen-meta, #screen-meta-links, .clear, script, noscript, style, link' ) ).map( ( element ) => element.cloneNode( true ) );
+			).filter( ( element ) => ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, #screen-meta, #screen-meta-links, #wp-admin-notifications, .clear, script, noscript, style, link' ) ).map( ( element ) => element.cloneNode( true ) );
 		}
 		page.parts = {};
 		const copyElements = ( element ) => {

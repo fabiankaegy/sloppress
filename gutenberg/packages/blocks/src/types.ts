@@ -985,6 +985,14 @@ export interface BlockBindingsSourceField {
 	 * The parts that each item of a list has.
 	 */
 	items?: BlockBindingsSourceField[];
+	/**
+	 * The current value as HTML, when it is the same everywhere.
+	 */
+	value?: string;
+	/**
+	 * Whether only the content that has it can still use it.
+	 */
+	removed?: boolean;
 }
 
 /**

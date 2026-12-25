@@ -120,6 +120,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | Upstream workflows are removed | They target upstream's infrastructure. The fork has its own. | `tools/slopfork/untracked-paths.txt` |
 | Gutenberg's end-to-end tests run on core | Upstream runs them with the Gutenberg plugin and Docker. Here they show if a change to the fork breaks what the editor did before. They run for `trunk` and the branches of the sync, in Chromium. `known-failures.json` has the tests that can't pass here, each with the reason. A sync can add to it when the reason is the plugin or the setup, and never for a change of the fork: that needs a fix, or a new expectation in the test. `KNOWN_FAILURES=only` runs the ones in it, to find those that pass again. | `tools/slopfork/gutenberg-e2e/`, `npm run test:e2e:gutenberg`, `.github/workflows/slopfork-ci.yml` |
 | Core's CSS has another minifier | The one of upstream drops nested rules, `@starting-style`, and some selectors, and does not say so. A site in production then looks different from the one of a developer. This one comes with Gutenberg, and stops the build when it can not read something. | `tools/slopfork/minify-css.js` with its tests, `cssmin` in `Gruntfile.js` |
+| CI tests in parts | One end-to-end job took up to 35 minutes, and every pull request waited for it. Now one job builds, and others share the result: only within a run, so it is never an old one. PHPUnit, the end-to-end tests, and Storybook are jobs of their own. Tests of another file may run in another job, so a test sets up everything that it needs. When a part takes more than 10 minutes, add one. | `.github/workflows/slopfork-ci.yml`, `tools/slopfork/phpunit-shard.js` |
 | Linters only check what the fork changed | Upstream checks its own files, and all of them take too long. The rules are the ones of upstream. Adding a suppression needs a reason in a comment next to it. When a sync brings errors into files of the fork, fix the code. | `tools/slopfork/lint.sh`, `.github/workflows/slopfork-ci.yml` |
 | Gutenberg builds with the `wp` prefix | Core calls the generated admin pages as `wp_*`, and `gutenberg_*` functions clash with the Gutenberg plugin. Upstream sets this name when it builds for core. | `wpPlugin.name` in `gutenberg/package.json` |
 | No `prepare` script in Gutenberg | It installs git hooks, and fails because `gutenberg/` is not a repository. | `gutenberg/package.json` |
@@ -267,7 +268,8 @@ A live value inside a sentence: "Written by Ana on March 3". Upstream now calls 
 - **A value can keep changing in the browser.** A source returns HTML with directives of the Interactivity API, and enqueues its module while it renders. There is no other API for this. Relative dates work this way: the browser only replaces the text of the server when the date moved on, because its words can differ from the translations of WordPress.
 - **It renders once, with the block that holds it.** No marker may be left after that, because an ancestor could resolve it with another post.
 - **The sentence is the preview.** The editor shows the current value where the bit is, with changes that are not saved. Without a post, as in a template, it shows the name of the field. The value itself is not written into the content, because it would make every visit an edit.
-- **No JavaScript is needed for a new source.** Core's sources read their values from the editor's data. For all others, the editor asks the server.
+- **No JavaScript is needed for a new source.** Core's sources read their values from the editor's data. For all others, the editor asks the server, unless the field has its `value`.
+- **A field can be `removed`.** The bits that use it still work, but nobody can pick it anymore.
 - **Everything saved is untrusted.** Settings that a field does not declare are dropped, values are checked against their type, and core sanitizes what a source returns.
 
 Files: `src/wp-includes/bits.php`, `src/wp-includes/class-wp-bits-processor.php`, `src/wp-includes/block-bindings/`, `WP_Block::get_block_bindings_source_value()`, `WP_Block_Bindings_Source::get_fields()`, and plain text for attributes in `WP_Block::process_block_bindings()`.
@@ -280,6 +282,20 @@ In the editor: `gutenberg/packages/editor/src/components/bits/`, `hooks/bits.ts`
 - `block-library`: `src/bits/`, the module for relative dates on the site.
 
 Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-controller.php`, `tests/e2e/specs/bits.test.js`, `gutenberg/packages/editor/src/components/bits/test/`, `bindings/test/fields`, `gutenberg/packages/block-library/src/bits/test/`, and in `gutenberg/packages/rich-text/` `delete`, `to-dom` and `to-plain-text`.
+
+### Site facts
+
+**Intent:** A phone number, a price or an address is saved once, at Settings → Site Facts, and used in any text. When it changes there, every text has the new one.
+
+- **A fact is a name and one line of plain text.** There are no types. It is a source of the feature "Bits" (`core/site-facts`), so a writer types `//` and picks it, and a block can be connected to it. The facts come first in that list, because somebody made them for exactly this. `src/wp-settings.php` has the order.
+- **The key of a fact never changes,** also when it gets another name, and a new fact never gets the key of a deleted one. Otherwise a text would show another value.
+- **The form says where a fact is used,** with the index of "Where something is used".
+- **Deleting never breaks a text.** Without uses, the fact is gone, and there is "Undo". When something uses it, there is a question first. The fact then stays in the option as `removed`, so the texts keep its last value. Without that, they would show the value from when somebody wrote them.
+- **People who can change the settings** can change facts. The editor has the current values for everyone who writes.
+
+**Files:** `src/wp-includes/block-bindings/site-facts.php` has the option `site_facts` and the source, `src/wp-admin/includes/admin-app-site-facts.php` the screen and saving, and `gutenberg/routes/admin-screen/site-facts/` its component. The type `site_fact` is in `uses.php`, `class-wp-uses-index.php` and `class-wp-uses-finder.php`.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppSiteFacts.php`, `tests/e2e/specs/site-facts.test.js`, and `utils` and `select-value` in `gutenberg/packages/editor/src/components/bits/test/`.
 
 ### Plugins can add controls to the inspector panels of other blocks
 
@@ -604,6 +620,7 @@ All of them open and save without a page load. The app asks before unsaved chang
 - **The next screen of the app** has other settings for the palette, such as the post that is open. They are in a script whose ID ends in `-js-extra`. The app runs such a script again when it is different, so it needs no code for the palette. A row is a link, and the app opens it like any other link.
 - **Words:** `wp_get_screen_words()` and `wp_get_setting_words()` have the words that people use and the screens do not, such as "favicon" for the site icon. They can be translated.
 - **Content:** `/wp-block-editor/v1/admin-search` finds posts of all types, media, users, terms, templates, patterns and menus by title in one request, only what the user can edit. It has its own group, which starts empty, so what is there already never moves.
+- **In a network,** each site has its own index and its own "Recent", also when the sites share the storage of the browser. My Sites and the network admin are in the index (`wp_get_site_commands()`). In the network admin, the search finds sites and all users, for people who can manage them. The personal dashboard has no content.
 - **Order:** `rank.ts` compares words, not letters. What someone picked before for the same text comes first. Between matches that are equally good, it is what they used last, then the shorter name. What deletes something is never the first result (`isDestructive()`).
 - **Actions:** `useScreenCommands()` of the admin app keeps the header and the tabs of the screen where the palette finds them when it opens, so the app does not load anything for it. `ActionCommands` in `admin-post-list` does the same for the selected rows of the lists. `PostActionCommands` does it for the editor. They use the same actions as the menus, with the same dialogs.
 - **Nothing found:** It offers to add a page or a post with that title. A command with `isFallback` shows only there.
@@ -628,6 +645,7 @@ All of them open and save without a page load. The app asks before unsaved chang
 **How it works:** The parts are in `gutenberg/routes/admin-app/`, and every screen uses them:
 
 - Only the row that changes renders again. All of them do with a new action, a new `renderItemLink` or a new context, so these must not depend on the rows or the selection. `useEvent()` helps with functions.
+- The `render` of a field is a component outside of the fields, and gets what changes from a context. A function inside of them is another component after each answer of the server. React then replaces all cells, and a button in one loses the focus. `AdminList` also gives the focus back when it has loaded, because its rows are inert until then.
 - `useOptimisticState()` shows a change while its request runs. The changes reach the server in the order they were made, and one that fails takes back only itself. The ones that the server saved belong to the data that it sent, so they are still there after going back to a screen.
 - `useOptimisticList()` does this for the rows of a list, the number of items and the numbers in the tabs. A change of a list says what is the case after it, so it can run again on the answer of the server. It also moves the focus to the next row when the one with the focus leaves.
 - `inOrder()` sends the changes of all lists and widgets one after another, so that the last answer has all of them. A link that someone clicks in the meantime opens after them, also when it leads to another page, because the browser would stop the requests.
@@ -638,7 +656,9 @@ After a change, all screens that were open before are old. A list shows at once 
 
 `post-changes.tsx` in `gutenberg/routes/admin-post-list/` and `list-changes.ts` in `gutenberg/routes/admin-screen/` say what each action changes. Only the server knows some of it, such as the status that a post had before the trash, so that comes with the answer. The form of quick edit hides while it saves, and comes back with what someone typed when the server refuses it.
 
-**Tests:** The `test/` folders next to the JavaScript, `tests/e2e/specs/admin-app-changes.test.js`, and "goes back when a change does not work" in `tests/e2e/specs/admin-app-dashboard.test.js`.
+A message does not repeat what the screen shows. When the button says "Saved" or the switch is on, "Settings saved." and "Plugin activated." are only read out. A message stays when it says more, when it has Undo or a link, or when the row left the view. `get_places_of_results()` in `class-wp-admin-app-screen.php` has the texts of WordPress and where their result shows, and `takeMessages()` in `navigation.ts` reads that. A text that is not in it, also when upstream changes one, shows as a message. `CopyButton` says "Copied" itself.
+
+**Tests:** `tests/e2e/specs/admin-app-quiet-messages.test.js`, the `test/` folders next to the JavaScript, `tests/e2e/specs/admin-app-changes.test.js`, and "goes back when a change does not work" in `tests/e2e/specs/admin-app-dashboard.test.js`.
 
 ### The admin app holds still
 
@@ -649,6 +669,7 @@ After a change, all screens that were open before are old. A list shows at once 
 - **Before the first draw:** The browser shows the page before the app has drawn the screen. Until then, the frame has an empty sheet where the panels come, so only the content appears. The class `wp-admin-app-page` is for that, and `start()` takes it away. There is no skeleton, because nothing knows the size of the rows.
 - **A click** never leads to an empty screen. The last one stays until the data and the script of the next one are there (`preloadFiles()`).
 - **Page loads** of the app have no view transition. The one of WordPress keeps the last page and ignores clicks until it is over, which took longer than the screen itself. The first frame still waits for the toolbar, so nobody sees half of the menu. Other screens still have it between them.
+- **Between screens,** the edge between two panels moves to its new place when a panel comes, goes, or gets another width (`panel-movement.ts`), and the content fades in (`style.css`). The new screen has its last size at once and can be used. What moves is a strip on top of it that ignores clicks. It does not use view transitions, because no browser gives clicks to an element while it is in one. No screen has to do anything for it, and none should have a movement of its own.
 - **The end of the classic screen:** Scripts of plugins add boxes to the end of `.wrap`, which is `#wp-admin-app-place` above the content here. `endObserver` moves what they put at its end to `#wp-admin-app-end`, below the content. A screen has only one `.wrap`, because jQuery adds a copy to each.
 - **Widgets that load later:** The browser remembers the height of each widget on the dashboard (`widget-heights.ts`), so only the first visit moves.
 - **Before the answer:** Another layout of the posts keeps the cells that it knows (`use-known-cells.ts`), and has room for the pictures that will come.
@@ -657,7 +678,7 @@ After a change, all screens that were open before are old. A list shows at once 
 
 **When syncing:** `modal/style.scss` and `use-modal-exit-animation.ts` in the components package replace the keyframes of upstream. If upstream does that too, take theirs.
 
-**Tests:** `tests/e2e/specs/admin-app-layout-shift.test.js` with the example plugin `tests/e2e/assets/late-content.php` loads the main screens with late scripts, at two widths, and fails when something moves. Also `use-known-cells.jsdom.test.ts`, `widget-heights.test.ts` and the tests of the snackbar.
+**Tests:** `tests/e2e/specs/admin-app-layout-shift.test.js` with the example plugin `tests/e2e/assets/late-content.php` loads the main screens with late scripts, at two widths, and fails when something moves. `tests/e2e/specs/admin-app-movement.test.js` clicks while something moves. Also `panel-movement.browser.test.ts`, `use-known-cells.jsdom.test.ts`, `widget-heights.test.ts` and the tests of the snackbar.
 
 ### Dashboard
 
@@ -804,7 +825,7 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 - **Templates, with the tab Template parts,** are at `themes.php?page=templates`. All of them are in the data of the screen, because a site only has a few dozen, so a search or a filter needs no request. The functions for changes use the REST API in PHP, so its checks and hooks stay. A classic theme only has the template parts, when it supports them.
 - **Templates have groups** by what they are for: Pages, Blog, those of each plugin and post type, and General. The slug decides it, so nobody has to sort anything. A plugin can name its own with `wp_register_block_template_group()` (`src/wp-includes/block-template-groups.php`). "Front Page", "Blog Home", "Index" and "Page: 404" have names that people know, except when the app is off, because upstream's tests look for the old ones. The slugs stay the same.
 - **The cards of templates, template parts and patterns are the same:** a frame, with the name and the menu in the footer. The table of the templates also has their description.
-- **Previews of templates** are the site with one template and real content, in a frame without scripts. So the list needs no code of the editor.
+- **Previews of templates** are the site with one template and real content, in a frame without scripts. So the list needs no code of the editor. Each one only loads when it is almost on the screen.
 - **Styles** are at `themes.php?page=styles`, with the sections of the Site Editor next to the site. The list of sections is there at once, and the controls are those of the Site Editor. The scripts of the editor load after that. A classic theme has the Style Book, when it has editor styles or a `theme.json`. "Live Preview" of a block theme opens this screen too, and "Activate" also saves the changes.
 - **The preview of the styles** is the page that visitors see, in a frame, with one stylesheet for all global styles. A change replaces that stylesheet, so links in the preview work and the content is real. The CSS from JavaScript has to be the same as the one from PHP. The scripts of the site run in it, as when the same person visits the site. The `sandbox` only stops dialogs, forms, new windows and leaving the admin. It is no protection from these scripts, because they are on the same origin.
 - **What the preview shows** depends on the section: the Style Book for Typography, Colors and Blocks, and the site for the rest. What someone chooses in the switch stays while the screen is open. The title of the preview is a menu with a few different pages of the site. Links in the page work too, so the page itself says what it is and where to edit it (`wp_print_styles_preview_page()`).
@@ -916,7 +937,8 @@ A view of a plugin with the number 0 does not show, like the views of core.
 
 - **The words:** "Add", "Save" and "Saved", "Move to trash", "Restore", "Delete permanently", "Empty trash". "Delete" is for what has no trash, and "Remove" for what still exists somewhere else.
 - **Titles** say what is there. A screen of the settings has the name of its menu item, such as "General". The title of the browser is still "General Settings".
-- The admin menu and the toolbar still have the words of WordPress.
+- **The admin menu** has them too, so "Add post" is the same in the menu and on the button. `wp_admin_app_change_menu_labels()` runs before any plugin adds its items, so labels of plugins stay as they are. The slugs do not change, and plugins find items by these. Without the app, the menu has the words of WordPress.
+- The toolbar still has the words of WordPress.
 
 **When syncing:** A new word of WordPress in title case needs nothing when its words are in `WP_ADMIN_APP_COMMON_WORDS`. Otherwise, add them there.
 
@@ -1017,7 +1039,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 ### Where something is used
 
-**Intent:** Before someone changes or deletes a template, template part, pattern, menu, or image, they can see which pages it changes. `wp_get_uses( $type, $id )` answers this for a site of any size without searching all content. After a design idea by James Koster.
+**Intent:** Before someone changes or deletes a template, template part, pattern, menu, image, or site fact, they can see which pages it changes. `wp_get_uses( $type, $id )` answers this for a site of any size without searching all content. After a design idea by James Koster.
 
 - **An index in post meta:** Each post has one empty row for each thing that it uses, no matter how often. The thing is in the meta key, such as `_uses:pattern:12`, because only keys have an index in the database. A table of its own would only save a fraction of a millisecond, and every site would need a change of its database. A name with upper case or other letters than ASCII is a hash there, because the database takes some of them for the same.
 - **Nobody should read or write these rows directly.** Their format can change at any time, and they know nothing about files, other themes, the trash, or permissions. `wp_get_uses()` does. The only exception is a list of the posts that use something: `WP_Uses_Index::get_meta_key()` returns the `meta_key` for `WP_Query`.
@@ -1025,13 +1047,15 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Existing content** is counted in the background, 10 seconds at a time, after someone opens the admin. `wp uses count` does it at once. Until then, `complete` is false.
 - **Templates, template parts, and synced patterns that are only files** are read when someone asks, so nothing has to notice when a file changes. A part without a theme belongs to the active theme, so switching themes needs no new count.
 - **It never says "not used".** The states are `used`, `maybe`, `none`, and `counting`. When there are no uses, it looks for signs of others: a number in a shortcode, in a block of a plugin, or in a custom field with a name such as `hero_image` (for files also those of users), the PHP code of the theme, other themes, inactive widgets, and the trash. The code and the options of plugins are not checked, and the message says so. Interfaces should say "No uses found".
+- **The media library** shows the uses at the end of the details of a file, and in the question before it is deleted. The filter "No uses found" reads everything at once with `_wp_find_files_without_uses()`, and has to agree with `wp_get_uses()` for each file, because someone deletes what it shows. The library itself asks for nothing, so it is as fast as before.
+- **Page builders** keep their layout in custom fields. When one has the address of a file, that is a sign, also for a smaller size of the image.
 - **Templates that nobody chooses,** such as `single`, have a `rule` that says what they are for.
 - **Permissions:** The numbers have everything, so that nobody breaks a page that they can't see. Names are only for people who can read the post.
 - **REST:** `used_by` has the numbers, and is null unless `_fields` asks for it, because each item needs a query. The names and signs are in the ability `core/uses-get`, and in `wp uses get`.
 
 **When syncing:** When a core block gets an attribute with the ID of a file, add it to `FILE_ATTRIBUTES` in the finder. When the finder finds more than before, increase `VERSION` in the index, so that sites count again.
 
-**Files:** `uses.php`, `class-wp-uses-index.php`, `class-wp-uses-finder.php`, `class-wp-cli-uses-command.php`, and `abilities/class-wp-abilities-uses.php` in `src/wp-includes/`. The upstream files `wp-settings.php` and `abilities.php` only load them.
+**Files:** `uses.php`, `class-wp-uses-index.php`, `class-wp-uses-finder.php`, `class-wp-cli-uses-command.php`, and `abilities/class-wp-abilities-uses.php` in `src/wp-includes/`. The upstream files `wp-settings.php` and `abilities.php` only load them. In the media library: `delete-files.tsx`, `details-panel.tsx` and `file-screen.tsx` in `gutenberg/routes/admin-media/`.
 
 **Tests:** `tests/phpunit/tests/uses.php` and `abilities-api/wpRegisterCoreUsesAbility.php` next to it.
 
@@ -1088,6 +1112,33 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/e2e/specs/toolbar-more.test.js` with the example plugin `tests/e2e/assets/toolbar-items.php`.
 
+### Notifications
+
+**Intent:** The notices of plugins and themes do not push the screen down. They are in a tray at the bell in the toolbar, without a change to the plugin. Before, 16 plugins took 340 to 690 pixels above the content of every screen, with notices that were not about it.
+
+**The rule:** A notice stays on the page when it is new right after the user did something, or on the plugin's own screen. Everything else is in the tray.
+
+**How it works:** `sort_hook()` runs before all others on the hooks for notices, and looks at what each callback prints. The file of the callback says which plugin it is from.
+
+- **What WordPress prints** stays on the page. So does what is hidden, because a script shows it when something happens, and what is not a complete element, because it can end in the next callback.
+- **"Right after"** is a request that sent a form, the screen that a request with a nonce redirects to (a cookie says so), or an address with one of `wp_removable_query_args()`. "New" means that the tray does not have it yet. A number in the text does not count.
+- **An error is never only in the tray:** One line on the page has the first one, until the user has opened the tray. After that, the same text does not come back.
+- **What the user has seen or closed** is in the user option `admin_notifications`, which is written when something is new, once when the tray opens, and when a notice closes. What someone closed in the tray stays closed for 30 days, also when the plugin does not save it. After that, the same problem can be new.
+- **The tray** is a `popover` of the browser, so it opens without JavaScript. It has the notices themselves, with their forms, nonces and scripts, and not copies. Their boxes, colors and logos do not show. The script counts, and reads out the problem.
+- **Only what this screen prints** is in the tray. Notices from other screens would have old nonces.
+- The filter `admin_notice_place` moves a notice. The filter `admin_notifications` turns the tray off. Without the app, there is none.
+
+**Notices that stay:** `wp_create_notice()` creates one for everyone with a capability, or for one user, until `wp_remove_notice()`. The same ID updates it. In JavaScript, it is `createNotice()` with the type `persistent`, which saves the entity `root/notice`. The toolbar shows it at once, because the store sends `wp-persistent-notices-changed` and the script of the tray gets the stored notices again. When the server refuses it, it is a normal notice on the page. There are no levels, channels or senders: the status is the importance, and an error stays until it is solved.
+
+- **Storage:** Each notice is an option of its own (`wp_notice_…`), so two requests can not overwrite each other, or user meta when it is for one user. The options do not autoload, because visitors do not need them. The admin reads all of them with one query over the index, and keeps them in the object cache. There are 100 at most.
+- **WordPress uses it** for automatic updates that failed, and for scheduled posts that were not published. The second one reads the list of scheduled tasks, which is loaded anyway, and waits ten minutes, because without visitors a task often runs right after the first request.
+
+**When syncing:** `common.js` moves all notices below the title, except the ones in the tray. The tray must not have the class `wrap`: it would then give its heading to a screen that has none in a `.wrap`, and get the notices of that screen. The app replaces what is in the tray in `showScreen()`, together with the notices, and sends `wp-admin-screen-shown` after that. A notice that both screens have stays the same element, on the page and in the tray, because scripts of plugins listen to its buttons (`keepNotices()`). The markup of a notice in the tray is in `.wp-admin-notifications__notice`, and nothing else is.
+
+**Files:** `src/wp-includes/notices.php`, `src/wp-admin/includes/admin-notifications.php` and `class-wp-admin-notifications.php`, `class-wp-rest-notices-controller.php`, `src/js/_enqueues/admin/admin-notifications.js` and `src/wp-admin/css/admin-notifications.css`. Small changes are in `common.js`, in `screen-document.ts`, `screen-scripts.ts` and `style.css` in `gutenberg/routes/admin-app/`, in `watch-changes.ts`, in `wp_admin_app_print_page_data()`, in the store of `gutenberg/packages/notices/`, and in `entities.ts` of `core-data`.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminNotifications.php`, `tests/phpunit/tests/notices/wpCreateNotice.php`, `tests/e2e/specs/admin-notifications.test.js` with the example plugin `tests/e2e/assets/admin-notifications.php`, which also runs in Firefox and WebKit, and `gutenberg/routes/admin-app/test/screen-document.browser.test.ts`.
+
 ### Screens hold more content than expected
 
 **Intent:** The admin works with the content of a real site: long names, 25 columns, many notices, languages from right to left, and pictures that are gone. Nothing covers something else, and every action stays in reach. That is part of the parts that all screens share, so a new screen has it too.
@@ -1123,7 +1174,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 | gutenberg 88577 | Only the items that an interaction changes render. | The same, and `interaction-benchmark.browser.test.tsx` |
 | gutenberg 88579 | The items of the grid stay mounted when the number of columns changes. | The same |
 | – | The number of columns follows the gap and the padding, which depend on the density. Upstream always calculates with 32 pixels. | `grid-columns.browser.test.tsx` there |
-| – | No layers for each row, and no CSS that makes the browser calculate the whole page when something adds an element. `tools/slopfork/lint.sh` finds such CSS. The hidden input of a checkbox is not `fixed`, and the actions of a table are only `sticky` when there are columns to scroll to. The same goes for one rule of core in `src/wp-admin/css/list-tables.css`. A new `renderItemLink` only renders the links again, and a new array with the same actions nothing. | `table-scroll-fade.browser.test.tsx` there, and `index.browser.test.tsx` in `gutenberg/packages/ui/src/form/primitives/checkbox/test/` |
+| – | No layers for each row, and no CSS that makes the browser calculate the whole page when something adds an element. `tools/slopfork/slow-css.js` finds such CSS, and says why it is slow. `lint.sh` runs it. The hidden input of a checkbox is not `fixed`, and the actions of a table are only `sticky` when there are columns to scroll to. The same goes for one rule of core in `src/wp-admin/css/list-tables.css`. After the first paint, nothing may make the browser calculate the whole page again: the router reads the title with `textContent`, `ThemeProvider` only writes what is different, and the table waits for its `ResizeObserver`. A new `renderItemLink` only renders the links again, and a new array with the same actions nothing. | `table-scroll-fade.browser.test.tsx` there, and `index.browser.test.tsx` in `gutenberg/packages/ui/src/form/primitives/checkbox/test/` |
 | gutenberg 88578 | Only the fields that an edit can affect render. | `rendering.jsdom.test.tsx` in `gutenberg/packages/dataviews/src/dataform/test/` |
 
 Each entry has the intent, the files, and the tests that prove it works.

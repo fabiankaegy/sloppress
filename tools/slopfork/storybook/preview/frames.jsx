@@ -141,7 +141,11 @@ function Site( { story, version, isInDocs, onReady } ) {
 		if ( isInDocs ) {
 			setHeight( Math.min( 1200, Math.max( 24, contentDocument.body.scrollHeight ) ) );
 		}
-		setFrames( ( current ) => current.filter( ( item ) => item.key === key ).map( ( item ) => ( { ...item, isReady: true, errors: fatal?.textContent ?? ( errors && JSON.parse( errors.textContent ) ) } ) ) );
+		setFrames( ( current ) => {
+			const item = current.find( ( candidate ) => candidate.key === key );
+			// A newer version can take its place while this one gets ready. That one has to stay then.
+			return item ? [ { ...item, isReady: true, errors: fatal?.textContent ?? ( errors && JSON.parse( errors.textContent ) ) } ] : current;
+		} );
 		onReady?.( frame );
 	};
 	const errors = frames.find( ( { isReady } ) => isReady )?.errors;

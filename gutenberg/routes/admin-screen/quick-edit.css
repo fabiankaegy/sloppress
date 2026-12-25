@@ -3,7 +3,9 @@
  * below each other, with the label above.
  */
 
-.admin-app__quick-edit :not(:has(.inline-editor), .inline-editor, .inline-editor *) {
+/* What is not on the way to the form. It has no `:has()`, because that would be slow. See `tools/slopfork/slow-css.js`. */
+.admin-app__quick-edit .admin-app__server-html > :not(.wrap),
+.admin-app__quick-edit :is(.wrap, form, .wp-list-table-scroll, .wp-list-table, #the-list):not(.inline-editor *) > :not(form, .wp-list-table-scroll, .wp-list-table, #the-list, .inline-editor) {
 	display: none;
 }
 

@@ -21,18 +21,32 @@ export function getUndoUrl(
 /**
  * Takes the notices that only confirm a change out of a screen, to show them as messages.
  *
+ * One is only read out when the screen shows the same thing in its place, such as a button that says "Saved".
+ *
  * @param screen   The screen.
  * @param path     Its path.
  * @param undo     Follows a link that takes the change back.
  * @param selector Finds the notices.
+ * @param spoken   Gets the texts to read out, when the page is about to show this screen.
  * @return The messages.
  */
 export function takeMessages(
 	screen: ScreenDocument,
 	path: string,
 	undo: ( url: string ) => void,
-	selector = '.notice-success, .updated'
+	selector = '.notice-success, .updated',
+	spoken?: string[]
 ): Message[] {
+	// Forms with several buttons or an error do not say it. See `watch-changes.ts`.
+	const hasSaved =
+		document.querySelector( '[data-admin-app-save]' ) &&
+		! screen.notices.some(
+			( node ) =>
+				node instanceof Element &&
+				node.querySelector(
+					':is(.notice-error, .error):not(.hide-if-js, .wp-admin-notifications-problem)'
+				)
+		);
 	return screen.notices
 		.flatMap( ( node ) =>
 			node instanceof Element
@@ -67,6 +81,11 @@ export function takeMessages(
 				return [];
 			}
 			notice.remove();
+			const place = notice.getAttribute( 'data-result-in' );
+			if ( spoken && ( place === 'row' || ( place && hasSaved ) ) ) {
+				spoken.push( content );
+				return [];
+			}
 			return content
 				? {
 						content,

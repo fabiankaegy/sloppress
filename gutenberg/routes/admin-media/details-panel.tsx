@@ -1,3 +1,4 @@
+import { UsesOfItem } from '@wordpress/admin-ui';
 import { Button as WCButton, Modal } from '@wordpress/components';
 import {
 	DataForm,
@@ -5,13 +6,7 @@ import {
 	type Field,
 	type Form,
 } from '@wordpress/dataviews';
-import {
-	useEffect,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from '@wordpress/element';
+import { useLayoutEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { external } from '@wordpress/icons';
 import { AdminPanel, type AdminScreenState } from '@wordpress/routes-admin-app';
@@ -147,7 +142,7 @@ function RemoveButton( {
 							? action.modalHeader( [ item ] )
 							: ( action.modalHeader ?? label )
 					}
-					size="small"
+					size={ action.modalSize ?? 'small' }
 					focusOnMount="firstContentElement"
 					onRequestClose={ () => setIsAsking( false ) }
 				>
@@ -211,13 +206,6 @@ export function DetailsPanel( {
 		[ fields ]
 	);
 
-	// It only moves when the user opens it.
-	const [ isReady, setIsReady ] = useState( false );
-	useEffect( () => {
-		const frame = window.requestAnimationFrame( () => setIsReady( true ) );
-		return () => window.cancelAnimationFrame( frame );
-	}, [] );
-
 	// Another file starts at the top.
 	useLayoutEffect( () => {
 		ref.current?.parentElement?.scrollTo( 0, 0 );
@@ -256,7 +244,7 @@ export function DetailsPanel( {
 				)
 			}
 		>
-			<div ref={ ref } data-details={ isReady ? 'ready' : '' }>
+			<div ref={ ref } data-details>
 				{ file ? (
 					<>
 						<Preview file={ file } />
@@ -304,6 +292,9 @@ export function DetailsPanel( {
 									},
 								] }
 							/>
+							<div className="admin-app__file-uses">
+								<UsesOfItem type="attachment" id={ file.id } />
+							</div>
 						</div>
 					</>
 				) : (

@@ -415,12 +415,13 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await expect( tagline ).toHaveValue( text );
 
 		await save.click();
-		await expect( snackbar( page, 'Settings saved.' ) ).toBeVisible();
+		// The button says it, so there is no message.
+		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText( 'Settings saved.' );
 		await page.reload();
 		await expect( tagline ).toHaveValue( text );
 		await tagline.fill( before );
 		await save.click();
-		await expect( snackbar( page, 'Settings saved.' ) ).toBeVisible();
+		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText( 'Settings saved.' );
 	} );
 
 	test( 'keeps a form that needs a page load when nobody is logged in anymore', async ( {

@@ -411,6 +411,58 @@ class Tests_Admin_WpCommandPalette extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_get_site_commands
+	 * @covers ::wp_enqueue_command_palette_with_index
+	 * @group ms-required
+	 */
+	public function test_leads_to_the_other_sites_of_a_network() {
+		$this->set_menu();
+		$site  = self::factory()->blog->create(
+			array(
+				'path'    => '/studio/',
+				'title'   => 'Studio & Shop',
+				'user_id' => self::$author,
+			)
+		);
+		$other = self::factory()->blog->create( array( 'path' => '/other/' ) );
+		wp_set_current_user( self::$author );
+		$version = wp_get_command_index_version();
+
+		$items = array_column( wp_get_site_commands(), 'url', 'label' );
+		$this->assertSame( array( 'Studio & Shop' => get_admin_url( $site ) ), $items, 'Only the sites of the user, without the one that is open.' );
+		add_user_to_blog( $other, self::$author, 'editor' );
+		$this->assertNotSame( $version, wp_get_command_index_version() );
+
+		$get_recents = static function () {
+			wp_enqueue_command_palette_with_index();
+			preg_match( '/"recents":"([^"]+)"/', wp_scripts()->get_data( 'wp-core-commands', 'data' ), $match );
+			return $match[1];
+		};
+		$here        = $get_recents();
+		switch_to_blog( $site );
+		$there = $get_recents();
+		restore_current_blog();
+		$this->assertNotSame( $here, $there, 'Sites in folders share the storage of the browser.' );
+
+		grant_super_admin( self::$admin );
+		wp_set_current_user( self::$admin );
+		$this->assertContains( network_admin_url(), array_column( wp_get_site_commands(), 'url' ) );
+		revoke_super_admin( self::$admin );
+	}
+
+	/**
+	 * @covers ::wp_get_command_index
+	 * @covers ::wp_get_create_commands
+	 */
+	public function test_the_personal_dashboard_has_no_content() {
+		switch_theme( 'block-theme' );
+		$this->assertContains( 'core/edit-site/open-template-parts', array_column( wp_get_command_index( array() ), 'name' ) );
+		set_current_screen( 'dashboard-user' );
+		$this->assertNotContains( 'core/edit-site/open-template-parts', array_column( wp_get_command_index( array() ), 'name' ) );
+		$this->assertSame( array(), wp_get_create_commands() );
+	}
+
+	/**
 	 * Returns what the end of a screen has: the scripts of the page, and those that wait with the palette.
 	 *
 	 * @param callable $enqueue Adds the scripts of a plugin.

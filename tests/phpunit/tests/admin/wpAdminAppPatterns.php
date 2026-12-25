@@ -319,4 +319,16 @@ class Tests_Admin_WpAdminAppPatterns extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'background-color:#101010', $content );
 		$this->assertStringContainsString( 'Harbour lights', $content );
 	}
+
+	/**
+	 * Only the classic list can import a pattern then.
+	 *
+	 * @covers ::wp_admin_app_supports_post_type
+	 */
+	public function test_a_site_without_the_screens_has_the_classic_list() {
+		$this->assertTrue( wp_admin_app_supports_post_type( 'wp_block' ) );
+		add_filter( 'admin_app_screens', '__return_empty_array' );
+		$this->assertFalse( wp_admin_app_supports_post_type( 'wp_block' ) );
+		$this->assertTrue( wp_admin_app_supports_post_type( 'post' ) );
+	}
 }
