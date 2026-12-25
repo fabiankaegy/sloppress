@@ -1338,10 +1338,12 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Without anyone who can ask,** the message of that error says what a person has to decide, and where they can do it. An agent can read that.
 - **An answer only counts for its `key`,** so the key has everything that the answer is about, such as the version of a post.
 - A "no" is another error than no answer, and both tell the agent not to try again on its own.
+- **When a person has to agree anyway:** `needs_person` of an ability is a boolean, or a function that gets the input. `destructive` does not say that: nothing gets lost when somebody creates an administrator. Without the mark, it is yes, except for abilities that only read. Those that talk to another site always need a person. The marks for the abilities of WordPress are in one list, and a test fails when a new one is missing there. Blocks and styles need no question, because they have a way back.
+- **`describe_callback` returns the question in one sentence,** such as "Delete “Summer menu” for good?". Without it, the question has the label and every value of the input, each shortened on its own, so that a long name can not hide the role.
 
-**Files:** `src/wp-includes/ask-person.php`.
+**Files:** `src/wp-includes/ask-person.php`, `ability-questions.php` next to it with the list, and `needs_person()` and `describe()` in `abilities-api/class-wp-ability.php`.
 
-**Tests:** `tests/phpunit/tests/abilities-api/wpAskPerson.php`.
+**Tests:** `wpAskPerson.php` and `wpAbilityQuestions.php` in `tests/phpunit/tests/abilities-api/`.
 
 ### Where something is used
 

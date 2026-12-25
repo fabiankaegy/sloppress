@@ -361,6 +361,7 @@ require ABSPATH . WPINC . '/abilities-api/class-wp-abilities-utils.php';
 require ABSPATH . WPINC . '/abilities-api.php';
 require ABSPATH . WPINC . '/abilities.php';
 require ABSPATH . WPINC . '/ask-person.php';
+require ABSPATH . WPINC . '/ability-questions.php';
 require ABSPATH . WPINC . '/rest-api.php';
 require ABSPATH . WPINC . '/protected-resources.php';
 require ABSPATH . WPINC . '/class-wp-access-token-guard.php';
