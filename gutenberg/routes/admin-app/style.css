@@ -376,7 +376,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		}
 	}
 
-	.admin-app tr:not(:has(.admin-app__phone-value p)) .admin-app__title-detail::after {
+	.admin-app tr:has(.admin-app__phone-value):not(:has(.admin-app__phone-value p)) .admin-app__title-detail::after {
 		content: "·" / "";
 		margin-inline: var(--wpds-dimension-gap-xs);
 	}

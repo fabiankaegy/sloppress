@@ -52,7 +52,7 @@ test.describe( 'The background and the header of a theme in the admin app', () =
 		// The menu leads to the Customizer when there is JavaScript.
 		await page.goto( '/wp-admin/themes.php?page=custom-background' );
 		const checkPage = await markPage( page );
-		await expect( title( page ) ).toHaveText( 'Custom Background' );
+		await expect( title( page ) ).toHaveText( 'Custom background' );
 		await expect(
 			getApp( page ).getByRole( 'heading', { name: 'Background Image' } )
 		).toBeVisible();
@@ -116,7 +116,7 @@ test.describe( 'The background and the header of a theme in the admin app', () =
 			.getByRole( 'button', { name: 'Crop and Publish' } )
 			.click();
 
-		await expect( title( page ) ).toHaveText( 'Custom Header' );
+		await expect( title( page ) ).toHaveText( 'Custom header' );
 		await expect( page.locator( '#headimg' ) ).toHaveAttribute(
 			'style',
 			/cropped-test-image/

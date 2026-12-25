@@ -72,7 +72,8 @@
 	white-space: normal;
 }
 
-.dataviews-view-table__cell-content-wrapper:has(> .admin-app__option-value) {
+:is(.dataviews-view-table__cell-content-wrapper, .admin-app__phone-value):has(.admin-app__option-value) {
+	display: block;
 	width: 100%;
 	max-width: none;
 }

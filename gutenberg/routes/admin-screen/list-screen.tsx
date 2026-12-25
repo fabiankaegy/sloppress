@@ -67,15 +67,14 @@ const PHONE_COLUMNS: Record< string, string[] > = {
 	'erase-personal-data.php': [ 'status', 'next_steps' ],
 	'export-personal-data.php': [ 'status', 'next_steps' ],
 	'link-manager.php': [ 'url', 'categories' ],
-	'network/site-themes.php': [ 'description' ],
-	'network/site-users.php': [ 'role' ],
-	'network/sites.php': [ 'status', 'lastupdated' ],
-	'network/themes.php': [ 'description' ],
-	'network/users.php': [ 'status', 'blogs' ],
 	'plugins.php': [ 'description' ],
-	'network/plugins.php': [ 'description' ],
+	'site-themes.php': [ 'description' ],
+	'site-users.php': [ 'role' ],
+	'sites.php': [ 'status', 'lastupdated' ],
+	'themes.php': [ 'description' ],
 	'upload.php': [ 'date' ],
-	'users.php': [ 'role' ],
+	// The network has the status, and a site the role.
+	'users.php': [ 'role', 'status' ],
 };
 
 /**

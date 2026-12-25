@@ -110,6 +110,8 @@ export interface NavigationData extends ScreenData {
 	/** The classic screen, for the fields of plugins that do not work here. */
 	fieldsUrl: string | null;
 	previewNonce: string;
+	/** The homepage of the site, for the preview of a menu without pages. */
+	homeUrl: string;
 	/** The name of the draft that the preview shows. */
 	draft: string;
 	/** What identifies the menu, or `new`. It is empty when the site has no menu. */
