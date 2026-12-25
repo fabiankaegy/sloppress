@@ -116,10 +116,10 @@ final class WP_Abilities_Many_Items {
 		);
 
 		wp_register_ability(
-			'core/content-update-many',
+			'core/content-blocks-update-many',
 			array(
-				'label'               => __( 'Make the Same Change in Many Content Items' ),
-				'description'         => __( 'Makes the same change in many posts, pages, patterns, templates, or menus, up to thousands. Use this in place of `core/content-blocks-update` for more than about five items. First send `edits`, and `where` to have only some items. This is a dry run that changes nothing. It returns the items, examples, and a `check`. Look at the examples and at `other_items`, which are similar but would stay as they are. Then send only this `check` to make exactly this change. A person has to agree to it once. `undo` with the same `check` takes all of it back. When something takes longer, the answer has a `run`: send only this until it is done. What belongs on every page goes into a template or template part, and not into each item.' ),
+				'label'               => __( 'Make the Same Change to the Blocks of Many Content Items' ),
+				'description'         => __( 'Makes the same change to the texts or blocks of many posts, pages, patterns, templates, or menus, up to 2000. Use this in place of `core/content-blocks-update` for more than about five items. First send `edits`, and `where` to have only some items. This is a dry run that changes nothing. It returns the items, examples, and a `check`. Look at the examples and at `other_items`, which are similar but would stay as they are. Then send only this `check` to make exactly this change. A person has to agree to it once. `undo` with the same `check` takes all of it back. When something takes longer, the answer has a `run`: send only this until it is done. What belongs on every page goes into a template or template part, and not into each item.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -273,7 +273,7 @@ final class WP_Abilities_Many_Items {
 			}
 			$answer = wp_ask_person(
 				array(
-					'key'     => "content-update-many-{$input['check']}-{$plan['undone']}",
+					'key'     => "content-blocks-update-many-{$input['check']}-{$plan['undone']}",
 					'message' => self::get_question( $plan ),
 				)
 			);

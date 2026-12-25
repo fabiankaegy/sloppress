@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests for the ability `core/content-update-many`.
+ * Tests for the ability `core/content-blocks-update-many`.
  *
  * @package WordPress
  * @subpackage Abilities_API
@@ -11,7 +11,7 @@
  * @group abilities-api
  * @group runs
  */
-class Tests_Abilities_API_WpRegisterCoreContentUpdateManyAbility extends WP_UnitTestCase {
+class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends WP_UnitTestCase {
 
 	const HOURS = "<!-- wp:paragraph -->\n<p>Open from 10 to 2.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>From 10 to 2</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->";
 
@@ -55,7 +55,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateManyAbility extends WP_Unit
 	}
 
 	private function run_ability( array $input ) {
-		return wp_get_ability( 'core/content-update-many' )->execute( $input );
+		return wp_get_ability( 'core/content-blocks-update-many' )->execute( $input );
 	}
 
 	private function answer( string $action ): void {

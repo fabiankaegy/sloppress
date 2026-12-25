@@ -635,7 +635,7 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 
 ### The same change in many items
 
-**Intent:** "Our studio has a new name" is one change in hundreds of posts. An agent made one call for each of them, and forgot some. `core/content-update-many` makes all of them, after one question.
+**Intent:** "Our studio has a new name" is one change in hundreds of posts. An agent made one call for each of them, and forgot some. `core/content-blocks-update-many` makes all of them, after one question.
 
 - **A dry run first.** It returns how many items would change, examples, and what is similar but would stay. It stores a plan with a hash of each item before and after, for a week. The change does exactly this: an item that somebody changed in the meantime, or that would become something else, is left alone and named.
 - **The person agrees once,** with the number of items, some titles, what happens there, and where it can not be undone because an item keeps no revisions (`wp_ask_person()`). The rights are checked for each item.
@@ -645,7 +645,7 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 
 **Files:** `src/wp-includes/abilities/class-wp-abilities-many-items.php`. Finding, saving and undoing are in `class-wp-abilities-content-blocks.php` and `class-wp-block-markup-editor.php`.
 
-**Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreContentUpdateManyAbility.php`.
+**Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreContentBlocksUpdateManyAbility.php`.
 
 ### Admin app: the lists of posts
 
