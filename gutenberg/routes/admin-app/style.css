@@ -398,11 +398,13 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 			&:has(.dataviews-view-table__primary-column-content),
 			&:has(.admin-app__phone-value) {
-				&,
-				> div,
-				.dataviews-view-table__primary-column-content {
-					display: inline;
-				}
+				display: inline;
+			}
+
+			/* The other cells do not show, so this has no `:has()`, which would be slow here. */
+			&:not(.dataviews-view-table__checkbox-column, .dataviews-view-table__actions-column) > div,
+			.dataviews-view-table__primary-column-content {
+				display: inline;
 			}
 
 			&.dataviews-view-table__checkbox-column,
@@ -478,19 +480,19 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		color: var(--wpds-color-foreground-content-neutral-weak);
 		vertical-align: top;
 
+		--display: inline;
+
 		> * {
-			display: inline;
+			display: var(--display);
 		}
 	}
 
 	/* Several lines, such as a comment, are not next to something else. */
 	.admin-app__phone-value:has(p, .admin-app__row-notes) {
+		--display: block;
+
 		display: block;
 		margin: 0;
-
-		> .admin-app__cell {
-			display: block;
-		}
 	}
 
 	.admin-app tr:has(.admin-app__phone-value):not(:has(.admin-app__phone-value p)) .admin-app__title-detail::after {

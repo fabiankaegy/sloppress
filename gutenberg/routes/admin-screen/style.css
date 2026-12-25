@@ -434,7 +434,7 @@
 	font-weight: var(--wpds-typography-font-weight-default);
 }
 
-.admin-app .admin-app__section-fields td:has(.admin-app__toggle) :is(.description, .admin-app__toggle-label ~ a) {
+.admin-app .admin-app__section-fields .has-toggle :is(.description, .admin-app__toggle-label ~ a) {
 	margin-block-start: var(--wpds-dimension-gap-xs);
 	padding-inline-start: calc(var(--wpds-dimension-size-md) + var(--wpds-dimension-gap-sm));
 }

@@ -41,7 +41,7 @@
 		display: block;
 		padding: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-sm);
 		/* As far as the name of a folder, which is after its icon. */
-		padding-inline-start: var(--wpds-dimension-padding-2xl);
+		padding-inline-start: var(--file-start, var(--wpds-dimension-padding-2xl));
 		border-radius: var(--wpds-border-radius-sm);
 		color: var(--wpds-color-foreground-content-neutral);
 		line-height: var(--wpds-typography-line-height-sm);
@@ -49,8 +49,8 @@
 		text-decoration: none;
 	}
 
-	&:not(:has(.admin-app__folder)) a {
-		padding-inline-start: var(--wpds-dimension-padding-sm);
+	&:not(:has(.admin-app__folder)) {
+		--file-start: var(--wpds-dimension-padding-sm);
 	}
 
 	.admin-app__folder {

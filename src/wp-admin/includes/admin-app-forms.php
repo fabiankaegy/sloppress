@@ -890,6 +890,7 @@ function wp_admin_app_change_form_row( $row, $changes ) {
 		$control->classList->add( 'admin-app__toggle' );
 		$label->prepend( $control );
 		$label->classList->add( 'admin-app__toggle-label' );
+		$cell?->classList->add( 'has-toggle' );
 		$heading?->classList->add( 'screen-reader-text' );
 	}
 	if ( isset( $changes['label'] ) && $label ) {

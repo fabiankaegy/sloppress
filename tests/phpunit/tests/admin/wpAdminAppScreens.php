@@ -640,6 +640,7 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		);
 		$this->assertSame( 2, $form->querySelectorAll( '.admin-app__half' )->length );
 		$this->assertSame( 'Send an email', trim( $form->querySelector( '.admin-app__toggle-label' )->textContent ) );
+		$this->assertNotNull( $form->querySelector( 'td.has-toggle .admin-app__toggle' ), 'The styles need this class, because a rule with `:has()` is slow.' );
 		$this->assertSame( '["email",true]', $form->querySelector( '[name="days"]' )->closest( 'tr' )->getAttribute( 'data-visible-when' ) );
 		$this->assertSame( 'days', $form->querySelector( '[name="days"]' )->closest( 'tr' )->querySelector( 'label' )->getAttribute( 'for' ) );
 		$this->assertSame( $form->querySelector( '[name="email"]' )->hasAttribute( 'checked' ), ! $form->querySelector( '[name="days"]' )->closest( 'tr' )->hasAttribute( 'hidden' ) );
