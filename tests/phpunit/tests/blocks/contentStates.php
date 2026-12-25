@@ -31,11 +31,11 @@ class Tests_Blocks_ContentStates extends WP_UnitTestCase {
 			)
 		);
 		wp_register_content_state(
-			'events/over',
+			'events/cancelled',
 			array(
-				'label'              => 'Over',
-				'post_type'          => 'event',
-				'get_value_callback' => static fn( WP_Post $post ) => array( 'from' => strtotime( get_post_meta( $post->ID, 'ends', true ) ) ),
+				'label'     => 'Cancelled',
+				'post_type' => 'event',
+				'meta_key'  => 'cancelled',
 			)
 		);
 		wp_register_content_state(
@@ -52,16 +52,15 @@ class Tests_Blocks_ContentStates extends WP_UnitTestCase {
 	public function tear_down() {
 		WP_Content_States_Registry::$states = $this->states;
 		unregister_post_type( 'event' );
-		remove_action( 'wp_footer', '_wp_print_content_states_script' );
 		parent::tear_down();
 	}
 
-	private function create_event( string $ends, $tickets_left = 5 ): int {
+	private function create_event( bool $is_cancelled = false, $tickets_left = 5 ): int {
 		return self::factory()->post->create(
 			array(
 				'post_type'  => 'event',
 				'meta_input' => array(
-					'ends'         => $ends,
+					'cancelled'    => $is_cancelled,
 					'tickets_left' => $tickets_left,
 				),
 			)
@@ -85,88 +84,31 @@ class Tests_Blocks_ContentStates extends WP_UnitTestCase {
 		$this->setExpectedIncorrectUsage( 'wp_register_content_state' );
 		$this->assertFalse(
 			wp_register_content_state(
-				'over',
+				'cancelled',
 				array(
-					'label'    => 'Over',
-					'meta_key' => 'over',
+					'label'    => 'Cancelled',
+					'meta_key' => 'cancelled',
 				)
 			)
 		);
 		$this->assertFalse( wp_register_content_state( 'events/new', array( 'label' => 'New' ) ) );
 		$this->assertFalse(
 			wp_register_content_state(
-				'events/over',
+				'events/cancelled',
 				array(
-					'label'    => 'Over',
-					'meta_key' => 'over',
+					'label'    => 'Cancelled',
+					'meta_key' => 'cancelled',
 				)
 			)
 		);
 	}
 
 	public function test_a_state_belongs_to_a_post_type() {
-		$this->assertArrayHasKey( '-events-over', wp_get_content_states( 'event' ) );
-		$this->assertArrayNotHasKey( '-events-over', wp_get_content_states( 'post' ) );
+		$this->assertArrayHasKey( '-events-cancelled', wp_get_content_states( 'event' ) );
+		$this->assertArrayNotHasKey( '-events-cancelled', wp_get_content_states( 'post' ) );
 		$this->assertArrayHasKey( '-no-image', wp_get_content_states( 'post' ) );
 		$this->assertArrayNotHasKey( '-no-image', wp_get_content_states( 'event' ), 'Events have no featured image here.' );
 		$this->assertArrayNotHasKey( '-sticky', wp_get_content_states( 'page' ) );
-	}
-
-	/**
-	 * @dataProvider data_periods
-	 */
-	public function test_a_period_is_final_when_nothing_changes_anymore( $period, $expected ) {
-		wp_register_content_state(
-			'events/test',
-			array(
-				'label'              => 'Test',
-				'get_value_callback' => static fn() => array_map( static fn( $offset ) => is_int( $offset ) ? time() + $offset : $offset, $period ),
-			)
-		);
-		$value = wp_get_content_state_value( '-events-test', get_post( $this->create_event( '' ) ) );
-		if ( is_bool( $expected ) ) {
-			$this->assertSame( $expected, $value );
-		} else {
-			$this->assertSame( $expected, array( null === $value['from'], null === $value['until'] ) );
-		}
-	}
-
-	public function data_periods() {
-		return array(
-			'started, no end' => array( array( 'from' => -100 ), true ),
-			'starts later'    => array( array( 'from' => 100 ), array( false, true ) ),
-			'running'         => array(
-				array(
-					'from'  => -100,
-					'until' => 100,
-				),
-				array( true, false ),
-			),
-			'all later'       => array(
-				array(
-					'from'  => 100,
-					'until' => 200,
-				),
-				array( false, false ),
-			),
-			'ended'           => array(
-				array(
-					'from'  => -200,
-					'until' => -100,
-				),
-				false,
-			),
-			'only an end'     => array( array( 'until' => 100 ), array( true, false ) ),
-			'no date entered' => array( array( 'from' => false ), false ),
-			'nothing'         => array( array(), false ),
-			'wrong way round' => array(
-				array(
-					'from'  => 200,
-					'until' => 100,
-				),
-				false,
-			),
-		);
 	}
 
 	public function test_core_states() {
@@ -191,43 +133,43 @@ class Tests_Blocks_ContentStates extends WP_UnitTestCase {
 			)
 		);
 		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
-		$this->assertFalse( wp_get_content_state_value( '-events-broken', get_post( $this->create_event( '' ) ) ) );
+		$this->assertFalse( wp_get_content_state_value( '-events-broken', get_post( $this->create_event() ) ) );
 	}
 
 	public function test_only_blocks_with_a_design_say_the_state() {
-		$post_id = $this->create_event( '-1 day', 0 );
-		$styled  = $this->render( $this->get_card( array( 'style' => array( '-events-over' => array( 'color' => array( 'text' => '#777' ) ) ) ) ), $post_id );
-		$this->assertStringContainsString( 'data-wp-state="events-over"', $styled );
+		$post_id = $this->create_event( true, 0 );
+		$styled  = $this->render( $this->get_card( array( 'style' => array( '-events-cancelled' => array( 'color' => array( 'text' => '#777' ) ) ) ) ), $post_id );
+		$this->assertStringContainsString( 'data-wp-state="events-cancelled"', $styled );
 		$this->assertStringNotContainsString( 'sold-out', $styled );
 		$this->assertStringNotContainsString( 'data-wp-state', $this->render( $this->get_card( array( 'style' => array( 'color' => array( 'text' => '#777' ) ) ) ), $post_id ) );
 
 		$css = wp_style_engine_get_stylesheet_from_context( 'block-supports' );
-		$this->assertMatchesRegularExpression( '/\.wp-states-\w+:is\(\[data-wp-state~="events-over"\]\)\s*{\s*color:\s*#777 !important/', $css );
+		$this->assertMatchesRegularExpression( '/\.wp-states-\w+:is\(\[data-wp-state~="events-cancelled"\]\)\s*{\s*color:\s*#777 !important/', $css );
 	}
 
 	public function test_states_combine_with_each_other_and_with_a_screen_size() {
 		$style = array(
-			'-events-over' => array( 'color' => array( 'text' => '#777' ) ),
+			'-events-cancelled' => array( 'color' => array( 'text' => '#777' ) ),
 			'@mobile'      => array( '-events-sold-out' => array( 'color' => array( 'background' => '#eee' ) ) ),
 		);
-		$html  = $this->render( $this->get_card( array( 'style' => $style ) ), $this->create_event( '-1 day', 0 ) );
-		$this->assertStringContainsString( 'data-wp-state="events-over events-sold-out"', $html );
+		$html  = $this->render( $this->get_card( array( 'style' => $style ) ), $this->create_event( true, 0 ) );
+		$this->assertStringContainsString( 'data-wp-state="events-cancelled events-sold-out"', $html );
 		$this->assertMatchesRegularExpression( '/@media[^{]+{\s*\.wp-states-\w+:is\(\[data-wp-state~="events-sold-out"\]\)/', wp_style_engine_get_stylesheet_from_context( 'block-supports' ) );
 	}
 
 	public function test_a_block_is_not_in_the_html_when_the_server_knows_the_state() {
-		$over = $this->create_event( '-1 day', 0 );
-		$sold = $this->create_event( '', 0 );
-		$free = $this->create_event( '' );
+		$cancelled = $this->create_event( true, 0 );
+		$sold = $this->create_event( false, 0 );
+		$free = $this->create_event();
 
-		$not_over = $this->get_card( $this->get_visibility( array( '-events-over' => false ) ) );
-		$this->assertSame( '', $this->render( $not_over, $over ) );
-		$this->assertStringContainsString( 'Text', $this->render( $not_over, $sold ) );
+		$not_cancelled = $this->get_card( $this->get_visibility( array( '-events-cancelled' => false ) ) );
+		$this->assertSame( '', $this->render( $not_cancelled, $cancelled ) );
+		$this->assertStringContainsString( 'Text', $this->render( $not_cancelled, $sold ) );
 
 		$only = $this->get_card(
 			$this->get_visibility(
 				array(
-					'-events-over'     => true,
+					'-events-cancelled'     => true,
 					'-events-sold-out' => true,
 				)
 			)
@@ -238,28 +180,15 @@ class Tests_Blocks_ContentStates extends WP_UnitTestCase {
 		$both = $this->get_card(
 			$this->get_visibility(
 				array(
-					'-events-over'     => false,
+					'-events-cancelled'     => false,
 					'-events-sold-out' => true,
 				)
 			)
 		);
-		$this->assertSame( '', $this->render( $both, $over ), 'False wins.' );
+		$this->assertSame( '', $this->render( $both, $cancelled ), 'False wins.' );
 
 		$gone = $this->get_card( $this->get_visibility( array( '-plugin-gone' => true ) ) );
-		$this->assertSame( '', $this->render( $gone, $over ), 'A text for a state never shows without it.' );
-		$this->assertFalse( has_action( 'wp_footer', '_wp_print_content_states_script' ), 'Nothing changes on this page.' );
-	}
-
-	public function test_a_state_that_will_change_has_its_times_in_the_html() {
-		$ends = time() + HOUR_IN_SECONDS;
-		$html = $this->render( $this->get_card( $this->get_visibility( array( '-events-over' => true ) ) ), $this->create_event( gmdate( 'c', $ends ) ) );
-
-		$processor = new WP_HTML_Tag_Processor( $html );
-		$processor->next_tag();
-		$this->assertSame( '', $processor->get_attribute( 'data-wp-state' ) );
-		$this->assertSame( array( 'events-over' => array( $ends, null ) ), json_decode( $processor->get_attribute( 'data-wp-state-times' ), true ) );
-		$this->assertMatchesRegularExpression( '/\.wp-block-hidden-\w+:not\(\[data-wp-state~="events-over"\]\)\s*{\s*display:\s*none !important/', wp_style_engine_get_stylesheet_from_context( 'block-supports' ) );
-		$this->assertSame( 10, has_action( 'wp_footer', '_wp_print_content_states_script' ) );
+		$this->assertSame( '', $this->render( $gone, $cancelled ), 'A text for a state never shows without it.' );
 	}
 
 	public function test_true_works_for_the_states_of_blocks() {
@@ -273,22 +202,22 @@ class Tests_Blocks_ContentStates extends WP_UnitTestCase {
 		$card = $this->get_card(
 			array(
 				'style' => array(
-					'-events-over' => array( 'color' => array( 'text' => '#777' ) ),
+					'-events-cancelled' => array( 'color' => array( 'text' => '#777' ) ),
 					'-no-image'    => array( 'color' => array( 'text' => '#111' ) ),
 				),
 			)
 		);
-		$html = $this->render( $card . '<!-- wp:query {"query":{"postType":"post","perPage":1,"inherit":false}} --><div class="wp-block-query"><!-- wp:post-template -->' . $card . '<!-- /wp:post-template --></div><!-- /wp:query -->', $this->create_event( '-1 day' ) );
+		$html = $this->render( $card . '<!-- wp:query {"query":{"postType":"post","perPage":1,"inherit":false}} --><div class="wp-block-query"><!-- wp:post-template -->' . $card . '<!-- /wp:post-template --></div><!-- /wp:query -->', $this->create_event( true ) );
 		preg_match_all( '/data-wp-state="([^"]*)"/', $html, $matches );
-		$this->assertSame( array( 'events-over', 'no-image' ), $matches[1] );
+		$this->assertSame( array( 'events-cancelled', 'no-image' ), $matches[1] );
 	}
 
 	public function test_more_cards_need_no_more_queries() {
 		for ( $i = 0; $i < 12; $i++ ) {
-			$this->create_event( $i % 2 ? '-1 day' : '+1 day', $i % 3 );
+			$this->create_event( (bool) ( $i % 2 ), $i % 3 );
 		}
 		add_post_type_support( 'event', 'thumbnail' );
-		$style = array_fill_keys( array( '-events-over', '-events-sold-out', '-no-image', '-updated', '-protected', '-category-news', '-first' ), array( 'color' => array( 'text' => '#777' ) ) );
+		$style = array_fill_keys( array( '-events-cancelled', '-events-sold-out', '-no-image', '-updated', '-protected', '-category-news', '-first' ), array( 'color' => array( 'text' => '#777' ) ) );
 		$count = function ( int $per_page ) use ( $style ) {
 			wp_cache_flush();
 			wp_load_alloptions();
@@ -414,9 +343,9 @@ class Tests_Blocks_ContentStates extends WP_UnitTestCase {
 				'layout' => array( 'type' => 'flex' ),
 			)
 		) . ' --><div class="wp-block-group"></div><!-- /wp:group -->';
-		$this->render( $row( array( 'justifyContent' => 'center' ) ), $this->create_event( '' ) );
+		$this->render( $row( array( 'justifyContent' => 'center' ) ), $this->create_event() );
 		$this->assertStringNotContainsString( 'flex-basis', $this->get_css() );
-		$this->render( $row( array( 'orientation' => 'vertical' ) ), $this->create_event( '' ) );
+		$this->render( $row( array( 'orientation' => 'vertical' ) ), $this->create_event() );
 		$this->assertStringContainsString( '"empty-number"])>*{flex-basis:auto;}', $this->get_css() );
 	}
 
@@ -454,7 +383,7 @@ class Tests_Blocks_ContentStates extends WP_UnitTestCase {
 		) . ' --><div class="wp-block-group">' . $this->get_card( array(), 'Title' ) . $field( 'number' ) . $field( 'Short_Intro' ) . '</div><!-- /wp:group -->';
 		$states = array();
 		foreach ( array( array( '12', 'Text' ), array( '', 'Text' ), array( '12', '' ), array( '', '' ) ) as list( $number, $intro ) ) {
-			$id = $this->create_event( '' );
+			$id = $this->create_event();
 			update_post_meta( $id, 'number', $number );
 			update_post_meta( $id, 'Short_Intro', $intro );
 			$states[] = $this->get_states_in( $this->render( $header, $id ) );

@@ -215,8 +215,8 @@ function _wp_hide_block_in_states( $block_content, $config, $block = null ) {
 
 	$visibility = _wp_get_visibility_in_content_states( $config['post'] ?? null, $block );
 	unset( $config['post'] );
-	$hidden_in  = $visibility['hidden_in'];
-	$shown_in   = $visibility['shown_in'];
+	$hidden_in  = array();
+	$shown_in   = array();
 	$is_limited = $visibility['is_limited'];
 	foreach ( $config as $block_name => $states ) {
 		$declared = is_array( $states ) ? wp_get_block_custom_states( WP_Block_Type_Registry::get_instance()->get_registered( $block_name ) ) : array();

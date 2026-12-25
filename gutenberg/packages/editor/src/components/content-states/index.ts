@@ -71,7 +71,7 @@ export function getStatesOfEdits( {
 const lastStates = new Map< number, string[] >();
 
 /**
- * Tells the block editor which states posts are in, such as an event that is over. It is a setting,
+ * Tells the block editor which states posts are in, such as an event that is sold out. It is a setting,
  * because the block editor makes no requests.
  */
 export const contentStates = {

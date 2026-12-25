@@ -20,7 +20,7 @@ import { setShowsInState } from './shows-in-state';
 import StateSpans from './state-spans';
 
 /**
- * A state of the post that someone designs, such as "Over", and what is different in it.
+ * A state of the post that someone designs, such as "Sold out", and what is different in it.
  *
  * @param props          Component props.
  * @param props.clientId The selected block.

@@ -1,8 +1,8 @@
 <?php
 /**
- * States of a post that its blocks can have their own design for, such as an event that is over.
+ * States of a post that its blocks can have their own design for, such as an event that is sold out.
  *
- * A state is one question about a post. Its answer is yes, no, or a period of time:
+ * A state is one question about a post. Its answer is yes or no:
  *
  *     wp_register_content_state(
  *         'events/sold-out',
@@ -15,21 +15,19 @@
  *     );
  *
  *     wp_register_content_state(
- *         'events/over',
+ *         'events/long',
  *         array(
- *             'label'              => __( 'Over', 'events' ),
+ *             'label'              => __( 'Several days', 'events' ),
  *             'post_type'          => 'event',
- *             'get_value_callback' => static fn( WP_Post $post ) => array(
- *                 'from' => strtotime( get_post_meta( $post->ID, 'ends', true ) ),
- *             ),
+ *             'get_value_callback' => static fn( WP_Post $post ) => get_post_meta( $post->ID, 'days', true ) > 1,
  *         )
  *     );
  *
  * Every block that shows something of the post can then have styles for the state, in its `style`
  * attribute, and can be left out in it, or only be there in it:
  *
- *     "style": { "-events-over": { "color": { "background": "#eee" } } }
- *     "metadata": { "blockVisibility": { "states": { "post": { "-events-over": false } } } }
+ *     "style": { "-events-sold-out": { "color": { "background": "#eee" } } }
+ *     "metadata": { "blockVisibility": { "states": { "post": { "-events-sold-out": false } } } }
  *
  * ## States that nobody has to register
  *
@@ -59,10 +57,8 @@
  * The answer is in the HTML, so it has to be the same for everybody. That is why the callback only
  * gets the post. A state can say that an article is for members, but not that this visitor is one.
  *
- * What changes with time needs a period. The HTML then has the times, and a page from a cache
- * changes in the browser when the time comes. Everything else is as old as the page, like its
- * text. Something that changes without saving the post, such as the last ticket, needs a call of
- * `clean_post_cache()`, which plugins for caches listen to.
+ * It is as old as the page, like its text. Something that changes without saving the post, such as the
+ * last ticket, needs a call of `clean_post_cache()`, which plugins for caches listen to.
  *
  * ## Not a protection
  *
@@ -82,16 +78,15 @@
  *
  * @since 7.3.0
  *
- * @param string $name Name with a prefix, such as `events/over`.
+ * @param string $name Name with a prefix, such as `events/sold-out`.
  * @param array  $args {
  *     What the state is. It needs a `get_value_callback` or a `meta_key`.
  *
- *     @type string          $label              Name for people, such as "Over".
+ *     @type string          $label              Name for people, such as "Sold out".
  *     @type string|string[] $post_type          Optional. Post types that can be in the state. Default all.
  *     @type string          $supports           Optional. Only for post types that support this, such as `thumbnail`.
- *     @type callable        $get_value_callback Gets the `WP_Post`, and returns whether it is in the state. For what
- *                                               changes with time, it returns `array( 'from' => …, 'until' => … )`
- *                                               with one or two timestamps. It must not depend on the visitor.
+ *     @type callable        $get_value_callback Gets the `WP_Post`, and returns whether it is in the state. It must not
+ *                                               depend on the visitor.
  *     @type string          $meta_key           Instead of a callback: the meta of the post to compare.
  *     @type mixed           $meta_value         Value of the meta in this state. Default true.
  *     @type bool            $needs_text         Optional. Whether people have to know about the state. The editor then
@@ -102,7 +97,7 @@
 function wp_register_content_state( string $name, array $args ): bool {
 	if ( ! preg_match( '#^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$#', $name ) ) {
 		/* translators: %s: Name of a state. */
-		_doing_it_wrong( __FUNCTION__, sprintf( __( 'The name "%s" needs a prefix, such as "my-plugin/over".' ), esc_html( $name ) ), '7.3.0' );
+		_doing_it_wrong( __FUNCTION__, sprintf( __( 'The name "%s" needs a prefix, such as "my-plugin/sold-out".' ), esc_html( $name ) ), '7.3.0' );
 		return false;
 	}
 
@@ -138,7 +133,7 @@ function wp_register_content_state( string $name, array $args ): bool {
  *
  * @since 7.3.0
  *
- * @param string $name Name of the state, such as `events/over`.
+ * @param string $name Name of the state, such as `events/sold-out`.
  * @return bool Whether it was registered.
  */
 function wp_unregister_content_state( string $name ): bool {
@@ -156,8 +151,8 @@ function wp_unregister_content_state( string $name ): bool {
  * @since 7.3.0
  * @access private
  *
- * @param string $name Name of the state, such as `events/over`.
- * @return string The key, such as `-events-over`.
+ * @param string $name Name of the state, such as `events/sold-out`.
+ * @return string The key, such as `-events-sold-out`.
  */
 function _wp_get_content_state_key( string $name ): string {
 	return '-' . str_replace( '/', '-', preg_replace( '#^core/#', '', $name ) );
@@ -389,17 +384,12 @@ function _wp_compare_content_states( array $a, array $b ): int {
  *
  * @since 7.3.0
  *
- * @param string       $key      Key of the state, such as `-events-over`.
+ * @param string       $key      Key of the state, such as `-events-sold-out`.
  * @param WP_Post|null $post     The post.
  * @param bool         $is_first Optional. Whether it is the first one of a list. Default false.
- * @return bool|array {
- *     The answer when it is final, or the times when it changes.
- *
- *     @type int|null $from  Timestamp of when the state starts. Null when it has started.
- *     @type int|null $until Timestamp of when it ends. Null when it does not end.
- * }
+ * @return bool Whether it is.
  */
-function wp_get_content_state_value( string $key, ?WP_Post $post, bool $is_first = false ) {
+function wp_get_content_state_value( string $key, ?WP_Post $post, bool $is_first = false ): bool {
 	$state = $post ? _wp_get_content_state( $key ) : null;
 	if ( ! $state || ! _wp_can_be_in_content_state( $state, $post->post_type ) ) {
 		return false;
@@ -418,56 +408,19 @@ function wp_get_content_state_value( string $key, ?WP_Post $post, bool $is_first
 
 	if ( $state['get_value_callback'] ) {
 		try {
-			$value = call_user_func( $state['get_value_callback'], $post );
+			return (bool) call_user_func( $state['get_value_callback'], $post );
 		} catch ( Throwable $error ) {
 			// One plugin does not break the page.
 			wp_trigger_error( __FUNCTION__, $state['name'] . ': ' . $error->getMessage() );
 			return false;
 		}
-	} else {
-		$stored = get_post_meta( $post->ID, $state['meta_key'], true );
-		$value  = is_bool( $state['meta_value'] )
-			? (bool) $stored === $state['meta_value']
-			: is_scalar( $stored ) && (string) $stored === (string) $state['meta_value'];
 	}
 
-	if ( ! is_array( $value ) ) {
-		return (bool) $value;
-	}
+	$stored = get_post_meta( $post->ID, $state['meta_key'], true );
 
-	$from  = $value['from'] ?? null;
-	$until = $value['until'] ?? null;
-	// A date that nobody entered is `false` from `strtotime()`, and nothing is over then.
-	if ( ( null === $from && null === $until ) || ( null !== $from && ! is_numeric( $from ) ) || ( null !== $until && ! is_numeric( $until ) ) ) {
-		return false;
-	}
-
-	$now  = time();
-	$from = null === $from || $from <= $now ? null : (int) $from;
-	if ( null === $until ) {
-		return null === $from ? true : array(
-			'from'  => $from,
-			'until' => null,
-		);
-	}
-
-	return $until <= $now || ( null !== $from && $until <= $from ) ? false : array(
-		'from'  => $from,
-		'until' => (int) $until,
-	);
-}
-
-/**
- * Checks if a state applies now.
- *
- * @since 7.3.0
- * @access private
- *
- * @param bool|array $value The answer of `wp_get_content_state_value()`.
- * @return bool Whether the post is in the state.
- */
-function _wp_is_in_content_state( $value ): bool {
-	return is_array( $value ) ? null === $value['from'] : $value;
+	return is_bool( $state['meta_value'] )
+		? (bool) $stored === $state['meta_value']
+		: is_scalar( $stored ) && (string) $stored === (string) $state['meta_value'];
 }
 
 /**
@@ -561,21 +514,17 @@ function _wp_get_content_state_selector( string $key ): string {
  *                              shows it only there.
  * @param WP_Block|null $block  The block.
  * @return array {
- *     What is known now, and what the browser finds out later.
+ *     What the states decide.
  *
- *     @type bool     $is_hidden  Whether the block is hidden for good.
- *     @type bool     $is_shown   Whether the block is in a state that it only shows in, for good.
- *     @type string[] $hidden_in  Selectors of states that hide the block, and that can still change.
- *     @type string[] $shown_in   Selectors of states that it only shows in, and that can still change.
- *     @type bool     $is_limited Whether it only shows in some states.
+ *     @type bool $is_hidden  Whether the block is in a state that hides it.
+ *     @type bool $is_shown   Whether the block is in a state that it only shows in.
+ *     @type bool $is_limited Whether it only shows in some states.
  * }
  */
 function _wp_get_visibility_in_content_states( $config, ?WP_Block $block ): array {
 	$visibility = array(
 		'is_hidden'  => false,
 		'is_shown'   => false,
-		'hidden_in'  => array(),
-		'shown_in'   => array(),
 		'is_limited' => false,
 	);
 	$post       = $block ? $block->get_post() : null;
@@ -584,11 +533,8 @@ function _wp_get_visibility_in_content_states( $config, ?WP_Block $block ): arra
 		if ( ! is_bool( $shows ) ) {
 			continue;
 		}
-		$value                    = wp_get_content_state_value( (string) $key, $post, $is_first );
 		$visibility['is_limited'] = $visibility['is_limited'] || $shows;
-		if ( is_array( $value ) ) {
-			$visibility[ $shows ? 'shown_in' : 'hidden_in' ][] = _wp_get_content_state_selector( $key );
-		} elseif ( $value ) {
+		if ( wp_get_content_state_value( (string) $key, $post, $is_first ) ) {
 			$visibility[ $shows ? 'is_shown' : 'is_hidden' ] = true;
 		}
 	}
@@ -630,30 +576,17 @@ function _wp_render_content_states( $block_content, $block, $instance = null ) {
 
 	$post   = $instance->get_post();
 	$states = $own;
-	$times  = array();
 	foreach ( array_keys( $used ) as $key ) {
-		$value = wp_get_content_state_value( $key, $post, $instance->is_first_in_list() );
-		$name  = substr( $key, 1 );
-		if ( _wp_is_in_content_state( $value ) ) {
-			$states[] = $name;
-		}
-		if ( is_array( $value ) ) {
-			$times[ $name ] = array( $value['from'], $value['until'] );
+		if ( wp_get_content_state_value( $key, $post, $instance->is_first_in_list() ) ) {
+			$states[] = substr( $key, 1 );
 		}
 	}
 
 	$processor = new WP_HTML_Tag_Processor( $block_content );
-	if ( ( ! $states && ! $times ) || ! $processor->next_tag() ) {
+	if ( ! $states || ! $processor->next_tag() ) {
 		return $block_content;
 	}
 	$processor->set_attribute( 'data-wp-state', implode( ' ', $states ) );
-	if ( $times ) {
-		$processor->set_attribute( 'data-wp-state-times', wp_json_encode( $times ) );
-		// Only a page that will change has the script.
-		if ( ! has_action( 'wp_footer', '_wp_print_content_states_script' ) ) {
-			add_action( 'wp_footer', '_wp_print_content_states_script' );
-		}
-	}
 
 	return $processor->get_updated_html();
 }
@@ -685,7 +618,7 @@ function _wp_get_class_of_list_item( array $parsed_block, WP_Post $post, bool $i
 		$style = $card['attrs']['style'] ?? null;
 		foreach ( array_keys( _wp_get_used_content_states( $style ) ) as $key ) {
 			$spans = array_intersect_key( wp_get_layout_child_values( $style[ $key ]['layout'] ?? null ), array_flip( array( 'columnSpan', 'rowSpan' ) ) );
-			if ( $spans && _wp_is_in_content_state( wp_get_content_state_value( $key, $post, $is_first ) ) ) {
+			if ( $spans && wp_get_content_state_value( $key, $post, $is_first ) ) {
 				$layout = array_merge( $layout, $spans );
 			}
 		}
@@ -751,17 +684,6 @@ function _wp_add_content_states_to_editor( $settings ) {
 	return $settings;
 }
 add_filter( 'block_editor_settings_all', '_wp_add_content_states_to_editor' );
-
-/**
- * Prints the script that changes the states of a page when the time comes.
- *
- * @since 7.3.0
- * @access private
- */
-function _wp_print_content_states_script(): void {
-	$script = (string) file_get_contents( ABSPATH . WPINC . '/js/content-states' . ( SCRIPT_DEBUG ? '' : '.min' ) . '.js' );
-	wp_print_inline_script_tag( trim( $script ), array( 'id' => 'wp-content-states-js' ) );
-}
 
 /**
  * Registers the states that posts of every site can be in.
