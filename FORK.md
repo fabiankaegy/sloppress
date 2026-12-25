@@ -593,9 +593,10 @@ Lists are short, and only have what people can insert. Anything else needs its n
 
 ### Requests for real agents
 
-**Intent:** Tests can show that an ability works, but not that an agent uses it well. So 20 requests that site owners make go to a real agent, with the abilities as its only tools, and a script compares the site before and after. The first run found that an agent could not put a button into a component, whatever it tried, and that nothing told it so.
+**Intent:** Tests can show that an ability works, but not that an agent uses it well. So requests that site owners make go to a real agent, with the abilities as its only tools, and a script compares the site before and after. The first run found that an agent could not put a button into a component, whatever it tried, and that nothing told it so.
 
-- Run it after a change to an ability, also when only a description or an error message changed: `tools/slopfork/agent-tasks/run.sh`. Its README explains the result. It costs about two dollars, so it is not part of CI.
+- Run it after a change to an ability, also when only a description or an error message changed: `tools/slopfork/agent-tasks/run.sh`. Its README explains the result. It costs about three dollars, so it is not part of CI.
+- Some of them are conversations: the person changes their mind, says no, or wants everything back.
 - An agent that did more than someone asked for is a worse result than one that says that it can not do something.
 - An agent must not get any other tool, so the script looks at the list that it really has, and stops otherwise.
 
