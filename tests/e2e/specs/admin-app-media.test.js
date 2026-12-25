@@ -406,7 +406,8 @@ test.describe(
 			// Asks before the caption is lost.
 			const question = page.waitForEvent( 'dialog' );
 			const click = app
-				.getByRole( 'link', { name: 'Go to the library' } )
+				.getByRole( 'navigation', { name: 'Breadcrumbs' } )
+				.getByRole( 'link', { name: 'Media library' } )
 				.click();
 			await ( await question ).accept();
 			await click;

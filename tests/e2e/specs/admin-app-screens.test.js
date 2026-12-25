@@ -123,12 +123,18 @@ test.describe( 'Screens in the admin app', () => {
 		await admin.visitAdminPage( 'edit-tags.php', 'taxonomy=category' );
 		const expectSamePage = await markPage( page );
 		await getApp( page ).getByRole( 'link', { name, exact: true } ).click();
-		await expect( heading( page, 'Edit category' ) ).toBeVisible();
+		await expect( heading( page, name ) ).toBeVisible();
 		await getApp( page )
 			.getByLabel( 'Description' )
 			.fill( 'About this category' );
 		await getApp( page ).getByRole( 'button', { name: 'Save' } ).click();
 		await expect( getApp( page ) ).toContainText( 'Category updated.' );
+		// The title leads back to the list.
+		await getApp( page )
+			.getByRole( 'navigation', { name: 'Breadcrumbs' } )
+			.getByRole( 'link', { name: 'Categories' } )
+			.click();
+		await expect( heading( page, 'Categories' ) ).toBeVisible();
 		await expectSamePage();
 		const { description } = await requestUtils.rest( {
 			path: `/wp/v2/categories/${ id }`,
@@ -545,7 +551,9 @@ test.describe( 'Screens in the admin app', () => {
 		const expectSamePage = await markPage( page );
 		for ( const clicks of [ 1, 2 ] ) {
 			await openTerm();
-			await expect( heading( page, 'Edit category' ) ).toBeVisible();
+			await expect(
+				app.getByRole( 'navigation', { name: 'Breadcrumbs' } )
+			).toBeVisible();
 			await expect( output ).toHaveCount( 1 );
 			await output.click();
 			// The listeners from before are gone.

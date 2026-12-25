@@ -301,11 +301,14 @@ function wp_admin_app_get_post_form_screen( $id ) {
 	$parts = $boxes ? array_intersect_key( $boxes, array_flip( array( 'hidden', 'top', 'content', 'main', 'side' ) ) ) : array();
 	// The screen options have the boxes.
 	return ( $boxes ? array( 'hasScreenSettings' => true ) : array() ) + wp_admin_app_get_screen() + array(
-		'title'   => get_post_type_object( $post_type )->labels->edit_item,
-		'listUrl' => wp_admin_app_post_list_url( $post_type ),
-		'boxes'   => $boxes ? array_diff_key( $boxes, $parts ) : null,
-		'parts'   => $parts,
-		'form'    => wp_admin_app_get_post_form( $post_type, $id, $post ),
+		'title'  => get_post_type_object( $post_type )->labels->edit_item,
+		'parent' => array(
+			'label' => get_post_type_object( $post_type )->labels->name,
+			'url'   => wp_admin_app_post_list_url( $post_type ),
+		),
+		'boxes'  => $boxes ? array_diff_key( $boxes, $parts ) : null,
+		'parts'  => $parts,
+		'form'   => wp_admin_app_get_post_form( $post_type, $id, $post ),
 	);
 }
 

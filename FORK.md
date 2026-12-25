@@ -864,11 +864,11 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 
 **Intent:** A form looks and works the same on every screen: for settings, for a new item and for one that exists. Before, the footers had two colors and two sizes of buttons, and what deletes was bold in one place and not in the other.
 
-**How it works:** "Forms" in `gutenberg/routes/admin-screen/README.md` has the rule. `AdminPanel` and the class `admin-app__form-footer`, which PHP gives to the end of a classic form, share the styles of the footer. So a screen has none of its own for it.
+**How it works:** "Forms" in `gutenberg/routes/admin-screen/README.md` has the rule. `AdminPanel` and the class `admin-app__form-footer`, which PHP gives to the end of a classic form, share the styles of the footer. So a screen has none of its own for it. The title of a screen for one item is its name, after a link back to the list, such as "Categories / Design". `wp_admin_app_get_item()` knows both for the screens of WordPress.
 
-**Files:** `gutenberg/routes/admin-app/style.css`, and `style.css` and `forms.css` in `gutenberg/routes/admin-screen/` for the sections and the fields.
+**Files:** `src/wp-admin/includes/admin-app-items.php`, `gutenberg/routes/admin-app/page-title.tsx` and `style.css` next to it, and `style.css` and `forms.css` in `gutenberg/routes/admin-screen/` for the sections and the fields.
 
-**Tests:** "The footer of a form" in `gutenberg/routes/admin-app/test/footer.browser.test.tsx`.
+**Tests:** "The footer of a form" in `gutenberg/routes/admin-app/test/footer.browser.test.tsx`, `tests/phpunit/tests/admin/wpAdminAppItems.php`, and "edits a category" in `tests/e2e/specs/admin-app-screens.test.js`.
 
 ### All lists have the same rules
 

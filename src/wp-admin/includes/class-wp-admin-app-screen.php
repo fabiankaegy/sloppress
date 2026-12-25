@@ -425,10 +425,13 @@ class WP_Admin_App_Screen {
 		$action     = $list || $themes ? array_shift( $links ) : null;
 		$links      = array( ...$links, ...$site_links );
 		$url        = remove_query_arg( wp_removable_query_args() );
+		$item       = wp_admin_app_get_item( $this->path );
+		$name       = $item['title'] ?? $name;
 		$this->data = array(
 			'file'              => $this->file,
 			'kind'              => $tool['kind'] ?? ( $themes || $options || $directory || ( ( $dashboard || $request || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) && ! $parts ) ? 'list' : ( $layout || $media ? 'form' : 'page' ) ),
 			'title'             => '' !== $name ? $name : wp_admin_app_get_label( html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ) ),
+			'parent'            => $item['parent'] ?? null,
 			'classicUrl'        => add_query_arg( 'edit.php' === $this->file ? 'posts_list' : 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),
 			// The library has a button that uploads files right there.

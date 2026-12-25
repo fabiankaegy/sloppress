@@ -10,11 +10,7 @@ import type {
 	ReactNode,
 	SVGProps,
 } from 'react';
-import {
-	AdminPage,
-	type AdminNavigationConfig,
-	type AdminPageProps,
-} from './admin-page';
+import { AdminPage, type AdminNavigationConfig } from './admin-page';
 import {
 	FrameIconButton,
 	getButtonProps,
@@ -25,6 +21,7 @@ import {
 } from './icon-button';
 import { useListWidth } from './list-width';
 import { showMessage } from './messages';
+import { ItemTitle, type ParentLink } from './page-title';
 import type { FrameMenuItem } from './overlays';
 import type { PanelWidth } from './panel';
 import type { Panel } from './panel-content';
@@ -36,6 +33,8 @@ import { useScreenCommands } from './use-commands';
 /** What PHP knows about every screen. See `wp_admin_app_get_screen()`. */
 export interface ScreenData {
 	title: string;
+	/** The list that the item of this screen belongs to. A link before the title leads there. */
+	parent?: ParentLink | null;
 	/** The admin color scheme of the user. */
 	colorScheme: string;
 	/** The setting of the user for the width of a list with a preview. */
@@ -357,7 +356,7 @@ function HeaderControl( {
  * @param props
  * @param props.admin      What `useAdminScreen()` returned.
  * @param props.title      The title, when it is more than the text of the screen.
- * @param props.header     What to show in the header instead of the title and the count.
+ * @param props.badges     What is next to the title, in place of the count.
  * @param props.navigation The tabs below the title. The first one always shows.
  * @param props.actions    More actions for the header.
  * @param props.menu       A menu for the header, next to the one with what is less important.
@@ -378,7 +377,7 @@ export function AdminScreen( {
 		removeMessage,
 	},
 	title,
-	header,
+	badges,
 	navigation,
 	actions = [],
 	menu,
@@ -391,7 +390,7 @@ export function AdminScreen( {
 }: {
 	admin: AdminScreenState;
 	title?: ReactNode;
-	header?: Pick< AdminPageProps, 'breadcrumbs' | 'badges' >;
+	badges?: ReactNode;
 	navigation?: Omit< AdminNavigationConfig, 'items' > & {
 		items: HeaderLink[];
 	};
@@ -404,6 +403,7 @@ export function AdminScreen( {
 	form?: ComponentProps< 'form' >;
 	children: ReactNode;
 } ) {
+	const heading = title ?? data.title;
 	const [ listWidth, setListWidth ] = useListWidth( data.listWidth );
 	const overlays = useLoadedOverlays();
 	const Surface = ( form ? 'form' : 'div' ) as 'form';
@@ -524,15 +524,17 @@ export function AdminScreen( {
 				) }
 				<AdminPage
 					className={ `admin-app__page admin-app__panel is-main is-${ width } is-open` }
-					title={
-						header?.breadcrumbs
-							? undefined
-							: ( title ?? data.title )
-					}
+					title={ data.parent ? undefined : heading }
 					ariaLabel={ data.title }
-					breadcrumbs={ header?.breadcrumbs }
+					breadcrumbs={
+						data.parent && (
+							<ItemTitle parent={ data.parent }>
+								{ heading }
+							</ItemTitle>
+						)
+					}
 					badges={
-						header?.badges ??
+						badges ??
 						( count && (
 							<span
 								className="admin-app__count"

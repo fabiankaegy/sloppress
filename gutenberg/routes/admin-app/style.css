@@ -1031,6 +1031,97 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	white-space: nowrap;
 }
 
+/* The list, a slash, and the name of the item, on one line. */
+.admin-app__item-title {
+	min-width: 0;
+
+	ol {
+		display: flex;
+		gap: var(--wpds-dimension-gap-sm);
+		align-items: center;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		min-width: 0;
+		margin: 0;
+	}
+
+	li:first-child {
+		flex-shrink: 0;
+	}
+
+	a {
+		display: block;
+		border-radius: var(--wpds-border-radius-sm);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font: var(--wp-admin-text-body);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+
+		&:is(:hover, :focus) {
+			color: var(--wpds-color-foreground-content-neutral);
+		}
+
+		&:focus-visible {
+			box-shadow: none;
+			outline: var(--wpds-border-width-focus) solid var(--wpds-color-stroke-focus);
+			outline-offset: 2px;
+		}
+
+		svg {
+			display: none;
+		}
+	}
+
+	li + li {
+		display: flex;
+		gap: var(--wpds-dimension-gap-sm);
+		align-items: center;
+
+		&::before {
+			content: "/" / "";
+			color: var(--wpds-color-stroke-surface-neutral-strong);
+		}
+	}
+}
+
+/* An arrow leaves more room for the name. */
+@container admin-app-surface (width < 600px) {
+	.admin-app__item-title {
+		li + li::before {
+			content: none;
+		}
+
+		a {
+			display: grid;
+			width: var(--wpds-dimension-size-md);
+			height: var(--wpds-dimension-size-md);
+			margin-inline-start: calc(-1 * var(--wpds-dimension-gap-sm));
+			place-items: center;
+		}
+
+		a svg {
+			display: block;
+			fill: currentcolor;
+		}
+
+		a span {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+	}
+
+	.rtl .admin-app__item-title svg {
+		transform: scaleX(-1);
+	}
+}
+
 .admin-app__page-header-visual {
 	display: grid;
 	grid-template-columns: 1fr;
