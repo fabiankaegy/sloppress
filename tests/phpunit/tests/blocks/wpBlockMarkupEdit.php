@@ -489,6 +489,49 @@ HTML;
 	}
 
 	/**
+	 * An old block is not broken. It is updated like in the editor, where some links go to another size of the image.
+	 *
+	 * @dataProvider data_old_blocks
+	 *
+	 * @param string $content Block markup.
+	 */
+	public function test_updates_old_blocks_like_the_editor( string $content ) {
+		$edits = array();
+		$walk  = static function ( array $blocks ) use ( &$walk, &$edits ): void {
+			foreach ( $blocks as $block ) {
+				$walk( $block['innerBlocks'] ?? array() );
+				if ( preg_grep( '/^outdated_markup/', $block['problems'] ?? array() ) ) {
+					$edits[] = array(
+						'action'     => 'update',
+						'ref'        => $block['ref'],
+						'attributes' => array(),
+					);
+				}
+			}
+		};
+		$walk( WP_Block_Markup::read( $content ) );
+		if ( ! $edits ) {
+			$this->markTestSkipped( 'Nothing is old here.' );
+		}
+		$result = WP_Block_Markup::edit( $content, $edits );
+		// PHP can not update a few of them, which is another error.
+		$this->assertNotContains( 'content_would_be_lost', is_wp_error( $result ) ? $result->get_error_codes() : array() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return Generator<string, array{0: string}>
+	 */
+	public static function data_old_blocks(): Generator {
+		foreach ( glob( dirname( ABSPATH ) . '/gutenberg/test/integration/fixtures/blocks/*__deprecated*.html' ) as $file ) {
+			if ( ! str_ends_with( $file, '.serialized.html' ) ) {
+				yield basename( $file, '.html' ) => array( file_get_contents( $file ) );
+			}
+		}
+	}
+
+	/**
 	 * @dataProvider data_refused_edits
 	 *
 	 * @param string $content Block markup. The change is for the first block that has "me" as its name.
