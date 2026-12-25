@@ -540,13 +540,14 @@ class Tests_Changes extends WP_UnitTestCase {
 		$id  = 'a run' === $started_by ? strtolower( $run->id ) : 'my-request';
 		wp_work_on_run( $run );
 		$wpdb->query( "UPDATE $wpdb->runs SET not_before = 0" );
-		$run = wp_work_on_run( $run );
+		$run = wp_run_as_change( 'another-request', static fn() => wp_work_on_run( $run ) );
 		wp_unregister_run_type( 'test/changes' );
 
 		$this->assertSame( 'completed', $run->state );
 		$this->assertSame( array( $id, $id ), $found, 'Both slices have the same ID.' );
 		$this->assertSame( '', wp_get_change_id() );
 		$this->assertCount( 2, wp_get_changes( $id )[0]['items'] );
+		$this->assertSame( array(), wp_get_changes( 'another-request' ), 'It only helped.' );
 
 		$this->assertTrue( wp_undo_change( $id )['is_done'] );
 		$this->assertSame( array( 'Title', 'Title' ), array( get_post( $posts[0]->ID )->post_title, get_post( $posts[1]->ID )->post_title ) );
