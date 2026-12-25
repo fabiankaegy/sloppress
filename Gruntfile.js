@@ -795,6 +795,25 @@ module.exports = function(grunt) {
 				} ],
 			},
 			'gutenberg-styles': {
+				options: {
+					process: ( () => {
+						const { getExtractedPackageStyles } = require( './tools/gutenberg/component-styles' );
+						const cache = new Map();
+						const getCss = ( pkg ) => {
+							if ( ! cache.has( pkg ) ) {
+								cache.set( pkg, getExtractedPackageStyles( 'gutenberg/build', pkg ).css );
+							}
+							return cache.get( pkg );
+						};
+						return function( content, srcpath ) {
+							const match = srcpath.replace( /\\/g, '/' ).match( /\/(components|admin-app)\/style(?:-rtl)?(?:\.min)?\.css$/ );
+							if ( match ) {
+								return content + getCss( match[ 1 ] );
+							}
+							return content;
+						};
+					} )(),
+				},
 				files: [ {
 					expand: true,
 					cwd: 'gutenberg/build/styles',

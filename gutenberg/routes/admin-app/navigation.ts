@@ -789,8 +789,12 @@ export async function callFunction< Result >(
 	return data?.result as Result;
 }
 
-/** Replaces the current screen with a new version, when it is from a while ago. */
-async function refreshOldScreen() {
+/**
+ * Replaces the current screen with a new version, when it is from a while ago.
+ *
+ * @param isWanted Tells whether the new version is still the last one.
+ */
+async function refreshOldScreen( isWanted = () => true ) {
 	const path = currentPath;
 	const screen = currentScreen;
 	if (
@@ -803,18 +807,23 @@ async function refreshOldScreen() {
 	}
 	const navigation = lastNavigation;
 	const isActual = () =>
-		navigation === lastNavigation && currentScreen === screen;
+		navigation === lastNavigation && currentScreen === screen && isWanted();
 	const version = await loadScreen( path, isActual );
 	if ( version && isActual() ) {
 		showData( path, version.data );
 	}
 }
 
-/** Shows a new version of the current screen, because something changed that can be on it. */
-export async function refreshScreen() {
+/**
+ * Shows a new version of the current screen, because something changed that can be on it.
+ *
+ * @param isWanted Tells whether to show the answer. The next change can be on its way before it is here.
+ */
+export async function refreshScreen( isWanted?: () => boolean ) {
+	invalidateScreens();
 	if ( currentScreen ) {
 		currentScreen.time = 0;
-		await refreshOldScreen();
+		await refreshOldScreen( isWanted );
 	}
 }
 

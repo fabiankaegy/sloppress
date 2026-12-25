@@ -16,6 +16,17 @@ const getButton = ( page ) =>
 	page.locator( '#wp-admin-notifications-button' );
 const getTray = ( page ) =>
 	page.getByRole( 'dialog', { name: 'Notifications' } );
+const getNotices = ( page ) =>
+	page.locator( '.wp-admin-notifications__item:not([hidden]) .wp-admin-notifications__notice' );
+/** Opens the box and the messages of the plugin in it. */
+const openNotices = async ( page ) => {
+	await getButton( page ).click();
+	await getTray( page ).getByRole( 'button', { name: /from 1 plugin/ } ).click();
+	const plugin = getTray( page ).locator( 'details' );
+	if ( ! ( await plugin.evaluate( ( { open } ) => open ) ) ) {
+		await plugin.locator( 'summary' ).click();
+	}
+};
 const getProblem = ( page ) =>
 	page.locator( '.wp-admin-notifications-problem' );
 
@@ -55,13 +66,14 @@ test.describe( 'Notifications', () => {
 
 	test( 'keep forms and scripts of plugins working, and show the answer on the page', async ( { page } ) => {
 		await page.goto( '/wp-admin/tools.php' );
-		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications, 3 new' );
+		// Nobody waits for these, so they are not in the number.
+		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications' );
 		// It is hidden until something happens.
 		await expect( page.locator( '#wp-admin-app-notices #test-lost' ) ).toBeHidden();
 
-		await getButton( page ).click();
+		await openNotices( page );
 		const tray = getTray( page );
-		await expect( tray.getByRole( 'listitem' ) ).toHaveCount( 3 );
+		await expect( getNotices( page ) ).toHaveCount( 3 );
 		await expect( tray.getByText( 'The script works.' ) ).toBeVisible();
 		await tray.getByRole( 'button', { name: 'Import' } ).click();
 
@@ -69,7 +81,6 @@ test.describe( 'Notifications', () => {
 		await expect( page.locator( '#wp-admin-app-notices #test-answer' ) ).toHaveText( 'Imported 42 orders.' );
 		// The others do not come back to the page with it.
 		await expect( page.locator( '#wp-admin-app-notices #test-form' ) ).toHaveCount( 0 );
-		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications' );
 	} );
 
 	test( 'keep their buttons working when another screen opens', async ( { page, muPlugin } ) => {
@@ -100,20 +111,26 @@ test.describe( 'Notifications', () => {
 		await openScreen( page, 'Users' );
 		expect( await isSame() ).toBe( true );
 		await getButton( page ).click();
+		await getTray( page ).getByRole( 'button', { name: /messages from/ } ).click();
 		await expect( getTray( page ).locator( '#test-later' ) ).toHaveCount( 1 );
+		const openPlugin = () => getTray( page ).locator( 'details', { has: page.locator( '#test-later, #test-new' ) } ).locator( 'summary' ).click();
+		await openPlugin();
 		await getTray( page ).getByRole( 'button', { name: 'Later' } ).click();
 		await getTray( page ).getByRole( 'button', { name: 'Done' } ).click();
 		// A plugin can hide its notice, and not remove it. It does not come back on a screen from before.
-		await expect( page.locator( '#wp-admin-notifications li:not([hidden])' ).filter( { hasText: 'Rate us.' } ) ).toHaveCount( 0 );
+		await expect( getNotices( page ).filter( { hasText: 'Rate us.' } ) ).toHaveCount( 0 );
+		await page.keyboard.press( 'Escape' );
 		await page.keyboard.press( 'Escape' );
 		await openScreen( page, 'Tools' );
 		expect( await isSame() ).toBe( true );
-		await expect( page.locator( '#wp-admin-notifications li:not([hidden])' ).filter( { hasText: 'Rate us.' } ) ).toHaveCount( 0 );
+		await expect( getNotices( page ).filter( { hasText: 'Rate us.' } ) ).toHaveCount( 0 );
 
 		// The page has never had this one, so no script knows its button.
 		await openScreen( page, 'Media' );
 		expect( await isSame() ).toBeUndefined();
 		await getButton( page ).click();
+		await getTray( page ).getByRole( 'button', { name: /messages from/ } ).click();
+		await openPlugin();
 		await getTray( page ).getByRole( 'button', { name: 'Resize' } ).click();
 		await expect( getTray( page ).getByRole( 'button', { name: 'Done' } ) ).toBeVisible();
 	} );
@@ -132,8 +149,11 @@ test.describe( 'Notifications', () => {
 		await page.keyboard.press( 'Enter' );
 		await expect( getTray( page ) ).toBeFocused();
 		await expect( getButton( page ) ).toHaveAttribute( 'aria-expanded', 'true' );
-		await page.keyboard.press( 'Tab' );
-		await expect( getTray( page ).getByRole( 'button', { name: 'Close' } ) ).toBeFocused();
+		// One step back at a time.
+		await getTray( page ).getByRole( 'button', { name: /messages from/ } ).press( 'Enter' );
+		await expect( getTray( page ).getByRole( 'button', { name: 'Back' } ) ).toBeFocused();
+		await page.keyboard.press( 'Escape' );
+		await expect( getTray( page ) ).toBeFocused();
 		await page.keyboard.press( 'Escape' );
 		await expect( getTray( page ) ).toBeHidden();
 		await expect( getButton( page ) ).toBeFocused();
@@ -147,19 +167,16 @@ test.describe( 'Notifications', () => {
 		await page.keyboard.press( 'Escape' );
 
 		await openScreen( page, 'Users' );
-		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications, 1 new' );
-		await getButton( page ).click();
-		await expect( getTray( page ) ).toContainText( 'Only about people.' );
+		await openNotices( page );
+		await expect( getTray( page ).getByText( 'Only about people.' ) ).toBeVisible();
 
 		// A link in the tray opens a screen, and closes the tray.
 		await getTray( page ).getByRole( 'link', { name: 'Look at comments' } ).click();
 		await expect( page.getByRole( 'heading', { level: 1, name: 'Comments' } ) ).toBeVisible();
 		await expect( getTray( page ) ).toBeHidden();
-		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications' );
 
 		await page.goBack();
 		await expect( page.getByRole( 'heading', { level: 1, name: 'Users' } ) ).toBeVisible();
-		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications' );
 		await getButton( page ).click();
 		await expect( getTray( page ) ).toContainText( 'Only about people.' );
 		expect( await page.evaluate( () => window.isSameDocument ) ).toBe( true );
@@ -169,20 +186,21 @@ test.describe( 'Notifications', () => {
 		await page.goto( '/wp-admin/tools.php' );
 		await expect( getProblem( page ) ).toContainText( 'The license is not valid.' );
 		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText( 'The license is not valid.' );
-		await expect( getButton( page ).locator( '.has-problem' ) ).toHaveText( '3' );
 
 		const saved = page.waitForResponse( ( response ) =>
 			!! response.request().postData()?.includes( 'admin-notifications' )
 		);
+		// It leads to the message.
 		await getProblem( page ).getByRole( 'button', { name: 'View' } ).press( 'Enter' );
-		await expect( getTray( page ) ).toBeFocused();
+		await expect( getTray( page ).locator( 'summary' ) ).toBeFocused();
+		await expect( getTray( page ).locator( '#test-error' ) ).toBeVisible();
 		await expect( getProblem( page ) ).toHaveCount( 0 );
 		await saved;
+		await page.keyboard.press( 'Escape' );
 		await page.keyboard.press( 'Escape' );
 		await expect( getButton( page ) ).toBeFocused();
 
 		await page.goto( '/wp-admin/edit.php' );
-		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications' );
 		await expect( getProblem( page ) ).toHaveCount( 0 );
 	} );
 
@@ -194,36 +212,38 @@ test.describe( 'Notifications', () => {
 		await getButton( page ).click();
 		await expect( getTray( page ) ).toBeVisible();
 		await page.goto( '/wp-admin/options-general.php' );
-		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications' );
+		await expect( getButton( page ) ).toBeVisible();
 		await expect( getProblem( page ) ).toHaveCount( 0 );
 	} );
 
 	test( 'stay closed, also when the plugin does not save that', async ( { page } ) => {
 		await page.goto( '/wp-admin/tools.php' );
-		await getButton( page ).click();
-		const titles = getTray( page ).getByText( /^(Needs attention|Other)$/ );
-		await expect( titles.filter( { visible: true } ) ).toHaveCount( 2 );
+		await openNotices( page );
 		const saved = page.waitForResponse( ( response ) =>
 			!! response.request().postData()?.includes( 'closed' )
 		);
 		await getTray( page ).getByRole( 'button', { name: 'Dismiss this notice.' } ).click();
-		await expect( getTray( page ).getByRole( 'listitem' ) ).toHaveCount( 2 );
-		// One group needs no title.
-		await expect( titles.filter( { visible: true } ) ).toHaveCount( 0 );
+		await expect( getNotices( page ) ).toHaveCount( 2 );
 		await expect( getTray( page ) ).toBeFocused();
 		await saved;
 
 		await page.reload();
-		await getButton( page ).click();
-		await expect( getTray( page ).getByRole( 'listitem' ) ).toHaveCount( 2 );
+		await openNotices( page );
+		await expect( getNotices( page ) ).toHaveCount( 2 );
 		await expect( getTray( page ) ).not.toContainText( 'The license is not valid.' );
+
+		// All of a plugin, with a way back.
+		await getTray( page ).getByRole( 'button', { name: 'Hide for 30 days' } ).click();
+		await expect( getTray( page ).getByText( 'Plugins have no messages for you.' ) ).toBeVisible();
+		await page.getByRole( 'button', { name: 'Undo' } ).click();
+		await expect( getNotices( page ) ).toHaveCount( 2 );
 
 		// Without the plugin.
 		await page.context().clearCookies( { name: 'admin-notifications' } );
 		await page.reload();
 		await getButton( page ).click();
-		await expect( getTray( page ).getByText( 'There are no notifications.' ) ).toBeVisible();
-		await expect( titles.filter( { visible: true } ) ).toHaveCount( 0 );
+		await expect( getTray( page ) ).toBeVisible();
+		await expect( getTray( page ).getByRole( 'button', { name: /messages? from/ } ) ).toBeHidden();
 	} );
 
 	test( 'can come from JavaScript, and stay until they are solved', async ( { page } ) => {
@@ -235,30 +255,30 @@ test.describe( 'Notifications', () => {
 				id: 'my-plugin/key',
 				actions: [ { label: 'Add the key', url: '/wp-admin/options-general.php' } ],
 			} );
-		const item = getTray( page ).getByRole( 'listitem' ).filter( { hasText: 'The shop needs a key' } );
+		const item = getNotices( page ).filter( { hasText: 'The shop needs a key' } );
+		const openPlugin = async () => {
+			await getButton( page ).click();
+			await getTray( page ).getByRole( 'button', { name: /messages from 2 plugins/ } ).click();
+			await getTray( page ).locator( '[data-source="plugins/my-plugin"] summary' ).click();
+		};
 
 		await page.goto( '/wp-admin/tools.php' );
 		await page.waitForFunction( () => window.wp?.data?.select( 'core/notices' ) && window.wp.data.select( 'core' ) );
-		await getButton( page ).click();
-		await page.keyboard.press( 'Escape' );
-		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications' );
 
 		// At once, on the screen where it was made.
 		await create();
-		await expect( getButton( page ) ).toHaveAccessibleName( 'Notifications, 1 new' );
-		await getButton( page ).click();
+		await expect( item ).toHaveCount( 1 );
+		await openPlugin();
 		await expect( item.getByRole( 'link', { name: 'Add the key' } ) ).toBeVisible();
 		await expect( item.getByRole( 'button' ) ).toHaveCount( 0 );
-		await page.keyboard.press( 'Escape' );
 
 		await page.goto( '/wp-admin/edit.php' );
-		await getButton( page ).click();
+		await openPlugin();
 		await expect( item ).toBeVisible();
 
 		await page.goto( '/wp-admin/tools.php' );
 		await page.waitForFunction( () => window.wp?.data?.select( 'core/notices' ) && window.wp.data.select( 'core' ) );
 		await run( 'removeNotice', 'my-plugin/key', 'persistent' );
-		await getButton( page ).click();
 		await expect( item ).toHaveCount( 0 );
 	} );
 
@@ -275,8 +295,8 @@ test.describe( 'Notifications', () => {
 			left = x;
 			expect( x + width ).toBeLessThanOrEqual( 320 );
 		}
-		await getButton( page ).click();
-		await expect( getTray( page ) ).toBeVisible();
+		await openNotices( page );
+		await expect( getNotices( page ).first() ).toBeVisible();
 		const content = getTray( page ).locator( '.wp-admin-notifications__content' );
 		expect( await content.evaluate( ( element ) => element.scrollWidth - element.clientWidth ) ).toBe( 0 );
 		expect( ( await getTray( page ).boundingBox() ).width ).toBe( 320 );
@@ -290,6 +310,7 @@ test.describe( 'Notifications', () => {
 		await page.setViewportSize( { width: 1280, height: 900 } );
 		await page.goto( '/wp-admin/tools.php' );
 		await getButton( page ).click();
+		await expect( getTray( page ).getByText( 'Nothing waits for you' ).first() ).toBeVisible();
 		const tray = await getTray( page ).boundingBox();
 		const button = await getButton( page ).boundingBox();
 		expect( tray.x ).toBe( 8 );
@@ -334,6 +355,7 @@ test( 'Notifications open without JavaScript', async ( { browser, baseURL, muPlu
 	);
 	await page.goto( new URL( 'wp-admin/options-writing.php', baseURL ).href );
 	await getButton( page ).click();
+	await getTray( page ).locator( 'summary' ).click();
 	await expect( getTray( page ).getByRole( 'button', { name: 'Import' } ) ).toBeVisible();
 	await context.close();
 } );

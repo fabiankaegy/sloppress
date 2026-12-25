@@ -5,6 +5,14 @@
  * @package WordPress
  */
 
+// Other tests leave comments and drafts that wait for someone.
+add_action(
+	'wp_loaded',
+	static function () {
+		$GLOBALS['wp_notification_kinds'] = array();
+	}
+);
+
 add_action(
 	'admin_post_test_import',
 	static function () {

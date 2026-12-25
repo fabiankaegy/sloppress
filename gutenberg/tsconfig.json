@@ -4,6 +4,7 @@
 		{ "path": "./tsconfig.build.json" },
 		{ "path": "packages/a11y" },
 		{ "path": "packages/abilities" },
+		{ "path": "packages/admin-app-notifications" },
 		{ "path": "packages/admin-ui" },
 		{ "path": "packages/annotations" },
 		{ "path": "packages/api-fetch" },

@@ -158,7 +158,7 @@ class Tests_Admin_WpAdminNotifications extends WP_UnitTestCase {
 		$screen = $this->show( self::ERROR );
 		$this->assertSame( '', $screen['page'] );
 		$this->assertStringNotContainsString( 'The key is wrong', $screen['tray'] );
-		$this->assertMatchesRegularExpression( '/__empty">There are no notifications/', $screen['tray'] );
+		$this->assertMatchesRegularExpression( '/__empty">Plugins have no messages/', $screen['tray'] );
 	}
 
 	public function test_a_closed_notice_is_new_again_after_30_days() {
@@ -195,6 +195,40 @@ class Tests_Admin_WpAdminNotifications extends WP_UnitTestCase {
 		$queries = get_num_queries();
 		$this->show( self::NOTICE );
 		$this->assertSame( 0, get_num_queries() - $queries );
+	}
+
+	public function test_hiding_the_notices_of_a_plugin_can_be_undone() {
+		$keys = $this->get_keys( $this->show( self::NOTICE )['tray'] );
+		WP_Admin_Notifications::update_states( $keys, 'closed' );
+		$this->assertSame( array(), $this->get_keys( $this->show( self::NOTICE )['tray'] ) );
+		WP_Admin_Notifications::update_states( $keys, 'open' );
+		$this->assertSame( $keys, $this->get_keys( $this->show( self::NOTICE )['tray'] ) );
+	}
+
+	public function test_the_notices_of_a_plugin_are_together_and_problems_first() {
+		$notifications = new WP_Admin_Notifications();
+		$notifications->sort( self::NOTICE, 'plugins/one' );
+		$notifications->sort( self::NOTICE . self::ERROR, 'plugins/two' );
+		$notifications->sort( '<div class="notice"><p>Another one</p></div>', 'plugins/one' );
+		$tray = get_echo( array( $notifications, 'print_tray' ) );
+		preg_match_all( '/data-source="([^"]+)".*?__number"[^>]*>(\d*)</s', $tray, $matches );
+		$this->assertSame( array( 'plugins/two', 'plugins/one' ), $matches[1] );
+		$this->assertSame( array( '2', '2' ), $matches[2] );
+	}
+
+	public function test_a_notice_with_a_kind_is_only_a_notification() {
+		wp_create_notice(
+			'error',
+			'It failed',
+			array(
+				'id'   => 'shop/failed',
+				'kind' => 'core/failed-update',
+			)
+		);
+		wp_create_notice( 'error', 'The key is wrong', array( 'id' => 'shop/key' ) );
+		$screen = $this->show( '' );
+		$this->assertStringNotContainsString( 'It failed', $screen['page'] . $screen['tray'] );
+		$this->assertStringContainsString( 'The key is wrong', $screen['page'] );
 	}
 
 	public function test_a_filter_decides_the_place() {
@@ -235,8 +269,39 @@ class Tests_Admin_WpAdminNotifications extends WP_UnitTestCase {
 		$this->assertSame( '<p>From WordPress</p>', get_echo( 'do_action', array( $hook ) ) );
 		$tray = get_echo( array( $notifications, 'print_tray' ) );
 		$this->assertStringContainsString( 'Finish the setup', $tray );
-		$this->assertStringContainsString( '__source">The Shop<', $tray );
+		$this->assertStringContainsString( '<strong>The Shop</strong>', $tray );
 		$this->assertStringNotContainsString( 'The key is wrong', $tray );
+	}
+
+	/**
+	 * @dataProvider data_icons
+	 *
+	 * @param string $icon     The icon in the menu.
+	 * @param string $expected What the tray has.
+	 */
+	public function test_a_plugin_has_its_icon_from_the_menu( $icon, $expected ) {
+		global $menu;
+		$menu   = array();
+		$slug   = 'notice-icon-' . md5( $icon );
+		$plugin = $this->create_plugin( $slug, self::NOTICE );
+		add_menu_page( 'Reports', 'Reports', 'read', "$slug-reports", $plugin, 'dashicons-chart-bar', 1 );
+		add_menu_page( 'Shop', 'Shop', 'read', $slug, $plugin, $icon, 2 );
+
+		$tray = $this->show( self::NOTICE, "plugins/$slug" )['tray'];
+		unset( $GLOBALS['menu'] );
+		$this->assertStringContainsString( $expected, $tray );
+		$this->assertStringNotContainsString( 'onerror="', $tray );
+	}
+
+	public static function data_icons() {
+		$general = '<span class="wp-admin-notifications__icon">' . wp_get_icon( 'core-admin/plugins' );
+		return array(
+			'an SVG'                   => array( 'data:image/svg+xml;base64,PHN2Zy8+', "is-mask\" style=\"--icon:url('data:image/svg+xml;base64,PHN2Zy8+')\"" ),
+			'a wrong SVG'              => array( 'data:image/svg+xml;base64," onerror="x', '&quot; onerror=&quot;x' ),
+			'a Dashicon'               => array( 'dashicons-carrot', '__icon dashicons dashicons-carrot"' ),
+			'the address of a picture' => array( 'https://example.org/logo.png', $general ),
+			'none'                     => array( 'none', $general ),
+		);
 	}
 
 	public function test_a_plugin_keeps_its_notices_on_its_own_screen() {

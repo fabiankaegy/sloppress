@@ -882,7 +882,7 @@ test.describe( 'Screens in the admin app', () => {
 		} );
 		const expectScreen = ( index ) =>
 			expect(
-				page.locator( '#wp-admin-notifications' ).getByText( /^Screen/ )
+				page.locator( '.wp-admin-notifications__notice' ).getByText( /^Screen/ )
 			).toHaveText( `Screen ${ index }` );
 		const client = await page.context().newCDPSession( page );
 		const countDocuments = async () => {

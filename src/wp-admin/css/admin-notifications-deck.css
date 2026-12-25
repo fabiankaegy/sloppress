@@ -1,0 +1,678 @@
+/**
+ * What is in the box at the bell: the notifications, one at a time.
+ *
+ * It loads with its script, `admin-app-notifications`. The box is in `admin-notifications.css`. It works in
+ * both directions, so there is no other version for right-to-left languages.
+ */
+
+.wp-admin-notifications__deck :is(h3, p, ul, li, dl, dd) {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.wp-admin-notifications__deck :is(button, a, textarea) {
+	touch-action: manipulation;
+}
+
+.wp-admin-notifications__deck :is(button, a, textarea):focus-visible {
+	outline: var(--wpds-border-width-focus) solid var(--wp-admin-theme-color);
+	outline-offset: 1px;
+	box-shadow: none;
+}
+
+.wp-admin-notifications__deck time {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: var(--wp-admin-text-small);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+/* ── The header ── */
+
+.wp-admin-notifications__position {
+	display: inline-flex;
+	gap: 2px;
+	align-items: center;
+	height: 32px;
+	margin: 0;
+	padding-block: 0;
+	padding-inline: 10px 4px;
+	border: 0;
+	border-radius: var(--wpds-border-radius-sm);
+	background: none;
+	color: inherit;
+	font: var(--wp-admin-text-label);
+	font-variant-numeric: tabular-nums;
+	cursor: var(--wpds-cursor-control);
+}
+
+.wp-admin-notifications__position svg {
+	transition: transform 160ms var(--notifications-ease);
+}
+
+.wp-admin-notifications__position[aria-expanded="true"] svg {
+	transform: rotate(180deg);
+}
+
+.wp-admin-notifications__arrow[aria-disabled] {
+	color: var(--wpds-color-foreground-interactive-neutral-disabled);
+	cursor: default;
+}
+
+.wp-admin-notifications__deck svg {
+	flex: none;
+	fill: currentcolor;
+}
+
+.wp-admin-notifications__arrow.is-next svg,
+.rtl .wp-admin-notifications__arrow:not(.is-next) svg {
+	transform: scaleX(-1);
+}
+
+.rtl .wp-admin-notifications__arrow.is-next svg {
+	transform: none;
+}
+
+.wp-admin-notifications__filters {
+	display: flex;
+	flex: none;
+	gap: 4px;
+	padding: 10px var(--notifications-edge);
+	overflow-x: auto;
+	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	scrollbar-width: none;
+}
+
+.wp-admin-notifications__filters button {
+	flex: none;
+	height: 28px;
+	margin: 0;
+	padding: 0 9px;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: 14px;
+	background: none;
+	color: inherit;
+	font: var(--wp-admin-text-small);
+	font-weight: 500;
+	cursor: var(--wpds-cursor-control);
+}
+
+.wp-admin-notifications__filters span {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+}
+
+.wp-admin-notifications__filters [aria-pressed="true"] {
+	border-color: transparent;
+	background: var(--wpds-color-background-interactive-brand-weak-active);
+	color: var(--wpds-color-foreground-interactive-brand);
+}
+
+.wp-admin-notifications__filters [aria-pressed="true"] span {
+	color: inherit;
+}
+
+/* ── Who it is from ── */
+
+.wp-admin-notifications__mark {
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--wpds-border-radius-md);
+	background: var(--wpds-color-background-surface-neutral-weak);
+}
+
+.wp-admin-notifications__mark :is(i, span) {
+	display: grid;
+	place-items: center;
+}
+
+.wp-admin-notifications__mark svg {
+	width: 20px;
+	height: 20px;
+}
+
+.wp-admin-notifications__mark.is-broken {
+	background: var(--wpds-color-background-surface-error);
+	color: var(--wpds-color-foreground-content-error-weak);
+}
+
+.wp-admin-notifications__mark.is-person {
+	border-radius: 50%;
+}
+
+.wp-admin-notifications__mark b {
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1;
+}
+
+.wp-admin-notifications__mark i {
+	position: absolute;
+	inset-block-end: -5px;
+	inset-inline-end: -6px;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+.wp-admin-notifications__mark i svg {
+	width: 15px;
+	height: 15px;
+}
+
+.wp-admin-notifications__mark.is-small {
+	width: 24px;
+	height: 24px;
+}
+
+.wp-admin-notifications__mark.is-small:not(.is-person) {
+	border-radius: var(--wpds-border-radius-sm);
+}
+
+.wp-admin-notifications__mark.is-small svg {
+	width: 16px;
+	height: 16px;
+}
+
+.wp-admin-notifications__mark.is-small b {
+	font-size: 10px;
+}
+
+.wp-admin-notifications__mark.is-small i {
+	display: none;
+}
+
+/* ── One notification ── */
+
+.wp-admin-notifications__place,
+.wp-admin-notifications__card {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.wp-admin-notifications__scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.wp-admin-notifications__card .wp-admin-notifications__scroll {
+	padding: 16px var(--notifications-edge);
+}
+
+.wp-admin-notifications__top {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.wp-admin-notifications__top .wp-admin-notifications__mark {
+	color: var(--wpds-color-foreground-content-neutral);
+}
+
+.wp-admin-notifications__top .wp-admin-notifications__mark.is-broken {
+	color: var(--wpds-color-foreground-content-error-weak);
+}
+
+.wp-admin-notifications__top time {
+	margin-inline-start: auto;
+}
+
+.wp-admin-notifications__deck h3 {
+	margin-block-start: 12px;
+	font: var(--wp-admin-text-section);
+	overflow-wrap: anywhere;
+	text-wrap: balance;
+}
+
+.wp-admin-notifications__deck .wp-admin-notifications__line {
+	margin-block-start: 2px;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: var(--wp-admin-text-small);
+	overflow-wrap: anywhere;
+}
+
+/* Above the buttons, which stay where they are. The text has less room then. */
+.wp-admin-notifications__deck .wp-admin-notifications__problem {
+	flex: none;
+	max-height: 96px;
+	margin: 0 var(--notifications-edge) 12px;
+	overflow-y: auto;
+	padding: 8px 12px;
+	border-radius: var(--wpds-border-radius-md);
+	background: var(--wpds-color-background-surface-error);
+	color: var(--wpds-color-foreground-content-error-weak);
+	overflow-wrap: anywhere;
+}
+
+.wp-admin-notifications__problem .wp-admin-notifications__link {
+	color: inherit;
+}
+
+.wp-admin-notifications__deck .wp-admin-notifications__text {
+	margin-block-start: 8px;
+	overflow-wrap: anywhere;
+	white-space: pre-line;
+	text-wrap: pretty;
+}
+
+.wp-admin-notifications__text:not(.is-whole) {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 4;
+}
+
+.wp-admin-notifications__link {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--wpds-color-foreground-interactive-brand);
+	font: inherit;
+	text-align: start;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: var(--wpds-cursor-control);
+}
+
+.wp-admin-notifications__text + .wp-admin-notifications__link {
+	margin-block-start: 4px;
+}
+
+.wp-admin-notifications__deck dl {
+	margin-block-start: 12px;
+}
+
+.wp-admin-notifications__deck dl > div {
+	display: flex;
+	gap: 16px;
+	justify-content: space-between;
+	padding-block: 8px;
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.wp-admin-notifications__deck dt {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	overflow-wrap: anywhere;
+}
+
+.wp-admin-notifications__deck dd {
+	font-variant-numeric: tabular-nums;
+	text-align: end;
+}
+
+/* ── What the user can do ── */
+
+.wp-admin-notifications__actions {
+	display: flex;
+	flex: none;
+	gap: 8px;
+	align-items: center;
+	justify-content: flex-end;
+	box-sizing: border-box;
+	min-height: 65px;
+	padding: 16px var(--notifications-edge);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.wp-admin-notifications__actions p {
+	flex: 1;
+	min-width: 0;
+	font: var(--wp-admin-text-label);
+	overflow-wrap: anywhere;
+	text-wrap: balance;
+}
+
+.wp-admin-notifications__button {
+	position: relative;
+	display: inline-flex;
+	flex: 0 1 auto;
+	gap: 6px;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-width: 0;
+	height: 32px;
+	margin: 0;
+	padding: 0 12px;
+	border: 1px solid var(--wpds-color-stroke-interactive-neutral);
+	border-radius: var(--wpds-border-radius-sm);
+	background: none;
+	font: var(--wp-admin-text-heading);
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: var(--wpds-cursor-control);
+	transition: background-color 100ms ease-out;
+}
+
+.wp-admin-notifications__button,
+.wp-admin-notifications__button:is(:hover, :focus, :active) {
+	color: var(--wpds-color-foreground-interactive-neutral);
+}
+
+.wp-admin-notifications__button.is-quiet {
+	border-color: transparent;
+}
+
+/* Long words, in other languages or from plugins. All buttons stay in reach. */
+.wp-admin-notifications__button span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.wp-admin-notifications__button.is-primary {
+	flex-shrink: 0;
+	min-width: 88px;
+	max-width: 50%;
+	border-color: transparent;
+	background: var(--wpds-color-background-interactive-brand-strong);
+}
+
+.wp-admin-notifications__button.is-primary,
+.wp-admin-notifications__button.is-primary:is(:hover, :focus, :active) {
+	color: var(--wpds-color-foreground-interactive-brand-strong);
+}
+
+.wp-admin-notifications__button.is-later {
+	flex-shrink: 0;
+	margin-inline: -12px auto;
+}
+
+.wp-admin-notifications__button svg {
+	width: 20px;
+	height: 20px;
+	margin-inline-start: -4px;
+}
+
+.wp-admin-notifications__button .is-short {
+	display: none;
+}
+
+.wp-admin-notifications__button[aria-disabled]:not(.is-busy) {
+	color: var(--wpds-color-foreground-interactive-neutral-disabled);
+	cursor: default;
+}
+
+.wp-admin-notifications__button.is-primary[aria-disabled]:not(.is-busy) {
+	background: var(--wpds-color-background-interactive-brand-strong-disabled);
+	color: var(--wpds-color-foreground-interactive-brand-strong-disabled);
+}
+
+/* The button keeps its size while it works. */
+.wp-admin-notifications__button.is-busy > *,
+.wp-admin-notifications__button.is-busy {
+	color: transparent;
+	cursor: default;
+}
+
+.wp-admin-notifications__button.is-busy::after {
+	content: "";
+	position: absolute;
+	width: 14px;
+	height: 14px;
+	border: 1.5px solid var(--wpds-color-stroke-interactive-neutral);
+	border-block-start-color: transparent;
+	border-radius: 50%;
+	animation: wp-admin-notifications-turn 700ms linear infinite;
+}
+
+.wp-admin-notifications__button.is-primary.is-busy::after {
+	border-color: var(--wpds-color-foreground-interactive-brand-strong);
+	border-block-start-color: transparent;
+}
+
+@keyframes wp-admin-notifications-turn {
+
+	to {
+		transform: rotate(1turn);
+	}
+}
+
+.wp-admin-notifications__form {
+	margin-block-start: 16px;
+}
+
+.wp-admin-notifications__form label {
+	display: block;
+	margin-block-end: 4px;
+	font: var(--wp-admin-text-label);
+}
+
+.wp-admin-notifications__form textarea {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 76px;
+	margin: 0;
+	padding: 8px 12px;
+	border: 1px solid var(--wpds-color-stroke-interactive-neutral);
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	color: inherit;
+	font: var(--wp-admin-text-body);
+	resize: block;
+}
+
+/* ── All titles ── */
+
+.wp-admin-notifications__titles li + li {
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.wp-admin-notifications__titles button {
+	display: grid;
+	grid-template-columns: 24px minmax(0, 1fr) auto;
+	gap: 12px;
+	align-items: center;
+	width: 100%;
+	min-height: 44px;
+	margin: 0;
+	padding: 10px var(--notifications-edge);
+	border: 0;
+	background: none;
+	color: inherit;
+	font: var(--wp-admin-text-body);
+	text-align: start;
+	cursor: var(--wpds-cursor-control);
+}
+
+.wp-admin-notifications__titles button > span:nth-child(2) {
+	display: -webkit-box;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.wp-admin-notifications__titles button[aria-current] {
+	background: color-mix(in oklab, var(--wpds-color-background-interactive-brand-weak-active) 75%, var(--wpds-color-background-surface-neutral));
+}
+
+.wp-admin-notifications__titles button:focus-visible {
+	outline-offset: calc(var(--wpds-border-width-focus) * -1);
+}
+
+.wp-admin-notifications__later {
+	display: flex;
+	flex: none;
+	gap: 12px;
+	align-items: center;
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.wp-admin-notifications__deck .wp-admin-notifications__later {
+	padding: 12px var(--notifications-edge);
+}
+
+.wp-admin-notifications__later span {
+	flex: 1;
+}
+
+/* ── Nothing ── */
+
+.wp-admin-notifications__nothing {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.wp-admin-notifications__nothing > div {
+	display: grid;
+	flex: 1;
+	place-content: center;
+	justify-items: center;
+	padding: 32px 48px;
+	text-align: center;
+}
+
+.wp-admin-notifications__nothing > div > svg {
+	box-sizing: border-box;
+	width: 40px;
+	height: 40px;
+	margin-block-end: 12px;
+	padding: 8px;
+	border-radius: 50%;
+	background: var(--wpds-color-background-surface-neutral-weak);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.wp-admin-notifications__nothing strong {
+	font: var(--wp-admin-text-heading);
+}
+
+.wp-admin-notifications__nothing > div > p {
+	max-width: 300px;
+	margin-block: 4px 12px;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	text-wrap: pretty;
+}
+
+/* ── A message on a screen without the admin app ── */
+
+.wp-admin-notifications__message {
+	position: fixed;
+	z-index: 100001;
+	inset-block-end: 24px;
+	inset-inline-start: 184px;
+	display: flex;
+	gap: 20px;
+	align-items: center;
+	box-sizing: border-box;
+	max-width: calc(100vw - 48px);
+	min-height: 48px;
+	padding: 12px 16px;
+	border-radius: var(--wpds-border-radius-md);
+	background: #1e1e1e;
+	box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1), 0 4px 16px rgb(0 0 0 / 0.24);
+	color: #fff;
+	font: var(--wp-admin-text-body);
+}
+
+.wp-admin-notifications__message button {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: var(--wp-admin-text-heading);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: var(--wpds-cursor-control);
+}
+
+@media (hover: hover) and (pointer: fine) {
+
+	.wp-admin-notifications__button:not(.is-primary, [aria-disabled]):hover,
+	.wp-admin-notifications__position:hover {
+		background: var(--wpds-color-background-interactive-neutral-weak-active);
+	}
+
+	.wp-admin-notifications__button.is-primary:not([aria-disabled]):hover {
+		background: var(--wpds-color-background-interactive-brand-strong-active);
+	}
+
+	.wp-admin-notifications__titles button:not([aria-current]):hover {
+		background: var(--wpds-color-background-surface-neutral-weak);
+	}
+}
+
+@media (max-width: 782px) {
+
+	.wp-admin-notifications__message {
+		inset-inline: 12px;
+	}
+}
+
+@media (max-width: 599px) {
+
+	.wp-admin-notifications__position,
+	.wp-admin-notifications__button {
+		height: 40px;
+	}
+
+	.wp-admin-notifications__actions {
+		gap: 4px;
+	}
+
+	.wp-admin-notifications__button.is-quiet {
+		padding: 0 6px;
+	}
+
+	.wp-admin-notifications__button.is-later {
+		width: 40px;
+		padding: 0;
+	}
+
+	.wp-admin-notifications__button.is-later svg {
+		margin: 0;
+	}
+
+	.wp-admin-notifications__button.is-later span,
+	.wp-admin-notifications__button .is-long {
+		display: none;
+	}
+
+	.wp-admin-notifications__button .is-short {
+		display: inline;
+	}
+
+	.wp-admin-notifications__filters button {
+		height: 36px;
+		border-radius: 18px;
+	}
+
+	.wp-admin-notifications__titles button {
+		min-height: 52px;
+	}
+
+	/* A smaller one makes Safari zoom in. */
+	.wp-admin-notifications__form textarea {
+		font-size: 16px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	.wp-admin-notifications__position svg {
+		transition: none;
+	}
+
+	.wp-admin-notifications__button.is-busy::after {
+		animation-duration: 2s;
+	}
+}

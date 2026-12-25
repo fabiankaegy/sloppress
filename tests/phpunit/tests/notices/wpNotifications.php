@@ -121,7 +121,7 @@ class Tests_Notices_WpNotifications extends WP_UnitTestCase {
 		$name = 'What we learned from moving the whole workshop to the harbour';
 		$this->create_comment( array( 'comment_post_ID' => self::factory()->post->create( array( 'post_title' => $name ) ) ) );
 		$item = wp_get_notifications()[0];
-		$this->assertSame( 'Sam Ito on “What we learned from moving the who…”', $item['title'] );
+		$this->assertSame( 'Sam Ito on “What we learned from moving the…”', $item['title'] );
 		$this->assertSame( "Sam Ito on “{$name}”", $item['longTitle'] );
 	}
 
@@ -295,6 +295,15 @@ class Tests_Notices_WpNotifications extends WP_UnitTestCase {
 		$items = wp_get_notifications();
 		$this->assertSame( array( 'core/missed-schedule', 'core/comment' ), array_column( $items, 'kind' ) );
 		$this->assertTrue( $items[0]['isBroken'] );
+		$this->assertSame( get_post_timestamp( $id ), $items[0]['date'], 'It has the time when it was planned.' );
+		$this->assertSame(
+			array(
+				'number'   => 2,
+				'isBroken' => true,
+			),
+			wp_get_notification_summary()
+		);
+		$this->assertSame( array( 'core/comment' ), array_column( wp_get_notifications( array( 'kinds' => array( 'core/comment' ) ) ), 'kind' ) );
 		$this->run_action( $items[0]['actions'][0] );
 		$this->assertSame( array( 'core/comment' ), array_column( wp_get_notifications(), 'kind' ) );
 	}
@@ -388,6 +397,7 @@ class Tests_Notices_WpNotifications extends WP_UnitTestCase {
 
 		$this->assertSame( '09:00', wp_date( 'H:i', $data['time'] ) );
 		$this->assertSame( array( $second ), $this->get_ids() );
+		$this->assertSame( 1, $this->request( 'GET', '/wp/v2/notifications' )->get_data()['later'] );
 		$this->assertSame( array( 'core/comment' => 1 ), wp_get_notification_counts() );
 		$this->assertSame( array( $first ), $this->get_ids( array( 'include' => array( $first ) ) ) );
 		// Others still have it.
@@ -399,6 +409,7 @@ class Tests_Notices_WpNotifications extends WP_UnitTestCase {
 		wp_set_comment_status( explode( '/', $first )[2], 'approve' );
 		$this->assertSame( array( 'core/comment' => 1 ), wp_get_notification_counts() );
 		$this->assertSame( array(), $this->get_ids( array( 'include' => array( $first ) ) ) );
+		$this->assertSame( 0, $this->request( 'GET', '/wp/v2/notifications' )->get_data()['later'], 'Nobody waits for it anymore.' );
 
 		$this->request(
 			'POST',
@@ -409,6 +420,11 @@ class Tests_Notices_WpNotifications extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( array(), wp_get_postponed_notifications() );
+
+		$this->request( 'POST', '/wp/v2/notifications/later', array( 'id' => $second ) );
+		$this->assertSame( array(), $this->get_ids() );
+		$this->request( 'POST', '/wp/v2/notifications/later', array( 'isLater' => false ) );
+		$this->assertSame( array( $second ), $this->get_ids(), 'All of them come back.' );
 	}
 
 	public function test_a_plugin_adds_a_kind_with_callbacks_or_notices() {
@@ -432,6 +448,23 @@ class Tests_Notices_WpNotifications extends WP_UnitTestCase {
 		$this->assertSame( array( 'test/order' => 1 ), wp_get_notification_counts() );
 		$this->be_role( 'subscriber' );
 		$this->assertSame( array(), wp_get_notifications() );
+	}
+
+	public function test_a_callback_can_return_all_that_it_has() {
+		wp_register_notification_kind(
+			'test/order',
+			array(
+				'label'          => 'Order',
+				'items_callback' => static fn() => array(
+					1 => array( 'title' => 'One' ),
+					2 => array( 'title' => 'Two' ),
+				),
+			)
+		);
+		$this->assertCount( 2, wp_get_notifications() );
+		$this->assertSame( array( 'test/order/2' ), $this->get_ids( array( 'include' => array( 'test/order/2' ) ) ) );
+		wp_postpone_notification( 'test/order/2' );
+		$this->assertSame( array( 'test/order/1' ), $this->get_ids() );
 	}
 
 	/**

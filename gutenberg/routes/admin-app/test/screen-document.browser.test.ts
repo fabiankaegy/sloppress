@@ -130,7 +130,7 @@ describe( 'the document of an admin screen', () => {
 					getHtml()
 						.replace(
 							'<div id="wp-admin-app" ',
-							`<div id="wp-admin-notifications" popover><div class="wp-admin-notifications__header"><button popovertarget="wp-admin-notifications">Close</button></div><div class="wp-admin-notifications__content"><ul>${ tray }</ul></div></div>
+							`<div id="wp-admin-notifications-plugins"><div class="wp-admin-notifications__header"><button class="wp-admin-notifications__back">Back</button></div><div class="wp-admin-notifications__content"><ul>${ tray }</ul></div></div>
 						<div id="wp-admin-app" `
 						)
 						.replace(
@@ -142,14 +142,16 @@ describe( 'the document of an admin screen', () => {
 		const item = `<li><div class="wp-admin-notifications__notice">${ notice }</div></li>`;
 		document.body.insertAdjacentHTML(
 			'beforeend',
-			`<div id="${ id }"><div id="wp-admin-app-notices"></div><div id="wp-admin-notifications"></div></div>`
+			`<div id="${ id }"><div id="wp-admin-app-notices"></div><div id="wp-admin-notifications-plugins"></div></div>`
 		);
 		window.wpAdminAppPage = {
 			elements: new WeakMap(),
 			endObserver: new MutationObserver( () => {} ),
 		} as any;
 		rememberNotices();
-		const tray = document.getElementById( 'wp-admin-notifications' )!;
+		const tray = document.getElementById(
+			'wp-admin-notifications-plugins'
+		)!;
 		const onPage = getScreen( '', notice );
 		const inTray = getScreen( item );
 		expect( hasNewNoticeControls( onPage ) ).toBe( true );
