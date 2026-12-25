@@ -599,11 +599,11 @@ An agent that changes one heading should not have to read and send the whole pag
 - **The callback is a normal function.** WordPress calls it from its start again in each slice. A `step()` that is done gives its stored result, so nothing happens twice. When PHP died in the middle of one, nobody knows if it happened, and a person decides. `repeat` says how often it can run again without that. For what costs money, once is enough.
 - **Who works, the best first:** the request of the open browser, which streams at the same time, a request of the site to itself, WP-Cron, and a visit after its answer. Only the one who works streams. All others ask every second, so nobody keeps a PHP worker busy only to read.
 - **A run in a run** works inside of it, with `$run->run()`, or when a step returns a run that has just started. It has one worker, one log and one thing to cancel, and its events have a `part`. A run that waits for another one would hold the only place that the other one needs, so that fails at once.
-- **One run at a time** (`WP_MAX_RUNS`, filter `wp_max_runs`), because two of them stop a site with two PHP workers. The others are `queued`, and a long one lets them go first after two minutes.
-- **Nothing gets lost or doubled.** Each write of a worker is one statement with its token as the condition. So text and position can not be apart, and a worker that lost the run can not write. That is why there are two tables, and why nobody should write to them without `WP_Run_Store`. A worker that says nothing for 15 seconds is dead.
+- **One run at a time** (`WP_MAX_RUNS`, filter `wp_max_runs`), because two of them stop a site with two PHP workers. The others are `queued`, and a long one lets them go first after two minutes. The queue goes from person to person, and nobody can have more than 20 open.
+- **Nothing gets lost or doubled.** Each write of a worker is one statement with its token as the condition. So text and position can not be apart, and a worker that lost the run can not write. That is why there are two tables, and why nobody should write to them without `WP_Run_Store`. A worker that says nothing for 15 seconds is dead. After five deaths at the same place, the run fails, because it would keep the others waiting forever.
 - **The tables have their own version** (`wp_runs_db_version`), and are created with the first run. `$wp_db_version` stays the one of upstream, because its updates look at that number.
-- **Rights:** The work has the rights that its owner has now. It ends when they lose them or are deleted, and waits when they log out. Each run stores how it was started. What an app may do less than the user is a limit (`wp_register_run_limit()`), which WordPress applies to each slice. Without it, or when nobody knows it anymore, the run fails.
-- **Private:** Only the owner reads a run. An administrator sees that it exists, and can cancel it. It is deleted a week after its end, with its owner, and with the tools for personal data.
+- **Rights:** The work has the rights that its owner has now. It ends when they lose them or are deleted, and waits when they log out or get a new password. On a network, a changed role counts for the other sites from the next slice. Each run stores how it was started. What an app may do less than the user is a limit (`wp_register_run_limit()`), which WordPress applies to each slice. Each limit has to be named in the run, also when there is none. Otherwise, or when nobody knows it anymore, the run fails. An app only sees, answers and cancels what it started itself.
+- **Private:** Only the owner reads a run. Results of steps are for the callback, and the text of an exception is for the error log. An administrator sees that it exists, and can cancel it. It is deleted a week after its end, with its owner, and with the tools for personal data.
 - **In the browser,** `watchRun()` of `@wordpress/runs` is the only function. It finds out if a stream arrives in pieces, with padding if it has to, and asks every second otherwise.
 - **The host:** WordPress tries 240 seconds without a browser. When two workers die after about the same time, it takes less for 30 days.
 
@@ -611,7 +611,7 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 
 **Files:** `runs.php`, `runs/` and `rest-api/endpoints/class-wp-rest-runs-controller.php` in `src/wp-includes/`, `wp_get_runs_schema()` in `src/wp-admin/includes/schema.php`, `wp_ajax_nopriv_continue_run()`, and `gutenberg/packages/runs/`.
 
-**Tests:** `tests/phpunit/tests/runs/`, `tests/phpunit/tests/rest-api/rest-runs-controller.php`, and `gutenberg/packages/runs/src/test/`.
+**Tests:** `tests/phpunit/tests/runs/`, which has those of a security review, `tests/phpunit/tests/rest-api/rest-runs-controller.php`, and `gutenberg/packages/runs/src/test/`.
 
 ### Admin app: the lists of posts
 

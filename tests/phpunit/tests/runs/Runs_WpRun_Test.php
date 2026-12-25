@@ -25,6 +25,13 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 	private array $callbacks = array();
 
 	/**
+	 * Where errors go outside of these tests.
+	 *
+	 * @var string|false
+	 */
+	private $error_log;
+
+	/**
 	 * ID of the owner.
 	 */
 	private static int $owner;
@@ -35,6 +42,8 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
+		// Exceptions go there.
+		$this->error_log = ini_set( 'error_log', '/dev/null' );
 		wp_set_current_user( self::$owner );
 		wp_register_run_type(
 			'test/work',
@@ -49,6 +58,7 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
+		ini_set( 'error_log', $this->error_log );
 		wp_unregister_run_type( 'test/work' );
 		wp_unregister_run_type( 'test/inner' );
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
@@ -88,6 +98,15 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		$wpdb->query( "UPDATE $wpdb->runs SET worker_until = 1 WHERE worker <> ''" );
 	}
 
+	/**
+	 * Continues a run that paused without anything new, which has to wait a moment otherwise.
+	 */
+	private function work_again( WP_Run $run ): WP_Run {
+		global $wpdb;
+		$wpdb->query( "UPDATE $wpdb->runs SET not_before = 0" );
+		return wp_work_on_run( $run );
+	}
+
 	private function get_types( WP_Run $run ): array {
 		return array_column( $run->get_events(), 'type' );
 	}
@@ -118,7 +137,8 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 'failed', $run->state );
-		$this->assertSame( 'Broken.', $run->result->get_error_message() );
+		$this->assertSame( 'run_exception', $run->result->get_error_code() );
+		$this->assertStringNotContainsString( 'Broken.', $run->result->get_error_message(), 'It is only in the error log.' );
 	}
 
 	public function test_steps_run_once_over_many_requests() {
@@ -450,7 +470,7 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		wp_work_on_run( $long );
 		$this->assertSame( 'running', $long->state );
 		$wpdb->query( $wpdb->prepare( "UPDATE $wpdb->runs SET state_since = state_since - IF( id = %s, 200, 100 )", $long->id ) );
-		wp_work_on_run( $long );
+		$this->work_again( $long );
 		$this->assertSame( 'queued', $long->state );
 		$this->assertSame( $next->id, WP_Run_Store::get_next() );
 	}
@@ -632,6 +652,7 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		$seen    = array();
 		$run     = $this->start(
 			static function ( WP_Run $run ) use ( &$current, &$seen ) {
+				$run->append( 'text' );
 				$seen[] = $current;
 				return count( $seen ) < 3 ? $run->pause() : true;
 			}
@@ -653,6 +674,7 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		$seen    = array();
 		$this->register_limit( $current );
 		$work = static function ( WP_Run $run ) use ( &$current, &$seen ) {
+			$run->append( 'text' );
 			$seen[ $run->input ][] = $current;
 			return count( $seen[ $run->input ] ) < 2 ? $run->pause() : true;
 		};

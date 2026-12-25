@@ -187,6 +187,7 @@ CREATE TABLE $wpdb->posts (
 	KEY post_author (post_author),
 	KEY type_status_author (post_type,post_status,post_author)
 ) $charset_collate;\n";
+
 	$blog_tables .= wp_get_runs_schema();
 
 	// Single site users table. The multisite flavor of the users table is handled below.
@@ -379,6 +380,9 @@ function wp_get_runs_schema() {
 	worker_until bigint(20) unsigned NOT NULL default '0',
 	wanted_until bigint(20) unsigned NOT NULL default '0',
 	needs_long tinyint(1) NOT NULL default '0',
+	not_before bigint(20) unsigned NOT NULL default '0',
+	deaths smallint(5) unsigned NOT NULL default '0',
+	died_after int(10) unsigned NOT NULL default '0',
 	ticket varchar(64) NOT NULL default '',
 	created_gmt datetime NOT NULL default '0000-00-00 00:00:00',
 	ended_gmt datetime default NULL,

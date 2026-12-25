@@ -6,6 +6,8 @@ const POLL_INTERVAL = 1000;
 /** For a tab that nobody sees, and while the run waits for a person. */
 const SLOW_POLL_INTERVAL = 4000;
 const MAX_RETRY_INTERVAL = 15000;
+/** How many events the server sends at once. */
+const PAGE = 500;
 
 /** What worked on this site, so that the next run does not have to find out again. */
 let knownDelivery: Delivery = 'stream';
@@ -81,6 +83,7 @@ export async function watchRun< Result = any >(
 	let dead = '';
 	let failures = 0;
 	let isConnected = true;
+	let hasMore = false;
 
 	const receive = ( event: RunEvent ) => {
 		if ( event.seq > last ) {
@@ -88,8 +91,9 @@ export async function watchRun< Result = any >(
 			onEvent?.( event );
 		}
 	};
-	const update = ( { events, ...run }: Run & { events: RunEvent[] } ) => {
+	const update = ( { events, ...run }: Run & { events?: RunEvent[] } ) => {
 		events?.forEach( receive );
+		hasMore = ( events?.length ?? 0 ) >= PAGE;
 		current = run as Run;
 		const now = JSON.stringify( [
 			current.state,
@@ -148,6 +152,7 @@ export async function watchRun< Result = any >(
 				}
 				if ( message.worker ) {
 					worker = message.worker;
+					update( message.run );
 				} else if ( message.type === 'end' ) {
 					hasEnded = true;
 					update( message.run );
@@ -197,6 +202,9 @@ export async function watchRun< Result = any >(
 			}
 
 			const run = current as Run | null;
+			if ( hasMore ) {
+				continue;
+			}
 			if ( run && isOver( run ) ) {
 				return run;
 			}

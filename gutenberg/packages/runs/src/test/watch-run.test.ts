@@ -110,7 +110,7 @@ describe( 'watchRun', () => {
 			respond(
 				[
 					encode( { type: 'open' } ),
-					encode( { worker: 'w' } ),
+					encode( { worker: 'w', run: base } ),
 					// A message can come in two pieces, with padding.
 					encode( event( 1 ) ).slice( 0, 9 ),
 					encode( event( 1 ) ).slice( 9 ).trimEnd() +
@@ -142,7 +142,7 @@ describe( 'watchRun', () => {
 			() =>
 				respond( [
 					encode( { type: 'open' } ),
-					encode( { worker: 'w1' } ),
+					encode( { worker: 'w1', run: base } ),
 					encode( event( 1 ) ),
 					'break',
 				] ),
@@ -184,6 +184,45 @@ describe( 'watchRun', () => {
 		const next = server( json( { state: 'completed' } ) );
 		await finish( watchRun( next.request, 'y' ) );
 		expect( next.requests ).toHaveLength( 1 );
+	} );
+
+	it( 'says at the start that the work has begun', async () => {
+		const states: string[] = [];
+		const { request } = server( () =>
+			respond( [
+				encode( { type: 'open' } ),
+				encode( { worker: 'w', run: base } ),
+				encode( { type: 'end', run: { ...base, state: 'completed' } } ),
+			] )
+		);
+		await finish(
+			watchRun( request, 'x', {
+				onChange: ( { state } ) => states.push( state ),
+			} )
+		);
+		expect( states ).toEqual( [ 'running', 'completed' ] );
+	} );
+
+	it( 'gets all of a long log before it ends', async () => {
+		const page = ( from: number, to: number ) => () =>
+			respond( [
+				encode( { type: 'open' } ),
+				encode( {
+					type: 'end',
+					run: {
+						...base,
+						state: 'completed',
+						events: Array.from(
+							{ length: to - from + 1 },
+							( _, i ) => event( from + i )
+						),
+					},
+				} ),
+			] );
+		const { request } = server( page( 1, 500 ), page( 501, 900 ) );
+		const onEvent = vi.fn();
+		await finish( watchRun( request, 'x', { onEvent } ) );
+		expect( onEvent ).toHaveBeenCalledTimes( 900 );
 	} );
 
 	it( 'waits a moment when somebody else does the work', async () => {

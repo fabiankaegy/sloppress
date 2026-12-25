@@ -24,7 +24,7 @@
  * @phpstan-type Run_Row array{
  *     id: string, type: string, state: string, user_id: string, input: string|null, context: string|null,
  *     saved: string|null, result: string|null, worker: string, worker_since: string, worker_seen: string,
- *     worker_until: string, wanted_until: string, needs_long: string, ticket: string, state_since: string, created_gmt: string,
+ *     worker_until: string, wanted_until: string, needs_long: string, not_before: string, deaths: string, died_after: string, ticket: string, state_since: string, created_gmt: string,
  *     ended_gmt: string|null, expires: string
  * }
  * @phpstan-type Run_Event array{ seq: int, time: float, part: string, type: string, data: mixed }
@@ -330,13 +330,23 @@ final class WP_Run_Store {
 			return null;
 		}
 
+		// A worker that did not give the run back died. Without anything new since the last time, it always dies at the same place.
+		$deaths     = 0;
+		$died_after = 0;
+		if ( '' !== $row['worker'] ) {
+			$died_after = self::get_last_number( $id );
+			$deaths     = $died_after === (int) $row['died_after'] ? $row['deaths'] + 1 : 1;
+		}
+
 		$claimed = $wpdb->query(
 			$wpdb->prepare(
-				"UPDATE %i SET worker = %s, worker_since = UNIX_TIMESTAMP(), worker_seen = UNIX_TIMESTAMP(), worker_until = UNIX_TIMESTAMP() + %d, wanted_until = 0
-				WHERE id = %s AND state = 'running' AND worker = %s AND ( worker = '' OR worker_until <= UNIX_TIMESTAMP() OR 1 = %d )",
+				"UPDATE %i SET worker = %s, worker_since = UNIX_TIMESTAMP(), worker_seen = UNIX_TIMESTAMP(), worker_until = UNIX_TIMESTAMP() + %d, wanted_until = 0, deaths = %d, died_after = %d
+				WHERE id = %s AND state = 'running' AND worker = %s AND not_before <= UNIX_TIMESTAMP() AND ( worker = '' OR worker_until <= UNIX_TIMESTAMP() OR 1 = %d )",
 				$wpdb->runs,
 				$worker,
 				self::LEASE,
+				$deaths,
+				$died_after,
 				$id,
 				$row['worker'],
 				(int) $is_dead
@@ -347,6 +357,7 @@ final class WP_Run_Store {
 		}
 
 		self::hold( $id );
+		$row['deaths'] = (string) $deaths;
 		return $row;
 	}
 
@@ -531,7 +542,10 @@ final class WP_Run_Store {
 	}
 
 	/**
-	 * Finds the run that needs a worker the most: one that lost it, or else the one that waits the longest.
+	 * Finds the run that needs a worker the most: one that lost it, or else a queued one.
+	 *
+	 * The queue goes from person to person. The one whose runs did not have a turn for the longest time is next, so that
+	 * nobody can keep the others waiting with many runs.
 	 *
 	 * @since 7.3.0
 	 *
@@ -549,13 +563,50 @@ final class WP_Run_Store {
 		// One that is wanted gets its worker from a browser.
 		$run = $wpdb->get_row(
 			$wpdb->prepare(
-				"SELECT id, state FROM %i WHERE ( wanted_until <= UNIX_TIMESTAMP() OR needs_long = 1 ) AND ( state = 'queued' OR ( state = 'running' AND worker_until <= UNIX_TIMESTAMP() ) )
-				ORDER BY CASE state WHEN 'running' THEN 0 ELSE 1 END, state_since LIMIT 1",
+				"SELECT r.id, r.state FROM %i r
+				WHERE ( r.wanted_until <= UNIX_TIMESTAMP() OR r.needs_long = 1 ) AND r.not_before <= UNIX_TIMESTAMP() AND ( r.state = 'queued' OR ( r.state = 'running' AND r.worker_until <= UNIX_TIMESTAMP() ) )
+				ORDER BY CASE r.state WHEN 'running' THEN 0 ELSE 1 END, ( SELECT MAX( o.worker_since ) FROM %i o WHERE o.user_id = r.user_id ), r.state_since LIMIT 1",
+				$wpdb->runs,
 				$wpdb->runs
 			)
 		);
 
 		return $run && ( 'running' === $run->state || self::count( 'running' ) < WP_Run_Worker::get_max_runs() ) ? $run->id : null;
+	}
+
+	/**
+	 * Returns how many seconds it takes until a run that has to wait a moment can go on.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @return int|null The seconds. Null if there is none.
+	 */
+	public static function get_pause(): ?int {
+		global $wpdb;
+
+		if ( ! self::is_installed() ) {
+			return null;
+		}
+
+		$pause = $wpdb->get_var( $wpdb->prepare( "SELECT MIN( not_before ) - UNIX_TIMESTAMP() FROM %i WHERE state = 'running' AND worker = '' AND not_before > UNIX_TIMESTAMP()", $wpdb->runs ) );
+		return null === $pause ? null : (int) $pause;
+	}
+
+	/**
+	 * Counts the runs of a user that are not over.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int $user_id ID of the user.
+	 */
+	public static function count_open_of( int $user_id ): int {
+		global $wpdb;
+
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE user_id = %d AND state IN ( 'queued', 'running', 'waiting' )", $wpdb->runs, $user_id ) );
 	}
 
 	/**
@@ -633,14 +684,19 @@ final class WP_Run_Store {
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
 	 * @param string[] $ids IDs of the runs.
+	 * @return bool Whether all of them are gone.
 	 */
-	public static function delete( array $ids ): void {
+	public static function delete( array $ids ): bool {
 		global $wpdb;
 
+		$is_gone = true;
 		foreach ( $ids as $id ) {
-			$wpdb->delete( $wpdb->runs, array( 'id' => $id ) );
-			$wpdb->delete( $wpdb->run_events, array( 'run_id' => $id ) );
+			// The events first: without the run, nobody would find them anymore.
+			$is_gone = false !== $wpdb->delete( $wpdb->run_events, array( 'run_id' => $id ) )
+				&& false !== $wpdb->delete( $wpdb->runs, array( 'id' => $id ) )
+				&& $is_gone;
 		}
+		return $is_gone;
 	}
 
 	/**

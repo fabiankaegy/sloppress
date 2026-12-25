@@ -207,7 +207,11 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 	public function get_items( $request ) {
 		$items = array();
 		foreach ( WP_Run_Store::find( $request['all'] ? null : get_current_user_id(), $request['state'] ) as $row ) {
-			$items[] = $this->describe( new WP_Run( $row ) );
+			$run = new WP_Run( $row );
+			// An app only sees what it started itself.
+			if ( WP_Run_Owner::can_work( $run ) ) {
+				$items[] = $this->describe( $run );
+			}
 		}
 		return new WP_REST_Response( $items );
 	}
@@ -255,10 +259,11 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 				'shutdown',
 				static function () use ( $id ) {
 					// Where PHP can not end the answer first, the browser would wait for the work.
-					if ( _wp_finish_request() ) {
+					$is_finished = _wp_finish_request();
+					if ( $is_finished ) {
 						WP_Run_Worker::work( $id, WP_Run_Worker::get_limit() );
 					}
-					WP_Run_Worker::expect();
+					WP_Run_Worker::expect( $is_finished );
 				},
 				1000
 			);
@@ -365,39 +370,65 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 			}
 		}
 
-		$send = static function ( array $event ) use ( $is_padded ): void {
-			echo 'data: ' . wp_json_encode( $event, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n" . ( $is_padded ? ':' . str_repeat( ' ', 4096 ) . "\n" : '' ) . "\n";
-			flush();
-		};
+		$this->follow(
+			$run,
+			$after,
+			$dead,
+			static function ( ?array $message ) use ( $is_padded ): void {
+				if ( null === $message ) {
+					// Keeps the connection open while nothing happens.
+					echo ":\n\n";
+				} else {
+					echo 'data: ' . wp_json_encode( $message, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n" . ( $is_padded ? ':' . str_repeat( ' ', 4096 ) . "\n" : '' ) . "\n";
+				}
+				flush();
+			}
+		);
+	}
+
+	/**
+	 * Works on a run, if nobody else does, and says what happens.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run   $run   The run.
+	 * @param int      $after Number of the last known event.
+	 * @param string   $dead  Token of a worker whose connection broke.
+	 * @param callable $send  Gets each message, and null every few seconds.
+	 */
+	private function follow( WP_Run $run, int $after, string $dead, callable $send ): void {
 		// The browser finds out with this whether a stream arrives.
 		$send( array( 'type' => 'open' ) );
 
 		$last     = $after;
-		$listener = static function ( ?array $event ) use ( $send, $run, &$last ): void {
+		$listener = function ( ?array $event ) use ( $send, $run, &$last ): void {
 			if ( null === $event ) {
-				// Keeps the connection open while nothing happens.
-				echo ":\n\n";
-				flush();
+				$send( null );
 				return;
 			}
 			if ( isset( $event['worker'] ) ) {
-				$send( $event );
-				foreach ( $run->get_events( $last ) as $old ) {
-					$last = $old['seq'];
-					$send( $old );
-				}
+				// The state is another one now, and the browser should not wait until the end to know that.
+				$run->refresh();
+				$send( $event + array( 'run' => $this->describe( $run ) ) );
+				do {
+					$events = $run->get_events( $last );
+					foreach ( $events as $old ) {
+						$last = $old['seq'];
+						$send( WP_Run::hide_private( $old ) );
+					}
+				} while ( $events );
 				return;
 			}
 			if ( $event['seq'] > $last ) {
 				$last = $event['seq'];
-				$send( $event );
+				$send( WP_Run::hide_private( $event ) );
 			}
 		};
 
 		$worked = ! $run->is_waiting_for_long() && WP_Run_Worker::work( $run->id, min( WP_Run_Worker::LIMIT_WITH_BROWSER, WP_Run_Worker::get_limit() ), $listener, $dead );
 		$run->refresh();
 		$is_here = ! connection_aborted();
-		if ( $is_here && ! $run->is_over() && ! $run->is_waiting_for_long() ) {
+		if ( $is_here && ! $run->is_over() && ! $run->is_waiting_for_long() && WP_Run_Owner::can_work( $run ) ) {
 			// Either this browser continues, or the current worker stops for it when it can.
 			WP_Run_Store::want( $run->id );
 		}
@@ -461,7 +492,7 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 		$data         += array( 'input' => $run->input ) + $run->jsonSerialize();
 		$data['ahead'] = 'queued' === $run->state ? WP_Run_Store::count( 'running' ) + WP_Run_Store::count( 'queued', $run->since ) : 0;
 		if ( null !== $after ) {
-			$data['events'] = $run->get_events( $after );
+			$data['events'] = array_map( array( WP_Run::class, 'hide_private' ), $run->get_events( $after ) );
 		}
 		return $data;
 	}
@@ -520,7 +551,7 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 					'readonly'    => true,
 				),
 				'events'    => array(
-					'description' => __( 'What happened after the last event that the client knows.' ),
+					'description' => __( 'What happened after the last event that the client knows. At most 500 events: ask again for the others.' ),
 					'type'        => 'array',
 					'readonly'    => true,
 					'items'       => array(
