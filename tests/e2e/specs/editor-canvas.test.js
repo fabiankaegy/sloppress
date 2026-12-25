@@ -144,6 +144,8 @@ test.describe( 'The canvas of the editor from the server', () => {
 					status: 'publish',
 					// The others show that there is none.
 					featured_media: posts.length ? 0 : id,
+					// It is in the lists of the third post.
+					password: posts.length === 1 ? 'secret' : '',
 				} )
 			);
 		}
