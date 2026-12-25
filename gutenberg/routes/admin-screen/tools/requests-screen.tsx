@@ -329,6 +329,7 @@ export function RequestsScreen( {
 						label: __( 'Add request' ),
 						isPrimary: true,
 						variant: 'primary',
+						hasPlus: true,
 						onClick: () => setIsAdding( true ),
 					},
 				] }

@@ -111,7 +111,14 @@
 		{ "path": "packages/worker-threads/tsconfig.build.json" },
 		{ "path": "packages/workflow/tsconfig.build.json" },
 		{ "path": "packages/wp-build" },
-		{ "path": "packages/admin-app/tsconfig.json" }
+		{ "path": "packages/admin-app/tsconfig.json" },
+		{ "path": "packages/admin-app-dataviews/tsconfig.json" },
+		{ "path": "packages/admin-app-list/tsconfig.json" },
+		{ "path": "packages/admin-app-more/tsconfig.json" },
+		{ "path": "packages/admin-app-overlays/tsconfig.json" },
+		{ "path": "packages/admin-app-plugin-details/tsconfig.json" },
+		{ "path": "packages/admin-app-posts/tsconfig.json" },
+		{ "path": "packages/admin-app-quick-edit/tsconfig.json" }
 	],
 	"files": []
 }

@@ -1,0 +1,135 @@
+import { speak } from '@wordpress/a11y';
+import { useEffect, useRef, useState } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
+import type { Message, ShownMessage } from './messages';
+
+/** How long a message stays, as in `@wordpress/components`. One with a button stays longer. */
+const TIMEOUT = 6000;
+const TIMEOUT_WITH_ACTIONS = 10000;
+
+/**
+ * One message. A click anywhere on it closes it.
+ *
+ * @param props
+ * @param props.message  The message.
+ * @param props.onRemove Removes it.
+ */
+function Snackbar( {
+	message: { content, actions = [] },
+	onRemove,
+}: {
+	message: Message;
+	onRemove: () => void;
+} ) {
+	const [ isHovered, setIsHovered ] = useState( false );
+	const [ hasFocus, setHasFocus ] = useState( false );
+	const isRead = isHovered || hasFocus;
+	const onRemoveRef = useRef( onRemove );
+	useEffect( () => {
+		onRemoveRef.current = onRemove;
+	} );
+
+	useEffect( () => speak( content ), [ content ] );
+
+	const timeout = actions.length ? TIMEOUT_WITH_ACTIONS : TIMEOUT;
+	useEffect( () => {
+		if ( isRead ) {
+			return undefined;
+		}
+		const timer = window.setTimeout( () => onRemoveRef.current(), timeout );
+		return () => window.clearTimeout( timer );
+	}, [ isRead, timeout ] );
+
+	return (
+		<div className="components-snackbar-list__notice-container">
+			<div
+				className="components-snackbar"
+				data-testid="snackbar"
+				role="button"
+				tabIndex={ 0 }
+				aria-label={ __( 'Dismiss this notice' ) }
+				onClick={ onRemove }
+				onKeyDown={ ( event ) => {
+					if (
+						event.target === event.currentTarget &&
+						[ 'Enter', ' ' ].includes( event.key )
+					) {
+						event.preventDefault();
+						onRemove();
+					}
+				} }
+				onPointerEnter={ () => setIsHovered( true ) }
+				onPointerLeave={ () => setIsHovered( false ) }
+				onFocus={ () => setHasFocus( true ) }
+				onBlur={ () => setHasFocus( false ) }
+			>
+				<div className="components-snackbar__content">
+					{ content }
+					{ actions.map( ( { label, url, onClick } ) => {
+						const Action = url ? 'a' : 'button';
+						return (
+							<Action
+								key={ label }
+								{ ...( url
+									? { href: url }
+									: { type: 'button' as const } ) }
+								className="components-button components-snackbar__action is-link"
+								onClick={ ( event ) => {
+									// The action decides about the focus, so it comes last.
+									event.stopPropagation();
+									onRemove();
+									onClick?.();
+								} }
+							>
+								{ label }
+							</Action>
+						);
+					} ) }
+				</div>
+			</div>
+		</div>
+	);
+}
+
+/**
+ * The messages at the bottom of the screen. `@wordpress/ui` has no such list yet. This has the classes, and
+ * with them the look, of `SnackbarList` in `@wordpress/components`, whose script the frame does not load.
+ *
+ * @param props
+ * @param props.messages The messages.
+ * @param props.onRemove Removes the one with an ID.
+ */
+export function Snackbars( {
+	messages,
+	onRemove,
+}: {
+	messages: ShownMessage[];
+	onRemove: ( id: string ) => void;
+} ) {
+	const ref = useRef< HTMLDivElement >( null );
+	return (
+		<div
+			ref={ ref }
+			className="components-snackbar-list admin-app__snackbars"
+			data-testid="snackbar-list"
+			tabIndex={ -1 }
+		>
+			{ messages.map( ( message ) => (
+				<Snackbar
+					key={ message.id }
+					message={ message }
+					onRemove={ () => {
+						const list = ref.current;
+						// What has the focus is about to go away.
+						if (
+							list?.contains( list.ownerDocument.activeElement )
+						) {
+							list.focus();
+						}
+						onRemove( message.id );
+					} }
+				/>
+			) ) }
+		</div>
+	);
+}

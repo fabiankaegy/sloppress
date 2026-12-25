@@ -1,6 +1,7 @@
 import { Component, createRoot } from '@wordpress/element';
 import {
 	readData,
+	scheduleIdleBundles,
 	showData,
 	takePrinted,
 	useLocation,
@@ -53,7 +54,7 @@ function Root() {
  * Draws the screen. The script is right after its data, so this is before the scripts of plugins, and
  * they find the page as it is on the classic screen.
  */
-function start() {
+export function start() {
 	const element = document.getElementById( 'wp-admin-app-root' );
 	const data = readData( document );
 	if ( ! element || ! data ) {
@@ -63,6 +64,5 @@ function start() {
 	takePrinted();
 	showData( pathname + search + hash, data );
 	flushSync( () => createRoot( element ).render( <Root /> ) );
+	scheduleIdleBundles();
 }
-
-start();

@@ -58,14 +58,27 @@ function getField(
  *
  * @param props What `wp_admin_app_get_quick_edit()` returned.
  */
-export function QuickEdit( props: QuickEditData ) {
+export function QuickEdit(
+	props: QuickEditData & {
+		context?: {
+			onClose: () => void;
+			onHide: () => void;
+			save: (
+				ids: number[],
+				changes: Changes,
+				statusLabel?: string
+			) => Promise< QuickEditProblem | undefined >;
+		};
+	}
+) {
 	const { ids, form } = props;
 	const fields = useMemo(
 		() => props.fields.map( getField ),
 		[ props.fields ]
 	);
 	const isBulk = ids.length > 1;
-	const { onClose, onHide, save } = useContext( QuickEditContext );
+	const fallbackContext = useContext( QuickEditContext );
+	const { onClose, onHide, save } = props.context ?? fallbackContext;
 	const [ changes, setChanges ] = useState< Changes >( {} );
 	const [ problem, setProblem ] = useState< QuickEditProblem >();
 	const [ isSaving, setIsSaving ] = useState( false );

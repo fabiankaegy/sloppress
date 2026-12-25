@@ -584,7 +584,7 @@ function wp_admin_app_open( $request, $classic_url, $kind = 'list' ) {
 			'type' => 'application/json',
 			'id'   => 'wp-admin-app-data',
 		)
-	) . wp_admin_app_get_scripts( $classic_url ) . '</div>';
+	) . wp_admin_app_get_scripts( $classic_url, $data ) . '</div>';
 
 	add_action( 'admin_print_footer_scripts', 'wp_admin_app_print_page_data', PHP_INT_MIN );
 	if ( $classic_url ) {
@@ -653,20 +653,132 @@ function wp_admin_app_get_data( $request ) {
 }
 
 /**
+ * Picks the split screen script handle needed for the initial screen, if any.
+ * ContentScreen (such as General Settings) and ErrorScreen live inside the small `wp-admin-app` shell.
+ *
+ * @since 7.3.0
+ *
+ * @param array $data Screen data from wp_admin_app_get_data().
+ * @return string The script handle, or an empty string for ContentScreen and ErrorScreen.
+ */
+function wp_admin_app_get_screen_handle( $data ) {
+	if ( ! empty( $data['error'] ) ) {
+		return '';
+	}
+	if ( ! empty( $data['posts'] ) ) {
+		return 'wp-admin-app-posts';
+	}
+	$screen = $data['screen'] ?? array();
+	if (
+		! empty( $data['page'] ) ||
+		! empty( $screen['dashboard'] ) ||
+		! empty( $screen['request'] ) ||
+		! empty( $screen['options'] ) ||
+		! empty( $screen['directory'] ) ||
+		! empty( $screen['themes'] ) ||
+		! empty( $screen['tool'] ) ||
+		! empty( $screen['media'] )
+	) {
+		return 'wp-admin-app-more';
+	}
+	if ( ! empty( $screen['list'] ) ) {
+		return 'wp-admin-app-list';
+	}
+	return '';
+}
+
+/**
+ * Resolves the ordered list of scripts (plus inline before/after code) still needed
+ * to dynamically load a split admin-app bundle after the initial screen has printed.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Scripts $scripts The WordPress scripts registry after the initial do_items().
+ * @param string     $handle  The target split bundle handle.
+ * @return array<int, array<string, string>> Ordered script descriptors.
+ */
+function wp_admin_app_resolve_bundle_entries( $scripts, $handle ) {
+	if ( ! isset( $scripts->registered[ $handle ] ) ) {
+		return array();
+	}
+	$clone        = clone $scripts;
+	$clone->to_do = array();
+	$clone->all_deps( array( $handle ) );
+
+	$entries = array();
+	foreach ( $clone->to_do as $dep ) {
+		if ( in_array( $dep, $scripts->done, true ) || ! isset( $scripts->registered[ $dep ] ) ) {
+			continue;
+		}
+		$obj = $scripts->registered[ $dep ];
+		$src = $obj->src;
+		if ( ! $src ) {
+			continue;
+		}
+		if ( ! preg_match( '|^(https?:)?//|', $src ) && ! ( $scripts->content_url && str_starts_with( $src, $scripts->content_url ) ) ) {
+			$src = $scripts->base_url . $src;
+		}
+		$ver = null === $obj->ver ? '' : ( $obj->ver ? $obj->ver : $scripts->default_version );
+		if ( $ver ) {
+			$src = add_query_arg( 'ver', $ver, $src );
+		}
+		$before_parts = array_filter(
+			array(
+				$scripts->get_data( $dep, 'data' ),
+				$scripts->print_translations( $dep, false ),
+				$scripts->get_inline_script_data( $dep, 'before' ),
+			)
+		);
+		$after        = $scripts->get_inline_script_data( $dep, 'after' );
+		$entry        = array(
+			'id'  => $dep,
+			'src' => $src,
+		);
+		if ( $before_parts ) {
+			$entry['before'] = implode( "\n", $before_parts );
+		}
+		if ( $after ) {
+			$entry['after'] = $after;
+		}
+		$entries[] = $entry;
+	}
+	return $entries;
+}
+
+/**
  * Returns the script of the app, with everything that it needs. It is not in the footer, so that the screen does not wait
  * for the scripts of plugins.
  *
  * @param string $classic_url The URL that opens when they do not load, or an empty string.
+ * @param array  $data        Optional. Screen data used to pick the initial split screen bundle.
  * @return string The HTML.
  */
-function wp_admin_app_get_scripts( $classic_url ) {
+function wp_admin_app_get_scripts( $classic_url, $data = array() ) {
 	$scripts = wp_scripts();
 	// The page has started, so one file for all of them would come too late.
 	$do_concat          = $scripts->do_concat;
 	$scripts->do_concat = false;
 	ob_start();
-	$scripts->do_items( 'wp-admin-app' );
+	$screen_handle = wp_admin_app_get_screen_handle( $data );
+	$handles       = $screen_handle && isset( $scripts->registered[ $screen_handle ] )
+		? array( 'wp-admin-app', $screen_handle )
+		: 'wp-admin-app';
+	$scripts->do_items( $handles );
 	$scripts->do_concat = $do_concat;
+
+	$bundle_map = array(
+		'posts'          => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-posts' ),
+		'list'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-list' ),
+		'overlays'       => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-overlays' ),
+		'quick-edit'     => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-quick-edit' ),
+		'plugin-details' => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-plugin-details' ),
+		'more'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-more' ),
+	);
+	wp_print_inline_script_tag(
+		'window.wpAdminAppBundles = ' . wp_json_encode( $bundle_map, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ';',
+		array( 'id' => 'wp-admin-app-bundles' )
+	);
+	wp_print_inline_script_tag( 'window.wp?.adminApp?.start?.();', array( 'id' => 'wp-admin-app-boot' ) );
 	if ( $classic_url ) {
 		wp_print_inline_script_tag( 'document.querySelector( "#wp-admin-app-root > *" ) || location.replace( ' . wp_json_encode( $classic_url, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ' );' );
 	}

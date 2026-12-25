@@ -337,6 +337,14 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 .admin-app__snackbars .components-snackbar {
 	margin-inline: auto;
+
+	@media not (prefers-reduced-motion) {
+		transition: opacity var(--wpds-motion-duration-md) var(--wpds-motion-easing-subtle);
+	}
+
+	@starting-style {
+		opacity: 0;
+	}
 }
 
 /* Admin notices. */
@@ -454,6 +462,8 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 /* The screen options and the help, in a dialog. WordPress prints their markup. */
 .admin-app__dialog {
+	/* For the focus ring of what is at the top, because the dialog scrolls. */
+	padding-block-start: var(--wpds-border-width-focus);
 
 	:is(#screen-options-wrap, #contextual-help-wrap) {
 		display: block;
@@ -594,4 +604,131 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 			min-height: 0;
 		}
 	}
+}
+
+/* Lightweight page layout (replaces @wordpress/admin-ui Page in the shell). */
+.admin-app__page-shell {
+	display: flex;
+	height: 100%;
+	background-color: var(--wpds-color-background-surface-neutral);
+	color: var(--wpds-color-foreground-content-neutral);
+	position: relative;
+	z-index: 1;
+	flex-flow: column;
+	text-wrap: pretty;
+}
+
+.admin-app__page-header {
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+	border-block-end: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral-weak);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+}
+
+.admin-app__page-header-content {
+	min-height: var(--wpds-dimension-size-md);
+}
+
+.admin-app__page-header-actions {
+	flex-shrink: 0;
+}
+
+.admin-app__page-header-lockup {
+	min-width: 0;
+}
+
+.admin-app__page-header-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.admin-app__page-header-visual {
+	display: grid;
+	grid-template-columns: 1fr;
+	grid-template-rows: 1fr;
+	flex-shrink: 0;
+	width: var(--wpds-dimension-size-sm);
+	height: var(--wpds-dimension-size-sm);
+
+	> * {
+		grid-column: 1 / -1;
+		grid-row: 1 / -1;
+		max-width: 100%;
+		max-height: 100%;
+	}
+}
+
+.admin-app__page-header-subtitle {
+	padding-block-end: var(--wpds-dimension-padding-xs);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__page-header.has-navigation,
+.admin-app__page-header.has-navigation .admin-app__page-header-subtitle {
+	padding-block-end: 0;
+}
+
+.admin-app__page-navigation {
+	margin-block-start: var(--wpds-dimension-gap-md);
+}
+
+.admin-app__page-nav-list {
+	--focus-ring-size: calc(2 * var(--wpds-border-width-focus));
+	list-style: none;
+	padding: var(--focus-ring-size);
+	margin: calc(-1 * var(--focus-ring-size));
+	overflow-x: auto;
+	scroll-padding: var(--focus-ring-size);
+}
+
+.admin-app__page-nav-li {
+	flex-shrink: 0;
+}
+
+/* `@wordpress/ui` has a color for all links, and adds it after this file. */
+.admin-app .admin-app__page-nav-item {
+	display: flex;
+	align-items: center;
+	min-block-size: 44px;
+	min-inline-size: 44px;
+	color: var(--wpds-color-foreground-interactive-neutral-weak);
+	font-weight: var(--wpds-typography-font-weight-default);
+	text-decoration: none;
+
+	&:hover {
+		color: var(--wpds-color-foreground-interactive-neutral-weak-active);
+	}
+
+	&[aria-current="page"] {
+		color: var(--wpds-color-foreground-interactive-neutral-weak-active);
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+	}
+}
+
+.admin-app__page-content {
+	flex-grow: 1;
+	overflow: auto;
+	display: flex;
+	flex-direction: column;
+
+	&.has-padding {
+		padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+	}
+}
+
+/* A button with only an icon. `IconButton` of `@wordpress/ui` sets the same, but always loads its tooltip. */
+.admin-app__icon-button {
+	--wp-ui-button-aspect-ratio: 1;
+	--wp-ui-button-min-width: unset;
+	--wp-ui-button-padding-inline: 0;
+}
+
+/* Like the other buttons with an icon in the app, which are from `@wordpress/components`. */
+.admin-app__icon-button:not([aria-pressed="true"]) {
+	--wp-ui-button-background-color-active: transparent;
+	--wp-ui-button-foreground-color-active: var(--wpds-color-foreground-interactive-brand);
 }

@@ -1,15 +1,23 @@
-import { Button as WCButton } from '@wordpress/components';
 import { useEvent } from '@wordpress/compose';
 import { DataViews } from '@wordpress/dataviews';
 import type { Action, Field } from '@wordpress/dataviews';
-import { useLayoutEffect, useMemo, useRef, useState } from '@wordpress/element';
+import {
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import type { ComponentProps } from 'react';
+import { ButtonLink } from '@wordpress/ui';
+import type { ComponentProps, ComponentType } from 'react';
 import {
 	AdminPanel,
 	AdminScreen,
 	focusRow,
 	getItemCount,
+	getRegisteredBundle,
+	loadBundle,
 	refreshScreen,
 	replaceAddress,
 	useAdminScreen,
@@ -21,7 +29,6 @@ import { EmptyTrash } from './empty-trash';
 import { getFieldElements, getQuickEdit, saveView } from './functions';
 import { PreviewCanvas } from './preview-canvas';
 import { usePostActions } from './post-actions';
-import { QuickEdit } from './quick-edit';
 import { QuickEditContext } from './quick-edit-context';
 import { getTermsFilter } from './terms-filter';
 import { usePostChanges } from './use-post-changes';
@@ -259,6 +266,7 @@ export function PostList( {
 		} ),
 		onQuickEdit: useEvent( ( posts: Item[] ) => {
 			quickEditRowRef.current = items.indexOf( posts[ 0 ] );
+			void loadBundle( 'quick-edit' );
 			change(
 				async () =>
 					setQuickEdit(
@@ -290,6 +298,17 @@ export function PostList( {
 		[ saveQuickEdit ]
 	);
 
+	const [ QuickEditComponent, setQuickEditComponent ] = useState<
+		ComponentType< any > | undefined
+	>( () => getRegisteredBundle( 'quick-edit' ) );
+	useEffect( () => {
+		if ( quickEdit && ! QuickEditComponent ) {
+			void loadBundle( 'quick-edit' ).then( ( comp ) =>
+				setQuickEditComponent( () => comp )
+			);
+		}
+	}, [ quickEdit, QuickEditComponent ] );
+
 	const trashCount = ( activeView === 'trash' && counts.trash ) || 0;
 
 	const links = viewList.map( ( entry ) => ( {
@@ -313,13 +332,12 @@ export function PostList( {
 						actions={
 							previewed &&
 							canEdit( previewed ) && (
-								<WCButton
-									variant="primary"
+								<ButtonLink
 									size="compact"
 									href={ getEditUrl( previewed ) }
 								>
 									{ __( 'Edit' ) }
-								</WCButton>
+								</ButtonLink>
 							)
 						}
 					>
@@ -397,7 +415,12 @@ export function PostList( {
 				empty={ labels.notFound }
 			/>
 			<QuickEditContext.Provider value={ quickEditContext }>
-				{ quickEdit && <QuickEdit { ...quickEdit } /> }
+				{ quickEdit && QuickEditComponent && (
+					<QuickEditComponent
+						{ ...quickEdit }
+						context={ quickEditContext }
+					/>
+				) }
 			</QuickEditContext.Provider>
 			{ plugins.modal }
 			{ isEmptyingTrash && (

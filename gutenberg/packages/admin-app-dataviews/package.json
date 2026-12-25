@@ -1,0 +1,16 @@
+{
+	"name": "@wordpress/admin-app-dataviews",
+	"version": "1.0.0",
+	"private": true,
+	"description": "Shared DataViews runtime for the WordPress admin app.",
+	"author": "The WordPress Contributors",
+	"license": "GPL-2.0-or-later",
+	"exports": {
+		".": "./src/index.ts",
+		"./package.json": "./package.json"
+	},
+	"wpScript": true,
+	"dependencies": {
+		"@wordpress/dataviews": "file:../dataviews"
+	}
+}

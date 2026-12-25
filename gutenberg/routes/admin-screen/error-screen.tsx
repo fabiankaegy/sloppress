@@ -1,4 +1,3 @@
-import { Button as WCButton } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
@@ -6,7 +5,7 @@ import {
 	useAdminScreen,
 	type ScreenData,
 } from '@wordpress/routes-admin-app';
-import { Stack } from '@wordpress/ui';
+import { Button, ButtonLink, Stack } from '@wordpress/ui';
 
 /** What `wp_admin_app_read_error()` returns. */
 export interface AdminError {
@@ -52,31 +51,20 @@ export function ErrorScreen( {
 						wrap="wrap"
 					>
 						{ actions.map( ( { label, url } ) => (
-							<WCButton
-								key={ url }
-								__next40pxDefaultSize
-								variant="primary"
-								href={ url }
-							>
+							<ButtonLink key={ url } href={ url }>
 								{ label }
-							</WCButton>
+							</ButtonLink>
 						) ) }
-						<WCButton
-							__next40pxDefaultSize
-							variant="secondary"
+						<Button
+							variant="outline"
 							disabled={ ! canGoBack }
-							accessibleWhenDisabled
 							onClick={ () => window.history.back() }
 						>
 							{ __( 'Go back' ) }
-						</WCButton>
-						<WCButton
-							__next40pxDefaultSize
-							variant="secondary"
-							href={ homeUrl }
-						>
+						</Button>
+						<ButtonLink variant="outline" href={ homeUrl }>
 							{ __( 'Go to Dashboard' ) }
-						</WCButton>
+						</ButtonLink>
 					</Stack>
 				</div>
 			</div>

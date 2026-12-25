@@ -1,4 +1,3 @@
-import { Modal } from '@wordpress/components';
 import { useLayoutEffect, useRef } from '@wordpress/element';
 
 /**
@@ -33,21 +32,18 @@ export interface Panel {
 }
 
 /**
- * Shows the screen options or the help. The dialog borrows the elements that WordPress
+ * What is in the dialog with the screen options or the help. It borrows the elements that WordPress
  * and plugins fill, because their scripts have listeners on them.
  *
  * @param props
- * @param props.panel    The panel.
- * @param props.onClose  Closes the dialog.
+ * @param props.id       The ID of the element that WordPress prints.
  * @param props.onSubmit Gets the form of the options.
  */
-export function PanelModal( {
-	panel: { id, label },
-	onClose,
+export function PanelContent( {
+	id,
 	onSubmit,
 }: {
-	panel: Panel;
-	onClose: () => void;
+	id: string;
 	onSubmit: ( form: HTMLFormElement ) => void;
 } ) {
 	const ref = useRef< HTMLDivElement >( null );
@@ -76,21 +72,15 @@ export function PanelModal( {
 		};
 	}, [ id ] );
 	return (
-		<Modal
-			title={ label }
-			size={ id === 'contextual-help-wrap' ? 'large' : 'medium' }
-			onRequestClose={ onClose }
-		>
-			<div
-				ref={ ref }
-				className="admin-app__dialog"
-				onSubmit={ ( event ) => {
-					if ( ! event.defaultPrevented ) {
-						event.preventDefault();
-						onSubmit( event.target as HTMLFormElement );
-					}
-				} }
-			/>
-		</Modal>
+		<div
+			ref={ ref }
+			className="admin-app__dialog"
+			onSubmit={ ( event ) => {
+				if ( ! event.defaultPrevented ) {
+					event.preventDefault();
+					onSubmit( event.target as HTMLFormElement );
+				}
+			} }
+		/>
 	);
 }

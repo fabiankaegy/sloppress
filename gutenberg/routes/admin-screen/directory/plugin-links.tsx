@@ -1,9 +1,12 @@
-import type { AdminScreenState } from '@wordpress/routes-admin-app';
-import { useEffect, useState } from '@wordpress/element';
+import {
+	getRegisteredBundle,
+	loadBundle,
+	type AdminScreenState,
+} from '@wordpress/routes-admin-app';
+import { useEffect, useState, type ComponentType } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { canRunUpdates, runUpdate } from '../updates';
 import type { Run } from './item-button';
-import { PluginDetails } from './plugin-details';
 
 /** What to say after an action. */
 const DONE = {
@@ -107,11 +110,26 @@ export function PluginLinks( { admin }: { admin: AdminScreenState } ) {
 		return () => document.removeEventListener( 'click', onClick, true );
 	}, [] );
 
+	const [ DetailsComponent, setDetailsComponent ] = useState<
+		ComponentType< any > | undefined
+	>( () => getRegisteredBundle( 'plugin-details' ) );
+	useEffect( () => {
+		if ( plugin && ! DetailsComponent ) {
+			void loadBundle( 'plugin-details' ).then( ( comp ) =>
+				setDetailsComponent( () => comp )
+			);
+		}
+	}, [ plugin, DetailsComponent ] );
+
+	if ( ! plugin || ! DetailsComponent ) {
+		return null;
+	}
+
 	return (
-		<PluginDetails
-			slug={ plugin?.slug }
-			section={ plugin?.section }
-			isBusy={ busy.includes( plugin?.slug ?? '' ) }
+		<DetailsComponent
+			slug={ plugin.slug }
+			section={ plugin.section }
+			isBusy={ busy.includes( plugin.slug ) }
 			onRun={ run }
 			onClose={ () => setPlugin( undefined ) }
 		/>

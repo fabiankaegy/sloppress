@@ -18,6 +18,7 @@ import {
 import type { ScreenData } from './screen';
 import { settleServerHtml, showServerHtml } from './morph';
 import { getPageData, isPageReady, onPageReady } from './page';
+import { preloadBundleForPath } from './bundles';
 import type { Message } from './messages';
 import {
 	fetchAdmin,
@@ -495,6 +496,7 @@ async function open( href: string, { replace }: NavigateOptions = {} ) {
 	startNavigation();
 	const navigation = lastNavigation;
 	const path = getPath( href );
+	preloadBundleForPath( path );
 	const { hash } = new URL( href, window.location.href );
 	const isCurrent = path === getPath( window.location.href );
 	const known = visited.get( path );
@@ -889,6 +891,7 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 			timeout = setTimeout(
 				() => {
 					const known = visited.get( path );
+					preloadBundleForPath( path );
 					if ( ! known || known.time <= changeTime ) {
 						void request( path );
 					}
@@ -1109,6 +1112,7 @@ export function useAdminNavigation(
 		const onPopState = () => {
 			const { href } = window.location;
 			const path = getPath( href );
+			preloadBundleForPath( path );
 			if ( path === currentPath ) {
 				return;
 			}
