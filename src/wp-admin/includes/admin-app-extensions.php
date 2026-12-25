@@ -93,7 +93,7 @@ function wp_admin_app_prepare_extension_row( $row, $element, $current ) {
 				'href'  => $toggle->getAttribute( 'href' ),
 				'html'  => $toggle->ownerDocument->saveHtml( $toggle ),
 			);
-			$row['cells']['auto-updates'] = $is_on ? esc_html_x( 'On', 'automatic updates' ) : esc_html_x( 'Off', 'automatic updates' );
+			$row['cells']['auto-updates'] = $is_on ? esc_html__( 'Enabled' ) : esc_html__( 'Disabled' );
 		}
 	}
 	return $row;

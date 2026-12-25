@@ -517,7 +517,7 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$this->assertSame( 'deactivate', $list['actions'][0]['id'] );
 		$this->assertSame( '1.2', $row['cells']->version );
 		$this->assertSame( '<a href="https://example.org/">Ada &amp; Grace</a>', $row['cells']->author );
-		$this->assertSame( 'Off', $row['cells']->{'auto-updates'} );
+		$this->assertSame( 'Disabled', $row['cells']->{'auto-updates'} );
 		foreach ( array( 'Makes tea.', 'data-admin-app-control="update"', 'The kettle is cold.' ) as $text ) {
 			$this->assertStringContainsString( $text, $row['cells']->description );
 		}

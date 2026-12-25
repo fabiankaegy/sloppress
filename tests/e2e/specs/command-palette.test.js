@@ -472,7 +472,7 @@ test.describe( 'Command palette', () => {
 			.click();
 		const dialog = page.getByRole( 'dialog', { name: 'Command palette' } );
 		await expect( getInput( page ) ).toBeFocused();
-		await expect( dialog.getByText( 'Open in a new tab' ) ).toBeHidden();
+		await expect( dialog.getByText( 'Open in new tab' ) ).toBeHidden();
 		const { width } = await dialog.boundingBox();
 		expect( width ).toBeGreaterThan( 340 );
 		await dialog.getByRole( 'button', { name: 'Close' } ).click();

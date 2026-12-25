@@ -462,6 +462,7 @@ require ABSPATH . WPINC . '/blocks/index.php';
 require ABSPATH . WPINC . '/block-editor.php';
 require ABSPATH . WPINC . '/block-patterns.php';
 require ABSPATH . WPINC . '/synced-patterns.php';
+require ABSPATH . WPINC . '/script-translations.php';
 require ABSPATH . WPINC . '/pattern-instances.php';
 require ABSPATH . WPINC . '/class-wp-uses-finder.php';
 require ABSPATH . WPINC . '/class-wp-uses-index.php';
