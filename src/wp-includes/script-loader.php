@@ -2511,6 +2511,15 @@ function wp_prefetch_admin_assets(): void {
 		$next_screen = add_query_arg( 'post_type', $post_type, admin_url( 'post-new.php' ) );
 	}
 
+	/*
+	 * post-new.php always opens the editor, while post.php also handles trashing, restoring and
+	 * bulk edits, so it counts only when it is editing.
+	 */
+	$next_screen_path  = (string) wp_parse_url( $next_screen, PHP_URL_PATH );
+	$next_screen_file  = str_ends_with( $next_screen_path, '/' ) ? '' : basename( $next_screen_path );
+	$next_screen_query = array();
+	wp_parse_str( (string) wp_parse_url( $next_screen, PHP_URL_QUERY ), $next_screen_query );
+
 	if ( $on_login ) {
 		/*
 		 * The handles that block rendering on every admin screen: the stylesheets, and the scripts
@@ -2546,6 +2555,43 @@ function wp_prefetch_admin_assets(): void {
 			'wp-admin-app',
 		);
 
+		/*
+		 * Also prefetch the split bundle of the admin screen that login leads to, so that
+		 * first paint after login does not wait for it. Settings and profile screens use only
+		 * the small `wp-admin-app` shell.
+		 */
+		$list_screens = array(
+			'users.php',
+			'plugins.php',
+			'edit-comments.php',
+			'edit-tags.php',
+			'link-manager.php',
+		);
+		$more_screens = array(
+			'',
+			'index.php',
+			'upload.php',
+			'media-new.php',
+			'themes.php',
+			'theme-install.php',
+			'plugin-install.php',
+			'tools.php',
+			'import.php',
+			'export.php',
+			'site-health.php',
+			'export-personal-data.php',
+			'erase-personal-data.php',
+			'options.php',
+			'authorize-application.php',
+		);
+		if ( 'edit.php' === $next_screen_file && empty( $next_screen_query['page'] ) ) {
+			$script_roots[] = 'wp-admin-app-posts';
+		} elseif ( in_array( $next_screen_file, $list_screens, true ) && empty( $next_screen_query['page'] ) ) {
+			$script_roots[] = 'wp-admin-app-list';
+		} elseif ( in_array( $next_screen_file, $more_screens, true ) && empty( $next_screen_query['page'] ) ) {
+			$script_roots[] = 'wp-admin-app-more';
+		}
+
 		$style_roots = array(
 			'wp-admin',
 			'buttons',
@@ -2555,14 +2601,6 @@ function wp_prefetch_admin_assets(): void {
 			'wp-admin-app',
 		);
 	}
-
-	/*
-	 * post-new.php always opens the editor, while post.php also handles trashing, restoring and
-	 * bulk edits, so it counts only when it is editing.
-	 */
-	$next_screen_file  = basename( (string) wp_parse_url( $next_screen, PHP_URL_PATH ) );
-	$next_screen_query = array();
-	wp_parse_str( (string) wp_parse_url( $next_screen, PHP_URL_QUERY ), $next_screen_query );
 
 	$next_screen_is_block_editor = 'post-new.php' === $next_screen_file
 		|| ( 'post.php' === $next_screen_file && 'edit' === ( $next_screen_query['action'] ?? '' ) );

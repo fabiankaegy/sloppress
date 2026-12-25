@@ -10,11 +10,7 @@
 		"./package.json": "./package.json"
 	},
 	"wpScript": true,
-	"wpScriptAliases": {
-		"packages/dataviews/build-module/components/dataform-controls/index.mjs": "./src/lazy-controls.tsx"
-	},
 	"dependencies": {
-		"@wordpress/dataviews": "file:../dataviews",
-		"@wordpress/element": "file:../element"
+		"@wordpress/dataviews": "file:../dataviews"
 	}
 }
