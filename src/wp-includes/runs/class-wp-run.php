@@ -1,0 +1,516 @@
+<?php
+/**
+ * Runs: WP_Run class
+ *
+ * @package WordPress
+ * @subpackage Runs
+ * @since 7.3.0
+ */
+
+/**
+ * Work that can take longer than a request.
+ *
+ * The callback of its type gets this object. It is called from its start again and again, each time in another
+ * request, until it returns. What it did in a step() before is not done again.
+ *
+ * @since 7.3.0
+ *
+ * @property-read string               $id      ID, a UUID.
+ * @property-read string               $type    Name of the type.
+ * @property-read string               $state   `queued`, `running`, `waiting`, `completed`, `failed` or `canceled`.
+ * @property-read int                  $since   When it got this state, as a timestamp.
+ * @property-read int                  $user_id The owner. The work has the rights of this user.
+ * @property-read mixed                $input   What the work is about.
+ * @property-read array<string, mixed> $context What the one who started it wants to know later.
+ * @property-read mixed                $result  What the callback returned, or a WP_Error.
+ * @property-read mixed                $saved   What save() got.
+ * @property-read string               $created When it was created, in GMT.
+ * @property-read int                  $expires When it can be deleted, as a timestamp. 0 while it is not over.
+ *
+ * @phpstan-import-type Run_Row from WP_Run_Store
+ * @phpstan-import-type Run_Event from WP_Run_Store
+ */
+final class WP_Run implements JsonSerializable {
+
+	/**
+	 * The row in the database.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, string|null>
+	 * @phpstan-var Run_Row
+	 */
+	private array $row;
+
+	/**
+	 * The worker, only while the callback runs.
+	 *
+	 * @since 7.3.0
+	 */
+	private ?WP_Run_Worker $worker;
+
+	/**
+	 * Constructor. Use wp_get_run().
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, string|null> $row    The row in the database.
+	 * @param WP_Run_Worker|null         $worker The worker.
+	 * @phpstan-param Run_Row $row
+	 */
+	public function __construct( array $row, ?WP_Run_Worker $worker = null ) {
+		$this->row    = $row;
+		$this->worker = $worker;
+	}
+
+	/**
+	 * Returns a property.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Name of the property.
+	 * @return mixed The value.
+	 */
+	public function __get( string $name ) {
+		switch ( $name ) {
+			case 'id':
+			case 'type':
+			case 'state':
+				return $this->row[ $name ];
+			case 'user_id':
+			case 'expires':
+				return (int) $this->row[ $name ];
+			case 'since':
+				return (int) $this->row['state_since'];
+			case 'created':
+				return $this->row['created_gmt'];
+			case 'input':
+			case 'saved':
+				return json_decode( $this->row[ $name ] ?? 'null', true );
+			case 'context':
+				return $this->get_settings()['context'] ?? array();
+			case 'result':
+				return self::decode( $this->row['result'] ?? '[]' );
+		}
+
+		/* translators: %s: Name of a property. */
+		_doing_it_wrong( __METHOD__, sprintf( __( 'A run has no property "%s".' ), esc_html( $name ) ), '7.3.0' );
+		return null;
+	}
+
+	/**
+	 * Whether a property is set.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Name of the property.
+	 */
+	public function __isset( string $name ): bool {
+		return in_array( $name, array( 'id', 'type', 'state', 'since', 'user_id', 'expires', 'created', 'input', 'saved', 'context', 'result' ), true ) && null !== $this->__get( $name );
+	}
+
+	/**
+	 * Whether the work is over.
+	 *
+	 * @since 7.3.0
+	 */
+	public function is_over(): bool {
+		return in_array( $this->state, array( 'completed', 'failed', 'canceled' ), true );
+	}
+
+	/**
+	 * Returns what happened after a certain event, the oldest first.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $after Number of the last known event. 0 for all.
+	 * @param int $limit Highest number of events.
+	 * @return array<int, array<string, mixed>> Events with `seq`, `time`, `type` and `data`. Numbers grow, but some can be missing.
+	 * @phpstan-return list<Run_Event>
+	 */
+	public function get_events( int $after = 0, int $limit = 500 ): array {
+		return WP_Run_Store::get_events( $this->id, $after, $limit );
+	}
+
+	/**
+	 * Returns the newest event of a type. So a callback can store with each event where it is, and go on from there:
+	 * both are written together, and can not differ after a crash.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $type Type of the event.
+	 * @return array<string, mixed>|null Event with `seq`, `time`, `type` and `data`. Null if there is none.
+	 * @phpstan-return Run_Event|null
+	 */
+	public function get_last_event( string $type ): ?array {
+		return WP_Run_Store::get_newest_event( $this->id, $type );
+	}
+
+	/**
+	 * Returns the newest progress.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed>|null {
+	 *     What the callback appended last as `progress`, with the time. Null if there is none.
+	 *
+	 *     @type float  $time    When this was, as a timestamp.
+	 *     @type int    $done    How much is done.
+	 *     @type int    $total   Optional. How much there is.
+	 *     @type string $message Optional. What happens now, for people.
+	 * }
+	 */
+	public function get_progress(): ?array {
+		$event = $this->get_last_event( 'progress' );
+
+		return $event ? array( 'time' => $event['time'] ) + (array) $event['data'] : null;
+	}
+
+	/**
+	 * Returns what a client needs to know about the run. Without its events, because they can be many.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The data.
+	 */
+	public function jsonSerialize(): array {
+		$result = $this->result;
+
+		return array(
+			'id'        => $this->id,
+			'type'      => $this->type,
+			'state'     => $this->state,
+			'progress'  => $this->get_progress(),
+			'result'    => is_wp_error( $result ) ? null : $result,
+			'error'     => is_wp_error( $result ) ? $result->get_error_message() : null,
+			// Without questions, this must not be a list in JSON.
+			'questions' => (object) $this->get_questions(),
+		);
+	}
+
+	/**
+	 * Returns the questions that wait for an answer.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, array<string, mixed>> The questions, by name.
+	 */
+	public function get_questions(): array {
+		$questions = array();
+		if ( 'waiting' === $this->state ) {
+			foreach ( WP_Run_Store::get_events( $this->id, 0, PHP_INT_MAX, array( 'question', 'answer' ) ) as $event ) {
+				if ( 'question' === $event['type'] ) {
+					$questions[ $event['data']['name'] ] = $event['data']['question'];
+				} else {
+					unset( $questions[ $event['data']['name'] ] );
+				}
+			}
+		}
+		return $questions;
+	}
+
+	/**
+	 * Answers a question. The work goes on.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name   Name of the question.
+	 * @param mixed  $answer The answer. Checked against the `schema` of the question, if it has one.
+	 * @return true|WP_Error True, or why it did not work.
+	 */
+	public function answer( string $name, $answer ) {
+		$this->refresh();
+		$question = $this->get_questions()[ $name ] ?? null;
+
+		if ( null === $question ) {
+			return new WP_Error( 'run_no_question', __( 'Nobody waits for this answer anymore.' ), array( 'status' => 409 ) );
+		}
+
+		// An app or a model that acts for the owner must not agree to its own work.
+		if ( ! empty( $question['is_for_person'] ) && ! WP_Run_Owner::is_person() ) {
+			return new WP_Error( 'run_needs_login', __( 'Only somebody who is logged in to the site can answer this.' ), array( 'status' => 403 ) );
+		}
+
+		if ( ! empty( $question['schema'] ) ) {
+			$valid = rest_validate_value_from_schema( $answer, $question['schema'], $name );
+			if ( is_wp_error( $valid ) ) {
+				return $valid;
+			}
+			$answer = rest_sanitize_value_from_schema( $answer, $question['schema'], $name );
+		}
+
+		if ( str_starts_with( $name, 'session:' ) ) {
+			if ( ! $answer ) {
+				return $this->cancel();
+			}
+			if ( ! WP_Run_Owner::is_person() ) {
+				return new WP_Error( 'run_needs_login', __( 'Only somebody who is logged in to the site can answer this.' ), array( 'status' => 403 ) );
+			}
+			$settings                      = $this->get_settings();
+			$settings['origin']['session'] = WP_Run_Owner::get_origin()['session'];
+			WP_Run_Store::set_context( $this->id, (string) wp_json_encode( $settings ) );
+		}
+
+		// When two people answer at the same moment, the first answer in the log counts.
+		WP_Run_Store::append(
+			$this->id,
+			'answer',
+			array(
+				'name'   => $name,
+				'answer' => $answer,
+				'user'   => get_current_user_id(),
+			)
+		);
+		WP_Run_Store::change_state( $this->id, array( 'waiting' ), 'queued' );
+		$this->refresh();
+		WP_Run_Worker::expect_at_end();
+
+		return true;
+	}
+
+	/**
+	 * Stops the work. A worker that is in the middle of something stops at its next event, or after a few seconds.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return true|WP_Error True, or why it did not work.
+	 */
+	public function cancel() {
+		if ( ! WP_Run_Store::change_state( $this->id, array( 'queued', 'running', 'waiting' ), 'canceled', $this->get_expiry() ) ) {
+			$this->refresh();
+			return new WP_Error( 'run_is_over', __( 'This is over already.' ), array( 'status' => 409 ) );
+		}
+
+		WP_Run_Store::append( $this->id, 'canceled', array( 'user' => get_current_user_id() ) );
+		$this->refresh();
+		$this->stop_elsewhere();
+		WP_Run_Worker::announce_end( $this );
+
+		return true;
+	}
+
+	/**
+	 * Stops what goes on outside of the site, such as a job of an AI provider, which costs money.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 */
+	public function stop_elsewhere(): void {
+		$type = WP_Run_Types_Registry::get_instance()->get( $this->type );
+		if ( $type && $type['cancel_callback'] ) {
+			call_user_func( $type['cancel_callback'], $this );
+		}
+	}
+
+	/**
+	 * Returns what WordPress stores about the run, next to the context.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> The settings.
+	 */
+	private function get_settings(): array {
+		return json_decode( $this->row['context'] ?? '[]', true ) ?? array();
+	}
+
+	/**
+	 * Returns how somebody started this.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @return array<string, mixed> See WP_Run_Owner::get_origin().
+	 */
+	public function get_origin(): array {
+		return $this->get_settings()['origin'] ?? array();
+	}
+
+	/**
+	 * Returns until when the run is kept if it ends now.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 */
+	public function get_expiry(): int {
+		return time() + (int) ( $this->get_settings()['keep_for'] ?? WEEK_IN_SECONDS );
+	}
+
+	/**
+	 * Gets the current values from the database.
+	 *
+	 * @since 7.3.0
+	 */
+	public function refresh(): void {
+		$row = WP_Run_Store::get( $this->id );
+		if ( $row ) {
+			$this->row = $row;
+		}
+	}
+
+	/**
+	 * Does something once, and returns its result every time after that. Only for the callback of the type.
+	 *
+	 * What someone would not want twice, such as sending an email, belongs into a step of its own.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string               $name     Name of the step, only once in a run.
+	 * @param callable             $callback What to do. Its result must be possible to store as JSON, or be a WP_Error.
+	 * @param array<string, mixed> $args     {
+	 *     Optional.
+	 *
+	 *     @type bool|int $repeat Whether it can run again when PHP died in the middle, or how often. True is three times.
+	 *                            After that, a person decides. Default false. For what costs money, once is enough.
+	 * }
+	 * @return mixed The result.
+	 *
+	 * @throws WP_Run_Pause When this request is over.
+	 */
+	public function step( string $name, callable $callback, array $args = array() ) {
+		$repeat = $args['repeat'] ?? false;
+		$repeat = true === $repeat ? 3 : (int) $repeat;
+
+		return $this->worker( __METHOD__ )->step( $name, $callback, $repeat );
+	}
+
+	/**
+	 * Tells the readers something. Only for the callback of the type.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $type Type of the event. What WordPress shows by itself is `progress`, see get_progress(), and `text`.
+	 * @param mixed  $data Data of the event.
+	 * @return int Number of the event.
+	 *
+	 * @throws WP_Run_Pause When somebody canceled the run.
+	 */
+	public function append( string $type, $data = null ): int {
+		return $this->worker( __METHOD__ )->append( $type, $data );
+	}
+
+	/**
+	 * Asks a person. The run waits without a worker, for days if it has to. Only for the callback of the type.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string               $name     Name of the question, only once in a run.
+	 * @param array<string, mixed> $question {
+	 *     The question.
+	 *
+	 *     @type string $message What the person reads.
+	 *     @type array  $schema  Optional. JSON schema of the answer.
+	 *     @type bool   $is_for_person Optional. Whether only somebody can answer who is logged in with a browser, and no
+	 *                                 app that acts for them. For what a person has to agree to. Default false.
+	 * }
+	 * @return mixed The answer.
+	 *
+	 * @throws WP_Run_Pause When there is no answer yet.
+	 */
+	public function ask( string $name, array $question ) {
+		return $this->worker( __METHOD__ )->ask( $name, $question );
+	}
+
+	/**
+	 * Whether there is time to go on in this request. Also says that the worker is alive, so call it in long loops.
+	 * Only for the callback of the type.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param float $seconds How much time is needed.
+	 */
+	public function has_time( float $seconds = 0 ): bool {
+		return $this->worker( __METHOD__ )->has_time( $seconds );
+	}
+
+	/**
+	 * Whether somebody canceled the run. For something that can not be interrupted and continued, where has_time() does
+	 * not help. Also says that the worker is alive. Only for the callback of the type.
+	 *
+	 * @since 7.3.0
+	 */
+	public function is_canceled(): bool {
+		return $this->worker( __METHOD__ )->is_canceled();
+	}
+
+	/**
+	 * Ends this request. The callback is called again. Only for the callback of the type.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return never
+	 *
+	 * @throws WP_Run_Pause Always.
+	 */
+	public function pause(): void {
+		$this->worker( __METHOD__ )->leave();
+	}
+
+	/**
+	 * Remembers where the work is, for work with too many items for a step each. Only for the callback of the type.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $where Anything that JSON can store. In $saved from then on.
+	 */
+	public function save( $where ): void {
+		$worker = $this->worker( __METHOD__ );
+		$json   = (string) wp_json_encode( $where );
+		$worker->save( $json );
+		$this->row['saved'] = $json;
+	}
+
+	/**
+	 * Returns the worker.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $method Name of the method that needs it.
+	 *
+	 * @throws LogicException If there is none.
+	 */
+	private function worker( string $method ): WP_Run_Worker {
+		if ( ! $this->worker ) {
+			/* translators: %s: Name of a method. */
+			throw new LogicException( esc_html( sprintf( __( '%s is only for the callback of a run type.' ), $method ) ) );
+		}
+		return $this->worker;
+	}
+
+	/**
+	 * Makes JSON from a result, which can be a WP_Error.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @param mixed $value The result.
+	 * @return array<string, mixed> The value to store.
+	 */
+	public static function encode( $value ): array {
+		if ( is_wp_error( $value ) ) {
+			return array(
+				'error' => array(
+					'code'    => $value->get_error_code(),
+					'message' => $value->get_error_message(),
+					'data'    => $value->get_error_data(),
+				),
+			);
+		}
+		return array( 'value' => $value );
+	}
+
+	/**
+	 * Makes a result from stored JSON.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @param string|array<string, mixed> $stored The stored value.
+	 * @return mixed The result.
+	 */
+	public static function decode( $stored ) {
+		$stored = is_string( $stored ) ? json_decode( $stored, true ) : $stored;
+		if ( isset( $stored['error'] ) ) {
+			return new WP_Error( $stored['error']['code'], $stored['error']['message'], $stored['error']['data'] );
+		}
+		return $stored['value'] ?? null;
+	}
+}

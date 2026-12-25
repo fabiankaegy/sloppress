@@ -591,6 +591,27 @@ An agent that changes one heading should not have to read and send the whole pag
 - **JavaScript:** the timeline in `gutenberg/packages/editor/src/components/post-revisions-timeline/` shows `summary`, which `private-selectors.ts` requests.
 - **Tests:** `blocks/wpBlockMarkupEdit.php`, `abilities-api/wpRegisterCoreContentBlocksAbilities.php`, and `tests/e2e/specs/content-blocks.test.js`, which makes the same changes in the real editor, and several at the same time.
 
+### Work that takes longer than a request
+
+**Intent:** An answer of an AI model that takes ten minutes, and an agent that works for an hour, on a host that ends each request after a minute. The text appears live, and nothing is lost when the tab closes or when the host stops PHP. An import or a change of 400 posts has the same problem, so this part knows nothing about AI.
+
+- **A run is not a request.** It has a state, and a log of numbered events. A request only moves it forward for a while, or reads what is new since a number. `wp_register_run_type()` says what the work is, `wp_start_run()` starts it.
+- **The callback is a normal function.** WordPress calls it from its start again in each slice. A `step()` that is done gives its stored result, so nothing happens twice. When PHP died in the middle of one, nobody knows if it happened, and a person decides. `repeat` says how often it can run again without that. For what costs money, once is enough.
+- **Who works, the best first:** the request of the open browser, which streams at the same time, a request of the site to itself, WP-Cron, and a visit after its answer. Only the one who works streams. All others ask every second, so nobody keeps a PHP worker busy only to read.
+- **One run at a time** (`WP_MAX_RUNS`, filter `wp_max_runs`), because two of them stop a site with two PHP workers. The others are `queued`, and a long one lets them go first after two minutes.
+- **Nothing gets lost or doubled.** Each write of a worker is one statement with its token as the condition. So text and position can not be apart, and a worker that lost the run can not write. That is why there are two tables, and why nobody should write to them without `WP_Run_Store`. A worker that says nothing for 15 seconds is dead.
+- **The tables have their own version** (`wp_runs_db_version`), and are created with the first run. `$wp_db_version` stays the one of upstream, because its updates look at that number.
+- **Rights:** The work has the rights that its owner has now. It ends when they lose them or are deleted, and waits when they log out. Each run stores how it was started. What an app may do less than the user is a limit (`wp_register_run_limit()`), which WordPress applies to each slice. Without it, or when nobody knows it anymore, the run fails.
+- **Private:** Only the owner reads a run. An administrator sees that it exists, and can cancel it. It is deleted a week after its end, with its owner, and with the tools for personal data.
+- **In the browser,** `watchRun()` of `@wordpress/runs` is the only function. It finds out if a stream arrives in pieces, with padding if it has to, and asks every second otherwise.
+- **The host:** WordPress tries 240 seconds without a browser. When two workers die after about the same time, it takes less for 30 days.
+
+To test a real host, there is a plugin with one file and a command: see `tools/slopfork/runs/host-test.mjs`.
+
+**Files:** `runs.php`, `runs/` and `rest-api/endpoints/class-wp-rest-runs-controller.php` in `src/wp-includes/`, `wp_get_runs_schema()` in `src/wp-admin/includes/schema.php`, `wp_ajax_nopriv_continue_run()`, and `gutenberg/packages/runs/`.
+
+**Tests:** `tests/phpunit/tests/runs/`, `tests/phpunit/tests/rest-api/rest-runs-controller.php`, and `gutenberg/packages/runs/src/test/`.
+
 ### Admin app: the lists of posts
 
 **Intent:** The lists of posts, pages and the post types of plugins open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the user prefers it, the classic list shows.
