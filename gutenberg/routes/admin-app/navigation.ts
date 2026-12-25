@@ -34,6 +34,7 @@ import {
 	type AppData,
 } from './router';
 import {
+	hasNewNoticeControls,
 	parseScreen,
 	readScreen,
 	rememberNotices,
@@ -473,7 +474,7 @@ async function loadScreen(
 			: findBlockingScript(
 					{ ...screen, file: getFile( path ) },
 					currentScreen!
-				);
+			  );
 	let script = getBlockingScript();
 	if ( script && getMissingScreens().count ) {
 		rememberScripts( { ...screen, file: getFile( path ) } );
@@ -488,6 +489,9 @@ async function loadScreen(
 		console.info(
 			`The admin app loads the page of ${ path }, because of a script that can not run again: ${ script }`
 		);
+		return undefined;
+	}
+	if ( ! isSameScreen( path ) && hasNewNoticeControls( screen ) ) {
 		return undefined;
 	}
 	await preloadFiles( screen, version.source );
@@ -607,7 +611,7 @@ function takeMessages(
 			node instanceof Element
 				? Array.from(
 						node.querySelectorAll( '.notice-success, .updated' )
-					)
+				  )
 				: []
 		)
 		.flatMap( ( notice ) => {
@@ -646,10 +650,10 @@ function takeMessages(
 											undo(
 												getUndoUrl( link.href, path )
 											),
-									}
+								  }
 								: { label, url: link.href },
 						],
-					}
+				  }
 				: [];
 		} );
 }
@@ -747,7 +751,7 @@ async function showAnswer(
 	const path =
 		response.redirected || isOther
 			? getPath( canonical || response.url )
-			: ( ownPath ?? currentPath );
+			: ownPath ?? currentPath;
 	const isSame = ! isOther && isSameScreen( path );
 	const isActual = navigation === lastNavigation;
 	// The notices of this screen go away with it.

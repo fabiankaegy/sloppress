@@ -241,6 +241,92 @@ function placeSurroundings( screen: ScreenDocument, previous: ScreenDocument ) {
 /** Where the notices are that show now. React can replace the element. */
 let noticesElement: HTMLElement | null = null;
 
+/** A control that needs a script. `common.js` adds the button that dismisses a notice. */
+const NOTICE_CONTROLS =
+	':is(button, [role="button"]):not(.notice-dismiss), input:not([type="hidden"]), select, a:not([href]), a[href^="#"]';
+
+/**
+ * Returns the notices one by one. The ones above the classic screen have an element around them.
+ *
+ * @param nodes The nodes.
+ */
+const getNotices = ( nodes: Iterable< Node > ): Element[] =>
+	Array.from( nodes ).flatMap( ( node ) => {
+		if ( ! ( node instanceof Element ) ) {
+			return [];
+		}
+		return node.matches( '.admin-app__classic-start' )
+			? getNotices( node.children )
+			: [ node ];
+	} );
+
+function getNoticeText( notice: Element ) {
+	const copy = notice.cloneNode( true ) as Element;
+	copy.querySelectorAll( '.notice-dismiss, script, style' ).forEach(
+		( element ) => element.remove()
+	);
+	return copy.textContent!.replace( /\s+/g, ' ' ).trim();
+}
+
+/**
+ * Finds a notice on the page, whose controls a script may have connected already.
+ *
+ * @param notice The notice, from another screen.
+ */
+function findNotice( notice: Element ) {
+	const text = getNoticeText( notice );
+	return getNotices( noticesElement?.childNodes ?? [] ).find(
+		( current ) =>
+			text &&
+			current.id === notice.id &&
+			getNoticeText( current ) === text
+	);
+}
+
+/**
+ * Checks whether a screen has a notice that the page does not have, with a control. The script
+ * for it can be on all screens, and does not run again.
+ *
+ * @param screen The screen.
+ */
+export const hasNewNoticeControls = ( screen: ScreenDocument ) =>
+	getNotices( screen.notices ).some(
+		( notice ) =>
+			notice.querySelector( NOTICE_CONTROLS ) && ! findNotice( notice )
+	);
+
+/**
+ * Moves the notices that the page has to the screen that opens, because scripts listen to what
+ * is in them. The ones from the server take their place on the last screen.
+ *
+ * @param screen The screen that opens.
+ */
+function keepNotices( screen: ScreenDocument ) {
+	for ( const notice of getNotices( screen.notices ) ) {
+		const current = findNotice( notice );
+		if ( ! current || current === notice ) {
+			continue;
+		}
+		// A link that dismisses a notice leads back to its screen.
+		const links = current.querySelectorAll( 'a[href]' );
+		notice.querySelectorAll( 'a[href]' ).forEach( ( link, index ) => {
+			const href = link.getAttribute( 'href' )!;
+			const currentHref = links[ index ]?.getAttribute( 'href' );
+			if ( currentHref ) {
+				link.setAttribute( 'href', currentHref );
+				links[ index ].setAttribute( 'href', href );
+			}
+		} );
+		const place = document.createComment( '' );
+		current.replaceWith( place );
+		notice.replaceWith( current );
+		place.replaceWith( notice );
+		screen.notices = screen.notices.map( ( node ) =>
+			node === notice ? current : node
+		);
+	}
+}
+
 /**
  * Makes the page around the app the one of another screen.
  *
@@ -295,6 +381,7 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 	( window as any ).wp?.svgPainter?.paint?.();
 
 	// They stay as they are for when the user comes back.
+	keepNotices( screen );
 	previous.notices = Array.from( noticesElement?.childNodes ?? [] );
 	// Otherwise, they keep the whole screen that they were on in memory.
 	noticesElement?.replaceChildren();

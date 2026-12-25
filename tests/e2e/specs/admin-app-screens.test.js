@@ -698,6 +698,80 @@ test.describe( 'Screens in the admin app', () => {
 		).toHaveCount( 1 );
 	} );
 
+	test( 'keeps the buttons in the notices of plugins working', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		// The script is on every screen, and looks for the buttons once.
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_notices',
+			`add_action( 'admin_notices', function () {
+				printf( '<div class="notice is-dismissible" id="e2e-tour"><p>Take the tour <button type="button" class="button">Start</button> <a class="e2e-later" href="%s">Later</a></p></div>', esc_url( wp_nonce_url( add_query_arg( 'e2e-later', '1' ) ) ) );
+				if ( 'users' === get_current_screen()->id ) {
+					echo '<div class="notice" id="e2e-sync"><p>Users are new <button type="button" class="button">Sync</button></p></div>';
+				}
+				if ( 'edit-comments' === get_current_screen()->id ) {
+					echo '<div class="notice" id="e2e-hint"><p>Read the comments</p></div>';
+				}
+			} );
+			add_action( 'admin_enqueue_scripts', function () {
+				wp_enqueue_script( 'e2e-notices', home_url( '/?e2e-notices=1' ), array( 'jquery' ), '1', true );
+			} );
+			add_action( 'init', function () {
+				if ( isset( $_GET['e2e-notices'] ) ) {
+					header( 'Content-Type: text/javascript' );
+					exit( 'jQuery( function( $ ) { $( ".notice .button" ).on( "click", function() { this.dataset.clicks = ++window.e2eClicks; } ); window.e2eClicks = 0; } );' );
+				}
+			} );`
+		);
+		await admin.visitAdminPage( 'index.php' );
+		const expectSamePage = await markPage( page );
+		const notices = page.locator( '#wp-admin-app-notices' );
+		const openScreen = async ( link, title ) => {
+			await page
+				.locator( '#adminmenu > li > a' )
+				.filter( { hasText: new RegExp( `^\\s*${ link }` ) } )
+				.click();
+			await expect( heading( page, title ) ).toBeVisible();
+		};
+
+		await openScreen( 'Comments', 'Comments' );
+		await expect( notices.getByText( 'Read the comments' ) ).toBeVisible();
+		await notices.getByRole( 'button', { name: 'Start' } ).click();
+		await expect( notices.locator( '#e2e-tour .button' ) ).toHaveAttribute(
+			'data-clicks',
+			'1'
+		);
+		// The link goes back to this screen, and not to the first one.
+		await expect( notices.locator( '.e2e-later' ) ).toHaveAttribute(
+			'href',
+			/edit-comments\.php/
+		);
+		await openScreen( 'Dashboard', 'Dashboard' );
+		await page.goBack();
+		await expect( heading( page, 'Comments' ) ).toBeVisible();
+		await notices.locator( '#e2e-tour .button' ).click();
+		await expect( notices.locator( '#e2e-tour .button' ) ).toHaveAttribute(
+			'data-clicks',
+			'2'
+		);
+		await expectSamePage();
+
+		// The app can not know which script a new button needs.
+		await openScreen( 'Users', 'Users' );
+		await notices.getByRole( 'button', { name: 'Sync' } ).click();
+		await expect( notices.locator( '#e2e-sync .button' ) ).toHaveAttribute(
+			'data-clicks',
+			'1'
+		);
+		expect(
+			await page.evaluate( () => window.isSameDocument )
+		).toBeUndefined();
+	} );
+
 	test( 'keeps only the last screens in memory, and goes back to all of them', async ( {
 		admin,
 		page,
