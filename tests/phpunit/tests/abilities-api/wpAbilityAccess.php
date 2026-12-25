@@ -340,6 +340,84 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->assertNotSame( $first['key'], $get()['key'] );
 	}
 
+	public function test_an_ability_that_asks_by_itself_asks_only_once(): void {
+		wp_set_current_user( self::$users['editor'] );
+		$question = array(
+			'key'     => 'bulk-22',
+			'message' => 'Change 22 pages, such as “About us”?',
+		);
+		$this->register(
+			'test/bulk',
+			array( 'destructive' => true ),
+			array( 'subject' => static fn() => array( 'question' => $question ) ),
+			array(
+				'execute_callback' => static function () use ( $question ) {
+					$answer = wp_ask_person( $question );
+					if ( is_wp_error( $answer ) ) {
+						return $answer;
+					}
+					++self::$runs;
+					return 'done';
+				},
+			)
+		);
+		$result = $this->run_for_app( 'test/bulk' );
+		$this->assertSame( $question['message'], $result->get_error_data()['question']['message'] );
+		$this->assertSame( 0, self::$runs );
+
+		$asked  = array();
+		$answer = static function ( $answer, $question ) use ( &$asked ) {
+			$asked[] = $question['key'];
+			return array( 'action' => 'accept' );
+		};
+		add_filter( 'wp_ask_person_answer', $answer, 10, 2 );
+		$this->assertSame( 'done', $this->run_for_app( 'test/bulk' ) );
+		$this->assertSame( array( 'bulk-22' ), array_values( array_unique( $asked ) ), 'One answer is enough for both.' );
+
+		// It asks also where the rule does not.
+		remove_filter( 'wp_ask_person_answer', $answer );
+		$this->choose( 'roles', 'editor', 'plugins', 'all' );
+		$this->assert_code( 'person_needed', $this->run_for_app( 'test/bulk' ) );
+	}
+
+	/**
+	 * @dataProvider data_no_questions
+	 */
+	public function test_a_question_that_is_not_complete_does_not_replace_ours( $question ): void {
+		wp_set_current_user( self::$users['editor'] );
+		$this->register( 'test/odd', array( 'destructive' => true ), array( 'subject' => static fn() => array( 'question' => $question ) ) );
+		$result = $this->run_for_app( 'test/odd' );
+		$this->assert_code( 'person_needed', $result );
+		$this->assertStringContainsString( 'Odd', $result->get_error_data()['question']['message'] );
+	}
+
+	public static function data_no_questions(): array {
+		return array(
+			'empty'          => array( array() ),
+			'no array'       => array( 'Yes?' ),
+			'without a text' => array( array( 'key' => 'x' ) ),
+			'without a key'  => array( array( 'message' => 'x' ) ),
+		);
+	}
+
+	public function test_a_question_about_a_template_that_is_only_a_file(): void {
+		switch_theme( 'block-theme' );
+		wp_set_current_user( self::$users['administrator'] );
+		$this->choose( 'roles', 'administrator', 'design', 'ask' );
+		$input   = array(
+			'where' => array(
+				'type' => 'wp_template',
+				'id'   => 'block-theme//index',
+			),
+		);
+		$ability = wp_get_ability( 'core/content-blocks-update' );
+		$subject = $ability->get_subject( $input );
+		$this->assertStringContainsString( 'which visitors see', $subject['text'] );
+		$this->assertStringContainsString( 'template=block-theme%2F%2Findex', $subject['url'] );
+		$limit = wp_run_as_ability_caller( array( 'type' => 'app' ), static fn() => _wp_get_ability_limit( $ability, $input ) );
+		$this->assertSame( 'ask', $limit['access'] );
+	}
+
 	public function test_review_without_a_way_to_store_a_proposal_changes_nothing(): void {
 		wp_set_current_user( self::$users['editor'] );
 		$this->choose( 'roles', 'editor', 'plugins', 'review' );

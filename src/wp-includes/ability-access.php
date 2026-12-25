@@ -601,6 +601,9 @@ function _wp_get_reason_of_app( $reason ): string {
 function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	$callers = wp_get_ability_callers();
 	$subject = $ability->get_subject( $input );
+	if ( is_array( $subject['question'] ?? null ) && ! empty( $subject['question']['key'] ) && ! empty( $subject['question']['message'] ) ) {
+		return wp_ask_person( $subject['question'] );
+	}
 	$name    = _wp_get_ability_caller_name( $callers[0] );
 	$reason  = _wp_get_reason_of_app( is_array( $input ) ? ( $input['reason'] ?? '' ) : '' );
 	/* translators: 1: Name of an app. 2: Why it wants to do something, in its own words. */
@@ -662,12 +665,28 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 	$is_design    = static fn( $input ): bool => in_array( $get_value( $input, 'where', 'type' ) ?? $get_value( $input, 'data', 'type' ), $design_types, true );
 	$get_group    = static fn( $input ): string => $is_design( $input ) ? 'design' : 'content';
 	$change_post  = static fn( $input ): array => $is_design( $input ) || ( $get_post( $input ) && $is_live( $get_post( $input )->post_status ) ) || $is_live( $get_value( $input, 'data', 'status' ) ) ? array( 'live' ) : array( 'change' );
-	$post_subject = static function ( $input ) use ( $get_post, $get_value, $is_live ): array {
-		$post = $get_post( $input );
+	$post_subject = static function ( $input ) use ( $get_post, $get_value, $is_live, $is_design ): array {
+		$post = $is_design( $input ) ? WP_Abilities_Content_Blocks::get_post( (array) $input ) : $get_post( $input );
 		if ( ! $post ) {
 			return array();
 		}
-		if ( $is_live( $post->post_status ) ) {
+		if ( ! $post->ID ) {
+			// Only a file of the theme.
+			return array(
+				/* translators: 1: Title of a post. 2: Type, such as "Page". */
+				'text' => sprintf( __( '“%1$s” (%2$s), which visitors see' ), $post->post_title, get_post_type_object( $post->post_type )->labels->singular_name ?? $post->post_type ),
+				'url'  => add_query_arg(
+					array(
+						'post_type' => $post->post_type,
+						'template'  => rawurlencode( (string) $get_value( $input, 'where', 'id' ) ),
+						'action'    => 'edit',
+					),
+					admin_url( 'post.php' )
+				),
+				'time' => md5( $post->post_content ),
+			);
+		}
+		if ( $is_design( $input ) || $is_live( $post->post_status ) ) {
 			/* translators: 1: Title of a post. 2: Type, such as "Page". */
 			$text = __( '“%1$s” (%2$s), which visitors see' );
 		} elseif ( $is_live( $get_value( $input, 'data', 'status' ) ) ) {
@@ -700,6 +719,10 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 		) : array();
 	};
 	$edit_posts   = $get_caps( $post_types, array( 'edit_posts' ) );
+	$block_caps   = array(
+		'content' => $edit_posts,
+		'design'  => array( 'edit_theme_options', 'edit_others_posts' ),
+	);
 	$everyone     = array( 'exist' );
 	$abilities    = array(
 		'core/get-site-info'         => array(),
@@ -746,21 +769,21 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 		),
 		'core/content-blocks-query'  => array(
 			'group'        => $get_group,
-			'capabilities' => $edit_posts,
+			'capabilities' => $block_caps,
 		),
 		'core/content-blocks-get'    => array(
 			'group'        => $get_group,
-			'capabilities' => $edit_posts,
+			'capabilities' => $block_caps,
 		),
 		'core/content-blocks-update' => array(
 			'group'        => $get_group,
-			'capabilities' => $edit_posts,
+			'capabilities' => $block_caps,
 			'effects'      => $change_post,
 			'subject'      => $post_subject,
 		),
 		'core/content-blocks-undo'   => array(
 			'group'        => $get_group,
-			'capabilities' => $edit_posts,
+			'capabilities' => $block_caps,
 			'effects'      => $change_post,
 			'subject'      => $post_subject,
 		),
@@ -806,7 +829,7 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			$args['input_schema']['properties']['reason'] = array(
 				'type'        => 'string',
 				'maxLength'   => 200,
-				'description' => __( 'Why, in one sentence, for a person who may have to approve it. Example: `New opening hours from the email of Mara`.' ),
+				'description' => __( 'Why, in one sentence, for the person who approves it.' ),
 			);
 		}
 	}
