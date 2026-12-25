@@ -157,6 +157,9 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # Playwright looks for its browser here, too.
+      XDG_CACHE_HOME: ${{ github.workspace }}/.cache
     steps:
       - *checkout
       - *node
@@ -172,7 +175,6 @@ jobs:
           npm run test:storybook
           ( cd tools/slopfork/components-demo && node ../storybook/cli.js test )
         env:
-          XDG_CACHE_HOME: ${{ github.workspace }}/.cache
           PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --volume /tmp:/tmp --env PHP_CLI_SERVER_WORKERS --env WP_STORYBOOK --entrypoint php wordpressdevelop/php:8.4-fpm
       # Not about Storybook, but it needs the same: the packages of the build, and the dependencies of Gutenberg.
       - if: ${{ ! cancelled() }}
