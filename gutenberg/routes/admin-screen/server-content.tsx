@@ -40,6 +40,19 @@ function useDeferredForms(
 		}
 		let stopForms: ( () => void ) | undefined;
 		let isCancelled = false;
+		let hadInput = false;
+		const initialValues = new Map< Element, string >();
+		const snapshot = () => {
+			initialValues.clear();
+			container
+				.querySelectorAll< HTMLInputElement | HTMLTextAreaElement >(
+					'input[type="hidden"][name], .wp-editor-wrap textarea[name]'
+				)
+				.forEach( ( control ) =>
+					initialValues.set( control, control.value )
+				);
+		};
+		snapshot();
 
 		const attach = ( run: typeof attachForms ) => {
 			if ( isCancelled || stopForms ) {
@@ -50,7 +63,9 @@ function useDeferredForms(
 				container,
 				screen,
 				{ submit, navigate },
-				stateRef.current
+				stateRef.current,
+				undefined,
+				hadInput ? initialValues : undefined
 			);
 		};
 
@@ -71,7 +86,14 @@ function useDeferredForms(
 				attach( loaded as unknown as typeof attachForms )
 			);
 
-		const onInteract = () => {
+		const onPreInteract = () => {
+			if ( ! hadInput ) {
+				snapshot();
+			}
+			void load().catch( () => {} );
+		};
+		const onInputInteract = () => {
+			hadInput = true;
 			void load().catch( () => {} );
 		};
 		const onSubmit = ( event: SubmitEvent ) => {
@@ -111,16 +133,23 @@ function useDeferredForms(
 			}
 		};
 
-		const interactEvents = [ 'pointerdown', 'keydown', 'input', 'change' ];
+		const preEvents = [ 'focusin', 'pointerdown', 'keydown' ];
+		const inputEvents = [ 'input', 'change' ];
 		const removeListeners = () => {
-			interactEvents.forEach( ( name ) =>
-				container.removeEventListener( name, onInteract, true )
+			preEvents.forEach( ( name ) =>
+				container.removeEventListener( name, onPreInteract, true )
+			);
+			inputEvents.forEach( ( name ) =>
+				container.removeEventListener( name, onInputInteract, true )
 			);
 			window.removeEventListener( 'submit', onSubmit );
 			window.removeEventListener( 'click', onClick, true );
 		};
-		interactEvents.forEach( ( name ) =>
-			container.addEventListener( name, onInteract, true )
+		preEvents.forEach( ( name ) =>
+			container.addEventListener( name, onPreInteract, true )
+		);
+		inputEvents.forEach( ( name ) =>
+			container.addEventListener( name, onInputInteract, true )
 		);
 		window.addEventListener( 'submit', onSubmit );
 		window.addEventListener( 'click', onClick, true );

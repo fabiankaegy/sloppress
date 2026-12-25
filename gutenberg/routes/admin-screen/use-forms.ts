@@ -186,6 +186,7 @@ export interface FormsState {
  * @param admin.navigate
  * @param state          Persistent state across screen versions.
  * @param onSentRef      Callback ref invoked after a form submission succeeds.
+ * @param initialValues  Optional pre-interaction snapshot when loaded lazily.
  * @return Cleanup function.
  */
 export function attachForms(
@@ -193,7 +194,8 @@ export function attachForms(
 	screen: Screen,
 	{ submit, navigate }: Pick< AdminScreenState, 'submit' | 'navigate' >,
 	state: FormsState,
-	onSentRef?: RefObject< ( ( form: HTMLFormElement ) => void ) | undefined >
+	onSentRef?: RefObject< ( ( form: HTMLFormElement ) => void ) | undefined >,
+	initialValues?: Map< Element, string >
 ) {
 	const forms = Array.from( container.querySelectorAll( 'form' ) );
 	if ( container instanceof HTMLFormElement ) {
@@ -208,9 +210,14 @@ export function attachForms(
 	updateRows( container );
 
 	const onChange = () => updateRows( container );
-	const stopWatching = watchChanges( container, isSent, ( isChanged ) => {
-		state.changed = isChanged ? screen : undefined;
-	} );
+	const stopWatching = watchChanges(
+		container,
+		isSent,
+		( isChanged ) => {
+			state.changed = isChanged ? screen : undefined;
+		},
+		initialValues
+	);
 	const onBeforeUnload = ( event: Event ) => {
 		if ( state.changed === screen ) {
 			event.preventDefault();
