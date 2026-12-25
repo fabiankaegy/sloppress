@@ -277,23 +277,32 @@ function _wp_render_block_space_support( $block_content, $block ) {
 		return $block_content;
 	}
 
-	$is_needed = false;
+	$is_styled = false;
+	$is_hiding = false;
 	foreach ( WP_Viewport_Sizes::get_containers( wp_get_global_settings( array( 'viewport' ) ) ) as $name => $size ) {
 		$hidden_class = 'wp-block-hidden-' . sanitize_html_class( str_replace( '/', '-', (string) $block['blockName'] ) . "-in-{$name}" );
-		if ( ( $has_styles && ! empty( $style[ "@{$name}" ] ) ) || ( $is_around && str_contains( $block_content, $hidden_class ) ) ) {
-			$is_needed = true;
-			break;
-		}
+		$is_styled    = $is_styled || ( $has_styles && ! empty( $style[ "@{$name}" ] ) );
+		$is_hiding    = $is_hiding || ( $is_around && str_contains( $block_content, $hidden_class ) );
 	}
-	$processor = new WP_HTML_Tag_Processor( $block_content );
-	if ( ! $is_needed || ! $processor->next_tag() ) {
+
+	/*
+	 * What is hidden belongs to the closest block around it that has styles for the size, and
+	 * otherwise to the closest one of its type. Inner blocks render first, so a block takes it
+	 * over from the ones in it.
+	 */
+	$has_closer_one = $is_hiding && str_contains( $block_content, 'wp-around-hidden' );
+	$processor      = new WP_HTML_Tag_Processor( $block_content );
+	if ( ( ! $is_styled && ( ! $is_hiding || $has_closer_one ) ) || ! $processor->next_tag() ) {
 		return $block_content;
 	}
 
-	$processor->add_class( 'wp-in-space' );
+	$processor->add_class( $is_styled ? 'wp-in-space' : 'wp-around-hidden' );
+	while ( $is_styled && $has_closer_one && $processor->next_tag( array( 'class_name' => 'wp-around-hidden' ) ) ) {
+		$processor->remove_class( 'wp-around-hidden' );
+	}
 	if ( ! wp_style_is( 'wp-block-space', 'registered' ) ) {
 		wp_register_style( 'wp-block-space', false );
-		wp_add_inline_style( 'wp-block-space', WP_Viewport_Sizes::get_container_css( '.wp-in-space' ) );
+		wp_add_inline_style( 'wp-block-space', WP_Viewport_Sizes::get_container_css( ':is(.wp-in-space, .wp-around-hidden)' ) );
 	}
 	wp_enqueue_style( 'wp-block-space' );
 	return $processor->get_updated_html();

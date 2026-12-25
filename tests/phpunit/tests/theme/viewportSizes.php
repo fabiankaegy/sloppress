@@ -208,6 +208,7 @@ class Tests_Theme_ViewportSizes extends WP_UnitTestCase {
 		$is_enqueued_before = wp_style_is( 'wp-block-space' );
 		$with_hidden        = $group( array(), $hidden );
 		$styled             = $group( array( 'style' => array( '@narrow' => array( 'color' => array( 'text' => '#fff' ) ) ) ) );
+		$nested             = $group( array( 'style' => array( '@narrow' => array( 'color' => array( 'text' => '#fff' ) ) ) ), get_comment_delimited_block_content( 'core/group', array(), '<div class="wp-block-group">' . $hidden . '</div>' ) );
 		$css                = wp_style_engine_get_stylesheet_from_context( 'block-supports', array( 'prettify' => false ) );
 		$global             = wp_get_global_stylesheet( array( 'styles' ) );
 		$is_enqueued        = wp_style_is( 'wp-block-space' );
@@ -220,8 +221,11 @@ class Tests_Theme_ViewportSizes extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'wp-in-space', $plain );
 		$this->assertFalse( $is_enqueued_before );
 		$this->assertTrue( $is_enqueued );
-		$this->assertMatchesRegularExpression( '/^<div class="wp-block-group[^"]* wp-in-space[^"]*">.*<p class="wp-block-hidden-core-group-in-narrow[^"]*">Hidden/', $with_hidden );
+		$this->assertMatchesRegularExpression( '/^<div class="wp-block-group[^"]* wp-around-hidden[^"]*">.*<p class="wp-block-hidden-core-group-in-narrow[^"]*">Hidden/', $with_hidden );
 		$this->assertStringContainsString( 'wp-in-space', $styled );
+		// The card has the styles, so what is hidden in it follows its space, and not the one of a group in it.
+		$this->assertStringContainsString( 'wp-in-space', $nested );
+		$this->assertStringNotContainsString( 'wp-around-hidden', $nested );
 		$this->assertStringContainsString( '@container wp-space (width <= 480px){.wp-block-hidden-core-group-in-narrow{display:none !important;}}', $css );
 		$this->assertMatchesRegularExpression( '/@container wp-space \(width <= 480px\)\{\.wp-states-\w+\{color:#fff !important;/', $css );
 		$this->assertStringContainsString( '@container wp-space (width <= 480px){:root :where(.wp-block-quote){color: red;}}', $global );

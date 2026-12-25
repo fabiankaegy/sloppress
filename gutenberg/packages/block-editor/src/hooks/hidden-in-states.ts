@@ -45,16 +45,31 @@ function useBlockProps( {
 	const config = getStates( metadata );
 	const owners = useSelect(
 		( select ) => {
-			const { getBlockParentsByBlockName } = select( blockEditorStore );
+			const { getBlockAttributes, getBlockParentsByBlockName } =
+				select( blockEditorStore );
+			// The closest one that has styles for the size, or else the closest one.
+			const getOwner = ( blockName: string ) => {
+				const parents = getBlockParentsByBlockName(
+					clientId,
+					blockName,
+					true
+				);
+				const sizes = Object.keys( config?.[ blockName ] ?? {} ).filter(
+					( name ) => name.startsWith( '@' )
+				);
+				return (
+					parents.find( ( id ) => {
+						const style = getBlockAttributes( id )?.style as
+							Record< string, unknown > | undefined;
+						return sizes.some( ( name ) => style?.[ name ] );
+					} ) ?? parents[ 0 ]
+				);
+			};
 			// Text, so that the result is the same as long as nothing changes.
 			return JSON.stringify(
 				Object.keys( config ?? {} ).map( ( blockName ) => [
 					blockName,
-					getBlockParentsByBlockName(
-						clientId,
-						blockName,
-						true
-					)[ 0 ],
+					getOwner( blockName ),
 				] )
 			);
 		},
