@@ -35,7 +35,7 @@ jobs:
       - uses: ./.github/actions/slopfork-install
         with:
           gutenberg: true
-          save: true
+          save: ${{ github.ref == 'refs/heads/trunk' }}
       - run: composer install --no-interaction --no-progress
         working-directory: gutenberg
       - run: tools/slopfork/lint.sh
@@ -199,6 +199,14 @@ jobs:
         env:
           COPIES: ${{ matrix.copies }}
           RUN: ${{ matrix.run }}
+      # Shows each step of a test that failed, with `npx playwright show-trace`.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: traces-core-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/copies.*/copy-?/artifacts/test-results
+          if-no-files-found: ignore
+          retention-days: 3
       # This job needs all of them.
       - if: github.ref == 'refs/heads/trunk' && startsWith( matrix.name, 'e2e in other' )
         run: |
@@ -272,3 +280,10 @@ jobs:
       - run: npm run test:e2e:gutenberg -- --project=chromium --fully-parallel ${{ matrix.part == 'a few' && '$( tools/slopfork/gutenberg-e2e/pull-request-specs.sh HEAD^1 )' || format( '$( node tools/slopfork/e2e-part.js gutenberg {0} )', matrix.part ) }}
         env:
           PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --env PHP_CLI_SERVER_WORKERS --entrypoint php wordpressdevelop/php:8.4-fpm
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: traces-gutenberg-${{ strategy.job-index }}
+          path: artifacts/gutenberg-e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 3
