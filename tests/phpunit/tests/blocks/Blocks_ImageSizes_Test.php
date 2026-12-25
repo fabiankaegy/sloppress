@@ -71,20 +71,12 @@ class Blocks_ImageSizes_Test extends WP_UnitTestCase {
 				);
 			}
 		);
-		self::clean_caches();
+		wp_clean_theme_json_cache();
 	}
 
 	public function tear_down() {
-		self::clean_caches();
-		parent::tear_down();
-	}
-
-	private static function clean_caches() {
 		wp_clean_theme_json_cache();
-		// These keep the filters of the theme that asked first, which can be the one of another test.
-		foreach ( array( 'global_styles_presets', 'global_styles_block_names' ) as $name ) {
-			( new ReflectionProperty( WP_Duotone::class, $name ) )->setValue( null, null );
-		}
+		parent::tear_down();
 	}
 
 	/**
