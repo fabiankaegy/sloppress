@@ -156,6 +156,32 @@ test.describe( 'Translations of the admin app', () => {
 		await requestUtils.activateTheme( 'twentytwentyone' );
 	} );
 
+	test( 'has one line for the button of the menu', async ( { page } ) => {
+		await page.goto( '/wp-admin/edit.php' );
+		await waitForApp( page );
+		const getTexts = () =>
+			page.evaluate( () =>
+				[ '#menu-users .wp-menu-name', '.collapse-button-label' ].map(
+					( selector ) => {
+						const range = document.createRange();
+						range.selectNodeContents(
+							document.querySelector( selector )
+						);
+						const { left, height } = range.getBoundingClientRect();
+						return { left, height };
+					}
+				)
+			);
+		const [ item, button ] = await getTexts();
+		expect( button.left ).toBeCloseTo( item.left, 0 );
+		expect( button.height ).toBeLessThan( 25 );
+
+		await page
+			.locator( '.collapse-button-label' )
+			.evaluate( ( element ) => ( element.textContent += ' und mehr' ) );
+		expect( ( await getTexts() )[ 1 ].height ).toBe( button.height );
+	} );
+
 	test( 'has them on screens that open without a page load', async ( {
 		page,
 	} ) => {
