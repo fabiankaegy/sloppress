@@ -16,6 +16,9 @@ export interface VersionProblem {
 	message: string;
 }
 
+/** A stylesheet or font that does not load must not keep the versions hidden. */
+const LONGEST_WAIT = 2000;
+
 /** After the last change. Nobody wants a warning about half of a word. */
 const DELAY = 500;
 
@@ -90,6 +93,7 @@ export default function useLayoutProblems(
 	const [ snapshots, setSnapshots ] =
 		useState< Record< string, Snapshot > >();
 	const hasSnapshotsRef = useRef( false );
+	const waitsSinceRef = useRef< number >( undefined );
 	const { setLayoutProblems } = unlock( useDispatch( editorStore ) );
 
 	useEffect( () => {
@@ -118,9 +122,12 @@ export default function useLayoutProblems(
 			}
 			const documents = documentsRef.current;
 			const isFirst = ! hasSnapshotsRef.current;
+			waitsSinceRef.current ??= window.performance.now();
 			// The versions only show after this, so it does not wait for a quiet moment.
 			if (
 				isFirst &&
+				window.performance.now() - waitsSinceRef.current <
+					LONGEST_WAIT &&
 				versionsRef.current.some(
 					( { key } ) => ! isLoaded( documents.get( key ) )
 				)

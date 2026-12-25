@@ -124,6 +124,24 @@ test.describe( 'All versions of a component', () => {
 		}
 	} );
 
+	test( 'shows the versions while a font does not load', async ( { admin, page, requestUtils, muPlugin } ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'slow-font',
+			`<?php add_action( 'enqueue_block_assets', static function () {
+				wp_register_style( 'slow-font', false );
+				wp_enqueue_style( 'slow-font' );
+				wp_add_inline_style( 'slow-font', '@font-face { font-family: Slow; src: url(/slow-e2e.woff2); } h2 { font-family: Slow !important; }' );
+			} );`
+		);
+		// Nothing ever answers.
+		await page.route( '**/slow-e2e.woff2', () => {} );
+		await editPattern( { admin, requestUtils }, CARD );
+		await openView( page );
+		await expect( getVersions( page ) ).toHaveText( [ 'Desktop', 'Mobile', 'Night', 'End' ] );
+	} );
+
 	test( 'changes the text in all versions, and styles only in one', async ( { admin, page, editor, requestUtils, pageUtils } ) => {
 		await editPattern( { admin, requestUtils }, CARD );
 		await editor.openDocumentSettingsSidebar();
