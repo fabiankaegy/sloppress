@@ -25,7 +25,8 @@ function wp_ajax_nopriv_continue_run() {
 	$ticket = isset( $_POST['ticket'] ) && is_string( $_POST['ticket'] ) ? wp_unslash( $_POST['ticket'] ) : '';
 
 	if ( ! wp_is_uuid( $id ) || ! WP_Run_Store::use_ticket( $id, $ticket ) ) {
-		wp_die( '0', 403 );
+		// Not 403: the site has to know that this is not from a firewall.
+		wp_die( '0', 409 );
 	}
 
 	// The one who asked does not wait for the work.
@@ -44,7 +45,7 @@ function wp_ajax_nopriv_continue_run() {
 	}
 
 	if ( WP_Run_Worker::work( $id, WP_Run_Worker::get_limit() ) ) {
-		WP_Run_Worker::expect();
+		WP_Run_Worker::expect( true );
 	}
 	exit;
 }

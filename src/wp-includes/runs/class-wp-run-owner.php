@@ -19,7 +19,7 @@ final class WP_Run_Owner {
 	 * Limits that a request can have, by name.
 	 *
 	 * @since 7.3.0
-	 * @var array<string, array{ get: callable, apply: callable }>
+	 * @var array<string, array{ get: callable, apply: callable, is_same: callable|null }>
 	 */
 	private static array $limits = array();
 
@@ -30,14 +30,16 @@ final class WP_Run_Owner {
 	 *
 	 * @see wp_register_run_limit()
 	 *
-	 * @param string   $name  Name of the limit.
-	 * @param callable $get   Returns the limit of the current request.
-	 * @param callable $apply Does something with the limit.
+	 * @param string        $name    Name of the limit.
+	 * @param callable      $get     Returns the limit of the current request.
+	 * @param callable      $apply   Does something with the limit.
+	 * @param callable|null $is_same Compares two limits.
 	 */
-	public static function register_limit( string $name, callable $get, callable $apply ): void {
+	public static function register_limit( string $name, callable $get, callable $apply, ?callable $is_same = null ): void {
 		self::$limits[ $name ] = array(
-			'get'   => $get,
-			'apply' => $apply,
+			'get'     => $get,
+			'apply'   => $apply,
+			'is_same' => $is_same,
 		);
 	}
 
@@ -62,12 +64,26 @@ final class WP_Run_Owner {
 	const NO_LIMIT = 'none';
 
 	/**
+	 * How a run can start.
+	 *
+	 * @since 7.3.0
+	 */
+	const KINDS = array( 'browser', 'password', 'cron', 'cli', 'other' );
+
+	/**
 	 * Origin of the run that works now.
 	 *
 	 * @since 7.3.0
 	 * @var array<string, mixed>|null
 	 */
 	private static ?array $current = null;
+
+	/**
+	 * The user from before the run that works now.
+	 *
+	 * @since 7.3.0
+	 */
+	private static ?int $user_before = null;
 
 	/**
 	 * Returns how the current user came here, for the run that they start.
@@ -140,9 +156,9 @@ final class WP_Run_Owner {
 	}
 
 	/**
-	 * Whether this request can work on a run without mixing its own limits with those of the run.
+	 * Whether this request may steer a run: work on it, answer, cancel, or read it.
 	 *
-	 * An app that only looks at a run can not do the work that the user started, and not the one of another app.
+	 * An app can not touch the work that the user started, or another app. What it says would be done with their rights.
 	 *
 	 * @since 7.3.0
 	 *
@@ -155,7 +171,47 @@ final class WP_Run_Owner {
 		}
 
 		$mine = array_filter( $mine['limits'], 'is_array' );
-		return ! $mine || wp_json_encode( $mine ) === wp_json_encode( array_filter( (array) ( $run->get_origin()['limits'] ?? array() ), 'is_array' ) );
+		if ( ! $mine ) {
+			return true;
+		}
+
+		$others = array_filter( (array) ( $run->get_origin()['limits'] ?? array() ), 'is_array' );
+		if ( array_diff_key( $mine, $others ) || array_diff_key( $others, $mine ) ) {
+			return false;
+		}
+		foreach ( $mine as $name => $data ) {
+			$is_same = self::$limits[ $name ]['is_same'] ?? null;
+			if ( $is_same ? true !== $is_same( $data, $others[ $name ] ) : wp_json_encode( $data ) !== wp_json_encode( $others[ $name ] ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Returns what is missing in an origin.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $origin The origin.
+	 * @return WP_Error|null The problem.
+	 */
+	private static function get_problem( array $origin ): ?WP_Error {
+		$is_complete = in_array( $origin['kind'] ?? null, self::KINDS, true )
+			&& is_array( $origin['limits'] ?? null )
+			&& ( 'password' !== $origin['kind'] || ( isset( $origin['password'] ) && wp_is_uuid( $origin['password'] ) ) )
+			&& ( 'browser' !== $origin['kind'] || ( is_string( $origin['session']['hash'] ?? null ) && is_int( $origin['session']['expires'] ?? null ) ) );
+		if ( ! $is_complete ) {
+			return new WP_Error( 'run_origin_unknown', __( 'Nobody knows how this was started, so it can not go on.' ) );
+		}
+
+		// Each limit that the site knows has to be there, also with the word that there is none. One that is missing was
+		// not registered yet when the run started, and nobody knows if the request had it.
+		$is_known = ! array_diff_key( self::$limits, $origin['limits'] );
+		foreach ( $origin['limits'] as $name => $data ) {
+			$is_known = $is_known && ( self::NO_LIMIT === $data || ( is_array( $data ) && isset( self::$limits[ $name ] ) ) );
+		}
+		return $is_known ? null : new WP_Error( 'run_limit_missing', __( 'The site can not check anymore if an app with limited rights started this, so it can not go on.' ) );
 	}
 
 	/**
@@ -169,31 +225,53 @@ final class WP_Run_Owner {
 	 *               one does not exist anymore, or because one refuses it.
 	 */
 	public static function run_as( WP_Run $run, callable $callback ) {
-		$origin = $run->get_origin();
-		if ( ! is_string( $origin['kind'] ?? null ) || ! is_array( $origin['limits'] ?? null ) ) {
-			return new WP_Error( 'run_origin_unknown', __( 'Nobody knows how this was started, so it can not go on.' ) );
+		$origin  = $run->get_origin();
+		$problem = self::get_problem( $origin );
+		if ( $problem ) {
+			return $problem;
 		}
 
 		foreach ( $origin['limits'] as $name => $data ) {
-			if ( self::NO_LIMIT === $data ) {
-				continue;
+			if ( self::NO_LIMIT !== $data ) {
+				$apply    = self::$limits[ $name ]['apply'];
+				$callback = static fn() => $apply( $data, $callback, $run );
 			}
-			$apply = self::$limits[ $name ]['apply'] ?? null;
-			if ( ! $apply || ! is_array( $data ) ) {
-				// Without it, the work would have all rights of the user.
-				return new WP_Error( 'run_limit_missing', __( 'An app with limited rights started this, and the site can not check these limits anymore.' ) );
-			}
-			$callback = static fn() => $apply( $data, $callback, $run );
 		}
 
-		$previous      = self::switch_to( $run->user_id );
-		$parent        = self::$current;
+		$parent   = self::$current;
+		$previous = self::switch_to( $run->user_id );
+		if ( null === self::$user_before ) {
+			// `exit` and errors that end PHP skip `finally`, and what plugins do at the end is not for the owner.
+			self::$user_before = $previous;
+			add_action( 'shutdown', array( self::class, 'leave' ), PHP_INT_MIN );
+			if ( doing_action( 'shutdown' ) ) {
+				register_shutdown_function( array( self::class, 'leave' ) );
+			}
+			$is_first = true;
+		}
 		self::$current = $origin;
 		try {
 			return $callback();
 		} finally {
 			self::$current = $parent;
 			self::switch_to( $previous );
+			if ( isset( $is_first ) ) {
+				self::$user_before = null;
+				remove_action( 'shutdown', array( self::class, 'leave' ), PHP_INT_MIN );
+			}
+		}
+	}
+
+	/**
+	 * Goes back to the user from before a run that ended PHP.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function leave(): void {
+		if ( null !== self::$user_before ) {
+			self::switch_to( self::$user_before );
+			self::$user_before = null;
+			self::$current     = null;
 		}
 	}
 

@@ -188,6 +188,23 @@ final class WP_Run implements JsonSerializable {
 	}
 
 	/**
+	 * Leaves out of an event what is not for the reader. The result of a step is for the callback, and can have a key or
+	 * a record that the person may not see.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @param array<string, mixed> $event The event.
+	 * @return array<string, mixed> The event for the reader.
+	 */
+	public static function hide_private( array $event ): array {
+		if ( 'step' === $event['type'] ) {
+			$event['data'] = array_intersect_key( $event['data'], array_flip( array( 'name', 'deaths', 'paused' ) ) ) + array( 'done' => isset( $event['data']['result'] ) );
+		}
+		return $event;
+	}
+
+	/**
 	 * Returns the questions that wait for an answer.
 	 *
 	 * @since 7.3.0
@@ -219,6 +236,9 @@ final class WP_Run implements JsonSerializable {
 	 */
 	public function answer( string $name, $answer ) {
 		$this->refresh();
+		if ( ! WP_Run_Owner::can_work( $this ) ) {
+			return self::get_other_limits_error();
+		}
 		$question = $this->get_questions()[ $name ] ?? null;
 
 		if ( null === $question ) {
@@ -240,7 +260,7 @@ final class WP_Run implements JsonSerializable {
 
 		if ( str_starts_with( $name, 'session:' ) ) {
 			if ( ! $answer ) {
-				return $this->cancel();
+				return $this->end_by_cancel();
 			}
 			if ( ! WP_Run_Owner::is_person() ) {
 				return new WP_Error( 'run_needs_login', __( 'Only somebody who is logged in to the site can answer this.' ), array( 'status' => 403 ) );
@@ -275,6 +295,27 @@ final class WP_Run implements JsonSerializable {
 	 * @return true|WP_Error True, or why it did not work.
 	 */
 	public function cancel() {
+		return WP_Run_Owner::can_work( $this ) ? $this->end_by_cancel() : self::get_other_limits_error();
+	}
+
+	/**
+	 * Returns the error for an app that touches a run that is not its own.
+	 *
+	 * @since 7.3.0
+	 */
+	private static function get_other_limits_error(): WP_Error {
+		return new WP_Error( 'run_other_limits', __( 'An app can only change what it started itself.' ), array( 'status' => 403 ) );
+	}
+
+	/**
+	 * Cancels the run, also for the site itself.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @return true|WP_Error True, or why it did not work.
+	 */
+	public function end_by_cancel() {
 		if ( ! WP_Run_Store::change_state( $this->id, array( 'queued', 'running', 'waiting' ), 'canceled', $this->get_expiry() ) ) {
 			$this->refresh();
 			return new WP_Error( 'run_is_over', __( 'This is over already.' ), array( 'status' => 409 ) );
@@ -349,7 +390,8 @@ final class WP_Run implements JsonSerializable {
 	/**
 	 * Does something once, and returns its result every time after that. Only for the callback of the type.
 	 *
-	 * What someone would not want twice, such as sending an email, belongs into a step of its own.
+	 * What someone would not want twice, such as sending an email, belongs into a step of its own. The result is only for
+	 * the callback. Readers of the run do not get it.
 	 *
 	 * @since 7.3.0
 	 *
@@ -432,7 +474,8 @@ final class WP_Run implements JsonSerializable {
 	}
 
 	/**
-	 * Ends this request. The callback is called again. Only for the callback of the type.
+	 * Ends this request. The callback is called again. When nothing new happened, that takes a few seconds, so it can
+	 * wait for something elsewhere with this. Only for the callback of the type.
 	 *
 	 * @since 7.3.0
 	 *
@@ -441,7 +484,7 @@ final class WP_Run implements JsonSerializable {
 	 * @throws WP_Run_Pause Always.
 	 */
 	public function pause(): void {
-		$this->worker( __METHOD__ )->leave();
+		$this->worker( __METHOD__ )->pause();
 	}
 
 	/**

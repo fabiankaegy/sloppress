@@ -42,9 +42,13 @@
  *
  *     @type string   $label               What people read.
  *     @type callable $callback            Does the work. Gets the WP_Run. It is called from its start again until it
- *                                         returns the result, or a WP_Error.
+ *                                         returns the result, or a WP_Error. This can be in the request of anybody, so
+ *                                         it must not read `$_GET`, `$_POST`, cookies or anything else about it. In a
+ *                                         network, it has to be back on its own site before it calls a method of the
+ *                                         run, because each of them can end it.
  *     @type callable $permission_callback Whether the current user may do this. Gets the input. Checked at the start,
- *                                         and each time before the work goes on.
+ *                                         and each time before the work goes on. The same goes for it: the request is
+ *                                         not the one of the user.
  *     @type callable $cancel_callback     Optional. Stops what goes on elsewhere, when somebody cancels the run. Gets the
  *                                         WP_Run. It can be called after the work has ended there.
  *                                         It has no limits of the app that started the run, because it also has to work
@@ -99,6 +103,8 @@ function wp_unregister_run_type( string $name ): bool {
  *
  *     @type callable $get   Returns the limit of the current request as an array, or `'none'` if it has none. With
  *                           anything else, no run starts. It is stored as JSON, so it should have no secrets.
+ *     @type callable $is_same Optional. Compares two limits, and returns true when both are of the same app with the same
+ *                           rights. Only then an app can see and change a run. By default, they have to be equal.
  *     @type callable $apply Gets the limit, what to do, and the WP_Run. Returns what this returns, or a WP_Error without
  *                           doing it. It is also called to check a run when its user changed, so it must be fast.
  * }
@@ -110,7 +116,7 @@ function wp_register_run_limit( string $name, array $args ): bool {
 		return false;
 	}
 
-	WP_Run_Owner::register_limit( $name, $args['get'], $args['apply'] );
+	WP_Run_Owner::register_limit( $name, $args['get'], $args['apply'], $args['is_same'] ?? null );
 	return true;
 }
 
@@ -200,6 +206,18 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 		return new WP_Error( 'run_invalid_input', __( 'The input can not be stored as JSON.' ), array( 'status' => 400 ) );
 	}
 
+	/**
+	 * Filters how large the input of a run can be, in bytes of JSON.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $size Highest size. Default 2 MB. Files belong into the media library, and only their ID in here.
+	 * @param string $type Name of the run type.
+	 */
+	if ( strlen( $row['input'] ) > (int) apply_filters( 'wp_run_max_input_size', 2 * MB_IN_BYTES, $type ) ) {
+		return new WP_Error( 'run_input_too_large', __( 'The input is too large.' ), array( 'status' => 413 ) );
+	}
+
 	if ( ! WP_Run_Store::install() ) {
 		return new WP_Error( 'run_no_tables', __( 'The site could not create its tables for long work.' ), array( 'status' => 500 ) );
 	}
@@ -214,6 +232,19 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 		if ( $before ) {
 			return new WP_Run( $before );
 		}
+	}
+
+	/**
+	 * Filters how many runs of one person can be open at the same time, also those that wait for an answer.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $limit   Highest number. Default 20.
+	 * @param int $user_id ID of the user.
+	 */
+	$limit = (int) apply_filters( 'wp_max_open_runs_of_user', 20, $user_id );
+	if ( $user_id && WP_Run_Store::count_open_of( $user_id ) >= $limit ) {
+		return new WP_Error( 'run_too_many', __( 'You have too many of these open. Wait until one is done, or cancel one.' ), array( 'status' => 429 ) );
 	}
 
 	if ( ! WP_Run_Store::insert( $row ) ) {
@@ -239,12 +270,18 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
  * @since 7.3.0
  *
  * @param string $id ID of the run.
- * @return WP_Run|null The run. Null if there is none, or if it belongs to somebody else.
+ * @return WP_Run|null The run. Null if there is none, if it belongs to somebody else, or if this request is from an app
+ *                     that did not start it. Also null when nobody is logged in: all visitors would be the same person.
  */
 function wp_get_run( string $id ): ?WP_Run {
-	$row = wp_is_uuid( $id ) ? WP_Run_Store::get( $id ) : null;
+	$user_id = get_current_user_id();
+	$row     = $user_id && wp_is_uuid( $id ) ? WP_Run_Store::get( $id ) : null;
+	if ( ! $row || $user_id !== (int) $row['user_id'] ) {
+		return null;
+	}
 
-	return $row && get_current_user_id() === (int) $row['user_id'] ? new WP_Run( $row ) : null;
+	$run = new WP_Run( $row );
+	return WP_Run_Owner::can_work( $run ) ? $run : null;
 }
 
 /**
@@ -308,6 +345,8 @@ function _wp_continue_runs_after_visit(): void {
 	}
 	WP_Run_Worker::continue_runs();
 }
+// Not in default-filters.php: when WordPress stops early, `shutdown` comes before this file is loaded.
+add_action( 'shutdown', '_wp_continue_runs_after_visit', 1000 );
 
 /**
  * Deletes runs that are over for a while, and those that nobody answered for a month.
@@ -347,13 +386,15 @@ function _wp_delete_old_runs(): void {
  */
 function _wp_delete_runs_of_user( int $user_id ): int {
 	$count = 0;
-	while ( $rows = WP_Run_Store::find( $user_id ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- Until there are none.
+	do {
+		$rows = WP_Run_Store::find( $user_id );
 		foreach ( $rows as $row ) {
-			( new WP_Run( $row ) )->cancel();
+			( new WP_Run( $row ) )->end_by_cancel();
 		}
-		WP_Run_Store::delete( array_column( $rows, 'id' ) );
 		$count += count( $rows );
-	}
+		// When the database refuses it, trying again would never end.
+	} while ( $rows && WP_Run_Store::delete( array_column( $rows, 'id' ) ) );
+
 	return $count;
 }
 
@@ -372,9 +413,80 @@ function _wp_delete_runs_of_user( int $user_id ): int {
 function _wp_check_runs_of_user( $meta_id, $user_id, $meta_key ): void {
 	global $wpdb;
 
-	// Without a run that is not over, nothing is scheduled. That needs no query.
-	if ( in_array( $meta_key, array( 'session_tokens', '_application_passwords', $wpdb->get_blog_prefix() . 'capabilities' ), true ) && wp_next_scheduled( WP_Run_Worker::CRON_HOOK ) ) {
-		WP_Run_Worker::check_runs_of( (int) $user_id );
+	if ( ! in_array( $meta_key, array( 'session_tokens', '_application_passwords', $wpdb->get_blog_prefix() . 'capabilities' ), true ) ) {
+		return;
+	}
+
+	// Without any session, the user has logged out everywhere. That is for all sites of a network.
+	_wp_check_runs_on_sites( (int) $user_id, 'session_tokens' === $meta_key && 'deleted_user_meta' === current_action() );
+}
+
+/**
+ * Lets all runs of a user wait when the password is new. Somebody else could have started them.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string  $password The password.
+ * @param int     $user_id  ID of the user.
+ * @param WP_User $old_user The user from before.
+ */
+function _wp_check_runs_after_new_password( $password, $user_id, $old_user = null ): void {
+	// WordPress also stores the same password again when there is a better way to hash it.
+	if ( ! $old_user || ! wp_check_password( $password, $old_user->user_pass, $user_id ) ) {
+		_wp_check_runs_on_sites( (int) $user_id, true, true );
+	}
+}
+
+/**
+ * Does the same for a password from the profile.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int     $user_id  ID of the user.
+ * @param WP_User $old_user The user from before.
+ */
+function _wp_check_runs_after_profile_update( $user_id, $old_user ): void {
+	$user = get_userdata( $user_id );
+	if ( $user && $user->user_pass !== $old_user->user_pass ) {
+		_wp_check_runs_on_sites( (int) $user_id, true, true );
+	}
+}
+
+/**
+ * Checks the runs of a user.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int  $user_id   ID of the user.
+ * @param bool $all_sites Whether to look at all sites of the user in a network.
+ * @param bool $is_new    Optional. Whether the password is new. Default false.
+ */
+function _wp_check_runs_on_sites( int $user_id, bool $all_sites, bool $is_new = false ): void {
+	if ( ! did_action( 'init' ) || doing_action( 'init' ) ) {
+		// Somebody can log in before plugins have registered their types and limits.
+		add_action( 'wp_loaded', static fn() => _wp_check_runs_on_sites( $user_id, $all_sites, $is_new ) );
+		return;
+	}
+
+	$check = static function () use ( $user_id, $is_new ): void {
+		// Without a run that is not over, nothing is scheduled. That needs no query.
+		if ( wp_next_scheduled( WP_Run_Worker::CRON_HOOK ) ) {
+			WP_Run_Worker::check_runs_of( $user_id, $is_new );
+		}
+	};
+
+	$check();
+	if ( $all_sites && is_multisite() ) {
+		foreach ( get_blogs_of_user( $user_id ) as $site ) {
+			if ( get_current_blog_id() !== (int) $site->userblog_id ) {
+				switch_to_blog( $site->userblog_id );
+				$check();
+				restore_current_blog();
+			}
+		}
 	}
 }
 
@@ -434,7 +546,7 @@ function _wp_export_runs( string $email, int $page = 1 ): array {
 		$last = 0;
 		while ( $events = $run->get_events( $last ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- Until there are none.
 			foreach ( $events as $event ) {
-				$log .= $event['type'] . ': ' . wp_json_encode( $event['data'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n";
+				$log .= $event['type'] . ': ' . wp_json_encode( WP_Run::hide_private( $event )['data'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n";
 				$last = $event['seq'];
 			}
 		}
