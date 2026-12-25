@@ -1,30 +1,43 @@
-import { useLocation } from '@wordpress/routes-admin-app';
-import { FileScreen } from '../admin-media/file-screen';
-import { MediaLibrary } from '../admin-media/media-library';
-import { UploadScreen } from '../admin-media/upload-screen';
-import AdminPostList from '../admin-post-list/app';
-import type {
-	PostListData,
-	Screen as PostListScreen,
-} from '../admin-post-list/types';
+import {
+	createElement,
+	useEffect,
+	useSyncExternalStore,
+} from '@wordpress/element';
+import {
+	getRegisteredBundle,
+	loadBundle,
+	subscribeBundles,
+	useLocation,
+} from '@wordpress/routes-admin-app';
 import { ContentScreen } from './content-screen';
-import { AuthorizeScreen } from './core-pages/authorize-screen';
-import { OptionsScreen } from './core-pages/options-screen';
-import { DashboardScreen } from './dashboard/dashboard-screen';
-import { PluginsScreen } from './directory/plugins-screen';
-import { ThemeDirectoryScreen } from './directory/themes-screen';
 import { ErrorScreen, type AdminError } from './error-screen';
-import { ListScreen } from './list-screen';
-import { pages } from './pages';
-import { ThemesScreen } from './themes-screen';
-import { ToolScreen } from './tools/tool-screen';
 import type { Screen } from './types';
 
+function LazyBundle( {
+	bundle,
+	props,
+}: {
+	bundle: string;
+	props: Record< string, any >;
+} ) {
+	const ScreenComponent = useSyncExternalStore( subscribeBundles, () =>
+		getRegisteredBundle( bundle )
+	);
+	useEffect( () => {
+		if ( ! ScreenComponent ) {
+			void loadBundle( bundle );
+		}
+	}, [ bundle, ScreenComponent ] );
+	if ( ! ScreenComponent ) {
+		return null;
+	}
+	return createElement( ScreenComponent, props );
+}
+
 /**
- * The admin app. All screens are in one app, so that one can replace another.
- *
- * The posts list has its own data. The other screens are made from what their classic
- * file prints.
+ * The admin app shell. ContentScreen and ErrorScreen live in the shell;
+ * heavier screens (Posts, ListScreen, Dashboard, Media, Tools, Directory, Themes)
+ * live in split bundles loaded on demand or in idle time.
  */
 export function AdminApp() {
 	const { screen: data, page, posts, error } = useLocation().data;
@@ -32,114 +45,46 @@ export function AdminApp() {
 		return <ErrorScreen screen={ data } error={ error as AdminError } />;
 	}
 	if ( posts ) {
-		const list = data as PostListScreen;
+		const list = data as any;
 		return (
-			<AdminPostList
-				key={ list.postType }
-				screen={ list }
-				posts={ posts as PostListData }
+			<LazyBundle
+				key={ `posts-${ list.postType }` }
+				bundle="posts"
+				props={ { screen: list, posts } }
 			/>
 		);
-	}
-	if ( page ) {
-		const Page = pages[ page ];
-		return <Page key={ page } screen={ data } />;
 	}
 	const screen = data as Screen;
-	const { file } = screen;
-	if ( screen.dashboard ) {
+	if (
+		page ||
+		screen.dashboard ||
+		screen.request ||
+		screen.options ||
+		screen.directory ||
+		screen.themes ||
+		screen.tool ||
+		screen.media
+	) {
 		return (
-			<DashboardScreen
-				key={ screen.dashboard.page }
-				screen={ { ...screen, dashboard: screen.dashboard } }
+			<LazyBundle
+				key={ `more-${ screen.file }-${ page ?? '' }` }
+				bundle="more"
+				props={ { screen, page } }
 			/>
 		);
 	}
-	if ( screen.request ) {
+	if ( screen.list ) {
 		return (
-			<AuthorizeScreen
-				key={ file }
-				screen={ screen }
-				request={ screen.request }
+			<LazyBundle
+				key={ `${ screen.file } ${ screen.list.args.taxonomy } ${ screen.list.args.id }` }
+				bundle="list"
+				props={ { screen, list: screen.list } }
 			/>
 		);
 	}
-	if ( screen.options ) {
-		return (
-			<OptionsScreen
-				key={ `${ file } ${ screen.args.id }` }
-				screen={ screen }
-				options={ screen.options }
-			/>
-		);
-	}
-	if ( screen.directory?.itemType === 'theme' ) {
-		return (
-			<ThemeDirectoryScreen
-				key={ file }
-				screen={ screen }
-				directory={ screen.directory }
-			/>
-		);
-	}
-	if ( screen.directory ) {
-		return (
-			<PluginsScreen
-				key={ file }
-				screen={ screen }
-				directory={ screen.directory }
-			/>
-		);
-	}
-	if ( screen.themes ) {
-		return (
-			<ThemesScreen
-				key={ file }
-				screen={ screen }
-				themes={ screen.themes }
-			/>
-		);
-	}
-	if ( screen.tool ) {
-		return (
-			<ToolScreen
-				key={ `${ file } ${ screen.tool.type }` }
-				screen={ screen }
-				tool={ screen.tool }
-			/>
-		);
-	}
-	if ( screen.media ) {
-		const { media } = screen;
-		if ( media.kind === 'library' ) {
-			return (
-				<MediaLibrary key={ file } screen={ screen } media={ media } />
-			);
-		}
-		if ( media.kind === 'upload' ) {
-			return (
-				<UploadScreen key={ file } screen={ screen } media={ media } />
-			);
-		}
-		if ( media.kind === 'file' ) {
-			return (
-				<FileScreen
-					key={ media.file.id }
-					screen={ screen }
-					media={ media }
-				/>
-			);
-		}
-	}
-	return screen.list ? (
-		<ListScreen
-			key={ `${ file } ${ screen.list.args.taxonomy } ${ screen.list.args.id }` }
-			screen={ screen }
-			list={ screen.list }
-		/>
-	) : (
+	return (
 		<ContentScreen
-			key={ `${ file } ${ screen.args.id }` }
+			key={ `${ screen.file } ${ screen.args.id }` }
 			screen={ screen }
 		/>
 	);

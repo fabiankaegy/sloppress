@@ -1,0 +1,191 @@
+/**
+ * Internal dependencies
+ */
+import { test, expect } from '../fixtures';
+import { markPage } from '../utils/admin-app';
+
+const getApp = ( page ) => page.locator( '#wp-admin-app' );
+
+const heading = ( page, name ) =>
+	getApp( page ).getByRole( 'heading', { level: 1, name, exact: true } );
+
+const getAppScriptIds = ( page ) =>
+	page.evaluate( () => {
+		const app = document.getElementById( 'wp-admin-app' );
+		return Array.from( document.querySelectorAll( 'script[id][src]' ) )
+			.filter( ( script ) => {
+				if ( ! app ) {
+					return false;
+				}
+				const pos = script.compareDocumentPosition( app );
+				return (
+					app.contains( script ) ||
+					Boolean( pos & Node.DOCUMENT_POSITION_FOLLOWING )
+				);
+			} )
+			.map( ( script ) => script.id );
+	} );
+
+test.describe( 'Split bundles in the admin app', () => {
+	test( 'loads only the split scripts needed for each screen', async ( {
+		admin,
+		page,
+	} ) => {
+		// Prevent idle preloading so this checks only what the screen prints.
+		await page.addInitScript( () => {
+			Object.defineProperty( navigator, 'connection', {
+				configurable: true,
+				value: { saveData: true },
+			} );
+		} );
+
+		await admin.visitAdminPage( 'options-general.php' );
+		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		const settingsScripts = await getAppScriptIds( page );
+		expect( settingsScripts ).toContain( 'wp-admin-app-js' );
+		for ( const unexpected of [
+			'wp-components-js',
+			'wp-theme-js',
+			'wp-admin-app-dataviews-js',
+			'wp-admin-app-posts-js',
+			'wp-admin-app-list-js',
+			'wp-admin-app-quick-edit-js',
+			'wp-admin-app-plugin-details-js',
+			'wp-admin-app-more-js',
+		] ) {
+			expect( settingsScripts ).not.toContain( unexpected );
+		}
+
+		await admin.visitAdminPage( 'edit.php' );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		const postsScripts = await getAppScriptIds( page );
+		expect( postsScripts ).toContain( 'wp-admin-app-js' );
+		expect( postsScripts ).toContain( 'wp-admin-app-dataviews-js' );
+		expect( postsScripts ).toContain( 'wp-admin-app-posts-js' );
+		for ( const unexpected of [
+			'wp-theme-js',
+			'wp-admin-app-list-js',
+			'wp-admin-app-quick-edit-js',
+			'wp-admin-app-plugin-details-js',
+			'wp-admin-app-more-js',
+		] ) {
+			expect( postsScripts ).not.toContain( unexpected );
+		}
+
+		await admin.visitAdminPage( 'users.php' );
+		await expect( heading( page, 'Users' ) ).toBeVisible();
+		const usersScripts = await getAppScriptIds( page );
+		expect( usersScripts ).toContain( 'wp-admin-app-js' );
+		expect( usersScripts ).toContain( 'wp-admin-app-dataviews-js' );
+		expect( usersScripts ).toContain( 'wp-admin-app-list-js' );
+		for ( const unexpected of [
+			'wp-theme-js',
+			'wp-admin-app-posts-js',
+			'wp-admin-app-quick-edit-js',
+			'wp-admin-app-plugin-details-js',
+			'wp-admin-app-more-js',
+		] ) {
+			expect( usersScripts ).not.toContain( unexpected );
+		}
+	} );
+
+	test( 'loads quick edit only after its first click', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'edit.php' );
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await expect(
+			page.locator( 'script#wp-admin-app-quick-edit-js' )
+		).toHaveCount( 0 );
+
+		await getApp( page )
+			.getByRole( 'button', { name: 'Actions', exact: true } )
+			.first()
+			.click();
+		await page
+			.getByRole( 'menuitem', { name: 'Quick Edit', exact: true } )
+			.click();
+
+		await expect(
+			page.locator( 'script#wp-admin-app-quick-edit-js' )
+		).toHaveCount( 1 );
+		const dialog = page.getByRole( 'dialog', { name: 'Quick edit' } );
+		await expect( dialog ).toBeVisible();
+		await dialog.getByRole( 'button', { name: 'Close' } ).click();
+		await expect( dialog ).toHaveCount( 0 );
+	} );
+
+	test( 'loads plugin details only after its first click', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'options-general.php' );
+		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect(
+			page.locator( 'script#wp-admin-app-plugin-details-js' )
+		).toHaveCount( 0 );
+
+		// Add a standard plugin-information link inside the screen and click it.
+		await page.evaluate( () => {
+			const link = document.createElement( 'a' );
+			link.id = 'test-plugin-details-link';
+			link.href =
+				'/wp-admin/plugin-install.php?tab=plugin-information&plugin=akismet';
+			link.textContent = 'View plugin details';
+			document.getElementById( 'wp-admin-app-root' )?.append( link );
+		} );
+
+		await page.locator( '#test-plugin-details-link' ).click();
+		await expect(
+			page.locator( 'script#wp-admin-app-plugin-details-js' )
+		).toHaveCount( 1 );
+	} );
+
+	test( 'opens a list on the first click from General Settings when saving data', async ( {
+		admin,
+		page,
+	} ) => {
+		await page.addInitScript( () => {
+			Object.defineProperty( navigator, 'connection', {
+				configurable: true,
+				value: { saveData: true },
+			} );
+		} );
+
+		await admin.visitAdminPage( 'options-general.php' );
+		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		await expect(
+			page.locator( 'script#wp-admin-app-posts-js' )
+		).toHaveCount( 0 );
+
+		await page.locator( '#adminmenu a[href="edit.php"]' ).first().click();
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await expect( getApp( page ).locator( 'tbody tr' ).first() ).toBeVisible();
+		await expectSamePage();
+	} );
+
+	test( 'preloads list bundles when idle and opens a list without a page load', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'options-general.php' );
+		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		// Idle preloading loads and runs both list bundles after the page settles.
+		await expect(
+			page.locator( 'script#wp-admin-app-posts-js' )
+		).toHaveCount( 1, { timeout: 10000 } );
+		await expect(
+			page.locator( 'script#wp-admin-app-list-js' )
+		).toHaveCount( 1, { timeout: 10000 } );
+
+		await page.locator( '#adminmenu a[href="users.php"]' ).first().click();
+		await expect( heading( page, 'Users' ) ).toBeVisible();
+		await expect( getApp( page ).locator( 'tbody tr' ).first() ).toBeVisible();
+		await expectSamePage();
+	} );
+} );

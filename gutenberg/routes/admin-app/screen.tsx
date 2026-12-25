@@ -1,19 +1,21 @@
-import {
-	Button as WCButton,
-	DropdownMenu,
-	MenuGroup,
-	MenuItem,
-	SlotFillProvider,
-	SnackbarList,
-} from '@wordpress/components';
-import { Page } from '@wordpress/admin-ui';
 import { useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
-import { ThemeProvider } from '@wordpress/theme';
 import { Link } from '@wordpress/ui';
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import type {
+	ComponentProps,
+	CSSProperties,
+	ReactElement,
+	ReactNode,
+} from 'react';
 import { ADMIN_THEME_COLORS } from '../../packages/admin-ui/src/admin-theme-colors';
+import { AdminPage, type AdminNavigationConfig } from './admin-page';
+import {
+	AppButton,
+	AppDropdownMenu,
+	AppSnackbarList,
+	type DropdownMenuItem,
+} from './frame-controls';
 import type { PanelWidth } from './panel';
 import { PanelModal, type Panel } from './panel-modal';
 import { placePrinted } from './screen-data';
@@ -123,30 +125,6 @@ function ScreenMenu( {
 	actions: HeaderAction[];
 	onOpen: ( panel: Panel ) => void;
 } ) {
-	const renderButton = (
-		[ id, panel ]: [ string, string ],
-		onClose: () => void
-	) => {
-		const label = document.getElementById( id )?.textContent;
-		if (
-			! label ||
-			( id === 'show-settings-link' && ! data.hasScreenSettings )
-		) {
-			return null;
-		}
-		return (
-			<MenuItem
-				key={ id }
-				onClick={ () => {
-					onOpen( { id: panel, label } );
-					onClose();
-				} }
-			>
-				{ label }
-			</MenuItem>
-		);
-	};
-
 	if (
 		! actions.length &&
 		! data.classicUrl &&
@@ -155,40 +133,46 @@ function ScreenMenu( {
 	) {
 		return null;
 	}
+
+	const items: DropdownMenuItem[] = actions.map(
+		( { id, label, disabled, onClick } ) => ( {
+			key: id,
+			label,
+			disabled,
+			onClick,
+		} )
+	);
+
+	for ( const [ id, panel ] of Object.entries( PANELS ) ) {
+		const label = document.getElementById( id )?.textContent;
+		if (
+			! label ||
+			( id === 'show-settings-link' && ! data.hasScreenSettings )
+		) {
+			continue;
+		}
+		items.push( {
+			key: id,
+			label,
+			onClick: () => onOpen( { id: panel, label } ),
+		} );
+	}
+
+	if ( data.classicUrl ) {
+		items.push( {
+			key: 'classic',
+			label: data.classicLabel,
+			info: data.classicInfo ?? undefined,
+			href: data.classicUrl,
+		} );
+	}
+
 	return (
-		<DropdownMenu
+		<AppDropdownMenu
 			icon={ moreVertical }
 			label={ __( 'Options' ) }
-			toggleProps={ { size: 'compact' } }
-		>
-			{ ( { onClose } ) => (
-				<MenuGroup>
-					{ actions.map( ( { id, label, disabled, onClick } ) => (
-						<MenuItem
-							key={ id }
-							disabled={ disabled }
-							onClick={ () => {
-								onClick();
-								onClose();
-							} }
-						>
-							{ label }
-						</MenuItem>
-					) ) }
-					{ Object.entries( PANELS ).map( ( panel ) =>
-						renderButton( panel, onClose )
-					) }
-					{ data.classicUrl && (
-						<MenuItem
-							href={ data.classicUrl }
-							info={ data.classicInfo ?? undefined }
-						>
-							{ data.classicLabel }
-						</MenuItem>
-					) }
-				</MenuGroup>
-			) }
-		</DropdownMenu>
+			items={ items }
+		/>
 	);
 }
 
@@ -246,10 +230,9 @@ export function AdminScreen( {
 	children,
 }: {
 	admin: AdminScreenState;
-	navigation?: Omit<
-		NonNullable< ComponentProps< typeof Page >[ 'navigation' ] >,
-		'items'
-	> & { items: HeaderLink[] };
+	navigation?: Omit< AdminNavigationConfig, 'items' > & {
+		items: HeaderLink[];
+	};
 	actions?: HeaderAction[];
 	menu?: ReactNode;
 	count?: string;
@@ -262,6 +245,9 @@ export function AdminScreen( {
 	const Surface = ( form ? 'form' : 'div' ) as 'form';
 	const { primary } = ( ADMIN_THEME_COLORS.get( data.colorScheme ) ??
 		ADMIN_THEME_COLORS.get( 'modern' ) )!;
+	const themeStyle = {
+		'--wp-admin-theme-color': primary,
+	} as CSSProperties;
 	const links = navigation?.items
 		.filter(
 			( link, index ) =>
@@ -287,186 +273,170 @@ export function AdminScreen( {
 		} ) );
 
 	return (
-		<SlotFillProvider>
-			<ThemeProvider isRoot color={ { primary } }>
-				<div className="admin-app">
-					<Surface
-						{ ...form }
-						className={ `admin-app__surface ${
-							form?.className ?? ''
-						}`.trim() }
-					>
-						{ ( isNavigating || isChanging ) && (
-							<div className="admin-app__progress" />
-						) }
-						<Page
-							className={ `admin-app__page admin-app__panel is-main is-${ width } is-open` }
-							title={ data.title }
-							badges={
-								count && (
-									<span
-										className="admin-app__count"
-										aria-live="polite"
+		<div className="admin-app" style={ themeStyle }>
+			<Surface
+				{ ...form }
+				className={ `admin-app__surface ${
+					form?.className ?? ''
+				}`.trim() }
+			>
+				{ ( isNavigating || isChanging ) && (
+					<div className="admin-app__progress" />
+				) }
+				<AdminPage
+					className={ `admin-app__page admin-app__panel is-main is-${ width } is-open` }
+					title={ data.title }
+					badges={
+						count && (
+							<span
+								className="admin-app__count"
+								aria-live="polite"
+							>
+								{ count }
+							</span>
+						)
+					}
+					subTitle={
+						data.description && (
+							<>
+								{ data.description.text }{ ' ' }
+								{ data.description.link && (
+									<Link
+										href={ data.description.link.url }
+										openInNewTab={
+											! data.description.link.isScreen
+										}
 									>
-										{ count }
-									</span>
+										{ data.description.link.text }
+									</Link>
+								) }
+							</>
+						)
+					}
+					navigation={
+						links && links.length > 1
+							? { ...navigation, items: links }
+							: undefined
+					}
+					actions={
+						<>
+							{ actions
+								.filter(
+									( { isPrimary, opensPanel } ) =>
+										isPrimary || opensPanel
 								)
-							}
-							subTitle={
-								data.description && (
-									<>
-										{ data.description.text }{ ' ' }
-										{ data.description.link && (
-											<Link
-												href={
-													data.description.link.url
-												}
-												openInNewTab={
-													! data.description.link
-														.isScreen
-												}
-											>
-												{ data.description.link.text }
-											</Link>
-										) }
-									</>
-								)
-							}
-							navigation={
-								links && links.length > 1
-									? { ...navigation, items: links }
-									: undefined
-							}
-							actions={
-								<>
-									{ actions
-										.filter(
-											( { isPrimary, opensPanel } ) =>
-												isPrimary || opensPanel
-										)
-										.map( ( action ) => {
-											const { isPressed, opensPanel } =
-												action;
-											const isToggle =
-												isPressed !== undefined;
-											const isMain =
-												opensPanel ||
-												action.variant === 'primary';
-											return (
-												<WCButton
-													key={ action.id }
-													className={
-														opensPanel
-															? 'admin-app__only-narrow'
-															: undefined
-													}
-													variant={
-														isMain
-															? 'primary'
-															: 'secondary'
-													}
-													icon={
-														action.icon ??
-														( isMain
-															? plus
-															: undefined )
-													}
-													{ ...( isToggle && {
-														variant: undefined,
-														label: action.label,
-														isPressed,
-													} ) }
-													size="compact"
-													disabled={ action.disabled }
-													accessibleWhenDisabled
-													onClick={ action.onClick }
-												>
-													{ isToggle
-														? undefined
-														: action.label }
-												</WCButton>
-											);
-										} ) }
-									{ data.links?.map( ( { label, url } ) => (
-										<WCButton
-											key={ label }
-											variant="secondary"
-											size="compact"
-											href={ url ?? undefined }
-											onClick={
-												url
-													? undefined
-													: () =>
-															clickTitleAction(
-																label
-															)
+								.map( ( action ) => {
+									const { isPressed, opensPanel } = action;
+									const isToggle = isPressed !== undefined;
+									const isMain =
+										opensPanel ||
+										action.variant === 'primary';
+									return (
+										<AppButton
+											key={ action.id }
+											className={
+												opensPanel
+													? 'admin-app__only-narrow'
+													: undefined
 											}
-										>
-											{ label }
-										</WCButton>
-									) ) }
-									{ data.primaryAction && (
-										<WCButton
-											variant="primary"
-											icon={ plus }
+											variant={
+												isMain ? 'primary' : 'secondary'
+											}
+											icon={
+												action.icon ??
+												( isMain ? plus : undefined )
+											}
+											{ ...( isToggle && {
+												variant: undefined,
+												label: action.label,
+												isPressed,
+											} ) }
 											size="compact"
-											href={ data.primaryAction.url }
+											disabled={ action.disabled }
+											accessibleWhenDisabled
+											onClick={ action.onClick }
 										>
-											{ data.primaryAction.label }
-										</WCButton>
-									) }
-									{ menu }
-									<ScreenMenu
-										data={ data }
-										actions={ actions.filter(
-											( { isPrimary, opensPanel } ) =>
-												! isPrimary && ! opensPanel
-										) }
-										onOpen={ setPanel }
-									/>
-								</>
-							}
-						>
-							{ /* The notices of PHP move in here, and scripts of plugins change them. */ }
-							<div
-								ref={ placeNotices }
-								// eslint-disable-next-line no-restricted-syntax -- A page has one.
-								id="wp-admin-app-notices"
-								className="admin-app__notices"
-							/>
-							{ children }
-							{ /* What scripts of plugins put at the end of the classic screen. */ }
-							<div
-								// eslint-disable-next-line no-restricted-syntax -- A page has one, and PHP looks for it.
-								id="wp-admin-app-end"
-								className="admin-app__end"
-							/>
-						</Page>
-						{ panels }
-						<SnackbarList
-							className="admin-app__snackbars"
-							notices={ messages }
-							onRemove={ removeMessage }
-						/>
-						{ panel && (
-							<PanelModal
-								panel={ panel }
-								onClose={ () => setPanel( null ) }
-								onSubmit={ ( options ) => {
-									const body = new FormData( options );
-									setPanel( null );
-									void submit( ( send ) =>
-										send( window.location.href, {
-											method: 'POST',
-											body,
-										} )
+											{ isToggle
+												? undefined
+												: action.label }
+										</AppButton>
 									);
-								} }
+								} ) }
+							{ data.links?.map( ( { label, url } ) => (
+								<AppButton
+									key={ label }
+									variant="secondary"
+									size="compact"
+									href={ url ?? undefined }
+									onClick={
+										url
+											? undefined
+											: () => clickTitleAction( label )
+									}
+								>
+									{ label }
+								</AppButton>
+							) ) }
+							{ data.primaryAction && (
+								<AppButton
+									variant="primary"
+									icon={ plus }
+									size="compact"
+									href={ data.primaryAction.url }
+								>
+									{ data.primaryAction.label }
+								</AppButton>
+							) }
+							{ menu }
+							<ScreenMenu
+								data={ data }
+								actions={ actions.filter(
+									( { isPrimary, opensPanel } ) =>
+										! isPrimary && ! opensPanel
+								) }
+								onOpen={ setPanel }
 							/>
-						) }
-					</Surface>
-				</div>
-			</ThemeProvider>
-		</SlotFillProvider>
+						</>
+					}
+				>
+					{ /* The notices of PHP move in here, and scripts of plugins change them. */ }
+					<div
+						ref={ placeNotices }
+						// eslint-disable-next-line no-restricted-syntax -- A page has one.
+						id="wp-admin-app-notices"
+						className="admin-app__notices"
+					/>
+					{ children }
+					{ /* What scripts of plugins put at the end of the classic screen. */ }
+					<div
+						// eslint-disable-next-line no-restricted-syntax -- A page has one, and PHP looks for it.
+						id="wp-admin-app-end"
+						className="admin-app__end"
+					/>
+				</AdminPage>
+				{ panels }
+				<AppSnackbarList
+					className="admin-app__snackbars"
+					notices={ messages }
+					onRemove={ removeMessage }
+				/>
+				{ panel && (
+					<PanelModal
+						panel={ panel }
+						onClose={ () => setPanel( null ) }
+						onSubmit={ ( options ) => {
+							const body = new FormData( options );
+							setPanel( null );
+							void submit( ( send ) =>
+								send( window.location.href, {
+									method: 'POST',
+									body,
+								} )
+							);
+						} }
+					/>
+				) }
+			</Surface>
+		</div>
 	);
 }

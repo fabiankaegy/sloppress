@@ -1,5 +1,7 @@
-import { Modal } from '@wordpress/components';
 import { useLayoutEffect, useRef } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
+import { closeSmall } from '@wordpress/icons';
+import { AppButton } from './frame-controls';
 
 /**
  * Opens a topic of the help. WordPress only listens to the topics of the first screen.
@@ -33,8 +35,9 @@ export interface Panel {
 }
 
 /**
- * Shows the screen options or the help. The dialog borrows the elements that WordPress
- * and plugins fill, because their scripts have listeners on them.
+ * Shows the screen options or the help in a native `<dialog>` without loading `wp-components`.
+ * The dialog borrows the elements that WordPress and plugins fill, because their scripts have
+ * listeners on them.
  *
  * @param props
  * @param props.panel    The panel.
@@ -50,8 +53,14 @@ export function PanelModal( {
 	onClose: () => void;
 	onSubmit: ( form: HTMLFormElement ) => void;
 } ) {
+	const dialogRef = useRef< HTMLDialogElement >( null );
 	const ref = useRef< HTMLDivElement >( null );
+
 	useLayoutEffect( () => {
+		const dialog = dialogRef.current;
+		if ( dialog && ! dialog.open ) {
+			dialog.showModal?.();
+		}
 		const element = document.getElementById( id );
 		const parent = element?.parentElement;
 		if ( ! element || ! parent ) {
@@ -75,22 +84,49 @@ export function PanelModal( {
 			trigger( 'screen:options:close' );
 		};
 	}, [ id ] );
+
+	const sizeClass = id === 'contextual-help-wrap' ? 'is-large' : 'is-medium';
+
 	return (
-		<Modal
-			title={ label }
-			size={ id === 'contextual-help-wrap' ? 'large' : 'medium' }
-			onRequestClose={ onClose }
+		/* eslint-disable jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- Native dialog backdrop click; Escape is handled by onCancel. */
+		<dialog
+			ref={ dialogRef }
+			aria-label={ label }
+			className={ `components-modal__frame admin-app__panel-modal ${ sizeClass }` }
+			onCancel={ ( event ) => {
+				event.preventDefault();
+				onClose();
+			} }
+			onClick={ ( event ) => {
+				if ( event.target === dialogRef.current ) {
+					onClose();
+				}
+			} }
 		>
-			<div
-				ref={ ref }
-				className="admin-app__dialog"
-				onSubmit={ ( event ) => {
-					if ( ! event.defaultPrevented ) {
-						event.preventDefault();
-						onSubmit( event.target as HTMLFormElement );
-					}
-				} }
-			/>
-		</Modal>
+			<div className="components-modal__content">
+				<div className="components-modal__header">
+					<h1 className="components-modal__header-heading">
+						{ label }
+					</h1>
+					<AppButton
+						icon={ closeSmall }
+						label={ __( 'Close' ) }
+						size="compact"
+						onClick={ onClose }
+					/>
+				</div>
+				<div
+					ref={ ref }
+					className="admin-app__dialog"
+					onSubmit={ ( event ) => {
+						if ( ! event.defaultPrevented ) {
+							event.preventDefault();
+							onSubmit( event.target as HTMLFormElement );
+						}
+					} }
+				/>
+			</div>
+		</dialog>
+		/* eslint-enable jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */
 	);
 }

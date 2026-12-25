@@ -1,10 +1,10 @@
-import { Button as WCButton } from '@wordpress/components';
-import { Page } from '@wordpress/admin-ui';
 import { useLayoutEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { chevronLeft, closeSmall } from '@wordpress/icons';
 import { Text } from '@wordpress/ui';
 import type { ReactNode } from 'react';
+import { AdminPage } from './admin-page';
+import { AppButton } from './frame-controls';
 
 /**
  * How wide a panel is next to another one: the rest of the room, a list with a preview, a
@@ -108,13 +108,12 @@ export function AdminPanel( {
 				.filter( Boolean )
 				.join( ' ' ) }
 		>
-			<Page
+			<AdminPage
 				className="admin-app__page"
 				ariaLabel={ title }
-				showSidebarToggle={ false }
 				breadcrumbs={
 					<>
-						<WCButton
+						<AppButton
 							className="admin-app__panel-back"
 							icon={ chevronLeft }
 							label={ __( 'Back' ) }
@@ -135,7 +134,7 @@ export function AdminPanel( {
 					<>
 						{ actions }
 						{ canClose && (
-							<WCButton
+							<AppButton
 								className="admin-app__panel-close"
 								icon={ closeSmall }
 								label={ __( 'Close' ) }
@@ -156,7 +155,7 @@ export function AdminPanel( {
 				{ footer && (
 					<div className="admin-app__panel-footer">{ footer }</div>
 				) }
-			</Page>
+			</AdminPage>
 		</div>
 	);
 }

@@ -1,8 +1,8 @@
-import { Button as WCButton } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
 	AdminScreen,
+	AppButton,
 	useAdminScreen,
 	type ScreenData,
 } from '@wordpress/routes-admin-app';
@@ -52,31 +52,25 @@ export function ErrorScreen( {
 						wrap="wrap"
 					>
 						{ actions.map( ( { label, url } ) => (
-							<WCButton
+							<AppButton
 								key={ url }
-								__next40pxDefaultSize
 								variant="primary"
 								href={ url }
 							>
 								{ label }
-							</WCButton>
+							</AppButton>
 						) ) }
-						<WCButton
-							__next40pxDefaultSize
+						<AppButton
 							variant="secondary"
 							disabled={ ! canGoBack }
 							accessibleWhenDisabled
 							onClick={ () => window.history.back() }
 						>
 							{ __( 'Go back' ) }
-						</WCButton>
-						<WCButton
-							__next40pxDefaultSize
-							variant="secondary"
-							href={ homeUrl }
-						>
+						</AppButton>
+						<AppButton variant="secondary" href={ homeUrl }>
 							{ __( 'Go to Dashboard' ) }
-						</WCButton>
+						</AppButton>
 					</Stack>
 				</div>
 			</div>

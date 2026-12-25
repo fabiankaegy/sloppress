@@ -14,6 +14,26 @@ export {
 	type SendInit,
 } from './navigation';
 export { waitForScripts } from './page';
+export {
+	AdminPage,
+	type AdminNavigationConfig,
+	type AdminNavigationItem,
+	type AdminPageProps,
+} from './admin-page';
+export {
+	AppButton,
+	AppDropdownMenu,
+	AppSnackbarList,
+	getRegisteredBundle,
+	loadBundle,
+	preloadBundleForPath,
+	registerBundle,
+	scheduleIdleBundles,
+	subscribeBundles,
+	type AppButtonProps,
+	type BundleScriptEntry,
+	type DropdownMenuItem,
+} from './frame-controls';
 export { AdminPanel, type PanelWidth } from './panel';
 export * from './screen';
 export * from './use-admin-screen';
