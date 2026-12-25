@@ -373,4 +373,26 @@ class Tests_Abilities_API_WpRegisterCoreMediaFilesAbilities extends WP_UnitTestC
 		$this->log_in( 'contributor' );
 		$this->assertWPError( $this->upload( array( 'url' => 'https://example.com/canola.jpg' ) ) );
 	}
+
+	/**
+	 * With `ALLOW_UNFILTERED_UPLOADS`, administrators can upload everything.
+	 */
+	public function test_never_stores_a_program() {
+		$this->log_in( 'administrator' );
+		add_filter( 'map_meta_cap', static fn( $caps, $cap ) => 'unfiltered_upload' === $cap ? array( 'exist' ) : $caps, 10, 2 );
+		$this->assertTrue( current_user_can( 'unfiltered_upload' ) );
+		foreach ( array( 'a.php', 'a.phtml', 'a.phar', 'a.svg', 'a.xml', 'a.exe', 'a.html', '.htaccess', 'a.php.', 'a.PHP' ) as $file_name ) {
+			$result = $this->upload(
+				array(
+					'data'      => base64_encode( '<?php echo 1;' ),
+					'file_name' => $file_name,
+				)
+			);
+			if ( is_wp_error( $result ) ) {
+				$this->assertSame( 'upload_error', $result->get_error_code(), $file_name );
+			} else {
+				$this->assertStringEndsWith( '.txt', $result['url'], $file_name );
+			}
+		}
+	}
 }

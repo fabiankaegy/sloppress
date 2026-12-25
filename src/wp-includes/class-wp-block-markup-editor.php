@@ -92,6 +92,14 @@ final class WP_Block_Markup_Editor {
 	private $errors;
 
 	/**
+	 * The HTML of blocks before and after they were repaired, and whether they were broken, by where the change is.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, array{0: string, 1: string, 2: bool}>
+	 */
+	private $repaired = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 7.3.0
@@ -520,6 +528,7 @@ final class WP_Block_Markup_Editor {
 		}
 
 		$this->accepted = array( $this->content );
+		$this->repaired = array();
 		foreach ( array_values( $edits ) as $index => $edit ) {
 			$path = "edits[{$index}]";
 			switch ( $edit['action'] ?? null ) {
@@ -545,6 +554,109 @@ final class WP_Block_Markup_Editor {
 		}
 
 		$content = WP_Block_Markup_Tree::serialize( $this->tree );
+		$this->check( $content );
+		foreach ( $this->repaired as $path => list( $before, $after, $is_broken ) ) {
+			$lost = $this->find_lost_content( $before, $after, $is_broken );
+			if ( $lost ) {
+				/* translators: %s: Texts and addresses. */
+				$this->errors->add( 'content_would_be_lost', "{$path}: " . sprintf( __( 'This does not fit into the block, and would be gone: %s. In the same call, put it somewhere else, for example with `insert` of a paragraph `after` this block. If it can go, send `can_lose_content` with this update.' ), '“' . implode( '”, “', $lost ) . '”' ) );
+			}
+		}
+		return $this->errors->has_errors() ? $this->errors : $content;
+	}
+
+	/**
+	 * Finds blocks that are next to each other.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $refs References, in the order of the blocks.
+	 * @return array[]|WP_Error Blocks in the format of `WP_Block_Markup_Tree`, or an error.
+	 */
+	public function get_siblings( array $refs ) {
+		$this->errors = new WP_Error();
+		$paths        = array();
+		foreach ( array_values( $refs ) as $index => $ref ) {
+			$paths[] = $this->find( $ref, "refs[{$index}]" );
+		}
+		if ( $this->errors->has_errors() ) {
+			return $this->errors;
+		}
+		foreach ( $paths as $index => $path ) {
+			$expected                             = $paths[0];
+			$expected[ count( $expected ) - 1 ] += $index;
+			if ( $path !== $expected ) {
+				$this->errors->add( 'invalid_edit', "refs[{$index}]: " . __( 'These blocks must be next to each other, in this order.' ) );
+				return $this->errors;
+			}
+		}
+		return array_map( fn( array $path ): array => $this->get_block( $path ), $paths );
+	}
+
+	/**
+	 * Finds blocks of some types next to each other, anywhere in the content.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $names Names of the block types, in their order.
+	 * @return array[] A list of references for each place. No block is in two of them.
+	 */
+	public function find_runs( array $names ): array {
+		$runs = array();
+		$walk = static function ( array $blocks ) use ( &$walk, &$runs, $names ): void {
+			for ( $index = 0; $index < count( $blocks ); ++$index ) {
+				$run = array_slice( $blocks, $index, count( $names ) );
+				if ( array_column( $run, 'name' ) === $names ) {
+					$runs[] = array_column( $run, 'ref' );
+					$index += count( $names ) - 1;
+				} else {
+					$walk( $blocks[ $index ]['innerBlocks'] );
+				}
+			}
+		};
+		$walk( $this->tree['innerBlocks'] );
+		return $runs;
+	}
+
+	/**
+	 * Puts something else in the place of blocks that are next to each other.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $refs   References, in the order of the blocks.
+	 * @param string   $markup Block markup.
+	 * @return WP_Error|null Error, or null if it worked.
+	 */
+	public function replace_siblings( array $refs, string $markup ): ?WP_Error {
+		$blocks = $this->get_siblings( $refs );
+		if ( is_wp_error( $blocks ) ) {
+			return $blocks;
+		}
+		$path  = $this->find( $refs[0], 'refs[0]' );
+		$index = array_pop( $path );
+		if ( in_array( $this->get_template_lock( $path ), array( 'all', 'insert', 'contentOnly' ), true ) ) {
+			$this->add_lock_error( 'refs' );
+			return $this->errors;
+		}
+		$parent_block = &$this->get_block( $path );
+		$parent_block = WP_Block_Markup_Tree::insert( $parent_block, $index, WP_Block_Markup_Tree::parse( $markup )['innerBlocks'] );
+		foreach ( $refs as $ref ) {
+			$parent_block = WP_Block_Markup_Tree::remove( $parent_block, $index + 1 );
+		}
+		return null;
+	}
+
+	/**
+	 * Returns the content after changes that were not made with `edit()`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return string|WP_Error Block markup, or an error if there are problems that were not there before.
+	 */
+	public function get_content() {
+		$this->errors   = new WP_Error();
+		$this->accepted = array( $this->content );
+		$content        = WP_Block_Markup_Tree::serialize( $this->tree );
 		$this->check( $content );
 		return $this->errors->has_errors() ? $this->errors : $content;
 	}
@@ -668,6 +780,75 @@ final class WP_Block_Markup_Editor {
 	}
 
 	/**
+	 * Finds what visitors saw in a block before it was repaired, and what is not in the content anymore.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $before        The HTML of the block before, without its inner blocks.
+	 * @param string $after         The HTML of the block now.
+	 * @param bool   $has_addresses Whether addresses of links and media count too.
+	 * @return string[] Texts and addresses.
+	 */
+	private function find_lost_content( string $before, string $after, bool $has_addresses ): array {
+		if ( $before === $after ) {
+			return array();
+		}
+		$texts = array_map(
+			static function ( string $content ): string {
+				$parts = array();
+				$walk  = static function ( array $block ) use ( &$walk, &$parts ): void {
+					array_push( $parts, ...self::get_visible_parts( $block['originalContent'] ?? '' ) );
+					// Some blocks have their texts only in attributes.
+					$attributes = (array) ( $block['parsed']['attrs'] ?? array() );
+					array_walk_recursive(
+						$attributes,
+						static function ( $value ) use ( &$parts ): void {
+							if ( is_string( $value ) ) {
+								array_push( $parts, ...self::get_visible_parts( $value ) );
+							}
+						}
+					);
+					array_map( $walk, $block['innerBlocks'] );
+				};
+				$walk( WP_Block_Markup_Tree::parse( $content ) );
+				return implode( ' ', $parts );
+			},
+			array( $this->content, WP_Block_Markup_Tree::serialize( $this->tree ) )
+		);
+		$block = array( implode( ' ', self::get_visible_parts( $before ) ), implode( ' ', self::get_visible_parts( $after ) ) );
+
+		// The same text can be there twice, and another tag can be around it now. So this counts.
+		$is_less = static fn( string $part, array $old_and_new ): bool => substr_count( $old_and_new[1], $part ) < substr_count( $old_and_new[0], $part );
+		return array_values( array_filter( self::get_visible_parts( $before, $has_addresses ), static fn( string $part ): bool => $is_less( $part, $block ) && $is_less( $part, $texts ) ) );
+	}
+
+	/**
+	 * Returns the texts in HTML, and the addresses of its links and media.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $html          HTML.
+	 * @param bool   $has_addresses Optional. Whether to return addresses too. Default true.
+	 * @return string[] Texts and addresses.
+	 */
+	private static function get_visible_parts( string $html, bool $has_addresses = true ): array {
+		$parts     = array();
+		$processor = new WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_token() ) {
+			if ( '#text' === $processor->get_token_name() ) {
+				$text    = trim( preg_replace( '/\s+/u', ' ', $processor->get_modifiable_text() ) ?? '' );
+				$parts[] = preg_match( '/[^\p{P}\s]/u', $text ) ? $text : '';
+			} elseif ( $has_addresses && '#tag' === $processor->get_token_type() ) {
+				foreach ( array( 'href', 'src' ) as $name ) {
+					$value   = $processor->get_attribute( $name );
+					$parts[] = is_string( $value ) ? trim( $value ) : '';
+				}
+			}
+		}
+		return array_values( array_unique( array_filter( $parts, 'strlen' ) ) );
+	}
+
+	/**
 	 * Changes the attributes of a block, and writes its markup again.
 	 *
 	 * @since 7.3.0
@@ -696,7 +877,14 @@ final class WP_Block_Markup_Editor {
 			$this->add_lock_error( $path );
 			return;
 		}
-		$block = $this->write_block( $block, $changes, $path );
+		$before = $block;
+		$block  = $this->write_block( $block, $changes, $path );
+		if ( ! $changes && empty( $edit['can_lose_content'] ) ) {
+			// The update of an old block can change where a link goes, like in the editor. A broken one only loses it.
+			$is_broken = null !== $before['name'] && 'invalid_markup' === ( $this->read_attributes( $before )['problem']['code'] ?? '' );
+
+			$this->repaired[ $path ] = array( (string) ( $before['originalContent'] ?? '' ), (string) ( $block['originalContent'] ?? '' ), $is_broken );
+		}
 	}
 
 	/**
@@ -819,6 +1007,22 @@ final class WP_Block_Markup_Editor {
 			}
 		}
 		return $changes;
+	}
+
+	/**
+	 * Changes attributes of the first block.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Block_Markup::change_attributes()
+	 *
+	 * @param array $changes Attributes to change.
+	 * @return string|WP_Error Block markup, or an error.
+	 */
+	public function change_first_block( array $changes ) {
+		$this->errors = new WP_Error();
+		$block        = $this->write_block( $this->tree['innerBlocks'][0], $changes, 'blocks[0]' );
+		return $this->errors->has_errors() ? $this->errors : WP_Block_Markup_Tree::serialize( $block );
 	}
 
 	/**

@@ -200,6 +200,9 @@ class Tests_OAuth_RunWithAccessToken extends WP_UnitTestCase {
 
 		add_filter( 'wp_verify_access_token_connection', static fn() => $claims );
 		$this->assertSame( 1, wp_run_with_access_token( $claims, static fn() => 1 ) );
+
+		update_option( 'connected_apps_enabled', 0 );
+		$this->assertEnded( $claims );
 	}
 
 	public function test_exception_ends_the_limits() {

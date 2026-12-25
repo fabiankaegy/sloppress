@@ -475,4 +475,14 @@ class Tests_OAuth_Clients extends WP_UnitTestCase {
 		remove_user_from_blog( $user->ID, get_current_blog_id() );
 		$this->assertSame( 'access_denied', wp_validate_oauth_consent( $this->get_params(), $user )->get_error_code() );
 	}
+
+	public function test_document_that_is_too_large_is_wrong_and_not_only_away() {
+		$this->skip_without_dns();
+		$error = static fn( $code ) => static fn() => new WP_Error( $code, 'x' );
+		add_filter( 'pre_http_request', $error( 'response_too_large' ) );
+		$this->assertSame( 'invalid_client', WP_OAuth_Clients::get( 'https://example.com/client.json' )->get_error_code() );
+		remove_all_filters( 'pre_http_request' );
+		add_filter( 'pre_http_request', $error( 'http_request_failed' ) );
+		$this->assertSame( 'temporarily_unavailable', WP_OAuth_Clients::get( 'https://example.com/client.json' )->get_error_code() );
+	}
 }

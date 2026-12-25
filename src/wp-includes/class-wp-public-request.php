@@ -103,7 +103,7 @@ final class WP_Public_Request {
 	 */
 	private static function get_addresses_of_url( $url ) {
 		$parts = preg_match( '/[^\x21-\x7E]/', $url ) ? false : wp_parse_url( $url );
-		if ( ! is_array( $parts ) || ! isset( $parts['scheme'], $parts['host'] ) || ! in_array( strtolower( $parts['scheme'] ), array( 'http', 'https' ), true ) || ! wp_http_validate_url( $url ) ) {
+		if ( ! is_array( $parts ) || ! isset( $parts['scheme'], $parts['host'] ) || ! in_array( strtolower( $parts['scheme'] ), array( 'http', 'https' ), true ) || 0 === ( $parts['port'] ?? null ) || ! wp_http_validate_url( $url ) ) {
 			return array();
 		}
 		$host = strtolower( $parts['host'] );
@@ -152,15 +152,24 @@ final class WP_Public_Request {
 				);
 			}
 		};
+		// A plugin can choose another way for all requests, where the IP addresses do not count.
+		$use_curl = static function ( &$url, &$headers, &$data, &$type, &$options ) {
+			$options['transport'] = WpOrg\Requests\Transport\Curl::class;
+		};
 		add_action( 'http_api_curl', $pin, PHP_INT_MAX );
-		$response = wp_safe_remote_get(
-			$url,
-			array(
-				'timeout'     => $args['seconds'],
-				'redirection' => 0,
-			) + array_diff_key( $args, array( 'seconds' => true ) )
-		);
-		remove_action( 'http_api_curl', $pin, PHP_INT_MAX );
+		add_action( 'requests-requests.before_request', $use_curl, PHP_INT_MAX, 5 );
+		try {
+			$response = wp_safe_remote_get(
+				$url,
+				array(
+					'timeout'     => $args['seconds'],
+					'redirection' => 0,
+				) + array_diff_key( $args, array( 'seconds' => true ) )
+			);
+		} finally {
+			remove_action( 'http_api_curl', $pin, PHP_INT_MAX );
+			remove_action( 'requests-requests.before_request', $use_curl, PHP_INT_MAX );
+		}
 		return $is_too_large ? new WP_Error( 'response_too_large', __( 'The answer of the other server is too large.' ) ) : $response;
 	}
 
@@ -189,7 +198,37 @@ final class WP_Public_Request {
 			}
 			$ipv6[] = '[' . $record['ipv6'] . ']';
 		}
-		return array_merge( $ipv4, $ipv6 );
+		$addresses = array_merge( $ipv4, $ipv6 );
+		return $addresses && self::has_own_address( $addresses ) ? array() : $addresses;
+	}
+
+	/**
+	 * Checks if one of these IP addresses belongs to the site or its host, although it is public.
+	 *
+	 * A name of somebody else can lead to the server of the site, which can show more to itself than to others. Behind a
+	 * load balancer, WordPress does not know all of its addresses.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $addresses The IP addresses.
+	 * @return bool Whether there is one.
+	 */
+	private static function has_own_address( array $addresses ) {
+		$host    = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+		$ipv4    = gethostbynamel( $host );
+		$records = function_exists( 'dns_get_record' ) ? @dns_get_record( $host, DNS_AAAA ) : array();
+		$own     = array_merge(
+			// Azure answers its virtual machines at the first one.
+			array( '168.63.129.16', $_SERVER['SERVER_ADDR'] ?? '' ),
+			$ipv4 ? $ipv4 : array(),
+			array_column( $records ? $records : array(), 'ipv6' )
+		);
+		// The same IPv6 address can be written in several ways.
+		$get_bytes = static function ( $address ) {
+			$address = trim( $address, '[]' );
+			return filter_var( $address, FILTER_VALIDATE_IP ) ? inet_pton( $address ) : '';
+		};
+		return (bool) array_intersect( array_map( $get_bytes, $addresses ), array_filter( array_map( $get_bytes, $own ) ) );
 	}
 
 	/**

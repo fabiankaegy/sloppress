@@ -364,9 +364,10 @@ final class WP_Abilities_Media_Files {
 				$extension = strtok( (string) array_search( $mime ? $mime : mime_content_type( $path ), get_allowed_mime_types(), true ), '|' );
 				$name      = ( '' === $name ? 'file' : $name ) . ( $extension ? ".{$extension}" : '' );
 			}
-			if ( in_array( strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ), self::REFUSED_TYPES, true ) ) {
-				// Some sites let administrators upload everything.
-				return new WP_Error( 'upload_error', __( 'This file can run scripts on the site, so an app can not add it. Somebody can do that in the media library.' ) );
+			// Some sites let administrators upload everything, also programs. That is not for an app.
+			$type = wp_check_filetype_and_ext( $path, $name );
+			if ( ! $type['ext'] || ! $type['type'] ) {
+				return new WP_Error( 'upload_error', __( 'An app can not add files of this type. Somebody can do that in the media library.' ) );
 			}
 			return media_handle_sideload(
 				array(
@@ -433,7 +434,7 @@ final class WP_Abilities_Media_Files {
 	 * @return int|WP_Error Size of the file, or an error.
 	 */
 	private static function decode( string $data, string $path ) {
-		$content = base64_decode( preg_replace( '/^data:[^,]*;base64,/', '', $data ), true );
+		$content = base64_decode( preg_replace( '/^data:[^,]{0,200};base64,/', '', $data ), true );
 		if ( false === $content ) {
 			return new WP_Error( 'invalid_input', __( 'The `data` must be in Base64.' ) );
 		}

@@ -323,7 +323,13 @@ class WP_OAuth_Clients {
 				'headers'             => array( 'Accept' => 'application/json' ),
 			)
 		);
-		return is_wp_error( $response ) ? new WP_Error( 'temporarily_unavailable', __( 'The details of the app could not be loaded. Try again later.' ) ) : $response;
+		if ( ! is_wp_error( $response ) ) {
+			return $response;
+		}
+		// It does not get smaller when somebody tries again.
+		return 'response_too_large' === $response->get_error_code()
+			? new WP_Error( 'invalid_client', __( 'The app has not published its details in the right way.' ) )
+			: new WP_Error( 'temporarily_unavailable', __( 'The details of the app could not be loaded. Try again later.' ) );
 	}
 
 	/**

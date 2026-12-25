@@ -75,6 +75,7 @@ class Tests_HTTP_WpPublicRequest extends WP_UnitTestCase {
 			'http://[::1]/',
 			'http://169.254.169.254/',
 			'http://example.com:22/',
+			'http://example.com:0/',
 			// cURL has another name for these hosts, and would look them up again.
 			'http://example.com./',
 			'http://münchen.de/',
@@ -139,5 +140,79 @@ class Tests_HTTP_WpPublicRequest extends WP_UnitTestCase {
 	public function test_host_in_the_own_network_gets_no_request() {
 		// This name always leads to the computer itself.
 		$this->assertSame( array(), self::call( 'get_public_addresses', 'localhost' ) );
+	}
+
+	public function test_other_name_of_the_server_gets_no_request() {
+		$this->skip_without_dns();
+		$this->assertNotSame( array(), self::call( 'get_public_addresses', 'example.com' ) );
+
+		$before                 = $_SERVER['SERVER_ADDR'] ?? null;
+		$_SERVER['SERVER_ADDR'] = gethostbyname( 'example.com' );
+		$addresses              = self::call( 'get_public_addresses', 'example.com' );
+		if ( null === $before ) {
+			unset( $_SERVER['SERVER_ADDR'] );
+		} else {
+			$_SERVER['SERVER_ADDR'] = $before;
+		}
+		$this->assertSame( array(), $addresses, 'The address of the server.' );
+
+		update_option( 'home', 'https://example.com' );
+		$this->assertSame( array(), self::call( 'get_public_addresses', 'example.com' ), 'The address of the site.' );
+	}
+
+	public function test_address_for_the_virtual_machines_of_a_cloud_gets_no_request() {
+		$this->assertSame( array(), self::call( 'get_public_addresses', '168.63.129.16' ) );
+	}
+
+	/**
+	 * A plugin can choose another transport for all requests, which would look up the host again.
+	 */
+	public function test_only_uses_curl() {
+		remove_all_filters( 'pre_http_request' );
+		$other     = new class() implements WpOrg\Requests\Transport {
+			public static $count = 0;
+
+			public function request( $url, $headers = array(), $data = array(), $options = array() ) {
+				++self::$count;
+				return "HTTP/1.1 200 OK\r\n\r\n";
+			}
+
+			public function request_multiple( $requests, $options ) {
+				return array();
+			}
+
+			public static function test( $capabilities = array() ) {
+				return true;
+			}
+		};
+		$transport = new ReflectionProperty( WpOrg\Requests\Requests::class, 'transport' );
+		$before    = $transport->getValue();
+		$transport->setValue(
+			null,
+			array(
+				serialize( array( 'ssl' => false ) ) => $other::class,
+				serialize( array( 'ssl' => true ) )  => $other::class,
+			)
+		);
+		// Nobody has this address.
+		$args = array( 'seconds' => 0.2 );
+		self::call( 'send', 'http://example.com/', array( '192.0.2.1' ), $args );
+		$this->assertSame( 0, $other::$count );
+
+		wp_remote_get( 'http://example.com/' );
+		$transport->setValue( null, $before );
+		$this->assertSame( 1, $other::$count, 'Other requests still use it.' );
+	}
+
+	public function test_leaves_no_filter_when_a_plugin_throws() {
+		remove_all_filters( 'pre_http_request' );
+		add_filter( 'pre_http_request', static fn() => throw new RuntimeException( 'No' ) );
+		try {
+			self::call( 'send', 'http://example.com/', array( '192.0.2.1' ), array( 'seconds' => 1 ) );
+			$this->fail( 'It should throw.' );
+		} catch ( RuntimeException $error ) {
+			$this->assertFalse( has_action( 'http_api_curl' ) );
+			$this->assertFalse( has_action( 'requests-requests.before_request' ) );
+		}
 	}
 }

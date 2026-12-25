@@ -345,7 +345,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-update',
 			array(
 				'label'               => __( 'Update the Blocks of a Content Item' ),
-				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. Everything else stays exactly as it is. What belongs on every page or every post goes into a template or template part. The look of the whole site, such as the color of all headings, is not for this ability but for `core/styles-update`. A `ref` is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. Returns what is different, so there is no need to check it again. To use a pattern, insert the block `core/pattern` with its name as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit.' ),
+				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. Everything else stays exactly as it is. What belongs on every page or every post goes into a template or template part. The look of the whole site, such as the color of all headings, is not for this ability but for `core/styles-update`. A `ref` is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. Returns what is different, so there is no need to check it again. To use a pattern, insert the block `core/pattern` with its name as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`. If a text does not fit into it, the error names it.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -373,6 +373,10 @@ final class WP_Abilities_Content_Blocks {
 									'attributes' => array(
 										'type'        => 'object',
 										'description' => __( 'Only the ones to change. Each one replaces the whole old value, also `style`. Null resets an attribute.' ),
+									),
+									'can_lose_content' => array(
+										'type'        => 'boolean',
+										'description' => __( 'For a repair: what the error named can go.' ),
 									),
 									'find'       => array(
 										'type'        => 'string',
@@ -601,7 +605,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param array<string, mixed> $input Input of the ability.
 	 * @return WP_Post|null Post, or null if there is none of this type.
 	 */
-	private static function get_post( array $input ): ?WP_Post {
+	public static function get_post( array $input ): ?WP_Post {
 		$where = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
 		if ( in_array( $where['type'] ?? null, WP_Abilities_Design_Content::TYPES, true ) ) {
 			return WP_Abilities_Design_Content::find( $where['type'], $where['id'] ?? 0 );
@@ -644,7 +648,7 @@ final class WP_Abilities_Content_Blocks {
 	 *
 	 * @return string[] Names.
 	 */
-	private static function get_post_types(): array {
+	public static function get_post_types(): array {
 		$types = array_filter( get_post_types( array( 'show_in_abilities' => true ) ), static fn( $type ) => 'attachment' !== $type && post_type_supports( $type, 'editor' ) );
 		// Only the abilities for blocks know that these can be a file.
 		return array_values( array_unique( array_merge( $types, array_filter( WP_Abilities_Design_Content::TYPES, 'post_type_exists' ) ) ) );
@@ -1158,7 +1162,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param WP_Post $post Post.
 	 * @return string|null Name of the user, or null if it is not open.
 	 */
-	private static function get_editor( WP_Post $post ): ?string {
+	public static function get_editor( WP_Post $post ): ?string {
 		list( $time, $user_id ) = array_map( 'intval', explode( ':', (string) get_post_meta( $post->ID, '_edit_lock', true ) ) ) + array( 0, 0 );
 		/** This filter is documented in wp-admin/includes/ajax-actions.php */
 		if ( $time <= time() - apply_filters( 'wp_check_post_lock_window', 150 ) ) {
