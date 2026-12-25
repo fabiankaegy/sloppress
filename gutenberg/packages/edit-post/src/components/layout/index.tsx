@@ -671,7 +671,11 @@ function Layout( {
 								<FullscreenMode
 									isActive={ isFullscreenActive }
 								/>
-								<BrowserURL />
+								<BrowserURL
+									isRevisionRestored={
+										!! settings.isRevisionRestored
+									}
+								/>
 								<UnsavedChangesWarning />
 								{ /* What is a file has neither locks nor autosaves. */ }
 								{ ! isTemplatePostType( currentPostType ) &&

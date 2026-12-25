@@ -5,6 +5,7 @@ import './media-upload';
 import './pattern-options';
 import './pattern-overrides';
 import './post-title-actions';
+import './template-fields';
 import './navigation-link-view-button';
 import './template-part-navigation-edit-button';
 import './push-changes-to-global-styles';

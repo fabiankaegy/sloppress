@@ -930,3 +930,99 @@ Each entry has the intent, the files, and the tests that prove it works.
 **When syncing:** If DataForm gets a control for a list or an object, or a rule for the visibility of a field that is data, use it and delete the one here.
 
 **Tests:** `dataviews/src/record-form/test/`, `core-fields/src/controls/test/`, `editor/src/dataviews/fields-loader/test/` and `tests/phpunit/tests/entity-fields/Entity_Fields_WpEntityFieldsRegistry_Test.php`.
+
+### Edit fields where the template shows them
+
+A field of a post can be shown and edited without a custom block. A core block in the template is connected to the field, and that is enough.
+
+- With the template visible, a connected block can be edited in place by anyone who may edit that field. Only the field: every other attribute belongs to the template and stays locked. Typing changes the post, never the template.
+- The server decides who may edit a field. In the `edit` context, a post has the link `https://api.w.org/action-edit-meta` with the `keys` that the user can edit.
+- Saving a post does not fail because of a field that the user cannot edit and did not change. The editor always sends all of them.
+- A block with `metadata.blockVisibility.whenEmpty` set to `false` is not rendered while all fields connected inside it are empty. In the editor it is dimmed if someone can fill in a field, and hidden if not.
+- Query, Terms Query, Comments, Navigation, and Post Content show other content, so their fields do not count for the blocks around them. The list is in PHP and JavaScript (`FIELD_SCOPES`), and both must match.
+
+**PHP:** `class-wp-block.php` counts the fields while it renders. `block-supports/block-visibility.php` hides the block. `class-wp-rest-meta-fields.php` and `class-wp-rest-posts-controller.php` have the permissions.
+
+**JavaScript:** Most of it is in new files: `block-editor/src/utils/bound-fields.ts`, `block-editor/src/hooks/empty-fields-visibility.ts`, `editor/src/hooks/template-fields.tsx`, and `editor/src/components/provider/use-post-content-block-ids.ts`. Small changes are in `editor/src/bindings/`, in the `block-visibility`, `block-inspector`, and `block-variation-transforms` components, and in the Button block, which hides the new tab setting when it is locked.
+
+**When syncing:** A new control that writes to the block with `updateBlockAttributes` instead of `setAttributes` gets around the lock. Hide it when the parent of the block is `disabled`.
+
+**Tests:** `tests/phpunit/tests/block-supports/emptyFieldsVisibility.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php`, `tests/e2e/specs/template-fields.test.js`, `block-editor/src/utils/test/bound-fields.jsdom.test.ts`, `block-editor/src/components/block-visibility/test/utils.ts`, and `editor/src/bindings/test/post-meta.jsdom.test.ts`.
+
+### Show images, groups and related posts from fields
+
+**Intent:** Every field that a form can edit also shows on the site, without a custom block. Before, a block could only show a text: a group was the word "Array" to visitors, and an image was its ID.
+
+- The source `core/post-meta` has a second argument, `property`. It selects a part: `city` of a group, `url`, `alt`, `caption` and `name` of an image or a file, `name` and `link` of a related post, term or user, and `label` of an option. Parts can be nested, as in `venue.photo.url`.
+- It works in blocks and in sentences (see "Bits"), because both use the `fields` of the source. The menu that connects a block lists the parts, such as "Venue: City".
+- Connecting the address of an Image block also connects its ID and its alternative text, unless they are connected to something else. The image can then be replaced in place, and the ID is what is stored. With the ID, it has all sizes for the browser.
+- Someone who edits a part changes only that part of a group. What belongs to another post, such as its name, is read-only.
+- A list of texts reads like a sentence. Lists of groups and galleries have no parts yet.
+- What cannot be shown is empty, and never "Array".
+- A related post or term only shows to people who may see it, so nobody learns about a draft.
+
+**PHP:** `src/wp-includes/post-meta-parts.php` declares the parts and gets their values. Small changes are in `block-bindings/post-meta.php`, in `WP_Block::process_block_bindings()`, which joins lists, and in the `index.php` of the Image block, which adds the class with the ID.
+
+**JavaScript:** `editor/src/bindings/meta-parts.ts` does the same as the PHP, with changes that are not saved. `post-meta.ts` next to it and `bits/select-value.ts` use it. `alongside` in `block-editor/src/components/block-bindings/` connects several attributes at once, and `canUserReplaceImage()` in the Image block looks at the ID.
+
+**When syncing:** If upstream gives this source an argument for objects or images, use theirs, and keep reading `property` for content that has it. A new control for a field needs its parts in `_wp_get_meta_parts()` and `_wp_get_meta_detail()`, and in `getDetail()` in `meta-parts.ts`.
+
+**Tests:** `tests/phpunit/tests/block-bindings/postMetaParts.php`, `editor/src/bindings/test/meta-parts.jsdom.test.ts` and `tests/e2e/specs/field-parts.test.js`. Upstream's `block-bindings/post-meta.spec.js` expects that the menu has no lists and objects, which is different here.
+
+### Switch between the fields and the page
+
+**Intent:** A post with content and fields can be edited in a form, with the live page next to it, or in the page itself. Both are views of the block editor, so unsaved changes, undo, saving, meta boxes, plugin sidebars and the post lock are the same in both.
+
+- Every post type with `editor` support and labelled meta gets the view "Fields". It has the cards of the view configuration and the card "Details", as in the form of a post without content. All other entries stay in the settings sidebar.
+- The visual editor still opens first. A post type opens in the fields with `'supports' => array( 'editor' => array( 'default-view' => 'fields' ) )`. After that, the choice of the user counts, for each post type.
+- "Fields" is a view of the menu that has Write and Design, registered with `registerEditingView()`. So the commands and the shortcut have it too. It is not stored as the mode of the editor, because that preference is shared by all post types. `getEditorMode()` returns it.
+- The canvas stays mounted and is scaled down, so switching is instant and keeps its state.
+- The canvas shows the template while the fields are open, because the template is what shows them. It stays when the canvas opens. Whoever hid the template does not get it.
+- Required and invalid fields stop a save from any mode, and lead to the field. A draft can be saved while required fields are empty.
+- What locks the canvas, such as `isPreviewMode`, makes the fields read-only.
+- A block shows a field that stores a number, as it does on the server. `&` in a field is stored as it is, and not as `&amp;`, which the form would show.
+
+**PHP:** `wp_get_fields_view_form()` and `wp_add_fields_view_editor_setting()` in `src/wp-includes/post-form.php`.
+
+**JavaScript:** `editor/src/components/fields-view/` and `editor/src/store/utils/fields-view.ts`. `editor/src/components/post-record-form/` is the form of a post with the data of the editor. Small changes are in `getEditorMode()`, `switchEditorMode()`, the `editor-interface`, `header`, `template-content-panel` and `sidebar/dataform-post-summary.tsx` components, `bindings/post-meta.ts`, and `block-editor/src/components/block-edit/edit.tsx`.
+
+**When syncing:** New code that compares the editor mode with `visual` or `text` has to work for `fields` too. The canvas is there, but nobody can click in it.
+
+**Tests:** `tests/phpunit/tests/postForm.php`, `tests/e2e/specs/fields-view.test.js`, `editor/src/store/test/actions.jsdom.test.ts`, and `editor/src/bindings/test/post-meta.jsdom.test.ts`.
+
+### Forms for any registered meta
+
+**Intent:** Registering meta is enough to edit it in WordPress, whatever it holds. A plugin does not have to write a meta box, a block or JavaScript for a list of speakers, a gallery or a related post.
+
+- The schema decides the control. An object becomes a group, and a list of objects a repeater. The titles, options and limits in the schema are used for the labels, choices and messages.
+- `register_meta()` has the new argument `field`, with the properties of `wp_register_entity_fields()`. It says what a schema cannot, for example that a number is an image. `false` keeps meta with a label out of forms.
+- Meta with a `label` and a `field`, but without `show_in_rest`, can be edited too. It is only in the REST API in the `edit` context, and only for users who can edit that key. The list of posts follows the same rule. Saving checks and sanitizes it with the callbacks of the meta, like a classic meta box should.
+- Meta boxes keep working below the form.
+
+**PHP:** `wp_get_post_meta_field()` in `src/wp-includes/post-form.php`, the argument in `src/wp-includes/meta.php`, and the private meta in `class-wp-rest-meta-fields.php`.
+
+**When syncing:** `register_meta()` removes `field` from the defaults after the filter `register_meta_args`, as it does with `default`. Meta that is registered without it looks the same as upstream's.
+
+**Tests:** `tests/phpunit/tests/postForm.php`, `tests/phpunit/tests/rest-api/rest-post-meta-fields.php` and `tests/e2e/specs/post-meta-fields.test.js`.
+
+### Fields in autosaves, revisions and previews
+
+**Intent:** What someone typed into a field is as safe as the content. When somebody else takes over, or the browser closes, it is in the autosave. A preview shows it, and a revision brings it back.
+
+- This is for every meta with a label, see "Forms for any registered meta". Core only has it for meta with `revisions_enabled`. A plugin takes a key out with the filter `wp_post_revision_meta_keys`.
+- Restoring never empties a field that is newer than the revision. For that, each revision lists the fields that it has, in `_wp_revision_fields`.
+- A user who cannot edit a field cannot change it with an autosave or by restoring. Private meta is only in the revisions of the REST API for users who can edit it.
+- An autosave leaves out a value that the schema of the field does not allow, such as half of an email address. The saved value is there instead.
+- The author of a draft has no autosave, because WordPress saves the draft itself. The fields are saved with it.
+- A post with meta boxes has the comparison in the editor too. Upstream leads to `revision.php` for these. Plugins restore the values of their boxes on `wp_restore_post_revision`, which only runs in PHP. So the editor follows the link `https://api.w.org/action-restore` of the revision, and WordPress opens the post again with the current boxes. What a plugin does not keep in revisions stays as it is.
+- The comparison of two revisions shows the fields with their label, in the editor and on the screen for revisions. In the editor they are in a panel "Fields", which is open. Other meta stays in the closed panel "Meta" of upstream.
+
+The form of a post without content has no autosave yet. Its revisions and its preview have the fields.
+
+**PHP:** `src/wp-includes/post-field-revisions.php` has nearly everything. Small changes are in `revision.php`, `class-wp-rest-autosaves-controller.php` and `class-wp-rest-revision-meta-fields.php`.
+
+**JavaScript:** `restoreRevision()` in `editor/src/store/private-actions.ts`, and `editor/src/components/revision-fields-diff/`. In `edit-post/src/components/`, `meta-boxes/use-meta-box-initialization.ts` sets `restoreRevisionsOnServer`, and `browser-url/` shows the post after that.
+
+**When syncing:** In the autosaves controller, the loops of core skip the fields, because these compare numbers with the text in the database and always find a change.
+
+**Tests:** `tests/phpunit/tests/postFieldRevisions.php`, `tests/e2e/specs/field-revisions.test.js`, and the unit tests next to the changed files.

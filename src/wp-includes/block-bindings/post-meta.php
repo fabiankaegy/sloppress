@@ -47,6 +47,13 @@ function _block_bindings_post_meta_get_value( array $source_args, $block_instanc
 		return null;
 	}
 
+	if ( ! empty( $source_args['property'] ) && is_string( $source_args['property'] ) ) {
+		$args  = $meta_keys[ $source_args['key'] ];
+		$value = get_post_meta( $post_id, $source_args['key'], ! empty( $args['single'] ) );
+		// Nothing to show is empty, like a text that nobody entered, and not the placeholder in the template.
+		return _wp_get_meta_part( $value, _wp_get_shown_meta_field( $source_args['key'], $args ), $source_args['property'] ) ?? '';
+	}
+
 	return get_post_meta( $post_id, $source_args['key'], true );
 }
 
@@ -63,21 +70,16 @@ function _block_bindings_post_meta_get_fields(): array {
 
 	foreach ( array_merge( array( '' ), array_values( get_post_types() ) ) as $post_type ) {
 		foreach ( get_registered_meta_keys( 'post', $post_type ) as $key => $meta ) {
-			if ( empty( $meta['show_in_rest'] ) || 'object' === $meta['type'] || 'footnotes' === $key || is_protected_meta( $key, 'post' ) ) {
+			// A list of numbers, for example, has no control.
+			$field = _wp_get_shown_meta_field( $key, $meta ) ?? ( 'object' === $meta['type'] ? null : array( 'label' => '' === $meta['label'] ? $key : $meta['label'] ) );
+			if ( ! $field || empty( $meta['show_in_rest'] ) || 'footnotes' === $key || is_protected_meta( $key, 'post' ) ) {
 				continue;
 			}
 
-			$format   = $meta['show_in_rest']['schema']['format'] ?? '';
-			$fields[] = array(
-				'label'      => '' === $meta['label'] ? $key : $meta['label'],
-				'args'       => array( 'key' => $key ),
-				'type'       => array(
-					'date'      => 'date',
-					'date-time' => 'date',
-					'uri'       => 'url',
-				)[ $format ] ?? 'string',
-				'post_types' => '' === $post_type ? null : array( $post_type ),
-			);
+			foreach ( _wp_get_meta_parts( $key, $field, $field['label'] ) as $part ) {
+				$part['post_types'] = '' === $post_type ? null : array( $post_type );
+				$fields[]           = $part;
+			}
 		}
 	}
 

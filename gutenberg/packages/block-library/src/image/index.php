@@ -190,7 +190,10 @@ function render_block_core_image( $attributes, $content, $block ) {
 		$id                       = $attributes['id'];
 		$image_classnames         = $processor->get_attribute( 'class' );
 		$class_with_binding_value = "wp-image-$id";
-		if ( is_string( $image_classnames ) && ! str_contains( $image_classnames, $class_with_binding_value ) ) {
+		if ( ! str_contains( (string) $image_classnames, 'wp-image-' ) ) {
+			// The markup of a template has no ID. Without the class, the image would only have its full size.
+			$processor->add_class( $class_with_binding_value );
+		} elseif ( is_string( $image_classnames ) && ! str_contains( $image_classnames, $class_with_binding_value ) ) {
 			$image_classnames = preg_replace( '/wp-image-(\d+)/', $class_with_binding_value, $image_classnames );
 			$processor->set_attribute( 'class', $image_classnames );
 		}
