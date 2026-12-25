@@ -456,6 +456,92 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		} );
 	} );
 
+	test( 'adds categories and tags to several posts', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const [ category, other ] = await Promise.all(
+			[ 'Drinks', 'Food' ].map( ( name ) =>
+				requestUtils.rest( {
+					method: 'POST',
+					path: '/wp/v2/categories',
+					data: { name: `${ name } ${ randomUUID() }` },
+				} )
+			)
+		);
+		const posts = await openPosts( { admin, postFactory }, [
+			'draft',
+			'draft',
+		] );
+		await requestUtils.rest( {
+			method: 'POST',
+			path: `/wp/v2/posts/${ posts[ 0 ].id }`,
+			data: { categories: [ other.id ] },
+		} );
+		await page.reload();
+		await getApp( page )
+			.getByRole( 'checkbox', { name: 'Select all' } )
+			.first()
+			.click();
+		await getApp( page )
+			.getByRole( 'button', { name: 'Bulk edit' } )
+			.click();
+		const dialog = page.getByRole( 'dialog', { name: 'Edit 2 items' } );
+		const addTerm = async ( field, name ) => {
+			await dialog
+				.getByRole( 'button', { name: `Edit ${ field } to add` } )
+				.click();
+			await expect(
+				page.getByText( 'The items keep the ones that they have.' )
+			).toBeVisible();
+			await page
+				.getByRole( 'combobox', { name: 'Add item' } )
+				.fill( name );
+			await page.keyboard.press( 'Enter' );
+			await page.keyboard.press( 'Escape' );
+			await expect( dialog ).toContainText( name );
+		};
+		await addTerm( 'Categories', category.name );
+		const tag = `Tea ${ randomUUID() }`;
+		await addTerm( 'Tags', tag );
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( snackbar( page, '2 items updated.' ) ).toBeVisible();
+
+		for ( const { title } of posts ) {
+			await expect( row( page, title ) ).toContainText( category.name );
+			await expect( row( page, title ) ).toContainText( tag );
+		}
+		await expect( row( page, posts[ 0 ].title ) ).toContainText(
+			other.name
+		);
+
+		// The new tag is one of the choices now.
+		await row( page, posts[ 0 ].title ).hover();
+		await row( page, posts[ 0 ].title )
+			.getByRole( 'button', { name: 'Quick edit' } )
+			.click();
+		const quickEdit = page.getByRole( 'dialog', { name: 'Quick edit' } );
+		await quickEdit.getByRole( 'button', { name: 'Edit Tags' } ).click();
+		await page.getByRole( 'button', { name: 'Remove item' } ).click();
+		await page.getByRole( 'combobox', { name: 'Add item' } ).fill( 'Milk' );
+		await page.keyboard.press( 'Enter' );
+		await page.keyboard.press( 'Escape' );
+		await quickEdit.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( row( page, posts[ 0 ].title ) ).toContainText( 'Milk' );
+		await expect( row( page, posts[ 0 ].title ) ).not.toContainText( tag );
+		await expect( row( page, posts[ 1 ].title ) ).toContainText( tag );
+
+		for ( const { id } of [ category, other ] ) {
+			await requestUtils.rest( {
+				method: 'DELETE',
+				path: `/wp/v2/categories/${ id }`,
+				params: { force: true },
+			} );
+		}
+	} );
+
 	test( 'restores posts from the Trash, and deletes them', async ( {
 		admin,
 		page,

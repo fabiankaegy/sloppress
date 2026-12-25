@@ -19,7 +19,9 @@ type Values = Record< string, any >;
  * @param field The field, from PHP.
  * @return The field.
  */
-function getField( field: Field< Values > ): Field< Values > {
+function getField(
+	field: QuickEditData[ 'fields' ][ number ]
+): Field< Values > {
 	const { id, type, elements } = field;
 	if ( id === 'ping_status' ) {
 		return {
@@ -39,20 +41,32 @@ function getField( field: Field< Values > ): Field< Values > {
 				value
 			);
 		}
+		const allNames = Array.from( names.keys() );
+		// A new term has its name in place of an ID.
 		const getValue = ( { item }: { item: Values } ): string[] =>
-			Array.from( names )
-				.filter( ( [ , value ] ) => item[ id ]?.includes( value ) )
-				.map( ( [ name ] ) => name );
+			( item[ id ] ?? [] ).flatMap(
+				( term: number | string ) =>
+					allNames.find( ( name ) => names.get( name ) === term ) ??
+					( typeof term === 'string' ? term : [] )
+			);
+		const getTerm = ( name: string ) =>
+			names.get( name ) ??
+			names.get(
+				allNames.find(
+					( other ) => other.toLowerCase() === name.toLowerCase()
+				) ?? ''
+			) ??
+			name;
 		return {
 			...field,
-			elements: Array.from( names.keys(), ( name ) => ( {
+			elements: allNames.map( ( name ) => ( {
 				value: name,
 				label: name,
 			} ) ),
-			isValid: { ...field.isValid, elements: true },
+			isValid: { ...field.isValid, elements: ! field.canCreate },
 			getValue,
 			setValue: ( { value } ) => ( {
-				[ id ]: value.map( ( name: string ) => names.get( name ) ),
+				[ id ]: Array.from( new Set( value.map( getTerm ) ) ),
 			} ),
 			render: ( { item } ) => getValue( { item } ).join( ', ' ),
 		};

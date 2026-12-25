@@ -1125,6 +1125,70 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_quick_edit
+	 * @covers ::wp_admin_app_save_quick_edit
+	 * @covers ::wp_admin_app_get_or_create_terms
+	 */
+	public function test_a_bulk_edit_adds_terms_and_never_removes_one() {
+		$cats  = self::factory()->category->create_many( 2 );
+		$ids   = self::factory()->post->create_many( 2 );
+		$terms = static function ( $id, $taxonomy ) {
+			return wp_get_object_terms( $id, $taxonomy, array( 'fields' => 'names' ) );
+		};
+		wp_set_post_categories( $ids[0], array( $cats[0] ) );
+		wp_set_post_categories( $ids[1], array( $cats[1] ) );
+		wp_set_post_tags( $ids[0], 'tea' );
+
+		$fields = array_column( wp_admin_app_get_quick_edit( 'post', $ids )['fields'], null, 'id' );
+		$this->assertSame( 'Categories to add', $fields['categories']['label'] );
+		$this->assertSame( 'The items keep the ones that they have.', $fields['categories']['description'] );
+		$this->assertSame( 'The items keep the ones that they have. Press Enter to create a new one.', $fields['tags']['description'] );
+
+		$changes = array(
+			'categories' => array( $cats[1] ),
+			'tags'       => array( 'Coffee', '2026' ),
+		);
+		$this->assertSame( 2, wp_admin_app_save_quick_edit( 'post', $ids, $changes )['done'] );
+		$this->assertSameSets( $cats, wp_get_post_categories( $ids[0] ) );
+		$this->assertSame( array( $cats[1] ), wp_get_post_categories( $ids[1] ) );
+		$this->assertSameSets( array( 'tea', 'Coffee', '2026' ), $terms( $ids[0], 'post_tag' ) );
+		$this->assertSameSets( array( 'Coffee', '2026' ), $terms( $ids[1], 'post_tag' ) );
+
+		// Nothing to add is no change.
+		wp_admin_app_save_quick_edit( 'post', $ids, array( 'tags' => array() ) );
+		$this->assertCount( 3, $terms( $ids[0], 'post_tag' ) );
+
+		// For one post, the terms are the ones in the form. One that exists by now is not created again.
+		wp_admin_app_save_quick_edit( 'post', array( $ids[0] ), array( 'tags' => array( 'coffee' ) ) );
+		$this->assertSame( array( 'Coffee' ), $terms( $ids[0], 'post_tag' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_quick_edit_fields
+	 * @covers ::wp_admin_app_get_or_create_terms
+	 */
+	public function test_quick_edit_only_creates_terms_that_the_user_can_create() {
+		$post_id = self::factory()->post->create( array( 'post_author' => self::$author_id ) );
+		wp_set_current_user( self::$author_id );
+		$fields = array_column( wp_admin_app_get_quick_edit( 'post', array( $post_id ) )['fields'], null, 'id' );
+		$this->assertFalse( $fields['categories']['canCreate'] );
+		$this->assertTrue( $fields['tags']['canCreate'] );
+
+		$result = wp_admin_app_save_quick_edit(
+			'post',
+			array( $post_id ),
+			array(
+				'title'      => 'New',
+				'categories' => array( 'Drinks' ),
+			)
+		);
+		$this->assertSame( 0, $result['done'] );
+		$this->assertSame( array( 'categories' ), array_keys( $result['fieldErrors'] ) );
+		$this->assertNull( term_exists( 'Drinks', 'category' ) );
+		$this->assertNotSame( 'New', get_post( $post_id )->post_title );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_save_quick_edit
 	 */
 	public function test_quick_edit_returns_the_problems_of_the_fields() {
