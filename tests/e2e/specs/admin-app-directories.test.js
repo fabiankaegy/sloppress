@@ -477,6 +477,10 @@ test.describe(
 			await app
 				.getByRole( 'link', { name: 'Go to Themes page' } )
 				.click();
+			await expect(
+				app.getByRole( 'heading', { name: 'Themes', exact: true } )
+			).toBeVisible();
+			// This has to be the directory again, and not the result of the upload.
 			await page
 				.getByRole( 'link', { name: 'Add theme', exact: true } )
 				.first()
