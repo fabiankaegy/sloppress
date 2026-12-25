@@ -174,6 +174,7 @@ add_filter( 'list_pages', '_wp_privacy_settings_filter_draft_page_titles', 10, 2
 add_action( 'admin_print_styles', '_wp_limit_admin_font_faces', 49 );
 add_action( 'admin_print_styles', 'wp_print_font_faces', 50 );
 add_action( 'admin_print_styles', 'wp_print_font_faces_from_style_variations', 50 );
+add_action( 'admin_print_styles', 'wp_print_style_modules', PHP_INT_MAX );
 
 // Errors have the frame of the admin app.
 add_filter( 'wp_die_handler', 'wp_admin_app_filter_die_handler', PHP_INT_MAX );

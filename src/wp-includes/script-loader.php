@@ -1847,8 +1847,11 @@ function wp_default_styles( $styles ) {
 
 		$styles->add( $handle, $path, $dependencies );
 		$styles->add_data( $handle, 'path', ABSPATH . $path );
+
+		// The CSS modules in the script of the package, see wp_print_style_modules(). They are the same for both text directions.
 		if ( ! empty( $package_assets[ "$package.js" ]['styleHashes'] ) ) {
-			$styles->add_data( $handle, 'hash', implode( ' ', $package_assets[ "$package.js" ]['styleHashes'] ) );
+			$styles->add( "$handle-modules", "/wp-includes/css/dist/$package/modules.css" );
+			$styles->add_data( "$handle-modules", 'hash', implode( ' ', $package_assets[ "$package.js" ]['styleHashes'] ) );
 		}
 	}
 
@@ -2333,6 +2336,24 @@ function print_admin_styles() {
 }
 
 /**
+ * Prints the CSS modules of the components on the page, after all other stylesheets.
+ *
+ * Without these stylesheets, the scripts add the same styles at the end of the head, one element for each module. Many
+ * rules of packages and plugins have the same weight as one of a module, so the order decides which one counts. That is
+ * why these are not dependencies of `wp-components` and `wp-admin-app`, which would print them before the others. They
+ * have to be on the page before the first script, because plugins can have scripts with components in the head.
+ *
+ * @since 7.2.0
+ */
+function wp_print_style_modules(): void {
+	foreach ( array( 'wp-components', 'wp-admin-app' ) as $handle ) {
+		if ( wp_style_is( $handle, 'done' ) && wp_style_is( "$handle-modules", 'registered' ) ) {
+			wp_styles()->do_items( "$handle-modules" );
+		}
+	}
+}
+
+/**
  * Prints the styles that were queued too late for the HTML head.
  *
  * @since 3.3.0
@@ -2624,6 +2645,8 @@ function wp_prefetch_admin_assets(): void {
 			'wp-auth-check',
 			'wp-commands',
 			'wp-admin-app',
+			'wp-components-modules',
+			'wp-admin-app-modules',
 		);
 	}
 

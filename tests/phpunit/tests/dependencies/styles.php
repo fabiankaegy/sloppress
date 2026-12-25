@@ -1172,4 +1172,37 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 		$this->assertStringContainsString( "id='hashed-link-css' data-wp-hash='abc123 def456'", $output );
 		$this->assertStringContainsString( '<style data-wp-hash="ghi789" id="hashed-inline-inline-css">', $output );
 	}
+
+	/**
+	 * Tests that the CSS modules of components come after all other stylesheets of the head, because the order
+	 * decides between two rules with the same weight.
+	 *
+	 * @covers ::wp_print_style_modules
+	 */
+	public function test_style_modules_are_the_last_stylesheets_of_the_head() {
+		wp_default_styles( $GLOBALS['wp_styles'] );
+		wp_enqueue_style( 'wp-edit-site' );
+		wp_enqueue_style( 'plugin', 'https://example.com/plugin.css', array(), '1.0' );
+
+		$output = get_echo( 'wp_print_styles' ) . get_echo( 'wp_print_style_modules' );
+		preg_match_all( "/<link rel='stylesheet' id='([^']+)-css'/", $output, $matches );
+
+		$this->assertSame( array( 'plugin', 'wp-components-modules' ), array_slice( $matches[1], -2 ) );
+		$this->assertMatchesRegularExpression( "/id='wp-components-modules-css' data-wp-hash='\w+ [^']+' href='[^']+components\/modules\.css/", $output );
+		$this->assertStringNotContainsString( 'wp-admin-app-modules', $output );
+		$this->assertSame( PHP_INT_MAX, has_action( 'admin_print_styles', 'wp_print_style_modules' ) );
+	}
+
+	/**
+	 * Tests that a page without components has none of their CSS modules.
+	 *
+	 * @covers ::wp_print_style_modules
+	 */
+	public function test_style_modules_are_only_on_pages_with_components() {
+		wp_default_styles( $GLOBALS['wp_styles'] );
+		wp_enqueue_style( 'wp-theme' );
+		get_echo( 'wp_print_styles' );
+
+		$this->assertSame( '', get_echo( 'wp_print_style_modules' ) );
+	}
 }
