@@ -13607,6 +13607,16 @@ mockedApiResponse.Schema = {
                             },
                             "required": false
                         },
+                        "kind": {
+                            "description": "The kind of notification, when it waits for someone.",
+                            "type": "string",
+                            "required": false
+                        },
+                        "person": {
+                            "description": "The name of the person who waits.",
+                            "type": "string",
+                            "required": false
+                        },
                         "isDismissible": {
                             "description": "Whether the user can close it.",
                             "type": "boolean",
@@ -13647,6 +13657,99 @@ mockedApiResponse.Schema = {
                     }
                 }
             ]
+        },
+        "/wp/v2/notifications": {
+            "namespace": "wp/v2",
+            "methods": [
+                "GET"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": {
+                        "kind": {
+                            "description": "Limit the result to one kind.",
+                            "type": "string",
+                            "default": "",
+                            "required": false
+                        },
+                        "per_page": {
+                            "description": "Maximum number of items to be returned in result set.",
+                            "type": "integer",
+                            "default": 20,
+                            "minimum": 1,
+                            "maximum": 50,
+                            "required": false
+                        },
+                        "before": {
+                            "description": "Limit the result to those up to this time, as a timestamp.",
+                            "type": "integer",
+                            "required": false
+                        },
+                        "exclude": {
+                            "description": "Ensure result set excludes specific IDs.",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "maxItems": 200,
+                            "required": false
+                        },
+                        "include": {
+                            "description": "Limit result set to specific IDs.",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "maxItems": 200,
+                            "required": false
+                        }
+                    }
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp/v2/notifications"
+                    }
+                ]
+            }
+        },
+        "/wp/v2/notifications/later": {
+            "namespace": "wp/v2",
+            "methods": [
+                "POST"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "POST"
+                    ],
+                    "args": {
+                        "id": {
+                            "description": "The ID of the notification.",
+                            "type": "string",
+                            "maxLength": 200,
+                            "required": true
+                        },
+                        "isLater": {
+                            "description": "Whether it comes back tomorrow. Otherwise, it comes back now.",
+                            "type": "boolean",
+                            "default": true,
+                            "required": false
+                        }
+                    }
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp/v2/notifications/later"
+                    }
+                ]
+            }
         },
         "/wp/v2/icon-collections": {
             "namespace": "wp/v2",

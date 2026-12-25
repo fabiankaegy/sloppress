@@ -29,6 +29,12 @@
  *                                          of the plugin, whose name shows. The same ID again updates the notice.
  *     @type string          $details       What it means, as plain text. Default empty string.
  *     @type array[]         $actions       What the user can do, each with a `label` and a `url`. Default empty array.
+ *                                          Instead of a `url`, one can have `requests` that solve the problem right there.
+ *                                          See _wp_prepare_notification_action().
+ *     @type string          $kind          What it is, from wp_register_notification_kind(). Then it is one of the
+ *                                          notifications that wait for someone, until wp_remove_notice(). So only use it
+ *                                          for something that has an end, and that the ones who see it can finish.
+ *     @type string          $person        The name of the person who waits, when there is one.
  *     @type bool            $isDismissible Whether the user can close it. Default true, and false for an error.
  *     @type string|array    $capability    Who sees it: a capability, or also the ID of an object that it is about, such as
  *                                          `array( 'edit_post', 12 )`. Default 'manage_options'.
@@ -52,11 +58,16 @@ function wp_create_notice( $status, $content, $options ) {
 		'actions'       => array(),
 		'isDismissible' => (bool) ( $options['isDismissible'] ?? 'error' !== $status ),
 	);
-	foreach ( array_slice( $options['actions'] ?? array(), 0, 2 ) as $action ) {
-		$notice['actions'][] = array(
-			'label' => wp_strip_all_tags( $action['label'] ),
-			'url'   => sanitize_url( $action['url'] ),
-		);
+	foreach ( array_slice( $options['actions'] ?? array(), 0, 3 ) as $action ) {
+		$notice['actions'][] = array( 'label' => wp_strip_all_tags( $action['label'] ) )
+			+ ( isset( $action['requests'] )
+				? array_intersect_key( $action, array_flip( array( 'requests', 'undo', 'question', 'done' ) ) )
+				: array( 'url' => sanitize_url( $action['url'] ) ) );
+	}
+	foreach ( array( 'kind', 'person' ) as $name ) {
+		if ( ! empty( $options[ $name ] ) ) {
+			$notice[ $name ] = mb_substr( wp_strip_all_tags( $options[ $name ], true ), 0, 100 );
+		}
 	}
 	$user = (int) ( $options['user'] ?? 0 );
 	if ( ! $user ) {
@@ -170,6 +181,24 @@ function _wp_notice_automatic_updates( $results ) {
 			}
 			$name = 'core' === $type ? 'WordPress' : ( 'theme' === $type ? $update->item->theme : dirname( $update->item->plugin ) );
 			$name = '.' === $name ? basename( $update->item->plugin, '.php' ) : $name;
+			// WordPress replaces its own files, which needs a page of its own.
+			$retry = 'core' === $type ? array() : array(
+				array(
+					'label'    => __( 'Try again' ),
+					'requests' => array(
+						array(
+							'ajax'  => "update-$type",
+							'data'  => 'theme' === $type ? array( 'slug' => $update->item->theme ) : array(
+								'plugin' => $update->item->plugin,
+								'slug'   => $update->item->slug ?? $name,
+							),
+							'nonce' => 'updates',
+						),
+					),
+					/* translators: %s: Name of a plugin or theme. */
+					'done'     => sprintf( __( '%s is up to date' ), $update->name ),
+				),
+			);
 			if ( true === $update->result || ( 'core' === $type && ! is_wp_error( $update->result ) ) ) {
 				wp_remove_notice( "core/update-failed/$type/$name" );
 				continue;
@@ -182,7 +211,9 @@ function _wp_notice_automatic_updates( $results ) {
 					'id'         => "core/update-failed/$type/$name",
 					'details'    => is_wp_error( $update->result ) ? $update->result->get_error_message() : '',
 					'capability' => "update_{$type}" . ( 'core' === $type ? '' : 's' ),
+					'kind'       => 'core/failed-update',
 					'actions'    => array(
+						...$retry,
 						array(
 							'label' => __( 'View updates' ),
 							'url'   => network_admin_url( 'update-core.php' ),
@@ -252,6 +283,24 @@ function _wp_notice_missed_posts() {
 		if ( ! $post || 'future' !== $post->post_status ) {
 			continue;
 		}
+		$path    = rest_get_route_for_post( $post );
+		$publish = array(
+			array(
+				'label'    => __( 'Publish now' ),
+				'requests' => array(
+					array(
+						'path' => $path,
+						'data' => array( 'status' => 'publish' ),
+					),
+				),
+				// WordPress can not schedule it for a time that is over.
+				'undo'     => array(
+					'path' => $path,
+					'data' => array( 'status' => 'draft' ),
+				),
+				'done'     => __( 'Published' ),
+			),
+		);
 		wp_create_notice(
 			'error',
 			/* translators: %s: Title of a post. */
@@ -260,8 +309,11 @@ function _wp_notice_missed_posts() {
 				'id'         => "core/missed-schedule/$id",
 				/* translators: %s: Date and time. */
 				'details'    => sprintf( __( 'It was scheduled for %s, but the scheduled tasks of this site do not run.' ), get_the_date( __( 'F j, Y g:i a' ), $post ) ),
-				'capability' => array( 'edit_post', $post->ID ),
+				'capability' => array( 'publish_post', $post->ID ),
+				'kind'       => 'core/missed-schedule',
+				'person'     => (string) get_the_author_meta( 'display_name', $post->post_author ),
 				'actions'    => array(
+					...( $path ? $publish : array() ),
 					array(
 						'label' => __( 'Edit' ),
 						'url'   => admin_url( "post.php?post=$id&action=edit" ),

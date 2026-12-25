@@ -439,6 +439,10 @@ function create_initial_rest_routes() {
 	$notices_controller = new WP_REST_Notices_Controller();
 	$notices_controller->register_routes();
 
+	// Notifications.
+	$notifications_controller = new WP_REST_Notifications_Controller();
+	$notifications_controller->register_routes();
+
 	// Icon Collections.
 	$icon_collections_controller = new WP_REST_Icon_Collections_Controller();
 	$icon_collections_controller->register_routes();

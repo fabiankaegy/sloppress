@@ -109,10 +109,15 @@ class WP_REST_Notices_Controller extends WP_REST_Controller {
 	 */
 	public function update_item( $request ) {
 		$options = array_filter(
-			array_intersect_key( $request->get_params(), array_flip( array( 'id', 'details', 'actions', 'isDismissible', 'capability' ) ) ),
+			array_intersect_key( $request->get_params(), array_flip( array( 'id', 'details', 'actions', 'isDismissible', 'capability', 'kind', 'person' ) ) ),
 			static fn( $value ) => null !== $value
 		);
-		$user    = $request['personal'] ? get_current_user_id() : 0;
+		// Only code on the server can add a button that sends a request. Others could let someone with more
+		// permissions do something with one click.
+		foreach ( $options['actions'] ?? array() as $index => $action ) {
+			$options['actions'][ $index ] = array_intersect_key( $action, array_flip( array( 'label', 'url' ) ) );
+		}
+		$user = $request['personal'] ? get_current_user_id() : 0;
 		wp_create_notice( $request['status'], $request['content'], $options + ( $user ? array( 'user' => $user ) : array() ) );
 
 		$notice = _wp_get_stored_notices( $user )[ $request['id'] ] ?? null;
@@ -190,6 +195,14 @@ class WP_REST_Notices_Controller extends WP_REST_Controller {
 							),
 						),
 					),
+				),
+				'kind'          => array(
+					'description' => __( 'The kind of notification, when it waits for someone.' ),
+					'type'        => 'string',
+				),
+				'person'        => array(
+					'description' => __( 'The name of the person who waits.' ),
+					'type'        => 'string',
 				),
 				'isDismissible' => array(
 					'description' => __( 'Whether the user can close it.' ),
