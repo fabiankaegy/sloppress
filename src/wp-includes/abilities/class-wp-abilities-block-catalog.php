@@ -349,6 +349,7 @@ final class WP_Abilities_Block_Catalog {
 						'idempotent'  => true,
 					),
 					'public'      => true,
+					'essential'   => 'core/bits-query' !== $name,
 				),
 			)
 		);

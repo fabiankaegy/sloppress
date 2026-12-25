@@ -507,4 +507,44 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 		$this->assertArrayHasKey( 'color', $types );
 		$this->assertArrayHasKey( 'spacing', $types );
 	}
+
+	/**
+	 * Returns the abilities that are essential.
+	 *
+	 * @return WP_Ability[] Abilities by name.
+	 */
+	private static function get_essential(): array {
+		return array_filter( wp_get_abilities(), static fn( WP_Ability $ability ): bool => true === $ability->get_meta_item( 'essential' ) );
+	}
+
+	public function test_the_essential_abilities_are_the_ones_that_most_requests_need() {
+		$this->assertEqualSets(
+			array(
+				'core/block-types-query',
+				'core/content-blocks-get',
+				'core/content-blocks-query',
+				'core/content-blocks-update',
+				'core/content-create',
+				'core/content-query',
+				'core/design-tokens-get',
+				'core/patterns-query',
+				'core/uses-get',
+			),
+			array_keys( self::get_essential() )
+		);
+	}
+
+	/**
+	 * They are part of every conversation. Shorten one before you add another one.
+	 */
+	public function test_the_descriptions_of_the_essential_abilities_stay_short() {
+		$essential = self::get_essential();
+		$size      = 0;
+		$this->assertNotEmpty( $essential );
+		foreach ( $essential as $ability ) {
+			$this->assertTrue( $ability->get_meta_item( 'public' ), $ability->get_name() );
+			$size += strlen( $ability->get_description() . wp_json_encode( $ability->get_input_schema() ) );
+		}
+		$this->assertLessThan( 18000, $size );
+	}
 }

@@ -575,6 +575,15 @@ Lists are short, and only have what people can insert. Anything else needs its n
 - **PHP:** `abilities/class-wp-abilities-block-catalog.php`, `class-wp-block-type-details.php`, `class-wp-block-pattern-content.php`, and `class-wp-block-design-tokens.php`. The upstream file `abilities.php` only loads it.
 - **Tests:** `abilities-api/wpRegisterCoreBlockCatalogAbilities.php`, and `tests/e2e/specs/block-catalog.test.js`, which compares with the real editor. When upstream adds a type of preset, `test_tokens_work_in_the_style_attribute` fails until the type is in its list: check if `style` accepts it as `var:preset|type|slug`.
 
+### What an agent always knows about
+
+**Intent:** The descriptions of all abilities took 21,000 tokens of each conversation, more than everything else that an agent read. Now a client only gets the few that most requests need, and the agent looks up the others.
+
+- `'essential' => true` in the `meta` of an ability says that it belongs to these. A client, such as an MCP server, reads that, so there is no list of names.
+- **Keep the set small.** It was chosen with 20 requests that site owners make. With only a way to search, agents found everything too, but needed more calls. A test has a limit for the size of all descriptions together: shorten one before you add one.
+
+**Tests:** the last two in `tests/phpunit/tests/abilities-api/wpRegisterCoreBlockCatalogAbilities.php`.
+
 ### Find and change single blocks of a post
 
 An agent that changes one heading should not have to read and send the whole page. `core/content-blocks-query` searches for text in the titles and blocks of all posts that the user can edit, and returns a short part of the text and a reference for each block. `core/content-blocks-get` returns an outline of a post, with a reference for each block. `core/content-blocks-update` updates, inserts, moves, and removes blocks by their reference, and saves the post. Everything else keeps its exact source, and the changed blocks are what the editor saves. `core/content-blocks-undo` takes one of these changes back. `core/content-create` takes `blocks` too, and returns their references.
