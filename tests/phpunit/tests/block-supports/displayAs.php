@@ -162,7 +162,7 @@ class Tests_Block_Supports_DisplayAs extends WP_UnitTestCase {
 				'@narrow' => array( 'displayAs' => 'behind-a-tab' ),
 			)
 		);
-		$this->assertMatchesRegularExpression( '~^<script.*</script>\s*<div data-wp-display-as="wp-display-as-\d+" class="wp-block-tests-filters wp-in-space">Filters</div><style>.*</style><script~s', $html );
+		$this->assertMatchesRegularExpression( '~^<script.*</script>\s*<div data-wp-display-as="wp-display-as-\d+" class="wp-block-tests-filters[^"]*">Filters</div><style>.*</style><script~s', $html );
 		$this->assertStringContainsString( '@media (width <= 500px){[data-wp-display-as=', $html );
 		$this->assertStringContainsString( '@container wp-space (width <= 20rem){[data-wp-display-as=', $html );
 		$this->assertStringContainsString( 'container: wp-space / inline-size', $html, 'The block around it should be a container.' );

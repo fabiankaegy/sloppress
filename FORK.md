@@ -350,7 +350,7 @@ The same card is a row with a large image in the content, and a small stack in t
 The blocks:
 
 - **Group:** open, or behind a button. Its heading is the button, and its text is on the page once: it moves into the button. Where the group is open, there is no button, and nothing in it is hidden for a screen reader. A group without a heading, or with a link in it, has a button with the name of the group. It starts open when something in it is chosen, such as an active filter or the link to this page.
-- **Table of Contents:** a list, or a dropdown. The button names the section that someone reads. Picking a link and Escape close it, and a long list scrolls in itself. Upstream only has this block in the plugin (`__experimental` in its `block.json`), and here it is in core.
+- **Table of Contents:** a list, or a dropdown. The button names the section that someone reads. Picking a link and Escape close it, and a long list scrolls in itself. Upstream only has this block in the plugin (`__experimental` in its `block.json`), and here it is in core. The constant in its `index.php` has another name, because the plugin defines the one of upstream.
 - **Tabs:** tabs, or an accordion that looks like the one of the theme. The HTML of the server is the accordion, and the script moves the buttons into the tab list.
 
 **When syncing:** The `render_callback` of Tab List and Tab Panel, and `view.ts` of Tabs, have a second way for the accordion. Take changes of upstream, and look whether the accordion needs them. `display-as.tsx` and the PHP must find the same form. The script has to run after all filters for a block, so that plugins do not change it in place of the block (`_wp_wait_for_display_as_support()`).
