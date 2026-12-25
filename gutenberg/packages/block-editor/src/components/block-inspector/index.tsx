@@ -480,14 +480,15 @@ const BlockInspectorSingleBlock = ( {
 	const hasMultipleTabs = availableTabs?.length > 1;
 	const isEditingStyleState =
 		( hasViewportBlockStyleState( selectedBlockStyleState ) &&
-			isResponsiveEditing ) ||
+			( isResponsiveEditing || !! selectedBlockStyleState?.space ) ) ||
 		hasCustomBlockStyleState( selectedBlockStyleState ) ||
 		hasPseudoBlockStyleState( selectedBlockStyleState );
 	// When a style state is active, the badges replace the block description.
-	// `BlockStatesPanel` has the name of a state that the block declares.
+	// `BlockStatesPanel` has the name of a state that the block declares, or of its space.
 	const showStateBadges =
 		blockEditingMode === 'default' &&
 		isEditingStyleState &&
+		! selectedBlockStyleState?.space &&
 		( ! hasCustomBlockStyleState( selectedBlockStyleState ) ||
 			hasPseudoBlockStyleState( selectedBlockStyleState ) ||
 			hasViewportBlockStyleState( selectedBlockStyleState ) );

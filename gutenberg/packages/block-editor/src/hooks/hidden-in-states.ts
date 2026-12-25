@@ -1,6 +1,18 @@
 import { hasBlockSupport } from '@wordpress/blocks';
+import { useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
-import { getBlockCustomStates, getCanvasStateSelector } from './custom-states';
+import { useSettings } from '../components/use-settings';
+import { store as blockEditorStore } from '../store';
+import {
+	getContainerQuery,
+	getContainerRules,
+	getContainerSizes,
+} from './block-space';
+import {
+	STATE_ATTRIBUTE,
+	getBlockCustomStates,
+	getCanvasStateSelector,
+} from './custom-states';
 import { useStyleOverride } from './utils';
 import type { BlockListBlockFeatureProps } from './types';
 
@@ -11,6 +23,9 @@ interface Metadata {
 }
 
 const getStates = ( metadata?: Metadata ) => metadata?.blockVisibility?.states;
+
+const getHidingCSS = ( selector: string ) =>
+	`${ selector }:not(.is-selected, .has-child-selected) { display: none; } ${ selector }:is(.is-selected, .has-child-selected) { opacity: 0.3; }`;
 
 /**
  * Hides a block on the canvas while a block around it is in a state, as on the site. The
@@ -26,26 +41,68 @@ function useBlockProps( {
 	clientId,
 	metadata,
 }: BlockListBlockFeatureProps & { metadata?: Metadata } ) {
+	const [ settings ] = useSettings( 'viewport' );
+	const config = getStates( metadata );
+	const owners = useSelect(
+		( select ) => {
+			const { getBlockParentsByBlockName } = select( blockEditorStore );
+			// Text, so that the result is the same as long as nothing changes.
+			return JSON.stringify(
+				Object.keys( config ?? {} ).map( ( blockName ) => [
+					blockName,
+					getBlockParentsByBlockName(
+						clientId,
+						blockName,
+						true
+					)[ 0 ],
+				] )
+			);
+		},
+		[ clientId, config ]
+	);
 	const css = useMemo( () => {
 		const block = `[data-block="${ clientId }"]`;
-		return Object.entries( getStates( metadata ) ?? {} )
-			.flatMap( ( [ blockName, states ] ) =>
-				getBlockCustomStates( blockName )
+		const isHiddenIn = ( blockName: string, name: string ) =>
+			getStates( metadata )?.[ blockName ]?.[ name ] === false;
+
+		return ( JSON.parse( owners ) as [ string, string? ][] )
+			.flatMap( ( [ blockName, owner ] ) => {
+				const states = getBlockCustomStates( blockName )
 					.filter(
 						( { name, isInner } ) =>
-							! isInner && states?.[ name ] === false
+							! isInner && isHiddenIn( blockName, name )
 					)
-					.map(
-						( state ) =>
+					.map( ( state ) =>
+						getHidingCSS(
 							`${ getCanvasStateSelector( state ) } ${ block }`
-					)
-			)
-			.map(
-				( selector ) =>
-					`${ selector }:not(.is-selected, .has-child-selected) { display: none; } ${ selector }:is(.is-selected, .has-child-selected) { opacity: 0.3; }`
-			)
+						)
+					);
+				// The space of the block around this one.
+				const sizes = getContainerSizes( settings ).filter(
+					( { name } ) => isHiddenIn( blockName, `@${ name }` )
+				);
+				if ( ! owner || ! sizes.length ) {
+					return states;
+				}
+				const around = `[data-block="${ owner }"]`;
+				return [
+					...states,
+					getContainerRules( around ),
+					...sizes.map( ( size ) => {
+						const inQuery = getHidingCSS(
+							`${ around }:not([${ STATE_ATTRIBUTE }^="@"]) ${ block }`
+						);
+						return `${ getContainerQuery( size ) }{${ inQuery }}`;
+					} ),
+					...sizes.map( ( { name } ) =>
+						getHidingCSS(
+							`[${ STATE_ATTRIBUTE }="@${ name }"] ${ block }`
+						)
+					),
+				];
+			} )
 			.join( '' );
-	}, [ clientId, metadata ] );
+	}, [ clientId, metadata, owners, settings ] );
 	useStyleOverride( { css } );
 	return undefined;
 }

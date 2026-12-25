@@ -9,7 +9,9 @@ import { unlock } from '../../lock-unlock';
  */
 export type ViewportBreakpoints = Record<
 	string,
-	string | { label?: string; max?: string; min?: string } | undefined
+	| string
+	| { label?: string; max?: string; min?: string; container?: boolean }
+	| undefined
 >;
 
 /**

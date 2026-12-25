@@ -7,6 +7,8 @@ import type { InspectorTab } from '../inspector-controls-tabs/types';
  * The selected style state of a block, which always has both parts.
  */
 export interface SelectedStyleState {
+	/** A size of the space that the block has, such as `@narrow`. */
+	space?: string;
 	viewport: string;
 	custom: string;
 	pseudo: string;

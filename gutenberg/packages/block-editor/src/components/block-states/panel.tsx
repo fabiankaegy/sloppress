@@ -1,8 +1,15 @@
 import { Button as WCButton } from '@wordpress/components';
-import { useDispatch, useSelect } from '@wordpress/data';
+import {
+	cloneBlock,
+	createBlock,
+	getBlockSupport,
+	getGroupingBlockName,
+} from '@wordpress/blocks';
+import type { Block } from '@wordpress/blocks';
+import { useDispatch, useRegistry, useSelect } from '@wordpress/data';
 import { __, sprintf } from '@wordpress/i18n';
 import { reset } from '@wordpress/icons';
-import { Stack, SwitchControl, Text } from '@wordpress/ui';
+import { Notice, Stack, SwitchControl, Text } from '@wordpress/ui';
 import BlockIcon from '../block-icon';
 import useBlockDisplayInformation from '../use-block-display-information';
 import useBlockDisplayTitle from '../block-title/use-block-display-title';
@@ -10,7 +17,8 @@ import { cleanEmptyObject } from '../../hooks/utils';
 import { store as blockEditorStore } from '../../store';
 import type { BlockAttributes, TreeBlock } from '../../store/types';
 import { unlock } from '../../lock-unlock';
-import useDesignedState from './use-designed-state';
+import type { Layout } from '../../layouts/types';
+import useDesignedState, { getStateValue } from './use-designed-state';
 
 const NOTHING: string[] = [];
 
@@ -116,6 +124,95 @@ function ChangedBlock( {
 				} }
 			/>
 		</li>
+	);
+}
+
+function getHelp( isSpace: boolean, isOwner: boolean, ownerLabel: string ) {
+	if ( isOwner ) {
+		return isSpace
+			? __(
+					'Styles only change where the block around this one has this width.'
+				)
+			: __(
+					'Styles only change for this state. The default look stays the same.'
+				);
+	}
+	return isSpace
+		? sprintf(
+				/* translators: %s: Name of a block type, for example "Group". */
+				__( 'You can hide this block where %s has this space.' ),
+				ownerLabel
+			)
+		: sprintf(
+				/* translators: %s: Name of a block type, for example "Query Loop". */
+				__(
+					'The state is the one of %s. You can hide this block in it.'
+				),
+				ownerLabel
+			);
+}
+
+/**
+ * Says that blocks next to each other have the width of all of them as their space, and offers
+ * a group around one of them.
+ *
+ * @param props          Component props.
+ * @param props.clientId The block that has the space.
+ * @param props.name     Name of the size.
+ */
+function SpaceHint( { clientId, name }: { clientId: string; name: string } ) {
+	const isNextToOthers = useSelect(
+		( select ) => {
+			const { getBlockAttributes, getBlockName, getBlockRootClientId } =
+				select( blockEditorStore );
+			const parent = getBlockRootClientId( clientId );
+			if ( ! name.startsWith( '@' ) || ! parent ) {
+				return false;
+			}
+			const layout = ( getBlockAttributes( parent )?.layout ??
+				(
+					getBlockSupport( getBlockName( parent )!, 'layout' ) as
+						{ default?: Layout } | undefined
+				 )?.default ) as Layout | undefined;
+			return (
+				layout?.type === 'grid' ||
+				( layout?.type === 'flex' && layout.orientation !== 'vertical' )
+			);
+		},
+		[ clientId, name ]
+	);
+	const registry = useRegistry();
+	if ( ! isNextToOthers ) {
+		return null;
+	}
+	const group = () => {
+		const { getBlock } = registry.select( blockEditorStore );
+		const { replaceBlocks, selectBlock, setSelectedBlockStyleState } =
+			unlock( registry.dispatch( blockEditorStore ) );
+		// A block cannot be in the one that replaces it.
+		const block = cloneBlock( getBlock( clientId ) as Block );
+		registry.batch( () => {
+			replaceBlocks(
+				clientId,
+				createBlock( getGroupingBlockName()!, {}, [ block ] )
+			);
+			selectBlock( block.clientId );
+			setSelectedBlockStyleState( block.clientId, getStateValue( name ) );
+		} );
+	};
+	return (
+		<Notice.Root intent="info">
+			<Notice.Description>
+				{ __(
+					'This block is next to others, so its space is the width of all of them. Put it in a group to use its own width.'
+				) }
+			</Notice.Description>
+			<Notice.Actions>
+				<Notice.ActionButton onClick={ group }>
+					{ __( 'Group' ) }
+				</Notice.ActionButton>
+			</Notice.Actions>
+		</Notice.Root>
 	);
 }
 
@@ -229,19 +326,10 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 					variant="body-sm"
 					className="block-editor-block-states__help"
 				>
-					{ isOwner
-						? __(
-								'Styles only change for this state. The default look stays the same.'
-							)
-						: sprintf(
-								/* translators: %s: Name of a block type, for example "Query Loop". */
-								__(
-									'The state is the one of %s. You can hide this block in it.'
-								),
-								ownerLabel
-							) }
+					{ getHelp( name!.startsWith( '@' ), isOwner, ownerLabel ) }
 				</Text>
 			</Stack>
+			<SpaceHint clientId={ designed.ownerId } name={ designed.name } />
 			{ ! isOwner && ! designed.isInner && (
 				<SwitchControl
 					label={ __( 'Show this block' ) }

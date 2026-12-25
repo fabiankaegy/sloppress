@@ -24,6 +24,8 @@ import type { Layout, LayoutBlockSupport, LayoutType } from '../layouts/types';
  */
 export interface BlockStyleState {
 	viewport?: string;
+	/** A size of the space that the block has, such as `@narrow`. The viewport is the same then. */
+	space?: string;
 	/** A state that the block declares, such as `-open`. */
 	custom?: string;
 	pseudo?: string;

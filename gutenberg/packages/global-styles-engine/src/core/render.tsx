@@ -27,7 +27,11 @@ import { getGapCSSValue } from '../utils/gap';
 import { setBackgroundStyleDefaults } from '../utils/background';
 import { LAYOUT_DEFINITIONS } from '../utils/layout';
 import { getValueFromObjectPath, setImmutably } from '../utils/object';
-import { getResponsiveMediaQueries } from '../utils/viewport-sizes';
+import {
+	getContainerRules,
+	getContainerSizes,
+	getResponsiveMediaQueries,
+} from '../utils/viewport-sizes';
 import {
 	getBlockCustomStates,
 	isSelectorInsideOf,
@@ -2282,7 +2286,18 @@ export function transformToStylesWithTextClipBase(
 
 	if ( options.blockStyles ) {
 		const responsiveMediaQueries = getResponsiveMediaQueries( tree );
+		const containerSizes = getContainerSizes( tree );
+		const inSpace = new Set< string >();
 		nodesWithStyles.forEach( ( node ) => {
+			if (
+				node.name &&
+				typeof blockSelectors !== 'string' &&
+				containerSizes.some(
+					( { name } ) => node.styles?.[ `@${ name }` ]
+				)
+			) {
+				inSpace.add( blockSelectors[ node.name ]?.selector );
+			}
 			if ( node.isStyleVariation && ! options.variationStyles ) {
 				return;
 			}
@@ -2308,6 +2323,9 @@ export function transformToStylesWithTextClipBase(
 					disableRootPadding,
 				} );
 			} );
+		} );
+		inSpace.forEach( ( selector ) => {
+			ruleset += getContainerRules( `:is(${ selector })` );
 		} );
 	}
 

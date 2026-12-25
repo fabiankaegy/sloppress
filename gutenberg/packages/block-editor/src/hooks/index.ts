@@ -34,6 +34,7 @@ import blockHooks from './block-hooks';
 import blockBindingsPanel from './block-bindings';
 import listView from './list-view';
 import emptyFieldsVisibility from './empty-fields-visibility';
+import blockSpace from './block-space';
 import hiddenInStates from './hidden-in-states';
 import './block-renaming';
 import './grid-visualizer';
@@ -79,6 +80,7 @@ createBlockListBlockFilter( [
 	childLayout,
 	emptyFieldsVisibility,
 	hiddenInStates,
+	blockSpace,
 ] );
 createBlockSaveFilter( [
 	align,

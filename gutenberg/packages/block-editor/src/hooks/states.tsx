@@ -1,10 +1,12 @@
 import { useMemo } from '@wordpress/element';
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
-import { _x } from '@wordpress/i18n';
+import { __, _x } from '@wordpress/i18n';
 import StateControl from '../components/global-styles/state-control';
 import StateControlBadges from '../components/global-styles/state-control-badges';
 import { useSettings } from '../components/use-settings';
+import { getContainerSizes, supportsSpace } from './block-space';
 import { getBlockCustomStates } from './custom-states';
+import { getStateValue } from '../components/block-states/use-designed-state';
 import { unlock } from '../lock-unlock';
 import type { StyleStateOption } from '../components/global-styles/types';
 import type { BlockStatesControlProps, BlockStateBadgesProps } from './types';
@@ -90,7 +92,23 @@ export function BlockStatesControl( {
 		[ name ]
 	);
 
-	if ( ! customStateOptions.length && ! pseudoStateOptions.length ) {
+	const [ viewportSettings ] = useSettings( 'viewport' );
+	const spaceOptions = useMemo(
+		() =>
+			supportsSpace( name )
+				? getContainerSizes( viewportSettings ).map( ( size ) => ( {
+						value: `@${ size.name }`,
+						label: size.label,
+					} ) )
+				: [],
+		[ name, viewportSettings ]
+	);
+
+	if (
+		! customStateOptions.length &&
+		! pseudoStateOptions.length &&
+		! spaceOptions.length
+	) {
 		return null;
 	}
 
@@ -98,7 +116,13 @@ export function BlockStatesControl( {
 		<StateControl
 			customStates={ customStateOptions }
 			customStateValue={ value?.custom ?? DEFAULT_STATE_VALUE }
-			onChangeCustomState={ ( custom ) => onChange( { custom } ) }
+			onChangeCustomState={ ( custom ) =>
+				onChange( getStateValue( custom ) )
+			}
+			viewportLabel={ __( 'Space' ) }
+			viewportStates={ spaceOptions }
+			viewportValue={ value?.space ?? DEFAULT_STATE_VALUE }
+			onChangeViewport={ ( space ) => onChange( getStateValue( space ) ) }
 			pseudoStates={ pseudoStateOptions }
 			pseudoStateValue={ value?.pseudo ?? DEFAULT_STATE_VALUE }
 			onChangePseudoState={ ( pseudo ) => onChange( { pseudo } ) }

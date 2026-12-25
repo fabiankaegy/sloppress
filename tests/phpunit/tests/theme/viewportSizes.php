@@ -146,4 +146,85 @@ class Tests_Theme_ViewportSizes extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/@media \(100rem <= width < 2400px\)\{\.wp-states-\w+\{color:#fff !important;/', $css );
 		$this->assertContains( 'This site has no screen size with the name "@big". It has: @mobile, @foldable, @tablet, @wide, @huge.', $names );
 	}
+
+	public function test_the_space_of_a_block_has_sizes_of_its_own() {
+		$settings = self::SETTINGS + array(
+			'narrow' => array(
+				'max'       => '480px',
+				'container' => true,
+			),
+			'roomy'  => array(
+				'min'       => '900px',
+				'container' => true,
+			),
+			'less'   => array(
+				'min'       => '300px',
+				'container' => true,
+			),
+		);
+
+		$this->assertSame(
+			array(
+				'narrow' => '@container wp-space (width <= 480px)',
+				'roomy'  => '@container wp-space (width >= 900px)',
+			),
+			wp_list_pluck( WP_Viewport_Sizes::get_containers( $settings ), 'media_query' )
+		);
+		$this->assertSame( self::get_queries( self::SETTINGS ), self::get_queries( $settings ) );
+		$this->assertSame( array(), WP_Viewport_Sizes::get_containers( self::SETTINGS ) );
+		$this->assertArrayHasKey( '@narrow', WP_Theme_JSON::get_viewport_media_queries( $settings ) );
+		$this->assertArrayNotHasKey( '@narrow', WP_Theme_JSON::get_viewport_media_queries( $settings, array( 'include_desktop' => true ) ) );
+	}
+
+	/**
+	 * @covers ::_wp_render_block_space_support
+	 * @covers ::_wp_hide_block_in_states
+	 */
+	public function test_a_block_has_styles_for_its_space() {
+		$filter = static fn( $data ) => $data->update_with(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'viewport' => array(
+						'narrow' => array(
+							'max'       => '480px',
+							'container' => true,
+						),
+					),
+				),
+				'styles'   => array( 'blocks' => array( 'core/quote' => array( '@narrow' => array( 'color' => array( 'text' => 'red' ) ) ) ) ),
+			)
+		);
+		add_filter( 'wp_theme_json_data_theme', $filter );
+		WP_Theme_JSON_Resolver::clean_cached_data();
+		wp_clean_theme_json_cache();
+		WP_Style_Engine_CSS_Rules_Store::remove_all_stores();
+		wp_dequeue_style( 'wp-block-space' );
+
+		$hidden = get_comment_delimited_block_content( 'core/paragraph', array( 'metadata' => array( 'blockVisibility' => array( 'states' => array( 'core/group' => array( '@narrow' => false ) ) ) ) ), '<p>Hidden</p>' );
+		$group  = static fn( $attributes, $content = '' ) => do_blocks( get_comment_delimited_block_content( 'core/group', $attributes, '<div class="wp-block-group">' . $content . '</div>' ) );
+
+		$plain              = $group( array( 'style' => array( '@mobile' => array( 'color' => array( 'text' => '#fff' ) ) ) ), '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->' );
+		$is_enqueued_before = wp_style_is( 'wp-block-space' );
+		$with_hidden        = $group( array(), $hidden );
+		$styled             = $group( array( 'style' => array( '@narrow' => array( 'color' => array( 'text' => '#fff' ) ) ) ) );
+		$css                = wp_style_engine_get_stylesheet_from_context( 'block-supports', array( 'prettify' => false ) );
+		$global             = wp_get_global_stylesheet( array( 'styles' ) );
+		$is_enqueued        = wp_style_is( 'wp-block-space' );
+
+		remove_filter( 'wp_theme_json_data_theme', $filter );
+		WP_Theme_JSON_Resolver::clean_cached_data();
+		wp_clean_theme_json_cache();
+		wp_dequeue_style( 'wp-block-space' );
+
+		$this->assertStringNotContainsString( 'wp-in-space', $plain );
+		$this->assertFalse( $is_enqueued_before );
+		$this->assertTrue( $is_enqueued );
+		$this->assertMatchesRegularExpression( '/^<div class="wp-block-group[^"]* wp-in-space[^"]*">.*<p class="wp-block-hidden-core-group-in-narrow[^"]*">Hidden/', $with_hidden );
+		$this->assertStringContainsString( 'wp-in-space', $styled );
+		$this->assertStringContainsString( '@container wp-space (width <= 480px){.wp-block-hidden-core-group-in-narrow{display:none !important;}}', $css );
+		$this->assertMatchesRegularExpression( '/@container wp-space \(width <= 480px\)\{\.wp-states-\w+\{color:#fff !important;/', $css );
+		$this->assertStringContainsString( '@container wp-space (width <= 480px){:root :where(.wp-block-quote){color: red;}}', $global );
+		$this->assertStringContainsString( ':where(:has(> :is(.wp-block-quote))){container: wp-space / inline-size;}', $global );
+	}
 }

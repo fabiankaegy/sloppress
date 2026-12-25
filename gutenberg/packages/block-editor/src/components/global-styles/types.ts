@@ -235,6 +235,8 @@ export interface StyleStateOption {
 export interface StateControlProps {
 	/** Array of available viewport states. */
 	viewportStates?: StyleStateOption[];
+	/** Name of the group of viewport states. */
+	viewportLabel?: string;
 	/** Array of available states that the block declares, such as "Open". */
 	customStates?: StyleStateOption[];
 	/** Array of available pseudo states. */

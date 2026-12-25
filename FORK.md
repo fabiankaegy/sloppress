@@ -308,6 +308,25 @@ A theme names the screen sizes that it designs for, such as an open foldable or 
 
 **Tests:** `tests/phpunit/tests/theme/viewportSizes.php`, `tests/e2e/specs/screen-sizes.test.js`, `global-styles-engine/src/test/viewport-sizes.test.ts`, `editor/src/utils/test/device-type.ts`, and `block-visibility/test/use-block-visibility.jsdom.test.ts` in `block-editor`.
 
+### Styles for the space of a block
+
+The same card is a row with a large image in the content, and a small stack in the sidebar, without a second version of it. What counts is not the screen, but the width that the block has.
+
+- **In `theme.json`:** a size in `settings.viewport` with `"container": true`, such as `"narrow": { "label": "Narrow space", "max": "480px", "container": true }`. There is none by default, so the menu only has them when a theme wants them. They share the widths among themselves, like the sizes of a screen.
+- **Stored like a screen size:** `style["@narrow"]`, in all places where `@mobile` works. So layout, gap, sizes, colors and states such as hover work without more code. A block that does not show there has `"blockVisibility": { "states": { "core/group": { "@narrow": false } } }`.
+- **The width is the one of the block around it,** because no element can have styles for its own width. That element gets `container: wp-space / inline-size`, by a rule with `:has()`. So there is no extra markup, and nothing renders twice.
+- **What a container breaks:** It does not get its width from its content, so in a row or a stack it fills the space instead. `position: fixed` and `absolute` work as before in current browsers, which was tested in Chromium, Firefox and WebKit. Older ones place them in the container.
+- **Blocks next to each other,** in a row or grid, have the width of all of them around them. The panel says so, and offers a group around the block.
+- **In the editor,** the canvas has the right look everywhere, because the block is that narrow there. While someone designs a size, the block gets that narrow where it is, and shows its styles. Only blocks with a layout have the menu, and Media & Text.
+- A page without such styles has the same CSS as before.
+- **For later:** another markup for a size, such as a list that becomes a dropdown. A block would have to say in its `block.json` which markup it can have, and change it in the browser with the Interactivity API, from what is there. The server only knows one of them, so the page can jump. It must not render both.
+
+**PHP:** `WP_Viewport_Sizes`, `_wp_render_block_space_support()` and `_wp_hide_block_in_states()` in `src/wp-includes/block-supports/custom-states.php`, and `get_block_classes()` in `class-wp-theme-json.php`. The rule for the container is an inline style and not in the style engine, because `safecss_filter_attr()` does not allow `container`.
+
+**JavaScript:** `global-styles-engine/src/utils/viewport-sizes.ts`, and in `block-editor/src/`: `hooks/block-space.ts`, `hooks/hidden-in-states.ts` and `components/block-states/`. The selected state has the part `space`, which `getSelectedBlockStyleState()` returns as the `viewport`.
+
+**Tests:** `tests/phpunit/tests/theme/viewportSizes.php`, `tests/e2e/specs/block-space.test.js`, `global-styles-engine/src/test/viewport-sizes.test.ts` and `block-editor/src/store/test/designed-state.ts`.
+
 ### Give a change of the look to matching blocks
 
 **Intent:** Someone changes how a button in a card looks, and the same buttons in the other cards can get that change with one key. It never asks, and who does not want it can go on as if it was not there. The idea was inspired by Mike McAlister's work on the block editor.

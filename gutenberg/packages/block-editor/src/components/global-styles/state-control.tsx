@@ -16,6 +16,7 @@ import { useToolsPanelDropdownMenuProps } from './utils';
  *
  * @param props                     Component props.
  * @param props.viewportStates      Array of available viewport states.
+ * @param props.viewportLabel       Name of the group of viewport states.
  * @param props.customStates        Array of available states that the block declares.
  * @param props.pseudoStates        Array of available pseudo states.
  * @param props.viewportValue       Currently selected viewport value.
@@ -31,6 +32,7 @@ import { useToolsPanelDropdownMenuProps } from './utils';
  */
 export default function StateControl( {
 	viewportStates = [],
+	viewportLabel = __( 'Viewport' ),
 	customStates = [],
 	pseudoStates = [],
 	viewportValue = 'default',
@@ -205,9 +207,7 @@ export default function StateControl( {
 								onChangeViewport?.( value )
 							}
 						>
-							<Menu.GroupLabel>
-								{ __( 'Viewport' ) }
-							</Menu.GroupLabel>
+							<Menu.GroupLabel>{ viewportLabel }</Menu.GroupLabel>
 							{ viewportOptions.map( ( option ) => (
 								<Menu.RadioItem
 									key={ `viewport-${ option.value }` }
