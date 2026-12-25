@@ -12,6 +12,14 @@
 class Tests_Blocks_RenderBlockCoreCalendar extends WP_UnitTestCase {
 
 	/**
+	 * `get_calendar()` does not look for posts when the page already has some, such as those of the test before.
+	 */
+	public function set_up() {
+		parent::set_up();
+		unset( $GLOBALS['posts'] );
+	}
+
+	/**
 	 * Deletes the only published post for good. Without the fix, the block still expects one, and PHP reports an error.
 	 */
 	public function test_knows_when_the_last_post_is_deleted() {
