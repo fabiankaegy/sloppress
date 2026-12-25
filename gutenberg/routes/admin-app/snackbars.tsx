@@ -74,7 +74,12 @@ function Snackbar( {
 									? { href: url }
 									: { type: 'button' as const } ) }
 								className="components-button components-snackbar__action is-link"
-								onClick={ onClick }
+								onClick={ ( event ) => {
+									// The action decides about the focus, so it comes last.
+									event.stopPropagation();
+									onRemove();
+									onClick?.();
+								} }
 							>
 								{ label }
 							</Action>

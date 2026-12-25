@@ -234,20 +234,29 @@ describe( 'A message of the frame', () => {
 
 	it( 'closes with a click, and keeps the focus when it was on it', async () => {
 		const removeMessage = vi.fn();
-		const onClick = vi.fn();
+		await render(
+			<Frame
+				messages={ [ { ...message, actions: [ undo ] } ] }
+				removeMessage={ removeMessage }
+			/>
+		);
+		await page.getByRole( 'button', { name: 'Undo' } ).click();
+		expect( removeMessage.mock.calls ).toEqual( [ [ '1' ] ] );
+		await expect
+			.element( page.getByTestId( 'snackbar-list' ) )
+			.toHaveFocus();
+	} );
+
+	it( 'lets its action move the focus', async () => {
+		const onClick = () => ( options().element() as HTMLElement ).focus();
 		await render(
 			<Frame
 				messages={ [
 					{ ...message, actions: [ { ...undo, onClick } ] },
 				] }
-				removeMessage={ removeMessage }
 			/>
 		);
 		await page.getByRole( 'button', { name: 'Undo' } ).click();
-		expect( onClick ).toHaveBeenCalledTimes( 1 );
-		expect( removeMessage ).toHaveBeenCalledWith( '1' );
-		await expect
-			.element( page.getByTestId( 'snackbar-list' ) )
-			.toHaveFocus();
+		await expect.element( options() ).toHaveFocus();
 	} );
 } );
