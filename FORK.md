@@ -335,6 +335,7 @@ Columns and Media & Text have a fixed width at which their parts go below each o
 
 - **"Stack at"** in the block is a screen size, or the space of the block, and counts for all smaller ones too: `"stackAt": "@tablet"`. "Stack on mobile" still turns all of it off.
 - **For all blocks of a theme:** `settings.layout.stackAt` in `theme.json`, or for one type in `settings.blocks`. A block can have another one.
+- **Scripts of blocks** get the width of a size from `theme.json` too: `WP_Viewport_Sizes::get_query_up_to( $viewport, '@tablet' )` returns `@media (width <= 1024px)`. The render file passes it on, and the script gives it to `matchMedia()`, without `@media`. So the number is only in one place. The comment of the method has an example.
 - **Without a size,** the blocks and their CSS are the same as in upstream. With one, the block gets the class that turns off the fixed width, and a rule for the size.
 - **A column has another width at a size.** It is in `layout.flexSize`, where every block in a flexible layout has it. It wins over the inline style and over stacking, so four columns can be two by two on a tablet. Columns in percent leave room for the gap, and grow until they fill the line.
 - Justification and the width of the content already differ at a size.
