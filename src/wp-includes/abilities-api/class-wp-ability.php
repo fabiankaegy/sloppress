@@ -593,8 +593,8 @@ class WP_Ability {
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input Optional. The input. Default `null`.
-	 * @return string Plain text, such as `Delete “Summer menu” for good?`. Without a function for it, the label and all of
-	 *                the input.
+	 * @return string One line of text, such as `Delete “Summer menu” for good?`. Without a function for it, the label and
+	 *                all of the input. It is not escaped, and tags in a title are in it, so that a person sees them.
 	 */
 	public function describe( $input = null ): string {
 		$text = '';
@@ -606,7 +606,7 @@ class WP_Ability {
 			}
 		}
 		if ( is_string( $text ) && '' !== trim( $text ) ) {
-			return trim( wp_strip_all_tags( $text, true ) );
+			return trim( (string) preg_replace( '/\s+/', ' ', $text ) );
 		}
 
 		$details = _wp_describe_ability_input( $input );
