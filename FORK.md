@@ -636,6 +636,7 @@ An agent that changes one heading should not have to read and send the whole pag
 - **Private:** Only the owner reads a run. Results of steps are for the callback, and the text of an exception is for the error log. An administrator sees that it exists, and can cancel it. It is deleted a week after its end, with its owner, and with the tools for personal data.
 - **In the browser,** `watchRun()` of `@wordpress/runs` is the only function. It finds out if a stream arrives in pieces, with padding if it has to, and asks every second otherwise.
 - **The host:** WordPress tries 240 seconds without a browser. When two workers die after about the same time, it takes less for 30 days.
+- **Site Health** says whether long work goes on after someone closes the tab, and what to ask the host for if not. It sends one real request to the site itself. The result counts for runs too, so they use what works again at once. The test is only there when something uses runs, and it is never critical, because nothing gets lost.
 
 To test a real host, there is a plugin with one file and a command: see `tools/slopfork/runs/host-test.mjs`.
 
