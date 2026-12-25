@@ -485,6 +485,7 @@ require ABSPATH . WPINC . '/pattern-instances.php';
 require ABSPATH . WPINC . '/class-wp-uses-finder.php';
 require ABSPATH . WPINC . '/class-wp-uses-index.php';
 require ABSPATH . WPINC . '/uses.php';
+require ABSPATH . WPINC . '/gaps.php';
 require ABSPATH . WPINC . '/class-wp-block-supports.php';
 require ABSPATH . WPINC . '/block-supports/utils.php';
 require ABSPATH . WPINC . '/block-supports/align.php';

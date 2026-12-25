@@ -182,6 +182,10 @@ final class WP_Uses_Finder {
 	 */
 	private function read_block( string $name, array $attributes, bool $is_void ): bool {
 		$this->read_styles( $attributes['style'] ?? null );
+		if ( isset( $attributes['metadata']['gap'] ) ) {
+			// The block stands in for something that the site can not do yet, see gaps.php.
+			$this->add( 'gap', $attributes['metadata']['gap'] );
+		}
 		if ( $this->has_facts ) {
 			$this->read_facts( $attributes );
 		}

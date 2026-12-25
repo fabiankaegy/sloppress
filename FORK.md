@@ -674,6 +674,21 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCorePatternCreateAbility.php` compares what visitors see before and after.
 
+### Gaps: what a site can not do yet
+
+**Intent:** When nothing fits, an agent wrote raw HTML or said no, and nobody learned about it. A gap is one record of such a need, with everybody who has it, so that people see what is worth building.
+
+- **One need is one record,** also in other words. `core/gap-record` shows the gaps that are there first, and records nothing until the agent has compared them. It never decides by itself which ones are the same, apart from equal words. Other words are kept, so the next person finds it.
+- **The person decides.** An agent says first that something does not work, and records it only when the person wants that.
+- **Most needs are no gap.** The kinds go from the simplest to the one with the most work: a token, a style, a component, and so on until a new block. When an ability can do that kind now, the answer names it.
+- **What stands in for it** on a page has the key in its `metadata`, as `"gap":"k3v9x2ab"`. So "Where something is used" finds the places, and nothing has to be kept up to date. The key is random and not an ID, because content moves between sites. A key that the site does not know means nothing.
+- **Who sees what:** Everybody who can edit posts sees all gaps, and how many places each has. The names of the places are only for people who can read them. The state is for people who can change the design.
+- The word "gap" that people see is in `wp-includes/gaps.php`, in the texts of the two abilities, and in one hint of the list of blocks.
+
+**Files:** `src/wp-includes/gaps.php` has the records, in the private post type `wp_gap`, and `src/wp-includes/abilities/class-wp-abilities-gaps.php` the abilities. `uses.php` and `class-wp-uses-finder.php` know the type `gap`.
+
+**Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreGapsAbilities.php`.
+
 ### Admin app: the lists of posts
 
 **Intent:** The lists of posts, pages and the post types of plugins open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the user prefers it, the classic list shows.

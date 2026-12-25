@@ -480,7 +480,7 @@ final class WP_Abilities_Block_Catalog {
 			return array( 'items' => $result );
 		}
 		if ( ! isset( $where['names'] ) ) {
-			$hint = __( 'Nothing has all of these words. Try fewer or other words, or leave out `search` for the whole list.' );
+			$hint = __( 'Nothing has all of these words. Try fewer or other words, or leave out `search` for the whole list. If nothing on the site can do what the person wants, say so, and do not write HTML for it. `core/gaps-query` has what others were missing already.' );
 		} else {
 			$names = array();
 			foreach ( $items as $entry ) {

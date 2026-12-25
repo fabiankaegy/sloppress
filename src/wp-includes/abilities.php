@@ -14,6 +14,7 @@ require_once __DIR__ . '/abilities/class-wp-abilities-block-markup.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-content-blocks.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-content.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-design-content.php';
+require_once __DIR__ . '/abilities/class-wp-abilities-gaps.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-media.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-pattern-create.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-settings.php';
@@ -452,7 +453,11 @@ function wp_register_core_abilities(): void {
 	( new WP_Abilities_Content_Blocks() )->register();
 	( new WP_Abilities_Pattern_Create() )->register();
 
-	// Register the ability that tells where something is used.
 	( new WP_Abilities_Styles() )->register();
+
+	// Register the ability that tells where something is used.
 	( new WP_Abilities_Uses() )->register();
+
+	// Register the abilities for what the site can not do yet.
+	( new WP_Abilities_Gaps() )->register();
 }

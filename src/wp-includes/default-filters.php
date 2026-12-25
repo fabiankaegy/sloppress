@@ -877,6 +877,9 @@ add_action( 'init', '_wp_register_default_font_collections' );
 add_action( 'init', '_wp_register_default_icon_collections', 0 );
 add_action( 'init', '_wp_register_default_icons' );
 
+// What a site can not do yet.
+add_action( 'init', '_wp_register_gap_post_type', 0 );
+
 // Add ignoredHookedBlocks metadata attribute to the template and template part post types.
 add_filter( 'rest_pre_insert_wp_template', 'inject_ignored_hooked_blocks_metadata_attributes' );
 add_filter( 'rest_pre_insert_wp_template_part', 'inject_ignored_hooked_blocks_metadata_attributes' );
