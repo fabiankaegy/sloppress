@@ -63,7 +63,7 @@ final class WP_Abilities_Block_Catalog {
 			'core/block-types-query',
 			array(
 				'label'            => __( 'Query Block Types' ),
-				'description'      => __( 'Lists the blocks that people can insert on this site. Ask for the ones that you want to use with `where.names` to get their attributes, styles, and rules for inner blocks.' ),
+				'description'      => __( 'Lists the blocks of this site. Ask for the ones that you want to use with `where.names` to get their attributes, styles, and rules for inner blocks.' ),
 				'input_schema'     => $this->get_query_input_schema(
 					__( 'Only these blocks, such as `core/heading`, with all details.' ),
 					__( 'Words that are all in the name, title, description, or keywords.' )
@@ -142,7 +142,7 @@ final class WP_Abilities_Block_Catalog {
 			'core/patterns-query',
 			array(
 				'label'            => __( 'Query Patterns' ),
-				'description'      => __( 'Lists the block patterns of this site. These are ready-made sections that fit its design, so prefer them over building the same from single blocks. Ask for some with `where.names` to get their content. For synced patterns, this also returns what you can change in them, and an `example` block that you can edit and insert: replace its sample texts, and leave out what should stay like in the pattern.' ),
+				'description'      => __( 'Lists the block patterns of this site: ready-made sections that fit its design, so prefer them over building the same from single blocks. Ask for some with `where.names` to get their content. For synced patterns, this also returns what you can change in them, and an `example` block to insert: replace its sample texts, and leave out what should stay like in the pattern.' ),
 				'input_schema'     => $this->get_query_input_schema(
 					__( 'Only these patterns, with their content.' ),
 					__( 'Words that are all in the name, title, description, keywords, or categories.' )
@@ -253,7 +253,7 @@ final class WP_Abilities_Block_Catalog {
 			'core/design-tokens-get',
 			array(
 				'label'            => __( 'Get Design Tokens' ),
-				'description'      => __( 'Returns the colors, sizes, spacing, and other values of the design of this site. Use these instead of your own values. Attributes such as `backgroundColor`, `textColor`, `fontSize`, and `fontFamily` take the `slug` of a token, and the `style` attribute takes its `style_value`.' ),
+				'description'      => __( 'Returns the colors, sizes, spacing, and other values of the design of this site. Use these instead of your own. Attributes such as `backgroundColor`, `textColor`, `fontSize`, and `fontFamily` take the `slug`, and the `style` attribute takes the `style_value`.' ),
 				'input_schema'     => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
