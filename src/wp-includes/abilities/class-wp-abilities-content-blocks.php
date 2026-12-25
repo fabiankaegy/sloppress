@@ -163,7 +163,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-query',
 			array(
 				'label'               => __( 'Search the Blocks of Content Items' ),
-				'description'         => __( 'Finds text in the titles and blocks of everything that you can edit: posts and pages, also drafts, synced patterns (`wp_block`), templates, template parts such as the header and the footer, and menus (`wp_navigation`). Use this instead of reading whole pages. Returns a short part of the text of each matching block, and its `ref` for `core/content-blocks-get` and `core/content-blocks-update`. With a `type` and without `search`, lists all items of this type.' ),
+				'description'         => __( 'Finds text in the titles and blocks of everything that you can edit: posts and pages, also drafts, synced patterns (`wp_block`), templates, template parts such as the header and the footer, and menus (`wp_navigation`). Use this instead of reading whole pages. Returns a short part of the text of each matching block, and its `ref` for `core/content-blocks-get` and `core/content-blocks-update`. With a `type` and without `search`, lists all items of this type. With `only`, finds what somebody should repair.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -179,6 +179,11 @@ final class WP_Abilities_Content_Blocks {
 									'type'        => 'string',
 									'pattern'     => '\\S',
 									'description' => __( 'All of these words have to be in the same block or title, in any order, also as parts of longer words.' ),
+								),
+								'only'   => array(
+									'type'        => 'string',
+									'enum'        => array( 'problems', 'no_alt_text', 'no_featured_image' ),
+									'description' => __( 'Blocks that the editor can not open or that do not fit the site, images without an alternative text, or items without a featured image.' ),
 								),
 								'type'   => array(
 									'type' => 'string',
@@ -244,13 +249,21 @@ final class WP_Abilities_Content_Blocks {
 												),
 												'text' => array(
 													'type' => 'string',
-													'description' => __( 'The part of the text with the first match.' ),
+													'description' => __( 'The part of the text with the first match, or the file name of an image.' ),
+												),
+												'problems' => array(
+													'type' => 'array',
+													'items' => array( 'type' => 'string' ),
 												),
 											),
 										),
 									),
 								),
 							),
+						),
+						'hint'  => array(
+							'type'        => 'string',
+							'description' => __( 'What to do when nothing was found.' ),
 						),
 						'after' => array(
 							'type'        => 'string',
@@ -663,7 +676,14 @@ final class WP_Abilities_Content_Blocks {
 		$where      = WP_Abilities_Utils::get_input_object( $input, 'where' );
 		$pagination = WP_Abilities_Utils::get_input_object( $input, 'pagination' ) ?? array();
 		$search     = $where['search'] ?? '';
+		$only       = $where['only'] ?? '';
 		$types      = self::get_searchable_types( $input );
+		if ( 'no_featured_image' === $only ) {
+			$types = array_filter( $types, static fn( string $type ): bool => post_type_supports( $type, 'thumbnail' ) );
+		} elseif ( 'no_alt_text' === $only ) {
+			// Patterns have empty images on purpose, so that people fill them.
+			$types = array_diff( $types, array( 'wp_block' ) );
+		}
 		$per_page   = (int) ( $pagination['per_page'] ?? self::DEFAULT_PER_PAGE );
 		// The ID of the post to continue with, and how many of its blocks were already returned.
 		list( $last_id, $skip ) = array_map( 'intval', explode( ':', $pagination['after'] ?? '0:0' ) );
@@ -685,16 +705,36 @@ final class WP_Abilities_Content_Blocks {
 				'ignore_sticky_posts'    => true,
 				'no_found_rows'          => true,
 				'update_post_term_cache' => false,
+				'meta_query'             => 'no_featured_image' === $only ? array(
+					array(
+						'key'     => '_thumbnail_id',
+						'compare' => 'NOT EXISTS',
+					),
+				) : array(),
 			)
 		);
 		remove_filter( 'posts_where', $filter );
+
+		// Returns the blocks to show for a post, or null if it does not match.
+		$find = static function ( WP_Post $post ) use ( $search, $only ): ?array {
+			$found = WP_Block_Markup::search( $post->post_content, $search );
+			if ( ! $found && '' !== $search && null === WP_Block_Markup_Editor::find_words( $post->post_title, $search ) ) {
+				return null;
+			}
+			if ( ! in_array( $only, array( 'problems', 'no_alt_text' ), true ) ) {
+				return $found;
+			}
+			$found = ( new WP_Block_Markup_Editor( $post->post_content, $post->post_type ) )->check_blocks( $only );
+			return $found ? $found : null;
+		};
 
 		$items = array();
 		if ( ! $last_id && empty( $where['ids'] ) ) {
 			// There are only a few dozen of these, and many are not in the database. So the first page has all of them.
 			foreach ( WP_Abilities_Design_Content::get_all( $types ) as $post ) {
-				$found = WP_Block_Markup::search( $post->post_content, $search );
-				if ( ( $found || self::matches_title( $post, $search ) ) && WP_Abilities_Design_Content::can_edit( $post ) ) {
+				// What is wrong in a file of the theme is not up to the site.
+				$found = WP_Abilities_Design_Content::can_edit( $post ) && ( $post->ID || ! $only ) ? $find( $post ) : null;
+				if ( null !== $found ) {
 					$items[] = self::get_result( $post, $found );
 				}
 			}
@@ -710,10 +750,11 @@ final class WP_Abilities_Content_Blocks {
 				continue;
 			}
 			$offset = $post->ID === $last_id ? $skip : 0;
-			$found  = array_slice( WP_Block_Markup::search( $post->post_content, $search ), $offset );
-			if ( ! $found && ( $offset || ! self::matches_title( $post, $search ) ) ) {
+			$found  = $find( $post );
+			if ( null === $found || ( $offset && count( $found ) <= $offset ) ) {
 				continue;
 			}
+			$found = array_slice( $found, $offset );
 			if ( $per_page < 1 ) {
 				return array(
 					'items' => $items,
@@ -729,20 +770,13 @@ final class WP_Abilities_Content_Blocks {
 			}
 			$per_page -= max( 1, count( $found ) );
 		}
-		return array( 'items' => $items );
-	}
-
-	/**
-	 * Checks if the title of a post has all words of a search.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param WP_Post $post   Post.
-	 * @param string  $search Words, or an empty string for every post.
-	 * @return bool Whether it has.
-	 */
-	private static function matches_title( WP_Post $post, string $search ): bool {
-		return '' === $search || null !== WP_Block_Markup_Editor::find_words( $post->post_title, $search );
+		if ( $items ) {
+			return array( 'items' => $items );
+		}
+		return array(
+			'items' => array(),
+			'hint'  => $only ? __( 'There is nothing like that.' ) : __( 'No block and no title has all of these words. Try fewer or other words. Without `search`, a `type` lists all of its items.' ),
+		);
 	}
 
 	/**
