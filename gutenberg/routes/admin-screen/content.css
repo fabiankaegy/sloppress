@@ -327,7 +327,7 @@
 }
 
 /* The title of an error is a sentence. */
-.admin-app__page:has(.admin-app__error-actions) h1 {
+.admin-app__page:has(.admin-app__error-actions) .admin-app__page-header-title {
 	white-space: normal;
 }
 

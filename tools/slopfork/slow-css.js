@@ -2,10 +2,11 @@
  * Finds CSS that makes a page slow, in files given as arguments. `lint.sh` runs it. What it finds
  * must not come back, because nobody sees the reason for the delay:
  *
- * - `.card:has(img) > :last-child`. Something with `:has()` that ends without a name. When any other
- *   rule on the page has `:has()`, also one of a plugin, browsers calculate the styles of thousands
- *   of elements again for each one that something adds or changes. With a class at the end, they
- *   only look at the elements that have it.
+ * - `.card:has(img) > :last-child` or `.card:has(img) a`. Something with `:has()` that ends without a
+ *   class, also in a rule inside of it. Browsers keep the ends of all rules with `:has()` in one
+ *   list, also those of plugins. When something changes in an element that any of them is about, they
+ *   calculate everything in it that is in this list, such as every link. With a class at the end,
+ *   they only look at the elements that have it.
  * - `body:has(.footer) .message`. Browsers calculate the whole page again for each element that
  *   something adds. Start at an element close to the other one, such as `.page:has(.footer) ~ .message`.
  * - `:has([class~="open"])`. Browsers check it for the whole page whenever any class changes. Use
@@ -60,12 +61,32 @@ function without( selector, name ) {
 	return without( selector.slice( 0, start ) + selector.slice( end ), name );
 }
 
-/** Tells whether the elements at the end of a selector have a class, an ID, an attribute, or a tag. */
-function hasName( selector ) {
+/**
+ * Tells whether the elements at the end of a selector have a name.
+ *
+ * @param {string} selector The selector.
+ * @param {RegExp} name     What a name is. Default a class, an ID, an attribute, or a tag.
+ * @return {boolean} Whether they do.
+ */
+function hasName( selector, name = /[.#[&]|^[a-z]/i ) {
 	const last = without( without( split( selector, /[\s>+~]/ ).pop() ?? '', 'has' ), 'not' );
 	const inner = /:(?:is|where)\((.*)\)/.exec( last )?.[ 1 ];
 	const own = last.replace( /:(?:is|where)\(.*\)/, '' ).replace( /::?[a-z-]+(\([^)]*\))?/g, '' );
-	return /[.#[]|^[a-z]/i.test( own ) || ( !! inner && split( inner, /,/ ).every( hasName ) );
+	return name.test( own ) || ( !! inner && split( inner, /,/ ).every( ( one ) => hasName( one, name ) ) );
+}
+
+/**
+ * Tells whether a selector with `:has()` ends with something that only a few elements have. When
+ * the elements at the end are the ones that `:has()` is about, a tag is enough.
+ */
+function hasRareName( selector ) {
+	const last = split( selector, /[\s>+~]/ ).pop();
+	const inner = /:(?:is|where)\((.*)\)/.exec( last )?.[ 1 ];
+	if ( inner && ! split( inner, /,/ ).filter( ( one ) => one.includes( ':has(' ) && split( one, /[\s>+~]/ ).length > 1 ).every( hasRareName ) ) {
+		return false;
+	}
+	// A page has only a few line breaks, with nothing in them.
+	return 'br' === last || hasName( selector, last.includes( ':has(' ) ? undefined : /[.#]|\[data-/ );
 }
 
 /** Returns the selectors of a rule, with the ones around it. */
@@ -97,8 +118,8 @@ for ( const file of process.argv.slice( 2 ) ) {
 				report( rule, `\`${ selector }\` has :has() on the whole page. Use an element closer to what it changes.` );
 			} else if ( /:has\([^{]*\[(class|style)[~^$*|]?=/.test( selector ) ) {
 				report( rule, `\`${ selector }\` checks an attribute in :has(). Use a class.` );
-			} else if ( selector.includes( ':has(' ) && ! hasName( selector ) ) {
-				report( rule, `\`${ selector }\` has :has() and no name at the end. Add a class there.` );
+			} else if ( selector.includes( ':has(' ) && ! hasRareName( selector ) ) {
+				report( rule, `\`${ selector }\` has :has() and no class at the end. Add one there.` );
 			} else if ( /\[(class|style)[~^$*|]?=/.test( selector ) && ! hasName( selector ) ) {
 				report( rule, `\`${ selector }\` checks an attribute and has no name at the end. Add a class or a tag there.` );
 			}

@@ -331,10 +331,10 @@
 	align-items: center;
 	min-height: 1lh;
 	max-width: 240px;
+}
 
-	> [role="progressbar"] {
-		flex: 1;
-	}
+.admin-app__upload-detail > [role="progressbar"] {
+	flex: 1;
 }
 
 /* A long reason takes another line, and does not make the column wider. */

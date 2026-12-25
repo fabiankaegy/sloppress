@@ -83,7 +83,7 @@
 	min-width: 0;
 }
 
-.dataviews-view-table tr:has(.admin-app__option-value) td {
+.dataviews-view-table td:is(:has(.admin-app__option-value), :has(~ td .admin-app__option-value)) {
 	vertical-align: middle;
 }
 
