@@ -63,6 +63,7 @@ test.describe( 'Crops of the featured image', () => {
 			await expect( list.nth( 1 ) ).toHaveCSS( 'object-position', '20% 50%' );
 		}
 		await page.keyboard.press( 'Escape' );
+		await expect( crops.getByText( 'after you save' ) ).toBeVisible();
 
 		// One for this crop only, and back.
 		const square = crops.getByRole( 'button', { name: 'Square cards' } );
@@ -87,6 +88,7 @@ test.describe( 'Crops of the featured image', () => {
 			.getByRole( 'button', { name: 'Save', exact: true } )
 			.click();
 		await expect( page.getByRole( 'button', { name: 'Dismiss this notice' } ).first() ).toBeVisible();
+		await expect( crops.getByText( 'after you save' ) ).toBeHidden();
 		await page.reload();
 		await expect( pictures.nth( 1 ) ).toHaveAttribute( 'src', /test-image-large/ );
 

@@ -357,6 +357,7 @@ A post shows its featured image in many cards: wide in the news, square in a sid
 - **Another file only for a screen size,** with a `picture` element, so the browser loads one. For the space of a block, only the shape and the focal point change, see "Other crops for other sizes".
 - **What is missing falls back:** a deleted picture to the featured image, and a focal point to the middle. A crop that the theme does not have is ignored.
 - **A list** loads all pictures of its posts with one query (`update_post_thumbnail_cache()`), also when the card is a synced pattern.
+- The preview of a published post has the crops only after they are saved, and the panel says so.
 - The Cover block and the form of posts without the block editor do not have the crops.
 
 **PHP:** `src/wp-includes/featured-image-crops.php`. Small changes are in `post-thumbnail-template.php`, `block-image-sizes.php`, `class-wp-theme-json.php`, `uses.php` and its index, `class-wp-block-markup-site-checker.php`, and the `index.php` of the Featured Image and Post Template blocks.

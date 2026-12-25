@@ -158,9 +158,13 @@ export default function FeaturedImageCrops() {
 		offset: 36,
 		shift: true,
 	} as const;
-	const { featured, stored, pictures } = useSelect(
+	const { featured, stored, pictures, isMissingInPreview } = useSelect(
 		( select ) => {
-			const { getEditedPostAttribute } = select( editorStore );
+			const {
+				getCurrentPostAttribute,
+				getEditedPostAttribute,
+				isCurrentPostPublished,
+			} = select( editorStore );
 			const id = getEditedPostAttribute( 'featured_media' ) as
 				number | undefined;
 			const value = getEditedPostAttribute( 'featured_image_crops' ) as
@@ -178,6 +182,10 @@ export default function FeaturedImageCrops() {
 			return {
 				featured: id,
 				stored: own,
+				// Its preview comes from an autosave, which does not have the crops.
+				isMissingInPreview:
+					isCurrentPostPublished() &&
+					value !== getCurrentPostAttribute( 'featured_image_crops' ),
 				// One request for all of them.
 				pictures:
 					crops?.length && ids.length
@@ -322,6 +330,11 @@ export default function FeaturedImageCrops() {
 					);
 				} ) }
 			</Stack>
+			{ isMissingInPreview && (
+				<Text variant="body-sm">
+					{ __( 'The preview shows the new crops after you save.' ) }
+				</Text>
+			) }
 		</Stack>
 	);
 }
