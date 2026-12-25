@@ -234,6 +234,26 @@ test( 'a block can start with an empty file, and shows up without a restart', as
 	await page.close();
 } );
 
+test( 'the comparison waits for a block that shows that it loads', async () => {
+	const script = readFileSync( path.join( project, 'plugin/editor.js' ), 'utf8' );
+	write( 'plugin/editor.js', `${ script }
+wp.blocks.registerBlockType( 'bay/tide', {
+	edit: function Tide() {
+		const [ isLoading, setIsLoading ] = wp.element.useState( true );
+		wp.element.useEffect( () => void setTimeout( () => setIsLoading( false ), 1500 ), [] );
+		return wp.element.createElement( 'p', wp.blockEditor.useBlockProps(), isLoading ? wp.element.createElement( wp.components.Spinner ) : 'High tide' );
+	},
+} );
+` );
+	write( 'plugin/blocks/tide/render.php', '<p <?php echo get_block_wrapper_attributes(); ?>>High tide</p>' );
+	write( 'plugin/blocks/tide/block.json', JSON.stringify( { apiVersion: 3, name: 'bay/tide', title: 'Tide', editorScript: 'bay-blocks', render: 'file:./render.php' } ) );
+	const { id } = await waitForStory( 'Bay Blocks/Components/Tide' );
+	const { page } = await storybook.open( id );
+	// The first result has to be right already, because `wp-storybook test` can read it.
+	assert.equal( await page.locator( '[data-differences]' ).getAttribute( 'data-differences' ), '[]' );
+	await page.close();
+} );
+
 test( 'a pattern can start with an empty file, too', async () => {
 	write( 'theme/patterns/news.php', '' );
 	const { id } = await waitForStory( 'Bay/Patterns/News' );
