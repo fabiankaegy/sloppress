@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { AppData } from './router';
 
 export interface BundleScriptEntry {
 	id: string;
@@ -42,6 +43,41 @@ export function registerBundle( name: string, bundle: unknown ) {
 export function getPageBundle( slug: string ) {
 	const name = `page-${ slug }`;
 	return registry.has( name ) || getBundles()[ name ] ? name : 'more';
+}
+
+/** What a screen can have whose component is in the bundle `more`. */
+const MORE_PARTS = [
+	'dashboard',
+	'request',
+	'options',
+	'directory',
+	'themes',
+	'tool',
+	'media',
+];
+
+/**
+ * Returns the name of the bundle with the component of a screen.
+ *
+ * @param data What PHP knows about the screen.
+ * @return The name, or undefined when the app has the component already.
+ */
+export function getScreenBundle( data: AppData ) {
+	const { page, posts, error } = data;
+	if ( error ) {
+		return undefined;
+	}
+	if ( posts ) {
+		return 'posts';
+	}
+	if ( page ) {
+		return getPageBundle( page );
+	}
+	const parts = data.screen as unknown as Record< string, unknown >;
+	if ( MORE_PARTS.some( ( part ) => parts[ part ] ) ) {
+		return 'more';
+	}
+	return parts.list ? 'list' : undefined;
 }
 
 export function getRegisteredBundle( name: string ) {

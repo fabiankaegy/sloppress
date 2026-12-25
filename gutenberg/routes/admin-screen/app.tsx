@@ -4,8 +4,8 @@ import {
 	useSyncExternalStore,
 } from '@wordpress/element';
 import {
-	getPageBundle,
 	getRegisteredBundle,
+	getScreenBundle,
 	loadBundle,
 	subscribeBundles,
 	useLocation,
@@ -41,52 +41,43 @@ function LazyBundle( {
  * live in split bundles loaded on demand or in idle time.
  */
 export function AdminApp() {
-	const { screen: data, page, posts, error } = useLocation().data;
+	const { data } = useLocation();
+	const { page, posts, error } = data;
 	if ( error ) {
-		return <ErrorScreen screen={ data } error={ error as AdminError } />;
+		return (
+			<ErrorScreen screen={ data.screen } error={ error as AdminError } />
+		);
 	}
+	const bundle = getScreenBundle( data );
 	if ( posts ) {
-		const list = data as any;
+		const screen = data.screen as any;
 		return (
 			<LazyBundle
-				key={ `posts-${ list.postType }` }
+				key={ `posts-${ screen.postType }` }
 				bundle="posts"
-				props={ { screen: list, posts } }
+				props={ { screen, posts } }
 			/>
 		);
 	}
-	const screen = data as Screen;
-	if (
-		page ||
-		screen.dashboard ||
-		screen.request ||
-		screen.options ||
-		screen.directory ||
-		screen.themes ||
-		screen.tool ||
-		screen.media
-	) {
+	const screen = data.screen as Screen;
+	const { file, args, list } = screen;
+	if ( bundle === 'list' ) {
 		return (
 			<LazyBundle
-				key={ `more-${ screen.file }-${ page ?? '' }` }
-				bundle={ page ? getPageBundle( page ) : 'more' }
+				key={ `${ file } ${ list!.args.taxonomy } ${ list!.args.id }` }
+				bundle={ bundle }
+				props={ { screen, list } }
+			/>
+		);
+	}
+	if ( bundle ) {
+		return (
+			<LazyBundle
+				key={ `more-${ file }-${ page ?? '' }` }
+				bundle={ bundle }
 				props={ { screen, page } }
 			/>
 		);
 	}
-	if ( screen.list ) {
-		return (
-			<LazyBundle
-				key={ `${ screen.file } ${ screen.list.args.taxonomy } ${ screen.list.args.id }` }
-				bundle="list"
-				props={ { screen, list: screen.list } }
-			/>
-		);
-	}
-	return (
-		<ContentScreen
-			key={ `${ screen.file } ${ screen.args.id }` }
-			screen={ screen }
-		/>
-	);
+	return <ContentScreen key={ `${ file } ${ args.id }` } screen={ screen } />;
 }

@@ -22,7 +22,7 @@ describe( 'getChangedView', () => {
 			sort: { field: 'date', direction: 'desc' },
 		} as View;
 		expect(
-			getChangedView( { ...view, sort: undefined }, view ).sort
+			getChangedView( { ...view, sort: undefined }, view, view ).sort
 		).toEqual( view.sort );
 	} );
 

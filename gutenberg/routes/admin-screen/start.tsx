@@ -64,5 +64,7 @@ export function start() {
 	takePrinted();
 	showData( pathname + search + hash, data );
 	flushSync( () => createRoot( element ).render( <Root /> ) );
+	// The sheet that was there until now.
+	document.documentElement.classList.remove( 'wp-admin-app-page' );
 	scheduleIdleBundles();
 }

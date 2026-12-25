@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
+import { waitForApp } from '../utils/admin-app';
 
 // The other tests are for the classic screens.
 test.use( { extraHTTPHeaders: {} } );
@@ -36,7 +37,7 @@ const SCREENS = [
 ];
 
 /**
- * Loads the scripts late, as on a slow connection. The first HTML is what people see until then.
+ * Loads the scripts late, as on a slow connection. The frame with an empty sheet is what people see until then.
  *
  * @param {Object} page The page.
  */
@@ -56,15 +57,8 @@ const watchShifts = ( page ) =>
 	page.addInitScript( () => {
 		window.layoutShifts = [];
 		new PerformanceObserver( ( list ) => {
-			for ( const { hadRecentInput, value, sources, startTime } of list.getEntries() ) {
+			for ( const { hadRecentInput, value, sources } of list.getEntries() ) {
 				if ( hadRecentInput || value < 0.0005 ) {
-					continue;
-				}
-				// The browser can show a screen for one frame before it has read all of its HTML. Waiting
-				// for that would show every screen later. So until then, small steps are fine, such as
-				// a column that gets wider for a later row, and only a panel without its room is not.
-				const [ { domInteractive } ] = performance.getEntriesByType( 'navigation' );
-				if ( ( ! domInteractive || startTime < domInteractive ) && value < 0.05 ) {
 					continue;
 				}
 				for ( const { node, previousRect, currentRect } of sources ) {
@@ -111,6 +105,66 @@ test.describe( 'The admin app holds still', () => {
 			}
 		} );
 	}
+
+	for ( const size of SIZES ) {
+		test( `from the empty sheet to the screen, ${ size.width } pixels wide`, async ( {
+			page,
+		} ) => {
+			await page.setViewportSize( size );
+			const getPlace = ( selector ) =>
+				page.evaluate( ( name ) => {
+					const { x, y, width, height } = document
+						.querySelector( name )
+						.getBoundingClientRect();
+					return { x, y, width, height };
+				}, selector );
+			let show;
+			const isShown = new Promise( ( resolve ) => ( show = resolve ) );
+			await page.route( /dist\/admin-app(\.min)?\.js/, async ( route ) => {
+				await isShown;
+				await route.continue();
+			} );
+			await page.goto( '/wp-admin/options-general.php', { waitUntil: 'commit' } );
+			await expect( page.locator( '.wp-admin-app-page #wpcontent' ) ).toBeVisible();
+			const sheet = await getPlace( '#wpcontent' );
+			show();
+			await expect( page.locator( '#wp-admin-app h1' ) ).toBeVisible();
+			const panel = await getPlace( '.admin-app__panel' );
+			// On a phone, the whole page has the color of the sheet.
+			const getBox = ( { x, y, width, height } ) => [
+				x,
+				width,
+				size.width > 782 && y + height,
+			];
+			expect( getBox( panel ) ).toEqual( getBox( sheet ) );
+			await expect( page.locator( '.wp-admin-app-page' ) ).toHaveCount( 0 );
+		} );
+	}
+
+	test( 'until the script of the next screen is there', async ( { admin, page } ) => {
+		// Then it does not load ahead.
+		await page.addInitScript( () =>
+			Object.defineProperty( navigator, 'connection', { value: { saveData: true } } )
+		);
+		await admin.visitAdminPage( 'options-general.php' );
+		await waitForApp( page );
+		let load;
+		const isLoading = new Promise( ( resolve ) => ( load = resolve ) );
+		await page.route( /dist\/admin-app-more(\.min)?\.js/, async ( route ) => {
+			await isLoading;
+			await route.continue();
+		} );
+		const answer = page.waitForResponse( /import\.php/ );
+		await page.evaluate( () => ( window.isSamePage = true ) );
+		await page.locator( '#adminmenu a[href="import.php"]' ).dispatchEvent( 'click' );
+		await answer;
+		await page.waitForTimeout( 300 );
+		const title = page.locator( '#wp-admin-app h1' );
+		await expect( title ).toHaveText( 'General Settings' );
+		load();
+		await expect( title ).toHaveText( 'Import' );
+		expect( await page.evaluate( () => window.isSamePage ) ).toBe( true );
+	} );
 
 	test( 'when the layout of the posts changes', async ( {
 		admin,

@@ -223,6 +223,7 @@ class WP_Admin_App_Screen {
 			if ( $has_vars ) {
 				add_action( 'admin_footer', $js_vars );
 			}
+			wp_admin_app_print_classic_script();
 			echo $this->notices, $this->dashboard ? $this->dashboard->restore( $content ) : $content; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed.
 			if ( 'edit-comments.php' === $this->file ) {
 				remove_filter( 'wp_comment_reply', array( __CLASS__, 'skip_comment_reply' ) );

@@ -18,7 +18,7 @@ import {
 import type { ScreenData } from './screen';
 import { settleServerHtml, showServerHtml } from './morph';
 import { getPageData, isPageReady, onPageReady } from './page';
-import { preloadBundleForPath } from './bundles';
+import { getScreenBundle, loadBundle, preloadBundleForPath } from './bundles';
 import type { Message } from './messages';
 import {
 	fetchAdmin,
@@ -409,17 +409,26 @@ export function isActionLink( link: HTMLAnchorElement ): boolean {
 }
 
 /**
- * Loads the scripts and styles of a screen that the page does not have, without using them yet.
+ * Loads the scripts and styles of a screen that the page does not have, without using them yet. The
+ * component is one of them, so the last screen stays until the next one can draw.
  *
  * @param screen The screen.
  * @param source Its document.
+ * @return Whether the component is here. Otherwise, a page load tries it again.
  */
 async function preloadFiles( screen: ScreenDocument, source: Document ) {
-	const [ styles ] = await Promise.all( [
+	const bundle = getScreenBundle( screen.data );
+	const [ styles, , hasComponent ] = await Promise.all( [
 		preloadStyles( source ),
 		preloadScripts( screen.scripts ),
+		! bundle ||
+			loadBundle( bundle ).then(
+				() => true,
+				() => false
+			),
 	] );
 	screen.styles = styles;
+	return hasComponent;
 }
 
 /**
@@ -460,8 +469,7 @@ async function loadScreen(
 	if ( ! isSameScreen( path ) && hasNewNoticeControls( screen ) ) {
 		return undefined;
 	}
-	await preloadFiles( screen, version.source );
-	if ( ! isActual() ) {
+	if ( ! ( await preloadFiles( screen, version.source ) ) || ! isActual() ) {
 		return undefined;
 	}
 	requests.delete( path );
@@ -749,7 +757,10 @@ async function showAnswer(
 		return screen?.data;
 	}
 
-	await preloadFiles( screen, source );
+	if ( ! ( await preloadFiles( screen, source ) ) ) {
+		window.location.assign( response.url );
+		return screen.data;
+	}
 	const answer = visit( path, screen, Date.now() + 1 );
 	if ( isSame && screen.kind !== 'page' ) {
 		update = answer;
