@@ -456,6 +456,39 @@ HTML;
 	}
 
 	/**
+	 * A repair is the last thing where somebody expects to lose a sentence.
+	 */
+	public function test_a_repair_names_what_would_be_gone() {
+		$content = "<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Hours</h2>\n<p>Closed &amp; quiet on <em>holidays</em>. <a href=\"/plan/\">The plan</a></p>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>The plan</p>\n<!-- /wp:paragraph -->";
+		$repair  = array(
+			'action'     => 'update',
+			'ref'        => self::get_ref( $content, 'core/heading' ),
+			'attributes' => array(),
+		);
+
+		$error = WP_Block_Markup::edit( $content, array( $repair ) );
+		$this->assertWPError( $error );
+		$this->assertSame( array( 'content_would_be_lost' ), $error->get_error_codes() );
+		$this->assertStringContainsString( '“Closed & quiet on”, “holidays”, “/plan/”, “The plan”', $error->get_error_message() );
+
+		// In another place, with other tags.
+		$move     = array(
+			'action'   => 'insert',
+			'to'       => $repair['ref'],
+			'position' => 'after',
+			'blocks'   => array(
+				array(
+					'name'       => 'core/paragraph',
+					'attributes' => array( 'content' => 'Closed &amp; quiet on <strong>holidays</strong>. <a href="/plan/">The plan</a>' ),
+				),
+			),
+		);
+		$repaired = "<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Hours</h2>\n<!-- /wp:heading -->";
+		$this->assertStringStartsWith( "{$repaired}\n\n<!-- wp:paragraph -->\n<p>Closed", WP_Block_Markup::edit( $content, array( $repair, $move ) ) );
+		$this->assertStringStartsWith( "{$repaired}\n\n<!-- wp:paragraph -->\n<p>The plan", WP_Block_Markup::edit( $content, array( $repair + array( 'can_lose_content' => true ) ) ) );
+	}
+
+	/**
 	 * @dataProvider data_refused_edits
 	 *
 	 * @param string $content Block markup. The change is for the first block that has "me" as its name.
