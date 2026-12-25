@@ -1,10 +1,9 @@
-import { hasBlockSupport } from '@wordpress/blocks';
 import { useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
 import { useSettings } from '../components/use-settings';
 import { store as blockEditorStore } from '../store';
-import type { DesignedState } from '../store/designed-state';
+import { supportsSpace } from '../store/designed-state';
 import { useStyleOverride } from './utils';
 import { unlock } from '../lock-unlock';
 import type { BlockListBlockFeatureProps, BlockStyle } from './types';
@@ -40,19 +39,6 @@ const { getContainerQuery, getContainerRules, getContainerSizes } = unlock(
 export { getContainerQuery, getContainerRules, getContainerSizes };
 
 /**
- * Whether people can design a block for its space. Only blocks with a layout: for a text or an
- * image alone, there would be a menu on every block and little to change.
- *
- * @param blockName Name of the block type.
- * @return Whether they can.
- */
-export const supportsSpace = ( blockName: string ) =>
-	hasBlockSupport( blockName, 'layout' ) || blockName === 'core/media-text';
-
-const isShown = ( designed: DesignedState | null, clientId: string ) =>
-	designed?.clientId === clientId && designed.name.startsWith( '@' );
-
-/**
  * Makes the canvas show the styles for a size while someone designs it, also where the block
  * has another width.
  *
@@ -67,10 +53,10 @@ export function useSpacePreview< Css extends string | undefined >(
 	const [ settings ] = useSettings( 'viewport' );
 	const name = useSelect(
 		( select ) => {
-			const designed = unlock(
+			return unlock(
 				select( blockEditorStore )
-			).getDesignedState( clientId ) as DesignedState | null;
-			return isShown( designed, clientId ) ? designed!.name : undefined;
+			).getSelectedBlockStyleState( clientId ).space as
+				string | undefined;
 		},
 		[ clientId ]
 	);
@@ -104,12 +90,30 @@ function useBlockProps( {
 	style,
 }: BlockListBlockFeatureProps & { style?: BlockStyle } ) {
 	const [ settings ] = useSettings( 'viewport' );
-	const isNeeded = useMemo(
+	const sizes = useMemo(
 		() =>
-			getContainerSizes( settings ).some(
-				( { name } ) => style?.[ `@${ name }` ]
-			),
+			getContainerSizes( settings )
+				.map( ( { name } ) => `@${ name }` )
+				.filter( ( name ) => style?.[ name ] ),
 		[ settings, style ]
+	);
+	const isNeeded = useSelect(
+		( select ) => {
+			const { getBlockAttributes, getBlockName, getBlockParents } =
+				select( blockEditorStore );
+			const hasStyles = ( id: string ) => {
+				const parentStyle = getBlockAttributes( id )?.style as
+					BlockStyle | undefined;
+				return sizes.some( ( name ) => parentStyle?.[ name ] );
+			};
+			// A picture in a card follows the space of the card.
+			return (
+				sizes.length > 0 &&
+				( supportsSpace( getBlockName( clientId )! ) ||
+					! getBlockParents( clientId ).some( hasStyles ) )
+			);
+		},
+		[ clientId, sizes ]
 	);
 	useStyleOverride( {
 		css: isNeeded
