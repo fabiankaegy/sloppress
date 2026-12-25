@@ -39,7 +39,8 @@
  *     @type string $url     Optional. Where the person can do the same in the admin, when nobody can be asked.
  *     @type string $hint    Optional. What the agent can do instead, when nobody can be asked.
  * }
- * @return array|WP_Error What the person filled in, or an error: `person_needed` or `person_declined`.
+ * @return array|WP_Error What the person filled in, or an error: `person_needed`, with all of $args as `question` in its
+ *                        data, or `person_declined`.
  */
 function wp_ask_person( $args ) {
 	$args = wp_parse_args(
@@ -86,18 +87,19 @@ function wp_ask_person( $args ) {
 			return rest_sanitize_value_from_schema( $content, $schema, 'answer' );
 		}
 	}
+
+	// For whoever can not ask. Something that can uses the question in the data.
+	/* translators: %s: A question, such as "Publish “Summer menu”?". */
+	$text = sprintf( __( 'Nothing changed, because a person has to agree first: %s' ), $args['message'] );
+	if ( '' !== $args['hint'] ) {
+		$text .= ' ' . $args['hint'];
+	} elseif ( '' !== $args['url'] ) {
+		/* translators: %s: URL. */
+		$text .= ' ' . sprintf( __( 'They can do it at %s instead.' ), $args['url'] );
+	}
 	return new WP_Error(
 		'person_needed',
-		// For whoever can not ask. Something that can uses the question in the data.
-		sprintf(
-			/* translators: 1: A question, such as "Publish “Summer menu”?". 2: What to do instead. */
-			__( 'Nothing changed, because a person has to agree first: %1$s %2$s' ),
-			$args['message'],
-			'' === $args['hint'] && '' !== $args['url']
-				/* translators: %s: URL. */
-				? sprintf( __( 'They can do it at %s instead.' ), $args['url'] )
-				: $args['hint']
-		),
+		$text,
 		array(
 			'status'   => 409,
 			'question' => $args,
