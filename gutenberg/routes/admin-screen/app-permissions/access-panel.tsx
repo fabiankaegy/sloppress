@@ -320,7 +320,7 @@ export function AccessPanel( {
 	);
 	const isOtherApps = person.id === OTHER_APPS;
 	const isSiteAi = person.id === SITE_AI;
-	let appsIntro = __(
+	let appsIntro: string = __(
 		'An app can connect again as a new one. So limit all other apps, and allow more to the ones that you know.'
 	);
 	if ( isOtherApps ) {
