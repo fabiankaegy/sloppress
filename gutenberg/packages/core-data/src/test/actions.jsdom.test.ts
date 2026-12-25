@@ -40,7 +40,15 @@ const apiFetchMock = apiFetch as unknown as Mock;
  * @param args The mocked thunk arguments.
  */
 function thunkArgs( args: Record< string, unknown > ): CoreDataThunkArgs {
-	return args as unknown as CoreDataThunkArgs;
+	return {
+		...args,
+		select: {
+			// No save is running, and nothing is edited.
+			isSavingEntityRecord: () => false,
+			getEntityRecordEdits: () => undefined,
+			...( args.select as object ),
+		},
+	} as unknown as CoreDataThunkArgs;
 }
 
 function mockEntityConfig< T extends { kind: string; name: string } >(
