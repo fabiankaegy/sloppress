@@ -24,7 +24,7 @@
  * @phpstan-type Run_Row array{
  *     id: string, type: string, state: string, user_id: string, input: string|null, context: string|null,
  *     saved: string|null, result: string|null, worker: string, worker_since: string, worker_seen: string,
- *     worker_until: string, wanted_until: string, not_before: string, deaths: string, died_after: string, ticket: string, state_since: string, created_gmt: string,
+ *     worker_until: string, wanted_until: string, not_before: string, deaths: string, died_after: string, deaths_in_row: string, ticket: string, state_since: string, created_gmt: string,
  *     ended_gmt: string|null, expires: string
  * }
  * @phpstan-type Run_Event array{ seq: int, time: float, type: string, data: mixed }
@@ -326,22 +326,32 @@ final class WP_Run_Store {
 		}
 
 		// A worker that did not give the run back died. Without anything new since the last time, it always dies at the same place.
+		// When only the connection of the browser broke, PHP can be fine. That counts for the deaths in a row, which also has
+		// those that say something first each time.
 		$deaths     = 0;
 		$died_after = 0;
+		$in_row     = 0;
 		if ( '' !== $row['worker'] ) {
-			$died_after = self::get_last_number( $id );
-			$deaths     = $died_after === (int) $row['died_after'] ? $row['deaths'] + 1 : 1;
+			$in_row     = $row['deaths_in_row'] + 1;
+			$deaths     = (int) $row['deaths'];
+			$died_after = (int) $row['died_after'];
+			if ( ! $is_dead ) {
+				$last       = self::get_last_number( $id );
+				$deaths     = $last === $died_after ? $deaths + 1 : 1;
+				$died_after = $last;
+			}
 		}
 
 		$claimed = $wpdb->query(
 			$wpdb->prepare(
-				"UPDATE %i SET worker = %s, worker_since = UNIX_TIMESTAMP(), worker_seen = UNIX_TIMESTAMP(), worker_until = UNIX_TIMESTAMP() + %d, wanted_until = 0, deaths = %d, died_after = %d
+				"UPDATE %i SET worker = %s, worker_since = UNIX_TIMESTAMP(), worker_seen = UNIX_TIMESTAMP(), worker_until = UNIX_TIMESTAMP() + %d, wanted_until = 0, deaths = %d, died_after = %d, deaths_in_row = %d
 				WHERE id = %s AND state = 'running' AND worker = %s AND not_before <= UNIX_TIMESTAMP() AND ( worker = '' OR worker_until <= UNIX_TIMESTAMP() OR 1 = %d )",
 				$wpdb->runs,
 				$worker,
 				self::LEASE,
 				$deaths,
 				$died_after,
+				$in_row,
 				$id,
 				$row['worker'],
 				(int) $is_dead
@@ -352,8 +362,37 @@ final class WP_Run_Store {
 		}
 
 		self::hold( $id );
-		$row['deaths'] = (string) $deaths;
+		$row['deaths']        = (string) ( $in_row >= WP_Run_Worker::MAX_DEATHS_IN_ROW ? $in_row : $deaths );
+		$row['deaths_in_row'] = (string) $in_row;
 		return $row;
+	}
+
+	/**
+	 * Whether it is the turn of the owner of a queued run. A browser that asks all the time does not come before the others.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id ID of the run.
+	 */
+	private static function has_turn( string $id ): bool {
+		global $wpdb;
+
+		$next = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT r.user_id, r.wanted_until > UNIX_TIMESTAMP() AS is_wanted, r.user_id = ( SELECT m.user_id FROM %i m WHERE m.id = %s ) AS is_mine FROM %i r
+				WHERE r.state = 'queued' AND r.not_before <= UNIX_TIMESTAMP()
+				ORDER BY ( SELECT MAX( o.worker_since ) FROM %i o WHERE o.user_id = r.user_id ), r.state_since LIMIT 1",
+				$wpdb->runs,
+				$id,
+				$wpdb->runs,
+				$wpdb->runs
+			)
+		);
+
+		// Without a browser or a request of the site to itself, nobody would start the other one soon.
+		return ! $next || $next->is_mine || ( ! $next->is_wanted && ! WP_Run_Worker::has_loopback() );
 	}
 
 	/**
@@ -368,6 +407,10 @@ final class WP_Run_Store {
 	 */
 	private static function admit( string $id ): bool {
 		global $wpdb;
+
+		if ( ! self::has_turn( $id ) ) {
+			return false;
+		}
 
 		// One statement, because two requests can ask at the same moment. When they block each other, one gets an error and waits.
 		$suppress = $wpdb->suppress_errors();

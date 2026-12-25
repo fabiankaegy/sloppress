@@ -267,6 +267,7 @@ final class WP_Run implements JsonSerializable {
 			}
 			$settings                      = $this->get_settings();
 			$settings['origin']['session'] = WP_Run_Owner::get_origin()['session'];
+			$settings['origin']['time']    = microtime( true );
 			WP_Run_Store::set_context( $this->id, (string) wp_json_encode( $settings ) );
 		}
 
