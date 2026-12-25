@@ -34,6 +34,7 @@ import {
 } from '@wordpress/routes-admin-app/list';
 import { Badge, Icon, Switch } from '@wordpress/ui';
 import type { ComponentProps, MouseEvent, ReactNode } from 'react';
+import { ActionCommands } from '../admin-post-list/action-commands';
 import {
 	getBulkRequest,
 	runListAction,
@@ -746,6 +747,13 @@ export function ListContent( {
 						<ServerHtml html={ screen.html } />
 					</div>
 				) }
+				<ActionCommands
+					actions={ actions }
+					items={ rows.filter( ( { id } ) =>
+						selection.includes( id )
+					) }
+					getTitle={ ( { title } ) => title }
+				/>
 				{ children }
 			</div>
 			<PluginLinks admin={ admin } />

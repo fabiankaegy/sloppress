@@ -3925,6 +3925,12 @@ function wp_enqueue_classic_theme_styles() {
 function wp_enqueue_command_palette_assets() {
 	global $menu, $submenu;
 
+	// It has an index that the page does not have to print. The rest of this is only here for changes from upstream.
+	if ( function_exists( 'wp_enqueue_command_palette_with_index' ) ) {
+		wp_enqueue_command_palette_with_index();
+		return;
+	}
+
 	$command_palette_settings = array(
 		'is_network_admin' => is_network_admin(),
 	);

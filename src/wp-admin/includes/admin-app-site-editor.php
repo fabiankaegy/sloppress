@@ -69,8 +69,10 @@ function wp_get_site_editor_screen_origin( $query ) {
 	if ( 'styles' === $query['page'] && ! empty( $query['wp_theme_preview'] ) ) {
 		return add_query_arg( 'wp_theme_preview', rawurlencode( $query['wp_theme_preview'] ), 'site-editor.php' );
 	}
+	// A part of the styles, such as `/revisions`.
+	$section = empty( $query['section'] ) || ! is_string( $query['section'] ) ? '' : '&section=' . rawurlencode( $query['section'] );
 	return match ( $query['page'] ) {
-		'styles'     => $is_block_theme ? 'site-editor.php?p=/styles' : 'site-editor.php?p=/stylebook',
+		'styles'     => $is_block_theme ? "site-editor.php?p=/styles$section" : 'site-editor.php?p=/stylebook',
 		'templates'  => 'wp_template_part' === ( $query['type'] ?? '' ) || ! $is_block_theme ? 'site-editor.php?p=/pattern&postType=wp_template_part' : 'site-editor.php?p=/template',
 		'patterns'   => 'site-editor.php?p=/pattern',
 		'navigation' => $is_block_theme ? 'site-editor.php?p=/navigation' : 'nav-menus.php',

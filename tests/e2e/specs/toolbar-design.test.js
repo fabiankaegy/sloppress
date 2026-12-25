@@ -89,9 +89,19 @@ test.describe( 'Toolbar', () => {
 				page.getByRole( 'menuitem', { name: 'Open command palette' } )
 			).toBeVisible();
 			await act();
-			await expect( palette ).toBeHidden();
-			loadScripts();
+			// The panel is there at once, and keeps the text.
 			await expect( palette ).toBeVisible();
+			await page.keyboard.type( 'media' );
+			await expect( palette.getByRole( 'option' ) ).toHaveCount( 0 );
+			loadScripts();
+			await expect(
+				palette.getByRole( 'option', { name: 'Media', exact: true } )
+			).toBeVisible();
+			await expect( palette ).toHaveCount( 1 );
+			await expect( palette.getByRole( 'combobox' ) ).toHaveValue(
+				'media'
+			);
+			await expect( palette.getByRole( 'combobox' ) ).toBeFocused();
 			await page.unrouteAll( { behavior: 'ignoreErrors' } );
 		}
 	} );

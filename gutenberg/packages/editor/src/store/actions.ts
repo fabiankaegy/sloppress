@@ -34,6 +34,7 @@ import {
 import attachMediaInPost from './utils/attach-media-in-post';
 import { unlock } from '../lock-unlock';
 import { setCanvasWidth } from './private-actions';
+import copyLink from '../utils/copy-link';
 import { getCanvasWidthByDeviceType } from '../utils/device-type';
 import { AUTOSAVE_RETRY_SLOT } from './constants';
 import type {
@@ -558,6 +559,9 @@ export const savePost =
 					typeof getNotificationArgumentsForSaveSuccess
 				>[ 0 ][ 'postType' ],
 				options,
+				onCopy: window.navigator.clipboard
+					? () => copyLink( updatedRecord.link as string, registry )
+					: undefined,
 			} );
 			if ( args.length ) {
 				registry

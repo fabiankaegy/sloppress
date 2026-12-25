@@ -814,7 +814,7 @@ test.describe( 'Post Content focus mode', () => {
 		await expect(
 			page
 				.getByRole( 'region', { name: 'Editor top bar' } )
-				.getByRole( 'button', { name: 'Back', exact: true } )
+				.getByRole( 'button', { name: /^Back to/ } )
 		).toBeVisible();
 
 		// Edit and save the template part so it gets a database wp_id.

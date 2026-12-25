@@ -1111,6 +1111,11 @@
 			"count": 2
 		}
 	},
+	"packages/commands/src/components/palette.tsx": {
+		"@wordpress/use-recommended-components": {
+			"count": 2
+		}
+	},
 	"packages/commands/src/components/command-menu.tsx": {
 		"@wordpress/use-recommended-components": {
 			"count": 1
@@ -1599,6 +1604,11 @@
 		}
 	},
 	"packages/edit-widgets/src/components/welcome-guide/index.tsx": {
+		"@wordpress/use-recommended-components": {
+			"count": 1
+		}
+	},
+	"packages/editor/src/components/document-field/index.tsx": {
 		"@wordpress/use-recommended-components": {
 			"count": 1
 		}

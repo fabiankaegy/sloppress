@@ -30,7 +30,7 @@ const AUTO_SAVE_OFFLINE_FAILURE_NOTICE = __(
 export function getNotificationArgumentsForSaveSuccess(
 	data: SaveSuccessData
 ) {
-	const { previousPost, post, postType } = data;
+	const { previousPost, post, postType, onCopy } = data;
 	// Autosaves are neither shown a notice nor redirected.
 	if ( data.options?.isAutosave ) {
 		return [];
@@ -88,6 +88,10 @@ export function getNotificationArgumentsForSaveSuccess(
 			url: post.link,
 			openInNewTab: true,
 		} );
+	}
+	// People often want to send the address to someone after publishing.
+	if ( shouldShowLink && onCopy && ! isPublished && willPublish ) {
+		actions.push( { label: __( 'Copy link' ), onClick: onCopy } );
 	}
 	return [
 		noticeMessage,

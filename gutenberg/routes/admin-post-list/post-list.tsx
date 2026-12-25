@@ -29,6 +29,7 @@ import {
 	getItemCount,
 	AdminList,
 } from '@wordpress/routes-admin-app/list';
+import { ActionCommands } from './action-commands';
 import { getUserModifications } from '../../packages/views/src/resolve-view';
 import type { PostFormData } from '../admin-post-form/types';
 import { getChangedView, getListUrl, getStatus } from './list-view';
@@ -724,6 +725,13 @@ export function PostList( {
 				/>
 			</div>
 			{ ! hasPane && detail.isOpen && ! detail.isLoading && form }
+			<ActionCommands
+				actions={ [ ...actions, ...plugins.actions ] }
+				items={ items.filter( ( item ) =>
+					shownSelection.includes( getItemId( item ) )
+				) }
+				getTitle={ ( { title } ) => title || __( '(no title)' ) }
+			/>
 			<QuickEditContext.Provider value={ quickEditContext }>
 				{ quickEdit && (
 					<Bundle

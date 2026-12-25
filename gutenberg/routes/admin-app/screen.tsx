@@ -31,6 +31,7 @@ import type { Panel } from './panel-content';
 import { placePrinted } from './screen-data';
 import { Snackbars } from './snackbars';
 import type { AdminScreenState } from './use-admin-screen';
+import { useScreenCommands } from './use-commands';
 
 /** What PHP knows about every screen. See `wp_admin_app_get_screen()`. */
 export interface ScreenData {
@@ -422,6 +423,39 @@ export function AdminScreen( {
 				</>
 			),
 		} ) );
+
+	useScreenCommands( [
+		...( data.primaryAction
+			? [
+					{
+						...data.primaryAction,
+						name: `core/admin-app/${ data.primaryAction.url }`,
+					},
+				]
+			: [] ),
+		...actions
+			.filter( ( { disabled } ) => ! disabled )
+			.map( ( { id, label, icon, href, onClick } ) => ( {
+				name: `core/admin-app/${ id }`,
+				label,
+				icon,
+				url: href,
+				onRun: href ? undefined : () => onClick(),
+			} ) ),
+		...( data.links ?? [] ).map( ( { label, url } ) => ( {
+			name: `core/admin-app/${ label }`,
+			label,
+			url: url ?? undefined,
+			onRun: url ? undefined : () => clickTitleAction( label ),
+		} ) ),
+		...( navigation?.items ?? [] ).map( ( { label, href } ) => ( {
+			name: `core/admin-app/${ href }`,
+			label,
+			path: data.title,
+			url: href,
+			isHidden: true,
+		} ) ),
+	] );
 
 	const buttons: HeaderButton[] = [
 		...actions.filter(

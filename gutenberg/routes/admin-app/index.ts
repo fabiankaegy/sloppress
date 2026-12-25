@@ -37,6 +37,7 @@ export { Bundle, useBundle } from './use-bundle';
 export { AdminPanel, type PanelWidth } from './panel';
 export * from './screen';
 export * from './use-admin-screen';
+export { useScreenCommands, type ScreenCommand } from './use-commands';
 export { rememberServerHtml } from './morph';
 export { showData, useLocation, type AppData } from './router';
 export { placePrinted, readData, takePrinted } from './screen-data';

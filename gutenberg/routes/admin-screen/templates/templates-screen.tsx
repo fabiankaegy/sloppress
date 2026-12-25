@@ -19,6 +19,7 @@ import {
 } from '@wordpress/routes-admin-app';
 import { getItemCount, AdminList } from '@wordpress/routes-admin-app/list';
 import type { ComponentProps } from 'react';
+import { ActionCommands } from '../../admin-post-list/action-commands';
 import { saveView } from '../../admin-post-list/functions';
 import { useRegisteredParts } from '../../admin-post-list/registered-parts';
 import type { View } from '../../admin-post-list/types';
@@ -427,6 +428,13 @@ export function TemplatesScreen( { screen }: { screen: TemplatesData } ) {
 							labels.notFound
 						}
 						allItems={ items.length }
+					/>
+					<ActionCommands
+						actions={ [ ...actions, ...plugins.actions ] }
+						items={ data.filter( ( item ) =>
+							selection.includes( getItemId( item ) )
+						) }
+						getTitle={ ( { title } ) => title }
 					/>
 				</UsedByProvider>
 			</CellsContext.Provider>

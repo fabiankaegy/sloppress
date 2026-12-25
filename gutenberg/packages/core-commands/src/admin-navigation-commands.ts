@@ -1,73 +1,75 @@
-import { useCommandLoader, useCommands } from '@wordpress/commands';
-import { __, sprintf } from '@wordpress/i18n';
+import { useCommandLoader } from '@wordpress/commands';
+import { __ } from '@wordpress/i18n';
 import { external } from '@wordpress/icons';
 import { useMemo } from '@wordpress/element';
 import { store as coreStore } from '@wordpress/core-data';
 import { useSelect } from '@wordpress/data';
 import type { CommandConfig } from '@wordpress/commands';
 import type { BaseEntityRecords } from '@wordpress/core-data';
-import type { AdminMenuCommand } from './types';
+import { getIndexCommands } from './index-commands';
+import { useCommandIndex } from './command-index';
 
-const getViewSiteCommand = () =>
-	function useViewSiteCommand() {
-		const homeUrl = useSelect( ( select ) => {
-			// Site index.
-			return select( coreStore ).getEntityRecord<
-				BaseEntityRecords.Base< 'edit' >
-			>( 'root', '__unstableBase' )?.home;
-		}, [] );
+function useViewSiteCommand() {
+	const homeUrl = useSelect( ( select ) => {
+		// Site index.
+		return select( coreStore ).getEntityRecord<
+			BaseEntityRecords.Base< 'edit' >
+		>( 'root', '__unstableBase' )?.home;
+	}, [] );
 
-		const commands = useMemo< CommandConfig[] >( () => {
-			if ( ! homeUrl ) {
-				return [];
-			}
-
-			return [
-				{
-					name: 'core/view-site',
-					label: __( 'View site' ),
-					icon: external,
-					category: 'view',
-					callback: ( { close } ) => {
-						close();
-						window.open( homeUrl, '_blank' );
-					},
-				},
-			];
-		}, [ homeUrl ] );
-
-		return {
-			isLoading: false,
-			commands,
-		};
-	};
-
-export function useAdminNavigationCommands(
-	menuCommands?: AdminMenuCommand[] | null
-) {
 	const commands = useMemo< CommandConfig[] >( () => {
-		return ( menuCommands ?? [] ).map( ( menuCommand ) => {
-			const label = sprintf(
-				/* translators: %s: menu label */
-				__( 'Go to: %s' ),
-				menuCommand.label
-			);
-			return {
-				name: menuCommand.name,
-				label,
-				searchLabel: label,
+		if ( ! homeUrl ) {
+			return [];
+		}
+
+		return [
+			{
+				name: 'core/view-site',
+				label: __( 'View site' ),
+				icon: external,
 				category: 'view',
 				callback: ( { close } ) => {
-					document.location = menuCommand.url;
 					close();
+					window.open( homeUrl, '_blank' );
 				},
-			};
-		} );
-	}, [ menuCommands ] );
-	useCommands( commands );
+			},
+		];
+	}, [ homeUrl ] );
+
+	return {
+		isLoading: false,
+		commands,
+	};
+}
+
+/**
+ * Reads the index on its own, because the palette does not render its loaders again when the
+ * component that has added them gets something new.
+ */
+function useIndexCommands() {
+	const index = useCommandIndex();
+	const commands = useMemo(
+		() => index && getIndexCommands( index.commands, index.icons ),
+		[ index ]
+	);
+	return { commands, isLoading: ! index };
+}
+
+/**
+ * Adds everything in the admin that has an address.
+ *
+ * They come from a loader and not from `useCommands()`, because there can be hundreds of them, and
+ * nobody needs them before the palette opens.
+ */
+export function useAdminNavigationCommands() {
+	useCommandLoader( {
+		name: 'core/admin-index',
+		category: 'view',
+		hook: useIndexCommands,
+	} );
 
 	useCommandLoader( {
 		name: 'core/view-site',
-		hook: getViewSiteCommand(),
+		hook: useViewSiteCommand,
 	} );
 }

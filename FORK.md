@@ -316,6 +316,22 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-cont
 
 **Tests:** `tests/e2e/specs/editor-header-plugins.test.js` with the example plugins `editor-header-tools.php` and `revision-summary.php` in `tests/e2e/assets/`, and the unit tests next to the components.
 
+### The header of the editor says what people edit
+
+**Intent:** The middle of the header is a quiet field with the icon, the name and the kind of what is open. In a template, a header or a pattern it is a path, "About / Header", so that nobody changes something shared by mistake: shared things have a purple icon and name. After an idea by James Koster.
+
+- **It is only a button:** It opens the command palette, which covers it. The palette starts with the actions of the document, and then has the template, the parts and the synced patterns that the page uses. These open in place. There is no second list or menu here, so add a command and not a control.
+- **What the palette gets:** `use-document-commands.ts` has the document with `isCurrent`, the way back, and what is used with `isUsedHere`. `post-actions/commands.tsx` has the actions.
+- **One place to view the page:** That is the toolbar of WordPress, so the header has no button for it, except on phones, where it takes the place of the preview menu. The palette has "View" and "Copy link" too, because the toolbar is not always there.
+- **After publishing:** The panel closes, and a message has "View Post" and "Copy link". The panel stays when a plugin uses `PluginPostPublishPanel`. A snackbar can have two actions for that.
+- **The path:** The post editor has the setting `previousEntityRecords`, which has the documents that lead to the current one. The site editor does not know their names, so it only has "Back".
+
+**When syncing:** Upstream's `document-bar/` stays as it is for plugins that use `DocumentBar`, but the header has `document-field/`. `PostViewLink` still exists, but nothing uses it. Upstream tests that close the panel after publishing do not have to do that here.
+
+**Files:** in `gutenberg/packages/`: `editor/src/components/` (`commands`, `document-field`, `header`, `post-actions`, `post-preview-button`, `save-publish-panels`), `editor/src/store/actions.ts` and `utils/notice-builder.ts` next to it, `edit-post/src/hooks/use-navigate-to-entity-record.ts`, and `components/src/snackbar/`.
+
+**Tests:** `tests/e2e/specs/editor-document-header.test.js`, and the unit tests next to the changed files. Changed for this in `gutenberg/test/e2e/specs/editor/`: `post-view-link`, `publish-panel`, `post-editor-template-mode`, `post-content-focus-mode`, `preview`, `undo`, `change-detection` and `table-of-contents`.
+
 ### Plugins can mark blocks and text in the canvas, and lock it for a review
 
 **Intent:** A plugin puts a pin next to a block or highlights a sentence, for example for comments and writing advice, and stops changes while someone reviews. Before, plugins waited for the canvas iframe, added their own elements to it, and measured every block again after each change. They locked the content with CSS.
@@ -555,6 +571,40 @@ All of them open and save without a page load. The app asks before unsaved chang
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppScreens.php`, `tests/phpunit/tests/admin/wpAdminAppCorePages.php`, `tests/phpunit/tests/admin/wpAdminAppDirectories.php`, `tests/phpunit/tests/admin/wpAdminAppNetwork.php`, `tests/e2e/specs/admin-app-network.test.js`, `tests/e2e/specs/admin-app-screens.test.js`, `tests/e2e/specs/admin-app-core-pages.test.js`, `tests/e2e/specs/admin-app-extensions.test.js`, `tests/e2e/specs/admin-app-directories.test.js` and `gutenberg/routes/admin-screen/test/`. For files, `tests/phpunit/tests/admin/wpAdminAppMedia.php`, `tests/e2e/specs/admin-app-media.test.js` and `gutenberg/routes/admin-media/test/`. The end-to-end tests of upstream are for the classic screens. They get them with a header that `tests/e2e/playwright.config.js` sends and `tests/e2e/assets/classic-screens.php` reads, so no upstream test has to change. The utilities of the tests, which read some classic pages, are recognized by their user agent.
 
+### Command palette
+
+**Intent:** One search for the whole admin. A person types what they want in their own words, and opens any screen, section or setting, finds content, or does something with what is open. It is one more way in, and never the only one.
+
+**How it works:** There is no list by hand. The index of what has an address comes from what is registered, and everything else from the actions that the screens already have.
+
+- **The same everywhere:** The palette is one panel (`panel.tsx`), with the same place, size, keys and order on every screen and in the editor. There are no variants. A slight backdrop covers the whole window with the toolbar and the menu, and a click on it only closes the palette.
+- **Before someone types:** `getStart()` has the sections, always in this order: what is open, with its name as the heading, the selected block, what this page uses, "Recent", and "Go to". What is open comes from the command with `isCurrent`, from the content of the screen, or from the menu, whose other screens are there too, such as the categories of the posts. What deletes something is the last row of its section.
+- **What is selected:** With the keys, the first row, when it opens something. With the mouse, nothing, because people did not choose that row. `open()` finds out by itself. It stays the first row when others come above it, until someone moves.
+- **Screens and settings:** `wp_get_command_index()` reads the admin menu, the layouts of the settings screens and the Settings API, with the rights of the user. The first screen of a menu has the name and the icon of the menu, such as "Posts", and "All Posts" finds it too. A setting has an address with `#setting=<name>`, which opens the screen, moves the focus to the control and marks it. A plugin that uses another name for its settings page than for its screen has its settings in the index after the screen was open once, because only `do_settings_sections()` knows both.
+- **Where the index is:** Not in the page, which only has its address and its version. The browser loads it once, right after the palette. It stays in the `sessionStorage` until the version changes. `wp_get_command_index_version()` makes the version from everything that the index depends on, such as the menu, the rights of the user and the active plugins. So a new part of the index that depends on something else needs it there too. The request is a screen of the admin, because the REST API has no admin menu. Someone who is faster than the index can type already, and the rows come together.
+- **Its scripts come after the page:** On the screens of the admin app, `wp_print_command_palette_scripts()` puts the scripts that nothing else on the page needs, and those of plugins that add commands, into a `<template>`, where browsers do not run them. They run when the browser has nothing else to do, or as soon as someone gets close to the search or uses the keys. Other screens are the same as upstream.
+- **Before that,** `wp_print_command_palette_loader()` in the head shows an empty panel at once, which looks like the one in `panel.tsx`. The text in it is in the palette when it takes over. Change both together.
+- **Scripts of plugins** that do something on a screen get what they name as a dependency at the usual time. An inline script that a plugin adds to `wp-commands` or `wp-core-commands` runs right after it, also when it is in the template.
+- **The next screen of the app** has other settings for the palette, such as the post that is open. They are in a script whose ID ends in `-js-extra`. The app runs such a script again when it is different, so it needs no code for the palette. A row is a link, and the app opens it like any other link.
+- **Words:** `wp_get_screen_words()` and `wp_get_setting_words()` have the words that people use and the screens do not, such as "favicon" for the site icon. They can be translated.
+- **Content:** `/wp-block-editor/v1/admin-search` finds posts of all types, media, users, terms, templates, patterns and menus by title in one request, only what the user can edit. It has its own group, which starts empty, so what is there already never moves.
+- **Order:** `rank.ts` compares words, not letters. What someone picked before for the same text comes first. Between matches that are equally good, it is what they used last, then the shorter name. What deletes something is never the first result (`isDestructive()`).
+- **Actions:** `useScreenCommands()` of the admin app keeps the header and the tabs of the screen where the palette finds them when it opens, so the app does not load anything for it. `ActionCommands` in `admin-post-list` does the same for the selected rows of the lists. `PostActionCommands` does it for the editor. They use the same actions as the menus, with the same dialogs.
+- **Nothing found:** It offers to add a page or a post with that title. A command with `isFallback` shows only there.
+- **From plugins:** `wp_register_command()` adds an address from PHP. `useCommand()`, `useCommandLoader()` and abilities work as before. A command can have a `url` too, and is a link then.
+- **Speed:** The list has a fixed height, so nothing jumps. With the keys, it opens without a movement and with one layout.
+- What was open last is in the `localStorage` of the browser, for each user. What someone picked is in their preferences.
+
+**When syncing:** Upstream works on the same component. The names for assistive technology and the class names are the ones of upstream, because its tests use them. Upstream shows a category on each command, and starts labels with "Go to:". Here the rows have a path and a kind instead, both at the end. Its files `command-menu.tsx`, `style.scss`, `types.ts` and `use-recent-commands.ts` stay in the package, so that a sync does not conflict, but nothing uses them: `palette.tsx` and `palette.scss` are ours. Look at what changes there. The store and the hooks are shared, and `getDetails()` has what commands have here in addition. The commands of upstream that the index has too are turned off in `site-editor-navigation-commands.ts`. When a settings screen gets a new field, `wp_get_admin_app_form_layout()` needs it anyway, and the palette has it then. The extensible Site Editor is not in the build of the fork, and gets the same commands from `core-commands`.
+
+- `src/wp-admin/includes/command-palette.php`: the index, its version, the words, the loader and the template. `wp_enqueue_command_palette_with_index()` adds what the page has, and `wp_enqueue_command_palette_assets()` of upstream only calls it.
+- `src/wp-includes/rest-api/endpoints/class-wp-rest-admin-search-controller.php`: the content.
+- `gutenberg/packages/commands/src/`: the palette. `utils/` has the order and the groups, `components/use-palette-commands.tsx` runs the loaders. `find-screen.ts` finds the screen that is open.
+- `gutenberg/packages/core-commands/src/`: `command-index.ts`, which loads the index, `index-commands.ts`, `content-commands.ts`, `use-screen-commands.ts` and `mark-field.ts`.
+- `gutenberg/routes/admin-app/use-commands.ts`, `gutenberg/routes/admin-post-list/action-commands.tsx` and `gutenberg/packages/editor/src/components/post-actions/commands.tsx`: the actions.
+
+**Tests:** `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/phpunit/tests/rest-api/rest-admin-search-controller.php`, `tests/e2e/specs/command-palette.test.js`, and the tests next to the JavaScript. In `gutenberg/test/e2e/specs/`, `editor/various/patterns.spec.js` and `site-editor/command-center.spec.js` do not expect the heading "Suggestions" of upstream.
+
 ### Changes show right away
 
 **Intent:** The admin does not wait for the server when it knows what will happen. When the server says no, the change goes back, and a message says why.
@@ -776,7 +826,7 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 - `src/wp-includes/admin-design.php`: the stylesheets, the colors and the two schemes, including the precomputed `--wpds-color-*` brand variables for each core color scheme so the admin app does not need `@wordpress/theme` at runtime.
 - `src/wp-includes/css/admin-bar-design.css`: the toolbar. No rule is for one plugin: it is about what the items of plugins have in common, such as an icon as a background image, or the classes of WordPress for a count. An item that a plugin draws on its own can sit a few pixels off.
 - `wp_prefetch_admin_assets()` in `src/wp-includes/script-loader.php`: the login page loads the script, the matching split screen bundle (such as `wp-admin-app-posts` or `wp-admin-app-more` for the Dashboard), and the styles of the app ahead, when it leads to the admin. A list loads the styles of the editor ahead only when the page is there, see `wp_admin_app_print_prefetch_script()`.
-- `src/wp-admin/includes/command-palette.php`: the command palette and the scripts of plugins that add commands to it run after the page, because nothing else on a screen needs its libraries. Its button and shortcut work before that, as soon as the toolbar is there. This is only for the screens of the app. Other screens are the same as upstream.
+- `src/wp-admin/includes/command-palette.php`: the command palette runs after the page, see "Command palette".
 - `src/wp-admin/css/admin-classes.css`: the classes of core, such as `.button`, `.notice` and `.form-table`, with the values of the components, also on the screens of plugins. It has the selectors of core, no layout and no `!important`, and is printed between core and plugins. So a plugin with its own design keeps it. When upstream changes one of its values to a token, delete it here.
 - The seven text styles, such as `--wp-admin-text-label`, are at the start of `admin-classes.css`.
 - `gutenberg/tools/stylelint/admin-app.js`: the rules that keep it one design. The CSS of the app can only use the variables of the design system, and the text styles. `gutenberg/.stylelintrc.mjs` loads them. `gutenberg/test/integration/admin-app-design.test.js` does the same for headers and lists. The guide is `README.md` in `gutenberg/routes/admin-screen/`.

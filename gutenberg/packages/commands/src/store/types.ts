@@ -1,4 +1,5 @@
 import type { JSX } from 'react';
+import type { CommandDetails } from './details';
 
 export type CommandCategory =
 	'command' | 'view' | 'edit' | 'workflow' | 'action';
@@ -15,7 +16,7 @@ export type RegisterableCommandCategory = Exclude<
 /**
  * Configuration of a registered command.
  */
-export interface CommandConfig {
+export interface CommandConfig extends CommandDetails {
 	/**
 	 * Command name.
 	 */
@@ -41,9 +42,9 @@ export interface CommandConfig {
 	 */
 	icon?: JSX.Element;
 	/**
-	 * Command callback.
+	 * Command callback. A command with a `url` does not need one.
 	 */
-	callback: ( options: { close: () => void } ) => void;
+	callback?: ( options: { close: () => void } ) => void;
 	/**
 	 * Whether to disable the command.
 	 */
@@ -104,7 +105,7 @@ export type Action =
 			category: RegisterableCommandCategory;
 	  } )
 	| { type: 'UNREGISTER_COMMAND_LOADER'; name: string }
-	| { type: 'OPEN' }
+	| { type: 'OPEN'; isByPointer: boolean }
 	| { type: 'CLOSE' }
 	| { type: 'SET_CONTEXT'; context: string }
 	| {
@@ -117,6 +118,7 @@ export interface State {
 	commands: Record< string, Command >;
 	commandLoaders: Record< string, CommandLoader >;
 	isOpen: boolean;
+	isOpenedByPointer: boolean;
 	context: string;
 	loaderStates: Record< string, boolean | undefined >;
 }

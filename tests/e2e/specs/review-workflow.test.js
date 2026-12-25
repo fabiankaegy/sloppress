@@ -79,7 +79,10 @@ test.describe( 'Review workflow', () => {
 		await test.step( 'an editor sees the status, and keeps the publish button', async () => {
 			await admin.visitAdminPage(
 				'edit.php',
-				new URLSearchParams( { post_type: 'story' } ).toString()
+				new URLSearchParams( {
+					post_type: 'story',
+					posts_list: 'classic',
+				} ).toString()
 			);
 			await expect( postRow( page, id ) ).toContainText( 'In review' );
 			await expect(

@@ -1,4 +1,4 @@
-export { CommandMenu } from './components/command-menu';
+export { CommandMenu } from './components/palette';
 export { privateApis } from './private-apis';
 export { useCommand, useCommands } from './hooks/use-command';
 export { default as useCommandLoader } from './hooks/use-command-loader';
