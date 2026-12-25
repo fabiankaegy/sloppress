@@ -2098,6 +2098,15 @@ class Tests_Template extends WP_UnitTestCase {
 		wp_enqueue_style( 'late', 'https://example.com/late-style.css', array(), null );
 		wp_add_inline_style( 'late', '/* LATE */' );
 
+		// Blocks add such styles. Without any, the stylesheet for them only prints when another test has left some.
+		wp_style_engine_get_styles(
+			array( 'color' => array( 'text' => '#000' ) ),
+			array(
+				'context'  => 'block-supports',
+				'selector' => '.wp-elements-test',
+			)
+		);
+
 		// Simulate the_content().
 		$content = apply_filters( 'the_content', $content );
 
