@@ -54,7 +54,7 @@ const getOpen = ( page ) => page.locator( '.wp-block-tab-panel:not([hidden])' ).
 /**
  * What someone does with the tabs of a shop, on a desktop and on a phone.
  */
-async function useTabs( page, url, tabKey = 'Tab' ) {
+async function useTabs( page, url ) {
 	await page.setViewportSize( DESKTOP );
 	await page.goto( url );
 	const tabs = page.getByRole( 'tablist' ).getByRole( 'tab' );
@@ -88,7 +88,7 @@ async function useTabs( page, url, tabKey = 'Tab' ) {
 	// The keys of an accordion: each button is a stop, and the arrow keys do nothing.
 	await page.keyboard.press( 'ArrowRight' );
 	expect( await getFocused( page ) ).toBe( 'Shipping' );
-	await page.keyboard.press( tabKey );
+	await page.keyboard.press( 'Tab' );
 	expect( await getFocused( page ) ).toBe( 'Zip code' );
 	await buttons.nth( 2 ).focus();
 	await page.keyboard.press( 'Enter' );
@@ -104,6 +104,34 @@ async function useTabs( page, url, tabKey = 'Tab' ) {
 	await expect( page.frameLocator( 'iframe[title="Map"]' ).locator( 'body' ) ).toHaveText( 'Map of Berlin' );
 }
 
+/**
+ * What someone does with a table of contents and with filters, on a phone.
+ */
+async function openAndClose( page, url ) {
+	await page.setViewportSize( PHONE );
+	await page.goto( url );
+	const contents = page.getByRole( 'navigation', { name: 'On this page' } );
+	const button = contents.getByRole( 'button' );
+	await button.click();
+	await page.keyboard.press( 'Escape' );
+	await expect( button ).toHaveAttribute( 'aria-expanded', 'false' );
+	await expect( button ).toBeFocused();
+	await button.click();
+	await contents.getByRole( 'link', { name: 'Send a request' } ).click();
+	await expect( button ).toHaveText( 'Send a request' );
+	await expect( button ).toHaveAttribute( 'aria-expanded', 'false' );
+	await expect( page.getByRole( 'heading', { name: 'Send a request' } ) ).toBeInViewport();
+
+	const filters = page.getByRole( 'button', { name: 'Filters' } );
+	await filters.focus();
+	await page.keyboard.press( 'Enter' );
+	await page.getByLabel( 'Zip code' ).fill( '10115' );
+	await page.setViewportSize( DESKTOP );
+	await expect( filters ).toHaveCount( 0 );
+	await expect( page.getByLabel( 'Zip code' ) ).toBeFocused();
+	await expect( page.getByLabel( 'Zip code' ) ).toHaveValue( '10115' );
+}
+
 test.describe( 'Blocks in another form', () => {
 	test.beforeEach( async ( { muPlugin, page } ) => {
 		await addPagePlugin( page, muPlugin, 'display-as', THEME, { isForRequests: true } );
@@ -113,19 +141,20 @@ test.describe( 'Blocks in another form', () => {
 		await requestUtils.deleteAllPosts();
 	} );
 
-	for ( const [ name, type, tabKey ] of [
-		[ 'chromium', chromium, 'Tab' ],
-		[ 'firefox', firefox, 'Tab' ],
-		// Safari only goes to fields with the Tab key alone.
-		[ 'webkit', webkit, 'Tab' ],
-	] ) {
-		test( `tabs are an accordion on a phone in ${ name }`, async ( { requestUtils, page, baseURL } ) => {
+	for ( const [ name, type ] of Object.entries( { chromium, firefox, webkit } ) ) {
+		test( `tabs, contents and groups have another form on a phone in ${ name }`, async ( { requestUtils, page, baseURL } ) => {
 			const { link } = await publish( requestUtils, getTabs( '@mobile' ) );
+			const { link: guide } = await publish(
+				requestUtils,
+				`<!-- wp:group {"style":{"@mobile":{"displayAs":"button"}}} --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">Filters</h2><!-- /wp:heading -->${ PANELS[ 1 ] }</div><!-- /wp:group -->${ GUIDE }`
+			);
 			const cookies = await page.context().cookies();
 			const browser = await type.launch();
 			const context = await browser.newContext( { baseURL } );
 			await context.addCookies( cookies );
-			await useTabs( await context.newPage(), link, tabKey );
+			const visitor = await context.newPage();
+			await useTabs( visitor, link );
+			await openAndClose( visitor, guide );
 			await browser.close();
 		} );
 	}

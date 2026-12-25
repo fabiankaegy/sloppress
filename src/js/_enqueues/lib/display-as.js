@@ -102,7 +102,11 @@
 	if ( toggle ) {
 		const isMenu = toggle.dataset.displayAsToggle === 'menu';
 		const isOpen = () => toggle.getAttribute( 'aria-expanded' ) === 'true';
-		toggle.addEventListener( 'click', () => setOpen( ! isOpen() ) );
+		toggle.addEventListener( 'click', () => {
+			setOpen( ! isOpen() );
+			// Safari does not focus a button after a click, and then Escape would do nothing.
+			toggle.focus( { preventScroll: true } );
+		} );
 		closed.addEventListener( 'beforematch', () => setOpen( true ) );
 		block.addEventListener( 'click', ( { target } ) => {
 			// Before the browser goes to the heading, so that it knows where that is.
