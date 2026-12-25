@@ -101,15 +101,6 @@
 	}
 }
 
-/* The title needs some space next to the status of the post. */
-.admin-post-form__breadcrumbs {
-	flex-shrink: 1;
-	min-inline-size: 10rem;
-	/* The first link lines up with what is below it. With a margin, there would be less room for the links. */
-	position: relative;
-	inset-inline-start: calc(-1 * var(--wpds-dimension-gap-md));
-}
-
 /* With long words, the buttons of a phone need two rows. */
 .admin-app__panel-footer:has(> .admin-post-form__buttons) {
 	flex-wrap: wrap;

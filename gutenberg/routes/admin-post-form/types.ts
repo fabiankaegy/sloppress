@@ -82,7 +82,6 @@ export interface PostBoxes {
 
 /** What `wp_admin_app_get_post_form_screen()` returns. */
 export interface PostFormScreenData extends ScreenData {
-	listUrl: string;
 	/** The boxes. The page has their markup, in `parts`. */
 	boxes: Omit<
 		PostBoxes,
