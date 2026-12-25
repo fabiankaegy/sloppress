@@ -500,6 +500,24 @@ async function leavePage( url: string, isActual: () => boolean ) {
 	}
 }
 
+function getActiveColorScheme() {
+	return document.body.className.match( /\badmin-color-([\w-]+)\b/ )?.[ 1 ];
+}
+
+/**
+ * Invalidates cached screens when Profile's AJAX color picker changed the scheme on `body`.
+ */
+function syncColorScheme() {
+	const scheme = getActiveColorScheme();
+	if (
+		scheme &&
+		currentScreen?.data.screen.colorScheme &&
+		scheme !== currentScreen.data.screen.colorScheme
+	) {
+		invalidateScreens();
+	}
+}
+
 /**
  * Opens a path of the app. A screen that was open before shows right away, unless
  * something changed since then.
@@ -509,6 +527,7 @@ async function leavePage( url: string, isActual: () => boolean ) {
  * @param options.replace Whether it takes the place of the current step in the history.
  */
 async function open( href: string, { replace }: NavigateOptions = {} ) {
+	syncColorScheme();
 	openedScreens++;
 	settleCells();
 	startNavigation();
@@ -849,6 +868,7 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 		if ( path && path !== currentPath && canPreload( path ) ) {
 			timeout = setTimeout(
 				() => {
+					syncColorScheme();
 					const known = visited.get( path );
 					preloadBundleForPath( path );
 					if ( ! known || known.time <= changeTime ) {
@@ -1082,7 +1102,16 @@ export function useAdminNavigation(
 			if ( path === currentPath ) {
 				return;
 			}
-			const known = visited.get( path );
+			syncColorScheme();
+			const activeScheme = getActiveColorScheme();
+			const cached = visited.get( path );
+			const known =
+				cached &&
+				( ! activeScheme ||
+					! cached.data.screen.colorScheme ||
+					cached.data.screen.colorScheme === activeScheme )
+					? cached
+					: undefined;
 			startNavigation();
 			openedScreens++;
 			if ( known ) {
