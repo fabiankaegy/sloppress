@@ -322,11 +322,18 @@ final class WP_Block_Markup_Editor {
 					unset( $result['attributes'][ $name ] );
 				}
 			}
+			if ( 'core/block' === $block['name'] ) {
+				// These are the inner blocks.
+				unset( $result['attributes']['slots'] );
+			}
 			// The attributes of older markup can have other names.
 			$description['attributes'] = 'outdated_markup' === ( $result['problem']['code'] ?? null ) ? array() : $result['attributes'];
 		} else {
 			$text                = self::get_text( $block );
 			$description['text'] = $has_details ? $text : self::shorten( $text );
+		}
+		if ( 'core/block' === $block['name'] ) {
+			$description['from_pattern'] = self::get_texts_of_pattern( $block );
 		}
 		$description['problems']    = $problems[ $path ] ?? array();
 		$description['innerBlocks'] = $this->describe_blocks( $block, $path, $problems, $has_details );
@@ -343,8 +350,14 @@ final class WP_Block_Markup_Editor {
 	 */
 	private static function get_text( array $block ): string {
 		if ( 'core/block' === $block['name'] ) {
-			$pattern = WP_Block_Pattern_Content::get_user_pattern( $block['attributes']['ref'] ?? 0 );
-			return $pattern ? $pattern->post_title : '';
+			$pattern = WP_Block_Pattern_Parts::get_pattern( $block['attributes']['ref'] ?? 0 );
+			$text    = $pattern ? $pattern->post_title : '';
+			// Its own content is in attributes, and not in the HTML.
+			foreach ( (array) ( $block['attributes']['content'] ?? array() ) as $values ) {
+				$values = array_filter( array_intersect_key( (array) $values, array_flip( array( 'content', 'text', 'alt', 'caption' ) ) ), 'is_string' );
+				$text  .= $values ? ( '' === $text ? '' : ' | ' ) . html_entity_decode( wp_strip_all_tags( implode( ' ', $values ) ), ENT_QUOTES | ENT_HTML5 ) : '';
+			}
+			return $text;
 		}
 
 		// There is no space between the cells of a table, for example.
@@ -356,6 +369,49 @@ final class WP_Block_Markup_Editor {
 			$text      = $processor->next_tag( 'IMG' ) ? (string) $processor->get_attribute( 'alt' ) : '';
 		}
 		return $text;
+	}
+
+	/**
+	 * Returns the texts that an instance of a synced pattern did not replace, so that visitors see the ones of the pattern.
+	 *
+	 * That can be on purpose, or a sample text that someone forgot.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $block Instance.
+	 * @return string[] Texts by the name of the content or slot.
+	 */
+	private static function get_texts_of_pattern( array $block ): array {
+		$ref   = $block['attributes']['ref'] ?? 0;
+		$parts = WP_Block_Pattern_Parts::get( $ref );
+		if ( ! $parts ) {
+			return array();
+		}
+		$own = array_keys( array_filter( (array) ( $block['attributes']['content'] ?? array() ) ) );
+		foreach ( $block['innerBlocks'] as $inner_block ) {
+			$own[] = $inner_block['attributes']['name'] ?? '';
+		}
+
+		// Without the blocks that an option hides.
+		$blocks = wp_apply_pattern_instance( parse_blocks( WP_Block_Pattern_Parts::get_pattern( $ref )->post_content ), (array) ( $block['attributes']['options'] ?? array() ), array() );
+		$find   = static function ( array $parent, bool $is_all ) use ( &$find, $parts, $own ): array {
+			$texts = array();
+			foreach ( $parent['innerBlocks'] as $inner_block ) {
+				$metadata = $inner_block['attributes']['metadata'] ?? array();
+				$slot     = _wp_get_pattern_slot( array( 'attrs' => array( 'metadata' => $metadata ) ) );
+				if ( $is_all ) {
+					$texts = array_merge( $texts, array( self::get_text( $inner_block ) ), $find( $inner_block, true ) );
+				} elseif ( $slot ) {
+					$texts[ $slot['name'] ] = implode( ' | ', array_filter( $find( $inner_block, true ), 'strlen' ) );
+				} else {
+					$texts += isset( $parts['content'][ $metadata['name'] ?? '' ] ) ? array( $metadata['name'] => self::get_text( $inner_block ) ) : array();
+					$texts += $find( $inner_block, false );
+				}
+			}
+			return $texts;
+		};
+		$texts  = array_diff_key( $find( WP_Block_Markup_Tree::parse( serialize_blocks( $blocks ) ), false ), array_flip( $own ) );
+		return array_map( array( self::class, 'shorten' ), array_filter( $texts, 'strlen' ) );
 	}
 
 	/**

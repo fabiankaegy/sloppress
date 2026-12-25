@@ -47,36 +47,51 @@ const SUITES = {
 	gutenberg: {
 		folder: 'gutenberg/test/e2e',
 		slow: {
-			'editor/blocks/list.spec.js': 359,
-			'editor/blocks/navigation.spec.js': 322,
-			'editor/various/block-notes.spec.js': 285,
-			'editor/various/copy-cut-paste.spec.js': 255,
-			'editor/various/writing-flow.spec.js': 230,
-			'editor/various/block-notes-floating.spec.js': 197,
-			'editor/various/multi-block-selection.spec.js': 185,
-			'editor/blocks/links.spec.js': 171,
-			'editor/various/patterns.spec.js': 156,
-			'editor/various/block-bindings/custom-sources.spec.js': 144,
-			'editor/various/client-side-media-processing.spec.js': 139,
-			'editor/blocks/image.spec.js': 130,
-			'editor/various/autocomplete-and-mentions.spec.js': 128,
-			'editor/various/revisions.spec.js': 120,
-			'editor/various/autosave-failure-notice.spec.js': 119,
-			'editor/various/rich-text.spec.js': 119,
-			'editor/various/draggable-blocks.spec.js': 115,
-			'editor/blocks/navigation-list-view.spec.js': 114,
-			'editor/blocks/heading.spec.js': 110,
-			'editor/various/splitting-merging.spec.js': 107,
-			'site-editor/font-library.spec.js': 106,
-			'site-editor/user-global-styles-revisions.spec.js': 106,
-			'editor/various/list-view.spec.js': 103,
-			'editor/various/change-detection.spec.js': 94,
-			'editor/various/inserting-blocks.spec.js': 93,
-			'editor/blocks/buttons.spec.js': 89,
+			'editor/blocks/list.spec.js': 340,
+			'editor/various/block-notes.spec.js': 309,
+			'editor/various/copy-cut-paste.spec.js': 231,
+			'editor/blocks/navigation.spec.js': 226,
+			'editor/various/multi-block-selection.spec.js': 184,
+			'editor/various/writing-flow.spec.js': 157,
+			'editor/various/block-bindings/custom-sources.spec.js': 153,
+			'editor/blocks/image.spec.js': 145,
+			'editor/various/client-side-media-processing.spec.js': 138,
+			'editor/blocks/links.spec.js': 136,
+			'editor/various/block-notes-floating.spec.js': 131,
+			'editor/various/rich-text.spec.js': 127,
+			'editor/various/patterns.spec.js': 125,
+			'editor/various/list-view.spec.js': 124,
+			'editor/various/autosave-failure-notice.spec.js': 120,
+			'site-editor/user-global-styles-revisions.spec.js': 112,
+			'editor/various/block-transform.spec.ts': 104,
+			'editor/various/pattern-overrides.spec.js': 101,
+			'editor/blocks/query.spec.js': 99,
+			'editor/various/inserting-blocks.spec.js': 95,
+			'editor/blocks/buttons.spec.js': 94,
+			'editor/various/revisions.spec.js': 94,
+			'editor/various/splitting-merging.spec.js': 93,
+			'editor/various/undo.spec.js': 93,
+			'editor/various/autocomplete-and-mentions.spec.js': 90,
+			'editor/blocks/navigation-list-view.spec.js': 88,
+			'editor/blocks/heading.spec.js': 84,
+			'editor/blocks/comments.spec.js': 82,
+			'site-editor/font-library.spec.js': 80,
+			'editor/various/draggable-blocks.spec.js': 80,
+			'editor/blocks/tabs.spec.js': 77,
+			'editor/various/change-detection.spec.js': 76,
+			'site-editor/page-list.spec.js': 74,
+			'widgets/customizing-widgets.spec.js': 68,
+			'editor/blocks/columns.spec.js': 67,
+			'editor/plugins/post-type-locking.spec.js': 64,
 		},
-		secondsPerLine: 0.075,
+		secondsPerLine: 0.07,
 	},
 };
+
+// These files have no test that runs, so they would make a part shorter than it looks.
+const withoutTests = require( './gutenberg-e2e/known-failures.json' )
+	.flatMap( ( { tests } ) => tests )
+	.filter( ( test ) => /(\/|\.[jt]s)$/.test( test ) );
 
 const suite = SUITES[ process.argv[ 2 ] ];
 const [ part, total ] = ( process.argv[ 3 ] ?? '' ).split( '/' ).map( Number );
@@ -89,6 +104,7 @@ const files = fs
 	.readdirSync( folder, { recursive: true } )
 	.map( ( file ) => file.split( path.sep ).join( '/' ) )
 	.filter( ( file ) => /\.(test|spec)\.[jt]s$/.test( file ) )
+	.filter( ( file ) => suite !== SUITES.gutenberg || ! withoutTests.some( ( start ) => file.startsWith( start ) ) )
 	.map( ( file ) => ( {
 		file,
 		time: suite.slow[ file ] ?? fs.readFileSync( path.join( folder, file ), 'utf8' ).split( '\n' ).length * suite.secondsPerLine,

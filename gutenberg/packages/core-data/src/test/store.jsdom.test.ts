@@ -442,6 +442,18 @@ describe( 'editing a record while it is saved', () => {
 		expect( hasEdits() ).toBe( true );
 	} );
 
+	it( 'keeps an undo to the old value', async () => {
+		setClient( 'B' );
+		const saving = save();
+		await waitForRequest();
+		registry.dispatch( coreDataStore ).undo();
+		answer!.resolve( getSavedPost( 1, 'B' ) );
+		await saving;
+
+		expect( getMeta() ).toEqual( { client: 'A' } );
+		expect( hasEdits() ).toBe( true );
+	} );
+
 	it( 'has no changes when the save fails and the value is the old one', async () => {
 		setClient( 'B' );
 		const saving = save();

@@ -18,7 +18,7 @@ test.describe( 'Preview', () => {
 		await admin.createNewPost();
 	} );
 
-	test( 'hides viewport dimensions when space is limited and restores them when space returns', async ( {
+	test( 'keeps the viewport dimensions and shrinks the canvas when space is limited', async ( {
 		editor,
 		page,
 	} ) => {
@@ -39,13 +39,16 @@ test.describe( 'Preview', () => {
 		// Keep the footer present while the settings sidebar reduces the
 		// space available to the canvas.
 		await editor.openDocumentSettingsSidebar();
-		await expect(
-			footer.getByText( 'Tablet', { exact: true } )
-		).toBeVisible();
-		await expect( footer ).not.toContainText( /Tablet \(781 × \d+\)/ );
 		await expect
 			.poll( async () => ( await canvas.boundingBox() ).width )
 			.toBeLessThan( 780 );
+		// The canvas is only drawn smaller, so the styles for a tablet apply.
+		await expect( footer ).toContainText( /Tablet \(781 × \d+\)/ );
+		expect(
+			await canvas.evaluate(
+				( { contentWindow } ) => contentWindow.innerWidth
+			)
+		).toBe( 781 );
 
 		await page.setViewportSize( { width: 1600, height: 900 } );
 		await expect( footer ).toContainText( /Tablet \(781 × \d+\)/ );
