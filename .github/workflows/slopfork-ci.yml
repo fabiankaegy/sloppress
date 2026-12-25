@@ -80,6 +80,17 @@ jobs:
       # Some packages generate files that their tests import.
       - if: matrix.name != 'typecheck'
         run: npm run --if-present --workspace ./packages build
+      - &packages
+        id: packages
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/packages/*.deb
+          key: packages-
+      # Browsers need up to 220 MB of packages, and the server that has them is very slow for some runners.
+      - &use-packages
+        run: |
+          mkdir -p ~/packages/partial
+          sudo tee /etc/apt/apt.conf.d/99-packages <<< "Dir::Cache::archives \"$HOME/packages\"; APT::Keep-Downloaded-Packages \"true\";"
       - if: startsWith( matrix.name, 'browser' )
         run: npm exec --no --workspace @wordpress/unit-tests -- playwright install --with-deps chromium
       - run: ${{ matrix.run }}
@@ -182,6 +193,8 @@ jobs:
       - run: |
           echo "PHP_FPM_UID=$(id -u)" >> "$GITHUB_ENV"
           echo "PHP_FPM_GID=$(id -g)" >> "$GITHUB_ENV"
+      - *packages
+      - *use-packages
       - if: startsWith( matrix.name, 'e2e' )
         run: npm exec --no -- playwright install --with-deps chromium
       # Once for all copies.
@@ -190,6 +203,16 @@ jobs:
         env:
           COPIES: ${{ matrix.copies }}
           RUN: ${{ matrix.run }}
+      # This job needs all of them.
+      - if: github.ref == 'refs/heads/trunk' && startsWith( matrix.name, 'e2e in other' )
+        run: |
+          sudo apt-get autoclean
+          echo "PACKAGES=packages-$( printf '%s\n' ~/packages/*.deb | sha256sum | cut -c1-16 )" >> "$GITHUB_ENV"
+      - if: env.PACKAGES && env.PACKAGES != steps.packages.outputs.cache-matched-key
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/packages/*.deb
+          key: ${{ env.PACKAGES }}
 
   storybook:
     name: Storybook
@@ -209,6 +232,8 @@ jobs:
           wait $!
       - *download-build
       - *unpack-build
+      - *packages
+      - *use-packages
       - run: npm exec --no -- playwright install --with-deps chromium
         working-directory: gutenberg/storybook
       # Some tests copy a project to `/tmp`, so PHP needs that, too.
@@ -243,6 +268,8 @@ jobs:
           wait $!
       - *download-build
       - *unpack-build
+      - *packages
+      - *use-packages
       - run: npm exec --no -- playwright install --with-deps chromium
         working-directory: gutenberg/test/e2e
       - run: npm run test:e2e:gutenberg -- --project=chromium --fully-parallel --shard=${{ matrix.shard }}/6
