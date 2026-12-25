@@ -8,9 +8,13 @@ import { join } from 'node:path';
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
-import { addPagePlugin } from '../fixtures/page-plugin';
+import { addPagePlugin, deletePosts } from '../fixtures/page-plugin';
 
 test.use( { extraHTTPHeaders: {} } );
+
+test.afterAll( ( { requestUtils } ) =>
+	deletePosts( requestUtils, 'e2e_ticket' )
+);
 
 test( 'The form of a post has what plugins add to the boxes of WordPress', async ( {
 	muPlugin,

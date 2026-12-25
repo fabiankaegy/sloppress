@@ -2,7 +2,7 @@
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
-import { addPagePlugin } from '../fixtures/page-plugin';
+import { addPagePlugin, deletePosts } from '../fixtures/page-plugin';
 
 const POST_TYPE = 'e2e_review';
 
@@ -52,6 +52,8 @@ const getForm = ( page ) => {
 };
 
 test.use( { extraHTTPHeaders: {} } );
+
+test.afterAll( ( { requestUtils } ) => deletePosts( requestUtils, POST_TYPE ) );
 
 test( 'The form of a post has the classic editor when there are no blocks', async ( {
 	muPlugin,

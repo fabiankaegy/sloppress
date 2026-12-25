@@ -267,7 +267,7 @@ test.describe( 'Meta boxes in the form of a post', () => {
 		await form.artist.fill( 'Ida Berg' );
 		await form.publish.click();
 		await expect( form.message ).toBeVisible();
-		await expect( form.save ).toBeVisible();
+		await expect( form.saved ).toBeDisabled();
 		await expect( notice ).toHaveCount( 1 );
 		await expect(
 			notice.getByRole( 'button', { name: 'Dismiss this notice.' } )

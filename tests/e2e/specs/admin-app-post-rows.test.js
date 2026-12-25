@@ -8,7 +8,7 @@ import { join } from 'node:path';
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
-import { addPagePlugin } from '../fixtures/page-plugin';
+import { addPagePlugin, deletePosts } from '../fixtures/page-plugin';
 
 const read = ( asset ) =>
 	readFile( join( __dirname, '../assets', asset ), 'utf8' );
@@ -372,8 +372,11 @@ const PAGE_STEPS = [
 	},
 ];
 
-// The posts have a password, which other tests do not expect.
-test.afterAll( ( { requestUtils } ) => requestUtils.deleteAllPosts() );
+test.afterAll( async ( { requestUtils } ) => {
+	await deletePosts( requestUtils, 'e2e_ware' );
+	// They have a password, which other tests do not expect.
+	await requestUtils.deleteAllPosts();
+} );
 
 for ( const [ type, steps ] of [
 	[ 'post', POST_STEPS ],
