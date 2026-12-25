@@ -189,7 +189,6 @@ export function usePostChanges( {
 								revertChange(
 									listChange,
 									items,
-									// The post in the form can be on another page of the list.
 									items.filter( ( { id } ) =>
 										ids.includes( id )
 									)

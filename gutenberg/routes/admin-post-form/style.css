@@ -110,15 +110,21 @@
 	inset-inline-start: calc(-1 * var(--wpds-dimension-gap-md));
 }
 
-/* On a phone, the buttons need two rows. */
+/* With long words, the buttons of a phone need two rows. */
 .admin-app__panel-footer:has(> .admin-post-form__buttons) {
 	flex-wrap: wrap;
-	gap: var(--wpds-dimension-gap-sm);
 }
 
-@media (width < 480px) {
-	:is(.admin-app__page, .admin-app__panel):has(.admin-post-form__buttons, .admin-app__drawer-place) ~ .admin-app__snackbars {
-		bottom: 136px;
+/* The drawer is not in the page, so it does not know its width. */
+@media (width < 600px) {
+	.admin-app__drawer .admin-app__not-on-phone {
+		display: none;
+	}
+}
+
+@media (width >= 600px) {
+	.admin-app__drawer .admin-app__only-phone {
+		display: none;
 	}
 }
 

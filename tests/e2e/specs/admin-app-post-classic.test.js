@@ -8,6 +8,7 @@ import { join } from 'node:path';
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { addPagePlugin } from '../fixtures/page-plugin';
 
 test.use( { extraHTTPHeaders: {} } );
 
@@ -16,9 +17,12 @@ test( 'The form of a post has what plugins add to the boxes of WordPress', async
 	page,
 	requestUtils,
 } ) => {
-	await muPlugin.write(
-		'tickets.php',
-		await readFile( join( __dirname, '../assets/tickets.php' ), 'utf8' )
+	await addPagePlugin(
+		page,
+		muPlugin,
+		'e2e_tickets',
+		await readFile( join( __dirname, '../assets/tickets.php' ), 'utf8' ),
+		{ isForRequests: true }
 	);
 	const message = page.getByTestId( 'snackbar' );
 	const save = page.locator( '#publish' );

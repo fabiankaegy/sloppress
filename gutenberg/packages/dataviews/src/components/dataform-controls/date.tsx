@@ -377,7 +377,7 @@ function CalendarDateControl< Item >( {
 	if ( isValid?.required && ! markWhenOptional ) {
 		displayLabel = sprintf(
 			/* translators: %s: Field label. */
-			__( '%s (Required)' ),
+			__( '%s (required)' ),
 			label
 		);
 	} else if ( ! isValid?.required && markWhenOptional ) {
@@ -640,7 +640,7 @@ function CalendarDateRangeControl< Item >( {
 	if ( field.isValid?.required && ! markWhenOptional ) {
 		displayLabel = sprintf(
 			/* translators: %s: Field label. */
-			__( '%s (Required)' ),
+			__( '%s (required)' ),
 			label
 		);
 	} else if ( ! field.isValid?.required && markWhenOptional ) {

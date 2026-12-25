@@ -142,7 +142,10 @@ function _wp_get_field_for_schema( $id, $schema ) {
 		);
 	}
 
-	if ( 'date' === $format || 'date-time' === $format ) {
+	if ( 'boolean' === $type ) {
+		// A checkbox is for choosing several, or for agreeing to something.
+		$field['Edit'] = 'toggle';
+	} elseif ( 'date' === $format || 'date-time' === $format ) {
 		$field['Edit'] = array(
 			'control' => $field['type'],
 			'compact' => true,

@@ -84,8 +84,13 @@ export interface HeaderAction {
 	/** For a button that turns a panel on and off. It only shows its icon, and only with room for the panel. */
 	isPressed?: boolean;
 	disabled?: boolean;
-	/** Where it leads, for a button that also works in another tab. */
+	/** For a link, which the function can keep from opening. */
 	href?: string;
+	/**
+	 * Whether the footer has it too, with the class `NOT_ON_PHONE`. A phone has no room for it there,
+	 * so it is in the menu then.
+	 */
+	isInFooter?: boolean;
 	onClick: ( event?: MouseEvent ) => void;
 }
 
@@ -95,7 +100,7 @@ interface HeaderButton extends Omit< HeaderAction, 'onClick' > {
 }
 
 /** The class of the buttons that are in the menu on a phone. */
-const NOT_ON_PHONE = 'admin-app__not-on-phone';
+export const NOT_ON_PHONE = 'admin-app__not-on-phone';
 
 /**
  * On a phone, a button with a longer label only shows its icon. The number of characters decides, so that nothing
@@ -103,11 +108,13 @@ const NOT_ON_PHONE = 'admin-app__not-on-phone';
  */
 const MAX_LABEL = 12;
 
-/** Whether the header has no room for these buttons. The styles decide that. */
-function isInMenu() {
-	const button = document.querySelector(
-		`.admin-app__panel.is-main .${ NOT_ON_PHONE }`
-	);
+/**
+ * Whether the header has no room for these buttons. The styles decide that.
+ *
+ * @param panel The panel with the buttons.
+ */
+export function isInMenu( panel = '.admin-app__panel.is-main' ) {
+	const button = document.querySelector( `${ panel } .${ NOT_ON_PHONE }` );
 	return !! button && getComputedStyle( button ).display === 'none';
 }
 
@@ -350,7 +357,7 @@ function HeaderControl( {
  * @param props
  * @param props.admin      What `useAdminScreen()` returned.
  * @param props.title      The title, when it is more than the text of the screen.
- * @param props.header     What to show in the header instead of the title and its button.
+ * @param props.header     What to show in the header instead of the title and the count.
  * @param props.navigation The tabs below the title. The first one always shows.
  * @param props.actions    More actions for the header.
  * @param props.menu       A menu for the header, next to the one with what is less important.
@@ -483,15 +490,19 @@ export function AdminScreen( {
 		buttons.find( ( { opensPanel } ) => opensPanel ) ??
 		buttons.find( ( { variant } ) => variant === 'primary' ) ??
 		buttons.find( ( { isPressed } ) => isPressed === undefined );
-	const menuButtons = buttons.filter(
-		( button ) =>
-			button !== mainButton &&
-			button.isPressed === undefined &&
-			// One that saves is only of use where people see it.
-			! actions.some(
-				( { id, variant } ) => id === button.id && variant === 'primary'
-			)
-	);
+	const menuButtons = [
+		...actions.filter( ( { isInFooter } ) => isInFooter ),
+		...buttons.filter(
+			( button ) =>
+				button !== mainButton &&
+				button.isPressed === undefined &&
+				// One that saves is only of use where people see it.
+				! actions.some(
+					( { id, variant } ) =>
+						id === button.id && variant === 'primary'
+				)
+		),
+	];
 
 	return (
 		<div className="admin-app">
@@ -566,8 +577,10 @@ export function AdminScreen( {
 							<ScreenMenu
 								data={ data }
 								actions={ actions.filter(
-									( { isPrimary, opensPanel } ) =>
-										! isPrimary && ! opensPanel
+									( { isPrimary, opensPanel, isInFooter } ) =>
+										! isPrimary &&
+										! opensPanel &&
+										! isInFooter
 								) }
 								buttons={ menuButtons }
 								onSubmit={ ( options ) => {

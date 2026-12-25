@@ -73,7 +73,7 @@ export function ListDrawer( {
 						<Drawer.Portal
 							ref={ setLayer }
 							container={ document.body }
-							className="admin-app__drawer"
+							className="admin-app admin-app__drawer"
 						/>
 					}
 				>

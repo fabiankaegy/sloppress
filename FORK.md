@@ -1121,6 +1121,7 @@ Each entry has the intent, the files, and the tests that prove it works.
 - `useRecordForm()` and `RecordForm` show what is wrong next to each field, including what the server refused, and move the focus to the first problem. They do not save, so a screen can put its buttons anywhere.
 - A number stays as it was entered: a required number that is cleared is empty and not 0, and `'decimals' => 'any'` in the `format` keeps all decimals.
 - `group` is a control for an object, `repeater` for a list of objects. Both take `fields` and `form`, like a DataForm.
+- A required field has "(required)" after its label, in lower case like the classic forms. Upstream writes "(Required)".
 - `visibleWhen` shows a field only for certain values of another field. PHP can send it, because it is data. A field that is not shown or read-only is not validated.
 - `image`, `gallery`, `file`, `relation`, `link` and `richText` are in the script module `@wordpress/core-fields/controls`, which only loads when a field names one of them. `useFieldControls()` loads it on a screen without the editor.
 - The default export of a script module for fields can be a function. It gets each field, so a plugin can add controls by name in the same way.
@@ -1198,7 +1199,8 @@ A post type without `editor` support has no content to write, only fields. Its p
 - A draft can be saved while required fields are empty. Publishing and submitting for review need them.
 - A number that nobody entered is empty, and not 0. For that, meta with a label is `null` in the `edit` context when nothing is stored and it has no default. Numbers show without thousands separators, because many are a year or an ID.
 - Meta that the user cannot edit is read-only, from the link `https://api.w.org/action-edit-meta`.
-- The buttons are in a bar below the fields and not in the header, because with the keyboard they have to come after the fields. The page and the list have the same bar.
+- The buttons are in a bar below the fields and not in the header, because with the keyboard they have to come after the fields. The page and the list have the same bar. On a phone, "Preview" is in the menu of the header instead (`isInFooter`), so that the bar has one row.
+- "Save" waits for a change. For a box, that is the first click or key in it, because only its script knows what it changes.
 - It looks like the other forms of the admin: each card is a section with its heading at the start, and what is about the post itself, such as its status, is at the end. The boxes of plugins are sections too, and one with controls in its heading has all of the width. The title belongs to the first section, with the fields that no plugin has put into another one (`_wp_admin_app_get_form_sections()`). A form with only one section has no heading (`withoutOnlyHeading()`). The footer is the one of `AdminScreen` and `AdminPanel`. The editor keeps the cards.
 
 **In the admin app:** The form is a screen of the app, so its values are in the page as JSON, and the markup of the boxes next to it, so that their scripts run. PHP reads and saves the values with the REST API, and the browser needs neither `core-data` nor the editor. The form and its controls are a file of their own (`gutenberg/packages/admin-app-post-form/`), which only the screen of a post and a list with a form load, and quick edit when a field needs one of its controls. A save shows at once. When the server refuses it, the values are back in the form with the messages at their fields. The REST API can save a part of the values before it refuses meta, so the answer always has what is stored. The post is locked while its form is open, and who takes over gets the current values. Quick edit uses the same fields and layout.
@@ -1307,7 +1309,7 @@ A post type without `editor` support has no content to write, only fields. Its p
 
 **Intent:** Registering meta is enough to edit it in WordPress, whatever it holds. A plugin does not have to write a meta box, a block or JavaScript for a list of speakers, a gallery or a related post.
 
-- The schema decides the control. An object becomes a group, and a list of objects a repeater. The titles, options and limits in the schema are used for the labels, choices and messages.
+- The schema decides the control. An object becomes a group, and a list of objects a repeater. The titles, options and limits in the schema are used for the labels, choices and messages. A `boolean` is a switch, because a checkbox is for choosing several things or for agreeing to one. `'Edit' => 'checkbox'` changes that.
 - `register_meta()` has the new argument `field`, with the properties of `wp_register_entity_fields()`. It says what a schema cannot, for example that a number is an image. `false` keeps meta with a label out of forms.
 - Meta with a `label` and a `field`, but without `show_in_rest`, can be edited too. It is only in the REST API in the `edit` context, and only for users who can edit that key. The list of posts follows the same rule. Saving checks and sanitizes it with the callbacks of the meta, like a classic meta box should.
 - Meta boxes keep working below the form.

@@ -930,12 +930,12 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		throw new RuntimeException( 'The user is not allowed to see this list.' );
 	}
 
-	$table       = wp_admin_app_get_posts_list_table();
-	$is_large    = array_sum( (array) wp_count_posts( $post_type ) ) > 100000;
-	$config      = wp_get_entity_view_config( 'postType', $post_type );
-	$has_form    = wp_admin_app_list_has_form( $post_type );
-	$removed     = $table->get_removed_views();
-	$use         = _wp_get_requested_use();
+	$table    = wp_admin_app_get_posts_list_table();
+	$is_large = array_sum( (array) wp_count_posts( $post_type ) ) > 100000;
+	$config   = wp_get_entity_view_config( 'postType', $post_type );
+	$has_form = wp_admin_app_list_has_form( $post_type );
+	$removed  = $table->get_removed_views();
+	$use      = _wp_get_requested_use();
 
 	// Asking for the authors takes a request, so a few come with the page.
 	$authors = wp_is_large_user_count() ? array() : wp_admin_app_get_authors( $post_type, 51 );

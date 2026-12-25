@@ -92,7 +92,13 @@ class Tests_PostForm extends WP_Entity_Fields_UnitTestCase {
 				),
 			),
 			'another name'      => array( array( 'show_in_rest' => array( 'name' => 'other' ) ), array( 'id' => 'meta.other' ) ),
-			'boolean'           => array( array( 'type' => 'boolean' ), array( 'type' => 'boolean' ) ),
+			'boolean'           => array(
+				array( 'type' => 'boolean' ),
+				array(
+					'type' => 'boolean',
+					'Edit' => 'toggle',
+				),
+			),
 			'number with rules' => array(
 				array( 'type' => 'integer' ) + $schema(
 					array(

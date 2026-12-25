@@ -2,7 +2,11 @@ import { DropdownMenu, MenuGroup, MenuItem } from '@wordpress/components';
 import { useLayoutEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { external, moreVertical } from '@wordpress/icons';
-import { AdminPanel, type AdminScreenState } from '@wordpress/routes-admin-app';
+import {
+	AdminPanel,
+	isInMenu,
+	type AdminScreenState,
+} from '@wordpress/routes-admin-app';
 import type { ComponentProps } from 'react';
 import type { savePostForm } from './functions';
 import { ListDrawer } from './list-drawer';
@@ -26,7 +30,7 @@ export interface PostPaneOptions
 	onSaved: ( saved: SavedPost, isFirstSave: boolean ) => void;
 	/** Tells whether there are changes that nobody has saved. */
 	onUnsaved: ( hasChanges: boolean ) => void;
-	onTrash: ( id: number, title: string ) => void;
+	onTrash: ( post: { id: number; title: string; status: string } ) => void;
 }
 
 export interface PostPaneProps {
@@ -48,18 +52,16 @@ export function PostPane( { data: latest, options }: PostPaneProps ) {
 	const [ isActive, setIsActive ] = useState( false );
 	const { onUnsaved, onEdit, onSaving } = options;
 	const { isOpen, canClose, onClose, panelProps } = options;
-	const { heading, badge, footer, form, saved, hasChanges } = usePostForm(
-		data,
-		{
+	const { heading, badge, footer, form, saved, hasChanges, preview } =
+		usePostForm( data, {
 			change: options.change,
 			showMessage: options.showMessage,
 			latest: latest.saved,
 			isActive,
 			onSaving: ( ...args ) => onSaving( data, ...args ),
 			onSaved: options.onSaved,
-			onTrash: ( title ) => options.onTrash( data.id, title ),
-		}
-	);
+			onTrash: options.onTrash,
+		} );
 
 	useLayoutEffect( () => {
 		onUnsaved( hasChanges );
@@ -76,14 +78,24 @@ export function PostPane( { data: latest, options }: PostPaneProps ) {
 			onClose={ onClose }
 			panelProps={ panelProps }
 			actions={
-				! saved.isNew && (
+				( ! saved.isNew || preview ) && (
 					<DropdownMenu
+						// A new post only has what the footer has no room for.
+						className={
+							saved.isNew ? 'admin-app__only-phone' : undefined
+						}
 						icon={ moreVertical }
 						label={ __( 'Actions' ) }
 						toggleProps={ { size: 'compact' } }
 					>
 						{ () => (
 							<MenuGroup>
+								{ preview &&
+									isInMenu( '.admin-app__panel' ) && (
+										<MenuItem onClick={ preview }>
+											{ __( 'Preview' ) }
+										</MenuItem>
+									) }
 								{ saved.link && (
 									<MenuItem
 										icon={ external }
@@ -97,9 +109,11 @@ export function PostPane( { data: latest, options }: PostPaneProps ) {
 										{ data.labels.view }
 									</MenuItem>
 								) }
-								<MenuItem href={ data.editUrl }>
-									{ __( 'Open as a page' ) }
-								</MenuItem>
+								{ ! saved.isNew && (
+									<MenuItem href={ data.editUrl }>
+										{ __( 'Open as a page' ) }
+									</MenuItem>
+								) }
 							</MenuGroup>
 						) }
 					</DropdownMenu>

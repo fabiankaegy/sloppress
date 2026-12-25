@@ -528,12 +528,13 @@ export function PostList( {
 				detail.onCreated( item.id );
 			}
 		},
-		onTrash: ( id, title ) => {
-			// The action only needs these, and the post can be on another page of the list.
-			const posts = [ { id, title } as Item ];
-			const { getMessage } = getActionParts()[ 'move-to-trash' ];
-			runAction( 'move-to-trash', posts, getMessage );
-		},
+		onTrash: ( { id, title, status } ) =>
+			runAction(
+				'move-to-trash',
+				// The action only needs these, and the post can be on another page of the list.
+				[ { id, title, status } as Item ],
+				getActionParts()[ 'move-to-trash' ].getMessage
+			),
 		isOpen: ! hasPane || detail.isOpen,
 		canClose: ! hasPane,
 		onClose: hasPane ? detail.back : detail.close,
@@ -589,6 +590,7 @@ export function PostList( {
 				title={ labels.edit }
 				hasHeader={ false }
 				hasPadding
+				isEmpty
 				isOpen={ detail.isOpen }
 				onClose={ detail.back }
 				panelProps={ split.detail }
@@ -664,10 +666,10 @@ export function PostList( {
 							{
 								id: 'primary-action',
 								label: primaryAction.label,
-								href: primaryAction.url,
 								isPrimary: true,
 								variant: 'primary' as const,
 								hasPlus: true,
+								href: primaryAction.url,
 								onClick: ( event?: MouseEvent ) =>
 									openInPlace( event, () => {
 										if ( detail.create() && hasPane ) {

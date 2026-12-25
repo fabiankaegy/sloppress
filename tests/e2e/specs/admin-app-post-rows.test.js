@@ -8,6 +8,7 @@ import { join } from 'node:path';
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { addPagePlugin } from '../fixtures/page-plugin';
 
 const read = ( asset ) =>
 	readFile( join( __dirname, '../assets', asset ), 'utf8' );
@@ -53,7 +54,7 @@ const STEPS = [
 		name: 'the stock again, without a new page',
 		run: ( { input } ) => input( 'Stock' ).fill( '8' ),
 	},
-	{ name: 'nothing', run: async () => {} },
+	{ name: 'nothing', run: async () => {}, isUnchanged: true },
 	{
 		name: 'only a value of the plugin, which makes a revision',
 		async run( { input } ) {
@@ -110,7 +111,13 @@ test( 'The form of a post leaves the same rows in the database as the classic sc
 } ) => {
 	test.slow();
 	await muPlugin.write( 'post-rows.php', await read( 'post-rows.php' ) );
-	await muPlugin.write( 'wares.php', await read( 'wares.php' ) );
+	await addPagePlugin(
+		page,
+		muPlugin,
+		'e2e_wares',
+		await read( 'wares.php' ),
+		{ isForRequests: true }
+	);
 
 	let loads = 0;
 	page.on( 'load', () => loads++ );
@@ -125,7 +132,13 @@ test( 'The form of a post leaves the same rows in the database as the classic sc
 		const id = await page.locator( '#post_ID' ).inputValue();
 		await page.locator( '#content-html' ).click();
 		const results = {};
-		for ( const { name, run: change, isRefused, isReloaded } of STEPS ) {
+		for ( const {
+			name,
+			run: change,
+			isRefused,
+			isReloaded,
+			isUnchanged,
+		} of STEPS ) {
 			await change( screen );
 			loads = 0;
 			if ( isRefused ) {
@@ -139,6 +152,8 @@ test( 'The form of a post leaves the same rows in the database as the classic sc
 						.poll( () => loads, { timeout: 3000 } )
 						.toBe( 1 );
 				} ).toPass();
+			} else if ( isUnchanged ) {
+				await expect( screen.publish ).toBeDisabled();
 			} else {
 				await Promise.all( [
 					page.waitForResponse( /admin-app=1/ ),

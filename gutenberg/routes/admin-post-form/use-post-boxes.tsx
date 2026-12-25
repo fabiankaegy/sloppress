@@ -45,6 +45,14 @@ interface TinyMce {
 	triggerSave: () => void;
 	get?: ( id: string ) => TinyMceEditor | null;
 	editors?: TinyMceEditor[];
+	on?: (
+		event: 'AddEditor',
+		callback: ( event: { editor: TinyMceEditor } ) => void
+	) => void;
+	off?: (
+		event: 'AddEditor',
+		callback: ( event: { editor: TinyMceEditor } ) => void
+	) => void;
 }
 
 interface TinyMceEditor {
@@ -55,7 +63,15 @@ interface TinyMceEditor {
 	/** Whether the "Code" tab is open instead. */
 	isHidden: () => boolean;
 	save: () => void;
+	on: ( events: string, callback: () => void ) => void;
+	off: ( events: string, callback: () => void ) => void;
 }
+
+/** What says that someone works in an editor, whose frame keeps the events of the page to itself. */
+const EDITOR_EVENTS = 'dirty change undo redo';
+
+/** Keys that only move the focus. */
+const MOVING_KEYS = [ 'Tab', 'Shift', 'Escape' ];
 
 /** What scripts of plugins have on the page. */
 interface PluginWindow {
@@ -248,6 +264,7 @@ export function usePostBoxes(
 	}
 ) {
 	const isChangedRef = useRef( false );
+	const [ isUsed, setIsUsed ] = useState( false );
 	const isLeavingRef = useRef( false );
 	const isSavedRef = useRef( false );
 	// Whether a plugin has stopped a save, to check something first. Many do that once for each page.
@@ -274,8 +291,29 @@ export function usePostBoxes(
 				( event.target as Element ).closest( `.${ BOXES_CLASS }` )
 			) {
 				isChangedRef.current = true;
+				setIsUsed( true );
 			}
 		};
+		// Nobody knows what a click in a box does. Its script can keep the change to itself.
+		const onUse = ( event: Event ) => {
+			const target = event.target as Element;
+			if (
+				event.isTrusted &&
+				target.closest( `.${ BOXES_CLASS }` ) &&
+				// It only moves or closes the box.
+				! target.closest( '.postbox-header' ) &&
+				! (
+					event instanceof KeyboardEvent &&
+					MOVING_KEYS.includes( event.key )
+				)
+			) {
+				setIsUsed( true );
+			}
+		};
+		const useEvents = [ 'pointerdown', 'keydown', 'drop' ];
+		const onEditorUse = () => setIsUsed( true );
+		const onAddEditor = ( { editor }: { editor: TinyMceEditor } ) =>
+			editor.on( EDITOR_EVENTS, onEditorUse );
 		const problems = followProblems( form );
 		const onBeforeSubmit = ( event: SubmitEvent ) => {
 			if ( event.target === form ) {
@@ -299,6 +337,10 @@ export function usePostBoxes(
 		boxesRef.current = followBoxes( form );
 		form.addEventListener( 'input', onChange );
 		form.addEventListener( 'change', onChange );
+		// A script can stop the event in the box.
+		useEvents.forEach( ( name ) =>
+			form.addEventListener( name, onUse, true )
+		);
 		window.addEventListener( 'submit', onBeforeSubmit, true );
 		window.addEventListener( 'submit', onSubmitEvent );
 		let isOpen = true;
@@ -306,6 +348,10 @@ export function usePostBoxes(
 			if ( isOpen ) {
 				window.removeEventListener( 'submit', onSubmitEvent );
 				window.addEventListener( 'submit', onSubmitEvent );
+				getTinyMce()?.editors?.forEach( ( editor ) =>
+					editor.on( EDITOR_EVENTS, onEditorUse )
+				);
+				getTinyMce()?.on?.( 'AddEditor', onAddEditor );
 			}
 		} );
 		// A script that calls it has asked the plugins already.
@@ -319,6 +365,13 @@ export function usePostBoxes(
 			boxesRef.current?.stop();
 			form.removeEventListener( 'input', onChange );
 			form.removeEventListener( 'change', onChange );
+			useEvents.forEach( ( name ) =>
+				form.removeEventListener( name, onUse, true )
+			);
+			getTinyMce()?.off?.( 'AddEditor', onAddEditor );
+			getTinyMce()?.editors?.forEach( ( editor ) =>
+				editor.off( EDITOR_EVENTS, onEditorUse )
+			);
 			window.removeEventListener( 'submit', onBeforeSubmit, true );
 			window.removeEventListener( 'submit', onSubmitEvent );
 		};
@@ -398,6 +451,8 @@ export function usePostBoxes(
 			children: getPart( 'main' ),
 			aside: getPart( 'side' ),
 		},
+		/** Whether someone has worked in the boxes since the last save, so that there can be something to save. */
+		isUsed,
 		/** Whether someone changed something that is not saved. */
 		hasChanges: () =>
 			isChangedRef.current ||
@@ -512,8 +567,10 @@ export function usePostBoxes(
 			};
 			isChangedRef.current = false;
 			isSavedRef.current = false;
+			setIsUsed( false );
 			const keep = () => {
 				isChangedRef.current = true;
+				setIsUsed( true );
 				openForm();
 			};
 			const leave = (

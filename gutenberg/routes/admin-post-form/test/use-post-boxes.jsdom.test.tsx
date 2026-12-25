@@ -335,11 +335,15 @@ it( 'says why the boxes were refused, and keeps them unsaved', async () => {
 		'<body><div class="wp-die-message">Nobody lends this.</div></body>'
 	);
 	const { result } = setUpBoxes();
-	const { save } = result.current.read( {} );
-	await expect( save( { content: '' }, true ) ).rejects.toThrow(
-		'The fields are saved, but not the boxes below them. Nobody lends this.'
+	await act( () =>
+		expect(
+			result.current.read( {} ).save( { content: '' }, true )
+		).rejects.toThrow(
+			'The fields are saved, but not the boxes below them. Nobody lends this.'
+		)
 	);
 	expect( result.current.hasChanges() ).toBe( true );
+	expect( result.current.isUsed ).toBe( true );
 	expect( result.current.isLeaving() ).toBe( false );
 } );
 
@@ -433,11 +437,14 @@ it( 'knows whether someone changed a box', () => {
 	// A script did. Only events of the browser are trusted, so this can not test the others.
 	lender.dispatchEvent( new window.Event( 'input', { bubbles: true } ) );
 	expect( result.current.hasChanges() ).toBe( false );
+	expect( result.current.isUsed ).toBe( false );
 
-	result.current.read( {} ).keep();
+	act( () => result.current.read( {} ).keep() );
 	expect( result.current.hasChanges() ).toBe( true );
-	result.current.read( {} );
+	expect( result.current.isUsed ).toBe( true );
+	act( () => void result.current.read( {} ) );
 	expect( result.current.hasChanges() ).toBe( false );
+	expect( result.current.isUsed ).toBe( false );
 } );
 
 it( 'closes the boxes while someone else edits the post', () => {

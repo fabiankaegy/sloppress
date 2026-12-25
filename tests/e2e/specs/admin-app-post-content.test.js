@@ -2,6 +2,7 @@
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { addPagePlugin } from '../fixtures/page-plugin';
 
 const POST_TYPE = 'e2e_review';
 
@@ -57,7 +58,9 @@ test( 'The form of a post has the classic editor when there are no blocks', asyn
 	page,
 	requestUtils,
 } ) => {
-	await muPlugin.write( 'post-content.php', PLUGIN );
+	await addPagePlugin( page, muPlugin, 'e2e_reviews', PLUGIN, {
+		isForRequests: true,
+	} );
 	const path = `/wp/v2/${ POST_TYPE }`;
 	const getPost = ( id ) =>
 		requestUtils.rest( {
@@ -86,6 +89,7 @@ test( 'The form of a post has the classic editor when there are no blocks', asyn
 		await form.button( 'Publish' ).click();
 		await expect( form.message ).toHaveText( [ /published/ ] );
 		await expect( form.content ).toHaveText( 'A "quiet" book. ★★★' );
+		await expect( form.button( 'Saved' ) ).toBeDisabled();
 
 		id = new URL( page.url() ).searchParams.get( 'post' );
 		const { content, meta } = await getPost( id );
@@ -96,6 +100,9 @@ test( 'The form of a post has the classic editor when there are no blocks', asyn
 	} );
 
 	await test.step( 'the preview has the changes, and the page does not', async () => {
+		await form.content.click();
+		await page.keyboard.type( 'Loud. ' );
+		await expect( form.button( 'Save' ) ).toBeEnabled();
 		await openTab( 'Code' );
 		await form.code.fill( 'A <em>loud</em> book.' );
 		const [ preview ] = await Promise.all( [

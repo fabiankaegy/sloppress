@@ -36,6 +36,7 @@ const getForm = ( page ) => {
 		message: page.getByTestId( 'snackbar' ),
 		publish: button( 'Publish' ),
 		save: button( 'Save' ),
+		saved: button( 'Saved' ),
 		addLender: button( 'Add lender' ),
 	};
 };
@@ -96,6 +97,13 @@ test.describe( 'Meta boxes in the form of a post', () => {
 		await expect( page.getByLabel( 'On display' ) ).toBeChecked();
 		await expect( page.locator( '#plan-name' ) ).toHaveText( 'plan.txt' );
 		await expect( form.wallLabel ).toHaveText( 'Painted in one winter.' );
+
+		// The button waits for the boxes too. Moving one changes nothing in the post.
+		await expect( form.save ).toBeDisabled();
+		await page.locator( '#exhibit-broken .postbox-header h2' ).click();
+		await expect( form.save ).toBeDisabled();
+		await form.addLender.click();
+		await expect( form.save ).toBeEnabled();
 	} );
 
 	test( 'stay unsaved when a plugin refuses them', async ( { page } ) => {
@@ -168,7 +176,7 @@ test.describe( 'Meta boxes in the form of a post', () => {
 		await form.title.fill( 'In place' );
 		await form.publish.click();
 		await expect( form.message ).toHaveText( [ /published/ ] );
-		await expect( form.save ).not.toHaveClass( /is-busy/ );
+		await expect( form.saved ).toBeDisabled();
 		await page.evaluate( () => ( window.isSamePage = true ) );
 
 		await page.locator( '#exhibit-label .handlediv' ).click();
@@ -181,7 +189,7 @@ test.describe( 'Meta boxes in the form of a post', () => {
 		}
 		await page.keyboard.press( 'Enter' );
 		await expect( form.message ).toHaveText( [ /updated/ ] );
-		await expect( form.save ).not.toHaveClass( /is-busy/ );
+		await expect( form.saved ).toBeDisabled();
 		// The cursor is where it was.
 		await page.keyboard.type( 'on ' );
 		await expect( form.subtitle ).toHaveValue( 'Oil on canvas' );
@@ -192,7 +200,7 @@ test.describe( 'Meta boxes in the form of a post', () => {
 		expect( await page.evaluate( () => window.isSamePage ) ).toBe( true );
 
 		await form.save.click();
-		await expect( form.save ).not.toHaveClass( /is-busy/ );
+		await expect( form.saved ).toBeDisabled();
 		await page.locator( '#exhibit-label .handlediv' ).click();
 		await page.reload();
 		await expect( form.subtitle ).toHaveValue( 'Oil on canvas' );

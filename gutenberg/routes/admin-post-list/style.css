@@ -14,11 +14,17 @@
 	text-align: center;
 }
 
-/* A panel in a drawer over a list. It is above the admin menu and the toolbar, and below the media library. */
+/*
+ * A panel in a drawer over a list. It is above the admin menu and the toolbar, and below the media library. It has the
+ * styles of the app, but is only a layer.
+ */
 
-.admin-app__drawer {
+.admin-app.admin-app__drawer {
+	display: block;
 	position: relative;
 	z-index: 99999;
+	min-height: 0;
+	background: none;
 }
 
 .admin-app__drawer .admin-app__panel {

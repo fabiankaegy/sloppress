@@ -37,25 +37,29 @@ export function PostFormScreen( { screen }: { screen: PostFormScreenData } ) {
 			},
 		[ screen ]
 	);
-	const { heading, badge, footer, form, saved } = usePostForm( data, {
-		...admin,
-		boxes,
-		onSaved( _, isFirstSave ) {
-			// A reload would create another post. The script of the classic screen also changes the address of a new
-			// post with each click on "Publish".
-			replaceAddress( data.editUrl );
-			if ( isFirstSave ) {
-				// Styles of plugins hide what a new post does not have yet.
-				document.body.classList.remove( 'post-new-php' );
-				document.title = document.title.replace(
-					data.labels.add,
-					data.labels.edit
-				);
-			}
-		},
-		// WordPress opens the list, with a notice to undo it.
-		onTrash: () => void admin.submit( ( send ) => send( data.trashUrl ) ),
-	} );
+	const { heading, badge, footer, form, saved, preview } = usePostForm(
+		data,
+		{
+			...admin,
+			boxes,
+			onSaved( _, isFirstSave ) {
+				// A reload would create another post. The script of the classic screen also changes the address of a new
+				// post with each click on "Publish".
+				replaceAddress( data.editUrl );
+				if ( isFirstSave ) {
+					// Styles of plugins hide what a new post does not have yet.
+					document.body.classList.remove( 'post-new-php' );
+					document.title = document.title.replace(
+						data.labels.add,
+						data.labels.edit
+					);
+				}
+			},
+			// WordPress opens the list, with a notice to undo it.
+			onTrash: () =>
+				void admin.submit( ( send ) => send( data.trashUrl ) ),
+		}
+	);
 	const { link } = saved;
 
 	return (
@@ -82,8 +86,18 @@ export function PostFormScreen( { screen }: { screen: PostFormScreenData } ) {
 				badges: badge,
 			} }
 			footer={ footer }
-			actions={
-				link && ! saved.isNew
+			actions={ [
+				...( preview
+					? [
+							{
+								id: 'preview',
+								label: __( 'Preview' ),
+								isInFooter: true,
+								onClick: preview,
+							},
+						]
+					: [] ),
+				...( link && ! saved.isNew
 					? [
 							{
 								id: 'view',
@@ -92,8 +106,8 @@ export function PostFormScreen( { screen }: { screen: PostFormScreenData } ) {
 									void window.open( link, '_blank' ),
 							},
 						]
-					: []
-			}
+					: [] ),
+			] }
 		>
 			<div
 				className="admin-post-form__content"

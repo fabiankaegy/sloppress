@@ -7,6 +7,7 @@ import { decodeEntities } from '@wordpress/html-entities';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	inOrder,
+	NOT_ON_PHONE,
 	RequestError,
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
@@ -72,7 +73,7 @@ interface PostFormOptions extends Pick<
 	/** Called after the server saved the post. */
 	onSaved?: ( saved: SavedPost, isFirstSave: boolean ) => void;
 	/** Moves the post to the trash. */
-	onTrash: ( title: string ) => void;
+	onTrash: ( post: { id: number; title: string; status: string } ) => void;
 }
 
 /**
@@ -257,6 +258,7 @@ export function usePostForm(
 			} else if ( button?.id === BUTTON_IDS.main ) {
 				save( mainStatus, false );
 			} else {
+				// A script of a plugin sends the form, and knows why.
 				saveAsBefore();
 			}
 		},
@@ -396,6 +398,7 @@ export function usePostForm(
 						// Plugins can change the post when they save their boxes.
 						setSaved( current );
 						setChanges( ( old ) => ( { ...old, saving: null } ) );
+						setHasSaved( true );
 						if ( newSaved.isNew && ! current.isNew ) {
 							onSaved?.( current, true );
 						}
@@ -415,6 +418,7 @@ export function usePostForm(
 	// A save shows as if it was done.
 	const currentStatus: string = saving?.status ?? saved.item.status;
 	const isNew = saved.isNew && ! saving;
+	const canHaveChanges = hasChanges || !! postBoxes?.isUsed;
 	const isLive = LIVE_STATUSES.includes( currentStatus );
 	const isEditedLive = LIVE_STATUSES.includes( item.status );
 	const draftStatus = item.status === 'pending' ? 'pending' : 'draft';
@@ -424,7 +428,7 @@ export function usePostForm(
 		// The status field decides, so that a post can go back to a draft.
 		mainStatus = item.status;
 		mainLabel =
-			hasSaved && ! hasChanges && ! saving && ! postBoxes
+			hasSaved && ! canHaveChanges && ! saving
 				? __( 'Saved' )
 				: __( 'Save' );
 	} else if ( ! canPublish ) {
@@ -436,13 +440,9 @@ export function usePostForm(
 	) {
 		mainLabel = __( 'Schedule' );
 	}
-	// Nobody knows what scripts change in the boxes, so those can always be saved.
-	const canSave = ( hasChanges || !! postBoxes ) && ! saving;
-	const saveAsBefore = () => {
-		if ( canSave ) {
-			save( isLive ? mainStatus : draftStatus, ! isLive );
-		}
-	};
+	const canSave = canHaveChanges && ! saving;
+	const saveAsBefore = () =>
+		save( isLive ? mainStatus : draftStatus, ! isLive );
 	/** Opens the post with what is not saved. The changes of a post that visitors see go to an autosave. */
 	const preview = () => {
 		// Browsers only open a tab right after a click.
@@ -509,6 +509,11 @@ export function usePostForm(
 				{ statuses[ currentStatus ] ?? currentStatus }
 			</Badge>
 		),
+		/** Opens the preview, when there is one. The footer has a button for it, but not on a phone. */
+		preview:
+			saved.previewLink && ! isReadOnly && ! hasOwnButtons
+				? preview
+				: undefined,
 		/** The buttons, for below the fields. With the keyboard, they have to come after them. */
 		footer: ! isReadOnly && ! hasOwnButtons && (
 			<>
@@ -517,7 +522,10 @@ export function usePostForm(
 						__next40pxDefaultSize
 						variant="tertiary"
 						isDestructive
-						onClick={ () => onTrash( saved.item.title ) }
+						onClick={ () => {
+							const { title: name, status } = saved.item;
+							onTrash( { id, title: name, status } );
+						} }
 					>
 						{ __( 'Move to trash' ) }
 					</WCButton>
@@ -526,6 +534,7 @@ export function usePostForm(
 					{ /* Without the ID of the classic screen, whose script would send the form. */ }
 					{ saved.previewLink && (
 						<WCButton
+							className={ NOT_ON_PHONE }
 							variant="tertiary"
 							__next40pxDefaultSize
 							accessibleWhenDisabled
@@ -622,7 +631,7 @@ export function usePostForm(
 												: BUTTON_IDS.draft
 										)
 										?.click();
-								} else {
+								} else if ( canSave ) {
 									saveAsBefore();
 								}
 							} }

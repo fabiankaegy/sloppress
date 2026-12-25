@@ -270,6 +270,36 @@ test.describe( 'Form of a post type without an editor', () => {
 		await expect( form.title ).toHaveValue( 'Knots and splices' );
 	} );
 
+	test( 'has one row of buttons on a phone, and the preview in the menu', async ( {
+		page,
+	} ) => {
+		await page.setViewportSize( { width: 390, height: 844 } );
+		await page.goto( '/wp-admin/post-new.php?post_type=e2e_form_book' );
+		await page
+			.getByRole( 'textbox', { name: 'Title', exact: true } )
+			.fill( 'Small boats' );
+		await page.getByRole( 'button', { name: 'Save draft' } ).click();
+		const getTop = async ( name ) =>
+			( await page.getByRole( 'button', { name } ).boundingBox() ).y;
+		await expect(
+			page.getByRole( 'button', { name: 'Move to trash' } )
+		).toBeVisible();
+		expect( await getTop( 'Move to trash' ) ).toBe(
+			await getTop( 'Save draft' )
+		);
+		await expect(
+			page.getByRole( 'button', { name: 'Preview' } )
+		).toBeHidden();
+		await page
+			.getByRole( 'button', { name: 'Options', exact: true } )
+			.click();
+		const [ preview ] = await Promise.all( [
+			page.waitForEvent( 'popup' ),
+			page.getByRole( 'menuitem', { name: 'Preview' } ).click(),
+		] );
+		await expect( preview ).toHaveTitle( /Small boats/ );
+	} );
+
 	test( 'moves a post to the trash', async ( { page } ) => {
 		await publishBook( page, 'Regrets' );
 		await page
