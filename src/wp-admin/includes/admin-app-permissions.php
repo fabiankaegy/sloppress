@@ -268,6 +268,15 @@ function wp_admin_app_get_connected_apps() {
 		}
 	}
 
+	foreach ( WP_Connected_Apps::get_connections() as $connection ) {
+		$user = get_userdata( $connection['user_id'] );
+		if ( $user ) {
+			$id                                 = $connection['client'];
+			$apps[ $id ]['name']                = $apps[ $id ]['name'] ?? $connection['name'];
+			$apps[ $id ]['people'][ $user->ID ] = $user->display_name;
+		}
+	}
+
 	/**
 	 * Filters the apps that can have limits of their own.
 	 *

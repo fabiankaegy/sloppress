@@ -345,7 +345,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-update',
 			array(
 				'label'               => __( 'Update the Blocks of a Content Item' ),
-				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. What belongs on every page or every post goes into a template or template part, and not into each of them. The look of the whole site, such as the color of all headings or buttons, belongs into its global styles. No ability can change these, so say that, and do not change each template or block instead. Everything else stays exactly as it is. Get each `ref` from `core/content-blocks-get`: it is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. Several items need several calls. Returns the changed blocks and what is different in the saved content, so there is no need to read or check it again. A block with `from_pattern` still shows these texts of its pattern, which are often only samples. To use a pattern, insert the block `core/pattern` with the name of the pattern as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit. Other changes to it can follow in the same call.' ),
+				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. What belongs on every page or every post goes into a template or template part, and not into each of them. The look of the whole site, such as the color of all headings or buttons, is not for this ability but for `core/styles-update`. Everything else stays exactly as it is. Get each `ref` from `core/content-blocks-get`: it is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. Several items need several calls. Returns the changed blocks and what is different in the saved content, so there is no need to read or check it again. A block with `from_pattern` still shows these texts of its pattern, which are often only samples. To use a pattern, insert the block `core/pattern` with the name of the pattern as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit. Other changes to it can follow in the same call.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -1032,7 +1032,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param string  $summary What changed.
 	 * @return int|WP_Error ID of the revision, 0 if there are no revisions, or an error if nothing was saved.
 	 */
-	private static function save( WP_Post $post, string $content, string $summary ) {
+	public static function save( WP_Post $post, string $content, string $summary ) {
 		$is_new = ! $post->ID;
 		if ( $is_new ) {
 			// Until now, it was only a file. This makes it the first revision, so that the change can be undone.
@@ -1090,7 +1090,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param int     $revision_id Revision that the change made.
 	 * @return array<string, string|bool>|WP_Error The change for `change()`, or an error if the change cannot be undone.
 	 */
-	private static function get_undo( WP_Post $post, int $revision_id ) {
+	public static function get_undo( WP_Post $post, int $revision_id ) {
 		// The newest one first.
 		$revisions = array_filter( wp_get_post_revisions( $post->ID, array( 'orderby' => 'ID' ) ), static fn( $revision ) => $revision->ID <= $revision_id && ! wp_is_post_autosave( $revision ) );
 		$summary   = isset( $revisions[ $revision_id ] ) ? get_metadata( 'post', $revision_id, self::SUMMARY_KEY, true ) : '';

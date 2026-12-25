@@ -1,0 +1,36 @@
+import type { ScreenData } from '@wordpress/routes-admin-app';
+
+/** An app that can use the account of a person. */
+export interface Connection {
+	id: number;
+	/** Stands for the app, also when several people use it. */
+	client: string;
+	/** The name that the app has given itself. */
+	name: string;
+	/** Where it is from, and whether that is certain. */
+	origin: string;
+	person: string;
+	/** What it may do. */
+	allowed: string[];
+	/** The part of the site that it uses. */
+	uses: string;
+	used: number;
+	usedText: string;
+	created: number;
+	createdText: string;
+	/** When it ends, also when the app uses it all the time. */
+	ends: number;
+	endsText: string;
+}
+
+/** What `wp_admin_app_get_connected_apps_screen()` returns. */
+export interface ConnectedAppsData extends ScreenData {
+	isOn: boolean;
+	isSupported: boolean;
+	canManage: boolean;
+	/** The screen with what apps may do. Empty when the user can not open it. */
+	limitsUrl: string;
+	isEveryone: boolean;
+	total: number;
+	connections: Connection[];
+}
