@@ -23,7 +23,7 @@ import { useListWidth } from './list-width';
 import { showMessage } from './messages';
 import { ItemTitle, type ParentLink } from './page-title';
 import type { PanelWidth } from './panel';
-import { watchPanels } from './panel-movement';
+import { useMovementClass, watchPanels } from './panel-movement';
 import { placePrinted } from './screen-data';
 import { Snackbars } from './snackbars';
 import type { AdminScreenState } from './use-admin-screen';
@@ -351,6 +351,7 @@ export function AdminScreen( {
 	const heading = title ?? data.title;
 	const [ listWidth, setListWidth ] = useListWidth( data.listWidth );
 	const overlays = useLoadedOverlays();
+	const movement = useMovementClass();
 	const Surface = ( form ? 'form' : 'div' ) as 'form';
 	const appRef = useRef< HTMLDivElement >( null );
 	useLayoutEffect( () =>
@@ -479,7 +480,7 @@ export function AdminScreen( {
 					/>
 				) }
 				<AdminPage
-					className={ `admin-app__page admin-app__panel is-main is-${ width } is-open` }
+					className={ `admin-app__page admin-app__panel is-main is-${ width } is-open ${ movement }`.trim() }
 					title={ data.parent ? undefined : heading }
 					ariaLabel={ data.title }
 					breadcrumbs={

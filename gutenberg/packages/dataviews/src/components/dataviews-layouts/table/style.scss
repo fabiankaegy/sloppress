@@ -206,28 +206,28 @@ $scroll-fade-ramp: var(--wpds-dimension-padding-2xl);
 
 			&:has(.dataviews-view-table-header-button) {
 				padding-inline: var(--wpds-dimension-padding-xs);
+			}
 
-				.dataviews-view-table-header-button {
-					gap: var(--wpds-dimension-gap-xs);
-				}
+			.dataviews-view-table-header-button {
+				gap: var(--wpds-dimension-gap-xs);
 			}
 
 			// Next to the fade cells, the header button pulls back by its own
 			// padding, so that its label lines up with the cells.
 			&:has(.dataviews-view-table-header-button):first-child {
 				padding-inline-start: 0;
+			}
 
-				.dataviews-view-table-header-button {
-					margin-inline-start: calc(-1 * var(--wpds-dimension-padding-sm));
-				}
+			&:first-child .dataviews-view-table-header-button {
+				margin-inline-start: calc(-1 * var(--wpds-dimension-padding-sm));
 			}
 
 			&:has(.dataviews-view-table-header-button):last-child {
 				padding-inline-end: 0;
+			}
 
-				.dataviews-view-table-header-button {
-					margin-inline-end: calc(-1 * var(--wpds-dimension-padding-sm));
-				}
+			&:last-child .dataviews-view-table-header-button {
+				margin-inline-end: calc(-1 * var(--wpds-dimension-padding-sm));
 			}
 		}
 	}

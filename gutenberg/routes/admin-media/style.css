@@ -321,8 +321,12 @@
 }
 
 /* A file that is on its way has buttons of its own on its card. */
-.dataviews-view-grid__card:has(.admin-app__upload-card) :is(.dataviews-view-grid__media-actions, .dataviews-selection-checkbox) {
-	display: none;
+.dataviews-view-grid__card:has(.admin-app__upload-card) {
+	--admin-app-card-controls: hidden;
+}
+
+.dataviews-view-grid__card :is(.dataviews-view-grid__media-actions, .dataviews-selection-checkbox) {
+	visibility: var(--admin-app-card-controls, inherit);
 }
 
 /* As high as the name of the file, which is there later. */

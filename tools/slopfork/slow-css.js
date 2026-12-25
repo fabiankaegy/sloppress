@@ -7,6 +7,8 @@
  *   list, also those of plugins. When something changes in an element that any of them is about, they
  *   calculate everything in it that is in this list, such as every link. With a class at the end,
  *   they only look at the elements that have it.
+ * - `.card:has(img) .ab-item`. The same with a class that every row, cell or item of the toolbar has.
+ *   Set a custom property on the card, and use it in a rule for `.ab-item` without `:has()`.
  * - `body:has(.footer) .message`. Browsers calculate the whole page again for each element that
  *   something adds. Start at an element close to the other one, such as `.page:has(.footer) ~ .message`.
  * - `:has([class~="open"])`. Browsers check it for the whole page whenever any class changes. Use
@@ -30,6 +32,9 @@ const ALLOWED_TRANSITIONS = new Set( [
 	// The edges of a list, when its width changes.
 	'padding ease-out 0.1s',
 ] );
+
+/** Classes that many elements of a page have. */
+const COMMON = /\.(ab-item|button|dataviews-(title-field|selection-checkbox|view-table__cell-content-wrapper|view-table-header-button))(?![\w-])/;
 
 /** Splits a selector where it is not in parentheses. */
 function split( selector, separator ) {
@@ -80,9 +85,13 @@ function hasName( selector, name = /[.#[&]|^[a-z]/i ) {
  * the elements at the end are the ones that `:has()` is about, a tag is enough.
  */
 function hasRareName( selector ) {
-	const last = split( selector, /[\s>+~]/ ).pop();
+	const parts = split( selector, /[\s>+~]/ );
+	const last = parts.pop();
 	const inner = /:(?:is|where)\((.*)\)/.exec( last )?.[ 1 ];
 	if ( inner && ! split( inner, /,/ ).filter( ( one ) => one.includes( ':has(' ) && split( one, /[\s>+~]/ ).length > 1 ).every( hasRareName ) ) {
+		return false;
+	}
+	if ( COMMON.test( last ) && parts.some( ( part ) => part.includes( ':has(' ) ) ) {
 		return false;
 	}
 	// A page has only a few line breaks, with nothing in them.
@@ -119,7 +128,7 @@ for ( const file of process.argv.slice( 2 ) ) {
 			} else if ( /:has\([^{]*\[(class|style)[~^$*|]?=/.test( selector ) ) {
 				report( rule, `\`${ selector }\` checks an attribute in :has(). Use a class.` );
 			} else if ( selector.includes( ':has(' ) && ! hasRareName( selector ) ) {
-				report( rule, `\`${ selector }\` has :has() and no class at the end. Add one there.` );
+				report( rule, `\`${ selector }\` has :has(), and many elements are like the one at its end. Use a class that only a few have, or a custom property.` );
 			} else if ( /\[(class|style)[~^$*|]?=/.test( selector ) && ! hasName( selector ) ) {
 				report( rule, `\`${ selector }\` checks an attribute and has no name at the end. Add a class or a tag there.` );
 			}

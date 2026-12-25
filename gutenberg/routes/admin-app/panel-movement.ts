@@ -5,6 +5,8 @@
  * reached yet. The styles fade the content in.
  */
 
+import { useMemo } from '@wordpress/element';
+
 /** Which panels a screen shows, and where. */
 interface Panels {
 	surface: HTMLElement;
@@ -19,6 +21,18 @@ interface Panels {
 }
 
 let last: Panels | undefined;
+
+/**
+ * Returns the class of a page whose content fades in. The first screen shows at once.
+ *
+ * @param isShown Whether the page shows. One that comes later can fade in, also on the first screen.
+ * @return The class, or an empty text.
+ */
+export function useMovementClass( isShown = true ) {
+	// eslint-disable-next-line react-hooks/exhaustive-deps -- The class must not come while the page shows.
+	return useMemo( () => ( last ? 'has-movement' : '' ), [ isShown ] );
+}
+
 /** What moves now, by the place of the gap in the row. */
 let strips: HTMLElement[] = [];
 
@@ -87,8 +101,6 @@ function onResize() {
 	const next = readPanels( surface );
 	const previous = last;
 	last = next;
-	// The content only fades in from the second screen on. The first one shows at once.
-	document.body.classList.add( 'has-movement' );
 	if (
 		! previous ||
 		// Someone changes the size of the window, folds the menu, or drags an edge.
