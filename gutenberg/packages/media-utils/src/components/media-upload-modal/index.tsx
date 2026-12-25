@@ -237,12 +237,18 @@ export function MediaUploadModal( {
 
 	// The attachment taxonomies, so that a filter on a taxonomy field reaches
 	// the query. Only requested when attachments have taxonomies at all.
-	const taxonomies = useSelect( ( select ) => {
-		const { getPostType, getTaxonomies } = select( coreStore );
-		return getPostType( 'attachment' )?.taxonomies?.length
-			? getTaxonomies( { type: 'attachment' } )
-			: undefined;
-	}, [] );
+	const taxonomies = useSelect(
+		( select ) => {
+			if ( ! isOpen ) {
+				return undefined;
+			}
+			const { getPostType, getTaxonomies } = select( coreStore );
+			return getPostType( 'attachment' )?.taxonomies?.length
+				? getTaxonomies( { type: 'attachment' } )
+				: undefined;
+		},
+		[ isOpen ]
+	);
 
 	const [ queryParams, setQueryParams ] = useState< ViewQueryParams >(
 		() => defaultQueryParams
@@ -419,7 +425,10 @@ export function MediaUploadModal( {
 		isResolving: isLoading,
 		totalItems,
 		totalPages,
-	} = useEntityRecordsWithPermissions( 'postType', 'attachment', queryArgs );
+	} = useEntityRecordsWithPermissions( 'postType', 'attachment', queryArgs, {
+		// Every button that can open the dialog has it on the page.
+		enabled: isOpen,
+	} );
 
 	const typeElements = useMemo(
 		() => getTypeElements( allowedTypes ),
