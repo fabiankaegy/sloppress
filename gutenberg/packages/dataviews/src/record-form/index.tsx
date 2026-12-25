@@ -36,12 +36,15 @@ function splitForm( form: Form ): { main: Form; side?: Form } {
  * are the main column. All other fields are next to them, or below them when
  * there is no space. A form without cards is a single column.
  *
- * @param props          Most come from `useRecordForm`.
- * @param props.formRef  A ref for the form element.
- * @param props.label    The name of the form for screen readers.
- * @param props.form     Which fields to show, and how.
- * @param props.onSubmit Called for the Enter key in a field and the save shortcut.
- * @param props.aside    What to show next to the main column.
+ * @param props            Most come from `useRecordForm`.
+ * @param props.formRef    A ref for the form element.
+ * @param props.label      The name of the form for screen readers.
+ * @param props.form       Which fields to show, and how.
+ * @param props.onSubmit   Called for the Enter key in a field and the save shortcut.
+ * @param props.aside      What to show next to the main column.
+ * @param props.header     What to show above both columns.
+ * @param props.children   What to show below the cards of the main column.
+ * @param props.attributes Attributes of the form element.
  */
 export default function RecordForm< Item >( {
 	formRef,
@@ -49,6 +52,9 @@ export default function RecordForm< Item >( {
 	form,
 	onSubmit,
 	aside,
+	header,
+	children,
+	attributes,
 	...props
 }: RecordFormProps< Item > ) {
 	const { main, side } = useMemo( () => splitForm( form ), [ form ] );
@@ -56,6 +62,7 @@ export default function RecordForm< Item >( {
 
 	const submit = useEvent( () => onSubmit?.() );
 	const hasSubmit = !! onSubmit;
+	const isSentByScripts = !! attributes?.action;
 	useEffect( () => {
 		if ( ! hasSubmit ) {
 			return;
@@ -82,11 +89,15 @@ export default function RecordForm< Item >( {
 
 	return (
 		<form
+			{ ...attributes }
 			ref={ formRef }
 			noValidate
 			aria-label={ label }
 			className="dataforms-record"
 			onSubmit={ ( event ) => {
+				if ( isSentByScripts ) {
+					return;
+				}
 				event.preventDefault();
 				// A dialog in a control is inside of the form for React.
 				if ( event.target === event.currentTarget ) {
@@ -94,6 +105,7 @@ export default function RecordForm< Item >( {
 				}
 			} }
 		>
+			{ header }
 			<div
 				className={ clsx( 'dataforms-record__columns', {
 					'has-side': hasSide,
@@ -101,6 +113,7 @@ export default function RecordForm< Item >( {
 			>
 				<div className="dataforms-record__main">
 					<DataForm { ...props } form={ main } />
+					{ children }
 				</div>
 				{ hasSide && (
 					<div className="dataforms-record__side">
@@ -116,7 +129,9 @@ export default function RecordForm< Item >( {
 				) }
 			</div>
 			{ /* Without a submit button, the Enter key does nothing. */ }
-			{ hasSubmit && <button type="submit" hidden /> }
+			{ hasSubmit && ! isSentByScripts && (
+				<button type="submit" hidden />
+			) }
 		</form>
 	);
 }

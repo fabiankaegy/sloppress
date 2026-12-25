@@ -251,6 +251,11 @@ class WP_REST_Autosaves_Controller extends WP_REST_Revisions_Controller {
 			 * Convert the post object to an array and add slashes, wp_update_post() expects escaped array.
 			 */
 			$autosave_id = wp_update_post( wp_slash( (array) $prepared_post ), true );
+
+			if ( ! is_wp_error( $autosave_id ) ) {
+				$rest_fields = new WP_REST_Post_Meta_Fields( $post->post_type );
+				$rest_fields->update_value( _wp_get_autosaved_fields( $post, (array) $request->get_param( 'meta' ) ), $post->ID );
+			}
 		} else {
 			$autosave_id = $this->create_post_autosave( (array) $prepared_post, (array) $request->get_param( 'meta' ) );
 		}
@@ -397,7 +402,7 @@ class WP_REST_Autosaves_Controller extends WP_REST_Revisions_Controller {
 
 		// Check if meta values have changed.
 		if ( ! empty( $meta ) ) {
-			$revisioned_meta_keys = wp_post_revision_meta_keys( $post->post_type );
+			$revisioned_meta_keys = array_diff( (array) wp_post_revision_meta_keys( $post->post_type ), array_keys( _wp_get_revisioned_fields( $post->post_type ) ) );
 			foreach ( $revisioned_meta_keys as $meta_key ) {
 				// get_metadata_raw is used to avoid retrieving the default value.
 				$old_meta = get_metadata_raw( 'post', $post_id, $meta_key, true );
@@ -408,6 +413,11 @@ class WP_REST_Autosaves_Controller extends WP_REST_Revisions_Controller {
 					break;
 				}
 			}
+		}
+
+		$field_changes = _wp_get_autosaved_fields( $post, $meta );
+		if ( $field_changes ) {
+			$autosave_is_different = true;
 		}
 
 		$user_id = get_current_user_id();
@@ -446,6 +456,7 @@ class WP_REST_Autosaves_Controller extends WP_REST_Revisions_Controller {
 				}
 			}
 		}
+		_wp_save_fields_in_autosave( $revision_id, $post, $field_changes );
 
 		return $revision_id;
 	}

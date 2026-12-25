@@ -7,6 +7,7 @@ import { diffWordsWithSpace } from 'diff';
 import { useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import usePostFields from '../post-fields';
 import RevisionDiffPanel from '../revision-diff-panel';
 import type { DiffPart } from '../revision-diff-panel';
 import { store as editorStore } from '../../store';
@@ -43,20 +44,21 @@ function isEmptyMeta( str: string ): boolean {
  * the previous revision in the document sidebar during revision mode.
  */
 export default function RevisionFieldsDiffPanel() {
-	const { revision, previousRevision } = useSelect( ( select ) => {
-		const { getShownVersion, getComparedVersion } = unlock(
-			select( editorStore )
-		);
+	const { revision, previousRevision, postType } = useSelect( ( select ) => {
+		const { getShownVersion, getComparedVersion, getCurrentPostType } =
+			unlock( select( editorStore ) );
 
 		return {
 			revision: getShownVersion(),
 			previousRevision: getComparedVersion(),
+			postType: getCurrentPostType() as string,
 		};
 	}, [] );
+	const fields = usePostFields( { postType } );
 
-	const entries = useMemo( () => {
+	const { fieldEntries, metaEntries } = useMemo( () => {
 		if ( ! revision ) {
-			return null;
+			return { fieldEntries: null, metaEntries: null };
 		}
 
 		const revisionMeta = revision.meta ?? {};
@@ -66,9 +68,18 @@ export default function RevisionFieldsDiffPanel() {
 			...Object.keys( previousMeta ),
 		] );
 
-		const result: Record< string, DiffPart[] > = {};
+		const labelled: Record< string, DiffPart[] > = {};
+		const other: Record< string, DiffPart[] > = {};
 
 		for ( const key of allMetaKeys ) {
+			// A revision that is older than a field has no value for it.
+			if (
+				! ( key in revisionMeta ) ||
+				( previousRevision?.meta && ! ( key in previousMeta ) )
+			) {
+				continue;
+			}
+
 			const revStr = stringifyValue( revisionMeta[ key ] );
 			const prevStr = stringifyValue( previousMeta[ key ] );
 
@@ -76,22 +87,36 @@ export default function RevisionFieldsDiffPanel() {
 				continue;
 			}
 
-			result[ key ] = diffWordsWithSpace( prevStr, revStr );
+			const parts = diffWordsWithSpace( prevStr, revStr );
+			const label = fields.find(
+				( { id } ) => id === `meta.${ key }`
+			)?.label;
+			if ( label ) {
+				labelled[ label in labelled ? key : label ] = parts;
+			} else {
+				other[ key ] = parts;
+			}
 		}
 
-		if ( Object.keys( result ).length === 0 ) {
-			return null;
-		}
-
-		return result;
-	}, [ revision, previousRevision ] );
+		return {
+			fieldEntries: Object.keys( labelled ).length ? labelled : null,
+			metaEntries: Object.keys( other ).length ? other : null,
+		};
+	}, [ revision, previousRevision, fields ] );
 
 	return (
-		<RevisionDiffPanel
-			title={ __( 'Meta' ) }
-			entries={ entries }
-			initialOpen={ false }
-			className="editor-revision-meta-diff__content"
-		/>
+		<>
+			<RevisionDiffPanel
+				title={ __( 'Fields' ) }
+				entries={ fieldEntries }
+				className="editor-revision-meta-diff__content is-fields"
+			/>
+			<RevisionDiffPanel
+				title={ __( 'Meta' ) }
+				entries={ metaEntries }
+				initialOpen={ false }
+				className="editor-revision-meta-diff__content"
+			/>
+		</>
 	);
 }

@@ -182,6 +182,7 @@ function BlockVariationTransforms( {
 				getBlockName,
 				getBlockAttributes,
 				getBlockEditingMode,
+				getBlockRootClientId,
 				isSectionBlock,
 			} = unlock( select( blockEditorStore ) );
 			const { canEditBlock } = select( blockEditorStore );
@@ -201,7 +202,11 @@ function BlockVariationTransforms( {
 				canEdit: canEditBlock( blockClientId ),
 				isContentOnly:
 					getBlockEditingMode( blockClientId ) === 'contentOnly' &&
-					! isContentBlock,
+					// In a locked parent, only the content can change.
+					( ! isContentBlock ||
+						getBlockEditingMode(
+							getBlockRootClientId( blockClientId ) ?? ''
+						) === 'disabled' ),
 				isSection: isSectionBlock( blockClientId ),
 			};
 		},

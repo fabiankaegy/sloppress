@@ -32,7 +32,11 @@ import {
 	getImageCaptionViewportCSS,
 } from './caption-position';
 import Image from './image';
-import { getDefaultLinkDestination, isValidFileType } from './utils';
+import {
+	canUserReplaceImage,
+	getDefaultLinkDestination,
+	isValidFileType,
+} from './utils';
 import { useMaxWidthObserver } from './use-max-width-observer';
 import {
 	LINK_DESTINATION_ATTACHMENT,
@@ -422,11 +426,7 @@ export function ImageEdit( {
 			return {
 				lockUrlControls:
 					!! metadata?.bindings?.url &&
-					! blockBindingsSource?.canUserEditValue?.( {
-						select,
-						context,
-						args: metadata?.bindings?.url?.args,
-					} ),
+					! canUserReplaceImage( select, context, metadata.bindings ),
 				lockUrlControlsMessage: blockBindingsSource?.label
 					? sprintf(
 							/* translators: %s: Label of the bindings source. */
@@ -436,7 +436,7 @@ export function ImageEdit( {
 					: __( 'Connected to dynamic data' ),
 			};
 		},
-		[ context, isSingleSelected, metadata?.bindings?.url ]
+		[ context, isSingleSelected, metadata?.bindings ]
 	);
 	// `height: 'auto'` is not a pinned dimension (it lets the height follow the
 	// aspect ratio, e.g. for an image pasted with both width and height). Treat

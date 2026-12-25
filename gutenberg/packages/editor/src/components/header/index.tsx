@@ -41,7 +41,7 @@ function Header( {
 	const {
 		postId,
 		postType,
-		isTextEditor,
+		isCanvasHidden,
 		isPublishSidebarOpened,
 		showIconLabels,
 		hasFixedToolbar,
@@ -66,7 +66,7 @@ function Header( {
 		return {
 			postId: getCurrentPostId(),
 			postType: getCurrentPostType(),
-			isTextEditor: getEditorMode() === 'text',
+			isCanvasHidden: getEditorMode() !== 'visual',
 			isPublishSidebarOpened: _isPublishSidebarOpened(),
 			showIconLabels: getPreference( 'core', 'showIconLabels' ),
 			hasFixedToolbar: getPreference( 'core', 'fixedToolbar' ),
@@ -97,7 +97,7 @@ function Header( {
 				<>
 					<DocumentTools
 						disableBlockTools={
-							isStylesCanvasActive || isTextEditor
+							isStylesCanvasActive || isCanvasHidden
 						}
 					/>
 					{ hasFixedToolbar && isLargeViewport && (

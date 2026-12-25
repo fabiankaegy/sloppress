@@ -39,6 +39,10 @@
 			"types": "./build-types/controls/index.d.ts",
 			"import": "./build-module/controls/index.mjs"
 		},
+		"./pending-controls": {
+			"types": "./build-types/controls/pending.d.ts",
+			"import": "./build-module/controls/pending.mjs"
+		},
 		"./page": {
 			"types": "./build-types/page/index.d.ts",
 			"import": "./build-module/page/index.mjs"

@@ -41,6 +41,11 @@
 	overflow-y: auto;
 }
 
+// Fields are often all that changed, so they get more room.
+.editor-sidebar__panel .editor-revision-meta-diff__content.is-fields {
+	max-height: 40vh;
+}
+
 // timeline grows to fill the leftover space and scrolls internally.
 .editor-sidebar__panel .editor-post-revisions-timeline {
 	flex: 1;

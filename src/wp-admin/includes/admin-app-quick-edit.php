@@ -79,7 +79,7 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 	$fields = array();
 	foreach ( wp_get_registered_entity_fields( 'postType', $post_type ) as $field ) {
 		// These need the editor, or only show a value.
-		if ( empty( $field['readOnly'] ) && ! in_array( $field['id'], array( 'featured_media', 'notesCount', 'discussion', 'post-content-info', 'scheduled_date' ), true ) ) {
+		if ( empty( $field['readOnly'] ) && ! str_starts_with( $field['id'], 'meta.' ) && ! in_array( $field['id'], array( 'featured_media', 'notesCount', 'discussion', 'post-content-info', 'scheduled_date' ), true ) ) {
 			$fields[ $field['id'] ] = array_intersect_key( $field, array_flip( array( 'id', 'label', 'description', 'type', 'placeholder', 'elements', 'Edit', 'isValid' ) ) );
 		}
 	}

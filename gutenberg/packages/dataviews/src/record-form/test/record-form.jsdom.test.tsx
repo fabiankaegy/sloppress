@@ -289,6 +289,73 @@ describe( 'RecordForm', () => {
 		expect( onSave ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	it( 'sends everything that is in it together', async () => {
+		function FormWithInputs() {
+			const { formProps } = useRecordForm< Item >( {
+				data: {},
+				fields: [],
+				form: { fields: [] },
+				onChange: () => {},
+			} );
+			return (
+				<RecordForm
+					{ ...formProps }
+					label="Book"
+					attributes={ { id: 'post', method: 'post' } }
+					header={ <input name="top" defaultValue="1" /> }
+					aside={ <input name="side" defaultValue="3" /> }
+				>
+					<input name="main" defaultValue="2" />
+				</RecordForm>
+			);
+		}
+		render( <FormWithInputs /> );
+		const form: HTMLFormElement = screen.getByRole( 'form', {
+			name: 'Book',
+		} );
+		expect( form ).toHaveAttribute( 'id', 'post' );
+		// The order is also the one of the keyboard.
+		expect( [ ...new window.FormData( form ).keys() ] ).toEqual( [
+			'top',
+			'main',
+			'side',
+		] );
+	} );
+
+	it( 'leaves its submit event to scripts when it has an action', async () => {
+		const onSubmit = vi.fn();
+		const onEvent = vi.fn( ( event: Event ) => {
+			expect( event.defaultPrevented ).toBe( false );
+			event.preventDefault();
+		} );
+		function FormWithAction() {
+			const { formProps } = useRecordForm< Item >( {
+				data: {},
+				fields: [],
+				form: { fields: [] },
+				onChange: () => {},
+			} );
+			return (
+				<RecordForm
+					{ ...formProps }
+					attributes={ { action: 'post.php' } }
+					onSubmit={ onSubmit }
+				>
+					<button type="submit">Save</button>
+				</RecordForm>
+			);
+		}
+		window.addEventListener( 'submit', onEvent, { once: true } );
+		const user = userEvent.setup();
+		render( <FormWithAction /> );
+		await user.click( screen.getByRole( 'button', { name: 'Save' } ) );
+		expect( onEvent ).toHaveBeenCalledTimes( 1 );
+		expect( onSubmit ).not.toHaveBeenCalled();
+
+		await user.keyboard( '{Control>}s{/Control}' );
+		expect( onSubmit ).toHaveBeenCalledTimes( 1 );
+	} );
+
 	it( 'keeps an `Edit` mounted while other fields change', async () => {
 		const onMount = vi.fn();
 		function Hosted() {

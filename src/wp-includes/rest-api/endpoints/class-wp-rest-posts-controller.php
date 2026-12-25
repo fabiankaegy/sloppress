@@ -1421,7 +1421,7 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 					);
 				}
 
-				if ( ! empty( $prepared_post->ID ) && is_sticky( $prepared_post->ID ) ) {
+				if ( ! empty( $prepared_post->ID ) && ( $request['sticky'] ?? is_sticky( $prepared_post->ID ) ) ) {
 					return new WP_Error(
 						'rest_invalid_field',
 						__( 'A sticky post can not be password protected.' ),
@@ -2156,6 +2156,14 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 
 				foreach ( $actions as $rel ) {
 					$response->add_link( $rel, $self );
+				}
+
+				if ( 'edit' === $request['context'] && rest_is_field_included( 'meta', $fields ) ) {
+					$response->add_link(
+						'https://api.w.org/action-edit-meta',
+						$self,
+						array( 'keys' => $this->meta->get_editable_fields( $post->ID ) )
+					);
 				}
 			}
 		}
