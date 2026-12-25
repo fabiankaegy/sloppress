@@ -50,7 +50,10 @@ const WP_ABILITY_SITE_AI = 'site-ai';
  *
  * Callers add up. Inside of an app, nothing can become a person again.
  *
- * Work that goes on in another request stores wp_get_ability_callers(), and runs with these.
+ * Work that goes on in another request stores wp_get_ability_callers(), and runs with this list. Then each app in it still
+ * has to be connected. An empty list does not mean a person: a record that is damaged or gone often reads like that, and it
+ * must not become all rights of the user. So nothing is allowed then. Whoever stores work that a person started has to store
+ * that on its own, and does not call this function.
  *
  * @since 7.3.0
  *
@@ -67,9 +70,20 @@ const WP_ABILITY_SITE_AI = 'site-ai';
 function wp_run_as_ability_caller( array $caller, callable $callback ) {
 	global $wp_ability_callers;
 
-	$before             = $wp_ability_callers;
-	$callers            = array_is_list( $caller ) ? $caller : array( $caller );
-	$wp_ability_callers = array_merge( (array) $before, array_map( static fn( $caller ) => (array) $caller + array( 'type' => 'app' ), $callers ) );
+	$before  = $wp_ability_callers;
+	$callers = array_map( static fn( $caller ) => (array) $caller + array( 'type' => 'app' ), array_is_list( $caller ) ? $caller : array( $caller ) );
+	if ( array_is_list( $caller ) ) {
+		$apps  = array_filter( $callers, static fn( $caller ) => 'ai' !== $caller['type'] );
+		$known = array_filter( $apps, static fn( $caller ) => ! empty( $caller['claims'] ) || ! empty( $caller['password'] ) );
+		if ( ! $callers || ( $apps && ! $known ) ) {
+			// Nobody can find out if this app is still connected.
+			$callers[] = array(
+				'type'     => 'app',
+				'is_ended' => true,
+			);
+		}
+	}
+	$wp_ability_callers = array_merge( (array) $before, $callers );
 	try {
 		return $callback();
 	} finally {
@@ -352,11 +366,14 @@ function _wp_get_default_ability_choice( array $roles, bool $is_current = false 
  * @return bool Whether it is.
  */
 function _wp_is_ability_caller_connected( array $caller ): bool {
+	if ( ! empty( $caller['is_ended'] ) ) {
+		return false;
+	}
 	$claims = $caller['claims'] ?? null;
-	if ( $claims && ( wp_get_current_access_token()['connection'] ?? null ) !== ( $claims['connection'] ?? null ) ) {
-		/** This filter is documented in wp-includes/class-wp-access-token-guard.php */
-		$now = apply_filters( 'wp_verify_access_token_connection', null, $claims );
-		if ( empty( $claims['connection'] ) || ! is_array( $now ) || ( $now['connection'] ?? null ) !== $claims['connection'] ) {
+	if ( null !== $claims && wp_get_current_access_token() !== $claims ) {
+		// It checks everything: the user, the server, the resource, and the switch for all apps.
+		$user_id = is_array( $claims ) ? (int) ( $claims['user_id'] ?? 0 ) : 0;
+		if ( get_current_user_id() !== $user_id || true !== wp_run_with_access_token( $claims, '__return_true' ) ) {
 			return false;
 		}
 	}
