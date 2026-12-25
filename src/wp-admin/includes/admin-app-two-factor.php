@@ -109,7 +109,7 @@ function wp_admin_app_get_two_factor_screen() {
 		'userId'      => $user->ID,
 		'userName'    => $user->display_name,
 		'isSelf'      => $is_self,
-		'isConfirmed' => ! _wp_admin_app_check_two_factor_session( $is_self ),
+		'isConfirmed' => ! _wp_admin_app_check_two_factor_session( true ),
 		// Someone who turns it on has no code yet.
 		'hasFactor'   => WP_Two_Factor::is_on( get_current_user_id() ),
 		'hasPasskey'  => (bool) WP_Passkeys::get_usable( get_current_user_id() ),
@@ -164,8 +164,8 @@ function wp_admin_app_start_two_factor_app() {
 /**
  * Returns an error when the session has had no second factor for some time.
  *
- * @param bool $is_setup Optional. Whether someone wants to turn it on, who has to show who they are in another way.
- *                       Default false.
+ * @param bool $is_setup Optional. Whether someone without a second factor has to show who they are in another way: before
+ *                       they turn it on, or reset it for someone else. Default false.
  * @return WP_Error|null
  */
 function _wp_admin_app_check_two_factor_session( $is_setup = false ) {
@@ -296,7 +296,7 @@ function wp_admin_app_confirm_two_factor( #[\SensitiveParameter] $value, $way = 
  */
 function wp_admin_app_reset_two_factor( $user_id ) {
 	$user  = get_userdata( $user_id );
-	$error = $user ? _wp_admin_app_check_two_factor_session() : new WP_Error( 'user_unknown', __( 'This user does not exist anymore.' ) );
+	$error = $user ? _wp_admin_app_check_two_factor_session( true ) : new WP_Error( 'user_unknown', __( 'This user does not exist anymore.' ) );
 	if ( $error ) {
 		return $error;
 	}
