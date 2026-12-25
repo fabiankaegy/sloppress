@@ -13,6 +13,7 @@ require_once __DIR__ . '/abilities/class-wp-abilities-block-catalog.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-block-markup.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-content-blocks.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-content.php';
+require_once __DIR__ . '/abilities/class-wp-abilities-design-content.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-media.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-settings.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-terms.php';

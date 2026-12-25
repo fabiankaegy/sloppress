@@ -184,16 +184,7 @@ final class WP_Block_Markup_Editor {
 	 * @return array[]|WP_Error Blocks, or an error if a reference does not exist.
 	 */
 	public function read( ?array $refs ) {
-		$problems = array();
-		foreach ( WP_Block_Markup::validate( $this->content, $this->post_type ) as $problem ) {
-			preg_match( '/^blocks\[\d+\](?: \([^)]*\)\.innerBlocks\[\d+\])*/', $problem['path'], $matches );
-			preg_match_all( '/\[(\d+)\]/', $matches[0], $matches );
-			$attribute = strrchr( $problem['path'], ')' );
-			$attribute = $attribute && strlen( $attribute ) > 2 ? substr( $attribute, 2 ) . ': ' : '';
-
-			$problems[ '/' . implode( '/', $matches[1] ) ][] = "{$problem['code']}: {$attribute}{$problem['message']}";
-		}
-
+		$problems = $this->get_problems();
 		if ( null === $refs ) {
 			return $this->describe_blocks( $this->tree, '', $problems, false );
 		}
@@ -207,6 +198,26 @@ final class WP_Block_Markup_Editor {
 			}
 		}
 		return $this->errors->has_errors() ? $this->errors : $blocks;
+	}
+
+	/**
+	 * Returns the problems of all blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, string[]> Problems by the path of the block, such as `/2/0`.
+	 */
+	private function get_problems(): array {
+		$problems = array();
+		foreach ( WP_Block_Markup::validate( $this->content, $this->post_type ) as $problem ) {
+			preg_match( '/^blocks\[\d+\](?: \([^)]*\)\.innerBlocks\[\d+\])*/', $problem['path'], $matches );
+			preg_match_all( '/\[(\d+)\]/', $matches[0], $matches );
+			$attribute = strrchr( $problem['path'], ')' );
+			$attribute = $attribute && strlen( $attribute ) > 2 ? substr( $attribute, 2 ) . ': ' : '';
+
+			$problems[ '/' . implode( '/', $matches[1] ) ][] = "{$problem['code']}: {$attribute}{$problem['message']}";
+		}
+		return $problems;
 	}
 
 	/**
@@ -255,6 +266,46 @@ final class WP_Block_Markup_Editor {
 			array_push( $found, ...self::search_in( $block['innerBlocks'], $search, "{$block_path}.innerBlocks" ) );
 		}
 		return $found;
+	}
+
+	/**
+	 * Finds blocks that someone should look at.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $what `problems` for blocks with a problem from `WP_Block_Markup::validate()`, or `no_alt_text` for
+	 *                     images without an alternative text.
+	 * @return array[] Blocks, in the format of `search()`, with their `problems`.
+	 */
+	public function check_blocks( string $what ): array {
+		// The editor updates outdated markup on its own, so nobody has to repair it.
+		$is_wrong = static fn( string $problem ): bool => ! preg_match( '/^(?:outdated_markup|ignored_attribute|not_checked):/', $problem );
+		$problems = 'problems' === $what ? array_filter( array_map( static fn( array $list ): array => array_values( array_filter( $list, $is_wrong ) ), $this->get_problems() ) ) : array();
+		$walk     = function ( array $blocks, string $path, string $key ) use ( &$walk, $what, $problems ): array {
+			$found = array();
+			foreach ( $blocks as $index => $block ) {
+				$block_path = "{$path}[{$index}]" . ( null === $block['name'] ? '' : " ({$block['name']})" );
+				$text       = self::get_text( $block );
+				$is_found   = isset( $problems[ "{$key}/{$index}" ] );
+				if ( 'no_alt_text' === $what && 'core/image' === $block['name'] ) {
+					// The rules are the ones of the editor, in `core-checks.tsx`.
+					$attributes = $this->read_attributes( $block )['attributes'];
+					$bindings   = $attributes['metadata']['bindings'] ?? array();
+					$is_found   = ! empty( $attributes['url'] ) && '' === trim( $attributes['alt'] ?? '' ) && empty( $attributes['isDecorative'] ) && ! isset( $bindings['alt'] ) && ! isset( $bindings['__default'] );
+					$text       = $is_found ? wp_basename( $attributes['url'] ) : $text;
+				}
+				if ( $is_found ) {
+					$found[] = array(
+						'ref'  => $block['ref'],
+						'path' => $block_path,
+						'text' => self::shorten( $text ),
+					) + ( isset( $problems[ "{$key}/{$index}" ] ) ? array( 'problems' => $problems[ "{$key}/{$index}" ] ) : array() );
+				}
+				array_push( $found, ...$walk( $block['innerBlocks'], "{$block_path}.innerBlocks", "{$key}/{$index}" ) );
+			}
+			return $found;
+		};
+		return $walk( $this->tree['innerBlocks'], 'blocks', '' );
 	}
 
 	/**
@@ -368,6 +419,11 @@ final class WP_Block_Markup_Editor {
 			$processor = new WP_HTML_Tag_Processor( $block['originalContent'] );
 			$text      = $processor->next_tag( 'IMG' ) ? (string) $processor->get_attribute( 'alt' ) : '';
 		}
+		if ( '' === $text && null !== $block['name'] && '' === trim( $block['originalContent'] ) ) {
+			// Blocks that PHP renders have their text in attributes, such as the links of a menu.
+			$texts = array_filter( array_intersect_key( $block['attributes'], array_flip( array( 'label', 'title', 'text', 'content' ) ) ), 'is_string' );
+			$text  = html_entity_decode( wp_strip_all_tags( implode( ' ', $texts ) ), ENT_QUOTES | ENT_HTML5 );
+		}
 		return $text;
 	}
 
@@ -470,6 +526,9 @@ final class WP_Block_Markup_Editor {
 				case 'update':
 					$this->update( $edit, $path );
 					break;
+				case 'replace':
+					$this->replace( $edit, $path );
+					break;
 				case 'insert':
 					$this->insert( $edit, $path );
 					break;
@@ -478,7 +537,7 @@ final class WP_Block_Markup_Editor {
 					$this->move_or_remove( $edit, $path );
 					break;
 				default:
-					$this->errors->add( 'invalid_edit', "{$path}.action: " . __( 'This must be `update`, `insert`, `move`, or `remove`.' ) );
+					$this->errors->add( 'invalid_edit', "{$path}.action: " . __( 'This must be `update`, `replace`, `insert`, `move`, or `remove`.' ) );
 			}
 		}
 		if ( $this->errors->has_errors() ) {
@@ -537,6 +596,11 @@ final class WP_Block_Markup_Editor {
 
 		$sentences = array();
 		foreach ( $edits as $edit ) {
+			if ( 'replace' === $edit['action'] ) {
+				/* translators: 1: Old text. 2: New text. */
+				$sentences[] = sprintf( __( 'Replaced “%1$s” with “%2$s”.' ), self::shorten( wp_strip_all_tags( $edit['find'] ), self::TITLE_LENGTH ), self::shorten( wp_strip_all_tags( $edit['replace'] ), self::TITLE_LENGTH ) );
+				continue;
+			}
 			$blocks = 'insert' === $edit['action'] ? $edit['blocks'] : array( $this->get_block( self::find_in( $this->tree, $edit['ref'] ) ) );
 			$titles = array_unique( array_map( array( self::class, 'get_title' ), $blocks ) );
 
@@ -633,6 +697,128 @@ final class WP_Block_Markup_Editor {
 			return;
 		}
 		$block = $this->write_block( $block, $changes, $path );
+	}
+
+	/**
+	 * Replaces an exact text in one block, or in all of them.
+	 *
+	 * An agent does not have to send the rest of the text again, and can not change it by accident.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array  $edit Change.
+	 * @param string $path Where the change is.
+	 */
+	private function replace( array $edit, string $path ): void {
+		$find = $edit['find'] ?? null;
+		$new  = $edit['replace'] ?? null;
+		if ( ! is_string( $find ) || '' === $find || ! is_string( $new ) ) {
+			$this->errors->add( 'invalid_edit', "{$path}: " . __( '`find` and `replace` must be texts, and `find` can not be empty.' ) );
+			return;
+		}
+		$target = isset( $edit['ref'] ) ? $this->find( $edit['ref'], "{$path}.ref" ) : array();
+		if ( null === $target ) {
+			return;
+		}
+
+		$count    = 0;
+		$changes  = array();
+		$has_text = false;
+		$walk     = function ( array $block ) use ( &$walk, &$count, &$changes, &$has_text, $find, $new ): void {
+			$name       = $block['name'] ?? null;
+			$block_type = null === $name ? null : WP_Block_Type_Registry::get_instance()->get_registered( $name );
+			$found      = $count;
+			$changed    = $block_type ? $this->replace_in_attributes( $block_type, $this->read_attributes( $block )['attributes'], $find, $new, $count ) : array();
+			if ( $changed ) {
+				$changes[ $block['ref'] ] = $changed;
+			} elseif ( $found === $count && isset( $block['ref'] ) && null !== self::find_words( self::get_text( $block ), wp_strip_all_tags( $find ) ) ) {
+				$has_text = true;
+			}
+			array_map( $walk, $block['innerBlocks'] );
+		};
+		$walk( $this->get_block( $target ) );
+
+		$expected = (int) ( $edit['count'] ?? 1 );
+		if ( $count !== $expected ) {
+			if ( $count ) {
+				/* translators: 1: How often the text is there. 2: How often it should be. */
+				$message = sprintf( __( 'The text is there %1$d times, and not %2$d. Send `count` with this number to replace all of them, or a longer text to replace only one.' ), $count, $expected );
+			} else {
+				$message = __( 'The text is not there.' ) . ' ' . ( $has_text ? __( 'All of its words are, so look at the exact text with `core/content-blocks-get` and `refs`.' ) : __( 'It has to be exact, with the same letters, spaces, and quotes.' ) );
+			}
+			$this->errors->add( 'text_not_found', "{$path}.find: {$message}" );
+			return;
+		}
+		foreach ( $changes as $ref => $attributes ) {
+			$this->update( compact( 'ref', 'attributes' ), $path );
+		}
+	}
+
+	/**
+	 * Replaces a text in the attributes of a block that people write.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Type $block_type Block type.
+	 * @param array         $attributes Attributes.
+	 * @param string        $find       Old text.
+	 * @param string        $replace    New text.
+	 * @param int           $count      How often it was replaced so far. Changes.
+	 * @return array The attributes that are different.
+	 */
+	private function replace_in_attributes( WP_Block_Type $block_type, array $attributes, string $find, string $replace, int &$count ): array {
+		$in_html  = static function ( string $html ) use ( $find, $replace, &$count ): string {
+			list( $old, $new ) = preg_replace( '/&(?!#?\w+;)/', '&amp;', array( $find, $replace ) );
+			if ( str_contains( $old, '<' ) ) {
+				$html   = str_replace( $old, $new, $html, $found );
+				$count += $found;
+				return $html;
+			}
+			// Not in a tag, such as in the address of a link.
+			$parts = preg_split( '/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE );
+			foreach ( $parts as $index => $part ) {
+				if ( 0 === $index % 2 ) {
+					$parts[ $index ] = str_replace( $old, $new, $part, $found );
+					$count          += $found;
+				}
+			}
+			return implode( '', $parts );
+		};
+		$in_plain = static function ( string $text ) use ( $find, $replace, &$count ): string {
+			$text   = str_replace( $find, $replace, $text, $found );
+			$count += $found;
+			return $text;
+		};
+		$in_all   = static function ( $value, $key ) use ( &$in_all, $in_html, $in_plain ) {
+			if ( is_array( $value ) ) {
+				$new = array();
+				foreach ( $value as $inner_key => $inner_value ) {
+					$new[ $inner_key ] = $in_all( $inner_value, $inner_key );
+				}
+				return $new;
+			}
+			if ( ! is_string( $value ) ) {
+				return $value;
+			}
+			return in_array( $key, array( 'alt', 'title', 'placeholder' ), true ) ? $in_plain( $value ) : ( in_array( $key, array( 'content', 'text', 'caption', 'citation', 'label', 'value', 'summary' ), true ) ? $in_html( $value ) : $value );
+		};
+
+		$changes = array();
+		foreach ( WP_Block_Type_Details::get_attribute_schemas( $block_type ) as $name => $schema ) {
+			$value  = $attributes[ $name ] ?? null;
+			$source = $schema['source'] ?? '';
+			// The only lists and objects with texts are the ones from HTML, such as the rows of a table, and the content of an
+			// instance of a pattern. Others are about the design, and `slots` are the inner blocks.
+			if ( null === $value || 'slots' === $name || ( is_array( $value ) && 'query' !== $source && ! ( 'core/block' === $block_type->name && 'content' === $name ) ) ) {
+				continue;
+			}
+			$is_rich = 'rich-text' === ( $schema['type'] ?? '' ) || in_array( $source, array( 'rich-text', 'html', 'raw' ), true );
+			$new     = $is_rich && is_string( $value ) ? $in_html( $value ) : $in_all( $value, $name );
+			if ( $new !== $value ) {
+				$changes[ $name ] = $new;
+			}
+		}
+		return $changes;
 	}
 
 	/**
