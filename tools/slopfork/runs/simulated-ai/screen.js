@@ -42,9 +42,13 @@
 						return;
 					}
 					if ( type === 'restart' ) {
-						setAnswer( { text: '', thought: '' } );
+						setAnswer( ( { changes } ) => ( { text: '', thought: '', changes } ) );
+					} else if ( type === 'change' ) {
+						setAnswer( ( current ) => ( { ...current, changes: [ ...( current.changes ?? [] ), data ] } ) );
+					} else if ( type === 'progress' ) {
+						setAnswer( ( current ) => ( { ...current, progress: data } ) );
 					} else if ( type === 'text' ) {
-						setAnswer( ( { text, thought } ) => ( { text: text + data.text, thought: thought + ( data.thought ?? '' ) } ) );
+						setAnswer( ( current ) => ( { ...current, text: current.text + data.text, thought: current.thought + ( data.thought ?? '' ) } ) );
 					}
 				},
 				onChange: ( run ) => ! controller.signal.aborted && changed.current( run ),
@@ -77,8 +81,39 @@
 		return isBehind ? text.slice( 0, length ) : text;
 	}
 
+	/** A question with choices, an own answer, and a no with a reason. Each run has at most one at a time here. */
+	function Question( { run, name, question, onChange } ) {
+		const [ text, setText ] = useState( '' );
+		const [ error, setError ] = useState( null );
+		const answer = ( data ) => runs.answerRun( run.id, name, data ).then( onChange, ( problem ) => setError( problem.message ) );
+		const accept = ( content ) => answer( { action: 'accept', content } );
+		if ( question.schema?.type === 'boolean' ) {
+			return el( 'div', { className: 'long-answers__question' }, el( 'strong', null, question.message ), el( 'div', null, el( Button, { variant: 'primary', onClick: () => answer( true ) }, 'Yes' ), el( Button, { variant: 'tertiary', onClick: () => answer( false ) }, 'No' ) ) );
+		}
+		const field = question.fields?.answer;
+		return el(
+			'div',
+			{ className: 'long-answers__question' },
+			el( 'strong', null, question.message ),
+			el(
+				'div',
+				null,
+				...( field?.examples ?? [] ).map( ( choice ) => el( Button, { key: choice, variant: 'secondary', onClick: () => accept( { answer: choice } ) }, choice ) ),
+				! field && el( Button, { key: 'yes', variant: 'primary', onClick: () => accept( {} ) }, 'Allow' )
+			),
+			el( TextareaControl, { label: field ? 'Or something else' : 'What should happen instead?', value: text, onChange: setText, rows: 2, __nextHasNoMarginBottom: true } ),
+			el(
+				'div',
+				null,
+				field && el( Button, { variant: 'primary', disabled: ! text.trim(), accessibleWhenDisabled: true, onClick: () => accept( { answer: text } ) }, 'Send' ),
+				el( Button, { variant: 'tertiary', onClick: () => answer( { action: 'decline', reason: text } ) }, text.trim() ? 'No, because of this' : 'No' )
+			),
+			error && el( 'p', { className: 'long-answers__error', role: 'alert' }, error )
+		);
+	}
+
 	function Answer( { run, onChange } ) {
-		const { text, thought, error } = useAnswer( run.id, onChange );
+		const { text, thought, error, changes = [], progress } = useAnswer( run.id, onChange );
 		const isWriting = ! isOver( run );
 		const shown = useSmoothText( text, isWriting );
 		const end = useRef();
@@ -100,7 +135,7 @@
 		if ( run.state === 'queued' && run.ahead ) {
 			status = `Waits for ${ run.ahead } other ${ run.ahead === 1 ? 'answer' : 'answers' }`;
 		} else if ( run.state === 'running' ) {
-			status = text ? 'Writing…' : 'Thinking…';
+			status = progress ? progress.message + ( progress.total ? ` (${ progress.done + 1 } of ${ progress.total })` : '' ) : text ? 'Writing…' : 'Thinking…';
 		}
 		const words = text.split( /\s+/ ).filter( Boolean ).length;
 
@@ -110,7 +145,7 @@
 			el(
 				'div',
 				{ className: 'long-answers__status', role: 'status' },
-				isWriting && el( Spinner ),
+				isWriting && run.state !== 'waiting' && el( Spinner ),
 				el( 'strong', null, status ),
 				words > 0 && el( 'span', { 'aria-hidden': true }, `${ words } words` ),
 				isWriting && el( 'span', { className: 'long-answers__hint' }, 'You can close this tab. It goes on.' )
@@ -128,6 +163,9 @@
 				{ className: 'long-answers__text' },
 				shown.split( /\n\n+/ ).filter( Boolean ).map( ( block, index ) => block.startsWith( '# ' ) ? el( 'h2', { key: index }, block.slice( 2 ) ) : el( 'p', { key: index }, block ) )
 			),
+			...Object.entries( run.questions ?? {} ).map( ( [ name, question ] ) => el( Question, { key: name, run, name, question, onChange } ) ),
+			changes.length > 0 && el( 'h3', null, `${ changes.length } ${ changes.length === 1 ? 'change' : 'changes' }` ),
+			changes.length > 0 && el( 'ul', { className: 'long-answers__changes' }, changes.map( ( { object }, index ) => el( 'li', { key: index }, object.title ) ) ),
 			el( 'div', { ref: end } )
 		);
 	}
@@ -157,7 +195,8 @@
 			event.preventDefault();
 			setIsStarting( true );
 			try {
-				const started = await runs.startRun( 'simulated-ai/answer', { question: question.trim(), model, seconds: Number( seconds ), thinking: 6 } );
+				const title = question.trim();
+				const started = await runs.startRun( seconds === 'agent' ? 'simulated-ai/agent' : 'simulated-ai/answer', { question: title, model, seconds: Number( seconds ) || undefined, thinking: 6 }, { title } );
 				setList( ( all ) => [ started, ...all ] );
 				setQuestion( '' );
 				open( started.id );
@@ -175,7 +214,7 @@
 				panels: el(
 					AdminPanel,
 					{
-						title: run ? run.input.question : 'Answer',
+						title: run ? run.title : 'Answer',
 						hasPadding: true,
 						isOpen: !! run,
 						isEmpty: ! run,
@@ -188,10 +227,10 @@
 			el(
 				'form',
 				{ className: 'long-answers__form', onSubmit: start },
-				el( TextareaControl, { label: 'What should the draft be about?', value: question, onChange: setQuestion, rows: 3, required: true, __nextHasNoMarginBottom: true } ),
-				el( SelectControl, { label: 'Length of the answer', value: seconds, onChange: setSeconds, options: [ { value: '60', label: 'One minute' }, { value: '300', label: 'Five minutes' }, { value: '600', label: 'Ten minutes' } ], __next40pxDefaultSize: true, __nextHasNoMarginBottom: true } ),
+				el( TextareaControl, { label: 'What do you want?', value: question, onChange: setQuestion, rows: 3, required: true, __nextHasNoMarginBottom: true } ),
+				el( SelectControl, { label: 'What to do', value: seconds, onChange: setSeconds, options: [ { value: '60', label: 'Write for one minute' }, { value: '300', label: 'Write for five minutes' }, { value: '600', label: 'Write for ten minutes' }, { value: 'agent', label: 'Change the titles of the posts' } ], __next40pxDefaultSize: true, __nextHasNoMarginBottom: true } ),
 				el( SelectControl, { label: 'Provider', value: model, onChange: setModel, options: [ { value: 'simulated-long', label: 'Goes on in the background' }, { value: 'simulated-plain', label: 'Needs an open connection' } ], help: model === 'simulated-plain' ? 'The site keeps the connection, not your browser.' : undefined, __next40pxDefaultSize: true, __nextHasNoMarginBottom: true } ),
-				el( Button, { variant: 'primary', type: 'submit', __next40pxDefaultSize: true, isBusy: isStarting, disabled: isStarting || ! question.trim(), accessibleWhenDisabled: true }, 'Write draft' )
+				el( Button, { variant: 'primary', type: 'submit', __next40pxDefaultSize: true, isBusy: isStarting, disabled: isStarting || ! question.trim(), accessibleWhenDisabled: true }, 'Start' )
 			),
 			list.length > 0 &&
 				el(
@@ -204,7 +243,7 @@
 							el(
 								'button',
 								{ type: 'button', 'aria-current': item.id === current || undefined, onClick: () => open( item.id ) },
-								el( 'span', null, item.input.question ),
+								el( 'span', null, item.title ),
 								el( 'small', null, STATES[ item.state ] )
 							)
 						)

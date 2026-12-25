@@ -111,6 +111,7 @@ class Simulated_AI_Provider extends AbstractApiProvider implements ProviderAvail
 		$options = array(
 			new SupportedOption( OptionEnum::systemInstruction() ),
 			new SupportedOption( OptionEnum::customOptions() ),
+			new SupportedOption( OptionEnum::functionDeclarations() ),
 			new SupportedOption( OptionEnum::inputModalities(), array( array( ModalityEnum::text() ) ) ),
 			new SupportedOption( OptionEnum::outputModalities(), array( array( ModalityEnum::text() ) ) ),
 		);
@@ -138,11 +139,11 @@ class Simulated_AI_Provider extends AbstractApiProvider implements ProviderAvail
 add_filter( 'http_request_host_is_external', static fn( $is_external, $host ) => $is_external || wp_parse_url( SIMULATED_AI_URL, PHP_URL_HOST ) === $host, 10, 2 );
 add_filter( 'http_allowed_safe_ports', static fn( $ports ) => array_merge( $ports, array( wp_parse_url( SIMULATED_AI_URL, PHP_URL_PORT ) ) ) );
 
-function simulated_ai_get_prompt( array $input ): WP_AI_Client_Prompt_Builder {
+function simulated_ai_get_prompt( array $input, ?array $messages = null ): WP_AI_Client_Prompt_Builder {
 	$config = new ModelConfig();
 	$config->setCustomOptions( array( 'simulated' => array_intersect_key( $input, array_flip( array( 'seconds', 'thinking', 'cut' ) ) ) ) );
 
-	return wp_ai_client_prompt( $input['question'] )
+	return wp_ai_client_prompt( $messages ?? $input['question'] )
 		->using_model( AiClient::defaultRegistry()->getProviderModel( 'simulated', $input['model'], $config ) );
 }
 
@@ -169,6 +170,26 @@ add_action(
 				'cancel_callback'     => static fn( WP_Run $run ) => wp_ai_client_cancel_in_run( $run, 'answer', simulated_ai_get_prompt( $run->input ) ),
 			)
 		);
+
+		wp_register_run_type(
+			'simulated-ai/agent',
+			array(
+				'label'               => 'Work on the site',
+				'show_in_rest'        => true,
+				'permission_callback' => static fn() => current_user_can( 'edit_posts' ),
+				'callback'            => static function ( WP_Run $run ) {
+					$result = wp_ai_client_run_agent(
+						$run,
+						'agent',
+						$run->input['question'],
+						array( 'core/content-query', 'core/content-update', 'core/person-ask' ),
+						static fn( array $messages ) => simulated_ai_get_prompt( $run->input, $messages )
+					);
+					return is_wp_error( $result ) ? $result : array( 'text' => $result->toText() );
+				},
+				'cancel_callback'     => static fn( WP_Run $run ) => wp_ai_client_cancel_in_run( $run, 'agent', simulated_ai_get_prompt( $run->input ) ),
+			)
+		);
 	},
 	30
 );
@@ -190,7 +211,7 @@ add_action(
 				'data'       => static function () {
 					$request = new WP_REST_Request( 'GET', '/wp/v2/runs' );
 					$runs    = rest_do_request( $request )->get_data();
-					return array( 'runs' => array_values( array_filter( $runs, static fn( $run ) => 'simulated-ai/answer' === $run['type'] ) ) );
+					return array( 'runs' => array_values( array_filter( $runs, static fn( $run ) => str_starts_with( $run['type'], 'simulated-ai/' ) ) ) );
 				},
 			)
 		);

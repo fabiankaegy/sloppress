@@ -9,6 +9,9 @@
  * - `POST /v1/jobs` does the same in the background. `GET /v1/jobs/<id>?after=<number>` sends everything after a number
  *   again, also after the connection was closed. `POST /v1/jobs/<id>/cancel` stops it.
  *
+ * With functions, it is an agent that gives the posts of a site better titles: it looks for them, asks the person which
+ * style they want, changes one after another, and says what it did.
+ *
  * `simulated` in the request says how: `seconds` for the whole answer, `thinking` for the seconds before the first word,
  * and `cut` for the number of the word at which the connection breaks once.
  */
@@ -40,7 +43,10 @@ function* write( question, words ) {
 	}
 }
 
-function getChunks( { messages = [], model = 'simulated', simulated = {} } ) {
+function getChunks( { messages = [], model = 'simulated', simulated = {}, tools } ) {
+	if ( tools ) {
+		return getAgentChunks( { messages, model } );
+	}
 	const { seconds = 20, thinking = 4 } = simulated;
 	const content = messages.findLast?.( ( { role } ) => role === 'user' )?.content ?? '';
 	const question = ( Array.isArray( content ) ? content.map( ( { text } ) => text ?? '' ).join( ' ' ) : content ) || 'Untitled';
@@ -55,6 +61,44 @@ function getChunks( { messages = [], model = 'simulated', simulated = {} } ) {
 	const usage = { prompt_tokens: question.split( ' ' ).length, completion_tokens: words + ideas.length, completion_tokens_details: { reasoning_tokens: ideas.length } };
 	usage.total_tokens = usage.prompt_tokens + usage.completion_tokens;
 	chunks.push( [ 0, { ...chunk( {} ), choices: [ { index: 0, delta: {}, finish_reason: 'stop' } ] } ], [ 0, { ...chunk( {} ), choices: [], usage } ] );
+	return { id, model, chunks, usage };
+}
+
+const STYLES = {
+	'Shorter': ( title ) => title.split( ' ' ).slice( 0, 3 ).join( ' ' ),
+	'As a question': ( title ) => title.replace( /[.?!]*$/, '?' ),
+};
+
+/** What the agent does next. It reads that from the conversation, so it needs no memory. */
+function getAgentChunks( { messages, model } ) {
+	const id = 'sim-' + Math.random().toString( 36 ).slice( 2, 12 );
+	const chunk = ( delta, finish_reason = null ) => ( { id, object: 'chat.completion.chunk', model, choices: [ { index: 0, delta, finish_reason } ] } );
+	const results = messages.filter( ( { role } ) => role === 'tool' ).map( ( { content } ) => JSON.parse( content ) );
+	const turn = messages.filter( ( { role } ) => role === 'assistant' ).length;
+	const say = ( text ) => text.match( /\S+\s*/g ).map( ( word ) => [ 0.06, chunk( { content: word } ) ] );
+	const call = ( ...calls ) => calls.flatMap( ( [ name, input ], index ) => {
+		const json = JSON.stringify( input );
+		return [
+			[ 0.1, chunk( { tool_calls: [ { index, id: `call-${ turn }-${ index }`, type: 'function', function: { name: 'wpab__core__' + name, arguments: '' } } ] } ) ],
+			...json.match( /.{1,12}/gsu ).map( ( piece ) => [ 0.01, chunk( { tool_calls: [ { index, function: { arguments: piece } } ] } ) ] ),
+		];
+	} );
+	const posts = results[ 0 ]?.posts ?? results[ 0 ]?.items ?? [];
+	let chunks;
+	if ( turn === 0 ) {
+		chunks = [ ...say( 'I look at your posts first. ' ), ...call( [ 'content-query', { where: { type: 'post' }, fields: [ 'id', 'title' ] } ] ) ];
+	} else if ( results.length === 1 ) {
+		chunks = call( [ 'person-ask', { question: `How should the titles of these ${ posts.length } posts be?`, choices: Object.keys( STYLES ) } ] );
+	} else if ( results.length === 2 && results[ 1 ].answer ) {
+		const style = STYLES[ results[ 1 ].answer ] ?? ( ( title ) => `${ title } (${ results[ 1 ].answer })` );
+		chunks = [ ...say( 'Thank you. I change them now. ' ), ...call( ...posts.map( ( post ) => [ 'content-update', { where: { type: 'post', id: post.id }, data: { title: style( post.title.raw ?? post.title.rendered ?? post.title ) } } ] ) ) ];
+	} else {
+		const failed = results.filter( ( { error } ) => error );
+		chunks = say( failed.length ? `I did not finish everything: ${ failed[ 0 ].error }` : `All ${ results.length - 2 } titles are different now. You can undo each of them in the revisions of the post.` );
+	}
+	const usage = { prompt_tokens: 100, completion_tokens: chunks.length, total_tokens: 100 + chunks.length };
+	const reason = chunks.some( ( [ , { choices } ] ) => choices[ 0 ].delta.tool_calls ) ? 'tool_calls' : 'stop';
+	chunks.push( [ 0, chunk( {}, reason ) ], [ 0, { ...chunk( {} ), choices: [], usage } ] );
 	return { id, model, chunks, usage };
 }
 

@@ -25,6 +25,7 @@
  * @property-read mixed                $result  What the callback returned, or a WP_Error.
  * @property-read mixed                $saved   What save() got.
  * @property-read string               $created When it was created, in GMT.
+ * @property-read string               $title   What people read in a list of runs.
  * @property-read string               $part    Path of the work inside of the run that this object is for. Empty for the run.
  * @property-read int                  $expires When it can be deleted, as a timestamp. 0 while it is not over.
  *
@@ -97,6 +98,8 @@ final class WP_Run implements JsonSerializable {
 				return json_decode( $this->row['input'] ?? 'null', true );
 			case 'saved':
 				return json_decode( $this->row['saved'] ?? '[]', true )[ $this->part ] ?? null;
+			case 'title':
+				return $this->get_settings()['title'] ?? '';
 			case 'context':
 				return $this->get_settings()['context'] ?? array();
 			case 'result':
@@ -116,7 +119,7 @@ final class WP_Run implements JsonSerializable {
 	 * @param string $name Name of the property.
 	 */
 	public function __isset( string $name ): bool {
-		return in_array( $name, array( 'id', 'type', 'state', 'part', 'since', 'user_id', 'expires', 'created', 'input', 'saved', 'context', 'result' ), true ) && null !== $this->__get( $name );
+		return in_array( $name, array( 'id', 'type', 'state', 'title', 'part', 'since', 'user_id', 'expires', 'created', 'input', 'saved', 'context', 'result' ), true ) && null !== $this->__get( $name );
 	}
 
 	/**
@@ -399,6 +402,15 @@ final class WP_Run implements JsonSerializable {
 		$within       = clone $this;
 		$within->part = $this->get_path( $name );
 		return $within;
+	}
+
+	/**
+	 * Returns how many changes to the site are in the log. See the `wp_ability_changed` action.
+	 *
+	 * @since 7.3.0
+	 */
+	public function count_changes(): int {
+		return WP_Run_Store::count_events( $this->id, 'change' );
 	}
 
 	/**

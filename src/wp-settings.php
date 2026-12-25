@@ -332,6 +332,7 @@ require ABSPATH . WPINC . '/ai-client/class-wp-ai-client-ability-function-resolv
 require ABSPATH . WPINC . '/ai-client/class-wp-ai-client-builder.php';
 require ABSPATH . WPINC . '/ai-client/class-wp-ai-client-prompt-builder.php';
 require ABSPATH . WPINC . '/ai-client/class-wp-ai-client-run-answer.php';
+require ABSPATH . WPINC . '/ai-client/class-wp-ai-client-run-agent.php';
 require ABSPATH . WPINC . '/ai-client/class-wp-ai-client-embedding-builder.php';
 require ABSPATH . WPINC . '/ai-client.php';
 require ABSPATH . WPINC . '/runs/class-wp-run-pause.php';

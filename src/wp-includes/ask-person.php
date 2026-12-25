@@ -65,6 +65,7 @@ function wp_ask_person( $args ) {
 	 *
 	 *     @type string $action  'accept', 'decline' or 'cancel'.
 	 *     @type array  $content What the person filled in.
+	 *     @type string $reason  Why the person said no, or what they want instead.
 	 * }
 	 * @param array      $args   The question. See wp_ask_person().
 	 */
@@ -72,6 +73,10 @@ function wp_ask_person( $args ) {
 
 	if ( is_array( $answer ) && 'cancel' === ( $answer['action'] ?? '' ) ) {
 		return new WP_Error( 'person_declined', __( 'Nobody answered the question, so nothing changed. Do not try again on your own. Say what is still to do.' ), array( 'status' => 403 ) );
+	}
+	if ( is_array( $answer ) && 'accept' !== ( $answer['action'] ?? '' ) && '' !== trim( (string) ( $answer['reason'] ?? '' ) ) ) {
+		/* translators: %s: What the person wrote. */
+		return new WP_Error( 'person_declined', sprintf( __( 'The person said no. Nothing changed. Do what they say instead: %s' ), trim( $answer['reason'] ) ), array( 'status' => 403 ) );
 	}
 	if ( is_array( $answer ) && 'accept' !== ( $answer['action'] ?? '' ) ) {
 		return new WP_Error( 'person_declined', __( 'The person said no. Nothing changed. Do not ask again, and ask them what they want instead.' ), array( 'status' => 403 ) );
@@ -103,6 +108,73 @@ function wp_ask_person( $args ) {
 		array(
 			'status'   => 409,
 			'question' => $args,
+		)
+	);
+}
+
+/**
+ * Registers the ability with which a model can ask the person something.
+ *
+ * It is not public: an app from outside has a person of its own to ask.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+function _wp_register_person_ask_ability(): void {
+	wp_register_ability(
+		'core/person-ask',
+		array(
+			'label'               => __( 'Ask the Person' ),
+			'description'         => __( 'Asks the person who gave you the task one question, and returns the answer. It can take days. Only ask for what you can not find out on the site, and what makes a difference for the result.' ),
+			'category'            => 'site',
+			'input_schema'        => array(
+				'type'                 => 'object',
+				'additionalProperties' => false,
+				'required'             => array( 'question' ),
+				'properties'           => array(
+					'question' => array(
+						'type'        => 'string',
+						'minLength'   => 1,
+						'description' => __( 'One short sentence, in the language of the person.' ),
+					),
+					'choices'  => array(
+						'type'        => 'array',
+						'maxItems'    => 6,
+						'items'       => array( 'type' => 'string' ),
+						'description' => __( 'Likely answers. The person can always write another one.' ),
+					),
+				),
+			),
+			'output_schema'       => array(
+				'type'       => 'object',
+				'properties' => array( 'answer' => array( 'type' => 'string' ) ),
+			),
+			'execute_callback'    => static function ( $input ) {
+				$field = array(
+					'type'      => 'string',
+					'minLength' => 1,
+				);
+				if ( ! empty( $input['choices'] ) ) {
+					$field['examples'] = array_values( $input['choices'] );
+				}
+				return wp_ask_person(
+					array(
+						'key'      => 'ask-' . md5( $input['question'] ),
+						'message'  => $input['question'],
+						'fields'   => array( 'answer' => $field ),
+						'required' => array( 'answer' ),
+					)
+				);
+			},
+			'permission_callback' => 'is_user_logged_in',
+			'meta'                => array(
+				'annotations' => array(
+					'readonly'    => true,
+					'destructive' => false,
+					'idempotent'  => true,
+				),
+				'public'      => false,
+			),
 		)
 	);
 }

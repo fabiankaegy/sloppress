@@ -484,16 +484,16 @@ final class WP_Abilities_Content_Blocks {
 						'additionalProperties' => false,
 						'required'             => array( 'ref' ),
 						'properties'           => array(
-							'ref'         => array( 'type' => 'string' ),
-							'name'        => array(
+							'ref'          => array( 'type' => 'string' ),
+							'name'         => array(
 								'type'        => 'string',
 								'description' => __( 'The block name. Left out for HTML that is not inside of a block.' ),
 							),
-							'label'       => array(
+							'label'        => array(
 								'type'        => 'string',
 								'description' => __( 'The name that someone gave the block, or the name of its pattern.' ),
 							),
-							'text'        => array(
+							'text'         => array(
 								'type'        => 'string',
 								'description' => __( 'The start of the text in the block, without its inner blocks. Not for blocks with `attributes`.' ),
 							),
@@ -501,16 +501,16 @@ final class WP_Abilities_Content_Blocks {
 								'type'        => 'object',
 								'description' => __( 'Texts of a synced pattern that the instance did not replace, by the name of the content or slot.' ),
 							),
-							'attributes'  => array(
+							'attributes'   => array(
 								'type'        => 'object',
 								'description' => __( 'The attributes that do not have their default value. Left out for blocks with `outdated_markup`, which need an update with empty `attributes` first.' ),
 							),
-							'problems'    => array(
+							'problems'     => array(
 								'type'        => 'array',
 								'items'       => array( 'type' => 'string' ),
 								'description' => __( 'What is wrong with the block, like in `core/block-markup-validate`.' ),
 							),
-							'innerBlocks' => array(
+							'innerBlocks'  => array(
 								'type'        => 'array',
 								'items'       => array( 'type' => 'object' ),
 								'description' => __( 'The blocks inside of the block, in the same format.' ),
@@ -843,6 +843,25 @@ final class WP_Abilities_Content_Blocks {
 		if ( is_wp_error( $revision ) ) {
 			return self::add_status( $revision );
 		}
+		if ( $change['content'] !== $before ) {
+			self::report_change(
+				'update',
+				$post,
+				$revision ? array(
+					'revision' => $revision,
+					'undo'     => array(
+						'ability' => 'core/content-blocks-undo',
+						'input'   => array(
+							'where'    => array(
+								'type' => $post->post_type,
+								'id'   => $post->ID,
+							),
+							'revision' => $revision,
+						),
+					),
+				) : array()
+			);
+		}
 
 		WP_Block_Markup::load();
 		$refs   = ( new WP_Block_Markup_Editor( $before, $post->post_type ) )->get_refs();
@@ -856,6 +875,44 @@ final class WP_Abilities_Content_Blocks {
 			'diff'   => self::get_diff( $before, $after ),
 		);
 		return $revision ? $output + array( 'revision' => $revision ) : $output;
+	}
+
+	/**
+	 * Says that an ability has changed a post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string               $action 'create', 'update', 'trash' or 'delete'.
+	 * @param WP_Post              $post   The post.
+	 * @param array<string, mixed> $more   Optional. The `revision`, and how to `undo` it.
+	 */
+	public static function report_change( string $action, WP_Post $post, array $more = array() ): void {
+		$change = array(
+			'action' => $action,
+			'object' => array(
+				'type'  => $post->post_type,
+				'id'    => $post->ID,
+				'title' => $post->post_title,
+			),
+		) + $more;
+
+		/**
+		 * Fires when an ability has changed something on the site. Whoever runs an agent can list its changes with this.
+		 *
+		 * An ability of a plugin should do this action, too, right after the change.
+		 *
+		 * @since 7.3.0
+		 *
+		 * @param array $change {
+		 *     The change.
+		 *
+		 *     @type string $action   'create', 'update', 'trash' or 'delete'.
+		 *     @type array  $object   What it is about, with `type`, `id` and `title`.
+		 *     @type int    $revision Optional. ID of the revision.
+		 *     @type array  $undo     Optional. The `ability` that takes it back, and its `input`.
+		 * }
+		 */
+		do_action( 'wp_ability_changed', $change );
 	}
 
 	/**

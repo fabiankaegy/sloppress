@@ -638,6 +638,22 @@ final class WP_Run_Store {
 	}
 
 	/**
+	 * Counts the events of a type.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id   ID of the run.
+	 * @param string $type Type of the events.
+	 */
+	public static function count_events( string $id, string $type ): int {
+		global $wpdb;
+
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE run_id = %s AND type = %s', $wpdb->run_events, $id, $type ) );
+	}
+
+	/**
 	 * Counts the runs of a user that are not over.
 	 *
 	 * @since 7.3.0

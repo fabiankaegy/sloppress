@@ -1228,6 +1228,22 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/e2e/specs/editor-first-frame.test.js`.
 
+### A model that works on the site until it is done
+
+**Intent:** A person asks for something, such as better titles for all posts, and a model does it with abilities. It can take an hour, asks when only a person can decide, and waits for the answer for days. The person can close the tab at any time.
+
+- **`wp_ai_client_run_agent( $run, $name, $request, $abilities )`** is the loop. Each answer of the model and each ability is a step of the run, so the conversation is in the log and nothing happens twice. Only abilities that are read-only or idempotent run again after PHP died. For all others, a person decides.
+- **Questions** come from `wp_ask_person()`, also those of the model itself (`core/person-ask`). The loop runs the ability again with the answer. A "no" can have a reason, which the model gets. Only a person who is logged in can answer.
+- **What can destroy something needs a yes,** and so does what does not say if it can. When the site has permissions for AI, those decide.
+- **The log says what happens on the site:** `progress` has the object and "3 of 22", and `change` what is different and how to undo it. An ability does the action `wp_ability_changed` for that. Changes stay in the log after someone cancels.
+- **The text of an exception** does not go to the provider of the model, because it can have secrets.
+- **After 50 answers,** a person decides if it goes on, because it costs money.
+- **A list of runs** has only small rows, with the title, the state, the progress, the question and the number of changes.
+
+**Files:** `src/wp-includes/ai-client/class-wp-ai-client-run-agent.php`, `ai-client.php` next to that folder, and `report_change()` in `abilities/class-wp-abilities-content-blocks.php`.
+
+**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_RunAgent_Test.php`.
+
 ### An ability can ask the person
 
 **Intent:** An agent can do a lot on its own, but some things only a person decides, such as publishing or deleting. The ability itself says what that is, so the question is the same for every agent and every app.

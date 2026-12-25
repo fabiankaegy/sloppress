@@ -156,6 +156,7 @@ function _wp_register_default_run_limits(): void {
  *
  *     @type string $key      The same key of the same user returns the first run, for 24 hours. For clients that send
  *                            a request again when they got no answer.
+ *     @type string $title    What people read in a list of runs, such as their request.
  *     @type array  $context  What the one who started it wants to know later. The rights of an app do not belong here,
  *                            see wp_register_run_limit().
  *     @type bool   $watched  Whether a browser opens the run right away and does the work. Default false.
@@ -185,6 +186,7 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 
 	$user_id  = get_current_user_id();
 	$settings = array(
+		'title'   => $args['title'] ?? '',
 		'context' => $args['context'] ?? array(),
 		'origin'  => $origin,
 	);

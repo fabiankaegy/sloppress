@@ -382,8 +382,10 @@ final class WP_AI_Client_Run_Answer {
 	 * @since 7.3.0
 	 */
 	public function cancel(): void {
-		$position = $this->run->get_last_event( 'text' )['data']['position'] ?? null;
-		if ( $position ) {
+		// An agent has several answers, and only the last one can still go on.
+		$last     = WP_Run_Store::get_newest_event( $this->run->id, 'text' );
+		$position = $last['data']['position'] ?? null;
+		if ( $position && str_starts_with( $last['part'] . '/', $this->run->part . '/' ) ) {
 			$this->prompt->cancel_resumable_text( $position );
 		}
 	}

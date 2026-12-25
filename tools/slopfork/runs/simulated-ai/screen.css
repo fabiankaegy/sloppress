@@ -62,6 +62,8 @@
 }
 
 .long-answers__answer {
+	box-sizing: border-box;
+	width: 100%;
 	max-width: 680px;
 	margin: 0 auto;
 	padding-bottom: 48px;
@@ -115,4 +117,28 @@
 	margin: 0 0 16px;
 	font-size: inherit;
 	line-height: inherit;
+}
+
+.long-answers__question {
+	display: grid;
+	gap: 12px;
+	margin-top: 24px;
+	padding: 16px;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak, #ddd);
+	border-radius: 8px;
+}
+
+.long-answers__question > div {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.long-answers__question > div:empty {
+	display: none;
+}
+
+.long-answers__changes {
+	margin: 0;
+	list-style: none;
 }
