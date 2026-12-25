@@ -37,14 +37,16 @@ case "$1" in
 		;;
 	# WebKit needs 200 MB of packages, which took more than 10 minutes on some days. So only one job has it. Some
 	# screens only exist in a network, so the site is then installed again as one. The theme of the tests has to be
-	# allowed there.
+	# allowed there. A test that fails in another browser does not hide what fails in the network.
 	'e2e in other browsers and in a network')
 		npm exec --no -- playwright install --with-deps firefox webkit
-		npm run test:e2e -- --grep="$other_browsers"
+		status=0
+		npm run test:e2e -- --grep="$other_browsers" || status=$?
 		export LOCAL_MULTISITE=true
 		npm run env:install
 		npm run env:cli -- theme enable twentytwentyone --network
 		npm run test:e2e -- admin-app-network admin-app-sites
+		exit "$status"
 		;;
 	*)
 		echo "There is no job \"$1\"." >&2
