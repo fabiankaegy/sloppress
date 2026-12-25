@@ -293,6 +293,14 @@ class Tests_Post_FeaturedImageCrops extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'featured_image_crops', rest_do_request( "/wp/v2/posts/$own" )->get_data() );
 	}
 
+	public function test_agents_learn_about_a_wrong_name() {
+		$get_problems = static fn( $attributes ) => array_column( WP_Block_Markup::validate( '<!-- wp:post-featured-image ' . $attributes . ' /-->' ), 'message' );
+		$this->assertSame( array(), $get_problems( '{"crop":"square","style":{"@mobile":{"crop":"tall"}}}' ) );
+		foreach ( array( '{"crop":"round"}', '{"style":{"@mobile":{"crop":"round"}}}' ) as $attributes ) {
+			$this->assertSame( array( 'This site has no crop of the featured image with the name "round". It has: square, tall.' ), $get_problems( $attributes ) );
+		}
+	}
+
 	public function test_restoring_a_revision() {
 		wp_set_current_user( 1 );
 		$post     = self::factory()->post->create();

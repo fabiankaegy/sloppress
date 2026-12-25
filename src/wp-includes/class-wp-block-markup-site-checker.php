@@ -257,6 +257,9 @@ final class WP_Block_Markup_Site_Checker {
 			}
 		}
 		$this->check_token_references( $attributes, "{$path}.attributes" );
+		if ( 'core/post-featured-image' === $block_type->name && isset( $attributes['crop'] ) ) {
+			$this->check_crop( $attributes['crop'], "{$path}.attributes.crop" );
+		}
 		if ( is_array( $attributes['style'] ?? null ) ) {
 			$this->check_style( $attributes['style'], $block_type, $has_html, '', "{$path}.attributes.style" );
 		}
