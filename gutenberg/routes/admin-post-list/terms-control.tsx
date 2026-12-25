@@ -66,16 +66,18 @@ function getNames( terms: Term[] ) {
  * others on the server, so it works for a taxonomy of any size.
  *
  * @param props
- * @param props.data       The values of the form.
- * @param props.field      The field. Its value is a list of terms.
- * @param props.onChange   Changes the values.
- * @param props.searchPath The route of the REST API for the terms.
- * @param props.canCreate  Whether people can add a term that does not exist.
+ * @param props.data                The values of the form.
+ * @param props.field               The field. Its value is a list of terms.
+ * @param props.onChange            Changes the values.
+ * @param props.hideLabelFromVision Whether the label is somewhere else.
+ * @param props.searchPath          The route of the REST API for the terms.
+ * @param props.canCreate           Whether people can add a term that does not exist.
  */
 export function TermsControl< Item >( {
 	data,
 	field,
 	onChange,
+	hideLabelFromVision,
 	searchPath,
 	canCreate,
 }: DataFormControlProps< Item > & {
@@ -148,6 +150,8 @@ export function TermsControl< Item >( {
 
 	return (
 		<FormTokenField
+			// In a filter, it is the name of the button.
+			label={ hideLabelFromVision ? undefined : field.label }
 			value={ names.slice( 0, terms.length ) }
 			suggestions={ names }
 			onChange={ ( tokens ) =>

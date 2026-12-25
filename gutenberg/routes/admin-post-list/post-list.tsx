@@ -4,7 +4,7 @@ import type {
 	DataViewRenderFieldProps,
 	Field,
 } from '@wordpress/dataviews';
-import { useLayoutEffect, useMemo, useRef, useState } from '@wordpress/element';
+import { useLayoutEffect, useMemo, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { ButtonLink } from '@wordpress/ui';
 import type {
@@ -26,7 +26,6 @@ import {
 	useBundle,
 } from '@wordpress/routes-admin-app';
 import {
-	focusRow,
 	changeList,
 	useOptimisticList,
 	type ListChange,
@@ -42,7 +41,6 @@ import {
 	getAllPosts,
 	getFieldElements,
 	getHomepageSettings,
-	getQuickEdit,
 	saveView,
 } from './functions';
 import { PreviewCanvas } from './preview-canvas';
@@ -55,7 +53,6 @@ import {
 	getQuestion,
 	type Question,
 } from '../admin-screen/questions';
-import { QuickEditContext } from './quick-edit-context';
 import { getTermsFilter } from './terms-filter';
 import { useKnownCells } from './use-known-cells';
 import { usePostChanges } from './use-post-changes';
@@ -64,13 +61,13 @@ import type {
 	HomepageSettingsData,
 	Item,
 	Pagination,
-	QuickEditData,
 	Screen,
 	View,
 	ViewOverrides,
 } from './types';
 import { useListAndDetail } from './use-list-and-detail';
 import { usePostDetail } from './use-post-detail';
+import { useQuickEdit } from './use-quick-edit';
 
 const getItemId = ( item: Item ) => String( item.id );
 const getItemLevel = ( item: Item ) => item.level;
@@ -185,9 +182,6 @@ export function PostList( {
 	const [ question, setQuestion ] = useState<
 		( Question & { run: () => void } ) | null
 	>( null );
-	const [ quickEdit, setQuickEdit ] = useState< QuickEditData | null >(
-		null
-	);
 	const [ homepageSettings, setHomepageSettings ] = useState< {
 		data: HomepageSettingsData;
 		Form: ComponentType< any >;
@@ -390,7 +384,12 @@ export function PostList( {
 			throw error;
 		}
 	};
-	const quickEditRowRef = useRef( 0 );
+	const quickEdit = useQuickEdit( {
+		screen,
+		items,
+		showMessage,
+		save: saveQuickEdit,
+	} );
 	// All rows render again with a new action, so these stay the same.
 	const onEdit = useEvent( ( { id }: Item ) => void detail.select( id ) );
 	const allActions: Action< Item >[] = usePostActions( {
@@ -400,22 +399,9 @@ export function PostList( {
 			setSelection( [] );
 			runAction( ...args );
 		} ),
-		onQuickEdit: useEvent( ( posts: Item[] ) => {
-			quickEditRowRef.current = items.indexOf( posts[ 0 ] );
-			change( async () => {
-				const [ data ] = await Promise.all( [
-					getQuickEdit(
-						postType,
-						posts.map( ( { id } ) => id )
-					),
-					loadBundle( 'quick-edit' ),
-				] );
-				if ( data.needsControls ) {
-					await loadBundle( 'post-form' );
-				}
-				setQuickEdit( data );
-			}, __( 'The form could not be opened. Reload the page and try again.' ) );
-		} ),
+		onQuickEdit: useEvent( ( posts: Item[] ) =>
+			quickEdit.open( posts.map( ( { id } ) => id ) )
+		),
 		onAsk: useEvent( ( asked: Question, run: () => void ) =>
 			setQuestion( { ...asked, run } )
 		),
@@ -474,15 +460,6 @@ export function PostList( {
 			.querySelector( '#wp-admin-app .dataviews-layout__container' )
 			?.scrollTo( 0, 0 );
 	}, [ serverView.page ] );
-
-	const quickEditContext = useMemo(
-		() => ( {
-			save: saveQuickEdit,
-			onClose: () => setQuickEdit( null ),
-			onHide: () => focusRow( quickEditRowRef.current ),
-		} ),
-		[ saveQuickEdit ]
-	);
 
 	const homepageContext = useMemo(
 		() => ( {
@@ -616,15 +593,14 @@ export function PostList( {
 
 	return (
 		<AdminScreen
-			admin={
-				hasForm
-					? {
-							...admin,
-							isChanging: admin.isChanging || detail.isLoading,
-							screen: { ...screen, primaryAction: null },
-						}
-					: admin
-			}
+			admin={ {
+				...admin,
+				isChanging:
+					admin.isChanging || detail.isLoading || quickEdit.isLoading,
+				...( hasForm && {
+					screen: { ...screen, primaryAction: null },
+				} ),
+			} }
 			width={ view.type === 'list' ? 'list' : 'fill' }
 			panels={ preview || pane }
 			navigation={
@@ -745,16 +721,13 @@ export function PostList( {
 				) }
 				getTitle={ ( { title } ) => title || __( '(no title)' ) }
 			/>
-			<QuickEditContext.Provider value={ quickEditContext }>
-				{ quickEdit && (
-					<Bundle
-						name={
-							quickEdit.needsControls ? 'post-form' : 'quick-edit'
-						}
-						props={ { ...quickEdit, context: quickEditContext } }
-					/>
-				) }
-			</QuickEditContext.Provider>
+			{ quickEdit.forms.map( ( { key, data, context } ) => (
+				<Bundle
+					key={ key }
+					name={ data.needsControls ? 'post-form' : 'quick-edit' }
+					props={ { ...data, context } }
+				/>
+			) ) }
 			{ homepageSettings && (
 				<homepageSettings.Form
 					{ ...homepageSettings.data }

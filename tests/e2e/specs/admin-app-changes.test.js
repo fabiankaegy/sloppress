@@ -541,30 +541,24 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			.getByRole( 'button', { name: 'Quick edit' } )
 			.click();
 		const dialog = page.getByRole( 'dialog', { name: 'Quick edit' } );
-		const editField = async ( name, edit ) => {
-			await dialog
-				.getByRole( 'button', { name: `Edit ${ name }` } )
-				.click();
-			await edit();
-			await page.keyboard.press( 'Escape' );
-			await expect( dialog ).toBeVisible();
-		};
 		const slug = `drinks-${ randomUUID() }`;
-		await editField( 'Slug', () =>
-			page.getByRole( 'textbox', { name: 'Slug' } ).fill( slug )
-		);
-		await editField( 'Status', () =>
-			page.getByRole( 'radio', { name: 'Published' } ).click()
-		);
-		await editField( 'Discussion', () =>
-			page.getByRole( 'radio', { name: 'Closed' } ).click()
-		);
-		await editField( 'Categories', async () => {
-			await page
-				.getByRole( 'combobox', { name: 'Add item' } )
-				.fill( category.name );
-			await page.getByRole( 'option', { name: category.name } ).click();
+		await dialog.getByRole( 'textbox', { name: 'Slug' } ).fill( slug );
+		await dialog
+			.getByRole( 'combobox', { name: 'Status' } )
+			.selectOption( 'publish' );
+		await dialog
+			.getByRole( 'combobox', { name: 'Comments' } )
+			.selectOption( 'closed' );
+		const categories = dialog.getByRole( 'combobox', {
+			name: 'Categories',
 		} );
+		await categories.fill( category.name );
+		await dialog.getByRole( 'option', { name: category.name } ).click();
+		// It only closes the suggestions.
+		await categories.press( 'Escape' );
+		await expect(
+			dialog.getByRole( 'option', { name: category.name } )
+		).toHaveCount( 0 );
 		await dialog.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( dialog ).toBeHidden();
 		await expect( snackbar( page, '1 item updated.' ) ).toBeVisible();
@@ -584,15 +578,10 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await row( page, post.title )
 			.getByRole( 'button', { name: 'Quick edit' } )
 			.click();
-		await editField( 'Status', async () => {
-			await expect(
-				page.getByRole( 'radio', { name: 'Published' } )
-			).toBeChecked();
-			// Its action keeps the status for the way back.
-			await expect(
-				page.getByRole( 'radio', { name: 'Trash' } )
-			).toHaveCount( 0 );
-		} );
+		const status = dialog.getByRole( 'combobox', { name: 'Status' } );
+		await expect( status ).toHaveValue( 'publish' );
+		// Its action keeps the status for the way back.
+		await expect( status ).not.toContainText( 'Trash' );
 		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
 		await requestUtils.rest( {
 			method: 'DELETE',
@@ -647,35 +636,22 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			.getByRole( 'button', { name: 'Bulk edit' } )
 			.click();
 		const dialog = page.getByRole( 'dialog', { name: 'Edit 2 items' } );
-		const input = page.getByRole( 'combobox', { name: 'Add item' } );
-		// The first Escape only closes the suggestions. The popover can be on top of the next field.
-		const closePopover = () =>
-			expect( async () => {
-				await input.press( 'Escape' );
-				await expect( input ).toBeHidden( { timeout: 500 } );
-			} ).toPass();
+		const terms = ( name ) =>
+			dialog.getByRole( 'combobox', { name, exact: true } );
 		await expect( dialog ).toContainText( food.name );
-		await expect( dialog ).not.toContainText( sweets.name );
-
-		await dialog.getByRole( 'button', { name: 'Edit Categories' } ).click();
 		await expect(
-			page.getByText( `On some of the items: ${ sweets.name }.` )
+			dialog.getByText( `On some of the items: ${ sweets.name }.` )
 		).toBeVisible();
-		await page.getByRole( 'button', { name: 'Remove item' } ).click();
-		await input.fill( drinks.name.slice( 0, -4 ) );
-		await page.getByRole( 'option', { name: drinks.name } ).click();
-		await closePopover();
+		await dialog.getByRole( 'button', { name: 'Remove item' } ).click();
+		await terms( 'Categories' ).fill( drinks.name.slice( 0, -4 ) );
+		await dialog.getByRole( 'option', { name: drinks.name } ).click();
 
 		const tag = `Tea ${ randomUUID() }`;
-		await dialog
-			.getByRole( 'button', { name: 'Edit Tags to add' } )
-			.click();
 		await expect(
-			page.getByText( 'The items keep the ones that they have.' )
+			dialog.getByText( 'The items keep the ones that they have.' )
 		).toBeVisible();
-		await input.fill( tag );
+		await terms( 'Tags to add' ).fill( tag );
 		await page.keyboard.press( 'Enter' );
-		await closePopover();
 		await expect( dialog ).toContainText( tag );
 		await dialog.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( snackbar( page, '2 items updated.' ) ).toBeVisible();
@@ -697,11 +673,15 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			.click();
 		const quickEdit = page.getByRole( 'dialog', { name: 'Quick edit' } );
 		await expect( quickEdit ).toContainText( sweets.name );
-		await quickEdit.getByRole( 'button', { name: 'Edit Tags' } ).click();
-		await page.getByRole( 'button', { name: 'Remove item' } ).click();
-		await input.fill( 'Milk' );
+		await quickEdit
+			.locator( '.components-form-token-field' )
+			.filter( { hasText: tag } )
+			.getByRole( 'button', { name: 'Remove item' } )
+			.click();
+		await quickEdit
+			.getByRole( 'combobox', { name: 'Tags', exact: true } )
+			.fill( 'Milk' );
 		await page.keyboard.press( 'Enter' );
-		await closePopover();
 		await quickEdit.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( row( page, posts[ 0 ].title ) ).toContainText( 'Milk' );
 		await expect( row( page, posts[ 0 ].title ) ).not.toContainText( tag );
