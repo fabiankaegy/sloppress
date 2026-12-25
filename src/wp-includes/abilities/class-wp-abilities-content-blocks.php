@@ -345,7 +345,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-update',
 			array(
 				'label'               => __( 'Update the Blocks of a Content Item' ),
-				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. Everything else stays exactly as it is. What belongs on every page or every post goes into a template or template part. The look of the whole site, such as the color of all headings, is not for this ability but for `core/styles-update`. A `ref` is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. Returns what is different, so there is no need to check it again. To use a pattern, insert the block `core/pattern` with its name as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit.' ),
+				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. Everything else stays exactly as it is. What belongs on every page or every post goes into a template or template part. The look of the whole site, such as the color of all headings, is not for this ability but for `core/styles-update`. A `ref` is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. For the same change in more than five items, use `core/content-blocks-update-many`. Returns what is different, so there is no need to check it again. To use a pattern, insert the block `core/pattern` with its name as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -672,7 +672,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param array<string, mixed> $input Input of the ability.
 	 * @return array<string, mixed> Output of the ability.
 	 */
-	private static function search( array $input ): array {
+	public static function search( array $input ): array {
 		$where      = WP_Abilities_Utils::get_input_object( $input, 'where' );
 		$pagination = WP_Abilities_Utils::get_input_object( $input, 'pagination' ) ?? array();
 		$search     = $where['search'] ?? '';
@@ -1030,9 +1030,10 @@ final class WP_Abilities_Content_Blocks {
 	 * @param WP_Post $post    Post.
 	 * @param string  $content New content.
 	 * @param string  $summary What changed.
+	 * @param string  $title   Optional. New title. Without it, the title stays.
 	 * @return int|WP_Error ID of the revision, 0 if there are no revisions, or an error if nothing was saved.
 	 */
-	public static function save( WP_Post $post, string $content, string $summary ) {
+	public static function save( WP_Post $post, string $content, string $summary, ?string $title = null ) {
 		$is_new = ! $post->ID;
 		if ( $is_new ) {
 			// Until now, it was only a file. This makes it the first revision, so that the change can be undone.
@@ -1061,6 +1062,7 @@ final class WP_Abilities_Content_Blocks {
 				array(
 					'ID'           => $post->ID,
 					'post_content' => $content,
+					'post_title'   => $title ?? $post->post_title,
 				)
 			),
 			true
@@ -1118,7 +1120,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param string $after  New content.
 	 * @return string Lines that start with `-` or `+`.
 	 */
-	private static function get_diff( string $before, string $after ): string {
+	public static function get_diff( string $before, string $after ): string {
 		if ( ! class_exists( 'Text_Diff', false ) ) {
 			require ABSPATH . WPINC . '/wp-diff.php';
 		}
