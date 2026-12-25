@@ -72,6 +72,7 @@ describe( 'the scripts of a screen', () => {
 		window.wpAdminAppListeners = {
 			start,
 			release: vi.fn(),
+			run: async () => {},
 			isLibrary: () => false,
 			canRepeat: () => false,
 		};
@@ -107,6 +108,7 @@ describe( 'the scripts of a screen', () => {
 		const release = vi.fn();
 		window.wpAdminAppListeners = {
 			start: vi.fn(),
+			run: async () => {},
 			release,
 			isLibrary: () => false,
 			canRepeat: () => false,
@@ -129,6 +131,7 @@ describe( 'the scripts of a screen', () => {
 		const screen = getScreen( '/test.php', APP + code );
 		window.wpAdminAppListeners = {
 			start: () => {},
+			run: async () => {},
 			release: () => {},
 			isLibrary: () => false,
 			canRepeat: () => false,
@@ -212,6 +215,7 @@ describe( 'the scripts of a screen', () => {
 		window.wpAdminAppListeners = {
 			release: () => {},
 			start: () => {},
+			run: async () => {},
 			isLibrary: ( { id } ) => id === 'test-lib-js',
 			canRepeat: () => false,
 		};
@@ -230,6 +234,7 @@ describe( 'the scripts of a screen', () => {
 		window.wpAdminAppListeners = {
 			release: vi.fn(),
 			start: () => {},
+			run: async () => {},
 			isLibrary: () => false,
 			canRepeat: ( { id } ) => id === 'test-form-js',
 		};
