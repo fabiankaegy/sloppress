@@ -91,6 +91,29 @@
  *
  *     <p>For only <data class="wp-bit" value="my-plugin/shop" data-currency="USD">$20</data> a month.</p>
  *
+ * ### Lists
+ *
+ * A source can also have lists. The block "List of Items" repeats its inner blocks for each item, and they show its parts:
+ *
+ *     register_block_bindings_source( 'my-plugin/prices', array(
+ *       'label'              => __( 'Prices', 'my-plugin' ),
+ *       'get_value_callback' => static fn() => array(
+ *         array( 'name' => 'Small', 'price' => '$5' ),
+ *         array( 'name' => 'Large', 'price' => '$8' ),
+ *       ),
+ *       'fields'             => array(
+ *         array(
+ *           'label' => __( 'Prices', 'my-plugin' ),
+ *           'type'  => 'list',
+ *           'args'  => array( 'field' => 'prices' ),
+ *           'items' => array(
+ *             array( 'label' => __( 'Name', 'my-plugin' ), 'args' => array( 'property' => 'name' ) ),
+ *             array( 'label' => __( 'Price', 'my-plugin' ), 'args' => array( 'property' => 'price' ) ),
+ *           ),
+ *         ),
+ *       ),
+ *     ) );
+ *
  * @since 6.5.0
  * @since 7.3.0 Added the `fields` property.
  *
@@ -120,6 +143,10 @@
  *                                                            i.e. {"field": "price"}.
  *                                            - `type`:       Optional. `string` by default. A `date` value is formatted
  *                                                            as the writer chooses. A `url` is not offered as text.
+ *                                                            A `list` is for the block "List of Items".
+ *                                            - `items`:      The parts that each item of a `list` has, as fields. Their
+ *                                                            `args` only have a `property`, the key in the array of
+ *                                                            the item. Without it, the part is the item itself.
  *                                            - `settings`:   Optional. More source arguments, which the writer chooses.
  *                                                            Keyed by name, each with a `label`, a `type` (`string`,
  *                                                            `integer`, `number` or `boolean`), a `default`, and
@@ -181,6 +208,7 @@ function get_block_bindings_source( string $source_name ) {
  * @since 7.1.0 Added support for the List Item block.
  * @since 7.2.0 Added support for the Icon block.
  * @since 7.3.0 Added support for the inner blocks of the Group and Column blocks.
+ * @since 7.3.0 Added support for the List of Items block.
  *
  * @param string $block_type The block type whose supported attributes are being retrieved.
  * @return array The list of block attributes that are supported by block bindings.
@@ -198,6 +226,7 @@ function get_block_bindings_supported_attributes( $block_type ) {
 		'core/icon'               => array( 'icon' ),
 		'core/group'              => array( 'innerBlocks' ),
 		'core/column'             => array( 'innerBlocks' ),
+		'core/repeat'             => array( 'items' ),
 	);
 
 	$supported_block_attributes =

@@ -35,7 +35,7 @@ function _wp_get_shown_meta_field( $key, $args ) {
 		// Of several rows with a text, blocks have always shown the first one.
 		$field = wp_get_post_meta_field( $key, array( 'single' => true ) + $args );
 		if ( $field && empty( $field['elements'] ) && ! in_array( _wp_get_field_control( $field )['control'], array( 'group', 'image', 'file', 'relation' ), true ) ) {
-			return $field;
+			return $field + array( 'has_rows' => true );
 		}
 	}
 	return wp_get_post_meta_field( $key, $args );
@@ -59,13 +59,14 @@ function _wp_get_field_control( $field ) {
  *
  * @access private
  *
- * @param string $key      The meta key.
+ * @param string $key      The meta key. Empty for a part of an item of a list.
  * @param array  $field    The field.
  * @param string $label    The label.
  * @param string $property Where the field is in the value of the meta. Empty for the meta itself.
  * @return array[] The parts, as fields for register_block_bindings_source(). `entity` and
  *                 `elements` tell the editor how to find the text for a value. Nobody can
- *                 choose the types `id` and `raw`, but content can have them.
+ *                 choose the types `id` and `raw`, but content can have them. A `list` has the
+ *                 parts of its items in `items`, for the source `core/item`.
  */
 function _wp_get_meta_parts( $key, $field, $label, $property = '' ) {
 	$config = _wp_get_field_control( $field );
@@ -73,10 +74,20 @@ function _wp_get_meta_parts( $key, $field, $label, $property = '' ) {
 	$part   = static fn( $name, $part_label, $type = 'string', $more = array() ) => array(
 		'label' => $part_label,
 		'type'  => $type,
-		'args'  => array( 'key' => $key ) + array_filter( array( 'property' => trim( $prefix . $name, '.' ) ) ),
+		'args'  => array_filter(
+			array(
+				'key'      => $key,
+				'property' => trim( $prefix . $name, '.' ),
+			),
+			'strlen'
+		),
 	) + $more;
+	// Lists inside of an item are not supported.
+	$list = static fn( $items ) => $part( '', $label, 'list', array( 'items' => array_values( array_filter( $items, static fn( $item ) => 'list' !== $item['type'] ) ) ) );
 	/* translators: 1: The label of a field, such as "Venue". 2: The label of a part of it, such as "City". */
 	$get_label = static fn( $name ) => sprintf( __( '%1$s: %2$s' ), $label, $name );
+
+	$is_list = 'array' === ( $field['type'] ?? '' ) || ! empty( $field['has_rows'] );
 
 	switch ( $config['control'] ) {
 		case 'group':
@@ -116,18 +127,41 @@ function _wp_get_meta_parts( $key, $field, $label, $property = '' ) {
 				$parts[] = $part( 'link', $get_label( __( 'Link' ) ), 'url', $entity );
 			}
 			$parts[] = $part( '', $label, 'raw' );
+			if ( ! empty( $config['multiple'] ) ) {
+				$parts[] = $list( _wp_get_meta_parts( '', array( 'Edit' => array( 'multiple' => false ) + $config ), __( 'Name' ) ) );
+			}
 			return $parts;
 
+		case 'link':
+			// Without a type, it is an object, and not only an address.
+			if ( empty( $field['type'] ) ) {
+				return array(
+					$part( 'title', $label ),
+					$part( 'url', $get_label( __( 'Link' ) ), 'url' ),
+				);
+			}
+			break;
+
 		case 'repeater':
+			$items = array();
+			foreach ( $config['fields'] ?? array() as $nested ) {
+				array_push( $items, ...array_values( _wp_get_meta_parts( '', $nested, $nested['label'] ?? $nested['id'], $nested['id'] ) ) );
+			}
+			return array( $list( $items ) );
+
 		case 'gallery':
-			return array();
+			return array( $list( _wp_get_meta_parts( '', array( 'Edit' => array( 'control' => 'image' ) ), __( 'Image' ) ) ) );
 	}
 
 	if ( ! empty( $field['elements'] ) ) {
-		return array(
+		$parts = array(
 			$part( 'label', $label, 'string', array( 'elements' => $field['elements'] ) ),
 			$part( '', $label, 'raw' ),
 		);
+		if ( $is_list ) {
+			$parts[] = $list( _wp_get_meta_parts( '', array( 'elements' => $field['elements'] ), __( 'Text' ) ) );
+		}
+		return $parts;
 	}
 
 	$types = array(
@@ -135,7 +169,11 @@ function _wp_get_meta_parts( $key, $field, $label, $property = '' ) {
 		'datetime' => 'date',
 		'url'      => 'url',
 	);
-	return array( $part( '', $label, $types[ $field['type'] ?? '' ] ?? 'string' ) );
+	$parts = array( $part( '', $label, $types[ $field['type'] ?? '' ] ?? 'string' ) );
+	if ( $is_list ) {
+		$parts[] = $list( _wp_get_meta_parts( '', array( 'type' => 'array' === ( $field['type'] ?? '' ) ? 'text' : $field['type'] ?? '' ), __( 'Text' ) ) );
+	}
+	return $parts;
 }
 
 /**

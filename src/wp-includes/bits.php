@@ -154,10 +154,10 @@ function _wp_render_url_bit( string $url, WP_Block $block ): string {
  */
 function _wp_get_bit_url( array $bit, WP_Block $block ): ?string {
 	$source = get_block_bindings_source( $bit['name'] );
-	$parsed = $source ? _wp_parse_bit( $source, $bit['attributes'] ) : null;
+	$parsed = $source ? _wp_parse_bit( $source, $bit['attributes'], $block ) : null;
 
 	// A source without fields has no types.
-	if ( ! $parsed || ( 'url' !== $parsed['type'] && null !== $source->get_fields() ) ) {
+	if ( ! $parsed || ( 'url' !== $parsed['type'] && $source->has_fields() ) ) {
 		return null;
 	}
 
@@ -210,7 +210,7 @@ function _wp_render_bit( array $bit, WP_Block $block ): string {
  */
 function _wp_get_bit_html( array $bit, WP_Block $block ): ?string {
 	$source = get_block_bindings_source( $bit['name'] );
-	$parsed = $source ? _wp_parse_bit( $source, $bit['attributes'] ) : null;
+	$parsed = $source ? _wp_parse_bit( $source, $bit['attributes'], $block ) : null;
 
 	if ( ! $parsed ) {
 		return null;
@@ -233,10 +233,11 @@ function _wp_get_bit_html( array $bit, WP_Block $block ): ?string {
  *
  * @param WP_Block_Bindings_Source $source     The source.
  * @param string[]                 $attributes Saved arguments, keyed by attribute name without `data-`.
+ * @param WP_Block|null            $block      Optional. The block that holds the bit. Default null.
  * @return array|null The `type` of the field and the `args` for the source. Null for an unknown field.
  */
-function _wp_parse_bit( WP_Block_Bindings_Source $source, array $attributes ): ?array {
-	$fields = $source->get_fields();
+function _wp_parse_bit( WP_Block_Bindings_Source $source, array $attributes, ?WP_Block $block = null ): ?array {
+	$fields = $block ? $block->get_block_bindings_source_fields( $source ) : $source->get_fields();
 
 	if ( null === $fields ) {
 		$args = array();

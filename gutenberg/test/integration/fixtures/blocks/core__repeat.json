@@ -1,0 +1,44 @@
+[
+	{
+		"name": "core/repeat",
+		"isValid": true,
+		"attributes": {
+			"maxItems": 3,
+			"layout": {
+				"type": "grid",
+				"minimumColumnWidth": "14rem"
+			},
+			"metadata": {
+				"bindings": {
+					"items": {
+						"source": "core/post-meta",
+						"args": {
+							"key": "speakers"
+						}
+					}
+				}
+			}
+		},
+		"innerBlocks": [
+			{
+				"name": "core/heading",
+				"isValid": true,
+				"attributes": {
+					"content": "",
+					"level": 3,
+					"metadata": {
+						"bindings": {
+							"content": {
+								"source": "core/item",
+								"args": {
+									"property": "name"
+								}
+							}
+						}
+					}
+				},
+				"innerBlocks": []
+			}
+		]
+	}
+]

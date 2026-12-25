@@ -1314,7 +1314,7 @@ A field of a post can be shown and edited without a custom block. A core block i
 - It works in blocks and in sentences (see "Bits"), because both use the `fields` of the source. The menu that connects a block lists the parts, such as "Venue: City".
 - Connecting the address of an Image block also connects its ID and its alternative text, unless they are connected to something else. The image can then be replaced in place, and the ID is what is stored. With the ID, it has all sizes for the browser.
 - Someone who edits a part changes only that part of a group. What belongs to another post, such as its name, is read-only.
-- A list of texts reads like a sentence. Lists of groups and galleries have no parts yet.
+- A list of texts reads like a sentence. Lists of groups and galleries show in the block "List of Items", see below.
 - What cannot be shown is empty, and never "Array".
 - A related post or term only shows to people who may see it, so nobody learns about a draft.
 
@@ -1432,6 +1432,27 @@ A post type without `editor` support has no content to write, only fields. Its p
 **When syncing:** `useListAndDetail()` finds the rows by the roles and class names of the list layout of `DataViews`. The drawer is outside of the layer that `@wordpress/ui` uses for overlays, because that layer is above the media library and the dialogs of `@wordpress/components`. Popovers have a slot in it, because Base UI hides everything outside of a drawer from screen readers.
 
 **Tests:** `tests/e2e/specs/admin-app-list-and-form.test.js`, `tests/phpunit/tests/admin/wpAdminAppPostForm.php` and `wpAdminAppViews.php` next to it.
+
+### Show lists from fields
+
+**Intent:** A list, such as the speakers of an event or a gallery, shows on the site without a custom block. People design one item with normal blocks, as in the Query Loop, and the others look the same.
+
+- The block "List of Items" (`core/repeat`) knows nothing about meta. It is connected to a list of a block bindings source, and gives each item to its inner blocks as context. The source `core/item` reads a part of that item. It works in blocks and in sentences.
+- Any source can have lists, also one without JavaScript: a field with `'type' => 'list'`, and the parts of an item in `items`. An item is an array with these parts, or one value.
+- The first item can be edited, and the others are previews. A click, or Enter, on one makes it the one to edit. A change of the design is for all items, and a change of a value is for the field of this item, if the user may edit it. With a locked template, people can change the values but not the design.
+- Choosing a list adds blocks to start with: the images, the first text as a heading, and the other texts.
+- Layout, columns and gap are the ones of the block supports. The only settings are the field and the highest number of items.
+- Without items, the site shows nothing, and the editor shows a hint. The list counts for `blockVisibility.whenEmpty` around it, so its heading can go away too.
+- The items are never saved in the block.
+- A list in a list is not supported. Items are added, removed and sorted in the form.
+
+**PHP:** `block-bindings/item.php` has the source, `post-meta-parts.php` the parts of the lists in meta, and `block-bindings.php` describes the format. `WP_Block_Bindings_Source::get_fields()` gets the block, because the parts depend on the list around it. Small changes are in `class-wp-block.php` and `bits.php`, all in `src/wp-includes/`.
+
+**JavaScript:** `block-library/src/repeat/`, and `item.ts` and `values.ts` in `editor/src/bindings/`. `fields.ts` next to them asks the server for the lists of sources without JavaScript, with the route of the bits. `useBoundList()` and the part about lists in `block-editor/src/utils/bound-fields.ts` say what is known about a list, and what can be edited in a locked template.
+
+**When syncing:** If upstream gets a block for lists, or a source for items, use theirs and keep reading `core/repeat`. `core/repeat` is in `FIELD_SCOPES` in PHP and JavaScript.
+
+**Tests:** `tests/phpunit/tests/block-bindings/listOfItems.php`, `tests/e2e/specs/list-of-items.test.js`, `editor/src/bindings/test/item.jsdom.test.ts`, `block-editor/src/utils/test/bound-fields.jsdom.test.ts` and `block-library/src/repeat/test/`.
 
 ### Switch between the fields and the page
 

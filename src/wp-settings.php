@@ -450,6 +450,7 @@ require ABSPATH . WPINC . '/block-bindings.php';
 require ABSPATH . WPINC . '/class-wp-bits-processor.php';
 require ABSPATH . WPINC . '/bits.php';
 require ABSPATH . WPINC . '/block-bindings/inner-blocks.php';
+require ABSPATH . WPINC . '/block-bindings/item.php';
 require ABSPATH . WPINC . '/block-bindings/pattern-overrides.php';
 // First, because the editor lists the sources in this order.
 require ABSPATH . WPINC . '/block-bindings/site-facts.php';
