@@ -53,7 +53,16 @@ function wp_login_setting_row() {
 			}
 		}
 		if ( ! $is_fixed ) {
-			echo ' ' . __( 'People who are logged in already stay logged in.' );
+			echo ' ';
+			if ( current_user_can( 'edit_users' ) ) {
+				printf(
+					/* translators: %s: URL of the list of users. */
+					__( 'People who are logged in already stay logged in. You can log them out on the page of each <a href="%s">user</a>.' ),
+					esc_url( self_admin_url( 'users.php' ) )
+				);
+			} else {
+				_e( 'People who are logged in already stay logged in.' );
+			}
 		}
 		?>
 	</p>
