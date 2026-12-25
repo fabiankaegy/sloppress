@@ -1,0 +1,45 @@
+{
+	"name": "@wordpress/runs",
+	"version": "1.0.0",
+	"private": true,
+	"description": "Starts and watches work of WordPress that can take longer than a request.",
+	"author": "The WordPress Contributors",
+	"license": "GPL-2.0-or-later",
+	"keywords": [
+		"wordpress",
+		"gutenberg",
+		"runs"
+	],
+	"homepage": "https://github.com/WordPress/gutenberg/tree/HEAD/packages/runs/README.md",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/WordPress/gutenberg.git",
+		"directory": "packages/runs"
+	},
+	"bugs": {
+		"url": "https://github.com/WordPress/gutenberg/issues"
+	},
+	"files": [
+		"build",
+		"build-module",
+		"build-types"
+	],
+	"main": "build/index.cjs",
+	"module": "build-module/index.mjs",
+	"exports": {
+		".": {
+			"types": "./build-types/index.d.ts",
+			"import": "./build-module/index.mjs",
+			"require": "./build/index.cjs"
+		},
+		"./package.json": "./package.json"
+	},
+	"wpScript": true,
+	"types": "build-types",
+	"dependencies": {
+		"@wordpress/api-fetch": "file:../api-fetch"
+	},
+	"devDependencies": {
+		"vitest": "^5.1.1"
+	}
+}
