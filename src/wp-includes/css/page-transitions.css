@@ -1,0 +1,20 @@
+@media (prefers-reduced-motion: no-preference) {
+	@view-transition {
+		navigation: auto;
+	}
+
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation-duration: 0.3s;
+		animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+	}
+
+	/* The image often has another shape in the list. It is cropped while it grows, and never stretched. */
+	::view-transition-old(*.wp-post-image),
+	::view-transition-new(*.wp-post-image) {
+		height: 100%;
+		object-fit: cover;
+		overflow: clip;
+	}
+}

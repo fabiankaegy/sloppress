@@ -501,7 +501,7 @@ class Speculative_Loading_WpGetSpeculationRules_Test extends WP_UnitTestCase {
 		$rules = $rules->jsonSerialize();
 
 		$this->assertArrayHasKey( 'prefetch', $rules );
-		$this->assertSame( 'conservative', $rules['prefetch'][0]['eagerness'] );
+		$this->assertSame( 'moderate', $rules['prefetch'][0]['eagerness'] );
 	}
 
 	/**
@@ -581,12 +581,22 @@ class Speculative_Loading_WpGetSpeculationRules_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that links that do something else than to show the next page are not prepared.
+	 */
+	public function test_wp_get_speculation_rules_only_prepares_plain_links(): void {
+		$rules    = wp_get_speculation_rules()->jsonSerialize();
+		$selector = $rules['prefetch'][0]['where']['and'][2]['not']['selector_matches'];
+
+		$this->assertSame( 'a[rel~="nofollow"], a[download], a[target="_blank"], a[role="button"]', $selector );
+	}
+
+	/**
 	 * Tests that an overridden default eagerness is applied to the main document-level rule.
 	 *
 	 * @ticket 65624
 	 */
 	public function test_wp_get_speculation_rules_with_overridden_default_eagerness(): void {
-		putenv( 'WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS=moderate' );
+		putenv( 'WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS=eager' );
 
 		$rules = wp_get_speculation_rules();
 		$this->assertInstanceOf( WP_Speculation_Rules::class, $rules );
@@ -595,7 +605,7 @@ class Speculative_Loading_WpGetSpeculationRules_Test extends WP_UnitTestCase {
 
 		$this->assertArrayHasKey( 'prefetch', $rules );
 		$this->assertCount( 1, $rules['prefetch'] );
-		$this->assertSame( 'moderate', $rules['prefetch'][0]['eagerness'] );
+		$this->assertSame( 'eager', $rules['prefetch'][0]['eagerness'] );
 	}
 
 	/**
@@ -616,6 +626,6 @@ class Speculative_Loading_WpGetSpeculationRules_Test extends WP_UnitTestCase {
 
 		$this->assertArrayHasKey( 'prefetch', $rules );
 		$this->assertCount( 1, $rules['prefetch'] );
-		$this->assertSame( 'conservative', $rules['prefetch'][0]['eagerness'] );
+		$this->assertSame( 'moderate', $rules['prefetch'][0]['eagerness'] );
 	}
 }

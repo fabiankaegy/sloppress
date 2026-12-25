@@ -67,7 +67,7 @@ class Speculative_Loading_WpGetSpeculationRulesConfiguration_Test extends WP_Uni
 		$this->assertSame(
 			array(
 				'mode'      => 'prefetch',
-				'eagerness' => 'conservative',
+				'eagerness' => 'moderate',
 			),
 			$config_default
 		);
@@ -179,7 +179,7 @@ class Speculative_Loading_WpGetSpeculationRulesConfiguration_Test extends WP_Uni
 				),
 				array(
 					'mode'      => 'prefetch',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'auto mode only'         => array(
@@ -199,7 +199,7 @@ class Speculative_Loading_WpGetSpeculationRulesConfiguration_Test extends WP_Uni
 				),
 				array(
 					'mode'      => 'prerender',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			// 'immediate' is a valid eagerness, but for safety WordPress does not allow it for document-level rules.
@@ -210,7 +210,7 @@ class Speculative_Loading_WpGetSpeculationRulesConfiguration_Test extends WP_Uni
 				),
 				array(
 					'mode'      => 'prefetch',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'null'                   => array(
@@ -221,14 +221,14 @@ class Speculative_Loading_WpGetSpeculationRulesConfiguration_Test extends WP_Uni
 				false,
 				array(
 					'mode'      => 'prefetch',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'true'                   => array(
 				true,
 				array(
 					'mode'      => 'prefetch',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'missing mode'           => array(
@@ -246,14 +246,14 @@ class Speculative_Loading_WpGetSpeculationRulesConfiguration_Test extends WP_Uni
 				),
 				array(
 					'mode'      => 'prerender',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'empty array'            => array(
 				array(),
 				array(
 					'mode'      => 'prefetch',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'invalid mode'           => array(
@@ -273,14 +273,14 @@ class Speculative_Loading_WpGetSpeculationRulesConfiguration_Test extends WP_Uni
 				),
 				array(
 					'mode'      => 'prerender',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'invalid type'           => array(
 				42,
 				array(
 					'mode'      => 'prefetch',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 		);
@@ -292,12 +292,12 @@ class Speculative_Loading_WpGetSpeculationRulesConfiguration_Test extends WP_Uni
 	 * @ticket 65624
 	 */
 	public function test_wp_get_speculation_rules_configuration_with_overridden_default(): void {
-		putenv( 'WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS=moderate' );
+		putenv( 'WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS=eager' );
 
 		$this->assertSame(
 			array(
 				'mode'      => 'prefetch',
-				'eagerness' => 'moderate',
+				'eagerness' => 'eager',
 			),
 			wp_get_speculation_rules_configuration()
 		);

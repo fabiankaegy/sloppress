@@ -40,7 +40,7 @@ class Speculative_Loading_WpGetSpeculationRulesDefaultConfiguration_Test extends
 	}
 
 	/**
-	 * Tests that WordPress Core defaults to a conservative prefetch.
+	 * Tests that WordPress Core prefetches a page when the pointer rests on its link.
 	 *
 	 * @ticket 65624
 	 */
@@ -48,7 +48,7 @@ class Speculative_Loading_WpGetSpeculationRulesDefaultConfiguration_Test extends
 		$this->assertSame(
 			array(
 				'mode'      => 'prefetch',
-				'eagerness' => 'conservative',
+				'eagerness' => 'moderate',
 			),
 			wp_get_speculation_rules_default_configuration()
 		);
@@ -99,6 +99,14 @@ class Speculative_Loading_WpGetSpeculationRulesDefaultConfiguration_Test extends
 					'eagerness' => 'moderate',
 				),
 			),
+			'conservative eagerness'        => array(
+				null,
+				'conservative',
+				array(
+					'mode'      => 'prefetch',
+					'eagerness' => 'conservative',
+				),
+			),
 			'eager eagerness'               => array(
 				null,
 				'eager',
@@ -112,15 +120,15 @@ class Speculative_Loading_WpGetSpeculationRulesDefaultConfiguration_Test extends
 				null,
 				array(
 					'mode'      => 'prerender',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'both mode and eagerness'       => array(
 				'prerender',
-				'moderate',
+				'eager',
 				array(
 					'mode'      => 'prerender',
-					'eagerness' => 'moderate',
+					'eagerness' => 'eager',
 				),
 			),
 			/*
@@ -132,7 +140,7 @@ class Speculative_Loading_WpGetSpeculationRulesDefaultConfiguration_Test extends
 				'immediate',
 				array(
 					'mode'      => 'prefetch',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'invalid mode'                  => array(
@@ -140,7 +148,7 @@ class Speculative_Loading_WpGetSpeculationRulesDefaultConfiguration_Test extends
 				null,
 				array(
 					'mode'      => 'prefetch',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'invalid eagerness'             => array(
@@ -148,7 +156,7 @@ class Speculative_Loading_WpGetSpeculationRulesDefaultConfiguration_Test extends
 				'invalid',
 				array(
 					'mode'      => 'prefetch',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'empty string'                  => array(
@@ -156,15 +164,15 @@ class Speculative_Loading_WpGetSpeculationRulesDefaultConfiguration_Test extends
 				'',
 				array(
 					'mode'      => 'prefetch',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'invalid mode, valid eagerness' => array(
 				'invalid',
-				'moderate',
+				'eager',
 				array(
 					'mode'      => 'prefetch',
-					'eagerness' => 'moderate',
+					'eagerness' => 'eager',
 				),
 			),
 			'valid mode, invalid eagerness' => array(
@@ -172,7 +180,7 @@ class Speculative_Loading_WpGetSpeculationRulesDefaultConfiguration_Test extends
 				'invalid',
 				array(
 					'mode'      => 'prerender',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'wrong case is not normalized'  => array(
@@ -180,7 +188,7 @@ class Speculative_Loading_WpGetSpeculationRulesDefaultConfiguration_Test extends
 				'MODERATE',
 				array(
 					'mode'      => 'prefetch',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 			'auto is not a valid env value' => array(
@@ -188,7 +196,7 @@ class Speculative_Loading_WpGetSpeculationRulesDefaultConfiguration_Test extends
 				'auto',
 				array(
 					'mode'      => 'prefetch',
-					'eagerness' => 'conservative',
+					'eagerness' => 'moderate',
 				),
 			),
 		);
@@ -246,6 +254,6 @@ class Speculative_Loading_WpGetSpeculationRulesDefaultConfiguration_Test extends
 
 		$config = wp_get_speculation_rules_default_configuration();
 
-		$this->assertSame( 'conservative', $config['eagerness'] );
+		$this->assertSame( 'moderate', $config['eagerness'] );
 	}
 }

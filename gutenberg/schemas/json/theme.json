@@ -3973,6 +3973,11 @@
 							"type": "boolean",
 							"default": false
 						},
+						"pageTransitions": {
+							"description": "Whether pages of the site fade into each other, and the featured image in a list grows into the one of the post. People who prefer less motion never see this.",
+							"type": "boolean",
+							"default": true
+						},
 						"blocks": {
 							"$ref": "#/definitions/settingsBlocksPropertiesComplete"
 						}
@@ -3988,6 +3993,7 @@
 							{
 								"enum": [
 									"useRootPaddingAwareAlignments",
+									"pageTransitions",
 									"blocks"
 								]
 							}

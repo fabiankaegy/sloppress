@@ -106,8 +106,9 @@ class WP_Theme_JSON_Sanitizer {
 		$breakpoint_states      = array_keys( $responsive_media_queries );
 
 		$common_block_settings = WP_Theme_JSON::VALID_SETTINGS;
-		// `viewport` and `blockVisibility` are global-only settings and cannot be set per block for now.
+		// `viewport`, `blockVisibility` and `pageTransitions` are global-only settings and cannot be set per block for now.
 		unset(
+			$common_block_settings['pageTransitions'],
 			$common_block_settings['viewport'],
 			$common_block_settings['blockVisibility']
 		);

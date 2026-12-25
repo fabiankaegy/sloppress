@@ -363,6 +363,20 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-cont
 
 **Tests:** `tests/phpunit/tests/blocks/Blocks_ImageSizes_Test.php`.
 
+### Pages of the site move into each other
+
+**Intent:** A visitor clicks a link and the next page is there at once, and the picture of a post grows from the list into the post, and back. Every page is still a normal page load, so scripts for statistics, consent, chats and embeds work as before, and links work without JavaScript. A router for the whole page was measured first: it was slower on a slow phone, and most of these scripts stopped working.
+
+- **Ahead of the click:** When the pointer rests on a plain link of the same site, the browser loads the page, but does not run it. So nothing counts a visit that never happens. This is the default eagerness of the speculation rules, `moderate`. Hosts can change it as in upstream. Links with `target="_blank"`, `download`, `role="button"` or `rel="nofollow"`, links with a query, and everything in `.no-prefetch` are left out. People who save data get no such requests: browsers do not check this themselves, so a script removes the rules.
+- **The movement:** All block themes have it. The browser does it, with view transitions between pages. `page-transitions.js` only names the image that is the same on both pages, so there is nothing to do in a theme. A browser can show a page before all of it arrived, so the first frame waits for this image, for 100 ms at most, and only if the page before had it.
+- **Turning around:** Going back halfway continues from where the movement was. The script keeps the last frame in `sessionStorage` for that. A click during a movement ends it and still reaches the link, because browsers would give it to the page.
+- **Off:** `"settings": { "pageTransitions": false }` in `theme.json`. People who prefer less motion never see it. Browsers without these view transitions, such as Firefox, show the page at once.
+- **For themes:** The styles come before those of the theme. A header can get its own `view-transition-name` in CSS. An image that already has one is left alone.
+
+**Files:** `wp_print_page_transitions()` in `src/wp-includes/view-transitions.php`, `src/js/_enqueues/lib/page-transitions.js`, `src/wp-includes/css/page-transitions.css`, `src/wp-includes/speculative-loading.php`, `pageTransitions` in `class-wp-theme-json.php` and `class-wp-theme-json-sanitizer.php`, `gutenberg/lib/theme.json`, and the schema.
+
+**Tests:** `tests/e2e/specs/page-transitions.test.js`, `tests/phpunit/tests/view-transitions/View_Transitions_WpPrintPageTransitions_Test.php`, and `tests/phpunit/tests/speculative-loading/`.
+
 ### A guide shows every way to extend the editor, and its examples are tested
 
 **Intent:** A plugin author finds all places for plugins on one page, and can copy a small example that works. An example that needs more than 17 lines means that the API is too complicated.

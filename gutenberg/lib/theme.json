@@ -4,6 +4,7 @@
 	"settings": {
 		"appearanceTools": false,
 		"useRootPaddingAwareAlignments": false,
+		"pageTransitions": true,
 		"border": {
 			"color": false,
 			"radius": false,

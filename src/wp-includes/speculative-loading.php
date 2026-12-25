@@ -103,8 +103,8 @@ function wp_get_speculation_rules_configuration(): ?array {
 /**
  * Returns the default speculation rules configuration that the value 'auto' resolves to.
  *
- * WordPress Core defaults to a mode of 'prefetch' and an eagerness of 'conservative'. Hosting providers can override
- * either default by way of the `WP_SPECULATIVE_LOADING_DEFAULT_MODE` and `WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS`
+ * WordPress Core defaults to a mode of 'prefetch' and an eagerness of 'moderate', which prepares a page when the
+ * pointer rests on its link. Hosting providers can override either default by way of the `WP_SPECULATIVE_LOADING_DEFAULT_MODE` and `WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS`
  * constants or environment variables. This only changes what the 'auto' value resolves to, so a plugin which supplies
  * an explicit mode or eagerness via the {@see 'wp_speculation_rules_configuration'} filter continues to take
  * precedence.
@@ -128,7 +128,7 @@ function wp_get_speculation_rules_default_configuration(): array {
 		$default_mode = $mode;
 	}
 
-	$default_eagerness = 'conservative';
+	$default_eagerness = 'moderate';
 	$eagerness         = wp_get_speculative_loading_override( 'WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS' );
 	if (
 		WP_Speculation_Rules::is_valid_eagerness( $eagerness ) &&
@@ -272,10 +272,11 @@ function wp_get_speculation_rules(): ?WP_Speculation_Rules {
 				'href_matches' => $href_exclude_paths,
 			),
 		),
-		// Also exclude rel=nofollow links, as certain plugins use that on their links that perform an action.
+		// Also exclude rel=nofollow links, as certain plugins use that on their links that perform an action, and links
+		// that do something else than to show the next page.
 		array(
 			'not' => array(
-				'selector_matches' => 'a[rel~="nofollow"]',
+				'selector_matches' => 'a[rel~="nofollow"], a[download], a[target="_blank"], a[role="button"]',
 			),
 		),
 		// Also exclude links that are explicitly marked to opt out, either directly or via a parent element.
@@ -339,5 +340,22 @@ function wp_print_speculation_rules(): void {
 			JSON_HEX_TAG | JSON_UNESCAPED_SLASHES
 		),
 		array( 'type' => 'speculationrules' )
+	);
+}
+
+/**
+ * Prints a script that prepares no pages for people who save data.
+ *
+ * Browsers do not do this on their own. The page can come from a cache, so the server does not know it either.
+ *
+ * @since 7.3.0
+ */
+function wp_print_speculation_rules_data_saver_script(): void {
+	if ( null === wp_get_speculation_rules_configuration() ) {
+		return;
+	}
+
+	wp_print_inline_script_tag(
+		"if ( navigator.connection?.saveData ) document.querySelectorAll( 'script[type=speculationrules]' ).forEach( ( rules ) => rules.remove() );"
 	);
 }
