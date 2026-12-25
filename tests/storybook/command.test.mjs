@@ -54,7 +54,7 @@ test( 'it lists the components for agents', async () => {
 	assert.deepEqual( await run( 'list' ), {
 		code: 0,
 		output: `- **Banner** (\`storybook-test/banner\`, patterns/banner.php) Props: color, content.Title, slot.Actions
-- **Note** (\`storybook-test/note\`, blocks/note/view.jsx): A title, and any blocks. Props: title, image, size, isMoved, isNew, children
+- **Note** (\`storybook-test/note\`, blocks/note/block.json): A title, and any blocks. Props: title, image, size, isMoved, isNew, children
 `,
 	} );
 	const { output } = await run( 'list', 'banner' );
@@ -63,5 +63,6 @@ test( 'it lists the components for agents', async () => {
 	assert.match( output, /<!-- wp:block {"ref":"storybook-test\/banner","options":{"color":"dark"}} \/-->/ );
 	const [ note ] = JSON.parse( ( await run( 'list', 'note', '--json' ) ).output );
 	assert.deepEqual( note.stories.at( -1 ), { id: 'components-note--nested', name: 'Nested', isWritten: true } );
-	assert.match( note.stories[ 0 ].markup, /^<!-- wp:storybook-test\/note {"title":"Made to last","image":{"id":/ );
+	// PHP does not know what a `save` function returns.
+	assert.match( note.stories[ 0 ].markup, /Only the editor can write the HTML of this block/ );
 } );

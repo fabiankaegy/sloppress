@@ -1,42 +1,16 @@
-/** The project that Storybook shows: its builds, its PHP, and what is in it. All parts of Storybook share one. */
+/** The project that Storybook shows: its build, its PHP, and what is in it. All parts of Storybook share one. */
 
-const { createRequire } = require( 'module' );
 const fs = require( 'fs' );
 const path = require( 'path' );
-const { parseArgs } = require( 'util' );
 const { startPhp } = require( './php' );
-const { findProject, readJson } = require( './sources' );
+const { findProject } = require( './sources' );
 const { watchBuild } = require( './watch-build' );
 const { createBlockStories, createErrorStories, createPatternStories, createStyleStories, createTemplateStories, toExport, toTitle } = require( './stories' );
 
 const BASE = '/wordpress';
 const IS_IGNORED = /[\\/](node_modules|vendor|\.git)[\\/]/;
 const IS_BUILT = /[\\/](build|dist)[\\/]/;
-const EMPTY_CATALOG = { blocks: {}, colors: [], icons: [], images: [], parts: [], patterns: [], styles: [], templates: [], variations: {} };
-
-/** Loads a file of the build for React components. It is next to this folder, or a package that the project has installed. */
-function requireReact( directory, file ) {
-	const own = path.join( __dirname, '../react' );
-	return require( fs.existsSync( path.join( own, 'build.js' ) ) ? path.join( own, file ) : createRequire( path.join( directory, 'package.json' ) ).resolve( `@sloppress/react/${ file }.js` ) );
-}
-
-/**
- * Finds the apps with React components that render in PHP, in the script that builds them, so that nobody has to say
- * it twice. Other builds of a project are its own: this only uses their result.
- */
-function findApps( directory ) {
-	return ( readJson( path.join( directory, 'package.json' ) ).scripts?.build ?? '' )
-		.split( /&&|;/ )
-		.filter( ( command ) => /react\/build\.js|build:react-app|wp-react build/.test( command ) )
-		.map( ( command ) => {
-			if ( /wp-react/.test( command ) ) {
-				const { entry, out, name } = requireReact( directory, 'cli' ).toBuildOptions( command.trim().split( /\s+/ ).slice( 2 ), directory );
-				return { options: { entry, out, name, minify: false, cache: new Map() } };
-			}
-			const { positionals, values } = parseArgs( { args: command.trim().split( /\s+/ ).slice( 2 ).filter( ( part ) => part !== '--' ), allowPositionals: true, strict: false, options: { out: { type: 'string' }, name: { type: 'string' } } } );
-			return { options: { entry: path.join( directory, positionals[ 0 ] ), out: path.join( directory, values.out ), name: values.name, minify: false, cache: new Map() } };
-		} );
-}
+const EMPTY_CATALOG = { blocks: {}, colors: [], images: [], parts: [], patterns: [], styles: [], templates: [], variations: {} };
 
 const findFiles = ( directory, pattern ) =>
 	fs.existsSync( directory )
@@ -49,11 +23,10 @@ const findFiles = ( directory, pattern ) =>
 
 async function createProject( directory ) {
 	const project = findProject( directory );
-	const apps = [ ...new Set( [ project.root, ...project.sources.map( ( { root } ) => root ) ] ) ].flatMap( findApps );
 	const listeners = new Set();
 	/** What is wrong with the build or with PHP. Every story shows it. */
-	const errors = { build: null, ownBuild: null, php: null };
-	const getError = () => errors.build ?? errors.ownBuild ?? errors.php;
+	const errors = { build: null, php: null };
+	const getError = () => errors.build ?? errors.php;
 	let catalog = EMPTY_CATALOG;
 	let blockFiles = new Map();
 	let version = 0;
@@ -61,31 +34,12 @@ async function createProject( directory ) {
 	let titles = new Map();
 	let loadedAt = 0;
 
-	const buildApps = async ( changed ) => {
-		if ( ! apps.length ) {
-			return;
-		}
-		const { build } = requireReact( project.root, 'build' );
-		try {
-			await Promise.all(
-				apps
-					.filter( ( { result } ) => ! changed || errors.build || ! result || result.files.includes( changed ) || /(block|theme)\.json$/.test( changed ) )
-					.map( async ( app ) => {
-						app.result = await build( app.options );
-					} )
-			);
-			errors.build = null;
-		} catch ( { message } ) {
-			errors.build = message;
-		}
-	};
-	const getComponents = () => apps.flatMap( ( { result } ) => result?.blocks ?? [] ).filter( ( { type } ) => type === 'component' );
 	const getSource = ( file ) => project.sources.find( ( { root } ) => file.startsWith( root + path.sep ) );
 
 	/** Returns the `block.json` of each block. A build copies them, so the original comes first. */
 	const findBlockFiles = () => {
 		const found = new Map();
-		const files = project.sources.flatMap( ( { root } ) => findFiles( root, /[\\/]block\.json$/ ) ).filter( ( file ) => ! apps.some( ( { options } ) => file.startsWith( options.out + path.sep ) ) );
+		const files = project.sources.flatMap( ( { root } ) => findFiles( root, /[\\/]block\.json$/ ) );
 		for ( const file of [ ...files.filter( ( name ) => ! IS_BUILT.test( name ) ), ...files.filter( ( name ) => IS_BUILT.test( name ) ) ] ) {
 			try {
 				const { name } = JSON.parse( fs.readFileSync( file, 'utf8' ) );
@@ -100,12 +54,7 @@ async function createProject( directory ) {
 		return found;
 	};
 
-	await buildApps();
 	const php = await startPhp( project, BASE );
-	if ( apps.length && ! fs.existsSync( path.join( php.config.core, 'wp-includes/react.php' ) ) ) {
-		php.stop();
-		throw new Error( 'PHP renders the React components of this project, and only the WordPress of SlopPress can do that. Add it as "wordpress" to "storybook" in the package.json: a folder, a ZIP file, or its URL.' );
-	}
 	const render = async ( view, story, headers = {} ) => php.request( { method: 'POST', url: `${ BASE }/@story/${ view }`, headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify( story ) } );
 
 	const loadCatalog = async () => {
@@ -117,9 +66,6 @@ async function createProject( directory ) {
 			errors.php = null;
 		} catch {
 			errors.php = body.toString().match( /<pre[^>]*>([\s\S]*?)<\/pre>/ )?.[ 1 ].replace( /&(lt|gt|amp|quot|#0?39);/g, ( _, name ) => ( { lt: '<', gt: '>', amp: '&', quot: '"' } )[ name ] ?? "'" ) ?? `PHP fails. The reason is in ${ php.config.log }.`;
-		}
-		for ( const { metadata, uses, file } of getComponents() ) {
-			Object.assign( catalog.blocks[ metadata.name ] ?? {}, { uses, hasChildren: hasChildren( file ) } );
 		}
 		titles = new Map();
 		for ( const file of getSources() ) {
@@ -153,8 +99,7 @@ async function createProject( directory ) {
 		if ( name && blockFiles.get( name ) !== file && blockFiles.has( name ) ) {
 			return null;
 		}
-		const component = getComponents().find( ( { source } ) => source === file );
-		if ( ( component && ! title ) || /^core\//.test( name ) ) {
+		if ( /^core\//.test( name ) ) {
 			return null;
 		}
 		if ( ! name || ! title ) {
@@ -171,18 +116,18 @@ async function createProject( directory ) {
 			seen.add( name );
 			const outer = blockFiles.has( parent ) ? getBlockStories( blockFiles.get( parent ) ) : null;
 			seen.delete( name );
-			const inParent = createStoriesOf( file, metadata, component );
+			const inParent = createStoriesOf( file, metadata );
 			const { children, ...args } = outer?.meta.args ?? {};
 			const { defaults } = outer?.meta.parameters.wordpress ?? {};
 			const attributes = Object.fromEntries( Object.entries( args ).filter( ( [ key, value ] ) => value !== null && value !== defaults[ key ] ) );
 			inParent.meta.parameters.wordpress.inside = [ ...( outer?.meta.parameters.wordpress.inside ?? getOuterBlocks( parent ) ), { name: parent, attributes } ];
 			return outer ? { ...inParent, meta: { ...inParent.meta, title: `${ outer.meta.title }/${ title }` } } : inParent;
 		}
-		return createStoriesOf( file, metadata, component );
+		return createStoriesOf( file, metadata );
 	};
-	const createStoriesOf = ( file, metadata, component ) => {
+	const createStoriesOf = ( file, metadata ) => {
 		const files = findFiles( path.dirname( file ), /\.([cm]?[jt]sx?|php)$/ );
-		return createBlockStories( { group: getGroup( file, 'Components' ), metadata, settings: component?.settings ?? {}, uses: component?.uses ?? {}, hasChildren: component ? hasChildren( component.file ) : files.some( ( name ) => hasChildren( name ) ) }, catalog );
+		return createBlockStories( { group: getGroup( file, 'Components' ), metadata, hasChildren: files.some( ( name ) => hasChildren( name ) ) }, catalog );
 	};
 
 	const getPatternStories = ( file ) => {
@@ -280,7 +225,6 @@ async function createProject( directory ) {
 		running = running.then( async () => {
 			const start = performance.now();
 			const before = JSON.stringify( [ catalog, errors ] );
-			await buildApps( file );
 			// Other builds write PHP files next to their scripts.
 			const isDefinition = ! file || /\.(php|json|html)$|[\\/]style\.css$/.test( file );
 			if ( isDefinition || errors.php ) {
@@ -301,7 +245,7 @@ async function createProject( directory ) {
 	// `list` and `test` only need the result.
 	if ( project.settings.start && process.env.WP_STORYBOOK_START ) {
 		const stop = watchBuild( project.settings.start, project.root, ( message ) => {
-			errors.ownBuild = message;
+			errors.build = message;
 			run();
 		} );
 		process.once( 'exit', stop );
@@ -311,10 +255,10 @@ async function createProject( directory ) {
 	/** Whether a change to a file can change what stories look like. */
 	const isSource = ( file ) => {
 		const source = getSource( file );
-		if ( ! source || IS_IGNORED.test( file ) || /\.stories\./.test( file ) || apps.some( ( { options } ) => file.startsWith( options.out + path.sep ) ) ) {
+		if ( ! source || IS_IGNORED.test( file ) || /\.stories\./.test( file ) ) {
 			return false;
 		}
-		if ( apps.some( ( { result } ) => result?.files.includes( file ) ) || /\.(php|json|html)$/.test( file ) ) {
+		if ( /\.(php|json|html)$/.test( file ) ) {
 			return true;
 		}
 		// The build of the project makes something else from these.
@@ -333,8 +277,6 @@ async function createProject( directory ) {
 		/** Stories that someone wrote for something else than a block, such as a shared button, are with the other components. */
 		getOwnTitle: ( file, title ) => getGroup( file, `Components/${ title.replace( /^Components\//, '' ) }` ),
 		findStoriesFile,
-		getComponentFile: ( source ) => getComponents().find( ( block ) => block.source === source )?.file ?? source,
-		getBlockOf: ( file ) => getComponents().find( ( block ) => block.file === file ),
 		getCatalog: () => catalog,
 		getError,
 		/** The languages that the project has translations for. */

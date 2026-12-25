@@ -70,7 +70,7 @@ async function getComponents( project, { filter = '', hasMarkup = false } = {} )
 			name,
 			type,
 			description: meta.parameters.docs.description.component,
-			path: path.relative( project.root, project.getComponentFile( file ) ),
+			path: path.relative( project.root, file ),
 			props: Object.entries( meta.argTypes ).map( ( argType ) => toProp( argType, meta.args ) ),
 			stories: [
 				...( await Promise.all( stories.map( async ( { name, args } ) => ( { id: toId( meta.title, storyNameFromExport( toExport( name ) ) ), name, ...( hasMarkup && { markup: await getMarkup( project, component, { ...meta.args, ...args } ) } ) } ) ) ) ),

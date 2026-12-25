@@ -1,5 +1,5 @@
 /**
- * Makes up content for stories, from what the attributes of a block and the primitives in its component say.
+ * Makes up content for stories, from the names and definitions of the attributes of a block.
  */
 
 const TITLES = [ 'Made to last', 'Drawn by hand', 'Open all winter', 'Built in a week' ];
@@ -16,10 +16,7 @@ const isShort = ( name ) => /link|button|label|action|cta|newer|older/i.test( na
 const words = [ 'title', 'subtitle', 'heading', 'headline', 'text', 'description', 'content', 'caption', 'label', 'quote', 'message', 'summary', 'biography' ];
 const TEXT = new RegExp( `(^|[_-])(${ words.join( '|' ) })$|[a-z0-9](${ words.map( ( word ) => word[ 0 ].toUpperCase() + word.slice( 1 ) ).join( '|' ) })$` );
 
-/**
- * What an attribute is for, by its definition and its name. Only our own build knows it for sure, and most blocks
- * have no other sign.
- */
+/** What an attribute is for, by its definition and its name. Most blocks have no other sign. */
 function guess( name, { role, source, type, selector = '' } = {} ) {
 	if ( type === 'object' ) {
 		return /image|photo|picture|logo|media/i.test( name ) ? 'Image' : undefined;
@@ -44,12 +41,12 @@ function guess( name, { role, source, type, selector = '' } = {} ) {
 }
 
 /** Whether an attribute is content, and not a setting. */
-const isContent = ( name, definition, use ) => Boolean( use ?? ( ! definition?.enum && guess( name, definition ) ) );
+const isContent = ( name, definition ) => Boolean( ! definition?.enum && guess( name, definition ) );
 
 /** Returns a value for an attribute, or `undefined` if its default or no value is right. */
-function sample( name, definition = {}, use, site, isLong, index ) {
+function sample( name, definition, site, isLong, index ) {
 	const pick = ( list ) => list[ index % list.length ];
-	switch ( use?.primitive ?? ( definition.enum ? undefined : guess( name, definition ) ) ) {
+	switch ( definition.enum ? undefined : guess( name, definition ) ) {
 		case 'RichText':
 			if ( isLong ) {
 				return isText( name ) ? LONG_TEXT : LONG_TITLE;
@@ -66,26 +63,17 @@ function sample( name, definition = {}, use, site, isLong, index ) {
 			return site.images[ 0 ]?.alt;
 		case 'Url':
 			return definition.default ?? '#';
-		case 'Link':
-			return { url: '#' };
-		case 'Icon':
-			return definition.default ?? pick( site.icons );
 		case 'DateTime':
 			return `2026-0${ 3 + ( index % 6 ) }-12T18:30:00`;
-		case 'Query':
-			return definition.default ?? { postType: 'post', perPage: 3 };
-		case 'Repeat':
-			return Array.from( { length: isLong ? 12 : 3 }, ( _, item ) => sampleAll( definition.items?.properties, use.uses, site, isLong, item ) );
 	}
 	// A text that people write in the sidebar, such as a name for screen readers.
-	const { control, default: initial, enum: options, label, type } = definition;
-	return type === 'string' && label && ! control && ! options && ! initial ? pick( SHORT ) : undefined;
+	const { default: initial, enum: options, label, type } = definition;
+	return type === 'string' && label && ! options && ! initial ? pick( SHORT ) : undefined;
 }
 
-/** Returns values for all attributes that people edit in place. `site` has its images and icons. */
-function sampleAll( definitions = {}, uses = {}, site, isLong = false, index = 0 ) {
-	const names = [ ...new Set( [ ...Object.keys( uses ), ...Object.keys( definitions ) ] ) ];
-	return Object.fromEntries( names.map( ( name, position ) => [ name, sample( name, definitions[ name ], uses[ name ], site, isLong, index + position ) ] ).filter( ( [ , value ] ) => value !== undefined ) );
+/** Returns values for all attributes that people edit in place. `site` has its images. */
+function sampleAll( definitions = {}, site, isLong = false, index = 0 ) {
+	return Object.fromEntries( Object.entries( definitions ).map( ( [ name, definition ], position ) => [ name, sample( name, definition, site, isLong, index + position ) ] ).filter( ( [ , value ] ) => value !== undefined ) );
 }
 
 const PARAGRAPH = { name: 'core/paragraph', attributes: { content: TEXTS[ 0 ] } };

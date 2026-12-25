@@ -43,5 +43,8 @@
 				]
 			}
 		}
+	},
+	"styles": {
+		"css": "body { overflow-wrap: break-word; }"
 	}
 }
