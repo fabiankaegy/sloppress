@@ -777,7 +777,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 * @covers ::wp_admin_app_get_post_list_screen
 	 * @covers ::wp_admin_app_get_field_elements
 	 */
-	public function test_large_taxonomies_are_no_filters() {
+	public function test_the_filter_of_a_large_taxonomy_searches_it() {
 		// WordPress keeps the columns of a screen for the whole request.
 		register_post_type(
 			'app_essay',
@@ -789,9 +789,9 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		set_current_screen( 'edit-app_essay' );
 		$has_elements = static function () {
 			$fields = array_column( wp_admin_app_get_post_list_screen( 'app_essay' )['fields'], null, 'id' );
-			return array( $fields['categories']['hasElements'], $fields['tags']['hasElements'] );
+			return array( $fields['categories']['hasElements'], $fields['tags']['hasElements'], $fields['tags']['searchPath'] ?? null );
 		};
-		$this->assertSame( array( true, true ), $has_elements() );
+		$this->assertSame( array( true, true, null ), $has_elements() );
 
 		add_filter(
 			'terms_pre_query',
@@ -801,7 +801,30 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 			10,
 			2
 		);
-		$this->assertSame( array( true, false ), $has_elements() );
+		$this->assertSame( array( true, false, '/wp/v2/tags' ), $has_elements() );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_filter_term_names
+	 */
+	public function test_the_posts_come_with_the_names_of_the_terms_in_the_filters() {
+		$tag_id = self::factory()->tag->create( array( 'name' => 'Food & drinks' ) );
+		$view   = array(
+			'filters' => array(
+				array(
+					'field'    => 'tags',
+					'operator' => 'isAny',
+					'value'    => array( $tag_id ),
+				),
+				array(
+					'field'    => 'author',
+					'operator' => 'isAny',
+					'value'    => array( self::$admin_id ),
+				),
+			),
+		);
+		$this->assertSame( array( $tag_id => 'Food & drinks' ), wp_admin_app_get_filter_term_names( 'post', $view ) );
+		$this->assertSame( array(), wp_admin_app_get_filter_term_names( 'post', array() ) );
 	}
 
 	/**

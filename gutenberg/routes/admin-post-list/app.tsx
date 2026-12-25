@@ -1,6 +1,7 @@
 import { useMemo } from '@wordpress/element';
 import { getCells } from './cells';
 import { PostList } from './post-list';
+import { rememberTermNames } from './terms-filter';
 import type { PostListData, Screen } from './types';
 
 /**
@@ -13,11 +14,13 @@ import type { PostListData, Screen } from './types';
  */
 export default function AdminPostList( {
 	screen,
-	posts: { view, isByRelevance, items, totalItems, totalPages },
+	posts: { view, isByRelevance, items, totalItems, totalPages, termNames },
 }: {
 	screen: Screen;
 	posts: PostListData;
 } ) {
+	// Before the filters show them.
+	rememberTermNames( termNames );
 	return (
 		<PostList
 			screen={ screen }

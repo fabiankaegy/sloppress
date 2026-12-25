@@ -23,6 +23,7 @@ import { PreviewCanvas } from './preview-canvas';
 import { usePostActions } from './post-actions';
 import { QuickEdit } from './quick-edit';
 import { QuickEditContext } from './quick-edit-context';
+import { getTermsFilter } from './terms-filter';
 import { usePostChanges } from './use-post-changes';
 import { useRegisteredParts } from './registered-parts';
 import type {
@@ -212,13 +213,19 @@ export function PostList( {
 	const fields = useMemo(
 		() =>
 			screen.fields.map(
-				( { hasElements, registered, ...field } ): Field< Item > => {
+				( {
+					hasElements,
+					searchPath,
+					registered,
+					...field
+				} ): Field< Item > => {
 					const { id } = field;
 					return {
 						...field,
 						...( hasElements && {
 							getElements: () => getElements( id ),
 						} ),
+						...( searchPath && getTermsFilter( searchPath ) ),
 						getValue: ( { item } ) =>
 							id === 'title' ? item.title : item.cells[ id ],
 						render: ( { item } ) => <>{ item.cells[ id ] }</>,

@@ -779,6 +779,83 @@ test.describe( 'Admin app', () => {
 		await saved;
 	} );
 
+	test( 'searches the terms of a large taxonomy in its filter', async ( {
+		admin,
+		page,
+		muPlugin,
+		postFactory,
+		requestUtils,
+	} ) => {
+		// As if the site had thousands of categories, of which the first answer only has some.
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_large_taxonomy',
+			`add_filter( 'terms_pre_query', fn( $terms, $query ) => 'count' === $query->query_vars['fields'] && in_array( 'category', $query->query_vars['taxonomy'], true ) ? '5000' : $terms, 10, 2 );
+			add_filter( 'rest_category_query', fn( $args ) => array( 'number' => 1 ) + $args );`
+		);
+		const id = randomUUID();
+		const [ tea, milk ] = await Promise.all(
+			[ 'Tea', 'Milk' ].map( ( name ) =>
+				requestUtils.rest( {
+					method: 'POST',
+					path: '/wp/v2/categories',
+					data: { name: `${ name } ${ id }` },
+				} )
+			)
+		);
+		for ( const { id: categoryId, name } of [ tea, milk ] ) {
+			await postFactory.create( {
+				title: `About ${ name }`,
+				status: 'draft',
+				categories: [ categoryId ],
+			} );
+		}
+		await visitList( admin );
+		await page.getByRole( 'button', { name: 'Add filter' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Categories' } ).click();
+		const input = page.getByRole( 'combobox', { name: 'Add item' } );
+		const link = ( { name } ) =>
+			page
+				.getByRole( 'table' )
+				.getByRole( 'link', { name: `About ${ name }` } );
+		await input.fill( `Tea ${ id.slice( 0, 12 ) }` );
+		await page.getByRole( 'option', { name: tea.name } ).click();
+		await expect( link( tea ) ).toBeVisible();
+		await expect( link( milk ) ).toBeHidden();
+		// The control stays while the list changes, so another one can follow.
+		await input.fill( `Milk ${ id.slice( 0, 12 ) }` );
+		await page.getByRole( 'option', { name: milk.name } ).click();
+		await expect( link( milk ) ).toBeVisible();
+		await page.keyboard.press( 'Escape' );
+		const filter = page.getByRole( 'button', {
+			name: `Categories includes: ${ tea.name }, ${ milk.name }`,
+		} );
+		await expect( filter ).toBeVisible();
+
+		// The names come with the page.
+		await page.reload();
+		await expect( filter ).toBeVisible();
+		await expect( link( tea ) ).toBeVisible();
+
+		const saved = page.waitForResponse(
+			( response ) =>
+				response.request().headers()[ 'x-wp-admin-app-function' ] ===
+				'posts/save-view'
+		);
+		await page
+			.getByRole( 'button', { name: 'Reset', exact: true } )
+			.click();
+		await saved;
+		for ( const category of [ tea, milk ] ) {
+			await requestUtils.rest( {
+				method: 'DELETE',
+				path: `/wp/v2/categories/${ category.id }`,
+				params: { force: true },
+			} );
+		}
+	} );
+
 	test( 'edits several posts at once', async ( {
 		admin,
 		page,

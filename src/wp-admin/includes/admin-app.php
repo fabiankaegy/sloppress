@@ -769,16 +769,16 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		}
 		$id        = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
 		$columns[] = $id;
-		// The filter lists all terms, which is too much for a taxonomy with many.
-		$can_filter = (int) wp_count_terms( array( 'taxonomy' => $taxonomy->name ) ) <= 250;
-		$fields[]   = array(
+		// The filter lists all terms. For a taxonomy with many, it searches them.
+		$has_list = (int) wp_count_terms( array( 'taxonomy' => $taxonomy->name ) ) <= 250;
+		$fields[] = array(
 			'id'            => $id,
 			'label'         => $taxonomy->labels->name,
 			'type'          => 'array',
 			'enableSorting' => false,
-			'filterBy'      => $can_filter ? array( 'operators' => array( 'isAny', 'isAll', 'isNone' ) ) : false,
-			'hasElements'   => $can_filter,
-		);
+			'filterBy'      => $has_list || $taxonomy->show_in_rest ? array( 'operators' => array( 'isAny', 'isAll', 'isNone' ) ) : false,
+			'hasElements'   => $has_list,
+		) + ( ! $has_list && $taxonomy->show_in_rest ? array( 'searchPath' => rest_get_route_for_taxonomy_items( $taxonomy->name ) ) : array() );
 	}
 
 	$extra_columns = $table->get_extra_columns();
@@ -1101,7 +1101,35 @@ function wp_admin_app_get_posts( $post_type, $view, $is_relevance ) {
 		'items'      => wp_admin_app_get_post_rows( $wp_query->posts, $table, $view, $levels ),
 		'totalItems' => (int) $table->get_pagination_arg( 'total_items' ),
 		'totalPages' => (int) $table->get_pagination_arg( 'total_pages' ),
+		'termNames'  => (object) wp_admin_app_get_filter_term_names( $post_type, $view ),
 	);
+}
+
+/**
+ * Returns the names of the terms that a view filters by. A filter that searches the terms does not know them.
+ *
+ * @param string $post_type The post type.
+ * @param array  $view      The view.
+ * @return string[] The names, by the ID of the term.
+ */
+function wp_admin_app_get_filter_term_names( $post_type, $view ) {
+	$ids = array();
+	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
+		foreach ( wp_list_filter( $view['filters'] ?? array(), array( 'field' => $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name ) ) as $filter ) {
+			$ids = array_merge( $ids, wp_parse_id_list( $filter['value'] ?? array() ) );
+		}
+	}
+	if ( ! $ids ) {
+		return array();
+	}
+	$names = get_terms(
+		array(
+			'include'    => $ids,
+			'hide_empty' => false,
+			'fields'     => 'id=>name',
+		)
+	);
+	return array_map( static fn( $name ) => html_entity_decode( $name, ENT_QUOTES, 'UTF-8' ), $names );
 }
 
 /**

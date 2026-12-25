@@ -169,7 +169,8 @@ export function TermsControl< Item >( {
 					searchLater( text.trim() );
 				}
 			} }
-			help={ message ?? field.description }
+			// Without a text, it would explain how to separate them.
+			help={ message ?? field.description ?? '' }
 			// Enter takes the first match, or creates a term.
 			__experimentalAutoSelectFirstMatch={ ! canCreate }
 			__experimentalValidateInput={ ( name: string ) =>

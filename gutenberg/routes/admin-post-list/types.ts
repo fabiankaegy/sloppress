@@ -54,6 +54,8 @@ export type ListField = Pick<
 > & {
 	/** Whether the server has the values to filter by. */
 	hasElements?: boolean;
+	/** The route of the REST API with the terms to filter by, for a taxonomy with many. */
+	searchPath?: string;
 	/** The script modules of the plugin that registered the field. */
 	registered?: string[];
 };
@@ -142,6 +144,8 @@ export interface PostListData extends Pagination {
 	/** Whether the best matches of the search come first. */
 	isByRelevance: boolean;
 	items: Post[];
+	/** The names of the terms in the filters of the view, by their ID. */
+	termNames: Record< string, string >;
 }
 
 /** A post in the list, with its cells. */
