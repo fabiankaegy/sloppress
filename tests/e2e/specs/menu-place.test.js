@@ -104,7 +104,7 @@ async function useHeader( page, tabKey, direction ) {
 test.describe( 'Blocks of the header in the menu', () => {
 	test.beforeEach( async ( { muPlugin, page, requestUtils } ) => {
 		await requestUtils.activateTheme( 'twentytwentyfive' );
-		await addPagePlugin( page, muPlugin, 'cart', await readFile( join( __dirname, '../assets/cart.php' ), 'utf8' ), { isForRequests: true } );
+		await addPagePlugin( page, muPlugin, 'cart', await readFile( join( __dirname, '../assets/cart.php' ), 'utf8' ) );
 		await requestUtils.createTemplate( 'wp_template_part', { slug: 'header', title: 'Header', content: HEADER, area: 'header' } );
 	} );
 
@@ -124,7 +124,7 @@ test.describe( 'Blocks of the header in the menu', () => {
 		} );
 
 		test( `they are there from right to left too in ${ name }`, async ( { page, baseURL, muPlugin } ) => {
-			await addPagePlugin( page, muPlugin, 'rtl', "<?php $GLOBALS['text_direction'] = 'rtl';", { isForRequests: true } );
+			await addPagePlugin( page, muPlugin, 'rtl', "<?php $GLOBALS['text_direction'] = 'rtl';" );
 			const browser = await type.launch();
 			const context = await browser.newContext( { baseURL } );
 			await context.addCookies( await page.context().cookies() );
