@@ -179,7 +179,7 @@ test.describe( 'States of blocks', () => {
 		await expect( page.getByText( 'Pick an article' ) ).toBeVisible();
 	} );
 
-	test( 'shows other content in the states of a form', async ( { admin, editor, muPlugin, page } ) => {
+	test( 'shows other content in the states of a form', async ( { admin, browser, editor, muPlugin, page } ) => {
 		await addPagePlugin(
 			page,
 			muPlugin,
@@ -222,13 +222,42 @@ test.describe( 'States of blocks', () => {
 			await expect( groups.nth( hidden ) ).toBeHidden();
 		}
 
-		// On the site, without JavaScript.
+		// The site: a message that appears is read out, and the first problem gets the focus.
 		const id = await editor.publishPost();
-		for ( const [ query, thanks, problem ] of [ [ '', false, false ], [ '&email=no', false, true ], [ '&email=a@example.com', true, false ] ] ) {
-			await page.goto( `/?p=${ id }${ query }` );
-			await expect( page.getByText( 'Write to us' ) ).toBeVisible();
-			await expect( page.getByRole( 'heading', { name: 'Thank you' } ) ).toBeVisible( { visible: thanks } );
-			await expect( page.getByText( 'Check the address' ) ).toBeVisible( { visible: problem } );
+		await page.goto( `/?p=${ id }` );
+		const thanks = page.locator( 'form' ).getByRole( 'heading', { name: 'Thank you' } );
+		const problem = page.locator( 'form' ).getByText( 'Check the address' );
+		const email = page.getByRole( 'textbox', { name: 'Email' } );
+		await expect( page.getByText( 'Write to us' ) ).toBeVisible();
+		await expect( thanks ).toBeHidden();
+		await expect( problem ).toBeHidden();
+		await email.fill( 'no' );
+		await page.keyboard.press( 'Tab' );
+		await page.keyboard.press( 'Enter' );
+		await expect( problem ).toBeVisible();
+		await expect( email ).toBeFocused();
+		await expect( email ).toHaveAccessibleDescription( /Check the address/ );
+		await expect( page.locator( '#a11y-speak-assertive' ) ).toContainText( 'Check the address' );
+		await email.fill( 'a@example.com' );
+		await page.keyboard.press( 'Enter' );
+		await expect( thanks ).toBeVisible();
+		await expect( problem ).toBeHidden();
+		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText( 'Thank you' );
+
+		// Without JavaScript, the next page has the state.
+		const context = await browser.newContext( { javaScriptEnabled: false, baseURL: page.url() } );
+		await context.addCookies( await page.context().cookies() );
+		const plain = await context.newPage();
+		await plain.goto( page.url() );
+		for ( const [ address, shown, hidden ] of [
+			[ 'no', 'Check the address', 'Thank you' ],
+			[ 'a@example.com', 'Thank you', 'Check the address' ],
+		] ) {
+			await plain.getByRole( 'textbox', { name: 'Email' } ).fill( address );
+			await plain.getByRole( 'button', { name: 'Send' } ).click();
+			await expect( plain.getByText( shown ) ).toBeVisible();
+			await expect( plain.getByText( hidden ) ).toBeHidden();
 		}
+		await context.close();
 	} );
 } );
