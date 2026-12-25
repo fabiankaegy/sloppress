@@ -24,3 +24,4 @@
 @use "../../../routes/admin-screen/maintenance/installation" as admin-screen-maintenance-installation;
 @use "../../../routes/admin-screen/maintenance/updates" as admin-screen-maintenance-updates;
 @use "../../../routes/admin-screen/widgets/style" as admin-screen-widgets;
+@use "../../../routes/admin-app/content-limits.css" as admin-app-content-limits;

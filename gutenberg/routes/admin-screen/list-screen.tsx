@@ -261,7 +261,7 @@ export function getFields( list: List ): Field< Row >[] {
 			render: ( { item } ) =>
 				item.detail ? (
 					<span className="admin-app__title">
-						<span className="admin-app__phone-title">
+						<span className="admin-app__phone-title" dir="auto">
 							{ item.title }
 						</span>
 						<span className="admin-app__title-detail">
@@ -269,7 +269,9 @@ export function getFields( list: List ): Field< Row >[] {
 						</span>
 					</span>
 				) : (
-					<>{ item.title }</>
+					<span className="admin-app__title-text" dir="auto">
+						{ item.title }
+					</span>
 				),
 		},
 		{

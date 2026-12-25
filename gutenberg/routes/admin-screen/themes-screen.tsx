@@ -23,7 +23,7 @@ import {
 import { Badge, Text } from '@wordpress/ui';
 import { ActionDialog } from './action-dialog';
 import { ConfirmDialog, QuestionForm } from './confirm-dialog';
-import { getByline, ThemeLine } from './directory/theme-card';
+import { getByline, Screenshot, ThemeLine } from './directory/theme-card';
 import { ThemeDrawer } from './directory/theme-details';
 import {
 	CANNOT_BE_UNDONE,
@@ -87,7 +87,9 @@ const fields: Field< ThemeData >[] = [
 		render: ( { item } ) =>
 			item.screenshot ? (
 				<img src={ item.screenshot } alt="" loading="lazy" />
-			) : null,
+			) : (
+				<Screenshot src="" />
+			),
 	},
 	{
 		id: 'name',

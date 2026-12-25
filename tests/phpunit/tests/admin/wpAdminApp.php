@@ -1234,6 +1234,33 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_quick_edit_fields
+	 */
+	public function test_quick_edit_has_an_author_who_can_not_write_anymore() {
+		$author_id = self::factory()->user->create(
+			array(
+				'role'         => 'subscriber',
+				'display_name' => 'Former author',
+			)
+		);
+		$post_id   = self::factory()->post->create( array( 'post_author' => $author_id ) );
+		$elements  = wp_admin_app_get_quick_edit_fields( 'post', array( $post_id ) )['author']['elements'];
+
+		$this->assertSame( 'Former author', array_column( $elements, 'label', 'value' )[ $author_id ] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_post_date
+	 */
+	public function test_dates_have_the_format_of_the_site() {
+		update_option( 'date_format', 'd.m.Y' );
+		update_option( 'time_format', 'H:i' );
+		$post = self::factory()->post->create_and_get( array( 'post_date' => '2020-03-09 14:05:00' ) );
+
+		$this->assertSame( '09.03.2020 14:05', wp_admin_app_get_post_date( $post )['time'] );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_quick_edit
 	 * @covers ::wp_admin_app_save_quick_edit
 	 * @covers ::wp_admin_app_get_or_create_terms
@@ -1376,6 +1403,53 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertSame( 1, wp_verify_nonce( $data['nonce'], 'admin-app' ) );
 		$this->assertSame( '', $body->querySelector( '#wp-admin-app-root' )->innerHTML, 'React draws the list.' );
 		$this->assertStringContainsString( 'admin_app=off', $body->querySelector( 'noscript' )->innerHTML );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_init
+	 * @covers ::wp_admin_app_balance_html
+	 *
+	 * @dataProvider data_broken_notices
+	 *
+	 * @param string $notice   What a plugin prints.
+	 * @param string $expected The text that shows.
+	 */
+	public function test_a_broken_notice_does_not_contain_the_rest_of_the_page( $notice, $expected ) {
+		$_GET['post_type'] = 'post';
+		$open              = wp_admin_app_post_list_init( 'post' );
+		add_action(
+			'admin_notices',
+			static function () use ( $notice ) {
+				echo $notice;
+			}
+		);
+		$html = get_echo(
+			static function () use ( $open ) {
+				do_action( 'admin_notices' );
+				echo $open();
+			}
+		);
+
+		$body = Dom\HTMLDocument::createFromString( "<!DOCTYPE html><body>$html", LIBXML_NOERROR )->body;
+		$this->assertSame( $expected, trim( $body->querySelector( '#wp-admin-app-printed > #wp-admin-app-notices' )->textContent ) );
+		$this->assertNotNull( $body->querySelector( '#wp-admin-app-root' ) );
+		$this->assertNull( $body->querySelector( '#wp-admin-app-notices #wp-admin-app-data' ) );
+		$this->assertIsArray( json_decode( $body->querySelector( '#wp-admin-app-data' )->textContent, true ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_broken_notices() {
+		return array(
+			'an end too many' => array( '<div class="notice">Größe</div></div></div>', 'Größe' ),
+			'no end'          => array( '<div class="notice"><p><b>Größe', 'Größe' ),
+			'an open comment' => array( '<div class="notice">Größe</div><!-- The end -', 'Größe' ),
+			'an open style'   => array( '<div class="notice">Größe</div><style>', 'Größe' ),
+			'an open script'  => array( '<div class="notice">Größe</div><script>', 'Größe' ),
+		);
 	}
 
 	/**

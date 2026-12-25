@@ -552,6 +552,12 @@ test.describe( 'Tools in the admin app', () => {
 			answer = newAnswer;
 			await erase.click();
 			await expect( app ).toContainText( text );
+			if ( text === 'You are logged out.' ) {
+				// The login is on top of the screen.
+				await page
+					.getByRole( 'button', { name: 'Close dialog' } )
+					.click();
+			}
 			// It is possible to try again.
 			await expect( erase ).toBeEnabled();
 		}

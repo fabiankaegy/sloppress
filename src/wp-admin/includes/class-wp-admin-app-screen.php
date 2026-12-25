@@ -236,7 +236,7 @@ class WP_Admin_App_Screen {
 			list( $this->notices, $forms ) = wp_admin_app_take_forms( $this->notices );
 		}
 		// `common.js` moves the notices of plugins after this element.
-		echo '<div class="admin-app__classic-start"><hr class="wp-header-end">', $this->notices, '</div>', $rest, $forms; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and the rest is escaped.
+		echo '<div class="admin-app__classic-start"><hr class="wp-header-end">', wp_admin_app_balance_html( $this->notices ), '</div>', $rest, $forms; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and the rest is escaped.
 		$this->dashboard?->print_late_widgets();
 	}
 

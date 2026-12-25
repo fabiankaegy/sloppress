@@ -233,16 +233,6 @@ class WP_Admin_App_Dashboard {
 	}
 
 	/**
-	 * Closes the elements that markup of a plugin leaves open, so that they do not contain the rest of the page.
-	 *
-	 * @param string $html The markup.
-	 * @return string The markup, or an empty string when there is nothing in it.
-	 */
-	private static function balance( $html ) {
-		return '' === trim( $html ) ? '' : trim( HTMLDocument::createFromString( "<!DOCTYPE html><meta charset=\"utf-8\"><body>$html", LIBXML_NOERROR )->body->innerHTML );
-	}
-
-	/**
 	 * Returns the markup that the app shows as it is, by the ID of the widget.
 	 *
 	 * The settings of a widget have its ID and `-control`. The welcome panel of a plugin has `welcome-panel`.
@@ -254,18 +244,18 @@ class WP_Admin_App_Dashboard {
 		$parts = array();
 		foreach ( $this->boxes as $id => $box ) {
 			if ( isset( $this->html[ $id ] ) ) {
-				$parts[ $id ] = self::balance( $this->html[ $id ] );
+				$parts[ $id ] = wp_admin_app_balance_html( $this->html[ $id ] );
 			} elseif ( ! $this->has_component( $id ) ) {
 				$parts[ $id ] = '<p class="admin-app__loading">' . esc_html__( 'Loading&hellip;' ) . '</p>';
 			} elseif ( 'dashboard_right_now' === $id ) {
-				$parts[ $id ] = self::balance( self::capture( 'do_action', 'rightnow_end' ) . self::capture( 'do_action', 'activity_box_end' ) );
+				$parts[ $id ] = wp_admin_app_balance_html( self::capture( 'do_action', 'rightnow_end' ) . self::capture( 'do_action', 'activity_box_end' ) );
 			} elseif ( 'network_dashboard_right_now' === $id ) {
-				$parts[ $id ] = self::balance( self::capture( 'do_action', 'wpmuadminresult' ) . self::capture( 'do_action', 'mu_rightnow_end' ) . self::capture( 'do_action', 'mu_activity_box_end' ) );
+				$parts[ $id ] = wp_admin_app_balance_html( self::capture( 'do_action', 'wpmuadminresult' ) . self::capture( 'do_action', 'mu_rightnow_end' ) . self::capture( 'do_action', 'mu_activity_box_end' ) );
 			}
 		}
 		foreach ( array_keys( (array) ( $GLOBALS['wp_dashboard_control_callbacks'] ?? array() ) ) as $id ) {
 			if ( isset( $this->boxes[ $id ] ) ) {
-				$parts[ "$id-control" ] = self::balance( self::capture( '_wp_dashboard_control_callback', '', array( 'id' => $id ) ) );
+				$parts[ "$id-control" ] = wp_admin_app_balance_html( self::capture( '_wp_dashboard_control_callback', '', array( 'id' => $id ) ) );
 			}
 		}
 		if ( $welcome_panel && ! $this->is_core_welcome_panel() ) {
@@ -367,7 +357,7 @@ class WP_Admin_App_Dashboard {
 					ob_flush();
 				}
 				flush();
-				echo '<div hidden>', self::balance( $this->capture_widget( $id ) ), '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- The classic screen prints it as it is.
+				echo '<div hidden>', wp_admin_app_balance_html( $this->capture_widget( $id ) ), '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- The classic screen prints it as it is.
 				wp_print_inline_script_tag(
 					sprintf(
 						'( ( late, id ) => { document.querySelector( `[data-part="${ CSS.escape( id ) }"]` )?.replaceChildren( ...late.childNodes ); late.remove(); } )( document.currentScript.previousElementSibling, %s );',
@@ -486,8 +476,8 @@ class WP_Admin_App_Dashboard {
 				'moderated' => (int) $comments->moderated,
 			) : null,
 			/** This filter is documented in wp-admin/includes/dashboard.php */
-			'extra'    => array_values( array_filter( array_map( array( __CLASS__, 'balance' ), array_map( 'strval', (array) apply_filters( 'dashboard_glance_items', array() ) ) ) ) ),
-			'version'  => self::balance( self::capture( 'update_right_now_message' ) ),
+			'extra'    => array_values( array_filter( array_map( 'wp_admin_app_balance_html', array_map( 'strval', (array) apply_filters( 'dashboard_glance_items', array() ) ) ) ) ),
+			'version'  => wp_admin_app_balance_html( self::capture( 'update_right_now_message' ) ),
 			'privacy'  => $privacy,
 		);
 	}
@@ -649,7 +639,7 @@ class WP_Admin_App_Dashboard {
 			'nonces'       => $nonces,
 			// A plugin can remove one of these.
 			'actions'      => array_values( array_intersect( self::COMMENT_ACTIONS, array_keys( $links ) ) ),
-			'extraActions' => array_values( array_map( array( __CLASS__, 'balance' ), array_diff_key( $links, array_flip( self::COMMENT_ACTIONS ) ) ) ),
+			'extraActions' => array_values( array_map( 'wp_admin_app_balance_html', array_diff_key( $links, array_flip( self::COMMENT_ACTIONS ) ) ) ),
 		);
 	}
 
@@ -702,7 +692,7 @@ class WP_Admin_App_Dashboard {
 		$news     = self::capture( 'wp_dashboard_primary' );
 		return array(
 			'events'  => $events && isset( $events['location'], $events['events'] ) ? $events : null,
-			'news'    => str_contains( $news, 'widget-loading' ) ? null : self::balance( $news ),
+			'news'    => str_contains( $news, 'widget-loading' ) ? null : wp_admin_app_balance_html( $news ),
 			'newsUrl' => _x( 'https://wordpress.org/news/', 'Events and News dashboard widget' ),
 		);
 	}

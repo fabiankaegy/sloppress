@@ -1,7 +1,7 @@
 import { useEvent } from '@wordpress/compose';
 import type { Action, Field } from '@wordpress/dataviews';
 import {
-	useEffect,
+	createElement,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -340,19 +340,16 @@ export function PostList( {
 		} ),
 		onQuickEdit: useEvent( ( posts: Item[] ) => {
 			quickEditRowRef.current = items.indexOf( posts[ 0 ] );
-			void loadBundle( 'quick-edit' );
-			change(
-				async () =>
-					setQuickEdit(
-						await getQuickEdit(
-							postType,
-							posts.map( ( { id } ) => id )
-						)
+			change( async () => {
+				const [ data ] = await Promise.all( [
+					getQuickEdit(
+						postType,
+						posts.map( ( { id } ) => id )
 					),
-				__(
-					'The form could not be opened. Reload the page and try again.'
-				)
-			);
+					loadBundle( 'quick-edit' ),
+				] );
+				setQuickEdit( data );
+			}, __( 'The form could not be opened. Reload the page and try again.' ) );
 		} ),
 		onAsk: useEvent( ( asked: Question, run: () => void ) =>
 			setQuestion( { ...asked, run } )
@@ -396,17 +393,6 @@ export function PostList( {
 		} ),
 		[ saveHomepage ]
 	);
-
-	const [ QuickEditComponent, setQuickEditComponent ] = useState<
-		ComponentType< any > | undefined
-	>( () => getRegisteredBundle( 'quick-edit' ) );
-	useEffect( () => {
-		if ( quickEdit && ! QuickEditComponent ) {
-			void loadBundle( 'quick-edit' ).then( ( comp ) =>
-				setQuickEditComponent( () => comp )
-			);
-		}
-	}, [ quickEdit, QuickEditComponent ] );
 
 	const trashCount = ( activeView === 'trash' && counts.trash ) || 0;
 
@@ -535,12 +521,11 @@ export function PostList( {
 				phoneFields={ getPhoneFields }
 			/>
 			<QuickEditContext.Provider value={ quickEditContext }>
-				{ quickEdit && QuickEditComponent && (
-					<QuickEditComponent
-						{ ...quickEdit }
-						context={ quickEditContext }
-					/>
-				) }
+				{ quickEdit &&
+					createElement( getRegisteredBundle( 'quick-edit' )!, {
+						...quickEdit,
+						context: quickEditContext,
+					} ) }
 			</QuickEditContext.Provider>
 			{ homepageSettings && (
 				<homepageSettings.Form

@@ -1,8 +1,10 @@
 import {
 	createElement,
 	useEffect,
+	useState,
 	useSyncExternalStore,
 } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 import {
 	getPageBundle,
 	getRegisteredBundle,
@@ -24,13 +26,35 @@ function LazyBundle( {
 	const ScreenComponent = useSyncExternalStore( subscribeBundles, () =>
 		getRegisteredBundle( bundle )
 	);
+	const [ error, setError ] = useState< Error >();
 	useEffect( () => {
 		if ( ! ScreenComponent ) {
-			void loadBundle( bundle );
+			loadBundle( bundle ).catch( setError );
 		}
 	}, [ bundle, ScreenComponent ] );
 	if ( ! ScreenComponent ) {
-		return null;
+		if ( error && props.screen.classicUrl ) {
+			// `ClassicFallback` opens the classic screen.
+			throw error;
+		}
+		return error ? (
+			<ErrorScreen
+				screen={ props.screen }
+				error={ {
+					title: props.screen.title,
+					html: __(
+						'This screen could not be loaded. Check your connection. The script of a plugin can also be the reason.'
+					),
+					actions: [
+						{
+							label: __( 'Reload' ),
+							url: window.location.href,
+						},
+					],
+					homeUrl: 'index.php',
+				} }
+			/>
+		) : null;
 	}
 	return createElement( ScreenComponent, props );
 }

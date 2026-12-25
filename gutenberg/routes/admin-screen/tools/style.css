@@ -137,6 +137,7 @@
 .admin-app__importer-title {
 	flex: 1;
 	min-width: 0;
+	overflow-wrap: anywhere;
 
 	p {
 		margin-block-start: 2px;
@@ -260,7 +261,26 @@
 .admin-app__disclosure-title {
 	flex: 1;
 	min-width: 0;
+	overflow-wrap: anywhere;
 	font: var(--wp-admin-text-label);
+}
+
+/* On a phone, what is next to the title moves below it. */
+@container admin-app-surface (width < 600px) {
+	.admin-app__disclosure > summary:has(.admin-app__health-dot) {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-md);
+
+		> span:not(.admin-app__health-dot, .admin-app__disclosure-title) {
+			grid-area: 2 / 2;
+			justify-self: start;
+		}
+
+		> svg {
+			grid-area: 1 / 3;
+		}
+	}
 }
 
 .admin-app__disclosure-content {

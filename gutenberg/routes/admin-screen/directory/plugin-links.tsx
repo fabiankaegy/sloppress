@@ -1,6 +1,7 @@
 import {
 	getRegisteredBundle,
 	loadBundle,
+	showMessage,
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
 import { useEffect, useState, type ComponentType } from '@wordpress/element';
@@ -115,9 +116,16 @@ export function PluginLinks( { admin }: { admin: AdminScreenState } ) {
 	>( () => getRegisteredBundle( 'plugin-details' ) );
 	useEffect( () => {
 		if ( plugin && ! DetailsComponent ) {
-			void loadBundle( 'plugin-details' ).then( ( comp ) =>
-				setDetailsComponent( () => comp )
-			);
+			loadBundle( 'plugin-details' )
+				.then( ( comp ) => setDetailsComponent( () => comp ) )
+				.catch( () => {
+					setPlugin( undefined );
+					showMessage(
+						__(
+							'The details could not be loaded. Check your connection and try again.'
+						)
+					);
+				} );
 		}
 	}, [ plugin, DetailsComponent ] );
 

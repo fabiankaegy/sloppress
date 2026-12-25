@@ -12,10 +12,13 @@ import type { Screen } from '../types';
 import { useForms } from '../use-forms';
 
 const canShowAgain = vi.fn();
+const fetchAdmin = vi.fn();
 
 // The router comes from the server.
 vi.mock( '@wordpress/routes-admin-app', () => ( {
+	askToLogIn: () => new Error( 'Logged out' ),
 	canShowAgain: () => canShowAgain(),
+	fetchAdmin: ( url: string ) => fetchAdmin( url ),
 	isAppUrl: ( { pathname }: URL ) => pathname.startsWith( '/wp-admin/' ),
 	isSameWindow: ( target: string | null ) => ! target,
 	isActionLink: ( link: HTMLAnchorElement ) =>
@@ -25,6 +28,7 @@ vi.mock( '@wordpress/routes-admin-app', () => ( {
 const HTML = `
 	<form action="options.php" method="post">
 		<input type="hidden" name="action" value="update">
+		<input type="hidden" name="_wpnonce" value="0123456789">
 		<input type="radio" name="front" value="posts" checked>
 		<input type="radio" name="front" value="page">
 		<select name="home" data-visible-when='["front","page"]'><option value="1"></option></select>
@@ -84,12 +88,47 @@ describe( 'useForms', () => {
 		expect( method ).toBe( 'POST' );
 		expect( Object.fromEntries( body ) ).toEqual( {
 			action: 'update',
+			_wpnonce: '0123456789',
 			front: 'posts',
 			home: '1',
 			title: 'New',
 			submit: 'Save',
 		} );
 	} );
+
+	it.each( [
+		[ 'a new nonce', 'abcdef0123', 403, 2 ],
+		[ 'the same nonce', '0123456789', 403, 1 ],
+		[ 'another problem', 'abcdef0123', 500, 1 ],
+	] )(
+		'sends a form again only when the nonce was old: %s',
+		async ( _, nonce, status, calls ) => {
+			fetchAdmin.mockResolvedValue(
+				new Response(
+					`<form><input type="hidden" name="_wpnonce" value="ffffffffff"></form>` +
+						HTML.replace( '0123456789', nonce )
+				)
+			);
+			vi.mocked( admin.submit ).mockImplementationOnce( ( run ) =>
+				run( send ).then(
+					() => true,
+					() => false
+				)
+			);
+			send.mockRejectedValueOnce( { status } );
+			const { find } = renderForm();
+			find< HTMLInputElement >( '[name="title"]' ).value = 'New';
+			await act( async () => find( 'button' ).click() );
+			await waitFor( () =>
+				expect( send ).toHaveBeenCalledTimes( calls )
+			);
+			const { body } = ( send.mock.lastCall as any )[ 1 ];
+			expect( body.get( 'title' ) ).toBe( 'New' );
+			expect( body.get( '_wpnonce' ) ).toBe(
+				status === 403 ? nonce : '0123456789'
+			);
+		}
+	);
 
 	it( 'shows what the server saved', async () => {
 		const { find, showAnswer } = renderForm();
@@ -122,8 +161,27 @@ describe( 'useForms', () => {
 		);
 	} );
 
-	it( 'lets the browser send a form when a script can not run twice', async () => {
+	it.each( [
+		[
+			'lets the browser send a form when a script can not run twice',
+			true,
+		],
+		[ 'keeps such a form when nobody is logged in anymore', false ],
+	] )( '%s', async ( _title, isLoggedIn ) => {
 		canShowAgain.mockReturnValue( false );
+		vi.stubGlobal(
+			'XMLHttpRequest',
+			class {
+				open = vi.fn();
+				setRequestHeader = vi.fn();
+				send = vi.fn();
+				responseText = isLoggedIn
+					? '{"success":false}'
+					: '{"wp-auth-check":false,"server_time":1}';
+			}
+		);
+		const submit = vi.mocked( admin.submit );
+		submit.mockResolvedValueOnce( false );
 		const { find } = renderForm();
 		let isStopped;
 		window.addEventListener(
@@ -135,7 +193,9 @@ describe( 'useForms', () => {
 			{ once: true }
 		);
 		await act( async () => find( 'button' ).click() );
-		expect( isStopped ).toBe( false );
+		vi.unstubAllGlobals();
+		submit.mockReset().mockImplementation( ( run: any ) => run( send ) );
+		expect( isStopped ).toBe( ! isLoggedIn );
 		expect( send ).not.toHaveBeenCalled();
 	} );
 

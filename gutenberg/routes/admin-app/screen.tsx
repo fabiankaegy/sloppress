@@ -90,6 +90,12 @@ interface HeaderButton extends Omit< HeaderAction, 'onClick' > {
 /** The class of the buttons that are in the menu on a phone. */
 const NOT_ON_PHONE = 'admin-app__not-on-phone';
 
+/**
+ * On a phone, a button with a longer label only shows its icon. The number of characters decides, so that nothing
+ * moves after the first paint.
+ */
+const MAX_LABEL = 12;
+
 /** Whether the header has no room for these buttons. The styles decide that. */
 function isInMenu() {
 	const button = document.querySelector(
@@ -288,8 +294,13 @@ function HeaderControl( {
 	button: HeaderButton;
 	isInMenu: boolean;
 } ) {
+	const shownIcon = icon ?? ( hasPlus ? plus : undefined );
 	const className =
-		[ opensPanel && 'admin-app__only-narrow', isAlsoInMenu && NOT_ON_PHONE ]
+		[
+			opensPanel && 'admin-app__only-narrow',
+			isAlsoInMenu && NOT_ON_PHONE,
+			shownIcon && label.length > MAX_LABEL && 'admin-app__long-action',
+		]
 			.filter( Boolean )
 			.join( ' ' ) || undefined;
 	if ( isPressed !== undefined && icon ) {
@@ -304,7 +315,6 @@ function HeaderControl( {
 			/>
 		);
 	}
-	const shownIcon = icon ?? ( hasPlus ? plus : undefined );
 	const props = {
 		className,
 		variant:
@@ -316,7 +326,7 @@ function HeaderControl( {
 		children: (
 			<>
 				{ shownIcon && <Button.Icon icon={ shownIcon } /> }
-				{ label }
+				<span className="admin-app__action-label">{ label }</span>
 			</>
 		),
 	} as const;

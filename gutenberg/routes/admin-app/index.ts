@@ -30,6 +30,7 @@ export {
 	subscribeBundles,
 	type BundleScriptEntry,
 } from './bundles';
+export { watchContent } from './content-limits';
 // Only for some screens, so they are not in the small file that all of them wait for: `AdminList` in
 // `@wordpress/routes-admin-app/list`, and `Empty` in `@wordpress/routes-admin-app/empty`.
 export { AdminPanel, type PanelWidth } from './panel';

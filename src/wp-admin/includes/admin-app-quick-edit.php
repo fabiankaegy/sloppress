@@ -108,6 +108,14 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 	}
 	if ( isset( $fields['author'] ) && current_user_can( $type->cap->edit_others_posts ) ) {
 		$fields['author']['elements'] = wp_admin_app_get_authors( $post_type );
+		// Someone who can not write such posts anymore is still the author.
+		$author = $post ? get_userdata( $post->post_author ) : false;
+		if ( $author && ! in_array( $author->ID, array_column( $fields['author']['elements'], 'value' ), true ) ) {
+			$fields['author']['elements'][] = array(
+				'value' => $author->ID,
+				'label' => $author->display_name,
+			);
+		}
 	} else {
 		unset( $fields['author'] );
 	}

@@ -436,8 +436,9 @@
 
 	.admin-app__glance-extra {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
 		gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-lg);
+		overflow-wrap: anywhere;
 		margin-top: var(--wpds-dimension-gap-md);
 	}
 

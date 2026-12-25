@@ -1,10 +1,14 @@
 import { useEffect, useRef, type RefObject } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
+	askToLogIn,
 	canShowAgain,
+	checkAnswer,
+	fetchAdmin,
 	isActionLink,
 	isAppUrl,
 	isSameWindow,
+	RequestError,
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
 import type { Screen } from './types';
@@ -42,20 +46,83 @@ function updateRows( container: HTMLElement ) {
  * @param data The form.
  */
 async function addTerm( data: FormData ) {
-	const response = await window.fetch( 'admin-ajax.php', {
+	const response = await fetchAdmin( 'admin-ajax.php', {
 		method: 'POST',
 		body: data,
 	} );
-	const answer = new DOMParser().parseFromString(
-		await response.text(),
-		'text/xml'
-	);
+	const text = ( await response.text() ).trim();
+	if ( ! text.includes( '<wp_ajax' ) ) {
+		checkAnswer( response.status, text );
+	}
+	const answer = new DOMParser().parseFromString( text, 'text/xml' );
 	if ( ! answer.querySelector( 'term' ) ) {
-		throw new Error(
+		throw new RequestError(
 			answer.querySelector( 'wp_error' )?.textContent ||
 				__( 'Something went wrong. Reload the page and try again.' )
 		);
 	}
+}
+
+/**
+ * Gets the current nonces of a form, when the page has been open for a long time or someone has logged in again.
+ *
+ * @param form The form.
+ * @param data What the form sends. It gets them too.
+ * @return Whether one is different.
+ */
+async function updateNonces( form: HTMLFormElement, data: FormData ) {
+	const inputs = Array.from(
+		form.querySelectorAll< HTMLInputElement >( 'input[type="hidden"]' )
+	).filter( ( { value } ) => /^[\da-f]{10}$/.test( value ) );
+	const response = await fetchAdmin( window.location.href );
+	const source = new DOMParser().parseFromString(
+		await response.text(),
+		'text/html'
+	);
+	const getValue = ( element: Element, name: string ) =>
+		element.querySelector< HTMLInputElement >(
+			`input[type="hidden"][name="${ CSS.escape( name ) }"]`
+		)?.value;
+	// A screen can have several forms, whose nonces have the same name.
+	const current = Array.from( source.querySelectorAll( 'form' ) ).find(
+		( other ) =>
+			[ 'action', 'option_page' ].every(
+				( name ) => getValue( other, name ) === getValue( form, name )
+			) && inputs.every( ( { name } ) => getValue( other, name ) )
+	);
+	let isDifferent = false;
+	for ( const input of inputs ) {
+		const value = current && getValue( current, input.name );
+		if ( value && value !== input.value ) {
+			input.value = value;
+			data.set( input.name, value );
+			isDifferent = true;
+		}
+	}
+	return isDifferent;
+}
+
+/**
+ * Asks WordPress whether someone has to log in, before the browser leaves with a form. The page waits for
+ * the answer: sending the form afterwards would run the scripts of plugins twice.
+ */
+function isLoggedOut() {
+	const request = new XMLHttpRequest();
+	request.open(
+		'POST',
+		( window as { ajaxurl?: string } ).ajaxurl ?? 'admin-ajax.php',
+		false
+	);
+	request.setRequestHeader(
+		'Content-Type',
+		'application/x-www-form-urlencoded'
+	);
+	try {
+		request.send( 'action=heartbeat' );
+	} catch {
+		return false;
+	}
+	return request.responseText.includes( '"wp-auth-check":false' );
 }
 
 /**
@@ -126,6 +193,7 @@ export function useForms(
 	// The version of the screen that has changes.
 	const changedRef = useRef< Screen >( undefined );
 	const isSendingRef = useRef( false );
+	const needsNoncesRef = useRef( false );
 	useEffect( () => {
 		const container = ref.current;
 		if ( ! container ) {
@@ -160,6 +228,28 @@ export function useForms(
 			}
 			const request = getRequest( form, event.submitter );
 			if ( needsPageLoad( form, request ) ) {
+				if (
+					request.isPost &&
+					request.url.origin === window.location.origin
+				) {
+					if ( isLoggedOut() ) {
+						event.preventDefault();
+						needsNoncesRef.current = true;
+						void submit( () => Promise.reject( askToLogIn() ) );
+						return;
+					}
+					if ( needsNoncesRef.current ) {
+						// The old ones do not work after a new login.
+						event.preventDefault();
+						needsNoncesRef.current = false;
+						void updateNonces( form, request.data )
+							.catch( () => {} )
+							.then( () =>
+								form.requestSubmit( event.submitter )
+							);
+						return;
+					}
+				}
 				changedRef.current = undefined;
 				return;
 			}
@@ -187,14 +277,28 @@ export function useForms(
 			isSendingRef.current = true;
 			void submit( async ( send ) => {
 				container.dataset.isSent = 'true';
-				if ( form.getAttribute( 'id' ) === 'addtag' ) {
-					await addTerm( data );
-					const current = new URL( window.location.href );
-					// The notice that the term was added.
-					current.searchParams.set( 'message', '1' );
-					await send( current.href );
-				} else {
-					await send( url.href, { method: 'POST', body: data } );
+				const sendForm = async () => {
+					if ( form.getAttribute( 'id' ) === 'addtag' ) {
+						await addTerm( data );
+						const current = new URL( window.location.href );
+						// The notice that the term was added.
+						current.searchParams.set( 'message', '1' );
+						await send( current.href );
+					} else {
+						await send( url.href, { method: 'POST', body: data } );
+					}
+				};
+				try {
+					await sendForm();
+				} catch ( error ) {
+					// WordPress has refused it, so nothing is saved yet.
+					if (
+						( error as RequestError ).status !== 403 ||
+						! ( await updateNonces( form, data ) )
+					) {
+						throw error;
+					}
+					await sendForm();
 				}
 				changedRef.current = undefined;
 				onSentRef.current?.( form );

@@ -18,7 +18,7 @@ import {
 	refreshScreen,
 	useAdminNavigation,
 } from './navigation';
-import { RequestError, trackChange } from './requests';
+import { askToLogIn, RequestError, trackChange } from './requests';
 import type { ScreenData } from './screen';
 
 /**
@@ -28,7 +28,11 @@ import type { ScreenData } from './screen';
  * @param message What did not work.
  */
 function getErrorMessage( error: unknown, message?: string ) {
-	const reason = error instanceof RequestError ? error.message : undefined;
+	const { code } = error as { code?: string };
+	const known =
+		// The REST API says this when nobody is logged in anymore.
+		code === 'rest_cookie_invalid_nonce' ? askToLogIn() : error;
+	const reason = known instanceof RequestError ? known.message : undefined;
 	return (
 		[ message, reason ].filter( Boolean ).join( ' ' ) ||
 		__( 'Something went wrong. Reload the page and try again.' )

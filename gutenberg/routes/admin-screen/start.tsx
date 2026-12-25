@@ -5,6 +5,7 @@ import {
 	showData,
 	takePrinted,
 	useLocation,
+	watchContent,
 	type AppData,
 } from '@wordpress/routes-admin-app';
 import type { ReactNode } from 'react';
@@ -62,6 +63,7 @@ export function start() {
 	}
 	const { pathname, search, hash } = window.location;
 	takePrinted();
+	watchContent( document.getElementById( 'wpwrap' )! );
 	showData( pathname + search + hash, data );
 	flushSync( () => createRoot( element ).render( <Root /> ) );
 	scheduleIdleBundles();
