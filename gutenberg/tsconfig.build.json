@@ -128,6 +128,7 @@
 		{ "path": "packages/admin-app-quick-edit/tsconfig.json" },
 		{ "path": "packages/admin-app-styles/tsconfig.json" },
 		{ "path": "packages/admin-app-templates/tsconfig.json" },
+		{ "path": "packages/admin-app-two-factor/tsconfig.json" },
 		{ "path": "packages/admin-app-ui/tsconfig.json" }
 	],
 	"files": []

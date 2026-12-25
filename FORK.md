@@ -1284,7 +1284,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **When syncing:** `wp_salt( 'secure_auth' )` is the key for the encryption, and the text of it in `get_encryption_key()` must not change.
 
-**Files:** `class-wp-two-factor.php`, `two-factor-confirmation.php`, `class-wp-qr-code.php` and `class-wp-cli-two-factor-command.php` in `src/wp-includes/`, `src/wp-admin/includes/admin-app-two-factor.php`, and `gutenberg/routes/admin-screen/two-factor/`. Small changes are in `src/wp-admin/user-edit.php`, `src/wp-admin/includes/admin-app-forms.php`, `application-passwords.js` and `auth-app.js` in `src/js/_enqueues/admin/`, `authorization.ts` in `gutenberg/routes/admin-screen/core-pages/`, and the REST controller for application passwords.
+**Files:** `class-wp-two-factor.php`, `two-factor-confirmation.php`, `class-wp-qr-code.php` and `class-wp-cli-two-factor-command.php` in `src/wp-includes/`, `src/wp-admin/includes/admin-app-two-factor.php`, and `gutenberg/routes/admin-screen/two-factor/`, with a script of its own (`gutenberg/packages/admin-app-two-factor/`). Small changes are in `src/wp-admin/user-edit.php`, `src/wp-admin/includes/admin-app-forms.php`, `application-passwords.js` and `auth-app.js` in `src/js/_enqueues/admin/`, `authorization.ts` in `gutenberg/routes/admin-screen/core-pages/`, and the REST controller for application passwords.
 
 **Tests:** `tests/phpunit/tests/login/twoFactor.php` and `tests/e2e/specs/two-factor.test.js`.
 
