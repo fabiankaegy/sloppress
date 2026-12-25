@@ -98,7 +98,7 @@ test.describe( 'The background and the header of a theme in the admin app', () =
 			.locator( '#upload' )
 			.setInputFiles( 'tests/e2e/assets/test-image.jpg' );
 		await getApp( page ).getByRole( 'button', { name: 'Upload' } ).click();
-		await expect( title( page ) ).toHaveText( 'Crop Header Image' );
+		await expect( title( page ) ).toHaveText( 'Crop header image' );
 		// The image fits, and what the form sends is about its real size.
 		const image = page.locator( '#crop_image > img' );
 		const selection = page.locator( '.imgareaselect-selection' );
