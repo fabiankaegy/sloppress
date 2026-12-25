@@ -185,12 +185,12 @@ final class WP_Abilities_Content_Blocks {
 								'search' => array(
 									'type'        => 'string',
 									'pattern'     => '\\S',
-									'description' => __( 'All of these words have to be in the same block or title, in any order, also as parts of longer words.' ),
+									'description' => __( 'All of these words have to be in the same block or title, in any order.' ),
 								),
 								'only'   => array(
 									'type'        => 'string',
-									'enum'        => array( 'problems', 'no_alt_text', 'no_featured_image' ),
-									'description' => __( 'Blocks that the editor can not open or that do not fit the site, images without an alternative text, or items without a featured image.' ),
+									'enum'        => array( 'problems', 'unfinished', 'no_alt_text', 'no_featured_image' ),
+									'description' => __( '`problems` are blocks that the editor can not open or that do not fit the site, `unfinished` are buttons without a link, links to nothing, and a second main heading.' ),
 								),
 								'type'   => array(
 									'type' => 'string',
@@ -724,8 +724,8 @@ final class WP_Abilities_Content_Blocks {
 		$types      = self::get_searchable_types( $input );
 		if ( 'no_featured_image' === $only ) {
 			$types = array_filter( $types, static fn( string $type ): bool => post_type_supports( $type, 'thumbnail' ) );
-		} elseif ( 'no_alt_text' === $only ) {
-			// Patterns have empty images on purpose, so that people fill them.
+		} elseif ( in_array( $only, array( 'no_alt_text', 'unfinished' ), true ) ) {
+			// Patterns have empty images and buttons on purpose, so that people fill them.
 			$types = array_diff( $types, array( 'wp_block' ) );
 		}
 		$per_page   = (int) ( $pagination['per_page'] ?? self::DEFAULT_PER_PAGE );
@@ -765,7 +765,7 @@ final class WP_Abilities_Content_Blocks {
 			if ( ! $found && '' !== $search && null === WP_Block_Markup_Editor::find_words( $post->post_title, $search ) ) {
 				return null;
 			}
-			if ( ! in_array( $only, array( 'problems', 'no_alt_text' ), true ) ) {
+			if ( ! in_array( $only, array( 'problems', 'unfinished', 'no_alt_text' ), true ) ) {
 				return $found;
 			}
 			$found = ( new WP_Block_Markup_Editor( $post->post_content, $post->post_type ) )->check_blocks( $only );
