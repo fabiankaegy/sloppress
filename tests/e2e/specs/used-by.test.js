@@ -15,10 +15,11 @@ test.describe( 'Used by', () => {
 
 	test.beforeEach( async ( { muPlugin } ) => {
 		id = randomUUID().slice( 0, 8 );
-		// Sites count their content in the background. The tests don't wait for it.
+		// Sites count their content in the background. The tests don't wait for it. The file stays after the
+		// tests, also while someone installs WordPress again and there are no tables.
 		await muPlugin.write(
 			'count-uses.php',
-			"<?php add_action( 'init', function () { while ( ! WP_Uses_Index::count_next() ) { continue; } } );"
+			"<?php add_action( 'init', function () { do { $is_done = WP_Uses_Index::count_next(); } while ( ! $is_done && ! $GLOBALS['wpdb']->last_error ); } );"
 		);
 	} );
 

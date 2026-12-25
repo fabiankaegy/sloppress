@@ -230,6 +230,8 @@ function wp_admin_app_enqueue() {
 	wp_enqueue_style( 'wp-admin-app' );
 	remove_action( 'admin_head', 'wp_prefetch_admin_assets' );
 	add_action( 'admin_footer', 'wp_admin_app_print_prefetch_script' );
+	// Before the toolbar, because someone can use the palette while the rest of the page is still on its way.
+	add_action( 'admin_head', 'wp_print_command_palette_loader' );
 	// Scripts of the admin expect that everything they listen to is gone on the next screen.
 	wp_add_inline_script( 'jquery-core', (string) file_get_contents( ABSPATH . 'wp-admin/js/admin-app-listeners' . wp_scripts_get_suffix() . '.js' ) );
 }

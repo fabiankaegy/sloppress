@@ -14,12 +14,15 @@
 /**
  * Prints the script that runs the ones of the command palette after the page.
  *
+ * It is in the head, so that a click or the shortcut works as soon as the toolbar shows. An error can replace a page
+ * that is past its head, and has it below the toolbar.
+ *
  * It has no text of its own and shows nothing. The palette asks `isWanted` when it is there, and opens.
  *
  * @since 7.3.0
  */
 function wp_print_command_palette_loader() {
-	if ( ! wp_script_is( 'wp-core-commands', 'enqueued' ) ) {
+	if ( ! wp_script_is( 'wp-core-commands', 'enqueued' ) || has_action( 'admin_print_footer_scripts', 'wp_print_command_palette_scripts' ) ) {
 		return;
 	}
 	add_action( 'admin_print_footer_scripts', 'wp_print_command_palette_scripts', 9 );

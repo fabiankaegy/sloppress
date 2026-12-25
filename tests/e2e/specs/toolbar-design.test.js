@@ -45,7 +45,10 @@ test.describe( 'Toolbar', () => {
 			const { y, height } = await item.locator( part ).boundingBox();
 			expect( y + height / 2 ).toBe( TOOLBAR_HEIGHT / 2 );
 		}
-		await expect( item.locator( '.e2e-icon' ) ).toHaveCSS( 'width', '24px' );
+		await expect( item.locator( '.e2e-icon' ) ).toHaveCSS(
+			'width',
+			'24px'
+		);
 		await expect( item.locator( '.update-plugins' ) ).toBeHidden();
 
 		// Its background does not cover the border around it.
@@ -88,6 +91,33 @@ test.describe( 'Toolbar', () => {
 			await expect( palette ).toBeVisible();
 			await page.unrouteAll( { behavior: 'ignoreErrors' } );
 		}
+	} );
+
+	test( 'opens the command palette when only the toolbar is there', async ( {
+		page,
+		muPlugin,
+	} ) => {
+		// The rest of the page takes longer than the first click.
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_slow_page',
+			`add_action( 'in_admin_header', function () {
+				echo str_repeat( ' ', 9000 );
+				if ( ob_get_level() ) {
+					ob_flush();
+				}
+				flush();
+				usleep( 700000 );
+			}, 99 );`
+		);
+		await page.goto( '/wp-admin/edit.php', { waitUntil: 'commit' } );
+		await page
+			.getByRole( 'menuitem', { name: 'Open command palette' } )
+			.click( { noWaitAfter: true } );
+		await expect(
+			page.getByRole( 'dialog', { name: 'Command palette' } )
+		).toBeVisible();
 	} );
 
 	test( 'loads the command palette after the page, with the scripts of plugins that add commands', async ( {
