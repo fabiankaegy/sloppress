@@ -53,6 +53,12 @@ const SELECTORS: Record< string, string > = {
 	'core/cover': '> img.wp-block-cover__image-background',
 };
 
+// In the grid of the panel, a text gets the whole row.
+const HELP_STYLE = {
+	gridColumn: '1 / -1',
+	color: 'var(--wpds-color-foreground-content-neutral-weak)',
+};
+
 const getPosition = ( { x, y }: { x: number; y: number } ) =>
 	`${ Math.round( x * 100 ) }% ${ Math.round( y * 100 ) }%`;
 
@@ -218,10 +224,7 @@ function StateImageControls( props: Props ) {
 					/>
 				</ToolsPanelItem>
 				{ isSpace ? (
-					<Text
-						variant="body-sm"
-						className="editor-image-in-states__help"
-					>
+					<Text variant="body-sm" style={ HELP_STYLE }>
 						{ __(
 							'For a space, the picture can have another crop, but not be another one. Browsers would load both.'
 						) }
@@ -257,10 +260,10 @@ function StateImageControls( props: Props ) {
 										</WCButton>
 										<Text
 											variant="body-sm"
-											className="editor-image-in-states__help"
+											style={ HELP_STYLE }
 										>
 											{ __(
-												'It needs the same alternative text, because it has the same meaning.'
+												'Both pictures share one alternative text, so they should show the same thing.'
 											) }
 										</Text>
 									</Stack>
