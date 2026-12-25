@@ -510,6 +510,13 @@ class Tests_Login_LoginMethods extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'someone else', $html );
 	}
 
+	public function test_the_command_palette_only_has_the_setting_when_it_is_there() {
+		require_once ABSPATH . 'wp-admin/includes/admin.php';
+		$this->assertEmpty( wp_get_setting_words()['login_only_with']['is_available'] );
+		$this->allow_only_acme();
+		$this->assertNotEmpty( wp_get_setting_words()['login_only_with']['is_available'] );
+	}
+
 	public function test_the_session_knows_the_way() {
 		$this->allow_only_acme();
 		update_option( 'login_only_with', '' );
