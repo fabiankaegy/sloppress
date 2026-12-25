@@ -7,7 +7,7 @@
  */
 
 /**
- * Tells where a template, template part, pattern, menu, or file of the media library is used.
+ * Tells where a template, template part, pattern, menu, file of the media library, or site fact is used.
  *
  * Call this before you change or delete one of them. It looks at the content of all posts, at the files of the
  * active theme, at block widgets, and at the settings of the site.
@@ -21,9 +21,9 @@
  * @since 7.3.0
  *
  * @param string     $type The post type: `wp_template`, `wp_template_part`, `wp_block`, `wp_navigation`, or
- *                         `attachment`. Or `nav_menu` for a classic menu.
+ *                         `attachment`. Or `nav_menu` for a classic menu, and `site_fact`.
  * @param int|string $id   The ID. For templates and template parts, it is `theme//slug`. For a pattern from a
- *                         file, it is the slug.
+ *                         file, it is the slug, and for a site fact, the key.
  * @param array      $args {
  *     Optional. An array of arguments.
  *
@@ -61,7 +61,7 @@ function wp_get_uses( string $type, $id, array $args = array() ) {
 	);
 	$keys = _wp_get_use_keys( $type, $id );
 	if ( ! $keys ) {
-		return new WP_Error( 'uses_not_found', __( 'There is no such template, template part, pattern, menu, or file.' ), array( 'status' => 404 ) );
+		return new WP_Error( 'uses_not_found', __( 'There is no such template, template part, pattern, menu, file, or site fact.' ), array( 'status' => 404 ) );
 	}
 
 	$counted = _wp_count_uses( $type, $id, $keys );
@@ -173,6 +173,9 @@ function _wp_get_use_keys( string $type, $id ): array {
 
 		case 'nav_menu':
 			return wp_get_nav_menu_object( (int) $id ) ? array( 'classic-menu:' . (int) $id ) : array();
+
+		case 'site_fact':
+			return isset( wp_get_site_facts()[ $id ] ) ? array( "fact:$id" ) : array();
 
 		case 'attachment':
 			if ( 'attachment' !== get_post_type( (int) $id ) ) {
@@ -614,6 +617,10 @@ function _wp_find_in_theme_php( string $type, $id, array $keys ): array {
 	if ( 'attachment' === $type ) {
 		$names = array( preg_quote( wp_basename( (string) get_post_meta( (int) $id, '_wp_attached_file', true ) ), '~' ) );
 	}
+	if ( 'site_fact' === $type ) {
+		// Its key is an ordinary word.
+		$names = array( '\bcore/site-facts\b[^>}]*' . $names[0] );
+	}
 	if ( is_numeric( $id ) ) {
 		// In a call or in block markup, but not as any other number.
 		$names[] = '\(\s*["\']?' . (int) $id . '["\']?\s*[,)]';
@@ -702,7 +709,7 @@ function _wp_current_user_can_get_uses( string $type, $id ): bool {
 		return current_user_can( 'edit_posts' ) && ( ! is_numeric( $id ) || ! get_post( (int) $id ) || current_user_can( 'read_post', (int) $id ) );
 	}
 
-	return current_user_can( 'edit_theme_options' );
+	return current_user_can( 'site_fact' === $type ? 'manage_options' : 'edit_theme_options' );
 }
 
 /**
@@ -1008,7 +1015,9 @@ function _wp_get_requested_use(): ?array {
 	$keys = _wp_current_user_can_get_uses( $type, $id ) ? _wp_get_use_keys( $type, $id ) : array();
 	$name = '';
 	if ( $keys ) {
-		if ( 'nav_menu' === $type ) {
+		if ( 'site_fact' === $type ) {
+			$name = wp_get_site_facts()[ $id ]['label'];
+		} elseif ( 'nav_menu' === $type ) {
 			$name = wp_get_nav_menu_object( (int) $id )->name;
 		} elseif ( is_numeric( $id ) ) {
 			$name = _wp_get_post_as_use( (int) $id )['title'];

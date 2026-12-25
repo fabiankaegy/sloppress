@@ -267,7 +267,8 @@ A live value inside a sentence: "Written by Ana on March 3". Upstream now calls 
 - **A value can keep changing in the browser.** A source returns HTML with directives of the Interactivity API, and enqueues its module while it renders. There is no other API for this. Relative dates work this way: the browser only replaces the text of the server when the date moved on, because its words can differ from the translations of WordPress.
 - **It renders once, with the block that holds it.** No marker may be left after that, because an ancestor could resolve it with another post.
 - **The sentence is the preview.** The editor shows the current value where the bit is, with changes that are not saved. Without a post, as in a template, it shows the name of the field. The value itself is not written into the content, because it would make every visit an edit.
-- **No JavaScript is needed for a new source.** Core's sources read their values from the editor's data. For all others, the editor asks the server.
+- **No JavaScript is needed for a new source.** Core's sources read their values from the editor's data. For all others, the editor asks the server, unless the field has its `value`.
+- **A field can be `removed`.** The bits that use it still work, but nobody can pick it anymore.
 - **Everything saved is untrusted.** Settings that a field does not declare are dropped, values are checked against their type, and core sanitizes what a source returns.
 
 Files: `src/wp-includes/bits.php`, `src/wp-includes/class-wp-bits-processor.php`, `src/wp-includes/block-bindings/`, `WP_Block::get_block_bindings_source_value()`, `WP_Block_Bindings_Source::get_fields()`, and plain text for attributes in `WP_Block::process_block_bindings()`.
@@ -280,6 +281,20 @@ In the editor: `gutenberg/packages/editor/src/components/bits/`, `hooks/bits.ts`
 - `block-library`: `src/bits/`, the module for relative dates on the site.
 
 Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-controller.php`, `tests/e2e/specs/bits.test.js`, `gutenberg/packages/editor/src/components/bits/test/`, `bindings/test/fields`, `gutenberg/packages/block-library/src/bits/test/`, and in `gutenberg/packages/rich-text/` `delete`, `to-dom` and `to-plain-text`.
+
+### Site facts
+
+**Intent:** A phone number, a price or an address is saved once, at Settings → Site Facts, and used in any text. When it changes there, every text has the new one.
+
+- **A fact is a name and one line of plain text.** There are no types. It is a source of the feature "Bits" (`core/site-facts`), so a writer types `//` and picks it, and a block can be connected to it. The facts come first in that list, because somebody made them for exactly this. `src/wp-settings.php` has the order.
+- **The key of a fact never changes,** also when it gets another name, and a new fact never gets the key of a deleted one. Otherwise a text would show another value.
+- **The form says where a fact is used,** with the index of "Where something is used".
+- **Deleting never breaks a text.** Without uses, the fact is gone, and there is "Undo". When something uses it, there is a question first. The fact then stays in the option as `removed`, so the texts keep its last value. Without that, they would show the value from when somebody wrote them.
+- **People who can change the settings** can change facts. The editor has the current values for everyone who writes.
+
+**Files:** `src/wp-includes/block-bindings/site-facts.php` has the option `site_facts` and the source, `src/wp-admin/includes/admin-app-site-facts.php` the screen and saving, and `gutenberg/routes/admin-screen/site-facts/` its component. The type `site_fact` is in `uses.php`, `class-wp-uses-index.php` and `class-wp-uses-finder.php`.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppSiteFacts.php`, `tests/e2e/specs/site-facts.test.js`, and `utils` and `select-value` in `gutenberg/packages/editor/src/components/bits/test/`.
 
 ### Plugins can add controls to the inspector panels of other blocks
 
@@ -1003,7 +1018,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 ### Where something is used
 
-**Intent:** Before someone changes or deletes a template, template part, pattern, menu, or image, they can see which pages it changes. `wp_get_uses( $type, $id )` answers this for a site of any size without searching all content. After a design idea by James Koster.
+**Intent:** Before someone changes or deletes a template, template part, pattern, menu, image, or site fact, they can see which pages it changes. `wp_get_uses( $type, $id )` answers this for a site of any size without searching all content. After a design idea by James Koster.
 
 - **An index in post meta:** Each post has one empty row for each thing that it uses, no matter how often. The thing is in the meta key, such as `_uses:pattern:12`, because only keys have an index in the database. A table of its own would only save a fraction of a millisecond, and every site would need a change of its database. A name with upper case or other letters than ASCII is a hash there, because the database takes some of them for the same.
 - **Nobody should read or write these rows directly.** Their format can change at any time, and they know nothing about files, other themes, the trash, or permissions. `wp_get_uses()` does. The only exception is a list of the posts that use something: `WP_Uses_Index::get_meta_key()` returns the `meta_key` for `WP_Query`.

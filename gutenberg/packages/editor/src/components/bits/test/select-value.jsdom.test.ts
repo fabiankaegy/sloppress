@@ -119,6 +119,31 @@ describe( 'values of bits', () => {
 		);
 	} );
 
+	it( 'does not ask the server when the field has its value', () => {
+		registerBlockBindingsSource( {
+			name: 'test/facts',
+			label: 'Facts',
+			fields: [
+				{
+					label: 'Phone',
+					type: 'string',
+					args: { key: 'phone' },
+					settings: {},
+					value: 'Tom &amp; Jo',
+				},
+			],
+		} as Parameters< typeof registerBlockBindingsSource >[ 0 ] );
+		const getServerValue = vi.fn();
+		const bit = parseBit(
+			toObject( 'test/facts', { 'data-key': 'phone' } )
+		)!;
+		expect(
+			selectBitValue( createSelect( { getServerValue } ), bit, {} )
+		).toBe( 'Tom &amp; Jo' );
+		expect( getServerValue ).not.toHaveBeenCalled();
+		unregisterBlockBindingsSource( 'test/facts' );
+	} );
+
 	it( 'saves the value only for the current post', () => {
 		const select = createSelect();
 		const bit = parseBit( title )!;

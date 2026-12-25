@@ -324,7 +324,7 @@ export function selectBitValue(
 		return toHTML( selectSource( select, bit.args, context ), bit );
 	}
 
-	const value = selectServerValue( select, bit, context );
+	const value = bit.field.value ?? selectServerValue( select, bit, context );
 	return typeof value === 'string' ? sanitizeInlineHTML( value ) : value;
 }
 

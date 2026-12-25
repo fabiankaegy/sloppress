@@ -48,7 +48,7 @@ final class WP_Abilities_Uses {
 			'core/uses-get',
 			array(
 				'label'               => __( 'Get Uses' ),
-				'description'         => __( 'Tells where a template, template part, pattern, menu, or image is used. Call this before you change or delete one of them, because the change shows up in all of these places. `total` has every use, but `items` only has the names that you can read.' ),
+				'description'         => __( 'Tells where a template, template part, pattern, menu, image, or site fact is used. Call this before you change or delete one of them, because the change shows up in all of these places. `total` has every use, but `items` only has the names that you can read.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -57,12 +57,12 @@ final class WP_Abilities_Uses {
 					'properties'           => array(
 						'type'     => array(
 							'type'        => 'string',
-							'enum'        => array( 'wp_template', 'wp_template_part', 'wp_block', 'wp_navigation', 'nav_menu', 'attachment' ),
-							'description' => __( '`wp_block` is a pattern, `nav_menu` a classic menu, and `attachment` an image or another file.' ),
+							'enum'        => array( 'wp_template', 'wp_template_part', 'wp_block', 'wp_navigation', 'nav_menu', 'attachment', 'site_fact' ),
+							'description' => __( '`wp_block` is a pattern, `nav_menu` a classic menu, `attachment` an image or another file, and `site_fact` a value from the settings that texts repeat, such as a phone number.' ),
 						),
 						'id'       => array(
 							'type'        => array( 'integer', 'string' ),
-							'description' => __( 'The ID. Templates and template parts have one like `theme//slug`, and patterns from a file have their slug.' ),
+							'description' => __( 'The ID. Templates and template parts have one like `theme//slug`, patterns from a file have their slug, and site facts their key.' ),
 						),
 						'page'     => array(
 							'type'    => 'integer',

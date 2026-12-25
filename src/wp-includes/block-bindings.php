@@ -126,6 +126,10 @@
  *                                                            `elements` with the possible values, as a list of
  *                                                            arrays with a `value` and a `label`.
  *                                            - `post_types`: Optional. The post types that have the field.
+ *                                            - `value`:      Optional. The current value as HTML, when it is the same
+ *                                                            everywhere. The editor does not have to request it then.
+ *                                            - `removed`:    Optional. Whether only the content that has it can still
+ *                                                            use it. Nobody can choose it. Default false.
  * }
  * @return WP_Block_Bindings_Source|false Source when the registration was successful, or `false` on failure.
  *
