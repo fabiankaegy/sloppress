@@ -74,7 +74,8 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 	public function test_lists_the_blocks_that_people_can_insert() {
 		$blocks = $this->query( 'block-types' );
 
-		$this->assertSame( array( 'name', 'title', 'description', 'can_create' ), array_keys( $blocks['core/paragraph'] ) );
+		$this->assertSame( array( 'name', 'title', 'description' ), array_keys( $blocks['core/paragraph'] ) );
+		$this->assertFalse( $blocks['core/legacy-widget']['can_create'] );
 		$this->assertSame( array( 'core/list' ), $blocks['core/list-item']['parent'] );
 		$this->assertArrayNotHasKey( 'core/text-columns', $blocks );
 	}
@@ -188,7 +189,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 	 * The list must not promise anything that `create()` refuses.
 	 */
 	public function test_blocks_can_be_created_with_the_listed_defaults() {
-		$names = array_keys( array_filter( array_column( $this->query( 'block-types' ), 'can_create', 'name' ) ) );
+		$names = array_keys( array_filter( $this->query( 'block-types' ), static fn( array $block ): bool => $block['can_create'] ?? true ) );
 		$this->assertGreaterThan( 90, count( $names ) );
 
 		foreach ( array_chunk( $names, 50 ) as $chunk ) {
@@ -244,12 +245,10 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 		$this->assertSame(
 			array(
 				'test/outer' => array(
-					'name'        => 'test/outer',
-					'title'       => 'Outer',
-					'description' => '',
-					'categories'  => array( 'banner', 'posts' ),
-					'synced'      => false,
-					'post_types'  => array( 'page' ),
+					'name'       => 'test/outer',
+					'title'      => 'Outer',
+					'categories' => array( 'banner', 'posts' ),
+					'post_types' => array( 'page' ),
 				),
 			),
 			$list
@@ -293,6 +292,63 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 		$this->assertSame( '<!-- wp:block {"ref":"test/synced"} /-->', $pattern['content'] );
 	}
 
+	/**
+	 * An agent only knows what a pattern can change from here.
+	 */
+	public function test_says_what_a_synced_pattern_can_change() {
+		register_block_pattern(
+			'test/component',
+			array(
+				'title'   => 'Component',
+				'synced'  => true,
+				'content' => '<!-- wp:group {"metadata":{"options":{"side":{"label":"Side","default":"1","choices":[{"value":"0","label":"Left"},{"value":"1","label":"Right","attributes":{"align":"right"}}]}}}} --><div class="wp-block-group">'
+					. '<!-- wp:heading {"metadata":{"name":"Title","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><h2 class="wp-block-heading">Sample</h2><!-- /wp:heading -->'
+					. '<!-- wp:image {"metadata":{"name":"Picture","bindings":{"url":{"source":"core/pattern-overrides"}}}} --><figure class="wp-block-image"><img alt=""/></figure><!-- /wp:image -->'
+					. '<!-- wp:buttons {"metadata":{"name":"Actions","slot":{"type":"repeat","max":2,"optional":true}}} --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button">Go</a></div><!-- /wp:button --></div><!-- /wp:buttons -->'
+					. '</div><!-- /wp:group -->',
+			)
+		);
+		$pattern = $this->query( 'patterns', array( 'names' => array( 'test/component' ) ) )['test/component'];
+		$content = WP_Block_Markup::create( array( $pattern['example'] ) );
+		unregister_block_pattern( 'test/component' );
+
+		$this->assertSame(
+			array(
+				'content' => array(
+					'Title'   => array(
+						'block'      => 'core/heading',
+						'attributes' => array( 'content' ),
+					),
+					'Picture' => array(
+						'block'      => 'core/image',
+						'attributes' => array( 'url' ),
+					),
+				),
+				'options' => array(
+					'side' => array(
+						'label'   => 'Side',
+						'default' => '1',
+						'choices' => array( 'Left', 'Right' ),
+					),
+				),
+				'slots'   => array(
+					'Actions' => array(
+						'type'     => 'repeat',
+						'max'      => 2,
+						'optional' => true,
+						'accepts'  => array( 'core/button' ),
+					),
+				),
+			),
+			json_decode( wp_json_encode( $pattern['parts'] ), true )
+		);
+		$this->assertSame(
+			'<!-- wp:block {"ref":"test/component","content":{"Title":{"content":"Sample"},"Picture":{"url":""}},"options":{"side":"1"}} -->'
+			. "\n<!-- wp:slot {\"name\":\"Actions\"} -->\n<!-- wp:button -->\n<div class=\"wp-block-button\"><a class=\"wp-block-button__link wp-element-button\">Go</a></div>\n<!-- /wp:button -->\n<!-- /wp:slot -->\n<!-- /wp:block -->",
+			$content
+		);
+	}
+
 	public function test_lists_patterns_from_users() {
 		$args     = array(
 			'post_type'    => 'wp_block',
@@ -310,7 +366,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 		$this->assertCount( 2, $patterns );
 		$this->assertTrue( $patterns[ "core/block/{$synced}" ]['synced'] );
 		$this->assertSame( "<!-- wp:block {\"ref\":{$synced}} /-->", $patterns[ "core/block/{$synced}" ]['content'] );
-		$this->assertFalse( $patterns[ "core/block/{$unsynced}" ]['synced'] );
+		$this->assertArrayNotHasKey( 'synced', $patterns[ "core/block/{$unsynced}" ] );
 		$this->assertStringStartsWith( "<!-- wp:separator {\"metadata\":{\"categories\":[],\"patternName\":\"core/block/{$unsynced}\",\"name\":\"Mine\"}} /-->", $patterns[ "core/block/{$unsynced}" ]['content'] );
 	}
 
@@ -506,5 +562,45 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 		}
 		$this->assertArrayHasKey( 'color', $types );
 		$this->assertArrayHasKey( 'spacing', $types );
+	}
+
+	/**
+	 * Returns the abilities that are essential.
+	 *
+	 * @return WP_Ability[] Abilities by name.
+	 */
+	private static function get_essential(): array {
+		return array_filter( wp_get_abilities(), static fn( WP_Ability $ability ): bool => true === $ability->get_meta_item( 'essential' ) );
+	}
+
+	public function test_the_essential_abilities_are_the_ones_that_most_requests_need() {
+		$this->assertEqualSets(
+			array(
+				'core/block-types-query',
+				'core/content-blocks-get',
+				'core/content-blocks-query',
+				'core/content-blocks-update',
+				'core/content-create',
+				'core/content-query',
+				'core/design-tokens-get',
+				'core/patterns-query',
+				'core/uses-get',
+			),
+			array_keys( self::get_essential() )
+		);
+	}
+
+	/**
+	 * They are part of every conversation. Shorten one before you add another one.
+	 */
+	public function test_the_descriptions_of_the_essential_abilities_stay_short() {
+		$essential = self::get_essential();
+		$size      = 0;
+		$this->assertNotEmpty( $essential );
+		foreach ( $essential as $ability ) {
+			$this->assertTrue( $ability->get_meta_item( 'public' ), $ability->get_name() );
+			$size += strlen( $ability->get_description() . wp_json_encode( $ability->get_input_schema() ) );
+		}
+		$this->assertLessThan( 18000, $size );
 	}
 }

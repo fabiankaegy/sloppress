@@ -732,7 +732,7 @@ HTML;
 				'unknown_ref',
 				'Read the blocks again.',
 			),
-			'no action'            => $get_case( array(), 'invalid_edit', 'edits[0].action: This must be `update`, `insert`, `move`, or `remove`.' ),
+			'no action'            => $get_case( array(), 'invalid_edit', 'edits[0].action: This must be `update`, `replace`, `insert`, `move`, or `remove`.' ),
 			'no attributes'        => $get_case(
 				array(
 					'action' => 'update',

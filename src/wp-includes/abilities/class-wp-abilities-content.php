@@ -202,6 +202,7 @@ final class WP_Abilities_Content {
 						'idempotent'  => true,
 					),
 					'public'      => true,
+					'essential'   => true,
 				),
 			)
 		);
@@ -231,7 +232,8 @@ final class WP_Abilities_Content {
 				'input_schema'        => $this->get_content_create_input_schema( $post_types, $statuses ),
 				'output_schema'       => $this->get_content_create_output_schema(),
 				'execute_callback'    => function ( $input ) {
-					return $this->execute_content_create( $input );
+					$create = fn() => $this->execute_content_create( $input );
+					return isset( $input['data']['blocks'] ) ? WP_Abilities_Content_Blocks::run_once( $input, $create ) : $create();
 				},
 				'permission_callback' => function ( $input ): bool {
 					return $this->check_create_permission( $input );
@@ -243,6 +245,7 @@ final class WP_Abilities_Content {
 						'idempotent'  => false,
 					),
 					'public'      => true,
+					'essential'   => true,
 				),
 			)
 		);
@@ -2368,6 +2371,7 @@ final class WP_Abilities_Content {
 	private function get_content_create_output_schema(): array {
 		$schema                = $this->get_content_output_schema();
 		$schema['properties'] += WP_Abilities_Content_Blocks::get_output_schema( __( 'The new blocks, if the item was created from `blocks`. Use their `ref` in `core/content-blocks-update`, without reading the item again.' ) )['properties'];
+		$schema['properties'] += array( 'repeated' => WP_Abilities_Content_Blocks::get_repeated_schema() );
 		return $schema;
 	}
 

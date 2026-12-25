@@ -151,6 +151,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | What someone types during a save stays | Someone who went back to the old value while a save was running lost it: the editor took that for no change, because the browser still had the old value as the saved one. Then the answer of the save replaced it. Now an edit stays until the save is done, and is only then compared, also after undo. Someone who typed on in the same block during a save, or right after an autosave, lost that text after a reload: only the first letter marks a post as changed, and the save took that mark away. `onInput` now sets it again, for changes that continue the one before (`isContinued`). Changes that blocks make on their own still do not mark a post. Drop this when upstream fixes it. | `editEntityRecord()` and `saveEntityRecord()` in `gutenberg/packages/core-data/src/actions.ts`, `reducer.ts` and `hooks/use-entity-block-editor.ts` next to it, and `isLastBlockChangeContinued()` in `gutenberg/packages/block-editor/src/store/private-selectors.ts`; `store.jsdom.test.ts` and `entity-provider.jsdom.test.tsx` in `core-data`, `tests/e2e/specs/typing-during-save.test.js` |
 | Settings of the user stay | WordPress keeps settings that scripts change, such as a folded menu or the layout of the media library, in a cookie and in the database, and the newer one counts. The cookie had the time when the page loaded, so a change could get lost, mostly on a page that stays open while another tab saves something, and in the admin app. Now it has the time of the change, and settings that the server saves go to the browser right away. | `setUserSetting()` in `src/js/_enqueues/lib/cookies.js`, `wp_set_all_user_settings()` in `src/wp-includes/option.php`; `tests/phpunit/tests/option/wpUserSettings.php`, `tests/e2e/specs/user-settings-tabs.test.js` and `user-settings.test.js` |
 | A phone does not close the sidebar on desktop | The settings sidebar of the editor starts closed on a small window. That was saved as the choice of the user, so opening the editor once on a phone closed it everywhere. A small window now has its own state, for as long as the page is open. Drop this when upstream fixes it. | `gutenberg/packages/interface/src/store/`, `components/complementary-area/` next to it, and their tests; `tests/e2e/specs/editor-sidebar-phone.test.js` |
+| A template that was not saved is an error | The REST API did not ask `wp_insert_post()` for its errors, so a save that did not work was answered like one that did. Drop this when upstream fixes it. | `class-wp-rest-templates-controller.php` in `src/wp-includes/rest-api/endpoints/`; `test_failed_save_is_an_error()` in `tests/phpunit/tests/rest-api/wpRestTemplatesController.php` |
 | Twenty Twenty-Five breaks lines in the editor like on the site | Its `text-wrap: pretty` was only in the stylesheet for the site, so headings and texts ended their lines at other words in the editor. Drop this when upstream has it. | `src/wp-content/themes/twentytwentyfive/assets/css/editor-style.css` |
 
 ## Features
@@ -553,8 +554,10 @@ PHP can also update outdated blocks, as if someone opened and saved the post in 
 
 PHP can also check if blocks fit this site: whether each one is allowed where it is, whether the design tokens, block styles, layout types, and patterns exist that it uses, whether it does anything with its styles, whether the live values in its text exist, and whether a link or attribute runs a script. The editor opens such content without an error. The rules for nesting are written by hand, and must be the ones of `canInsertBlockType()`. Blocks with `autoRegister` have no JavaScript and save only attributes, so PHP can write those of plugins, too. Rules and block styles that only exist in JavaScript are not known in PHP. A name that is not registered is fine when a stylesheet of the site has CSS for it.
 
+The same goes for an instance of a synced pattern. Content, an option, or a slot that the pattern does not have is a problem, because it would be saved and nobody would see it. The message has the names that would work. The blocks in a slot follow the rules of its container, such as `core/buttons`, and the limits of the slot.
+
 - **Build:** `tools/slopfork/block-save/` writes `src/wp-includes/blocks/save.php`, which is not tracked. `Gruntfile.js` runs it after the Gutenberg build.
-- **PHP:** `WP_Block_Markup` in `class-wp-block-markup.php` is the only public class. Behind it are `class-wp-block-markup-creator.php`, `-validator.php` for the rules in `gutenberg/packages/blocks/src/api/parser/` and `validation/`, `-site-checker.php`, `-updater.php`, and `-tree.php`, which keeps the source of blocks that do not change. `class-wp-block-html-node.php` reads attributes from HTML, `class-wp-block-save-runtime.php` has what JavaScript does differently from PHP, and `class-wp-block-type-details.php` and `class-wp-block-design-tokens.php` have what blocks accept. The abilities `core/block-markup-create` and `core/block-markup-validate` are in `abilities/class-wp-abilities-block-markup.php`. Upstream files only load these: `wp-settings.php`, `abilities.php`.
+- **PHP:** `WP_Block_Markup` in `class-wp-block-markup.php` is the only public class. Behind it are `class-wp-block-markup-creator.php`, `-validator.php` for the rules in `gutenberg/packages/blocks/src/api/parser/` and `validation/`, `-site-checker.php`, `-updater.php`, and `-tree.php`, which keeps the source of blocks that do not change. `class-wp-block-html-node.php` reads attributes from HTML, `class-wp-block-save-runtime.php` has what JavaScript does differently from PHP, and `class-wp-block-type-details.php` and `class-wp-block-design-tokens.php` have what blocks accept, and `class-wp-block-pattern-parts.php` what an instance of a synced pattern can change. The abilities `core/block-markup-create` and `core/block-markup-validate` are in `abilities/class-wp-abilities-block-markup.php`. Upstream files only load these: `wp-settings.php`, `abilities.php`.
 - **Tests:** `blocks/wpBlockMarkup.php`, `blocks/wpBlockMarkupValidate.php`, and `blocks/wpBlockMarkupUpdate.php` use Gutenberg's own fixtures, `abilities-api/wpRegisterCoreBlockMarkup*Ability.php` test the abilities, and `tests/e2e/specs/block-markup.test.js`, `block-markup-validate.test.js`, `block-markup-update.test.js`, and `block-markup-site.test.js` compare with the real editor. `blocks/wpBlockMarkupSiteProblems.php` also fails when a core block has a new attribute for design tokens.
 
 When a sync uses JavaScript that the compiler does not know, the build prints the block, file, and line, and leaves that block or version out. `test_every_core_block_is_supported` or `test_every_older_version_is_supported` then fails. Add the syntax to `compiler.js`, or the function to the runtime. The build stops when upstream adds a file with a save filter: review it, and add it to `FILTER_FILES` in `build.js`. When `block-markup-validate.test.js` fails after a sync, the comparison changed: port the change to the validator. When `block-markup-update.test.js` fails, look at the functions in the runtime that are written by hand, such as `migrate_to_list_v2()`, which uses the DOM in JavaScript.
@@ -566,7 +569,7 @@ Attributes come from users, and PHP can call strings as functions. Compiled code
 An agent needs to know what a site has before it can build content. Four read-only abilities return it, in the terms that `core/block-markup-create` takes, so that content uses the design of the site instead of new values.
 
 - `core/block-types-query` lists the blocks. With `where.names`, it also returns their attributes, styles, and rules for inner blocks. This must match what `WP_Block_Markup::create()` accepts, so both use the same code. The paths in the `style` attribute come from the editor's own list, which the build adds to `save.php`.
-- `core/patterns-query` lists the patterns of the theme, plugins, and users. With `where.names`, it also returns the content to insert, which is a reference for synced patterns. Outdated blocks in it are updated, and the first block gets the name of the pattern, as in the editor.
+- `core/patterns-query` lists the patterns of the theme, plugins, and users. With `where.names`, it also returns the content to insert, which is a reference for synced patterns. For these, it also says what an instance can change, with an `example` block that has everything in it, because an agent has no other way to find the names. Outdated blocks in it are updated, and the first block gets the name of the pattern, as in the editor.
 - `core/bits-query` lists the live values of the feature "Bits", with the HTML or address to put into a text. It reads the `fields` of all block bindings sources, so new sources, also the ones of plugins, appear on their own.
 - `core/design-tokens-get` returns the presets of `theme.json`, with the value to use in a block. It reads them from `WP_Theme_JSON::PRESETS_METADATA`, so new types appear on their own.
 
@@ -575,19 +578,37 @@ Lists are short, and only have what people can insert. Anything else needs its n
 - **PHP:** `abilities/class-wp-abilities-block-catalog.php`, `class-wp-block-type-details.php`, `class-wp-block-pattern-content.php`, and `class-wp-block-design-tokens.php`. The upstream file `abilities.php` only loads it.
 - **Tests:** `abilities-api/wpRegisterCoreBlockCatalogAbilities.php`, and `tests/e2e/specs/block-catalog.test.js`, which compares with the real editor. When upstream adds a type of preset, `test_tokens_work_in_the_style_attribute` fails until the type is in its list: check if `style` accepts it as `var:preset|type|slug`.
 
+### What an agent always knows about
+
+**Intent:** The descriptions of all abilities took 21,000 tokens of each conversation, more than everything else that an agent read. Now a client only gets the few that most requests need, and the agent looks up the others.
+
+- `'essential' => true` in the `meta` of an ability says that it belongs to these. A client, such as an MCP server, reads that, so there is no list of names.
+- **Keep the set small.** It was chosen with 20 requests that site owners make. With only a way to search, agents found everything too, but needed more calls. A test has a limit for the size of all descriptions together: shorten one before you add one.
+
+**Tests:** the last two in `tests/phpunit/tests/abilities-api/wpRegisterCoreBlockCatalogAbilities.php`.
+
 ### Find and change single blocks of a post
 
-An agent that changes one heading should not have to read and send the whole page. `core/content-blocks-query` searches for text in the titles and blocks of all posts that the user can edit, and returns a short part of the text and a reference for each block. `core/content-blocks-get` returns an outline of a post, with a reference for each block. `core/content-blocks-update` updates, inserts, moves, and removes blocks by their reference, and saves the post. Everything else keeps its exact source, and the changed blocks are what the editor saves. `core/content-blocks-undo` takes one of these changes back. `core/content-create` takes `blocks` too, and returns their references.
+An agent that changes one heading should not have to read and send the whole page. `core/content-blocks-query` searches for text in the titles and blocks of everything that the user can edit, and returns a short part of the text and a reference for each block. `core/content-blocks-get` returns an outline of a post, with a reference for each block. An instance of a synced pattern has `from_pattern` there: the texts that it did not replace, which are often samples that somebody forgot. `core/content-blocks-update` updates, inserts, moves, and removes blocks by their reference, and saves the post. Everything else keeps its exact source, and the changed blocks are what the editor saves. `core/content-blocks-undo` takes one of these changes back. `core/content-create` takes `blocks` too, and returns their references.
 
+- They work for posts and pages, and for synced patterns, templates, template parts and menus of blocks. Without the last four, an agent could not change a footer or a menu, and one wrote a sentence into all posts that belonged into their template. The rights are the ones that WordPress has for each type.
+- A template, a template part or a synced pattern can be only a file. It is read with the patterns in it, and gets a post with the first change, as in the editor. Undoing that change removes the post again, so that an update of the theme still counts.
+- A change to one of these says in `uses` where it shows up.
+- The look of the whole site is not part of it, see "Change the look of the whole site". The description says so, because an agent wrote a color into all eight templates.
 - Nobody overwrites someone else. A reference is made from the markup of the block, so it stops working when the block changes. A change also fails while the post is open in the editor, which would overwrite it with the next save.
 - Changes to the same post run one after another, also the ones of `core/content-update` and `core/content-delete`. Core saves all fields of a post, so a new title would otherwise bring the old content back. The rows of these locks stay in the options table, because deleting them made MySQL stop waiting requests with a deadlock.
 - Each change has a revision of core that says what changed, and the editor shows this in the list of revisions. The content before the change always has one too, so that undoing is exact. Undoing fails when the content changed again after it.
+- The search also finds what somebody should repair: blocks with problems, images without an alternative text, and items without a featured image. For this, an agent opened each post before.
+- When a search finds nothing, the answer has a `hint` that says how to go on.
+- `replace` changes an exact text and nothing else, in one block or in the whole item. It has to be there as often as the agent says, so that it never changes more than expected. It does not look into tags, addresses, or the design.
+- Clients send a request again on their own when an answer takes too long. For ten minutes, the same request of the same person does nothing twice, and gets the first answer again, with `repeated`. After any other change to the item, it counts as a new one.
+- An error is there to be repaired by an agent: it has the place, what would be allowed, and names that are close to a wrong one.
 - Either all changes are saved, or none. Changes that add a problem are refused, but problems that are already there, or that come from a pattern, are not.
 - The locks that people set in the editor also apply here.
 - Updating a block with no attributes repairs it, like "Attempt recovery" in the editor.
 - There is one way to write blocks. Every ability with `blocks` takes the same format, makes the same checks, and returns the same errors. A pattern becomes a copy of its blocks, but a synced pattern always stays a reference. Raw `content` is saved without these checks, as in core.
 
-- **PHP:** `WP_Block_Markup::create_content()`, `::read()`, `::search()`, and `::edit()`, with `class-wp-block-markup-editor.php`, and `abilities/class-wp-abilities-content-blocks.php`. The upstream file `abilities.php` only loads it. In the upstream file `abilities/class-wp-abilities-content.php`, the description of `core/content-query` sends agents to these abilities, because reading `content` is what costs them most, updating and deleting use `run_alone()`, and creating takes `blocks`. `default-filters.php` adds `summary` to the revisions in the REST API, and the hint to `core/content-update` for someone who sends `blocks`.
+- **PHP:** `WP_Block_Markup::create_content()`, `::read()`, `::search()`, and `::edit()`, with `class-wp-block-markup-editor.php`, and `abilities/class-wp-abilities-content-blocks.php`. `class-wp-abilities-design-content.php` next to it finds everything that is not a post or page. The upstream file `abilities.php` only loads it. In the upstream file `abilities/class-wp-abilities-content.php`, the description of `core/content-query` sends agents to these abilities, because reading `content` is what costs them most, updating and deleting use `run_alone()`, and creating takes `blocks`. `default-filters.php` adds `summary` to the revisions in the REST API, and the hint to `core/content-update` for someone who sends `blocks`.
 - **JavaScript:** the timeline in `gutenberg/packages/editor/src/components/post-revisions-timeline/` shows `summary`, which `private-selectors.ts` requests.
 - **Tests:** `blocks/wpBlockMarkupEdit.php`, `abilities-api/wpRegisterCoreContentBlocksAbilities.php`, and `tests/e2e/specs/content-blocks.test.js`, which makes the same changes in the real editor, and several at the same time.
 
@@ -611,6 +632,19 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 **Files:** `runs.php`, `runs/` and `rest-api/endpoints/class-wp-rest-runs-controller.php` in `src/wp-includes/`, `wp_get_runs_schema()` in `src/wp-admin/includes/schema.php`, `wp_ajax_nopriv_continue_run()`, and `gutenberg/packages/runs/`.
 
 **Tests:** `tests/phpunit/tests/runs/`, which has those of a security review, `tests/phpunit/tests/rest-api/rest-runs-controller.php`, and `gutenberg/packages/runs/src/test/`.
+
+### Change the look of the whole site
+
+**Intent:** "All headings in dark green" is one change in the global styles. `core/styles-get` and `core/styles-update` read and change them, for elements, blocks, their styles, sizes and states, and the values of tokens. Before, an agent wrote such a color into every template, or gave people CSS to paste.
+
+- The values have the format of the `style` attribute of a block, so an agent has to know only one.
+- **It says what is not true about the change.** `exceptions` are the rules and blocks that have their own value, so "all headings" is not all of them. `low_contrast` are the sections where a text is hard to read now, such as dark green on violet. Agents then repair these, or tell the person.
+- WordPress leaves out keys that it does not know when it reads styles, without a word. Here they are errors, from the list that `WP_Theme_JSON_Sanitizer::collect()` returns, and nothing is saved.
+- Each change has a revision, which is also in the Styles screen, and `undo` takes it back. There is no CSS, because nothing could check what it does.
+
+**Files:** `src/wp-includes/abilities/class-wp-abilities-styles.php`. Saving, the lock and undoing are the ones of `class-wp-abilities-content-blocks.php`.
+
+**Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreStylesAbilities.php`.
 
 ### Admin app: the lists of posts
 
@@ -1195,6 +1229,20 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **Files:** `src/js/_enqueues/admin/editor-first-frame.js`. `wp_print_editor_first_frame()` in `src/wp-admin/includes/editor-canvas.php` prints it in the editor, called from `edit-form-blocks.php`, and `wp_admin_app_enqueue()` loads it in the app.
 
 **Tests:** `tests/e2e/specs/editor-first-frame.test.js`.
+
+### An ability can ask the person
+
+**Intent:** An agent can do a lot on its own, but some things only a person decides, such as publishing or deleting. The ability itself says what that is, so the question is the same for every agent and every app.
+
+- **`wp_ask_person()`** returns the answer, or an error that the ability returns as it is. Nothing waits: whoever runs the ability shows the question, and runs it again with the same input and the answer. So nothing may change before the question.
+- **Who asks** depends on where the agent is. It gives the answer with the filter `wp_ask_person_answer`. The question is in the data of the error `person_needed`.
+- **Without anyone who can ask,** the message of that error says what a person has to decide, and where they can do it. An agent can read that.
+- **An answer only counts for its `key`,** so the key has everything that the answer is about, such as the version of a post.
+- A "no" is another error than no answer, and both tell the agent not to try again on its own.
+
+**Files:** `src/wp-includes/ask-person.php`.
+
+**Tests:** `tests/phpunit/tests/abilities-api/wpAskPerson.php`.
 
 ### Where something is used
 

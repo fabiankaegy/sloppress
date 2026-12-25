@@ -973,6 +973,34 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 	}
 
 	/**
+	 * A save that does not work must not look like one that did.
+	 *
+	 * @covers WP_REST_Templates_Controller::create_item
+	 * @covers WP_REST_Templates_Controller::update_item
+	 */
+	public function test_failed_save_is_an_error() {
+		wp_set_current_user( self::$admin_id );
+		add_filter( 'wp_insert_post_empty_content', '__return_true' );
+
+		$routes = array(
+			'/wp/v2/templates'                      => 'POST',
+			'/wp/v2/templates/default//my_template' => 'PUT',
+		);
+		foreach ( $routes as $route => $method ) {
+			$request = new WP_REST_Request( $method, $route );
+			$request->set_body_params(
+				array(
+					'slug'  => 'my_template',
+					'title' => 'New',
+				)
+			);
+			$response = rest_get_server()->dispatch( $request );
+			$this->assertErrorResponse( 'empty_content', $response, 400 );
+		}
+		$this->assertSame( 'My Template', get_block_template( 'default//my_template' )->title );
+	}
+
+	/**
 	 * @covers WP_REST_Templates_Controller::update_item
 	 */
 	public function test_update_item_raw() {
