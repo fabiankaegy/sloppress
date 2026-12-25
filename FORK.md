@@ -584,6 +584,7 @@ Lists are short, and only have what people can insert. Anything else needs its n
 
 - `'essential' => true` in the `meta` of an ability says that it belongs to these. A client, such as an MCP server, reads that, so there is no list of names.
 - **Keep the set small.** It was chosen with 20 requests that site owners make. With only a way to search, agents found everything too, but needed more calls. A test has a limit for the size of all descriptions together: shorten one before you add one.
+- **A change of a description needs a run with real agents,** also when it only gets shorter, and so does a new ability: `tools/slopfork/agent-tasks/run.sh`. Agents do what the texts say, and not what they mean. One missing sentence made them write a color into eight templates.
 
 **Tests:** the last two in `tests/phpunit/tests/abilities-api/wpRegisterCoreBlockCatalogAbilities.php`.
 
@@ -624,6 +625,20 @@ An agent that changes one heading should not have to read and send the whole pag
 **Files:** `src/wp-includes/abilities/class-wp-abilities-styles.php`. Saving, the lock and undoing are the ones of `class-wp-abilities-content-blocks.php`.
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreStylesAbilities.php`.
+
+### Turn blocks into a component
+
+**Intent:** The same card is on a page five times, as a copy. `core/pattern-create` makes one synced pattern of them, and puts it in all of these places. After that, a change of the design is one change.
+
+- **Nothing looks different.** The HTML of the blocks never changes, only the `metadata` in their comments. Each place keeps its own texts and images, also when somebody changes the pattern later.
+- **What is different between the places** has to be something that an instance can have: texts and images, a choice of an option, or its own blocks in a slot. The ability finds out which choices make a place look as it does. If none does, the error says which attribute is different, and nothing is saved.
+- **An image without a caption** can not get one in an instance. The editor saves an empty caption for an image whose caption can change, so the HTML would be another one.
+- **It finds the others:** `similar` has the places on the site that would fit too.
+- **One step back:** `undo` gives all places their blocks back, and moves the pattern to the trash. Each revision has the ID of the pattern, so this works as long as nobody changed these items after it.
+
+**Files:** `src/wp-includes/class-wp-block-pattern-maker.php` makes the pattern and its instances, and `src/wp-includes/abilities/class-wp-abilities-pattern-create.php` has the ability.
+
+**Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCorePatternCreateAbility.php` compares what visitors see before and after.
 
 ### Admin app: the lists of posts
 
