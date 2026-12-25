@@ -109,8 +109,8 @@ final class WP_Abilities_Content_Blocks {
 					'enum' => $post_types,
 				),
 				'id'   => array(
-					'type'    => 'integer',
-					'minimum' => 1,
+					'type'        => array( 'integer', 'string' ),
+					'description' => __( 'Templates and template parts have a name such as `footer`, and so do patterns of the theme or a plugin.' ),
 				),
 			),
 		);
@@ -155,7 +155,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-query',
 			array(
 				'label'               => __( 'Search the Blocks of Content Items' ),
-				'description'         => __( 'Finds text in the titles and blocks of all posts and pages that you can edit, also in drafts. Use this instead of reading whole pages. Returns a short part of the text of each matching block, and its `ref` for `core/content-blocks-get` and `core/content-blocks-update`.' ),
+				'description'         => __( 'Finds text in the titles and blocks of everything that you can edit: posts and pages, also drafts, synced patterns (`wp_block`), templates, template parts such as the header and the footer, and menus (`wp_navigation`). Use this instead of reading whole pages. Returns a short part of the text of each matching block, and its `ref` for `core/content-blocks-get` and `core/content-blocks-update`. With a `type` and without `search`, lists all items of this type.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -165,7 +165,7 @@ final class WP_Abilities_Content_Blocks {
 						'where'      => array(
 							'type'                 => 'object',
 							'additionalProperties' => false,
-							'required'             => array( 'search' ),
+							'minProperties'        => 1,
 							'properties'           => array(
 								'search' => array(
 									'type'        => 'string',
@@ -220,7 +220,7 @@ final class WP_Abilities_Content_Blocks {
 								'required'             => array( 'type', 'id' ),
 								'properties'           => array(
 									'type'   => array( 'type' => 'string' ),
-									'id'     => array( 'type' => 'integer' ),
+									'id'     => array( 'type' => array( 'integer', 'string' ) ),
 									'title'  => array( 'type' => 'string' ),
 									'blocks' => array(
 										'type'  => 'array',
@@ -276,7 +276,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-get',
 			array(
 				'label'               => __( 'Get the Blocks of a Content Item' ),
-				'description'         => __( 'Returns an outline of a post or page, which is much shorter than its raw content: the `ref`, name, start of the text, and problems of each block. Ask for some blocks with `refs` to get all of their attributes and inner blocks, in the format of `core/block-markup-create`.' ),
+				'description'         => __( 'Returns an outline of a post, page, synced pattern, template, template part, or menu, which is much shorter than its raw content: the `ref`, name, start of the text, and problems of each block. Ask for some blocks with `refs` to get all of their attributes and inner blocks, in the format of `core/block-markup-create`.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -322,7 +322,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-update',
 			array(
 				'label'               => __( 'Update the Blocks of a Content Item' ),
-				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post or page, and saves it. Everything else stays exactly as it is. Get each `ref` from `core/content-blocks-get`: it is only valid until its block changes. Send all changes in one call: either all of them are saved, or none. Returns the changed blocks and what is different in the saved content, so there is no need to read or check it again. A block with `from_pattern` still shows these texts of its pattern, which are often only samples. To use a pattern, insert the block `core/pattern` with the name of the pattern as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit. Other changes to it can follow in the same call.' ),
+				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. What belongs on every page or every post goes into a template or template part, and not into each of them. Everything else stays exactly as it is. Get each `ref` from `core/content-blocks-get`: it is only valid until its block changes. Send all changes in one call: either all of them are saved, or none. Returns the changed blocks and what is different in the saved content, so there is no need to read or check it again. A block with `from_pattern` still shows these texts of its pattern, which are often only samples. To use a pattern, insert the block `core/pattern` with the name of the pattern as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit. Other changes to it can follow in the same call.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -447,6 +447,10 @@ final class WP_Abilities_Content_Blocks {
 	private static function get_change_schema(): array {
 		$schema                = self::get_output_schema( __( 'All blocks at the top level, in their new order. Only the ones that are new or changed have their text, problems, and inner blocks. The others still have the same refs.' ) );
 		$schema['properties'] += array(
+			'uses'     => array(
+				'type'        => 'string',
+				'description' => __( 'Where the change shows up, for everything that is not a post or page.' ),
+			),
 			'diff'     => array(
 				'type'        => 'string',
 				'description' => __( 'The lines of the saved content that are gone, with a `-`, and the new ones, with a `+`. All other lines are the same as before. For many lines in a row, only the first ones, and how many more there are.' ),
@@ -530,7 +534,7 @@ final class WP_Abilities_Content_Blocks {
 	public static function check_permission( $input ) {
 		$post = self::get_post( rest_sanitize_object( $input ) );
 		if ( $post ) {
-			return current_user_can( 'edit_post', $post->ID );
+			return WP_Abilities_Design_Content::can_edit( $post );
 		}
 		// Only people who can edit posts can find out which ones exist.
 		return current_user_can( 'edit_posts' ) ? self::get_not_found_error() : false;
@@ -546,7 +550,10 @@ final class WP_Abilities_Content_Blocks {
 	 */
 	private static function get_post( array $input ): ?WP_Post {
 		$where = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
-		$post  = get_post( WP_Abilities_Utils::parse_filter_int( $where['id'] ?? null, 1 ) ?? 0 );
+		if ( in_array( $where['type'] ?? null, WP_Abilities_Design_Content::TYPES, true ) ) {
+			return WP_Abilities_Design_Content::find( $where['type'], $where['id'] ?? 0 );
+		}
+		$post = get_post( WP_Abilities_Utils::parse_filter_int( $where['id'] ?? null, 1 ) ?? 0 );
 		return $post && ( $where['type'] ?? null ) === $post->post_type && ! empty( get_post_type_object( $post->post_type )->show_in_abilities ) ? $post : null;
 	}
 
@@ -585,7 +592,9 @@ final class WP_Abilities_Content_Blocks {
 	 * @return string[] Names.
 	 */
 	private static function get_post_types(): array {
-		return array_values( array_filter( get_post_types( array( 'show_in_abilities' => true ) ), static fn( $type ) => 'attachment' !== $type && post_type_supports( $type, 'editor' ) ) );
+		$types = array_filter( get_post_types( array( 'show_in_abilities' => true ) ), static fn( $type ) => 'attachment' !== $type && post_type_supports( $type, 'editor' ) );
+		// Only the abilities for blocks know that these can be a file.
+		return array_values( array_unique( array_merge( $types, array_filter( WP_Abilities_Design_Content::TYPES, 'post_type_exists' ) ) ) );
 	}
 
 	/**
@@ -613,7 +622,8 @@ final class WP_Abilities_Content_Blocks {
 	private static function search( array $input ): array {
 		$where      = WP_Abilities_Utils::get_input_object( $input, 'where' );
 		$pagination = WP_Abilities_Utils::get_input_object( $input, 'pagination' ) ?? array();
-		$search     = $where['search'];
+		$search     = $where['search'] ?? '';
+		$types      = self::get_searchable_types( $input );
 		$per_page   = (int) ( $pagination['per_page'] ?? self::DEFAULT_PER_PAGE );
 		// The ID of the post to continue with, and how many of its blocks were already returned.
 		list( $last_id, $skip ) = array_map( 'intval', explode( ':', $pagination['after'] ?? '0:0' ) );
@@ -623,9 +633,9 @@ final class WP_Abilities_Content_Blocks {
 			return $current === $query ? $where . self::get_search_sql( $search, $last_id ) : $where;
 		};
 		add_filter( 'posts_where', $filter, 10, 2 );
-		$posts = $query->query(
+		$posts = ! WP_Abilities_Design_Content::without_templates( $types ) ? array() : $query->query(
 			array(
-				'post_type'              => self::get_searchable_types( $input ),
+				'post_type'              => WP_Abilities_Design_Content::without_templates( $types ),
 				// Not the trash.
 				'post_status'            => 'any',
 				'post__in'               => $where['ids'] ?? array(),
@@ -640,6 +650,15 @@ final class WP_Abilities_Content_Blocks {
 		remove_filter( 'posts_where', $filter );
 
 		$items = array();
+		if ( ! $last_id && empty( $where['ids'] ) ) {
+			// There are only a few dozen of these, and many are not in the database. So the first page has all of them.
+			foreach ( WP_Abilities_Design_Content::get_all( $types ) as $post ) {
+				$found = WP_Block_Markup::search( $post->post_content, $search );
+				if ( ( $found || self::matches_title( $post, $search ) ) && WP_Abilities_Design_Content::can_edit( $post ) ) {
+					$items[] = self::get_result( $post, $found );
+				}
+			}
+		}
 		foreach ( $posts as $index => $post ) {
 			if ( self::MAX_POSTS === $index ) {
 				return array(
@@ -652,7 +671,7 @@ final class WP_Abilities_Content_Blocks {
 			}
 			$offset = $post->ID === $last_id ? $skip : 0;
 			$found  = array_slice( WP_Block_Markup::search( $post->post_content, $search ), $offset );
-			if ( ! $found && ( $offset || null === WP_Block_Markup_Editor::find_words( $post->post_title, $search ) ) ) {
+			if ( ! $found && ( $offset || ! self::matches_title( $post, $search ) ) ) {
 				continue;
 			}
 			if ( $per_page < 1 ) {
@@ -661,14 +680,7 @@ final class WP_Abilities_Content_Blocks {
 					'after' => "{$post->ID}:{$offset}",
 				);
 			}
-			$items[] = array_filter(
-				array(
-					'type'   => $post->post_type,
-					'id'     => $post->ID,
-					'title'  => $post->post_title,
-					'blocks' => array_slice( $found, 0, $per_page ),
-				)
-			);
+			$items[] = self::get_result( $post, array_slice( $found, 0, $per_page ) );
 			if ( count( $found ) > $per_page ) {
 				return array(
 					'items' => $items,
@@ -678,6 +690,39 @@ final class WP_Abilities_Content_Blocks {
 			$per_page -= max( 1, count( $found ) );
 		}
 		return array( 'items' => $items );
+	}
+
+	/**
+	 * Checks if the title of a post has all words of a search.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post   Post.
+	 * @param string  $search Words, or an empty string for every post.
+	 * @return bool Whether it has.
+	 */
+	private static function matches_title( WP_Post $post, string $search ): bool {
+		return '' === $search || null !== WP_Block_Markup_Editor::find_words( $post->post_title, $search );
+	}
+
+	/**
+	 * Returns an item of the search.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post   Post.
+	 * @param array[] $blocks Blocks with a match.
+	 * @return array<string, mixed> Item.
+	 */
+	private static function get_result( WP_Post $post, array $blocks ): array {
+		return array_filter(
+			array(
+				'type'   => $post->post_type,
+				'id'     => WP_Abilities_Design_Content::get_id( $post ),
+				'title'  => $post->post_title,
+				'blocks' => $blocks,
+			)
+		);
 	}
 
 	/**
@@ -741,8 +786,10 @@ final class WP_Abilities_Content_Blocks {
 	 * @return mixed Output of the ability, or an error if the other change takes too long.
 	 */
 	public static function run_alone( $input, callable $change ) {
-		$post_id = WP_Abilities_Utils::parse_filter_int( $input['where']['id'] ?? null, 1 ) ?? 0;
-		$lock    = 'content_blocks_' . $post_id % self::LOCKS . '.lock';
+		$id      = $input['where']['id'] ?? 0;
+		$post_id = WP_Abilities_Utils::parse_filter_int( $id, 1 ) ?? 0;
+		// Templates and patterns from files can have a name instead of an ID.
+		$lock = 'content_blocks_' . ( $post_id ? $post_id : crc32( is_string( $id ) ? $id : '' ) ) % self::LOCKS . '.lock';
 		if ( in_array( $lock, self::$locks, true ) ) {
 			// A plugin changes a post while this request saves one. It would wait for itself.
 			return $change();
@@ -757,7 +804,9 @@ final class WP_Abilities_Content_Blocks {
 		self::$locks[] = $lock;
 		try {
 			// The permission check already loaded the post, before the other change.
-			clean_post_cache( $post_id );
+			if ( $post_id ) {
+				clean_post_cache( $post_id );
+			}
 			return $change();
 		} finally {
 			self::$locks = array_diff( self::$locks, array( $lock ) );
@@ -814,7 +863,7 @@ final class WP_Abilities_Content_Blocks {
 	 *
 	 * @param array<string, mixed> $input      Input of the ability.
 	 * @param callable             $get_change Gets the post, and returns the new `content` and a `summary` of the
-	 *                                         change, or an error.
+	 *                                         change, or an error. With `is_file`, the content is the one of the file again.
 	 * @return array<string, mixed>|WP_Error Output of the ability, or an error if nothing was saved.
 	 */
 	private static function change( array $input, callable $get_change ) {
@@ -826,7 +875,9 @@ final class WP_Abilities_Content_Blocks {
 		}
 
 		// This took a moment, and people who save in the editor do not wait.
-		clean_post_cache( $post->ID );
+		if ( $post->ID ) {
+			clean_post_cache( $post->ID );
+		}
 		$post = self::get_post( $input );
 		if ( ! $post || $post->post_content !== $before ) {
 			return self::add_status( new WP_Error( 'content_in_use', __( 'Someone saved this item at the same time. Nothing was changed. Try again.' ) ) );
@@ -840,11 +891,17 @@ final class WP_Abilities_Content_Blocks {
 		if ( is_wp_error( $revision ) ) {
 			return self::add_status( $revision );
 		}
+		if ( ! empty( $change['is_file'] ) ) {
+			// The file counts again, also when an update of the theme changes it.
+			wp_trash_post( $post->ID );
+			$revision = 0;
+		}
 
 		WP_Block_Markup::load();
 		$refs   = ( new WP_Block_Markup_Editor( $before, $post->post_type ) )->get_refs();
 		$keys   = array_flip( array( 'ref', 'name', 'label' ) );
-		$after  = get_post( $post->ID )->post_content; // Filters can change it.
+		$post   = self::get_post( $input );
+		$after  = $post->post_content; // Filters can change it.
 		$output = array(
 			'blocks' => array_map(
 				static fn( array $block ): array => in_array( $block['ref'], $refs, true ) ? array_intersect_key( $block, $keys ) : $block,
@@ -852,6 +909,11 @@ final class WP_Abilities_Content_Blocks {
 			),
 			'diff'   => self::get_diff( $before, $after ),
 		);
+		if ( in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true ) ) {
+			$uses = wp_get_uses( $post->post_type, WP_Abilities_Design_Content::get_id( $post ) );
+
+			$output['uses'] = is_wp_error( $uses ) ? '' : $uses['message'];
+		}
 		return $revision ? $output + array( 'revision' => $revision ) : $output;
 	}
 
@@ -866,6 +928,14 @@ final class WP_Abilities_Content_Blocks {
 	 * @return int|WP_Error ID of the revision, 0 if there are no revisions, or an error if nothing was saved.
 	 */
 	private static function save( WP_Post $post, string $content, string $summary ) {
+		$is_new = ! $post->ID;
+		if ( $is_new ) {
+			// Until now, it was only a file. This makes it the first revision, so that the change can be undone.
+			$post = WP_Abilities_Design_Content::create( $post );
+			if ( is_wp_error( $post ) ) {
+				return $post;
+			}
+		}
 		$revision_id     = 0;
 		$set_revision_id = static function ( $id, $post_id ) use ( $post, &$revision_id ): void {
 			if ( (int) $post_id === $post->ID ) {
@@ -894,6 +964,9 @@ final class WP_Abilities_Content_Blocks {
 		remove_action( '_wp_put_post_revision', $set_revision_id );
 		remove_filter( 'wp_save_post_revision_post_has_changed', $has_changed, PHP_INT_MAX );
 		if ( is_wp_error( $result ) ) {
+			if ( $is_new ) {
+				wp_delete_post( $post->ID, true );
+			}
 			return $result;
 		}
 		if ( $revision_id ) {
@@ -910,7 +983,7 @@ final class WP_Abilities_Content_Blocks {
 	 *
 	 * @param WP_Post $post        Post.
 	 * @param int     $revision_id Revision that the change made.
-	 * @return array<string, string>|WP_Error The `content` and a `summary`, or an error if the change cannot be undone.
+	 * @return array<string, string|bool>|WP_Error The change for `change()`, or an error if the change cannot be undone.
 	 */
 	private static function get_undo( WP_Post $post, int $revision_id ) {
 		// The newest one first.
@@ -927,6 +1000,7 @@ final class WP_Abilities_Content_Blocks {
 			'content' => $previous->post_content,
 			/* translators: %s: What the change was, for example "Removed Heading." */
 			'summary' => sprintf( __( 'Undone: %s' ), $summary ),
+			'is_file' => WP_Abilities_Design_Content::is_like_file( $post, $previous->post_content ),
 		);
 	}
 

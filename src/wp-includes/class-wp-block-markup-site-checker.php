@@ -105,7 +105,17 @@ final class WP_Block_Markup_Site_Checker {
 				$this->allowed_blocks = $allowed_blocks ? array_values( $allowed_blocks ) : array();
 			}
 		}
-		$this->check_blocks( parse_blocks( $content ), 'blocks' );
+		// The content of a menu is what is inside of the block that shows it.
+		$menu = 'wp_navigation' === $post_type ? WP_Block_Type_Registry::get_instance()->get_registered( 'core/navigation' ) : null;
+		$this->check_blocks(
+			parse_blocks( $content ),
+			'blocks',
+			$menu ? array(
+				'type'       => $menu,
+				'attributes' => array(),
+			) : array(),
+			$menu ? array( $menu->name ) : array()
+		);
 		return $this->problems;
 	}
 

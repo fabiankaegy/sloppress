@@ -368,6 +368,11 @@ final class WP_Block_Markup_Editor {
 			$processor = new WP_HTML_Tag_Processor( $block['originalContent'] );
 			$text      = $processor->next_tag( 'IMG' ) ? (string) $processor->get_attribute( 'alt' ) : '';
 		}
+		if ( '' === $text && null !== $block['name'] && '' === trim( $block['originalContent'] ) ) {
+			// Blocks that PHP renders have their text in attributes, such as the links of a menu.
+			$texts = array_filter( array_intersect_key( $block['attributes'], array_flip( array( 'label', 'title', 'text', 'content' ) ) ), 'is_string' );
+			$text  = html_entity_decode( wp_strip_all_tags( implode( ' ', $texts ) ), ENT_QUOTES | ENT_HTML5 );
+		}
 		return $text;
 	}
 
