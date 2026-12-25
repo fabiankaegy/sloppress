@@ -506,9 +506,11 @@ test.describe( 'Admin app', () => {
 		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
 		await menu.getByRole( 'link', { name: 'Pages', exact: true } ).click();
 		await expect( heading( page, 'Pages' ) ).toBeVisible();
-		await page.evaluate( () =>
-			window.wp.media( { title: 'Pick an image' } ).open()
-		);
+		await page.evaluate( async () => {
+			// The scripts of a screen run after it shows.
+			await window.wpAdminAppPage.scripts;
+			window.wp.media( { title: 'Pick an image' } ).open();
+		} );
 		const library = page.getByRole( 'dialog' );
 		await expect(
 			library.getByRole( 'heading', { name: 'Pick an image' } )
