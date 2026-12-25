@@ -1110,6 +1110,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **The media library** shows the uses at the end of the details of a file, and in the question before it is deleted. The filter "No uses found" reads everything at once with `_wp_find_files_without_uses()`, and has to agree with `wp_get_uses()` for each file, because someone deletes what it shows. The library itself asks for nothing, so it is as fast as before.
 - **Page builders** keep their layout in custom fields. When one has the address of a file, that is a sign, also for a smaller size of the image.
 - **Templates that nobody chooses,** such as `single`, have a `rule` that says what they are for.
+- **One language:** The names of the places go into sentences. Until a sentence has a translation, all of it is in English (`_wp_fill_sentence()`), because the warning before deleting has to be complete.
 - **Permissions:** The numbers have everything, so that nobody breaks a page that they can't see. Names are only for people who can read the post.
 - **REST:** `used_by` has the numbers, and is null unless `_fields` asks for it, because each item needs a query. The names and signs are in the ability `core/uses-get`, and in `wp uses get`.
 
