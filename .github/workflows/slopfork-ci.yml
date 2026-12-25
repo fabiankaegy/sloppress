@@ -213,29 +213,31 @@ jobs:
         run: npm run lint:published-deps
         working-directory: gutenberg
 
-  # Upstream's tests of the editor take long, so pull requests don't wait for them.
+  # Upstream's tests of the editor. All of them take long, so a pull request only runs a few.
   gutenberg-e2e:
-    name: Gutenberg e2e ${{ matrix.shard }}/6
-    if: github.event_name == 'push' && ! startsWith( github.ref, 'refs/heads/port/' )
+    name: Gutenberg e2e ${{ matrix.part }}
+    if: ${{ ! startsWith( github.ref, 'refs/heads/port/' ) }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        part: ${{ fromJSON( github.event_name == 'pull_request' && '["a few"]' || '["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]' ) }}
     steps:
-      - *checkout
+      # The commit before is the base of a pull request, to find the tests that it changes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
       - *node
       - *npm-cache
-      - run: |
-          npm ci --prefix gutenberg &
-          npm ci
-          wait $!
+      - run: npm ci --prefix gutenberg
       - *download-build
       - *unpack-build
       - run: npm exec --no -- playwright install --with-deps chromium
         working-directory: gutenberg/test/e2e
-      - run: npm run test:e2e:gutenberg -- --project=chromium --fully-parallel --shard=${{ matrix.shard }}/6
+      - run: npm run test:e2e:gutenberg -- --project=chromium --fully-parallel ${{ matrix.part == 'a few' && '$( tools/slopfork/gutenberg-e2e/pull-request-specs.sh HEAD^1 )' || format( '--shard={0}', matrix.part ) }}
         env:
+          SITES: 3
           PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --env PHP_CLI_SERVER_WORKERS --entrypoint php wordpressdevelop/php:8.4-fpm
