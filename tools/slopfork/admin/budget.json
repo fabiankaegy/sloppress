@@ -9,66 +9,66 @@
 	},
 	"screens": {
 		"Dashboard": {
-			"js": 1250,
+			"js": 1256,
 			"css": 192,
 			"html": 41,
-			"files": 100,
+			"files": 101,
 			"queries": 40,
 			"styled": 3
 		},
 		"Posts": {
-			"js": 1132,
+			"js": 1138,
 			"css": 192,
 			"html": 43,
-			"files": 90,
+			"files": 91,
 			"queries": 40,
 			"styled": 3
 		},
 		"Media": {
-			"js": 1217,
+			"js": 1223,
 			"css": 189,
 			"html": 51,
-			"files": 89,
+			"files": 90,
 			"queries": 24,
 			"styled": 3
 		},
 		"Comments": {
-			"js": 1135,
+			"js": 1141,
 			"css": 189,
 			"html": 42,
-			"files": 89,
+			"files": 90,
 			"queries": 22,
 			"styled": 4
 		},
 		"Categories": {
-			"js": 1135,
+			"js": 1141,
 			"css": 189,
 			"html": 39,
-			"files": 89,
+			"files": 90,
 			"queries": 18,
 			"styled": 2
 		},
 		"Plugins": {
-			"js": 1165,
+			"js": 1171,
 			"css": 190,
 			"html": 42,
-			"files": 97,
+			"files": 98,
 			"queries": 19,
 			"styled": 2
 		},
 		"Users": {
-			"js": 1135,
+			"js": 1141,
 			"css": 189,
 			"html": 42,
-			"files": 89,
+			"files": 90,
 			"queries": 21,
 			"styled": 3
 		},
 		"Settings": {
-			"js": 838,
+			"js": 844,
 			"css": 202,
 			"html": 61,
-			"files": 92,
+			"files": 93,
 			"queries": 17,
 			"styled": 9
 		}
@@ -82,6 +82,7 @@
 		"wp-admin/css/media.css": 5,
 		"wp-admin/css/themes.css": 7,
 		"wp-admin/js/common.js": 9,
+		"wp-admin/js/editor-first-frame.js": 6,
 		"wp-admin/js/updates.js": 10,
 		"wp-includes/css/dashicons.css": 36,
 		"wp-includes/css/dist/admin-app/style.css": 15,
