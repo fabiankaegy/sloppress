@@ -118,6 +118,30 @@ class Tests_Admin_wpAdminAppConnectedApps extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Turning it on brings the connections from before back, so an administrator sees them first.
+	 *
+	 * @covers ::wp_admin_app_get_connected_apps_screen
+	 */
+	public function test_stopped_connections_are_in_the_screen() {
+		wp_set_current_user( $this->users['admin'] );
+		$screen = wp_admin_app_get_connected_apps_screen();
+		$this->assertTrue( $screen['isOn'] );
+		$this->assertSame( 0, $screen['stopped'] );
+		$this->assertNull( $screen['description'] );
+
+		update_option( 'connected_apps_enabled', 0 );
+		$screen = wp_admin_app_get_connected_apps_screen();
+		$this->assertFalse( $screen['isOn'] );
+		$this->assertSame( 3, $screen['stopped'] );
+		$this->assertSame( array( 'App of admin' ), wp_list_pluck( $screen['connections'], 'name' ) );
+		$this->assertStringContainsString( 'Apps are stopped.', $screen['description']['text'] );
+
+		// Ending works too, before it is on again.
+		wp_admin_app_call_function( 'connected-apps/end', array( wp_list_pluck( WP_Connected_Apps::get_connections(), 'id' ) ) );
+		$this->assertSame( 0, wp_admin_app_get_connected_apps_screen()['stopped'] );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_print_connected_apps_row
 	 */
 	public function test_profile_has_a_row_for_the_own_apps() {

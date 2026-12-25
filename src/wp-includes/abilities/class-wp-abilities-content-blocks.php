@@ -601,7 +601,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param array<string, mixed> $input Input of the ability.
 	 * @return WP_Post|null Post, or null if there is none of this type.
 	 */
-	private static function get_post( array $input ): ?WP_Post {
+	public static function get_post( array $input ): ?WP_Post {
 		$where = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
 		if ( in_array( $where['type'] ?? null, WP_Abilities_Design_Content::TYPES, true ) ) {
 			return WP_Abilities_Design_Content::find( $where['type'], $where['id'] ?? 0 );
@@ -644,7 +644,7 @@ final class WP_Abilities_Content_Blocks {
 	 *
 	 * @return string[] Names.
 	 */
-	private static function get_post_types(): array {
+	public static function get_post_types(): array {
 		$types = array_filter( get_post_types( array( 'show_in_abilities' => true ) ), static fn( $type ) => 'attachment' !== $type && post_type_supports( $type, 'editor' ) );
 		// Only the abilities for blocks know that these can be a file.
 		return array_values( array_unique( array_merge( $types, array_filter( WP_Abilities_Design_Content::TYPES, 'post_type_exists' ) ) ) );

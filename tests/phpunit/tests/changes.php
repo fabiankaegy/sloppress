@@ -505,6 +505,45 @@ class Tests_Changes extends WP_UnitTestCase {
 		do_action( 'wp_scheduled_delete' );
 		$this->assertSame( array(), wp_get_changes() );
 	}
+
+	/**
+	 * @covers WP_Run_Worker
+	 */
+	public function test_everything_that_a_run_did_is_one_change() {
+		global $wpdb;
+		$posts = array( self::create(), self::create() );
+		$found = array();
+		wp_register_run_type(
+			'test/changes',
+			array(
+				'callback'            => static function ( WP_Run $run ) use ( $posts, &$found ): bool {
+					$run->step( 'first', static fn() => self::update( $posts[0]->ID, array( 'post_title' => 'By a run' ) ) );
+					$found[] = wp_get_change_id();
+					if ( 1 === count( $found ) ) {
+						$run->pause();
+					}
+					$run->step( 'second', static fn() => self::update( $posts[1]->ID, array( 'post_title' => 'By a run' ) ) );
+					return true;
+				},
+				'permission_callback' => '__return_true',
+			)
+		);
+		add_filter( 'pre_http_request', static fn() => new WP_Error( 'no', 'timed out' ) );
+
+		$run = wp_start_run( 'test/changes' );
+		wp_work_on_run( $run );
+		$wpdb->query( "UPDATE $wpdb->runs SET not_before = 0" );
+		$run = wp_work_on_run( $run );
+		wp_unregister_run_type( 'test/changes' );
+
+		$this->assertSame( 'completed', $run->state );
+		$this->assertSame( array( strtolower( $run->id ), strtolower( $run->id ) ), $found, 'Both slices have the ID of the run.' );
+		$this->assertSame( '', wp_get_change_id() );
+		$this->assertCount( 2, wp_get_changes( $run->id )[0]['items'] );
+
+		$this->assertTrue( wp_undo_change( $run->id )['is_done'] );
+		$this->assertSame( array( 'Title', 'Title' ), array( get_post( $posts[0]->ID )->post_title, get_post( $posts[1]->ID )->post_title ) );
+	}
 }
 
 // Until WordPress knows who acts, the tests have the smallest version of it.
