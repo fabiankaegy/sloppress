@@ -334,6 +334,39 @@ test.describe( 'Meta boxes in the form of a post', () => {
 		await expect( form.saved ).toBeDisabled();
 	} );
 
+	test( 'has a way to the classic screen, and back', async ( { page } ) => {
+		await page.goto( `${ NEW_EXHIBIT }&admin_screen=app` );
+		const form = getForm( page );
+		await form.title.fill( 'Two ways' );
+		await form.publish.click();
+		await expect( form.message ).toHaveText( [ /published/ ] );
+		const { pathname, search } = new URL( page.url() );
+
+		await page
+			.getByRole( 'button', { name: 'Options', exact: true } )
+			.click();
+		await page
+			.getByRole( 'menuitem', { name: 'Switch to the classic screen' } )
+			.click();
+		const classicTitle = page.locator( '#titlewrap #title' );
+		await expect( classicTitle ).toHaveValue( 'Two ways' );
+		// It stays, also after a save and for other posts.
+		await classicTitle.fill( 'Two ways, again' );
+		await page.locator( '#publish' ).click();
+		await expect( page.locator( '#message' ) ).toBeVisible();
+		await page.goto( NEW_EXHIBIT );
+		await expect( classicTitle ).toBeVisible();
+
+		await page.goto( pathname + search );
+		await page
+			.getByRole( 'link', { name: 'Switch to the new screen' } )
+			.click();
+		await expect( form.artist ).toBeVisible();
+		await expect( form.title ).toHaveValue( 'Two ways, again' );
+		await page.goto( pathname + search );
+		await expect( form.artist ).toBeVisible();
+	} );
+
 	// Plugins with a bar of their own do all of this.
 	test( 'fit into the window below what a plugin adds', async ( {
 		page,
