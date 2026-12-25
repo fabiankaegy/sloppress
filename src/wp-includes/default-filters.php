@@ -563,6 +563,8 @@ add_action( 'init', '_wp_show_login_step_early', PHP_INT_MIN );
 add_action( 'admin_init', '_wp_store_login_step_names', PHP_INT_MAX );
 add_action( 'login_init', '_wp_store_login_step_names', PHP_INT_MAX );
 add_action( 'template_redirect', '_wp_show_login_step_on_site', 0 );
+add_action( 'after_password_reset', array( 'WP_Login_Limit', 'end_wait' ) );
+add_action( 'profile_update', '_wp_end_login_wait_after_new_password', 10, 2 );
 add_filter( 'determine_current_user', 'wp_validate_auth_cookie' );
 add_filter( 'determine_current_user', 'wp_validate_logged_in_cookie', 20 );
 add_filter( 'determine_current_user', 'wp_validate_application_password', 20 );

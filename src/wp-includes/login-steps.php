@@ -38,7 +38,7 @@
  *
  * It only works on the action `login_steps_init`, which runs as soon as someone logs in. Add the callback when the
  * plugin loads and not on `init`, because some plugins log people in before that. The user is not the current user
- * in any of the callbacks.
+ * in any of the callbacks. Register the step in each request, and let `is_needed` decide who gets it.
  *
  * In a network, someone who logs in on one site is logged in on all of them. So a plugin with a step has to be active
  * for the whole network, or people can log in on a site without it.
@@ -456,6 +456,21 @@ function _wp_refuse_password_with_login_steps( $user ) {
 		__( '<strong>Error:</strong> This account needs more than a password. Please log in in the browser, or use an application password.' ),
 		array( 'status' => 401 )
 	);
+}
+
+/**
+ * Lets someone answer again when they have a new password from their profile or from an administrator.
+ *
+ * @access private
+ *
+ * @param int     $user_id  The user.
+ * @param WP_User $old_user The user before the change.
+ */
+function _wp_end_login_wait_after_new_password( $user_id, $old_user ) {
+	$user = get_userdata( $user_id );
+	if ( $user && $user->user_pass !== $old_user->user_pass ) {
+		WP_Login_Limit::end_wait( $user );
+	}
 }
 
 /**
