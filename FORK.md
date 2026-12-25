@@ -629,7 +629,8 @@ An agent that changes one heading should not have to read and send the whole pag
 - **A run is not a request.** It has a state, and a log of numbered events. A request only moves it forward for a while, or reads what is new since a number. `wp_register_run_type()` says what the work is, `wp_start_run()` starts it.
 - **The callback is a normal function.** WordPress calls it from its start again in each slice. A `step()` that is done gives its stored result, so nothing happens twice. When PHP died in the middle of one, nobody knows if it happened, and a person decides. `repeat` says how often it can run again without that. For what costs money, once is enough.
 - **Who works, the best first:** the request of the open browser, which streams at the same time, a request of the site to itself, WP-Cron, and a visit after its answer. Only the one who works streams. All others ask every second, so nobody keeps a PHP worker busy only to read.
-- **One run at a time** (`WP_MAX_RUNS`, filter `wp_max_runs`), because two of them stop a site with two PHP workers. The others are `queued`, and a long one lets them go first after two minutes. The queue goes from person to person, and nobody can have more than 20 open.
+- **A run in a run** works inside of it, with `$run->run()`, or when a step returns a run that has just started. It has one worker, one log and one thing to cancel, and its events have a `part`. A run that waits for another one would hold the only place that the other one needs, so that fails at once.
+- **One run at a time** (`WP_MAX_RUNS`, filter `wp_max_runs`), because two of them stop a site with two PHP workers. The others are `queued`. A long one gives its place away between two steps, or in the middle of an answer that can go on later: at once for a new run that somebody watches, and otherwise after 10 seconds. So a short request starts after 1 to 2 seconds. Only an answer that needs one open connection keeps the place until its end. The queue goes from person to person, and nobody can have more than 20 open.
 - **Nothing gets lost or doubled.** Each write of a worker is one statement with its token as the condition. So text and position can not be apart, and a worker that lost the run can not write. That is why there are two tables, and why nobody should write to them without `WP_Run_Store`. A worker that says nothing for 15 seconds is dead. After five deaths at the same place, or 20 in a row, the run fails, because it would keep the others waiting forever.
 - **The tables have their own version** (`wp_runs_db_version`), and are created with the first run. `$wp_db_version` stays the one of upstream, because its updates look at that number.
 - **Rights:** The work has the rights that its owner has now. It ends when they lose them or are deleted, and waits when they log out or get a new password. On a network, a changed role counts for the other sites from the next slice. Each run stores how it was started. What an app may do less than the user is a limit (`wp_register_run_limit()`), which WordPress applies to each slice. Each limit has to be named in the run, also when there is none. Otherwise, or when nobody knows it anymore, the run fails. An app only sees, answers and cancels what it started itself. For an app with an access token, that is the same connection with the same scopes, and each slice asks again if the connection still exists. Disconnecting it, or turning off all apps, ends its runs at once. The names of the limits of WordPress are reserved, because a plugin that replaces one would give an app all rights of the user.
@@ -642,6 +643,25 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 **Files:** `runs.php`, `runs/` and `rest-api/endpoints/class-wp-rest-runs-controller.php` in `src/wp-includes/`, `wp_get_runs_schema()` in `src/wp-admin/includes/schema.php`, `wp_ajax_nopriv_continue_run()`, and `gutenberg/packages/runs/`.
 
 **Tests:** `tests/phpunit/tests/runs/`, which has those of a security review, `tests/phpunit/tests/rest-api/rest-runs-controller.php`, and `gutenberg/packages/runs/src/test/`.
+
+### Answers of AI models that arrive live, and take as long as they need
+
+**Intent:** A large model thinks for minutes and then writes a long draft. The person sees the text while it is written, can close the tab, and finds it when they come back. This is the AI part of "Work that takes longer than a request".
+
+- **`wp_ai_client_generate_in_run( $run, $name, $prompt )`** is all that a plugin needs. The result is the same as without a run. The text is in the log of the run as `text` events, with the reasoning as `thought`.
+- **A provider says what it can do.** A model with `ResumableTextGenerationModelInterface` goes on after a position, such as a background job, so each request can take over in the middle. All others need one connection until the end. Then a worker without a browser does it, because it can live for many minutes, and the browser asks every second.
+- **Nothing is paid twice in silence.** When PHP dies during an answer that can not go on, it starts again once, with a `restart` event for the readers. After that, a person decides. A connection that breaks is an error, with what arrived still there.
+- **Stopping** a run also stops the job at the provider.
+- **Streaming is inside of the HTTP API,** so its filters, proxy settings and checks for private addresses apply. The request runs in a Fiber, which stops at each piece until somebody reads it. It needs cURL. Without it, the answer comes as a whole.
+- **`Requests` sends a request again when it can not decompress the answer.** So a streamed request asks for no compression.
+
+To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that only pretends, and a plugin with a screen.
+
+**When syncing:** The streaming in `php-ai-client/` is open work from upstream, on top of version 1.5.1. Take upstream's version when it has it, and keep `ResumableTextGenerationModelInterface` with the position in the chunks. The files have to look like those of `tools/php-ai-client/installer.sh` with PHP 8.4, because PHP 8.5 prints them differently.
+
+**Files:** `ai-client.php`, `class-wp-ai-client-run-answer.php` and `adapters/class-wp-ai-client-response-stream.php` in `src/wp-includes/ai-client/`, and `src/wp-includes/php-ai-client/src/`.
+
+**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_GenerateInRun_Test.php`.
 
 ### Change the look of the whole site
 
@@ -1239,6 +1259,22 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **Files:** `src/js/_enqueues/admin/editor-first-frame.js`. `wp_print_editor_first_frame()` in `src/wp-admin/includes/editor-canvas.php` prints it in the editor, called from `edit-form-blocks.php`, and `wp_admin_app_enqueue()` loads it in the app.
 
 **Tests:** `tests/e2e/specs/editor-first-frame.test.js`.
+
+### A model that works on the site until it is done
+
+**Intent:** A person asks for something, such as better titles for all posts, and a model does it with abilities. It can take an hour, asks when only a person can decide, and waits for the answer for days. The person can close the tab at any time.
+
+- **`wp_ai_client_run_agent( $run, $name, $request, $abilities )`** is the loop. Each answer of the model and each ability is a step of the run, so the conversation is in the log and nothing happens twice. Only abilities that are read-only or idempotent run again after PHP died. For all others, a person decides.
+- **Questions** come from `wp_ask_person()`, also those of the model itself (`core/person-ask`). The loop runs the ability again with the answer. A "no" can have a reason, which the model gets. Only a person who is logged in can answer.
+- **What can destroy something needs a yes,** and so does what does not say if it can. When the site has permissions for AI, those decide.
+- **The log says what happens on the site:** `progress` has the object and "3 of 22", and `change` what is different and how to undo it. An ability does the action `wp_ability_changed` for that. Changes stay in the log after someone cancels.
+- **The text of an exception** does not go to the provider of the model, because it can have secrets.
+- **After 50 answers,** a person decides if it goes on, because it costs money.
+- **A list of runs** has only small rows, with the title, the state, the progress, the question and the number of changes.
+
+**Files:** `src/wp-includes/ai-client/class-wp-ai-client-run-agent.php`, `ai-client.php` next to that folder, and `report_change()` in `abilities/class-wp-abilities-content-blocks.php`.
+
+**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_RunAgent_Test.php`.
 
 ### An ability can ask the person
 

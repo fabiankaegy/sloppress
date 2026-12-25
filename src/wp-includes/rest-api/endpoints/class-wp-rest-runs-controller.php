@@ -80,13 +80,33 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 					'callback'            => array( $this, 'create_item' ),
 					'permission_callback' => array( $this, 'get_item_permissions_check' ),
 					'args'                => array(
-						'type'  => array(
+						'type'    => array(
 							'description' => __( 'Name of the run type.' ),
 							'type'        => 'string',
 							'required'    => true,
 						),
-						'input' => array( 'description' => __( 'What the work is about.' ) ),
-						'key'   => array(
+						'input'   => array( 'description' => __( 'What the work is about.' ) ),
+						'title'   => array(
+							'description' => __( 'What people read in a list of runs.' ),
+							'type'        => 'string',
+							'maxLength'   => 200,
+						),
+						'context' => array(
+							'description'          => __( 'Where the request started, such as the post that is open.' ),
+							'type'                 => 'object',
+							'properties'           => array(
+								'object' => array(
+									'type'       => 'object',
+									'properties' => array(
+										'type' => array( 'type' => 'string' ),
+										'id'   => array( 'type' => array( 'integer', 'string' ) ),
+									),
+								),
+								'block'  => array( 'type' => 'string' ),
+							),
+							'additionalProperties' => false,
+						),
+						'key'     => array(
 							'description' => __( 'A second request with the same key returns the first run.' ),
 							'type'        => 'string',
 							'maxLength'   => 200,
@@ -210,7 +230,8 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 			$run = new WP_Run( $row );
 			// An app only sees what it started itself.
 			if ( WP_Run_Owner::can_work( $run ) ) {
-				$items[] = $this->describe( $run );
+				// The request and the result can be long, and are for the one that is open.
+				$items[] = array_diff_key( $this->describe( $run ), array_flip( array( 'input', 'result' ) ) );
 			}
 		}
 		return new WP_REST_Response( $items );
@@ -231,8 +252,10 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 		}
 
 		$args = array( 'watched' => true );
-		if ( isset( $request['key'] ) ) {
-			$args['key'] = $request['key'];
+		foreach ( array( 'key', 'title', 'context' ) as $name ) {
+			if ( isset( $request[ $name ] ) ) {
+				$args[ $name ] = $request[ $name ];
+			}
 		}
 
 		$run = wp_start_run( $request['type'], $request['input'], $args );
@@ -425,10 +448,10 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 			}
 		};
 
-		$worked = WP_Run_Worker::work( $run->id, min( WP_Run_Worker::LIMIT_WITH_BROWSER, WP_Run_Worker::get_limit() ), $listener, $dead );
+		$worked = ! $run->is_waiting_for_long() && WP_Run_Worker::work( $run->id, min( WP_Run_Worker::LIMIT_WITH_BROWSER, WP_Run_Worker::get_limit() ), $listener, $dead );
 		$run->refresh();
 		$is_here = ! connection_aborted();
-		if ( $is_here && ! $run->is_over() && WP_Run_Owner::can_work( $run ) ) {
+		if ( $is_here && ! $run->is_over() && ! $run->is_waiting_for_long() && WP_Run_Owner::can_work( $run ) ) {
 			// Either this browser continues, or the current worker stops for it when it can.
 			WP_Run_Store::want( $run->id );
 		}
@@ -440,7 +463,7 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 			)
 		);
 
-		if ( $worked ) {
+		if ( $worked || $run->is_waiting_for_long() ) {
 			WP_Run_Worker::expect_at_end();
 		}
 	}
@@ -489,7 +512,13 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 			return $data;
 		}
 
-		$data         += array( 'input' => $run->input ) + $run->jsonSerialize();
+		$data         += array(
+			'title'   => $run->title,
+			'context' => (object) $run->context,
+			'since'   => gmdate( 'Y-m-d\TH:i:s', $run->since ),
+			'changes' => $run->count_changes(),
+			'input'   => $run->input,
+		) + $run->jsonSerialize();
 		$data['ahead'] = 'queued' === $run->state ? WP_Run_Store::count( 'running' ) + WP_Run_Store::count( 'queued', $run->since ) : 0;
 		if ( null !== $after ) {
 			$data['events'] = array_map( array( WP_Run::class, 'hide_private' ), $run->get_events( $after ) );
@@ -529,14 +558,25 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 					'readonly'    => true,
 				),
 				'created'   => $text( __( 'When the run was started, in GMT.' ), array( 'format' => 'date-time' ) ),
-				'input'     => array( 'description' => __( 'What the work is about. Only for the author, like everything that follows.' ) ),
+				'title'     => array( 'readonly' => false ) + $text( __( 'What people read in a list of runs. Only for the author, like everything that follows.' ) ),
+				'context'   => array(
+					'description' => __( 'Where the request started, such as the post that is open.' ),
+					'type'        => 'object',
+				),
+				'since'     => $text( __( 'Since when it has this state, in GMT.' ), array( 'format' => 'date-time' ) ),
+				'changes'   => array(
+					'description' => __( 'Number of changes to the site.' ),
+					'type'        => 'integer',
+					'readonly'    => true,
+				),
+				'input'     => array( 'description' => __( 'What the work is about. Not in lists.' ) ),
 				'progress'  => array(
 					'description' => __( 'The newest progress.' ),
 					'type'        => array( 'object', 'null' ),
 					'readonly'    => true,
 				),
 				'result'    => array(
-					'description' => __( 'What came out.' ),
+					'description' => __( 'What came out. Not in lists.' ),
 					'readonly'    => true,
 				),
 				'error'     => array( 'type' => array( 'string', 'null' ) ) + $text( __( 'Why it failed.' ) ),
@@ -559,6 +599,7 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 						'properties' => array(
 							'seq'  => array( 'type' => 'integer' ),
 							'time' => array( 'type' => 'number' ),
+							'part' => array( 'type' => 'string' ),
 							'type' => array( 'type' => 'string' ),
 							'data' => array(),
 						),
