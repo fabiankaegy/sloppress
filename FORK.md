@@ -1135,7 +1135,7 @@ Each entry has the intent, the files, and the tests that prove it works.
 - `useRecordForm()` and `RecordForm` show what is wrong next to each field, including what the server refused, and move the focus to the first problem. They do not save, so a screen can put its buttons anywhere.
 - A number stays as it was entered: a required number that is cleared is empty and not 0, and `'decimals' => 'any'` in the `format` keeps all decimals.
 - `group` is a control for an object, `repeater` for a list of objects. Both take `fields` and `form`, like a DataForm.
-- A required field has "(required)" after its label, in lower case like the classic forms. Upstream writes "(Required)".
+- A required field has "(required)" after its label, in lower case like the classic forms. Upstream writes "(Required)", so `gutenberg/packages/admin-app-dataviews/` changes that text for the forms of the admin app, and the packages stay the same.
 - `visibleWhen` shows a field only for certain values of another field. PHP can send it, because it is data. A field that is not shown or read-only is not validated.
 - `image`, `gallery`, `file`, `relation`, `link` and `richText` are in the script module `@wordpress/core-fields/controls`, which only loads when a field names one of them. `useFieldControls()` loads it on a screen without the editor.
 - The default export of a script module for fields can be a function. It gets each field, so a plugin can add controls by name in the same way.
