@@ -4,24 +4,16 @@ const fs = require( 'fs' );
 const path = require( 'path' );
 const { createComponentStories, load: loadComponents } = require( './components' );
 const { startPhp } = require( './php' );
-const { findProject } = require( './sources' );
+const { findProject, listFiles, IS_IGNORED } = require( './sources' );
 const { watchBuild } = require( './watch-build' );
 const { createBlockStories, createErrorStories, createPatternStories, createStyleStories, createTemplateStories, toExport, toTitle } = require( './stories' );
 
 const BASE = '/wordpress';
-const IS_IGNORED = /[\\/](node_modules|vendor|\.git)[\\/]/;
 const IS_BUILT = /[\\/](build|dist)[\\/]/;
-const IS_COMPONENT = /(?<!\.(stories|test|spec))\.tsx$/;
+const IS_COMPONENT = /(?<!\.(stories|story|test|spec))\.tsx$/;
 const EMPTY_CATALOG = { blocks: {}, colors: [], images: [], parts: [], patterns: [], styles: [], templates: [], variations: {} };
 
-const findFiles = ( directory, pattern ) =>
-	fs.existsSync( directory )
-		? fs
-				.readdirSync( directory, { recursive: true } )
-				.map( ( file ) => path.join( directory, file ) )
-				.filter( ( file ) => pattern.test( file ) && ! IS_IGNORED.test( file ) )
-				.sort()
-		: [];
+const findFiles = ( directory, pattern ) => ( fs.existsSync( directory ) ? listFiles( directory ).filter( ( file ) => pattern.test( file ) ).sort() : [] );
 
 async function createProject( directory ) {
 	const project = findProject( directory );
@@ -160,7 +152,7 @@ async function createProject( directory ) {
 		const names = new Map();
 		return {
 			component,
-			meta: { ...meta, title: ( titles.get( toKey( meta.title ) ) ?? 0 ) > 1 ? `${ meta.title } (${ block ?? content?.pattern ?? template?.slug ?? path.basename( file ).replace( /\.\w+$/, '' ) })` : meta.title },
+			meta: { ...meta, title: ( titles.get( toKey( meta.title ) ) ?? 0 ) > 1 ? `${ meta.title } (${ block ?? content?.pattern ?? template?.slug ?? path.relative( getSource( file ).root, file ).replace( /(\/index)?\.\w+$/, '' ) })` : meta.title },
 			stories: stories.map( ( story ) => {
 				const key = toExport( story.name ).toLowerCase();
 				const count = ( names.get( key ) ?? 0 ) + 1;

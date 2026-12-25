@@ -62,7 +62,12 @@ test( 'blocks, patterns, parts, styles and other components have stories, in the
 		'Bay Blocks/Components/Saved': [ 'Default', 'Too much', 'Empty', 'Written' ],
 		'Bay Blocks/Components/Label': [ 'Default' ],
 		// These have no `*.stories` file, and no block.
+		'Bay Blocks/Components/Buoy': [ 'Default', 'Color: green' ],
 		'Bay Blocks/Components/Chooser': [ 'Default' ],
+		'Bay Blocks/Components/Crane': [ 'Default' ],
+		'Bay Blocks/Components/Lamp': [ 'Default', 'Color: green' ],
+		'Bay Blocks/Components/Title (shared/panel/title)': [ 'Default' ],
+		'Bay Blocks/Components/Title (shared/sheet/title)': [ 'Default' ],
 		'Bay Blocks/Components/Tag': [ 'Default', 'Tone: loud', 'Size: 2', 'Is new' ],
 		// This one has, so there is nothing else.
 		'Bay Blocks/Components/Stamp': [ 'Written' ],
@@ -125,6 +130,18 @@ test( 'a component without a block has stories from its TypeScript props', async
 	const unknown = await storybook.openPage( 'bay-blocks-components-chooser--default' );
 	await unknown.getByRole( 'alert' ).filter( { hasText: 'Chooser needs the prop "renderItem", of the type ( name: string ) => JSX.Element.' } ).waitFor();
 	await unknown.close();
+	// Without reading its type, nobody knows that it needs the height.
+	const wrapped = await storybook.openPage( 'bay-blocks-components-crane--default' );
+	await wrapped.getByRole( 'alert' ).filter( { hasText: "The props of Crane cannot be read, because of their type: Extended< { height: number }, 'div' >." } ).waitFor();
+	await wrapped.close();
+	const lamp = await storybook.openPage( 'bay-blocks-components-lamp--default' );
+	await lamp.getByText( 'The lamp is red' ).waitFor();
+	// What another component imports is not installed, and only that one says so.
+	const buoy = await storybook.openPage( 'bay-blocks-components-buoy--default' );
+	await buoy.getByText( 'The package @wordpress/element is not installed.' ).first().waitFor();
+	assert.equal( await lamp.locator( 'vite-error-overlay' ).count(), 0 );
+	await buoy.close();
+	await lamp.close();
 } );
 
 test( 'a change to the props of a component changes its stories', async () => {

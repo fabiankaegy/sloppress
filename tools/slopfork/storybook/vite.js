@@ -8,6 +8,7 @@ const { toCsf } = require( './stories' );
 
 const TYPES = { css: 'text/css', gif: 'image/gif', html: 'text/html', jpeg: 'image/jpeg', jpg: 'image/jpeg', js: 'text/javascript', json: 'application/json', map: 'application/json', mjs: 'text/javascript', mp3: 'audio/mpeg', mp4: 'video/mp4', png: 'image/png', svg: 'image/svg+xml', ttf: 'font/ttf', webm: 'video/webm', webp: 'image/webp', woff: 'font/woff', woff2: 'font/woff2' };
 const PREFIX = '\0story:';
+const MISSING = '\0missing:';
 
 /**
  * Whether a request is from Storybook itself. For WordPress, all of them are from an administrator, so other
@@ -137,6 +138,10 @@ function wordpress( project ) {
 				const own = await this.resolve( source, importer, { ...options, skipSelf: true } );
 				return own ?? this.resolve( source, path.join( __dirname, 'preview/reference.mjs' ), { ...options, skipSelf: true } );
 			}
+			// One component that imports what is not installed must not stop the build, or show its error in all others.
+			if ( /^[@\w]/.test( source ) && importer?.startsWith( project.root + path.sep ) && ! importer.includes( 'node_modules' ) ) {
+				return ( await this.resolve( source, importer, { ...options, skipSelf: true } ) ) ?? `${ MISSING }${ source }:${ importer.split( '?' )[ 0 ] }.js`;
+			}
 			return null;
 		},
 		/** Many projects have JSX in files that end in `.js`. */
@@ -156,6 +161,13 @@ function wordpress( project ) {
 			if ( id === '\0axe' ) {
 				const file = require.resolve( 'axe-core/axe.min.js', { paths: [ path.dirname( require.resolve( '@storybook/addon-a11y/package.json' ) ) ] } );
 				return `export default ${ JSON.stringify( fs.readFileSync( file, 'utf8' ) ) };`;
+			}
+			if ( id.startsWith( MISSING ) ) {
+				const [ , source, importer ] = id.slice( MISSING.length, -3 ).match( /^([^:]+):(.+)$/ );
+				// Without what the file imports, the browser would stop before the error, and not say what is wrong.
+				const names = [ ...fs.readFileSync( importer, 'utf8' ).matchAll( /\{([^{}]*)\}\s*from\s*['"]([^'"]+)['"]/g ) ].filter( ( match ) => match[ 2 ] === source ).flatMap( ( match ) => match[ 1 ].split( ',' ) ).map( ( name ) => name.trim().replace( /^type\s+/, '' ).split( /\s/ )[ 0 ] );
+				const exported = [ ...new Set( names ) ].filter( ( name ) => name && name !== 'default' ).map( ( name ) => `missing as ${ name }` );
+				return `const missing = null;\nexport { ${ [ 'missing as default', ...exported ].join( ', ' ) } };\nthrow new Error( ${ JSON.stringify( `The package ${ source } is not installed. Install it, and start Storybook again.` ) } );`;
 			}
 			if ( id.startsWith( PREFIX ) ) {
 				const file = id.slice( PREFIX.length, -3 );

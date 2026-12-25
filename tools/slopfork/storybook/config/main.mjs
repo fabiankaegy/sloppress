@@ -20,7 +20,7 @@ let channel;
 
 /** Lists the stories that `stories.js` creates. */
 const indexer = {
-	test: /(block\.json|\/patterns\/.*\.php|\/(parts|templates)\/.*\.html|\/style\.css|(?<!\.(stories|test|spec))\.tsx)$/,
+	test: /(block\.json|\/patterns\/.*\.php|\/(parts|templates)\/.*\.html|\/style\.css|(?<!\.(stories|story|test|spec))\.tsx)$/,
 	async createIndex( file ) {
 		await project.waitFor( file );
 		const { meta, stories } = project.getStories( file ) ?? { stories: [] };
@@ -45,11 +45,12 @@ const writtenIndexer = {
 export default {
 	core: { disableTelemetry: true, disableWhatsNewNotifications: true },
 	framework: packageDir( '@storybook/react-vite' ),
+	// Storybook does not look into `node_modules`, but only as long as no pattern has that word.
 	stories: project.sources.flatMap( ( { root, type } ) => [
-		'!(node_modules|vendor)/**/block.json',
+		'!(vendor)/**/block.json',
 		'patterns/**/*.php',
-		'!(build|dist|node_modules|vendor)/**/*.stories.@(js|jsx|ts|tsx)',
-		'!(build|dist|node_modules|vendor)/**/!(*.stories|*.test|*.spec).tsx',
+		'!(build|dist|vendor)/**/*.stories.@(js|jsx|ts|tsx)',
+		'!(build|dist|vendor)/**/!(*.stories|*.story|*.test|*.spec).tsx',
 		...( type === 'theme' ? [ '@(parts|templates)/**/*.html', 'style.css' ] : [] ),
 	].map( ( files ) => ( { directory: root, files, titlePrefix: '' } ) ) ),
 	// Stories can also change when another file does, for example when a build is done or a plugin works again.
