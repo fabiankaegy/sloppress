@@ -43,6 +43,10 @@ interface FrameProps {
 
 const NO_STATES = {};
 
+/** People click into each text of a copy, and only the block it belongs to matters then. */
+const REACHABLE =
+	'*{pointer-events:auto!important;user-select:text!important;-webkit-user-select:text!important}';
+
 /** Shows one version of the component: a copy of the canvas in a screen of its size. */
 export default function Frame( {
 	version,
@@ -125,7 +129,7 @@ export default function Frame( {
 	}, [ source, frameDocument, key, onChangeDocument, onUpdate ] );
 
 	useLayoutEffect( () => {
-		copyRef.current?.setStyles( css );
+		copyRef.current?.setStyles( css + REACHABLE );
 	}, [ css, source, frameDocument ] );
 	const stateId = state?.clientId;
 	const stateName = state?.name;

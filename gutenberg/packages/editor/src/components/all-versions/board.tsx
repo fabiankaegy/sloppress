@@ -32,7 +32,7 @@ import {
 } from './get-versions';
 import Look, { useContentContext } from './look';
 import useContent from './use-content';
-import type { Position } from './position';
+import { findText, type Position } from './position';
 import { useThrottledValue } from './use-throttled-value';
 import useComponentWidth from './use-component-width';
 import useLayoutProblems from './use-layout-problems';
@@ -573,13 +573,18 @@ export default function Board( {
 			return;
 		}
 		setPosition( undefined );
-		const { clientId, attributeKey, offset } = position;
 		// The click gave the focus to the copy.
 		canvasDocument?.defaultView?.focus();
-		if ( attributeKey ) {
-			selectionChange( clientId, attributeKey, offset, offset );
+		const text = canvasDocument && findText( canvasDocument, position );
+		if ( text ) {
+			selectionChange(
+				position.clientId,
+				text.attributeKey,
+				text.offset,
+				text.offset
+			);
 		} else {
-			selectBlock( clientId );
+			selectBlock( position.clientId );
 		}
 	}, [ position, isReady, canvasDocument, selectionChange, selectBlock ] );
 	const open = useCallback(

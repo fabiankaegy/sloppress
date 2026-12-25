@@ -1,10 +1,16 @@
 /** A place in a block, to put the caret where someone clicked. */
 export interface Position {
 	clientId: string;
-	/** The attribute with the text, and the character in it. */
-	attributeKey?: string;
-	offset?: number;
+	/**
+	 * The texts around the click, from the smallest element to the block, with the character in
+	 * each. A copy does not always say which of them is the one that people edit.
+	 */
+	texts?: { text: string; offset: number }[];
 }
+
+// The canvas has an invisible character where a text would be empty.
+const getText = ( text: string | null ) =>
+	( text ?? '' ).replaceAll( '\uFEFF', '' );
 
 /** Returns the node and the character at a point. */
 function getCaret( target: Document, x: number, y: number ) {
@@ -37,18 +43,62 @@ export function getPosition(
 	if ( ! element || ! clientId ) {
 		return undefined;
 	}
-	const text = element.closest( '[data-wp-block-attribute-key]' );
-	const caret = text && getCaret( target, clientX, clientY );
-	if ( ! caret || ! text.contains( caret.node ) ) {
-		return { clientId };
+	const block = element.closest( '[data-block]' )!;
+	const caret = getCaret( target, clientX, clientY );
+	const texts: Position[ 'texts' ] = [];
+	if ( caret && block.contains( caret.node ) ) {
+		const range = target.createRange();
+		for (
+			let current: Node | null = caret.node;
+			current && block.contains( current );
+			current = current.parentNode
+		) {
+			if ( current.nodeType === current.ELEMENT_NODE ) {
+				range.setStart( current, 0 );
+				range.setEnd( caret.node, caret.offset );
+				texts.push( {
+					text: getText( current.textContent ),
+					offset: getText( range.toString() ).length,
+				} );
+			}
+		}
 	}
-	const range = target.createRange();
-	range.setStart( text, 0 );
-	range.setEnd( caret.node, caret.offset );
-	return {
-		clientId,
-		attributeKey: text.getAttribute( 'data-wp-block-attribute-key' )!,
-		// The canvas has an invisible character where a text would be empty.
-		offset: range.toString().replaceAll( '\uFEFF', '' ).length,
-	};
+	return { clientId, texts };
+}
+
+/**
+ * Finds the text of a position in the canvas.
+ *
+ * @param canvas            The document of the canvas.
+ * @param position          The position.
+ * @param position.clientId
+ * @param position.texts
+ * @return The attribute with the text and the character in it, or nothing for a block without one.
+ */
+export function findText(
+	canvas: Document,
+	{ clientId, texts = [] }: Position
+) {
+	const block = canvas.querySelector( `[data-block="${ clientId }"]` );
+	const elements = block
+		? [ block, ...block.querySelectorAll( '*' ) ].filter(
+				( element ) =>
+					element.hasAttribute( 'data-wp-block-attribute-key' ) &&
+					element.closest( '[data-block]' ) === block
+			)
+		: [];
+	for ( const { text, offset } of texts ) {
+		const element = elements.find(
+			( { textContent } ) => getText( textContent ) === text
+		);
+		if ( element ) {
+			return {
+				attributeKey: element.getAttribute(
+					'data-wp-block-attribute-key'
+				)!,
+				offset,
+			};
+		}
+	}
+	return undefined;
 }
