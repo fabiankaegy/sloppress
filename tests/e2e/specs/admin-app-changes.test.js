@@ -647,6 +647,12 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			.click();
 		const dialog = page.getByRole( 'dialog', { name: 'Edit 2 items' } );
 		const input = page.getByRole( 'combobox', { name: 'Add item' } );
+		// The first Escape only closes the suggestions. The popover can be on top of the next field.
+		const closePopover = () =>
+			expect( async () => {
+				await input.press( 'Escape' );
+				await expect( input ).toBeHidden( { timeout: 500 } );
+			} ).toPass();
 		await expect( dialog ).toContainText( food.name );
 		await expect( dialog ).not.toContainText( sweets.name );
 
@@ -657,7 +663,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await page.getByRole( 'button', { name: 'Remove item' } ).click();
 		await input.fill( drinks.name.slice( 0, -4 ) );
 		await page.getByRole( 'option', { name: drinks.name } ).click();
-		await page.keyboard.press( 'Escape' );
+		await closePopover();
 
 		const tag = `Tea ${ randomUUID() }`;
 		await dialog
@@ -668,7 +674,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		).toBeVisible();
 		await input.fill( tag );
 		await page.keyboard.press( 'Enter' );
-		await page.keyboard.press( 'Escape' );
+		await closePopover();
 		await expect( dialog ).toContainText( tag );
 		await dialog.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( snackbar( page, '2 items updated.' ) ).toBeVisible();
@@ -694,7 +700,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await page.getByRole( 'button', { name: 'Remove item' } ).click();
 		await input.fill( 'Milk' );
 		await page.keyboard.press( 'Enter' );
-		await page.keyboard.press( 'Escape' );
+		await closePopover();
 		await quickEdit.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( row( page, posts[ 0 ].title ) ).toContainText( 'Milk' );
 		await expect( row( page, posts[ 0 ].title ) ).not.toContainText( tag );
