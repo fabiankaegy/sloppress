@@ -145,16 +145,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Several parts at the same time, each with its own WordPress.
+          # Several parts at the same time, each with its own WordPress. The first ones have the slowest files, so each
+          # job gets one of these.
           - { name: PHP, copies: 4, run: node tools/slopfork/phpunit-shard.js $COPY/4 && npm run test:php }
-          - { name: e2e 1/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $COPY/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 2/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 3 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 3/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 6 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 4/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 9 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 5/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 12 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 6/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 15 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 7/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 18 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 8/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 21 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 1/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 7 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 2/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 6 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 3/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 5 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 4/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 4 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 5/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 3 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 6/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 2 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 7/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 - 1 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 8/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY * 8 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
           # WebKit needs 200 MB of packages, which took more than 10 minutes on some days. So only one job has it.
           # Some screens only exist in a network, so the site is then installed again as one. The theme of the tests has
           # to be allowed there.
