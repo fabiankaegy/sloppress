@@ -305,7 +305,7 @@ wp_enqueue_script( 'wp-edit-site' );
 wp_enqueue_script( 'wp-format-library' );
 wp_enqueue_style( 'wp-edit-site' );
 wp_enqueue_style( 'wp-format-library' );
-wp_enqueue_media();
+wp_enqueue_media_when_used();
 
 if (
 	current_theme_supports( 'wp-block-styles' ) &&
