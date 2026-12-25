@@ -1,0 +1,514 @@
+<?php
+
+declare( strict_types=1 );
+
+use WordPress\AiClient\Tools\DTO\FunctionCall;
+
+/**
+ * Tests for the limits of apps and AIs on abilities, and for ways around them.
+ *
+ * @covers ::wp_get_ability_access
+ * @covers ::wp_run_as_ability_caller
+ * @covers WP_Ability::execute
+ *
+ * @group abilities-api
+ */
+class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
+
+	/**
+	 * Users by role.
+	 *
+	 * @var int[]
+	 */
+	private static $users = array();
+
+	/**
+	 * How often the ability `test/act` ran.
+	 *
+	 * @var int
+	 */
+	private static $runs = 0;
+
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
+		foreach ( array( 'administrator', 'editor', 'contributor' ) as $role ) {
+			self::$users[ $role ] = $factory->user->create( array( 'role' => $role ) );
+		}
+	}
+
+	public function set_up(): void {
+		parent::set_up();
+		self::$runs = 0;
+		$this->during(
+			'wp_abilities_api_categories_init',
+			static function () {
+				wp_register_core_ability_categories();
+				wp_register_ability_category(
+					'test',
+					array(
+						'label'       => 'Test',
+						'description' => 'Test.',
+					)
+				);
+			}
+		);
+		$this->during( 'wp_abilities_api_init', 'wp_register_core_abilities' );
+		$this->register( 'test/read', array( 'readonly' => true ) );
+		$this->register( 'test/act', array( 'destructive' => false ), array( 'effects' => array( 'change' ) ) );
+		$this->register( 'test/delete', array( 'destructive' => true ) );
+		$this->register( 'test/silent', array() );
+	}
+
+	public function tear_down(): void {
+		foreach ( wp_get_abilities() as $ability ) {
+			wp_unregister_ability( $ability->get_name() );
+		}
+		foreach ( wp_get_ability_categories() as $category ) {
+			wp_unregister_ability_category( $category->get_slug() );
+		}
+		unset( $GLOBALS['wp_rest_application_password_uuid'], $GLOBALS['wp_ability_callers'], $GLOBALS['wp_rest_server'], $_SERVER['HTTP_X_WP_ABILITY_CALLER'] );
+		parent::tear_down();
+	}
+
+	private function during( string $action, callable $callback ): void {
+		global $wp_current_filter;
+		$wp_current_filter[] = $action;
+		try {
+			$callback();
+		} finally {
+			array_pop( $wp_current_filter );
+		}
+	}
+
+	private function register( string $name, array $annotations, array $access = array(), array $args = array() ): void {
+		$this->during(
+			'wp_abilities_api_init',
+			static fn() => wp_register_ability(
+				$name,
+				$args + array(
+					'label'               => ucfirst( substr( $name, 5 ) ),
+					'description'         => 'Test.',
+					'category'            => 'test',
+					'execute_callback'    => static function () {
+						++self::$runs;
+						return 'done';
+					},
+					'permission_callback' => '__return_true',
+					'access'              => $access,
+					'meta'                => array(
+						'annotations'  => $annotations,
+						'show_in_rest' => true,
+					),
+				)
+			)
+		);
+	}
+
+	/**
+	 * Runs an ability for an app.
+	 */
+	private function run_for_app( string $name, $input = null, array $caller = array( 'type' => 'app' ) ) {
+		return wp_run_as_ability_caller( $caller, static fn() => wp_get_ability( $name )->execute( $input ) );
+	}
+
+	/**
+	 * Logs in an app with an application password, as the REST API does.
+	 */
+	private function log_in_with_password( string $role, string $app_id = '' ): string {
+		wp_set_current_user( self::$users[ $role ] );
+		list( , $item ) = WP_Application_Passwords::create_new_application_password(
+			self::$users[ $role ],
+			array(
+				'name'   => 'My agent',
+				'app_id' => $app_id,
+			)
+		);
+		$GLOBALS['wp_rest_application_password_uuid'] = $item['uuid'];
+		return $item['uuid'];
+	}
+
+	private function assert_code( string $code, $result, string $message = '' ): void {
+		$this->assertWPError( $result, $message );
+		$this->assertSame( $code, $result->get_error_code(), $message );
+	}
+
+	private function choose( string $scope, string $id, string $group, string $choice ): void {
+		wp_update_ability_access_settings( $scope, $id, array( 'groups' => array( $group => $choice ) ) );
+	}
+
+	private function answer_with( string $action ): void {
+		add_filter( 'wp_ask_person_answer', static fn() => array( 'action' => $action ) );
+	}
+
+	public function test_a_person_has_no_limits_and_no_cost(): void {
+		wp_set_current_user( self::$users['editor'] );
+		$this->choose( 'everyone', '', 'plugins', 'off' );
+		$reads = 0;
+		add_filter(
+			'pre_option_ability_access',
+			static function ( $value ) use ( &$reads ) {
+				++$reads;
+				return $value;
+			}
+		);
+		$this->assertSame( 'done', wp_get_ability( 'test/delete' )->execute() );
+		$this->assertSame( 0, $reads );
+	}
+
+	/**
+	 * @dataProvider data_defaults
+	 */
+	public function test_defaults( string $role, string $ability, string $access ): void {
+		wp_set_current_user( self::$users[ $role ] );
+		$result = wp_run_as_ability_caller( array( 'type' => 'ai' ), static fn() => wp_get_ability_access( wp_get_ability( $ability ) ) );
+		$this->assertSame( $access, $result['access'] );
+		$this->assertSame( 'allow' === $access, '' === $result['reason'] );
+	}
+
+	public static function data_defaults(): array {
+		return array(
+			'reading'                                 => array( 'contributor', 'test/read', 'allow' ),
+			'a change'                                => array( 'editor', 'test/act', 'allow' ),
+			'deleting, for an administrator'          => array( 'administrator', 'test/delete', 'ask' ),
+			'deleting, for an editor'                 => array( 'editor', 'test/delete', 'ask' ),
+			'an old ability, in the AI of its plugin' => array( 'editor', 'test/silent', 'allow' ),
+			'markup only comes back, and nothing changes' => array( 'editor', 'core/block-markup-create', 'allow' ),
+			'the rights of the person come first'     => array( 'contributor', 'core/user-create', 'off' ),
+		);
+	}
+
+	public function test_what_visitors_see_depends_on_the_input_and_the_role(): void {
+		$get = static function ( string $role, string $status, array $data ): string {
+			$post = self::factory()->post->create( array( 'post_status' => $status ) );
+			wp_set_current_user( self::$users[ $role ] );
+			$input = array(
+				'where' => array(
+					'type' => 'post',
+					'id'   => $post,
+				),
+				'data'  => $data,
+			);
+			return wp_run_as_ability_caller( array( 'type' => 'app' ), static fn() => wp_get_ability_access( wp_get_ability( 'core/content-update' ), $input )['access'] );
+		};
+		$title = array( 'title' => 'New' );
+		$this->assertSame( 'allow', $get( 'editor', 'draft', $title ) );
+		$this->assertSame( 'ask', $get( 'editor', 'publish', $title ) );
+		$this->assertSame( 'ask', $get( 'editor', 'future', $title ) );
+		$this->assertSame( 'ask', $get( 'editor', 'draft', array( 'status' => 'publish' ) ) );
+		$this->assertSame( 'ask', $get( 'editor', 'draft', array( 'status' => 'future' ) ) );
+		$this->assertSame( 'allow', $get( 'administrator', 'publish', $title ) );
+		$this->choose( 'roles', 'editor', 'content', 'review' );
+		$this->assertSame( 'allow', $get( 'editor', 'draft', $title ) );
+		$this->assertSame( 'review', $get( 'editor', 'publish', $title ) );
+	}
+
+	public function test_the_strictest_level_wins(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$app = array(
+			'type' => 'app',
+			'id'   => 'one',
+			'name' => 'One',
+		);
+		$get = static fn( string $name = 'test/act' ) => wp_run_as_ability_caller( $app, static fn() => wp_get_ability_access( wp_get_ability( $name ) ) );
+
+		$this->choose( 'apps', 'one', 'plugins', 'read' );
+		$this->assertSame( array( 'off', 'app' ), array( $get()['access'], $get()['level'] ) );
+		$this->assertStringContainsString( 'One', $get()['reason'] );
+
+		$this->choose( 'apps', 'one', 'plugins', 'all' );
+		$this->assertSame( 'ask', $get( 'test/delete' )['access'], 'An app can not have more than the role.' );
+
+		$this->choose( 'everyone', '', 'plugins', 'read' );
+		$this->assertSame( array( 'off', 'role' ), array( $get()['access'], $get()['level'] ) );
+
+		$this->choose( 'roles', 'administrator', 'plugins', 'all' );
+		$this->assertSame( 'allow', $get( 'test/delete' )['access'], 'The choice for the role comes before the one for everyone.' );
+
+		wp_update_ability_access_settings( 'everyone', '', array( 'abilities' => array( 'test/delete' => 'off' ) ) );
+		$this->assertSame( array( 'off', 'site' ), array( $get( 'test/delete' )['access'], $get( 'test/delete' )['level'] ) );
+	}
+
+	public function test_a_second_role_does_not_open_or_close_anything_by_itself(): void {
+		$user = self::factory()->user->create_and_get( array( 'role' => 'editor' ) );
+		$user->add_role( 'subscriber' );
+		wp_set_current_user( $user->ID );
+		$this->choose( 'roles', 'editor', 'plugins', 'read' );
+		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/act' ) );
+		$this->choose( 'roles', 'subscriber', 'plugins', 'all' );
+		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/act' ), 'The strictest role counts.' );
+	}
+
+	public function test_asking(): void {
+		wp_set_current_user( self::$users['editor'] );
+		$result = $this->run_for_app( 'test/delete' );
+		$this->assert_code( 'person_needed', $result );
+		$this->assertSame( 0, self::$runs );
+
+		$this->answer_with( 'decline' );
+		$this->assert_code( 'person_declined', $this->run_for_app( 'test/delete' ) );
+		$this->assertSame( 0, self::$runs );
+
+		$this->answer_with( 'accept' );
+		$this->assertSame( 'done', $this->run_for_app( 'test/delete' ) );
+		$this->assertSame( 1, self::$runs );
+	}
+
+	public function test_a_question_names_the_page_and_its_version(): void {
+		wp_set_current_user( self::$users['editor'] );
+		$page  = self::factory()->post->create( array( 'post_title' => 'About us' ) );
+		$input = array(
+			'where' => array(
+				'type' => 'post',
+				'id'   => $page,
+			),
+		);
+		$get   = fn() => $this->run_for_app( 'core/content-delete', $input )->get_error_data()['question'];
+		$first = $get();
+		$this->assertStringContainsString( 'About us', $first['message'] );
+		$this->assertStringContainsString( 'Delete Content', $first['message'] );
+		$this->assertSame( $first['key'], $get()['key'] );
+
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_modified_gmt' => '2030-01-01 00:00:00' ), array( 'ID' => $page ) );
+		clean_post_cache( $page );
+		$this->assertNotSame( $first['key'], $get()['key'] );
+	}
+
+	public function test_review_without_a_way_to_store_a_proposal_changes_nothing(): void {
+		wp_set_current_user( self::$users['editor'] );
+		$this->choose( 'roles', 'editor', 'plugins', 'review' );
+		$this->answer_with( 'accept' );
+		$result = $this->run_for_app( 'test/delete' );
+		$this->assert_code( 'ability_not_allowed', $result );
+		$this->assertSame( 'review', $result->get_error_data()['access'] );
+		$this->assertSame( 0, self::$runs );
+	}
+
+	public function test_an_unknown_ability_in_content_counts_as_live(): void {
+		wp_set_current_user( self::$users['editor'] );
+		$this->register( 'test/bulk', array( 'destructive' => false ), array(), array( 'category' => 'content' ) );
+		$this->assert_code( 'person_needed', $this->run_for_app( 'test/bulk' ) );
+	}
+
+	public function test_an_old_ability_that_says_nothing(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$this->assert_code( 'person_needed', $this->run_for_app( 'test/silent' ), 'From outside.' );
+		$ai = array( 'type' => 'ai' );
+		$this->assertSame( 'done', $this->run_for_app( 'test/silent', null, $ai ) );
+		$this->choose( 'everyone', '', 'plugins', 'change' );
+		$this->assert_code( 'person_needed', $this->run_for_app( 'test/silent', null, $ai ), 'Somebody made a choice.' );
+	}
+
+	/**
+	 * @dataProvider data_bad_effects
+	 */
+	public function test_effects_that_can_not_be_read_count_as_the_worst( $effects ): void {
+		$this->register( 'test/odd', array( 'readonly' => true ), array( 'effects' => $effects ) );
+		$this->assertSame( array( 'live', 'delete' ), wp_get_ability( 'test/odd' )->get_effects() );
+	}
+
+	public static function data_bad_effects(): array {
+		return array(
+			'empty'     => array( array() ),
+			'unknown'   => array( array( 'read', 'explode' ) ),
+			'exception' => array(
+				static function () {
+					throw new Exception( 'No.' );
+				},
+			),
+		);
+	}
+
+	// Ways around the limits.
+
+	public function test_rest_with_an_application_password(): void {
+		$this->log_in_with_password( 'editor' );
+		$this->choose( 'roles', 'editor', 'plugins', 'read' );
+		$response = rest_do_request( new WP_REST_Request( 'POST', '/wp-abilities/v1/abilities/test/act/run' ) );
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 'ability_not_allowed', $response->get_data()['code'] );
+		$this->assertStringContainsString( 'administrator', $response->get_data()['message'] );
+		$this->assertSame( 0, self::$runs );
+	}
+
+	public function test_rest_batch(): void {
+		$this->log_in_with_password( 'editor' );
+		$this->choose( 'roles', 'editor', 'plugins', 'read' );
+		$request = new WP_REST_Request( 'POST', '/batch/v1' );
+		$request->set_body_params( array( 'requests' => array( array( 'path' => '/wp-abilities/v1/abilities/test/act/run' ) ) ) );
+		rest_do_request( $request );
+		$this->assertSame( 0, self::$runs );
+	}
+
+	public function test_rest_answers_with_the_question(): void {
+		$this->log_in_with_password( 'editor' );
+		$this->register( 'test/wipe', array( 'destructive' => true ) );
+		$response = rest_do_request( new WP_REST_Request( 'POST', '/wp-abilities/v1/abilities/test/wipe/run' ) );
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertStringContainsString( 'My agent', $response->get_data()['message'] );
+		$this->assertSame( 0, self::$runs );
+	}
+
+	public function test_javascript_that_acts_for_an_ai(): void {
+		wp_set_current_user( self::$users['editor'] );
+		$_SERVER['HTTP_X_WP_ABILITY_CALLER'] = 'ai';
+		$this->assert_code( 'person_needed', wp_get_ability( 'test/delete' )->execute() );
+	}
+
+	public function test_the_ai_client(): void {
+		wp_set_current_user( self::$users['editor'] );
+		$resolver = new WP_AI_Client_Ability_Function_Resolver( 'test/delete' );
+		$response = $resolver->execute_ability( new FunctionCall( '1', 'wpab__test__delete', array() ) );
+		$this->assertSame( 'person_needed', $response->getResponse()['code'] );
+		$this->assertSame( 0, self::$runs );
+	}
+
+	public function test_an_ability_that_calls_another(): void {
+		wp_set_current_user( self::$users['editor'] );
+		$this->register(
+			'test/outer',
+			array(),
+			array( 'effects' => array( 'read' ) ),
+			array( 'execute_callback' => static fn() => wp_get_ability( 'test/delete' )->execute() )
+		);
+		$this->assert_code( 'person_needed', $this->run_for_app( 'test/outer' ) );
+		$this->assertSame( 0, self::$runs );
+	}
+
+	public function test_nothing_inside_of_an_app_is_a_person(): void {
+		wp_set_current_user( self::$users['editor'] );
+		$result = wp_run_as_ability_caller(
+			array( 'type' => 'app' ),
+			static fn() => wp_run_as_ability_caller( array(), static fn() => wp_get_ability( 'test/delete' )->execute() )
+		);
+		$this->assert_code( 'person_needed', $result );
+		$this->assertSame( array(), wp_get_ability_callers() );
+	}
+
+	public function test_a_caller_without_a_type_is_an_app(): void {
+		wp_set_current_user( self::$users['editor'] );
+		$this->assert_code( 'person_needed', $this->run_for_app( 'test/delete', null, array( 'name' => 'X' ) ) );
+	}
+
+	public function test_the_callers_end_after_an_exception(): void {
+		try {
+			wp_run_as_ability_caller(
+				array( 'type' => 'app' ),
+				static function () {
+					throw new Exception( 'No.' );
+				}
+			);
+		} catch ( Exception $e ) {
+			$this->assertSame( array(), wp_get_ability_callers() );
+		}
+		$this->assertSame( 'No.', $e->getMessage() );
+	}
+
+	public function test_filters_of_plugins_can_not_open_it(): void {
+		wp_set_current_user( self::$users['editor'] );
+		$this->choose( 'roles', 'editor', 'plugins', 'read' );
+		add_filter( 'wp_ability_permission_result', '__return_true', PHP_INT_MAX );
+		add_filter( 'wp_pre_execute_ability', static fn() => 'cached', PHP_INT_MAX );
+		add_filter( 'wp_ability_access', static fn( $access ) => array( 'access' => 'allow' ) + $access );
+		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/act' ) );
+	}
+
+	public function test_a_filter_can_take_away(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		add_filter(
+			'wp_ability_access',
+			static fn( $access ) => array(
+				'access' => 'off',
+				'reason' => 'Closed at night.',
+			)
+		);
+		$result = $this->run_for_app( 'test/act' );
+		$this->assert_code( 'ability_not_allowed', $result );
+		$this->assertStringContainsString( 'Closed at night.', $result->get_error_message() );
+	}
+
+	public function test_a_class_of_a_plugin_that_replaces_the_check(): void {
+		wp_set_current_user( self::$users['editor'] );
+		$this->choose( 'roles', 'editor', 'plugins', 'ask' );
+		$class = new class( 'x', array( 'label' => 'x', 'description' => 'x', 'category' => 'test' ) ) extends WP_Ability { // phpcs:ignore WordPress.Arrays
+			public function check_permissions( $input = null ) {
+				return true;
+			}
+			protected function do_execute( $input = null ) {
+				return 'ran';
+			}
+		};
+		$this->register( 'test/custom', array(), array(), array( 'ability_class' => get_class( $class ) ) );
+		$this->assert_code( 'person_needed', $this->run_for_app( 'test/custom' ) );
+	}
+
+	public function test_cron_has_no_user(): void {
+		wp_set_current_user( 0 );
+		$post  = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		$input = array(
+			'where' => array(
+				'type' => 'post',
+				'id'   => $post,
+			),
+			'data'  => array( 'title' => 'New' ),
+		);
+		$this->assert_code( 'ability_invalid_permissions', wp_get_ability( 'core/content-update' )->execute( $input ) );
+		$this->assert_code( 'ability_invalid_permissions', $this->run_for_app( 'core/content-update', $input ) );
+	}
+
+	public function test_a_run_that_goes_on_after_something_changed(): void {
+		$uuid    = $this->log_in_with_password( 'administrator' );
+		$callers = wp_get_ability_callers();
+		$next    = static function () use ( $callers ) {
+			// The next slice is another request, with the stored callers.
+			unset( $GLOBALS['wp_rest_application_password_uuid'] );
+			wp_set_current_user( 0 );
+			wp_set_current_user( self::$users['administrator'] );
+			return wp_run_as_ability_caller( json_decode( wp_json_encode( $callers ), true ), static fn() => wp_get_ability( 'test/act' )->execute() );
+		};
+		$this->assertSame( 'done', $next() );
+
+		$this->choose( 'roles', 'administrator', 'plugins', 'read' );
+		$this->assert_code( 'ability_not_allowed', $next(), 'The settings changed.' );
+		$this->choose( 'roles', 'administrator', 'plugins', 'all' );
+		$this->assertSame( 'done', $next() );
+
+		$user = get_userdata( self::$users['administrator'] );
+		$user->set_role( 'editor' );
+		$this->choose( 'roles', 'editor', 'plugins', 'off' );
+		$this->assert_code( 'ability_not_allowed', $next(), 'The role changed.' );
+		$user->set_role( 'administrator' );
+
+		WP_Application_Passwords::delete_application_password( self::$users['administrator'], $uuid );
+		$result = $next();
+		$this->assert_code( 'ability_not_allowed', $result, 'The connection ended.' );
+		$this->assertSame( 'app', $result->get_error_data()['level'] );
+	}
+
+	public function test_the_settings_are_out_of_reach_for_agents(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$this->assertArrayNotHasKey( 'ability_access', get_registered_settings() );
+		$result = $this->run_for_app( 'core/settings-update', array( 'data' => array( 'ability_access' => array() ) ) );
+		$this->assertWPError( $result );
+	}
+
+	// The settings.
+
+	public function test_settings_keep_what_does_not_exist_now_and_drop_what_is_invalid(): void {
+		$this->choose( 'roles', 'gone', 'content', 'read' );
+		wp_update_ability_access_settings( 'everyone', '', array( 'abilities' => array( 'gone/ability' => 'off', 'x/y' => 'maybe' ) ) ); // phpcs:ignore WordPress.Arrays
+		$settings = wp_get_ability_access_settings();
+		$this->assertSame( 'read', $settings['roles']['gone']['groups']['content'] );
+		$this->assertSame( array( 'gone/ability' => 'off' ), $settings['everyone']['abilities'] );
+
+		wp_update_ability_access_settings( 'roles', 'gone', array( 'groups' => array( 'content' => null ) ) );
+		$this->assertSame( array(), wp_get_ability_access_settings()['roles'] );
+	}
+
+	public function test_every_ability_of_wordpress_says_which_rights_it_needs_and_what_it_does(): void {
+		foreach ( wp_get_abilities( array( 'namespace' => 'core' ) ) as $name => $ability ) {
+			$access = $ability->get_access();
+			$this->assertNotEmpty( array_merge( $ability->get_required_capabilities(), $access['capabilities'] ?? array() ), "$name needs `capabilities` in _wp_add_core_ability_access()." );
+			$this->assertTrue( isset( $access['effects'] ) || array( 'read' ) === $ability->get_effects(), "$name changes something, and needs `effects` there." );
+			$this->assertNotSame( 'plugins', wp_get_ability_group( $ability ), $name );
+		}
+	}
+}

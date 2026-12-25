@@ -138,6 +138,14 @@ class WP_Ability {
 	protected $required_capabilities = array();
 
 	/**
+	 * What the ability says about itself, for the limits of apps and AIs.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, mixed>
+	 */
+	protected $access = array();
+
+	/**
 	 * The optional ability metadata.
 	 *
 	 * @since 6.9.0
@@ -174,6 +182,20 @@ class WP_Ability {
 	 *     @type list<string>         $required_capabilities Optional. Minimum capabilities required for every execution of the
 	 *                                                       ability, regardless of input. They are checked before
 	 *                                                       `$permission_callback`, which handles input-dependent requirements.
+	 *     @type array<string, mixed> $access                {
+	 *         Optional. What the ability does, for the limits of apps and AIs. See wp_get_ability_access().
+	 *
+	 *         @type list<string>          $capabilities    Optional. For an ability with a `$permission_callback`: a user needs at
+	 *                                                      least one of these. It is only for people who read it, and the callback
+	 *                                                      still decides.
+	 *         @type list<string>|callable $effects         Optional. What the ability does: 'read', 'change', 'live' when visitors
+	 *                                                      see it at once, and 'delete' when nobody can take it back. A callback
+	 *                                                      gets the input, or null. By default, the annotations decide.
+	 *         @type string                $group           Optional. 'content', 'media', 'design', 'users' or 'settings'.
+	 *         @type callable              $subject         Optional. Gets the input, and returns what a question to a person is
+	 *                                                      about, as `text`, and a `url` where the person can do it.
+	 *         @type callable              $review_callback Optional. Gets the input, and stores a proposal in place of the change.
+	 *     }
 	 *     @type array<string, mixed> $input_schema          Optional. JSON Schema definition for the ability's input.
 	 *     @type array<string, mixed> $output_schema         Optional. JSON Schema definition for the ability's output.
 	 *     @type array<string, mixed> $meta                  {
@@ -407,6 +429,13 @@ class WP_Ability {
 			);
 		}
 
+		if ( isset( $args['access'] ) && ! is_array( $args['access'] ) ) {
+			throw new InvalidArgumentException(
+				__( 'The ability properties should provide a valid `access` array.' )
+			);
+		}
+
+		$args['access']                ??= array();
 		$args['input_schema']          ??= array();
 		$args['output_schema']         ??= array();
 		$args['required_capabilities'] ??= array();
@@ -522,6 +551,81 @@ class WP_Ability {
 	 */
 	public function get_required_capabilities(): array {
 		return $this->required_capabilities;
+	}
+
+	/**
+	 * Retrieves what the ability says about itself, for the limits of apps and AIs.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> See the `$access` argument of the constructor.
+	 */
+	public function get_access(): array {
+		return $this->access;
+	}
+
+	/**
+	 * Retrieves what the ability does.
+	 *
+	 * An ability that does not say it counts as the worst that is possible.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return list<string> 'read', 'change', 'live' and 'delete'. At least one of them.
+	 */
+	public function get_effects( $input = null ): array {
+		$effects = $this->access['effects'] ?? null;
+		if ( is_callable( $effects ) ) {
+			try {
+				$effects = $effects( $input );
+			} catch ( Throwable $e ) {
+				$effects = array( 'live', 'delete' );
+			}
+		}
+		if ( null === $effects ) {
+			$annotations = (array) $this->get_meta_item( 'annotations' );
+			if ( true === ( $annotations['readonly'] ?? null ) ) {
+				return array( 'read' );
+			}
+			return false === ( $annotations['destructive'] ?? null ) ? array( 'live' ) : array( 'live', 'delete' );
+		}
+		$known = array_values( array_intersect( array( 'read', 'change', 'live', 'delete' ), (array) $effects ) );
+		return $known && count( $known ) === count( (array) $effects ) ? $known : array( 'live', 'delete' );
+	}
+
+	/**
+	 * Says whether the ability tells what it does. Many of plugins do not, because nothing asked for it before.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return bool Whether it does.
+	 */
+	public function declares_effects(): bool {
+		$annotations = (array) $this->get_meta_item( 'annotations' );
+		return isset( $this->access['effects'] ) || isset( $annotations['readonly'] ) || isset( $annotations['destructive'] );
+	}
+
+	/**
+	 * Retrieves what the ability is about, for a question to a person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return array{ text: string, url: string } The text can be empty.
+	 */
+	public function get_subject( $input ): array {
+		$subject = array();
+		if ( is_callable( $this->access['subject'] ?? null ) ) {
+			$subject = $this->invoke_callback( $this->access['subject'], $input );
+		} elseif ( null !== $input && array() !== $input ) {
+			// Better than a question that leaves out the most important part.
+			$subject = array( 'text' => wp_html_excerpt( (string) wp_json_encode( $input, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ), 200, '…' ) );
+		}
+		return ( is_array( $subject ) ? $subject : array() ) + array(
+			'text' => '',
+			'url'  => '',
+		);
 	}
 
 	/**
@@ -917,6 +1021,55 @@ class WP_Ability {
 		if ( ! is_bool( $result ) && ! is_wp_error( $result ) ) {
 			$result = false;
 		}
+
+		// After the filter, so that nothing can give an app more than its limits.
+		if ( true === $result ) {
+			$limit = _wp_get_ability_limit( $this, $input );
+			if ( 'off' === $limit['access'] ) {
+				return _wp_get_ability_not_allowed_error( $this, $limit );
+			}
+		}
+		return $result;
+	}
+
+	/**
+	 * Applies the limits of apps and AIs, right before the ability runs.
+	 *
+	 * It is private and does not trust check_permissions(), because a class of a plugin can replace that.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The prepared input.
+	 * @return callable|WP_Error|null Null when the ability can run, a callback to run in its place, or an error.
+	 */
+	private function apply_limits( $input ) {
+		$limit  = _wp_get_ability_limit( $this, $input );
+		$review = $this->access['review_callback'] ?? null;
+		$result = null;
+		if ( 'ask' === $limit['access'] ) {
+			$answer = _wp_ask_before_ability( $this, $input );
+			$result = is_wp_error( $answer ) ? $answer : null;
+		} elseif ( 'review' === $limit['access'] && is_callable( $review ) ) {
+			$result = $review;
+		} elseif ( 'allow' !== $limit['access'] ) {
+			$result = _wp_get_ability_not_allowed_error( $this, $limit );
+		}
+
+		$callers = wp_get_ability_callers();
+		if ( $callers ) {
+			/**
+			 * Fires when an app or an AI wants to use an ability, and the user has the rights for it.
+			 *
+			 * @since 7.3.0
+			 *
+			 * @param WP_Ability $ability The ability.
+			 * @param mixed      $input   The prepared input.
+			 * @param array      $limit   The answer. See wp_get_ability_access().
+			 * @param array[]    $callers The callers. See wp_run_as_ability_caller().
+			 * @param bool       $runs    Whether the ability runs now. False when a person has to agree first.
+			 */
+			do_action( 'wp_ability_access_decided', $this, $input, $limit, $callers, null === $result );
+		}
 		return $result;
 	}
 
@@ -1062,6 +1215,12 @@ class WP_Ability {
 		 */
 		do_action( 'wp_ability_invoked', $this->name, $input, $this );
 
+		// An ability that is off does not give a cached result either.
+		$limit = _wp_get_ability_limit( $this );
+		if ( 'off' === $limit['access'] ) {
+			return _wp_get_ability_not_allowed_error( $this, $limit );
+		}
+
 		$pre_execute_sentinel = new WP_Filter_Sentinel();
 
 		/**
@@ -1098,6 +1257,10 @@ class WP_Ability {
 
 		$has_permissions = $this->check_permissions( $input );
 		if ( true !== $has_permissions ) {
+			if ( is_wp_error( $has_permissions ) && 'ability_not_allowed' === $has_permissions->get_error_code() ) {
+				// The user has the rights, and only the app does not.
+				return $has_permissions;
+			}
 			if ( is_wp_error( $has_permissions ) ) {
 				// Don't leak the permission check error to someone without the correct perms.
 				_doing_it_wrong(
@@ -1112,6 +1275,11 @@ class WP_Ability {
 				/* translators: %s ability name. */
 				sprintf( __( 'Ability "%s" does not have necessary permission.' ), $this->name )
 			);
+		}
+
+		$instead = $this->apply_limits( $input );
+		if ( null !== $instead ) {
+			return is_wp_error( $instead ) ? $instead : $this->invoke_callback( $instead, $input );
 		}
 
 		/**
