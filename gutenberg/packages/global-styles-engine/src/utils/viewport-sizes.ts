@@ -9,7 +9,8 @@ import type { ViewportSettings, ViewportSizeSettings } from './viewport';
 
 /**
  * A screen size: one of `mobile`, `tablet` and `desktop`, or one that the theme adds in
- * `settings.viewport`. The format is in `wp-includes/class-wp-viewport-sizes.php`, which does
+ * `settings.viewport`. Or a size of the space that a block has, which is the width of the block
+ * around it. The format is in `wp-includes/class-wp-viewport-sizes.php`, which does
  * the same on the server.
  */
 export interface ViewportSize {
@@ -40,16 +41,20 @@ const getLabel = ( name: string, size?: ViewportSizeSettings ) => {
 	}[ name ]!;
 };
 
+const isContainerSize = ( size: ViewportSizeSettings | undefined ) =>
+	typeof size === 'object' && size?.container === true;
+
 /**
- * Returns all screen sizes, from small to large. Each width belongs to exactly one of them.
+ * Gives each width to exactly one size.
  *
- * @param configOrSettings Global styles config or viewport settings.
- * @return The sizes. One of them is `desktop`.
+ * @param settings    Viewport settings.
+ * @param isContainer Whether to return the sizes of the space of a block, and not of a screen.
+ * @return The sizes, from small to large. What is left is `desktop`.
  */
-export function getViewportSizes(
-	configOrSettings?: GlobalStylesConfig | ViewportSettings
+function getSizes(
+	settings: ViewportSettings,
+	isContainer: boolean
 ): ViewportSize[] {
-	const settings = getViewportSettings( configOrSettings );
 	const bounds = {
 		max: [] as { name: string; value: string; px: number }[],
 		min: [] as { name: string; value: string; px: number }[],
@@ -70,15 +75,18 @@ export function getViewportSizes(
 			} );
 		}
 	};
-	Object.entries( getViewportBreakpoints( settings ) ).forEach(
-		( [ name, value ] ) => add( name, 'max', value )
-	);
+	if ( ! isContainer ) {
+		Object.entries( getViewportBreakpoints( settings ) ).forEach(
+			( [ name, value ] ) => add( name, 'max', value )
+		);
+	}
 	Object.entries( settings ).forEach( ( [ name, size ] ) => {
 		if (
 			/^[a-z][a-z0-9-]*$/.test( name ) &&
 			! RESERVED_NAMES.includes( name ) &&
 			size &&
 			typeof size === 'object' &&
+			isContainerSize( size ) === isContainer &&
 			! ( 'max' in size && 'min' in size )
 		) {
 			const bound = 'max' in size ? 'max' : 'min';
@@ -86,7 +94,7 @@ export function getViewportSizes(
 		}
 	} );
 	const small = bounds.max.sort( ( a, b ) => a.px - b.px );
-	const last = small.at( -1 )!;
+	const last = small.at( -1 ) ?? { value: '0px', px: 0 };
 	const large = bounds.min
 		.filter( ( { px } ) => px > last.px )
 		.sort( ( a, b ) => a.px - b.px );
@@ -129,7 +137,57 @@ export function getViewportSizes(
 }
 
 /**
- * Returns the media queries of the screen sizes, by their name in styles, such as `@mobile`.
+ * Returns the sizes of a screen, from small to large. Each width belongs to exactly one of them.
+ *
+ * @param configOrSettings Global styles config or viewport settings.
+ * @return The sizes. One of them is `desktop`.
+ */
+export function getViewportSizes(
+	configOrSettings?: GlobalStylesConfig | ViewportSettings
+): ViewportSize[] {
+	return getSizes( getViewportSettings( configOrSettings ), false );
+}
+
+/**
+ * Returns the sizes of the space that a block has, from small to large.
+ *
+ * @param configOrSettings Global styles config or viewport settings.
+ * @return The sizes.
+ */
+export function getContainerSizes(
+	configOrSettings?: GlobalStylesConfig | ViewportSettings
+): ViewportSize[] {
+	return getSizes( getViewportSettings( configOrSettings ), true ).filter(
+		( { name } ) => name !== 'desktop'
+	);
+}
+
+const CONTAINER_NAME = 'wp-space';
+
+/**
+ * Returns the query of a size of the space that a block has.
+ *
+ * @param size The size.
+ * @return The query.
+ */
+export const getContainerQuery = ( size: ViewportSize ) =>
+	`@container ${ CONTAINER_NAME } ${ size.query }`;
+
+/**
+ * Returns CSS that lets blocks with styles for their space know its width.
+ *
+ * Mirror of `WP_Viewport_Sizes::get_container_css()`.
+ *
+ * @param selector Selector of the blocks.
+ * @return CSS rules.
+ */
+export function getContainerRules( selector: string ) {
+	const around = `:has(> ${ selector })`;
+	return `:where(${ around }){container: ${ CONTAINER_NAME } / inline-size;}:where(.is-layout-flex:not(.is-vertical) > ${ around }){flex-grow: 1;}:where(.is-layout-flex.is-vertical > ${ around }){align-self: stretch;}`;
+}
+
+/**
+ * Returns the media queries of the screen sizes, and the ones for the space of a block, by their name in styles, such as `@mobile`.
  * The desktop has none, because styles without a size are for it.
  *
  * @param configOrSettings Global styles config or viewport settings.
@@ -138,11 +196,18 @@ export function getViewportSizes(
 export function getResponsiveMediaQueries(
 	configOrSettings?: GlobalStylesConfig | ViewportSettings
 ): Record< string, string > {
-	return Object.fromEntries(
-		getViewportSizes( configOrSettings )
+	return Object.fromEntries( [
+		...getViewportSizes( configOrSettings )
 			.filter( ( { name } ) => name !== 'desktop' )
-			.map( ( { name, query } ) => [ `@${ name }`, `@media ${ query }` ] )
-	);
+			.map( ( { name, query } ) => [
+				`@${ name }`,
+				`@media ${ query }`,
+			] ),
+		...getContainerSizes( configOrSettings ).map( ( size ) => [
+			`@${ size.name }`,
+			getContainerQuery( size ),
+		] ),
+	] );
 }
 
 /**

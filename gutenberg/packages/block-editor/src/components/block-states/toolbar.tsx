@@ -5,6 +5,7 @@ import {
 	ToolbarGroup,
 } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
+import { useStyleOverride } from '../../hooks/utils';
 import useDesignedState from './use-designed-state';
 
 /**
@@ -20,6 +21,13 @@ export default function BlockStatesToolbar( {
 	clientId: string;
 } ) {
 	const { designed, states, show } = useDesignedState( clientId );
+	// The block gets as narrow as the space, so that people see what they design.
+	useStyleOverride( {
+		css:
+			designed && 'maxWidth' in designed && designed.maxWidth
+				? `[data-block="${ designed.ownerId }"] { max-width: ${ designed.maxWidth }px !important; }`
+				: undefined,
+	} );
 	if ( ! designed ) {
 		return null;
 	}

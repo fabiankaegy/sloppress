@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	getContainerSizes,
 	getResponsiveMediaQueries,
 	getViewportSizes,
 } from '../utils/viewport-sizes';
@@ -75,5 +76,31 @@ describe( 'getViewportSizes', () => {
 		expect( Object.keys( getResponsiveMediaQueries( settings ) ) ).toEqual(
 			[ '@mobile', '@fold', '@tablet', '@extra-large' ]
 		);
+	} );
+} );
+
+describe( 'getContainerSizes', () => {
+	const settings = {
+		narrow: { max: '480px', container: true },
+		roomy: { min: '900px', container: true },
+		less: { min: '300px', container: true },
+		wide: { min: '1600px' },
+	};
+
+	it( 'has only the sizes of the space of a block', () => {
+		expect(
+			getContainerSizes( settings ).map( ( { name } ) => name )
+		).toEqual( [ 'narrow', 'roomy' ] );
+		expect(
+			getViewportSizes( settings ).map( ( { name } ) => name )
+		).toEqual( [ 'mobile', 'tablet', 'desktop', 'wide' ] );
+		expect( getContainerSizes() ).toEqual( [] );
+	} );
+
+	it( 'has container queries', () => {
+		expect( getResponsiveMediaQueries( settings ) ).toMatchObject( {
+			'@narrow': '@container wp-space (width <= 480px)',
+			'@roomy': '@container wp-space (width >= 900px)',
+		} );
 	} );
 } );

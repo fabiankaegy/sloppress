@@ -4,6 +4,9 @@ import {
 } from './utils/viewport';
 import {
 	getResponsiveMediaQueries,
+	getContainerQuery,
+	getContainerRules,
+	getContainerSizes,
 	getViewportSizes,
 } from './utils/viewport-sizes';
 import {
@@ -23,6 +26,9 @@ lock( privateApis, {
 	getResponsiveMediaQueries,
 	getViewportBreakpoints,
 	getViewportBreakpointValueInPixels,
+	getContainerQuery,
+	getContainerRules,
+	getContainerSizes,
 	getViewportSizes,
 	getDuotoneFilter,
 	getDuotoneStylesheet,

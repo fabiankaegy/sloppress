@@ -16,6 +16,7 @@ import { PrivateInspectorControlsStyleStateAdvanced } from '../components/inspec
 import AdvancedPanel, {
 	validateCSS,
 } from '../components/global-styles/advanced-panel';
+import { useSpacePreview } from './block-space';
 import { cleanEmptyObject, usePrivateStyleOverride } from './utils';
 import {
 	getStyleForState,
@@ -337,8 +338,9 @@ function useBlockProps( {
 	// the front end where the custom CSS stylesheet is printed last. The
 	// clientId keeps custom CSS overrides in block order relative to each
 	// other, which is the order they print in on the front end.
+	const shownCSS = useSpacePreview( clientId, transformedCSS );
 	usePrivateStyleOverride( {
-		css: transformedCSS,
+		css: shownCSS,
 		clientId,
 		__unstableType: 'custom-css',
 	} );

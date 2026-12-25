@@ -1,7 +1,8 @@
 /**
  * The state of a block that someone designs, such as a query without results.
  *
- * It is the `custom` part of the selected style state. That ends when another block is
+ * It is the `custom` part of the selected style state, or the `space` of the block, such as
+ * `@narrow`. That ends when another block is
  * selected, but here people also select what is in the block, to say what does not show in
  * the state. So it goes on as long as the selection is in the block.
  */
@@ -11,7 +12,7 @@ import type { Reducer, State } from './types';
 export interface DesignedState {
 	/** The block that is in the state. */
 	clientId: string;
-	/** Name of the state, such as `-no-results`. */
+	/** Name of the state, such as `-no-results`, or of the space, such as `@narrow`. */
 	name: string;
 }
 
@@ -25,9 +26,11 @@ const isWithin = ( state: State, clientId: string, owner: string ) => {
 
 const getDesigned = ( state?: State ) => {
 	const { clientId, value } = state?.selectedBlockStyleState ?? {};
-	return clientId && value?.custom && value.custom !== 'default'
-		? { clientId, name: value.custom }
-		: null;
+	const name =
+		value?.custom && value.custom !== 'default'
+			? value.custom
+			: value?.space;
+	return clientId && name ? { clientId, name } : null;
 };
 
 /**

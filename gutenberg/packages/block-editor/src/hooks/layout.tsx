@@ -27,6 +27,7 @@ import { useBlockEditingMode } from '../components/block-editing-mode';
 import { LAYOUT_DEFINITIONS } from '../layouts/definitions';
 import { normalizeLegacyLayout } from '../layouts/utils';
 import { cleanEmptyObject, useBlockSettings, useStyleOverride } from './utils';
+import { useSpacePreview } from './block-space';
 import { getBlockCustomStates, getCanvasStateSelector } from './custom-states';
 import { unlock } from '../lock-unlock';
 import { globalStylesDataKey } from '../store/private-keys';
@@ -829,7 +830,8 @@ function BlockWithLayoutStyles( {
 		layoutClasses
 	);
 
-	useStyleOverride( { css } );
+	const shownCSS = useSpacePreview( props.clientId, css );
+	useStyleOverride( { css: shownCSS } );
 
 	return (
 		<BlockListBlock
