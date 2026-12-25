@@ -10,8 +10,8 @@ final class Diff_TextDiffAndRenderer_Test extends WP_UnitTestCase {
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
 
-		require_once ABSPATH . 'wp-includes/Text/Diff.php';
-		require_once ABSPATH . 'wp-includes/Text/Diff/Renderer.php';
+		// Loads all classes, because other code checks for one of them, and expects all.
+		require_once ABSPATH . 'wp-includes/wp-diff.php';
 	}
 
 	/**
