@@ -460,8 +460,12 @@ export const editEntityRecord =
 			name,
 			recordId,
 			// Clear edits when they are equal to their persisted counterparts
-			// so that the property is not considered dirty.
-			edits: clearUnchangedEdits( editsWithMerges, record ),
+			// so that the property is not considered dirty. While a save runs,
+			// the record is about to change, so going back to its old value is
+			// a change. `saveEntityRecord()` clears what is equal after that.
+			edits: select.isSavingEntityRecord( kind, name, recordId! )
+				? editsWithMerges
+				: clearUnchangedEdits( editsWithMerges, record ),
 		};
 		// Tell the entity sync manager about the edit before it arrives in the
 		// store. It receives merged edits and the edit's intent, and decides
@@ -852,6 +856,29 @@ export const saveEntityRecord =
 				error,
 				isAutosave,
 			} );
+
+			// Receiving the saved record clears the edits that are equal to it.
+			// A failed save and the autosave of a published post have none.
+			const edits = select.getEntityRecordEdits( kind, name, recordId );
+			if ( edits ) {
+				const changes = clearUnchangedEdits(
+					edits as Record< string, unknown >,
+					select.getRawEntityRecord( kind, name, recordId )
+				);
+				if (
+					Object.values( changes ).some(
+						( value ) => value === undefined
+					)
+				) {
+					dispatch( {
+						type: 'EDIT_ENTITY_RECORD',
+						kind,
+						name,
+						recordId,
+						edits: changes,
+					} );
+				}
+			}
 
 			if ( hasError && throwOnError ) {
 				throw error;
