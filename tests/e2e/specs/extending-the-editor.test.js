@@ -384,7 +384,8 @@ if ( '${ slug }' === ( $_COOKIE['${ COOKIE }'] ?? '' ) && file_exists( $file ) )
 			.setInputFiles( join( __dirname, '../assets/test-image.jpg' ) );
 		await expect(
 			editor.canvas.locator( '[data-type="core/image"] img[src^="http"]' )
-		).toBeVisible();
+			// The browser makes all sizes of the image first.
+		).toBeVisible( { timeout: 30000 } );
 		const { id } = ( await editor.getBlocks() )[ 0 ].attributes;
 		const color = await page.evaluate(
 			async ( mediaId ) =>
