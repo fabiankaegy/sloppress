@@ -47,7 +47,7 @@
 	align-items: center;
 }
 
-.admin-app__code input {
+.admin-app__app-password input {
 	font-family: var(--wpds-typography-font-family-mono);
 }
 

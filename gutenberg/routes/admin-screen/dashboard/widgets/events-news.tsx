@@ -160,6 +160,7 @@ function EventsNearby( {
 				<p>{ text }</p>
 				{ ! isEditing && (
 					<WCButton
+						className="admin-app__events-location"
 						variant="tertiary"
 						size="small"
 						onClick={ () => setIsEditing( true ) }

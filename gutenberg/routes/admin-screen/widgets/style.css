@@ -43,7 +43,6 @@
 		position: relative;
 		z-index: 1;
 		box-shadow: var(--wpds-shadow-outer-md);
-		opacity: 0.9;
 		cursor: grabbing;
 		pointer-events: none;
 	}

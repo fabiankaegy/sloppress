@@ -121,6 +121,44 @@ test.describe( 'Dashboard in the admin app', () => {
 		}
 	);
 
+	test( 'has one line around each widget, and none in it', async () => {
+		// A box directly in another one has a double line and two corners.
+		const boxes = await page.evaluate( () => {
+			const cards = document.querySelectorAll(
+				'#dashboard-widgets .postbox'
+			);
+			const found = [];
+			for ( const element of cards ) {
+				const { left, right, bottom } = element.getBoundingClientRect();
+				for ( const inner of element.querySelectorAll( '*' ) ) {
+					const style = window.getComputedStyle( inner );
+					const box = inner.getBoundingClientRect();
+					const isNear =
+						Math.min(
+							box.left - left,
+							right - box.right,
+							Math.abs( bottom - box.bottom )
+						) <= 4;
+					const hasLine =
+						style.borderLeftStyle !== 'none' &&
+						parseFloat( style.borderLeftWidth ) > 0;
+					const hasCorners =
+						parseFloat( style.borderTopLeftRadius ) > 0;
+					if (
+						box.width > 200 &&
+						isNear &&
+						( hasLine || hasCorners )
+					) {
+						found.push( `${ element.id }: ${ inner.className }` );
+					}
+				}
+			}
+			return { cards: cards.length, found };
+		} );
+		expect( boxes.cards ).toBeGreaterThan( 5 );
+		expect( boxes.found ).toEqual( [] );
+	} );
+
 	test( 'has the widgets in the page, and does not wait for a slow one', async () => {
 		const html = await page.evaluate( async () => {
 			const answer = await window.fetch( window.location.href );
