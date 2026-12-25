@@ -93,6 +93,33 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		/* translators: %s: Title of a post. */
 		return sprintf( $is_live( $before ) ? __( 'Change %s, which visitors see?' ) : __( 'Change %s, which visitors do not see?' ), $title );
 	};
+	$describe_blocks           = static function ( $input ) use ( $is_live, $quote ): string {
+		// Some are only a file of the theme.
+		$post = WP_Abilities_Content_Blocks::get_post( (array) $input );
+		if ( ! $post ) {
+			return __( 'Change an unknown item?' );
+		}
+		$is_seen = $is_live( $post->post_status ) || in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true );
+		return sprintf(
+			/* translators: 1: Title of a post. 2: Type, such as "Page". */
+			$is_seen ? __( 'Change the blocks of %1$s (%2$s), which visitors see?' ) : __( 'Change the blocks of %1$s (%2$s), which visitors do not see?' ),
+			$quote( $post->post_title ),
+			get_post_type_object( $post->post_type )->labels->singular_name ?? $post->post_type
+		);
+	};
+	$describe_styles           = static function ( $input ): string {
+		$parts = array();
+		foreach ( (array) ( ( (array) $input )['changes'] ?? array() ) as $change ) {
+			$change  = (array) $change;
+			$parts[] = $change['block'] ?? $change['element'] ?? __( 'the basic styles' );
+		}
+		foreach ( (array) ( ( (array) $input )['tokens'] ?? array() ) as $token ) {
+			$parts[] = ( (array) $token )['slug'] ?? '';
+		}
+		$parts = array_values( array_unique( array_filter( $parts, 'is_string' ) ) );
+		/* translators: %s: List of what changes, such as "heading, core/button". */
+		return $parts ? sprintf( __( 'Change the look of the whole site: %s?' ), _wp_join_for_question( array_map( '_wp_shorten_for_question', $parts ) ) ) : __( 'Change the look of the whole site?' );
+	};
 	$describe_fields           = static fn( $input ): string => _wp_describe_ability_input( (array) ( ( (array) $input )['data'] ?? array() ) );
 
 	$questions = array(
@@ -101,14 +128,14 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		'core/block-markup-validate' => array( false ),
 
 		// There is a way back.
-		'core/content-blocks-update' => array( false ),
-		'core/content-blocks-undo'   => array( false ),
+		'core/content-blocks-update' => array( false, $describe_blocks ),
+		'core/content-blocks-undo'   => array( false, $describe_blocks ),
 		'core/pattern-create'        => array(
 			false,
 			/* translators: %s: Title of a pattern. */
 			static fn( $input ): string => isset( ( (array) $input )['title'] ) ? sprintf( __( 'Add the pattern %s?' ), $quote( $input['title'] ) ) : '',
 		),
-		'core/styles-update'         => array( false ),
+		'core/styles-update'         => array( false, $describe_styles ),
 		'core/term-create'           => array(
 			false,
 			/* translators: %s: Name of a term. */
@@ -235,8 +262,21 @@ function _wp_describe_ability_input( $input ): string {
 		$add( $input, '' );
 	}
 
-	$more = count( $fields ) - 30;
-	$text = implode( ', ', array_slice( $fields, 0, 30 ) );
+	return _wp_join_for_question( $fields );
+}
+
+/**
+ * Joins texts for a question to a person, and says how many are left out.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string[] $texts The texts, each already shortened.
+ * @return string One text.
+ */
+function _wp_join_for_question( array $texts ): string {
+	$more = count( $texts ) - 30;
+	$text = implode( ', ', array_slice( $texts, 0, 30 ) );
 	if ( $more > 0 ) {
 		/* translators: %s: Number of values. */
 		$text .= ' ' . sprintf( _n( '– and %s more value that is not shown here.', '– and %s more values that are not shown here.', $more ), number_format_i18n( $more ) );

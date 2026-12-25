@@ -256,8 +256,9 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 				'Add a user who can log in to this site? username: thief, roles.0: administrator',
 			),
 			'another address of a user' => array( 'core/user-update', $user( array( 'data' => array( 'email' => 'thief@example.org' ) ) ), true, null ),
-			'blocks'                    => array( 'core/content-blocks-update', self::with_post( 'publish' ), false, null ),
-			'the look of the site'      => array( 'core/styles-update', static fn() => array(), false, null ),
+			'blocks'                    => array( 'core/content-blocks-update', self::with_post( 'publish' ), false, 'Change the blocks of “Summer menu” (Post), which visitors see?' ),
+			'blocks of a draft'         => array( 'core/content-blocks-undo', self::with_post( 'draft' ), false, 'Change the blocks of “Summer menu” (Post), which visitors do not see?' ),
+			'the look of the site'      => array( 'core/styles-update', static fn() => array( 'changes' => array( array( 'element' => 'heading' ), array( 'block' => 'core/button' ) ) ), false, 'Change the look of the whole site: heading, core/button?' ),
 			'settings'                  => array( 'core/settings-update', static fn() => array( 'title' => 'x' ), true, null ),
 			'an input that is no array' => array( 'core/content-update', static fn() => 'x', false, null ),
 		);
