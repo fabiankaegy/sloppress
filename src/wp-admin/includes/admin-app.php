@@ -233,7 +233,7 @@ function wp_admin_app_enqueue() {
 	// Before the toolbar, because someone can use the palette while the rest of the page is still on its way. And
 	// before the styles, because the browser would wait for them until it runs the script and reads on.
 	add_action( 'admin_print_styles', 'wp_print_command_palette_loader', 0 );
-	add_action( 'admin_print_styles', 'wp_admin_app_stop_transitions', 0 );
+	add_action( 'admin_print_styles', 'wp_admin_app_replace_transition', 0 );
 	// Scripts of the admin expect that everything they listen to is gone on the next screen.
 	wp_add_inline_script( 'jquery-core', (string) file_get_contents( ABSPATH . 'wp-admin/js/admin-app-listeners' . wp_scripts_get_suffix() . '.js' ) );
 }
@@ -242,10 +242,13 @@ function wp_admin_app_enqueue() {
  * Turns off the view transition between pages. Most screens open without a page load. For the others, the browser
  * would keep the last page and ignore clicks until the transition is over, which is longer than the screen takes.
  *
+ * What stays is that the page shows with its complete frame, and not with a part of the menu or without the toolbar.
+ *
  * @since 7.3.0
  */
-function wp_admin_app_stop_transitions() {
+function wp_admin_app_replace_transition() {
 	wp_dequeue_style( 'wp-view-transitions-admin' );
+	echo '<link rel="expect" href="#wpbody" blocking="render">' . "\n";
 }
 
 /**

@@ -1126,13 +1126,13 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @covers ::wp_admin_app_stop_transitions
+	 * @covers ::wp_admin_app_replace_transition
 	 */
 	public function test_the_app_has_no_view_transitions() {
 		wp_enqueue_view_transitions_admin_css();
 		wp_admin_app_enqueue();
-		$this->assertSame( 0, has_action( 'admin_print_styles', 'wp_admin_app_stop_transitions' ) );
-		wp_admin_app_stop_transitions();
+		$this->assertSame( 0, has_action( 'admin_print_styles', 'wp_admin_app_replace_transition' ) );
+		$this->assertStringContainsString( 'href="#wpbody"', get_echo( 'wp_admin_app_replace_transition' ), 'The page waits for its frame.' );
 		$this->assertFalse( wp_style_is( 'wp-view-transitions-admin' ) );
 	}
 
