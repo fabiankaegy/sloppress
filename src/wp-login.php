@@ -1514,6 +1514,8 @@ switch ( $action ) {
 		$login_step_reason = $_GET['login_step'] ?? '';
 		if ( 'expired' === $login_step_reason ) {
 			$errors->add( 'login_step_expired', __( 'Your login took too long. Please log in again.' ), 'message' );
+		} elseif ( 'missing' === $login_step_reason ) {
+			$errors->add( 'login_step_missing', __( '<strong>Error:</strong> A part of the login was not available. Please log in again.' ) );
 		} elseif ( 'failed' === $login_step_reason ) {
 			$errors->add( 'login_step_failed', __( '<strong>Error:</strong> Too many wrong answers. Please log in again.' ) );
 		}

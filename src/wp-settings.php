@@ -233,6 +233,7 @@ require ABSPATH . WPINC . '/class-wp-user-query.php';
 require ABSPATH . WPINC . '/class-wp-session-tokens.php';
 require ABSPATH . WPINC . '/class-wp-user-meta-session-tokens.php';
 require ABSPATH . WPINC . '/class-wp-pending-login.php';
+require ABSPATH . WPINC . '/class-wp-login-limit.php';
 require ABSPATH . WPINC . '/login-steps.php';
 require ABSPATH . WPINC . '/general-template.php';
 require ABSPATH . WPINC . '/link-template.php';

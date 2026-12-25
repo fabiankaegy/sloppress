@@ -139,6 +139,26 @@ abstract class WP_Session_Tokens {
 	}
 
 	/**
+	 * Gives a login with open steps another token, with the same state and the same end.
+	 *
+	 * @access private
+	 *
+	 * @param string $token Session token. It does not work anymore after this.
+	 * @return string|null The new token, or null when there is no such login.
+	 */
+	final public function replace_pending( $token ): ?string {
+		$session = $this->get_pending_session( $token );
+		if ( ! $session ) {
+			return null;
+		}
+
+		$new = wp_generate_password( 43, false, false );
+		$this->destroy( $token );
+		$this->update_session( $this->hash_token( $new ), $session );
+		return $new;
+	}
+
+	/**
 	 * Validates the given session token for authenticity and validity.
 	 *
 	 * Checks that the given token is present and hasn't expired, and that the login has no open steps.
@@ -205,6 +225,20 @@ abstract class WP_Session_Tokens {
 		$token = wp_generate_password( 43, false, false );
 
 		$this->update( $token, $session );
+
+		// With another place for sessions, which does not keep all fields, everybody would be logged in without the steps.
+		if ( $this->is_pending( $session ) && ! $this->get_pending( $token ) ) {
+			$this->destroy( $token );
+			wp_die(
+				sprintf(
+					/* translators: %s: Name of a class. */
+					__( 'You could not be logged in. This site keeps its sessions with %s, which does not keep all of their fields. Please tell the administrator of this site.' ),
+					'<code>' . esc_html( static::class ) . '</code>'
+				),
+				__( 'Log In' ),
+				500
+			);
+		}
 
 		return $token;
 	}
