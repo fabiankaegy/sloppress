@@ -253,16 +253,18 @@ test.describe( 'Styles in the admin app', () => {
 				page
 					.getByRole( 'group', { name: new RegExp( `^${ list }` ) } )
 					.getByRole( 'radio', { name, exact: true } );
+			const pick = async ( list, name ) => {
+				await getChoice( list, name ).click( { force: true } );
+				await expect( getChoice( list, name ) ).toBeChecked();
+			};
 			await expect( getChoice( 'Colors', 'Default' ) ).toBeChecked();
 			// The picture of the choice is what people click.
-			await getChoice( 'Colors', 'Evening' ).check( { force: true } );
+			await pick( 'Colors', 'Evening' );
 			await expect( body ).toHaveCSS(
 				'background-color',
 				'rgb(27, 27, 27)'
 			);
-			await getChoice( 'Fonts', 'Platypi & Literata' ).check( {
-				force: true,
-			} );
+			await pick( 'Fonts', 'Platypi & Literata' );
 			await expect( body ).toHaveCSS( 'font-family', /Literata/ );
 			await expect( body ).toHaveCSS(
 				'background-color',
@@ -305,8 +307,7 @@ test.describe( 'Styles in the admin app', () => {
 				);
 			} );
 			await expect( page.getByText( 'Colors Custom' ) ).toBeVisible();
-			await getChoice( 'Colors', 'Default' ).click( { force: true } );
-			await expect( getChoice( 'Colors', 'Default' ) ).toBeChecked();
+			await pick( 'Colors', 'Default' );
 			await expect( body ).toHaveCSS(
 				'background-color',
 				'rgb(255, 255, 255)'

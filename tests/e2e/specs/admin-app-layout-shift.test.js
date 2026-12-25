@@ -162,7 +162,7 @@ test.describe( 'The admin app holds still', () => {
 		const title = page.locator( '#wp-admin-app h1' );
 		await expect( title ).toHaveText( 'General' );
 		load();
-		await expect( title ).toHaveText( 'Import' );
+		await expect( title ).toHaveText( 'Import and export' );
 		expect( await page.evaluate( () => window.isSamePage ) ).toBe( true );
 	} );
 

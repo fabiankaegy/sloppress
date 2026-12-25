@@ -396,6 +396,11 @@
 	white-space: normal;
 }
 
+/* A title is as wide as its text, which is too narrow for the reason. */
+.admin-app .dataviews-view-table .dataviews-title-field .admin-app__upload-title > .admin-app__title {
+	grid-template-columns: minmax(0, 1fr);
+}
+
 /* The usual reason has room in the column of the files from the start, so nothing moves for it. */
 @container (min-width: 601px) {
 	.admin-app__list .dataviews-view-table td:has(.admin-app__library-image) {
