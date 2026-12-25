@@ -17,6 +17,12 @@
 			"enum": [ "all", "insert", "contentOnly", false ]
 		}
 	},
+	"selectors": {
+		"states": {
+			"-no-results": "[data-wp-state~=\"no-results\"]",
+			"-empty": "[data-wp-state~=\"empty\"]"
+		}
+	},
 	"supports": {
 		"__experimentalOnEnter": true,
 		"__experimentalSettings": true,

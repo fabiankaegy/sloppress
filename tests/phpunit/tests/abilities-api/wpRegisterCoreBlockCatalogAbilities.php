@@ -115,7 +115,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 	}
 
 	public function test_describes_the_states_of_a_block() {
-		$blocks = $this->query( 'block-types', array( 'names' => array( 'core/accordion-item', 'core/group' ) ) );
+		$blocks = $this->query( 'block-types', array( 'names' => array( 'core/accordion-item', 'core/paragraph' ) ) );
 
 		$this->assertSame(
 			array(
@@ -126,7 +126,7 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 			),
 			$blocks['core/accordion-item']['states']
 		);
-		$this->assertArrayNotHasKey( 'states', $blocks['core/group'] );
+		$this->assertArrayNotHasKey( 'states', $blocks['core/paragraph'] );
 	}
 
 	public function test_style_properties_follow_the_supports() {

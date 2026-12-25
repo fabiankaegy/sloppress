@@ -27,10 +27,15 @@
 		var(--wpds-dimension-padding-xs)
 		var(--wpds-dimension-padding-sm);
 
-	span:last-child {
+	// The name gets shorter, and what is different stays.
+	> span:not([class]) {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	> .block-editor-block-states__help {
+		flex-shrink: 0;
 	}
 
 	&[aria-current] {

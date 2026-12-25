@@ -800,3 +800,15 @@ export function setAttributesPreview(
 ) {
 	return { type: 'SET_ATTRIBUTES_PREVIEW', attributes };
 }
+
+/**
+ * Says which post the selected block shows.
+ *
+ * @param post The post, which has no ID in a template.
+ *
+ * @return Action object.
+ */
+export const setSelectedPost = ( post: State[ 'selectedPost' ] ) => ( {
+	type: 'SET_SELECTED_POST' as const,
+	post,
+} );

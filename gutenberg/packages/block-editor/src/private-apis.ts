@@ -59,8 +59,18 @@ import {
 	mediaUploadOnSuccessKey,
 	mediaSideloadFromUrlKey,
 	openMediaEditorModalKey,
+	contentStatesKey,
 	dynamicLinksKey,
 } from './store/private-keys';
+import {
+	useContentStatePost,
+	useListItemSpans,
+} from './components/block-states';
+import {
+	getContentStates,
+	getNameOfTermState,
+	setContentStates,
+} from './utils/content-states';
 import { requiresWrapperOnCopy } from './components/writing-flow/utils';
 import { PrivateBlockPopover } from './components/block-popover';
 import { PrivateInserterLibrary } from './components/inserter/library';
@@ -190,7 +200,13 @@ lock( privateApis, {
 	mediaUploadOnSuccessKey,
 	mediaSideloadFromUrlKey,
 	openMediaEditorModalKey,
+	contentStatesKey,
 	dynamicLinksKey,
+	getContentStates,
+	getNameOfTermState,
+	setContentStates,
+	useContentStatePost,
+	useListItemSpans,
 	useBlockElement,
 	useBlockElementRef,
 	LinkPicker,

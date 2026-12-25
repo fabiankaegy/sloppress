@@ -11,12 +11,18 @@ import {
 	useBlockProps,
 	useInnerBlocksProps,
 	store as blockEditorStore,
+	privateApis as blockEditorPrivateApis,
 } from '@wordpress/block-editor';
 import { Spinner as WCSpinner, ToolbarGroup } from '@wordpress/components';
 import { store as coreStore } from '@wordpress/core-data';
 import type { Post } from '@wordpress/core-data';
 import { list, grid } from '@wordpress/icons';
 import type { PostTemplateAttributes, PostTemplateBlockContext } from './types';
+import { unlock } from '../lock-unlock';
+
+const { useContentStatePost, useListItemSpans } = unlock(
+	blockEditorPrivateApis
+);
 
 // The Post Template's layout attribute arranges the post items, not the
 // blocks of the template, which always stack vertically inside each post
@@ -291,13 +297,44 @@ export default function PostTemplateEdit( {
 	);
 	const blockContexts = useMemo(
 		() =>
-			posts?.map( ( post ) => ( {
+			posts?.map( ( post, index ) => ( {
 				postType: post.type,
 				postId: post.id,
+				isFirstInList: index === 0,
 				classList: post.class_list ?? '',
 			} ) ),
 		[ posts ]
 	);
+
+	// While someone designs how a post looks when it is over, for example, one that is over shows.
+	const chosenId = activeBlockContextId || blockContexts?.[ 0 ]?.postId;
+	const statePostId = useContentStatePost(
+		clientId,
+		posts?.[ 0 ]?.type,
+		useMemo( () => ( posts ?? [] ).map( ( { id } ) => id ), [ posts ] ),
+		chosenId
+	);
+	const activeId = statePostId ?? chosenId;
+	const shownContexts = useMemo(
+		() =>
+			! statePostId ||
+			blockContexts?.some( ( { postId: id } ) => id === statePostId )
+				? blockContexts
+				: // It is not in the list, so it takes the place of the current one.
+					blockContexts?.map( ( blockContext ) =>
+						blockContext.postId === chosenId
+							? {
+									...blockContext,
+									postId: statePostId,
+									classList: '',
+								}
+							: blockContext
+					),
+		[ blockContexts, statePostId, chosenId ]
+	);
+
+	// A card can be larger in a state. The item around it is what is in the grid.
+	const spans = useListItemSpans( clientId, layout, shownContexts, activeId );
 
 	const canChangeLayout = useBlockEditingMode() === 'default';
 	const blockProps = useBlockProps( {
@@ -362,31 +399,31 @@ export default function PostTemplateEdit( {
 			) }
 
 			<ul { ...blockProps }>
-				{ blockContexts &&
-					blockContexts.map( ( blockContext ) => (
+				{ shownContexts &&
+					shownContexts.map( ( blockContext ) => (
 						<BlockContextProvider
 							key={ blockContext.postId }
 							value={ blockContext }
 						>
-							{ blockContext.postId ===
-							( activeBlockContextId ||
-								blockContexts[ 0 ]?.postId ) ? (
+							{ blockContext.postId === activeId ? (
 								<PostTemplateInnerBlocks
-									classList={ blockContext.classList }
+									classList={ clsx(
+										blockContext.classList,
+										spans[ blockContext.postId ]
+									) }
 								/>
 							) : null }
 							<MemoizedPostTemplateBlockPreview
 								blocks={ blocks }
 								blockContextId={ blockContext.postId }
-								classList={ blockContext.classList }
+								classList={ clsx(
+									blockContext.classList,
+									spans[ blockContext.postId ]
+								) }
 								setActiveBlockContextId={
 									setActiveBlockContextId
 								}
-								isHidden={
-									blockContext.postId ===
-									( activeBlockContextId ||
-										blockContexts[ 0 ]?.postId )
-								}
+								isHidden={ blockContext.postId === activeId }
 							/>
 						</BlockContextProvider>
 					) ) }

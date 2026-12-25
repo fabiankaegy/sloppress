@@ -519,9 +519,9 @@ final class WP_Block_Markup_Site_Checker {
 				continue;
 			}
 			if ( '' === $prefix && str_starts_with( (string) $key, '-' ) ) {
-				// Styles for a state that the block declares, such as `-open`.
-				$states = array_keys( wp_get_block_custom_states( $block_type ) );
-				if ( ! in_array( $key, $states, true ) ) {
+				// Styles for a state that the block declares, such as `-open`, or for one of the post, such as `-no-image`.
+				if ( ! isset( _wp_get_states_of_single_block( $block_type, array( $key => array() ) )[ $key ] ) || ! _wp_has_terms_of_content_state( $key ) ) {
+					$states = array_keys( wp_get_block_custom_states( $block_type ) + wp_get_content_states() );
 					/* translators: %s: Name of a state, such as "-open". */
 					$this->add_problem( "{$path}.{$key}", 'unknown_value', sprintf( __( 'This block has no state with the name "%s".' ), $key ) . ' ' . __( 'It has:' ), $states );
 				} elseif ( is_array( $value ) ) {

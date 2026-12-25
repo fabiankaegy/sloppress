@@ -1,7 +1,9 @@
 import { useDispatch, useSelect } from '@wordpress/data';
 import { getBlockCustomStates } from '../../hooks/custom-states';
+import type { BlockCustomState } from '../../hooks/custom-states';
 import { store as blockEditorStore } from '../../store';
 import type { DesignedState } from '../../store/designed-state';
+import useAvailableContentStates from './use-available-content-states';
 import { unlock } from '../../lock-unlock';
 
 /**
@@ -34,7 +36,17 @@ export default function useDesignedState( clientId: string ) {
 	const { setSelectedBlockStyleState } = unlock(
 		useDispatch( blockEditorStore )
 	);
-	const states = ownerName ? getBlockCustomStates( ownerName ) : [];
+	const contentStates = useAvailableContentStates( designed?.clientId );
+	const states: Omit< BlockCustomState, 'selector' >[] = ownerName
+		? [
+				...getBlockCustomStates( ownerName ),
+				...contentStates.map( ( { name, label } ) => ( {
+					name,
+					label,
+					isInner: false,
+				} ) ),
+			]
+		: [];
 	const state = states.find( ( { name } ) => name === designed?.name );
 
 	return {
@@ -45,6 +57,7 @@ export default function useDesignedState( clientId: string ) {
 				ownerId: designed.clientId,
 				ownerName,
 				isOwner: designed.clientId === clientId,
+				isOfPost: designed.isOfPost,
 				...state,
 			},
 		/** All states of the block that is in this one. */

@@ -35,6 +35,7 @@ import blockBindingsPanel from './block-bindings';
 import listView from './list-view';
 import emptyFieldsVisibility from './empty-fields-visibility';
 import hiddenInStates from './hidden-in-states';
+import contentStates from './content-states';
 import './block-renaming';
 import './grid-visualizer';
 import AutoRegisterControls from './auto-inspector-controls';
@@ -57,6 +58,7 @@ createBlockEditFilter(
 		allowedBlocks,
 		listView,
 		AutoRegisterControls,
+		contentStates,
 	].filter( Boolean )
 );
 createBlockListBlockFilter( [
@@ -79,6 +81,7 @@ createBlockListBlockFilter( [
 	childLayout,
 	emptyFieldsVisibility,
 	hiddenInStates,
+	contentStates,
 ] );
 createBlockSaveFilter( [
 	align,

@@ -415,6 +415,10 @@ function create_initial_rest_routes() {
 	$controller = new WP_REST_Bits_Controller();
 	$controller->register_routes();
 
+	// States of posts.
+	$controller = new WP_REST_Content_States_Controller();
+	$controller->register_routes();
+
 	// Search of the command palette.
 	$controller = new WP_REST_Admin_Search_Controller();
 	$controller->register_routes();

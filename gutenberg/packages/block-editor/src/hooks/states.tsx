@@ -1,10 +1,21 @@
-import { useMemo } from '@wordpress/element';
+import { useSelect } from '@wordpress/data';
+import { useMemo, useState } from '@wordpress/element';
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
-import { _x } from '@wordpress/i18n';
+import { __, _x } from '@wordpress/i18n';
+import {
+	// eslint-disable-next-line @wordpress/use-recommended-components -- The same menu as in the state control.
+	Menu,
+} from '@wordpress/ui';
 import StateControl from '../components/global-styles/state-control';
 import StateControlBadges from '../components/global-styles/state-control-badges';
 import { useSettings } from '../components/use-settings';
+import useAvailableContentStates, {
+	useTermStates,
+} from '../components/block-states/use-available-content-states';
 import { getBlockCustomStates } from './custom-states';
+import { store as blockEditorStore } from '../store';
+import { getContentState, getContentStates } from '../utils/content-states';
+import { getBoundFields } from '../utils/bound-fields';
 import { unlock } from '../lock-unlock';
 import type { StyleStateOption } from '../components/global-styles/types';
 import type { BlockStatesControlProps, BlockStateBadgesProps } from './types';
@@ -52,8 +63,10 @@ function getPseudoStateOptions( name: string ): StyleStateOption[] {
 		} ) );
 }
 
-const getCustomStateOptions = ( name: string ): StyleStateOption[] =>
-	getBlockCustomStates( name ).map( ( state ) => ( {
+const getCustomStateOptions = (
+	states: { name: string; label: string }[]
+): StyleStateOption[] =>
+	states.map( ( state ) => ( {
 		value: state.name,
 		label: state.label,
 	} ) );
@@ -69,6 +82,7 @@ const EMPTY_STATE_OPTIONS: StyleStateOption[] = [];
  *
  * @param props          Component props.
  * @param props.name     Block name.
+ * @param props.clientId The block.
  * @param props.value    Currently selected style-state value.
  * @param props.onChange Callback when style-state selection changes.
  * @param props.children Optional menu content rendered after the
@@ -77,13 +91,40 @@ const EMPTY_STATE_OPTIONS: StyleStateOption[] = [];
  */
 export function BlockStatesControl( {
 	name,
+	clientId,
 	value,
 	onChange,
 	children,
 }: BlockStatesControlProps ) {
+	const contentStates = useAvailableContentStates( clientId );
+	const { taxonomies, TermsDialog } = useTermStates( clientId );
+	const [ isChoosingTerms, setIsChoosingTerms ] = useState( false );
+	const { hasList, hasFields } = useSelect(
+		( select ) => {
+			const { getBlockName, getClientIdsOfDescendants } =
+				select( blockEditorStore );
+			return {
+				hasList: getClientIdsOfDescendants( clientId ).some(
+					( id: string ) =>
+						getBlockName( id ) === 'core/post-template'
+				),
+				hasFields: getBoundFields( select, clientId ).length > 0,
+			};
+		},
+		[ clientId ]
+	);
 	const customStateOptions = useMemo(
-		() => getCustomStateOptions( name ),
-		[ name ]
+		() =>
+			getCustomStateOptions( [
+				// Only what can happen: without a list, for example, there are always results.
+				...getBlockCustomStates( name ).filter(
+					( state ) =>
+						( hasList || state.name !== '-no-results' ) &&
+						( hasFields || state.name !== '-empty' )
+				),
+				...contentStates,
+			] ),
+		[ name, contentStates, hasList, hasFields ]
 	);
 	const pseudoStateOptions = useMemo(
 		() => getPseudoStateOptions( name ),
@@ -95,17 +136,38 @@ export function BlockStatesControl( {
 	}
 
 	return (
-		<StateControl
-			customStates={ customStateOptions }
-			customStateValue={ value?.custom ?? DEFAULT_STATE_VALUE }
-			onChangeCustomState={ ( custom ) => onChange( { custom } ) }
-			pseudoStates={ pseudoStateOptions }
-			pseudoStateValue={ value?.pseudo ?? DEFAULT_STATE_VALUE }
-			onChangePseudoState={ ( pseudo ) => onChange( { pseudo } ) }
-			showText={ false }
-		>
-			{ pseudoStateOptions.length > 0 && children }
-		</StateControl>
+		<>
+			<StateControl
+				customStates={ customStateOptions }
+				customStateValue={ value?.custom ?? DEFAULT_STATE_VALUE }
+				onChangeCustomState={ ( custom ) => onChange( { custom } ) }
+				pseudoStates={ pseudoStateOptions }
+				pseudoStateValue={ value?.pseudo ?? DEFAULT_STATE_VALUE }
+				onChangePseudoState={ ( pseudo ) => onChange( { pseudo } ) }
+				showText={ false }
+			>
+				{ taxonomies.length > 0 && (
+					<Menu.Item onClick={ () => setIsChoosingTerms( true ) }>
+						<Menu.ItemLabel>
+							{ taxonomies.length === 1
+								? `${ taxonomies[ 0 ].label }…`
+								: __( 'Category or tag…' ) }
+						</Menu.ItemLabel>
+					</Menu.Item>
+				) }
+				{ pseudoStateOptions.length > 0 && children }
+			</StateControl>
+			{ isChoosingTerms && TermsDialog && (
+				<TermsDialog
+					taxonomies={ taxonomies }
+					onSelect={ ( custom: string ) => {
+						onChange( { custom } );
+						setIsChoosingTerms( false );
+					} }
+					onClose={ () => setIsChoosingTerms( false ) }
+				/>
+			) }
+		</>
 	);
 }
 
@@ -123,9 +185,15 @@ export function BlockStateBadges( {
 	value,
 	isResponsiveEditing,
 }: BlockStateBadgesProps ) {
+	const termState = getContentState( value?.custom );
 	const customStateOptions = useMemo(
-		() => getCustomStateOptions( name ),
-		[ name ]
+		() =>
+			getCustomStateOptions( [
+				...getBlockCustomStates( name ),
+				...getContentStates(),
+				...( termState?.anyOf ? [ termState ] : [] ),
+			] ),
+		[ name, termState ]
 	);
 	const pseudoStateOptions = useMemo(
 		() => getPseudoStateOptions( name ),

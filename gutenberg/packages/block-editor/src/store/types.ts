@@ -13,6 +13,7 @@ import type {
 	BlockVisibility,
 	ViewportBreakpoints,
 } from '../components/block-visibility/use-block-visibility';
+import type { ContentStatesSetting } from '../utils/content-states';
 import type {
 	DynamicLinks,
 	FetchLinkSuggestions,
@@ -26,6 +27,7 @@ import type * as privateActions from './private-actions';
 import type {
 	currentUserIdSelectKey,
 	deviceTypeKey,
+	contentStatesKey,
 	dynamicLinksKey,
 	isIsolatedEditorKey,
 	reusableBlocksSelectKey,
@@ -461,6 +463,7 @@ export type Settings = Record< string | symbol, unknown > & {
 	) => number | undefined;
 	/** The device the editor previews, such as `Desktop`. */
 	[ deviceTypeKey ]?: string;
+	[ contentStatesKey ]?: ContentStatesSetting;
 	[ dynamicLinksKey ]?: DynamicLinks;
 	[ isIsolatedEditorKey ]?: boolean;
 	[ reusableBlocksSelectKey ]?: (
@@ -635,6 +638,8 @@ export interface State {
 		options?: Record< string, unknown >;
 	} | null;
 	selectedBlockStyleState: SelectedBlockStyleState | undefined;
+	/** The post that the selected block shows. */
+	selectedPost: { postId?: number; postType?: string };
 	styleStateViewport: string;
 	isResponsiveEditing: boolean;
 	derivedBlockEditingModes: Map< string, BlockEditingMode >;
@@ -812,6 +817,7 @@ export type Action =
 			clientId: string;
 			value: boolean;
 	  }
+	| { type: 'SET_SELECTED_POST'; post: State[ 'selectedPost' ] }
 	| { type: 'SET_STYLE_OVERRIDE'; id: unknown; style: StyleOverride }
 	| { type: 'SET_STYLE_STATE_VIEWPORT'; viewport?: string }
 	| { type: 'SET_TEMPLATE_VALIDITY'; isValid: boolean }

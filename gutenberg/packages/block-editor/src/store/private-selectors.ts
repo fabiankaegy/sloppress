@@ -65,7 +65,8 @@ export {
 	getPatternSlot,
 	getSlotMessage,
 } from './pattern-slots';
-export { getDesignedState } from './designed-state';
+export { getDesignedState, getDesignedStateOfPosts } from './designed-state';
+export { getPostScope } from '../utils/content-states';
 export {
 	getContentItems,
 	hasContentItems,
@@ -1631,3 +1632,12 @@ export const getShownBlockAttributes = createSelector(
 		state.attributesPreview?.[ clientId ],
 	]
 );
+
+/**
+ * Returns which post the selected block shows.
+ *
+ * @param state Global application state.
+ *
+ * @return The post, which has no ID in a template.
+ */
+export const getSelectedPost = ( state: State ) => state.selectedPost;

@@ -290,6 +290,31 @@ A block says which states it can be in, such as an open item, the current page o
 
 **Tests:** `tests/phpunit/tests/block-supports/customStates.php`, `tests/e2e/specs/block-states.test.js` with the example plugin `tests/e2e/assets/block-with-states.php`, `global-styles-engine/src/test/custom-states.test.ts`, `block-editor/src/store/test/designed-state.ts`, `getCustomStateCSSRules` in `block-editor/src/hooks/test/style.jsdom.test.tsx`, and `gutenberg/test/integration/theme-schema.test.js`.
 
+### States of posts
+
+**Intent:** A block looks different when its content is different: a page header without a number, the first post of a list, a post of one category, an event that is over. People pick the state in the menu for states and design it, as for the states of blocks. There is no form for conditions, and no block theme needs PHP for the usual cases.
+
+- **Without PHP:** A field is empty (`-empty-<meta key>`, for every registered meta in the REST API that is not a switch), a category, a tag or a group of terms (`-category-news`, `-category-news--opinion` for one of the two), the first post of a list (`-first`), and what WordPress knows about a post, such as no image, no excerpt, sticky or protected.
+- **With PHP:** `wp_register_content_state()` takes a meta key with a value, or a function. The function only gets the post. The answer is yes, no, or a period of time. A post type shows its own states only.
+- **The block around the fields** can react too: a Group, Columns or a Column declares `-empty` (all fields in it are empty) and `-no-results` (all lists in it are empty) in its `block.json`. So a header with two optional fields has four layouts. `WP_Block` counts while it renders, so nothing renders twice, and there is no `:has()`.
+- **When two states match,** both count, and for the same style the last one of this order wins: a group of terms, one term, an empty field, the registered ones (the last registered wins), the first of a list, all fields empty. Of two terms, it is the first in the alphabet. There is no design for "A and B" other than all fields empty.
+- **The first of a list** is the newest post, so page 2 has none. Its card can span columns and rows of the grid: `"-first": { "layout": { "columnSpan": 2 } }`. On a phone it has one column.
+- **Which blocks show** is in `metadata.blockVisibility.states.post`: `false` hides the block in a state, and `true` shows it only there. What the server knows is not in the HTML.
+- **A state never protects anything.** The text of a protected post is protected by WordPress. A state is the same for every visitor, so a page can be cached.
+- **Time:** A period is in the HTML too, as `data-wp-state-times`. A small script changes the page at that time, also when the HTML is from a cache. Only pages where something can still change have it. Without JavaScript, the page is as old as its HTML.
+- **In the editor,** the canvas shows a post that is in the state, or the current one as an example, and says so. Unsaved values of fields count at once. When only the look says something that people must know, the panel says that and adds a text. For a post without an image, it adds a picture for all of them.
+- **A row that becomes a stack** in a state (also a state of a block) loses the widths of its blocks, because they would be heights.
+- **For agents:** the check of markup reports a state or a term that the site does not have.
+- **Not supported:** the number of items, because CSS can do it, states in the global styles, and the first of a List of Items or of terms.
+
+**When syncing:** The PHP and the JavaScript must agree about the names, the order and what is empty: `content-states.php` and `utils/content-states.ts`.
+
+**PHP:** `src/wp-includes/content-states.php`, `class-wp-content-states-registry.php` and `rest-api/endpoints/class-wp-rest-content-states-controller.php`. Small changes are in `class-wp-block.php`, `class-wp-block-markup-site-checker.php`, and `states.php`, `layout.php`, `custom-states.php` and `block-visibility.php` in `block-supports/`. The script is `src/js/_enqueues/lib/content-states.js`. The `block.json` of Group, Columns and Column, and `post-template/index.php` are in the block library.
+
+**JavaScript:** In `gutenberg/packages/`: `block-editor/src/utils/content-states.ts`, `block-editor/src/hooks/content-states.ts`, `content-state-panel.tsx` and the files next to it in `block-editor/src/components/block-states/`, and `editor/src/components/content-states/`, which has the requests and the dialog for terms. `block-editor` makes none.
+
+**Tests:** `tests/phpunit/tests/blocks/contentStates.php`, `tests/phpunit/tests/rest-api/rest-content-states-controller.php`, `tests/e2e/specs/content-states.test.js` with the example plugin `tests/e2e/assets/content-states-events.php`, `block-editor/src/utils/test/content-states.ts` and `block-editor/src/store/test/designed-state.ts`.
+
 ### Screen sizes of a theme
 
 A theme names the screen sizes that it designs for, such as an open foldable or an extra large screen. Upstream has two, mobile and tablet, and a theme can only change their widths.

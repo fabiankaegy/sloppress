@@ -27,7 +27,8 @@ import { useBlockEditingMode } from '../components/block-editing-mode';
 import { LAYOUT_DEFINITIONS } from '../layouts/definitions';
 import { normalizeLegacyLayout } from '../layouts/utils';
 import { cleanEmptyObject, useBlockSettings, useStyleOverride } from './utils';
-import { getBlockCustomStates, getCanvasStateSelector } from './custom-states';
+import { getCanvasStateSelector } from './custom-states';
+import { getStatesOfSingleBlock } from '../utils/content-states';
 import { unlock } from '../lock-unlock';
 import { globalStylesDataKey } from '../store/private-keys';
 import { getVariationNameFromClass } from './block-style-variation';
@@ -41,6 +42,7 @@ import {
 } from './block-style-state';
 import type {
 	BlockListBlockHookProps,
+	BlockStyleState,
 	BlockWithLayoutStylesProps,
 	ResetAllContext,
 	ResetAllFilter,
@@ -310,16 +312,16 @@ export function getResponsiveLayoutStyles( {
 	const states = [
 		...Object.entries( getResponsiveMediaQueries( viewportSettings ) ).map(
 			( [ viewport, mediaQuery ] ) => ( {
-				state: { viewport },
+				state: { viewport } as BlockStyleState,
 				mediaQuery,
 				stateSelector: selector,
 			} )
 		),
 		// The layout is the one of the block itself, and not of something in it.
-		...getBlockCustomStates( blockName )
+		...getStatesOfSingleBlock( blockName, attributes?.style )
 			.filter( ( { isInner } ) => ! isInner )
 			.map( ( customState ) => ( {
-				state: { custom: customState.name },
+				state: { custom: customState.name } as BlockStyleState,
 				mediaQuery: '',
 				stateSelector: `${ selector }${ getCanvasStateSelector(
 					customState
@@ -358,6 +360,18 @@ export function getResponsiveLayoutStyles( {
 				hasBlockGapSupport,
 				globalBlockGapValue,
 			} );
+
+			// The size of a block in a row is its width. In a stack, it would be its height.
+			if (
+				state.custom &&
+				layout?.type === 'flex' &&
+				layout.orientation !== 'vertical' &&
+				viewportLayout.orientation === 'vertical'
+			) {
+				return `${
+					viewportCSS ?? ''
+				}${ stateSelector } > *{flex-basis:auto;}`;
+			}
 
 			return viewportCSS && mediaQuery
 				? `${ mediaQuery }{${ viewportCSS }}`

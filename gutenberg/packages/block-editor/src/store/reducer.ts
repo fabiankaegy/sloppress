@@ -2836,6 +2836,19 @@ export function isResponsiveEditing(
 	return state;
 }
 
+/**
+ * Reducer for the post that the selected block shows.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ *
+ * @return Updated state.
+ */
+export const selectedPost = (
+	state: State[ 'selectedPost' ] = {},
+	action: Action
+) => ( action.type === 'SET_SELECTED_POST' ? action.post : state );
+
 const combinedReducers = combineReducers( {
 	blocks,
 	isDragging,
@@ -2874,6 +2887,7 @@ const combinedReducers = combineReducers( {
 	listViewContentPanelOpen,
 	requestedInspectorTab,
 	selectedBlockStyleState,
+	selectedPost,
 	styleStateViewport,
 	isResponsiveEditing,
 } );

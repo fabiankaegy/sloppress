@@ -599,6 +599,8 @@ export interface BlockWithLayoutStylesProps extends LayoutStylesSettings {
 export interface BlockStatesControlProps {
 	/** Block name. */
 	name: string;
+	/** The block. */
+	clientId: string;
 	/** Currently selected style-state value. */
 	value?: BlockStyleState;
 	/** Callback when style-state selection changes. */

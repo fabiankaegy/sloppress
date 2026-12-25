@@ -264,7 +264,7 @@ final class WP_Abilities_Block_Catalog {
 				'output_schema'    => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
-					'required'             => array( 'tokens', 'layout', 'screen_sizes' ),
+					'required'             => array( 'tokens', 'layout', 'screen_sizes', 'post_states' ),
 					'properties'           => array(
 						'tokens'       => array(
 							'type'  => 'array',
@@ -302,6 +302,24 @@ final class WP_Abilities_Block_Catalog {
 									'name'        => array( 'type' => 'string' ),
 									'label'       => array( 'type' => 'string' ),
 									'media_query' => array( 'type' => 'string' ),
+								),
+							),
+						),
+						'post_states'  => array(
+							'type'        => 'array',
+							'description' => __( 'A block in a list of posts or a template can look different when its post is in one of these states, with styles under its name: `{"style":{"-no-image":{"color":{"background":"var:preset|color|accent-1"}}}}`. To hide a block in a state, or to show it only then, use `{"metadata":{"blockVisibility":{"states":{"post":{"-no-image":false}}}}}` or `true`. With `true` for several states, one of them is enough. A block around several blocks can react too, and two states at once add up: `-empty-…` are fields without a value, so that one column can be left when a text is missing. Posts also have a state for each term, `-<taxonomy>-<slug>`, such as `-category-news`, or `-category-news--opinion` for one of several terms. `-first` is the first post of a list, on its first page; `{"-first":{"layout":{"columnSpan":2}}}` in the styles of the card makes it wider in a grid. A state that `needs_text` also needs a block with a text that only shows in it, because not everyone sees a color. A state is only design and does not protect content.' ),
+							'items'       => array(
+								'type'                 => 'object',
+								'additionalProperties' => false,
+								'required'             => array( 'name', 'label', 'post_types', 'needs_text' ),
+								'properties'           => array(
+									'name'       => array( 'type' => 'string' ),
+									'label'      => array( 'type' => 'string' ),
+									'post_types' => array(
+										'type'  => 'array',
+										'items' => array( 'type' => 'string' ),
+									),
+									'needs_text' => array( 'type' => 'boolean' ),
 								),
 							),
 						),
@@ -685,9 +703,20 @@ final class WP_Abilities_Block_Catalog {
 			}
 		}
 
+		$post_states = array();
+		foreach ( _wp_add_content_states_to_editor( array() )['contentStates'] as $state ) {
+			$post_states[] = array(
+				'name'       => $state['name'],
+				'label'      => $state['label'],
+				'post_types' => $state['postTypes'],
+				'needs_text' => $state['needsText'],
+			);
+		}
+
 		return array(
 			'tokens'       => $tokens,
 			'screen_sizes' => $screen_sizes,
+			'post_states'  => $post_states,
 			'layout'       => (object) array_filter(
 				array(
 					'content_size' => $settings['layout']['contentSize'] ?? null,

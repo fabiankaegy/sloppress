@@ -38,6 +38,7 @@ import { BlockStateBadges, BlockStatesControl } from '../../hooks/states';
 import ContentTab from '../inspector-controls-tabs/content-tab';
 import ViewportVisibilityInfo from '../block-visibility/viewport-visibility-info';
 import { getBlockCustomStates } from '../../hooks/custom-states';
+import { getContentState } from '../../utils/content-states';
 import { unlock } from '../../lock-unlock';
 import {
 	BlockStyleStateProvider,
@@ -124,10 +125,11 @@ function StyleStateInspectorSlots( {
 	// The layout is the one of the block, and not of something in it, such as a tab.
 	const hasLayoutInState =
 		! hasPseudoBlockStyleState( selectedBlockStyleState ) &&
-		getBlockCustomStates( blockName ).some(
-			( { name, isInner } ) =>
-				! isInner && name === selectedBlockStyleState?.custom
-		);
+		( !! getContentState( selectedBlockStyleState?.custom, blockName ) ||
+			getBlockCustomStates( blockName ).some(
+				( { name, isInner } ) =>
+					! isInner && name === selectedBlockStyleState?.custom
+			) );
 	const showSectionStyleControls =
 		isSectionBlock && blockName !== 'core/template-part';
 	return (
@@ -545,6 +547,7 @@ const BlockInspectorSingleBlock = ( {
 					blockStatesEditingEnabled && (
 						<BlockStatesControl
 							name={ blockName }
+							clientId={ renderedBlockClientId }
 							value={ selectedBlockStyleState }
 							onChange={ onBlockStyleStateChange }
 						>

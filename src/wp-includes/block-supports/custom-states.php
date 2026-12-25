@@ -119,6 +119,7 @@ function _wp_get_block_custom_state_label( $name ) {
 		'-current'    => _x( 'Current', 'state of a block' ),
 		'-open'       => _x( 'Open', 'state of a block' ),
 		'-no-results' => __( 'No results' ),
+		'-empty'      => __( 'All fields are empty' ),
 	);
 
 	return $labels[ $name ] ?? ucfirst( trim( str_replace( '-', ' ', $name ) ) );
@@ -160,7 +161,7 @@ function _wp_build_custom_state_selector( $class_selector, $state, $feature, $ps
  */
 function _wp_get_custom_state_style_rules( $style, $block_type, $pseudo_states, $rules_group, $base_style ) {
 	$rules = array();
-	foreach ( wp_get_block_custom_states( $block_type ) as $name => $state ) {
+	foreach ( _wp_get_states_of_single_block( $block_type, $style ) as $name => $state ) {
 		if ( empty( $style[ $name ] ) || ! is_array( $style[ $name ] ) ) {
 			continue;
 		}
@@ -191,45 +192,69 @@ function _wp_get_custom_state_style_rules( $style, $block_type, $pseudo_states, 
 }
 
 /**
- * Hides a block while a block around it is in a state.
+ * Hides a block while a block around it, or the post, is in a state.
  *
  * It is in `metadata.blockVisibility`, next to the screen sizes, by the name of the block type
- * that has the state: `"states": { "core/query": { "-no-results": false } }`.
+ * that has the state: `"states": { "core/query": { "-no-results": false } }`. The states of the
+ * post are in `post`, see `content-states.php`.
  *
  * @since 7.3.0
  * @access private
  *
- * @param string $block_content HTML of the block.
- * @param mixed  $config        The states, by block type. False hides the block.
- * @return string HTML with a class for each state that hides it.
+ * @param string        $block_content HTML of the block.
+ * @param mixed         $config        The states, by block type. False hides the block in the state, and true shows it
+ *                                     only there. With several of these, one is enough, and false always wins.
+ * @param WP_Block|null $block         The block.
+ * @return string HTML with a class for the states that decide in the browser. Empty when the server knows that the
+ *                block does not show.
  */
-function _wp_hide_block_in_states( $block_content, $config ) {
+function _wp_hide_block_in_states( $block_content, $config, $block = null ) {
 	if ( ! is_array( $config ) || ! $block_content ) {
 		return $block_content;
 	}
 
-	$class_names = array();
-	$css_rules   = array();
+	$visibility = _wp_get_visibility_in_content_states( $config['post'] ?? null, $block );
+	unset( $config['post'] );
+	$hidden_in  = $visibility['hidden_in'];
+	$shown_in   = $visibility['shown_in'];
+	$is_limited = $visibility['is_limited'];
 	foreach ( $config as $block_name => $states ) {
 		$declared = is_array( $states ) ? wp_get_block_custom_states( WP_Block_Type_Registry::get_instance()->get_registered( $block_name ) ) : array();
 		foreach ( $declared as $name => $state ) {
-			if ( false !== ( $states[ $name ] ?? null ) || $state['is_inner'] ) {
+			if ( ! is_bool( $states[ $name ] ?? null ) || $state['is_inner'] ) {
 				continue;
 			}
-			$class_name    = 'wp-block-hidden-' . sanitize_html_class( str_replace( '/', '-', $block_name ) . $name );
-			$class_names[] = $class_name;
-			$css_rules[]   = array(
-				'selector'     => ":is({$state['selector']}) .$class_name",
-				'declarations' => array( 'display' => 'none !important' ),
-			);
+			if ( $states[ $name ] ) {
+				$shown_in[] = ":is({$state['selector']}) *";
+				$is_limited = true;
+			} else {
+				$hidden_in[] = ":is({$state['selector']}) *";
+			}
 		}
 	}
-	if ( ! $css_rules ) {
+
+	$is_limited = $is_limited && ! $visibility['is_shown'];
+	if ( $visibility['is_hidden'] || ( $is_limited && ! $shown_in ) ) {
+		return '';
+	}
+
+	$selectors = $hidden_in ? array( ':is(' . implode( ', ', $hidden_in ) . ')' ) : array();
+	if ( $is_limited ) {
+		$selectors[] = ':not(' . implode( ', ', $shown_in ) . ')';
+	}
+	if ( ! $selectors ) {
 		return $block_content;
 	}
 
+	$class_name = 'wp-block-hidden-' . substr( md5( implode( $selectors ) ), 0, 8 );
 	wp_style_engine_get_stylesheet_from_css_rules(
-		$css_rules,
+		array_map(
+			static fn( $selector ) => array(
+				'selector'     => ".$class_name$selector",
+				'declarations' => array( 'display' => 'none !important' ),
+			),
+			$selectors
+		),
 		array(
 			'context'  => 'block-supports',
 			'prettify' => false,
@@ -238,7 +263,7 @@ function _wp_hide_block_in_states( $block_content, $config ) {
 
 	$processor = new WP_HTML_Tag_Processor( $block_content );
 	if ( $processor->next_tag() ) {
-		$processor->add_class( implode( ' ', $class_names ) );
+		$processor->add_class( $class_name );
 	}
 
 	return $processor->get_updated_html();

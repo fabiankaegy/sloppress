@@ -139,6 +139,27 @@ class WP_Block {
 	);
 
 	/**
+	 * Whether the block has lists of posts inside of it, and none of them has a post.
+	 *
+	 * It is known at the same time as `$has_only_empty_fields`.
+	 *
+	 * @since 7.3.0
+	 * @var bool
+	 */
+	public $has_only_empty_queries = false;
+
+	/**
+	 * How many lists of posts were rendered so far, and how many of those have a post.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, int>
+	 */
+	private static $queries = array(
+		'all'    => 0,
+		'filled' => 0,
+	);
+
+	/**
 	 * Constructor.
 	 *
 	 * Populates object properties from the provided block instance argument.
@@ -411,6 +432,28 @@ class WP_Block {
 		}
 
 		return $computed_attributes;
+	}
+
+	/**
+	 * Gets the post that the blocks around this one show, such as the one of a card in a list.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return WP_Post|null The post.
+	 */
+	public function get_post(): ?WP_Post {
+		return empty( $this->available_context['postId'] ) ? null : get_post( $this->available_context['postId'] );
+	}
+
+	/**
+	 * Checks if the post of `get_post()` is the first one of a list, on its first page.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return bool Whether it is.
+	 */
+	public function is_first_in_list(): bool {
+		return ! empty( $this->available_context['isFirstInList'] );
 	}
 
 	/**
@@ -837,6 +880,7 @@ class WP_Block {
 		);
 
 		$bound_fields_before = self::$bound_fields;
+		$queries_before      = self::$queries;
 
 		// Process the block bindings and get attributes updated with the values from the sources.
 		$computed_attributes = $this->process_block_bindings( $supported );
@@ -955,6 +999,16 @@ class WP_Block {
 		}
 
 		$this->has_only_empty_fields = self::$bound_fields['all'] > $bound_fields_before['all'] && self::$bound_fields['filled'] === $bound_fields_before['filled'];
+
+		if ( 'core/post-template' === $this->name ) {
+			// Lists in the cards of this one do not count for the blocks around it.
+			self::$queries = array(
+				'all'    => $queries_before['all'] + 1,
+				'filled' => $queries_before['filled'] + ( '' === $block_content ? 0 : 1 ),
+			);
+		}
+
+		$this->has_only_empty_queries = self::$queries['all'] > $queries_before['all'] && self::$queries['filled'] === $queries_before['filled'];
 
 		if ( ( ! empty( $this->block_type->script_handles ) ) ) {
 			foreach ( $this->block_type->script_handles as $script_handle ) {
