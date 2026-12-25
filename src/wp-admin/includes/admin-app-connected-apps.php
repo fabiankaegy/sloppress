@@ -1,0 +1,171 @@
+<?php
+/**
+ * Admin app: the screen Users → Connected apps, and the row for it in the profile.
+ *
+ * Everyone sees the apps that they have connected with their own account. Administrators also see those of all
+ * others, and turn the feature on and off. The connections are in `wp-includes/class-wp-connected-apps.php`,
+ * and the component is in `gutenberg/routes/admin-screen/connected-apps/`.
+ *
+ * @package WordPress
+ * @subpackage Administration
+ */
+
+/** How many connections the screen shows. */
+const WP_ADMIN_APP_MAX_CONNECTIONS = 500;
+
+/**
+ * Adds the screen to the menu.
+ */
+function wp_admin_app_add_connected_apps_page() {
+	if ( ! wp_is_oauth_server_enabled() && ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	wp_register_admin_app_page(
+		'connected-apps',
+		array(
+			'parent'     => 'users.php',
+			'title'      => __( 'Connected apps' ),
+			'capability' => 'read',
+			'data'       => 'wp_admin_app_get_connected_apps_screen',
+		)
+	);
+}
+add_action( 'admin_menu', 'wp_admin_app_add_connected_apps_page' );
+
+/**
+ * Registers what the screen can change.
+ */
+function wp_admin_app_register_connected_apps_functions() {
+	wp_register_admin_app_function(
+		'connected-apps/end',
+		array(
+			'callback'            => 'wp_admin_app_end_connections',
+			// The function only ends connections that the user can see.
+			'permission_callback' => static fn() => current_user_can( 'read' ),
+		)
+	);
+	wp_register_admin_app_function(
+		'connected-apps/turn-on',
+		array(
+			'callback'            => static function ( $is_on ) {
+				update_option( 'connected_apps_enabled', $is_on ? 1 : 0 );
+			},
+			'permission_callback' => static fn() => current_user_can( 'manage_options' ),
+		)
+	);
+}
+add_action( 'admin_init', 'wp_admin_app_register_connected_apps_functions' );
+
+/**
+ * Returns the data of the screen.
+ *
+ * @return array {
+ *     The data.
+ *
+ *     @type bool    $isOn        Whether people can connect apps.
+ *     @type bool    $isSupported Whether the site has an encrypted connection.
+ *     @type bool    $canManage   Whether the user can turn it on and off, and end the connections of others.
+ *     @type bool    $isEveryone  Whether these are the connections of everyone.
+ *     @type int     $total       How many connections there are.
+ *     @type array[] $connections The newest connections.
+ * }
+ */
+function wp_admin_app_get_connected_apps_screen() {
+	$can_manage = current_user_can( 'manage_options' );
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks what is shown.
+	$is_everyone = $can_manage && 'everyone' === ( $_GET['view'] ?? '' );
+	$found       = WP_Connected_Apps::get_connections(
+		array(
+			'user_id' => $is_everyone ? 0 : get_current_user_id(),
+			'number'  => WP_ADMIN_APP_MAX_CONNECTIONS,
+		)
+	);
+	cache_users( wp_list_pluck( $found, 'user_id' ) );
+
+	$scopes      = wp_get_access_token_scopes();
+	$connections = array();
+	foreach ( $found as $connection ) {
+		$user     = get_userdata( $connection['user_id'] );
+		$resource = wp_get_protected_resource_for_url( $connection['resource'] );
+		if ( '' !== $connection['host'] ) {
+			$origin = $connection['host'];
+		} elseif ( '' !== $connection['return_to'] ) {
+			/* translators: %s: A host, such as example.com. */
+			$origin = sprintf( __( '%s, name not checked' ), $connection['return_to'] );
+		} else {
+			$origin = __( 'App on a device, name not checked' );
+		}
+		$connections[] = array(
+			'id'          => $connection['id'],
+			'name'        => $connection['name'],
+			'origin'      => $origin,
+			'person'      => $user ? $user->display_name : '',
+			'allowed'     => array_values( array_map( static fn( $scope ) => $scopes[ $scope ]['label'], $connection['scopes'] ) ),
+			'uses'        => $resource ? $resource['title'] : __( 'Not available anymore' ),
+			'used'        => $connection['used'],
+			/* translators: %s: Time since the app was active, such as "2 hours". */
+			'usedText'    => time() - $connection['used'] < HOUR_IN_SECONDS ? __( 'Within the last hour' ) : sprintf( __( '%s ago' ), human_time_diff( $connection['used'] ) ),
+			'created'     => $connection['created'],
+			'createdText' => wp_date( get_option( 'date_format' ), $connection['created'] ),
+			'ends'        => $connection['ends'],
+			'endsText'    => wp_date( get_option( 'date_format' ), $connection['ends'] ),
+		);
+	}
+
+	$total       = $is_everyone ? WP_Connected_Apps::count_connections() : count( $connections );
+	$description = null;
+	if ( $can_manage && ! get_option( 'permalink_structure' ) ) {
+		$description = __( 'Some apps do not find the login of a site with plain permalinks. Choose another structure in the permalink settings.' );
+	} elseif ( $total > WP_ADMIN_APP_MAX_CONNECTIONS ) {
+		/* translators: %s: Number of connections. */
+		$description = sprintf( __( 'These are the newest %s connections. The others are in the profile of each person.' ), number_format_i18n( WP_ADMIN_APP_MAX_CONNECTIONS ) );
+	}
+
+	return array_filter( array( 'description' => $description ) ) + array(
+		'isOn'        => (bool) wp_is_oauth_server_enabled(),
+		'isSupported' => wp_is_oauth_server_supported(),
+		'canManage'   => $can_manage,
+		'isEveryone'  => $is_everyone,
+		'total'       => $total,
+		'connections' => $connections,
+	);
+}
+
+/**
+ * Ends connections: own ones, or for administrators those of anyone on this site.
+ *
+ * @param mixed $ids The IDs.
+ */
+function wp_admin_app_end_connections( $ids ) {
+	$user_id = current_user_can( 'manage_options' ) ? 0 : get_current_user_id();
+	foreach ( array_filter( (array) $ids, 'is_int' ) as $id ) {
+		WP_Connected_Apps::end( $id, $user_id );
+	}
+}
+
+/**
+ * Prints the row of the profile that leads to the screen.
+ *
+ * @param WP_User $user The user.
+ */
+function wp_admin_app_print_connected_apps_row( $user ) {
+	if ( ! wp_is_oauth_server_enabled() ) {
+		return;
+	}
+	$is_own = get_current_user_id() === $user->ID;
+	if ( ! $is_own && ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+
+	$names = array_unique( wp_list_pluck( WP_Connected_Apps::get_connections( array( 'user_id' => $user->ID ) ), 'name' ) );
+	$url   = add_query_arg( $is_own ? array() : array( 'view' => 'everyone' ), menu_page_url( 'connected-apps', false ) );
+	?>
+	<tr class="user-connected-apps-wrap" id="connected-apps">
+		<th><?php esc_html_e( 'Connected apps' ); ?></th>
+		<td>
+			<p><?php echo $names ? esc_html( wp_sprintf( '%l', $names ) ) : esc_html__( 'No app uses this account.' ); ?></p>
+			<p><a href="<?php echo esc_url( $url ); ?>"><?php esc_html_e( 'Manage connected apps' ); ?></a></p>
+		</td>
+	</tr>
+	<?php
+}
