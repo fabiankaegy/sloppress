@@ -17,9 +17,6 @@ concurrency:
 env:
   LOCAL_PHP: 8.4-fpm
   LOCAL_PHP_XDEBUG: false
-  # A checkout that gets no data once waited for five minutes. Now it starts again after 30 seconds.
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000
-  GIT_HTTP_LOW_SPEED_TIME: 30
 
 jobs:
   lint:
@@ -29,7 +26,18 @@ jobs:
     steps:
       # Finds the last snapshots of upstream in the history. Files that are not
       # checked out are not downloaded.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # This takes up to 9 seconds, but in one of six runs, it hung for five minutes in one of the jobs. So it gets one
+      # minute, and then a second try.
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -62,7 +70,16 @@ jobs:
       run:
         working-directory: gutenberg
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          persist-credentials: false
+          # On a pull request, the commit before is what it merges into.
+          fetch-depth: 2
+      - if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # On a pull request, the commit before is what it merges into.
@@ -103,6 +120,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - &checkout
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - &checkout-again
+        if: steps.checkout.outcome == 'failure'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -176,6 +201,7 @@ jobs:
       OTHER_BROWSERS: ' in (firefox|webkit)$'
     steps:
       - *checkout
+      - *checkout-again
       - uses: ./.github/actions/slopfork-install
       - &download-build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -236,6 +262,7 @@ jobs:
       XDG_CACHE_HOME: ${{ github.workspace }}/.cache
     steps:
       - *checkout
+      - *checkout-again
       - uses: ./.github/actions/slopfork-install
         with:
           gutenberg: true
@@ -267,7 +294,15 @@ jobs:
         part: ${{ fromJSON( github.event_name == 'pull_request' && '["a few"]' || '["1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12", "12/12"]' ) }}
     steps:
       # The commit before is the base of a pull request, to find the tests that it changes.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 2
