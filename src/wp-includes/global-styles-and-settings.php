@@ -404,6 +404,7 @@ function wp_clean_theme_json_cache() {
 	wp_cache_delete( 'wp_get_global_styles_svg_filters', 'theme_json' );
 	wp_cache_delete( 'wp_get_global_styles_custom_css', 'theme_json' );
 	wp_cache_delete( 'wp_get_theme_data_template_parts', 'theme_json' );
+	wp_cache_delete( 'wp_display_as', 'theme_json' );
 	WP_Theme_JSON_Resolver::clean_cached_data();
 }
 

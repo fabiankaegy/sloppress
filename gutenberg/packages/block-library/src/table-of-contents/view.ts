@@ -1,89 +1,67 @@
-import {
-	getContext,
-	getElement,
-	store,
-	withSyncEvent,
-} from '@wordpress/interactivity';
+/**
+ * Marks the section that someone reads, and names it on the button of the dropdown.
+ *
+ * Only for a table of contents that is a dropdown in some spaces. The script next to the block
+ * opens and closes the list, see `wp-includes/block-supports/display-as.php`.
+ * @param block
+ */
+function followSection( block: HTMLElement ) {
+	const label = block.querySelector( '.wp-block-table-of-contents__label' );
+	const links = [
+		...block.querySelectorAll< HTMLAnchorElement >( 'a[href*="#"]' ),
+	];
+	const sections = links.flatMap( ( link ) => {
+		// The other pages of a post are not here.
+		const heading =
+			link.pathname === window.location.pathname &&
+			document.getElementById(
+				decodeURIComponent( link.hash.slice( 1 ) )
+			);
+		return heading ? [ { link, heading } ] : [];
+	} );
+	if ( ! label || ! sections.length ) {
+		return;
+	}
 
-interface Context {
-	/** The form of the block: `list`, or `dropdown` where it has less space. */
-	form: '' | 'list' | 'dropdown';
-	isOpen: boolean;
+	const title = label.textContent;
+	let current: HTMLAnchorElement | undefined;
+	let isWaiting = false;
+	const update = () => {
+		isWaiting = false;
+		const next = sections.findLast(
+			( { heading } ) =>
+				heading.getBoundingClientRect().top < window.innerHeight / 3
+		)?.link;
+		if ( next === current ) {
+			return;
+		}
+		current?.removeAttribute( 'aria-current' );
+		next?.setAttribute( 'aria-current', 'true' );
+		label.textContent = next?.textContent || title;
+		// The name also says what the button is for.
+		if ( next ) {
+			label.parentElement!.setAttribute(
+				'aria-label',
+				`${ title }: ${ next.textContent }`
+			);
+		} else {
+			label.parentElement!.removeAttribute( 'aria-label' );
+		}
+		current = next;
+	};
+	const wait = () => {
+		if ( ! isWaiting ) {
+			isWaiting = true;
+			window.requestAnimationFrame( update );
+		}
+	};
+	window.addEventListener( 'scroll', wait, { passive: true } );
+	window.addEventListener( 'resize', wait );
+	update();
 }
 
-store(
-	'core/table-of-contents',
-	{
-		state: {
-			get isHidden(): string | null {
-				const { form, isOpen } = getContext< Context >();
-				if ( ! form ) {
-					// Leave what the script after the block has closed.
-					const { attributes } = getElement();
-					return (
-						( attributes?.hidden as unknown as string ) || null
-					);
-				}
-				// The browser still finds text in it.
-				return form === 'dropdown' && ! isOpen ? 'until-found' : null;
-			},
-		},
-		actions: {
-			toggle() {
-				const context = getContext< Context >();
-				context.isOpen = ! context.isOpen;
-			},
-			open() {
-				getContext< Context >().isOpen = true;
-			},
-			closeAfterPick( event: MouseEvent ) {
-				const context = getContext< Context >();
-				if (
-					context.form === 'dropdown' &&
-					( event.target as Element ).closest( 'a' )
-				) {
-					// At once, so that the browser goes to where the heading is after that.
-					getElement().ref!.hidden = true;
-					context.isOpen = false;
-				}
-			},
-			closeWithEscape: withSyncEvent( ( event: KeyboardEvent ) => {
-				const context = getContext< Context >();
-				if (
-					event.key === 'Escape' &&
-					context.form === 'dropdown' &&
-					context.isOpen
-				) {
-					event.preventDefault();
-					context.isOpen = false;
-					getElement().ref!.querySelector( 'button' )!.focus();
-				}
-			} ),
-		},
-		callbacks: {
-			initForm() {
-				const ref = getElement().ref!;
-				const context = getContext< Context >();
-				context.form = ( ref.dataset.displayAs ??
-					'' ) as Context[ 'form' ];
-				// The browser can have opened it already, for text that someone looks for.
-				context.isOpen =
-					context.form === 'dropdown' &&
-					ref.querySelector< HTMLElement >( 'ol, ul' )?.hidden ===
-						false;
-				ref.dataset.displayAsReady = '';
-			},
-			changeForm( event: CustomEvent< Context[ 'form' ] > ) {
-				const context = getContext< Context >();
-				context.form = event.detail;
-				// Whoever is in the list stays there.
-				context.isOpen =
-					event.detail === 'dropdown' &&
-					!! getElement()
-						.ref!.querySelector( 'ol, ul' )
-						?.contains( document.activeElement );
-			},
-		},
-	},
-	{ lock: true }
-);
+document
+	.querySelectorAll< HTMLElement >(
+		'.wp-block-table-of-contents[data-wp-display-as]'
+	)
+	.forEach( followSection );

@@ -6,8 +6,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--wpds-dimension-gap-sm);
-	padding: 0 var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-lg);
-
 	.components-base-control,
 	.components-base-control__field {
 		margin: 0;

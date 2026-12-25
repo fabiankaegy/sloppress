@@ -328,6 +328,37 @@ The same card is a row with a large image in the content, and a small stack in t
 
 **Tests:** `tests/phpunit/tests/theme/viewportSizes.php`, `tests/e2e/specs/block-space.test.js`, `global-styles-engine/src/test/viewport-sizes.test.ts` and `block-editor/src/store/test/designed-state.ts`.
 
+### Blocks that are another thing in another space
+
+**Intent:** Filters are next to a list, and behind a button on a phone. A table of contents is a list next to the text, and a dropdown above it. Agencies print these twice and hide one, or write a script for each. Here it is one block that is on the page once, and people choose its form for a size.
+
+- **A block names its forms** in `block.json`, and the first one is the default: `"supports": { "displayAs": { "tabs": { "label": "Tabs" }, "accordion": { "label": "Accordion" } } }`.
+- **The choice is a style:** `style["@mobile"].displayAs = "accordion"`, or `styles.blocks["core/tabs"]["@mobile"].displayAs` in `theme.json` for all of them. It works for every size of a theme, also for the space of a block (`@narrow`). There is no fixed width.
+- **CSS decides, and a script applies it.** CSS can not change what a block is for a screen reader and the keyboard. So the media or container query sets `--wp--display-as`, and a small script reads that. Styles and form change at exactly the same width.
+- **Before the first paint:** The CSS and the script are right after the block, so nobody sees another form and nothing moves. Until then, the block does not show, because a browser paints half of a page on a slow connection.
+- **Without JavaScript,** the page has headings with their content, and all of it is open. When the script of a block does not load, everything opens again.
+- **The HTML says what is different,** with attributes such as `data-display-as-only`. `display-as.js` has the list. Only small things move, such as a button or its text, because a frame that moves loads again. The focus stays where it is.
+- **While someone is in it,** the open part stays open when the form changes.
+- **Text in what is closed can be found** with the search of the browser, which opens it.
+- **In the editor,** "Display as" is in the Layout panel, with a line for each size. The canvas has the form that fits its width, and everything can be edited in it. A Group has the control only after someone adds it to the panel, because pages have many groups.
+- **For plugins:** The attribute `data-display-as` is for their CSS, the event `wp-display-as` for their script, and `useDisplayAs( clientId )` for the editor. Opening and closing needs no script (`data-display-as-toggle`).
+- **For agents:** `core/block-types-query` lists the forms, and the check of markup reports one that the block does not have.
+- A page without such a block has no script and no CSS for it.
+
+The blocks:
+
+- **Group:** open, or behind a button. Its heading is the button, and its text is on the page once: it moves into the button. Where the group is open, there is no button, and nothing in it is hidden for a screen reader. A group without a heading, or with a link in it, has a button with the name of the group. It starts open when something in it is chosen, such as an active filter or the link to this page.
+- **Table of Contents:** a list, or a dropdown. The button names the section that someone reads. Picking a link and Escape close it, and a long list scrolls in itself. Upstream only has this block in the plugin (`__experimental` in its `block.json`), and here it is in core.
+- **Tabs:** tabs, or an accordion that looks like the one of the theme. The HTML of the server is the accordion, and the script moves the buttons into the tab list.
+
+**When syncing:** The `render_callback` of Tab List and Tab Panel, and `view.ts` of Tabs, have a second way for the accordion. Take changes of upstream, and look whether the accordion needs them. `display-as.tsx` and the PHP must find the same form. The script has to run after all filters for a block, so that plugins do not change it in place of the block (`_wp_wait_for_display_as_support()`).
+
+**PHP:** `src/wp-includes/block-supports/display-as.php`, `src/js/_enqueues/lib/display-as.js` and `src/wp-includes/css/display-as.css`. Small changes are in `class-wp-theme-json.php`, `class-wp-theme-json-sanitizer.php`, `global-styles-and-settings.php`, `class-wp-block-type-details.php`, `class-wp-block-markup-site-checker.php` and `abilities/class-wp-abilities-block-catalog.php`.
+
+**JavaScript:** `block-editor/src/hooks/display-as.tsx`, and in `block-library/src/`: `tabs/`, `tab-list/`, `tab-panel/` with `accordion-item.tsx`, `tab-panels/`, `table-of-contents/` and `group/edit.tsx`. The control for all blocks of a type is in `global-styles-ui/src/screen-block.tsx`.
+
+**Tests:** `tests/phpunit/tests/block-supports/displayAs.php`, `tests/e2e/specs/display-as.test.js`, and `block-editor/src/hooks/test/display-as.jsdom.test.ts`.
+
 ### Give a change of the look to matching blocks
 
 **Intent:** Someone changes how a button in a card looks, and the same buttons in the other cards can get that change with one key. It never asks, and who does not want it can go on as if it was not there. The idea was inspired by Mike McAlister's work on the block editor.

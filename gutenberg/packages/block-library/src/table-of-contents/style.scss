@@ -3,39 +3,22 @@
 	box-sizing: border-box;
 }
 
-.wp-block-table-of-contents__toggle {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 1em;
-	box-sizing: border-box;
-	width: 100%;
-	min-height: 44px;
-	margin: 0;
+.wp-block-table-of-contents__toggle.wp-block-table-of-contents__toggle {
 	padding: 0.5em 1em;
 	border: 1px solid;
 	border-radius: 4px;
-	background: none;
-	color: inherit;
-	font: inherit;
-	text-align: start;
-	cursor: pointer;
+}
 
-	&[hidden] {
-		display: none;
-	}
+// The name of the section can be long, and must not change the height.
+.wp-block-table-of-contents__label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 
-	&::after {
-		content: "";
-		flex-shrink: 0;
-		width: 0.4em;
-		height: 0.4em;
-		border: solid;
-		border-width: 0 2px 2px 0;
-		transform: translateY(-25%) rotate(45deg);
-	}
-
-	&[aria-expanded="true"]::after {
-		transform: translateY(25%) rotate(225deg);
-	}
+// A long list scrolls in itself, so that the text below stays in reach.
+.wp-block-table-of-contents[data-display-as="dropdown"] > :is(ol, ul) {
+	max-height: 60dvh;
+	overflow-y: auto;
+	overscroll-behavior: contain;
 }

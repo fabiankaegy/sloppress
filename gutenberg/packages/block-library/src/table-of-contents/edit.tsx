@@ -133,12 +133,7 @@ function TableOfContentsToolbar( {
 }
 
 export default function TableOfContentsEdit( {
-	attributes: {
-		ariaLabel,
-		onlyIncludeCurrentPage,
-		maxLevel,
-		ordered = true,
-	},
+	attributes: { ariaLabel, onlyIncludeCurrentPage, maxLevel, ordered = true },
 	clientId,
 	context: { postId, postType },
 	isSelected,
@@ -309,11 +304,13 @@ export default function TableOfContentsEdit( {
 				{ isDropdown && (
 					<button
 						type="button"
-						className="wp-block-table-of-contents__toggle"
+						className="wp-display-as-toggle wp-block-table-of-contents__toggle"
 						aria-expanded={ isSelected }
 						tabIndex={ -1 }
 					>
-						{ ariaLabel || __( 'Table of Contents' ) }
+						<span className="wp-block-table-of-contents__label">
+							{ ariaLabel || __( 'Table of Contents' ) }
+						</span>
 					</button>
 				) }
 				{ /* It is open while the block is selected, as an accordion is. */ }

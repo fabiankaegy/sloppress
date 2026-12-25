@@ -84,7 +84,22 @@ class Tests_Block_Supports_DisplayAs extends WP_UnitTestCase {
 		);
 		$this->assertSame( array(), wp_get_block_forms( null ) );
 		unregister_block_type( self::BLOCK );
-		$this->assertSame( array( 'ok' ), array_keys( wp_get_block_forms( $this->register( array( 'displayAs' => array( 'a}b' => array(), 'ok' => array(), 3 => array() ) ) ) ) ) );
+		$this->assertSame(
+			array( 'ok' ),
+			array_keys(
+				wp_get_block_forms(
+					$this->register(
+						array(
+							'displayAs' => array(
+								'a}b' => array(),
+								'ok'  => array(),
+								3     => array(),
+							),
+						)
+					)
+				)
+			)
+		);
 	}
 
 	/**
@@ -150,7 +165,7 @@ class Tests_Block_Supports_DisplayAs extends WP_UnitTestCase {
 		$this->assertStringContainsString( '@media (width <= 500px){[data-wp-display-as=', $html );
 		$this->assertStringContainsString( '@container wp-space (width <= 20rem){[data-wp-display-as=', $html );
 		$this->assertStringContainsString( 'container: wp-space / inline-size', $html, 'The block around it should be a container.' );
-		$this->assertStringNotContainsString( 'container', $render( array( '@mobile' => array( 'displayAs' => 'behind-a-tab' ) ) ) );
+		$this->assertStringNotContainsString( 'inline-size', $render( array( '@mobile' => array( 'displayAs' => 'behind-a-tab' ) ) ) );
 	}
 
 	/**
@@ -206,5 +221,103 @@ class Tests_Block_Supports_DisplayAs extends WP_UnitTestCase {
 		}
 		$this->assertSame( array( 'H3', 'BUTTON', 'SECTION', 'H3', 'BUTTON', 'SECTION' ), $order );
 		$this->assertStringContainsString( '<span class="wp-block-accordion-heading__toggle-title">One &amp; <em>all</em></span>', $html );
+	}
+
+	private function render_group( $inner, $attributes = array(), $form = 'button' ) {
+		$attributes += array( 'style' => array( '@mobile' => array( 'displayAs' => $form ) ) );
+		return do_blocks( '<!-- wp:group ' . wp_json_encode( $attributes ) . ' --><div class="wp-block-group">' . $inner . '</div><!-- /wp:group -->' );
+	}
+
+	/**
+	 * @covers ::_wp_prepare_group_behind_button
+	 * @covers ::_wp_render_group_behind_button
+	 */
+	public function test_the_heading_of_a_group_is_the_button() {
+		$heading = '<!-- wp:heading --><h2 class="wp-block-heading">Filters</h2><!-- /wp:heading -->';
+		$text    = '<!-- wp:paragraph --><p>Green</p><!-- /wp:paragraph -->';
+		$html    = $this->render_group( $heading . $text, array( 'layout' => array( 'type' => 'flex' ) ) );
+
+		$this->assertSame( 1, substr_count( $html, 'Filters' ), 'The text should be on the page once.' );
+		$this->assertMatchesRegularExpression( '~<h2 class="wp-block-heading"><button [^>]*\bhidden\b[^>]*></button><span data-display-as-place="button">Filters</span></h2><div [^>]*class="wp-block-group__content[^"]* is-layout-flex[^"]*"[^>]*><p[^>]*>Green</p></div></div><style>~', $html );
+		$this->assertStringNotContainsString( 'aria-hidden', $html );
+		$this->assertStringNotContainsString( 'data-display-as-open>', $html );
+		$this->assertStringNotContainsString( 'button', $this->render_group( $heading . $text, array(), 'open' ) );
+	}
+
+	/**
+	 * @covers ::_wp_prepare_group_behind_button
+	 */
+	public function test_a_group_without_a_heading_has_a_button_with_its_name() {
+		$text = '<!-- wp:paragraph --><p>Green</p><!-- /wp:paragraph -->';
+		$link = '<!-- wp:heading --><h2 class="wp-block-heading"><a href="/shop">Shop</a></h2><!-- /wp:heading -->';
+
+		$this->assertMatchesRegularExpression( '~<button [^>]*>More &lt;colors&gt;</button><div [^>]*><p~', $this->render_group( $text, array( 'metadata' => array( 'name' => 'More <colors>' ) ) ) );
+		$this->assertMatchesRegularExpression( '~</h2><button [^>]*>Show more</button><div [^>]*><p~', $this->render_group( $link . $text ), 'A button cannot have a link in it.' );
+	}
+
+	/**
+	 * @dataProvider data_what_opens_a_group
+	 *
+	 * @covers ::_wp_render_group_behind_button
+	 */
+	public function test_a_group_starts_open_when_something_in_it_is_chosen( $html, $is_open ) {
+		$processor = new WP_HTML_Tag_Processor( $this->render_group( '<!-- wp:html -->' . $html . '<!-- /wp:html -->' ) );
+		$processor->next_tag( 'div' );
+		$this->assertSame( $is_open ? true : null, $processor->get_attribute( 'data-display-as-open' ) );
+	}
+
+	public function data_what_opens_a_group() {
+		return array(
+			'the current page'                          => array( '<a href="/bags" aria-current="page">Bags</a>', true ),
+			'not the current page'                      => array( '<a href="/bags" aria-current="false">Bags</a>', false ),
+			'a pressed button'                          => array( '<button aria-pressed="true">Bags</button>', true ),
+			'a checked box'                             => array( '<input type="checkbox" checked>', true ),
+			'one of several, which always has a choice' => array( '<input type="radio" checked>', false ),
+			'nothing'                                   => array( '<a href="/bags">Bags</a>', false ),
+		);
+	}
+
+	/**
+	 * @covers ::_wp_render_group_behind_button
+	 */
+	public function test_a_group_in_a_group_keeps_its_own_button() {
+		$group = '<!-- wp:group {"style":{"@mobile":{"displayAs":"button"}}} --><div class="wp-block-group"><!-- wp:html --><a aria-current="page">Bags</a><!-- /wp:html --></div><!-- /wp:group -->';
+		$outer = do_blocks( '<!-- wp:group {"layout":{"type":"grid"}} --><div class="wp-block-group">' . $group . '</div><!-- /wp:group -->' );
+
+		$processor = new WP_HTML_Tag_Processor( $outer );
+		$processor->next_tag( 'div' );
+		$this->assertNull( $processor->get_attribute( 'data-display-as-open' ) );
+		$processor->next_tag( array( 'class_name' => 'wp-block-group__content' ) );
+		$this->assertFalse( $processor->has_class( 'is-layout-grid' ) );
+	}
+
+	/**
+	 * @covers ::_wp_wait_for_display_as_support
+	 */
+	public function test_plugins_change_the_block_and_not_the_script() {
+		$add_class = static function ( $html ) {
+			$processor = new WP_HTML_Tag_Processor( $html );
+			$processor->next_tag();
+			$processor->add_class( 'from-a-plugin' );
+			return $processor->get_updated_html();
+		};
+		add_filter( 'render_block_' . self::BLOCK, $add_class, 50 );
+		$html = do_blocks( '<!-- wp:' . self::BLOCK . ' {"style":{"displayAs":"behind-a-tab"}} /-->' );
+		remove_filter( 'render_block_' . self::BLOCK, $add_class, 50 );
+
+		$this->assertStringContainsString( 'class="wp-block-tests-filters from-a-plugin"', $html );
+	}
+
+	/**
+	 * @covers ::_wp_render_table_of_contents_dropdown
+	 */
+	public function test_a_table_of_contents_has_a_button_only_for_a_dropdown() {
+		$content = '<nav class="wp-block-table-of-contents" aria-label="On this page"><ol><li><a href="#a">A</a></li></ol></nav>';
+
+		$this->assertSame( $content, _wp_render_table_of_contents_dropdown( $content, array() ) );
+		$this->assertMatchesRegularExpression(
+			'~<nav [^>]*><button [^>]*aria-controls="([^"]+)" hidden [^>]*><span [^>]*>On this page</span></button><ol [^>]*id="\1"[^>]*>~',
+			_wp_render_table_of_contents_dropdown( $content, array( 'attrs' => array( 'style' => array( '@mobile' => array( 'displayAs' => 'dropdown' ) ) ) ) )
+		);
 	}
 }

@@ -1,0 +1,83 @@
+/*
+ * Blocks that are behind a button in some spaces. It is in the page next to such a block, and in the
+ * editor. See `block-supports/display-as.php`.
+ */
+.wp-display-as-toggle {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75em;
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 44px;
+	margin: 0;
+	padding: 0.25em 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	text-align: start;
+	text-transform: inherit;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
+.wp-display-as-toggle[hidden] {
+	display: none;
+}
+
+.wp-display-as-toggle::after,
+.block-editor-block-list__block.wp-block-group[data-display-as="button"] > .wp-block-heading:first-child::after {
+	content: "";
+	flex-shrink: 0;
+	box-sizing: border-box;
+	width: 0.5em;
+	height: 0.5em;
+	margin-inline-end: 0.25em;
+	border: solid;
+	border-width: 0 2px 2px 0;
+	transform: translateY(-25%) rotate(45deg);
+}
+
+.wp-display-as-toggle[aria-expanded="true"]::after {
+	transform: translateY(25%) rotate(225deg);
+}
+
+/* Text in it can still be found, so the browser keeps its box. */
+[data-display-as-closed][hidden] {
+	content-visibility: hidden;
+	margin-block: 0 !important;
+	padding: 0 !important;
+	border: 0 !important;
+	box-shadow: none !important;
+}
+
+.wp-block-group__content {
+	max-width: none !important;
+}
+
+/* In a row or a grid, the blocks are next to the heading, as without the element around them. */
+.wp-block-group:not([data-display-as="button"]) > .wp-block-group__content:is(.is-layout-flex, .is-layout-grid) {
+	display: contents;
+}
+
+.wp-block-group.wp-block-group[data-display-as="button"] {
+	display: block;
+}
+
+.wp-block-group[data-display-as="button"] > .wp-block-group__content:is(.is-layout-flex, .is-layout-grid) {
+	margin-block-start: var(--wp--style--block-gap, 1em);
+}
+
+/* The editor shows what is in it while someone works on it. */
+.block-editor-block-list__block.wp-block-group[data-display-as="button"] > .wp-block-heading:first-child {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 44px;
+}
+
+.block-editor-block-list__block.wp-block-group[data-display-as="button"]:not(.is-selected, .has-child-selected) > :not(.wp-block-heading:first-child, .wp-display-as-toggle) {
+	display: none;
+}

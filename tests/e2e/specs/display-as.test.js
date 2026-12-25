@@ -179,12 +179,14 @@ test.describe( 'Blocks in another form', () => {
 	} );
 
 	test( 'finds text in a closed panel, and follows a link to it', async ( { requestUtils, page } ) => {
-		const { link } = await publish( requestUtils, getTabs( '@mobile' ) );
+		await page.goto( ( await publish( requestUtils, getTabs( '@mobile' ) ) ).link );
+		// Without a redirect, which would lose the text.
+		const link = page.url();
 		for ( const size of [ DESKTOP, PHONE ] ) {
 			await page.setViewportSize( size );
 			// The browser does the same for this as for its search.
 			await page.goto( 'about:blank' );
-			await page.goto( `${ link }#:~:text=giraffe` );
+			await page.goto( `${ link }#:~:text=Wash%20it%20like%20a%20giraffe` );
 			await expect( page.getByText( 'giraffe' ) ).toBeVisible();
 
 			const id = await page.locator( '.wp-block-tab-panel' ).nth( 1 ).getAttribute( 'id' );
@@ -257,12 +259,80 @@ test.describe( 'Blocks in another form', () => {
 		await expect( button ).toHaveAttribute( 'aria-expanded', 'false' );
 		await expect( nav.getByText( 'Go live' ) ).toBeHidden();
 
+		// The button names the section that someone reads.
 		await page.goto( link );
 		await button.click();
 		await nav.getByRole( 'link', { name: 'Go live' } ).click();
 		await expect( button ).toHaveAttribute( 'aria-expanded', 'false' );
+		await expect( button ).toHaveText( 'Go live' );
+		await expect( button ).toHaveAccessibleName( 'On this page: Go live' );
+		await expect( nav.locator( '[aria-current]' ) ).toHaveText( 'Go live' );
 		await expect( page.getByRole( 'heading', { name: 'Go live' } ) ).toBeInViewport();
 		await expect.poll( () => page.getByRole( 'heading', { name: 'Go live' } ).evaluate( ( element ) => Math.abs( element.getBoundingClientRect().top ) ) ).toBeLessThan( 200 );
+	} );
+
+	test( 'a group is open, and behind a button on a phone', async ( { requestUtils, page, browser } ) => {
+		const attributes = ( layout ) => JSON.stringify( { style: { '@mobile': { displayAs: 'button' } }, layout } );
+		const heading = ( text ) => `<!-- wp:heading --><h2 class="wp-block-heading">${ text }</h2><!-- /wp:heading -->`;
+		const group = ( layout, html ) => `<!-- wp:group ${ attributes( layout ) } --><div class="wp-block-group">${ html }</div><!-- /wp:group -->`;
+		const field = ( label, isChecked ) => `<!-- wp:html --><label><input type="checkbox"${ isChecked ? ' checked' : '' }> ${ label }</label><!-- /wp:html -->`;
+		const { link } = await publish(
+			requestUtils,
+			group( { type: 'default' }, heading( 'Filters' ) + field( 'On sale' ) + field( 'New' ) ) +
+				group( { type: 'flex' }, heading( 'Colors' ) + field( 'Green', true ) + field( 'Blue' ) ) +
+				group( { type: 'default' }, heading( '<a href="#shop">Shop</a>' ) + field( 'Bags' ) )
+		);
+
+		// Open because of the size: nothing in it is hidden for a screen reader, and no button does nothing.
+		await page.setViewportSize( DESKTOP );
+		await page.goto( link );
+		const groups = page.locator( '.wp-block-group[data-display-as]' );
+		await expect( groups ).toHaveCount( 3 );
+		const checkOpen = async () => {
+			for ( const label of [ 'On sale', 'New', 'Green', 'Blue', 'Bags' ] ) {
+				await expect( page.getByRole( 'checkbox', { name: label } ) ).toBeVisible();
+			}
+			await expect( groups.getByRole( 'button' ) ).toHaveCount( 0 );
+			await expect( groups.locator( '[aria-hidden], [aria-expanded]:not([hidden]), .wp-block-group__content[hidden]' ) ).toHaveCount( 0 );
+			await expect( page.getByRole( 'heading', { name: 'Filters' } ) ).toHaveText( 'Filters' );
+		};
+		await checkOpen();
+		// The blocks of a row stay next to the heading.
+		const getTop = ( locator ) => locator.evaluate( ( element ) => Math.round( element.getBoundingClientRect().bottom / 20 ) );
+		expect( Math.abs( ( await getTop( page.getByRole( 'heading', { name: 'Colors' } ) ) ) - ( await getTop( page.getByRole( 'checkbox', { name: 'Blue' } ) ) ) ) ).toBeLessThan( 3 );
+
+		await page.getByRole( 'checkbox', { name: 'New' } ).check();
+		await page.setViewportSize( PHONE );
+		const button = page.getByRole( 'heading', { name: 'Filters' } ).getByRole( 'button' );
+		// Someone is in it.
+		await expect( button ).toHaveAttribute( 'aria-expanded', 'true' );
+		await expect( page.getByRole( 'checkbox', { name: 'New' } ) ).toBeFocused();
+		await expect( page.getByRole( 'checkbox', { name: 'New' } ) ).toBeChecked();
+
+		const context = await browser.newContext( { hasTouch: true, isMobile: true, viewport: PHONE } );
+		await context.addCookies( await page.context().cookies() );
+		const phone = await context.newPage();
+		await phone.goto( link );
+		const onPhone = phone.getByRole( 'button', { name: 'Filters' } );
+		await expect( onPhone ).toHaveAttribute( 'aria-expanded', 'false' );
+		await expect( phone.getByRole( 'checkbox', { name: 'On sale' } ) ).toBeHidden();
+		// A filter in it is active, so it starts open.
+		await expect( phone.getByRole( 'button', { name: 'Colors' } ) ).toHaveAttribute( 'aria-expanded', 'true' );
+		await expect( phone.getByRole( 'checkbox', { name: 'Green' } ) ).toBeVisible();
+		// A link cannot be in a button, so the button is after it.
+		await expect( phone.getByRole( 'link', { name: 'Shop' } ) ).toBeVisible();
+		await expect( phone.getByRole( 'button', { name: 'Show more' } ) ).toHaveAttribute( 'aria-expanded', 'false' );
+		expect( ( await onPhone.boundingBox() ).height ).toBeGreaterThanOrEqual( 44 );
+		await onPhone.tap();
+		await expect( phone.getByRole( 'checkbox', { name: 'On sale' } ) ).toBeVisible();
+		await onPhone.press( 'Enter' );
+		await expect( phone.getByRole( 'checkbox', { name: 'On sale' } ) ).toBeHidden();
+		await context.close();
+
+		await button.click();
+		await expect( button ).toHaveAttribute( 'aria-expanded', 'false' );
+		await page.setViewportSize( DESKTOP );
+		await checkOpen();
 	} );
 
 	test( 'people choose the form for a screen size, and edit in it', async ( { admin, editor, page } ) => {

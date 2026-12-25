@@ -5,20 +5,24 @@
  */
 import { getBlockSupport } from '@wordpress/blocks';
 import {
+	// eslint-disable-next-line @wordpress/use-recommended-components -- The one of `@wordpress/ui` has no label next to the control, and there is a line for each size.
 	SelectControl as WCSelectControl,
 	__experimentalToggleGroupControl as ToggleGroupControl,
 	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
+	__experimentalToolsPanelItem as ToolsPanelItem,
 } from '@wordpress/components';
-import { useDispatch, useSelect } from '@wordpress/data';
+import { useSelect } from '@wordpress/data';
 import {
+	useCallback,
 	useLayoutEffect,
 	useMemo,
-	useRef,
 	useState,
 } from '@wordpress/element';
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
 import { __ } from '@wordpress/i18n';
 import { useBlockElement } from '../components/block-list/use-block-props/use-block-refs';
+import { useBlockEditingMode } from '../components/block-editing-mode';
+import { InspectorControls } from '../components';
 import { useSettings } from '../components/use-settings';
 import { store as blockEditorStore } from '../store';
 import { globalStylesDataKey } from '../store/private-keys';
@@ -35,7 +39,8 @@ import {
 	setStyleForState,
 } from './block-style-state';
 import { unlock } from '../lock-unlock';
-import type { BlockStyle, BlockStyleState } from './types';
+import { cleanEmptyObject } from './utils';
+import type { BlockStyle, BlockStyleState, ResetAllFilter } from './types';
 
 const { getResponsiveMediaQueries, getViewportSizes } = unlock(
 	globalStylesEnginePrivateApis
@@ -64,8 +69,7 @@ interface DisplayAs {
 
 /** Styles of a block, or of a block type in the global styles. */
 type Styles =
-	| ( { displayAs?: unknown } & Record< string, unknown > )
-	| undefined;
+	( { displayAs?: unknown } & Record< string, unknown > ) | undefined;
 
 const NO_FORMS: BlockForm[] = [];
 
@@ -213,7 +217,6 @@ export function useDisplayAs( clientId: string ): string | undefined {
 	);
 	const stylesOfType = useStylesOfType( blockName );
 	const [ settings ] = useSettings( 'viewport' );
-	const element = useBlockElement( clientId );
 	const displayAs = useMemo(
 		() => getDisplayAs( blockName, [ stylesOfType, style ], settings ),
 		[ blockName, settings, style, stylesOfType ]
@@ -224,6 +227,8 @@ export function useDisplayAs( clientId: string ): string | undefined {
 			? getCSS( `[data-block="${ clientId }"]`, displayAs, settings )
 			: undefined
 	);
+	// Most blocks have only one form, and must not render again for their element.
+	const element = useBlockElement( displayAs ? clientId : '' );
 	const defaultForm = getBlockForms( blockName )[ 0 ]?.name;
 	const [ current, setCurrent ] = useState< string >();
 
@@ -329,38 +334,79 @@ export function DisplayAsControl( {
 }
 
 /**
- * The control for a single block, for the size that someone designs.
+ * Removes all choices from the styles of a block.
+ *
+ * @param style The style attribute.
+ */
+const withoutChoice = ( style: Styles ) =>
+	cleanEmptyObject(
+		Object.fromEntries(
+			Object.entries( style ?? {} )
+				.filter( ( [ name ] ) => name !== 'displayAs' )
+				.map( ( [ name, value ] ) =>
+					name.startsWith( '@' ) && value && typeof value === 'object'
+						? [ name, { ...value, displayAs: undefined } ]
+						: [ name, value ]
+				)
+		)
+	);
+
+const hasChoice = ( style: Styles ) =>
+	!! style?.displayAs ||
+	Object.entries( style ?? {} ).some(
+		( [ name, value ] ) =>
+			name.startsWith( '@' ) && !! ( value as Styles )?.displayAs
+	);
+
+/**
+ * The control for a single block, in its layout panel. It has the form for all sizes, and one
+ * line for each size. While someone designs a size, it is only for that.
  *
  * @param props               Component props.
  * @param props.clientId      The client ID of the block.
- * @param props.selectedState The state that someone designs.
+ * @param props.name          Name of the block type.
+ * @param props.style         The style attribute of the block.
+ * @param props.setAttributes Changes the attributes of the block.
  */
-export function BlockDisplayAs( {
+function DisplayAsEdit( {
 	clientId,
-	selectedState,
+	name: blockName,
+	style,
+	setAttributes,
 }: {
 	clientId: string;
-	selectedState?: BlockStyleState;
+	name: string;
+	style?: BlockStyle;
+	setAttributes: ( attributes: { style?: BlockStyle } ) => void;
 } ) {
-	const { blockName, style, isEditable } = useSelect(
+	const selectedState = useSelect(
 		( select ) => {
-			const { getBlockAttributes, getBlockEditingMode, getBlockName } =
-				select( blockEditorStore );
-			return {
-				blockName: getBlockName( clientId ) ?? '',
-				style: getBlockAttributes( clientId )?.style as
-					BlockStyle | undefined,
-				isEditable: getBlockEditingMode( clientId ) === 'default',
-			};
+			const { getSelectedBlockStyleState, isResponsiveEditing } = unlock(
+				select( blockEditorStore )
+			);
+			const state = getSelectedBlockStyleState(
+				clientId
+			) as BlockStyleState;
+			return isResponsiveEditing() ||
+				( state as { space?: string } ).space
+				? state
+				: { ...state, viewport: undefined };
 		},
 		[ clientId ]
 	);
 	const stylesOfType = useStylesOfType( blockName );
 	const [ settings ] = useSettings( 'viewport' );
-	const { updateBlockAttributes } = useDispatch( blockEditorStore );
+	const isDefaultMode = useBlockEditingMode() === 'default';
+	const resetAllFilter = useCallback(
+		( attributes: { style?: Styles } ) => ( {
+			...attributes,
+			style: withoutChoice( attributes.style ),
+		} ),
+		[]
+	);
 	const forms = getBlockForms( blockName );
 	if (
-		! isEditable ||
+		! isDefaultMode ||
 		forms.length < 2 ||
 		hasCustomBlockStyleState( selectedState ) ||
 		hasPseudoBlockStyleState( selectedState )
@@ -369,15 +415,14 @@ export function BlockDisplayAs( {
 	}
 
 	const size = hasViewportBlockStyleState( selectedState )
-		? selectedState!.viewport
+		? selectedState.viewport
 		: undefined;
 	const all = getDisplayAs(
 		blockName,
 		[ stylesOfType, style as Styles ],
 		settings
 	);
-	const base =
-		getFormOf( forms, stylesOfType ) ?? forms[ 0 ].name;
+	const base = getFormOf( forms, stylesOfType ) ?? forms[ 0 ].name;
 	const inherited = size
 		? ( getFormOf( forms, stylesOfType, size ) ?? all?.form ?? base )
 		: base;
@@ -385,10 +430,8 @@ export function BlockDisplayAs( {
 		...getViewportSizes( settings ),
 		...getContainerSizes( settings ),
 	].filter( ( { name } ) => name !== 'desktop' );
-	const getLabel = ( form: string ) =>
-		forms.find( ( { name } ) => name === form )!.label;
 	const change = ( state: BlockStyleState | undefined, displayAs?: string ) =>
-		updateBlockAttributes( clientId, {
+		setAttributes( {
 			style: setStyleForState( style, state, {
 				...getStyleForState( style, state ),
 				displayAs: displayAs || undefined,
@@ -396,52 +439,79 @@ export function BlockDisplayAs( {
 		} );
 
 	return (
-		<div className="block-editor-display-as">
-			<DisplayAsControl
-				forms={ forms }
-				value={ getFormOf( forms, style as Styles, size ) }
-				inherited={ inherited }
-				onChange={ ( displayAs ) => change( selectedState, displayAs ) }
-			/>
-			{ ! size &&
-				sizes.map( ( { name, label } ) => {
-					const state = { viewport: `@${ name }` };
-					const ofType = getFormOf(
-						forms,
-						stylesOfType,
-						state.viewport
-					);
-					return (
-						<WCSelectControl
-							key={ name }
-							label={ label }
-							labelPosition="edge"
-							size="compact"
-							value={
-								getFormOf(
-									forms,
-									style as Styles,
-									state.viewport
-								) ?? ''
-							}
-							options={ [
-								{
-									value: '',
-									label: ofType
-										? getLabel( ofType )
-										: __( 'Default' ),
-								},
-								...forms
-									.filter( ( form ) => form.name !== ofType )
-									.map( ( form ) => ( {
-										value: form.name,
-										label: form.label,
-									} ) ),
-							] }
-							onChange={ ( displayAs ) => change( state, displayAs ) }
-						/>
-					);
-				} ) }
-		</div>
+		<InspectorControls
+			group="layout"
+			resetAllFilter={ resetAllFilter as ResetAllFilter }
+		>
+			<ToolsPanelItem
+				label={ __( 'Display as' ) }
+				hasValue={ () => hasChoice( style as Styles ) }
+				onDeselect={ () =>
+					setAttributes( {
+						style: withoutChoice( style as Styles ) as BlockStyle,
+					} )
+				}
+				// Pages have many groups, and only a few of them need it.
+				isShownByDefault={ blockName !== 'core/group' }
+				panelId={ clientId }
+			>
+				<div className="block-editor-display-as">
+					<DisplayAsControl
+						forms={ forms }
+						value={ getFormOf( forms, style as Styles, size ) }
+						inherited={ inherited }
+						onChange={ ( form ) => change( selectedState, form ) }
+					/>
+					{ ! size &&
+						sizes.map( ( { name, label } ) => {
+							const state = { viewport: `@${ name }` };
+							const ofType = getFormOf(
+								forms,
+								stylesOfType,
+								state.viewport
+							);
+							const options = forms.map( ( form ) => ( {
+								value: form.name === ofType ? '' : form.name,
+								label: form.label,
+							} ) );
+							return (
+								<WCSelectControl
+									key={ name }
+									label={ label }
+									labelPosition="edge"
+									size="compact"
+									value={
+										getFormOf(
+											forms,
+											style as Styles,
+											state.viewport
+										) ?? ''
+									}
+									options={
+										ofType
+											? options
+											: [
+													{
+														value: '',
+														label: __( 'Default' ),
+													},
+													...options,
+												]
+									}
+									onChange={ ( form ) =>
+										change( state, form )
+									}
+								/>
+							);
+						} ) }
+				</div>
+			</ToolsPanelItem>
+		</InspectorControls>
 	);
 }
+
+export default {
+	edit: DisplayAsEdit,
+	attributeKeys: [ 'style' ],
+	hasSupport: ( name: string ) => getBlockForms( name ).length > 1,
+};

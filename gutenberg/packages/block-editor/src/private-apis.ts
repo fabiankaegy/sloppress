@@ -1,6 +1,6 @@
-import { DisplayAsControl, getBlockForms } from './hooks/display-as';
 import type { Block } from '@wordpress/blocks';
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
+import { DisplayAsControl, getBlockForms } from './hooks/display-as';
 import * as globalStyles from './components/global-styles';
 import { ExperimentalBlockEditorProvider } from './components/provider';
 import { lock, unlock } from './lock-unlock';

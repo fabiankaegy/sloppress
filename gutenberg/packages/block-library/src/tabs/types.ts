@@ -54,6 +54,8 @@ export interface TabsStore {
 	callbacks: {
 		activateTabByHash: () => void;
 		initForm: () => void;
-		changeForm: ( event: CustomEvent< TabsStoreContext[ 'form' ] > ) => void;
+		changeForm: (
+			event: CustomEvent< TabsStoreContext[ 'form' ] >
+		) => void;
 	};
 }

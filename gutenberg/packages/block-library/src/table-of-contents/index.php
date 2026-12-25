@@ -367,59 +367,6 @@ function block_core_table_of_contents_build_list_items( $nested_headings, $list_
 }
 
 /**
- * Lets the list open and close where the block is a dropdown, for example on a phone.
- *
- * Without JavaScript, the list is open, and there is no button.
- *
- * @since 7.3.0
- *
- * @param array  $attributes Attributes of the block.
- * @param string $content    HTML of the block.
- * @return string HTML of the block.
- */
-function block_core_table_of_contents_add_dropdown( $attributes, $content ) {
-	$processor = new WP_HTML_Tag_Processor( $content );
-	if ( ! wp_get_block_display_as( 'core/table-of-contents', $attributes['style'] ?? null ) || ! $processor->next_tag( 'nav' ) ) {
-		return $content;
-	}
-
-	$label   = (string) $processor->get_attribute( 'aria-label' );
-	$list_id = wp_unique_prefixed_id( 'table-of-contents-' );
-	foreach (
-		array(
-			'data-wp-interactive'        => 'core/table-of-contents',
-			'data-wp-context'            => '{"form":"","isOpen":false}',
-			'data-wp-init'               => 'callbacks.initForm',
-			'data-wp-on--wp-display-as'  => 'callbacks.changeForm',
-			'data-wp-on--keydown'        => 'actions.closeWithEscape',
-		) as $name => $value
-	) {
-		$processor->set_attribute( $name, $value );
-	}
-	$processor->next_tag();
-	foreach (
-		array(
-			'id'                     => $list_id,
-			'data-display-as-closed' => 'dropdown',
-			'data-wp-bind--hidden'   => 'state.isHidden',
-			'data-wp-on--beforematch' => 'actions.open',
-			'data-wp-on--click'      => 'actions.closeAfterPick',
-		) as $name => $value
-	) {
-		$processor->set_attribute( $name, $value );
-	}
-
-	wp_enqueue_script_module( '@wordpress/block-library/table-of-contents/view' );
-
-	$button = sprintf(
-		'<button type="button" class="wp-block-table-of-contents__toggle" aria-controls="%s" hidden data-display-as-only="dropdown" data-wp-on--click="actions.toggle" data-wp-bind--aria-expanded="context.isOpen">%s</button>',
-		esc_attr( $list_id ),
-		esc_html( $label )
-	);
-	return (string) preg_replace_callback( '~^\s*<nav\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>~', static fn( $matches ) => $matches[0] . $button, $processor->get_updated_html(), 1 );
-}
-
-/**
  * Renders the table of contents block from current post headings.
  *
  * @global string[] $wp_current_filter Stores the list of current filters with the current one last.
@@ -499,7 +446,7 @@ function block_core_table_of_contents_render( $attributes, $content, $block = nu
 		)
 	);
 
-	return block_core_table_of_contents_add_dropdown( $attributes, block_core_table_of_contents_add_aria_label( $attributes, $content ) );
+	return block_core_table_of_contents_add_aria_label( $attributes, $content );
 }
 
 /**

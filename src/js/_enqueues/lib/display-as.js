@@ -11,8 +11,12 @@
  *   loads again.
  * - `data-display-as-class="tabs is-one is-two"`: The element has these classes only in the form that is first.
  * - `data-display-as-closed="tabs"`: The element starts closed in these forms, but the browser finds text in it.
- *   The script of the block opens it. That one sets `data-display-as-ready` on the block. When it never comes,
- *   everything opens again.
+ *   With a `data-display-as-toggle`, that button opens it. Otherwise the script of the block does. That one sets
+ *   `data-display-as-ready` on the block. When it never comes, everything opens again. What the browser opens before
+ *   that, for text that someone looks for, has its ID in `data-display-as-found`.
+ * - `data-display-as-toggle`: The button for the closed element. With `data-display-as-toggle="menu"`, the element
+ *   also closes with the Escape key, and when someone picks a link in it.
+ * - `data-display-as-open`: On the block. The element starts open, for example because a filter in it is active.
  *
  * @output wp-includes/js/display-as.js
  */
@@ -29,18 +33,26 @@
 		);
 	const isFor = ( element, name, value ) => element.getAttribute( `data-display-as-${ name }` ).split( ' ' ).includes( value );
 
+	const [ toggle ] = find( 'toggle' );
+	const [ closed ] = toggle ? find( 'closed' ) : [];
+
+	function setOpen( isOpen ) {
+		closed.hidden = isOpen ? false : 'until-found';
+		toggle.setAttribute( 'aria-expanded', isOpen );
+	}
+
 	function update() {
 		const previous = block.dataset.displayAs;
-		const next = getComputedStyle( block ).getPropertyValue( '--wp--display-as' ).trim();
+		const next = window.getComputedStyle( block ).getPropertyValue( '--wp--display-as' ).trim();
 		if ( ! next || next === previous ) {
 			return;
 		}
 		// The page can lose its scroll bar with a shorter form, and then the longer one has enough
 		// space again. Without this, the two would take turns.
-		if ( next === last.previous && innerWidth === last.width && performance.now() - last.time < 100 ) {
+		if ( next === last.previous && window.innerWidth === last.width && window.performance.now() - last.time < 100 ) {
 			return;
 		}
-		last = { previous, width: innerWidth, time: performance.now() };
+		last = { previous, width: window.innerWidth, time: window.performance.now() };
 		block.dataset.displayAs = next;
 
 		const focused = document.activeElement;
@@ -67,7 +79,10 @@
 				place.append( element );
 			}
 		} );
-		if ( ! previous ) {
+		if ( toggle ) {
+			// Whoever is in it stays there, and without a button to open it, it is always open.
+			setOpen( ! isFor( closed, 'closed', next ) || 'displayAsOpen' in block.dataset || closed.contains( focused ) );
+		} else if ( ! previous ) {
 			find( 'closed' ).forEach( ( element ) => {
 				if ( isFor( element, 'closed', next ) ) {
 					element.hidden = 'until-found';
@@ -82,10 +97,33 @@
 
 	update();
 	// The block around it has the width for container queries, and the window the one for media queries.
-	addEventListener( 'resize', update );
-	new ResizeObserver( update ).observe( block.parentElement );
+	window.addEventListener( 'resize', update );
+	new window.ResizeObserver( update ).observe( block.parentElement );
+	if ( toggle ) {
+		const isMenu = toggle.dataset.displayAsToggle === 'menu';
+		const isOpen = () => toggle.getAttribute( 'aria-expanded' ) === 'true';
+		toggle.addEventListener( 'click', () => setOpen( ! isOpen() ) );
+		closed.addEventListener( 'beforematch', () => setOpen( true ) );
+		block.addEventListener( 'click', ( { target } ) => {
+			// Before the browser goes to the heading, so that it knows where that is.
+			if ( isMenu && ! toggle.hidden && target.closest( 'a' ) ) {
+				setOpen( false );
+			}
+		} );
+		block.addEventListener( 'keydown', ( event ) => {
+			if ( isMenu && ! toggle.hidden && event.key === 'Escape' && isOpen() ) {
+				event.preventDefault();
+				setOpen( false );
+				toggle.focus();
+			}
+		} );
+		return;
+	}
+	block.addEventListener( 'beforematch', ( { target } ) => {
+		block.dataset.displayAsFound = target.id;
+	} );
 	// The script of the block starts a moment after the page has loaded.
-	addEventListener( 'load', () => setTimeout( () => {
+	window.addEventListener( 'load', () => setTimeout( () => {
 		if ( ! ( 'displayAsReady' in block.dataset ) ) {
 			find( 'closed' ).forEach( ( element ) => {
 				element.hidden = false;

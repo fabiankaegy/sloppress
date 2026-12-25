@@ -3,6 +3,7 @@ import {
 	getConfig,
 	getContext,
 	getElement,
+	withScope,
 	withSyncEvent,
 } from '@wordpress/interactivity';
 import type { TabsStore, TabsStoreContext } from './types';
@@ -272,14 +273,16 @@ const { actions, state }: TabsStore = store< TabsStore >(
 				context.form = ( ref!.dataset.displayAs ??
 					'' ) as TabsStoreContext[ 'form' ];
 				// The browser can have opened one already, for text that someone looks for.
-				const found = state.tabsList.findIndex(
-					( id, index ) =>
-						index !== context.activeTabIndex &&
-						document.getElementById( id )?.hidden === false
-				);
-				if ( context.form && found >= 0 ) {
-					actions.setActiveTab( found );
-				}
+				const openFound = withScope( () => {
+					const index = state.tabsList.indexOf(
+						ref!.dataset.displayAsFound ?? ''
+					);
+					if ( index >= 0 ) {
+						actions.setActiveTab( index );
+					}
+				} );
+				openFound();
+				ref!.addEventListener( 'beforematch', openFound );
 				ref!.dataset.displayAsReady = '';
 			},
 			/**
@@ -288,7 +291,9 @@ const { actions, state }: TabsStore = store< TabsStore >(
 			 *
 			 * @param event The event, with the new form.
 			 */
-			changeForm: ( event: CustomEvent< TabsStoreContext[ 'form' ] > ) => {
+			changeForm: (
+				event: CustomEvent< TabsStoreContext[ 'form' ] >
+			) => {
 				const context = getContext< TabsStoreContext >();
 				if ( event.detail === 'tabs' ) {
 					// Only one panel can be open, so take the one that someone is in.
