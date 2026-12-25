@@ -64,7 +64,7 @@ const CORE_NOTICE = '#message:is(.updated, .notice-success)';
 const INTENT_DELAY = 80;
 
 /** Says that a request is from the app, which reads the answer and does not show it as a page. */
-const HEADER = 'X-WP-Admin-App';
+export const HEADER = 'X-WP-Admin-App';
 
 /** The session's screens that need a page load. */
 const PAGES_KEY = 'wpAdminAppPages';

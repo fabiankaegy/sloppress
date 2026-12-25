@@ -8,10 +8,11 @@ on:
 permissions:
   contents: read
 
-# A new push makes the run before it useless.
+# A new push makes the run before it useless. On trunk, the running one finishes
+# and only the newest push waits, or many quick merges would hide a failure.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/trunk' }}
 
 env:
   LOCAL_PHP: 8.4-fpm

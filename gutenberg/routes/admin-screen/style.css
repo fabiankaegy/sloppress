@@ -560,3 +560,12 @@
 	align-items: end;
 	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
 }
+
+/* The list of all terms, and the form of one. */
+:is(.admin-app__terms, .admin-app__term) {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	outline: none;
+}

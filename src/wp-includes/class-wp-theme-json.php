@@ -444,10 +444,12 @@ class WP_Theme_JSON {
 	 * @since 7.2.0 Added support for `typography.textShadow`, `typography.textShadowPresets`,
 	 *              and `typography.defaultTextShadowPresets`.
 	 * @since 7.3.0 Added support for `transform.rotate`, `transform.translate` and `transform.scale`.
+	 *              Added `pageTransitions`.
 	 * @var array
 	 */
 	const VALID_SETTINGS = array(
 		'appearanceTools'               => null,
+		'pageTransitions'               => true,
 		'useRootPaddingAwareAlignments' => null,
 		'background'                    => array(
 			'backgroundClip'  => null,

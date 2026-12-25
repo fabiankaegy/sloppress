@@ -68,3 +68,25 @@ function wp_print_view_transitions_render_blocking_link(): void {
 
 	echo '<link rel="expect" href="#wpcontent" blocking="render" media="(prefers-reduced-motion: no-preference)">' . "\n";
 }
+
+/**
+ * Prints what moves the pages of the site into each other, for block themes.
+ *
+ * Pages load as always, and the browser fades between them. The featured image in a list grows into the one of the post.
+ * A theme turns this off with `"pageTransitions": false` in the `settings` of its `theme.json`, and adds to it with
+ * CSS, for example a `view-transition-name` for its header.
+ *
+ * @since 7.3.0
+ */
+function wp_print_page_transitions(): void {
+	if ( ! wp_is_block_theme() || true !== wp_get_global_settings( array( 'pageTransitions' ) ) ) {
+		return;
+	}
+
+	$affix  = SCRIPT_DEBUG ? '' : '.min';
+	$style  = (string) file_get_contents( ABSPATH . WPINC . "/css/page-transitions{$affix}.css" );
+	$script = (string) file_get_contents( ABSPATH . WPINC . "/js/page-transitions{$affix}.js" );
+
+	printf( "<style id=\"wp-page-transitions\">\n%s\n</style>\n", trim( $style ) );
+	wp_print_inline_script_tag( trim( $script ), array( 'id' => 'wp-page-transitions-js' ) );
+}

@@ -74,6 +74,9 @@ export function getScreenBundle( data: AppData ) {
 	if ( MORE_PARTS.some( ( part ) => parts[ part ] ) ) {
 		return 'more';
 	}
+	if ( parts.file === 'term.php' && parts.parent ) {
+		return 'terms';
+	}
 	return parts.list ? 'list' : undefined;
 }
 
@@ -282,6 +285,8 @@ export function preloadBundleForPath( path: string ) {
 		].includes( file )
 	) {
 		loadBundle( 'list' ).catch( () => {} );
+	} else if ( file === 'term.php' ) {
+		loadBundle( 'terms' ).catch( () => {} );
 	} else if (
 		! [
 			'options-general.php',

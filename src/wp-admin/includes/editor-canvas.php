@@ -510,6 +510,10 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
 		return "<data class=\"wp-canvas-bit\"$attribute>$html</data>";
 	};
 
+	// The editor never asks people who can edit a post for its password, also in a list of posts.
+	$needs_password = static fn( $required, $post ) => $required && ! ( $post && current_user_can( 'edit_post', $post->ID ) );
+
+	add_filter( 'post_password_required', $needs_password, PHP_INT_MAX, 2 );
 	add_filter( 'render_block_data', $prepare_data, PHP_INT_MAX, 3 );
 	// These filters are the last ones, after those that add elements in themes without a `theme.json`.
 	$block_types = wp_get_editor_canvas_block_types();
@@ -535,6 +539,7 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
 		remove_filter( "render_block_$name", $prepare_html, PHP_INT_MAX );
 	}
 	remove_filter( 'render_block_data', $prepare_data, PHP_INT_MAX );
+	remove_filter( 'post_password_required', $needs_password, PHP_INT_MAX );
 	return str_replace( '<data class="wp-canvas-bit"', '<data class="wp-bit"', $html );
 }
 

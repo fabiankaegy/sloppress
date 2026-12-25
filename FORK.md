@@ -393,6 +393,20 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-cont
 
 **Tests:** `tests/phpunit/tests/blocks/Blocks_ImageSizes_Test.php`.
 
+### Pages of the site move into each other
+
+**Intent:** A visitor clicks a link and the next page is there at once, and the picture of a post grows from the list into the post, and back. Every page is still a normal page load, so scripts for statistics, consent, chats and embeds work as before, and links work without JavaScript. A router for the whole page was measured first: it was slower on a slow phone, and most of these scripts stopped working.
+
+- **Ahead of the click:** When the pointer rests on a plain link of the same site, the browser loads the page, but does not run it. So nothing counts a visit that never happens. This is the default eagerness of the speculation rules, `moderate`. Hosts can change it as in upstream. Links with `target="_blank"`, `download`, `role="button"` or `rel="nofollow"`, links with a query, and everything in `.no-prefetch` are left out. People who save data get no such requests: browsers do not check this themselves, so a script removes the rules.
+- **The movement:** All block themes have it. The browser does it, with view transitions between pages. `page-transitions.js` only names the image that is the same on both pages, so there is nothing to do in a theme. A browser can show a page before all of it arrived, so the first frame waits for this image, for 100 ms at most, and only if the page before had it.
+- **Turning around:** Going back halfway continues from where the movement was. The script keeps the last frame in `sessionStorage` for that. A click during a movement ends it and still reaches the link, because browsers would give it to the page.
+- **Off:** `"settings": { "pageTransitions": false }` in `theme.json`. People who prefer less motion never see it. Browsers without these view transitions, such as Firefox, show the page at once.
+- **For themes:** The styles come before those of the theme. A header can get its own `view-transition-name` in CSS. An image that already has one is left alone.
+
+**Files:** `wp_print_page_transitions()` in `src/wp-includes/view-transitions.php`, `src/js/_enqueues/lib/page-transitions.js`, `src/wp-includes/css/page-transitions.css`, `src/wp-includes/speculative-loading.php`, `pageTransitions` in `class-wp-theme-json.php` and `class-wp-theme-json-sanitizer.php`, `gutenberg/lib/theme.json`, and the schema.
+
+**Tests:** `tests/e2e/specs/page-transitions.test.js`, `tests/phpunit/tests/view-transitions/View_Transitions_WpPrintPageTransitions_Test.php`, and `tests/phpunit/tests/speculative-loading/`.
+
 ### A guide shows every way to extend the editor, and its examples are tested
 
 **Intent:** A plugin author finds all places for plugins on one page, and can copy a small example that works. An example that needs more than 17 lines means that the API is too complicated.
@@ -527,7 +541,7 @@ Large sites get less work for the database: the list of pages is flat above 5,00
 **How it works:** The file of a screen, such as `users.php`, runs as it always did, with its queries, permission checks and hooks. `WP_Admin_App_Screen` keeps what it prints, and makes the data for the app from that. Each thing is drawn in one place. What WordPress and plugins print as a control, such as the rows of a form or a meta box, is in the page, hidden, and React moves these elements to their place and never renders them. Everything else, such as the header and the rows of a list, React draws from the data:
 
 - **A list table** becomes `DataViews`. Columns, views, filters, row actions and bulk actions come from the table. The arguments in the URL are the same, and an action sends the same request as on the classic list. The app only runs the actions of core without a page load. For others, it follows the link or clicks the control of the plugin. Links in the cells have the color of the text and a quiet line, because no row is about them. The number of items is only in the header, so the footer is there for pages.
-- **A form** keeps its controls. PHP moves their table rows into sections, so what the form sends is the same, and scripts still find their elements. A layout says which row is in which section. Rows that no layout mentions have a section of their own. PHP hides a row that depends on another field, so that nothing moves when the scripts are there. After saving, only the markup that is different changes. The button says "Save" and waits until something is different from what the server has, and says "Saved" afterwards. A form with several buttons, or an editor whose changes the app cannot see, keeps its buttons as they are. The button that saves is at the end of the footer, and what deletes the item at its start. The form next to a list has the same footer. The form of a comment has no rows, so `wp_admin_app_prepare_comment_form()` makes them from its boxes. A value that nobody can change is text, and its control stays hidden for scripts.
+- **A form** keeps its controls. PHP moves their table rows into sections, so what the form sends is the same, and scripts still find their elements. A layout says which row is in which section. Rows that no layout mentions have a section of their own. PHP hides a row that depends on another field, so that nothing moves when the scripts are there. After saving, only the markup that is different changes. The button says "Save" and waits until something is different from what the server has, and says "Saved" afterwards. A form with several buttons, or an editor whose changes the app cannot see, keeps its buttons as they are. The button that saves is at the end of the footer, and what deletes the item at its start. The form next to a list has the same footer. The form of a term has the list of all terms next to it when there is room, as in the list of a post type with a form, so the next one is one click away (`term-screen.tsx`). It is still `term.php` with the scripts of plugins, and the list has the data of `edit-tags.php`. The form of a comment has no rows, so `wp_admin_app_prepare_comment_form()` makes them from its boxes. A value that nobody can change is text, and its control stays hidden for scripts.
 - **Authorize Application and All Settings** have components of their own, in `core-pages/`. The files still run all checks, and `admin-app-core-pages.php` reads the texts, the fields of plugins and the rules from what they print. The first one has the hooks of `auth-app.js`, and builds the same address for the application. All Settings only sends the options that are different, because the others can have changed since the screen opened. An option whose name PHP would change in a form can only be read there. The classic form empties it.
 - **The screens about WordPress** have their title, sentence and tabs in the header. Their text belongs to the release, so it stays as it is, and `core-pages.css` gives it the design.
 - **The plugin directory** has cards, a drawer with the details, and a dialog for a file. A card has what the classic card prints, with the links and notes of plugins. Only the numbers come from the answer of WordPress.org. The button installs, updates or activates in its place, with the requests of `wp.updates`. A plugin that is open is in the `plugin` argument of the URL. The drawer also opens for links to the details that WordPress shows in a frame (`tab=plugin-information`), on every list and form, and that address leads to it in a new tab. Only a real frame still gets the page of WordPress. A tab that a plugin prints on its own keeps its markup.
@@ -614,6 +628,7 @@ All of them open and save without a page load. The app asks before unsaved chang
 **How it works:** The parts are in `gutenberg/routes/admin-app/`, and every screen uses them:
 
 - Only the row that changes renders again. All of them do with a new action, a new `renderItemLink` or a new context, so these must not depend on the rows or the selection. `useEvent()` helps with functions.
+- The `render` of a field is a component outside of the fields, and gets what changes from a context. A function inside of them is another component after each answer of the server. React then replaces all cells, and a button in one loses the focus. `AdminList` also gives the focus back when it has loaded, because its rows are inert until then.
 - `useOptimisticState()` shows a change while its request runs. The changes reach the server in the order they were made, and one that fails takes back only itself. The ones that the server saved belong to the data that it sent, so they are still there after going back to a screen.
 - `useOptimisticList()` does this for the rows of a list, the number of items and the numbers in the tabs. A change of a list says what is the case after it, so it can run again on the answer of the server. It also moves the focus to the next row when the one with the focus leaves.
 - `inOrder()` sends the changes of all lists and widgets one after another, so that the last answer has all of them. A link that someone clicks in the meantime opens after them, also when it leads to another page, because the browser would stop the requests.
@@ -866,11 +881,11 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 
 **Intent:** A form looks and works the same on every screen: for settings, for a new item and for one that exists. Before, the footers had two colors and two sizes of buttons, and what deletes was bold in one place and not in the other.
 
-**How it works:** "Forms" in `gutenberg/routes/admin-screen/README.md` has the rule. `AdminPanel` and the class `admin-app__form-footer`, which PHP gives to the end of a classic form, share the styles of the footer. So a screen has none of its own for it.
+**How it works:** "Forms" in `gutenberg/routes/admin-screen/README.md` has the rule. `AdminPanel` and the class `admin-app__form-footer`, which PHP gives to the end of a classic form, share the styles of the footer. So a screen has none of its own for it. The title of a screen for one item is its name, after a link back to the list, such as "Categories / Design". `wp_admin_app_get_item()` knows both for the screens of WordPress.
 
-**Files:** `gutenberg/routes/admin-app/style.css`, and `style.css` and `forms.css` in `gutenberg/routes/admin-screen/` for the sections and the fields.
+**Files:** `src/wp-admin/includes/admin-app-items.php`, `gutenberg/routes/admin-app/page-title.tsx` and `style.css` next to it, and `style.css` and `forms.css` in `gutenberg/routes/admin-screen/` for the sections and the fields.
 
-**Tests:** "The footer of a form" in `gutenberg/routes/admin-app/test/footer.browser.test.tsx`.
+**Tests:** "The footer of a form" in `gutenberg/routes/admin-app/test/footer.browser.test.tsx`, `tests/phpunit/tests/admin/wpAdminAppItems.php`, and "edits a category" in `tests/e2e/specs/admin-app-screens.test.js`.
 
 ### All lists have the same rules
 
@@ -1013,13 +1028,15 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Existing content** is counted in the background, 10 seconds at a time, after someone opens the admin. `wp uses count` does it at once. Until then, `complete` is false.
 - **Templates, template parts, and synced patterns that are only files** are read when someone asks, so nothing has to notice when a file changes. A part without a theme belongs to the active theme, so switching themes needs no new count.
 - **It never says "not used".** The states are `used`, `maybe`, `none`, and `counting`. When there are no uses, it looks for signs of others: a number in a shortcode, in a block of a plugin, or in a custom field with a name such as `hero_image` (for files also those of users), the PHP code of the theme, other themes, inactive widgets, and the trash. The code and the options of plugins are not checked, and the message says so. Interfaces should say "No uses found".
+- **The media library** shows the uses at the end of the details of a file, and in the question before it is deleted. The filter "No uses found" reads everything at once with `_wp_find_files_without_uses()`, and has to agree with `wp_get_uses()` for each file, because someone deletes what it shows. The library itself asks for nothing, so it is as fast as before.
+- **Page builders** keep their layout in custom fields. When one has the address of a file, that is a sign, also for a smaller size of the image.
 - **Templates that nobody chooses,** such as `single`, have a `rule` that says what they are for.
 - **Permissions:** The numbers have everything, so that nobody breaks a page that they can't see. Names are only for people who can read the post.
 - **REST:** `used_by` has the numbers, and is null unless `_fields` asks for it, because each item needs a query. The names and signs are in the ability `core/uses-get`, and in `wp uses get`.
 
 **When syncing:** When a core block gets an attribute with the ID of a file, add it to `FILE_ATTRIBUTES` in the finder. When the finder finds more than before, increase `VERSION` in the index, so that sites count again.
 
-**Files:** `uses.php`, `class-wp-uses-index.php`, `class-wp-uses-finder.php`, `class-wp-cli-uses-command.php`, and `abilities/class-wp-abilities-uses.php` in `src/wp-includes/`. The upstream files `wp-settings.php` and `abilities.php` only load them.
+**Files:** `uses.php`, `class-wp-uses-index.php`, `class-wp-uses-finder.php`, `class-wp-cli-uses-command.php`, and `abilities/class-wp-abilities-uses.php` in `src/wp-includes/`. The upstream files `wp-settings.php` and `abilities.php` only load them. In the media library: `delete-files.tsx`, `details-panel.tsx` and `file-screen.tsx` in `gutenberg/routes/admin-media/`.
 
 **Tests:** `tests/phpunit/tests/uses.php` and `abilities-api/wpRegisterCoreUsesAbility.php` next to it.
 

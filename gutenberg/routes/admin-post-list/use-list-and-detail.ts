@@ -12,7 +12,7 @@ const ROW = '[role="row"]';
 const ITEM = '.dataviews-view-list__item';
 
 const FIELD =
-	'form :is(input, textarea, select, button):not(:disabled, [aria-hidden="true"])';
+	'form :is(input, textarea, select, button):not(:disabled, [aria-hidden="true"], [type="hidden"])';
 
 const isVisible = ( element: HTMLElement | null ) =>
 	!! element && element.offsetParent !== null;

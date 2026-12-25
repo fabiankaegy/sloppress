@@ -247,6 +247,26 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 		$this->assertSame( 1, substr_count( $canvas, 'data-rich-text-placeholder="Add &quot;read more&quot; link text"' ) );
 	}
 
+	public function test_shows_the_dates_of_posts_with_a_password() {
+		$post = array(
+			'post_date'     => '2020-02-03 10:00:00',
+			'post_password' => 'secret',
+		);
+		self::factory()->post->create( $post );
+		$date   = '{"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}}}';
+		$canvas = $this->get_canvas(
+			'<!-- wp:query {"query":{"perPage":1,"postType":"post","order":"asc","orderBy":"date"}} --><div class="wp-block-query"><!-- wp:post-template -->' .
+			"<!-- wp:post-date $date /-->" .
+			'<!-- /wp:post-template --></div><!-- /wp:query -->' .
+			'<!-- wp:paragraph --><p>On <data class="wp-bit" value="core/post-data" data-field="date">a day</data></p><!-- /wp:paragraph -->',
+			$post
+		);
+
+		$this->assertStringContainsString( '>February 3, 2020</time>', $canvas );
+		$this->assertStringContainsString( '>On <data class="wp-bit" data-rich-text-inner-html="a day">February 3, 2020</data></p>', $canvas );
+		$this->assertTrue( post_password_required( $GLOBALS['post'] ) );
+	}
+
 	public function test_shows_the_message_for_a_query_without_posts() {
 		$canvas = $this->get_canvas( '<!-- wp:query {"query":{"postType":"page"}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->' );
 

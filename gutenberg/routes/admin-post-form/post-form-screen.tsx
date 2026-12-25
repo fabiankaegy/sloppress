@@ -5,12 +5,6 @@ import {
 	replaceAddress,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
-import {
-	// `Breadcrumbs` from `@wordpress/admin-ui` only links to routes of its own page.
-	// eslint-disable-next-line @wordpress/use-recommended-components
-	Breadcrumb,
-	Text,
-} from '@wordpress/ui';
 import type { PostFormScreenData } from './types';
 import { usePostForm } from './use-post-form';
 
@@ -22,7 +16,7 @@ import { usePostForm } from './use-post-form';
  */
 export function PostFormScreen( { screen }: { screen: PostFormScreenData } ) {
 	const admin = useAdminScreen( screen );
-	const { form: data, listUrl } = screen;
+	const { form: data } = screen;
 	// Their markup is in the page already.
 	const boxes = useMemo(
 		() =>
@@ -65,26 +59,8 @@ export function PostFormScreen( { screen }: { screen: PostFormScreenData } ) {
 	return (
 		<AdminScreen
 			admin={ admin }
-			header={ {
-				breadcrumbs: (
-					<Breadcrumb.Root
-						className="admin-post-form__breadcrumbs"
-						aria-label={ __( 'Breadcrumbs' ) }
-					>
-						<Breadcrumb.LinkItem href={ listUrl }>
-							{ data.labels.name }
-						</Breadcrumb.LinkItem>
-						<Breadcrumb.CurrentItem
-							render={
-								<Text variant="heading-lg" render={ <h1 /> } />
-							}
-						>
-							{ heading }
-						</Breadcrumb.CurrentItem>
-					</Breadcrumb.Root>
-				),
-				badges: badge,
-			} }
+			title={ heading }
+			badges={ badge || undefined }
 			footer={ footer }
 			actions={ [
 				...( preview

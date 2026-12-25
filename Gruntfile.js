@@ -614,6 +614,7 @@ module.exports = function(grunt) {
 					[ WORKING_DIR + 'wp-includes/js/heartbeat.js' ]: [ './src/js/_enqueues/wp/heartbeat.js' ],
 					[ WORKING_DIR + 'wp-includes/js/mce-view.js' ]: [ './src/js/_enqueues/wp/mce-view.js' ],
 					[ WORKING_DIR + 'wp-includes/js/media-editor.js' ]: [ './src/js/_enqueues/wp/media/editor.js' ],
+					[ WORKING_DIR + 'wp-includes/js/page-transitions.js' ]: [ './src/js/_enqueues/lib/page-transitions.js' ],
 					[ WORKING_DIR + 'wp-includes/js/quicktags.js' ]: [ './src/js/_enqueues/lib/quicktags.js' ],
 					[ WORKING_DIR + 'wp-includes/js/shortcode.js' ]: [ './src/js/_enqueues/wp/shortcode.js' ],
 					[ WORKING_DIR + 'wp-includes/js/utils.js' ]: [ './src/js/_enqueues/lib/cookies.js' ],
@@ -1405,6 +1406,7 @@ module.exports = function(grunt) {
 					'src/wp-includes/js/heartbeat.js': 'src/js/_enqueues/wp/heartbeat.js',
 					'src/wp-includes/js/mce-view.js': 'src/js/_enqueues/wp/mce-view.js',
 					'src/wp-includes/js/media-editor.js': 'src/js/_enqueues/wp/media/editor.js',
+					'src/wp-includes/js/page-transitions.js': 'src/js/_enqueues/lib/page-transitions.js',
 					'src/wp-includes/js/quicktags.js': 'src/js/_enqueues/lib/quicktags.js',
 					'src/wp-includes/js/shortcode.js': 'src/js/_enqueues/wp/shortcode.js',
 					'src/wp-includes/js/utils.js': 'src/js/_enqueues/lib/cookies.js',
@@ -1629,7 +1631,8 @@ module.exports = function(grunt) {
 				options: {
 					patterns: [
 						{
-							match: new RegExp( '\/\/# sourceMappingURL=.*\\s*', 'g' ),
+							// Only the link. The script of a worker can be a string in another file, which goes on after it.
+							match: /\/\/# sourceMappingURL=[^\s'"`]*\s*/g,
 							replacement: ''
 						}
 					]

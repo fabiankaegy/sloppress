@@ -42,6 +42,14 @@ Please note that when using this setting, `styles.spacing.padding` should always
 
 ---
 
+### pageTransitions
+
+Whether pages of the site fade into each other, and the featured image in a list grows into the one of the post. People who prefer less motion never see this.
+
+**Note:** Top-level only property. Not available in blocks.
+
+---
+
 ### appearanceTools
 
 Setting that enables the following UI tools:
