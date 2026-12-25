@@ -210,8 +210,9 @@ class WP_Ability {
 	 *                                                      gets the input, or null. By default, the annotations decide.
 	 *         @type string|callable       $group           Optional. 'content', 'media', 'design', 'users' or 'settings'. A
 	 *                                                      callback gets the input, or null for the main one.
-	 *         @type callable              $subject         Optional. Gets the input, and returns what a question to a person is
-	 *                                                      about, as `text`, and a `url` where the person can do it.
+	 *         @type callable              $subject         Optional. Gets the input, and returns a `url` where the person can do
+	 *                                                      the same, and a `version`, because an answer only counts for the
+	 *                                                      one that the person saw. The question is `$describe_callback`.
 	 *                                                      An ability that asks by itself returns its `question`, as
 	 *                                                      wp_ask_person() takes it. Then the person only gets that one: the
 	 *                                                      answer counts for both, because it is the same question.
@@ -605,9 +606,23 @@ class WP_Ability {
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input Optional. The input. Default `null`.
-	 * @return list<string> 'read', 'change', 'live' and 'delete'. At least one of them.
+	 * @return list<string> 'read', 'change', 'live' and 'delete', at least one of them, and 'person' when a person has to
+	 *                      decide about it, see needs_person().
 	 */
 	public function get_effects( $input = null ): array {
+		$effects = $this->get_declared_effects( $input );
+		return $this->needs_person( $input ) ? array_merge( $effects, array( 'person' ) ) : $effects;
+	}
+
+	/**
+	 * Retrieves what the ability does, without the question who decides about it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return list<string> See get_effects().
+	 */
+	private function get_declared_effects( $input ): array {
 		$effects = $this->access['effects'] ?? null;
 		if ( is_callable( $effects ) ) {
 			try {
@@ -628,7 +643,18 @@ class WP_Ability {
 	}
 
 	/**
-	 * Says whether the ability tells what it does. Many of plugins do not, because nothing asked for it before.
+	 * Says whether it depends on the input if a person has to agree.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return bool Whether it does.
+	 */
+	public function can_need_person(): bool {
+		return null !== $this->needs_person && ! is_bool( $this->needs_person );
+	}
+
+	/**
+	 * Says whether the ability tells anything about what it does. Many of plugins do not, because nothing asked for it before.
 	 *
 	 * @since 7.3.0
 	 *
@@ -636,29 +662,24 @@ class WP_Ability {
 	 */
 	public function declares_effects(): bool {
 		$annotations = (array) $this->get_meta_item( 'annotations' );
-		return isset( $this->access['effects'] ) || isset( $annotations['readonly'] ) || isset( $annotations['destructive'] );
+		return isset( $this->access['effects'] )
+			|| null !== $this->needs_person
+			|| isset( $annotations['readonly'] )
+			|| isset( $annotations['destructive'] )
+			|| isset( $annotations['open_world'] );
 	}
 
 	/**
-	 * Retrieves what the ability is about, for a question to a person.
+	 * Retrieves what belongs to a question to a person, next to describe().
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input The input.
-	 * @return array{ text: string, url: string, question?: array } The text can be empty.
+	 * @return array{ url: string, version?: mixed, question?: array } The address can be empty.
 	 */
 	public function get_subject( $input ): array {
-		$subject = array();
-		if ( is_callable( $this->access['subject'] ?? null ) ) {
-			$subject = $this->invoke_callback( $this->access['subject'], $input );
-		} elseif ( null !== $input && array() !== $input ) {
-			// Better than a question that leaves out the most important part.
-			$subject = array( 'text' => wp_html_excerpt( (string) wp_json_encode( $input, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ), 200, '…' ) );
-		}
-		return ( is_array( $subject ) ? $subject : array() ) + array(
-			'text' => '',
-			'url'  => '',
-		);
+		$subject = is_callable( $this->access['subject'] ?? null ) ? $this->invoke_callback( $this->access['subject'], $input ) : array();
+		return ( is_array( $subject ) ? $subject : array() ) + array( 'url' => '' );
 	}
 
 	/**

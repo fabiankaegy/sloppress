@@ -1,7 +1,7 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
 
 /** What an ability does. */
-export type Effect = 'read' | 'change' | 'live' | 'delete';
+export type Effect = 'read' | 'change' | 'live' | 'delete' | 'person';
 
 /** What happens when an app wants to use an ability, from open to closed. */
 export const ANSWERS = [ 'allow', 'ask', 'review', 'off' ] as const;
@@ -13,6 +13,8 @@ export interface Choice {
 	label: string;
 	/** For a list. */
 	short: string;
+	/** What is not clear from the label. Can be empty. */
+	hint: string;
 	answers: Record< Effect, Answer >;
 }
 
