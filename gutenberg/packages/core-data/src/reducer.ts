@@ -186,6 +186,7 @@ const withMultiEntityRecordEdits =
 				};
 				const persistedRecord =
 					state?.queriedData?.items?.default?.[ recordId ];
+				const isSaving = state?.saving?.[ recordId ]?.pending;
 				const edits = Object.fromEntries(
 					Object.entries( changes ).map( ( [ key, value ] ) => [
 						key,
@@ -200,7 +201,11 @@ const withMultiEntityRecordEdits =
 					recordId,
 					// Clear edits matching the persisted record so the entity is
 					// no longer dirty after undoing back to its saved state.
-					edits: clearUnchangedEdits( edits, persistedRecord ),
+					// While a save runs, that state is about to change, so
+					// `saveEntityRecord()` clears them after it.
+					edits: isSaving
+						? edits
+						: clearUnchangedEdits( edits, persistedRecord ),
 				} );
 			} );
 			return newState;
