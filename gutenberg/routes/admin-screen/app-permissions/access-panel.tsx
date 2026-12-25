@@ -9,6 +9,7 @@ import {
 	getGroupState,
 	getInheritedText,
 	OTHER_APPS,
+	SITE_AI,
 	type GroupState,
 } from './choices';
 import { Question } from './question';
@@ -68,7 +69,7 @@ function ChoiceControl( {
 			onValueChange={ ( item ) => onChange( item?.value ?? null ) }
 			trigger={
 				<SelectControl.Trigger>
-					<span className="admin-app__agents-value">
+					<span className="admin-app__permissions-value">
 						<span title={ current.label }>{ current.label }</span>
 						{ current.value === null && <small>{ hint }</small> }
 					</span>
@@ -83,7 +84,7 @@ function ChoiceControl( {
  *
  * @param props
  * @param props.state    The group, with what the person has in it.
- * @param props.person   Whose agents it is about.
+ * @param props.person   Whose apps it is about.
  * @param props.settings The settings, with changes.
  * @param props.everyone The settings for everyone.
  * @param props.onChange Changes a choice.
@@ -122,7 +123,7 @@ function GroupRow( {
 
 	if ( ! isUsable ) {
 		return (
-			<div className="admin-app__agents-group">
+			<div className="admin-app__permissions-group">
 				<h3>{ group.label }</h3>
 				<p>{ __( 'This role has no rights for it in WordPress.' ) }</p>
 			</div>
@@ -131,7 +132,7 @@ function GroupRow( {
 
 	if ( isReadOnly ) {
 		return (
-			<div className="admin-app__agents-group">
+			<div className="admin-app__permissions-group">
 				<h3>{ group.label }</h3>
 				<p>
 					{ __(
@@ -155,7 +156,7 @@ function GroupRow( {
 		.map( ( value ) => ( { value, label: answers[ value ] } ) );
 
 	return (
-		<div className="admin-app__agents-group">
+		<div className="admin-app__permissions-group">
 			<ChoiceControl
 				label={ group.label }
 				description={
@@ -187,7 +188,7 @@ function GroupRow( {
 						render={
 							<WCButton
 								variant="link"
-								className="admin-app__agents-toggle"
+								className="admin-app__permissions-toggle"
 							/>
 						}
 					>
@@ -204,7 +205,7 @@ function GroupRow( {
 							: __( 'Set exceptions' ) }
 					</Collapsible.Trigger>
 					<Collapsible.Panel>
-						<ul className="admin-app__agents-abilities">
+						<ul className="admin-app__permissions-abilities">
 							{ abilities.map( ( ability ) => {
 								const { name, label, isDeclared } = ability;
 								return (
@@ -257,10 +258,10 @@ function GroupRow( {
 }
 
 /**
- * The limits of the agents of a role, of an app, or of everyone.
+ * The limits for the apps of a role, for one app, or for everyone.
  *
  * @param props
- * @param props.person     Whose agents it is about.
+ * @param props.person     Whose apps it is about.
  * @param props.settings   Their settings, with changes.
  * @param props.everyone   The settings for everyone.
  * @param props.otherApps  The settings for all other apps.
@@ -268,6 +269,8 @@ function GroupRow( {
  * @param props.groups     The groups.
  * @param props.abilities  All abilities.
  * @param props.appsUrl    The screen that ends the connections of apps.
+ * @param props.switchUrl  Where apps are turned on or off.
+ * @param props.areAppsOff Whether they are off.
  * @param props.hasChanges Whether something is not saved.
  * @param props.hasSaved   Whether something was saved.
  * @param props.isBusy     Whether the server saves.
@@ -283,6 +286,8 @@ export function AccessPanel( {
 	groups,
 	abilities,
 	appsUrl,
+	switchUrl,
+	areAppsOff,
 	hasChanges,
 	hasSaved,
 	isBusy,
@@ -298,6 +303,8 @@ export function AccessPanel( {
 	groups: Group[];
 	abilities: Ability[];
 	appsUrl: string;
+	switchUrl: string;
+	areAppsOff: boolean;
 	hasChanges: boolean;
 	hasSaved: boolean;
 	isBusy: boolean;
@@ -311,19 +318,26 @@ export function AccessPanel( {
 	const states = groups.map( ( group ) =>
 		getGroupState( person, settings, fallback, group, choices, abilities )
 	);
-	const isOtherApps = person.scope === 'apps' && person.id === OTHER_APPS;
+	const isOtherApps = person.id === OTHER_APPS;
+	const isSiteAi = person.id === SITE_AI;
+	let appsIntro = __(
+		'An app can connect again as a new one. So limit all other apps, and allow more to the ones that you know.'
+	);
+	if ( isOtherApps ) {
+		appsIntro = __(
+			'These are all apps that have no choice of their own, also those that connect later.'
+		);
+	} else if ( isSiteAi ) {
+		appsIntro = __(
+			'These are the features of WordPress and of plugins that let a model decide what to do.'
+		);
+	}
 	const intro = {
 		everyone: __(
-			'This is for all roles that have no choice of their own. An exception for a single ability is a limit for all roles.'
+			'These limits are for all roles that have no choice of their own. An exception for a single ability is a limit for all roles.'
 		),
 		roles: '',
-		apps: isOtherApps
-			? __(
-					'This is for all apps that have no choice of their own, also those that connect later.'
-				)
-			: __(
-					'An app can connect again as a new one. So limit all other apps, and allow more to the ones that you know.'
-				),
+		apps: appsIntro,
 	}[ person.scope ];
 
 	return (
@@ -343,28 +357,48 @@ export function AccessPanel( {
 				</WCButton>
 			}
 		>
-			<Stack direction="column" gap="2xl" className="admin-app__agents">
-				<div className="admin-app__agents-intro">
+			<Stack
+				direction="column"
+				gap="2xl"
+				className="admin-app__permissions"
+			>
+				<div className="admin-app__permissions-intro">
 					<p>
 						{ __(
-							'Agents never get more rights than the person they work for.'
+							'This is for connected apps and for the AI features of this site. They never get more rights than the person they work for.'
 						) }{ ' ' }
 						{ intro }
 					</p>
-					{ person.scope === 'apps' && (
+					{ person.scope === 'apps' && ! isSiteAi && (
 						<p>
 							{ __(
 								'An app with an application password can also use the rest of the REST API, where these limits do not count.'
-							) }{ ' ' }
-							{ ! isOtherApps && appsUrl && (
+							) }
+						</p>
+					) }
+					{ areAppsOff && (
+						<p>
+							{ __(
+								'Connected apps are off. These limits still count for the AI features of this site and for application passwords.'
+							) }
+						</p>
+					) }
+					{ ( appsUrl || switchUrl ) && (
+						<p className="admin-app__permissions-links">
+							{ appsUrl && (
 								<Link href={ appsUrl }>
-									{ __( 'See and end its connections' ) }
+									{ __( 'See connected apps' ) }
+								</Link>
+							) }
+							{ switchUrl && (
+								<Link href={ switchUrl }>
+									{ __( 'Turn on or off' ) }
 								</Link>
 							) }
 						</p>
 					) }
 				</div>
-				<div className="admin-app__agents-groups">
+				<div className="admin-app__permissions-groups">
 					{ states.map( ( state ) => (
 						<GroupRow
 							key={ state.group.id }

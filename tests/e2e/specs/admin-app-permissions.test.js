@@ -1,5 +1,5 @@
 /**
- * The screen Settings → Agents: what apps and AIs may do for the people of the site.
+ * The screen Settings → App permissions: what apps and AIs may do for the people of the site.
  *
  * The rules are tested in `tests/phpunit/tests/abilities-api/wpAbilityAccess.php`. This is about the screen, and that a
  * choice there counts for an app.
@@ -11,9 +11,9 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 
 const URL = 'options-general.php';
-const APP = 'Agent of a test';
+const APP = 'App of a test';
 
-test.describe( 'Admin app: Agents', () => {
+test.describe( 'Admin app: App permissions', () => {
 	let password;
 
 	test.beforeAll( async ( { requestUtils } ) => {
@@ -56,7 +56,7 @@ test.describe( 'Admin app: Agents', () => {
 			200
 		);
 
-		await admin.visitAdminPage( URL, 'page=agents' );
+		await admin.visitAdminPage( URL, 'page=app-permissions' );
 		await page
 			.locator( '.admin-app__list' )
 			.getByRole( 'button', { name: APP } )
@@ -85,7 +85,7 @@ test.describe( 'Admin app: Agents', () => {
 			requests += request.method() === 'POST' ? 1 : 0;
 		} );
 		await panel
-			.getByRole( 'combobox', { name: 'Why can an agent do this, or not?' } )
+			.getByRole( 'combobox', { name: 'Why can an app do this, or not?' } )
 			.fill( 'Create Term' );
 		await page.getByRole( 'option', { name: 'Create Term' } ).click();
 		await expect(
@@ -112,7 +112,7 @@ test.describe( 'Admin app: Agents', () => {
 		admin,
 		page,
 	} ) => {
-		await admin.visitAdminPage( URL, 'page=agents&who=roles:subscriber' );
+		await admin.visitAdminPage( URL, 'page=app-permissions&who=roles:subscriber' );
 		await expect(
 			page.getByText( 'This role has no rights for it in WordPress.' )
 		).not.toHaveCount( 0 );

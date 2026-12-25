@@ -90,7 +90,7 @@ require_once ABSPATH . 'wp-admin/includes/admin-app-pages.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-templates.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-patterns.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-fonts.php';
-require_once ABSPATH . 'wp-admin/includes/admin-app-agents.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-permissions.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-connectors.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-site-facts.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-uses.php';

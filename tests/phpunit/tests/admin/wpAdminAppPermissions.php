@@ -3,16 +3,16 @@
 require_once ABSPATH . 'wp-admin/includes/admin.php';
 
 /**
- * Tests for the data and the changes of the screen Settings → Agents.
+ * Tests for the data and the changes of the screen Settings → App permissions.
  *
  * @group admin
  * @group abilities-api
  *
- * @covers ::wp_admin_app_get_agents_screen
- * @covers ::wp_admin_app_save_agent_access
- * @covers ::wp_admin_app_explain_agent_access
+ * @covers ::wp_admin_app_get_app_permissions_screen
+ * @covers ::wp_admin_app_save_app_permissions
+ * @covers ::wp_admin_app_explain_app_permissions
  */
-class Tests_Admin_WpAdminAppAgents extends WP_UnitTestCase {
+class Tests_Admin_WpAdminAppPermissions extends WP_UnitTestCase {
 
 	public function set_up() {
 		global $wp_current_filter;
@@ -25,7 +25,7 @@ class Tests_Admin_WpAdminAppAgents extends WP_UnitTestCase {
 			$register();
 			array_pop( $wp_current_filter );
 		}
-		wp_admin_app_register_agents_functions();
+		wp_admin_app_register_app_permissions_functions();
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 	}
 
@@ -40,13 +40,13 @@ class Tests_Admin_WpAdminAppAgents extends WP_UnitTestCase {
 	}
 
 	private function get_person( $name ) {
-		return array_column( wp_admin_app_get_agents_screen()['people'], null, 'name' )[ $name ] ?? null;
+		return array_column( wp_admin_app_get_app_permissions_screen()['people'], null, 'name' )[ $name ] ?? null;
 	}
 
 	public function test_only_people_who_can_manage_the_site() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-		$this->assertSame( 'not_allowed', wp_admin_app_call_function( 'agents/save', array( 'everyone', '', array() ) )->get_error_code() );
-		$this->assertSame( 'not_allowed', wp_admin_app_call_function( 'agents/explain', array( 'everyone', '', 'core/content-update' ) )->get_error_code() );
+		$this->assertSame( 'not_allowed', wp_admin_app_call_function( 'app-permissions/save', array( 'everyone', '', array() ) )->get_error_code() );
+		$this->assertSame( 'not_allowed', wp_admin_app_call_function( 'app-permissions/explain', array( 'everyone', '', 'core/content-update' ) )->get_error_code() );
 	}
 
 	public function test_what_a_role_can_not_do_in_wordpress() {
@@ -70,8 +70,8 @@ class Tests_Admin_WpAdminAppAgents extends WP_UnitTestCase {
 		list( , $item ) = WP_Application_Passwords::create_new_application_password( $user, array( 'name' => 'Bot' ) );
 		$this->assertSame( $item['uuid'], $this->get_person( 'Bot' )['id'] );
 
-		wp_admin_app_save_agent_access( 'apps', $item['uuid'], (object) array( 'groups' => (object) array( 'content' => 'read' ) ) );
-		wp_admin_app_save_agent_access( 'roles', 'editor', array( 'abilities' => array( 'core/content-delete' => 'off' ) ) );
+		wp_admin_app_save_app_permissions( 'apps', $item['uuid'], (object) array( 'groups' => (object) array( 'content' => 'read' ) ) );
+		wp_admin_app_save_app_permissions( 'roles', 'editor', array( 'abilities' => array( 'core/content-delete' => 'off' ) ) );
 		$this->assertSame( 'read', $this->get_person( 'Bot' )['settings']['groups']->content );
 		$this->assertSame( 'off', ( (array) $this->get_person( 'Editor' )['settings']['abilities'] )['core/content-delete'] );
 	}
@@ -81,7 +81,7 @@ class Tests_Admin_WpAdminAppAgents extends WP_UnitTestCase {
 	 */
 	public function test_saving_for_nobody( $scope, $id ) {
 		$this->expectException( RuntimeException::class );
-		wp_admin_app_save_agent_access( $scope, $id, array( 'groups' => array( 'content' => 'all' ) ) );
+		wp_admin_app_save_app_permissions( $scope, $id, array( 'groups' => array( 'content' => 'all' ) ) );
 	}
 
 	public static function data_unknown() {
@@ -92,6 +92,13 @@ class Tests_Admin_WpAdminAppAgents extends WP_UnitTestCase {
 			array( 'off', '' ),
 			array( null, null ),
 		);
+	}
+
+	public function test_the_switch_only_shows_when_there_is_one() {
+		$screen = wp_admin_app_get_app_permissions_screen();
+		$exists = function_exists( 'wp_get_mcp_url' ) || function_exists( 'wp_is_oauth_server_enabled' );
+		$this->assertSame( $exists, '' !== $screen['switchUrl'] );
+		$this->assertSame( $exists && ! get_option( 'connected_apps_enabled' ), $screen['areAppsOff'] );
 	}
 
 	public function test_an_ability_in_two_groups() {
@@ -120,13 +127,13 @@ class Tests_Admin_WpAdminAppAgents extends WP_UnitTestCase {
 		$cannot = $this->get_person( 'Editor' )['cannot'];
 		$this->assertContains( 'test/blocks:design', $cannot );
 		$this->assertNotContains( 'test/blocks:content', $cannot );
-		$answers = wp_admin_app_explain_agent_access( 'roles', 'editor', 'test/blocks' );
+		$answers = wp_admin_app_explain_app_permissions( 'roles', 'editor', 'test/blocks' );
 		$this->assertSame( array( 'allow', 'ask', 'off' ), array_column( $answers, 'access' ) );
 		$this->assertStringContainsString( 'edit_theme_options', $answers[2]['reason'] );
 	}
 
 	public function test_the_explanation_names_the_level() {
-		$explain = static fn( ...$args ) => wp_admin_app_explain_agent_access( ...$args );
+		$explain = static fn( ...$args ) => wp_admin_app_explain_app_permissions( ...$args );
 
 		$this->assertStringContainsString( 'edit_posts', $explain( 'roles', 'subscriber', 'core/content-update' )[0]['reason'] );
 
@@ -134,7 +141,7 @@ class Tests_Admin_WpAdminAppAgents extends WP_UnitTestCase {
 		$this->assertSame( array( 'allow', 'ask' ), array_column( $answers, 'access' ) );
 		$this->assertStringContainsString( 'default', $answers[1]['reason'] );
 
-		wp_admin_app_save_agent_access( 'roles', 'editor', array( 'groups' => array( 'content' => 'read' ) ) );
+		wp_admin_app_save_app_permissions( 'roles', 'editor', array( 'groups' => array( 'content' => 'read' ) ) );
 		$answers = $explain( 'roles', 'editor', 'core/content-update' );
 		$this->assertSame( array( 'off', 'off' ), array_column( $answers, 'access' ) );
 		$this->assertStringContainsString( 'Editor', $answers[0]['reason'] );

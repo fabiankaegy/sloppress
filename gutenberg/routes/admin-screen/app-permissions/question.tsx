@@ -6,10 +6,10 @@ import { getAnswerLabels } from './access-panel';
 import type { Ability, Explanation, Person } from './types';
 
 /**
- * Answers why agents of somebody can or can not do something, and who decided it.
+ * Answers why apps of somebody can or can not do something, and who decided it.
  *
  * @param props
- * @param props.person     Whose agents it is about.
+ * @param props.person     Whose apps it is about.
  * @param props.abilities  All abilities.
  * @param props.hasChanges Whether there are changes, which the answer does not know.
  */
@@ -44,7 +44,12 @@ export function Question( {
 		}
 		let isCurrent = true;
 		setHasFailed( false );
-		callFunction< Explanation[] >( 'agents/explain', scope, id, name ).then(
+		callFunction< Explanation[] >(
+			'app-permissions/explain',
+			scope,
+			id,
+			name
+		).then(
 			( result ) => isCurrent && setExplanations( result ),
 			() => isCurrent && setHasFailed( true )
 		);
@@ -61,9 +66,9 @@ export function Question( {
 	}, [ explanations ] );
 
 	return (
-		<section className="admin-app__agents-question">
+		<section className="admin-app__permissions-question">
 			<ComboboxControl
-				label={ __( 'Why can an agent do this, or not?' ) }
+				label={ __( 'Why can an app do this, or not?' ) }
 				help={
 					hasChanges
 						? __( 'The answer does not have your changes yet.' )
@@ -77,7 +82,7 @@ export function Question( {
 			<div
 				ref={ answer }
 				aria-live="polite"
-				className="admin-app__agents-answer"
+				className="admin-app__permissions-answer"
 			>
 				{ hasFailed && (
 					<p>{ __( 'The answer did not load. Choose it again.' ) }</p>

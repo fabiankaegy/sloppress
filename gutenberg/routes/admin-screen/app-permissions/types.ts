@@ -3,7 +3,7 @@ import type { ScreenData } from '@wordpress/routes-admin-app';
 /** What an ability does. */
 export type Effect = 'read' | 'change' | 'live' | 'delete';
 
-/** What happens when an agent wants to use an ability, from open to closed. */
+/** What happens when an app wants to use an ability, from open to closed. */
 export const ANSWERS = [ 'allow', 'ask', 'review', 'off' ] as const;
 export type Answer = ( typeof ANSWERS )[ number ];
 
@@ -45,7 +45,7 @@ export interface Edits {
 	abilities: Record< string, Answer | null >;
 }
 
-/** Whose agents it is about. */
+/** Whose apps it is about. */
 export interface Person {
 	scope: 'everyone' | 'roles' | 'apps';
 	id: string;
@@ -62,21 +62,25 @@ export interface Person {
 	cannot: string[];
 }
 
-/** Why an agent can use an ability or not. */
+/** Why an app can use an ability or not. */
 export interface Explanation {
 	label: string;
 	access: Answer;
 	reason: string;
 }
 
-/** What `wp_admin_app_get_agents_screen()` returns. */
-export interface AgentsData extends ScreenData {
+/** What `wp_admin_app_get_app_permissions_screen()` returns. */
+export interface AppPermissionsData extends ScreenData {
 	people: Person[];
 	choices: Choice[];
 	groups: Group[];
 	abilities: Ability[];
 	/** The screen that lists the connected apps and ends their connections, when there is one. */
 	appsUrl: string;
+	/** Where apps are turned on or off, when that is possible. */
+	switchUrl: string;
+	/** Whether they are off. */
+	areAppsOff: boolean;
 	/** Who is open, as `getKey()` returns it. */
 	open: string | null;
 }

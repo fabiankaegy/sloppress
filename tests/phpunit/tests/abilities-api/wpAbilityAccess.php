@@ -287,6 +287,10 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/act', null, $new ) );
 		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/act' ), 'Without an ID.' );
 		$this->assertSame( 'done', $this->run_for_app( 'test/act', null, array( 'type' => 'ai' ) ), 'The AI of the site is no app.' );
+
+		$this->choose( 'apps', 'site-ai', 'plugins', 'read' );
+		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/act', null, array( 'type' => 'ai' ) ) );
+		$this->assertSame( 'done', $this->run_for_app( 'test/act', null, $known ) );
 	}
 
 	public function test_a_second_role_does_not_open_or_close_anything_by_itself(): void {

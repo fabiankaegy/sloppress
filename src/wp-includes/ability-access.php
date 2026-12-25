@@ -34,6 +34,14 @@ const WP_ABILITY_ACCESS_ANSWERS = array( 'allow', 'ask', 'review', 'off' );
 const WP_ABILITY_OTHER_APPS = '*';
 
 /**
+ * The ID in the settings for the AI features of the site, which are no connected app.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+const WP_ABILITY_SITE_AI = 'site-ai';
+
+/**
  * Runs something for an app or an AI, so that the limits for these count for every ability that it uses.
  *
  * Whoever lets a model decide what to do has to use this:
@@ -215,7 +223,7 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 
 	$exception = $settings['everyone']['abilities'][ $name ] ?? 'allow';
 	/* translators: %s: Name of an ability, such as "Delete Content". */
-	$add( $exception, 'site', sprintf( 'off' === $exception ? __( '“%s” is off for agents on this site.' ) : __( '“%s” has a limit for agents on this site.' ), $ability->get_label() ) );
+	$add( $exception, 'site', sprintf( 'off' === $exception ? __( '“%s” is off for apps and AI on this site.' ) : __( '“%s” has a limit for apps and AI on this site.' ), $ability->get_label() ) );
 
 	$is_app = 'app' === ( $args['level'] ?? '' );
 	$roles  = $args['roles'] ?? array_values( wp_get_current_user()->roles );
@@ -227,7 +235,7 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 		foreach ( $scopes as $role => $scope ) {
 			$role_name = wp_roles()->role_names[ $role ] ?? $role;
 			/* translators: %s: Name of a role, such as "Editor". */
-			$add( _wp_get_ability_answer( $scope, $name, $group, $effects ), 'role', sprintf( __( 'This is the limit for agents of the role “%s”.' ), translate_user_role( $role_name ) ) );
+			$add( _wp_get_ability_answer( $scope, $name, $group, $effects ), 'role', sprintf( __( 'This is the limit for apps and AI of the role “%s”.' ), translate_user_role( $role_name ) ) );
 		}
 	} else {
 		$answer    = _wp_get_ability_answer( $settings['everyone'], $name, $group, $effects );
@@ -240,22 +248,23 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 			$is_current = ! isset( $args['roles'] );
 			$answer     = _wp_get_ability_answer( array( 'groups' => array( $group => _wp_get_default_ability_choice( $roles, $is_current ) ) ), $name, $group, $effects );
 		}
-		$add( $answer, 'role', $is_chosen ? __( 'This is the limit for agents of everyone on this site.' ) : __( 'This is the default for agents on this site.' ) );
+		$add( $answer, 'role', $is_chosen ? __( 'This is the limit for apps and AI of everyone on this site.' ) : __( 'This is the default for apps and AI on this site.' ) );
 	}
 
 	foreach ( $callers as $caller ) {
 		if ( ! _wp_is_ability_caller_connected( $caller ) ) {
 			$add( 'off', 'app', __( 'The connection of this app has ended.' ) );
 		}
-		$answer = null;
-		if ( 'app' === $caller['type'] ) {
+		if ( 'ai' === $caller['type'] ) {
+			$answer = _wp_get_ability_answer( $settings['apps'][ WP_ABILITY_SITE_AI ] ?? array(), $name, $group, $effects );
+		} else {
 			// An app can come back with a new ID, so a limit for one app alone is easy to get around.
 			$answer = _wp_get_ability_answer( $settings['apps'][ $caller['id'] ?? '' ] ?? array(), $name, $group, $effects )
 				?? _wp_get_ability_answer( $settings['apps'][ WP_ABILITY_OTHER_APPS ] ?? array(), $name, $group, $effects );
 		}
 		if ( null !== $answer ) {
 			/* translators: %s: Name of an app. */
-			$add( $answer, 'app', sprintf( __( 'This is the limit for the app “%s”.' ), _wp_get_ability_caller_name( $caller ) ) );
+			$add( $answer, 'app', 'ai' === $caller['type'] ? __( 'This is the limit for the AI features of this site.' ) : sprintf( __( 'This is the limit for the app “%s”.' ), _wp_get_ability_caller_name( $caller ) ) );
 		}
 	}
 
@@ -303,7 +312,7 @@ function _wp_get_ability_answer( array $scope, string $name, string $group, arra
 }
 
 /**
- * Returns the choice for agents of people with these roles, when nobody has made one.
+ * Returns the choice for apps of people with these roles, when nobody has made one.
  *
  * An owner wants an agent that works on its own. For all others, a person agrees before visitors see something.
  *
@@ -469,7 +478,7 @@ function _wp_get_possible_ability_groups( WP_Ability $ability, $input = null ): 
  *
  *     @type array   $everyone For everyone. An exception for an ability here is a limit for all roles.
  *     @type array[] $roles    By role.
- *     @type array[] $apps     By the ID of the app, and '*' for all others. The ID is not a proof: an app can come back with
+ *     @type array[] $apps     By the ID of the app, 'site-ai' for the AI features of the site, and '*' for all other apps. The ID is not a proof: an app can come back with
  *                             a new one. So allow more to a known app, and do not only close single ones.
  * }
  */
@@ -543,14 +552,14 @@ function _wp_sanitize_ability_access_settings( $settings ): array {
  */
 function _wp_get_ability_not_allowed_error( WP_Ability $ability, array $limit ): WP_Error {
 	/* translators: %s: Name of an ability, such as "Delete Content". */
-	$message = 'review' === $limit['access'] ? __( 'Only a person can do this, because visitors would see it right away: “%s”.' ) : __( 'Agents may not do this here: “%s”.' );
+	$message = 'review' === $limit['access'] ? __( 'Only a person can do this, because visitors would see it right away: “%s”.' ) : __( 'Apps and AI may not do this here: “%s”.' );
 	$parts   = array(
 		sprintf( $message, $ability->get_label() ),
 		$limit['reason'],
 		__( 'Nothing changed. Do not try again.' ),
 		current_user_can( 'manage_options' )
 			/* translators: %s: URL. */
-			? sprintf( __( 'You can change the limit at %s.' ), admin_url( 'options-general.php?page=agents' ) )
+			? sprintf( __( 'You can change the limit at %s.' ), admin_url( 'options-general.php?page=app-permissions' ) )
 			: __( 'An administrator of the site can change the limit.' ),
 	);
 	return new WP_Error(

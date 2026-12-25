@@ -1,6 +1,6 @@
-/* What agents may do: a list of roles and apps, and next to it the limits of one. */
+/* What apps may do: a list of roles and apps, and next to it the limits of one. */
 
-.admin-app__agents {
+.admin-app__permissions {
 	max-width: 560px;
 	overflow-wrap: anywhere;
 
@@ -9,19 +9,19 @@
 	}
 }
 
-.admin-app__agents-intro {
+.admin-app__permissions-intro {
 	display: grid;
 	gap: var(--wpds-dimension-gap-md);
 	color: var(--wpds-color-foreground-content-neutral-weak);
 }
 
-.admin-app__agents-groups {
+.admin-app__permissions-groups {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--wpds-dimension-gap-xl);
 }
 
-.admin-app__agents-group {
+.admin-app__permissions-group {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--wpds-dimension-gap-sm);
@@ -35,12 +35,12 @@
 	}
 }
 
-.admin-app .admin-app__agents-toggle {
+.admin-app .admin-app__permissions-toggle {
 	justify-self: start;
 	font: var(--wp-admin-text-small);
 }
 
-.admin-app__agents-abilities {
+.admin-app__permissions-abilities {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--wpds-dimension-gap-md);
@@ -54,11 +54,11 @@
 	}
 }
 
-.admin-app__agents-answer {
+.admin-app__permissions-answer {
 	scroll-margin-block-end: var(--wpds-dimension-padding-2xl);
 }
 
-.admin-app__agents-question {
+.admin-app__permissions-question {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--wpds-dimension-gap-md);
@@ -76,7 +76,7 @@
 }
 
 /* What counts, and quietly where it comes from. */
-.admin-app__agents-value {
+.admin-app__permissions-value {
 	display: flex;
 	gap: var(--wpds-dimension-gap-md);
 	align-items: baseline;
@@ -98,7 +98,13 @@
 
 /* The rule needs all of the room. The list of choices still says what the default is. */
 @media (width < 480px) {
-	.admin-app__agents-value small {
+	.admin-app__permissions-value small {
 		display: none;
 	}
+}
+
+.admin-app__permissions-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-lg);
 }
