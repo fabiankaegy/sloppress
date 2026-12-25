@@ -33,7 +33,7 @@ import {
 	applyAttributeChanges,
 } from '../../utils/multi-selection-attributes';
 import { isBlockHidden } from '../block-visibility/use-block-visibility';
-import { CurrentViewport } from './';
+import { CurrentViewport, KeepHiddenBlocks } from './';
 import { unlock } from '../../lock-unlock';
 import type { InitialPosition, TreeBlock } from '../../store/types';
 import type {
@@ -904,6 +904,7 @@ function BlockListBlockProvider( props: BlockListBlockProviderProps ) {
 	);
 
 	const currentViewport = useContext( CurrentViewport );
+	const keepsHiddenBlocks = useContext( KeepHiddenBlocks );
 
 	// Users of the editor.BlockListBlock filter used to be able to
 	// access the block prop.
@@ -1016,6 +1017,7 @@ function BlockListBlockProvider( props: BlockListBlockProviderProps ) {
 
 	if (
 		isBlockCurrentlyHidden &&
+		! keepsHiddenBlocks &&
 		! isSelected &&
 		! isMultiSelected &&
 		! hasChildSelected

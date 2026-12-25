@@ -65,6 +65,7 @@
 		{ "path": "packages/keycodes/tsconfig.build.json" },
 		{ "path": "packages/keyboard-shortcuts/tsconfig.build.json" },
 		{ "path": "packages/latex-to-mathml/tsconfig.build.json" },
+		{ "path": "packages/layout-checks/tsconfig.build.json" },
 		{ "path": "packages/lazy-editor/tsconfig.build.json" },
 		{ "path": "packages/list-reusable-blocks/tsconfig.build.json" },
 		{ "path": "packages/media-editor/tsconfig.build.json" },

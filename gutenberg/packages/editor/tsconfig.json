@@ -39,6 +39,7 @@
 		{ "path": "../kebab-case/tsconfig.build.json" },
 		{ "path": "../keycodes/tsconfig.build.json" },
 		{ "path": "../keyboard-shortcuts/tsconfig.build.json" },
+		{ "path": "../layout-checks/tsconfig.build.json" },
 		{ "path": "../media-editor/tsconfig.build.json" },
 		{ "path": "../media-utils/tsconfig.build.json" },
 		{ "path": "../notices/tsconfig.build.json" },

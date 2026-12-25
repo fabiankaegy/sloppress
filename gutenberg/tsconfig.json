@@ -62,6 +62,7 @@
 		{ "path": "packages/keyboard-shortcuts" },
 		{ "path": "packages/keycodes" },
 		{ "path": "packages/latex-to-mathml" },
+		{ "path": "packages/layout-checks" },
 		{ "path": "packages/lazy-editor" },
 		{ "path": "packages/list-reusable-blocks" },
 		{ "path": "packages/media-editor" },

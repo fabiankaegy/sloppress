@@ -72,7 +72,7 @@ export function registerContentCheck(
 
 /**
  * Removes a check, also one of WordPress: `core/image-file`, `core/image-alt`,
- * `core/button-link` or `core/unpublished-link`.
+ * `core/button-link`, `core/unpublished-link` or `core/layout`.
  *
  * @param name Name of the check.
  *

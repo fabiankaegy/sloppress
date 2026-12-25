@@ -13,6 +13,8 @@ export const mediaEditKey = Symbol( 'mediaEditKey' );
 export const getMediaSelectKey = Symbol( 'getMediaSelect' );
 export const isIsolatedEditorKey = Symbol( 'isIsolatedEditor' );
 export const deviceTypeKey = Symbol( 'deviceTypeKey' );
+/** Whether blocks that do not show at the current screen size stay in the canvas. */
+export const keepHiddenBlocksKey = Symbol( 'keepHiddenBlocks' );
 export const isNavigationOverlayContextKey = Symbol(
 	'isNavigationOverlayContext'
 );

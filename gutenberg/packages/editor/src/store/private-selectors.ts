@@ -18,6 +18,7 @@ import {
 	getCurrentPost,
 	getCurrentPostType,
 	getCurrentPostId,
+	getEditorMode,
 	getEditorSettings,
 	getCurrentPostRevisionsCount,
 	getCurrentRevisionId,
@@ -28,7 +29,12 @@ import {
 } from '../dataviews/store/private-selectors';
 import { unlock } from '../lock-unlock';
 import { STORE_NAME } from './constants';
-import type { EditingMode, EditingView, EditorState } from './types';
+import type {
+	BlockLayoutProblem,
+	EditingMode,
+	EditingView,
+	EditorState,
+} from './types';
 import { getFieldsViewSetting } from './utils/fields-view';
 
 const EMPTY_INSERTION_POINT = {
@@ -778,6 +784,26 @@ export const getEditingMode = createRegistrySelector(
  */
 export function getEditingViews( state: EditorState ): EditingView[] {
 	return state.editingViews;
+}
+
+/**
+ * Returns the view that is open around the canvas, see `registerEditingView()`.
+ *
+ * @param state Global application state.
+ * @return The name of the view, or nothing.
+ */
+export function getCanvasView( state: EditorState ): string | undefined {
+	return getEditorMode( state ) === 'visual' ? state.canvasView : undefined;
+}
+
+/**
+ * Returns what is broken in how the blocks look. It is only known while all versions show.
+ *
+ * @param state Global application state.
+ * @return The problems.
+ */
+export function getLayoutProblems( state: EditorState ): BlockLayoutProblem[] {
+	return state.layoutProblems;
 }
 
 /**

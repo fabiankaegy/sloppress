@@ -5,6 +5,7 @@ import type {
 	BlockInserterPanelState,
 	BrowserBackup,
 	DeletingState,
+	BlockLayoutProblem,
 	EditingView,
 	EditorAction,
 	EditorSettings,
@@ -709,6 +710,42 @@ export function editingViews(
 	return state;
 }
 
+/**
+ * Reducer returning the view that is open around the canvas, if there is one.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ * @return Updated state.
+ */
+export function canvasView(
+	state: string | undefined,
+	action: EditorAction
+): string | undefined {
+	switch ( action.type ) {
+		case 'SET_CANVAS_VIEW':
+			return action.name as string | undefined;
+		case 'UNREGISTER_EDITING_VIEW':
+			return state === action.name ? undefined : state;
+	}
+	return state;
+}
+
+/**
+ * Reducer returning what is broken in how the blocks look, while all versions show.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ * @return Updated state.
+ */
+export function layoutProblems(
+	state: BlockLayoutProblem[] = [],
+	action: EditorAction
+): BlockLayoutProblem[] {
+	return action.type === 'SET_LAYOUT_PROBLEMS'
+		? ( action.problems as BlockLayoutProblem[] )
+		: state;
+}
+
 export default combineReducers( {
 	postId,
 	postType,
@@ -740,5 +777,7 @@ export default combineReducers( {
 	selectedNote,
 	openWelcomeGuides,
 	editingViews,
+	canvasView,
+	layoutProblems,
 	dataviews: dataviewsReducer,
 } );

@@ -145,6 +145,7 @@ const {
 	getMediaSelectKey,
 	isIsolatedEditorKey,
 	deviceTypeKey,
+	keepHiddenBlocksKey,
 	isNavigationOverlayContextKey,
 	isNavigationPostEditorKey,
 	mediaUploadOnSuccessKey,
@@ -191,6 +192,7 @@ function useBlockEditorSettings(
 		restBlockPatternCategories,
 		sectionRootClientId,
 		deviceType,
+		canvasView,
 		isNavigationOverlayContext,
 		isReadOnly,
 		editingMode,
@@ -214,6 +216,7 @@ function useBlockEditorSettings(
 				isPostContentLocked,
 			} = select( editorStore );
 			const {
+				getCanvasView,
 				getDeviceType,
 				isRevisionsMode,
 				getEditingMode,
@@ -309,6 +312,7 @@ function useBlockEditorSettings(
 				restBlockPatternCategories: getBlockPatternCategories(),
 				sectionRootClientId: getSectionRootBlock(),
 				deviceType: getDeviceType(),
+				canvasView: getCanvasView(),
 				isNavigationOverlayContext:
 					postType === 'wp_template_part' && postId
 						? getEntityRecord< WpTemplatePart >(
@@ -539,6 +543,10 @@ function useBlockEditorSettings(
 			canEditContentOnlySections:
 				editingMode === 'design' || canSwitchEditingMode,
 			...( deviceType ? { [ deviceTypeKey ]: deviceType } : {} ),
+			// The copies of the canvas show other sizes.
+			...( canvasView === 'versions'
+				? { [ keepHiddenBlocksKey ]: true }
+				: {} ),
 			[ isNavigationOverlayContextKey ]: isNavigationOverlayContext,
 		};
 
@@ -577,6 +585,7 @@ function useBlockEditorSettings(
 		editMediaEntity,
 		openMediaEditorModal,
 		deviceType,
+		canvasView,
 		allImageSizes,
 		bigImageSizeThreshold,
 		imageStripMeta,

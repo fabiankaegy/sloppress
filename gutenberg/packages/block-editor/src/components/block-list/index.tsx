@@ -31,7 +31,7 @@ import {
 import { InsertionPreview } from './insertion-preview';
 import { ZoomOutSeparator } from './zoom-out-separator';
 import { unlock } from '../../lock-unlock';
-import { deviceTypeKey } from '../../store/private-keys';
+import { deviceTypeKey, keepHiddenBlocksKey } from '../../store/private-keys';
 import { CanvasWindowContext } from '../iframe/canvas-window-context';
 import { useCurrentViewport } from '../block-visibility/use-block-visibility';
 import type { BlockVisibilityViewport } from '../block-visibility/constants';
@@ -41,6 +41,10 @@ import type { BlockListItemsProps, BlockListProps } from './types';
 export const CurrentViewport =
 	createContext< BlockVisibilityViewport >( 'desktop' );
 CurrentViewport.displayName = 'CurrentViewportContext';
+
+// Whether blocks that do not show at that viewport stay in the canvas.
+export const KeepHiddenBlocks = createContext( false );
+KeepHiddenBlocks.displayName = 'KeepHiddenBlocksContext';
 
 export const IntersectionObserver = createContext<
 	globalThis.IntersectionObserver | undefined
@@ -63,6 +67,7 @@ function Root( { className, ...settings }: BlockListProps ) {
 		editedContentOnlySection,
 		deviceType,
 		viewportSettings,
+		keepsHiddenBlocks,
 	} = useSelect( ( select ) => {
 		const { getSettings, isTyping, getEditedContentOnlySection } = unlock(
 			select( blockEditorStore )
@@ -89,6 +94,7 @@ function Root( { className, ...settings }: BlockListProps ) {
 			deviceType:
 				editorSettings[ deviceTypeKey ]?.toLowerCase() || 'desktop',
 			viewportSettings: editorSettings.__experimentalFeatures?.viewport,
+			keepsHiddenBlocks: !! editorSettings[ keepHiddenBlocksKey ],
 		};
 	}, [] );
 	const currentViewport = useCurrentViewport( {
@@ -158,14 +164,16 @@ function Root( { className, ...settings }: BlockListProps ) {
 	);
 	return (
 		<CurrentViewport.Provider value={ currentViewport }>
-			<IntersectionObserver.Provider value={ intersectionObserver }>
-				<div { ...innerBlocksProps } />
-				{ !! editedContentOnlySection && (
-					<StopEditingContentOnlySectionOnOutsideSelect
-						clientId={ editedContentOnlySection }
-					/>
-				) }
-			</IntersectionObserver.Provider>
+			<KeepHiddenBlocks.Provider value={ keepsHiddenBlocks }>
+				<IntersectionObserver.Provider value={ intersectionObserver }>
+					<div { ...innerBlocksProps } />
+					{ !! editedContentOnlySection && (
+						<StopEditingContentOnlySectionOnOutsideSelect
+							clientId={ editedContentOnlySection }
+						/>
+					) }
+				</IntersectionObserver.Provider>
+			</KeepHiddenBlocks.Provider>
 		</CurrentViewport.Provider>
 	);
 }
