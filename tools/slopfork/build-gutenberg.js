@@ -199,6 +199,8 @@ if ( read( installStamp ) !== lockfileHash ) {
 }
 
 if ( ! isUpToDate ) {
+	// The build reads some of what the last one wrote, such as `worker-code.ts`, and would give another result with it.
+	getOutputs( gutenbergDir ).forEach( ( output ) => fs.rmSync( path.join( gutenbergDir, output ), { recursive: true } ) );
 	npm( [ 'run', 'build' ], { IS_GUTENBERG_PLUGIN: 'false', IS_WORDPRESS_CORE: 'true' } );
 	// Not when someone changed a file in the meantime, because the result can have both.
 	if ( getKey() === key ) {
