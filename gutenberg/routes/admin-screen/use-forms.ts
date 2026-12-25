@@ -16,9 +16,10 @@ import { watchChanges } from './watch-changes';
 
 /**
  * Shows the rows that depend on the value of another field.
- * @param container
+ *
+ * @param container The element with the forms.
  */
-function updateRows( container: HTMLElement ) {
+export function updateRows( container: HTMLElement ) {
 	container
 		.querySelectorAll< HTMLElement >( '[data-visible-when]' )
 		.forEach( ( row ) => {
@@ -169,6 +170,170 @@ function needsPageLoad(
 	);
 }
 
+export interface FormsState {
+	changed?: Screen;
+	isSending: boolean;
+	needsNonces: boolean;
+}
+
+/**
+ * Attaches form change tracking and AJAX submission to a container.
+ *
+ * @param container      The element with the forms, or the form.
+ * @param screen         The screen.
+ * @param admin          What `useAdminScreen()` returned.
+ * @param admin.submit
+ * @param admin.navigate
+ * @param state          Persistent state across screen versions.
+ * @param onSentRef      Callback ref invoked after a form submission succeeds.
+ * @return Cleanup function.
+ */
+export function attachForms(
+	container: HTMLElement,
+	screen: Screen,
+	{ submit, navigate }: Pick< AdminScreenState, 'submit' | 'navigate' >,
+	state: FormsState,
+	onSentRef?: RefObject< ( ( form: HTMLFormElement ) => void ) | undefined >
+) {
+	const forms = Array.from( container.querySelectorAll( 'form' ) );
+	if ( container instanceof HTMLFormElement ) {
+		forms.push( container );
+	}
+	// The values are the ones that the server saved.
+	const isSent = Boolean( container.dataset.isSent );
+	if ( isSent ) {
+		delete container.dataset.isSent;
+		forms.forEach( ( form ) => form.reset() );
+	}
+	updateRows( container );
+
+	const onChange = () => updateRows( container );
+	const stopWatching = watchChanges( container, isSent, ( isChanged ) => {
+		state.changed = isChanged ? screen : undefined;
+	} );
+	const onBeforeUnload = ( event: Event ) => {
+		if ( state.changed === screen ) {
+			event.preventDefault();
+		}
+	};
+	// Scripts of the form can check it, change it, or stop it, so this is the last one.
+	const onSubmit = ( event: SubmitEvent ) => {
+		const form = event.target as HTMLFormElement;
+		if ( event.defaultPrevented || ! container.contains( form ) ) {
+			return;
+		}
+		const request = getRequest( form, event.submitter );
+		if ( needsPageLoad( form, request ) ) {
+			if (
+				request.isPost &&
+				request.url.origin === window.location.origin
+			) {
+				if ( isLoggedOut() ) {
+					event.preventDefault();
+					state.needsNonces = true;
+					void submit( () => Promise.reject( askToLogIn() ) );
+					return;
+				}
+				if ( state.needsNonces ) {
+					// The old ones do not work after a new login.
+					event.preventDefault();
+					state.needsNonces = false;
+					void updateNonces( form, request.data )
+						.catch( () => {} )
+						.then( () => form.requestSubmit( event.submitter ) );
+					return;
+				}
+			}
+			state.changed = undefined;
+			return;
+		}
+		event.preventDefault();
+		const { url, data, isPost } = request;
+		if ( data.has( 'bulk_edit' ) && isAppUrl( url ) && canShowAgain() ) {
+			// WordPress saves several posts with a form that looks like a search.
+			void submit( ( send ) => send( url.href ) );
+			return;
+		}
+		if ( ! isPost ) {
+			// Such as a search. It opens the page when it is not a screen of the app.
+			state.changed = undefined;
+			navigate( url.href );
+			return;
+		}
+		// The button stays there until the answer is.
+		if ( state.isSending ) {
+			return;
+		}
+		state.isSending = true;
+		void submit( async ( send ) => {
+			container.dataset.isSent = 'true';
+			const sendForm = async () => {
+				if ( form.getAttribute( 'id' ) === 'addtag' ) {
+					await addTerm( data );
+					const current = new URL( window.location.href );
+					// The notice that the term was added.
+					current.searchParams.set( 'message', '1' );
+					await send( current.href );
+				} else {
+					await send( url.href, { method: 'POST', body: data } );
+				}
+			};
+			try {
+				await sendForm();
+			} catch ( error ) {
+				// WordPress has refused it, so nothing is saved yet.
+				if (
+					( error as RequestError ).status !== 403 ||
+					! ( await updateNonces( form, data ) )
+				) {
+					throw error;
+				}
+				await sendForm();
+			}
+			state.changed = undefined;
+			onSentRef?.current?.( form );
+		} ).then( () => {
+			state.isSending = false;
+			// `options.php` adds it, and expects a page load.
+			container
+				.querySelectorAll( '.language-install-spinner' )
+				.forEach( ( spinner ) => spinner.remove() );
+			if ( state.changed ) {
+				delete container.dataset.isSent;
+			}
+		} );
+	};
+	// Such as a link that activates a plugin.
+	const onClick = ( event: MouseEvent ) => {
+		const link = ( event.target as Element ).closest?.( 'a' );
+		if (
+			link &&
+			container.contains( link ) &&
+			! event.defaultPrevented &&
+			event.button === 0 &&
+			! ( event.metaKey || event.ctrlKey || event.shiftKey ) &&
+			isActionLink( link ) &&
+			canShowAgain()
+		) {
+			event.preventDefault();
+			void submit( ( send ) => send( link.href ) );
+		}
+	};
+	container.addEventListener( 'input', onChange );
+	container.addEventListener( 'change', onChange );
+	window.addEventListener( 'submit', onSubmit );
+	window.addEventListener( 'click', onClick );
+	window.addEventListener( 'beforeunload', onBeforeUnload );
+	return () => {
+		stopWatching();
+		container.removeEventListener( 'input', onChange );
+		container.removeEventListener( 'change', onChange );
+		window.removeEventListener( 'submit', onSubmit );
+		window.removeEventListener( 'click', onClick );
+		window.removeEventListener( 'beforeunload', onBeforeUnload );
+	};
+}
+
 /**
  * Sends the forms of a screen without a page load, and asks before unsaved changes
  * are lost.
@@ -190,157 +355,21 @@ export function useForms(
 	useEffect( () => {
 		onSentRef.current = onSent;
 	} );
-	// The version of the screen that has changes.
-	const changedRef = useRef< Screen >( undefined );
-	const isSendingRef = useRef( false );
-	const needsNoncesRef = useRef( false );
+	const stateRef = useRef< FormsState >( {
+		isSending: false,
+		needsNonces: false,
+	} );
 	useEffect( () => {
 		const container = ref.current;
 		if ( ! container ) {
 			return undefined;
 		}
-		const forms = Array.from( container.querySelectorAll( 'form' ) );
-		if ( container instanceof HTMLFormElement ) {
-			forms.push( container );
-		}
-		// The values are the ones that the server saved.
-		const isSent = Boolean( container.dataset.isSent );
-		if ( isSent ) {
-			delete container.dataset.isSent;
-			forms.forEach( ( form ) => form.reset() );
-		}
-		updateRows( container );
-
-		const onChange = () => updateRows( container );
-		const stopWatching = watchChanges( container, isSent, ( isChanged ) => {
-			changedRef.current = isChanged ? screen : undefined;
-		} );
-		const onBeforeUnload = ( event: Event ) => {
-			if ( changedRef.current === screen ) {
-				event.preventDefault();
-			}
-		};
-		// Scripts of the form can check it, change it, or stop it, so this is the last one.
-		const onSubmit = ( event: SubmitEvent ) => {
-			const form = event.target as HTMLFormElement;
-			if ( event.defaultPrevented || ! container.contains( form ) ) {
-				return;
-			}
-			const request = getRequest( form, event.submitter );
-			if ( needsPageLoad( form, request ) ) {
-				if (
-					request.isPost &&
-					request.url.origin === window.location.origin
-				) {
-					if ( isLoggedOut() ) {
-						event.preventDefault();
-						needsNoncesRef.current = true;
-						void submit( () => Promise.reject( askToLogIn() ) );
-						return;
-					}
-					if ( needsNoncesRef.current ) {
-						// The old ones do not work after a new login.
-						event.preventDefault();
-						needsNoncesRef.current = false;
-						void updateNonces( form, request.data )
-							.catch( () => {} )
-							.then( () =>
-								form.requestSubmit( event.submitter )
-							);
-						return;
-					}
-				}
-				changedRef.current = undefined;
-				return;
-			}
-			event.preventDefault();
-			const { url, data, isPost } = request;
-			if (
-				data.has( 'bulk_edit' ) &&
-				isAppUrl( url ) &&
-				canShowAgain()
-			) {
-				// WordPress saves several posts with a form that looks like a search.
-				void submit( ( send ) => send( url.href ) );
-				return;
-			}
-			if ( ! isPost ) {
-				// Such as a search. It opens the page when it is not a screen of the app.
-				changedRef.current = undefined;
-				navigate( url.href );
-				return;
-			}
-			// The button stays there until the answer is.
-			if ( isSendingRef.current ) {
-				return;
-			}
-			isSendingRef.current = true;
-			void submit( async ( send ) => {
-				container.dataset.isSent = 'true';
-				const sendForm = async () => {
-					if ( form.getAttribute( 'id' ) === 'addtag' ) {
-						await addTerm( data );
-						const current = new URL( window.location.href );
-						// The notice that the term was added.
-						current.searchParams.set( 'message', '1' );
-						await send( current.href );
-					} else {
-						await send( url.href, { method: 'POST', body: data } );
-					}
-				};
-				try {
-					await sendForm();
-				} catch ( error ) {
-					// WordPress has refused it, so nothing is saved yet.
-					if (
-						( error as RequestError ).status !== 403 ||
-						! ( await updateNonces( form, data ) )
-					) {
-						throw error;
-					}
-					await sendForm();
-				}
-				changedRef.current = undefined;
-				onSentRef.current?.( form );
-			} ).then( () => {
-				isSendingRef.current = false;
-				// `options.php` adds it, and expects a page load.
-				container
-					.querySelectorAll( '.language-install-spinner' )
-					.forEach( ( spinner ) => spinner.remove() );
-				if ( changedRef.current ) {
-					delete container.dataset.isSent;
-				}
-			} );
-		};
-		// Such as a link that activates a plugin.
-		const onClick = ( event: MouseEvent ) => {
-			const link = ( event.target as Element ).closest?.( 'a' );
-			if (
-				link &&
-				container.contains( link ) &&
-				! event.defaultPrevented &&
-				event.button === 0 &&
-				! ( event.metaKey || event.ctrlKey || event.shiftKey ) &&
-				isActionLink( link ) &&
-				canShowAgain()
-			) {
-				event.preventDefault();
-				void submit( ( send ) => send( link.href ) );
-			}
-		};
-		container.addEventListener( 'input', onChange );
-		container.addEventListener( 'change', onChange );
-		window.addEventListener( 'submit', onSubmit );
-		window.addEventListener( 'click', onClick );
-		window.addEventListener( 'beforeunload', onBeforeUnload );
-		return () => {
-			stopWatching();
-			container.removeEventListener( 'input', onChange );
-			container.removeEventListener( 'change', onChange );
-			window.removeEventListener( 'submit', onSubmit );
-			window.removeEventListener( 'click', onClick );
-			window.removeEventListener( 'beforeunload', onBeforeUnload );
-		};
+		return attachForms(
+			container,
+			screen,
+			{ submit, navigate },
+			stateRef.current,
+			onSentRef
+		);
 	}, [ ref, screen, submit, navigate ] );
 }

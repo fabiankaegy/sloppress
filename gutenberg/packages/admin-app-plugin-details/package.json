@@ -6,7 +6,7 @@
 	"author": "The WordPress Contributors",
 	"license": "GPL-2.0-or-later",
 	"exports": {
-		".": "./src/index.ts",
+		".": "./src/index.tsx",
 		"./package.json": "./package.json"
 	},
 	"wpScript": true,

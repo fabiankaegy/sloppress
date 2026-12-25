@@ -1,7 +1,7 @@
 import { Button as WCButton } from '@wordpress/components';
 import { useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { useOptimisticState } from '@wordpress/routes-admin-app';
+import { useOptimisticState } from '@wordpress/routes-admin-app/optimistic-state';
 import { InputControl, Stack, TextareaControl } from '@wordpress/ui';
 import { formatDate } from '../format';
 import { addDraft, saveDraft } from '../quick-draft';

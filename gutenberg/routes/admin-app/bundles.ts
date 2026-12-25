@@ -215,7 +215,15 @@ export function scheduleIdleBundles() {
 	}
 	const queue: BundleScriptEntry[] = [];
 	const seen = new Set< string >();
-	for ( const name of [ 'posts', 'list', 'overlays' ] ) {
+	const names = [
+		...( document.querySelector( '.admin-app__content' )
+			? [ 'forms' ]
+			: [] ),
+		'posts',
+		'list',
+		'overlays',
+	];
+	for ( const name of names ) {
 		if ( registry.has( name ) ) {
 			continue;
 		}

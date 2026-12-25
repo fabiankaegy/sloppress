@@ -7,8 +7,8 @@ import {
 	AdminScreen,
 	postAjax,
 	useAdminScreen,
-	useOptimisticState,
 } from '@wordpress/routes-admin-app';
+import { useOptimisticState } from '@wordpress/routes-admin-app/optimistic-state';
 import { Text } from '@wordpress/ui';
 import { ActionDialog } from '../action-dialog';
 import { PluginSections, Section } from '../tools/section';

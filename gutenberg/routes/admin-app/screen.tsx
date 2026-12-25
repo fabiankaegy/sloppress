@@ -25,9 +25,7 @@ import {
 } from './icon-button';
 import { useListWidth } from './list-width';
 import { showMessage } from './messages';
-import type { FrameMenuItem } from './overlays';
 import type { PanelWidth } from './panel';
-import type { Panel } from './panel-content';
 import { placePrinted } from './screen-data';
 import { Snackbars } from './snackbars';
 import type { AdminScreenState } from './use-admin-screen';
@@ -137,12 +135,6 @@ const placeNotices = ( element: HTMLElement | null ) => {
 	}
 };
 
-/** The buttons of the classic screen for its help and its options, and what they open. */
-const PANELS = {
-	'contextual-help-link': 'contextual-help-wrap',
-	'show-settings-link': 'screen-options-wrap',
-};
-
 /**
  * Clicks a button next to the title of the classic screen, which is still in its markup.
  *
@@ -182,8 +174,6 @@ function ScreenMenu( {
 	// The menu shows when it has loaded.
 	const [ isClicked, setIsClicked ] = useState( false );
 	const overlays = useOverlays( buttonRef, isClicked );
-	const [ panel, setPanel ] = useState< Panel | null >( null );
-	const [ isPanelOpen, setIsPanelOpen ] = useState( false );
 
 	const isOnlyForButtons =
 		! actions.length &&
@@ -206,45 +196,6 @@ function ScreenMenu( {
 		} );
 	};
 
-	/** Returns what is in the menu, which depends on the space and on what WordPress prints. */
-	const getItems = () => {
-		const items: FrameMenuItem[] = [
-			...( isInMenu() ? buttons : [] ),
-			...actions,
-		].map( ( { id, label, disabled, href, onClick } ) => ( {
-			id,
-			label,
-			disabled,
-			href,
-			onClick,
-		} ) );
-		for ( const [ id, panelId ] of Object.entries( PANELS ) ) {
-			const label = document.getElementById( id )?.textContent;
-			if (
-				label &&
-				( id !== 'show-settings-link' || data.hasScreenSettings )
-			) {
-				items.push( {
-					id,
-					label,
-					onClick: () => {
-						setPanel( { id: panelId, label } );
-						setIsPanelOpen( true );
-					},
-				} );
-			}
-		}
-		if ( data.classicUrl ) {
-			items.push( {
-				id: 'classic',
-				label: data.classicLabel ?? '',
-				info: data.classicInfo ?? undefined,
-				href: data.classicUrl,
-			} );
-		}
-		return items;
-	};
-
 	const button = {
 		icon: moreVertical,
 		label: __( 'Options' ),
@@ -262,24 +213,14 @@ function ScreenMenu( {
 		);
 	}
 	return (
-		<>
-			<overlays.FrameMenu
-				button={ getButtonProps( button ) }
-				getItems={ getItems }
-				isInitialOpen={ isClicked }
-			/>
-			{ panel && (
-				<overlays.PanelDialog
-					panel={ panel }
-					isOpen={ isPanelOpen }
-					onClose={ () => setIsPanelOpen( false ) }
-					onSubmit={ ( form ) => {
-						setIsPanelOpen( false );
-						onSubmit( form );
-					} }
-				/>
-			) }
-		</>
+		<overlays.ScreenMenuOverlay
+			button={ getButtonProps( button ) }
+			data={ data }
+			actions={ actions }
+			buttons={ buttons }
+			isInitialOpen={ isClicked }
+			onSubmit={ onSubmit }
+		/>
 	);
 }
 

@@ -57,6 +57,7 @@ test.describe( 'Split bundles in the admin app', () => {
 			'wp-components-js',
 			'wp-theme-js',
 			'wp-admin-app-ui-js',
+			'wp-admin-app-forms-js',
 			'wp-admin-app-dataviews-js',
 			'wp-admin-app-posts-js',
 			'wp-admin-app-list-js',

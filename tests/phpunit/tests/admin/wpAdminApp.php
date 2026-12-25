@@ -1568,6 +1568,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 					'wp-components-js',
 					'wp-theme-js',
 					'wp-admin-app-ui-js',
+					'wp-admin-app-forms-js',
 					'wp-admin-app-overlays-js',
 					'wp-admin-app-dataviews-js',
 					'wp-admin-app-posts-js',
