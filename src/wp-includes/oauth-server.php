@@ -32,14 +32,14 @@ function wp_is_oauth_server_supported() {
 }
 
 /**
- * Checks if people can connect apps to this site.
+ * Checks if people can connect apps with the login of WordPress.
  *
  * @since 7.3.0
  *
- * @return bool Whether an administrator has turned it on, and the site supports it.
+ * @return bool Whether apps may connect, and the site supports it.
  */
 function wp_is_oauth_server_enabled() {
-	return get_option( 'connected_apps_enabled' ) && wp_is_oauth_server_supported();
+	return wp_can_apps_connect() && wp_is_oauth_server_supported();
 }
 
 /**
