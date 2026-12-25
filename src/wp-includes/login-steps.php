@@ -396,15 +396,17 @@ function _wp_show_login_step_early() {
 	if (
 		'wp-login.php' !== $pagenow ||
 		'login_step' !== ( $_REQUEST['action'] ?? '' ) ||
-		isset( $_GET['cancel'] ) ||
-		// The page needs these. They are not there yet when a plugin has moved the login to another address.
-		! function_exists( 'login_header' )
+		isset( $_GET['cancel'] )
 	) {
 		return;
 	}
 
 	$login = WP_Pending_Login::get_current();
 	if ( $login && $login->was_led_away() && $login->get_step() ) {
+		// It is not there yet when a plugin has moved the login to another address.
+		if ( ! function_exists( 'login_header' ) ) {
+			require_once ABSPATH . WPINC . '/login-page.php';
+		}
 		$action        = 'login_step';
 		$interim_login = isset( $_REQUEST['interim-login'] );
 
@@ -593,7 +595,7 @@ function _wp_handle_login_step( $can_finish = true ) {
 	</form>
 
 	<p id="nav">
-		<a href="<?php echo esc_url( _wp_get_login_step_url( array( 'cancel' => $login->get_key( 'cancel' ) ) + $args ) ); ?>"><?php _e( 'Back to login' ); ?></a>
+		<a href="<?php echo esc_url( _wp_get_login_step_url( array( 'cancel' => $login->get_key( 'cancel' ) ) + $args ) ); ?>"><?php echo esc_html( _wp_get_back_to_login_text() ); ?></a>
 	</p>
 	<?php
 	login_footer();
