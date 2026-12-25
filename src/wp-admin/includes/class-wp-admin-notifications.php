@@ -21,6 +21,9 @@ final class WP_Admin_Notifications {
 	/** The cookie that says that the last request changed something. */
 	const ANSWER_COOKIE = 'wp-admin-answer';
 
+	/** The elements in a notice that are not in the middle of a sentence. `admin-notifications.js` has the same. */
+	const OWN_LINE = 'p, div, h1, h2, h3, h4, h5, h6, li, br, tr, button, .button';
+
 	/** How long a closed notice stays closed, in seconds. The same problem can come back later. */
 	const CLOSED_TIME = 30 * DAY_IN_SECONDS;
 
@@ -374,6 +377,17 @@ final class WP_Admin_Notifications {
 		if ( '' === $text ) {
 			return null;
 		}
+		$key = substr( md5( $source . preg_replace( '/\d+/', '0', $text ) ), 0, 16 );
+
+		// For one line: without the button that closes it, and with a space where the page has a new line.
+		foreach ( iterator_to_array( $copy->querySelectorAll( '.notice-dismiss' ) ) as $element ) {
+			$element->remove();
+		}
+		foreach ( $copy->querySelectorAll( self::OWN_LINE ) as $element ) {
+			$element->before( ' ' );
+			$element->after( ' ' );
+		}
+		$line = trim( preg_replace( '/\s+/u', ' ', $copy->textContent ) );
 
 		$status = 'info';
 		if ( $node->matches( '.notice-error, .error' ) ) {
@@ -385,10 +399,10 @@ final class WP_Admin_Notifications {
 		}
 		return array(
 			// The same notice can have another number the next time, such as "3 orders".
-			'key'    => substr( md5( $source . preg_replace( '/\d+/', '0', $text ) ), 0, 16 ),
+			'key'    => $key,
 			'source' => $source,
 			'id'     => $node->id,
-			'text'   => $text,
+			'text'   => '' === $line ? $text : $line,
 			'status' => $status,
 		);
 	}

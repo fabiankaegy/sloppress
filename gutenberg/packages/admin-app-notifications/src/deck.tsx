@@ -174,10 +174,19 @@ function Titles( {
  * What waits for the user, one at a time. The buttons never change their place.
  *
  * @param props
- * @param props.store The notifications.
- * @param props.tray  The box.
+ * @param props.store  The notifications.
+ * @param props.tray   The box.
+ * @param props.number How many there were before the server said more.
  */
-export function Deck( { store, tray }: { store: Store; tray: HTMLElement } ) {
+export function Deck( {
+	store,
+	tray,
+	number,
+}: {
+	store: Store;
+	tray: HTMLElement;
+	number: number;
+} ) {
 	const state = useStore( store );
 	const items = getItems( state );
 	const item = items[ state.index ];
@@ -446,7 +455,14 @@ export function Deck( { store, tray }: { store: Store; tray: HTMLElement } ) {
 			) }
 			{ ! item && ! isLoaded && ! state.error && (
 				// `admin-notifications.js` shows the same before this script is here.
-				<div className="wp-admin-notifications__wait" aria-hidden>
+				<div
+					className={ `wp-admin-notifications__wait${
+						! state.kinds.length && number >= MIN_FOR_FILTERS
+							? ' has-filters'
+							: ''
+					}` }
+					aria-hidden
+				>
 					<i />
 					<b />
 					<b />

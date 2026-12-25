@@ -88,11 +88,13 @@
 		if ( loading ) {
 			return loading;
 		}
-		const hasItems = !! getButton()?.querySelector( '.wp-admin-notifications__count:not([hidden])' );
+		const count = getButton()?.querySelector( '.wp-admin-notifications__count:not([hidden])' );
+		const number = Number( count?.textContent.replace( /\D/g, '' ) ?? 0 );
 		deck.querySelector( 'p' )?.remove();
-		if ( hasItems ) {
+		if ( number ) {
 			const wait = document.createElement( 'div' );
-			wait.className = 'wp-admin-notifications__wait';
+			// From this number on, the package has filters.
+			wait.className = `wp-admin-notifications__wait${ number >= 6 ? ' has-filters' : '' }`;
 			wait.ariaHidden = 'true';
 			wait.innerHTML = '<i></i><b></b><b></b><b></b>';
 			deck.append( wait );
@@ -114,7 +116,7 @@
 				}
 			}
 			await styles;
-			wp.adminAppNotifications.mount( deck, tray, hasItems );
+			wp.adminAppNotifications.mount( deck, tray, number );
 		} )().catch( ( error ) => {
 			window.console.error( error );
 			loading = undefined;
@@ -171,8 +173,13 @@
 			plugin.querySelector( '.wp-admin-notifications__number' ).textContent = own.length > 1 ? own.length.toLocaleString() : '';
 			if ( own.length && own[ 0 ].previousElementSibling ) {
 				const copy = own[ 0 ].cloneNode( true );
-				copy.querySelectorAll( 'script, style, .screen-reader-text, .notice-dismiss' ).forEach( ( element ) => element.remove() );
-				plugin.querySelector( '.wp-admin-notifications__first' ).textContent = copy.textContent.trim();
+				copy.querySelectorAll( 'script, style, .screen-reader-text, .notice-dismiss, .wp-admin-notifications__dismiss' ).forEach( ( element ) => element.remove() );
+				// The same as `OWN_LINE` in PHP.
+				copy.querySelectorAll( 'p, div, h1, h2, h3, h4, h5, h6, li, br, tr, button, .button' ).forEach( ( element ) => {
+					element.before( ' ' );
+					element.after( ' ' );
+				} );
+				plugin.querySelector( '.wp-admin-notifications__first' ).textContent = copy.textContent.replace( /\s+/g, ' ' ).trim();
 			}
 		} );
 		const number = plugins.filter( ( { hidden } ) => ! hidden ).length;

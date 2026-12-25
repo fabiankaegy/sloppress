@@ -1184,7 +1184,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **"Tomorrow"** hides one until 9:00 of the next day, only for this user (`notifications_later`).
 - **Speed:** The numbers are on every page. With 100,000 posts and 200,000 comments, they take 2 ms more than without them. A new kind needs a number that an index has.
 
-**The box:** It is a script of its own, `wp-admin-app-notifications`. It loads in a quiet moment after the page, with the first things when there are some, so that the box has them when it opens. For people who save data, it loads when someone gets close to the bell. Until the first one is there, the box shows the shape of a card. The other part, `admin-notifications.js`, is on every screen, and opens and closes the box.
+**The box:** It is a script of its own, `wp-admin-app-notifications`. It loads in a quiet moment after the page, with the first things when there are some, so that the box has them when it opens. For people who save data, it loads when someone gets close to the bell. Until the first one is there, the box shows the shape of a card, with room for the filters, so that nothing moves. The other part, `admin-notifications.js`, is on every screen, and opens and closes the box.
 
 - **The buttons never move.** The box has one size, and the next card has its button at the same place. A click right after another one does nothing, because it would be for a card that nobody has seen.
 - **What can be undone** shows at once, and the next card comes. The message has "Undo". What can't be undone asks in the place of the buttons, and the card stays until the server is done.

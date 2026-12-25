@@ -11,14 +11,14 @@ const FRESH_TIME = 10000;
  * Shows what waits for the user. `admin-notifications.js` calls it in a quiet moment, or when someone gets close
  * to the bell.
  *
- * @param element  Where to show it.
- * @param tray     The box, which is there already.
- * @param hasItems Whether something waits. Otherwise, it only asks the server when the box opens.
+ * @param element Where to show it.
+ * @param tray    The box, which is there already.
+ * @param first   The number at the bell. With 0, it only asks the server when the box opens.
  */
 export function mount(
 	element: HTMLElement,
 	tray: HTMLElement,
-	hasItems: boolean
+	first: number
 ) {
 	const isOpen = () => tray.matches( ':popover-open' );
 	const store = createStore(
@@ -30,7 +30,7 @@ export function mount(
 			),
 		isOpen,
 		() => isOpen() && tray.focus( { preventScroll: true } ),
-		hasItems
+		first > 0
 	);
 	let time = 0;
 	const refresh = () => {
@@ -44,8 +44,10 @@ export function mount(
 		}
 	} );
 	tray.addEventListener( 'wp-notifications-changed', refresh );
-	if ( hasItems || isOpen() ) {
+	if ( first || isOpen() ) {
 		refresh();
 	}
-	createRoot( element ).render( <Deck store={ store } tray={ tray } /> );
+	createRoot( element ).render(
+		<Deck store={ store } tray={ tray } number={ first } />
+	);
 }

@@ -273,6 +273,11 @@ class Tests_Admin_WpAdminNotifications extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'The key is wrong', $tray );
 	}
 
+	public function test_the_line_of_a_plugin_is_a_sentence_without_its_close_button() {
+		$tray = $this->show( '<div class="notice"><a class="notice-dismiss" href="#">Dismiss</a><h3>First steps</h3><p>Read <a href="#">this</a>.</p><a class="button">Get started</a></div>' )['tray'];
+		$this->assertStringContainsString( '__first">First steps Read this. Get started</span>', $tray );
+	}
+
 	/**
 	 * @dataProvider data_icons
 	 *
