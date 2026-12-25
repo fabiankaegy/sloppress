@@ -207,6 +207,7 @@ class WP_Test_REST_Schema_Initialization extends WP_Test_REST_TestCase {
 			'/wp/v2/icon-collections',
 			'/wp/v2/icon-collections/(?P<slug>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)',
 			'/wp/v2/notifications',
+			'/wp/v2/notifications/done',
 			'/wp/v2/notifications/later',
 			'/wp/v2/notices',
 			'/wp/v2/notices/(?P<id>[\w.-]+/[\w./-]+)',

@@ -504,7 +504,7 @@ class Tests_Notices_WpNotifications extends WP_UnitTestCase {
 		wp_get_notification_counts();
 		$before = get_num_queries();
 		wp_get_notification_counts();
-		// One for the reviews, and one for the requests about personal data.
+		// One for the reviews, and one for the requests about personal data. The comments for this user are in the cache.
 		$this->assertLessThanOrEqual( 2, get_num_queries() - $before );
 	}
 }
