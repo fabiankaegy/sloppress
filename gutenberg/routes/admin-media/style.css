@@ -233,7 +233,7 @@
 }
 
 /* They are not what the user came for, so they have a line above them. */
-.admin-app__details > .admin-app__file-facts {
+.admin-app__details > :is(.admin-app__file-facts, .admin-app__file-uses) {
 	padding-block-start: var(--wpds-dimension-padding-xl);
 	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
 }

@@ -1,5 +1,6 @@
 import { Modal } from '@wordpress/components';
 import { Text } from '@wordpress/ui';
+import type { ReactNode } from 'react';
 import { ActionDialog } from './action-dialog';
 import type { Question } from './questions';
 
@@ -21,6 +22,8 @@ interface Answer {
  * @param props.isDestructive Whether it deletes something.
  * @param props.closeModal    Closes the dialog.
  * @param props.onConfirm     Runs the action.
+ * @param props.children      What to know before that, such as where something is used.
+ * @param props.isWaiting     Whether that is not there yet.
  */
 export function QuestionForm( {
 	text,
@@ -28,14 +31,19 @@ export function QuestionForm( {
 	isDestructive,
 	closeModal,
 	onConfirm,
-}: Omit< Question, 'title' > & Answer ) {
+	children,
+	isWaiting,
+}: Omit< Question, 'title' > &
+	Answer & { children?: ReactNode; isWaiting?: boolean } ) {
 	return (
 		<ActionDialog
 			label={ label }
 			isDestructive={ isDestructive }
+			isDisabled={ isWaiting }
 			closeModal={ closeModal }
 			onConfirm={ onConfirm }
 		>
+			{ children }
 			<Text>{ text }</Text>
 		</ActionDialog>
 	);
