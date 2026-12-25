@@ -164,12 +164,12 @@ jobs:
         include:
           # Several parts at the same time, each with its own WordPress.
           - { name: PHP, copies: 4, run: node tools/slopfork/phpunit-shard.js $COPY/4 && npm run test:php }
-          - { name: e2e 1/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js $COPY/18 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 2/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js $(( COPY + 3 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 3/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js $(( COPY + 6 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 4/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js $(( COPY + 9 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 5/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js $(( COPY + 12 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 6/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js $(( COPY + 15 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 1/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $COPY/18 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 2/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 3 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 3/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 6 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 4/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 9 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 5/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 12 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 6/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 15 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
           # WebKit needs 200 MB of packages, which took more than 10 minutes on some days. So only one job has it.
           # Some screens only exist in a network, so the site is then installed again as one. The theme of the tests has
           # to be allowed there.
@@ -267,7 +267,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON( github.event_name == 'pull_request' && '["a few"]' || '["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]' ) }}
+        part: ${{ fromJSON( github.event_name == 'pull_request' && '["a few"]' || '["1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12", "12/12"]' ) }}
     steps:
       # The commit before is the base of a pull request, to find the tests that it changes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -283,6 +283,6 @@ jobs:
       - *use-packages
       - run: npm exec --no -- playwright install --with-deps chromium
         working-directory: gutenberg/test/e2e
-      - run: npm run test:e2e:gutenberg -- --project=chromium --fully-parallel ${{ matrix.part == 'a few' && '$( tools/slopfork/gutenberg-e2e/pull-request-specs.sh HEAD^1 )' || format( '--shard={0}', matrix.part ) }}
+      - run: npm run test:e2e:gutenberg -- --project=chromium --fully-parallel ${{ matrix.part == 'a few' && '$( tools/slopfork/gutenberg-e2e/pull-request-specs.sh HEAD^1 )' || format( '$( node tools/slopfork/e2e-part.js gutenberg {0} )', matrix.part ) }}
         env:
           PHP: docker run --rm --init --network host --user 1001 --volume ${{ github.workspace }}:${{ github.workspace }} --env PHP_CLI_SERVER_WORKERS --entrypoint php wordpressdevelop/php:8.4-fpm
