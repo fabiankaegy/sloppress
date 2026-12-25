@@ -9,19 +9,21 @@ import { InputControl, Stack, Text } from '@wordpress/ui';
 import { getText } from './get-text';
 import type { Item, ListAction, Screen } from './types';
 
-interface ActionParts {
+export interface ActionParts< T = Item > {
 	icon?: ReactNode;
 	/** What to confirm before the action runs. */
-	getQuestion?: ( items: Item[] ) => string;
+	getQuestion?: ( items: T[] ) => string;
 	submitLabel?: string;
+	/** Whether it deletes something for good. */
+	isDestructive?: boolean;
 	/** The input for the new value. */
 	input?: {
 		label: string;
 		type?: 'number';
 		help?: string;
-		getValue: ( item: Item ) => string;
+		getValue: ( item: T ) => string;
 	};
-	getMessage: ( items: Item[] ) => string;
+	getMessage: ( items: T[] ) => string;
 }
 
 const getTitle = ( items: Item[] ) => items[ 0 ].title || __( '(no title)' );
@@ -155,21 +157,27 @@ const getActionParts = (): Record< string, ActionParts > => ( {
  * The form in the dialog of an action.
  *
  * @param props
- * @param props.items      The posts.
+ * @param props.items      The items.
  * @param props.closeModal Closes the dialog.
  * @param props.parts      The parts of the action.
  * @param props.run        Runs the action.
+ * @param props.children   What someone should know before.
+ * @param props.isWaiting  Whether that is not there yet.
  */
-function ActionForm( {
+export function ActionForm< T >( {
 	items,
 	closeModal,
 	parts,
 	run,
-}: RenderModalProps< Item > & {
-	parts: ActionParts;
-	run: ( items: Item[], value?: string ) => void;
+	children,
+	isWaiting,
+}: RenderModalProps< T > & {
+	parts: Omit< ActionParts< T >, 'getMessage' >;
+	run: ( items: T[], value?: string ) => void;
+	children?: ReactNode;
+	isWaiting?: boolean;
 } ) {
-	const { getQuestion, input, submitLabel } = parts;
+	const { getQuestion, input, submitLabel, isDestructive } = parts;
 	const [ value, setValue ] = useState(
 		() => input?.getValue( items[ 0 ] ) ?? ''
 	);
@@ -185,6 +193,7 @@ function ActionForm( {
 		>
 			<Stack direction="column" gap="lg">
 				{ getQuestion && <Text>{ getQuestion( items ) }</Text> }
+				{ children }
 				{ input && (
 					<InputControl
 						label={ input.label }
@@ -206,6 +215,9 @@ function ActionForm( {
 					<WCButton
 						__next40pxDefaultSize
 						variant="primary"
+						isDestructive={ isDestructive }
+						disabled={ isWaiting }
+						accessibleWhenDisabled
 						type="submit"
 					>
 						{ submitLabel ?? __( 'Save' ) }

@@ -1,0 +1,162 @@
+.admin-app__styles-controls {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+/* So that the controls start where the title of the screen does. */
+.admin-app__styles-controls.is-section {
+	padding-inline: var(--wpds-dimension-padding-sm);
+}
+
+/* The controls expect this from their parent. */
+.admin-app__styles-controls * {
+	box-sizing: border-box;
+}
+
+/* The menu next to a title is too narrow for its button. */
+.admin-app__styles-controls .components-flex-item:has(> .components-spacer > button[aria-haspopup="menu"]) {
+	flex: none;
+}
+
+.admin-app__styles-controls nav {
+	display: grid;
+	gap: var(--wpds-dimension-gap-lg);
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-md);
+}
+
+.admin-app__styles-controls .admin-app__styles-section {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+}
+
+.admin-app__styles-section svg {
+	flex: none;
+	fill: currentcolor;
+}
+
+.admin-app__styles-section > span:first-of-type {
+	flex: 1;
+}
+
+.admin-app__styles-section > svg:last-child,
+.admin-app__styles-count {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__styles-count {
+	font-variant-numeric: tabular-nums;
+}
+
+/* The colors and the fonts of the theme. */
+.admin-app__styles-choices:not(:empty) {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xl);
+	padding: var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-2xl) 0;
+}
+
+.admin-app__choices {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.admin-app__choices legend {
+	margin-block-end: var(--wpds-dimension-gap-sm);
+	padding: 0;
+	font-weight: 500;
+}
+
+.admin-app__choices legend > span {
+	margin-inline-start: var(--wpds-dimension-gap-xs);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-weight: var(--wpds-typography-font-weight-default);
+}
+
+.admin-app__choices > div {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+	gap: var(--wpds-dimension-gap-md) var(--wpds-dimension-gap-sm);
+}
+
+.admin-app__choices label {
+	position: relative;
+	display: grid;
+	gap: var(--wpds-dimension-gap-xs);
+	min-width: 0;
+	cursor: var(--wpds-cursor-control);
+}
+
+.admin-app__choices input {
+	position: absolute;
+	opacity: 0;
+}
+
+.admin-app__choice {
+	display: flex;
+	height: 40px;
+	overflow: hidden;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-md);
+}
+
+.admin-app__choice.is-colors > span {
+	flex: 1;
+}
+
+.admin-app__choice.is-fonts {
+	align-items: baseline;
+	justify-content: center;
+	background: var(--wpds-color-background-surface-neutral-strong);
+	color: var(--wpds-color-foreground-content-neutral);
+	font-size: var(--wpds-typography-font-size-xl);
+	/* As high as the box, without its border. */
+	line-height: calc(var(--wpds-dimension-size-lg) - 2px);
+}
+
+.admin-app__choices label:hover .admin-app__choice {
+	border-color: var(--wpds-color-stroke-interactive-neutral-active);
+}
+
+.admin-app__choices input:checked + .admin-app__choice {
+	border-color: transparent;
+	outline: 2px solid var(--wpds-color-stroke-interactive-brand);
+}
+
+.admin-app__choices input:focus-visible + .admin-app__choice {
+	outline: var(--wpds-border-width-focus) solid var(--wpds-color-stroke-focus);
+	outline-offset: 2px;
+}
+
+.admin-app__choice-name {
+	overflow: hidden;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.admin-app__choices input:checked ~ .admin-app__choice-name {
+	color: inherit;
+}
+
+.admin-app__styles-loading {
+	display: grid;
+	height: 100%;
+	place-items: center;
+}
+
+.admin-app__style-book {
+	--width: 100cqw;
+	display: grid;
+	position: absolute;
+	inset-block: 0;
+	inset-inline: calc((100cqw - var(--width)) / 2);
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+.admin-app__style-book > svg {
+	place-self: center;
+}

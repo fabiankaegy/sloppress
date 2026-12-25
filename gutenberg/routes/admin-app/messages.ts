@@ -31,15 +31,18 @@ function subscribe( listener: () => void ) {
  * Shows a message for a moment, on the screen that is open.
  *
  * @param message The text, or a message with actions. Without a text, there is nothing to show.
+ * @return The ID, for `removeMessage()`.
  */
 export const showMessage = ( message: string | Message ) => {
 	const { content, actions } =
 		typeof message === 'string'
 			? { content: message, actions: undefined }
 			: message;
+	const id = String( ++lastId );
 	if ( content ) {
-		update( [ ...messages, { content, actions, id: String( ++lastId ) } ] );
+		update( [ ...messages, { content, actions, id } ] );
 	}
+	return id;
 };
 
 export const removeMessage = ( id: string ) =>

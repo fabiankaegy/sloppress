@@ -1,0 +1,63 @@
+/* These controls are higher than a title, and the headers of both panels have the same height. */
+.admin-app__preview-actions {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	margin-block: -2px;
+}
+
+/* The size of the buttons next to it. */
+.admin-app__preview-actions .components-toggle-group-control {
+	height: 32px;
+	min-height: 32px;
+}
+
+.admin-app__canvas {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+	background: var(--wpds-color-background-surface-neutral-weak);
+	container-type: size;
+}
+
+/* The page is as wide as on a computer. The angle turns the two widths into a number. */
+.admin-app__canvas > iframe {
+	--width: max(100cqw, 1280px);
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	width: var(--width);
+	height: calc(var(--width) * tan(atan2(100cqh, 100cqw)));
+	border: 0;
+	/* The preview of the menu marks an item in this color. */
+	outline-color: var(--wpds-color-stroke-interactive-brand);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	transform: scale(tan(atan2(100cqw, var(--width))));
+	/* The build makes a version for right-to-left languages, where this is the other corner. */
+	transform-origin: left top;
+}
+
+.admin-app__canvas[data-device="tablet"] > * {
+	--width: min(100cqw, 782px);
+}
+
+.admin-app__canvas[data-device="mobile"] > * {
+	--width: min(100cqw, 390px);
+}
+
+.admin-app__canvas:is([data-device="tablet"], [data-device="mobile"]) > iframe {
+	inset-inline-start: calc((100cqw - var(--width)) / 2);
+	height: 100%;
+	transform: none;
+}
+
+@container admin-app-surface (width < 820px) {
+	.admin-app__devices {
+		display: none;
+	}
+
+	.admin-app__canvas > iframe {
+		--width: 100cqw;
+	}
+}

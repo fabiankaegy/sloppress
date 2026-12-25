@@ -1,0 +1,577 @@
+/* The rows scroll, and not the panel, so that the row to add something stays in view. */
+.admin-app__menu {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	padding-block: var(--wpds-dimension-padding-sm);
+}
+
+.admin-app__menu-rows {
+	padding-inline: var(--wpds-dimension-padding-sm);
+	overflow-y: auto;
+}
+
+.admin-app__menu-rows table,
+.admin-app__menu-rows tbody {
+	display: block;
+}
+
+.admin-app__menu-item-kind,
+.admin-app__menu-item-status {
+	font-size: var(--wpds-typography-font-size-xs);
+	line-height: var(--wpds-typography-line-height-xs);
+}
+
+.admin-app__menu-item {
+	display: flex;
+	position: relative;
+	align-items: center;
+	min-height: 32px;
+	padding-inline-start: calc(var(--level) * var(--wpds-dimension-padding-xl));
+	border-radius: var(--wpds-border-radius-sm);
+}
+
+.admin-app__menu-item td {
+	display: flex;
+	padding: 0;
+}
+
+.admin-app__menu-item .admin-app__menu-item-main {
+	flex: 1;
+	min-width: 0;
+}
+
+.admin-app__menu-item-main > button {
+	display: flex;
+	gap: var(--wpds-dimension-gap-xs);
+	align-items: center;
+	width: 100%;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--wpds-border-radius-sm);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: var(--wpds-cursor-control);
+}
+
+.admin-app__menu-item-main > button:focus-visible {
+	outline: 0;
+}
+
+.admin-app__menu-item:has(.admin-app__menu-item-main > button:focus-visible) {
+	outline: 2px solid var(--wpds-color-stroke-focus);
+	outline-offset: -2px;
+}
+
+.admin-app__menu-item svg,
+.admin-app__menu-add svg,
+.admin-app__picker svg {
+	flex: none;
+	fill: currentcolor;
+}
+
+/* The icons are below the title of the panel. Only the background and the handle start before it. */
+.admin-app__menu-item .admin-app__menu-item-handle {
+	width: 12px;
+	margin-inline-end: calc(-1 * var(--wpds-dimension-gap-xs));
+	opacity: 0.35;
+	cursor: grab;
+}
+
+.admin-app__menu-item-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.admin-app__menu-item-status {
+	padding: 0 var(--wpds-dimension-padding-xs);
+	border: 1px solid currentcolor;
+	border-radius: var(--wpds-border-radius-sm);
+	opacity: 0.7;
+}
+
+/* Screen readers always read it. */
+.admin-app__menu-item-kind {
+	margin-inline-start: auto;
+	opacity: 0;
+	white-space: nowrap;
+}
+
+.admin-app__menu-item:hover,
+.admin-app__menu-item:focus-within {
+	background: var(--wpds-color-background-interactive-neutral-weak-active);
+}
+
+/* The same as in all lists: a light tint of the accent. */
+.admin-app__menu-item:is(.is-selected, .is-checked) {
+	background: color-mix(in oklab, var(--wpds-color-background-interactive-brand-weak-active) 75%, var(--wpds-color-background-surface-neutral));
+}
+
+/* While someone selects several items, everything is for all of them. */
+.admin-app__menu-item.is-selecting td + td {
+	visibility: hidden;
+}
+
+.admin-app__menu-item .admin-app__picker-checkbox {
+	display: block;
+}
+
+.admin-app__menu-item.is-checked .admin-app__picker-checkbox {
+	border-color: transparent;
+	background: var(--wpds-color-background-interactive-brand-strong);
+	color: var(--wpds-color-foreground-interactive-brand-strong);
+}
+
+.admin-app__menu-item:is(:hover, .is-selected) .admin-app__menu-item-kind,
+.admin-app__menu-item:has(:focus-visible) .admin-app__menu-item-kind {
+	opacity: 0.75;
+}
+
+.admin-app__menu-item:hover .admin-app__menu-item-handle {
+	opacity: 0.8;
+}
+
+/* Between this row and the next one. */
+.admin-app__menu-item:is(:hover, :focus-within) {
+	z-index: 1;
+}
+
+.admin-app__menu-item .admin-app__menu-item-add {
+	position: absolute;
+	inset-block-end: -10px;
+	/* Before the icons, and not in the middle, where people click to open the item. */
+	inset-inline-start: calc(var(--level) * 20px - 8px);
+	height: 20px;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.admin-app__menu-item:last-child .admin-app__menu-item-add {
+	inset-block-end: 0;
+}
+
+.admin-app__menu-item-add .components-button.components-button.has-icon {
+	width: 20px;
+	min-width: 0;
+	height: 20px;
+	padding: 0;
+	border-radius: 50%;
+	background: var(--wpds-color-background-interactive-brand-strong);
+	color: var(--wpds-color-foreground-interactive-brand-strong);
+}
+
+.admin-app__menu-item-add svg {
+	width: 20px;
+	height: 20px;
+}
+
+.admin-app__menu-item:is(:hover, .is-selected) .admin-app__menu-item-add .components-button {
+	box-shadow: 0 0 0 1px var(--wpds-color-foreground-interactive-brand-strong);
+}
+
+.admin-app__menu-item.is-dragging {
+	opacity: 0.4;
+}
+
+/* Where the item goes. */
+.admin-app__menu-item:is(.is-drop-before, .is-drop-after)::after {
+	content: "";
+	position: absolute;
+	inset-block-start: -1px;
+	inset-inline: calc(var(--level) * var(--wpds-dimension-padding-xl)) 0;
+	height: 2px;
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-stroke-interactive-brand);
+	pointer-events: none;
+}
+
+.admin-app__menu-item.is-drop-after::after {
+	inset-block: auto -1px;
+}
+
+.admin-app__menu-item.is-drop-inside {
+	background: var(--wpds-color-background-interactive-brand-weak-active);
+	color: var(--wpds-color-foreground-content-neutral);
+}
+
+@media (hover: hover) {
+
+	.admin-app__menu-item:hover:not(.is-dragging) .admin-app__menu-item-add {
+		opacity: 1;
+		pointer-events: auto;
+	}
+}
+
+.admin-app__menu-item-add:has(:focus-visible) {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+/* The end of the menu, below the rows that scroll. */
+.admin-app__menu-add {
+	display: flex;
+	flex: none;
+	gap: var(--wpds-dimension-gap-xs);
+	align-items: center;
+	height: 32px;
+	margin-inline: var(--wpds-dimension-padding-sm);
+	/* Its icon is below those of the rows, which have a handle. */
+	padding: 0;
+	padding-inline-start: calc(var(--wpds-dimension-padding-md) - 1px);
+	border: 1px dashed transparent;
+	border-radius: var(--wpds-border-radius-sm);
+	background: none;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: inherit;
+	text-align: start;
+	cursor: var(--wpds-cursor-control);
+}
+
+.admin-app__menu-add:hover {
+	background: var(--wpds-color-background-interactive-neutral-weak-active);
+	color: var(--wpds-color-foreground-content-neutral);
+}
+
+.admin-app__menu-add:focus-visible {
+	outline: 2px solid var(--wpds-color-stroke-focus);
+	outline-offset: -2px;
+}
+
+.admin-app__menu-add.is-target {
+	border-color: var(--wpds-color-stroke-surface-neutral);
+}
+
+.admin-app__menu-add.is-over {
+	border-color: var(--wpds-color-stroke-interactive-brand);
+	background: var(--wpds-color-background-surface-brand);
+}
+
+/* What plugins print for the classic screen, in the design of the fields above. */
+.admin-app__menu-fields .admin-app__menu-plugins {
+	width: auto;
+	padding: 0;
+	border: 0;
+	background: none;
+}
+
+.admin-app__menu-plugins :is(p, fieldset, label) {
+	width: auto;
+	margin: 0;
+	color: inherit;
+	font-size: inherit;
+}
+
+.admin-app__menu-plugins,
+.admin-app__menu-plugins > div {
+	display: grid;
+	gap: var(--wpds-dimension-gap-lg);
+}
+
+.admin-app__menu-plugins :is(input:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"]), select, textarea) {
+	width: 100%;
+	max-width: none;
+	margin-block-start: var(--wpds-dimension-gap-xs);
+}
+
+/* Finds something for the menu, in the place where it goes. */
+.admin-app__menu-picker,
+.admin-app__menu-picker > td {
+	display: block;
+	padding: 0;
+}
+
+.admin-app__menu-picker {
+	padding-block: var(--wpds-dimension-padding-xs);
+	padding-inline-start: calc(var(--level) * var(--wpds-dimension-padding-xl));
+}
+
+.admin-app__picker {
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--wpds-color-stroke-interactive-brand);
+	border-radius: var(--wpds-border-radius-md);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	overflow: hidden;
+}
+
+/* The rows above it get smaller first, so that all of it shows. */
+.admin-app__menu:has(> .admin-app__picker) .admin-app__menu-rows {
+	flex-shrink: 1000;
+	min-height: min(64px, max-content);
+}
+
+.admin-app__menu > .admin-app__picker {
+	flex: 0 1 auto;
+	min-height: 160px;
+	margin: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-sm) 0;
+}
+
+.admin-app__picker-search,
+.admin-app__picker-filter,
+.admin-app__picker > footer {
+	display: flex;
+	flex: none;
+	gap: var(--wpds-dimension-gap-xs);
+	align-items: center;
+	padding: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-sm);
+}
+
+.admin-app__picker .admin-app__picker-search {
+	padding-inline-start: calc(var(--wpds-dimension-padding-md) - 1px);
+	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+/* The frame of the picker shows the focus. */
+.admin-app__picker .admin-app__picker-search input:is(input, :focus) {
+	flex: 1;
+	min-width: 0;
+	min-height: 32px;
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+	color: inherit;
+	font: inherit;
+	outline: 0;
+}
+
+.admin-app__picker:has(input:focus) {
+	box-shadow: 0 0 0 1px var(--wpds-color-stroke-interactive-brand);
+}
+
+/* One line, even with the post types of many plugins. */
+.admin-app__picker .admin-app__picker-filter {
+	padding-inline: calc(var(--wpds-dimension-padding-md) - 1px);
+	mask-image: linear-gradient(to right, transparent, currentcolor 11px calc(100% - 32px), transparent);
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+[dir="rtl"] .admin-app__picker .admin-app__picker-filter {
+	mask-image: linear-gradient(to left, transparent, currentcolor 11px calc(100% - 32px), transparent);
+}
+
+.admin-app__picker-filter button {
+	flex: none;
+	height: 24px;
+	padding-inline: var(--wpds-dimension-padding-sm);
+	border: 0;
+	border-radius: var(--wpds-border-radius-xl);
+	background: var(--wpds-color-background-interactive-neutral-weak-active);
+	color: inherit;
+	font: inherit;
+	font-size: var(--wpds-typography-font-size-sm);
+	white-space: nowrap;
+	cursor: var(--wpds-cursor-control);
+}
+
+.admin-app__picker-filter button[aria-pressed="true"] {
+	background: var(--wpds-color-background-interactive-brand-strong);
+	color: var(--wpds-color-foreground-interactive-brand-strong);
+}
+
+.admin-app__picker-filter button:focus-visible {
+	outline: 2px solid var(--wpds-color-stroke-focus);
+	outline-offset: 1px;
+}
+
+.admin-app__picker ul {
+	flex: 0 1 auto;
+	min-height: 0;
+	max-height: 420px;
+	margin: 0;
+	padding: 0 var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-xs);
+	overflow-y: auto;
+}
+
+.admin-app__menu-picker .admin-app__picker ul {
+	/* The rows below stay where they are while someone types. */
+	height: 228px;
+}
+
+.admin-app__picker li {
+	display: flex;
+	gap: var(--wpds-dimension-gap-xs);
+	align-items: center;
+	min-height: 32px;
+	margin: 0;
+	padding-inline: calc(var(--wpds-dimension-padding-sm) - 1px);
+	border-radius: var(--wpds-border-radius-sm);
+	cursor: var(--wpds-cursor-control);
+}
+
+.admin-app__picker li.is-active {
+	background: var(--wpds-color-background-interactive-neutral-weak-active);
+}
+
+.admin-app__picker-kind {
+	margin-inline-start: auto;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-xs);
+	white-space: nowrap;
+}
+
+/* The box to choose several is in the place of the icon. */
+.admin-app__picker-checkbox {
+	display: none;
+	box-sizing: border-box;
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin: var(--wpds-dimension-gap-xs);
+	border: 1px solid var(--wpds-color-stroke-interactive-neutral);
+	border-radius: var(--wpds-border-radius-xs);
+}
+
+.admin-app__picker-checkbox svg {
+	margin: calc(-1 * var(--wpds-dimension-gap-xs) - 1px);
+}
+
+.admin-app__picker li[aria-selected="true"] .admin-app__picker-checkbox {
+	border-color: transparent;
+	background: var(--wpds-color-background-interactive-brand-strong);
+	color: var(--wpds-color-foreground-interactive-brand-strong);
+}
+
+.admin-app__picker :is(li.is-active, .has-checked li) > .admin-app__picker-checkbox {
+	display: block;
+}
+
+.admin-app__picker :is(li.is-active, .has-checked li) > svg:has(+ .admin-app__picker-checkbox) {
+	display: none;
+}
+
+.admin-app__picker > p {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-md);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__picker > footer {
+	justify-content: flex-end;
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+/* Where visitors see the menu. What someone can do with several items is in the same place. */
+.admin-app__menu-reach,
+.admin-app__menu-selection {
+	display: flex;
+	flex: none;
+	gap: var(--wpds-dimension-gap-xs);
+	align-items: center;
+	height: 24px;
+	margin-block-start: var(--wpds-dimension-padding-sm);
+	/* In line with the title. */
+	padding-inline: var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-lg);
+	font-size: var(--wpds-typography-font-size-sm);
+}
+
+.admin-app__menu-selection > span {
+	flex: 1;
+	white-space: nowrap;
+}
+
+.admin-app__menu-reach button {
+	padding: 0;
+	border: 0;
+	border-radius: var(--wpds-border-radius-sm);
+	background: none;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: inherit;
+	text-align: start;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: var(--wpds-cursor-control);
+}
+
+.admin-app__menu-reach button:hover {
+	color: var(--wpds-color-foreground-content-neutral);
+}
+
+.admin-app__menu-reach button:focus-visible {
+	outline: 2px solid var(--wpds-color-stroke-focus);
+	outline-offset: 2px;
+}
+
+.admin-app__menu-empty {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-lg);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	text-align: center;
+}
+
+/* The header of the site above the settings of an item. */
+.admin-app__canvas.is-strip {
+	flex: none;
+	max-height: 45%;
+	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+/* A phone shows the menu of the site behind a button. */
+@container admin-app-surface (width < 820px) {
+	.admin-app__canvas.is-strip {
+		display: none;
+	}
+}
+
+.admin-app__menu-fields {
+	box-sizing: border-box;
+	display: grid;
+	flex: 1;
+	gap: var(--wpds-dimension-gap-lg);
+	align-content: start;
+	width: 100%;
+	max-width: 640px;
+	min-height: 0;
+	padding: var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-2xl);
+	overflow-y: auto;
+}
+
+.admin-app__menu-fields :is(h3, p, ul) {
+	margin: 0;
+}
+
+.admin-app__menu-fields h3 {
+	font-size: var(--wpds-typography-font-size-md);
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+}
+
+.admin-app__menu-fields li > span {
+	display: block;
+	font-size: var(--wpds-typography-font-size-sm);
+}
+
+.admin-app__menu-fields li + li {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+}
+
+.admin-app__menu-fields :is(.admin-app__menu-target, li) > span {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__site-path {
+	overflow: hidden;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.admin-app__menu-dialog {
+	display: grid;
+	gap: var(--wpds-dimension-gap-lg);
+}
+
+.admin-app__menu-dialog :is(p, ul, li) {
+	margin: 0;
+}
+
+.admin-app__menu-dialog footer {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	justify-content: flex-end;
+}

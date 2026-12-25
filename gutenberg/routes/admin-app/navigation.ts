@@ -251,7 +251,12 @@ function getPageScreens(): string[] {
  */
 function needsPageLoad( path: string ): boolean {
 	const page = getPageData();
-	if ( ! page || ! currentScreen ) {
+	if (
+		! page ||
+		! currentScreen ||
+		// All data on the page is about the theme of a preview, or not.
+		/[?&]wp_theme_preview=/.test( path + currentPath )
+	) {
 		return true;
 	}
 	// Such a script only does that when the page loads, so other rows need that too.
