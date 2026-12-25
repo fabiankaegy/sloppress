@@ -898,11 +898,12 @@ export function NavigationScreen( { screen }: { screen: NavigationData } ) {
 				isDoneRef.current = true;
 				navigate( getUrl( key ) );
 			} else {
-				await saveMenu( screen.key, screen.version, menuToSave );
+				await saveMenu( screen.key, screen.version, menuToSave, draft );
 			}
 			return __( 'Navigation saved.' );
-		}, __( 'The navigation could not be saved.' ) );
-	}, [ change, navigate, screen, isDirty, isNew, state ] );
+			// The reason is enough. When the answer got lost, nobody knows whether the server saved the menu.
+		} );
+	}, [ change, navigate, screen, isDirty, isNew, state, draft ] );
 	const [ isDeleting, setIsDeleting ] = useState( false );
 	const deleteNow = () => {
 		setIsDeleting( false );

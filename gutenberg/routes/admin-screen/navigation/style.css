@@ -389,7 +389,20 @@
 	overflow-y: auto;
 }
 
-.admin-app__menu-picker .admin-app__picker ul {
+.admin-app__picker-error {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	justify-content: center;
+	padding: var(--wpds-dimension-padding-lg);
+}
+
+.admin-app__picker-error p {
+	margin: 0;
+}
+
+.admin-app__menu-picker .admin-app__picker :is(ul, .admin-app__picker-error) {
 	/* The rows below stay where they are while someone types. */
 	height: 228px;
 }
