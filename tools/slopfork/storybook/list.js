@@ -49,7 +49,8 @@ async function getComponents( project, { filter = '', hasMarkup = false } = {} )
 	const components = [];
 	for ( const file of project.getSources() ) {
 		const component = project.getStories( file );
-		if ( ! component ) {
+		// Agents find a component without a block in the code, because it has no block markup.
+		if ( ! component || component.component ) {
 			continue;
 		}
 		const { meta, stories } = component;
@@ -86,7 +87,7 @@ const getProblems = ( project ) =>
 	project
 		.getSources()
 		.map( ( file ) => project.getStories( file )?.meta )
-		.filter( ( meta ) => meta?.parameters.wordpress.error )
+		.filter( ( meta ) => meta?.parameters.wordpress?.error )
 		.map( ( { title, parameters } ) => `${ title.replace( /(^|\/)Components\//, '$1' ) }: ${ parameters.wordpress.error.split( '\n' )[ 0 ] }` );
 
 const describeProp = ( { name, label, type, default: initial, description } ) => `- \`${ name }\`: ${ type }${ initial ? `, default ${ initial }` : '' }${ label && label.toLowerCase() !== name.toLowerCase() ? ` (${ label })` : '' }${ description ? `. ${ description }` : '' }`;

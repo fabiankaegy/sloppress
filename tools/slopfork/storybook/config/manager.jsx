@@ -75,9 +75,21 @@ function Panel() {
 	);
 }
 
+/** Whether WordPress renders the story. A shared React component has no block markup. */
+function useStoryInWordPress() {
+	const [ , update ] = useState();
+	const { storyId } = useStorybookApi().getUrlState();
+	useChannel( { 'wordpress/can-save': ( next ) => update( ( saveable = next ) ) } );
+	return saveable.storyId === storyId;
+}
+
 function CopyMarkup() {
 	const [ isCopied, setIsCopied ] = useState( false );
+	const isInWordPress = useStoryInWordPress();
 	useChannel( { [ MARKUP ]: ( next ) => ( markup = next ) } );
+	if ( ! isInWordPress ) {
+		return null;
+	}
 	const copy = async () => {
 		await navigator.clipboard.writeText( markup );
 		setIsCopied( true );
@@ -133,10 +145,7 @@ function NewStoryForm( { onHide } ) {
 }
 
 function NewStory() {
-	const [ , update ] = useState();
-	const { storyId } = useStorybookApi().getUrlState();
-	useChannel( { 'wordpress/can-save': ( next ) => update( ( saveable = next ) ) } );
-	if ( saveable.storyId !== storyId || ! saveable.canSave ) {
+	if ( ! useStoryInWordPress() || ! saveable.canSave ) {
 		return null;
 	}
 	return (

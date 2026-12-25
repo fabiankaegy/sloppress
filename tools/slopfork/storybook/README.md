@@ -48,7 +48,7 @@ Then add the commands to your `package.json`, so that everybody in the team has 
 | Templates and template parts | One, with a menu, posts, and a page to show |
 | Block styles for blocks of WordPress, from PHP or `theme.json` | One for each style |
 | Style variations of the theme | A menu in the toolbar, for all stories |
-| React components without a block, such as a shared button | The ones that you write, with the styles of the theme |
+| React components without a block, such as a shared button, in `.tsx` files | The default, and one for each choice and `boolean` in their TypeScript props, with the styles of the theme |
 
 The examples come from the `example` in `block.json`. Without one, they are guessed from the names and types of the attributes: `imageId` gets an image, and `heading` a short text. An `example` is worth it, because the inserter of WordPress shows it too.
 
@@ -57,6 +57,7 @@ The examples come from the `example` in `block.json`. Without one, they are gues
 - Patterns that a plugin registers without a file in `patterns/`.
 - Variations that only exist in JavaScript.
 - Blocks without a `block.json`.
+- React components in `.js` and `.jsx` files, because nothing says what their props are, and those next to a `block.json`, because they are a part of that block. You can write stories for all of them.
 
 ## While you build
 
@@ -147,6 +148,7 @@ export const Nested: Story = {
 };
 ```
 
+- **React components without a block:** When you write stories for one, it has only these. Without them, Storybook makes up a value for each required prop: the first choice, or the name of the prop as a text. An optional `children` gets a text too, if its type allows one. For some, nobody can, such as a function that returns an element. The same goes for a type that is wrapped in another one, such as `Extended< Props, 'div' >`, because reading that needs a type checker. The story then says so, and `wp-storybook test` skips it. What a component imports has to be installed, also packages such as `@wordpress/element` that your build leaves out.
 - **The default export is also for the stories that are there already.** So better examples in its `args` are in all of them.
 - **`args`** are the attributes of the block. What you leave out has the example.
 - **`render`** can only have blocks, because WordPress renders them. `<Block>` is any block, with its attributes as props.
@@ -203,7 +205,7 @@ There is nothing to install here. The command is `node tools/slopfork/storybook/
 | `cli.js` | The command |
 | `sources.js`, `wordpress.js` | Find the themes and plugins of a project, and WordPress |
 | `project.js`, `watch-build.js` | What is in the project, its builds, and its errors |
-| `stories.js`, `samples.js` | The stories that nobody wrote, and their content |
+| `stories.js`, `samples.js`, `components.js` | The stories that nobody wrote, and their content |
 | `php.js`, `php-wasm.js`, `php/` | WordPress for one request at a time |
 | `editor.js` | The post editor without its bars |
 | `vite.js`, `config/` | What this adds to Storybook |
