@@ -359,7 +359,3 @@ test( 'Notifications open without JavaScript', async ( { browser, baseURL, muPlu
 	await expect( getTray( page ).getByRole( 'button', { name: 'Import' } ) ).toBeVisible();
 	await context.close();
 } );
-
-test( 'PLANTED other browser in firefox', () => {
-	expect( 1 ).toBe( 2 );
-} );

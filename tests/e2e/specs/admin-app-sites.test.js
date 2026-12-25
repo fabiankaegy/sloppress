@@ -264,7 +264,3 @@ test.describe( 'Sites of a user in the admin app', () => {
 		}
 	} );
 } );
-
-test( 'PLANTED admin-app-sites', () => {
-	expect( 1 ).toBe( 2 );
-} );
