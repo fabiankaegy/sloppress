@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from '@wordpress/element';
+import { useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
 import { Button, ButtonLink, Link } from '@wordpress/ui';
@@ -18,7 +18,6 @@ import type { Panel } from './panel-content';
 import { placePrinted } from './screen-data';
 import { Snackbars } from './snackbars';
 import type { AdminScreenState } from './use-admin-screen';
-import { watchContent } from './content-limits';
 
 /**
  * Whether there is no room for the label of a button next to the title on a phone. This
@@ -339,7 +338,6 @@ export function AdminScreen( {
 	form?: ComponentProps< 'form' >;
 	children: ReactNode;
 } ) {
-	useEffect( () => watchContent( document.getElementById( 'wpwrap' )! ), [] );
 	const Surface = ( form ? 'form' : 'div' ) as 'form';
 	const links = navigation?.items
 		.filter(

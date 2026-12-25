@@ -1329,6 +1329,53 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_init
+	 * @covers ::wp_admin_app_balance_html
+	 *
+	 * @dataProvider data_broken_notices
+	 *
+	 * @param string $notice   What a plugin prints.
+	 * @param string $expected The text that shows.
+	 */
+	public function test_a_broken_notice_does_not_contain_the_rest_of_the_page( $notice, $expected ) {
+		$_GET['post_type'] = 'post';
+		$open              = wp_admin_app_post_list_init( 'post' );
+		add_action(
+			'admin_notices',
+			static function () use ( $notice ) {
+				echo $notice;
+			}
+		);
+		$html = get_echo(
+			static function () use ( $open ) {
+				do_action( 'admin_notices' );
+				echo $open();
+			}
+		);
+
+		$body = Dom\HTMLDocument::createFromString( "<!DOCTYPE html><body>$html", LIBXML_NOERROR )->body;
+		$this->assertSame( $expected, trim( $body->querySelector( '#wp-admin-app-printed > #wp-admin-app-notices' )->textContent ) );
+		$this->assertNotNull( $body->querySelector( '#wp-admin-app-root' ) );
+		$this->assertNull( $body->querySelector( '#wp-admin-app-notices #wp-admin-app-data' ) );
+		$this->assertIsArray( json_decode( $body->querySelector( '#wp-admin-app-data' )->textContent, true ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_broken_notices() {
+		return array(
+			'an end too many' => array( '<div class="notice">Größe</div></div></div>', 'Größe' ),
+			'no end'          => array( '<div class="notice"><p><b>Größe', 'Größe' ),
+			'an open comment' => array( '<div class="notice">Größe</div><!-- The end -', 'Größe' ),
+			'an open style'   => array( '<div class="notice">Größe</div><style>', 'Größe' ),
+			'an open script'  => array( '<div class="notice">Größe</div><script>', 'Größe' ),
+		);
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_post_list_screen
 	 */
 	public function test_the_list_checks_the_user_each_time_it_renders() {

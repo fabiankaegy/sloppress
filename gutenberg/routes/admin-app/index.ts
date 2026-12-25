@@ -30,6 +30,7 @@ export {
 	subscribeBundles,
 	type BundleScriptEntry,
 } from './bundles';
+export { watchContent } from './content-limits';
 export { AdminPanel, type PanelWidth } from './panel';
 export * from './screen';
 export * from './use-admin-screen';

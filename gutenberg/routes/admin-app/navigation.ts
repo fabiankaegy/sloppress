@@ -21,6 +21,7 @@ import { getPageData, isPageReady, onPageReady } from './page';
 import { preloadBundleForPath } from './bundles';
 import type { Message } from './messages';
 import {
+	askToLogIn,
 	fetchAdmin,
 	hasPendingChanges,
 	inOrder,
@@ -701,6 +702,14 @@ async function showAnswer(
 	const source = parseScreen( await response.text() );
 	const screen = readScreen( source );
 	invalidateScreens();
+	if (
+		! screen &&
+		response.redirected &&
+		// A plugin can have a login of its own. A function never leads to another page.
+		( ownPath || source.body.classList.contains( 'login' ) )
+	) {
+		throw askToLogIn();
+	}
 	if ( ! screen && ! ( response.ok && response.redirected ) ) {
 		const message = source.querySelector( '.wp-die-message' );
 		// Lines have no space between them.
@@ -709,7 +718,8 @@ async function showAnswer(
 		}
 		throw new RequestError(
 			message?.textContent?.replace( /\s+/g, ' ' ).trim() ||
-				__( 'Something went wrong. Reload the page and try again.' )
+				__( 'Something went wrong. Reload the page and try again.' ),
+			response.status
 		);
 	}
 	// Without the arguments for the notice.
@@ -780,20 +790,29 @@ export async function callFunction< Result >(
 ): Promise< Result > {
 	const opened = openedScreens;
 	const path = getPath( window.location.href );
-	const response = await fetchAdmin( path, {
-		method: 'POST',
-		body: JSON.stringify( args ),
-		headers: {
-			[ HEADER ]: '1',
-			'X-WP-Admin-App-Function': name,
-			'X-WP-Nonce': nonce ?? getLocation().data.nonce,
-			'Content-Type': 'application/json',
-		},
-	} );
-	if ( response.headers.get( 'Content-Type' )?.includes( 'json' ) ) {
-		const answer = await response.json();
+	const postCall = () =>
+		fetchAdmin( path, {
+			method: 'POST',
+			body: JSON.stringify( args ),
+			headers: {
+				[ HEADER ]: '1',
+				'X-WP-Admin-App-Function': name,
+				'X-WP-Nonce': nonce ?? getLocation().data.nonce,
+				'Content-Type': 'application/json',
+			},
+		} );
+	let response = await postCall();
+	const isJson = () =>
+		response.headers.get( 'Content-Type' )?.includes( 'json' );
+	let answer = isJson() && ( await response.json() );
+	if ( answer?.nonce ) {
+		// The page was open for a long time, or someone has logged in again. Nothing has run yet.
+		nonce = answer.nonce;
+		response = await postCall();
+		answer = isJson() && ( await response.json() );
+	}
+	if ( answer ) {
 		if ( ! response.ok ) {
-			nonce = answer.nonce ?? nonce;
 			throw new RequestError( answer.message );
 		}
 		return answer.result;

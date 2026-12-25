@@ -142,4 +142,75 @@ test.describe( 'The admin with more content than expected', () => {
 		await page.goto( '/' );
 		await expect( picture ).toHaveCSS( 'content', /^url\("data:image/ );
 	} );
+
+	test( 'shows the screen when the markup of a notice has no end', async ( {
+		admin,
+		muPlugin,
+		page,
+		postFactory,
+	} ) => {
+		await postFactory.create( { title: 'Below', status: 'publish' } );
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_broken_notice',
+			`add_action( 'admin_notices', function () {
+				echo '</div></div><div class="notice notice-info"><p><b>Broken</p></div><style>.e2e{}</style><!-- The end -';
+			} );`
+		);
+		await admin.visitAdminPage( 'options-general.php' );
+		await expect(
+			page.getByRole( 'textbox', { name: 'Site Title' } )
+		).toBeVisible();
+		await expect( page.getByText( 'Broken', { exact: true } ) ).toBeVisible();
+		await admin.visitAdminPage( 'edit.php' );
+		await expect(
+			page.getByRole( 'link', { name: 'Below', exact: true } )
+		).toBeVisible();
+	} );
+
+	test( 'shows the list when a column cuts a character', async ( {
+		admin,
+		muPlugin,
+		page,
+		postFactory,
+	} ) => {
+		await postFactory.create( { title: 'Cut', status: 'publish' } );
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_cut_character',
+			`add_filter( 'manage_posts_columns', fn( $columns ) => $columns + array( 'cut' => 'Summary' ) );
+			add_action( 'manage_posts_custom_column', function ( $column ) {
+				echo 'cut' === $column ? substr( 'Größe', 0, 3 ) : '';
+			} );`
+		);
+		await admin.visitAdminPage( 'edit.php' );
+		await expect(
+			page
+				.locator( '#wp-admin-app' )
+				.getByRole( 'row' )
+				.filter( { hasText: 'Cut' } )
+				.getByText( 'Gr\uFFFD', { exact: true } )
+		).toBeVisible();
+	} );
+
+	test( 'says when the script of a screen does not load', async ( {
+		admin,
+		page,
+	} ) => {
+		let isBroken = true;
+		await page.route( /\/admin-app-fonts\./, ( route ) =>
+			isBroken ? route.abort() : route.continue()
+		);
+		await admin.visitAdminPage( 'font-library.php' );
+		await expect(
+			page.getByText( 'This screen could not be loaded.' )
+		).toBeVisible();
+		isBroken = false;
+		await page.getByRole( 'link', { name: 'Reload' } ).click();
+		await expect(
+			page.getByRole( 'heading', { name: 'Fonts', level: 1 } )
+		).toBeVisible();
+	} );
 } );

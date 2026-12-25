@@ -35,6 +35,15 @@ const runAction = async ( page, text, name ) => {
 		.click();
 };
 
+/** Uses the dialog that shows when nobody is logged in anymore. */
+const logInAgain = async ( page, { username, password } ) => {
+	const login = page.frameLocator( '#wp-auth-check-frame' );
+	await login.getByLabel( 'Username or Email Address' ).fill( username );
+	await login.getByLabel( 'Password', { exact: true } ).fill( password );
+	await login.getByRole( 'button', { name: 'Log In' } ).click();
+	await expect( page.locator( '#wp-auth-check-wrap' ) ).toBeHidden();
+};
+
 /** Moves a post to the Trash, and confirms it. */
 const trashPost = async ( page, title ) => {
 	await runAction( page, title, 'Trash' );
@@ -327,16 +336,68 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			`add_filter( 'nonce_life', fn() => 5 * DAY_IN_SECONDS );`
 		);
 		await trashPost( page, post.title );
-		await expect( snackbar( page, 'was out of date' ) ).toBeVisible();
-		await expect( row( page, post.title ) ).toBeVisible();
-		expect( ( await getPost( requestUtils, post ) ).status ).toBe(
-			'publish'
-		);
-
-		// The answer had the current version.
-		await trashPost( page, post.title );
 		await expect( snackbar( page, 'moved to the trash' ) ).toBeVisible();
 		await expect( row( page, post.title ) ).toHaveCount( 0 );
+	} );
+
+	test( 'keeps a quick edit when nobody is logged in anymore', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const [ post ] = await openPosts( { admin, postFactory }, [ 'draft' ] );
+		await row( page, post.title ).hover();
+		await row( page, post.title )
+			.getByRole( 'button', { name: 'Quick edit' } )
+			.click();
+		const dialog = page
+			.getByRole( 'dialog' )
+			.filter( { has: page.getByRole( 'textbox', { name: 'Title' } ) } );
+		const title = `${ post.title } renamed`;
+		await dialog.getByRole( 'textbox', { name: 'Title' } ).fill( title );
+
+		await page.context().clearCookies();
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( dialog ).toContainText( 'You are logged out.' );
+		await logInAgain( page, requestUtils.user );
+
+		await expect(
+			dialog.getByRole( 'textbox', { name: 'Title' } )
+		).toHaveValue( title );
+		// The nonce of the page is from the session before.
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( snackbar( page, '1 item updated.' ) ).toBeVisible();
+		expect( ( await getPost( requestUtils, post ) ).title.raw ).toBe(
+			title
+		);
+	} );
+
+	test( 'keeps a form when nobody is logged in anymore', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await admin.visitAdminPage( 'options-general.php' );
+		await waitForApp( page );
+		const tagline = page.getByRole( 'textbox', { name: 'Tagline' } );
+		const before = await tagline.inputValue();
+		const text = `Tagline ${ randomUUID() }`;
+		await tagline.fill( text );
+		const save = getApp( page ).getByRole( 'button', { name: 'Save' } );
+		await page.context().clearCookies();
+		await save.click();
+		await expect( snackbar( page, 'You are logged out.' ) ).toBeVisible();
+		await logInAgain( page, requestUtils.user );
+		await expect( tagline ).toHaveValue( text );
+
+		await save.click();
+		await expect( snackbar( page, 'Settings saved.' ) ).toBeVisible();
+		await page.reload();
+		await expect( tagline ).toHaveValue( text );
+		await tagline.fill( before );
+		await save.click();
+		await expect( snackbar( page, 'Settings saved.' ) ).toBeVisible();
 	} );
 
 	test( 'shows a quick edit at once, and keeps it when it does not work', async ( {

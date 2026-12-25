@@ -336,21 +336,42 @@ function wp_admin_app_init( $request, $classic_url = '' ) {
 	 * The app has an element for the notices. What the screen prints after the start of
 	 * the app is in there.
 	 */
-	$end  = null;
-	$open = static function () use ( $request, $classic_url, &$end ) {
+	$end   = null;
+	$level = null;
+	$open  = static function () use ( $request, $classic_url, &$end, &$level ) {
 		if ( null === $end ) {
 			try {
 				$end = wp_admin_app_open( $request, $classic_url );
+				if ( $end ) {
+					$level = ob_get_level();
+					ob_start( 'wp_admin_app_balance_html' );
+				}
 			} catch ( Throwable $error ) {
 				// Most likely, the code of a plugin.
 				error_log( 'The admin app can not show ' . wp_json_encode( $request ) . ". $error" );
 				$end = '';
 			}
+		} elseif ( null !== $level ) {
+			while ( ob_get_level() > $level ) {
+				ob_end_flush();
+			}
+			$level = null;
 		}
 		return $end;
 	};
 	add_action( 'admin_notices', $open, PHP_INT_MIN );
 	return $open;
+}
+
+/**
+ * Closes the elements and comments that markup of a plugin leaves open, so that they do not contain the rest of
+ * the page, with the data and the scripts of the app.
+ *
+ * @param string $html The markup.
+ * @return string The markup, or an empty string when there is nothing in it.
+ */
+function wp_admin_app_balance_html( $html ) {
+	return '' === trim( $html ) ? '' : trim( Dom\HTMLDocument::createFromString( "<!DOCTYPE html><meta charset=\"utf-8\"><body>$html", LIBXML_NOERROR )->body->innerHTML );
 }
 
 /**
@@ -577,7 +598,8 @@ function wp_admin_app_open( $request, $classic_url, $kind = 'list' ) {
 		}
 	}
 	unset( $data['screen']['html'], $data['screen']['parts'] );
-	$json = wp_json_encode( $data, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR );
+	// A plugin can cut a text in the middle of a character.
+	$json = wp_json_encode( $data, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR );
 	if ( $classic_url ) {
 		// Only for this request. The user has not chosen the classic screen.
 		$classic_url = add_query_arg( 'admin_app', 'off', remove_query_arg( array( 'posts_list', 'admin_screen' ), $classic_url ) );

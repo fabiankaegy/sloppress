@@ -72,15 +72,11 @@ function markLoaded( { target }: Event ) {
  * @param root The element around the toolbar and the app.
  */
 export function watchContent( root: Element ) {
-	if ( root.hasAttribute( 'data-is-watched' ) ) {
-		return;
-	}
-	root.setAttribute( 'data-is-watched', '' );
 	root.addEventListener( 'pointerover', showFullText );
 	// These events do not bubble.
 	root.addEventListener( 'error', markMissing, true );
 	root.addEventListener( 'load', markLoaded, true );
-	// The ones that failed before React was ready.
+	// The ones that failed before this script ran.
 	root.querySelectorAll( 'img' ).forEach( ( image ) => {
 		if ( image.complete && ! image.naturalWidth && image.currentSrc ) {
 			image.setAttribute( MISSING, '' );

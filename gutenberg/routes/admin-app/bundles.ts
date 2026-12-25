@@ -12,10 +12,6 @@ export interface BundleScriptEntry {
  */
 const registry = new Map< string, ComponentType< any > >();
 const pending = new Map< string, Promise< ComponentType< any > > >();
-const resolvers = new Map<
-	string,
-	( component: ComponentType< any > ) => void
->();
 const listeners = new Set< () => void >();
 const loadedScripts = new Map< string, Promise< void > >();
 let idleScheduled = false;
@@ -29,8 +25,6 @@ let idleScheduled = false;
 export function registerBundle( name: string, bundle: unknown ) {
 	const component = bundle as ComponentType< any >;
 	registry.set( name, component );
-	resolvers.get( name )?.( component );
-	resolvers.delete( name );
 	listeners.forEach( ( fn ) => fn() );
 }
 
@@ -132,13 +126,23 @@ export function loadBundle( name: string ): Promise< ComponentType< any > > {
 		for ( const entry of entries ) {
 			await injectEntry( entry );
 		}
-		const loaded = registry.get( name );
-		if ( loaded ) {
-			return loaded;
+		if (
+			! registry.get( name ) &&
+			! ( entries.length && document.readyState === 'complete' )
+		) {
+			// It is in the page, and has not run yet.
+			await new Promise< unknown >( ( resolve ) => {
+				subscribeBundles( () => registry.get( name ) && resolve( 0 ) );
+				if ( entries.length ) {
+					window.addEventListener( 'load', resolve );
+				}
+			} );
 		}
-		return await new Promise< ComponentType< any > >( ( resolve ) => {
-			resolvers.set( name, resolve );
-		} );
+		const loaded = registry.get( name );
+		if ( ! loaded ) {
+			throw new Error( `The script of ${ name } does not work` );
+		}
+		return loaded;
 	} )();
 	pending.set( name, promise );
 	promise.catch( () => pending.delete( name ) );
@@ -223,9 +227,9 @@ export function preloadBundleForPath( path: string ) {
 	const file = pathname.split( '/' ).pop() ?? '';
 	const page = PAGES[ file ] ?? new URLSearchParams( query ).get( 'page' );
 	if ( page ) {
-		void loadBundle( getPageBundle( page ) );
+		loadBundle( getPageBundle( page ) ).catch( () => {} );
 	} else if ( file === 'edit.php' ) {
-		void loadBundle( 'posts' );
+		loadBundle( 'posts' ).catch( () => {} );
 	} else if (
 		[
 			'users.php',
@@ -235,7 +239,7 @@ export function preloadBundleForPath( path: string ) {
 			'link-manager.php',
 		].includes( file )
 	) {
-		void loadBundle( 'list' );
+		loadBundle( 'list' ).catch( () => {} );
 	} else if (
 		! [
 			'options-general.php',
@@ -250,6 +254,6 @@ export function preloadBundleForPath( path: string ) {
 			'user-new.php',
 		].includes( file )
 	) {
-		void loadBundle( 'more' );
+		loadBundle( 'more' ).catch( () => {} );
 	}
 }

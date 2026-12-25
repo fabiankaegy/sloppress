@@ -908,11 +908,18 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Dates** in the lists of posts have the format of the settings.
 - **Quick edit** has the author of the post, also when that person can not write anymore.
 
+**When something does not work:**
+
+- **Nobody is logged in anymore:** The login dialog of WordPress opens on top of the screen, and what someone typed stays (`askToLogIn()` in `requests.ts`). A page from an old session, or one that was open for a day, gets its new nonce with the first answer, and sends the change again. A form does that only when WordPress refused it with a 403 and its nonce is really another one now (`updateNonces()` in `use-forms.ts`), so nothing is saved twice.
+- **Notices** with an open element, comment or `<style>` can not contain the rest of the page. `wp_admin_app_balance_html()` closes them.
+- **A column that cuts a character** shows `�` there, and not the classic list.
+- **A script that does not load** opens the classic screen, or says so when there is none.
+
 **To try it:** `php tools/slopfork/admin/worst-case/seed.php <folder of a test site>` fills a site with such content, and with a plugin that adds columns, notices, menus and fields. `?worst_notices=1` shows many notices on any screen. Only use it for a test site.
 
 **Files:** `content-limits.css` and `content-limits.ts` in `gutenberg/routes/admin-app/`, and the end of `src/wp-includes/css/admin-bar-design.css`. Small changes are in `screen.tsx` next to the first ones, `admin-screen/list-screen.tsx`, and `admin-app-quick-edit.php`.
 
-**Tests:** `tests/e2e/specs/admin-app-content-limits.test.js`, `gutenberg/routes/admin-app/test/content-limits.browser.test.ts` and `tests/phpunit/tests/admin/wpAdminApp.php`.
+**Tests:** `tests/e2e/specs/admin-app-content-limits.test.js`, `tests/e2e/specs/admin-app-changes.test.js`, `gutenberg/routes/admin-app/test/content-limits.browser.test.ts`, `request-error.jsdom.test.ts` next to it, and `tests/phpunit/tests/admin/wpAdminApp.php`.
 
 ### DataViews and DataForm only render what changed
 
