@@ -799,6 +799,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **The pages of other sections** open next to the menu. The pointer can go to them across other items. They are not in the order of the Tab key: the arrow keys open them, and Escape closes them. On touch screens, a tap opens the section.
 - **The menu scrolls on its own,** and only when it is too long. That is why the pages next to it are `position: fixed`.
 - **A classic screen is a sheet, too,** with the corners of the app. Its background can come from any element of a plugin, so the frame is on top of it: the shadow of an element that belongs to the menu. Bars of plugins stay visible. Nothing is between the toolbar and the sheet, so the sheet never moves.
+- **When a page loads,** upstream moves each item in a layer of its own, on top of the page (`view-transitions.css`). The menu here scrolls, so its layer cuts them off. Otherwise the items that are scrolled away show over the toolbar for a moment.
 - **On a phone,** the menu is a drawer on top of the page, under the toolbar. The page keeps its place under a dark layer, does not scroll, and is `inert`. The drawer opens at the current section. `common.js` still opens and closes it, by a class on `#wpwrap`, and `admin-navigation.js` follows that class.
 
 **When syncing:** `common.js` does not open submenus when `admin-navigation.js` is on the page. When upstream changes how it does that, look whether the new script needs it.
