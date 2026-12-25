@@ -17,15 +17,13 @@ if ( $company ) {
 				array(
 					'label' => 'Acme',
 					'icon'  => includes_url( 'images/w-logo-blue.png' ),
-					'url'   => static function () use ( $company ) {
+					'url'   => static function ( $state ) use ( $company ) {
 						if ( 'fails' === $company ) {
 							return new WP_Error( 'acme', 'Acme does not answer.' );
 						}
 						if ( 'is-gone' === $company ) {
 							return 'http://localhost:1/';
 						}
-						$state = wp_generate_password( 20, false );
-						setcookie( 'acme_state', $state, 0, '/' );
 						return home_url( '/?acme_company=1&state=' . $state );
 					},
 				)
@@ -51,13 +49,14 @@ if ( $company ) {
 			// What the plugin does with the answer.
 			if ( isset( $_GET['acme_answer'] ) ) {
 				$user = get_user_by( 'login', $_GET['user'] ?? '' );
-				if ( ! hash_equals( $_COOKIE['acme_state'] ?? 'none', $_GET['state'] ) || isset( $_GET['error'] ) || ! $user ) {
+				if ( isset( $_GET['error'] ) || ! $user ) {
 					$user = new WP_Error( 'acme', 'Acme does not know you.' );
 				}
 				wp_finish_login(
 					$user,
 					array(
 						'method'        => 'e2e/acme',
+						'state'         => $_GET['state'],
 						'second_factor' => isset( $_GET['factor'] ),
 					)
 				);

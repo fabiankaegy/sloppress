@@ -35,8 +35,10 @@
  *
  *     @type string   $label The name that people know, such as the one of the company. It is not translated.
  *     @type string   $icon  The address of a square image. Default empty string.
- *     @type callable $url   Returns the address to go to, or a WP_Error. It runs after the click, so it can store
- *                           what the plugin needs when the person is back.
+ *     @type callable $url   Gets the state of this login, and returns the address to go to, or a WP_Error. It runs
+ *                           after the click, so it can store what the plugin needs when the person is back. The state
+ *                           is a text that belongs in the address, as `state` of OAuth or `RelayState` of SAML. The
+ *                           provider sends it back, and the plugin gives it to wp_finish_login().
  *     @type int      $order Lower numbers come first. Default 10.
  *     @type bool     $is_hidden Whether it has no button, such as for a plugin that lets an administrator look at the
  *                               site as another person. It works next to the only way that a site allows. Default false.
@@ -143,12 +145,17 @@ function _wp_is_login_rule_of_network() {
  * It does all that a login does: the open steps, the cookies, the hooks, and the page that the person wanted to see.
  *
  *     $user = my_plugin_check_answer(); // A WP_User, or a WP_Error with a text for the person.
- *     wp_finish_login( $user, array( 'method' => 'my-plugin/acme' ) );
+ *     wp_finish_login(
+ *         $user,
+ *         array(
+ *             'method' => 'my-plugin/acme',
+ *             'state'  => wp_unslash( $_GET['state'] ?? '' ),
+ *         )
+ *     );
  *
- * Only call it when the plugin has checked itself, on the server, that the provider says who this is, that the
- * answer is for this site, and that it belongs to a login that this browser has started. WordPress also refuses a
- * browser that has not been at wp_get_login_method_url(), because another website could otherwise log someone in to an
- * account that is not theirs. It can not see which login the answer belongs to, so the plugin has to compare that.
+ * Only call it when the plugin has checked itself, on the server, that the provider says who this is, and that the
+ * answer is for this site. With `state`, WordPress checks that this browser has started the login, because another
+ * website could otherwise log someone in to an account that is not theirs.
  *
  * A plugin can block a user with the filter {@see 'wp_authenticate_user'}, as for a password.
  *
@@ -162,6 +169,7 @@ function _wp_is_login_rule_of_network() {
  *     The login.
  *
  *     @type string      $method        The name of the registered way to log in.
+ *     @type string      $state         What the provider has sent back, see `url` of wp_register_login_method().
  *     @type bool        $second_factor Whether the provider has checked a second factor in this login. Default false.
  *     @type bool        $remember      Whether to remember the user. Default false.
  *     @type string|null $redirect_to   Where to go. Default null, for the page where the login has started.
@@ -175,6 +183,7 @@ function wp_finish_login( $user, $args ): never {
 		$args,
 		array(
 			'method'        => '',
+			'state'         => null,
 			'second_factor' => false,
 			'remember'      => false,
 			'redirect_to'   => null,
@@ -194,7 +203,10 @@ function wp_finish_login( $user, $args ): never {
 		$user = new WP_Error( 'login_method_off', _wp_get_only_login_method_text( $only ) );
 	}
 
-	if ( $user instanceof WP_User && ! $args['is_unasked'] && $return['time'] < time() - HOUR_IN_SECONDS ) {
+	if ( $user instanceof WP_User && ! $args['is_unasked'] && ! _wp_is_login_state( $args['method'], $args['state'] ) ) {
+		if ( null === $args['state'] ) {
+			_doing_it_wrong( __FUNCTION__, __( 'The state of the login is missing. The callback for the URL gets it, and the provider sends it back.' ), '7.3.0' );
+		}
 		$user = new WP_Error( 'login_not_started', __( 'This login was not started in this browser, or it took too long. Please try again.' ) );
 	}
 
@@ -303,15 +315,19 @@ function _wp_start_login_method(): never {
 	$method      = wp_get_login_methods()[ $name ] ?? null;
 	$return      = _wp_get_login_return();
 
+	// A login in another tab, which has not ended, still works.
+	$secret = $return['secret'] && $return['time'] > time() - HOUR_IN_SECONDS ? $return['secret'] : wp_generate_password( 40, false );
+
 	_wp_set_login_return(
 		array(
 			'redirect_to' => $redirect_to,
 			'time'        => $return['time'] > time() - MINUTE_IN_SECONDS ? $return['time'] : time(),
 			'count'       => $return['time'] > time() - MINUTE_IN_SECONDS ? $return['count'] + 1 : 1,
+			'secret'      => $secret,
 		)
 	);
 
-	$url = $method && ! $method['is_hidden'] ? call_user_func( $method['url'] ) : new WP_Error( 'login_method_unknown', __( 'This way to log in is not available.' ) );
+	$url = $method && ! $method['is_hidden'] ? call_user_func( $method['url'], _wp_get_login_state( $name, $secret ) ) : new WP_Error( 'login_method_unknown', __( 'This way to log in is not available.' ) );
 	if ( ! is_string( $url ) || ! in_array( wp_parse_url( $url, PHP_URL_SCHEME ), array( 'http', 'https' ), true ) ) {
 		wp_finish_login( is_wp_error( $url ) ? $url : new WP_Error( 'login_method_url', __( 'This way to log in does not work at the moment.' ) ), array( 'redirect_to' => $redirect_to ) );
 	}
@@ -322,12 +338,45 @@ function _wp_start_login_method(): never {
 }
 
 /**
+ * Returns the state of a login, which goes to the provider and comes back.
+ *
+ * It says nothing about the secret, and is another one for each way to log in, so that a provider can not use it for
+ * the login with another one.
+ *
+ * @access private
+ *
+ * @param string $name   The name of the way to log in.
+ * @param string $secret What only this browser has.
+ * @return string The state.
+ */
+function _wp_get_login_state( $name, $secret ) {
+	return hash_hmac( 'sha256', "login_state|$name|$secret", wp_salt( 'nonce' ) );
+}
+
+/**
+ * Whether this browser has started the login that a state belongs to, in the last hour.
+ *
+ * @access private
+ *
+ * @param string $name  The name of the way to log in.
+ * @param mixed  $state The state that came back.
+ * @return bool Whether it is right.
+ */
+function _wp_is_login_state( $name, $state ) {
+	$return = _wp_get_login_return();
+
+	return is_string( $state ) && $return['secret'] && $return['time'] > time() - HOUR_IN_SECONDS
+		&& hash_equals( _wp_get_login_state( $name, $return['secret'] ), $state );
+}
+
+/**
  * Returns what the browser remembers while someone is at the provider.
  *
  * @access private
  *
- * @return array{redirect_to: string, time: int, count: int} The page to come back to, and how often a login has
- *                                                           started since a time.
+ * @return array{redirect_to: string, time: int, count: int, secret: string} The page to come back to, how often a
+ *                                                           login has started since a time, and what the state is
+ *                                                           made from.
  */
 function _wp_get_login_return() {
 	$cookie = $_COOKIE[ LOGIN_RETURN_COOKIE ] ?? '';
@@ -337,6 +386,7 @@ function _wp_get_login_return() {
 		'redirect_to' => is_string( $value['redirect_to'] ?? null ) ? $value['redirect_to'] : '',
 		'time'        => (int) ( $value['time'] ?? 0 ),
 		'count'       => (int) ( $value['count'] ?? 0 ),
+		'secret'      => is_string( $value['secret'] ?? null ) ? $value['secret'] : '',
 	);
 }
 
@@ -354,6 +404,8 @@ function _wp_set_login_return( $value ) {
 		'domain'   => COOKIE_DOMAIN,
 		'secure'   => is_ssl(),
 		'httponly' => true,
+		// Some providers, such as those with SAML, send people back with a form.
+		'samesite' => is_ssl() ? 'None' : 'Lax',
 	);
 
 	if ( null !== $value ) {

@@ -52,6 +52,9 @@ function wp_login_setting_row() {
 				echo ' ' . __( 'People who log in on another site of the network are logged in here too, so only the network can rule that out.' );
 			}
 		}
+		if ( ! $is_fixed ) {
+			echo ' ' . __( 'People who are logged in already stay logged in.' );
+		}
 		?>
 	</p>
 </td>
