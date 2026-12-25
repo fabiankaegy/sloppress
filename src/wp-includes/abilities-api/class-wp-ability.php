@@ -196,6 +196,9 @@ class WP_Ability {
 	 *                                                      callback gets the input, or null for the main one.
 	 *         @type callable              $subject         Optional. Gets the input, and returns what a question to a person is
 	 *                                                      about, as `text`, and a `url` where the person can do it.
+	 *                                                      An ability that asks by itself returns its `question`, as
+	 *                                                      wp_ask_person() takes it. Then the person only gets that one: the
+	 *                                                      answer counts for both, because it is the same question.
 	 *         @type callable              $review_callback Optional. Gets the input, and stores a proposal in place of the change.
 	 *     }
 	 *     @type array<string, mixed> $input_schema          Optional. JSON Schema definition for the ability's input.
@@ -614,7 +617,7 @@ class WP_Ability {
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input The input.
-	 * @return array{ text: string, url: string } The text can be empty.
+	 * @return array{ text: string, url: string, question?: array } The text can be empty.
 	 */
 	public function get_subject( $input ): array {
 		$subject = array();

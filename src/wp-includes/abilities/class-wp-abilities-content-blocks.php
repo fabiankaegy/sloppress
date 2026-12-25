@@ -601,7 +601,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param array<string, mixed> $input Input of the ability.
 	 * @return WP_Post|null Post, or null if there is none of this type.
 	 */
-	private static function get_post( array $input ): ?WP_Post {
+	public static function get_post( array $input ): ?WP_Post {
 		$where = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
 		if ( in_array( $where['type'] ?? null, WP_Abilities_Design_Content::TYPES, true ) ) {
 			return WP_Abilities_Design_Content::find( $where['type'], $where['id'] ?? 0 );
