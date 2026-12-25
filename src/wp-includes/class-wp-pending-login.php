@@ -85,7 +85,7 @@ final class WP_Pending_Login {
 		} else {
 			$done = self::get_steps_of_current_session( $user_id );
 			if ( ! $done ) {
-				$done = self::get_steps_of_finished_login( $user_id );
+				$done = self::get_steps_of_pending_login( $user_id );
 			}
 		}
 
@@ -117,11 +117,14 @@ final class WP_Pending_Login {
 	}
 
 	/**
-	 * Returns the steps of a login that is done, when a plugin has stopped it after that. See $keeps_receipt.
+	 * Returns the steps that this person has done in this browser, in a login that is not finished.
+	 *
+	 * They count when the person logs in again: after a plugin has stopped the login at its end, see $keeps_receipt,
+	 * or has led away from it, see _wp_show_login_step_early().
 	 */
-	private static function get_steps_of_finished_login( int $user_id ): array {
+	private static function get_steps_of_pending_login( int $user_id ): array {
 		$login = self::get_from_cookie();
-		return $login && $login->user->ID === $user_id && $login->is_finished() ? $login->data['steps'] : array();
+		return $login && $login->user->ID === $user_id ? $login->data['steps'] : array();
 	}
 
 	/**
@@ -288,6 +291,13 @@ final class WP_Pending_Login {
 	 */
 	public function was_shown(): bool {
 		return ! empty( $this->data['shown'] );
+	}
+
+	/**
+	 * Whether this person has logged in before without seeing the step, because something led away from it.
+	 */
+	public function was_led_away(): bool {
+		return ! empty( $this->data['unseen'] );
 	}
 
 	/**

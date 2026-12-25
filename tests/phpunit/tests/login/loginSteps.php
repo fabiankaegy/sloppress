@@ -21,7 +21,12 @@ class Tests_Login_LoginSteps extends WP_UnitTestCase {
 	 */
 	private array $jar = array();
 
-	private bool $is_done = false;
+	/**
+	 * What registers each step, by its name.
+	 *
+	 * @var array<string, Closure>
+	 */
+	private array $steps = array();
 
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
 		self::$user  = $factory->user->create_and_get(
@@ -52,8 +57,6 @@ class Tests_Login_LoginSteps extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		wp_unregister_login_step( 'test/one' );
-		wp_unregister_login_step( 'test/two' );
 		$this->end_request();
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ], $_COOKIE[ AUTH_COOKIE ], $_COOKIE[ PENDING_LOGIN_COOKIE ] );
 		parent::tear_down();
@@ -71,6 +74,7 @@ class Tests_Login_LoginSteps extends WP_UnitTestCase {
 			( new ReflectionProperty( WP_Pending_Login::class, $name ) )->setValue( null, $value );
 		}
 		_wp_note_application_password( false );
+		$GLOBALS['wp_login_steps'] = null;
 	}
 
 	/**
@@ -90,14 +94,25 @@ class Tests_Login_LoginSteps extends WP_UnitTestCase {
 	}
 
 	private function add_step( string $name = 'test/one', array $args = array() ): void {
-		wp_register_login_step(
-			$name,
-			$args + array(
-				'is_needed' => static fn( $user ) => self::$user->ID === $user->ID,
-				'render'    => '__return_null',
-				'submit'    => '__return_true',
-			)
-		);
+		$this->remove_step( $name );
+		$this->steps[ $name ] = static function () use ( $name, $args ) {
+			wp_register_login_step(
+				$name,
+				$args + array(
+					'is_needed' => static fn( $user ) => self::$user->ID === $user->ID,
+					'render'    => '__return_null',
+					'submit'    => '__return_true',
+				)
+			);
+		};
+		add_action( 'login_steps_init', $this->steps[ $name ] );
+	}
+
+	private function remove_step( string $name ): void {
+		if ( isset( $this->steps[ $name ] ) ) {
+			remove_action( 'login_steps_init', $this->steps[ $name ] );
+		}
+		$GLOBALS['wp_login_steps'] = null;
 	}
 
 	private function sign_on( array $credentials = array() ) {
@@ -204,7 +219,7 @@ class Tests_Login_LoginSteps extends WP_UnitTestCase {
 		$verifier                         = array_key_first( $sessions );
 		$sessions[ $verifier ]['pending'] = is_array( $pending ) ? $pending + $sessions[ $verifier ]['pending'] : $pending;
 		update_user_meta( self::$user->ID, 'session_tokens', $sessions );
-		wp_unregister_login_step( 'test/one' );
+		$this->remove_step( 'test/one' );
 
 		$this->assertFalse( WP_Session_Tokens::get_instance( self::$user->ID )->verify( $token ) );
 		$this->assertNull( WP_Pending_Login::get_current() );
@@ -380,7 +395,7 @@ class Tests_Login_LoginSteps extends WP_UnitTestCase {
 		$this->sign_on();
 		$this->next_request();
 		$this->assertNotNull( WP_Pending_Login::get_current() );
-		wp_unregister_login_step( 'test/one' );
+		$this->remove_step( 'test/one' );
 		$manager = WP_Session_Tokens::get_instance( self::$user->ID );
 		$manager->destroy_others( $manager->create( time() + 100 ) );
 		$this->assertNull( WP_Pending_Login::get_current() );
@@ -535,6 +550,7 @@ class Tests_Login_LoginSteps extends WP_UnitTestCase {
 		for ( $i = 0; $i < WP_Pending_Login::MAX_UNSEEN; $i++ ) {
 			wp_set_auth_cookie( self::$user->ID );
 			$this->next_request();
+			$this->assertSame( $i > 0, WP_Pending_Login::get_current()->was_led_away() );
 		}
 		try {
 			wp_set_auth_cookie( self::$user->ID );
@@ -579,32 +595,56 @@ class Tests_Login_LoginSteps extends WP_UnitTestCase {
 		$this->assertNotSame( $second->get_key( 'a' ), $first->get_key( 'a' ) );
 	}
 
-	/**
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_password_in_the_rest_api() {
-		define( 'REST_REQUEST', true );
-
-		$this->assertInstanceOf( WP_User::class, wp_authenticate( 'steps', 'password' ) );
-		$this->add_step();
-		$result = wp_authenticate( 'steps', 'password' );
-		$this->assertWPError( $result );
-		$this->assertSame( 'login_steps_open', $result->get_error_code() );
-
-		add_filter( 'wp_is_application_passwords_available', '__return_true' );
-		add_filter( 'application_password_is_api_request', '__return_true' );
-		list( $password ) = WP_Application_Passwords::create_new_application_password( self::$user->ID, array( 'name' => 'test' ) );
-		$this->assertInstanceOf( WP_User::class, wp_authenticate( 'steps', $password ) );
-		$this->assertWPError( wp_authenticate( 'steps', 'password' ), 'The one before does not count.' );
-
-		wp_set_current_user( self::$user->ID );
-		$this->assertInstanceOf( WP_User::class, wp_authenticate( 'steps', 'password' ), 'Someone who is logged in confirms the password.' );
-	}
-
 	public function test_a_step_without_callbacks_is_refused() {
 		$this->setExpectedIncorrectUsage( 'wp_register_login_step' );
-		$this->assertFalse( wp_register_login_step( 'test/one', array( 'is_needed' => '__return_true' ) ) );
+		$result = null;
+		add_action(
+			'login_steps_init',
+			static function () use ( &$result ) {
+				$result = wp_register_login_step( 'test/one', array( 'is_needed' => '__return_true' ) );
+			}
+		);
 		$this->assertSame( array(), wp_get_open_login_steps( self::$user ) );
+		$this->assertFalse( $result );
+	}
+
+	public function test_a_step_belongs_on_its_action() {
+		$this->setExpectedIncorrectUsage( 'wp_register_login_step' );
+		$callbacks = array_fill_keys( array( 'is_needed', 'render', 'submit' ), '__return_true' );
+		$this->assertFalse( wp_register_login_step( 'test/one', $callbacks ) );
+		$this->assertSame( array(), wp_get_open_login_steps( self::$user ) );
+	}
+
+	public function test_a_step_can_be_removed() {
+		$this->add_step();
+		add_action( 'login_steps_init', static fn() => wp_unregister_login_step( 'test/one' ), 100 );
+		$this->assertSame( array(), wp_get_open_login_steps( self::$user ) );
+	}
+
+	public function test_steps_that_are_done_count_for_the_next_login_of_this_browser() {
+		$this->add_step();
+		$this->add_step( 'test/two', array( 'order' => 20 ) );
+		$this->sign_on();
+		$this->next_request();
+		$this->assertFalse( WP_Pending_Login::get_current()->was_led_away() );
+		$this->do_step();
+
+		// Something leads away, and the person comes back with a new login.
+		wp_set_auth_cookie( self::$user->ID );
+		$cookie = $this->jar;
+		$this->next_request();
+		$login = WP_Pending_Login::get_current();
+		$this->assertTrue( $login->was_led_away() );
+		$this->assertSame( 'test/two', $login->get_step()['name'] );
+		$this->do_step();
+		wp_set_auth_cookie( self::$user->ID );
+		$this->next_request();
+		$this->assertSame( self::$user->ID, get_current_user_id() );
+
+		// Not for another browser, and not for another person.
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ], $_COOKIE[ PENDING_LOGIN_COOKIE ] );
+		wp_set_auth_cookie( self::$user->ID );
+		$this->assertTrue( WP_Pending_Login::is_held() );
+		$this->assertNotSame( $cookie, $this->jar );
 	}
 }

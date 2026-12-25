@@ -538,6 +538,7 @@ add_action( 'application_password_did_authenticate', '_wp_note_application_passw
 add_action( 'wp_login', '_wp_stop_early_wp_login', PHP_INT_MIN, 2 );
 add_action( 'set_current_user', '_wp_refuse_current_user_with_login_steps', PHP_INT_MIN );
 add_filter( 'wp_redirect', '_wp_redirect_to_login_step', PHP_INT_MAX );
+add_action( 'init', '_wp_show_login_step_early', PHP_INT_MIN );
 add_action( 'template_redirect', '_wp_show_login_step_on_site', 0 );
 add_filter( 'determine_current_user', 'wp_validate_auth_cookie' );
 add_filter( 'determine_current_user', 'wp_validate_logged_in_cookie', 20 );

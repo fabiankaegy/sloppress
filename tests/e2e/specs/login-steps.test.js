@@ -37,7 +37,14 @@ test.describe( 'Steps of the login', () => {
 	} );
 
 	async function logIn( page ) {
-		await page.getByLabel( 'Username or Email Address' ).fill( user.username );
+		// WordPress focuses the name, or the password when it knows the name, a moment after the page is there. It
+		// clears the password then.
+		await expect(
+			page.locator( '#user_login:focus, #user_pass:focus' )
+		).toBeVisible();
+		await page
+			.getByLabel( 'Username or Email Address' )
+			.fill( user.username );
 		await page.getByLabel( 'Password', { exact: true } ).fill( user.password );
 		await page.getByRole( 'button', { name: 'Log In' } ).click();
 	}
@@ -167,6 +174,31 @@ test.describe( 'Steps of the login', () => {
 			await expect( page.getByRole( 'heading' ) ).toHaveText(
 				`Hello ${ user.username }`
 			);
+		} );
+	}
+
+	for ( const where of [ 'login', 'site' ] ) {
+		test( `they show when a plugin leads away from the ${ where }`, async ( {
+			loggedOutPage: page,
+			baseURL,
+		} ) => {
+			await page.context().addCookies( [
+				{ name: 'e2e_redirects', value: where, url: baseURL },
+				{ name: 'e2e_user', value: user.username, url: baseURL },
+			] );
+			await page.goto( '/wp-admin/edit.php' );
+
+			await expect( page ).toHaveTitle( /Enter the code/ );
+			await page.getByLabel( 'Code' ).fill( '0000' );
+			await page.getByRole( 'button', { name: 'Continue' } ).click();
+			await expect( page.locator( '#login_error' ) ).toBeVisible();
+			await doSteps( page );
+			await expect( page ).toHaveURL( /\?account=1$/ );
+			await expect( page.getByRole( 'heading' ) ).toHaveText(
+				`Hello ${ user.username }`
+			);
+			await page.goto( '/wp-admin/edit.php' );
+			await expect( page ).toHaveURL( /edit\.php$/ );
 		} );
 	}
 

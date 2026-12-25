@@ -6,7 +6,7 @@
  */
 
 add_action(
-	'init',
+	'login_steps_init',
 	static function () {
 		$is_needed = static fn( WP_User $user ) => str_starts_with( $user->user_login, 'stepper-' );
 
@@ -35,9 +35,28 @@ add_action(
 				'submit'    => '__return_true',
 			)
 		);
-	},
-	1
+	}
 );
+
+// Two kinds of plugins for single sign-on that allow no other way: one sends every visit of the login to the provider,
+// and one every visit of the site by someone who is not logged in. The provider sends people back at once.
+$redirects = $_COOKIE['e2e_redirects'] ?? '';
+if ( $redirects ) {
+	add_action(
+		'init',
+		static function () use ( $redirects ) {
+			$is_login = 'wp-login.php' === $GLOBALS['pagenow'] && ! isset( $_POST['wp-submit'] );
+			if (
+				! isset( $_GET['e2e_login'] ) &&
+				( 'login' === $redirects ? $is_login : ! is_user_logged_in() )
+			) {
+				wp_redirect( home_url( '/?e2e_login=provider&user=' . rawurlencode( $_COOKIE['e2e_user'] ) ) );
+				exit;
+			}
+		},
+		'login' === $redirects ? 10 : 1
+	);
+}
 
 // A form on the site, a login with JavaScript, and two ways to log in without a password.
 add_action(
@@ -72,7 +91,8 @@ add_action(
 				header( 'Location: ' . $target ); // Not with wp_redirect().
 				exit;
 		}
-	}
+	},
+	0
 );
 
 add_action(

@@ -1190,14 +1190,16 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Intent:** Someone who has to do more than give a password, such as entering a code, is not logged in until that is done. Before, each plugin let WordPress log people in and took it back, and a plugin that sets the cookie on its own could skip all of that.
 
-- **A step** is registered with `wp_register_login_step( $name, $args )`: who needs it, its fields, and the check of the answer. WordPress draws the page, also in the dialog for a session that has ended.
+- **A step** is registered with `wp_register_login_step( $name, $args )` on the action `login_steps_init`, which runs as soon as someone logs in, also before `init`: who needs it, its fields, and the check of the answer. WordPress draws the page, also in the dialog for a session that has ended.
 - **The session decides.** `WP_Session_Tokens::create()` asks for the open steps, so it does not matter which code logs someone in. With open steps, the session has the key `pending`, and `get()`, `verify()` and `get_all()` act as if it was not there. The key counts and not its value, so a damaged one is a refusal. `update()` can not remove it.
 - **No cookie of a login** is sent before the last step. The browser gets `PENDING_LOGIN_COOKIE`, which page caches do not take for a login. After the last step, a new session starts, with what plugins have stored in the first one.
 - **It lasts 10 minutes,** and ends with a new password, "Log out everywhere", and ten wrong answers. That last limit is not exact when many answers come at the same time, so a step that checks a short code needs one for each user.
 - **`wp_login` and `login_redirect` run once,** after the last step. When a plugin fires `wp_login` before that, its other callbacks are removed for this request.
 - **From any form:** `wp_redirect` leads to the step, and to where the plugin wanted to go after it. A login with JavaScript shows it on the next page, once.
 - **Plugins with a step of their own on `wp_login`** end the session and log the person in again later. The browser keeps a receipt of the finished steps until then, so that the two do not follow each other forever.
-- **A plugin that sends every visit of the login to a provider** would never let anyone see the step. After three rounds, a message says so.
+- **A plugin that sends every visit of the login, or of the site, to a provider** does that on `init`, so nobody would ever see the step. When someone comes back without having seen it, the step shows before everything else on `init` (`_wp_show_login_step_early()`), and only then, because what other plugins add to the login on `init` is missing there. This part only checks answers and never logs anyone in, because the callbacks of other plugins for `wp_login` can be missing too.
+- **Steps that are done** count for the next login of the same person in the same browser, until the pending login ends. So the plugin can lead away once more after the last step.
+- **When even that does not help,** for example because the login has moved to another address too, a message says so after three rounds.
 - **XML-RPC and REST** refuse the password of someone with open steps. Application passwords work.
 - **What it can not stop:** a plugin that acts for someone in the same request in which it checks who they are, and one that does not use the sessions of WordPress.
 
@@ -1205,7 +1207,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Files:** `login-steps.php` and `class-wp-pending-login.php` in `src/wp-includes/`. Small changes are in `class-wp-session-tokens.php`, `pluggable.php`, `user.php`, `default-constants.php` and `default-filters.php` next to them, and in `src/wp-login.php`.
 
-**Tests:** `tests/phpunit/tests/login/loginSteps.php`, and `tests/e2e/specs/login-steps.test.js` with the example plugin `tests/e2e/assets/login-steps.php`.
+**Tests:** `loginSteps.php` and `loginStepsRestApi.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/login-steps.test.js` with the example plugin `tests/e2e/assets/login-steps.php`.
 
 ### Where something is used
 

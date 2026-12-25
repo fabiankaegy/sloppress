@@ -12,29 +12,35 @@
  * matter which plugin has checked who they are. WordPress draws the page, also in the dialog for a session that has
  * ended, and the step has the fields.
  *
- *     wp_register_login_step(
- *         'my-plugin/terms',
- *         array(
- *             'title'     => __( 'New terms', 'my-plugin' ),
- *             'is_needed' => static fn( WP_User $user ) => ! get_user_meta( $user->ID, 'my_plugin_terms', true ),
- *             'render'    => static function () {
- *                 echo '<p><label><input type="checkbox" name="my_plugin_terms" required> ' .
- *                     esc_html__( 'I accept the terms.', 'my-plugin' ) . '</label></p>';
- *             },
- *             'submit'    => static function ( WP_User $user ) {
- *                 if ( empty( $_POST['my_plugin_terms'] ) ) {
- *                     return new WP_Error( 'terms', __( 'Please accept the terms.', 'my-plugin' ) );
- *                 }
- *                 update_user_meta( $user->ID, 'my_plugin_terms', time() );
- *                 return true;
- *             },
- *         )
+ *     add_action(
+ *         'login_steps_init',
+ *         static function () {
+ *             wp_register_login_step(
+ *                 'my-plugin/terms',
+ *                 array(
+ *                     'title'     => __( 'New terms', 'my-plugin' ),
+ *                     'is_needed' => static fn( WP_User $user ) => ! get_user_meta( $user->ID, 'my_plugin_terms', true ),
+ *                     'render'    => static function () {
+ *                         echo '<p><label><input type="checkbox" name="my_plugin_terms" required> ' .
+ *                             esc_html__( 'I accept the terms.', 'my-plugin' ) . '</label></p>';
+ *                     },
+ *                     'submit'    => static function ( WP_User $user ) {
+ *                         if ( empty( $_POST['my_plugin_terms'] ) ) {
+ *                             return new WP_Error( 'terms', __( 'Please accept the terms.', 'my-plugin' ) );
+ *                         }
+ *                         update_user_meta( $user->ID, 'my_plugin_terms', time() );
+ *                         return true;
+ *                     },
+ *                 )
+ *             );
+ *         }
  *     );
  *
- * Register it on every request, for example on `init`, because people also log in outside of wp-login.php. The user
- * is not the current user in any of the callbacks.
+ * It only works on the action `login_steps_init`, which runs as soon as someone logs in. Add the callback when the
+ * plugin loads and not on `init`, because some plugins log people in before that. The user is not the current user
+ * in any of the callbacks.
  *
- * @global array[] $wp_login_steps The steps, by name.
+ * @global array[]|null $wp_login_steps The steps, by name.
  *
  * @param string $name The name, with a prefix.
  * @param array  $args {
@@ -54,6 +60,16 @@
  */
 function wp_register_login_step( $name, $args ) {
 	global $wp_login_steps;
+
+	if ( ! doing_action( 'login_steps_init' ) ) {
+		_doing_it_wrong(
+			__FUNCTION__,
+			/* translators: 1: Name of an action, 2: Name of a step. */
+			sprintf( __( 'Steps of the login have to be registered on the action %1$s. The step "%2$s" was not.' ), '<code>login_steps_init</code>', esc_html( $name ) ),
+			'7.3.0'
+		);
+		return false;
+	}
 
 	foreach ( array( 'is_needed', 'render', 'submit' ) as $callback ) {
 		if ( ! is_callable( $args[ $callback ] ?? null ) ) {
@@ -81,9 +97,9 @@ function wp_register_login_step( $name, $args ) {
 }
 
 /**
- * Removes a step of the login.
+ * Removes a step of the login. Use it on `login_steps_init`, with a high priority.
  *
- * @global array[] $wp_login_steps The steps, by name.
+ * @global array[]|null $wp_login_steps The steps, by name.
  *
  * @param string $name The name.
  */
@@ -96,7 +112,7 @@ function wp_unregister_login_step( $name ) {
 /**
  * Returns the steps that someone still has to do to log in.
  *
- * @global array[] $wp_login_steps The steps, by name.
+ * @global array[]|null $wp_login_steps The steps, by name. Null until something asks for them.
  *
  * @param WP_User  $user The user.
  * @param string[] $done Optional. The names of the steps that are done. Default none.
@@ -105,8 +121,17 @@ function wp_unregister_login_step( $name ) {
 function wp_get_open_login_steps( WP_User $user, array $done = array() ) {
 	global $wp_login_steps;
 
+	if ( null === $wp_login_steps ) {
+		$wp_login_steps = array();
+
+		/**
+		 * Fires when WordPress needs the steps of the login, to register them with wp_register_login_step().
+		 */
+		do_action( 'login_steps_init' );
+	}
+
 	$steps = array_filter(
-		(array) $wp_login_steps,
+		$wp_login_steps,
 		static fn( $step, $name ) => ! in_array( (string) $name, $done, true ) && call_user_func( $step['is_needed'], $user ),
 		ARRAY_FILTER_USE_BOTH
 	);
@@ -248,6 +273,53 @@ function _wp_show_login_step_on_site() {
 }
 
 /**
+ * Shows the step before anything else runs on `init`, when something has led away from it.
+ *
+ * Some plugins send every visit of the login, or of the site, to another website, which sends people back at once.
+ * Nobody would ever see the step. The login knows when someone came back without having seen it, and only then this
+ * runs. It checks the answers too, but never logs anyone in: other plugins have not added their callbacks for that
+ * yet. So after the last answer, the request goes on. Either wp-login.php finishes the login, or the plugin
+ * leads away once more, and the next login has these steps done.
+ *
+ * @access private
+ *
+ * @global string       $pagenow        The filename of the current screen.
+ * @global string       $action         The action of wp-login.php.
+ * @global bool         $interim_login  Whether this is the dialog for a session that has ended.
+ * @global array[]|null $wp_login_steps The steps, by name.
+ */
+function _wp_show_login_step_early() {
+	global $pagenow, $action, $interim_login, $wp_login_steps;
+
+	if (
+		'wp-login.php' !== $pagenow ||
+		'login_step' !== ( $_REQUEST['action'] ?? '' ) ||
+		isset( $_GET['cancel'] ) ||
+		// The page needs these. They are not there yet when a plugin has moved the login to another address.
+		! function_exists( 'login_header' )
+	) {
+		return;
+	}
+
+	$login = WP_Pending_Login::get_current();
+	if ( $login && $login->was_led_away() && $login->get_step() ) {
+		$action        = 'login_step';
+		$interim_login = isset( $_REQUEST['interim-login'] );
+
+		// What wp-login.php does before its first hook, and what WordPress has on that hook.
+		nocache_headers();
+		header( 'Content-Type: ' . get_bloginfo( 'html_type' ) . '; charset=' . get_bloginfo( 'charset' ) );
+		send_frame_options_header();
+		wp_admin_headers();
+
+		_wp_handle_login_step( false );
+	}
+
+	// A plugin can add its callback later on `init`.
+	$wp_login_steps = null;
+}
+
+/**
  * Refuses the password of someone who has open steps, where nobody can do them: XML-RPC and the REST API.
  *
  * Application passwords work.
@@ -300,13 +372,14 @@ function _wp_note_application_password( $user = null ) {
 /**
  * Shows the open step of a login, and checks the answer.
  *
- * Returns only when the person is logged in. wp-login.php then does what it does after every login.
+ * Returns only after the last step. wp-login.php then does what it does after every login.
  *
  * @access private
  *
- * @return WP_User The user, who is logged in now.
+ * @param bool $can_finish Optional. Whether to log the person in after the last step. Default true.
+ * @return WP_User The user, who is logged in now if `$can_finish` is true.
  */
-function _wp_handle_login_step() {
+function _wp_handle_login_step( $can_finish = true ) {
 	$args = array(
 		'redirect_to'     => isset( $_REQUEST['redirect_to'] ) && is_string( $_REQUEST['redirect_to'] ) ? wp_unslash( $_REQUEST['redirect_to'] ) : '',
 		'interim-login'   => isset( $_REQUEST['interim-login'] ) ? '1' : '',
@@ -360,7 +433,7 @@ function _wp_handle_login_step() {
 	}
 
 	if ( ! $step ) {
-		if ( ! $login->finish() ) {
+		if ( $can_finish && ! $login->finish() ) {
 			wp_safe_redirect( _wp_get_login_step_url( $args ) );
 			exit;
 		}
@@ -381,7 +454,7 @@ function _wp_handle_login_step() {
 			<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>" />
 		<?php endforeach; ?>
 		<p class="submit">
-			<input type="submit" id="wp-submit" class="button button-primary button-large" value="<?php echo esc_attr( $step['button'] ); ?>" />
+			<input type="submit" name="wp-submit" id="wp-submit" class="button button-primary button-large" value="<?php echo esc_attr( $step['button'] ); ?>" />
 		</p>
 	</form>
 
