@@ -66,5 +66,7 @@ export function start() {
 	watchContent( document.getElementById( 'wpwrap' )! );
 	showData( pathname + search + hash, data );
 	flushSync( () => createRoot( element ).render( <Root /> ) );
+	// The sheet that was there until now.
+	document.documentElement.classList.remove( 'wp-admin-app-page' );
 	scheduleIdleBundles();
 }

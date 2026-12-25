@@ -304,9 +304,12 @@ test.describe( 'The navigation of the admin', () => {
 				} )
 			)
 		);
-		await admin.visitAdminPage( 'index.php' );
-		await page.evaluate( () => window.location.assign( 'options-general.php' ) );
-		await page.waitForURL( '**/options-general.php' );
+		// The screens of the app have no view transition.
+		await admin.visitAdminPage( 'index.php', 'admin_app=off' );
+		await page.evaluate( () =>
+			window.location.assign( 'options-general.php?admin_app=off' )
+		);
+		await page.waitForURL( '**/options-general.php*' );
 		await expect.poll( () => page.evaluate( () => window.menuLayers ) ).toBe( 'clip' );
 	} );
 

@@ -6,8 +6,8 @@ import {
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
-	getPageBundle,
 	getRegisteredBundle,
+	getScreenBundle,
 	loadBundle,
 	subscribeBundles,
 	useLocation,
@@ -65,61 +65,52 @@ function ScreenBundle( {
  * live in split bundles loaded on demand or in idle time.
  */
 export function AdminApp() {
-	const { screen: data, page, posts, post, error } = useLocation().data;
+	const { data } = useLocation();
+	const { page, posts, post, error } = data;
 	if ( error ) {
-		return <ErrorScreen screen={ data } error={ error as AdminError } />;
+		return (
+			<ErrorScreen screen={ data.screen } error={ error as AdminError } />
+		);
 	}
+	const bundle = getScreenBundle( data );
 	if ( posts ) {
-		const list = data as any;
+		const screen = data.screen as any;
 		return (
 			<ScreenBundle
-				key={ `posts-${ list.postType }` }
+				key={ `posts-${ screen.postType }` }
 				name="posts"
-				props={ { screen: list, posts } }
+				props={ { screen, posts } }
 			/>
 		);
 	}
+	const screen = data.screen as Screen;
 	if ( post ) {
 		return (
 			<ScreenBundle
 				key={ `post-${ post }` }
 				name="post-form"
-				props={ { screen: data } }
+				props={ { screen } }
 			/>
 		);
 	}
-	const screen = data as Screen;
-	if (
-		page ||
-		screen.dashboard ||
-		screen.request ||
-		screen.options ||
-		screen.directory ||
-		screen.themes ||
-		screen.tool ||
-		screen.media
-	) {
+	const { file, args, list } = screen;
+	if ( bundle === 'list' ) {
 		return (
 			<ScreenBundle
-				key={ `more-${ screen.file }-${ page ?? '' }` }
-				name={ page ? getPageBundle( page ) : 'more' }
+				key={ `${ file } ${ list!.args.taxonomy } ${ list!.args.id }` }
+				name={ bundle }
+				props={ { screen, list } }
+			/>
+		);
+	}
+	if ( bundle ) {
+		return (
+			<ScreenBundle
+				key={ `more-${ file }-${ page ?? '' }` }
+				name={ bundle }
 				props={ { screen, page } }
 			/>
 		);
 	}
-	if ( screen.list ) {
-		return (
-			<ScreenBundle
-				key={ `${ screen.file } ${ screen.list.args.taxonomy } ${ screen.list.args.id }` }
-				name="list"
-				props={ { screen, list: screen.list } }
-			/>
-		);
-	}
-	return (
-		<ContentScreen
-			key={ `${ screen.file } ${ screen.args.id }` }
-			screen={ screen }
-		/>
-	);
+	return <ContentScreen key={ `${ file } ${ args.id }` } screen={ screen } />;
 }

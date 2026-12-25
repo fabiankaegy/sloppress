@@ -233,8 +233,22 @@ function wp_admin_app_enqueue() {
 	// Before the toolbar, because someone can use the palette while the rest of the page is still on its way. And
 	// before the styles, because the browser would wait for them until it runs the script and reads on.
 	add_action( 'admin_print_styles', 'wp_print_command_palette_loader', 0 );
+	add_action( 'admin_print_styles', 'wp_admin_app_replace_transition', 0 );
 	// Scripts of the admin expect that everything they listen to is gone on the next screen.
 	wp_add_inline_script( 'jquery-core', (string) file_get_contents( ABSPATH . 'wp-admin/js/admin-app-listeners' . wp_scripts_get_suffix() . '.js' ) );
+}
+
+/**
+ * Turns off the view transition between pages. Most screens open without a page load. For the others, the browser
+ * would keep the last page and ignore clicks until the transition is over, which is longer than the screen takes.
+ *
+ * What stays is that the page shows with its complete frame, and not with a part of the menu or without the toolbar.
+ *
+ * @since 7.3.0
+ */
+function wp_admin_app_replace_transition() {
+	wp_dequeue_style( 'wp-view-transitions-admin' );
+	echo '<link rel="expect" href="#wpbody" blocking="render">' . "\n";
 }
 
 /**
@@ -352,6 +366,9 @@ function wp_admin_app_init( $request, $classic_url = '' ) {
 				error_log( 'The admin app can not show ' . wp_json_encode( $request ) . ". $error" );
 				$end = '';
 			}
+			if ( '' === $end ) {
+				wp_admin_app_print_classic_script();
+			}
 		} elseif ( null !== $level ) {
 			while ( ob_get_level() > $level ) {
 				ob_end_flush();
@@ -379,10 +396,17 @@ function wp_admin_app_balance_html( $html ) {
  * Prints the classes of the body for the app, before scripts add more. When another
  * screen opens, the app replaces them.
  *
- * The class `wp-admin-app-page` is for styles that are needed before the app is in the page.
+ * The class `wp-admin-app-page` is for the page before the app has drawn the screen, and goes away then.
  */
 function wp_admin_app_print_start_script() {
 	wp_print_inline_script_tag( 'window.wpAdminAppPage = { bodyClass: document.body.className, elements: new WeakMap(), pluginHtml: [] }; document.documentElement.classList.add( "wp-admin-app-page" );', array( 'id' => 'wp-admin-app-start' ) );
+}
+
+/**
+ * Takes the class for the start of the app off the page again, because the classic screen shows.
+ */
+function wp_admin_app_print_classic_script() {
+	wp_print_inline_script_tag( 'document.documentElement.classList.remove( "wp-admin-app-page" );' );
 }
 
 /**
@@ -1601,6 +1625,8 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 		$row     = array(
 			'id'          => $post->ID,
 			'title'       => html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES, 'UTF-8' ),
+			// Another layout has room for it before the image is there.
+			'hasImage'    => has_post_thumbnail( $post ),
 			'level'       => $levels[ $post->ID ] ?? 0,
 			'status'      => $post->post_status,
 			'statusLabel' => $status ? $status->label : $post->post_status,
@@ -1629,7 +1655,7 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 				default          => $texts[ $field ][ $post->ID ] ?? null,
 			};
 		}
-		if ( $has_image && has_post_thumbnail( $post ) ) {
+		if ( $has_image && $row['hasImage'] ) {
 			$row['image'] = wp_get_attachment_image_url( get_post_thumbnail_id( $post ), 'grid' === $view['type'] ? 'medium_large' : 'thumbnail' );
 		}
 		foreach ( get_object_taxonomies( $post, 'objects' ) as $taxonomy ) {

@@ -21,16 +21,27 @@ export function getListUrl( search: ListSearch ): string {
 /**
  * Returns the view after the user changed it.
  *
- * @param changed The view from `DataViews`.
- * @param view    The view before.
+ * @param changed     The view from `DataViews`.
+ * @param view        The view before.
+ * @param defaultView The view without changes.
  * @return The view.
  */
-export function getChangedView( changed: View, view: View ): View {
+export function getChangedView(
+	changed: View,
+	view: View,
+	defaultView: View
+): View {
 	return {
 		...changed,
 		sort: changed.sort ?? view.sort,
-		// The layout with the preview has its own, and the others get these back.
+		// The layout with the preview has its own, and the others get these back. Those that
+		// nobody changed are not saved, because a new column of a plugin would not show then.
 		...( changed.type === 'list' &&
-			view.type !== 'list' && { tableFields: view.fields } ),
+			view.type !== 'list' && {
+				tableFields:
+					String( view.fields ) === String( defaultView.fields )
+						? undefined
+						: view.fields,
+			} ),
 	} as View;
 }

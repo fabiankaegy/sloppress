@@ -115,6 +115,8 @@ export function AdminPanel( {
 				if (
 					canClose &&
 					event.key === 'Escape' &&
+					// Then it is for the word that someone writes, for example in Japanese.
+					! event.nativeEvent.isComposing &&
 					! event.defaultPrevented
 				) {
 					onClose();

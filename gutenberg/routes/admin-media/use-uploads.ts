@@ -1,10 +1,19 @@
+import { speak } from '@wordpress/a11y';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
+import { _n, sprintf } from '@wordpress/i18n';
 import type { UploadSettings } from './types';
-import { getProblem, uploadFile, type Attachment } from './upload-file';
+import {
+	getProblem,
+	uploadFile,
+	type Attachment,
+	type UploadError,
+} from './upload-file';
 
 export interface Upload {
 	id: number;
 	file: File;
+	/** The image in the browser, which is there before the one on the server. */
+	preview?: string;
 	/** How much is done, in percent. */
 	progress: number;
 	problem?: string;
@@ -12,18 +21,30 @@ export interface Upload {
 	canRetry?: boolean;
 	/** The attachment, once the server has it. */
 	attachment?: Attachment;
+	/** Whether the screen has shown what the server knows about the file. */
+	isListed?: boolean;
 }
+
+/**
+ * Returns the URL of the image that the library shows for a file.
+ *
+ * @param attachment The file.
+ */
+export const getImage = ( attachment: Attachment ) =>
+	attachment.type === 'image'
+		? ( attachment.sizes?.medium?.url ?? attachment.url ?? '' )
+		: '';
 
 /**
  * Uploads files, one after another, because the server has to do a lot for each image.
  *
  * @param settings The settings, or null when the user can not upload.
- * @param onDone   Called with the new files after the last one.
- * @return The uploads, and functions to add files, to try one again, and to cancel or hide one.
+ * @param onDone   Called with the new files after the last one. Returns whether the screen shows them now.
+ * @return The uploads, and functions to add files, to try one again, to cancel or hide one, and to forget those that the list has.
  */
 export function useUploads(
 	settings: UploadSettings | null,
-	onDone: ( attachments: Attachment[] ) => void
+	onDone: ( attachments: Attachment[] ) => Promise< boolean > | void
 ) {
 	const [ uploads, setUploads ] = useState< Upload[] >( [] );
 	const queueRef = useRef< Upload[] >( [] );
@@ -66,17 +87,25 @@ export function useUploads(
 						controller.signal
 					);
 					done.push( attachment );
+					// So that it is there when it takes the place of the preview.
+					new window.Image().src = getImage( attachment );
 					change( id, { progress: 100, attachment } );
 				} catch ( error ) {
 					change( id, {
-						problem: ( error as Error ).message,
-						canRetry: true,
+						problem: ( error as UploadError ).message,
+						canRetry: ! ( error as UploadError ).isFinal,
 					} );
 				}
 			}
 			currentRef.current = undefined;
-			if ( done.length ) {
-				onDoneRef.current( done );
+			if ( done.length && ( await onDoneRef.current( done ) ) ) {
+				setUploads( ( old ) =>
+					old.map( ( item ) =>
+						item.attachment && done.includes( item.attachment )
+							? { ...item, isListed: true }
+							: item
+					)
+				);
 			}
 		},
 		[ settings ]
@@ -90,10 +119,24 @@ export function useUploads(
 			const added = files.map( ( file ) => ( {
 				id: nextIdRef.current++,
 				file,
+				preview: file.type.startsWith( 'image/' )
+					? window.URL.createObjectURL( file )
+					: undefined,
 				progress: 0,
 				problem: getProblem( file, settings ),
 			} ) );
 			setUploads( ( old ) => [ ...old, ...added ] );
+			speak(
+				sprintf(
+					/* translators: %d: Number of files. */
+					_n(
+						'Uploading %d file.',
+						'Uploading %d files.',
+						files.length
+					),
+					files.length
+				)
+			);
 			void run( added.filter( ( { problem } ) => ! problem ) );
 		},
 		[ settings, run ]
@@ -115,7 +158,10 @@ export function useUploads(
 		[ run ]
 	);
 
-	const dismiss = useCallback( ( { id }: Upload ) => {
+	const dismiss = useCallback( ( { id, preview }: Upload ) => {
+		if ( preview ) {
+			window.URL.revokeObjectURL( preview );
+		}
 		queueRef.current = queueRef.current.filter(
 			( item ) => item.id !== id
 		);
@@ -125,6 +171,21 @@ export function useUploads(
 		setUploads( ( old ) => old.filter( ( item ) => item.id !== id ) );
 	}, [] );
 
+	/** Forgets the files that the list has, for example when it gets another order. */
+	const forgetListed = useCallback(
+		() =>
+			setUploads( ( old ) =>
+				old.some( ( { isListed } ) => isListed )
+					? old.filter( ( { isListed } ) => ! isListed )
+					: old
+			),
+		[]
+	);
+
+	const uploadsRef = useRef( uploads );
+	useEffect( () => {
+		uploadsRef.current = uploads;
+	}, [ uploads ] );
 	useEffect( () => {
 		const onBeforeUnload = ( event: Event ) => {
 			if ( currentRef.current ) {
@@ -137,8 +198,12 @@ export function useUploads(
 			queueRef.current = [];
 			onDoneRef.current = () => {};
 			currentRef.current?.controller.abort();
+			uploadsRef.current.forEach(
+				( { preview } ) =>
+					preview && window.URL.revokeObjectURL( preview )
+			);
 		};
 	}, [] );
 
-	return { uploads, upload, retry, dismiss };
+	return { uploads, upload, retry, dismiss, forgetListed };
 }

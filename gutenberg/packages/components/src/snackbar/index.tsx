@@ -10,7 +10,6 @@ import { speak } from '@wordpress/a11y';
 import { useMergeRefs } from '@wordpress/compose';
 import {
 	useEffect,
-	useLayoutEffect,
 	useRef,
 	forwardRef,
 	renderToString,
@@ -19,6 +18,7 @@ import { __ } from '@wordpress/i18n';
 import warning from '@wordpress/warning';
 import Button from '../button';
 import ExternalLink from '../external-link';
+import { useDismissTimer } from './use-dismiss-timer';
 import type { SnackbarProps } from './types';
 import type { NoticeAction } from '../notice/types';
 import type { WordPressComponentProps } from '../context';
@@ -130,28 +130,17 @@ function UnforwardedSnackbar(
 
 	useSpokenMessage( spokenMessage, politeness );
 
-	// The `onDismiss/onRemove` can have unstable references,
-	// trigger side-effect cleanup, and reset timers.
-	const callbacksRef = useRef( { onDismiss, onRemove } );
-	useLayoutEffect( () => {
-		callbacksRef.current = { onDismiss, onRemove };
-	} );
-
 	const timeout =
 		actions.length > 0 ? NOTICE_TIMEOUT_WITH_ACTIONS : NOTICE_TIMEOUT;
-
-	useEffect( () => {
-		if ( explicitDismiss || ! isPresent ) {
-			return;
+	useDismissTimer(
+		// One that someone reads also holds the others, so that it stays in place.
+		listRef ?? snackbarRef,
+		explicitDismiss || ! isPresent ? undefined : timeout,
+		() => {
+			onDismiss?.();
+			onRemove?.();
 		}
-
-		const timeoutHandle = setTimeout( () => {
-			callbacksRef.current.onDismiss?.();
-			callbacksRef.current.onRemove?.();
-		}, timeout );
-
-		return () => clearTimeout( timeoutHandle );
-	}, [ explicitDismiss, isPresent, timeout ] );
+	);
 
 	const classes = clsx( className, 'components-snackbar', {
 		'components-snackbar-explicit-dismiss': !! explicitDismiss,

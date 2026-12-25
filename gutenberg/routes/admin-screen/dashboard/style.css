@@ -250,6 +250,7 @@
 
 /* Without an ID, so that a widget of a plugin can still have content up to the edge. */
 .admin-app__card .inside {
+	box-sizing: border-box;
 	margin: 0;
 	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-xl);
 	font: var(--wp-admin-text-body);

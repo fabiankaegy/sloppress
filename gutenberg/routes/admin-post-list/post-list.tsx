@@ -53,6 +53,7 @@ import {
 } from '../admin-screen/questions';
 import { QuickEditContext } from './quick-edit-context';
 import { getTermsFilter } from './terms-filter';
+import { useKnownCells } from './use-known-cells';
 import { usePostChanges } from './use-post-changes';
 import { useRegisteredParts } from './registered-parts';
 import type {
@@ -135,7 +136,7 @@ export function PostList( {
 	screen,
 	view: serverView,
 	isByRelevance,
-	items: serverItems,
+	items: shownItems,
 	pagination,
 	form: serverForm,
 }: {
@@ -148,6 +149,7 @@ export function PostList( {
 } ) {
 	const { postType, search, viewList, activeView, layers, labels, hasForm } =
 		screen;
+	const serverItems = useKnownCells( shownItems, serverView );
 	const [ selection, setSelection ] = useState< string[] >( [] );
 	const admin = useAdminScreen( screen );
 	const { navigate, submit, change, showMessage } = admin;
@@ -254,7 +256,7 @@ export function PostList( {
 		);
 
 	const onChangeView = ( changed: View ) => {
-		const newView = getChangedView( changed, view );
+		const newView = getChangedView( changed, view, layers.defaultView );
 		if ( newView.type !== view.type ) {
 			if ( ! detail.canClose() ) {
 				return;

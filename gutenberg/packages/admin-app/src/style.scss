@@ -2,6 +2,7 @@
 // two of them have rules for the same element.
 @use "../../../routes/admin-screen/content" as admin-screen-content;
 @use "../../../routes/admin-media/style" as admin-media;
+@use "../../media-fields/src/upload_overlay/style" as media-fields-upload-overlay;
 @use "../../image-editor/src/style" as image-editor;
 @use "../../../routes/admin-screen/style" as admin-screen;
 @use "../../../routes/admin-screen/directory/style" as admin-screen-directory;

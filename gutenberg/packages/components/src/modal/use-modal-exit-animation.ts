@@ -2,8 +2,6 @@ import { useReducedMotion } from '@wordpress/compose';
 import { useCallback, useRef, useState } from '@wordpress/element';
 import warning from '@wordpress/warning';
 
-const EXIT_ANIMATION_NAME = 'components-modal__disappear-animation';
-
 export function useModalExitAnimation() {
 	const frameRef = useRef< HTMLDivElement >( null );
 	const [ isAnimatingOut, setIsAnimatingOut ] = useState( false );
@@ -30,27 +28,31 @@ export function useModalExitAnimation() {
 				}
 
 				// Read the rendered duration so the fallback follows the CSS motion token.
-				const animationDuration =
+				const transitionDuration =
 					Number.parseFloat(
 						frameEl.ownerDocument.defaultView?.getComputedStyle(
 							frameEl
-						).animationDuration || '0'
+						).transitionDuration || '0'
 					) * 1000;
 
-				let handleAnimationEnd:
-					undefined | ( ( e: AnimationEvent ) => void );
+				let handleTransitionEnd:
+					undefined | ( ( e: TransitionEvent ) => void );
 
 				const startAnimation = () =>
 					new Promise< void >( ( animationResolve ) => {
-						handleAnimationEnd = ( e: AnimationEvent ) => {
-							if ( e.animationName === EXIT_ANIMATION_NAME ) {
+						handleTransitionEnd = ( e: TransitionEvent ) => {
+							// Not the ones of what is in it.
+							if (
+								e.target === frameEl &&
+								e.propertyName === 'opacity'
+							) {
 								animationResolve();
 							}
 						};
 
 						frameEl.addEventListener(
-							'animationend',
-							handleAnimationEnd
+							'transitionend',
+							handleTransitionEnd
 						);
 						setIsAnimatingOut( true );
 					} );
@@ -58,19 +60,19 @@ export function useModalExitAnimation() {
 					new Promise< void >( ( timeoutResolve ) => {
 						setTimeout(
 							() => timeoutResolve(),
-							// Allow an extra 20% of the animation duration for the
-							// animationend event to fire, in case the animation frame is
+							// Allow an extra 20% of the duration for the
+							// transitionend event to fire, in case the animation frame is
 							// slightly delayed by some other events in the event loop.
-							animationDuration * 1.2
+							transitionDuration * 1.2
 						);
 					} );
 
 				Promise.race( [ startAnimation(), animationTimeout() ] ).then(
 					() => {
-						if ( handleAnimationEnd ) {
+						if ( handleTransitionEnd ) {
 							frameEl.removeEventListener(
-								'animationend',
-								handleAnimationEnd
+								'transitionend',
+								handleTransitionEnd
 							);
 						}
 						setIsAnimatingOut( false );

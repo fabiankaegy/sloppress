@@ -20,6 +20,34 @@ body.has-admin-app #wpwrap #wpcontent {
 	padding-inline: 0;
 }
 
+/*
+ * The page shows before the app has drawn its content. Until then, it has the frame with an empty sheet
+ * at the place of the panels, so that only the content appears.
+ */
+.wp-admin-app-page body {
+	background: var(--wpds-color-background-surface-neutral);
+}
+
+html.wp-admin-app-page body #wpwrap #wpcontent {
+	box-sizing: border-box;
+	height: calc(100vh - 46px);
+	min-height: 0;
+	padding-inline: 0;
+	background: var(--wpds-color-background-surface-neutral);
+}
+
+@media (min-width: 782px) {
+	.wp-admin-app-page body {
+		background: var(--wp-admin-chrome-bg);
+	}
+
+	html.wp-admin-app-page body #wpwrap #wpcontent {
+		height: calc(100vh - 32px - 8px);
+		margin-inline-end: 8px;
+		border-radius: var(--wpds-border-radius-xl);
+	}
+}
+
 body.has-admin-app #screen-meta {
 	margin: 0;
 }
@@ -665,6 +693,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 /* Only for the last one that is open. */
 @container admin-app-surface (width < 820px) {
+	.admin-app .admin-app__only-wide,
 	.admin-app__panel:is(:not(.is-open), .is-empty),
 	.admin-app__panel:has(~ .admin-app__panel.is-open:not(.is-empty)),
 	.admin-app__panel-close {

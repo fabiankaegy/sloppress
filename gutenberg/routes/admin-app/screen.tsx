@@ -81,7 +81,7 @@ export interface HeaderAction {
 	hasPlus?: boolean;
 	/** Another icon. */
 	icon?: ReactElement< SVGProps< SVGSVGElement > >;
-	/** For a button that turns something on and off. It only shows its icon. */
+	/** For a button that turns a panel on and off. It only shows its icon, and only with room for the panel. */
 	isPressed?: boolean;
 	disabled?: boolean;
 	/** Where it leads, for a button that also works in another tab. */
@@ -313,7 +313,7 @@ function HeaderControl( {
 	if ( isPressed !== undefined && icon ) {
 		return (
 			<FrameIconButton
-				className={ className }
+				className="admin-app__only-wide"
 				icon={ icon }
 				label={ label }
 				aria-pressed={ isPressed }
@@ -435,12 +435,11 @@ export function AdminScreen( {
 			: [] ),
 		...actions
 			.filter( ( { disabled } ) => ! disabled )
-			.map( ( { id, label, icon, href, onClick } ) => ( {
+			.map( ( { id, label, icon, onClick } ) => ( {
 				name: `core/admin-app/${ id }`,
 				label,
 				icon,
-				url: href,
-				onRun: href ? undefined : () => onClick(),
+				onRun: () => onClick(),
 			} ) ),
 		...( data.links ?? [] ).map( ( { label, url } ) => ( {
 			name: `core/admin-app/${ label }`,

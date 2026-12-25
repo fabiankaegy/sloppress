@@ -452,6 +452,15 @@
 	max-width: none;
 }
 
+/* How strong it is only shows up with a password, so there is always room for that line. */
+.admin-app__section-fields #pass-strength-result {
+	display: block !important;
+}
+
+.admin-app__section-fields #pass-strength-result:empty::before {
+	content: "\200b";
+}
+
 .admin-app__section-fields .button {
 	margin: 0;
 }
