@@ -145,6 +145,12 @@ export function focusRow( index: number ) {
 		? row
 		: buttons?.[ buttons.length - 1 ];
 	target?.focus( { preventScroll: true } );
+	if ( target && target.ownerDocument.activeElement !== target ) {
+		// The actions of a row are hidden while something is selected.
+		row.querySelector< HTMLElement >( '[role="checkbox"]' )?.focus( {
+			preventScroll: true,
+		} );
+	}
 }
 
 /**

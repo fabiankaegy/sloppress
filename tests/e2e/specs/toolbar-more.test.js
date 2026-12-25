@@ -137,7 +137,7 @@ test.describe( 'The toolbar with many items of plugins', () => {
 		const names = await getItems( page ).allTextContents();
 		await page.evaluate( () => ( window.isSameDocument = true ) );
 		await page.locator( '#menu-settings > a' ).click();
-		await expect( page.getByRole( 'heading', { name: 'General Settings', level: 1 } ) ).toBeVisible();
+		await expect( page.getByRole( 'heading', { name: 'General', level: 1 } ) ).toBeVisible();
 
 		expect( await page.evaluate( () => window.isSameDocument ) ).toBe( true );
 		expect( await expectOneLine( page ) ).toEqual( shown );

@@ -545,7 +545,7 @@ test.describe( 'Screens in the admin app', () => {
 		const expectSamePage = await markPage( page );
 		for ( const clicks of [ 1, 2 ] ) {
 			await openTerm();
-			await expect( heading( page, 'Edit Category' ) ).toBeVisible();
+			await expect( heading( page, 'Edit category' ) ).toBeVisible();
 			await expect( output ).toHaveCount( 1 );
 			await output.click();
 			// The listeners from before are gone.
@@ -641,11 +641,11 @@ test.describe( 'Screens in the admin app', () => {
 		const walk = async () => {
 			for ( const [ link, title ] of [
 				[ 'Users', 'Users' ],
-				[ 'Settings', 'General Settings' ],
+				[ 'Settings', 'General' ],
 				[ 'Posts', 'Posts' ],
 				[ 'Comments', 'Comments' ],
 				[ 'Plugins', 'Plugins' ],
-				[ 'Settings', 'General Settings' ],
+				[ 'Settings', 'General' ],
 				[ 'Dashboard', 'Dashboard' ],
 			] ) {
 				await page
@@ -691,9 +691,9 @@ test.describe( 'Screens in the admin app', () => {
 		const expectSamePage = await markPage( page );
 		for ( const [ link, title ] of [
 			[ 'Comments', 'Comments' ],
-			[ 'Settings', 'General Settings' ],
+			[ 'Settings', 'General' ],
 			[ 'Comments', 'Comments' ],
-			[ 'Settings', 'General Settings' ],
+			[ 'Settings', 'General' ],
 		] ) {
 			await page
 				.locator( '#adminmenu > li > a' )

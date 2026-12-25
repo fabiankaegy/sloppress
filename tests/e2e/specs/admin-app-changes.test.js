@@ -532,7 +532,8 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			sweets.name
 		);
 
-		// The form for one post has all of its terms.
+		// The form for one post has all of its terms. Single posts have no actions while several are selected.
+		await page.keyboard.press( 'Escape' );
 		await row( page, posts[ 0 ].title ).hover();
 		await row( page, posts[ 0 ].title )
 			.getByRole( 'button', { name: 'Quick edit' } )
@@ -574,11 +575,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			.first()
 			.click();
 		await getApp( page )
-			.getByRole( 'button', { name: 'Trash', exact: true } )
-			.click();
-		await page
-			.getByRole( 'dialog' )
-			.getByRole( 'button', { name: 'Trash' } )
+			.getByRole( 'button', { name: 'Move to trash', exact: true } )
 			.click();
 		await expect(
 			snackbar( page, '3 items moved to the trash.' )
@@ -596,7 +593,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			'draft'
 		);
 
-		await runAction( page, deleted.title, 'Permanently delete' );
+		await runAction( page, deleted.title, 'Delete permanently' );
 		await page
 			.getByRole( 'dialog' )
 			.getByRole( 'button', { name: 'Delete permanently' } )
