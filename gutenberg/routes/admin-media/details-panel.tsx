@@ -6,7 +6,6 @@ import {
 	type Form,
 } from '@wordpress/dataviews';
 import {
-	useEffect,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -211,13 +210,6 @@ export function DetailsPanel( {
 		[ fields ]
 	);
 
-	// It only moves when the user opens it.
-	const [ isReady, setIsReady ] = useState( false );
-	useEffect( () => {
-		const frame = window.requestAnimationFrame( () => setIsReady( true ) );
-		return () => window.cancelAnimationFrame( frame );
-	}, [] );
-
 	// Another file starts at the top.
 	useLayoutEffect( () => {
 		ref.current?.parentElement?.scrollTo( 0, 0 );
@@ -256,7 +248,7 @@ export function DetailsPanel( {
 				)
 			}
 		>
-			<div ref={ ref } data-details={ isReady ? 'ready' : '' }>
+			<div ref={ ref } data-details>
 				{ file ? (
 					<>
 						<Preview file={ file } />
