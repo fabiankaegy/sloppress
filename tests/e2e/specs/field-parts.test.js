@@ -174,11 +174,8 @@ test.describe( 'Parts of a field', () => {
 			.getByRole( 'menuitem', { name: 'Open Media Library' } )
 			.click();
 		const dialog = page.getByRole( 'dialog' );
-		await dialog.getByRole( 'tab', { name: 'Media Library' } ).click();
-		await dialog.getByRole( 'checkbox', { name: 'A red cabin' } ).click();
-		await dialog
-			.getByRole( 'button', { name: 'Select', exact: true } )
-			.click();
+		await dialog.getByRole( 'option', { name: 'A red cabin' } ).click();
+		await dialog.getByRole( 'button', { name: 'Replace image' } ).click();
 		await expect(
 			canvas.getByRole( 'img', { name: 'A red cabin' } )
 		).toBeVisible();

@@ -344,6 +344,12 @@ test.describe( 'Choosing media', () => {
 			.first()
 			.click();
 		await page.getByRole( 'button', { name: 'Insert into post' } ).click();
+		// The server makes the markup of the image.
+		await expect(
+			page
+				.frameLocator( '.mce-edit-area iframe' )
+				.locator( 'img[class*="wp-image-"]' )
+		).toBeVisible();
 		await page.getByRole( 'button', { name: 'Save', exact: true } ).click();
 		await expect
 			.poll( editor.getEditedPostContent )
