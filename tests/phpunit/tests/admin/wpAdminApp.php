@@ -1643,6 +1643,20 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The app that asks for another screen has the scripts and their translations, which are large.
+	 *
+	 * @covers ::wp_admin_app_get_scripts
+	 */
+	public function test_a_request_of_the_app_gets_no_scripts() {
+		$GLOBALS['wp_scripts']          = null;
+		$_SERVER['HTTP_X_WP_ADMIN_APP'] = '1';
+		$html                           = wp_admin_app_get_scripts( '', array( 'screen' => array( 'file' => 'options-general.php' ) ) );
+		unset( $_SERVER['HTTP_X_WP_ADMIN_APP'] );
+		$this->assertSame( '', $html );
+		$this->assertTrue( wp_script_is( 'wp-admin-app', 'done' ), 'Scripts of plugins are the same as on a page.' );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_screen_handle
 	 * @covers ::wp_admin_app_get_scripts
 	 * @covers ::wp_admin_app_resolve_bundle_entries

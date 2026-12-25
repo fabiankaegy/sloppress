@@ -231,10 +231,10 @@ function getStart(
  */
 function Hints() {
 	const hints = [
-		[ '↵', __( 'Open' ) ],
+		[ '↵', __( 'Select' ) ],
 		[
 			isAppleOS() ? '⌘↵' : displayShortcut.primary( '↵' ),
-			__( 'Open in a new tab' ),
+			__( 'Open in new tab' ),
 		],
 		[ 'Esc', __( 'Close' ) ],
 	];

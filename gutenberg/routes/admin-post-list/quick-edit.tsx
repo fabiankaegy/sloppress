@@ -190,8 +190,9 @@ export function QuickEdit(
 								ids.length.toLocaleString()
 							)
 						: sprintf(
-								/* translators: %s: Title of a post. */
-								__( 'Quick edit: %s' ),
+								/* translators: 1: What the form does. 2: Title of a post. */
+								__( '%1$s: %2$s' ),
+								__( 'Quick edit' ),
 								getText( String( item.title ?? '' ) ) ||
 									__( '(no title)' )
 							) }

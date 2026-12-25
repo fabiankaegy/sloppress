@@ -817,6 +817,12 @@ function wp_admin_app_get_scripts( $classic_url, $data = array() ) {
 	}
 	$scripts->do_items( $handles );
 	$scripts->do_concat = $do_concat;
+	if ( isset( $_SERVER['HTTP_X_WP_ADMIN_APP'] ) ) {
+		// The app that asks for this screen has its own scripts and loads the others on its own. They count as printed,
+		// so that the scripts of plugins are the same as on a page.
+		ob_end_clean();
+		return '';
+	}
 
 	$known      = array();
 	$bundle_map = array(

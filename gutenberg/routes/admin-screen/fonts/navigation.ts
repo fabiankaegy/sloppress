@@ -1,4 +1,4 @@
-import { __ } from '@wordpress/i18n';
+import { _x } from '@wordpress/i18n';
 import type { FontsData } from './types';
 
 /**
@@ -11,7 +11,7 @@ export function getNavigation( screen: FontsData ) {
 		`${ screen.url }?collection=${ encodeURIComponent( slug ) }`;
 	return {
 		items: [
-			{ label: __( 'Library' ), href: screen.url },
+			{ label: _x( 'Library', 'Font library' ), href: screen.url },
 			...screen.collections.map( ( { slug, label } ) => ( {
 				label,
 				href: getUrl( slug ),

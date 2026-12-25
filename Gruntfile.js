@@ -1881,6 +1881,17 @@ module.exports = function(grunt) {
 		} );
 	} );
 
+	grunt.registerTask( 'script-texts', 'Lists the texts of all scripts, so that PHP can find their translations.', function() {
+		const done = this.async();
+		grunt.util.spawn( {
+			cmd: 'node',
+			args: [ 'tools/slopfork/script-texts.js', WORKING_DIR ],
+			opts: { stdio: 'inherit' }
+		}, function( error ) {
+			done( ! error );
+		} );
+	} );
+
 	grunt.registerTask( '_watch', 'Runs the tasks of the watch targets whose files change.', require( './tools/watch/task.js' )( grunt ) );
 
 	grunt.registerTask( 'watch', 'Watches files for changes and runs the related tasks. Use watch:phpunit or --phpunit to also run PHPUnit tests.', function() {
@@ -2548,7 +2559,8 @@ module.exports = function(grunt) {
 				'build:js',
 				'build:css',
 				'build:codemirror',
-				'build:certificates'
+				'build:certificates',
+				'script-texts'
 			] );
 		} else {
 			grunt.task.run( [
@@ -2559,6 +2571,7 @@ module.exports = function(grunt) {
 				'build:js',
 				'build:css',
 				'build:codemirror',
+				'script-texts',
 				'replace:source-maps',
 				'verify:build'
 			] );

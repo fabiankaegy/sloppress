@@ -158,7 +158,7 @@ export function ItemForm( {
 			{
 				id: 'opensInNewTab',
 				type: 'boolean',
-				label: __( 'Open in a new tab' ),
+				label: __( 'Open in new tab' ),
 				Edit: 'toggle',
 			},
 			{

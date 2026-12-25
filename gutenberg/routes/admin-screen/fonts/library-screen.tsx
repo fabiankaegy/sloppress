@@ -82,8 +82,6 @@ export function LibraryScreen( { screen }: { screen: FontsData } ) {
 	const [ draft, setDraft ] = useState< Draft >( {} );
 	const [ openId, setOpenId ] = useState( screen.font );
 	const [ isOpen, setIsOpen ] = useState( !! screen.font );
-	const hasSources =
-		new Set( fonts.map( ( { source } ) => source ) ).size > 1;
 	const [ ownView, setView ] = useState< View >( {
 		type: 'list',
 		titleField: 'name',
@@ -96,11 +94,10 @@ export function LibraryScreen( { screen }: { screen: FontsData } ) {
 	const view = useMemo(
 		(): View => ( {
 			...ownView,
-			groupBy: hasSources
-				? { field: 'source', direction: 'desc', showLabel: false }
-				: undefined,
+			// Whether a font is from the theme decides whether someone can delete it.
+			groupBy: { field: 'source', direction: 'desc', showLabel: false },
 		} ),
-		[ ownView, hasSources ]
+		[ ownView ]
 	);
 
 	const open = fonts.find( ( { id } ) => id === openId ) ?? fonts[ 0 ];
