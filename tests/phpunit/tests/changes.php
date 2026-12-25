@@ -507,9 +507,13 @@ class Tests_Changes extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @testWith ["a run"]
+	 *           ["a request"]
+	 *
 	 * @covers WP_Run_Worker
+	 * @covers WP_Run::get_change_id
 	 */
-	public function test_everything_that_a_run_did_is_one_change() {
+	public function test_everything_that_a_run_did_is_one_change( string $started_by ) {
 		global $wpdb;
 		$posts = array( self::create(), self::create() );
 		$found = array();
@@ -530,18 +534,21 @@ class Tests_Changes extends WP_UnitTestCase {
 		);
 		add_filter( 'pre_http_request', static fn() => new WP_Error( 'no', 'timed out' ) );
 
-		$run = wp_start_run( 'test/changes' );
+		$run = 'a run' === $started_by
+			? wp_start_run( 'test/changes' )
+			: wp_run_as_change( 'my-request', static fn() => wp_start_run( 'test/changes' ) );
+		$id  = 'a run' === $started_by ? strtolower( $run->id ) : 'my-request';
 		wp_work_on_run( $run );
 		$wpdb->query( "UPDATE $wpdb->runs SET not_before = 0" );
 		$run = wp_work_on_run( $run );
 		wp_unregister_run_type( 'test/changes' );
 
 		$this->assertSame( 'completed', $run->state );
-		$this->assertSame( array( strtolower( $run->id ), strtolower( $run->id ) ), $found, 'Both slices have the ID of the run.' );
+		$this->assertSame( array( $id, $id ), $found, 'Both slices have the same ID.' );
 		$this->assertSame( '', wp_get_change_id() );
-		$this->assertCount( 2, wp_get_changes( $run->id )[0]['items'] );
+		$this->assertCount( 2, wp_get_changes( $id )[0]['items'] );
 
-		$this->assertTrue( wp_undo_change( $run->id )['is_done'] );
+		$this->assertTrue( wp_undo_change( $id )['is_done'] );
 		$this->assertSame( array( 'Title', 'Title' ), array( get_post( $posts[0]->ID )->post_title, get_post( $posts[1]->ID )->post_title ) );
 	}
 }
