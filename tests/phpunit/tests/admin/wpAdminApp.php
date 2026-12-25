@@ -1117,7 +1117,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertSame( 'title', $layout[0]['id'] );
 
 		list( $item, , $layout ) = $get( $ids );
-		$this->assertSame( array(), $item, 'The values of several posts can be different.' );
+		$this->assertSame( array( 'categories', 'tags' ), array_keys( $item ), 'All other values of several posts can be different.' );
 		$this->assertNotContains( 'title', wp_list_pluck( array_filter( $layout, 'is_array' ), 'id' ) );
 
 		wp_set_current_user( self::$author_id );
@@ -1129,38 +1129,70 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 * @covers ::wp_admin_app_save_quick_edit
 	 * @covers ::wp_admin_app_get_or_create_terms
 	 */
-	public function test_a_bulk_edit_adds_terms_and_never_removes_one() {
-		$cats  = self::factory()->category->create_many( 2 );
+	public function test_a_bulk_edit_changes_the_terms_as_the_classic_list() {
+		list( $all, $some, $new ) = self::factory()->category->create_many( 3 );
+		wp_update_term( $some, 'category', array( 'name' => 'Food & drinks' ) );
 		$ids   = self::factory()->post->create_many( 2 );
-		$terms = static function ( $id, $taxonomy ) {
-			return wp_get_object_terms( $id, $taxonomy, array( 'fields' => 'names' ) );
+		$names = static function ( $id ) {
+			return wp_get_post_tags( $id, array( 'fields' => 'names' ) );
 		};
-		wp_set_post_categories( $ids[0], array( $cats[0] ) );
-		wp_set_post_categories( $ids[1], array( $cats[1] ) );
+		wp_set_post_categories( $ids[0], array( $all, $some ) );
+		wp_set_post_categories( $ids[1], array( $all ) );
 		wp_set_post_tags( $ids[0], 'tea' );
+		wp_set_post_tags( $ids[1], 'tea' );
 
-		$fields = array_column( wp_admin_app_get_quick_edit( 'post', $ids )['fields'], null, 'id' );
-		$this->assertSame( 'Categories to add', $fields['categories']['label'] );
-		$this->assertSame( 'The items keep the ones that they have.', $fields['categories']['description'] );
+		$data   = wp_admin_app_get_quick_edit( 'post', $ids );
+		$fields = array_column( $data['fields'], null, 'id' );
+		$this->assertSame( array( $all ), array_column( $data['item']['categories'], 'id' ) );
+		$this->assertSame( 'Categories', $fields['categories']['label'] );
+		$this->assertSame( 'On some of the items: Food & drinks.', $fields['categories']['description'] );
+		$this->assertSame( array(), $data['item']['tags'] );
+		$this->assertSame( 'Tags to add', $fields['tags']['label'] );
 		$this->assertSame( 'The items keep the ones that they have. Press Enter to create a new one.', $fields['tags']['description'] );
 
 		$changes = array(
-			'categories' => array( $cats[1] ),
-			'tags'       => array( 'Coffee', '2026' ),
+			'categories' => array(
+				'add'    => array( $new ),
+				'remove' => array( $all ),
+			),
+			'tags'       => array( 'add' => array( 'Coffee', '2026' ) ),
 		);
 		$this->assertSame( 2, wp_admin_app_save_quick_edit( 'post', $ids, $changes )['done'] );
-		$this->assertSameSets( $cats, wp_get_post_categories( $ids[0] ) );
-		$this->assertSame( array( $cats[1] ), wp_get_post_categories( $ids[1] ) );
-		$this->assertSameSets( array( 'tea', 'Coffee', '2026' ), $terms( $ids[0], 'post_tag' ) );
-		$this->assertSameSets( array( 'Coffee', '2026' ), $terms( $ids[1], 'post_tag' ) );
+		$this->assertSameSets( array( $some, $new ), wp_get_post_categories( $ids[0] ) );
+		$this->assertSame( array( $new ), wp_get_post_categories( $ids[1] ) );
+		$this->assertSameSets( array( 'tea', 'Coffee', '2026' ), $names( $ids[0] ) );
+		$this->assertSameSets( array( 'tea', 'Coffee', '2026' ), $names( $ids[1] ) );
 
-		// Nothing to add is no change.
-		wp_admin_app_save_quick_edit( 'post', $ids, array( 'tags' => array() ) );
-		$this->assertCount( 3, $terms( $ids[0], 'post_tag' ) );
+		// A post always has a category.
+		wp_admin_app_save_quick_edit( 'post', $ids, array( 'categories' => array( 'remove' => array( $new ) ) ) );
+		$this->assertSame( array( $some ), wp_get_post_categories( $ids[0] ) );
+		$this->assertSame( array( (int) get_option( 'default_category' ) ), wp_get_post_categories( $ids[1] ) );
+	}
 
-		// For one post, the terms are the ones in the form. One that exists by now is not created again.
-		wp_admin_app_save_quick_edit( 'post', array( $ids[0] ), array( 'tags' => array( 'coffee' ) ) );
-		$this->assertSame( array( 'Coffee' ), $terms( $ids[0], 'post_tag' ) );
+	/**
+	 * @covers ::wp_admin_app_get_quick_edit
+	 * @covers ::wp_admin_app_save_quick_edit
+	 * @covers ::wp_admin_app_get_or_create_terms
+	 */
+	public function test_quick_edit_has_the_terms_of_the_post_in_a_taxonomy_of_any_size() {
+		$post_id = self::factory()->post->create();
+		wp_set_post_tags( $post_id, 'Coffee,Tea' );
+		$data   = wp_admin_app_get_quick_edit( 'post', array( $post_id ) );
+		$fields = array_column( $data['fields'], null, 'id' );
+		$this->assertSame( array( 'Coffee', 'Tea' ), array_column( $data['item']['tags'], 'name' ) );
+		$this->assertSame( '/wp/v2/tags', $fields['tags']['searchPath'] );
+		$this->assertArrayNotHasKey( 'elements', $fields['tags'] );
+
+		// Someone can have created a tag since the form opened. It is not created again.
+		self::factory()->tag->create( array( 'name' => 'Milk' ) );
+		$changes = array(
+			'tags' => array(
+				'add'    => array( 'milk' ),
+				'remove' => array( $data['item']['tags'][0]['id'] ),
+			),
+		);
+		wp_admin_app_save_quick_edit( 'post', array( $post_id ), $changes );
+		$this->assertSameSets( array( 'Milk', 'Tea' ), wp_get_post_tags( $post_id, array( 'fields' => 'names' ) ) );
 	}
 
 	/**
@@ -1179,7 +1211,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 			array( $post_id ),
 			array(
 				'title'      => 'New',
-				'categories' => array( 'Drinks' ),
+				'categories' => array( 'add' => array( 'Drinks' ) ),
 			)
 		);
 		$this->assertSame( 0, $result['done'] );

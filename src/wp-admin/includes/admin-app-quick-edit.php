@@ -43,6 +43,10 @@ function wp_admin_app_get_quick_edit( $post_type, $ids ) {
 		// The form can have a value that nobody can choose: none in a bulk edit, or a
 		// user who was deleted. The API checks the values that change.
 		$field['isValid'] = array( 'elements' => false ) + ( $field['isValid'] ?? array() );
+		if ( isset( $field['terms'] ) ) {
+			$item[ $field['id'] ] = $field['terms'];
+			unset( $field['terms'] );
+		}
 		if ( $is_bulk ) {
 			$field['placeholder'] = html_entity_decode( __( '&mdash; No Change &mdash;' ), ENT_QUOTES, 'UTF-8' );
 		}
@@ -170,27 +174,51 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 	}
 
 	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
-		// The control lists all terms, which is too much for a taxonomy with many.
-		if ( $taxonomy->show_in_quick_edit && $taxonomy->show_in_rest && current_user_can( $taxonomy->cap->assign_terms ) && (int) wp_count_terms( array( 'taxonomy' => $taxonomy->name ) ) <= 250 ) {
-			$id            = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
-			$fields[ $id ] = array(
-				'id'        => $id,
-				'label'     => $taxonomy->labels->name,
-				'type'      => 'array',
-				'elements'  => wp_admin_app_get_terms( $taxonomy->name ),
-				'canCreate' => ! $taxonomy->hierarchical,
-			);
-			$hints = array();
-			if ( count( $ids ) > 1 ) {
-				/* translators: %s: The name of a taxonomy, such as "Categories". */
-				$fields[ $id ]['label'] = sprintf( __( '%s to add' ), $taxonomy->labels->name );
-				$hints[]                = __( 'The items keep the ones that they have.' );
-			}
-			if ( ! $taxonomy->hierarchical ) {
-				$hints[] = __( 'Press Enter to create a new one.' );
-			}
-			$fields[ $id ]['description'] = implode( ' ', $hints );
+		if ( ! $taxonomy->show_in_quick_edit || ! $taxonomy->show_in_rest || ! current_user_can( $taxonomy->cap->assign_terms ) ) {
+			continue;
 		}
+		$counts = array();
+		$names  = array();
+		foreach ( wp_get_object_terms( $ids, $taxonomy->name, array( 'fields' => 'all_with_object_id' ) ) as $term ) {
+			$counts[ $term->term_id ] = ( $counts[ $term->term_id ] ?? 0 ) + 1;
+			$names[ $term->term_id ]  = html_entity_decode( $term->name, ENT_QUOTES, 'UTF-8' );
+		}
+		$some  = array();
+		$terms = array();
+		foreach ( $names as $term_id => $name ) {
+			if ( $counts[ $term_id ] < count( $ids ) ) {
+				$some[] = $name;
+			} else {
+				$terms[] = array(
+					'id'   => $term_id,
+					'name' => $name,
+				);
+			}
+		}
+
+		$id    = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
+		$field = array(
+			'id'          => $id,
+			'label'       => $taxonomy->labels->name,
+			'description' => '',
+			'terms'       => $terms,
+			'searchPath'  => rest_get_route_for_taxonomy_items( $taxonomy->name ),
+			'canCreate'   => ! $taxonomy->hierarchical,
+		);
+		if ( ! $taxonomy->hierarchical ) {
+			$field['description'] = __( 'Press Enter to create a new one.' );
+		}
+		// As on the classic list, a bulk edit removes categories, but only adds tags.
+		if ( count( $ids ) > 1 && ! $taxonomy->hierarchical ) {
+			/* translators: %s: The name of a taxonomy, such as "Tags". */
+			$field['label']       = sprintf( __( '%s to add' ), $taxonomy->labels->name );
+			$field['description'] = __( 'The items keep the ones that they have.' ) . ' ' . $field['description'];
+			$field['terms']       = array();
+		} elseif ( $some ) {
+			/* translators: %l: A list of categories. */
+			$field['description'] = wp_sprintf( __( 'On some of the items: %l.' ), $some );
+		}
+		$fields[ $id ] = $field;
 	}
 	return $fields;
 }
@@ -209,7 +237,7 @@ function wp_admin_app_get_quick_edit_layout( $post_type, $fields, $is_bulk ) {
 		$fields = array_filter(
 			$fields,
 			static function ( $field ) {
-				return isset( $field['canCreate'] ) || in_array( $field['id'], array( 'status', 'author', 'comment_status', 'ping_status', 'format', 'template', 'parent' ), true );
+				return isset( $field['searchPath'] ) || in_array( $field['id'], array( 'status', 'author', 'comment_status', 'ping_status', 'format', 'template', 'parent' ), true );
 			}
 		);
 	}
@@ -293,11 +321,12 @@ function wp_admin_app_get_or_create_terms( $taxonomy, $terms ) {
 }
 
 /**
- * Saves the changes of quick edit or bulk edit. A bulk edit adds terms, and never removes one.
+ * Saves the changes of quick edit or bulk edit.
  *
  * @param string $post_type The post type.
  * @param int[]  $ids       The IDs of the posts.
- * @param array  $changes   The new values, as the REST API accepts them.
+ * @param array  $changes   The new values, as the REST API accepts them. For a taxonomy, the terms to `add`, by
+ *                          their ID or the name of a new one, and the IDs of those to `remove`.
  * @return array The number of posts that were `done`, the messages in `errors`, and
  *               those for a field in `fieldErrors`.
  */
@@ -310,21 +339,19 @@ function wp_admin_app_save_quick_edit( $post_type, $ids, $changes ) {
 	$changes = is_array( $changes ) ? $changes : array();
 	$ids     = wp_parse_id_list( $ids );
 
-	$added_terms = array();
+	$term_changes = array();
 	foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
 		$name = $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name;
 		if ( ! $taxonomy->show_in_rest || ! is_array( $changes[ $name ] ?? null ) ) {
 			continue;
 		}
-		$terms = wp_admin_app_get_or_create_terms( $taxonomy, $changes[ $name ] );
-		if ( is_wp_error( $terms ) ) {
-			$result['fieldErrors'][ $name ] = $terms->get_error_message();
+		$added = wp_admin_app_get_or_create_terms( $taxonomy, (array) ( $changes[ $name ]['add'] ?? array() ) );
+		if ( is_wp_error( $added ) ) {
+			$result['fieldErrors'][ $name ] = $added->get_error_message();
 			return $result;
 		}
-		$changes[ $name ] = $terms;
-		if ( count( $ids ) > 1 ) {
-			$added_terms[ $name ] = $taxonomy->name;
-		}
+		$term_changes[ $name ] = array( $taxonomy->name, $added, wp_parse_id_list( $changes[ $name ]['remove'] ?? array() ) );
+		unset( $changes[ $name ] );
 	}
 
 	foreach ( $ids as $id ) {
@@ -342,8 +369,14 @@ function wp_admin_app_save_quick_edit( $post_type, $ids, $changes ) {
 		// The API checks what the user can do, and the values.
 		$request = new WP_REST_Request( 'POST', rest_get_route_for_post( $id ) );
 		$request->set_body_params( $changes );
-		foreach ( $added_terms as $name => $taxonomy ) {
-			$request[ $name ] = array_values( array_unique( array_merge( wp_get_object_terms( $id, $taxonomy, array( 'fields' => 'ids' ) ), $changes[ $name ] ) ) );
+		foreach ( $term_changes as $name => list( $taxonomy, $added, $removed ) ) {
+			$terms = wp_get_object_terms( $id, $taxonomy, array( 'fields' => 'ids' ) );
+			$terms = array_values( array_unique( array_merge( array_diff( $terms, $removed ), $added ) ) );
+			if ( ! $terms && 'category' === $taxonomy && 'post' === $post_type ) {
+				// The API does not do that, but the classic list does.
+				$terms = array( (int) get_option( 'default_category' ) );
+			}
+			$request[ $name ] = $terms;
 		}
 		$response = rest_do_request( $request );
 		if ( ! $response->is_error() ) {

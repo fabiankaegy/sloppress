@@ -172,7 +172,9 @@ export interface QuickEditData {
 	/** The values of the post, as the REST API has them. */
 	item: Record< string, unknown >;
 	fields: ( Field< Record< string, unknown > > & {
-		/** Whether people can add a term that does not exist. Only the fields of terms have it. */
+		/** The route of the REST API that has the terms. Only the fields of terms have it. */
+		searchPath?: string;
+		/** Whether people can add a term that does not exist. */
 		canCreate?: boolean;
 	} )[];
 	form: Form;

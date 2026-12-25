@@ -6,6 +6,7 @@ import { backup, drawerRight, external, trash } from '@wordpress/icons';
 import { clickRowAction } from '@wordpress/routes-admin-app';
 import type { ReactNode } from 'react';
 import { InputControl, Stack, Text } from '@wordpress/ui';
+import { getText } from './get-text';
 import type { Item, ListAction, Screen } from './types';
 
 interface ActionParts {
@@ -353,15 +354,4 @@ export function usePostActions( {
 			...bulkActions,
 		];
 	}, [ screen, rowActionNames, runAction, onQuickEdit ] );
-}
-
-/**
- * Returns the text of markup.
- *
- * @param html The markup.
- */
-function getText( html: string ) {
-	const template = document.createElement( 'template' );
-	template.innerHTML = html;
-	return template.content.textContent?.trim() ?? '';
 }

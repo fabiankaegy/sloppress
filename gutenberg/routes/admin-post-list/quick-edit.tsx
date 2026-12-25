@@ -9,6 +9,7 @@ import {
 	type Changes,
 	type QuickEditProblem,
 } from './quick-edit-context';
+import { getTermChanges, TermsControl, type Term } from './terms-control';
 import type { QuickEditData } from './types';
 
 type Values = Record< string, any >;
@@ -16,13 +17,14 @@ type Values = Record< string, any >;
 /**
  * Adds to a field what only JavaScript can have.
  *
- * @param field The field, from PHP.
+ * @param data The field, from PHP.
  * @return The field.
  */
 function getField(
-	field: QuickEditData[ 'fields' ][ number ]
+	data: QuickEditData[ 'fields' ][ number ]
 ): Field< Values > {
-	const { id, type, elements } = field;
+	const { searchPath, canCreate, ...field } = data;
+	const { id } = field;
 	if ( id === 'ping_status' ) {
 		return {
 			...field,
@@ -32,43 +34,20 @@ function getField(
 			} ),
 		};
 	}
-	if ( type === 'array' && elements ) {
-		// The control searches the values, and people type the name of a term. Two can have the same.
-		const names = new Map< string, number >();
-		for ( const { value, label } of elements ) {
-			names.set(
-				names.has( label ) ? `${ label } (${ value })` : label,
-				value
-			);
-		}
-		const allNames = Array.from( names.keys() );
-		// A new term has its name in place of an ID.
-		const getValue = ( { item }: { item: Values } ): string[] =>
-			( item[ id ] ?? [] ).flatMap(
-				( term: number | string ) =>
-					allNames.find( ( name ) => names.get( name ) === term ) ??
-					( typeof term === 'string' ? term : [] )
-			);
-		const getTerm = ( name: string ) =>
-			names.get( name ) ??
-			names.get(
-				allNames.find(
-					( other ) => other.toLowerCase() === name.toLowerCase()
-				) ?? ''
-			) ??
-			name;
+	if ( searchPath ) {
 		return {
 			...field,
-			elements: allNames.map( ( name ) => ( {
-				value: name,
-				label: name,
-			} ) ),
-			isValid: { ...field.isValid, elements: ! field.canCreate },
-			getValue,
-			setValue: ( { value } ) => ( {
-				[ id ]: Array.from( new Set( value.map( getTerm ) ) ),
-			} ),
-			render: ( { item } ) => getValue( { item } ).join( ', ' ),
+			Edit: ( props ) => (
+				<TermsControl
+					{ ...props }
+					searchPath={ searchPath }
+					canCreate={ canCreate }
+				/>
+			),
+			render: ( { item } ) =>
+				( item[ id ] as Term[] | undefined )
+					?.map( ( { name } ) => name )
+					.join( ', ' ),
 		};
 	}
 	return field;
@@ -116,7 +95,16 @@ export function QuickEdit( props: QuickEditData ) {
 			.find( ( { id } ) => id === 'status' )
 			?.elements?.find( ( { value } ) => value === changes.status );
 		setIsSaving( true );
-		const newProblem = await save( ids, changes, status?.label );
+		const values = { ...changes };
+		for ( const { id, searchPath } of props.fields ) {
+			if ( searchPath && changes[ id ] ) {
+				values[ id ] = getTermChanges(
+					changes[ id ] as Term[],
+					props.item[ id ] as Term[]
+				);
+			}
+		}
+		const newProblem = await save( ids, values, status?.label );
 		if ( newProblem ) {
 			setProblem( newProblem );
 			setIsSaving( false );
