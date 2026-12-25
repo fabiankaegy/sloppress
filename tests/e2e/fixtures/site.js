@@ -185,8 +185,10 @@ const MU_PLUGIN_PREFIX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 /**
  * Deletes the must-use plugins that `muPlugin` wrote. Global setup calls this, while no
  * test runs.
+ *
+ * @param {string} part Only deletes those with this in their name.
  */
-export function removeMuPlugins() {
+export function removeMuPlugins( part = '' ) {
 	let names;
 	try {
 		names = readdirSync( muPluginDirectory );
@@ -194,7 +196,7 @@ export function removeMuPlugins() {
 		return;
 	}
 	for ( const name of names ) {
-		if ( MU_PLUGIN_PREFIX.test( name ) ) {
+		if ( MU_PLUGIN_PREFIX.test( name ) && name.includes( part ) ) {
 			rmSync( join( muPluginDirectory, name ), { force: true } );
 		}
 	}
@@ -219,13 +221,20 @@ export function addClassicScreensPlugin() {
  * The files stay until the next run's global setup deletes them. A request from another worker
  * can list a file and then include it, so deleting the file between the two makes that request
  * fail. Each plugin must therefore not change requests from other tests.
+ *
+ * When a test runs again after it failed, the plugins of the first try go away, although another worker could need them
+ * right then. Both would otherwise register the same things, WordPress would print a notice on every page, and all tests
+ * after it would fail.
  */
-export const muPlugin = async ( {}, use ) => {
+export const muPlugin = async ( {}, use, testInfo ) => {
+	if ( testInfo.retry > 0 ) {
+		removeMuPlugins( `-${ testInfo.testId }-` );
+	}
 	await use( {
 		write: async ( fileName, php ) => {
 			const file = join(
 				muPluginDirectory,
-				`${ randomUUID() }-${ fileName }`
+				`${ randomUUID() }-${ testInfo.testId }-${ fileName }`
 			);
 			await mkdir( muPluginDirectory, { recursive: true } );
 			// WordPress loads only `*.php` files, so it never includes a half-written file.

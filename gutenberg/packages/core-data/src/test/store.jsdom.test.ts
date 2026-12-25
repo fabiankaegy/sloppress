@@ -11,7 +11,7 @@ vi.mock( import( '@wordpress/api-fetch' ) );
 
 // The tests stub REST responses in place of typed requests.
 const apiFetchMock = triggerFetch as unknown as Mock<
-	( options: { path: string; parse?: boolean } ) => unknown
+	( options: { path: string; method?: string; parse?: boolean } ) => unknown
 >;
 
 function createTestRegistry() {
@@ -364,6 +364,107 @@ describe( 'clearEntityRecordEdits', () => {
 		expect(
 			select.getEditedEntityRecord( 'postType', 'post', post.id )
 		).toEqual( select.getRawEntityRecord( 'postType', 'post', post.id ) );
+	} );
+} );
+
+describe( 'editing a record while it is saved', () => {
+	let registry: ReturnType< typeof createRegistry >;
+	let answer:
+		| {
+				resolve: ( post: object ) => void;
+				reject: ( error: Error ) => void;
+		  }
+		| undefined;
+
+	const getMeta = () =>
+		(
+			registry
+				.select( coreDataStore )
+				.getEditedEntityRecord( 'postType', 'post', 1 ) as {
+				meta: Record< string, string >;
+			}
+		 ).meta;
+	const setClient = ( client: string ) =>
+		registry
+			.dispatch( coreDataStore )
+			.editEntityRecord( 'postType', 'post', 1, { meta: { client } } );
+	const hasEdits = () =>
+		registry
+			.select( coreDataStore )
+			.hasEditsForEntityRecord( 'postType', 'post', 1 );
+	const save = ( options = {} ) =>
+		registry
+			.dispatch( coreDataStore )
+			.saveEditedEntityRecord( 'postType', 'post', 1, options );
+	// The request only starts after a few promises.
+	const waitForRequest = () =>
+		vi.waitFor( () => expect( answer ).toBeDefined() );
+	const getSavedPost = ( id: number, client: string ) => ( {
+		...createTestPost( id ),
+		status: 'publish',
+		meta: { client },
+	} );
+
+	beforeEach( () => {
+		registry = createTestRegistry();
+		apiFetchMock.mockReset();
+		answer = undefined;
+		apiFetchMock.mockImplementation( async ( { method } ) =>
+			// The store also reads, such as the post types.
+			method
+				? new Promise( ( resolve, reject ) => {
+						answer = { resolve, reject };
+					} )
+				: {}
+		);
+		registry
+			.dispatch( coreDataStore )
+			.receiveEntityRecords( 'postType', 'post', getSavedPost( 1, 'A' ) );
+		// The post is there, so reading it needs no request.
+		registry
+			.dispatch( coreDataStore )
+			.finishResolution( 'getEditedEntityRecord', [
+				'postType',
+				'post',
+				1,
+			] );
+	} );
+
+	it( 'keeps a change back to the old value', async () => {
+		setClient( 'B' );
+		const saving = save();
+		await waitForRequest();
+		setClient( 'A' );
+		answer!.resolve( getSavedPost( 1, 'B' ) );
+		await saving;
+
+		expect( getMeta() ).toEqual( { client: 'A' } );
+		expect( hasEdits() ).toBe( true );
+	} );
+
+	it( 'has no changes when the save fails and the value is the old one', async () => {
+		setClient( 'B' );
+		const saving = save();
+		await waitForRequest();
+		setClient( 'A' );
+		answer!.reject( new Error( 'Offline' ) );
+		await saving;
+
+		expect( getMeta() ).toEqual( { client: 'A' } );
+		expect( hasEdits() ).toBe( false );
+	} );
+
+	it( 'has no changes after an autosave of a published post when the value is the old one', async () => {
+		setClient( 'B' );
+		const saving = save( { isAutosave: true } );
+		await waitForRequest();
+		setClient( 'A' );
+		// The autosave is a post of its own.
+		answer!.resolve( getSavedPost( 2, 'B' ) );
+		await saving;
+
+		expect( getMeta() ).toEqual( { client: 'A' } );
+		expect( hasEdits() ).toBe( false );
 	} );
 } );
 
