@@ -24,6 +24,8 @@ for (( copy = 1; copy <= copies; copy++ )); do
 		cd "$target"
 		export COPY="$copy" LOCAL_PORT="$(( 8888 + copy ))"
 		export WP_BASE_URL="http://localhost:$LOCAL_PORT"
+		# The end-to-end tests keep their login there.
+		export GITHUB_WORKSPACE="$target"
 		exec bash -euo pipefail -c "$command"
 	) > "$target.log" 2>&1 &
 	pids+=( $! )
