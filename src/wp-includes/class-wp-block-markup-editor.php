@@ -822,6 +822,22 @@ final class WP_Block_Markup_Editor {
 	}
 
 	/**
+	 * Changes attributes of the first block.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Block_Markup::change_attributes()
+	 *
+	 * @param array $changes Attributes to change.
+	 * @return string|WP_Error Block markup, or an error.
+	 */
+	public function change_first_block( array $changes ) {
+		$this->errors = new WP_Error();
+		$block        = $this->write_block( $this->tree['innerBlocks'][0], $changes, 'blocks[0]' );
+		return $this->errors->has_errors() ? $this->errors : WP_Block_Markup_Tree::serialize( $block );
+	}
+
+	/**
 	 * Writes the markup of a block again.
 	 *
 	 * @since 7.3.0
