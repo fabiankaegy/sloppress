@@ -1251,12 +1251,13 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **"Edit" puts it into the editor** as changes that are not saved. The next save is the decision, so the proposal goes away then.
 - **The app can say why,** with `reason`. It is one line of plain text that nobody checked, so it always shows with the name of the app. Questions before a change have it too.
 - **The rights of the person that the app works for** count for its HTML, also when an administrator publishes it.
+- **Code that the page does not show,** such as a script, can be in a proposal when the app works for somebody who may use it. Then there is a warning with what it is and in which block, and a question before it is published. For somebody who may not use it, it says that it will be removed. `_wp_find_unfiltered_html()` compares the content with what kses leaves of it, so there is no list of our own.
 - **One open proposal for each person and post,** because a second one would not have the changes of the first. Proposals of several people are separate, and each says when another one was published.
 - The menu only has the screen while something waits.
 
 **When syncing:** If upstream gets a way to propose changes to published posts, use it.
 
-**Files:** `src/wp-includes/proposals.php`, `src/wp-admin/includes/admin-app-proposals.php`, `gutenberg/routes/admin-screen/proposals/`, and `gutenberg/packages/editor/src/components/proposal/`. Small changes are in `post-revisions-preview/revisions-header.tsx`, `sidebar/`, `provider/index.tsx` and `store/private-actions.ts` in `editor`, and in `browser-url/` in `edit-post`.
+**Files:** `src/wp-includes/proposals.php`, `unfiltered-html.php` next to it, `src/wp-admin/includes/admin-app-proposals.php`, `gutenberg/routes/admin-screen/proposals/`, and `gutenberg/packages/editor/src/components/proposal/`. Small changes are in `post-revisions-preview/revisions-header.tsx`, `sidebar/`, `provider/index.tsx` and `store/private-actions.ts` in `editor`, and in `browser-url/` in `edit-post`.
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpProposals.php` and `tests/e2e/specs/admin-app-proposals.test.js`.
 

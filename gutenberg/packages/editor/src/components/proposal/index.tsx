@@ -31,6 +31,10 @@ export interface Proposal {
 	isOutdated: boolean;
 	/** Why, in the words of the app. Nobody has checked it. Can be empty. */
 	reason: string;
+	/** What the page does not show, such as a script, and in which block. Can be empty. */
+	warning: string;
+	/** Whether WordPress removes it when this user publishes the proposal. */
+	isRemoved: boolean;
 	/** The newest revision, with its changes marked on the page. Empty without revisions. */
 	newerUrl: string;
 	/** Where the markup is, also of the newer changes. */
@@ -87,6 +91,15 @@ export function ProposalLabel( { proposal }: { proposal: Proposal } ) {
 			) }
 		</span>
 	);
+}
+
+function getQuestionTitle( { isOutdated, isRemoved }: Proposal ) {
+	if ( isOutdated ) {
+		return __( 'Publish over the newer changes?' );
+	}
+	return isRemoved
+		? __( 'Publish without this code?' )
+		: __( 'Publish this code?' );
 }
 
 /**
@@ -180,15 +193,23 @@ export function ProposalActions( { proposal }: { proposal: Proposal } ) {
 					{ ...props }
 					variant="primary"
 					isBusy={ busy === 'publish' }
-					onClick={ () => void decide( 'publish' ) }
+					onClick={ () =>
+						proposal.warning
+							? setIsAsking( true )
+							: void decide( 'publish' )
+					}
 				>
 					{ __( 'Publish' ) }
 				</WCButton>
 			) }
 			<ConfirmDialog
 				isOpen={ isAsking }
-				title={ __( 'Publish over the newer changes?' ) }
-				confirmButtonText={ __( 'Publish anyway' ) }
+				title={ getQuestionTitle( proposal ) }
+				confirmButtonText={
+					proposal.isOutdated
+						? __( 'Publish anyway' )
+						: __( 'Publish' )
+				}
 				size="small"
 				onCancel={ () => setIsAsking( false ) }
 				onConfirm={ () => {
@@ -196,9 +217,15 @@ export function ProposalActions( { proposal }: { proposal: Proposal } ) {
 					void decide( 'publish' );
 				} }
 			>
-				{ __(
-					'Somebody changed this after the proposal was made. Visitors will see the proposal, and the newer changes are only in the revisions.'
-				) }
+				{ [
+					proposal.warning,
+					proposal.isOutdated &&
+						__(
+							'Somebody changed this after the proposal was made. Visitors will see the proposal, and the newer changes are only in the revisions.'
+						),
+				]
+					.filter( Boolean )
+					.join( ' ' ) }
 			</ConfirmDialog>
 		</>
 	);
@@ -242,6 +269,16 @@ export function ProposalInfo( { proposal }: { proposal: Proposal } ) {
 					{ proposal.excerpt && <ins>{ proposal.excerpt }</ins> }
 				</div>
 			) }
+			{ proposal.warning && (
+				<Notice.Root intent="warning">
+					<Notice.Description>
+						{ proposal.warning }{ ' ' }
+						<Link href={ proposal.markupUrl }>
+							{ __( 'See the markup' ) }
+						</Link>
+					</Notice.Description>
+				</Notice.Root>
+			) }
 			{ proposal.isOutdated && (
 				<Notice.Root intent="warning">
 					<Notice.Description>
@@ -254,9 +291,11 @@ export function ProposalInfo( { proposal }: { proposal: Proposal } ) {
 					</Notice.Description>
 				</Notice.Root>
 			) }
-			<Link href={ proposal.markupUrl }>
-				{ __( 'See the changes as markup' ) }
-			</Link>
+			{ ! proposal.warning && (
+				<Link href={ proposal.markupUrl }>
+					{ __( 'See the changes as markup' ) }
+				</Link>
+			) }
 		</PostPanelSection>
 	);
 }

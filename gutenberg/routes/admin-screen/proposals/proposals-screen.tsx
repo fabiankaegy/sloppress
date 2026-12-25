@@ -36,6 +36,15 @@ const VIEW: View = {
 	layout: { enableMoving: false },
 };
 
+function getQuestionTitle( { isOutdated, isRemoved }: Proposal ) {
+	if ( isOutdated ) {
+		return __( 'Publish over the newer changes?' );
+	}
+	return isRemoved
+		? __( 'Publish without this code?' )
+		: __( 'Publish this code?' );
+}
+
 /**
  * The differences, field by field. They are the same tables as on the screen for revisions.
  *
@@ -126,10 +135,12 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 			},
 			{
 				id: 'state',
-				label: __( 'Page' ),
+				label: __( 'To check' ),
 				filterBy: false,
-				getValue: ( { item: { isOutdated } } ) =>
-					isOutdated ? __( 'Changed since then' ) : '',
+				getValue: ( { item: { isOutdated, note } } ) =>
+					[ note, isOutdated && __( 'Page has changed' ) ]
+						.filter( Boolean )
+						.join( ' · ' ),
 			},
 		],
 		[]
@@ -195,7 +206,7 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 										admin.isChanging || !! open.lockedBy
 									}
 									onClick={ () =>
-										current.isOutdated
+										current.isOutdated || current.warning
 											? setIsAsking( true )
 											: decide( 'publish', current )
 									}
@@ -219,6 +230,13 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 												),
 												open.lockedBy
 											) }
+									</Notice.Description>
+								</Notice.Root>
+							) }
+							{ current.warning && (
+								<Notice.Root intent="warning">
+									<Notice.Description>
+										{ current.warning }
 									</Notice.Description>
 								</Notice.Root>
 							) }
@@ -311,12 +329,22 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 			</div>
 			{ isAsking && current && (
 				<ConfirmDialog
-					title={ __( 'Publish over the newer changes?' ) }
-					text={ __(
-						'Somebody changed this after the proposal was made. Visitors will see the proposal, and the newer changes are only in the revisions.'
-					) }
-					label={ __( 'Publish anyway' ) }
-					isDestructive
+					title={ getQuestionTitle( current ) }
+					text={ [
+						current.warning,
+						current.isOutdated &&
+							__(
+								'Somebody changed this after the proposal was made. Visitors will see the proposal, and the newer changes are only in the revisions.'
+							),
+					]
+						.filter( Boolean )
+						.join( ' ' ) }
+					label={
+						current.isOutdated
+							? __( 'Publish anyway' )
+							: __( 'Publish change' )
+					}
+					isDestructive={ current.isOutdated }
 					onConfirm={ () => void decide( 'publish', current ) }
 					onClose={ () => setIsAsking( false ) }
 				/>

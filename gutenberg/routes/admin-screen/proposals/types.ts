@@ -11,6 +11,12 @@ export interface Proposal {
 	timeAgo: string;
 	/** Why, in the words of the app, with its name. Can be empty. */
 	reason: string;
+	/** What the page view does not show, such as a script. Can be empty. */
+	warning: string;
+	/** The same for the list. */
+	note: string;
+	/** Whether it is removed when this user publishes the proposal. */
+	isRemoved: boolean;
 	/** Whether the post has changed since the proposal was made. */
 	isOutdated: boolean;
 	/** The page with the changes marked. Empty for a post without the block editor. */

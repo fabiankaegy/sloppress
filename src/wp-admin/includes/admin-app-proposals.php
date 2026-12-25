@@ -127,6 +127,7 @@ function wp_admin_app_get_proposals_screen() {
 	$rows      = array();
 	foreach ( $proposals as $id => $proposal ) {
 		$changes = wp_get_proposal_changes( $proposal );
+		$warning = wp_get_proposal_warning( $proposal );
 		$post    = get_post( $proposal->post_parent );
 		$title   = html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES );
 		$rows[]  = array(
@@ -138,6 +139,9 @@ function wp_admin_app_get_proposals_screen() {
 			'timeAgo'    => sprintf( __( '%s ago' ), human_time_diff( (int) get_post_timestamp( $proposal ) ) ),
 			/* translators: 1: Name of an app. 2: Why it wants to change something, in its own words. */
 			'reason'     => '' === $changes['reason'] ? '' : sprintf( __( '%1$s: “%2$s”' ), '' === $changes['app'] ? __( 'AI' ) : $changes['app'], $changes['reason'] ),
+			'warning'    => $warning['text'],
+			'note'       => $warning['short'],
+			'isRemoved'  => $warning['is_removed'],
 			'isOutdated' => $changes['is_outdated'],
 			'editorUrl'  => wp_get_proposal_editor_url( $proposal ),
 		);

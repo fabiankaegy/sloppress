@@ -68,13 +68,13 @@ test.describe( 'Admin app: Proposals', () => {
 	const getContent = ( text ) =>
 		`<!-- wp:paragraph -->\n<p>${ text }</p>\n<!-- /wp:paragraph -->`;
 
-	const propose = ( id, text ) =>
+	const propose = ( id, text, more = '' ) =>
 		app.fetch( RUN, {
 			method: 'POST',
 			data: {
 				input: {
 					where: { type: 'page', id },
-					data: { content: getContent( text ), title: `${ text }!` },
+					data: { content: getContent( text ) + more, title: `${ text }!` },
 					reason: 'From the email of Mara',
 				},
 			},
@@ -209,6 +209,47 @@ test.describe( 'Admin app: Proposals', () => {
 		expect( await getText() ).toContain( 'Ten euros. Children are free.' );
 		await admin.visitAdminPage( 'index.php', 'page=proposals' );
 		await expect( page.getByText( 'No proposals' ) ).toBeVisible();
+	} );
+
+	test( 'a script in a proposal is no surprise', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const { id } = await requestUtils.createPage( {
+			title: 'Prices',
+			content: getContent( 'Twelve euros.' ),
+			status: 'publish',
+		} );
+		const { data } = await (
+			await propose(
+				id,
+				'Ten euros.',
+				'<!-- wp:html -->\n<script>window.x = 1;</script>\n<!-- /wp:html -->'
+			)
+		).json();
+		await admin.visitAdminPage( 'index.php', 'page=proposals' );
+		await expect( page.getByText( 'Adds code' ) ).toBeVisible();
+
+		await page.goto( data.url );
+		await expect(
+			page
+				.getByRole( 'region', { name: 'Editor settings' } )
+				.getByText( '<script> in Custom HTML' )
+		).toBeVisible();
+		await page
+			.getByRole( 'region', { name: 'Editor top bar' } )
+			.getByRole( 'button', { name: 'Publish', exact: true } )
+			.click();
+		const question = page.getByRole( 'dialog', {
+			name: 'Publish this code?',
+		} );
+		await expect( question ).toContainText( '<script> in Custom HTML' );
+		await question.getByRole( 'button', { name: 'Cancel' } ).click();
+		const { content } = await requestUtils.rest( {
+			path: `/wp/v2/pages/${ id }`,
+		} );
+		expect( content.rendered ).toContain( 'Twelve euros.' );
 	} );
 
 	test( 'the markup is there for people who want it', async ( {

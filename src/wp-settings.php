@@ -353,6 +353,7 @@ require ABSPATH . WPINC . '/abilities-api.php';
 require ABSPATH . WPINC . '/abilities.php';
 require ABSPATH . WPINC . '/ask-person.php';
 require ABSPATH . WPINC . '/ability-access.php';
+require ABSPATH . WPINC . '/unfiltered-html.php';
 require ABSPATH . WPINC . '/proposals.php';
 require ABSPATH . WPINC . '/rest-api.php';
 require ABSPATH . WPINC . '/json-schema.php';

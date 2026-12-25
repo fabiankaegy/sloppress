@@ -141,8 +141,8 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 	}
 
 	public function test_it_is_no_revision(): void {
-		$page  = $this->create_page();
-		$id    = $this->propose( $page );
+		$page = $this->create_page();
+		$id   = $this->propose( $page );
 		$this->assertArrayNotHasKey( $id, wp_get_post_revisions( $page ) );
 		$this->assertSame( array( 'Hours' ), array_values( wp_list_pluck( wp_get_post_revisions( $page ), 'post_title' ) ), 'Only the page as it was.' );
 		add_filter( 'wp_revisions_to_keep', static fn() => 1 );
@@ -322,6 +322,73 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 			'title'   => array( array( 'title' => 'Hi <img src="x" onerror="alert(1)"><script>alert(1)</script>' ) ),
 			'excerpt' => array( array( 'excerpt' => 'Hi <script>alert(1)</script>' ) ),
 		);
+	}
+
+	private function propose_as_administrator( int $page, string $content ): int {
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $admin );
+		}
+		wp_set_current_user( $admin );
+		return $this->propose( $page, array( 'content' => $content ) );
+	}
+
+	/**
+	 * @dataProvider data_code
+	 */
+	public function test_a_warning_names_what_the_page_does_not_show( string $content, string $what ): void {
+		$page    = $this->create_page();
+		$id      = $this->propose_as_administrator( $page, $content );
+		$warning = wp_get_proposal_warning( wp_get_proposal( $id ) );
+		$this->assertStringContainsString( $what, $warning['text'] );
+		$this->assertSame( '' === $what, '' === $warning['text'] );
+		$this->assertFalse( $warning['is_removed'] );
+		$this->assertSame( $warning['text'], wp_admin_app_get_proposals_screen()['proposals'][0]['warning'] );
+	}
+
+	public static function data_code(): array {
+		return array(
+			'a script in a block' => array( "<!-- wp:group -->\n<div class=\"wp-block-group\"><!-- wp:html -->\n<script>alert(1)</script>\n<!-- /wp:html --></div>\n<!-- /wp:group -->", '<script> in Custom HTML' ),
+			'an iframe'           => array( "<!-- wp:html -->\n<iframe src=\"https://example.com\"></iframe>\n<!-- /wp:html -->", '<iframe> in Custom HTML' ),
+			'an event'            => array( "<!-- wp:paragraph -->\n<p onclick=\"alert(1)\">Hi</p>\n<!-- /wp:paragraph -->", 'onclick in Paragraph' ),
+			'an address'          => array( "<!-- wp:paragraph -->\n<p><a href=\"java&#115;cript:alert(1)\">Hi</a></p>\n<!-- /wp:paragraph -->", 'href in Paragraph' ),
+			'an attribute'        => array( '<!-- wp:paragraph {"x":["\u003cimg src=x onerror=alert(1)\u003e"]} -->' . "\n<p>Hi</p>\n<!-- /wp:paragraph -->", 'onerror in Paragraph' ),
+			'without blocks'      => array( '<p>Hi</p><script src="https://example.com/x.js"></script>', '<script> in Classic' ),
+			'not closed'          => array( "<!-- wp:html -->\n<script>alert(1)\n<!-- /wp:html -->", 'in Custom HTML' ),
+			'nothing'             => array( "<!-- wp:paragraph {\"style\":{\"color\":{\"text\":\"#111111\"}}} -->\n<p class=\"has-text-color\" style=\"color:#111111; margin-top: 1px\">Tom & <a href='/x?a=1&b=2'>Jerry</a>&nbsp;“ok”<br></p>\n<!-- /wp:paragraph -->", '' ),
+		);
+	}
+
+	public function test_only_new_code_is_in_the_warning(): void {
+		$page = $this->create_page();
+		$html = static fn( $code ) => "<!-- wp:html -->\n<script>$code</script>\n<!-- /wp:html -->";
+		$id   = $this->propose_as_administrator( $page, $html( 'one()' ) );
+		wp_publish_proposal( $id, $this->get_version( $id ) );
+
+		$id = $this->propose( $page, array( 'content' => $html( 'one()' ) . self::BLOCKS ) );
+		$this->assertSame( '', wp_get_proposal_warning( wp_get_proposal( $id ) )['text'], 'It was there before.' );
+		wp_decline_proposal( $id );
+
+		$id = $this->propose( $page, array( 'content' => $html( 'two()' ) ) );
+		$this->assertStringContainsString( '<script>', wp_get_proposal_warning( wp_get_proposal( $id ) )['text'], 'The code is another one.' );
+	}
+
+	public function test_code_is_removed_when_the_approver_may_not_use_it(): void {
+		$page = $this->create_page();
+		$id   = $this->propose_as_administrator( $page, self::BLOCKS . "<!-- wp:html -->\n<script>alert(1)</script><b>x</b>\n<!-- /wp:html -->" );
+		$user = get_userdata( self::$editor );
+		$user->add_cap( 'unfiltered_html', false );
+		wp_set_current_user( self::$editor );
+		$this->assertStringContainsString( '<script>', wp_get_proposal( $id )->post_content );
+
+		$warning = wp_get_proposal_warning( wp_get_proposal( $id ) );
+		$this->assertTrue( $warning['is_removed'] );
+		$this->assertStringContainsString( 'removed when you publish: <script> in Custom HTML', $warning['text'] );
+
+		wp_publish_proposal( $id, $this->get_version( $id ) );
+		$user->remove_cap( 'unfiltered_html' );
+		$this->assertStringNotContainsString( '<script', get_post( $page )->post_content );
+		$this->assertStringContainsString( '<b>x</b>', get_post( $page )->post_content );
 	}
 
 	/**

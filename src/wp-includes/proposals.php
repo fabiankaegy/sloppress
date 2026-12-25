@@ -207,6 +207,7 @@ function wp_add_proposal_editor_setting( $settings, $context ) {
 		return $settings;
 	}
 	$changes = wp_get_proposal_changes( $proposal );
+	$warning = wp_get_proposal_warning( $proposal );
 	$get     = static fn( string $name ): string => $changes['fields'][ $name ]['proposed'] ?? get_post( $proposal->post_parent )->$name;
 
 	$settings['proposal'] = array(
@@ -219,6 +220,8 @@ function wp_add_proposal_editor_setting( $settings, $context ) {
 		'app'        => '' === $changes['app'] ? __( 'AI' ) : $changes['app'],
 		'person'     => html_entity_decode( (string) get_the_author_meta( 'display_name', (int) $proposal->post_author ), ENT_QUOTES ),
 		'reason'     => $changes['reason'],
+		'warning'    => $warning['text'],
+		'isRemoved'  => $warning['is_removed'],
 		'isOutdated' => $changes['is_outdated'],
 		'newerUrl'   => $changes['is_outdated'] ? _wp_get_newest_revision_url( $proposal->post_parent ) : '',
 		'markupUrl'  => add_query_arg( 'view', 'markup', wp_get_proposal_url( $id ) ),
@@ -304,6 +307,68 @@ function wp_get_proposal_changes( WP_Post $proposal ): array {
 		'version'     => md5( (string) wp_json_encode( array_column( $fields, 'current' ) ) ),
 		'app'         => (string) ( $meta['app'] ?? '' ),
 		'reason'      => (string) ( $meta['reason'] ?? '' ),
+	);
+}
+
+/**
+ * Returns a warning about HTML in a proposal that the page does not show, such as a script.
+ *
+ * It can be there when the app works for somebody who may use it. The one who publishes has to know.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Post $proposal The proposal.
+ * @return array {
+ *     The warning.
+ *
+ *     @type string $text       What it is and in which block, as a sentence. An empty string when there is nothing.
+ *     @type string $short      The same for a list.
+ *     @type bool   $is_removed Whether WordPress removes it when the current user publishes the proposal. Then this is
+ *                              about everything in the post, and not only about what the proposal adds.
+ * }
+ */
+function wp_get_proposal_warning( WP_Post $proposal ): array {
+	$is_removed = ! current_user_can( 'unfiltered_html' );
+	$found      = array();
+	foreach ( wp_get_proposal_changes( $proposal )['fields'] as $name => $field ) {
+		if ( 'post_content' === $name ) {
+			$pieces = _wp_find_unfiltered_html( $field['proposed'] );
+			$pieces = $is_removed ? $pieces : _wp_get_new_unfiltered_html( $pieces, _wp_find_unfiltered_html( $field['current'] ) );
+		} else {
+			$context = 'post_title' === $name ? 'title_save_pre' : 'post';
+			$find    = static fn( $text ) => _wp_compare_filtered_html( $text, wp_kses( $text, $context ) );
+			$pieces  = $is_removed ? $find( $field['proposed'] ) : _wp_get_new_unfiltered_html( $find( $field['proposed'] ), $find( $field['current'] ) );
+			$label   = 'post_title' === $name ? __( 'Title' ) : __( 'Excerpt' );
+			$pieces  = array_map( static fn( $piece ) => $piece + array( 'block' => $label ), $pieces );
+		}
+		foreach ( $pieces as $piece ) {
+			/* translators: 1: HTML, such as "<script>" or "onclick". 2: Name of a block, such as "Custom HTML". */
+			$found[] = sprintf( __( '%1$s in %2$s' ), $piece['what'], $piece['block'] );
+		}
+	}
+	$found = array_values( array_unique( $found ) );
+	if ( ! $found ) {
+		return array(
+			'text'       => '',
+			'short'      => '',
+			'is_removed' => $is_removed,
+		);
+	}
+	$count = count( $found );
+	if ( $count > 5 ) {
+		$found = array_slice( $found, 0, 5 );
+		/* translators: %s: Number. */
+		$found[] = sprintf( __( '%s more' ), number_format_i18n( $count - 5 ) );
+	}
+	$text = $is_removed
+		/* translators: %s: List of HTML, such as "<script> in Custom HTML, onclick in Button". */
+		? __( 'Your account may not save this, so it is removed when you publish: %s.' )
+		/* translators: %s: List of HTML, such as "<script> in Custom HTML, onclick in Button". */
+		: __( 'This adds code that the page view does not show: %s. Look at the markup before you publish it.' );
+	return array(
+		'text'       => sprintf( $text, implode( ', ', $found ) ),
+		'short'      => $is_removed ? __( 'Has code that is removed' ) : __( 'Adds code' ),
+		'is_removed' => $is_removed,
 	);
 }
 
@@ -494,6 +559,7 @@ function _wp_get_proposal_notifications( $args ): array {
 		$title   = html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES );
 		$title   = '' === $title ? __( '(no title)' ) : $title;
 		$changes = wp_get_proposal_changes( $proposal );
+		$warning = wp_get_proposal_warning( $proposal )['text'];
 		$app     = '' === $changes['app'] ? __( 'AI' ) : $changes['app'];
 		/* translators: 1: Name of an app. 2: Title of a post. */
 		$sentence     = __( '%1$s proposes a change to “%2$s”' );
@@ -503,7 +569,7 @@ function _wp_get_proposal_notifications( $args ): array {
 			/* translators: %s: Name of a person. */
 			'line'      => sprintf( __( 'For %s' ), html_entity_decode( (string) get_the_author_meta( 'display_name', (int) $proposal->post_author ), ENT_QUOTES ) ),
 			/* translators: %s: Why an app wants to change something, in its own words. */
-			'text'      => '' === $changes['reason'] ? '' : sprintf( __( '“%s”' ), $changes['reason'] ),
+			'text'      => '' !== $warning || '' === $changes['reason'] ? $warning : sprintf( __( '“%s”' ), $changes['reason'] ),
 			'date'      => $date,
 			'actions'   => array(
 				array(
