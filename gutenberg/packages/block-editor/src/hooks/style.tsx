@@ -57,6 +57,7 @@ import { buildScopedBlockSelector } from './state-utils';
 import { scopeSelector } from '../components/global-styles/utils';
 import { useBlockEditingMode } from '../components/block-editing-mode';
 import { useSettings } from '../components/use-settings';
+import QuickStyles from '../components/quick-styles';
 import { store as blockEditorStore } from '../store';
 import { globalStylesDataKey } from '../store/private-keys';
 import { isPlainObject } from '../utils/object';
@@ -1282,6 +1283,7 @@ function BlockStyleControls( {
 			<BorderPanel { ...passedProps } />
 			<DimensionsPanel { ...passedProps } />
 			<TransformPanel { ...passedProps } />
+			<QuickStyles clientId={ clientId } />
 		</BlockStyleStateProvider>
 	);
 }

@@ -24,6 +24,8 @@ import { useShowBlockTools } from './use-show-block-tools';
 import { CanvasContextMenu, useCanvasContextMenu } from './canvas-context-menu';
 import { unlock } from '../../lock-unlock';
 import usePasteStyles from '../use-paste-styles';
+import MatchingStyles from '../matching-styles';
+import useQuickStylesShortcut from '../quick-styles/use-quick-styles-shortcut';
 import { BlockRenameModal, useBlockRename } from '../block-rename';
 import { BlockVisibilityModal } from '../block-visibility';
 import MultiBlockFormatEdit from '../rich-text/multi-block-format-edit';
@@ -102,6 +104,7 @@ export default function BlockTools( {
 		closeMenu: closeContextMenu,
 	} = useCanvasContextMenu();
 	const pasteStyles = usePasteStyles();
+	const quickStylesProps = useQuickStylesShortcut( __unstableContentRef );
 	const [ renamingBlockClientId, setRenamingBlockClientId ] =
 		useState( null );
 
@@ -290,6 +293,7 @@ export default function BlockTools( {
 		// eslint-disable-next-line jsx-a11y/no-static-element-interactions
 		<div
 			{ ...props }
+			{ ...quickStylesProps }
 			onKeyDown={ withIgnoreIMEEvents( onKeyDown ) }
 			onContextMenu={ onContextMenu }
 			onMouseDown={ onContextMenuMouseDown }
@@ -345,6 +349,7 @@ export default function BlockTools( {
 				</div>
 				{ isZoomOutMode && ! isDragging && <ZoomOutModeInserters /> }
 			</InsertionPointOpenRef.Provider>
+			<MatchingStyles contentRef={ __unstableContentRef } />
 			{ contextMenu && (
 				<CanvasContextMenu
 					key={ contextMenu.id }

@@ -170,6 +170,7 @@ export function BorderPanel( {
 	name,
 	setAttributes,
 	settings,
+	asWrapper,
 }: BorderHookPanelProps ) {
 	const selectedState = useBlockStyleState();
 	const isEnabled = useHasBorderPanel( settings );
@@ -240,7 +241,7 @@ export function BorderPanel( {
 
 	return (
 		<StylesBorderPanel
-			as={ BordersInspectorControl }
+			as={ asWrapper || BordersInspectorControl }
 			panelId={ clientId }
 			settings={ settings }
 			value={ value }

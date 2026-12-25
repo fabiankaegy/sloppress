@@ -264,6 +264,37 @@ Upstream makes every pattern content-only on its own, with an "Edit pattern" but
 - **Interface:** `editing-mode-switcher/` in `gutenberg/packages/editor/src/components/`, and `content-tab.tsx`, `edit-contents.tsx`, `block-list-appender/item-appender.tsx` and the appenders in `block-list/index.tsx` in `gutenberg/packages/block-editor/src/components/`.
 - **Tests:** `content-areas.jsdom.test.ts`, `use-add-item.jsdom.test.tsx`, `layout-control.jsdom.test.tsx`, "switchEditingView" in `actions.jsdom.test.ts`, and `tests/e2e/specs/editing-modes.test.js`. Some expectations in upstream's `reducer.ts`, `selectors.jsdom.test.tsx`, `patterns.spec.js`, `pattern-overrides.spec.js` and `template-part.spec.js` are different, because a container with text in it is open, because one click is enough, and because of the new names of the commands.
 
+### Give a change of the look to matching blocks
+
+**Intent:** Someone changes how a button in a card looks, and the same buttons in the other cards can get that change with one key. It never asks, and who does not want it can go on as if it was not there. The idea was inspired by Mike McAlister's work on the block editor.
+
+- **A match** is a block of the same type at the same place of a repeated structure: cards in a grid, columns, or rows that follow each other. It uses the same rules as the items of the Write mode (`isSimilar()` in `content-areas.ts`). When a card has a block more or less, the name, the look before the change and the neighbors decide. A single block, two buttons next to each other, and another section of the page do not match.
+- **Different on purpose stays:** A block that had another value for the changed setting keeps it, and does not count. It also keeps its colors when the containers around it have other colors, because black text can not be read in a dark card. Its size still follows.
+- **Only what changed** goes to the others: one color, one size, or the block style, also for a screen size or a state such as hover. Text, links, images, anchors, custom classes and the place in a grid never do. All of it is one step for undo.
+- **The rules of the editor stay:** Locked blocks, blocks of synced patterns and template parts, and everything that Write mode closes do not change.
+- **The offer:** The matching blocks have a dashed outline. A button shows them with the change while the pointer or the focus is on it, and Cmd/Ctrl+Enter applies it. The preview is only in `attributesPreview` of the store, so that nothing saves it. Escape, typing, or another block ends it. After Escape, or when someone went on twice, it does not come back for these blocks until the page loads again. The command "Apply style change to matching blocks" still has it.
+- **Its place** is the header of the panel that someone just changed something in, because nothing is covered or moves there. After a change from somewhere else, or when the panel closes, it is on top of the canvas, where it covers no match.
+- **Speed:** It looks for matches 200 ms after a change of the look. While someone types or selects, it only compares two references.
+
+**Files:** in `gutenberg/packages/block-editor/src/`: `store/matching-blocks.ts` finds the blocks, and `components/matching-styles/` has the rest. `style-change.ts` there has the list of attributes that are about the look, so add new ones to it. `block-list/block.tsx` renders the attributes of the preview.
+
+**Tests:** `store/test/matching-blocks.jsdom.test.ts`, `components/matching-styles/test/`, and `tests/e2e/specs/matching-styles.test.js`.
+
+### Quick styles
+
+**Intent:** The few settings that people change most are next to the pointer, so nobody has to go to the sidebar for a size or a color.
+
+- **How it opens:** Cmd/Ctrl+Shift+Enter, "Quick styles" in the menu of a block, which a right-click opens at the pointer too, or the command palette. The key opens it for the block below the pointer. After typing, or without a pointer, it opens at the selected block. The key types nothing on any keyboard, and is free in browsers and screen readers.
+- **What it has:** Text has colors and sizes, a button also its styles and its background, a container has background, padding and block spacing, and an image its styles and its radius. These are the panels of the inspector with fewer settings, so there is no second set of controls. Only the values of the theme are there, and only what the block supports.
+- **It belongs to the block:** It moves with it when someone scrolls, and closes with the selection. Escape closes it, and the focus and the caret go back to where they were. A state or a screen size that is chosen in the inspector counts here too.
+- A change in it can go to the matching blocks, see above.
+
+**When syncing:** `InlineColorsContext` shows the colors of `ColorGradientDropdownItem` without its dropdown. `DimensionsPanel` and `BorderPanel` accept `asWrapper` like the other panels, and `BlockStyles` has `isCompact`. Only `hooks/style.tsx` may import `quick-styles/index.tsx`: it needs the style supports, and the order in which these load is the order of the attributes in saved blocks. The test of the full content fixtures fails otherwise.
+
+**Files:** in `gutenberg/packages/block-editor/src/components/`: `quick-styles/`, `global-styles/inline-colors.tsx`, `block-settings-menu/block-settings-dropdown.tsx`, and `use-block-commands/`.
+
+**Tests:** `tests/e2e/specs/matching-styles.test.js`.
+
 ### Bits
 
 A live value inside a sentence: "Written by Ana on March 3". Upstream now calls this idea Shortblocks, in [gutenberg 73929](https://github.com/WordPress/gutenberg/issues/73929).
