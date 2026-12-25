@@ -118,7 +118,8 @@
 		{ "path": "packages/admin-app-overlays/tsconfig.json" },
 		{ "path": "packages/admin-app-plugin-details/tsconfig.json" },
 		{ "path": "packages/admin-app-posts/tsconfig.json" },
-		{ "path": "packages/admin-app-quick-edit/tsconfig.json" }
+		{ "path": "packages/admin-app-quick-edit/tsconfig.json" },
+		{ "path": "packages/admin-app-ui/tsconfig.json" }
 	],
 	"files": []
 }

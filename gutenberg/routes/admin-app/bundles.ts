@@ -112,9 +112,8 @@ export function loadBundle( name: string ): Promise< ComponentType< any > > {
 	}
 	const entries = getBundleEntries()[ name ] ?? [];
 	const promise = ( async () => {
-		for ( const entry of entries ) {
-			await injectEntry( entry );
-		}
+		// Scripts with `async = false` download in parallel and run in insertion order.
+		await Promise.all( entries.map( injectEntry ) );
 		const loaded = registry.get( name );
 		if ( loaded ) {
 			return loaded;
