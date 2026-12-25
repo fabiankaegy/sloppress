@@ -37,26 +37,25 @@ add_action( 'admin_init', 'wp_admin_design_register_color_schemes', 2 );
 
 /**
  * Returns the design-system brand color tokens (`--wpds-color-*` and legacy accent variables)
- * for a core color scheme, precomputed from `@wordpress/theme`'s `buildAccentRamp()` so the
+ * for a color scheme, precomputed from `@wordpress/theme`'s `buildAccentRamp()` so the
  * admin app matches every scheme without loading `@wordpress/theme` in JavaScript.
  *
  * @since 7.3.0
  *
- * @param string   $name   The color scheme key, such as `sunrise`.
- * @param stdClass $scheme The color scheme object.
+ * @param string $name The color scheme key, such as `sunrise`.
  * @return string CSS custom property declarations.
  */
-function wp_admin_design_get_brand_styles( $name, $scheme ) {
+function wp_admin_design_get_brand_styles( $name ) {
 	$ramps = array(
 		'modern'    => array( '#3858e9', '56, 88, 233', '#2145e6', '33, 69, 230', '#183ad6', '24, 58, 214', '#ebeffa', '#e4e9f7', '#3858e9', '#2d48d9', '#eff0f2', '#3858e9', '#0b0070', '#b0bcdb', '#3858e9', '#2336c7' ),
-		'fresh'     => array( '#006daa', '0, 109, 170', '#005d91', '0, 93, 145', '#004c77', '0, 76, 119', '#e4f1fd', '#daebfa', '#006daa', '#005e9a', '#eef0f2', '#006daa', '#001f44', '#a0c1dd', '#006daa', '#004e89' ),
+		'fresh'     => array( '#006daa', '0, 109, 170', '#005d91', '0, 93, 144', '#004c77', '0, 76, 119', '#e4f1fd', '#daebfa', '#006daa', '#005e9a', '#eef0f2', '#006daa', '#001f44', '#a0c1dd', '#006daa', '#004e89' ),
 		'midnight'  => array( '#bf332b', '191, 51, 43', '#aa2d26', '170, 45, 38', '#952822', '149, 40, 34', '#fbebe9', '#f8e4e1', '#bf332b', '#ae201c', '#f2efef', '#bf332b', '#470000', '#deb2ab', '#bf332b', '#9c0007' ),
 		'coffee'    => array( '#916745', '145, 103, 69', '#805b3d', '128, 91, 61', '#6e4e35', '110, 78, 53', '#fbece1', '#f7e6d8', '#916745', '#825937', '#f8f6f5', '#8c6241', '#361300', '#dcbca3', '#8c6241', '#6e4625' ),
 		'ocean'     => array( '#567958', '86, 121, 88', '#4b6a4d', '75, 106, 77', '#415b42', '65, 91, 66', '#dcf7dd', '#cff3d0', '#567958', '#486b4b', '#f6f9f6', '#527454', '#042609', '#a1cea3', '#527454', '#365838' ),
 		'blue'      => array( '#437aa8', '67, 122, 168', '#3c6d96', '60, 109, 150', '#346084', '52, 96, 132', '#e7f1fa', '#deebf6', '#437aa8', '#356c99', '#fff', '#39709d', '#001f46', '#aec5da', '#39709d', '#1a537e' ),
-		'ectoplasm' => array( '#606e00', '96, 110, 0', '#4a5500', '74, 85, 0', '#333b00', '51, 59, 0', '#e4f989', '#def385', '#606e00', '#536000', '#eef3df', '#606e00', '#1b2200', '#b5c381', '#606e00', '#455100' ),
+		'ectoplasm' => array( '#606e00', '96, 110, 0', '#4a5400', '74, 85, 0', '#333b00', '51, 59, 0', '#e4f989', '#def385', '#606e00', '#536000', '#eef3df', '#606e00', '#1b2200', '#b5c381', '#606e00', '#455100' ),
 		'sunrise'   => array( '#ad631e', '173, 99, 30', '#97571a', '151, 87, 26', '#824a16', '130, 74, 22', '#fdebde', '#fbe4d3', '#ad631e', '#9d5504', '#fff', '#a1580c', '#371100', '#e2b99b', '#a1580c', '#813b00' ),
-		'light'     => array( '#007cba', '0, 124, 186', '#006ba1', '0, 107, 161', '#005a87', '0, 90, 135', '#e3f2fd', '#d9ecfa', '#007cba', '#006ca9', '#fff', '#0071ae', '#002041', '#a5c7e1', '#0071ae', '#00528b' ),
+		'light'     => array( '#007cba', '0, 124, 186', '#006ba0', '0, 107, 161', '#005a87', '0, 90, 135', '#e3f2fd', '#d9ecfa', '#007cba', '#006ca9', '#fff', '#0071ae', '#002041', '#a5c7e1', '#0071ae', '#00528b' ),
 	);
 
 	// Paper and Stone reuse Modern's brand accent.
@@ -100,17 +99,15 @@ function wp_admin_design_get_brand_styles( $name, $scheme ) {
 			. "--wpds-color-stroke-interactive-brand-active:$stroke4;";
 	}
 
-	// Custom plugin color scheme: derive brand tokens from its accent color.
-	$accent = sanitize_hex_color( $scheme->colors[1] ?? '' );
-	if ( ! $accent ) {
-		return '';
-	}
-	return "--wp-admin-theme-color:$accent;"
-		. "--wp-admin-theme-color-darker-10:color-mix(in srgb,$accent 88%,#000);"
-		. "--wp-admin-theme-color-darker-20:color-mix(in srgb,$accent 76%,#000);"
-		. '--wp-components-color-accent:var(--wp-admin-theme-color);'
-		. '--wp-components-color-accent-darker-10:var(--wp-admin-theme-color-darker-10);'
-		. '--wp-components-color-accent-darker-20:var(--wp-admin-theme-color-darker-20);'
+	/*
+	 * Custom plugin color scheme: do not guess `--wp-admin-theme-color` from `$scheme->colors`,
+	 * where index 1 is a menu color in 4-color schemes. Derive the design-system tokens from
+	 * whatever `--wp-admin-theme-color` the plugin sets, falling back to Modern blue.
+	 */
+	$accent = 'var(--wp-admin-theme-color,#3858e9)';
+	return "--wp-components-color-accent:$accent;"
+		. "--wp-components-color-accent-darker-10:var(--wp-admin-theme-color-darker-10,color-mix(in srgb,$accent 88%,#000));"
+		. "--wp-components-color-accent-darker-20:var(--wp-admin-theme-color-darker-20,color-mix(in srgb,$accent 76%,#000));"
 		. "--wpds-color-background-interactive-brand-strong:$accent;"
 		. "--wpds-color-background-interactive-brand-strong-active:color-mix(in srgb,$accent 88%,#000);"
 		. "--wpds-color-foreground-interactive-brand:$accent;"
@@ -159,7 +156,7 @@ function wp_admin_design_get_scheme_styles( $scheme, $name = '' ) {
 		$css .= "--wp-admin-chrome-$prop:$value;";
 	}
 	if ( '' !== $name ) {
-		$css .= wp_admin_design_get_brand_styles( $name, $scheme );
+		$css .= wp_admin_design_get_brand_styles( $name );
 	}
 	return $css;
 }
@@ -167,8 +164,9 @@ function wp_admin_design_get_scheme_styles( $scheme, $name = '' ) {
 /**
  * Returns the colors of the frame.
  *
- * In the admin, that is a rule for each color scheme, because the profile shows a
- * scheme as soon as the user picks it.
+ * On Profile, that is a rule for each color scheme, because the profile shows a
+ * scheme as soon as the user picks it. Other admin screens only need the user's
+ * current scheme.
  *
  * @global stdClass[] $_wp_admin_css_colors The color schemes.
  *
@@ -185,6 +183,23 @@ function wp_admin_design_get_styles() {
 		// The site itself has no schemes.
 		$_wp_admin_css_colors = $registered;
 		return 'body{' . wp_admin_design_get_scheme_styles( $scheme ) . '}';
+	}
+
+	$screen     = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+	$is_profile = $screen && in_array( $screen->base, array( 'profile', 'profile-network' ), true );
+	if ( ! $is_profile ) {
+		$name = sanitize_html_class( get_user_option( 'admin_color' ), 'modern' );
+		if ( ! isset( $_wp_admin_css_colors[ $name ] ) ) {
+			$name = isset( $_wp_admin_css_colors['modern'] ) ? 'modern' : '';
+		}
+		if ( '' === $name ) {
+			return '';
+		}
+		return sprintf(
+			'body.admin-color-%s{%s}',
+			sanitize_html_class( $name ),
+			wp_admin_design_get_scheme_styles( $_wp_admin_css_colors[ $name ], $name )
+		);
 	}
 
 	$css = '';
