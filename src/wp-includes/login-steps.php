@@ -1,0 +1,394 @@
+<?php
+/**
+ * Steps between the password and being logged in.
+ *
+ * @package WordPress
+ */
+
+/**
+ * Registers a step of the login.
+ *
+ * Someone who needs it is not logged in until it is done: not in the admin, on the site or in the REST API, no
+ * matter which plugin has checked who they are. WordPress draws the page, also in the dialog for a session that has
+ * ended, and the step has the fields.
+ *
+ *     wp_register_login_step(
+ *         'my-plugin/terms',
+ *         array(
+ *             'title'     => __( 'New terms', 'my-plugin' ),
+ *             'is_needed' => static fn( WP_User $user ) => ! get_user_meta( $user->ID, 'my_plugin_terms', true ),
+ *             'render'    => static function () {
+ *                 echo '<p><label><input type="checkbox" name="my_plugin_terms" required> ' .
+ *                     esc_html__( 'I accept the terms.', 'my-plugin' ) . '</label></p>';
+ *             },
+ *             'submit'    => static function ( WP_User $user ) {
+ *                 if ( empty( $_POST['my_plugin_terms'] ) ) {
+ *                     return new WP_Error( 'terms', __( 'Please accept the terms.', 'my-plugin' ) );
+ *                 }
+ *                 update_user_meta( $user->ID, 'my_plugin_terms', time() );
+ *                 return true;
+ *             },
+ *         )
+ *     );
+ *
+ * Register it on every request, for example on `init`, because people also log in outside of wp-login.php. The user
+ * is not the current user in any of the callbacks.
+ *
+ * @global array[] $wp_login_steps The steps, by name.
+ *
+ * @param string $name The name, with a prefix.
+ * @param array  $args {
+ *     The step.
+ *
+ *     @type string   $title       The title of the page.
+ *     @type string   $description One sentence that says what to do. Default empty string.
+ *     @type string   $button      The text of the button. Default "Continue".
+ *     @type callable $is_needed   Gets the user, and returns whether they need this step now.
+ *     @type callable $render      Gets the user, and prints the fields. The form and the button are there.
+ *     @type callable $submit      Gets the user, and returns true or a WP_Error. The fields are in `$_POST`, with
+ *                                 slashes. WordPress has checked where the form comes from. A step that checks a
+ *                                 short code has to limit how often someone can try, for each user.
+ *     @type int      $order       Lower numbers come first. Default 10.
+ * }
+ * @return bool Whether the step is registered.
+ */
+function wp_register_login_step( $name, $args ) {
+	global $wp_login_steps;
+
+	foreach ( array( 'is_needed', 'render', 'submit' ) as $callback ) {
+		if ( ! is_callable( $args[ $callback ] ?? null ) ) {
+			_doing_it_wrong(
+				__FUNCTION__,
+				/* translators: 1: Name of a step, 2: Name of an argument. */
+				sprintf( __( 'The step "%1$s" needs the callback "%2$s".' ), esc_html( $name ), $callback ),
+				'7.3.0'
+			);
+			return false;
+		}
+	}
+
+	$wp_login_steps[ $name ] = wp_parse_args(
+		$args,
+		array(
+			'title'       => __( 'Log In' ),
+			'description' => '',
+			'button'      => __( 'Continue' ),
+			'order'       => 10,
+		)
+	);
+
+	return true;
+}
+
+/**
+ * Removes a step of the login.
+ *
+ * @global array[] $wp_login_steps The steps, by name.
+ *
+ * @param string $name The name.
+ */
+function wp_unregister_login_step( $name ) {
+	global $wp_login_steps;
+
+	unset( $wp_login_steps[ $name ] );
+}
+
+/**
+ * Returns the steps that someone still has to do to log in.
+ *
+ * @global array[] $wp_login_steps The steps, by name.
+ *
+ * @param WP_User  $user The user.
+ * @param string[] $done Optional. The names of the steps that are done. Default none.
+ * @return array[] The steps by name, in their order.
+ */
+function wp_get_open_login_steps( WP_User $user, array $done = array() ) {
+	global $wp_login_steps;
+
+	$steps = array_filter(
+		(array) $wp_login_steps,
+		static fn( $step, $name ) => ! in_array( (string) $name, $done, true ) && call_user_func( $step['is_needed'], $user ),
+		ARRAY_FILTER_USE_BOTH
+	);
+	uasort( $steps, static fn( $a, $b ) => $a['order'] <=> $b['order'] );
+
+	return $steps;
+}
+
+/**
+ * Returns the address of the open step of a login.
+ *
+ * @access private
+ *
+ * @param array $args Optional. Arguments for the address, such as `redirect_to`. They are encoded here.
+ * @return string The address.
+ */
+function _wp_get_login_step_url( array $args = array() ) {
+	return add_query_arg( urlencode_deep( array_filter( $args ) ), site_url( 'wp-login.php?action=login_step', 'login' ) );
+}
+
+/**
+ * Finishes what a login does, for wp_signon() and for a login with steps.
+ *
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param WP_User $user The user.
+ */
+function _wp_after_login( WP_User $user ) {
+	global $wpdb;
+
+	// Clear `user_activation_key` after a successful login.
+	if ( ! empty( $user->user_activation_key ) ) {
+		$wpdb->update(
+			$wpdb->users,
+			array(
+				'user_activation_key' => '',
+			),
+			array( 'ID' => $user->ID )
+		);
+
+		$user->user_activation_key = '';
+	}
+
+	/**
+	 * Fires after the user has successfully logged in.
+	 *
+	 * @since 1.5.0
+	 *
+	 * @param string  $user_login Username.
+	 * @param WP_User $user       WP_User object of the logged-in user.
+	 */
+	do_action( 'wp_login', $user->user_login, $user );
+}
+
+/**
+ * Stops `wp_login` when a plugin fires it for someone who has open steps. It fires again after the last one.
+ *
+ * It runs before all others, and removes them for the rest of this request.
+ *
+ * @access private
+ *
+ * @param string       $user_login The username.
+ * @param WP_User|null $user       The user. Some plugins leave it out.
+ */
+function _wp_stop_early_wp_login( $user_login, $user = null ) {
+	$user = $user instanceof WP_User ? $user : get_user_by( 'login', $user_login );
+
+	if ( $user && WP_Pending_Login::is_held( $user->ID ) ) {
+		remove_all_actions( 'wp_login' );
+		if ( get_current_user_id() === $user->ID ) {
+			wp_set_current_user( 0 );
+		}
+	}
+}
+
+/**
+ * Refuses to make someone the current user, in the request in which they gave the password but have open steps.
+ *
+ * @access private
+ */
+function _wp_refuse_current_user_with_login_steps() {
+	$user_id = get_current_user_id();
+
+	if ( $user_id && WP_Pending_Login::is_held( $user_id ) ) {
+		wp_set_current_user( 0 );
+	}
+}
+
+/**
+ * Leads to the open step in place of the page that comes after a login, whichever form or plugin it is from.
+ *
+ * @access private
+ *
+ * @param string $location The address of the redirect.
+ * @return string The address of the step, which leads to that page later.
+ */
+function _wp_redirect_to_login_step( $location ) {
+	if ( ! $location || ! WP_Pending_Login::is_held() || str_contains( $location, 'action=login_step' ) ) {
+		return $location;
+	}
+
+	return _wp_get_login_step_url( array( 'redirect_to' => wp_validate_redirect( $location, '' ) ) );
+}
+
+/**
+ * Leads to the open step from a page of the site, after a login that did not redirect, such as one with JavaScript.
+ *
+ * This happens once. After that, someone who does not want to go on can use the site.
+ *
+ * @access private
+ */
+function _wp_show_login_step_on_site() {
+	if ( empty( $_COOKIE[ PENDING_LOGIN_COOKIE ] ) || 'GET' !== $_SERVER['REQUEST_METHOD'] || is_user_logged_in() ) {
+		return;
+	}
+	if ( is_feed() || is_robots() || is_favicon() || is_embed() ) {
+		return;
+	}
+
+	// Only for a page that someone looks at, and not for a script or a page that loads ahead.
+	if ( 'document' !== ( $_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'document' ) || ! empty( $_SERVER['HTTP_SEC_PURPOSE'] ) ) {
+		return;
+	}
+
+	$login = WP_Pending_Login::get_current();
+	if ( ! $login || $login->was_shown() ) {
+		return;
+	}
+
+	nocache_headers();
+	wp_safe_redirect(
+		_wp_get_login_step_url(
+			array( 'redirect_to' => set_url_scheme( 'http://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'] ) )
+		)
+	);
+	exit;
+}
+
+/**
+ * Refuses the password of someone who has open steps, where nobody can do them: XML-RPC and the REST API.
+ *
+ * Application passwords work.
+ *
+ * @access private
+ *
+ * @param WP_User|WP_Error|null $user The user, or an error.
+ * @return WP_User|WP_Error|null The user, or an error.
+ */
+function _wp_refuse_password_with_login_steps( $user ) {
+	$is_application_password = $user instanceof WP_User && _wp_note_application_password() === $user->ID;
+	_wp_note_application_password( false );
+
+	if ( ! $user instanceof WP_User || $is_application_password ) {
+		return $user;
+	}
+
+	$is_api = ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) || wp_is_serving_rest_request();
+
+	// Someone who is logged in can confirm their password.
+	if ( ! $is_api || get_current_user_id() === $user->ID || ! wp_get_open_login_steps( $user ) ) {
+		return $user;
+	}
+
+	return new WP_Error(
+		'login_steps_open',
+		__( '<strong>Error:</strong> This account needs more than a password. Please log in in the browser, or use an application password.' ),
+		array( 'status' => 401 )
+	);
+}
+
+/**
+ * Remembers who has just used an application password.
+ *
+ * @access private
+ *
+ * @param WP_User|false|null $user Optional. The user, or false to forget them. Default null, to only return the ID.
+ * @return int The ID of the user, or 0.
+ */
+function _wp_note_application_password( $user = null ) {
+	static $user_id = 0;
+
+	if ( null !== $user ) {
+		$user_id = $user instanceof WP_User ? $user->ID : 0;
+	}
+
+	return $user_id;
+}
+
+/**
+ * Shows the open step of a login, and checks the answer.
+ *
+ * Returns only when the person is logged in. wp-login.php then does what it does after every login.
+ *
+ * @access private
+ *
+ * @return WP_User The user, who is logged in now.
+ */
+function _wp_handle_login_step() {
+	$args = array(
+		'redirect_to'     => isset( $_REQUEST['redirect_to'] ) && is_string( $_REQUEST['redirect_to'] ) ? wp_unslash( $_REQUEST['redirect_to'] ) : '',
+		'interim-login'   => isset( $_REQUEST['interim-login'] ) ? '1' : '',
+		'customize-login' => isset( $_REQUEST['customize-login'] ) ? '1' : '',
+	);
+	$back = static function ( $reason = '' ) use ( $args ) {
+		wp_safe_redirect(
+			add_query_arg(
+				urlencode_deep( array_filter( $args + array( 'login_step' => $reason ) ) ),
+				site_url( 'wp-login.php', 'login' )
+			)
+		);
+		exit;
+	};
+
+	$login = WP_Pending_Login::get_current();
+	if ( ! $login ) {
+		WP_Pending_Login::forget();
+		$back( 'expired' );
+	}
+
+	if ( isset( $_GET['cancel'] ) ) {
+		$login->cancel();
+		$back();
+	}
+
+	$step   = $login->get_step();
+	$errors = new WP_Error();
+
+	if (
+		$step &&
+		'POST' === $_SERVER['REQUEST_METHOD'] &&
+		isset( $_POST['login_step_key'] ) &&
+		is_string( $_POST['login_step_key'] ) &&
+		hash_equals( $login->get_key( $step['name'] ), $_POST['login_step_key'] )
+	) {
+		$result = $login->submit( $step );
+		if ( is_wp_error( $result ) ) {
+			if ( $login->is_over() ) {
+				$back( 'failed' );
+			}
+			$errors = $result;
+		} else {
+			$step = $login->get_step();
+			if ( $step ) {
+				// Reloading the next step must not send this answer again.
+				wp_safe_redirect( _wp_get_login_step_url( $args ) );
+				exit;
+			}
+		}
+	}
+
+	if ( ! $step ) {
+		if ( ! $login->finish() ) {
+			wp_safe_redirect( _wp_get_login_step_url( $args ) );
+			exit;
+		}
+		return $login->user;
+	}
+
+	$login->mark_as_shown();
+	login_header( $step['title'], '', $errors );
+	?>
+
+	<form name="loginstepform" id="loginstepform" action="<?php echo esc_url( site_url( 'wp-login.php?action=login_step', 'login_post' ) ); ?>" method="post">
+		<?php if ( $step['description'] ) : ?>
+			<p class="login-step-description"><?php echo esc_html( $step['description'] ); ?></p>
+		<?php endif; ?>
+		<?php call_user_func( $step['render'], $login->user ); ?>
+		<input type="hidden" name="login_step_key" value="<?php echo esc_attr( $login->get_key( $step['name'] ) ); ?>" />
+		<?php foreach ( array_filter( $args ) as $name => $value ) : ?>
+			<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>" />
+		<?php endforeach; ?>
+		<p class="submit">
+			<input type="submit" id="wp-submit" class="button button-primary button-large" value="<?php echo esc_attr( $step['button'] ); ?>" />
+		</p>
+	</form>
+
+	<p id="nav">
+		<a href="<?php echo esc_url( _wp_get_login_step_url( array( 'cancel' => '1' ) + $args ) ); ?>"><?php _e( 'Back to login' ); ?></a>
+	</p>
+	<?php
+	login_footer();
+	exit;
+}

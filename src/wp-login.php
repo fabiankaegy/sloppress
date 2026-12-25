@@ -491,6 +491,7 @@ $default_actions = array(
 	'register',
 	'checkemail',
 	'confirmaction',
+	'login_step',
 	'login',
 	WP_Recovery_Mode_Link_Service::LOGIN_ACTION_ENTERED,
 );
@@ -1330,6 +1331,10 @@ switch ( $action ) {
 		login_footer();
 		exit;
 
+	case 'login_step':
+		$user_after_steps = _wp_handle_login_step();
+		// Everything after a login is the same.
+
 	case 'login':
 	default:
 		$secure_cookie   = '';
@@ -1368,7 +1373,28 @@ switch ( $action ) {
 
 		$reauth = ! empty( $_REQUEST['reauth'] );
 
-		$user = wp_signon( array(), $secure_cookie );
+		if ( ! isset( $user_after_steps ) ) {
+			$login_step_args = array(
+				'redirect_to'     => isset( $_REQUEST['redirect_to'] ) && is_string( $_REQUEST['redirect_to'] ) ? wp_unslash( $_REQUEST['redirect_to'] ) : '',
+				'interim-login'   => $interim_login ? '1' : '',
+				'customize-login' => $customize_login ? '1' : '',
+			);
+
+			// Go on with a login that has open steps.
+			if ( ! $http_post && WP_Pending_Login::get_current() ) {
+				wp_safe_redirect( _wp_get_login_step_url( $login_step_args ) );
+				exit;
+			}
+
+			$user = wp_signon( array(), $secure_cookie );
+
+			if ( ! is_wp_error( $user ) && WP_Pending_Login::is_held( $user->ID ) ) {
+				wp_safe_redirect( _wp_get_login_step_url( $login_step_args ) );
+				exit;
+			}
+		} else {
+			$user = $user_after_steps;
+		}
 
 		if ( empty( $_COOKIE[ LOGGED_IN_COOKIE ] ) ) {
 			if ( headers_sent() ) {
@@ -1483,6 +1509,13 @@ switch ( $action ) {
 
 		if ( empty( $_POST ) && $errors->get_error_codes() === array( 'empty_username', 'empty_password' ) ) {
 			$errors = new WP_Error( '', '' );
+		}
+
+		$login_step_reason = $_GET['login_step'] ?? '';
+		if ( 'expired' === $login_step_reason ) {
+			$errors->add( 'login_step_expired', __( 'Your login took too long. Please log in again.' ), 'message' );
+		} elseif ( 'failed' === $login_step_reason ) {
+			$errors->add( 'login_step_failed', __( '<strong>Error:</strong> Too many wrong answers. Please log in again.' ) );
 		}
 
 		if ( $interim_login ) {
