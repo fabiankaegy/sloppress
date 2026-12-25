@@ -1259,7 +1259,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **When syncing:** A new ability of upstream needs an entry in that list. `test_every_ability_of_wordpress_says_which_rights_it_needs_and_what_it_does` fails until it has one.
 
-**Files:** `src/wp-includes/ability-access.php`, `ask-person.php` next to it, `src/wp-admin/includes/admin-app-permissions.php`, and `gutenberg/routes/admin-screen/app-permissions/` with the package `admin-app-permissions`. Small changes are in `class-wp-ability.php`, `class-wp-ai-client-ability-function-resolver.php`, and in `api.ts` and `index.ts` of the packages `abilities` and `core-abilities`.
+**Files:** `src/wp-includes/ability-access.php`, `src/wp-admin/includes/admin-app-permissions.php`, and `gutenberg/routes/admin-screen/app-permissions/` with the package `admin-app-permissions`. Small changes are in `class-wp-ability.php`, `class-wp-ai-client-ability-function-resolver.php`, and in `api.ts` and `index.ts` of the packages `abilities` and `core-abilities`.
 
 **Tests:** `wpAbilityAccess.php` and `wpGetAbilityCallers.php` in `tests/phpunit/tests/abilities-api/`, `tests/phpunit/tests/admin/wpAdminAppPermissions.php`, `app-permissions.jsdom.test.ts` in `gutenberg/routes/admin-screen/test/`, and `tests/e2e/specs/admin-app-permissions.test.js`.
 
