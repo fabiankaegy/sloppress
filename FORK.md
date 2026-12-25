@@ -1218,11 +1218,12 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **`second_factor`** is a promise of the plugin, and the comment of the function says exactly when it may make it. Steps get it, with the name of the method, as the second argument of `is_needed`. The session keeps both as `login_method`.
 - **"Only with Acme"** is the option `login_only_with`, in the general settings. WordPress refuses passwords then, with the same answer for a right and a wrong one, also over XML-RPC and REST. Application passwords work. The login leads to the provider at once, except after an error, after logging out, and in the dialog, where the button opens a new tab.
 - **The way back:** After an error, or after three visits to the provider in a minute without an answer, the login has a link for administrators. They need their password and a code by email, and the administrator of the site gets an email about it. The rule does not apply while its plugin is not active. `define( 'WP_LOGIN_ONLY_WITH', '' )` turns it off.
+- **Who can change the rule can use the way back.** A network can decide it for all of its sites, in its settings, and then only super admins have the way back. `define( 'WP_LOGIN_WITHOUT_WAY_BACK', true )` closes it for everybody.
 - **The code by email** (`WP_Login_Email_Code`) has 6 digits, works once and for one login, and lasts 10 minutes. There are 5 tries for a code, and 20 tries and 5 emails for each user and hour. `_wp_count_login_attempt()` counts in the database, so tries at the same time all count.
 
 **Files:** `login-methods.php` and `class-wp-login-email-code.php` in `src/wp-includes/`, and `src/wp-admin/includes/login-settings.php`. Small changes are in `src/wp-login.php`, `src/wp-admin/options.php`, `options-general.php` and `includes/admin-app-settings-forms.php` next to them.
 
-**Tests:** `tests/phpunit/tests/login/loginMethods.php`, and `tests/e2e/specs/login-methods.test.js` with the example plugin `tests/e2e/assets/login-methods.php`, which is also the company.
+**Tests:** `loginMethods.php` and `loginWithoutWayBack.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/login-methods.test.js` with the example plugin `tests/e2e/assets/login-methods.php`, which is also the company.
 
 ### Where something is used
 

@@ -183,6 +183,22 @@ class Tests_Login_LoginMethods extends WP_UnitTestCase {
 		$this->assertInstanceOf( WP_User::class, wp_authenticate( '', '' ) );
 	}
 
+	/**
+	 * @group ms-required
+	 */
+	public function test_only_who_can_change_the_rule_has_the_way_back() {
+		$this->allow_only_acme();
+		$super = self::factory()->user->create_and_get( array( 'user_pass' => 'password' ) );
+		grant_super_admin( $super->ID );
+		$this->assertInstanceOf( WP_User::class, wp_authenticate( 'methods_admin', 'password' ), 'The site has decided it.' );
+
+		update_option( 'login_only_with', '' );
+		update_site_option( 'login_only_with', 'test/acme' );
+		$this->assertSame( 'test/acme', wp_get_only_login_method(), 'It counts for every site.' );
+		$this->assertWPError( wp_authenticate( 'methods_admin', 'password' ), 'The network has decided it.' );
+		$this->assertInstanceOf( WP_User::class, wp_authenticate( $super->user_login, 'password' ) );
+	}
+
 	public function test_code_by_email() {
 		$login = $this->start_login_with_code();
 		$this->assertCount( 1, $this->mails );

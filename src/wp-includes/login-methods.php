@@ -91,15 +91,43 @@ function wp_get_login_methods() {
 /**
  * Returns the name of the only way to log in, when the site allows no other.
  *
- * It is the option `login_only_with`. The constant `WP_LOGIN_ONLY_WITH` in wp-config.php overrules it, and an empty
- * one turns it off. When its plugin is not active, the rule does not apply, because nobody could log in.
+ * It is the option `login_only_with`, of the site or of the network. The one of the network counts for all of its
+ * sites. The constant `WP_LOGIN_ONLY_WITH` in wp-config.php overrules both, and an empty one turns the rule off. When
+ * its plugin is not active, the rule does not apply, because nobody could log in.
  *
  * @return string|null The name, or null when people can use a password.
  */
 function wp_get_only_login_method() {
-	$name = defined( 'WP_LOGIN_ONLY_WITH' ) ? WP_LOGIN_ONLY_WITH : get_option( 'login_only_with', '' );
+	$name = _wp_is_login_rule_of_network() ? _wp_get_login_rule_of_network() : get_option( 'login_only_with', '' );
 
 	return is_string( $name ) && isset( wp_get_login_methods()[ $name ] ) ? $name : null;
+}
+
+/**
+ * Returns the only way to log in that wp-config.php or the network has decided, or null when neither has.
+ *
+ * @access private
+ *
+ * @return mixed The name, an empty string when the constant turns the rule off, or null.
+ */
+function _wp_get_login_rule_of_network() {
+	if ( defined( 'WP_LOGIN_ONLY_WITH' ) ) {
+		return WP_LOGIN_ONLY_WITH;
+	}
+
+	$name = is_multisite() ? get_site_option( 'login_only_with', '' ) : '';
+	return '' === $name ? null : $name;
+}
+
+/**
+ * Whether a single site can not decide how people log in.
+ *
+ * @access private
+ *
+ * @return bool Whether wp-config.php or the network has decided it.
+ */
+function _wp_is_login_rule_of_network() {
+	return null !== _wp_get_login_rule_of_network();
 }
 
 /**
@@ -408,7 +436,7 @@ function _wp_print_login_methods( $is_only, $interim_login, $redirect_to ) {
 				</a>
 			</p>
 		<?php endforeach; ?>
-		<?php if ( $is_only && ! $interim_login && ( _wp_get_login_method_error() || _wp_is_login_method_broken() ) ) : ?>
+		<?php if ( $is_only && ! $interim_login && ! ( defined( 'WP_LOGIN_WITHOUT_WAY_BACK' ) && WP_LOGIN_WITHOUT_WAY_BACK ) && ( _wp_get_login_method_error() || _wp_is_login_method_broken() ) ) : ?>
 			<p class="login-methods-password">
 				<a href="<?php echo esc_url( add_query_arg( urlencode_deep( array_filter( array( 'redirect_to' => $redirect_to ) ) ), site_url( 'wp-login.php?password_login=1', 'login' ) ) ); ?>"><?php _e( 'Log in as an administrator with a password' ); ?></a>
 			</p>
@@ -421,12 +449,23 @@ function _wp_print_login_methods( $is_only, $interim_login, $redirect_to ) {
  * Whether someone can use a password when the site allows only another way, so that nobody is locked out when that
  * way does not work. They get a code by email too, see WP_Login_Email_Code.
  *
+ * Who can change the rule can do this. So when a network has decided it, the administrators of a single site can not
+ * get around it. With the constant `WP_LOGIN_WITHOUT_WAY_BACK`, nobody can. Then only wp-config.php and WP-CLI help.
+ *
  * @access private
  *
  * @param WP_User $user The user.
  * @return bool Whether they can.
  */
 function _wp_can_always_use_password( WP_User $user ) {
+	if ( defined( 'WP_LOGIN_WITHOUT_WAY_BACK' ) && WP_LOGIN_WITHOUT_WAY_BACK ) {
+		return false;
+	}
+
+	if ( is_multisite() && _wp_is_login_rule_of_network() ) {
+		return is_super_admin( $user->ID );
+	}
+
 	return is_super_admin( $user->ID ) || user_can( $user, 'manage_options' );
 }
 

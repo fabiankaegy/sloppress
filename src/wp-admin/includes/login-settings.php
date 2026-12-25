@@ -14,15 +14,17 @@ function wp_login_setting_row() {
 	if ( ! $methods ) {
 		return;
 	}
-	$is_fixed = defined( 'WP_LOGIN_ONLY_WITH' );
+	$is_network = is_network_admin();
+	$is_fixed   = defined( 'WP_LOGIN_ONLY_WITH' ) || ( ! $is_network && _wp_is_login_rule_of_network() );
+	$current    = $is_network ? _wp_get_login_rule_of_network() : wp_get_only_login_method();
 	?>
 <tr>
 <th scope="row"><label for="login_only_with"><?php _e( 'Ways to log in' ); ?></label></th>
 <td>
 	<select name="login_only_with" id="login_only_with" aria-describedby="login-only-with-description"<?php disabled( $is_fixed ); ?>>
-		<option value=""><?php _e( 'All, also with a password' ); ?></option>
+		<option value=""><?php echo esc_html( $is_network ? __( 'Each site decides' ) : __( 'All, also with a password' ) ); ?></option>
 		<?php foreach ( $methods as $name => $method ) : ?>
-			<option value="<?php echo esc_attr( $name ); ?>"<?php selected( wp_get_only_login_method(), $name ); ?>>
+			<option value="<?php echo esc_attr( $name ); ?>"<?php selected( $current, $name ); ?>>
 				<?php
 				/* translators: %s: The name of a company or a service. */
 				echo esc_html( sprintf( __( 'Only with %s' ), $method['label'] ) );
@@ -32,9 +34,13 @@ function wp_login_setting_row() {
 	</select>
 	<p class="description" id="login-only-with-description">
 		<?php
-		if ( $is_fixed ) {
+		if ( $is_fixed && ! defined( 'WP_LOGIN_ONLY_WITH' ) ) {
+			_e( 'The network decides this for all of its sites.' );
+		} elseif ( $is_fixed ) {
 			/* translators: 1: Name of a constant, 2: Name of a file. */
 			printf( __( '%1$s in %2$s decides this.' ), '<code>WP_LOGIN_ONLY_WITH</code>', '<code>wp-config.php</code>' );
+		} elseif ( $is_network ) {
+			_e( 'Another choice than the first counts for all sites. When that way does not work, super admins can still log in with their password and a code by email.' );
 		} else {
 			_e( 'When only one way is left and it does not work, administrators can still log in with their password and a code by email.' );
 		}
@@ -49,7 +55,8 @@ function wp_login_setting_row() {
  * Saves how people log in.
  *
  * It is not in the list of options in `options.php`, because WordPress empties those that a form does not have, and
- * the form only has this one when there is a choice. `options.php` has checked the nonce and the user.
+ * the form only has this one when there is a choice. `options.php`, or `settings.php`
+ * for a network, has checked the nonce and the user.
  */
 function wp_save_login_setting() {
 	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- `options.php` checks it.
@@ -60,6 +67,10 @@ function wp_save_login_setting() {
 
 	$name = wp_unslash( $name );
 	if ( '' === $name || isset( wp_get_login_methods()[ $name ] ) ) {
-		update_option( 'login_only_with', $name );
+		if ( is_network_admin() ) {
+			update_site_option( 'login_only_with', $name );
+		} elseif ( ! _wp_is_login_rule_of_network() ) {
+			update_option( 'login_only_with', $name );
+		}
 	}
 }
