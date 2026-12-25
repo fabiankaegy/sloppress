@@ -214,6 +214,15 @@ test.describe( 'Split bundles in the admin app', () => {
 			);
 		};
 
+		await admin.visitAdminPage( 'profile.php' );
+		await expect( heading( page, 'Profile' ) ).toBeVisible();
+		const initialScheme = await page.evaluate( () => {
+			const match = document.body.className.match(
+				/\badmin-color-([\w-]+)\b/
+			);
+			return match ? match[ 1 ] : 'modern';
+		} );
+
 		await setScheme( 'sunrise' );
 		try {
 			await admin.visitAdminPage( 'edit.php' );
@@ -239,7 +248,7 @@ test.describe( 'Split bundles in the admin app', () => {
 			expect( colors.brandStrong ).toBe( '#ad631e' );
 			expect( colors.buttonBg ).toBe( 'rgb(173, 99, 30)' );
 		} finally {
-			await setScheme( 'fresh' );
+			await setScheme( initialScheme );
 		}
 	} );
 } );
