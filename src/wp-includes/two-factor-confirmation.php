@@ -64,6 +64,8 @@ function _wp_ask_for_two_factor_before_oauth_consent( $user, $url ) {
 /**
  * Checks if the current user can create an application password, or has to enter a code first.
  *
+ * It uses the code up, so it does not belong into a check of permissions, which WordPress runs more than once.
+ *
  * A request without a session, such as one with an application password, always needs a code.
  *
  * @access private
@@ -253,7 +255,8 @@ function _wp_confirm_identity( #[\SensitiveParameter] $value, $way ) {
 		$code     = $session['identity_code'] ?? array();
 		$is_right = ( $code['expires'] ?? 0 ) > time() && wp_verify_fast_hash( preg_replace( '/\s/', '', $value ), $code['hash'] );
 	} else {
-		$is_right = wp_check_password( $value, $user->user_pass, $user->ID );
+		// WordPress stores and checks passwords with the slashes that `$_POST` has, but WP-CLI and some plugins do not.
+		$is_right = wp_check_password( wp_slash( $value ), $user->user_pass, $user->ID ) || wp_check_password( $value, $user->user_pass, $user->ID );
 	}
 	if ( ! $is_right ) {
 		return new WP_Error( 'identity_wrong', 'email' === $way ? __( 'This code is not correct, or it has expired.' ) : __( 'This password is not correct.' ) );
