@@ -18,9 +18,6 @@ interface Panels {
 	isRTL: boolean;
 }
 
-/** On the element of the app from the second screen on, because the first one shows at once. */
-const READY_CLASS = 'has-movement';
-
 let last: Panels | undefined;
 /** What moves now, by the place of the gap in the row. */
 let strips: HTMLElement[] = [];
@@ -67,22 +64,14 @@ function moveEdge(
 	const strip = document.createElement( 'div' );
 	const edge = document.createElement( 'div' );
 	strip.className = 'admin-app__moving-edge';
-	strip.ariaHidden = 'true';
 	strip.dataset.to = to < from !== isRTL ? 'start' : 'end';
 	strip.append( edge );
 	// The sheet covers the round corners at the new gap, too.
 	const left = Math.max( 0, Math.min( from, to ) - 2 * gap );
 	const right = Math.min( width, Math.max( from, to ) + 3 * gap );
-	Object.assign( strip.style, {
-		left: `${ left }px`,
-		width: `${ right - left }px`,
-	} );
-	Object.assign( edge.style, {
-		left: `${ to - left }px`,
-		width: `${ gap }px`,
-	} );
-	edge.style.setProperty( '--from', `${ from - to }px` );
-	edge.addEventListener( 'animationend', () => strip.remove() );
+	strip.style.cssText = `left:${ left }px;width:${ right - left }px`;
+	edge.style.cssText = `left:${ to - left }px;width:${ gap }px;--from:${ from - to }px`;
+	edge.onanimationend = () => strip.remove();
 	surface.append( strip );
 	return strip;
 }
@@ -98,7 +87,8 @@ function onResize() {
 	const next = readPanels( surface );
 	const previous = last;
 	last = next;
-	surface.closest( '#wp-admin-app-root' )?.classList.add( READY_CLASS );
+	// The content only fades in from the second screen on. The first one shows at once.
+	document.body.classList.add( 'has-movement' );
 	if (
 		! previous ||
 		// Someone changes the size of the window, folds the menu, or drags an edge.
@@ -118,11 +108,10 @@ function onResize() {
 	);
 	strips.forEach( ( strip ) => strip.remove() );
 	strips = [];
-	const { outside } = next;
-	const count = Math.max( previous.gaps.length, next.gaps.length );
-	for ( let index = 0; index < count; index++ ) {
+	const { gaps, outside } = next;
+	for ( const index of [ ...gaps, ...previous.gaps ].keys() ) {
 		const from = places[ index ] ?? previous.gaps[ index ] ?? outside;
-		const to = next.gaps[ index ] ?? outside;
+		const to = gaps[ index ] ?? outside;
 		if ( from !== to ) {
 			strips[ index ] = moveEdge( next, from, to );
 		}
