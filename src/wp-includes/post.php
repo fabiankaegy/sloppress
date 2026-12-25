@@ -4980,11 +4980,18 @@ function wp_insert_post( $postarr, $wp_error = false, $fire_after_hooks = true )
 	 * will be returned instead.
 	 *
 	 * @since 3.3.0
+	 * @since 7.3.0 A callback can return a `WP_Error`, which wp_insert_post() then returns. The `$unsanitized_postarr`
+	 *              parameter was added.
 	 *
-	 * @param bool  $maybe_empty Whether the post should be considered "empty".
-	 * @param array $postarr     Array of post data.
+	 * @param bool|WP_Error $maybe_empty         Whether the post should be considered "empty".
+	 * @param array         $postarr             Array of post data.
+	 * @param array         $unsanitized_postarr Array of slashed post data as passed to wp_insert_post().
 	 */
-	if ( apply_filters( 'wp_insert_post_empty_content', $maybe_empty, $postarr ) ) {
+	$maybe_empty = apply_filters( 'wp_insert_post_empty_content', $maybe_empty, $postarr, $unsanitized_postarr );
+	if ( is_wp_error( $maybe_empty ) ) {
+		return $wp_error ? $maybe_empty : 0;
+	}
+	if ( $maybe_empty ) {
 		if ( $wp_error ) {
 			return new WP_Error( 'empty_content', __( 'Content, title, and excerpt are empty.' ) );
 		} else {
