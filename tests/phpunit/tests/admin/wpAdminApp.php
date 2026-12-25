@@ -809,6 +809,15 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	 * @covers ::wp_admin_app_get_authors
 	 */
 	public function test_a_few_authors_come_with_the_page() {
+		// WordPress keeps the columns of a screen for the whole request, and other tests change those of the posts.
+		register_post_type(
+			'app_letter',
+			array(
+				'show_ui'  => true,
+				'supports' => array( 'title', 'author' ),
+			)
+		);
+		set_current_screen( 'edit-app_letter' );
 		$get_author = static function () {
 			return array_column( wp_admin_app_get_post_list_screen( 'post' )['fields'], null, 'id' )['author'];
 		};
