@@ -8,8 +8,5 @@
 		"emitDeclarationOnly": false,
 		"composite": false,
 		"types": [ "style-imports" ]
-	},
-	"references": [
-		{ "path": "../ui/tsconfig.build.json" }
-	]
+	}
 }
