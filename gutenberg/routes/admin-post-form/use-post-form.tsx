@@ -179,7 +179,12 @@ export function usePostForm(
 		data,
 		isActive,
 		( current, isTakeOver ) => {
-			setSaved( ( old ) => getNewer( old, current ) );
+			setSaved( ( old ) =>
+				isTakeOver
+					? getNewer( old, current )
+					: // The answer can be from before a save in the same second.
+						getNewer( current, old )
+			);
 			if ( isTakeOver ) {
 				setChanges( { unsaved: {}, saving: null } );
 				if ( boxes ) {
