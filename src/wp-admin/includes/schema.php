@@ -383,6 +383,7 @@ function wp_get_runs_schema() {
 	not_before bigint(20) unsigned NOT NULL default '0',
 	deaths smallint(5) unsigned NOT NULL default '0',
 	died_after int(10) unsigned NOT NULL default '0',
+	deaths_in_row smallint(5) unsigned NOT NULL default '0',
 	ticket varchar(64) NOT NULL default '',
 	created_gmt datetime NOT NULL default '0000-00-00 00:00:00',
 	ended_gmt datetime default NULL,

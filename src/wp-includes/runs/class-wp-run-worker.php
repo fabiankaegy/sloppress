@@ -51,6 +51,13 @@ final class WP_Run_Worker {
 	const MAX_DEATHS = 5;
 
 	/**
+	 * How often workers can die one after another, also when each one says something first.
+	 *
+	 * @since 7.3.0
+	 */
+	const MAX_DEATHS_IN_ROW = 20;
+
+	/**
 	 * Seconds between two slices of a run that only pauses. It waits for something elsewhere, and should not ask all the time.
 	 *
 	 * @since 7.3.0
@@ -148,6 +155,13 @@ final class WP_Run_Worker {
 	 * @since 7.3.0
 	 */
 	private static bool $is_working = false;
+
+	/**
+	 * How many workers died before this one, without a step that got a result.
+	 *
+	 * @since 7.3.0
+	 */
+	private int $deaths_in_row = 0;
 
 	/**
 	 * Whether there is something new since this worker started.
@@ -293,9 +307,10 @@ final class WP_Run_Worker {
 			( $this->listener )( array( 'worker' => $this->token ) );
 		}
 
+		$this->deaths_in_row = (int) $row['deaths_in_row'];
 		if ( (int) $row['deaths'] >= self::MAX_DEATHS ) {
 			/* translators: %s: Number of times. */
-			$this->finish( $run, new WP_Error( 'run_dies', sprintf( __( 'PHP stopped %s times at the same place, so this can not go on. The error log of the server may say why.' ), number_format_i18n( $row['deaths'] ) ) ) );
+			$this->finish( $run, new WP_Error( 'run_dies', sprintf( __( 'PHP stopped %s times during this, so it can not go on. The error log of the server may say why.' ), number_format_i18n( $row['deaths'] ) ) ) );
 			return;
 		}
 
@@ -456,36 +471,35 @@ final class WP_Run_Worker {
 	}
 
 	/**
-	 * Checks the runs of a user after something about this user changed.
+	 * Checks the runs of a user when something changed that they depend on.
 	 *
-	 * A worker that is in the middle of something finds out within a few seconds.
+	 * Each slice does this too. This is only so that the user sees it at once.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param int  $user_id ID of the user.
-	 * @param bool $is_new  Optional. Whether the password is new. Then somebody else could have started them, so all of
-	 *                      them wait for the user. Default false.
+	 * @param int  $user_id         ID of the user.
+	 * @param bool $only_logged_out Optional. Whether to only let those wait that the user logged out of. For another site of
+	 *                              a network, whose plugins with types and limits are not here. Default false.
 	 */
-	public static function check_runs_of( int $user_id, bool $is_new = false ): void {
+	public static function check_runs_of( int $user_id, bool $only_logged_out = false ): void {
 		foreach ( WP_Run_Store::find( $user_id, array( 'queued', 'running', 'waiting' ), 1000 ) as $row ) {
-			$run   = new WP_Run( $row );
-			$check = WP_Run_Owner::check( $run );
-			if ( true === $check && $is_new ) {
-				$check = new WP_Error( 'run_logged_out' );
-			}
-			// A plugin that is missing in this request can be there in the one that works.
-			if ( ! is_wp_error( $check ) || 'run_unknown_type' === $check->get_error_code() ) {
-				continue;
-			}
-			if ( 'run_logged_out' === $check->get_error_code() ) {
+			$run = new WP_Run( $row );
+			if ( WP_Run_Owner::is_logged_out( $run ) ) {
+				// One that waits already asks after its answer.
 				if ( 'waiting' !== $run->state ) {
 					self::ask_after_logout( $run );
 				}
-			} else {
+				continue;
+			}
+
+			$check = $only_logged_out ? true : WP_Run_Owner::check( $run );
+			// A plugin that is missing in this request can be there in the one that works.
+			if ( is_wp_error( $check ) && 'run_unknown_type' !== $check->get_error_code() ) {
 				self::end( $run, $check );
 			}
 		}
 	}
+
 
 	/**
 	 * Lets a run wait for its owner, who logged out.
@@ -673,6 +687,10 @@ final class WP_Run_Worker {
 		$data = array( 'name' => $name ) + $data;
 		$this->write( 'step', $data );
 		$this->known['step'][ $name ] = $data;
+		if ( $this->deaths_in_row && isset( $data['result'] ) ) {
+			WP_Run_Store::update( $this->id, $this->token, array( 'deaths_in_row' => 0 ) );
+			$this->deaths_in_row = 0;
+		}
 	}
 
 	/**

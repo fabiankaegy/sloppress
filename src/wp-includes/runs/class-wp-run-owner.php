@@ -64,6 +64,13 @@ final class WP_Run_Owner {
 	const NO_LIMIT = 'none';
 
 	/**
+	 * User meta with the time of the last new password. What started before that waits until the user says yes.
+	 *
+	 * @since 7.3.0
+	 */
+	const PASSWORD_META = '_runs_password_time';
+
+	/**
 	 * How a run can start.
 	 *
 	 * @since 7.3.0
@@ -112,6 +119,7 @@ final class WP_Run_Owner {
 		$origin   = array(
 			'kind'   => 'other',
 			'limits' => array(),
+			'time'   => microtime( true ),
 		);
 		$token    = wp_get_session_token();
 		$session  = $token ? WP_Session_Tokens::get_instance( get_current_user_id() )->get( $token ) : null;
@@ -318,8 +326,15 @@ final class WP_Run_Owner {
 	 *
 	 * @param WP_Run $run The run.
 	 */
-	private static function is_logged_out( WP_Run $run ): bool {
-		$session = $run->get_origin()['session'] ?? null;
+	public static function is_logged_out( WP_Run $run ): bool {
+		$origin = $run->get_origin();
+		// Somebody else could have started it before the password was new.
+		$new_password = $run->user_id ? (float) get_user_meta( $run->user_id, self::PASSWORD_META, true ) : 0;
+		if ( $new_password && $new_password >= (float) ( $origin['time'] ?? 0 ) ) {
+			return true;
+		}
+
+		$session = $origin['session'] ?? null;
 		if ( ! $session || $session['expires'] <= time() || 'WP_User_Meta_Session_Tokens' !== get_class( WP_Session_Tokens::get_instance( $run->user_id ) ) ) {
 			return false;
 		}

@@ -230,7 +230,7 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 			$before = null;
 		}
 		if ( $before ) {
-			return new WP_Run( $before );
+			return _wp_get_run_by_key( $before );
 		}
 	}
 
@@ -251,7 +251,7 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 		// The same request can come twice at the same moment.
 		$before = isset( $row['run_key'] ) ? WP_Run_Store::get_by_key( $row['run_key'] ) : null;
 		return $before
-			? new WP_Run( $before )
+			? _wp_get_run_by_key( $before )
 			: new WP_Error( 'run_not_stored', __( 'The work could not be started.' ), array( 'status' => 500 ) );
 	}
 
@@ -262,6 +262,21 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 	WP_Run_Worker::expect_at_end();
 
 	return $run;
+}
+
+/**
+ * Returns a run that has the key of a new one already.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array<string, mixed> $row The run.
+ * @return WP_Run|WP_Error The run. An error for an app that did not start it.
+ */
+function _wp_get_run_by_key( array $row ) {
+	$run = new WP_Run( $row );
+
+	return WP_Run_Owner::can_work( $run ) ? $run : new WP_Error( 'run_key_in_use', __( 'This key is in use already.' ), array( 'status' => 409 ) );
 }
 
 /**
@@ -434,7 +449,8 @@ function _wp_check_runs_of_user( $meta_id, $user_id, $meta_key ): void {
 function _wp_check_runs_after_new_password( $password, $user_id, $old_user = null ): void {
 	// WordPress also stores the same password again when there is a better way to hash it.
 	if ( ! $old_user || ! wp_check_password( $password, $old_user->user_pass, $user_id ) ) {
-		_wp_check_runs_on_sites( (int) $user_id, true, true );
+		update_user_meta( $user_id, WP_Run_Owner::PASSWORD_META, microtime( true ) );
+		_wp_check_runs_on_sites( (int) $user_id, true );
 	}
 }
 
@@ -450,7 +466,8 @@ function _wp_check_runs_after_new_password( $password, $user_id, $old_user = nul
 function _wp_check_runs_after_profile_update( $user_id, $old_user ): void {
 	$user = get_userdata( $user_id );
 	if ( $user && $user->user_pass !== $old_user->user_pass ) {
-		_wp_check_runs_on_sites( (int) $user_id, true, true );
+		update_user_meta( $user_id, WP_Run_Owner::PASSWORD_META, microtime( true ) );
+		_wp_check_runs_on_sites( (int) $user_id, true );
 	}
 }
 
@@ -462,28 +479,27 @@ function _wp_check_runs_after_profile_update( $user_id, $old_user ): void {
  *
  * @param int  $user_id   ID of the user.
  * @param bool $all_sites Whether to look at all sites of the user in a network.
- * @param bool $is_new    Optional. Whether the password is new. Default false.
  */
-function _wp_check_runs_on_sites( int $user_id, bool $all_sites, bool $is_new = false ): void {
+function _wp_check_runs_on_sites( int $user_id, bool $all_sites ): void {
 	if ( ! did_action( 'init' ) || doing_action( 'init' ) ) {
 		// Somebody can log in before plugins have registered their types and limits.
-		add_action( 'wp_loaded', static fn() => _wp_check_runs_on_sites( $user_id, $all_sites, $is_new ) );
+		add_action( 'wp_loaded', static fn() => _wp_check_runs_on_sites( $user_id, $all_sites ) );
 		return;
 	}
 
-	$check = static function () use ( $user_id, $is_new ): void {
+	$check = static function ( bool $only_logged_out ) use ( $user_id ): void {
 		// Without a run that is not over, nothing is scheduled. That needs no query.
 		if ( wp_next_scheduled( WP_Run_Worker::CRON_HOOK ) ) {
-			WP_Run_Worker::check_runs_of( $user_id, $is_new );
+			WP_Run_Worker::check_runs_of( $user_id, $only_logged_out );
 		}
 	};
 
-	$check();
+	$check( false );
 	if ( $all_sites && is_multisite() ) {
 		foreach ( get_blogs_of_user( $user_id ) as $site ) {
 			if ( get_current_blog_id() !== (int) $site->userblog_id ) {
 				switch_to_blog( $site->userblog_id );
-				$check();
+				$check( true );
 				restore_current_blog();
 			}
 		}
