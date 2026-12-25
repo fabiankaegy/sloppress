@@ -692,6 +692,11 @@ add_filter( 'block_editor_settings_all', '_wp_add_content_states_to_editor' );
  * @access private
  */
 function _wp_register_core_content_states(): void {
+	// Something can run `init` again.
+	if ( isset( WP_Content_States_Registry::$states['-no-image'] ) ) {
+		return;
+	}
+
 	wp_register_content_state(
 		'core/no-image',
 		array(
