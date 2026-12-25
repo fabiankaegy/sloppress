@@ -16,6 +16,7 @@ _Defined via the [`attributes`](https://developer.wordpress.org/block-editor/ref
 |-----------|------|---------|-------------|
 | `isLink` | `boolean` | `false` | [Role](https://developer.wordpress.org/block-editor/reference-guides/block-api/block-attributes/#role): `content` |
 | `aspectRatio` | `string` | — | — |
+| `crop` | `string` | — | — |
 | `width` | `string` | — | — |
 | `height` | `string` | — | — |
 | `scale` | `string` | `"cover"` | — |

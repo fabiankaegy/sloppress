@@ -45,7 +45,10 @@ function _wp_set_block_image_sizes( $content, $parsed_block, $block ) {
 	$attributes = $block->attributes;
 	$id         = preg_match( '/\bwp-image-(\d+)\b/', (string) $processor->get_attribute( 'class' ), $match ) ? (int) $match[1] : 0;
 	if ( 'core/post-featured-image' === $block->name || ( $is_cover && ! empty( $attributes['useFeaturedImage'] ) ) ) {
-		$id = (int) get_post_thumbnail_id( $block->context['postId'] ?? null );
+		$id   = (int) get_post_thumbnail_id( $block->context['postId'] ?? null );
+		$crop = $attributes['crop'] ?? null;
+		// A crop can have another picture.
+		$id = is_string( $crop ) ? wp_get_featured_image_crop( $block->context['postId'] ?? null, $crop )['id'] ?? $id : $id;
 	}
 
 	$src  = strtok( (string) $processor->get_attribute( 'src' ), '?' );

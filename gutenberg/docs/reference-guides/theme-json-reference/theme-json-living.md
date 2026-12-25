@@ -167,6 +167,12 @@ Settings related to the lightbox.
 
 ---
 
+### featuredImageCrops
+
+Crops that the cards of the theme use. An editor chooses once for each post what stays in view in them. The Featured Image block has a choice for them, and `the_post_thumbnail()` the argument `crop`.
+
+---
+
 ### patternOptions
 
 Presets for the options of synced patterns, by name. An option of a block uses one with `"preset":"name"`, and changes here apply to all patterns that do.
