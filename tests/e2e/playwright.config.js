@@ -28,6 +28,8 @@ const config = defineConfig( {
 	globalSetup: require.resolve( './config/global-setup.js' ),
 	workers: '50%',
 	retries: process.env.CI ? 1 : 0,
+	// In CI, several sites share a computer, and an editor can need more than the 5 seconds that Playwright waits.
+	expect: { ...baseConfig.expect, timeout: process.env.CI ? 15_000 : 5_000 },
 	reporter: process.env.CI ? [ [ 'github' ], [ 'list' ] ] : [ [ 'list' ] ],
 	use: {
 		...baseConfig.use,
