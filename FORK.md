@@ -639,14 +639,16 @@ An agent that changes one heading should not have to read and send the whole pag
 
 **Intent:** `core/media-upload` adds a file from an address or from its data, and `core/media-update` changes the texts of up to 100 files. Both make an image the featured one of posts, which no ability could do before.
 
-- An address goes through `wp_safe_remote_get()`, so it can not reach the network of the server, and stops at the upload limit of the site. The type is what the file really is, and the rights are the ones of the media library.
+- **An address can come from a text that an agent has read.** So `WP_Public_Request` loads it: all IP addresses of the host have to be public, and the connection goes to one of these, and not to what a second look at the DNS says. It checks each redirect in the same way, refuses the site itself, and ends at the upload limit. The OAuth server uses it too. Without cURL or behind a proxy, only `data` works.
+- The type is what the file really is, and the rights are the ones of the media library. Pages and scripts are always refused, because an agent that wants an image can get a page. So are images with more than 100 million pixels.
+- Either all files are changed, or none, also when a plugin refuses one of them.
 - The answer has the block that shows the image, so an agent does not have to put it together.
 - `before` has the old values in the format of a change, so sending them takes it back. There are no revisions of files.
 - Images that are in content already keep their own alternative text, as in the editor. The description says so, and `core/content-blocks-query` finds the ones without.
 
-**Files:** `src/wp-includes/abilities/class-wp-abilities-media-files.php`.
+**Files:** `src/wp-includes/abilities/class-wp-abilities-media-files.php`, and `src/wp-includes/class-wp-public-request.php` for addresses.
 
-**Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreMediaFilesAbilities.php`.
+**Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreMediaFilesAbilities.php` and `tests/phpunit/tests/http/wpPublicRequest.php`.
 
 ### Admin app: the lists of posts
 

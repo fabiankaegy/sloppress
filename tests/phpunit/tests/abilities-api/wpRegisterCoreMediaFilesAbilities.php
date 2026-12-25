@@ -84,6 +84,12 @@ class Tests_Abilities_API_WpRegisterCoreMediaFilesAbilities extends WP_UnitTestC
 		parent::tear_down();
 	}
 
+	private function skip_without_dns(): void {
+		if ( ! gethostbynamel( 'example.com' ) ) {
+			$this->markTestSkipped( 'This needs a DNS.' );
+		}
+	}
+
 	private function log_in( string $role ): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
 	}
@@ -97,12 +103,13 @@ class Tests_Abilities_API_WpRegisterCoreMediaFilesAbilities extends WP_UnitTestC
 	}
 
 	public function test_uploads_a_file_from_an_address() {
-		$this->answers['https://example.org/a/canola.jpg?size=1'] = self::IMAGE;
+		$this->skip_without_dns();
+		$this->answers['https://example.com/a/canola.jpg?size=1'] = self::IMAGE;
 
 		$post   = self::factory()->post->create();
 		$result = $this->upload(
 			array(
-				'url'                => 'https://example.org/a/canola.jpg?size=1',
+				'url'                => 'https://example.com/a/canola.jpg?size=1',
 				'alt_text'           => 'A "yellow" field',
 				'caption'            => 'Canola',
 				'featured_image_for' => array( $post ),
@@ -142,14 +149,20 @@ class Tests_Abilities_API_WpRegisterCoreMediaFilesAbilities extends WP_UnitTestC
 	 * @param string $code  Code of the error.
 	 */
 	public function test_refuses_files( array $input, string $code ) {
+		if ( isset( $input['url'] ) ) {
+			$this->skip_without_dns();
+		}
 		$fake = get_temp_dir() . 'fake-image.jpg';
 		file_put_contents( $fake, '<?php echo 1;' );
 		$this->answers = array(
-			'https://example.org/fake.jpg'  => $fake,
-			'https://example.org/error.jpg' => 500,
+			'https://example.com/fake.jpg'  => $fake,
+			'https://example.com/error.jpg' => 500,
 		);
-		$before        = wp_count_attachments()->trash + array_sum( (array) wp_count_attachments() );
-		$result        = $this->upload( $input );
+		if ( array( 'post' ) === ( $input['featured_image_for'] ?? null ) ) {
+			$input['featured_image_for'] = array( self::factory()->post->create() );
+		}
+		$before = wp_count_attachments()->trash + array_sum( (array) wp_count_attachments() );
+		$result = $this->upload( $input );
 		unlink( $fake );
 
 		$this->assertWPError( $result );
@@ -168,10 +181,14 @@ class Tests_Abilities_API_WpRegisterCoreMediaFilesAbilities extends WP_UnitTestC
 			'file_name' => $file_name,
 		);
 		return array(
-			'code with the name of an image' => array( array( 'url' => 'https://example.org/fake.jpg' ), 'upload_error' ),
+			'code with the name of an image' => array( array( 'url' => 'https://example.com/fake.jpg' ), 'upload_error' ),
 			'code'                           => array( $get_data( '<?php echo 1;', 'a.php' ), 'upload_error' ),
 			'SVG'                            => array( $get_data( '<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'a.svg' ), 'upload_error' ),
-			'error of the other server'      => array( array( 'url' => 'https://example.org/error.jpg' ), 'file_not_loaded' ),
+			'error of the other server'      => array( array( 'url' => 'https://example.com/error.jpg' ), 'file_not_loaded' ),
+			'file of this site'              => array( array( 'url' => 'http://example.org/wp-content/uploads/a.jpg' ), 'file_not_loaded' ),
+			'address in the own network'     => array( array( 'url' => 'http://localhost/a.jpg' ), 'file_not_loaded' ),
+			'ID of the current post'         => array( array( 'featured_image_for' => array( 0 ) ) + $get_data( 'a', 'a.jpg' ), 'ability_invalid_input' ),
+			'text as a featured image'       => array( array( 'featured_image_for' => array( 'post' ) ) + $get_data( "Some text.\n", 'a.txt' ), 'invalid_input' ),
 			'empty file'                     => array( $get_data( '', 'a.jpg' ), 'empty_file' ),
 			'broken data'                    => array(
 				array(
@@ -187,10 +204,83 @@ class Tests_Abilities_API_WpRegisterCoreMediaFilesAbilities extends WP_UnitTestC
 	}
 
 	public function test_refuses_a_file_that_is_too_large() {
+		$this->skip_without_dns();
 		add_filter( 'upload_size_limit', static fn() => 1000 );
-		$this->answers['https://example.org/canola.jpg'] = self::IMAGE;
+		$this->answers['https://example.com/canola.jpg'] = self::IMAGE;
 
-		$this->assertSame( 'file_too_large', $this->upload( array( 'url' => 'https://example.org/canola.jpg' ) )->get_error_code() );
+		$this->assertSame( 'file_too_large', $this->upload( array( 'url' => 'https://example.com/canola.jpg' ) )->get_error_code() );
+	}
+
+	/**
+	 * An agent of an administrator that wants an image can get a page with a script instead.
+	 */
+	public function test_never_stores_a_page() {
+		$this->skip_without_dns();
+		$this->log_in( 'administrator' );
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+		}
+		$this->assertTrue( current_user_can( 'unfiltered_html' ) );
+		$page = get_temp_dir() . 'page-in-place-of-an-image';
+		file_put_contents( $page, '<!DOCTYPE html><html><body><script>alert( 1 )</script></body></html>' );
+		$this->answers['https://example.com/teapot'] = $page;
+
+		$this->assertWPError( $this->upload( array( 'url' => 'https://example.com/teapot' ) ) );
+		foreach ( array( 'a.html', 'a.HTM', 'a.js' ) as $file_name ) {
+			$this->assertWPError(
+				$this->upload(
+					array(
+						'data'      => base64_encode( file_get_contents( $page ) ),
+						'file_name' => $file_name,
+					)
+				),
+				$file_name
+			);
+		}
+		unlink( $page );
+		$this->assertArrayHasKey( 'htm|html', get_allowed_mime_types(), 'People can still do it in the media library.' );
+	}
+
+	/**
+	 * A small file can have so many pixels that creating its sizes stops the server.
+	 */
+	public function test_refuses_too_many_pixels() {
+		add_filter( 'media_upload_ability_max_pixels', static fn() => 640 * 480 - 1 );
+		$input = array(
+			'data'      => base64_encode( file_get_contents( self::IMAGE ) ),
+			'file_name' => 'canola.jpg',
+		);
+		$this->assertSame( 'image_too_large', $this->upload( $input )->get_error_code() );
+	}
+
+	/**
+	 * A plugin can refuse to save something.
+	 */
+	public function test_changes_all_files_or_none() {
+		$files = array( self::factory()->attachment->create_upload_object( self::IMAGE ), self::factory()->attachment->create_upload_object( self::IMAGE ) );
+		$post  = self::factory()->post->create();
+		update_post_meta( $files[0], '_wp_attachment_image_alt', 'Old' );
+		add_filter( 'wp_insert_post_empty_content', static fn( $is_empty, $post ) => $is_empty || $files[1] === (int) $post['ID'], 10, 2 );
+		$result = $this->update(
+			array(
+				'id'                 => $files[0],
+				'title'              => 'New',
+				'alt_text'           => 'New',
+				'featured_image_for' => array( $post ),
+			),
+			array(
+				'id'       => $files[1],
+				'title'    => 'New',
+				'alt_text' => 'New',
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertStringContainsString( 'items[1]', $result->get_error_message() );
+		$this->assertNotSame( 'New', get_post( $files[0] )->post_title );
+		$this->assertSame( 'Old', get_post_meta( $files[0], '_wp_attachment_image_alt', true ) );
+		$this->assertNotSame( 'New', get_post_meta( $files[1], '_wp_attachment_image_alt', true ) );
+		$this->assertFalse( has_post_thumbnail( $post ) );
 	}
 
 	/**
@@ -281,6 +371,6 @@ class Tests_Abilities_API_WpRegisterCoreMediaFilesAbilities extends WP_UnitTestC
 		$this->assertNotSame( 'Changed', get_post( $own )->post_title );
 
 		$this->log_in( 'contributor' );
-		$this->assertWPError( $this->upload( array( 'url' => 'https://example.org/canola.jpg' ) ) );
+		$this->assertWPError( $this->upload( array( 'url' => 'https://example.com/canola.jpg' ) ) );
 	}
 }

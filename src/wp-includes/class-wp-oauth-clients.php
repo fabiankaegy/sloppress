@@ -167,21 +167,16 @@ class WP_OAuth_Clients {
 	/**
 	 * Checks if WordPress can read the document of an app in a safe way.
 	 *
-	 * It has to connect to exactly the address that it has checked. That needs cURL, and does not work with a
-	 * proxy, which looks up the host again. Apps then register themselves.
+	 * Otherwise, apps have to register themselves.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @return bool Whether it can.
 	 */
 	public static function can_read_documents() {
-		$proxy = new WP_HTTP_Proxy();
-		// Without TLS in cURL, WordPress would use another way for the request, which looks up the host again.
-		return function_exists( 'curl_init' ) && function_exists( 'curl_exec' ) && defined( 'CURLOPT_RESOLVE' )
-			&& ( curl_version()['features'] & CURL_VERSION_SSL )
-			&& ! $proxy->is_enabled()
-			&& ! ( defined( 'WP_HTTP_BLOCK_EXTERNAL' ) && WP_HTTP_BLOCK_EXTERNAL );
+		return WP_Public_Request::is_supported();
 	}
+
 
 	/**
 	 * Returns an app that has registered itself.
@@ -237,7 +232,7 @@ class WP_OAuth_Clients {
 		if ( ! self::count_request() ) {
 			return new WP_Error( 'temporarily_unavailable', __( 'This site has asked for the details of the app too often. Try again in a few minutes.' ) );
 		}
-		$response = self::fetch( $url, $parts['host'] );
+		$response = self::fetch( $url );
 		if ( is_wp_error( $response ) ) {
 			return $response;
 		}
@@ -314,87 +309,21 @@ class WP_OAuth_Clients {
 	/**
 	 * Reads the document of an app, without a way into the network of the site.
 	 *
-	 * All addresses of the host have to be public, and the request goes to one of these, and not to what another
-	 * look at the DNS says. It follows no redirects.
-	 *
 	 * @since 7.3.0
 	 *
-	 * @param string $url  The address.
-	 * @param string $host The host.
+	 * @param string $url The address.
 	 * @return array|WP_Error The response.
 	 */
-	private static function fetch( $url, $host ) {
-		$error     = new WP_Error( 'temporarily_unavailable', __( 'The details of the app could not be loaded. Try again later.' ) );
-		$addresses = self::get_public_addresses( $host );
-		if ( ! $addresses ) {
-			return $error;
-		}
-
-		$pin = static function ( $handle ) use ( $host, $addresses ) {
-			curl_setopt( $handle, CURLOPT_RESOLVE, array( "$host:443:" . implode( ',', $addresses ) ) );
-			// Without this, cURL uses a proxy from the environment of the server.
-			curl_setopt( $handle, CURLOPT_PROXY, '' );
-		};
-		add_action( 'http_api_curl', $pin, PHP_INT_MAX );
-		$response = wp_safe_remote_get(
+	private static function fetch( $url ) {
+		$response = WP_Public_Request::get(
 			$url,
 			array(
 				'timeout'             => 5,
-				'redirection'         => 0,
 				'limit_response_size' => self::MAX_DOCUMENT_SIZE + 1,
-				'user-agent'          => 'WordPress',
 				'headers'             => array( 'Accept' => 'application/json' ),
 			)
 		);
-		remove_action( 'http_api_curl', $pin, PHP_INT_MAX );
-		return is_wp_error( $response ) ? $error : $response;
-	}
-
-	/**
-	 * Returns the IP addresses of a host, if all of them are public.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string $host The host.
-	 * @return string[] The addresses. Empty when there is none, or one that is not public.
-	 */
-	private static function get_public_addresses( $host ) {
-		$ipv4 = gethostbynamel( $host );
-		$ipv4 = $ipv4 ? $ipv4 : array();
-		$ipv6 = array();
-		foreach ( $ipv4 as $address ) {
-			// This knows all special ranges, and has the filter for sites that need one of them.
-			if ( ! wp_http_validate_url( "https://$address/" ) ) {
-				return array();
-			}
-		}
-		$records = function_exists( 'dns_get_record' ) ? @dns_get_record( $host, DNS_AAAA ) : array();
-		foreach ( $records ? $records : array() as $record ) {
-			if ( ! self::is_public_ipv6( $record['ipv6'] ?? '' ) ) {
-				return array();
-			}
-			$ipv6[] = '[' . $record['ipv6'] . ']';
-		}
-		return array_merge( $ipv4, $ipv6 );
-	}
-
-	/**
-	 * Checks if an IPv6 address is public.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string $address The address.
-	 * @return bool Whether it is in the range for the internet, and in none of its special parts.
-	 */
-	private static function is_public_ipv6( $address ) {
-		$bytes = filter_var( $address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ? inet_pton( $address ) : false;
-		if ( ! $bytes ) {
-			return false;
-		}
-		$hex = bin2hex( $bytes );
-		// All public addresses are in 2000::/3. Not in 2001::/23 (Teredo and others), 2001:db8::/32 and 3fff::/20 (examples), and 2002::/16 (6to4).
-		return in_array( $hex[0], array( '2', '3' ), true )
-			&& ! preg_match( '/^(2001(0[01]|0db8)|2002|3fff0)/', $hex );
+		return is_wp_error( $response ) ? new WP_Error( 'temporarily_unavailable', __( 'The details of the app could not be loaded. Try again later.' ) ) : $response;
 	}
 
 	/**

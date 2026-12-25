@@ -35,6 +35,28 @@ final class WP_Abilities_Media_Files {
 	private const TIMEOUT = 30;
 
 	/**
+	 * How many redirects to follow for a file, such as to the server that has all images.
+	 *
+	 * @since 7.3.0
+	 */
+	private const MAX_REDIRECTS = 3;
+
+	/**
+	 * How many pixels an image can have. A small file can have so many that creating its sizes stops the server.
+	 *
+	 * @since 7.3.0
+	 */
+	private const MAX_PIXELS = 100000000;
+
+	/**
+	 * File types that run scripts on the site. WordPress allows them for people with `unfiltered_html`, but an agent
+	 * that wants an image must not store a page.
+	 *
+	 * @since 7.3.0
+	 */
+	private const REFUSED_TYPES = array( 'htm', 'html', 'xhtml', 'shtml', 'js', 'mjs' );
+
+	/**
 	 * Registers the abilities.
 	 *
 	 * Must run on the `wp_abilities_api_init` hook.
@@ -57,7 +79,10 @@ final class WP_Abilities_Media_Files {
 			'description'        => array( 'type' => 'string' ),
 			'featured_image_for' => array(
 				'type'        => 'array',
-				'items'       => array( 'type' => 'integer' ),
+				'items'       => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+				),
 				'uniqueItems' => true,
 				'description' => __( 'IDs of posts and pages that get this file as their featured image.' ),
 			),
@@ -83,7 +108,12 @@ final class WP_Abilities_Media_Files {
 								'additionalProperties' => false,
 								'required'             => array( 'id' ),
 								'minProperties'        => 2,
-								'properties'           => array( 'id' => array( 'type' => 'integer' ) ) + $texts,
+								'properties'           => array(
+									'id' => array(
+										'type'    => 'integer',
+										'minimum' => 1,
+									),
+								) + $texts,
 							),
 						),
 					),
@@ -201,13 +231,19 @@ final class WP_Abilities_Media_Files {
 
 		$before   = array();
 		$featured = array();
-		foreach ( $items as $item ) {
-			$before[]  = self::get_texts( $item );
-			$result    = self::save_texts( $item['id'], $item );
-			$featured += self::set_featured_images( $item['id'], $item );
+		foreach ( $items as $index => $item ) {
+			$before[] = self::get_texts( $item );
+			$result   = self::save_texts( $item['id'], $item );
 			if ( is_wp_error( $result ) ) {
-				return $result;
+				// A plugin can refuse it. Then the ones before go back, also what is saved of this one.
+				foreach ( array_reverse( $before ) as $old ) {
+					self::save_texts( $old['id'], $old );
+				}
+				self::restore_featured_images( $featured );
+				/* translators: 1: Number of the item. 2: Error message. */
+				return self::add_status( new WP_Error( $result->get_error_code(), sprintf( __( 'Nothing was changed, because items[%1$d] can not be saved: %2$s' ), $index, $result->get_error_message() ) ) );
 			}
+			$featured += self::set_featured_images( $item['id'], $item );
 		}
 		return compact( 'before' ) + ( $featured ? array( 'featured_image_before' => (object) $featured ) : array() );
 	}
@@ -237,34 +273,22 @@ final class WP_Abilities_Media_Files {
 			return self::add_status( $errors );
 		}
 
-		$name = sanitize_file_name( $input['file_name'] ?? wp_basename( (string) wp_parse_url( $input['url'], PHP_URL_PATH ) ) );
-		$path = wp_tempnam( $name );
-		$size = isset( $input['url'] ) ? self::load( $input['url'], $path ) : self::decode( $input['data'], $path );
-		if ( is_wp_error( $size ) ) {
-			wp_delete_file( $path );
-			return self::add_status( $size );
+		$without_scripts = static fn( array $types ): array => array_filter( $types, static fn( string $extensions ): bool => ! array_intersect( explode( '|', $extensions ), self::REFUSED_TYPES ), ARRAY_FILTER_USE_KEY );
+		add_filter( 'upload_mimes', $without_scripts, PHP_INT_MAX );
+		try {
+			$id = self::store( $input );
+		} finally {
+			remove_filter( 'upload_mimes', $without_scripts, PHP_INT_MAX );
 		}
-
-		// An address often has no file extension. WordPress checks later if it is the right one.
-		if ( ! wp_check_filetype( $name )['ext'] ) {
-			$mime      = wp_get_image_mime( $path );
-			$extension = strtok( (string) array_search( $mime ? $mime : mime_content_type( $path ), get_allowed_mime_types(), true ), '|' );
-			$name      = ( '' === $name ? 'file' : $name ) . ( $extension ? ".{$extension}" : '' );
-		}
-		$id = media_handle_sideload(
-			array(
-				'name'     => $name,
-				'tmp_name' => $path,
-				'size'     => $size,
-				'error'    => 0,
-			)
-		);
-		wp_delete_file( $path );
 		if ( is_wp_error( $id ) ) {
 			return self::add_status( $id );
 		}
 
-		self::save_texts( $id, $input );
+		$result = self::save_texts( $id, $input );
+		if ( is_wp_error( $result ) ) {
+			wp_delete_attachment( $id, true );
+			return self::add_status( $result );
+		}
 		$featured = self::set_featured_images( $id, $input );
 		$meta     = wp_get_attachment_metadata( $id );
 		$is_image = wp_attachment_is_image( $id );
@@ -302,6 +326,64 @@ final class WP_Abilities_Media_Files {
 	}
 
 	/**
+	 * Gets a file, checks it, and adds it to the library.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $input Input of the ability.
+	 * @return int|WP_Error ID of the file, or an error if nothing was added.
+	 */
+	private static function store( array $input ) {
+		$name = sanitize_file_name( $input['file_name'] ?? wp_basename( (string) wp_parse_url( $input['url'], PHP_URL_PATH ) ) );
+		$path = wp_tempnam( $name );
+		try {
+			$size = isset( $input['url'] ) ? self::load( $input['url'], $path ) : self::decode( $input['data'], $path );
+			if ( is_wp_error( $size ) ) {
+				return $size;
+			}
+
+			$image = wp_getimagesize( $path );
+			/**
+			 * Filters how many pixels an image can have that an ability adds to the media library.
+			 *
+			 * @since 7.3.0
+			 *
+			 * @param int $max Number of pixels. Default 100 million.
+			 */
+			if ( $image && $image[0] * $image[1] > apply_filters( 'media_upload_ability_max_pixels', self::MAX_PIXELS ) ) {
+				/* translators: 1: Width in pixels. 2: Height in pixels. */
+				return new WP_Error( 'image_too_large', sprintf( __( 'The image has %1$d by %2$d pixels, which is too much for this site. Make it smaller first.' ), $image[0], $image[1] ) );
+			}
+			if ( ! $image && ! empty( $input['featured_image_for'] ) ) {
+				return new WP_Error( 'invalid_input', 'featured_image_for: ' . __( 'This file is not an image.' ) );
+			}
+
+			// An address often has no file extension. WordPress checks later if it is the right one.
+			if ( ! wp_check_filetype( $name )['ext'] ) {
+				$mime      = wp_get_image_mime( $path );
+				$extension = strtok( (string) array_search( $mime ? $mime : mime_content_type( $path ), get_allowed_mime_types(), true ), '|' );
+				$name      = ( '' === $name ? 'file' : $name ) . ( $extension ? ".{$extension}" : '' );
+			}
+			if ( in_array( strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ), self::REFUSED_TYPES, true ) ) {
+				// Some sites let administrators upload everything.
+				return new WP_Error( 'upload_error', __( 'This file can run scripts on the site, so an app can not add it. Somebody can do that in the media library.' ) );
+			}
+			return media_handle_sideload(
+				array(
+					'name'     => $name,
+					'tmp_name' => $path,
+					'size'     => $size,
+					'error'    => 0,
+				)
+			);
+		} finally {
+			if ( file_exists( $path ) ) {
+				wp_delete_file( $path );
+			}
+		}
+	}
+
+	/**
 	 * Loads a file from another server.
 	 *
 	 * @since 7.3.0
@@ -312,10 +394,11 @@ final class WP_Abilities_Media_Files {
 	 */
 	private static function load( string $url, string $path ) {
 		$max      = wp_max_upload_size();
-		$response = wp_safe_remote_get(
+		$response = WP_Public_Request::get(
 			$url,
 			array(
 				'timeout'             => self::TIMEOUT,
+				'redirection'         => self::MAX_REDIRECTS,
 				'stream'              => true,
 				'filename'            => $path,
 				// One byte more shows that it is too large.
@@ -323,8 +406,13 @@ final class WP_Abilities_Media_Files {
 			)
 		);
 		if ( is_wp_error( $response ) ) {
-			/* translators: %s: Error message. */
-			return new WP_Error( 'file_not_loaded', sprintf( __( 'The file could not be loaded. It needs a public address. %s' ), $response->get_error_message() ) );
+			switch ( $response->get_error_code() ) {
+				case 'response_too_large':
+					return self::check_size( $max + 1, $max );
+				case 'request_not_supported':
+					return new WP_Error( 'file_not_loaded', __( 'This site can not load files from other servers. Send the file as `data` with `file_name`.' ) );
+			}
+			return new WP_Error( 'file_not_loaded', __( 'The file could not be loaded. It needs a public address on another server. A file of this site is in the media library already: find it with `core/media-query`.' ) );
 		}
 		$code = wp_remote_retrieve_response_code( $response );
 		if ( 200 !== $code ) {
@@ -413,6 +501,23 @@ final class WP_Abilities_Media_Files {
 			set_post_thumbnail( $post_id, $id );
 		}
 		return $before;
+	}
+
+	/**
+	 * Gives posts their old featured images back.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<int, int> $before What `set_featured_images()` returned.
+	 */
+	private static function restore_featured_images( array $before ): void {
+		foreach ( $before as $post_id => $id ) {
+			if ( $id ) {
+				set_post_thumbnail( $post_id, $id );
+			} else {
+				delete_post_thumbnail( $post_id );
+			}
+		}
 	}
 
 	/**
