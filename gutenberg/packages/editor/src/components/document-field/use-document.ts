@@ -38,8 +38,12 @@ export function getDocument(
 	postId?: string | number | null
 ): DocumentInfo {
 	const { getCurrentTheme, getEditedEntityRecord } = select( coreStore );
-	const record = getEditedEntityRecord( 'postType', postType!, postId! ) as
-		{ title?: string; area?: string } | undefined;
+	// Without an ID, it would load the whole list.
+	const record = (
+		postType && postId
+			? getEditedEntityRecord( 'postType', postType, postId )
+			: {}
+	) as { title?: string; area?: string } | undefined;
 	const title = TEMPLATE_POST_TYPES.includes( postType! )
 		? getTemplateInfo( {
 				templateTypes: getCurrentTheme()?.default_template_types ?? [],

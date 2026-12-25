@@ -213,6 +213,19 @@ describe( 'MediaUploadModal', () => {
 		} );
 	} );
 
+	it( 'loads no files until it opens', () => {
+		const { rerender } = renderModal( { isOpen: false } );
+		const getOptions = () =>
+			mockUseEntityRecordsWithPermissions.mock.calls.at( -1 )?.[ 3 ];
+		expect( getOptions() ).toEqual( { enabled: false } );
+
+		rerender( { isOpen: true } );
+		const isLoaded = mockUseEntityRecordsWithPermissions.mock.calls.some(
+			( [ , , query, options ] ) => query.page === 1 && options.enabled
+		);
+		expect( isLoaded ).toBe( true );
+	} );
+
 	it( 'clears a user selection when the modal is closed and reopened', async () => {
 		const user = userEvent.setup();
 		mockRecords( IMAGE_RECORDS );
