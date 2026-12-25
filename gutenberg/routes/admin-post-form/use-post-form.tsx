@@ -336,6 +336,7 @@ export function usePostForm(
 								__(
 									'The changes could not be saved. Copy them, reload the page and try again.'
 								),
+								undefined,
 								{ cause: error }
 							);
 				}

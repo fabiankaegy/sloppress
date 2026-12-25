@@ -5,10 +5,12 @@ export class RequestError extends Error {
 	/**
 	 * @param message The reason.
 	 * @param status  The status of the answer, when there was one.
+	 * @param options Such as the error that is the cause.
 	 */
 	constructor(
 		message?: string,
-		readonly status?: number
+		readonly status?: number,
+		options?: ErrorOptions
 	) {
 		// Messages of PHP can have markup, such as the one of `wp_die()`.
 		super(
@@ -16,7 +18,8 @@ export class RequestError extends Error {
 				? new DOMParser()
 						.parseFromString( message, 'text/html' )
 						.body.textContent?.trim()
-				: message
+				: message,
+			options
 		);
 	}
 }

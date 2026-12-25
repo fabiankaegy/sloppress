@@ -4,12 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { drawerRight, upload as uploadIcon } from '@wordpress/icons';
 import {
-	focusRow,
 	invalidateScreens,
 	replaceAddress,
 	useAdminScreen,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
+import { focusRow } from '@wordpress/routes-admin-app/list';
 import { getBulkRequest } from '../admin-screen/list-actions';
 import {
 	getFields,

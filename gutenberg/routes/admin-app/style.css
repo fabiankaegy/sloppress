@@ -43,7 +43,7 @@ html.wp-admin-app-page body #wpwrap #wpcontent {
 
 	html.wp-admin-app-page body #wpwrap #wpcontent {
 		height: calc(100vh - 32px - 8px);
-		margin-inline-end: 8px;
+		margin-inline-end: var(--wpds-dimension-gap-sm);
 		border-radius: var(--wpds-border-radius-xl);
 	}
 }
