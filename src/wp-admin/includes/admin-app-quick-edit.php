@@ -89,8 +89,8 @@ function wp_admin_app_get_quick_edit_fields( $post_type, $ids ) {
 				static function ( $element ) use ( $post, $can_publish ) {
 					return $element['value'] === $post->post_status
 						|| in_array( $element['value'], array( 'draft', 'pending' ), true )
-						// The date decides about a scheduled post.
-						|| $can_publish && 'future' !== $element['value'];
+						// The date decides about a scheduled post, and the action for the Trash keeps the status for the way back.
+						|| $can_publish && ! in_array( $element['value'], array( 'future', 'trash' ), true );
 				}
 			)
 		);

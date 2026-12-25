@@ -88,7 +88,10 @@ async function watchRows( page ) {
 		);
 		if ( isFirst ) {
 			window.e2eProps = new Map(
-				rows.map( ( element ) => [ element, element[ key( element ) ] ] )
+				rows.map( ( element ) => [
+					element,
+					element[ key( element ) ],
+				] )
 			);
 			return rows.length;
 		}
@@ -257,9 +260,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await expect( row( page, text ) ).toBeVisible();
 		getRows = await watchRows( page );
 		await row( page, text ).getByRole( 'checkbox' ).click();
-		await expect(
-			row( page, text ).getByRole( 'checkbox' )
-		).toBeChecked();
+		await expect( row( page, text ).getByRole( 'checkbox' ) ).toBeChecked();
 		expect( await getRows() ).toEqual( [
 			expect.stringContaining( text ),
 		] );
@@ -272,9 +273,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			expect.stringContaining( text ),
 		] );
 		releaseComment();
-		await expect(
-			snackbar( page, 'comment approved' )
-		).toBeVisible();
+		await expect( snackbar( page, 'comment approved' ) ).toBeVisible();
 	} );
 
 	test( 'takes a change back when it does not work', async ( {
@@ -377,6 +376,193 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		expect( ( await getPost( requestUtils, post ) ).title.raw ).toBe(
 			title
 		);
+	} );
+
+	test( 'saves the other fields of a quick edit', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const [ post ] = await openPosts( { admin, postFactory }, [ 'draft' ] );
+		const category = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/categories',
+			data: { name: `Drinks ${ randomUUID() }` },
+		} );
+		await page.reload();
+		await row( page, post.title ).hover();
+		await row( page, post.title )
+			.getByRole( 'button', { name: 'Quick edit' } )
+			.click();
+		const dialog = page.getByRole( 'dialog', { name: 'Quick edit' } );
+		const editField = async ( name, edit ) => {
+			await dialog
+				.getByRole( 'button', { name: `Edit ${ name }` } )
+				.click();
+			await edit();
+			await page.keyboard.press( 'Escape' );
+			await expect( dialog ).toBeVisible();
+		};
+		const slug = `drinks-${ randomUUID() }`;
+		await editField( 'Slug', () =>
+			page.getByRole( 'textbox', { name: 'Slug' } ).fill( slug )
+		);
+		await editField( 'Status', () =>
+			page.getByRole( 'radio', { name: 'Published' } ).click()
+		);
+		await editField( 'Discussion', () =>
+			page.getByRole( 'radio', { name: 'Closed' } ).click()
+		);
+		await editField( 'Categories', async () => {
+			await page
+				.getByRole( 'combobox', { name: 'Add item' } )
+				.fill( category.name );
+			await page.getByRole( 'option', { name: category.name } ).click();
+		} );
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( dialog ).toBeHidden();
+		await expect( snackbar( page, '1 item updated.' ) ).toBeVisible();
+		await expect( row( page, post.title ) ).toContainText( 'Published' );
+		await expect( row( page, post.title ) ).toContainText( category.name );
+
+		const saved = await getPost( requestUtils, post );
+		expect( saved ).toMatchObject( {
+			slug,
+			status: 'publish',
+			comment_status: 'closed',
+		} );
+		expect( saved.categories ).toContain( category.id );
+
+		// Screen readers can also use the fields of a second dialog.
+		await row( page, post.title ).hover();
+		await row( page, post.title )
+			.getByRole( 'button', { name: 'Quick edit' } )
+			.click();
+		await editField( 'Status', async () => {
+			await expect(
+				page.getByRole( 'radio', { name: 'Published' } )
+			).toBeChecked();
+			// Its action keeps the status for the way back.
+			await expect(
+				page.getByRole( 'radio', { name: 'Trash' } )
+			).toHaveCount( 0 );
+		} );
+		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
+		await requestUtils.rest( {
+			method: 'DELETE',
+			path: `/wp/v2/categories/${ category.id }`,
+			params: { force: true },
+		} );
+	} );
+
+	test( 'restores posts from the Trash, and deletes them', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const posts = await openPosts( { admin, postFactory }, [
+			'draft',
+			'draft',
+			'draft',
+		] );
+		await getApp( page )
+			.getByRole( 'checkbox', { name: 'Select all' } )
+			.first()
+			.click();
+		await getApp( page )
+			.getByRole( 'button', { name: 'Trash', exact: true } )
+			.click();
+		await page
+			.getByRole( 'dialog' )
+			.getByRole( 'button', { name: 'Trash' } )
+			.click();
+		await expect(
+			snackbar( page, '3 items moved to the trash.' )
+		).toBeVisible();
+		await expect( row( page, posts[ 0 ].title ) ).toHaveCount( 0 );
+
+		await getApp( page )
+			.getByRole( 'link', { name: /^Trash \d+$/ } )
+			.click();
+		const [ restored, deleted, other ] = posts;
+		await runAction( page, restored.title, 'Restore' );
+		await expect( row( page, restored.title ) ).toHaveCount( 0 );
+		await expect( snackbar( page, 'has been restored' ) ).toBeVisible();
+		expect( ( await getPost( requestUtils, restored ) ).status ).toBe(
+			'draft'
+		);
+
+		await runAction( page, deleted.title, 'Permanently delete' );
+		await page
+			.getByRole( 'dialog' )
+			.getByRole( 'button', { name: 'Delete permanently' } )
+			.click();
+		await expect( row( page, deleted.title ) ).toHaveCount( 0 );
+		await expect( snackbar( page, 'permanently deleted' ) ).toBeVisible();
+		await expect( getPost( requestUtils, deleted ) ).rejects.toMatchObject(
+			{
+				code: 'rest_post_invalid_id',
+			}
+		);
+		await expect( row( page, other.title ) ).toBeVisible();
+	} );
+
+	test( 'changes the name, the order and the use of a page', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const title = `Page ${ randomUUID() }`;
+		const { id } = await postFactory.createPage( {
+			title,
+			status: 'publish',
+		} );
+		await admin.visitAdminPage(
+			'edit.php',
+			new URLSearchParams( {
+				post_type: 'page',
+				posts_list: 'app',
+				s: title,
+			} ).toString()
+		);
+		const dialog = page.getByRole( 'dialog' );
+
+		await runAction( page, title, 'Rename' );
+		await dialog
+			.getByRole( 'textbox', { name: 'Name' } )
+			.fill( `${ title } new` );
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( row( page, `${ title } new` ) ).toBeVisible();
+		await expect( snackbar( page, 'Name updated' ) ).toBeVisible();
+
+		await runAction( page, title, 'Order' );
+		await dialog.getByRole( 'spinbutton', { name: 'Order' } ).fill( '7' );
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( snackbar( page, 'Order updated.' ) ).toBeVisible();
+
+		await runAction( page, title, 'Set as homepage' );
+		await dialog.getByRole( 'button', { name: 'Set homepage' } ).click();
+		await expect( snackbar( page, 'Homepage updated.' ) ).toBeVisible();
+
+		const settings = await requestUtils.rest( { path: '/wp/v2/settings' } );
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: { show_on_front: 'posts', page_on_front: 0 },
+		} );
+		expect( settings ).toMatchObject( {
+			show_on_front: 'page',
+			page_on_front: id,
+		} );
+		const saved = await requestUtils.rest( {
+			path: `/wp/v2/pages/${ id }`,
+			params: { context: 'edit' },
+		} );
+		expect( saved.title.raw ).toBe( `${ title } new` );
+		expect( saved.menu_order ).toBe( 7 );
 	} );
 
 	test( 'keeps a change when someone leaves before the answer', async ( {
@@ -488,7 +674,9 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		let release = await holdRequests( page, isCommentAction );
 		await runAction( page, text, 'Approve' );
 		await runAction( page, text, 'Trash' );
-		await getApp( page ).getByRole( 'link', { name: /^Trash/ } ).click();
+		await getApp( page )
+			.getByRole( 'link', { name: /^Trash/ } )
+			.click();
 		release();
 		await expect( page ).toHaveURL( /comment_status=trash/ );
 		await expect( row( page, text ) ).toBeVisible();

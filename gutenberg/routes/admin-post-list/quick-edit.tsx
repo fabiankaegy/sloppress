@@ -31,26 +31,30 @@ function getField( field: Field< Values > ): Field< Values > {
 		};
 	}
 	if ( type === 'array' && elements ) {
-		// The control only accepts strings, and terms have numbers.
+		// The control searches the values, and people type the name of a term. Two can have the same.
+		const names = new Map< string, number >();
+		for ( const { value, label } of elements ) {
+			names.set(
+				names.has( label ) ? `${ label } (${ value })` : label,
+				value
+			);
+		}
 		const getValue = ( { item }: { item: Values } ): string[] =>
-			( item[ id ] ?? [] ).map( String );
+			Array.from( names )
+				.filter( ( [ , value ] ) => item[ id ]?.includes( value ) )
+				.map( ( [ name ] ) => name );
 		return {
 			...field,
-			elements: elements.map( ( { value, label } ) => ( {
-				value: String( value ),
-				label,
+			elements: Array.from( names.keys(), ( name ) => ( {
+				value: name,
+				label: name,
 			} ) ),
+			isValid: { ...field.isValid, elements: true },
 			getValue,
-			setValue: ( { value } ) => ( { [ id ]: value.map( Number ) } ),
-			render: ( { item } ) => {
-				const value = getValue( { item } );
-				return elements
-					.filter( ( element ) =>
-						value.includes( String( element.value ) )
-					)
-					.map( ( { label } ) => label )
-					.join( ', ' );
-			},
+			setValue: ( { value } ) => ( {
+				[ id ]: value.map( ( name: string ) => names.get( name ) ),
+			} ),
+			render: ( { item } ) => getValue( { item } ).join( ', ' ),
 		};
 	}
 	return field;
