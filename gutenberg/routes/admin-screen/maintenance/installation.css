@@ -1,0 +1,96 @@
+/* The result of an installation. */
+
+.admin-app__installation {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-lg);
+	max-width: 720px;
+	padding-block: var(--wpds-dimension-padding-2xl);
+
+	:is(h2, p, ul) {
+		margin: 0;
+	}
+
+	> h2 {
+		display: flex;
+		gap: var(--wpds-dimension-gap-sm);
+		align-items: center;
+		font-size: var(--wpds-typography-font-size-lg);
+		line-height: var(--wpds-typography-line-height-md);
+	}
+
+	> h2 svg {
+		flex-shrink: 0;
+		fill: currentcolor;
+	}
+
+	&[data-status="done"] > h2 svg {
+		color: var(--wpds-color-foreground-content-success-weak);
+	}
+
+	&[data-status="failed"] > h2 svg {
+		color: var(--wpds-color-foreground-content-error);
+	}
+
+	&[data-status="question"] > h2 svg {
+		color: var(--wpds-color-foreground-content-warning-weak);
+	}
+
+	[data-part="content"] {
+		display: grid;
+		gap: var(--wpds-dimension-gap-lg);
+	}
+
+	[data-part="content"] ul {
+		padding-inline-start: var(--wpds-dimension-padding-xl);
+		list-style: disc;
+	}
+
+	.update-from-upload-comparison {
+		width: 100%;
+		margin: 0;
+		border: 0;
+		border-spacing: 0;
+		text-align: start;
+	}
+
+	.update-from-upload-comparison :is(th, td) {
+		width: auto;
+		padding-block: var(--wpds-dimension-padding-sm);
+		padding-inline: 0 var(--wpds-dimension-padding-md);
+		border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		font-size: var(--wpds-typography-font-size-md);
+		text-align: start;
+	}
+
+	.update-from-upload-comparison tr:last-child td {
+		border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	}
+
+	.update-from-upload-comparison th {
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+	}
+
+	.update-from-upload-comparison .name-label {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+
+	/* What is different. */
+	.update-from-upload-comparison td.warning {
+		color: var(--wpds-color-foreground-content-warning-weak);
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+	}
+}
+
+.admin-app__installation-steps {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+	padding: 0;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+
+.admin-app__installation-steps li {
+	margin: 0;
+}

@@ -1,9 +1,13 @@
+import {
+	getDeleteTitle,
+	UsesBeforeDelete,
+	useUsesOfItems,
+} from '@wordpress/admin-ui';
 import { trash } from '@wordpress/icons';
-import { __, _x, _n, sprintf } from '@wordpress/i18n';
+import { __, _x, sprintf } from '@wordpress/i18n';
 import { useState } from '@wordpress/element';
 import {
 	Button as WCButton,
-	__experimentalText as WCText,
 	__experimentalHStack as HStack,
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
@@ -38,30 +42,28 @@ const deletePost: ActionScriptParts< Template | TemplatePart | Pattern > = {
 		// We can only remove user patterns. Patterns from a file are reset.
 		return post.type === PATTERN_TYPES.user && ! post.has_theme_file;
 	},
+	modalHeader: ( items ) =>
+		getDeleteTitle(
+			items.map( ( item ) => ( {
+				title: decodeEntities( getItemTitle( item ) ),
+			} ) )
+		),
 	RenderModal: ( { items, closeModal, onActionPerformed } ) => {
 		const [ isBusy, setIsBusy ] = useState( false );
+		const uses = useUsesOfItems( items );
 		const isResetting = items.every(
 			( item ) => isTemplateOrTemplatePart( item ) && item?.has_theme_file
 		);
 		return (
 			<VStack spacing="5">
-				<WCText>
-					{ items.length > 1
-						? sprintf(
-								// translators: %d: number of items to delete.
-								_n(
-									'Delete %d item?',
-									'Delete %d items?',
-									items.length
-								),
-								items.length
-							)
-						: sprintf(
-								// translators: %s: The template or template part's title
-								_x( 'Delete "%s"?', 'template part' ),
-								getItemTitle( items[ 0 ] )
-							) }
-				</WCText>
+				<UsesBeforeDelete
+					items={ items.map( ( item ) => ( {
+						type: item.type,
+						id: item.id,
+						title: decodeEntities( getItemTitle( item ) ),
+					} ) ) }
+					uses={ uses }
+				/>
 				<HStack justify="right">
 					<WCButton
 						variant="tertiary"
@@ -181,8 +183,10 @@ const deletePost: ActionScriptParts< Template | TemplatePart | Pattern > = {
 							setIsBusy( false );
 							closeModal?.();
 						} }
+						isDestructive
 						isBusy={ isBusy }
-						disabled={ isBusy }
+						// Nobody should delete something before they see its uses.
+						disabled={ isBusy || ! uses }
 						accessibleWhenDisabled
 						__next40pxDefaultSize
 					>

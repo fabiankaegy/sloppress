@@ -72,6 +72,50 @@ describe( 'Snackbar', () => {
 		expect( removeNotice ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	it( 'should wait while someone reads it, and go on with the time that was left', async () => {
+		vi.useFakeTimers();
+		const removeNotice = vi.fn();
+		await render( <Snackbar onRemove={ removeNotice }>Message</Snackbar> );
+		const snackbar = screen.getByTestId( testId );
+		const point = ( type: string ) =>
+			snackbar.dispatchEvent(
+				new PointerEvent( type, { pointerType: 'mouse' } )
+			);
+
+		await act( async () => vi.advanceTimersByTime( 5000 ) );
+		point( 'pointermove' );
+		await act( async () => vi.advanceTimersByTime( 20000 ) );
+		expect( removeNotice ).not.toHaveBeenCalled();
+
+		point( 'pointerleave' );
+		await act( async () => vi.advanceTimersByTime( 999 ) );
+		expect( removeNotice ).not.toHaveBeenCalled();
+		await act( async () => vi.advanceTimersByTime( 1 ) );
+		expect( removeNotice ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'should wait while its action has the focus', async () => {
+		vi.useFakeTimers();
+		const removeNotice = vi.fn();
+		await render(
+			<Snackbar
+				actions={ [ { label: 'Undo', onClick: () => {} } ] }
+				onRemove={ removeNotice }
+			>
+				Message
+			</Snackbar>
+		);
+		const action = screen.getByRole( 'button', { name: 'Undo' } );
+
+		await act( async () => action.focus() );
+		await act( async () => vi.advanceTimersByTime( 20000 ) );
+		expect( removeNotice ).not.toHaveBeenCalled();
+
+		await act( async () => action.blur() );
+		await act( async () => vi.advanceTimersByTime( 10001 ) );
+		expect( removeNotice ).toHaveBeenCalledTimes( 1 );
+	} );
+
 	it( 'should auto-dismiss after 6 seconds when it has no action', async () => {
 		vi.useFakeTimers();
 		const onRemove = vi.fn();
@@ -459,7 +503,7 @@ describe( 'Snackbar', () => {
 	} );
 
 	describe( 'actions', () => {
-		it( 'should render only the first action with a warning when multiple actions are passed', async () => {
+		it( 'should render only the first two actions with a warning when more are passed', async () => {
 			await render(
 				<Snackbar
 					actions={ [
@@ -473,14 +517,17 @@ describe( 'Snackbar', () => {
 			);
 
 			expect( console ).toHaveWarnedWith(
-				'Snackbar can only have one action. Use Notice if your message requires many actions.'
+				'Snackbar can only have two actions. Use Notice if your message requires many actions.'
 			);
 
 			const snackbar = screen.getByTestId( testId );
-			const action = within( snackbar ).getByRole( 'link' );
+			const actions = within( snackbar ).getAllByRole( 'link' );
 
-			expect( action ).toBeVisible();
-			expect( action ).toHaveTextContent( 'One' );
+			expect( actions ).toHaveLength( 2 );
+			expect( actions[ 0 ] ).toBeVisible();
+			expect( actions[ 0 ] ).toHaveTextContent( 'One' );
+			expect( actions[ 1 ] ).toBeVisible();
+			expect( actions[ 1 ] ).toHaveTextContent( 'Two' );
 		} );
 
 		it( 'should be rendered as a link when the `url` prop is set', async () => {

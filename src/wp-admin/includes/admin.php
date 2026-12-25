@@ -70,6 +70,47 @@ require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
 require_once ABSPATH . 'wp-admin/includes/class-wp-list-table-compat.php';
 require_once ABSPATH . 'wp-admin/includes/list-table.php';
 
+/** WordPress Admin App API */
+require_once ABSPATH . 'wp-admin/includes/admin-app.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-form.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-functions.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-views.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-errors.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-words.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-quick-edit.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-homepage.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-post-boxes.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-post-form.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-private-posts.php';
+require_once ABSPATH . 'wp-admin/includes/admin-navigation.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-screens.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-pages.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-templates.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-patterns.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-fonts.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-connectors.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-uses.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-site-editor.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-styles.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-navigation.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-lists.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-extensions.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-forms.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-media.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-settings-forms.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-core-pages.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-directories.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-tools.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-meta-boxes.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-links.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-revisions.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-sites.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-updates.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-file-editors.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-network.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-widgets.php';
+require_once ABSPATH . 'wp-admin/includes/command-palette.php';
+
 /** WordPress Theme Administration API */
 require_once ABSPATH . 'wp-admin/includes/theme.php';
 
@@ -87,6 +128,7 @@ require_once ABSPATH . 'wp-admin/includes/user.php';
 
 /** WordPress Site Icon API */
 require_once ABSPATH . 'wp-admin/includes/class-wp-site-icon.php';
+require_once ABSPATH . 'wp-admin/includes/site-logo.php';
 
 /** WordPress Update Administration API */
 require_once ABSPATH . 'wp-admin/includes/update.php';

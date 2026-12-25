@@ -29,6 +29,7 @@ import {
 import { unlock } from '../lock-unlock';
 import { STORE_NAME } from './constants';
 import type { EditingMode, EditingView, EditorState } from './types';
+import { getFieldsViewSetting } from './utils/fields-view';
 
 const EMPTY_INSERTION_POINT = {
 	rootClientId: undefined,
@@ -796,4 +797,13 @@ export function getPostContentLockMessage(
 		messages.find( Boolean ) ??
 		__( 'This content is locked. You can read it, but not change it.' )
 	);
+}
+
+/**
+ * Returns the "Fields" view of the current post, if it has one.
+ *
+ * @param state Global application state.
+ */
+export function getFieldsView( state: EditorState ) {
+	return getFieldsViewSetting( state );
 }

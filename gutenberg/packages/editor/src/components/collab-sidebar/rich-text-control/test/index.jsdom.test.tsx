@@ -625,9 +625,9 @@ describe( 'RichTextControl', () => {
 				/>
 			);
 
-			// The same "(Required)" label treatment the sibling validated
+			// The same "(required)" label treatment the sibling validated
 			// text controls get.
-			expect( screen.getByText( 'Summary (Required)' ) ).toBeVisible();
+			expect( screen.getByText( 'Summary (required)' ) ).toBeVisible();
 			expect( getTextbox( container ) ).toHaveAttribute(
 				'aria-required',
 				'true'

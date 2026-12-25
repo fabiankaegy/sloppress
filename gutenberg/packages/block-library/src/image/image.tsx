@@ -79,7 +79,7 @@ import {
 	SIZED_LAYOUTS,
 	DEFAULT_MEDIA_SIZE_SLUG,
 } from './constants';
-import { evalAspectRatio, mediaPosition } from './utils';
+import { canUserReplaceImage, evalAspectRatio, mediaPosition } from './utils';
 import type {
 	ContentOnlyControlsProps,
 	FeaturedImageControlProps,
@@ -956,9 +956,6 @@ export default function Image( {
 				caption: captionBinding,
 			} = metadata?.bindings || {};
 			const hasParentPattern = !! context[ 'pattern/overrides' ];
-			const urlBindingSource = getBlockBindingsSource(
-				urlBinding?.source!
-			);
 			const altBindingSource = getBlockBindingsSource(
 				altBinding?.source!
 			);
@@ -968,11 +965,11 @@ export default function Image( {
 			return {
 				lockUrlControls:
 					!! urlBinding &&
-					! urlBindingSource?.canUserEditValue?.( {
+					! canUserReplaceImage(
 						select,
 						context,
-						args: urlBinding?.args,
-					} ),
+						metadata?.bindings
+					),
 				lockHrefControls:
 					// Disable editing the link of the URL if the image is inside a pattern instance.
 					// This is a temporary solution until we support overriding the link on the frontend.

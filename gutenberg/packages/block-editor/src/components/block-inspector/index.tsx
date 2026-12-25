@@ -239,10 +239,9 @@ function BlockInspector() {
 		const _hasBlockStyles =
 			blockStyles &&
 			blockStyles.length > 0 &&
-			// The style of a section is a choice, but the one of a block in it is design.
+			// The style of a section is a choice, but the one of a block in it, or of a block in a template, is design.
 			( _isSectionBlock( _renderedBlockClientId ) ||
-				getBlockEditingMode( _renderedBlockClientId ) !==
-					'contentOnly' );
+				getBlockEditingMode( _renderedBlockClientId ) === 'default' );
 
 		return {
 			selectedBlockCount: getSelectedBlockCount(),

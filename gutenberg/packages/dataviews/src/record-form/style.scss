@@ -1,0 +1,55 @@
+.dataforms-record {
+	container-type: inline-size;
+	// Help texts can have an address, and labels a word, that is longer than a phone is wide.
+	overflow-wrap: break-word;
+
+	// Keeps the label and the message of a field visible that gets the focus.
+	:is(input, textarea, select, button, [tabindex]) {
+		scroll-margin-block: 72px;
+	}
+}
+
+.dataforms-record__columns {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xl);
+	max-width: 660px;
+	margin-inline: auto;
+
+	&.has-side {
+		max-width: 1080px;
+	}
+}
+
+.dataforms-record__main {
+	min-width: 0;
+}
+
+.dataforms-record__side {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-md);
+	min-width: 0;
+
+	// Each field decides whether it shows, so the card can be empty.
+	> :has(> * > .dataforms-layouts__wrapper:empty) {
+		display: none;
+	}
+}
+
+// The form is on a page next to the admin menu, or in a drawer, so its own width decides.
+@container (min-width: 772px) {
+	.dataforms-record__columns.has-side {
+		grid-template-columns: minmax(0, 1fr) 300px;
+		align-items: start;
+	}
+}
+
+@container (max-width: 480px) {
+	.dataforms-record .dataforms-layouts-row__field > :last-child {
+		flex-wrap: wrap;
+	}
+
+	.dataforms-record .dataforms-layouts-row__field-control {
+		flex-shrink: 0;
+	}
+}

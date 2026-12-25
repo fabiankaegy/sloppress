@@ -7,8 +7,11 @@ import type {
 import type { FieldType } from '../types/private';
 import { getControl } from '../components/dataform-controls';
 import getFilterBy from './utils/get-filter-by';
+import getIsVisible from './utils/get-is-visible';
 import getValueFromId from './utils/get-value-from-id';
 import hasElements from './utils/has-elements';
+import { getNestedFields } from './utils/nested-fields';
+import renderNestedFields from './utils/render-nested-fields';
 import setValueFromId from './utils/set-value-from-id';
 import { default as email } from './email';
 import { default as integer } from './integer';
@@ -94,7 +97,7 @@ export default function normalizeFields< Item >(
 			elements: field.elements,
 			getElements: field.getElements,
 			hasElements: hasElements( field ),
-			isVisible: field.isVisible,
+			isVisible: getIsVisible( field, fields ),
 			isDisabled:
 				typeof field.isDisabled === 'function'
 					? field.isDisabled
@@ -103,7 +106,11 @@ export default function normalizeFields< Item >(
 			readOnly: field.readOnly ?? false,
 			// The type provides defaults for the following props
 			type: fieldType.type,
-			render: field.render ?? fieldType.render,
+			render:
+				field.render ??
+				( getNestedFields( field )
+					? renderNestedFields( field )
+					: fieldType.render ),
 			Edit: getControl( field, fieldType.Edit ),
 			actions: field.actions,
 			sort,

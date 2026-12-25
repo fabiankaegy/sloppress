@@ -104,6 +104,41 @@ class WP_Block {
 	public $inner_content = array();
 
 	/**
+	 * Whether the block shows fields, and all of them are empty.
+	 *
+	 * Fields are the values from block bindings, in the block itself and in the
+	 * blocks inside it. It is known once the block is rendered, when the
+	 * `render_block` filters run.
+	 *
+	 * @since 7.3.0
+	 * @var bool
+	 */
+	public $has_only_empty_fields = false;
+
+	/**
+	 * Blocks that show the fields of another post, term, or comment than the
+	 * blocks around them do. Those fields do not count for the blocks around them.
+	 *
+	 * Keep in sync with `FIELD_SCOPES` in packages/block-editor/src/utils/bound-fields.ts.
+	 *
+	 * @since 7.3.0
+	 * @var string[]
+	 */
+	private const FIELD_SCOPES = array( 'core/query', 'core/terms-query', 'core/comments', 'core/navigation', 'core/post-content' );
+
+	/**
+	 * How many fields were looked up so far, and how many of those had a value.
+	 * A block compares the numbers from before and after it renders.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, int>
+	 */
+	private static $bound_fields = array(
+		'all'    => 0,
+		'filled' => 0,
+	);
+
+	/**
 	 * Constructor.
 	 *
 	 * Populates object properties from the provided block instance argument.
@@ -348,6 +383,19 @@ class WP_Block {
 			$source_args  = ! empty( $block_binding['args'] ) && is_array( $block_binding['args'] ) ? $block_binding['args'] : array();
 			$source_value = $this->get_block_bindings_source_value( $block_binding_source, $source_args, $attribute_name );
 
+			// A list in a text reads like a sentence. Other lists and objects are not texts.
+			if ( is_array( $source_value ) && in_array( $this->block_type->attributes[ $attribute_name ]['type'] ?? '', array( 'string', 'rich-text' ), true ) ) {
+				$source_value = wp_is_numeric_array( $source_value ) && array_filter( $source_value, 'is_scalar' ) === $source_value ? wp_sprintf( '%l', $source_value ) : null;
+			}
+
+			// Pattern overrides are the content of a pattern, and not a field.
+			if ( 'core/pattern-overrides' !== $block_binding['source'] ) {
+				++self::$bound_fields['all'];
+				if ( ! self::is_empty_field( $source_value ) ) {
+					++self::$bound_fields['filled'];
+				}
+			}
+
 			// If the value is not null, process the HTML based on the block and the attribute.
 			if ( ! is_null( $source_value ) ) {
 				// The fields of a source are HTML, but an attribute in HTML is plain text.
@@ -380,6 +428,18 @@ class WP_Block {
 		$this->add_binding_context( $source );
 
 		return $source->get_value( $source_args, $this, $attribute_name );
+	}
+
+	/**
+	 * Checks if a block bindings source has no value for a field. Zero is a value.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $value The value from the source.
+	 * @return bool Whether the field is empty.
+	 */
+	private static function is_empty_field( $value ) {
+		return null === $value || false === $value || array() === $value || ( is_string( $value ) && '' === trim( $value ) );
 	}
 
 	/**
@@ -763,6 +823,8 @@ class WP_Block {
 			)
 		);
 
+		$bound_fields_before = self::$bound_fields;
+
 		// Process the block bindings and get attributes updated with the values from the sources.
 		$computed_attributes = $this->process_block_bindings( $supported );
 		if ( ! empty( $computed_attributes ) ) {
@@ -871,6 +933,13 @@ class WP_Block {
 
 			$post = $global_post;
 		}
+
+		// These blocks show the fields of something else than the blocks around them do.
+		if ( in_array( $this->name, self::FIELD_SCOPES, true ) ) {
+			self::$bound_fields = $bound_fields_before;
+		}
+
+		$this->has_only_empty_fields = self::$bound_fields['all'] > $bound_fields_before['all'] && self::$bound_fields['filled'] === $bound_fields_before['filled'];
 
 		if ( ( ! empty( $this->block_type->script_handles ) ) ) {
 			foreach ( $this->block_type->script_handles as $script_handle ) {

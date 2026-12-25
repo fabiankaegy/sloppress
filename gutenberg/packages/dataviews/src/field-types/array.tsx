@@ -13,6 +13,8 @@ import {
 } from '../constants';
 import isValidRequiredForArray from './utils/is-valid-required-for-array';
 import isValidElements from './utils/is-valid-elements';
+import isValidMaxLength from './utils/is-valid-max-length';
+import isValidMinLength from './utils/is-valid-min-length';
 import TruncatedValue from '../components/dataviews-truncated-value';
 
 function getValueFormatted< Item >( {
@@ -91,6 +93,8 @@ export default {
 	validate: {
 		required: isValidRequiredForArray,
 		elements: isValidElements,
+		minLength: isValidMinLength,
+		maxLength: isValidMaxLength,
 		custom: isValidCustom,
 	},
 } satisfies FieldType< any >;

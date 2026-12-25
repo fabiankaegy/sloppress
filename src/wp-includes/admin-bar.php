@@ -539,14 +539,16 @@ function wp_admin_bar_edit_site_menu( $wp_admin_bar ) {
 			'id'    => 'site-editor',
 			'icon'  => 'core-admin/brush',
 			'title' => __( 'Edit Site' ),
-			'href'  => add_query_arg(
-				array(
-					'postType' => 'wp_template',
-					'postId'   => $_wp_current_template_id,
-					'canvas'   => 'edit',
-				),
-				admin_url( 'site-editor.php' )
-			),
+			'href'  => $_wp_current_template_id
+				? add_query_arg(
+					array(
+						'post_type' => 'wp_template',
+						'template'  => $_wp_current_template_id,
+						'action'    => 'edit',
+					),
+					admin_url( 'post.php' )
+				)
+				: admin_url( 'themes.php?page=templates' ),
 		)
 	);
 }
@@ -1243,8 +1245,8 @@ function wp_admin_bar_appearance_menu( $wp_admin_bar ) {
 			array(
 				'parent' => 'appearance',
 				'id'     => 'menus',
-				'title'  => __( 'Menus' ),
-				'href'   => admin_url( 'nav-menus.php' ),
+				'title'  => __( 'Navigation' ),
+				'href'   => admin_url( 'themes.php?page=navigation' ),
 			)
 		);
 	}
@@ -1482,7 +1484,9 @@ function is_admin_bar_showing() {
 	global $show_admin_bar, $pagenow;
 
 	// For all these types of requests, we never want an admin bar.
-	if ( defined( 'XMLRPC_REQUEST' ) || defined( 'DOING_AJAX' ) || defined( 'IFRAME_REQUEST' ) || wp_is_json_request() ) {
+	// The error of a file that is made for a frame is a page of the admin.
+	$is_frame = defined( 'IFRAME_REQUEST' ) && ! isset( $GLOBALS['wp_admin_app_error'] );
+	if ( defined( 'XMLRPC_REQUEST' ) || defined( 'DOING_AJAX' ) || $is_frame || wp_is_json_request() ) {
 		return false;
 	}
 

@@ -15,6 +15,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @global string $hook_suffix
  */
 global $hook_suffix;
+
+/**
+ * Fires at the end of the content of an admin screen.
+ */
+do_action( 'admin_content_end' );
 ?>
 
 <div class="clear"></div></div><!-- wpbody-content -->

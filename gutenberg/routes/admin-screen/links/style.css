@@ -1,0 +1,71 @@
+/* The links. */
+
+.admin-app__cell.column-url {
+	white-space: nowrap;
+}
+
+/* The form for one. */
+
+/* The text lines up with the checkboxes. */
+.admin-app .admin-app__add-category {
+	margin-inline-start: calc(-1 * var(--wpds-dimension-gap-sm));
+	padding-inline-start: var(--wpds-dimension-gap-xs);
+}
+
+.admin-app__categories {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+	max-height: 240px;
+	margin: calc(-1 * var(--wpds-dimension-gap-xs));
+	padding: var(--wpds-dimension-gap-xs);
+	overflow-y: auto;
+}
+
+.admin-app__inline-field {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: end;
+
+	> :first-child {
+		flex: 1;
+		min-width: 0;
+	}
+}
+
+.admin-app .admin-app__field-problem {
+	margin: var(--wpds-dimension-gap-sm) 0 0;
+	color: var(--wpds-color-foreground-content-error);
+
+	&:empty {
+		margin: 0;
+	}
+}
+
+.admin-app .admin-app__meta-box-about {
+	max-width: 65ch;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__xfn {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	gap: var(--wpds-dimension-gap-xl) var(--wpds-dimension-gap-lg);
+
+	fieldset {
+		display: grid;
+		gap: var(--wpds-dimension-gap-sm);
+		align-content: start;
+		min-width: 0;
+		margin: 0;
+	}
+
+	legend {
+		margin-block-end: var(--wpds-dimension-gap-sm);
+		padding: 0;
+		font: var(--wp-admin-text-label);
+	}
+}
+
+.admin-app__rating {
+	max-width: 160px;
+}

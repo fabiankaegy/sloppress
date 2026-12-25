@@ -111,6 +111,13 @@ export default defineConfig( {
 				replacement: path.join( ROOT_DIR, 'packages/$1/src' ),
 			},
 			{
+				find: /^@wordpress\/core-fields\/([^/.]+)$/,
+				replacement: path.join(
+					ROOT_DIR,
+					'packages/core-fields/src/$1'
+				),
+			},
+			{
 				find: '@wordpress/theme/design-tokens.js',
 				replacement: path.join(
 					ROOT_DIR,

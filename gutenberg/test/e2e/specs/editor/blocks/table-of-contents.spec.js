@@ -488,7 +488,6 @@ test.describe( 'Table of Contents', () => {
 		test( 'previewing unsaved changes to a published post lists the previewed headings', async ( {
 			admin,
 			editor,
-			page,
 		} ) => {
 			await admin.createNewPost();
 			await editor.setContent(
@@ -500,7 +499,6 @@ test.describe( 'Table of Contents', () => {
 				] )
 			);
 			await editor.publishPost();
-			await page.getByRole( 'button', { name: 'Close panel' } ).click();
 
 			// Preview the post with unsaved changes. WordPress applies them to
 			// the global post only, not to the saved post.

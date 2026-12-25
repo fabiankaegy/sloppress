@@ -1,0 +1,313 @@
+/*
+ * The form of a post, on a page or next to a list. It looks like the other forms: sections with
+ * their heading at the start, and what is about the post itself at the end. Neither has a frame.
+ */
+
+.admin-post-form__content {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 0 var(--wpds-dimension-padding-2xl);
+}
+
+.admin-post-form__lock {
+	max-width: 1240px;
+	margin-block: var(--wpds-dimension-gap-xl) 0;
+}
+
+.admin-app__page .dataforms-record__columns {
+	gap: 0 var(--wpds-dimension-gap-3xl);
+	max-width: none;
+	margin-inline: 0;
+}
+
+.admin-app__page .dataforms-record__columns.has-side {
+	max-width: 1240px;
+}
+
+.admin-app__page .dataforms-record__main {
+	container: admin-post-form-main / inline-size;
+}
+
+.admin-app__page .dataforms-record__main > .dataforms-layouts__wrapper {
+	gap: 0;
+}
+
+.admin-app__page :is(.dataforms-layouts-card__field, .dataforms-record__side > div:not(.admin-post-form__boxes)) {
+	border: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+	overflow: visible;
+}
+
+.admin-app__page .dataforms-layouts-card__field {
+	display: grid;
+	gap: var(--wpds-dimension-gap-lg) var(--wpds-dimension-gap-2xl);
+	padding-block: var(--wpds-dimension-padding-3xl);
+}
+
+.admin-app__page .dataforms-layouts-card__field > * {
+	min-width: 0;
+	padding: 0;
+}
+
+.admin-app__page .dataforms-layouts-card__field :is(h2, h3) {
+	font-size: var(--wpds-typography-font-size-lg);
+	line-height: var(--wpds-typography-line-height-sm);
+}
+
+.admin-app__page .dataforms-record__main .dataforms-layouts-card__field + .dataforms-layouts-card__field {
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+/* The heading is next to the fields when there is room for both. */
+@container admin-post-form-main (width >= 640px) {
+	.admin-app__page .dataforms-layouts-card__field:has(> :nth-child(2)) {
+		grid-template-columns: minmax(0, 3fr) minmax(0, 9fr);
+	}
+}
+
+.admin-app__page .dataforms-record__side {
+	gap: 0;
+	padding-block: var(--wpds-dimension-padding-3xl);
+}
+
+.admin-app__page .dataforms-record__side > * > * {
+	padding: 0;
+}
+
+/* With only one section, there is no heading, and no column for it. */
+@container (width >= 1100px) {
+	.admin-app__page .dataforms-record__columns.has-side:not(:has(.dataforms-layouts-card__field > :nth-child(2))) {
+		grid-template-columns: minmax(0, 640px) 300px;
+	}
+}
+
+/* A panel has some room at the top already. */
+.admin-app__panel-content.has-padding .dataforms-layouts-card__field:first-child {
+	padding-block-start: 0;
+}
+
+@container (width >= 772px) {
+	.admin-app__panel-content.has-padding .dataforms-record__side {
+		padding-block-start: 0;
+	}
+}
+
+@container (width < 772px) {
+	.admin-app__page .dataforms-record__columns.has-side > .dataforms-record__side {
+		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	}
+}
+
+/* The title needs some space next to the status of the post. */
+.admin-post-form__breadcrumbs {
+	flex-shrink: 1;
+	min-inline-size: 10rem;
+	/* The first link lines up with what is below it. With a margin, there would be less room for the links. */
+	position: relative;
+	inset-inline-start: calc(-1 * var(--wpds-dimension-gap-md));
+}
+
+/* With long words, the buttons of a phone need two rows. */
+.admin-app__panel-footer:has(> .admin-post-form__buttons) {
+	flex-wrap: wrap;
+}
+
+/* The drawer is not in the page, so it does not know its width. */
+@media (width < 600px) {
+	.admin-app__drawer .admin-app__not-on-phone {
+		display: none;
+	}
+}
+
+@media (width >= 600px) {
+	.admin-app__drawer .admin-app__only-phone {
+		display: none;
+	}
+}
+
+.admin-post-form__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	margin-inline-start: auto;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+/*
+ * What plugins add to the classic screen of a post, around the fields. Core has rules
+ * with this ID for the classic screen, so these need it too.
+ */
+#poststuff.admin-post-form__content {
+	min-width: 0;
+	padding: 0 var(--wpds-dimension-padding-2xl);
+}
+
+/* They are not for the fields. */
+#poststuff .dataforms-record :is(h2, h3):not(.admin-post-form__boxes *) {
+	margin: revert-layer;
+	padding: revert-layer;
+	font-size: revert-layer;
+	line-height: revert-layer;
+}
+
+#poststuff .admin-post-form__boxes {
+	:is(.admin-app__server-html, .meta-box-sortables) {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	/* The gaps are enough. */
+	:is(.admin-app__server-html > p, .inside > p:first-child) {
+		margin-top: 0;
+	}
+
+	:is(.admin-app__server-html > p, .inside > p:last-child) {
+		margin-bottom: 0;
+	}
+
+	.admin-app__server-html > :is(.notice, .updated, .error) {
+		margin: 0;
+	}
+
+	.postbox {
+		min-width: 0;
+		margin: 0;
+		padding-block: var(--wpds-dimension-padding-3xl);
+		border: 0;
+		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		border-radius: 0;
+		background: none;
+		box-shadow: none;
+		color: var(--wpds-color-foreground-content-neutral);
+	}
+
+	.postbox-header {
+		align-items: start;
+		border: 0;
+	}
+
+	.postbox-header h2 {
+		flex-grow: 1;
+		margin: 0;
+		padding: 0;
+		font-size: var(--wpds-typography-font-size-lg);
+		font-weight: 600;
+		line-height: var(--wpds-typography-line-height-sm);
+	}
+
+	:is(.postbox, #submitdiv) .inside {
+		margin: 0;
+		padding: 0;
+	}
+
+	/* The user can move all boxes out of a column, and back. */
+	.meta-box-sortables {
+		min-height: 0;
+	}
+}
+
+/* A box is a section too. */
+#poststuff .admin-post-form__boxes .postbox:not(.closed) {
+	display: grid;
+	gap: var(--wpds-dimension-gap-lg) var(--wpds-dimension-gap-2xl);
+}
+
+#poststuff .admin-post-form__boxes .postbox:is(.hide-if-js, [hidden]) {
+	display: none;
+}
+
+#poststuff .dataforms-record__side > div:not([class*="admin-post-form"]) {
+	padding-block-end: var(--wpds-dimension-padding-3xl);
+}
+
+@container admin-post-form-main (width >= 640px) {
+	/* With controls in the heading, it needs the whole width. */
+	#poststuff .dataforms-record__main > .admin-post-form__boxes .postbox:not(.closed, :has(> .postbox-header .hndle :is(input, select, textarea))) {
+		grid-template-columns: minmax(0, 3fr) minmax(0, 9fr);
+	}
+}
+
+.is-dragging-metaboxes #poststuff .meta-box-sortables {
+	min-height: 60px;
+	outline: 2px dashed var(--wpds-color-stroke-surface-neutral-strong);
+	outline-offset: 4px;
+}
+
+#poststuff #submitdiv {
+	:is(#misc-publishing-actions, #major-publishing-actions) {
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+
+	/* The icons of plugins are in the space next to the text. */
+	.misc-pub-section {
+		margin-inline: -10px;
+		border: 0;
+	}
+
+	:is(#minor-publishing-actions, #misc-publishing-actions, #major-publishing-actions):empty {
+		display: none;
+	}
+}
+
+/* It is in the section with the title. A plugin can make a box out of the editor. */
+#poststuff [data-part="content"] {
+	.postbox {
+		padding: 0;
+		border: 0;
+	}
+
+	/* The classic screen has it on a gray page. */
+	#wp-content-editor-tools {
+		padding-top: 0;
+		background: none;
+	}
+
+	.wp-editor-container {
+		border-color: var(--wpds-color-stroke-interactive-neutral);
+	}
+}
+
+/* Its left edge is the one of the other fields, whatever space the plugin has around it. */
+#poststuff.admin-post-form__content [data-part="content"] :is(#postdivrich, #wp-content-wrap, #post-status-info) {
+	width: auto;
+	margin-inline: 0;
+}
+
+#poststuff #post-status-info {
+	display: flex;
+	justify-content: space-between;
+	min-height: var(--wpds-typography-line-height-sm);
+	padding-top: var(--wpds-dimension-padding-xs);
+	border: 0;
+	background: none;
+	box-shadow: none;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+}
+
+#poststuff #wp-word-count {
+	padding-inline-start: 0;
+}
+
+/* People only see it when a plugin adds something, such as a button that writes the title. */
+.admin-post-form__content .dataforms-layouts-regular__field:has(> .admin-post-form__classic-values):not(:has(.admin-post-form__classic-values > * > :not([type="hidden"], [hidden], script, style))) {
+	display: none;
+}
+
+/* A plugin can print only hidden inputs there. */
+#poststuff .admin-app__server-html[data-part="top"]:has(> :not(input[type="hidden"], script, style, div:empty)) {
+	max-width: 1240px;
+	margin-block-start: var(--wpds-dimension-gap-xl);
+}
+
+/* They have the width of the form. */
+.admin-app__notices:has(~ .admin-post-form__content) :is(.notice, .updated, .error) {
+	box-sizing: border-box;
+	max-width: 1240px;
+}

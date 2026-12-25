@@ -1,4 +1,5 @@
 import type { ReactElement, ComponentType } from 'react';
+import type { Form } from './dataform';
 
 /**
  * Utility type that makes all properties of T optional recursively.
@@ -280,13 +281,13 @@ export type EditConfigText = {
 };
 
 /**
- * Edit configuration for datetime controls.
+ * Edit configuration for date and datetime controls.
  */
 export type EditConfigDatetime = {
 	/**
 	 * The control to render.
 	 */
-	control: 'datetime';
+	control: 'date' | 'datetime';
 	/**
 	 * Whether to render a compact version without the calendar widget.
 	 */
@@ -294,13 +295,57 @@ export type EditConfigDatetime = {
 };
 
 /**
- * Edit configuration for other control types (excluding 'text', 'textarea', and 'datetime').
+ * Edit configuration for other control types (excluding 'text', 'textarea', 'date', and 'datetime').
  */
 export type EditConfigGeneric = {
 	/**
 	 * The control to render.
 	 */
-	control: Exclude< FieldTypeName, 'text' | 'textarea' | 'datetime' >;
+	control: Exclude<
+		FieldTypeName,
+		'text' | 'textarea' | 'date' | 'datetime'
+	>;
+};
+
+/**
+ * Edit configuration for a value that is an object, with a field for each of
+ * its properties.
+ */
+export type EditConfigGroup = {
+	/**
+	 * The control to render.
+	 */
+	control: 'group';
+	/**
+	 * The fields of the object. Their ids are its properties.
+	 */
+	fields: Field< any >[];
+	/**
+	 * How to lay out the fields. By default, they are below each other.
+	 */
+	form?: Form;
+};
+
+/**
+ * Edit configuration for a value that is a list of objects.
+ */
+export type EditConfigRepeater = {
+	/**
+	 * The control to render.
+	 */
+	control: 'repeater';
+	/**
+	 * The fields of each item. The first one is the title of the item.
+	 */
+	fields: Field< any >[];
+	/**
+	 * How to lay out the fields of an item. By default, they are below each other.
+	 */
+	form?: Form;
+	/**
+	 * The label of the button that adds an item.
+	 */
+	addLabel?: string;
 };
 
 /**
@@ -311,7 +356,27 @@ export type EditConfig =
 	| EditConfigTextarea
 	| EditConfigText
 	| EditConfigDatetime
+	| EditConfigGroup
+	| EditConfigRepeater
 	| EditConfigGeneric;
+
+/**
+ * A condition for the value of another field of the same item.
+ */
+export type VisibilityRule = {
+	/**
+	 * The id of the other field.
+	 */
+	field: string;
+	/**
+	 * How to compare its value. Defaults to `is`.
+	 */
+	operator?: Operator;
+	/**
+	 * What to compare it with.
+	 */
+	value?: any;
+};
 
 /**
  * A button next to the control of a field, which suggests or computes a value.
@@ -418,6 +483,12 @@ export type Field< Item > = {
 	 * Callback used to decide if a field should be displayed.
 	 */
 	isVisible?: ( item: Item ) => boolean;
+
+	/**
+	 * Conditions for the values of other fields that all have to be met for the
+	 * field to be displayed. It can be serialized, unlike `isVisible`.
+	 */
+	visibleWhen?: VisibilityRule | VisibilityRule[];
 
 	/**
 	 * Whether a field should be disabled.
@@ -546,14 +617,15 @@ export type FormatTime = {
  *
  * - separatorThousand: character to use for thousand separators (e.g., ',')
  * - separatorDecimal: character to use for decimal point (e.g., '.')
- * - decimals: number of decimal places to display (e.g., 2)
+ * - decimals: number of decimal places to display (e.g., 2), or 'any' to
+ *   show and keep the value as it is
  *
  * If not provided, defaults to ',' for thousands, '.' for decimal, 2 decimals.
  */
 export type FormatNumber = {
 	separatorThousand?: string;
 	separatorDecimal?: string;
-	decimals?: number;
+	decimals?: number | 'any';
 };
 
 /**
@@ -577,7 +649,7 @@ export type FormatInteger = {
  */
 export type NormalizedField< Item > = Omit<
 	Field< Item >,
-	'Edit' | 'isValid'
+	'Edit' | 'isValid' | 'visibleWhen'
 > & {
 	/**
 	 * The label of the field. Defaults to the id.
@@ -837,9 +909,21 @@ export type DataFormControlProps< Item > = {
 		rows?: number;
 		/**
 		 * Whether to render a compact version without the calendar widget
-		 * (datetime control).
+		 * (date and datetime controls).
 		 */
 		compact?: boolean;
+		/**
+		 * The fields inside of the value (group and repeater controls).
+		 */
+		fields?: Field< any >[];
+		/**
+		 * How to lay out these fields (group and repeater controls).
+		 */
+		form?: Form;
+		/**
+		 * The label of the button that adds an item (repeater control).
+		 */
+		addLabel?: string;
 	};
 };
 

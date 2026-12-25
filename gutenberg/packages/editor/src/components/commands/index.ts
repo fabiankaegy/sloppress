@@ -34,6 +34,7 @@ import { modalName as patternRenameModalName } from '../pattern-rename-modal';
 import { modalName as patternDuplicateModalName } from '../pattern-duplicate-modal';
 import isTemplateRevertable from '../../store/utils/is-template-revertable';
 import type { TemplateOrTemplatePart } from '../../store/utils/types';
+import useDocumentCommands from './use-document-commands';
 import useEditingViews from '../editing-mode-switcher/use-editing-views';
 
 /**
@@ -609,6 +610,14 @@ export default function useCommands() {
 	useCommandLoader( {
 		name: 'core/editor/page-content-focus',
 		hook: getPageContentFocusCommands(),
+		context: 'entity-edit',
+		// The next one has these too.
+		disabled: true,
+	} );
+
+	useCommandLoader( {
+		name: 'core/editor/documents',
+		hook: useDocumentCommands,
 		context: 'entity-edit',
 	} );
 

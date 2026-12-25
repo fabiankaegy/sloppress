@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import type { ForwardedRef } from 'react';
 import { useMergeRefs } from '@wordpress/compose';
 import { forwardRef, useRef } from '@wordpress/element';
@@ -18,6 +19,7 @@ function UnforwardedContentEditableControl(
 		disabled,
 		required,
 		placeholder,
+		toolbar,
 		onMouseDown,
 		...additionalProps
 	}: WordPressComponentProps< ContentEditableControlProps, 'div', false >,
@@ -53,10 +55,13 @@ function UnforwardedContentEditableControl(
 				</BaseControl.VisualLabel>
 			) }
 			<InputLayout
-				className={ styles.layout }
+				className={ clsx( styles.layout, {
+					[ styles[ 'has-toolbar' ] ]: !! toolbar,
+				} ) }
 				visuallyDisabled={ disabled }
 				data-content-editable-layout=""
 			>
+				{ toolbar }
 				<div
 					className={ styles.editable }
 					role="textbox"

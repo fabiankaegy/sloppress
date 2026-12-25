@@ -22,10 +22,14 @@ import apiFetch from '@wordpress/api-fetch';
 import Layout from './components/layout';
 import { unlock } from './lock-unlock';
 import { preloadSyncedPatterns } from './utils/preload-synced-patterns';
+import { registerSiteEditorCompat } from './site-editor-compat';
+import { isTemplatePostType } from './utils/post-urls';
 import type { EditPostSettings } from './components/layout/types';
 
 const { BackButton: __experimentalMainDashboardButton } =
 	unlock( editorPrivateApis );
+
+registerSiteEditorCompat();
 
 const { enablePreloadMultiUse, clearPreloadedData } = unlock(
 	apiFetch.privateApis
@@ -36,7 +40,7 @@ const { enablePreloadMultiUse, clearPreloadedData } = unlock(
  *
  * @param id           Unique identifier for editor instance.
  * @param postType     Post type of the post to edit.
- * @param postId       ID of the post to edit.
+ * @param postId       ID of the post to edit. It is not a number for templates.
  * @param settings     Editor settings object.
  * @param initialEdits Programmatic edits to apply initially, to be
  *                     considered as non-user-initiated (bypass for
@@ -45,7 +49,7 @@ const { enablePreloadMultiUse, clearPreloadedData } = unlock(
 export function initializeEditor(
 	id: string,
 	postType: string,
-	postId: number,
+	postId: number | string,
 	settings: EditPostSettings,
 	initialEdits: Record< string, unknown >
 ) {
@@ -162,7 +166,7 @@ export function initializeEditor(
  * @param postId   Current post id.
  * @return Resolves when the kickoff resolvers settle.
  */
-async function preloadResolutions( postType: string, postId: number ) {
+async function preloadResolutions( postType: string, postId: number | string ) {
 	const core = resolveSelect( coreDataStore );
 	const coreSelect = select( coreDataStore );
 
@@ -230,7 +234,9 @@ async function preloadResolutions( postType: string, postId: number ) {
 							postType,
 							postId
 						),
-						core.getAutosaves( postType, postId ),
+						isTemplatePostType( postType )
+							? undefined
+							: core.getAutosaves( postType, postId ),
 						core.getDefaultTemplateId( { slug: 'front-page' } ),
 						core.canUser( 'create', {
 							kind: 'postType',
@@ -259,7 +265,7 @@ async function preloadResolutions( postType: string, postId: number ) {
 			);
 		}
 
-		if ( postType && postId ) {
+		if ( postType && postId && ! isTemplatePostType( postType ) ) {
 			const post = coreSelect.getEntityRecord< Post >(
 				'postType',
 				postType,

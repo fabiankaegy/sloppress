@@ -18,6 +18,8 @@ import toggle from './toggle';
 import textarea from './textarea';
 import toggleGroup from './toggle-group';
 import array from './array';
+import group from './group';
+import repeater from './repeater';
 import color from './color';
 import password from './password';
 import hasElements from '../../field-types/utils/has-elements';
@@ -29,6 +31,8 @@ interface FormControls {
 const FORM_CONTROLS: FormControls = {
 	adaptiveSelect,
 	array,
+	group,
+	repeater,
 	checkbox,
 	color,
 	combobox,
@@ -67,7 +71,19 @@ function isEditConfig( value: any ): value is EditConfig {
 	);
 }
 
+// Another component would unmount the control, and with it the focus, when the
+// definitions of the fields change.
+const CONFIGURED_CONTROLS = new WeakMap<
+	EditConfig,
+	ComponentType< DataFormControlProps< any > >
+>();
+
 function createConfiguredControl( config: EditConfig ) {
+	const existing = CONFIGURED_CONTROLS.get( config );
+	if ( existing ) {
+		return existing;
+	}
+
 	const { control, ...controlConfig } = config;
 	const BaseControlType = getControlByType( control );
 	if ( BaseControlType === null ) {
@@ -80,6 +96,7 @@ function createConfiguredControl( config: EditConfig ) {
 		return <BaseControlType { ...props } config={ controlConfig } />;
 	};
 	BUILT_IN_CONTROLS.add( ConfiguredControl );
+	CONFIGURED_CONTROLS.set( config, ConfiguredControl );
 	return ConfiguredControl;
 }
 

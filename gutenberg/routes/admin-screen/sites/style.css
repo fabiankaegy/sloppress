@@ -1,0 +1,104 @@
+/* The sites of a user in a network. */
+
+.admin-app__my-sites {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	container-type: inline-size;
+
+	> form {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+	}
+}
+
+.admin-app__my-sites-content {
+	display: grid;
+	flex: 1;
+	gap: var(--wpds-dimension-gap-xl);
+	align-content: start;
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app .admin-app__sites {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+	gap: var(--wpds-dimension-gap-lg);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+
+	> li {
+		display: flex;
+		flex-direction: column;
+		gap: var(--wpds-dimension-gap-lg);
+		margin: 0;
+		padding: var(--wpds-dimension-padding-lg);
+		border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		border-radius: var(--wpds-border-radius-lg);
+		background: var(--wpds-color-background-surface-neutral-strong);
+	}
+}
+
+.admin-app__site-header {
+	display: flex;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: flex-start;
+
+	> div {
+		flex: 1;
+		min-width: 0;
+	}
+
+	:is(h2, p) {
+		margin: 0;
+		padding: 0;
+		font: var(--wp-admin-text-body);
+		overflow-wrap: anywhere;
+	}
+
+	h2 {
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+	}
+
+	p {
+		margin-block-start: 2px;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font-size: var(--wpds-typography-font-size-sm);
+	}
+}
+
+.admin-app__site-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	margin-block-start: auto;
+
+	/* The one that makes a site the primary one is not a link. */
+	> button:last-child {
+		margin-inline-start: auto;
+	}
+}
+
+/* Deleting a site. */
+
+.admin-app__delete-site {
+	display: grid;
+	gap: var(--wpds-dimension-gap-lg);
+	justify-items: start;
+
+	.admin-app & > p {
+		max-width: 65ch;
+		margin: 0;
+		font: var(--wp-admin-text-body);
+		text-wrap: pretty;
+	}
+}
+
+.admin-app__email-sent {
+	max-width: 480px;
+	margin: auto;
+	padding-block: var(--wpds-dimension-padding-3xl);
+}

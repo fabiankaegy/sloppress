@@ -77,7 +77,7 @@ jobs:
       - if: matrix.name != 'typecheck'
         run: npm run --if-present --workspace ./packages build
       - if: startsWith( matrix.name, 'browser' )
-        run: npm exec --no --workspace @wordpress/unit-tests -- playwright install --with-deps chromium
+        run: npm exec --no --workspace @wordpress/unit-tests -- playwright install --with-deps chromium firefox webkit
       - run: ${{ matrix.run }}
 
   # One build for all jobs that test WordPress as a whole. It is only shared
@@ -126,10 +126,20 @@ jobs:
         include:
           - { name: PHP 1/2, run: node tools/slopfork/phpunit-shard.js 1/2 && npm run test:php }
           - { name: PHP 2/2, run: node tools/slopfork/phpunit-shard.js 2/2 && npm run test:php }
-          - { name: e2e 1/4, run: npm run test:e2e -- --shard=1/4 }
-          - { name: e2e 2/4, run: npm run test:e2e -- --shard=2/4 }
-          - { name: e2e 3/4, run: npm run test:e2e -- --shard=3/4 }
-          - { name: e2e 4/4, run: npm run test:e2e -- --shard=4/4 }
+          - { name: e2e 1/6, run: npm run test:e2e -- --shard=1/6 }
+          - { name: e2e 2/6, run: npm run test:e2e -- --shard=2/6 }
+          - { name: e2e 3/6, run: npm run test:e2e -- --shard=3/6 }
+          - { name: e2e 4/6, run: npm run test:e2e -- --shard=4/6 }
+          - { name: e2e 5/6, run: npm run test:e2e -- --shard=5/6 }
+          - { name: e2e 6/6, run: npm run test:e2e -- --shard=6/6 }
+          # Some screens only exist in a network, so the site is installed again as one. The theme of the tests has to be
+          # allowed there.
+          - name: e2e in a network
+            run: |
+              export LOCAL_MULTISITE=true
+              npm run env:install
+              npm run env:cli -- theme enable twentytwentyone --network
+              npm run test:e2e -- admin-app-network admin-app-sites
     steps:
       - *checkout
       - *node
@@ -149,7 +159,7 @@ jobs:
       - run: npm run env:composer -- update --no-interaction
       - run: npm run env:install
       - if: startsWith( matrix.name, 'e2e' )
-        run: npm exec --no -- playwright install --with-deps chromium
+        run: npm exec --no -- playwright install --with-deps chromium firefox webkit
       - run: ${{ matrix.run }}
 
   storybook:

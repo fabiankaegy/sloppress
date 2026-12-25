@@ -24,7 +24,7 @@ test( 'Undo restores a trashed post to its published status', async ( {
 	const postId = post.id;
 	await admin.visitAdminPage(
 		'edit.php',
-		new URLSearchParams( { s: title } ).toString()
+		new URLSearchParams( { posts_list: 'classic', s: title } ).toString()
 	);
 	const row = postRow( page, postId );
 	await row.getByRole( 'link', { name: title, exact: true } ).hover();
@@ -50,7 +50,7 @@ test( 'Undo restores a trashed post to its published status', async ( {
 	);
 	await admin.visitAdminPage(
 		'edit.php',
-		new URLSearchParams( { s: title } ).toString()
+		new URLSearchParams( { posts_list: 'classic', s: title } ).toString()
 	);
 	await expect(
 		row.getByRole( 'link', { name: title, exact: true } )
@@ -82,7 +82,7 @@ test( 'bulk trashes only the selected posts', async ( {
 
 	await admin.visitAdminPage(
 		'edit.php',
-		new URLSearchParams( { s: titlePrefix } ).toString()
+		new URLSearchParams( { posts_list: 'classic', s: titlePrefix } ).toString()
 	);
 	for ( const post of posts.slice( 0, 2 ) ) {
 		await postRow( page, post.id ).getByRole( 'checkbox' ).check();
@@ -124,7 +124,7 @@ test( 'Restore trash post', async ( {
 
 	await admin.visitAdminPage(
 		'edit.php',
-		new URLSearchParams( { post_status: 'trash', s: title } ).toString()
+		new URLSearchParams( { posts_list: 'classic', post_status: 'trash', s: title } ).toString()
 	);
 	const row = postRow( page, post.id );
 	await row.getByRole( 'cell' ).filter( { hasText: title } ).hover();
