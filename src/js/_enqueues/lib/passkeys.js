@@ -172,7 +172,7 @@
 			}
 			name.autocomplete = 'username webauthn';
 			autofill?.abort();
-			const controller = new AbortController();
+			const controller = new window.AbortController();
 			autofill = controller;
 			// Someone can leave the page open for hours.
 			const timer = setTimeout( () => {
