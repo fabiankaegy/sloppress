@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+	hasNewNoticeControls,
 	parseScreen,
 	readScreen,
 	rememberNotices,
@@ -118,6 +119,60 @@ describe( 'the document of an admin screen', () => {
 		).toHaveTextContent( 'About pages' );
 		// The way back shows the notices as they were.
 		expect( previous.notices[ 0 ] ).toHaveTextContent( 'About posts' );
+	} );
+
+	it( 'keeps the notices that both screens have, also when one moves into the tray', () => {
+		const notice =
+			'<div class="notice"><p>Rate us.</p><button>Later</button></div>';
+		const getScreen = ( tray: string, more = '' ) =>
+			readScreen(
+				parseScreen(
+					getHtml()
+						.replace(
+							'<div id="wp-admin-app" ',
+							`<div id="wp-admin-notifications" popover><div class="wp-admin-notifications__header"><button popovertarget="wp-admin-notifications">Close</button></div><div class="wp-admin-notifications__content"><ul>${ tray }</ul></div></div>
+						<div id="wp-admin-app" `
+						)
+						.replace(
+							'<div class="notice">About',
+							`${ more }<div class="notice">About`
+						)
+				)
+			)!;
+		const item = `<li><div class="wp-admin-notifications__notice">${ notice }</div></li>`;
+		document.body.insertAdjacentHTML(
+			'beforeend',
+			`<div id="${ id }"><div id="wp-admin-app-notices"></div><div id="wp-admin-notifications"></div></div>`
+		);
+		window.wpAdminAppPage = {
+			elements: new WeakMap(),
+			endObserver: new MutationObserver( () => {} ),
+		} as any;
+		rememberNotices();
+		const tray = document.getElementById( 'wp-admin-notifications' )!;
+		const onPage = getScreen( '', notice );
+		const inTray = getScreen( item );
+		expect( hasNewNoticeControls( onPage ) ).toBe( true );
+		showScreen( onPage, getScreen( '' ) );
+		const button = document.querySelector( '#wp-admin-app-notices button' );
+		expect( button ).toHaveTextContent( 'Later' );
+
+		expect( hasNewNoticeControls( inTray ) ).toBe( false );
+		const counts: number[] = [];
+		const onShown = () =>
+			counts.push( tray.querySelectorAll( 'li' ).length );
+		document.addEventListener( 'wp-admin-screen-shown', onShown );
+		showScreen( inTray, onPage );
+		document.removeEventListener( 'wp-admin-screen-shown', onShown );
+		expect( tray.querySelector( 'li button' ) ).toBe( button );
+		// The button in the toolbar counts them then.
+		expect( counts ).toEqual( [ 1 ] );
+
+		showScreen( onPage, inTray );
+		expect( document.querySelector( '#wp-admin-app-notices button' ) ).toBe(
+			button
+		);
+		expect( tray.querySelector( 'li' ) ).toBeNull();
 	} );
 
 	it( 'replaces what plugins print next to the app, with what their scripts added', () => {

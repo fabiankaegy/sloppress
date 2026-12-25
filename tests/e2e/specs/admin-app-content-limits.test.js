@@ -198,7 +198,9 @@ test.describe( 'The admin with more content than expected', () => {
 			page,
 			muPlugin,
 			'e2e_broken_notice',
-			`add_action( 'admin_notices', function () {
+			`// The others are in the tray.
+			add_filter( 'admin_notice_place', fn( $place ) => 'options-general' === get_current_screen()->id ? 'page' : $place );
+			add_action( 'admin_notices', function () {
 				echo '</div></div><div class="notice notice-info"><p><b>Broken</p></div><style>.e2e{}</style><!-- The end -';
 			} );`
 		);
@@ -210,6 +212,7 @@ test.describe( 'The admin with more content than expected', () => {
 			page.getByText( 'Broken', { exact: true } )
 		).toBeVisible();
 		await admin.visitAdminPage( 'edit.php' );
+		await expect( page.locator( '#wp-admin-notifications' ) ).toContainText( 'Broken' );
 		await expect(
 			page.getByRole( 'link', { name: 'Below', exact: true } )
 		).toBeVisible();

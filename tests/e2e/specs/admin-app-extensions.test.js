@@ -19,6 +19,10 @@ const getApp = ( page ) => page.locator( '#wp-admin-app' );
 const heading = ( page, name ) =>
 	getApp( page ).getByRole( 'heading', { level: 1, name, exact: true } );
 
+/** What a screen reader reads out when the screen shows the result already. */
+const status = ( page, text ) =>
+	page.locator( '#a11y-speak-polite' ).filter( { hasText: text } );
+
 const snackbar = ( page, text ) =>
 	page.getByTestId( 'snackbar' ).filter( { hasText: text } );
 
@@ -111,12 +115,12 @@ test.describe(
 			await toggle.click();
 			await request;
 			await expect( toggle ).toBeChecked();
-			await expect( snackbar( page, 'Plugin activated.' ) ).toBeHidden();
+			await expect( status( page, 'Plugin activated.' ) ).toHaveCount( 0 );
 			answer();
-			await expect( snackbar( page, 'Plugin activated.' ) ).toBeVisible();
+			await expect( status( page, 'Plugin activated.' ) ).toHaveCount( 1 );
 			await expect( toggle ).toBeChecked();
-			// It prints a line of the song in the notices.
-			await expect( page.locator( '#dolly' ) ).toBeVisible();
+			// It prints a random line of the song. One that the user has seen before is in the tray.
+			await expect( page.locator( '#dolly' ) ).toHaveCount( 1 );
 
 			await toggle.click();
 			await expect
@@ -127,8 +131,8 @@ test.describe(
 
 			await toggle.press( 'Space' );
 			await expect(
-				snackbar( page, 'Plugin deactivated.' )
-			).toBeVisible();
+				status( page, 'Plugin deactivated.' )
+			).toHaveCount( 1 );
 			await expect( toggle ).not.toBeChecked();
 			// The list has new data now, but the switch is the same.
 			await expect( toggle ).toBeFocused();

@@ -474,9 +474,10 @@ test.describe( 'Admin app', () => {
 		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
 		await menu.getByRole( 'link', { name: 'Pages', exact: true } ).click();
 		await expect( heading( page, 'Pages' ) ).toBeVisible();
-		await expect(
-			page.getByText( 'A notice about pages', { exact: true } )
-		).toBeVisible();
+		// The notices of plugins are in the tray.
+		await expect( page.locator( '#wp-admin-notifications' ) ).toContainText(
+			'A notice about pages'
+		);
 		await expect( page.locator( '#e2e-app-box' ) ).toHaveText(
 			'Box edit-page'
 		);

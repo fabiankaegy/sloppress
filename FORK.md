@@ -656,7 +656,9 @@ After a change, all screens that were open before are old. A list shows at once 
 
 `post-changes.tsx` in `gutenberg/routes/admin-post-list/` and `list-changes.ts` in `gutenberg/routes/admin-screen/` say what each action changes. Only the server knows some of it, such as the status that a post had before the trash, so that comes with the answer. The form of quick edit hides while it saves, and comes back with what someone typed when the server refuses it.
 
-**Tests:** The `test/` folders next to the JavaScript, `tests/e2e/specs/admin-app-changes.test.js`, and "goes back when a change does not work" in `tests/e2e/specs/admin-app-dashboard.test.js`.
+A message does not repeat what the screen shows. When the button says "Saved" or the switch is on, "Settings saved." and "Plugin activated." are only read out. A message stays when it says more, when it has Undo or a link, or when the row left the view. `get_places_of_results()` in `class-wp-admin-app-screen.php` has the texts of WordPress and where their result shows, and `takeMessages()` in `navigation.ts` reads that. A text that is not in it, also when upstream changes one, shows as a message. `CopyButton` says "Copied" itself.
+
+**Tests:** `tests/e2e/specs/admin-app-quiet-messages.test.js`, the `test/` folders next to the JavaScript, `tests/e2e/specs/admin-app-changes.test.js`, and "goes back when a change does not work" in `tests/e2e/specs/admin-app-dashboard.test.js`.
 
 ### The admin app holds still
 
@@ -1109,6 +1111,33 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **Files:** `src/js/_enqueues/lib/admin-bar-more.js`, the end of `src/wp-includes/css/admin-bar-design.css`, `src/wp-includes/admin-design.php`, `gutenberg/routes/admin-app/screen-document.ts` and `src/wp-admin/includes/admin-app.php`.
 
 **Tests:** `tests/e2e/specs/toolbar-more.test.js` with the example plugin `tests/e2e/assets/toolbar-items.php`.
+
+### Notifications
+
+**Intent:** The notices of plugins and themes do not push the screen down. They are in a tray at the bell in the toolbar, without a change to the plugin. Before, 16 plugins took 340 to 690 pixels above the content of every screen, with notices that were not about it.
+
+**The rule:** A notice stays on the page when it is new right after the user did something, or on the plugin's own screen. Everything else is in the tray.
+
+**How it works:** `sort_hook()` runs before all others on the hooks for notices, and looks at what each callback prints. The file of the callback says which plugin it is from.
+
+- **What WordPress prints** stays on the page. So does what is hidden, because a script shows it when something happens, and what is not a complete element, because it can end in the next callback.
+- **"Right after"** is a request that sent a form, the screen that a request with a nonce redirects to (a cookie says so), or an address with one of `wp_removable_query_args()`. "New" means that the tray does not have it yet. A number in the text does not count.
+- **An error is never only in the tray:** One line on the page has the first one, until the user has opened the tray. After that, the same text does not come back.
+- **What the user has seen or closed** is in the user option `admin_notifications`, which is written when something is new, once when the tray opens, and when a notice closes. What someone closed in the tray stays closed for 30 days, also when the plugin does not save it. After that, the same problem can be new.
+- **The tray** is a `popover` of the browser, so it opens without JavaScript. It has the notices themselves, with their forms, nonces and scripts, and not copies. Their boxes, colors and logos do not show. The script counts, and reads out the problem.
+- **Only what this screen prints** is in the tray. Notices from other screens would have old nonces.
+- The filter `admin_notice_place` moves a notice. The filter `admin_notifications` turns the tray off. Without the app, there is none.
+
+**Notices that stay:** `wp_create_notice()` creates one for everyone with a capability, or for one user, until `wp_remove_notice()`. The same ID updates it. In JavaScript, it is `createNotice()` with the type `persistent`, which saves the entity `root/notice`. The toolbar shows it at once, because the store sends `wp-persistent-notices-changed` and the script of the tray gets the stored notices again. When the server refuses it, it is a normal notice on the page. There are no levels, channels or senders: the status is the importance, and an error stays until it is solved.
+
+- **Storage:** Each notice is an option of its own (`wp_notice_…`), so two requests can not overwrite each other, or user meta when it is for one user. The options do not autoload, because visitors do not need them. The admin reads all of them with one query over the index, and keeps them in the object cache. There are 100 at most.
+- **WordPress uses it** for automatic updates that failed, and for scheduled posts that were not published. The second one reads the list of scheduled tasks, which is loaded anyway, and waits ten minutes, because without visitors a task often runs right after the first request.
+
+**When syncing:** `common.js` moves all notices below the title, except the ones in the tray. The tray must not have the class `wrap`: it would then give its heading to a screen that has none in a `.wrap`, and get the notices of that screen. The app replaces what is in the tray in `showScreen()`, together with the notices, and sends `wp-admin-screen-shown` after that. A notice that both screens have stays the same element, on the page and in the tray, because scripts of plugins listen to its buttons (`keepNotices()`). The markup of a notice in the tray is in `.wp-admin-notifications__notice`, and nothing else is.
+
+**Files:** `src/wp-includes/notices.php`, `src/wp-admin/includes/admin-notifications.php` and `class-wp-admin-notifications.php`, `class-wp-rest-notices-controller.php`, `src/js/_enqueues/admin/admin-notifications.js` and `src/wp-admin/css/admin-notifications.css`. Small changes are in `common.js`, in `screen-document.ts`, `screen-scripts.ts` and `style.css` in `gutenberg/routes/admin-app/`, in `watch-changes.ts`, in `wp_admin_app_print_page_data()`, in the store of `gutenberg/packages/notices/`, and in `entities.ts` of `core-data`.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminNotifications.php`, `tests/phpunit/tests/notices/wpCreateNotice.php`, `tests/e2e/specs/admin-notifications.test.js` with the example plugin `tests/e2e/assets/admin-notifications.php`, which also runs in Firefox and WebKit, and `gutenberg/routes/admin-app/test/screen-document.browser.test.ts`.
 
 ### Screens hold more content than expected
 

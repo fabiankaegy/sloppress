@@ -850,7 +850,8 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	display: none;
 }
 
-.admin-app__notices :is(.notice, .updated, .error) {
+/* On some screens, the styles of WordPress come after these. */
+.admin-app .admin-app__notices :is(.notice, .updated, .error) {
 	box-sizing: border-box;
 	/* Some have a width in their markup, for the space around them on the classic screen. */
 	min-width: 100%;
@@ -865,6 +866,25 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	background: var(--wpds-color-background-surface-info-weak);
 	box-shadow: none;
 	color: var(--wpds-color-foreground-content-neutral);
+	/* Such as an address, on a phone. */
+	overflow-wrap: anywhere;
+}
+
+.admin-app :is(.notice, .updated, .error):is(div) :is(input, select, textarea, button, .button, img) {
+	max-width: 100%;
+}
+
+.admin-app :is(.notice, .updated, .error):is(div) :is(button, .button) {
+	white-space: normal;
+}
+
+@media (max-width: 782px) {
+
+	/* The buttons of core have one tall line here. These can have several. */
+	.admin-app :is(.notice, .updated, .error):is(div) .button {
+		padding-block: calc(var(--wpds-dimension-padding-sm) + 1px);
+		line-height: var(--wpds-typography-line-height-sm);
+	}
 }
 
 .admin-app :is(.notice-error, .error):is(div) {
@@ -894,11 +914,6 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 .admin-app :is(.notice, .updated, .error).is-dismissible:is(div) {
 	padding-inline-end: calc(2 * var(--wpds-dimension-padding-2xl));
-}
-
-.admin-app .notice-dismiss {
-	inset-block-start: 50%;
-	transform: translateY(-50%);
 }
 
 /* Shows that a screen is loading, while the last one is still there. */
