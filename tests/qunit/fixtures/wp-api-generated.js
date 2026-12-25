@@ -13674,10 +13674,13 @@ mockedApiResponse.Schema = {
                         "GET"
                     ],
                     "args": {
-                        "kind": {
-                            "description": "Limit the result to one kind.",
-                            "type": "string",
-                            "default": "",
+                        "kinds": {
+                            "description": "Limit the result to these kinds.",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "default": [],
                             "required": false
                         },
                         "per_page": {
@@ -13737,7 +13740,8 @@ mockedApiResponse.Schema = {
                             "description": "The ID of the notification.",
                             "type": "string",
                             "maxLength": 200,
-                            "required": true
+                            "default": "",
+                            "required": false
                         },
                         "isLater": {
                             "description": "Whether it comes back tomorrow. Otherwise, it comes back now.",

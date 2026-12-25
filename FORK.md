@@ -1173,39 +1173,46 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 ### Notifications
 
-**Intent:** The notices of plugins and themes do not push the screen down. They are in a tray at the bell in the toolbar, without a change to the plugin. Before, 16 plugins took 340 to 690 pixels above the content of every screen, with notices that were not about it.
+**Intent:** The bell in the toolbar has what waits for this person, one thing at a time, and each is finished right there. The notices of plugins do not push the screen down: they are behind one quiet line at the end of the same box, without a change to the plugin. Before, 16 plugins took 340 to 690 pixels above the content of every screen, with notices that were not about it.
 
-**The rule:** A notice stays on the page when it is new right after the user did something, or on the plugin's own screen. Everything else is in the tray.
+**What waits for someone:** `wp_get_notifications()` and `GET /wp/v2/notifications` have the things that the current user can finish.
 
-**How it works:** `sort_hook()` runs before all others on the hooks for notices, and looks at what each callback prints. The file of the callback says which plugin it is from.
-
-- **What WordPress prints** stays on the page. So does what is hidden, because a script shows it when something happens, and what is not a complete element, because it can end in the next callback.
-- **"Right after"** is a request that sent a form, the screen that a request with a nonce redirects to (a cookie says so), or an address with one of `wp_removable_query_args()`. "New" means that the tray does not have it yet. A number in the text does not count.
-- **An error is never only in the tray:** One line on the page has the first one, until the user has opened the tray. After that, the same text does not come back.
-- **What the user has seen or closed** is in the user option `admin_notifications`, which is written when something is new, once when the tray opens, and when a notice closes. What someone closed in the tray stays closed for 30 days, also when the plugin does not save it. After that, the same problem can be new.
-- **The tray** is a `popover` of the browser, so it opens without JavaScript. It has the notices themselves, with their forms, nonces and scripts, and not copies. Their boxes, colors and logos do not show. The script counts, and reads out the problem.
-- **Only what this screen prints** is in the tray. Notices from other screens would have old nonces.
-- The filter `admin_notice_place` moves a notice. The filter `admin_notifications` turns the tray off. Without the app, there is none.
-
-**Notices that stay:** `wp_create_notice()` creates one for everyone with a capability, or for one user, until `wp_remove_notice()`. The same ID updates it. In JavaScript, it is `createNotice()` with the type `persistent`, which saves the entity `root/notice`. The toolbar shows it at once, because the store sends `wp-persistent-notices-changed` and the script of the tray gets the stored notices again. When the server refuses it, it is a normal notice on the page. There are no levels, channels or senders: the status is the importance, and an error stays until it is solved.
-
-- **Storage:** Each notice is an option of its own (`wp_notice_…`), so two requests can not overwrite each other, or user meta when it is for one user. The options do not autoload, because visitors do not need them. The admin reads all of them with one query over the index, and keeps them in the object cache. There are 100 at most.
-- **WordPress uses it** for automatic updates that failed, and for scheduled posts that were not published. The second one reads the list of scheduled tasks, which is loaded anyway, and waits ten minutes, because without visitors a task often runs right after the first request.
-
-**What waits for someone:** `wp_get_notifications()` and `GET /wp/v2/notifications` have the things that the current user can finish. The tray does not show them yet.
-
-- **The rule:** Something belongs there when it broke or a person waits for it, when this user can finish it, and when it has an end. There is no list of what happened.
+- **The rule:** Something belongs there when it broke or a person waits for it, when this user can finish it, and when it has an end. There is no list of what happened. The number at the bell only counts these, and is red when something is broken.
 - **A kind** has a name, a label, an icon and a capability (`wp_register_notification_kind()`). One callback counts, and another one returns the notifications. The kinds of WordPress are posts that missed their date, updates that failed, critical problems of Site Health, updates, comments that wait for approval, posts that wait for a review, and confirmed requests about personal data. A plugin adds a kind in the same way, or gives a notice a `kind` and a `person`. A notice without a kind is only a message.
 - **Actions** are data: requests to the REST routes and ajax actions that WordPress has, with a way to undo them or a question before. These routes check what the user can do. Only PHP can add such requests. The REST API takes only links, because someone with less rights could otherwise give an administrator a button that does something else.
 - **Order:** What is broken, then what has no date, then the newest. A page continues after the time of the last one and not at a number, because the list gets shorter while someone works on it.
 - **"Tomorrow"** hides one until 9:00 of the next day, only for this user (`notifications_later`).
-- **Speed:** The numbers can be on every page. With 100,000 posts and 200,000 comments, they take 2 ms more than without them. A new kind needs a number that an index has.
+- **Speed:** The numbers are on every page. With 100,000 posts and 200,000 comments, they take 2 ms more than without them. A new kind needs a number that an index has.
 
-**When syncing:** `common.js` moves all notices below the title, except the ones in the tray. The tray must not have the class `wrap`: it would then give its heading to a screen that has none in a `.wrap`, and get the notices of that screen. The app replaces what is in the tray in `showScreen()`, together with the notices, and sends `wp-admin-screen-shown` after that. A notice that both screens have stays the same element, on the page and in the tray, because scripts of plugins listen to its buttons (`keepNotices()`). The markup of a notice in the tray is in `.wp-admin-notifications__notice`, and nothing else is.
+**The box:** It is a script of its own, `wp-admin-app-notifications`. It loads in a quiet moment after the page, with the first things when there are some, so that the box has them when it opens. For people who save data, it loads when someone gets close to the bell. Until the first one is there, the box shows the shape of a card. The other part, `admin-notifications.js`, is on every screen, and opens and closes the box.
 
-**Files:** `src/wp-includes/notices.php`, `notifications.php` and `rest-api/endpoints/class-wp-rest-notifications-controller.php` next to it, `src/wp-admin/includes/admin-notifications.php` and `class-wp-admin-notifications.php`, `class-wp-rest-notices-controller.php`, `src/js/_enqueues/admin/admin-notifications.js` and `src/wp-admin/css/admin-notifications.css`. Small changes are in `common.js`, in `screen-document.ts`, `screen-scripts.ts` and `style.css` in `gutenberg/routes/admin-app/`, in `watch-changes.ts`, in `wp_admin_app_print_page_data()`, in the store of `gutenberg/packages/notices/`, and in `entities.ts` of `core-data`.
+- **The buttons never move.** The box has one size, and the next card has its button at the same place. A click right after another one does nothing, because it would be for a card that nobody has seen.
+- **What can be undone** shows at once, and the next card comes. The message has "Undo". What can't be undone asks in the place of the buttons, and the card stays until the server is done.
+- **When it does not work,** the card comes back with the reason and "Try again". When someone else has finished it in the meantime, it goes away, and a message says so.
+- **From six on,** there are filters by kind. The position opens a list of all titles, also with the key L. The arrow keys, J and K go to the next one, and Enter is the main button.
+- **The number of comments** in the menu and the toolbar changes with each one that is finished (`comment-count.ts`). The bell has the number of the box while changes run: `refreshScreen()` does not show an answer from before the last one.
+- It also works on classic screens, where it has a message of its own for "Undo" (`message.ts`).
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminNotifications.php`, `tests/phpunit/tests/notices/wpCreateNotice.php` and `wpNotifications.php` next to it, `tests/e2e/specs/admin-notifications.test.js` with the example plugin `tests/e2e/assets/admin-notifications.php`, which also runs in Firefox and WebKit, and `gutenberg/routes/admin-app/test/screen-document.browser.test.ts`.
+**Notices of plugins:** A notice stays on the page when it is new right after the user did something, or on the plugin's own screen. Everything else is in the box, grouped by plugin. `sort_hook()` runs before all others on the hooks for notices, and looks at what each callback prints. The file of the callback says which plugin it is from.
+
+- **What WordPress prints** stays on the page. So does what is hidden, because a script shows it when something happens, and what is not a complete element, because it can end in the next callback.
+- **"Right after"** is a request that sent a form, the screen that a request with a nonce redirects to (a cookie says so), or an address with one of `wp_removable_query_args()`. "New" means that the box does not have it yet. A number in the text does not count.
+- **An error is never only in the box:** One line on the page has the first one, until the user has opened the box. After that, the same text does not come back.
+- **What the user has seen or closed** is in the user option `admin_notifications`, which is written when something is new, once when the box opens, and when a notice closes. What someone closed stays closed for 30 days, also when the plugin does not save it, and "Hide for 30 days" does it for all of one plugin. After that, the same problem can be new.
+- **The box** is a `popover` of the browser, so it opens without JavaScript, with the notices of plugins. These are the notices themselves, with their forms, nonces and scripts, and not copies. Their boxes, colors and logos do not show. Each plugin has its icon from the admin menu, in the color of the text, or a general one.
+- **Only what this screen prints** is there. Notices from other screens would have old nonces.
+- The filter `admin_notice_place` moves a notice. The filter `admin_notifications` turns the box off. Without the app, there is none.
+
+**Notices that stay:** `wp_create_notice()` creates one for everyone with a capability, or for one user, until `wp_remove_notice()`. The same ID updates it. In JavaScript, it is `createNotice()` with the type `persistent`, which saves the entity `root/notice`. The toolbar shows it at once, because the store sends `wp-persistent-notices-changed` and the script of the box gets the stored notices again. When the server refuses it, it is a normal notice on the page. There are no levels, channels or senders: the status is the importance, and an error stays until it is solved.
+
+- **Storage:** Each notice is an option of its own (`wp_notice_…`), so two requests can not overwrite each other, or user meta when it is for one user. The options do not autoload, because visitors do not need them. The admin reads all of them with one query over the index, and keeps them in the object cache. There are 100 at most.
+- **WordPress uses it** for automatic updates that failed, and for scheduled posts that were not published. The second one reads the list of scheduled tasks, which is loaded anyway, and waits ten minutes, because without visitors a task often runs right after the first request.
+
+**When syncing:** `common.js` moves all notices below the title, except the ones in the box. The box must not have the class `wrap`: it would then give its heading to a screen that has none in a `.wrap`, and get the notices of that screen. The app replaces the notices of plugins in the box in `showScreen()`, together with the notices, and sends `wp-admin-screen-shown` after that. A notice that both screens have stays the same element, on the page and in the box, because scripts of plugins listen to its buttons (`keepNotices()`). The markup of a notice in the box is in `.wp-admin-notifications__notice`, and nothing else is.
+
+**Files:** `src/wp-includes/notices.php`, `notifications.php` and `rest-api/endpoints/class-wp-rest-notifications-controller.php` next to it, `src/wp-admin/includes/admin-notifications.php` and `class-wp-admin-notifications.php`, `class-wp-rest-notices-controller.php`, `src/js/_enqueues/admin/admin-notifications.js`, `src/wp-admin/css/admin-notifications.css`, and for what waits `gutenberg/packages/admin-app-notifications/` with `src/wp-admin/css/admin-notifications-deck.css`. Small changes are in `common.js`, in `screen-document.ts`, `screen-scripts.ts` and `style.css` in `gutenberg/routes/admin-app/`, in `watch-changes.ts`, in `wp_admin_app_print_page_data()`, in the store of `gutenberg/packages/notices/`, and in `entities.ts` of `core-data`.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminNotifications.php`, `tests/phpunit/tests/notices/wpCreateNotice.php` and `wpNotifications.php` next to it, `tests/e2e/specs/admin-notifications.test.js` with the example plugin `tests/e2e/assets/admin-notifications.php`, which also runs in Firefox and WebKit, `tests/e2e/specs/admin-notifications-deck.test.js`, `gutenberg/packages/admin-app-notifications/src/test/`, and `gutenberg/routes/admin-app/test/screen-document.browser.test.ts`.
 
 ### Screens hold more content than expected
 

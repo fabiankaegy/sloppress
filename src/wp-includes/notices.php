@@ -36,6 +36,7 @@
  *                                          for something that has an end, and that the ones who see it can finish.
  *     @type string          $person        The name of the person who waits, when there is one.
  *     @type string          $line          What helps to decide, in a few words.
+ *     @type int             $date          When it happened, as a timestamp. Default now.
  *     @type bool            $isDismissible Whether the user can close it. Default true, and false for an error.
  *     @type string|array    $capability    Who sees it: a capability, or also the ID of an object that it is about, such as
  *                                          `array( 'edit_post', 12 )`. Default 'manage_options'.
@@ -80,7 +81,7 @@ function wp_create_notice( $status, $content, $options ) {
 	if ( $current && array_diff_key( $current, array( 'date' => 0 ) ) === $notice ) {
 		return false;
 	}
-	$notice['date'] = time();
+	$notice['date'] = (int) ( $options['date'] ?? time() );
 	if ( $user ) {
 		return (bool) update_user_option( $user, "wp_notice_$id", $notice );
 	}
@@ -318,6 +319,7 @@ function _wp_notice_missed_posts() {
 				'details'    => wp_trim_words( _wp_get_notification_text( strip_shortcodes( excerpt_remove_blocks( $post->post_content ) ) ), 45, '…' ),
 				'capability' => array( 'publish_post', $post->ID ),
 				'kind'       => 'core/missed-schedule',
+				'date'       => get_post_timestamp( $post ),
 				'person'     => $person,
 				'actions'    => array(
 					...( $path ? $publish : array() ),

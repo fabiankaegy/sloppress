@@ -31,7 +31,7 @@ export interface ScreenDocument {
 	styles: ( HTMLStyleElement | HTMLLinkElement )[];
 	/** The admin notices, and the heading of the classic screen. */
 	notices: Node[];
-	/** What is in the tray of the toolbar. See `admin-notifications.php`. */
+	/** The notices of plugins in the box at the bell. See `admin-notifications.php`. */
 	notifications: Node[];
 	bodyClasses: string[];
 	/** Such as `pagenow` and `typenow`. */
@@ -46,7 +46,7 @@ export interface ScreenDocument {
 
 const APP_ID = 'wp-admin-app';
 const NOTICES_ID = 'wp-admin-app-notices';
-const NOTIFICATIONS_ID = 'wp-admin-notifications';
+const NOTIFICATIONS_ID = 'wp-admin-notifications-plugins';
 const END_ID = 'wp-admin-app-end';
 /** Where scripts of plugins add something. */
 const PLACE_ID = 'wp-admin-app-place';
