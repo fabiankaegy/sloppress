@@ -48,11 +48,19 @@
 	};
 
 	let isOurs = false;
+	// Before the editor has a post, there is nothing to change, and an error here would remove the whole story.
+	const hasPost = () => Boolean( select( 'core/editor' ).getCurrentPostId() );
+	let waiting = null;
 	window.setStory = ( markup ) => {
+		waiting = hasPost() ? null : markup;
+		if ( waiting !== null ) {
+			return;
+		}
 		isOurs = true;
 		dispatch( 'core/editor' ).resetEditorBlocks( wp.blocks.parse( markup ), { __unstableShouldCreateUndoLevel: false } );
 		isOurs = false;
 	};
+	subscribe( () => waiting !== null && hasPost() && window.setStory( waiting ), 'core/editor' );
 	let known;
 	subscribe( () => {
 		const blocks = select( 'core/editor' ).getEditorBlocks();

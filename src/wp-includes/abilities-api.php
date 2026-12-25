@@ -353,6 +353,9 @@ declare( strict_types = 1 );
  *         @type bool                     $show_in_rest Optional. Whether to expose this ability in the REST API.
  *                                                      When true, the ability can be invoked via HTTP requests.
  *                                                      Default is the value of `$public` when set, false otherwise.
+ *         @type bool                     $essential    Optional. Whether most requests to an agent need this ability,
+ *                                                      so that a client always gets its full description. An agent has
+ *                                                      to look up all others first. Defaults to false.
  *     }
  *     @type string               $ability_class       Optional. Fully-qualified custom class name to instantiate
  *                                                     instead of the default `WP_Ability` class. The custom class
