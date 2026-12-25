@@ -66,7 +66,6 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 			'color with its value'            => array( '<!-- wp:social-links {"iconColor":"mine","iconColorValue":"#123456"} /-->' ),
 			'styles'                          => array( '<!-- wp:separator {"className":"mine is-style-dots"} /--><!-- wp:group {"className":"is-style-default this-is-style-x"} /-->' ),
 			'layouts'                         => array( '<!-- wp:group {"layout":{"type":"flex"}} /--><!-- wp:group {"layout":{"inherit":true}} /-->' ),
-			'pattern from a file'             => array( '<!-- wp:block {"ref":"theme/pattern"} /-->' ),
 		);
 	}
 
@@ -220,6 +219,7 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 			'pattern'           => array( 'pattern {"slug":"test/nope"}', 'slug', 'There is no pattern with this name.' ),
 			'broken pattern'    => array( 'pattern {"slug":["test"]}', 'slug', 'There is no pattern with this name.' ),
 			'synced pattern'    => array( 'block {"ref":999999}', 'ref', 'There is no published synced pattern with this ID.' ),
+			'pattern file'      => array( 'block {"ref":"test/nope"}', 'ref', 'There is no synced pattern with this name.' ),
 			'no reference'      => array( 'block', 'ref', 'There is no published synced pattern with this ID.' ),
 			'state that hides'  => array( 'paragraph {"metadata":{"blockVisibility":{"states":{"core/query":{"-no-result":false}}}}}', 'metadata.blockVisibility.states.core/query.-no-result', 'core/query has no state with the name "-no-result" that can hide a block in it. It has: -no-results.' ),
 			'state that shows'  => array( 'paragraph {"metadata":{"blockVisibility":{"states":{"core/query":{"-no-result":true}}}}}', 'metadata.blockVisibility.states.core/query.-no-result', 'core/query has no state with the name "-no-result"' ),
@@ -457,5 +457,135 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Registers a synced pattern with content, options and slots.
+	 */
+	private function register_component(): void {
+		register_block_pattern(
+			'test/card',
+			array(
+				'title'      => 'Card',
+				'synced'     => true,
+				'categories' => array( 'test-cards' ),
+				'content'    => '<!-- wp:group {"metadata":{"options":{"color":{"choices":[{"value":"grey"},{"value":"pink","attributes":{"backgroundColor":"pale-pink"}}]}}}} --><div class="wp-block-group"></div><!-- /wp:group -->',
+			)
+		);
+		register_block_pattern(
+			'test/component',
+			array(
+				'title'   => 'Component',
+				'synced'  => true,
+				'content' => '<!-- wp:group {"metadata":{"options":{"side":{"choices":[{"value":"left"},{"value":"right","attributes":{"align":"right"}}]}}}} --><div class="wp-block-group">'
+					. '<!-- wp:paragraph {"metadata":{"name":"Text","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><p>Text</p><!-- /wp:paragraph -->'
+					. '<!-- wp:image {"metadata":{"name":"Picture","bindings":{"url":{"source":"core/pattern-overrides"},"alt":{"source":"core/pattern-overrides"}}}} --><figure class="wp-block-image"><img alt=""/></figure><!-- /wp:image -->'
+					. '<!-- wp:buttons {"metadata":{"name":"Actions","slot":{"type":"repeat","max":2,"optional":true}}} --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button">Go</a></div><!-- /wp:button --></div><!-- /wp:buttons -->'
+					. '<!-- wp:group {"metadata":{"slot":{"type":"repeat","name":"Cards","min":2,"allowedPatternCategories":["test-cards"],"sharedOptions":["color"]}}} --><div class="wp-block-group"><!-- wp:block {"ref":"test/card"} /--><!-- wp:block {"ref":"test/card"} /--></div><!-- /wp:group -->'
+					. '</div><!-- /wp:group -->',
+			)
+		);
+	}
+
+	public function tear_down() {
+		foreach ( array( 'test/card', 'test/component' ) as $name ) {
+			if ( WP_Block_Patterns_Registry::get_instance()->is_registered( $name ) ) {
+				unregister_block_pattern( $name );
+			}
+		}
+		parent::tear_down();
+	}
+
+	/**
+	 * @dataProvider data_correct_instances
+	 *
+	 * @param string $attributes Attributes of the instance, without the braces.
+	 * @param string $slots      Optional. Blocks in the instance. Default empty string.
+	 */
+	public function test_accepts_what_a_synced_pattern_can_change( string $attributes, string $slots = '' ) {
+		$this->register_component();
+
+		$this->assertSame( array(), self::find_problems( "<!-- wp:block {\"ref\":\"test/component\"{$attributes}} -->{$slots}<!-- /wp:block -->" ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, string[]>
+	 */
+	public static function data_correct_instances(): array {
+		$button = '<!-- wp:button {"text":"Book"} /-->';
+		$card   = '<!-- wp:block {"ref":"test/card"} /-->';
+		return array(
+			'nothing'                     => array( '' ),
+			'content'                     => array( ',"content":{"Text":{"content":"Hi"},"Picture":{"url":"a.jpg","alt":"A"}}' ),
+			'older markup of content'     => array( ',"content":{"Text":{"values":{"content":"Hi"}}}' ),
+			'nothing for a missing block' => array( ',"content":{"Gone":{}}' ),
+			'options'                     => array( ',"options":{"side":"right"}' ),
+			'option of a slot'            => array( ',"options":{"color":"pink"}' ),
+			// A button must be in core/buttons, which is what the slot is.
+			'slot'                        => array( '', "<!-- wp:slot {\"name\":\"Actions\"} -->{$button}{$button}<!-- /wp:slot -->" ),
+			'empty optional slot'         => array( '', '<!-- wp:slot {"name":"Actions"} /-->' ),
+			'slot for a category'         => array( '', "<!-- wp:slot {\"name\":\"Cards\"} -->{$card}{$card}{$card}<!-- /wp:slot -->" ),
+		);
+	}
+
+	/**
+	 * Without this, the content is saved but nobody sees it.
+	 *
+	 * @dataProvider data_lost_content
+	 *
+	 * @param string $attributes Attributes of the instance, without the braces.
+	 * @param string $slots      Blocks in the instance.
+	 * @param string $path       End of the path of the problem.
+	 * @param string $message    Message of the problem.
+	 */
+	public function test_finds_what_a_synced_pattern_has_no_place_for( string $attributes, string $slots, string $path, string $message ) {
+		$this->register_component();
+		$problems = self::find_problems( "<!-- wp:block {\"ref\":\"test/component\"{$attributes}} -->{$slots}<!-- /wp:block -->" );
+
+		$this->assertSame( array( $message ), wp_list_pluck( $problems, 'message' ) );
+		$this->assertSame( "blocks[0] (core/block).{$path}", $problems[0]['path'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, string[]>
+	 */
+	public static function data_lost_content(): array {
+		$button = '<!-- wp:button {"text":"Book"} /-->';
+		return array(
+			'name of the content'   => array( ',"content":{"Titel":{"content":"Hi"}}', '', 'attributes.content.Titel', 'This pattern has no content with the name "Titel", so nobody would see it. It has: Text, Picture.' ),
+			'attribute'             => array( ',"content":{"Text":{"text":"Hi"}}', '', 'attributes.content.Text.text', 'The pattern does not take "text" for this core/paragraph. It takes: content.' ),
+			'closed attribute'      => array( ',"content":{"Picture":{"caption":"Hi"}}', '', 'attributes.content.Picture.caption', 'The pattern does not take "caption" for this core/image. It takes: url, alt.' ),
+			'option'                => array( ',"options":{"size":"big"}', '', 'attributes.options.size', 'This pattern has no option with the name "size". It has: side, color.' ),
+			'choice'                => array( ',"options":{"side":"top"}', '', 'attributes.options.side', 'This option has no choice with the value "top". It has: left, right.' ),
+			'choice in a slot'      => array( ',"options":{"color":["pink"]}', '', 'attributes.options.color', 'This option has no choice with the value "array". It has: grey, pink.' ),
+			'block outside of slot' => array( '', $button, 'innerBlocks[0] (core/button)', 'Blocks in a pattern must be inside of a `core/slot` block that has the `name` of a slot, so nobody would see this one. The pattern has these slots: Actions, Cards.' ),
+			'name of the slot'      => array( '', "<!-- wp:slot {\"name\":\"Buttons\"} -->{$button}<!-- /wp:slot -->", 'innerBlocks[0] (core/slot).attributes.name', 'This pattern has no slot with the name "Buttons", so nobody would see the blocks in it. It has: Actions, Cards.' ),
+			'too many'              => array( '', "<!-- wp:slot {\"name\":\"Actions\"} -->{$button}{$button}{$button}<!-- /wp:slot -->", 'innerBlocks[0] (core/slot)', 'This slot accepts no more than 2, but has 3 blocks.' ),
+			'too few'               => array( '', '<!-- wp:slot {"name":"Cards"} --><!-- wp:block {"ref":"test/card"} /--><!-- /wp:slot -->', 'innerBlocks[0] (core/slot)', 'This slot needs 2 or more blocks, but has 1.' ),
+			'other block'           => array( '', '<!-- wp:slot {"name":"Cards"} --><!-- wp:separator /--><!-- wp:block {"ref":"test/card"} /--><!-- /wp:slot -->', 'innerBlocks[0] (core/slot).innerBlocks[0] (core/separator)', 'This slot does not accept this block. Allowed are: test/card.' ),
+		);
+	}
+
+	/**
+	 * Nothing is saved then.
+	 */
+	public function test_refuses_to_create_content_that_nobody_sees() {
+		$this->register_component();
+		$block = static fn( string $name ): array => array(
+			array(
+				'name'       => 'core/block',
+				'attributes' => array(
+					'ref'     => 'test/component',
+					'content' => array( $name => array( 'content' => 'Hi' ) ),
+				),
+			),
+		);
+
+		$this->assertIsString( WP_Block_Markup::create_content( $block( 'Text' ) ) );
+		$this->assertWPError( WP_Block_Markup::create_content( $block( 'Texts' ) ) );
 	}
 }

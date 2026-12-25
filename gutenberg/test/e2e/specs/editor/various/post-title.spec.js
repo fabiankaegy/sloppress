@@ -1,6 +1,16 @@
 const { test, expect } = require( '@wordpress/e2e-test-utils-playwright' );
 
 test.describe( 'Post title', () => {
+	// The code editor is a preference of the user, so without this, the next
+	// test can start in it.
+	test.beforeEach( async ( { requestUtils } ) => {
+		await requestUtils.resetPreferences();
+	} );
+
+	test.afterAll( async ( { requestUtils } ) => {
+		await requestUtils.resetPreferences();
+	} );
+
 	test.describe( 'Focus handling', () => {
 		test( 'should focus on the post title field when creating a new post in visual mode', async ( {
 			editor,

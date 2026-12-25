@@ -259,6 +259,7 @@ final class WP_Abilities_Content_Blocks {
 						'idempotent'  => true,
 					),
 					'public'      => true,
+					'essential'   => true,
 				),
 			)
 		);
@@ -305,6 +306,7 @@ final class WP_Abilities_Content_Blocks {
 						'idempotent'  => true,
 					),
 					'public'      => true,
+					'essential'   => true,
 				),
 			)
 		);
@@ -322,7 +324,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-update',
 			array(
 				'label'               => __( 'Update the Blocks of a Content Item' ),
-				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post or page, and saves it. Everything else stays exactly as it is. Get each `ref` from `core/content-blocks-get`: it is only valid until its block changes. Send all changes in one call: either all of them are saved, or none. Returns the changed blocks and what is different in the saved content, so there is no need to read or check it again. To use a pattern, insert the block `core/pattern` with the name of the pattern as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit. Other changes to it can follow in the same call.' ),
+				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post or page, and saves it. Everything else stays exactly as it is. Get each `ref` from `core/content-blocks-get`: it is only valid until its block changes. Send all changes in one call: either all of them are saved, or none. Returns the changed blocks and what is different in the saved content, so there is no need to read or check it again. A block with `from_pattern` still shows these texts of its pattern, which are often only samples. To use a pattern, insert the block `core/pattern` with the name of the pattern as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit. Other changes to it can follow in the same call.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -387,6 +389,7 @@ final class WP_Abilities_Content_Blocks {
 						'idempotent'  => false,
 					),
 					'public'      => true,
+					'essential'   => true,
 				),
 			)
 		);
@@ -493,6 +496,10 @@ final class WP_Abilities_Content_Blocks {
 							'text'        => array(
 								'type'        => 'string',
 								'description' => __( 'The start of the text in the block, without its inner blocks. Not for blocks with `attributes`.' ),
+							),
+							'from_pattern' => array(
+								'type'        => 'object',
+								'description' => __( 'Texts of a synced pattern that the instance did not replace, by the name of the content or slot.' ),
 							),
 							'attributes'  => array(
 								'type'        => 'object',

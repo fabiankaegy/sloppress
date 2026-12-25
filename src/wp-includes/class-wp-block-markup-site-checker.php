@@ -143,6 +143,10 @@ final class WP_Block_Markup_Site_Checker {
 			$this->check_attributes( $block_type, $attributes, $has_html, $block_path );
 			$this->check_scripts( $name, $attributes, $block['innerHTML'], $block_path );
 			$this->check_bits( $block['innerHTML'], $block_path );
+			if ( 'core/block' === $name ) {
+				$this->check_instance( $attributes, $block['innerBlocks'], $block_path, $ancestors );
+				continue;
+			}
 			$this->check_blocks(
 				$block['innerBlocks'],
 				"{$block_path}.innerBlocks",
@@ -288,8 +292,122 @@ final class WP_Block_Markup_Site_Checker {
 		if ( 'core/pattern' === $block_type->name && ( ! is_string( $attributes['slug'] ?? null ) || ! WP_Block_Patterns_Registry::get_instance()->is_registered( $attributes['slug'] ) ) ) {
 			$this->add_problem( "{$path}.attributes.slug", 'unknown_value', __( 'There is no pattern with this name.' ) );
 		}
-		if ( 'core/block' === $block_type->name && is_numeric( $attributes['ref'] ?? 0 ) && ! WP_Block_Pattern_Content::get_user_pattern( $attributes['ref'] ?? 0 ) ) {
-			$this->add_problem( "{$path}.attributes.ref", 'unknown_value', __( 'There is no published synced pattern with this ID.' ) );
+	}
+
+	/**
+	 * Checks if a synced pattern has everything that an instance of it changes.
+	 *
+	 * An instance keeps what its pattern has no place for, but it does not show anywhere.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array    $attributes   Attributes of the instance.
+	 * @param array[]  $inner_blocks Parsed blocks of the instance.
+	 * @param string   $path         Where the instance is.
+	 * @param string[] $ancestors    Names of all blocks around the instance.
+	 */
+	private function check_instance( array $attributes, array $inner_blocks, string $path, array $ancestors ): void {
+		$ref   = $attributes['ref'] ?? 0;
+		$parts = WP_Block_Pattern_Parts::get( $ref );
+		if ( ! $parts ) {
+			$this->add_problem( "{$path}.attributes.ref", 'unknown_value', is_numeric( $ref ) ? __( 'There is no published synced pattern with this ID.' ) : __( 'There is no synced pattern with this name.' ) );
+			return;
+		}
+
+		foreach ( (array) ( $attributes['content'] ?? array() ) as $name => $values ) {
+			$content = $parts['content'][ $name ] ?? null;
+			// Older markup has the attributes in `values`.
+			$values = is_array( $values['values'] ?? null ) ? $values['values'] : (array) $values;
+			if ( ! $content && array_filter( $values ) ) {
+				/* translators: %s: Name of a block in a pattern. */
+				$this->add_problem( "{$path}.attributes.content.{$name}", 'unknown_value', sprintf( __( 'This pattern has no content with the name "%s", so nobody would see it.' ), $name ) . ' ' . __( 'It has:' ), array_keys( $parts['content'] ) );
+			}
+			foreach ( $content ? array_diff( array_keys( $values ), $content['attributes'] ) : array() as $attribute ) {
+				/* translators: 1: Name of an attribute. 2: Name of a block. */
+				$this->add_problem( "{$path}.attributes.content.{$name}.{$attribute}", 'unknown_value', sprintf( __( 'The pattern does not take "%1$s" for this %2$s.' ), $attribute, $content['block'] ) . ' ' . __( 'It takes:' ), $content['attributes'] );
+			}
+		}
+
+		foreach ( (array) ( $attributes['options'] ?? array() ) as $name => $value ) {
+			$option = $parts['options'][ $name ] ?? null;
+			if ( null === $option ) {
+				/* translators: %s: Name of an option. */
+				$this->add_problem( "{$path}.attributes.options.{$name}", 'unknown_value', sprintf( __( 'This pattern has no option with the name "%s".' ), $name ) . ' ' . __( 'It has:' ), array_keys( $parts['options'] ) );
+			} elseif ( isset( $option['choices'] ) && ! ( is_scalar( $value ) && isset( $option['choices'][ $value ] ) ) ) {
+				/* translators: %s: Value of an option. */
+				$this->add_problem( "{$path}.attributes.options.{$name}", 'unknown_value', sprintf( __( 'This option has no choice with the value "%s".' ), is_scalar( $value ) ? $value : gettype( $value ) ) . ' ' . __( 'It has:' ), array_keys( $option['choices'] ) );
+			}
+		}
+
+		$index = 0;
+		foreach ( $inner_blocks as $block ) {
+			if ( null === $block['blockName'] ) {
+				$index += '' === trim( $block['innerHTML'] ) ? 0 : 1;
+				continue;
+			}
+			$block_path = "{$path}.innerBlocks[{$index}] ({$block['blockName']})";
+			++$index;
+			if ( 'core/slot' !== $block['blockName'] ) {
+				$this->add_problem( $block_path, 'wrong_nesting', __( 'Blocks in a pattern must be inside of a `core/slot` block that has the `name` of a slot, so nobody would see this one.' ) . ' ' . __( 'The pattern has these slots:' ), array_keys( $parts['slots'] ) );
+				continue;
+			}
+			$name = $block['attrs']['name'] ?? '';
+			$slot = is_string( $name ) ? $parts['slots'][ $name ] ?? null : null;
+			if ( $slot ) {
+				$this->check_slot( $slot, $block['innerBlocks'], $block_path, $ancestors );
+			} elseif ( $block['innerBlocks'] ) {
+				/* translators: %s: Name of a slot. */
+				$this->add_problem( "{$block_path}.attributes.name", 'unknown_value', sprintf( __( 'This pattern has no slot with the name "%s", so nobody would see the blocks in it.' ), is_string( $name ) ? $name : '' ) . ' ' . __( 'It has:' ), array_keys( $parts['slots'] ) );
+			}
+		}
+	}
+
+	/**
+	 * Checks the blocks that an instance has in a slot of its pattern.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array    $slot      Slot, from `WP_Block_Pattern_Parts::get()`.
+	 * @param array[]  $blocks    Parsed blocks in the slot.
+	 * @param string   $path      Where the slot is.
+	 * @param string[] $ancestors Names of all blocks around the instance.
+	 */
+	private function check_slot( array $slot, array $blocks, string $path, array $ancestors ): void {
+		$container = $slot['block'];
+		$type      = WP_Block_Type_Registry::get_instance()->get_registered( $container['blockName'] );
+		// They take the place of the blocks that the container has in the pattern.
+		$this->check_blocks(
+			$blocks,
+			"{$path}.innerBlocks",
+			$type ? array(
+				'type'       => $type,
+				'attributes' => $container['attrs'],
+			) : array(),
+			array_merge( $ancestors, array( 'core/block', $container['blockName'] ) )
+		);
+
+		$count = 0;
+		foreach ( $blocks as $block ) {
+			if ( null === $block['blockName'] ) {
+				continue;
+			}
+			$alternatives = WP_Block_Pattern_Parts::get_alternatives( $slot, $block['blockName'], $block['attrs'] );
+			if ( null !== $alternatives ) {
+				$this->add_problem( "{$path}.innerBlocks[{$count}] ({$block['blockName']})", 'wrong_nesting', __( 'This slot does not accept this block.' ) . ' ' . __( 'Allowed are:' ), $alternatives );
+			}
+			++$count;
+		}
+		if ( 'repeat' !== $slot['type'] || ( 0 === $count && ! empty( $slot['optional'] ) ) ) {
+			return;
+		}
+		$min = (int) ( $slot['min'] ?? 1 );
+		$max = (int) ( $slot['max'] ?? PHP_INT_MAX );
+		if ( $count < $min ) {
+			/* translators: 1: Number of blocks that a slot needs. 2: Number of blocks that it has. */
+			$this->add_problem( $path, 'wrong_nesting', sprintf( __( 'This slot needs %1$d or more blocks, but has %2$d.' ), $min, $count ) );
+		} elseif ( $count > $max ) {
+			/* translators: 1: Number of blocks that a slot accepts. 2: Number of blocks that it has. */
+			$this->add_problem( $path, 'wrong_nesting', sprintf( __( 'This slot accepts no more than %1$d, but has %2$d blocks.' ), $max, $count ) );
 		}
 	}
 
