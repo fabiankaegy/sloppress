@@ -118,7 +118,7 @@ export default function RecordForm< Item >( {
 				{ hasSide && (
 					<div className="dataforms-record__side">
 						{ side && (
-							<Card.Root>
+							<Card.Root className="dataforms-record__card">
 								<Card.Content>
 									<DataForm { ...props } form={ side } />
 								</Card.Content>
