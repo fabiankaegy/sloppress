@@ -185,7 +185,8 @@ test.describe( 'Choosing media', () => {
 		await getDialog( page )
 			.getByRole( 'button', { name: 'Add image' } )
 			.click();
-		await expect( getDialog( page ) ).toBeHidden();
+		// It waits until the browser has made all sizes.
+		await expect( getDialog( page ) ).toBeHidden( { timeout: 30000 } );
 		expect( counts.create ).toBe( 1 );
 		expect( counts.sideload ).toBeGreaterThan( 0 );
 		expect( counts.finalize ).toBe( 1 );

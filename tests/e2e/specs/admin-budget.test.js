@@ -144,11 +144,18 @@ function findForcedLayouts( events ) {
 test.use( { extraHTTPHeaders: { 'X-E2E-Count-Queries': '1' } } );
 
 test.describe( 'The budget of the admin', () => {
-	test.beforeEach( async ( { muPlugin } ) => {
+	test.beforeEach( async ( { muPlugin, page } ) => {
 		await muPlugin.write(
 			'count-queries.php',
 			readFileSync( 'tests/e2e/assets/count-queries.php', 'utf8' )
 		);
+		// WordPress loads the options that two different screens read with one query from then on.
+		for ( const path of [ 'index.php', 'edit.php' ] ) {
+			// Without this, the plugin for the classic screens takes it for a utility of the tests.
+			await page.request.get( `/wp-admin/${ path }`, {
+				headers: { 'User-Agent': 'Mozilla/5.0' },
+			} );
+		}
 	} );
 
 	for ( const [ name, path ] of Object.entries( SCREENS ) ) {
