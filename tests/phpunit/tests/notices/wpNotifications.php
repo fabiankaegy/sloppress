@@ -82,13 +82,18 @@ class Tests_Notices_WpNotifications extends WP_UnitTestCase {
 	}
 
 	public function test_a_comment_waits_until_it_is_approved() {
-		$id   = $this->create_comment( array( 'comment_content' => "<p>Look</p>here <a href='https://www.example.net/x'>now</a>" ) );
+		$id   = $this->create_comment(
+			array(
+				'comment_content'      => "<p>Look</p>here <a href='https://www.example.net/x'>now</a>",
+				'comment_author_email' => 'sam@example.net',
+			)
+		);
 		$item = wp_get_notifications()[0];
 
 		$this->assertSame( "core/comment/$id", $item['id'] );
 		$this->assertSame( 'Sam Ito on “Tide & tables”', $item['title'] );
 		$this->assertSame( "Look\nhere now", $item['text'] );
-		$this->assertSame( array( array( 'Links to', 'example.net' ) ), $item['facts'] );
+		$this->assertSame( 'The first comment of this person · links to example.net', $item['line'] );
 		$this->assertSame( array( 'core/comment' => 1 ), wp_get_notification_counts() );
 
 		$this->run_action( $item['actions'][0] );
@@ -98,6 +103,26 @@ class Tests_Notices_WpNotifications extends WP_UnitTestCase {
 
 		$this->run_action( $item['actions'][0]['undo'] );
 		$this->assertSame( array( "core/comment/$id" ), $this->get_ids() );
+	}
+
+	public function test_a_comment_says_whether_the_person_is_known() {
+		foreach ( array( '1', '1', 'spam', '0' ) as $status ) {
+			$this->create_comment(
+				array(
+					'comment_approved'     => $status,
+					'comment_author_email' => 'Sam@example.net',
+				)
+			);
+		}
+		$this->assertSame( '2 approved comments before', wp_get_notifications()[0]['line'] );
+	}
+
+	public function test_a_long_name_does_not_hide_the_end_of_the_sentence() {
+		$name = 'What we learned from moving the whole workshop to the harbour';
+		$this->create_comment( array( 'comment_post_ID' => self::factory()->post->create( array( 'post_title' => $name ) ) ) );
+		$item = wp_get_notifications()[0];
+		$this->assertSame( 'Sam Ito on “What we learned from moving the who…”', $item['title'] );
+		$this->assertSame( "Sam Ito on “{$name}”", $item['longTitle'] );
 	}
 
 	public function test_an_answer_also_approves_the_comment() {
@@ -142,6 +167,7 @@ class Tests_Notices_WpNotifications extends WP_UnitTestCase {
 		$item = wp_get_notifications()[0];
 
 		$this->assertSame( 'The author wants to publish “Harbour”', $item['title'] );
+		$this->assertSame( 'The first post of this person', $item['line'] );
 		$this->assertSame( 'It rained.', $item['text'] );
 		$this->run_action( $item['actions'][1] );
 		$this->assertSame( 'publish', get_post_status( $id ) );

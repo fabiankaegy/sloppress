@@ -109,7 +109,7 @@ class WP_REST_Notices_Controller extends WP_REST_Controller {
 	 */
 	public function update_item( $request ) {
 		$options = array_filter(
-			array_intersect_key( $request->get_params(), array_flip( array( 'id', 'details', 'actions', 'isDismissible', 'capability', 'kind', 'person' ) ) ),
+			array_intersect_key( $request->get_params(), array_flip( array( 'id', 'details', 'actions', 'isDismissible', 'capability', 'kind', 'person', 'line' ) ) ),
 			static fn( $value ) => null !== $value
 		);
 		// Only code on the server can add a button that sends a request. Others could let someone with more
@@ -202,6 +202,10 @@ class WP_REST_Notices_Controller extends WP_REST_Controller {
 				),
 				'person'        => array(
 					'description' => __( 'The name of the person who waits.' ),
+					'type'        => 'string',
+				),
+				'line'          => array(
+					'description' => __( 'What helps to decide, in a few words.' ),
 					'type'        => 'string',
 				),
 				'isDismissible' => array(

@@ -35,6 +35,7 @@
  *                                          notifications that wait for someone, until wp_remove_notice(). So only use it
  *                                          for something that has an end, and that the ones who see it can finish.
  *     @type string          $person        The name of the person who waits, when there is one.
+ *     @type string          $line          What helps to decide, in a few words.
  *     @type bool            $isDismissible Whether the user can close it. Default true, and false for an error.
  *     @type string|array    $capability    Who sees it: a capability, or also the ID of an object that it is about, such as
  *                                          `array( 'edit_post', 12 )`. Default 'manage_options'.
@@ -61,12 +62,12 @@ function wp_create_notice( $status, $content, $options ) {
 	foreach ( array_slice( $options['actions'] ?? array(), 0, 3 ) as $action ) {
 		$notice['actions'][] = array( 'label' => wp_strip_all_tags( $action['label'] ) )
 			+ ( isset( $action['requests'] )
-				? array_intersect_key( $action, array_flip( array( 'requests', 'undo', 'question', 'done' ) ) )
+				? array_intersect_key( $action, array_flip( array( 'requests', 'undo', 'question', 'done', 'short' ) ) )
 				: array( 'url' => sanitize_url( $action['url'] ) ) );
 	}
-	foreach ( array( 'kind', 'person' ) as $name ) {
+	foreach ( array( 'kind', 'person', 'line' ) as $name ) {
 		if ( ! empty( $options[ $name ] ) ) {
-			$notice[ $name ] = mb_substr( wp_strip_all_tags( $options[ $name ], true ), 0, 100 );
+			$notice[ $name ] = mb_substr( wp_strip_all_tags( $options[ $name ], true ), 0, 200 );
 		}
 	}
 	$user = (int) ( $options['user'] ?? 0 );
@@ -199,6 +200,8 @@ function _wp_notice_automatic_updates( $results ) {
 					'done'     => sprintf( __( '%s is up to date' ), $update->name ),
 				),
 			);
+			$old = $update->item->current_version ?? '';
+			$new = $update->item->new_version ?? '';
 			if ( true === $update->result || ( 'core' === $type && ! is_wp_error( $update->result ) ) ) {
 				wp_remove_notice( "core/update-failed/$type/$name" );
 				continue;
@@ -212,6 +215,7 @@ function _wp_notice_automatic_updates( $results ) {
 					'details'    => is_wp_error( $update->result ) ? $update->result->get_error_message() : '',
 					'capability' => "update_{$type}" . ( 'core' === $type ? '' : 's' ),
 					'kind'       => 'core/failed-update',
+					'line'       => $old && $new ? "$old → $new" : $new,
 					'actions'    => array(
 						...$retry,
 						array(
@@ -283,10 +287,12 @@ function _wp_notice_missed_posts() {
 		if ( ! $post || 'future' !== $post->post_status ) {
 			continue;
 		}
+		$person  = (string) get_the_author_meta( 'display_name', $post->post_author );
 		$path    = rest_get_route_for_post( $post );
 		$publish = array(
 			array(
 				'label'    => __( 'Publish now' ),
+				'short'    => __( 'Publish' ),
 				'requests' => array(
 					array(
 						'path' => $path,
@@ -307,11 +313,12 @@ function _wp_notice_missed_posts() {
 			sprintf( __( '“%s” was not published' ), html_entity_decode( get_the_title( $post ), ENT_QUOTES ) ),
 			array(
 				'id'         => "core/missed-schedule/$id",
-				/* translators: %s: Date and time. */
-				'details'    => sprintf( __( 'It was scheduled for %s, but the scheduled tasks of this site do not run.' ), get_the_date( __( 'F j, Y g:i a' ), $post ) ),
+				/* translators: 1: Name of a person, 2: Date and time. */
+				'line'       => sprintf( __( 'By %1$s · planned for %2$s' ), $person, get_the_date( __( 'F j, Y g:i a' ), $post ) ),
+				'details'    => wp_trim_words( _wp_get_notification_text( strip_shortcodes( excerpt_remove_blocks( $post->post_content ) ) ), 45, '…' ),
 				'capability' => array( 'publish_post', $post->ID ),
 				'kind'       => 'core/missed-schedule',
-				'person'     => (string) get_the_author_meta( 'display_name', $post->post_author ),
+				'person'     => $person,
 				'actions'    => array(
 					...( $path ? $publish : array() ),
 					array(

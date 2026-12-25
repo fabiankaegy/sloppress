@@ -13617,6 +13617,11 @@ mockedApiResponse.Schema = {
                             "type": "string",
                             "required": false
                         },
+                        "line": {
+                            "description": "What helps to decide, in a few words.",
+                            "type": "string",
+                            "required": false
+                        },
                         "isDismissible": {
                             "description": "Whether the user can close it.",
                             "type": "boolean",

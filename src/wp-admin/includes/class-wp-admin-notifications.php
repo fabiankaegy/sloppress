@@ -386,6 +386,9 @@ final class WP_Admin_Notifications {
 				continue;
 			}
 			$html = '<p><strong>' . esc_html( $notice['content'] ) . '</strong></p>';
+			if ( ! empty( $notice['line'] ) ) {
+				$html .= '<p>' . esc_html( $notice['line'] ) . '</p>';
+			}
 			if ( $notice['details'] ) {
 				$html .= '<p>' . esc_html( $notice['details'] ) . '</p>';
 			}

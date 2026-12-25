@@ -140,7 +140,9 @@ function wp_get_notification_counts() {
  *
  *     @type string      $id       The kind, a slash and what it is about, or the ID of the notice.
  *     @type string      $kind     The name of the kind.
- *     @type string      $title    What happened, as plain text.
+ *     @type string      $title    What happened, as a sentence in plain text. Names of posts in it are short.
+ *     @type string      $longTitle The same with the whole names. Default the title.
+ *     @type string      $line     What helps to decide, in a few words. Default empty string.
  *     @type string      $text     All of it, as plain text. Default empty string.
  *     @type bool        $isQuote  Whether a person wrote the text. Default false.
  *     @type string      $person   The name of the person who waits. Default empty string.
@@ -193,6 +195,7 @@ function wp_get_notifications( $args = array() ) {
 			$items[ $id ] = array(
 				'kind'    => $notice['kind'],
 				'title'   => $notice['content'],
+				'line'    => $notice['line'] ?? '',
 				'text'    => $notice['details'],
 				'person'  => $notice['person'] ?? '',
 				'date'    => $notice['date'],
@@ -203,13 +206,15 @@ function wp_get_notifications( $args = array() ) {
 
 	foreach ( $items as $id => $item ) {
 		$items[ $id ] = array( 'id' => (string) $id ) + $item + array(
-			'text'     => '',
-			'isQuote'  => false,
-			'person'   => '',
-			'date'     => null,
-			'isBroken' => $kinds[ $item['kind'] ]['isBroken'],
-			'facts'    => array(),
-			'actions'  => array(),
+			'longTitle' => $item['title'],
+			'line'      => '',
+			'text'      => '',
+			'isQuote'   => false,
+			'person'    => '',
+			'date'      => null,
+			'isBroken'  => $kinds[ $item['kind'] ]['isBroken'],
+			'facts'     => array(),
+			'actions'   => array(),
 		);
 	}
 	if ( null !== $args['before'] ) {
@@ -258,7 +263,7 @@ function _wp_get_notices_of_kinds() {
  * An action has a `label`, and a `url` or `requests`. A request has a `path` of the REST API with `data`, or the `ajax`
  * action of WordPress with `data` and the name of its `nonce`. With `hasPages`, it runs with the next `page` until the
  * server says that it is `done`. Without a way back (`undo`, another request), it can have a `question`. `done` is what the
- * user reads after it. With a `field`, the user writes a text first, which is sent with the first request.
+ * user reads after it, and `short` is a shorter label for phones and for the button below the question. With a `field`, the user writes a text first, which is sent with the first request.
  *
  * @access private
  *
@@ -388,7 +393,8 @@ function _wp_get_site_health_notifications( $args ) {
 			/* translators: %s: Number of problems. */
 			'title'   => sprintf( _n( 'Site Health found %s critical problem', 'Site Health found %s critical problems', $count ), number_format_i18n( $count ) ),
 			'text'    => __( 'Site Health says what is wrong, and how to solve it.' ),
-			'facts'   => $checked ? array( array( __( 'Last check' ), wp_date( __( 'F j, Y g:i a' ), $checked ) ) ) : array(),
+			/* translators: %s: Date and time. */
+			'line'    => $checked ? sprintf( __( 'Checked on %s' ), wp_date( __( 'F j, Y g:i a' ), $checked ) ) : '',
 			'actions' => array(
 				array(
 					'label' => __( 'Look at it' ),
@@ -468,10 +474,10 @@ function _wp_get_update_notifications( $args ) {
 		}
 
 		$count = count( $updates );
-		$more  = $count - 5;
+		$more  = $count - 3;
 		if ( $more > 1 ) {
 			/* translators: %s: Number of plugins or themes. */
-			$facts = array( ...array_slice( $facts, 0, 5 ), array( sprintf( __( 'And %s more' ), number_format_i18n( $more ) ), '' ) );
+			$facts = array( ...array_slice( $facts, 0, 3 ), array( sprintf( __( 'And %s more' ), number_format_i18n( $more ) ), '' ) );
 		}
 		$is_plugin = 'plugins' === $type;
 		$number    = number_format_i18n( count( $requests ) );
@@ -487,6 +493,7 @@ function _wp_get_update_notifications( $args ) {
 				$actions,
 				array(
 					'label'    => 1 === count( $requests ) ? __( 'Update' ) : __( 'Update all' ),
+					'short'    => __( 'Update' ),
 					'requests' => $requests,
 					'question' => $is_plugin
 						/* translators: %s: Number of plugins. */
@@ -507,7 +514,7 @@ function _wp_get_update_notifications( $args ) {
 				? sprintf( _n( '%s plugin has an update', '%s plugins have an update', $count ), number_format_i18n( $count ) )
 				/* translators: %s: Number of themes. */
 				: sprintf( _n( '%s theme has an update', '%s themes have an update', $count ), number_format_i18n( $count ) ),
-			'text'    => $is_plugin ? __( 'These plugins do not update themselves.' ) : __( 'These themes do not update themselves.' ),
+			'line'    => _n( 'It does not update itself', 'They do not update themselves', $count ),
 			'facts'   => $facts,
 			'actions' => $actions,
 		);
@@ -565,23 +572,40 @@ function _wp_get_comment_notifications( $args ) {
 		);
 	}
 
-	$items = array();
-	foreach ( get_comments( $query ) as $comment ) {
-		$id           = (int) $comment->comment_ID;
-		$path         = "/wp/v2/comments/$id";
-		$person       = html_entity_decode( wp_strip_all_tags( get_comment_author( $comment ) ), ENT_QUOTES );
-		$title        = html_entity_decode( wp_strip_all_tags( get_the_title( $comment->comment_post_ID ) ), ENT_QUOTES );
-		$hosts        = _wp_get_linked_hosts( $comment->comment_content . ' ' . $comment->comment_author_url );
+	$comments = get_comments( $query );
+	$before   = _wp_count_approved_comments( wp_list_pluck( $comments, 'comment_author_email' ) );
+	$items    = array();
+	foreach ( $comments as $comment ) {
+		$id     = (int) $comment->comment_ID;
+		$path   = "/wp/v2/comments/$id";
+		$person = html_entity_decode( wp_strip_all_tags( get_comment_author( $comment ) ), ENT_QUOTES );
+		$title  = html_entity_decode( wp_strip_all_tags( get_the_title( $comment->comment_post_ID ) ), ENT_QUOTES );
+		$hosts  = _wp_get_linked_hosts( $comment->comment_content . ' ' . $comment->comment_author_url );
+		$title  = '' === $title ? __( '(no title)' ) : $title;
+		$line   = array();
+		if ( $comment->comment_author_email ) {
+			$count  = $before[ strtolower( $comment->comment_author_email ) ] ?? 0;
+			$line[] = $count
+				/* translators: %s: Number of comments. */
+				? sprintf( _n( '%s approved comment before', '%s approved comments before', $count ), number_format_i18n( $count ) )
+				: __( 'The first comment of this person' );
+		}
+		// The text is without its links, which often say more than the words.
+		if ( $hosts ) {
+			/* translators: %s: Names of sites. */
+			$line[] = sprintf( __( 'links to %s' ), implode( ', ', $hosts ) );
+		}
 		$items[ $id ] = array(
 			/* translators: 1: Name of a person, 2: Title of a post. */
-			'title'   => sprintf( __( '%1$s on “%2$s”' ), $person, '' === $title ? __( '(no title)' ) : $title ),
-			'text'    => _wp_get_notification_text( $comment->comment_content ),
-			'isQuote' => true,
-			'person'  => $person,
-			'date'    => (int) mysql2date( 'U', $comment->comment_date_gmt, false ),
-			// The text is without its links, which often say more than the words.
-			'facts'   => $hosts ? array( array( __( 'Links to' ), implode( ', ', $hosts ) ) ) : array(),
-			'actions' => array(
+			'title'     => sprintf( __( '%1$s on “%2$s”' ), $person, _wp_shorten_name( $title ) ),
+			/* translators: 1: Name of a person, 2: Title of a post. */
+			'longTitle' => sprintf( __( '%1$s on “%2$s”' ), $person, $title ),
+			'line'      => ucfirst( implode( ' · ', $line ) ),
+			'text'      => _wp_get_notification_text( $comment->comment_content ),
+			'isQuote'   => true,
+			'person'    => $person,
+			'date'      => (int) mysql2date( 'U', $comment->comment_date_gmt, false ),
+			'actions'   => array(
 				array(
 					'label'    => __( 'Approve' ),
 					'requests' => array(
@@ -636,6 +660,44 @@ function _wp_get_comment_notifications( $args ) {
 		);
 	}
 	return $items;
+}
+
+/**
+ * Counts the approved comments of people.
+ *
+ * @access private
+ *
+ * @global wpdb $wpdb The database.
+ *
+ * @param string[] $emails Their email addresses.
+ * @return int[] The numbers, by email address in lower case.
+ */
+function _wp_count_approved_comments( $emails ) {
+	global $wpdb;
+
+	$emails = array_values( array_unique( array_filter( $emails ) ) );
+	if ( ! $emails ) {
+		return array();
+	}
+	$rows   = $wpdb->get_results( $wpdb->prepare( "SELECT comment_author_email AS email, COUNT(*) AS number FROM $wpdb->comments WHERE comment_author_email IN (" . implode( ',', array_fill( 0, count( $emails ), '%s' ) ) . ") AND comment_approved = '1' GROUP BY comment_author_email", $emails ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders
+	$counts = array();
+	foreach ( $rows as $row ) {
+		$email            = strtolower( $row->email );
+		$counts[ $email ] = ( $counts[ $email ] ?? 0 ) + (int) $row->number;
+	}
+	return $counts;
+}
+
+/**
+ * Makes the name of a post short enough for a sentence, so that the end of the sentence stays.
+ *
+ * @access private
+ *
+ * @param string $name The name, as plain text.
+ * @return string The name with at most 36 characters.
+ */
+function _wp_shorten_name( $name ) {
+	return mb_strlen( $name ) > 36 ? rtrim( mb_substr( $name, 0, 35 ) ) . '…' : $name;
 }
 
 /**
@@ -746,8 +808,11 @@ function _wp_get_review_notifications( $args ) {
 		);
 	}
 
-	$items = array();
-	foreach ( ( new WP_Query( $query ) )->posts as $post ) {
+	$posts     = ( new WP_Query( $query ) )->posts;
+	$authors   = array_values( array_unique( array_map( 'intval', wp_list_pluck( $posts, 'post_author' ) ) ) );
+	$published = $authors ? count_many_users_posts( $authors, array_keys( $types ), true ) : array();
+	$items     = array();
+	foreach ( $posts as $post ) {
 		$type    = $types[ $post->post_type ];
 		$title   = html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES );
 		$title   = '' === $title ? __( '(no title)' ) : $title;
@@ -777,17 +842,23 @@ function _wp_get_review_notifications( $args ) {
 				'done'     => sprintf( __( '“%s” is published' ), $title ),
 			);
 		}
+		$count    = (int) ( $published[ $post->post_author ] ?? 0 );
+		$sentence = '' === $person
+			/* translators: 2: Title of a post. */
+			? __( '“%2$s” waits for a review' )
+			/* translators: 1: Name of a person, 2: Title of a post. */
+			: __( '%1$s wants to publish “%2$s”' );
 		$items[ $post->ID ] = array(
-			'title'   => '' === $person
-				/* translators: %s: Title of a post. */
-				? sprintf( __( '“%s” waits for a review' ), $title )
-				/* translators: 1: Name of a person, 2: Title of a post. */
-				: sprintf( __( '%1$s wants to publish “%2$s”' ), $person, $title ),
-			'text'    => wp_trim_words( $content, 45, '…' ),
-			'person'  => $person,
-			'date'    => (int) get_post_timestamp( $post, 'modified' ),
-			'facts'   => array( array( __( 'Type' ), $type->labels->singular_name ) ),
-			'actions' => $actions,
+			'title'     => sprintf( $sentence, $person, _wp_shorten_name( $title ) ),
+			'longTitle' => sprintf( $sentence, $person, $title ),
+			'line'      => ( 'post' === $post->post_type ? '' : $type->labels->singular_name . ' · ' ) . ( $count
+				/* translators: %s: Number of posts. */
+				? sprintf( _n( 'By someone with %s published post', 'By someone with %s published posts', $count ), number_format_i18n( $count ) )
+				: __( 'The first post of this person' ) ),
+			'text'      => wp_trim_words( $content, 45, '…' ),
+			'person'    => $person,
+			'date'      => (int) get_post_timestamp( $post, 'modified' ),
+			'actions'   => $actions,
 		);
 	}
 	return $items;
@@ -911,7 +982,7 @@ function _wp_get_privacy_notifications( $args ) {
 					'requests' => $requests,
 					/* translators: %s: Email address. */
 					'question' => sprintf( __( 'Send it to %s?' ), $request->email ),
-					'send'     => __( 'Send' ),
+					'short'    => __( 'Send' ),
 					'done'     => __( 'The data is on its way' ),
 				)
 			);
@@ -922,13 +993,13 @@ function _wp_get_privacy_notifications( $args ) {
 				? sprintf( __( '%s asks for their personal data' ), $person )
 				/* translators: %s: Name or email address of a person. */
 				: sprintf( __( '%s asks to erase their personal data' ), $person ),
-			'text'    => $is_export
-				? __( 'They confirmed their email address. WordPress collects the data and sends a link to it.' )
-				: __( 'They confirmed their email address.' ),
+			/* translators: %s: Date. */
+			'line'    => sprintf( __( 'Email address confirmed on %s' ), wp_date( __( 'F j, Y' ), (int) $request->modified_timestamp ) ),
+			/* translators: %s: Email address. */
+			'text'    => sprintf( $is_export ? __( 'WordPress collects the data and sends a link to it to %s.' ) : __( 'The request is from %s.' ), $request->email ),
 			'person'  => $person,
 			// This is when the person confirmed it, and what the list is sorted by.
 			'date'    => (int) $request->modified_timestamp,
-			'facts'   => array( array( __( 'Email' ), $request->email ) ),
 			'actions' => $own,
 		);
 	}

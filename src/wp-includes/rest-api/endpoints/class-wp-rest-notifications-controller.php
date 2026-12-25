@@ -197,39 +197,47 @@ class WP_REST_Notifications_Controller extends WP_REST_Controller {
 			'title'      => 'notification',
 			'type'       => 'object',
 			'properties' => array(
-				'id'       => array(
+				'id'        => array(
 					'description' => __( 'Unique identifier for the notification.' ),
 					'type'        => 'string',
 				),
-				'kind'     => array(
+				'kind'      => array(
 					'description' => __( 'The name of its kind.' ),
 					'type'        => 'string',
 				),
-				'title'    => array(
+				'title'     => array(
 					'description' => __( 'What happened, as plain text.' ),
 					'type'        => 'string',
 				),
-				'text'     => array(
+				'longTitle' => array(
+					'description' => __( 'The title with the whole names.' ),
+					'type'        => 'string',
+				),
+				'line'      => array(
+					'description' => __( 'What helps to decide, in a few words.' ),
+					'type'        => 'string',
+				),
+				'text'      => array(
 					'description' => __( 'All of it, as plain text.' ),
 					'type'        => 'string',
 				),
-				'isQuote'  => array(
+				'isQuote'   => array(
 					'description' => __( 'Whether a person wrote the text.' ),
 					'type'        => 'boolean',
 				),
-				'person'   => array(
+				'person'    => array(
 					'description' => __( 'The name of the person who waits.' ),
 					'type'        => 'string',
 				),
-				'date'     => array(
+				'date'      => array(
 					'description' => __( 'When it happened, as a timestamp.' ),
 					'type'        => array( 'integer', 'null' ),
 				),
-				'isBroken' => array(
+				'isBroken'  => array(
 					'description' => __( 'Whether something does not work.' ),
 					'type'        => 'boolean',
 				),
-				'facts'    => array(
+				'facts'     => array(
 					'description' => __( 'Details, each with a label and a value.' ),
 					'type'        => 'array',
 					'items'       => array(
@@ -237,7 +245,7 @@ class WP_REST_Notifications_Controller extends WP_REST_Controller {
 						'items' => array( 'type' => 'string' ),
 					),
 				),
-				'actions'  => array(
+				'actions'   => array(
 					'description' => __( 'What the user can do, with the most important one first.' ),
 					'type'        => 'array',
 					'items'       => array( 'type' => 'object' ),
