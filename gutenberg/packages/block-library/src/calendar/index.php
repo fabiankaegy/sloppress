@@ -58,7 +58,7 @@ function render_block_core_calendar( $attributes ) {
 		$classnames .= ' has-link-color';
 	}
 	// Apply color classes and styles to the calendar.
-	$calendar = str_replace( '<table', '<table' . $inline_styles, get_calendar( array( 'display' => false ) ) );
+	$calendar = str_replace( '<table', '<table' . $inline_styles, (string) get_calendar( array( 'display' => false ) ) );
 	$calendar = str_replace( 'class="wp-calendar-table', 'class="wp-calendar-table' . $classnames, $calendar );
 
 	$wrapper_attributes = get_block_wrapper_attributes();
@@ -142,11 +142,10 @@ if ( ! is_multisite() ) {
 	 *
 	 * @since 5.9.0
 	 *
-	 * @param int $post_id Deleted post ID.
+	 * @param int     $post_id Deleted post ID.
+	 * @param WP_Post $post    Deleted post.
 	 */
-	function block_core_calendar_update_has_published_post_on_delete( $post_id ) {
-		$post = get_post( $post_id );
-
+	function block_core_calendar_update_has_published_post_on_delete( $post_id, $post ) {
 		if ( ! $post || 'publish' !== $post->post_status || 'post' !== $post->post_type ) {
 			return;
 		}
@@ -179,6 +178,7 @@ if ( ! is_multisite() ) {
 		block_core_calendar_update_has_published_posts();
 	}
 
-	add_action( 'delete_post', 'block_core_calendar_update_has_published_post_on_delete' );
+	// Not `delete_post`, because the post is still in the database then.
+	add_action( 'deleted_post', 'block_core_calendar_update_has_published_post_on_delete', 10, 2 );
 	add_action( 'transition_post_status', 'block_core_calendar_update_has_published_post_on_transition_post_status', 10, 3 );
 }

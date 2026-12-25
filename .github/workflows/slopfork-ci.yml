@@ -164,12 +164,14 @@ jobs:
         include:
           # Several parts at the same time, each with its own WordPress.
           - { name: PHP, copies: 4, run: node tools/slopfork/phpunit-shard.js $COPY/4 && npm run test:php }
-          - { name: e2e 1/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $COPY/18 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 2/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 3 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 3/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 6 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 4/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 9 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 5/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 12 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
-          - { name: e2e 6/6, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 15 ))/18 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 1/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $COPY/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 2/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 3 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 3/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 6 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 4/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 9 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 5/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 12 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 6/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 15 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 7/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 18 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
+          - { name: e2e 8/8, copies: 3, run: npm run test:e2e -- $( node tools/slopfork/e2e-part.js core $(( COPY + 21 ))/24 ) --grep-invert="$OTHER_BROWSERS" }
           # WebKit needs 200 MB of packages, which took more than 10 minutes on some days. So only one job has it.
           # Some screens only exist in a network, so the site is then installed again as one. The theme of the tests has
           # to be allowed there.
@@ -203,10 +205,15 @@ jobs:
           echo "PHP_FPM_GID=$(id -g)" >> "$GITHUB_ENV"
       - *packages
       - *use-packages
-      - if: startsWith( matrix.name, 'e2e' )
-        run: npm exec --no -- playwright install --with-deps chromium
-      # Once for all copies.
-      - run: npm run env:composer -- update --no-interaction
+      # Both mostly wait for a server, so they run at the same time. Composer runs once for all copies.
+      - run: |
+          npm run env:composer -- update --no-interaction &
+          if [[ "$BROWSER" == true ]]; then
+            npm exec --no -- playwright install --with-deps chromium
+          fi
+          wait $!
+        env:
+          BROWSER: ${{ startsWith( matrix.name, 'e2e' ) }}
       - run: tools/slopfork/in-copies.sh "$COPIES" "npm run env:start && npm run env:install && $RUN"
         env:
           COPIES: ${{ matrix.copies }}
