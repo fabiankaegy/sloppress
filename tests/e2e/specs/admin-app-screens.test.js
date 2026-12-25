@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
-import { markPage } from '../utils/admin-app';
+import { markPage, waitForApp } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
 
@@ -602,6 +602,60 @@ test.describe( 'Screens in the admin app', () => {
 			await expect( heading( page, title ) ).toBeVisible();
 			await expectSamePage();
 		}
+		expect( await page.evaluate( () => window.e2eRuns ) ).toBe( 1 );
+	} );
+
+	test( 'never loads the page on a walk through the admin, with a script of a plugin that can only run once', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_admin_app_walk',
+			`
+			add_action( 'init', function () {
+				if ( isset( $_GET['e2e-hook'] ) ) {
+					header( 'Content-Type: text/javascript' );
+					exit( 'window.wp.hooks.addAction( "e2e", "e2e/walk", () => {} ); window.e2eRuns = ( window.e2eRuns || 0 ) + 1;' );
+				}
+			} );
+			add_action( 'admin_enqueue_scripts', function () {
+				wp_enqueue_script( 'e2e-hook', home_url( '/?e2e-hook=1' ), array( 'wp-hooks' ), '1', true );
+			} );`
+		);
+		await admin.visitAdminPage( 'index.php' );
+		await waitForApp( page );
+		const pageLoads = [];
+		const requested = [];
+		page.on( 'request', ( request ) => {
+			if ( request.isNavigationRequest() ) {
+				pageLoads.push( request.url() );
+			}
+			if ( request.headers()[ 'x-wp-admin-app' ] ) {
+				requested.push( request.url() );
+			}
+		} );
+
+		for ( const [ link, title ] of [
+			[ 'Users', 'Users' ],
+			[ 'Settings', 'General Settings' ],
+			[ 'Posts', 'Posts' ],
+			[ 'Comments', 'Comments' ],
+			[ 'Plugins', 'Plugins' ],
+			[ 'Settings', 'General Settings' ],
+			[ 'Users', 'Users' ],
+		] ) {
+			await page
+				.locator( '#adminmenu > li > a' )
+				.filter( { hasText: new RegExp( `^\\s*${ link }` ) } )
+				.click();
+			await expect( heading( page, title ) ).toBeVisible();
+		}
+		expect( pageLoads ).toEqual( [] );
+		// Otherwise, the app did not open them either.
+		expect( requested.length ).toBeGreaterThanOrEqual( 5 );
 		expect( await page.evaluate( () => window.e2eRuns ) ).toBe( 1 );
 	} );
 

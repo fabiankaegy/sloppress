@@ -253,8 +253,9 @@ export function getScripts( source: Document, app: Element ): ScreenScripts {
 	return scripts;
 }
 
+// A version that read the page too early stored too little as `wpAdminAppScripts`.
 const getStorageKey = () =>
-	`wpAdminAppScripts ${ getPageData()?.basePath ?? '' }`;
+	`wpAdminAppScreenScripts ${ getPageData()?.basePath ?? '' }`;
 
 function getKnownFiles(): Files {
 	if ( ! knownFiles ) {
