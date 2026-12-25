@@ -158,7 +158,12 @@ test.describe( 'All versions of a component', () => {
 			fontSize: 'small',
 			style: { '@mobile': { typography: { fontSize: 'var:preset|font-size|small' } } },
 		} );
-		await pageUtils.pressKeys( 'primary+z', { times: 4 } );
+		// Slow typing is several steps.
+		const undo = page.getByRole( 'button', { name: 'Undo', exact: true } );
+		await expect( async () => {
+			await pageUtils.pressKeys( 'primary+z' );
+			await expect( undo ).toBeDisabled( { timeout: 200 } );
+		} ).toPass();
 		await expect( inVersion( page, 'Desktop', 'h2' ) ).toHaveText( 'Birds at sunrise' );
 	} );
 
