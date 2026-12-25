@@ -149,11 +149,11 @@ class Tests_Admin_WpAdminAppPermissions extends WP_UnitTestCase {
 
 		wp_admin_app_save_app_permissions( 'roles', 'editor', array( 'groups' => array( 'content' => 'read' ) ) );
 		$answers = $explain( 'roles', 'editor', 'core/content-update' );
-		$this->assertSame( array( 'off', 'off' ), array_column( $answers, 'access' ) );
+		$this->assertSame( array( 'off', 'off', 'off' ), array_column( $answers, 'access' ) );
 		$this->assertStringContainsString( 'Editor', $answers[0]['reason'] );
 
 		// The answer does not depend on who asks.
-		$this->assertSame( array( 'allow', 'allow' ), array_column( $explain( 'roles', 'administrator', 'core/content-update' ), 'access' ) );
+		$this->assertSame( array( 'allow', 'allow', 'ask' ), array_column( $explain( 'roles', 'administrator', 'core/content-update' ), 'access' ) );
 		$this->assertSame( array(), $explain( 'roles', 'editor', 'no/ability' ) );
 	}
 }
