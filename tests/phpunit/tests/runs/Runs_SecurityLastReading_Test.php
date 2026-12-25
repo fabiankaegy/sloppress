@@ -182,7 +182,7 @@ class Runs_SecurityLastReading_Test extends WP_UnitTestCase {
 		// The last case is the run of the person, which has no limit: not even "yes" makes it the one of an app.
 		$run       = $this->start( static fn() => true );
 		$this->app = array( 'id' => 1 );
-		$this->assertSame( $expected, null !== wp_get_run( $run->id ) );
+		$this->assertSame( $expected, wp_get_run( $run->id ) instanceof WP_Run );
 	}
 
 	public function test_is_same_that_throws_opens_nothing() {
