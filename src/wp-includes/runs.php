@@ -45,7 +45,8 @@
  *                                         returns the result, or a WP_Error. This can be in the request of anybody, so
  *                                         it must not read `$_GET`, `$_POST`, cookies or anything else about it. In a
  *                                         network, it has to be back on its own site before it calls a method of the
- *                                         run, because each of them can end it.
+ *                                         run, because each of them can end it. Many small steps are better than one
+ *                                         long one: after somebody has stopped it, only the current step goes on.
  *     @type callable $permission_callback Whether the current user may do this. Gets the input. Checked at the start,
  *                                         and each time before the work goes on. The same goes for it: the request is
  *                                         not the one of the user.
@@ -81,10 +82,13 @@ function wp_unregister_run_type( string $name ): bool {
  * have the token of the app. So WordPress stores the limit when a run starts, and applies it to everything that the
  * run does. When nothing with this name is registered anymore, or when it refuses, the run fails.
  *
+ * WordPress does this for its own access tokens. Such a run goes on as long as the connection of the app exists, also when
+ * the token itself has expired, and ends when somebody disconnects the app.
+ *
  * Example:
  *
  *     wp_register_run_limit(
- *         'access-token',
+ *         'my-plugin/token',
  *         array(
  *             'get'   => static fn() => my_plugin_get_token_claims() ?? 'none',
  *             'apply' => static function ( array $claims, callable $work ) {
@@ -97,7 +101,7 @@ function wp_unregister_run_type( string $name ): bool {
  *
  * @since 7.3.0
  *
- * @param string                  $name Name of the limit. Runs are stored with it.
+ * @param string                  $name Name of the limit, with the prefix of the plugin. Runs are stored with it.
  * @param array<string, callable> $args {
  *     Arguments.
  *
@@ -116,6 +120,13 @@ function wp_register_run_limit( string $name, array $args ): bool {
 		return false;
 	}
 
+	if ( in_array( $name, WP_Run_Owner::RESERVED_LIMITS, true ) ) {
+		// In its place, another one would take the limit of WordPress away, and an app could do everything that the user can.
+		/* translators: %s: Name of a limit. */
+		_doing_it_wrong( __FUNCTION__, sprintf( __( 'The limit "%s" belongs to WordPress. Use a name with the prefix of your plugin.' ), esc_html( $name ) ), '7.3.0' );
+		return false;
+	}
+
 	WP_Run_Owner::register_limit( $name, $args['get'], $args['apply'], $args['is_same'] ?? null );
 	return true;
 }
@@ -127,38 +138,39 @@ function wp_register_run_limit( string $name, array $args ): bool {
  * @access private
  */
 function _wp_register_default_run_limits(): void {
-	wp_register_run_limit(
+	WP_Run_Owner::register_limit(
 		'access-token',
-		array(
-			'get'     => static fn() => wp_get_current_access_token() ?? WP_Run_Owner::NO_LIMIT,
-			'apply'   => static fn( array $claims, callable $work, WP_Run $run ) => ( $claims['user_id'] ?? 0 ) === $run->user_id
-				? wp_run_with_access_token( $claims, $work )
-				: new WP_Error( 'access_token_ended', __( 'The app is not connected with this account anymore.' ) ),
-			// Another token of the same connection is the same app, but only with the same rights.
-			'is_same' => static function ( array $mine, array $other ): bool {
-				foreach ( array( 'issuer', 'user_id', 'resource', 'connection', 'scopes' ) as $name ) {
-					if ( empty( $mine[ $name ] ) || ! isset( $other[ $name ] ) ) {
-						return false;
-					}
+		static fn() => wp_get_current_access_token() ?? WP_Run_Owner::NO_LIMIT,
+		static fn( array $claims, callable $work, WP_Run $run ) => ( $claims['user_id'] ?? 0 ) === $run->user_id
+			? wp_run_with_access_token( $claims, $work )
+			: new WP_Error( 'access_token_ended', __( 'The app is not connected with this account anymore.' ) ),
+		// Another token of the same connection is the same app, but only with the same rights.
+		static function ( array $mine, array $other ): bool {
+			foreach ( array( 'issuer', 'user_id', 'resource', 'connection', 'scopes' ) as $name ) {
+				if ( empty( $mine[ $name ] ) || empty( $other[ $name ] ) ) {
+					return false;
 				}
-				sort( $mine['scopes'] );
-				sort( $other['scopes'] );
-				return array( $mine['issuer'], $mine['user_id'], $mine['resource'], $mine['connection'], $mine['scopes'] )
-					=== array( $other['issuer'], $other['user_id'], $other['resource'], $other['connection'], $other['scopes'] );
-			},
-		)
+			}
+			if ( ! is_array( $mine['scopes'] ) || ! is_array( $other['scopes'] ) ) {
+				return false;
+			}
+			// The database can give the number of a deleted connection to another app, so the client counts, too.
+			$get_app = static function ( array $claims ): array {
+				sort( $claims['scopes'] );
+				return array( $claims['issuer'], $claims['user_id'], $claims['resource'], $claims['connection'], $claims['client'] ?? null, $claims['scopes'] );
+			};
+			return $get_app( $mine ) === $get_app( $other );
+		}
 	);
 
 	if ( function_exists( 'wp_run_as_ability_caller' ) ) {
-		wp_register_run_limit(
+		WP_Run_Owner::register_limit(
 			'ability-callers',
-			array(
-				'get'   => static function () {
-					$callers = wp_get_ability_callers();
-					return $callers ? $callers : WP_Run_Owner::NO_LIMIT;
-				},
-				'apply' => 'wp_run_as_ability_caller',
-			)
+			static function () {
+				$callers = wp_get_ability_callers();
+				return $callers ? $callers : WP_Run_Owner::NO_LIMIT;
+			},
+			'wp_run_as_ability_caller'
 		);
 	}
 }
@@ -172,7 +184,17 @@ function _wp_register_default_run_limits(): void {
  * @param array<string, mixed> $connection The connection.
  */
 function _wp_check_runs_after_disconnect( array $connection ): void {
-	WP_Run_Worker::check_runs_of( (int) $connection['user_id'] );
+	_wp_check_runs_on_sites( (int) $connection['user_id'], false );
+}
+
+/**
+ * Ends the runs of all apps when somebody turns apps off. Turning them on again does not bring these runs back.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+function _wp_check_runs_after_apps_changed(): void {
+	WP_Run_Worker::end_runs_of_ended_apps();
 }
 
 /**

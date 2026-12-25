@@ -71,6 +71,13 @@ final class WP_Run_Owner {
 	const PASSWORD_META = '_runs_password_time';
 
 	/**
+	 * Names of the limits of WordPress, which plugins can not replace.
+	 *
+	 * @since 7.3.0
+	 */
+	const RESERVED_LIMITS = array( 'access-token', 'ability-callers' );
+
+	/**
 	 * How a run can start.
 	 *
 	 * @since 7.3.0
@@ -143,10 +150,15 @@ final class WP_Run_Owner {
 		foreach ( self::$limits as $name => $limit ) {
 			$data = $limit['get']();
 			if ( self::NO_LIMIT !== $data && ! is_array( $data ) ) {
-				/* translators: %s: Name of a limit, such as "access-token". */
+				/* translators: %s: Name of a limit, such as "my-plugin/token". */
 				return new WP_Error( 'run_limit_unclear', sprintf( __( 'The site can not tell which limits this request has: %s' ), $name ), array( 'status' => 500 ) );
 			}
 			$origin['limits'][ $name ] = $data;
+		}
+
+		// Does not depend on what is registered. Without the limit, the run of an app would have all rights of the user.
+		if ( null !== wp_get_current_access_token() && ! is_array( $origin['limits']['access-token'] ?? null ) ) {
+			return new WP_Error( 'run_limit_unclear', __( 'The site can not keep the limits of this app, so it can not start this.' ), array( 'status' => 500 ) );
 		}
 
 		return $origin;

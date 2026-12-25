@@ -432,6 +432,32 @@ final class WP_Run_Worker {
 	}
 
 	/**
+	 * Ends the runs of all apps that may not work anymore.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function end_runs_of_ended_apps(): void {
+		// The newest are first, and those that end are not in the next page anymore.
+		$offset = 0;
+		do {
+			$rows = WP_Run_Store::find( null, array( 'queued', 'running', 'waiting' ), 100, $offset );
+			foreach ( $rows as $row ) {
+				$run    = new WP_Run( $row );
+				$claims = $run->get_origin()['limits']['access-token'] ?? null;
+				$check  = is_array( $claims ) ? wp_run_with_access_token( $claims, '__return_true' ) : true;
+				if ( is_wp_error( $check ) ) {
+					self::end( $run, $check );
+					$run->refresh();
+				}
+				if ( ! $run->is_over() ) {
+					// Also when the database refused it. Otherwise, this would never end.
+					++$offset;
+				}
+			}
+		} while ( $rows );
+	}
+
+	/**
 	 * Checks the runs of a user when something changed that they depend on.
 	 *
 	 * Each slice does this too. This is only so that the user sees it at once.
@@ -450,6 +476,12 @@ final class WP_Run_Worker {
 				if ( 'waiting' !== $run->state ) {
 					self::ask_after_logout( $run );
 				}
+				continue;
+			}
+
+			// In the request of an app, the user can do less, which says nothing about a run of the browser. Its next slice checks it.
+			$is_from_app = is_array( $run->get_origin()['limits']['access-token'] ?? null );
+			if ( ! $is_from_app && null !== wp_get_current_access_token() ) {
 				continue;
 			}
 
