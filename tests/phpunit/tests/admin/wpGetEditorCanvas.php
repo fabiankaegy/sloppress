@@ -267,6 +267,24 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 		$this->assertTrue( post_password_required( $GLOBALS['post'] ) );
 	}
 
+	public function test_shows_the_excerpts_of_posts_with_a_password() {
+		self::factory()->post->create(
+			array(
+				'post_date'     => '2020-02-03 10:00:00',
+				'post_password' => 'secret',
+				'post_content'  => '<!-- wp:paragraph --><p>One two three</p><!-- /wp:paragraph -->',
+				'post_excerpt'  => '',
+			)
+		);
+		$canvas = $this->get_canvas(
+			'<!-- wp:query {"query":{"perPage":1,"postType":"post","order":"asc","orderBy":"date"}} --><div class="wp-block-query"><!-- wp:post-template -->' .
+			'<!-- wp:post-excerpt {"excerptLength":2} /-->' .
+			'<!-- /wp:post-template --></div><!-- /wp:query -->'
+		);
+
+		$this->assertStringContainsString( '<p class="wp-block-post-excerpt__excerpt">One two…</p>', $canvas );
+	}
+
 	public function test_shows_the_message_for_a_query_without_posts() {
 		$canvas = $this->get_canvas( '<!-- wp:query {"query":{"postType":"page"}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->' );
 

@@ -117,6 +117,8 @@ test.describe( 'The canvas of the editor from the server', () => {
 	let posts;
 
 	test.beforeAll( async ( { requestUtils } ) => {
+		// The list of posts below shows the oldest ones, which have to be the ones from here.
+		await requestUtils.deleteAllPosts();
 		const { id, source_url: url } = await requestUtils.uploadMedia( IMAGE );
 		const blocks = fs
 			.readdirSync( FIXTURES )

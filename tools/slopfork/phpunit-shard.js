@@ -33,13 +33,26 @@ const allFiles = fs
 	.map( ( file ) => `${ folder }/${ file.split( path.sep ).join( '/' ) }` )
 	.filter( ( file ) => file.endsWith( '.php' ) && ! excluded.includes( file ) )
 	.sort();
-const files = allFiles.filter( ( file, index ) => index % total === shard - 1 );
+const classes = {};
+const parents = {};
+for ( const file of allFiles ) {
+	const code = fs.readFileSync( path.join( root, file ), 'utf8' );
+	for ( const [ , modifier, name, parent ] of code.matchAll(
+		/^(abstract |final )?(?:class|trait|interface) (\w+)(?: extends (\w+))?/gm
+	) ) {
+		classes[ name ] = { file, isAbstract: modifier === 'abstract ' };
+		parents[ file ] ??= parent;
+	}
+}
 
-const classes = allFiles.flatMap( ( file ) =>
-	[ ...fs.readFileSync( path.join( root, file ), 'utf8' ).matchAll( /^(?:abstract |final )?(?:class|trait|interface) (\w+)/gm ) ].map(
-		( [ , name ] ) => `\t'${ name }' => '${ file }',\n`
-	)
-);
+// PHPUnit also runs the tests of a parent class that is not abstract. When it is in another
+// part, they would run in both. So these files stay together.
+const getIndex = ( file ) => {
+	const parent = classes[ parents[ file ] ];
+	return parent && ! parent.isAbstract && parent.file !== file ? getIndex( parent.file ) : allFiles.indexOf( file );
+};
+const files = allFiles.filter( ( file ) => getIndex( file ) % total === shard - 1 );
+
 const bootstrap = '.cache/phpunit-bootstrap.php';
 fs.mkdirSync( path.join( root, '.cache' ), { recursive: true } );
 fs.writeFileSync(
@@ -48,7 +61,9 @@ fs.writeFileSync(
 require dirname( __DIR__ ) . '/tests/phpunit/includes/bootstrap.php';
 
 const TEST_CLASS_FILES = array(
-${ classes.join( '' ) });
+${ Object.entries( classes )
+	.map( ( [ name, { file } ] ) => `\t'${ name }' => '${ file }',\n` )
+	.join( '' ) });
 spl_autoload_register(
 	static function ( $name ) {
 		if ( isset( TEST_CLASS_FILES[ $name ] ) ) {
