@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createBlock, registerBlockType } from '@wordpress/blocks';
 import type { Block, BlockConfiguration } from '@wordpress/blocks';
@@ -241,10 +241,17 @@ describe( 'Gallery block', () => {
 			} );
 			expect( orderBy ).toHaveTextContent( 'Newest to oldest' );
 			await userEvent.click( orderBy );
+			await screen.findByRole( 'option', { name: 'Random' } );
 			expect(
 				screen.queryByRole( 'option', { name: 'Custom' } )
 			).not.toBeInTheDocument();
 			await userEvent.keyboard( '{Escape}' );
+			// Until the menu is closed, the next click would close it again.
+			await waitFor( () =>
+				expect(
+					screen.queryByRole( 'listbox' )
+				).not.toBeInTheDocument()
+			);
 			// The order lives in Settings; the Source panel is a plain
 			// PanelBody with no resettable items, hence no options menu.
 			expect(

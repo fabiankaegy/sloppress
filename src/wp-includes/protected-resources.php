@@ -202,14 +202,32 @@ function wp_get_protected_resource_url( $route ) {
 }
 
 /**
+ * Checks if apps may connect to this site.
+ *
+ * It is one switch for all of them, also for apps that log in at another authorization server. While it is off, no access
+ * token works. A feature that is only for apps asks this too. Application passwords for the REST API do not depend on it.
+ *
+ * @since 7.3.0
+ *
+ * @return bool Whether an administrator has turned it on.
+ */
+function wp_can_apps_connect() {
+	return (bool) get_option( 'connected_apps_enabled' );
+}
+
+/**
  * Returns the authorization servers whose tokens a resource accepts.
  *
  * @since 7.3.0
  *
  * @param array $resource The resource.
- * @return string[] The issuer identifiers of the servers.
+ * @return string[] The issuer identifiers of the servers. Empty while apps may not connect.
  */
 function wp_get_protected_resource_authorization_servers( $resource ) {
+	if ( ! wp_can_apps_connect() ) {
+		return array();
+	}
+
 	/**
 	 * Filters the authorization servers whose tokens a resource accepts.
 	 *
@@ -219,7 +237,7 @@ function wp_get_protected_resource_authorization_servers( $resource ) {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string[] $servers The issuer identifiers. Empty when the server of WordPress is off.
+	 * @param string[] $servers The issuer identifiers. Empty when the site does not support the server of WordPress.
 	 * @param string   $route   The route of the resource.
 	 */
 	$servers = apply_filters( 'wp_protected_resource_authorization_servers', array(), $resource['route'] );

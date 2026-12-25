@@ -763,11 +763,77 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		);
 
 		$ability = new WP_Ability( self::$test_ability_name, $args );
-		$result  = $ability->execute();
+
+		list( $result, $log, $notices ) = $this->catch_reports( static fn() => $ability->execute() );
 
 		$this->assertWPError( $result, 'Ability::execute() should return WP_Error when the callback throws.' );
 		$this->assertSame( 'ability_callback_exception', $result->get_error_code() );
-		$this->assertStringContainsString( 'boom', $result->get_error_message() );
+		$this->assertStringNotContainsString( 'boom', wp_json_encode( $result ), 'Apps and AI providers get this error.' );
+		$this->assertStringContainsString( self::$test_ability_name, $result->get_error_message() );
+		$this->assertStringContainsString( 'RuntimeException: boom', $log );
+		$this->assertStringContainsString( 'boom', $notices[0], 'People see it on the page while they debug.' );
+	}
+
+	/**
+	 * Tests that nothing about an exception is printed into the answer for an app.
+	 */
+	public function test_an_exception_is_only_in_the_log_for_an_app() {
+		$ability = new WP_Ability(
+			self::$test_ability_name,
+			array_merge(
+				self::$test_ability_properties,
+				array(
+					'execute_callback' => static function (): int {
+						throw new RuntimeException( 'boom' );
+					},
+				)
+			)
+		);
+
+		$_SERVER['HTTP_ACCEPT'] = 'application/json';
+
+		list( , $log, $notices ) = $this->catch_reports( static fn() => $ability->execute() );
+		unset( $_SERVER['HTTP_ACCEPT'] );
+
+		$this->assertStringContainsString( 'RuntimeException: boom', $log );
+		$this->assertSame( array(), $notices );
+	}
+
+	/**
+	 * Tests that an error that a callback returns on purpose stays as it is.
+	 */
+	public function test_an_error_of_the_callback_stays() {
+		$error   = new WP_Error( 'my_error', 'Choose another name.', array( 'status' => 409 ) );
+		$ability = new WP_Ability(
+			self::$test_ability_name,
+			array_merge( self::$test_ability_properties, array( 'execute_callback' => static fn() => $error ) )
+		);
+
+		$this->assertSame( $error, $ability->execute() );
+	}
+
+	/**
+	 * Runs something, and returns what WordPress reports in the meantime.
+	 *
+	 * @param callable $callback What to run.
+	 * @return array Its result, the text of the error log, and the notices for people.
+	 */
+	private function catch_reports( callable $callback ): array {
+		$notices = array();
+		$catch   = static function ( $is_on, $function_name, $message ) use ( &$notices ): bool {
+			$notices[] = $message;
+			return false;
+		};
+		$file    = $this->temp_filename();
+		$before  = ini_set( 'error_log', $file );
+		add_filter( 'wp_trigger_error_trigger_error', $catch, 10, 3 );
+		try {
+			$result = $callback();
+		} finally {
+			remove_filter( 'wp_trigger_error_trigger_error', $catch );
+			ini_set( 'error_log', $before );
+		}
+		return array( $result, file_get_contents( $file ), $notices );
 	}
 
 	/**
@@ -787,11 +853,13 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		);
 
 		$ability = new WP_Ability( self::$test_ability_name, $args );
-		$result  = $ability->check_permissions();
+
+		list( $result, $log ) = $this->catch_reports( static fn() => $ability->check_permissions() );
 
 		$this->assertWPError( $result, 'Ability::check_permissions() should return WP_Error when the callback throws.' );
 		$this->assertSame( 'ability_callback_exception', $result->get_error_code() );
-		$this->assertStringContainsString( 'permission exploded', $result->get_error_message() );
+		$this->assertStringNotContainsString( 'permission exploded', wp_json_encode( $result ) );
+		$this->assertStringContainsString( 'permission exploded', $log );
 	}
 
 	/**
@@ -3133,14 +3201,16 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		);
 
 		$ability = new WP_Ability( self::$test_ability_name, $args );
-		$result  = $ability->execute();
+
+		// `_doing_it_wrong()` has the reason of an error, and a notice the one of an exception.
+		list( $result, , $notices ) = $this->catch_reports( static fn() => $ability->execute() );
 
 		$this->assertWPError( $result, 'Execution should fail when the permission callback fails.' );
 		$this->assertSame( array( 'ability_invalid_permissions' ), $result->get_error_codes(), 'Only the generic permission error should be returned.' );
 		$this->assertSame( 'Ability "test/calculator" does not have necessary permission.', $result->get_error_message(), 'The error message should not include the reason.' );
 		$this->assertNull( $result->get_error_data(), 'The error should not carry data from the permission callback.' );
 		$this->assertFalse( $executed, 'The execute callback should not run.' );
-		$this->assertStringContainsString( $reason, $developer_message, 'The reason should be reported to developers.' );
+		$this->assertStringContainsString( $reason, $developer_message . implode( '', $notices ), 'The reason should be reported to developers.' );
 	}
 
 	/**

@@ -4971,6 +4971,8 @@ class Abilities_Api_WpAbilitiesContentQuery_Test extends WP_Abilities_Content_Un
 				}
 			}
 		);
+		// PHPUnit would make an exception of the notice for people.
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
 
 		$result = wp_get_ability( 'core/content-query' )->execute(
 			array(

@@ -60,7 +60,11 @@ export function ConfirmDialog( {
 	title,
 	onClose,
 	...props
-}: Question & Pick< Answer, 'onConfirm' > & { onClose: () => void } ) {
+}: Question &
+	Pick< Answer, 'onConfirm' > & {
+		onClose: () => void;
+		children?: ReactNode;
+	} ) {
 	return (
 		<Modal
 			title={ title }

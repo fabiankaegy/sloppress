@@ -1,0 +1,797 @@
+<?php
+/**
+ * Runs: WP_Run_Store class
+ *
+ * @package WordPress
+ * @subpackage Runs
+ * @since 7.3.0
+ */
+
+/**
+ * Reads and writes the tables of runs. Only this class knows them.
+ *
+ * Two things hold for each write of a worker:
+ *
+ * - It is one statement, so that a crash can not leave half of it.
+ * - It has the token of the worker as its condition. A worker that was slow, and whose run somebody else
+ *   has by now, can not write anymore, and finds out that way.
+ *
+ * All times of the lease come from the clock of the database, because a site can have several web servers.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @phpstan-type Run_Row array{
+ *     id: string, type: string, state: string, user_id: string, input: string|null, context: string|null,
+ *     saved: string|null, result: string|null, worker: string, worker_since: string, worker_seen: string,
+ *     worker_until: string, wanted_until: string, not_before: string, deaths: string, died_after: string, deaths_in_row: string, ticket: string, state_since: string, created_gmt: string,
+ *     ended_gmt: string|null, expires: string
+ * }
+ * @phpstan-type Run_Event array{ seq: int, time: float, type: string, data: mixed }
+ */
+final class WP_Run_Store {
+
+	/**
+	 * Seconds after which a worker that says nothing counts as dead.
+	 *
+	 * @since 7.3.0
+	 */
+	const LEASE = 15;
+
+	/**
+	 * Version of the tables. They have their own, so that the version of the database stays the one of WordPress.
+	 *
+	 * @since 7.3.0
+	 */
+	const DB_VERSION = 1;
+
+	/**
+	 * Option with the version of the tables that this site has.
+	 *
+	 * @since 7.3.0
+	 */
+	const DB_VERSION_OPTION = 'wp_runs_db_version';
+
+	/**
+	 * Whether this site has the tables. Without them, it never had a run.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function is_installed(): bool {
+		return (int) get_option( self::DB_VERSION_OPTION ) >= self::DB_VERSION;
+	}
+
+	/**
+	 * Creates the tables, if this site does not have them yet.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @return bool Whether the site has them now.
+	 */
+	public static function install(): bool {
+		global $wpdb;
+
+		if ( self::is_installed() ) {
+			return true;
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		// Two requests can do this at the same moment. The second one then finds the tables.
+		$suppress = $wpdb->suppress_errors();
+		dbDelta( wp_get_runs_schema() );
+		$exists = false !== $wpdb->query( $wpdb->prepare( 'SELECT 1 FROM %i r LEFT JOIN %i e ON e.run_id = r.id LIMIT 1', $wpdb->runs, $wpdb->run_events ) );
+		$wpdb->suppress_errors( $suppress );
+
+		if ( $exists && ! update_option( self::DB_VERSION_OPTION, self::DB_VERSION ) ) {
+			// Another request was faster. This one still remembers that there was no such option.
+			wp_cache_delete( 'notoptions', 'options' );
+			wp_cache_delete( 'alloptions', 'options' );
+		}
+
+		return $exists;
+	}
+
+	/**
+	 * Inserts a run.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param array<string, mixed> $row Column values.
+	 * @return bool Whether it was inserted. False also when a run with the same key exists.
+	 */
+	public static function insert( array $row ): bool {
+		global $wpdb;
+
+		$suppress = $wpdb->suppress_errors();
+		$inserted = $wpdb->insert( $wpdb->runs, $row );
+		$wpdb->suppress_errors( $suppress );
+
+		return (bool) $inserted;
+	}
+
+	/**
+	 * Returns the row of a run.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id ID of the run.
+	 * @return array<string, string|null>|null The row.
+	 * @phpstan-return Run_Row|null
+	 */
+	public static function get( string $id ): ?array {
+		global $wpdb;
+
+		if ( ! self::is_installed() ) {
+			return null;
+		}
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %s', $wpdb->runs, $id ), ARRAY_A );
+	}
+
+	/**
+	 * Finds the run with a key.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $key The hash of the key.
+	 * @return array<string, string|null>|null The row.
+	 * @phpstan-return Run_Row|null
+	 */
+	public static function get_by_key( string $key ): ?array {
+		global $wpdb;
+
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE run_key = %s', $wpdb->runs, $key ), ARRAY_A );
+	}
+
+	/**
+	 * Gives a key free again.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $key The hash of the key.
+	 */
+	public static function release_key( string $key ): void {
+		global $wpdb;
+
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET run_key = NULL WHERE run_key = %s', $wpdb->runs, $key ) );
+	}
+
+	/**
+	 * Appends an event to the log of a run.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string      $id     ID of the run.
+	 * @param string      $type   Type of the event.
+	 * @param mixed       $data   Data of the event.
+	 * @param string|null $worker Token of the worker. Null for an event that is not from a worker.
+	 * @return int Number of the event. 0 if the worker does not have the run anymore.
+	 *
+	 * @throws RuntimeException If the event can not be stored.
+	 */
+	public static function append( string $id, string $type, $data, ?string $worker = null ): int {
+		global $wpdb;
+
+		$json = wp_json_encode( $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION );
+		if ( false === $json ) {
+			throw new RuntimeException( esc_html__( 'The data of a run must be possible to store as JSON.' ) );
+		}
+
+		$guard = null === $worker ? '' : $wpdb->prepare( " AND r.worker = %s AND r.state = 'running'", $worker );
+
+		// Two writers can take the same number, such as a worker and somebody who answers. The key refuses the second one.
+		$suppress = $wpdb->suppress_errors();
+		$written  = false;
+		for ( $attempt = 0; $attempt < 5 && false === $written; $attempt++ ) {
+			$written = $wpdb->query(
+				$wpdb->prepare(
+					'INSERT INTO %i (run_id, seq, time, type, data)
+					SELECT r.id, 1 + COALESCE( ( SELECT MAX( e.seq ) FROM %i e WHERE e.run_id = r.id ), 0 ), %s, %s, %s
+					FROM %i r WHERE r.id = %s',
+					$wpdb->run_events,
+					$wpdb->run_events,
+					sprintf( '%.3F', microtime( true ) ),
+					$type,
+					$json,
+					$wpdb->runs,
+					$id
+				) . $guard // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
+			);
+		}
+		$error = $wpdb->last_error;
+		$wpdb->suppress_errors( $suppress );
+
+		if ( false === $written ) {
+			throw new RuntimeException( esc_html( $error ) );
+		}
+
+		return $written ? self::get_last_number( $id ) : 0;
+	}
+
+	/**
+	 * Returns the number of the last event.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id ID of the run.
+	 */
+	public static function get_last_number( string $id ): int {
+		global $wpdb;
+
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX( seq ) FROM %i WHERE run_id = %s', $wpdb->run_events, $id ) );
+	}
+
+	/**
+	 * Returns events after a number.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string   $id    ID of the run.
+	 * @param int      $after Number of the last known event.
+	 * @param int      $limit Highest number of events.
+	 * @param string[] $types Only these types. Empty for all.
+	 * @return array<int, array<string, mixed>> The events.
+	 * @phpstan-return list<Run_Event>
+	 */
+	public static function get_events( string $id, int $after, int $limit, array $types = array() ): array {
+		global $wpdb;
+
+		if ( ! self::is_installed() ) {
+			return array();
+		}
+
+		$where = $types ? $wpdb->prepare( ' AND type IN (' . implode( ', ', array_fill( 0, count( $types ), '%s' ) ) . ')', $types ) : ''; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Only placeholders.
+		$rows  = $wpdb->get_results(
+			$wpdb->prepare( 'SELECT seq, time, type, data FROM %i WHERE run_id = %s AND seq > %d', $wpdb->run_events, $id, $after )
+			. $where // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
+			. $wpdb->prepare( ' ORDER BY seq LIMIT %d', $limit ),
+			ARRAY_A
+		);
+
+		return array_map(
+			static fn( array $row ): array => array(
+				'seq'  => (int) $row['seq'],
+				'time' => (float) $row['time'],
+				'type' => $row['type'],
+				'data' => json_decode( $row['data'], true ),
+			),
+			$rows
+		);
+	}
+
+	/**
+	 * Returns the newest event of a type.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id   ID of the run.
+	 * @param string $type Type of the event.
+	 * @return array<string, mixed>|null The event.
+	 * @phpstan-return Run_Event|null
+	 */
+	public static function get_newest_event( string $id, string $type ): ?array {
+		global $wpdb;
+
+		$number = $wpdb->get_var( $wpdb->prepare( 'SELECT seq FROM %i WHERE run_id = %s AND type = %s ORDER BY seq DESC LIMIT 1', $wpdb->run_events, $id, $type ) );
+
+		return $number ? self::get_events( $id, $number - 1, 1 )[0] : null;
+	}
+
+	/**
+	 * Takes a run to work on it. Only one worker gets it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id     ID of the run.
+	 * @param string $worker Token of the new worker.
+	 * @param string $dead   Token of a worker whose connection broke, from the one who had the connection. Takes the
+	 *                       run from it without a wait. If it is alive after all, it can not write anymore.
+	 * @return array<string, string|null>|null The row from before, or null if somebody else works on it.
+	 * @phpstan-return Run_Row|null
+	 */
+	public static function claim( string $id, string $worker, string $dead = '' ): ?array {
+		global $wpdb;
+
+		$row = self::get( $id );
+		if ( $row && 'queued' === $row['state'] && self::admit( $id ) ) {
+			$row['state'] = 'running';
+		}
+		if ( ! $row || 'running' !== $row['state'] ) {
+			return null;
+		}
+
+		$is_dead = '' !== $dead && hash_equals( $row['worker'], $dead );
+		if ( '' !== $row['worker'] && ! $is_dead && self::is_alive( $id ) ) {
+			return null;
+		}
+
+		// A worker that did not give the run back died. Without anything new since the last time, it always dies at the same place.
+		// When only the connection of the browser broke, PHP can be fine. That counts for the deaths in a row, which also has
+		// those that say something first each time.
+		$deaths     = 0;
+		$died_after = 0;
+		$in_row     = 0;
+		if ( '' !== $row['worker'] ) {
+			$in_row     = $row['deaths_in_row'] + 1;
+			$deaths     = (int) $row['deaths'];
+			$died_after = (int) $row['died_after'];
+			if ( ! $is_dead ) {
+				$last       = self::get_last_number( $id );
+				$deaths     = $last === $died_after ? $deaths + 1 : 1;
+				$died_after = $last;
+			}
+		}
+
+		$claimed = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i SET worker = %s, worker_since = UNIX_TIMESTAMP(), worker_seen = UNIX_TIMESTAMP(), worker_until = UNIX_TIMESTAMP() + %d, wanted_until = 0, deaths = %d, died_after = %d, deaths_in_row = %d
+				WHERE id = %s AND state = 'running' AND worker = %s AND not_before <= UNIX_TIMESTAMP() AND ( worker = '' OR worker_until <= UNIX_TIMESTAMP() OR 1 = %d )",
+				$wpdb->runs,
+				$worker,
+				self::LEASE,
+				$deaths,
+				$died_after,
+				$in_row,
+				$id,
+				$row['worker'],
+				(int) $is_dead
+			)
+		);
+		if ( ! $claimed ) {
+			return null;
+		}
+
+		self::hold( $id );
+		$row['deaths']        = (string) ( $in_row >= WP_Run_Worker::MAX_DEATHS_IN_ROW ? $in_row : $deaths );
+		$row['deaths_in_row'] = (string) $in_row;
+		return $row;
+	}
+
+	/**
+	 * Whether it is the turn of the owner of a queued run. A browser that asks all the time does not come before the others.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id ID of the run.
+	 */
+	private static function has_turn( string $id ): bool {
+		global $wpdb;
+
+		$next = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT r.user_id, r.wanted_until > UNIX_TIMESTAMP() AS is_wanted, r.user_id = ( SELECT m.user_id FROM %i m WHERE m.id = %s ) AS is_mine FROM %i r
+				WHERE r.state = 'queued' AND r.not_before <= UNIX_TIMESTAMP()
+				ORDER BY ( SELECT MAX( o.worker_since ) FROM %i o WHERE o.user_id = r.user_id ), r.state_since LIMIT 1",
+				$wpdb->runs,
+				$id,
+				$wpdb->runs,
+				$wpdb->runs
+			)
+		);
+
+		// Without a browser or a request of the site to itself, nobody would start the other one soon.
+		return ! $next || $next->is_mine || ( ! $next->is_wanted && ! WP_Run_Worker::has_loopback() );
+	}
+
+	/**
+	 * Gives a queued run its turn, if the site has room for it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id ID of the run.
+	 * @return bool Whether it has its turn.
+	 */
+	private static function admit( string $id ): bool {
+		global $wpdb;
+
+		if ( ! self::has_turn( $id ) ) {
+			return false;
+		}
+
+		// One statement, because two requests can ask at the same moment. When they block each other, one gets an error and waits.
+		$suppress = $wpdb->suppress_errors();
+		$admitted = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i SET state = 'running', state_since = UNIX_TIMESTAMP()
+				WHERE id = %s AND state = 'queued' AND ( SELECT COUNT(*) FROM ( SELECT id FROM %i WHERE state = 'running' ) AS others ) < %d",
+				$wpdb->runs,
+				$id,
+				$wpdb->runs,
+				WP_Run_Worker::get_max_runs()
+			)
+		);
+		$wpdb->suppress_errors( $suppress );
+
+		return (bool) $admitted;
+	}
+
+	/**
+	 * Says that the worker is still there.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id      ID of the run.
+	 * @param string $worker  Token of the worker.
+	 * @param int    $seconds For how long.
+	 * @return bool|null Whether a browser waits to continue the work itself. Null if the worker does not have the run anymore.
+	 */
+	public static function renew( string $id, string $worker, int $seconds = self::LEASE ): ?bool {
+		global $wpdb;
+
+		$wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i SET worker_seen = UNIX_TIMESTAMP(), worker_until = UNIX_TIMESTAMP() + %d WHERE id = %s AND worker = %s AND state = 'running'",
+				$wpdb->runs,
+				$seconds,
+				$id,
+				$worker
+			)
+		);
+
+		// The number of changed rows is also 0 when this happened a moment ago.
+		$wanted = $wpdb->get_var( $wpdb->prepare( "SELECT wanted_until > UNIX_TIMESTAMP() FROM %i WHERE id = %s AND worker = %s AND state = 'running'", $wpdb->runs, $id, $worker ) );
+
+		return null === $wanted ? null : (bool) $wanted;
+	}
+
+	/**
+	 * Says that a browser wants to continue the work itself, to get it live. The worker stops when it can.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id      ID of the run.
+	 * @param int    $seconds For how long. The browser asks again.
+	 */
+	public static function want( string $id, int $seconds = 5 ): void {
+		global $wpdb;
+
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET wanted_until = UNIX_TIMESTAMP() + %d WHERE id = %s', $wpdb->runs, $seconds, $id ) );
+	}
+
+	/**
+	 * Creates a ticket with which somebody can continue a run once.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id ID of the run.
+	 * @return string The ticket. The database only has its hash.
+	 */
+	public static function create_ticket( string $id ): string {
+		global $wpdb;
+
+		$ticket = time() . '-' . wp_generate_password( 40, false );
+		$wpdb->update( $wpdb->runs, array( 'ticket' => wp_hash( $id . '|' . $ticket, 'nonce' ) ), array( 'id' => $id ) );
+
+		return $ticket;
+	}
+
+	/**
+	 * Takes a ticket. It is only good once, for this run, and for ten minutes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id     ID of the run.
+	 * @param string $ticket The ticket.
+	 * @return bool Whether it was good.
+	 */
+	public static function use_ticket( string $id, string $ticket ): bool {
+		global $wpdb;
+
+		if ( ! self::is_installed() || (int) $ticket < time() - 10 * MINUTE_IN_SECONDS ) {
+			return false;
+		}
+
+		return (bool) $wpdb->update(
+			$wpdb->runs,
+			array( 'ticket' => '' ),
+			array(
+				'id'     => $id,
+				'ticket' => wp_hash( $id . '|' . $ticket, 'nonce' ),
+			)
+		);
+	}
+
+	/**
+	 * Changes a run, only for the worker that has it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string               $id     ID of the run.
+	 * @param string               $worker Token of the worker.
+	 * @param array<string, mixed> $values New values.
+	 */
+	public static function update( string $id, string $worker, array $values ): void {
+		global $wpdb;
+
+		$wpdb->update(
+			$wpdb->runs,
+			$values,
+			array(
+				'id'     => $id,
+				'worker' => $worker,
+				'state'  => 'running',
+			)
+		);
+	}
+
+	/**
+	 * Changes the state of a run, if it has the expected one. A worker that has the run loses it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string      $id      ID of the run.
+	 * @param string[]    $from    The expected states.
+	 * @param string      $to      The new state.
+	 * @param int         $expires Optional. When the run can be deleted. 0 leaves it as it is.
+	 * @param string|null $result  Optional. JSON of the result. Null leaves it as it is.
+	 * @return bool Whether it changed.
+	 */
+	public static function change_state( string $id, array $from, string $to, int $expires = 0, ?string $result = null ): bool {
+		global $wpdb;
+
+		$values = $wpdb->prepare( "state = %s, state_since = UNIX_TIMESTAMP(), worker = '', worker_until = 0", $to );
+		if ( $expires ) {
+			$values .= $wpdb->prepare( ', ended_gmt = %s, expires = %d', gmdate( 'Y-m-d H:i:s' ), $expires );
+		}
+		if ( null !== $result ) {
+			$values .= $wpdb->prepare( ', result = %s', $result );
+		}
+
+		return (bool) $wpdb->query(
+			$wpdb->prepare( 'UPDATE %i SET ', $wpdb->runs ) . $values // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
+			. $wpdb->prepare( ' WHERE id = %s AND state IN (' . implode( ', ', array_fill( 0, count( $from ), '%s' ) ) . ')', array_merge( array( $id ), $from ) ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Only placeholders.
+		);
+	}
+
+	/**
+	 * Finds the run that needs a worker the most: one that lost it, or else a queued one.
+	 *
+	 * The queue goes from person to person. The one whose runs did not have a turn for the longest time is next, so that
+	 * nobody can keep the others waiting with many runs.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @return string|null Its ID. Null if there is none, or no room for a queued one.
+	 */
+	public static function get_next(): ?string {
+		global $wpdb;
+
+		if ( ! self::is_installed() ) {
+			return null;
+		}
+
+		// One that is wanted gets its worker from a browser.
+		$run = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT r.id, r.state FROM %i r
+				WHERE r.wanted_until <= UNIX_TIMESTAMP() AND r.not_before <= UNIX_TIMESTAMP() AND ( r.state = 'queued' OR ( r.state = 'running' AND r.worker_until <= UNIX_TIMESTAMP() ) )
+				ORDER BY CASE r.state WHEN 'running' THEN 0 ELSE 1 END, ( SELECT MAX( o.worker_since ) FROM %i o WHERE o.user_id = r.user_id ), r.state_since LIMIT 1",
+				$wpdb->runs,
+				$wpdb->runs
+			)
+		);
+
+		return $run && ( 'running' === $run->state || self::count( 'running' ) < WP_Run_Worker::get_max_runs() ) ? $run->id : null;
+	}
+
+	/**
+	 * Returns how many seconds it takes until a run that has to wait a moment can go on.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @return int|null The seconds. Null if there is none.
+	 */
+	public static function get_pause(): ?int {
+		global $wpdb;
+
+		if ( ! self::is_installed() ) {
+			return null;
+		}
+
+		$pause = $wpdb->get_var( $wpdb->prepare( "SELECT MIN( not_before ) - UNIX_TIMESTAMP() FROM %i WHERE state = 'running' AND worker = '' AND not_before > UNIX_TIMESTAMP()", $wpdb->runs ) );
+		return null === $pause ? null : (int) $pause;
+	}
+
+	/**
+	 * Counts the runs of a user that are not over.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int $user_id ID of the user.
+	 */
+	public static function count_open_of( int $user_id ): int {
+		global $wpdb;
+
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE user_id = %d AND state IN ( 'queued', 'running', 'waiting' )", $wpdb->runs, $user_id ) );
+	}
+
+	/**
+	 * Counts the runs with a state.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $state  The state.
+	 * @param int    $before Optional. Only those that have it since before this time. Default 0, for all.
+	 */
+	public static function count( string $state, int $before = 0 ): int {
+		global $wpdb;
+
+		$where = $before ? $wpdb->prepare( ' AND state_since < %d', $before ) : '';
+
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE state = %s', $wpdb->runs, $state ) . $where ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
+	}
+
+	/**
+	 * Returns runs of a user, the newest first.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int|null $user_id ID of the user. Null for all users.
+	 * @param string[] $states  Optional. Only those with one of these states.
+	 * @param int      $limit   Optional. Highest number. Default 100.
+	 * @param int      $offset  Optional. How many to leave out. Default 0.
+	 * @return array<int, array<string, string|null>> The rows.
+	 * @phpstan-return list<Run_Row>
+	 */
+	public static function find( ?int $user_id, array $states = array(), int $limit = 100, int $offset = 0 ): array {
+		global $wpdb;
+
+		if ( ! self::is_installed() ) {
+			return array();
+		}
+
+		$where = null === $user_id ? '1 = 1' : $wpdb->prepare( 'user_id = %d', $user_id );
+		if ( $states ) {
+			$where .= $wpdb->prepare( ' AND state IN (' . implode( ', ', array_fill( 0, count( $states ), '%s' ) ) . ')', $states ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Only placeholders.
+		}
+
+		return $wpdb->get_results(
+			$wpdb->prepare( 'SELECT * FROM %i WHERE ', $wpdb->runs ) . $where // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
+			. $wpdb->prepare( ' ORDER BY created_gmt DESC, id LIMIT %d OFFSET %d', $limit, $offset ),
+			ARRAY_A
+		);
+	}
+
+	/**
+	 * Stores the context of a run again.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id   ID of the run.
+	 * @param string $json The context.
+	 */
+	public static function set_context( string $id, string $json ): void {
+		global $wpdb;
+
+		$wpdb->update( $wpdb->runs, array( 'context' => $json ), array( 'id' => $id ) );
+	}
+
+	/**
+	 * Deletes runs with their events.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string[] $ids IDs of the runs.
+	 * @return bool Whether all of them are gone.
+	 */
+	public static function delete( array $ids ): bool {
+		global $wpdb;
+
+		$is_gone = true;
+		foreach ( $ids as $id ) {
+			// The events first: without the run, nobody would find them anymore.
+			$is_gone = false !== $wpdb->delete( $wpdb->run_events, array( 'run_id' => $id ) )
+				&& false !== $wpdb->delete( $wpdb->runs, array( 'id' => $id ) )
+				&& $is_gone;
+		}
+		return $is_gone;
+	}
+
+	/**
+	 * Lets the connection to the database show that this worker lives.
+	 *
+	 * The database gives such a lock free when PHP dies, but not while PHP waits for something that takes longer
+	 * than the lease. It only protects a worker. Where it does not work, only the lease counts.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $id ID of the run.
+	 */
+	private static function hold( string $id ): void {
+		self::query_lock( 'GET_LOCK( %s, 0 )', $id );
+	}
+
+	/**
+	 * Gives the run back.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $id ID of the run.
+	 */
+	public static function let_go( string $id ): void {
+		self::query_lock( 'RELEASE_LOCK( %s )', $id );
+	}
+
+	/**
+	 * Checks if the connection of a worker is still open.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $id ID of the run.
+	 */
+	private static function is_alive( string $id ): bool {
+		return '0' === self::query_lock( 'IS_FREE_LOCK( %s )', $id );
+	}
+
+	/**
+	 * Calls a function of the database for locks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $call The call, with a placeholder for the name.
+	 * @param string $id   ID of the run.
+	 * @return string|null The result. Null where it does not work.
+	 */
+	private static function query_lock( string $call, string $id ): ?string {
+		global $wpdb;
+
+		$suppress = $wpdb->suppress_errors();
+		// The name is for the whole database server.
+		$result = $wpdb->get_var( $wpdb->prepare( "SELECT $call", 'wp_run_' . md5( DB_NAME . $wpdb->prefix . $id ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The calls are only from this class, with their placeholder.
+		$wpdb->suppress_errors( $suppress );
+
+		return $result;
+	}
+}

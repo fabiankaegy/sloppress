@@ -56,7 +56,7 @@
 					if ( body && body.hasClass( 'interim-login-success' ) ) {
 						hide();
 					} else {
-						parent.css( 'max-height', height + 40 + 'px' );
+						parent.css( 'max-height', height + 16 + 'px' );
 					}
 				} else if ( ! body || ! body.length ) {
 					// Catch "silent" iframe origin exceptions in WebKit
