@@ -10,13 +10,18 @@
  * Prints the row that says how people log in, when there is another way than a password.
  */
 function wp_login_setting_row() {
-	$methods = wp_get_login_methods();
-	if ( ! $methods ) {
-		return;
-	}
+	$methods    = array_filter( wp_get_login_methods(), static fn( $method ) => ! $method['is_hidden'] );
 	$is_network = is_network_admin();
 	$is_fixed   = defined( 'WP_LOGIN_ONLY_WITH' ) || ( ! $is_network && _wp_is_login_rule_of_network() );
 	$current    = $is_network ? _wp_get_login_rule_of_network() : wp_get_only_login_method();
+	if ( ! $methods && ! $current ) {
+		return;
+	}
+
+	// The rule stays when its plugin is not active, and has to be there to be turned off.
+	if ( $current && ! isset( $methods[ $current ] ) ) {
+		$methods[ $current ] = array( 'label' => $current );
+	}
 	?>
 <tr>
 <th scope="row"><label for="login_only_with"><?php _e( 'Ways to log in' ); ?></label></th>
@@ -43,6 +48,9 @@ function wp_login_setting_row() {
 			_e( 'Another choice than the first counts for all sites. When that way does not work, super admins can still log in with their password and a code by email.' );
 		} else {
 			_e( 'When only one way is left and it does not work, administrators can still log in with their password and a code by email.' );
+			if ( is_multisite() ) {
+				echo ' ' . __( 'People who log in on another site of the network are logged in here too, so only the network can rule that out.' );
+			}
 		}
 		?>
 	</p>
@@ -66,7 +74,7 @@ function wp_save_login_setting() {
 	}
 
 	$name = wp_unslash( $name );
-	if ( '' === $name || isset( wp_get_login_methods()[ $name ] ) ) {
+	if ( '' === $name || isset( wp_get_login_methods()[ $name ] ) && ! wp_get_login_methods()[ $name ]['is_hidden'] ) {
 		if ( is_network_admin() ) {
 			update_site_option( 'login_only_with', $name );
 		} elseif ( ! _wp_is_login_rule_of_network() ) {

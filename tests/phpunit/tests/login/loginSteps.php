@@ -8,6 +8,7 @@
  * @covers ::wp_register_login_step
  * @covers ::wp_get_open_login_steps
  * @covers WP_Pending_Login
+ * @covers WP_Login_Limit
  * @covers WP_Session_Tokens
  */
 class Tests_Login_LoginSteps extends WP_UnitTestCase {
@@ -543,6 +544,293 @@ class Tests_Login_LoginSteps extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Someone with the password has put the cookie of their own login into the browser of the person.
+	 */
+	public function test_a_step_does_not_count_for_a_planted_login() {
+		$this->add_step();
+		$this->add_step( 'test/two', array( 'order' => 20 ) );
+		$this->sign_on();
+		$this->next_request();
+		$planted = $_COOKIE[ PENDING_LOGIN_COOKIE ];
+		$login   = $this->do_step();
+		$this->next_request();
+		$this->assertSame( 'test/two', WP_Pending_Login::get_current()->get_step()['name'] );
+		$this->assertCount( 1, $this->get_raw_sessions() );
+
+		$mine                            = $_COOKIE[ PENDING_LOGIN_COOKIE ];
+		$_COOKIE[ PENDING_LOGIN_COOKIE ] = $planted;
+		$this->assertNull( WP_Pending_Login::get_current() );
+		$this->sign_on();
+		$this->next_request();
+		$this->assertSame( 'test/one', WP_Pending_Login::get_current()->get_step()['name'], 'The password does not take it over.' );
+
+		// The receipt has a token of its own, too.
+		$_COOKIE[ PENDING_LOGIN_COOKIE ] = $mine;
+		$login                           = $this->do_step();
+		$before                          = $_COOKIE[ PENDING_LOGIN_COOKIE ];
+		$receipt                         = null;
+		add_action(
+			'wp_login',
+			static function () use ( &$receipt ) {
+				$receipt = $_COOKIE[ PENDING_LOGIN_COOKIE ];
+			}
+		);
+		$this->assertTrue( $login->finish() );
+		$this->assertNotNull( $receipt );
+		$this->assertNotSame( $before, $receipt );
+	}
+
+	/**
+	 * @dataProvider data_ends
+	 *
+	 * @param callable $end What happens while a step checks the answer, which can take a while.
+	 */
+	public function test_a_login_that_has_ended_does_not_finish( $end ) {
+		$this->add_step(
+			'test/one',
+			array(
+				'submit' => static function () use ( $end ) {
+					$end();
+					return true;
+				},
+			)
+		);
+		$this->sign_on();
+		$this->next_request();
+		$login = WP_Pending_Login::get_current();
+		$this->assertWPError( $login->submit( $login->get_step() ) );
+		$this->assertTrue( $login->has_ended() );
+		$this->assertFalse( $login->finish() );
+		$this->next_request();
+		$this->assertFalse( is_user_logged_in() );
+		$this->assertSame( '', get_user_meta( self::$user->ID, 'session_tokens', true ), 'Nothing comes back.' );
+	}
+
+	public function data_ends(): array {
+		return array(
+			'new password'       => array(
+				static function () {
+					wp_set_password( 'new', self::$user->ID );
+					WP_Session_Tokens::get_instance( self::$user->ID )->destroy_all();
+				},
+			),
+			'log out everywhere' => array( static fn() => WP_Session_Tokens::get_instance( self::$user->ID )->destroy_all() ),
+			'canceled'           => array( static fn() => WP_Pending_Login::get_current()->cancel() ),
+			'in another request' => array(
+				static function () {
+					global $wpdb;
+					$wpdb->delete(
+						$wpdb->usermeta,
+						array(
+							'user_id'  => self::$user->ID,
+							'meta_key' => 'session_tokens',
+						)
+					);
+				},
+			),
+		);
+	}
+
+	public function test_a_step_that_is_gone_is_not_done() {
+		$this->add_step();
+		$this->sign_on();
+		$this->next_request();
+		$this->remove_step( 'test/one' );
+		$login = WP_Pending_Login::get_current();
+		$this->assertNull( $login->get_step() );
+		$this->assertSame( array( 'test/one' ), array_values( $login->get_missing_steps() ) );
+		$this->assertFalse( $login->finish() );
+	}
+
+	/**
+	 * A plugin logs someone in on `init`, before another one has added its callback.
+	 */
+	public function test_a_login_waits_for_steps_that_come_later() {
+		$this->add_step( 'test/late' );
+		_wp_store_login_step_names();
+		$this->remove_step( 'test/late' );
+
+		$init = $GLOBALS['wp_actions']['init'];
+		unset( $GLOBALS['wp_actions']['init'] );
+		wp_set_auth_cookie( self::$user->ID );
+		$this->assertTrue( WP_Pending_Login::is_held() );
+		$GLOBALS['wp_actions']['init'] = $init;
+
+		$this->next_request();
+		$this->assertFalse( is_user_logged_in() );
+		$this->add_step( 'test/late' );
+		$this->assertSame( 'test/late', WP_Pending_Login::get_current()->get_step()['name'] );
+
+		// Who does not need it is logged in on that page.
+		$this->add_step( 'test/late', array( 'is_needed' => '__return_false' ) );
+		$this->assertTrue( WP_Pending_Login::get_current()->finish() );
+	}
+
+	public function test_a_callback_that_was_added_late_counts() {
+		$this->assertSame( array(), wp_get_open_login_steps( self::$user ) );
+		add_action(
+			'login_steps_init',
+			static function () {
+				wp_register_login_step( 'test/late', array_fill_keys( array( 'is_needed', 'render', 'submit' ), '__return_true' ) );
+			}
+		);
+		wp_set_auth_cookie( self::$user->ID );
+		$this->assertTrue( WP_Pending_Login::is_held() );
+	}
+
+	public function test_a_user_who_was_set_before_the_cookie() {
+		$this->add_step();
+		wp_set_current_user( self::$user->ID );
+		wp_set_auth_cookie( self::$user->ID );
+		$this->assertFalse( current_user_can( 'read' ) );
+	}
+
+	public function test_a_place_for_sessions_that_drops_fields() {
+		add_filter( 'session_token_manager', static fn() => 'Tests_Login_Sessions_With_Columns' );
+		wp_set_auth_cookie( self::$user->ID );
+		$this->assertCount( 1, $this->get_raw_sessions(), 'Without steps, it works.' );
+
+		$this->add_step();
+		try {
+			wp_set_auth_cookie( self::$user->ID );
+			$this->fail( 'It goes on.' );
+		} catch ( WPDieException $error ) {
+			$this->assertStringContainsString( 'Tests_Login_Sessions_With_Columns', $error->getMessage() );
+		}
+		$this->assertCount( 1, $this->get_raw_sessions() );
+		$this->assertArrayNotHasKey( PENDING_LOGIN_COOKIE, $this->jar );
+	}
+
+	public function test_a_done_step_gets_old() {
+		$this->add_step();
+		$this->add_step( 'test/two', array( 'order' => 20 ) );
+		$this->sign_on();
+		$this->next_request();
+		$this->do_step();
+		$this->next_request();
+
+		$sessions = $this->get_raw_sessions();
+		$sessions[ array_key_first( $sessions ) ]['pending']['steps']['test/one'] -= WP_Pending_Login::LIFETIME;
+		update_user_meta( self::$user->ID, 'session_tokens', $sessions );
+		$this->sign_on();
+		$this->next_request();
+		$this->assertSame( 'test/one', WP_Pending_Login::get_current()->get_step()['name'] );
+	}
+
+	/**
+	 * A plugin for Basic authentication asks before WordPress knows that it is a request of the REST API.
+	 */
+	public function test_a_password_in_the_headers() {
+		$this->add_step();
+		$result = null;
+		add_filter(
+			'determine_current_user',
+			static function () use ( &$result ) {
+				$result = wp_authenticate( 'steps', 'password' );
+				return $result instanceof WP_User ? $result->ID : false;
+			},
+			30
+		);
+		$GLOBALS['current_user'] = null;
+		$this->assertSame( 0, get_current_user_id() );
+		$this->assertSame( 'login_steps_open', $result->get_error_code() );
+	}
+
+	public function test_wrong_answers_make_people_wait_over_all_logins() {
+		$answers = array();
+		$checks  = 0;
+		$this->add_step(
+			'test/one',
+			array(
+				'submit' => static function () use ( &$checks, &$answers ) {
+					++$checks;
+					return array_shift( $answers ) ?? new WP_Error( 'wrong', 'Wrong' );
+				},
+			)
+		);
+		$mails = array();
+		add_filter(
+			'pre_wp_mail',
+			static function ( $sent, $mail ) use ( &$mails ) {
+				$mails[] = $mail['to'];
+				return true;
+			},
+			10,
+			2
+		);
+		$answer = function () {
+			if ( ! WP_Pending_Login::get_current() ) {
+				$this->sign_on();
+				$this->next_request();
+			}
+			$login = WP_Pending_Login::get_current();
+			$code  = $login->submit( $login->get_step() );
+			$this->next_request();
+			return is_wp_error( $code ) ? $code->get_error_code() : $code;
+		};
+		$later  = static function ( int $seconds ) {
+			global $wpdb;
+			$state = WP_Login_Limit::read( self::$user->ID );
+			$wpdb->update(
+				$wpdb->options,
+				array( 'option_value' => ( $state['from'] ? $state['from'] - $seconds : 0 ) . ":{$state['count']}:" . ( $state['last'] - $seconds ) ),
+				array( 'option_name' => '_login_limit_' . self::$user->ID )
+			);
+		};
+
+		for ( $i = 0; $i < 30; $i++ ) {
+			$answer();
+		}
+		$this->assertSame( 5, $checks, 'After five, nothing is checked, also in a new login.' );
+		$later( MINUTE_IN_SECONDS + 1 );
+		for ( $i = 0; $i < 10; $i++ ) {
+			$answer();
+		}
+		$this->assertSame( 10, $checks );
+		$this->assertSame( array( self::$user->user_email ), $mails, 'The person hears about it.' );
+		$later( MINUTE_IN_SECONDS + 1 );
+		$this->assertSame( 'login_step_wait', $answer(), 'The second wait is longer.' );
+		$later( MINUTE_IN_SECONDS + 1 );
+		$this->assertSame( 'wrong', $answer() );
+
+		// What is no answer does not count.
+		$answers = array_fill( 0, 20, new WP_Error( 'sent', 'A new code is on its way', 'message' ) );
+		for ( $i = 0; $i < 20; $i++ ) {
+			$this->assertSame( 'sent', $answer() );
+		}
+		$this->assertSame( 11, WP_Login_Limit::read( self::$user->ID )['count'] );
+
+		$answers = array( true );
+		$this->assertTrue( $answer() );
+		$this->assertSame( 0, WP_Login_Limit::read( self::$user->ID )['count'] );
+	}
+
+	public function test_a_wrong_password_does_not_count() {
+		$this->add_step();
+		for ( $i = 0; $i < 10; $i++ ) {
+			$this->assertWPError( $this->sign_on( array( 'user_password' => 'wrong' ) ) );
+		}
+		$this->assertSame( 0, WP_Login_Limit::read( self::$user->ID )['count'] );
+	}
+
+	/**
+	 * @group ms-required
+	 */
+	public function test_a_plugin_of_one_site_is_not_enough_in_a_network() {
+		$this->assertTrue( _wp_is_from_whole_network( '__return_true' ) );
+		$this->assertTrue( _wp_is_from_whole_network( 'strlen' ) );
+		$folder = WP_PLUGIN_DIR . '/login-step-of-a-test';
+		wp_mkdir_p( $folder );
+		file_put_contents( "$folder/plugin.php", '<?php return static fn() => true;' );
+		$callback = require "$folder/plugin.php";
+		$this->assertFalse( _wp_is_from_whole_network( $callback ) );
+		update_site_option( 'active_sitewide_plugins', array( 'login-step-of-a-test/plugin.php' => time() ) );
+		$this->assertTrue( _wp_is_from_whole_network( $callback ) );
+		unlink( "$folder/plugin.php" );
+		rmdir( $folder );
+	}
+
+	/**
 	 * A plugin can send every visit of the login to its provider, which sends people back at once.
 	 */
 	public function test_a_loop_ends() {
@@ -646,5 +934,15 @@ class Tests_Login_LoginSteps extends WP_UnitTestCase {
 		wp_set_auth_cookie( self::$user->ID );
 		$this->assertTrue( WP_Pending_Login::is_held() );
 		$this->assertNotSame( $cookie, $this->jar );
+	}
+}
+
+/**
+ * A place for sessions that only keeps the fields that it knows.
+ */
+class Tests_Login_Sessions_With_Columns extends WP_User_Meta_Session_Tokens {
+ // phpcs:ignore Generic.Files.OneObjectStructurePerFile.MultipleFound
+	protected function update_session( $verifier, $session = null ) {
+		parent::update_session( $verifier, $session ? array_intersect_key( $session, array_flip( array( 'expiration', 'ip', 'ua', 'login' ) ) ) : null );
 	}
 }

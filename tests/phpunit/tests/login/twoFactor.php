@@ -160,15 +160,14 @@ class Tests_Login_TwoFactor extends WP_UnitTestCase {
 		);
 	}
 
-	public function test_limit() {
+	public function test_confirming_a_session_has_the_limit_too() {
 		list( , $codes ) = $this->turn_on();
 		$this->mails     = array();
-		for ( $i = 0; $i < WP_Two_Factor::MAX_TRIES_PER_HOUR; $i++ ) {
-			$this->assertSame( 'two_factor_wrong_code', WP_Two_Factor::check( self::$user, 'abcdef', 'app' )->get_error_code() );
+		$this->assertSame( 'two_factor_empty', WP_Two_Factor::confirm( self::$user, ' ' )->get_error_code() );
+		for ( $i = 0; $i < WP_Login_Limit::TRIES; $i++ ) {
+			$this->assertSame( 'two_factor_wrong_code', WP_Two_Factor::confirm( self::$user, 'abcdef' )->get_error_code() );
 		}
-		$this->assertSame( 'two_factor_limit', WP_Two_Factor::check( self::$user, 'abcdef', 'app' )->get_error_code() );
-		$this->assertCount( 1, $this->mails, 'The person hears about it once.' );
-		$this->assertTrue( WP_Two_Factor::check( self::$user, $codes[0], 'recovery' ) );
+		$this->assertSame( 'login_step_wait', WP_Two_Factor::confirm( self::$user, $codes[0] )->get_error_code() );
 	}
 
 	public function test_import() {

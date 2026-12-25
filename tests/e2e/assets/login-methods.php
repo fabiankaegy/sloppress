@@ -66,9 +66,24 @@ if ( $company ) {
 	);
 }
 
-// Only the test of the settings uses what the site has stored, so that one test does not change the others.
-if ( $company && ! isset( $_COOKIE['e2e_stored_setting'] ) ) {
-	add_filter( 'pre_option_login_only_with', static fn() => isset( $_COOKIE['e2e_only_company'] ) ? 'e2e/acme' : '' );
+// The rule is only for the browser with the cookie. It counts for the whole site, and other tests run at the same time.
+if ( isset( $_COOKIE['e2e_only_company'] ) ) {
+	add_filter( 'pre_option_login_only_with', static fn() => 'e2e/acme' );
+}
+
+// The test of the settings stores it in another place, for the same reason. Each test adds a copy of this file.
+if ( isset( $_COOKIE['e2e_stored_setting'] ) && ! defined( 'E2E_STORED_SETTING' ) ) {
+	define( 'E2E_STORED_SETTING', true );
+	add_filter( 'pre_option_login_only_with', static fn() => get_option( 'e2e_login_only_with', '' ) );
+	add_filter(
+		'pre_update_option_login_only_with',
+		static function ( $value, $old_value ) {
+			update_option( 'e2e_login_only_with', $value );
+			return $old_value;
+		},
+		10,
+		2
+	);
 }
 
 // A step for everybody who did not use a second factor yet.

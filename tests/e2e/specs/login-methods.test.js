@@ -214,6 +214,20 @@ test.describe( 'Other ways to log in', () => {
 		await expect( page ).toHaveTitle( /Check your email/ );
 	} );
 
+	test( 'an administrator gets in when the plugin is gone', async ( {
+		loggedOutPage: page,
+		baseURL,
+	} ) => {
+		await setCookies( page, baseURL, { e2e_only_company: '1' } );
+		await page.goto( '/wp-login.php' );
+		await expect(
+			page.getByText( 'it is not available at the moment' )
+		).toBeVisible();
+		await page.getByRole( 'link', { name: 'administrator' } ).click();
+		await logIn( page, admin );
+		await expect( page ).toHaveTitle( /Check your email/ );
+	} );
+
 	test( 'the general settings decide it', async ( { page, baseURL } ) => {
 		await setCookies( page, baseURL, {
 			e2e_company: 'works',

@@ -26,8 +26,7 @@ final class WP_Pending_Login {
 	/**
 	 * How many wrong answers end the login.
 	 *
-	 * This saves the server work. Two answers at the same time can count as one, so a step that checks a short code
-	 * needs a limit for each user on its own.
+	 * The limit for guessing is WP_Login_Limit, which counts over all logins of a user.
 	 */
 	const MAX_FAILURES = 10;
 
@@ -69,9 +68,14 @@ final class WP_Pending_Login {
 	 */
 	private static bool $keeps_receipt = false;
 
+	/**
+	 * Whether the login has ended since this request has started.
+	 */
+	private bool $has_ended = false;
+
 	private function __construct(
 		public readonly WP_User $user,
-		private readonly string $token,
+		private string $token,
 		private array $data
 	) {}
 
@@ -109,9 +113,11 @@ final class WP_Pending_Login {
 		if ( '' !== $method['method'] ) {
 			$values['login_method'] = $method;
 		}
-		if ( wp_get_open_login_steps( $user, array_keys( $done ), $method ) ) {
+		$open = array_unique( array_merge( array_keys( wp_get_open_login_steps( $user, array_keys( $done ), $method ) ), array_diff( _wp_get_missing_login_steps(), array_keys( $done ) ) ) );
+		if ( $open ) {
 			$values['pending'] = array(
 				'steps'    => $done,
+				'open'     => array_values( $open ),
 				'method'   => $method,
 				'password' => self::hash_password( $user ),
 				'failures' => 0,
@@ -155,7 +161,12 @@ final class WP_Pending_Login {
 	 */
 	private static function get_steps_of_pending_login( int $user_id ): array {
 		$login = self::get_from_cookie();
-		return $login && $login->user->ID === $user_id ? $login->data['steps'] : array();
+		if ( ! $login || $login->user->ID !== $user_id ) {
+			return array();
+		}
+
+		// Another login must not make them last longer.
+		return array_filter( $login->data['steps'], static fn( $time ) => is_int( $time ) && $time > time() - self::LIFETIME );
 	}
 
 	/**
@@ -171,6 +182,8 @@ final class WP_Pending_Login {
 	public static function hold( int $user_id, string $token, bool $remember, bool $secure, int $expiration ): bool {
 		$login = self::get( $user_id, $token );
 		if ( ! $login ) {
+			// A second login in this request can have no open steps.
+			self::$held = null;
 			return false;
 		}
 
@@ -199,6 +212,11 @@ final class WP_Pending_Login {
 
 		self::send_cookie( $user_id . '|' . $token, $secure );
 		self::$held = $login;
+
+		// Many plugins do this before they set the cookie.
+		if ( get_current_user_id() === $user_id ) {
+			wp_set_current_user( 0 );
+		}
 
 		if ( $unseen >= self::MAX_UNSEEN ) {
 			$login->cancel();
@@ -248,6 +266,7 @@ final class WP_Pending_Login {
 		if (
 			! $data ||
 			! is_array( $data['steps'] ?? null ) ||
+			! is_array( $data['open'] ?? null ) ||
 			! is_array( $data['method'] ?? null ) ||
 			! is_int( $data['failures'] ?? null ) ||
 			! is_string( $data['password'] ?? null ) ||
@@ -291,6 +310,54 @@ final class WP_Pending_Login {
 	}
 
 	/**
+	 * Returns the names of steps that were open when the login has started, and that nothing registers in this request.
+	 *
+	 * Nobody knows if they are done, so the login can not finish.
+	 *
+	 * @return string[]
+	 */
+	public function get_missing_steps(): array {
+		return array_diff( $this->data['open'], array_keys( $this->data['steps'] ), _wp_get_login_step_names() );
+	}
+
+	/**
+	 * Reads the login again, because it can have ended while this request was busy: with a new password, with "Log out
+	 * everywhere", or in another tab.
+	 *
+	 * @return bool Whether it is still there.
+	 */
+	private function refresh(): bool {
+		clean_user_cache( $this->user->ID );
+		wp_cache_delete( $this->user->ID, 'user_meta' );
+		$login = self::get( $this->user->ID, $this->token );
+		if ( $login ) {
+			$this->data = $login->data;
+		} else {
+			$this->has_ended = true;
+		}
+		return null !== $login;
+	}
+
+	/**
+	 * Gives the login a new token, and the browser a new cookie.
+	 *
+	 * Someone with the password could have put the cookie of their own login into this browser. What the person does
+	 * here must not count for them.
+	 */
+	private function replace_token(): void {
+		$token = WP_Session_Tokens::get_instance( $this->user->ID )->replace_pending( $this->token );
+		if ( null === $token ) {
+			$this->has_ended = true;
+			return;
+		}
+		$this->token = $token;
+		self::send_cookie( $this->user->ID . '|' . $token, ! empty( $this->data['secure'] ) );
+
+		// A plugin can log the person in once more in this request.
+		$_COOKIE[ PENDING_LOGIN_COOKIE ] = $this->user->ID . '|' . $token;
+	}
+
+	/**
 	 * Returns the value that the form of a step sends. Another site and an old tab do not have it.
 	 *
 	 * @param string $step The name of the step.
@@ -303,13 +370,25 @@ final class WP_Pending_Login {
 	 * Checks an answer.
 	 *
 	 * @param array $step The step, from get_step().
-	 * @return true|WP_Error True when the step is done. The login is over after too many errors, see is_over().
+	 * @return true|WP_Error True when the step is done. After an error, the login can be over, see is_over() and
+	 *                       has_ended().
 	 */
 	public function submit( array $step ): true|WP_Error {
+		$limit = WP_Login_Limit::take( $this->user );
+		if ( is_wp_error( $limit ) ) {
+			return $this->fail( $limit );
+		}
+
 		$result = call_user_func( $step['submit'], $this->user, $this->get_way( $step ) );
 
+		if ( ! $this->refresh() ) {
+			return new WP_Error( 'login_step_expired', __( 'Your login took too long. Please log in again.' ) );
+		}
+
 		if ( true === $result ) {
+			WP_Login_Limit::clear( $this->user );
 			$this->save( array( 'steps' => array( $step['name'] => time() ) + $this->data['steps'] ) );
+			$this->replace_token();
 			return true;
 		}
 
@@ -319,15 +398,23 @@ final class WP_Pending_Login {
 
 		// Such as "A new code is on its way".
 		if ( 'message' === $result->get_error_data() ) {
+			WP_Login_Limit::give_back( $this->user );
 			return $result;
 		}
 
+		return $this->fail( $result );
+	}
+
+	/**
+	 * Counts a wrong answer, and ends the login after too many.
+	 */
+	private function fail( WP_Error $error ): WP_Error {
 		$this->save( array( 'failures' => $this->data['failures'] + 1 ) );
 		if ( $this->is_over() ) {
 			$this->cancel();
 		}
 
-		return $result;
+		return $error;
 	}
 
 	/**
@@ -342,6 +429,13 @@ final class WP_Pending_Login {
 	 */
 	public function is_over(): bool {
 		return $this->data['failures'] >= self::MAX_FAILURES;
+	}
+
+	/**
+	 * Whether the login has ended while this request was busy with it.
+	 */
+	public function has_ended(): bool {
+		return $this->has_ended;
 	}
 
 	/**
@@ -373,7 +467,7 @@ final class WP_Pending_Login {
 	 * @return bool Whether they are logged in.
 	 */
 	public function finish(): bool {
-		if ( $this->get_step() ) {
+		if ( ! $this->refresh() || $this->get_step() || $this->get_missing_steps() ) {
 			return false;
 		}
 
@@ -385,6 +479,7 @@ final class WP_Pending_Login {
 		$expire  = static fn( $seconds ) => $length > 0 ? $length : $seconds;
 
 		$this->save( array( 'finished' => true ) );
+		$this->replace_token();
 		self::$keeps_receipt = true;
 
 		self::$held      = null;

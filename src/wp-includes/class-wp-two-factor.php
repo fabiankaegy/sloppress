@@ -38,16 +38,6 @@ final class WP_Two_Factor {
 	const RECOVERY_CODES = 10;
 
 	/**
-	 * Codes that someone can enter for each user and hour, over all logins.
-	 */
-	const MAX_TRIES_PER_HOUR = 20;
-
-	/**
-	 * After this many wrong codes in an hour, the person gets an email, because someone knows the password.
-	 */
-	const TRIES_BEFORE_EMAIL = 10;
-
-	/**
 	 * How long a second factor counts for changing the settings of it, in seconds.
 	 */
 	const CONFIRMED_FOR = 10 * MINUTE_IN_SECONDS;
@@ -349,9 +339,18 @@ final class WP_Two_Factor {
 	 * @return true|WP_Error
 	 */
 	public static function confirm( WP_User $user, string $code ): true|WP_Error {
+		$limit = WP_Login_Limit::take( $user );
+		if ( is_wp_error( $limit ) ) {
+			// The text has markup for the login.
+			return new WP_Error( $limit->get_error_code(), wp_strip_all_tags( $limit->get_error_message() ) );
+		}
+
 		$result = self::check( $user, $code, preg_match( '/^\s*(\d\s*){6}$/', $code ) ? 'app' : 'recovery' );
 		if ( true === $result ) {
+			WP_Login_Limit::clear( $user );
 			self::confirm_session( $user );
+		} elseif ( 'message' === $result->get_error_data() ) {
+			WP_Login_Limit::give_back( $user );
 		}
 		return $result;
 	}
@@ -370,7 +369,7 @@ final class WP_Two_Factor {
 	}
 
 	/**
-	 * Checks a code, with the limits for wrong ones.
+	 * Checks a code. The caller asks WP_Login_Limit before that.
 	 *
 	 * @param WP_User $user The user.
 	 * @param string  $code The code.
@@ -380,19 +379,6 @@ final class WP_Two_Factor {
 	public static function check( WP_User $user, string $code, string $way ): true|WP_Error {
 		if ( '' === trim( $code ) ) {
 			return new WP_Error( 'two_factor_empty', __( 'Please enter the code.' ), 'message' );
-		}
-
-		// It counts before the check, so that many answers at the same time do not get more tries.
-		$count = _wp_count_login_attempt( ( 'app' === $way ? 'code_' : 'recovery_' ) . $user->ID );
-		if ( self::TRIES_BEFORE_EMAIL === $count ) {
-			self::tell(
-				$user,
-				__( 'Someone may know your password' ),
-				__( 'Someone has entered your password, and then many wrong codes. If it was not you, please change your password now. Two-factor authentication has kept them out.' )
-			);
-		}
-		if ( $count > self::MAX_TRIES_PER_HOUR ) {
-			return new WP_Error( 'two_factor_limit', __( 'There were too many wrong codes. Please try again in an hour.' ) );
 		}
 
 		if ( 'app' === $way ? self::check_app_code( $user, $code ) : self::use_recovery_code( $user, $code ) ) {

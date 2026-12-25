@@ -38,13 +38,16 @@
  *     @type callable $url   Returns the address to go to, or a WP_Error. It runs after the click, so it can store
  *                           what the plugin needs when the person is back.
  *     @type int      $order Lower numbers come first. Default 10.
+ *     @type bool     $is_hidden Whether it has no button, such as for a plugin that lets an administrator look at the
+ *                               site as another person. It works next to the only way that a site allows. Default false.
  * }
  * @return bool Whether it is registered.
  */
 function wp_register_login_method( $name, $args ) {
 	global $wp_login_methods;
 
-	if ( ! doing_action( 'login_methods_init' ) || ! is_callable( $args['url'] ?? null ) || empty( $args['label'] ) ) {
+	$is_valid = ! empty( $args['label'] ) && ( ! empty( $args['is_hidden'] ) || is_callable( $args['url'] ?? null ) );
+	if ( ! $is_valid || ! doing_action( 'login_methods_init' ) ) {
 		_doing_it_wrong(
 			__FUNCTION__,
 			/* translators: 1: Name of a way to log in, 2: Name of an action. */
@@ -57,8 +60,10 @@ function wp_register_login_method( $name, $args ) {
 	$wp_login_methods[ $name ] = wp_parse_args(
 		$args,
 		array(
-			'icon'  => '',
-			'order' => 10,
+			'icon'      => '',
+			'order'     => 10,
+			'url'       => null,
+			'is_hidden' => false,
 		)
 	);
 
@@ -92,15 +97,17 @@ function wp_get_login_methods() {
  * Returns the name of the only way to log in, when the site allows no other.
  *
  * It is the option `login_only_with`, of the site or of the network. The one of the network counts for all of its
- * sites. The constant `WP_LOGIN_ONLY_WITH` in wp-config.php overrules both, and an empty one turns the rule off. When
- * its plugin is not active, the rule does not apply, because nobody could log in.
+ * sites. The constant `WP_LOGIN_ONLY_WITH` in wp-config.php overrules both, and an empty one turns the rule off.
+ *
+ * The rule stays when its plugin is not there. People can not log in then, apart from those who have the way back, see
+ * _wp_can_always_use_password().
  *
  * @return string|null The name, or null when people can use a password.
  */
 function wp_get_only_login_method() {
 	$name = _wp_is_login_rule_of_network() ? _wp_get_login_rule_of_network() : get_option( 'login_only_with', '' );
 
-	return is_string( $name ) && isset( wp_get_login_methods()[ $name ] ) ? $name : null;
+	return is_string( $name ) && '' !== $name ? $name : null;
 }
 
 /**
@@ -139,7 +146,11 @@ function _wp_is_login_rule_of_network() {
  *     wp_finish_login( $user, array( 'method' => 'my-plugin/acme' ) );
  *
  * Only call it when the plugin has checked itself, on the server, that the provider says who this is, that the
- * answer is for this site, and that it belongs to a login that this browser has started.
+ * answer is for this site, and that it belongs to a login that this browser has started. WordPress also refuses a
+ * browser that has not been at wp_get_login_method_url(), because another website could otherwise log someone in to an
+ * account that is not theirs. It can not see which login the answer belongs to, so the plugin has to compare that.
+ *
+ * A plugin can block a user with the filter {@see 'wp_authenticate_user'}, as for a password.
  *
  * About `second_factor`: it says that nobody has to ask this person for a second factor again. It is only true when
  * the provider tells you so for this login, in what you have checked, such as `amr` or `acr` of OpenID Connect or
@@ -154,6 +165,9 @@ function _wp_is_login_rule_of_network() {
  *     @type bool        $second_factor Whether the provider has checked a second factor in this login. Default false.
  *     @type bool        $remember      Whether to remember the user. Default false.
  *     @type string|null $redirect_to   Where to go. Default null, for the page where the login has started.
+ *     @type bool        $is_unasked    Whether it is right that this browser has not started the login, because people
+ *                                      can start at the provider, or because the plugin does something else. Default
+ *                                      false.
  * }
  */
 function wp_finish_login( $user, $args ): never {
@@ -164,9 +178,11 @@ function wp_finish_login( $user, $args ): never {
 			'second_factor' => false,
 			'remember'      => false,
 			'redirect_to'   => null,
+			'is_unasked'    => false,
 		)
 	);
 	$return = _wp_get_login_return();
+	$only   = wp_get_only_login_method();
 	$target = (string) ( $args['redirect_to'] ?? $return['redirect_to'] );
 
 	if ( $user instanceof WP_User && ! isset( wp_get_login_methods()[ $args['method'] ] ) ) {
@@ -174,8 +190,21 @@ function wp_finish_login( $user, $args ): never {
 		$user = new WP_Error( 'login_method_unknown', __( 'This way to log in is not available.' ) );
 	}
 
+	if ( $user instanceof WP_User && $only && $only !== $args['method'] && ! wp_get_login_methods()[ $args['method'] ]['is_hidden'] ) {
+		$user = new WP_Error( 'login_method_off', _wp_get_only_login_method_text( $only ) );
+	}
+
+	if ( $user instanceof WP_User && ! $args['is_unasked'] && $return['time'] < time() - HOUR_IN_SECONDS ) {
+		$user = new WP_Error( 'login_not_started', __( 'This login was not started in this browser, or it took too long. Please try again.' ) );
+	}
+
 	if ( $user instanceof WP_User ) {
 		$user = $user->exists() ? wp_authenticate_spam_check( $user ) : new WP_Error( 'login_user_unknown', __( 'This account does not exist.' ) );
+	}
+
+	if ( $user instanceof WP_User ) {
+		/** This filter is documented in wp-includes/user.php */
+		$user = apply_filters( 'wp_authenticate_user', $user, '' );
 	}
 
 	nocache_headers();
@@ -243,15 +272,13 @@ function _wp_redirect_after_login( WP_User $user, $redirect_to, $requested ): ne
 }
 
 /**
- * Returns the address that starts a way to log in.
- *
- * @access private
+ * Returns the address that starts a way to log in, for a button in another place than the login.
  *
  * @param string $name        The name.
  * @param string $redirect_to Optional. Where to go after the login. Default empty string.
  * @return string The address.
  */
-function _wp_get_login_method_url( $name, $redirect_to = '' ) {
+function wp_get_login_method_url( $name, $redirect_to = '' ) {
 	return add_query_arg(
 		urlencode_deep(
 			array_filter(
@@ -284,7 +311,7 @@ function _wp_start_login_method(): never {
 		)
 	);
 
-	$url = $method ? call_user_func( $method['url'] ) : new WP_Error( 'login_method_unknown', __( 'This way to log in is not available.' ) );
+	$url = $method && ! $method['is_hidden'] ? call_user_func( $method['url'] ) : new WP_Error( 'login_method_unknown', __( 'This way to log in is not available.' ) );
 	if ( ! is_string( $url ) || ! in_array( wp_parse_url( $url, PHP_URL_SCHEME ), array( 'http', 'https' ), true ) ) {
 		wp_finish_login( is_wp_error( $url ) ? $url : new WP_Error( 'login_method_url', __( 'This way to log in does not work at the moment.' ) ), array( 'redirect_to' => $redirect_to ) );
 	}
@@ -392,8 +419,8 @@ function _wp_hide_password_login( $interim_login, $redirect_to ) {
 	$is_loop    = _wp_is_login_method_broken();
 	$has_reason = array_intersect_key( $_GET, array_flip( array( 'loggedout', 'login_error', 'login_step', 'checkemail', 'registration' ) ) );
 
-	if ( ! $interim_login && ! $is_loop && ! $has_reason ) {
-		wp_safe_redirect( _wp_get_login_method_url( $only, $redirect_to ) );
+	if ( ! $interim_login && ! $is_loop && ! $has_reason && isset( wp_get_login_methods()[ $only ] ) ) {
+		wp_safe_redirect( wp_get_login_method_url( $only, $redirect_to ) );
 		exit;
 	}
 
@@ -412,20 +439,21 @@ function _wp_hide_password_login( $interim_login, $redirect_to ) {
 function _wp_print_login_methods( $is_only, $interim_login, $redirect_to ) {
 	$methods = wp_get_login_methods();
 	$only    = wp_get_only_login_method();
-	if ( $only ) {
-		$methods = array( $only => $methods[ $only ] );
-	}
-	if ( ! $methods ) {
+	$methods = array_filter( $only ? array_intersect_key( $methods, array( $only => true ) ) : $methods, static fn( $method ) => ! $method['is_hidden'] );
+	if ( ! $methods && ! $is_only ) {
 		return;
 	}
 	?>
 	<div class="login-methods">
+		<?php if ( ! $methods ) : ?>
+			<p class="login-methods-missing"><?php echo esc_html( _wp_get_only_login_method_text( $only ) ); ?></p>
+		<?php endif; ?>
 		<?php if ( ! $is_only ) : ?>
 			<p class="login-methods-or"><span><?php _ex( 'or', 'Between the password and other ways to log in' ); ?></span></p>
 		<?php endif; ?>
 		<?php foreach ( $methods as $name => $method ) : ?>
 			<p>
-				<a class="button button-large login-method<?php echo $is_only ? ' button-primary' : ''; ?>" rel="nofollow" href="<?php echo esc_url( _wp_get_login_method_url( $name, $redirect_to ) ); ?>"<?php echo $interim_login ? ' target="_blank"' : ''; ?>>
+				<a class="button button-large login-method<?php echo $is_only ? ' button-primary' : ''; ?>" rel="nofollow" href="<?php echo esc_url( wp_get_login_method_url( $name, $redirect_to ) ); ?>"<?php echo $interim_login ? ' target="_blank"' : ''; ?>>
 					<?php if ( $method['icon'] ) : ?>
 						<img src="<?php echo esc_url( $method['icon'] ); ?>" alt="" width="16" height="16" />
 					<?php endif; ?>
@@ -436,9 +464,9 @@ function _wp_print_login_methods( $is_only, $interim_login, $redirect_to ) {
 				</a>
 			</p>
 		<?php endforeach; ?>
-		<?php if ( $is_only && ! $interim_login && ! ( defined( 'WP_LOGIN_WITHOUT_WAY_BACK' ) && WP_LOGIN_WITHOUT_WAY_BACK ) && ( _wp_get_login_method_error() || _wp_is_login_method_broken() ) ) : ?>
+		<?php if ( $is_only && ! ( defined( 'WP_LOGIN_WITHOUT_WAY_BACK' ) && WP_LOGIN_WITHOUT_WAY_BACK ) && ( ! $methods || _wp_get_login_method_error() || _wp_is_login_method_broken() ) ) : ?>
 			<p class="login-methods-password">
-				<a href="<?php echo esc_url( add_query_arg( urlencode_deep( array_filter( array( 'redirect_to' => $redirect_to ) ) ), site_url( 'wp-login.php?password_login=1', 'login' ) ) ); ?>"><?php _e( 'Log in as an administrator with a password' ); ?></a>
+				<a href="<?php echo esc_url( add_query_arg( urlencode_deep( array_filter( array( 'redirect_to' => $redirect_to ) ) ), site_url( 'wp-login.php?password_login=1', 'login' ) ) ); ?>"<?php echo $interim_login ? ' target="_blank"' : ''; ?>><?php _e( 'Log in as an administrator with a password' ); ?></a>
 			</p>
 		<?php endif; ?>
 	</div>
@@ -488,11 +516,17 @@ function _wp_refuse_password_login( $user, $username = '', #[\SensitiveParameter
 	}
 
 	if ( $user instanceof WP_User ) {
-		if ( _wp_note_application_password() === $user->ID || get_current_user_id() === $user->ID ) {
+		if ( _wp_note_application_password() === $user->ID ) {
 			return $user;
 		}
 
-		$is_api = ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) || wp_is_serving_rest_request();
+		// Asking for the current user would never end when a plugin does this to find out who that is.
+		$is_header = doing_filter( 'determine_current_user' );
+		if ( ! $is_header && get_current_user_id() === $user->ID ) {
+			return $user;
+		}
+
+		$is_api = $is_header || ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) || wp_is_serving_rest_request();
 		if ( ! $is_api && _wp_can_always_use_password( $user ) ) {
 			return $user;
 		}
@@ -500,11 +534,7 @@ function _wp_refuse_password_login( $user, $username = '', #[\SensitiveParameter
 
 	return new WP_Error(
 		'password_login_off',
-		sprintf(
-			/* translators: %s: The name of a company or a service. */
-			__( '<strong>Error:</strong> You could not be logged in. On this site, people log in with %s. Only administrators can also use a password.' ),
-			esc_html( wp_get_login_methods()[ wp_get_only_login_method() ]['label'] )
-		)
+		'<strong>' . __( 'Error:' ) . '</strong> ' . esc_html( __( 'You could not be logged in.' ) . ' ' . _wp_get_only_login_method_text( wp_get_only_login_method() ) )
 	);
 }
 
@@ -514,11 +544,59 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 }
 
 /**
+ * Returns the sentence that says how people log in to a site that allows only one way.
+ *
+ * @access private
+ *
+ * @param string $name The name of the way.
+ * @return string The sentence, not escaped.
+ */
+function _wp_get_only_login_method_text( $name ) {
+	$method = wp_get_login_methods()[ $name ] ?? null;
+
+	return $method
+		/* translators: %s: The name of a company or a service. */
+		? sprintf( __( 'On this site, people log in with %s. Only administrators can also use a password.' ), $method['label'] )
+		: __( 'This site allows only one way to log in, and it is not available at the moment. Only administrators can use a password.' );
+}
+
+/**
+ * Whether someone has to use the only way to log in that the site allows.
+ *
+ * This is for logins that a plugin makes on its own, such as after it has checked a password itself, or for an account
+ * that it has just created.
+ *
+ * @access private
+ *
+ * @param WP_User $user  The user.
+ * @param array   $login How they log in.
+ * @return bool Whether they have to.
+ */
+function _wp_needs_only_login_method( WP_User $user, $login ) {
+	return '' === $login['method'] && null !== wp_get_only_login_method() && ! _wp_can_always_use_password( $user );
+}
+
+/**
  * Registers the steps of WordPress.
  *
  * @access private
  */
 function _wp_register_core_login_steps() {
+	wp_register_login_step(
+		'core/only-method',
+		array(
+			'title'     => __( 'Log In' ),
+			'button'    => '',
+			'order'     => 0,
+			'is_needed' => '_wp_needs_only_login_method',
+			'render'    => static function () {
+				echo '<p class="login-step-description">' . esc_html( _wp_get_only_login_method_text( wp_get_only_login_method() ) ) . '</p>';
+				_wp_print_login_methods( true, isset( $_REQUEST['interim-login'] ), isset( $_REQUEST['redirect_to'] ) && is_string( $_REQUEST['redirect_to'] ) ? wp_unslash( $_REQUEST['redirect_to'] ) : '' );
+			},
+			// Only the other way answers this.
+			'submit'    => static fn() => new WP_Error( 'login_method_missing', _wp_get_only_login_method_text( wp_get_only_login_method() ), 'message' ),
+		)
+	);
 	wp_register_login_step(
 		'core/email-code',
 		array(
