@@ -82,6 +82,8 @@
 
 #wp-admin-notifications {
 	--notifications-edge: 24px;
+	--notifications-filters: 48px;
+	--notifications-actions: 64px;
 	--notifications-ease: cubic-bezier(0.32, 0.72, 0, 1);
 	--notifications-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 2px 8px rgb(0 0 0 / 0.12);
 	position: fixed;
@@ -115,6 +117,11 @@
 	transform: none;
 	transition-duration: 170ms;
 	transition-timing-function: var(--notifications-ease);
+}
+
+/* The block editor hides what is next to it, with a strong selector. */
+#wpbody-content > #wp-admin-notifications#wp-admin-notifications:popover-open {
+	display: grid;
 }
 
 @starting-style {
@@ -241,6 +248,12 @@
 	color: var(--wpds-color-background-surface-neutral-weak);
 }
 
+/* The row of filters, with its line. */
+.wp-admin-notifications__wait.has-filters {
+	margin-block-start: var(--notifications-filters);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
 .wp-admin-notifications__wait > * {
 	width: 90%;
 	height: 12px;
@@ -265,7 +278,7 @@
 
 .wp-admin-notifications__wait::after {
 	content: "";
-	height: 64px;
+	height: var(--notifications-actions);
 	margin: auto calc(var(--notifications-edge) * -1) 0;
 	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
 }
@@ -712,8 +725,19 @@
 		height: 40px;
 	}
 
+	/* As high as with its buttons, which come later. */
 	.wp-admin-notifications__header {
+		min-height: 40px;
 		padding-block: 8px;
+	}
+}
+
+/* The shape is as high as the buttons in `admin-notifications-deck.css`. */
+@media (max-width: 599px) {
+
+	#wp-admin-notifications {
+		--notifications-filters: 56px;
+		--notifications-actions: 72px;
 	}
 }
 

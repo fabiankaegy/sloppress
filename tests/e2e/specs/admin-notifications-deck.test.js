@@ -281,8 +281,15 @@ test.describe( 'Notifications, one at a time', () => {
 		await getButton( page ).click();
 		const shape = page.locator( '.wp-admin-notifications__wait' );
 		await expect( shape ).toBeVisible();
+		const place = await shape.locator( 'i' ).boundingBox();
 		answer();
 		await expect( getTitle( page ) ).toHaveText( 'The key has expired' );
+		// Nothing moves when the card replaces it.
+		expect(
+			await getBox( page )
+				.locator( '.wp-admin-notifications__mark' )
+				.boundingBox()
+		).toEqual( place );
 		await expect( shape ).toHaveCount( 0 );
 	} );
 
@@ -316,6 +323,31 @@ test.describe( 'Notifications, one at a time', () => {
 		seen.delete( '3 2 2' );
 		expect( [ ...seen ] ).toEqual( [ '4 3 3' ] );
 		expect( await getNumbers() ).toBe( '4 3 3' );
+	} );
+
+	test( 'opens in the post editor', async ( { page } ) => {
+		await page.goto( '/wp-admin/post-new.php' );
+		await page.evaluate( () => {
+			const { dispatch } = window.wp.data;
+			dispatch( 'core/preferences' ).set(
+				'core/edit-post',
+				'welcomeGuide',
+				false
+			);
+			dispatch( 'core/preferences' ).set(
+				'core/edit-post',
+				'fullscreenMode',
+				false
+			);
+		} );
+		await getButton( page ).click();
+		await expect( getTitle( page ) ).toBeVisible();
+		await expect( getTitle( page ) ).toHaveText( 'The key has expired' );
+		await expect( getBox( page ) ).toBeFocused();
+		await page.keyboard.press( 'j' );
+		await expect( getTitle( page ) ).toHaveText( 'Cleo on “Opening hours”' );
+		await page.keyboard.press( 'Escape' );
+		await expect( getBox( page ) ).toBeHidden();
 	} );
 
 	test( 'has a list of all titles, and works without the app', async ( {
