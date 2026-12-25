@@ -27,7 +27,11 @@ import {
 } from './hooks';
 import { GlobalStylesContext } from './context';
 import { unlock } from './lock-unlock';
-import { getValidPseudoStates, getValidViewportStates } from './utils';
+import {
+	getValidCustomStates,
+	getValidPseudoStates,
+	getValidViewportStates,
+} from './utils';
 
 // Initial control values.
 export const BACKGROUND_BLOCK_DEFAULT_VALUES = {
@@ -163,6 +167,8 @@ function ScreenBlock( {
 	// State selector state
 	const [ localSelectedViewport, setSelectedViewport ] =
 		useState< string >( 'default' );
+	const [ selectedCustomState, setSelectedCustomState ] =
+		useState< string >( 'default' );
 	const [ selectedPseudoState, setSelectedPseudoState ] =
 		useState< string >( 'default' );
 	const selectedViewport =
@@ -184,7 +190,27 @@ function ScreenBlock( {
 		[ name ]
 	);
 
-	const stateParam = [ effectiveSelectedViewport, selectedPseudoState ]
+	// `theme.json` has the states of a block only in its own styles, and not for a screen size
+	// or a block style variation.
+	const canSelectCustomState =
+		showBlockStateControls &&
+		! variation &&
+		effectiveSelectedViewport === 'default';
+	const validCustomStates = useMemo(
+		() => ( canSelectCustomState ? getValidCustomStates( name ) : [] ),
+		[ canSelectCustomState, name ]
+	);
+	const effectiveSelectedCustomState = validCustomStates.some(
+		( { value } ) => value === selectedCustomState
+	)
+		? selectedCustomState
+		: 'default';
+
+	const stateParam = [
+		effectiveSelectedViewport,
+		effectiveSelectedCustomState,
+		selectedPseudoState,
+	]
 		.filter( ( value ) => value !== 'default' )
 		.join( '.' );
 	const hasSelectedState = stateParam.length > 0;
@@ -373,6 +399,9 @@ function ScreenBlock( {
 					variation ? currentBlockStyle?.label! : blockType?.title!
 				}
 				viewportStates={ validViewportStates }
+				customStates={ validCustomStates }
+				selectedCustomState={ effectiveSelectedCustomState }
+				onChangeCustomState={ setSelectedCustomState }
 				pseudoStates={ showBlockStateControls ? validPseudoStates : [] }
 				selectedViewport={ effectiveSelectedViewport }
 				selectedPseudoState={ selectedPseudoState }

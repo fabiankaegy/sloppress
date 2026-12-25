@@ -4,6 +4,7 @@ import type { BlockType } from '@wordpress/blocks';
 import _style, {
 	getCanvasStateStyleValue,
 	getBlockStateStylesCSS,
+	getCustomStateCSSRules,
 	getGlobalBlockBaseStyle,
 	getInlineStyles,
 	getResponsiveStateCSSRules,
@@ -1417,5 +1418,54 @@ describe( 'omitStyle', () => {
 
 		expect( omitStyle( style, [] ) ).toEqual( style );
 		expect( omitStyle( style, [ [] ] ) ).toEqual( style );
+	} );
+} );
+
+describe( 'getCustomStateCSSRules', () => {
+	beforeEach( () => {
+		registerBlockType( 'my/menu', {
+			apiVersion: 3,
+			title: 'Menu',
+			category: 'text',
+			selectors: {
+				states: { '-open': '[open]', '-current': '> a[aria-current]' },
+			},
+			supports: { color: { text: true } },
+		} as Partial< BlockType > );
+	} );
+	afterEach( () => {
+		unregisterBlockType( 'my/menu' );
+	} );
+
+	it( 'styles the block in a state, and while someone designs it', () => {
+		expect(
+			getCustomStateCSSRules(
+				{ '-open': { color: { text: 'red' } } } as any,
+				'my/menu',
+				'.my-id'
+			)
+		).toEqual( [
+			'.my-id:is(.wp-block-my-menu[open], [data-style-state="-open"]) { color: red !important; }',
+		] );
+	} );
+
+	it( 'styles an element in a state', () => {
+		expect(
+			getCustomStateCSSRules(
+				{ '-current': { color: { text: 'red' } } } as any,
+				'my/menu',
+				'.my-id'
+			)
+		).toEqual( [ '.my-id > a[aria-current] { color: red !important; }' ] );
+	} );
+
+	it( 'returns nothing for a state that the block does not have', () => {
+		expect(
+			getCustomStateCSSRules(
+				{ '-gone': { color: { text: 'red' } } } as any,
+				'my/menu',
+				'.my-id'
+			)
+		).toEqual( [] );
 	} );
 } );

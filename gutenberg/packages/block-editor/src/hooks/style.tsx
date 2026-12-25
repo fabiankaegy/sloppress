@@ -48,9 +48,15 @@ import {
 	BlockStyleStateProvider,
 	DEFAULT_BLOCK_STYLE_STATE,
 	getStyleForState,
-	hasViewportBlockStyleState,
+	hasCustomBlockStyleState,
 	hasPseudoBlockStyleState,
+	hasViewportBlockStyleState,
 } from './block-style-state';
+import {
+	buildCustomStateSelector,
+	getBlockCustomStates,
+	type BlockCustomState,
+} from './custom-states';
 import { getVariationMatches } from './block-style-variation';
 import { VALID_BLOCK_PSEUDO_STATES } from './states';
 import { buildScopedBlockSelector } from './state-utils';
@@ -577,12 +583,20 @@ export function getBlockStateStylesCSS(
 			getStateStylesCSS(
 				// Grouping keeps the shape of the state styles.
 				style as PanelStyle,
-				buildScopedBlockSelector(
-					baseSelector,
-					blockSelector,
-					state,
-					name
-				),
+				options.customState
+					? buildCustomStateSelector(
+							baseSelector,
+							options.customState,
+							blockSelector,
+							state,
+							name
+						)
+					: buildScopedBlockSelector(
+							baseSelector,
+							blockSelector,
+							state,
+							name
+						),
 				baseStyle
 			)
 		)
@@ -700,6 +714,7 @@ export function getGlobalBlockBaseStyle(
  *                           whose default pseudo states they also layer over.
  * @param getGlobalBaseStyle Returns the Global Styles a state layers over.
  * @param viewport           For breakpoint pseudo states, the breakpoint.
+ * @param customState        A state of the block that these pseudo states are in.
  * @return Generated CSS rule strings.
  */
 function getPseudoStateCSSRules(
@@ -709,7 +724,8 @@ function getPseudoStateCSSRules(
 	baseStyle?: PanelStyle,
 	defaultStyles?: PanelStyle,
 	getGlobalBaseStyle?: GlobalBaseStyleGetter,
-	viewport?: string
+	viewport?: string,
+	customState?: BlockCustomState
 ) {
 	const validPseudoStates = VALID_BLOCK_PSEUDO_STATES[ name ];
 	if ( ! validPseudoStates ) {
@@ -739,6 +755,7 @@ function getPseudoStateCSSRules(
 				baseSelector,
 				state: pseudoState,
 				baseStyle: stateBaseStyle,
+				customState,
 			} );
 			if ( css ) {
 				cssRules.push( css );
@@ -746,6 +763,67 @@ function getPseudoStateCSSRules(
 		}
 	} );
 	return cssRules;
+}
+
+/**
+ * Returns the keys of a style object that hold the styles of elements or states.
+ *
+ * @param name Block name.
+ */
+const getNestedStateKeys = ( name: string ) => [
+	'elements',
+	...( VALID_BLOCK_PSEUDO_STATES[ name ] ?? [] ),
+	...getBlockCustomStates( name ).map( ( state ) => state.name ),
+];
+
+/**
+ * Generates CSS rules for the states that a block declares, such as an open accordion item.
+ *
+ * Mirror of `_wp_get_custom_state_style_rules()`.
+ *
+ * @param style        Style object that can have the states, of the block or of a breakpoint.
+ * @param name         Block name.
+ * @param baseSelector Selector of the single block.
+ * @param baseStyle    Styles that the states are on top of.
+ * @return Generated CSS rule strings.
+ */
+export function getCustomStateCSSRules(
+	style: PanelStyle | undefined,
+	name: string,
+	baseSelector: string,
+	baseStyle?: PanelStyle
+) {
+	return getBlockCustomStates( name ).flatMap( ( customState ) => {
+		// The states are in the style object by their name.
+		const stateStyles = ( style as BlockStyle | undefined )?.[
+			customState.name
+		] as PanelStyle | undefined;
+		if ( ! stateStyles ) {
+			return [];
+		}
+		const rootStyles = getRootStateStyles(
+			stateStyles,
+			getNestedStateKeys( name )
+		);
+		return [
+			getBlockStateStylesCSS( rootStyles, {
+				name,
+				baseSelector,
+				baseStyle,
+				customState,
+			} ) ?? [],
+			...getPseudoStateCSSRules(
+				stateStyles,
+				name,
+				baseSelector,
+				mergeStyleObjects( baseStyle, rootStyles ) as PanelStyle,
+				undefined,
+				undefined,
+				undefined,
+				customState
+			),
+		].flat();
+	} );
 }
 
 /**
@@ -770,8 +848,7 @@ export function getResponsiveStateCSSRules(
 	getGlobalBaseStyle?: GlobalBaseStyleGetter
 ) {
 	const cssRules: string[] = [];
-	const validPseudoStates = VALID_BLOCK_PSEUDO_STATES[ name ] ?? [];
-	const nestedStateKeys = [ 'elements', ...validPseudoStates ];
+	const nestedStateKeys = getNestedStateKeys( name );
 	const defaultRootStyles = getRootStateStyles( style, nestedStateKeys );
 	const responsiveMediaQueries: Record< string, string > =
 		getResponsiveMediaQueries( viewportSettings );
@@ -826,6 +903,15 @@ export function getResponsiveStateCSSRules(
 					style,
 					getGlobalBaseStyle,
 					viewport
+				),
+				...getCustomStateCSSRules(
+					viewportStyles,
+					name,
+					baseSelector,
+					mergeStyleObjects(
+						defaultRootStyles,
+						viewportRootStyles
+					) as PanelStyle
 				)
 			);
 
@@ -855,31 +941,41 @@ export function getCanvasStateStyleValue(
 	style: PanelStyle | undefined,
 	selectedState: BlockStyleState | undefined
 ): PanelStyle | undefined {
-	// The state styles have the shape of the block styles.
-	const stateValue = getStyleForState( style, selectedState ) as
-		PanelStyle | undefined;
-	if ( ! hasViewportBlockStyleState( selectedState ) ) {
-		return stateValue;
-	}
+	const viewports = hasViewportBlockStyleState( selectedState )
+		? [ DEFAULT_BLOCK_STYLE_STATE.viewport, selectedState!.viewport ]
+		: [ DEFAULT_BLOCK_STYLE_STATE.viewport ];
+	// The canvas does not match the selectors of a combined state, so it needs both parts.
+	const isCombined =
+		hasCustomBlockStyleState( selectedState ) &&
+		hasPseudoBlockStyleState( selectedState );
+	const layers = isCombined
+		? [
+				{ ...selectedState, custom: DEFAULT_BLOCK_STYLE_STATE.custom },
+				{ ...selectedState, pseudo: DEFAULT_BLOCK_STYLE_STATE.pseudo },
+				selectedState,
+			]
+		: [ selectedState ];
 
-	const defaultViewportState = {
-		...selectedState,
-		viewport: DEFAULT_BLOCK_STYLE_STATE.viewport,
-	};
-	// The state styles have the shape of the block styles.
-	const defaultViewportStateValue = getStyleForState(
-		style,
-		defaultViewportState
-	) as PanelStyle | undefined;
-
-	if ( defaultViewportStateValue && stateValue ) {
-		// Merging deeply works the same for block styles.
-		return mergeGlobalStyles(
-			defaultViewportStateValue as GlobalStylesConfig,
-			stateValue as GlobalStylesConfig
-		) as PanelStyle;
-	}
-	return stateValue || defaultViewportStateValue;
+	return viewports
+		.flatMap( ( viewport ) =>
+			layers.map(
+				( layer ) =>
+					// The state styles have the shape of the block styles.
+					getStyleForState( style, { ...layer, viewport } ) as
+						PanelStyle | undefined
+			)
+		)
+		.reduce(
+			( merged, value ) =>
+				merged && value
+					? // Merging deeply works the same for block styles.
+						( mergeGlobalStyles(
+							merged as GlobalStylesConfig,
+							value as GlobalStylesConfig
+						) as PanelStyle )
+					: merged || value,
+			undefined
+		);
 }
 
 /**
@@ -1191,7 +1287,14 @@ function BlockStyleControls( {
 			},
 			[ clientId, name ]
 		);
-	const isPseudoSelectorState = hasPseudoBlockStyleState( selectedState );
+	// The selected tab, for example, is on the canvas anyway.
+	const isInnerState = getBlockCustomStates( name ).some(
+		( state ) => state.isInner && state.name === selectedState?.custom
+	);
+	const isPseudoSelectorState =
+		! isInnerState &&
+		( hasPseudoBlockStyleState( selectedState ) ||
+			hasCustomBlockStyleState( selectedState ) );
 
 	// Inject state styles onto the editor canvas so the selected state is
 	// visible while editing. Scoped to this block instance via data-block so
@@ -1238,7 +1341,7 @@ function BlockStyleControls( {
 						getResponsiveMediaQueries( viewportSettings )
 					),
 				] ),
-				getRootStateStyles( style, [ 'elements', ...pseudoStates ] )
+				getRootStateStyles( style, getNestedStateKeys( name ) )
 			) as PanelStyle,
 		} );
 	}, [
@@ -1489,9 +1592,18 @@ function useBlockProps( {
 				style,
 				name,
 				baseElementSelector,
-				getRootStateStyles( style, [ 'elements', ...pseudoStates ] ),
+				getRootStateStyles( style, getNestedStateKeys( name ) ),
 				undefined,
 				getGlobalBaseStyle
+			)
+		);
+
+		cssRules.push(
+			...getCustomStateCSSRules(
+				style,
+				name,
+				baseElementSelector,
+				getRootStateStyles( style, getNestedStateKeys( name ) )
 			)
 		);
 

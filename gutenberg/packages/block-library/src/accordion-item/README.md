@@ -59,6 +59,13 @@ _Defined via the [`usesContext` and `providesContext`](https://developer.wordpre
 
 - `core/accordion-open-by-default` → attribute `openByDefault`
 
+## CSS Selectors
+
+_Defined via the [`selectors`](https://developer.wordpress.org/block-editor/reference-guides/block-api/block-selectors/) property in block.json._
+
+- **states**:
+  - -open: `.wp-block-accordion-item:has(> .wp-block-accordion-heading [aria-expanded="true"])`
+
 ## Block Markup
 
 This is a [**hybrid block**](https://developer.wordpress.org/block-editor/getting-started/fundamentals/static-dynamic-rendering/). It saves static markup that the server may enhance during rendering.

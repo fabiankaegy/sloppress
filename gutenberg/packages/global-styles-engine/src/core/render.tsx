@@ -28,6 +28,11 @@ import { setBackgroundStyleDefaults } from '../utils/background';
 import { LAYOUT_DEFINITIONS } from '../utils/layout';
 import { getValueFromObjectPath, setImmutably } from '../utils/object';
 import { getResponsiveMediaQueries } from '../utils/viewport';
+import {
+	getBlockCustomStates,
+	isSelectorInsideOf,
+	type BlockCustomState,
+} from '../utils/custom-states';
 import { isZeroRotation } from '../utils/transform';
 import { getSetting } from '../settings/get-setting';
 import type { GlobalStylesConfig, GlobalStylesStyles } from '../types';
@@ -133,6 +138,7 @@ export type BlockSelectors = Record<
 		featureSelectors?: FeatureSelectors;
 		name?: string;
 		styleVariationSelectors?: Record< string, string >;
+		customStates?: BlockCustomState[];
 	}
 >;
 
@@ -154,6 +160,7 @@ export type BlockSelectors = Record<
  * - `layoutSelector`: optional selector override for layout styles.
  * - `layoutHasBlockGapSupport`: optional block gap support override for layout styles.
  * - `name`: block name used by block-specific declaration adjustments.
+ * - `customStates`: states that the block type declares, such as `-open`.
  * - `elementName`: element name used to resolve valid pseudo selectors.
  * - `baseStyles`: for a state node, the styles it layers over, nearest first.
  * - `sourceStyles`: the node's styles as in the theme.json tree. Feature
@@ -177,6 +184,7 @@ interface StylesNode {
 	layoutHasBlockGapSupport?: boolean;
 	name?: string;
 	elementName?: string;
+	customStates?: BlockCustomState[];
 }
 
 type ElementName = keyof typeof ELEMENTS;
@@ -1022,7 +1030,8 @@ function pickStyleKeys(
 function pickStyleAndPseudoKeys(
 	treeToPickFrom: any,
 	blockName: string | undefined,
-	responsiveMediaQueries: Record< string, string >
+	responsiveMediaQueries: Record< string, string >,
+	customStates: BlockCustomState[] = []
 ): any {
 	if ( ! treeToPickFrom ) {
 		return {};
@@ -1036,6 +1045,7 @@ function pickStyleAndPseudoKeys(
 		( [ key ] ) =>
 			STYLE_KEYS.includes( key ) ||
 			allowedPseudoSelectors.includes( key ) ||
+			customStates.some( ( state ) => state.name === key ) ||
 			responsiveMediaQueries[ key ]
 	);
 	// clone the style objects so that `getFeatureDeclarations` can remove consumed keys from it
@@ -1108,6 +1118,84 @@ function getPseudoStyleNodes( node: StylesNode ): StylesNode[] {
 				variationName,
 			},
 		];
+	} );
+}
+
+/**
+ * Returns the selectors of the features of a block for one of its states.
+ *
+ * Mirror of `WP_Theme_JSON::get_custom_state_feature_selectors()`.
+ *
+ * @param state            The state.
+ * @param state.selector   Selector of what is in the state.
+ * @param state.isInner    Whether that is an element in the block.
+ * @param featureSelectors Selectors of the features without the state.
+ * @param root             Selector of the block.
+ * @return Selectors of the features.
+ */
+function getCustomStateFeatureSelectors(
+	{ selector, isInner }: BlockCustomState,
+	featureSelectors: FeatureSelectors,
+	root: string
+): FeatureSelectors {
+	const scope = ( featureSelector: string ) => {
+		if ( isInner ) {
+			return selector;
+		}
+		return isSelectorInsideOf( featureSelector, root )
+			? appendToSelector( selector, featureSelector.slice( root.length ) )
+			: scopeSelector( selector, featureSelector );
+	};
+
+	return Object.fromEntries(
+		Object.entries( featureSelectors )
+			.filter( ( [ feature ] ) => feature !== 'states' )
+			.map( ( [ feature, value ] ) => [
+				feature,
+				typeof value === 'string'
+					? scope( value )
+					: Object.fromEntries(
+							Object.entries(
+								value as Record< string, string >
+							).map( ( [ subfeature, subfeatureSelector ] ) => [
+								subfeature,
+								scope( subfeatureSelector ),
+							] )
+						),
+			] )
+	) as FeatureSelectors;
+}
+
+/**
+ * Creates style nodes for the states that a block type declares, such as an open accordion
+ * item, with their pseudo states.
+ *
+ * @param node Style node of a block.
+ * @return Style nodes for the states.
+ */
+function getCustomStateStyleNodes( node: StylesNode ): StylesNode[] {
+	const { styles, sourceStyles, baseStyles, name, featureSelectors } = node;
+	return ( node.customStates ?? [] ).flatMap( ( state ) => {
+		const stateStyles = styles?.[ state.name ];
+		if ( ! stateStyles || typeof stateStyles !== 'object' ) {
+			return [];
+		}
+		const stateNode: StylesNode = {
+			styles: JSON.parse( JSON.stringify( stateStyles ) ),
+			baseStyles: [ sourceStyles ?? styles, ...( baseStyles ?? [] ) ],
+			sourceStyles: sourceStyles?.[ state.name ],
+			selector: state.selector,
+			featureSelectors:
+				featureSelectors && typeof featureSelectors !== 'string'
+					? getCustomStateFeatureSelectors(
+							state,
+							featureSelectors,
+							node.selector
+						)
+					: undefined,
+			name,
+		};
+		return [ stateNode, ...getPseudoStyleNodes( stateNode ) ];
 	} );
 }
 
@@ -1282,10 +1370,15 @@ export const getNodesWithStyles = (
 	// Iterate over blocks: they can have styles & elements.
 	Object.entries( tree.styles?.blocks ?? {} ).forEach(
 		( [ blockName, node ] ) => {
+			const customStates =
+				typeof blockSelectors !== 'string'
+					? blockSelectors[ blockName ]?.customStates
+					: undefined;
 			const blockStyles = pickStyleAndPseudoKeys(
 				node,
 				blockName,
-				responsiveMediaQueries
+				responsiveMediaQueries,
+				customStates
 			);
 			const typedNode = node as BlockNode;
 
@@ -1499,6 +1592,7 @@ export const getNodesWithStyles = (
 				blockSelectors?.[ blockName ]?.selector
 			) {
 				nodes.push( {
+					customStates,
 					duotoneSelector:
 						blockSelectors[ blockName ].duotoneSelector,
 					fallbackGapValue:
@@ -2203,6 +2297,7 @@ export function transformToStylesWithTextClipBase(
 				...responsiveNodes,
 				...getPseudoStyleNodes( node ),
 				...responsiveNodes.flatMap( getPseudoStyleNodes ),
+				...getCustomStateStyleNodes( node ),
 			].forEach( ( expandedNode ) => {
 				ruleset += renderStylesNode( expandedNode, {
 					tree,
@@ -2360,6 +2455,9 @@ export const getBlockSelectors = (
 				? featureSelectors
 				: undefined,
 			hasLayoutSupport,
+			...( blockType.selectors?.states && {
+				customStates: getBlockCustomStates( blockType ),
+			} ),
 			name,
 			selector,
 			styleVariationSelectors: blockStyleVariations?.length

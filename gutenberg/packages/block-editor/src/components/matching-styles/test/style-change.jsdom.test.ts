@@ -174,6 +174,17 @@ describe( 'style change', () => {
 		} );
 	} );
 
+	it( 'keeps the states of a block apart', () => {
+		// The preset stays, because the color is only for the open block.
+		expect(
+			give(
+				{},
+				{ style: { '-open': { color: { text: '#f00' } } } },
+				{ textColor: 'base' }
+			)
+		).toEqual( { style: { '-open': { color: { text: '#f00' } } } } );
+	} );
+
 	it( 'knows that one value for all sides is another one', () => {
 		expect(
 			give(

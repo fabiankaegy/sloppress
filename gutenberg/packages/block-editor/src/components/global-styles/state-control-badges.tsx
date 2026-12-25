@@ -10,8 +10,10 @@ import type { StateControlBadgesProps } from './types';
 
 export default function StateControlBadges( {
 	viewportStates = [],
+	customStates = [],
 	pseudoStates = [],
 	viewportValue = 'default',
+	customStateValue = 'default',
 	pseudoStateValue = 'default',
 	className = 'block-editor-global-styles-state-control__badges',
 }: StateControlBadgesProps ) {
@@ -35,6 +37,22 @@ export default function StateControlBadges( {
 				/* translators: %s: viewport name, e.g. "Tablet". */
 				__( 'Style changes apply to the %s viewport.' ),
 				selectedViewport.label
+			),
+		} );
+	}
+
+	const selectedCustomState = customStates.find(
+		( state ) => state.value === customStateValue
+	);
+
+	if ( selectedCustomState ) {
+		activeStates.push( {
+			key: `custom-${ selectedCustomState.value }`,
+			label: selectedCustomState.label,
+			description: sprintf(
+				/* translators: %s: Name of a state, e.g. "Open". */
+				__( 'Style changes apply to the %s state.' ),
+				selectedCustomState.label
 			),
 		} );
 	}

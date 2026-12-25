@@ -1,0 +1,9 @@
+// The block whose state someone designs.
+[data-style-state] {
+	outline: 1.5px dashed var(--wp-block-synced-color);
+	outline-offset: 6px;
+
+	&.alignfull {
+		outline-offset: -4px;
+	}
+}

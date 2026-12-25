@@ -43,3 +43,8 @@
 .block-library-query-inspector__taxonomy-control-limited-count {
 	padding-block: var(--wpds-dimension-padding-xs);
 }
+
+// While someone designs the query without results, the canvas has none.
+[data-style-state="-no-results"] .wp-block-post-template {
+	display: none;
+}

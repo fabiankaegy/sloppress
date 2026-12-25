@@ -7,6 +7,7 @@ type StyleTree = Record< string, any >;
 
 interface SelectedState {
 	viewport?: string | null;
+	customState?: string | null;
 	pseudoState?: string | null;
 }
 
@@ -33,6 +34,8 @@ interface ResolveStyleContext {
 	elements?: string[] | null;
 	// Responsive breakpoint (e.g. `@mobile`), or null for the default viewport.
 	viewport?: string | null;
+	// State that the block declares (e.g. `-open`), or null for none.
+	customState?: string | null;
 	// CSS pseudo-state (e.g. `:hover`), or null for the default state. Matches
 	// the `pseudo` terminology used across the block-editor state helpers.
 	pseudoState?: string | null;
@@ -42,9 +45,11 @@ const DEFAULT_STATE_VALUE = 'default';
 
 function isDefaultBlockStyleState( selectedState?: SelectedState | null ) {
 	const viewport = selectedState?.viewport;
+	const customState = selectedState?.customState;
 	const pseudoState = selectedState?.pseudoState;
 	return (
 		( ! viewport || viewport === DEFAULT_STATE_VALUE ) &&
+		( ! customState || customState === DEFAULT_STATE_VALUE ) &&
 		( ! pseudoState || pseudoState === DEFAULT_STATE_VALUE )
 	);
 }
@@ -53,7 +58,11 @@ function getStyleStatePath( selectedState: SelectedState ) {
 	if ( isDefaultBlockStyleState( selectedState ) ) {
 		return [];
 	}
-	return [ selectedState.viewport, selectedState.pseudoState ].filter(
+	return [
+		selectedState.viewport,
+		selectedState.customState,
+		selectedState.pseudoState,
+	].filter(
 		( state ): state is string => !! state && state !== DEFAULT_STATE_VALUE
 	);
 }
@@ -396,6 +405,7 @@ function resolveThemeFileBackgroundImage(
  * @param context.variationName Slug of the active block style variation, or null.
  * @param context.elements      Root-level `styles.elements.*` keys that paint this block, ordered low to high precedence.
  * @param context.viewport      Responsive breakpoint, or null for the default viewport.
+ * @param context.customState   State that the block type declares, or null.
  * @param context.pseudoState   CSS pseudo-state, or null for the default state.
  * @return Merged panel-scoped payload and source map.
  */
@@ -406,6 +416,7 @@ function computeResolvedStyle(
 		variationName = null,
 		elements = null,
 		viewport = null,
+		customState = null,
 		pseudoState = null,
 	}: ResolveStyleContext = {}
 ): ResolvedStyle {
@@ -420,7 +431,7 @@ function computeResolvedStyle(
 	// `globalStyles` (the whole payload) is passed to the merge and variation
 	// lookups so a `{ ref }` value can resolve against a `styles.*` path.
 	const styles = globalStyles.styles as StyleTree;
-	const selectedState: SelectedState = { viewport, pseudoState };
+	const selectedState: SelectedState = { viewport, customState, pseudoState };
 
 	const root = styles;
 	const block = styles.blocks?.[ blockName ] ?? null;
@@ -589,7 +600,7 @@ export function resolveStyle(
 	// must take part in the cache key alongside the state slice.
 	const sliceKey = `${ context.elements?.join( ',' ) ?? '' }:${
 		context.viewport ?? ''
-	}:${ context.pseudoState ?? '' }`;
+	}:${ context.customState ?? '' }:${ context.pseudoState ?? '' }`;
 	const key =
 		( context.blockName || '' ) +
 		'\u0001' +

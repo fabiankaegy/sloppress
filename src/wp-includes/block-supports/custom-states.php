@@ -1,0 +1,245 @@
+<?php
+/**
+ * States that a block declares itself, such as an open accordion item.
+ *
+ * A block says in its `block.json` how to recognize the state:
+ *
+ *     "selectors": { "states": { "-open": "[aria-expanded=\"true\"]" } },
+ *     "supports": { "states": { "-open": { "label": "Open" } } }
+ *
+ * The state then has styles of its own, under the same name: in `theme.json`, in the global
+ * styles, and in the `style` attribute of a single block. The selector should ask for what
+ * the block already tells assistive technology. So a design cannot show a state that a
+ * screen reader does not know.
+ *
+ * A selector can be for two things, and starts in the same way as the other `selectors`:
+ *
+ * - The block itself is in the state: `.wp-block-tests-menu[aria-expanded="true"]`, or
+ *   `.wp-block-navigation .current-menu-item`. The class of the block can be left out in
+ *   front of `[` and `:`, as in `:has(> button[aria-expanded="true"])`.
+ * - Something in the block is: `.wp-block-tab-list button[aria-selected="true"]`, or
+ *   `> button[aria-selected="true"]`. All styles of the state are for that element then.
+ *
+ * The editor does the same in `packages/block-editor/src/hooks/custom-states.ts`.
+ *
+ * @package WordPress
+ */
+
+/**
+ * Gets the states that a block type declares.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Block_Type|null $block_type The block type.
+ * @return array[] {
+ *     States by name, such as `-open`.
+ *
+ *     @type string $selector Selector of what is in the state.
+ *     @type bool   $is_inner Whether that is an element in the block, and not the block itself.
+ *     @type string $label    Name for people.
+ * }
+ */
+function wp_get_block_custom_states( $block_type ) {
+	$selectors = $block_type->selectors['states'] ?? null;
+	if ( ! is_array( $selectors ) ) {
+		return array();
+	}
+
+	$states = array();
+	$root   = is_string( $block_type->selectors['root'] ?? null ) ? $block_type->selectors['root'] : '.' . wp_get_block_default_classname( $block_type->name );
+	foreach ( $selectors as $name => $selector ) {
+		if ( ! is_string( $name ) || ! preg_match( '/^-[a-z][a-z0-9-]*$/', $name ) || ! is_string( $selector ) || '' === trim( $selector ) ) {
+			continue;
+		}
+
+		$parts    = array();
+		$is_inner = false;
+		foreach ( wp_split_selector_list( $selector ) as $part ) {
+			$part = trim( $part );
+			if ( '[' === $part[0] || ':' === $part[0] ) {
+				$part = $root . $part;
+			} elseif ( '>' === $part[0] ) {
+				$part = "$root $part";
+			}
+			$is_inner = $is_inner || _wp_is_selector_inside_of( $part, $root );
+			$parts[]  = $part;
+		}
+
+		$label           = $block_type->supports['states'][ $name ]['label'] ?? null;
+		$states[ $name ] = array(
+			'selector' => implode( ', ', $parts ),
+			'is_inner' => $is_inner,
+			'label'    => is_string( $label ) && $label ? $label : _wp_get_block_custom_state_label( $name ),
+		);
+	}
+
+	return $states;
+}
+
+/**
+ * Checks if a selector starts with a block, and is for an element inside of it.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $selector The selector.
+ * @param string $root     Selector of the block.
+ * @return bool Whether it is for something in the block.
+ */
+function _wp_is_selector_inside_of( $selector, $root ) {
+	if ( ! preg_match( '/^' . preg_quote( $root, '/' ) . '(?![-\w])/', $selector ) ) {
+		return false;
+	}
+
+	$depth = 0;
+	foreach ( str_split( substr( $selector, strlen( $root ) ) ) as $char ) {
+		if ( '(' === $char || '[' === $char ) {
+			++$depth;
+		} elseif ( ')' === $char || ']' === $char ) {
+			--$depth;
+		} elseif ( 0 === $depth && str_contains( " >+~\t\n", $char ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Gets the label of a state that its block does not name.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $name Name of the state, such as `-open`.
+ * @return string The label.
+ */
+function _wp_get_block_custom_state_label( $name ) {
+	$labels = array(
+		'-current'    => _x( 'Current', 'state of a block' ),
+		'-open'       => _x( 'Open', 'state of a block' ),
+		'-no-results' => __( 'No results' ),
+	);
+
+	return $labels[ $name ] ?? ucfirst( trim( str_replace( '-', ' ', $name ) ) );
+}
+
+/**
+ * Gets the selector that scopes the class of a single block to one of its states.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $class_selector Selector of the single block, such as `.wp-states-1a2b3c4d`.
+ * @param array  $state          The state, from `wp_get_block_custom_states()`.
+ * @param string $feature        Selector of the block type for a feature, or an empty string.
+ * @param string $pseudo         Pseudo state inside of the state, or an empty string.
+ * @param string $block_name     Name of the block type.
+ * @return string The selector.
+ */
+function _wp_build_custom_state_selector( $class_selector, $state, $feature, $pseudo, $block_name ) {
+	if ( $state['is_inner'] ) {
+		return wp_build_state_selector( $class_selector, $state['selector'], $pseudo, $block_name );
+	}
+
+	return wp_build_state_selector( "{$class_selector}:is({$state['selector']})", $feature, $pseudo, $block_name );
+}
+
+/**
+ * Gets the CSS rules for the states of a single block that its type declares.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array         $style         Style object that can have the states, of the block or of a screen size.
+ * @param WP_Block_Type $block_type    The block type.
+ * @param string[]      $pseudo_states Pseudo states that the block supports.
+ * @param string|null   $rules_group   A media query, or null.
+ * @param array         $base_style    Styles that the state is on top of.
+ * @return array[] Rules, as `wp_get_block_state_style_rules()` returns them, with the `custom_state`.
+ */
+function _wp_get_custom_state_style_rules( $style, $block_type, $pseudo_states, $rules_group, $base_style ) {
+	$rules = array();
+	foreach ( wp_get_block_custom_states( $block_type ) as $name => $state ) {
+		if ( empty( $style[ $name ] ) || ! is_array( $style[ $name ] ) ) {
+			continue;
+		}
+
+		$root_style  = wp_get_root_state_style( $style[ $name ], array_merge( array( 'elements' ), $pseudo_states ) );
+		$state_rules = wp_get_block_state_style_rules( array( '' => $root_style ), $block_type, $rules_group, $base_style );
+		foreach ( $pseudo_states as $pseudo_state ) {
+			if ( empty( $style[ $name ][ $pseudo_state ] ) || ! is_array( $style[ $name ][ $pseudo_state ] ) ) {
+				continue;
+			}
+			$state_rules = array_merge(
+				$state_rules,
+				wp_get_block_state_style_rules(
+					array( $pseudo_state => $style[ $name ][ $pseudo_state ] ),
+					$block_type,
+					$rules_group,
+					wp_merge_state_style_objects( $base_style, $root_style )
+				)
+			);
+		}
+
+		foreach ( $state_rules as $rule ) {
+			$rules[] = $rule + array( 'custom_state' => $state );
+		}
+	}
+
+	return $rules;
+}
+
+/**
+ * Hides a block while a block around it is in a state.
+ *
+ * It is in `metadata.blockVisibility`, next to the screen sizes, by the name of the block type
+ * that has the state: `"states": { "core/query": { "-no-results": false } }`.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $block_content HTML of the block.
+ * @param mixed  $config        The states, by block type. False hides the block.
+ * @return string HTML with a class for each state that hides it.
+ */
+function _wp_hide_block_in_states( $block_content, $config ) {
+	if ( ! is_array( $config ) || ! $block_content ) {
+		return $block_content;
+	}
+
+	$class_names = array();
+	$css_rules   = array();
+	foreach ( $config as $block_name => $states ) {
+		$declared = is_array( $states ) ? wp_get_block_custom_states( WP_Block_Type_Registry::get_instance()->get_registered( $block_name ) ) : array();
+		foreach ( $declared as $name => $state ) {
+			if ( false !== ( $states[ $name ] ?? null ) || $state['is_inner'] ) {
+				continue;
+			}
+			$class_name    = 'wp-block-hidden-' . sanitize_html_class( str_replace( '/', '-', $block_name ) . $name );
+			$class_names[] = $class_name;
+			$css_rules[]   = array(
+				'selector'     => ":is({$state['selector']}) .$class_name",
+				'declarations' => array( 'display' => 'none !important' ),
+			);
+		}
+	}
+	if ( ! $css_rules ) {
+		return $block_content;
+	}
+
+	wp_style_engine_get_stylesheet_from_css_rules(
+		$css_rules,
+		array(
+			'context'  => 'block-supports',
+			'prettify' => false,
+		)
+	);
+
+	$processor = new WP_HTML_Tag_Processor( $block_content );
+	if ( $processor->next_tag() ) {
+		$processor->add_class( implode( ' ', $class_names ) );
+	}
+
+	return $processor->get_updated_html();
+}

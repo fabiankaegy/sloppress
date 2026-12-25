@@ -64,6 +64,7 @@ export {
 	getPatternSlot,
 	getSlotMessage,
 } from './pattern-slots';
+export { getDesignedState } from './designed-state';
 export {
 	getContentItems,
 	hasContentItems,
@@ -1530,6 +1531,7 @@ export function getRequestedInspectorTab( state: State ) {
 
 export const DEFAULT_BLOCK_STYLE_STATE = {
 	viewport: 'default',
+	custom: 'default',
 	pseudo: 'default',
 };
 

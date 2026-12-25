@@ -1326,6 +1326,20 @@ function wp_render_layout_support_flag( $block_content, $block ) {
 			}
 		}
 
+		// The states of the block, such as a query without results. See `custom-states.php`.
+		$custom_state_layouts = array();
+		foreach ( array() === $style_attr ? array() : wp_get_block_custom_states( $block_type ) as $state_name => $custom_state ) {
+			$state_style  = $style_attr[ $state_name ] ?? null;
+			$state_layout = wp_get_layout_container_values( $state_style['layout'] ?? null );
+			$state_gap    = $state_style['spacing']['blockGap'] ?? null;
+			if ( ! $custom_state['is_inner'] && ( $state_layout || isset( $state_gap ) ) ) {
+				$custom_state_layouts[ $state_name ] = array( $custom_state['selector'], $state_layout, wp_sanitize_block_gap_value( $state_gap ) );
+			}
+		}
+		if ( $custom_state_layouts ) {
+			$container_class_hash_input[] = $custom_state_layouts;
+		}
+
 		/*
 		 * Generates a unique ID based on all the data required to obtain the
 		 * corresponding layout style. Keeps the CSS class names the same
@@ -1390,6 +1404,26 @@ function wp_render_layout_support_flag( $block_content, $block ) {
 			);
 
 			if ( ! empty( $viewport_styles ) && ! in_array( $container_class, $class_names, true ) ) {
+				$class_names[] = $container_class;
+			}
+		}
+
+		foreach ( $custom_state_layouts as list( $state_selector, $state_layout, $state_gap ) ) {
+			$state_layout_styles = wp_get_layout_style(
+				".$container_class:is($state_selector)",
+				$used_layout,
+				$has_block_gap_support,
+				$state_gap ?? $gap_value,
+				$should_skip_gap_serialization,
+				$fallback_gap_value,
+				$block_spacing,
+				array(
+					'viewport_overrides'     => $state_layout,
+					'has_block_gap_override' => isset( $state_gap ),
+				)
+			);
+
+			if ( $state_layout_styles && ! in_array( $container_class, $class_names, true ) ) {
 				$class_names[] = $container_class;
 			}
 		}

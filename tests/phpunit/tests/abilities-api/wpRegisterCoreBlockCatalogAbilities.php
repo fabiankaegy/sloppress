@@ -114,6 +114,21 @@ class Tests_Abilities_API_WpRegisterCoreBlockCatalogAbilities extends WP_UnitTes
 		$this->assertContains( 'color.background', $blocks['core/group']['style_properties'] );
 	}
 
+	public function test_describes_the_states_of_a_block() {
+		$blocks = $this->query( 'block-types', array( 'names' => array( 'core/accordion-item', 'core/group' ) ) );
+
+		$this->assertSame(
+			array(
+				array(
+					'name'  => '-open',
+					'label' => 'Open',
+				),
+			),
+			$blocks['core/accordion-item']['states']
+		);
+		$this->assertArrayNotHasKey( 'states', $blocks['core/group'] );
+	}
+
 	public function test_style_properties_follow_the_supports() {
 		$this->assertSame( array(), $this->get_style_properties( array( 'customCSS' => false ) ) );
 		$this->assertSame(

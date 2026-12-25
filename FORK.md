@@ -266,6 +266,30 @@ Upstream makes every pattern content-only on its own, with an "Edit pattern" but
 - **Interface:** `editing-mode-switcher/` in `gutenberg/packages/editor/src/components/`, and `content-tab.tsx`, `edit-contents.tsx`, `block-list-appender/item-appender.tsx` and the appenders in `block-list/index.tsx` in `gutenberg/packages/block-editor/src/components/`.
 - **Tests:** `content-areas.jsdom.test.ts`, `use-add-item.jsdom.test.tsx`, `layout-control.jsdom.test.tsx`, "switchEditingView" in `actions.jsdom.test.ts`, and `tests/e2e/specs/editing-modes.test.js`. Some expectations in upstream's `reducer.ts`, `selectors.jsdom.test.tsx`, `patterns.spec.js`, `pattern-overrides.spec.js` and `template-part.spec.js` are different, because a container with text in it is open, because one click is enough, and because of the new names of the commands.
 
+### States of blocks
+
+A block says which states it can be in, such as an open item, the current page or no results. People design a state in the editor, and the block changes on its own on the site. There are no effects, and nobody puts together in the editor what makes a state start.
+
+- **Declared in `block.json`:** `"selectors": { "states": { "-open": "[aria-expanded=\"true\"]" } }`, and the label in `"supports": { "states": { "-open": { "label": "Open" } } }`. Nothing else is needed, also for a block that is only registered in PHP.
+- **From what the block tells assistive technology,** such as `aria-expanded`, `aria-selected` and `aria-current`. So nobody can design a state that a screen reader does not know, and there is no script and no class for it.
+- **Stored under its name:** `style["-open"]` of a block, and the same key in `theme.json` and the global styles. It can be in a screen size, as `style["@mobile"]["-open"]`. The formats are the ones of upstream.
+- **The selector is for the block or for an element in it.** `[aria-expanded="true"]` is the block, and `.wp-block-tab-list button[aria-selected="true"]` is a tab. All styles of such a state are for this element, and it has no layout.
+- **What changes:** The styles, the layout and the gap of the block, and which blocks in it show. The last one is in the metadata of the block that is hidden: `"blockVisibility": { "states": { "core/query": { "-no-results": false } } }`.
+- **In the editor,** the menu for states has them, for one block and in the global styles. The canvas then shows the state, without opening the item. It does that with the attribute `data-style-state` on the block, which a block can use in its editor styles too. The toolbar names the state, and the sidebar lists what is different, with a reset for each.
+- **The state stays** while someone selects what is in the block, to hide something there. It ends with another block.
+- **Write mode** has no states, because they are design.
+- **For agents:** `core/block-types-query` lists the states of a block, and the check of markup reports a name that the block does not have.
+- **Core blocks:** Tab List (`-current`), Accordion Item (`-open`), Navigation Link (`-current`, from upstream) and Query Loop (`-no-results`).
+- A page without such styles has the same CSS as before.
+
+**When syncing:** Upstream works on the same, with the same keys and `selectors.states`. Take its version when it arrives, and keep what it does not have: the blocks that do not show, the panel, and `data-style-state`. `wp_get_block_custom_states()` and `getBlockCustomStates()` read the declaration, and must do the same.
+
+**PHP:** `src/wp-includes/block-supports/custom-states.php` has nearly everything. Small changes are in `states.php`, `layout.php` and `block-visibility.php` next to it, in `class-wp-theme-json.php` and `class-wp-theme-json-sanitizer.php`, and for agents in `class-wp-block-type-details.php` and `class-wp-block-markup-site-checker.php`.
+
+**JavaScript:** `global-styles-engine/src/utils/custom-states.ts` reads the declaration, and `core/render.tsx` next to it makes the CSS of the global styles. In `block-editor/src/`, `hooks/custom-states.ts` and `hooks/hidden-in-states.ts` are for one block, `store/designed-state.ts` is the state that someone designs, and `components/block-states/` has the panel and the toolbar. The selected state has the new part `custom`, next to `viewport` and `pseudo`.
+
+**Tests:** `tests/phpunit/tests/block-supports/customStates.php`, `tests/e2e/specs/block-states.test.js` with the example plugin `tests/e2e/assets/block-with-states.php`, `global-styles-engine/src/test/custom-states.test.ts`, `block-editor/src/store/test/designed-state.ts`, `getCustomStateCSSRules` in `block-editor/src/hooks/test/style.jsdom.test.tsx`, and `gutenberg/test/integration/theme-schema.test.js`.
+
 ### Give a change of the look to matching blocks
 
 **Intent:** Someone changes how a button in a card looks, and the same buttons in the other cards can get that change with one key. It never asks, and who does not want it can go on as if it was not there. The idea was inspired by Mike McAlister's work on the block editor.

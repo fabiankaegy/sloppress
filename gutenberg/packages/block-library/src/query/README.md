@@ -49,6 +49,13 @@ _Defined via the [`usesContext` and `providesContext`](https://developer.wordpre
 - `displayLayout` → attribute `displayLayout`
 - `enhancedPagination` → attribute `enhancedPagination`
 
+## CSS Selectors
+
+_Defined via the [`selectors`](https://developer.wordpress.org/block-editor/reference-guides/block-api/block-selectors/) property in block.json._
+
+- **states**:
+  - -no-results: `.wp-block-query:has(.wp-block-query-no-results):not(:has(.wp-block-post-template))`
+
 ## Block Markup
 
 This is a [**hybrid block**](https://developer.wordpress.org/block-editor/getting-started/fundamentals/static-dynamic-rendering/). It saves static markup that the server may enhance during rendering.

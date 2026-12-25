@@ -23,6 +23,7 @@ import { cleanEmptyObject } from '../../hooks/utils';
 import { setImmutably } from '../../utils/object';
 import {
 	DEFAULT_BLOCK_STYLE_STATE,
+	hasCustomBlockStyleState,
 	hasPseudoBlockStyleState,
 	hasViewportBlockStyleState,
 } from '../../hooks/block-style-state';
@@ -105,6 +106,7 @@ function hasAspectRatio(
 	styleState: BlockStyleState = DEFAULT_BLOCK_STYLE_STATE
 ) {
 	return (
+		! hasCustomBlockStyleState( styleState ) &&
 		! hasPseudoBlockStyleState( styleState ) &&
 		settings?.dimensions?.aspectRatio
 	);
@@ -114,7 +116,10 @@ function hasChildLayout(
 	settings: StyleSettings | undefined,
 	styleState: BlockStyleState = DEFAULT_BLOCK_STYLE_STATE
 ) {
-	if ( hasPseudoBlockStyleState( styleState ) ) {
+	if (
+		hasCustomBlockStyleState( styleState ) ||
+		hasPseudoBlockStyleState( styleState )
+	) {
 		return false;
 	}
 

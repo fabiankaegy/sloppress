@@ -9,7 +9,7 @@ import type {
 import { __ } from '@wordpress/i18n';
 import { unlock } from './lock-unlock';
 
-const { getViewportBreakpoints, resolveStyle } = unlock(
+const { getBlockCustomStates, getViewportBreakpoints, resolveStyle } = unlock(
 	globalStylesEnginePrivateApis
 );
 
@@ -92,6 +92,21 @@ export function getValidPseudoStates( name: string ): StateDefinition[] {
 	}
 
 	return [];
+}
+
+/**
+ * Get the states that a block type declares, such as an open accordion item.
+ *
+ * @param name The block name (e.g., 'core/accordion-item')
+ * @return Array of state definitions, or empty array if none
+ */
+export function getValidCustomStates( name: string ): StateDefinition[] {
+	return getBlockCustomStates( name ).map(
+		( state: { name: string; label: string } ) => ( {
+			value: state.name,
+			label: state.label,
+		} )
+	);
 }
 
 /**

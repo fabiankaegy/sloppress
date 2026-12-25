@@ -82,6 +82,9 @@
 		}
 	},
 	"selectors": {
+		"states": {
+			"-current": ".wp-block-tab-list button[aria-selected=\"true\"]"
+		},
 		"background": ".wp-block-tab-list button",
 		"border": ".wp-block-tab-list button",
 		"shadow": ".wp-block-tab-list button",

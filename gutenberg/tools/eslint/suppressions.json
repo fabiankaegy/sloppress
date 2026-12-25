@@ -2022,9 +2022,6 @@
 	"packages/global-styles-ui/src/screen-block.tsx": {
 		"@wordpress/use-recommended-components": {
 			"count": 1
-		},
-		"no-restricted-imports": {
-			"count": 1
 		}
 	},
 	"packages/global-styles-ui/src/screen-body.tsx": {
@@ -2053,9 +2050,6 @@
 	"packages/global-styles-ui/src/screen-header.tsx": {
 		"@wordpress/use-recommended-components": {
 			"count": 6
-		},
-		"no-restricted-imports": {
-			"count": 1
 		}
 	},
 	"packages/global-styles-ui/src/screen-layout.tsx": {
@@ -2109,11 +2103,6 @@
 	"packages/global-styles-ui/src/typography-elements.tsx": {
 		"@wordpress/use-recommended-components": {
 			"count": 3
-		}
-	},
-	"packages/global-styles-ui/src/utils.ts": {
-		"no-restricted-imports": {
-			"count": 1
 		}
 	},
 	"packages/global-styles-ui/src/variations/variations-color.tsx": {

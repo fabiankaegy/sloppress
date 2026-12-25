@@ -8,6 +8,7 @@ import type { InspectorTab } from '../inspector-controls-tabs/types';
  */
 export interface SelectedStyleState {
 	viewport: string;
+	custom: string;
 	pseudo: string;
 }
 

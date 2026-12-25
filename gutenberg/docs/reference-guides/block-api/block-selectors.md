@@ -113,6 +113,50 @@ As an object with a `root` key:
 }
 ```
 
+## State selectors
+
+A block can say which states it can be in, such as an open item or the current page. Each state then has styles of its own: in `theme.json`, in the global styles, and for a single block in the editor. The names start with a dash.
+
+```json
+{
+	"selectors": {
+		"states": {
+			"-open": "[aria-expanded=\"true\"]"
+		}
+	},
+	"supports": {
+		"states": {
+			"-open": { "label": "Open" }
+		}
+	}
+}
+```
+
+```json
+{
+	"styles": {
+		"blocks": {
+			"my-plugin/menu": {
+				"-open": {
+					"color": { "background": "var:preset|color|contrast" }
+				}
+			}
+		}
+	}
+}
+```
+
+The selector should ask for what the block tells assistive technology, for example with `aria-expanded`, `aria-selected` or `aria-current`. Then nobody can design a state that a screen reader does not know.
+
+A selector can be for two things:
+
+- **The block itself is in the state:** `[aria-expanded="true"]`, or `:has(> button[aria-expanded="true"])` when a button in the block has the attribute. The class of the block is added in front.
+- **An element in the block is:** `> button[aria-selected="true"]`, or `.wp-block-tab-list button[aria-selected="true"]`. All styles of the state are for that element then.
+
+In the editor, the block has the attribute `data-style-state` with the name of the state while someone designs it. A block can use it in its `editorStyle`, for example to show a menu that is closed otherwise.
+
+A block inside of it can be hidden in a state, with `metadata.blockVisibility`: `{ "states": { "core/query": { "-no-results": false } } }`.
+
 ## Shorthand
 
 Rather than specify a CSS selector for every subfeature, you can set a single

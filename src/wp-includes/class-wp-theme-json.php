@@ -745,6 +745,25 @@ class WP_Theme_JSON {
 	);
 
 	/**
+	 * Returns the states that a block declares in `selectors.states` of its `block.json`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $block_name Name of the block type.
+	 * @return string[] Names of the states, such as `-open`.
+	 */
+	public static function get_block_custom_states( $block_name ) {
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $block_name );
+
+		return array_unique(
+			array_merge(
+				self::VALID_BLOCK_CUSTOM_STATES[ $block_name ] ?? array(),
+				array_keys( wp_get_block_custom_states( $block_type ) )
+			)
+		);
+	}
+
+	/**
 	 * Default viewport breakpoint sizes.
 	 *
 	 * @since 7.1.0
@@ -1659,8 +1678,9 @@ class WP_Theme_JSON {
 			}
 
 			// If the block has custom states defined in block.json, store their selectors.
-			if ( ! empty( $block_type->selectors['states'] ) && is_array( $block_type->selectors['states'] ) ) {
-				static::$blocks_metadata[ $block_name ]['states'] = $block_type->selectors['states'];
+			$states = wp_get_block_custom_states( $block_type );
+			if ( $states ) {
+				static::$blocks_metadata[ $block_name ]['states'] = $states;
 			}
 		}
 
@@ -2658,6 +2678,38 @@ class WP_Theme_JSON {
 	}
 
 	/**
+	 * Gets the selectors of the features of a block for one of its states.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $selector          Selector of the state, which can end with a pseudo-selector.
+	 * @param array  $state             The state, from `wp_get_block_custom_states()`.
+	 * @param string $block_name        Name of the block type.
+	 * @param array  $feature_selectors Selectors of the features without the state.
+	 * @return array Selectors of the features.
+	 */
+	protected static function get_custom_state_feature_selectors( $selector, $state, $block_name, $feature_selectors ) {
+		$root  = static::get_blocks_metadata()[ $block_name ]['selector'] ?? '';
+		$scope = static function ( $feature_selector ) use ( $selector, $state, $root ) {
+			if ( $state['is_inner'] ) {
+				// All styles are for the element that is in the state.
+				return $selector;
+			}
+			// The block itself is in the state, so a feature can be on something in it.
+			return $root && _wp_is_selector_inside_of( $feature_selector, $root )
+				? static::append_to_selector( $selector, substr( $feature_selector, strlen( $root ) ) )
+				: static::scope_selector( $selector, $feature_selector );
+		};
+
+		unset( $feature_selectors['states'] );
+		foreach ( $feature_selectors ?? array() as $feature => $feature_selector ) {
+			$feature_selectors[ $feature ] = is_array( $feature_selector ) ? array_map( $scope, $feature_selector ) : $scope( $feature_selector );
+		}
+
+		return $feature_selectors;
+	}
+
+	/**
 	 * Gets preset values keyed by slugs based on settings and metadata.
 	 *
 	 * <code>
@@ -3627,13 +3679,10 @@ class WP_Theme_JSON {
 				}
 
 				// Handle custom states (e.g. '-current' for navigation).
-				if ( isset( static::VALID_BLOCK_CUSTOM_STATES[ $name ] ) ) {
-					foreach ( static::VALID_BLOCK_CUSTOM_STATES[ $name ] as $custom_state ) {
-						if (
-							isset( $theme_json['styles']['blocks'][ $name ][ $custom_state ] ) &&
-							isset( $selectors[ $name ]['states'][ $custom_state ] )
-						) {
-							$custom_css_selector = $selectors[ $name ]['states'][ $custom_state ];
+				if ( isset( $selectors[ $name ]['states'] ) ) {
+					foreach ( $selectors[ $name ]['states'] as $custom_state => $state ) {
+						if ( isset( $theme_json['styles']['blocks'][ $name ][ $custom_state ] ) ) {
+							$custom_css_selector = $state['selector'];
 
 							/*
 							 * A custom state's selector replaces the block's root selector
@@ -3642,7 +3691,7 @@ class WP_Theme_JSON {
 							 * the feature's styles would apply to every instance of the
 							 * block instead of only those in the custom state.
 							 */
-							$custom_state_feature_selectors = static::scope_feature_selectors( $custom_css_selector, $feature_selectors );
+							$custom_state_feature_selectors = static::get_custom_state_feature_selectors( $custom_css_selector, $state, $name, $feature_selectors );
 
 							$nodes[] = array(
 								'name'       => $name,
@@ -3664,7 +3713,7 @@ class WP_Theme_JSON {
 											'name'       => $name,
 											'path'       => array( 'styles', 'blocks', $name, $custom_state, $pseudo ),
 											'selector'   => $compound_css_selector,
-											'selectors'  => static::scope_feature_selectors( $compound_css_selector, $feature_selectors ),
+											'selectors'  => static::get_custom_state_feature_selectors( $compound_css_selector, $state, $name, $feature_selectors ),
 											'elements'   => $selectors[ $name ]['elements'] ?? array(),
 											'duotone'    => $duotone_selector,
 											'variations' => $variation_selectors,
@@ -3785,8 +3834,8 @@ class WP_Theme_JSON {
 			$keys = array_merge( $keys, $pseudo_selectors );
 		}
 
-		foreach ( static::VALID_BLOCK_CUSTOM_STATES as $custom_states ) {
-			$keys = array_merge( $keys, $custom_states );
+		foreach ( static::get_blocks_metadata() as $metadata ) {
+			$keys = array_merge( $keys, array_keys( $metadata['states'] ?? array() ) );
 		}
 
 		return array_values( array_unique( $keys ) );

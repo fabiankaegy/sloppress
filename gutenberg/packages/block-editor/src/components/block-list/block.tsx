@@ -718,6 +718,7 @@ function BlockListBlockProvider( props: BlockListBlockProviderProps ) {
 
 				getSettings,
 				getEditedContentOnlySection,
+				getDesignedState,
 				getBlockEditingMode,
 				getBlockName,
 				isFirstMultiSelectedBlock,
@@ -847,6 +848,10 @@ function BlockListBlockProvider( props: BlockListBlockProviderProps ) {
 				canRemove,
 				canMove,
 				isSelected: _isSelected,
+				designedState:
+					getDesignedState( clientId )?.clientId === clientId
+						? getDesignedState( clientId ).name
+						: undefined,
 				isEditingContentOnlySection:
 					getEditedContentOnlySection() === clientId,
 				blockEditingMode,
@@ -933,6 +938,7 @@ function BlockListBlockProvider( props: BlockListBlockProviderProps ) {
 		isValid,
 		isSelected = false,
 		themeSupportsLayout,
+		designedState,
 		isEditingContentOnlySection,
 		blockEditingMode,
 		mayDisplayControls,
@@ -995,6 +1001,7 @@ function BlockListBlockProvider( props: BlockListBlockProviderProps ) {
 		isSelectionWithinCurrentSection,
 		isEditingDisabled,
 		hasEditableOutline,
+		designedState,
 		isEditingContentOnlySection,
 		mayDisplayControls,
 		mayDisplayParentControls,

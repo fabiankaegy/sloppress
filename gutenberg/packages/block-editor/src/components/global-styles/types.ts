@@ -235,14 +235,20 @@ export interface StyleStateOption {
 export interface StateControlProps {
 	/** Array of available viewport states. */
 	viewportStates?: StyleStateOption[];
+	/** Array of available states that the block declares, such as "Open". */
+	customStates?: StyleStateOption[];
 	/** Array of available pseudo states. */
 	pseudoStates?: StyleStateOption[];
 	/** Currently selected viewport value. */
 	viewportValue?: string;
+	/** Currently selected value of the states that the block declares. */
+	customStateValue?: string;
 	/** Currently selected pseudo state value. */
 	pseudoStateValue?: string;
 	/** Callback when viewport selection changes. */
 	onChangeViewport?: ( viewport: string ) => void;
+	/** Callback when the selection of a state that the block declares changes. */
+	onChangeCustomState?: ( customState: string ) => void;
 	/** Callback when pseudo state selection changes. */
 	onChangePseudoState?: ( pseudoState: string ) => void;
 	/** Whether to show text label on the toggle. Default true. */
@@ -256,10 +262,14 @@ export interface StateControlProps {
 export interface StateControlBadgesProps {
 	/** Array of available viewport states. */
 	viewportStates?: StyleStateOption[];
+	/** Array of available states that the block declares, such as "Open". */
+	customStates?: StyleStateOption[];
 	/** Array of available pseudo states. */
 	pseudoStates?: StyleStateOption[];
 	/** Currently selected viewport value. */
 	viewportValue?: string;
+	/** Currently selected value of the states that the block declares. */
+	customStateValue?: string;
 	/** Currently selected pseudo state value. */
 	pseudoStateValue?: string;
 	/** Class name of the badges. */

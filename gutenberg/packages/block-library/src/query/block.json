@@ -50,6 +50,11 @@
 		"displayLayout": "displayLayout",
 		"enhancedPagination": "enhancedPagination"
 	},
+	"selectors": {
+		"states": {
+			"-no-results": ".wp-block-query:has(.wp-block-query-no-results):not(:has(.wp-block-post-template))"
+		}
+	},
 	"supports": {
 		"anchor": true,
 		"align": [ "wide", "full" ],

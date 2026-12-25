@@ -394,6 +394,17 @@ final class WP_Block_Markup_Site_Checker {
 				$this->check_style( $value, $block_type, false, '', "{$path}.{$key}" );
 				continue;
 			}
+			if ( '' === $prefix && str_starts_with( (string) $key, '-' ) ) {
+				// Styles for a state that the block declares, such as `-open`.
+				$states = array_keys( wp_get_block_custom_states( $block_type ) );
+				if ( ! in_array( $key, $states, true ) ) {
+					/* translators: %s: Name of a state, such as "-open". */
+					$this->add_problem( "{$path}.{$key}", 'unknown_value', sprintf( __( 'This block has no state with the name "%s".' ), $key ) . ' ' . __( 'It has:' ), $states );
+				} elseif ( is_array( $value ) ) {
+					$this->check_style( $value, $block_type, false, '', "{$path}.{$key}" );
+				}
+				continue;
+			}
 
 			$is_parent = false;
 			foreach ( $properties as $supported ) {

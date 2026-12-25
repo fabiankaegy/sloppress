@@ -2458,6 +2458,56 @@
 				}
 			}
 		},
+		"stylesBlockWithStatesComplete": {
+			"description": "Styles of a block that can declare states in `selectors.states` of its `block.json`, such as `-open` for an open item.",
+			"allOf": [
+				{
+					"$ref": "#/definitions/stylesProperties"
+				},
+				{
+					"$ref": "#/definitions/stylesBlocksResponsiveSelectorsProperties"
+				},
+				{
+					"type": "object",
+					"patternProperties": {
+						"^-[a-z][a-z0-9-]*$": {
+							"$ref": "#/definitions/stylesPropertiesComplete"
+						}
+					}
+				},
+				{
+					"type": "object",
+					"properties": {
+						"elements": {
+							"$ref": "#/definitions/stylesElementsPropertiesComplete"
+						},
+						"variations": {
+							"$ref": "#/definitions/stylesVariationsPropertiesComplete"
+						}
+					}
+				},
+				{
+					"type": "object",
+					"propertyNames": {
+						"anyOf": [
+							{
+								"$ref": "#/definitions/stylesPropertyNames"
+							},
+							{
+								"enum": [ "elements", "variations" ]
+							},
+							{
+								"$ref": "#/definitions/stylesBlocksResponsiveSelectorsPropertyNames"
+							},
+							{
+								"type": "string",
+								"pattern": "^-[a-z][a-z0-9-]*$"
+							}
+						]
+					}
+				}
+			]
+		},
 		"stylesBlocksCustomStatesProperties": {
 			"description": "Custom class-based block states using the '-' prefix. Each state supports style properties as well as the same pseudo-selectors available to the block.",
 			"type": "object",
@@ -2890,7 +2940,18 @@
 					"$ref": "#/definitions/stylesPropertiesAndElementsComplete"
 				},
 				"core/accordion-item": {
-					"$ref": "#/definitions/stylesPropertiesAndElementsComplete"
+					"allOf": [
+						{
+							"$ref": "#/definitions/stylesBlockWithStatesComplete"
+						},
+						{
+							"type": "object",
+							"propertyNames": {
+								"type": "string",
+								"pattern": "^(-open$|[^-])"
+							}
+						}
+					]
 				},
 				"core/accordion-panel": {
 					"$ref": "#/definitions/stylesPropertiesAndElementsComplete"
@@ -3207,7 +3268,18 @@
 					"$ref": "#/definitions/stylesPropertiesAndElementsComplete"
 				},
 				"core/query": {
-					"$ref": "#/definitions/stylesPropertiesAndElementsComplete"
+					"allOf": [
+						{
+							"$ref": "#/definitions/stylesBlockWithStatesComplete"
+						},
+						{
+							"type": "object",
+							"propertyNames": {
+								"type": "string",
+								"pattern": "^(-no-results$|[^-])"
+							}
+						}
+					]
 				},
 				"core/query-no-results": {
 					"$ref": "#/definitions/stylesPropertiesAndElementsComplete"
@@ -3270,7 +3342,18 @@
 					"$ref": "#/definitions/stylesPropertiesAndElementsComplete"
 				},
 				"core/tab-list": {
-					"$ref": "#/definitions/stylesPropertiesAndElementsComplete"
+					"allOf": [
+						{
+							"$ref": "#/definitions/stylesBlockWithStatesComplete"
+						},
+						{
+							"type": "object",
+							"propertyNames": {
+								"type": "string",
+								"pattern": "^(-current$|[^-])"
+							}
+						}
+					]
 				},
 				"core/tab-panel": {
 					"$ref": "#/definitions/stylesPropertiesAndElementsComplete"
@@ -3328,7 +3411,7 @@
 				"pattern": "^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$"
 			},
 			"additionalProperties": {
-				"$ref": "#/definitions/stylesPropertiesAndElementsComplete"
+				"$ref": "#/definitions/stylesBlockWithStatesComplete"
 			}
 		},
 		"stylesPropertiesAndElementsComplete": {

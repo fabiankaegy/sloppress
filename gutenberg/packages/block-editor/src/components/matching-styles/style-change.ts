@@ -103,11 +103,11 @@ const getBlockStyles = ( className: unknown, defaultStyle = 'default' ) =>
 			.join( ' ' ) ) ||
 	undefined;
 
-// Styles for a screen size or a state, such as `@mobile` or `:hover`, have the
-// same shape as the ones around them.
+// Styles for a screen size or a state, such as `@mobile`, `:hover` or `-open`,
+// have the same shape as the ones around them.
 const splitState = ( path: string[] ) => {
 	let length = path[ 0 ] === 'style' ? 1 : 0;
-	while ( length && /^[@:]/.test( path[ length ] ?? '' ) ) {
+	while ( length && /^[@:-]/.test( path[ length ] ?? '' ) ) {
 		length++;
 	}
 	return length > 1

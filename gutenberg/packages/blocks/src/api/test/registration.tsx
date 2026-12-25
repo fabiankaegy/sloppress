@@ -1160,6 +1160,9 @@ describe( 'blocks', () => {
 							keywords: [ 'variation' ],
 						},
 					],
+					supports: {
+						states: { '-open': { label: 'Opened' } },
+					},
 					textdomain: 'test',
 					attributes: {},
 					icon: 'palmtree',
@@ -1187,7 +1190,9 @@ describe( 'blocks', () => {
 				providesContext: {},
 				usesContext: [],
 				selectors: {},
-				supports: {},
+				supports: {
+					states: { '-open': { label: 'Opened (translated)' } },
+				},
 				styles: [
 					{
 						name: 'i18n-style',

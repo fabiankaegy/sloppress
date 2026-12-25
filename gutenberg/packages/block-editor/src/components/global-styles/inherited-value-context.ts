@@ -361,6 +361,7 @@ export function useResolvedStyle(
 			variationName,
 			elements: getElementLayers( blockName, headingLevel ),
 			viewport: selectedState?.viewport ?? null,
+			customState: selectedState?.custom ?? null,
 			pseudoState: selectedState?.pseudo ?? null,
 		} );
 	}, [

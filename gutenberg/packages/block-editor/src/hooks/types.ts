@@ -6,6 +6,7 @@ import type {
 	ColorProps,
 } from '@wordpress/blocks';
 import type { GlobalStylesConfig } from '@wordpress/global-styles-engine';
+import type { BlockCustomState } from './custom-states';
 import type {
 	PanelResetAllFilter,
 	PanelStyle,
@@ -23,6 +24,8 @@ import type { Layout, LayoutBlockSupport, LayoutType } from '../layouts/types';
  */
 export interface BlockStyleState {
 	viewport?: string;
+	/** A state that the block declares, such as `-open`. */
+	custom?: string;
 	pseudo?: string;
 }
 
@@ -758,6 +761,8 @@ export interface StateStylesCSSOptions {
 	state?: string;
 	/** Styles the state layers over. */
 	baseStyle?: PanelStyle;
+	/** A state that the block declares, which the styles are for. */
+	customState?: BlockCustomState;
 }
 
 export interface BlockStyleControlsProps extends BlockSupportEditProps {

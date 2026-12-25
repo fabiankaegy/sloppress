@@ -7,6 +7,13 @@
 			"label": "block style label"
 		}
 	],
+	"supports": {
+		"states": {
+			"*": {
+				"label": "block state label"
+			}
+		}
+	},
 	"variations": [
 		{
 			"title": "block variation title",

@@ -1,0 +1,292 @@
+import { Button as WCButton } from '@wordpress/components';
+import { useDispatch, useSelect } from '@wordpress/data';
+import { __, sprintf } from '@wordpress/i18n';
+import { reset } from '@wordpress/icons';
+import { Stack, SwitchControl, Text } from '@wordpress/ui';
+import BlockIcon from '../block-icon';
+import useBlockDisplayInformation from '../use-block-display-information';
+import useBlockDisplayTitle from '../block-title/use-block-display-title';
+import { cleanEmptyObject } from '../../hooks/utils';
+import { store as blockEditorStore } from '../../store';
+import type { BlockAttributes, TreeBlock } from '../../store/types';
+import { unlock } from '../../lock-unlock';
+import useDesignedState from './use-designed-state';
+
+const NOTHING: string[] = [];
+
+type StatesVisibility = Record< string, Record< string, boolean > | undefined >;
+
+const getStatesVisibility = ( attributes?: BlockAttributes ) => {
+	const visibility = attributes?.metadata?.blockVisibility;
+	return (
+		typeof visibility === 'object'
+			? ( visibility as { states?: StatesVisibility } ).states
+			: undefined
+	) as StatesVisibility | undefined;
+};
+
+const isHiddenIn = (
+	attributes: BlockAttributes | undefined,
+	ownerName: string,
+	name: string
+) => getStatesVisibility( attributes )?.[ ownerName ]?.[ name ] === false;
+
+/**
+ * Returns the attributes of a block that hide it in a state of a block around it, or show it.
+ *
+ * @param attributes Attributes of the block.
+ * @param ownerName  Name of the block type that has the state.
+ * @param name       Name of the state.
+ * @param isHidden   Whether the block does not show in the state.
+ */
+export function setHiddenInState(
+	attributes: BlockAttributes | undefined,
+	ownerName: string,
+	name: string,
+	isHidden: boolean
+) {
+	const metadata = attributes?.metadata;
+	const visibility = metadata?.blockVisibility;
+	const states = getStatesVisibility( attributes );
+	return {
+		metadata: cleanEmptyObject( {
+			...metadata,
+			blockVisibility: {
+				...( typeof visibility === 'object' && visibility ),
+				states: {
+					...states,
+					[ ownerName ]: {
+						...states?.[ ownerName ],
+						[ name ]: isHidden ? false : undefined,
+					},
+				},
+			},
+		} ),
+	};
+}
+
+function ChangedBlock( {
+	clientId,
+	isSelected,
+	isHidden,
+	onReset,
+}: {
+	clientId: string;
+	isSelected: boolean;
+	isHidden: boolean;
+	onReset: () => void;
+} ) {
+	const { selectBlock, toggleBlockHighlight } =
+		useDispatch( blockEditorStore );
+	const title = useBlockDisplayTitle( {
+		clientId,
+		context: 'list-view',
+	} ) as string;
+	const icon = useBlockDisplayInformation( clientId )?.icon;
+
+	return (
+		<li className="block-editor-block-states__block">
+			<WCButton
+				size="compact"
+				className="block-editor-block-states__block-title"
+				aria-current={ isSelected || undefined }
+				onClick={ () => selectBlock( clientId ) }
+				onMouseEnter={ () => toggleBlockHighlight( clientId, true ) }
+				onMouseLeave={ () => toggleBlockHighlight( clientId, false ) }
+			>
+				<BlockIcon icon={ icon } />
+				<span>{ title }</span>
+				{ isHidden && (
+					<Text className="block-editor-block-states__help">
+						{ __( 'Hidden' ) }
+					</Text>
+				) }
+			</WCButton>
+			<WCButton
+				size="small"
+				icon={ reset }
+				label={ sprintf(
+					/* translators: %s: Name of a block, for example "Image". */
+					__( 'Reset “%s” to the default look' ),
+					title
+				) }
+				onClick={ () => {
+					toggleBlockHighlight( clientId, false );
+					onReset();
+				} }
+			/>
+		</li>
+	);
+}
+
+/**
+ * The state that someone designs, and what is different in it. It is above the controls,
+ * because these belong to the state then.
+ *
+ * @param props          Component props.
+ * @param props.clientId The selected block.
+ */
+export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
+	const { designed, show } = useDesignedState( clientId );
+	const { getBlockAttributes } = useSelect( blockEditorStore );
+	const {
+		updateBlockAttributes,
+		__unstableMarkLastChangeAsPersistent: markAsPersistent,
+	} = useDispatch( blockEditorStore );
+	const { ownerId, ownerName, name } = designed || {};
+	const hidden = useSelect(
+		( select ) => {
+			if ( ! ownerId ) {
+				return '';
+			}
+			const { getBlock, getBlocks } = unlock(
+				select( blockEditorStore )
+			);
+			const collect = ( blocks: TreeBlock[] ): string[] =>
+				blocks.flatMap( ( block ) => [
+					...( isHiddenIn( block.attributes, ownerName!, name! )
+						? [ block.clientId ]
+						: [] ),
+					...collect( block.innerBlocks ),
+				] );
+			// Text, so that the result is the same as long as nothing changes.
+			return getBlock( ownerId )
+				? collect( getBlocks( ownerId ) ).join()
+				: '';
+		},
+		[ ownerId, ownerName, name ]
+	);
+	const { isStyled, isHidden } = useSelect(
+		( select ) => {
+			const { getBlockAttributes: getAttributes } =
+				select( blockEditorStore );
+			return {
+				isStyled:
+					!! ownerId &&
+					!! (
+						getAttributes( ownerId )?.style as
+							Record< string, unknown > | undefined
+					 )?.[ name! ],
+				isHidden:
+					!! ownerId &&
+					isHiddenIn( getAttributes( clientId )!, ownerName!, name! ),
+			};
+		},
+		[ clientId, ownerId, ownerName, name ]
+	);
+	const ownerLabel =
+		useBlockDisplayInformation( ownerId! )?.title ?? ownerName ?? '';
+
+	if ( ! designed ) {
+		return null;
+	}
+
+	const { label, isOwner } = designed;
+	const hiddenIds = hidden ? hidden.split( ',' ) : NOTHING;
+	const hide = ( id: string, isHiddenNow: boolean ) => {
+		updateBlockAttributes(
+			id,
+			setHiddenInState(
+				getBlockAttributes( id )!,
+				ownerName!,
+				name!,
+				isHiddenNow
+			)
+		);
+		markAsPersistent();
+	};
+
+	return (
+		<Stack
+			className="block-editor-block-states__panel"
+			direction="column"
+			gap="lg"
+			role="group"
+			aria-label={ sprintf(
+				/* translators: %s: Name of a state, for example "Open". */
+				__( 'State: %s' ),
+				label
+			) }
+		>
+			<Stack direction="column" gap="xs">
+				<Stack align="center" justify="space-between" gap="sm">
+					<Text variant="heading-md" render={ <h3 /> }>
+						{ sprintf(
+							/* translators: %s: Name of a state, for example "Open". */
+							__( 'Editing “%s”' ),
+							label
+						) }
+					</Text>
+					<WCButton
+						size="compact"
+						variant="secondary"
+						onClick={ () => show() }
+					>
+						{ __( 'Done' ) }
+					</WCButton>
+				</Stack>
+				<Text
+					variant="body-sm"
+					className="block-editor-block-states__help"
+				>
+					{ isOwner
+						? __(
+								'Styles only change for this state. The default look stays the same.'
+							)
+						: sprintf(
+								/* translators: %s: Name of a block type, for example "Query Loop". */
+								__(
+									'The state is the one of %s. You can hide this block in it.'
+								),
+								ownerLabel
+							) }
+				</Text>
+			</Stack>
+			{ ! isOwner && ! designed.isInner && (
+				<SwitchControl
+					label={ __( 'Show this block' ) }
+					checked={ ! isHidden }
+					onCheckedChange={ ( isShown ) =>
+						hide( clientId, ! isShown )
+					}
+				/>
+			) }
+			{ ( isStyled || hiddenIds.length > 0 ) && (
+				<Stack direction="column" gap="xs">
+					<Text variant="heading-sm" render={ <h4 /> }>
+						{ __( 'Different here' ) }
+					</Text>
+					<ul className="block-editor-block-states__blocks">
+						{ isStyled && (
+							<ChangedBlock
+								clientId={ designed.ownerId }
+								isSelected={ isOwner }
+								isHidden={ false }
+								onReset={ () => {
+									const {
+										[ designed.name ]: removed,
+										...style
+									} = getBlockAttributes( designed.ownerId )!
+										.style as Record< string, unknown >;
+									updateBlockAttributes( designed.ownerId, {
+										style: cleanEmptyObject( style ),
+									} );
+									markAsPersistent();
+								} }
+							/>
+						) }
+						{ hiddenIds.map( ( id ) => (
+							<ChangedBlock
+								key={ id }
+								clientId={ id }
+								isSelected={ id === clientId }
+								isHidden
+								onReset={ () => hide( id, false ) }
+							/>
+						) ) }
+					</ul>
+				</Stack>
+			) }
+		</Stack>
+	);
+}

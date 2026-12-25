@@ -7,6 +7,11 @@
 	"description": "Wrap the heading and panel in one unit.",
 	"parent": [ "core/accordion" ],
 	"allowedBlocks": [ "core/accordion-heading", "core/accordion-panel" ],
+	"selectors": {
+		"states": {
+			"-open": ".wp-block-accordion-item:has(> .wp-block-accordion-heading [aria-expanded=\"true\"])"
+		}
+	},
 	"supports": {
 		"html": false,
 		"background": {

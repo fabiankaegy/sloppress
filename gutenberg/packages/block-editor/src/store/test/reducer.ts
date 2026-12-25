@@ -6984,6 +6984,7 @@ describe( 'state', () => {
 				showStateOnCanvas: true,
 				value: {
 					viewport: '@mobile',
+					custom: 'default',
 					pseudo: 'default',
 				},
 			} );
@@ -7000,6 +7001,7 @@ describe( 'state', () => {
 				clientId: 'client-1',
 				showStateOnCanvas: true,
 				value: {
+					custom: 'default',
 					pseudo: ':hover',
 				},
 			} );
@@ -7023,6 +7025,7 @@ describe( 'state', () => {
 				showStateOnCanvas: true,
 				value: {
 					viewport: '@mobile',
+					custom: 'default',
 					pseudo: ':hover',
 				},
 			} );
@@ -7045,6 +7048,7 @@ describe( 'state', () => {
 				clientId: 'client-2',
 				showStateOnCanvas: true,
 				value: {
+					custom: 'default',
 					pseudo: ':focus',
 				},
 			} );
@@ -7068,6 +7072,7 @@ describe( 'state', () => {
 				showStateOnCanvas: true,
 				value: {
 					viewport: 'default',
+					custom: 'default',
 					pseudo: 'default',
 				},
 			} );
@@ -7332,7 +7337,11 @@ describe( 'state', () => {
 			expect( state ).toEqual( {
 				clientId: 'client-1',
 				showStateOnCanvas: false,
-				value: { viewport: '@mobile', pseudo: ':hover' },
+				value: {
+					viewport: '@mobile',
+					custom: 'default',
+					pseudo: ':hover',
+				},
 			} );
 		} );
 
@@ -7353,7 +7362,11 @@ describe( 'state', () => {
 			expect( state ).toEqual( {
 				clientId: 'client-1',
 				showStateOnCanvas: false,
-				value: { viewport: '@mobile', pseudo: ':hover' },
+				value: {
+					viewport: '@mobile',
+					custom: 'default',
+					pseudo: ':hover',
+				},
 			} );
 		} );
 	} );
