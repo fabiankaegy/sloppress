@@ -12,6 +12,7 @@ cd "$( dirname "$0" )/../../.."
 	cat <<-'SPECS'
 		specs/editor/various/autosave.spec.js
 		specs/editor/various/manage-reusable-blocks.spec.js
+		specs/editor/various/preview.spec.js
 		specs/interactivity/directive-html.spec.ts
 		specs/interactivity/router-html-server.spec.ts
 		specs/preload/navigation-no-ref.spec.ts

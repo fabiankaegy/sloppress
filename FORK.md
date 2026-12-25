@@ -306,7 +306,7 @@ A theme names the screen sizes that it designs for, such as an open foldable or 
 
 **JavaScript:** `global-styles-engine/src/utils/viewport-sizes.ts`. Small changes are in `block-editor/src/components/block-visibility/`, `block-editor/src/hooks/states.tsx` and `position.tsx`, `global-styles-ui/src/utils.ts` and `block-preview-panel.tsx`, and in `editor/src/`: `utils/device-type.ts` and the `preview-dropdown`, `viewport-status` and `visual-editor` components.
 
-**Tests:** `tests/phpunit/tests/theme/viewportSizes.php`, `tests/e2e/specs/screen-sizes.test.js`, `global-styles-engine/src/test/viewport-sizes.test.ts`, `editor/src/utils/test/device-type.ts`, and `block-visibility/test/use-block-visibility.jsdom.test.ts` in `block-editor`.
+**Tests:** `tests/phpunit/tests/theme/viewportSizes.php`, `tests/e2e/specs/screen-sizes.test.js`, `global-styles-engine/src/test/viewport-sizes.test.ts`, `editor/src/utils/test/device-type.ts`, and `block-visibility/test/use-block-visibility.jsdom.test.ts` in `block-editor`. In `gutenberg/test/e2e/specs/editor/various/preview.spec.js`, one expectation is different, because the canvas is scaled down and not cut.
 
 ### Give a change of the look to matching blocks
 
