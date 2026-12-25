@@ -144,7 +144,7 @@ function GroupRow( {
 
 	const isApp = person.scope === 'apps';
 	const current = chosen ? [ chosen ] : inherited;
-	let hint = __( 'Default' );
+	let hint: string = __( 'Default' );
 	if ( isApp && inherited.length ) {
 		hint = __( 'As all other apps' );
 	} else if ( person.scope === 'roles' && everyone.groups[ group.id ] ) {
