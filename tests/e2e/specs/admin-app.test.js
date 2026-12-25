@@ -729,6 +729,17 @@ test.describe( 'Admin app', () => {
 			} )
 		).toBeVisible();
 		expect( asked ).toHaveLength( 1 );
+
+		// WordPress keeps the filter for the next visit.
+		const saved = page.waitForResponse(
+			( response ) =>
+				response.request().headers()[ 'x-wp-admin-app-function' ] ===
+				'posts/save-view'
+		);
+		await page
+			.getByRole( 'button', { name: 'Reset', exact: true } )
+			.click();
+		await saved;
 	} );
 
 	test( 'edits several posts at once', async ( {
