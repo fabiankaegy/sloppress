@@ -869,11 +869,11 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		throw new RuntimeException( 'The user is not allowed to see this list.' );
 	}
 
-	$table       = wp_admin_app_get_posts_list_table();
-	$is_large    = array_sum( (array) wp_count_posts( $post_type ) ) > 100000;
-	$config      = wp_get_entity_view_config( 'postType', $post_type );
-	$removed     = $table->get_removed_views();
-	$use         = _wp_get_requested_use();
+	$table    = wp_admin_app_get_posts_list_table();
+	$is_large = array_sum( (array) wp_count_posts( $post_type ) ) > 100000;
+	$config   = wp_get_entity_view_config( 'postType', $post_type );
+	$removed  = $table->get_removed_views();
+	$use      = _wp_get_requested_use();
 
 	// Asking for the authors takes a request, so a few come with the page.
 	$authors = wp_is_large_user_count() ? array() : wp_admin_app_get_authors( $post_type, 51 );
@@ -954,12 +954,12 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 	$tab    = current( wp_list_filter( $views, array( 'slug' => $active ) ) );
 
 	return wp_admin_app_get_screen() + array(
-		'title'          => $type->labels->name,
-		'primaryAction'  => current_user_can( $type->cap->create_posts ) ? array(
+		'title'         => $type->labels->name,
+		'primaryAction' => current_user_can( $type->cap->create_posts ) ? array(
 			'label' => wp_admin_app_get_label( $type->labels->add_new_item, $type->labels->singular_name ),
 			'url'   => admin_url( 'post' === $post_type ? 'post-new.php' : "post-new.php?post_type=$post_type" ),
 		) : null,
-		'description'    => $use ? array(
+		'description'   => $use ? array(
 			/* translators: %s: Name of a pattern, a template part, or an image. */
 			'text' => sprintf( __( 'Only what uses “%s”.' ), $use['label'] ),
 			'link' => array(
@@ -968,28 +968,28 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 				'isScreen' => true,
 			),
 		) : null,
-		'classicUrl'     => wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ),
-		'classicLabel'   => __( 'Switch to the classic list' ),
-		'classicInfo'    => has_action( 'restrict_manage_posts' ) ? __( 'Has the filters that your plugins add.' ) : null,
-		'postType'       => $post_type,
-		'itemWords'      => wp_admin_app_get_item_words( $type->labels ),
-		'labels'         => array(
+		'classicUrl'    => wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ),
+		'classicLabel'  => __( 'Switch to the classic list' ),
+		'classicInfo'   => has_action( 'restrict_manage_posts' ) ? __( 'Has the filters that your plugins add.' ) : null,
+		'postType'      => $post_type,
+		'itemWords'     => wp_admin_app_get_item_words( $type->labels ),
+		'labels'        => array(
 			'views'           => $type->labels->filter_items_list,
 			'notFound'        => $type->labels->not_found,
 			'notFoundInTrash' => wp_admin_app_get_label( $type->labels->not_found_in_trash ),
 			'search'          => wp_admin_app_get_label( $type->labels->search_items, $type->labels->name ),
 		),
-		'search'         => (object) $search,
-		'viewList'       => $views,
-		'activeView'     => $active,
-		'layers'         => wp_admin_app_get_view_layers( $post_type, $config, $columns, $tab ? $tab : null, wp_admin_app_get_post_list_preferences( $post_type ) ),
-		'fields'         => $shown_fields,
-		'pluginColumns'  => $columns['plugin'],
-		'pluginViews'    => $table->get_extra_views(),
-		'actions'        => wp_admin_app_get_post_actions( $post_type, $table ),
-		'pluginActions'  => wp_admin_app_get_plugin_actions( $post_type, $modules['actions'] ),
-		'bulkActions'    => $table->get_extra_bulk_actions(),
-		'bulkUrl'        => add_query_arg( '_wpnonce', wp_create_nonce( 'bulk-posts' ), wp_admin_app_post_list_url( $post_type ) ),
+		'search'        => (object) $search,
+		'viewList'      => $views,
+		'activeView'    => $active,
+		'layers'        => wp_admin_app_get_view_layers( $post_type, $config, $columns, $tab ? $tab : null, wp_admin_app_get_post_list_preferences( $post_type ) ),
+		'fields'        => $shown_fields,
+		'pluginColumns' => $columns['plugin'],
+		'pluginViews'   => $table->get_extra_views(),
+		'actions'       => wp_admin_app_get_post_actions( $post_type, $table ),
+		'pluginActions' => wp_admin_app_get_plugin_actions( $post_type, $modules['actions'] ),
+		'bulkActions'   => $table->get_extra_bulk_actions(),
+		'bulkUrl'       => add_query_arg( '_wpnonce', wp_create_nonce( 'bulk-posts' ), wp_admin_app_post_list_url( $post_type ) ),
 	);
 }
 
@@ -1635,12 +1635,12 @@ function wp_admin_app_get_available_post_actions( $post, $revisions = 0 ) {
  */
 function wp_admin_app_register_post_functions() {
 	$functions = array(
-		'run-action'         => 'wp_admin_app_run_post_action',
-		'save-view'          => 'wp_admin_app_save_post_list_view',
-		'get-field-elements' => 'wp_admin_app_get_field_elements',
-		'get-quick-edit'     => 'wp_admin_app_get_quick_edit',
-		'save-quick-edit'    => 'wp_admin_app_save_quick_edit',
-		'get-all'            => 'wp_admin_app_get_all_posts',
+		'run-action'           => 'wp_admin_app_run_post_action',
+		'save-view'            => 'wp_admin_app_save_post_list_view',
+		'get-field-elements'   => 'wp_admin_app_get_field_elements',
+		'get-quick-edit'       => 'wp_admin_app_get_quick_edit',
+		'save-quick-edit'      => 'wp_admin_app_save_quick_edit',
+		'get-all'              => 'wp_admin_app_get_all_posts',
 		// For one of several steps. The answer does not need the new list, because the last one has it.
 		'step-run-action'      => 'wp_admin_app_run_post_action',
 		'step-save-quick-edit' => 'wp_admin_app_save_quick_edit',

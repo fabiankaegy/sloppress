@@ -338,7 +338,7 @@
 }
 
 .admin-app__theme-card .admin-app__card-heading h2 button {
-	font-weight: 500;
+	font: var(--wp-admin-text-label);
 }
 
 /* The directory asks for this format. */
