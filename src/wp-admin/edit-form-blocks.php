@@ -362,7 +362,7 @@ if ( wp_is_block_theme() && $editor_settings['supportsTemplateMode'] ) {
 /**
  * Scripts
  */
-wp_enqueue_media(
+wp_enqueue_media_when_used(
 	array(
 		'post' => $post->ID,
 	)

@@ -126,6 +126,11 @@ type DataViewsPickerProps< Item > = {
 	 */
 	onChangeSelection: ( items: string[] ) => void;
 	/**
+	 * Callback invoked with the id of an item on a double click, and on Enter,
+	 * for example to choose it at once.
+	 */
+	onConfirmItem?: ( id: string ) => void;
+	/**
 	 * Custom component tree rendered instead of the default layout
 	 * composition, using the internal `DataViewsPicker.*` sub-components.
 	 */
@@ -245,6 +250,7 @@ function DataViewsPicker< Item >( {
 	defaultLayouts: defaultLayoutsProperty = DEFAULT_PICKER_LAYOUTS,
 	selection,
 	onChangeSelection,
+	onConfirmItem,
 	children,
 	config = DEFAULT_CONFIG,
 	itemListLabel,
@@ -346,6 +352,7 @@ function DataViewsPicker< Item >( {
 			isItemClickable,
 			selection,
 			onChangeSelection: setSelectionWithChange,
+			onConfirmItem,
 			openedFilter,
 			setOpenedFilter,
 			getItemId,
@@ -373,6 +380,7 @@ function DataViewsPicker< Item >( {
 			contextPaginationInfo,
 			selection,
 			setSelectionWithChange,
+			onConfirmItem,
 			openedFilter,
 			getItemId,
 			containerWidth,

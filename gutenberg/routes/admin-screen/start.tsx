@@ -5,7 +5,6 @@ import {
 	showData,
 	takePrinted,
 	useLocation,
-	watchContent,
 	type AppData,
 } from '@wordpress/routes-admin-app';
 import type { ReactNode } from 'react';
@@ -63,7 +62,26 @@ export function start() {
 	}
 	const { pathname, search, hash } = window.location;
 	takePrinted();
-	watchContent( document.getElementById( 'wpwrap' )! );
+	const wrap = document.getElementById( 'wpwrap' )!;
+	wrap.addEventListener(
+		'error',
+		( { target } ) =>
+			target instanceof HTMLImageElement &&
+			target.setAttribute( 'data-is-missing', '' ),
+		true
+	);
+	wrap.addEventListener(
+		'load',
+		( { target } ) =>
+			target instanceof HTMLImageElement &&
+			target.removeAttribute( 'data-is-missing' ),
+		true
+	);
+	wrap.querySelectorAll( 'img' ).forEach( ( image ) => {
+		if ( image.complete && ! image.naturalWidth && image.currentSrc ) {
+			image.setAttribute( 'data-is-missing', '' );
+		}
+	} );
 	showData( pathname + search + hash, data );
 	flushSync( () => createRoot( element ).render( <Root /> ) );
 	// The sheet that was there until now.

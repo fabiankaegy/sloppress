@@ -1,5 +1,6 @@
 import { getPath, isActionLink } from './navigation';
 import type { Message } from './messages';
+import { fetchAdmin, RequestError } from './requests';
 import type { ScreenDocument } from './screen-document';
 
 /**
@@ -18,6 +19,42 @@ export function getUndoUrl(
 	return undoUrl.href;
 }
 
+/** The nonce of a list for its bulk actions, which its link to undo has too. */
+const BULK_NONCE = /(?:\["_wpnonce","|"bulkUrl":"[^"]*_wpnonce=)([\da-f]{10})/;
+
+/**
+ * Follows a link that takes back a change. After a new login, the nonce in it is out of date. Then nothing has
+ * run, and it takes the current one from the list.
+ *
+ * @param href What `getUndoUrl()` returned.
+ * @param send Sends the request.
+ */
+export async function sendUndo(
+	href: string,
+	send: ( href: string ) => Promise< void >
+) {
+	try {
+		await send( href );
+	} catch ( error ) {
+		const url = new URL( href );
+		const list = url.searchParams.get( '_wp_http_referer' );
+		if ( ! (
+			error instanceof RequestError &&
+			error.status === 403 &&
+			list
+		) ) {
+			throw error;
+		}
+		const html = await ( await fetchAdmin( list ) ).text();
+		const nonce = html.match( BULK_NONCE )?.[ 1 ];
+		if ( ! nonce || nonce === url.searchParams.get( '_wpnonce' ) ) {
+			throw error;
+		}
+		url.searchParams.set( '_wpnonce', nonce );
+		await send( url.href );
+	}
+}
+
 /**
  * Takes the notices that only confirm a change out of a screen, to show them as messages.
  *
@@ -33,7 +70,7 @@ export function getUndoUrl(
 export function takeMessages(
 	screen: ScreenDocument,
 	path: string,
-	undo: ( url: string ) => void,
+	undo: ( url: string ) => Promise< boolean >,
 	selector = '.notice-success, .updated',
 	spoken?: string[]
 ): Message[] {

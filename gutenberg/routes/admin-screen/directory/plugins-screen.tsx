@@ -11,7 +11,8 @@ import type { Screen } from '../types';
 import { DirectoryFrame, type Query } from './directory-frame';
 import { PluginCard } from './plugin-card';
 import { PluginDetails } from './plugin-details';
-import { getLinkedPlugin, usePluginActions } from './plugin-links';
+import { usePluginActions } from './plugin-actions';
+import { getLinkedPlugin } from './plugin-links';
 import type { PluginDirectory } from './types';
 import { UploadDialog } from './upload-dialog';
 

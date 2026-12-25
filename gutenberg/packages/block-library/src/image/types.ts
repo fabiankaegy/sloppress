@@ -4,18 +4,22 @@ import type { RichTextData } from '@wordpress/rich-text';
 import type { CSSProperties, ReactNode } from 'react';
 import type { ImageCaptionPosition } from '../utils/image-caption-position';
 
+interface MediaSettings {
+	defaultProps?: {
+		link?: string;
+	};
+}
+
 export interface WindowWithWp {
 	wp?: {
 		media?: {
 			view?: {
-				settings?: {
-					defaultProps?: {
-						link?: string;
-					};
-				};
+				settings?: MediaSettings;
 			};
 		};
 	};
+	/** What WordPress prints when `wp.media()` is not there. */
+	_wpMediaFrames?: MediaSettings;
 }
 
 export interface ImageMediaDetails {

@@ -1,7 +1,7 @@
 import { speak } from '@wordpress/a11y';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import type { Message, ShownMessage } from './messages';
+import { showMessage, type Message, type ShownMessage } from './messages';
 
 /** How long a message stays, as in `@wordpress/components`. One with a button stays longer. */
 const TIMEOUT = 6000;
@@ -15,17 +15,19 @@ const TIMEOUT_WITH_ACTIONS = 10000;
  * @param props.onRemove Removes it.
  */
 function Snackbar( {
-	message: {
-		content,
-		spokenMessage = content,
-		actions = [],
-		explicitDismiss,
-	},
+	message,
 	onRemove,
 }: {
 	message: Message;
 	onRemove: () => void;
 } ) {
+	const {
+		content,
+		spokenMessage = content,
+		actions = [],
+		explicitDismiss,
+		hasNoTimeout = explicitDismiss,
+	} = message;
 	const [ isHovered, setIsHovered ] = useState( false );
 	const [ hasFocus, setHasFocus ] = useState( false );
 	const isRead = isHovered || hasFocus;
@@ -38,12 +40,12 @@ function Snackbar( {
 
 	const timeout = actions.length ? TIMEOUT_WITH_ACTIONS : TIMEOUT;
 	useEffect( () => {
-		if ( isRead || explicitDismiss ) {
+		if ( isRead || hasNoTimeout ) {
 			return undefined;
 		}
 		const timer = window.setTimeout( () => onRemoveRef.current(), timeout );
 		return () => window.clearTimeout( timer );
-	}, [ isRead, explicitDismiss, timeout ] );
+	}, [ isRead, hasNoTimeout, timeout ] );
 
 	return (
 		<div className="components-snackbar-list__notice-container">
@@ -82,11 +84,17 @@ function Snackbar( {
 									? { href: url }
 									: { type: 'button' as const } ) }
 								className="components-button components-snackbar__action is-link"
-								onClick={ ( event ) => {
+								onClick={ async ( event ) => {
 									// The action decides about the focus, so it comes last.
 									event.stopPropagation();
 									onRemove();
-									onClick?.();
+									if ( ( await onClick?.() ) === false ) {
+										// It is still true, and someone may have to log in first.
+										showMessage( {
+											...message,
+											hasNoTimeout: true,
+										} );
+									}
 								} }
 							>
 								{ label }

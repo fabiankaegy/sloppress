@@ -2632,11 +2632,10 @@ test.describe( 'Multi-block selection (@firefox, @webkit)', () => {
 			tmpFileName
 		);
 		await page
-			.locator( '.media-modal .moxie-shim input[type=file]' )
+			.locator( '.media-upload-modal' )
+			.getByTestId( 'form-file-upload-input' )
 			.setInputFiles( tmpFileName );
-		await page
-			.getByRole( 'button', { name: 'Select', exact: true } )
-			.click();
+		await page.getByRole( 'button', { name: 'Add image' } ).click();
 
 		// The image replaces the selected text, as it does within a block,
 		// and the blocks become one with the caret after it.

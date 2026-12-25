@@ -17,6 +17,7 @@
 		}
 	},
 	"dependencies": {
-		"@wordpress/dataviews": "file:../dataviews"
+		"@wordpress/dataviews": "file:../dataviews",
+		"@wordpress/i18n": "file:../i18n"
 	}
 }

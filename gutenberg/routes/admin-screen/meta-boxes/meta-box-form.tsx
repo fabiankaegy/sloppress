@@ -5,9 +5,9 @@ import {
 	AdminPanel,
 	AdminScreen,
 	postAjax,
-	useOptimisticState,
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
+import { useOptimisticState } from '@wordpress/routes-admin-app/optimistic-state';
 import type { ReactNode } from 'react';
 import { announceResize } from '../dashboard/board-element';
 import { ShowMenu } from '../dashboard/show-menu';

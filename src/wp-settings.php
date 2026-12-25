@@ -223,6 +223,7 @@ require ABSPATH . WPINC . '/entity-actions.php';
 require ABSPATH . WPINC . '/class-wp-entity-fields-registry.php';
 require ABSPATH . WPINC . '/entity-fields.php';
 require ABSPATH . WPINC . '/editor-post-statuses.php';
+require ABSPATH . WPINC . '/media-picker.php';
 require ABSPATH . WPINC . '/https-detection.php';
 require ABSPATH . WPINC . '/https-migration.php';
 require ABSPATH . WPINC . '/class-wp-user-request.php';

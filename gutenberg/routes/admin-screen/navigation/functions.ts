@@ -27,11 +27,12 @@ export const saveMenu = (
 /**
  * Creates a menu.
  *
- * @param menu The menu.
+ * @param menu  The menu.
+ * @param draft What identifies this screen, so that another try does not create a second one.
  * @return Its key.
  */
-export const createMenu = ( menu: SavedMenu ) =>
-	callFunction< string >( 'navigation/create', menu );
+export const createMenu = ( menu: SavedMenu, draft: string ) =>
+	callFunction< string >( 'navigation/create', menu, draft );
 
 export const deleteMenu = ( key: string ) =>
 	callFunction< void >( 'navigation/delete', key );

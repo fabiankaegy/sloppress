@@ -47,13 +47,11 @@ test.describe( 'Featured image media upload filter', () => {
  */
 async function expectFeaturedImageFrame( page ) {
 	await page.getByRole( 'button', { name: 'Set featured image' } ).click();
-	const modal = page.locator( '.media-modal' );
-	await expect( modal.locator( '.media-frame-title' ) ).toHaveText(
-		'Featured image'
-	);
+	const modal = page.getByRole( 'dialog', { name: 'Featured image' } );
+	await expect( modal ).toBeVisible();
 	await expect(
 		modal.getByRole( 'button', { name: 'Set featured image', exact: true } )
 	).toBeVisible();
-	await modal.locator( '.media-modal-close' ).click();
+	await modal.getByRole( 'button', { name: 'Close' } ).click();
 	await expect( modal ).toBeHidden();
 }

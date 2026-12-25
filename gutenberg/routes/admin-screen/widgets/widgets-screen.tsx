@@ -7,8 +7,8 @@ import {
 	AdminScreen,
 	postAjax,
 	useAdminScreen,
-	useOptimisticState,
 } from '@wordpress/routes-admin-app';
+import { useOptimisticState } from '@wordpress/routes-admin-app/optimistic-state';
 import { Text } from '@wordpress/ui';
 import { ActionDialog } from '../action-dialog';
 import { PluginSections, Section } from '../tools/section';
@@ -123,7 +123,7 @@ export function WidgetsScreen( { screen, tool }: ToolProps< Widgets > ) {
 	) => {
 		latestRef.current = changeWidgets( latestRef.current, widgetsChange );
 		const request = getOrderRequest( latestRef.current.areas, tool.nonce );
-		changeState( widgetsChange, async () => {
+		return changeState( widgetsChange, async () => {
 			await first?.();
 			await postAjax( request );
 			const message = done?.();
@@ -136,11 +136,11 @@ export function WidgetsScreen( { screen, tool }: ToolProps< Widgets > ) {
 	const move = ( id: string, areaId: string, index: number ) => {
 		const from = getPlace( latestRef.current, id );
 		if ( ! from || ( from.areaId === areaId && from.index === index ) ) {
-			return;
+			return undefined;
 		}
 		// It goes along to the other area.
 		getElement( id );
-		save( { type: 'place', id, areaId, index } );
+		const saved = save( { type: 'place', id, areaId, index } );
 		speak(
 			sprintf(
 				/* translators: 1: The name of a widget. 2: The name of a widget area. 3: The place in the area. */
@@ -150,6 +150,7 @@ export function WidgetsScreen( { screen, tool }: ToolProps< Widgets > ) {
 				index + 1
 			)
 		);
+		return saved;
 	};
 
 	const deactivate = ( id: string ) => {

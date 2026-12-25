@@ -149,6 +149,9 @@ export interface SelectionProps {
 	onClickCapture: ( event: React.MouseEvent ) => void;
 	// Only returned when a plain click selects (`shouldSelectOnClick`).
 	onClick?: ( event: React.MouseEvent ) => void;
+	// Only returned when an item can be confirmed (`onConfirm`).
+	onDoubleClick?: ( event: React.MouseEvent ) => void;
+	onKeyDown?: ( event: React.KeyboardEvent ) => void;
 }
 
 // Encapsulates the pointer gestures for multi-selection, shared by layouts:
@@ -198,6 +201,7 @@ export default function useSelectionProps< Item >( {
 	onChangeSelection,
 	selectionMode,
 	shouldSelectOnClick,
+	onConfirm,
 }: {
 	data: Item[];
 	getItemId: ( item: Item ) => string;
@@ -214,6 +218,8 @@ export default function useSelectionProps< Item >( {
 	// Whether a plain click selects (and anchors the range) rather than opening
 	// the item. When it does, the hook returns the `onClick` that performs it.
 	shouldSelectOnClick: boolean;
+	// Called with the id of an item on a double click, and on Enter.
+	onConfirm?: ( id: string ) => void;
 } ) {
 	// `multi` is the only mode holding more than one item, so it alone enables
 	// the range gesture and additive modifier clicks. Deselecting on a plain
@@ -426,6 +432,16 @@ export default function useSelectionProps< Item >( {
 	const getSelectionProps = ( id: string ): SelectionProps => ( {
 		...( shouldSelectOnClick && {
 			onClick: () => onItemClick( id ),
+		} ),
+		...( onConfirm && {
+			onDoubleClick: () => onConfirm( id ),
+			onKeyDown: ( event: React.KeyboardEvent ) => {
+				if ( event.key === 'Enter' ) {
+					// It would be a click otherwise.
+					event.preventDefault();
+					onConfirm( id );
+				}
+			},
 		} ),
 		onMouseDown: ( event: React.MouseEvent ) =>
 			onItemMouseDown( id, event ),

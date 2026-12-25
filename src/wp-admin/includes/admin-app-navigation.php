@@ -937,19 +937,53 @@ function wp_admin_app_get_site_path( $url ) {
  * @return string|WP_Error The key of the menu, or an error.
  */
 function wp_admin_app_save_menu( $key, $version, $data, $draft = '' ) {
-	$find = static fn() => $key ? WP_Editable_Menu::find( $key ) : WP_Editable_Menu::get_main();
+	$saves = 'saved_menu_' . get_current_user_id() . '_' . sanitize_key( $draft );
+	$last  = $draft ? get_transient( $saves ) : false;
+	if ( 'new' === $key && ! empty( $last['key'] ) && WP_Editable_Menu::find( $last['key'] ) ) {
+		// The last try has created it already.
+		$key = $last['key'];
+	}
+	// A new menu gets its key while it is saved.
+	$find = static function () use ( &$key ) {
+		return $key ? WP_Editable_Menu::find( $key ) : WP_Editable_Menu::get_main();
+	};
 	$menu = 'new' === $key ? WP_Editable_Menu::create() : $find();
 	if ( ! $menu ) {
 		return new WP_Error( 'menu_not_found', __( 'This menu no longer exists.' ) );
 	}
 	$current = 'new' === $key ? '' : $menu->get_version();
-	$saves   = 'saved_menu_' . get_current_user_id() . '_' . sanitize_key( $draft );
-	if ( 'new' !== $key && $current !== $version && ( ! $draft || get_transient( $saves ) !== $current ) ) {
+	if ( 'new' !== $key && $current !== $version && ( $last['version'] ?? null ) !== $current ) {
 		return new WP_Error( 'menu_changed', __( 'Someone else changed this menu. Reload the screen to see their version.' ) );
 	}
-	if ( 'new' !== $key && $draft ) {
+	if ( 'new' === $key ) {
+		// These run before the hooks of plugins, which can stop the request.
+		add_action(
+			'transition_post_status',
+			static function ( $new_status, $old_status, $post ) use ( &$key ) {
+				$key = 'new' === $key && 'wp_navigation' === $post->post_type ? (string) $post->ID : $key;
+			},
+			PHP_INT_MIN,
+			3
+		);
+		add_action(
+			'create_nav_menu',
+			static function ( $id ) use ( &$key ) {
+				$key = 'new' === $key ? "classic-$id" : $key;
+			},
+			PHP_INT_MIN
+		);
+	}
+	if ( $draft ) {
 		// This also runs after a fatal error or `wp_die()` in a hook.
-		add_action( 'shutdown', static fn() => set_transient( $saves, $find()?->get_version(), HOUR_IN_SECONDS ) );
+		add_action(
+			'shutdown',
+			static function () use ( $saves, $find, &$key ) {
+				$version = $find()?->get_version();
+				if ( $version ) {
+					set_transient( $saves, compact( 'key', 'version' ), HOUR_IN_SECONDS );
+				}
+			}
+		);
 	}
 	$name = trim( (string) $data['name'] );
 	try {
@@ -965,7 +999,7 @@ function wp_admin_app_save_menu( $key, $version, $data, $draft = '' ) {
 		error_log( (string) $error );
 		return new WP_Error(
 			'menu_save_error',
-			'new' !== $key && $find()?->get_version() === $current
+			( $find()?->get_version() ?? '' ) === $current
 				? __( 'The navigation could not be saved, because a plugin or the theme caused an error.' )
 				: __( 'A plugin or the theme caused an error while the menu was saved. Some changes may be missing, so check your site.' ),
 			array( 'status' => 500 )
@@ -1013,7 +1047,7 @@ function wp_admin_app_register_navigation_functions() {
 	wp_register_admin_app_function(
 		'navigation/create',
 		array(
-			'callback'            => static fn( $menu ) => wp_admin_app_save_menu( 'new', '', $menu ),
+			'callback'            => static fn( $menu, $draft = '' ) => wp_admin_app_save_menu( 'new', '', $menu, $draft ),
 			'permission_callback' => static fn() => current_user_can( 'edit_theme_options' ),
 			'is_readonly'         => true,
 		)

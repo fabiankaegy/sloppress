@@ -7,16 +7,22 @@
 #   KNOWN_FAILURES=only npm run test:e2e:gutenberg                    What `known-failures.json` leaves out.
 #
 # SITES is the number of tests that run at the same time, each on its own site.
-# PORT is the port of the first one. PHP is the command for PHP, 8.4 or later.
+# PORT is the port of the first one, and all of them have to be free. PHP is the command for PHP, 8.4 or later.
 
 set -euo pipefail
 
 root="$( cd "$( dirname "$0" )/../../.." && pwd )"
-port="${PORT:-8890}"
+port="${PORT:-9800}"
 urls=()
+ports=()
 for (( i = 0; i < ${SITES:-2}; i++ )); do
 	urls+=( "http://localhost:$(( port + i ))" )
+	ports+=( "$(( port + i ))" )
 done
+"$root/tools/slopfork/gutenberg-e2e/require-free-ports.sh" "${ports[@]}"
+
+# Every site has this in `e2e-run.txt`, so that the tests know that it is theirs.
+export E2E_RUN="$$-$RANDOM$RANDOM"
 
 # Upstream's configuration reads these.
 export WP_BASE_URLS="$( IFS=,; echo "${urls[*]}" )"

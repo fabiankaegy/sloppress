@@ -249,9 +249,9 @@ function wp_admin_design_print_toolbar_script() {
 		// The others are of plugins.
 		'core'  => array( 'menu-toggle', 'wp-logo', 'my-sites', 'site-name', 'site-editor', 'customize', 'updates', 'command-palette', 'comments', 'new-content', 'preview', 'edit', 'view', 'archive', 'my-account', 'notifications', 'recovery-mode', 'search' ),
 		'label' => _x( 'More', 'toolbar menu' ),
-		'icon'  => _wp_admin_bar_icon( 'core-admin/more-horizontal' ),
 	);
-	$script   = (string) file_get_contents( ABSPATH . WPINC . '/js/admin-bar-more' . wp_scripts_get_suffix() . '.js' );
+	echo '<template id="wp-admin-bar-more-icon">' . _wp_admin_bar_icon( 'core-admin/more-horizontal' ) . '</template>';
+	$script = (string) file_get_contents( ABSPATH . WPINC . '/js/admin-bar-more' . wp_scripts_get_suffix() . '.js' );
 	wp_print_inline_script_tag(
 		$script . "\nwpAdminBarMore( " . wp_json_encode( $settings, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . " );\n//# sourceURL=" . rawurlencode( __FUNCTION__ ),
 		// The app does not run a script with such an ID again when it opens another screen.

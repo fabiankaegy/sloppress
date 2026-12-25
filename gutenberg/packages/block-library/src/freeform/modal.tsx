@@ -54,7 +54,7 @@ function ClassicEdit( props: ClassicEditProps ) {
 			suffix,
 		} );
 
-		window.wp!.oldEditor.initialize( props.id, {
+		const options = {
 			tinymce: {
 				...settings,
 				setup( editor: TinyMCEEditor ) {
@@ -79,9 +79,22 @@ function ClassicEdit( props: ClassicEditProps ) {
 					} );
 				},
 			},
-		} );
+		};
+
+		// The editor only has its button for media if `wp.media()` is there before it.
+		let isClosed = false;
+		const initialize = () => {
+			if ( ! isClosed ) {
+				window.wp!.oldEditor.initialize( props.id, options );
+			}
+		};
+		void Promise.resolve( window.wp!.loadMediaFrames?.() ).then(
+			initialize,
+			initialize
+		);
 
 		return () => {
+			isClosed = true;
 			window.wp!.oldEditor.remove( props.id );
 		};
 	}, [] );

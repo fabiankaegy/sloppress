@@ -294,7 +294,7 @@ function wp_default_packages_scripts( $scripts ) {
 				array_push( $dependencies, 'editor' );
 				break;
 			case 'wp-edit-post':
-				array_push( $dependencies, 'media-models', 'media-views', 'postbox', 'wp-dom-ready' );
+				array_push( $dependencies, 'postbox', 'wp-dom-ready' );
 				break;
 			case 'wp-preferences':
 				array_push( $dependencies, 'wp-preferences-persistence' );
@@ -1500,6 +1500,7 @@ function wp_default_scripts( $scripts ) {
 		$scripts->add( 'media', "/wp-admin/js/media$suffix.js", array( 'jquery', 'clipboard', 'wp-i18n', 'wp-a11y' ), false, 1 );
 		$scripts->set_translations( 'media' );
 
+		$scripts->add( 'media-frames', "/wp-admin/js/media-frames$suffix.js", array(), false, 1 );
 		$scripts->add( 'media-upload-pipeline', "/wp-admin/js/media-upload-pipeline$suffix.js", array( 'plupload', 'wp-upload-media', 'wp-media-utils', 'wp-api-fetch', 'wp-data', 'wp-element', 'wp-i18n' ), false, 1 );
 		$scripts->set_translations( 'media-upload-pipeline' );
 
@@ -1781,7 +1782,9 @@ function wp_default_styles( $styles ) {
 			'wp-patterns',
 			'wp-preferences',
 			'wp-media-utils',
+			'wp-notices',
 		),
+		'notices'              => array(),
 		'format-library'       => array(),
 		'list-reusable-blocks' => array( 'wp-components' ),
 		'media-utils'          => array( 'wp-components' ),
@@ -1902,6 +1905,7 @@ function wp_default_styles( $styles ) {
 		'wp-format-library',
 		'wp-list-reusable-blocks',
 		'wp-media-utils',
+		'wp-notices',
 		'wp-reusable-blocks',
 		'wp-patterns',
 		'wp-nux',
