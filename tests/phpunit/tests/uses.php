@@ -738,7 +738,7 @@ class Tests_Uses extends WP_UnitTestCase {
 			$files[ $name ] = self::factory()->attachment->create_object( "2025/01/$name.pdf", 0 );
 		}
 
-		$image = fn( $id ) => "<!-- wp:image {\"id\":$id} --><figure></figure><!-- /wp:image -->";
+		$image   = fn( $id ) => "<!-- wp:image {\"id\":$id} --><figure></figure><!-- /wp:image -->";
 		$this->create( $image( $files['image'] ) );
 		$uploads = wp_get_upload_dir()['baseurl'] . '/2025/01';
 		$this->create( '<!-- wp:gallery --><figure class="wp-block-gallery">' . $image( $files['gallery-block'] ) . '</figure><!-- /wp:gallery -->' );
@@ -824,4 +824,5 @@ class Tests_Uses extends WP_UnitTestCase {
 
 		$this->assertSame( array( 'maybe', 'maybe', 'none' ), $states );
 		$this->assertSame( array( $other ), array_values( array_intersect( array( $logo, $number, $other ), $found ) ) );
-	}}
+	}
+}
