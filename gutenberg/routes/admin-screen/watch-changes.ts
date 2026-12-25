@@ -99,7 +99,7 @@ export function watchChanges(
 	let canSaySaved =
 		isSaved &&
 		! document.querySelector(
-			'#wp-admin-app-notices :is(.notice-error, .error):not(.hide-if-js)'
+			'#wp-admin-app-notices :is(.notice-error, .error):not(.hide-if-js, .wp-admin-notifications-problem)'
 		);
 
 	const remember = () => {

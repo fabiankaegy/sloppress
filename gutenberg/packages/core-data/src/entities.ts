@@ -214,6 +214,15 @@ export const rootEntitiesConfig: Array< EntityConfig > = [
 		supportsPagination: false,
 	},
 	{
+		label: __( 'Notices' ),
+		name: 'notice',
+		kind: 'root',
+		baseURL: '/wp/v2/notices',
+		plural: 'notices',
+		key: 'id',
+		supportsPagination: false,
+	},
+	{
 		label: __( 'Status' ),
 		name: 'status',
 		kind: 'root',

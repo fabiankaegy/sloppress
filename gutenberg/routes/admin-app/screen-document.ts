@@ -31,6 +31,8 @@ export interface ScreenDocument {
 	styles: ( HTMLStyleElement | HTMLLinkElement )[];
 	/** The admin notices, and the heading of the classic screen. */
 	notices: Node[];
+	/** What is in the tray of the toolbar. See `admin-notifications.php`. */
+	notifications: Node[];
 	bodyClasses: string[];
 	/** Such as `pagenow` and `typenow`. */
 	globals: Record< string, unknown >;
@@ -44,6 +46,7 @@ export interface ScreenDocument {
 
 const APP_ID = 'wp-admin-app';
 const NOTICES_ID = 'wp-admin-app-notices';
+const NOTIFICATIONS_ID = 'wp-admin-notifications';
 const END_ID = 'wp-admin-app-end';
 /** Where scripts of plugins add something. */
 const PLACE_ID = 'wp-admin-app-place';
@@ -67,7 +70,7 @@ const SURROUNDINGS = {
 
 /** The children of these elements that are not from plugins, or that something else handles. */
 const NO_SURROUNDINGS =
-	'#wpadminbar, #wpbody, #wp-admin-app, #screen-meta, #screen-meta-links, .clear, script, noscript, style, link';
+	'#wpadminbar, #wpbody, #wp-admin-app, #screen-meta, #screen-meta-links, #wp-admin-notifications, .clear, script, noscript, style, link';
 
 /** The body classes that the browser sets, or the user, such as a folded menu. */
 const BROWSER_CLASSES = [
@@ -155,6 +158,9 @@ export function readScreen(
 		notices: Array.from(
 			source.getElementById( NOTICES_ID )?.childNodes ?? []
 		),
+		notifications: Array.from(
+			source.getElementById( NOTIFICATIONS_ID )?.childNodes ?? []
+		),
 		bodyClasses: ( page?.bodyClass ?? source.body.className )
 			.split( /\s+/ )
 			.filter( ( name ) => name && ! BROWSER_CLASSES.includes( name ) ),
@@ -241,12 +247,12 @@ function placeSurroundings( screen: ScreenDocument, previous: ScreenDocument ) {
 /** Where the notices are that show now. React can replace the element. */
 let noticesElement: HTMLElement | null = null;
 
-/** A control that needs a script. `common.js` adds the button that dismisses a notice. */
+/** A control that needs a script of a plugin. `common.js` adds the button that dismisses a notice. */
 const NOTICE_CONTROLS =
-	':is(button, [role="button"]):not(.notice-dismiss), input:not([type="hidden"]), select, a:not([href]), a[href^="#"]';
+	':is(button, [role="button"]):not(.notice-dismiss, [popovertarget]), input:not([type="hidden"]), select, a:not([href]), a[href^="#"]';
 
 /**
- * Returns the notices one by one. The ones above the classic screen have an element around them.
+ * Returns the notices one by one. The ones above the classic screen and in the tray have elements around them.
  *
  * @param nodes The nodes.
  */
@@ -255,10 +261,20 @@ const getNotices = ( nodes: Iterable< Node > ): Element[] =>
 		if ( ! ( node instanceof Element ) ) {
 			return [];
 		}
-		return node.matches( '.admin-app__classic-start' )
-			? getNotices( node.children )
+		if ( node.matches( '.admin-app__classic-start' ) ) {
+			return getNotices( node.children );
+		}
+		return node.matches( '[class^="wp-admin-notifications__"]' )
+			? Array.from(
+					node.querySelectorAll(
+						'.wp-admin-notifications__notice > *'
+					)
+				)
 			: [ node ];
 	} );
+
+const getAllNotices = ( screen: ScreenDocument ) =>
+	getNotices( [ ...screen.notices, ...screen.notifications ] );
 
 function getNoticeText( notice: Element ) {
 	const copy = notice.cloneNode( true ) as Element;
@@ -269,13 +285,16 @@ function getNoticeText( notice: Element ) {
 }
 
 /**
- * Finds a notice on the page, whose controls a script may have connected already.
+ * Finds a notice on the page or in the tray, whose controls a script may have connected already.
  *
  * @param notice The notice, from another screen.
  */
 function findNotice( notice: Element ) {
 	const text = getNoticeText( notice );
-	return getNotices( noticesElement?.childNodes ?? [] ).find(
+	return getNotices( [
+		...( noticesElement?.childNodes ?? [] ),
+		...( document.getElementById( NOTIFICATIONS_ID )?.childNodes ?? [] ),
+	] ).find(
 		( current ) =>
 			text &&
 			current.id === notice.id &&
@@ -290,19 +309,20 @@ function findNotice( notice: Element ) {
  * @param screen The screen.
  */
 export const hasNewNoticeControls = ( screen: ScreenDocument ) =>
-	getNotices( screen.notices ).some(
+	getAllNotices( screen ).some(
 		( notice ) =>
 			notice.querySelector( NOTICE_CONTROLS ) && ! findNotice( notice )
 	);
 
 /**
  * Moves the notices that the page has to the screen that opens, because scripts listen to what
- * is in them. The ones from the server take their place on the last screen.
+ * is in them. One that is in the tray now can have been on the page before. The ones from the server take
+ * their place on the last screen.
  *
  * @param screen The screen that opens.
  */
 function keepNotices( screen: ScreenDocument ) {
-	for ( const notice of getNotices( screen.notices ) ) {
+	for ( const notice of getAllNotices( screen ) ) {
 		const current = findNotice( notice );
 		if ( ! current || current === notice ) {
 			continue;
@@ -374,7 +394,6 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 			morphChildren( element, newElement, elements );
 		}
 	}
-	document.dispatchEvent( new Event( 'wp-admin-screen-shown' ) );
 	placeMeta( screen );
 	placeSurroundings( screen, previous );
 	const place = document.getElementById( PLACE_ID );
@@ -390,7 +409,12 @@ export function showScreen( screen: ScreenDocument, previous: ScreenDocument ) {
 	noticesElement?.replaceChildren();
 	rememberNotices();
 	noticesElement?.replaceChildren( ...screen.notices );
+	const tray = document.getElementById( NOTIFICATIONS_ID );
+	previous.notifications = Array.from( tray?.childNodes ?? [] );
+	tray?.replaceChildren( ...screen.notifications );
 	document.getElementById( END_ID )?.replaceChildren();
+	// The menu, the toolbar and the number of notifications wait for it.
+	document.dispatchEvent( new Event( 'wp-admin-screen-shown' ) );
 	const { jQuery } = window as any;
 	// `common.js` adds the buttons that dismiss them then.
 	jQuery?.( document ).trigger( 'wp-updates-notice-added' );

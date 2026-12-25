@@ -57,6 +57,24 @@ _Props_
 - `className: string` (optional): Extra class name added to the snackbar list.
 - `context: string` (optional): Notice context to read and remove notices from. Defaults to `default`.
 
+## Notices that stay
+
+A notice with the type `persistent` belongs to the site. It is in the notifications of the toolbar, for everyone with the `capability`, until something removes it. PHP has `wp_create_notice()` and `wp_remove_notice()` with the same options.
+
+```js
+const { createNotice, removeNotice } = dispatch( noticesStore );
+
+await createNotice( 'warning', __( 'The shop needs a key' ), {
+	type: 'persistent',
+	id: 'my-plugin/key',
+	details: __( 'Until then, nobody can pay.' ),
+	actions: [ { label: __( 'Add the key' ), url } ],
+} );
+await removeNotice( 'my-plugin/key', 'persistent' );
+```
+
+The same `id` again updates the notice. An `error` can not be closed, only removed. With `personal: true`, only the current user sees it, which needs no permission. It needs the store of `@wordpress/core-data`. When the server does not keep the notice, it shows on the page like any other.
+
 ## Example
 
 ```jsx

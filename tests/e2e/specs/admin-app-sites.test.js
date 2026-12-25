@@ -17,6 +17,10 @@ const site = ( page, name ) =>
 		.locator( '.admin-app__sites > li' )
 		.filter( { has: page.getByRole( 'heading', { name, exact: true } ) } );
 
+/** What a screen reader reads out when the screen shows the result already. */
+const status = ( page, text ) =>
+	page.locator( '#a11y-speak-polite' ).filter( { hasText: text } );
+
 const snackbar = ( page, text ) =>
 	page.getByTestId( 'snackbar' ).filter( { hasText: text } );
 
@@ -92,7 +96,7 @@ test.describe( 'Sites of a user in the admin app', () => {
 		await expect( save ).toBeDisabled();
 		await news.check();
 		await save.click();
-		await expect( snackbar( page, 'Settings saved.' ) ).toBeVisible();
+		await expect( status( page, 'Settings saved.' ) ).toHaveCount( 1 );
 		await expect( news ).toBeChecked();
 		await page.reload();
 		await expect( news ).toBeChecked();
@@ -151,7 +155,7 @@ test.describe( 'Sites of a user in the admin app', () => {
 		await expect( primary ).toHaveText( 'Stops' );
 		await expect.poll( () => typeof answer ).toBe( 'function' );
 		answer();
-		await expect( snackbar( page, 'Settings saved.' ) ).toBeVisible();
+		await expect( status( page, 'Settings saved.' ) ).toHaveCount( 1 );
 		await page.unrouteAll();
 		await page.reload();
 		await expect( primary ).toHaveText( 'Stops' );

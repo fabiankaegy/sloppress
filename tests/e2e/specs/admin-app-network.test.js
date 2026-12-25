@@ -19,6 +19,10 @@ const row = ( page, text ) =>
 		.locator( '.dataviews-view-table tr' )
 		.filter( { hasText: text } );
 
+/** What a screen reader reads out when the screen shows the result already. */
+const status = ( page, text ) =>
+	page.locator( '#a11y-speak-polite' ).filter( { hasText: text } );
+
 const snackbar = ( page, text ) =>
 	page.getByTestId( 'snackbar' ).filter( { hasText: text } );
 
@@ -150,7 +154,7 @@ test.describe( 'Network admin in the admin app', () => {
 			await getApp( page )
 				.getByRole( 'button', { name: 'Save' } )
 				.click();
-			await expect( snackbar( page, 'Settings saved.' ) ).toBeVisible();
+			await expect( status( page, 'Settings saved.' ) ).toHaveCount( 1 );
 			await expect( title ).toHaveValue( value );
 		}
 		await expectSamePage();
