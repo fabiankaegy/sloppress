@@ -12,7 +12,8 @@
  * So it is only for when nothing better is there: an administrator who uses a password on a site that allows only
  * another way to log in. The administrator of the site gets an email about it.
  *
- * A code belongs to one login in one browser, works once, and lasts as long as that login: 10 minutes.
+ * A code belongs to one login in one browser, works once, and lasts as long as that login: 10 minutes. The limit for
+ * wrong codes over all logins is in WP_Login_Limit.
  *
  * @access private
  */
@@ -23,16 +24,6 @@ final class WP_Login_Email_Code {
 	 * Wrong codes until a new one is needed.
 	 */
 	const MAX_TRIES = 5;
-
-	/**
-	 * Emails for each user and hour.
-	 */
-	const MAX_EMAILS = 5;
-
-	/**
-	 * Codes that someone can enter for each user and hour, over all logins.
-	 */
-	const MAX_TRIES_PER_HOUR = 20;
 
 	/**
 	 * Whether someone needs the step.
@@ -87,18 +78,14 @@ final class WP_Login_Email_Code {
 
 		if ( isset( $_POST['two_factor_send'] ) ) {
 			$result = self::send( $login );
-			return is_wp_error( $result ) ? $result : new WP_Error( 'login_code_sent', __( 'A new code is on its way. The one before does not work anymore.' ), 'message' );
+			// Without an email, this is no wrong answer either.
+			return is_wp_error( $result ) ? new WP_Error( $result->get_error_code(), $result->get_error_message(), 'message' ) : new WP_Error( 'login_code_sent', __( 'A new code is on its way. The one before does not work anymore.' ), 'message' );
 		}
 
 		$code = $_POST['two_factor_code'] ?? '';
 		$code = is_string( $code ) ? preg_replace( '/\D/', '', $code ) : '';
 		if ( '' === $code ) {
 			return new WP_Error( 'login_code_empty', __( 'Please enter the code.' ), 'message' );
-		}
-
-		// It counts before the check, so that many answers at the same time do not get more tries.
-		if ( _wp_count_login_attempt( 'code_' . $user->ID ) > self::MAX_TRIES_PER_HOUR ) {
-			return new WP_Error( 'login_code_limit', __( 'There were too many wrong codes. Please try again in an hour.' ) );
 		}
 
 		$stored = $login->get_value( 'email_code' );
@@ -125,7 +112,7 @@ final class WP_Login_Email_Code {
 	 * @return true|WP_Error
 	 */
 	private static function send( WP_Pending_Login $login ): true|WP_Error {
-		if ( _wp_count_login_attempt( 'email_' . $login->user->ID ) > self::MAX_EMAILS ) {
+		if ( ! WP_Login_Limit::take_email( $login->user ) ) {
 			return new WP_Error( 'login_code_emails', __( 'There were too many emails with a code. Please try again in an hour.' ) );
 		}
 

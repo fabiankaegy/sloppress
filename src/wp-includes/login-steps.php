@@ -40,6 +40,9 @@
  * plugin loads and not on `init`, because some plugins log people in before that. The user is not the current user
  * in any of the callbacks.
  *
+ * In a network, someone who logs in on one site is logged in on all of them. So a plugin with a step has to be active
+ * for the whole network, or people can log in on a site without it.
+ *
  * @global array[]|null $wp_login_steps The steps, by name.
  *
  * @param string $name The name, with a prefix.
@@ -48,14 +51,16 @@
  *
  *     @type string   $title       The title of the page.
  *     @type string   $description One sentence that says what to do. Default empty string.
- *     @type string   $button      The text of the button. Default "Continue".
+ *     @type string   $button      The text of the button. Default "Continue". An empty string leaves it out.
  *     @type callable $is_needed   Gets the user, and returns whether they need this step now. The second argument says
  *                                 how they log in: `method` is the name of a registered way to log in, or an empty
  *                                 string, and `second_factor` whether that way has checked one already.
  *     @type callable $render      Gets the user, and prints the fields. The form and the button are there.
  *     @type callable $submit      Gets the user, and returns true or a WP_Error. The fields are in `$_POST`, with
- *                                 slashes. WordPress has checked where the form comes from. A step that checks a
- *                                 short code has to limit how often someone can try, for each user.
+ *                                 slashes. WordPress has checked where the form comes from, and limits how often a
+ *                                 user can give a wrong answer. An error with the data `message` is no wrong answer,
+ *                                 such as "A new code is on its way". This can run before `init` and `login_init`, so
+ *                                 a step must not rely on what other plugins check there.
  *     @type int      $order       Lower numbers come first. Default 10.
  * }
  * @return bool Whether the step is registered.
@@ -83,6 +88,15 @@ function wp_register_login_step( $name, $args ) {
 			);
 			return false;
 		}
+	}
+
+	if ( is_multisite() && ! _wp_is_from_whole_network( $args['is_needed'] ) ) {
+		_doing_it_wrong(
+			__FUNCTION__,
+			/* translators: %s: Name of a step. */
+			sprintf( __( 'The plugin with the step "%s" has to be active for the whole network. People can log in without it on the other sites, and are then logged in here too.' ), esc_html( $name ) ),
+			'7.3.0'
+		);
 	}
 
 	$wp_login_steps[ $name ] = wp_parse_args(
@@ -114,7 +128,7 @@ function wp_unregister_login_step( $name ) {
 /**
  * Returns the steps that someone still has to do to log in.
  *
- * @global array[]|null $wp_login_steps The steps, by name. Null until something asks for them.
+ * @global array[]|null $wp_login_steps The steps, by name.
  *
  * @param WP_User  $user  The user.
  * @param string[] $done  Optional. The names of the steps that are done. Default none.
@@ -129,14 +143,7 @@ function wp_get_open_login_steps( WP_User $user, array $done = array(), array $l
 		'second_factor' => false,
 	);
 
-	if ( null === $wp_login_steps ) {
-		$wp_login_steps = array();
-
-		/**
-		 * Fires when WordPress needs the steps of the login, to register them with wp_register_login_step().
-		 */
-		do_action( 'login_steps_init' );
-	}
+	_wp_get_login_step_names();
 
 	$steps = array_filter(
 		$wp_login_steps,
@@ -149,36 +156,97 @@ function wp_get_open_login_steps( WP_User $user, array $done = array(), array $l
 }
 
 /**
- * Counts something that someone can only do a few times in an hour, such as entering a code.
- *
- * The database adds one, so requests at the same time all count. There is one row for each name, which stays.
+ * Returns the names of all steps. It registers them first, and again when another callback was added since.
  *
  * @access private
  *
- * @global wpdb $wpdb WordPress database abstraction object.
+ * @global array[]|null $wp_login_steps The steps, by name. Null until something asks for them.
+ * @global WP_Hook[]    $wp_filter      The hooks.
  *
- * @param string $name What it is, and for whom.
- * @return int How often it was in this hour, with this time.
+ * @return string[] The names.
  */
-function _wp_count_login_attempt( $name ) {
-	global $wpdb;
+function _wp_get_login_step_names() {
+	global $wp_login_steps, $wp_filter;
+	static $last_callbacks = null;
 
-	// The number has the hour in front of the count, so a new hour starts at one.
-	$hour   = (int) floor( time() / HOUR_IN_SECONDS ) * 100000;
-	$option = '_login_attempts_' . $name;
+	$callbacks = isset( $wp_filter['login_steps_init'] ) ? array_map( 'array_keys', $wp_filter['login_steps_init']->callbacks ) : array();
+	if ( null === $wp_login_steps || $callbacks !== $last_callbacks ) {
+		$last_callbacks = $callbacks;
+		$wp_login_steps = array();
 
-	$wpdb->query(
-		$wpdb->prepare(
-			"INSERT INTO $wpdb->options (option_name, option_value, autoload) VALUES (%s, %d, 'off')
-			ON DUPLICATE KEY UPDATE option_value = CASE WHEN option_value + 0 < %d THEN %d ELSE option_value + 1 END",
-			$option,
-			$hour + 1,
-			$hour,
-			$hour + 1
-		)
-	);
+		/**
+		 * Fires when WordPress needs the steps of the login, to register them with wp_register_login_step().
+		 */
+		do_action( 'login_steps_init' );
+	}
 
-	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM $wpdb->options WHERE option_name = %s", $option ) ) - $hour;
+	return array_map( 'strval', array_keys( $wp_login_steps ) );
+}
+
+/**
+ * Returns the names of steps that this site has, but that are not registered yet, because `init` is not done.
+ *
+ * A theme, or a plugin that adds its callback too late, is not there when another plugin logs someone in early. The
+ * names are from the last time that everything was loaded. Without them, that person would be logged in without the
+ * step. With them, the login waits, and the page of the step knows more.
+ *
+ * @access private
+ *
+ * @return string[] The names.
+ */
+function _wp_get_missing_login_steps() {
+	if ( did_action( 'init' ) && ! doing_action( 'init' ) ) {
+		return array();
+	}
+
+	return array_values( array_diff( (array) get_option( 'login_step_names', array() ), _wp_get_login_step_names() ) );
+}
+
+/**
+ * Remembers the names of the steps of this site, see _wp_get_missing_login_steps().
+ *
+ * It runs in the admin, so also right after someone has activated a plugin, and at the login.
+ *
+ * @access private
+ */
+function _wp_store_login_step_names() {
+	$names = _wp_get_login_step_names();
+	sort( $names );
+	if ( get_option( 'login_step_names', array() ) !== $names ) {
+		update_option( 'login_step_names', $names, true );
+	}
+}
+
+/**
+ * Whether a callback is from WordPress, or from a plugin that is active for the whole network.
+ *
+ * @access private
+ *
+ * @param callable $callback The callback.
+ * @return bool Whether it is. Also true when nobody can say it.
+ */
+function _wp_is_from_whole_network( $callback ) {
+	try {
+		$file = ( new ReflectionFunction( Closure::fromCallable( $callback ) ) )->getFileName();
+	} catch ( ReflectionException $error ) {
+		return true;
+	}
+
+	$file = wp_normalize_path( (string) $file );
+	if ( str_starts_with( $file, wp_normalize_path( get_theme_root() ) . '/' ) ) {
+		return false;
+	}
+	if ( ! str_starts_with( $file, wp_normalize_path( WP_PLUGIN_DIR ) . '/' ) ) {
+		return true;
+	}
+
+	$folder = strtok( plugin_basename( $file ), '/' );
+	foreach ( array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) as $plugin ) {
+		if ( strtok( $plugin, '/' ) === $folder ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /**
@@ -324,13 +392,12 @@ function _wp_show_login_step_on_site() {
  *
  * @access private
  *
- * @global string       $pagenow        The filename of the current screen.
- * @global string       $action         The action of wp-login.php.
- * @global bool         $interim_login  Whether this is the dialog for a session that has ended.
- * @global array[]|null $wp_login_steps The steps, by name.
+ * @global string $pagenow       The filename of the current screen.
+ * @global string $action        The action of wp-login.php.
+ * @global bool   $interim_login Whether this is the dialog for a session that has ended.
  */
 function _wp_show_login_step_early() {
-	global $pagenow, $action, $interim_login, $wp_login_steps;
+	global $pagenow, $action, $interim_login;
 
 	if (
 		'wp-login.php' !== $pagenow ||
@@ -355,9 +422,6 @@ function _wp_show_login_step_early() {
 
 		_wp_handle_login_step( false );
 	}
-
-	// A plugin can add its callback later on `init`.
-	$wp_login_steps = null;
 }
 
 /**
@@ -378,10 +442,20 @@ function _wp_refuse_password_with_login_steps( $user ) {
 		return $user;
 	}
 
-	$is_api = ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) || wp_is_serving_rest_request();
+	// A plugin that takes the password from the headers of a request, such as for Basic authentication, asks before
+	// WordPress knows what the request is for.
+	$is_header = doing_filter( 'determine_current_user' );
+	$is_api    = $is_header || ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) || wp_is_serving_rest_request();
+	if ( ! $is_api ) {
+		return $user;
+	}
 
 	// Someone who is logged in can confirm their password.
-	if ( ! $is_api || get_current_user_id() === $user->ID || ! wp_get_open_login_steps( $user ) ) {
+	if ( ! $is_header && get_current_user_id() === $user->ID ) {
+		return $user;
+	}
+
+	if ( ! wp_get_open_login_steps( $user ) && ! _wp_get_missing_login_steps() ) {
 		return $user;
 	}
 
@@ -443,7 +517,10 @@ function _wp_handle_login_step( $can_finish = true ) {
 	}
 
 	if ( isset( $_GET['cancel'] ) ) {
-		$login->cancel();
+		// Another site can not end it with a link.
+		if ( is_string( $_GET['cancel'] ) && hash_equals( $login->get_key( 'cancel' ), $_GET['cancel'] ) ) {
+			$login->cancel();
+		}
 		$back();
 	}
 
@@ -462,6 +539,9 @@ function _wp_handle_login_step( $can_finish = true ) {
 			if ( $login->is_over() ) {
 				$back( 'failed' );
 			}
+			if ( $login->has_ended() ) {
+				$back( 'expired' );
+			}
 			$errors = $result;
 		} else {
 			$step = $login->get_step();
@@ -474,6 +554,10 @@ function _wp_handle_login_step( $can_finish = true ) {
 	}
 
 	if ( ! $step ) {
+		if ( $can_finish && $login->get_missing_steps() ) {
+			$login->cancel();
+			$back( 'missing' );
+		}
 		if ( $can_finish && ! $login->finish() ) {
 			wp_safe_redirect( _wp_get_login_step_url( $args ) );
 			exit;
@@ -494,13 +578,15 @@ function _wp_handle_login_step( $can_finish = true ) {
 		<?php foreach ( array_filter( $args ) as $name => $value ) : ?>
 			<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>" />
 		<?php endforeach; ?>
-		<p class="submit">
-			<input type="submit" name="wp-submit" id="wp-submit" class="button button-primary button-large" value="<?php echo esc_attr( $step['button'] ); ?>" />
-		</p>
+		<?php if ( $step['button'] ) : ?>
+			<p class="submit">
+				<input type="submit" name="wp-submit" id="wp-submit" class="button button-primary button-large" value="<?php echo esc_attr( $step['button'] ); ?>" />
+			</p>
+		<?php endif; ?>
 	</form>
 
 	<p id="nav">
-		<a href="<?php echo esc_url( _wp_get_login_step_url( array( 'cancel' => '1' ) + $args ) ); ?>"><?php _e( 'Back to login' ); ?></a>
+		<a href="<?php echo esc_url( _wp_get_login_step_url( array( 'cancel' => $login->get_key( 'cancel' ) ) + $args ) ); ?>"><?php _e( 'Back to login' ); ?></a>
 	</p>
 	<?php
 	login_footer();
