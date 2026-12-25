@@ -628,6 +628,7 @@ All of them open and save without a page load. The app asks before unsaved chang
 **How it works:** The parts are in `gutenberg/routes/admin-app/`, and every screen uses them:
 
 - Only the row that changes renders again. All of them do with a new action, a new `renderItemLink` or a new context, so these must not depend on the rows or the selection. `useEvent()` helps with functions.
+- The `render` of a field is a component outside of the fields, and gets what changes from a context. A function inside of them is another component after each answer of the server. React then replaces all cells, and a button in one loses the focus. `AdminList` also gives the focus back when it has loaded, because its rows are inert until then.
 - `useOptimisticState()` shows a change while its request runs. The changes reach the server in the order they were made, and one that fails takes back only itself. The ones that the server saved belong to the data that it sent, so they are still there after going back to a screen.
 - `useOptimisticList()` does this for the rows of a list, the number of items and the numbers in the tabs. A change of a list says what is the case after it, so it can run again on the answer of the server. It also moves the focus to the next row when the one with the focus leaves.
 - `inOrder()` sends the changes of all lists and widgets one after another, so that the last answer has all of them. A link that someone clicks in the meantime opens after them, also when it leads to another page, because the browser would stop the requests.
