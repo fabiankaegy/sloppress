@@ -14,11 +14,11 @@ declare( strict_types = 1 );
  *
  * There are three steps, and each one is a run, because it can take longer than a request:
  *
- * 1. A dry run finds the items, and what each of them would be. It stores that, and changes nothing.
+ * 1. A dry run finds the items, and what each of them would be. It stores that as a plan, and changes nothing.
  * 2. The change does exactly that. An item that is not the same anymore as in the dry run is left alone.
  * 3. Undoing it, which leaves items alone that somebody has changed since.
  *
- * What a change has done is in the revisions of the items, so it can also be undone when the runs are deleted.
+ * What a change has done is in the revisions of the items, so it can also be undone when the plan is gone.
  *
  * @since 7.3.0
  *
@@ -36,11 +36,20 @@ final class WP_Abilities_Many_Items {
 	private const UNDO   = 'core/undo-content-change';
 
 	/**
-	 * Meta key of a revision, with the ID of the dry run whose change made it.
+	 * Meta key of a revision, with the ID of the plan whose change made it.
 	 *
 	 * @since 7.3.0
 	 */
 	private const REVISION_KEY = '_wp_change_of_many';
+
+	/**
+	 * Start of the names of the transients with the plans.
+	 *
+	 * The ID of the run is not enough, because work inside of another run has none of its own.
+	 *
+	 * @since 7.3.0
+	 */
+	private const PLAN = 'content_change_';
 
 	/**
 	 * How many items one change can have.
@@ -255,17 +264,17 @@ final class WP_Abilities_Many_Items {
 			}
 			$run = wp_start_run( self::UNDO, array( 'check' => $input['undo'] ) );
 		} elseif ( isset( $input['check'] ) ) {
-			$check = wp_get_run( $input['check'] );
-			if ( ! $check || self::CHECK !== $check->type || 'completed' !== $check->state ) {
+			$plan = self::get_plan( $input['check'] );
+			if ( ! $plan ) {
 				return self::get_unknown_error();
 			}
-			if ( ! $check->result['items'] ) {
-				return self::describe( $check );
+			if ( ! $plan['items'] ) {
+				return self::describe( 'checked', $input['check'], $plan );
 			}
 			$answer = wp_ask_person(
 				array(
-					'key'     => "content-update-many-{$check->id}",
-					'message' => self::get_question( $check->result ),
+					'key'     => "content-update-many-{$input['check']}-{$plan['undone']}",
+					'message' => self::get_question( $plan ),
 				)
 			);
 			if ( is_wp_error( $answer ) ) {
@@ -274,18 +283,21 @@ final class WP_Abilities_Many_Items {
 			$run = wp_start_run(
 				self::CHANGE,
 				array(
-					'check' => $check->id,
-					'edits' => $check->input['edits'],
-					'items' => $check->result['items'],
+					'check' => $input['check'],
+					'edits' => $plan['edits'],
+					'items' => $plan['items'],
 				),
-				// A client that sends it again gets the same one.
-				array( 'key' => $check->id )
+				// A client that sends it again gets the same one. After undoing it, it can be made again.
+				array( 'key' => "{$input['check']}-{$plan['undone']}" )
 			);
-			if ( ! is_wp_error( $run ) && $run->is_over() && array_filter( $run->result['items'] ?? array(), static fn( array $item ): bool => empty( $item['no_undo'] ) ) && ! self::get_revisions( $check->id ) ) {
-				return new WP_Error( 'change_undone', __( 'This change was taken back. To make it again, start with `edits`.' ), array( 'status' => 409 ) );
-			}
 		} else {
-			$run = wp_start_run( self::CHECK, array( 'where' => $input['where'] ?? array() ) + $steps );
+			$run = wp_start_run(
+				self::CHECK,
+				array(
+					'check' => wp_generate_uuid4(),
+					'where' => $input['where'] ?? array(),
+				) + $steps
+			);
 		}
 		if ( is_wp_error( $run ) ) {
 			return $run;
@@ -296,7 +308,29 @@ final class WP_Abilities_Many_Items {
 		while ( ! wp_work_on_run( $run, max( 1, $end - microtime( true ) ) )->is_over() && 'waiting' !== $run->state && microtime( true ) < $end - 1 ) {
 			sleep( 1 );
 		}
-		return self::describe( $run );
+		if ( ! $run->is_over() ) {
+			return array(
+				'state' => 'working',
+				'run'   => $run->id,
+				'hint'  => __( 'This is not done yet. Send this `run` to go on. The site also goes on without that.' ),
+			) + array_filter( array( 'progress' => array_intersect_key( (array) $run->get_progress(), array_flip( array( 'done', 'total' ) ) ) ) );
+		}
+		return 'canceled' === $run->state
+			? new WP_Error( 'change_canceled', __( 'Somebody canceled this. What was changed before stays, and `undo` takes it back.' ), array( 'status' => 409 ) )
+			: $run->result;
+	}
+
+	/**
+	 * Returns the plan that a dry run made.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $id ID of the plan.
+	 * @return array<string, mixed>|null The plan, or null if the current user has none with this ID.
+	 */
+	private static function get_plan( $id ): ?array {
+		$plan = wp_is_uuid( $id ) ? get_transient( self::PLAN . $id ) : false;
+		return is_array( $plan ) && get_current_user_id() === $plan['user'] ? $plan : null;
 	}
 
 	/**
@@ -311,55 +345,37 @@ final class WP_Abilities_Many_Items {
 	}
 
 	/**
-	 * Describes a run for an agent.
+	 * Describes a step for an agent, without the parts that it does not need.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param WP_Run $run The run.
-	 * @return array<string, mixed>|WP_Error Output of the ability, or an error.
+	 * @param string               $state  State, see the output schema.
+	 * @param string               $id     ID of the plan.
+	 * @param array<string, mixed> $result The `items`, the `others` with a `reason`, and maybe `examples`.
+	 * @return array<string, mixed> Output of the ability.
 	 */
-	private static function describe( WP_Run $run ) {
-		if ( ! $run->is_over() ) {
-			return array(
-				'state' => 'working',
-				'run'   => $run->id,
-				'hint'  => __( 'This is not done yet. Send this `run` to go on. The site also goes on without that.' ),
-			) + array_filter( array( 'progress' => array_intersect_key( (array) $run->get_progress(), array_flip( array( 'done', 'total' ) ) ) ) );
-		}
-		if ( is_wp_error( $run->result ) ) {
-			return $run->result;
-		}
-		if ( 'completed' !== $run->state ) {
-			return new WP_Error( 'change_canceled', __( 'Somebody canceled this. What was changed before stays, and `undo` takes it back.' ), array( 'status' => 409 ) );
-		}
-
-		$result = $run->result;
-		$names  = static fn( array $items ): array => array_map(
+	private static function describe( string $state, string $id, array $result ): array {
+		$names = static fn( array $items ): array => array_map(
 			static fn( array $item ): array => array_intersect_key( $item, array_flip( array( 'type', 'id', 'title', 'reason', 'url' ) ) ),
-			array_slice( $items, 0, self::MAX_NAMES )
+			array_slice( array_values( $items ), 0, self::MAX_NAMES )
 		);
-		$hints  = array(
-			self::CHECK  => $result['items'] ? __( 'Nothing is changed yet. Send only this `check` to make the change.' ) : __( 'Nothing would change. The text has to be exact. `core/content-blocks-query` finds where words are, and in which blocks.' ),
-			self::CHANGE => '',
-			self::UNDO   => $result['items'] ? '' : __( 'There was nothing to take back.' ),
-		);
-		$output = array(
-			'state'       => array(
-				self::CHECK  => 'checked',
-				self::CHANGE => 'changed',
-				self::UNDO   => 'undone',
-			)[ $run->type ],
-			'check'       => self::CHECK === $run->type ? $run->id : $run->input['check'],
+		if ( 'checked' === $state ) {
+			$hint = $result['items'] ? __( 'Nothing is changed yet. Send only this `check` to make the change.' ) : __( 'Nothing would change. The text has to be exact. `core/content-blocks-query` finds where words are, and in which blocks.' );
+		} else {
+			$hint = 'undone' === $state && ! $result['items'] ? __( 'There was nothing to take back.' ) : '';
+		}
+		return array(
+			'state'       => $state,
+			'check'       => $id,
 			'count'       => count( $result['items'] ),
 			'items'       => $names( $result['items'] ),
 			'other_count' => count( $result['others'] ),
-		);
-		return $output + array_filter(
+		) + array_filter(
 			array(
 				'examples'     => $result['examples'] ?? array(),
 				'other_items'  => $names( $result['others'] ),
 				'without_undo' => $names( array_filter( $result['items'], static fn( array $item ): bool => ! empty( $item['no_undo'] ) ) ),
-				'hint'         => $hints[ $run->type ],
+				'hint'         => $hint,
 			)
 		);
 	}
@@ -482,7 +498,13 @@ final class WP_Abilities_Many_Items {
 			}
 		}
 		unset( $state['after'], $state['seen'] );
-		return $state;
+		$plan = $state + array(
+			'edits'  => $edits,
+			'user'   => get_current_user_id(),
+			'undone' => 0,
+		);
+		set_transient( self::PLAN . $run->input['check'], $plan, WEEK_IN_SECONDS );
+		return self::describe( 'checked', $run->input['check'], $state );
 	}
 
 	/**
@@ -494,8 +516,8 @@ final class WP_Abilities_Many_Items {
 	 * @return array<string, mixed> Result.
 	 */
 	public static function change( WP_Run $run ): array {
-		$edits = $run->input['edits'];
-		return self::for_each_item(
+		$edits  = $run->input['edits'];
+		$result = self::for_each_item(
 			$run,
 			$run->input['items'],
 			static function ( WP_Post $post, array $item ) use ( $edits, $run ) {
@@ -519,6 +541,7 @@ final class WP_Abilities_Many_Items {
 				return $change;
 			}
 		);
+		return self::describe( 'changed', $run->input['check'], $result );
 	}
 
 	/**
@@ -569,14 +592,18 @@ final class WP_Abilities_Many_Items {
 		);
 
 		// What could not be undone from the start, as long as somebody knows it.
-		$before = wp_get_run( $check );
-		$known  = array_column( $items, 'id' );
-		foreach ( $before->result['items'] ?? array() as $item ) {
+		$plan  = self::get_plan( $check );
+		$known = array_column( $items, 'id' );
+		foreach ( $plan['items'] ?? array() as $item ) {
 			if ( ! empty( $item['no_undo'] ) && ! in_array( $item['id'], $known, true ) ) {
 				$result['others'][] = $item + array( 'reason' => __( 'It keeps no revisions.' ) );
 			}
 		}
-		return $result;
+		if ( $plan && $result['items'] ) {
+			++$plan['undone'];
+			set_transient( self::PLAN . $check, $plan, WEEK_IN_SECONDS );
+		}
+		return self::describe( 'undone', $check, $result );
 	}
 
 	/**
@@ -696,7 +723,7 @@ final class WP_Abilities_Many_Items {
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
-	 * @param string $check ID of the dry run.
+	 * @param string $check ID of the plan.
 	 * @return int[] IDs, the newest first.
 	 */
 	private static function get_revisions( string $check ): array {
@@ -711,7 +738,7 @@ final class WP_Abilities_Many_Items {
 	 * @since 7.3.0
 	 *
 	 * @param WP_Post $post  Post.
-	 * @param string  $check ID of the dry run.
+	 * @param string  $check ID of the plan.
 	 */
 	private static function mark_revision( WP_Post $post, string $check ): void {
 		$revisions = wp_get_post_revisions(

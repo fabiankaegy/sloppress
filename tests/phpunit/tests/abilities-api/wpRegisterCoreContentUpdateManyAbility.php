@@ -18,9 +18,9 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateManyAbility extends WP_Unit
 	const BOX = "<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:group {\"layout\":{\"type\":\"constrained\"}} -->\n<div class=\"wp-block-group\"><!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Want to try it?</h2>\n<!-- /wp:heading --></div>\n<!-- /wp:group -->\n\n<!-- wp:group {\"layout\":{\"type\":\"constrained\"}} -->\n<div class=\"wp-block-group\"><!-- wp:paragraph -->\n<p>Another box</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:group -->";
 
 	/**
-	 * The questions that a person got.
+	 * The questions that a person got, by their key. One answer counts for all with the same key.
 	 *
-	 * @var string[]
+	 * @var array<string, string>
 	 */
 	private array $questions = array();
 
@@ -62,7 +62,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateManyAbility extends WP_Unit
 		add_filter(
 			'wp_ask_person_answer',
 			function ( $answer, $question ) use ( $action ) {
-				$this->questions[] = $question['message'];
+				$this->questions[ $question['key'] ] = $question['message'];
 				return compact( 'action' );
 			},
 			10,
@@ -119,7 +119,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateManyAbility extends WP_Unit
 		$this->answer( 'accept' );
 		$change = $this->run_ability( array( 'check' => $check['check'] ) );
 		$this->assertSame( array( 'changed', 4, 0 ), array( $change['state'], $change['count'], $change['other_count'] ) );
-		$this->assertStringContainsString( 'Change 4 items (Posts: 4) in the same way? Some of them are “From 10 to 2”, “Post 3”, “Post 2”. This happens in each: Replaced “10 to 2” with “10 to 4”.', $this->questions[0] );
+		$this->assertStringContainsString( 'Change 4 items (Posts: 4) in the same way? Some of them are “From 10 to 2”, “Post 3”, “Post 2”. This happens in each: Replaced “10 to 2” with “10 to 4”.', reset( $this->questions ) );
 		foreach ( $ids as $id ) {
 			$this->assertSame( str_replace( '10 to 2', '10 to 4', self::HOURS ), get_post( $id )->post_content );
 		}
@@ -138,7 +138,11 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateManyAbility extends WP_Unit
 		$this->assertSame( $before, self::get_contents( array_merge( $ids, $other, $titled ) ) );
 
 		$this->assertSame( 0, $this->run_ability( array( 'undo' => $check['check'] ) )['count'] );
-		$this->assertSame( 'change_undone', $this->run_ability( array( 'check' => $check['check'] ) )->get_error_code() );
+
+		// And once more.
+		$this->assertSame( 4, $this->run_ability( array( 'check' => $check['check'] ) )['count'] );
+		$this->assertSame( $changed, self::get_contents( $ids ) );
+		$this->assertCount( 2, $this->questions, 'Doing it again is a new question, and a repeated request is not.' );
 	}
 
 	public function test_leaves_items_alone_that_somebody_else_changes() {
@@ -213,7 +217,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateManyAbility extends WP_Unit
 
 		$this->answer( 'accept' );
 		$this->run_ability( array( 'check' => $check['check'] ) );
-		$this->assertStringContainsString( 'This happens in each: Added Paragraph “Come by”. Removed Group “So: want to try it?”.', $this->questions[0] );
+		$this->assertStringContainsString( 'This happens in each: Added Paragraph “Come by”. Removed Group “So: want to try it?”.', reset( $this->questions ) );
 		foreach ( $ids as $id ) {
 			$this->assertSame(
 				"<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Come by</p>\n<!-- /wp:paragraph -->\n\n" . substr( self::BOX, strrpos( self::BOX, '<!-- wp:group' ) ),
@@ -230,7 +234,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateManyAbility extends WP_Unit
 
 		$this->answer( 'accept' );
 		$this->run_ability( array( 'check' => $check['check'] ) );
-		$this->assertStringContainsString( 'This can not be undone in 1 of them, because it keeps no revisions: “Post 1”.', $this->questions[0] );
+		$this->assertStringContainsString( 'This can not be undone in 1 of them, because it keeps no revisions: “Post 1”.', reset( $this->questions ) );
 
 		$undo = $this->run_ability( array( 'undo' => $check['check'] ) );
 		$this->assertSame( array( 1, array( 'Post 1' ) ), array( $undo['count'], array_column( $undo['other_items'], 'title' ) ) );
