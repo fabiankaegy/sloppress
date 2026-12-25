@@ -30,6 +30,10 @@ final class GenerativeAiResultChunk
      */
     private array $candidateDeltas;
     /**
+     * @var array<string, mixed>|null The position after this chunk, for an answer that can be continued.
+     */
+    private ?array $position;
+    /**
      * Constructor.
      *
      * @since n.e.x.t
@@ -38,13 +42,27 @@ final class GenerativeAiResultChunk
      * @param TokenUsage|null $tokenUsage The token usage, when reported.
      * @param array<string, mixed> $additionalData Result-level provider metadata.
      * @param list<CandidateDelta> $candidateDeltas The per-candidate deltas.
+     * @param array<string, mixed>|null $position The position after this chunk. See
+     *                                            ResumableTextGenerationModelInterface.
      */
-    public function __construct(?string $id = null, ?TokenUsage $tokenUsage = null, array $additionalData = [], array $candidateDeltas = [])
+    public function __construct(?string $id = null, ?TokenUsage $tokenUsage = null, array $additionalData = [], array $candidateDeltas = [], ?array $position = null)
     {
         $this->id = $id;
         $this->tokenUsage = $tokenUsage;
         $this->additionalData = $additionalData;
         $this->candidateDeltas = $candidateDeltas;
+        $this->position = $position;
+    }
+    /**
+     * Gets the position after this chunk.
+     *
+     * @since n.e.x.t
+     *
+     * @return array<string, mixed>|null The position, or null when the answer can not be continued.
+     */
+    public function getPosition(): ?array
+    {
+        return $this->position;
     }
     /**
      * Gets the result id.

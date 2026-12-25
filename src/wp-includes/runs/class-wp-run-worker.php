@@ -711,6 +711,27 @@ final class WP_Run_Worker {
 	}
 
 	/**
+	 * Says that what comes next can not be interrupted and continued, so that a worker without a browser has to do it.
+	 *
+	 * A browser gets a worker for less than a minute. Without it, nothing waits for the request, and it can last for
+	 * many minutes on most hosts.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Run::needs_long()
+	 *
+	 * @param bool $needs_long Whether it does.
+	 *
+	 * @throws WP_Run_Pause When another worker has to do it.
+	 */
+	public function needs_long( bool $needs_long ): void {
+		WP_Run_Store::update( $this->id, $this->token, array( 'needs_long' => (int) $needs_long ) );
+		if ( $needs_long && $this->listener && self::has_loopback() ) {
+			$this->leave();
+		}
+	}
+
+	/**
 	 * Says every few seconds that this worker is alive, and finds out if somebody canceled the run.
 	 *
 	 * @since 7.3.0
@@ -719,6 +740,10 @@ final class WP_Run_Worker {
 		$now = microtime( true );
 		if ( ! $this->is_done && $now - $this->renewed >= 3 ) {
 			$this->renewed = $now;
+			if ( function_exists( 'set_time_limit' ) ) {
+				// Starts to count again.
+				set_time_limit( 5 * MINUTE_IN_SECONDS );
+			}
 			if ( $this->listener ) {
 				( $this->listener )( null );
 			}

@@ -378,6 +378,7 @@ function wp_get_runs_schema() {
 	worker_seen bigint(20) unsigned NOT NULL default '0',
 	worker_until bigint(20) unsigned NOT NULL default '0',
 	wanted_until bigint(20) unsigned NOT NULL default '0',
+	needs_long tinyint(1) NOT NULL default '0',
 	ticket varchar(64) NOT NULL default '',
 	created_gmt datetime NOT NULL default '0000-00-00 00:00:00',
 	ended_gmt datetime default NULL,

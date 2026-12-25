@@ -8,6 +8,8 @@
  */
 
 use WordPress\AiClient\AiClient;
+use WordPress\AiClient\Providers\Models\TextGeneration\Contracts\ResumableTextGenerationModelInterface;
+use WordPress\AiClient\Results\DTO\GenerativeAiResult;
 use WordPress\AiClient\Files\DTO\File;
 use WordPress\AiClient\Messages\DTO\Message;
 use WordPress\AiClient\Messages\DTO\MessagePart;
@@ -97,4 +99,59 @@ function wp_ai_client_embedding( ...$input ): WP_AI_Client_Embedding_Builder {
 	}
 
 	return new WP_AI_Client_Embedding_Builder( AiClient::defaultRegistry(), array() === $input ? null : $input );
+}
+
+/**
+ * Generates text in a run, for answers that take longer than a request.
+ *
+ * The text gets into the log of the run while the model writes it, so that a browser can show it. When this request is
+ * over, or when the host stops PHP, the next one goes on in the middle, if the model can do that.
+ *
+ * The events have the type `text`, the name of the answer as their `part`, and this data: `text`, `thought` for the
+ * reasoning, and `calls` for the start of function calls. A `restart` event means that the model starts again, and
+ * that everything before it does not count.
+ *
+ * Example, for the callback of a run type:
+ *
+ *     static function ( WP_Run $run ) {
+ *         $result = wp_ai_client_generate_in_run( $run, 'draft', wp_ai_client_prompt( $run->input['question'] ) );
+ *         return is_wp_error( $result ) ? $result : $result->toText();
+ *     }
+ *
+ * @since 7.3.0
+ *
+ * @see wp_register_run_type()
+ *
+ * @param WP_Run                      $run    The run, in its callback.
+ * @param string                      $name   Name of the answer, only once in the run.
+ * @param WP_AI_Client_Prompt_Builder $prompt The prompt. It must be the same each time.
+ * @return GenerativeAiResult|WP_Error The same result as without a run.
+ *
+ * @throws WP_Run_Pause When another request goes on.
+ */
+function wp_ai_client_generate_in_run( WP_Run $run, string $name, WP_AI_Client_Prompt_Builder $prompt ) {
+	$model  = $prompt->get_text_generation_model();
+	$result = $run->step(
+		$name,
+		static fn() => ( new WP_AI_Client_Run_Answer( $run->within( $name ), $prompt ) )->generate(),
+		// Continuing costs nothing. Starting again costs the same as the first time.
+		array( 'repeat' => $model instanceof ResumableTextGenerationModelInterface ? 20 : 1 )
+	);
+
+	return is_wp_error( $result ) ? $result : GenerativeAiResult::fromArray( $result );
+}
+
+/**
+ * Stops an answer of wp_ai_client_generate_in_run() at the provider. For the `cancel_callback` of a run type.
+ *
+ * A worker that is busy with the answer stops it on its own. This is for a run that nobody works on at the moment.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Run                      $run    The run.
+ * @param string                      $name   Name of the answer.
+ * @param WP_AI_Client_Prompt_Builder $prompt The prompt.
+ */
+function wp_ai_client_cancel_in_run( WP_Run $run, string $name, WP_AI_Client_Prompt_Builder $prompt ): void {
+	( new WP_AI_Client_Run_Answer( $run->within( $name ), $prompt ) )->cancel();
 }

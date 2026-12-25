@@ -25,6 +25,7 @@
  * @property-read mixed                $result  What the callback returned, or a WP_Error.
  * @property-read mixed                $saved   What save() got.
  * @property-read string               $created When it was created, in GMT.
+ * @property-read string               $part    Path of the work inside of the run that this object is for. Empty for the run.
  * @property-read int                  $expires When it can be deleted, as a timestamp. 0 while it is not over.
  *
  * @phpstan-import-type Run_Row from WP_Run_Store
@@ -88,6 +89,8 @@ final class WP_Run implements JsonSerializable {
 				return (int) $this->row[ $name ];
 			case 'since':
 				return (int) $this->row['state_since'];
+			case 'part':
+				return $this->part;
 			case 'created':
 				return $this->row['created_gmt'];
 			case 'input':
@@ -113,7 +116,7 @@ final class WP_Run implements JsonSerializable {
 	 * @param string $name Name of the property.
 	 */
 	public function __isset( string $name ): bool {
-		return in_array( $name, array( 'id', 'type', 'state', 'since', 'user_id', 'expires', 'created', 'input', 'saved', 'context', 'result' ), true ) && null !== $this->__get( $name );
+		return in_array( $name, array( 'id', 'type', 'state', 'part', 'since', 'user_id', 'expires', 'created', 'input', 'saved', 'context', 'result' ), true ) && null !== $this->__get( $name );
 	}
 
 	/**
@@ -341,6 +344,19 @@ final class WP_Run implements JsonSerializable {
 	}
 
 	/**
+	 * Returns an object for a part of this work, whose events have its name. So several of the same kind do not mix.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Name of the part, only once in a run.
+	 */
+	public function within( string $name ): self {
+		$within       = clone $this;
+		$within->part = $this->get_path( $name );
+		return $within;
+	}
+
+	/**
 	 * Returns the full name of something in this part of the run.
 	 *
 	 * @since 7.3.0
@@ -501,6 +517,32 @@ final class WP_Run implements JsonSerializable {
 	 */
 	public function is_canceled(): bool {
 		return $this->worker( __METHOD__ )->is_canceled();
+	}
+
+	/**
+	 * Says that the next part can not be interrupted and continued, such as a request that takes ten minutes.
+	 *
+	 * A worker without a browser then does it, where the site has one, because that can take much longer. Call this
+	 * inside of a step, before it starts, and again with false at its end. Only for the callback of the type.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $needs_long Whether it does.
+	 *
+	 * @throws WP_Run_Pause When another worker has to do it.
+	 */
+	public function needs_long( bool $needs_long = true ): void {
+		$this->worker( __METHOD__ )->needs_long( $needs_long );
+	}
+
+	/**
+	 * Whether the work waits for a worker without a browser.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 */
+	public function is_waiting_for_long(): bool {
+		return ! $this->is_over() && $this->row['needs_long'] && WP_Run_Worker::has_loopback();
 	}
 
 	/**

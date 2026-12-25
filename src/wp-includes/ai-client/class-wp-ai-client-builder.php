@@ -288,10 +288,12 @@ abstract class WP_AI_Client_Builder {
 	 * @since 7.0.0
 	 * @since 7.2.0 Moved from `WP_AI_Client_Prompt_Builder` to the `WP_AI_Client_Builder` base class.
 	 *
+	 * @access private
+	 *
 	 * @param Throwable $throwable The throwable to convert.
 	 * @return WP_Error The resulting WP_Error object.
 	 */
-	private function throwable_to_wp_error( Throwable $throwable ): WP_Error {
+	public function throwable_to_wp_error( Throwable $throwable ): WP_Error {
 		$prefix = $this->get_error_code_prefix();
 
 		if ( $throwable instanceof NetworkException ) {

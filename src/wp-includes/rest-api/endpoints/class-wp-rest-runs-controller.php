@@ -394,10 +394,10 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 			}
 		};
 
-		$worked = WP_Run_Worker::work( $run->id, min( WP_Run_Worker::LIMIT_WITH_BROWSER, WP_Run_Worker::get_limit() ), $listener, $dead );
+		$worked = ! $run->is_waiting_for_long() && WP_Run_Worker::work( $run->id, min( WP_Run_Worker::LIMIT_WITH_BROWSER, WP_Run_Worker::get_limit() ), $listener, $dead );
 		$run->refresh();
 		$is_here = ! connection_aborted();
-		if ( $is_here && ! $run->is_over() ) {
+		if ( $is_here && ! $run->is_over() && ! $run->is_waiting_for_long() ) {
 			// Either this browser continues, or the current worker stops for it when it can.
 			WP_Run_Store::want( $run->id );
 		}
@@ -409,7 +409,7 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 			)
 		);
 
-		if ( $worked ) {
+		if ( $worked || $run->is_waiting_for_long() ) {
 			WP_Run_Worker::expect_at_end();
 		}
 	}

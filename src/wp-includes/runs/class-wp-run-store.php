@@ -24,7 +24,7 @@
  * @phpstan-type Run_Row array{
  *     id: string, type: string, state: string, user_id: string, input: string|null, context: string|null,
  *     saved: string|null, result: string|null, worker: string, worker_since: string, worker_seen: string,
- *     worker_until: string, wanted_until: string, ticket: string, state_since: string, created_gmt: string,
+ *     worker_until: string, wanted_until: string, needs_long: string, ticket: string, state_since: string, created_gmt: string,
  *     ended_gmt: string|null, expires: string
  * }
  * @phpstan-type Run_Event array{ seq: int, time: float, part: string, type: string, data: mixed }
@@ -549,7 +549,7 @@ final class WP_Run_Store {
 		// One that is wanted gets its worker from a browser.
 		$run = $wpdb->get_row(
 			$wpdb->prepare(
-				"SELECT id, state FROM %i WHERE wanted_until <= UNIX_TIMESTAMP() AND ( state = 'queued' OR ( state = 'running' AND worker_until <= UNIX_TIMESTAMP() ) )
+				"SELECT id, state FROM %i WHERE ( wanted_until <= UNIX_TIMESTAMP() OR needs_long = 1 ) AND ( state = 'queued' OR ( state = 'running' AND worker_until <= UNIX_TIMESTAMP() ) )
 				ORDER BY CASE state WHEN 'running' THEN 0 ELSE 1 END, state_since LIMIT 1",
 				$wpdb->runs
 			)
