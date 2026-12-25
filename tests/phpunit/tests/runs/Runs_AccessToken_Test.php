@@ -160,6 +160,53 @@ class Runs_AccessToken_Test extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * The login of a company does not know about the switch of WordPress, so it still says that the app is connected.
+	 */
+	public function test_stopping_all_apps_ends_the_run_of_an_app_from_another_server() {
+		$this->use_other_server();
+		$this->use_token( 'token' );
+		$run = wp_work_on_run( wp_start_run( 'test/token' ) );
+		$this->end_request();
+		$this->assertCount( 1, $this->slices );
+		$this->assertFalse( $run->is_over() );
+
+		update_option( 'connected_apps_enabled', 0 );
+		$run->refresh();
+		$this->assertSame( 'failed', $run->state, 'It ends at once, and not only with the next slice.' );
+
+		update_option( 'connected_apps_enabled', 1 );
+		$this->work_later( $run );
+		$this->assertSame( 'failed', $run->state );
+		$this->assertCount( 1, $this->slices );
+	}
+
+	public function test_a_run_of_an_app_from_another_server_goes_on_otherwise() {
+		$this->use_other_server();
+		$this->use_token( 'token' );
+		$run = wp_work_on_run( wp_start_run( 'test/token' ) );
+		$this->work_later( $run );
+		$this->work_later( $run );
+		$this->assertSame( 'completed', $run->state );
+		$this->assertSame( array( false, false, false ), array_column( $this->slices, 'settings' ) );
+	}
+
+	/**
+	 * Uses another server in place of the one of WordPress. All of its tokens are valid.
+	 */
+	private function use_other_server(): void {
+		$claims = array(
+			'issuer'     => 'https://login.example.com',
+			'user_id'    => self::$admin,
+			'resource'   => 'https://example.org/wp-json/',
+			'scopes'     => array( 'read', 'write' ),
+			'connection' => 'abc',
+		);
+		add_filter( 'wp_protected_resource_authorization_servers', static fn() => array( $claims['issuer'] ) );
+		add_filter( 'wp_verify_access_token', static fn() => $claims );
+		add_filter( 'wp_verify_access_token_connection', static fn() => $claims );
+	}
+
 	public function test_disconnecting_ends_it_at_once() {
 		$this->connect( array( 'read', 'write' ) );
 		$run = wp_start_run( 'test/token' );
