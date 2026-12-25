@@ -77,7 +77,7 @@ jobs:
       - if: matrix.name != 'typecheck'
         run: npm run --if-present --workspace ./packages build
       - if: startsWith( matrix.name, 'browser' )
-        run: npm exec --no --workspace @wordpress/unit-tests -- playwright install --with-deps chromium firefox webkit
+        run: npm exec --no --workspace @wordpress/unit-tests -- playwright install --with-deps chromium
       - run: ${{ matrix.run }}
 
   # One build for all jobs that test WordPress as a whole. It is only shared
