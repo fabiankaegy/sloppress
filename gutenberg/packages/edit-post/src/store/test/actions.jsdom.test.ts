@@ -4,6 +4,7 @@ import { store as preferencesStore } from '@wordpress/preferences';
 import { store as noticesStore } from '@wordpress/notices';
 import { store as coreStore } from '@wordpress/core-data';
 import { store as blockEditorStore } from '@wordpress/block-editor';
+import { store as viewportStore } from '@wordpress/viewport';
 import {
 	store as editorStore,
 	privateApis as editorPrivateApis,
@@ -29,6 +30,7 @@ function createRegistryWithStores() {
 		interfaceStore,
 		preferencesStore,
 		editorStore,
+		viewportStore,
 	].forEach( registry.register );
 	return registry;
 }

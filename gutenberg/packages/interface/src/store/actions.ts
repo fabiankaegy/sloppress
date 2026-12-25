@@ -1,6 +1,7 @@
 import type { ThunkArgs } from '@wordpress/data';
 import deprecated from '@wordpress/deprecated';
 import { store as preferencesStore } from '@wordpress/preferences';
+import { store as viewportStore } from '@wordpress/viewport';
 import {
 	normalizeComplementaryAreaScope,
 	normalizeComplementaryAreaName,
@@ -33,6 +34,39 @@ export const setDefaultComplementaryArea = (
 };
 
 /**
+ * Shows or hides the complementary area.
+ *
+ * On small viewports, that's only for the current session, because the area
+ * covers the content there. It says nothing about larger viewports, so the
+ * preference stays the same.
+ *
+ * @param scope     Complementary area scope.
+ * @param isVisible Whether the area is visible.
+ */
+const setAreaVisibility =
+	( scope: string, isVisible: boolean ) =>
+	( { registry, dispatch }: ThunkArgs ) => {
+		if ( registry.select( viewportStore ).isViewportMatch( '< medium' ) ) {
+			dispatch( {
+				type: 'SET_SMALL_VIEWPORT_VISIBILITY',
+				scope,
+				isVisible,
+			} );
+			return;
+		}
+
+		const isCurrentlyVisible = !! registry
+			.select( preferencesStore )
+			.get( scope, 'isComplementaryAreaVisible' );
+
+		if ( isCurrentlyVisible !== isVisible ) {
+			registry
+				.dispatch( preferencesStore )
+				.set( scope, 'isComplementaryAreaVisible', isVisible );
+		}
+	};
+
+/**
  * Enable the complementary area.
  *
  * @param scope Complementary area scope.
@@ -40,7 +74,7 @@ export const setDefaultComplementaryArea = (
  */
 export const enableComplementaryArea =
 	( scope: string, area: string ) =>
-	( { registry, dispatch }: ThunkArgs ) => {
+	( { dispatch }: ThunkArgs ) => {
 		// Return early if there's no area.
 		if ( ! area ) {
 			return;
@@ -48,15 +82,7 @@ export const enableComplementaryArea =
 		scope = normalizeComplementaryAreaScope( scope );
 		area = normalizeComplementaryAreaName( scope, area );
 
-		const isComplementaryAreaVisible = registry
-			.select( preferencesStore )
-			.get( scope, 'isComplementaryAreaVisible' );
-
-		if ( ! isComplementaryAreaVisible ) {
-			registry
-				.dispatch( preferencesStore )
-				.set( scope, 'isComplementaryAreaVisible', true );
-		}
+		dispatch( setAreaVisibility( scope, true ) );
 
 		dispatch( {
 			type: 'ENABLE_COMPLEMENTARY_AREA',
@@ -72,17 +98,9 @@ export const enableComplementaryArea =
  */
 export const disableComplementaryArea =
 	( scope: string ) =>
-	( { registry }: ThunkArgs ) => {
+	( { dispatch }: ThunkArgs ) => {
 		scope = normalizeComplementaryAreaScope( scope );
-		const isComplementaryAreaVisible = registry
-			.select( preferencesStore )
-			.get( scope, 'isComplementaryAreaVisible' );
-
-		if ( isComplementaryAreaVisible ) {
-			registry
-				.dispatch( preferencesStore )
-				.set( scope, 'isComplementaryAreaVisible', false );
-		}
+		dispatch( setAreaVisibility( scope, false ) );
 	};
 
 /**
