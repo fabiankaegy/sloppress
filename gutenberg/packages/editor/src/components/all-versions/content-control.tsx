@@ -77,8 +77,7 @@ export default function ContentControl( {
 		<WCComboboxControl
 			__next40pxDefaultSize
 			className="editor-all-versions__content"
-			label={ __( 'Content of' ) }
-			hideLabelFromVision
+			label={ __( 'Preview with' ) }
 			allowReset={ false }
 			value={ value && `${ value.postType } ${ value.id }` }
 			options={ [ ...options ].map( ( [ key, { title } ] ) => ( {

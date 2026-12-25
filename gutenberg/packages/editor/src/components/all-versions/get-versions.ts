@@ -1,10 +1,16 @@
 import { privateApis as blockEditorPrivateApis } from '@wordpress/block-editor';
 import type { Block } from '@wordpress/blocks';
 import { __ } from '@wordpress/i18n';
-import { getDevices } from '../../utils/device-type';
+import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
+import { getDevices, getRange } from '../../utils/device-type';
 import type { DeviceType, ViewportSettings } from '../../utils/types';
 import { unlock } from '../../lock-unlock';
 
+const { getContainerSizes } = unlock( globalStylesEnginePrivateApis ) as {
+	getContainerSizes: (
+		settings?: ViewportSettings
+	) => { name: string; label: string; min?: number; max?: number }[];
+};
 const { getBlockCustomStates } = unlock( blockEditorPrivateApis ) as {
 	getBlockCustomStates: (
 		name: string
@@ -39,6 +45,10 @@ export interface Version {
 	/** The screen size, and the width of its screen in pixels. */
 	device: DeviceType;
 	width: number;
+	/** The width of the component, if it is in a space that the theme names. */
+	componentWidth?: number;
+	/** The smallest and the largest screen that shows it. */
+	range?: [ number | undefined, number | undefined ];
 	/** The block that is in a state. */
 	state?: { clientId: string; name: string; selector: string };
 	/** Choices of options. The other options have their default. */
@@ -55,6 +65,7 @@ export interface PostContent {
 export interface Choice {
 	option: string;
 	value: string;
+	isDefault: boolean;
 	/** The blocks that have the option. */
 	clientIds: string[];
 	/** The blocks that the choice leaves out. */
@@ -68,6 +79,8 @@ export interface Choice {
 export interface VersionGroup {
 	name: string;
 	label: string;
+	/** What people have to know about the row. */
+	detail?: string;
 	versions: Version[];
 }
 
@@ -103,6 +116,7 @@ export const getSizes = ( viewport?: ViewportSettings ): Version[] =>
 		key: device.type,
 		label: device.label,
 		detail: device.range,
+		range: [ device.first, device.last ],
 		icon: device.icon,
 		device: device.type,
 		width: getScreenWidth( device ),
@@ -131,6 +145,29 @@ const isDesigned = ( block: Block, name: string ) =>
 				block.name
 			]?.[ name ] !== undefined
 	);
+
+/**
+ * Returns the keys of the screen sizes that a block has styles for, or does not show at.
+ *
+ * @param blocks The blocks of the component.
+ * @param sizes  The screen sizes.
+ */
+export function getDesignedSizes( blocks: Block[], sizes: Version[] ) {
+	const ownBlocks = getOwnBlocks( blocks ).map(
+		( { attributes } ) => attributes as Attributes
+	);
+	return sizes
+		.map( ( { key } ) => key )
+		.filter( ( key ) =>
+			ownBlocks.some(
+				( { style, metadata } ) =>
+					style?.[ `@${ key.toLowerCase() }` ] ||
+					metadata?.blockVisibility?.viewport?.[
+						key.toLowerCase()
+					] === false
+			)
+		);
+}
 
 /**
  * Returns the states of the blocks. Several blocks of a type, such as the items of an accordion,
@@ -174,6 +211,7 @@ export function getStates(
 			label,
 			detail: getBlockTitle( block ),
 			icon: undefined,
+			range: undefined,
 			state: { clientId: block.clientId, name, selector },
 		};
 		return [
@@ -193,6 +231,45 @@ export function getStates(
 				} ) ),
 		];
 	} );
+}
+
+/**
+ * Returns the spaces of the theme that a block has styles for. For a card, these say more than the
+ * screen: in a sidebar it is narrow, however large the screen is.
+ *
+ * @param blocks   The blocks of the component.
+ * @param viewport The setting `viewport` of the theme.
+ * @param size     The version with the screen size to show them at.
+ */
+export function getSpaces(
+	blocks: Block[],
+	viewport: ViewportSettings | undefined,
+	size: Version
+): Version[] {
+	const ownBlocks = getOwnBlocks( blocks );
+	return getContainerSizes( viewport ).flatMap(
+		( { name, label, min, max } ) => {
+			const owner = ownBlocks.find( ( block ) =>
+				isDesigned( block, `@${ name }` )
+			);
+			return owner
+				? {
+						...size,
+						key: `space ${ name }`,
+						label,
+						detail: getRange( min && Math.floor( min ) + 1, max ),
+						icon: undefined,
+						range: undefined,
+						componentWidth: Math.floor( max ?? min! + 1 ),
+						state: {
+							clientId: owner.clientId,
+							name: `@${ name }`,
+							selector: '',
+						},
+					}
+				: [];
+		}
+	);
 }
 
 /**
@@ -220,6 +297,7 @@ export const getOptionGroups = (
 					...choice,
 					option: name,
 					value,
+					isDefault: value === defaultValue,
 					clientIds: option.clientIds,
 					isPreset: option.isPreset,
 					hasAttributes:

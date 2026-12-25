@@ -1,5 +1,6 @@
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import { store as blocksStore, type Block } from '@wordpress/blocks';
+import clsx from 'clsx';
 import { useEvent } from '@wordpress/compose';
 import { useDispatch, useRegistry, useSelect } from '@wordpress/data';
 import {
@@ -13,18 +14,20 @@ import {
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { privateApis as patternsPrivateApis } from '@wordpress/patterns';
-import { Text } from '@wordpress/ui';
 import { store as editorStore } from '../../store';
 import type { ViewportSettings } from '../../utils/types';
 import { unlock } from '../../lock-unlock';
 import Bar, { type FoundProblem } from './bar';
 import { watchDocument, type CopiedDocument } from './copy-document';
 import Frame from './frame';
+import Row from './row';
 import {
 	getChoicesKey,
 	getCombination,
+	getDesignedSizes,
 	getOptionGroups,
 	getSizes,
+	getSpaces,
 	getStates,
 	type PatternOptionOverview,
 	type Version,
@@ -36,7 +39,13 @@ import { findText, type Position } from './position';
 import { useThrottledValue } from './use-throttled-value';
 import useComponentWidth from './use-component-width';
 import useLayoutProblems from './use-layout-problems';
-import { getStylesWithout, getVersionStyles } from './version-styles';
+import { getSameVersions } from './same-versions';
+import { getScale } from './get-scale';
+import {
+	getHiddenBlocks,
+	getStylesWithout,
+	getVersionStyles,
+} from './version-styles';
 
 type Attributes = Record< string, unknown >;
 
@@ -260,6 +269,7 @@ export default function Board( {
 		hasPostData,
 		content,
 		choose: chooseContent,
+		getNext: getNextContent,
 		versions: contentVersions,
 	} = useContent( blocks, desktop );
 	// Two choices at once, only for as long as the view is open.
@@ -274,6 +284,11 @@ export default function Board( {
 		() =>
 			[
 				{ name: 'sizes', label: __( 'Sizes' ), versions: sizes },
+				{
+					name: 'spaces',
+					label: __( 'Spaces' ),
+					versions: getSpaces( blocks, viewport, desktop ),
+				},
 				{
 					name: 'content',
 					label: __( 'Content' ),
@@ -308,8 +323,10 @@ export default function Board( {
 			blocks,
 			combinations,
 			contentVersions,
+			desktop,
 			optionGroups,
 			sizes,
+			viewport,
 			getBlockType,
 		]
 	);
@@ -329,7 +346,8 @@ export default function Board( {
 
 	// The canvas shows a block that is selected in one of its states, for example an item of an
 	// accordion as open. The other versions must not.
-	const hasStates = versions.some( ( { state } ) => state );
+	// The same goes for the hints where a post has no data.
+	const needsLooks = hasPostData || versions.some( ( { state } ) => state );
 
 	// What the canvas does not show follows a moment later.
 	const settledBlocks = useThrottledValue( blocks, 100 );
@@ -337,7 +355,7 @@ export default function Board( {
 		const others = versions.filter(
 			( version ) => getLook( version ) !== DEFAULT_LOOK
 		);
-		if ( ! others.length && ! hasStates ) {
+		if ( ! others.length && ! needsLooks ) {
 			return [];
 		}
 		const settledOptions = getPatternOptions( settledBlocks, presets );
@@ -354,7 +372,7 @@ export default function Board( {
 			),
 		} ) );
 		// The versions are new objects after each change.
-	}, [ settledBlocks, presets, versions.length, hasStates, content ] );
+	}, [ settledBlocks, presets, versions.length, needsLooks, content ] );
 	const [ lookDocuments, setLookDocuments ] = useState<
 		Record< string, CopiedDocument | undefined >
 	>( {} );
@@ -367,7 +385,7 @@ export default function Board( {
 		[]
 	);
 	const getSource = ( version: Version ) =>
-		! hasStates && getLook( version ) === getLook( active )
+		! needsLooks && getLook( version ) === getLook( active )
 			? source?.copied
 			: lookDocuments[ getLook( version ) ];
 
@@ -386,36 +404,91 @@ export default function Board( {
 		return () => observer.disconnect();
 	}, [] );
 
-	// All versions have the same scale, so that people can compare them.
-	const widest = Math.max( ...sizes.map( ( { width } ) => width ) );
-	const fit = componentWidth
-		? Math.min( 1, ( boardWidth - 2 * PADDING ) / componentWidth )
-		: // Two of them next to each other, if they are not too small then.
-			Math.min(
-				boardWidth / widest,
-				Math.max(
-					0.4,
-					Math.min(
-						0.5,
-						( boardWidth - PADDING ) / 2 / desktop.width
-					)
-				)
-			);
-	const scale = ( zoom * Math.floor( fit * 100 ) ) / 100;
-
-	const css = useMemo(
-		() => getVersionStyles( blocks, viewport, componentWidth ),
-		[ blocks, viewport, componentWidth ]
+	const getWidth = ( version: Version ) =>
+		version.componentWidth ?? componentWidth;
+	const getCss = ( version: Version ) =>
+		getVersionStyles( getWidth( version ) ) +
+		hidingStyles +
+		getStylesWithout(
+			version.choices?.flatMap( ( { hiddenIds } ) => hiddenIds )
+		);
+	const hidingStyles = useMemo(
+		() => getHiddenBlocks( blocks, viewport ),
+		[ blocks, viewport ]
 	);
-	const getCss = ( { choices }: Version ) =>
-		css +
-		getStylesWithout( choices?.flatMap( ( { hiddenIds } ) => hiddenIds ) );
 	const canvasCss = getCss( active );
 
-	const { problems, setDocument, check } = useLayoutProblems(
+	const { problems, snapshots, setDocument, check } = useLayoutProblems(
 		versions,
 		active.key
 	);
+	// A version that looks like another one does not show. Once it is there, it stays, so that
+	// nothing goes away while someone works.
+	const [ shownKeys, setShownKeys ] = useState< Set< string > >();
+	const same = useMemo(
+		() =>
+			snapshots
+				? getSameVersions(
+						groups,
+						snapshots,
+						DESKTOP,
+						getDesignedSizes( blocks, sizes )
+					)
+				: {},
+		[ blocks, groups, sizes, snapshots ]
+	);
+	useLayoutEffect( () => {
+		if ( ! snapshots ) {
+			return;
+		}
+		setShownKeys( ( previous ) => {
+			const next = versions
+				.map( ( { key } ) => key )
+				.filter(
+					( key ) =>
+						// One without a snapshot is new.
+						( ! same[ key ] && snapshots[ key ] ) ||
+						key === activeKey ||
+						key === DESKTOP
+				);
+			return previous && next.every( ( key ) => previous.has( key ) )
+				? previous
+				: new Set( [ ...( previous ?? [] ), ...next ] );
+		} );
+	}, [ snapshots, same, versions, activeKey ] );
+	const show = ( keys: string[] ) =>
+		setShownKeys(
+			( previous ) => new Set( [ ...( previous ?? [] ), ...keys ] )
+		);
+	const isHidden = ( { key }: Version ) =>
+		!! shownKeys && ! shownKeys.has( key ) && !! same[ key ];
+
+	// The versions in a row have the same scale, so that people can compare them.
+	const scales = Object.fromEntries(
+		groups.map( ( group ) => [
+			group.name,
+			zoom *
+				getScale(
+					group.versions
+						.filter( ( version ) => ! isHidden( version ) )
+						.map( ( version ) => {
+							const width = getWidth( version );
+							return width && width < version.width
+								? { width, around: 2 * PADDING }
+								: { width: version.width, around: 0 };
+						} ),
+					boardWidth,
+					PADDING,
+					!! componentWidth
+				),
+		] )
+	);
+	const scale =
+		scales[
+			groups.find( ( group ) =>
+				group.versions.some( ( { key } ) => key === active.key )
+			)!.name
+		];
 
 	// The canvas gets the size of the version.
 	useLayoutEffect( () => {
@@ -547,7 +620,12 @@ export default function Board( {
 				)?.key ?? DESKTOP
 			);
 		} else {
-			setSelectedBlockStyleState( stateId, { custom: stateName } );
+			// The space of a block is a state of its own.
+			const isSpace = stateName!.startsWith( '@' );
+			setSelectedBlockStyleState( stateId, {
+				custom: isSpace ? 'default' : stateName,
+				space: isSpace ? stateName : undefined,
+			} );
 		}
 	}, [
 		stateId,
@@ -573,6 +651,8 @@ export default function Board( {
 			return;
 		}
 		setPosition( undefined );
+		const scroller = boardRef.current!.parentElement!;
+		const { scrollTop, scrollLeft } = scroller;
 		// The click gave the focus to the copy.
 		canvasDocument?.defaultView?.focus();
 		const text = canvasDocument && findText( canvasDocument, position );
@@ -586,6 +666,20 @@ export default function Board( {
 		} else {
 			selectBlock( position.clientId );
 		}
+		if ( ! position.texts ) {
+			// It was not a click into the version, so it can be anywhere.
+			boardRef.current
+				?.querySelector( '.is-active' )
+				?.scrollIntoView( { block: 'nearest' } );
+			return;
+		}
+		// The editor scrolls to a block that it selects, but people see this one already.
+		const stay = () => scroller.scrollTo( scrollLeft, scrollTop );
+		stay();
+		window.requestAnimationFrame( () => {
+			stay();
+			window.requestAnimationFrame( stay );
+		} );
 	}, [ position, isReady, canvasDocument, selectionChange, selectBlock ] );
 	const open = useCallback(
 		( version: Version, clicked?: Position ) => {
@@ -667,6 +761,7 @@ export default function Board( {
 						onChooseContent={
 							hasPostData ? chooseContent : undefined
 						}
+						getNextContent={ getNextContent }
 						optionGroups={ optionGroups }
 						onCombine={ ( choices ) => {
 							addCombination( choices );
@@ -681,26 +776,47 @@ export default function Board( {
 					/>,
 					barElement
 				) }
-			<div ref={ boardRef } className="editor-all-versions__board">
+			<div
+				ref={ boardRef }
+				className={ clsx( 'editor-all-versions__board', {
+					'is-ready': !! shownKeys,
+				} ) }
+			>
 				{ source &&
 					boardWidth > 0 &&
 					groups.map( ( group ) => (
-						<section
+						<Row
 							key={ group.name }
-							className="editor-all-versions__group"
+							group={ group }
+							hidden={ group.versions.filter( isHidden ) }
+							onShow={ ( { key } ) => show( [ key ] ) }
 						>
-							<Text variant="heading-md" render={ <h2 /> }>
-								{ group.label }
-							</Text>
-							<ul className="editor-all-versions__versions">
-								{ group.versions.map( ( version ) => (
+							{ group.versions.map( ( version ) => {
+								const others =
+									group.name === 'sizes'
+										? group.versions.filter(
+												( other ) =>
+													isHidden( other ) &&
+													same[ other.key ] ===
+														version.key
+											)
+										: [];
+								return (
 									<Frame
 										key={ version.key }
 										version={ version }
 										source={ getSource( version ) }
 										css={ getCss( version ) }
-										scale={ scale }
+										scale={ scales[ group.name ] }
+										componentWidth={ getWidth( version ) }
 										isActive={ version.key === active.key }
+										isHidden={ isHidden( version ) }
+										others={ others }
+										onShowOthers={ () =>
+											show(
+												others.map( ( { key } ) => key )
+											)
+										}
 										problems={
 											problems[ version.key ] ?? []
 										}
@@ -708,9 +824,9 @@ export default function Board( {
 										onChangeDocument={ setDocument }
 										onUpdate={ check }
 									/>
-								) ) }
-							</ul>
-						</section>
+								);
+							} ) }
+						</Row>
 					) ) }
 			</div>
 			{ looks.map( ( look ) => (

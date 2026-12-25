@@ -15,8 +15,15 @@ type Visibility =
 /**
  * Hides the blocks that do not show at a size, as the site does. The canvas leaves them out for
  * its own size only.
+ *
+ * @param blocks   The blocks of the component.
+ * @param viewport The setting `viewport` of the theme.
+ * @return The styles.
  */
-function getHiddenBlocks( blocks: Block[], viewport?: ViewportSettings ) {
+export function getHiddenBlocks(
+	blocks: Block[],
+	viewport?: ViewportSettings
+) {
 	const hidden = new Map< string, string[] >();
 	const collect = ( block: Block ) => {
 		const visibility = (
@@ -60,15 +67,9 @@ function getHiddenBlocks( blocks: Block[], viewport?: ViewportSettings ) {
 /**
  * Returns the styles that the canvas and its copies have in this view.
  *
- * @param blocks         The blocks of the component.
- * @param viewport       The setting `viewport` of the theme.
  * @param componentWidth The width that the component has on a page, if it is not all of it.
  */
-export const getVersionStyles = (
-	blocks: Block[],
-	viewport?: ViewportSettings,
-	componentWidth?: number
-) =>
+export const getVersionStyles = ( componentWidth?: number ) =>
 	`html,body{display:block!important;min-height:0!important;height:auto!important;overflow:hidden!important}
 html{background:none!important}
 .is-root-container{min-height:0!important${
@@ -77,7 +78,7 @@ html{background:none!important}
 			: ''
 	}}
 [data-style-state]{outline:none!important}
-${ getHiddenBlocks( blocks, viewport ) }`;
+`;
 
 /**
  * Returns the styles of a version that leaves out some blocks.

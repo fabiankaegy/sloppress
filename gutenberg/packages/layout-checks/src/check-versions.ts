@@ -78,9 +78,7 @@ export async function checkVersions( {
 		const block = element.getAttribute( 'data-wp-block-type' ) ?? '';
 		const name = element.getAttribute( 'data-wp-block-label' ) ?? '';
 		const index = [
-			...element.ownerDocument.querySelectorAll(
-				'[data-wp-block-type]'
-			),
+			...element.ownerDocument.querySelectorAll( '[data-wp-block-type]' ),
 		].indexOf( element );
 		const id = `${ type } ${ block } ${ index }`;
 		const known = found.get( id );
@@ -134,11 +132,7 @@ export async function checkVersions( {
 
 	const queue = [ ...versions ];
 	const work = async () => {
-		for (
-			let version = queue.shift();
-			version;
-			version = queue.shift()
-		) {
+		for ( let version = queue.shift(); version; version = queue.shift() ) {
 			await check( version );
 		}
 	};

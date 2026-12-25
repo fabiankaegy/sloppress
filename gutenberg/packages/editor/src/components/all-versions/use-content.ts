@@ -112,6 +112,19 @@ export default function useContent( blocks: Block[], size: Version ) {
 			/** The post that all versions show. */
 			content: hasPostData ? shown : undefined,
 			choose: setChosen,
+			/**
+			 * Returns the post before or after the one that shows, if there is one.
+			 *
+			 * @param step How many posts to go on.
+			 */
+			getNext: ( step: number ) => {
+				const index =
+					posts?.findIndex( ( { id } ) => id === shown?.id ) ?? -1;
+				const post = index < 0 ? undefined : posts?.[ index + step ];
+				return (
+					post && { id: post.id, postType, title: getTitle( post ) }
+				);
+			},
 			versions: cases.flatMap( ( [ name, label, post ] ): Version[] =>
 				hasPostData && post && post.id !== shown?.id
 					? [

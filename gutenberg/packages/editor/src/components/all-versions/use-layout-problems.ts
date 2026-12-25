@@ -8,6 +8,7 @@ import {
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
 import type { Version } from './get-versions';
+import { getSnapshot, type Snapshot } from './same-versions';
 
 export interface VersionProblem {
 	clientId: string;
@@ -42,7 +43,7 @@ function findProblems(
 		type,
 		message,
 	} ) );
-	if ( state && desktop && ! OPENS.test( state.selector ) ) {
+	if ( state?.selector && desktop && ! OPENS.test( state.selector ) ) {
 		const [ block, before ] = [ target, desktop ].map( ( item ) =>
 			item.querySelector( `[data-block="${ state.clientId }"]` )
 		);
@@ -58,12 +59,24 @@ function findProblems(
 }
 
 /**
+ * Whether a version looks as it will. Without its stylesheets, all of them look the same.
+ *
+ * @param target The document of the version.
+ */
+const isLoaded = ( target?: Document ) =>
+	!! target?.querySelector( '.is-root-container [data-block]' ) &&
+	target.fonts.status === 'loaded' &&
+	[ ...target.querySelectorAll( 'link[rel="stylesheet"]' ) ].every(
+		( link ) => ( link as HTMLLinkElement ).sheet
+	);
+
+/**
  * Checks each version when nobody has changed something for a moment, one at a time, so that it
  * never holds up someone who types.
  *
  * @param versions  All versions.
  * @param activeKey The one that the canvas has.
- * @return The problems by version, and functions for the documents.
+ * @return The problems by version, what each of them looks like, and functions for the documents.
  */
 export default function useLayoutProblems(
 	versions: Version[],
@@ -74,6 +87,9 @@ export default function useLayoutProblems(
 	const [ problems, setProblems ] = useState<
 		Record< string, VersionProblem[] >
 	>( {} );
+	const [ snapshots, setSnapshots ] =
+		useState< Record< string, Snapshot > >();
+	const hasSnapshotsRef = useRef( false );
 	const { setLayoutProblems } = unlock( useDispatch( editorStore ) );
 
 	useEffect( () => {
@@ -96,12 +112,34 @@ export default function useLayoutProblems(
 				timeout = window.setTimeout( callback, 16 );
 			}
 		};
-		timeout = window.setTimeout( () => {
+		const start = () => {
+			if ( isCanceled ) {
+				return;
+			}
 			const documents = documentsRef.current;
+			const isFirst = ! hasSnapshotsRef.current;
+			// The versions only show after this, so it does not wait for a quiet moment.
+			if (
+				isFirst &&
+				versionsRef.current.some(
+					( { key } ) => ! isLoaded( documents.get( key ) )
+				)
+			) {
+				timeout = window.setTimeout( start, 16 );
+				return;
+			}
 			const queue = versionsRef.current.filter( ( { key } ) =>
 				documents.has( key )
 			);
 			const found: Record< string, VersionProblem[] > = {};
+			const looks: Record< string, Snapshot > = {};
+			if ( isFirst ) {
+				hasSnapshotsRef.current = true;
+				for ( const { key } of queue ) {
+					looks[ key ] = getSnapshot( documents.get( key )! );
+				}
+				setSnapshots( { ...looks } );
+			}
 			const next = () => {
 				if ( isCanceled ) {
 					return;
@@ -113,6 +151,7 @@ export default function useLayoutProblems(
 							? previous
 							: found
 					);
+					setSnapshots( looks );
 					return;
 				}
 				const target = documents.get( version.key );
@@ -122,11 +161,16 @@ export default function useLayoutProblems(
 						target,
 						documents.get( 'Desktop' )
 					);
+					looks[ version.key ] = getSnapshot( target );
 				}
 				runWhenIdle( next );
 			};
 			runWhenIdle( next );
-		}, DELAY );
+		};
+		timeout = window.setTimeout(
+			start,
+			hasSnapshotsRef.current ? DELAY : 0
+		);
 	}, [] );
 	useEffect(
 		() => () => {
@@ -160,5 +204,5 @@ export default function useLayoutProblems(
 		},
 		[ check ]
 	);
-	return { problems, setDocument, check };
+	return { problems, snapshots, setDocument, check };
 }

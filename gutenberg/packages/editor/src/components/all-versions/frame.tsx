@@ -1,7 +1,11 @@
 import clsx from 'clsx';
 import { useEvent } from '@wordpress/compose';
 import { useLayoutEffect, useRef, useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { Button as WCButton } from '@wordpress/components';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import { inertValue } from '@wordpress/react-inert-value';
+import { getRange } from '../../utils/device-type';
+import ProblemMark from './problem-mark';
 import { Icon, Stack, Text } from '@wordpress/ui';
 import { putIntoState } from '@wordpress/layout-checks';
 import type { CSSProperties } from 'react';
@@ -12,7 +16,6 @@ import {
 } from './copy-document';
 import { getPosition, type Position } from './position';
 import type { Version } from './get-versions';
-import Pins from './pins';
 import type { VersionProblem } from './use-layout-problems';
 
 /** Before the size of the content is known. A block with the height of the screen keeps it. */
@@ -34,6 +37,13 @@ interface FrameProps {
 	scale: number;
 	isActive: boolean;
 	problems: VersionProblem[];
+	/** The screen sizes that look like this one. They do not show. */
+	others: Version[];
+	onShowOthers: () => void;
+	/** Whether another version shows in place of this one. */
+	isHidden: boolean;
+	/** The width that the component has, if it is not all of the screen. */
+	componentWidth?: number;
 	onOpen: ( version: Version, position?: Position ) => void;
 	/** Gets the document once it is there, and nothing when it goes away. */
 	onChangeDocument: ( key: string, target?: Document ) => void;
@@ -43,9 +53,22 @@ interface FrameProps {
 
 const NO_STATES = {};
 
+/** Visitors do not see the hints of the editor where a text is missing. */
+const WITHOUT_HINTS =
+	':has(> [data-rich-text-placeholder]), p:has(> a:only-child:empty){display:none!important}';
+
 /** People click into each text of a copy, and only the block it belongs to matters then. */
 const REACHABLE =
 	'*{pointer-events:auto!important;user-select:text!important;-webkit-user-select:text!important}';
+
+const getLimit = (
+	limits: ( number | undefined )[],
+	pick: ( ...values: number[] ) => number
+) =>
+	// Together with a size that has no limit, there is none.
+	limits.includes( undefined )
+		? undefined
+		: pick( ...( limits as number[] ) );
 
 /** Shows one version of the component: a copy of the canvas in a screen of its size. */
 export default function Frame( {
@@ -55,11 +78,29 @@ export default function Frame( {
 	scale,
 	isActive,
 	problems,
+	others,
+	onShowOthers,
+	isHidden,
+	componentWidth,
 	onOpen,
 	onChangeDocument,
 	onUpdate,
 }: FrameProps ) {
-	const { key, label, detail, icon, width, state } = version;
+	const { key, label, icon, width, state } = version;
+	const ranges = [ version, ...others ].map( ( { range } ) => range ?? [] );
+	const first = getLimit(
+		ranges.map( ( [ start ] ) => start ),
+		Math.min
+	);
+	const last = getLimit(
+		ranges.map( ( [ , end ] ) => end ),
+		Math.max
+	);
+	const merged =
+		first === undefined && last === undefined
+			? __( 'All screens' )
+			: getRange( first, last );
+	const detail = others.length ? merged : version.detail;
 	const ref = useRef< HTMLIFrameElement >( null );
 	const copyRef = useRef< DocumentCopy >( undefined );
 	const [ box, setBox ] = useState< Box >();
@@ -129,7 +170,7 @@ export default function Frame( {
 	}, [ source, frameDocument, key, onChangeDocument, onUpdate ] );
 
 	useLayoutEffect( () => {
-		copyRef.current?.setStyles( css + REACHABLE );
+		copyRef.current?.setStyles( css + WITHOUT_HINTS + REACHABLE );
 	}, [ css, source, frameDocument ] );
 	const stateId = state?.clientId;
 	const stateName = state?.name;
@@ -143,17 +184,19 @@ export default function Frame( {
 		const block = frameDocument.querySelector(
 			`[data-block="${ stateId }"]`
 		);
-		if ( block ) {
-			putIntoState( block, stateSelector! );
+		if ( block && stateSelector ) {
+			putIntoState( block, stateSelector );
 		}
 	}, [ stateId, stateName, stateSelector, source, frameDocument ] );
 
-	const isPart = !! box && box.width < width;
+	const isPart = !! componentWidth && componentWidth < width;
 	return (
 		<li
 			className={ clsx( 'editor-all-versions__version', {
 				'is-active': isActive,
+				'is-hidden': isHidden,
 			} ) }
+			inert={ inertValue( isHidden ) }
 		>
 			<Stack
 				className="editor-all-versions__header"
@@ -174,6 +217,12 @@ export default function Frame( {
 					{ icon && <Icon icon={ icon } size={ 20 } /> }
 					{ label }
 				</button>
+				{ problems.length > 0 && (
+					<ProblemMark
+						problems={ problems }
+						onSelect={ ( clientId ) => open( { clientId } ) }
+					/>
+				) }
 				{ detail && (
 					<Text
 						variant="body-sm"
@@ -181,6 +230,24 @@ export default function Frame( {
 					>
 						{ detail }
 					</Text>
+				) }
+				{ others.length > 0 && (
+					<WCButton
+						className="editor-all-versions__others"
+						size="small"
+						variant="tertiary"
+						onClick={ onShowOthers }
+					>
+						{ sprintf(
+							/* translators: %d: The number of screen sizes that look the same. */
+							_n(
+								'Same in %d more size',
+								'Same in %d more sizes',
+								others.length
+							),
+							others.length
+						) }
+					</WCButton>
 				) }
 			</Stack>
 			<div
@@ -216,17 +283,6 @@ export default function Frame( {
 						} }
 					/>
 				</div>
-				{ /* The canvas has marks of its own. */ }
-				{ ! isActive && (
-					<Pins
-						target={ frameDocument }
-						problems={ problems }
-						scale={ scale }
-						left={ box?.left ?? 0 }
-						height={ box?.height }
-						onSelect={ ( clientId ) => open( { clientId } ) }
-					/>
-				) }
 			</div>
 		</li>
 	);

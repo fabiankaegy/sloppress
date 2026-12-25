@@ -54,6 +54,18 @@
 
 .editor-all-versions__version {
 	margin: 0;
+
+	// It is still laid out, to find out when it looks different.
+	&.is-hidden {
+		position: absolute;
+		visibility: hidden;
+		pointer-events: none;
+	}
+}
+
+// Until it is known which versions look the same.
+.editor-all-versions__board:not(.is-ready) {
+	visibility: hidden;
 }
 
 .editor-all-versions__header {
@@ -61,6 +73,7 @@
 	width: 0;
 	min-width: 100%;
 	min-height: $grid-unit-40;
+	container-type: inline-size;
 }
 
 .editor-all-versions__title {
@@ -83,7 +96,7 @@
 }
 
 .editor-all-versions__detail {
-	min-width: 0;
+	min-width: 60px;
 	overflow: hidden;
 	color: var(--wpds-color-foreground-content-neutral-weak);
 	text-overflow: ellipsis;
@@ -137,7 +150,8 @@
 	width: 260px;
 }
 
-.editor-all-versions__content {
+.editor-all-versions__content
+	.components-combobox-control__suggestions-container {
 	width: 220px;
 }
 
@@ -155,18 +169,42 @@
 	max-width: 400px;
 }
 
-.editor-all-versions__pin.components-button.has-icon {
-	position: absolute;
-	z-index: 1;
-	min-width: 0;
-	border-radius: 50%;
-	background: var(--wpds-color-background-surface-warning);
+// The words need more room than many versions have. The icon always stays.
+.editor-all-versions__mark.components-button {
+	flex-shrink: 1;
+	min-width: $grid-unit-30;
+	justify-content: flex-start;
+	overflow: hidden;
 	color: var(--wpds-color-foreground-content-warning);
-	// Next to the block, so that it covers no text.
-	transform: translate($grid-unit-05, 0);
 
-	.is-part > & {
-		margin: $grid-unit-30 0 0 $grid-unit-30;
+	span {
+		display: none;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+
+		@container (min-width: 520px) {
+			display: block;
+		}
+	}
+}
+
+.editor-all-versions__others.components-button {
+	flex-shrink: 0;
+}
+
+.editor-all-versions__content .components-base-control__field {
+	display: flex;
+	align-items: center;
+	gap: $grid-unit-10;
+	margin: 0;
+
+	// Next to the field, as in a toolbar.
+	.components-base-control__label {
+		margin: 0;
+		font-size: inherit;
+		font-weight: inherit;
+		text-transform: none;
 	}
 }
 
@@ -191,6 +229,13 @@
 	height: anchor-size(height);
 	// The screen is wider than the component, and starts at the left.
 	direction: ltr;
+	// Its empty part is on top of the versions next to it.
+	pointer-events: none;
+
+	iframe,
+	.components-popover {
+		pointer-events: auto;
+	}
 
 	.editor-visual-editor {
 		flex: none;

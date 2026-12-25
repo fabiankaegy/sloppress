@@ -39,6 +39,9 @@ interface Device {
 	viewportState: string;
 	/** The widths that belong to it, for people. */
 	range: string;
+	/** The first and the last of these widths in pixels. */
+	first?: number;
+	last?: number;
 	min?: number;
 	max?: number;
 }
@@ -50,7 +53,10 @@ interface Device {
  * @param last  The largest width in pixels, if there is one.
  * @return The widths, for people.
  */
-function getRange( first: number | undefined, last: number | undefined ) {
+export function getRange(
+	first: number | undefined,
+	last: number | undefined
+) {
 	if ( first === undefined ) {
 		/* translators: %d: Width of a screen in pixels. */
 		return sprintf( __( 'Up to %d px' ), last! );
@@ -73,28 +79,33 @@ export function getDevices( viewportSettings?: ViewportSettings ): Device[] {
 	const sizes = getViewportSizes( viewportSettings );
 	const desktopIndex = sizes.findIndex( ( { name } ) => name === 'desktop' );
 	return sizes
-		.map( ( { name, label, min, max }, index ) => ( {
-			type: DEVICE_TYPES[ name ] ?? name,
-			label,
-			icon:
-				ICONS[ DEVICE_TYPES[ name ] as keyof typeof ICONS ] ??
-				( index > desktopIndex ? monitor : tablet ),
-			viewportState: name === 'desktop' ? 'default' : `@${ name }`,
+		.map( ( { name, label, min, max }, index ) => {
 			// The limit between two sizes belongs to the smaller one up to the
 			// desktop, and to the larger one above it.
-			range: getRange(
+			const first =
 				min &&
-					( index > desktopIndex
-						? Math.ceil( min )
-						: Math.floor( min ) + 1 ),
+				( index > desktopIndex
+					? Math.ceil( min )
+					: Math.floor( min ) + 1 );
+			const last =
 				max &&
-					( index < desktopIndex
-						? Math.floor( max )
-						: Math.ceil( max ) - 1 )
-			),
-			min,
-			max,
-		} ) )
+				( index < desktopIndex
+					? Math.floor( max )
+					: Math.ceil( max ) - 1 );
+			return {
+				type: DEVICE_TYPES[ name ] ?? name,
+				label,
+				icon:
+					ICONS[ DEVICE_TYPES[ name ] as keyof typeof ICONS ] ??
+					( index > desktopIndex ? monitor : tablet ),
+				viewportState: name === 'desktop' ? 'default' : `@${ name }`,
+				range: getRange( first, last ),
+				first,
+				last,
+				min,
+				max,
+			};
+		} )
 		.reverse();
 }
 

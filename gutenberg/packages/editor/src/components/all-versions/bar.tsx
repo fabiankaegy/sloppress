@@ -3,8 +3,14 @@ import {
 	__experimentalToggleGroupControl as ToggleGroupControl,
 	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
 } from '@wordpress/components';
-import { __, _n, sprintf } from '@wordpress/i18n';
-import { caution, plus, reset } from '@wordpress/icons';
+import { __, _n, isRTL, sprintf } from '@wordpress/i18n';
+import {
+	caution,
+	chevronLeft,
+	chevronRight,
+	plus,
+	reset,
+} from '@wordpress/icons';
 import {
 	// eslint-disable-next-line @wordpress/use-recommended-components
 	Menu,
@@ -40,6 +46,10 @@ interface BarProps {
 	content?: PostContent & { title: string };
 	/** Changes the post, for a component that shows one. */
 	onChooseContent?: ( content: PostContent & { title: string } ) => void;
+	/** Returns the post before or after that one. */
+	getNextContent: (
+		step: number
+	) => ( PostContent & { title: string } ) | undefined;
 	/** The rows of the options, to combine their choices. */
 	optionGroups: VersionGroup[];
 	onCombine: ( choices: Record< string, string > ) => void;
@@ -115,9 +125,13 @@ export default function Bar( {
 	onZoom,
 	content,
 	onChooseContent,
+	getNextContent,
 	optionGroups,
 	onCombine,
 }: BarProps ) {
+	const [ previousIcon, nextIcon ] = isRTL()
+		? [ chevronRight, chevronLeft ]
+		: [ chevronLeft, chevronRight ];
 	const step = ZOOM_STEPS.indexOf( zoom );
 	return (
 		<Stack
@@ -166,10 +180,35 @@ export default function Bar( {
 				gap="xs"
 			>
 				{ onChooseContent && (
-					<ContentControl
-						value={ content }
-						onChange={ onChooseContent }
-					/>
+					<>
+						<ContentControl
+							value={ content }
+							onChange={ onChooseContent }
+						/>
+						{ (
+							[
+								[ -1, __( 'Previous post' ), previousIcon ],
+								[ 1, __( 'Next post' ), nextIcon ],
+							] as const
+						 ).map( ( [ step, label, icon ] ) => {
+							const post = getNextContent( step );
+							return (
+								<WCButton
+									key={ step }
+									size="compact"
+									icon={ icon }
+									label={ label }
+									accessibleWhenDisabled
+									disabled={ ! post }
+									onClick={ () => {
+										if ( post ) {
+											onChooseContent( post );
+										}
+									} }
+								/>
+							);
+						} ) }
+					</>
 				) }
 				{ optionGroups.length > 1 && (
 					<CombineMenu
