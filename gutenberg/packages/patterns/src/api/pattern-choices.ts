@@ -10,9 +10,11 @@ import {
 } from './pattern-option-presets';
 import {
 	getBlockOptions,
+	getChanges,
 	getDefaultChoice,
 	getPatternBlocks,
 	getShownChoice,
+	isEmpty,
 	showChoice,
 	type Attributes,
 	type PatternChoice,
@@ -124,12 +126,27 @@ export function getChoiceAttributes(
 	for ( const block of getPatternBlocks( blocks ) ) {
 		const attributes = expandPresets( block.attributes, presets );
 		const options = getBlockOptions( attributes );
-		const next = Object.entries( choices ).reduce< BlockAttributes >(
-			( result, [ name, value ] ) =>
-				options[ name ] ? showChoice( result, name, value ) : result,
+		const names = Object.keys( options );
+		// Two options can change the same attribute. The last one that was applied has to go first.
+		const withDefaults = names.reduceRight< BlockAttributes >(
+			( result, name ) =>
+				choices[ name ] === undefined
+					? result
+					: showChoice(
+							result,
+							name,
+							getDefaultChoice( options[ name ] ).value
+						),
 			attributes
 		);
-		if ( next !== attributes ) {
+		const next = names.reduce< BlockAttributes >(
+			( result, name ) =>
+				choices[ name ] === undefined
+					? result
+					: showChoice( result, name, choices[ name ] ),
+			withDefaults
+		);
+		if ( ! isEmpty( getChanges( attributes, next ) ) ) {
 			changed[ block.clientId ] = collapsePresets( next, presets );
 		}
 	}

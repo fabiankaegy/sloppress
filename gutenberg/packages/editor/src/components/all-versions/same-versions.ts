@@ -193,7 +193,8 @@ export function getSameVersions(
 			const start = keys.indexOf( base );
 			mergeNeighbors( keys.slice( start + 1 ), base );
 			mergeNeighbors( keys.slice( 0, start ).reverse(), base );
-		} else {
+		} else if ( name !== 'content' && name !== 'combinations' ) {
+			// Those are there because of their words, or because someone asked for them.
 			keys.filter( ( key ) => isSame( key, base ) ).forEach( ( key ) => {
 				same[ key ] = base;
 			} );

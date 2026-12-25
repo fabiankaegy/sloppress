@@ -206,9 +206,6 @@ function getBackground( element: Element, { getStyle }: Context ) {
 		if (
 			backgroundImage !== 'none' ||
 			Number( opacity ) < 1 ||
-			// It can be on top of anything.
-			( current !== current.ownerDocument.body &&
-				[ 'absolute', 'fixed' ].includes( position ) ) ||
 			current.classList.contains( 'wp-block-cover' )
 		) {
 			return undefined;
@@ -223,6 +220,13 @@ function getBackground( element: Element, { getStyle }: Context ) {
 		}
 		if ( color.alpha() === 1 ) {
 			break;
+		}
+		if (
+			current !== current.ownerDocument.body &&
+			[ 'absolute', 'fixed' ].includes( position )
+		) {
+			// It can be on top of anything.
+			return undefined;
 		}
 	}
 	return layers.reduceRight( blend, colord( '#fff' ) );

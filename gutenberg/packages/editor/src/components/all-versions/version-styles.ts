@@ -71,8 +71,9 @@ export function getHiddenBlocks(
  */
 export const getVersionStyles = ( componentWidth?: number ) =>
 	`html,body{display:block!important;min-height:0!important;height:auto!important;overflow:hidden!important}
+body{margin:0!important;padding:0!important}
 html{background:none!important}
-.is-root-container{min-height:0!important${
+.is-root-container{display:flow-root!important;min-height:0!important${
 		componentWidth
 			? `;max-width:${ componentWidth }px;margin-inline:0 auto!important`
 			: ''
