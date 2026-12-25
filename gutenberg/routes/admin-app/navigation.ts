@@ -79,6 +79,11 @@ interface VisitedScreen extends ScreenDocument {
 	/** The file of the admin, such as `/users.php`. */
 	file: string;
 	time: number;
+	/**
+	 * Whether it is only what the server said to a request, such as the result of an upload. Its path has
+	 * another screen, which shows the next time.
+	 */
+	isResult?: boolean;
 }
 
 /** How a screen opens. */
@@ -208,7 +213,11 @@ const getFile = ( path: string ) =>
  * @param time   When the server sent it.
  */
 function visit( path: string, screen: ScreenDocument, time: number ) {
-	const visitedScreen = { ...screen, file: getFile( path ), time };
+	const visitedScreen: VisitedScreen = {
+		...screen,
+		file: getFile( path ),
+		time,
+	};
 	keepScreen( path, visitedScreen );
 	nonce = screen.data.nonce;
 	rememberScripts( visitedScreen );
@@ -725,6 +734,11 @@ async function showAnswer(
 		return screen.data;
 	}
 	const answer = visit( path, screen, Date.now() + 1 );
+	answer.isResult =
+		! response.redirected &&
+		! isOther &&
+		! ownPath &&
+		getFile( getPath( response.url ) ) !== getFile( path );
 	if ( isSame && screen.kind !== 'page' ) {
 		update = answer;
 	}
@@ -978,6 +992,9 @@ function showCurrentScreen( path: string, parts: Record< string, string > ) {
 	const isCompletion = screen === completion;
 	const isNewPath = path !== currentPath;
 	onShown?.();
+	if ( previous.isResult && visited.get( currentPath ) === previous ) {
+		visited.delete( currentPath );
+	}
 	currentScreen = screen;
 	currentPath = path;
 	showServerHtml( parts, isUpdate || isCompletion );
