@@ -65,7 +65,12 @@ export interface ClientIdMapping {
  */
 export type OnBlockUpdate = (
 	blocks: Block[],
-	options: { selection: BlockSelectionState; undoIgnore?: boolean }
+	options: {
+		selection: BlockSelectionState;
+		undoIgnore?: boolean;
+		/** Whether someone continues their last change, such as typing in the same block. */
+		isContinued?: boolean;
+	}
 ) => void;
 
 /**

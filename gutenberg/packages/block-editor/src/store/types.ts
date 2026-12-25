@@ -535,6 +535,7 @@ export interface BlocksState {
 	tree: Map< string, BlockTreeNode >;
 	isPersistentChange?: boolean;
 	isIgnoredChange?: boolean;
+	/** Only for a change that was marked as not persistent. */
 	lastBlockChangeHistoryMode?: HistoryMode;
 }
 

@@ -187,7 +187,9 @@ function hasRemovedAttribute( block: Block, clone: Block ): boolean {
  * @param props.onInput  Function to call when a non-persistent
  *                       change has been made in the block-editor blocks
  *                       for the given clientId. When this is called,
- *                       controlling sources do not become dirty.
+ *                       controlling sources do not become dirty,
+ *                       unless the option `isContinued` says that someone
+ *                       continues a change which was saved in between.
  */
 export default function useBlockSync( {
 	clientId = null,
@@ -579,7 +581,9 @@ export default function useBlockSync( {
 		let isPersistent = isLastBlockChangePersistent();
 		let blockHistoryMode = __unstableGetLastBlockChangeHistoryMode();
 		let previousAreBlocksDifferent = false;
-		const { getBlockTree } = unlock( registry.select( blockEditorStore ) );
+		const { getBlockTree, isLastBlockChangeContinued } = unlock(
+			registry.select( blockEditorStore )
+		);
 		let blockTree = getBlockTree();
 		let prevSelectionStart = getSelectionStart();
 		let prevSelectionEnd = getSelectionEnd();
@@ -683,6 +687,9 @@ export default function useBlockSync( {
 							};
 						if ( blockHistoryMode === 'ignore' ) {
 							updateOptions.undoIgnore = true;
+						}
+						if ( isLastBlockChangeContinued() ) {
+							updateOptions.isContinued = true;
 						}
 						updateParent( blocksForParent, updateOptions );
 					}

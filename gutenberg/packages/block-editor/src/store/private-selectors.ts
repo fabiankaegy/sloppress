@@ -1585,6 +1585,23 @@ export function getBlockTree( state: State ) {
 }
 
 /**
+ * Returns whether the last change of the blocks continues the one before, such
+ * as typing in the same block. It is not persistent, because it belongs to the
+ * same undo level. Unlike changes that are marked as not persistent, it comes
+ * from the user, so it has to be saved.
+ *
+ * @param state Global application state.
+ *
+ * @return Whether the last change continues the one before.
+ */
+export function isLastBlockChangeContinued( state: State ) {
+	return (
+		state.blocks.isPersistentChange === false &&
+		! state.blocks.lastBlockChangeHistoryMode
+	);
+}
+
+/**
  * Returns the block whose most used styles are open next to it.
  *
  * @param state Global application state.
