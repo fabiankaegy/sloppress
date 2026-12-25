@@ -83,7 +83,7 @@ test.describe( 'Authorize Application in the admin app', () => {
 		} );
 		const app = getApp( page );
 		await expect( app.getByRole( 'heading', { level: 1 } ) ).toHaveText(
-			'Authorize Application'
+			'Authorize application'
 		);
 		await expect( app.getByRole( 'heading', { name } ) ).toBeVisible();
 		await expect(
@@ -116,7 +116,7 @@ test.describe( 'Authorize Application in the admin app', () => {
 		await visitRequest( admin, { app_name: name } );
 		const app = getApp( page );
 		await app
-			.getByLabel( 'New Application Password Name' )
+			.getByLabel( 'New application password name' )
 			.fill( `${ name } on a phone` );
 		await app.getByRole( 'button', { name: 'Yes, I approve' } ).click();
 
@@ -254,7 +254,7 @@ test.describe( 'The screens about WordPress in the admin app', () => {
 		for ( const [ tab, title ] of [
 			[ 'Freedoms', 'The Four Freedoms' ],
 			[ 'Privacy', 'Privacy' ],
-			[ 'Get Involved', 'Get Involved' ],
+			[ 'Get involved', 'Get involved' ],
 			[ 'Credits', 'Contributors' ],
 		] ) {
 			await app

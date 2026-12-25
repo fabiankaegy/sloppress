@@ -54,21 +54,46 @@ class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_admin_design_get_styles
 	 */
-	public function test_admin_has_colors_for_every_scheme() {
-		set_current_screen( 'dashboard' );
+	public function test_profile_has_colors_for_every_scheme() {
+		set_current_screen( 'profile' );
 		register_admin_color_schemes();
 		wp_admin_design_register_color_schemes();
-		wp_admin_css_color( 'my-scheme', 'Mine', false, array( '#123456' ) );
+		wp_admin_css_color( 'my-scheme', 'Mine', false, array( '#123456', '#abcdef' ) );
 
 		$css = wp_admin_design_get_styles();
 
 		$this->assertStringContainsString( 'body.admin-color-modern{--wp-admin-chrome-bg:#1e1e1e;', $css );
 		$this->assertStringContainsString( 'body.admin-color-stone{--wp-admin-chrome-bg:#d4d4d2;', $css );
-		$this->assertStringContainsString( 'body.admin-color-my-scheme{--wp-admin-chrome-bg:#123456;', $css );
 		$this->assertStringContainsString( 'body.admin-color-sunrise{', $css );
 		$this->assertStringContainsString( '--wpds-color-background-interactive-brand-strong:#ad631e;', $css );
 		$this->assertStringContainsString( '--wpds-color-foreground-interactive-brand:#a1580c;', $css );
 		$this->assertStringContainsString( '--wpds-color-background-surface-brand:#fdebde;', $css );
+
+		// Custom plugin schemes do not guess --wp-admin-theme-color from colors[1].
+		$this->assertMatchesRegularExpression( '/body\.admin-color-my-scheme\{([^}]*)\}/', $css );
+		preg_match( '/body\.admin-color-my-scheme\{([^}]*)\}/', $css, $matches );
+		$this->assertStringContainsString( '--wp-admin-chrome-bg:#123456;', $matches[1] );
+		$this->assertStringNotContainsString( '--wp-admin-theme-color:', $matches[1] );
+		$this->assertStringContainsString( '--wpds-color-background-interactive-brand-strong:var(--wp-admin-theme-color,#3858e9);', $matches[1] );
+	}
+
+	/**
+	 * @covers ::wp_admin_design_get_styles
+	 */
+	public function test_other_admin_screens_only_print_the_users_scheme() {
+		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		update_user_option( $user_id, 'admin_color', 'sunrise', true );
+		wp_set_current_user( $user_id );
+		set_current_screen( 'dashboard' );
+		register_admin_color_schemes();
+		wp_admin_design_register_color_schemes();
+
+		$css = wp_admin_design_get_styles();
+
+		$this->assertStringStartsWith( 'body.admin-color-sunrise{', $css );
+		$this->assertStringContainsString( '--wpds-color-background-interactive-brand-strong:#ad631e;', $css );
+		$this->assertStringNotContainsString( 'body.admin-color-modern{', $css );
+		$this->assertStringNotContainsString( 'body.admin-color-fresh{', $css );
 	}
 
 	/**
@@ -87,6 +112,43 @@ class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
 		$this->assertFalse( wp_styles()->get_data( 'admin-bar-design', 'rtl' ), 'There is no stylesheet for right-to-left languages.' );
 		$this->assertStringStartsWith( 'body{--wp-admin-chrome-bg:#ebebeb;', implode( '', wp_styles()->get_data( 'admin-bar-design', 'after' ) ) );
 		$this->assertSame( array(), $GLOBALS['_wp_admin_css_colors'] );
+	}
+
+	/**
+	 * What a plugin changes has to win over the design, like it wins over core.
+	 *
+	 * @covers ::wp_admin_design_enqueue_core_classes
+	 */
+	public function test_the_classes_of_core_are_after_core_and_before_plugins() {
+		set_current_screen( 'dashboard' );
+		wp_enqueue_style( 'colors' );
+		add_action(
+			'admin_enqueue_scripts',
+			static function () {
+				wp_enqueue_style( 'acme', 'https://example.org/acme.css', array(), null );
+			},
+			0
+		);
+		do_action( 'admin_enqueue_scripts', 'index.php' );
+
+		$styles = clone wp_styles();
+		$styles->all_deps( $styles->queue );
+		$order = array_flip( array_values( array_intersect( $styles->to_do, array( 'forms', 'buttons', 'common', 'admin-classes', 'acme' ) ) ) );
+		$this->assertCount( 5, $order );
+		$this->assertSame( 3, $order['admin-classes'] );
+		$this->assertSame( 4, $order['acme'] );
+	}
+
+	/**
+	 * The file only has values that a plugin can change with the selectors of core.
+	 *
+	 * @coversNothing
+	 */
+	public function test_the_classes_of_core_have_no_layout() {
+		$css = preg_replace( '#/\*.*?\*/#s', '', file_get_contents( ABSPATH . 'wp-admin/css/admin-classes.css' ) );
+		$this->assertStringNotContainsString( '!important', $css );
+		$this->assertDoesNotMatchRegularExpression( '/#[\w-]+\s*[{,.:]/', $css, 'IDs are stronger than what plugins use.' );
+		$this->assertDoesNotMatchRegularExpression( '/^\s*(display|position|float|width|height|margin|inset|flex|grid)[\w-]*:/m', $css );
 	}
 
 	/**

@@ -78,7 +78,7 @@ export function getCells(
 				<Author { ...( value as Parameters< typeof Author >[ 0 ] ) } />
 			);
 		} else if ( field === 'date' ) {
-			cells.date = (
+			cells.date = !! value && (
 				<PostDate
 					{ ...( value as Parameters< typeof PostDate >[ 0 ] ) }
 				/>

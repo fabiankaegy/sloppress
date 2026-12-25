@@ -107,7 +107,7 @@ test.describe( 'The navigation of the admin', () => {
 			measure();
 		} );
 		await getItem( page, 'Settings' ).click();
-		await expect( page.getByRole( 'heading', { name: 'General Settings', level: 1 } ) ).toBeVisible();
+		await expect( page.getByRole( 'heading', { name: 'General', level: 1 } ) ).toBeVisible();
 		await expect( page.locator( '#adminmenu > .is-closing' ) ).toHaveCount( 0 );
 		const sizes = await page.evaluate( () => window.sizes );
 		expect( sizes.length ).toBeGreaterThan( 2 );
@@ -212,7 +212,7 @@ test.describe( 'The navigation of the admin', () => {
 		const tablet = await context.newPage();
 		await tablet.goto( page.url() );
 		await getItem( tablet, 'Settings' ).tap();
-		await expect( tablet.getByRole( 'heading', { name: 'General Settings', level: 1 } ) ).toBeVisible();
+		await expect( tablet.getByRole( 'heading', { name: 'General', level: 1 } ) ).toBeVisible();
 		await getSection( tablet ).getByRole( 'link', { name: 'Writing' } ).tap();
 		await expect( tablet.getByRole( 'heading', { name: 'Writing Settings', level: 1 } ) ).toBeVisible();
 		await context.close();
@@ -289,6 +289,25 @@ test.describe( 'The navigation of the admin', () => {
 		await page.keyboard.press( 'Escape' );
 		await expect( drawer ).toBeHidden();
 		await expect( button ).toBeFocused();
+	} );
+
+	test( 'does not move over the toolbar while another page loads', async ( { admin, page } ) => {
+		await page.emulateMedia( { reducedMotion: 'no-preference' } );
+		await page.setViewportSize( { width: 1280, height: 400 } );
+		await page.addInitScript( () =>
+			window.addEventListener( 'pagereveal', ( { viewTransition } ) =>
+				viewTransition?.ready.then( () => {
+					window.menuLayers = window.getComputedStyle(
+						document.documentElement,
+						'::view-transition-group-children(wp-admin-menu)'
+					).overflowY;
+				} )
+			)
+		);
+		await admin.visitAdminPage( 'index.php' );
+		await page.evaluate( () => window.location.assign( 'options-general.php' ) );
+		await page.waitForURL( '**/options-general.php' );
+		await expect.poll( () => page.evaluate( () => window.menuLayers ) ).toBe( 'clip' );
 	} );
 
 	test( 'opens other sections and screens from the drawer', async ( { admin, page } ) => {

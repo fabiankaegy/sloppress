@@ -2,11 +2,12 @@ import { Button as WCButton } from '@wordpress/components';
 import { createInterpolateElement, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
-import { EmptyState } from '@wordpress/ui';
+import { Empty } from '@wordpress/routes-admin-app/empty';
 import type { CSSProperties, MouseEvent } from 'react';
 import { PluginLinks } from '../directory/plugin-links';
 import { canRunUpdates, runUpdates } from '../updates';
 import { useForms } from '../use-forms';
+import { getNavigation } from '../tabs';
 import { PluginSections } from './section';
 import { getHue, getInitials } from './tile';
 import type { Importer, Importers, ToolProps } from './types';
@@ -151,7 +152,7 @@ export function ImportScreen( { screen, tool }: ToolProps< Importers > ) {
 	};
 
 	return (
-		<AdminScreen admin={ admin }>
+		<AdminScreen admin={ admin } navigation={ getNavigation( screen ) }>
 			<div className="admin-app__tool admin-app__import">
 				{ tool.importers.length ? (
 					<ul className="admin-app__importers">
@@ -183,11 +184,7 @@ export function ImportScreen( { screen, tool }: ToolProps< Importers > ) {
 						) ) }
 					</ul>
 				) : (
-					<EmptyState.Root>
-						<EmptyState.Title>
-							{ __( 'No importers are available' ) }
-						</EmptyState.Title>
-					</EmptyState.Root>
+					<Empty title={ __( 'No importers are available' ) } />
 				) }
 				{ tool.searchUrl && (
 					<p className="admin-app__import-more">

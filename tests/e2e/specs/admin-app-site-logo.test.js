@@ -67,7 +67,7 @@ test.describe( 'The logo in the general settings', () => {
 			const choose = async ( label, name ) => {
 				await button( label ).click();
 				const dialog = page.getByRole( 'dialog', {
-					name: 'Choose a Site Logo',
+					name: 'Choose a site logo',
 				} );
 				await dialog
 					.getByRole( 'tab', { name: 'Media Library' } )
@@ -76,7 +76,7 @@ test.describe( 'The logo in the general settings', () => {
 					.getByRole( 'checkbox', { name, exact: true } )
 					.click();
 				await dialog
-					.getByRole( 'button', { name: 'Set as Site Logo' } )
+					.getByRole( 'button', { name: 'Set as site logo' } )
 					.click();
 				await expect( preview ).toHaveAttribute(
 					'src',
@@ -86,19 +86,19 @@ test.describe( 'The logo in the general settings', () => {
 
 			await admin.visitAdminPage( 'options-general.php' );
 			await expect( preview ).toBeHidden();
-			await choose( 'Choose a Site Logo', 'canola' );
+			await choose( 'Choose a site logo', 'canola' );
 			await save();
 			await expectLogo( 'canola' );
 
 			await page.reload();
 			await expect( preview ).toBeVisible();
-			await choose( 'Change Site Logo', 'test-image' );
+			await choose( 'Change site logo', 'test-image' );
 			await save();
 			await expectLogo( 'test-image' );
 
-			await button( 'Remove Site Logo' ).click();
+			await button( 'Remove site logo' ).click();
 			await expect( preview ).toBeHidden();
-			await expect( button( 'Choose a Site Logo' ) ).toBeFocused();
+			await expect( button( 'Choose a site logo' ) ).toBeFocused();
 			await save();
 			await expectLogo( null );
 		} );

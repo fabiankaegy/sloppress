@@ -21,8 +21,10 @@
 	inset-inline-start: var(--wpds-dimension-gap-xs);
 	padding: 0 var(--wpds-dimension-padding-xs);
 	border-radius: var(--wpds-border-radius-sm);
+	/* stylelint-disable color-no-hex, function-disallowed-list -- It is on top of a picture. */
 	background: rgb(0 0 0 / 70%);
 	color: #fff;
+	/* stylelint-enable color-no-hex, function-disallowed-list */
 	font-size: var(--wpds-typography-font-size-xs);
 	font-weight: var(--wpds-typography-font-weight-emphasis);
 	text-transform: uppercase;
@@ -80,11 +82,6 @@
 /* The tiles are the content, and the space between them is not. */
 .admin-app__list .dataviews-view-grid.has-compact-density:has(.admin-app__library-image) {
 	gap: var(--wpds-dimension-gap-sm);
-}
-
-/* DataViews turns this one off when a filter is always there, and has a button next to it. */
-.admin-app__list:has(.admin-app__library-image) .dataviews-filters__container-visibility-toggle:has([aria-disabled="true"]) {
-	display: none;
 }
 
 /* The file whose details show. */
@@ -284,7 +281,7 @@
 
 		> a {
 			color: inherit;
-			font-weight: 500;
+			font: var(--wp-admin-text-label);
 			text-decoration: none;
 
 			&:hover {
@@ -394,7 +391,7 @@
 
 	th {
 		margin-block-end: var(--wpds-dimension-gap-xs);
-		font-weight: 500;
+		font: var(--wp-admin-text-label);
 	}
 
 	:is(input[type="text"], textarea, select) {
@@ -484,8 +481,7 @@
 
 		.hndle {
 			padding: 0;
-			font-size: var(--wpds-typography-font-size-md);
-			font-weight: 500;
+			font: var(--wp-admin-text-label);
 			cursor: default;
 		}
 
@@ -581,8 +577,7 @@
 
 	/* As in the other forms. */
 	.components-input-control__label.components-input-control__label.components-input-control__label {
-		font-size: var(--wpds-typography-font-size-md);
-		font-weight: 500;
+		font: var(--wp-admin-text-label);
 		text-transform: none;
 	}
 

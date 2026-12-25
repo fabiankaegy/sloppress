@@ -18,6 +18,7 @@ import {
 import { getView } from '../admin-screen/list-view';
 import type { List, Row, Screen } from '../admin-screen/types';
 import { ConfirmDialog } from '../admin-screen/confirm-dialog';
+import { getQuestion } from '../admin-screen/questions';
 import { DetailsPanel } from './details-panel';
 import { useFileInput } from './file-input';
 import { useMediaActions } from './media-actions';
@@ -140,12 +141,6 @@ export function MediaLibrary( {
 						),
 					};
 				}
-				if ( field.id === 'post_mime_type' ) {
-					return {
-						...field,
-						filterBy: { operators: [ 'is' ], isPrimary: true },
-					};
-				}
 				return field;
 			} ),
 		[ list ]
@@ -182,16 +177,21 @@ export function MediaLibrary( {
 		file = item;
 	}
 
-	const [ hasDetails, setHasDetails ] = useState( media.hasDetails );
+	// They show for an open file, and always for someone who opened them without one.
+	const [ keepsDetails, setKeepsDetails ] = useState( media.hasDetails );
+	const [ isClosed, setIsClosed ] = useState( false );
+	const hasDetails = ! isClosed && ( keepsDetails || !! file );
 	const showDetails = ( isShown: boolean, id?: string ) => {
 		saveNow();
 		setItem( isShown ? id : undefined );
-		if ( isShown !== hasDetails ) {
-			setHasDetails( isShown );
+		setIsClosed( ! isShown );
+		const isKept = isShown && ( keepsDetails || ! id );
+		if ( isKept !== keepsDetails ) {
+			setKeepsDetails( isKept );
 			// WordPress remembers it, so the screens from before are outdated.
 			( window as any ).setUserSetting?.(
 				'mediadetails',
-				isShown ? 'show' : 'hide'
+				isKept ? 'show' : 'hide'
 			);
 			invalidateScreens();
 		}
@@ -249,7 +249,7 @@ export function MediaLibrary( {
 	if ( media.emptyTrash && list.form ) {
 		headerActions.push( {
 			id: 'empty-trash',
-			label: __( 'Empty Trash' ),
+			label: __( 'Empty trash' ),
 			isPrimary: true,
 			onClick: () => setIsEmptying( true ),
 		} );
@@ -324,9 +324,11 @@ export function MediaLibrary( {
 				) }
 				{ isEmptying && (
 					<ConfirmDialog
-						title={ __( 'Empty Trash' ) }
+						title={ getQuestion( __( 'Empty trash' ) ) }
+						label={ __( 'Empty trash' ) }
+						isDestructive
 						text={ __(
-							'All files in the trash will be permanently deleted. Posts that use them will no longer show them. This cannot be undone.'
+							'All files in the trash will be deleted. Posts that use them will no longer show them. You can’t undo this.'
 						) }
 						onClose={ () => setIsEmptying( false ) }
 						onConfirm={ () => {

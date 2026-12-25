@@ -564,6 +564,21 @@
 		top: 32px !important;
 	}
 
+	/*
+	 * When a page loads, `view-transitions.css` moves each item in a layer of its own, on top of the page.
+	 * Items that are scrolled out of view would be over the toolbar then. So their layers are in one for
+	 * the menu, which cuts them off. Pages that are open next to the menu can still leave it to the side.
+	 */
+	.wp-admin #adminmenumain #adminmenuwrap {
+		view-transition-group: contain;
+		view-transition-name: wp-admin-menu;
+	}
+
+	::view-transition-group-children(wp-admin-menu) {
+		overflow-x: visible;
+		overflow-y: clip;
+	}
+
 	.wp-admin #adminmenumain #adminmenu {
 		margin-block-end: 0;
 	}
@@ -919,8 +934,7 @@
 }
 
 :is(.boot-layout-container, .admin-app) .admin-ui-navigable-region > :first-child h1 {
-	font-size: var(--wpds-typography-font-size-xl);
-	line-height: 36px;
+	font: var(--wp-admin-text-title);
 }
 
 /* What a screen is for, in lines that are easy to read. */
@@ -950,26 +964,43 @@
 
 :is(.boot-layout-container, .admin-app) .admin-ui-navigable-region > :first-child nav a[aria-current="page"] {
 	border-block-end-color: var(--wp-admin-theme-color);
-	font-weight: 500;
+	font: var(--wp-admin-text-label);
 }
 
 /* The labels of fields, in the page and in dialogs. */
 .dataforms-layouts__wrapper :is(label, legend):not(.components-toggle-control__label, .components-checkbox-control__label, .components-radio-control__label),
 .dataforms-layouts__wrapper .components-input-control__label.components-input-control__label.components-input-control__label,
 :is(.boot-layout-container, .admin-app, .components-modal__content) label[id^="base-ui-"],
+:is(.boot-layout-container, .admin-app, .components-modal__content) [role="radiogroup"] > div[id^="base-ui-"],
 :is(.boot-layout-container, .admin-app, .components-modal__content) .components-base-control__label.components-base-control__label {
 	color: var(--wpds-color-foreground-content-neutral);
-	font-size: var(--wpds-typography-font-size-md);
-	font-weight: 500;
-	line-height: var(--wpds-typography-line-height-sm);
+	font: var(--wp-admin-text-label);
 	text-transform: none;
+}
+
+/* A question can have a long name in it, so the header is as high as its text. */
+.components-modal__frame.has-size-small .components-modal__content:not(.hide-header) {
+	margin-block-start: 0;
+}
+
+.components-modal__frame.has-size-small .components-modal__header {
+	position: static;
+	width: auto;
+	height: auto;
+	min-height: 72px;
+	margin: calc(-1 * var(--wpds-dimension-padding-xs)) calc(-1 * var(--wpds-dimension-padding-2xl)) var(--wpds-dimension-padding-xs);
+	padding-block: var(--wpds-dimension-padding-lg);
+}
+
+.components-modal__frame.has-size-small .components-modal__header-heading.components-modal__header-heading {
+	line-height: 1.3;
+	overflow-wrap: anywhere;
 }
 
 :is(.boot-layout-container, .admin-app) .dataviews-view-table thead th,
 :is(.boot-layout-container, .admin-app) .dataviews-view-table .dataviews-view-table-header-button {
 	color: var(--wpds-color-foreground-content-neutral-weak);
-	font-size: var(--wpds-typography-font-size-md);
-	font-weight: var(--wpds-typography-font-weight-default);
+	font: var(--wp-admin-text-body);
 	text-transform: none;
 }
 
@@ -978,13 +1009,12 @@
 }
 
 :is(.boot-layout-container, .admin-app) .dataviews-pagination__page-select {
-	font-size: var(--wpds-typography-font-size-md);
-	font-weight: var(--wpds-typography-font-weight-default);
+	font: var(--wp-admin-text-body);
 	text-transform: none;
 }
 
 :is(.boot-layout-container, .admin-app) .dataviews-title-field.dataviews-title-field {
-	font-weight: 500;
+	font: var(--wp-admin-text-label);
 }
 
 :is(.boot-layout-container, .admin-app) .dataviews-title-field.dataviews-title-field:not(:hover, :focus-visible) {
@@ -1005,26 +1035,78 @@
 	--dataviews-view-table-row-background: color-mix(in oklab, var(--wpds-color-background-interactive-brand-weak-active) 75%, var(--wpds-color-background-surface-neutral));
 }
 
-/*
- * The buttons that a row shows on hover are over its end. With room of their own, the column
- * is several times as wide as the menu, and covers others when the table scrolls.
- */
-@media (hover: hover) {
-	:is(.boot-layout-container, .admin-app) .dataviews-item-actions:has(> .dataviews-all-actions-button) {
-		max-width: 24px;
-		margin-inline-start: auto;
-		justify-content: flex-end;
-	}
-
-	:is(.boot-layout-container, .admin-app) .dataviews-view-table .dataviews-item-actions .components-button:not(.dataviews-all-actions-button) {
-		background: var(--dataviews-view-table-row-background);
-		box-shadow: 0 0 0 4px var(--dataviews-view-table-row-background);
-	}
+:is(.boot-layout-container, .admin-app) .dataviews-view-grid__card.is-selected.is-selected::before {
+	background-color: color-mix(in oklab, var(--wpds-color-background-interactive-brand-weak-active) 75%, var(--wpds-color-background-surface-neutral));
 }
 
 /* It can do nothing while some filters always show, and next to those is one to add more. */
 :is(.boot-layout-container, .admin-app) .dataviews-filters__container-visibility-toggle:has([aria-disabled="true"]) {
 	display: none;
+}
+
+/*
+ * The column of the actions is as wide as its menu. The other buttons are on top of the row
+ * while the pointer or the focus is in it, so they cover no column before that and nothing moves.
+ */
+:is(.boot-layout-container, .admin-app) .dataviews-view-table.has-actions tr > .dataviews-view-table__actions-column.dataviews-view-table__actions-column {
+	min-width: var(--wpds-dimension-size-md);
+	padding-inline-start: var(--wpds-dimension-padding-xs);
+}
+
+/* Where the columns that scroll fade out, and the line next to them. */
+:is(.boot-layout-container, .admin-app) .dataviews-view-table.has-actions tr > .dataviews-view-table__actions-column.dataviews-view-table__actions-column::before {
+	width: var(--wpds-dimension-padding-2xl);
+}
+
+:is(.boot-layout-container, .admin-app) .dataviews-view-table.has-actions tr > .dataviews-view-table__actions-column.dataviews-view-table__actions-column::after {
+	inset-inline-start: 0;
+}
+
+/* The buttons need no label for people who see them. */
+:is(.boot-layout-container, .admin-app) .dataviews-view-table.has-actions tr > .dataviews-view-table__actions-column.dataviews-view-table__actions-column > .dataviews-view-table-header {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+:is(.boot-layout-container, .admin-app) .dataviews-view-table.has-actions tr > .dataviews-view-table__actions-column.dataviews-view-table__actions-column > .dataviews-item-actions {
+	position: absolute;
+	z-index: 1;
+	inset-inline-end: var(--wpds-dimension-padding-2xl);
+}
+
+:is(.boot-layout-container, .admin-app) .dataviews-view-table tr:is(:hover, :focus-within) .dataviews-item-actions {
+	background: var(--dataviews-view-table-row-background);
+}
+
+:is(.boot-layout-container, .admin-app) .dataviews-view-table tr:is(:hover, :focus-within) .dataviews-item-actions::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: 100%;
+	width: var(--wpds-dimension-padding-2xl);
+	background: linear-gradient(to var(--dataviews-view-table-fade-to-end), transparent, var(--dataviews-view-table-row-background));
+	pointer-events: none;
+}
+
+/* What has the focus in the last column stays in view. */
+:is(.boot-layout-container, .admin-app) .dataviews-view-table tr:not(:hover) > td:focus-within + td > .dataviews-item-actions {
+	background: none;
+}
+
+:is(.boot-layout-container, .admin-app) .dataviews-view-table tr:not(:hover) > td:focus-within + td > .dataviews-item-actions::before,
+:is(.boot-layout-container, .admin-app) .dataviews-view-table tr:not(:hover) > td:focus-within + td > .dataviews-item-actions > .components-button.components-button:not(.dataviews-all-actions-button) {
+	opacity: 0;
+}
+
+/* The menu has all of them. */
+@media (hover: none) {
+	:is(.boot-layout-container, .admin-app) .dataviews-view-table .dataviews-item-actions::before,
+	:is(.boot-layout-container, .admin-app) .dataviews-view-table .dataviews-item-actions > .components-button.components-button:not(.dataviews-all-actions-button) {
+		display: none;
+	}
 }
 
 /* Dates and numbers line up. */

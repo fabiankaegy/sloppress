@@ -38,7 +38,7 @@ for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 			await expect( title( 'Users' ) ).toBeVisible();
 
 			await menu.getByRole( 'link', { name: /^Settings/ } ).click();
-			await expect( title( 'General Settings' ) ).toBeVisible();
+			await expect( title( 'General' ) ).toBeVisible();
 
 			expect( await page.evaluate( () => window.isSameDocument ) ).toBe(
 				true

@@ -170,19 +170,24 @@ export function readScreen(
 }
 
 /**
- * Keeps the time of the user settings. Otherwise the server ignores the settings
- * that scripts change after it, such as a folded menu, because it only accepts
- * them from pages that are newer than the last change.
- *
- * @param source The document of an admin screen.
+ * Keeps the time of the user settings up to date. The server ignores the settings that scripts
+ * change, such as a folded menu, when the page is older than the last change that it saved. A
+ * page of the app can be open for hours, and many requests save them.
  */
-export function updateSettingsTime( source: Document ) {
-	const time = source
-		.getElementById( 'utils-js-extra' )
-		?.textContent?.match( /"time":"(\d+)"/ )?.[ 1 ];
-	if ( time && window.userSettings ) {
-		window.userSettings.time = time;
+export function runSettingsClock() {
+	const settings = window.userSettings;
+	const pageTime = Number( settings?.time );
+	if ( ! settings || ! pageTime ) {
+		return;
 	}
+	Object.defineProperty( settings, 'time', {
+		// The clock of the browser can be wrong, so only what passed since the page load counts.
+		get: () =>
+			String(
+				pageTime +
+					Math.floor( ( Date.now() - performance.timeOrigin ) / 1000 )
+			),
+	} );
 }
 
 /**

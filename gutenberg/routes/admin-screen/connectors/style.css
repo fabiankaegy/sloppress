@@ -51,7 +51,7 @@
 	}
 
 	dt {
-		font-weight: 500;
+		font: var(--wp-admin-text-label);
 	}
 
 	code {

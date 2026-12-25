@@ -44,14 +44,8 @@ const logInAgain = async ( page, { username, password } ) => {
 	await expect( page.locator( '#wp-auth-check-wrap' ) ).toBeHidden();
 };
 
-/** Moves a post to the Trash, and confirms it. */
-const trashPost = async ( page, title ) => {
-	await runAction( page, title, 'Trash' );
-	await page
-		.getByRole( 'dialog' )
-		.getByRole( 'button', { name: 'Trash' } )
-		.click();
-};
+/** Moves a post to the Trash. There is no question, because "Undo" takes it back. */
+const trashPost = ( page, title ) => runAction( page, title, 'Move to trash' );
 
 const isFunction = ( request ) =>
 	'x-wp-admin-app-function' in request.headers();
@@ -599,7 +593,8 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			sweets.name
 		);
 
-		// The form for one post has all of its terms.
+		// The form for one post has all of its terms. Single posts have no actions while several are selected.
+		await page.keyboard.press( 'Escape' );
 		await row( page, posts[ 0 ].title ).hover();
 		await row( page, posts[ 0 ].title )
 			.getByRole( 'button', { name: 'Quick edit' } )
@@ -641,11 +636,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			.first()
 			.click();
 		await getApp( page )
-			.getByRole( 'button', { name: 'Trash', exact: true } )
-			.click();
-		await page
-			.getByRole( 'dialog' )
-			.getByRole( 'button', { name: 'Trash' } )
+			.getByRole( 'button', { name: 'Move to trash', exact: true } )
 			.click();
 		await expect(
 			snackbar( page, '3 items moved to the trash.' )
@@ -663,7 +654,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			'draft'
 		);
 
-		await runAction( page, deleted.title, 'Permanently delete' );
+		await runAction( page, deleted.title, 'Delete permanently' );
 		await page
 			.getByRole( 'dialog' )
 			.getByRole( 'button', { name: 'Delete permanently' } )
@@ -798,7 +789,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await runAction( page, text, 'Approve' );
 		await expect( row( page, text ) ).toContainText( 'Approved' );
 		// The server gets this one after the first.
-		await runAction( page, text, 'Trash' );
+		await runAction( page, text, 'Move to trash' );
 		await expect( row( page, text ) ).toHaveCount( 0 );
 		release();
 
@@ -842,7 +833,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		const checkPage = await markPage( page );
 		let release = await holdRequests( page, isCommentAction );
 		await runAction( page, text, 'Approve' );
-		await runAction( page, text, 'Trash' );
+		await runAction( page, text, 'Move to trash' );
 		await getApp( page )
 			.getByRole( 'link', { name: /^Trash/ } )
 			.click();
@@ -856,7 +847,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await waitForApp( page );
 		release = await holdRequests( page, isCommentAction );
 		await runAction( page, text, 'Approve' );
-		await runAction( page, text, 'Trash' );
+		await runAction( page, text, 'Move to trash' );
 		await page.evaluate( () => {
 			const link = document.createElement( 'a' );
 			link.href = '/';

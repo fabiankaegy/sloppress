@@ -177,4 +177,5 @@ add_action( 'admin_print_styles', 'wp_print_font_faces_from_style_variations', 5
 // Errors have the frame of the admin app.
 add_filter( 'wp_die_handler', 'wp_admin_app_filter_die_handler', PHP_INT_MAX );
 add_action( 'admin_init', 'wp_admin_app_register_post_functions' );
+add_action( 'admin_init', 'wp_admin_app_register_homepage_functions' );
 add_action( 'current_screen', 'wp_admin_app_prepare_function' );

@@ -136,6 +136,52 @@ test.describe( 'The list of posts with a preview', () => {
 		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
 	} );
 
+	test( 'remembers the width of the list', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await page.setViewportSize( { width: 1440, height: 900 } );
+		await openPreviews( { admin, page, muPlugin }, 'app_tale_width' );
+		const divider = page.getByRole( 'separator', {
+			name: 'Width of the list',
+		} );
+		const getWidth = () =>
+			page
+				.locator( '.admin-app__panel.is-list' )
+				.evaluate( ( { offsetWidth } ) => offsetWidth );
+		await expect( divider ).toBeVisible();
+		expect( await getWidth() ).toBe( 420 );
+
+		const { x, width } = await divider.boundingBox();
+		const start = x + width / 2;
+		await page.mouse.move( start, 400 );
+		await page.mouse.down();
+		// The pointer is above the page in the preview then.
+		await page.mouse.move( start + 100, 400, { steps: 4 } );
+		// Only the line moves until the end.
+		expect( await getWidth() ).toBe( 420 );
+		expect( ( await divider.boundingBox() ).x ).toBeCloseTo( x + 100, 0 );
+		await page.mouse.up();
+		await expect.poll( getWidth ).toBe( 520 );
+
+		await divider.focus();
+		await page.keyboard.press( 'ArrowLeft' );
+		await expect.poll( getWidth ).toBe( 500 );
+		await expect( divider ).toHaveAttribute( 'aria-valuenow', '500' );
+
+		// The page has it, so the first look is right.
+		const html = await ( await page.request.get( page.url() ) ).text();
+		expect( html ).toMatch( /"listWidth":\{[^}]*"value":500/ );
+		await page.reload();
+		expect( await getWidth() ).toBe( 500 );
+
+		await divider.dblclick();
+		await expect.poll( getWidth ).toBe( 420 );
+		await page.reload();
+		expect( await getWidth() ).toBe( 420 );
+	} );
+
 	// Chromium crashes when they run in a frame while the next page opens.
 	test( 'has no view transitions, whatever the theme does', async ( {
 		admin,

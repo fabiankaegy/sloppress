@@ -11,6 +11,7 @@ import {
 	TextareaControl,
 } from '@wordpress/ui';
 import { ConfirmDialog } from '../confirm-dialog';
+import { CANNOT_BE_UNDONE } from '../questions';
 import { ValueField } from '../meta-boxes/hidden-fields';
 import { MetaBoxForm } from '../meta-boxes/meta-box-form';
 import { useFormValues } from '../meta-boxes/use-form-values';
@@ -266,10 +267,10 @@ export function LinkScreen( { screen, tool }: ToolProps< LinkForm > ) {
 			</MetaBoxForm>
 			{ isDeleting && deleteUrl && (
 				<ConfirmDialog
-					title={ __( 'Delete link' ) }
-					text={ __(
-						'The link goes away for good. You can not undo this.'
-					) }
+					title={ __( 'Delete this link?' ) }
+					label={ __( 'Delete link' ) }
+					isDestructive
+					text={ CANNOT_BE_UNDONE() }
 					onClose={ () => setIsDeleting( false ) }
 					onConfirm={ () =>
 						void admin.submit( ( send ) => send( deleteUrl ) )

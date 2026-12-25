@@ -1,9 +1,5 @@
-import {
-	Button as WCButton,
-	DropZone,
-	__experimentalConfirmDialog as ConfirmDialog,
-} from '@wordpress/components';
-import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
+import { Button as WCButton, DropZone } from '@wordpress/components';
+import { filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Action, Field, View } from '@wordpress/dataviews';
 import {
 	createContext,
@@ -15,14 +11,15 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
 	AdminScreen,
-	getItemCount,
 	replaceAddress,
 	RequestError,
 	useAdminScreen,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
-import { EmptyState } from '@wordpress/ui';
+import { getItemCount, AdminList } from '@wordpress/routes-admin-app/list';
+import { ConfirmDialog } from '../confirm-dialog';
 import { pickFiles } from '../patterns/files';
+import { getDeleteQuestion } from '../questions';
 import { NameCell, StylesPanel } from './font-parts';
 import { deleteFont, saveFonts } from './functions';
 import { installFont } from './install';
@@ -129,7 +126,6 @@ export function LibraryScreen( { screen }: { screen: FontsData } ) {
 
 	const [ deleting, setDeleting ] = useState< Font | null >( null );
 	const remove = ( { id, name }: Font ) => {
-		setDeleting( null );
 		change( async () => {
 			await deleteFont( id );
 			setIsOpen( false );
@@ -294,54 +290,41 @@ export function LibraryScreen( { screen }: { screen: FontsData } ) {
 						onFilesDrop={ upload }
 					/>
 				) }
-				{ fonts.length ? (
-					<DraftContext.Provider value={ draft }>
-						<DataViews
-							data={ data }
-							fields={ fields }
-							view={ view }
-							onChangeView={ setView }
-							actions={ actions }
-							paginationInfo={ paginationInfo }
-							defaultLayouts={ { list: {} } }
-							getItemId={ getItemId }
-							selection={ open ? [ open.id ] : [] }
-							onChangeSelection={ ( [ id ] ) =>
-								id && openFont( id )
-							}
-							searchLabel={ __( 'Search fonts' ) }
-							empty={ __( 'No fonts found.' ) }
-						/>
-					</DraftContext.Provider>
-				) : (
-					<EmptyState.Root>
-						<EmptyState.Title>
-							{ __( 'No fonts yet' ) }
-						</EmptyState.Title>
-						<EmptyState.Description>
-							{ __(
-								'Your theme has no fonts of its own. Upload .ttf, .otf, .woff or .woff2 files, or install fonts from a collection.'
-							) }
-						</EmptyState.Description>
-					</EmptyState.Root>
-				) }
+				<DraftContext.Provider value={ draft }>
+					<AdminList
+						data={ data }
+						fields={ fields }
+						view={ view }
+						onChangeView={ setView }
+						actions={ actions }
+						paginationInfo={ paginationInfo }
+						defaultLayouts={ { list: {} } }
+						getItemId={ getItemId }
+						selection={ open ? [ open.id ] : [] }
+						onChangeSelection={ ( [ id ] ) => id && openFont( id ) }
+						searchLabel={ __( 'Search fonts' ) }
+						emptyTitle={
+							fonts.length ? undefined : __( 'No fonts yet' )
+						}
+						emptyText={ __(
+							'Your theme has no fonts of its own. Upload .ttf, .otf, .woff or .woff2 files, or install fonts from a collection.'
+						) }
+						allItems={ fonts.length }
+					/>
+				</DraftContext.Provider>
 			</div>
-			<ConfirmDialog
-				isOpen={ !! deleting }
-				confirmButtonText={ __( 'Delete' ) }
-				onCancel={ () => setDeleting( null ) }
-				onConfirm={ () => remove( deleting! ) }
-				size="medium"
-			>
-				{ deleting &&
-					sprintf(
-						/* translators: %s: Name of a font. */
-						__(
-							'Delete “%s” with all of its files? Text that uses it will show in another font.'
-						),
-						deleting.name
+			{ deleting && (
+				<ConfirmDialog
+					title={ getDeleteQuestion( [ deleting.name ] ) }
+					label={ __( 'Delete font' ) }
+					text={ __(
+						'All of its files are deleted. Text that uses it will show in another font.'
 					) }
-			</ConfirmDialog>
+					isDestructive
+					onClose={ () => setDeleting( null ) }
+					onConfirm={ () => remove( deleting ) }
+				/>
+			) }
 		</AdminScreen>
 	);
 }

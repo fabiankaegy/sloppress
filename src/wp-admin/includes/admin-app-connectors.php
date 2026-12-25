@@ -45,15 +45,15 @@ function wp_admin_app_load_connectors_screen() {
 		'admin_enqueue_scripts',
 		static function () {
 			wp_enqueue_script( 'updates' );
-			// Plugins add their connectors to the store of this module. The classic screen had these scripts for them too.
-			wp_enqueue_script_module( '@wordpress/connectors' );
+			// Plugins add their connectors to the store of the module `@wordpress/connectors`. It is only in the page
+			// when one of theirs needs it. The classic screen had these scripts for them too.
 			wp_register_script( 'wp-admin-connectors', false, array( 'wp-components', 'wp-core-data', 'wp-data', 'wp-element', 'wp-i18n', 'wp-notices', 'wp-private-apis', 'wp-theme' ), false, array( 'in_footer' => true ) );
 			wp_add_inline_script(
 				'wp-admin-connectors',
 				'import( "@wordpress/connectors" ).then( ( { privateApis } ) => {
 					window.wpConnectors = privateApis;
 					window.dispatchEvent( new Event( "wp-connectors" ) );
-				} );'
+				}, () => {} );'
 			);
 			wp_enqueue_script( 'wp-admin-connectors' );
 			wp_enqueue_style( 'wp-components' );

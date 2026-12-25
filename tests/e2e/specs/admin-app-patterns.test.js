@@ -209,8 +209,13 @@ test.describe( 'Patterns in the admin app', () => {
 		await expect( getCard( page, 'About the crew' ) ).toBeVisible();
 
 		await runAction( page, 'Crew', 'Delete' );
+		// The card is gone before the server answers.
+		const deleted = page.waitForResponse(
+			( response ) => response.request().method() === 'POST'
+		);
 		await dialog.getByRole( 'button', { name: 'Delete' } ).click();
 		await expect( getCard( page, 'Crew' ) ).toHaveCount( 0 );
+		await deleted;
 		await page.reload();
 		await expect( getCard( page, 'About the crew' ) ).toBeVisible();
 		await expect( getCard( page, 'Crew' ) ).toHaveCount( 0 );
@@ -263,7 +268,7 @@ test.describe( 'Patterns in the admin app', () => {
 		await expect( getTitles( page ) ).toHaveText( [ 'About the crew' ] );
 		await getCard( page, 'About the crew' ).hover();
 		await heart.click();
-		await expect( page.getByText( 'No favorites yet.' ) ).toBeVisible();
+		await expect( page.getByText( 'No favorites yet' ) ).toBeVisible();
 	} );
 
 	test( 'opens for links to the classic list', async ( { admin, page } ) => {
@@ -276,6 +281,8 @@ test.describe( 'Patterns in the admin app', () => {
 			'post_type=wp_block&posts_list=classic'
 		);
 		await expect( page.locator( '.wp-list-table' ) ).toBeVisible();
+		// WordPress remembers that for all lists, and other tests need the ones of the app.
+		await admin.visitAdminPage( 'edit.php', 'posts_list=app' );
 	} );
 
 	test( 'is there for people who edit posts, without the rest of the theme', async ( {

@@ -43,6 +43,8 @@ import { useScrollState } from './use-scroll-state';
 import useBulkActionsFocus from '../utils/use-bulk-actions-focus';
 import getDataByGroup from '../utils/get-data-by-group';
 import getTableColumns from '../utils/get-table-columns';
+import useItemMenu from '../utils/use-item-menu';
+import useLeaveSelection from '../utils/use-leave-selection';
 import useSelectionProps from '../utils/use-selection-props';
 import type { ItemSelectionHandler } from '../utils/use-selection-props';
 import { PropertiesSection } from '../../dataviews-view-config/properties-section';
@@ -94,6 +96,7 @@ interface TableRowProps< Item > {
 	onChangeSelection: SetSelection;
 	onMouseDown: ItemSelectionHandler;
 	onClickCapture: ItemSelectionHandler;
+	onContextMenu: ItemSelectionHandler;
 	isItemClickable: ( item: Item ) => boolean;
 	onClickItem?: ( item: Item ) => void;
 	renderItemLink?: (
@@ -148,6 +151,7 @@ function UnmemoizedTableRow< Item >( {
 	onChangeSelection,
 	onMouseDown,
 	onClickCapture,
+	onContextMenu,
 	posinset,
 	setsize,
 }: TableRowProps< Item > ) {
@@ -168,6 +172,7 @@ function UnmemoizedTableRow< Item >( {
 			aria-posinset={ posinset }
 			role={ isInfiniteScroll ? 'article' : undefined }
 			onClickCapture={ ( event ) => onClickCapture( id, event ) }
+			onContextMenu={ ( event ) => onContextMenu( id, event ) }
 			onMouseDown={ ( event ) => {
 				// Firefox has a unique feature where ctrl/cmd + click selects a
 				// table cell. This interferes with the bulk selection behavior,
@@ -293,6 +298,12 @@ function ViewTable< Item >( {
 		selectionMode: 'multi',
 		shouldSelectOnClick: false,
 	} );
+	const [ onItemContextMenu, itemMenu ] = useItemMenu( {
+		data,
+		getItemId,
+		actions,
+		selection,
+	} );
 	const selectedIds = useMemo( () => new Set( selection ), [ selection ] );
 	const viewFields = view.fields;
 	const columns = useMemo(
@@ -368,6 +379,10 @@ function ViewTable< Item >( {
 	// selection checkboxes when an interaction shows or hides the toolbar.
 	const focusAfterToggle = useBulkActionsFocus( {
 		isShown: showBulkActions,
+	} );
+	const leaveSelection = useLeaveSelection( {
+		selection,
+		onChangeSelection,
 	} );
 
 	const {
@@ -489,6 +504,8 @@ function ViewTable< Item >( {
 	return (
 		<>
 			{ ( hasBulkActions || isActionInProgress ) && (
+				// The controls inside have the focus. This only adds the Escape key.
+				// eslint-disable-next-line jsx-a11y/no-static-element-interactions
 				<div
 					className={ clsx(
 						'dataviews-view-table__bulk-actions-overlay',
@@ -500,6 +517,11 @@ function ViewTable< Item >( {
 					ref={ bulkActionsRef }
 					hidden={ ! showBulkActions }
 					inert={ inertValue( !! isLoading ) }
+					onKeyDown={ ( event ) => {
+						if ( leaveSelection( event ) ) {
+							focusAfterToggle( tableSelectionRef );
+						}
+					} }
 				>
 					<BulkActionToolbar
 						onActionInProgressChange={ setIsActionInProgress }
@@ -510,6 +532,8 @@ function ViewTable< Item >( {
 					/>
 				</div>
 			) }
+			{ itemMenu }
+			{ /* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape leaves the selection from everywhere in the table. */ }
 			<table
 				className={ clsx( 'dataviews-view-table', className, {
 					[ `has-${ view.layout?.density }-density` ]:
@@ -518,6 +542,7 @@ function ViewTable< Item >( {
 							view.layout.density
 						),
 					'has-bulk-actions': hasBulkActions,
+					'is-selecting': showBulkActions,
 					'has-actions': !! actions?.length,
 					'has-columns-before': hasHorizontalScrollStart,
 					'has-columns-after': hasHorizontalScrollEnd,
@@ -530,6 +555,7 @@ function ViewTable< Item >( {
 				aria-describedby={ tableNoticeId }
 				role={ isInfiniteScroll ? 'feed' : undefined }
 				inert={ inertValue( ! isInfiniteScroll && isLoading ) }
+				onKeyDown={ leaveSelection }
 			>
 				<colgroup>
 					{ /* The column of the fade cell at the start of each row. */ }
@@ -753,6 +779,7 @@ function ViewTable< Item >( {
 											onClickCapture={
 												onItemClickCapture
 											}
+											onContextMenu={ onItemContextMenu }
 											onClickItem={ onClickItem }
 											renderItemLink={ renderItemLink }
 											isItemClickable={ isItemClickable }
@@ -800,6 +827,7 @@ function ViewTable< Item >( {
 										onChangeSelection={ onChangeSelection }
 										onMouseDown={ onItemMouseDown }
 										onClickCapture={ onItemClickCapture }
+										onContextMenu={ onItemContextMenu }
 										onClickItem={ onClickItem }
 										renderItemLink={ renderItemLink }
 										isItemClickable={ isItemClickable }

@@ -1,6 +1,5 @@
 import { useEvent } from '@wordpress/compose';
 import {
-	DataViews,
 	type Action,
 	type Field,
 	type SupportedLayouts,
@@ -17,18 +16,22 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { brush, plugins as pluginIcon } from '@wordpress/icons';
 import {
 	AdminPanel,
 	AdminScreen,
-	getItemCount,
 	useAdminScreen,
-	useOptimisticList,
 	openLink,
 	type AdminScreenState,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
+import {
+	useOptimisticList,
+	getItemCount,
+	AdminList,
+	type AdminListProps,
+} from '@wordpress/routes-admin-app/list';
 import { Badge, Icon, Switch } from '@wordpress/ui';
 import type { ComponentProps, MouseEvent, ReactNode } from 'react';
 import {
@@ -39,6 +42,7 @@ import {
 } from './list-actions';
 import { ConfirmDialog } from './confirm-dialog';
 import { PluginLinks } from './directory/plugin-links';
+import { getEmptyText, getQuestion } from './questions';
 import { getTabName } from './list-changes';
 import { getView, getViewUrl } from './list-view';
 import { QuickEditPanel } from './quick-edit-panel';
@@ -54,6 +58,55 @@ const getItemLevel = ( { level }: Row ) => level;
 const isItemClickable = ( { href, isLinked }: Row ) =>
 	!! href && isLinked !== false;
 const PAGE_SIZES = [ 10, 20, 50, 100 ];
+
+/** What people look for in each list. On a phone, these columns are below the title. */
+const PHONE_COLUMNS: Record< string, string[] > = {
+	'edit-comments.php': [ 'comment', 'status' ],
+	'edit-tags.php': [ 'posts' ],
+	'edit.php': [ 'status', 'date' ],
+	'erase-personal-data.php': [ 'status', 'next_steps' ],
+	'export-personal-data.php': [ 'status', 'next_steps' ],
+	'link-manager.php': [ 'url', 'categories' ],
+	'network/site-themes.php': [ 'description' ],
+	'network/site-users.php': [ 'role' ],
+	'network/sites.php': [ 'status', 'lastupdated' ],
+	'network/themes.php': [ 'description' ],
+	'network/users.php': [ 'status', 'blogs' ],
+	'plugins.php': [ 'description' ],
+	'network/plugins.php': [ 'description' ],
+	'upload.php': [ 'date' ],
+	'users.php': [ 'role' ],
+};
+
+/**
+ * Whether a column has something to say about a row on a phone.
+ *
+ * @param row        The row.
+ * @param row.cells
+ * @param row.states
+ * @param column     The name of the column.
+ * @param file       The name of the file of the screen.
+ */
+function hasPhoneValue(
+	{ cells, states }: Row,
+	column: string,
+	file: string
+): boolean {
+	const html = cells[ column ] ?? '';
+	if ( column === 'status' && states?.length ) {
+		return true;
+	}
+	if ( column === 'status' && file === 'edit-comments.php' ) {
+		// Most comments are approved.
+		return html.includes( 'admin-app__badge' );
+	}
+	if ( column === 'description' ) {
+		// Such as an update. What a plugin does is on the wider screens.
+		return html.includes( 'admin-app__row-notes' );
+	}
+	// WordPress has a dash for nothing.
+	return /^\s*[^\s—–]/.test( html.replace( /<[^>]*>/g, '' ) );
+}
 
 /** How the states of a row look, by their name. */
 const STATE_INTENTS: Record<
@@ -167,23 +220,6 @@ function States( { states }: { states: NonNullable< Row[ 'states' ] > } ) {
 }
 
 /**
- * What shows without rows.
- *
- * @param props
- * @param props.list The list.
- */
-function Empty( { list: { empty, emptyHtml } }: { list: List } ) {
-	return emptyHtml ? (
-		<div
-			className="admin-app__plugin-html"
-			dangerouslySetInnerHTML={ { __html: emptyHtml } }
-		/>
-	) : (
-		empty
-	);
-}
-
-/**
  * What is next to the title of a row: its image, and the handle that moves it.
  *
  * @param props
@@ -226,7 +262,9 @@ export function getFields( list: List ): Field< Row >[] {
 			render: ( { item } ) =>
 				item.detail ? (
 					<span className="admin-app__title">
-						<span dir="auto">{ item.title }</span>
+						<span className="admin-app__phone-title" dir="auto">
+							{ item.title }
+						</span>
 						<span className="admin-app__title-detail">
 							{ item.detail }
 						</span>
@@ -328,16 +366,10 @@ export function ListScreen( { screen, list }: { screen: Screen; list: List } ) {
 		>
 			{ isEmptying && emptyAll && (
 				<ConfirmDialog
-					title={ emptyAll }
-					text={ sprintf(
-						/* translators: %s: Number of items. */
-						_n(
-							'%s item will be permanently deleted. This cannot be undone.',
-							'%s items will be permanently deleted. This cannot be undone.',
-							list.totalItems
-						),
-						list.totalItems.toLocaleString()
-					) }
+					title={ getQuestion( emptyAll ) }
+					label={ emptyAll }
+					isDestructive
+					text={ getEmptyText( list.totalItems, list.itemWords ) }
 					onClose={ () => setIsEmptying( false ) }
 					onConfirm={ () =>
 						void admin.submit( ( send ) =>
@@ -402,7 +434,7 @@ const DEFAULT_LAYOUTS: SupportedLayouts = { table: {} };
  * @param props.prepareView   Changes the view that the server rendered.
  * @param props.headerActions More actions for the header.
  * @param props.onOpen        Opens a row right here, instead of its screen.
- * @param props.empty         What to show when there are no items.
+ * @param props.empty         What to say when there are no items.
  * @param props.before        What is above the list.
  * @param props.panels        The panels next to the list.
  * @param props.children      What belongs to the list, such as a dialog.
@@ -416,7 +448,7 @@ export function ListContent( {
 	prepareView = ( view ) => view,
 	headerActions = [],
 	onOpen,
-	empty = <Empty list={ changedList.list } />,
+	empty,
 	before,
 	panels,
 	children,
@@ -429,7 +461,7 @@ export function ListContent( {
 	prepareView?: ( view: ViewTable ) => ViewTable | ViewGrid;
 	headerActions?: HeaderAction[];
 	onOpen?: ( item: Row ) => void;
-	empty?: ReactNode;
+	empty?: Pick< AdminListProps< Row >, 'emptyTitle' | 'emptyText' >;
 	before?: ReactNode;
 	panels?: ReactNode;
 	children?: ReactNode;
@@ -553,6 +585,26 @@ export function ListContent( {
 		[ isOrdered, hasNoTitle, openItem ]
 	);
 
+	const columns = view.fields;
+	const phoneFields = useCallback(
+		( row: Row ) =>
+			(
+				PHONE_COLUMNS[ screen.file ] ??
+				columns?.slice( 0, 2 ) ??
+				[]
+			).filter( ( id ) => hasPhoneValue( row, id, screen.file ) ),
+		[ screen.file, columns ]
+	);
+	const getPhoneUnit = useCallback(
+		( { cells }: Row, column: string ) =>
+			list.units?.[ column ]?.[
+				cells[ column ]?.replace( /<[^>]*>/g, '' ).trim() === '1'
+					? 0
+					: 1
+			],
+		[ list.units ]
+	);
+
 	// Another page starts at the top, and the element that scrolls stays the same.
 	const page = list.args.paged;
 	const lastPageRef = useRef( page );
@@ -623,7 +675,7 @@ export function ListContent( {
 			{ before }
 			<div className="admin-app__list">
 				<Context.Provider value={ context }>
-					<DataViews
+					<AdminList
 						data={ rows }
 						fields={ fields }
 						view={ view }
@@ -641,13 +693,37 @@ export function ListContent( {
 						defaultLayouts={ layouts }
 						getItemId={ getItemId }
 						getItemLevel={ getItemLevel }
+						phoneFields={ phoneFields }
+						getPhoneUnit={ getPhoneUnit }
 						search={ list.hasSearch }
 						searchLabel={ list.searchLabel ?? undefined }
 						selection={ selection }
 						onChangeSelection={ setSelection }
 						isItemClickable={ isItemClickable }
 						renderItemLink={ renderItemLink }
-						empty={ empty }
+						emptyTitle={ list.emptyHtml ? undefined : list.empty }
+						emptyContent={
+							list.emptyHtml && (
+								<div
+									className="admin-app__plugin-html"
+									dangerouslySetInnerHTML={ {
+										__html: list.emptyHtml,
+									} }
+								/>
+							)
+						}
+						emptyAction={
+							// A tab without items is not where they are added.
+							( screen.tabs.length < 2 ||
+								screen.tabs[ 0 ].isCurrent ) &&
+							screen.primaryAction
+						}
+						noMatchLink={ list.emptyLink }
+						allItems={ Math.max(
+							0,
+							...screen.tabs.map( ( { count } ) => count ?? 0 )
+						) }
+						{ ...empty }
 						config={ {
 							perPageSizes: list.perPage
 								? Array.from(

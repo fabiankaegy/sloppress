@@ -6,12 +6,27 @@ import type { ViewActivityProps } from '../../../types';
 import getDataByGroup from '../utils/get-data-by-group';
 import ActivityGroup from './activity-group';
 import ActivityItems from './activity-items';
+import useItemMenu from '../utils/use-item-menu';
 import { useDelayedLoading } from '../../../hooks/use-delayed-loading';
 
 export default function ViewActivity< Item >(
 	props: ViewActivityProps< Item >
 ) {
-	const { empty, data, fields, isLoading, view, className } = props;
+	const {
+		empty,
+		data,
+		fields,
+		isLoading,
+		view,
+		className,
+		getItemId,
+		actions,
+	} = props;
+	const [ onItemContextMenu, itemMenu ] = useItemMenu( {
+		data,
+		getItemId,
+		actions,
+	} );
 
 	const isDelayedLoading = useDelayedLoading( !! isLoading );
 	const hasData = !! data?.length;
@@ -55,6 +70,7 @@ export default function ViewActivity< Item >(
 				className={ wrapperClassName }
 				inert={ inertValue( isInert ) }
 			>
+				{ itemMenu }
 				{ groupedEntries.map(
 					( [ groupName, groupData ]: [ string, Item[] ] ) => (
 						<ActivityGroup< Item >
@@ -66,6 +82,7 @@ export default function ViewActivity< Item >(
 						>
 							<ActivityItems< Item >
 								{ ...props }
+								onItemContextMenu={ onItemContextMenu }
 								data={ groupData }
 							/>
 						</ActivityGroup>
@@ -78,12 +95,16 @@ export default function ViewActivity< Item >(
 	// Render flat activity (no grouping)
 	return (
 		<>
+			{ itemMenu }
 			<div
 				className={ wrapperClassName }
 				role={ view.infiniteScrollEnabled ? 'feed' : undefined }
 				inert={ inertValue( isInert ) }
 			>
-				<ActivityItems< Item > { ...props } />
+				<ActivityItems< Item >
+					{ ...props }
+					onItemContextMenu={ onItemContextMenu }
+				/>
 			</div>
 			{ isInfiniteScroll && isLoading && (
 				<p className="dataviews-loading-more">

@@ -21,15 +21,15 @@
 	white-space: nowrap;
 }
 
-.admin-post-list__state {
-	flex-shrink: 0;
-	padding: 0 var(--wpds-dimension-padding-sm);
-	border-radius: var(--wpds-border-radius-sm);
-	background: var(--wpds-color-background-surface-neutral-weak);
-	color: var(--wpds-color-foreground-content-neutral-weak);
-	font-weight: 400;
-	line-height: 20px;
-	font-size: 12px;
+/* On a phone, the marks are on the line below, before the status. */
+@container (max-width: 600px) {
+	.dataviews-view-table .admin-post-list__title {
+		display: inline;
+	}
+
+	.admin-app__phone-value > .admin-post-list__icon-cell {
+		display: flex;
+	}
 }
 
 .admin-post-list__icon-cell {
@@ -58,11 +58,11 @@
 	block-size: 24px;
 	fill: currentColor;
 	/* The icons have empty edges. */
-	margin-inline: -4px;
+	margin-inline: calc(-1 * var(--wpds-dimension-gap-xs));
 }
 
 .admin-post-list__avatar {
-	margin-block: calc((1lh - 16px) / 2);
+	margin-block: calc((1lh - var(--wpds-dimension-size-2xs)) / 2);
 	border-radius: 50%;
 }
 

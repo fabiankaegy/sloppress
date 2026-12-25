@@ -50,7 +50,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		} );
 
 		await admin.visitAdminPage( 'options-general.php' );
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		const settingsScripts = await getAppScriptIds( page );
 		expect( settingsScripts ).toContain( 'wp-admin-app-js' );
 		for ( const unexpected of [
@@ -108,7 +108,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		const styles = page.locator( 'link#wp-admin-app-fonts-css' );
 
 		await admin.visitAdminPage( 'options-general.php' );
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		await expect( script ).toHaveCount( 0 );
 		await expect( styles ).toHaveCount( 0 );
 		const expectSamePage = await markPage( page );
@@ -139,7 +139,7 @@ test.describe( 'Split bundles in the admin app', () => {
 			} );
 		} );
 		await admin.visitAdminPage( 'options-general.php' );
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		const script = page.locator( 'script#wp-admin-app-overlays-js' );
 		await expect( script ).toHaveCount( 0 );
 
@@ -195,7 +195,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		page,
 	} ) => {
 		await admin.visitAdminPage( 'options-general.php' );
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		await expect(
 			page.locator( 'script#wp-admin-app-plugin-details-js' )
 		).toHaveCount( 0 );
@@ -228,7 +228,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		} );
 
 		await admin.visitAdminPage( 'options-general.php' );
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		const expectSamePage = await markPage( page );
 
 		await expect(
@@ -246,7 +246,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		page,
 	} ) => {
 		await admin.visitAdminPage( 'options-general.php' );
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		const expectSamePage = await markPage( page );
 
 		// Idle preloading loads and runs both list bundles after the page settles.
@@ -286,6 +286,15 @@ test.describe( 'Split bundles in the admin app', () => {
 			);
 		};
 
+		await admin.visitAdminPage( 'profile.php' );
+		await expect( heading( page, 'Profile' ) ).toBeVisible();
+		const initialScheme = await page.evaluate( () => {
+			const match = document.body.className.match(
+				/\badmin-color-([\w-]+)\b/
+			);
+			return match ? match[ 1 ] : 'modern';
+		} );
+
 		await setScheme( 'sunrise' );
 		try {
 			await admin.visitAdminPage( 'edit.php' );
@@ -311,7 +320,7 @@ test.describe( 'Split bundles in the admin app', () => {
 			expect( colors.brandStrong ).toBe( '#ad631e' );
 			expect( colors.buttonBg ).toBe( 'rgb(173, 99, 30)' );
 		} finally {
-			await setScheme( 'fresh' );
+			await setScheme( initialScheme );
 		}
 	} );
 } );

@@ -1,6 +1,5 @@
 import { Button as WCButton } from '@wordpress/components';
 import {
-	DataViews,
 	filterSortAndPaginate,
 	type Action,
 	type Field,
@@ -16,10 +15,12 @@ import {
 	useAdminScreen,
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
+import { AdminList } from '@wordpress/routes-admin-app/list';
 import { Badge, Text } from '@wordpress/ui';
 import { ActionDialog } from './action-dialog';
 import { getByline, Screenshot, ThemeLine } from './directory/theme-card';
 import { ThemeDrawer } from './directory/theme-details';
+import { CANNOT_BE_UNDONE, getDeleteQuestion } from './questions';
 import { ServerHtml } from './server-html';
 import type { Screen, ThemeData } from './types';
 import { runUpdates } from './updates';
@@ -50,6 +51,7 @@ const DEFAULT_VIEW: View = {
 };
 
 const getItemId = ( { id }: ThemeData ) => id;
+const getPhoneFields = () => [ 'status' ];
 
 function Author( { item }: { item: ThemeData } ) {
 	return item.authorUrl ? (
@@ -260,8 +262,9 @@ const getThemeActions = (
 		id: 'delete',
 		label: __( 'Delete' ),
 		icon: trash,
-		hideModalHeader: true,
-		modalHeader: __( 'Delete' ),
+		modalHeader: ( [ { name } ] ) => getDeleteQuestion( [ name ] ),
+		modalSize: 'small',
+		modalFocusOnMount: 'firstContentElement',
 		isEligible: ( { actions } ) => !! actions.delete,
 		RenderModal: ( { items, closeModal } ) => (
 			<ActionDialog
@@ -274,15 +277,7 @@ const getThemeActions = (
 					)
 				}
 			>
-				<Text>
-					{ sprintf(
-						/* translators: %s: Title of an item. */
-						__(
-							'“%s” will be permanently deleted. This cannot be undone.'
-						),
-						items[ 0 ].name
-					) }
-				</Text>
+				<Text>{ CANNOT_BE_UNDONE() }</Text>
 			</ActionDialog>
 		),
 	},
@@ -333,13 +328,17 @@ export function ThemesScreen( {
 	return (
 		<AdminScreen admin={ admin }>
 			<div className="admin-app__themes">
-				<DataViews
+				<AdminList
 					data={ data }
 					fields={ fields }
 					view={ view }
 					onChangeView={ setView }
 					actions={ actions }
+					phoneFields={ getPhoneFields }
 					isLoading={ isNavigating }
+					allItems={ themes.length }
+					emptyTitle={ __( 'No themes found' ) }
+					emptyAction={ screen.primaryAction }
 					paginationInfo={ paginationInfo }
 					defaultLayouts={ LAYOUTS }
 					getItemId={ getItemId }

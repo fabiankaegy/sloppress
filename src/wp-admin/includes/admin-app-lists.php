@@ -50,6 +50,7 @@ use Dom\Element;
  *     @type string   $itemType   Optional. Whether the rows are a 'plugin' or a 'theme', which have updates.
  *     @type string   $searchLabel Optional. What the search says. Default the text of its button.
  *     @type array    $itemLabels Optional. What the rows are, from _n_noop(), with `%s` for how many.
+ *     @type string[] $words      Optional. The same for names that only the site knows. See wp_admin_app_get_item_words().
  * }
  */
 function wp_admin_app_get_list_config( $file ) {
@@ -87,6 +88,8 @@ function wp_admin_app_get_list_config( $file ) {
 				'run'     => array( 'delete' ),
 				'hidden'  => array( 'inline' ),
 				'styles'  => array( 'description' => array( 'width' => '40%' ) ),
+				'units'   => array( 'posts' => wp_admin_app_get_post_type_words( get_current_screen()->post_type, get_current_screen()->taxonomy ) ),
+				'words'   => wp_admin_app_get_item_words( get_taxonomy( get_current_screen()->taxonomy )->labels ),
 				'prepare' => 'wp_admin_app_prepare_term_row',
 			);
 		case 'edit.php':
@@ -106,6 +109,11 @@ function wp_admin_app_get_list_config( $file ) {
 				'run'        => array( 'resend', 'complete', 'delete' ),
 				'hidden'     => array(),
 				'prepare'    => 'wp_admin_app_prepare_request_row',
+				// The tabs are for exporting and erasing.
+				'views'      => array(
+					'name'  => 'filter-status',
+					'label' => __( 'Status' ),
+				),
 				'styles'     => array(
 					'status'            => array( 'minWidth' => '130px' ),
 					'created_timestamp' => array( 'minWidth' => '130px' ),
@@ -209,6 +217,35 @@ function wp_admin_app_prepare_term_row( $row, $element ) {
 }
 
 /**
+ * Returns the words for the posts that a taxonomy counts, such as "post" and "posts".
+ *
+ * @param string $post_type The post type of the screen.
+ * @param string $taxonomy  The taxonomy.
+ * @return string[] The words for one, and for several.
+ */
+function wp_admin_app_get_post_type_words( $post_type, $taxonomy ) {
+	$labels = get_post_type_object( $post_type )?->labels;
+	if ( ! $labels || count( get_taxonomy( $taxonomy )->object_type ?? array() ) > 1 ) {
+		return array( __( 'item' ), __( 'items' ) );
+	}
+	return str_replace( '%s ', '', wp_admin_app_get_item_words( $labels ) );
+}
+
+/**
+ * Returns what the items of a post type or a taxonomy are, such as "%s category" and "%s categories".
+ *
+ * @param object $labels The labels of the post type or the taxonomy.
+ * @return string[] The words for one, and for several.
+ */
+function wp_admin_app_get_item_words( $labels ) {
+	return array_map(
+		// Only English has these in lowercase in a sentence.
+		static fn( $word ) => '%s ' . substr( wp_admin_app_get_label( "0 $word", $word ), 2 ),
+		array( $labels->singular_name, $labels->name )
+	);
+}
+
+/**
  * Prepares the row of a post: what is special about it, such as "Draft", is below the title.
  *
  * @param array   $row     The row.
@@ -245,7 +282,7 @@ function wp_admin_app_prepare_comment_row( $row, $element ) {
 	$row['image']    = $author?->querySelector( 'img' )?->getAttribute( 'src' );
 	$row['isLinked'] = false;
 
-	$row['cells']['status'] = $is_pending ? '<span class="admin-app__badge">' . esc_html__( 'Pending' ) . '</span>' : esc_html(
+	$row['cells']['status'] = $is_pending ? '<span class="admin-app__badge is-caution">' . esc_html__( 'Pending' ) . '</span>' : esc_html(
 		match ( true ) {
 			$element->matches( '.spam' ) => _x( 'Spam', 'comment status' ),
 			$element->matches( '.trash' ) => _x( 'Trash', 'comment status' ),
@@ -341,7 +378,8 @@ function wp_admin_app_get_action_name( $action, $control ) {
  *                                    and the `name` of the checkboxes.
  *     @type array|null $roles        The roles that users can get.
  *     @type string     $empty        The message for a list without rows.
- *     @type string|null $emptyAll   The label of the button that deletes everything in the Trash or in the spam.
+ *     @type string|null $emptyAll   The label of the button that deletes everything in the trash or in the spam.
+ *     @type array|null $emptyLink    The `label` and `url` of the link in it.
  *     @type string|null $emptyHtml   Its markup, when a plugin shows more than a sentence.
  *     @type int|null   $perPage      The number of rows per page, when the user can change it.
  *     ...
@@ -413,6 +451,10 @@ function wp_admin_app_read_list( $file, $body, $has_sortable_rows = false ) {
 			$id             = preg_replace( '/-selected$/', '', $bulk_id );
 			$id             = $config['aliases'][ $id ] ?? $id;
 			$actions[ $id ] = array( 'bulkId' => $bulk_id ) + ( $actions[ $id ] ?? array( 'label' => WP_Admin_App_Screen::get_text( $option ) ) );
+			if ( 'trash' === $id ) {
+				// It is "Trash" in the row, and "Move to trash" here, like in the other lists.
+				$actions[ $id ]['label'] = WP_Admin_App_Screen::get_text( $option );
+			}
 		}
 	}
 	// What the switch does is the first in the menu of a row.
@@ -452,8 +494,10 @@ function wp_admin_app_read_list( $file, $body, $has_sortable_rows = false ) {
 		'tableHtml'    => $table_html,
 		'isSortable'   => $has_sortable_rows,
 		'itemType'     => $config['itemType'] ?? null,
+		'itemWords'    => $config['words'] ?? null,
 		'columns'      => array_values( $columns ),
 		'styles'       => (object) ( $config['styles'] ?? array() ),
+		'units'        => $config['units'] ?? null,
 		'titleField'   => $title,
 		'titleLabel'   => $config['titleLabel'] ?? $title_column['label'] ?? __( 'Title' ),
 		'titleOrderby' => $title_column['orderby'] ?? null,
@@ -468,9 +512,7 @@ function wp_admin_app_read_list( $file, $body, $has_sortable_rows = false ) {
 		'replyNonce'   => 'edit-comments.php' === $file ? wp_create_nonce( 'replyto-comment' ) : null,
 		'hasSearch'    => (bool) $body->querySelector( 'input[name="s"]' ),
 		'searchLabel'  => $config['searchLabel'] ?? $body->querySelector( '.search-box input[type="submit"]' )?->getAttribute( 'value' ),
-		'empty'        => WP_Admin_App_Screen::get_text( $table->querySelector( '.no-items' ) ),
-		// Plugins explain there how to start.
-		'emptyHtml'    => $table->querySelector( '.no-items :is(p, img, h2, h3)' ) ? trim( $table->querySelector( '.no-items > td' )->innerHTML ) : null,
+		...wp_admin_app_read_empty_list( $table ),
 		// "Empty Trash" or "Empty Spam".
 		'emptyAll'     => $body->querySelector( '[name="delete_all"]' )?->getAttribute( 'value' ),
 		'totalItems'   => $total ? $total : count( $rows ), // A table without pages does not know it.
@@ -481,6 +523,7 @@ function wp_admin_app_read_list( $file, $body, $has_sortable_rows = false ) {
 	);
 
 	if ( isset( $config['itemLabels'] ) ) {
+		$list['itemWords']  = array( translate_nooped_plural( $config['itemLabels'], 1 ), translate_nooped_plural( $config['itemLabels'], 2 ) );
 		$list['countLabel'] = sprintf( translate_nooped_plural( $config['itemLabels'], $list['totalItems'] ), number_format_i18n( $list['totalItems'] ) );
 	}
 	$roles = $body->querySelector( 'select[name="new_role"]' );
@@ -625,6 +668,28 @@ function wp_admin_app_read_list_row( $element, $columns, $primary, $config ) {
 }
 
 /**
+ * Reads what a list table says when it has no rows.
+ *
+ * @param Element $table The table.
+ * @return array The `empty`, `emptyLink` and `emptyHtml` of the list. See wp_admin_app_read_list().
+ */
+function wp_admin_app_read_empty_list( $table ) {
+	$cell = $table->querySelector( '.no-items > td' );
+	// Plugins explain there how to start.
+	$html = $cell?->querySelector( 'p, img, h2, h3' ) ? trim( $cell->innerHTML ) : null;
+	$link = $html ? null : $cell?->querySelector( 'a[href]' );
+	$link?->remove();
+	return array(
+		'empty'     => wp_admin_app_get_label( WP_Admin_App_Screen::get_text( $cell ) ),
+		'emptyLink' => $link ? array(
+			'label' => WP_Admin_App_Screen::get_text( $link ),
+			'url'   => $link->getAttribute( 'href' ),
+		) : null,
+		'emptyHtml' => $html,
+	);
+}
+
+/**
  * Reads the filters of a list table.
  *
  * @param Element $body The content of the screen.
@@ -643,7 +708,8 @@ function wp_admin_app_read_list_filters( $body ) {
 		$first     = array_shift( $options );
 		$filters[] = array(
 			'name'         => $name,
-			'label'        => $label ? trim( $label->textContent ) : $first['label'] ?? $name,
+			// The label of the classic screen is "Filter by comment type".
+			'label'        => 'comment_type' === $name ? __( 'Type' ) : ( $label ? trim( $label->textContent ) : $first['label'] ?? $name ),
 			'defaultValue' => $first['value'] ?? '',
 			'elements'     => $options,
 		);

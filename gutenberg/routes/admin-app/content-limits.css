@@ -11,32 +11,20 @@
 	white-space: nowrap;
 }
 
-/* Without room, a long label is only for screen readers, and in the tooltip. */
+/* On a phone, a long label with an icon is only for screen readers, and in the tooltip. */
 @container admin-app-surface (width < 600px) {
-	.admin-app__action.has-long-label.has-icon {
+	.admin-app .admin-app__long-action {
 		min-width: 0;
 		width: 32px;
 		padding: 0;
 		justify-content: center;
 	}
 
-	.admin-app__action.has-long-label.has-icon .admin-app__action-label {
+	.admin-app__long-action .admin-app__action-label {
 		position: absolute;
 		width: 1px;
 		height: 1px;
 		clip-path: inset(50%);
-	}
-
-	/* The menu has them. */
-	.admin-app .admin-app__action.is-link {
-		display: none;
-	}
-}
-
-/* The menu is outside of the app. Below this width, the app is as wide as the window. */
-@media (min-width: 600px) {
-	.admin-app__only-in-narrow-menu.admin-app__only-in-narrow-menu {
-		display: none;
 	}
 }
 
@@ -52,84 +40,85 @@
 	max-width: 100%;
 }
 
-/*
- * The title in a table takes the room that the other columns leave, with an ellipsis. It is
- * contained, because the browser would make the column as wide as the longest title.
- */
-.admin-app .dataviews-view-table .dataviews-view-table__primary-column {
-	min-width: 32ch;
-	contain: inline-size;
-}
+/* On a phone, a list has no columns. */
+@container admin-app-surface (width >= 600px) {
+	/*
+	 * The title in a table takes the room that the other columns leave, with an ellipsis. It is
+	 * contained, because the browser would make the column as wide as the longest title.
+	 */
+	.admin-app .dataviews-view-table .dataviews-view-table__primary-column {
+		min-width: 32ch;
+		contain: inline-size;
+	}
 
-.admin-app .dataviews-view-table .dataviews-view-table__primary-column-content {
-	flex: 1;
-	min-width: 0;
-}
+	.admin-app .dataviews-view-table .dataviews-view-table__primary-column-content {
+		flex: 1;
+		min-width: 0;
+	}
 
-.admin-app .dataviews-view-table .dataviews-title-field {
-	box-sizing: border-box;
-	min-width: 0;
-	max-width: 100%;
-	overflow: hidden;
-}
+	.admin-app .dataviews-view-table .dataviews-title-field {
+		box-sizing: border-box;
+		min-width: 0;
+		max-width: 100%;
+		overflow: hidden;
+	}
 
-.admin-app .dataviews-view-table .admin-app__title-text {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
+	.admin-app .dataviews-view-table .admin-app__title-text {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 
-.admin-app .dataviews-view-table .dataviews-title-field .admin-app__title {
-	grid-template-columns: minmax(0, max-content);
-}
+	.admin-app .dataviews-view-table .dataviews-title-field .admin-app__title {
+		grid-template-columns: minmax(0, max-content);
+	}
 
-.admin-app .dataviews-view-table .dataviews-title-field .admin-app__title > span {
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
+	.admin-app .dataviews-view-table .dataviews-title-field .admin-app__title > span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 
-/* The tooltip is only for the pointer. With the keyboard, all of the title shows. */
-.admin-app .dataviews-view-table .dataviews-title-field:focus-visible,
-.admin-app .dataviews-view-table .dataviews-title-field:focus-visible :is(
-	.admin-app__title > span,
-	.admin-app__title-text,
-	.admin-post-list__title-text) {
-	overflow-wrap: anywhere;
-	white-space: normal;
-}
+	/* The tooltip is only for the pointer. With the keyboard, all of the title shows. */
+	.admin-app .dataviews-view-table .dataviews-title-field:focus-visible,
+	.admin-app .dataviews-view-table .dataviews-title-field:focus-visible :is(
+		.admin-app__title > span,
+		.admin-app__title-text,
+		.admin-post-list__title-text) {
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
 
-/*
- * The other columns have up to 40 characters in a line, and three lines. Without a width,
- * each would be as wide as its longest text.
- */
-.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(
-	:has(.column-comment, .plugin-description, .theme-description)) {
-	width: max-content;
-	max-width: 40ch;
-}
+	/*
+	 * The other columns have up to 40 characters in a line, and three lines. Without a width,
+	 * each would be as wide as its longest text.
+	 */
+	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(
+		:has(.column-comment, .plugin-description, .theme-description)) {
+		width: max-content;
+		max-width: 40ch;
+	}
 
-/* A comment is what its list is about. */
-.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
-	width: max-content;
-	max-width: 56ch;
-}
+	/* A comment is what its list is about. */
+	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
+		width: max-content;
+		max-width: 56ch;
+	}
 
-.admin-app .dataviews-view-table .admin-post-list__icon-cell {
-	max-width: 100%;
-}
+	.admin-app .dataviews-view-table .admin-post-list__icon-cell {
+		max-width: 100%;
+	}
 
-.admin-app .dataviews-view-table .admin-post-list__author {
-	white-space: nowrap;
-}
+	.admin-app .dataviews-view-table .admin-post-list__author {
+		white-space: nowrap;
+	}
 
-.admin-app .dataviews-view-table td .admin-app__plugin-html {
-	overflow-wrap: anywhere;
-	white-space: normal;
-}
+	.admin-app .dataviews-view-table td .admin-app__plugin-html {
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
 
-/* Not for a cell with controls, which can have menus. On a phone, a list is lines of text. */
-@container admin-app-surface (width > 600px) {
+	/* Not for a cell with controls, which can have menus. */
 	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)),
 	.admin-app .dataviews-view-table td .admin-app__plugin-html:not(
 		.column-comment,
@@ -152,12 +141,12 @@
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 3;
 	}
-}
 
-/* The first line is next to the title. A padding would show the start of the fourth line. */
-.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)) {
-	box-sizing: border-box;
-	border-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2) solid transparent;
+	/* The first line is next to the title. A padding would show the start of the fourth line. */
+	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)) {
+		box-sizing: border-box;
+		border-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2) solid transparent;
+	}
 }
 
 /* A table with many columns in the settings of a plugin scrolls on its own. */
@@ -190,23 +179,10 @@
 
 /* Two lines for a title where there is room for them, but not next to it. */
 @container admin-app-surface (width < 600px) {
-	/* What is left between the checkbox and the actions, which stay in view when the table scrolls. */
-	.admin-app .dataviews-view-table .dataviews-view-table__primary-column {
-		min-width: min(32ch, 100cqi - 172px);
-	}
-
-	/* On a phone, a comment is below its author. */
-	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
-		width: auto;
-		max-width: 100%;
-	}
-
-	.admin-app .dataviews-view-table .admin-post-list__title-text,
-	.admin-app .dataviews-view-table .admin-app__title-text {
+	.admin-app .dataviews-view-table.dataviews-view-table.dataviews-view-table > tbody > tr > td :is(.admin-app__phone-title, .admin-app__title-text) {
 		display: -webkit-box;
 		overflow: hidden;
 		overflow-wrap: anywhere;
-		white-space: normal;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 	}

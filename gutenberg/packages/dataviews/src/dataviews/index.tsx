@@ -18,6 +18,7 @@ import {
 	FiltersToggle,
 } from '../components/dataviews-filters';
 import DataViewsLayout from '../components/dataviews-layout';
+import { hasAPossibleBulkAction } from '../components/dataviews-bulk-actions';
 import DataViewsFooter from '../components/dataviews-footer';
 import DataViewsSearch from '../components/dataviews-search';
 import { DataViewsPagination } from '../components/dataviews-pagination';
@@ -113,6 +114,7 @@ function DataViews< Item >( {
 	config = DEFAULT_CONFIG,
 	empty,
 	onReset,
+	getAllItems,
 }: DataViewsProps< Item > ) {
 	useEnableWpCompatOverlaySlot();
 	const [ selectionState, setSelectionState ] = useState< string[] >( [] );
@@ -150,19 +152,24 @@ function DataViews< Item >( {
 	const [ containerWidth, resizeObserverRef ] = useContainerWidth();
 	const [ openedFilter, setOpenedFilter ] = useState< string | null >( null );
 	const _fields = useMemo( () => normalizeFields( fields ), [ fields ] );
+	const [ allItems, setAllItems ] = useState< Item[] >();
 	// When infinite scroll is enabled, don't filter selection by current data
 	// because items may be scrolled out of view but still selected.
 	const _selection = useMemo( () => {
 		if ( view.infiniteScrollEnabled ) {
 			return selection;
 		}
-		const ids = new Set( data.map( ( item ) => getItemId( item ) ) );
+		const ids = new Set(
+			[ ...data, ...( allItems ?? [] ) ].map( ( item ) =>
+				getItemId( item )
+			)
+		);
 		const selectionInData = selection.filter( ( id ) => ids.has( id ) );
 		// Keep the identity of the selection when nothing was filtered out.
 		return selectionInData.length === selection.length
 			? selection
 			: selectionInData;
-	}, [ selection, data, getItemId, view.infiniteScrollEnabled ] );
+	}, [ selection, data, allItems, getItemId, view.infiniteScrollEnabled ] );
 	const setSelectionWithChange = useEvent( ( value: SelectionOrUpdater ) => {
 		const newValue =
 			typeof value === 'function' ? value( _selection ) : value;
@@ -173,6 +180,37 @@ function DataViews< Item >( {
 			onChangeSelection( newValue );
 		}
 	} );
+
+	// All items that match are selected until nothing is, or until others match.
+	const matchKey = JSON.stringify( [ view.search, view.filters ] );
+	const showAllItems = useEvent( ( items: Item[], key: string ) => {
+		if ( key === matchKey && _selection.length ) {
+			setAllItems( items );
+			setSelectionWithChange( items.map( getItemId ) );
+		}
+	} );
+	const selectAllItems = useEvent( async () => {
+		const items = ( await getAllItems?.() ) ?? [];
+		showAllItems(
+			items.filter( ( item ) => hasAPossibleBulkAction( actions, item ) ),
+			matchKey
+		);
+	} );
+	useEffect( () => {
+		if ( ! selection.length ) {
+			setAllItems( undefined );
+		}
+	}, [ selection ] );
+	const lastMatchKeyRef = useRef( matchKey );
+	useEffect( () => {
+		if ( lastMatchKeyRef.current !== matchKey ) {
+			lastMatchKeyRef.current = matchKey;
+			if ( allItems ) {
+				setSelectionWithChange( [] );
+			}
+		}
+	}, [ matchKey, allItems, setSelectionWithChange ] );
+	const hasAllItems = !! getAllItems;
 
 	const filters = useFilters( _fields, view );
 	const hasPrimaryOrLockedFilters = useMemo(
@@ -263,6 +301,8 @@ function DataViews< Item >( {
 			hasInitiallyLoaded,
 			onReset,
 			intersectionObserver,
+			allItems,
+			selectAllItems: hasAllItems ? selectAllItems : undefined,
 		} ),
 		[
 			view,
@@ -290,6 +330,9 @@ function DataViews< Item >( {
 			hasInitiallyLoaded,
 			onReset,
 			intersectionObserver,
+			allItems,
+			hasAllItems,
+			selectAllItems,
 		]
 	);
 

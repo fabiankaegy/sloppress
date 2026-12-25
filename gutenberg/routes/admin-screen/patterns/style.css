@@ -1,5 +1,6 @@
 .admin-app__pattern-mark {
 	flex: none;
+	/* stylelint-disable-next-line color-no-hex -- The color of components in the editor, which is not on this page. */
 	color: var(--wp-block-synced-color, #7a00df);
 }
 
@@ -35,7 +36,7 @@
 
 .admin-app__pattern-colors legend {
 	margin-block-end: var(--wpds-dimension-gap-sm);
-	font-weight: 500;
+	font: var(--wp-admin-text-label);
 }
 
 .admin-app__pattern-colors input[type="radio"] {

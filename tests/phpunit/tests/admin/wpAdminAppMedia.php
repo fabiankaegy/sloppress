@@ -169,11 +169,11 @@ class Tests_Admin_WpAdminAppMedia extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_admin_app_read_media_library
 	 */
-	public function test_the_details_show_unless_the_user_hides_them() {
-		$this->assertTrue( $this->read_library()[0]['hasDetails'] );
-
-		$GLOBALS['_updated_user_settings'] = array( 'mediadetails' => 'hide' );
+	public function test_the_details_show_for_a_file_or_when_the_user_wants_them() {
 		$this->assertFalse( $this->read_library()[0]['hasDetails'] );
+
+		$GLOBALS['_updated_user_settings'] = array( 'mediadetails' => 'show' );
+		$this->assertTrue( $this->read_library()[0]['hasDetails'] );
 
 		$_GET['item'] = (string) $this->image_id;
 		$media        = $this->read_library()[0];

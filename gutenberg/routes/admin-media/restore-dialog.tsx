@@ -1,5 +1,6 @@
 import { __ } from '@wordpress/i18n';
 import { ConfirmDialog } from '../admin-screen/confirm-dialog';
+import { getQuestion } from '../admin-screen/questions';
 import { changeImage } from './change-image';
 import type { FileData } from './types';
 
@@ -25,7 +26,9 @@ export function RestoreDialog( {
 } ) {
 	return (
 		<ConfirmDialog
-			title={ __( 'Restore original' ) }
+			title={ getQuestion( __( 'Restore original' ) ) }
+			label={ __( 'Restore original' ) }
+			isDestructive
 			text={ __(
 				'The image goes back to how it was uploaded. Your changes to it are lost.'
 			) }

@@ -139,16 +139,12 @@ test.describe( 'Admin app', () => {
 			.filter( { hasText: 'An idea' } )
 			.getByRole( 'button', { name: 'Actions', exact: true } )
 			.click();
-		await page.getByRole( 'menuitem', { name: 'Trash' } ).click();
-		await page
-			.getByRole( 'dialog' )
-			.getByRole( 'button', { name: 'Trash' } )
-			.click();
+		await page.getByRole( 'menuitem', { name: 'Move to trash' } ).click();
 		await page.getByRole( 'link', { name: 'Trash 1' } ).click();
 		await page.getByRole( 'button', { name: 'Empty Trash' } ).click();
 		await page
-			.getByRole( 'dialog', { name: 'Empty Trash' } )
-			.getByRole( 'button', { name: 'Delete permanently' } )
+			.getByRole( 'dialog', { name: 'Empty trash?' } )
+			.getByRole( 'button', { name: 'Empty trash' } )
 			.click();
 		await expect( page.locator( '#wp-admin-app' ) ).toContainText(
 			'1 post permanently deleted.'
@@ -192,11 +188,7 @@ test.describe( 'Admin app', () => {
 
 		await row.hover();
 		await row.getByRole( 'button', { name: 'Actions' } ).click();
-		await page.getByRole( 'menuitem', { name: 'Trash' } ).click();
-		await page
-			.getByRole( 'dialog' )
-			.getByRole( 'button', { name: 'Trash' } )
-			.click();
+		await page.getByRole( 'menuitem', { name: 'Move to trash' } ).click();
 		await expect( row ).toHaveCount( 0 );
 		await expect(
 			page.getByRole( 'link', { name: /^Trash \d+$/ } )
@@ -401,7 +393,7 @@ test.describe( 'Admin app', () => {
 			page.getByRole( 'menuitem', { name: 'View' } )
 		).toBeVisible();
 		await expect(
-			page.getByRole( 'menuitem', { name: 'Trash' } )
+			page.getByRole( 'menuitem', { name: 'Move to trash' } )
 		).toHaveCount( 0 );
 		await page.keyboard.press( 'Escape' );
 		await expect(

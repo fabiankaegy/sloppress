@@ -865,8 +865,14 @@ function wp_admin_app_post_list_url( $post_type, $args = array() ) {
  * @return array The data.
  */
 function wp_admin_app_get_screen() {
+	// JavaScript keeps it in the cookie for the settings of the user, see `divider.tsx`.
+	$setting = 'list_width_' . get_current_screen()?->id;
 	return array(
 		'colorScheme'       => get_user_option( 'admin_color' ),
+		'listWidth'         => array(
+			'name'  => $setting,
+			'value' => max( 0, min( 800, (int) get_user_setting( $setting, 0 ) ) ),
+		),
 		'hasScreenSettings' => has_filter( 'screen_settings' ),
 		'hasHelp'           => (bool) get_current_screen()?->get_help_tabs(),
 	);
@@ -885,11 +891,11 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		throw new RuntimeException( 'The user is not allowed to see this list.' );
 	}
 
-	$table       = wp_admin_app_get_posts_list_table();
-	$is_large    = array_sum( (array) wp_count_posts( $post_type ) ) > 100000;
-	$config      = wp_get_entity_view_config( 'postType', $post_type );
-	$removed     = $table->get_removed_views();
-	$use         = _wp_get_requested_use();
+	$table    = wp_admin_app_get_posts_list_table();
+	$is_large = array_sum( (array) wp_count_posts( $post_type ) ) > 100000;
+	$config   = wp_get_entity_view_config( 'postType', $post_type );
+	$removed  = $table->get_removed_views();
+	$use      = _wp_get_requested_use();
 
 	// Asking for the authors takes a request, so a few come with the page.
 	$authors = wp_is_large_user_count() ? array() : wp_admin_app_get_authors( $post_type, 51 );
@@ -970,12 +976,12 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 	$tab    = current( wp_list_filter( $views, array( 'slug' => $active ) ) );
 
 	return wp_admin_app_get_screen() + array(
-		'title'          => $type->labels->name,
-		'primaryAction'  => current_user_can( $type->cap->create_posts ) ? array(
-			'label' => $type->labels->add_new_item,
+		'title'         => $type->labels->name,
+		'primaryAction' => current_user_can( $type->cap->create_posts ) ? array(
+			'label' => wp_admin_app_get_label( $type->labels->add_new_item, $type->labels->singular_name ),
 			'url'   => admin_url( 'post' === $post_type ? 'post-new.php' : "post-new.php?post_type=$post_type" ),
 		) : null,
-		'description'    => $use ? array(
+		'description'   => $use ? array(
 			/* translators: %s: Name of a pattern, a template part, or an image. */
 			'text' => sprintf( __( 'Only what uses “%s”.' ), $use['label'] ),
 			'link' => array(
@@ -984,26 +990,28 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 				'isScreen' => true,
 			),
 		) : null,
-		'classicUrl'     => wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ),
-		'classicLabel'   => __( 'Switch to the classic list' ),
-		'classicInfo'    => has_action( 'restrict_manage_posts' ) ? __( 'Has the filters that your plugins add.' ) : null,
-		'postType'       => $post_type,
-		'labels'         => array(
-			'views'    => $type->labels->filter_items_list,
-			'notFound' => $type->labels->not_found,
-			'search'   => $type->labels->search_items,
+		'classicUrl'    => wp_admin_app_post_list_url( $post_type, array( 'posts_list' => 'classic' ) ),
+		'classicLabel'  => __( 'Switch to the classic list' ),
+		'classicInfo'   => has_action( 'restrict_manage_posts' ) ? __( 'Has the filters that your plugins add.' ) : null,
+		'postType'      => $post_type,
+		'itemWords'     => wp_admin_app_get_item_words( $type->labels ),
+		'labels'        => array(
+			'views'           => $type->labels->filter_items_list,
+			'notFound'        => $type->labels->not_found,
+			'notFoundInTrash' => wp_admin_app_get_label( $type->labels->not_found_in_trash ),
+			'search'          => wp_admin_app_get_label( $type->labels->search_items, $type->labels->name ),
 		),
-		'search'         => (object) $search,
-		'viewList'       => $views,
-		'activeView'     => $active,
-		'layers'         => wp_admin_app_get_view_layers( $post_type, $config, $columns, $tab ? $tab : null, wp_admin_app_get_post_list_preferences( $post_type ) ),
-		'fields'         => $shown_fields,
-		'pluginColumns'  => $columns['plugin'],
-		'pluginViews'    => $table->get_extra_views(),
-		'actions'        => wp_admin_app_get_post_actions( $post_type, $table ),
-		'pluginActions'  => wp_admin_app_get_plugin_actions( $post_type, $modules['actions'] ),
-		'bulkActions'    => $table->get_extra_bulk_actions(),
-		'bulkUrl'        => add_query_arg( '_wpnonce', wp_create_nonce( 'bulk-posts' ), wp_admin_app_post_list_url( $post_type ) ),
+		'search'        => (object) $search,
+		'viewList'      => $views,
+		'activeView'    => $active,
+		'layers'        => wp_admin_app_get_view_layers( $post_type, $config, $columns, $tab ? $tab : null, wp_admin_app_get_post_list_preferences( $post_type ) ),
+		'fields'        => $shown_fields,
+		'pluginColumns' => $columns['plugin'],
+		'pluginViews'   => $table->get_extra_views(),
+		'actions'       => wp_admin_app_get_post_actions( $post_type, $table ),
+		'pluginActions' => wp_admin_app_get_plugin_actions( $post_type, $modules['actions'] ),
+		'bulkActions'   => $table->get_extra_bulk_actions(),
+		'bulkUrl'       => add_query_arg( '_wpnonce', wp_create_nonce( 'bulk-posts' ), wp_admin_app_post_list_url( $post_type ) ),
 	);
 }
 
@@ -1085,14 +1093,26 @@ function wp_admin_app_get_post_actions( $post_type, $table ) {
 			'supportsBulk' => true,
 		);
 	}
+	// The same words as in all other lists.
+	$labels = array(
+		'move-to-trash'      => __( 'Move to trash' ),
+		'permanently-delete' => __( 'Delete permanently' ),
+	);
 	foreach ( wp_get_registered_entity_actions( 'postType', $post_type ) as $action ) {
 		if ( 'core' === $action['origin']['registeredBy'] && 'page-header' !== ( $action['context'] ?? '' ) ) {
 			$actions[] = array(
 				'id'           => $action['id'],
-				'label'        => $action['label'],
+				'label'        => $labels[ $action['id'] ] ?? $action['label'],
 				'supportsBulk' => ! empty( $action['supportsBulk'] ),
 			);
 		}
+	}
+	if ( 'page' === $post_type ) {
+		$actions[] = array(
+			'id'           => 'homepage-settings',
+			'label'        => __( 'Homepage settings…' ),
+			'supportsBulk' => false,
+		);
 	}
 	foreach ( $actions as &$action ) {
 		$action['supportsBulk'] = $action['supportsBulk'] && ! in_array( $action['id'], $removed, true );
@@ -1224,40 +1244,66 @@ function wp_admin_app_get_posts( $post_type, $view, $is_relevance ) {
 
 	$table    = wp_admin_app_get_posts_list_table();
 	$per_page = max( 1, min( 999, (int) $view['perPage'] ) );
+	if ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) && $table->get_pagenum() > 1 ) {
+		// A server function can have removed the posts of this page. WordPress would redirect
+		// then, which loads the page. This shows the last one, and the browser follows.
+		wp_admin_app_query_post_ids( $post_type, $view, 1 );
+		$last_page         = max( 1, (int) ceil( $wp_query->found_posts / $per_page ) );
+		$_GET['paged']     = min( $table->get_pagenum(), $last_page );
+		$_REQUEST['paged'] = $_GET['paged'];
+	}
 	// The order of a tree needs all pages, which is too much for a site with many.
 	$is_tree = ! empty( $view['showLevels'] ) && is_post_type_hierarchical( $post_type ) && array_sum( (array) wp_count_posts( $post_type ) ) <= 5000;
 
 	$set_per_page = static function () use ( $per_page ) {
 		return $per_page;
 	};
-	$set_query    = static function ( $vars ) use ( $post_type, $view, $is_relevance, $is_tree ) {
+	$set_query    = static function ( $vars ) use ( $post_type, $view, $is_relevance, $is_tree, $per_page ) {
 		$vars = wp_admin_app_get_view_query( $post_type, $view, $is_relevance ) + $vars;
-		if ( $is_tree ) {
-			$vars['fields']                 = 'id=>parent';
-			$vars['posts_per_page']         = -1;
-			$vars['posts_per_archive_page'] = -1;
+		if ( $is_tree || 'id=>parent' === ( $vars['fields'] ?? '' ) ) {
+			// WordPress asks for a tree whenever the URL has no order, also when the view has none.
+			$vars['fields']                 = $is_tree ? 'id=>parent' : '';
+			$vars['posts_per_page']         = $is_tree ? -1 : $per_page;
+			$vars['posts_per_archive_page'] = $vars['posts_per_page'];
 		}
 		return $vars;
 	};
 	add_filter( "edit_{$post_type}_per_page", $set_per_page, PHP_INT_MIN );
 	add_filter( 'request', $set_query, PHP_INT_MIN );
+	$has_site_pages = wp_admin_app_has_site_pages( $post_type, $view );
+	if ( $has_site_pages ) {
+		add_filter( 'posts_orderby', 'wp_admin_app_order_site_pages', PHP_INT_MAX, 2 );
+	}
 	// The screen has its headers. This runs after they are sent.
 	add_filter( 'wp_headers', '__return_empty_array', PHP_INT_MAX );
 	$table->prepare_items();
 	remove_filter( 'wp_headers', '__return_empty_array', PHP_INT_MAX );
 	remove_filter( "edit_{$post_type}_per_page", $set_per_page, PHP_INT_MIN );
 	remove_filter( 'request', $set_query, PHP_INT_MIN );
+	remove_filter( 'posts_orderby', 'wp_admin_app_order_site_pages', PHP_INT_MAX );
 
 	$levels = array();
 	if ( $is_tree ) {
+		if ( $has_site_pages ) {
+			// They come first, also when they are below another page.
+			$site_pages = wp_admin_app_get_site_pages();
+			foreach ( $wp_query->posts as $post ) {
+				$post->post_parent = in_array( (int) $post->ID, $site_pages, true ) ? 0 : $post->post_parent;
+			}
+		}
 		$levels = array_slice( wp_admin_app_get_post_levels( $wp_query->posts ), ( $table->get_pagenum() - 1 ) * $table->get_pagination_arg( 'per_page' ), $table->get_pagination_arg( 'per_page' ), true );
 		_prime_post_caches( array_keys( $levels ) );
 		$wp_query->posts      = array_map( 'get_post', array_keys( $levels ) );
 		$wp_query->post_count = count( $wp_query->posts );
 	}
 
+	$rows = wp_admin_app_get_post_rows( $wp_query->posts, $table, $view, $levels );
+	if ( $has_site_pages && 1 === $table->get_pagenum() && ! wp_admin_app_get_site_pages()['homepage'] ) {
+		array_unshift( $rows, wp_admin_app_get_latest_posts_row() );
+	}
+
 	return array(
-		'items'      => wp_admin_app_get_post_rows( $wp_query->posts, $table, $view, $levels ),
+		'items'      => $rows,
 		'totalItems' => (int) $table->get_pagination_arg( 'total_items' ),
 		'totalPages' => (int) $table->get_pagination_arg( 'total_pages' ),
 		'termNames'  => (object) wp_admin_app_get_filter_term_names( $post_type, $view ),
@@ -1289,6 +1335,79 @@ function wp_admin_app_get_filter_term_names( $post_type, $view ) {
 		)
 	);
 	return array_map( static fn( $name ) => html_entity_decode( $name, ENT_QUOTES, 'UTF-8' ), $names );
+}
+
+/**
+ * Runs the main query of the posts list for a view, from the first page, only for the IDs.
+ *
+ * It is the query of the list, so plugins change both in the same way.
+ *
+ * @global WP_Query $wp_query WordPress Query object. It has the number of all posts that match.
+ *
+ * @param string $post_type The post type.
+ * @param array  $view      The view.
+ * @param int    $limit     How many posts.
+ * @return int[] The IDs.
+ */
+function wp_admin_app_query_post_ids( $post_type, $view, $limit ) {
+	global $wp_query;
+
+	$set_query = static function ( $vars ) use ( $post_type, $view, $limit ) {
+		return array(
+			'fields'                 => 'ids',
+			'paged'                  => 1,
+			'posts_per_page'         => $limit,
+			'posts_per_archive_page' => $limit,
+		) + wp_admin_app_get_view_query( $post_type, $view, false ) + $vars;
+	};
+	add_filter( 'request', $set_query, PHP_INT_MIN );
+	add_filter( 'wp_headers', '__return_empty_array', PHP_INT_MAX );
+	wp_edit_posts_query();
+	remove_filter( 'wp_headers', '__return_empty_array', PHP_INT_MAX );
+	remove_filter( 'request', $set_query, PHP_INT_MIN );
+	return array_map( 'intval', $wp_query->posts );
+}
+
+/**
+ * Returns all posts that match what the list shows, on all pages, for the actions for several posts.
+ *
+ * @global WP_Post_Type $post_type_object The post type, for the hooks of plugins.
+ *
+ * @param string $post_type The post type.
+ * @return array[]|WP_Error Groups of posts that are the same: their `ids`, `status`, `sitePage`, and the
+ *                          `actions` that the user can take on them.
+ */
+function wp_admin_app_get_all_posts( $post_type ) {
+	global $post_type_object;
+
+	$post_type_object = get_post_type_object( $post_type );
+	if ( ! current_user_can( $post_type_object->cap->edit_others_posts ) ) {
+		// They have the list that is made from the classic table.
+		return new WP_Error( 'not_allowed', __( 'Sorry, you are not allowed to do that.' ), array( 'status' => 403 ) );
+	}
+	$screen = wp_admin_app_get_post_list_screen( $post_type );
+	$view   = wp_admin_app_resolve_view( $screen['layers'], (array) $screen['search'] );
+
+	$site_pages = 'page' === $post_type ? wp_admin_app_get_site_pages() : array();
+	$groups     = array();
+	foreach ( array_chunk( wp_admin_app_query_post_ids( $post_type, $view, 5000 ), 500 ) as $ids ) {
+		_prime_post_caches( $ids, false );
+		foreach ( $ids as $id ) {
+			$post      = get_post( $id );
+			$actions   = array_values( array_intersect( array( 'quick-edit', 'move-to-trash', 'restore', 'permanently-delete' ), wp_admin_app_get_available_post_actions( $post ) ) );
+			$site_page = array_search( $id, $site_pages, true );
+			$key       = implode( ' ', array( $post->post_status, $site_page, ...$actions ) );
+
+			$groups[ $key ]        ??= array(
+				'status'   => $post->post_status,
+				'actions'  => $actions,
+				'sitePage' => $site_page ? $site_page : null,
+				'ids'      => array(),
+			);
+			$groups[ $key ]['ids'][] = $id;
+		}
+	}
+	return array_values( $groups );
 }
 
 /**
@@ -1418,7 +1537,7 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 			'cells'       => $plugin_rows[ $post->ID ]['cells'] ?? array(),
 			'rowActions'  => $plugin_rows[ $post->ID ]['actions'] ?? array(),
 			'record'      => $records[ $post->ID ] ?? null,
-		);
+		) + wp_admin_app_get_site_page_props( $post );
 
 		foreach ( $shown as $field ) {
 			$row['values'][ $field ] = match ( $field ) {
@@ -1452,13 +1571,19 @@ function wp_admin_app_get_post_rows( $posts, $table, $view, $levels ) {
 
 /**
  * Returns the states of a post that its status does not tell, such as "Sticky" or
- * "Front Page", and those of plugins.
+ * "Homepage", and those of plugins.
  *
  * @param WP_Post $post The post.
  * @return string[] The states.
  */
 function wp_admin_app_get_post_states( $post ) {
 	$states = array_diff_key( get_post_states( $post ), array_flip( array( 'private', 'draft', 'pending', 'scheduled', $post->post_status ) ) );
+	if ( isset( $states['page_on_front'] ) ) {
+		$states['page_on_front'] = __( 'Homepage' );
+	}
+	if ( isset( $states['page_for_posts'] ) ) {
+		$states['page_for_posts'] = __( 'Posts page' );
+	}
 	return array_values( array_filter( array_map( 'wp_strip_all_tags', $states ) ) );
 }
 
@@ -1516,11 +1641,13 @@ function wp_admin_app_get_available_post_actions( $post, $revisions = 0 ) {
 	if ( $can_delete ) {
 		$actions[] = EMPTY_TRASH_DAYS ? 'move-to-trash' : 'permanently-delete';
 	}
-	if ( 'page' === $post->post_type && 'publish' === $post->post_status && current_user_can( 'manage_options' )
-		&& ! in_array( $post->ID, array( (int) get_option( 'page_on_front' ), (int) get_option( 'page_for_posts' ) ), true )
-	) {
-		$actions[] = 'set-as-homepage';
-		$actions[] = 'set-as-posts-page';
+	if ( 'page' === $post->post_type && current_user_can( 'manage_options' ) ) {
+		if ( in_array( $post->ID, wp_admin_app_get_site_pages(), true ) ) {
+			$actions[] = 'homepage-settings';
+		} elseif ( 'publish' === $post->post_status ) {
+			$actions[] = 'set-as-homepage';
+			$actions[] = 'set-as-posts-page';
+		}
 	}
 	return $actions;
 }
@@ -1530,11 +1657,15 @@ function wp_admin_app_get_available_post_actions( $post, $revisions = 0 ) {
  */
 function wp_admin_app_register_post_functions() {
 	$functions = array(
-		'run-action'         => 'wp_admin_app_run_post_action',
-		'save-view'          => 'wp_admin_app_save_post_list_view',
-		'get-field-elements' => 'wp_admin_app_get_field_elements',
-		'get-quick-edit'     => 'wp_admin_app_get_quick_edit',
-		'save-quick-edit'    => 'wp_admin_app_save_quick_edit',
+		'run-action'           => 'wp_admin_app_run_post_action',
+		'save-view'            => 'wp_admin_app_save_post_list_view',
+		'get-field-elements'   => 'wp_admin_app_get_field_elements',
+		'get-quick-edit'       => 'wp_admin_app_get_quick_edit',
+		'save-quick-edit'      => 'wp_admin_app_save_quick_edit',
+		'get-all'              => 'wp_admin_app_get_all_posts',
+		// For one of several steps. The answer does not need the new list, because the last one has it.
+		'step-run-action'      => 'wp_admin_app_run_post_action',
+		'step-save-quick-edit' => 'wp_admin_app_save_quick_edit',
 	);
 	foreach ( $functions as $name => $callback ) {
 		wp_register_admin_app_function(
@@ -1546,7 +1677,7 @@ function wp_admin_app_register_post_functions() {
 					$type = is_string( $post_type ) ? get_post_type_object( $post_type ) : null;
 					return $type && current_user_can( $type->cap->edit_posts );
 				},
-				'is_readonly'         => str_starts_with( $name, 'get-' ),
+				'is_readonly'         => str_starts_with( $name, 'get-' ) || str_starts_with( $name, 'step-' ),
 			)
 		);
 	}
@@ -1558,7 +1689,7 @@ function wp_admin_app_register_post_functions() {
  * @param string $post_type The post type.
  * @param string $action    The ID of the action.
  * @param int[]  $ids       The IDs of the posts.
- * @param mixed  $value     The new title, or the new order.
+ * @param mixed  $value     The new title, the new order, or `undo` to restore posts as they were before the trash.
  * @return array The number of posts that were `done`, and the messages in `errors`.
  */
 function wp_admin_app_run_post_action( $post_type, $action, $ids, $value = null ) {
@@ -1579,7 +1710,7 @@ function wp_admin_app_run_post_action( $post_type, $action, $ids, $value = null 
 
 		$result = match ( $action ) {
 			'move-to-trash'      => wp_trash_post( $id ),
-			'restore'            => wp_untrash_post( $id ),
+			'restore'            => wp_admin_app_restore_post( $id, 'undo' === $value ),
 			'permanently-delete' => wp_delete_post( $id, true ),
 			'rename-post'        => wp_update_post(
 				wp_slash(
@@ -1611,6 +1742,22 @@ function wp_admin_app_run_post_action( $post_type, $action, $ids, $value = null 
 		'done'   => $done,
 		'errors' => array_values( array_unique( $errors ) ),
 	);
+}
+
+/**
+ * Takes a post out of the trash.
+ *
+ * @param int  $id      The ID of the post.
+ * @param bool $is_undo Whether it gets the status that it had before. WordPress makes it a draft otherwise.
+ * @return WP_Post|false|null The post, or something empty when it did not work.
+ */
+function wp_admin_app_restore_post( $id, $is_undo ) {
+	if ( $is_undo ) {
+		add_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10, 3 );
+	}
+	$result = wp_untrash_post( $id );
+	remove_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10 );
+	return $result;
 }
 
 /**

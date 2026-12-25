@@ -1,6 +1,6 @@
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useLayoutEffect, useState } from '@wordpress/element';
 import '@wordpress/theme/design-tokens.css';
 import DataViews from '../index';
@@ -88,6 +88,10 @@ it( 'keeps column names and sorting accessible during selection, skips covered c
 		.element(
 			page.getByRole( 'checkbox', { name: 'Deselect all', exact: true } )
 		)
+		.toHaveFocus();
+	await user.keyboard( '{Tab}' );
+	await expect
+		.element( page.getByRole( 'button', { name: '2 items selected' } ) )
 		.toHaveFocus();
 	await user.keyboard( '{Tab}' );
 	await expect
@@ -501,4 +505,233 @@ it( 'selects a grid item on a modifier click on the edge of its selection backgr
 	} );
 
 	await expect.element( checkbox ).not.toBeChecked();
+} );
+
+const manyPosts: Post[] = Array.from( { length: 6 }, ( _, index ) => ( {
+	id: String( index + 1 ),
+	title: `Post ${ index + 1 }`,
+	author: 'Alice',
+} ) );
+const rowActions: Action< Post >[] = [
+	...actions,
+	{ id: 'view', label: 'View', isPrimary: true, callback: () => {} },
+];
+
+function SelectableView( {
+	type,
+	onClickItem = () => {},
+}: {
+	type: 'table' | 'grid';
+	onClickItem?: ( item: Post ) => void;
+} ) {
+	return (
+		<DataViews
+			data={ manyPosts }
+			fields={ fields }
+			view={ { type, titleField: 'title', fields: [ 'author' ] } }
+			onChangeView={ () => {} }
+			onClickItem={ onClickItem }
+			actions={ rowActions }
+			paginationInfo={ { totalItems: 6, totalPages: 1 } }
+			defaultLayouts={ { table: true, grid: true } }
+		/>
+	);
+}
+
+const getCheckbox = ( name: string ) =>
+	page.getByRole( 'checkbox', { name: `Select ${ name }`, exact: true } );
+
+/** The elements that must not move, by their place. */
+const getPlaces = ( type: string ) =>
+	Array.from(
+		document.querySelectorAll(
+			type === 'table'
+				? 'tr, th, tbody td'
+				: '.dataviews-view-grid__card, .dataviews-view-grid__title-field'
+		),
+		( element ) => {
+			const { x, y, width, height } = element.getBoundingClientRect();
+			return [ x, y, width, height ];
+		}
+	);
+
+it.each( [ 'table', 'grid' ] as const )(
+	'selects with a click anywhere on an item of the %s while there is a selection',
+	async ( type ) => {
+		const user = userEvent.setup();
+		const onClickItem = vi.fn();
+		await render(
+			<SelectableView type={ type } onClickItem={ onClickItem } />
+		);
+		const title = page.getByText( 'Post 3', { exact: true } ).last();
+		await user.click( title );
+		expect( onClickItem ).toHaveBeenCalledTimes( 1 );
+		const places = getPlaces( type );
+
+		await user.hover( page.getByText( 'Post 1', { exact: true } ).last() );
+		await user.click( getCheckbox( 'Post 1' ) );
+		await expect.element( getCheckbox( 'Post 1' ) ).toHaveFocus();
+		expect( getPlaces( type ) ).toEqual( places );
+		// An action of one item would look like it is for all of them.
+		await user.hover( title );
+		await expect
+			.element( page.getByRole( 'button', { name: 'View' } ).first() )
+			.not.toBeInTheDocument();
+
+		await user.click( title );
+		await expect.element( getCheckbox( 'Post 3' ) ).toBeChecked();
+		await expect.element( getCheckbox( 'Post 3' ) ).toHaveFocus();
+		await expect
+			.element( page.getByRole( 'button', { name: '2 items selected' } ) )
+			.toBeVisible();
+		// The next click with Shift extends from there.
+		await user.keyboard( '{Shift>}' );
+		await user.click( page.getByText( 'Post 5', { exact: true } ).last() );
+		await user.keyboard( '{/Shift}' );
+		await expect
+			.element( page.getByRole( 'button', { name: '4 items selected' } ) )
+			.toBeVisible();
+		await user.click( title );
+		await expect.element( getCheckbox( 'Post 3' ) ).not.toBeChecked();
+
+		// The keyboard can still open an item.
+		( title.element().closest( '[tabindex="0"]' ) as HTMLElement ).focus();
+		await user.keyboard( '{Enter}' );
+		expect( onClickItem ).toHaveBeenCalledTimes( 2 );
+
+		await user.keyboard( '{Escape}' );
+		await expect.element( getCheckbox( 'Post 1' ) ).not.toBeChecked();
+		await user.click( title );
+		expect( onClickItem ).toHaveBeenCalledTimes( 3 );
+		expect( getPlaces( type ) ).toEqual( places );
+	}
+);
+
+it( 'has a menu to select all items of the page, or none', async () => {
+	const user = userEvent.setup();
+	await render( <SelectableView type="table" /> );
+	await getCheckbox( 'Post 2' ).click();
+	await user.click( page.getByRole( 'button', { name: '1 item selected' } ) );
+	// Escape closes the menu, and keeps the selection.
+	await user.keyboard( '{Escape}' );
+	await expect.element( getCheckbox( 'Post 2' ) ).toBeChecked();
+
+	await user.click( page.getByRole( 'button', { name: '1 item selected' } ) );
+	await user.click(
+		page.getByRole( 'menuitem', { name: 'Select all on this page' } )
+	);
+	await expect
+		.element( page.getByRole( 'button', { name: '6 items selected' } ) )
+		.toHaveFocus();
+	await user.keyboard( '{Enter}' );
+	await user.click( page.getByRole( 'menuitem', { name: 'Select none' } ) );
+	await expect
+		.element(
+			page.getByRole( 'checkbox', { name: 'Select all', exact: true } )
+		)
+		.toHaveFocus();
+} );
+
+it( 'leaves the selection with Escape in the toolbar', async () => {
+	const user = userEvent.setup();
+	await render( <SelectableView type="table" /> );
+	await getCheckbox( 'Post 2' ).click();
+	page.getByRole( 'button', { name: 'Edit', exact: true } ).element().focus();
+	await user.keyboard( '{Escape}' );
+	await expect
+		.element(
+			page.getByRole( 'checkbox', { name: 'Select all', exact: true } )
+		)
+		.toHaveFocus();
+} );
+
+const pagedPosts: Post[] = Array.from( { length: 7 }, ( _, index ) => ( {
+	id: String( index + 1 ),
+	title: `Post ${ index + 1 }`,
+	author: 'Alice',
+} ) );
+
+it( 'selects all items that match, on all pages, until others match', async () => {
+	const callback = vi.fn();
+	const pageOnly = vi.fn();
+	function PagedTable() {
+		const [ view, setView ] = useState< View >( {
+			type: 'table',
+			titleField: 'title',
+			page: 1,
+			perPage: 3,
+		} );
+		const { data, paginationInfo } = filterSortAndPaginate(
+			pagedPosts,
+			view,
+			[ { ...fields[ 0 ], enableGlobalSearch: true } ]
+		);
+		return (
+			<DataViews
+				data={ data }
+				fields={ fields }
+				view={ view }
+				onChangeView={ setView }
+				actions={ [
+					{
+						id: 'edit',
+						label: 'Edit',
+						supportsBulk: true,
+						callback,
+					},
+					{
+						id: 'page-only',
+						label: 'Only with an author',
+						supportsBulk: true,
+						isEligible: ( { author } ) => !! author,
+						callback: pageOnly,
+					},
+				] }
+				paginationInfo={ paginationInfo }
+				defaultLayouts={ { table: true } }
+				// The items only have what the first action needs.
+				getAllItems={ async () =>
+					pagedPosts.map( ( { id } ) => ( {
+						id,
+						title: '',
+						author: '',
+					} ) )
+				}
+			/>
+		);
+	}
+	const user = userEvent.setup();
+	await render( <PagedTable /> );
+	const getButton = ( name: string ) =>
+		page.getByRole( 'button', { name, exact: true } );
+
+	await user.click( page.getByRole( 'checkbox', { name: 'Select Post 1' } ) );
+	await expect
+		.element( getButton( 'Only with an author' ) )
+		.toBeInTheDocument();
+	await user.click( getButton( '1 item selected' ) );
+	await user.click(
+		page.getByRole( 'menuitem', { name: 'Select all 7 items' } )
+	);
+	await expect.element( getButton( '7 items selected' ) ).toBeInTheDocument();
+	// It would only run for the items of the page.
+	await expect
+		.element( getButton( 'Only with an author' ) )
+		.not.toBeInTheDocument();
+
+	await user.click( getButton( 'Next page' ) );
+	await user.click( page.getByRole( 'checkbox', { name: 'Select Post 5' } ) );
+	await expect.element( getButton( '6 items selected' ) ).toBeInTheDocument();
+	await user.click( getButton( 'Edit' ) );
+	expect(
+		callback.mock.calls[ 0 ][ 0 ].map( ( { id }: Post ) => id )
+	).toEqual( [ '1', '2', '3', '4', '6', '7' ] );
+
+	await user.fill( page.getByRole( 'searchbox' ), 'Post 6' );
+	await expect
+		.element( page.getByRole( 'checkbox', { name: 'Select Post 6' } ) )
+		.not.toBeChecked();
+	await expect
+		.element( getButton( '6 items selected' ) )
+		.not.toBeInTheDocument();
 } );

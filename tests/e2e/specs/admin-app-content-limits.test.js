@@ -162,7 +162,9 @@ test.describe( 'The admin with more content than expected', () => {
 		await expect(
 			page.getByRole( 'textbox', { name: 'Site Title' } )
 		).toBeVisible();
-		await expect( page.getByText( 'Broken', { exact: true } ) ).toBeVisible();
+		await expect(
+			page.getByText( 'Broken', { exact: true } )
+		).toBeVisible();
 		await admin.visitAdminPage( 'edit.php' );
 		await expect(
 			page.getByRole( 'link', { name: 'Below', exact: true } )

@@ -240,4 +240,27 @@ class Tests_Admin_WpAdminAppSiteEditor extends WP_UnitTestCase {
 
 		$this->assertSame( array( 'nav-menus.php' ), array_column( $GLOBALS['submenu']['themes.php'], 2 ) );
 	}
+
+	/**
+	 * @covers ::wp_admin_app_call_function
+	 */
+	public function test_someone_without_the_rights_can_call_no_function_of_these_screens() {
+		wp_admin_app_register_navigation_functions();
+		wp_admin_app_register_pattern_functions();
+		wp_admin_app_register_template_functions();
+		wp_admin_app_register_font_functions();
+		wp_admin_app_register_connector_functions();
+		wp_admin_app_register_uses_function();
+		$names = preg_grep( '#^(navigation|patterns|templates|fonts|connectors|uses)/#', array_keys( $GLOBALS['wp_admin_app_functions'] ) );
+		$this->assertGreaterThan( 15, count( $names ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		foreach ( $names as $name ) {
+			// Those of two screens check the rights for a post type.
+			$arguments = str_starts_with( $name, 'templates/' ) ? array( 'wp_template' ) : array( 'wp_block' );
+			$result    = wp_admin_app_call_function( $name, $arguments );
+			$this->assertWPError( $result, $name );
+			$this->assertSame( 'not_allowed', $result->get_error_code(), $name );
+		}
+	}
 }

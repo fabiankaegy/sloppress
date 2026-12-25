@@ -73,7 +73,7 @@ class Tests_Admin_WpAdminAppFileEditors extends WP_UnitTestCase {
 		$this->assertSame( 'acme/includes/acme.php', $tool['path'] );
 		$this->assertSame( "<?php\necho '<b>';\n", $tool['editor']['content'] );
 		$this->assertSame( array( array( 'nonce', 'abc' ), array( 'file', 'acme/includes/acme.php' ) ), $tool['editor']['fields'] );
-		$this->assertSame( 'Update File', $tool['editor']['submit'] );
+		$this->assertSame( 'Save', $tool['editor']['submit'] );
 		$this->assertNull( $tool['editor']['readOnly'] );
 		$this->assertSame( array( 'add_filter' ), $tool['editor']['functions'] );
 		$this->assertNull( $tool['warning'] );

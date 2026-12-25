@@ -9,8 +9,7 @@
 	:is(h3, p, ul) {
 		margin: 0;
 		padding: 0;
-		font-size: var(--wpds-typography-font-size-md);
-		line-height: var(--wpds-typography-line-height-sm);
+		font: var(--wp-admin-text-body);
 	}
 
 	h3 {
@@ -122,7 +121,7 @@
 .admin-app__update-select {
 	flex: none;
 	width: 16px;
-	padding-block-start: 12px;
+	padding-block-start: var(--wpds-dimension-padding-md);
 
 	.admin-app__update:not(:has(.admin-app__update-image)) & {
 		padding-block-start: 2px;
@@ -168,8 +167,7 @@
 	p {
 		margin: 2px 0 0;
 		color: var(--wpds-color-foreground-content-neutral-weak);
-		font-size: var(--wpds-typography-font-size-sm);
-		line-height: var(--wpds-typography-line-height-sm);
+		font: var(--wp-admin-text-small);
 	}
 
 	p.admin-app__update-notice {
@@ -190,9 +188,7 @@
 	h3 {
 		margin: 0;
 		padding: 0;
-		font-size: var(--wpds-typography-font-size-md);
-		font-weight: var(--wpds-typography-font-weight-emphasis);
-		line-height: var(--wpds-typography-line-height-sm);
+		font: var(--wp-admin-text-heading);
 	}
 }
 
@@ -263,6 +259,5 @@
 
 .admin-app .admin-app__updates-empty.is-all {
 	margin-block: var(--wpds-dimension-padding-3xl) 0;
-	font-size: var(--wpds-typography-font-size-lg);
-	font-weight: var(--wpds-typography-font-weight-emphasis);
+	font: var(--wp-admin-text-section);
 }

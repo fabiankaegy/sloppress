@@ -38,6 +38,14 @@ export const getButtonProps = < T extends object >( {
 		size: 'compact',
 	} ) as const;
 
+/** Returns the overlays when they are there, for what does not replace anything. */
+export const useLoadedOverlays = () =>
+	useSyncExternalStore(
+		subscribeBundles,
+		() =>
+			getRegisteredBundle( 'overlays' ) as unknown as Overlays | undefined
+	);
+
 /**
  * Returns the menu, the dialog and the tooltip of the frame, when they can replace a button that is there
  * already. They need more code than the rest of the frame together, so they load in a quiet moment, or when
@@ -51,11 +59,7 @@ export function useOverlays(
 	ref: RefObject< HTMLButtonElement | null >,
 	isClicked = false
 ) {
-	const overlays = useSyncExternalStore(
-		subscribeBundles,
-		() =>
-			getRegisteredBundle( 'overlays' ) as unknown as Overlays | undefined
-	);
+	const overlays = useLoadedOverlays();
 	const [ isWaiting, setIsWaiting ] = useState( ! overlays );
 	useEffect( () => {
 		const button = ref.current;

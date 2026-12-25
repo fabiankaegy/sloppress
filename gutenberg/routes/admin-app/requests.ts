@@ -213,14 +213,18 @@ let lastChange: Promise< unknown > = Promise.resolve();
  * Makes a change once those before it are done, so that the server gets them in the order that
  * the user made them, and the last answer has all of them.
  *
- * @param save Sends the request.
+ * @param save         Sends the request.
+ * @param isBackground Whether it takes long, so that other screens open without waiting for it.
  * @return What `save()` returned.
  */
 export function inOrder< Result >(
-	save: () => Promise< Result >
+	save: () => Promise< Result >,
+	isBackground = false
 ): Promise< Result > {
 	const change = lastChange.then( save );
 	lastChange = change.catch( () => {} );
-	trackChange( change );
+	if ( ! isBackground ) {
+		trackChange( change );
+	}
 	return change;
 }

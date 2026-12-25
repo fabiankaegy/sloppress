@@ -1,16 +1,24 @@
 import { useRef, useState } from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
 import { Button, ButtonLink, Link } from '@wordpress/ui';
-import type { ComponentProps, ReactElement, ReactNode, SVGProps } from 'react';
+import type {
+	ComponentProps,
+	CSSProperties,
+	ReactElement,
+	ReactNode,
+	SVGProps,
+} from 'react';
 import { AdminPage, type AdminNavigationConfig } from './admin-page';
 import {
 	FrameIconButton,
 	getButtonProps,
 	loadOverlays,
 	PlainIconButton,
+	useLoadedOverlays,
 	useOverlays,
 } from './icon-button';
+import { useListWidth } from './list-width';
 import { showMessage } from './messages';
 import type { FrameMenuItem } from './overlays';
 import type { PanelWidth } from './panel';
@@ -19,40 +27,13 @@ import { placePrinted } from './screen-data';
 import { Snackbars } from './snackbars';
 import type { AdminScreenState } from './use-admin-screen';
 
-/**
- * Whether there is no room for the label of a button next to the title on a phone. This
- * depends on the text and not on its size, so that nothing moves after the first paint.
- *
- * @param label The label.
- */
-const isLong = ( label: string ) => label.length > 12;
-
-/**
- * The class of a button in the header.
- *
- * @param label The label.
- * @param names Other classes.
- */
-const getActionClass = ( label: string, ...names: ( string | false )[] ) =>
-	[ 'admin-app__action', isLong( label ) && 'has-long-label', ...names ]
-		.filter( Boolean )
-		.join( ' ' );
-
-/**
- * The label of a button in the header.
- *
- * @param props
- * @param props.children The text.
- */
-const ActionLabel = ( { children }: { children: string } ) => (
-	<span className="admin-app__action-label">{ children }</span>
-);
-
 /** What PHP knows about every screen. See `wp_admin_app_get_screen()`. */
 export interface ScreenData {
 	title: string;
 	/** The admin color scheme of the user. */
 	colorScheme: string;
+	/** The setting of the user for the width of a list with a preview. */
+	listWidth: { name: string; value: number };
 	/** Whether a plugin adds to the screen options. */
 	hasScreenSettings: boolean;
 	/** What the screen is for. */
@@ -98,6 +79,29 @@ export interface HeaderAction {
 	isPressed?: boolean;
 	disabled?: boolean;
 	onClick: () => void;
+}
+
+/** What a button of the header does, no matter where it comes from. */
+interface HeaderButton extends Omit< HeaderAction, 'onClick' > {
+	href?: string;
+	onClick?: () => void;
+}
+
+/** The class of the buttons that are in the menu on a phone. */
+const NOT_ON_PHONE = 'admin-app__not-on-phone';
+
+/**
+ * On a phone, a button with a longer label only shows its icon. The number of characters decides, so that nothing
+ * moves after the first paint.
+ */
+const MAX_LABEL = 12;
+
+/** Whether the header has no room for these buttons. The styles decide that. */
+function isInMenu() {
+	const button = document.querySelector(
+		`.admin-app__panel.is-main .${ NOT_ON_PHONE }`
+	);
+	return !! button && getComputedStyle( button ).display === 'none';
 }
 
 /** A view of a list, or a part of a screen. */
@@ -146,15 +150,18 @@ function clickTitleAction( label: string ) {
  * @param props
  * @param props.data     The data of the screen.
  * @param props.actions  The actions of plugins.
+ * @param props.buttons  The buttons of the header that are in here on a phone.
  * @param props.onSubmit Gets the form of the screen options.
  */
 function ScreenMenu( {
 	data,
 	actions,
+	buttons,
 	onSubmit,
 }: {
 	data: ScreenData;
-	actions: HeaderAction[];
+	actions: HeaderButton[];
+	buttons: HeaderButton[];
 	onSubmit: ( form: HTMLFormElement ) => void;
 } ) {
 	const buttonRef = useRef< HTMLButtonElement >( null );
@@ -164,13 +171,12 @@ function ScreenMenu( {
 	const [ panel, setPanel ] = useState< Panel | null >( null );
 	const [ isPanelOpen, setIsPanelOpen ] = useState( false );
 
-	if (
+	const isOnlyForButtons =
 		! actions.length &&
-		! data.links?.length &&
 		! data.classicUrl &&
 		! data.hasHelp &&
-		! data.hasScreenSettings
-	) {
+		! data.hasScreenSettings;
+	if ( isOnlyForButtons && ! buttons.length ) {
 		return null;
 	}
 
@@ -186,53 +192,49 @@ function ScreenMenu( {
 		} );
 	};
 
-	const items: FrameMenuItem[] = actions.map(
-		( { id, label, disabled, onClick } ) => ( {
+	/** Returns what is in the menu, which depends on the space and on what WordPress prints. */
+	const getItems = () => {
+		const items: FrameMenuItem[] = [
+			...( isInMenu() ? buttons : [] ),
+			...actions,
+		].map( ( { id, label, disabled, href, onClick } ) => ( {
 			id,
 			label,
 			disabled,
+			href,
 			onClick,
-		} )
-	);
-	for ( const { label, url } of data.links ?? [] ) {
-		items.push( {
-			id: `link-${ label }`,
-			label,
-			// On a phone, there is no room for them in the header.
-			isOnlyNarrow: true,
-			...( url
-				? { href: url }
-				: { onClick: () => clickTitleAction( label ) } ),
-		} );
-	}
-	for ( const [ id, panelId ] of Object.entries( PANELS ) ) {
-		const label = document.getElementById( id )?.textContent;
-		if (
-			label &&
-			( id !== 'show-settings-link' || data.hasScreenSettings )
-		) {
+		} ) );
+		for ( const [ id, panelId ] of Object.entries( PANELS ) ) {
+			const label = document.getElementById( id )?.textContent;
+			if (
+				label &&
+				( id !== 'show-settings-link' || data.hasScreenSettings )
+			) {
+				items.push( {
+					id,
+					label,
+					onClick: () => {
+						setPanel( { id: panelId, label } );
+						setIsPanelOpen( true );
+					},
+				} );
+			}
+		}
+		if ( data.classicUrl ) {
 			items.push( {
-				id,
-				label,
-				onClick: () => {
-					setPanel( { id: panelId, label } );
-					setIsPanelOpen( true );
-				},
+				id: 'classic',
+				label: data.classicLabel ?? '',
+				info: data.classicInfo ?? undefined,
+				href: data.classicUrl,
 			} );
 		}
-	}
-	if ( data.classicUrl ) {
-		items.push( {
-			id: 'classic',
-			label: data.classicLabel ?? '',
-			info: data.classicInfo ?? undefined,
-			href: data.classicUrl,
-		} );
-	}
+		return items;
+	};
 
 	const button = {
 		icon: moreVertical,
 		label: __( 'Options' ),
+		className: isOnlyForButtons ? 'admin-app__only-phone' : undefined,
 	};
 	if ( ! overlays ) {
 		return (
@@ -249,7 +251,7 @@ function ScreenMenu( {
 		<>
 			<overlays.FrameMenu
 				button={ getButtonProps( button ) }
-				items={ items }
+				getItems={ getItems }
 				isInitialOpen={ isClicked }
 			/>
 			{ panel && (
@@ -268,24 +270,71 @@ function ScreenMenu( {
 }
 
 /**
- * Returns the text for the `count` of a list.
+ * A button of the header.
  *
- * @param shown The number of items on the page.
- * @param total The number of all items.
+ * @param props
+ * @param props.button   What it is.
+ * @param props.isInMenu Whether it is in the menu on a phone.
  */
-export function getItemCount( shown: number, total: number ) {
-	return shown < total
-		? sprintf(
-				/* translators: 1: Number of items on the page. 2: Number of all items. */
-				__( 'Showing %1$s of %2$s items' ),
-				shown.toLocaleString(),
-				total.toLocaleString()
-			)
-		: sprintf(
-				/* translators: %s: Number of items. */
-				_n( '%s item', '%s items', total ),
-				total.toLocaleString()
-			);
+function HeaderControl( {
+	button: {
+		label,
+		icon,
+		href,
+		isPressed,
+		opensPanel,
+		variant,
+		// A button for a panel is the one that adds something.
+		hasPlus = opensPanel && ! variant,
+		disabled,
+		onClick,
+	},
+	isInMenu: isAlsoInMenu,
+}: {
+	button: HeaderButton;
+	isInMenu: boolean;
+} ) {
+	const shownIcon = icon ?? ( hasPlus ? plus : undefined );
+	const className =
+		[
+			opensPanel && 'admin-app__only-narrow',
+			isAlsoInMenu && NOT_ON_PHONE,
+			shownIcon && label.length > MAX_LABEL && 'admin-app__long-action',
+		]
+			.filter( Boolean )
+			.join( ' ' ) || undefined;
+	if ( isPressed !== undefined && icon ) {
+		return (
+			<FrameIconButton
+				className={ className }
+				icon={ icon }
+				label={ label }
+				aria-pressed={ isPressed }
+				disabled={ disabled }
+				onClick={ onClick }
+			/>
+		);
+	}
+	const props = {
+		className,
+		variant:
+			( variant ?? ( opensPanel ? 'primary' : 'secondary' ) ) ===
+			'primary'
+				? 'solid'
+				: 'outline',
+		size: 'compact',
+		children: (
+			<>
+				{ shownIcon && <Button.Icon icon={ shownIcon } /> }
+				<span className="admin-app__action-label">{ label }</span>
+			</>
+		),
+	} as const;
+	return href ? (
+		<ButtonLink { ...props } href={ href } />
+	) : (
+		<Button { ...props } disabled={ disabled } onClick={ onClick } />
+	);
 }
 
 /**
@@ -338,6 +387,8 @@ export function AdminScreen( {
 	form?: ComponentProps< 'form' >;
 	children: ReactNode;
 } ) {
+	const [ listWidth, setListWidth ] = useListWidth( data.listWidth );
+	const overlays = useLoadedOverlays();
 	const Surface = ( form ? 'form' : 'div' ) as 'form';
 	const links = navigation?.items
 		.filter(
@@ -363,6 +414,43 @@ export function AdminScreen( {
 			),
 		} ) );
 
+	const buttons: HeaderButton[] = [
+		...actions.filter(
+			( { isPrimary, opensPanel } ) => isPrimary || opensPanel
+		),
+		...( data.links ?? [] ).map( ( { label, url } ) => ( {
+			id: `link-${ label }`,
+			label,
+			href: url ?? undefined,
+			onClick: url ? undefined : () => clickTitleAction( label ),
+		} ) ),
+		...( data.primaryAction
+			? [
+					{
+						id: 'primary-action',
+						label: data.primaryAction.label,
+						href: data.primaryAction.url,
+						variant: 'primary' as const,
+						hasPlus: true,
+					},
+				]
+			: [] ),
+	];
+	// On a phone, the title needs the room. So only the most important button stays.
+	const mainButton =
+		buttons.find( ( { opensPanel } ) => opensPanel ) ??
+		buttons.find( ( { variant } ) => variant === 'primary' ) ??
+		buttons.find( ( { isPressed } ) => isPressed === undefined );
+	const menuButtons = buttons.filter(
+		( button ) =>
+			button !== mainButton &&
+			button.isPressed === undefined &&
+			// One that saves is only of use where people see it.
+			! actions.some(
+				( { id, variant } ) => id === button.id && variant === 'primary'
+			)
+	);
+
 	return (
 		<div className="admin-app">
 			<Surface
@@ -370,6 +458,13 @@ export function AdminScreen( {
 				className={ `admin-app__surface ${
 					form?.className ?? ''
 				}`.trim() }
+				style={
+					listWidth
+						? ( {
+								'--admin-app-list-width': `${ listWidth }px`,
+							} as CSSProperties )
+						: undefined
+				}
 			>
 				{ ( isNavigating || isChanging ) && (
 					<div className="admin-app__progress" />
@@ -412,121 +507,13 @@ export function AdminScreen( {
 					}
 					actions={
 						<>
-							{ actions
-								.filter(
-									( { isPrimary, opensPanel } ) =>
-										isPrimary || opensPanel
-								)
-								.map( ( action ) => {
-									const {
-										id,
-										label,
-										icon,
-										isPressed,
-										opensPanel,
-										disabled,
-										onClick,
-									} = action;
-									const narrow =
-										!! opensPanel &&
-										'admin-app__only-narrow';
-									if ( isPressed !== undefined && icon ) {
-										return (
-											<FrameIconButton
-												key={ id }
-												className={
-													narrow || undefined
-												}
-												icon={ icon }
-												label={ label }
-												aria-pressed={ isPressed }
-												disabled={ disabled }
-												onClick={ onClick }
-											/>
-										);
-									}
-									const variant =
-										action.variant ??
-										( opensPanel
-											? 'primary'
-											: 'secondary' );
-									const hasPlus =
-										action.hasPlus ||
-										( opensPanel && ! action.variant );
-									const shownIcon =
-										icon ?? ( hasPlus ? plus : undefined );
-									return (
-										<Button
-											key={ id }
-											className={ getActionClass(
-												label,
-												narrow,
-												!! shownIcon && 'has-icon'
-											) }
-											variant={
-												variant === 'primary'
-													? 'solid'
-													: 'outline'
-											}
-											size="compact"
-											disabled={ disabled }
-											onClick={ onClick }
-										>
-											{ shownIcon && (
-												<Button.Icon
-													icon={ shownIcon }
-												/>
-											) }
-											<ActionLabel>{ label }</ActionLabel>
-										</Button>
-									);
-								} ) }
-							{ data.links?.map( ( { label, url } ) =>
-								url ? (
-									<ButtonLink
-										key={ label }
-										className={ getActionClass(
-											label,
-											'is-link'
-										) }
-										variant="outline"
-										size="compact"
-										href={ url }
-									>
-										<ActionLabel>{ label }</ActionLabel>
-									</ButtonLink>
-								) : (
-									<Button
-										key={ label }
-										className={ getActionClass(
-											label,
-											'is-link'
-										) }
-										variant="outline"
-										size="compact"
-										onClick={ () =>
-											clickTitleAction( label )
-										}
-									>
-										<ActionLabel>{ label }</ActionLabel>
-									</Button>
-								)
-							) }
-							{ data.primaryAction && (
-								<ButtonLink
-									className={ getActionClass(
-										data.primaryAction.label,
-										'has-icon'
-									) }
-									size="compact"
-									href={ data.primaryAction.url }
-								>
-									<Button.Icon icon={ plus } />
-									<ActionLabel>
-										{ data.primaryAction.label }
-									</ActionLabel>
-								</ButtonLink>
-							) }
+							{ buttons.map( ( button ) => (
+								<HeaderControl
+									key={ button.id }
+									button={ button }
+									isInMenu={ menuButtons.includes( button ) }
+								/>
+							) ) }
 							{ menu }
 							<ScreenMenu
 								data={ data }
@@ -534,6 +521,7 @@ export function AdminScreen( {
 									( { isPrimary, opensPanel } ) =>
 										! isPrimary && ! opensPanel
 								) }
+								buttons={ menuButtons }
 								onSubmit={ ( options ) => {
 									const body = new FormData( options );
 									void submit( ( send ) =>
@@ -567,6 +555,12 @@ export function AdminScreen( {
 						</div>
 					) }
 				</AdminPage>
+				{ width === 'list' && panels && overlays && (
+					<overlays.Divider
+						width={ listWidth }
+						onChange={ setListWidth }
+					/>
+				) }
 				{ panels }
 				<Snackbars messages={ messages } onRemove={ removeMessage } />
 			</Surface>

@@ -11,6 +11,7 @@ import {
 import type { ComponentProps } from 'react';
 import { PanelContent, type Panel } from './panel-content';
 
+export { Divider } from './divider';
 export { IconButton };
 
 export interface FrameMenuItem {
@@ -20,29 +21,46 @@ export interface FrameMenuItem {
 	info?: string;
 	href?: string;
 	disabled?: boolean;
-	/** Whether it is only for a window without room for it in the header. */
-	isOnlyNarrow?: boolean;
 	onClick?: () => void;
 }
 
-const getClass = ( isOnlyNarrow?: boolean ) =>
-	isOnlyNarrow ? 'admin-app__only-in-narrow-menu' : undefined;
+/**
+ * What is in the menu. It is only there while the menu is open.
+ *
+ * @param props
+ * @param props.getItems Returns the items.
+ */
+const Items = ( { getItems }: { getItems: () => FrameMenuItem[] } ) =>
+	getItems().map( ( { id, label, info, href, disabled, onClick } ) =>
+		href ? (
+			<Menu.LinkItem key={ id } href={ href } closeOnClick>
+				<Menu.ItemLabel>{ label }</Menu.ItemLabel>
+				{ !! info && (
+					<Menu.ItemDescription>{ info }</Menu.ItemDescription>
+				) }
+			</Menu.LinkItem>
+		) : (
+			<Menu.Item key={ id } disabled={ disabled } onClick={ onClick }>
+				<Menu.ItemLabel>{ label }</Menu.ItemLabel>
+			</Menu.Item>
+		)
+	);
 
 /**
  * A button with an icon, and its menu.
  *
  * @param props
  * @param props.button        The button.
- * @param props.items         What is in the menu.
+ * @param props.getItems      Returns what is in the menu, when it opens.
  * @param props.isInitialOpen Whether someone has clicked the button before this has loaded.
  */
 export function FrameMenu( {
 	button,
-	items,
+	getItems,
 	isInitialOpen,
 }: {
 	button: ComponentProps< typeof IconButton >;
-	items: FrameMenuItem[];
+	getItems: () => FrameMenuItem[];
 	isInitialOpen: boolean;
 } ) {
 	useEnableWpCompatOverlaySlot();
@@ -54,41 +72,7 @@ export function FrameMenu( {
 				aria-label={ button.label }
 				positioner={ <Menu.Positioner align="end" /> }
 			>
-				{ items.map(
-					( {
-						id,
-						label,
-						info,
-						href,
-						disabled,
-						isOnlyNarrow,
-						onClick,
-					} ) =>
-						href ? (
-							<Menu.LinkItem
-								key={ id }
-								className={ getClass( isOnlyNarrow ) }
-								href={ href }
-								closeOnClick
-							>
-								<Menu.ItemLabel>{ label }</Menu.ItemLabel>
-								{ !! info && (
-									<Menu.ItemDescription>
-										{ info }
-									</Menu.ItemDescription>
-								) }
-							</Menu.LinkItem>
-						) : (
-							<Menu.Item
-								key={ id }
-								className={ getClass( isOnlyNarrow ) }
-								disabled={ disabled }
-								onClick={ onClick }
-							>
-								<Menu.ItemLabel>{ label }</Menu.ItemLabel>
-							</Menu.Item>
-						)
-				) }
+				<Items getItems={ getItems } />
 			</Menu.Popup>
 		</Menu.Root>
 	);
