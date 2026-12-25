@@ -1,0 +1,58 @@
+export type RunState =
+	'queued' | 'running' | 'waiting' | 'completed' | 'failed' | 'canceled';
+
+export interface RunEvent< Data = any > {
+	/** Numbers grow. Some can be missing. */
+	seq: number;
+	/** A timestamp in seconds. */
+	time: number;
+	type: string;
+	data: Data;
+}
+
+export interface RunQuestion {
+	message: string;
+	/** JSON schema of the answer. */
+	schema?: Record< string, any >;
+}
+
+export interface Run< Result = any > {
+	id: string;
+	type: string;
+	label: string;
+	state: RunState;
+	input: any;
+	progress: {
+		time: number;
+		done?: number;
+		total?: number;
+		message?: string;
+	} | null;
+	result: Result | null;
+	error: string | null;
+	questions: Record< string, RunQuestion >;
+	/** How many runs come before this one, while it is queued. */
+	ahead: number;
+}
+
+/** How the events arrive: as they happen, or because the browser asks again and again. */
+export type Delivery = 'stream' | 'padded' | 'poll';
+
+export interface WatchOptions {
+	/** Gets each event once, in order. */
+	onEvent?: ( event: RunEvent ) => void;
+	/** Gets the run when its state or its questions change. */
+	onChange?: ( run: Run ) => void;
+	/** Gets the reason while the site can not be reached, and null when it can again. */
+	onConnection?: ( error: Error | null ) => void;
+	/** Number of the last event that is known already. */
+	after?: number;
+	/** Stops watching. The run goes on. */
+	signal?: AbortSignal;
+}
+
+/** Sends a request to a path of the REST API. Rejects when the status is not a success. */
+export type Request = (
+	path: string,
+	options?: { method?: string; data?: unknown; signal?: AbortSignal }
+) => Promise< Response >;
