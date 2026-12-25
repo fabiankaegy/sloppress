@@ -763,76 +763,134 @@ final class WP_Change_Log {
 	}
 
 	/**
-	 * Takes a change back.
+	 * Takes changes back.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @see wp_undo_change()
 	 *
-	 * @param string $id      ID.
-	 * @param float  $seconds How long it can take.
+	 * @param string[] $ids     IDs.
+	 * @param float    $seconds How long it can take.
 	 * @return array|WP_Error Result.
 	 */
-	public static function undo( string $id, float $seconds ) {
-		$end    = microtime( true ) + $seconds;
-		$record = preg_match( '/^[A-Za-z0-9_-]{1,64}$/D', $id ) ? self::find( strtolower( $id ) ) : null;
-		if ( ! $record || get_current_user_id() !== (int) $record->post_author ) {
-			return new WP_Error( 'change_not_found', __( 'You have no such change, or it is more than 30 days old.' ), array( 'status' => 404 ) );
+	public static function undo( array $ids, float $seconds ) {
+		$end     = microtime( true ) + $seconds;
+		$records = array();
+		foreach ( $ids as $id ) {
+			$record = preg_match( '/^[A-Za-z0-9_-]{1,64}$/D', $id ) ? self::find( strtolower( $id ) ) : null;
+			if ( ! $record || get_current_user_id() !== (int) $record->post_author ) {
+				return new WP_Error( 'change_not_found', __( 'You have no such change, or it is more than 30 days old. Nothing was undone.' ), array( 'status' => 404 ) );
+			}
+			if ( self::get_id() === $record->post_name ) {
+				return new WP_Error( 'change_running', __( 'A change can not undo itself.' ), array( 'status' => 409 ) );
+			}
+			$records[ $record->ID ] = $record;
 		}
-		if ( self::$id === $record->post_name ) {
-			return new WP_Error( 'change_running', __( 'A change can not undo itself.' ), array( 'status' => 409 ) );
+		if ( ! $records ) {
+			return new WP_Error( 'change_not_found', __( 'There is no change to undo.' ), array( 'status' => 400 ) );
 		}
+		// The newest first: an older one knows nothing about what came after it.
+		krsort( $records );
+
 		if ( '' === self::get_id() ) {
 			// A second call goes on with the same one.
-			$undo_id = get_post_meta( $record->ID, self::UNDONE_KEY, true );
+			$undo_id = get_post_meta( array_key_first( $records ), self::UNDONE_KEY, true );
 			$undo_id = $undo_id ? $undo_id : wp_generate_uuid4();
+			$titles  = array_unique( array_filter( wp_list_pluck( $records, 'post_title' ) ) );
 			/* translators: %s: What a person asked for. */
-			$title = '' === $record->post_title ? __( 'Undone' ) : sprintf( __( 'Undone: %s' ), $record->post_title );
-			return self::run( $undo_id, static fn() => self::undo( $id, $seconds ), $title );
+			$title = $titles ? sprintf( __( 'Undone: %s' ), implode( ', ', $titles ) ) : __( 'Undone' );
+			return self::run( $undo_id, static fn() => self::undo( $ids, $seconds ), $title );
 		}
 
-		$changes = self::read( $record );
-		$result  = array(
+		$result = array(
 			'is_done'     => true,
 			'change'      => self::get_id(),
 			'items'       => array(),
 			'others'      => array(),
-			'cannot_undo' => $changes['notes'],
+			'cannot_undo' => array(),
 		);
+		foreach ( $records as $record ) {
+			// Before the work, so that a second call finds it when PHP stops.
+			self::set_undone( $record, true );
+			$changes               = self::read( $record );
+			$count                 = count( $result['items'] );
+			$result['cannot_undo'] = array_values( array_unique( array_merge( $result['cannot_undo'], $changes['notes'] ) ) );
+			$result['is_done']     = $result['is_done'] && self::undo_changes( $changes, $end, $result );
+			if ( $result['is_done'] && count( $result['items'] ) === $count && ( $changes['posts'] || $changes['options'] ) && $result['others'] ) {
+				self::set_undone( $record, false );
+			}
+		}
+
+		// The same thing can be in several of the changes. When one of them can not go back, it is not as before.
+		$result['others'] = array_values( $result['others'] );
+		$result['items']  = array_values( array_diff_key( $result['items'], array_flip( array_map( array( self::class, 'get_item_key' ), $result['others'] ) ) ) );
+		return $result;
+	}
+
+	/**
+	 * Notes whether somebody took a change back.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $record    The change.
+	 * @param bool    $is_undone Whether it is taken back.
+	 */
+	private static function set_undone( WP_Post $record, bool $is_undone ): void {
 		self::$is_writing = true;
-		update_post_meta( $record->ID, self::UNDONE_KEY, self::get_id() );
+		if ( $is_undone ) {
+			update_post_meta( $record->ID, self::UNDONE_KEY, self::get_id() );
+		} else {
+			delete_post_meta( $record->ID, self::UNDONE_KEY );
+		}
 		self::$is_writing = false;
+	}
+
+	/**
+	 * Returns a key for a post or a setting.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $item Item with a `type` and `id`.
+	 */
+	private static function get_item_key( array $item ): string {
+		return ( 'option' === $item['type'] ? 'option:' : 'post:' ) . $item['id'];
+	}
+
+	/**
+	 * Takes the rows of one change back.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $changes What `read()` returns.
+	 * @param float $end     When to stop.
+	 * @param array $result  Result. Gets the `items` and the `others`, by their key.
+	 * @return bool Whether there was time for all of it.
+	 */
+	private static function undo_changes( array $changes, float $end, array &$result ): bool {
+		$add = static function ( array $item, string $reason ) use ( &$result ): void {
+			$list = '' === $reason ? 'items' : 'others';
+
+			$result[ $list ][ self::get_item_key( $item ) ] = $item + array_filter( compact( 'reason' ) );
+		};
 
 		// What is new comes last, because the others can use it.
 		uasort( $changes['posts'], static fn( array $a, array $b ): int => isset( $a['new'] ) <=> isset( $b['new'] ) );
 		foreach ( $changes['posts'] as $post_id => $rows ) {
 			if ( microtime( true ) > $end ) {
-				$result['is_done'] = false;
-				return $result;
+				return false;
 			}
 			$item   = self::describe_post( $post_id );
 			$reason = WP_Abilities_Content_Blocks::run_alone(
 				array( 'where' => array( 'id' => $post_id ) ),
 				static fn(): string => isset( $rows['new'] ) ? self::remove_post( $post_id, $rows['new'] ) : self::restore_post( $post_id, $rows )
 			);
-			if ( is_wp_error( $reason ) ) {
-				$reason = $reason->get_error_message();
-			}
-			if ( '' === $reason ) {
-				$result['items'][] = self::describe_post( $post_id );
-			} else {
-				$result['others'][] = $item + compact( 'reason' );
-			}
+			$reason = is_wp_error( $reason ) ? $reason->get_error_message() : $reason;
+			$add( '' === $reason ? self::describe_post( $post_id ) : $item, $reason );
 		}
 		foreach ( $changes['options'] as $name => $row ) {
-			$reason = self::restore_option( $name, $row );
-			if ( '' === $reason ) {
-				$result['items'][] = self::describe_option( $name );
-			} else {
-				$result['others'][] = self::describe_option( $name ) + compact( 'reason' );
-			}
+			$add( self::describe_option( $name ), self::restore_option( $name, $row ) );
 		}
-		return $result;
+		return true;
 	}
 
 	/**

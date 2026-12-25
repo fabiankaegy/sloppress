@@ -67,17 +67,18 @@ function wp_get_changes( string $id = '' ): array {
 }
 
 /**
- * Takes a change back: everything goes back to what it was before.
+ * Takes changes back: everything goes back to what it was before.
  *
  * What somebody has changed since stays as it is. Calling it again goes on where it stopped, and does nothing twice.
- * Undoing is a change with an ID of its own, so it can be undone too.
+ * Undoing is a change with an ID of its own, so it can be undone too. Several changes go back together, the newest first,
+ * because an app often needs more than one request for what a person asked for.
  *
  * @since 7.3.0
  *
- * @param string $id      ID of the change.
- * @param float  $seconds Optional. How long this can take. Default 20.
+ * @param string|string[] $ids     ID of the change, or several.
+ * @param float           $seconds Optional. How long this can take. Default 20.
  * @return array|WP_Error {
- *     The result, or an error if the current user has no such change.
+ *     The result, or an error if the current user does not have one of these changes.
  *
  *     @type bool     $is_done     Whether there was time for all of it. Otherwise, call this again.
  *     @type string   $change      ID of the change that undoing it made.
@@ -86,6 +87,6 @@ function wp_get_changes( string $id = '' ): array {
  *     @type string[] $cannot_undo Sentences about what can not go back.
  * }
  */
-function wp_undo_change( string $id, float $seconds = 20 ) {
-	return WP_Change_Log::undo( $id, $seconds );
+function wp_undo_change( $ids, float $seconds = 20 ) {
+	return WP_Change_Log::undo( array_map( 'strval', (array) $ids ), $seconds );
 }

@@ -107,6 +107,27 @@ class Tests_Changes extends WP_UnitTestCase {
 		$this->assertSame( 'New tagline', get_option( 'blogdescription' ) );
 	}
 
+	/**
+	 * An app often needs several calls for what a person asked for.
+	 */
+	public function test_takes_several_changes_back_together() {
+		$post = self::create();
+		foreach ( array( 'First', 'Second', 'Third' ) as $content ) {
+			wp_run_as_change( "change-$content", static fn() => self::update( $post->ID, array( 'post_content' => $content ) ) );
+		}
+
+		// An older one alone would take the newer ones away.
+		$this->assertSame( array( $post->ID ), array_column( wp_undo_change( 'change-First' )['others'], 'id' ) );
+		$this->assertFalse( wp_get_changes( 'change-First' )[0]['is_undone'] );
+		$this->assertSame( 'change_not_found', wp_undo_change( array( 'change-Third', 'no' ) )->get_error_code() );
+		$this->assertSame( 'Third', get_post( $post->ID )->post_content );
+
+		// The order does not matter.
+		$undo = wp_undo_change( array( 'change-First', 'change-Third', 'change-Second' ) );
+		$this->assertSame( array( array( $post->ID ), array() ), array( array_column( $undo['items'], 'id' ), $undo['others'] ) );
+		$this->assertSame( 'Before', get_post( $post->ID )->post_content );
+	}
+
 	public function test_leaves_what_somebody_changed_since() {
 		$posts = array( self::create(), self::create(), self::create() );
 		$new   = wp_run_as_change(

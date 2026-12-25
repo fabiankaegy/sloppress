@@ -53,7 +53,7 @@ final class WP_Abilities_Changes {
 			'core/changes-query',
 			array(
 				'label'               => __( 'Query Changes' ),
-				'description'         => __( 'Lists what apps and agents changed for the current user in the last 30 days, the newest first. Everything that belongs to one request is one change, and `core/change-undo` takes all of it back.' ),
+				'description'         => __( 'Lists what apps and agents changed for the current user in the last 30 days, the newest first. What the person asked for can be several of them, one for each call. `core/change-undo` takes them back together.' ),
 				'category'            => 'site',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -93,17 +93,20 @@ final class WP_Abilities_Changes {
 		wp_register_ability(
 			'core/change-undo',
 			array(
-				'label'               => __( 'Undo a Change' ),
-				'description'         => __( 'Takes back everything that one request changed: posts, templates, patterns, styles, terms, and settings. What somebody has changed since stays, and is in `others` with the reason. Tell the person about these, and about `cannot_undo`. If `is_done` is false, call it again with the same `id`. The answer has a `change` of its own, so this can be undone too.' ),
+				'label'               => __( 'Undo Changes' ),
+				'description'         => __( 'Takes back everything that a request changed: posts, templates, patterns, styles, terms, and settings. When you needed several calls for what the person asked for, send the IDs of all of them. What somebody has changed since stays, and is in `others` with the reason. Tell the person about these, and about `cannot_undo`. If `is_done` is false, call it again with the same `ids`. The answer has a `change` of its own, so this can be undone too.' ),
 				'category'            => 'site',
 				'input_schema'        => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
-					'required'             => array( 'id' ),
+					'required'             => array( 'ids' ),
 					'properties'           => array(
-						'id' => array(
-							'type'        => 'string',
-							'description' => __( 'The `id` of the change, from `core/changes-query`.' ),
+						'ids' => array(
+							'type'        => 'array',
+							'minItems'    => 1,
+							'maxItems'    => 100,
+							'items'       => array( 'type' => 'string' ),
+							'description' => __( 'The `id` of each change, from the answer of your call or from `core/changes-query`.' ),
 						),
 					),
 				),
@@ -119,7 +122,7 @@ final class WP_Abilities_Changes {
 						'cannot_undo' => $notes,
 					),
 				),
-				'execute_callback'    => static fn( $input ) => wp_undo_change( rest_sanitize_object( $input )['id'] ),
+				'execute_callback'    => static fn( $input ) => wp_undo_change( rest_sanitize_object( $input )['ids'] ),
 				// Each item has its own check.
 				'permission_callback' => static fn(): bool => current_user_can( 'edit_posts' ),
 				'meta'                => array(
