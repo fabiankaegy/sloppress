@@ -1,0 +1,27 @@
+import type { Screen } from '../types';
+
+export interface TwoFactorData extends Screen {
+	userId: number;
+	userName: string;
+	/** Whether someone looks at their own. Others can only turn it off. */
+	isSelf: boolean;
+	/** Whether this session had a second factor in the last minutes. */
+	isConfirmed: boolean;
+	app: {
+		created: string;
+		/** How long ago, such as "2 hours". */
+		used: string;
+		/** Whether the keys of the site have changed, so that its codes do not work anymore. */
+		isBroken: boolean;
+	} | null;
+	recovery: { left: number; total: number; created: string } | null;
+}
+
+/** An app that someone sets up. */
+export interface NewApp {
+	secret: string;
+	/** The address that opens an authenticator app on this device. */
+	uri: string;
+	/** The QR code, as an SVG image. */
+	image: string;
+}

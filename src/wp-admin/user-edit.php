@@ -781,6 +781,8 @@ switch ( $action ) {
 								</tr>
 							<?php endif; ?>
 
+							<?php wp_two_factor_setting_row( $profile_user ); ?>
+
 							<?php if ( IS_PROFILE_PAGE && count( $sessions->get_all() ) === 1 ) : ?>
 								<tr class="user-sessions-wrap hide-if-no-js">
 									<th><?php _e( 'Sessions' ); ?></th>

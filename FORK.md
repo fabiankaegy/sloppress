@@ -1225,6 +1225,26 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `loginMethods.php` and `loginWithoutWayBack.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/login-methods.test.js` with the example plugin `tests/e2e/assets/login-methods.php`, which is also the company.
 
+### Two-factor authentication
+
+**Intent:** Everybody can protect their account without a plugin: with a code from an app on their phone, and with recovery codes for when it is lost. Nobody is locked out when something changes on the server.
+
+- **At the login** it is the step `core/two-factor`, see "Steps of the login". It has two `ways`, and any step can have several: WordPress draws the links between them.
+- **The secret of the app** is encrypted with a key from the salts in `wp-config.php`, because who only has the database must not be able to use it. **When the salts change,** nobody can read it anymore. It stays on then: people use a recovery code, or get a code by email (`WP_Login_Email_Code`), and set the app up again. Damaged data does the same, and never turns it off.
+- **Recovery codes** are hashes. They show once, to copy, download or print.
+- **A code works once,** also when it comes several times at the same moment, because only one request can change the row in the database. There are 20 tries for each user and hour. After 10 wrong ones, the person gets an email that someone may know the password.
+- **The QR code** comes from PHP (`WP_QR_Code`), so no other service sees the secret, and nothing loads for it.
+- **The screen** is `page=two-factor`. The profile has one row that says whether it is on, and leads there. Changing something needs a second factor from the last 10 minutes. Turning it on logs the person out everywhere else.
+- **For someone else,** who can edit the user can see what is set up and turn it off. Nobody can set it up for others. The person gets an email about every change.
+- **WP-CLI:** `wp two-factor list`, `reset` for someone who is locked out, and `import`, which reads the secrets and codes of a plugin from any meta key.
+- **Only in the app:** The classic profile does not have the row.
+
+**When syncing:** `wp_salt( 'secure_auth' )` is the key for the encryption, and the text of it in `get_encryption_key()` must not change.
+
+**Files:** `class-wp-two-factor.php`, `class-wp-qr-code.php` and `class-wp-cli-two-factor-command.php` in `src/wp-includes/`, `src/wp-admin/includes/admin-app-two-factor.php`, and `gutenberg/routes/admin-screen/two-factor/`. Small changes are in `src/wp-admin/user-edit.php` and `src/wp-admin/includes/admin-app-forms.php`.
+
+**Tests:** `tests/phpunit/tests/login/twoFactor.php` and `tests/e2e/specs/two-factor.test.js`.
+
 ### Where something is used
 
 **Intent:** Before someone changes or deletes a template, template part, pattern, menu, image, or site fact, they can see which pages it changes. `wp_get_uses( $type, $id )` answers this for a site of any size without searching all content. After a design idea by James Koster.

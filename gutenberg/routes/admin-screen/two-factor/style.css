@@ -1,0 +1,166 @@
+/* Two-factor authentication of a user. */
+
+.two-factor {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-xl);
+	max-width: 720px;
+	padding: var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app .two-factor :is(h2, h3, p, ul) {
+	margin: 0;
+	padding: 0;
+}
+
+.two-factor__state {
+	display: flex;
+	gap: var(--wpds-dimension-gap-lg);
+
+	h2 {
+		font: var(--wp-admin-text-section);
+	}
+
+	p {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+}
+
+.two-factor__icon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	fill: currentColor;
+}
+
+.two-factor__state.is-on .two-factor__icon {
+	background: var(--wpds-color-background-surface-success-weak);
+	color: var(--wpds-color-foreground-content-success);
+}
+
+.two-factor__factors {
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+	list-style: none;
+}
+
+.two-factor__factor {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--wpds-dimension-gap-lg);
+	margin: 0;
+	padding: var(--wpds-dimension-padding-lg);
+
+	& + & {
+		border-top: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	}
+
+	h3 {
+		font: var(--wp-admin-text-heading);
+	}
+
+	p {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+}
+
+.two-factor__factor-text {
+	flex: 1 1 240px;
+}
+
+.admin-app .two-factor__off {
+	align-self: start;
+	padding-inline: 0;
+	font: var(--wp-admin-text-body);
+}
+
+.two-factor__open-app {
+	display: none;
+	align-self: start;
+}
+
+/* A phone, where the authenticator app is most of the time. */
+@media (max-width: 600px) and (pointer: coarse) {
+	.two-factor__open-app {
+		display: inline-flex;
+	}
+}
+
+.two-factor__step {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-md);
+
+	h3 {
+		margin: 0;
+		font: var(--wp-admin-text-heading);
+	}
+}
+
+/* The code has its place before it is there. */
+.two-factor__image {
+	box-sizing: border-box;
+	width: 200px;
+	height: 200px;
+	overflow: hidden;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+
+	svg {
+		display: block;
+	}
+}
+
+.two-factor__key-value {
+	display: flex;
+	align-items: center;
+	gap: var(--wpds-dimension-gap-sm);
+
+	code {
+		padding: 0;
+		background: none;
+		font: var(--wp-admin-text-code);
+	}
+}
+
+.two-factor__code input {
+	font-family: var(--wpds-typography-font-family-mono);
+}
+
+.two-factor__codes {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: var(--wpds-dimension-gap-md);
+	margin: 0;
+	padding: var(--wpds-dimension-padding-lg);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	list-style: none;
+
+	li {
+		margin: 0;
+	}
+
+	code {
+		padding: 0;
+		background: none;
+		font: var(--wp-admin-text-code);
+	}
+}
+
+.two-factor__save {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+.two-factor__dialog-actions {
+	display: flex;
+	justify-content: end;
+	gap: var(--wpds-dimension-gap-sm);
+}

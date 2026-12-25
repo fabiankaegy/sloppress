@@ -56,6 +56,10 @@
  *     @type callable $submit      Gets the user, and returns true or a WP_Error. The fields are in `$_POST`, with
  *                                 slashes. WordPress has checked where the form comes from. A step that checks a
  *                                 short code has to limit how often someone can try, for each user.
+ *     @type callable $ways        Optional. Gets the user, and returns several ways to do the step, by name. Each has a
+ *                                 `label` for the link that leads to it, and can have a `title`, `description` and
+ *                                 `button` of its own. `render` and `submit` get the name of the way as the second
+ *                                 argument. The first way shows first.
  *     @type int      $order       Lower numbers come first. Default 10.
  * }
  * @return bool Whether the step is registered.
@@ -91,6 +95,7 @@ function wp_register_login_step( $name, $args ) {
 			'title'       => __( 'Log In' ),
 			'description' => '',
 			'button'      => __( 'Continue' ),
+			'ways'        => null,
 			'order'       => 10,
 		)
 	);
@@ -481,6 +486,11 @@ function _wp_handle_login_step( $can_finish = true ) {
 		return $login->user;
 	}
 
+	// Another way can be there since the form was sent.
+	$ways = $login->get_ways( $step );
+	$way  = $login->get_way( $step );
+	$step = array_merge( $step, $ways[ $way ] ?? array() );
+
 	$login->mark_as_shown();
 	login_header( $step['title'], '', $errors );
 	?>
@@ -489,7 +499,10 @@ function _wp_handle_login_step( $can_finish = true ) {
 		<?php if ( $step['description'] ) : ?>
 			<p class="login-step-description"><?php echo esc_html( $step['description'] ); ?></p>
 		<?php endif; ?>
-		<?php call_user_func( $step['render'], $login->user ); ?>
+		<?php call_user_func( $step['render'], $login->user, $way ); ?>
+		<?php if ( $way ) : ?>
+			<input type="hidden" name="way" value="<?php echo esc_attr( $way ); ?>" />
+		<?php endif; ?>
 		<input type="hidden" name="login_step_key" value="<?php echo esc_attr( $login->get_key( $step['name'] ) ); ?>" />
 		<?php foreach ( array_filter( $args ) as $name => $value ) : ?>
 			<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>" />
@@ -498,6 +511,14 @@ function _wp_handle_login_step( $can_finish = true ) {
 			<input type="submit" name="wp-submit" id="wp-submit" class="button button-primary button-large" value="<?php echo esc_attr( $step['button'] ); ?>" />
 		</p>
 	</form>
+
+	<?php if ( count( $ways ) > 1 ) : ?>
+		<p class="login-step-ways">
+			<?php foreach ( array_diff_key( $ways, array( $way => true ) ) as $name => $other ) : ?>
+				<a href="<?php echo esc_url( _wp_get_login_step_url( array( 'way' => $name ) + $args ) ); ?>"><?php echo esc_html( $other['label'] ); ?></a>
+			<?php endforeach; ?>
+		</p>
+	<?php endif; ?>
 
 	<p id="nav">
 		<a href="<?php echo esc_url( _wp_get_login_step_url( array( 'cancel' => '1' ) + $args ) ); ?>"><?php _e( 'Back to login' ); ?></a>

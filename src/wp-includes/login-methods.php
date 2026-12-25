@@ -508,6 +508,11 @@ function _wp_refuse_password_login( $user, $username = '', #[\SensitiveParameter
 	);
 }
 
+if ( defined( 'WP_CLI' ) && WP_CLI ) {
+	require_once __DIR__ . '/class-wp-cli-two-factor-command.php';
+	WP_CLI::add_command( 'two-factor', 'WP_CLI_Two_Factor_Command' );
+}
+
 /**
  * Registers the steps of WordPress.
  *
@@ -523,6 +528,18 @@ function _wp_register_core_login_steps() {
 			'is_needed' => array( 'WP_Login_Email_Code', 'is_needed' ),
 			'render'    => array( 'WP_Login_Email_Code', 'render' ),
 			'submit'    => array( 'WP_Login_Email_Code', 'submit' ),
+		)
+	);
+	wp_register_login_step(
+		'core/two-factor',
+		array(
+			'title'     => __( 'Enter your code' ),
+			'button'    => __( 'Verify' ),
+			'order'     => 5,
+			'is_needed' => array( 'WP_Two_Factor', 'is_step_needed' ),
+			'ways'      => array( 'WP_Two_Factor', 'get_ways' ),
+			'render'    => array( 'WP_Two_Factor', 'render_step' ),
+			'submit'    => array( 'WP_Two_Factor', 'submit_step' ),
 		)
 	);
 }

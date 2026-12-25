@@ -10,7 +10,8 @@
  *
  * It is the weakest way to be sure who someone is, because who can read the email can often reset the password too.
  * So it is only for when nothing better is there: an administrator who uses a password on a site that allows only
- * another way to log in. The administrator of the site gets an email about it.
+ * another way to log in, and someone whose authenticator app does not work anymore because the salts in wp-config.php
+ * have changed. The administrator of the site gets an email about it.
  *
  * A code belongs to one login in one browser, works once, and lasts as long as that login: 10 minutes.
  *
@@ -41,6 +42,15 @@ final class WP_Login_Email_Code {
 	 * @param array   $login How they log in.
 	 */
 	public static function is_needed( WP_User $user, array $login ): bool {
+		if ( $login['second_factor'] || WP_Two_Factor::is_step_needed( $user, $login ) ) {
+			return false;
+		}
+
+		// The app does not work anymore, and there is no recovery code left.
+		if ( WP_Two_Factor::is_on( $user->ID ) ) {
+			return true;
+		}
+
 		return '' === $login['method'] && null !== wp_get_only_login_method() && _wp_can_always_use_password( $user );
 	}
 
@@ -164,10 +174,10 @@ final class WP_Login_Email_Code {
 			wp_mail(
 				$address,
 				/* translators: %s: Name of the site. */
-				sprintf( __( '[%s] An administrator has logged in with a password' ), $site ),
+				sprintf( __( '[%s] Someone has logged in with a code by email' ), $site ),
 				sprintf(
 					/* translators: 1: Username, 2: Name of the site, 3: IP address. */
-					__( "%1\$s has logged in to %2\$s with a password and a code by email, from the address %3\$s.\n\nPeople usually log in to this site in another way. If you do not know about this, please check it." ),
+					__( "%1\$s has logged in to %2\$s with a password and a code by email, from the address %3\$s.\n\nWordPress only asks for this code when the usual way to log in does not work. If you do not know about this, please check it." ),
 					$user->user_login,
 					$site,
 					$_SERVER['REMOTE_ADDR'] ?? ''

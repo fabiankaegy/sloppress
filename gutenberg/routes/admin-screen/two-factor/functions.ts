@@ -1,0 +1,41 @@
+import { callFunction } from '@wordpress/routes-admin-app';
+import type { NewApp } from './types';
+
+/*
+ * The functions of PHP for two-factor authentication. They are in
+ * `wp-admin/includes/admin-app-two-factor.php`.
+ */
+
+/** Starts to set up an app. */
+export const startApp = () => callFunction< NewApp >( 'two-factor/start' );
+
+/**
+ * Turns the app on. Returns new recovery codes when there were none.
+ *
+ * @param code A code of the app.
+ */
+export const confirmApp = ( code: string ) =>
+	callFunction< string[] >( 'two-factor/confirm-app', code );
+
+/** Creates new recovery codes. Those before do not work anymore. */
+export const createCodes = () =>
+	callFunction< string[] >( 'two-factor/create-codes' );
+
+/** Turns two-factor authentication off. */
+export const turnOff = () => callFunction< boolean >( 'two-factor/turn-off' );
+
+/**
+ * Confirms that it is the user.
+ *
+ * @param code A code of the app, or a recovery code.
+ */
+export const confirmSession = ( code: string ) =>
+	callFunction< boolean >( 'two-factor/confirm', code );
+
+/**
+ * Turns two-factor authentication off for another user.
+ *
+ * @param userId The user.
+ */
+export const resetUser = ( userId: number ) =>
+	callFunction< boolean >( 'two-factor/reset', userId );
