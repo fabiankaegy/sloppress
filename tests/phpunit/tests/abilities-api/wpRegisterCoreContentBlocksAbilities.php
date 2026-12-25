@@ -1034,6 +1034,159 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		);
 	}
 
+	/**
+	 * Runs the update ability with one `replace`.
+	 */
+	private function replace( int $id, array $edit ) {
+		return $this->execute( 'update', $id, array( 'edits' => array( array( 'action' => 'replace' ) + $edit ) ) );
+	}
+
+	public function test_replaces_an_exact_text() {
+		$this->log_in( 'editor' );
+		$pattern = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_content' => '<!-- wp:paragraph {"metadata":{"name":"Text","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><p>Text</p><!-- /wp:paragraph -->',
+			)
+		);
+		$content = '<!-- wp:paragraph {"textColor":"contrast"} -->' . "\n" . '<p class="has-contrast-color has-text-color">Studio Nord &amp; <a href="/studio-nord/">more of Studio Nord</a></p>' . "\n" . '<!-- /wp:paragraph -->'
+			. "\n\n" . '<!-- wp:table -->' . "\n" . '<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>Studio Nord</td></tr></tbody></table></figure>' . "\n" . '<!-- /wp:table -->'
+			. "\n\n" . '<!-- wp:image -->' . "\n" . '<figure class="wp-block-image"><img src="studio-nord.jpg" alt="In the Studio Nord"/></figure>' . "\n" . '<!-- /wp:image -->'
+			. "\n\n" . "<!-- wp:block {\"ref\":{$pattern},\"content\":{\"Text\":{\"content\":\"Studio Nord\"}}} /-->";
+		$id      = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => $content,
+			)
+		);
+
+		// It is there more than once, so nothing changes, and the message says how to go on.
+		$error = $this->replace(
+			$id,
+			array(
+				'find'    => 'Studio Nord',
+				'replace' => 'Atelier Nord',
+			)
+		);
+		$this->assertSame( 'text_not_found', $error->get_error_code() );
+		$this->assertStringContainsString( 'The text is there 5 times, and not 1.', $error->get_error_message() );
+		$this->assertSame( $content, get_post( $id )->post_content );
+
+		$result = $this->replace(
+			$id,
+			array(
+				'find'    => 'Studio Nord',
+				'replace' => 'Atelier Nord',
+				'count'   => 5,
+			)
+		);
+		$this->assertNotWPError( $result );
+		// Not in addresses, and nothing else is different.
+		$this->assertSame( str_replace( 'Studio Nord', 'Atelier Nord', $content ), get_post( $id )->post_content );
+
+		$ref    = $this->execute( 'get', $id )['blocks'][0]['ref'];
+		$result = $this->replace(
+			$id,
+			array(
+				'ref'     => $ref,
+				'find'    => 'Nord & <a href="/studio-nord/">',
+				'replace' => 'Nord – <a href="/atelier/">',
+			)
+		);
+		$this->assertNotWPError( $result );
+		$this->assertStringContainsString( 'Atelier Nord – <a href="/atelier/">more', get_post( $id )->post_content );
+	}
+
+	/**
+	 * @dataProvider data_text_that_is_not_there
+	 */
+	public function test_says_why_a_text_is_not_there( string $find, string $message ) {
+		$this->log_in( 'editor' );
+		$id    = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => '<!-- wp:paragraph {"textColor":"contrast"} --><p class="has-contrast-color has-text-color">Open from <strong>10 am</strong> on</p><!-- /wp:paragraph -->',
+			)
+		);
+		$error = $this->replace(
+			$id,
+			array(
+				'find'    => $find,
+				'replace' => 'x',
+			)
+		);
+
+		$this->assertSame( 'text_not_found', $error->get_error_code() );
+		$this->assertStringContainsString( $message, $error->get_error_message() );
+	}
+
+	public static function data_text_that_is_not_there(): array {
+		return array(
+			'other text'         => array( 'closed', 'It has to be exact' ),
+			'formatting between' => array( 'from 10 am', 'All of its words are' ),
+			'name of a color'    => array( 'contrast', 'It has to be exact' ),
+			'part of the markup' => array( 'strong', 'It has to be exact' ),
+		);
+	}
+
+	/**
+	 * Clients send a request again when the answer takes too long.
+	 */
+	public function test_the_same_request_does_nothing_twice() {
+		$this->log_in( 'editor' );
+		$id    = $this->create_page();
+		$input = $this->insert( $this->get_paragraph( 'Only once' ) );
+		$first = $this->execute( 'update', $id, $input );
+		$again = $this->execute( 'update', $id, $input );
+
+		$this->assertArrayNotHasKey( 'repeated', $first );
+		$this->assertNotEmpty( $again['repeated'] );
+		$this->assertSame( $first['revision'], $again['revision'] );
+		$this->assertSame( 1, substr_count( get_post( $id )->post_content, 'Only once' ) );
+
+		// Someone who takes it back can do it again.
+		$this->execute( 'undo', $id, array( 'revision' => $first['revision'] ) );
+		$this->assertArrayNotHasKey( 'repeated', $this->execute( 'update', $id, $input ) );
+		$this->assertSame( 1, substr_count( get_post( $id )->post_content, 'Only once' ) );
+
+		// Another person is not a client that tries again.
+		$this->log_in( 'editor' );
+		$this->assertArrayNotHasKey( 'repeated', $this->execute( 'update', $id, $input ) );
+
+		$data = array( 'blocks' => array( $this->get_paragraph( 'New page' ) ) );
+		$page = $this->create( $data );
+		$this->assertSame( $page['id'], $this->create( $data )['id'] );
+		wp_trash_post( $page['id'] );
+		$this->assertNotSame( $page['id'], $this->create( $data )['id'] );
+	}
+
+	public function test_suggests_names_that_exist() {
+		$this->log_in( 'editor' );
+		$get_message = function ( string $name, array $attributes = array() ): string {
+			return $this->create( array( 'blocks' => array( compact( 'name', 'attributes' ) ) ) )->get_error_message();
+		};
+		register_block_pattern(
+			'test/call-to-action',
+			array(
+				'title'   => 'Call to action',
+				'synced'  => true,
+				'content' => self::CONTENT,
+			)
+		);
+		$messages = array(
+			$get_message( 'core/headline' ),
+			$get_message( 'core/xyz' ),
+			$get_message( 'core/block', array( 'ref' => 'other/call-to-actions' ) ),
+			$get_message( 'core/pattern', array( 'slug' => 'call-to-action' ) ),
+		);
+		unregister_block_pattern( 'test/call-to-action' );
+
+		$this->assertStringEndsWith( 'There is no block with this name. Did you mean `core/heading`?', $messages[0] );
+		$this->assertStringEndsWith( 'There is no block with this name.', $messages[1] );
+		$this->assertStringEndsWith( 'Did you mean `test/call-to-action`?', $messages[2] );
+		$this->assertStringEndsWith( 'Did you mean `test/call-to-action`?', $messages[3] );
+	}
+
 	public function test_synced_patterns_keep_their_options_and_slots() {
 		$this->log_in( 'editor' );
 		foreach ( array( 'card', 'cards' ) as $name ) {

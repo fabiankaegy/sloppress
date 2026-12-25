@@ -71,6 +71,14 @@ final class WP_Abilities_Content_Blocks {
 	private const MAX_DIFF_LINES = 10;
 
 	/**
+	 * For how many seconds the same request does nothing again.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	private const REPEAT_TIME = 600;
+
+	/**
 	 * Meta key of revisions, for a sentence that says what changed.
 	 *
 	 * @since 7.3.0
@@ -324,7 +332,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-update',
 			array(
 				'label'               => __( 'Update the Blocks of a Content Item' ),
-				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. What belongs on every page or every post goes into a template or template part, and not into each of them. The look of the whole site, such as the color of all headings or buttons, belongs into its global styles. No ability can change these, so say that, and do not change each template or block instead. Everything else stays exactly as it is. Get each `ref` from `core/content-blocks-get`: it is only valid until its block changes. Send all changes in one call: either all of them are saved, or none. Returns the changed blocks and what is different in the saved content, so there is no need to read or check it again. A block with `from_pattern` still shows these texts of its pattern, which are often only samples. To use a pattern, insert the block `core/pattern` with the name of the pattern as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit. Other changes to it can follow in the same call.' ),
+				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. What belongs on every page or every post goes into a template or template part, and not into each of them. The look of the whole site, such as the color of all headings or buttons, belongs into its global styles. No ability can change these, so say that, and do not change each template or block instead. Everything else stays exactly as it is. Get each `ref` from `core/content-blocks-get`: it is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. Several items need several calls. Returns the changed blocks and what is different in the saved content, so there is no need to read or check it again. A block with `from_pattern` still shows these texts of its pattern, which are often only samples. To use a pattern, insert the block `core/pattern` with the name of the pattern as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit. Other changes to it can follow in the same call.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -343,8 +351,8 @@ final class WP_Abilities_Content_Blocks {
 								'properties'           => array(
 									'action'     => array(
 										'type'        => 'string',
-										'enum'        => array( 'update', 'insert', 'move', 'remove' ),
-										'description' => __( '`update` needs `ref` and `attributes`, `insert` needs `blocks`, `move` and `remove` need `ref`.' ),
+										'enum'        => array( 'update', 'replace', 'insert', 'move', 'remove' ),
+										'description' => __( '`update` needs `ref` and `attributes`, `replace` needs `find` and `replace`, `insert` needs `blocks`, `move` and `remove` need `ref`.' ),
 									),
 									'ref'        => array(
 										'type' => 'string',
@@ -352,6 +360,20 @@ final class WP_Abilities_Content_Blocks {
 									'attributes' => array(
 										'type'        => 'object',
 										'description' => __( 'Only the ones to change. Each one replaces the whole old value, also `style`. Null resets an attribute.' ),
+									),
+									'find'       => array(
+										'type'        => 'string',
+										'minLength'   => 1,
+										'description' => __( 'An exact part of a text. Shorter and safer than `update` for a few words. Without `ref`, it is replaced in the whole item.' ),
+									),
+									'replace'    => array(
+										'type' => 'string',
+									),
+									'count'      => array(
+										'type'        => 'integer',
+										'minimum'     => 1,
+										'default'     => 1,
+										'description' => __( 'How often `find` is there. Nothing changes if that is not right.' ),
 									),
 									'blocks'     => WP_Abilities_Block_Markup::get_blocks_schema(),
 									'to'         => array(
@@ -378,7 +400,7 @@ final class WP_Abilities_Content_Blocks {
 							'summary' => ( new WP_Block_Markup_Editor( $post->post_content, $post->post_type ) )->summarize( $edits ),
 						);
 					};
-					return self::run_alone( $input, static fn() => self::change( $input, $edit ) );
+					return self::run_alone( $input, static fn() => self::run_once( $input, static fn() => self::change( $input, $edit ) ) );
 				},
 				'permission_callback' => array( self::class, 'check_permission' ),
 				'meta'                => array(
@@ -454,6 +476,7 @@ final class WP_Abilities_Content_Blocks {
 				'type'        => 'string',
 				'description' => __( 'Where the change shows up, for everything that is not a post or page.' ),
 			),
+			'repeated' => self::get_repeated_schema(),
 			'diff'     => array(
 				'type'        => 'string',
 				'description' => __( 'The lines of the saved content that are gone, with a `-`, and the new ones, with a `+`. All other lines are the same as before. For many lines in a row, only the first ones, and how many more there are.' ),
@@ -464,6 +487,20 @@ final class WP_Abilities_Content_Blocks {
 			),
 		);
 		return $schema;
+	}
+
+	/**
+	 * Returns the schema of what `run_once()` adds.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, string> JSON Schema.
+	 */
+	public static function get_repeated_schema(): array {
+		return array(
+			'type'        => 'string',
+			'description' => __( 'Only if the same request came a moment ago, and nothing was changed again.' ),
+		);
 	}
 
 	/**
@@ -815,6 +852,37 @@ final class WP_Abilities_Content_Blocks {
 			self::$locks = array_diff( self::$locks, array( $lock ) );
 			self::unlock( $lock, $time );
 		}
+	}
+
+	/**
+	 * Runs a change only once, when a client sends the same request again.
+	 *
+	 * Clients do that on their own when an answer takes too long. Without this, new blocks and items would be there twice.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed    $input  Input of the ability, which selects a post, or creates one.
+	 * @param callable $change Changes the post, and returns the output of the ability.
+	 * @return mixed Output of the ability, or an error.
+	 */
+	public static function run_once( $input, callable $change ) {
+		$key       = 'content_blocks_' . md5( wp_json_encode( array( get_current_user_id(), $input ) ) );
+		$last      = get_transient( $key );
+		$get_state = static function ( array $output ) use ( $input ): string {
+			$post = isset( $input['where'] ) ? self::get_post( $input ) : get_post( $output['id'] ?? 0 );
+			return $post && ( ! $post->ID || current_user_can( 'edit_post', $post->ID ) ) ? md5( "{$post->post_status} {$post->post_title} {$post->post_content}" ) : '';
+		};
+		// Any other change in the meantime means that someone wants it again.
+		if ( is_array( $last ) && $last['state'] === $get_state( $last['output'] ) ) {
+			return $last['output'] + array( 'repeated' => __( 'This is the answer to the same request from a moment ago. Nothing was changed again. To do something twice, send it twice in one request.' ) );
+		}
+
+		$output = $change();
+		$state  = is_array( $output ) && ( isset( $output['revision'] ) || ! isset( $input['where'] ) ) ? $get_state( $output ) : '';
+		if ( $state ) {
+			set_transient( $key, compact( 'state', 'output' ), self::REPEAT_TIME );
+		}
+		return $output;
 	}
 
 	/**
