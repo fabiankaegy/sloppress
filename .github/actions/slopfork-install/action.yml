@@ -1,0 +1,99 @@
+name: Install
+description: Node.js and the packages of core and Gutenberg, as `npm ci` installs them.
+
+# `npm ci` takes about a minute, and nearly every job needs it. So `trunk` keeps its result, by everything that it
+# depends on. When something of that changes, `npm ci` runs, and fails when a `package.json` and its lock file differ.
+
+inputs:
+  core:
+    description: Install the packages of core.
+    default: 'true'
+  gutenberg:
+    description: Install the packages of Gutenberg.
+    default: 'false'
+  save:
+    description: Keep the result. Only one job should, and only on `trunk`, or the branches would push each other out.
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: gutenberg/.nvmrc
+        package-manager-cache: false
+    - id: core
+      if: inputs.core == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules
+        key: modules-core-${{ hashFiles( '.github/actions/slopfork-install/action.yml', 'gutenberg/.nvmrc', '.npmrc', 'package.json', 'package-lock.json' ) }}
+    - id: gutenberg
+      if: inputs.gutenberg == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        # The workspaces have folders of their own.
+        path: |
+          gutenberg/node_modules
+          gutenberg/storybook/node_modules
+          gutenberg/packages/*/node_modules
+          gutenberg/routes/*/node_modules
+          gutenberg/test/*/node_modules
+          gutenberg/tools/*/node_modules
+          gutenberg/widgets/*/node_modules
+        key: modules-gutenberg-${{ hashFiles( '.github/actions/slopfork-install/action.yml', 'gutenberg/.nvmrc', 'gutenberg/.npmrc', 'gutenberg/package.json', 'gutenberg/package-lock.json', 'gutenberg/storybook/package.json', 'gutenberg/*/*/package.json' ) }}
+    - id: missing
+      shell: bash
+      run: |
+        echo "core=${{ inputs.core == 'true' && steps.core.outputs.cache-hit != 'true' }}" >> "$GITHUB_OUTPUT"
+        echo "gutenberg=${{ inputs.gutenberg == 'true' && steps.gutenberg.outputs.cache-hit != 'true' }}" >> "$GITHUB_OUTPUT"
+    # What `npm ci` downloads.
+    - id: downloads
+      if: steps.missing.outputs.core == 'true' || steps.missing.outputs.gutenberg == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.npm
+        key: npm-${{ hashFiles( 'package-lock.json', 'gutenberg/package-lock.json' ) }}
+        restore-keys: npm-
+    - shell: bash
+      env:
+        CORE: ${{ steps.missing.outputs.core }}
+        GUTENBERG: ${{ steps.missing.outputs.gutenberg }}
+        HAS_GUTENBERG: ${{ inputs.gutenberg }}
+      run: |
+        if [[ "$CORE" == true ]]; then
+          npm ci &
+        fi
+        if [[ "$GUTENBERG" == true ]]; then
+          npm ci --prefix gutenberg
+          # For `build-gutenberg.js`, which would install them again.
+          sha256sum gutenberg/package-lock.json | cut -c1-64 | tr -d '\n' > gutenberg/node_modules/.slopfork-lockfile
+        elif [[ "$HAS_GUTENBERG" == true ]]; then
+          # `npm ci` also does this, and it writes files next to the source.
+          npm run prepare --if-present --workspaces --prefix gutenberg
+        fi
+        if [[ "$CORE" == true ]]; then
+          wait $!
+        fi
+    - if: inputs.save == 'true' && steps.missing.outputs.core == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules
+        key: ${{ steps.core.outputs.cache-primary-key }}
+    - if: inputs.save == 'true' && steps.missing.outputs.gutenberg == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          gutenberg/node_modules
+          gutenberg/storybook/node_modules
+          gutenberg/packages/*/node_modules
+          gutenberg/routes/*/node_modules
+          gutenberg/test/*/node_modules
+          gutenberg/tools/*/node_modules
+          gutenberg/widgets/*/node_modules
+        key: ${{ steps.gutenberg.outputs.cache-primary-key }}
+    - if: inputs.save == 'true' && steps.downloads.outcome == 'success' && steps.downloads.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.npm
+        key: ${{ steps.downloads.outputs.cache-primary-key }}
