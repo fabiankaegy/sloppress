@@ -267,7 +267,7 @@ function _wp_hide_block_in_states( $block_content, $config ) {
 function _wp_enqueue_block_space_style() {
 	if ( ! wp_style_is( 'wp-block-space', 'registered' ) ) {
 		wp_register_style( 'wp-block-space', false );
-		wp_add_inline_style( 'wp-block-space', WP_Viewport_Sizes::get_container_css( ':is(.wp-in-space, .wp-around-hidden)' ) );
+		wp_add_inline_style( 'wp-block-space', WP_Viewport_Sizes::get_container_css( ':is(.wp-in-space, .wp-follows-space)' ) );
 	}
 	wp_enqueue_style( 'wp-block-space' );
 }
@@ -301,18 +301,25 @@ function _wp_render_block_space_support( $block_content, $block ) {
 
 	/*
 	 * What is hidden belongs to the closest block around it that has styles for the size, and
-	 * otherwise to the closest one of its type. Inner blocks render first, so a block takes it
-	 * over from the ones in it.
+	 * otherwise to the closest one of its type. A block without a layout, such as an image, is
+	 * the same: a picture in a card follows the space of the card. Inner blocks render first, so
+	 * a block takes both over from the ones in it.
 	 */
-	$has_closer_one = $is_hiding && str_contains( $block_content, 'wp-around-hidden' );
+	$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $block['blockName'] );
+	$has_layout = 'core/media-text' === $block['blockName'] || block_has_support( $block_type, 'layout' );
+	if ( $is_styled && ! $has_layout ) {
+		$is_styled = false;
+		$is_hiding = true;
+	}
+	$has_closer_one = $is_hiding && str_contains( $block_content, 'wp-follows-space' );
 	$processor      = new WP_HTML_Tag_Processor( $block_content );
 	if ( ( ! $is_styled && ( ! $is_hiding || $has_closer_one ) ) || ! $processor->next_tag() ) {
 		return $block_content;
 	}
 
-	$processor->add_class( $is_styled ? 'wp-in-space' : 'wp-around-hidden' );
-	while ( $is_styled && $has_closer_one && $processor->next_tag( array( 'class_name' => 'wp-around-hidden' ) ) ) {
-		$processor->remove_class( 'wp-around-hidden' );
+	$processor->add_class( $is_styled ? 'wp-in-space' : 'wp-follows-space' );
+	while ( $is_styled && $has_closer_one && $processor->next_tag( array( 'class_name' => 'wp-follows-space' ) ) ) {
+		$processor->remove_class( 'wp-follows-space' );
 	}
 	_wp_enqueue_block_space_style();
 	return $processor->get_updated_html();

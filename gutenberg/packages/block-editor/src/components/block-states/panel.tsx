@@ -15,6 +15,7 @@ import useBlockDisplayInformation from '../use-block-display-information';
 import useBlockDisplayTitle from '../block-title/use-block-display-title';
 import { cleanEmptyObject } from '../../hooks/utils';
 import { store as blockEditorStore } from '../../store';
+import { supportsSpace } from '../../store/designed-state';
 import type { BlockAttributes, TreeBlock } from '../../store/types';
 import { unlock } from '../../lock-unlock';
 import type { Layout } from '../../layouts/types';
@@ -38,6 +39,14 @@ const isHiddenIn = (
 	ownerName: string,
 	name: string
 ) => getStatesVisibility( attributes )?.[ ownerName ]?.[ name ] === false;
+
+// A picture in a card has styles for the space of the card.
+const hasStylesIn = ( block: TreeBlock, name: string ) =>
+	name.startsWith( '@' ) &&
+	! supportsSpace( block.name ) &&
+	!! ( block.attributes?.style as Record< string, unknown > | undefined )?.[
+		name
+	];
 
 /**
  * Returns the attributes of a block that hide it in a state of a block around it, or show it.
@@ -127,7 +136,12 @@ function ChangedBlock( {
 	);
 }
 
-function getHelp( isSpace: boolean, isOwner: boolean, ownerLabel: string ) {
+function getHelp(
+	isSpace: boolean,
+	isOwner: boolean,
+	ownerLabel: string,
+	hasControls: boolean
+) {
 	if ( isOwner ) {
 		return isSpace
 			? __(
@@ -136,6 +150,15 @@ function getHelp( isSpace: boolean, isOwner: boolean, ownerLabel: string ) {
 			: __(
 					'Styles only change for this state. The default look stays the same.'
 				);
+	}
+	if ( isSpace && hasControls ) {
+		return sprintf(
+			/* translators: %s: Name of a block type, for example "Group". */
+			__(
+				'Styles only change where %s has this space. You can also hide this block there.'
+			),
+			ownerLabel
+		);
 	}
 	return isSpace
 		? sprintf(
@@ -225,7 +248,7 @@ function SpaceHint( { clientId, name }: { clientId: string; name: string } ) {
  */
 export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 	const { designed, show } = useDesignedState( clientId );
-	const { getBlockAttributes } = useSelect( blockEditorStore );
+	const { getBlockAttributes, getBlockName } = useSelect( blockEditorStore );
 	const {
 		updateBlockAttributes,
 		__unstableMarkLastChangeAsPersistent: markAsPersistent,
@@ -241,7 +264,8 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 			);
 			const collect = ( blocks: TreeBlock[] ): string[] =>
 				blocks.flatMap( ( block ) => [
-					...( isHiddenIn( block.attributes, ownerName!, name! )
+					...( isHiddenIn( block.attributes, ownerName!, name! ) ||
+					hasStylesIn( block, name! )
 						? [ block.clientId ]
 						: [] ),
 					...collect( block.innerBlocks ),
@@ -279,6 +303,8 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 	}
 
 	const { label, isOwner } = designed;
+	// A block without a layout follows the space of the block around it.
+	const hasControls = ! supportsSpace( getBlockName( clientId )! );
 	const hiddenIds = hidden ? hidden.split( ',' ) : NOTHING;
 	const hide = ( id: string, isHiddenNow: boolean ) => {
 		updateBlockAttributes(
@@ -291,6 +317,16 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 			)
 		);
 		markAsPersistent();
+	};
+
+	const resetStyles = ( id: string ) => {
+		const { [ designed.name ]: removed, ...style } = ( getBlockAttributes(
+			id
+		)!.style ?? {} ) as Record< string, unknown >;
+		if ( removed ) {
+			updateBlockAttributes( id, { style: cleanEmptyObject( style ) } );
+			markAsPersistent();
+		}
 	};
 
 	return (
@@ -326,7 +362,12 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 					variant="body-sm"
 					className="block-editor-block-states__help"
 				>
-					{ getHelp( name!.startsWith( '@' ), isOwner, ownerLabel ) }
+					{ getHelp(
+						name!.startsWith( '@' ),
+						isOwner,
+						ownerLabel,
+						hasControls
+					) }
 				</Text>
 			</Stack>
 			<SpaceHint clientId={ designed.ownerId } name={ designed.name } />
@@ -350,17 +391,9 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 								clientId={ designed.ownerId }
 								isSelected={ isOwner }
 								isHidden={ false }
-								onReset={ () => {
-									const {
-										[ designed.name ]: removed,
-										...style
-									} = getBlockAttributes( designed.ownerId )!
-										.style as Record< string, unknown >;
-									updateBlockAttributes( designed.ownerId, {
-										style: cleanEmptyObject( style ),
-									} );
-									markAsPersistent();
-								} }
+								onReset={ () =>
+									resetStyles( designed.ownerId )
+								}
 							/>
 						) }
 						{ hiddenIds.map( ( id ) => (
@@ -368,8 +401,15 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 								key={ id }
 								clientId={ id }
 								isSelected={ id === clientId }
-								isHidden
-								onReset={ () => hide( id, false ) }
+								isHidden={ isHiddenIn(
+									getBlockAttributes( id )!,
+									ownerName!,
+									name!
+								) }
+								onReset={ () => {
+									hide( id, false );
+									resetStyles( id );
+								} }
 							/>
 						) ) }
 					</ul>

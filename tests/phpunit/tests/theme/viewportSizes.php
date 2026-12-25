@@ -221,11 +221,11 @@ class Tests_Theme_ViewportSizes extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'wp-in-space', $plain );
 		$this->assertFalse( $is_enqueued_before );
 		$this->assertTrue( $is_enqueued );
-		$this->assertMatchesRegularExpression( '/^<div class="wp-block-group[^"]* wp-around-hidden[^"]*">.*<p class="wp-block-hidden-core-group-in-narrow[^"]*">Hidden/', $with_hidden );
+		$this->assertMatchesRegularExpression( '/^<div class="wp-block-group[^"]* wp-follows-space[^"]*">.*<p class="wp-block-hidden-core-group-in-narrow[^"]*">Hidden/', $with_hidden );
 		$this->assertStringContainsString( 'wp-in-space', $styled );
 		// The card has the styles, so what is hidden in it follows its space, and not the one of a group in it.
 		$this->assertStringContainsString( 'wp-in-space', $nested );
-		$this->assertStringNotContainsString( 'wp-around-hidden', $nested );
+		$this->assertStringNotContainsString( 'wp-follows-space', $nested );
 		$this->assertStringContainsString( '@container wp-space (width <= 480px){.wp-block-hidden-core-group-in-narrow{display:none !important;}}', $css );
 		$this->assertMatchesRegularExpression( '/@container wp-space \(width <= 480px\)\{\.wp-states-\w+\{color:#fff !important;/', $css );
 		$this->assertStringContainsString( '@container wp-space (width <= 480px){:root :where(.wp-block-quote){color: red;}}', $global );
