@@ -55,6 +55,7 @@ export type {
 	PermissionCallback,
 	AbilityInput,
 	AbilityOutput,
+	AbilityExecuteOptions,
 	ValidationError,
 } from './types';
 

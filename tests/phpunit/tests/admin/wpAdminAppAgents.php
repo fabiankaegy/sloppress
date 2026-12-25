@@ -1,0 +1,146 @@
+<?php
+
+require_once ABSPATH . 'wp-admin/includes/admin.php';
+
+/**
+ * Tests for the data and the changes of the screen Settings → Agents.
+ *
+ * @group admin
+ * @group abilities-api
+ *
+ * @covers ::wp_admin_app_get_agents_screen
+ * @covers ::wp_admin_app_save_agent_access
+ * @covers ::wp_admin_app_explain_agent_access
+ */
+class Tests_Admin_WpAdminAppAgents extends WP_UnitTestCase {
+
+	public function set_up() {
+		global $wp_current_filter;
+		parent::set_up();
+		foreach ( array(
+			'wp_abilities_api_categories_init' => 'wp_register_core_ability_categories',
+			'wp_abilities_api_init'            => 'wp_register_core_abilities',
+		) as $action => $register ) {
+			$wp_current_filter[] = $action;
+			$register();
+			array_pop( $wp_current_filter );
+		}
+		wp_admin_app_register_agents_functions();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+	}
+
+	public function tear_down() {
+		foreach ( wp_get_abilities() as $ability ) {
+			wp_unregister_ability( $ability->get_name() );
+		}
+		foreach ( wp_get_ability_categories() as $category ) {
+			wp_unregister_ability_category( $category->get_slug() );
+		}
+		parent::tear_down();
+	}
+
+	private function get_person( $name ) {
+		return array_column( wp_admin_app_get_agents_screen()['people'], null, 'name' )[ $name ] ?? null;
+	}
+
+	public function test_only_people_who_can_manage_the_site() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( 'not_allowed', wp_admin_app_call_function( 'agents/save', array( 'everyone', '', array() ) )->get_error_code() );
+		$this->assertSame( 'not_allowed', wp_admin_app_call_function( 'agents/explain', array( 'everyone', '', 'core/content-update' ) )->get_error_code() );
+	}
+
+	public function test_what_a_role_can_not_do_in_wordpress() {
+		$this->assertContains( 'core/content-update:content', $this->get_person( 'Subscriber' )['cannot'] );
+		$this->assertNotContains( 'core/content-query:content', $this->get_person( 'Subscriber' )['cannot'] );
+		$this->assertContains( 'core/settings-update:settings', $this->get_person( 'Editor' )['cannot'] );
+		$this->assertNotContains( 'core/content-update:content', $this->get_person( 'Editor' )['cannot'] );
+		$this->assertSame( 'draft', $this->get_person( 'Editor' )['default'] );
+		$this->assertSame( 'change', $this->get_person( 'Administrator' )['default'] );
+	}
+
+	public function test_a_role_of_a_plugin_is_there() {
+		add_role( 'shop_manager', 'Shop manager', array( 'read' => true ) );
+		$person = $this->get_person( 'Shop manager' );
+		remove_role( 'shop_manager' );
+		$this->assertSame( 'draft', $person['default'] );
+	}
+
+	public function test_saving_for_a_role_and_an_app() {
+		$user           = get_current_user_id();
+		list( , $item ) = WP_Application_Passwords::create_new_application_password( $user, array( 'name' => 'Bot' ) );
+		$this->assertSame( $item['uuid'], $this->get_person( 'Bot' )['id'] );
+
+		wp_admin_app_save_agent_access( 'apps', $item['uuid'], (object) array( 'groups' => (object) array( 'content' => 'read' ) ) );
+		wp_admin_app_save_agent_access( 'roles', 'editor', array( 'abilities' => array( 'core/content-delete' => 'off' ) ) );
+		$this->assertSame( 'read', $this->get_person( 'Bot' )['settings']['groups']->content );
+		$this->assertSame( 'off', ( (array) $this->get_person( 'Editor' )['settings']['abilities'] )['core/content-delete'] );
+	}
+
+	/**
+	 * @dataProvider data_unknown
+	 */
+	public function test_saving_for_nobody( $scope, $id ) {
+		$this->expectException( RuntimeException::class );
+		wp_admin_app_save_agent_access( $scope, $id, array( 'groups' => array( 'content' => 'all' ) ) );
+	}
+
+	public static function data_unknown() {
+		return array(
+			array( 'roles', 'nobody' ),
+			array( 'roles', array( 'editor' ) ),
+			array( 'apps', 'nobody' ),
+			array( 'off', '' ),
+			array( null, null ),
+		);
+	}
+
+	public function test_an_ability_in_two_groups() {
+		global $wp_current_filter;
+		$wp_current_filter[] = 'wp_abilities_api_init';
+		wp_register_ability(
+			'test/blocks',
+			array(
+				'label'               => 'Blocks',
+				'description'         => 'Blocks.',
+				'category'            => 'content',
+				'execute_callback'    => '__return_true',
+				'permission_callback' => '__return_true',
+				'access'              => array(
+					'group'        => static fn( $input ) => $input['group'] ?? 'content',
+					'effects'      => static fn() => array( 'change' ),
+					'capabilities' => array(
+						'content' => array( 'edit_posts' ),
+						'design'  => array( 'edit_theme_options' ),
+					),
+				),
+			)
+		);
+		array_pop( $wp_current_filter );
+
+		$cannot = $this->get_person( 'Editor' )['cannot'];
+		$this->assertContains( 'test/blocks:design', $cannot );
+		$this->assertNotContains( 'test/blocks:content', $cannot );
+		$answers = wp_admin_app_explain_agent_access( 'roles', 'editor', 'test/blocks' );
+		$this->assertSame( array( 'allow', 'ask', 'off' ), array_column( $answers, 'access' ) );
+		$this->assertStringContainsString( 'edit_theme_options', $answers[2]['reason'] );
+	}
+
+	public function test_the_explanation_names_the_level() {
+		$explain = static fn( ...$args ) => wp_admin_app_explain_agent_access( ...$args );
+
+		$this->assertStringContainsString( 'edit_posts', $explain( 'roles', 'subscriber', 'core/content-update' )[0]['reason'] );
+
+		$answers = $explain( 'roles', 'editor', 'core/content-update' );
+		$this->assertSame( array( 'allow', 'ask' ), array_column( $answers, 'access' ) );
+		$this->assertStringContainsString( 'default', $answers[1]['reason'] );
+
+		wp_admin_app_save_agent_access( 'roles', 'editor', array( 'groups' => array( 'content' => 'read' ) ) );
+		$answers = $explain( 'roles', 'editor', 'core/content-update' );
+		$this->assertSame( array( 'off', 'off' ), array_column( $answers, 'access' ) );
+		$this->assertStringContainsString( 'Editor', $answers[0]['reason'] );
+
+		// The answer does not depend on who asks.
+		$this->assertSame( array( 'allow', 'allow' ), array_column( $explain( 'roles', 'administrator', 'core/content-update' ), 'access' ) );
+		$this->assertSame( array(), $explain( 'roles', 'editor', 'no/ability' ) );
+	}
+}

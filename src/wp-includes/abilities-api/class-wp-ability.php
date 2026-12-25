@@ -187,11 +187,13 @@ class WP_Ability {
 	 *
 	 *         @type list<string>          $capabilities    Optional. For an ability with a `$permission_callback`: a user needs at
 	 *                                                      least one of these. It is only for people who read it, and the callback
-	 *                                                      still decides.
+	 *                                                      still decides. An ability in several groups has a list for each,
+	 *                                                      by the name of the group.
 	 *         @type list<string>|callable $effects         Optional. What the ability does: 'read', 'change', 'live' when visitors
 	 *                                                      see it at once, and 'delete' when nobody can take it back. A callback
 	 *                                                      gets the input, or null. By default, the annotations decide.
-	 *         @type string                $group           Optional. 'content', 'media', 'design', 'users' or 'settings'.
+	 *         @type string|callable       $group           Optional. 'content', 'media', 'design', 'users' or 'settings'. A
+	 *                                                      callback gets the input, or null for the main one.
 	 *         @type callable              $subject         Optional. Gets the input, and returns what a question to a person is
 	 *                                                      about, as `text`, and a `url` where the person can do it.
 	 *         @type callable              $review_callback Optional. Gets the input, and stores a proposal in place of the change.

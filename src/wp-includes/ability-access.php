@@ -169,7 +169,8 @@ function wp_get_ability_access( WP_Ability $ability, $input = null ): array {
  *
  * @param WP_Ability $ability The ability.
  * @param mixed      $input   Optional. The input.
- * @param array|null $args    Optional. For somebody else: `roles` and `callers`. By default, who it is now.
+ * @param array|null $args    Optional. For somebody else: `roles`, `callers`, `effects` and `group`, and `level` for the
+ *                            limits of an app alone. By default, who and what it is now.
  * @return array The answer. See wp_get_ability_access().
  */
 function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args = null ): array {
@@ -183,10 +184,21 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 		return $result;
 	}
 
+	$groups = isset( $args['group'] ) ? array( $args['group'] ) : _wp_get_possible_ability_groups( $ability, $input );
+	if ( count( $groups ) > 1 ) {
+		// Nobody runs it yet, and it belongs to several groups. One that allows more is enough to offer it.
+		$ranks = array();
+		foreach ( $groups as $group ) {
+			$limits[] = _wp_get_ability_limit( $ability, $input, array( 'group' => $group ) + (array) $args );
+			$ranks[]  = array_search( end( $limits )['access'], WP_ABILITY_ACCESS_ANSWERS, true );
+		}
+		return $limits[ array_search( min( $ranks ), $ranks, true ) ];
+	}
+
 	$settings = wp_get_ability_access_settings();
 	$name     = $ability->get_name();
-	$group    = wp_get_ability_group( $ability );
-	$effects  = $ability->get_effects( $input );
+	$group    = $groups[0];
+	$effects  = $args['effects'] ?? $ability->get_effects( $input );
 	$add      = static function ( string $access, string $level, string $reason ) use ( &$result ): void {
 		if ( array_search( $access, WP_ABILITY_ACCESS_ANSWERS, true ) > array_search( $result['access'], WP_ABILITY_ACCESS_ANSWERS, true ) ) {
 			$result = compact( 'access', 'level', 'reason' );
@@ -197,23 +209,28 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 	/* translators: %s: Name of an ability, such as "Delete Content". */
 	$add( $exception, 'site', sprintf( 'off' === $exception ? __( '“%s” is off for agents on this site.' ) : __( '“%s” has a limit for agents on this site.' ), $ability->get_label() ) );
 
+	$is_app = 'app' === ( $args['level'] ?? '' );
 	$roles  = $args['roles'] ?? array_values( wp_get_current_user()->roles );
 	$scopes = array_filter( array_intersect_key( $settings['roles'], array_flip( $roles ) ), static fn( $scope ) => null !== _wp_get_ability_answer( $scope, $name, $group, $effects ) );
-	if ( $scopes ) {
+	if ( $is_app ) {
+		// The role depends on the person who uses the app.
+		$scopes = array();
+	} elseif ( $scopes ) {
 		foreach ( $scopes as $role => $scope ) {
 			$role_name = wp_roles()->role_names[ $role ] ?? $role;
 			/* translators: %s: Name of a role, such as "Editor". */
 			$add( _wp_get_ability_answer( $scope, $name, $group, $effects ), 'role', sprintf( __( 'This is the limit for agents of the role “%s”.' ), translate_user_role( $role_name ) ) );
 		}
 	} else {
-		$answer = _wp_get_ability_answer( $settings['everyone'], $name, $group, $effects );
+		$answer    = _wp_get_ability_answer( $settings['everyone'], $name, $group, $effects );
 		$is_chosen = null !== $answer;
 		// Without a choice, an old ability that says nothing keeps working in the AI features of its plugin, which picked it.
 		$is_trusted = ! $ability->declares_effects() && ! in_array( 'app', array_column( $callers, 'type' ), true );
 		if ( ! $is_chosen && $is_trusted ) {
 			$answer = 'allow';
 		} elseif ( ! $is_chosen ) {
-			$answer = _wp_get_ability_answer( array( 'groups' => array( $group => _wp_get_default_ability_choice( $roles ) ) ), $name, $group, $effects );
+			$is_current = ! isset( $args['roles'] );
+			$answer     = _wp_get_ability_answer( array( 'groups' => array( $group => _wp_get_default_ability_choice( $roles, $is_current ) ) ), $name, $group, $effects );
 		}
 		$add( $answer, 'role', $is_chosen ? __( 'This is the limit for agents of everyone on this site.' ) : __( 'This is the default for agents on this site.' ) );
 	}
@@ -280,17 +297,18 @@ function _wp_get_ability_answer( array $scope, string $name, string $group, arra
  * @since 7.3.0
  * @access private
  *
- * @param string[] $roles The names of the roles.
+ * @param string[] $roles      The names of the roles.
+ * @param bool     $is_current Optional. Whether they are the ones of the current user, who can be a super admin without a role.
  * @return string The name of the choice.
  */
-function _wp_get_default_ability_choice( array $roles ): string {
+function _wp_get_default_ability_choice( array $roles, bool $is_current = false ): string {
 	foreach ( $roles as $role ) {
 		$role = get_role( $role );
 		if ( $role && $role->has_cap( 'manage_options' ) ) {
 			return 'change';
 		}
 	}
-	return ! $roles && is_multisite() && is_super_admin() ? 'change' : 'draft';
+	return $is_current && ! $roles && is_multisite() && is_super_admin() ? 'change' : 'draft';
 }
 
 /**
@@ -359,8 +377,8 @@ function wp_get_ability_access_choices(): array {
 		'read'   => $get( __( 'Only read' ), 'allow', 'off', 'off', 'off' ),
 		'ask'    => $get( __( 'Ask before each change' ), 'allow', 'ask', 'ask', 'ask' ),
 		'review' => $get( __( 'Change drafts, propose changes to what is published' ), 'allow', 'allow', 'review', 'review' ),
-		'draft'  => $get( __( 'Change drafts, ask before visitors see something' ), 'allow', 'allow', 'ask', 'ask' ),
-		'change' => $get( __( 'Change everything, ask before deleting' ), 'allow', 'allow', 'allow', 'ask' ),
+		'draft'  => $get( __( 'Make changes, ask before visitors see them' ), 'allow', 'allow', 'ask', 'ask' ),
+		'change' => $get( __( 'Make changes, ask before deleting' ), 'allow', 'allow', 'allow', 'ask' ),
 		'all'    => $get( __( 'Everything without asking' ), 'allow', 'allow', 'allow', 'allow' ),
 	);
 }
@@ -389,10 +407,14 @@ function wp_get_ability_groups(): array {
  * @since 7.3.0
  *
  * @param WP_Ability $ability The ability.
- * @return string The name of the group.
+ * @param mixed      $input   Optional. The input. The same ability can change a page, or a template.
+ * @return string The name of the group. Without the input, the one that it is listed in.
  */
-function wp_get_ability_group( WP_Ability $ability ): string {
+function wp_get_ability_group( WP_Ability $ability, $input = null ): string {
 	$group = $ability->get_access()['group'] ?? '';
+	if ( is_callable( $group ) ) {
+		$group = $group( $input );
+	}
 	if ( isset( wp_get_ability_groups()[ $group ] ) ) {
 		return $group;
 	}
@@ -402,6 +424,23 @@ function wp_get_ability_group( WP_Ability $ability ): string {
 		'site'    => 'settings',
 	);
 	return $groups[ $ability->get_category() ] ?? 'plugins';
+}
+
+/**
+ * Returns the groups that an ability can belong to.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Ability $ability The ability.
+ * @param mixed      $input   Optional. The input. With it, there is only one.
+ * @return string[] The names of the groups.
+ */
+function _wp_get_possible_ability_groups( WP_Ability $ability, $input = null ): array {
+	$capabilities = $ability->get_access()['capabilities'] ?? array();
+	return null === $input && $capabilities && ! array_is_list( $capabilities )
+		? array_keys( $capabilities )
+		: array( wp_get_ability_group( $ability, $input ) );
 }
 
 /**
@@ -555,7 +594,7 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 	if ( ! str_starts_with( $name, 'core/' ) || isset( $args['access'] ) ) {
 		return $args;
 	}
-	$get_caps      = static function ( array $objects, array $names ): array {
+	$get_caps   = static function ( array $objects, array $names ): array {
 		$caps = array();
 		foreach ( $objects as $object ) {
 			foreach ( $names as $cap ) {
@@ -564,24 +603,40 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 		}
 		return array_values( array_unique( array_filter( $caps, 'is_string' ) ) );
 	};
-	$post_types    = get_post_types( array( 'show_in_abilities' => true ), 'objects' );
-	$taxonomies    = get_taxonomies( array( 'show_in_abilities' => true ), 'objects' );
-	$is_live       = static fn( $status ): bool => is_string( $status ) && ( in_array( $status, array( 'future', 'inherit' ), true ) || ( get_post_status_object( $status )->public ?? false ) );
-	$get_value     = static fn( $input, string $part, string $key ) => ( (array) ( ( (array) $input )[ $part ] ?? array() ) )[ $key ] ?? null;
-	$get_id        = static fn( $input ): int => is_numeric( $get_value( $input, 'where', 'id' ) ) ? (int) $get_value( $input, 'where', 'id' ) : 0;
+	$post_types = get_post_types( array( 'show_in_abilities' => true ), 'objects' );
+	$taxonomies = get_taxonomies( array( 'show_in_abilities' => true ), 'objects' );
+	$is_live    = static fn( $status ): bool => is_string( $status ) && ( in_array( $status, array( 'future', 'inherit' ), true ) || ( get_post_status_object( $status )->public ?? false ) );
+	$get_value  = static fn( $input, string $part, string $key ) => ( (array) ( ( (array) $input )[ $part ] ?? array() ) )[ $key ] ?? null;
+	$get_id     = static fn( $input ): int => is_numeric( $get_value( $input, 'where', 'id' ) ) ? (int) $get_value( $input, 'where', 'id' ) : 0;
 	// Zero would be the global post.
-	$get_post      = static fn( $input ) => $get_id( $input ) ? get_post( $get_id( $input ) ) : null;
-	$change_post   = static fn( $input ): array => ( $get_post( $input ) && $is_live( $get_post( $input )->post_status ) ) || $is_live( $get_value( $input, 'data', 'status' ) ) ? array( 'live' ) : array( 'change' );
-	$post_subject  = static function ( $input ) use ( $get_post ): array {
+	$get_post = static fn( $input ) => $get_id( $input ) ? get_post( $get_id( $input ) ) : null;
+	// Visitors see these right away. Some are only files of the theme, and have no post.
+	$design_types = array( 'wp_block', 'wp_global_styles', 'wp_navigation', 'wp_template', 'wp_template_part' );
+	$is_design    = static fn( $input ): bool => in_array( $get_value( $input, 'where', 'type' ) ?? $get_value( $input, 'data', 'type' ), $design_types, true );
+	$get_group    = static fn( $input ): string => $is_design( $input ) ? 'design' : 'content';
+	$change_post  = static fn( $input ): array => $is_design( $input ) || ( $get_post( $input ) && $is_live( $get_post( $input )->post_status ) ) || $is_live( $get_value( $input, 'data', 'status' ) ) ? array( 'live' ) : array( 'change' );
+	$post_subject = static function ( $input ) use ( $get_post, $get_value, $is_live ): array {
 		$post = $get_post( $input );
-		return $post ? array(
+		if ( ! $post ) {
+			return array();
+		}
+		if ( $is_live( $post->post_status ) ) {
 			/* translators: 1: Title of a post. 2: Type, such as "Page". */
-			'text' => sprintf( __( '“%1$s” (%2$s)' ), get_the_title( $post ), get_post_type_object( $post->post_type )->labels->singular_name ?? $post->post_type ),
+			$text = __( '“%1$s” (%2$s), which visitors see' );
+		} elseif ( $is_live( $get_value( $input, 'data', 'status' ) ) ) {
+			/* translators: 1: Title of a post. 2: Type, such as "Page". */
+			$text = __( '“%1$s” (%2$s), and publish it' );
+		} else {
+			/* translators: 1: Title of a post. 2: Type, such as "Page". */
+			$text = __( '“%1$s” (%2$s)' );
+		}
+		return array(
+			'text' => sprintf( $text, get_the_title( $post ), get_post_type_object( $post->post_type )->labels->singular_name ?? $post->post_type ),
 			'url'  => (string) get_edit_post_link( $post, 'raw' ),
 			'time' => $post->post_modified_gmt,
-		) : array();
+		);
 	};
-	$term_subject  = static function ( $input ) use ( $get_id ): array {
+	$term_subject = static function ( $input ) use ( $get_id ): array {
 		$term = get_term( $get_id( $input ) );
 		return $term instanceof WP_Term ? array(
 			/* translators: %s: Name of a term or a person. */
@@ -589,7 +644,7 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'url'  => (string) get_edit_term_link( $term ),
 		) : array();
 	};
-	$user_subject  = static function ( $input ) use ( $get_id ): array {
+	$user_subject = static function ( $input ) use ( $get_id ): array {
 		$user = get_userdata( $get_id( $input ) );
 		return $user ? array(
 			/* translators: %s: Name of a term or a person. */
@@ -597,87 +652,104 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'url'  => admin_url( 'users.php' ),
 		) : array();
 	};
-	$edit_posts    = $get_caps( $post_types, array( 'edit_posts' ) );
-	$everyone      = array( 'exist' );
-	$abilities     = array(
-		'core/get-site-info'          => array(),
-		'core/get-environment-info'   => array(),
-		'core/settings-get'           => array(),
+	$edit_posts   = $get_caps( $post_types, array( 'edit_posts' ) );
+	$everyone     = array( 'exist' );
+	$abilities    = array(
+		'core/get-site-info'         => array(),
+		'core/get-environment-info'  => array(),
+		'core/settings-get'          => array(),
 		// Settings have no revisions.
-		'core/settings-update'        => array( 'effects' => array( 'live', 'delete' ) ),
-		'core/get-user-info'          => array( 'capabilities' => $everyone ),
-		'core/users-query'            => array( 'capabilities' => $everyone ),
-		'core/user-create'            => array( 'effects' => array( 'change' ) ),
-		'core/user-update'            => array(
+		'core/settings-update'       => array( 'effects' => array( 'live', 'delete' ) ),
+		'core/get-user-info'         => array( 'capabilities' => $everyone ),
+		'core/users-query'           => array( 'capabilities' => $everyone ),
+		'core/user-create'           => array( 'effects' => array( 'change' ) ),
+		'core/user-update'           => array(
 			'capabilities' => $everyone,
 			'effects'      => array( 'change' ),
 			'subject'      => $user_subject,
 		),
-		'core/user-delete'            => array(
+		'core/user-delete'           => array(
 			'effects' => array( 'delete' ),
 			'subject' => $user_subject,
 		),
-		'core/content-query'          => array( 'capabilities' => $everyone ),
-		'core/content-create'         => array(
+		'core/content-query'         => array(
+			'group'        => $get_group,
+			'capabilities' => $everyone,
+		),
+		'core/content-create'        => array(
+			'group'        => $get_group,
 			'capabilities' => $get_caps( $post_types, array( 'create_posts' ) ),
 			'effects'      => $change_post,
-			'subject'      => static fn( $input ): array => array( 'text' => (string) $get_value( $input, 'data', 'title' ) ),
+			'subject'      => static fn( $input ): array => array(
+				/* translators: %s: Title of a post. */
+				'text' => sprintf( $is_live( $get_value( $input, 'data', 'status' ) ) ? __( '“%s”, and publish it' ) : __( '“%s”' ), wp_html_excerpt( (string) $get_value( $input, 'data', 'title' ), 200, '…' ) ),
+			),
 		),
-		'core/content-update'         => array(
+		'core/content-update'        => array(
+			'group'        => $get_group,
 			'capabilities' => $edit_posts,
 			'effects'      => $change_post,
 			'subject'      => $post_subject,
 		),
-		'core/content-delete'         => array(
+		'core/content-delete'        => array(
+			'group'        => $get_group,
 			'capabilities' => $get_caps( $post_types, array( 'delete_posts' ) ),
 			'effects'      => static fn( $input ): array => array_merge( array( 'delete' ), $change_post( $input ) ),
 			'subject'      => $post_subject,
 		),
-		'core/content-blocks-query'   => array( 'capabilities' => $edit_posts ),
-		'core/content-blocks-get'     => array( 'capabilities' => $edit_posts ),
-		'core/content-blocks-update'  => array(
+		'core/content-blocks-query'  => array(
+			'group'        => $get_group,
+			'capabilities' => $edit_posts,
+		),
+		'core/content-blocks-get'    => array(
+			'group'        => $get_group,
+			'capabilities' => $edit_posts,
+		),
+		'core/content-blocks-update' => array(
+			'group'        => $get_group,
 			'capabilities' => $edit_posts,
 			'effects'      => $change_post,
 			'subject'      => $post_subject,
 		),
-		'core/content-blocks-undo'    => array(
+		'core/content-blocks-undo'   => array(
+			'group'        => $get_group,
 			'capabilities' => $edit_posts,
 			'effects'      => $change_post,
 			'subject'      => $post_subject,
 		),
-		'core/uses-get'               => array( 'capabilities' => array( 'edit_posts', 'edit_theme_options' ) ),
+		'core/uses-get'              => array( 'capabilities' => array( 'edit_posts', 'edit_theme_options' ) ),
 		// They only return something, and are not `readonly` because their input is too long for an address.
-		'core/block-markup-create'    => array(
+		'core/block-markup-create'   => array(
 			'capabilities' => array( 'edit_posts' ),
 			'effects'      => array( 'read' ),
 		),
-		'core/block-markup-validate'  => array(
+		'core/block-markup-validate' => array(
 			'capabilities' => array( 'edit_posts' ),
 			'effects'      => array( 'read' ),
 		),
-		'core/terms-query'            => array( 'capabilities' => $everyone ),
-		'core/term-create'            => array(
+		'core/terms-query'           => array( 'capabilities' => $everyone ),
+		'core/term-create'           => array(
 			'capabilities' => $get_caps( $taxonomies, array( 'edit_terms', 'assign_terms' ) ),
 			'effects'      => array( 'change' ),
 		),
-		'core/term-update'            => array(
+		'core/term-update'           => array(
 			'capabilities' => $get_caps( $taxonomies, array( 'edit_terms' ) ),
 			'effects'      => array( 'live' ),
 			'subject'      => $term_subject,
 		),
-		'core/term-delete'            => array(
+		'core/term-delete'           => array(
 			'capabilities' => $get_caps( $taxonomies, array( 'delete_terms' ) ),
 			'effects'      => array( 'live', 'delete' ),
 			'subject'      => $term_subject,
 		),
-		'core/media-query'            => array(
+		'core/media-query'           => array(
 			'group'        => 'media',
 			'capabilities' => $everyone,
 		),
-		'core/block-types-query'      => array( 'group' => 'design' ),
-		'core/patterns-query'         => array( 'group' => 'design' ),
-		'core/design-tokens-get'      => array( 'group' => 'design' ),
-		'core/bits-query'             => array(),
+		'core/block-types-query'     => array( 'group' => 'design' ),
+		'core/patterns-query'        => array( 'group' => 'design' ),
+		'core/design-tokens-get'     => array( 'group' => 'design' ),
+		'core/bits-query'            => array(),
 	);
 	if ( isset( $abilities[ $name ] ) ) {
 		$args['access'] = $abilities[ $name ];

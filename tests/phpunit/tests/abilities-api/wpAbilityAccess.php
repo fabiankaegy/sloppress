@@ -115,7 +115,7 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 	 */
 	private function log_in_with_password( string $role, string $app_id = '' ): string {
 		wp_set_current_user( self::$users[ $role ] );
-		list( , $item ) = WP_Application_Passwords::create_new_application_password(
+		list( , $item )                               = WP_Application_Passwords::create_new_application_password(
 			self::$users[ $role ],
 			array(
 				'name'   => 'My agent',
@@ -166,18 +166,18 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 
 	public static function data_defaults(): array {
 		return array(
-			'reading'                                 => array( 'contributor', 'test/read', 'allow' ),
-			'a change'                                => array( 'editor', 'test/act', 'allow' ),
-			'deleting, for an administrator'          => array( 'administrator', 'test/delete', 'ask' ),
-			'deleting, for an editor'                 => array( 'editor', 'test/delete', 'ask' ),
-			'an old ability, in the AI of its plugin' => array( 'editor', 'test/silent', 'allow' ),
+			'reading'                                     => array( 'contributor', 'test/read', 'allow' ),
+			'a change'                                    => array( 'editor', 'test/act', 'allow' ),
+			'deleting, for an administrator'              => array( 'administrator', 'test/delete', 'ask' ),
+			'deleting, for an editor'                     => array( 'editor', 'test/delete', 'ask' ),
+			'an old ability, in the AI of its plugin'     => array( 'editor', 'test/silent', 'allow' ),
 			'markup only comes back, and nothing changes' => array( 'editor', 'core/block-markup-create', 'allow' ),
-			'the rights of the person come first'     => array( 'contributor', 'core/user-create', 'off' ),
+			'the rights of the person come first'         => array( 'contributor', 'core/user-create', 'off' ),
 		);
 	}
 
 	public function test_what_visitors_see_depends_on_the_input_and_the_role(): void {
-		$get = static function ( string $role, string $status, array $data ): string {
+		$get   = static function ( string $role, string $status, array $data ): string {
 			$post = self::factory()->post->create( array( 'post_status' => $status ) );
 			wp_set_current_user( self::$users[ $role ] );
 			$input = array(
@@ -199,6 +199,50 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->choose( 'roles', 'editor', 'content', 'review' );
 		$this->assertSame( 'allow', $get( 'editor', 'draft', $title ) );
 		$this->assertSame( 'review', $get( 'editor', 'publish', $title ) );
+	}
+
+	public function test_the_group_depends_on_the_input(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$get = static fn( array $where ) => wp_run_as_ability_caller(
+			array( 'type' => 'app' ),
+			static fn() => _wp_get_ability_limit( wp_get_ability( 'core/content-blocks-update' ), array( 'where' => $where ) )['access']
+		);
+
+		$file = array(
+			'type' => 'wp_template',
+			'id'   => 'theme//index',
+		);
+		$post = array(
+			'type' => 'post',
+			'id'   => self::factory()->post->create( array( 'post_status' => 'draft' ) ),
+		);
+		$this->choose( 'roles', 'administrator', 'design', 'draft' );
+		$this->assertSame( 'ask', $get( $file ), 'Visitors see a template, also when it is only a file.' );
+		$this->choose( 'roles', 'administrator', 'design', 'read' );
+		$this->assertSame( 'off', $get( $file ) );
+		$this->assertSame( 'allow', $get( $post ) );
+	}
+
+	public function test_an_ability_in_two_groups_is_there_when_one_of_them_is(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$this->register(
+			'test/both',
+			array( 'destructive' => false ),
+			array(
+				'effects'      => array( 'change' ),
+				'group'        => static fn( $input ) => $input['group'] ?? 'content',
+				'capabilities' => array(
+					'content' => array( 'edit_posts' ),
+					'design'  => array( 'edit_theme_options' ),
+				),
+			),
+			array( 'input_schema' => array( 'type' => 'object' ) )
+		);
+		$this->choose( 'everyone', '', 'content', 'off' );
+		$this->assertSame( 'done', $this->run_for_app( 'test/both', array( 'group' => 'design' ) ) );
+		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/both', array( 'group' => 'content' ) ) );
+		$this->choose( 'everyone', '', 'design', 'off' );
+		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/both', array( 'group' => 'design' ) ) );
 	}
 
 	public function test_the_strictest_level_wins(): void {
