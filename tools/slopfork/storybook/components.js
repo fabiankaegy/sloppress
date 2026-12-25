@@ -102,7 +102,7 @@ function fill( { name, elements = [], type, signature, value }, prop ) {
 	return null;
 }
 
-/** Returns the code for all required props, or the first one without a value as `missing`. */
+/** Returns the code for all required props and a text for `children`, or the first one without a value as `missing`. */
 function toArgs( props ) {
 	const values = [];
 	for ( const [ name, { required, tsType } ] of Object.entries( props ) ) {
@@ -112,6 +112,12 @@ function toArgs( props ) {
 				return { missing: name };
 			}
 			values.push( `${ JSON.stringify( name ) }: ${ code }` );
+		} else if ( name === 'children' && tsType ) {
+			// React itself has this prop, and most components are empty without it.
+			const code = fill( tsType, name );
+			if ( code?.startsWith( '"' ) ) {
+				values.push( `"children": ${ code }` );
+			}
 		}
 	}
 	return { code: `{ ${ values.join( ', ' ) } }` };

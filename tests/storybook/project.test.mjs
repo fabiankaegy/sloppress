@@ -136,6 +136,9 @@ test( 'a component without a block has stories from its TypeScript props', async
 	await wrapped.close();
 	const lamp = await storybook.openPage( 'bay-blocks-components-lamp--default' );
 	await lamp.getByText( 'The lamp is red' ).waitFor();
+	const panel = await storybook.openPage( 'bay-blocks-components-title-shared-panel-title--default' );
+	await panel.getByText( 'Text of the panel: Children' ).waitFor();
+	await panel.close();
 	// What another component imports is not installed, and only that one says so.
 	const buoy = await storybook.openPage( 'bay-blocks-components-buoy--default' );
 	await buoy.getByText( 'The package @wordpress/element is not installed.' ).first().waitFor();

@@ -148,7 +148,7 @@ export const Nested: Story = {
 };
 ```
 
-- **React components without a block:** When you write stories for one, it has only these. Without them, Storybook makes up a value for each required prop: the first choice, or the name of the prop as a text. For some, nobody can, such as a function that returns an element. The same goes for a type that is wrapped in another one, such as `Extended< Props, 'div' >`, because reading that needs a type checker. The story then says so, and `wp-storybook test` skips it. What a component imports has to be installed, also packages such as `@wordpress/element` that your build leaves out.
+- **React components without a block:** When you write stories for one, it has only these. Without them, Storybook makes up a value for each required prop: the first choice, or the name of the prop as a text. An optional `children` gets a text too, if its type allows one. For some, nobody can, such as a function that returns an element. The same goes for a type that is wrapped in another one, such as `Extended< Props, 'div' >`, because reading that needs a type checker. The story then says so, and `wp-storybook test` skips it. What a component imports has to be installed, also packages such as `@wordpress/element` that your build leaves out.
 - **The default export is also for the stories that are there already.** So better examples in its `args` are in all of them.
 - **`args`** are the attributes of the block. What you leave out has the example.
 - **`render`** can only have blocks, because WordPress renders them. `<Block>` is any block, with its attributes as props.
