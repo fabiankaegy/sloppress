@@ -1,7 +1,5 @@
 import {
 	InspectorControls,
-	MediaUpload,
-	MediaUploadCheck,
 	getStyleForState,
 	privateApis as blockEditorPrivateApis,
 	setStyleForState,
@@ -15,7 +13,6 @@ import {
 	FocalPointPicker,
 	__experimentalToolsPanel as ToolsPanel,
 	__experimentalToolsPanelItem as ToolsPanelItem,
-	Button as WCButton,
 } from '@wordpress/components';
 import { createHigherOrderComponent } from '@wordpress/compose';
 import { store as coreStore } from '@wordpress/core-data';
@@ -23,18 +20,16 @@ import { useSelect } from '@wordpress/data';
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
 import { addFilter } from '@wordpress/hooks';
 import { __ } from '@wordpress/i18n';
-import { Stack, Text } from '@wordpress/ui';
 import { store as editorStore } from '../store';
 import { unlock } from '../lock-unlock';
 import type { BlockEditComponent, HookBlockEditProps } from './types';
 
 /**
- * Other images for other sizes: another crop, or another file. The format and what browsers can
- * do is in `wp-includes/block-supports/image-states.php`, which does the same on the server.
+ * Other crops of an image for other sizes. `wp-includes/block-supports/image-states.php` does the
+ * same on the server.
  */
 interface StateImage {
 	focalPoint?: { x: number; y: number };
-	image?: { id: number; url: string };
 }
 
 const { useSpacePreview } = unlock( blockEditorPrivateApis );
@@ -53,17 +48,11 @@ const SELECTORS: Record< string, string > = {
 	'core/cover': '> img.wp-block-cover__image-background',
 };
 
-// In the grid of the panel, a text gets the whole row.
-const HELP_STYLE = {
-	gridColumn: '1 / -1',
-	color: 'var(--wpds-color-foreground-content-neutral-weak)',
-};
-
 const getPosition = ( { x, y }: { x: number; y: number } ) =>
 	`${ Math.round( x * 100 ) }% ${ Math.round( y * 100 ) }%`;
 
 /**
- * Returns CSS that shows the crops and files on the canvas.
+ * Returns CSS that shows the crops on the canvas.
  *
  * @param style            The style attribute.
  * @param selector         Selector of the image.
@@ -77,19 +66,12 @@ export function getStateImageCSS(
 ) {
 	return Object.entries( getResponsiveMediaQueries( viewportSettings ) )
 		.map( ( [ size, query ] ) => {
-			const { focalPoint, image } = ( style?.[ size ] ??
-				{} ) as StateImage;
-			const css = [
-				focalPoint &&
-					`object-position: ${ getPosition( focalPoint ) } !important;`,
-				// The site has a `<picture>` for this, which loads only one file.
-				image?.url &&
-					query.startsWith( '@media' ) &&
-					`content: url(${ JSON.stringify( image.url ) });`,
-			]
-				.filter( Boolean )
-				.join( ' ' );
-			return css && `${ query }{${ selector } { ${ css } }}`;
+			const { focalPoint } = ( style?.[ size ] ?? {} ) as StateImage;
+			return focalPoint
+				? `${ query }{${ selector } { object-position: ${ getPosition(
+						focalPoint
+					) } !important; }}`
+				: '';
 		} )
 		.join( '' );
 }
@@ -164,7 +146,6 @@ function useImageUrl( { name, attributes, context }: Props ) {
 
 function StateImageControls( props: Props ) {
 	const { clientId, attributes, setAttributes } = props;
-	const [ viewportSettings ] = useSettings( 'viewport' );
 	const blockEditingMode = useBlockEditingMode();
 	const size = useSelect(
 		( select ) => {
@@ -183,23 +164,16 @@ function StateImageControls( props: Props ) {
 	const style = attributes.style as BlockStyle | undefined;
 	const state = { viewport: size };
 	const part = ( getStyleForState( style, state ) ?? {} ) as StateImage;
-	const { focalPoint, image } = part;
+	const { focalPoint } = part;
 	const set = ( next: StateImage ) =>
 		setAttributes( {
 			style: setStyleForState( style, state, { ...part, ...next } ),
 		} );
-	const isSpace =
-		getResponsiveMediaQueries( viewportSettings )[ size ]?.startsWith(
-			'@container'
-		);
-
 	return (
 		<InspectorControls group="style-state">
 			<ToolsPanel
 				label={ __( 'Picture' ) }
-				resetAll={ () =>
-					set( { focalPoint: undefined, image: undefined } )
-				}
+				resetAll={ () => set( { focalPoint: undefined } ) }
 			>
 				<ToolsPanelItem
 					label={ __( 'Focal point' ) }
@@ -209,7 +183,7 @@ function StateImageControls( props: Props ) {
 				>
 					<FocalPointPicker
 						label={ __( 'Focal point' ) }
-						url={ image?.url ?? url }
+						url={ url }
 						value={
 							focalPoint ??
 							( attributes.focalPoint as StateImage[ 'focalPoint' ] ) ?? {
@@ -223,55 +197,6 @@ function StateImageControls( props: Props ) {
 						) }
 					/>
 				</ToolsPanelItem>
-				{ isSpace ? (
-					<Text variant="body-sm" style={ HELP_STYLE }>
-						{ __(
-							'For a space, the picture can have another crop, but not be another one. Browsers would load both.'
-						) }
-					</Text>
-				) : (
-					<ToolsPanelItem
-						label={ __( 'Another picture' ) }
-						isShownByDefault
-						hasValue={ () => !! image }
-						onDeselect={ () => set( { image: undefined } ) }
-					>
-						<MediaUploadCheck>
-							<MediaUpload
-								allowedTypes={ [ 'image' ] }
-								value={ image?.id }
-								onSelect={ ( media ) => {
-									const { id, url: newUrl } = media as {
-										id: number;
-										url: string;
-									};
-									set( { image: { id, url: newUrl } } );
-								} }
-								render={ ( { open } ) => (
-									<Stack direction="column" gap="xs">
-										<WCButton
-											variant="secondary"
-											__next40pxDefaultSize
-											onClick={ open }
-										>
-											{ image
-												? __( 'Replace picture' )
-												: __( 'Use another picture' ) }
-										</WCButton>
-										<Text
-											variant="body-sm"
-											style={ HELP_STYLE }
-										>
-											{ __(
-												'Both pictures share one alternative text, so they should show the same thing.'
-											) }
-										</Text>
-									</Stack>
-								) }
-							/>
-						</MediaUploadCheck>
-					</ToolsPanelItem>
-				) }
 			</ToolsPanel>
 		</InspectorControls>
 	);

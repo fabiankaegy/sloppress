@@ -412,8 +412,8 @@ final class WP_Block_Markup_Site_Checker {
 				continue;
 			}
 
-			// Another crop or file for a size, see `_wp_render_image_states()`.
-			if ( preg_match( '/^(focalPoint|image)$/', $property ) && preg_match( '/\.@[a-z0-9-]+$/', $path ) && in_array( $block_type->name, array( 'core/image', 'core/cover', 'core/post-featured-image' ), true ) ) {
+			// Another crop for a size, see `_wp_render_image_states()`.
+			if ( 'focalPoint' === $property && preg_match( '/\.@[a-z0-9-]+$/', $path ) && in_array( $block_type->name, array( 'core/image', 'core/cover', 'core/post-featured-image' ), true ) ) {
 				continue;
 			}
 

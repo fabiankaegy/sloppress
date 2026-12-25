@@ -316,6 +316,7 @@ The same card is a row with a large image in the content, and a small stack in t
 - **Stored like a screen size:** `style["@narrow"]`, in all places where `@mobile` works. So layout, gap, sizes, colors and states such as hover work without more code. A block that does not show there has `"blockVisibility": { "states": { "core/group": { "@narrow": false } } }`.
 - **The width is the one of the block around it,** because no element can have styles for its own width. That element gets `container: wp-space / inline-size`, by a rule with `:has()`. So there is no extra markup, and nothing renders twice.
 - **What a container breaks:** It does not get its width from its content, so in a row or a stack it fills the space instead. `position: fixed` and `absolute` work as before in current browsers, which was tested in Chromium, Firefox and WebKit. Older ones place them in the container.
+- **A block without a layout,** such as a title or a picture, follows the space of the card around it (`supportsSpace()`). While someone designs the card for a space, these blocks have their controls for it, so a title can get another size of the theme. They do not make the card a container of their own.
 - **What is hidden** follows the space of the closest block around it that has styles for the size. Without one, it is the closest of the type.
 - **Blocks next to each other,** in a row or grid, have the width of all of them around them. The panel says so, and offers a group around the block.
 - **In the editor,** the canvas has the right look everywhere, because the block is that narrow there. While someone designs a size, the block gets that narrow where it is, and shows its styles. Only blocks with a layout have the menu, and Media & Text.
@@ -328,23 +329,20 @@ The same card is a row with a large image in the content, and a small stack in t
 
 **Tests:** `tests/phpunit/tests/theme/viewportSizes.php`, `tests/e2e/specs/block-space.test.js`, `global-styles-engine/src/test/viewport-sizes.test.ts` and `block-editor/src/store/test/designed-state.ts`.
 
-### Other images for other sizes
+### Other crops for other sizes
 
-A landscape picture in a wide card, a square one in the list, a tall one on the phone. People choose this in the same states as every other style, for the Image, Featured Image and Cover blocks, and a page loads one file for each picture.
+A picture is landscape in a wide card, and square in a small one, and what matters stays in view in both. This works for the Image, Featured Image and Cover blocks.
 
-- **Another crop** is an aspect ratio, which was there before, with a focal point: `style["@mobile"].focalPoint`. It works for a screen size and for the space of a block, because it is only CSS.
-- **Another file** is `style["@mobile"].image`, with `id` and `url`. It only works for a screen size, with `<picture>`. The server uses the ID, and the address is for the canvas.
-- **Why not for a space:** No browser can do it. When a container query replaces an image with `content: url()`, all of them load both files. A background image has no alternative text, and Firefox loads both. Two images with one hidden would load one, but we do not render something twice to hide it. `srcset` with `sizes="auto"` also goes by the density of the screen, so it is for the resolution and not for choosing a picture. The editor says that only the crop can change. When browsers get a way, `_wp_render_image_states()` is the place.
-- **Both have the same alternative text,** because HTML has only one for a picture.
-- **A picture in a card follows the space of the card.** While someone designs the card for a space, the picture in it has its controls for that space, and its styles do not make the card a container of their own. This is so for all blocks without a layout (`supportsSpace()`).
+- **A focal point for a size:** `style["@mobile"].focalPoint`, next to the aspect ratio, which was there before. It is only CSS, so it works for a screen size and for the space of a block, and a page loads one file.
+- **A picture in a card follows the space of the card,** like every block without a layout. While someone designs the card for a space, the picture in it has its controls for that space.
 - Styles for a space win over those for a screen size. A card in a narrow column has to work on every screen.
-- **For later:** another featured image for each post. The template only knows the block, so this needs a field of the post.
+- **No other file for a space:** No browser can choose one. When a container query replaces an image with `content: url()`, all of them load both files. A background image has no alternative text, and Firefox loads both. Two images with one hidden would load one, but we do not render something twice to hide it. `srcset` with `sizes="auto"` also goes by the density of the screen, so it is for the resolution and not for choosing a picture.
 
-**PHP:** `src/wp-includes/block-supports/image-states.php`, and `_wp_render_block_space_support()` in `custom-states.php` next to it.
+**PHP:** `src/wp-includes/block-supports/image-states.php`.
 
-**JavaScript:** `editor/src/hooks/image-in-states.tsx`, and in `block-editor/src/`: `store/designed-state.ts` and `hooks/block-space.ts`.
+**JavaScript:** `editor/src/hooks/image-in-states.tsx`.
 
-**Tests:** `tests/phpunit/tests/block-supports/imageStates.php`, `tests/e2e/specs/image-states.test.js`, which counts the files that load, and `editor/src/hooks/test/image-in-states.jsdom.test.ts`.
+**Tests:** `tests/phpunit/tests/block-supports/imageStates.php`, `tests/e2e/specs/image-states.test.js`, and `editor/src/hooks/test/image-in-states.jsdom.test.ts`.
 
 ### Give a change of the look to matching blocks
 

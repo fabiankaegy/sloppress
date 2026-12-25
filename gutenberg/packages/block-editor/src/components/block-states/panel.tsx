@@ -136,7 +136,12 @@ function ChangedBlock( {
 	);
 }
 
-function getHelp( isSpace: boolean, isOwner: boolean, ownerLabel: string ) {
+function getHelp(
+	isSpace: boolean,
+	isOwner: boolean,
+	ownerLabel: string,
+	hasControls: boolean
+) {
 	if ( isOwner ) {
 		return isSpace
 			? __(
@@ -145,6 +150,15 @@ function getHelp( isSpace: boolean, isOwner: boolean, ownerLabel: string ) {
 			: __(
 					'Styles only change for this state. The default look stays the same.'
 				);
+	}
+	if ( isSpace && hasControls ) {
+		return sprintf(
+			/* translators: %s: Name of a block type, for example "Group". */
+			__(
+				'Styles only change where %s has this space. You can also hide this block there.'
+			),
+			ownerLabel
+		);
 	}
 	return isSpace
 		? sprintf(
@@ -234,7 +248,7 @@ function SpaceHint( { clientId, name }: { clientId: string; name: string } ) {
  */
 export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 	const { designed, show } = useDesignedState( clientId );
-	const { getBlockAttributes } = useSelect( blockEditorStore );
+	const { getBlockAttributes, getBlockName } = useSelect( blockEditorStore );
 	const {
 		updateBlockAttributes,
 		__unstableMarkLastChangeAsPersistent: markAsPersistent,
@@ -289,6 +303,8 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 	}
 
 	const { label, isOwner } = designed;
+	// A block without a layout follows the space of the block around it.
+	const hasControls = ! supportsSpace( getBlockName( clientId )! );
 	const hiddenIds = hidden ? hidden.split( ',' ) : NOTHING;
 	const hide = ( id: string, isHiddenNow: boolean ) => {
 		updateBlockAttributes(
@@ -346,7 +362,12 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 					variant="body-sm"
 					className="block-editor-block-states__help"
 				>
-					{ getHelp( name!.startsWith( '@' ), isOwner, ownerLabel ) }
+					{ getHelp(
+						name!.startsWith( '@' ),
+						isOwner,
+						ownerLabel,
+						hasControls
+					) }
 				</Text>
 			</Stack>
 			<SpaceHint clientId={ designed.ownerId } name={ designed.name } />
