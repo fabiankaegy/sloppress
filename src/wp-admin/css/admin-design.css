@@ -564,6 +564,21 @@
 		top: 32px !important;
 	}
 
+	/*
+	 * When a page loads, `view-transitions.css` moves each item in a layer of its own, on top of the page.
+	 * Items that are scrolled out of view would be over the toolbar then. So their layers are in one for
+	 * the menu, which cuts them off. Pages that are open next to the menu can still leave it to the side.
+	 */
+	.wp-admin #adminmenumain #adminmenuwrap {
+		view-transition-group: contain;
+		view-transition-name: wp-admin-menu;
+	}
+
+	::view-transition-group-children(wp-admin-menu) {
+		overflow-x: visible;
+		overflow-y: clip;
+	}
+
 	.wp-admin #adminmenumain #adminmenu {
 		margin-block-end: 0;
 	}

@@ -45,6 +45,7 @@ export function getPageBundle( slug: string ) {
 	return registry.has( name ) || getBundles()[ name ] ? name : 'more';
 }
 
+<<<<<<< HEAD
 /** What a screen can have whose component is in the bundle `more`. */
 const MORE_PARTS = [
 	'dashboard',
@@ -80,6 +81,8 @@ export function getScreenBundle( data: AppData ) {
 	return parts.list ? 'list' : undefined;
 }
 
+=======
+>>>>>>> origin/feature/site-screens-browser
 export function getRegisteredBundle( name: string ) {
 	return registry.get( name );
 }

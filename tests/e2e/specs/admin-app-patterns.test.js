@@ -209,8 +209,18 @@ test.describe( 'Patterns in the admin app', () => {
 		await expect( getCard( page, 'About the crew' ) ).toBeVisible();
 
 		await runAction( page, 'Crew', 'Delete' );
+<<<<<<< HEAD
 		await dialog.getByRole( 'button', { name: 'Delete' } ).click();
 		await expect( getCard( page, 'Crew' ) ).toHaveCount( 0 );
+=======
+		// The card is gone before the server answers.
+		const deleted = page.waitForResponse(
+			( response ) => response.request().method() === 'POST'
+		);
+		await dialog.getByRole( 'button', { name: 'Delete' } ).click();
+		await expect( getCard( page, 'Crew' ) ).toHaveCount( 0 );
+		await deleted;
+>>>>>>> origin/feature/site-screens-browser
 		await page.reload();
 		await expect( getCard( page, 'About the crew' ) ).toBeVisible();
 		await expect( getCard( page, 'Crew' ) ).toHaveCount( 0 );
@@ -276,6 +286,11 @@ test.describe( 'Patterns in the admin app', () => {
 			'post_type=wp_block&posts_list=classic'
 		);
 		await expect( page.locator( '.wp-list-table' ) ).toBeVisible();
+<<<<<<< HEAD
+=======
+		// WordPress remembers that for all lists, and other tests need the ones of the app.
+		await admin.visitAdminPage( 'edit.php', 'posts_list=app' );
+>>>>>>> origin/feature/site-screens-browser
 	} );
 
 	test( 'is there for people who edit posts, without the rest of the theme', async ( {

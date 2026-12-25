@@ -4,6 +4,7 @@ import {
 	useSyncExternalStore,
 } from '@wordpress/element';
 import {
+	getPageBundle,
 	getRegisteredBundle,
 	getScreenBundle,
 	loadBundle,
@@ -64,6 +65,7 @@ export function AdminApp() {
 	if ( bundle === 'list' ) {
 		return (
 			<LazyBundle
+<<<<<<< HEAD
 				key={ `${ file } ${ list!.args.taxonomy } ${ list!.args.id }` }
 				bundle={ bundle }
 				props={ { screen, list } }
@@ -75,6 +77,10 @@ export function AdminApp() {
 			<LazyBundle
 				key={ `more-${ file }-${ page ?? '' }` }
 				bundle={ bundle }
+=======
+				key={ `more-${ screen.file }-${ page ?? '' }` }
+				bundle={ page ? getPageBundle( page ) : 'more' }
+>>>>>>> origin/feature/site-screens-browser
 				props={ { screen, page } }
 			/>
 		);

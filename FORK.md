@@ -744,7 +744,24 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 - **The Style Book shows a block with all of its states and styles** next to each other, also the elements button and link. `style-book/states.tsx` makes the styles of a state those of one example, because nobody can hover several buttons at once. Upstream shows one example. In `style-book/index.tsx`, only `StyleBookPreview` is different.
 - **Patterns** are at `themes.php?page=patterns`, for everyone who can edit posts. The list has the rules of the inserter for groups, filters, search and the first height of a card, from files without imports in `pattern-library/` of `block-editor` (`filter-rules.ts`, `search-rules.ts`, `estimate.ts`). Previews are pages of the site, so the list needs no code of the editor, and a click on a pattern that nobody can edit shows it in a panel. Patterns of the pattern directory only load when a filter asks for them, because they come from another server.
 - **A synced pattern from code** opens in the editor by its name, like a template: `post.php?post_type=wp_block&template=my-theme/hero&action=edit`.
+<<<<<<< HEAD
 - **The Site Editor is gone.** Its entry is not in the menu, and `site-editor.php` leads to the screen that has the same part now (`admin-app-site-editor.php`). The code of `site-editor.php`, `gutenberg/packages/edit-site`, and the routes for `site-editor-v2` only runs when the `admin_app_screens` filter turns the app off, as in Gutenberg's own end-to-end tests. Then the menu has the Site Editor and Menus again, and the addresses of the new screens lead there. It stays as it is, so that a sync has no conflicts there. Take upstream's version of these. When upstream adds something to them, look whether a screen here needs it.
+=======
+- **The Site Editor is gone.** Its entry is not in the menu, and `site-editor.php` leads to the screen that has the same part now (`admin-app-site-editor.php`):
+
+  | Part of the Site Editor | Now |
+  | --- | --- |
+  | The start with its menu | The entries below Appearance |
+  | Styles, Style Book, revisions of the styles, additional CSS, preview of another theme | Styles |
+  | Templates, and template parts by area | Templates, with a tab for the parts |
+  | Patterns | Patterns |
+  | Navigation | Navigation, also in place of Menus |
+  | Pages | Pages, the ordinary list |
+  | Title, tagline, icon and logo | Settings → General |
+  | The canvas for a template, a part, a pattern or a menu | The editor of posts, `post.php` |
+
+- **What still opens the Site Editor:** only a site that removes all screens with the `admin_app_screens` filter, as Gutenberg's own end-to-end tests do. Then the menu has the Site Editor and Menus again, and the addresses of the new screens lead there. Nothing else runs `site-editor.php`, `gutenberg/packages/edit-site`, or the routes for `site-editor-v2`. Links to the old address still work, and a few in core have it on purpose, such as those in `uses.php`, because the redirect finds the right screen. The code stays as it is, so that a sync has no conflicts there. Take upstream's version of it. When upstream adds something, look whether a screen here needs it.
+>>>>>>> origin/feature/site-screens-browser
 - **Plugins still find the editor of templates** by the name of its screen, `site-editor`. Nothing in WordPress checks that name, except for the cross-origin isolation.
 - **Colors and fonts of the theme** are two short lists on the first view of Styles. Picking from one keeps the other, and the colors and fonts that someone added. When a theme only has whole variations, their colors and fonts are the choices. `styles-screen/choices.ts` has these rules. It has no imports, because the lists show before the editor is there.
 - **Navigation** is at `themes.php?page=navigation`: the menu as a tree, next to the settings of an item (Fields) or the site (Visual). It opens the menu of the header. Its title switches to other menus. Menus of blocks and classic menus work in the same way, so a classic theme has this screen in place of Menus.
@@ -856,6 +873,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **The pages of other sections** open next to the menu. The pointer can go to them across other items. They are not in the order of the Tab key: the arrow keys open them, and Escape closes them. On touch screens, a tap opens the section.
 - **The menu scrolls on its own,** and only when it is too long. That is why the pages next to it are `position: fixed`.
 - **A classic screen is a sheet, too,** with the corners of the app. Its background can come from any element of a plugin, so the frame is on top of it: the shadow of an element that belongs to the menu. Bars of plugins stay visible. Nothing is between the toolbar and the sheet, so the sheet never moves.
+- **When a page loads,** upstream moves each item in a layer of its own, on top of the page (`view-transitions.css`). The menu here scrolls, so its layer cuts them off. Otherwise the items that are scrolled away show over the toolbar for a moment.
 - **On a phone,** the menu is a drawer on top of the page, under the toolbar. The page keeps its place under a dark layer, does not scroll, and is `inert`. The drawer opens at the current section. `common.js` still opens and closes it, by a class on `#wpwrap`, and `admin-navigation.js` follows that class.
 
 **When syncing:** `common.js` does not open submenus when `admin-navigation.js` is on the page. When upstream changes how it does that, look whether the new script needs it.
