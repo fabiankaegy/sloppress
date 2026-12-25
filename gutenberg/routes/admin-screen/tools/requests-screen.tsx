@@ -1,6 +1,12 @@
 import { Modal, Button as WCButton } from '@wordpress/components';
 import type { Action } from '@wordpress/dataviews';
-import { useEffect, useMemo, useState } from '@wordpress/element';
+import {
+	createContext,
+	useContext,
+	useEffect,
+	useMemo,
+	useState,
+} from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { download, trash } from '@wordpress/icons';
 import {
@@ -9,6 +15,7 @@ import {
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
 import { CheckboxControl, InputControl, Notice, Text } from '@wordpress/ui';
+import type { ReactNode } from 'react';
 import { ActionDialog } from '../action-dialog';
 import { runListAction, useListActions } from '../list-actions';
 import { getFields, ListContent, useChangedList } from '../list-screen';
@@ -162,6 +169,18 @@ function AddRequest( {
 	);
 }
 
+const NextStepsContext = createContext< ( item: Row ) => ReactNode >( null! );
+
+/**
+ * What to do next with a request. It gets what changes from the context, so that the button stays the same element.
+ *
+ * @param props
+ * @param props.item The request.
+ */
+function NextSteps( { item }: { item: Row } ) {
+	return useContext( NextStepsContext )( item );
+}
+
 /**
  * The requests of people for their personal data.
  *
@@ -250,15 +269,14 @@ export function RequestsScreen( {
 		);
 	};
 
-	const fields = useMemo( () => getFields( list ), [ list ] ).map(
-		( field ) =>
-			field.id === 'next_steps'
-				? {
-						...field,
-						render: ( { item }: { item: Row } ) =>
-							renderNextSteps( item ),
-					}
-				: field
+	const fields = useMemo(
+		() =>
+			getFields( list ).map( ( field ) =>
+				field.id === 'next_steps'
+					? { ...field, render: NextSteps }
+					: field
+			),
+		[ list ]
 	);
 
 	const ownActions = useMemo( (): Action< Row >[] => {
@@ -313,7 +331,7 @@ export function RequestsScreen( {
 	);
 
 	return (
-		<>
+		<NextStepsContext.Provider value={ renderNextSteps }>
 			<ListContent
 				admin={ admin }
 				changedList={ changedList }
@@ -383,6 +401,6 @@ export function RequestsScreen( {
 					}
 				/>
 			) }
-		</>
+		</NextStepsContext.Provider>
 	);
 }

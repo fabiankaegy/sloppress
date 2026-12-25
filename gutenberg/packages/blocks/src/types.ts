@@ -981,6 +981,14 @@ export interface BlockBindingsSourceField {
 	 * The options of the field, when the value is the label of one.
 	 */
 	elements?: { value: string | number; label: string }[];
+	/**
+	 * The current value as HTML, when it is the same everywhere.
+	 */
+	value?: string;
+	/**
+	 * Whether only the content that has it can still use it.
+	 */
+	removed?: boolean;
 }
 
 /**

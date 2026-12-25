@@ -1,4 +1,5 @@
-import { Button as WCButton } from '@wordpress/components';
+import { UsesOfItem } from '@wordpress/admin-ui';
+import { Button as WCButton, Modal } from '@wordpress/components';
 import {
 	RecordForm,
 	useRecordForm,
@@ -26,7 +27,7 @@ import {
 import { ServerHtml } from '../admin-screen/server-html';
 import type { Screen } from '../admin-screen/types';
 import { useForms } from '../admin-screen/use-forms';
-import { ConfirmDialog } from '../admin-screen/confirm-dialog';
+import { DeleteFiles } from './delete-files';
 import { FileLinks } from './details-panel';
 import { Facts } from './facts';
 import { FileUrl } from './file-url';
@@ -304,6 +305,9 @@ export function FileScreen( {
 							<ServerHtml html={ screen.html } />
 						</div>
 						<Facts facts={ media.facts } />
+						<div className="admin-app__file-uses">
+							<UsesOfItem type="attachment" id={ file.id } />
+						</div>
 					</div>
 				</AdminPanel>
 			}
@@ -322,11 +326,19 @@ export function FileScreen( {
 				</div>
 			) }
 			{ dialog === 'delete' && remove && (
-				<ConfirmDialog
-					{ ...getFileQuestion( [ file.title ], remove.label ) }
-					onClose={ () => setDialog( undefined ) }
-					onConfirm={ runDelete }
-				/>
+				<Modal
+					title={ getFileQuestion( [ file.title ], '' ).title }
+					size="medium"
+					focusOnMount="firstContentElement"
+					onRequestClose={ () => setDialog( undefined ) }
+				>
+					<DeleteFiles
+						files={ [ file ] }
+						label={ remove.label }
+						closeModal={ () => setDialog( undefined ) }
+						onConfirm={ runDelete }
+					/>
+				</Modal>
 			) }
 			{ dialog === 'restore' && imageEditor && (
 				<RestoreDialog

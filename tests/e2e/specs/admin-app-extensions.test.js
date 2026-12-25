@@ -100,7 +100,19 @@ test.describe(
 			await expect( app ).toContainText( 'A note about Hello Dolly' );
 			const expectSamePage = await markPage( page );
 
+			// It moves right away, and stays there while the server is slow.
+			let answer;
+			const isSlow = new Promise( ( resolve ) => ( answer = resolve ) );
+			await page.route( /action=activate/, async ( route ) => {
+				await isSlow;
+				await route.continue();
+			} );
+			const request = page.waitForRequest( /action=activate/ );
 			await toggle.click();
+			await request;
+			await expect( toggle ).toBeChecked();
+			await expect( snackbar( page, 'Plugin activated.' ) ).toBeHidden();
+			answer();
 			await expect( snackbar( page, 'Plugin activated.' ) ).toBeVisible();
 			await expect( toggle ).toBeChecked();
 			// It prints a line of the song in the notices.
@@ -113,11 +125,13 @@ test.describe(
 			await expect( toggle ).toBeEnabled();
 			await expect( toggle ).toBeChecked();
 
-			await toggle.click();
+			await toggle.press( 'Space' );
 			await expect(
 				snackbar( page, 'Plugin deactivated.' )
 			).toBeVisible();
 			await expect( toggle ).not.toBeChecked();
+			// The list has new data now, but the switch is the same.
+			await expect( toggle ).toBeFocused();
 
 			// The views of the list are tabs.
 			await app.getByRole( 'link', { name: /^Must-Use/ } ).click();

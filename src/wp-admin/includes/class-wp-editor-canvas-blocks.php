@@ -295,14 +295,18 @@ final class WP_Editor_Canvas_Blocks {
 		$post    = $this->posts[ $block->context['postId'] ];
 		$excerpt = $post['excerpt'] ?? array();
 		$text    = trim( $excerpt['raw'] ?? '' );
-		if ( '' === $text && empty( $excerpt['protected'] ) ) {
-			// The same length as in `edit.tsx`, which is longer than the block allows.
-			$args = array(
-				'include'        => array( $post['id'] ),
-				'excerpt_length' => 101,
-				'_fields'        => 'excerpt',
-			);
-			$text = self::get_posts( $post['type'], $args )[0]['excerpt']['rendered'] ?? $excerpt['rendered'] ?? '';
+		if ( '' === $text ) {
+			$text = $excerpt['rendered'] ?? '';
+			// The editor does not ask again for a post with a password, because the answer would be empty.
+			if ( empty( $excerpt['protected'] ) ) {
+				// The same length as in `edit.tsx`, which is longer than the block allows.
+				$args = array(
+					'include'        => array( $post['id'] ),
+					'excerpt_length' => 101,
+					'_fields'        => 'excerpt',
+				);
+				$text = self::get_posts( $post['type'], $args )[0]['excerpt']['rendered'] ?? $text;
+			}
 			$text = trim( html_entity_decode( strip_tags( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 		}
 		$words = implode( ' ', array_slice( preg_split( '/\s+/u', $text ), 0, (int) ( $attributes['excerptLength'] ?? 55 ) ) );
