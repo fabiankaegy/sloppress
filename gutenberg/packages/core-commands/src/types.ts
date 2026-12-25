@@ -59,8 +59,8 @@ export interface CommandPaletteSettings {
 	create?: { label: string; url: string }[];
 	/** What the current screen edits. */
 	current?: ContentItem | null;
-	/** Whether the palette is displayed in the network admin. */
-	is_network_admin?: boolean;
-	/** The ID of the user, for what was open last in this browser. */
-	user?: number;
+	/** Which admin this is. The personal dashboard of a network has no content. */
+	scope: 'site' | 'network' | 'user';
+	/** The key in the storage of the browser for what was open last. It belongs to the user and the site. */
+	recents?: string;
 }
