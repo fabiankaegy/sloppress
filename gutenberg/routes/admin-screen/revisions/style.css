@@ -1,0 +1,349 @@
+/* The screen that compares revisions. */
+
+.admin-app__revisions {
+	flex: 1;
+	container-type: inline-size;
+}
+
+/* The controls stay in view above a long difference. */
+.admin-app__revision-controls {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm) var(--wpds-dimension-gap-xl);
+	align-items: center;
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-2xl);
+	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+.admin-app__revision-slider {
+	display: flex;
+	flex: 1 1 320px;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	min-width: 0;
+}
+
+.admin-app__revision-place {
+	flex: none;
+	min-width: 72px;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-variant-numeric: tabular-nums;
+	text-align: end;
+}
+
+.admin-app__revision-slider > .components-button svg:dir(rtl) {
+	transform: scaleX(-1);
+}
+
+.admin-app__revision-track {
+	--handle: 16px;
+
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	height: 32px;
+
+	/* The middle of a handle does not get to the ends. */
+	&::before,
+	&::after {
+		content: "";
+		position: absolute;
+		inset-block-start: 14px;
+		inset-inline: 0;
+		height: 4px;
+		border-radius: var(--wpds-border-radius-sm);
+		background: var(--wpds-color-stroke-surface-neutral-weak);
+	}
+
+	&::after {
+		inset-inline-start: calc(var(--from) * (100% - var(--handle)));
+		inset-inline-end: calc((1 - var(--to)) * (100% - var(--handle)));
+		background: var(--wp-admin-theme-color);
+	}
+
+	> input[type="range"] {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		padding: 0;
+		appearance: none;
+		background: none;
+		cursor: var(--wpds-cursor-control);
+
+		&:focus {
+			outline: none;
+		}
+
+		&::-webkit-slider-thumb {
+			appearance: none;
+			box-sizing: border-box;
+			width: var(--handle);
+			height: var(--handle);
+			border: 0;
+			border-radius: 50%;
+			background: var(--wp-admin-theme-color);
+			box-shadow: 0 0 0 2px var(--wpds-color-background-surface-neutral-strong);
+			pointer-events: auto;
+		}
+
+		&::-moz-range-thumb {
+			box-sizing: border-box;
+			width: var(--handle);
+			height: var(--handle);
+			border: 0;
+			border-radius: 50%;
+			background: var(--wp-admin-theme-color);
+			box-shadow: 0 0 0 2px var(--wpds-color-background-surface-neutral-strong);
+			pointer-events: auto;
+		}
+
+		&:focus-visible::-webkit-slider-thumb {
+			box-shadow: 0 0 0 2px var(--wpds-color-background-surface-neutral-strong), 0 0 0 4px var(--wp-admin-theme-color);
+		}
+
+		&:focus-visible::-moz-range-thumb {
+			box-shadow: 0 0 0 2px var(--wpds-color-background-surface-neutral-strong), 0 0 0 4px var(--wp-admin-theme-color);
+		}
+	}
+
+	/* Each of two sliders only gets the pointer on its handle. */
+	&.is-compare > input[type="range"] {
+		pointer-events: none;
+	}
+}
+
+.admin-app__revision-content {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xl);
+	padding: var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-3xl);
+}
+
+/* Who made them. It lines up with both sides of the differences. */
+
+.admin-app__revision-infos {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--wpds-dimension-gap-lg);
+}
+
+.admin-app__revision-info {
+	display: flex;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: flex-end;
+
+	> span img {
+		display: block;
+		width: 36px;
+		height: 36px;
+		border-radius: 50%;
+	}
+
+	:is(h2, p) {
+		margin: 0;
+		padding: 0;
+		font: var(--wp-admin-text-body);
+	}
+
+	h2 {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font: var(--wp-admin-text-small);
+	}
+
+	strong {
+		font: var(--wp-admin-text-label);
+	}
+
+	p:last-child:not(:nth-child(2)) {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font-variant-numeric: tabular-nums;
+	}
+}
+
+/* The differences, which are tables of WordPress. */
+
+.admin-app__revision-diff {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xl);
+	transition: opacity 0.15s 0.15s;
+
+	&[aria-busy="true"] {
+		opacity: 0.5;
+	}
+
+	> section {
+		position: relative;
+		min-width: 0;
+	}
+
+	> p {
+		margin: 0;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+
+	> section > h2 {
+		margin: 0 0 var(--wpds-dimension-gap-sm);
+		padding: 0;
+		font: var(--wp-admin-text-heading);
+	}
+
+	table.diff {
+		display: block;
+		overflow: hidden;
+		border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		border-radius: var(--wpds-border-radius-lg);
+		border-spacing: 0;
+		white-space: normal;
+
+		tbody {
+			display: block;
+		}
+
+		/* "Removed" and "Added". The sides are the ones above. */
+		thead {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+
+		tr {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+
+		/* A table with only one column. */
+		tr:not(:has(> :nth-child(2))) {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		:is(td, th) {
+			display: block;
+			padding-block: var(--wpds-dimension-padding-xs);
+			padding-inline: calc(var(--wpds-dimension-padding-2xl) + var(--wpds-dimension-padding-md)) var(--wpds-dimension-padding-lg);
+			font: var(--wp-admin-text-code);
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+		}
+
+		/* The space between the two sides of a title that is the same. */
+		td:nth-child(2):not(:last-child) {
+			display: none;
+		}
+
+		:is(.diff-deletedline, .diff-addedline) .dashicons {
+			inset-block-start: 9px;
+			inset-inline: var(--wpds-dimension-padding-md) auto;
+			width: var(--wpds-dimension-size-2xs);
+			height: var(--wpds-dimension-size-2xs);
+			font-size: var(--wpds-typography-font-size-lg);
+			line-height: var(--wpds-typography-line-height-xs);
+		}
+	}
+}
+
+/* One side is below the other. */
+@container (max-width: 560px) {
+	.admin-app__revision-infos {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.admin-app__revision-diff table.diff tr {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/* What is the same on both sides. */
+	.admin-app__revision-diff table.diff :is(.diff-context ~ .diff-context, td:empty) {
+		display: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.admin-app__revision-diff {
+		transition: none;
+	}
+}
+
+/* The list of all revisions. */
+
+.admin-app .admin-app__revision-list {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-sm);
+	list-style: none;
+
+	li {
+		margin: 0;
+		/* There can be hundreds. */
+		content-visibility: auto;
+		contain-intrinsic-size: auto 56px;
+	}
+
+	li > * {
+		position: relative;
+		display: flex;
+		gap: var(--wpds-dimension-gap-sm);
+		align-items: center;
+		padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);
+		border-radius: var(--wpds-border-radius-md);
+	}
+
+	label {
+		cursor: var(--wpds-cursor-control);
+
+		&:hover {
+			background: var(--wpds-color-background-surface-neutral-weak);
+		}
+
+		&:has(:focus-visible) {
+			outline: var(--wpds-border-width-focus) solid var(--wp-admin-theme-color);
+			outline-offset: -2px;
+		}
+	}
+
+	.is-selected,
+	label.is-selected:hover {
+		background: var(--wpds-color-background-surface-brand);
+	}
+
+	li span {
+		min-width: 0;
+	}
+
+	li > * > span:not([class]) {
+		display: grid;
+		flex: 1;
+		line-height: var(--wpds-typography-line-height-sm);
+
+		strong {
+			font: var(--wp-admin-text-label);
+			font-variant-numeric: tabular-nums;
+		}
+
+		> span {
+			overflow: hidden;
+			color: var(--wpds-color-foreground-content-neutral-weak);
+			font-size: var(--wpds-typography-font-size-sm);
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	}
+
+	/* The whole row is the control while there is only one per row. */
+	label > input[type="radio"] {
+		position: absolute;
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	&.is-compare input[type="radio"] {
+		flex: none;
+		margin: 0;
+	}
+}

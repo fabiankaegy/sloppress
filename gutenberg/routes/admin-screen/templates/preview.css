@@ -1,0 +1,26 @@
+.admin-app__template-preview {
+	display: block;
+	position: relative;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background: var(--wpds-color-background-surface-neutral-strong);
+	container-type: size;
+}
+
+/* The angle turns the two widths into a number. */
+.admin-app__template-preview iframe {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	width: var(--width, 1200px);
+	height: calc(var(--width, 1200px) * tan(atan2(100cqh, 100cqw)));
+	border: 0;
+	pointer-events: none;
+	transform: scale(tan(atan2(100cqw, var(--width, 1200px))));
+	transform-origin: 0 0;
+}
+
+[dir="rtl"] .admin-app__template-preview iframe {
+	transform-origin: 100% 0;
+}

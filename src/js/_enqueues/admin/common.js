@@ -702,6 +702,7 @@ $('.contextual-help-tabs').on( 'click', 'a', function(e) {
 /**
  * Update custom permalink structure via buttons.
  */
+function initPermalinkStructure() {
 var permalinkStructureFocused = false,
     $permalinkStructure       = $( '#permalink_structure' ),
     $permalinkStructureInputs = $( '.permalink-structure input:radio' ),
@@ -826,6 +827,10 @@ $availableStructureTags.on( 'click', function() {
 		$permalinkStructure.trigger( 'focus' );
 	}
 } );
+}
+initPermalinkStructure();
+// The admin app opened another screen.
+$document.on( 'wp-admin-app-screen', initPermalinkStructure );
 
 $( function() {
 	var checks, first, last, checked, sliced, mobileEvent, transitionTimeout, focusedRowActions,
@@ -942,7 +947,10 @@ $( function() {
 		}
 	}
 
-	if ( 'ontouchstart' in window || /IEMobile\/[1-9]/.test(navigator.userAgent) ) { // Touch screen device.
+	// Then `admin-navigation.js` opens them.
+	const hasNavigation = !! window.wpAdminNavigation;
+
+	if ( ! hasNavigation && ( 'ontouchstart' in window || /IEMobile\/[1-9]/.test(navigator.userAgent) ) ) { // Touch screen device.
 		// iOS Safari works with touchstart, the rest work with click.
 		mobileEvent = isIOS ? 'touchstart' : 'click';
 
@@ -991,7 +999,7 @@ $( function() {
 		});
 	}
 
-	if ( ! isIOS && ! isAndroid ) {
+	if ( ! hasNavigation && ! isIOS && ! isAndroid ) {
 		$adminmenu.find( 'li.wp-has-submenu' ).hoverIntent({
 
 			/**
@@ -1066,11 +1074,12 @@ $( function() {
 			$( event.target ).closest( 'li.menu-top' ).removeClass( 'opensub' );
 
 			/**
-			 * Adjusts the size for the submenu.
+			 * Adjusts the size for the submenu. The admin app changes which menu is the current one, so this is not on
+			 * the items that were closed at first.
 			 *
 			 * @return {void}
 			 */
-		}).find( 'li.wp-has-submenu.wp-not-current-submenu' ).on( 'focusin.adminmenu', function() {
+		}).on( 'focusin.adminmenu', 'li.wp-has-submenu.wp-not-current-submenu', function() {
 			adjustSubmenu( $( this ) );
 		});
 	}
@@ -2517,7 +2526,7 @@ $( function( $ ) {
  *
  * @since 7.1.0
  */
-(function(){
+function initDeleteUsersForm() {
 	const { _n, sprintf } = wp.i18n;
 	const usersForm = document.querySelector( '.delete-and-reassign-users-form' );
 
@@ -2736,4 +2745,7 @@ $( function( $ ) {
 			updateSummary( false );
 		}
 	});
-})();
+}
+initDeleteUsersForm();
+// The admin app opened another screen.
+jQuery( document ).on( 'wp-admin-app-screen', initDeleteUsersForm );

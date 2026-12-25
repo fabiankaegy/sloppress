@@ -61,6 +61,13 @@ export interface PostMetaField {
 	type?: string;
 }
 
+export interface PostWithEditableMeta {
+	_links?: {
+		/** The names of the meta fields that the user may edit. */
+		'wp:action-edit-meta'?: { keys: string[] }[];
+	};
+}
+
 export interface TermDataContext {
 	taxonomy?: string;
 	termId?: number | string;

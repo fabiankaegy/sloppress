@@ -92,6 +92,8 @@
 	align-items: center;
 	line-height: var(--wpds-typography-line-height-sm);
 	hyphens: auto;
+	// The browser may have no hyphens for the language.
+	overflow-wrap: anywhere;
 	color: var(--wpds-color-foreground-content-neutral-weak);
 
 	.components-base-control__label {

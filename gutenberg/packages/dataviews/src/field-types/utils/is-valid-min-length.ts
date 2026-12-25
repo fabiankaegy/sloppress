@@ -16,5 +16,8 @@ export default function isValidMinLength< Item >(
 		return true;
 	}
 
-	return String( value ).length >= field.isValid.minLength.constraint;
+	return (
+		( Array.isArray( value ) ? value : String( value ) ).length >=
+		field.isValid.minLength.constraint
+	);
 }

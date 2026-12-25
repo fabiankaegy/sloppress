@@ -1,0 +1,11 @@
+/* All cards of a row have about the same height. The table has the complete text. */
+.dataviews-view-grid__card .admin-app__template-description {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+}
+
+.admin-app__template-search {
+	transition: opacity 0.1s;
+}

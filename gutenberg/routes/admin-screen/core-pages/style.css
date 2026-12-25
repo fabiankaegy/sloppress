@@ -1,0 +1,117 @@
+/* What an application asks for, and what happens after that. */
+
+/* Screen readers need the element before it has a message, but it takes no space. */
+.admin-app__alert:empty {
+	margin-block-end: calc(-1 * var(--wpds-dimension-gap-lg));
+}
+
+.admin-app__application-name {
+	max-width: 560px;
+}
+
+.admin-app__outcomes {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-2xl) var(--wpds-dimension-gap-xl);
+	margin: 0;
+	font: var(--wp-admin-text-body);
+}
+
+.admin-app__outcomes dt {
+	font: var(--wp-admin-text-label);
+}
+
+.admin-app__outcomes dd {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-sm);
+	margin: 0;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+/* The address of the application is what the user has to look at. */
+.admin-app__outcomes code {
+	padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	color: var(--wpds-color-foreground-content-neutral);
+	font-size: var(--wpds-typography-font-size-md);
+	overflow-wrap: anywhere;
+}
+
+.admin-app__new-password {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+}
+
+.admin-app__code input {
+	font-family: var(--wpds-typography-font-family-mono);
+}
+
+/* All options. The names are keys, and people copy them. */
+
+/* The bar at the end sticks to the bottom of the screen, and not of the form. */
+.admin-app__options-form {
+	display: contents;
+}
+
+.admin-app__option-fields {
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.admin-app__option-name {
+	padding: 0;
+	background: none;
+	font-family: var(--wpds-typography-font-family-mono);
+	font-size: var(--wpds-typography-font-size-sm);
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+:is(.dataviews-view-table__cell-content-wrapper, .admin-app__phone-value):has(.admin-app__option-value) {
+	display: block;
+	width: 100%;
+	max-width: none;
+}
+
+.admin-app__option-value {
+	flex: 1;
+	min-width: 0;
+}
+
+.dataviews-view-table tr:has(.admin-app__option-value) td {
+	vertical-align: middle;
+}
+
+.admin-app__fixed-option {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+@container (max-width: 720px) {
+	.admin-app__outcomes {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--wpds-dimension-gap-sm);
+	}
+
+	.admin-app__outcomes dd + dt {
+		margin-block-start: var(--wpds-dimension-gap-lg);
+	}
+}
+
+/* On phones, the two answers do not fit next to each other. */
+.admin-app__answers {
+	flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+	.admin-app__answers > * {
+		flex: 1 0 100%;
+		justify-content: center;
+	}
+}

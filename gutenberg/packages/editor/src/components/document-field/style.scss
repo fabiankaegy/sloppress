@@ -1,0 +1,228 @@
+@use "@wordpress/base-styles/breakpoints" as *;
+@use "@wordpress/base-styles/mixins" as *;
+@use "@wordpress/base-styles/variables" as *;
+
+// A field, like the one for the search in other apps. What is in it is a button that covers all of it,
+// with the way back above that.
+.editor-document-field {
+	position: relative;
+	display: grid;
+	// The name is in the center, until it needs all of the space.
+	grid-template-columns:
+		minmax(min-content, 1fr) minmax(0, max-content)
+		minmax(min-content, 1fr);
+	align-items: center;
+	padding-inline: 10px;
+	height: $button-size;
+	// Flex items will, by default, refuse to shrink below a minimum
+	// intrinsic width. In order to shrink this flexbox item, and
+	// subsequently truncate child text, we set an explicit min-width.
+	// See https://dev.w3.org/csswg/css-flexbox/#min-size-auto
+	min-width: 0;
+	width: min(100%, 380px);
+	border-radius: var(--wpds-border-radius-md);
+	// No interactive neutral background token is filled at rest, so the field
+	// rests on the weak surface fill and takes the interactive active fill.
+	background: var(--wpds-color-background-surface-neutral-weak);
+	container: editor-document-field / inline-size;
+
+	@media not (prefers-reduced-motion) {
+		transition: background-color 0.1s ease-out;
+	}
+
+	&:hover {
+		background: var(--wpds-color-background-interactive-neutral-weak-active);
+	}
+}
+
+.editor-document-field__path {
+	grid-area: 1 / 2;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+}
+
+.editor-document-field__document.components-button {
+	position: static;
+	flex-shrink: 1;
+	gap: 6px;
+	min-width: 0;
+	height: auto;
+	padding: 0;
+	font-weight: var(--wpds-typography-font-weight-default);
+
+	// All of the field is the button.
+	&::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+	}
+
+	&:focus:not(:disabled) {
+		box-shadow: none;
+		outline: none;
+	}
+
+	&:focus-visible::after {
+		box-shadow:
+			0 0 0 var(--wp-admin-border-width-focus)
+			var(--wp-admin-theme-color);
+		// Forced colors remove the shadow.
+		outline: 2px solid transparent;
+	}
+
+	svg {
+		flex-shrink: 0;
+		color: var(--wpds-color-foreground-interactive-neutral-weak);
+	}
+
+	&.is-shared :is(svg, .editor-document-field__post-title) {
+		color: var(--wp-block-synced-color);
+	}
+}
+
+.editor-document-field__title {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-weight: inherit;
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.editor-document-field__post-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.editor-document-field__post-type-label {
+	flex-shrink: 0;
+	color: var(--wpds-color-foreground-interactive-neutral-weak);
+
+	// The name needs the space.
+	@container editor-document-field (max-width: 240px) {
+		display: none;
+	}
+
+	.editor-document-field__step ~ .editor-document-field__document & {
+		display: none;
+	}
+}
+
+.editor-document-bar__badges {
+	display: none;
+
+	// The sidebar shows every badge. Here they need space next to the title,
+	// and those that don't fit wrap out of view.
+	@container editor-document-field (min-width: 360px) {
+		display: flex;
+		flex-wrap: wrap;
+		gap: $grid-unit-05;
+		height: $grid-unit-30;
+		line-height: $grid-unit-20;
+		max-width: 50%;
+		overflow: hidden;
+
+		> * {
+			max-width: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	}
+}
+
+.editor-document-field__shortcut {
+	grid-area: 1 / 3;
+	padding: 0;
+	padding-inline-start: $grid-unit-10;
+	background: none;
+	color: var(--wpds-color-foreground-interactive-neutral-weak);
+	font: inherit;
+	font-size: var(--wpds-typography-font-size-sm);
+	text-align: end;
+	pointer-events: none;
+}
+
+// What leads back is above the button that covers the field.
+.editor-document-field__step {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	// What people edit matters more than how they got there.
+	flex-shrink: 4;
+	min-width: 0;
+	max-width: 35cqi;
+	margin-inline-end: 6px;
+
+	&:has(+ .editor-document-field__step) {
+		@container editor-document-field (max-width: 359px) {
+			display: none;
+		}
+	}
+
+	@container editor-document-field (max-width: 240px) {
+		display: none;
+	}
+}
+
+.editor-document-field__parent.components-button {
+	min-width: $grid-unit-30;
+	padding-inline: $grid-unit-05;
+	color: var(--wpds-color-foreground-interactive-neutral-weak);
+	font-size: inherit;
+	font-weight: inherit;
+
+	&:hover:not(:disabled) {
+		color: var(--wpds-color-foreground-interactive-neutral);
+		background: rgba(0, 0, 0, 0.06);
+	}
+
+	span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+
+.editor-document-field__separator {
+	flex-shrink: 0;
+	padding-inline-start: 2px;
+	color: var(--wpds-color-foreground-interactive-neutral-weak);
+}
+
+// Where the names on the way back are not there, because the site editor does not know them or they
+// have no space, this is.
+.editor-document-field__back.components-button.has-icon {
+	display: none;
+	grid-area: 1 / 1;
+	z-index: 1;
+	justify-self: start;
+	color: var(--wpds-color-foreground-interactive-neutral-weak);
+	margin-inline: -$grid-unit-05 $grid-unit-05;
+
+	.editor-document-field.has-back-button & {
+		display: flex;
+	}
+
+	@container editor-document-field (max-width: 240px) {
+		display: flex;
+	}
+}
+
+@container editor-document-field (max-width: 240px) {
+	.editor-document-field__shortcut {
+		display: none;
+	}
+}
+
+// On a phone, there is only space for the name.
+@container editor-document-field (max-width: 160px) {
+	.editor-document-field__document.components-button svg {
+		display: none;
+	}
+}

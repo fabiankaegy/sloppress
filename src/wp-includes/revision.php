@@ -539,7 +539,7 @@ function wp_restore_post_revision_meta( $post_id, $revision_id ) {
 	}
 
 	// Restore revisioned meta fields.
-	foreach ( wp_post_revision_meta_keys( $post_type ) as $meta_key ) {
+	foreach ( array_diff( (array) wp_post_revision_meta_keys( $post_type ), _wp_get_fields_to_keep( $post_id, $revision_id ) ) as $meta_key ) {
 
 		// Clear any existing meta.
 		delete_post_meta( $post_id, $meta_key );
@@ -1134,7 +1134,7 @@ function _wp_preview_meta_filter( $value, $object_id, $meta_key, $single ) {
 
 	$preview = wp_get_post_autosave( $post->ID );
 
-	if ( false === $preview ) {
+	if ( false === $preview || in_array( $meta_key, _wp_get_fields_missing_in_revision( $preview->ID, $post->post_type ), true ) ) {
 		return $value;
 	}
 

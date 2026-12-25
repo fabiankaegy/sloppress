@@ -1,0 +1,66 @@
+/* The handle of a row is in the place of its image, or before it. */
+.admin-app__list .dataviews-column-primary__media:has(.admin-app__row-handle) {
+	max-width: none;
+	overflow: visible;
+	background: none;
+
+	&::after {
+		content: none;
+	}
+}
+
+.admin-app__sortable {
+	display: flex;
+	gap: var(--wpds-dimension-gap-xs);
+	align-items: center;
+}
+
+.admin-app__row-handle {
+	display: grid;
+	flex-shrink: 0;
+	place-items: center;
+	width: 24px;
+	height: 32px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--wpds-border-radius-sm);
+	background: none;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	cursor: grab;
+	touch-action: none;
+
+	&:hover {
+		color: var(--wpds-color-foreground-content-neutral);
+	}
+
+	&:focus-visible {
+		outline: var(--wpds-border-width-focus) solid var(--wpds-color-stroke-focus);
+	}
+}
+
+.admin-app__sorting {
+	cursor: grabbing;
+	user-select: none;
+}
+
+.admin-app__sorting .admin-app__row-handle {
+	cursor: grabbing;
+}
+
+.admin-app__sorting > tr:not(.admin-app__moving-row) {
+	transition: transform 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.admin-app__sorting > .admin-app__moving-row {
+	position: relative;
+	z-index: 1;
+	background: var(--wpds-color-background-surface-neutral-strong);
+	box-shadow: var(--wpds-shadow-outer-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.admin-app__sorting > tr:not(.admin-app__moving-row) {
+		transition: none;
+	}
+}

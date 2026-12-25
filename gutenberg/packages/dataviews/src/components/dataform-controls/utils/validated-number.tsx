@@ -29,8 +29,9 @@ function BetweenControls( {
 	value: NumberBetween;
 	onChange: ( [ min, max ]: NumberBetween ) => void;
 	hideLabelFromVision?: boolean;
-	step: number;
+	step: number | 'any';
 } ) {
+	const difference = step === 'any' ? 0 : step;
 	const [ min = '', max = '' ] = value;
 
 	const onChangeMin = useCallback(
@@ -53,7 +54,7 @@ function BetweenControls( {
 				<NumberControl
 					label={ __( 'Min.' ) }
 					value={ min }
-					max={ max ? Number( max ) - step : undefined }
+					max={ max ? Number( max ) - difference : undefined }
 					onChange={ onChangeMin }
 					hideLabelFromVision={ hideLabelFromVision }
 					step={ step }
@@ -61,7 +62,7 @@ function BetweenControls( {
 				<NumberControl
 					label={ __( 'Max.' ) }
 					value={ max }
-					min={ min ? Number( min ) + step : undefined }
+					min={ min ? Number( min ) + difference : undefined }
 					onChange={ onChangeMax }
 					hideLabelFromVision={ hideLabelFromVision }
 					step={ step }
@@ -81,7 +82,8 @@ export default function ValidatedNumber< Item >( {
 	validity,
 }: DataFormControlProps< Item > ) {
 	const decimals = ( field.format as FormatNumber )?.decimals ?? 0;
-	const step = Math.pow( 10, Math.abs( decimals ) * -1 );
+	const step =
+		decimals === 'any' ? 'any' : Math.pow( 10, Math.abs( decimals ) * -1 );
 	const { label, description, getValue, setValue, isValid } = field;
 	const value = getValue( { item: data } ) ?? '';
 	const disabled = field.isDisabled( { item: data, field } );

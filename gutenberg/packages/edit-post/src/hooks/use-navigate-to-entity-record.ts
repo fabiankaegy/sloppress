@@ -1,4 +1,4 @@
-import { useCallback, useReducer } from '@wordpress/element';
+import { useCallback, useMemo, useReducer } from '@wordpress/element';
 import { useSelect, useDispatch, useRegistry } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
 import { store as coreStore } from '@wordpress/core-data';
@@ -6,6 +6,7 @@ import type {
 	PostHistoryAction,
 	PostHistoryItem,
 	PostReference,
+	PreviousPost,
 } from './types';
 
 /**
@@ -21,10 +22,11 @@ import type {
  * @param defaultRenderingMode The rendering mode to switch to when navigating.
  *
  * @return An object containing the `currentPost` variable and
- *         `onNavigateToEntityRecord` and `onNavigateToPreviousEntityRecord` functions.
+ *         `onNavigateToEntityRecord` and `onNavigateToPreviousEntityRecord` functions,
+ *         and `previousEntityRecords`, the path that leads to the current post.
  */
 export default function useNavigateToEntityRecord(
-	initialPostId: number,
+	initialPostId: number | string,
 	initialPostType: string,
 	defaultRenderingMode: string
 ) {
@@ -34,6 +36,7 @@ export default function useNavigateToEntityRecord(
 			historyState: PostHistoryItem[],
 			{
 				type,
+				steps,
 				post,
 				previousRenderingMode,
 				selectedBlockClientId,
@@ -50,9 +53,9 @@ export default function useNavigateToEntityRecord(
 				return [ ...updatedHistory, { post, previousRenderingMode } ];
 			}
 			if ( type === 'pop' ) {
-				// Remove the current item from history
-				if ( historyState.length > 1 ) {
-					return historyState.slice( 0, -1 );
+				// Remove the current item from history, and those before it.
+				if ( historyState.length > steps ) {
+					return historyState.slice( 0, -steps );
 				}
 			}
 			return historyState;
@@ -63,8 +66,7 @@ export default function useNavigateToEntityRecord(
 			},
 		]
 	);
-	const { post, previousRenderingMode } =
-		postHistory[ postHistory.length - 1 ];
+	const { post } = postHistory[ postHistory.length - 1 ];
 
 	const { getRenderingMode } = useSelect( editorStore );
 	const { setRenderingMode } = useDispatch( editorStore );
@@ -98,13 +100,15 @@ export default function useNavigateToEntityRecord(
 		]
 	);
 
-	const onNavigateToPreviousEntityRecord = useCallback( () => {
-		// Get the item we're navigating back to (second to last in history)
-		// to set its selection on the entity record
-		if ( postHistory.length > 1 ) {
-			const previousItem = postHistory[ postHistory.length - 2 ];
+	const navigateBack = useCallback(
+		( steps: number ) => {
+			// Get the item we're navigating back to, to set its selection on the
+			// entity record.
+			const previousItem = postHistory[ postHistory.length - 1 - steps ];
+			const { previousRenderingMode } =
+				postHistory[ postHistory.length - steps ];
 
-			if ( previousItem.selectedBlockClientId ) {
+			if ( previousItem?.selectedBlockClientId ) {
 				// Set the selection on the entity we're navigating back to
 				editEntityRecord(
 					'postType',
@@ -123,23 +127,32 @@ export default function useNavigateToEntityRecord(
 					{ undoIgnore: true }
 				);
 			}
-		}
-		dispatch( {
-			type: 'pop',
-		} );
-		if ( previousRenderingMode ) {
-			setRenderingMode( previousRenderingMode );
-		}
-	}, [
-		setRenderingMode,
-		previousRenderingMode,
-		postHistory,
-		editEntityRecord,
-	] );
+			dispatch( { type: 'pop', steps } );
+			if ( previousRenderingMode ) {
+				setRenderingMode( previousRenderingMode );
+			}
+		},
+		[ setRenderingMode, postHistory, editEntityRecord ]
+	);
+
+	const onNavigateToPreviousEntityRecord = useCallback(
+		() => navigateBack( 1 ),
+		[ navigateBack ]
+	);
+
+	const previousEntityRecords = useMemo< PreviousPost[] >(
+		() =>
+			postHistory.slice( 0, -1 ).map( ( item, index ) => ( {
+				...item.post,
+				navigate: () => navigateBack( postHistory.length - 1 - index ),
+			} ) ),
+		[ navigateBack, postHistory ]
+	);
 
 	return {
 		currentPost: post,
 		onNavigateToEntityRecord,
+		previousEntityRecords,
 		onNavigateToPreviousEntityRecord:
 			postHistory.length > 1
 				? onNavigateToPreviousEntityRecord

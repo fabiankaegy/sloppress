@@ -119,6 +119,28 @@ describe( 'resolveFieldsConfig', () => {
 		expect( fields[ 2 ].enableSorting ).toBeUndefined();
 	} );
 
+	it( 'asks a module that exports a function for the parts of each field', async () => {
+		const fields = await resolveFieldsConfig(
+			{
+				...CONFIG,
+				script_modules: [
+					{ id: 'acme/controls', fields: [ 'author', 'removed' ] },
+				],
+			},
+			async () => ( {
+				default: ( { type }: { type?: string } ) => ( {
+					placeholder: `A ${ type }`,
+				} ),
+			} )
+		);
+
+		expect( fields.map( ( { placeholder } ) => placeholder ) ).toEqual( [
+			undefined,
+			'A integer',
+			undefined,
+		] );
+	} );
+
 	it( 'keeps the server data of the fields whose module fails to load', async () => {
 		const pluginRender = () => null;
 		const fields = await resolveFieldsConfig( CONFIG, async ( id ) => {

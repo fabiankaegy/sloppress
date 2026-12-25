@@ -25,6 +25,12 @@ export interface BlockBindingsField {
 	type?: string;
 	key?: string;
 	args?: Record< string, unknown >;
+	/**
+	 * What other attributes of the block get together with this field, when they
+	 * are not connected yet. An image has its ID and its alternative text with
+	 * its address.
+	 */
+	alongside?: Record< string, Record< string, unknown > >;
 }
 
 /**

@@ -1,0 +1,263 @@
+/* The updates. */
+
+.admin-app__core {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-md);
+	justify-items: start;
+
+	:is(h3, p, ul) {
+		margin: 0;
+		padding: 0;
+		font: var(--wp-admin-text-body);
+	}
+
+	h3 {
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+	}
+
+	> :not(button, a) {
+		justify-self: stretch;
+	}
+
+	/* The label is a whole sentence. */
+	> .components-button {
+		height: auto;
+		min-height: 40px;
+		text-align: start;
+		white-space: normal;
+	}
+
+	> ul {
+		display: grid;
+		gap: var(--wpds-dimension-gap-xl);
+		list-style: none;
+	}
+
+	li {
+		margin: 0;
+	}
+
+	li > :not(:first-child) {
+		margin-block-start: var(--wpds-dimension-gap-md);
+	}
+
+	& + & {
+		margin-block-start: var(--wpds-dimension-gap-xl);
+		padding-block-start: var(--wpds-dimension-padding-xl);
+		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	}
+}
+
+.admin-app__core-status {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm) var(--wpds-dimension-gap-md);
+	align-items: center;
+
+	h3 {
+		font-size: var(--wpds-typography-font-size-lg);
+	}
+}
+
+.admin-app__core-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+.admin-app .admin-app__update-note {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__update-count {
+	display: inline-block;
+	margin-inline-start: var(--wpds-dimension-gap-sm);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--wpds-typography-font-weight-default);
+}
+
+.admin-app__update-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: center;
+	margin-block-end: var(--wpds-dimension-gap-md);
+	padding-inline-start: calc(var(--wpds-dimension-padding-lg) + 1px);
+
+	label {
+		display: flex;
+		gap: var(--wpds-dimension-gap-md);
+		align-items: center;
+	}
+
+	.components-button {
+		margin-inline-start: auto;
+		font-variant-numeric: tabular-nums;
+	}
+}
+
+.admin-app .admin-app__updates {
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+	list-style: none;
+}
+
+.admin-app__update {
+	display: flex;
+	gap: var(--wpds-dimension-gap-md);
+	margin: 0;
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+
+	& + & {
+		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	}
+}
+
+/* As wide without a checkbox, so that the names are below each other. */
+.admin-app__update-select {
+	flex: none;
+	width: 16px;
+	padding-block-start: var(--wpds-dimension-padding-md);
+
+	.admin-app__update:not(:has(.admin-app__update-image)) & {
+		padding-block-start: 2px;
+	}
+}
+
+.admin-app__update-image {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	overflow: hidden;
+	border-radius: var(--wpds-border-radius-md);
+
+	&.is-themes {
+		width: 64px;
+		height: 48px;
+	}
+
+	&.is-empty {
+		background: color-mix(in sRGB, currentcolor 8%, transparent);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+
+	img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: top;
+	}
+
+	svg {
+		fill: currentcolor;
+	}
+}
+
+.admin-app__update-text {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+
+	p {
+		margin: 2px 0 0;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font: var(--wp-admin-text-small);
+	}
+
+	p.admin-app__update-notice {
+		color: var(--wpds-color-foreground-content-neutral);
+	}
+
+	p.admin-app__update-problem {
+		color: var(--wpds-color-foreground-content-error);
+	}
+}
+
+.admin-app__update-title {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-md);
+	align-items: center;
+
+	h3 {
+		margin: 0;
+		padding: 0;
+		font: var(--wp-admin-text-heading);
+	}
+}
+
+.admin-app__update-version {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-variant-numeric: tabular-nums;
+
+	> [aria-hidden] {
+		display: inline-flex;
+		flex-wrap: wrap;
+	}
+
+	> [aria-hidden] > span {
+		overflow-wrap: normal;
+		white-space: nowrap;
+	}
+
+	/* Outside of the version, which has its own direction. */
+	span + span::before {
+		content: "→";
+		margin-inline: var(--wpds-dimension-gap-xs);
+
+		.rtl & {
+			content: "←";
+		}
+	}
+}
+
+.admin-app__update-state {
+	display: flex;
+	flex: none;
+	gap: var(--wpds-dimension-gap-xs);
+	align-items: center;
+	align-self: flex-start;
+	min-height: 40px;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+
+	&.is-done {
+		color: var(--wpds-color-foreground-content-success);
+	}
+
+	svg {
+		margin: 0;
+	}
+
+	&.is-done svg {
+		fill: currentcolor;
+	}
+}
+
+.admin-app .admin-app__updates-empty {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	margin: 0;
+	font-size: var(--wpds-typography-font-size-md);
+
+	svg {
+		flex: none;
+		fill: var(--wpds-color-foreground-content-success);
+	}
+}
+
+/* The sections of plugins are after the others, as if there was nothing around them. */
+.admin-app__section + .admin-app__update-plugins > .admin-app__section:first-child {
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.admin-app .admin-app__updates-empty.is-all {
+	margin-block: var(--wpds-dimension-padding-3xl) 0;
+	font: var(--wp-admin-text-section);
+}

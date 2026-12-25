@@ -453,8 +453,9 @@ class Custom_Image_Header {
 		var xinit = <?php echo absint( get_theme_support( 'custom-header', 'width' ) ); ?>;
 		var yinit = <?php echo absint( get_theme_support( 'custom-header', 'height' ) ); ?>;
 		var ratio = xinit / yinit;
-		var ximg = jQuery('img#upload').width();
-		var yimg = jQuery('img#upload').height();
+		// The image can be smaller on the screen.
+		var ximg = Number( jQuery('img#upload').attr('width') );
+		var yimg = Number( jQuery('img#upload').attr('height') );
 
 		if ( yimg < yinit || ximg < xinit ) {
 			if ( ximg / yimg > ratio ) {
@@ -470,6 +471,9 @@ class Custom_Image_Header {
 			handles: true,
 			keys: true,
 			show: true,
+			parent: '#crop_image',
+			imageWidth: ximg,
+			imageHeight: yimg,
 			x1: 0,
 			y1: 0,
 			x2: xinit,

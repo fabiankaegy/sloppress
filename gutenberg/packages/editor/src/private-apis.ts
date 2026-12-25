@@ -4,6 +4,7 @@ import BackButton from './components/header/back-button';
 import Editor from './components/editor';
 import PluginPostExcerpt from './components/post-excerpt/plugin';
 import PostCardPanel from './components/post-card-panel';
+import RichTextControl from './components/collab-sidebar/rich-text-control';
 import PreferencesModal from './components/preferences-modal';
 import { usePostActions } from './components/post-actions/actions';
 import usePostFields from './components/post-fields';
@@ -15,6 +16,7 @@ import ViewMoreMenuGroup from './components/more-menu/view-more-menu-group';
 import ResizableEditor from './components/resizable-editor';
 import GlobalStylesUIWrapper from './components/global-styles';
 import { StyleBookPreview } from './components/style-book';
+import { StylesScreen } from './components/styles-screen';
 import { useGlobalStyles, useStyle } from './components/global-styles/hooks';
 import { GlobalStylesActionMenu } from './components/global-styles/menu';
 import UploadProgressSnackbar from './components/upload-progress-snackbar';
@@ -29,6 +31,7 @@ lock( privateApis, {
 	Editor,
 	PluginPostExcerpt,
 	PostCardPanel,
+	RichTextControl,
 	PreferencesModal,
 	usePostActions,
 	usePostFields,
@@ -44,6 +47,7 @@ lock( privateApis, {
 	GlobalStylesUIWrapper,
 	GlobalStylesActionMenu,
 	StyleBookPreview,
+	StylesScreen,
 	useGlobalStyles,
 	useStyle,
 	patternPreferences,

@@ -49,7 +49,9 @@ export function elementShouldBeHidden( element: Element ) {
 		element.hasAttribute( 'hidden' ) ||
 		element.hasAttribute( 'aria-hidden' ) ||
 		element.hasAttribute( 'aria-live' ) ||
-		( role && LIVE_REGION_ARIA_ROLES.has( role ) )
+		( role && LIVE_REGION_ARIA_ROLES.has( role ) ) ||
+		// The popovers of the modal open in it. It stays in the page after the first one.
+		element.classList.contains( 'components-popover__fallback-container' )
 	);
 }
 

@@ -23,7 +23,6 @@ function PatternsManageButton( {
 		attributes,
 		canDetach,
 		isVisible,
-		managePatternsUrl,
 		isSyncedPattern,
 		isUnsyncedPattern,
 		canEdit,
@@ -62,19 +61,6 @@ function PatternsManageButton( {
 				isUnsyncedPattern: _isUnsyncedPattern,
 				isSyncedPattern: _isSyncedPattern,
 				isVisible: _isUnsyncedPattern || _isSyncedPattern,
-				// The site editor and templates both check whether the user
-				// has edit_theme_options capabilities. We can leverage that here
-				// and omit the manage patterns link if the user can't access it.
-				managePatternsUrl: canUser( 'create', {
-					kind: 'postType',
-					name: 'wp_template',
-				} )
-					? addQueryArgs( 'site-editor.php', {
-							p: '/pattern',
-						} )
-					: addQueryArgs( 'edit.php', {
-							post_type: 'wp_block',
-						} ),
 			};
 		},
 		[ clientId ]
@@ -134,7 +120,9 @@ function PatternsManageButton( {
 					</ConfirmDialog>
 				</>
 			) }
-			<MenuItem href={ managePatternsUrl }>
+			<MenuItem
+				href={ addQueryArgs( 'themes.php', { page: 'patterns' } ) }
+			>
 				{ __( 'Manage patterns' ) }
 			</MenuItem>
 		</>

@@ -778,8 +778,9 @@ test.describe( 'Style Revisions', () => {
 		).toBeVisible();
 	} );
 
-	test( 'should allow opening the command menu from the header when open', async ( {
+	test( 'should allow opening the command menu when open', async ( {
 		page,
+		pageUtils,
 		userGlobalStylesRevisions,
 	} ) => {
 		await userGlobalStylesRevisions.openStylesPanel();
@@ -790,12 +791,10 @@ test.describe( 'Style Revisions', () => {
 			} )
 			.click();
 
-		// Open the command menu from the header.
-		await page
-			.getByRole( 'heading', {
-				name: 'Style Revisions',
-			} )
-			.click();
+		await expect(
+			page.getByRole( 'heading', { name: 'Style Revisions' } )
+		).toBeVisible();
+		await pageUtils.pressKeys( 'primary+k' );
 
 		await expect(
 			page.getByLabel( 'Search commands and settings' )

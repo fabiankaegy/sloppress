@@ -276,6 +276,7 @@ Right-align (`'end'`) whenever the cell value is fundamentally quantitative—nu
 -   `density`: one of `comfortable`, `balanced`, or `compact`. Configures the gap between items in the grid.
 -   `previewSize`: a `number` representing the size of the preview.
 -   `aspectRatio` (`grid` only): one of the preset ratios `'1/1'`, `'4/3'`, `'3/4'`, `'3/2'`, `'2/3'`, `'16/9'`, or `'9/16'`, applied uniformly to every item preview, keeping rows aligned. With `'auto'`, every preview keeps its own height and the grid closes the gaps. Defaults to `'1/1'`.
+-   `hasFrame` (`grid` only): whether each item has a frame, with the title and the actions in its footer. Items always have one when `aspectRatio` is `'auto'`.
 -   `mediaFit`: how the media field fills the preview box, either `'cover'` (crop it to fill) or `'contain'` (fit the whole media inside, letterboxing it so its own aspect ratio stays visible). The box keeps the shape set by `aspectRatio` either way, so rows stay aligned, and takes a neutral background under `'contain'` so a letterboxed preview still reads as a single item. Defaults to `'cover'`. To let users switch this themselves, pass `config={ { mediaFitControl: true } }` to `DataViews` or `DataViewsPicker`, which adds an "Original aspect ratio" toggle to the view options.
 
 `list` layout:
@@ -453,6 +454,12 @@ Callback that signals the user selected one of more items. It receives the list 
 If `selection` and `onChangeSelection` are provided, the `DataViews` component behaves like a controlled component. Otherwise, it behaves like an uncontrolled component.
 
 Note: `DataViews` still requires at least one bulk action to make items selectable.
+
+#### `getAllItems`: `function`
+
+A function that returns a promise with all items that match the view, on all pages. With it, the menu of the selection has "Select all 312 items", and the bulk actions get all of them. The items only need what the bulk actions use, such as their ID.
+
+An action that needs more than that has to say so with `isEligible`.
 
 #### `isItemClickable`: `function`
 
@@ -1156,11 +1163,11 @@ Whether the action is disabled.
 
 ### `context`
 
-The context the action is limited to: `list` for the lists of items. Without it, the action shows everywhere. DataViews does not filter the actions by context: the consumer does, before passing them.
+The context the action is limited to: `list` for the lists of items, `page-header` for the header of a screen that lists them. An action of a page header gets no items. Without it, the action shows everywhere. DataViews does not filter the actions by context: the consumer does, before passing them.
 
 -   Type: `string`
 -   Optional
--   One of: `list`
+-   One of: `list`, `page-header`
 
 ### `callback`
 
@@ -2206,7 +2213,7 @@ For `number` fields:
 -   Properties:
     -   `separatorThousand`: The character used as thousand separator (e.g., ',' for '1,234'). Optional, defaults to ','.
     -   `separatorDecimal`: The character used as decimal separator (e.g., '.' for '1.23'). Optional, defaults to '.'.
-    -   `decimals`: Number of decimal places to display (0-100). Optional, defaults to 2.
+    -   `decimals`: Number of decimal places to display (0-100), or `'any'` to show and keep the value as it is. Optional, defaults to 2.
 
 Example:
 

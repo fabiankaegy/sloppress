@@ -198,9 +198,10 @@ function wp_get_entity_view_config( $kind, $name ) {
 		'form'            => 'postType' === $kind ? _wp_get_default_posttype_form() : array(),
 	);
 
-	$data = new WP_View_Config_Data( $config );
+	$config = _wp_add_post_form_content( $config, $kind, $name );
+	$data   = new WP_View_Config_Data( $config );
 
-	return $data->apply_filters( $kind, $name );
+	return _wp_add_unplaced_meta_fields( $data->apply_filters( $kind, $name ), $kind, $name );
 }
 
 /**
@@ -355,7 +356,7 @@ function _wp_get_entity_view_config_posttype_page( $data ) {
 function _wp_get_entity_view_config_posttype_wp_block( $data ) {
 	$default_layouts = array(
 		'table' => array(
-			'fields'          => array( 'sync-status' ),
+			'fields'          => array( 'sync-status', 'used-by' ),
 			'showDescription' => false,
 			'layout'          => array(
 				'styles' => array(
@@ -368,7 +369,7 @@ function _wp_get_entity_view_config_posttype_wp_block( $data ) {
 		),
 		// The icon next to the title already shows which patterns are synced.
 		'grid'  => array(
-			'fields'          => array(),
+			'fields'          => array( 'used-by' ),
 			'showDescription' => true,
 			'layout'          => array(
 				'aspectRatio' => 'auto',
@@ -383,7 +384,7 @@ function _wp_get_entity_view_config_posttype_wp_block( $data ) {
 		'titleField'       => 'title',
 		'mediaField'       => 'preview',
 		'descriptionField' => 'pattern-options',
-		'fields'           => array(),
+		'fields'           => array( 'used-by' ),
 		// The patterns of the site come first. Those from WordPress and the
 		// pattern directory are one filter away.
 		'filters'          => array(
@@ -526,7 +527,7 @@ function _wp_get_entity_view_config_posttype_wp_template_part( $data ) {
 		'perPage'    => 20,
 		'titleField' => 'title',
 		'mediaField' => 'preview',
-		'fields'     => array( 'author' ),
+		'fields'     => array( 'author', 'used-by' ),
 		'filters'    => array(),
 		'layout'     => $default_layouts['grid']['layout'],
 	);

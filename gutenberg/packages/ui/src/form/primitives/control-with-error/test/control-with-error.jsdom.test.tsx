@@ -31,7 +31,7 @@ describe( 'ControlWithError', () => {
 		it( 'translates the indicator together with a label that is an element', () => {
 			// A translation that puts the label last, which joining the label
 			// and a separately translated suffix could not produce.
-			setLocaleData( { '%s (Required)': [ 'Required: %s' ] } );
+			setLocaleData( { '%s (required)': [ 'Required: %s' ] } );
 
 			render(
 				<ControlWithError required getValidityTarget={ () => null }>

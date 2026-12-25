@@ -1,0 +1,777 @@
+/*
+ * The dashboard. The board and the widgets keep the IDs and classes of the classic screen, so
+ * that the styles of plugins match. Core has rules for these IDs as well, which is why some
+ * selectors here need one.
+ */
+
+.admin-app__dashboard {
+	--gap: var(--wpds-dimension-gap-xl);
+
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+	container-type: inline-size;
+	font-size: var(--wpds-typography-font-size-md);
+
+	[hidden] {
+		display: none;
+	}
+}
+
+/* The board. The scripts read the number of columns from here. */
+
+.admin-app__dashboard .admin-app__board {
+	--columns: 1;
+
+	display: grid;
+	grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+	column-gap: var(--gap);
+	margin-block-end: calc(-1 * var(--gap));
+
+	#wpbody-content & {
+		padding: 0;
+	}
+}
+
+.admin-app__board-side {
+	display: contents;
+}
+
+/* A column without widgets says that they can go there. */
+.admin-app__board-list {
+	min-width: 0;
+	min-height: var(--empty-height, 0);
+	margin-block-end: var(--empty-margin, 0);
+	outline: var(--empty-outline, none);
+	outline-offset: -1px;
+	border-radius: var(--wpds-border-radius-lg);
+
+	&::after {
+		display: var(--empty-text, none);
+		padding: calc(2 * var(--wpds-dimension-padding-3xl)) var(--wpds-dimension-padding-lg);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		text-align: center;
+		content: attr(data-label);
+	}
+}
+
+.admin-app__board-slot {
+	margin-block-end: var(--gap);
+	border-radius: var(--wpds-border-radius-lg);
+}
+
+@container (min-width: 680px) and (max-width: 1439.98px) {
+	.admin-app__dashboard .admin-app__board {
+		--columns: 2;
+	}
+
+	.admin-app__board-side {
+		display: block;
+		min-width: 0;
+	}
+
+	.admin-app__board-side:not(:has(.admin-app__board-slot:not([hidden]))) > .admin-app__board-list:first-child {
+		--empty-height: 160px;
+		--empty-margin: var(--gap);
+		--empty-outline: 1px dashed var(--wpds-color-stroke-surface-neutral);
+		--empty-text: block;
+	}
+}
+
+@container (min-width: 1440px) and (max-width: 1799.98px) {
+	.admin-app__dashboard .admin-app__board {
+		--columns: 3;
+
+		grid-template-rows: auto 1fr;
+	}
+
+	.admin-app__board-list {
+		grid-row: 1 / span 2;
+
+		&[data-context="normal"] {
+			grid-area: 1 / 1;
+		}
+
+		&[data-context="side"] {
+			grid-column: 2;
+		}
+
+		&[data-context="column3"] {
+			grid-column: 3;
+		}
+
+		&[data-context="column4"] {
+			grid-area: 2 / 1;
+		}
+	}
+
+	.admin-app__board-list:is([data-context="side"], [data-context="column3"]):not(:has(> :not([hidden]))),
+	.admin-app__board:not(:has(:is([data-context="normal"], [data-context="column4"]) > :not([hidden]))) [data-context="normal"] {
+		--empty-height: 160px;
+		--empty-margin: var(--gap);
+		--empty-outline: 1px dashed var(--wpds-color-stroke-surface-neutral);
+		--empty-text: block;
+	}
+}
+
+@container (min-width: 1800px) {
+	.admin-app__dashboard .admin-app__board {
+		--columns: 4;
+	}
+
+	.admin-app__board-list {
+		grid-row: 1;
+	}
+
+	.admin-app__board-list[data-context="side"] {
+		grid-column: 2;
+	}
+
+	.admin-app__board-list[data-context="column3"] {
+		grid-column: 3;
+	}
+
+	.admin-app__board-list[data-context="column4"] {
+		grid-column: 4;
+	}
+
+	.admin-app__board-list:not(:has(> :not([hidden]))) {
+		--empty-height: 160px;
+		--empty-margin: var(--gap);
+		--empty-outline: 1px dashed var(--wpds-color-stroke-surface-neutral);
+		--empty-text: block;
+	}
+}
+
+/* Dragging. */
+
+:is(.admin-app__board, .admin-app__meta-boxes)[data-dragging] {
+	cursor: grabbing;
+
+	iframe {
+		/* It would get the moves of the pointer. */
+		pointer-events: none;
+	}
+}
+
+.is-dragging-metaboxes {
+	user-select: none;
+}
+
+.admin-app__board-slot[data-dragging] {
+	outline: 1px dashed var(--wpds-color-stroke-interactive-brand);
+	background: var(--wpds-color-background-surface-brand);
+
+	> .admin-app__card {
+		position: relative;
+		z-index: 2;
+		box-shadow: var(--wpds-shadow-outer-lg);
+		opacity: 0.94;
+		pointer-events: none;
+	}
+}
+
+/* Cards. Those of a form are meta boxes. */
+
+:is(#dashboard-widgets, .admin-app__meta-boxes) .admin-app__card {
+	position: relative;
+	min-width: 0;
+	margin: 0;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	box-shadow: none;
+	color: var(--wpds-color-foreground-content-neutral);
+
+	&.closed > :not(.postbox-header) {
+		display: none;
+	}
+
+	> .postbox-header {
+		position: relative;
+		display: flex;
+		gap: var(--wpds-dimension-gap-xs);
+		align-items: center;
+		min-height: 44px;
+		padding-inline: var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-sm);
+		border-bottom: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	}
+
+	&.closed > .postbox-header {
+		border-bottom: 0;
+	}
+
+	> .postbox-header:has(.admin-app__card-handle) {
+		cursor: grab;
+	}
+
+	> .postbox-header > .hndle {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+		padding: var(--wpds-dimension-padding-sm) 0;
+		border: 0;
+		color: inherit;
+		font: var(--wp-admin-text-heading);
+		cursor: inherit;
+		user-select: none;
+	}
+}
+
+.admin-app__card-handle {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: 0;
+	display: grid;
+	place-items: center;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	touch-action: none;
+
+	svg {
+		fill: currentcolor;
+	}
+}
+
+.admin-app__card-actions {
+	display: flex;
+	cursor: default;
+}
+
+/* They stay out of the way until someone is at the card. */
+@media (hover: hover) {
+	:is(.admin-app__card-handle, .admin-app__card-actions) {
+		opacity: 0;
+		transition: opacity 0.15s ease-out;
+	}
+
+	.admin-app__card:is(:hover, :focus-within, .closed) :is(.admin-app__card-handle, .admin-app__card-actions),
+	.admin-app__card-actions:has([aria-expanded="true"][aria-haspopup]) {
+		opacity: 1;
+	}
+}
+
+/* Without an ID, so that a widget of a plugin can still have content up to the edge. */
+.admin-app__card .inside {
+	box-sizing: border-box;
+	margin: 0;
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-xl);
+	font: var(--wp-admin-text-body);
+	overflow-wrap: break-word;
+
+	> p:first-child {
+		margin-top: 0;
+	}
+
+	> p:last-child {
+		margin-bottom: 0;
+	}
+}
+
+.admin-app__card .admin-app__server-html.inside {
+	display: block;
+	overflow-x: auto;
+}
+
+.admin-app__card-control {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: flex-start;
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-xl);
+
+	> .admin-app__server-html {
+		align-self: stretch;
+	}
+
+	.submit {
+		margin: 0;
+		padding: 0;
+	}
+}
+
+/* The widgets of WordPress. */
+
+#dashboard-widgets .admin-app__widget {
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-xl);
+
+	h3 {
+		display: flex;
+		justify-content: space-between;
+		margin: var(--wpds-dimension-gap-xl) 0 var(--wpds-dimension-gap-xs);
+		padding: 0;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font: var(--wp-admin-text-small);
+
+		&:first-child {
+			margin-top: 0;
+		}
+
+		a {
+			font-weight: var(--wpds-typography-font-weight-default);
+		}
+	}
+
+	p {
+		margin: var(--wpds-dimension-gap-sm) 0 0;
+
+		&:first-child {
+			margin-top: 0;
+		}
+	}
+
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li,
+	form {
+		margin: 0;
+	}
+
+	> .admin-app__server-html:not(:empty) {
+		margin-top: var(--wpds-dimension-gap-md);
+	}
+
+	time {
+		flex: none;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font-size: var(--wpds-typography-font-size-sm);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.admin-app__rows > li {
+		padding: var(--wpds-dimension-padding-sm) 0;
+		border-top: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+
+		&:first-child {
+			padding-top: var(--wpds-dimension-padding-xs);
+			border-top: 0;
+		}
+
+		&:last-child {
+			padding-bottom: 0;
+		}
+
+		p {
+			margin: 0;
+		}
+	}
+
+	.admin-app__rows:focus {
+		outline: none;
+	}
+
+	:is(.admin-app__activity-post, .admin-app__draft, .admin-app__event) a,
+	.admin-app__comment-meta a {
+		font: var(--wp-admin-text-label);
+		text-decoration: none;
+
+		&:hover {
+			text-decoration: underline;
+		}
+	}
+
+	.admin-app__inline-form {
+		display: flex;
+		gap: var(--wpds-dimension-gap-sm);
+		align-items: flex-end;
+
+		> :first-child {
+			flex: 1;
+		}
+	}
+
+	.admin-app__loading {
+		display: grid;
+		gap: var(--wpds-dimension-gap-sm);
+
+		> * {
+			height: 16px;
+		}
+
+		> :last-child {
+			width: 60%;
+		}
+	}
+
+	/* At a Glance and Right Now. */
+
+	.admin-app__figures {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+		gap: var(--wpds-dimension-gap-sm);
+
+		li {
+			float: none;
+			width: auto;
+		}
+
+		a::before {
+			display: none;
+		}
+
+		a {
+			display: block;
+			padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);
+			border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+			border-radius: var(--wpds-border-radius-md);
+			color: var(--wpds-color-foreground-content-neutral-weak);
+			font-size: var(--wpds-typography-font-size-sm);
+			text-decoration: none;
+
+			&:hover {
+				background: var(--wpds-color-background-interactive-neutral-weak-active);
+				color: var(--wpds-color-foreground-content-neutral);
+			}
+		}
+
+		strong {
+			display: block;
+			color: var(--wpds-color-foreground-content-neutral);
+			font-size: var(--wpds-typography-font-size-2xl);
+			font-weight: var(--wpds-typography-font-weight-emphasis);
+			line-height: 1.3;
+			font-variant-numeric: tabular-nums;
+		}
+	}
+
+	.admin-app__glance-extra {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+		gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-lg);
+		overflow-wrap: anywhere;
+		margin-top: var(--wpds-dimension-gap-md);
+	}
+
+	.admin-app__glance-version {
+		margin-top: var(--wpds-dimension-gap-md);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font-size: var(--wpds-typography-font-size-sm);
+
+		#wp-version-message {
+			display: flex;
+			gap: var(--wpds-dimension-gap-sm);
+			align-items: center;
+			justify-content: space-between;
+		}
+	}
+
+	/* Activity. */
+
+	.admin-app__activity-post {
+		display: grid;
+		grid-template-columns: 132px minmax(0, 1fr);
+		gap: var(--wpds-dimension-gap-md);
+		align-items: baseline;
+	}
+
+	.admin-app__comment {
+		display: flex;
+		gap: var(--wpds-dimension-gap-md);
+
+		> img {
+			flex: none;
+			border-radius: 50%;
+		}
+
+		> div {
+			flex: 1;
+			min-width: 0;
+		}
+
+		.admin-app__comment-meta {
+			color: var(--wpds-color-foreground-content-neutral-weak);
+
+			strong {
+				color: var(--wpds-color-foreground-content-neutral);
+				font: var(--wp-admin-text-label);
+			}
+		}
+	}
+
+	.admin-app__comment-footer {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-md);
+		align-items: center;
+		min-height: 24px;
+		margin-top: 2px;
+	}
+
+	.admin-app__comment-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-md);
+		font-size: var(--wpds-typography-font-size-sm);
+
+		.components-button {
+			height: auto;
+			padding: 0;
+			font-size: inherit;
+			text-decoration: none;
+		}
+
+		@media (hover: hover) {
+			opacity: 0;
+			transition: opacity 0.15s ease-out;
+		}
+	}
+
+	/* Someone has to decide about these. */
+	.admin-app__comment:is(:hover, :focus-within, .is-pending) .admin-app__comment-actions {
+		opacity: 1;
+	}
+
+	.admin-app__reply {
+		display: grid;
+		gap: var(--wpds-dimension-gap-sm);
+		margin-top: var(--wpds-dimension-gap-sm);
+
+		> div:last-child {
+			display: flex;
+			gap: var(--wpds-dimension-gap-sm);
+		}
+	}
+
+	.admin-app__comment-views {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-md);
+		margin-top: var(--wpds-dimension-gap-md);
+		font-size: var(--wpds-typography-font-size-sm);
+
+		a {
+			text-decoration: none;
+		}
+
+		span {
+			color: var(--wpds-color-foreground-content-neutral-weak);
+			font-variant-numeric: tabular-nums;
+		}
+	}
+
+	/* Quick Draft. */
+
+	.admin-app__draft {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var(--wpds-dimension-gap-md);
+		align-items: baseline;
+		justify-content: space-between;
+
+		p {
+			width: 100%;
+			color: var(--wpds-color-foreground-content-neutral-weak);
+		}
+	}
+
+	/* Site Health. */
+
+	.admin-app__health {
+		display: flex;
+		gap: var(--wpds-dimension-gap-xl);
+		align-items: center;
+	}
+
+	.admin-app__health-score {
+		--color: var(--wpds-color-stroke-surface-warning-strong);
+
+		display: grid;
+		flex: none;
+		gap: var(--wpds-dimension-gap-xs);
+		justify-items: center;
+		max-width: 88px;
+		text-align: center;
+
+		.is-good > & {
+			--color: var(--wpds-color-stroke-surface-success-strong);
+		}
+
+		svg {
+			width: 64px;
+			transform: rotate(-90deg);
+		}
+
+		circle {
+			fill: none;
+			stroke: var(--wpds-color-stroke-surface-neutral-weak);
+			stroke-width: 7;
+
+			& + circle {
+				stroke: var(--color);
+				stroke-linecap: round;
+			}
+		}
+
+		strong {
+			font: var(--wp-admin-text-small);
+		}
+	}
+
+	/* Events and News. */
+
+	.admin-app__event {
+		display: flex;
+		gap: var(--wpds-dimension-gap-md);
+		align-items: baseline;
+		justify-content: space-between;
+
+		p {
+			color: var(--wpds-color-foreground-content-neutral-weak);
+		}
+
+		time {
+			text-align: end;
+		}
+	}
+
+	.admin-app__news {
+		.rss-widget {
+			margin: 0;
+			padding: 0;
+			border: 0;
+		}
+
+		.rss-widget + .rss-widget {
+			margin-top: var(--wpds-dimension-gap-sm);
+			padding-top: var(--wpds-dimension-gap-sm);
+			border-top: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		}
+
+		li {
+			padding: var(--wpds-dimension-padding-xs) 0;
+		}
+
+		a {
+			font-weight: var(--wpds-typography-font-weight-default);
+			text-decoration: none;
+
+			&:hover {
+				text-decoration: underline;
+			}
+		}
+	}
+
+	.admin-app__links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--wpds-dimension-gap-md);
+		font-size: var(--wpds-typography-font-size-sm);
+	}
+}
+
+/* Welcome. */
+
+.admin-app__welcome {
+	position: relative;
+	margin-block-end: var(--gap);
+	overflow: hidden;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-strong);
+
+	/* The panel of a plugin is in this one. */
+	.welcome-panel {
+		margin: 0;
+		border: 0;
+		background: none;
+	}
+
+	.welcome-panel-close {
+		display: none;
+	}
+
+	> ul {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+		gap: var(--wpds-dimension-gap-xl);
+		margin: 0;
+		padding: var(--wpds-dimension-padding-2xl) clamp(var(--wpds-dimension-padding-xl), 3cqi, var(--wpds-dimension-padding-3xl));
+	}
+
+	> ul > li {
+		display: flex;
+		gap: var(--wpds-dimension-gap-md);
+		align-items: flex-start;
+		margin: 0;
+
+		> svg {
+			flex: none;
+			padding: var(--wpds-dimension-padding-sm);
+			border-radius: var(--wpds-border-radius-md);
+			background: var(--wpds-color-background-surface-brand);
+			fill: var(--wpds-color-foreground-interactive-brand);
+		}
+	}
+
+	h3 {
+		margin: 0;
+		font: var(--wp-admin-text-heading);
+		text-wrap: balance;
+	}
+
+	p {
+		margin: var(--wpds-dimension-gap-xs) 0 var(--wpds-dimension-gap-sm);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		text-wrap: pretty;
+	}
+}
+
+/* stylelint-disable color-no-hex, declaration-property-value-disallowed-list -- The colors belong to the picture, and its title grows with it. */
+.admin-app__welcome-banner {
+	position: relative;
+	isolation: isolate;
+	padding: clamp(var(--wpds-dimension-padding-2xl), 3.5cqi, var(--wpds-dimension-gap-3xl)) clamp(var(--wpds-dimension-padding-xl), 3cqi, var(--wpds-dimension-padding-3xl)) clamp(var(--wpds-dimension-gap-3xl), 5cqi, calc(2 * var(--wpds-dimension-padding-3xl)));
+	background: #151515;
+
+	> div {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+
+		.rtl & {
+			transform: scaleX(-1);
+		}
+	}
+
+	svg {
+		width: 100%;
+		height: 100%;
+	}
+
+	h2 {
+		margin: 0 0 var(--wpds-dimension-gap-sm);
+		color: #fff;
+		font-size: clamp(26px, 3.2cqi, 40px);
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+		letter-spacing: -0.02em;
+		line-height: 1.2;
+	}
+
+	a,
+	a:hover,
+	a:focus {
+		color: #fff;
+		font-size: var(--wpds-typography-font-size-lg);
+	}
+
+	a:focus-visible {
+		outline: 2px solid currentcolor;
+		outline-offset: 2px;
+		box-shadow: none;
+	}
+}
+
+.admin-app__welcome .admin-app__welcome-dismiss {
+	position: absolute;
+	inset-block-start: var(--wpds-dimension-gap-sm);
+	inset-inline-end: var(--wpds-dimension-gap-sm);
+	z-index: 1;
+}
+
+.admin-app__welcome.is-core .admin-app__welcome-dismiss,
+.admin-app__welcome.is-core .admin-app__welcome-dismiss:hover:not(:disabled) {
+	color: #fff;
+}
+/* stylelint-enable color-no-hex, declaration-property-value-disallowed-list */

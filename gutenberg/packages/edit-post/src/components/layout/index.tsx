@@ -50,11 +50,18 @@ import InitPatternModal from '../init-pattern-modal';
 import BrowserURL from '../browser-url';
 import MetaBoxes from '../meta-boxes';
 import PostEditorMoreMenu from '../more-menu';
+import PluginTemplateSettingPanel from '../plugin-template-setting-panel';
 import WelcomeGuide from '../welcome-guide';
 import { store as editPostStore } from '../../store';
 import { unlock } from '../../lock-unlock';
 import useEditPostCommands from '../../commands/use-commands';
 import useNavigateToEntityRecord from '../../hooks/use-navigate-to-entity-record';
+import {
+	getPostEditURL,
+	getPostListURL,
+	isFileId,
+	isTemplatePostType,
+} from '../../utils/post-urls';
 import { useMetaBoxInitialization } from '../meta-boxes/use-meta-box-initialization';
 import type {
 	ActionItem,
@@ -378,6 +385,7 @@ function Layout( {
 		currentPost: { postId: currentPostId, postType: currentPostType },
 		onNavigateToEntityRecord,
 		onNavigateToPreviousEntityRecord,
+		previousEntityRecords,
 	} = useNavigateToEntityRecord(
 		initialPostId,
 		initialPostType,
@@ -433,7 +441,9 @@ function Layout( {
 			const isDirectlyEditingPattern =
 				currentPostType === 'wp_block' &&
 				! onNavigateToPreviousEntityRecord;
-			const _templateId = getTemplateId( currentPostType, currentPostId );
+			const _templateId = isTemplatePostType( currentPostType )
+				? null
+				: getTemplateId( currentPostType, currentPostId );
 			const defaultMode = getDefaultRenderingMode( currentPostType );
 
 			return {
@@ -483,12 +493,14 @@ function Layout( {
 			styles,
 			onNavigateToEntityRecord,
 			onNavigateToPreviousEntityRecord,
+			previousEntityRecords,
 		} ),
 		[
 			settings,
 			styles,
 			onNavigateToEntityRecord,
 			onNavigateToPreviousEntityRecord,
+			previousEntityRecords,
 		]
 	);
 
@@ -561,10 +573,10 @@ function Layout( {
 						) {
 							navigationState.onNavigateToPreviousEntityRecord();
 						} else {
-							document.location.href = addQueryArgs( 'edit.php', {
-								post_type: deletedItem.type,
-								deleted: 1,
-							} );
+							document.location.href = getPostListURL(
+								deletedItem.type,
+								{ deleted: 1 }
+							);
 						}
 					}
 					break;
@@ -588,12 +600,12 @@ function Layout( {
 									{
 										label: __( 'Edit' ),
 										onClick: () => {
-											const postId = newItem.id;
 											document.location.href =
-												addQueryArgs( 'post.php', {
-													post: postId,
-													action: 'edit',
-												} );
+												getPostEditURL(
+													newItem.id,
+													null,
+													newItem.type
+												);
 										},
 									},
 								],
@@ -647,8 +659,10 @@ function Layout( {
 								autoFocus={ ! isWelcomeGuideVisible }
 								onActionPerformed={ onActionPerformed }
 								extraSidebarPanels={
-									showMetaBoxes && (
+									showMetaBoxes ? (
 										<MetaBoxes location="side" />
+									) : (
+										<PluginTemplateSettingPanel.Slot />
 									)
 								}
 								extraContent={
@@ -656,15 +670,25 @@ function Layout( {
 									showMetaBoxes && <MetaBoxesMain />
 								}
 							>
-								<PostLockedModal />
 								<EditorInitialization />
 								<FullscreenMode
 									isActive={ isFullscreenActive }
 								/>
-								<BrowserURL />
+								<BrowserURL
+									isRevisionRestored={
+										!! settings.isRevisionRestored
+									}
+								/>
 								<UnsavedChangesWarning />
-								<AutosaveMonitor />
-								<LocalAutosaveMonitor />
+								{ /* What is a file has neither locks nor autosaves. */ }
+								{ ! isTemplatePostType( currentPostType ) &&
+									! isFileId( currentPostId ) && (
+										<>
+											<PostLockedModal />
+											<AutosaveMonitor />
+											<LocalAutosaveMonitor />
+										</>
+									) }
 								<EditPostKeyboardShortcuts />
 								{ currentPostType === 'wp_block' && (
 									<InitPatternModal />

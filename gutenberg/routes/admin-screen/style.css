@@ -1,0 +1,562 @@
+/* Lists. */
+
+.admin-app__list {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	container-type: inline-size;
+}
+
+/* The markup of the cells is the one of the classic list. */
+.admin-app__cell {
+	white-space: normal;
+}
+
+/* Without room, the table scrolls, instead of having one word in each line. A phone has no columns. */
+@container (600px < width <= 960px) {
+	.dataviews-view-table .admin-app__cell {
+		width: max-content;
+		max-width: 240px;
+
+		&.column-description {
+			max-width: 480px;
+		}
+	}
+}
+
+.admin-app__cell p {
+	margin: 0;
+	font-size: inherit;
+	line-height: inherit;
+}
+
+.admin-app__cell p + p {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+}
+
+.admin-app__cell time {
+	white-space: nowrap;
+}
+
+.admin-app__cell .response-links {
+	margin: 0;
+}
+
+/* The classic list has it in bold, by its place in the table. */
+.admin-app__cell.column-response .comments-edit-item-link.comments-edit-item-link {
+	margin: 0;
+	font-weight: inherit;
+	white-space: normal;
+}
+
+/* The title of the post says enough. */
+.admin-app__cell :is(.comments-view-item-link, .post-com-count-wrapper) {
+	display: none;
+}
+
+.admin-app__title {
+	display: grid;
+	gap: 2px;
+}
+
+.admin-app__title-detail {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: var(--wp-admin-text-small);
+}
+
+.admin-app__image {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+/* On a phone, only what needs attention. */
+@container (max-width: 600px) {
+	.dataviews-view-table .admin-app__cell.column-description > :not(.admin-app__row-notes) {
+		display: none;
+	}
+
+	/* The switch is next to the icon. The notes start at the icon, so they have more room. */
+	.admin-app__list tr:has(.admin-app__switch) {
+		--admin-app-phone-media-width: 76px;
+	}
+
+	.admin-app__list .admin-app__icon.is-theme {
+		width: 32px;
+		height: 32px;
+	}
+
+	.admin-app__phone-value .admin-app__row-notes {
+		margin-inline-start: calc(-1 * var(--wpds-dimension-size-md) - var(--wpds-dimension-gap-md));
+	}
+}
+
+/* The switch and the icon of a plugin are in the place of its image. */
+.admin-app__list .dataviews-column-primary__media:has(.admin-app__switch) {
+	max-width: none;
+	overflow: visible;
+	background: none;
+
+	&::after {
+		content: none;
+	}
+}
+
+.admin-app__switch {
+	display: flex;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: center;
+}
+
+.admin-app__icon {
+	display: grid;
+	flex-shrink: 0;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	overflow: hidden;
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+
+	&.is-theme {
+		width: 56px;
+		height: 42px;
+	}
+
+	img {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+
+	&.is-theme img {
+		object-fit: cover;
+		object-position: top;
+	}
+}
+
+/* An item without any badges. */
+.admin-app .dataviews-view-grid__badge-fields:not(:has(> :not(:empty))) {
+	display: none;
+}
+
+.admin-app__list :is(.plugin-description, .theme-description) {
+	max-width: 80ch;
+}
+
+/* What WordPress says about the plugin, such as that there is a new version. */
+.admin-app__list .update-message {
+	max-width: 80ch;
+	margin: var(--wpds-dimension-gap-sm) 0 0;
+}
+
+.admin-app__list .update-message p::before {
+	margin-inline-end: var(--wpds-dimension-gap-xs);
+}
+
+/* The form next to a list. */
+
+/* The panel has the space above the first field. */
+.admin-app__side form > .form-field:first-of-type {
+	margin-block-start: 0;
+}
+
+/* The footer is at the end of the panel, also when the form is short. */
+.admin-app__side,
+.admin-app__side > .admin-app__server-html:has(.admin-app__form-footer),
+.admin-app__side .form-wrap:has(> form > .admin-app__form-footer),
+.admin-app__side form:has(> .admin-app__form-footer) {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+
+.admin-app__side .admin-app__form-footer {
+	margin: auto calc(-1 * var(--wpds-dimension-padding-2xl)) calc(-1 * var(--wpds-dimension-padding-xl));
+	/* The panel has a padding below it. */
+	inset-block-end: calc(-1 * var(--wpds-dimension-padding-xl));
+}
+
+.admin-app__side .edit-term-notes {
+	margin-block: var(--wpds-dimension-gap-lg) var(--wpds-dimension-gap-2xl);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+}
+
+/* Content. */
+
+.admin-app__content {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	container-type: inline-size;
+}
+
+.admin-app__content .admin-app__server-html,
+.admin-app__content .wrap {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	margin: 0;
+}
+
+/* The header has these. */
+.admin-app__server-html :is(.page-title-action, .about__header, .health-check-title-section, .privacy-settings-title-section, .wp-header-end) {
+	display: none;
+}
+
+/* Not all screens have a `.wrap`. */
+.admin-app__content.is-page .admin-app__server-html {
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app .admin-app__content.is-page .wrap > * {
+	margin-inline: 0;
+}
+
+/* A form in sections has the space itself, and its footer goes to the edges. */
+.admin-app .admin-app__content.is-page .wrap > :is(.admin-app__form, .admin-app__sections) {
+	width: auto;
+	margin-inline: calc(-1 * var(--wpds-dimension-padding-2xl));
+}
+
+.admin-app__content.is-page .admin-app__form-footer {
+	margin-block-end: calc(-1 * var(--wpds-dimension-padding-lg));
+}
+
+/* What is not a form in sections. */
+.admin-app__content .wrap > :not(.admin-app__form, script, style) {
+	margin-inline: var(--wpds-dimension-padding-2xl);
+}
+
+/* A form in sections. The rows are the ones of the classic table. */
+
+.admin-app__form {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+
+/* The classic form of a term is narrow. */
+#edittag.admin-app__form {
+	max-width: none;
+}
+
+/* The controls of plugins have a high `z-index`, and stay below the footer. */
+.admin-app__sections:not(:has(.mce-fullscreen)) {
+	isolation: isolate;
+}
+
+.admin-app__sections {
+	box-sizing: border-box;
+	flex: 1;
+	width: 100%;
+	max-width: calc(1080px + 2 * var(--wpds-dimension-padding-2xl));
+	padding: 0 var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__section {
+	display: grid;
+	grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+	gap: var(--wpds-dimension-gap-lg) var(--wpds-dimension-gap-2xl);
+	padding-block: var(--wpds-dimension-padding-3xl);
+}
+
+.admin-app__section + .admin-app__section {
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.admin-app__section-about :is(h2, h3) {
+	margin: 0;
+	padding: 0;
+	font: var(--wp-admin-text-section);
+}
+
+.admin-app__section-about p {
+	max-width: 40ch;
+	margin: var(--wpds-dimension-gap-sm) 0 0;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: inherit;
+	line-height: var(--wpds-typography-line-height-sm);
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+
+/* The links in a text have the color of the scheme, like the one in the header. */
+.admin-app .admin-app__section a:not([class]) {
+	color: var(--wpds-color-foreground-interactive-brand);
+}
+
+.admin-app__section-fields {
+	min-width: 0;
+}
+
+/* Fields of plugins without a table. */
+.admin-app__section-fields > :is(label, p):not(:first-child) {
+	display: block;
+	margin-block-start: var(--wpds-dimension-gap-lg);
+}
+
+.admin-app .admin-app__section-fields > :is([type="checkbox"], [type="radio"]) {
+	margin-block: calc(var(--wpds-dimension-gap-lg) + 2px) 0;
+	vertical-align: top;
+}
+
+/* The rest of the line, so that the next field starts below it. */
+.admin-app .admin-app__section-fields > :is([type="checkbox"], [type="radio"]) + label {
+	display: inline-block;
+	width: calc(100% - 32px);
+	margin-inline-start: var(--wpds-dimension-gap-xs);
+	vertical-align: top;
+}
+
+.admin-app__section-fields .form-table {
+	margin: 0;
+}
+
+.admin-app__section-fields .form-table,
+.admin-app__section-fields .form-table > tbody > tr,
+.admin-app__section-fields .form-table > tbody > tr > :is(th, td) {
+	display: block;
+	width: auto;
+}
+
+.admin-app__section-fields .form-table > tbody {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--wpds-dimension-gap-lg);
+}
+
+.admin-app__section-fields .form-table > tbody > tr:not(.admin-app__half) {
+	grid-column: 1 / -1;
+}
+
+.admin-app__section-fields .form-table tr:is([hidden], .hidden, .hide-if-js, .pw-weak),
+.admin-app__section-fields .form-table[hidden] {
+	display: none;
+}
+
+/* Plugins have styles for their own rows, by ID or with several classes. */
+#wp-admin-app .admin-app__section-fields .form-table > tbody > tr > :is(th, td) {
+	padding: 0;
+}
+
+.admin-app__section-fields .form-table > tbody > tr > :is(th, td) {
+	margin: 0;
+}
+
+.admin-app__section-fields .form-table > tbody > tr > th,
+.admin-app__side .form-field > label {
+	color: var(--wpds-color-foreground-content-neutral);
+	font: var(--wp-admin-text-label);
+}
+
+.admin-app__section-fields .form-table > tbody > tr > th:not(:empty, .screen-reader-text) {
+	margin-block-end: var(--wpds-dimension-gap-sm);
+}
+
+.admin-app__section-fields .form-table > tbody > tr > th label {
+	padding: 0;
+	font-weight: inherit;
+	vertical-align: baseline;
+}
+
+/* The controls. */
+
+/* On a phone, WordPress makes these larger than the ones of the components. Their labels are easy to hit. */
+@media (max-width: 782px) {
+	.admin-app input:is([type="radio"], [type="checkbox"]):not(.admin-app__toggle) {
+		width: 16px;
+		height: 16px;
+	}
+
+	.admin-app input[type="radio"]:checked::before {
+		width: 8px;
+		height: 8px;
+		margin: auto;
+	}
+
+	.admin-app input[type="checkbox"]:not(.admin-app__toggle):checked::before {
+		width: 21px;
+		height: 21px;
+		margin: 0;
+		translate: -4px -3px;
+	}
+}
+
+/* The ID is because the classic forms have styles by their ID. */
+#wp-admin-app :is(.admin-app__section-fields, .admin-app__side) :is(input:is([type="text"], [type="email"], [type="url"], [type="tel"], [type="number"], [type="password"]), select, textarea) {
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+	margin: 0;
+	border-radius: var(--wpds-border-radius-sm);
+}
+
+#wp-admin-app .admin-app__section-fields td :is(input.small-text, input.tiny-text) {
+	width: 9em;
+}
+
+/* One choice per line. The classic form has line breaks for that. */
+.admin-app .admin-app__section-fields fieldset label:has(input) {
+	display: block;
+	width: fit-content;
+	margin: 0;
+	padding-block: var(--wpds-dimension-padding-xs);
+	line-height: var(--wpds-typography-line-height-sm);
+}
+
+.admin-app .admin-app__section-fields label:has(input) + br {
+	display: none;
+}
+
+.admin-app .admin-app__section-fields :is(p, li) {
+	margin: 0;
+	font-size: inherit;
+}
+
+.admin-app .admin-app__section-fields :is(.description, .timezone-info, .date-time-doc),
+.admin-app__side .form-field p {
+	margin: var(--wpds-dimension-gap-sm) 0 0;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: var(--wp-admin-text-small);
+	font-style: normal;
+}
+
+.admin-app .admin-app__section-fields td .admin-app__toggle-label {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	padding: 0;
+	font-weight: var(--wpds-typography-font-weight-default);
+}
+
+.admin-app .admin-app__section-fields td:has(.admin-app__toggle) :is(.description, .admin-app__toggle-label ~ a) {
+	margin-block-start: var(--wpds-dimension-gap-xs);
+	padding-inline-start: calc(var(--wpds-dimension-size-md) + var(--wpds-dimension-gap-sm));
+}
+
+.admin-app__section-fields .available-structure-tags ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+	margin: var(--wpds-dimension-gap-sm) 0 0;
+}
+
+/* The preview of a widget area, a password or an icon is as wide as the other fields. */
+.admin-app__section-fields .wp-pwd {
+	display: block;
+	max-width: none;
+}
+
+/* How strong it is only shows up with a password, so there is always room for that line. */
+.admin-app__section-fields #pass-strength-result {
+	display: block !important;
+}
+
+.admin-app__section-fields #pass-strength-result:empty::before {
+	content: "\200b";
+}
+
+.admin-app__section-fields .button {
+	margin: 0;
+}
+
+.admin-app__section-fields .site-icon-action-buttons {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+.admin-app input.admin-app__toggle[type="checkbox"] {
+	flex: none;
+	box-sizing: border-box;
+	width: 32px;
+	min-width: 0;
+	height: 16px;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--wpds-color-foreground-content-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+	background: transparent;
+	box-shadow: none;
+	transition: background-color 0.1s, border-color 0.1s;
+}
+
+.admin-app input.admin-app__toggle[type="checkbox"]::before {
+	content: "";
+	display: block;
+	float: none;
+	width: 10px;
+	height: 10px;
+	margin: 2px;
+	border-radius: 50%;
+	background: var(--wpds-color-foreground-content-neutral-weak);
+	transition: transform 0.1s;
+}
+
+.admin-app input.admin-app__toggle[type="checkbox"]:checked {
+	border-color: var(--wp-admin-theme-color);
+	background: var(--wp-admin-theme-color);
+}
+
+.admin-app input.admin-app__toggle[type="checkbox"]:checked::before {
+	background: var(--wpds-color-background-surface-neutral-strong);
+	transform: translateX(16px);
+}
+
+.admin-app input.admin-app__toggle[type="checkbox"]:focus-visible {
+	outline: var(--wpds-border-width-focus) solid var(--wp-admin-theme-color);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.admin-app input.admin-app__toggle[type="checkbox"],
+	.admin-app input.admin-app__toggle[type="checkbox"]::before {
+		transition: none;
+	}
+}
+
+/* The rest of it is in `../admin-app/style.css`. */
+.admin-app__form-footer {
+	position: sticky;
+	inset-block-end: 0;
+	z-index: 1;
+}
+
+.admin-app__form-footer :is(.submit, .edit-tag-actions) {
+	margin: 0;
+	padding: 0;
+}
+
+.admin-app__form-footer .spinner:not(.is-active) {
+	display: none;
+}
+
+/* The classic editor in full screen is above the menu and the toolbar, as on a classic screen. */
+.admin-app:has(.mce-fullscreen) {
+	position: relative;
+	z-index: 100100;
+}
+
+@container (max-width: 720px) {
+	.admin-app__section {
+		grid-template-columns: minmax(0, 1fr);
+		padding-block: var(--wpds-dimension-padding-2xl);
+	}
+
+	.admin-app__section-about p {
+		max-width: none;
+	}
+}
+
+/* The example of the guide. */
+
+.admin-app__example-form {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: end;
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+}

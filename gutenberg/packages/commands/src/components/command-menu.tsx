@@ -110,7 +110,7 @@ function CommandItem( {
 			}
 			onSelect={ () => {
 				recordUsage( command.name );
-				command.callback( { close } );
+				command.callback!( { close } );
 			} }
 		>
 			<HStack
