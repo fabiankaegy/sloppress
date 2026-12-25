@@ -133,7 +133,9 @@ export function loadBundle( name: string ): Promise< ComponentType< any > > {
 			// It is in the page, and has not run yet.
 			await new Promise< unknown >( ( resolve ) => {
 				subscribeBundles( () => registry.get( name ) && resolve( 0 ) );
-				if ( entries.length ) {
+				if ( document.readyState === 'complete' ) {
+					window.setTimeout( resolve, 5000 );
+				} else {
 					window.addEventListener( 'load', resolve );
 				}
 			} );

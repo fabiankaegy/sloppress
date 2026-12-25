@@ -186,6 +186,12 @@
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 	}
+
+	/* The title is next to the dashes for its level, and ends before the menu. */
+	.admin-app .dataviews-view-table.dataviews-view-table.dataviews-view-table > tbody > tr > td .dataviews-title-field:has(.admin-app__title-text) {
+		display: flex;
+		width: auto;
+	}
 }
 
 .admin-app .dataviews-view-list :is(.admin-post-list__title-text, .admin-app__title-text) {

@@ -80,6 +80,50 @@ test.describe( 'The admin with more content than expected', () => {
 		).toBeInViewport();
 	} );
 
+	test( 'keeps the name of a category next to its level and before its menu, on a phone', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const create = ( data ) =>
+			requestUtils.rest( {
+				method: 'POST',
+				path: '/wp/v2/categories',
+				data,
+			} );
+		const parent = await create( { name: TITLE } );
+		const child = await create( { name: 'Tides', parent: parent.id } );
+		try {
+			await page.setViewportSize( { width: 390, height: 844 } );
+			await admin.visitAdminPage( 'edit-tags.php?taxonomy=category' );
+			const getBox = ( locator ) => locator.boundingBox();
+			const row = page.getByRole( 'row' ).filter( { hasText: TITLE } );
+			const title = await getBox( row.getByText( TITLE ).first() );
+			const menu = await getBox(
+				row.getByRole( 'button', { name: 'Actions' } )
+			);
+			expect( title.x + title.width ).toBeLessThanOrEqual( menu.x );
+
+			const childRow = page
+				.getByRole( 'row' )
+				.filter( { hasText: 'Tides' } );
+			const level = await getBox( childRow.getByText( '—' ).first() );
+			const name = await getBox(
+				childRow.getByText( 'Tides', { exact: true } )
+			);
+			expect( name.x ).toBeGreaterThan( level.x );
+			expect( Math.abs( name.y - level.y ) ).toBeLessThan( 10 );
+		} finally {
+			for ( const { id } of [ child, parent ] ) {
+				await requestUtils.rest( {
+					method: 'DELETE',
+					path: `/wp/v2/categories/${ id }`,
+					params: { force: true },
+				} );
+			}
+		}
+	} );
+
 	test( 'has low rows for short texts', async ( {
 		admin,
 		page,
