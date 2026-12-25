@@ -291,6 +291,25 @@ test.describe( 'The navigation of the admin', () => {
 		await expect( button ).toBeFocused();
 	} );
 
+	test( 'does not move over the toolbar while another page loads', async ( { admin, page } ) => {
+		await page.emulateMedia( { reducedMotion: 'no-preference' } );
+		await page.setViewportSize( { width: 1280, height: 400 } );
+		await page.addInitScript( () =>
+			window.addEventListener( 'pagereveal', ( { viewTransition } ) =>
+				viewTransition?.ready.then( () => {
+					window.menuLayers = window.getComputedStyle(
+						document.documentElement,
+						'::view-transition-group-children(wp-admin-menu)'
+					).overflowY;
+				} )
+			)
+		);
+		await admin.visitAdminPage( 'index.php' );
+		await page.evaluate( () => window.location.assign( 'options-general.php' ) );
+		await page.waitForURL( '**/options-general.php' );
+		await expect.poll( () => page.evaluate( () => window.menuLayers ) ).toBe( 'clip' );
+	} );
+
 	test( 'opens other sections and screens from the drawer', async ( { admin, page } ) => {
 		await page.setViewportSize( { width: 390, height: 844 } );
 		await admin.visitAdminPage( 'users.php' );

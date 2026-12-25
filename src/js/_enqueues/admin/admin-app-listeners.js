@@ -105,9 +105,26 @@
 		}
 	} );
 
+	// Dynamically added scripts may still be loading when a template needs them.
+	const loadingScripts = new WeakMap();
+	const trackScript = function( node ) {
+		if ( node && Node.ELEMENT_NODE === node.nodeType && 'SCRIPT' === node.tagName && node.hasAttribute( 'src' ) && ! loadingScripts.has( node ) ) {
+			const done = new Promise( function( resolve ) {
+				const finish = function() {
+					loadingScripts.delete( node );
+					resolve();
+				};
+				node.addEventListener( 'load', finish, { once: true } );
+				node.addEventListener( 'error', finish, { once: true } );
+			} );
+			loadingScripts.set( node, done );
+		}
+	};
+
 	// Such as a dialog, which many scripts add to the end of the page.
 	const { appendChild } = Node.prototype;
 	Node.prototype.appendChild = function( node ) {
+		trackScript( node );
 		const script = this === document.body && getScript();
 		if ( script ) {
 			// jQuery adds several elements in a fragment.
@@ -125,6 +142,14 @@
 			} );
 		}
 		return appendChild.call( this, node );
+	};
+
+	const { append } = Element.prototype;
+	Element.prototype.append = function() {
+		for ( let i = 0; i < arguments.length; i++ ) {
+			trackScript( arguments[ i ] );
+		}
+		return append.apply( this, arguments );
 	};
 
 	[ window, document ].forEach( function( target ) {
@@ -196,7 +221,12 @@
 	const runTemplate = async function( template ) {
 		let files = [];
 		for ( const script of template ? template.content.querySelectorAll( 'script' ) : [] ) {
-			if ( document.getElementById( script.id ) ) {
+			const existing = script.id ? document.getElementById( script.id ) : null;
+			if ( existing ) {
+				const pending = loadingScripts.get( existing );
+				if ( pending ) {
+					files.push( pending );
+				}
 				continue;
 			}
 			// A script that was parsed in a template does not run, but its copy does.
