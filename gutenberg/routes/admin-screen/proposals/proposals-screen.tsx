@@ -1,5 +1,11 @@
 import { Button as WCButton } from '@wordpress/components';
-import { DataViews, type Field, type View } from '@wordpress/dataviews';
+import {
+	DataViews,
+	filterSortAndPaginate,
+	type Action,
+	type Field,
+	type View,
+} from '@wordpress/dataviews';
 import { useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
@@ -8,20 +14,24 @@ import {
 	callFunction,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
-import { Empty } from '@wordpress/routes-admin-app/empty';
 import { AdminList } from '@wordpress/routes-admin-app/list';
 import { Link, Notice, Stack } from '@wordpress/ui';
-import { useListAndDetail } from '../../admin-post-list/use-list-and-detail';
 import type { FieldDiff, Proposal, ProposalsData } from './types';
 
-const getUrl = ( id: number ) => `index.php?page=proposals&proposal=${ id }`;
+/** The markup. The page with the changes is in the editor. */
+const getMarkupUrl = ( id: number ) =>
+	`index.php?page=proposals&view=markup&proposal=${ id }`;
+
+const getOpenUrl = ( { id, editorUrl }: Proposal ) =>
+	editorUrl || getMarkupUrl( id );
 
 const VIEW: View = {
-	type: 'list',
+	type: 'table',
 	titleField: 'title',
-	fields: [ 'about' ],
+	fields: [ 'from', 'time', 'state' ],
 	perPage: 100,
 	page: 1,
+	layout: { enableMoving: false },
 };
 
 /**
@@ -44,7 +54,7 @@ function Differences( { fields }: { fields: FieldDiff[] } ) {
 }
 
 /**
- * What agents want to change for visitors. A person publishes or declines it.
+ * What agents want to change for visitors. A proposal opens in the editor, and here with its markup.
  *
  * @param props
  * @param props.screen What `wp_admin_app_get_proposals_screen()` returned.
@@ -52,19 +62,11 @@ function Differences( { fields }: { fields: FieldDiff[] } ) {
 export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 	const { proposals, open, isMissing } = screen;
 	const admin = useAdminScreen( screen );
-	const [ isOpen, setIsOpen ] = useState( !! open );
 	const [ view, setView ] = useState( VIEW );
 	const [ problem, setProblem ] = useState( '' );
 	const current = proposals.find( ( { id } ) => id === open?.id );
 
-	const show = ( id: number ) => {
-		setProblem( '' );
-		setIsOpen( true );
-		if ( id !== open?.id ) {
-			void admin.navigate( getUrl( id ) );
-		}
-		return true;
-	};
+	const close = () => void admin.navigate( 'index.php?page=proposals' );
 	const decide = ( action: 'publish' | 'decline', { title }: Proposal ) =>
 		admin.change( async () => {
 			setProblem( '' );
@@ -77,7 +79,7 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 				setProblem( error );
 				return undefined;
 			}
-			setIsOpen( false );
+			close();
 			return action === 'publish'
 				? sprintf(
 						/* translators: %s: Title of a post. */
@@ -95,42 +97,69 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 		(): Field< Proposal >[] => [
 			{ id: 'title', label: __( 'Title' ), filterBy: false },
 			{
-				id: 'about',
+				id: 'from',
 				label: __( 'From' ),
 				filterBy: false,
-				getValue: ( { item: { app, person, timeAgo } } ) =>
+				getValue: ( { item: { app, person } } ) =>
 					sprintf(
-						/* translators: 1: Name of an app. 2: Name of the person that it works for. 3: Time, such as "5 minutes ago". */
-						__( '%1$s for %2$s · %3$s' ),
+						/* translators: 1: Name of an app. 2: Name of the person that it works for. */
+						__( '%1$s for %2$s' ),
 						app,
-						person,
-						timeAgo
+						person
 					),
+			},
+			{
+				id: 'time',
+				label: __( 'Proposed' ),
+				filterBy: false,
+				enableSorting: false,
+				getValue: ( { item: { timeAgo } } ) => timeAgo,
+			},
+			{
+				id: 'state',
+				label: __( 'Page' ),
+				filterBy: false,
+				getValue: ( { item: { isOutdated } } ) =>
+					isOutdated ? __( 'Changed since then' ) : '',
 			},
 		],
 		[]
 	);
-	const split = useListAndDetail( {
-		isDetailOpen: isOpen,
-		isLoading: false,
-		getUrl: ( index ) => getUrl( proposals[ index ].id ),
-		onIntent: () => {},
-		onMove: ( index ) => show( proposals[ index ].id ),
-		onEnter: ( index ) => show( proposals[ index ].id ),
-	} );
+	const actions = useMemo(
+		(): Action< Proposal >[] => [
+			{
+				id: 'open',
+				label: __( 'Look at it' ),
+				isPrimary: true,
+				callback: ( [ item ] ) =>
+					window.location.assign( getOpenUrl( item ) ),
+			},
+			{
+				id: 'markup',
+				label: __( 'Show the markup' ),
+				isEligible: ( { editorUrl } ) => !! editorUrl,
+				callback: ( [ { id } ] ) =>
+					void admin.navigate( getMarkupUrl( id ) ),
+			},
+		],
+		[ admin ]
+	);
+	const { data: shown, paginationInfo } = useMemo(
+		() => filterSortAndPaginate( proposals, view, fields ),
+		[ proposals, view, fields ]
+	);
 
 	return (
 		<AdminScreen
 			admin={ admin }
-			width="list"
 			panels={
 				open && current ? (
 					<AdminPanel
 						title={ current.title }
 						hasPadding
-						isOpen={ isOpen }
-						onClose={ () => setIsOpen( false ) }
-						panelProps={ split.detail }
+						isOpen
+						canClose
+						onClose={ close }
 						footer={
 							<>
 								<WCButton
@@ -191,8 +220,12 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 										{ __( 'What visitors see now' ) }
 									</Link>
 								) }
-								<Link href={ open.editUrl }>
-									{ __( 'Edit it yourself' ) }
+								<Link
+									href={ current.editorUrl || open.editUrl }
+								>
+									{ current.editorUrl
+										? __( 'Show the changes on the page' )
+										: __( 'Edit it yourself' ) }
 								</Link>
 							</p>
 							{ open.changes.length > 0 ? (
@@ -216,47 +249,36 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 							) }
 						</Stack>
 					</AdminPanel>
-				) : (
-					<AdminPanel
-						title={ __( 'Proposal' ) }
-						isEmpty
-						isOpen={ isMissing }
-						onClose={ () => setIsOpen( false ) }
-					>
-						<Empty
-							title={
-								isMissing
-									? __( 'This proposal is gone' )
-									: __( 'Nothing to decide' )
-							}
-							text={
-								isMissing
-									? __(
-											'Somebody has decided about it, or it is about something that you can not publish.'
-										)
-									: undefined
-							}
-						/>
-					</AdminPanel>
-				)
+				) : undefined
 			}
 		>
-			<div { ...split.list } className="admin-app__list">
+			{ isMissing && (
+				<div className="admin-app__proposal-gone">
+					<Notice.Root intent="info">
+						<Notice.Description>
+							{ __(
+								'This proposal is gone. Somebody has decided about it, or it is about something that you can not publish.'
+							) }
+						</Notice.Description>
+					</Notice.Root>
+				</div>
+			) }
+			<div className="admin-app__list">
 				<AdminList
-					data={ proposals }
+					data={ shown }
 					fields={ fields }
 					view={ view }
 					onChangeView={ setView }
-					paginationInfo={ {
-						totalItems: proposals.length,
-						totalPages: 1,
-					} }
-					defaultLayouts={ { list: {} } }
+					actions={ actions }
+					paginationInfo={ paginationInfo }
+					defaultLayouts={ { table: {} } }
 					getItemId={ ( { id } ) => String( id ) }
-					selection={ open ? [ String( open.id ) ] : [] }
-					onChangeSelection={ ( [ id ] ) =>
-						id && show( Number( id ) )
-					}
+					renderItemLink={ ( { item, children, ...props } ) => (
+						<a { ...props } href={ getOpenUrl( item ) }>
+							{ children }
+						</a>
+					) }
+					phoneFields={ () => [ 'from', 'time' ] }
 					emptyTitle={ __( 'No proposals' ) }
 					emptyText={ __(
 						'When an agent may only propose changes to what visitors see, they wait here for a person.'

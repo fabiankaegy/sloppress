@@ -40,6 +40,7 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
+		unset( $_GET['proposal'], $GLOBALS['wp_rest_application_password_uuid'], $GLOBALS['wp_rest_server'] );
 		foreach ( wp_get_abilities() as $ability ) {
 			wp_unregister_ability( $ability->get_name() );
 		}
@@ -291,6 +292,44 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$id = $this->propose( $page, array( 'content' => '<p>Hi</p><script>alert(1)</script>' ) );
 		$user->remove_cap( 'unfiltered_html' );
 		$this->assertStringNotContainsString( '<script', wp_get_proposal( $id )->post_content );
+	}
+
+	public function test_the_editor_gets_it_only_for_people_who_can_decide(): void {
+		$page = $this->create_page();
+		$id   = $this->propose( $page );
+		$get  = static fn( $post ) => wp_add_proposal_editor_setting( array(), new WP_Block_Editor_Context( array( 'post' => get_post( $post ) ) ) );
+		$this->assertSame( array(), $get( $page ) );
+
+		$_GET['proposal'] = (string) $id;
+		$proposal         = $get( $page )['proposal'];
+		$this->assertSame( 'New hours', $proposal['title'] );
+		$this->assertSame( self::BLOCKS, $proposal['content'], 'What it does not change is there too.' );
+		$this->assertFalse( $get( $this->create_page() )['proposal'], 'It is for another page.' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertFalse( $get( $page )['proposal'] );
+	}
+
+	public function test_the_route_is_only_for_people(): void {
+		$page           = $this->create_page();
+		$id             = $this->propose( $page );
+		$run            = static function ( string $action ) use ( $id ) {
+			$request = new WP_REST_Request( 'POST', "/wp-block-editor/v1/proposals/$id/$action" );
+			$request->set_param( 'version', wp_get_proposal( $id ) ? wp_get_proposal_changes( wp_get_proposal( $id ) )['version'] : '' );
+			return rest_do_request( $request );
+		};
+		list( , $item ) = WP_Application_Passwords::create_new_application_password( self::$editor, array( 'name' => 'Bot' ) );
+
+		$GLOBALS['wp_rest_application_password_uuid'] = $item['uuid'];
+		$this->assertSame( 403, $run( 'publish' )->get_status() );
+		$this->assertSame( 403, $run( 'decline' )->get_status() );
+		unset( $GLOBALS['wp_rest_application_password_uuid'] );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertSame( 403, $run( 'publish' )->get_status() );
+		wp_set_current_user( self::$other );
+		$this->assertStringContainsString( 'decided=publish', $run( 'publish' )->get_data()['url'] );
+		$this->assertSame( 'New hours', get_post( $page )->post_title );
+		$this->assertSame( 404, $run( 'publish' )->get_status() );
 	}
 
 	public function test_notifications(): void {

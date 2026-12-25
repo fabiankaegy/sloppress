@@ -11,6 +11,8 @@ export interface Proposal {
 	timeAgo: string;
 	/** Whether the post has changed since the proposal was made. */
 	isOutdated: boolean;
+	/** The page with the changes marked. Empty for a post without the block editor. */
+	editorUrl: string;
 }
 
 /** The differences of one field, as a table of WordPress. */

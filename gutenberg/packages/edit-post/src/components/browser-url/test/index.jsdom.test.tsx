@@ -17,12 +17,14 @@ function setupUseSelectMock( {
 	postStatus,
 	currentRevisionId,
 	isTemplate = false,
+	isViewingProposal,
 }: {
 	postId: number | string;
 	postType?: string;
 	postStatus: string;
 	currentRevisionId?: number | null;
 	isTemplate?: boolean;
+	isViewingProposal?: boolean;
 } ) {
 	( useSelect as Mock ).mockImplementation( () => {
 		return {
@@ -31,6 +33,7 @@ function setupUseSelectMock( {
 			postStatus,
 			currentRevisionId,
 			isTemplate,
+			isViewingProposal,
 		};
 	} );
 }
@@ -107,6 +110,30 @@ describe( 'BrowserURL', () => {
 			'Post 1',
 			'post.php?post=1&action=edit'
 		);
+	} );
+
+	it( 'keeps the address of a proposal until someone leaves it', () => {
+		window.history.pushState( {}, '', '/?proposal=7' );
+		const post = { postId: 1, postType: 'page', postStatus: 'publish' };
+		setupUseSelectMock( post );
+		const { rerender } = render( <BrowserURL /> );
+		flushURLWrites();
+		expect( replaceStateSpy ).not.toHaveBeenCalled();
+
+		setupUseSelectMock( { ...post, isViewingProposal: true } );
+		rerender( <BrowserURL /> );
+		flushURLWrites();
+		expect( replaceStateSpy ).not.toHaveBeenCalled();
+
+		setupUseSelectMock( { ...post, isViewingProposal: false } );
+		rerender( <BrowserURL /> );
+		flushURLWrites();
+		expect( replaceStateSpy ).toHaveBeenCalledWith(
+			{ id: 1 },
+			'Post 1',
+			'post.php?post=1&action=edit'
+		);
+		window.history.pushState( {}, '', '/' );
 	} );
 
 	it( 'updates URL immediately if post ID changes', () => {

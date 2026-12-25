@@ -1,6 +1,9 @@
 <?php
 /**
- * Admin app: the screen Dashboard → Proposals, where a person decides about what an agent wants to change.
+ * Admin app: the screen Dashboard → Proposals, with what agents want to change.
+ *
+ * It is the list. A proposal opens in the editor, which shows the page with the changes marked. This screen only shows
+ * the markup, for people who ask for it, and for posts without the block editor.
  *
  * The proposals are in `wp-includes/proposals.php`, and the component is in
  * `gutenberg/routes/admin-screen/proposals/`.
@@ -13,7 +16,7 @@
  * Adds the screen to the menu, when something waits. Otherwise it only opens from a link.
  */
 function wp_admin_app_add_proposals_page() {
-	wp_register_admin_app_page(
+	$hook = wp_register_admin_app_page(
 		'proposals',
 		array(
 			'parent'     => 'index.php',
@@ -22,12 +25,79 @@ function wp_admin_app_add_proposals_page() {
 			'data'       => 'wp_admin_app_get_proposals_screen',
 		)
 	);
+	if ( $hook ) {
+		// Before the app starts.
+		add_action( "load-$hook", 'wp_admin_app_open_proposal', 0 );
+		add_action( "load-$hook", 'wp_admin_app_add_proposal_notice', 0 );
+	}
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only says which screen is open.
 	if ( ! _wp_get_proposals_to_decide() && 'proposals' !== ( $_GET['page'] ?? '' ) ) {
 		remove_submenu_page( 'index.php', 'proposals' );
 	}
 }
 add_action( 'admin_menu', 'wp_admin_app_add_proposals_page' );
+
+/**
+ * Returns the proposal in the address, when the user can decide about it.
+ *
+ * @access private
+ *
+ * @return WP_Post|null The proposal.
+ */
+function wp_admin_app_get_requested_proposal() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks what is open.
+	$id = isset( $_GET['proposal'] ) && is_scalar( $_GET['proposal'] ) ? absint( $_GET['proposal'] ) : 0;
+	return _wp_get_proposals_to_decide()[ $id ] ?? null;
+}
+
+/**
+ * Leads from the address of a proposal to the editor. Agents and notifications only know this address, so it also works
+ * for posts without the block editor, and when the proposal is gone.
+ *
+ * @access private
+ */
+function wp_admin_app_open_proposal() {
+	$proposal = wp_admin_app_get_requested_proposal();
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks what shows.
+	$url = $proposal && 'markup' !== ( $_GET['view'] ?? '' ) && 'GET' === $_SERVER['REQUEST_METHOD'] ? wp_get_proposal_editor_url( $proposal ) : '';
+	if ( $url ) {
+		wp_safe_redirect( $url );
+		exit;
+	}
+}
+
+/**
+ * Says what happened, after somebody decided in the editor.
+ *
+ * @access private
+ */
+function wp_admin_app_add_proposal_notice() {
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- It only says something.
+	$post    = isset( $_GET['post'] ) && is_scalar( $_GET['post'] ) ? get_post( absint( $_GET['post'] ) ) : null;
+	$decided = $_GET['decided'] ?? '';
+	// phpcs:enable
+	if ( ! $post || ! current_user_can( 'edit_post', $post->ID ) || ! in_array( $decided, array( 'publish', 'decline' ), true ) ) {
+		return;
+	}
+	add_action(
+		'admin_notices',
+		static function () use ( $post, $decided ) {
+			$text = 'publish' === $decided
+				/* translators: %s: Title of a post. */
+				? __( 'The change to “%s” is published.' )
+				/* translators: %s: Title of a post. */
+				: __( 'Proposal declined. “%s” stays as it is.' );
+			wp_admin_notice(
+				esc_html( sprintf( $text, wp_strip_all_tags( get_the_title( $post ) ) ) ),
+				array(
+					'type'        => 'success',
+					'dismissible' => true,
+				)
+			);
+		}
+	);
+	add_filter( 'removable_query_args', static fn( $args ) => array_merge( $args, array( 'decided', 'post' ) ) );
+}
 
 /**
  * Registers what the screen can do.
@@ -52,10 +122,8 @@ add_action( 'admin_init', 'wp_admin_app_register_proposals_functions' );
  * @return array The data. See `ProposalsData` in `gutenberg/routes/admin-screen/proposals/types.ts`.
  */
 function wp_admin_app_get_proposals_screen() {
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks what is open.
-	$requested = isset( $_GET['proposal'] ) && is_scalar( $_GET['proposal'] ) ? absint( $_GET['proposal'] ) : 0;
 	$proposals = _wp_get_proposals_to_decide();
-	$open      = $proposals[ $requested ] ?? null;
+	$open      = wp_admin_app_get_requested_proposal();
 	$rows      = array();
 	foreach ( $proposals as $id => $proposal ) {
 		$changes = wp_get_proposal_changes( $proposal );
@@ -69,16 +137,15 @@ function wp_admin_app_get_proposals_screen() {
 			/* translators: %s: Time, such as "5 minutes". */
 			'timeAgo'    => sprintf( __( '%s ago' ), human_time_diff( (int) get_post_timestamp( $proposal ) ) ),
 			'isOutdated' => $changes['is_outdated'],
+			'editorUrl'  => wp_get_proposal_editor_url( $proposal ),
 		);
-	}
-	if ( ! $open && $proposals && ! $requested ) {
-		$open = reset( $proposals );
 	}
 	return array(
 		'proposals' => $rows,
 		'open'      => $open ? wp_admin_app_get_open_proposal( $open ) : null,
 		// Somebody has decided, or the user can not.
-		'isMissing' => $requested && ! $open,
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only says that it is gone.
+		'isMissing' => ! $open && ! empty( $_GET['proposal'] ),
 	);
 }
 
@@ -101,7 +168,7 @@ function wp_admin_app_get_open_proposal( $proposal ) {
 		$fields = array();
 		foreach ( array_intersect_key( $labels, $changes['fields'] ) as $name => $label ) {
 			$field = $changes['fields'][ $name ];
-			$diff = wp_text_diff( $field[ $from ], $field[ $to ], array( 'show_split_view' => true ) );
+			$diff  = wp_text_diff( $field[ $from ], $field[ $to ], array( 'show_split_view' => true ) );
 			if ( $diff ) {
 				$fields[] = array(
 					'id'   => $name,

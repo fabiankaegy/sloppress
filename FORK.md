@@ -1244,14 +1244,15 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **A proposal is a revision with the status `pending`.** WordPress only lists revisions with the status `inherit`, so it is in no list, is not cleaned up, and the next save does not compare with it. There is no new table and no new post type. It goes away with its post.
 - **It holds the title, the content and the excerpt,** and what these were when it was made. Everything else can't be proposed, such as the address, and the answer to the agent says so. A new page or a draft gets the status `pending`, as always.
 - **The ability runs as always,** with all of its checks, also for blocks. `_wp_propose_with_ability()` takes what it would save, right before WordPress saves it, from the filter `wp_insert_post_empty_content`. So no ability needs code for this.
-- **A person decides** at Dashboard → Proposals, from a link or a notification. It needs the right to publish the post, and never works for an app or an AI.
+- **A person decides in the editor,** which shows the page with the changes marked, as for a revision. The view of the editor for revisions can show a version that is in no list, the backup of the browser, and a proposal has the same place in its state. PHP puts it into the settings of the editor (`?proposal=<ID>`). It needs the right to publish the post, and never works for an app or an AI.
+- **Dashboard → Proposals** is the list. Its address with an ID leads to the editor, so agents and notifications only know that one. It also has the markup, for people who want it, and for posts without the block editor.
 - **When the post changed in the meantime,** the screen says it and shows both differences. Publishing sends what the person has seen, so a change from the last second is refused. Fields that the proposal does not have stay as they are.
 - **One open proposal for each person and post,** because a second one would not have the changes of the first. Proposals of several people are separate, and each says when another one was published.
 - The menu only has the screen while something waits.
 
 **When syncing:** If upstream gets a way to propose changes to published posts, use it.
 
-**Files:** `src/wp-includes/proposals.php`, `src/wp-admin/includes/admin-app-proposals.php`, and `gutenberg/routes/admin-screen/proposals/`. The differences have the styles of the revisions.
+**Files:** `src/wp-includes/proposals.php`, `src/wp-admin/includes/admin-app-proposals.php`, `gutenberg/routes/admin-screen/proposals/`, and `gutenberg/packages/editor/src/components/proposal/`. Small changes are in `post-revisions-preview/revisions-header.tsx`, `sidebar/`, `provider/index.tsx` and `store/private-actions.ts` in `editor`, and in `browser-url/` in `edit-post`.
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpProposals.php` and `tests/e2e/specs/admin-app-proposals.test.js`.
 

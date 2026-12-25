@@ -6,3 +6,7 @@
 	gap: var(--wpds-dimension-gap-lg);
 	margin: 0;
 }
+
+.admin-app__proposal-gone {
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+}

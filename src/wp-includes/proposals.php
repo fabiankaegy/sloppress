@@ -152,6 +152,102 @@ function wp_get_proposal_url( int $id ): string {
 }
 
 /**
+ * Returns the address of a proposal in the editor, where the page shows with the changes marked.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Post $proposal The proposal.
+ * @return string The URL. An empty string when the post does not have the block editor.
+ */
+function wp_get_proposal_editor_url( WP_Post $proposal ): string {
+	$url = use_block_editor_for_post( $proposal->post_parent ) ? get_edit_post_link( $proposal->post_parent, 'raw' ) : '';
+	return $url ? add_query_arg( 'proposal', $proposal->ID, $url ) : '';
+}
+
+/**
+ * Adds the proposal in the address to the settings of the editor.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array                   $settings The settings.
+ * @param WP_Block_Editor_Context $context  The editor.
+ * @return array The settings. `proposal` is false when it is gone, or the user can not decide.
+ */
+function wp_add_proposal_editor_setting( $settings, $context ) {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks what shows.
+	$id = isset( $_GET['proposal'] ) && is_scalar( $_GET['proposal'] ) ? absint( $_GET['proposal'] ) : 0;
+	if ( ! $id || empty( $context->post ) ) {
+		return $settings;
+	}
+	$proposal = wp_get_proposal( $id );
+	if ( ! $proposal || $proposal->post_parent !== $context->post->ID || ! wp_can_decide_proposal( $proposal ) ) {
+		$settings['proposal'] = false;
+		return $settings;
+	}
+	$changes = wp_get_proposal_changes( $proposal );
+	$get     = static fn( string $name ): string => $changes['fields'][ $name ]['proposed'] ?? get_post( $proposal->post_parent )->$name;
+
+	$settings['proposal'] = array(
+		'id'         => $id,
+		'version'    => $changes['version'],
+		'title'      => $get( 'post_title' ),
+		'content'    => $get( 'post_content' ),
+		'excerpt'    => $get( 'post_excerpt' ),
+		'date'       => mysql_to_rfc3339( $proposal->post_date ),
+		'app'        => '' === $changes['app'] ? __( 'AI' ) : $changes['app'],
+		'person'     => html_entity_decode( (string) get_the_author_meta( 'display_name', (int) $proposal->post_author ), ENT_QUOTES ),
+		'isOutdated' => $changes['is_outdated'],
+		'markupUrl'  => add_query_arg( 'view', 'markup', wp_get_proposal_url( $id ) ),
+	);
+	return $settings;
+}
+
+/**
+ * Registers the routes with which the editor publishes and declines a proposal.
+ *
+ * An app gets an error there too: wp_can_decide_proposal() is only true for a person.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+function _wp_register_proposal_routes(): void {
+	register_rest_route(
+		'wp-block-editor/v1',
+		'/proposals/(?P<id>\d+)/(?P<action>publish|decline)',
+		array(
+			'methods'             => WP_REST_Server::CREATABLE,
+			'args'                => array(
+				'version' => array(
+					'type'    => 'string',
+					'default' => '',
+				),
+			),
+			'permission_callback' => static function ( $request ) {
+				$proposal = wp_get_proposal( (int) $request['id'] );
+				return $proposal ? wp_can_decide_proposal( $proposal ) : current_user_can( 'edit_posts' );
+			},
+			'callback'            => static function ( $request ) {
+				$proposal = wp_get_proposal( (int) $request['id'] );
+				$post     = $proposal ? $proposal->post_parent : 0;
+				$result   = 'publish' === $request['action']
+					? wp_publish_proposal( (int) $request['id'], $request['version'] )
+					: wp_decline_proposal( (int) $request['id'] );
+				return is_wp_error( $result ) ? $result : array(
+					'url' => add_query_arg(
+						array(
+							'decided' => $request['action'],
+							'post'    => $post,
+						),
+						admin_url( 'index.php?page=proposals' )
+					),
+				);
+			},
+		)
+	);
+}
+
+/**
  * Returns what a proposal changes, and what has changed since it was made.
  *
  * @since 7.3.0

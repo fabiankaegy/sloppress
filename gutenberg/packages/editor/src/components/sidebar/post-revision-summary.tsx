@@ -11,6 +11,7 @@ import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
 import PluginRevisionInfo from '../plugin-revision-info';
 import PostRevisionsTimeline from '../post-revisions-timeline';
+import { ProposalInfo, useViewedProposal } from '../proposal';
 import PostPanelSection from '../post-panel-section';
 import PostCardPanel from '../post-card-panel';
 import RevisionFieldsDiffPanel from '../revision-fields-diff';
@@ -27,6 +28,7 @@ export default function PostRevisionSummary() {
 		},
 		[]
 	);
+	const proposal = useViewedProposal();
 	if ( ! revisionId && ! isViewingBrowserBackup ) {
 		return null;
 	}
@@ -47,6 +49,7 @@ export default function PostRevisionSummary() {
 					{ ! isViewingBrowserBackup && <PluginRevisionInfo.Slot /> }
 				</VStack>
 			</PostPanelSection>
+			{ proposal && <ProposalInfo proposal={ proposal } /> }
 			<RevisionFieldsDiffPanel />
 			{ ! isViewingBrowserBackup && <PostRevisionsTimeline /> }
 		</>

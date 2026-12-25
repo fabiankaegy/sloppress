@@ -11,6 +11,7 @@ import { decodeEntities } from '@wordpress/html-entities';
 import { dateI18n, getSettings as getDateSettings } from '@wordpress/date';
 import isTemplateRevertable from './utils/is-template-revertable';
 import { buildRevisionsPageQuery } from './private-selectors';
+import type { Proposal } from '../components/proposal';
 import { getDeviceTypeByCanvasWidth, getDevice } from '../utils/device-type';
 import { unlock } from '../lock-unlock';
 import { BROWSER_BACKUP_NOTICE_ID, STORE_NAME } from './constants';
@@ -771,6 +772,28 @@ export function viewBrowserBackup( {
 			title: { raw: title },
 			content: { raw: content },
 			excerpt: { raw: excerpt },
+		},
+	};
+}
+
+/**
+ * Opens the revisions view on a change that an agent proposes, compared with what the editor shows. Nothing is saved.
+ *
+ * It is a version that is in no list, like the backup in the browser, so it has the same place in the state.
+ *
+ * @param proposal The proposal.
+ * @return Action object.
+ */
+export function viewProposal( proposal: Proposal ) {
+	const { title, content, excerpt, date } = proposal;
+	return {
+		type: 'VIEW_BROWSER_BACKUP',
+		backup: {
+			date,
+			title: { raw: title },
+			content: { raw: content },
+			excerpt: { raw: excerpt },
+			proposal,
 		},
 	};
 }

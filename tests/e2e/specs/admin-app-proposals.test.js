@@ -1,5 +1,5 @@
 /**
- * The screen Dashboard → Proposals: an agent proposes a change to a published page, and a person decides.
+ * Proposals: an agent proposes a change to a published page, and a person decides in the editor.
  *
  * What a proposal can hold, and who can decide, is in `tests/phpunit/tests/abilities-api/wpProposals.php`.
  */
@@ -14,7 +14,14 @@ const RUN = '/index.php?rest_route=/wp-abilities/v1/abilities/core/content-updat
 test.describe( 'Admin app: Proposals', () => {
 	let password, app;
 
-	test.beforeAll( async ( { requestUtils, playwright, baseURL } ) => {
+	test.beforeEach( async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+		playwright,
+		baseURL,
+	} ) => {
 		password = await requestUtils.rest( {
 			method: 'POST',
 			path: '/wp/v2/users/me/application-passwords',
@@ -29,36 +36,6 @@ test.describe( 'Admin app: Proposals', () => {
 				).toString( 'base64' ) }`,
 			},
 		} );
-	} );
-
-	test.afterAll( async ( { requestUtils } ) => {
-		await app.dispose();
-		await requestUtils.rest( {
-			method: 'DELETE',
-			path: `/wp/v2/users/me/application-passwords/${ password.uuid }`,
-		} );
-		await requestUtils.deleteAllPages();
-	} );
-
-	const propose = ( id, title ) =>
-		app.fetch( RUN, {
-			method: 'POST',
-			data: { input: { where: { type: 'page', id }, data: { title } } },
-		} );
-
-	test( 'an agent proposes, and a person publishes or declines', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		const { id } = await requestUtils.createPage( {
-			title: 'Opening hours',
-			content: 'From nine to five.',
-			status: 'publish',
-		} );
-		const getTitle = async () =>
-			( await requestUtils.rest( { path: `/wp/v2/pages/${ id }` } ) ).title
-				.rendered;
 
 		// Someone allows only proposals for this app.
 		await admin.visitAdminPage(
@@ -73,49 +50,131 @@ test.describe( 'Admin app: Proposals', () => {
 			panel.getByRole( 'button', { name: 'Saved' } )
 		).toBeVisible();
 
-		const answer = await propose( id, 'New hours' );
+		// The welcome guide would be on top.
+		await admin.createNewPost();
+		await editor.setPreferences( 'core/edit-post', { welcomeGuide: false } );
+		await page.goto( 'about:blank' );
+	} );
+
+	test.afterEach( async ( { requestUtils } ) => {
+		await app.dispose();
+		await requestUtils.rest( {
+			method: 'DELETE',
+			path: `/wp/v2/users/me/application-passwords/${ password.uuid }`,
+		} );
+		await requestUtils.deleteAllPages();
+	} );
+
+	const getContent = ( text ) =>
+		`<!-- wp:paragraph -->\n<p>${ text }</p>\n<!-- /wp:paragraph -->`;
+
+	const propose = ( id, text ) =>
+		app.fetch( RUN, {
+			method: 'POST',
+			data: {
+				input: {
+					where: { type: 'page', id },
+					data: { content: getContent( text ), title: `${ text }!` },
+				},
+			},
+		} );
+
+	test( 'an agent proposes, and a person publishes or declines', async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		const { id } = await requestUtils.createPage( {
+			title: 'Opening hours',
+			content: getContent( 'From nine to five.' ),
+			status: 'publish',
+		} );
+		const getText = async () =>
+			( await requestUtils.rest( { path: `/wp/v2/pages/${ id }` } ) )
+				.content.rendered;
+		const update = ( data ) =>
+			requestUtils.rest( {
+				method: 'POST',
+				path: `/wp/v2/pages/${ id }`,
+				data,
+			} );
+
+		const answer = await propose( id, 'From ten to five.' );
 		expect( answer.status() ).toBe( 202 );
 		const { code, data } = await answer.json();
 		expect( code ).toBe( 'proposal_saved' );
-		expect( await getTitle() ).toBe( 'Opening hours' );
+		expect( await getText() ).toContain( 'From nine to five.' );
 
+		// The link leads to the page itself, with the changes marked.
 		await page.goto( data.url );
-		await expect( panel.getByText( 'New hours' ) ).toBeVisible();
+		const header = page.getByRole( 'region', { name: 'Editor top bar' } );
 		await expect(
-			page.getByRole( 'link', { name: 'Proposals' } )
+			header.getByText( /^Proposed by Proposing agent for / )
+		).toBeVisible();
+		await expect(
+			editor.canvas.locator( 'ins', { hasText: /^ten$/ } )
+		).toBeVisible();
+		await expect(
+			editor.canvas.locator( 'del', { hasText: /^nine$/ } )
+		).toBeVisible();
+		await expect(
+			editor.canvas.locator( 'ins', { hasText: 'From ten to five.!' } )
 		).toBeVisible();
 
 		// Somebody else changes the page while this one is open.
-		await requestUtils.rest( {
-			method: 'POST',
-			path: `/wp/v2/pages/${ id }`,
-			data: { title: 'By hand' },
-		} );
-		const publish = panel.getByRole( 'button', { name: 'Publish change' } );
+		await update( { content: getContent( 'From noon to five.' ) } );
+		const publish = header.getByRole( 'button', { name: 'Publish' } );
 		await publish.click();
 		await expect(
-			panel.getByText( 'This has changed while you were looking at it.' )
+			page
+				.getByTestId( 'snackbar' )
+				.getByText( 'This has changed while you were looking at it.' )
 		).toBeVisible();
-		expect( await getTitle() ).toBe( 'By hand' );
-		await expect(
-			panel.getByText( 'What changed since the proposal' )
-		).toBeVisible();
+		expect( await getText() ).toContain( 'From noon to five.' );
 
+		await page
+			.getByRole( 'button', { name: 'Show the newest version' } )
+			.click();
+		await expect(
+			editor.canvas.locator( 'del', { hasText: 'noon' } )
+		).toBeVisible();
 		await publish.click();
+		await expect( page ).toHaveURL( /page=proposals/ );
 		await expect(
-			page.getByText( 'The change to “By hand” is published.' ).first()
+			page.getByText( 'The change to “From ten to five.!” is published.' ).first()
 		).toBeVisible();
-		expect( await getTitle() ).toBe( 'New hours' );
+		await expect( page.getByText( 'No proposals' ) ).toBeVisible();
+		expect( await getText() ).toContain( 'From ten to five.' );
 
-		const second = await ( await propose( id, 'No' ) ).json();
-		await page.goto( second.data.url );
-		await panel.getByRole( 'button', { name: 'Decline' } ).click();
+		const second = await ( await propose( id, 'From one to two.' ) ).json();
+		await admin.visitAdminPage( 'index.php', 'page=proposals' );
+		await page.getByRole( 'link', { name: 'From ten to five.!' } ).click();
+		await header.getByRole( 'button', { name: 'Decline' } ).click();
 		await expect(
 			page.getByText( 'Proposal declined.' ).first()
 		).toBeVisible();
-		expect( await getTitle() ).toBe( 'New hours' );
+		expect( await getText() ).toContain( 'From ten to five.' );
 
 		await page.goto( second.data.url );
-		await expect( page.getByText( 'This proposal is gone' ) ).toBeVisible();
+		await expect( page.getByText( 'This proposal is gone.' ) ).toBeVisible();
 	} );
+
+	test( 'the markup is there for people who want it', async ( {
+		page,
+		requestUtils,
+	} ) => {
+		const { id } = await requestUtils.createPage( {
+			title: 'Prices',
+			content: getContent( 'Twelve euros.' ),
+			status: 'publish',
+		} );
+		const { data } = await ( await propose( id, 'Ten euros.' ) ).json();
+		await page.goto( `${ data.url }&view=markup` );
+		const panel = page.locator( '.admin-app__panel' ).last();
+		await expect( panel.getByText( '<p>Ten euros.</p>' ) ).toBeVisible();
+		await panel.getByRole( 'button', { name: 'Decline' } ).click();
+		await expect( page.getByText( 'No proposals' ) ).toBeVisible();
+	} );
+
 } );

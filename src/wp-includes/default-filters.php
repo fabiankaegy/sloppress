@@ -571,6 +571,8 @@ add_action( 'wp_abilities_api_init', '_wp_register_initial_settings_for_abilitie
 add_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
 add_filter( 'wp_register_ability_args', '_wp_add_core_ability_access', 10, 2 );
 add_action( 'init', '_wp_register_proposal_notifications' );
+add_filter( 'block_editor_settings_all', 'wp_add_proposal_editor_setting', 10, 2 );
+add_action( 'rest_api_init', '_wp_register_proposal_routes' );
 add_filter( 'wp_ability_validate_input', array( 'WP_Abilities_Content_Blocks', 'explain_blocks_in_update' ), 10, 3 );
 
 // Connectors API.

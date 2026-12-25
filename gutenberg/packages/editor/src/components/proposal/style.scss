@@ -1,0 +1,54 @@
+@use "@wordpress/base-styles/mixins" as *;
+
+.editor-proposal__label {
+	overflow: hidden;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.editor-proposal__info {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-lg);
+}
+
+// Once in the header, or once in the sidebar.
+.editor-proposal__info .editor-proposal__label {
+	white-space: normal;
+
+	@include break-medium {
+		display: none;
+	}
+}
+
+.editor-revisions-header .editor-proposal__label {
+	display: none;
+
+	@include break-medium {
+		display: inline;
+	}
+}
+
+.editor-proposal__text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-xs);
+	overflow-wrap: anywhere;
+
+	h3 {
+		margin: 0;
+		font-size: var(--wpds-typography-font-size-md);
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+	}
+
+	// The colors of the marks on the page.
+	del {
+		background-color: color-mix(in srgb, currentColor 5%, #d63638 15%);
+	}
+
+	ins {
+		background-color: color-mix(in srgb, currentColor 5%, #00a32a 15%);
+		text-decoration: none;
+	}
+}
