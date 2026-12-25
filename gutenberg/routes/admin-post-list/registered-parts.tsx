@@ -2,6 +2,7 @@ import { Modal } from '@wordpress/components';
 import { useEvent } from '@wordpress/compose';
 import type { Action, Field, RenderModalProps } from '@wordpress/dataviews';
 import { Component, useEffect, useMemo, useState } from '@wordpress/element';
+import { waitForScripts } from '@wordpress/routes-admin-app';
 import type { ComponentType, ReactNode } from 'react';
 import type { ListField, PostRecord, Screen } from './types';
 
@@ -54,30 +55,34 @@ function useParts( modules: string[] ): Record< string, Parts > | undefined {
 			return;
 		}
 		let isCurrent = true;
-		void Promise.all(
-			key.split( '\n' ).map( ( id ) =>
-				import( /* webpackIgnore: true */ /* @vite-ignore */ id ).catch(
-					( error: unknown ) => {
-						// eslint-disable-next-line no-console
-						console.error( error );
-					}
+		void waitForScripts() // The import map is at the end of the page.
+			.then( () =>
+				Promise.all(
+					key.split( '\n' ).map( ( id ) =>
+						import(
+							/* webpackIgnore: true */ /* @vite-ignore */ id
+						).catch( ( error: unknown ) => {
+							// eslint-disable-next-line no-console
+							console.error( error );
+						} )
+					)
 				)
 			)
-		).then( ( loaded ) => {
-			if ( isCurrent ) {
-				// A later module changes the parts of an earlier one.
-				const all: Record< string, Parts > = {};
-				for ( const module of loaded ) {
-					for ( const name in module?.default ) {
-						all[ name ] = {
-							...all[ name ],
-							...module.default[ name ],
-						};
+			.then( ( loaded ) => {
+				if ( isCurrent ) {
+					// A later module changes the parts of an earlier one.
+					const all: Record< string, Parts > = {};
+					for ( const module of loaded ) {
+						for ( const name in module?.default ) {
+							all[ name ] = {
+								...all[ name ],
+								...module.default[ name ],
+							};
+						}
 					}
+					setParts( all );
 				}
-				setParts( all );
-			}
-		} );
+			} );
 		return () => {
 			isCurrent = false;
 		};

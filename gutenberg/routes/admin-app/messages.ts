@@ -8,6 +8,8 @@ export interface Message {
 	explicitDismiss?: boolean;
 	/** What a screen reader says, when that is not all of it. */
 	spokenMessage?: string;
+	/** What it is about, such as a form. A newer message about the same replaces it. */
+	topic?: string;
 }
 
 export type ShownMessage = Message & { id: string };
@@ -39,9 +41,13 @@ function subscribe( listener: () => void ) {
  */
 export const showMessage = ( message: string | Message ) => {
 	const shown = typeof message === 'string' ? { content: message } : message;
+	const { topic } = shown;
 	const id = String( ++lastId );
 	if ( shown.content ) {
-		update( [ ...messages, { ...shown, id } ] );
+		update( [
+			...messages.filter( ( old ) => ! topic || old.topic !== topic ),
+			{ ...shown, id },
+		] );
 	}
 	return id;
 };

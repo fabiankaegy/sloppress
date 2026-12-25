@@ -71,10 +71,12 @@ export function useAdminScreen( screen: ScreenData ) {
 			run: () => Promise< string | Message | void >,
 			{
 				errorMessage,
+				topic,
 				onEnd,
 				isBackground,
 			}: {
 				errorMessage?: string;
+				topic?: string;
 				onEnd?: () => void;
 				isBackground?: boolean;
 			}
@@ -95,12 +97,19 @@ export function useAdminScreen( screen: ScreenData ) {
 			try {
 				const message = await request;
 				if ( message ) {
-					showMessage( message );
+					showMessage(
+						typeof message === 'string'
+							? { content: message, topic }
+							: message
+					);
 				}
 			} catch ( error ) {
 				// eslint-disable-next-line no-console
 				console.error( error );
-				showMessage( getErrorMessage( error, errorMessage ) );
+				showMessage( {
+					content: getErrorMessage( error, errorMessage ),
+					topic,
+				} );
 			}
 			if ( ! isOpenRef.current ) {
 				// Another screen is open by now, and it can show the same thing.
@@ -112,8 +121,9 @@ export function useAdminScreen( screen: ScreenData ) {
 	const change = useCallback(
 		(
 			run: () => Promise< string | Message | void >,
-			errorMessage?: string
-		) => startChange( () => runChange( run, { errorMessage } ) ),
+			errorMessage?: string,
+			topic?: string
+		) => startChange( () => runChange( run, { errorMessage, topic } ) ),
 		[ runChange ]
 	);
 	const changeInBackground = useCallback(
@@ -137,7 +147,8 @@ export function useAdminScreen( screen: ScreenData ) {
 			undo,
 			/**
 			 * Runs what changes something on the server, such as `callFunction()`. What `useOptimistic()` shows stays until
-			 * the server has answered, and goes away when it fails. The function can return a message.
+			 * the server has answered, and goes away when it fails. The function can return a message,
+			 * which replaces the last one with the same topic.
 			 */
 			change,
 			/**

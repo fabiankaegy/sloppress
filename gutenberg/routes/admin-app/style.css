@@ -37,10 +37,15 @@ body.has-admin-app #wpbody-content {
 	padding-bottom: 0;
 }
 
-/* The menu of the screen has these. */
+/* The menu of the screen has these. Scripts of plugins change the footer in its `style` attribute. */
 body.has-admin-app #screen-meta-links,
 body.has-admin-app #wpfooter {
-	display: none;
+	display: none !important;
+}
+
+/* As an `inline-block`, which some plugins make of it, it is a few pixels too tall for the window. */
+body.has-admin-app #wpwrap #wpbody {
+	display: block;
 }
 
 /*
@@ -541,6 +546,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 }
 
 /* The page of a form is not as light as a panel. */
+.admin-app__panel.is-main > .admin-app__panel-footer,
 .admin-app .admin-app__form-footer:not(.admin-app__panel-content *) {
 	background: var(--wpds-color-background-surface-neutral);
 }
@@ -559,6 +565,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	justify-content: center;
 	min-width: 88px;
 	text-align: center;
+}
+
+/* A message would cover the buttons. */
+:is(.admin-app__page, .admin-app__panel):has(.admin-app__panel-footer, .admin-app__drawer-place) ~ .admin-app__snackbars {
+	bottom: 88px;
 }
 
 /* What is on its own at the start, such as a button to delete. */

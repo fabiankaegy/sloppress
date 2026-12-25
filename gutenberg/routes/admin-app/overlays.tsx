@@ -8,7 +8,7 @@ import {
 	Menu,
 	useEnableWpCompatOverlaySlot,
 } from '@wordpress/ui';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, MouseEvent } from 'react';
 import { PanelContent, type Panel } from './panel-content';
 
 export { Divider } from './divider';
@@ -21,7 +21,7 @@ export interface FrameMenuItem {
 	info?: string;
 	href?: string;
 	disabled?: boolean;
-	onClick?: () => void;
+	onClick?: ( event: MouseEvent ) => void;
 }
 
 /**

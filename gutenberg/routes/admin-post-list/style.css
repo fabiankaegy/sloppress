@@ -1,3 +1,41 @@
+/* The list, and the form next to it. */
+
+.admin-post-list__items {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.admin-post-list__no-form {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-3xl) var(--wpds-dimension-padding-2xl);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	text-align: center;
+}
+
+/*
+ * A panel in a drawer over a list. It is above the admin menu and the toolbar, and below the media library. It has the
+ * styles of the app, but is only a layer.
+ */
+
+.admin-app.admin-app__drawer {
+	display: block;
+	position: relative;
+	z-index: 99999;
+	min-height: 0;
+	background: none;
+}
+
+.admin-app__drawer .admin-app__panel {
+	flex: none;
+	height: 100%;
+}
+
+.admin-app__drawer .admin-app__panel-back {
+	display: none;
+}
+
 /* Cells. Most columns of plugins only have a word or two, so they need room. */
 
 .admin-app td > .dataviews-view-table__cell-content-wrapper {
