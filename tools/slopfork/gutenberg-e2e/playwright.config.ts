@@ -20,6 +20,7 @@ const known = knownFailures.flatMap( ( { tests } ) =>
 
 export default {
 	...upstream,
+	globalSetup: path.resolve( __dirname, 'global-setup.ts' ),
 	testDir: path.resolve( __dirname, '../../../gutenberg/test/e2e/specs' ),
 	reporter: process.env.CI ? [ [ 'github' ], [ 'list' ] ] : 'list',
 	// Some tests end the process of the server that answers them.

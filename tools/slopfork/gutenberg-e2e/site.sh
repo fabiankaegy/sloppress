@@ -15,6 +15,8 @@ site="$folder/site-$port"
 content="$site/wp-content"
 read -ra php <<< "${PHP:-php}"
 
+"$tools/require-free-ports.sh" "$port"
+
 # Prints the folder of a plugin or a theme from WordPress.org.
 download() {
 	local target="$folder/downloads/$2"
@@ -34,6 +36,7 @@ download() {
 mkdir -p "$folder"
 rm -rf "$site"
 cp -R "$root/src" "$site"
+echo "$E2E_RUN" > "$site/e2e-run.txt"
 mkdir -p "$content/mu-plugins" "$content/plugins" "$content/themes" "$content/uploads"
 cp -R "$gutenberg/packages/e2e-tests/mu-plugins/." "$tools"/*.php "$content/mu-plugins/"
 cp -R "$gutenberg/packages/e2e-tests/plugins" "$content/plugins/gutenberg-test-plugins"
