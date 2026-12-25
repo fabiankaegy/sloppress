@@ -1011,13 +1011,15 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Existing content** is counted in the background, 10 seconds at a time, after someone opens the admin. `wp uses count` does it at once. Until then, `complete` is false.
 - **Templates, template parts, and synced patterns that are only files** are read when someone asks, so nothing has to notice when a file changes. A part without a theme belongs to the active theme, so switching themes needs no new count.
 - **It never says "not used".** The states are `used`, `maybe`, `none`, and `counting`. When there are no uses, it looks for signs of others: a number in a shortcode, in a block of a plugin, or in a custom field with a name such as `hero_image` (for files also those of users), the PHP code of the theme, other themes, inactive widgets, and the trash. The code and the options of plugins are not checked, and the message says so. Interfaces should say "No uses found".
+- **The media library** shows the uses at the end of the details of a file, and in the question before it is deleted. The filter "No uses found" reads everything at once with `_wp_find_files_without_uses()`, and has to agree with `wp_get_uses()` for each file, because someone deletes what it shows. The library itself asks for nothing, so it is as fast as before.
+- **Page builders** keep their layout in custom fields. When one has the address of a file, that is a sign, also for a smaller size of the image.
 - **Templates that nobody chooses,** such as `single`, have a `rule` that says what they are for.
 - **Permissions:** The numbers have everything, so that nobody breaks a page that they can't see. Names are only for people who can read the post.
 - **REST:** `used_by` has the numbers, and is null unless `_fields` asks for it, because each item needs a query. The names and signs are in the ability `core/uses-get`, and in `wp uses get`.
 
 **When syncing:** When a core block gets an attribute with the ID of a file, add it to `FILE_ATTRIBUTES` in the finder. When the finder finds more than before, increase `VERSION` in the index, so that sites count again.
 
-**Files:** `uses.php`, `class-wp-uses-index.php`, `class-wp-uses-finder.php`, `class-wp-cli-uses-command.php`, and `abilities/class-wp-abilities-uses.php` in `src/wp-includes/`. The upstream files `wp-settings.php` and `abilities.php` only load them.
+**Files:** `uses.php`, `class-wp-uses-index.php`, `class-wp-uses-finder.php`, `class-wp-cli-uses-command.php`, and `abilities/class-wp-abilities-uses.php` in `src/wp-includes/`. The upstream files `wp-settings.php` and `abilities.php` only load them. In the media library: `delete-files.tsx`, `details-panel.tsx` and `file-screen.tsx` in `gutenberg/routes/admin-media/`.
 
 **Tests:** `tests/phpunit/tests/uses.php` and `abilities-api/wpRegisterCoreUsesAbility.php` next to it.
 

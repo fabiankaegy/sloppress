@@ -98,6 +98,23 @@ final class WP_Uses_Finder {
 	}
 
 	/**
+	 * Finds the addresses of uploaded files in text that WordPress does not know, such as the JSON that a page builder
+	 * keeps its layout in.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $text The text.
+	 * @return string[] The keys of the files.
+	 */
+	public static function in_text( string $text ): array {
+		$finder = new self();
+		// JSON can have a backslash before each slash.
+		$finder->read_addresses( str_replace( '\\/', '/', $text ) );
+
+		return array_keys( $finder->keys );
+	}
+
+	/**
 	 * Tells whether a name is one that people give to the ID of something, such as `heroImage` or `form_id`.
 	 *
 	 * @since 7.3.0

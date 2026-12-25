@@ -1,3 +1,4 @@
+import { UsesOfItem } from '@wordpress/admin-ui';
 import { Button as WCButton, Modal } from '@wordpress/components';
 import {
 	DataForm,
@@ -147,7 +148,7 @@ function RemoveButton( {
 							? action.modalHeader( [ item ] )
 							: ( action.modalHeader ?? label )
 					}
-					size="small"
+					size={ action.modalSize ?? 'small' }
 					focusOnMount="firstContentElement"
 					onRequestClose={ () => setIsAsking( false ) }
 				>
@@ -304,6 +305,9 @@ export function DetailsPanel( {
 									},
 								] }
 							/>
+							<div className="admin-app__file-uses">
+								<UsesOfItem type="attachment" id={ file.id } />
+							</div>
 						</div>
 					</>
 				) : (
