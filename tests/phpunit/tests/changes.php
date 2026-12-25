@@ -114,6 +114,72 @@ class Tests_Changes extends WP_UnitTestCase {
 	}
 
 	/**
+	 * "Tidy up our categories" deletes, renames and adds terms.
+	 */
+	public function test_brings_terms_back() {
+		$parent = self::factory()->category->create( array( 'name' => 'Courses' ) );
+		$gone   = self::factory()->category->create(
+			array(
+				'name'        => 'Wheel "one"',
+				'parent'      => $parent,
+				'description' => 'About it',
+			)
+		);
+		$child  = self::factory()->category->create( array( 'parent' => $gone ) );
+		$tag    = self::factory()->tag->create( array( 'name' => 'Clay' ) );
+		$posts  = array( self::create(), self::create() );
+		add_term_meta( $gone, 'color', array( 'a' => 'red' ) );
+		wp_set_post_categories( $posts[0]->ID, array( $gone ) );
+		wp_set_post_categories( $posts[1]->ID, array( $gone, $parent ) );
+		$get_state = static fn(): array => array(
+			get_term( $gone )->to_array(),
+			get_term_meta( $gone, 'color', true ),
+			get_term( $child )->parent,
+			get_term( $tag )->to_array(),
+			wp_get_post_categories( $posts[0]->ID ),
+			wp_get_post_categories( $posts[1]->ID, array( 'orderby' => 'term_id' ) ),
+			wp_count_terms( array( 'hide_empty' => false ) ),
+		);
+		$before    = $get_state();
+
+		wp_run_as_change(
+			'a',
+			static function () use ( $gone, $tag, $posts ): void {
+				wp_delete_term( $gone, 'category' );
+				wp_update_term(
+					$tag,
+					'post_tag',
+					array(
+						'name' => 'Stoneware',
+						'slug' => 'stoneware',
+					)
+				);
+				$new = wp_insert_term( 'New', 'category' );
+				wp_set_post_categories( $posts[0]->ID, array( $new['term_id'] ) );
+			}
+		);
+		$this->assertSame( array(), wp_get_changes( 'a' )[0]['cannot_undo'] );
+		$undo = wp_undo_change( 'a' );
+		$this->assertSame( array(), $undo['others'] );
+		$this->assertSame( $before, $get_state() );
+
+		// And again, both ways.
+		$again = wp_undo_change( $undo['change'] );
+		$this->assertSame( array(), $again['others'] );
+		$this->assertNull( get_term( $gone ) );
+		$this->assertSame( 'Stoneware', get_term( $tag )->name );
+	}
+
+	public function test_a_deleted_term_does_not_replace_a_new_one() {
+		$term = self::factory()->category->create( array( 'slug' => 'news' ) );
+		wp_run_as_change( 'a', static fn() => wp_delete_term( $term, 'category' ) );
+		self::factory()->category->create( array( 'slug' => 'news' ) );
+		$undo = wp_undo_change( 'a' );
+		$this->assertSame( array(), $undo['items'] );
+		$this->assertStringContainsString( 'same address', $undo['others'][0]['reason'] );
+	}
+
+	/**
 	 * An app often needs several calls for what a person asked for.
 	 */
 	public function test_takes_several_changes_back_together() {

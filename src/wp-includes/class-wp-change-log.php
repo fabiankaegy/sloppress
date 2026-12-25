@@ -70,6 +70,13 @@ final class WP_Change_Log {
 	private const OPTIONS = array( 'blogname', 'blogdescription', 'site_logo', 'site_icon', 'admin_email', 'timezone_string', 'gmt_offset', 'date_format', 'time_format', 'start_of_week', 'WPLANG', 'default_category', 'default_post_format', 'posts_per_page', 'show_on_front', 'page_on_front', 'page_for_posts', 'blog_public', 'permalink_structure', 'default_ping_status', 'default_comment_status', 'users_can_register', 'default_role', 'site_menu', 'site_facts', 'sticky_posts', 'sidebars_widgets' );
 
 	/**
+	 * Fields of a term.
+	 *
+	 * @since 7.3.0
+	 */
+	private const TERM_FIELDS = array( 'name', 'slug', 'description', 'parent' );
+
+	/**
 	 * Post types that nobody edits.
 	 *
 	 * @since 7.3.0
@@ -176,6 +183,10 @@ final class WP_Change_Log {
 		add_action( 'delete_attachment', array( self::class, 'before_delete' ), 0, 2 );
 
 		// Once before and once after: the first one is there also when PHP stops in between.
+		add_action( 'created_term', array( self::class, 'after_new_term' ), 0, 3 );
+		add_action( 'edit_terms', array( self::class, 'note_term' ), 0 );
+		add_action( 'edited_term', array( self::class, 'note_term' ), 0 );
+		add_action( 'pre_delete_term', array( self::class, 'before_delete_term' ), PHP_INT_MAX, 2 );
 		foreach ( array( 'add_term_relationship', 'added_term_relationship', 'delete_term_relationships', 'deleted_term_relationships' ) as $hook ) {
 			add_action( $hook, array( self::class, 'note_terms' ), 0, 3 );
 		}
@@ -205,12 +216,6 @@ final class WP_Change_Log {
 		add_action( 'profile_update', static fn( $id ) => self::note( static fn() => sprintf( __( 'The user “%s” was changed.' ), get_userdata( $id )->user_login ) ) );
 		/* translators: %s: Name of a user. */
 		add_action( 'deleted_user', static fn( $id, $reassign, $user ) => self::note( static fn() => sprintf( __( 'The user “%s” was deleted.' ), $user->user_login ) ), 10, 3 );
-		/* translators: %s: Name of a category, tag or menu. */
-		add_action( 'created_term', static fn( $id ) => self::note( static fn() => sprintf( __( 'The term “%s” was added.' ), get_term( $id )->name ) ) );
-		/* translators: %s: Name of a category, tag or menu. */
-		add_action( 'edited_term', static fn( $id ) => self::note( static fn() => sprintf( __( 'The term “%s” was changed.' ), get_term( $id )->name ) ) );
-		/* translators: %s: Name of a category, tag or menu. */
-		add_action( 'delete_term', static fn( $id, $tt_id, $taxonomy, $term ) => self::note( static fn() => sprintf( __( 'The term “%s” was deleted.' ), $term->name ) ), 10, 4 );
 		/* translators: %s: Name of a person. */
 		add_action( 'wp_insert_comment', static fn( $id, $comment ) => self::note( static fn() => sprintf( __( 'A comment by “%s” was added.' ), $comment->comment_author ) ), 10, 2 );
 		/* translators: %s: Name of a person. */
@@ -761,13 +766,91 @@ final class WP_Change_Log {
 	 *
 	 * @since 7.3.0
 	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
 	 * @param int    $post_id  ID of the post.
 	 * @param string $taxonomy Taxonomy.
 	 * @return int[] IDs of the terms in the taxonomy.
 	 */
 	private static function get_terms( int $post_id, string $taxonomy ): array {
-		$ids = taxonomy_exists( $taxonomy ) ? wp_get_object_terms( $post_id, $taxonomy, array( 'fields' => 'tt_ids' ) ) : array();
-		return is_wp_error( $ids ) ? array() : self::sort( $ids );
+		global $wpdb;
+
+		// Not from the cache, because WordPress clears it after the hooks.
+		return self::sort( $wpdb->get_col( $wpdb->prepare( "SELECT r.term_taxonomy_id FROM $wpdb->term_relationships r JOIN $wpdb->term_taxonomy t ON t.term_taxonomy_id = r.term_taxonomy_id WHERE r.object_id = %d AND t.taxonomy = %s", $post_id, $taxonomy ) ) );
+	}
+
+
+	/**
+	 * Returns a term if something about it has to be noted now.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $term_id ID of the term.
+	 */
+	private static function get_noted_term( $term_id ): ?WP_Term {
+		$term = self::is_on() ? get_term( (int) $term_id ) : null;
+		return $term instanceof WP_Term ? $term : null;
+	}
+
+	/**
+	 * Notes a new term.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $term_id ID of the term.
+	 */
+	public static function after_new_term( $term_id ): void {
+		$term = self::get_noted_term( $term_id );
+		if ( $term ) {
+			self::write( "term:{$term_id}:new", array(), $term->name );
+		}
+	}
+
+	/**
+	 * Notes the fields of a term, before and after they change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $term_id ID of the term.
+	 */
+	public static function note_term( $term_id ): void {
+		$term = self::get_noted_term( $term_id );
+		foreach ( $term ? self::TERM_FIELDS : array() as $field ) {
+			self::write( "term:{$term_id}:{$field}", array( 'value' => $term->$field ), $term->$field );
+		}
+	}
+
+	/**
+	 * Notes a term before it is deleted. The hooks for the terms of a post note where it was.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $term_id  ID of the term.
+	 * @param string $taxonomy Taxonomy.
+	 */
+	public static function before_delete_term( $term_id, $taxonomy ): void {
+		$term = self::get_noted_term( $term_id );
+		if ( ! $term ) {
+			return;
+		}
+		self::write(
+			"term:{$term_id}:gone",
+			array(
+				'value' => array(
+					'term'     => $term->to_array(),
+					'meta'     => get_term_meta( $term_id ),
+					'children' => is_taxonomy_hierarchical( $taxonomy ) ? get_terms(
+						array(
+							'taxonomy'   => $taxonomy,
+							'parent'     => (int) $term_id,
+							'hide_empty' => false,
+							'fields'     => 'ids',
+						)
+					) : array(),
+				),
+			),
+			''
+		);
 	}
 
 	/**
@@ -851,6 +934,7 @@ final class WP_Change_Log {
 	 * @return array {
 	 *     @type array    $posts   What changed in each post, by ID: `is_new`, and rows in `post`, `terms` and `meta`.
 	 *     @type array    $options Rows by the name of the option.
+	 *     @type array    $terms   Rows of each term, by ID: its fields, `new`, and `gone`.
 	 *     @type string[] $notes   Sentences.
 	 *     @type int[]    $sites   Other sites of the network that have a part of the change.
 	 * }
@@ -859,6 +943,7 @@ final class WP_Change_Log {
 		$changes = array(
 			'posts'   => array(),
 			'options' => array(),
+			'terms'   => array(),
 			'notes'   => array(),
 			'sites'   => array(),
 		);
@@ -874,6 +959,9 @@ final class WP_Change_Log {
 				$changes['sites'][] = (int) $rest;
 			} elseif ( 'option' === $kind ) {
 				$changes['options'][ $rest ] = $row;
+			} elseif ( 'term' === $kind ) {
+				list( $term_id, $name )                        = explode( ':', $rest, 2 );
+				$changes['terms'][ (int) $term_id ][ $name ] = $row;
 			} elseif ( 'new' === $kind ) {
 				$changes['posts'][ (int) $rest ]['new'] = $row;
 			} else {
@@ -932,8 +1020,8 @@ final class WP_Change_Log {
 			static function ( array $changes ) use ( &$result ): bool {
 				$ids = array_keys( $changes['posts'] );
 				_prime_post_caches( array_slice( $ids, 0, self::MAX_NAMES ), false, false );
-				$result['count'] += count( $ids ) + count( $changes['options'] );
-				array_push( $result['items'], ...array_map( array( self::class, 'describe_post' ), array_slice( $ids, 0, self::MAX_NAMES ) ), ...array_map( array( self::class, 'describe_option' ), array_keys( $changes['options'] ) ) );
+				$result['count'] += count( $ids ) + count( $changes['options'] ) + count( $changes['terms'] );
+				array_push( $result['items'], ...array_map( array( self::class, 'describe_post' ), array_slice( $ids, 0, self::MAX_NAMES ) ), ...array_map( array( self::class, 'describe_option' ), array_keys( $changes['options'] ) ), ...array_map( array( self::class, 'describe_term' ), array_keys( $changes['terms'] ), $changes['terms'] ) );
 				array_push( $result['cannot_undo'], ...$changes['notes'] );
 				return true;
 			}
@@ -1006,6 +1094,25 @@ final class WP_Change_Log {
 	}
 
 	/**
+	 * Describes a term.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int   $term_id ID of the term.
+	 * @param array $rows    Its rows.
+	 * @return array Its `type`, `id`, and `title`.
+	 */
+	private static function describe_term( int $term_id, array $rows ): array {
+		$term = get_term( $term_id );
+		$gone = $rows['gone']['before']['value']['term'] ?? array();
+		return array(
+			'type'  => $term instanceof WP_Term ? $term->taxonomy : $gone['taxonomy'] ?? 'term',
+			'id'    => $term_id,
+			'title' => $term instanceof WP_Term ? $term->name : $gone['name'] ?? '',
+		) + self::get_site_of_item();
+	}
+
+	/**
 	 * Returns the site of an item, if it is another one than the current request is about.
 	 *
 	 * @since 7.3.0
@@ -1073,7 +1180,7 @@ final class WP_Change_Log {
 					$count                 = count( $result['items'] );
 					$result['cannot_undo'] = array_values( array_unique( array_merge( $result['cannot_undo'], $changes['notes'] ) ) );
 					$result['is_done']     = $result['is_done'] && self::undo_changes( $changes, $end, $result );
-					if ( $result['is_done'] && count( $result['items'] ) === $count && ( $changes['posts'] || $changes['options'] ) && $result['others'] ) {
+					if ( $result['is_done'] && count( $result['items'] ) === $count && ( $changes['posts'] || $changes['options'] || $changes['terms'] ) && $result['others'] ) {
 						self::set_undone( $part, false );
 					}
 					return $result['is_done'];
@@ -1113,7 +1220,8 @@ final class WP_Change_Log {
 	 * @param array $item Item with a `type` and `id`.
 	 */
 	private static function get_item_key( array $item ): string {
-		return ( $item['site'] ?? '' ) . ( 'option' === $item['type'] ? ':option:' : ':post:' ) . $item['id'];
+		$kind = 'option' === $item['type'] ? 'option' : ( taxonomy_exists( $item['type'] ) || 'term' === $item['type'] ? 'term' : 'post' );
+		return ( $item['site'] ?? '' ) . ":{$kind}:{$item['id']}";
 	}
 
 	/**
@@ -1133,8 +1241,21 @@ final class WP_Change_Log {
 			$result[ $list ][ self::get_item_key( $item ) ] = $item + array_filter( compact( 'reason' ) );
 		};
 
+		// Terms that are gone come first, because posts had them.
+		foreach ( $changes['terms'] as $term_id => $rows ) {
+			if ( isset( $rows['gone'] ) && ! isset( $rows['new'] ) ) {
+				$reason = self::restore_deleted_term( $rows['gone']['before']['value'] );
+				if ( '' !== $reason ) {
+					$add( self::describe_term( $term_id, $rows ), $reason );
+					unset( $changes['terms'][ $term_id ] );
+				}
+			}
+		}
+
 		// What is new comes last, because the others can use it.
-		uasort( $changes['posts'], static fn( array $a, array $b ): int => isset( $a['new'] ) <=> isset( $b['new'] ) );
+		$new_last = static fn( array $a, array $b ): int => isset( $a['new'] ) <=> isset( $b['new'] );
+		uasort( $changes['posts'], $new_last );
+		uasort( $changes['terms'], $new_last );
 		foreach ( $changes['posts'] as $post_id => $rows ) {
 			if ( microtime( true ) > $end ) {
 				return false;
@@ -1149,6 +1270,11 @@ final class WP_Change_Log {
 		}
 		foreach ( $changes['options'] as $name => $row ) {
 			$add( self::describe_option( $name ), self::restore_option( $name, $row ) );
+		}
+		foreach ( $changes['terms'] as $term_id => $rows ) {
+			$item   = self::describe_term( $term_id, $rows );
+			$reason = isset( $rows['new'] ) ? self::remove_term( $term_id, $rows['new'] ) : self::restore_term( $term_id, $rows );
+			$add( '' === $reason && ! isset( $rows['new'] ) ? self::describe_term( $term_id, $rows ) : $item, $reason );
 		}
 		return true;
 	}
@@ -1327,6 +1453,120 @@ final class WP_Change_Log {
 			return __( 'It is new, and something else uses it by now.' );
 		}
 		return wp_trash_post( $post_id ) ? '' : __( 'It can not be moved to the trash.' );
+	}
+
+	/**
+	 * Brings a deleted term back, with the ID that menus and blocks know.
+	 *
+	 * WordPress has no function for this. The posts that had it get it with their own rows.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param array $gone The `term`, its `meta`, and the IDs of its `children`.
+	 * @return string Why it stays deleted, or an empty string.
+	 */
+	private static function restore_deleted_term( array $gone ): string {
+		global $wpdb;
+
+		$term     = $gone['term'];
+		$taxonomy = get_taxonomy( $term['taxonomy'] );
+		if ( get_term( $term['term_id'], $term['taxonomy'] ) instanceof WP_Term ) {
+			return '';
+		}
+		if ( ! $taxonomy || ! current_user_can( $taxonomy->cap->manage_terms ) ) {
+			return __( 'You are not allowed to add it again.' );
+		}
+		if ( get_term_by( 'slug', $term['slug'], $term['taxonomy'] ) || $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->term_taxonomy WHERE term_taxonomy_id = %d", $term['term_taxonomy_id'] ) ) ) {
+			return __( 'Somebody added another one with the same address since.' );
+		}
+		if ( ! $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->terms WHERE term_id = %d", $term['term_id'] ) ) ) {
+			$wpdb->insert( $wpdb->terms, array_intersect_key( $term, array_flip( array( 'term_id', 'name', 'slug', 'term_group' ) ) ) );
+		}
+		$wpdb->insert( $wpdb->term_taxonomy, array_intersect_key( $term, array_flip( array( 'term_taxonomy_id', 'term_id', 'taxonomy', 'description', 'parent' ) ) ) );
+		if ( $wpdb->last_error ) {
+			return __( 'The database could not save it.' );
+		}
+		clean_term_cache( $term['term_id'], $term['taxonomy'] );
+		foreach ( $gone['meta'] ? $gone['meta'] : array() as $key => $values ) {
+			foreach ( $values as $value ) {
+				add_term_meta( $term['term_id'], $key, wp_slash( maybe_unserialize( $value ) ) );
+			}
+		}
+		foreach ( $gone['children'] as $child_id ) {
+			$child = get_term( $child_id, $term['taxonomy'] );
+			// WordPress had moved them up.
+			if ( $child instanceof WP_Term && $child->parent === (int) $term['parent'] ) {
+				wp_update_term( $child_id, $term['taxonomy'], array( 'parent' => $term['term_id'] ) );
+			}
+		}
+		/** This action is documented in wp-includes/taxonomy.php */
+		do_action( 'created_term', $term['term_id'], $term['term_taxonomy_id'], $term['taxonomy'], array() );
+		return '';
+	}
+
+	/**
+	 * Brings the fields of a term back.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int   $term_id ID of the term.
+	 * @param array $rows    Rows by field.
+	 * @return string Why it stays as it is, also if this is only about a part. Empty if all of it is back.
+	 */
+	private static function restore_term( int $term_id, array $rows ): string {
+		$term = get_term( $term_id );
+		if ( ! $term instanceof WP_Term ) {
+			return __( 'It was deleted.' );
+		}
+		$fields  = array();
+		$changed = array();
+		foreach ( array_intersect_key( $rows, array_flip( self::TERM_FIELDS ) ) as $field => $row ) {
+			$can = self::can_restore( $row, $term->$field, $row['before']['value'] );
+			if ( $can ) {
+				$fields[ $field ] = $row['before']['value'];
+			} elseif ( false === $can ) {
+				$changed[] = $field;
+			}
+		}
+		if ( $fields ) {
+			if ( ! current_user_can( 'edit_term', $term_id ) ) {
+				return __( 'You are not allowed to edit it.' );
+			}
+			$result = wp_update_term( $term_id, $term->taxonomy, wp_slash( $fields ) );
+			if ( is_wp_error( $result ) ) {
+				return $result->get_error_message();
+			}
+		}
+		/* translators: %s: Names of fields, such as "post_title". */
+		return $changed ? sprintf( __( 'Somebody changed this since: %s.' ), implode( ', ', $changed ) ) : '';
+	}
+
+	/**
+	 * Deletes a term that the change created.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int   $term_id ID of the term.
+	 * @param array $row     Row.
+	 * @return string Why it stays, or an empty string.
+	 */
+	private static function remove_term( int $term_id, array $row ): string {
+		$term = get_term( $term_id );
+		if ( ! $term instanceof WP_Term ) {
+			return '';
+		}
+		if ( self::get_hash( $term->name ) !== $row['after'] ) {
+			return __( 'It is new, and somebody changed it since.' );
+		}
+		if ( get_objects_in_term( $term_id, $term->taxonomy ) || get_term_children( $term_id, $term->taxonomy ) ) {
+			return __( 'It is new, and something else uses it by now.' );
+		}
+		if ( ! current_user_can( 'delete_term', $term_id ) ) {
+			return __( 'You are not allowed to delete it.' );
+		}
+		return true === wp_delete_term( $term_id, $term->taxonomy ) ? '' : __( 'It can not be deleted.' );
 	}
 
 	/**
