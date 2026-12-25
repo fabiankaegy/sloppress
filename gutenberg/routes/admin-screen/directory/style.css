@@ -17,8 +17,7 @@
 }
 
 .admin-app__directory-controls .dataviews-search {
-	flex: 1 1 220px;
-	max-width: 360px;
+	flex: 0 1 var(--admin-app-search-width);
 }
 
 /* What WordPress and plugins print above the cards. */

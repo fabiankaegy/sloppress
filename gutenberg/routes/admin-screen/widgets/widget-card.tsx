@@ -20,7 +20,6 @@ import type { WidgetInfo } from './types';
 export interface WidgetAction {
 	label: string;
 	isDisabled?: boolean;
-	isDestructive?: boolean;
 	onClick: () => void;
 }
 
@@ -150,9 +149,6 @@ export function WidgetCard( {
 											<MenuItem
 												key={ action.label }
 												disabled={ action.isDisabled }
-												isDestructive={
-													action.isDestructive
-												}
 												onClick={ () => {
 													action.onClick();
 													onClose();

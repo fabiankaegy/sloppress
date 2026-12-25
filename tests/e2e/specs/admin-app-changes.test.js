@@ -210,6 +210,35 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		);
 	} );
 
+	test( 'shows the same message when the editor moves a post to the trash', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const [ post ] = await openPosts( { admin, postFactory }, [ 'draft' ] );
+		await admin.visitAdminPage( 'post.php', `post=${ post.id }&action=edit` );
+		await editor.setPreferences( 'core/edit-post', { welcomeGuide: false } );
+		await editor.openDocumentSettingsSidebar();
+		await page
+			.getByRole( 'region', { name: 'Editor settings' } )
+			.getByRole( 'button', { name: 'Actions' } )
+			.click();
+		await page.getByRole( 'menuitem', { name: 'Trash' } ).click();
+		await page
+			.getByRole( 'dialog' )
+			.getByRole( 'button', { name: 'Trash' } )
+			.click();
+		await page.waitForURL( /edit\.php/ );
+		const message = snackbar( page, '1 post moved to the Trash.' );
+		await expect( message ).toBeVisible();
+		await expect( getApp( page ).locator( '#message' ) ).toHaveCount( 0 );
+		await message.getByRole( 'button', { name: 'Undo' } ).click();
+		await expect(
+			snackbar( page, '1 post restored from the Trash.' )
+		).toBeVisible();
+	} );
+
 	test( 'draws only the row that changes', async ( {
 		admin,
 		page,

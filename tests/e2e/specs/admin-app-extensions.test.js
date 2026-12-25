@@ -283,6 +283,7 @@ test.describe(
 			await expect( page ).toHaveURL( /theme=twentytwentytwo/ );
 			const dialog = page.getByRole( 'dialog', {
 				name: 'Twenty Twenty-Two',
+				exact: true,
 			} );
 			await expect( dialog ).toContainText( 'By the WordPress team' );
 			await expect( dialog ).toContainText( 'Version' );
@@ -291,6 +292,11 @@ test.describe(
 			await page.reload();
 			await markPage( page );
 			await dialog.getByRole( 'button', { name: 'Activate' } ).click();
+			// It changes the site for everyone, so there is a question first.
+			await page
+				.getByRole( 'dialog', { name: 'Activate “Twenty Twenty-Two”?' } )
+				.getByRole( 'button', { name: 'Activate' } )
+				.click();
 			await expect( dialog ).toBeHidden();
 			await expect( app ).toContainText( 'New theme activated.' );
 			await expectSamePage();

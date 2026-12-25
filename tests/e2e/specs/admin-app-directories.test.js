@@ -361,7 +361,7 @@ test.describe(
 			await expect( getCard( page, 'Leaf 30' ) ).toBeVisible();
 			await expect( page ).toHaveURL( /browse=popular&paged=2/ );
 
-			await app.getByRole( 'button', { name: 'Features' } ).click();
+			await app.getByRole( 'button', { name: 'Add filter' } ).click();
 			await page
 				.getByRole( 'checkbox', { name: 'Wide Blocks' } )
 				.click();

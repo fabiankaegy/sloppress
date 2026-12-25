@@ -172,6 +172,7 @@ export function SiteInfoScreen( { screen, tool }: ToolProps< SiteInfo > ) {
 		>
 			<div className="admin-app__tool admin-app__health-screen">
 				<SearchControl
+					size="compact"
 					className="admin-app__info-search"
 					label={ __( 'Search site info' ) }
 					placeholder={ __( 'Search site info' ) }

@@ -2,7 +2,6 @@ export {
 	callFunction,
 	canLeave,
 	canShowAgain,
-	getUndoUrl,
 	invalidateScreens,
 	isActionLink,
 	openLink,
@@ -13,6 +12,7 @@ export {
 	type Send,
 	type SendInit,
 } from './navigation';
+export { getUndoUrl } from './notice-messages';
 export { waitForScripts } from './page';
 export {
 	AdminPage,

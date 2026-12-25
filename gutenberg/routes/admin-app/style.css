@@ -4,7 +4,7 @@
 	overflow-y: auto;
 }
 
-@media (min-width: 782px) {
+@media (min-width: 783px) {
 	#wpwrap {
 		overflow-y: initial;
 	}
@@ -87,11 +87,18 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	color: var(--wpds-color-foreground-content-neutral);
 	font: var(--wp-admin-text-body);
 	isolation: isolate;
+	--admin-app-search-width: 360px;
 }
 
 /* The lists have the text of the other screens. */
 .admin-app .dataviews-wrapper {
 	line-height: inherit;
+}
+
+/* A search has the same width on every screen, unless its row has less room. */
+.admin-app .dataviews__search .dataviews-search {
+	flex: 0 1 var(--admin-app-search-width);
+	min-width: 0;
 }
 
 .admin-app__surface {
@@ -112,7 +119,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	border-block-start: min(1px, var(--wp-admin-app-bars, 0px)) solid var(--wpds-color-stroke-surface-neutral-weak);
 }
 
-@media (min-width: 782px) {
+@media (min-width: 783px) {
 	/* The admin menu can be taller than the window. The screen stays in view then, with what is above it. */
 	.admin-app {
 		min-height: calc(max(100vh - 32px, var(--wp-admin-app-menu, 0px)) - var(--wp-admin-app-top, 0px));
@@ -369,7 +376,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		}
 	}
 
-	.admin-app tr:not(:has(.admin-app__phone-value p)) .admin-app__title-detail::after {
+	.admin-app tr:has(.admin-app__phone-value):not(:has(.admin-app__phone-value p)) .admin-app__title-detail::after {
 		content: "·" / "";
 		margin-inline: var(--wpds-dimension-gap-xs);
 	}
@@ -681,6 +688,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 .admin-app__notices {
 	padding: 0 var(--wpds-dimension-padding-2xl);
+}
+
+/* A list is lighter than the page. */
+.admin-app__notices:has(+ .dataviews-wrapper) {
+	background: var(--wpds-color-background-surface-neutral-strong);
 }
 
 /* Some plugins have a banner that covers the padding of the classic screen. */

@@ -17,13 +17,25 @@ import {
 	canShowAgain,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
-import { getItemCount, AdminList } from '@wordpress/routes-admin-app/list';
+import {
+	getItemCount,
+	AdminList,
+	type ItemWords,
+} from '@wordpress/routes-admin-app/list';
 import { InputControl, TextareaControl } from '@wordpress/ui';
 import type { ChangeEvent } from 'react';
 import { ServerHtml } from '../server-html';
 import { getNavigation } from '../tabs';
 import type { Screen } from '../types';
 import type { Option, Options } from './types';
+
+/** What the items are. */
+const getWords = (): ItemWords => [
+	/* translators: %s: Number of settings. */
+	__( '%s setting' ),
+	/* translators: %s: Number of settings. */
+	__( '%s settings' ),
+];
 
 type Changes = Record< string, string >;
 
@@ -171,7 +183,11 @@ export function OptionsScreen( {
 		<AdminScreen
 			admin={ admin }
 			navigation={ getNavigation( screen ) }
-			count={ getItemCount( data.length, paginationInfo.totalItems ) }
+			count={ getItemCount(
+				data.length,
+				paginationInfo.totalItems,
+				getWords()
+			) }
 		>
 			<ChangesContext.Provider value={ context }>
 				<AdminList

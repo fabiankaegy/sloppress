@@ -34,6 +34,7 @@ const WP_ADMIN_APP_COMMON_WORDS = array(
 	'author',
 	'automatic',
 	'avatar',
+	'background',
 	'box',
 	'categories',
 	'category',
@@ -66,6 +67,7 @@ const WP_ADMIN_APP_COMMON_WORDS = array(
 	'erase',
 	'events',
 	'everywhere',
+	'existing',
 	'export',
 	'feature',
 	'field',
@@ -81,6 +83,7 @@ const WP_ADMIN_APP_COMMON_WORDS = array(
 	'group',
 	'groups',
 	'guide',
+	'header',
 	'highlighting',
 	'icon',
 	'identity',
@@ -97,6 +100,7 @@ const WP_ADMIN_APP_COMMON_WORDS = array(
 	'link',
 	'links',
 	'list',
+	'live',
 	'logo',
 	'maximum',
 	'media',
@@ -133,6 +137,7 @@ const WP_ADMIN_APP_COMMON_WORDS = array(
 	'policy',
 	'post',
 	'posts',
+	'preview',
 	'primary',
 	'privacy',
 	'product',
@@ -142,6 +147,7 @@ const WP_ADMIN_APP_COMMON_WORDS = array(
 	'rating',
 	'region',
 	'registration',
+	'relationship',
 	'request',
 	'requests',
 	'reset',
@@ -152,10 +158,12 @@ const WP_ADMIN_APP_COMMON_WORDS = array(
 	'scheme',
 	'scrolling',
 	'search',
+	'select',
 	'selected',
 	'send',
 	'services',
 	'settings',
+	'setup',
 	'shortcuts',
 	'site',
 	'sites',
@@ -165,6 +173,7 @@ const WP_ADMIN_APP_COMMON_WORDS = array(
 	'status',
 	'tag',
 	'tags',
+	'target',
 	'term',
 	'terms',
 	'text',
@@ -207,8 +216,8 @@ function wp_admin_app_get_label( $label, $noun = '' ) {
 	if ( ! preg_match( '/\S[\s\-\/]+\p{Lu}\p{Ll}/u', $label ) || ! str_starts_with( determine_locale(), 'en' ) ) {
 		return $label;
 	}
-	// What is in quotes is the title of something.
-	list( $label, $quote ) = array( ...preg_split( '/(?=[“"„«])/u', $label, 2 ), '' );
+	// What is in quotes, or after a colon, is the title of something.
+	list( $label, $quote ) = array( ...preg_split( '/(?=[“"„«:])/u', $label, 2 ), '' );
 
 	$is_common = true;
 	$changed   = preg_replace_callback(

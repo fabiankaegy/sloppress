@@ -1,5 +1,6 @@
 import type { SupportedLayouts } from '@wordpress/dataviews';
 import type { ScreenData } from '@wordpress/routes-admin-app';
+import type { ItemWords } from '../questions';
 import type {
 	ListAction,
 	ListField,
@@ -103,6 +104,8 @@ export type ChosenOptions = Record< string, Record< string, string > >;
 
 /** What `wp_admin_app_get_patterns_screen()` returns, with the height of each preview. */
 export interface PatternsData extends ScreenData {
+	/** What the items are. */
+	itemWords: ItemWords;
 	/** The URL of the list without any filters. */
 	url: string;
 	labels: { add: string; search: string; notFound: string };

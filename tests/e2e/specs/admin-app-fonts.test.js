@@ -148,13 +148,13 @@ test.describe( 'Fonts in the admin app', () => {
 		await page.getByRole( 'link', { name: 'Harbour fonts' } ).click();
 		await expect( page ).toHaveURL( /collection=e2e-fonts/ );
 		await expect(
-			page.getByText( 'Showing 20 of 30 items' ).first()
+			page.getByText( 'Showing 20 of 30 fonts' ).first()
 		).toBeVisible();
 
 		await page
 			.getByRole( 'searchbox', { name: 'Search fonts' } )
 			.fill( 'lantern 28' );
-		await expect( page.getByText( '1 item' ).first() ).toBeVisible();
+		await expect( page.getByText( '1 font' ).first() ).toBeVisible();
 		await getFont( page, 'Lantern 28' ).click();
 
 		const install = page.getByRole( 'button', { name: 'Install' } );

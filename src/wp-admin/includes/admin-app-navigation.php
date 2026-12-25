@@ -201,6 +201,7 @@ function wp_admin_app_get_navigation_screen() {
 		'fieldsUrl'     => $classic,
 		'convertUrl'    => $is_classic && wp_is_block_theme() ? wp_admin_app_get_navigation_url( 'new' ) . "&from={$menu->get_key()}" : null,
 		'previewNonce'  => wp_create_nonce( 'wp-menu-preview' ),
+		'homeUrl'       => home_url( '/' ),
 		'draft'         => wp_generate_uuid4(),
 		'view'          => get_user_setting( 'site_menu_view', null ),
 		'sources'       => wp_admin_app_get_menu_item_sources( ! $is_classic ),

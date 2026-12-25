@@ -358,7 +358,11 @@ export function TemplatesScreen( { screen }: { screen: TemplatesData } ) {
 			navigation={ getNavigation( screen ) }
 			count={
 				paginationInfo.totalItems
-					? getItemCount( data.length, paginationInfo.totalItems )
+					? getItemCount(
+							data.length,
+							paginationInfo.totalItems,
+							screen.itemWords
+						)
 					: undefined
 			}
 			actions={ [
@@ -417,6 +421,7 @@ export function TemplatesScreen( { screen }: { screen: TemplatesData } ) {
 						isItemClickable={ () => true }
 						renderItemLink={ renderItemLink }
 						searchLabel={ labels.search }
+						itemWords={ screen.itemWords }
 						emptyTitle={
 							( hasUsesFilter && getCountingMessage( uses ) ) ||
 							labels.notFound

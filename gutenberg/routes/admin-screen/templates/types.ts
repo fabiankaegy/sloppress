@@ -1,5 +1,6 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
 import type { SupportedLayouts } from '@wordpress/dataviews';
+import type { ItemWords } from '../questions';
 import type { Screen as AdminScreenData } from '../types';
 import type {
 	ListAction,
@@ -78,6 +79,8 @@ export interface Area {
 
 /** What `wp_admin_app_get_templates_screen()` returns. */
 export interface TemplatesData extends ScreenData {
+	/** What the items are. */
+	itemWords: ItemWords;
 	tabs: AdminScreenData[ 'tabs' ];
 	postType: 'wp_template' | 'wp_template_part';
 	/** The URL of the list without any filters. */

@@ -92,7 +92,22 @@
 			border-radius: var(--wpds-border-radius-lg);
 		}
 
+		/* Everything starts at the same edge as the title. */
+		&:has(.wp-people-group) .column {
+			margin-inline: 0;
+			padding-inline: 0;
+		}
+
+		:is(.column.aligncenter, .wp-people-group-title, .wp-person) {
+			text-align: start;
+		}
+
+		.wp-person-avatar {
+			margin-inline: 0;
+		}
+
 		.wp-person .web {
+			padding-inline: 0;
 			color: var(--wpds-color-foreground-content-neutral);
 			font: var(--wp-admin-text-label);
 		}

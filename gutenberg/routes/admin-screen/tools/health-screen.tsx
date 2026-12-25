@@ -9,7 +9,6 @@ import {
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
 import { Badge } from '@wordpress/ui';
-import type { ComponentProps } from 'react';
 import { getScore } from '../dashboard/widgets/site-health';
 import { getNavigation } from '../tabs';
 import { Disclosure } from './disclosure';
@@ -22,16 +21,6 @@ import {
 	type HealthCounts,
 } from './health-tests';
 import type { Health, HealthResult, HealthStatus, ToolProps } from './types';
-
-/** The colors that WordPress and plugins use for the category of a test. */
-const BADGES: Record< string, ComponentProps< typeof Badge >[ 'intent' ] > = {
-	blue: 'none',
-	gray: 'draft',
-	green: 'stable',
-	orange: 'medium',
-	purple: 'informational',
-	red: 'high',
-};
 
 const RADIUS = 34;
 const LENGTH = 2 * Math.PI * RADIUS;
@@ -218,11 +207,7 @@ function ResultRow( { entry }: { entry: Entry } ) {
 				</>
 			}
 			detail={
-				badge?.label && (
-					<Badge intent={ BADGES[ badge.color ] ?? 'none' }>
-						{ badge.label }
-					</Badge>
-				)
+				badge?.label && <Badge intent="draft">{ badge.label }</Badge>
 			}
 		>
 			{ description === undefined ? (

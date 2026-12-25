@@ -82,6 +82,11 @@
 		--admin-app-phone-media-width: 76px;
 	}
 
+	.admin-app__list .admin-app__icon.is-theme {
+		width: 32px;
+		height: 32px;
+	}
+
 	.admin-app__phone-value .admin-app__row-notes {
 		margin-inline-start: calc(-1 * var(--wpds-dimension-size-md) - var(--wpds-dimension-gap-md));
 	}

@@ -316,7 +316,7 @@ export function NavigationScreen( { screen }: { screen: NavigationData } ) {
 	}
 
 	const getPreviewUrl = ( item?: MenuItem ) => {
-		const url = item?.info.viewUrl ?? '/';
+		const url = item?.info.viewUrl ?? screen.homeUrl;
 		return `${ url }${
 			url.includes( '?' ) ? '&' : '?'
 		}wp-menu-preview=${ draft }&wp-menu=${ screen.key }`;
@@ -852,7 +852,6 @@ export function NavigationScreen( { screen }: { screen: NavigationData } ) {
 					label: item.children.length
 						? __( 'Remove…' )
 						: __( 'Remove' ),
-					isDestructive: true,
 				},
 			],
 		];

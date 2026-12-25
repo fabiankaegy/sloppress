@@ -41,7 +41,7 @@ The components in `pages.ts` are in one script, with the dashboard and the other
 - **A list:** `AdminList` from `@wordpress/routes-admin-app/list`, which is `DataViews` with the rules that all lists have. Tell it what to say when it has nothing (`emptyTitle`, `emptyText`), and how to add the first item (`emptyAction`). It decides when the search and the filters show. On a phone, an item has its title first, and then at most two values. Say which with `phoneFields`: the ones that people look for, such as the status and the date. Otherwise, these are the first two columns. `getPhoneUnit` says what a number counts, such as "posts". Keep the page, the search and the filters in the URL with `admin.navigate( url )`, and read them from `$_GET` in PHP. `admin-post-list/` does that.
 - **A form:** `useRecordForm()` and `RecordForm` from `@wordpress/dataviews`. `admin-post-list/quick-edit.tsx` does that, also with errors for a field that come from the server.
 - **A form with meta boxes:** `MetaBoxForm` in `meta-boxes/`, with the boxes from `wp_admin_app_read_meta_boxes()`. `links/link-screen.tsx` does that. One form is around both panels, so a box of a plugin can be in each. Give the component of a box in `components`, by its ID. A box without one keeps its markup. The values of the fields are in `useFormValues()`, and a control that is no input of the browser, such as a switch, needs a `ValueField` with its name.
-- **The header:** Data from PHP can have a `primaryAction`, which is the button with a plus, `links`, and a `description` when there is something to say. The prop `actions` has more buttons. `navigation` has the views of a list, or the parts of a screen. Give a view its number as `count`, not in the label. One with a count of 0 only shows while it is open. Call the first one "All". `count` is the text next to the title, such as "Showing 20 of 300 items" from `getItemCount( 20, 300 )`.
+- **The header:** Data from PHP can have a `primaryAction`, which is the button with a plus, `links`, and a `description` when there is something to say. The prop `actions` has more buttons. `navigation` has the views of a list, or the parts of a screen. Give a view its number as `count`, not in the label. One with a count of 0 only shows while it is open. Call the first one "All". `count` is the text next to the title, such as "Showing 20 of 300 posts" from `getItemCount( 20, 300, itemWords )`. `AdminList` gets the same `itemWords`.
 - **The buttons of the header on a phone:** Only the most important one stays, so that there is room for the title: the one that opens the other panel, or the one with the plus. A button that saves (`variant: 'primary'`) stays next to it, because people have to see it. The others move into the menu on their own.
 - **Two or three things next to each other:** Panels, see below. Do not draw a line in one surface.
 - **A notice:** `admin.showMessage( text )` for what is only interesting now. Anything else is an admin notice in PHP, or `Notice` from `@wordpress/ui`.
@@ -110,12 +110,22 @@ All screens are one design, so a screen never needs its own version of something
 
 Look at the screen when it is empty, when nothing matches, with one item and with a thousand, on a phone, at 200 % zoom, in a right-to-left language, and with texts that are 40 % longer, like German.
 
+### Adding something
+
+Where the form for a new item is depends on the form:
+
+- **A panel next to the list** when the list and the form help each other, such as for categories and tags. People see what is there while they name the new one, and can add several.
+- **A dialog** when the editor opens after it, such as for patterns and templates. It only asks for what the editor needs to start.
+- **A screen** for a long form, such as for users.
+
 ### Forms
 
 Every form looks the same, on a page and in a panel, no matter whether it is for settings, a new item, or one that exists.
 
 - **Sections, no cards.** A section has its heading at the start, one sentence below it that says what it is for, and the fields next to it. On a phone, and in a panel, the fields are below the heading. A line is between two sections. A short form in a panel, such as the one to add a category, needs no sections.
 - **Fields** have their label above them, and what explains them below. Two short ones that belong together, such as a first and a last name, share a line. A form does not get wider than its fields need.
+- **A switch** is for something that is on or off. A checkbox is for picking several, or for agreeing to something.
+- **A required field** says "(required)" after its label. A star would need a text that explains it.
 - **One footer,** in the color of the panel, with a line above it. It stays in view. `AdminPanel` has it as `footer`, and the class `admin-app__form-footer` is for a form that is the whole page. Do not add styles for the buttons in it.
 - **"Save" is always at the end** and the only primary button. It waits until something is different, and says "Saved" afterwards. A form for something new says what it adds there, such as "Add category".
 - **What deletes is at the start,** as red text in the normal weight: a tertiary button with `isDestructive`, as the first child. Everything else that someone can do with the item is in the menu of the header.

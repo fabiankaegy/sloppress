@@ -24,7 +24,6 @@ export interface Action {
 	label: string;
 	href?: string;
 	disabled?: boolean;
-	isDestructive?: boolean;
 }
 
 /** A place in the menu: next to an item, or in its submenu. */
@@ -269,9 +268,6 @@ const ItemRow = memo( function UnmemoizedItemRow( {
 												key={ action.id }
 												href={ action.href }
 												disabled={ action.disabled }
-												isDestructive={
-													action.isDestructive
-												}
 												onClick={ () => {
 													onClose();
 													onAction( action.id, row );

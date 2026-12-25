@@ -160,3 +160,15 @@
 .admin-app__style-book > svg {
 	place-self: center;
 }
+
+/* The package of the controls has these in uppercase and small, with `!important`. */
+.admin-app .global-styles-ui-subtitle {
+	font: var(--wp-admin-text-heading) !important;
+	text-transform: none;
+}
+
+/* A choice looks the same here as on the first view. */
+/* stylelint-disable-next-line selector-class-pattern -- The class is from the package. */
+.admin-app .global-styles-ui-variations_item.is-active .global-styles-ui-variations_item-preview {
+	outline-color: var(--wpds-color-stroke-interactive-brand);
+}
