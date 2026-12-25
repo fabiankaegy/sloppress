@@ -40,6 +40,8 @@ const ACTIONS: Action< Item >[] = [
 function List( props: {
 	phoneFields?: () => string[];
 	getPhoneUnit?: ( item: Item, field: string ) => string | undefined;
+	fields?: Field< Item >[];
+	isLoading?: boolean;
 } ) {
 	const [ view, setView ] = useState< View >( {
 		type: 'table',
@@ -179,6 +181,34 @@ describe( 'A list on a phone', () => {
 			.element( getRow().getByText( 'Count' ) )
 			.not.toBeInTheDocument();
 		expect( getTop( '12 replies' ) ).toBe( getTop( 'Ana' ) );
+	} );
+
+	it( 'keeps its cells and the focus when the server sends the same fields again', async () => {
+		const { rerender } = await render( <List /> );
+		const link = getRow().getByRole( 'link', { name: '12' } );
+		const element = link.element() as HTMLElement;
+		element.focus();
+
+		await rerender(
+			<List fields={ FIELDS.map( ( field ) => ( { ...field } ) ) } />
+		);
+
+		expect( link.element() ).toBe( element );
+		await expect.element( link ).toHaveFocus();
+	} );
+
+	it( 'gives the focus back when it has loaded', async () => {
+		const { rerender } = await render( <List /> );
+		const link = getRow().getByRole( 'link', { name: '12' } );
+		const element = link.element() as HTMLElement;
+		element.focus();
+
+		await rerender( <List isLoading /> );
+		// The browser takes it away.
+		await expect.poll( () => element.matches( ':focus' ) ).toBe( false );
+		await rerender( <List /> );
+
+		await expect.element( link ).toHaveFocus();
 	} );
 
 	it( 'has the actions for selected items at the bottom, and nothing moves', async () => {

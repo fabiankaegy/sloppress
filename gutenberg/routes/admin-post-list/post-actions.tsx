@@ -2,7 +2,7 @@ import type { Action, RenderModalProps } from '@wordpress/dataviews';
 import { useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { backup, drawerRight, external, trash } from '@wordpress/icons';
-import { clickRowAction } from '@wordpress/routes-admin-app';
+import { clickRowAction } from '@wordpress/routes-admin-app/row-action';
 import type { ReactNode } from 'react';
 import { InputControl, Text } from '@wordpress/ui';
 import { ActionDialog } from '../admin-screen/action-dialog';

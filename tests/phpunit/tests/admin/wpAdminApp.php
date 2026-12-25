@@ -1568,6 +1568,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 					'wp-components-js',
 					'wp-theme-js',
 					'wp-admin-app-ui-js',
+					'wp-admin-app-forms-js',
 					'wp-admin-app-overlays-js',
 					'wp-admin-app-dataviews-js',
 					'wp-admin-app-posts-js',
@@ -1644,6 +1645,25 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 			}
 			$this->assertStringContainsString( 'window.wpAdminAppBundles =', $html, "$name should publish remaining bundle map" );
 			$this->assertStringContainsString( 'window.wp?.adminApp?.start?.();', $html, "$name should boot the app" );
+		}
+
+		// Site screens and the post form also share the wp-admin-app-ui runtime.
+		$GLOBALS['wp_scripts'] = null;
+		$scripts               = wp_scripts();
+		foreach ( array(
+			'wp-admin-app-connectors',
+			'wp-admin-app-fonts',
+			'wp-admin-app-navigation',
+			'wp-admin-app-patterns',
+			'wp-admin-app-post-form',
+			'wp-admin-app-styles',
+			'wp-admin-app-templates',
+		) as $handle ) {
+			$this->assertContains(
+				'wp-admin-app-ui',
+				$scripts->registered[ $handle ]->deps,
+				"$handle should depend on wp-admin-app-ui"
+			);
 		}
 	}
 

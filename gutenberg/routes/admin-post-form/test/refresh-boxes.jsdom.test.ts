@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { followBoxes } from '../refresh-boxes';
+import { followBoxes, getBoxValues } from '../refresh-boxes';
 import type { PostBoxes } from '../types';
 
 const elements = vi.hoisted( () => new WeakMap< Element, Element >() );
@@ -271,4 +271,38 @@ it( 'needs no new page for custom fields that nobody sees', () => {
 	expect( save( fields( { 1: 'new', 2: 'another' } ) ).isShown ).toBe(
 		false
 	);
+} );
+
+it( 'compares what is in the boxes, wherever these are', () => {
+	document.body.innerHTML = `<form>
+		<div data-part="hidden"><input type="hidden" name="_wpnonce" value="1"></div>
+		<div data-part="main">
+			<div class="postbox" id="a"><input type="hidden" name="photo"><textarea class="wp-editor-area" name="text"></textarea></div>
+			<div class="postbox" id="b"><input type="checkbox" name="shown" value="1"><i><input name="works[]" value="1"></i><i><input name="works[]" value="2"></i></div>
+		</div>
+	</form>`;
+	const form = document.querySelector( 'form' )!;
+	const get = ( selector: string ) =>
+		form.querySelector< HTMLInputElement >( selector )!;
+	const before = getBoxValues( form );
+
+	get( '#b' ).after( get( '#a' ) );
+	get( '[name=_wpnonce]' ).value = '2';
+	get( '[name=text]' ).value = 'Cleaned up.';
+	expect( getBoxValues( form ) ).toBe( before );
+
+	const isDifferentAfter = ( change: () => void ) => {
+		const last = getBoxValues( form );
+		change();
+		return getBoxValues( form ) !== last;
+	};
+	expect(
+		[
+			() => ( get( '[name=photo]' ).value = '7' ),
+			() => ( get( '[name=shown]' ).checked = true ),
+			() => get( 'i:last-of-type' ).after( get( 'i' ) ),
+			() => ( get( '[name=photo]' ).disabled = true ),
+			() => get( 'i' ).remove(),
+		].map( isDifferentAfter )
+	).toEqual( [ true, true, true, true, true ] );
 } );

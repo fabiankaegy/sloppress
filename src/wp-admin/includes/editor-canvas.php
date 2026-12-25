@@ -426,6 +426,10 @@ function _wp_render_editor_canvas_blocks( string $content, string $root_layout, 
 
 	$blocks       = new WP_Editor_Canvas_Blocks();
 	$prepare_html = static function ( string $html, array $block ) use ( $blocks, $has_layout, $set_size ): string {
+		if ( doing_filter( 'get_the_excerpt' ) ) {
+			// Only the text of this block is needed, and what the editor adds would count as words.
+			return $html;
+		}
 		$name       = $block['blockName'];
 		$class      = wp_get_block_default_classname( $name );
 		$is_wrapped = false;

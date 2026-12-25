@@ -2,6 +2,7 @@
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { addPagePlugin } from '../fixtures/page-plugin';
 import { markPage } from '../utils/admin-app';
 
 const getApp = ( page ) => page.locator( '#wp-admin-app' );
@@ -57,6 +58,7 @@ test.describe( 'Split bundles in the admin app', () => {
 			'wp-components-js',
 			'wp-theme-js',
 			'wp-admin-app-ui-js',
+			'wp-admin-app-forms-js',
 			'wp-admin-app-dataviews-js',
 			'wp-admin-app-posts-js',
 			'wp-admin-app-list-js',
@@ -351,5 +353,77 @@ test.describe( 'Split bundles in the admin app', () => {
 		} finally {
 			await setScheme( initialScheme );
 		}
+	} );
+
+	test( 'runs a plugin inline before script only after its dependencies finish', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_bundle_inline_order',
+			`add_action( 'admin_enqueue_scripts', function () {
+				wp_register_script( 'e2e-inline-dep', admin_url( 'e2e-inline-dep.js' ), array(), null );
+				wp_add_inline_script( 'e2e-inline-dep', 'window.e2eOrder = [ "dep-before" ];', 'before' );
+				wp_add_inline_script( 'e2e-inline-dep', 'window.e2eDepReady = true; window.e2eOrder.push( "dep-after" );', 'after' );
+				wp_register_script( 'e2e-inline-plugin', admin_url( 'e2e-inline-plugin.js' ), array( 'e2e-inline-dep' ), null );
+				wp_add_inline_script( 'e2e-inline-plugin', 'window.e2eOrder.push( "plugin-before:" + Boolean( window.e2eDepReady ) );', 'before' );
+				wp_add_inline_script( 'e2e-inline-plugin', 'window.e2eOrder.push( "plugin-after" );', 'after' );
+				$scripts = wp_scripts();
+				if ( isset( $scripts->registered['wp-admin-app-posts'] ) ) {
+					$scripts->registered['wp-admin-app-posts']->deps[] = 'e2e-inline-plugin';
+				}
+			}, 20 );`
+		);
+
+		let depFinished = false;
+		let pluginRequestedBeforeDepFinished = false;
+		await page.route( '**/e2e-inline-dep.js*', async ( route ) => {
+			await new Promise( ( resolve ) => setTimeout( resolve, 80 ) );
+			depFinished = true;
+			await route.fulfill( {
+				contentType: 'application/javascript',
+				headers: { 'cache-control': 'public, max-age=60' },
+				body: 'window.e2eOrder.push( "dep-script" );',
+			} );
+		} );
+		await page.route( '**/e2e-inline-plugin.js*', async ( route ) => {
+			if ( ! depFinished ) {
+				pluginRequestedBeforeDepFinished = true;
+			}
+			await route.fulfill( {
+				contentType: 'application/javascript',
+				headers: { 'cache-control': 'public, max-age=60' },
+				body: 'window.e2eOrder.push( "plugin-script" );',
+			} );
+		} );
+
+		// Disable idle preloading so the click triggers `loadBundle( 'posts' )`.
+		await page.addInitScript( () => {
+			Object.defineProperty( navigator, 'connection', {
+				configurable: true,
+				value: { saveData: true },
+			} );
+		} );
+
+		await admin.visitAdminPage( 'options-general.php' );
+		await expect( heading( page, 'General' ) ).toBeVisible();
+		const expectSamePage = await markPage( page );
+
+		await page.locator( '#adminmenu a[href="edit.php"]' ).first().click();
+		await expect( heading( page, 'Posts' ) ).toBeVisible();
+		await expectSamePage();
+
+		expect( pluginRequestedBeforeDepFinished ).toBe( true );
+		expect( await page.evaluate( () => window.e2eOrder ) ).toEqual( [
+			'dep-before',
+			'dep-script',
+			'dep-after',
+			'plugin-before:true',
+			'plugin-script',
+			'plugin-after',
+		] );
 	} );
 } );

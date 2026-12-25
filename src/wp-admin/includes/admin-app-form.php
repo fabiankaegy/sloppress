@@ -235,6 +235,10 @@ function wp_admin_app_get_control_assets() {
 	wp_enqueue_script( 'wp-format-library' );
 	wp_enqueue_style( 'wp-editor' );
 	wp_enqueue_style( 'wp-format-library' );
+	if ( wp_use_media_picker() ) {
+		// The page did not print this, because it had no such control. See _wp_prepare_media_dialogs().
+		wp_add_inline_script( 'wp-media-utils', _wp_get_media_picker_script(), 'before' );
+	}
 
 	ob_start();
 	wp_styles()->do_items();

@@ -55,6 +55,8 @@ function wp_admin_app_supports_post_type( $post_type ) {
 	return $post_type_object
 		&& $post_type_object->show_ui
 		&& 'attachment' !== $post_type
+		// Without the screen for patterns, only the classic list can import one.
+		&& ( 'wp_block' !== $post_type || wp_get_admin_app_screens() )
 		&& current_user_can( $post_type_object->cap->edit_posts );
 }
 
@@ -270,32 +272,6 @@ function wp_admin_app_print_prefetch_script() {
 			array( 'id' => 'wp-admin-app-prefetch' )
 		);
 	}
-}
-
-/**
- * Enqueues the media library for a button that opens it. On a screen of the app, its scripts are in a template, and
- * the script of the button runs them with `wpAdminAppListeners.run()` when someone gets close to it.
- *
- * When something else on the screen has asked for the library, it is in the page as always.
- *
- * @since 7.3.0
- */
-function wp_admin_app_enqueue_media() {
-	if ( ! wp_style_is( 'wp-admin-app' ) || did_action( 'wp_enqueue_media' ) ) {
-		wp_enqueue_media();
-		return;
-	}
-	$scripts = wp_scripts();
-	$queue   = $scripts->queue;
-	wp_enqueue_media();
-	$waiting = array_diff( $scripts->queue, $queue );
-	wp_dequeue_script( $waiting );
-	$done = $scripts->done;
-	echo '<template class="wp-media-scripts">';
-	$scripts->do_items( $waiting );
-	echo '</template>';
-	// Another script on the screen can need some of them.
-	$scripts->done = $done;
 }
 
 /**
@@ -556,7 +532,7 @@ function wp_admin_app_print_page_data() {
 		for ( const id of [ 'wpcontent', 'wpbody-content' ] ) {
 			page.surroundings[ id ] = Array.from(
 				document.getElementById( id ).children
-			).filter( ( element ) => ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, #screen-meta, #screen-meta-links, .clear, script, noscript, style, link' ) ).map( ( element ) => element.cloneNode( true ) );
+			).filter( ( element ) => ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, #screen-meta, #screen-meta-links, #wp-admin-notifications, .clear, script, noscript, style, link' ) ).map( ( element ) => element.cloneNode( true ) );
 		}
 		page.parts = {};
 		const copyElements = ( element ) => {
@@ -847,6 +823,7 @@ function wp_admin_app_get_scripts( $classic_url, $data = array() ) {
 		'posts'          => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-posts', $known ),
 		'list'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-list', $known ),
 		'terms'          => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-list', $known ),
+		'forms'          => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-forms', $known ),
 		'overlays'       => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-overlays', $known ),
 		'quick-edit'     => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-quick-edit', $known ),
 		'post-form'      => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-post-form', $known ),

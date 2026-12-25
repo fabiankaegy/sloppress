@@ -16,21 +16,7 @@
 		$removeButton = $( '#js-remove-site-icon' ),
 		$adminBarSiteName = $( '#wp-admin-bar-site-name' ),
 		$adminBarSiteNameLink = $adminBarSiteName.children( 'a' ).first(),
-		isOpening = false,
 		frame;
-
-	/**
-	 * Loads the media library. In the admin app, it is only there when someone needs it.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @see wp_admin_app_enqueue_media()
-	 */
-	function loadMedia() {
-		return window.wpAdminAppListeners?.run( document.querySelector( 'template.wp-media-scripts' ) );
-	}
-
-	$chooseButton.one( 'pointerover focus', loadMedia );
 
 	/**
 	 * Calculate image selection options based on the attachment dimensions.
@@ -82,20 +68,39 @@
 		return imgSelectOptions;
 	}
 
+	$chooseButton.on( 'pointerenter focus', function () {
+		if ( wp.chooseImage ) {
+			wp.chooseImage.preload();
+		}
+	} );
+
 	/**
 	 * Initializes the media frame for selecting or cropping an image.
 	 *
 	 * @since 6.5.0
 	 */
-	$chooseButton.on( 'click', async function () {
+	$chooseButton.on( 'click', function () {
 		var $el = $( this );
 
-		if ( isOpening ) {
+		if ( wp.chooseImage ) {
+			wp.chooseImage( {
+				button: this,
+				title: $el.data( 'choose-text' ),
+				buttonLabel: $el.data( 'update' ),
+				value: parseInt( $hiddenDataField.val(), 10 ) || undefined,
+				crop: {
+					width: $el.data( 'size' ),
+					height: $el.data( 'size' ),
+					context: 'site-icon',
+				},
+			} ).then( function ( image ) {
+				if ( image ) {
+					$hiddenDataField.val( image.id );
+					switchToUpdate( image );
+				}
+			} );
 			return;
 		}
-		isOpening = true;
-		await loadMedia();
-		isOpening = false;
 
 		// Create the media frame.
 		frame = wp.media( {

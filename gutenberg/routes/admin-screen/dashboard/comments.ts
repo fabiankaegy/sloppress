@@ -1,10 +1,9 @@
 import { __ } from '@wordpress/i18n';
+import { postAjax, type AdminScreenState } from '@wordpress/routes-admin-app';
 import {
-	postAjax,
 	useOptimisticState,
-	type AdminScreenState,
 	type Saved,
-} from '@wordpress/routes-admin-app';
+} from '@wordpress/routes-admin-app/optimistic-state';
 import type { ActivityData, Comment, CommentCounts } from './types';
 
 export type CommentState = Pick< ActivityData, 'comments' | 'counts' >;

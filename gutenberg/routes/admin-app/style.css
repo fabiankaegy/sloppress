@@ -188,6 +188,90 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	}
 }
 
+/*
+ * Movement between screens. The content fades in, and that of a panel at the side also comes a short way.
+ * A new screen has new elements, so nothing here runs for a change in a list or for another item in a panel.
+ * All of it can be used from the first moment. `panel-movement.ts` moves the edges between the panels.
+ */
+.has-movement .admin-app__page > * {
+	transition:
+		opacity 150ms ease-out,
+		transform var(--wpds-motion-duration-md) var(--wpds-motion-easing-expressive);
+
+	/* Not from nothing, because an empty screen would flash. */
+	@starting-style {
+		opacity: 0.5;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.has-movement .admin-app__panel:not(.is-main) > .admin-app__page > * {
+		@starting-style {
+			transform: translateX(16px);
+		}
+
+		&:dir(rtl) {
+			@starting-style {
+				transform: translateX(-16px);
+			}
+		}
+	}
+}
+
+.admin-app__moving-edge {
+	position: absolute;
+	inset-block: 0;
+	z-index: 2;
+	overflow: clip;
+	pointer-events: none;
+
+	> div {
+		position: absolute;
+		inset-block: 0;
+		background: var(--wp-admin-chrome-bg);
+		animation: admin-app-edge var(--wpds-motion-duration-md) var(--wpds-motion-easing-expressive);
+	}
+
+	/* The sheet that the edge pushes away. */
+	> div::before {
+		position: absolute;
+		inset-block: 0;
+		width: 100vw;
+		background: var(--wpds-color-background-surface-neutral);
+		content: "";
+	}
+
+	/* The round corners of the panel behind the edge. Only the shadow in its corners shows. */
+	> div::after {
+		position: absolute;
+		inset-block: 0;
+		width: calc(2 * var(--wpds-border-radius-xl));
+		box-shadow: 0 0 0 var(--wpds-border-radius-xl) var(--wp-admin-chrome-bg);
+		clip-path: inset(0);
+		content: "";
+	}
+
+	&[data-to="start"] > div::before,
+	&[data-to="end"] > div::after {
+		inset-inline-end: 100%;
+		border-start-end-radius: var(--wpds-border-radius-xl);
+		border-end-end-radius: var(--wpds-border-radius-xl);
+	}
+
+	&[data-to="end"] > div::before,
+	&[data-to="start"] > div::after {
+		inset-inline-start: 100%;
+		border-start-start-radius: var(--wpds-border-radius-xl);
+		border-end-start-radius: var(--wpds-border-radius-xl);
+	}
+}
+
+@keyframes admin-app-edge {
+	from {
+		transform: translateX(var(--from));
+	}
+}
+
 /* What is next to the title: how many items there are. */
 
 .admin-app__count {
@@ -247,7 +331,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 /*
  * A list on a phone. An item has its title first, and then its marks and the values that its list
- * has chosen. See `preparePhoneFields()`. There are no columns, so they need no titles. All of it
+ * has chosen. See `PhoneCell`. There are no columns, so they need no titles. All of it
  * is text that flows: only the title has a line of its own, and the rest shares the next one.
  */
 
@@ -766,7 +850,8 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	display: none;
 }
 
-.admin-app__notices :is(.notice, .updated, .error) {
+/* On some screens, the styles of WordPress come after these. */
+.admin-app .admin-app__notices :is(.notice, .updated, .error) {
 	box-sizing: border-box;
 	/* Some have a width in their markup, for the space around them on the classic screen. */
 	min-width: 100%;
@@ -781,6 +866,25 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	background: var(--wpds-color-background-surface-info-weak);
 	box-shadow: none;
 	color: var(--wpds-color-foreground-content-neutral);
+	/* Such as an address, on a phone. */
+	overflow-wrap: anywhere;
+}
+
+.admin-app :is(.notice, .updated, .error):is(div) :is(input, select, textarea, button, .button, img) {
+	max-width: 100%;
+}
+
+.admin-app :is(.notice, .updated, .error):is(div) :is(button, .button) {
+	white-space: normal;
+}
+
+@media (max-width: 782px) {
+
+	/* The buttons of core have one tall line here. These can have several. */
+	.admin-app :is(.notice, .updated, .error):is(div) .button {
+		padding-block: calc(var(--wpds-dimension-padding-sm) + 1px);
+		line-height: var(--wpds-typography-line-height-sm);
+	}
 }
 
 .admin-app :is(.notice-error, .error):is(div) {
@@ -810,11 +914,6 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 .admin-app :is(.notice, .updated, .error).is-dismissible:is(div) {
 	padding-inline-end: calc(2 * var(--wpds-dimension-padding-2xl));
-}
-
-.admin-app .notice-dismiss {
-	inset-block-start: 50%;
-	transform: translateY(-50%);
 }
 
 /* Shows that a screen is loading, while the last one is still there. */

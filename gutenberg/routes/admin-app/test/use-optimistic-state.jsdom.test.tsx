@@ -15,9 +15,12 @@ function useTestState( serverState: State, onError: ( error: Error ) => void ) {
 	return useOptimisticState(
 		{
 			change: ( run ) =>
-				startTransition( async () => {
-					await run().catch( onError );
-				} ),
+				new Promise( ( resolve ) =>
+					startTransition( async () => {
+						await run().catch( onError );
+						resolve( true );
+					} )
+				),
 		},
 		serverState,
 		reduce
@@ -44,9 +47,9 @@ describe( 'useOptimisticState', () => {
 			useTestState( server, vi.fn() )
 		);
 		const request = createRequest();
-		await act( async () =>
-			result.current[ 1 ]( { hide: 'b' }, request.send )
-		);
+		await act( async () => {
+			void result.current[ 1 ]( { hide: 'b' }, request.send );
+		} );
 		expect( result.current[ 0 ].hidden ).toEqual( [ 'a', 'b' ] );
 		await request.succeed();
 		expect( result.current[ 0 ].hidden ).toEqual( [ 'a', 'b' ] );
@@ -85,9 +88,9 @@ describe( 'useOptimisticState', () => {
 			{ initialProps: { server: { hidden: [ 'a' ] } } }
 		);
 		const request = createRequest();
-		await act( async () =>
-			result.current[ 1 ]( { hide: 'b' }, request.send )
-		);
+		await act( async () => {
+			void result.current[ 1 ]( { hide: 'b' }, request.send );
+		} );
 		await request.succeed();
 		rerender( { server: { hidden: [ 'c' ] } } );
 		expect( result.current[ 0 ].hidden ).toEqual( [ 'c' ] );

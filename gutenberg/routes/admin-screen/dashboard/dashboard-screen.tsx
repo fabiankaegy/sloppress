@@ -5,8 +5,8 @@ import {
 	AdminScreen,
 	postAjax,
 	useAdminScreen,
-	useOptimisticState,
 } from '@wordpress/routes-admin-app';
+import { useOptimisticState } from '@wordpress/routes-admin-app/optimistic-state';
 import { Empty } from '@wordpress/routes-admin-app/empty';
 import type { ComponentType } from 'react';
 import { ServerHtml } from '../server-html';

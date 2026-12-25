@@ -253,6 +253,7 @@ function ViewPickerTable< Item >( {
 	const orderedData = dataByGroup
 		? Array.from( dataByGroup.values() ).flat()
 		: data;
+	const { onConfirmItem } = useContext( DataViewsContext );
 	const { getSelectionProps } = useSelectionProps( {
 		data: orderedData,
 		getItemId,
@@ -261,6 +262,7 @@ function ViewPickerTable< Item >( {
 		onChangeSelection,
 		selectionMode: isMultiselect ? 'multi' : 'single-clearable',
 		shouldSelectOnClick: true,
+		onConfirm: onConfirmItem,
 	} );
 
 	const tableNoticeId = useId();

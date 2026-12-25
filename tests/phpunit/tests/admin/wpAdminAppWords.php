@@ -90,4 +90,62 @@ class Tests_Admin_wpAdminAppWords extends WP_UnitTestCase {
 		$this->assertNull( wp_admin_app_get_settings_title( 'users.php' ) );
 		unset( $GLOBALS['submenu'] );
 	}
+
+	/**
+	 * @covers ::wp_admin_app_change_menu_labels
+	 * @covers ::wp_admin_app_change_file_editor_labels
+	 */
+	public function test_only_the_labels_of_wordpress_in_the_menu_change() {
+		global $submenu;
+		$before = $submenu;
+		register_post_type(
+			'book',
+			array(
+				'labels' => array(
+					'name'          => 'Books',
+					'singular_name' => 'Book',
+				),
+			)
+		);
+		register_taxonomy( 'topic', 'book' );
+		$submenu = array(
+			'edit.php?post_type=book' => array(
+				5  => array( 'All Books', 'edit_posts', 'edit.php?post_type=book' ),
+				10 => array( 'Add Book', 'edit_posts', 'post-new.php?post_type=book' ),
+				15 => array( 'Media Types', 'edit_posts', 'edit-tags.php?taxonomy=topic&amp;post_type=book' ),
+			),
+			'link-manager.php'        => array(
+				15 => array( 'Link Categories', 'manage_categories', 'edit-tags.php?taxonomy=link_category' ),
+			),
+			'tools.php'               => array(
+				5  => array( 'Available Tools', 'edit_posts', 'tools.php' ),
+				20 => array( 'Site Health <span class="count">4 Items</span>', 'manage_options', 'site-health.php' ),
+				25 => array( 'Export Personal Data <span>4 New Items</span>', 'manage_options', 'export-personal-data.php' ),
+				60 => array( 'Theme File Editor', 'edit_themes', 'theme-editor.php' ),
+			),
+		);
+
+		wp_admin_app_change_menu_labels();
+		// What a plugin adds after that.
+		$submenu['tools.php'][] = array( 'Export Posts', 'manage_options', 'plugin' );
+		wp_admin_app_change_file_editor_labels();
+		$labels  = array_map( static fn( $items ) => array_column( $items, 0 ), $submenu );
+		$submenu = $before;
+
+		$this->assertSame(
+			array(
+				'edit.php?post_type=book' => array( 'All books', 'Add book', 'Media Types' ),
+				'link-manager.php'        => array( 'Link categories' ),
+				'tools.php'               => array( 'Available tools', 'Site Health <span class="count">4 Items</span>', 'Export personal data <span>4 New Items</span>', 'Theme file editor', 'Export Posts' ),
+			),
+			$labels
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_change_menu_labels
+	 */
+	public function test_the_menu_changes_before_plugins_add_items() {
+		$this->assertSame( PHP_INT_MIN, has_action( 'admin_menu', 'wp_admin_app_change_menu_labels' ) );
+	}
 }

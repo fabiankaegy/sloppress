@@ -38,6 +38,13 @@ describe( 'bits', () => {
 			usesContext: [ 'postId' ],
 			fields: [
 				field,
+				{
+					label: 'Old price',
+					type: 'string',
+					args: { key: 'old-price' },
+					settings: {},
+					removed: true,
+				},
 				{ label: 'Address', type: 'url', args: {}, settings: {} },
 				{
 					label: 'Price',
@@ -110,6 +117,16 @@ describe( 'bits', () => {
 		expect(
 			parseBit( { type: 'core/bit', attributes: { value: 'gone/x' } } )
 		).toBeUndefined();
+	} );
+
+	it( 'knows a field that is not offered anymore', () => {
+		const bit = parseBit( toObject( { 'data-key': 'old-price' } ) );
+		expect( bit?.field.label ).toBe( 'Old price' );
+		expect(
+			getAvailableBits( { postType: 'post' } ).map(
+				( { field: { label } } ) => label
+			)
+		).not.toContain( 'Old price' );
 	} );
 
 	it( 'saves only the settings that are not the default', () => {

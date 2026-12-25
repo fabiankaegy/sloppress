@@ -884,6 +884,7 @@ export function NavigationScreen( { screen }: { screen: NavigationData } ) {
 	/* Saving. */
 
 	const { change, navigate } = admin;
+	const [ hasSaved, setHasSaved ] = useState( false );
 	/** Whether the menu is gone or saved, so that nobody loses changes. */
 	const isDoneRef = useRef( false );
 	const requestSave = useCallback( () => {
@@ -893,13 +894,15 @@ export function NavigationScreen( { screen }: { screen: NavigationData } ) {
 		change( async () => {
 			const menuToSave = toStored( state );
 			if ( isNew ) {
-				const key = await createMenu( menuToSave );
+				const key = await createMenu( menuToSave, draft );
 				isDoneRef.current = true;
 				navigate( getUrl( key ) );
 			} else {
 				await saveMenu( screen.key, screen.version, menuToSave, draft );
+				setHasSaved( true );
 			}
-			return __( 'Navigation saved.' );
+			// A new menu opens at its own address, where the button has not saved anything.
+			return { content: __( 'Navigation saved.' ), isVisible: ! isNew };
 			// The reason is enough. When the answer got lost, nobody knows whether the server saved the menu.
 		} );
 	}, [ change, navigate, screen, isDirty, isNew, state, draft ] );
@@ -1080,7 +1083,7 @@ export function NavigationScreen( { screen }: { screen: NavigationData } ) {
 					accessibleWhenDisabled
 					onClick={ requestSave }
 				>
-					{ __( 'Save' ) }
+					{ hasSaved && ! isDirty ? __( 'Saved' ) : __( 'Save' ) }
 				</WCButton>
 			}
 			width="navigation"

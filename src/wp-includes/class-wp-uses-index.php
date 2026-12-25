@@ -43,7 +43,7 @@ final class WP_Uses_Index {
 	 * @since 7.3.0
 	 * @var int
 	 */
-	private const VERSION = 2;
+	private const VERSION = 3;
 
 	/**
 	 * How many posts are counted at once.

@@ -17,6 +17,7 @@
  *  - `menu:<ID>`, or `menu:fallback` for a navigation that shows the newest menu
  *  - `file:<ID>` for a file of the media library, or `file:<hash>` if there is only its address
  *  - `attached:<ID>` for all files that were uploaded to a post, or `attached:self` for those of the post itself
+ *  - `fact:<key>` for a site fact
  *  - `maybe:<ID>` for a number in a place that WordPress does not know, which can be the ID of anything
  *
  * @since 7.3.0
@@ -48,6 +49,14 @@ final class WP_Uses_Finder {
 	 * @var array<string, true>
 	 */
 	private $keys = array();
+
+	/**
+	 * Whether the content mentions site facts. Most does not, and then there is no need to look at all attributes.
+	 *
+	 * @since 7.3.0
+	 * @var bool
+	 */
+	private $has_facts = false;
 
 	/**
 	 * Finds what a post uses.
@@ -135,6 +144,7 @@ final class WP_Uses_Finder {
 	 * @param string $content Block markup or HTML.
 	 */
 	private function read_blocks( string $content ): void {
+		$this->has_facts = str_contains( $content, 'site-facts' );
 		$processor = new WP_Block_Processor( $content );
 		// For each open block, whether an attribute says which file its HTML shows.
 		$open = array();
@@ -172,6 +182,9 @@ final class WP_Uses_Finder {
 	 */
 	private function read_block( string $name, array $attributes, bool $is_void ): bool {
 		$this->read_styles( $attributes['style'] ?? null );
+		if ( $this->has_facts ) {
+			$this->read_facts( $attributes );
+		}
 
 		if ( ! str_starts_with( $name, 'core/' ) ) {
 			$this->read_addresses( $attributes );
@@ -233,6 +246,9 @@ final class WP_Uses_Finder {
 	 * @param bool   $has_file Whether the ID of its file is known already.
 	 */
 	private function read_html( string $html, bool $has_file ): void {
+		if ( $this->has_facts ) {
+			$this->read_facts( $html );
+		}
 		if ( ! $has_file ) {
 			$this->read_addresses( $html );
 			if ( preg_match_all( '~\bwp-image-(\d+)~', $html, $matches ) ) {
@@ -270,6 +286,32 @@ final class WP_Uses_Finder {
 						$this->read_ids( $value );
 					}
 				}
+			}
+		}
+	}
+
+	/**
+	 * Reads the site facts in a text, or in the attributes of a block: in their texts, and in bindings.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $value HTML, or attributes.
+	 */
+	private function read_facts( $value ): void {
+		if ( is_array( $value ) ) {
+			if ( 'core/site-facts' === ( $value['source'] ?? null ) ) {
+				$this->add( 'fact', $value['args']['key'] ?? '' );
+			}
+			array_walk( $value, fn( $item ) => $this->read_facts( $item ) );
+			return;
+		}
+		if ( ! is_string( $value ) || ! str_contains( $value, 'core/site-facts' ) ) {
+			return;
+		}
+		$processor = new WP_Bits_Processor( $value );
+		while ( $bit = $processor->next_bit() ) {
+			if ( 'core/site-facts' === $bit['name'] ) {
+				$this->add( 'fact', $bit['attributes']['key'] ?? '' );
 			}
 		}
 	}

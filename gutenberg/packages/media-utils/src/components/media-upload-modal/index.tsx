@@ -1,35 +1,12 @@
-import clsx from 'clsx';
-import {
-	createPortal,
-	useState,
-	useCallback,
-	useMemo,
-	useRef,
-	useEffect,
-} from '@wordpress/element';
-import { __, _x, sprintf, _n } from '@wordpress/i18n';
+import { useState, useCallback, useMemo, useEffect } from '@wordpress/element';
+import { __, _x } from '@wordpress/i18n';
 import {
 	privateApis as coreDataPrivateApis,
 	store as coreStore,
 } from '@wordpress/core-data';
-import { resolveSelect, useDispatch, useSelect } from '@wordpress/data';
-import {
-	Modal,
-	DropZone,
-	FormFileUpload,
-	Button as WCButton,
-} from '@wordpress/components';
-import { upload as uploadIcon } from '@wordpress/icons';
-import { DataViewsPicker } from '@wordpress/dataviews';
-import type {
-	Field,
-	ActionButton,
-	Filter,
-	SupportedLayouts,
-	View,
-} from '@wordpress/dataviews';
+import { useSelect } from '@wordpress/data';
+import type { Field, Filter, View } from '@wordpress/dataviews';
 import { useView } from '@wordpress/views';
-import { Stack } from '@wordpress/ui';
 import {
 	altTextField,
 	attachedToField,
@@ -44,27 +21,18 @@ import {
 	mediaThumbnailField,
 	mimeTypeField,
 } from '@wordpress/media-fields';
-import { store as noticesStore, SnackbarNotices } from '@wordpress/notices';
 import type { Attachment, RestAttachment } from '../../utils/types';
-import { transformAttachment } from '../../utils/transform-attachment';
 import { uploadMedia } from '../../utils/upload-media';
 import { unlock } from '../../lock-unlock';
-import { UploadStatusPopover } from './upload-status-popover';
-import { useInvalidateAttachmentResolutions } from './use-invalidate-attachment-resolutions';
+import { PickerDialog } from './dialog';
+import { getLabels } from './labels';
+import { getTypeElements, toMediaTypes } from './media-types';
+import { defaultView } from './view';
+import { PickerThumbnail } from './thumbnail';
 import { getTaxonomyQueryArgs } from './taxonomy-query';
-import { useUploadStatus } from './use-upload-status';
+import type { UploadFunction } from './use-uploads';
 
 const { useEntityRecordsWithPermissions } = unlock( coreDataPrivateApis );
-
-// Layout constants - matching the picker layout types
-const LAYOUT_PICKER_GRID = 'pickerGrid';
-const LAYOUT_PICKER_TABLE = 'pickerTable';
-
-// Custom notices context for the media modal
-const NOTICES_CONTEXT = 'media-modal';
-
-// Notice ID - reused for all upload-related notices to prevent flooding
-const NOTICE_ID_UPLOAD_PROGRESS = 'media-modal-upload-progress';
 
 // The one filter the modal keeps out of the persisted view.
 const ATTACHED_TO_FIELD = 'attached_to';
@@ -76,69 +44,24 @@ const defaultQueryParams: ViewQueryParams = {
 	search: '',
 };
 
+const EMPTY_RECORDS: RestAttachment[] = [];
+
 /**
- * Derives the selection (attachment IDs as strings) from the `value` prop, which
- * may be a single id, an array of ids, or undefined.
+ * Uploads files outside of an editor. The server makes their sizes, so they are complete at once.
  *
- * @param value The currently selected media item(s).
+ * @param props           The files, and functions for what happens to them.
+ * @param props.onSuccess Gets the files when the server has them.
  */
-function getSelectionFromValue(
-	value: number | number[] | undefined
-): string[] {
-	if ( ! value ) {
-		return [];
-	}
-	return Array.isArray( value ) ? value.map( String ) : [ String( value ) ];
-}
-
-const defaultView: View = {
-	type: LAYOUT_PICKER_GRID,
-	fields: [],
-	showTitle: false,
-	titleField: 'title',
-	mediaField: 'media_thumbnail',
-	perPage: 50,
-	filters: [],
-	layout: {
-		previewSize: 170,
-		density: 'compact',
-		// Fit each thumbnail inside its square cell rather than cropping it,
-		// so the media's own orientation is visible before it's inserted.
-		// Users can switch back to cropped in the view options.
-		mediaFit: 'contain',
-	},
-};
-
-const defaultLayouts: SupportedLayouts = {
-	[ LAYOUT_PICKER_GRID ]: {
-		fields: [],
-		showTitle: false,
-		layout: {
-			previewSize: 170,
-			density: 'compact',
-			mediaFit: 'contain',
+const uploadToServer: UploadFunction = ( { onSuccess, ...args } ) =>
+	uploadMedia( {
+		...args,
+		onFileChange: ( files ) => {
+			// At first, they only have a temporary URL.
+			if ( files.every( ( { id } ) => id ) ) {
+				onSuccess?.( files );
+			}
 		},
-	},
-	[ LAYOUT_PICKER_TABLE ]: {
-		fields: [
-			'filename',
-			'filesize',
-			'media_dimensions',
-			'author',
-			'date',
-		],
-		showTitle: true,
-	},
-};
-
-const dataViewsConfig = {
-	// Repeats `DataViewsPicker`'s own default, which passing `config` at all
-	// would otherwise replace.
-	perPageSizes: [ 10, 20, 50, 100 ],
-	// Seeing whether a media item is portrait or landscape before inserting
-	// it matters here, so offer the crop/fit switch in the view options.
-	mediaFitControl: true,
-};
+	} );
 
 interface MediaUploadModalProps {
 	/**
@@ -174,19 +97,28 @@ interface MediaUploadModalProps {
 	 * Function to handle media uploads.
 	 * If not provided, drag and drop will be disabled.
 	 */
-	onUpload?: ( args: {
-		allowedTypes?: string[];
-		filesList: File[];
-		onFileChange?: ( attachments: Partial< Attachment >[] ) => void;
-		onError?: ( error: Error ) => void;
-		multiple?: boolean;
-	} ) => void;
+	onUpload?: UploadFunction;
 
 	/**
-	 * Title for the modal.
-	 * @default 'Select Media'
+	 * Title for the modal. By default, it depends on what the modal is for.
 	 */
 	title?: string;
+
+	/**
+	 * What the button says that it does. By default, it depends on what the
+	 * modal is for, such as "Replace image".
+	 */
+	buttonLabel?: string;
+
+	/**
+	 * Whether the files are the images of a gallery.
+	 */
+	gallery?: boolean;
+
+	/**
+	 * Whether the file is the featured image of a post.
+	 */
+	featuredImageFlow?: boolean;
 
 	/**
 	 * Whether the modal is open.
@@ -244,22 +176,25 @@ interface MediaUploadModalProps {
  * This is a modern functional component alternative to the legacy MediaUpload class component.
  * It provides a cleaner API and better integration with the WordPress block editor.
  *
- * @param props               Component props
- * @param props.allowedTypes  Array of allowed media types
- * @param props.multiple      Whether multiple files can be selected
- * @param props.value         Currently selected media item(s)
- * @param props.onSelect      Function called when media is selected
- * @param props.onClose       Function called when modal is closed
- * @param props.onUpload      Function to handle media uploads
- * @param props.title         Title for the modal
- * @param props.isOpen        Whether the modal is open
- * @param props.isDismissible Whether modal can be dismissed
- * @param props.modalClass    Additional CSS class for modal
- * @param props.search        Whether to show search input
- * @param props.searchLabel   Label for search input
- * @param props.postId        ID of the post the modal was opened from
- * @param props.postType      Slug of that post's type
- * @param props.fields        Fields registered for attachments
+ * @param props                   Component props
+ * @param props.allowedTypes      Array of allowed media types
+ * @param props.multiple          Whether multiple files can be selected
+ * @param props.value             Currently selected media item(s)
+ * @param props.onSelect          Function called when media is selected
+ * @param props.onClose           Function called when modal is closed
+ * @param props.onUpload          Function to handle media uploads
+ * @param props.title             Title for the modal
+ * @param props.buttonLabel       What the button says that it does
+ * @param props.gallery           Whether the files are the images of a gallery
+ * @param props.featuredImageFlow Whether the file is a featured image
+ * @param props.isOpen            Whether the modal is open
+ * @param props.isDismissible     Whether modal can be dismissed
+ * @param props.modalClass        Additional CSS class for modal
+ * @param props.search            Whether to show search input
+ * @param props.searchLabel       Label for search input
+ * @param props.postId            ID of the post the modal was opened from
+ * @param props.postType          Slug of that post's type
+ * @param props.fields            Fields registered for attachments
  * @return JSX element or null
  */
 export function MediaUploadModal( {
@@ -269,7 +204,10 @@ export function MediaUploadModal( {
 	onSelect,
 	onClose,
 	onUpload,
-	title = __( 'Select Media' ),
+	title,
+	buttonLabel,
+	gallery,
+	featuredImageFlow,
 	isOpen,
 	isDismissible = true,
 	modalClass,
@@ -306,14 +244,6 @@ export function MediaUploadModal( {
 			: undefined;
 	}, [] );
 
-	const [ selection, setSelection ] = useState< string[] >( () =>
-		getSelectionFromValue( value )
-	);
-
-	const { createSuccessNotice, removeAllNotices } =
-		useDispatch( noticesStore );
-	const invalidateAttachmentResolutions =
-		useInvalidateAttachmentResolutions();
 	const [ queryParams, setQueryParams ] = useState< ViewQueryParams >(
 		() => defaultQueryParams
 	);
@@ -388,7 +318,7 @@ export function MediaUploadModal( {
 		view.filters?.forEach( ( filter ) => {
 			// Handle media type filters
 			if ( filter.field === 'media_type' ) {
-				filters.media_type = filter.value;
+				filters.media_type = toMediaTypes( filter.value );
 			}
 			// Handle author filters
 			if ( filter.field === 'author' ) {
@@ -476,55 +406,12 @@ export function MediaUploadModal( {
 			orderby: view.sort?.field,
 			search: view.search,
 			_embed: 'author,wp:attached-to',
+			// WordPress applies the filters for its media library then.
+			media_picker: true,
 			...getTaxonomyQueryArgs( view.filters, taxonomies ?? [] ),
 			...filters,
 		};
 	}, [ view, allowedTypes, attachedToPostId, taxonomies ] );
-
-	// Per-batch completion handler: auto-select uploaded items and refresh the grid.
-	const handleBatchComplete = useCallback(
-		( attachments: Partial< Attachment >[] ) => {
-			const uploadedIds = attachments
-				.map( ( attachment ) => String( attachment.id ) )
-				.filter( Boolean );
-
-			if ( multiple ) {
-				setSelection( ( prev ) => {
-					const existing = new Set( prev );
-					const newIds = uploadedIds.filter(
-						( id ) => ! existing.has( id )
-					);
-					return [ ...prev, ...newIds ];
-				} );
-			} else {
-				setSelection( uploadedIds.slice( 0, 1 ) );
-			}
-
-			// Invalidate all cached attachment queries so every page of
-			// results refreshes — not just the page the user is viewing.
-			invalidateAttachmentResolutions();
-		},
-		[ multiple, invalidateAttachmentResolutions ]
-	);
-
-	const {
-		uploadingFiles,
-		registerBatch,
-		dismissError,
-		clearCompleted,
-		allComplete,
-	} = useUploadStatus( { onBatchComplete: handleBatchComplete } );
-
-	const isPopoverOpenRef = useRef( false );
-	const handlePopoverOpenChange = useCallback(
-		( open: boolean ) => {
-			isPopoverOpenRef.current = open;
-			if ( ! open ) {
-				clearCompleted();
-			}
-		},
-		[ clearCompleted ]
-	);
 
 	// Fetch all media attachments using WordPress core data with permissions
 	const {
@@ -534,12 +421,17 @@ export function MediaUploadModal( {
 		totalPages,
 	} = useEntityRecordsWithPermissions( 'postType', 'attachment', queryArgs );
 
+	const typeElements = useMemo(
+		() => getTypeElements( allowedTypes ),
+		[ allowedTypes ]
+	);
 	const ownFields: Field< RestAttachment >[] = useMemo(
 		() => [
 			// Media field definitions from @wordpress/media-fields
 			// Cast is safe because RestAttachment has the same properties as Attachment
 			{
 				...( mediaThumbnailField as Field< RestAttachment > ),
+				render: PickerThumbnail,
 				enableHiding: false, // Within the modal, the thumbnail should always be shown.
 			},
 			{
@@ -551,10 +443,33 @@ export function MediaUploadModal( {
 					return titleValue || __( '(no title)' );
 				},
 			},
+			...( typeElements.length > 1
+				? [
+						{
+							id: 'media_type',
+							label: __( 'Type' ),
+							elements: typeElements,
+							filterBy: {
+								operators: [ 'isAny' as const ],
+								isPrimary: true,
+							},
+							enableHiding: false,
+							enableSorting: false,
+						},
+					]
+				: [] ),
 			altTextField as Field< RestAttachment >,
 			captionField as Field< RestAttachment >,
 			descriptionField as Field< RestAttachment >,
-			dateAddedField as Field< RestAttachment >,
+			{
+				...( dateAddedField as Field< RestAttachment > ),
+				label: __( 'Date' ),
+				filterBy: {
+					operators: [ 'after', 'before' ],
+					// People look for files by when they uploaded them.
+					isPrimary: true,
+				},
+			},
 			dateModifiedField as Field< RestAttachment >,
 			authorField as Field< RestAttachment >,
 			filenameField as Field< RestAttachment >,
@@ -586,7 +501,7 @@ export function MediaUploadModal( {
 				filterBy: { operators: [ 'isAny' ] },
 			},
 		],
-		[ attachedToPostId, uploadedToLabel ]
+		[ attachedToPostId, uploadedToLabel, typeElements ]
 	);
 
 	const fields = useMemo( () => {
@@ -600,130 +515,12 @@ export function MediaUploadModal( {
 		];
 	}, [ ownFields, registeredFields ] );
 
-	const actions: ActionButton< RestAttachment >[] = useMemo(
-		() => [
-			{
-				id: 'select',
-				label: __( 'Select' ),
-				isPrimary: true,
-				supportsBulk: multiple,
-				async callback() {
-					if ( selection.length === 0 ) {
-						return;
-					}
-
-					const selectedPostsQuery = {
-						include: selection,
-						per_page: -1,
-					};
-
-					const selectedPosts = await resolveSelect(
-						coreStore
-					).getEntityRecords< RestAttachment >(
-						'postType',
-						'attachment',
-						selectedPostsQuery
-					);
-
-					// Transform the selected posts to the expected Attachment format
-					const transformedPosts = ( selectedPosts ?? [] )
-						.map( transformAttachment )
-						.filter( Boolean );
-
-					const selectedItems = multiple
-						? transformedPosts
-						: transformedPosts?.[ 0 ];
-
-					removeAllNotices( 'snackbar', NOTICES_CONTEXT );
-					onSelect( selectedItems );
-				},
-			},
-		],
-		[ multiple, onSelect, selection, removeAllNotices ]
-	);
-
-	const handleModalClose = useCallback( () => {
-		removeAllNotices( 'snackbar', NOTICES_CONTEXT );
-		onClose?.();
-	}, [ removeAllNotices, onClose ] );
-
-	// Keep the latest `value` in a ref so the open effect can read it without
-	// depending on it. Not depending on `value` means a change while the modal is
-	// open won't discard the user's in-progress selection, and an unstable array
-	// prop can't retrigger the effect.
-	const valueRef = useRef( value );
+	// Reset the view (page/search) on close.
 	useEffect( () => {
-		valueRef.current = value;
-	}, [ value ] );
-
-	useEffect( () => {
-		if ( isOpen ) {
-			// The modal instance stays mounted between opens, so re-seed the
-			// selection from the current `value` each time it opens. This clears
-			// a previous session's selection and picks up any change to `value`
-			// made while the modal was closed.
-			setSelection( getSelectionFromValue( valueRef.current ) );
-		} else {
-			// Reset the view (page/search) on close, as before.
+		if ( ! isOpen ) {
 			setQueryParams( defaultQueryParams );
 		}
 	}, [ isOpen ] );
-
-	// Use onUpload if provided, otherwise fall back to uploadMedia
-	const handleUpload = onUpload || uploadMedia;
-
-	// Show success notice and auto-clear completed entries when all batches finish.
-	const prevAllCompleteRef = useRef( false );
-	useEffect( () => {
-		if ( allComplete && ! prevAllCompleteRef.current ) {
-			const completeCount = uploadingFiles.filter(
-				( file ) => file.status === 'uploaded'
-			).length;
-			if ( completeCount > 0 ) {
-				createSuccessNotice(
-					sprintf(
-						// translators: %s: number of files
-						_n(
-							'Uploaded %s file',
-							'Uploaded %s files',
-							completeCount
-						),
-						completeCount.toLocaleString()
-					),
-					{
-						type: 'snackbar',
-						context: NOTICES_CONTEXT,
-						id: NOTICE_ID_UPLOAD_PROGRESS,
-					}
-				);
-			}
-
-			// Auto-clear completed entries, unless the popover is
-			// open — in that case, they'll be cleared on close.
-			if ( ! isPopoverOpenRef.current ) {
-				clearCompleted();
-			}
-		}
-		prevAllCompleteRef.current = allComplete;
-	}, [ allComplete, uploadingFiles, createSuccessNotice, clearCompleted ] );
-
-	const handleFileSelect = useCallback(
-		( event: React.ChangeEvent< HTMLInputElement > ) => {
-			const files = event.target.files;
-			if ( files && files.length > 0 ) {
-				const filesArray = Array.from( files );
-				const { onFileChange, onError } = registerBatch( filesArray );
-
-				handleUpload( {
-					allowedTypes,
-					filesList: filesArray,
-					onFileChange,
-					onError,
-				} );
-			}
-		},
-		[ allowedTypes, handleUpload, registerBatch ]
-	);
 
 	const paginationInfo = useMemo(
 		() => ( {
@@ -733,135 +530,38 @@ export function MediaUploadModal( {
 		[ totalItems, totalPages ]
 	);
 
-	// Build accept attribute from allowedTypes
-	const acceptTypes = useMemo( () => {
-		if ( allowedTypes?.includes( '*' ) ) {
-			return undefined;
-		}
-		return allowedTypes?.join( ',' );
-	}, [ allowedTypes ] );
-
 	if ( ! isOpen ) {
 		return null;
 	}
 
 	return (
-		<Modal
-			title={ title }
-			onRequestClose={ handleModalClose }
-			isDismissible={ isDismissible }
+		<PickerDialog
+			{ ...getLabels( {
+				title,
+				buttonLabel,
+				allowedTypes,
+				multiple,
+				value,
+				gallery,
+				featuredImageFlow,
+			} ) }
 			className={ modalClass }
-			overlayClassName="media-upload-modal"
-			size="fill"
-			headerActions={
-				<FormFileUpload
-					accept={ acceptTypes }
-					multiple
-					onChange={ handleFileSelect }
-					render={ ( { openFileDialog } ) => (
-						<WCButton
-							onClick={ openFileDialog }
-							icon={ uploadIcon }
-							__next40pxDefaultSize
-						>
-							{ __( 'Upload media' ) }
-						</WCButton>
-					) }
-				/>
-			}
-		>
-			<DropZone
-				onFilesDrop={ ( files ) => {
-					let filteredFiles = files;
-					// Filter files by allowed types if specified
-					if ( allowedTypes && ! allowedTypes.includes( '*' ) ) {
-						filteredFiles = files.filter( ( file ) =>
-							allowedTypes.some( ( allowedType ) => {
-								// Check if the file type matches the allowed MIME type
-								return (
-									file.type === allowedType ||
-									file.type.startsWith(
-										allowedType.replace( '*', '' )
-									)
-								);
-							} )
-						);
-					}
-					if ( filteredFiles.length > 0 ) {
-						const { onFileChange, onError } =
-							registerBatch( filteredFiles );
-
-						handleUpload( {
-							allowedTypes,
-							filesList: filteredFiles,
-							onFileChange,
-							onError,
-						} );
-					}
-				} }
-				label={ __( 'Drop files to upload' ) }
-			/>
-			<DataViewsPicker
-				data={ mediaRecords || [] }
-				fields={ fields }
-				view={ view }
-				onChangeView={ handleChangeView }
-				actions={ actions }
-				selection={ selection }
-				onChangeSelection={ setSelection }
-				isLoading={ isLoading }
-				paginationInfo={ paginationInfo }
-				defaultLayouts={ defaultLayouts }
-				config={ dataViewsConfig }
-				getItemId={ ( item: RestAttachment ) => String( item.id ) }
-				itemListLabel={ __( 'Media items' ) }
-				onReset={ isModified || attachedToFilter ? handleReset : false }
-			>
-				<Stack
-					direction="row"
-					align="top"
-					justify="space-between"
-					className="dataviews__view-actions"
-					gap="xs"
-				>
-					<Stack
-						direction="row"
-						gap="sm"
-						justify="start"
-						className="dataviews__search"
-					>
-						{ search && (
-							<DataViewsPicker.Search label={ searchLabel } />
-						) }
-						<DataViewsPicker.FiltersToggle />
-					</Stack>
-					<Stack direction="row" gap="xs" style={ { flexShrink: 0 } }>
-						<DataViewsPicker.LayoutSwitcher />
-						<DataViewsPicker.ViewConfig />
-					</Stack>
-				</Stack>
-				<DataViewsPicker.FiltersToggled className="dataviews-filters__container" />
-				<DataViewsPicker.Layout />
-				<div
-					className={ clsx( 'media-upload-modal__footer', {
-						'is-uploading': uploadingFiles.length > 0,
-					} ) }
-				>
-					<UploadStatusPopover
-						uploadingFiles={ uploadingFiles }
-						onDismissError={ dismissError }
-						onOpenChange={ handlePopoverOpenChange }
-					/>
-					<DataViewsPicker.Footer />
-				</div>
-			</DataViewsPicker>
-			{ createPortal(
-				<SnackbarNotices
-					className="media-upload-modal__snackbar"
-					context={ NOTICES_CONTEXT }
-				/>,
-				document.body
-			) }
-		</Modal>
+			isDismissible={ isDismissible }
+			allowedTypes={ allowedTypes }
+			multiple={ multiple }
+			value={ value }
+			search={ search }
+			searchLabel={ searchLabel }
+			records={ mediaRecords ?? EMPTY_RECORDS }
+			fields={ fields }
+			view={ view }
+			onChangeView={ handleChangeView }
+			onReset={ isModified || attachedToFilter ? handleReset : false }
+			isLoading={ isLoading }
+			paginationInfo={ paginationInfo }
+			onUpload={ onUpload ?? uploadToServer }
+			onSelect={ onSelect }
+			onClose={ onClose }
+		/>
 	);
 }
