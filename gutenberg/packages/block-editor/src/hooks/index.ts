@@ -29,6 +29,7 @@ import position from './position';
 import blockStyleVariation from './block-style-variation';
 import layout from './layout';
 import displayAs from './display-as';
+import menuPlace from './menu-place';
 import childLayout from './layout-child';
 import './metadata';
 import blockHooks from './block-hooks';
@@ -54,6 +55,7 @@ createBlockEditFilter(
 		position,
 		layout,
 		displayAs,
+		menuPlace,
 		blockHooks,
 		blockBindingsPanel,
 		childLayout,

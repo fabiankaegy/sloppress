@@ -43,6 +43,7 @@ import { useInstanceId } from '@wordpress/compose';
 import useNavigationMenu from '../use-navigation-menu';
 import Placeholder from './placeholder';
 import ResponsiveWrapper from './responsive-wrapper';
+import useMenuPlace from './use-menu-place';
 import NavigationInnerBlocks from './inner-blocks';
 import ReadOnlyNavigationInnerBlocks from './read-only-inner-blocks';
 import NavigationMenuNameControl from './navigation-menu-name-control';
@@ -280,6 +281,7 @@ function Navigation( {
 	const {
 		submenuVisibility,
 		overlayMenu,
+		menuButtonAt,
 		overlay,
 		showSubmenuIcon,
 		templateLock,
@@ -682,6 +684,12 @@ function Navigation( {
 
 	const isResponsive = 'never' !== overlayMenu && ! editorDisabledResponsive;
 
+	const placeRef = useMenuPlace(
+		clientId,
+		menuButtonAt,
+		isResponsive && overlayMenu !== 'always'
+	);
+
 	const blockProps = useBlockProps( {
 		ref: navRef,
 		className: clsx(
@@ -976,6 +984,7 @@ function Navigation( {
 				<InspectorControls>
 					<OverlayPanel
 						overlayMenu={ overlayMenu }
+						menuButtonAt={ menuButtonAt }
 						overlay={ overlay }
 						setAttributes={ setAttributes }
 						onNavigateToEntityRecord={ onNavigateToEntityRecord }
@@ -1053,6 +1062,7 @@ function Navigation( {
 						icon={ icon }
 						isResponsive={ isResponsive }
 						isHiddenByDefault={ isHiddenByDefault }
+						placeRef={ placeRef }
 						overlayBackgroundColor={ overlayBackgroundColor }
 						overlayTextColor={ overlayTextColor }
 						overlay={ overlay }
@@ -1213,6 +1223,7 @@ function Navigation( {
 									isOpen={ isResponsiveMenuOpen }
 									isResponsive={ isResponsive }
 									isHiddenByDefault={ isHiddenByDefault }
+									placeRef={ placeRef }
 									overlayBackgroundColor={
 										overlayBackgroundColor
 									}

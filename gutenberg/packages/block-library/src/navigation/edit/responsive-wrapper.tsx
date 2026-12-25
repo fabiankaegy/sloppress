@@ -16,6 +16,7 @@ export default function ResponsiveWrapper( {
 	isResponsive,
 	onToggle,
 	isHiddenByDefault,
+	placeRef,
 	overlayBackgroundColor,
 	overlayTextColor,
 	hasIcon,
@@ -144,6 +145,13 @@ export default function ResponsiveWrapper( {
 							id={ `${ modalId }-content` }
 						>
 							{ children }
+							{ isOpen && (
+								// Blocks of the header that move into the menu.
+								<div
+									className="wp-block-navigation__place"
+									ref={ placeRef }
+								/>
+							) }
 						</div>
 					</div>
 				</div>

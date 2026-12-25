@@ -360,6 +360,25 @@ The blocks:
 
 **Tests:** `tests/phpunit/tests/block-supports/displayAs.php`, `tests/e2e/specs/display-as.test.js`, and `block-editor/src/hooks/test/display-as.jsdom.test.ts`.
 
+### Blocks of a header in the menu
+
+**Intent:** On a small screen, the search and the buttons of a header go into the menu. Sites print them twice for that, or move them with a script of their own. Here the page and List View have the block once.
+
+- **One size, on the menu:** "Menu button at" of the Navigation block (`menuButtonAt`) replaces the fixed 600 pixels. A block next to it only has the switch "Move into the menu" (`metadata.placeInMenu`), so the two always change together. It is only for screens, because a menu has another space than the blocks next to it.
+- **Only within one template part,** and into its first menu. A block cannot move to any other place, because then nobody would know where it is.
+- **Hidden first, moved later:** CSS hides the block in the header at once. It moves when someone opens the menu. By then, its scripts have started where the server has it, so a cart keeps what it shares with the header. When a block moves before that, it loses this, and its buttons can call the menu instead.
+- **Whoever types in the search** while the menu gets its button goes with it: the menu opens, and the focus stays.
+- **Without JavaScript,** the block stays in the header.
+- **The canvas** shows the block in the menu while that is open, with a portal, so it can be edited there. While the menu is closed, the block only shows when List View has selected it.
+- **Limits:** A block does not get the events of the header around it anymore while it is in the menu, and it has the styles of the menu. With an overlay of its own, the canvas does not show the blocks in it, but the site does.
+- The script is in the page, so no `<` may be in front of a letter in it: WordPress takes that for a tag and changes what follows. `menuPlace.php` tests this.
+
+**When syncing:** `_wp_render_menu_button_size()` and `getMenuButtonCSS()` repeat what `navigation/style.scss` does at 600 pixels.
+
+**Files:** `src/wp-includes/block-supports/menu-place.php`, `src/js/_enqueues/lib/menu-place.js`, `gutenberg/packages/block-editor/src/hooks/menu-place.tsx`, and in `block-library/src/navigation/`: `style.scss`, `edit/use-menu-place.ts`, `edit/responsive-wrapper.tsx` and `edit/overlay-visibility-control.tsx`.
+
+**Tests:** `tests/phpunit/tests/block-supports/menuPlace.php` and `tests/e2e/specs/menu-place.test.js` with the example plugin `tests/e2e/assets/cart.php`.
+
 ### Where columns stack
 
 Columns and Media & Text have a fixed width at which their parts go below each other, 781 and 600 pixels. Themes with other sizes had to fight that with `!important`. Now it is any size of the theme.
