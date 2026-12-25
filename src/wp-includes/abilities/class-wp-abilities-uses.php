@@ -130,6 +130,7 @@ final class WP_Abilities_Uses {
 						'idempotent'  => true,
 					),
 					'public'      => true,
+					'essential'   => true,
 				),
 			)
 		);
