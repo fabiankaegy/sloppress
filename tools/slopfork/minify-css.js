@@ -2,13 +2,9 @@
  * Minifies the CSS of core, as the Grunt task `cssmin`.
  *
  * The minifier of upstream does not know the CSS of today: it drops nested rules, `@starting-style` and more,
- * and the build does not say so. This one is the minifier that Gutenberg already installs. It stops the build
+ * and the build does not say so. This one is the minifier that Gutenberg uses too. It stops the build
  * when it can not read something.
  */
-
-const { createRequire } = require( 'node:module' );
-
-const gutenbergRequire = createRequire( require.resolve( '../../gutenberg/packages/theme-build-tools/package.json' ) );
 
 const LICENSES = /\/\*![\s\S]*?\*\//g;
 
@@ -18,8 +14,9 @@ const LICENSES = /\/\*![\s\S]*?\*\//g;
  * @return {string} The same rules in fewer bytes.
  */
 function minify( css, filename ) {
-	// Not at the top, because `npm run build:dev` installs the packages of Gutenberg after Grunt has started.
-	const { Features, transform } = gutenbergRequire( 'lightningcss' );
+	// Not at the top, because Grunt installs new packages after it has read this file. And not the copy in `gutenberg/`,
+	// because CI does not install the packages there when it has a build.
+	const { Features, transform } = require( 'lightningcss' );
 	const { code } = transform( {
 		filename,
 		code: Buffer.from( css ),
