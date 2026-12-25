@@ -30,3 +30,15 @@ export function setLoaderLoading(
 		isLoading,
 	};
 }
+
+/**
+ * Opens the command palette for a click that was before this script.
+ *
+ * @return {Object} action.
+ */
+export function openByPointer() {
+	return {
+		type: 'OPEN' as const,
+		isByPointer: true,
+	};
+}

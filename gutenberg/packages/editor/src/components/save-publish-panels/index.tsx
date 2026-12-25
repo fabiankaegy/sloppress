@@ -9,6 +9,7 @@ import { useIsPublishButtonReplaced } from '../plugin-publish-action';
 import PluginPostPublishPanel from '../plugin-post-publish-panel';
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
+import useCloseAfterPublishing from './use-close-after-publishing';
 
 const { Slot } = createSlotFill( 'ActionsPanel' );
 const { EntitiesSavedStates } = unlock( coreDataPrivateApis );
@@ -29,6 +30,7 @@ export default function SavePublishPanels( {
 	const { closePublishSidebar, togglePublishSidebar } =
 		useDispatch( editorStore );
 	const isPublishButtonReplaced = useIsPublishButtonReplaced();
+	useCloseAfterPublishing();
 	const {
 		publishSidebarOpened,
 		isPublishable,

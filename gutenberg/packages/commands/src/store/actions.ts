@@ -96,6 +96,9 @@ export function unregisterCommandLoader( name: string ) {
 export function open() {
 	return {
 		type: 'OPEN' as const,
+		// A button that someone uses with the keys has a click too, without a number of clicks.
+		isByPointer:
+			window.event instanceof MouseEvent && window.event.detail > 0,
 	};
 }
 

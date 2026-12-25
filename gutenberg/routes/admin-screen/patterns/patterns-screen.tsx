@@ -25,6 +25,7 @@ import { Icon, Stack, Text } from '@wordpress/ui';
 import { symbol } from '@wordpress/icons';
 import type { ComponentProps, ReactNode } from 'react';
 import { ActionForm } from '../../admin-post-list/post-actions';
+import { ActionCommands } from '../../admin-post-list/action-commands';
 import { saveView } from '../../admin-post-list/functions';
 import { useRegisteredParts } from '../../admin-post-list/registered-parts';
 import type { View } from '../../admin-post-list/types';
@@ -913,6 +914,13 @@ export function PatternsScreen( { screen }: { screen: PatternsData } ) {
 						renderItemLink={ renderItemLink }
 						searchLabel={ labels.search }
 						empty={ empty }
+					/>
+					<ActionCommands
+						actions={ [ ...actions, ...plugins.actions ] }
+						items={ data.filter( ( item ) =>
+							selection.includes( getItemId( item ) )
+						) }
+						getTitle={ ( { title } ) => title }
 					/>
 				</UsedByProvider>
 			</CellsContext.Provider>

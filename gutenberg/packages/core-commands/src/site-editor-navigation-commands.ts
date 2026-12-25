@@ -80,7 +80,7 @@ function mapRoute( path: string ) {
 }
 
 // Helper to check if currently in site editor
-function isInSiteEditor() {
+export function isInSiteEditor() {
 	const path = getPath( window.location.href );
 	return (
 		path?.includes( 'site-editor.php' ) ||
@@ -611,32 +611,36 @@ const getGlobalStylesOpenRevisionsCommands = () =>
 		};
 	};
 
-export function useSiteEditorNavigationCommands( isNetworkAdmin?: boolean ) {
+export function useSiteEditorNavigationCommands(
+	isNetworkAdmin?: boolean,
+	// The palette finds the content with one request, and has the screens of the menu.
+	hasIndex?: boolean
+) {
 	useCommandLoader( {
 		name: 'core/edit-site/navigate-pages',
 		hook: getNavigationCommandLoaderPerPostType( 'page' ),
-		disabled: isNetworkAdmin,
+		disabled: isNetworkAdmin || hasIndex,
 	} );
 	useCommandLoader( {
 		name: 'core/edit-site/navigate-posts',
 		hook: getNavigationCommandLoaderPerPostType( 'post' ),
-		disabled: isNetworkAdmin,
+		disabled: isNetworkAdmin || hasIndex,
 	} );
 	useCommandLoader( {
 		name: 'core/edit-site/navigate-templates',
 		hook: getNavigationCommandLoaderPerTemplate( 'wp_template' ),
-		disabled: isNetworkAdmin,
+		disabled: isNetworkAdmin || hasIndex,
 	} );
 	useCommandLoader( {
 		name: 'core/edit-site/navigate-template-parts',
 		hook: getNavigationCommandLoaderPerTemplate( 'wp_template_part' ),
-		disabled: isNetworkAdmin,
+		disabled: isNetworkAdmin || hasIndex,
 	} );
 	useCommandLoader( {
 		name: 'core/edit-site/basic-navigation',
 		hook: getSiteEditorBasicNavigationCommands(),
 		context: 'site-editor',
-		disabled: isNetworkAdmin,
+		disabled: isNetworkAdmin || ( hasIndex && ! isInSiteEditor() ),
 	} );
 	useCommandLoader( {
 		name: 'core/edit-site/global-styles-css',
