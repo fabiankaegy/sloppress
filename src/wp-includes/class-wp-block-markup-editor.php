@@ -659,11 +659,32 @@ final class WP_Block_Markup_Editor {
 			$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( $block['attributes']['slug'] ?? '' );
 			$text    = $pattern['title'] ?? '';
 		} else {
-			$text = $block['attributes']['metadata']['name'] ?? ( isset( $block['originalContent'] ) ? self::get_text( $block ) : $block['attributes']['content'] ?? '' );
+			$text = $block['attributes']['metadata']['name'] ?? self::get_first_text( $block );
 		}
 		$text = is_string( $text ) ? wp_strip_all_tags( $text ) : '';
 		/* translators: 1: Type of a block. 2: Name or text of the block. */
 		return '' === $text ? $title : sprintf( __( '%1$s “%2$s”' ), $title, self::shorten( $text, self::TITLE_LENGTH ) );
+	}
+
+	/**
+	 * Returns the text of a block, or of the first block in it that has one.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $block Block, also a new one that has no markup yet.
+	 * @return string Text, which can have HTML.
+	 */
+	private static function get_first_text( array $block ): string {
+		if ( isset( $block['originalContent'] ) || 'core/block' === $block['name'] ) {
+			$text = self::get_text( $block );
+		} else {
+			$text = $block['attributes']['content'] ?? '';
+			$text = is_string( $text ) ? $text : '';
+		}
+		foreach ( $block['innerBlocks'] ?? array() as $inner_block ) {
+			$text = '' === $text ? self::get_first_text( $inner_block ) : $text;
+		}
+		return $text;
 	}
 
 	/**

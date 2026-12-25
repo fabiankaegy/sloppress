@@ -119,7 +119,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateManyAbility extends WP_Unit
 		$this->answer( 'accept' );
 		$change = $this->run_ability( array( 'check' => $check['check'] ) );
 		$this->assertSame( array( 'changed', 4, 0 ), array( $change['state'], $change['count'], $change['other_count'] ) );
-		$this->assertStringContainsString( 'Change 4 items (Posts: 4) in the same way? For example “From 10 to 2”, “Post 3”, “Post 2”: Replaced “10 to 2” with “10 to 4”.', $this->questions[0] );
+		$this->assertStringContainsString( 'Change 4 items (Posts: 4) in the same way? Some of them are “From 10 to 2”, “Post 3”, “Post 2”. This happens in each: Replaced “10 to 2” with “10 to 4”.', $this->questions[0] );
 		foreach ( $ids as $id ) {
 			$this->assertSame( str_replace( '10 to 2', '10 to 4', self::HOURS ), get_post( $id )->post_content );
 		}
@@ -213,6 +213,7 @@ class Tests_Abilities_API_WpRegisterCoreContentUpdateManyAbility extends WP_Unit
 
 		$this->answer( 'accept' );
 		$this->run_ability( array( 'check' => $check['check'] ) );
+		$this->assertStringContainsString( 'This happens in each: Added Paragraph “Come by”. Removed Group “So: want to try it?”.', $this->questions[0] );
 		foreach ( $ids as $id ) {
 			$this->assertSame(
 				"<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Come by</p>\n<!-- /wp:paragraph -->\n\n" . substr( self::BOX, strrpos( self::BOX, '<!-- wp:group' ) ),

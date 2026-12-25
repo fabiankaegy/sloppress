@@ -633,6 +633,20 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 
 **Tests:** `tests/phpunit/tests/runs/`, which has those of a security review, `tests/phpunit/tests/rest-api/rest-runs-controller.php`, and `gutenberg/packages/runs/src/test/`.
 
+### The same change in many items
+
+**Intent:** "Our studio has a new name" is one change in hundreds of posts. An agent made one call for each of them, and forgot some. `core/content-update-many` makes all of them, after one question.
+
+- **A dry run first.** It returns how many items would change, examples, and what is similar but would stay. It stores a hash of each item before and after. The change does exactly this: an item that somebody changed in the meantime, or that would become something else, is left alone and named.
+- **The person agrees once,** with the number of items, some titles, what happens there, and where it can not be undone because an item keeps no revisions (`wp_ask_person()`). The rights are checked for each item.
+- **A block goes by its type and a text in it,** because copies of a block are never quite the same. The smallest block counts.
+- **Undoing** takes back all of it, but leaves an item alone that somebody has changed since. Each revision of the change has a mark with the ID of the dry run, so this also works when the runs are gone after a week.
+- **All three are runs,** see "Work that takes longer than a request". When PHP stops between saving an item and noting it, the next worker sees that the item is already what it should be. With PHP killed in the middle of 622 posts, each of them had the change once.
+
+**Files:** `src/wp-includes/abilities/class-wp-abilities-many-items.php`. Finding, saving and undoing are in `class-wp-abilities-content-blocks.php` and `class-wp-block-markup-editor.php`.
+
+**Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreContentUpdateManyAbility.php`.
+
 ### Admin app: the lists of posts
 
 **Intent:** The lists of posts, pages and the post types of plugins open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the user prefers it, the classic list shows.

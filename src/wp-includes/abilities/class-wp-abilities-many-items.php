@@ -380,8 +380,8 @@ final class WP_Abilities_Many_Items {
 		$get_titles = static fn( array $items ): string => implode( ', ', array_map( static fn( array $item ): string => "“{$item['title']}”", array_slice( $items, 0, self::MAX_EXAMPLES ) ) );
 		$count      = count( $result['items'] );
 		$text       = sprintf(
-			/* translators: 1: Number of items. 2: Their types, such as "Posts: 20, Pages: 3". 3: Some titles. 4: What changes, such as "Removed Group." */
-			_n( 'Change %1$s item (%2$s)? This is %3$s: %4$s', 'Change %1$s items (%2$s) in the same way? For example %3$s: %4$s', $count ),
+			/* translators: 1: Number of items. 2: Their types, such as "Posts: 20, Pages: 3". 3: Some titles. 4: What changes, such as "Removed Group “Old box”." */
+			_n( 'Change %1$s item (%2$s)? It is %3$s, and this happens there: %4$s', 'Change %1$s items (%2$s) in the same way? Some of them are %3$s. This happens in each: %4$s', $count ),
 			number_format_i18n( $count ),
 			implode( ', ', $types ),
 			$get_titles( $result['examples'] ),
