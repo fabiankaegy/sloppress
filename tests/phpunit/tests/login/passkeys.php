@@ -377,6 +377,86 @@ class Tests_Login_Passkeys extends WP_UnitTestCase {
 		$this->assertTrue( WP_Two_Factor::is_confirmed( self::$user->ID ) );
 	}
 
+	public function test_a_removed_passkey_does_not_come_back() {
+		$device = $this->add();
+		$key    = array_key_first( WP_Passkeys::get_all( self::$user->ID ) );
+		// Another request removes it at the last moment.
+		$remove = static function ( $query ) use ( &$remove, $key ) {
+			if ( str_starts_with( $query, 'UPDATE' ) && str_contains( $query, 'meta_value' ) ) {
+				remove_filter( 'query', $remove );
+				WP_Passkeys::remove( self::$user->ID, $key );
+			}
+			return $query;
+		};
+		add_filter( 'query', $remove );
+		$this->assertSame( 'passkey_unknown', $this->use( $device ) );
+		$this->assertSame( array(), WP_Passkeys::get_all( self::$user->ID ) );
+	}
+
+	public function test_two_answers_with_the_same_number() {
+		$device = $this->add();
+		$key    = array_key_first( WP_Passkeys::get_all( self::$user->ID ) );
+		$this->assertSame( self::$user->ID, $this->use( $device, 'login', null, array( 'count' => 1 ) ) );
+		$this->assertSame( 'passkey_copied', $this->use( $device, 'login', null, array( 'count' => 1 ) ) );
+		$change = new ReflectionMethod( WP_Passkeys::class, 'change' );
+		$this->assertTrue( $change->invoke( null, self::$user->ID, $key, array( 'count' => 2 ), 1 ) );
+		$this->assertFalse( $change->invoke( null, self::$user->ID, $key, array( 'count' => 2 ), 1 ), 'The other one was faster.' );
+	}
+
+	/**
+	 * @dataProvider data_origins
+	 */
+	public function test_addresses_as_browsers_write_them( string $address, string $domain, string $origin ) {
+		add_filter( 'site_url', static fn() => $address );
+		$device = $this->add( new Passkey_Device( $domain, $origin ) );
+		$this->assertSame( $domain, WP_Passkeys::get_domain() );
+		$this->assertSame( self::$user->ID, $this->use( $device ) );
+	}
+
+	public static function data_origins(): array {
+		return array(
+			array( 'https://example.net:443', 'example.net', 'https://example.net' ),
+			array( 'https://example.net:8443', 'example.net', 'https://example.net:8443' ),
+			array( 'https://münchen.example', 'xn--mnchen-3ya.example', 'https://xn--mnchen-3ya.example' ),
+		);
+	}
+
+	public function test_without_https_there_is_no_code_by_email() {
+		$this->add();
+		$this->turn_on();
+		delete_user_meta( self::$user->ID, WP_Two_Factor::RECOVERY_KEY );
+		$_SERVER['HTTPS'] = 'off';
+		$this->assertSame( array( 'core/two-factor' ), array_keys( wp_get_open_login_steps( self::$user ) ) );
+		ob_start();
+		WP_Two_Factor::render_step( self::$user, 'passkey' );
+		$this->assertStringContainsString( 'href="https://', ob_get_clean() );
+	}
+
+	public function test_a_new_password_can_remove_them() {
+		$this->add( null, null, 'Of a thief' );
+		$get = static function () {
+			ob_start();
+			_wp_print_passkeys_to_remove( self::$user );
+			return ob_get_clean();
+		};
+		$this->assertStringContainsString( 'Of a thief', $get() );
+		$_POST = array();
+		_wp_remove_passkeys_after_new_password( self::$user );
+		$this->assertCount( 1, WP_Passkeys::get_all( self::$user->ID ) );
+		$_POST = array( 'remove_passkeys' => '1' );
+		_wp_remove_passkeys_after_new_password( self::$user );
+		$this->assertCount( 0, WP_Passkeys::get_all( self::$user->ID ) );
+
+		// Somebody with the mailbox does not get rid of the second step.
+		$this->add();
+		$this->turn_on();
+		$this->assertSame( '', $get() );
+		_wp_remove_passkeys_after_new_password( self::$user );
+		$this->assertTrue( WP_Two_Factor::is_on( self::$user->ID ) );
+		$this->assertCount( 1, WP_Passkeys::get_all( self::$user->ID ) );
+		$_POST = array();
+	}
+
 	public function test_there_is_a_highest_number() {
 		$this->add();
 		$passkey = array_values( WP_Passkeys::get_all( self::$user->ID ) )[0];

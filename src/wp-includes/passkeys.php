@@ -172,3 +172,54 @@ function _wp_get_passkey_address_warning(): string {
 
 	return $text;
 }
+
+/**
+ * Asks on the page for a new password if the passkeys should go, because they work without the password.
+ *
+ * People come here when somebody else was in their account, and could have added one. With two-factor authentication,
+ * nobody could do that with only a session, and somebody who can read the emails must not be able to take away the second
+ * step here.
+ *
+ * @access private
+ *
+ * @param WP_User $user The user.
+ */
+function _wp_print_passkeys_to_remove( $user ) {
+	$passkeys = WP_Two_Factor::is_on( $user->ID ) ? array() : WP_Passkeys::get_all( $user->ID );
+	if ( ! $passkeys ) {
+		return;
+	}
+	?>
+	<div class="reset-pass-passkeys">
+		<p><?php _e( 'Whoever has one of these passkeys can log in without your password:' ); ?></p>
+		<ul>
+			<?php foreach ( $passkeys as $passkey ) : ?>
+				<li>
+					<?php
+					/* translators: 1: Name of a passkey, 2: Date. */
+					echo esc_html( sprintf( __( '%1$s, added on %2$s' ), $passkey['name'], wp_date( __( 'F j, Y' ), $passkey['created'] ) ) );
+					?>
+				</li>
+			<?php endforeach; ?>
+		</ul>
+		<p>
+			<input type="checkbox" name="remove_passkeys" id="remove_passkeys" value="1" checked />
+			<label for="remove_passkeys"><?php _e( 'Remove them' ); ?></label>
+		</p>
+	</div>
+	<?php
+}
+
+/**
+ * Removes the passkeys after a new password, when the person wants that. wp-login.php has checked the link.
+ *
+ * @access private
+ *
+ * @param WP_User $user The user.
+ */
+function _wp_remove_passkeys_after_new_password( $user ) {
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The key of the link is the check.
+	if ( ! empty( $_POST['remove_passkeys'] ) && ! WP_Two_Factor::is_on( $user->ID ) && WP_Passkeys::has_any( $user->ID ) ) {
+		WP_Two_Factor::reset( $user );
+	}
+}

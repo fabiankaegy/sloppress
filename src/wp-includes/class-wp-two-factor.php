@@ -660,6 +660,14 @@ final class WP_Two_Factor {
 				'description' => __( 'Your device asks for your finger, your face or your PIN.' ),
 				'button'      => __( 'Use passkey' ),
 			);
+		} elseif ( WP_Passkeys::needs_https( $user->ID ) ) {
+			// Not a code by email in its place: someone could open the address without HTTPS to get that.
+			$ways['passkey'] = array(
+				'label'       => __( 'Use a passkey' ),
+				'title'       => __( 'Use your passkey' ),
+				'description' => __( 'Browsers only have passkeys at an address with HTTPS.' ),
+				'button'      => '',
+			);
 		}
 		if ( self::has_app( $user->ID ) && ! self::is_app_broken( $user->ID ) ) {
 			$ways['app'] = array(
@@ -687,7 +695,11 @@ final class WP_Two_Factor {
 	 * @param string  $purpose Optional. What a passkey is asked for. Default 'step'.
 	 */
 	public static function render_step( WP_User $user, string $way, string $purpose = 'step' ): void {
-		if ( 'passkey' === $way ) :
+		if ( 'passkey' === $way && ! WP_Passkeys::is_available() ) :
+			?>
+			<p><a class="button button-primary button-large" href="<?php echo esc_url( set_url_scheme( wp_login_url(), 'https' ) ); ?>"><?php _e( 'Log in with HTTPS' ); ?></a></p>
+			<?php
+		elseif ( 'passkey' === $way ) :
 			_wp_print_passkey_field( $purpose );
 		elseif ( 'recovery' === $way ) :
 			?>

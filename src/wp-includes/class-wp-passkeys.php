@@ -41,13 +41,33 @@ final class WP_Passkeys {
 	public static function is_available(): bool {
 		$host = self::get_host();
 
-		return function_exists( 'openssl_verify' )
-			&& ! filter_var( trim( $host, '[]' ), FILTER_VALIDATE_IP )
-			&& ( is_ssl() || 'localhost' === $host || str_ends_with( $host, '.localhost' ) );
+		return self::is_possible() && ( is_ssl() || 'localhost' === $host || str_ends_with( $host, '.localhost' ) );
+	}
+
+	/**
+	 * Whether passkeys work on this site, at least with HTTPS.
+	 */
+	private static function is_possible(): bool {
+		return function_exists( 'openssl_verify' ) && ! filter_var( trim( self::get_host(), '[]' ), FILTER_VALIDATE_IP );
+	}
+
+	/**
+	 * Whether someone has a passkey for this domain, and only HTTPS is missing in the address to use it.
+	 *
+	 * @param int $user_id The user.
+	 */
+	public static function needs_https( int $user_id ): bool {
+		return ! self::is_available() && self::is_possible() && in_array( self::get_domain(), array_column( self::get_all( $user_id ), 'domain' ), true );
 	}
 
 	private static function get_host(): string {
-		return strtolower( (string) wp_parse_url( site_url( '', 'login' ), PHP_URL_HOST ) );
+		$host = strtolower( (string) wp_parse_url( site_url( '', 'login' ), PHP_URL_HOST ) );
+		try {
+			// Browsers write other letters as `xn--…`.
+			return WpOrg\Requests\IdnaEncoder::encode( $host );
+		} catch ( WpOrg\Requests\Exception $exception ) {
+			return $host;
+		}
 	}
 
 	/**
@@ -74,7 +94,8 @@ final class WP_Passkeys {
 	private static function get_origin(): string {
 		$port = wp_parse_url( site_url( '', 'login' ), PHP_URL_PORT );
 
-		return ( is_ssl() ? 'https://' : 'http://' ) . self::get_host() . ( $port ? ":$port" : '' );
+		// Browsers leave out the usual port.
+		return ( is_ssl() ? 'https://' : 'http://' ) . self::get_host() . ( $port && ( is_ssl() ? 443 : 80 ) !== $port ? ":$port" : '' );
 	}
 
 	/**
@@ -282,8 +303,43 @@ final class WP_Passkeys {
 			return new WP_Error( 'passkey_expired', __( 'This took too long. Please try again.' ) );
 		}
 
-		update_user_meta( $owner->ID, $key, wp_slash( array( 'used' => time() ) + $result + $passkey ) );
-		return $owner;
+		$changes = array( 'used' => time() ) + $result;
+		return self::change( $owner->ID, $key, $changes, $passkey['count'] ) ? $owner : $error;
+	}
+
+	/**
+	 * Changes the row of a passkey, but never brings back one that somebody has removed in the meantime. For that,
+	 * update_user_meta() would add it again.
+	 *
+	 * @param int      $user_id The user.
+	 * @param string   $key     The key of the row.
+	 * @param array    $changes What is different.
+	 * @param int|null $count   Optional. The number that the passkey had when it was checked. Another answer with the
+	 *                          same number at the same moment does not count. Default null.
+	 * @return bool Whether it is still there.
+	 */
+	private static function change( int $user_id, string $key, array $changes, ?int $count = null ): bool {
+		global $wpdb;
+
+		for ( $i = 0; $i < 10; $i++ ) {
+			$row     = $wpdb->get_row( $wpdb->prepare( "SELECT umeta_id, meta_value FROM $wpdb->usermeta WHERE user_id = %d AND meta_key = %s", $user_id, $key ) );
+			$passkey = $row ? maybe_unserialize( $row->meta_value ) : null;
+			if ( ! is_array( $passkey ) || ( $count && ( $passkey['count'] ?? 0 ) !== $count ) ) {
+				return false;
+			}
+
+			$value = maybe_serialize( $changes + $passkey );
+			if ( $value === $row->meta_value ) {
+				return true;
+			}
+			$changed = $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->usermeta SET meta_value = %s WHERE umeta_id = %d AND meta_value = %s", $value, $row->umeta_id, $row->meta_value ) );
+			wp_cache_delete( $user_id, 'user_meta' );
+			if ( $changed ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private static function get_key( string $id ): string {
@@ -326,12 +382,7 @@ final class WP_Passkeys {
 	 * @param string $name    The name.
 	 */
 	public static function rename( int $user_id, string $key, string $name ): bool {
-		$passkey = self::get_all( $user_id )[ $key ] ?? null;
-		if ( ! $passkey ) {
-			return false;
-		}
-		update_user_meta( $user_id, $key, wp_slash( array( 'name' => self::clean_name( $name ) ) + $passkey ) );
-		return true;
+		return isset( self::get_all( $user_id )[ $key ] ) && self::change( $user_id, $key, array( 'name' => self::clean_name( $name ) ) );
 	}
 
 	/**

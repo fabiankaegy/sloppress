@@ -618,6 +618,7 @@ switch ( $action ) {
 
 		if ( ( ! $errors->has_errors() ) && isset( $_POST['pass1'] ) && ! empty( $_POST['pass1'] ) ) {
 			reset_password( $user, $_POST['pass1'] );
+			_wp_remove_passkeys_after_new_password( $user );
 			login_header(
 				__( 'Password Reset' ),
 				wp_get_admin_notice(
@@ -686,6 +687,7 @@ switch ( $action ) {
 			 */
 			do_action( 'resetpass_form', $user );
 
+			_wp_print_passkeys_to_remove( $user );
 			?>
 			<input type="hidden" name="rp_key" value="<?php echo esc_attr( $rp_key ); ?>" />
 			<p class="submit reset-pass-submit">
