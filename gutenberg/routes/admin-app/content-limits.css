@@ -99,6 +99,11 @@
 		max-width: 40ch;
 	}
 
+	/* "1 second ago" gets the room of "10 seconds ago", so that nothing moves when the list has new data. */
+	.admin-app .dataviews-view-table td .column-date {
+		min-width: 15ch;
+	}
+
 	/* A comment is what its list is about. */
 	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
 		width: max-content;
