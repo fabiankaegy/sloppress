@@ -392,10 +392,12 @@ final class WP_Change_Log {
 	 * @param string   $id       ID.
 	 * @param callable $callback What to run.
 	 * @param string   $title    What the person asked for.
+	 * @param bool     $is_run   Optional. Whether this is a run. It keeps its ID also inside of another change, because
+	 *                           any request can work on it. Default false.
 	 * @return mixed What the callback returns, or a WP_Error.
 	 */
-	public static function run( string $id, callable $callback, string $title ) {
-		if ( '' !== self::$id ) {
+	public static function run( string $id, callable $callback, string $title, bool $is_run = false ) {
+		if ( '' !== self::$id && ! $is_run ) {
 			return $callback();
 		}
 		if ( ! preg_match( '/^[A-Za-z0-9_-]{1,64}$/D', $id ) ) {
@@ -407,14 +409,14 @@ final class WP_Change_Log {
 			return new WP_Error( 'change_forbidden', __( 'This change belongs to somebody else.' ), array( 'status' => 403 ) );
 		}
 
+		$outer         = array( self::$id, self::$title, self::$site_id );
 		self::$id      = $id;
 		self::$title   = $title;
 		self::$site_id = get_current_blog_id();
 		try {
 			return $callback();
 		} finally {
-			self::$id    = '';
-			self::$title = '';
+			list( self::$id, self::$title, self::$site_id ) = $outer;
 		}
 	}
 

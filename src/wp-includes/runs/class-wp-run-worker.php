@@ -308,8 +308,8 @@ final class WP_Run_Worker {
 				$type  = WP_Run_Types_Registry::get_instance()->get( $run->type );
 				$depth = count( $GLOBALS['_wp_switched_stack'] ?? array() );
 				try {
-					// All slices are one change, so that everything that the run did can be undone together.
-					$work   = static fn() => wp_run_as_change( $run->get_change_id(), static fn() => call_user_func( $type['callback'], $run ) );
+					// All slices are one change, so that everything that the run did can be undone together, no matter which request works.
+					$work   = static fn() => WP_Change_Log::run( $run->get_change_id(), static fn() => call_user_func( $type['callback'], $run ), '', true );
 					$result = WP_Run_Owner::run_as( $run, $work );
 				} finally {
 					// The end of a slice can come while the callback is on another site of the network.
