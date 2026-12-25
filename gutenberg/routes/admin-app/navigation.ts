@@ -474,7 +474,7 @@ async function loadScreen(
 			: findBlockingScript(
 					{ ...screen, file: getFile( path ) },
 					currentScreen!
-			  );
+				);
 	let script = getBlockingScript();
 	if ( script && getMissingScreens().count ) {
 		rememberScripts( { ...screen, file: getFile( path ) } );
@@ -611,7 +611,7 @@ function takeMessages(
 			node instanceof Element
 				? Array.from(
 						node.querySelectorAll( '.notice-success, .updated' )
-				  )
+					)
 				: []
 		)
 		.flatMap( ( notice ) => {
@@ -650,10 +650,10 @@ function takeMessages(
 											undo(
 												getUndoUrl( link.href, path )
 											),
-								  }
+									}
 								: { label, url: link.href },
 						],
-				  }
+					}
 				: [];
 		} );
 }
@@ -751,7 +751,7 @@ async function showAnswer(
 	const path =
 		response.redirected || isOther
 			? getPath( canonical || response.url )
-			: ownPath ?? currentPath;
+			: ( ownPath ?? currentPath );
 	const isSame = ! isOther && isSameScreen( path );
 	const isActual = navigation === lastNavigation;
 	// The notices of this screen go away with it.
