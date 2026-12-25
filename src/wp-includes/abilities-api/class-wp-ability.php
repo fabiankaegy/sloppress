@@ -114,6 +114,22 @@ class WP_Ability {
 	protected $output_schema = array();
 
 	/**
+	 * Whether a person has to agree before an agent runs the ability: a boolean, or a function that gets the input.
+	 *
+	 * @since 7.3.0
+	 * @var bool|callable|null
+	 */
+	protected $needs_person = null;
+
+	/**
+	 * Returns what the ability is about to do, as one sentence for a person. Gets the input.
+	 *
+	 * @since 7.3.0
+	 * @var callable|null
+	 */
+	protected $describe_callback = null;
+
+	/**
 	 * The ability execute callback.
 	 *
 	 * @since 6.9.0
@@ -407,6 +423,18 @@ class WP_Ability {
 			);
 		}
 
+		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && ! is_callable( $args['needs_person'] ) ) {
+			throw new InvalidArgumentException(
+				__( 'The ability properties should provide a boolean or a function as `needs_person`.' )
+			);
+		}
+
+		if ( isset( $args['describe_callback'] ) && ! is_callable( $args['describe_callback'] ) ) {
+			throw new InvalidArgumentException(
+				__( 'The ability properties should provide a valid `describe_callback` function.' )
+			);
+		}
+
 		$args['input_schema']          ??= array();
 		$args['output_schema']         ??= array();
 		$args['required_capabilities'] ??= array();
@@ -522,6 +550,70 @@ class WP_Ability {
 	 */
 	public function get_required_capabilities(): array {
 		return $this->required_capabilities;
+	}
+
+	/**
+	 * Says whether a person has to agree before an agent or an app runs the ability with this input.
+	 *
+	 * That is another question than `destructive`, which only says whether something gets lost. Nothing does when somebody
+	 * creates an administrator, or publishes a draft. So an ability that does not say it needs a person, except when it only
+	 * reads something from this site.
+	 *
+	 * This only answers. Whoever runs an ability for an agent asks the person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return bool Whether a person has to agree.
+	 */
+	public function needs_person( $input = null ): bool {
+		$annotations = (array) $this->get_meta_item( 'annotations' );
+		if ( true === ( $annotations['open_world'] ?? null ) ) {
+			// It can send what the agent has read to somebody else, for example in an address.
+			return true;
+		}
+
+		$needs = $this->needs_person;
+		if ( null === $needs ) {
+			return true !== ( $annotations['readonly'] ?? null );
+		}
+		if ( ! is_bool( $needs ) ) {
+			try {
+				$needs = is_callable( $needs ) ? $needs( $input ) : true;
+			} catch ( Throwable $error ) {
+				$needs = true;
+			}
+		}
+		return false !== $needs;
+	}
+
+	/**
+	 * Says in one sentence what the ability is about to do with this input, for a question to a person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return string Plain text, such as `Delete “Summer menu” for good?`. Without a function for it, the label and all of
+	 *                the input.
+	 */
+	public function describe( $input = null ): string {
+		$text = '';
+		if ( is_callable( $this->describe_callback ) ) {
+			try {
+				$text = ( $this->describe_callback )( $input );
+			} catch ( Throwable $error ) {
+				$text = '';
+			}
+		}
+		if ( is_string( $text ) && '' !== trim( $text ) ) {
+			return trim( wp_strip_all_tags( $text, true ) );
+		}
+
+		$details = _wp_describe_ability_input( $input );
+		return '' === $details
+			? $this->get_label()
+			/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
+			: sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details );
 	}
 
 	/**
