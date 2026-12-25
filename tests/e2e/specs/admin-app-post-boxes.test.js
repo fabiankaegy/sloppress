@@ -227,8 +227,8 @@ test.describe( 'Meta boxes in the form of a post', () => {
 					echo '<button type="button" id="choose-photo">Choose photo</button><ul id="works"><li>One</li><li>Two</li></ul>';
 				} );
 			} );
-			add_action( 'admin_notices', function () {
-				echo '<div class="notice inline"><p>Fill in the exhibit: <button type="button" id="outside">Fill in</button> <button type="button" id="later">Ask the server</button> <button type="button" id="by-script">Save it</button></p></div>';
+			add_action( 'in_admin_header', function () {
+				echo '<div>Fill in the exhibit: <button type="button" id="outside">Fill in</button> <button type="button" id="later">Ask the server</button> <button type="button" id="by-script">Save it</button></div>';
 			} );
 			add_action( 'admin_print_footer_scripts', function () {
 				?>
