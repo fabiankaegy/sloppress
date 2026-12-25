@@ -1,15 +1,23 @@
-import { Button as WCButton, Modal } from '@wordpress/components';
+import { Button as WCButton } from '@wordpress/components';
 import { RecordForm, useRecordForm } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
-import { useContext, useEffect, useMemo, useState } from '@wordpress/element';
+import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { Notice, Stack } from '@wordpress/ui';
-import { prepareMetaField } from '../../packages/editor/src/components/post-record-form/utils';
-import { mergeValues } from '../admin-post-form/merge-values';
 import {
+	// `ListDrawer` has it in a layer below the other components.
+	// eslint-disable-next-line @wordpress/use-recommended-components
+	Drawer,
+	Notice,
+	Stack,
+} from '@wordpress/ui';
+import { prepareMetaField } from '../../packages/editor/src/components/post-record-form/utils';
+import { ListDrawer } from '../admin-post-form/list-drawer';
+import { mergeValues } from '../admin-post-form/merge-values';
+import { getText } from './get-text';
+import type {
+	Changes,
 	QuickEditContext,
-	type Changes,
-	type QuickEditProblem,
+	QuickEditProblem,
 } from './quick-edit-context';
 import { getTermChanges, TermsControl, type Term } from './terms-control';
 import type { QuickEditData } from './types';
@@ -30,7 +38,8 @@ function getField(
 	if ( id.startsWith( 'meta.' ) ) {
 		return prepareMetaField( field );
 	}
-	if ( id === 'ping_status' ) {
+	// For several posts, it is a choice.
+	if ( id === 'ping_status' && field.type === 'boolean' ) {
 		return {
 			...field,
 			getValue: ( { item } ) => item.ping_status === 'open',
@@ -59,37 +68,26 @@ function getField(
 }
 
 /**
- * Quick edit for one post, or bulk edit for several.
+ * Quick edit for one post, or bulk edit for several, in a drawer over the list.
  *
- * @param props What `wp_admin_app_get_quick_edit()` returned.
+ * @param props What `wp_admin_app_get_quick_edit()` returned, and what the list knows.
  */
 export function QuickEdit(
-	props: QuickEditData & {
-		context?: {
-			onClose: () => void;
-			onHide: () => void;
-			save: (
-				ids: number[],
-				changes: Changes,
-				statusLabel?: string
-			) => Promise< QuickEditProblem | undefined >;
-		};
-	}
+	props: QuickEditData & { context: QuickEditContext }
 ) {
-	const { ids, form } = props;
+	const { ids, form, item, context } = props;
+	const { isOpen, onClose, onChange, onEnd } = context;
 	const fields = useMemo(
 		() => props.fields.map( getField ),
 		[ props.fields ]
 	);
-	const isBulk = ids.length > 1;
-	const fallbackContext = useContext( QuickEditContext );
-	const { onClose, onHide, save } = props.context ?? fallbackContext;
 	const [ changes, setChanges ] = useState< Changes >( {} );
 	const [ problem, setProblem ] = useState< QuickEditProblem >();
 	const [ isSaving, setIsSaving ] = useState( false );
+	const [ isClosed, setIsClosed ] = useState( false );
 	const data = useMemo(
-		() => mergeValues( props.item, changes ),
-		[ props.item, changes ]
+		() => mergeValues( item, changes ),
+		[ item, changes ]
 	);
 
 	const { formProps, isDirty, validate } = useRecordForm( {
@@ -106,30 +104,39 @@ export function QuickEdit(
 			onClose();
 			return;
 		}
-		if ( isSaving || ! validate() ) {
+		if ( ! isOpen || ! validate() ) {
 			return;
 		}
 		const status = props.fields
 			.find( ( { id } ) => id === 'status' )
 			?.elements?.find( ( { value } ) => value === changes.status );
-		setIsSaving( true );
 		const values = { ...changes };
 		for ( const { id, searchPath } of props.fields ) {
 			if ( searchPath && changes[ id ] ) {
 				values[ id ] = getTermChanges(
 					changes[ id ] as Term[],
-					props.item[ id ] as Term[]
+					item[ id ] as Term[]
 				);
 			}
 		}
-		const newProblem = await save( ids, values, status?.label );
+		// The list shows the changes. The form comes back with them when something is wrong.
+		setIsSaving( true );
+		await context.onSubmit();
+		const newProblem = await context.save( ids, values, status?.label );
+		setIsSaving( false );
 		if ( newProblem ) {
 			setProblem( newProblem );
-			setIsSaving( false );
-		} else {
-			onClose();
+			setIsClosed( false );
+			context.onRefused();
 		}
 	};
+
+	useEffect( () => {
+		if ( isClosed && ! isSaving ) {
+			onEnd();
+		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- It is a new function each time.
+	}, [ isClosed, isSaving ] );
 
 	// Someone can leave while the server still has to say whether it takes the changes.
 	useEffect( () => {
@@ -141,57 +148,88 @@ export function QuickEdit(
 		return () =>
 			window.removeEventListener( 'beforeunload', onBeforeUnload );
 	}, [ isDirty ] );
+	useEffect( () => {
+		if ( isOpen ) {
+			onChange( isDirty );
+		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- It is a new function each time.
+	}, [ isOpen, isDirty ] );
 
-	// After React has removed the dialog.
-	useEffect( () => ( isSaving ? undefined : onHide ), [ isSaving, onHide ] );
-
-	if ( isSaving ) {
-		// The list shows the changes. The form comes back with them when something is wrong.
-		return null;
-	}
+	// The list can be used while the drawer slides out.
+	const wasOpenRef = useRef( isOpen );
+	const { formRef } = formProps;
+	useEffect( () => {
+		if ( wasOpenRef.current && ! isOpen ) {
+			const { activeElement } = document;
+			if (
+				formRef.current
+					?.closest( '[role="dialog"]' )
+					?.contains( activeElement )
+			) {
+				( activeElement as HTMLElement ).blur();
+			}
+			context.focusPost();
+		}
+		wasOpenRef.current = isOpen;
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- Only closing moves the focus.
+	}, [ isOpen ] );
 
 	return (
-		<Modal
-			title={
-				isBulk
-					? sprintf(
-							/* translators: %s: Number of items. */
-							__( 'Edit %s items' ),
-							String( ids.length )
-						)
-					: __( 'Quick edit' )
-			}
-			size="medium"
-			onRequestClose={ onClose }
-			focusOnMount="firstContentElement"
+		<ListDrawer
+			isOpen={ isOpen }
+			onClose={ onClose }
+			onClosed={ () => setIsClosed( true ) }
+			finalFocus={ false }
 		>
-			<Stack direction="column" gap="xl">
-				{ problem?.message && (
-					<Notice.Root intent="error">
-						<Notice.Description>
-							{ problem.message }
-						</Notice.Description>
-					</Notice.Root>
-				) }
-				<RecordForm { ...formProps } onSubmit={ submit } />
-				<Stack direction="row" gap="sm" justify="flex-end">
-					<WCButton
-						__next40pxDefaultSize
-						variant="secondary"
-						className="admin-app__cancel"
-						onClick={ onClose }
-					>
-						{ __( 'Cancel' ) }
-					</WCButton>
-					<WCButton
-						__next40pxDefaultSize
-						variant="primary"
-						onClick={ submit }
-					>
-						{ __( 'Save' ) }
-					</WCButton>
+			<Drawer.Header>
+				<Drawer.Title className="admin-post-list__quick-edit-title">
+					{ ids.length > 1
+						? sprintf(
+								/* translators: %s: Number of items. */
+								__( 'Edit %s items' ),
+								ids.length.toLocaleString()
+							)
+						: sprintf(
+								/* translators: 1: What the form does. 2: Title of a post. */
+								__( '%1$s: %2$s' ),
+								__( 'Quick edit' ),
+								getText( String( item.title ?? '' ) ) ||
+									__( '(no title)' )
+							) }
+				</Drawer.Title>
+				<Drawer.CloseIconButton />
+			</Drawer.Header>
+			<Drawer.Content>
+				<Stack direction="column" gap="xl">
+					{ problem?.message && (
+						<Notice.Root intent="error">
+							<Notice.Description>
+								{ problem.message }
+							</Notice.Description>
+						</Notice.Root>
+					) }
+					<RecordForm { ...formProps } onSubmit={ submit } />
 				</Stack>
-			</Stack>
-		</Modal>
+			</Drawer.Content>
+			<Drawer.Footer>
+				<WCButton
+					__next40pxDefaultSize
+					variant="secondary"
+					className="admin-app__cancel"
+					onClick={ onClose }
+				>
+					{ __( 'Cancel' ) }
+				</WCButton>
+				<WCButton
+					__next40pxDefaultSize
+					variant="primary"
+					accessibleWhenDisabled
+					disabled={ ! isDirty }
+					onClick={ submit }
+				>
+					{ __( 'Save' ) }
+				</WCButton>
+			</Drawer.Footer>
+		</ListDrawer>
 	);
 }

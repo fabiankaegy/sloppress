@@ -11,6 +11,9 @@ const NARROW_PADDING = 48;
 /** With less, the text of a vertical header is far too large. */
 const MIN_WIDTH = 360;
 
+/** How far below the screen a preview starts to load, in pixels. */
+const DISTANCE = 300;
+
 /** The size of the page that shows all of a template part. */
 interface Size {
 	width: number;
@@ -94,6 +97,35 @@ function fitPage( frame: HTMLIFrameElement, knownWidth?: number ): Size | null {
 }
 
 /**
+ * Tells once when an element is on the screen, or almost.
+ *
+ * Browsers start much earlier with `loading="lazy"`. Each preview is a page of the site, so
+ * nearly all of them would load before the list shows up.
+ */
+function useIsNear() {
+	const ref = useRef< HTMLSpanElement >( null );
+	const [ isNear, setIsNear ] = useState( false );
+	useEffect( () => {
+		const observer = new window.IntersectionObserver(
+			( entries ) => {
+				if ( entries.some( ( entry ) => entry.isIntersecting ) ) {
+					setIsNear( true );
+					observer.disconnect();
+				}
+			},
+			{
+				rootMargin: `${ DISTANCE }px`,
+				// For a list that scrolls on its own. Browsers without it load what is visible.
+				scrollMargin: `${ DISTANCE }px`,
+			} as IntersectionObserverInit
+		);
+		observer.observe( ref.current! );
+		return () => observer.disconnect();
+	}, [] );
+	return [ ref, isNear ] as const;
+}
+
+/**
  * Shows a template as the site does, much smaller. The page can not run scripts, and nobody can
  * get into it.
  *
@@ -146,6 +178,7 @@ export function TemplatePreview( {
 		// Text has another width in the fonts of the theme.
 		void frame.contentDocument?.fonts.ready.then( update );
 	};
+	const [ boxRef, isNear ] = useIsNear();
 	let style: CSSProperties | undefined;
 	if ( isContentSize ) {
 		style = {
@@ -157,14 +190,17 @@ export function TemplatePreview( {
 		style = { aspectRatio: '4 / 3', height: 'auto' };
 	}
 	return (
-		<span className="admin-app__template-preview" style={ style }>
-			{ ! isHeld && (
+		<span
+			ref={ boxRef }
+			className="admin-app__template-preview"
+			style={ style }
+		>
+			{ isNear && ! isHeld && (
 				<iframe
 					key={ preview }
 					ref={ ref }
 					src={ preview }
 					title={ title }
-					loading="lazy"
 					sandbox="allow-same-origin"
 					tabIndex={ -1 }
 					inert

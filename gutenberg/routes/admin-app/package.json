@@ -6,6 +6,8 @@
 		".": "./index.ts",
 		"./empty": "./empty.tsx",
 		"./list": "./list.tsx",
+		"./optimistic-state": "./use-optimistic-state.ts",
+		"./row-action": "./row-action.ts",
 		"./package.json": "./package.json"
 	},
 	"dependencies": {

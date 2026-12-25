@@ -13,6 +13,10 @@ type InlineNoticesProps = {
 	pinnedNoticesClassName?: string;
 	dismissibleNoticesClassName?: string;
 	context?: string;
+	/** Which notices show. All by default. */
+	filter?: ( notice: NoticeType ) => boolean;
+	/** Called when the user closes a notice, instead of removing it. */
+	onRemove?: ( id: string ) => void;
 };
 
 type NoticeListProps = {
@@ -55,11 +59,14 @@ export default function InlineNotices( {
 	pinnedNoticesClassName,
 	dismissibleNoticesClassName,
 	context,
+	filter = () => true,
+	onRemove,
 }: InlineNoticesProps ) {
-	const notices = useSelect(
+	const allNotices = useSelect(
 		( select ) => select( noticesStore ).getNotices( context ),
 		[ context ]
 	);
+	const notices = allNotices.filter( filter );
 	const { removeNotice } = useDispatch( noticesStore );
 	const [ noticeList, setNoticeList ] = useState< HTMLDivElement | null >(
 		null
@@ -109,7 +116,10 @@ export default function InlineNotices( {
 								'components-notices__dismissible',
 								dismissibleNoticesClassName
 							) }
-							onRemove={ ( id ) => removeNotice( id, context ) }
+							onRemove={
+								onRemove ??
+								( ( id ) => removeNotice( id, context ) )
+							}
 						>
 							{ children }
 						</NoticeList>

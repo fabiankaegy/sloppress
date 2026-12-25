@@ -30,10 +30,27 @@ export const openWithoutRequests = async ( page, url, run ) => {
 			? route.abort()
 			: route.fallback();
 	await page.route( '**/*', block );
-	await page.goto( url );
-	await run();
-	await page.unroute( '**/*', block );
+	try {
+		await page.goto( url );
+		await run();
+	} finally {
+		await page.unroute( '**/*', block );
+	}
 };
+
+/**
+ * Waits for the answer to a function that the app calls. The app shows a change before that, and loading the page
+ * in the meantime would stop the request. Other requests can still be on their way, so this only takes its own.
+ *
+ * @param {import('@playwright/test').Page} page The page.
+ * @param {string}                          name The name of the function in PHP, such as `patterns/run-action`.
+ * @return {Promise<import('@playwright/test').Response>} The answer.
+ */
+export const waitForFunction = ( page, name ) =>
+	page.waitForResponse(
+		( response ) =>
+			response.request().headers()[ 'x-wp-admin-app-function' ] === name
+	);
 
 /**
  * Marks the page, to notice when it loads again.

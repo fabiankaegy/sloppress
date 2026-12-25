@@ -181,10 +181,15 @@ function getStart(
 		.slice( 0, MAX_RECENT );
 	const menus = new Set( [ open?.menu ] );
 	const screens = commands.filter( ( command ) => {
+		const isAction = contextual.includes( command );
+		if ( isAction && command.path ) {
+			// Such as "Add User" on the screen of a user, which is not what "Users" opens.
+			return false;
+		}
 		// The first screen of each menu.
 		const isFirst = !! command.menu && ! menus.has( command.menu );
 		menus.add( command.menu );
-		return isFirst && ! recentCommands.includes( command );
+		return isFirst && ! isAction && ! recentCommands.includes( command );
 	} );
 	const rows = actions
 		.filter( ( { isUsedHere } ) => ! isUsedHere )
@@ -226,10 +231,10 @@ function getStart(
  */
 function Hints() {
 	const hints = [
-		[ '↵', __( 'Open' ) ],
+		[ '↵', __( 'Select' ) ],
 		[
 			isAppleOS() ? '⌘↵' : displayShortcut.primary( '↵' ),
-			__( 'Open in a new tab' ),
+			__( 'Open in new tab' ),
 		],
 		[ 'Esc', __( 'Close' ) ],
 	];

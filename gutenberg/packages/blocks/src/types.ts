@@ -959,7 +959,7 @@ export interface BlockBindingsSourceField {
 	/**
 	 * What the value is.
 	 */
-	type: 'string' | 'date' | 'url' | 'id' | 'raw';
+	type: 'string' | 'date' | 'url' | 'id' | 'raw' | 'list';
 	/**
 	 * The arguments that select the value.
 	 */
@@ -981,6 +981,18 @@ export interface BlockBindingsSourceField {
 	 * The options of the field, when the value is the label of one.
 	 */
 	elements?: { value: string | number; label: string }[];
+	/**
+	 * The parts that each item of a list has.
+	 */
+	items?: BlockBindingsSourceField[];
+	/**
+	 * The current value as HTML, when it is the same everywhere.
+	 */
+	value?: string;
+	/**
+	 * Whether only the content that has it can still use it.
+	 */
+	removed?: boolean;
 }
 
 /**

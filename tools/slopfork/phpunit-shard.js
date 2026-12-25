@@ -4,12 +4,14 @@
  * Lets PHPUnit run only a part of core's tests, so that several jobs can share them.
  *
  * `phpunit-shard.js 1/2` writes a `phpunit.xml`, which PHPUnit prefers over
- * `phpunit.xml.dist`. It is the same, but only lists every second file.
+ * `phpunit.xml.dist`. It is the same, but only lists some of the files. The name of
+ * a file decides its part, so that a new file does not move the others.
  *
  * Some tests extend a class in the file of another test, which can be in another
  * part. So PHP can load these files when it needs them.
  */
 
+const crypto = require( 'crypto' );
 const fs = require( 'fs' );
 const path = require( 'path' );
 
@@ -47,11 +49,13 @@ for ( const file of allFiles ) {
 
 // PHPUnit also runs the tests of a parent class that is not abstract. When it is in another
 // part, they would run in both. So these files stay together.
-const getIndex = ( file ) => {
+const getPart = ( file ) => {
 	const parent = classes[ parents[ file ] ];
-	return parent && ! parent.isAbstract && parent.file !== file ? getIndex( parent.file ) : allFiles.indexOf( file );
+	return parent && ! parent.isAbstract && parent.file !== file
+		? getPart( parent.file )
+		: ( crypto.createHash( 'sha256' ).update( file ).digest().readUInt32BE() % total ) + 1;
 };
-const files = allFiles.filter( ( file ) => getIndex( file ) % total === shard - 1 );
+const files = allFiles.filter( ( file ) => getPart( file ) === shard );
 
 const bootstrap = '.cache/phpunit-bootstrap.php';
 fs.mkdirSync( path.join( root, '.cache' ), { recursive: true } );

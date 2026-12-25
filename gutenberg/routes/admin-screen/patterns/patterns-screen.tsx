@@ -17,10 +17,10 @@ import {
 	replaceAddress,
 	RequestError,
 	useAdminScreen,
-	useOptimisticState,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
 import { getItemCount, AdminList } from '@wordpress/routes-admin-app/list';
+import { useOptimisticState } from '@wordpress/routes-admin-app/optimistic-state';
 import { Icon } from '@wordpress/ui';
 import { symbol } from '@wordpress/icons';
 import type { ComponentProps } from 'react';

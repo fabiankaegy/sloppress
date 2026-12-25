@@ -322,8 +322,14 @@ test.describe( 'Autosave', () => {
 		await expect(
 			page.locator( '.notices-inline-notices__notice' )
 		).toContainText( BACKUP_NOTICE );
+		// The menu and the command palette have something there, too.
 		expect(
-			await page.evaluate( () => window.sessionStorage.length )
+			await page.evaluate(
+				() =>
+					Object.keys( window.sessionStorage ).filter( ( key ) =>
+						key.startsWith( 'wp-autosave-' )
+					).length
+			)
 		).toBe( 1 );
 	} );
 

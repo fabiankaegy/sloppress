@@ -170,15 +170,18 @@ test.describe( 'Parts of a field', () => {
 		// The new image brings its address and its alternative text along.
 		await canvas.getByRole( 'img', { name: 'A frozen lake' } ).click();
 		await editor.clickBlockToolbarButton( 'Replace' );
+		// The link belongs to the template.
+		await expect(
+			page
+				.getByRole( 'toolbar', { name: 'Block tools' } )
+				.getByRole( 'button', { name: 'Link' } )
+		).toBeHidden();
 		await page
 			.getByRole( 'menuitem', { name: 'Open Media Library' } )
 			.click();
 		const dialog = page.getByRole( 'dialog' );
-		await dialog.getByRole( 'tab', { name: 'Media Library' } ).click();
-		await dialog.getByRole( 'checkbox', { name: 'A red cabin' } ).click();
-		await dialog
-			.getByRole( 'button', { name: 'Select', exact: true } )
-			.click();
+		await dialog.getByRole( 'option', { name: 'A red cabin' } ).click();
+		await dialog.getByRole( 'button', { name: 'Replace image' } ).click();
 		await expect(
 			canvas.getByRole( 'img', { name: 'A red cabin' } )
 		).toBeVisible();

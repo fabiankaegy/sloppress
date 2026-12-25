@@ -18,6 +18,7 @@ function wp_site_logo_setting_row() {
 	if ( ! current_user_can( 'upload_files' ) || ( ! wp_is_block_theme() && ! current_theme_supports( 'custom-logo' ) ) ) {
 		return;
 	}
+	wp_enqueue_image_chooser();
 	wp_enqueue_script( 'site-logo' );
 
 	// A classic theme can have a logo without the option of the block.
@@ -36,7 +37,6 @@ function wp_site_logo_setting_row() {
 <tr class="hide-if-no-js site-logo-section">
 <th scope="row"><?php _e( 'Site Logo' ); ?></th>
 <td>
-	<?php wp_admin_app_enqueue_media(); ?>
 	<div id="site-logo-preview" class="site-logo-preview<?php echo $url ? '' : ' hidden'; ?>" style="<?php echo esc_attr( is_string( $background ) ? safecss_filter_attr( "background-color: $background" ) : '' ); ?>">
 		<img src="<?php echo esc_url( $url ); ?>" alt="<?php esc_attr_e( 'The current logo' ); ?>" style="display: block; max-width: 100%; max-height: 96px" />
 	</div>

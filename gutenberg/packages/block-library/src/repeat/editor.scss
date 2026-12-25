@@ -1,0 +1,10 @@
+.wp-block-repeat__hint {
+	grid-column: 1 / -1;
+	font-size: var(--wpds-typography-font-size-md);
+	opacity: 0.6;
+}
+
+// In a locked template, the block takes no clicks, but its items have fields to edit.
+.wp-block-repeat__item[role="button"] {
+	pointer-events: auto;
+}

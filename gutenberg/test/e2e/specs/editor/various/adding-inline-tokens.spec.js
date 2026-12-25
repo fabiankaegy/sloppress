@@ -30,13 +30,12 @@ test.describe( 'adding inline tokens', () => {
 		const tmpFileName = path.join( os.tmpdir(), fileName + '.png' );
 		fs.copyFileSync( testImagePath, tmpFileName );
 		await page
-			.locator( '.media-modal .moxie-shim input[type=file]' )
+			.locator( '.media-upload-modal' )
+			.getByTestId( 'form-file-upload-input' )
 			.setInputFiles( tmpFileName );
 
 		// Insert the uploaded image.
-		await page
-			.getByRole( 'button', { name: 'Select', exact: true } )
-			.click();
+		await page.getByRole( 'button', { name: 'Add image' } ).click();
 
 		// Check the content.
 		const contentRegex = new RegExp(

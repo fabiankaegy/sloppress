@@ -102,10 +102,13 @@ function _wp_can_make_editor_canvas( WP_Post $post ): bool {
 	$supports    = get_all_post_type_supports( $post->post_type )['editor'] ?? array();
 	$mode        = $preferences['core']['renderingModes'][ get_stylesheet() ][ $post->post_type ]
 		?? ( is_array( $supports ) ? array_column( $supports, 'default-mode' )[0] ?? null : null );
+	$fields_view = wp_add_fields_view_editor_setting( array(), new WP_Block_Editor_Context( array( 'post' => $post ) ) )['fieldsView'] ?? null;
 	if (
 		// The template is around the post.
 		( $mode && 'post-only' !== $mode ) ||
 		'text' === ( $preferences['core']['editorMode'] ?? '' ) ||
+		// The "Fields" view has a form in front of the content.
+		( $fields_view && ( $preferences['core']['fieldsViews'][ $post->post_type ] ?? $fields_view['isDefault'] ) ) ||
 		false === ( $preferences['core/edit-post']['themeStyles'] ?? true ) ||
 		// Notes are next to the content, which is narrower then.
 		get_comments(
@@ -692,3 +695,30 @@ function _wp_send_editor_canvas( $post_id ) {
 	exit;
 }
 add_action( 'post_action_canvas', '_wp_send_editor_canvas' );
+
+/**
+ * Keeps the browser from painting the page of the editor until there is something to see. The script below
+ * removes this element, and without it, the page paints when it is complete.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+function wp_print_editor_first_frame_blocker(): void {
+	echo '<link id="wp-editor-first-frame-blocker" rel="expect" href="#wp-editor-first-frame-blocker-end" blocking="render">' . "\n";
+}
+
+/**
+ * Prints the script that shows a post until its editor is ready, before the first paint.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global WP_Post $post The post in the editor.
+ */
+function wp_print_editor_first_frame(): void {
+	global $post;
+	wp_print_inline_script_tag(
+		file_get_contents( ABSPATH . 'wp-admin/js/editor-first-frame' . wp_scripts_get_suffix() . '.js' ) .
+			sprintf( 'wpEditorFirstFrame.open( %d, %s );', 'auto-draft' === $post->post_status ? 0 : $post->ID, wp_json_encode( $post->post_type, JSON_HEX_TAG ) )
+	);
+}

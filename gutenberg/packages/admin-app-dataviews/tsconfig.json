@@ -10,6 +10,7 @@
 		"types": [ "style-imports" ]
 	},
 	"references": [
-		{ "path": "../dataviews/tsconfig.build.json" }
+		{ "path": "../dataviews/tsconfig.build.json" },
+		{ "path": "../i18n/tsconfig.build.json" }
 	]
 }

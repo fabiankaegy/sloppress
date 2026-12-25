@@ -1,4 +1,4 @@
-import { useRef, useState } from '@wordpress/element';
+import { useLayoutEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
 import { Button, ButtonLink, Link } from '@wordpress/ui';
@@ -10,11 +10,7 @@ import type {
 	ReactNode,
 	SVGProps,
 } from 'react';
-import {
-	AdminPage,
-	type AdminNavigationConfig,
-	type AdminPageProps,
-} from './admin-page';
+import { AdminPage, type AdminNavigationConfig } from './admin-page';
 import {
 	FrameIconButton,
 	getButtonProps,
@@ -25,9 +21,9 @@ import {
 } from './icon-button';
 import { useListWidth } from './list-width';
 import { showMessage } from './messages';
-import type { FrameMenuItem } from './overlays';
+import { ItemTitle, type ParentLink } from './page-title';
 import type { PanelWidth } from './panel';
-import type { Panel } from './panel-content';
+import { useMovementClass, watchPanels } from './panel-movement';
 import { placePrinted } from './screen-data';
 import { Snackbars } from './snackbars';
 import type { AdminScreenState } from './use-admin-screen';
@@ -36,6 +32,8 @@ import { useScreenCommands } from './use-commands';
 /** What PHP knows about every screen. See `wp_admin_app_get_screen()`. */
 export interface ScreenData {
 	title: string;
+	/** The list that the item of this screen belongs to. A link before the title leads there. */
+	parent?: ParentLink | null;
 	/** The admin color scheme of the user. */
 	colorScheme: string;
 	/** The setting of the user for the width of a list with a preview. */
@@ -137,12 +135,6 @@ const placeNotices = ( element: HTMLElement | null ) => {
 	}
 };
 
-/** The buttons of the classic screen for its help and its options, and what they open. */
-const PANELS = {
-	'contextual-help-link': 'contextual-help-wrap',
-	'show-settings-link': 'screen-options-wrap',
-};
-
 /**
  * Clicks a button next to the title of the classic screen, which is still in its markup.
  *
@@ -182,8 +174,6 @@ function ScreenMenu( {
 	// The menu shows when it has loaded.
 	const [ isClicked, setIsClicked ] = useState( false );
 	const overlays = useOverlays( buttonRef, isClicked );
-	const [ panel, setPanel ] = useState< Panel | null >( null );
-	const [ isPanelOpen, setIsPanelOpen ] = useState( false );
 
 	const isOnlyForButtons =
 		! actions.length &&
@@ -206,45 +196,6 @@ function ScreenMenu( {
 		} );
 	};
 
-	/** Returns what is in the menu, which depends on the space and on what WordPress prints. */
-	const getItems = () => {
-		const items: FrameMenuItem[] = [
-			...( isInMenu() ? buttons : [] ),
-			...actions,
-		].map( ( { id, label, disabled, href, onClick } ) => ( {
-			id,
-			label,
-			disabled,
-			href,
-			onClick,
-		} ) );
-		for ( const [ id, panelId ] of Object.entries( PANELS ) ) {
-			const label = document.getElementById( id )?.textContent;
-			if (
-				label &&
-				( id !== 'show-settings-link' || data.hasScreenSettings )
-			) {
-				items.push( {
-					id,
-					label,
-					onClick: () => {
-						setPanel( { id: panelId, label } );
-						setIsPanelOpen( true );
-					},
-				} );
-			}
-		}
-		if ( data.classicUrl ) {
-			items.push( {
-				id: 'classic',
-				label: data.classicLabel ?? '',
-				info: data.classicInfo ?? undefined,
-				href: data.classicUrl,
-			} );
-		}
-		return items;
-	};
-
 	const button = {
 		icon: moreVertical,
 		label: __( 'Options' ),
@@ -262,24 +213,14 @@ function ScreenMenu( {
 		);
 	}
 	return (
-		<>
-			<overlays.FrameMenu
-				button={ getButtonProps( button ) }
-				getItems={ getItems }
-				isInitialOpen={ isClicked }
-			/>
-			{ panel && (
-				<overlays.PanelDialog
-					panel={ panel }
-					isOpen={ isPanelOpen }
-					onClose={ () => setIsPanelOpen( false ) }
-					onSubmit={ ( form ) => {
-						setIsPanelOpen( false );
-						onSubmit( form );
-					} }
-				/>
-			) }
-		</>
+		<overlays.ScreenMenuOverlay
+			button={ getButtonProps( button ) }
+			data={ data }
+			actions={ actions }
+			buttons={ buttons }
+			isInitialOpen={ isClicked }
+			onSubmit={ onSubmit }
+		/>
 	);
 }
 
@@ -357,13 +298,14 @@ function HeaderControl( {
  * @param props
  * @param props.admin      What `useAdminScreen()` returned.
  * @param props.title      The title, when it is more than the text of the screen.
- * @param props.header     What to show in the header instead of the title and the count.
+ * @param props.badges     What is next to the title, in place of the count.
  * @param props.navigation The tabs below the title. The first one always shows.
  * @param props.actions    More actions for the header.
  * @param props.menu       A menu for the header, next to the one with what is less important.
  * @param props.count      How many items a list has, as text next to the title.
  * @param props.footer     What stays at the bottom, such as a button to save.
  * @param props.width      How wide the content is, next to panels.
+ * @param props.start      A list that is before the content, as an `AdminPanel`.
  * @param props.panels     One or two `AdminPanel`s next to the content.
  * @param props.form       The attributes of a form around the content and the panels. The notices can not have a form then.
  * @param props.children   The content.
@@ -378,20 +320,21 @@ export function AdminScreen( {
 		removeMessage,
 	},
 	title,
-	header,
+	badges,
 	navigation,
 	actions = [],
 	menu,
 	count,
 	footer,
 	width = 'fill',
+	start,
 	panels,
 	form,
 	children,
 }: {
 	admin: AdminScreenState;
 	title?: ReactNode;
-	header?: Pick< AdminPageProps, 'breadcrumbs' | 'badges' >;
+	badges?: ReactNode;
 	navigation?: Omit< AdminNavigationConfig, 'items' > & {
 		items: HeaderLink[];
 	};
@@ -400,13 +343,20 @@ export function AdminScreen( {
 	count?: string;
 	footer?: ReactNode;
 	width?: PanelWidth;
+	start?: ReactNode;
 	panels?: ReactNode;
 	form?: ComponentProps< 'form' >;
 	children: ReactNode;
 } ) {
+	const heading = title ?? data.title;
 	const [ listWidth, setListWidth ] = useListWidth( data.listWidth );
 	const overlays = useLoadedOverlays();
+	const movement = useMovementClass();
 	const Surface = ( form ? 'form' : 'div' ) as 'form';
+	const appRef = useRef< HTMLDivElement >( null );
+	useLayoutEffect( () =>
+		watchPanels( appRef.current!.firstElementChild as HTMLElement )
+	);
 	const links = navigation?.items
 		.filter(
 			( link, index ) =>
@@ -505,7 +455,7 @@ export function AdminScreen( {
 	];
 
 	return (
-		<div className="admin-app">
+		<div ref={ appRef } className="admin-app">
 			<Surface
 				{ ...form }
 				className={ `admin-app__surface ${
@@ -522,17 +472,26 @@ export function AdminScreen( {
 				{ ( isNavigating || isChanging ) && (
 					<div className="admin-app__progress" />
 				) }
+				{ start }
+				{ start && overlays && (
+					<overlays.Divider
+						width={ listWidth }
+						onChange={ setListWidth }
+					/>
+				) }
 				<AdminPage
-					className={ `admin-app__page admin-app__panel is-main is-${ width } is-open` }
-					title={
-						header?.breadcrumbs
-							? undefined
-							: ( title ?? data.title )
-					}
+					className={ `admin-app__page admin-app__panel is-main is-${ width } is-open ${ movement }`.trim() }
+					title={ data.parent ? undefined : heading }
 					ariaLabel={ data.title }
-					breadcrumbs={ header?.breadcrumbs }
+					breadcrumbs={
+						data.parent && (
+							<ItemTitle parent={ data.parent }>
+								{ heading }
+							</ItemTitle>
+						)
+					}
 					badges={
-						header?.badges ??
+						badges ??
 						( count && (
 							<span
 								className="admin-app__count"

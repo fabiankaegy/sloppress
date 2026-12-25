@@ -426,16 +426,12 @@ test.describe( 'Playlist block', () => {
 		await page
 			.getByRole( 'menuitem', { name: 'Open Media Library' } )
 			.click();
-		const mediaLibrary = page.locator( '.media-modal' );
+		const mediaLibrary = page.locator( '.media-upload-modal' );
 		await mediaLibrary
-			.getByRole( 'tab', { name: 'Media Library' } )
+			.getByRole( 'option', { name: uploadedImage.title.rendered } )
+			.first()
 			.click();
-		await mediaLibrary
-			.locator( `.attachment[data-id="${ uploadedImage.id }"]` )
-			.click();
-		await mediaLibrary
-			.getByRole( 'button', { name: 'Select', exact: true } )
-			.click();
+		await mediaLibrary.getByRole( 'button', { name: 'Add image' } ).click();
 
 		await expect(
 			blockSettings.getByRole( 'button', { name: trackImageName } )

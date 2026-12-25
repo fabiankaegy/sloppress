@@ -854,7 +854,9 @@ $( function() {
 		menuTop = 0,
 		menuState,
 		menuIsPinned = false,
-		height = {
+		// The menu of `admin-navigation.js` scrolls on its own, so nothing has to be measured to pin it.
+		hasNavigation = !! window.wpAdminNavigation,
+		height = hasNavigation ? {} : {
 			window: $window.height(),
 			wpwrap: $wpwrap.height(),
 			adminbar: $adminbar.height(),
@@ -947,9 +949,7 @@ $( function() {
 		}
 	}
 
-	// Then `admin-navigation.js` opens them.
-	const hasNavigation = !! window.wpAdminNavigation;
-
+	// With `hasNavigation`, `admin-navigation.js` opens them.
 	if ( ! hasNavigation && ( 'ontouchstart' in window || /IEMobile\/[1-9]/.test(navigator.userAgent) ) ) { // Touch screen device.
 		// iOS Safari works with touchstart, the rest work with click.
 		mobileEvent = isIOS ? 'touchstart' : 'click';
@@ -1093,7 +1093,7 @@ $( function() {
 	if ( ! $headerEnd.length ) {
 		$headerEnd = $( '.wrap h1, .wrap h2' ).first();
 	}
-	$( 'div.updated, div.error, div.notice' ).not( '.inline, .below-h2' ).insertAfter( $headerEnd );
+	$( 'div.updated, div.error, div.notice' ).not( '.inline, .below-h2, #wp-admin-notifications *' ).insertAfter( $headerEnd );
 
 	/**
 	 * Makes notices dismissible.
@@ -1723,6 +1723,11 @@ $( function() {
 	 * @return {void}
 	 */
 	function setPinMenu() {
+		if ( hasNavigation ) {
+			$body.toggleClass( 'sticky-menu', ! $adminmenu.data( 'wp-responsive' ) );
+			return;
+		}
+
 		resetHeights();
 
 		if ( $adminmenu.data('wp-responsive') ) {
@@ -1737,7 +1742,7 @@ $( function() {
 		}
 	}
 
-	if ( ! isIOS ) {
+	if ( ! isIOS && ! hasNavigation ) {
 		$window.on( 'scroll.pin-menu', pinMenu );
 		$document.on( 'tinymce-editor-init.pin-menu', function( event, editor ) {
 			editor.on( 'wp-autoresize', resetHeights );

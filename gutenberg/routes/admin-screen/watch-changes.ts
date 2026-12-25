@@ -73,15 +73,18 @@ function isKnownFieldChanged( control: Control ) {
  * Scripts can change a field without an event. So this looks at the values after everything
  * that the user does, and at the hidden fields and the elements when they change.
  *
- * @param container The element with the forms.
- * @param isSaved   Whether the server has just answered to one of them.
- * @param onChange  Runs when something is different from what the server has, or no longer is.
+ * @param container     The element with the forms.
+ * @param isSaved       Whether the server has just answered to one of them.
+ * @param onChange      Runs when something is different from what the server has, or no longer is.
+ * @param initialValues Optional snapshot of control values taken before a user edit occurred while
+ *                      the deferred forms bundle was loading.
  * @return Stops it.
  */
 export function watchChanges(
 	container: HTMLElement,
 	isSaved: boolean,
-	onChange: ( isChanged: boolean ) => void
+	onChange: ( isChanged: boolean ) => void,
+	initialValues?: Map< Element, string >
 ) {
 	const button = container.querySelector< HTMLInputElement >(
 		'[data-admin-app-save]'
@@ -103,14 +106,14 @@ export function watchChanges(
 	let canSaySaved =
 		isSaved &&
 		! document.querySelector(
-			'#wp-admin-app-notices :is(.notice-error, .error):not(.hide-if-js)'
+			'#wp-admin-app-notices :is(.notice-error, .error):not(.hide-if-js, .wp-admin-notifications-problem)'
 		);
 
-	const remember = () => {
+	const remember = ( snapshot?: Map< Element, string > ) => {
 		controls = new Map(
 			getControls( container ).map( ( control ) => [
 				control,
-				control.value,
+				snapshot?.get( control ) ?? control.value,
 			] )
 		);
 	};
@@ -183,11 +186,17 @@ export function watchChanges(
 		}
 	};
 
-	remember();
+	remember( initialValues );
 	show();
 	update();
 	// What the scripts of the screen did until now is not a change of the user.
 	const events = [ 'pointerdown', 'keydown' ];
+	const observe = () =>
+		observer.observe( container, {
+			attributeFilter: [ 'value' ],
+			childList: true,
+			subtree: true,
+		} );
 	const onFirstUse = () => {
 		events.forEach( ( name ) =>
 			window.removeEventListener( name, onFirstUse, true )
@@ -195,16 +204,16 @@ export function watchChanges(
 		if ( ! isChanged ) {
 			remember();
 		}
-		observer.observe( container, {
-			attributeFilter: [ 'value' ],
-			childList: true,
-			subtree: true,
-		} );
+		observe();
 	};
 	const observer = new MutationObserver( update );
-	events.forEach( ( name ) =>
-		window.addEventListener( name, onFirstUse, true )
-	);
+	if ( initialValues ) {
+		observe();
+	} else {
+		events.forEach( ( name ) =>
+			window.addEventListener( name, onFirstUse, true )
+		);
+	}
 	window.addEventListener( 'input', onInput );
 	window.addEventListener( 'change', update );
 	window.addEventListener( 'click', update );

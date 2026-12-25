@@ -1,0 +1,22 @@
+{
+	"name": "@wordpress/admin-app-notifications",
+	"version": "1.0.0",
+	"private": true,
+	"description": "What waits for the user, in the box at the bell of the WordPress admin.",
+	"author": "The WordPress Contributors",
+	"license": "GPL-2.0-or-later",
+	"exports": {
+		".": "./src/index.tsx",
+		"./package.json": "./package.json"
+	},
+	"wpScript": true,
+	"dependencies": {
+		"@wordpress/api-fetch": "file:../api-fetch",
+		"@wordpress/element": "file:../element",
+		"@wordpress/i18n": "file:../i18n",
+		"@wordpress/icons": "file:../icons"
+	},
+	"devDependencies": {
+		"vitest": "^5.1.1"
+	}
+}

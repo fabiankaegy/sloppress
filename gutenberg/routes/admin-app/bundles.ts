@@ -15,6 +15,7 @@ const registry = new Map< string, ComponentType< any > >();
 const pending = new Map< string, Promise< ComponentType< any > > >();
 const listeners = new Set< () => void >();
 const loadedScripts = new Map< string, Promise< void > >();
+const preloadedScripts = new Map< string, HTMLLinkElement >();
 let idleScheduled = false;
 
 /**
@@ -74,6 +75,9 @@ export function getScreenBundle( data: AppData ) {
 	if ( MORE_PARTS.some( ( part ) => parts[ part ] ) ) {
 		return 'more';
 	}
+	if ( parts.file === 'term.php' && parts.parent ) {
+		return 'terms';
+	}
 	return parts.list ? 'list' : undefined;
 }
 
@@ -119,6 +123,18 @@ function isScriptLoaded( item: BundleScriptEntry ): boolean {
 	);
 }
 
+function preloadEntry( item: BundleScriptEntry ) {
+	if ( preloadedScripts.has( item.src ) || isScriptLoaded( item ) ) {
+		return;
+	}
+	const link = document.createElement( 'link' );
+	link.rel = 'preload';
+	link.setAttribute( 'as', 'script' );
+	link.href = item.src;
+	preloadedScripts.set( item.src, link );
+	document.head.append( link );
+}
+
 function injectEntry( item: BundleScriptEntry ): Promise< void > {
 	const inflight = loadedScripts.get( item.id );
 	if ( inflight ) {
@@ -143,6 +159,8 @@ function injectEntry( item: BundleScriptEntry ): Promise< void > {
 			// The next click tries it again.
 			el.remove();
 			loadedScripts.delete( item.id );
+			preloadedScripts.get( item.src )?.remove();
+			preloadedScripts.delete( item.src );
 			reject( new Error( `Failed to load ${ item.src }` ) );
 		};
 		document.head.append( el );
@@ -162,9 +180,14 @@ export function loadBundle( name: string ): Promise< ComponentType< any > > {
 	}
 	const entries = getBundleEntries( name );
 	const promise = ( async () => {
-		// Scripts with `async = false` download in parallel and run in insertion order.
+		// Preload all scripts in parallel, then run each one in dependency order so its
+		// inline `before` code (translations, `wp_add_inline_script( ..., 'before' )`) runs
+		// only after every script it depends on and its `after` code have finished.
 		if ( entries.length ) {
-			await Promise.all( entries.map( injectEntry ) );
+			entries.forEach( preloadEntry );
+			for ( const item of entries ) {
+				await injectEntry( item );
+			}
 		}
 		if (
 			! registry.get( name ) &&
@@ -215,7 +238,15 @@ export function scheduleIdleBundles() {
 	}
 	const queue: BundleScriptEntry[] = [];
 	const seen = new Set< string >();
-	for ( const name of [ 'posts', 'list', 'overlays' ] ) {
+	const names = [
+		...( document.querySelector( '.admin-app__content' )
+			? [ 'forms' ]
+			: [] ),
+		'posts',
+		'list',
+		'overlays',
+	];
+	for ( const name of names ) {
 		if ( registry.has( name ) ) {
 			continue;
 		}
@@ -282,6 +313,8 @@ export function preloadBundleForPath( path: string ) {
 		].includes( file )
 	) {
 		loadBundle( 'list' ).catch( () => {} );
+	} else if ( file === 'term.php' ) {
+		loadBundle( 'terms' ).catch( () => {} );
 	} else if (
 		! [
 			'options-general.php',

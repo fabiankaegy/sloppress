@@ -19,6 +19,7 @@
 		{ "path": "../i18n/tsconfig.build.json" },
 		{ "path": "../html-entities/tsconfig.build.json" },
 		{ "path": "../icons/tsconfig.build.json" },
+		{ "path": "../image-editor/tsconfig.build.json" },
 		{ "path": "../media-fields/tsconfig.build.json" },
 		{ "path": "../notices/tsconfig.build.json" },
 		{ "path": "../private-apis/tsconfig.build.json" },

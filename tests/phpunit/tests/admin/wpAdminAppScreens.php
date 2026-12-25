@@ -517,7 +517,7 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$this->assertSame( 'deactivate', $list['actions'][0]['id'] );
 		$this->assertSame( '1.2', $row['cells']->version );
 		$this->assertSame( '<a href="https://example.org/">Ada &amp; Grace</a>', $row['cells']->author );
-		$this->assertSame( 'Off', $row['cells']->{'auto-updates'} );
+		$this->assertSame( 'Disabled', $row['cells']->{'auto-updates'} );
 		foreach ( array( 'Makes tea.', 'data-admin-app-control="update"', 'The kettle is cold.' ) as $text ) {
 			$this->assertStringContainsString( $text, $row['cells']->description );
 		}
@@ -640,6 +640,7 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		);
 		$this->assertSame( 2, $form->querySelectorAll( '.admin-app__half' )->length );
 		$this->assertSame( 'Send an email', trim( $form->querySelector( '.admin-app__toggle-label' )->textContent ) );
+		$this->assertNotNull( $form->querySelector( 'td.has-toggle .admin-app__toggle' ), 'The styles need this class, because a rule with `:has()` is slow.' );
 		$this->assertSame( '["email",true]', $form->querySelector( '[name="days"]' )->closest( 'tr' )->getAttribute( 'data-visible-when' ) );
 		$this->assertSame( 'days', $form->querySelector( '[name="days"]' )->closest( 'tr' )->querySelector( 'label' )->getAttribute( 'for' ) );
 		$this->assertSame( $form->querySelector( '[name="email"]' )->hasAttribute( 'checked' ), ! $form->querySelector( '[name="days"]' )->closest( 'tr' )->hasAttribute( 'hidden' ) );
@@ -944,6 +945,48 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$this->assertSame( 'Users', $screen['title'] );
 		$this->assertArrayNotHasKey( 'html', $screen );
 		$this->assertSame( 0, $body->querySelectorAll( 'h1' )->length );
+	}
+
+	/**
+	 * @covers WP_Admin_App_Screen
+	 */
+	public function test_a_notice_says_where_the_screen_shows_its_result() {
+		$html   = $this->print_screen(
+			'<div class="wrap"><h1>Settings</h1><div class="notice notice-success"><p>Settings saved.</p></div>
+			<div class="notice notice-success"><p>Settings saved. Now clear the cache.</p></div>
+			<div class="notice notice-success"><p>Plugin activated.</p></div></div>'
+		);
+		$places = array();
+		foreach ( $this->parse( $html )->querySelectorAll( '#wp-admin-app-notices .notice-success' ) as $notice ) {
+			$places[ trim( $notice->textContent ) ] = $notice->getAttribute( 'data-result-in' );
+		}
+		$this->assertSame(
+			array(
+				'Settings saved.'                      => 'button',
+				'Settings saved. Now clear the cache.' => null,
+				// Only the list of plugins has a switch for it.
+				'Plugin activated.'                    => null,
+			),
+			$places
+		);
+	}
+
+	/**
+	 * @covers WP_Admin_App_Screen
+	 */
+	public function test_a_plugin_has_its_result_in_its_row_only_when_the_row_stays() {
+		$content = '<div class="wrap"><h1>Plugins</h1><div class="updated"><p>Plugin activated.</p></div></div>';
+		set_current_screen( 'plugins' );
+		$places = array(
+			'all'      => 'row',
+			'inactive' => null,
+		);
+		foreach ( $places as $view => $place ) {
+			$GLOBALS['status'] = $view;
+			$notice            = $this->parse( $this->print_screen( $content ) )->querySelector( '#wp-admin-app-notices .updated' );
+			$this->assertSame( $place, $notice->getAttribute( 'data-result-in' ), $view );
+		}
+		unset( $GLOBALS['status'] );
 	}
 
 	/**

@@ -100,7 +100,8 @@ function wp_admin_app_add_views( $data, $post_type ) {
 	};
 	if ( $is_any( array( 'author' => $user_id ) ) && $is_any( array( 'author__not_in' => array( $user_id ) ) ) ) {
 		$views[] = array(
-			'title' => __( 'Mine' ),
+			// The posts have no translation of their own without a number.
+			'title' => _x( 'Mine', 'media items' ),
 			'slug'  => 'mine',
 			'view'  => array(
 				'filters' => array(

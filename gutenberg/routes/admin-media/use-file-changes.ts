@@ -8,9 +8,9 @@ import {
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	postAjaxJson,
-	useOptimisticState,
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
+import { useOptimisticState } from '@wordpress/routes-admin-app/optimistic-state';
 import type { FileData, FileValues } from './types';
 
 export interface FileChange {

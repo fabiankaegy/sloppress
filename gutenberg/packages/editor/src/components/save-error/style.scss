@@ -1,0 +1,25 @@
+@use "@wordpress/base-styles/breakpoints" as *;
+@use "@wordpress/base-styles/mixins" as *;
+@use "@wordpress/base-styles/variables" as *;
+
+.editor-save-error {
+	white-space: nowrap;
+}
+
+// The popover offers to save again, and the header has no room for both.
+.editor-post-save-draft:has(+ .editor-save-error) {
+	@media (max-width: #{ $break-mobile - 1 }) {
+		display: none;
+	}
+}
+
+// The notice draws its own box.
+.editor-save-error__popover .notices-inline-notices-wrapper {
+	width: min(400px, calc(100vw - #{$grid-unit-20}));
+	border-radius: var(--wpds-border-radius-lg);
+	box-shadow: var(--wpds-shadow-outer-md);
+}
+
+.editor-save-error__inline {
+	padding: $grid-unit-20;
+}

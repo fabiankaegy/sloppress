@@ -19,8 +19,8 @@ import type { ScreenData } from './screen';
 import { settleServerHtml, showServerHtml } from './morph';
 import { getPageData, isPageReady, onPageReady } from './page';
 import { getScreenBundle, loadBundle, preloadBundleForPath } from './bundles';
-import type { Message } from './messages';
-import { takeMessages } from './notice-messages';
+import { removeOldMessages, type Message } from './messages';
+import { sendUndo, takeMessages } from './notice-messages';
 import {
 	askToLogIn,
 	fetchAdmin,
@@ -64,7 +64,7 @@ const CORE_NOTICE = '#message:is(.updated, .notice-success)';
 const INTENT_DELAY = 80;
 
 /** Says that a request is from the app, which reads the answer and does not show it as a page. */
-const HEADER = 'X-WP-Admin-App';
+export const HEADER = 'X-WP-Admin-App';
 
 /** The session's screens that need a page load. */
 const PAGES_KEY = 'wpAdminAppPages';
@@ -118,8 +118,8 @@ let lastNavigation = 0;
 /** For `callFunction()`. The one that the server sent last, because screens from before can have an old one. */
 let nonce: string | undefined;
 
-/** How often the user opened a screen. */
-let openedScreens = 0;
+/** How often the user opened a screen. It only shows when the change that runs is done. */
+export let openedScreens = 0;
 
 /** Tells `send()` that the page shows the answer, or that someone opened something else. */
 let onShown: ( () => void ) | undefined;
@@ -586,7 +586,7 @@ interface AnswerOptions {
 	/** Gets the notices that only confirm the change. */
 	onMessage?: ( message: Message ) => void;
 	/** Takes the change back, with the link in such a notice. */
-	undo?: ( url: string ) => void;
+	undo?: ( url: string ) => Promise< boolean >;
 	/** Whether it takes back a change. The user can be on another screen by then, and stays there. */
 	isUndo?: boolean;
 	/** Whether the answer is another screen, and not a new version of this one. */
@@ -686,8 +686,15 @@ async function showAnswer(
 			: ( ownPath ?? currentPath );
 	const isSame = ! isOther && isSameScreen( path );
 	const isActual = navigation === lastNavigation;
+	const spoken: string[] = [];
 	if ( screen && onMessage && undo && ! isOther ) {
-		takeMessages( screen, path, undo ).forEach( onMessage );
+		takeMessages(
+			screen,
+			path,
+			undo,
+			undefined,
+			isSame && isActual ? spoken : undefined
+		).forEach( onMessage );
 	}
 	if ( ! isActual ) {
 		if ( screen?.isDrawn && ownPath ) {
@@ -724,6 +731,10 @@ async function showAnswer(
 	const shown = new Promise< void >( ( resolve ) => ( onShown = resolve ) );
 	navigate( path, answer.data, isSame );
 	await shown;
+	if ( spoken.length ) {
+		// After the title of the screen.
+		speak( spoken.join( ' ' ) );
+	}
 	return answer.data;
 }
 
@@ -778,8 +789,12 @@ export async function callFunction< Result >(
 	return data?.result as Result;
 }
 
-/** Replaces the current screen with a new version, when it is from a while ago. */
-async function refreshOldScreen() {
+/**
+ * Replaces the current screen with a new version, when it is from a while ago.
+ *
+ * @param isWanted Tells whether the new version is still the last one.
+ */
+async function refreshOldScreen( isWanted = () => true ) {
 	const path = currentPath;
 	const screen = currentScreen;
 	if (
@@ -792,18 +807,23 @@ async function refreshOldScreen() {
 	}
 	const navigation = lastNavigation;
 	const isActual = () =>
-		navigation === lastNavigation && currentScreen === screen;
+		navigation === lastNavigation && currentScreen === screen && isWanted();
 	const version = await loadScreen( path, isActual );
 	if ( version && isActual() ) {
 		showData( path, version.data );
 	}
 }
 
-/** Shows a new version of the current screen, because something changed that can be on it. */
-export async function refreshScreen() {
+/**
+ * Shows a new version of the current screen, because something changed that can be on it.
+ *
+ * @param isWanted Tells whether to show the answer. The next change can be on its way before it is here.
+ */
+export async function refreshScreen( isWanted?: () => boolean ) {
+	invalidateScreens();
 	if ( currentScreen ) {
 		currentScreen.time = 0;
-		await refreshOldScreen();
+		await refreshOldScreen( isWanted );
 	}
 }
 
@@ -1056,13 +1076,14 @@ export function useAdminNavigation(
 				} );
 			} );
 		const takeBack = ( href: string, showUndo?: () => void ) => {
+			removeOldMessages();
 			const path = new URL( href ).searchParams.get( '_wp_http_referer' );
-			return void sendWith( ( sendRequest ) => {
+			return sendWith( ( sendRequest ) => {
 				// Another page has other items.
 				if ( path === currentPath ) {
 					showUndo?.();
 				}
-				return inOrder( () => sendRequest( href ) );
+				return inOrder( () => sendUndo( href, sendRequest ) );
 			}, true );
 		};
 		return [

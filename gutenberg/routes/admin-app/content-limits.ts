@@ -67,12 +67,22 @@ function markLoaded( { target }: Event ) {
 }
 
 /**
+ * Watches a root element for pointer hover over truncated text and attaches
+ * a `title` tooltip with the full text.
+ *
+ * @param root The element around the toolbar and the app.
+ */
+export function watchFullText( root: Element ) {
+	root.addEventListener( 'pointerover', showFullText );
+}
+
+/**
  * Takes care of texts without enough room and of images that are gone, for all screens.
  *
  * @param root The element around the toolbar and the app.
  */
 export function watchContent( root: Element ) {
-	root.addEventListener( 'pointerover', showFullText );
+	watchFullText( root );
 	// These events do not bubble.
 	root.addEventListener( 'error', markMissing, true );
 	root.addEventListener( 'load', markLoaded, true );

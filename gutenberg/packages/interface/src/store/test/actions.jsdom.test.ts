@@ -1,13 +1,18 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRegistry } from '@wordpress/data';
 import type { DataRegistry } from '@wordpress/data';
 import { store as preferencesStore } from '@wordpress/preferences';
+import { store as viewportStore } from '@wordpress/viewport';
 import { store as interfaceStore } from '../';
+
+vi.hoisted( () => globalThis.wpVitest.mockMatchMedia() );
 
 function createRegistryWithStores() {
 	// Create a registry and register used stores.
 	const registry = createRegistry();
-	[ interfaceStore, preferencesStore ].forEach( registry.register );
+	[ interfaceStore, preferencesStore, viewportStore ].forEach(
+		registry.register
+	);
 	return registry;
 }
 
@@ -70,6 +75,63 @@ describe( 'actions', () => {
 					.getActiveComplementaryArea( 'my-plugin' )
 			).toBeNull();
 		} );
+	} );
+
+	describe( 'on small viewports', () => {
+		const setIsSmall = ( isSmall: boolean ) =>
+			registry
+				.dispatch( viewportStore )
+				.setIsMatching( { '< medium': isSmall } );
+		const getArea = () =>
+			registry
+				.select( interfaceStore )
+				.getActiveComplementaryArea( 'my-plugin' );
+		const getPreference = () =>
+			registry
+				.select( preferencesStore )
+				.get( 'my-plugin', 'isComplementaryAreaVisible' );
+
+		it( 'starts closed, and keeps the preference', () => {
+			const { enableComplementaryArea } =
+				registry.dispatch( interfaceStore );
+			enableComplementaryArea( 'my-plugin', 'custom-sidebar' );
+
+			setIsSmall( true );
+			expect( getArea() ).toBeNull();
+			expect( getPreference() ).toBe( true );
+
+			setIsSmall( false );
+			expect( getArea() ).toBe( 'custom-sidebar' );
+		} );
+
+		it( 'does not count as a choice of a user who never made one', () => {
+			setIsSmall( true );
+			expect( getArea() ).toBeNull();
+
+			setIsSmall( false );
+			expect( getArea() ).toBeUndefined();
+		} );
+
+		it.each( [ true, false ] )(
+			'opens and closes without changing the preference %s',
+			( preference ) => {
+				const { enableComplementaryArea, disableComplementaryArea } =
+					registry.dispatch( interfaceStore );
+				enableComplementaryArea( 'my-plugin', 'custom-sidebar' );
+				if ( ! preference ) {
+					disableComplementaryArea( 'my-plugin' );
+				}
+
+				setIsSmall( true );
+				enableComplementaryArea( 'my-plugin', 'custom-sidebar' );
+				expect( getArea() ).toBe( 'custom-sidebar' );
+				expect( getPreference() ).toBe( preference );
+
+				disableComplementaryArea( 'my-plugin' );
+				expect( getArea() ).toBeNull();
+				expect( getPreference() ).toBe( preference );
+			}
+		);
 	} );
 
 	describe( 'pinItem / unpinItem', () => {

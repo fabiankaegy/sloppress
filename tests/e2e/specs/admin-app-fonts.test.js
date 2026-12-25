@@ -70,8 +70,45 @@ test.describe( 'Fonts in the admin app', () => {
 		} );
 	} );
 
+	test( 'says that it is saved when another screen is open by then', async ( { page } ) => {
+		await getFont( page, 'Cardo' ).click();
+		const bold = page
+			.getByRole( 'group', { name: 'Styles of Cardo' } )
+			.getByRole( 'checkbox', { name: 'Bold' } );
+		await bold.uncheck();
+		let answer;
+		const isSlow = new Promise( ( resolve ) => ( answer = resolve ) );
+		await page.route( /font-library\.php/, async ( route ) => {
+			if ( route.request().method() === 'POST' ) {
+				await isSlow;
+			}
+			await route.continue();
+		} );
+		await page.getByRole( 'button', { name: 'Save', exact: true } ).click();
+		await page
+			.locator( '#adminmenu' )
+			.getByRole( 'link', { name: 'Themes', exact: true } )
+			.click();
+		// It opens after the change.
+		answer();
+		await expect(
+			page.getByRole( 'heading', { name: 'Themes', level: 1 } )
+		).toBeVisible();
+		await expect(
+			page.getByTestId( 'snackbar' ).getByText( 'Fonts saved.' )
+		).toBeVisible();
+
+		// As it was, for the other tests.
+		await page.goBack();
+		await getFont( page, 'Cardo' ).click();
+		await bold.check();
+		const save = page.getByRole( 'button', { name: /^Saved?$/ } );
+		await save.click();
+		await expect( save ).toHaveText( 'Saved' );
+	} );
+
 	test( 'turns styles of a font off and on', async ( { page } ) => {
-		const save = page.getByRole( 'button', { name: 'Save', exact: true } );
+		const save = page.getByRole( 'button', { name: /^Saved?$/ } );
 		await getFont( page, 'Cardo' ).click();
 		await expect( save ).toBeDisabled();
 
@@ -81,9 +118,8 @@ test.describe( 'Fonts in the admin app', () => {
 			.uncheck();
 		await expect( getFont( page, 'Cardo' ) ).toContainText( '2 of 3' );
 		await save.click();
-		await expect(
-			page.getByTestId( 'snackbar' ).getByText( 'Fonts saved.' )
-		).toBeVisible();
+		await expect( save ).toHaveText( 'Saved' );
+		await expect( page.getByTestId( 'snackbar' ) ).toHaveCount( 0 );
 
 		await page.reload();
 		await expect( getFont( page, 'Cardo' ) ).toContainText( '2 of 3' );

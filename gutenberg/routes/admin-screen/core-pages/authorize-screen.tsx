@@ -54,7 +54,7 @@ function NewPassword( {
 			<div className="admin-app__new-password">
 				<InputControl
 					ref={ ref }
-					className="admin-app__code"
+					className="admin-app__app-password"
 					label={ sprintf(
 						/* translators: %s: Application name. */
 						__( 'Your new password for %s is:' ),

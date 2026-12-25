@@ -19,6 +19,10 @@ const getApp = ( page ) => page.locator( '#wp-admin-app' );
 const heading = ( page, name ) =>
 	getApp( page ).getByRole( 'heading', { level: 1, name, exact: true } );
 
+/** What a screen reader reads out when the screen shows the result already. */
+const status = ( page, text ) =>
+	page.locator( '#a11y-speak-polite' ).filter( { hasText: text } );
+
 const snackbar = ( page, text ) =>
 	page.getByTestId( 'snackbar' ).filter( { hasText: text } );
 
@@ -100,11 +104,23 @@ test.describe(
 			await expect( app ).toContainText( 'A note about Hello Dolly' );
 			const expectSamePage = await markPage( page );
 
+			// It moves right away, and stays there while the server is slow.
+			let answer;
+			const isSlow = new Promise( ( resolve ) => ( answer = resolve ) );
+			await page.route( /action=activate/, async ( route ) => {
+				await isSlow;
+				await route.continue();
+			} );
+			const request = page.waitForRequest( /action=activate/ );
 			await toggle.click();
-			await expect( snackbar( page, 'Plugin activated.' ) ).toBeVisible();
+			await request;
 			await expect( toggle ).toBeChecked();
-			// It prints a line of the song in the notices.
-			await expect( page.locator( '#dolly' ) ).toBeVisible();
+			await expect( status( page, 'Plugin activated.' ) ).toHaveCount( 0 );
+			answer();
+			await expect( status( page, 'Plugin activated.' ) ).toHaveCount( 1 );
+			await expect( toggle ).toBeChecked();
+			// It prints a random line of the song. One that the user has seen before is in the tray.
+			await expect( page.locator( '#dolly' ) ).toHaveCount( 1 );
 
 			await toggle.click();
 			await expect
@@ -113,11 +129,13 @@ test.describe(
 			await expect( toggle ).toBeEnabled();
 			await expect( toggle ).toBeChecked();
 
-			await toggle.click();
+			await toggle.press( 'Space' );
 			await expect(
-				snackbar( page, 'Plugin deactivated.' )
-			).toBeVisible();
+				status( page, 'Plugin deactivated.' )
+			).toHaveCount( 1 );
 			await expect( toggle ).not.toBeChecked();
+			// The list has new data now, but the switch is the same.
+			await expect( toggle ).toBeFocused();
 
 			// The views of the list are tabs.
 			await app.getByRole( 'link', { name: /^Must-Use/ } ).click();

@@ -2,6 +2,7 @@
  * Internal dependencies
  */
 import { test, expect } from '../fixtures';
+import { addPagePlugin } from '../fixtures/page-plugin';
 import {
 	TEST_IMAGE_PATH,
 	SIMULATED_ERROR,
@@ -46,6 +47,16 @@ async function openModalFromImageBlock( page, editor ) {
 
 	return modal;
 }
+
+// The editor has another dialog, unless a plugin changes this one.
+test.beforeEach( async ( { muPlugin, page } ) => {
+	await addPagePlugin(
+		page,
+		muPlugin,
+		'media-modal',
+		"add_filter( 'use_media_picker', '__return_false' );"
+	);
+} );
 
 test.describe( 'Media modal client-side uploads', () => {
 	test.skip(

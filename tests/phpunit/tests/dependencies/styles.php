@@ -1153,4 +1153,23 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 			),
 		);
 	}
+
+	/**
+	 * Tests that `hash` extra data is printed as `data-wp-hash` on link tags and source-less inline style tags.
+	 */
+	public function test_style_hash_data_attribute() {
+		wp_register_style( 'hashed-link', 'https://example.com/hashed.css', array(), '1.0' );
+		wp_style_add_data( 'hashed-link', 'hash', 'abc123 def456' );
+		wp_enqueue_style( 'hashed-link' );
+
+		wp_register_style( 'hashed-inline', false );
+		wp_style_add_data( 'hashed-inline', 'hash', 'ghi789' );
+		wp_add_inline_style( 'hashed-inline', '.test{color:red;}' );
+		wp_enqueue_style( 'hashed-inline' );
+
+		$output = get_echo( 'wp_print_styles', array( array( 'hashed-link', 'hashed-inline' ) ) );
+
+		$this->assertStringContainsString( "id='hashed-link-css' data-wp-hash='abc123 def456'", $output );
+		$this->assertStringContainsString( '<style data-wp-hash="ghi789" id="hashed-inline-inline-css">', $output );
+	}
 }

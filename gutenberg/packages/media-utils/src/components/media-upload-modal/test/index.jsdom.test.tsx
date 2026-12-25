@@ -21,6 +21,9 @@ globalThis.wpVitest.mockMatchMedia();
 
 globalThis.wpVitest.mockResizeObserver();
 
+// jsdom has no layout, so nothing can scroll.
+Element.prototype.scrollIntoView = vi.fn();
+
 const preferenceKey = 'dataviews-postType-attachment-media-modal';
 
 // Only the labels the modal reads. `getPostType` is resolved through core-data
@@ -58,6 +61,12 @@ vi.mock( import( '@wordpress/core-data' ), async () => {
 
 const mockUseEntityRecordsWithPermissions = unlock( coreDataPrivateApis )
 	.useEntityRecordsWithPermissions as Mock;
+
+/** Returns the last query of the list. The dialog also asks for the current files. */
+const getLastQuery = () =>
+	mockUseEntityRecordsWithPermissions.mock.calls.findLast(
+		( [ , , query ] ) => ! query.include
+	)?.[ 2 ];
 
 const IMAGE_RECORDS = [
 	{
@@ -186,11 +195,7 @@ describe( 'MediaUploadModal', () => {
 		await user.click( screen.getByRole( 'button', { name: 'Next page' } ) );
 
 		await waitFor( () => {
-			expect(
-				mockUseEntityRecordsWithPermissions
-			).toHaveBeenLastCalledWith(
-				'postType',
-				'attachment',
+			expect( getLastQuery() ).toEqual(
 				expect.objectContaining( { page: 2 } )
 			);
 		} );
@@ -202,14 +207,23 @@ describe( 'MediaUploadModal', () => {
 		rerender( { isOpen: true } );
 
 		await waitFor( () => {
-			expect(
-				mockUseEntityRecordsWithPermissions
-			).toHaveBeenLastCalledWith(
-				'postType',
-				'attachment',
+			expect( getLastQuery() ).toEqual(
 				expect.objectContaining( { page: 1, search: '' } )
 			);
 		} );
+	} );
+
+	it( 'loads no files until it opens', () => {
+		const { rerender } = renderModal( { isOpen: false } );
+		const getOptions = () =>
+			mockUseEntityRecordsWithPermissions.mock.calls.at( -1 )?.[ 3 ];
+		expect( getOptions() ).toEqual( { enabled: false } );
+
+		rerender( { isOpen: true } );
+		const isLoaded = mockUseEntityRecordsWithPermissions.mock.calls.some(
+			( [ , , query, options ] ) => query.page === 1 && options.enabled
+		);
+		expect( isLoaded ).toBe( true );
 	} );
 
 	it( 'clears a user selection when the modal is closed and reopened', async () => {
@@ -292,9 +306,7 @@ describe( 'MediaUploadModal', () => {
 		const user = userEvent.setup();
 		const { registry } = renderModal();
 
-		expect( mockUseEntityRecordsWithPermissions ).toHaveBeenLastCalledWith(
-			'postType',
-			'attachment',
+		expect( getLastQuery() ).toEqual(
 			expect.objectContaining( {
 				page: 1,
 			} )
@@ -303,11 +315,7 @@ describe( 'MediaUploadModal', () => {
 		await user.click( screen.getByRole( 'button', { name: 'Next page' } ) );
 
 		await waitFor( () => {
-			expect(
-				mockUseEntityRecordsWithPermissions
-			).toHaveBeenLastCalledWith(
-				'postType',
-				'attachment',
+			expect( getLastQuery() ).toEqual(
 				expect.objectContaining( {
 					page: 2,
 				} )
@@ -438,11 +446,7 @@ describe( 'MediaUploadModal', () => {
 			await user.click( unattached );
 
 			await waitFor( () => {
-				expect(
-					mockUseEntityRecordsWithPermissions
-				).toHaveBeenLastCalledWith(
-					'postType',
-					'attachment',
+				expect( getLastQuery() ).toEqual(
 					expect.objectContaining( { parent: [ 0 ] } )
 				);
 			} );
@@ -453,11 +457,7 @@ describe( 'MediaUploadModal', () => {
 			await user.click( unattached );
 
 			await waitFor( () => {
-				expect(
-					mockUseEntityRecordsWithPermissions
-				).toHaveBeenLastCalledWith(
-					'postType',
-					'attachment',
+				expect( getLastQuery() ).toEqual(
 					expect.not.objectContaining( { parent: expect.anything() } )
 				);
 			} );
@@ -486,11 +486,7 @@ describe( 'MediaUploadModal', () => {
 			);
 
 			await waitFor( () => {
-				expect(
-					mockUseEntityRecordsWithPermissions
-				).toHaveBeenLastCalledWith(
-					'postType',
-					'attachment',
+				expect( getLastQuery() ).toEqual(
 					expect.objectContaining( { parent: [ 42, 0 ] } )
 				);
 			} );
@@ -516,11 +512,7 @@ describe( 'MediaUploadModal', () => {
 			);
 
 			await waitFor( () => {
-				expect(
-					mockUseEntityRecordsWithPermissions
-				).toHaveBeenLastCalledWith(
-					'postType',
-					'attachment',
+				expect( getLastQuery() ).toEqual(
 					expect.objectContaining( { parent: [ 42 ] } )
 				);
 			} );
@@ -551,11 +543,7 @@ describe( 'MediaUploadModal', () => {
 			);
 
 			await waitFor( () => {
-				expect(
-					mockUseEntityRecordsWithPermissions
-				).toHaveBeenLastCalledWith(
-					'postType',
-					'attachment',
+				expect( getLastQuery() ).toEqual(
 					expect.objectContaining( { parent: [ 0 ] } )
 				);
 			} );
@@ -591,11 +579,7 @@ describe( 'MediaUploadModal', () => {
 			rerender( { isOpen: true, postId: 42, postType: 'post' } );
 
 			await waitFor( () => {
-				expect(
-					mockUseEntityRecordsWithPermissions
-				).toHaveBeenLastCalledWith(
-					'postType',
-					'attachment',
+				expect( getLastQuery() ).toEqual(
 					expect.objectContaining( { parent: [ 0 ] } )
 				);
 			} );
@@ -623,11 +607,7 @@ describe( 'MediaUploadModal', () => {
 					mockUseEntityRecordsWithPermissions
 				).toHaveBeenCalled();
 			} );
-			expect(
-				mockUseEntityRecordsWithPermissions
-			).toHaveBeenLastCalledWith(
-				'postType',
-				'attachment',
+			expect( getLastQuery() ).toEqual(
 				expect.not.objectContaining( { parent: expect.anything() } )
 			);
 			expect(
@@ -647,11 +627,7 @@ describe( 'MediaUploadModal', () => {
 		);
 
 		await waitFor( () => {
-			expect(
-				mockUseEntityRecordsWithPermissions
-			).toHaveBeenLastCalledWith(
-				'postType',
-				'attachment',
+			expect( getLastQuery() ).toEqual(
 				expect.objectContaining( { genres_exclude: [ 3 ] } )
 			);
 		} );
@@ -738,11 +714,7 @@ describe( 'MediaUploadModal', () => {
 		);
 
 		await waitFor( () => {
-			expect(
-				mockUseEntityRecordsWithPermissions
-			).toHaveBeenLastCalledWith(
-				'postType',
-				'attachment',
+			expect( getLastQuery() ).toEqual(
 				expect.objectContaining( {
 					page: 1,
 					search: 'cat',

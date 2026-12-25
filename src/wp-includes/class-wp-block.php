@@ -116,7 +116,7 @@ class WP_Block {
 	public $has_only_empty_fields = false;
 
 	/**
-	 * Blocks that show the fields of another post, term, or comment than the
+	 * Blocks that show the fields of another post, term, comment, or item than the
 	 * blocks around them do. Those fields do not count for the blocks around them.
 	 *
 	 * Keep in sync with `FIELD_SCOPES` in packages/block-editor/src/utils/bound-fields.ts.
@@ -124,7 +124,7 @@ class WP_Block {
 	 * @since 7.3.0
 	 * @var string[]
 	 */
-	private const FIELD_SCOPES = array( 'core/query', 'core/terms-query', 'core/comments', 'core/navigation', 'core/post-content' );
+	private const FIELD_SCOPES = array( 'core/query', 'core/terms-query', 'core/comments', 'core/navigation', 'core/post-content', 'core/repeat' );
 
 	/**
 	 * How many fields were looked up so far, and how many of those had a value.
@@ -401,7 +401,7 @@ class WP_Block {
 				// The fields of a source are HTML, but an attribute in HTML is plain text.
 				if (
 					is_string( $source_value ) &&
-					null !== $block_binding_source->get_fields() &&
+					$block_binding_source->has_fields() &&
 					'attribute' === ( $this->block_type->attributes[ $attribute_name ]['source'] ?? '' )
 				) {
 					$source_value = html_entity_decode( wp_strip_all_tags( $source_value ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
@@ -428,6 +428,19 @@ class WP_Block {
 		$this->add_binding_context( $source );
 
 		return $source->get_value( $source_args, $this, $attribute_name );
+	}
+
+	/**
+	 * Gets the fields that a block bindings source has for this block.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Bindings_Source $source The source.
+	 * @return array[]|null The fields, or null when the source does not declare them.
+	 */
+	public function get_block_bindings_source_fields( WP_Block_Bindings_Source $source ): ?array {
+		$this->add_binding_context( $source );
+		return $source->get_fields( $this );
 	}
 
 	/**
@@ -832,6 +845,8 @@ class WP_Block {
 			$this->attributes = array_merge( $this->attributes, $computed_attributes );
 		}
 
+		$own_bound_fields = self::$bound_fields;
+
 		$is_dynamic    = $options['dynamic'] && $this->name && null !== $this->block_type && $this->block_type->is_dynamic();
 		$block_content = '';
 
@@ -936,7 +951,7 @@ class WP_Block {
 
 		// These blocks show the fields of something else than the blocks around them do.
 		if ( in_array( $this->name, self::FIELD_SCOPES, true ) ) {
-			self::$bound_fields = $bound_fields_before;
+			self::$bound_fields = $own_bound_fields;
 		}
 
 		$this->has_only_empty_fields = self::$bound_fields['all'] > $bound_fields_before['all'] && self::$bound_fields['filled'] === $bound_fields_before['filled'];

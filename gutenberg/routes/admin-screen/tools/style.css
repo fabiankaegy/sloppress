@@ -271,15 +271,15 @@
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-md);
+	}
 
-		> span:not(.admin-app__health-dot, .admin-app__disclosure-title) {
-			grid-area: 2 / 2;
-			justify-self: start;
-		}
+	.admin-app__health-dot ~ span:not(.admin-app__disclosure-title) {
+		grid-area: 2 / 2;
+		justify-self: start;
+	}
 
-		> svg {
-			grid-area: 1 / 3;
-		}
+	.admin-app__health-dot ~ svg {
+		grid-area: 1 / 3;
 	}
 }
 

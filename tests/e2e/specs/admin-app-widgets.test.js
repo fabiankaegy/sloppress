@@ -112,7 +112,8 @@ test.describe(
 			await expect( title ).toHaveValue( 'gyokuro' );
 
 			await save.click();
-			await expect( snackbar( page, 'Widget saved.' ) ).toBeVisible();
+			await expect( page.locator( '#a11y-speak-polite' ) ).toContainText( 'Widget saved.' );
+			await expect( snackbar( page, 'Widget saved.' ) ).toHaveCount( 0 );
 			// The widget changes what someone writes.
 			await expect(
 				widget( page, 'Gyokuro' ).getByLabel( 'Title' )

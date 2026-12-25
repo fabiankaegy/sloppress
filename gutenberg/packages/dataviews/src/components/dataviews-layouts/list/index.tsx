@@ -96,7 +96,11 @@ function PrimaryActionGridCell< Item >( {
 	const label = getActionLabel( primaryAction, [ item ] );
 
 	return 'RenderModal' in primaryAction ? (
-		<div role="gridcell" key={ primaryAction.id }>
+		<div
+			role="gridcell"
+			key={ primaryAction.id }
+			className="dataviews-view-list__primary-action"
+		>
 			<Composite.Item
 				id={ compositeItemId }
 				render={
@@ -120,7 +124,11 @@ function PrimaryActionGridCell< Item >( {
 			</Composite.Item>
 		</div>
 	) : (
-		<div role="gridcell" key={ primaryAction.id }>
+		<div
+			role="gridcell"
+			key={ primaryAction.id }
+			className="dataviews-view-list__primary-action"
+		>
 			<Composite.Item
 				id={ compositeItemId }
 				render={

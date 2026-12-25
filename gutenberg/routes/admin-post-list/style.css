@@ -36,6 +36,15 @@
 	display: none;
 }
 
+/* The field below has all of a long title. */
+.admin-post-list__quick-edit-title {
+	display: -webkit-box;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
 /* Cells. Most columns of plugins only have a word or two, so they need room. */
 
 .admin-app td > .dataviews-view-table__cell-content-wrapper {

@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { signIn } from '../fixtures/user';
+import { waitForFunction } from '../utils/admin-app';
 
 const PLUGIN = `
 	add_action( 'enqueue_block_editor_assets', function () {
@@ -210,9 +211,7 @@ test.describe( 'Patterns in the admin app', () => {
 
 		await runAction( page, 'Crew', 'Delete' );
 		// The card is gone before the server answers.
-		const deleted = page.waitForResponse(
-			( response ) => response.request().method() === 'POST'
-		);
+		const deleted = waitForFunction( page, 'patterns/run-action' );
 		await dialog.getByRole( 'button', { name: 'Delete' } ).click();
 		await expect( getCard( page, 'Crew' ) ).toHaveCount( 0 );
 		await deleted;

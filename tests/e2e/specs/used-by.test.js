@@ -151,7 +151,9 @@ test.describe( 'Used by', () => {
 
 		// It is not there anymore the next time.
 		await page.reload();
-		await expect( getCard( list, 'Used' ).or( list.getByRole( 'searchbox' ) ).first() ).toBeVisible();
+		await expect(
+			getCard( list, 'Used' ).or( list.getByRole( 'searchbox' ) ).first()
+		).toBeVisible();
 		await list.getByRole( 'searchbox', { name: 'Search' } ).fill( id );
 		await expect( getCard( list, 'Used' ) ).toBeVisible();
 	} );
@@ -202,10 +204,11 @@ test.describe( 'Used by', () => {
 		await admin.visitAdminPage( 'post-new.php' );
 		await page.waitForFunction( () => window.wp?.apiFetch );
 		const create = ( type, data ) =>
-			page.evaluate(
-				( request ) => window.wp.apiFetch( request ),
-				{ method: 'POST', path: `/wp/v2/${ type }`, data }
-			);
+			page.evaluate( ( request ) => window.wp.apiFetch( request ), {
+				method: 'POST',
+				path: `/wp/v2/${ type }`,
+				data,
+			} );
 		const part = await create( 'template-parts', {
 			slug: `part-${ id }`,
 			title: `Part ${ id }`,
@@ -218,7 +221,11 @@ test.describe( 'Used by', () => {
 			content: `<!-- wp:template-part {"slug":"${ part.slug }"} /-->`,
 		} );
 
-		const list = await visitList( admin, page, 'page=templates&type=wp_template_part' );
+		const list = await visitList(
+			admin,
+			page,
+			'page=templates&type=wp_template_part'
+		);
 		await getCard( list, 'Part' )
 			.getByRole( 'button', { name: '1 template' } )
 			.click();
@@ -227,5 +234,70 @@ test.describe( 'Used by', () => {
 				.getByRole( 'dialog' )
 				.getByRole( 'link', { name: `Landing ${ id }` } )
 		).toBeVisible();
+	} );
+
+	test( 'the media library shows the uses of a file', async ( {
+		admin,
+		attachments,
+		page,
+		requestUtils,
+	} ) => {
+		const addImage = async ( name ) => {
+			const file = await attachments.upload(
+				'tests/e2e/assets/test-image.jpg'
+			);
+			const title = `${ name } ${ id }`;
+			await requestUtils.rest( {
+				method: 'POST',
+				path: `/wp/v2/media/${ file.id }`,
+				data: { title },
+			} );
+			return { id: file.id, title };
+		};
+		const used = await addImage( 'Harbour' );
+		const free = await addImage( 'Bridge' );
+		// A library with fewer files has no filters.
+		for ( let count = 2; count < 10; count++ ) {
+			await addImage( `Boat ${ count }` );
+		}
+		await requestUtils.createPage( {
+			title: `About ${ id }`,
+			status: 'publish',
+			content: `<!-- wp:image {"id":${ used.id }} --><figure class="wp-block-image"><img class="wp-image-${ used.id }"/></figure><!-- /wp:image -->`,
+		} );
+
+		await admin.visitAdminPage( 'upload.php', `mode=grid&s=${ id }` );
+		const app = page.locator( '#wp-admin-app' );
+		const getFile = ( { title } ) =>
+			page
+				.locator( '.admin-app__list' )
+				.getByRole( 'link', { name: title, exact: true } );
+		const details = app.locator( '.admin-app__panel.is-details' );
+
+		await getFile( used ).click();
+		await expect( details ).toContainText( 'Used by: 1 page.' );
+		await expect(
+			details.getByRole( 'link', { name: `About ${ id }` } )
+		).toBeVisible();
+		await getFile( free ).click();
+		await expect( details ).toContainText( 'No uses found.' );
+		await expect( details ).not.toContainText( 'Used by' );
+
+		await getFile( used ).click();
+		await details
+			.getByRole( 'button', { name: 'Delete permanently' } )
+			.click();
+		const dialog = page.getByRole( 'dialog', {
+			name: `Delete “${ used.title }”?`,
+		} );
+		await expect( dialog ).toContainText( 'It disappears from 1 page.' );
+		await expect( dialog ).toContainText( 'About' );
+		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
+
+		await app.getByRole( 'button', { name: 'Uses', exact: true } ).click();
+		await page.getByRole( 'option', { name: 'No uses found' } ).click();
+		await expect( getFile( used ) ).toHaveCount( 0 );
+		await expect( getFile( free ) ).toBeVisible();
+		await expect( page ).toHaveURL( /uses=none/ );
 	} );
 } );

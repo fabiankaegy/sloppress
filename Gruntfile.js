@@ -532,8 +532,10 @@ module.exports = function(grunt) {
 			'admin-js': {
 				files: {
 					[ WORKING_DIR + 'wp-admin/js/accordion.js' ]: [ './src/js/_enqueues/lib/accordion.js' ],
+					[ WORKING_DIR + 'wp-admin/js/media-frames.js' ]: [ './src/js/_enqueues/admin/media-frames.js' ],
 					[ WORKING_DIR + 'wp-admin/js/admin-app-listeners.js' ]: [ './src/js/_enqueues/admin/admin-app-listeners.js' ],
 					[ WORKING_DIR + 'wp-admin/js/admin-navigation.js' ]: [ './src/js/_enqueues/admin/admin-navigation.js' ],
+					[ WORKING_DIR + 'wp-admin/js/admin-notifications.js' ]: [ './src/js/_enqueues/admin/admin-notifications.js' ],
 					[ WORKING_DIR + 'wp-admin/js/application-passwords.js' ]: [ './src/js/_enqueues/admin/application-passwords.js' ],
 					[ WORKING_DIR + 'wp-admin/js/auth-app.js' ]: [ './src/js/_enqueues/admin/auth-app.js' ],
 					[ WORKING_DIR + 'wp-admin/js/code-editor.js' ]: [ './src/js/_enqueues/wp/code-editor.js' ],
@@ -554,6 +556,7 @@ module.exports = function(grunt) {
 					[ WORKING_DIR + 'wp-admin/js/inline-edit-post.js' ]: [ './src/js/_enqueues/admin/inline-edit-post.js' ],
 					[ WORKING_DIR + 'wp-admin/js/inline-edit-tax.js' ]: [ './src/js/_enqueues/admin/inline-edit-tax.js' ],
 					[ WORKING_DIR + 'wp-admin/js/language-chooser.js' ]: [ './src/js/_enqueues/lib/language-chooser.js' ],
+					[ WORKING_DIR + 'wp-admin/js/editor-first-frame.js' ]: [ './src/js/_enqueues/admin/editor-first-frame.js' ],
 					[ WORKING_DIR + 'wp-admin/js/link.js' ]: [ './src/js/_enqueues/admin/link.js' ],
 					[ WORKING_DIR + 'wp-admin/js/media-gallery.js' ]: [ './src/js/_enqueues/deprecated/media-gallery.js' ],
 					[ WORKING_DIR + 'wp-admin/js/media-frame-upload.js' ]: [ './src/js/_enqueues/admin/media-frame-upload.js' ],
@@ -792,6 +795,25 @@ module.exports = function(grunt) {
 				} ],
 			},
 			'gutenberg-styles': {
+				options: {
+					process: ( () => {
+						const { getExtractedPackageStyles } = require( './tools/gutenberg/component-styles' );
+						const cache = new Map();
+						const getCss = ( pkg ) => {
+							if ( ! cache.has( pkg ) ) {
+								cache.set( pkg, getExtractedPackageStyles( 'gutenberg/build', pkg ).css );
+							}
+							return cache.get( pkg );
+						};
+						return function( content, srcpath ) {
+							const match = srcpath.replace( /\\/g, '/' ).match( /\/(components|admin-app)\/style(?:-rtl)?(?:\.min)?\.css$/ );
+							if ( match ) {
+								return content + getCss( match[ 1 ] );
+							}
+							return content;
+						};
+					} )(),
+				},
 				files: [ {
 					expand: true,
 					cwd: 'gutenberg/build/styles',
@@ -1879,6 +1901,17 @@ module.exports = function(grunt) {
 		} );
 	} );
 
+	grunt.registerTask( 'script-texts', 'Lists the texts of all scripts, so that PHP can find their translations.', function() {
+		const done = this.async();
+		grunt.util.spawn( {
+			cmd: 'node',
+			args: [ 'tools/slopfork/script-texts.js', WORKING_DIR ],
+			opts: { stdio: 'inherit' }
+		}, function( error ) {
+			done( ! error );
+		} );
+	} );
+
 	grunt.registerTask( '_watch', 'Runs the tasks of the watch targets whose files change.', require( './tools/watch/task.js' )( grunt ) );
 
 	grunt.registerTask( 'watch', 'Watches files for changes and runs the related tasks. Use watch:phpunit or --phpunit to also run PHPUnit tests.', function() {
@@ -2546,7 +2579,8 @@ module.exports = function(grunt) {
 				'build:js',
 				'build:css',
 				'build:codemirror',
-				'build:certificates'
+				'build:certificates',
+				'script-texts'
 			] );
 		} else {
 			grunt.task.run( [
@@ -2557,6 +2591,7 @@ module.exports = function(grunt) {
 				'build:js',
 				'build:css',
 				'build:codemirror',
+				'script-texts',
 				'replace:source-maps',
 				'verify:build'
 			] );

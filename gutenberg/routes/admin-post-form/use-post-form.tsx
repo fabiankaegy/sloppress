@@ -179,7 +179,12 @@ export function usePostForm(
 		data,
 		isActive,
 		( current, isTakeOver ) => {
-			setSaved( ( old ) => getNewer( old, current ) );
+			setSaved( ( old ) =>
+				isTakeOver
+					? getNewer( old, current )
+					: // The answer can be from before a save in the same second.
+						getNewer( current, old )
+			);
 			if ( isTakeOver ) {
 				setChanges( { unsaved: {}, saving: null } );
 				if ( boxes ) {
@@ -624,13 +629,11 @@ export function usePostForm(
 								if ( hasOwnButtons ) {
 									postBoxes?.clickOwnButton();
 								} else if ( postBoxes ) {
-									document
-										.getElementById(
-											isLive
-												? BUTTON_IDS.main
-												: BUTTON_IDS.draft
-										)
-										?.click();
+									postBoxes.clickSave(
+										isLive
+											? BUTTON_IDS.main
+											: BUTTON_IDS.draft
+									);
 								} else if ( canSave ) {
 									saveAsBefore();
 								}

@@ -2,12 +2,26 @@ import { useSyncExternalStore } from '@wordpress/element';
 
 export interface Message {
 	content: string;
-	/** What the user can do about it, such as undo it. */
-	actions?: { label: string; url?: string; onClick?: () => void }[];
+	/**
+	 * What the user can do about it, such as undo it. When `onClick()` returns a promise of `false`, that did
+	 * not work, and the message comes back.
+	 */
+	actions?: {
+		label: string;
+		url?: string;
+		onClick?: () => void | Promise< boolean >;
+	}[];
+	/** Stays until someone closes it. */
+	hasNoTimeout?: boolean;
 	/** Stays until something removes it. */
 	explicitDismiss?: boolean;
 	/** What a screen reader says, when that is not all of it. */
 	spokenMessage?: string;
+	/**
+	 * Whether the screen shows the same thing in its place, such as a button that says "Saved". Then it is only
+	 * read out, unless the user has opened another screen by then. Only for `change()`.
+	 */
+	isVisible?: boolean;
 	/** What it is about, such as a form. A newer message about the same replaces it. */
 	topic?: string;
 }

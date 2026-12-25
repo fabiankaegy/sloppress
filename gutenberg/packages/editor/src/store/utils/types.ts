@@ -38,6 +38,7 @@ export interface SaveSuccessData {
 export interface SaveError {
 	code?: string | number;
 	message?: string;
+	data?: { status?: number };
 }
 
 export interface SaveFailData {
@@ -45,6 +46,8 @@ export interface SaveFailData {
 	edits: { status?: string; [ key: string ]: unknown };
 	error: SaveError;
 	options?: { isAutosave?: boolean };
+	/** Whether there is something to lose when the user closes the page. */
+	hasUnsavedChanges?: boolean;
 }
 
 export interface TrashFailData {

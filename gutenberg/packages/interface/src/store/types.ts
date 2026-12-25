@@ -1,5 +1,6 @@
 export type StoreState = {
 	complementaryAreas: Record< string, string >;
+	smallViewportVisibility: Record< string, boolean >;
 	activeModal: string | null;
 };
 
@@ -15,6 +16,12 @@ export type EnableComplementaryAreaAction = {
 	area: string;
 };
 
+export type SetSmallViewportVisibilityAction = {
+	type: 'SET_SMALL_VIEWPORT_VISIBILITY';
+	scope: string;
+	isVisible: boolean;
+};
+
 export type OpenModalAction = {
 	type: 'OPEN_MODAL';
 	name: string;
@@ -27,5 +34,6 @@ export type CloseModalAction = {
 export type Action =
 	| SetDefaultComplementaryAreaAction
 	| EnableComplementaryAreaAction
+	| SetSmallViewportVisibilityAction
 	| OpenModalAction
 	| CloseModalAction;

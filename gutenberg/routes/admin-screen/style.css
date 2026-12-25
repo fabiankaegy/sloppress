@@ -434,7 +434,7 @@
 	font-weight: var(--wpds-typography-font-weight-default);
 }
 
-.admin-app .admin-app__section-fields td:has(.admin-app__toggle) :is(.description, .admin-app__toggle-label ~ a) {
+.admin-app .admin-app__section-fields .has-toggle :is(.description, .admin-app__toggle-label ~ a) {
 	margin-block-start: var(--wpds-dimension-gap-xs);
 	padding-inline-start: calc(var(--wpds-dimension-size-md) + var(--wpds-dimension-gap-sm));
 }
@@ -559,4 +559,13 @@
 	gap: var(--wpds-dimension-gap-sm);
 	align-items: end;
 	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+}
+
+/* The list of all terms, and the form of one. */
+:is(.admin-app__terms, .admin-app__term) {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	outline: none;
 }

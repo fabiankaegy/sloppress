@@ -242,7 +242,7 @@
 		gap: var(--wpds-dimension-gap-sm);
 		inline-size: calc(100% - var(--wpds-dimension-padding-sm) * 2);
 		margin-inline: var(--wpds-dimension-padding-sm);
-		padding-inline: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-sm);
+		padding-inline: var(--wpds-dimension-padding-xs);
 	}
 
 	/* It keeps the focus after a click. */
@@ -264,10 +264,14 @@
 		position: static;
 	}
 
+	/* It has one line, because a second one would only be for this item. */
 	#adminmenumain #collapse-button .collapse-button-label {
 		inset: auto;
+		overflow: hidden;
 		padding: 0;
 		position: static;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	/* ── Focus: the design system's ring, in the admin accent ── */
@@ -977,6 +981,11 @@
 	color: var(--wpds-color-foreground-content-neutral);
 	font: var(--wp-admin-text-label);
 	text-transform: none;
+}
+
+/* As wide as the fields around it. */
+.admin-app .components-form-token-field__input-container {
+	box-sizing: border-box;
 }
 
 /* A question can have a long name in it, so the header is as high as its text. */

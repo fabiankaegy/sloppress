@@ -1,3 +1,4 @@
+import { speak } from '@wordpress/a11y';
 import {
 	useCallback,
 	useEffect,
@@ -15,6 +16,7 @@ import {
 } from './messages';
 import {
 	invalidateScreens,
+	openedScreens,
 	refreshScreen,
 	useAdminNavigation,
 } from './navigation';
@@ -85,8 +87,11 @@ export function useAdminScreen( screen: ScreenData ) {
 				isBackground?: boolean;
 			}
 		) => {
+			const opened = openedScreens;
+			removeOldMessages();
 			// The screens from before do not show it from here on.
 			invalidateScreens();
+			let isDone = true;
 			const request = run().finally( async () => {
 				if ( isBackground && isOpenRef.current ) {
 					// eslint-disable-next-line no-console
@@ -100,14 +105,19 @@ export function useAdminScreen( screen: ScreenData ) {
 			}
 			try {
 				const message = await request;
-				if ( message ) {
-					showMessage(
-						typeof message === 'string'
-							? { content: message, topic }
-							: message
-					);
+				if ( typeof message === 'string' ) {
+					showMessage( { content: message, topic } );
+				} else if (
+					message?.isVisible &&
+					isOpenRef.current &&
+					opened === openedScreens
+				) {
+					speak( message.content );
+				} else if ( message ) {
+					showMessage( message );
 				}
 			} catch ( error ) {
+				isDone = false;
 				// eslint-disable-next-line no-console
 				console.error( error );
 				showMessage( {
@@ -119,6 +129,7 @@ export function useAdminScreen( screen: ScreenData ) {
 				// Another screen is open by now, and it can show the same thing.
 				refreshScreen();
 			}
+			return isDone;
 		},
 		[]
 	);
@@ -127,12 +138,17 @@ export function useAdminScreen( screen: ScreenData ) {
 			run: () => Promise< string | Message | void >,
 			errorMessage?: string,
 			topic?: string
-		) => startChange( () => runChange( run, { errorMessage, topic } ) ),
+		) =>
+			new Promise< boolean >( ( resolve ) =>
+				startChange( async () =>
+					resolve( await runChange( run, { errorMessage, topic } ) )
+				)
+			),
 		[ runChange ]
 	);
 	const changeInBackground = useCallback(
 		( run: () => Promise< string | Message | void >, onEnd?: () => void ) =>
-			void runChange( run, { onEnd, isBackground: true } ),
+			runChange( run, { onEnd, isBackground: true } ),
 		[ runChange ]
 	);
 
@@ -152,7 +168,7 @@ export function useAdminScreen( screen: ScreenData ) {
 			/**
 			 * Runs what changes something on the server, such as `callFunction()`. What `useOptimistic()` shows stays until
 			 * the server has answered, and goes away when it fails. The function can return a message,
-			 * which replaces the last one with the same topic.
+			 * which replaces the last one with the same topic. Says whether it worked.
 			 */
 			change,
 			/**

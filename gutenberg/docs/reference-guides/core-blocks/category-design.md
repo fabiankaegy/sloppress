@@ -17,6 +17,7 @@
 - [Navigation Overlay Close](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-design/core-block-navigation-overlay-close/) — `core/navigation-overlay-close`: A customizable button to close overlays.
 - [Submenu](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-design/core-block-navigation-submenu/) — `core/navigation-submenu`: Add a submenu to your navigation.
 - [Page Break](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-design/core-block-nextpage/) — `core/nextpage`: Separate your content into a multi-page experience.
+- [List of Items](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-design/core-block-repeat/) — `core/repeat`: Show the items of a field, such as the speakers of an event or the images of a gallery, in a design of your own.
 - [Separator](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-design/core-block-separator/) — `core/separator`: Create a break between ideas or sections with a horizontal separator.
 - [Slot](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-design/core-block-slot/) — `core/slot`: Holds the blocks that an instance of a synced pattern has in one of the pattern’s slots.
 - [Spacer](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-design/core-block-spacer/) — `core/spacer`: Add white space between blocks and customize its height.

@@ -81,7 +81,12 @@ const getMessage = ( page, text ) =>
 
 const save = async ( page ) => {
 	await page.getByRole( 'button', { name: 'Save', exact: true } ).click();
-	await expect( getMessage( page, 'Navigation saved.' ) ).toBeVisible();
+	// The button says it. Only a new menu has a message, because it opens at another address.
+	await expect(
+		page
+			.getByRole( 'button', { name: 'Saved', exact: true } )
+			.or( getMessage( page, 'Navigation saved.' ) )
+	).toBeVisible();
 };
 
 const getPreview = ( page ) =>
@@ -463,10 +468,7 @@ test.describe( 'Navigation in the admin app', () => {
 				}, 10, 2 );`
 			);
 			const { id } = await openMenu( { admin, requestUtils } );
-			const saveButton = page.getByRole( 'button', {
-				name: 'Save',
-				exact: true,
-			} );
+			const saveButton = page.getByRole( 'button', { name: /^Saved?$/ } );
 
 			await runAction( page, 'Team', 'Remove' );
 			await saveButton.click();
@@ -485,6 +487,44 @@ test.describe( 'Navigation in the admin app', () => {
 			} );
 			expect( content.raw ).not.toContain( 'News' );
 			await expect( saveButton ).toBeDisabled();
+		} );
+
+		test( 'creates a new menu once when a plugin fails', async ( {
+			admin,
+			muPlugin,
+			page,
+			requestUtils,
+		} ) => {
+			await addPagePlugin(
+				page,
+				muPlugin,
+				'e2e-broken-create',
+				`add_action( 'save_post_wp_navigation', function ( $id, $post, $is_update ) {
+					if ( ! $is_update ) {
+						wp_die( 'Stopped.' );
+					}
+				}, 10, 3 );`
+			);
+			await openMenu( { admin, requestUtils } );
+			await runMenuAction( page, 'New menu' );
+			await expect( page.locator( 'h1' ) ).toContainText( 'New menu' );
+			await runMenuAction( page, 'Menu settings' );
+			await page
+				.getByRole( 'textbox', { name: 'Name' } )
+				.fill( 'Footer menu' );
+			await page
+				.getByRole( 'button', { name: 'Save', exact: true } )
+				.click();
+			await expect( getMessage( page, 'Stopped.' ) ).toBeVisible();
+
+			await save( page );
+			await expect( page.locator( 'h1' ) ).toContainText( 'Footer menu' );
+			const menus = await requestUtils.rest( {
+				path: '/wp/v2/navigation?context=edit',
+			} );
+			expect(
+				menus.filter( ( { title } ) => title.raw === 'Footer menu' )
+			).toHaveLength( 1 );
 		} );
 
 		test( 'shows no old results when a search does not work', async ( {

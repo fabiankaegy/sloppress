@@ -102,32 +102,37 @@ async function getMarkup( blocks, version, locale ) {
 /** The markup of the last blocks, or why there is none. */
 function useMarkup( blocks, version, locale ) {
 	const [ result, setResult ] = useState( {} );
+	const key = JSON.stringify( [ blocks, version, locale ] );
 	useEffect( () => {
 		let isCurrent = true;
 		getMarkup( blocks, version, locale ).then(
 			( markup ) => {
 				if ( isCurrent ) {
 					addons.getChannel().emit( CHANNEL.markup, markup );
-					setResult( { markup } );
+					setResult( { key, markup } );
 				}
 			},
-			( { message } ) => isCurrent && setResult( { error: message } )
+			( { message } ) => isCurrent && setResult( { key, error: message } )
 		);
 		return () => ( isCurrent = false );
-	}, [ JSON.stringify( blocks ), version, locale ] );
-	return result;
+	}, [ key ] );
+	return { ...result, isCurrent: result.key === key };
 }
+
+/** What a site shows. It only loads again when this changes. */
+const getSiteKey = ( story, version ) => JSON.stringify( [ story, version ] );
 
 /** The site: loads the next version behind the one that is there, so that nothing flickers. */
 function Site( { story, version, isInDocs, onReady } ) {
 	const [ frames, setFrames ] = useState( [] );
+	const shows = getSiteKey( story, version );
 	const [ height, setHeight ] = useState( isInDocs ? 120 : undefined );
 	useEffect( () => {
 		let isCurrent = true;
-		post( 'add', story ).then( ( { id } ) => isCurrent && setFrames( ( [ shown ] ) => [ ...( shown?.isReady ? [ shown ] : [] ), { key: `${ id }-${ version }`, src: `${ catalog.base }/@story/site/${ id }${ catalog.isStatic ? '.html' : `?${ version }` }` } ] ) );
+		post( 'add', story ).then( ( { id } ) => isCurrent && setFrames( ( [ shown ] ) => [ ...( shown?.isReady ? [ shown ] : [] ), { key: `${ id }-${ version }`, shows, src: `${ catalog.base }/@story/site/${ id }${ catalog.isStatic ? '.html' : `?${ version }` }` } ] ) );
 		return () => ( isCurrent = false );
-	}, [ JSON.stringify( story ), version ] );
-	const handleLoad = async ( { currentTarget: frame }, key ) => {
+	}, [ shows ] );
+	const handleLoad = async ( { currentTarget: frame }, { key, shows: shown } ) => {
 		const { contentDocument } = frame;
 		const errors = contentDocument.getElementById( 'story-errors' );
 		const fatal = contentDocument.getElementById( 'story-error' );
@@ -141,14 +146,20 @@ function Site( { story, version, isInDocs, onReady } ) {
 		if ( isInDocs ) {
 			setHeight( Math.min( 1200, Math.max( 24, contentDocument.body.scrollHeight ) ) );
 		}
-		setFrames( ( current ) => current.filter( ( item ) => item.key === key ).map( ( item ) => ( { ...item, isReady: true, errors: fatal?.textContent ?? ( errors && JSON.parse( errors.textContent ) ) } ) ) );
-		onReady?.( frame );
+		setFrames( ( current ) => {
+			const item = current.find( ( candidate ) => candidate.key === key );
+			// A newer version can take its place while this one gets ready. That one has to stay then.
+			return item ? [ { ...item, isReady: true, errors: fatal?.textContent ?? ( errors && JSON.parse( errors.textContent ) ) } ] : current;
+		} );
+		if ( frame.isConnected ) {
+			onReady?.( frame, shown );
+		}
 	};
 	const errors = frames.find( ( { isReady } ) => isReady )?.errors;
 	return (
 		<div className="wordpress-frame" style={ { height } }>
-			{ frames.map( ( { key, src, isReady } ) => (
-				<iframe key={ key } src={ src } title="Site" data-ready={ isReady || undefined } onLoad={ ( event ) => handleLoad( event, key ) } />
+			{ frames.map( ( item ) => (
+				<iframe key={ item.key } src={ item.src } title="Site" data-ready={ item.isReady || undefined } onLoad={ ( event ) => handleLoad( event, item ) } />
 			) ) }
 			{ errors && <Message>{ errors }</Message> }
 		</div>
@@ -271,11 +282,11 @@ const Message = ( { children } ) => (
 
 export function Story( { blocks, canSave, globals, viewMode, storyId, template, intended, error: ownError, onEdit } ) {
 	const [ { version, error }, setChange ] = useState( window.wordpressChange ?? { version: 0, error: catalog.error } );
-	const [ isIdle, setIsIdle ] = useState( false );
+	const [ site, setSite ] = useState( null );
 	const isInDocs = viewMode === 'docs';
 	const view = isInDocs ? 'site' : globals.view ?? 'site';
 	const { variation = '', direction = '', locale = '', scheme = '' } = globals;
-	const { markup, error: markupError } = useMarkup( blocks, version, locale );
+	const { markup, error: markupError, isCurrent } = useMarkup( blocks, version, locale );
 	const story = useMemo( () => ( { markup, template, globals: { variation, direction, locale, ...( scheme && { scheme } ) } } ), [ markup, template, variation, direction, locale, scheme ] );
 	const [ differences, ready ] = useComparison( storyId, intended );
 	const count = differences?.filter( ( { reason } ) => ! reason ).length;
@@ -287,27 +298,28 @@ export function Story( { blocks, canSave, globals, viewMode, storyId, template, 
 		return () => window.removeEventListener( 'wordpress:change', listener );
 	}, [] );
 
-	const onSiteReady = ( frame ) => {
-		window.dispatchEvent( new CustomEvent( 'wordpress:ready', { detail: { storyId, frame } } ) );
+	const onSiteReady = ( frame, shows ) => {
 		ready( 'site' )( frame );
-		setIsIdle( true );
+		setSite( { frame, shows } );
 	};
 	const onEditorReady = useMemo( () => ready( 'editor' ), [ ready ] );
 	// An empty file also stops the build of the project, whose message says less.
 	const message = [ ...new Set( [ ownError, error ?? markupError ] ) ].filter( Boolean ).join( '\n\n' );
-	// Tests wait for a story, also for one that shows only an error.
+	// Storybook waits for this after each render, also for one that shows only an error or changes nothing on the site.
+	// Without an answer, it would keep all changes after that to itself.
 	useEffect( () => {
-		if ( message ) {
-			window.dispatchEvent( new CustomEvent( 'wordpress:ready', { detail: { storyId } } ) );
+		const isShown = isCurrent && site?.shows === getSiteKey( story, version );
+		if ( ownError || error || ( isCurrent && markupError ) || isShown ) {
+			window.dispatchEvent( new CustomEvent( 'wordpress:ready', { detail: { storyId, frame: message ? undefined : site.frame } } ) );
 		}
-	}, [ message ] );
+	} );
 	if ( message && ( markup === undefined || ownError ) ) {
 		return <Message>{ message }</Message>;
 	}
 	if ( markup === undefined ) {
 		return null;
 	}
-	const hasEditor = ! isInDocs && view !== 'static' && ! catalog.isStatic && ( view !== 'site' || isIdle );
+	const hasEditor = ! isInDocs && view !== 'static' && ! catalog.isStatic && ( view !== 'site' || site );
 	return (
 		<div className={ `wordpress-story is-${ view } ${ isInDocs ? 'is-in-docs' : '' }` }>
 			{ message && <Message>{ message }</Message> }

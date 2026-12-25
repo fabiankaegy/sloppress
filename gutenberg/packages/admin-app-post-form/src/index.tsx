@@ -6,14 +6,16 @@ import {
 	type PostPaneProps,
 } from '../../../routes/admin-post-form/post-pane';
 import { QuickEditWithControls } from '../../../routes/admin-post-form/quick-edit-with-controls';
-import type { QuickEditData } from '../../../routes/admin-post-list/types';
 
 /*
  * The form of a post, and quick edit when it needs the same controls.
  */
 
 function PostForms(
-	props: { screen: PostFormScreenData } | PostPaneProps | QuickEditData
+	props:
+		| { screen: PostFormScreenData }
+		| PostPaneProps
+		| Parameters< typeof QuickEditWithControls >[ 0 ]
 ) {
 	if ( 'screen' in props ) {
 		return <PostFormScreen { ...props } />;

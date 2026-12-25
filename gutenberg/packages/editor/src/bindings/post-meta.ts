@@ -1,22 +1,19 @@
 import { store as coreDataStore } from '@wordpress/core-data';
 import { getBlockType } from '@wordpress/blocks';
-import type {
-	BlockBindingsSource,
-	BlockBindingsSourceField,
-} from '@wordpress/blocks';
+import type { BlockBindingsSource } from '@wordpress/blocks';
 import { store as blockEditorStore } from '@wordpress/block-editor';
-import { RichTextData } from '@wordpress/rich-text';
-import { getPlainText } from '../components/bits/html';
-import { toList } from '../components/bits/select-value';
 import { store as editorStore } from '../store';
 import { unlock } from '../lock-unlock';
 import {
 	findMetaPart,
+	getListedParts,
 	getMetaParts,
-	selectMetaPart,
-	setMetaPart,
+	isReference,
+	selectPart,
+	setPart,
 } from './meta-parts';
-import type { MetaArgs } from './meta-parts';
+import type { ListedField, MetaArgs } from './meta-parts';
+import { toAttributeValue, toFieldValue } from './values';
 import type {
 	BindingDispatch,
 	BindingEntry,
@@ -122,7 +119,12 @@ function getValue( {
 		// Nothing to show is empty, as on the site.
 		return (
 			( part &&
-				selectMetaPart( select, entityMetaValues, args, part ) ) ??
+				selectPart(
+					select,
+					entityMetaValues?.[ args.key ],
+					args.property,
+					part
+				) ) ??
 			undefined
 		);
 	}
@@ -133,56 +135,6 @@ function getValue( {
 		return undefined;
 	}
 	return value ?? metaField?.label ?? args.key;
-}
-
-/**
- * Returns the text of a block as a field stores it.
- *
- * Rich text writes `&` as `&amp;`, which a form would show as it is. In HTML,
- * both mean the same, unless the text looks like an entity.
- *
- * @param value The value of the block attribute.
- */
-function toFieldValue( value: unknown ) {
-	return typeof value === 'string' || value instanceof RichTextData
-		? value.toString().replace( /&amp;(?!#?\w+;)/g, '&' )
-		: value;
-}
-
-/** A field in the menu that connects a block. */
-type ListedField = {
-	label: string;
-	args: Record< string, unknown >;
-	type?: string;
-	alongside?: Record< string, MetaArgs >;
-};
-
-/**
- * Returns the parts of an image that a block gets together with its address.
- *
- * @param args          The arguments of the address.
- * @param args.key
- * @param args.property
- * @param parts         All parts.
- */
-function getImageParts(
-	{ key, property }: MetaArgs,
-	parts: BlockBindingsSourceField[]
-) {
-	const path = property!.split( '.' ).slice( 0, -1 );
-	const find = ( name?: string ) => {
-		const other = [ ...path, name ].filter( Boolean ).join( '.' );
-		return parts.find(
-			( { args } ) =>
-				args.key === key && ( args.property ?? '' ) === other
-		)?.args;
-	};
-	return Object.fromEntries(
-		[
-			[ 'id', find() ],
-			[ 'alt', find( 'alt' ) ],
-		].filter( ( [ , args ] ) => args )
-	) as Record< string, MetaArgs >;
 }
 
 const postMeta = {
@@ -206,27 +158,11 @@ const postMeta = {
 		for ( const [ attributeName, { args } ] of Object.entries(
 			bindings
 		) ) {
-			const type = attributes
-				? attributes[ attributeName ]?.type
-				: 'string';
-			let value = getValue( { select, context, args } );
-			// A list in a text reads like a sentence. Other lists and objects are not texts.
-			if (
-				value &&
-				( type === 'string' || type === 'rich-text' ) &&
-				typeof value === 'object'
-			) {
-				value =
-					Array.isArray( value ) &&
-					value.every( ( item ) => typeof item !== 'object' )
-						? toList( value.map( String ) )
-						: undefined;
-			}
-			// The parts are HTML, but an attribute such as `alt` is plain text.
-			newValues[ attributeName ] =
-				args.property && type === 'string' && typeof value === 'string'
-					? getPlainText( value )
-					: value;
+			newValues[ attributeName ] = toAttributeValue(
+				getValue( { select, context, args } ),
+				attributes ? attributes[ attributeName ]?.type : 'string',
+				!! args.property
+			);
 		}
 		return newValues;
 	},
@@ -247,7 +183,7 @@ const postMeta = {
 			const part =
 				args.property && findMetaPart( args, context?.postType );
 			// The address of an image, for example, comes with its ID.
-			if ( part && ( part.entity || part.elements ) ) {
+			if ( part && isReference( part ) ) {
 				return;
 			}
 			if ( ! args.property ) {
@@ -259,9 +195,9 @@ const postMeta = {
 				context?.postType!,
 				context?.postId!
 			) as { meta?: Record< string, unknown > };
-			newMeta[ args.key ] = setMetaPart(
-				{ ...meta, ...newMeta },
-				args,
+			newMeta[ args.key ] = setPart(
+				{ ...meta, ...newMeta }[ args.key ],
+				args.property,
 				toFieldValue( newValue )
 			);
 		} );
@@ -307,7 +243,7 @@ const postMeta = {
 
 		// The name of another post, for example, is not a value of this one.
 		const part = findMetaPart( args, context.postType );
-		if ( args.property && ( ! part || part.entity || part.elements ) ) {
+		if ( args.property && ( ! part || isReference( part ) ) ) {
 			return false;
 		}
 
@@ -354,21 +290,19 @@ const postMeta = {
 			const parts = allParts.filter(
 				( { args } ) => args.key === field.args.key
 			);
-			if ( ! parts.some( ( { args } ) => args.property ) ) {
-				// A text can show a list of texts.
-				const isList = parts.length && field.type === 'array';
-				return [ { ...field, type: isList ? 'string' : field.type } ];
+			const values = parts.filter( ( { type } ) => type !== 'list' );
+			if ( values.some( ( { args } ) => args.property ) ) {
+				return getListedParts( parts );
 			}
-			return parts
-				.filter( ( { type } ) => type !== 'raw' )
-				.map( ( { label, args, type } ) => ( {
-					label,
-					args,
-					type: type === 'id' ? 'number' : 'string',
-					...( args.property?.match( /(^|\.)url$/ ) && {
-						alongside: getImageParts( args as MetaArgs, parts ),
-					} ),
-				} ) );
+			const lists = parts.filter( ( { type } ) => type === 'list' );
+			// A text can show a list of texts.
+			const isText = values.length && field.type === 'array';
+			return [
+				...( values.length || ! lists.length
+					? [ { ...field, type: isText ? 'string' : field.type } ]
+					: [] ),
+				...getListedParts( lists ),
+			];
 		} );
 	},
 } satisfies BlockBindingsSource;

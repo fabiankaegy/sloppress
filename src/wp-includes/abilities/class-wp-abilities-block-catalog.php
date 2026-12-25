@@ -575,7 +575,7 @@ final class WP_Abilities_Block_Catalog {
 		foreach ( get_all_registered_block_bindings_sources() as $source ) {
 			foreach ( $source->get_fields() ?? array() as $field ) {
 				// Texts that have it still work, but nobody should add it anymore.
-				if ( ! empty( $field['removed'] ) ) {
+				if ( ! empty( $field['removed'] ) || ! in_array( $field['type'], array( 'string', 'date', 'url' ), true ) ) {
 					continue;
 				}
 				$attributes = array();

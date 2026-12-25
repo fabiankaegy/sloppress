@@ -1,11 +1,41 @@
 import { createRegistrySelector } from '@wordpress/data';
+import type { select as globalSelect } from '@wordpress/data';
 import deprecated from '@wordpress/deprecated';
 import { store as preferencesStore } from '@wordpress/preferences';
+import { store as viewportStore } from '@wordpress/viewport';
 import {
 	normalizeComplementaryAreaScope,
 	normalizeComplementaryAreaName,
 } from './deprecated';
 import type { StoreState } from './types';
+
+/**
+ * Returns whether the complementary area of a scope is visible.
+ *
+ * On small viewports, the area covers the content. It starts closed there, and
+ * opening or closing it doesn't change the preference for larger viewports.
+ *
+ * @param select The `select` function of the registry.
+ * @param state  Global application state.
+ * @param scope  Item scope.
+ *
+ * @return Whether the area is visible, or `undefined` if the user has never
+ *         toggled it.
+ */
+function isAreaVisible(
+	select: typeof globalSelect,
+	state: StoreState,
+	scope: string
+): boolean | undefined {
+	if ( select( viewportStore ).isViewportMatch( '< medium' ) ) {
+		return !! state?.smallViewportVisibility?.[ scope ];
+	}
+
+	return select( preferencesStore ).get(
+		scope,
+		'isComplementaryAreaVisible'
+	);
+}
 
 /**
  * Returns the complementary area that is active in a given scope.
@@ -18,20 +48,17 @@ import type { StoreState } from './types';
 export const getActiveComplementaryArea = createRegistrySelector(
 	( select ) => ( state: StoreState, scope: string ) => {
 		scope = normalizeComplementaryAreaScope( scope );
-		const isComplementaryAreaVisible = select( preferencesStore ).get(
-			scope,
-			'isComplementaryAreaVisible'
-		);
+		const isVisible = isAreaVisible( select, state, scope );
 
 		// Return `undefined` to indicate that the user has never toggled
 		// visibility, this is the vanilla default. Other code relies on this
 		// nuance in the return value.
-		if ( isComplementaryAreaVisible === undefined ) {
+		if ( isVisible === undefined ) {
 			return undefined;
 		}
 
 		// Return `null` to indicate the user hid the complementary area.
-		if ( isComplementaryAreaVisible === false ) {
+		if ( isVisible === false ) {
 			return null;
 		}
 
@@ -42,10 +69,7 @@ export const getActiveComplementaryArea = createRegistrySelector(
 export const isComplementaryAreaLoading = createRegistrySelector(
 	( select ) => ( state: StoreState, scope: string ) => {
 		scope = normalizeComplementaryAreaScope( scope );
-		const isVisible: boolean | undefined = select( preferencesStore ).get(
-			scope,
-			'isComplementaryAreaVisible'
-		);
+		const isVisible = isAreaVisible( select, state, scope );
 		const identifier = state?.complementaryAreas?.[ scope ];
 
 		return isVisible && identifier === undefined;

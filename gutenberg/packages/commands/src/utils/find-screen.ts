@@ -12,6 +12,8 @@ export function findScreen(
 	address: string
 ): CommandConfig | undefined {
 	const { origin, pathname, searchParams } = new URL( address );
+	// Such as after signing in.
+	const file = pathname.replace( /\/$/, '/index.php' );
 	let screen: CommandConfig | undefined;
 	let most = -1;
 	for ( const command of commands ) {
@@ -22,7 +24,7 @@ export function findScreen(
 		const args = Array.from( url.searchParams );
 		if (
 			url.origin === origin &&
-			url.pathname === pathname &&
+			url.pathname === file &&
 			args.length > most &&
 			args.every(
 				( [ name, value ] ) => searchParams.get( name ) === value

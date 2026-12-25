@@ -21,6 +21,36 @@ test.describe( 'The document in the header of the editor', () => {
 		await requestUtils.activateTheme( 'twentytwentyone' );
 	} );
 
+	test( 'should have space for the name on a phone', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const { id } = await requestUtils.createPost( {
+			title: 'A house by the sea',
+			status: 'draft',
+		} );
+		await admin.editPost( id );
+		await page.setViewportSize( { width: 390, height: 800 } );
+		const topBar = getTopBar( page );
+		const field = topBar.locator( '.editor-document-field' );
+		await expect
+			.poll( async () => ( await field.boundingBox() ).width )
+			.toBeGreaterThan( 120 );
+
+		// What the name takes the place of.
+		await topBar.getByRole( 'button', { name: 'Options' } ).click();
+		await expect(
+			page.getByRole( 'menuitem', { name: 'Preview' } )
+		).toBeVisible();
+		await page
+			.getByRole( 'menuitem', { name: 'Document Overview' } )
+			.click();
+		await expect(
+			page.getByRole( 'region', { name: 'Document Overview' } )
+		).toBeVisible();
+	} );
+
 	test( 'should have the actions of the post', async ( {
 		admin,
 		page,
@@ -87,7 +117,8 @@ test.describe( 'The document in the header of the editor', () => {
 		);
 		await expect(
 			getTopBar( page ).getByRole( 'button', { name: 'Lighthouse Page' } )
-		).toBeVisible();
+			// The page loads, with all of the editor.
+		).toBeVisible( { timeout: 20_000 } );
 	} );
 
 	test( 'should show the path to a template and to what is in it', async ( {
