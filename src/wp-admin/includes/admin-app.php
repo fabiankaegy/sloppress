@@ -273,32 +273,6 @@ function wp_admin_app_print_prefetch_script() {
 }
 
 /**
- * Enqueues the media library for a button that opens it. On a screen of the app, its scripts are in a template, and
- * the script of the button runs them with `wpAdminAppListeners.run()` when someone gets close to it.
- *
- * When something else on the screen has asked for the library, it is in the page as always.
- *
- * @since 7.3.0
- */
-function wp_admin_app_enqueue_media() {
-	if ( ! wp_style_is( 'wp-admin-app' ) || did_action( 'wp_enqueue_media' ) ) {
-		wp_enqueue_media();
-		return;
-	}
-	$scripts = wp_scripts();
-	$queue   = $scripts->queue;
-	wp_enqueue_media();
-	$waiting = array_diff( $scripts->queue, $queue );
-	wp_dequeue_script( $waiting );
-	$done = $scripts->done;
-	echo '<template class="wp-media-scripts">';
-	$scripts->do_items( $waiting );
-	echo '</template>';
-	// Another script on the screen can need some of them.
-	$scripts->done = $done;
-}
-
-/**
  * Prepares the screen for the posts list.
  *
  * The list renders after the start of the page, like the classic list, because the

@@ -124,48 +124,4 @@ class Tests_Admin_WpSiteLogoSetting extends WP_UnitTestCase {
 		$this->assertSame( self::$logos[0], (int) get_option( 'site_logo' ) );
 		$this->assertSame( 'invalid_site_logo', get_settings_errors( 'general' )[0]['code'] );
 	}
-
-	/**
-	 * Returns the row, and the handles of the scripts that the page prints.
-	 *
-	 * @param bool $is_app Whether the screen is one of the admin app.
-	 */
-	private function get_row_and_queue( $is_app ) {
-		$GLOBALS['wp_scripts'] = null;
-		$GLOBALS['wp_styles']  = null;
-		if ( $is_app ) {
-			wp_enqueue_style( 'wp-admin-app' );
-		}
-		return array( get_echo( 'wp_site_logo_setting_row' ), wp_scripts()->queue );
-	}
-
-	/**
-	 * @covers ::wp_admin_app_enqueue_media
-	 */
-	public function test_the_media_library_waits_in_the_admin_app() {
-		list( $row, $queue ) = $this->get_row_and_queue( true );
-		$this->assertMatchesRegularExpression( '#<template class="wp-media-scripts">.*id="media-views-js-extra".*id="media-views-js".*</template>#s', $row );
-		$this->assertSame( array( 'site-logo' ), array_values( $queue ) );
-	}
-
-	/**
-	 * @covers ::wp_admin_app_enqueue_media
-	 */
-	public function test_the_media_library_is_in_the_page_of_the_classic_screen() {
-		list( $row, $queue ) = $this->get_row_and_queue( false );
-		$this->assertStringNotContainsString( '<template', $row );
-		$this->assertContains( 'media-editor', $queue );
-	}
-
-	/**
-	 * @covers ::wp_admin_app_enqueue_media
-	 */
-	public function test_the_media_library_is_in_the_page_when_a_plugin_asks_for_it() {
-		$GLOBALS['wp_scripts'] = null;
-		wp_enqueue_media();
-		wp_enqueue_style( 'wp-admin-app' );
-		$row = get_echo( 'wp_site_logo_setting_row' );
-		$this->assertStringNotContainsString( '<template', $row );
-		$this->assertContains( 'media-editor', wp_scripts()->queue );
-	}
 }

@@ -8,6 +8,7 @@
 
 ( function( wp, { post, error: message } ) {
 	const promises = {};
+	let last = Promise.resolve();
 
 	/**
 	 * Adds everything that the server sends, in its order. The page can have some of it.
@@ -58,16 +59,13 @@
 	 */
 	function loadOnce( dialog ) {
 		if ( ! promises[ dialog ] ) {
-			// The command palette loads some of the same files. A file must not run twice.
-			const palette = window.wpCommandPalette;
-			promises[ dialog ] = Promise.resolve( palette?.loading ).then( () => load( dialog ) );
+			// The command palette and the other dialog have some of the same files. A file must not run twice.
+			promises[ dialog ] = last.then( () => window.wpCommandPalette?.load?.() ).then( () => load( dialog ) );
+			last = promises[ dialog ].catch( () => {} );
 			promises[ dialog ].catch( () => {
 				// The next try can work.
 				delete promises[ dialog ];
 			} );
-			if ( palette ) {
-				palette.loading = promises[ dialog ].catch( () => {} );
-			}
 		}
 		return promises[ dialog ];
 	}
