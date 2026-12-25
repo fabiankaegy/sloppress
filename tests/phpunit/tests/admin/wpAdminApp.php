@@ -1180,4 +1180,42 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertSame( '', $open() );
 		ini_set( 'error_log', $log );
 	}
+
+	/**
+	 * @covers ::wp_admin_app_enqueue
+	 * @covers ::wp_admin_app_print_prefetch_script
+	 */
+	public function test_the_files_of_the_editor_load_ahead_when_the_page_is_there() {
+		// Other tests printed some of the files already.
+		$GLOBALS['wp_styles']  = null;
+		$GLOBALS['wp_scripts'] = null;
+		wp_admin_app_enqueue();
+		$is_in_head = has_action( 'admin_head', 'wp_prefetch_admin_assets' );
+		$html       = get_echo( 'wp_admin_app_print_prefetch_script' );
+
+		$this->assertFalse( $is_in_head );
+		$this->assertStringContainsString( "addEventListener( 'load'", $html );
+		$this->assertStringContainsString( '/css/dist/edit-post/style', $html );
+		$this->assertStringNotContainsString( '<link', $html, 'The browser would load it with the page.' );
+	}
+
+	/**
+	 * @covers ::wp_prefetch_admin_assets
+	 */
+	public function test_the_login_page_loads_the_app_ahead() {
+		$GLOBALS['wp_styles']  = null;
+		$GLOBALS['wp_scripts'] = null;
+		// One of its callbacks sends headers.
+		remove_all_actions( 'login_init' );
+		do_action( 'login_init' );
+		$html = get_echo( 'wp_prefetch_admin_assets' );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/admin-app#', $html );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/js/dist/vendor/react-dom#', $html );
+		$this->assertMatchesRegularExpression( '#<link[^>]*/css/dist/admin-app/style#', $html );
+
+		$_REQUEST['redirect_to'] = home_url( '/shop/' );
+		$html                    = get_echo( 'wp_prefetch_admin_assets' );
+		unset( $_REQUEST['redirect_to'] );
+		$this->assertSame( '', $html );
+	}
 }

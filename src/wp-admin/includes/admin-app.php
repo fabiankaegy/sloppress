@@ -228,8 +228,31 @@ function wp_admin_app_enqueue() {
 		return;
 	}
 	wp_enqueue_style( 'wp-admin-app' );
+	remove_action( 'admin_head', 'wp_prefetch_admin_assets' );
+	add_action( 'admin_footer', 'wp_admin_app_print_prefetch_script' );
 	// Scripts of the admin expect that everything they listen to is gone on the next screen.
 	wp_add_inline_script( 'jquery-core', (string) file_get_contents( ABSPATH . 'wp-admin/js/admin-app-listeners' . wp_scripts_get_suffix() . '.js' ) );
+}
+
+/**
+ * Prints the script that loads the files of the editor ahead when the page is there. Before that, they would only
+ * slow down the app.
+ *
+ * @since 7.3.0
+ */
+function wp_admin_app_print_prefetch_script() {
+	ob_start();
+	wp_prefetch_admin_assets();
+	$html = ob_get_clean();
+	if ( $html ) {
+		wp_print_inline_script_tag(
+			sprintf(
+				"window.addEventListener( 'load', () => setTimeout( () => document.head.append( document.createRange().createContextualFragment( %s ) ), 1000 ) );",
+				wp_json_encode( $html, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
+			),
+			array( 'id' => 'wp-admin-app-prefetch' )
+		);
+	}
 }
 
 /**

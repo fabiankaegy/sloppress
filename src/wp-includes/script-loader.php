@@ -2542,6 +2542,8 @@ function wp_prefetch_admin_assets(): void {
 		$script_roots = array(
 			'jquery',
 			'utils',
+			// The admin app draws the screen, so here the first paint needs its script too.
+			'wp-admin-app',
 		);
 
 		$style_roots = array(
@@ -2550,6 +2552,7 @@ function wp_prefetch_admin_assets(): void {
 			'admin-bar',
 			'wp-auth-check',
 			'wp-commands',
+			'wp-admin-app',
 		);
 	}
 
