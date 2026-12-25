@@ -3,7 +3,7 @@
  * Gaps: what people want to do with their site, and what it can not do yet.
  *
  * Without this, an agent writes raw HTML when nothing fits, or says no, and nobody learns about it. A gap is one
- * record for one need, however many people have it. What stands in for it on a page has the key of the gap in the
+ * record for one thing that somebody would have to build, however many people need it. What stands in for it on a page has the key of the gap in the
  * `metadata` of the block, so the places are found like all other uses, see `wp-includes/uses.php`.
  *
  * The key is random and not an ID, because content moves: to another site, or back from an export. An ID would then

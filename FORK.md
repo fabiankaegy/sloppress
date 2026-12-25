@@ -678,7 +678,8 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 
 **Intent:** When nothing fits, an agent wrote raw HTML or said no, and nobody learned about it. A gap is one record of such a need, with everybody who has it, so that people see what is worth building.
 
-- **One need is one record,** also in other words. `core/gap-record` shows the gaps that are there first, and records nothing until the agent has compared them. It never decides by itself which ones are the same, apart from equal words. Other words are kept, so the next person finds it.
+- **One record for each thing that somebody would build,** also when people want it in other words or with another look. Bars, a curve and a pie are one chart. Without this rule, agents recorded each of them.
+- **Compared first:** `core/gap-record` shows the gaps that are there, and records nothing until the agent has compared them. It never decides by itself which ones are the same, apart from equal words. Other words are kept, so the next person finds it.
 - **The person decides.** An agent says first that something does not work, and records it only when the person wants that.
 - **Most needs are no gap.** The kinds go from the simplest to the one with the most work: a token, a style, a component, and so on until a new block. When an ability can do that kind now, the answer names it.
 - **What stands in for it** on a page has the key in its `metadata`, as `"gap":"k3v9x2ab"`. So "Where something is used" finds the places, and nothing has to be kept up to date. The key is random and not an ID, because content moves between sites. A key that the site does not know means nothing.

@@ -114,7 +114,7 @@ final class WP_Abilities_Gaps {
 			'core/gap-record',
 			array(
 				'label'               => __( 'Record a Gap' ),
-				'description'         => __( 'Records that the site can not do something yet, so that the people who take care of it know, and how many need it. Only use it when the person wants that: tell them first that it does not work. When other gaps are there already, nothing is recorded at first, and you get them: if one is the same need, also in other words, send its key as `same_as`, and otherwise `is_new`. Send the `block` that stands in for it, if there is one, so that it can be replaced later.' ),
+				'description'         => __( 'Records that the site can not do something yet, so that the people who take care of it know, and how many need it. Only use it when the person wants that: tell them first that it does not work. When other gaps are there already, nothing is recorded at first, and you get them: if the same new thing could do both, send its key as `same_as`, and otherwise `is_new`. Send the `block` that stands in for it, if there is one, so that it can be replaced later.' ),
 				'category'            => 'site',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -125,7 +125,7 @@ final class WP_Abilities_Gaps {
 							'type'        => 'string',
 							'minLength'   => 5,
 							'maxLength'   => 200,
-							'description' => __( 'What the person wants to reach, and not how. Without names and numbers of this one case. For example: "Show numbers of several years as bars".' ),
+							'description' => __( 'What people want to reach, as short and as general as for a list of features. Not how it should look or work, and without anything of this one case. For example: "Sell tickets for events", and not "Sell tickets for a concert with three prices and a map of the seats".' ),
 						),
 						'kind'    => array(
 							'type'        => 'string',
@@ -134,11 +134,11 @@ final class WP_Abilities_Gaps {
 						),
 						'same_as' => array(
 							'type'        => 'string',
-							'description' => __( 'Key of a gap that is the same need.' ),
+							'description' => __( 'Key of a gap that is the same need. It is the same when one new block, style, or setting could do both, also with an option for the difference.' ),
 						),
 						'is_new'  => array(
 							'type'        => 'boolean',
-							'description' => __( 'Whether you looked at the other gaps, and none is the same need.' ),
+							'description' => __( 'Whether you looked at the other gaps, and somebody would have to build something else for this one.' ),
 						),
 						'block'   => array(
 							'type'                 => 'object',
@@ -280,7 +280,7 @@ final class WP_Abilities_Gaps {
 			$others  = self::find( $input['need'], array_keys( wp_get_gap_statuses() ) );
 			$ability = wp_get_gap_kinds()[ $input['kind'] ]['ability'] ?? '';
 			if ( $others || $ability ) {
-				$hint = $others ? __( 'Nothing is recorded yet. If one of these is the same need, also in other words, send its key as `same_as`. Otherwise send `is_new`.' ) : '';
+				$hint = $others ? __( 'Nothing is recorded yet. If somebody builds one of these, could the same thing also do this, maybe with an option? Then it is the same need, also when it should look different: send its key as `same_as`. Otherwise send `is_new`.' ) : '';
 				if ( $ability ) {
 					/* translators: %s: Name of an ability. */
 					$hint .= ( $hint ? ' ' : '' ) . sprintf( __( 'This may not be a gap: `%s` can do that now. If the person wants it, do it. If that does not work, send `is_new`.' ), $ability );
