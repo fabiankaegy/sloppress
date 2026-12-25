@@ -39,7 +39,12 @@ import {
 	getStyleForState,
 } from '../../hooks/block-style-state';
 import { isPlainObject } from '../../utils/object';
-import { getLayoutFrame, getLayoutRect, toLayoutPoint } from '../../utils/dom';
+import {
+	getFrameScale,
+	getLayoutFrame,
+	getLayoutRect,
+	toLayoutPoint,
+} from '../../utils/dom';
 import type {
 	AutoGridVisualizerProps,
 	GridDropBlock,
@@ -180,7 +185,11 @@ const GridVisualizerGrid = forwardRef(
 				<div
 					ref={ ref }
 					className="block-editor-grid-visualizer__grid"
-					style={ gridInfo.style }
+					style={ {
+						...gridInfo.style,
+						// The tracks have the sizes of the screen on the canvas.
+						zoom: getFrameScale( gridElement ),
+					} }
 				>
 					{ isManualGrid ? (
 						<ManualGridVisualizer

@@ -6,6 +6,7 @@ import {
 import { useEffect, useState, useMemo, forwardRef } from '@wordpress/element';
 import { useBlockElement } from '../block-list/use-block-props/use-block-refs';
 import { PrivateBlockPopover } from '.';
+import { getFrameScale } from '../../utils/dom';
 import { unlock } from '../../lock-unlock';
 import type { BlockPopoverCoverProps } from './types';
 
@@ -59,8 +60,8 @@ function CoverContainer( {
 	additionalStyles?: CSSProperties;
 	children?: ReactNode;
 } ) {
-	const [ width, setWidth ] = useState( selectedElement.offsetWidth );
-	const [ height, setHeight ] = useState( selectedElement.offsetHeight );
+	const [ blockWidth, setWidth ] = useState( selectedElement.offsetWidth );
+	const [ blockHeight, setHeight ] = useState( selectedElement.offsetHeight );
 	const [ matrix, setMatrix ] = useState( () =>
 		getViewportVectorTransform( selectedElement )
 	);
@@ -84,6 +85,11 @@ function CoverContainer( {
 			mutationObserver.disconnect();
 		};
 	}, [ selectedElement ] );
+
+	// The cover is not on the canvas, which can be scaled down.
+	const scale = getFrameScale( selectedElement );
+	const width = blockWidth * scale;
+	const height = blockHeight * scale;
 
 	const style = useMemo< CSSProperties >( () => {
 		const { a, b, c, d } = matrix;

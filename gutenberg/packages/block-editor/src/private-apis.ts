@@ -87,7 +87,7 @@ import isURLLike, {
 	isHashLink,
 	isRelativePath,
 } from './components/link-control/is-url-like';
-import { isElementVisible } from './utils/dom';
+import { getFrameScale, isElementVisible } from './utils/dom';
 import {
 	getSlotDefinition,
 	getSlotLimits,
@@ -142,6 +142,7 @@ lock( privateApis, {
 	normalizeString,
 	PrivateListView,
 	ResizableBoxPopover,
+	getFrameScale,
 	InspectorControlsLastItem,
 	useHasBlockToolbar,
 	blockToolbarShowPlaceholderKey,

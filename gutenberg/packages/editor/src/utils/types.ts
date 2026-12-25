@@ -19,12 +19,13 @@ export interface TermWithName {
 	name: string;
 }
 
-export type DeviceType = 'Desktop' | 'Tablet' | 'Mobile';
+/** `Desktop`, `Tablet`, `Mobile`, or the name of a screen size of the theme. */
+export type DeviceType = string;
 
-export interface ViewportSettings {
-	mobile?: string;
-	tablet?: string;
-}
+export type ViewportSettings = Record<
+	string,
+	string | { label?: string; max?: string; min?: string } | undefined
+>;
 
 export interface SiteSettings {
 	page_on_front?: number;

@@ -281,6 +281,11 @@ class WP_Theme_JSON_Sanitizer {
 				continue;
 			}
 
+			if ( 'settings' === $subtree && is_array( $input[ $subtree ]['viewport'] ?? null ) ) {
+				// A theme can add screen sizes with names of its own.
+				$schema[ $subtree ]['viewport'] += array_fill_keys( array_filter( array_keys( $input[ $subtree ]['viewport'] ), array( 'WP_Viewport_Sizes', 'is_name' ) ), null );
+			}
+
 			$result = static::remove_keys_not_in_schema( $input[ $subtree ], $schema[ $subtree ], array( $subtree ) );
 
 			if ( 'settings' === $subtree && array_key_exists( 'viewport', $input[ $subtree ] ) ) {
@@ -288,8 +293,8 @@ class WP_Theme_JSON_Sanitizer {
 
 				// remove_keys_not_in_schema() already reported a non-object viewport and any unknown breakpoint key.
 				if ( null !== self::$diagnostics && is_array( $input[ $subtree ]['viewport'] ) ) {
-					$given = array_intersect_key( $input[ $subtree ]['viewport'], WP_Theme_JSON::DEFAULT_VIEWPORT_BREAKPOINTS );
-					$kept  = $result['viewport'];
+					$given = array_intersect_key( $input[ $subtree ]['viewport'], $schema[ $subtree ]['viewport'] );
+					$kept  = array_intersect_key( $result['viewport'], $given );
 					ksort( $given );
 					ksort( $kept );
 					if ( $kept !== $given ) {
@@ -655,11 +660,25 @@ class WP_Theme_JSON_Sanitizer {
 	 * `mobile`, it is removed.
 	 *
 	 * @since 7.1.0
+	 * @since 7.3.0 Keeps the sizes that a theme adds, see `WP_Viewport_Sizes`.
 	 *
 	 * @param mixed $viewport_settings Viewport settings from theme.json.
 	 * @return array Sanitized viewport breakpoint settings.
 	 */
 	public static function sanitize_viewport_settings( $viewport_settings ) {
+		$breakpoints = self::sanitize_viewport_breakpoints( $viewport_settings );
+		return $breakpoints + WP_Viewport_Sizes::sanitize( $viewport_settings, $breakpoints );
+	}
+
+	/**
+	 * Sanitizes and normalizes the widths of `mobile` and `tablet`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $viewport_settings Viewport settings from theme.json.
+	 * @return array<string, string> Widths of the breakpoints.
+	 */
+	private static function sanitize_viewport_breakpoints( $viewport_settings ) {
 		if ( ! is_array( $viewport_settings ) ) {
 			return WP_Theme_JSON::DEFAULT_VIEWPORT_BREAKPOINTS;
 		}
@@ -731,7 +750,7 @@ class WP_Theme_JSON_Sanitizer {
 	 * @param mixed $value Viewport breakpoint size.
 	 * @return float|null Viewport breakpoint size in pixels, or null when invalid.
 	 */
-	private static function get_viewport_breakpoint_value_in_pixels( $value ) {
+	public static function get_viewport_breakpoint_value_in_pixels( $value ) {
 		if ( ! self::is_valid_viewport_breakpoint_size( $value ) ) {
 			return null;
 		}

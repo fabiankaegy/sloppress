@@ -1145,6 +1145,11 @@
 		"dashicons": [ "dashicons-smartphone" ]
 	},
 	{
+		"slug": "monitor",
+		"label": "Monitor",
+		"filePath": "library/monitor.svg"
+	},
+	{
 		"slug": "more",
 		"label": "More",
 		"filePath": "library/more.svg"

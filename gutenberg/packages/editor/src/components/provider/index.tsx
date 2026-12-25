@@ -44,6 +44,7 @@ import PatternUpdate from '../pattern-update';
 import TemplatePartMenuItems from '../template-part-menu-items';
 import MediaEditorModalMount from '../media/media-editor-modal';
 import { getCanvasWidthByDeviceType } from '../../utils/device-type';
+import type { ViewportSettings } from '../../utils/types';
 import { isRenderedOnItsOwn } from './template-around';
 
 const { ExperimentalBlockEditorProvider } = unlock( blockEditorPrivateApis );
@@ -373,7 +374,7 @@ export const ExperimentalEditorProvider = withRegistryProvider(
 			initialViewport!,
 			(
 				blockEditorSettings.__experimentalFeatures as
-					{ viewport?: Record< string, unknown > } | undefined
+					{ viewport?: ViewportSettings } | undefined
 			 )?.viewport
 		);
 

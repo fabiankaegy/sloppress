@@ -18,13 +18,9 @@
 function block_core_image_render_caption_position( $attributes, $content, $can_size_caption ) {
 	$base_position = $attributes['captionPosition'] ?? null;
 	$style         = is_array( $attributes['style'] ?? null ) ? $attributes['style'] : array();
-	$mobile_style  = $style['@mobile'] ?? null;
-	$tablet_style  = $style['@tablet'] ?? null;
-	if (
-		null === $base_position &&
-		! ( is_array( $mobile_style ) && isset( $mobile_style['captionPosition'] ) ) &&
-		! ( is_array( $tablet_style ) && isset( $tablet_style['captionPosition'] ) )
-	) {
+	// Screen sizes, also those that the theme adds.
+	$size_styles = array_filter( $style, static fn( $value, $key ) => is_array( $value ) && str_starts_with( (string) $key, '@' ), ARRAY_FILTER_USE_BOTH );
+	if ( null === $base_position && ! array_filter( array_column( $size_styles, 'captionPosition' ) ) ) {
 		return $content;
 	}
 
@@ -65,7 +61,7 @@ function block_core_image_render_caption_position( $attributes, $content, $can_s
 
 	$base_styles     = $get_caption_position_styles( $base_position, $width, $height );
 	$viewport_styles = array();
-	if ( is_array( $mobile_style ) || is_array( $tablet_style ) ) {
+	if ( $size_styles ) {
 		$viewport_settings = wp_get_global_settings( array( 'viewport' ) );
 		$media_queries     = array();
 		if ( function_exists( 'wp_get_viewport_media_queries' ) ) {

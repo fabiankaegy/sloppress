@@ -1,15 +1,26 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { useMediaQuery } from '@wordpress/compose';
 import useBlockVisibility from '../use-block-visibility';
-// Mock WordPress dependencies before importing the hook
-vi.mock( import( '@wordpress/compose' ), async ( importOriginal ) => ( {
-	...( await importOriginal() ),
-	useMediaQuery: vi.fn(),
-} ) );
 
 describe( 'useBlockVisibility', () => {
-	// Helper function to set up viewport matches
+	// Gives the window a width, and answers media queries for it.
+	const setupWidth = ( width: number ) => {
+		window.matchMedia = vi.fn( ( query: string ) => {
+			const toPixels = ( [ , value, unit ]: string[] ) =>
+				Number( value ) * ( unit === 'px' ? 1 : 16 );
+			const above = query.match( /([\d.]+)(px|rem) <=? width/ );
+			const from = query.match( /width >=? ([\d.]+)(px|rem)/ );
+			const upTo = query.match( /width <=? ([\d.]+)(px|rem)/ );
+			return {
+				matches:
+					( ! above || width > toPixels( above ) ) &&
+					( ! from || width > toPixels( from ) ) &&
+					( ! upTo || width <= toPixels( upTo ) ),
+				addEventListener: vi.fn(),
+				removeEventListener: vi.fn(),
+			} as any;
+		} );
+	};
 	const setupViewport = ( {
 		isMobileViewport,
 		isTabletViewport,
@@ -17,24 +28,12 @@ describe( 'useBlockVisibility', () => {
 		isMobileViewport?: boolean;
 		isTabletViewport?: boolean;
 	} ) => {
-		if (
-			isMobileViewport !== undefined &&
-			isTabletViewport !== undefined
-		) {
-			vi.mocked( useMediaQuery )
-				.mockReturnValueOnce( isMobileViewport )
-				.mockReturnValueOnce( isTabletViewport );
+		if ( isMobileViewport ) {
+			setupWidth( 400 );
 		} else {
-			vi.mocked( useMediaQuery ).mockReturnValue(
-				isMobileViewport ?? isTabletViewport ?? false
-			);
+			setupWidth( isTabletViewport ? 700 : 1200 );
 		}
 	};
-
-	beforeEach( () => {
-		// Reset all mocks before each test
-		vi.clearAllMocks();
-	} );
 
 	describe( 'Device type overrides', () => {
 		it( 'should return true when deviceType is Mobile and block is hidden on mobile', () => {
@@ -231,16 +230,6 @@ describe( 'useBlockVisibility', () => {
 				} )
 			);
 
-			expect( useMediaQuery ).toHaveBeenNthCalledWith(
-				1,
-				'(width <= 640px)',
-				window
-			);
-			expect( useMediaQuery ).toHaveBeenNthCalledWith(
-				2,
-				'(640px < width <= 960px)',
-				window
-			);
 			expect( result.current.currentViewport ).toBe( 'tablet' );
 			expect( result.current.isBlockCurrentlyHidden ).toBe( true );
 		} );
@@ -261,25 +250,12 @@ describe( 'useBlockVisibility', () => {
 				} )
 			);
 
-			expect( useMediaQuery ).toHaveBeenNthCalledWith(
-				1,
-				undefined,
-				window
-			);
-			expect( useMediaQuery ).toHaveBeenNthCalledWith(
-				2,
-				'(width <= 64rem)',
-				window
-			);
 			expect( result.current.currentViewport ).toBe( 'tablet' );
 			expect( result.current.isBlockCurrentlyHidden ).toBe( true );
 		} );
 
 		it( 'should not use tablet viewport detection when the tablet breakpoint is not larger than mobile', () => {
-			setupViewport( {
-				isMobileViewport: false,
-				isTabletViewport: true,
-			} );
+			setupWidth( 1000 );
 
 			const { result } = renderHook( () =>
 				useBlockVisibility( {
@@ -292,18 +268,43 @@ describe( 'useBlockVisibility', () => {
 				} )
 			);
 
-			expect( useMediaQuery ).toHaveBeenNthCalledWith(
-				1,
-				'(width <= 960px)',
-				window
-			);
-			expect( useMediaQuery ).toHaveBeenNthCalledWith(
-				2,
-				undefined,
-				window
-			);
 			expect( result.current.currentViewport ).toBe( 'desktop' );
 			expect( result.current.isBlockCurrentlyHidden ).toBe( false );
+		} );
+	} );
+
+	describe( 'Screen sizes of the theme', () => {
+		const viewportSettings = {
+			mobile: '480px',
+			foldable: { label: 'Foldable', max: '720px' },
+			tablet: '1024px',
+			wide: { min: '1600px' },
+		};
+
+		it.each( [
+			[ 400, 'mobile' ],
+			[ 700, 'foldable' ],
+			[ 800, 'tablet' ],
+			[ 1200, 'desktop' ],
+			[ 1700, 'wide' ],
+		] )( 'at %d pixels is %s', ( width, name ) => {
+			setupWidth( width );
+			const { result } = renderHook( () =>
+				useBlockVisibility( {
+					blockVisibility: { viewport: { [ name ]: false } },
+					viewportSettings,
+				} )
+			);
+			expect( result.current.currentViewport ).toBe( name );
+			expect( result.current.isBlockCurrentlyHidden ).toBe( true );
+		} );
+
+		it( 'takes the size of the preview first', () => {
+			setupWidth( 1200 );
+			const { result } = renderHook( () =>
+				useBlockVisibility( { deviceType: 'wide', viewportSettings } )
+			);
+			expect( result.current.currentViewport ).toBe( 'wide' );
 		} );
 	} );
 

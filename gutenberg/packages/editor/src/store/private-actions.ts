@@ -11,10 +11,7 @@ import { decodeEntities } from '@wordpress/html-entities';
 import { dateI18n, getSettings as getDateSettings } from '@wordpress/date';
 import isTemplateRevertable from './utils/is-template-revertable';
 import { buildRevisionsPageQuery } from './private-selectors';
-import {
-	getDeviceTypeByCanvasWidth,
-	VIEWPORT_STATE_BY_DEVICE_TYPE,
-} from '../utils/device-type';
+import { getDeviceTypeByCanvasWidth, getDevice } from '../utils/device-type';
 import { unlock } from '../lock-unlock';
 import { BROWSER_BACKUP_NOTICE_ID, STORE_NAME } from './constants';
 import type { PostWithEditableMeta } from '../bindings/types';
@@ -533,9 +530,7 @@ export function setCanvasWidth( width: number | undefined ) {
 			unlock(
 				registry.dispatch( blockEditorStore )
 			).setStyleStateViewport(
-				( VIEWPORT_STATE_BY_DEVICE_TYPE as Record< string, string > )[
-					deviceType
-				] ?? 'default'
+				getDevice( deviceType, viewportSettings ).viewportState
 			);
 		}
 	};

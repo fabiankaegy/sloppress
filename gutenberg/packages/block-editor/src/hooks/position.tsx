@@ -36,7 +36,7 @@ import type {
 	ResponsivePositionCSSOptions,
 } from './types';
 
-const { getResponsiveMediaQueries, getViewportBreakpoints } = unlock(
+const { getResponsiveMediaQueries, getViewportSizes } = unlock(
 	globalStylesEnginePrivateApis
 );
 
@@ -231,12 +231,14 @@ export function getStickyTemplatePartPositionCSS( {
 	// Output a rule for each viewport range where the block is sticky, rather
 	// than a default rule plus resets. A reset would override a theme's own
 	// template part position in ranges where the block isn't sticky.
-	const breakpoints = getViewportBreakpoints( viewportSettings );
-	const desktopBreakpoint = breakpoints.tablet ?? breakpoints.mobile;
-	const ranges = {
-		...mediaQueries,
-		'@desktop': `@media (width > ${ desktopBreakpoint })`,
-	};
+	const ranges = Object.fromEntries(
+		getViewportSizes( viewportSettings ).map(
+			( { name, query }: { name: string; query: string } ) => [
+				`@${ name }`,
+				`@media ${ query }`,
+			]
+		)
+	) as Record< string, string >;
 
 	return Object.entries( ranges )
 		.map( ( [ viewport, mediaQuery ] ) => {

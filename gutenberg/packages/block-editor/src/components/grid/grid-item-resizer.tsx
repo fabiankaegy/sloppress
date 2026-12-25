@@ -3,7 +3,8 @@ import { useState, useEffect } from '@wordpress/element';
 import type { CSSProperties, PointerEvent } from 'react';
 import { useBlockElement } from '../block-list/use-block-props/use-block-refs';
 import BlockPopoverCover from '../block-popover/cover';
-import { getGridMeasurement, getClosestTrack } from './utils';
+import { getClosestTrack, getGridMeasurement } from './utils';
+import { getFrameScale } from '../../utils/dom';
 import type {
 	GridItemResizerInnerProps,
 	GridItemResizerProps,
@@ -183,11 +184,12 @@ function GridItemResizerInner( {
 					}
 					const { columns: gridColumnTracks, rows: gridRowTracks } =
 						measurement;
+					const scale = getFrameScale( blockElement );
 					const rect = new window.DOMRect(
-						blockElement.offsetLeft + boxElement.offsetLeft,
-						blockElement.offsetTop + boxElement.offsetTop,
-						boxElement.offsetWidth,
-						boxElement.offsetHeight
+						blockElement.offsetLeft + boxElement.offsetLeft / scale,
+						blockElement.offsetTop + boxElement.offsetTop / scale,
+						boxElement.offsetWidth / scale,
+						boxElement.offsetHeight / scale
 					);
 					const columnStart =
 						getClosestTrack( gridColumnTracks, rect.left ) + 1;

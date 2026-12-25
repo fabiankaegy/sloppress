@@ -27,7 +27,7 @@ import { getGapCSSValue } from '../utils/gap';
 import { setBackgroundStyleDefaults } from '../utils/background';
 import { LAYOUT_DEFINITIONS } from '../utils/layout';
 import { getValueFromObjectPath, setImmutably } from '../utils/object';
-import { getResponsiveMediaQueries } from '../utils/viewport';
+import { getResponsiveMediaQueries } from '../utils/viewport-sizes';
 import {
 	getBlockCustomStates,
 	isSelectorInsideOf,

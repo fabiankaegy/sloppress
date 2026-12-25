@@ -243,7 +243,7 @@ When upstream changes a file that is removed here, look whether the new files ne
 
 ### Icons
 
-`gutenberg/packages/icons` has the icons that upstream does not have: `heart` and `heart-filled` for favorites, and `cursor` for the Design mode.
+`gutenberg/packages/icons` has the icons that upstream does not have: `heart` and `heart-filled` for favorites, `cursor` for the Design mode, and `monitor` for screens that are larger than a desktop.
 
 - **Use an icon of upstream first.** A new one goes into this package, as an SVG in `src/library/` and an entry in `src/manifest.json`, not into the feature that needs it.
 - **Draw it like its neighbors:** a line of 1.5 on a 24 by 24 canvas, one object, about 14 to 16 wide. Compare it with them at 24 pixels.
@@ -289,6 +289,24 @@ A block says which states it can be in, such as an open item, the current page o
 **JavaScript:** `global-styles-engine/src/utils/custom-states.ts` reads the declaration, and `core/render.tsx` next to it makes the CSS of the global styles. In `block-editor/src/`, `hooks/custom-states.ts` and `hooks/hidden-in-states.ts` are for one block, `store/designed-state.ts` is the state that someone designs, and `components/block-states/` has the panel and the toolbar. The selected state has the new part `custom`, next to `viewport` and `pseudo`.
 
 **Tests:** `tests/phpunit/tests/block-supports/customStates.php`, `tests/e2e/specs/block-states.test.js` with the example plugin `tests/e2e/assets/block-with-states.php`, `global-styles-engine/src/test/custom-states.test.ts`, `block-editor/src/store/test/designed-state.ts`, `getCustomStateCSSRules` in `block-editor/src/hooks/test/style.jsdom.test.tsx`, and `gutenberg/test/integration/theme-schema.test.js`.
+
+### Screen sizes of a theme
+
+A theme names the screen sizes that it designs for, such as an open foldable or an extra large screen. Upstream has two, mobile and tablet, and a theme can only change their widths.
+
+- **In `theme.json`:** `"viewport": { "mobile": "480px", "foldable": { "label": "Open foldable", "max": "720px" }, "tablet": "1024px", "wide": { "label": "Extra large", "min": "1600px" } }`. The styles use the name, as `@foldable` and `@wide`, in all places where `@mobile` works. A label can be translated.
+- **Each width belongs to one size.** One with `max` starts where the next smaller one ends, and one with `min` ends where the next larger one starts. What is between them is the desktop. So a new size below the tablet makes the tablet smaller, and no rule depends on the order.
+- **A theme with only `mobile` and `tablet`** has the same media queries as before. A size that cannot work is left out.
+- **In the editor,** the sizes are in the preview menu, each with its widths, in the states of the global styles, and in the dialog that hides a block. The canvas has the width of the size. When the window is too small for it, the canvas is scaled down, because only then its media queries apply.
+- **For agents:** `core/design-tokens-get` lists the sizes, and the check of markup reports a name that the site does not have.
+
+**When syncing:** Upstream reads the two widths in a few places, with `getViewportBreakpoints()` and lists of `tablet` and `mobile`. Here they use `getViewportSizes()` in JavaScript and `WP_Viewport_Sizes` in PHP, which must do the same. `editor/src/utils/device-type.ts` has the devices of the preview. The extensible Site Editor still only knows the old ones in its address.
+
+**PHP:** `src/wp-includes/class-wp-viewport-sizes.php`, called from `class-wp-theme-json.php` and `class-wp-theme-json-sanitizer.php`. The compiler for saved blocks uses it too (`get_responsive_media_queries()` in `class-wp-block-save-runtime.php`).
+
+**JavaScript:** `global-styles-engine/src/utils/viewport-sizes.ts`. Small changes are in `block-editor/src/components/block-visibility/`, `block-editor/src/hooks/states.tsx` and `position.tsx`, `global-styles-ui/src/utils.ts` and `block-preview-panel.tsx`, and in `editor/src/`: `utils/device-type.ts` and the `preview-dropdown`, `viewport-status` and `visual-editor` components.
+
+**Tests:** `tests/phpunit/tests/theme/viewportSizes.php`, `tests/e2e/specs/screen-sizes.test.js`, `global-styles-engine/src/test/viewport-sizes.test.ts`, `editor/src/utils/test/device-type.ts`, and `block-visibility/test/use-block-visibility.jsdom.test.ts` in `block-editor`.
 
 ### Give a change of the look to matching blocks
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	getCanvasWidthByDeviceType,
+	getDevices,
 	getDeviceTypeByCanvasWidth,
 } from '../device-type';
 
@@ -118,5 +119,47 @@ describe( 'device type utilities', () => {
 		expect( getDeviceTypeByCanvasWidth( 1200, viewportSettings ) ).toBe(
 			'Desktop'
 		);
+	} );
+
+	it( 'has the screen sizes of the theme', () => {
+		const settings = {
+			mobile: '480px',
+			foldable: { label: 'Open foldable', max: '720px' },
+			tablet: '1024px',
+			wide: { min: '1600px' },
+		};
+		expect(
+			getDevices( settings ).map(
+				( { type, label, viewportState, range } ) => [
+					type,
+					label,
+					viewportState,
+					range,
+				]
+			)
+		).toEqual( [
+			[ 'wide', 'Wide', '@wide', 'From 1600 px' ],
+			[ 'Desktop', 'Desktop', 'default', '1025 to 1599 px' ],
+			[ 'Tablet', 'Tablet', '@tablet', '721 to 1024 px' ],
+			[ 'foldable', 'Open foldable', '@foldable', '481 to 720 px' ],
+			[ 'Mobile', 'Mobile', '@mobile', 'Up to 480 px' ],
+		] );
+		// The canvas of a size is in it.
+		for ( const [ type, width ] of [
+			[ 'foldable', 719 ],
+			[ 'Tablet', 1023 ],
+			[ 'wide', 1601 ],
+		] as const ) {
+			expect( getCanvasWidthByDeviceType( type, settings ) ).toBe(
+				width
+			);
+			expect( getDeviceTypeByCanvasWidth( width, settings ) ).toBe(
+				type
+			);
+		}
+		expect( getDeviceTypeByCanvasWidth( 1599, settings ) ).toBe(
+			'Desktop'
+		);
+		expect( getDeviceTypeByCanvasWidth( 1600, settings ) ).toBe( 'wide' );
 	} );
 } );

@@ -15,7 +15,9 @@ const RESIZABLE_BOX_ENABLE_OPTION = {
 	topLeft: false,
 };
 
-const { ResizableBoxPopover } = unlock( blockEditorPrivateApis );
+const { ResizableBoxPopover, getFrameScale, useBlockElement } = unlock(
+	blockEditorPrivateApis
+);
 
 export default function ResizableCoverPopover( {
 	className,
@@ -30,6 +32,15 @@ export default function ResizableCoverPopover( {
 	...props
 }: ResizableCoverPopoverProps ) {
 	const [ isResizing, setIsResizing ] = useState( false );
+	const blockElement = useBlockElement( props.clientId );
+	// The canvas can be scaled down, and the height is one on the canvas.
+	const scale = blockElement ? getFrameScale( blockElement ) : 1;
+	const getHeight = ( element: HTMLElement ) =>
+		Math.round( element.clientHeight / scale );
+	const scaledSize =
+		typeof size?.height === 'number'
+			? { ...size, height: size.height * scale }
+			: size;
 
 	const resizableBoxProps = {
 		className: clsx( className, { 'is-resizing': isResizing } ),
@@ -39,15 +50,15 @@ export default function ResizableCoverPopover( {
 			_direction: unknown,
 			elt: HTMLElement
 		) => {
-			onResizeStart( elt.clientHeight );
-			onResize( elt.clientHeight );
+			onResizeStart( getHeight( elt ) );
+			onResize( getHeight( elt ) );
 		},
 		onResize: (
 			_event: unknown,
 			_direction: unknown,
 			elt: HTMLElement
 		) => {
-			onResize( elt.clientHeight );
+			onResize( getHeight( elt ) );
 			if ( ! isResizing ) {
 				setIsResizing( true );
 			}
@@ -57,11 +68,11 @@ export default function ResizableCoverPopover( {
 			_direction: unknown,
 			elt: HTMLElement
 		) => {
-			onResizeStop( elt.clientHeight );
+			onResizeStop( getHeight( elt ) );
 			setIsResizing( false );
 		},
 		showHandle,
-		size,
+		size: scaledSize,
 		__experimentalShowTooltip: true,
 		__experimentalTooltipProps: {
 			axis: 'y',

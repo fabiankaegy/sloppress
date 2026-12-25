@@ -1,3 +1,5 @@
+import type { ViewportSettings } from './utils/viewport';
+
 // =============================================================================
 // CORE PRIMITIVE TYPES
 // =============================================================================
@@ -254,10 +256,7 @@ export interface DimensionsSettings {
  */
 export interface GlobalStylesSettings {
 	useRootPaddingAwareAlignments?: boolean;
-	viewport?: {
-		mobile?: string;
-		tablet?: string;
-	};
+	viewport?: ViewportSettings;
 	typography?: TypographySettings;
 	layout?: LayoutSettings;
 	spacing?: SpacingSettings;

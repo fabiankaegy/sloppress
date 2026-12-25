@@ -6,12 +6,15 @@ import {
 	privateApis as globalStylesEnginePrivateApis,
 	__unstableGeneratePreviewStateStyles as generatePreviewStateStyles,
 } from '@wordpress/global-styles-engine';
+import type { GlobalStylesSettings } from '@wordpress/global-styles-engine';
 import { getVariationClassName } from './utils';
 import { unlock } from './lock-unlock';
 
-const { getViewportBreakpoints, getViewportBreakpointValueInPixels } = unlock(
-	globalStylesEnginePrivateApis
-);
+const {
+	getViewportBreakpoints,
+	getViewportBreakpointValueInPixels,
+	getViewportSizes,
+} = unlock( globalStylesEnginePrivateApis );
 
 interface BlockPreviewPanelProps {
 	name: string;
@@ -19,10 +22,7 @@ interface BlockPreviewPanelProps {
 	selectedViewport?: string;
 	selectedState?: string;
 	stateStyles?: any;
-	viewportSettings?: {
-		mobile?: string;
-		tablet?: string;
-	};
+	viewportSettings?: GlobalStylesSettings[ 'viewport' ];
 }
 
 const DEFAULT_PREVIEW_WIDTH_BY_VIEWPORT: Record< string, number > = {
@@ -66,6 +66,20 @@ function getPreviewWidthByViewport(
 		if ( desktopBreakpoint ) {
 			return desktopBreakpoint + 1;
 		}
+	}
+
+	// A size that the theme adds.
+	const sizes = getViewportSizes( viewportSettings );
+	const index = sizes.findIndex(
+		( { name }: { name: string } ) => `@${ name }` === selectedViewport
+	);
+	if ( index !== -1 ) {
+		const isLarge =
+			index >
+			sizes.findIndex(
+				( { name }: { name: string } ) => name === 'desktop'
+			);
+		return isLarge ? sizes[ index ].min : sizes[ index ].max;
 	}
 
 	return DEFAULT_PREVIEW_WIDTH_BY_VIEWPORT[ selectedViewport ];
