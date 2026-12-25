@@ -56,6 +56,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		for ( const unexpected of [
 			'wp-components-js',
 			'wp-theme-js',
+			'wp-admin-app-ui-js',
 			'wp-admin-app-dataviews-js',
 			'wp-admin-app-posts-js',
 			'wp-admin-app-list-js',
@@ -71,6 +72,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
 		const postsScripts = await getAppScriptIds( page );
 		expect( postsScripts ).toContain( 'wp-admin-app-js' );
+		expect( postsScripts ).toContain( 'wp-admin-app-ui-js' );
 		expect( postsScripts ).toContain( 'wp-admin-app-dataviews-js' );
 		expect( postsScripts ).toContain( 'wp-admin-app-posts-js' );
 		for ( const unexpected of [
@@ -87,6 +89,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		await expect( heading( page, 'Users' ) ).toBeVisible();
 		const usersScripts = await getAppScriptIds( page );
 		expect( usersScripts ).toContain( 'wp-admin-app-js' );
+		expect( usersScripts ).toContain( 'wp-admin-app-ui-js' );
 		expect( usersScripts ).toContain( 'wp-admin-app-dataviews-js' );
 		expect( usersScripts ).toContain( 'wp-admin-app-list-js' );
 		for ( const unexpected of [
