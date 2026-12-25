@@ -386,10 +386,13 @@ final class WP_Admin_Notifications {
 				continue;
 			}
 			$html = '<p><strong>' . esc_html( $notice['content'] ) . '</strong></p>';
+			if ( ! empty( $notice['line'] ) ) {
+				$html .= '<p>' . esc_html( $notice['line'] ) . '</p>';
+			}
 			if ( $notice['details'] ) {
 				$html .= '<p>' . esc_html( $notice['details'] ) . '</p>';
 			}
-			foreach ( $notice['actions'] as $action ) {
+			foreach ( array_filter( $notice['actions'], static fn( $action ) => isset( $action['url'] ) ) as $action ) {
 				$html .= sprintf( '<a class="button" href="%s">%s</a>', esc_url( $action['url'] ), esc_html( $action['label'] ) );
 			}
 			$items[ $key ] = array(
