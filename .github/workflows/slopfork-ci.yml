@@ -61,12 +61,12 @@ jobs:
       matrix:
         include:
           - { name: typecheck, run: npm run typecheck }
-          - { name: unit 1/4, run: npm run test:unit -- --project=node --project=jsdom --shard=1/4 }
-          - { name: unit 2/4, run: npm run test:unit -- --project=node --project=jsdom --shard=2/4 }
-          - { name: unit 3/4, run: npm run test:unit -- --project=node --project=jsdom --shard=3/4 }
-          - { name: unit 4/4, run: npm run test:unit -- --project=node --project=jsdom --shard=4/4 }
-          - { name: browser 1/2, run: npm run test:unit -- --project=browser --shard=1/2 }
-          - { name: browser 2/2, run: npm run test:unit -- --project=browser --shard=2/2 }
+          - { name: unit 1/4, tests: --project=node --project=jsdom --shard=1/4 }
+          - { name: unit 2/4, tests: --project=node --project=jsdom --shard=2/4 }
+          - { name: unit 3/4, tests: --project=node --project=jsdom --shard=3/4 }
+          - { name: unit 4/4, tests: --project=node --project=jsdom --shard=4/4 }
+          - { name: browser 1/2, tests: --project=browser --shard=1/2 }
+          - { name: browser 2/2, tests: --project=browser --shard=2/2 }
     defaults:
       run:
         working-directory: gutenberg
@@ -74,6 +74,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # On a pull request, the commit before is what it merges into.
+          fetch-depth: 2
       - *node
       - *npm-cache
       - run: npm ci
@@ -82,7 +84,13 @@ jobs:
         run: npm run --if-present --workspace ./packages build
       - if: startsWith( matrix.name, 'browser' )
         run: npm exec --no --workspace @wordpress/unit-tests -- playwright install --with-deps chromium
-      - run: ${{ matrix.run }}
+      - if: matrix.run
+        run: ${{ matrix.run }}
+      # On a pull request, only those that it can change. `trunk` runs all.
+      - if: matrix.tests && github.event_name == 'pull_request'
+        run: ../tools/slopfork/changed-tests.sh HEAD^1 ${{ matrix.tests }}
+      - if: matrix.tests && github.event_name != 'pull_request'
+        run: npm run test:unit -- ${{ matrix.tests }}
 
   # One build for all jobs that test WordPress as a whole. It is only shared
   # within a run, so it always belongs to the commit that is tested.
