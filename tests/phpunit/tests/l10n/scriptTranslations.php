@@ -119,6 +119,61 @@ class Tests_L10n_ScriptTranslations extends WP_UnitTestCase {
 
 	/**
 	 * @covers ::_wp_find_script_translations
+	 */
+	public function test_a_sentence_with_a_translated_word_is_not_half_translated() {
+		$this->write( 'de_DE.l10n.php', "<?php return array( 'messages' => array( 'Delete Permanently' => 'Endgültig löschen', 'Options' => 'Optionen', 'Shown in %s' => 'Gezeigt in %s' ) );" );
+		$texts = array( 'Showing %1$s of %2$s', "%s will be deleted. You can’t undo this.\0%s will be deleted. You can’t undo this.", 'Options for %s', "%s file\0%s files", 'Actions for %s', 'Shown in %s' );
+		$this->assertSame(
+			array(
+				'Showing %1$s of %2$s'                     => array( '%2$s' ),
+				'%s will be deleted. You can’t undo this.' => array( 'Endgültig löschen: %s', 'Endgültig löschen: %s' ),
+				'Options for %s'                           => array( 'Optionen: %s' ),
+				'%s file'                                  => array( '%s Eintrag', '%s Einträge' ),
+				// "Actions" has no translation here, and the last one has its own.
+				'Shown in %s'                              => array( 'Gezeigt in %s' ),
+			),
+			$this->find( $texts )
+		);
+
+		rename( "$this->folder/de_DE.l10n.php", "$this->folder/en_GB.l10n.php" );
+		$this->assertArrayNotHasKey( 'Options for %s', $this->find( $texts, 'wp-includes/js/dist/admin-app.js', 'en_GB' ) );
+	}
+
+	/**
+	 * @covers ::_wp_add_php_translations
+	 */
+	public function test_php_counts_with_words_that_have_a_translation() {
+		$pack = new Translations();
+		$pack->add_entry(
+			new Translation_Entry(
+				array(
+					'singular'     => '%s user',
+					'plural'       => '%s users',
+					'translations' => array( '%s Benutzer', '%s Benutzende' ),
+				)
+			)
+		);
+		$pack->add_entry(
+			new Translation_Entry(
+				array(
+					'singular'     => '%s themes',
+					'translations' => array( '%s Themes' ),
+				)
+			)
+		);
+		$GLOBALS['l10n']['default'] = $pack;
+		add_filter( 'determine_locale', static fn() => 'ww_WW' );
+		set_current_screen( 'users' );
+		_wp_add_php_translations();
+		$this->assertSame( '%s Benutzer', _n( '%s person', '%s people', 1 ) );
+		$this->assertSame( '%s Benutzende', _n( '%s person', '%s people', 3 ) );
+		$this->assertSame( '%s Themes', _n( '%s theme', '%s themes', 3 ) );
+		$this->assertSame( '%s requests', _n( '%s request', '%s requests', 3 ), 'There is no translation for items here.' );
+		unset( $GLOBALS['l10n']['default'] );
+	}
+
+	/**
+	 * @covers ::_wp_find_script_translations
 	 * @covers ::_wp_add_php_translations
 	 */
 	public function test_php_gets_them_in_the_admin() {

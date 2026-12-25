@@ -138,6 +138,8 @@ Every form looks the same, on a page and in a panel, no matter whether it is for
 - Sentence case: "Add category", also for titles and buttons. Names stay as they are, such as Site Health.
 - One word for each action: "Add", "Save", "Move to trash", "Restore", "Delete permanently", "Empty trash". "Delete" is for what has no trash, and "Remove" for what still exists somewhere else.
 - A title says what is there, such as "Users". It does not repeat the menu above it: "General", and not "General settings".
+- Use a text that WordPress has when there is one, because it has a translation then: "Enabled" and not "On", "Open in new tab" and not "New tab". Capitals do not matter. A new sentence stays English in other languages until someone translates it.
+- A sentence is in one language. When a translated word goes into a new sentence, such as the name of a post type, add a short form of the sentence to `WP_SHORT_TEXTS` in `src/wp-includes/script-translations.php`.
 - Labels that WordPress prints go through `wp_admin_app_get_label()`. The rest is in the [copy guide](../../docs/contributors/documentation/copy-guide.md).
 
 ### What a check finds

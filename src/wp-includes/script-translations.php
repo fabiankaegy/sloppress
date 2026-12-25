@@ -17,6 +17,54 @@
  */
 
 /**
+ * Short forms for sentences that would only be half translated.
+ *
+ * Into these goes a text that has a translation, such as the name of a post type: "Showing 20 of 650 Beiträge". Until
+ * the sentence has a translation, other languages get what is here. A part in braces is a text of WordPress, and the
+ * short form only counts when all of them have a translation.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+const WP_SHORT_TEXTS = array(
+	'Showing %1$s of %2$s'                          => '%2$s',
+	'Move %s to the trash?'                         => '{Move to Trash}: %s?',
+	'%s will be deleted. You can’t undo this.'      => '{Delete Permanently}: %s',
+	'%s to add'                                     => '{Add}: %s',
+	'Search %s'                                     => '{Search}: %s',
+	'Options for %s'                                => '{Options}: %s',
+	'Actions for %s'                                => '{Actions}: %s',
+	'Add below %s'                                  => '{Add after}: %s',
+	// The button also says whether it is open.
+	'Expand %s'                                     => '%s',
+	'Collapse %s'                                   => '%s',
+	'Modified: %s'                                  => '{Last Modified}: %s',
+	'Scheduled: %s'                                 => '{Scheduled}: %s',
+	'Published: %s'                                 => '{Published}: %s',
+	'Updated %s ago'                                => '{Last Updated:} {%s ago}',
+	'%s (Required)'                                 => '%s {(required)}',
+	'%s (Optional)'                                 => '%s ({Optional})',
+	'%s italic'                                     => '%s {Italic}',
+	'%s, on all pages'                              => '%s',
+	'Shown in %s'                                   => '%s',
+	'%s. Visitors do not see this item.'            => '%s',
+	'%s. Visitors see this item, but not the page.' => '%s',
+	// What a list has, next to its title.
+	'%s person'                                     => '{%s user}',
+	'%s file'                                       => '{%s item}',
+	'%s request'                                    => '{%s item}',
+	'%s theme'                                      => '{%s themes}',
+	'%s font'                                       => '%s {Font}',
+	'%s fonts'                                      => '%s {Fonts}',
+	'%s setting'                                    => '%s {Settings}',
+	'%s settings'                                   => '%s {Settings}',
+	// Formats of dates, which otherwise have the words of one language in the order of another.
+	'M j'                                           => '{M jS}',
+	'M j, Y'                                        => '{M jS Y}',
+	'D, M j, Y'                                     => '{l, M j, Y}',
+);
+
+/**
  * Returns the translations that a script gets from other files, for a language file of the script.
  *
  * @since 7.3.0
@@ -90,10 +138,14 @@ function _wp_find_script_translations( $texts, $folder, $locale ) {
 	$wanted = array();
 	foreach ( $texts as $list ) {
 		foreach ( $list as $text ) {
-			$text = strtok( $text, "\0" );
-			$wanted[ $normalize( $text ) ]                     = true;
+			$text                          = strtok( $text, "\0" );
+			$wanted[ $normalize( $text ) ] = true;
 			$wanted[ $normalize( $without_context( $text ) ) ] = true;
 		}
+	}
+	foreach ( $is_english ? array() : WP_SHORT_TEXTS as $short ) {
+		preg_match_all( '~\{(.+?)\}~', $short, $parts );
+		$wanted += array_fill_keys( array_map( $normalize, $parts[1] ), true );
 	}
 	$exact = array();
 	$other = array();
@@ -136,6 +188,40 @@ function _wp_find_script_translations( $texts, $folder, $locale ) {
 
 	$number_of_forms = preg_match( '~nplurals=(\d+)~', $headers['plural-forms'] ?? '', $match ) ? (int) $match[1] : 1;
 
+	$find    = static function ( $text, $needed ) use ( &$exact, &$other, $normalize, $without_context ) {
+		// A context that is only here says what the text is about, and usually the translation is the same without it.
+		foreach ( array( $text, $without_context( $text ) ) as $key ) {
+			if ( count( $exact[ $key ] ?? array() ) >= $needed ) {
+				return $exact[ $key ];
+			}
+			if ( count( $other[ $normalize( $key ) ] ?? array() ) >= $needed ) {
+				// WordPress also has some labels in lowercase, such as "friend".
+				$is_label = (bool) preg_match( '~^\p{Lu}~u', $without_context( $key ) );
+				return array_map( static fn( $form ) => $is_label ? mb_strtoupper( mb_substr( $form, 0, 1 ) ) . mb_substr( $form, 1 ) : $form, $other[ $normalize( $key ) ] );
+			}
+		}
+		return null;
+	};
+	$shorten = static function ( $text, $needed ) use ( $find, $is_english ) {
+		$forms = array();
+		for ( $form = 0; ! $is_english && isset( WP_SHORT_TEXTS[ $text ] ) && $form < $needed; $form++ ) {
+			$is_complete = true;
+			$forms[]     = preg_replace_callback(
+				'~\{(.+?)\}~',
+				static function ( $part ) use ( $find, $form, &$is_complete ) {
+					$translation = $find( $part[1], 1 );
+					$is_complete = $is_complete && $translation;
+					return $translation[ $form ] ?? $translation[0] ?? '';
+				},
+				WP_SHORT_TEXTS[ $text ]
+			);
+			if ( ! $is_complete ) {
+				return null;
+			}
+		}
+		return $forms;
+	};
+
 	$found = array();
 	foreach ( $texts as $path => $list ) {
 		$has  = $own[ 'php' === $path ? $path : "$locale-" . md5( $path ) ] ?? array();
@@ -146,18 +232,9 @@ function _wp_find_script_translations( $texts, $folder, $locale ) {
 			if ( isset( $has[ $text ] ) ) {
 				continue;
 			}
-			// A context that is only here says what the text is about, and usually the translation is the same without it.
-			foreach ( array( $text, $without_context( $text ) ) as $key ) {
-				if ( count( $exact[ $key ] ?? array() ) >= $needed ) {
-					$more[ $text ] = $exact[ $key ];
-					break;
-				}
-				if ( count( $other[ $normalize( $key ) ] ?? array() ) >= $needed ) {
-					// WordPress also has some labels in lowercase, such as "friend".
-					$is_label      = (bool) preg_match( '~^\p{Lu}~u', $without_context( $key ) );
-					$more[ $text ] = array_map( static fn( $form ) => $is_label ? mb_strtoupper( mb_substr( $form, 0, 1 ) ) . mb_substr( $form, 1 ) : $form, $other[ $normalize( $key ) ] );
-					break;
-				}
+			$forms = $find( $text, $needed ) ?? $shorten( $text, $needed );
+			if ( $forms ) {
+				$more[ $text ] = $forms;
 			}
 		}
 		if ( $more && 'php' === $path ) {
@@ -246,6 +323,22 @@ function _wp_add_php_translations() {
 		static fn( $translation, $text, $context ) => $translation === $text ? _wp_get_borrowed_translations()['php'][ "$context\4$text" ] ?? $text : $translation,
 		1,
 		3
+	);
+	// What a list has. WordPress has the rules for plurals with the text that is in the braces.
+	add_filter(
+		'ngettext_default',
+		static function ( $translation, $single, $plural, $number ) {
+			$is_missing = $translation === $single || $translation === $plural;
+			if ( $is_missing && preg_match( '~^\{(%s \w+)\}$~', WP_SHORT_TEXTS[ $single ] ?? '', $text ) && $text[1] !== $single ) {
+				$translations = get_translations_for_domain( 'default' );
+				$short        = $translations->translate_plural( $text[1], "$text[1]s", $number );
+				$short        = in_array( $short, array( $text[1], "$text[1]s" ), true ) ? $translations->translate( $text[1] ) : $short;
+				return $short === $text[1] ? $translation : $short;
+			}
+			return $translation;
+		},
+		1,
+		4
 	);
 }
 add_action( 'after_setup_theme', '_wp_add_php_translations', 0 );
