@@ -80,6 +80,19 @@ function useBlockProps( {
 		const isHiddenIn = ( blockName: string, name: string ) =>
 			getStates( metadata )?.[ blockName ]?.[ name ] === false;
 
+		// It shows in any of these, and nowhere else.
+		const only = Object.entries( getStates( metadata ) ?? {} ).flatMap(
+			( [ blockName, states ] ) =>
+				getBlockCustomStates( blockName )
+					.filter(
+						( { name, isInner } ) =>
+							! isInner && states?.[ name ] === true
+					)
+					.map(
+						( state ) => `${ getCanvasStateSelector( state ) } *`
+					)
+		);
+
 		return ( JSON.parse( owners ) as [ string, string? ][] )
 			.flatMap( ( [ blockName, owner ] ) => {
 				const states = getBlockCustomStates( blockName )
@@ -92,20 +105,6 @@ function useBlockProps( {
 							`${ getCanvasStateSelector( state ) } ${ block }`
 						)
 					);
-				const only = getBlockCustomStates( blockName ).filter(
-					( { name, isInner } ) =>
-						! isInner &&
-						getStates( metadata )?.[ blockName ]?.[ name ] === true
-				);
-				if ( owner && only.length ) {
-					states.push(
-						getHidingCSS(
-							`[data-block="${ owner }"]:not(${ only
-								.map( getCanvasStateSelector )
-								.join() }) ${ block }`
-						)
-					);
-				}
 				// The space of the block around this one.
 				const sizes = getContainerSizes( settings ).filter(
 					( { name } ) => isHiddenIn( blockName, `@${ name }` )
@@ -130,6 +129,11 @@ function useBlockProps( {
 					),
 				];
 			} )
+			.concat(
+				only.length
+					? getHidingCSS( `${ block }:not(${ only.join() })` )
+					: []
+			)
 			.join( '' );
 	}, [ clientId, metadata, owners, settings ] );
 	useStyleOverride( { css } );

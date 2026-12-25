@@ -260,6 +260,10 @@ final class WP_Block_Markup_Site_Checker {
 		if ( is_array( $attributes['style'] ?? null ) ) {
 			$this->check_style( $attributes['style'], $block_type, $has_html, '', "{$path}.attributes.style" );
 		}
+		$visible_in = $attributes['metadata']['blockVisibility']['states'] ?? null;
+		if ( is_array( $visible_in ) ) {
+			$this->check_visibility_in_states( $visible_in, "{$path}.attributes.metadata.blockVisibility.states" );
+		}
 
 		if ( is_string( $attributes['className'] ?? null ) && preg_match_all( '/(?<!\S)is-style-(\S+)/', $attributes['className'], $matches ) ) {
 			$styles = WP_Block_Type_Details::get_styles( $block_type );
@@ -426,6 +430,42 @@ final class WP_Block_Markup_Site_Checker {
 				$group   = strtok( $property, '.' );
 				$related = array_filter( $properties, static fn( $supported ) => str_starts_with( $supported, "{$group}." ) );
 				$this->add_problem( "{$path}.{$key}", 'unsupported_style', __( 'This block does not support this style. It supports:' ), $related ? $related : $properties );
+			}
+		}
+	}
+
+	/**
+	 * Checks the states in which a block shows or not.
+	 *
+	 * With a wrong name, `true` hides the block for good, and `false` never does.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array  $config The states, by the name of the block that has them.
+	 * @param string $path   Where they are.
+	 */
+	private function check_visibility_in_states( array $config, string $path ): void {
+		foreach ( $config as $owner => $states ) {
+			$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $owner );
+			if ( ! $block_type ) {
+				/* translators: %s: Name of a block, such as "core/query". */
+				$this->add_problem( "{$path}.{$owner}", 'unknown_value', sprintf( __( 'There is no block with the name "%s".' ), $owner ) );
+				continue;
+			}
+
+			// A state of an element in a block, such as a tab, is not around any other block.
+			$known = array_keys( array_filter( wp_get_block_custom_states( $block_type ), static fn( $state ) => ! $state['is_inner'] ) );
+			$sizes = array_map( static fn( $name ) => "@{$name}", array_keys( WP_Viewport_Sizes::get_containers( wp_get_global_settings( array( 'viewport' ) ) ) ) );
+			foreach ( is_array( $states ) ? $states : array() as $key => $shows ) {
+				$is_size = in_array( $key, $sizes, true );
+				if ( ! $is_size && ! in_array( $key, $known, true ) ) {
+					/* translators: 1: Name of a block, 2: Name of a state, such as "-open". */
+					$this->add_problem( "{$path}.{$owner}.{$key}", 'unknown_value', sprintf( __( '%1$s has no state with the name "%2$s" that can hide a block in it.' ), $owner, $key ) . ' ' . __( 'It has:' ), array_merge( $known, $sizes ) );
+				} elseif ( $is_size && false !== $shows ) {
+					$this->add_problem( "{$path}.{$owner}.{$key}", 'unknown_value', __( 'For a size, this has to be `false`, which hides the block there.' ) );
+				} elseif ( ! is_bool( $shows ) ) {
+					$this->add_problem( "{$path}.{$owner}.{$key}", 'unknown_value', __( 'This has to be `false`, which hides the block in the state, or `true`, which shows it only there.' ) );
+				}
 			}
 		}
 	}

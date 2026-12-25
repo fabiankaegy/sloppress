@@ -165,7 +165,7 @@ class Tests_Block_Supports_CustomStates extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/^:is\(\.wp-block-query:has\(.+\)\) \.wp-block-hidden-core-query-no-results\{display:none !important;\}$/', $css );
 
 		WP_Style_Engine_CSS_Rules_Store::remove_all_stores();
-		foreach ( array( array( 'core/query' => array( '-gone' => true ) ), array( 'core/query' => array( '-gone' => false ) ), array( 'core/gone' => array( '-open' => false ) ), 'text' ) as $states ) {
+		foreach ( array( array( 'core/query' => array( '-gone' => false ) ), array( 'core/gone' => array( '-open' => false ) ), 'text' ) as $states ) {
 			list( $html, $css ) = $this->render( 'core/paragraph', $get( $states ), '<p>Hint</p>' );
 			$this->assertStringNotContainsString( 'hidden', $html );
 			$this->assertSame( '', $css );
@@ -196,8 +196,19 @@ class Tests_Block_Supports_CustomStates extends WP_UnitTestCase {
 		list( $html, $css ) = $this->render( 'core/paragraph', array( 'metadata' => array( 'blockVisibility' => array( 'states' => $states ) ) ), '<p>Send another one</p>' );
 		unregister_block_type( 'tests/form' );
 
-		$this->assertStringContainsString( 'wp-block-only-tests-form-success-error', $html );
-		$this->assertSame( '.wp-block-tests-form:not(.wp-block-tests-form[data-status="success"], .wp-block-tests-form[data-status="error"]) .wp-block-only-tests-form-success-error{display:none !important;}', $css );
+		$this->assertMatchesRegularExpression( '/class="[^"]*wp-block-hidden-unless-\w+/', $html );
+		$this->assertMatchesRegularExpression( '/^\.wp-block-hidden-unless-\w+:not\(:is\(\.wp-block-tests-form\[data-status="success"\]\) \*, :is\(\.wp-block-tests-form\[data-status="error"\]\) \*\)\{display:none !important;\}$/', $css );
+	}
+
+	/**
+	 * @covers ::_wp_hide_block_in_states
+	 */
+	public function test_a_block_for_a_state_that_does_not_exist_never_shows() {
+		$render = fn( $states ) => $this->render( 'core/paragraph', array( 'metadata' => array( 'blockVisibility' => array( 'states' => $states ) ) ), '<p>Sent</p>' )[0];
+		$gone   = array( 'tests/gone' => array( '-success' => true ) );
+		$this->assertSame( '', $render( $gone ) );
+		$this->assertSame( '', $render( array( 'core/query' => array( '-gone' => true ) ) ) );
+		$this->assertStringContainsString( 'Sent', $render( $gone + array( 'core/query' => array( '-no-results' => true ) ) ), 'One of the states is enough.' );
 	}
 
 	/**
