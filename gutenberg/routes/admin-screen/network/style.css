@@ -43,7 +43,7 @@
 
 	.admin-app__title-detail {
 		display: block;
-		font-weight: 400;
+		font-weight: var(--wpds-typography-font-weight-default);
 	}
 }
 
@@ -86,7 +86,7 @@
 		align-items: center;
 		justify-content: space-between;
 		margin-block-end: var(--wpds-dimension-gap-xs);
-		font-weight: 500;
+		font: var(--wp-admin-text-label);
 	}
 
 	pre {
@@ -111,6 +111,6 @@
 }
 
 /* The forms that add a user to a site have their button right after the fields. */
-.admin-app .admin-app__side .submit {
+.admin-app .admin-app__side .submit:not(.admin-app__form-footer) {
 	margin-block-start: var(--wpds-dimension-gap-lg);
 }

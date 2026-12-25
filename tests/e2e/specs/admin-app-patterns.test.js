@@ -268,7 +268,7 @@ test.describe( 'Patterns in the admin app', () => {
 		await expect( getTitles( page ) ).toHaveText( [ 'About the crew' ] );
 		await getCard( page, 'About the crew' ).hover();
 		await heart.click();
-		await expect( page.getByText( 'No favorites yet.' ) ).toBeVisible();
+		await expect( page.getByText( 'No favorites yet' ) ).toBeVisible();
 	} );
 
 	test( 'opens for links to the classic list', async ( { admin, page } ) => {

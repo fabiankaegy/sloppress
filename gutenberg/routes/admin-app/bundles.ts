@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { AppData } from './router';
 
 export interface BundleScriptEntry {
 	id: string;
@@ -12,10 +13,6 @@ export interface BundleScriptEntry {
  */
 const registry = new Map< string, ComponentType< any > >();
 const pending = new Map< string, Promise< ComponentType< any > > >();
-const resolvers = new Map<
-	string,
-	( component: ComponentType< any > ) => void
->();
 const listeners = new Set< () => void >();
 const loadedScripts = new Map< string, Promise< void > >();
 let idleScheduled = false;
@@ -29,8 +26,6 @@ let idleScheduled = false;
 export function registerBundle( name: string, bundle: unknown ) {
 	const component = bundle as ComponentType< any >;
 	registry.set( name, component );
-	resolvers.get( name )?.( component );
-	resolvers.delete( name );
 	listeners.forEach( ( fn ) => fn() );
 }
 
@@ -42,6 +37,44 @@ export function registerBundle( name: string, bundle: unknown ) {
 export function getPageBundle( slug: string ) {
 	const name = `page-${ slug }`;
 	return registry.has( name ) || getBundles()[ name ] ? name : 'more';
+}
+
+/** What a screen can have whose component is in the bundle `more`. */
+const MORE_PARTS = [
+	'dashboard',
+	'request',
+	'options',
+	'directory',
+	'themes',
+	'tool',
+	'media',
+];
+
+/**
+ * Returns the name of the bundle with the component of a screen.
+ *
+ * @param data What PHP knows about the screen.
+ * @return The name, or undefined when the app has the component already.
+ */
+export function getScreenBundle( data: AppData ) {
+	const { page, posts, post, error } = data;
+	if ( error ) {
+		return undefined;
+	}
+	if ( posts ) {
+		return 'posts';
+	}
+	if ( post ) {
+		return 'post-form';
+	}
+	if ( page ) {
+		return getPageBundle( page );
+	}
+	const parts = data.screen as unknown as Record< string, unknown >;
+	if ( MORE_PARTS.some( ( part ) => parts[ part ] ) ) {
+		return 'more';
+	}
+	return parts.list ? 'list' : undefined;
 }
 
 export function getRegisteredBundle( name: string ) {
@@ -129,16 +162,29 @@ export function loadBundle( name: string ): Promise< ComponentType< any > > {
 	}
 	const entries = getBundleEntries( name );
 	const promise = ( async () => {
-		for ( const entry of entries ) {
-			await injectEntry( entry );
+		// Scripts with `async = false` download in parallel and run in insertion order.
+		if ( entries.length ) {
+			await Promise.all( entries.map( injectEntry ) );
+		}
+		if (
+			! registry.get( name ) &&
+			! ( entries.length && document.readyState === 'complete' )
+		) {
+			// It is in the page, and has not run yet.
+			await new Promise< unknown >( ( resolve ) => {
+				subscribeBundles( () => registry.get( name ) && resolve( 0 ) );
+				if ( document.readyState === 'complete' ) {
+					window.setTimeout( resolve, 5000 );
+				} else {
+					window.addEventListener( 'load', resolve );
+				}
+			} );
 		}
 		const loaded = registry.get( name );
-		if ( loaded ) {
-			return loaded;
+		if ( ! loaded ) {
+			throw new Error( `The script of ${ name } does not work` );
 		}
-		return await new Promise< ComponentType< any > >( ( resolve ) => {
-			resolvers.set( name, resolve );
-		} );
+		return loaded;
 	} )();
 	pending.set( name, promise );
 	promise.catch( () => pending.delete( name ) );
@@ -223,9 +269,9 @@ export function preloadBundleForPath( path: string ) {
 	const file = pathname.split( '/' ).pop() ?? '';
 	const page = PAGES[ file ] ?? new URLSearchParams( query ).get( 'page' );
 	if ( page ) {
-		void loadBundle( getPageBundle( page ) );
+		loadBundle( getPageBundle( page ) ).catch( () => {} );
 	} else if ( file === 'edit.php' ) {
-		void loadBundle( 'posts' );
+		loadBundle( 'posts' ).catch( () => {} );
 	} else if (
 		[
 			'users.php',
@@ -235,7 +281,7 @@ export function preloadBundleForPath( path: string ) {
 			'link-manager.php',
 		].includes( file )
 	) {
-		void loadBundle( 'list' );
+		loadBundle( 'list' ).catch( () => {} );
 	} else if (
 		! [
 			'options-general.php',
@@ -250,6 +296,6 @@ export function preloadBundleForPath( path: string ) {
 			'user-new.php',
 		].includes( file )
 	) {
-		void loadBundle( 'more' );
+		loadBundle( 'more' ).catch( () => {} );
 	}
 }

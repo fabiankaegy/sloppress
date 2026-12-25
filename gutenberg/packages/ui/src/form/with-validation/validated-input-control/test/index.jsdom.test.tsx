@@ -17,7 +17,7 @@ describe( 'ValidatedInputControl', () => {
 		render( <ValidatedInputControl label="URL" required /> );
 
 		expect(
-			screen.getByRole( 'textbox', { name: 'URL (Required)' } )
+			screen.getByRole( 'textbox', { name: 'URL (required)' } )
 		).toBeVisible();
 	} );
 

@@ -81,7 +81,7 @@ function wp_admin_app_prepare_extension_row( $row, $element, $current ) {
 			$note .= trim( $part->innerHTML );
 		}
 	}
-	$row['cells']['description'] = ( $cell ? trim( $cell->innerHTML ) : '' ) . $note;
+	$row['cells']['description'] = ( $cell ? trim( $cell->innerHTML ) : '' ) . ( $note ? "<div class=\"admin-app__row-notes\">$note</div>" : '' );
 
 	if ( isset( $row['cells']['auto-updates'] ) ) {
 		$cell   = $element->querySelector( '.column-auto-updates' );

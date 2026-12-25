@@ -67,6 +67,14 @@ class Tests_Admin_WpAdminAppNavigation extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_get_navigation_screen
+	 */
+	public function test_the_preview_opens_the_homepage_of_a_site_in_a_folder() {
+		update_option( 'home', 'https://example.org/workshop' );
+		$this->assertSame( 'https://example.org/workshop/', $this->get_screen()['homeUrl'] );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_add_navigation_page
 	 */
 	public function test_one_entry_in_the_menu_for_all_themes() {

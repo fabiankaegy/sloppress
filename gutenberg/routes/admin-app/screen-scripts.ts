@@ -1,4 +1,5 @@
 import { getPageData } from './page';
+import type { ScreenCommand } from './use-commands';
 
 /**
  * The scripts of a screen, in the order of its document. The app shows the screen in
@@ -44,6 +45,8 @@ declare global {
 		wpCommandPalette?: {
 			/** Runs the scripts of the palette, which wait for the page, if they did not run yet. */
 			load: () => Promise< void >;
+			/** What the current screen can do. See `useScreenCommands()`. */
+			sources: Set< () => ScreenCommand[] >;
 		};
 	}
 }

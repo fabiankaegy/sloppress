@@ -25,7 +25,7 @@ function appendRequiredIndicator(
 	let format;
 	if ( required && ! markWhenOptional ) {
 		/* translators: %s: Field label. */
-		format = __( '%s (Required)' );
+		format = __( '%s (required)' );
 	} else if ( ! required && markWhenOptional ) {
 		/* translators: %s: Field label. */
 		format = __( '%s (Optional)' );

@@ -4,6 +4,12 @@ export interface Message {
 	content: string;
 	/** What the user can do about it, such as undo it. */
 	actions?: { label: string; url?: string; onClick?: () => void }[];
+	/** Stays until something removes it. */
+	explicitDismiss?: boolean;
+	/** What a screen reader says, when that is not all of it. */
+	spokenMessage?: string;
+	/** What it is about, such as a form. A newer message about the same replaces it. */
+	topic?: string;
 }
 
 export type ShownMessage = Message & { id: string };
@@ -34,23 +40,43 @@ function subscribe( listener: () => void ) {
  * @return The ID, for `removeMessage()`.
  */
 export const showMessage = ( message: string | Message ) => {
-	const { content, actions } =
-		typeof message === 'string'
-			? { content: message, actions: undefined }
-			: message;
+	const newMessage =
+		typeof message === 'string' ? { content: message } : message;
+	const { topic } = newMessage;
 	const id = String( ++lastId );
-	if ( content ) {
-		update( [ ...messages, { content, actions, id } ] );
+	if ( newMessage.content ) {
+		update( [
+			...messages.filter( ( old ) => ! topic || old.topic !== topic ),
+			{ ...newMessage, id },
+		] );
 	}
 	return id;
 };
+
+/**
+ * Changes the text of a message that still shows.
+ *
+ * @param id      The ID of the message.
+ * @param content The text.
+ */
+export const updateMessage = ( id: string, content: string ) =>
+	update(
+		messages.map( ( message ) =>
+			message.id === id ? { ...message, content } : message
+		)
+	);
 
 export const removeMessage = ( id: string ) =>
 	update( messages.filter( ( message ) => message.id !== id ) );
 
 /** Removes what is out of date after the next request, but not what the user can still undo. */
 export const removeOldMessages = () =>
-	update( messages.filter( ( { actions } ) => actions?.length ) );
+	update(
+		messages.filter(
+			( { actions, explicitDismiss } ) =>
+				actions?.length || explicitDismiss
+		)
+	);
 
 export const useMessages = () =>
 	useSyncExternalStore(

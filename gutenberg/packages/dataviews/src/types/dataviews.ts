@@ -177,6 +177,13 @@ export type DataViewsProps< Item > = {
 	 * to hide the button altogether (no reset support).
 	 */
 	onReset?: ( () => void ) | false;
+
+	/**
+	 * Returns all items that match the view, on all pages. With it, people can
+	 * select all of them, and not only those of the page. The items only need
+	 * what the bulk actions use.
+	 */
+	getAllItems?: () => Promise< Item[] >;
 } & ( Item extends ItemWithId
 	? {
 			/**

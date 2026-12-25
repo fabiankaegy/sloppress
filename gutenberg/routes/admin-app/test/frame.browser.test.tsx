@@ -14,6 +14,7 @@ const screen = {
 	title: 'General Settings',
 	colorScheme: 'modern',
 	hasScreenSettings: false,
+	listWidth: { name: 'test', value: 0 },
 	hasHelp: true,
 	primaryAction: { label: 'Add Post', url: '#add' },
 	classicUrl: '#classic',
@@ -156,6 +157,8 @@ describe( 'The frame', () => {
 	} );
 
 	it( 'has what the screens of the site need', async () => {
+		// On a phone, only the main button stays in the header.
+		await page.viewport( 1280, 800 );
 		await render(
 			<Frame
 				title={ <em>Styles</em> }

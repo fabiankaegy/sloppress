@@ -9,4 +9,5 @@
 
 if ( isset( $_SERVER['HTTP_X_E2E_CLASSIC_SCREENS'] ) || str_starts_with( $_SERVER['HTTP_USER_AGENT'] ?? '', 'Playwright/' ) ) {
 	add_filter( 'admin_app_screens', '__return_empty_array' );
+	add_filter( 'use_post_form', '__return_false' );
 }

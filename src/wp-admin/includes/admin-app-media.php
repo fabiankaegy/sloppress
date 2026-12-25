@@ -107,6 +107,9 @@ function wp_admin_app_get_file( $post ) {
 	$image_id = get_post_thumbnail_id( $post );
 	$image_id = $image_id ? $image_id : $post->ID;
 	$can_edit = 'trash' !== $post->post_status && current_user_can( 'edit_post', $post->ID );
+	$preview  = wp_get_attachment_image_src( $image_id, 'large' );
+	// A video without a cover.
+	$size = $preview ? array( $preview[1], $preview[2] ) : array( $metadata['width'] ?? 0, $metadata['height'] ?? 0 );
 
 	return array(
 		'id'          => (string) $post->ID,
@@ -118,7 +121,9 @@ function wp_admin_app_get_file( $post ) {
 		'format'      => strtolower( pathinfo( $filename, PATHINFO_EXTENSION ) ),
 		'filename'    => $filename,
 		'image'       => (string) wp_get_attachment_image_url( $image_id, 'medium' ),
-		'preview'     => (string) wp_get_attachment_image_url( $image_id, 'large' ),
+		'preview'     => $preview ? $preview[0] : '',
+		// So that there is room for it before it loads.
+		'previewSize' => $size[0] && $size[1] ? array_map( 'intval', $size ) : null,
 		'url'         => $url,
 		'link'        => get_option( 'wp_attachment_pages_enabled' ) ? (string) get_permalink( $post ) : $url,
 		// Without it, the size is only known from the disk.
@@ -303,7 +308,8 @@ function wp_admin_app_read_media_library( $body ) {
 		'perPages'   => $has_per_page ? null : WP_ADMIN_APP_MEDIA_PER_PAGE,
 		// The open file can be on another page of the list.
 		'item'       => $item ? wp_admin_app_get_file( $item ) : null,
-		'hasDetails' => $item || 'hide' !== get_user_setting( 'mediadetails' ),
+		// Without a file, the details are empty. They only show then for someone who opened them on purpose.
+		'hasDetails' => 'show' === get_user_setting( 'mediadetails' ),
 		'upload'     => wp_admin_app_get_upload_settings(),
 		'findNonce'  => (string) $body->querySelector( '#find-posts [name="_ajax_nonce"]' )?->getAttribute( 'value' ),
 		'emptyTrash' => (bool) $body->querySelector( '#delete_all' ),

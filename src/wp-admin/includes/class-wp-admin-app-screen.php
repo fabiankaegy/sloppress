@@ -223,6 +223,7 @@ class WP_Admin_App_Screen {
 			if ( $has_vars ) {
 				add_action( 'admin_footer', $js_vars );
 			}
+			wp_admin_app_print_classic_script();
 			echo $this->notices, $this->dashboard ? $this->dashboard->restore( $content ) : $content; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed.
 			if ( 'edit-comments.php' === $this->file ) {
 				remove_filter( 'wp_comment_reply', array( __CLASS__, 'skip_comment_reply' ) );
@@ -236,7 +237,7 @@ class WP_Admin_App_Screen {
 			list( $this->notices, $forms ) = wp_admin_app_take_forms( $this->notices );
 		}
 		// `common.js` moves the notices of plugins after this element.
-		echo '<div class="admin-app__classic-start"><hr class="wp-header-end">', $this->notices, '</div>', $rest, $forms; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and the rest is escaped.
+		echo '<div class="admin-app__classic-start"><hr class="wp-header-end">', wp_admin_app_balance_html( $this->notices ), '</div>', $rest, $forms; // phpcs:ignore WordPress.Security.EscapeOutput -- What the file printed, and the rest is escaped.
 		$this->dashboard?->print_late_widgets();
 	}
 
@@ -310,6 +311,7 @@ class WP_Admin_App_Screen {
 		global $title;
 
 		$body = HTMLDocument::createFromString( "<!DOCTYPE html><meta charset=\"utf-8\"><body>$content", LIBXML_NOERROR )->body;
+		wp_admin_app_change_labels( $body );
 		foreach ( array( ...self::get_children( $body ), ...$body->querySelectorAll( 'body > :is(.wrap, .health-check-header) > *, body > form > .wrap > *' ) ) as $element ) {
 			if ( $element->matches( self::NOTICES ) && ! $element->matches( '.inline' ) ) {
 				$place = self::get_places_of_results()[ self::get_text( $element ) ] ?? '';
@@ -328,7 +330,9 @@ class WP_Admin_App_Screen {
 			foreach ( iterator_to_array( $copy->querySelectorAll( '.page-title-action, .subtitle, .count, .title-count, .hidden' ) ) as $element ) {
 				$element->remove();
 			}
-			$name = self::get_text( $copy );
+			$name = wp_admin_app_get_settings_title( $this->path ) ?? self::get_text( $copy );
+			// The name of the user is after it.
+			$name = preg_replace( '/^Edit User /', 'Edit user ', $name );
 		}
 
 		$links = array();
@@ -413,6 +417,7 @@ class WP_Admin_App_Screen {
 			if ( $form ) {
 				$side_title = self::get_text( $form );
 				$form->remove();
+				$form_parts = wp_admin_app_arrange_side_form( $form_parts );
 			}
 			$side = implode( '', array_map( array( __CLASS__, 'take' ), $form_parts ) );
 			if ( isset( $config['side'] ) ) {
@@ -437,6 +442,19 @@ class WP_Admin_App_Screen {
 			unset( $list['tableHtml'] );
 		}
 
+		$joined = wp_admin_app_get_joined_tool( $this->path );
+		if ( $joined ) {
+			$name = $joined['title'];
+			foreach ( $joined['tabs'] as $file => $label ) {
+				$tabs[] = array(
+					'label'     => $label,
+					'href'      => admin_url( $file ),
+					'count'     => null,
+					'isCurrent' => $file === $this->path,
+				);
+			}
+		}
+
 		$themes     = 'themes.php' === $this->path ? wp_admin_app_get_themes() : null;
 		$action     = $list || $themes ? array_shift( $links ) : null;
 		$links      = array( ...$links, ...$site_links );
@@ -444,7 +462,7 @@ class WP_Admin_App_Screen {
 		$this->data = array(
 			'file'              => $this->file,
 			'kind'              => $tool['kind'] ?? ( $themes || $options || $directory || ( ( $dashboard || $request || $tool ) && ! $parts ) || ( $list && empty( $list['isKept'] ) && ! $parts ) ? 'list' : ( $layout || $media ? 'form' : 'page' ) ),
-			'title'             => '' !== $name ? $name : html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
+			'title'             => '' !== $name ? $name : wp_admin_app_get_label( html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ) ),
 			'classicUrl'        => add_query_arg( 'edit.php' === $this->file ? 'posts_list' : 'admin_screen', 'classic', $url ),
 			'classicLabel'      => __( 'Switch to the classic screen' ),
 			// The library has a button that uploads files right there.

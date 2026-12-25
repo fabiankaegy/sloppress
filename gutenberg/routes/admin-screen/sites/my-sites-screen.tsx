@@ -2,7 +2,8 @@ import { Button as WCButton } from '@wordpress/components';
 import { useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
-import { Badge, EmptyState } from '@wordpress/ui';
+import { Empty } from '@wordpress/routes-admin-app/empty';
+import { Badge } from '@wordpress/ui';
 import { HiddenFields } from '../meta-boxes/hidden-fields';
 import { SaveButton } from '../meta-boxes/save-button';
 import { ServerHtml } from '../server-html';
@@ -58,16 +59,12 @@ export function MySitesScreen( { screen, tool }: ToolProps< MySites > ) {
 		>
 			<div ref={ ref } className="admin-app__my-sites">
 				{ ! sites.length && (
-					<EmptyState.Root>
-						<EmptyState.Title>
-							{ __( 'You have no sites yet' ) }
-						</EmptyState.Title>
-						<EmptyState.Description>
-							{ __(
-								'A site shows up here when someone adds you to it.'
-							) }
-						</EmptyState.Description>
-					</EmptyState.Root>
+					<Empty
+						title={ __( 'You have no sites yet' ) }
+						text={ __(
+							'A site shows up here when someone adds you to it.'
+						) }
+					/>
 				) }
 				{ sites.length > 0 && (
 					// eslint-disable-next-line no-restricted-syntax -- Plugins look for it.
@@ -91,17 +88,22 @@ export function MySitesScreen( { screen, tool }: ToolProps< MySites > ) {
 													className="admin-app__tile"
 													style={
 														{
-															'--hue':
-																getHue( name ),
+															'--hue': getHue(
+																name || address
+															),
 														} as React.CSSProperties
 													}
 													aria-hidden="true"
 												>
-													{ getInitials( name ) }
+													{ getInitials(
+														name || address
+													) }
 												</span>
 												<div>
-													<h2>{ name }</h2>
-													<p>{ address }</p>
+													<h2>{ name || address }</h2>
+													{ name && (
+														<p>{ address }</p>
+													) }
 												</div>
 												{ id === primary && (
 													<Badge intent="informational">

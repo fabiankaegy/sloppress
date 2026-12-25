@@ -39,6 +39,7 @@ import {
 	Text,
 } from '@wordpress/ui';
 import type { ReactNode } from 'react';
+import { CancelButton } from '../action-dialog';
 import type {
 	Choice,
 	ChoiceItems,
@@ -228,7 +229,8 @@ export function NewTemplateModal( {
 	const back = steps.length > 0 && (
 		<WCButton
 			__next40pxDefaultSize
-			variant="tertiary"
+			variant="secondary"
+			className="admin-app__cancel"
 			onClick={ () => {
 				setError( undefined );
 				setSteps( steps.slice( 0, -1 ) );
@@ -283,15 +285,7 @@ export function NewTemplateModal( {
 						/>
 					) }
 					<Stack direction="row" gap="sm" justify="flex-end">
-						{ back || (
-							<WCButton
-								__next40pxDefaultSize
-								variant="tertiary"
-								onClick={ onClose }
-							>
-								{ __( 'Cancel' ) }
-							</WCButton>
-						) }
+						{ back || <CancelButton onClick={ onClose } /> }
 						<WCButton
 							__next40pxDefaultSize
 							variant="primary"

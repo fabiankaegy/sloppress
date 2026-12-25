@@ -1,5 +1,5 @@
 import { useMemo } from '@wordpress/element';
-import { getCells } from './cells';
+import { getCells, getTitleStatus } from './cells';
 import { PostList } from './post-list';
 import { rememberTermNames } from './terms-filter';
 import type { PostListData, Screen } from './types';
@@ -14,7 +14,15 @@ import type { PostListData, Screen } from './types';
  */
 export default function AdminPostList( {
 	screen,
-	posts: { view, isByRelevance, items, totalItems, totalPages, termNames },
+	posts: {
+		view,
+		isByRelevance,
+		items,
+		form,
+		totalItems,
+		totalPages,
+		termNames,
+	},
 }: {
 	screen: Screen;
 	posts: PostListData;
@@ -26,6 +34,7 @@ export default function AdminPostList( {
 			screen={ screen }
 			view={ view }
 			isByRelevance={ isByRelevance }
+			form={ form }
 			pagination={ useMemo(
 				() => ( { totalItems, totalPages } ),
 				[ totalItems, totalPages ]
@@ -34,6 +43,7 @@ export default function AdminPostList( {
 				() =>
 					items.map( ( post ) => ( {
 						...post,
+						statusLabel: getTitleStatus( post, view, screen ),
 						cells: getCells( post, view, screen ),
 					} ) ),
 				[ items, view, screen ]

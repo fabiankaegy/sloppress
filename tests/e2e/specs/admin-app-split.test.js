@@ -50,12 +50,13 @@ test.describe( 'Split bundles in the admin app', () => {
 		} );
 
 		await admin.visitAdminPage( 'options-general.php' );
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		const settingsScripts = await getAppScriptIds( page );
 		expect( settingsScripts ).toContain( 'wp-admin-app-js' );
 		for ( const unexpected of [
 			'wp-components-js',
 			'wp-theme-js',
+			'wp-admin-app-ui-js',
 			'wp-admin-app-dataviews-js',
 			'wp-admin-app-posts-js',
 			'wp-admin-app-list-js',
@@ -71,6 +72,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		await expect( heading( page, 'Posts' ) ).toBeVisible();
 		const postsScripts = await getAppScriptIds( page );
 		expect( postsScripts ).toContain( 'wp-admin-app-js' );
+		expect( postsScripts ).toContain( 'wp-admin-app-ui-js' );
 		expect( postsScripts ).toContain( 'wp-admin-app-dataviews-js' );
 		expect( postsScripts ).toContain( 'wp-admin-app-posts-js' );
 		for ( const unexpected of [
@@ -87,6 +89,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		await expect( heading( page, 'Users' ) ).toBeVisible();
 		const usersScripts = await getAppScriptIds( page );
 		expect( usersScripts ).toContain( 'wp-admin-app-js' );
+		expect( usersScripts ).toContain( 'wp-admin-app-ui-js' );
 		expect( usersScripts ).toContain( 'wp-admin-app-dataviews-js' );
 		expect( usersScripts ).toContain( 'wp-admin-app-list-js' );
 		for ( const unexpected of [
@@ -108,7 +111,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		const styles = page.locator( 'link#wp-admin-app-fonts-css' );
 
 		await admin.visitAdminPage( 'options-general.php' );
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		await expect( script ).toHaveCount( 0 );
 		await expect( styles ).toHaveCount( 0 );
 		const expectSamePage = await markPage( page );
@@ -139,7 +142,7 @@ test.describe( 'Split bundles in the admin app', () => {
 			} );
 		} );
 		await admin.visitAdminPage( 'options-general.php' );
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		const script = page.locator( 'script#wp-admin-app-overlays-js' );
 		await expect( script ).toHaveCount( 0 );
 
@@ -195,7 +198,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		page,
 	} ) => {
 		await admin.visitAdminPage( 'options-general.php' );
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		await expect(
 			page.locator( 'script#wp-admin-app-plugin-details-js' )
 		).toHaveCount( 0 );
@@ -228,7 +231,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		} );
 
 		await admin.visitAdminPage( 'options-general.php' );
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		const expectSamePage = await markPage( page );
 
 		await expect(
@@ -246,7 +249,7 @@ test.describe( 'Split bundles in the admin app', () => {
 		page,
 	} ) => {
 		await admin.visitAdminPage( 'options-general.php' );
-		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( heading( page, 'General' ) ).toBeVisible();
 		const expectSamePage = await markPage( page );
 
 		// Idle preloading loads and runs both list bundles after the page settles.
@@ -319,6 +322,32 @@ test.describe( 'Split bundles in the admin app', () => {
 
 			expect( colors.brandStrong ).toBe( '#ad631e' );
 			expect( colors.buttonBg ).toBe( 'rgb(173, 99, 30)' );
+
+			// Switching color scheme on Profile via SPA keeps the new scheme when navigating back.
+			const expectSamePage = await markPage( page );
+			await page.locator( '#wp-admin-bar-my-account > a' ).click();
+			await expect( heading( page, 'Profile' ) ).toBeVisible();
+			await getApp( page )
+				.locator( 'label[for="admin_color_midnight"]' )
+				.click();
+			await expect( page.locator( 'body' ) ).toHaveClass(
+				/\badmin-color-midnight\b/
+			);
+			page.once( 'dialog', ( dialog ) => dialog.accept() );
+			await page
+				.locator( '#adminmenu a[href="edit.php"]' )
+				.first()
+				.click();
+			await expect( heading( page, 'Posts' ) ).toBeVisible();
+			const midnightBrand = await page.evaluate( () =>
+				getComputedStyle( document.body )
+					.getPropertyValue(
+						'--wpds-color-background-interactive-brand-strong'
+					)
+					.trim()
+			);
+			expect( midnightBrand ).toBe( '#bf332b' );
+			await expectSamePage();
 		} finally {
 			await setScheme( initialScheme );
 		}

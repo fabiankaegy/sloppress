@@ -197,6 +197,10 @@ function wp_admin_app_show_screen() {
 	if ( 'upload.php' === $file ) {
 		wp_admin_app_prepare_media_library();
 	}
+	// Some forms of WordPress have a star, and others these words. A star needs a text that explains it.
+	add_filter( 'wp_required_field_indicator', static fn() => '<span class="description">' . esc_html__( '(required)' ) . '</span>' );
+	add_filter( 'wp_required_field_message', '__return_empty_string' );
+
 	require_once ABSPATH . 'wp-admin/includes/class-wp-admin-app-screen.php';
 	$wp_admin_app_screen = new WP_Admin_App_Screen( $file );
 }

@@ -30,7 +30,8 @@ function wp_admin_app_post_view_config( $data, $post_type = 'post' ) {
 	return $data->set(
 		array(
 			'default_view' => array(
-				'type'       => 'table',
+				// The form fits next to a list, and a post without content is only its form.
+				'type'       => wp_post_type_uses_form( $post_type ) ? 'list' : 'table',
 				'filters'    => array(),
 				'perPage'    => 20,
 				'sort'       => array(
@@ -379,3 +380,45 @@ function wp_admin_app_stop_preview_transitions() {
 }
 // The last rule counts, so this comes after the styles of the theme.
 add_action( 'wp_head', 'wp_admin_app_stop_preview_transitions', PHP_INT_MAX );
+
+/**
+ * Remembers that a page was the homepage or the posts page when it goes to the trash.
+ *
+ * WordPress changes the settings then, and restoring the page does not change them back.
+ *
+ * @param int $post_id The ID of the post.
+ */
+function wp_admin_app_remember_site_page( $post_id ) {
+	foreach ( array( 'page_on_front', 'page_for_posts' ) as $option ) {
+		// The posts page still counts when the homepage went to the trash right before it.
+		$is_used = 'page_for_posts' === $option || 'page' === get_option( 'show_on_front' );
+		if ( $is_used && (int) get_option( $option ) === (int) $post_id ) {
+			update_post_meta( $post_id, '_wp_trash_meta_site_page', $option );
+		}
+	}
+}
+// Before _reset_front_page_settings_for_post().
+add_action( 'wp_trash_post', 'wp_admin_app_remember_site_page', 9 );
+
+/**
+ * Makes a page the homepage or the posts page again when it comes back from the trash.
+ *
+ * That only happens when nobody chose another one, and the page is on the site again.
+ *
+ * @param int $post_id The ID of the post.
+ */
+function wp_admin_app_restore_site_page( $post_id ) {
+	$option = get_post_meta( $post_id, '_wp_trash_meta_site_page', true );
+	if ( ! $option ) {
+		return;
+	}
+	delete_post_meta( $post_id, '_wp_trash_meta_site_page' );
+	if ( ! in_array( $option, array( 'page_on_front', 'page_for_posts' ), true ) || get_option( $option ) || 'publish' !== get_post_status( $post_id ) ) {
+		return;
+	}
+	update_option( $option, (int) $post_id );
+	if ( 'page_on_front' === $option ) {
+		update_option( 'show_on_front', 'page' );
+	}
+}
+add_action( 'untrashed_post', 'wp_admin_app_restore_site_page' );

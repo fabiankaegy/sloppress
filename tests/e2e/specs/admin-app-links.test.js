@@ -215,7 +215,7 @@ test.describe( 'Links in the admin app', () => {
 	test( 'adds and edits a link', async () => {
 		await open( page, 'link-manager.php' );
 		const checkPage = await markPage( page );
-		await getApp( page ).getByRole( 'link', { name: 'Add Link' } ).click();
+		await getApp( page ).getByRole( 'link', { name: 'Add link' } ).click();
 		const name = page.getByLabel( 'Name', { exact: true } );
 		const save = getApp( page ).getByRole( 'button', { name: 'Save' } );
 		await expect( name ).toBeVisible();

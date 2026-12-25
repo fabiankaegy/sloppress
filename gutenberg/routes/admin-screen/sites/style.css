@@ -54,13 +54,12 @@
 	:is(h2, p) {
 		margin: 0;
 		padding: 0;
-		font-size: var(--wpds-typography-font-size-md);
-		line-height: var(--wpds-typography-line-height-sm);
+		font: var(--wp-admin-text-body);
 		overflow-wrap: anywhere;
 	}
 
 	h2 {
-		font-weight: 600;
+		font-weight: var(--wpds-typography-font-weight-emphasis);
 	}
 
 	p {
@@ -93,8 +92,7 @@
 	.admin-app & > p {
 		max-width: 65ch;
 		margin: 0;
-		font-size: var(--wpds-typography-font-size-md);
-		line-height: var(--wpds-typography-line-height-md);
+		font: var(--wp-admin-text-body);
 		text-wrap: pretty;
 	}
 }

@@ -1,7 +1,45 @@
 import { __ } from '@wordpress/i18n';
 
 /** Why the server did not do something, in words for the user. */
-export class RequestError extends Error {}
+export class RequestError extends Error {
+	/**
+	 * @param message The reason.
+	 * @param status  The status of the answer, when there was one.
+	 * @param options Such as the error that is the cause.
+	 */
+	constructor(
+		message?: string,
+		readonly status?: number,
+		options?: ErrorOptions
+	) {
+		// Messages of PHP can have markup, such as the one of `wp_die()`.
+		super(
+			message && /[<&]/.test( message )
+				? new DOMParser()
+						.parseFromString( message, 'text/html' )
+						.body.textContent?.trim()
+				: message,
+			options
+		);
+	}
+}
+
+/**
+ * Opens the login of WordPress on top of the screen, so that nothing on it gets lost. That is the dialog that
+ * also opens when WordPress notices it on its own.
+ *
+ * @return The error for what did not work because of that.
+ */
+export function askToLogIn() {
+	( window as { jQuery?: any } )
+		.jQuery?.( document )
+		.trigger( 'heartbeat-tick.wp-auth-check', [
+			{ 'wp-auth-check': false },
+		] );
+	return new RequestError(
+		__( 'You are logged out. Log in and try again.' )
+	);
+}
 
 /**
  * Whether a request can go on after the page is gone. Browsers refuse that for more than 64 KB.
@@ -52,14 +90,13 @@ export function checkAnswer( status: number, text: string ) {
 	}
 	if ( status === 403 && text === '-1' ) {
 		throw new RequestError(
-			__( 'This page is out of date. Reload it and try again.' )
+			__( 'This page is out of date. Reload it and try again.' ),
+			status
 		);
 	}
 	if ( status === 400 && text === '0' ) {
 		// Without a user, WordPress does not know the action.
-		throw new RequestError(
-			__( 'You are logged out. Log in and try again.' )
-		);
+		throw askToLogIn();
 	}
 	if ( text === '-1' || text === '0' ) {
 		throw new RequestError(
@@ -179,14 +216,18 @@ let lastChange: Promise< unknown > = Promise.resolve();
  * Makes a change once those before it are done, so that the server gets them in the order that
  * the user made them, and the last answer has all of them.
  *
- * @param save Sends the request.
+ * @param save         Sends the request.
+ * @param isBackground Whether it takes long, so that other screens open without waiting for it.
  * @return What `save()` returned.
  */
 export function inOrder< Result >(
-	save: () => Promise< Result >
+	save: () => Promise< Result >,
+	isBackground = false
 ): Promise< Result > {
 	const change = lastChange.then( save );
 	lastChange = change.catch( () => {} );
-	trackChange( change );
+	if ( ! isBackground ) {
+		trackChange( change );
+	}
 	return change;
 }

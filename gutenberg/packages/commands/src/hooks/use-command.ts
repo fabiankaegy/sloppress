@@ -1,6 +1,7 @@
 import { useEffect, useRef } from '@wordpress/element';
 import { useDispatch } from '@wordpress/data';
 import { store as commandsStore } from '../store';
+import { getDetails } from '../store/details';
 import type { CommandConfig } from '../store/types';
 
 /**
@@ -28,6 +29,8 @@ import type { CommandConfig } from '../store/types';
 export function useCommand( command: CommandConfig ) {
 	const { registerCommand, unregisterCommand } = useDispatch( commandsStore );
 	const currentCallbackRef = useRef( command.callback );
+	const hasCallback = !! command.callback;
+	const details = JSON.stringify( getDetails( command ) );
 	useEffect( () => {
 		currentCallbackRef.current = command.callback;
 	}, [ command.callback ] );
@@ -44,8 +47,10 @@ export function useCommand( command: CommandConfig ) {
 			searchLabel: command.searchLabel,
 			icon: command.icon,
 			keywords: command.keywords,
-			callback: ( ...args: Parameters< CommandConfig[ 'callback' ] > ) =>
-				currentCallbackRef.current( ...args ),
+			callback: hasCallback
+				? ( options ) => currentCallbackRef.current?.( options )
+				: undefined,
+			...JSON.parse( details ),
 		} );
 		return () => {
 			unregisterCommand( command.name );
@@ -58,6 +63,8 @@ export function useCommand( command: CommandConfig ) {
 		command.context,
 		command.category,
 		command.keywords,
+		hasCallback,
+		details,
 		command.disabled,
 		registerCommand,
 		unregisterCommand,
@@ -131,15 +138,13 @@ export function useCommands( commands: CommandConfig[] ) {
 				searchLabel: command.searchLabel,
 				icon: command.icon,
 				keywords: command.keywords,
-				callback: (
-					...args: Parameters< CommandConfig[ 'callback' ] >
-				) => {
-					const callback =
-						currentCallbacksRef.current[ command.name ];
-					if ( callback ) {
-						callback( ...args );
-					}
-				},
+				callback:
+					command.callback &&
+					( ( options ) =>
+						currentCallbacksRef.current[ command.name ]?.(
+							options
+						) ),
+				...getDetails( command ),
 			} );
 		} );
 

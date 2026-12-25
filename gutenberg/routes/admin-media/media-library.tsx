@@ -1,6 +1,6 @@
 import { DropZone } from '@wordpress/components';
 import type { Field, SupportedLayouts, ViewTable } from '@wordpress/dataviews';
-import { useEffect, useMemo, useState } from '@wordpress/element';
+import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { drawerRight, upload as uploadIcon } from '@wordpress/icons';
 import {
@@ -9,6 +9,7 @@ import {
 	useAdminScreen,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
+import { focusRow } from '@wordpress/routes-admin-app/list';
 import { getBulkRequest } from '../admin-screen/list-actions';
 import {
 	getFields,
@@ -18,15 +19,18 @@ import {
 import { getView } from '../admin-screen/list-view';
 import type { List, Row, Screen } from '../admin-screen/types';
 import { ConfirmDialog } from '../admin-screen/confirm-dialog';
+import { getQuestion } from '../admin-screen/questions';
 import { DetailsPanel } from './details-panel';
 import { useFileInput } from './file-input';
 import { useMediaActions } from './media-actions';
 import { ImageEditorDialog } from './image-editor-dialog';
 import { LibraryThumbnail, OpenFile } from './thumbnail';
 import type { Library } from './types';
-import { UploadList } from './upload-list';
+import { UploadCard } from './upload-card';
+import { addUploads } from './upload-rows';
+import { UploadTitle } from './upload-title';
 import { useFileChanges, type FileChange } from './use-file-changes';
-import { useUploads } from './use-uploads';
+import { useUploads, type Upload } from './use-uploads';
 
 /** The files are the content, so there is nothing else in the grid. */
 const GRID = {
@@ -123,6 +127,51 @@ export function MediaLibrary( {
 	}, [ state.list, media.perPages ] );
 	const changedList = useChangedList( screen, list, submit );
 	const { rows } = changedList;
+	const { uploads, upload, retry, dismiss, forgetListed } = useUploads(
+		media.upload,
+		( attachments ) => {
+			if ( attachments.length === 1 ) {
+				setItem( String( attachments[ 0 ].id ) );
+			}
+			return submit( async ( send ) => {
+				await send( window.location.href );
+				showMessage(
+					sprintf(
+						/* translators: %d: Number of files. */
+						_n(
+							'%d file uploaded.',
+							'%d files uploaded.',
+							attachments.length
+						),
+						attachments.length
+					)
+				);
+			} );
+		}
+	);
+	const dismissAndFocus = useCallback(
+		( item: Upload ) => {
+			dismiss( item );
+			window.requestAnimationFrame( () => focusRow( 0 ) );
+		},
+		[ dismiss ]
+	);
+	const listKey = JSON.stringify( list.args );
+	const [ lastListKey, setLastListKey ] = useState( listKey );
+	if ( listKey !== lastListKey ) {
+		// Another page or order has its own places for them.
+		setLastListKey( listKey );
+		forgetListed();
+	}
+	const shownList = useMemo(
+		() => ( {
+			...changedList,
+			rows: addUploads( changedList.rows, uploads ),
+		} ),
+		[ changedList, uploads ]
+	);
+
+	const isGrid = media.mode === 'grid';
 	const actions = useMediaActions(
 		changedList,
 		admin,
@@ -136,19 +185,40 @@ export function MediaLibrary( {
 					return {
 						...field,
 						render: ( { item } ) => (
-							<LibraryThumbnail file={ item.file! } />
+							<>
+								<LibraryThumbnail file={ item.file! } />
+								{ item.upload &&
+									isGrid &&
+									! item.upload.attachment && (
+										<UploadCard
+											upload={ item.upload }
+											onRetry={ retry }
+											onDismiss={ dismissAndFocus }
+										/>
+									) }
+							</>
 						),
 					};
 				}
-				if ( field.id === 'post_mime_type' ) {
+				if ( field.id === list.titleField ) {
+					const Title = field.render!;
 					return {
 						...field,
-						filterBy: { operators: [ 'is' ], isPrimary: true },
+						render: ( props ) =>
+							props.item.upload ? (
+								<UploadTitle
+									upload={ props.item.upload }
+									onRetry={ retry }
+									onDismiss={ dismissAndFocus }
+								/>
+							) : (
+								<Title { ...props } />
+							),
 					};
 				}
 				return field;
 			} ),
-		[ list ]
+		[ list, isGrid, retry, dismissAndFocus ]
 	);
 	const layouts = useMemo( (): SupportedLayouts => {
 		const { fields: columns, layout } = getView( screen.list! );
@@ -158,7 +228,7 @@ export function MediaLibrary( {
 		};
 	}, [ screen ] );
 	const prepareView = ( view: ViewTable ) =>
-		media.mode === 'grid'
+		isGrid
 			? { ...view, ...GRID, type: 'grid' as const }
 			: { ...view, mediaField: 'image' };
 
@@ -182,16 +252,21 @@ export function MediaLibrary( {
 		file = item;
 	}
 
-	const [ hasDetails, setHasDetails ] = useState( media.hasDetails );
+	// They show for an open file, and always for someone who opened them without one.
+	const [ keepsDetails, setKeepsDetails ] = useState( media.hasDetails );
+	const [ isClosed, setIsClosed ] = useState( false );
+	const hasDetails = ! isClosed && ( keepsDetails || !! file );
 	const showDetails = ( isShown: boolean, id?: string ) => {
 		saveNow();
 		setItem( isShown ? id : undefined );
-		if ( isShown !== hasDetails ) {
-			setHasDetails( isShown );
+		setIsClosed( ! isShown );
+		const isKept = isShown && ( keepsDetails || ! id );
+		if ( isKept !== keepsDetails ) {
+			setKeepsDetails( isKept );
 			// WordPress remembers it, so the screens from before are outdated.
 			( window as any ).setUserSetting?.(
 				'mediadetails',
-				isShown ? 'show' : 'hide'
+				isKept ? 'show' : 'hide'
 			);
 			invalidateScreens();
 		}
@@ -220,28 +295,6 @@ export function MediaLibrary( {
 		setIsEditing( false );
 	};
 
-	const { uploads, upload, retry, dismiss } = useUploads(
-		media.upload,
-		( attachments ) => {
-			if ( attachments.length === 1 ) {
-				setItem( String( attachments[ 0 ].id ) );
-			}
-			void submit( async ( send ) => {
-				await send( window.location.href );
-				showMessage(
-					sprintf(
-						/* translators: %d: Number of files. */
-						_n(
-							'%d file uploaded.',
-							'%d files uploaded.',
-							attachments.length
-						),
-						attachments.length
-					)
-				);
-			} );
-		}
-	);
 	const { openFiles, fileInput } = useFileInput( upload );
 
 	const [ isEmptying, setIsEmptying ] = useState( false );
@@ -249,7 +302,7 @@ export function MediaLibrary( {
 	if ( media.emptyTrash && list.form ) {
 		headerActions.push( {
 			id: 'empty-trash',
-			label: __( 'Empty Trash' ),
+			label: __( 'Empty trash' ),
 			isPrimary: true,
 			onClick: () => setIsEmptying( true ),
 		} );
@@ -277,26 +330,14 @@ export function MediaLibrary( {
 		<OpenFile.Provider value={ hasDetails ? file?.id : undefined }>
 			<ListContent
 				admin={ admin }
-				changedList={ changedList }
+				changedList={ shownList }
 				actions={ actions }
 				fields={ fields }
 				layouts={ layouts }
 				prepareView={ prepareView }
 				headerActions={ headerActions }
 				onOpen={ ( { id } ) => open( id ) }
-				before={
-					<>
-						{ fileInput }
-						<UploadList
-							// The others are in the list.
-							uploads={ uploads.filter(
-								( { attachment } ) => ! attachment
-							) }
-							onRetry={ retry }
-							onDismiss={ dismiss }
-						/>
-					</>
-				}
+				before={ fileInput }
 				panels={
 					<DetailsPanel
 						file={ file }
@@ -324,9 +365,11 @@ export function MediaLibrary( {
 				) }
 				{ isEmptying && (
 					<ConfirmDialog
-						title={ __( 'Empty Trash' ) }
+						title={ getQuestion( __( 'Empty trash' ) ) }
+						label={ __( 'Empty trash' ) }
+						isDestructive
 						text={ __(
-							'All files in the trash will be permanently deleted. Posts that use them will no longer show them. This cannot be undone.'
+							'All files in the trash will be deleted. Posts that use them will no longer show them. You can’t undo this.'
 						) }
 						onClose={ () => setIsEmptying( false ) }
 						onConfirm={ () => {

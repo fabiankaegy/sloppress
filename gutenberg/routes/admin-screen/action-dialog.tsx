@@ -5,6 +5,24 @@ import { Stack } from '@wordpress/ui';
 import type { ReactNode } from 'react';
 
 /**
+ * The button that closes a dialog. It has no color, because that of the scheme can be
+ * the red of what deletes.
+ *
+ * @param props
+ * @param props.onClick Closes the dialog.
+ */
+export const CancelButton = ( { onClick }: { onClick?: () => void } ) => (
+	<WCButton
+		__next40pxDefaultSize
+		variant="secondary"
+		className="admin-app__cancel"
+		onClick={ onClick }
+	>
+		{ __( 'Cancel' ) }
+	</WCButton>
+);
+
+/**
  * The dialog of an action.
  *
  * @param props
@@ -46,13 +64,7 @@ export function ActionDialog( {
 			<Stack direction="column" gap="xl">
 				{ children }
 				<Stack direction="row" gap="sm" justify="flex-end">
-					<WCButton
-						__next40pxDefaultSize
-						variant="tertiary"
-						onClick={ closeModal }
-					>
-						{ __( 'Cancel' ) }
-					</WCButton>
+					<CancelButton onClick={ closeModal } />
 					<WCButton
 						__next40pxDefaultSize
 						variant="primary"

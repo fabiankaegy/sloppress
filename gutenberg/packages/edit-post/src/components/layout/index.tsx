@@ -385,6 +385,7 @@ function Layout( {
 		currentPost: { postId: currentPostId, postType: currentPostType },
 		onNavigateToEntityRecord,
 		onNavigateToPreviousEntityRecord,
+		previousEntityRecords,
 	} = useNavigateToEntityRecord(
 		initialPostId,
 		initialPostType,
@@ -492,12 +493,14 @@ function Layout( {
 			styles,
 			onNavigateToEntityRecord,
 			onNavigateToPreviousEntityRecord,
+			previousEntityRecords,
 		} ),
 		[
 			settings,
 			styles,
 			onNavigateToEntityRecord,
 			onNavigateToPreviousEntityRecord,
+			previousEntityRecords,
 		]
 	);
 
@@ -671,7 +674,11 @@ function Layout( {
 								<FullscreenMode
 									isActive={ isFullscreenActive }
 								/>
-								<BrowserURL />
+								<BrowserURL
+									isRevisionRestored={
+										!! settings.isRevisionRestored
+									}
+								/>
 								<UnsavedChangesWarning />
 								{ /* What is a file has neither locks nor autosaves. */ }
 								{ ! isTemplatePostType( currentPostType ) &&

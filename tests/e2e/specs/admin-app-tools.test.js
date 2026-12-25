@@ -109,9 +109,7 @@ test.describe( 'Tools in the admin app', () => {
 			.getByRole( 'link', { name: 'Tools', exact: true } )
 			.click();
 		await expect(
-			section( page, 'Acme Cleaner' ).getByRole( 'link', {
-				name: 'Open Acme Cleaner',
-			} )
+			getApp( page ).getByRole( 'link', { name: 'Acme Cleaner' } )
 		).toHaveAttribute( 'href', /tools\.php\?page=acme-cleaner$/ );
 
 		// The script of the card works.
@@ -122,24 +120,38 @@ test.describe( 'Tools in the admin app', () => {
 			page.getByRole( 'button', { name: 'Hello to you' } )
 		).toBeVisible();
 
-		for ( const name of [
-			'Import',
-			'Export',
-			'Site Health',
-			'Export Personal Data',
-			'Erase Personal Data',
+		const app = getApp( page );
+		const title = app.getByRole( 'heading', { level: 1 } );
+		const menu = page.locator( '#menu-tools .wp-submenu' );
+		for ( const [ name, tabs ] of [
+			[ 'Import and export', { Import: 'import', Export: 'export' } ],
+			[
+				'Personal data',
+				{
+					Export: 'export-personal-data',
+					Erase: 'erase-personal-data',
+				},
+			],
+			[ 'Site Health', {} ],
 		] ) {
-			await getApp( page )
-				.getByRole( 'link', { name: `Open ${ name }`, exact: true } )
-				.click();
-			await expect(
-				getApp( page ).getByRole( 'heading', { name, level: 1 } )
-			).toBeVisible();
+			await app.getByRole( 'link', { name, exact: true } ).click();
+			await expect( title ).toHaveText( name );
+			for ( const [ tab, file ] of Object.entries( tabs ) ) {
+				await app
+					.getByRole( 'link', { name: tab, exact: true } )
+					.click();
+				await expect( page ).toHaveURL(
+					new RegExp( `/${ file }.php` )
+				);
+				await expect(
+					app.getByRole( 'link', { name: tab, exact: true } )
+				).toHaveAttribute( 'aria-current', 'page' );
+				await expect( menu.locator( 'a.current:visible' ) ).toHaveText(
+					name
+				);
+			}
 			await checkPage();
-			await page
-				.locator( '#adminmenu .wp-has-current-submenu .wp-submenu' )
-				.getByRole( 'link', { name: 'Available Tools' } )
-				.click();
+			await menu.getByRole( 'link', { name: 'Available Tools' } ).click();
 			await expect( section( page, 'Acme Card' ) ).toBeVisible();
 		}
 		await checkPage();
@@ -147,7 +159,7 @@ test.describe( 'Tools in the admin app', () => {
 
 	test( 'shows the screens without another request', async () => {
 		const texts = {
-			'tools.php': 'Open Site Health',
+			'tools.php': 'Site Health',
 			'import.php': 'Imports everything from Acme.',
 			'export.php': 'Download export file',
 			'site-health.php': 'Acme has a critical problem',
@@ -315,7 +327,7 @@ test.describe( 'Tools in the admin app', () => {
 
 	test( 'shows the last results of Site Health until the new ones are there', async () => {
 		let finish;
-		const waiting = new Promise( ( resolve ) => ( finish = resolve ) );
+		let waiting = new Promise( ( resolve ) => ( finish = resolve ) );
 		await routeAjax( page, 'health-check-acme-async', async ( route ) => {
 			await waiting;
 			await route.fallback();
@@ -365,9 +377,11 @@ test.describe( 'Tools in the admin app', () => {
 			page.locator( '#adminmenu .site-health-counter .count' )
 		).toHaveText( '1' );
 
-		// Now the server knows a result.
+		// Now the server knows a result, which shows until the tests are done.
+		waiting = new Promise( ( resolve ) => ( finish = resolve ) );
 		await page.reload( { waitUntil: 'commit' } );
 		await expect( app ).toContainText( 'Last checked' );
+		finish();
 	} );
 
 	test( 'keeps the last results of Site Health without a connection', async () => {
@@ -540,6 +554,12 @@ test.describe( 'Tools in the admin app', () => {
 			answer = newAnswer;
 			await erase.click();
 			await expect( app ).toContainText( text );
+			if ( text === 'You are logged out.' ) {
+				// The login is on top of the screen.
+				await page
+					.getByRole( 'button', { name: 'Close dialog' } )
+					.click();
+			}
 			// It is possible to try again.
 			await expect( erase ).toBeEnabled();
 		}
@@ -570,10 +590,10 @@ test.describe( 'Tools in the admin app', () => {
 		await page.goto( '/wp-admin/options-privacy.php' );
 		const checkPage = await markPage( page );
 		await getApp( page )
-			.getByRole( 'link', { name: 'Policy Guide', exact: true } )
+			.getByRole( 'link', { name: 'Policy guide', exact: true } )
 			.click();
 
-		const guide = section( page, 'Privacy Policy Guide' );
+		const guide = section( page, 'Privacy policy guide' );
 		const toggle = guide.getByRole( 'button', { name: 'Show all' } );
 		await expect( toggle ).toHaveAttribute( 'aria-expanded', 'false' );
 		await toggle.click();

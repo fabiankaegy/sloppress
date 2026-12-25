@@ -18,6 +18,10 @@
 		"@wordpress/dataviews": {
 			"global": "wp.adminAppDataviews",
 			"handle": "wp-admin-app-dataviews"
+		},
+		"@wordpress/ui": {
+			"global": "wp.adminAppUi",
+			"handle": "wp-admin-app-ui"
 		}
 	},
 	"dependencies": {

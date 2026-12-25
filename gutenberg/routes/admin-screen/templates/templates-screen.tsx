@@ -1,4 +1,4 @@
-import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
+import { filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Field } from '@wordpress/dataviews';
 import {
 	createContext,
@@ -10,7 +10,6 @@ import {
 import { __, _x, sprintf } from '@wordpress/i18n';
 import {
 	AdminScreen,
-	getItemCount,
 	openLink,
 	refreshScreen,
 	replaceAddress,
@@ -18,7 +17,9 @@ import {
 	useAdminScreen,
 	useOptimisticState,
 } from '@wordpress/routes-admin-app';
+import { getItemCount, AdminList } from '@wordpress/routes-admin-app/list';
 import type { ComponentProps } from 'react';
+import { ActionCommands } from '../../admin-post-list/action-commands';
 import { saveView } from '../../admin-post-list/functions';
 import { useRegisteredParts } from '../../admin-post-list/registered-parts';
 import type { View } from '../../admin-post-list/types';
@@ -358,7 +359,11 @@ export function TemplatesScreen( { screen }: { screen: TemplatesData } ) {
 			navigation={ getNavigation( screen ) }
 			count={
 				paginationInfo.totalItems
-					? getItemCount( data.length, paginationInfo.totalItems )
+					? getItemCount(
+							data.length,
+							paginationInfo.totalItems,
+							screen.itemWords
+						)
 					: undefined
 			}
 			actions={ [
@@ -385,7 +390,7 @@ export function TemplatesScreen( { screen }: { screen: TemplatesData } ) {
 		>
 			<CellsContext.Provider value={ cells }>
 				<UsedByProvider uses={ uses }>
-					<DataViews
+					<AdminList
 						data={ data }
 						fields={ fields }
 						view={ view }
@@ -417,10 +422,19 @@ export function TemplatesScreen( { screen }: { screen: TemplatesData } ) {
 						isItemClickable={ () => true }
 						renderItemLink={ renderItemLink }
 						searchLabel={ labels.search }
-						empty={
+						itemWords={ screen.itemWords }
+						emptyTitle={
 							( hasUsesFilter && getCountingMessage( uses ) ) ||
 							labels.notFound
 						}
+						allItems={ items.length }
+					/>
+					<ActionCommands
+						actions={ [ ...actions, ...plugins.actions ] }
+						items={ data.filter( ( item ) =>
+							selection.includes( getItemId( item ) )
+						) }
+						getTitle={ ( { title } ) => title }
 					/>
 				</UsedByProvider>
 			</CellsContext.Provider>

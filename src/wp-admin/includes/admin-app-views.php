@@ -74,12 +74,13 @@ function wp_admin_app_get_view_url( $entry, $views, $post_type ) {
  * }
  * @param array|null $entry     The open tab.
  * @param array|null $persisted What the user changed.
+ * @param bool       $has_form  Optional. Whether there is a form to show next to a list. Default false.
  * @return array The layers.
  */
-function wp_admin_app_get_view_layers( $post_type, $config, $columns, $entry, $persisted ) {
+function wp_admin_app_get_view_layers( $post_type, $config, $columns, $entry, $persisted, $has_form = false ) {
 	$default         = $config['default_view'];
 	$layouts         = array_map( static fn( $layout ) => (array) $layout, (array) ( $config['default_layouts'] ?? array() ) );
-	$default['type'] = 'grid' === ( $default['type'] ?? '' ) ? 'grid' : 'table';
+	$default['type'] = in_array( $default['type'] ?? '', $has_form ? array( 'grid', 'list' ) : array( 'grid' ), true ) ? $default['type'] : 'table';
 	// The configuration of posts has these, unless a plugin removes them. Other post types share theirs with the site editor.
 	$from_list         = 'post' === $post_type ? array() : array( ...$columns['shown'], 'date' );
 	$default['fields'] = array_values( array_unique( array( ...( $default['fields'] ?? array() ), ...$from_list, ...array_intersect( $columns['shown'], $columns['plugin'] ) ) ) );
@@ -94,7 +95,9 @@ function wp_admin_app_get_view_layers( $post_type, $config, $columns, $entry, $p
 		'grid'  => (object) ( $layouts['grid'] ?? array() ),
 	);
 	// The site does not show posts in the trash, so there is no preview.
-	if ( is_post_type_viewable( $post_type ) && 'trash' !== ( $entry['slug'] ?? '' ) ) {
+	if ( $has_form ) {
+		$default_layouts['list'] = $layouts['list'] ?? array();
+	} elseif ( is_post_type_viewable( $post_type ) && 'trash' !== ( $entry['slug'] ?? '' ) ) {
 		$default_layouts['list'] = ( $layouts['list'] ?? array() ) + array(
 			'showMedia' => true,
 			'fields'    => array( 'author', 'status' ),

@@ -26,7 +26,7 @@ function listen() {
 		const { storyResult } = window;
 		channel.on( 'storyFinished', ( finished ) => Object.assign( storyResult, { finished } ) );
 		channel.on( 'wordpress/differences', ( { differences } ) => Object.assign( storyResult, { differences, comparedAt: performance.now() } ) );
-		[ 'playFunctionThrewException', 'storyThrewException', 'storyErrored', 'storyMissing' ].forEach( ( name ) => channel.on( name, ( error ) => Object.assign( storyResult, { error: { name, message: error?.message ?? error?.description ?? name } } ) ) );
+		[ 'playFunctionThrewException', 'storyThrewException', 'storyErrored', 'storyMissing' ].forEach( ( name ) => channel.on( name, ( error ) => Object.assign( storyResult, { error: { name, message: error?.message ?? error?.description ?? ( document.getElementById( 'error-message' )?.textContent.trim().split( '\n' )[ 0 ] || name ) } } ) ) );
 	};
 	connect();
 }

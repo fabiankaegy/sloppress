@@ -18,9 +18,11 @@ import {
 import type { ScreenData } from './screen';
 import { settleServerHtml, showServerHtml } from './morph';
 import { getPageData, isPageReady, onPageReady } from './page';
-import { preloadBundleForPath } from './bundles';
+import { getScreenBundle, loadBundle, preloadBundleForPath } from './bundles';
 import type { Message } from './messages';
+import { takeMessages } from './notice-messages';
 import {
+	askToLogIn,
 	fetchAdmin,
 	hasPendingChanges,
 	inOrder,
@@ -40,7 +42,6 @@ import {
 	readScreen,
 	rememberNotices,
 	showScreen,
-	updateSettingsTime,
 	type ScreenDocument,
 } from './screen-document';
 import {
@@ -55,6 +56,9 @@ import { preloadStyles, rememberStyles } from './screen-styles';
 
 /** How long a screen shows without a request for a new version. */
 const FRESH_TIME = 30000;
+
+/** What WordPress prints when the page of a list loads after a change. */
+const CORE_NOTICE = '#message:is(.updated, .notice-success)';
 
 /** How long the pointer is on a link before its screen loads. */
 const INTENT_DELAY = 80;
@@ -147,7 +151,7 @@ function keepScreen( path: string, screen: VisitedScreen ) {
 	}
 }
 
-const getPath = ( url: string ) => {
+export const getPath = ( url: string ) => {
 	const { pathname, search } = new URL( url, window.location.href );
 	return pathname + search;
 };
@@ -221,9 +225,10 @@ const isSameScreen = ( path: string ) =>
 	getScreen( path, getPageData()! ) ===
 	getScreen( currentPath, getPageData()! );
 
+/** Reads the screen of the page, and returns it the first time. */
 function start() {
 	if ( currentScreen ) {
-		return;
+		return undefined;
 	}
 	const screen = readScreen( document, getLocation().data )!;
 	currentPath = getPath( window.location.href );
@@ -232,6 +237,7 @@ function start() {
 	rememberPageScripts( screen.scripts );
 	rememberNotices();
 	settleServerHtml();
+	return screen;
 }
 
 function getPageScreens(): string[] {
@@ -410,17 +416,26 @@ export function isActionLink( link: HTMLAnchorElement ): boolean {
 }
 
 /**
- * Loads the scripts and styles of a screen that the page does not have, without using them yet.
+ * Loads the scripts and styles of a screen that the page does not have, without using them yet. The
+ * component is one of them, so the last screen stays until the next one can draw.
  *
  * @param screen The screen.
  * @param source Its document.
+ * @return Whether the component is here. Otherwise, a page load tries it again.
  */
 async function preloadFiles( screen: ScreenDocument, source: Document ) {
-	const [ styles ] = await Promise.all( [
+	const bundle = getScreenBundle( screen.data );
+	const [ styles, , hasComponent ] = await Promise.all( [
 		preloadStyles( source ),
 		preloadScripts( screen.scripts ),
+		! bundle ||
+			loadBundle( bundle ).then(
+				() => true,
+				() => false
+			),
 	] );
 	screen.styles = styles;
+	return hasComponent;
 }
 
 /**
@@ -442,7 +457,6 @@ async function loadScreen(
 	if ( ! screen || ! isActual() ) {
 		return undefined;
 	}
-	updateSettingsTime( version.source );
 	// The more screens it knows, the better it knows which scripts all of them have.
 	rememberScripts( { ...screen, file: getFile( path ) } );
 	const script =
@@ -462,8 +476,7 @@ async function loadScreen(
 	if ( ! isSameScreen( path ) && hasNewNoticeControls( screen ) ) {
 		return undefined;
 	}
-	await preloadFiles( screen, version.source );
-	if ( ! isActual() ) {
+	if ( ! ( await preloadFiles( screen, version.source ) ) || ! isActual() ) {
 		return undefined;
 	}
 	requests.delete( path );
@@ -487,6 +500,24 @@ async function leavePage( url: string, isActual: () => boolean ) {
 	}
 }
 
+function getActiveColorScheme() {
+	return document.body.className.match( /\badmin-color-([\w-]+)\b/ )?.[ 1 ];
+}
+
+/**
+ * Invalidates cached screens when Profile's AJAX color picker changed the scheme on `body`.
+ */
+function syncColorScheme() {
+	const scheme = getActiveColorScheme();
+	if (
+		scheme &&
+		currentScreen?.data.screen.colorScheme &&
+		scheme !== currentScreen.data.screen.colorScheme
+	) {
+		invalidateScreens();
+	}
+}
+
 /**
  * Opens a path of the app. A screen that was open before shows right away, unless
  * something changed since then.
@@ -496,6 +527,7 @@ async function leavePage( url: string, isActual: () => boolean ) {
  * @param options.replace Whether it takes the place of the current step in the history.
  */
 async function open( href: string, { replace }: NavigateOptions = {} ) {
+	syncColorScheme();
 	openedScreens++;
 	settleCells();
 	startNavigation();
@@ -548,103 +580,6 @@ export type Send = (
 	init?: SendInit,
 	showUndo?: () => void
 ) => Promise< void >;
-
-/**
- * Returns the URL that takes back a change. WordPress answers with the page that the request
- * is from, and someone can be on another one by then.
- *
- * @param url  The URL.
- * @param path The path of the screen with the change.
- */
-export function getUndoUrl( url: string, path = currentPath ) {
-	const undoUrl = new URL( url, window.location.href );
-	undoUrl.searchParams.set( '_wp_http_referer', path );
-	return undoUrl.href;
-}
-
-/**
- * Takes the notices that only confirm a change out of a screen, to show them as messages.
- *
- * One is only read out when the screen shows the same thing in its place, such as a button that says "Saved".
- *
- * @param screen The screen.
- * @param path   Its path.
- * @param undo   Follows a link that takes the change back.
- * @param spoken Gets the texts to read out, when the page is about to show this screen.
- * @return The messages.
- */
-function takeMessages(
-	screen: ScreenDocument,
-	path: string,
-	undo: ( url: string ) => void,
-	spoken?: string[]
-): Message[] {
-	// Forms with several buttons or an error do not say it. See `watch-changes.ts`.
-	const hasSaved =
-		document.querySelector( '[data-admin-app-save]' ) &&
-		! screen.notices.some(
-			( node ) =>
-				node instanceof Element &&
-				node.querySelector(
-					':is(.notice-error, .error):not(.hide-if-js, .wp-admin-notifications-problem)'
-				)
-		);
-	return screen.notices
-		.flatMap( ( node ) =>
-			node instanceof Element
-				? Array.from(
-						node.querySelectorAll( '.notice-success, .updated' )
-					)
-				: []
-		)
-		.flatMap( ( notice ) => {
-			const [ link, ...others ] = notice.querySelectorAll( 'a' );
-			const canUndo = link && isActionLink( link );
-			if (
-				others.length ||
-				notice.querySelector( 'input' ) ||
-				// Such as a link to the post. Those of plugins can ask for anything.
-				( link && ! canUndo && notice.id !== 'message' )
-			) {
-				return [];
-			}
-			const label = link?.textContent?.trim() ?? '';
-			const text = notice.textContent?.trim() ?? '';
-			const [ before, ...rest ] = label ? text.split( label ) : [ text ];
-			let after = rest.join( label );
-			if ( ! canUndo && before.trim() ) {
-				// "Visit your site to see how it looks." is only about the link.
-				after = after.replace( /^\s[^.!?。]*[.!?。]?/, '' );
-			}
-			const content = ( before + after ).trim();
-			if ( label && ! /[.!?。]$/.test( content ) ) {
-				// The link is a part of the sentence.
-				return [];
-			}
-			notice.remove();
-			const place = notice.getAttribute( 'data-result-in' );
-			if ( spoken && ( place === 'row' || ( place && hasSaved ) ) ) {
-				spoken.push( content );
-				return [];
-			}
-			return content
-				? {
-						content,
-						actions: link && [
-							canUndo
-								? {
-										label,
-										onClick: () =>
-											undo(
-												getUndoUrl( link.href, path )
-											),
-									}
-								: { label, url: link.href },
-						],
-					}
-				: [];
-		} );
-}
 
 /** How the answer to a request shows. */
 interface AnswerOptions {
@@ -720,6 +655,14 @@ async function showAnswer(
 	const source = parseScreen( await response.text() );
 	const screen = readScreen( source );
 	invalidateScreens();
+	if (
+		! screen &&
+		response.redirected &&
+		// A plugin can have a login of its own. A function never leads to another page.
+		( ownPath || source.body.classList.contains( 'login' ) )
+	) {
+		throw askToLogIn();
+	}
 	if ( ! screen && ! ( response.ok && response.redirected ) ) {
 		const message = source.querySelector( '.wp-die-message' );
 		// Lines have no space between them.
@@ -728,7 +671,8 @@ async function showAnswer(
 		}
 		throw new RequestError(
 			message?.textContent?.replace( /\s+/g, ' ' ).trim() ||
-				__( 'Something went wrong. Reload the page and try again.' )
+				__( 'Something went wrong. Reload the page and try again.' ),
+			response.status
 		);
 	}
 	// Without the arguments for the notice.
@@ -743,12 +687,12 @@ async function showAnswer(
 	const isSame = ! isOther && isSameScreen( path );
 	const isActual = navigation === lastNavigation;
 	const spoken: string[] = [];
-	// The notices of this screen go away with it.
-	if ( screen && onMessage && undo && ( isSame || isUndo || ! isActual ) ) {
+	if ( screen && onMessage && undo && ! isOther ) {
 		takeMessages(
 			screen,
 			path,
 			undo,
+			undefined,
 			isSame && isActual ? spoken : undefined
 		).forEach( onMessage );
 	}
@@ -776,8 +720,10 @@ async function showAnswer(
 		return screen?.data;
 	}
 
-	updateSettingsTime( source );
-	await preloadFiles( screen, source );
+	if ( ! ( await preloadFiles( screen, source ) ) ) {
+		window.location.assign( response.url );
+		return screen.data;
+	}
 	const answer = visit( path, screen, Date.now() + 1 );
 	if ( isSame && screen.kind !== 'page' ) {
 		update = answer;
@@ -809,20 +755,29 @@ export async function callFunction< Result >(
 ): Promise< Result > {
 	const opened = openedScreens;
 	const path = getPath( window.location.href );
-	const response = await fetchAdmin( path, {
-		method: 'POST',
-		body: JSON.stringify( args ),
-		headers: {
-			[ HEADER ]: '1',
-			'X-WP-Admin-App-Function': name,
-			'X-WP-Nonce': nonce ?? getLocation().data.nonce,
-			'Content-Type': 'application/json',
-		},
-	} );
-	if ( response.headers.get( 'Content-Type' )?.includes( 'json' ) ) {
-		const answer = await response.json();
+	const postCall = () =>
+		fetchAdmin( path, {
+			method: 'POST',
+			body: JSON.stringify( args ),
+			headers: {
+				[ HEADER ]: '1',
+				'X-WP-Admin-App-Function': name,
+				'X-WP-Nonce': nonce ?? getLocation().data.nonce,
+				'Content-Type': 'application/json',
+			},
+		} );
+	let response = await postCall();
+	const isJson = () =>
+		response.headers.get( 'Content-Type' )?.includes( 'json' );
+	let answer = isJson() && ( await response.json() );
+	if ( answer?.nonce ) {
+		// The page was open for a long time, or someone has logged in again. Nothing has run yet.
+		nonce = answer.nonce;
+		response = await postCall();
+		answer = isJson() && ( await response.json() );
+	}
+	if ( answer ) {
 		if ( ! response.ok ) {
-			nonce = answer.nonce ?? nonce;
 			throw new RequestError( answer.message );
 		}
 		return answer.result;
@@ -924,6 +879,7 @@ function listenToLinks( openPath: ( path: string ) => void ) {
 		if ( path && path !== currentPath && canPreload( path ) ) {
 			timeout = setTimeout(
 				() => {
+					syncColorScheme();
 					const known = visited.get( path );
 					preloadBundleForPath( path );
 					if ( ! known || known.time <= changeTime ) {
@@ -1130,12 +1086,19 @@ export function useAdminNavigation(
 	// Before the browser paints the new screen.
 	useLayoutEffect( () => {
 		if ( isReady ) {
-			start();
+			// Such as after the editor has moved a post to the trash. A plugin can expect its notice to stay.
+			const screen = start();
+			if ( screen && onMessage ) {
+				takeMessages( screen, currentPath, undo, CORE_NOTICE ).forEach(
+					onMessage
+				);
+			}
 			showCurrentScreen( getPath( url ), {
 				'': data.html ?? '',
 				...data.parts,
 			} );
 		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- Only another screen is a reason to run.
 	}, [ url, data, isReady ] );
 
 	useEffect( () => {
@@ -1150,7 +1113,16 @@ export function useAdminNavigation(
 			if ( path === currentPath ) {
 				return;
 			}
-			const known = visited.get( path );
+			syncColorScheme();
+			const activeScheme = getActiveColorScheme();
+			const cached = visited.get( path );
+			const known =
+				cached &&
+				( ! activeScheme ||
+					! cached.data.screen.colorScheme ||
+					cached.data.screen.colorScheme === activeScheme )
+					? cached
+					: undefined;
 			startNavigation();
 			openedScreens++;
 			if ( known ) {

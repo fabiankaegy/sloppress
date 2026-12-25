@@ -207,15 +207,14 @@ test.describe( 'Style Book', () => {
 		);
 	} );
 
-	test( 'should allow opening the command menu from the header when open', async ( {
+	test( 'should allow opening the command menu when open', async ( {
 		page,
+		pageUtils,
 	} ) => {
-		// Open the command menu from the header.
-		await page
-			.getByRole( 'heading', {
-				name: 'Style Book',
-			} )
-			.click();
+		await expect(
+			page.getByRole( 'heading', { name: 'Style Book' } )
+		).toBeVisible();
+		await pageUtils.pressKeys( 'primary+k' );
 
 		await expect(
 			page.getByLabel( 'Search commands and settings' )

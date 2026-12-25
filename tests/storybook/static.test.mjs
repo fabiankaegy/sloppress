@@ -67,6 +67,13 @@ test( 'a component that is not a block has the colors of the theme', async () =>
 	await page.close();
 } );
 
+test( 'a component that imports what is not installed only stops its own story', async () => {
+	const page = await browser.newPage();
+	await page.goto( `${ url }/iframe.html?id=bay-blocks-components-buoy--default` );
+	await page.getByText( 'The package @wordpress/element is not installed.' ).first().waitFor();
+	await page.close();
+} );
+
 test( 'no file is missing, and everything is in the folder', () => {
 	assert.deepEqual( missing.filter( ( name ) => name !== '/favicon.ico' ), [] );
 } );

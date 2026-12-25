@@ -10,6 +10,9 @@ import type { ToolProps } from '../tools/types';
 import { useForms } from '../use-forms';
 import type { DeleteSite } from './types';
 
+/** The button is in the footer, outside of the form. */
+const FORM_ID = 'admin-app-delete-site';
+
 /**
  * Asks WordPress to delete the current site. The site stays until someone clicks the link in the
  * email that WordPress sends.
@@ -25,8 +28,23 @@ export function DeleteSiteScreen( { screen, tool }: ToolProps< DeleteSite > ) {
 	useForms( ref, screen, admin );
 	const [ isConfirmed, setIsConfirmed ] = useState( false );
 
+	const submitButton = (
+		<WCButton
+			variant="primary"
+			isDestructive
+			type="submit"
+			form={ FORM_ID }
+			size="compact"
+			disabled={ ! isConfirmed }
+			accessibleWhenDisabled
+			isBusy={ admin.isNavigating }
+		>
+			{ button }
+		</WCButton>
+	);
+
 	return (
-		<AdminScreen admin={ admin }>
+		<AdminScreen admin={ admin } footer={ ! isSent && submitButton }>
 			<div ref={ ref } className="admin-app__tool">
 				{ isSent ? (
 					<EmptyState.Root className="admin-app__email-sent">
@@ -44,6 +62,7 @@ export function DeleteSiteScreen( { screen, tool }: ToolProps< DeleteSite > ) {
 					<div className="admin-app__sections">
 						<Section title={ site } description={ address }>
 							<form
+								id={ FORM_ID }
 								className="admin-app__delete-site"
 								method="post"
 								name="deletedirect"
@@ -64,17 +83,6 @@ export function DeleteSiteScreen( { screen, tool }: ToolProps< DeleteSite > ) {
 										value="1"
 									/>
 								) }
-								<WCButton
-									variant="primary"
-									isDestructive
-									type="submit"
-									size="compact"
-									disabled={ ! isConfirmed }
-									accessibleWhenDisabled
-									isBusy={ admin.isNavigating }
-								>
-									{ button }
-								</WCButton>
 							</form>
 						</Section>
 					</div>

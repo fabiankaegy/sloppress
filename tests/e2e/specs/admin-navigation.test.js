@@ -107,7 +107,7 @@ test.describe( 'The navigation of the admin', () => {
 			measure();
 		} );
 		await getItem( page, 'Settings' ).click();
-		await expect( page.getByRole( 'heading', { name: 'General Settings', level: 1 } ) ).toBeVisible();
+		await expect( page.getByRole( 'heading', { name: 'General', level: 1 } ) ).toBeVisible();
 		await expect( page.locator( '#adminmenu > .is-closing' ) ).toHaveCount( 0 );
 		const sizes = await page.evaluate( () => window.sizes );
 		expect( sizes.length ).toBeGreaterThan( 2 );
@@ -212,9 +212,9 @@ test.describe( 'The navigation of the admin', () => {
 		const tablet = await context.newPage();
 		await tablet.goto( page.url() );
 		await getItem( tablet, 'Settings' ).tap();
-		await expect( tablet.getByRole( 'heading', { name: 'General Settings', level: 1 } ) ).toBeVisible();
+		await expect( tablet.getByRole( 'heading', { name: 'General', level: 1 } ) ).toBeVisible();
 		await getSection( tablet ).getByRole( 'link', { name: 'Writing' } ).tap();
-		await expect( tablet.getByRole( 'heading', { name: 'Writing Settings', level: 1 } ) ).toBeVisible();
+		await expect( tablet.getByRole( 'heading', { name: 'Writing', level: 1 } ) ).toBeVisible();
 		await context.close();
 	} );
 
@@ -304,9 +304,12 @@ test.describe( 'The navigation of the admin', () => {
 				} )
 			)
 		);
-		await admin.visitAdminPage( 'index.php' );
-		await page.evaluate( () => window.location.assign( 'options-general.php' ) );
-		await page.waitForURL( '**/options-general.php' );
+		// The screens of the app have no view transition.
+		await admin.visitAdminPage( 'index.php', 'admin_app=off' );
+		await page.evaluate( () =>
+			window.location.assign( 'options-general.php?admin_app=off' )
+		);
+		await page.waitForURL( '**/options-general.php*' );
 		await expect.poll( () => page.evaluate( () => window.menuLayers ) ).toBe( 'clip' );
 	} );
 

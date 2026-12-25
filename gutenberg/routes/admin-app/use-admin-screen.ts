@@ -18,7 +18,7 @@ import {
 	refreshScreen,
 	useAdminNavigation,
 } from './navigation';
-import { RequestError, trackChange } from './requests';
+import { askToLogIn, RequestError, trackChange } from './requests';
 import type { ScreenData } from './screen';
 
 /**
@@ -28,7 +28,11 @@ import type { ScreenData } from './screen';
  * @param message What did not work.
  */
 function getErrorMessage( error: unknown, message?: string ) {
-	const reason = error instanceof RequestError ? error.message : undefined;
+	const { code } = error as { code?: string };
+	const known =
+		// The REST API says this when nobody is logged in anymore.
+		code === 'rest_cookie_invalid_nonce' ? askToLogIn() : error;
+	const reason = known instanceof RequestError ? known.message : undefined;
 	return (
 		[ message, reason ].filter( Boolean ).join( ' ' ) ||
 		__( 'Something went wrong. Reload the page and try again.' )
@@ -66,32 +70,70 @@ export function useAdminScreen( screen: ScreenData ) {
 	}, [] );
 
 	const [ isChanging, startChange ] = useTransition();
+	const runChange = useCallback(
+		async (
+			run: () => Promise< string | Message | void >,
+			{
+				errorMessage,
+				topic,
+				onEnd,
+				isBackground,
+			}: {
+				errorMessage?: string;
+				topic?: string;
+				onEnd?: () => void;
+				isBackground?: boolean;
+			}
+		) => {
+			// The screens from before do not show it from here on.
+			invalidateScreens();
+			const request = run().finally( async () => {
+				if ( isBackground && isOpenRef.current ) {
+					// eslint-disable-next-line no-console
+					await refreshScreen().catch( console.error );
+				}
+				onEnd?.();
+				invalidateScreens();
+			} );
+			if ( ! isBackground ) {
+				trackChange( request );
+			}
+			try {
+				const message = await request;
+				if ( message ) {
+					showMessage(
+						typeof message === 'string'
+							? { content: message, topic }
+							: message
+					);
+				}
+			} catch ( error ) {
+				// eslint-disable-next-line no-console
+				console.error( error );
+				showMessage( {
+					content: getErrorMessage( error, errorMessage ),
+					topic,
+				} );
+			}
+			if ( ! isOpenRef.current ) {
+				// Another screen is open by now, and it can show the same thing.
+				refreshScreen();
+			}
+		},
+		[]
+	);
 	const change = useCallback(
 		(
 			run: () => Promise< string | Message | void >,
-			errorMessage?: string
-		) =>
-			startChange( async () => {
-				// The screens from before do not show it from here on.
-				invalidateScreens();
-				const request = run().finally( invalidateScreens );
-				trackChange( request );
-				try {
-					const message = await request;
-					if ( message ) {
-						showMessage( message );
-					}
-				} catch ( error ) {
-					// eslint-disable-next-line no-console
-					console.error( error );
-					showMessage( getErrorMessage( error, errorMessage ) );
-				}
-				if ( ! isOpenRef.current ) {
-					// Another screen is open by now, and it can show the same thing.
-					refreshScreen();
-				}
-			} ),
-		[]
+			errorMessage?: string,
+			topic?: string
+		) => startChange( () => runChange( run, { errorMessage, topic } ) ),
+		[ runChange ]
+	);
+	const changeInBackground = useCallback(
+		( run: () => Promise< string | Message | void >, onEnd?: () => void ) =>
+			void runChange( run, { onEnd, isBackground: true } ),
+		[ runChange ]
 	);
 
 	return useMemo(
@@ -109,9 +151,16 @@ export function useAdminScreen( screen: ScreenData ) {
 			undo,
 			/**
 			 * Runs what changes something on the server, such as `callFunction()`. What `useOptimistic()` shows stays until
-			 * the server has answered, and goes away when it fails. The function can return a message.
+			 * the server has answered, and goes away when it fails. The function can return a message,
+			 * which replaces the last one with the same topic.
 			 */
 			change,
+			/**
+			 * The same for what takes long. Other screens open meanwhile, which React does not do
+			 * during `change()`. So `useOptimistic()` does not work in it. The second function runs
+			 * when the screen has the new data, or when it failed.
+			 */
+			changeInBackground,
 			isChanging,
 			messages,
 			/** Shows a message for a moment. */
@@ -125,6 +174,7 @@ export function useAdminScreen( screen: ScreenData ) {
 			submit,
 			undo,
 			change,
+			changeInBackground,
 			isChanging,
 			messages,
 		]

@@ -63,6 +63,7 @@
 	.admin-app__font-sample {
 		display: block;
 		overflow: hidden;
+		/* stylelint-disable-next-line declaration-property-value-disallowed-list -- It shows what the font looks like. */
 		font-size: 24px;
 		text-overflow: ellipsis;
 		white-space: nowrap;

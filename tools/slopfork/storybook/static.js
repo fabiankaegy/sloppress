@@ -77,7 +77,7 @@ async function saveStories( url, directory, { hasVariations } ) {
 		while ( queue.length ) {
 			const { id, variation } = queue.shift();
 			await page.goto( `${ url }/iframe.html?id=${ id }&viewMode=story&globals=view:static;variation:${ variation }` );
-			await page.waitForFunction( () => document.querySelector( '.wordpress-frame iframe[data-ready], .wordpress-errors' ) || ( ! document.querySelector( '.wordpress-story' ) && document.querySelector( 'link[href*="/@story/styles/"]' )?.sheet ), null, { timeout: 60000 } );
+			await page.waitForFunction( () => document.querySelector( '.wordpress-frame iframe[data-ready], .wordpress-errors, body.sb-show-errordisplay' ) || ( ! document.querySelector( '.wordpress-story' ) && document.querySelector( 'link[href*="/@story/styles/"]' )?.sheet ), null, { timeout: 60000 } );
 			await Promise.all( pending.splice( 0 ) );
 			// PHP wrote only a comment for some blocks, and the browser the rest.
 			for ( const { blocks, markup } of await page.evaluate( () => window.wordpressMarkup ?? [] ) ) {

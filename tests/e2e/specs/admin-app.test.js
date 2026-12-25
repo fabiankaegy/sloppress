@@ -28,6 +28,16 @@ const visitList = ( admin, query = {} ) =>
 const heading = ( page, name ) =>
 	page.getByRole( 'heading', { level: 1, name, exact: true } );
 
+/** Creates posts, because a short list has no filters. */
+const fillList = async ( postFactory ) => {
+	for ( let i = 0; i < 10; i++ ) {
+		await postFactory.create( {
+			title: postFactory.uniqueTitle( 'App other' ),
+			status: 'draft',
+		} );
+	}
+};
+
 test.use( { extraHTTPHeaders: {} } );
 
 test.describe( 'Admin app', () => {
@@ -88,7 +98,7 @@ test.describe( 'Admin app', () => {
 			'app-types',
 			`add_action( 'init', function () {
 				register_post_type( 'app_story', array( 'labels' => array( 'name' => 'Stories', 'all_items' => 'All Stories' ), 'public' => true, 'show_in_rest' => true, 'supports' => array( 'title', 'editor', 'author' ) ) );
-				register_post_type( 'app_note', array( 'label' => 'Notes', 'public' => true, 'show_in_rest' => true, 'supports' => array( 'excerpt' ) ) );
+				register_post_type( 'app_note', array( 'label' => 'Notes', 'public' => true, 'show_in_rest' => true, 'supports' => array( 'editor', 'excerpt' ) ) );
 				register_post_type( 'app_ware', array( 'label' => 'Wares', 'public' => true, 'show_in_rest' => true ) );
 				register_post_status( 'app_pitch', array( 'label' => 'Pitch', 'protected' => true ) );
 				// The posts of an earlier run may still be there.
@@ -139,16 +149,12 @@ test.describe( 'Admin app', () => {
 			.filter( { hasText: 'An idea' } )
 			.getByRole( 'button', { name: 'Actions', exact: true } )
 			.click();
-		await page.getByRole( 'menuitem', { name: 'Trash' } ).click();
-		await page
-			.getByRole( 'dialog' )
-			.getByRole( 'button', { name: 'Trash' } )
-			.click();
+		await page.getByRole( 'menuitem', { name: 'Move to trash' } ).click();
 		await page.getByRole( 'link', { name: 'Trash 1' } ).click();
 		await page.getByRole( 'button', { name: 'Empty Trash' } ).click();
 		await page
-			.getByRole( 'dialog', { name: 'Empty Trash' } )
-			.getByRole( 'button', { name: 'Delete permanently' } )
+			.getByRole( 'dialog', { name: 'Empty trash?' } )
+			.getByRole( 'button', { name: 'Empty trash' } )
 			.click();
 		await expect( page.locator( '#wp-admin-app' ) ).toContainText(
 			'1 post permanently deleted.'
@@ -192,11 +198,7 @@ test.describe( 'Admin app', () => {
 
 		await row.hover();
 		await row.getByRole( 'button', { name: 'Actions' } ).click();
-		await page.getByRole( 'menuitem', { name: 'Trash' } ).click();
-		await page
-			.getByRole( 'dialog' )
-			.getByRole( 'button', { name: 'Trash' } )
-			.click();
+		await page.getByRole( 'menuitem', { name: 'Move to trash' } ).click();
 		await expect( row ).toHaveCount( 0 );
 		await expect(
 			page.getByRole( 'link', { name: /^Trash \d+$/ } )
@@ -398,11 +400,15 @@ test.describe( 'Admin app', () => {
 		await row.hover();
 		await row.getByRole( 'button', { name: 'Actions' } ).click();
 		await expect(
-			page.getByRole( 'menuitem', { name: 'View' } )
+			page.getByRole( 'menuitem', { name: 'View', exact: true } )
 		).toBeVisible();
 		await expect(
-			page.getByRole( 'menuitem', { name: 'Trash' } )
+			page.getByRole( 'menuitem', { name: 'Move to trash' } )
 		).toHaveCount( 0 );
+		// Before the menu has the focus, it does not get the key.
+		await expect(
+			page.getByRole( 'menu', { name: 'Actions' } )
+		).toBeFocused();
 		await page.keyboard.press( 'Escape' );
 		await expect(
 			row.getByRole( 'button', { name: 'Quick edit' } )
@@ -730,6 +736,7 @@ test.describe( 'Admin app', () => {
 				categories: [ category.id ],
 			} );
 		}
+		await fillList( postFactory );
 		const asked = [];
 		page.on( 'request', ( request ) => {
 			if (
@@ -813,6 +820,7 @@ test.describe( 'Admin app', () => {
 				categories: [ categoryId ],
 			} );
 		}
+		await fillList( postFactory );
 		await visitList( admin );
 		await page.getByRole( 'button', { name: 'Add filter' } ).click();
 		await page.getByRole( 'menuitem', { name: 'Categories' } ).click();

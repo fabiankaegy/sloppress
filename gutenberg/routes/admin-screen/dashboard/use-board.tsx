@@ -104,9 +104,14 @@ export function useBoard( {
 			)
 		);
 		window.requestAnimationFrame( () =>
-			document
-				.getElementById( id )
-				?.scrollIntoView( { block: 'nearest', behavior: 'smooth' } )
+			document.getElementById( id )?.scrollIntoView( {
+				block: 'nearest',
+				behavior: window.matchMedia(
+					'(prefers-reduced-motion: reduce)'
+				).matches
+					? 'auto'
+					: 'smooth',
+			} )
 		);
 	};
 

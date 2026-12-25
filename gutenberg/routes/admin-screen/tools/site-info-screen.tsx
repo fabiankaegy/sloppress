@@ -8,7 +8,7 @@ import {
 	replaceAddress,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
-import { EmptyState } from '@wordpress/ui';
+import { Empty } from '@wordpress/routes-admin-app/empty';
 import { getNavigation } from '../tabs';
 import { useForms } from '../use-forms';
 import { copy } from './copy';
@@ -172,6 +172,7 @@ export function SiteInfoScreen( { screen, tool }: ToolProps< SiteInfo > ) {
 		>
 			<div className="admin-app__tool admin-app__health-screen">
 				<SearchControl
+					size="compact"
 					className="admin-app__info-search"
 					label={ __( 'Search site info' ) }
 					placeholder={ __( 'Search site info' ) }
@@ -190,14 +191,10 @@ export function SiteInfoScreen( { screen, tool }: ToolProps< SiteInfo > ) {
 						) ) }
 					</div>
 				) : (
-					<EmptyState.Root>
-						<EmptyState.Title>
-							{ __( 'No results' ) }
-						</EmptyState.Title>
-						<EmptyState.Description>
-							{ __( 'Try another word, such as “PHP”.' ) }
-						</EmptyState.Description>
-					</EmptyState.Root>
+					<Empty
+						title={ __( 'No results' ) }
+						text={ __( 'Try another word, such as “PHP”.' ) }
+					/>
 				) }
 				<div ref={ plugins }>
 					<PluginSections

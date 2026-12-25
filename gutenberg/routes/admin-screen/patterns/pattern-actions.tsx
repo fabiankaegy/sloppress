@@ -28,11 +28,17 @@ const getActionParts = (): Record< string, ActionParts< Pattern > > => ( {
 	},
 	'reset-post': {
 		icon: backup,
-		submitLabel: __( 'Reset' ),
-		getQuestion: () =>
-			__(
-				'Go back to the original pattern? This changes it everywhere it is used.'
+		getQuestion: ( items ) => ( {
+			title: sprintf(
+				/* translators: %s: Name of a pattern. */
+				__( 'Reset “%s”?' ),
+				getTitle( items )
 			),
+			label: __( 'Reset' ),
+			text: __(
+				'It goes back to the original pattern, everywhere it is used.'
+			),
+		} ),
 		getMessage: ( items ) =>
 			items.length > 1
 				? sprintf(
@@ -157,8 +163,9 @@ export function getPatternActions( {
 				{
 					...base,
 					icon: parts.icon,
-					modalHeader: label,
-					hideModalHeader: ! parts.input,
+					modalHeader: ( items ) =>
+						parts.getQuestion?.( items ).title ?? label,
+					modalSize: 'small',
 					modalFocusOnMount: 'firstContentElement',
 					RenderModal: ( props ) => (
 						<ActionForm

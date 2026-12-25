@@ -135,7 +135,7 @@ export function QuickDraft( {
 							disabled={ isEmpty( text ) }
 							accessibleWhenDisabled
 						>
-							{ __( 'Save Draft' ) }
+							{ __( 'Save draft' ) }
 						</WCButton>
 					</div>
 				</Stack>
@@ -143,7 +143,7 @@ export function QuickDraft( {
 			{ drafts.length > 0 && (
 				<>
 					<h3>
-						{ __( 'Your Recent Drafts' ) }
+						{ __( 'Your recent drafts' ) }
 						{ drafts.length > 3 && (
 							<a href="edit.php?post_status=draft">
 								{ __( 'View all drafts' ) }

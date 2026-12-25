@@ -1,22 +1,33 @@
 import { Button as WCButton } from '@wordpress/components';
-import { DataViews } from '@wordpress/dataviews';
 import type { Field, View } from '@wordpress/dataviews';
 import { useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
 	AdminScreen,
-	getItemCount,
 	RequestError,
 	useAdminScreen,
 	type HeaderAction,
 } from '@wordpress/routes-admin-app';
-import { EmptyState } from '@wordpress/ui';
+import { Empty } from '@wordpress/routes-admin-app/empty';
+import {
+	getItemCount,
+	AdminList,
+	type ItemWords,
+} from '@wordpress/routes-admin-app/list';
 import type { ReactNode } from 'react';
 import { NameCell, StylesPanel } from './font-parts';
 import { allowCollection, saveFonts } from './functions';
 import { downloadFiles, installFont } from './install';
 import { getNavigation } from './navigation';
 import type { Font, FontCollection, FontsData } from './types';
+
+/** What the items are. */
+const getWords = (): ItemWords => [
+	/* translators: %s: Number of fonts. */
+	__( '%s font' ),
+	/* translators: %s: Number of fonts. */
+	__( '%s fonts' ),
+];
 
 /** Where the font library of the editor keeps the same permission. */
 const PERMISSION = 'wp-font-library-google-fonts-permission';
@@ -209,41 +220,32 @@ export function CollectionScreen( {
 	let content: ReactNode;
 	if ( ! collection.isAllowed ) {
 		content = (
-			<EmptyState.Root className="admin-app__fonts-access">
-				<EmptyState.Title>
-					{ __( 'Connect to Google Fonts' ) }
-				</EmptyState.Title>
-				<EmptyState.Description>
-					{ __(
-						'To install a font, your browser downloads it from the servers of Google. It is then stored on your site, so visitors do not connect to Google. You can also upload files in the library instead.'
-					) }
-				</EmptyState.Description>
-				<EmptyState.Actions>
-					<WCButton
-						variant="primary"
-						__next40pxDefaultSize
-						isBusy={ isChanging }
-						onClick={ () => allow( true ) }
-					>
-						{ __( 'Allow access to Google Fonts' ) }
-					</WCButton>
-				</EmptyState.Actions>
-			</EmptyState.Root>
+			<Empty
+				title={ __( 'Connect to Google Fonts' ) }
+				text={ __(
+					'To install a font, your browser downloads it from the servers of Google. It is then stored on your site, so visitors do not connect to Google. You can also upload files in the library instead.'
+				) }
+			>
+				<WCButton
+					variant="primary"
+					__next40pxDefaultSize
+					isBusy={ isChanging }
+					onClick={ () => allow( true ) }
+				>
+					{ __( 'Allow access to Google Fonts' ) }
+				</WCButton>
+			</Empty>
 		);
 	} else if ( collection.error ) {
 		content = (
-			<EmptyState.Root className="admin-app__fonts-access">
-				<EmptyState.Title>
-					{ __( 'The fonts could not be loaded' ) }
-				</EmptyState.Title>
-				<EmptyState.Description>
-					{ collection.error }
-				</EmptyState.Description>
-			</EmptyState.Root>
+			<Empty
+				title={ __( 'The fonts could not be loaded' ) }
+				text={ collection.error }
+			/>
 		);
 	} else {
 		content = (
-			<DataViews
+			<AdminList
 				data={ fonts }
 				fields={ fields }
 				view={ shown.view }
@@ -267,7 +269,6 @@ export function CollectionScreen( {
 					}
 				} }
 				searchLabel={ __( 'Search fonts' ) }
-				empty={ __( 'No fonts found.' ) }
 			/>
 		);
 	}
@@ -277,7 +278,11 @@ export function CollectionScreen( {
 			admin={ admin }
 			navigation={ getNavigation( screen ) }
 			actions={ headerActions }
-			count={ total ? getItemCount( fonts.length, total ) : undefined }
+			count={
+				total
+					? getItemCount( fonts.length, total, getWords() )
+					: undefined
+			}
 			width={ open ? 'list' : 'fill' }
 			panels={
 				open && (

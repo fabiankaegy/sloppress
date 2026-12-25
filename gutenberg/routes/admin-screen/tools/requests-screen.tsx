@@ -8,13 +8,7 @@ import {
 	RequestError,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
-import {
-	CheckboxControl,
-	EmptyState,
-	InputControl,
-	Notice,
-	Text,
-} from '@wordpress/ui';
+import { CheckboxControl, InputControl, Notice, Text } from '@wordpress/ui';
 import { ActionDialog } from '../action-dialog';
 import { runListAction, useListActions } from '../list-actions';
 import { getFields, ListContent, useChangedList } from '../list-screen';
@@ -286,8 +280,14 @@ export function RequestsScreen( {
 				icon: trash,
 				isEligible: ( { id, request } ) =>
 					! running[ id ] && request!.status !== 'request-confirmed',
-				hideModalHeader: true,
-				modalHeader: __( 'Force erase personal data' ),
+				modalHeader: ( [ { title } ] ) =>
+					sprintf(
+						/* translators: %s: An email address. */
+						__( 'Erase the personal data of %s?' ),
+						title
+					),
+				modalSize: 'small',
+				modalFocusOnMount: 'firstContentElement',
 				RenderModal: ( { items: [ item ], closeModal } ) => (
 					<ActionDialog
 						label={ __( 'Force erase personal data' ) }
@@ -296,12 +296,8 @@ export function RequestsScreen( {
 						onConfirm={ async () => void run( item, 'erase' ) }
 					>
 						<Text>
-							{ sprintf(
-								/* translators: %s: An email address. */
-								__(
-									'The personal data of %s will be erased without waiting for their confirmation. This cannot be undone.'
-								),
-								item.title
+							{ __(
+								'This person has not confirmed the request. You can’t undo this.'
 							) }
 						</Text>
 					</ActionDialog>
@@ -333,25 +329,16 @@ export function RequestsScreen( {
 						onClick: () => setIsAdding( true ),
 					},
 				] }
-				empty={
-					// Not when a search or a view has none.
-					list.args.s || list.args[ 'filter-status' ] ? undefined : (
-						<EmptyState.Root className="admin-app__requests-empty">
-							<EmptyState.Title>
-								{ __( 'No requests here' ) }
-							</EmptyState.Title>
-							<EmptyState.Description>
-								{ tool.isErase
-									? __(
-											'When someone asks you to erase their personal data, add their request and it will show up here.'
-										)
-									: __(
-											'When someone asks for a copy of their personal data, add their request and it will show up here.'
-										) }
-							</EmptyState.Description>
-						</EmptyState.Root>
-					)
-				}
+				empty={ {
+					emptyTitle: __( 'No requests here' ),
+					emptyText: tool.isErase
+						? __(
+								'When someone asks you to erase their personal data, add their request and it will show up here.'
+							)
+						: __(
+								'When someone asks for a copy of their personal data, add their request and it will show up here.'
+							),
+				} }
 				before={
 					<Notice.List className="admin-app__request-results">
 						{ results.map(

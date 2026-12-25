@@ -1,8 +1,9 @@
+import { useMergeRefs } from '@wordpress/compose';
 import { useLayoutEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { chevronLeft, closeSmall } from '@wordpress/icons';
 import { Text } from '@wordpress/ui';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { AdminPage } from './admin-page';
 import { FrameIconButton } from './icon-button';
 
@@ -34,8 +35,10 @@ const isHidden = ( element: Element | null ) =>
  * @param props.width      How wide it is.
  * @param props.hasPadding Whether there is room around the content.
  * @param props.isOpen     Whether to show it when there is no room for all panels.
+ * @param props.isEmpty    Whether there is only a hint, such as how to select something. Without room for two panels, it does not show.
  * @param props.canClose   Whether it only shows while it is open, also when there is room.
  * @param props.onClose    Called when the user goes back, or closes it.
+ * @param props.panelProps Properties for the element of the panel, such as events.
  * @param props.children   The content.
  */
 export function AdminPanel( {
@@ -48,8 +51,10 @@ export function AdminPanel( {
 	width = 'fill',
 	hasPadding = false,
 	isOpen,
+	isEmpty = false,
 	canClose = false,
 	onClose,
+	panelProps,
 	children,
 }: {
 	title: string;
@@ -61,42 +66,57 @@ export function AdminPanel( {
 	width?: PanelWidth;
 	hasPadding?: boolean;
 	isOpen: boolean;
+	isEmpty?: boolean;
 	canClose?: boolean;
 	onClose: () => void;
+	panelProps?: Omit< ComponentProps< 'div' >, 'className' >;
 	children: ReactNode;
 } ) {
 	const ref = useRef< HTMLDivElement >( null );
+	const mergedRef = useMergeRefs( [ ref, panelProps?.ref ] );
 	const openerRef = useRef< Element >( null );
 
 	// The focus only moves when what had it is not there anymore.
-	const wasOpenRef = useRef( isOpen );
+	const lastRef = useRef( { isOpen, isEmpty } );
 	useLayoutEffect( () => {
-		if ( wasOpenRef.current === isOpen ) {
+		const last = lastRef.current;
+		if ( last.isOpen === isOpen && last.isEmpty === isEmpty ) {
 			return;
 		}
-		wasOpenRef.current = isOpen;
+		lastRef.current = { isOpen, isEmpty };
 		const { activeElement } = document;
-		if ( isOpen ) {
+		if (
+			isOpen &&
+			activeElement !== document.body &&
+			! ref.current?.contains( activeElement )
+		) {
 			openerRef.current = activeElement;
 		}
 		// One that closes with an animation is still there for a moment.
 		const isLeaving =
 			! isOpen && canClose && ref.current?.contains( activeElement );
 		if ( isLeaving || isHidden( activeElement ) ) {
-			const next = isOpen ? ref.current : openerRef.current;
+			const next =
+				isOpen && ! isHidden( ref.current )
+					? ref.current
+					: openerRef.current;
 			( next as HTMLElement | null )?.focus();
 		}
-	}, [ isOpen, canClose ] );
+	}, [ isOpen, isEmpty, canClose ] );
 
 	return (
 		// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- For the Escape key of what is in it.
 		<div
-			ref={ ref }
+			{ ...panelProps }
+			ref={ mergedRef }
 			tabIndex={ -1 }
 			onKeyDown={ ( event ) => {
+				panelProps?.onKeyDown?.( event );
 				if (
 					canClose &&
 					event.key === 'Escape' &&
+					// Then it is for the word that someone writes, for example in Japanese.
+					! event.nativeEvent.isComposing &&
 					! event.defaultPrevented
 				) {
 					onClose();
@@ -105,6 +125,7 @@ export function AdminPanel( {
 			className={ [
 				`admin-app__panel is-${ width }`,
 				isOpen && 'is-open',
+				isEmpty && 'is-empty',
 				canClose && 'can-close',
 				! hasHeader && 'has-no-header',
 			]

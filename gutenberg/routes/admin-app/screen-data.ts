@@ -21,7 +21,13 @@ export function readData( source: Document ): AppData | undefined {
 	if ( ! json ) {
 		return undefined;
 	}
-	const data = JSON.parse( json ) as AppData;
+	let data: AppData;
+	try {
+		data = JSON.parse( json );
+	} catch {
+		// The connection ended before the page did. Then it loads again.
+		return undefined;
+	}
 	const { screen } = data;
 	for ( const element of source.getElementById( PRINTED_ID )?.children ??
 		[] ) {

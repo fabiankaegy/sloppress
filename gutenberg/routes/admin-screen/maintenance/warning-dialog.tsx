@@ -40,7 +40,8 @@ export function WarningDialog( {
 				<Stack direction="row" gap="sm" justify="flex-end">
 					<WCButton
 						__next40pxDefaultSize
-						variant="tertiary"
+						variant="secondary"
+						className="admin-app__cancel"
 						href={ back.url }
 					>
 						{ back.label }

@@ -1,11 +1,13 @@
 import {
 	createElement,
 	useEffect,
+	useState,
 	useSyncExternalStore,
 } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 import {
-	getPageBundle,
 	getRegisteredBundle,
+	getScreenBundle,
 	loadBundle,
 	subscribeBundles,
 	useLocation,
@@ -14,23 +16,45 @@ import { ContentScreen } from './content-screen';
 import { ErrorScreen, type AdminError } from './error-screen';
 import type { Screen } from './types';
 
-function LazyBundle( {
-	bundle,
+function ScreenBundle( {
+	name,
 	props,
 }: {
-	bundle: string;
+	name: string;
 	props: Record< string, any >;
 } ) {
 	const ScreenComponent = useSyncExternalStore( subscribeBundles, () =>
-		getRegisteredBundle( bundle )
+		getRegisteredBundle( name )
 	);
+	const [ error, setError ] = useState< Error >();
 	useEffect( () => {
 		if ( ! ScreenComponent ) {
-			void loadBundle( bundle );
+			loadBundle( name ).catch( setError );
 		}
-	}, [ bundle, ScreenComponent ] );
+	}, [ name, ScreenComponent ] );
 	if ( ! ScreenComponent ) {
-		return null;
+		if ( error && props.screen.classicUrl ) {
+			// `ClassicFallback` opens the classic screen.
+			throw error;
+		}
+		return error ? (
+			<ErrorScreen
+				screen={ props.screen }
+				error={ {
+					title: props.screen.title,
+					html: __(
+						'This screen could not be loaded. Check your connection. The script of a plugin can also be the reason.'
+					),
+					actions: [
+						{
+							label: __( 'Reload' ),
+							url: window.location.href,
+						},
+					],
+					homeUrl: 'index.php',
+				} }
+			/>
+		) : null;
 	}
 	return createElement( ScreenComponent, props );
 }
@@ -41,52 +65,52 @@ function LazyBundle( {
  * live in split bundles loaded on demand or in idle time.
  */
 export function AdminApp() {
-	const { screen: data, page, posts, error } = useLocation().data;
+	const { data } = useLocation();
+	const { page, posts, post, error } = data;
 	if ( error ) {
-		return <ErrorScreen screen={ data } error={ error as AdminError } />;
-	}
-	if ( posts ) {
-		const list = data as any;
 		return (
-			<LazyBundle
-				key={ `posts-${ list.postType }` }
-				bundle="posts"
-				props={ { screen: list, posts } }
+			<ErrorScreen screen={ data.screen } error={ error as AdminError } />
+		);
+	}
+	const bundle = getScreenBundle( data );
+	if ( posts ) {
+		const screen = data.screen as any;
+		return (
+			<ScreenBundle
+				key={ `posts-${ screen.postType }` }
+				name="posts"
+				props={ { screen, posts } }
 			/>
 		);
 	}
-	const screen = data as Screen;
-	if (
-		page ||
-		screen.dashboard ||
-		screen.request ||
-		screen.options ||
-		screen.directory ||
-		screen.themes ||
-		screen.tool ||
-		screen.media
-	) {
+	const screen = data.screen as Screen;
+	if ( post ) {
 		return (
-			<LazyBundle
-				key={ `more-${ screen.file }-${ page ?? '' }` }
-				bundle={ page ? getPageBundle( page ) : 'more' }
+			<ScreenBundle
+				key={ `post-${ post }` }
+				name="post-form"
+				props={ { screen } }
+			/>
+		);
+	}
+	const { file, args, list } = screen;
+	if ( bundle === 'list' ) {
+		return (
+			<ScreenBundle
+				key={ `${ file } ${ list!.args.taxonomy } ${ list!.args.id }` }
+				name={ bundle }
+				props={ { screen, list } }
+			/>
+		);
+	}
+	if ( bundle ) {
+		return (
+			<ScreenBundle
+				key={ `more-${ file }-${ page ?? '' }` }
+				name={ bundle }
 				props={ { screen, page } }
 			/>
 		);
 	}
-	if ( screen.list ) {
-		return (
-			<LazyBundle
-				key={ `${ screen.file } ${ screen.list.args.taxonomy } ${ screen.list.args.id }` }
-				bundle="list"
-				props={ { screen, list: screen.list } }
-			/>
-		);
-	}
-	return (
-		<ContentScreen
-			key={ `${ screen.file } ${ screen.args.id }` }
-			screen={ screen }
-		/>
-	);
+	return <ContentScreen key={ `${ file } ${ args.id }` } screen={ screen } />;
 }

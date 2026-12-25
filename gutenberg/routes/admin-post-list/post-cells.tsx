@@ -27,17 +27,36 @@ const STATUS_ICONS: Record< string, ReactNode > = {
 export function Title( { title, states }: Pick< Post, 'title' | 'states' > ) {
 	return (
 		<span className="admin-post-list__title">
-			<span className="admin-post-list__title-text">
+			<span
+				className="admin-post-list__title-text admin-app__phone-title"
+				dir="auto"
+			>
 				{ title || __( '(no title)' ) }
 			</span>
 			{ states.map( ( state ) => (
-				<span key={ state } className="admin-post-list__state">
+				<span key={ state } className="admin-app__badge">
 					{ state }
 				</span>
 			) ) }
 		</span>
 	);
 }
+
+/**
+ * Returns what the list says behind the title of a post. Without a column for the status, that
+ * is also a status such as "Draft".
+ *
+ * @param post             The post.
+ * @param post.status
+ * @param post.statusLabel The name of the status, when the list has no column for it.
+ * @param post.states      What WordPress says behind the title.
+ */
+export const getTitleStates = ( {
+	status,
+	statusLabel,
+	states,
+}: Pick< Post, 'status' | 'states' > & { statusLabel?: string } ) =>
+	statusLabel && status !== 'publish' ? [ statusLabel, ...states ] : states;
 
 export function Status( {
 	status,

@@ -1,6 +1,6 @@
-import type { ListChange } from '@wordpress/routes-admin-app';
+import { type ListChange } from '@wordpress/routes-admin-app/list';
 import { getStatus } from './list-view';
-import { Status, Title } from './post-cells';
+import { getTitleStates, Status, Title } from './post-cells';
 import type { Item, Screen, ViewListEntry } from './types';
 
 /**
@@ -50,19 +50,35 @@ const STATUS_AFTER: Record< string, string | undefined > = {
  * @param action          The name of the action.
  * @param items           The posts.
  * @param value           The new title, or the new order.
+ * @param shown           The posts on the page.
  */
 export function getActionChange(
 	{ viewList }: Screen,
 	action: string,
 	items: Item[],
-	value = ''
+	value = '',
+	shown = items
 ): ListChange< Item > {
 	const ids = new Set( items.map( ( { id } ) => id ) );
 	if ( action in STATUS_AFTER ) {
+		const getItemCounts = ( { status }: Item ) =>
+			getCounts( viewList, status, STATUS_AFTER[ action ] );
+		const shownIds = new Set( shown.map( ( { id } ) => id ) );
+		const others = items.filter( ( { id } ) => ! shownIds.has( id ) );
+		const counts: Record< string, number > = {};
+		for ( const item of others ) {
+			for ( const [ view, number ] of Object.entries(
+				getItemCounts( item )
+			) ) {
+				counts[ view ] = ( counts[ view ] ?? 0 ) + number;
+			}
+		}
 		return {
 			update: ( item ) => ( ids.has( item.id ) ? null : item ),
-			getCounts: ( { status } ) =>
-				getCounts( viewList, status, STATUS_AFTER[ action ] ),
+			getCounts: getItemCounts,
+			...( others.length && {
+				elsewhere: { total: -others.length, counts },
+			} ),
 		};
 	}
 	if ( action === 'rename-post' ) {
@@ -82,7 +98,7 @@ export function getActionChange(
  * @param changes.title
  * @param changes.status
  * @param changes.statusLabel The name of the status.
- * @param shownStatus         The statuses in the open view, when it does not have all.
+ * @param shownStatus         The status of the posts in the open view, when it does not have all.
  */
 export function getEdit(
 	{ viewList }: Pick< Screen, 'viewList' >,
@@ -92,7 +108,7 @@ export function getEdit(
 		status,
 		statusLabel = '',
 	}: { title?: string; status?: string; statusLabel?: string },
-	shownStatus?: string[]
+	shownStatus?: string | string[]
 ): ListChange< Item > {
 	const ids = new Set( items.map( ( { id } ) => id ) );
 	return {
@@ -104,19 +120,29 @@ export function getEdit(
 			) {
 				return item;
 			}
-			if ( status && shownStatus && ! shownStatus.includes( status ) ) {
+			if (
+				status &&
+				shownStatus &&
+				! [ shownStatus ].flat().includes( status )
+			) {
 				return null;
 			}
 			const changed = {
 				...item,
 				title: title ?? item.title,
 				status: status ?? item.status,
+				...( status && item.statusLabel && { statusLabel } ),
 			};
 			return {
 				...changed,
 				cells: {
 					...item.cells,
-					title: <Title { ...changed } />,
+					title: (
+						<Title
+							title={ changed.title }
+							states={ getTitleStates( changed ) }
+						/>
+					),
 					...( status && {
 						status: (
 							<Status

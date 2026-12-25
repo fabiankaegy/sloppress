@@ -35,14 +35,17 @@ const runAction = async ( page, text, name ) => {
 		.click();
 };
 
-/** Moves a post to the Trash, and confirms it. */
-const trashPost = async ( page, title ) => {
-	await runAction( page, title, 'Trash' );
-	await page
-		.getByRole( 'dialog' )
-		.getByRole( 'button', { name: 'Trash' } )
-		.click();
+/** Uses the dialog that shows when nobody is logged in anymore. */
+const logInAgain = async ( page, { username, password } ) => {
+	const login = page.frameLocator( '#wp-auth-check-frame' );
+	await login.getByLabel( 'Username or Email Address' ).fill( username );
+	await login.getByLabel( 'Password', { exact: true } ).fill( password );
+	await login.getByRole( 'button', { name: 'Log In' } ).click();
+	await expect( page.locator( '#wp-auth-check-wrap' ) ).toBeHidden();
 };
+
+/** Moves a post to the Trash. There is no question, because "Undo" takes it back. */
+const trashPost = ( page, title ) => runAction( page, title, 'Move to trash' );
 
 const isFunction = ( request ) =>
 	'x-wp-admin-app-function' in request.headers();
@@ -216,6 +219,35 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		);
 	} );
 
+	test( 'shows the same message when the editor moves a post to the trash', async ( {
+		admin,
+		editor,
+		page,
+		postFactory,
+	} ) => {
+		const [ post ] = await openPosts( { admin, postFactory }, [ 'draft' ] );
+		await admin.visitAdminPage( 'post.php', `post=${ post.id }&action=edit` );
+		await editor.setPreferences( 'core/edit-post', { welcomeGuide: false } );
+		await editor.openDocumentSettingsSidebar();
+		await page
+			.getByRole( 'region', { name: 'Editor settings' } )
+			.getByRole( 'button', { name: 'Actions' } )
+			.click();
+		await page.getByRole( 'menuitem', { name: 'Trash' } ).click();
+		await page
+			.getByRole( 'dialog' )
+			.getByRole( 'button', { name: 'Trash' } )
+			.click();
+		await page.waitForURL( /edit\.php/ );
+		const message = snackbar( page, '1 post moved to the Trash.' );
+		await expect( message ).toBeVisible();
+		await expect( getApp( page ).locator( '#message' ) ).toHaveCount( 0 );
+		await message.getByRole( 'button', { name: 'Undo' } ).click();
+		await expect(
+			snackbar( page, '1 post restored from the Trash.' )
+		).toBeVisible();
+	} );
+
 	test( 'draws only the row that changes', async ( {
 		admin,
 		page,
@@ -327,16 +359,128 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			`add_filter( 'nonce_life', fn() => 5 * DAY_IN_SECONDS );`
 		);
 		await trashPost( page, post.title );
-		await expect( snackbar( page, 'was out of date' ) ).toBeVisible();
-		await expect( row( page, post.title ) ).toBeVisible();
-		expect( ( await getPost( requestUtils, post ) ).status ).toBe(
-			'publish'
-		);
-
-		// The answer had the current version.
-		await trashPost( page, post.title );
 		await expect( snackbar( page, 'moved to the trash' ) ).toBeVisible();
 		await expect( row( page, post.title ) ).toHaveCount( 0 );
+	} );
+
+	test( 'keeps a quick edit when nobody is logged in anymore', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const [ post ] = await openPosts( { admin, postFactory }, [ 'draft' ] );
+		await row( page, post.title ).hover();
+		await row( page, post.title )
+			.getByRole( 'button', { name: 'Quick edit' } )
+			.click();
+		const dialog = page
+			.getByRole( 'dialog' )
+			.filter( { has: page.getByRole( 'textbox', { name: 'Title' } ) } );
+		const title = `${ post.title } renamed`;
+		await dialog.getByRole( 'textbox', { name: 'Title' } ).fill( title );
+
+		await page.context().clearCookies();
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( dialog ).toContainText( 'You are logged out.' );
+		await logInAgain( page, requestUtils.user );
+
+		await expect(
+			dialog.getByRole( 'textbox', { name: 'Title' } )
+		).toHaveValue( title );
+		// The nonce of the page is from the session before.
+		await dialog.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( snackbar( page, '1 item updated.' ) ).toBeVisible();
+		expect( ( await getPost( requestUtils, post ) ).title.raw ).toBe(
+			title
+		);
+	} );
+
+	test( 'keeps a form when nobody is logged in anymore', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await admin.visitAdminPage( 'options-general.php' );
+		await waitForApp( page );
+		const tagline = page.getByRole( 'textbox', { name: 'Tagline' } );
+		const before = await tagline.inputValue();
+		const text = `Tagline ${ randomUUID() }`;
+		await tagline.fill( text );
+		const save = getApp( page ).getByRole( 'button', { name: 'Save' } );
+		await page.context().clearCookies();
+		await save.click();
+		await expect( snackbar( page, 'You are logged out.' ) ).toBeVisible();
+		await logInAgain( page, requestUtils.user );
+		await expect( tagline ).toHaveValue( text );
+
+		await save.click();
+		await expect( snackbar( page, 'Settings saved.' ) ).toBeVisible();
+		await page.reload();
+		await expect( tagline ).toHaveValue( text );
+		await tagline.fill( before );
+		await save.click();
+		await expect( snackbar( page, 'Settings saved.' ) ).toBeVisible();
+	} );
+
+	test( 'keeps a form that needs a page load when nobody is logged in anymore', async ( {
+		admin,
+		page,
+		requestUtils,
+		muPlugin,
+	} ) => {
+		// The app can not run a file with a timer again.
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_form_with_page_load',
+			`
+			add_action( 'init', function () {
+				if ( isset( $_GET['e2e-timer'] ) ) {
+					header( 'Content-Type: text/javascript' );
+					exit( 'setInterval( () => {}, 1000 ); jQuery( document ).on( "submit", "form", () => { sessionStorage.submits = 1 + Number( sessionStorage.submits || 0 ); } );' );
+				}
+			} );
+			add_action( 'admin_enqueue_scripts', function ( $file ) {
+				if ( 'options-general.php' === $file ) {
+					wp_enqueue_script( 'e2e-timer', home_url( '/?e2e-timer=1' ), array( 'jquery' ), '1', true );
+				}
+			} );`
+		);
+		await admin.visitAdminPage( 'options-general.php' );
+		await waitForApp( page );
+		const tagline = page.getByRole( 'textbox', { name: 'Tagline' } );
+		const before = await tagline.inputValue();
+		const text = `Tagline ${ randomUUID() }`;
+		await tagline.fill( text );
+		const save = getApp( page ).getByRole( 'button', { name: 'Save' } );
+		// The plugin of this test has a cookie too.
+		await page.context().clearCookies( { name: /^wordpress_/ } );
+		await save.click();
+		await expect( snackbar( page, 'You are logged out.' ) ).toBeVisible();
+		await logInAgain( page, requestUtils.user );
+		await expect( tagline ).toHaveValue( text );
+
+		const saveWithPageLoad = async () => {
+			const load = page.waitForEvent( 'load' );
+			await save.click();
+			await load;
+			await waitForApp( page );
+		};
+		await saveWithPageLoad();
+		await expect( tagline ).toHaveValue( text );
+		await page.reload();
+		await waitForApp( page );
+		await expect( tagline ).toHaveValue( text );
+
+		// Without a new login, the scripts see the form once.
+		const getSubmits = () =>
+			page.evaluate( () => Number( window.sessionStorage.submits ) );
+		const submits = await getSubmits();
+		await tagline.fill( before );
+		await saveWithPageLoad();
+		expect( await getSubmits() ).toBe( submits + 1 );
+		await expect( tagline ).toHaveValue( before );
 	} );
 
 	test( 'shows a quick edit at once, and keeps it when it does not work', async ( {
@@ -503,6 +647,12 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			.click();
 		const dialog = page.getByRole( 'dialog', { name: 'Edit 2 items' } );
 		const input = page.getByRole( 'combobox', { name: 'Add item' } );
+		// The first Escape only closes the suggestions. The popover can be on top of the next field.
+		const closePopover = () =>
+			expect( async () => {
+				await input.press( 'Escape' );
+				await expect( input ).toBeHidden( { timeout: 500 } );
+			} ).toPass();
 		await expect( dialog ).toContainText( food.name );
 		await expect( dialog ).not.toContainText( sweets.name );
 
@@ -513,7 +663,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await page.getByRole( 'button', { name: 'Remove item' } ).click();
 		await input.fill( drinks.name.slice( 0, -4 ) );
 		await page.getByRole( 'option', { name: drinks.name } ).click();
-		await page.keyboard.press( 'Escape' );
+		await closePopover();
 
 		const tag = `Tea ${ randomUUID() }`;
 		await dialog
@@ -524,7 +674,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		).toBeVisible();
 		await input.fill( tag );
 		await page.keyboard.press( 'Enter' );
-		await page.keyboard.press( 'Escape' );
+		await closePopover();
 		await expect( dialog ).toContainText( tag );
 		await dialog.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( snackbar( page, '2 items updated.' ) ).toBeVisible();
@@ -538,7 +688,8 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			sweets.name
 		);
 
-		// The form for one post has all of its terms.
+		// The form for one post has all of its terms. Single posts have no actions while several are selected.
+		await page.keyboard.press( 'Escape' );
 		await row( page, posts[ 0 ].title ).hover();
 		await row( page, posts[ 0 ].title )
 			.getByRole( 'button', { name: 'Quick edit' } )
@@ -549,7 +700,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await page.getByRole( 'button', { name: 'Remove item' } ).click();
 		await input.fill( 'Milk' );
 		await page.keyboard.press( 'Enter' );
-		await page.keyboard.press( 'Escape' );
+		await closePopover();
 		await quickEdit.getByRole( 'button', { name: 'Save' } ).click();
 		await expect( row( page, posts[ 0 ].title ) ).toContainText( 'Milk' );
 		await expect( row( page, posts[ 0 ].title ) ).not.toContainText( tag );
@@ -580,11 +731,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			.first()
 			.click();
 		await getApp( page )
-			.getByRole( 'button', { name: 'Trash', exact: true } )
-			.click();
-		await page
-			.getByRole( 'dialog' )
-			.getByRole( 'button', { name: 'Trash' } )
+			.getByRole( 'button', { name: 'Move to trash', exact: true } )
 			.click();
 		await expect(
 			snackbar( page, '3 items moved to the trash.' )
@@ -602,7 +749,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 			'draft'
 		);
 
-		await runAction( page, deleted.title, 'Permanently delete' );
+		await runAction( page, deleted.title, 'Delete permanently' );
 		await page
 			.getByRole( 'dialog' )
 			.getByRole( 'button', { name: 'Delete permanently' } )
@@ -737,7 +884,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await runAction( page, text, 'Approve' );
 		await expect( row( page, text ) ).toContainText( 'Approved' );
 		// The server gets this one after the first.
-		await runAction( page, text, 'Trash' );
+		await runAction( page, text, 'Move to trash' );
 		await expect( row( page, text ) ).toHaveCount( 0 );
 		release();
 
@@ -781,7 +928,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		const checkPage = await markPage( page );
 		let release = await holdRequests( page, isCommentAction );
 		await runAction( page, text, 'Approve' );
-		await runAction( page, text, 'Trash' );
+		await runAction( page, text, 'Move to trash' );
 		await getApp( page )
 			.getByRole( 'link', { name: /^Trash/ } )
 			.click();
@@ -795,7 +942,7 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await waitForApp( page );
 		release = await holdRequests( page, isCommentAction );
 		await runAction( page, text, 'Approve' );
-		await runAction( page, text, 'Trash' );
+		await runAction( page, text, 'Move to trash' );
 		await page.evaluate( () => {
 			const link = document.createElement( 'a' );
 			link.href = '/';

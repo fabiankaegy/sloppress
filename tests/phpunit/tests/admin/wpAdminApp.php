@@ -552,6 +552,9 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				return $views + array(
 					'long'    => '<a href="edit.php?post_type=post&amp;length=long" class="current">Long &amp; good <span class="count">(2)</span></a>',
 					'reports' => '<a href="admin.php?page=reports">Reports</a>',
+					// Some plugins have the number in the text, also when there is nothing.
+					'short'   => '<a href="admin.php?page=short">Short</a> (1,200)',
+					'none'    => '<a href="admin.php?page=none">None</a> (0)',
 					'text'    => 'No link',
 				);
 			}
@@ -567,6 +570,11 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 					'label' => 'Reports',
 					'count' => null,
 					'url'   => 'admin.php?page=reports',
+				),
+				array(
+					'label' => 'Short',
+					'count' => 1200,
+					'url'   => 'admin.php?page=short',
 				),
 			),
 			$this->get_table()->get_extra_views()
@@ -736,6 +744,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$posts = $this->get_posts( 'page', $view );
 		$this->assertSame(
 			array(
+				0          => 0, // The homepage, which shows the latest posts.
 				$parent_id => 0,
 				$child     => 1,
 			),
@@ -871,7 +880,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				'post_content' => 'Tea',
 			)
 		);
-		$this->assertNull( $this->get_posts( 'page' )['items'][0]['record'], 'Only plugins need the record.' );
+		$this->assertNull( $this->get_posts( 'page' )['items'][1]['record'], 'Only plugins need the record.' );
 
 		add_action(
 			'wp_entity_actions_api_init',
@@ -885,7 +894,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		);
 		$this->reset_registry( 'WP_Entity_Actions_Registry' );
 		$actions = wp_admin_app_get_post_list_screen( 'page' )['pluginActions'];
-		$record  = $this->get_posts( 'page' )['items'][0]['record'];
+		$record  = $this->get_posts( 'page' )['items'][1]['record'];
 		remove_all_actions( 'wp_entity_actions_api_init' );
 		$this->reset_registry( 'WP_Entity_Actions_Registry' );
 
@@ -951,6 +960,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 			'an action'      => array( 'posts/run-action', array( 'move-to-trash', $ids ) ),
 			'the view'       => array( 'posts/save-view', array( array( 'perPage' => 50 ) ) ),
 			'filter values'  => array( 'posts/get-field-elements', array( 'author' ) ),
+			'all posts'      => array( 'posts/get-all', array() ),
 			'quick edit'     => array( 'posts/get-quick-edit', array( $ids ) ),
 			'saving changes' => array( 'posts/save-quick-edit', array( $ids, array( 'title' => 'Coffee' ) ) ),
 		);
@@ -987,6 +997,73 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertSame( 0, wp_admin_app_run_post_action( 'post', 'set-as-homepage', array( $own ) )['done'] );
 
 		$this->assertWPError( wp_admin_app_get_quick_edit( 'post', array( $other ) ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_all_posts
+	 * @covers ::wp_admin_app_query_post_ids
+	 */
+	public function test_all_posts_that_match_are_there_on_every_page() {
+		$drafts  = self::factory()->post->create_many( 25, array( 'post_status' => 'draft' ) );
+		$private = self::factory()->post->create( array( 'post_status' => 'private' ) );
+		self::factory()->post->create_many( 2, array( 'post_status' => 'trash' ) );
+		self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$_GET['paged']     = '9';
+		$_REQUEST['paged'] = '9';
+		$get_ids           = static function ( $status ) {
+			$_GET['post_status'] = $status;
+			$ids                 = array_merge( ...array_column( wp_admin_app_get_all_posts( 'post' ), 'ids' ) );
+			sort( $ids );
+			return $ids;
+		};
+
+		$this->assertSame( $drafts, $get_ids( 'draft' ) );
+		$this->assertSame( array( ...$drafts, $private ), array_values( array_intersect( $get_ids( '' ), array( ...$drafts, $private ) ) ) );
+
+		$_GET['post_status'] = 'trash';
+		$groups              = wp_admin_app_get_all_posts( 'post' );
+		$this->assertCount( 1, $groups, 'Posts that are the same are one group.' );
+		$this->assertSame( array( 'restore', 'permanently-delete' ), $groups[0]['actions'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_all_posts
+	 */
+	public function test_all_posts_say_what_the_user_can_do_with_them() {
+		$own   = self::factory()->post->create( array( 'post_author' => self::$author_id ) );
+		$other = self::factory()->post->create( array( 'post_author' => self::$admin_id ) );
+		// Someone who can edit all posts, but only delete their own.
+		$user = get_user_by( 'id', self::$author_id );
+		$user->add_cap( 'edit_others_posts' );
+		wp_set_current_user( 0 );
+		wp_set_current_user( self::$author_id );
+
+		$actions = array();
+		foreach ( wp_admin_app_get_all_posts( 'post' ) as $group ) {
+			$actions += array_fill_keys( $group['ids'], $group['actions'] );
+		}
+		$this->assertSame( array( 'quick-edit', 'move-to-trash' ), $actions[ $own ] );
+		$this->assertSame( array( 'quick-edit' ), $actions[ $other ] );
+
+		$user->remove_cap( 'edit_others_posts' );
+		wp_set_current_user( 0 );
+		wp_set_current_user( self::$author_id );
+		$this->assertWPError( wp_admin_app_get_all_posts( 'post' ), 'The list has a screen of its own for them.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_restore_post
+	 */
+	public function test_undo_gives_posts_the_status_from_before_the_trash() {
+		$post_id = self::factory()->post->create( array( 'post_status' => 'private' ) );
+		foreach ( array(
+			'undo' => 'private',
+			''     => 'draft',
+		) as $value => $status ) {
+			wp_trash_post( $post_id );
+			wp_admin_app_run_post_action( 'post', 'restore', array( $post_id ), $value );
+			$this->assertSame( $status, get_post_status( $post_id ) );
+		}
 	}
 
 	/**
@@ -1088,7 +1165,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$this->assertSame( array( 'isAny' ), $filters['status']['operators'] );
 		$this->assertTrue( $filters['status']['isPrimary'] );
 		$this->assertArrayNotHasKey( 'isPrimary', $filters['categories'] );
-		$this->assertSame( 'Search Posts', $screen['labels']['search'] );
+		$this->assertSame( 'Search posts', $screen['labels']['search'] );
 	}
 
 	/**
@@ -1126,6 +1203,17 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_replace_transition
+	 */
+	public function test_the_app_has_no_view_transitions() {
+		wp_enqueue_view_transitions_admin_css();
+		wp_admin_app_enqueue();
+		$this->assertSame( 0, has_action( 'admin_print_styles', 'wp_admin_app_replace_transition' ) );
+		$this->assertStringContainsString( 'href="#wpbody"', get_echo( 'wp_admin_app_replace_transition' ), 'The page waits for its frame.' );
+		$this->assertFalse( wp_style_is( 'wp-view-transitions-admin' ) );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_quick_edit
 	 * @covers ::wp_admin_app_get_quick_edit_layout
 	 */
@@ -1154,6 +1242,33 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 
 		wp_set_current_user( self::$author_id );
 		$this->assertArrayNotHasKey( 'author', $get( array( $ids[0] ) )[1] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_quick_edit_fields
+	 */
+	public function test_quick_edit_has_an_author_who_can_not_write_anymore() {
+		$author_id = self::factory()->user->create(
+			array(
+				'role'         => 'subscriber',
+				'display_name' => 'Former author',
+			)
+		);
+		$post_id   = self::factory()->post->create( array( 'post_author' => $author_id ) );
+		$elements  = wp_admin_app_get_quick_edit_fields( 'post', array( $post_id ) )['author']['elements'];
+
+		$this->assertSame( 'Former author', array_column( $elements, 'label', 'value' )[ $author_id ] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_post_date
+	 */
+	public function test_dates_have_the_format_of_the_site() {
+		update_option( 'date_format', 'd.m.Y' );
+		update_option( 'time_format', 'H:i' );
+		$post = self::factory()->post->create_and_get( array( 'post_date' => '2020-03-09 14:05:00' ) );
+
+		$this->assertSame( '09.03.2020 14:05', wp_admin_app_get_post_date( $post )['time'] );
 	}
 
 	/**
@@ -1302,6 +1417,53 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_init
+	 * @covers ::wp_admin_app_balance_html
+	 *
+	 * @dataProvider data_broken_notices
+	 *
+	 * @param string $notice   What a plugin prints.
+	 * @param string $expected The text that shows.
+	 */
+	public function test_a_broken_notice_does_not_contain_the_rest_of_the_page( $notice, $expected ) {
+		$_GET['post_type'] = 'post';
+		$open              = wp_admin_app_post_list_init( 'post' );
+		add_action(
+			'admin_notices',
+			static function () use ( $notice ) {
+				echo $notice;
+			}
+		);
+		$html = get_echo(
+			static function () use ( $open ) {
+				do_action( 'admin_notices' );
+				echo $open();
+			}
+		);
+
+		$body = Dom\HTMLDocument::createFromString( "<!DOCTYPE html><body>$html", LIBXML_NOERROR )->body;
+		$this->assertSame( $expected, trim( $body->querySelector( '#wp-admin-app-printed > #wp-admin-app-notices' )->textContent ) );
+		$this->assertNotNull( $body->querySelector( '#wp-admin-app-root' ) );
+		$this->assertNull( $body->querySelector( '#wp-admin-app-notices #wp-admin-app-data' ) );
+		$this->assertIsArray( json_decode( $body->querySelector( '#wp-admin-app-data' )->textContent, true ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_broken_notices() {
+		return array(
+			'an end too many' => array( '<div class="notice">Größe</div></div></div>', 'Größe' ),
+			'no end'          => array( '<div class="notice"><p><b>Größe', 'Größe' ),
+			'an open comment' => array( '<div class="notice">Größe</div><!-- The end -', 'Größe' ),
+			'an open style'   => array( '<div class="notice">Größe</div><style>', 'Größe' ),
+			'an open script'  => array( '<div class="notice">Größe</div><script>', 'Größe' ),
+		);
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_post_list_screen
 	 */
 	public function test_the_list_checks_the_user_each_time_it_renders() {
@@ -1324,7 +1486,8 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		);
 		$log  = ini_set( 'error_log', '/dev/null' );
 		$open = wp_admin_app_post_list_init( 'post' );
-		$this->expectOutputString( '' );
+		// Nothing of the app, and the page is one of a classic screen again.
+		$this->expectOutputString( get_echo( 'wp_admin_app_print_classic_script' ) );
 		$this->assertSame( '', $open() );
 		ini_set( 'error_log', $log );
 	}
@@ -1404,6 +1567,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 				'absent'   => array(
 					'wp-components-js',
 					'wp-theme-js',
+					'wp-admin-app-ui-js',
 					'wp-admin-app-overlays-js',
 					'wp-admin-app-dataviews-js',
 					'wp-admin-app-posts-js',
@@ -1419,7 +1583,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 					'posts'  => array( 'items' => array() ),
 				),
 				'expected' => 'wp-admin-app-posts',
-				'present'  => array( 'wp-admin-app-js', 'wp-admin-app-dataviews-js', 'wp-admin-app-posts-js' ),
+				'present'  => array( 'wp-admin-app-js', 'wp-admin-app-ui-js', 'wp-admin-app-dataviews-js', 'wp-admin-app-posts-js' ),
 				'absent'   => array(
 					'wp-theme-js',
 					'wp-admin-app-overlays-js',
@@ -1437,7 +1601,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 					),
 				),
 				'expected' => 'wp-admin-app-list',
-				'present'  => array( 'wp-admin-app-js', 'wp-admin-app-dataviews-js', 'wp-admin-app-list-js' ),
+				'present'  => array( 'wp-admin-app-js', 'wp-admin-app-ui-js', 'wp-admin-app-dataviews-js', 'wp-admin-app-list-js' ),
 				'absent'   => array(
 					'wp-theme-js',
 					'wp-admin-app-overlays-js',
@@ -1455,7 +1619,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 					),
 				),
 				'expected' => 'wp-admin-app-more',
-				'present'  => array( 'wp-admin-app-js', 'wp-admin-app-dataviews-js', 'wp-admin-app-more-js' ),
+				'present'  => array( 'wp-admin-app-js', 'wp-admin-app-ui-js', 'wp-admin-app-dataviews-js', 'wp-admin-app-more-js' ),
 				'absent'   => array(
 					'wp-theme-js',
 					'wp-admin-app-overlays-js',
@@ -1481,5 +1645,34 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 			$this->assertStringContainsString( 'window.wpAdminAppBundles =', $html, "$name should publish remaining bundle map" );
 			$this->assertStringContainsString( 'window.wp?.adminApp?.start?.();', $html, "$name should boot the app" );
 		}
+	}
+
+	/**
+	 * @covers ::wp_admin_app_get_screen
+	 */
+	public function test_the_width_of_a_list_is_a_setting_of_the_user() {
+		$this->assertSame(
+			array(
+				'name'  => 'list_width_edit-post',
+				'value' => 0,
+			),
+			wp_admin_app_get_screen()['listWidth']
+		);
+
+		// Anything can be in a cookie.
+		foreach ( array(
+			'500'  => 500,
+			'9999' => 800,
+			'-5'   => 0,
+			'wide' => 0,
+		) as $saved => $expected ) {
+			$GLOBALS['_updated_user_settings'] = array( 'list_width_edit-post' => (string) $saved );
+			$this->assertSame( $expected, wp_admin_app_get_screen()['listWidth']['value'] );
+		}
+
+		// Another screen has its own.
+		$GLOBALS['_updated_user_settings'] = array( 'list_width_edit-post' => '500' );
+		set_current_screen( 'edit-page' );
+		$this->assertSame( 0, wp_admin_app_get_screen()['listWidth']['value'] );
 	}
 }

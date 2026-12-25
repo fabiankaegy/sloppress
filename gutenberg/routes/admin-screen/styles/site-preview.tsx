@@ -189,15 +189,6 @@ export function SitePreview( {
 			onClose={ onClose }
 			actions={
 				<div className="admin-app__preview-actions">
-					{ ! isStyleBook && page?.editUrl && (
-						<WCButton
-							size="compact"
-							variant="tertiary"
-							href={ page.editUrl }
-						>
-							{ page.editLabel }
-						</WCButton>
-					) }
 					{ url && (
 						<ToggleGroupControl
 							label={ __( 'Preview' ) }
@@ -245,6 +236,15 @@ export function SitePreview( {
 							/>
 						</ToggleGroupControl>
 					</div>
+					{ ! isStyleBook && page?.editUrl && (
+						<WCButton
+							size="compact"
+							variant="secondary"
+							href={ page.editUrl }
+						>
+							{ page.editLabel }
+						</WCButton>
+					) }
 				</div>
 			}
 		>

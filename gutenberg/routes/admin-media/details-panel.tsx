@@ -13,7 +13,7 @@ import {
 	useState,
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { closeSmall, external } from '@wordpress/icons';
+import { external } from '@wordpress/icons';
 import { AdminPanel, type AdminScreenState } from '@wordpress/routes-admin-app';
 import { Text } from '@wordpress/ui';
 import type { Row } from '../admin-screen/types';
@@ -142,8 +142,13 @@ function RemoveButton( {
 			</WCButton>
 			{ isAsking && 'RenderModal' in action && (
 				<Modal
-					title={ label }
+					title={
+						typeof action.modalHeader === 'function'
+							? action.modalHeader( [ item ] )
+							: ( action.modalHeader ?? label )
+					}
 					size="small"
+					focusOnMount="firstContentElement"
 					onRequestClose={ () => setIsAsking( false ) }
 				>
 					<action.RenderModal
@@ -229,28 +234,20 @@ export function DetailsPanel( {
 		<AdminPanel
 			title={ file ? file.title || file.filename : __( 'Details' ) }
 			width="details"
-			// Without a file, there is only a hint, for which small windows have no room.
-			isOpen={ isOpen && !! file }
-			canClose={ ! isOpen || !! file }
+			isOpen={ isOpen }
+			isEmpty={ ! file }
+			canClose
 			onClose={ onClose }
-			actions={
-				! file && (
-					<WCButton
-						icon={ closeSmall }
-						label={ __( 'Close' ) }
-						size="compact"
-						onClick={ onClose }
-					/>
-				)
-			}
 			footer={
-				remove && (
+				( remove || file?.nonce ) && (
 					<>
-						<RemoveButton
-							key={ id }
-							item={ item }
-							action={ remove }
-						/>
+						{ remove && (
+							<RemoveButton
+								key={ id }
+								item={ item }
+								action={ remove }
+							/>
+						) }
 						<Text className="admin-app__hint" aria-live="polite">
 							{ status === 'saving' && __( 'Saving…' ) }
 							{ status === 'saved' && __( 'Saved' ) }

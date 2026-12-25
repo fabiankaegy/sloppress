@@ -4,7 +4,7 @@
 	overflow-y: auto;
 }
 
-@media (min-width: 782px) {
+@media (min-width: 783px) {
 	#wpwrap {
 		overflow-y: initial;
 	}
@@ -18,6 +18,34 @@
  */
 body.has-admin-app #wpwrap #wpcontent {
 	padding-inline: 0;
+}
+
+/*
+ * The page shows before the app has drawn its content. Until then, it has the frame with an empty sheet
+ * at the place of the panels, so that only the content appears.
+ */
+.wp-admin-app-page body {
+	background: var(--wpds-color-background-surface-neutral);
+}
+
+html.wp-admin-app-page body #wpwrap #wpcontent {
+	box-sizing: border-box;
+	height: calc(100vh - 46px);
+	min-height: 0;
+	padding-inline: 0;
+	background: var(--wpds-color-background-surface-neutral);
+}
+
+@media (min-width: 782px) {
+	.wp-admin-app-page body {
+		background: var(--wp-admin-chrome-bg);
+	}
+
+	html.wp-admin-app-page body #wpwrap #wpcontent {
+		height: calc(100vh - 32px - 8px);
+		margin-inline-end: var(--wpds-dimension-gap-sm);
+		border-radius: var(--wpds-border-radius-xl);
+	}
 }
 
 body.has-admin-app #screen-meta {
@@ -37,10 +65,15 @@ body.has-admin-app #wpbody-content {
 	padding-bottom: 0;
 }
 
-/* The menu of the screen has these. */
+/* The menu of the screen has these. Scripts of plugins change the footer in its `style` attribute. */
 body.has-admin-app #screen-meta-links,
 body.has-admin-app #wpfooter {
-	display: none;
+	display: none !important;
+}
+
+/* As an `inline-block`, which some plugins make of it, it is a few pixels too tall for the window. */
+body.has-admin-app #wpwrap #wpbody {
+	display: block;
 }
 
 /*
@@ -85,7 +118,20 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	display: flex;
 	background: var(--wp-admin-chrome-bg);
 	color: var(--wpds-color-foreground-content-neutral);
+	font: var(--wp-admin-text-body);
 	isolation: isolate;
+	--admin-app-search-width: 360px;
+}
+
+/* The lists have the text of the other screens. */
+.admin-app .dataviews-wrapper {
+	line-height: inherit;
+}
+
+/* A search has the same width on every screen, unless its row has less room. */
+.admin-app .dataviews__search .dataviews-search {
+	flex: 0 1 var(--admin-app-search-width);
+	min-width: 0;
 }
 
 .admin-app__surface {
@@ -106,7 +152,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	border-block-start: min(1px, var(--wp-admin-app-bars, 0px)) solid var(--wpds-color-stroke-surface-neutral-weak);
 }
 
-@media (min-width: 782px) {
+@media (min-width: 783px) {
 	/* The admin menu can be taller than the window. The screen stays in view then, with what is above it. */
 	.admin-app {
 		min-height: calc(max(100vh - 32px, var(--wp-admin-app-menu, 0px)) - var(--wp-admin-app-top, 0px));
@@ -131,8 +177,8 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		position: sticky;
 		top: calc(32px + var(--wp-admin-app-top, 0px));
 		height: calc(100vh - 32px - 8px - var(--wp-admin-app-top, 0px));
-		margin-block-end: 8px;
-		margin-inline-end: 8px;
+		margin-block-end: var(--wpds-dimension-gap-sm);
+		margin-inline-end: var(--wpds-dimension-gap-sm);
 	}
 
 	.admin-app__page {
@@ -154,9 +200,8 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 .admin-app__link-count {
 	margin-inline-start: var(--wpds-dimension-gap-xs);
 	color: var(--wpds-color-foreground-content-neutral-weak);
-	font-size: var(--wpds-typography-font-size-sm);
+	font: var(--wp-admin-text-small);
 	font-variant-numeric: tabular-nums;
-	font-weight: var(--wpds-typography-font-weight-default);
 }
 
 /* The header says it, so the footer of a list is only for its pages. */
@@ -201,6 +246,201 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 }
 
 /*
+ * A list on a phone. An item has its title first, and then its marks and the values that its list
+ * has chosen. See `preparePhoneFields()`. There are no columns, so they need no titles. All of it
+ * is text that flows: only the title has a line of its own, and the rest shares the next one.
+ */
+
+.admin-app__phone-label {
+	display: none;
+}
+
+@container (max-width: 600px) {
+	.admin-app .dataviews-view-table.dataviews-view-table {
+		--admin-app-phone-start: 0px;
+		--admin-app-phone-end: 0px;
+
+		&,
+		> tbody {
+			display: block;
+		}
+
+		> :is(colgroup, thead) {
+			display: none;
+		}
+
+		&.has-bulk-actions {
+			--admin-app-phone-start: calc(16px + var(--wpds-dimension-gap-md));
+		}
+
+		&.has-actions {
+			--admin-app-phone-end: calc(var(--wpds-dimension-size-md) + var(--wpds-dimension-gap-lg));
+		}
+
+		/* Room for the bar with the actions, which is on top of the list. */
+		&.is-selecting {
+			margin-block-end: var(--admin-app-phone-bar);
+		}
+
+		/* What is below the title starts where the title does. */
+		> tbody > tr {
+			--admin-app-phone-media: 0px;
+
+			position: relative;
+			display: block;
+			padding-block: var(--wpds-dimension-padding-md);
+			padding-inline: calc(var(--wpds-dimension-padding-2xl) + var(--admin-app-phone-start) + var(--admin-app-phone-media)) var(--wpds-dimension-padding-2xl);
+			border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+
+			&:has(.dataviews-column-primary__media) {
+				--admin-app-phone-media: calc(var(--admin-app-phone-media-width, var(--wpds-dimension-size-md)) + var(--wpds-dimension-gap-md));
+			}
+
+			&::before,
+			&::after {
+				content: none;
+			}
+		}
+
+		> tbody > tr > td {
+			display: none;
+			/* The width of a column is in its style attribute. */
+			width: auto !important;
+			min-width: 0 !important;
+			max-width: 100% !important;
+			padding: 0;
+			background-image: none;
+			overflow-wrap: anywhere;
+
+			&:has(.dataviews-view-table__primary-column-content),
+			&:has(.admin-app__phone-value) {
+				&,
+				> div,
+				.dataviews-view-table__primary-column-content {
+					display: inline;
+				}
+			}
+
+			&.dataviews-view-table__checkbox-column,
+			&.dataviews-view-table__actions-column.dataviews-view-table__actions-column,
+			.dataviews-column-primary__media {
+				position: absolute;
+				display: block;
+				inset-block-start: var(--wpds-dimension-padding-md);
+			}
+
+			&.dataviews-view-table__checkbox-column {
+				inset-inline-start: var(--wpds-dimension-padding-2xl);
+
+				.dataviews-view-table__cell-content-wrapper.dataviews-view-table__cell-content-wrapper {
+					min-height: var(--wpds-dimension-size-md);
+				}
+			}
+
+			.dataviews-column-primary__media {
+				inset-inline-start: calc(var(--wpds-dimension-padding-2xl) + var(--admin-app-phone-start));
+			}
+
+			&.dataviews-view-table__actions-column.dataviews-view-table__actions-column {
+				inset-inline-end: var(--wpds-dimension-padding-2xl);
+				background: none;
+
+				&::before,
+				&::after {
+					content: none;
+				}
+
+				> .dataviews-item-actions {
+					position: static;
+				}
+			}
+
+			.dataviews-view-table__cell-content-wrapper:not(.dataviews-column-primary__media) {
+				min-width: 0;
+				min-height: 0;
+				white-space: normal;
+			}
+
+			/* What is next to the title in its cell is on the line below. */
+			.dataviews-title-field:has(.admin-app__phone-title),
+			.admin-app__title:has(.admin-app__phone-title) {
+				display: inline;
+			}
+
+			.dataviews-title-field:not(:has(.admin-app__phone-title)),
+			.admin-app__phone-title {
+				display: block;
+				margin-inline-end: var(--admin-app-phone-end);
+				padding-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2);
+				white-space: normal;
+			}
+		}
+
+		/* The same text as the values after it. */
+		.admin-app__title-detail {
+			font: var(--wp-admin-text-body);
+		}
+
+		.admin-app__badge {
+			margin-inline-end: var(--wpds-dimension-gap-sm);
+		}
+	}
+
+	/* A value stays together. When there is no room for it, it goes to the next line. */
+	.admin-app__phone-value {
+		display: inline-block;
+		max-width: 100%;
+		margin-inline-end: var(--wpds-dimension-gap-md);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		vertical-align: top;
+
+		> * {
+			display: inline;
+		}
+	}
+
+	/* Several lines, such as a comment, are not next to something else. */
+	.admin-app__phone-value:has(p, .admin-app__row-notes) {
+		display: block;
+		margin: 0;
+
+		> .admin-app__cell {
+			display: block;
+		}
+	}
+
+	.admin-app tr:has(.admin-app__phone-value):not(:has(.admin-app__phone-value p)) .admin-app__title-detail::after {
+		content: "·" / "";
+		margin-inline: var(--wpds-dimension-gap-xs);
+	}
+
+	.admin-app__phone-label {
+		display: inline;
+		margin-inline-end: var(--wpds-dimension-gap-xs);
+	}
+
+	/* "Reset" has nothing to do yet, and would take a line of its own. */
+	.admin-app .dataviews-filters__reset-button[aria-disabled="true"] {
+		position: absolute;
+	}
+
+	/* There is no place for it at the top, so it is at the bottom, and nothing moves when it shows. */
+	.admin-app .dataviews-layout__container {
+		--admin-app-phone-bar: 56px;
+	}
+
+	.admin-app .dataviews-view-table__bulk-actions-overlay {
+		inset-block-start: 100% !important;
+
+		> .dataviews-bulk-actions {
+			inset-block: auto 0;
+			height: var(--admin-app-phone-bar);
+			border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+		}
+	}
+}
+
+/*
  * Panels. The surface is a row of them on the frame, and each one scrolls on its own.
  * The first is the content of the screen. The others are `AdminPanel`.
  */
@@ -213,8 +453,57 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 }
 
 .admin-app__panel.is-list {
-	flex: 0 1 420px;
+	flex: 0 1 var(--admin-app-list-width, 420px);
 	min-width: 320px;
+}
+
+/* The line between a list and its preview is in the gap between the two. */
+.admin-app__divider {
+	position: relative;
+	/* Above the panels, which have 1. */
+	z-index: 2;
+	display: none;
+	flex: 0 0 var(--wpds-dimension-gap-sm);
+	margin-inline: calc(-1 * var(--wpds-dimension-gap-sm));
+	outline: none;
+	cursor: col-resize;
+	touch-action: none;
+	user-select: none;
+}
+
+/* It is easier to hit than it looks. At its start is the scrollbar of the list. */
+.admin-app__divider::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline: 0 -6px;
+}
+
+.admin-app__divider::after {
+	content: "";
+	position: absolute;
+	inset-block: var(--wpds-border-radius-xl);
+	inset-inline-start: calc(50% - 1.5px);
+	width: 3px;
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wp-admin-theme-color);
+	opacity: 0;
+	transition: opacity 0.1s;
+}
+
+.admin-app__divider:is(:hover, :focus-visible, .is-dragging)::after {
+	opacity: 1;
+}
+
+/* The pointer only passes by. */
+.admin-app__divider:hover:not(:focus-visible, .is-dragging)::after {
+	transition-delay: 0.15s;
+}
+
+@media (forced-colors: active) {
+	.admin-app__divider::after {
+		background: Highlight;
+	}
 }
 
 .admin-app__panel.is-navigation {
@@ -243,7 +532,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 .admin-app__panel-title {
 	min-width: 0;
 	/* As high as the title of the screen, so that the lines below the headers meet. */
-	line-height: 36px;
+	line-height: var(--wp-admin-title-height);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -272,7 +561,9 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	padding: var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-2xl);
 }
 
-.admin-app__panel-footer {
+/* The footer of a form is the same everywhere, in a panel and at the end of a page. */
+.admin-app__panel-footer,
+.admin-app .admin-app__form-footer {
 	display: flex;
 	gap: var(--wpds-dimension-gap-sm);
 	align-items: center;
@@ -282,9 +573,82 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	background: var(--wpds-color-background-surface-neutral-strong);
 }
 
+/* The page of a form is not as light as a panel. */
+.admin-app__panel.is-main > .admin-app__panel-footer,
+.admin-app .admin-app__form-footer:not(.admin-app__panel-content *) {
+	background: var(--wpds-color-background-surface-neutral);
+}
+
+.admin-app :is(.admin-app__panel-footer, .admin-app__form-footer) :is(.button, .components-button) {
+	height: var(--wpds-dimension-size-md);
+	min-height: 0;
+	margin: 0;
+	padding-block: 0;
+	font-size: var(--wpds-typography-font-size-md);
+	line-height: 1;
+}
+
+/* It has room for "Saved" as well, so nothing moves. */
+.admin-app :is(.admin-app__panel-footer, .admin-app__form-footer) :is(.button-primary, .is-primary) {
+	justify-content: center;
+	min-width: 88px;
+	text-align: center;
+}
+
+/* A message would cover the buttons. */
+:is(.admin-app__page, .admin-app__panel):has(.admin-app__panel-footer, .admin-app__drawer-place) ~ .admin-app__snackbars {
+	bottom: 88px;
+}
+
 /* What is on its own at the start, such as a button to delete. */
 .admin-app__panel-footer > :first-child:not(:only-child) {
 	margin-inline-end: auto;
+}
+
+/* What deletes is a quiet, red text on the edge of the form. */
+.admin-app :is(.admin-app__panel-footer > .is-tertiary.is-destructive:first-child, .admin-app__form-footer #delete-link a) {
+	padding: var(--wpds-dimension-padding-sm) 0;
+	color: var(--wpds-color-foreground-interactive-error);
+	font: var(--wp-admin-text-body);
+
+	&:hover {
+		background: none;
+		text-decoration: underline;
+	}
+}
+
+@media (max-width: 782px) {
+	.admin-app :is(.admin-app__panel-footer, .admin-app__form-footer) :is(.button, .components-button) {
+		height: var(--wpds-dimension-size-lg);
+	}
+}
+
+/* It has no color, because the one of the scheme can be as red as the button that deletes. */
+.admin-app__cancel.components-button.is-secondary {
+	&,
+	&:hover:not(:active),
+	&:focus:not(:active) {
+		border-color: var(--wpds-color-stroke-interactive-neutral);
+		color: var(--wpds-color-foreground-interactive-neutral);
+		outline-color: currentcolor;
+	}
+
+	&:hover:not(:active) {
+		background-color: var(--wpds-color-background-interactive-neutral-weak-active);
+	}
+}
+
+/* On a phone, the header has one button, and the others are in its menu. */
+@container admin-app-surface (width >= 600px) {
+	.admin-app .admin-app__only-phone {
+		display: none;
+	}
+}
+
+@container admin-app-surface (width < 600px) {
+	.admin-app .admin-app__not-on-phone {
+		display: none;
+	}
 }
 
 /* There is room for two panels. */
@@ -294,27 +658,40 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	.admin-app__panel.has-no-header .admin-app__page > :first-child {
 		display: none;
 	}
+
+	.admin-app__divider {
+		display: block;
+	}
+
+	/* The preview always has some room. */
+	.admin-app__panel.is-list {
+		max-width: 60%;
+	}
 }
 
 /* Not for three. The first one is behind the button to go back. */
 @container admin-app-surface (820px <= width < 1200px) {
-	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) {
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))),
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__divider {
 		display: none;
 	}
 
-	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__panel .admin-app__panel-back {
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__panel .admin-app__panel-back,
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__divider + .admin-app__panel .admin-app__panel-back {
 		display: inline-flex;
 	}
 
-	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__panel .admin-app__panel-close {
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__panel .admin-app__panel-close,
+	.admin-app__panel:has(~ .admin-app__panel:is(.is-open, :not(.can-close)) ~ .admin-app__panel:is(.is-open, :not(.can-close))) + .admin-app__divider + .admin-app__panel .admin-app__panel-close {
 		display: none;
 	}
 }
 
 /* Only for the last one that is open. */
 @container admin-app-surface (width < 820px) {
-	.admin-app__panel:not(.is-open),
-	.admin-app__panel:has(~ .admin-app__panel.is-open),
+	.admin-app .admin-app__only-wide,
+	.admin-app__panel:is(:not(.is-open), .is-empty),
+	.admin-app__panel:has(~ .admin-app__panel.is-open:not(.is-empty)),
 	.admin-app__panel-close {
 		display: none;
 	}
@@ -328,7 +705,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	position: fixed;
 	bottom: var(--wpds-dimension-size-md);
 	inset-inline: 0;
-	padding-inline: 16px;
+	padding-inline: var(--wpds-dimension-padding-lg);
 	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
@@ -353,6 +730,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	padding: 0 var(--wpds-dimension-padding-2xl);
 }
 
+/* A list is lighter than the page. */
+.admin-app__notices:has(+ .dataviews-wrapper) {
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
 /* Some plugins have a banner that covers the padding of the classic screen. */
 :is(#wp-admin-app-notices, .admin-app__classic-start) > :not(.admin-app__classic-start, .notice, .updated, .error, :empty) {
 	margin: var(--wpds-dimension-gap-lg) 0 0;
@@ -369,7 +751,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 /* On some screens, the styles of WordPress come after these. */
 .admin-app .admin-app__notices :is(.notice, .updated, .error) {
+	box-sizing: border-box;
+	/* Some have a width in their markup, for the space around them on the classic screen. */
+	min-width: 100%;
 	margin: var(--wpds-dimension-gap-lg) 0 0;
+	font: var(--wp-admin-text-body);
 }
 
 .admin-app :is(.notice, .updated, .error):is(div) {
@@ -425,8 +811,8 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	margin-block-start: var(--wpds-dimension-gap-sm);
 }
 
-.admin-app :is(.notice, .updated, .error).is-dismissible {
-	padding-inline-end: 48px;
+.admin-app :is(.notice, .updated, .error).is-dismissible:is(div) {
+	padding-inline-end: calc(2 * var(--wpds-dimension-padding-2xl));
 }
 
 /* Shows that a screen is loading, while the last one is still there. */
@@ -500,8 +886,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	#screen-options-wrap legend {
 		padding: 0 0 var(--wpds-dimension-gap-xs);
 		color: var(--wpds-color-foreground-content-neutral);
-		font-size: var(--wpds-typography-font-size-md);
-		font-weight: 600;
+		font: var(--wp-admin-text-heading);
 	}
 
 	fieldset > p {
@@ -519,7 +904,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		margin: 0;
 		margin-inline-end: var(--wpds-dimension-gap-lg);
 		padding: 0;
-		line-height: 24px;
+		line-height: var(--wpds-typography-line-height-md);
 	}
 
 	.submit {
@@ -561,11 +946,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		}
 
 		:is(a, .active a) {
-			padding: 6px 12px;
+			padding: 0 var(--wpds-dimension-padding-md);
 			border: 0;
 			border-radius: var(--wpds-border-radius-sm);
 			color: var(--wpds-color-foreground-content-neutral);
-			line-height: 20px;
+			line-height: var(--wpds-typography-line-height-xl);
 		}
 
 		:is(a:hover, .active a) {
@@ -573,7 +958,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		}
 
 		.active a {
-			font-weight: 500;
+			font: var(--wp-admin-text-label);
 		}
 	}
 
@@ -746,4 +1131,31 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 .admin-app__icon-button:not([aria-pressed="true"]) {
 	--wp-ui-button-background-color-active: transparent;
 	--wp-ui-button-foreground-color-active: var(--wpds-color-foreground-interactive-brand);
+}
+
+/* What a screen says when it has nothing to show. */
+.admin-app__blank {
+	display: flex;
+	flex: 1;
+}
+
+.admin-app__empty {
+	margin: auto;
+	padding: var(--wpds-dimension-padding-3xl) var(--wpds-dimension-padding-2xl);
+}
+
+/* What is special about an item, like `Badge` from `@wordpress/ui`, for the cells that PHP writes and for lists with many. */
+.admin-app__badge {
+	display: inline-block;
+	flex-shrink: 0;
+	padding: 2px var(--wpds-dimension-padding-sm);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: var(--wp-admin-text-small);
+
+	&.is-caution {
+		background: var(--wpds-color-background-surface-caution);
+		color: var(--wpds-color-foreground-content-caution);
+	}
 }

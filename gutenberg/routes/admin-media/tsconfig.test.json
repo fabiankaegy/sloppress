@@ -24,6 +24,9 @@
 	],
 	"references": [
 		{
+			"path": "../../packages/a11y/tsconfig.build.json"
+		},
+		{
 			"path": "../../packages/admin-ui/tsconfig.build.json"
 		},
 		{

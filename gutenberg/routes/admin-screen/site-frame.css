@@ -10,6 +10,11 @@
 .admin-app__preview-actions .components-toggle-group-control {
 	height: 32px;
 	min-height: 32px;
+
+	/* Those with an icon have a height of their own. */
+	button {
+		height: 100%;
+	}
 }
 
 .admin-app__canvas {

@@ -1,6 +1,5 @@
 import { Button as WCButton } from '@wordpress/components';
 import {
-	DataViews,
 	filterSortAndPaginate,
 	type Field,
 	type View,
@@ -16,15 +15,27 @@ import { __ } from '@wordpress/i18n';
 import {
 	AdminScreen,
 	canShowAgain,
-	getItemCount,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
+import {
+	getItemCount,
+	AdminList,
+	type ItemWords,
+} from '@wordpress/routes-admin-app/list';
 import { InputControl, TextareaControl } from '@wordpress/ui';
 import type { ChangeEvent } from 'react';
 import { ServerHtml } from '../server-html';
 import { getNavigation } from '../tabs';
 import type { Screen } from '../types';
 import type { Option, Options } from './types';
+
+/** What the items are. */
+const getWords = (): ItemWords => [
+	/* translators: %s: Number of settings. */
+	__( '%s setting' ),
+	/* translators: %s: Number of settings. */
+	__( '%s settings' ),
+];
 
 type Changes = Record< string, string >;
 
@@ -172,10 +183,14 @@ export function OptionsScreen( {
 		<AdminScreen
 			admin={ admin }
 			navigation={ getNavigation( screen ) }
-			count={ getItemCount( data.length, paginationInfo.totalItems ) }
+			count={ getItemCount(
+				data.length,
+				paginationInfo.totalItems,
+				getWords()
+			) }
 		>
 			<ChangesContext.Provider value={ context }>
-				<DataViews
+				<AdminList
 					data={ data }
 					fields={ fields }
 					view={ view }
@@ -184,6 +199,7 @@ export function OptionsScreen( {
 					paginationInfo={ paginationInfo }
 					defaultLayouts={ LAYOUTS }
 					getItemId={ getItemId }
+					emptyTitle={ __( 'No settings found' ) }
 					searchLabel={ __( 'Search names and values' ) }
 				/>
 			</ChangesContext.Provider>

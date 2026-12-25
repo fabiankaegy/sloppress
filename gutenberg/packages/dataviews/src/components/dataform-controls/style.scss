@@ -159,3 +159,25 @@
 		margin: 0;
 	}
 }
+
+// The names of the items, such as "Low Tide, Fog", in the row of a panel and in the
+// cell of a table.
+.dataforms-layouts-panel__field-control,
+.dataviews-view-table td {
+	.dataviews-controls__nested-list.is-repeater {
+		.dataviews-controls__nested-values,
+		.dataviews-controls__nested-values > div,
+		dd {
+			display: inline;
+		}
+
+		.dataviews-controls__nested-values > div:not(:first-child),
+		dt {
+			display: none;
+		}
+
+		.dataviews-controls__nested-values:not(:last-child)::after {
+			content: ", ";
+		}
+	}
+}

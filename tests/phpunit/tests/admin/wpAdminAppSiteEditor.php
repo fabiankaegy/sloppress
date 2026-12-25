@@ -211,7 +211,7 @@ class Tests_Admin_WpAdminAppSiteEditor extends WP_UnitTestCase {
 			wp_parse_str( $query, $args );
 			return wp_get_site_editor_screen_origin( $args );
 		};
-		foreach ( array( 'page=styles', 'page=templates', 'page=templates&type=wp_template_part', 'page=patterns', 'page=navigation' ) as $query ) {
+		foreach ( array( 'page=styles', 'page=styles&section=%2Frevisions', 'page=templates', 'page=templates&type=wp_template_part', 'page=patterns', 'page=navigation' ) as $query ) {
 			$old = $get( $query );
 			// Both ways are the same, so nobody ends up somewhere else.
 			$this->assertSame( "themes.php?$query", $this->replace( (string) wp_parse_url( $old, PHP_URL_QUERY ) ) );

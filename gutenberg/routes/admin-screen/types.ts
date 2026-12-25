@@ -1,8 +1,10 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
 import type { FileData, Media } from '../admin-media/types';
+import type { Upload } from '../admin-media/use-uploads';
 import type { Authorization, Options } from './core-pages/types';
 import type { Dashboard } from './dashboard/types';
 import type { PluginDirectory, ThemeDirectory } from './directory/types';
+import type { ItemWords } from './questions';
 import type { Tool } from './tools/types';
 
 export interface Column {
@@ -58,6 +60,8 @@ export interface Row {
 	request?: PrivacyRequest;
 	/** For the media library. */
 	file?: FileData;
+	/** A file that is on its way there. */
+	upload?: Upload;
 }
 
 export interface Filter {
@@ -109,9 +113,13 @@ export interface List {
 	isSortable?: boolean;
 	/** What the rows are, when there are updates for them. */
 	itemType: 'plugin' | 'theme' | null;
+	/** What the rows are, when the list knows it. */
+	itemWords?: ItemWords | null;
 	columns: Column[];
 	/** The layout of columns, such as a width. */
 	styles: Record< string, { width?: string; minWidth?: string } >;
+	/** What the numbers in a column count: the words for one, and for several. */
+	units?: Record< string, [ string, string ] > | null;
 	titleField: string;
 	titleLabel: string;
 	titleOrderby: string | null;
@@ -126,6 +134,8 @@ export interface List {
 	/** How many items there are, such as "12 people". */
 	countLabel?: string;
 	empty: string;
+	/** The link in it, such as the one to search somewhere else. */
+	emptyLink?: { label: string; url: string } | null;
 	/** Its markup, when a plugin shows more than a sentence. */
 	emptyHtml?: string | null;
 	/** The label of the button that deletes everything in the Trash or in the spam. */

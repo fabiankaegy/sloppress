@@ -358,7 +358,7 @@ function wp_admin_app_get_discussion_settings_layout() {
 			'description' => __( 'Words, names, URLs, emails or IP addresses, one per line. WordPress looks for them in the comment, its author and the name of the browser.' ),
 		),
 		'disallowed_keys'         => array(
-			'label'       => __( 'Move comments to the Trash that contain' ),
+			'label'       => __( 'Move comments to the trash that contain' ),
 			'description' => __( 'The same format as above.' ),
 		),
 		'avatar_rating'           => array( 'label' => __( 'Maximum rating' ) ),
@@ -407,7 +407,7 @@ function wp_admin_app_get_discussion_settings_layout() {
 			array(
 				'id'          => 'moderation',
 				'title'       => __( 'Moderation' ),
-				'description' => __( 'What holds a comment for your approval, and what moves it to the Trash. Words match inside other words, so &#8220;press&#8221; matches &#8220;WordPress&#8221;.' ),
+				'description' => __( 'What holds a comment for your approval, and what moves it to the trash. Words match inside other words, so &#8220;press&#8221; matches &#8220;WordPress&#8221;.' ),
 				'fields'      => array( 'comment_moderation', 'comment_previously_approved', 'comment_max_links', 'moderation_keys', 'disallowed_keys' ),
 			),
 			array(

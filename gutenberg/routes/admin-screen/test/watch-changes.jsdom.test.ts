@@ -135,6 +135,29 @@ describe( 'watchChanges', () => {
 		);
 	} );
 
+	it( 'does not take the text of an editor for a change when it starts', () => {
+		const getHtml = ( tabs: string ) =>
+			HTML.replace(
+				'<ul></ul>',
+				`<div class="wp-editor-wrap html-active">${ tabs }<textarea name="text"></textarea></div>`
+			);
+		container.innerHTML = getHtml( '' );
+		find( '[name="text"]' ).value = 'From the server';
+		stop = watchChanges( container, false, onChange );
+		// Without tabs, it is a text field, so the button knows whether there is something to save.
+		expect( getButton() ).toEqual( [ 'Save', 'true' ] );
+		fireEvent.pointerDown( container );
+		fireEvent.input( find( '[name="text"]' ), {
+			target: { value: 'New' },
+		} );
+		expect( getButton() ).toEqual( [ 'Save', 'false' ] );
+
+		stop();
+		start( false, getHtml( '<button class="wp-switch-editor"></button>' ) );
+		expect( getButton() ).toEqual( [ 'Save', 'false' ] );
+		expect( find( '.admin-app__form-status' ) ).toBeEmptyDOMElement();
+	} );
+
 	it( 'sees typing in an editor without a name', () => {
 		start();
 		fireEvent.input( find( '.editor textarea' ) );

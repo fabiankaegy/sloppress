@@ -4,33 +4,59 @@ import { useMemo } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { copy, download, link, linkOff } from '@wordpress/icons';
 import type { AdminScreenState } from '@wordpress/routes-admin-app';
-import { Text } from '@wordpress/ui';
-import { ActionDialog } from '../admin-screen/action-dialog';
+import { QuestionForm } from '../admin-screen/confirm-dialog';
 import {
 	getBulkRequest,
 	runListAction,
 	useListActions,
 	type ChangedList,
 } from '../admin-screen/list-actions';
+import {
+	getDeleteQuestion,
+	getQuestion,
+	type Question,
+} from '../admin-screen/questions';
 import type { Row } from '../admin-screen/types';
 import { AttachDialog } from './attach-dialog';
 import { copyText } from './copy-text';
 
 /**
- * What the user reads before files are deleted.
+ * Returns the question before files are deleted.
  *
- * @param count The number of files.
+ * @param names The names of the files.
+ * @param label The name of the action.
  */
-export const getDeleteText = ( count: number ) =>
-	sprintf(
-		/* translators: %d: Number of files. */
-		_n(
-			'You are about to permanently delete %d file. Posts that use it will no longer show it. This cannot be undone.',
-			'You are about to permanently delete %d files. Posts that use them will no longer show them. This cannot be undone.',
-			count
-		),
-		count
+export function getFileQuestion( names: string[], label: string ): Question {
+	const count = names.length;
+	const labelForAll = sprintf(
+		/* translators: %s: Number of files. */
+		_n( 'Delete %s file', 'Delete %s files', count ),
+		count.toLocaleString()
 	);
+	return {
+		title:
+			count === 1
+				? getDeleteQuestion( names )
+				: getQuestion( labelForAll ),
+		label: count === 1 ? label : labelForAll,
+		text:
+			count === 1
+				? __(
+						'Posts that use it will no longer show it. You can’t undo this.'
+					)
+				: __(
+						'Posts that use them will no longer show them. You can’t undo this.'
+					),
+		isDestructive: true,
+	};
+}
+
+/**
+ * Returns the names of files.
+ *
+ * @param items The files.
+ */
+const getNames = ( items: Row[] ) => items.map( ( { title } ) => title );
 
 /**
  * Returns the actions of the media library: those of every list, with what is special
@@ -82,15 +108,17 @@ export function useMediaActions(
 				callback: ( items ) => remove( 'untrash', items ),
 			},
 			delete: {
+				modalHeader: ( items ) =>
+					getFileQuestion( getNames( items ), '' ).title,
 				RenderModal: ( { items, closeModal } ) => (
-					<ActionDialog
-						label={ __( 'Delete' ) }
-						isDestructive
+					<QuestionForm
+						{ ...getFileQuestion(
+							getNames( items ),
+							__( 'Delete permanently' )
+						) }
 						closeModal={ closeModal }
 						onConfirm={ () => remove( 'delete', items ) }
-					>
-						<Text>{ getDeleteText( items.length ) }</Text>
-					</ActionDialog>
+					/>
 				),
 			},
 		};

@@ -1,5 +1,23 @@
 const { test, expect } = require( '@wordpress/e2e-test-utils-playwright' );
 
+/**
+ * Adds something of a plugin to the panel after publishing. Without that, it closes.
+ *
+ * @param {import('@playwright/test').Page} page The page.
+ */
+const addPostPublishPanel = ( page ) =>
+	page.evaluate( () => {
+		const { editor, element, plugins } = window.wp;
+		plugins.registerPlugin( 'test-post-publish', {
+			render: () =>
+				element.createElement(
+					editor.PluginPostPublishPanel,
+					null,
+					'Share it'
+				),
+		} );
+	} );
+
 test.describe( 'Post publish panel', () => {
 	test.beforeEach( async ( { admin } ) => {
 		await admin.createNewPost();
@@ -37,7 +55,7 @@ test.describe( 'Post publish panel', () => {
 		await expect( publishPanelToggleButton ).toBeFocused();
 	} );
 
-	test( 'should move focus back to the Publish panel toggle button after publishing and closing the panel', async ( {
+	test( 'should move focus back to the Publish panel toggle button after publishing', async ( {
 		editor,
 		page,
 	} ) => {
@@ -49,11 +67,15 @@ test.describe( 'Post publish panel', () => {
 
 		await editor.publishPost();
 
-		// Close the publish panel.
-		await page
-			.getByRole( 'region', { name: 'Editor publish' } )
-			.getByRole( 'button', { name: 'Close panel' } )
-			.click();
+		// The panel closes on its own. A message has what it showed.
+		await expect(
+			page
+				.getByTestId( 'snackbar' )
+				.getByRole( 'link', { name: 'View Post' } )
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'button', { name: 'Close panel' } )
+		).toBeHidden();
 
 		// Test focus is moved back to the Publish panel toggle button.
 		await expect(
@@ -82,10 +104,11 @@ test.describe( 'Post publish panel', () => {
 		).toHaveText( 'Cancel' );
 	} );
 
-	test( 'should focus on the post list after publishing', async ( {
+	test( 'should focus on the link to the post after publishing when a plugin uses the panel', async ( {
 		editor,
 		page,
 	} ) => {
+		await addPostPublishPanel( page );
 		await editor.canvas
 			.getByRole( 'textbox', { name: 'Add title' } )
 			.fill( 'Test Post' );
@@ -123,6 +146,7 @@ test.describe( 'Post publish panel', () => {
 		editor,
 		page,
 	} ) => {
+		await addPostPublishPanel( page );
 		await editor.canvas
 			.getByRole( 'textbox', { name: 'Add title' } )
 			.fill( 'Test Post' );
