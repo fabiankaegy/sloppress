@@ -1357,8 +1357,8 @@ function wp_default_scripts( $scripts ) {
 				__( 'https://wordpress.org/documentation/article/site-editor/' ),
 				sprintf(
 					'<button type="button" data-action="%1$s" class="button switch-to-editor">%2$s</button>',
-					esc_url( admin_url( 'site-editor.php' ) ),
-					__( 'Use Site Editor' )
+					esc_url( admin_url( wp_admin_app_get_styles_url() ) ),
+					__( 'Edit styles' )
 				)
 			),
 		)
@@ -1752,6 +1752,12 @@ function wp_default_styles( $styles ) {
 
 	$package_styles = array(
 		'admin-app'            => array( 'wp-components' ),
+		'admin-app-connectors' => array( 'wp-admin-app' ),
+		'admin-app-fonts'      => array( 'wp-admin-app' ),
+		'admin-app-navigation' => array( 'wp-admin-app' ),
+		'admin-app-patterns'   => array( 'wp-admin-app' ),
+		'admin-app-styles'     => array( 'wp-admin-app' ),
+		'admin-app-templates'  => array( 'wp-admin-app' ),
 		'block-editor'         => array( 'wp-components', 'wp-preferences' ),
 		'block-library'        => array(),
 		'block-directory'      => array(),
@@ -1871,6 +1877,12 @@ function wp_default_styles( $styles ) {
 		'wp-block-template-skip-link',
 		// Package styles.
 		'wp-admin-app',
+		'wp-admin-app-connectors',
+		'wp-admin-app-fonts',
+		'wp-admin-app-navigation',
+		'wp-admin-app-patterns',
+		'wp-admin-app-styles',
+		'wp-admin-app-templates',
 		'wp-reset-editor-styles',
 		'wp-editor-classic-layout-styles',
 		'wp-block-library-theme',

@@ -232,6 +232,22 @@ export const STYLE_BOOK_IFRAME_STYLES = `
 		margin: 0 auto 40px auto;
 	}
 
+	.editor-style-book__examples.is-comparison {
+		display: grid;
+		grid-template-columns: repeat( auto-fill, minmax( min( 100%, 280px ), 1fr ) );
+		gap: 24px;
+		align-items: start;
+	}
+
+	.is-comparison > div {
+		min-width: 0;
+	}
+
+	.is-comparison .editor-style-book__example {
+		gap: 24px;
+		margin: 0;
+	}
+
 	.editor-style-book__example.is-selected {
 		box-shadow: 0 0 0 1px var(--wp-admin-theme-color, #3858e9);
 	}

@@ -34,6 +34,16 @@ export function registerBundle( name: string, bundle: unknown ) {
 	listeners.forEach( ( fn ) => fn() );
 }
 
+/**
+ * Returns the name of the bundle with a screen that only exists in the app.
+ *
+ * @param slug The slug from `wp_register_admin_app_page()`.
+ */
+export function getPageBundle( slug: string ) {
+	const name = `page-${ slug }`;
+	return registry.has( name ) || getBundles()[ name ] ? name : 'more';
+}
+
 export function getRegisteredBundle( name: string ) {
 	return registry.get( name );
 }
@@ -43,11 +53,20 @@ export function subscribeBundles( listener: () => void ) {
 	return () => void listeners.delete( listener );
 }
 
-function getBundleEntries(): Record<
-	string,
-	( string | BundleScriptEntry )[]
-> {
-	return ( window as any ).wpAdminAppBundles ?? {};
+/** What PHP prints. A script that another bundle describes is only an ID, because its translations are long. */
+const getBundles = (): Record< string, ( string | BundleScriptEntry )[] > =>
+	( window as any ).wpAdminAppBundles ?? {};
+
+function getBundleEntries( name: string ): BundleScriptEntry[] {
+	const all = Object.values( getBundles() ).flat();
+	return ( getBundles()[ name ] ?? [] ).flatMap( ( entry ) =>
+		typeof entry === 'string'
+			? all.filter(
+					( other ): other is BundleScriptEntry =>
+						typeof other !== 'string' && other.id === entry
+				)
+			: entry
+	);
 }
 
 function runInline( code?: string ) {
@@ -67,9 +86,7 @@ function isScriptLoaded( item: BundleScriptEntry ): boolean {
 	);
 }
 
-function injectEntry( entry: string | BundleScriptEntry ): Promise< void > {
-	const item: BundleScriptEntry =
-		typeof entry === 'string' ? { id: entry, src: entry } : entry;
+function injectEntry( item: BundleScriptEntry ): Promise< void > {
 	const inflight = loadedScripts.get( item.id );
 	if ( inflight ) {
 		return inflight;
@@ -110,7 +127,7 @@ export function loadBundle( name: string ): Promise< ComponentType< any > > {
 	if ( inflight ) {
 		return inflight;
 	}
-	const entries = getBundleEntries()[ name ] ?? [];
+	const entries = getBundleEntries( name );
 	const promise = ( async () => {
 		for ( const entry of entries ) {
 			await injectEntry( entry );
@@ -150,16 +167,13 @@ export function scheduleIdleBundles() {
 	if ( connection?.saveData ) {
 		return;
 	}
-	const bundles = getBundleEntries();
 	const queue: BundleScriptEntry[] = [];
 	const seen = new Set< string >();
 	for ( const name of [ 'posts', 'list', 'overlays' ] ) {
 		if ( registry.has( name ) ) {
 			continue;
 		}
-		for ( const raw of bundles[ name ] ?? [] ) {
-			const item: BundleScriptEntry =
-				typeof raw === 'string' ? { id: raw, src: raw } : raw;
+		for ( const item of getBundleEntries( name ) ) {
 			if ( ! seen.has( item.id ) && ! isScriptLoaded( item ) ) {
 				seen.add( item.id );
 				queue.push( item );
@@ -193,14 +207,24 @@ export function scheduleIdleBundles() {
 	}
 }
 
+/** The slugs of the screens that have the address of a file. */
+const PAGES: Record< string, string > = {
+	'font-library.php': 'fonts',
+	'options-connectors.php': 'connectors',
+};
+
 /**
  * Predicts which split bundle a given admin path needs, and starts loading it.
  *
  * @param path Admin path such as `/wp-admin/edit.php`.
  */
 export function preloadBundleForPath( path: string ) {
-	const file = path.split( '?' )[ 0 ].split( '/' ).pop() ?? '';
-	if ( file === 'edit.php' ) {
+	const [ pathname, query ] = path.split( '?' );
+	const file = pathname.split( '/' ).pop() ?? '';
+	const page = PAGES[ file ] ?? new URLSearchParams( query ).get( 'page' );
+	if ( page ) {
+		void loadBundle( getPageBundle( page ) );
+	} else if ( file === 'edit.php' ) {
 		void loadBundle( 'posts' );
 	} else if (
 		[

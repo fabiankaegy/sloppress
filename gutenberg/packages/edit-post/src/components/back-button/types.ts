@@ -3,7 +3,7 @@ import type { Button as WCButton } from '@wordpress/components';
 
 export interface InitialPost {
 	type: string;
-	id: number;
+	id: number | string;
 }
 
 export interface FullscreenModeCloseProps {

@@ -19,6 +19,8 @@ add_action( 'admin_menu', function () {
 
 The URL is `tools.php?page=notes`. The function in `data` returns an array with everything that the component needs, such as the notes. It ends up in the page as JSON, so return only what this user can see. It runs again after each change. The app checks the capability before it calls the function.
 
+A screen that WordPress has already, with a file of its own, keeps its address: `'file' => 'font-library.php'` shows the app in place of what the file prints. The file still checks what the user can do, and its entry in the menu stays.
+
 Core has a function for this in the file of the feature, on the `admin_menu` hook.
 
 ## 2. Render it
@@ -31,6 +33,8 @@ export function NotesScreen( { screen }: { screen: NotesData } ) {
 	return <AdminScreen admin={ admin }>…</AdminScreen>;
 }
 ```
+
+The components in `pages.ts` are in one script, with the dashboard and the other screens that are not lists. A screen with much code has a script of its own, which only loads there: add a package like `gutenberg/packages/admin-app-fonts/`, whose `index.ts` calls `registerBundle( 'page-notes', NotesScreen )`, and name it in PHP with `'script' => 'wp-admin-app-notes'`. The stylesheet of the package has the same handle, and needs an entry in `wp_default_styles()`.
 
 `AdminScreen` has the frame, the header, the notices and the messages. What to put in it:
 

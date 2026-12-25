@@ -12,11 +12,13 @@ vi.mock( import( '../../../../../data/src/components/use-select' ), () => ( {
 
 function setupUseSelectMock( {
 	postId,
+	postType,
 	postStatus,
 	currentRevisionId,
 	isTemplate = false,
 }: {
-	postId: number;
+	postId: number | string;
+	postType?: string;
 	postStatus: string;
 	currentRevisionId?: number | null;
 	isTemplate?: boolean;
@@ -24,6 +26,7 @@ function setupUseSelectMock( {
 	( useSelect as Mock ).mockImplementation( () => {
 		return {
 			postId,
+			postType,
 			postStatus,
 			currentRevisionId,
 			isTemplate,
@@ -40,6 +43,21 @@ describe( 'getPostEditURL', () => {
 		const url = getPostEditURL( 1 );
 
 		expect( url ).toBe( 'post.php?post=1&action=edit' );
+	} );
+
+	it( 'should use the ID of a template', () => {
+		expect( getPostEditURL( 'theme//home', null, 'wp_template' ) ).toBe(
+			'post.php?post_type=wp_template&template=theme%2F%2Fhome&action=edit'
+		);
+	} );
+
+	it( 'should use the name of a pattern from a file, and the number of a post', () => {
+		expect( getPostEditURL( 'theme/hero', null, 'wp_block' ) ).toBe(
+			'post.php?post_type=wp_block&template=theme%2Fhero&action=edit'
+		);
+		expect( getPostEditURL( 12, null, 'wp_block' ) ).toBe(
+			'post.php?post=12&action=edit'
+		);
 	} );
 } );
 
@@ -188,6 +206,29 @@ describe( 'BrowserURL', () => {
 		render( <BrowserURL /> );
 		flushURLWrites();
 		expect( replaceStateSpy ).not.toHaveBeenCalled();
+	} );
+
+	it( 'updates the URL when the editor was opened with a template', () => {
+		window.history.replaceState(
+			{},
+			'',
+			'/post.php?post_type=wp_template&template=theme//home&action=edit'
+		);
+		replaceStateSpy.mockReset();
+		setupUseSelectMock( {
+			postId: 'theme//header',
+			postType: 'wp_template_part',
+			postStatus: 'publish',
+			isTemplate: true,
+		} );
+
+		render( <BrowserURL /> );
+		flushURLWrites();
+		expect( replaceStateSpy ).toHaveBeenCalledWith(
+			{ id: 'theme//header' },
+			'Post theme//header',
+			'post.php?post_type=wp_template_part&template=theme%2F%2Fheader&action=edit'
+		);
 	} );
 
 	it( 'preserves existing URL when switching from post to template focus mode', () => {

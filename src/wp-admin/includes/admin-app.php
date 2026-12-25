@@ -326,6 +326,10 @@ function wp_admin_app_post_list_init( $post_type ) {
  */
 function wp_admin_app_init( $request, $classic_url = '' ) {
 	wp_admin_app_enqueue();
+	$page_style = wp_get_admin_app_pages()[ $request['page'] ?? '' ]['script'] ?? '';
+	if ( wp_style_is( $page_style, 'registered' ) ) {
+		wp_enqueue_style( $page_style );
+	}
 	add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
 
 	/*
@@ -484,7 +488,7 @@ function wp_admin_app_print_page_data() {
 	}
 	foreach ( $is_site ? wp_get_admin_app_pages() : array() as $slug => $page ) {
 		if ( current_user_can( $page['capability'] ) ) {
-			$screens[ "/{$page['parent']}?page=$slug" ] = array();
+			$screens[ isset( $page['file'] ) ? "/{$page['file']}" : "/{$page['parent']}?page=$slug" ] = array();
 		}
 	}
 	$data = array(
@@ -668,7 +672,11 @@ function wp_admin_app_get_screen_handle( $data ) {
 	if ( ! empty( $data['posts'] ) ) {
 		return 'wp-admin-app-posts';
 	}
-	$screen = $data['screen'] ?? array();
+	$screen      = $data['screen'] ?? array();
+	$page_script = wp_get_admin_app_pages()[ $data['page'] ?? '' ]['script'] ?? '';
+	if ( $page_script ) {
+		return $page_script;
+	}
 	if (
 		! empty( $data['page'] ) ||
 		! empty( $screen['dashboard'] ) ||
@@ -695,9 +703,11 @@ function wp_admin_app_get_screen_handle( $data ) {
  *
  * @param WP_Scripts $scripts The WordPress scripts registry after the initial do_items().
  * @param string     $handle  The target split bundle handle.
- * @return array<int, array<string, string>> Ordered script descriptors.
+ * @param true[]     $known   Optional. The scripts that another bundle describes already, by handle. The new ones are
+ *                            added. The translations of a script are in its description, so it is only there once.
+ * @return array<int, array<string, string>|string> Ordered script descriptors. Only the handle for a known script.
  */
-function wp_admin_app_resolve_bundle_entries( $scripts, $handle ) {
+function wp_admin_app_resolve_bundle_entries( $scripts, $handle, &$known = array() ) {
 	if ( ! isset( $scripts->registered[ $handle ] ) ) {
 		return array();
 	}
@@ -715,6 +725,11 @@ function wp_admin_app_resolve_bundle_entries( $scripts, $handle ) {
 		if ( ! $src ) {
 			continue;
 		}
+		if ( isset( $known[ $dep ] ) ) {
+			$entries[] = $dep;
+			continue;
+		}
+		$known[ $dep ] = true;
 		if ( ! preg_match( '|^(https?:)?//|', $src ) && ! ( $scripts->content_url && str_starts_with( $src, $scripts->content_url ) ) ) {
 			$src = $scripts->base_url . $src;
 		}
@@ -766,14 +781,20 @@ function wp_admin_app_get_scripts( $classic_url, $data = array() ) {
 	$scripts->do_items( $handles );
 	$scripts->do_concat = $do_concat;
 
+	$known      = array();
 	$bundle_map = array(
-		'posts'          => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-posts' ),
-		'list'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-list' ),
-		'overlays'       => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-overlays' ),
-		'quick-edit'     => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-quick-edit' ),
-		'plugin-details' => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-plugin-details' ),
-		'more'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-more' ),
+		'posts'          => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-posts', $known ),
+		'list'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-list', $known ),
+		'overlays'       => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-overlays', $known ),
+		'quick-edit'     => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-quick-edit', $known ),
+		'plugin-details' => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-plugin-details', $known ),
+		'more'           => wp_admin_app_resolve_bundle_entries( $scripts, 'wp-admin-app-more', $known ),
 	);
+	foreach ( wp_get_admin_app_pages() as $slug => $page ) {
+		if ( isset( $page['script'] ) ) {
+			$bundle_map[ "page-$slug" ] = wp_admin_app_resolve_bundle_entries( $scripts, $page['script'], $known );
+		}
+	}
 	wp_print_inline_script_tag(
 		'window.wpAdminAppBundles = ' . wp_json_encode( $bundle_map, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ';',
 		array( 'id' => 'wp-admin-app-bundles' )
@@ -1111,9 +1132,10 @@ function wp_admin_app_get_plugin_actions( $post_type, $modules ) {
  * @param string $post_type The post type of the screen.
  */
 function wp_admin_app_enqueue_plugin_modules( $post_type ) {
-	$ids = array();
-	foreach ( get_post_types( array( 'show_ui' => true ) ) as $name ) {
-		if ( wp_is_admin_app_post_type( $name ) && wp_admin_app_has_post_records( $name ) ) {
+	$ids       = array();
+	$templates = array( 'wp_template', 'wp_template_part' );
+	foreach ( array_merge( get_post_types( array( 'show_ui' => true ) ), $templates ) as $name ) {
+		if ( in_array( $name, $templates, true ) || ( wp_is_admin_app_post_type( $name ) && wp_admin_app_has_post_records( $name ) ) ) {
 			$modules = wp_admin_app_get_plugin_modules( $name );
 			$modules = array_unique( array_merge( array(), ...array_values( $modules['fields'] ), ...array_values( $modules['actions'] ) ) );
 			$ids     = array_merge( $ids, $modules );
