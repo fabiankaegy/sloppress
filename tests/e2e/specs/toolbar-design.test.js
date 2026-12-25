@@ -9,6 +9,9 @@ const ICON =
 
 const TOOLBAR_HEIGHT = 32;
 
+// The design is for the screens of the admin app.
+test.use( { extraHTTPHeaders: {} } );
+
 test.describe( 'Toolbar', () => {
 	test( 'centers the icon and the count of a plugin, and leaves room for its text', async ( {
 		admin,
@@ -85,5 +88,86 @@ test.describe( 'Toolbar', () => {
 			await expect( palette ).toBeVisible();
 			await page.unrouteAll( { behavior: 'ignoreErrors' } );
 		}
+	} );
+
+	test( 'loads the command palette after the page, with the scripts of plugins that add commands', async ( {
+		admin,
+		muPlugin,
+		page,
+	} ) => {
+		const errors = [];
+		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
+		const files = [];
+		page.on( 'request', ( request ) => {
+			if (
+				request.resourceType() === 'script' &&
+				request.url().includes( '/js/dist/' )
+			) {
+				files.push( request.url() );
+			}
+		} );
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e_palette_scripts',
+			`add_action( 'admin_enqueue_scripts', function ( $screen ) {
+				foreach ( array( 'every' => true, 'users' => 'users.php' === $screen ) as $name => $is_here ) {
+					if ( $is_here ) {
+						wp_register_script( "e2e-$name", false, array( 'wp-commands' ), null, true );
+						wp_enqueue_script( "e2e-$name" );
+						wp_add_inline_script( "e2e-$name", "document.addEventListener( 'DOMContentLoaded', () => wp.data.dispatch( 'core/commands' ).registerCommand( { name: 'e2e/$name', label: 'E2E command $name', callback() {} } ) );" );
+					}
+				}
+			} );`
+		);
+		await page.addInitScript( () => {
+			window.addEventListener( 'DOMContentLoaded', () => {
+				window.e2eHasPalette = !! window.wp?.commands;
+			} );
+		} );
+		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
+		const expectCommands = async ( names ) => {
+			await page.keyboard.press( 'ControlOrMeta+k' );
+			await palette.getByRole( 'combobox' ).fill( 'E2E command' );
+			await expect(
+				palette.getByRole( 'option', { name: 'E2E command' } )
+			).toContainText( names.map( ( name ) => `E2E command ${ name }` ) );
+			await page.keyboard.press( 'Escape' );
+			await page.keyboard.press( 'Escape' );
+			await expect( palette ).toBeHidden();
+		};
+
+		for ( const isIdle of [ true, false ] ) {
+			if ( ! isIdle ) {
+				// The next screen opens before the palette is there.
+				await page.addInitScript( () => {
+					window.requestIdleCallback = () => {};
+				} );
+			}
+			files.length = 0;
+			await admin.visitAdminPage( 'tools.php' );
+			expect( await page.evaluate( () => window.e2eHasPalette ) ).toBe(
+				false
+			);
+			if ( isIdle ) {
+				await page.waitForFunction( () => window.wp.coreCommands );
+				await expectCommands( [ 'every' ] );
+			}
+			await page.evaluate( () => ( window.e2eIsSamePage = true ) );
+			await page
+				.locator( '#adminmenu' )
+				.getByRole( 'link', { name: 'Users', exact: true } )
+				.click();
+			await expect(
+				page.getByRole( 'heading', { name: 'Users', level: 1 } )
+			).toBeVisible();
+			await page.waitForFunction( () => window.wp.coreCommands );
+			await expectCommands( [ 'every', 'users' ] );
+			expect( await page.evaluate( () => window.e2eIsSamePage ) ).toBe(
+				true
+			);
+			expect( new Set( files ).size ).toBe( files.length );
+		}
+		expect( errors ).toEqual( [] );
 	} );
 } );

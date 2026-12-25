@@ -542,6 +542,7 @@ function wp_admin_app_open( $request, $classic_url, $kind = 'list' ) {
 	wp_styles()->do_items( array_diff( wp_styles()->queue, $styles ) );
 	// For the styles of what is around the app.
 	wp_print_inline_script_tag( "document.body.classList.add( 'has-admin-app' );", array( 'id' => 'wp-admin-app-open' ) );
+	wp_print_command_palette_loader();
 	/*
 	 * Scripts of plugins look for this element, and add their own next to it or in it. The one of a classic screen
 	 * has the content, which React has here. So this is outside of what React knows. Nothing else has this class,

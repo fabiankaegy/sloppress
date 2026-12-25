@@ -720,14 +720,15 @@ Things next to each other, such as a list and a form, are panels on that frame. 
 No rule may start with `body:has(…)` or something else around the app. Browsers then calculate the styles of the whole page again for every element that something adds, which took half a second on a slow laptop. The class `has-admin-app` of the body says that the app is open. For the same reason, a rule with `:has()` ends with a class, and not with `> *` or `> :first-child`. `tools/slopfork/lint.sh` finds such rules.
 
 - `src/wp-includes/admin-design.php`: the stylesheets, the colors and the two schemes.
-- `src/wp-includes/css/admin-bar-design.css`: the toolbar. No rule is for one plugin: it is about what the items of plugins have in common, such as an icon as a background image, or the classes of WordPress for a count. An item that a plugin draws on its own can sit a few pixels off. The button and the shortcut of the command palette work before its scripts are there, with a few lines in `wp_admin_bar_command_palette_menu()`.
+- `src/wp-includes/css/admin-bar-design.css`: the toolbar. No rule is for one plugin: it is about what the items of plugins have in common, such as an icon as a background image, or the classes of WordPress for a count. An item that a plugin draws on its own can sit a few pixels off.
+- `src/wp-admin/includes/command-palette.php`: the command palette and the scripts of plugins that add commands to it run after the page, because nothing else on a screen needs its libraries. Its button and shortcut work before that. This is only for the screens of the app. Other screens are the same as upstream.
 - `src/wp-admin/css/admin-design.css`: the menu, and what every screen of the app has. It changes the look of the Gutenberg packages from here, so that the packages stay the same as upstream.
 - `src/wp-admin/css/deprecated-media-design.css`: the media window from before the media modal, which only plugins open. It loads only there. Plugins fill it with their own markup, so it is not in the app.
 - `gutenberg/packages/boot/src/components/root/_layout.module.scss`: the backdrop.
 - `gutenberg/routes/admin-app/panel.tsx` and the styles next to it: the panels. The header is in `screen.tsx`.
 - `gutenberg/packages/admin-ui/src/navigation/types.ts`: a label can have a quieter part, for the number of items of a view.
 
-**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`, `tests/e2e/specs/admin-app-panels.test.js` and `tests/e2e/specs/toolbar-design.test.js`.
+**Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`, `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/e2e/specs/admin-app-panels.test.js` and `tests/e2e/specs/toolbar-design.test.js`.
 
 ### The canvas of the editor, from the server
 

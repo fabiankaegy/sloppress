@@ -27,6 +27,10 @@
 	let records = [];
 	let waiting = [];
 	let isJQuery = false;
+	let isReady = false;
+	document.addEventListener( 'DOMContentLoaded', function() {
+		isReady = true;
+	} );
 
 	const ownScript = document.currentScript;
 	// The scripts that did something with the page.
@@ -138,7 +142,8 @@
 						target.removeEventListener( type, listener, options );
 					}
 				} );
-				if ( 'complete' === document.readyState && listener && ( 'DOMContentLoaded' === type || ( 'load' === type && target === window ) ) ) {
+				const isLate = 'DOMContentLoaded' === type ? isReady : 'load' === type && target === window && 'complete' === document.readyState;
+				if ( isLate && listener ) {
 					waiting.push( { script, target, listener, event: new Event( type ) } );
 				}
 			}

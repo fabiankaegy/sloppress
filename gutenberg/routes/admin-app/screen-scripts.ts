@@ -38,6 +38,11 @@ declare global {
 			/** Calls the listeners that wait for the page to load. */
 			start: () => void;
 		};
+		/** From `wp_print_command_palette_loader()` in core. */
+		wpCommandPalette?: {
+			/** Runs the scripts of the palette, which wait for the page, if they did not run yet. */
+			load: () => Promise< void >;
+		};
 	}
 }
 
@@ -250,6 +255,14 @@ export function getScripts( source: Document, app: Element ): ScreenScripts {
 			Node.DOCUMENT_POSITION_FOLLOWING;
 		scripts[ isAfter ? 'after' : 'before' ].push( script );
 	}
+	// Those that wait for the page, with the command palette.
+	scripts.after.push(
+		...( source
+			.querySelector< HTMLTemplateElement >(
+				'template.wp-command-palette-scripts'
+			)
+			?.content.querySelectorAll( 'script' ) ?? [] )
+	);
 	return scripts;
 }
 
@@ -432,7 +445,9 @@ export function releaseScripts( screen: ScriptScreen, next?: ScriptScreen ) {
 	}
 	const scripts = new Map(
 		[ ...screen.scripts.before, ...screen.scripts.after ]
-			.filter( isContentScript )
+			.filter(
+				( script ) => isOnPage( script ) && isContentScript( script )
+			)
 			.map( ( script ) => [ getKey( script ), script ] )
 	);
 	window.wpAdminAppListeners?.release(
@@ -489,6 +504,8 @@ export async function runScripts(
 	screen: ScriptScreen,
 	isActual: () => boolean
 ) {
+	// Both can have the same script, and it must only run once.
+	await window.wpCommandPalette?.load();
 	// An error later, such as after a click, has another reason.
 	window.addEventListener( 'error', onScriptError );
 	try {
