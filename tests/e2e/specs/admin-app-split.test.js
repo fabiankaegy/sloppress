@@ -100,6 +100,34 @@ test.describe( 'Split bundles in the admin app', () => {
 		}
 	} );
 
+	test( 'loads the script and the styles of a screen of the site only there', async ( {
+		admin,
+		page,
+	} ) => {
+		const script = page.locator( 'script#wp-admin-app-fonts-js' );
+		const styles = page.locator( 'link#wp-admin-app-fonts-css' );
+
+		await admin.visitAdminPage( 'options-general.php' );
+		await expect( heading( page, 'General Settings' ) ).toBeVisible();
+		await expect( script ).toHaveCount( 0 );
+		await expect( styles ).toHaveCount( 0 );
+		const expectSamePage = await markPage( page );
+
+		// In the app, without a page load.
+		const menu = page.getByRole( 'navigation', { name: 'Main menu' } );
+		await menu.getByRole( 'link', { name: 'Appearance' } ).hover();
+		await menu.getByRole( 'link', { name: 'Fonts' } ).click();
+		await expect( heading( page, 'Fonts' ) ).toBeVisible();
+		await expect( script ).toHaveCount( 1 );
+		await expect( styles ).toHaveCount( 1 );
+		await expectSamePage();
+		await page.reload();
+		await expect( heading( page, 'Fonts' ) ).toBeVisible();
+		expect( await getAppScriptIds( page ) ).not.toContain(
+			'wp-admin-app-more-js'
+		);
+	} );
+
 	test( 'loads the menu of the frame when someone uses it, and loses no click', async ( {
 		admin,
 		page,

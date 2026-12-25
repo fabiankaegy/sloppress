@@ -21,6 +21,7 @@ export {
 	type AdminPageProps,
 } from './admin-page';
 export {
+	getPageBundle,
 	getRegisteredBundle,
 	loadBundle,
 	preloadBundleForPath,

@@ -24,7 +24,7 @@ import type {
  *         `onNavigateToEntityRecord` and `onNavigateToPreviousEntityRecord` functions.
  */
 export default function useNavigateToEntityRecord(
-	initialPostId: number,
+	initialPostId: number | string,
 	initialPostType: string,
 	defaultRenderingMode: string
 ) {

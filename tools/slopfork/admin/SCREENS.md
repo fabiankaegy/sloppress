@@ -36,6 +36,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `edit-form-advanced.php` | open | The classic form of a post. `post.php` and `post-new.php` load it. Pull request 156 of this repository converts it |
 | `edit-form-blocks.php` | own app | The block editor. `post.php` and `post-new.php` load it |
 | `edit-form-comment.php` | no screen | Part of `comment.php` |
+| `edit-form-template.php` | own app | The block editor for templates. `post.php` loads it |
 | `edit-link-form.php` | no screen | Part of `link.php` and `link-add.php` |
 | `edit-tag-form.php` | no screen | Part of `term.php` |
 | `edit-tags.php` | done | The terms of every taxonomy, also when a plugin sorts them by dragging |
@@ -43,7 +44,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `erase-personal-data.php` | done |  |
 | `export-personal-data.php` | done |  |
 | `export.php` | done |  |
-| `font-library.php` | own app |  |
+| `font-library.php` | done | A page of the app at the address of the file. See `admin-app-fonts.php` |
 | `freedoms.php` | done, release text |  |
 | `import.php` | done |  |
 | `index.php` | done | The dashboard. Widgets of plugins keep their markup |
@@ -70,9 +71,9 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `ms-upgrade-network.php` | no screen | Only redirects |
 | `ms-users.php` | no screen | Only redirects |
 | `my-sites.php` | done | What plugins add keeps its markup |
-| `nav-menus.php` | open | Pull request 102 of this repository has a new screen for menus |
+| `nav-menus.php` | open | Opens `themes.php?page=navigation`. `admin_screen=classic` still shows it, for boxes of plugins that only work there |
 | `network.php` | done | Only shows with `WP_ALLOW_MULTISITE` |
-| `options-connectors.php` | own app |  |
+| `options-connectors.php` | done | A page of the app at the address of the file. See `admin-app-connectors.php` |
 | `options-discussion.php` | done |  |
 | `options-general.php` | done |  |
 | `options-head.php` | no screen | Part of the screens |
@@ -93,7 +94,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `profile.php` | done |  |
 | `revision.php` | done | The block editor has a view of its own |
 | `setup-config.php` | setup |  |
-| `site-editor.php` | own app |  |
+| `site-editor.php` | own app | Its code does not run. The address leads to the screen that has the same part now |
 | `site-health-info.php` | no screen | Part of `site-health.php` |
 | `site-health.php` | done |  |
 | `term.php` | done |  |

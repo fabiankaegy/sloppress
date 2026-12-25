@@ -479,7 +479,7 @@ The layout "List" has a preview of the selected post next to it, which is a page
 Every post type that a plugin registers with a screen (`show_ui`) is in the app. Most lists are the one above, which has the records of the posts. The others are made from the table that WordPress prints, like the lists of the other screens, with the columns, the filters and the views of plugins:
 
 - A post type that is not in the REST API, such as the field groups of ACF. Nothing about it gets public.
-- Patterns and navigation menus, whose records are made for the site editor. The list of patterns has "Import from JSON", because the script for it looks for the button of the classic screen.
+- Navigation menus, whose records are made for the site editor. The list of patterns leads to their screen, see "Screens instead of the Site Editor".
 - A table that a plugin made its own: it replaced the class, or took out the title column, like WooCommerce does for products.
 - A user who cannot edit the posts of others, because the REST API leaves those out.
 - A link with a filter that the list above does not have, such as a month, and a view that a plugin adds with a classic hook.
@@ -704,10 +704,61 @@ The experimental dashboard of Gutenberg (`gutenberg/routes/dashboard/`) stays th
 **How it works:** `wp_register_admin_app_page()` adds a screen to the admin menu, with the data for its component. `gutenberg/routes/admin-screen/README.md` is the guide, and `example/` next to it is a complete screen. A test counts the uses of `admin-header.php`, `add_settings_field()`, `WP_List_Table` and `.form-table` in WordPress, and fails when there are more than in `tools/slopfork/admin/classic-code.txt`. The list only gets shorter. A sync adds what is new upstream, so that it does not have to wait, and prints it, so that someone converts it. Plugins can use all of this.
 
 - `src/wp-admin/includes/admin-app-pages.php`: the registration.
-- `gutenberg/routes/admin-screen/pages.ts`: the components.
+- `gutenberg/routes/admin-screen/pages.ts`: the components. A screen with much code has a script and a stylesheet of its own, with the `script` argument.
 - `tools/slopfork/admin/classic-code.php`: finds the classic code.
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppPages.php`, `tests/phpunit/tests/admin/wpAdminAppInventory.php` and `tests/e2e/specs/admin-app-example.test.js`.
+
+### Screens instead of the Site Editor
+
+**Intent:** There is no separate Site Editor. Its parts are ordinary screens in the menu, and there is one block editor, that of posts. `tools/slopfork/site-screens.md` has the plan: every address, feature and hook of the Site Editor, and where it goes. What is done:
+
+- **The editor for templates and template parts.** Most templates are files, so `post.php?post_type=wp_template&template=theme//slug&action=edit` has their ID and not the number of a post. This address does not change when someone saves or resets the template. The number leads to it. A template has no autosaves, locks or meta boxes, as in the Site Editor.
+- **Plugins:** The name of the editor context is still `core/edit-site`, and the hook `load-site-editor.php` still runs. `site-editor-compat.tsx` has a small version of the store `core/edit-site` and of the components in `wp.editSite`, with notices. The script `wp-edit-site` leads to it.
+- **Templates, with the tab Template parts,** are at `themes.php?page=templates`. All of them are in the data of the screen, because a site only has a few dozen, so a search or a filter needs no request. The functions for changes use the REST API in PHP, so its checks and hooks stay. A classic theme only has the template parts, when it supports them.
+- **Templates have groups** by what they are for: Pages, Blog, those of each plugin and post type, and General. The slug decides it, so nobody has to sort anything. A plugin can name its own with `wp_register_block_template_group()` (`src/wp-includes/block-template-groups.php`). "Front Page", "Blog Home", "Index" and "Page: 404" have names that people know, except when the app is off, because upstream's tests look for the old ones. The slugs stay the same.
+- **The cards of templates, template parts and patterns are the same:** a frame, with the name and the menu in the footer. The table of the templates also has their description.
+- **Previews of templates** are the site with one template and real content, in a frame without scripts. So the list needs no code of the editor.
+- **Styles** are at `themes.php?page=styles`, with the sections of the Site Editor next to the site. The list of sections is there at once, and the controls are those of the Site Editor. The scripts of the editor load after that. A classic theme has the Style Book, when it has editor styles or a `theme.json`. "Live Preview" of a block theme opens this screen too, and "Activate" also saves the changes.
+- **The preview of the styles** is the page that visitors see, in a frame, with one stylesheet for all global styles. A change replaces that stylesheet, so links in the preview work and the content is real. The CSS from JavaScript has to be the same as the one from PHP. The scripts of the site run in it, as when the same person visits the site. The `sandbox` only stops dialogs, forms, new windows and leaving the admin. It is no protection from these scripts, because they are on the same origin.
+- **What the preview shows** depends on the section: the Style Book for Typography, Colors and Blocks, and the site for the rest. What someone chooses in the switch stays while the screen is open. The title of the preview is a menu with a few different pages of the site. Links in the page work too, so the page itself says what it is and where to edit it (`wp_print_styles_preview_page()`).
+- **The Style Book shows a block with all of its states and styles** next to each other, also the elements button and link. `style-book/states.tsx` makes the styles of a state those of one example, because nobody can hover several buttons at once. Upstream shows one example. In `style-book/index.tsx`, only `StyleBookPreview` is different.
+- **Patterns** are at `themes.php?page=patterns`, for everyone who can edit posts. The list has the rules of the inserter for groups, filters, search and the first height of a card, from files without imports in `pattern-library/` of `block-editor` (`filter-rules.ts`, `search-rules.ts`, `estimate.ts`). Previews are pages of the site, so the list needs no code of the editor, and a click on a pattern that nobody can edit shows it in a panel. Patterns of the pattern directory only load when a filter asks for them, because they come from another server.
+- **A synced pattern from code** opens in the editor by its name, like a template: `post.php?post_type=wp_block&template=my-theme/hero&action=edit`.
+- **The Site Editor is gone.** Its entry is not in the menu, and `site-editor.php` leads to the screen that has the same part now (`admin-app-site-editor.php`):
+
+  | Part of the Site Editor | Now |
+  | --- | --- |
+  | The start with its menu | The entries below Appearance |
+  | Styles, Style Book, revisions of the styles, additional CSS, preview of another theme | Styles |
+  | Templates, and template parts by area | Templates, with a tab for the parts |
+  | Patterns | Patterns |
+  | Navigation | Navigation, also in place of Menus |
+  | Pages | Pages, the ordinary list |
+  | Title, tagline, icon and logo | Settings → General |
+  | The canvas for a template, a part, a pattern or a menu | The editor of posts, `post.php` |
+
+- **What still opens the Site Editor:** only a site that removes all screens with the `admin_app_screens` filter, as Gutenberg's own end-to-end tests do. Then the menu has the Site Editor and Menus again, and the addresses of the new screens lead there. Nothing else runs `site-editor.php`, `gutenberg/packages/edit-site`, or the routes for `site-editor-v2`. Links to the old address still work, and a few in core have it on purpose, such as those in `uses.php`, because the redirect finds the right screen. The code stays as it is, so that a sync has no conflicts there. Take upstream's version of it. When upstream adds something, look whether a screen here needs it.
+- **Plugins still find the editor of templates** by the name of its screen, `site-editor`. Nothing in WordPress checks that name, except for the cross-origin isolation.
+- **Colors and fonts of the theme** are two short lists on the first view of Styles. Picking from one keeps the other, and the colors and fonts that someone added. When a theme only has whole variations, their colors and fonts are the choices. `styles-screen/choices.ts` has these rules. It has no imports, because the lists show before the editor is there.
+- **Navigation** is at `themes.php?page=navigation`: the menu as a tree, next to the settings of an item (Fields) or the site (Visual). It opens the menu of the header. Its title switches to other menus. Menus of blocks and classic menus work in the same way, so a classic theme has this screen in place of Menus.
+- **One storage for each kind of menu, and one interface:** `WP_Editable_Menu` has `WP_Block_Menu` for `wp_navigation` posts and `WP_Classic_Menu` for `nav_menu` terms. The classic one saves like `nav-menus.php`, with the same hooks and the fields of plugins in `$_POST`, because many plugins delete their data when a field is missing. An item keeps the ID of its post.
+- **"Save" is in the footer** of the first panel, at its end, as on every screen that saves. `AdminScreen` has a `footer` for that.
+- **Nothing is on the site before Save,** and opening the screen changes nothing. The preview is the site with a draft of the menu, which only the person who edits it gets (`site-menu.php`). `menu-preview.ts` moves the elements at once, and the page from the server replaces them. The router of the Interactivity API does that for blocks. Classic menus are replaced as elements, because their HTML can have handlers.
+- **Someone can save again after an error in a plugin,** also when the answer got lost. The server remembers for each screen which version its last save left, so that this does not count as a change of someone else.
+- **Everything to add is in one search:** pages, posts, archives, categories, blocks, addresses, new pages and what plugins offer to the Customizer. The order of the pages does not depend on the menu: nesting only changes the menu.
+- **Labels follow the title** of a page as long as they are the same. New pages can go into a menu on their own, also into a menu of blocks. Both work for all people who publish, so `wp_update_block_menus()` saves without the filters for HTML of that person.
+- **The main menu** of a block theme is the option `site_menu`. A Navigation block without a menu shows it, and `WP_Navigation_Fallback` uses it, so that a second menu does not change the header.
+
+- **Fonts and Connectors** are pages of the app too, at the addresses that they had: `font-library.php` and `options-connectors.php`. `wp_register_admin_app_page()` can take the place of a file with its `file` argument. The files stay as upstream has them, and show when the app is off.
+- **Fonts** has the two panels of a list with a preview: the fonts, and the styles of one. What someone changes counts after Save. The collections to install from are tabs. PHP searches a collection and sends one page of it, because the list of Google Fonts has several megabytes. What reads the files of fonts is large, so it is a script module that only loads for an upload (`@wordpress/global-styles-ui/font-file`). The browser still downloads the files from Google, so the permission stays, for each user and not for each browser (`allowed_font_collections`). When all styles of the theme are on, the global styles do not store them, so an update of the theme still counts.
+- **Connectors** has the cards of Import, and the key of one in a panel. The data is what the classic screen gets, with its filter `script_module_data_options-connectors-wp-admin`, and saving goes through the REST API for settings, because plugins check keys there. Connectors that plugins draw in JavaScript (`@wordpress/connectors`) replace the card of the app when their module is there.
+
+`src/wp-admin/edit-form-template.php` opens a template, with a few branches for `$edited_block_template` in `edit-form-blocks.php`. In `gutenberg/packages/edit-post/src/`, `utils/post-urls.ts` has the addresses. `src/wp-admin/includes/admin-app-templates.php` has the list of templates and `gutenberg/routes/admin-screen/templates/` its component. `src/wp-includes/block-template-preview.php` has the previews, also those of patterns. `src/wp-admin/includes/admin-app-patterns.php` has the patterns, and `gutenberg/routes/admin-screen/patterns/` their screen. `src/wp-admin/includes/admin-app-styles.php` has the styles, `src/wp-includes/styles-preview.php` their preview, `gutenberg/routes/admin-screen/styles/` the component, and `gutenberg/packages/editor/src/components/styles-screen/` the controls and what puts the CSS in the frame. `src/wp-admin/includes/admin-app-navigation.php` has the data of Navigation, and `gutenberg/routes/admin-screen/navigation/` its component. Fonts and Connectors have `admin-app-fonts.php` and `admin-app-connectors.php` next to it, and `fonts/` and `connectors/`. The Fields and Visual switch is only in `navigation-screen.tsx`, so that it is easy to take out.
+
+Each of these screens has a package `gutenberg/packages/admin-app-*` for its script and stylesheet, such as `admin-app-styles`, so no other screen loads them. The styles that two of them share are in `site-frame.css`, `title-menu.css` and `templates/preview.css`.
+
+**Tests:** `tests/phpunit/tests/admin/editFormTemplate.php`, `tests/phpunit/tests/admin/wpAdminAppTemplates.php`, `tests/phpunit/tests/block-templates/wpBlockTemplateGroups.php`, `tests/phpunit/tests/admin/wpAdminAppPatterns.php`, `tests/phpunit/tests/admin/wpAdminAppSiteEditor.php`, `tests/e2e/specs/admin-app-site-editor.test.js`, `tests/e2e/specs/admin-app-patterns.test.js`, `tests/phpunit/tests/admin/wpAdminAppStyles.php`, `tests/phpunit/tests/admin/wpAdminAppNavigation.php`, `tests/phpunit/tests/menu/wpEditableMenu.php`, `tests/e2e/specs/admin-app-navigation.test.js`, `tests/phpunit/tests/admin/wpAdminAppFonts.php`, `tests/e2e/specs/admin-app-fonts.test.js`, `tests/phpunit/tests/admin/wpAdminAppConnectors.php`, `tests/e2e/specs/admin-app-connectors.test.js`, `tests/e2e/specs/template-editor.test.js`, `tests/e2e/specs/admin-app-templates.test.js`, `tests/e2e/specs/admin-app-styles.test.js`, `styles-preview.jsdom.test.ts` in `gutenberg/routes/admin-screen/test/`, `gutenberg/routes/admin-screen/navigation/test/`, `styles-screen/test/` in the package `editor`, and `edit-post/src/components/browser-url/test/`.
 
 ### Admin design
 
@@ -783,10 +834,11 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **The question before deleting** says from where something disappears, and its button waits for that. It is the same for patterns, template parts and templates, also in the editor.
 
 **For another screen:** `@wordpress/admin-ui` has all parts. `UsedBy` shows the field `used_by` of the REST API, `UsesDialog` is the dialog with the names, and `UsesBeforeDelete` belongs into a question with `getDeleteTitle()` as its title and a red button. `UsesOfItem` is the content of the dialog. The list of patterns only adds `used-by.tsx`, which has the request, the field and the filter, and knows nothing about the screen around it.
+- **In the admin app,** `used-by.tsx` in `gutenberg/routes/admin-screen/` has the same for the screens Patterns and Templates. The uses come from `wp_admin_app_get_uses()` in `src/wp-admin/includes/admin-app-uses.php`, because the lists have the IDs that `wp_get_uses()` takes. The filter is not stored, because nobody expects that a list still only has unused patterns the next time.
 
 **Files:** `_wp_get_uses_summary()`, `_wp_get_requested_use()` and `_wp_filter_list_by_use()` in `src/wp-includes/uses.php`, the fields in `view-config.php`, the description of the list in `src/wp-admin/includes/admin-app.php` and `src/wp-admin/edit.php`, and in `gutenberg/packages/`: `admin-ui/src/uses/`, `edit-site/src/components/page-patterns/used-by.tsx`, and `core-actions/src/post_type_supports/delete-post/action.tsx`.
 
-**Tests:** `tests/phpunit/tests/uses.php`, `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/e2e/specs/used-by.test.js`, and the `test/` folders next to the JavaScript.
+**Tests:** `tests/phpunit/tests/uses.php`, `tests/phpunit/tests/admin/wpAdminApp.php`, `tests/phpunit/tests/admin/wpAdminAppUses.php`, `tests/e2e/specs/used-by.test.js`, and the `test/` folders next to the JavaScript.
 
 ### Menu of the admin
 

@@ -4,6 +4,7 @@ import {
 	useSyncExternalStore,
 } from '@wordpress/element';
 import {
+	getPageBundle,
 	getRegisteredBundle,
 	loadBundle,
 	subscribeBundles,
@@ -68,7 +69,7 @@ export function AdminApp() {
 		return (
 			<LazyBundle
 				key={ `more-${ screen.file }-${ page ?? '' }` }
-				bundle="more"
+				bundle={ page ? getPageBundle( page ) : 'more' }
 				props={ { screen, page } }
 			/>
 		);

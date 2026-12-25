@@ -84,6 +84,8 @@ add_action(
 	'init',
 	static function (): void {
 		remove_action( 'wp_head', 'print_emoji_detection_script', 7 );
+		// Stories have the names that go with the files. Another version of WordPress has the same stories then.
+		remove_filter( 'default_template_types', 'wp_name_block_template_types', 1 );
 	}
 );
 // The editor belongs to an administrator. Everything on this server is only for the person who started it.
