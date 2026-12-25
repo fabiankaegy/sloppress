@@ -132,4 +132,58 @@ class Tests_Admin_WpAdminAppConnectors extends WP_UnitTestCase {
 			array( 'connectors/save', 'test-mail', 'key' ),
 		);
 	}
+
+	/**
+	 * @covers ::wp_admin_app_get_service_connectors
+	 * @covers ::wp_admin_app_get_connector_uses
+	 * @covers ::wp_admin_app_save_connector
+	 */
+	public function test_services_say_if_they_answered_and_what_they_are_for() {
+		$is_down = true;
+		WP_Connector_Registry::get_instance()->register(
+			'test-pages',
+			array(
+				'name'           => 'Test pages',
+				'type'           => 'service',
+				'api'            => 'https://api.pages.example/',
+				'authentication' => array(
+					'method' => 'api_key',
+					'label'  => 'Secret',
+				),
+				'test'           => static function () use ( &$is_down ) {
+					return $is_down ? new WP_Error( 'connector_failed', 'Down.' ) : 'Ana';
+				},
+				'provides'       => array( 'core/document-query' => '__return_empty_array' ),
+			)
+		);
+		wp_register_connector_use(
+			'test/briefs',
+			array(
+				'label' => 'Briefs',
+				'needs' => array( 'core/document-query' ),
+			)
+		);
+		$get_use = static fn() => array_column( wp_admin_app_get_connector_uses(), null, 'name' )['test/briefs'];
+
+		$this->assertSame( 'none', $get_use()['problem'] );
+		$this->assertFalse( $get_use()['asksPerson'] );
+		$this->assertNull( wp_admin_app_save_connector( 'test-pages', 'a-secret-key' ) );
+		$connector = $this->get_connector( 'test-pages' );
+		$this->assertFalse( $connector['isConnected'] );
+		$this->assertSame( 'unchecked', $connector['service']['state'] );
+
+		$is_down = false;
+		wp_admin_app_check_connectors( array( 'test-pages', 'nothing', 1 ) );
+		$connector = $this->get_connector( 'test-pages' );
+		$this->assertTrue( $connector['isConnected'] );
+		$this->assertSame( 'Ana', $connector['service']['account'] );
+		$this->assertCount( 1, $connector['service']['warnings'] );
+		$this->assertSame( 'test-pages', $get_use()['connector'] );
+		$this->assertStringNotContainsString( 'a-secret-key', wp_json_encode( wp_admin_app_get_connectors_screen() ) );
+		$this->assertWPError( wp_admin_app_choose_connector( 'test/briefs', 'test-mail' ) );
+		$this->assertNull( wp_admin_app_choose_connector( 'test/briefs', 'test-pages' ) );
+
+		WP_Connector_Registry::get_instance()->unregister( 'test-pages' );
+		wp_unregister_connector_use( 'test/briefs' );
+	}
 }

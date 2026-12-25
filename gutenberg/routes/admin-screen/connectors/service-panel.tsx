@@ -1,0 +1,302 @@
+import { Button as WCButton, FormFileUpload } from '@wordpress/components';
+import { useId, useState } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
+import { AdminPanel } from '@wordpress/routes-admin-app';
+import { InputControl, Link, Notice, Stack, Text } from '@wordpress/ui';
+import { ConfirmDialog } from '../confirm-dialog';
+import type { Connector } from './types';
+
+/**
+ * The file with the key of a service.
+ *
+ * @param props
+ * @param props.label      What the service calls it.
+ * @param props.isDisabled Whether it can not be changed at the moment.
+ * @param props.onChange   Gets the content of the file.
+ */
+function KeyFile( {
+	label,
+	isDisabled,
+	onChange,
+}: {
+	label: string;
+	isDisabled: boolean;
+	onChange: ( content: string ) => void;
+} ) {
+	const id = useId();
+	const [ name, setName ] = useState( '' );
+	return (
+		<Stack direction="column" gap="sm" align="flex-start">
+			<Text render={ <span id={ id } /> }>{ label }</Text>
+			<FormFileUpload
+				accept=".json,application/json"
+				onChange={ async ( { currentTarget } ) => {
+					const file = currentTarget.files?.[ 0 ];
+					if ( file ) {
+						setName( file.name );
+						onChange( await file.text() );
+					}
+				} }
+				render={ ( { openFileDialog } ) => (
+					<WCButton
+						variant="secondary"
+						__next40pxDefaultSize
+						disabled={ isDisabled }
+						accessibleWhenDisabled
+						aria-describedby={ id }
+						onClick={ openFileDialog }
+					>
+						{ name
+							? __( 'Choose another file' )
+							: __( 'Choose file' ) }
+					</WCButton>
+				) }
+			/>
+			{ name && <Text>{ name }</Text> }
+		</Stack>
+	);
+}
+
+/**
+ * The connection to a service: what to do for it, its key, and whether it works.
+ *
+ * @param props
+ * @param props.connector The connector.
+ * @param props.problem   Why the last change did not work.
+ * @param props.isBusy    Whether the server saves it.
+ * @param props.usedFor   What the site does with it.
+ * @param props.onSave    Saves another key, or disconnects with an empty one.
+ * @param props.onCheck   Asks the service again.
+ * @param props.onClose   Closes the panel.
+ */
+export function ServicePanel( {
+	connector: { name, keySource, credentialsUrl, service },
+	problem,
+	isBusy,
+	usedFor,
+	onSave,
+	onCheck,
+	onClose,
+}: {
+	connector: Connector;
+	problem: string | null;
+	isBusy: boolean;
+	usedFor: string[];
+	onSave: ( key: string ) => Promise< boolean >;
+	onCheck: () => void;
+	onClose: () => void;
+} ) {
+	const {
+		state,
+		reason,
+		account,
+		checked,
+		keyLabel,
+		help,
+		isFile,
+		warnings,
+	} = service!;
+	const [ key, setKey ] = useState( '' );
+	const [ isAsking, setIsAsking ] = useState( false );
+	const isFixed = keySource === 'env' || keySource === 'constant';
+	// Another key solves these.
+	const needsKey =
+		! isFixed &&
+		( state === 'none' || state === 'refused' || state === 'unreadable' );
+	const formId = 'admin-app-connector';
+
+	return (
+		<AdminPanel
+			title={ name }
+			width="details"
+			hasPadding
+			isOpen
+			canClose
+			onClose={ onClose }
+			footer={
+				( needsKey || ! isFixed ) && (
+					<>
+						{ state !== 'none' && ! isFixed && (
+							<WCButton
+								variant="tertiary"
+								isDestructive
+								__next40pxDefaultSize
+								disabled={ isBusy }
+								accessibleWhenDisabled
+								onClick={ () => setIsAsking( true ) }
+							>
+								{ __( 'Disconnect' ) }
+							</WCButton>
+						) }
+						{ needsKey && (
+							<WCButton
+								variant="primary"
+								type="submit"
+								form={ formId }
+								__next40pxDefaultSize
+								isBusy={ isBusy }
+								disabled={ ! key.trim() || isBusy }
+								accessibleWhenDisabled
+							>
+								{ isBusy
+									? __( 'Connecting…' )
+									: __( 'Connect' ) }
+							</WCButton>
+						) }
+					</>
+				)
+			}
+		>
+			<Stack direction="column" gap="lg">
+				{ ( problem || reason ) && (
+					<Notice.Root
+						intent={
+							problem || state !== 'paused' ? 'error' : 'warning'
+						}
+					>
+						<Notice.Description>
+							{ problem || reason }
+						</Notice.Description>
+						{ ! problem &&
+							( state === 'paused' || state === 'unchecked' ) && (
+								<Notice.Actions>
+									<WCButton
+										variant="secondary"
+										size="compact"
+										isBusy={ isBusy }
+										disabled={ isBusy }
+										accessibleWhenDisabled
+										onClick={ onCheck }
+									>
+										{ state === 'paused'
+											? __( 'Use it on this site' )
+											: __( 'Try again' ) }
+									</WCButton>
+								</Notice.Actions>
+							) }
+					</Notice.Root>
+				) }
+				{ state !== 'none' && (
+					<dl className="admin-app__connector-value">
+						{ account && (
+							<>
+								<dt>{ __( 'Account' ) }</dt>
+								<dd>{ account }</dd>
+							</>
+						) }
+						{ isFixed && (
+							<>
+								<dt>{ keyLabel }</dt>
+								<dd>
+									{ keySource === 'env'
+										? __( 'Set as an environment variable' )
+										: __( 'Set as a constant in a file' ) }
+								</dd>
+							</>
+						) }
+						{ checked && (
+							<>
+								<dt>{ __( 'Last checked' ) }</dt>
+								<dd>
+									{ checked }{ ' ' }
+									{ state === 'connected' && (
+										<WCButton
+											variant="link"
+											disabled={ isBusy }
+											accessibleWhenDisabled
+											onClick={ onCheck }
+										>
+											{ __( 'Check now' ) }
+										</WCButton>
+									) }
+								</dd>
+							</>
+						) }
+						{ usedFor.length > 0 && (
+							<>
+								<dt>{ __( 'Used for' ) }</dt>
+								{ usedFor.map( ( label ) => (
+									<dd key={ label }>{ label }</dd>
+								) ) }
+							</>
+						) }
+					</dl>
+				) }
+				{ needsKey && (
+					<form
+						id={ formId }
+						onSubmit={ ( event ) => {
+							event.preventDefault();
+							if ( key.trim() && ! isBusy ) {
+								void onSave( key.trim() );
+							}
+						} }
+					>
+						<Stack direction="column" gap="lg">
+							{ help && <Text>{ help }</Text> }
+							{ credentialsUrl && (
+								<Link href={ credentialsUrl } openInNewTab>
+									{ sprintf(
+										/* translators: %s: Name of a service. */
+										__( 'Open %s' ),
+										name
+									) }
+								</Link>
+							) }
+							{ isFile ? (
+								<KeyFile
+									label={ keyLabel }
+									isDisabled={ isBusy }
+									onChange={ setKey }
+								/>
+							) : (
+								<InputControl
+									label={ keyLabel }
+									type="password"
+									value={ key }
+									onValueChange={ setKey }
+									autoComplete="off"
+									disabled={ isBusy }
+									// Someone opened the panel to enter it.
+									// eslint-disable-next-line jsx-a11y/no-autofocus
+									autoFocus
+								/>
+							) }
+						</Stack>
+					</form>
+				) }
+				{ warnings.map( ( warning ) => (
+					<Notice.Root key={ warning } intent="info">
+						<Notice.Description>{ warning }</Notice.Description>
+					</Notice.Root>
+				) ) }
+			</Stack>
+			{ isAsking && (
+				<ConfirmDialog
+					title={ sprintf(
+						/* translators: %s: Name of a service. */
+						__( 'Disconnect %s?' ),
+						name
+					) }
+					label={ __( 'Disconnect' ) }
+					isDestructive
+					text={
+						usedFor.length
+							? sprintf(
+									/* translators: %s: What the site does with a service, such as "Import drafts". */
+									__(
+										'WordPress forgets the key. This stops working: %s. Nothing changes in the service.'
+									),
+									usedFor.join( ', ' )
+								)
+							: __(
+									'WordPress forgets the key. Nothing changes in the service.'
+								)
+					}
+					onClose={ () => setIsAsking( false ) }
+					onConfirm={ () => onSave( '' ) }
+				/>
+			) }
+		</AdminPanel>
+	);
+}

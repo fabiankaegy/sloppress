@@ -740,6 +740,10 @@ function _wp_register_default_connector_settings(): void {
 	$registered_settings = get_registered_settings();
 
 	foreach ( wp_get_connectors() as $connector_data ) {
+		// WordPress keeps the key of these itself, see connector-services.php.
+		if ( ! empty( $connector_data['provides'] ) ) {
+			continue;
+		}
 		$auth = $connector_data['authentication'];
 		if ( 'api_key' !== $auth['method'] && 'application_password' !== $auth['method'] ) {
 			continue;
@@ -886,6 +890,10 @@ function _wp_connectors_get_connector_script_module_data( array $data ): array {
 
 	$connectors = array();
 	foreach ( wp_get_connectors() as $connector_id => $connector_data ) {
+		// The classic screen can only save settings.
+		if ( ! empty( $connector_data['provides'] ) ) {
+			continue;
+		}
 		$auth     = $connector_data['authentication'];
 		$auth_out = array( 'method' => $auth['method'] );
 

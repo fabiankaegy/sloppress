@@ -1258,6 +1258,28 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/e2e/specs/editor-first-frame.test.js`.
 
+### Read from another service without knowing which one
+
+**Intent:** People write in other services and publish here. A plugin says what it needs, such as "documents", and never names a service. WordPress has the contract, the key and the screen. Every service is a plugin, and so is every import.
+
+- **It only reads:** to find, to list, and to get. Nothing in the contract changes something in a service, and `wp_connector_request()` refuses the methods that only do that. This helps honest plugins and is no wall: a POST can change something, too. What protects is a key that can only read, so a connector asks for one. A plugin that wants to write brings its own code for that.
+- **What a site can read is an ability** with a fixed schema for its input and its answer (`wp_get_connector_abilities()`). So plugins, people and agents use the same thing. There are documents: `core/document-query`, `core/document-get`, and for services that have them, `core/document-folder-query`. Another kind needs two services that fit, and two places that use it. A plugin adds its own with the filter `wp_connector_abilities`.
+- **A connector answers** with callbacks, in `provides` of the registry that upstream has. There is no interface and no base class. Connectors that do not have `provides`, such as the ones for AI, work as in upstream.
+- **A use** is a feature that needs something (`wp_register_connector_use()`), and `wp_ask_connector()` finds its service. It never picks one of several, and nothing takes the place of one that someone chose, because people would not notice that a text is from somewhere else. When a person chooses in the form of a plugin, that plugin says which one.
+- **`wp_ask_connector()` does not check rights,** because also a run or a task of WP-Cron asks. The ability does, for agents and apps, and it exists only while a service is connected.
+- **For an import of hundreds:** answers have pages, `changed_since` finds what is new, and `version` says if a document is another one. When the service wants a pause, the error says until when, and nobody can ask before that. `tools/slopfork/connectors-demo/import-documents.php` is an importer for Tools → Import, with a run. Look at it before you change the contract.
+- **The key:** `wp_connector_request()` sends it, only to the addresses in `api`, and without following a redirect. No importer sees it. A connector only handles it to get a token for a key file. It is encrypted with the secret keys in `wp-config.php`, so a copy of the database alone does not have it. Code of the site can still read it. With new secret keys, the screen asks for the key again, and the old one stays, in case the old secret keys come back. The keys of other connectors stay as they are: plugins read these options directly, and could not read an encrypted one.
+- **A copy of the site** does nothing with a connection until someone says so. The connection knows its address.
+- **"Connected" means that the service answered.** Only when it refuses the key, WordPress does not keep a new one. When a connection stops working, the notifications say so, once.
+- **Errors are the same for all services.** An old answer shows when the service is down.
+- **A document** is HTML from a small list of elements, and WordPress cleans it, whatever a connector returns. Pictures only have an ID in it. Their addresses work for everybody for some time, so agents do not get them.
+
+**When syncing:** Upstream talks about more fields and about OAuth for connectors. When it has them, use them in `authentication`, and keep `provides`.
+
+**Files:** `connector-services.php` and `connector-abilities.php` in `src/wp-includes/`, `prepare_service()` in `class-wp-connector-registry.php` and two lines in `connectors.php` next to it, `src/wp-admin/includes/admin-app-connectors.php`, and `service-panel.tsx` and `connector-uses.tsx` in `gutenberg/routes/admin-screen/connectors/`. `tools/slopfork/connectors-demo/` has two connectors and an importer as examples, and the services, which do not exist.
+
+**Tests:** `Connectors_Services_Test.php` and `Connectors_Importer_Test.php` in `tests/phpunit/tests/connectors/`, `tests/phpunit/tests/admin/wpAdminAppConnectors.php`, and `tests/e2e/specs/connector-services.test.js` with the examples.
+
 ### An ability can ask the person
 
 **Intent:** An agent can do a lot on its own, but some things only a person decides, such as publishing or deleting. The ability itself says what that is, so the question is the same for every agent and every app.

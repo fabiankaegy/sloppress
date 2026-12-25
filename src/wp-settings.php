@@ -341,6 +341,8 @@ require ABSPATH . WPINC . '/runs/class-wp-run.php';
 require ABSPATH . WPINC . '/runs.php';
 require ABSPATH . WPINC . '/class-wp-connector-registry.php';
 require ABSPATH . WPINC . '/connectors.php';
+require ABSPATH . WPINC . '/connector-services.php';
+require ABSPATH . WPINC . '/connector-abilities.php';
 require ABSPATH . WPINC . '/class-wp-icon-collections-registry.php';
 require ABSPATH . WPINC . '/class-wp-icons-registry.php';
 require ABSPATH . WPINC . '/icons.php';

@@ -114,6 +114,18 @@ final class WP_Connector_Registry {
 	 *                                       credentials in `username:password` format. Only checked
 	 *                                       when provided.
 	 *     }
+	 *     @type callable[] $provides   Optional. What a site can ask the service, by the name of the ability, see
+	 *                                  wp_get_connector_abilities(). Each callback gets the input and the ID of the
+	 *                                  connector, and returns the answer or a WP_Error. WordPress then keeps the key,
+	 *                                  encrypted, and there is no setting for it. `authentication` can also have these:
+	 *                                  `label` (what the service calls its key), `help` (what to do to get one),
+	 *                                  `is_file` (whether it is the content of a file), `header` (the header with the key,
+	 *                                  by default `Authorization: Bearer %s`), and `token` (a callback that gets the key,
+	 *                                  and returns an array with a `token` for the header and `expires_in` in seconds).
+	 *     @type string[]   $api        Required with `provides`. The addresses that the key can be sent to, with a slash
+	 *                                  at the end. See wp_connector_request().
+	 *     @type callable   $test       Required with `provides`. Asks the service for something small. It gets the ID of
+	 *                                  the connector, and returns the name of the account or a WP_Error.
 	 *     @type array  $plugin         {
 	 *         Optional. Plugin data for install/activate UI.
 	 *
@@ -276,6 +288,15 @@ final class WP_Connector_Registry {
 			}
 		}
 
+		if ( ! empty( $args['provides'] ) ) {
+			$service = $this->prepare_service( $id, $args );
+			if ( null === $service ) {
+				return null;
+			}
+			$connector                   = array_merge( $connector, $service );
+			$connector['authentication'] = array_merge( $connector['authentication'], array_intersect_key( $args['authentication'], array_flip( array( 'label', 'help', 'is_file', 'header', 'token' ) ) ) );
+		}
+
 		$connector['plugin'] = array();
 
 		if ( ! empty( $args['plugin'] ) && is_array( $args['plugin'] ) ) {
@@ -304,6 +325,41 @@ final class WP_Connector_Registry {
 
 		$this->registered_connectors[ $id ] = $connector;
 		return $connector;
+	}
+
+	/**
+	 * Checks what a connector has that answers for its service.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $id   The ID of the connector.
+	 * @param array  $args The arguments of register().
+	 * @return array|null `provides`, `api` and `test`, or null when something is wrong.
+	 */
+	private function prepare_service( string $id, array $args ): ?array {
+		$apis     = (array) ( $args['api'] ?? array() );
+		$is_valid = 'api_key' === $args['authentication']['method']
+			&& is_array( $args['provides'] )
+			&& array_filter( $args['provides'], 'is_callable' ) === $args['provides']
+			&& is_callable( $args['test'] ?? null )
+			&& $apis
+			// Without the slash, `https://api.example.com` would also allow `https://api.example.com.other.example`.
+			&& array_filter( $apis, static fn( $api ) => is_string( $api ) && preg_match( '#^https://[^/@?\#]+/([^?\#]*/)?$#D', $api ) ) === $apis
+			&& ( ! isset( $args['authentication']['token'] ) || is_callable( $args['authentication']['token'] ) );
+		if ( ! $is_valid ) {
+			_doing_it_wrong(
+				__METHOD__,
+				/* translators: %s: Connector ID. */
+				sprintf( __( 'Connector "%s" provides something, so it needs an "api_key", a callback for each ability, a "test" callback, and its "api" addresses with https and a slash at the end.' ), esc_html( $id ) ),
+				'7.3.0'
+			);
+			return null;
+		}
+		return array(
+			'provides' => $args['provides'],
+			'api'      => array_values( $apis ),
+			'test'     => $args['test'],
+		);
 	}
 
 	/**
