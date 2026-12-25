@@ -44,12 +44,6 @@ $footer-height: 90px;
 	display: flex;
 	flex-direction: column;
 
-	// A navigator has a grid, which keeps its screens as narrow as the dialog. Both rules weigh the same otherwise,
-	// and then the order of the stylesheets decides.
-	&.components-navigator {
-		display: grid;
-	}
-
 	> div {
 		flex-grow: 1;
 	}

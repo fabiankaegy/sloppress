@@ -28,8 +28,9 @@
 	color: var(--wpds-color-foreground-content-success);
 }
 
-/* What plugins draw, with the component of WordPress for a connector. */
-.admin-app__connectors .components-item {
+/* What plugins draw, with the component of WordPress for a connector. The class of the app is there for the weight: the styles
+   of components come later. */
+.admin-app .admin-app__connectors .components-item {
 	box-sizing: border-box;
 	padding: var(--wpds-dimension-padding-lg);
 	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
