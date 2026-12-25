@@ -736,6 +736,12 @@ function wp_get_setting_words() {
 			'is_available' => $is_single,
 		),
 		'new_admin_email'               => array( 'keywords' => __( 'admin email, notifications' ) ),
+		'login_only_with'               => array(
+			'label'        => __( 'Ways to log in' ),
+			'keywords'     => __( 'single sign-on, SSO, password, login' ),
+			// As in wp_login_setting_row().
+			'is_available' => null !== wp_get_only_login_method() || array_filter( wp_get_login_methods(), static fn( $method ) => ! $method['is_hidden'] ),
+		),
 		'users_can_register'            => array(
 			'label'        => __( 'Anyone can register' ),
 			'keywords'     => __( 'registration, sign up, membership, new accounts' ),
