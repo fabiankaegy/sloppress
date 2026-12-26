@@ -1072,13 +1072,12 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 		),
 		// The call that changes something only has the ID of its plan, so the plan says what it is about.
 		'core/content-blocks-update-many' => array(
-			'group'        => static function ( $input ): array {
-				$types  = array_column( WP_Abilities_Many_Items::get_planned_items( $input ), 'type' );
-				$groups = array(
-					'content' => array_diff( $types, WP_Abilities_Design_Content::TYPES ),
-					'design'  => array_intersect( $types, WP_Abilities_Design_Content::TYPES ),
-				);
-				return $types ? array_keys( array_filter( $groups ) ) : array( 'content' );
+			'group'        => static function ( $input ) use ( $get_groups ): array {
+				$items = WP_Abilities_Many_Items::get_planned_items( $input );
+				if ( $items ) {
+					return WP_Abilities_Many_Items::get_groups( $items );
+				}
+				return isset( ( (array) $input )['edits'] ) ? $get_groups( $input ) : array( 'content' );
 			},
 			'capabilities' => $block_caps,
 			// Without a plan, it only looks, or goes on with what somebody has agreed to.

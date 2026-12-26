@@ -324,6 +324,26 @@ final class WP_Abilities_Many_Items {
 	}
 
 	/**
+	 * Returns the groups of abilities that items belong to. See wp_get_ability_groups().
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[] $items The items of a plan.
+	 * @return string[] The names of the groups.
+	 */
+	public static function get_groups( array $items ): array {
+		$types = array_column( $items, 'type' );
+		return array_keys(
+			array_filter(
+				array(
+					'content' => array_diff( $types, WP_Abilities_Design_Content::TYPES ),
+					'design'  => array_intersect( $types, WP_Abilities_Design_Content::TYPES ),
+				)
+			)
+		);
+	}
+
+	/**
 	 * Returns the question to the person, before anything changes.
 	 *
 	 * @since 7.3.0
@@ -528,9 +548,26 @@ final class WP_Abilities_Many_Items {
 	 * @since 7.3.0
 	 *
 	 * @param WP_Run $run The run.
-	 * @return array<string, mixed> Result.
+	 * @return array<string, mixed>|WP_Error Result, or an error when somebody has turned this off in the meantime.
 	 */
-	public static function change( WP_Run $run ): array {
+	public static function change( WP_Run $run ) {
+		// This runs again in each slice. It is only about what somebody has chosen: runs know themselves if an app is still connected.
+		$callers = wp_get_ability_callers();
+		$known   = array_values( array_filter( $callers, static fn( $caller ) => empty( $caller['is_ended'] ) ) );
+		$limit   = _wp_get_ability_limit(
+			wp_get_ability( 'core/content-blocks-update-many' ),
+			null,
+			array(
+				'callers' => $known ? $known : $callers,
+				'group'   => self::get_groups( $run->input['items'] ),
+				'effects' => array( 'change' ),
+			)
+		);
+		if ( 'off' === $limit['access'] ) {
+			/* translators: %s: ID of a change. */
+			return new WP_Error( 'ability_not_allowed', sprintf( __( 'Somebody has turned this off for apps and AI. What was changed before stays. `core/change-undo` with the ID %s takes it back.' ), $run->get_change_id() ), array( 'status' => 403 ) );
+		}
+
 		$edits  = $run->input['edits'];
 		$result = self::for_each_item(
 			$run,

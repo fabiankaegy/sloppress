@@ -780,4 +780,30 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		$this->assertSame( 'changed', $change()['state'] );
 		$this->assertCount( 1, $this->questions );
 	}
+
+	public function test_a_dry_run_shows_only_what_the_app_may_read(): void {
+		$this->plan_as_app( true );
+		self::choose( 'design', 'off' );
+		$check = fn( array $where ) => wp_run_as_ability_caller( array( 'type' => 'app' ), fn() => $this->run_ability( array( 'edits' => self::get_replacement() ) + ( $where ? array( 'where' => $where ) : array() ) ) );
+		foreach ( array( array(), array( 'search' => 'Open' ), array( 'type' => 'wp_block' ) ) as $where ) {
+			$this->assertSame( 'ability_not_allowed', $check( $where )->get_error_code() );
+		}
+		$this->assertSame( 1, $check( array( 'type' => 'post' ) )['count'] );
+	}
+
+	public function test_a_change_stops_when_somebody_turns_it_off_after_the_yes(): void {
+		$change = $this->plan_as_app( true );
+		add_filter(
+			'wp_ask_person_answer',
+			static function () {
+				// Right after the yes, and before the work.
+				self::choose( 'design', 'off' );
+				return array( 'action' => 'accept' );
+			}
+		);
+		$this->assertSame( 'ability_not_allowed', $change()->get_error_code() );
+		foreach ( get_posts( array( 'post_type' => array( 'post', 'wp_block' ) ) ) as $post ) {
+			$this->assertSame( self::HOURS, $post->post_content );
+		}
+	}
 }
