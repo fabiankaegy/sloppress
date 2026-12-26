@@ -42,6 +42,13 @@ final class WP_AI_Client_Run_Agent {
 	const MAX_QUESTIONS = 5;
 
 	/**
+	 * How often it tries to reach a provider that is down, before a person decides. That takes about half an hour.
+	 *
+	 * @since 7.3.0
+	 */
+	const TRIES = 30;
+
+	/**
 	 * The part of the run for this agent.
 	 *
 	 * @since 7.3.0
@@ -105,13 +112,7 @@ final class WP_AI_Client_Run_Agent {
 				return new WP_Error( 'agent_stopped', __( 'It was stopped, because it took too long. What is done stays.' ) );
 			}
 
-			$prompt = ( $this->get_prompt )( $messages );
-			// The plugin of one can be gone by now.
-			$abilities = array_filter( $this->abilities, 'wp_has_ability' );
-			if ( $abilities ) {
-				$prompt->using_abilities( ...$abilities );
-			}
-			$result = wp_ai_client_generate_in_run( $this->run, "model-$turn", $prompt );
+			$result = $this->ask_model( $messages, $turn );
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
@@ -127,6 +128,87 @@ final class WP_AI_Client_Run_Agent {
 				$messages[] = new UserMessage( array( new MessagePart( $this->call( $call, "call-$turn-" . ( $index + 1 ), $index, count( $calls ) ) ) ) );
 			}
 		}
+	}
+
+	/**
+	 * Gets the next answer of the model. When its provider is down for a while, the work of an hour must not be lost.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param Message[] $messages The conversation so far.
+	 * @param int       $turn     Number of the answer.
+	 * @return GenerativeAiResult|WP_Error The answer.
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	private function ask_model( array $messages, int $turn ) {
+		$lost = 0;
+		for ( $try = 1; ; $try++ ) {
+			$start  = microtime( true );
+			$name   = 1 === $try ? "model-$turn" : "model-$turn-$try";
+			$prompt = ( $this->get_prompt )( $messages );
+			// The plugin of one can be gone by now.
+			$abilities = array_filter( $this->abilities, 'wp_has_ability' );
+			if ( $abilities ) {
+				$prompt->using_abilities( ...$abilities );
+			}
+			$result = wp_ai_client_generate_in_run( $this->run, $name, $prompt );
+			if ( ! is_wp_error( $result ) || ! self::is_provider_down( $result ) ) {
+				return $result;
+			}
+
+			$wait  = $this->run->step(
+				"$name-wait",
+				function () use ( $name, $try, $start ): array {
+					$answer = $this->run->within( $name );
+					// The provider has taken the request, so it can cost something.
+					$is_lost = null !== $answer->get_last_event( 'text' ) || microtime( true ) - $start > MINUTE_IN_SECONDS;
+					// Whoever shows the text throws away what arrived until then.
+					$answer->append( 'restart' );
+					$this->run->append( 'progress', array( 'message' => __( 'The AI provider does not answer. It tries again soon.' ) ) );
+					return array(
+						'until'   => time() + min( MINUTE_IN_SECONDS, 5 * 2 ** $try ),
+						'is_lost' => $is_lost,
+					);
+				},
+				array( 'repeat' => true )
+			);
+			$lost += $wait['is_lost'] ? 1 : 0;
+			// Nothing is paid again and again without a person.
+			if ( $lost > 1 || 0 === $try % self::TRIES ) {
+				$lost   = 0;
+				$is_yes = $this->run->ask(
+					"$name-down",
+					array(
+						/* translators: %s: What the provider said. */
+						'message'       => sprintf( __( 'The AI provider does not answer: %s Try again?' ), $result->get_error_message() ),
+						'schema'        => array( 'type' => 'boolean' ),
+						'button'        => __( 'Try again' ),
+						'is_for_person' => true,
+					)
+				);
+				if ( ! $is_yes ) {
+					return $result;
+				}
+				continue;
+			}
+
+			if ( time() < $wait['until'] ) {
+				$this->run->pause();
+			}
+		}
+	}
+
+	/**
+	 * Whether an error of a provider can be over in a few minutes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Error $error The error.
+	 */
+	private static function is_provider_down( WP_Error $error ): bool {
+		return in_array( $error->get_error_code(), array( 'prompt_network_error', 'prompt_upstream_server_error' ), true )
+			|| ( 'prompt_client_error' === $error->get_error_code() && in_array( $error->get_error_data()['status'] ?? 0, array( 408, 429 ), true ) );
 	}
 
 	/**
