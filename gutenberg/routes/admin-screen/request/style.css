@@ -97,4 +97,8 @@
 		margin: 0;
 		overflow-wrap: anywhere;
 	}
+
+	label {
+		font: var(--wp-admin-text-body);
+	}
 }

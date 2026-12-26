@@ -156,7 +156,9 @@ export function RequestQuestion( {
 			className="admin-app__request-question"
 			onSubmit={ ( event ) => {
 				event.preventDefault();
-				accept();
+				if ( isComplete && ! isSending ) {
+					accept();
+				}
 			} }
 		>
 			<p className="admin-app__request-message" dir="auto">
