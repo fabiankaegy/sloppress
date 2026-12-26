@@ -552,7 +552,7 @@ HTML;
 		$error = $repair( str_replace( '</nav>', '<p>We are closed on public holidays.</p></nav>', $content ) );
 		$this->assertWPError( $error );
 		$this->assertContains( 'content_would_be_lost', $error->get_error_codes() );
-		$this->assertStringContainsString( 'We are closed on public holidays.', $error->get_error_message() );
+		$this->assertStringContainsString( 'We are closed on public holidays.', $error->get_error_message( 'content_would_be_lost' ) );
 	}
 
 	/**
