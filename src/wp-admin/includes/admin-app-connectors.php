@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin app: the connections to other services, such as AI providers, with their keys.
+ * Admin app: the connections to other services, such as AI providers, with their keys, and whether apps may connect to this site.
  *
  * The screen takes the place of the one in `options-connectors.php`. The keys are settings, and saving one
  * goes through the REST API for settings, which checks and masks them. See `src/wp-includes/connectors.php`
@@ -113,6 +113,7 @@ function wp_admin_app_get_connectors_screen() {
 			'text' => __( 'The keys and passwords for other services. Plugins share them, so you only enter each one once.' ),
 			'link' => null,
 		),
+		'mcp'            => wp_admin_app_get_mcp_settings(),
 		'connectors'     => $connectors,
 		'aiPlugin'       => $ai_plugin,
 		'canInstall'     => $can_install,
@@ -122,6 +123,63 @@ function wp_admin_app_get_connectors_screen() {
 			: __( 'Plugins cannot be installed here due to your site configuration. Install them manually using your normal deployment workflow.' ) ),
 		'searchUrl'      => $can_install ? 'plugin-install.php?s=connector&tab=search&type=tag' : null,
 	);
+}
+
+/**
+ * Returns whether apps may connect to this site, and what they need for that. See `wp-includes/mcp.php`.
+ *
+ * @access private
+ *
+ * @return array The data. See `McpData` in `gutenberg/routes/admin-screen/connectors/types.ts`.
+ */
+function wp_admin_app_get_mcp_settings() {
+	// The login of WordPress, or the one of a company.
+	$has_login     = wp_get_protected_resource_authorization_servers( array( 'route' => '/wp/v2/mcp' ) );
+	$has_passwords = wp_is_application_passwords_available_for_user( get_current_user_id() );
+	$passwords_url = admin_url( 'profile.php#application-passwords-section' );
+	$apps_url      = menu_page_url( 'connected-apps', false );
+	$limits_url    = menu_page_url( 'app-permissions', false );
+	$is_on         = wp_is_mcp_enabled();
+	$links         = array();
+	if ( $apps_url ) {
+		$apps_url = add_query_arg( 'view', 'everyone', $apps_url );
+		$links[]  = array(
+			'label' => __( 'See connected apps' ),
+			'href'  => $apps_url,
+		);
+	}
+	if ( $limits_url ) {
+		$links[] = array(
+			'label' => __( 'Choose what apps may do' ),
+			'href'  => $limits_url,
+		);
+	}
+	if ( ! $has_login && $has_passwords ) {
+		$links[] = array(
+			'label' => __( 'Create an application password' ),
+			'href'  => $passwords_url,
+		);
+	}
+	return array(
+		'isOn'         => $is_on,
+		'url'          => wp_get_mcp_url(),
+		'isSecure'     => 'https' === wp_parse_url( wp_get_mcp_url(), PHP_URL_SCHEME ),
+		'hasLogin'     => (bool) $has_login,
+		'links'        => $links,
+		// They work again when someone turns it on.
+		'connections'  => ! $is_on ? WP_Connected_Apps::count_connections() : 0,
+		'appsUrl'      => $apps_url,
+		'passwordsUrl' => $has_passwords ? $passwords_url : '',
+	);
+}
+
+/**
+ * Lets apps connect to the site, or stops all of them.
+ *
+ * @param mixed $is_on Whether they may.
+ */
+function wp_admin_app_turn_on_connected_apps( $is_on ) {
+	update_option( 'connected_apps_enabled', $is_on ? 1 : 0 );
 }
 
 /**
@@ -214,6 +272,13 @@ function wp_admin_app_register_connector_functions() {
 		'connectors/save',
 		array(
 			'callback'            => 'wp_admin_app_save_connector',
+			'permission_callback' => static fn() => current_user_can( 'manage_options' ),
+		)
+	);
+	wp_register_admin_app_function(
+		'connectors/turn-on-apps',
+		array(
+			'callback'            => 'wp_admin_app_turn_on_connected_apps',
 			'permission_callback' => static fn() => current_user_can( 'manage_options' ),
 		)
 	);

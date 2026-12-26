@@ -45,10 +45,10 @@ function wp_admin_app_register_connected_apps_functions() {
 		)
 	);
 	wp_register_admin_app_function(
-		'connected-apps/turn-on',
+		'connected-apps/stop',
 		array(
-			'callback'            => static function ( $is_on ) {
-				update_option( 'connected_apps_enabled', $is_on ? 1 : 0 );
+			'callback'            => static function () {
+				update_option( 'connected_apps_enabled', 0 );
 			},
 			'permission_callback' => static fn() => current_user_can( 'manage_options' ),
 		)
@@ -86,6 +86,8 @@ function wp_admin_app_get_connected_apps_screen() {
 
 	$scopes      = wp_get_access_token_scopes();
 	$connections = array();
+	// A feature can be missing only while apps are stopped.
+	$missing = wp_can_apps_connect() ? __( 'Not available anymore' ) : __( 'Not available now' );
 	foreach ( $found as $connection ) {
 		$user     = get_userdata( $connection['user_id'] );
 		$resource = wp_get_protected_resource_for_url( $connection['resource'] );
@@ -103,7 +105,7 @@ function wp_admin_app_get_connected_apps_screen() {
 			'origin'      => $origin,
 			'person'      => $user ? $user->display_name : '',
 			'allowed'     => array_values( array_map( static fn( $scope ) => $scopes[ $scope ]['label'], $connection['scopes'] ) ),
-			'uses'        => $resource ? $resource['title'] : __( 'Not available anymore' ),
+			'uses'        => $resource ? $resource['title'] : $missing,
 			'used'        => $connection['used'],
 			/* translators: %s: Time since the app was active, such as "2 hours". */
 			'usedText'    => time() - $connection['used'] < HOUR_IN_SECONDS ? __( 'Within the last hour' ) : sprintf( __( '%s ago' ), human_time_diff( $connection['used'] ) ),
@@ -116,8 +118,16 @@ function wp_admin_app_get_connected_apps_screen() {
 
 	$total       = $is_everyone ? WP_Connected_Apps::count_connections() : count( $connections );
 	$description = null;
+	$link        = null;
 	if ( ! wp_can_apps_connect() && $total ) {
-		$description = __( 'Apps are stopped. These connections work again when you allow connections, unless you end them.' );
+		$description = __( 'Apps are stopped. These connections work again when connected apps are turned on, unless you end them.' );
+		if ( $can_manage ) {
+			$link = array(
+				'text'     => __( 'Turn on or off' ),
+				'url'      => 'options-connectors.php',
+				'isScreen' => true,
+			);
+		}
 	} elseif ( $can_manage && ! get_option( 'permalink_structure' ) ) {
 		$description = __( 'Some apps do not find the login of a site with plain permalinks. Choose another structure in the permalink settings.' );
 	} elseif ( $total > WP_ADMIN_APP_MAX_CONNECTIONS ) {
@@ -128,7 +138,7 @@ function wp_admin_app_get_connected_apps_screen() {
 	return array(
 		'description' => $description ? array(
 			'text' => $description,
-			'link' => null,
+			'link' => $link,
 		) : null,
 		'isOn'        => wp_can_apps_connect(),
 		'isSupported' => wp_is_oauth_server_supported(),

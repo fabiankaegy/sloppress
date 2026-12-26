@@ -10,6 +10,7 @@ import { __ } from '@wordpress/i18n';
 import {
 	removeMessage,
 	removeOldMessages,
+	removeTopic,
 	showMessage,
 	useMessages,
 	type Message,
@@ -112,6 +113,7 @@ export function useAdminScreen( screen: ScreenData ) {
 					isOpenRef.current &&
 					opened === openedScreens
 				) {
+					removeTopic( message.topic );
 					speak( message.content );
 				} else if ( message ) {
 					showMessage( message );

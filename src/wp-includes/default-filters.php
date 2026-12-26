@@ -618,10 +618,16 @@ add_action( 'rest_api_init', 'create_initial_rest_routes', 99 );
 add_action( 'parse_request', 'rest_api_loaded' );
 
 // Abilities API.
+add_filter( 'wp_register_ability_args', '_wp_add_core_ability_questions', 10, 2 );
 add_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_categories' );
 add_action( 'wp_abilities_api_init', '_wp_register_initial_settings_for_abilities', 1 );
 add_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
 add_filter( 'wp_ability_validate_input', array( 'WP_Abilities_Content_Blocks', 'explain_blocks_in_update' ), 10, 3 );
+add_action( 'init', array( 'WP_Abilities_Content_Many', 'register_run_type' ) );
+
+// MCP.
+add_action( 'rest_api_init', '_wp_register_mcp_route' );
+add_action( 'wp_protected_resources_init', '_wp_register_mcp_as_protected_resource' );
 
 // Connectors API.
 add_action( 'init', '_wp_connectors_init', 15 );

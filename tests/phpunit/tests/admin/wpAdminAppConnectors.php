@@ -132,4 +132,17 @@ class Tests_Admin_WpAdminAppConnectors extends WP_UnitTestCase {
 			array( 'connectors/save', 'test-mail', 'key' ),
 		);
 	}
+
+	/**
+	 * @covers ::wp_admin_app_get_mcp_settings
+	 * @covers ::wp_admin_app_turn_on_connected_apps
+	 */
+	public function test_one_option_decides_whether_apps_may_connect() {
+		$this->assertFalse( wp_admin_app_get_mcp_settings()['isOn'] );
+		wp_admin_app_turn_on_connected_apps( true );
+		$this->assertTrue( wp_admin_app_get_mcp_settings()['isOn'] );
+		$this->assertTrue( wp_is_mcp_enabled() );
+		wp_admin_app_turn_on_connected_apps( false );
+		$this->assertFalse( wp_is_mcp_enabled() );
+	}
 }
