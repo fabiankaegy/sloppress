@@ -12,10 +12,14 @@ import { signIn } from '../fixtures/user';
 const field = ( page ) => page.locator( '#pass1' );
 const save = ( page ) => page.locator( '#submit' );
 
-/** Asks for a new password, and returns it. */
-async function openPassword( page ) {
+/** Asks for a new password, and returns it. WordPress asks once in an hour for the current one of the person. */
+async function openPassword( page, current ) {
 	await page.getByRole( 'button', { name: /^Set new password/i } ).click();
 	await expect( field( page ) ).toHaveValue( /.{12,}/ );
+	const confirmation = page.locator( '#account_confirmation' );
+	if ( await confirmation.count() ) {
+		await confirmation.fill( current );
+	}
 	return field( page ).inputValue();
 }
 
@@ -57,12 +61,12 @@ test.describe( 'A new password in the admin app', () => {
 		await save( page ).click();
 		await expectSaved( page );
 
-		const first = await openPassword( page );
+		const first = await openPassword( page, password );
 		await save( page ).click();
 		await expectSaved( page );
 		await expectLogin( browser, username, first );
 
-		const second = await openPassword( page );
+		const second = await openPassword( page, password );
 		expect( second ).not.toBe( first );
 		await save( page ).click();
 		await expectSaved( page );
@@ -94,7 +98,7 @@ test.describe( 'A new password in the admin app', () => {
 		} );
 		await page.goto( '/wp-admin/profile.php' );
 		await expect( field( page ) ).toBeDisabled();
-		const next = await openPassword( page );
+		const next = await openPassword( page, password );
 		load();
 		await save( page ).click();
 		await expectSaved( page );
@@ -114,7 +118,7 @@ test.describe( 'A new password in the admin app', () => {
 		await page.locator( '#first_name' ).fill( 'Mara' );
 		await save( page ).click();
 		await expectSaved( page );
-		const password = await openPassword( page );
+		const password = await openPassword( page, 'password' );
 		await save( page ).click();
 		await expectSaved( page );
 		await expectLogin( browser, username, password );
@@ -160,13 +164,13 @@ test( 'A new password can be saved on the classic screen', async ( {
 	await expect( page ).toHaveURL( /wp-admin/ );
 	await page.goto( '/wp-admin/profile.php?admin_screen=classic' );
 	const cancel = page.locator( '.wp-cancel-pw' );
-	await openPassword( page );
+	await openPassword( page, password );
 	await cancel.click();
 	await expect( field( page ) ).toBeHidden();
 	await page.locator( '#first_name' ).fill( 'Mara' );
 	await save( page ).click();
 	await expect( page.getByText( 'Profile updated.' ) ).toBeVisible();
-	const next = await openPassword( page );
+	const next = await openPassword( page, password );
 	await save( page ).click();
 	await expect( page.getByText( 'Profile updated.' ) ).toBeVisible();
 	await expect( field( page ) ).toBeHidden();
