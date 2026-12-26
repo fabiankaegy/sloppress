@@ -129,6 +129,8 @@ export interface EditorState {
 	selectedNote: SelectedNoteState;
 	openWelcomeGuides: number;
 	editingViews: EditingView[];
+	canvasView: string | undefined;
+	layoutProblems: BlockLayoutProblem[];
 	dataviews: ReturnType< typeof dataviewsReducer >;
 }
 
@@ -323,6 +325,18 @@ export interface EditorThunkArgs {
  */
 export type EditingMode = 'write' | 'design';
 
+/** Something that is broken in how a block looks, in one version of a component. */
+export interface BlockLayoutProblem {
+	clientId: string;
+	/** Key and name of the version. */
+	version: string;
+	versionLabel: string;
+	type: string;
+	message: string;
+	/** Whether the canvas has that version. */
+	isInCanvas: boolean;
+}
+
 /**
  * A way to edit a post, that people choose next to the Write and Design modes.
  */
@@ -332,4 +346,9 @@ export interface EditingView {
 	label: string;
 	description: string;
 	icon: ReactElement;
+	/**
+	 * Whether people still edit in the canvas, for example with something around it. The
+	 * mode is `visual` then, and `getCanvasView()` returns the name.
+	 */
+	isCanvas?: boolean;
 }

@@ -18,6 +18,11 @@ import {
 	expandPatternPresets,
 	getOptionPresets,
 } from './api/pattern-option-presets';
+import {
+	getChoiceAttributes,
+	getPatternOptions,
+	withAttributes,
+} from './api/pattern-choices';
 import { getPatternRecord, getRecordBlocks } from './api/pattern-record';
 import { applyPatternChanges, getPatternChanges } from './api/pattern-update';
 import RenamePatternModal from './components/rename-pattern-modal';
@@ -54,8 +59,11 @@ lock( privateApis, {
 	expandPatternPresets,
 	getOptionPresets,
 	getPatternChanges,
+	getChoiceAttributes,
+	getPatternOptions,
 	getPatternRecord,
 	getRecordBlocks,
+	withAttributes,
 	ResetOverridesControl,
 	useAddPatternCategory,
 	CategorySelector,

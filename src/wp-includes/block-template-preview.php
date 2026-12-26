@@ -58,7 +58,11 @@ function wp_prepare_pattern_preview( $query_vars ) {
 	$name    = wp_unslash( $_GET['wp-pattern-preview'] );
 	$options = wp_unslash( $_GET['options'] ?? array() );
 	// phpcs:enable
-	if ( ! current_user_can( get_post_type_object( 'wp_block' )->cap->edit_posts ) ) {
+	// A browser that checks all versions of the pattern has a token for it.
+	$has_token = is_string( $name ) && _wp_has_component_check_token( $name );
+	if ( $has_token ) {
+		add_filter( 'render_block', '_wp_mark_block_for_check', PHP_INT_MAX, 2 );
+	} elseif ( ! current_user_can( get_post_type_object( 'wp_block' )->cap->edit_posts ) ) {
 		wp_die( __( 'Sorry, you are not allowed to preview patterns.' ), '', array( 'response' => 403 ) );
 	}
 
@@ -67,7 +71,7 @@ function wp_prepare_pattern_preview( $query_vars ) {
 	if ( is_string( $name ) && preg_match( '#^core/block/(\d+)$#', $name, $matches ) ) {
 		$ref     = (int) $matches[1];
 		$pattern = get_post( $ref );
-		$pattern = $pattern && 'wp_block' === $pattern->post_type && current_user_can( 'read_post', $ref ) ? $pattern : null;
+		$pattern = $pattern && 'wp_block' === $pattern->post_type && ( $has_token || current_user_can( 'read_post', $ref ) ) ? $pattern : null;
 	} elseif ( is_string( $name ) ) {
 		$pattern = wp_get_synced_pattern( $name );
 		if ( ! $pattern ) {

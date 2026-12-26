@@ -11,6 +11,8 @@ import { removeFormat } from '@wordpress/rich-text';
 import { Stack, TextareaControl } from '@wordpress/ui';
 import { addQueryArgs, getFilename, prependHTTPS } from '@wordpress/url';
 import { store as editorStore } from '../../store';
+import { unlock } from '../../lock-unlock';
+import type { BlockLayoutProblem } from '../../store/types';
 import { toAttribute, toRecord } from '../collab-sidebar/utils/rich-text';
 import { findUnpublishedPosts, getLinks, getUnpublishedPost } from './links';
 import type {
@@ -238,5 +240,22 @@ export const coreChecks: ContentCheck[] = [
 					],
 				};
 			} ),
+	},
+	{
+		// The view with all versions finds them, because it has the blocks in each size.
+		name: 'core/layout',
+		prepare: ( blocks, select ) =>
+			unlock( select( editorStore ) ).getLayoutProblems(),
+		check: ( block, select ) =>
+			(
+				unlock(
+					select( editorStore )
+				).getLayoutProblems() as BlockLayoutProblem[]
+			 )
+				.filter(
+					( { clientId, isInCanvas } ) =>
+						isInCanvas && clientId === block.clientId
+				)
+				.map( ( { message } ) => ( { message } ) ),
 	},
 ];

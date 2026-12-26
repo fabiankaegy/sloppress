@@ -30,12 +30,17 @@ const CANVAS_VIEWS: ( EditingView & { name: EditingMode } )[] = [
 export default function useEditingViews() {
 	const { registeredViews, mode, editorMode, hasModes } = useSelect(
 		( select ) => {
-			const { getEditingViews, getEditingMode, canSwitchEditingMode } =
-				unlock( select( editorStore ) );
+			const {
+				getCanvasView,
+				getEditingViews,
+				getEditingMode,
+				canSwitchEditingMode,
+			} = unlock( select( editorStore ) );
 			return {
 				registeredViews: getEditingViews() as EditingView[],
 				mode: getEditingMode() as EditingMode,
-				editorMode: select( editorStore ).getEditorMode(),
+				editorMode:
+					getCanvasView() ?? select( editorStore ).getEditorMode(),
 				hasModes:
 					canSwitchEditingMode() &&
 					unlock( select( blockEditorStore ) ).hasEditableSections(),
@@ -57,7 +62,7 @@ export default function useEditingViews() {
 			current:
 				registeredView ??
 				CANVAS_VIEWS.find( ( { name } ) => name === mode )!,
-			isCanvas: ! registeredView,
+			isCanvas: ! registeredView || !! registeredView.isCanvas,
 			canSwitch: views.length > 1,
 			isCodeEditor: editorMode === 'text',
 		};

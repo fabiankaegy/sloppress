@@ -1,0 +1,317 @@
+@use "@wordpress/base-styles/mixins" as *;
+@use "@wordpress/base-styles/variables" as *;
+
+// The canvas is the only thing here until someone opens the view.
+.editor-all-versions,
+.editor-all-versions__canvas {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.editor-all-versions__scroller {
+	display: contents;
+}
+
+.editor-all-versions.is-active > .editor-all-versions__scroller {
+	display: block;
+	position: relative;
+	flex: 1 1 0;
+	min-height: 0;
+	// All versions fit, and only the empty part of a screen can be outside.
+	overflow: hidden auto;
+	background-color: var(--wpds-color-background-surface-neutral);
+	color: var(--wpds-color-foreground-content-neutral);
+}
+
+.editor-all-versions.is-zoomed > .editor-all-versions__scroller {
+	overflow-x: auto;
+}
+
+.editor-all-versions__board {
+	@include reset;
+	box-sizing: border-box;
+	min-height: 100%;
+	padding: $grid-unit-30;
+	font-size: var(--wpds-typography-font-size-md);
+	line-height: $default-line-height;
+}
+
+.editor-all-versions__group h2 {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.editor-all-versions__group + .editor-all-versions__group {
+	margin-top: $grid-unit-50;
+}
+
+.editor-all-versions__versions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: start;
+	gap: $grid-unit-30;
+	margin: $grid-unit-15 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.editor-all-versions__version {
+	margin: 0;
+
+	// It is still laid out, to find out when it looks different.
+	&.is-hidden {
+		position: absolute;
+		visibility: hidden;
+		pointer-events: none;
+	}
+}
+
+// Until it is known which versions look the same.
+.editor-all-versions__board:not(.is-ready) > section + section {
+	visibility: hidden;
+}
+
+.editor-all-versions__header {
+	// As wide as the frame, whatever is in it.
+	width: 0;
+	min-width: 100%;
+	min-height: $grid-unit-40;
+	container-type: inline-size;
+}
+
+.editor-all-versions__title {
+	flex-shrink: 1;
+	min-width: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: $grid-unit-05;
+	padding: $grid-unit-05 $grid-unit-10 $grid-unit-05 $grid-unit-05;
+	border: 0;
+	border-radius: var(--wpds-border-radius-sm);
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+	cursor: var(--wpds-cursor-control);
+	white-space: nowrap;
+
+	span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--wpds-color-stroke-focus);
+	}
+}
+
+.editor-all-versions__detail {
+	// The first one to make room for the others. With a smaller number, a title
+	// loses a part of a pixel, which already cuts its last letters.
+	flex-shrink: 1000000;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+
+	// Only a part of a letter would be left.
+	.editor-all-versions__mark ~ & {
+		@container (max-width: 360px) {
+			display: none;
+		}
+	}
+}
+
+.editor-all-versions__frame {
+	border-radius: var(--wpds-border-radius-md);
+	outline: 1px solid var(--wpds-color-stroke-surface-neutral);
+	position: relative;
+	cursor: text;
+
+	&:hover {
+		outline-color: var(--wpds-color-stroke-interactive-neutral-strong);
+	}
+
+	// The page is around it.
+	&.is-part {
+		padding: $grid-unit-30;
+	}
+
+	.is-active > & {
+		outline: 2px solid var(--wp-admin-theme-color);
+	}
+}
+
+.editor-all-versions__screen {
+	overflow: clip;
+	// The screen is wider than the component, and starts at the left.
+	/*rtl:ignore*/
+	direction: ltr;
+
+	iframe {
+		display: block;
+		max-width: none;
+		border: 0;
+		transform-origin: 0 0;
+	}
+}
+
+.editor-all-versions__bar {
+	@include reset;
+	flex-wrap: wrap;
+	flex-shrink: 0;
+	box-sizing: border-box;
+	min-height: $grid-unit-70;
+	padding: $grid-unit-10 $grid-unit-30;
+	border-bottom: 1px solid var(--wpds-color-stroke-surface-neutral);
+	background-color: var(--wpds-color-background-surface-neutral-strong);
+	font-size: var(--wpds-typography-font-size-md);
+	line-height: $default-line-height;
+	white-space: nowrap;
+}
+
+.editor-all-versions__scope {
+	width: 260px;
+}
+
+.editor-all-versions__content {
+	.components-combobox-control__suggestions-container {
+		width: 220px;
+	}
+}
+
+.editor-all-versions__bar-end {
+	flex-wrap: wrap;
+	margin-inline-start: auto;
+}
+
+.editor-all-versions__zoom {
+	min-width: 4ch;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+}
+
+.editor-all-versions__problems {
+	max-width: 400px;
+}
+
+// The words need more room than many versions have. The icon always stays.
+.editor-all-versions__mark.components-button.has-icon {
+	padding-inline: $grid-unit-05;
+}
+
+.editor-all-versions__mark.components-button {
+	flex-shrink: 0;
+	justify-content: flex-start;
+	overflow: hidden;
+	color: var(--wpds-color-foreground-content-warning);
+
+	span {
+		display: none;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+
+		@container (min-width: 520px) {
+			display: block;
+		}
+	}
+}
+
+@container (min-width: 520px) {
+	.editor-all-versions__mark.components-button {
+		flex-shrink: 100000;
+		min-width: $grid-unit-30;
+	}
+}
+
+.editor-all-versions__same.components-button {
+	max-width: 100%;
+
+	span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+}
+
+.editor-all-versions__others.components-button {
+	flex-shrink: 0;
+}
+
+.editor-all-versions__content .components-base-control__field {
+	display: flex;
+	align-items: center;
+	gap: $grid-unit-10;
+	margin: 0;
+
+	// Next to the field, as in a toolbar.
+	.components-base-control__label {
+		margin: 0;
+		font-size: inherit;
+		font-weight: inherit;
+		text-transform: none;
+	}
+}
+
+// It has to have a size, because its content depends on it.
+.editor-all-versions__look {
+	position: fixed;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	height: 1px;
+	overflow: clip;
+	visibility: hidden;
+	pointer-events: none;
+}
+
+// The editor is on top of the copy that someone chose. The directions are those of the screen.
+/*rtl:begin:ignore*/
+.is-active > .editor-all-versions__scroller > .editor-all-versions__canvas {
+	position: absolute;
+	top: anchor(top);
+	/* stylelint-disable-next-line logical-css/require-logical-properties -- See above. */
+	left: anchor(left);
+	width: anchor-size(width);
+	height: anchor-size(height);
+	// The screen is wider than the component, and starts at the left.
+	direction: ltr;
+	// Its empty part is on top of the versions next to it.
+	pointer-events: none;
+
+	iframe,
+	.components-popover {
+		pointer-events: auto;
+	}
+
+	.editor-visual-editor {
+		flex: none;
+		width: var(--screen);
+		height: var(--height);
+		/* stylelint-disable-next-line logical-css/require-logical-properties -- See above. */
+		margin-left: var(--left);
+		padding: 0;
+		background: none;
+
+		[dir="rtl"] & {
+			direction: rtl;
+		}
+	}
+
+	.editor-resizable-editor {
+		min-width: 0 !important;
+		height: 100% !important;
+
+		.components-resizable-box__handle {
+			display: none;
+		}
+	}
+
+	// Only the screen is cut, because toolbars are often wider than a small version.
+	iframe[name="editor-canvas"] {
+		clip-path: inset(0 var(--clip-right) 0 var(--clip-left));
+	}
+}
+/*rtl:end:ignore*/

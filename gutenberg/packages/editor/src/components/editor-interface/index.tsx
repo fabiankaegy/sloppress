@@ -19,6 +19,7 @@ import { Stack } from '@wordpress/ui';
 import { store as editorStore } from '../../store';
 import { unlock } from '../../lock-unlock';
 import TemplateValidationNotice from '../template-validation-notice';
+import AllVersions from '../all-versions';
 import FieldsView from '../fields-view';
 import Header from '../header';
 import InserterSidebar from '../inserter-sidebar';
@@ -295,15 +296,17 @@ export default function EditorInterface( {
 								) }
 							<FieldsView mode={ mode }>
 								{ ( isPreviewMode || mode !== 'text' ) && (
-									<VisualEditor
-										contentRef={ contentRef }
-										// We should auto-focus the canvas (title) on load.
-										// eslint-disable-next-line jsx-a11y/no-autofocus
-										autoFocus={
-											autoFocus && mode !== 'fields'
-										}
-										iframeProps={ iframeProps }
-									/>
+									<AllVersions>
+										<VisualEditor
+											contentRef={ contentRef }
+											// We should auto-focus the canvas (title) on load.
+											// eslint-disable-next-line jsx-a11y/no-autofocus
+											autoFocus={
+												autoFocus && mode !== 'fields'
+											}
+											iframeProps={ iframeProps }
+										/>
+									</AllVersions>
 								) }
 							</FieldsView>
 							{ children }

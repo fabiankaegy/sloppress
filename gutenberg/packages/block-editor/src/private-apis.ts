@@ -53,6 +53,7 @@ import {
 	mediaEditKey,
 	getMediaSelectKey,
 	deviceTypeKey,
+	keepHiddenBlocksKey,
 	isIsolatedEditorKey,
 	isNavigationOverlayContextKey,
 	isNavigationPostEditorKey,
@@ -62,6 +63,7 @@ import {
 	dynamicLinksKey,
 } from './store/private-keys';
 import { requiresWrapperOnCopy } from './components/writing-flow/utils';
+import { getBlockCustomStates } from './hooks/custom-states';
 import { PrivateBlockPopover } from './components/block-popover';
 import { PrivateInserterLibrary } from './components/inserter/library';
 import { PrivatePublishDateTimePicker } from './components/publish-date-time-picker';
@@ -130,6 +132,7 @@ addPrivateSelectors( {
  */
 export const privateApis = {};
 lock( privateApis, {
+	getBlockCustomStates,
 	...globalStyles,
 	PrivateBlockInspectorEditOriginal,
 	ExperimentalBlockCanvas,
@@ -184,6 +187,7 @@ lock( privateApis, {
 	mediaEditKey,
 	getMediaSelectKey,
 	deviceTypeKey,
+	keepHiddenBlocksKey,
 	isIsolatedEditorKey,
 	isNavigationOverlayContextKey,
 	isNavigationPostEditorKey,

@@ -16,6 +16,7 @@ import { unlock } from '../lock-unlock';
 import { BROWSER_BACKUP_NOTICE_ID, STORE_NAME } from './constants';
 import type { PostWithEditableMeta } from '../bindings/types';
 import type {
+	BlockLayoutProblem,
 	EditingView,
 	EditorThunkArgs,
 	PostRecord,
@@ -1290,12 +1291,23 @@ export const switchEditingView =
 				.getEditingViews()
 				.some( ( view: EditingView ) => view.name === viewName );
 
-		if ( isView( name ) ) {
+		const view = select
+			.getEditingViews()
+			.find( ( item: EditingView ) => item.name === name );
+		dispatch( {
+			type: 'SET_CANVAS_VIEW',
+			name: view?.isCanvas ? name : undefined,
+		} );
+		if ( view && ! view.isCanvas ) {
 			dispatch.switchEditorMode( name );
 			return;
 		}
 		if ( isView( select.getEditorMode() ) ) {
 			dispatch.switchEditorMode( 'visual' );
+		}
+		if ( view ) {
+			speak( view.label, 'assertive' );
+			return;
 		}
 		if ( ! select.canSwitchEditingMode() ) {
 			return;
@@ -1313,6 +1325,15 @@ export const switchEditingView =
 			'assertive'
 		);
 	};
+
+/**
+ * Sets what is broken in how the blocks look.
+ *
+ * @param problems The problems.
+ */
+export function setLayoutProblems( problems: BlockLayoutProblem[] ) {
+	return { type: 'SET_LAYOUT_PROBLEMS', problems };
+}
 
 /**
  * Locks the content of the post. `PluginContentLock` is the public way to do it.
