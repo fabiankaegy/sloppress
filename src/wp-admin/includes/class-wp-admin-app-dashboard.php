@@ -452,7 +452,7 @@ class WP_Admin_App_Dashboard {
 				$items[] = array(
 					'type'  => $name,
 					'count' => $count,
-					'label' => self::decode( $type->labels->name ),
+					'label' => self::decode( 1 === $count ? $type->labels->singular_name : $type->labels->name ),
 					'href'  => current_user_can( $type->cap->edit_posts ) ? "edit.php?post_status=publish&post_type=$name" : null,
 				);
 			}

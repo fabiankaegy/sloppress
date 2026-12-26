@@ -4,7 +4,13 @@ import type {
 	DataViewRenderFieldProps,
 	Field,
 } from '@wordpress/dataviews';
-import { useLayoutEffect, useMemo, useState } from '@wordpress/element';
+import {
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { ButtonLink } from '@wordpress/ui';
 import type {
@@ -27,6 +33,7 @@ import {
 } from '@wordpress/routes-admin-app';
 import {
 	changeList,
+	focusRow,
 	useOptimisticList,
 	type ListChange,
 	getItemCount,
@@ -186,6 +193,15 @@ export function PostList( {
 		data: HomepageSettingsData;
 		Form: ComponentType< any >;
 	} | null >( null );
+
+	/** The row of the homepage settings, which does not have the focus while they load. */
+	const homepageRowRef = useRef< number | null >( null );
+	useEffect( () => {
+		if ( ! homepageSettings && homepageRowRef.current !== null ) {
+			focusRow( homepageRowRef.current );
+			homepageRowRef.current = null;
+		}
+	}, [ homepageSettings ] );
 
 	// The controls show a change at once, and the posts follow.
 	const [ view, setView ] = useState( serverView );
@@ -405,7 +421,7 @@ export function PostList( {
 		onAsk: useEvent( ( asked: Question, run: () => void ) =>
 			setQuestion( { ...asked, run } )
 		),
-		onHomepage: useEvent( () =>
+		onHomepage: useEvent( ( [ item ]: Item[] ) =>
 			change( async () => {
 				const [ data ] = await Promise.all( [
 					getHomepageSettings(),
@@ -416,6 +432,7 @@ export function PostList( {
 					data,
 					Form: getRegisteredBundle( 'homepage-settings' )!,
 				} );
+				homepageRowRef.current = items.indexOf( item );
 			}, __( 'The form could not be opened. Reload the page and try again.' ) )
 		),
 		onEdit: hasForm ? onEdit : undefined,

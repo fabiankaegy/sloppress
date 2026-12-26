@@ -492,6 +492,10 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		margin-inline-end: 0;
 	}
 
+	.admin-app__phone-value:not(:has(p)) br {
+		display: none;
+	}
+
 	/* Several lines, such as a comment, are not next to something else. */
 	.admin-app .admin-app__phone-value:has(p, .admin-app__row-notes) {
 		--display: block;
@@ -510,6 +514,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		display: inline;
 		white-space: pre;
 		margin-inline-end: var(--wpds-dimension-gap-xs);
+	}
+
+	/* The menu of an item without any action, which is not there on a wider screen either. */
+	.admin-app .dataviews-all-actions-button[aria-disabled="true"] {
+		visibility: hidden;
 	}
 
 	/* "Reset" has nothing to do yet, and would take a line of its own. */
