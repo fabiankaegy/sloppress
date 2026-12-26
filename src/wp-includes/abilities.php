@@ -17,6 +17,8 @@ require_once __DIR__ . '/abilities/class-wp-abilities-content-many.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-content-preview.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-content.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-design-content.php';
+require_once __DIR__ . '/abilities/class-wp-abilities-many-items.php';
+require_once __DIR__ . '/abilities/class-wp-content-change-question.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-media.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-media-files.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-pattern-create.php';
@@ -455,6 +457,7 @@ function wp_register_core_abilities(): void {
 	( new WP_Abilities_Block_Markup() )->register();
 	( new WP_Abilities_Block_Catalog() )->register();
 	( new WP_Abilities_Content_Blocks() )->register();
+	( new WP_Abilities_Many_Items() )->register();
 	_wp_register_person_ask_ability();
 	( new WP_Abilities_Pattern_Create() )->register();
 	( new WP_Abilities_Content_Many() )->register();

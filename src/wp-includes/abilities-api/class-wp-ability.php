@@ -1302,7 +1302,7 @@ class WP_Ability {
 		if ( true === $result ) {
 			$limit = _wp_get_ability_limit( $this, $input );
 			if ( 'off' === $limit['access'] ) {
-				return _wp_get_ability_not_allowed_error( $this, $limit );
+				return _wp_get_ability_not_allowed_error( $this, $limit, $input );
 			}
 		}
 		return $result;
@@ -1332,7 +1332,7 @@ class WP_Ability {
 		} elseif ( 'review' === $limit['access'] && is_callable( $review ) ) {
 			$result = $review;
 		} elseif ( 'allow' !== $limit['access'] ) {
-			$result = _wp_get_ability_not_allowed_error( $this, $limit );
+			$result = _wp_get_ability_not_allowed_error( $this, $limit, $input );
 		}
 
 		$callers = wp_get_ability_callers();

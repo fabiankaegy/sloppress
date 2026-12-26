@@ -836,15 +836,23 @@ function _wp_sanitize_ability_access_settings( $settings ): array {
  *
  * @param WP_Ability $ability The ability.
  * @param array      $limit   The answer. See wp_get_ability_access().
+ * @param mixed      $input   Optional. The input.
  * @return WP_Error The error. Its message says who can change it, because the agent can not.
  */
-function _wp_get_ability_not_allowed_error( WP_Ability $ability, array $limit ): WP_Error {
+function _wp_get_ability_not_allowed_error( WP_Ability $ability, array $limit, $input = null ): WP_Error {
+	$groups = null === $input ? array() : _wp_get_ability_groups_of_input( $ability, $input );
+	$others = count( $groups ) > 1
+		? array_filter( $groups, static fn( $group ) => _wp_get_ability_limit( $ability, $input, array( 'group' => $group ) )['access'] !== $limit['access'] )
+		: array();
 	/* translators: %s: Name of an ability, such as "Delete Content". */
 	$message = 'review' === $limit['access'] ? __( 'Only a person can do this, because visitors would see it right away: “%s”.' ) : __( 'Apps and AI may not do this here: “%s”.' );
 	$parts   = array(
 		sprintf( $message, $ability->get_label() ),
 		$limit['reason'],
-		__( 'Nothing changed. Do not try again.' ),
+		$others
+			/* translators: %s: Names of parts of the site, such as "Content". */
+			? sprintf( __( 'Nothing changed. This is about several parts of the site, and only this one has no such limit: %s. Send a `type` of it.' ), implode( ', ', array_intersect_key( wp_get_ability_groups(), array_flip( $others ) ) ) )
+			: __( 'Nothing changed. Do not try again.' ),
 		current_user_can( 'manage_options' )
 			/* translators: %s: URL. */
 			? sprintf( __( 'You can change the limit at %s.' ), admin_url( 'options-general.php?page=app-permissions' ) )
@@ -963,7 +971,9 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 	$design_types = array( 'wp_block', 'wp_global_styles', 'wp_navigation', 'wp_template', 'wp_template_part' );
 	$is_design    = static fn( $input ): bool => in_array( $get_value( $input, 'where', 'type' ) ?? $get_value( $input, 'data', 'type' ), $design_types, true );
 	$get_group    = static fn( $input ): string => $is_design( $input ) ? 'design' : 'content';
-	$change_post  = static fn( $input ): array => $is_design( $input ) || ( $get_post( $input ) && $is_live( $get_post( $input )->post_status ) ) || $is_live( $get_value( $input, 'data', 'status' ) ) ? array( 'live' ) : array( 'change' );
+	// Without a type, it looks through all of them.
+	$get_groups  = static fn( $input ): array => null === $get_value( $input, 'where', 'type' ) ? array( 'content', 'design' ) : array( $get_group( $input ) );
+	$change_post = static fn( $input ): array => $is_design( $input ) || ( $get_post( $input ) && $is_live( $get_post( $input )->post_status ) ) || $is_live( $get_value( $input, 'data', 'status' ) ) ? array( 'live' ) : array( 'change' );
 	// Where a person can do the same. An answer only counts for the version that the person saw.
 	$post_subject  = static function ( $input ) use ( $get_post, $get_value, $is_design ): array {
 		$post = $is_design( $input ) ? WP_Abilities_Content_Blocks::get_post( (array) $input ) : $get_post( $input );
@@ -1062,7 +1072,7 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'subject'      => $post_subject,
 		),
 		'core/content-blocks-query'  => array(
-			'group'        => $get_group,
+			'group'        => $get_groups,
 			'capabilities' => $block_caps,
 		),
 		'core/content-blocks-get'    => array(
@@ -1080,6 +1090,33 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'capabilities' => $block_caps,
 			'effects'      => $change_post,
 			'subject'      => $post_subject,
+		),
+		// The call that changes something only has the ID of its plan, so the plan says what it is about.
+		'core/content-blocks-update-many' => array(
+			'group'        => static function ( $input ) use ( $get_groups ): array {
+				$items = WP_Abilities_Many_Items::get_planned_items( $input );
+				if ( $items ) {
+					return WP_Abilities_Many_Items::get_groups( $items );
+				}
+				return isset( ( (array) $input )['edits'] ) ? $get_groups( $input ) : array( 'content' );
+			},
+			'capabilities' => $block_caps,
+			// Without a plan, it only looks, or goes on with what somebody has agreed to.
+			'effects'      => static function ( $input ) use ( $is_live ): array {
+				if ( null === $input ) {
+					return array( 'change' );
+				}
+				$items = WP_Abilities_Many_Items::get_planned_items( $input );
+				if ( ! $items ) {
+					return array( 'read' );
+				}
+				return array_any( $items, static fn( $item ) => in_array( $item['type'], WP_Abilities_Design_Content::TYPES, true ) || $is_live( get_post_status( $item['id'] ) ) ) ? array( 'live' ) : array( 'change' );
+			},
+			// It asks once for all of them on its own. The same question here means that nobody is asked twice.
+			'subject'      => static function ( $input ): array {
+				$question = WP_Abilities_Many_Items::get_question( $input );
+				return $question ? array( 'question' => $question ) : array();
+			},
 		),
 		'core/uses-get'              => array( 'capabilities' => array( 'edit_posts', 'edit_theme_options' ) ),
 		// They only return something, and are not `readonly` because their input is too long for an address.
