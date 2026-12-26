@@ -202,10 +202,15 @@ if ( read( installStamp ) !== lockfileHash ) {
 if ( ! isUpToDate ) {
 	// The build reads some of what the last one wrote, such as `worker-code.ts`, and would give another result with it.
 	getOutputs( gutenbergDir ).forEach( ( output ) => fs.rmSync( path.join( gutenbergDir, output ), { recursive: true } ) );
-	npm( [ 'run', 'build' ], { IS_GUTENBERG_PLUGIN: 'false', IS_WORDPRESS_CORE: 'true' } );
+	// Only packages for others need the type files. A pull request has a job that checks the types, and does not keep
+	// its build.
+	const isPullRequest = process.env.GITHUB_EVENT_NAME === 'pull_request';
+	npm( [ 'run', 'build' ], { IS_GUTENBERG_PLUGIN: 'false', IS_WORDPRESS_CORE: 'true', GUTENBERG_SKIP_TYPES: String( isPullRequest ) } );
 	// Not when someone changed a file in the meantime, because the result can have both.
 	if ( getKey() === key ) {
 		fs.writeFileSync( buildStamp, key );
-		save( key );
+		if ( ! isPullRequest ) {
+			save( key );
+		}
 	}
 }
