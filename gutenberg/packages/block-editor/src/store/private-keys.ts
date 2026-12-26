@@ -19,6 +19,7 @@ export const isNavigationOverlayContextKey = Symbol(
 export const isNavigationPostEditorKey = Symbol( 'isNavigationPostEditor' );
 export const mediaUploadOnSuccessKey = Symbol( 'mediaUploadOnSuccess' );
 export const mediaSideloadFromUrlKey = Symbol( 'mediaSideloadFromUrl' );
+export const contentStatesKey = Symbol( 'contentStates' );
 export const dynamicLinksKey = Symbol( 'dynamicLinks' );
 export const openMediaEditorModalKey = Symbol( 'openMediaEditorModal' );
 

@@ -1,123 +1,24 @@
 import { Button as WCButton } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { __, sprintf } from '@wordpress/i18n';
-import { reset } from '@wordpress/icons';
 import { Stack, SwitchControl, Text } from '@wordpress/ui';
-import BlockIcon from '../block-icon';
 import useBlockDisplayInformation from '../use-block-display-information';
-import useBlockDisplayTitle from '../block-title/use-block-display-title';
+import ChangedBlock from './changed-block';
+import ContentStatePanel from './content-state-panel';
 import { cleanEmptyObject } from '../../hooks/utils';
 import { store as blockEditorStore } from '../../store';
 import type { BlockAttributes, TreeBlock } from '../../store/types';
 import { unlock } from '../../lock-unlock';
+import { getStatesVisibility, setShowsInState } from './shows-in-state';
 import useDesignedState from './use-designed-state';
 
 const NOTHING: string[] = [];
-
-type StatesVisibility = Record< string, Record< string, boolean > | undefined >;
-
-const getStatesVisibility = ( attributes?: BlockAttributes ) => {
-	const visibility = attributes?.metadata?.blockVisibility;
-	return (
-		typeof visibility === 'object'
-			? ( visibility as { states?: StatesVisibility } ).states
-			: undefined
-	) as StatesVisibility | undefined;
-};
 
 const isHiddenIn = (
 	attributes: BlockAttributes | undefined,
 	ownerName: string,
 	name: string
 ) => getStatesVisibility( attributes )?.[ ownerName ]?.[ name ] === false;
-
-/**
- * Returns the attributes of a block that hide it in a state of a block around it, or show it.
- *
- * @param attributes Attributes of the block.
- * @param ownerName  Name of the block type that has the state.
- * @param name       Name of the state.
- * @param isHidden   Whether the block does not show in the state.
- */
-export function setHiddenInState(
-	attributes: BlockAttributes | undefined,
-	ownerName: string,
-	name: string,
-	isHidden: boolean
-) {
-	const metadata = attributes?.metadata;
-	const visibility = metadata?.blockVisibility;
-	const states = getStatesVisibility( attributes );
-	return {
-		metadata: cleanEmptyObject( {
-			...metadata,
-			blockVisibility: {
-				...( typeof visibility === 'object' && visibility ),
-				states: {
-					...states,
-					[ ownerName ]: {
-						...states?.[ ownerName ],
-						[ name ]: isHidden ? false : undefined,
-					},
-				},
-			},
-		} ),
-	};
-}
-
-function ChangedBlock( {
-	clientId,
-	isSelected,
-	isHidden,
-	onReset,
-}: {
-	clientId: string;
-	isSelected: boolean;
-	isHidden: boolean;
-	onReset: () => void;
-} ) {
-	const { selectBlock, toggleBlockHighlight } =
-		useDispatch( blockEditorStore );
-	const title = useBlockDisplayTitle( {
-		clientId,
-		context: 'list-view',
-	} ) as string;
-	const icon = useBlockDisplayInformation( clientId )?.icon;
-
-	return (
-		<li className="block-editor-block-states__block">
-			<WCButton
-				size="compact"
-				className="block-editor-block-states__block-title"
-				aria-current={ isSelected || undefined }
-				onClick={ () => selectBlock( clientId ) }
-				onMouseEnter={ () => toggleBlockHighlight( clientId, true ) }
-				onMouseLeave={ () => toggleBlockHighlight( clientId, false ) }
-			>
-				<BlockIcon icon={ icon } />
-				<span>{ title }</span>
-				{ isHidden && (
-					<Text className="block-editor-block-states__help">
-						{ __( 'Hidden' ) }
-					</Text>
-				) }
-			</WCButton>
-			<WCButton
-				size="small"
-				icon={ reset }
-				label={ sprintf(
-					/* translators: %s: Name of a block, for example "Image". */
-					__( 'Reset “%s” to the default look' ),
-					title
-				) }
-				onClick={ () => {
-					toggleBlockHighlight( clientId, false );
-					onReset();
-				} }
-			/>
-		</li>
-	);
-}
 
 /**
  * The state that someone designs, and what is different in it. It is above the controls,
@@ -180,17 +81,27 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 	if ( ! designed ) {
 		return null;
 	}
+	if ( designed.isOfPost ) {
+		return (
+			<ContentStatePanel
+				clientId={ clientId }
+				name={ designed.name }
+				label={ designed.label }
+				onDone={ () => show() }
+			/>
+		);
+	}
 
 	const { label, isOwner } = designed;
 	const hiddenIds = hidden ? hidden.split( ',' ) : NOTHING;
 	const hide = ( id: string, isHiddenNow: boolean ) => {
 		updateBlockAttributes(
 			id,
-			setHiddenInState(
+			setShowsInState(
 				getBlockAttributes( id )!,
 				ownerName!,
 				name!,
-				isHiddenNow
+				isHiddenNow ? false : undefined
 			)
 		);
 		markAsPersistent();
@@ -261,7 +172,6 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 							<ChangedBlock
 								clientId={ designed.ownerId }
 								isSelected={ isOwner }
-								isHidden={ false }
 								onReset={ () => {
 									const {
 										[ designed.name ]: removed,
@@ -280,7 +190,7 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 								key={ id }
 								clientId={ id }
 								isSelected={ id === clientId }
-								isHidden
+								note={ __( 'Hidden' ) }
 								onReset={ () => hide( id, false ) }
 							/>
 						) ) }

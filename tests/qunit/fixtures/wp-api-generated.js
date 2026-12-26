@@ -13021,6 +13021,69 @@ mockedApiResponse.Schema = {
                 ]
             }
         },
+        "/wp-block-editor/v1/content-states": {
+            "namespace": "wp-block-editor/v1",
+            "methods": [
+                "GET"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": {
+                        "include": {
+                            "description": "The IDs of the posts.",
+                            "type": "array",
+                            "items": {
+                                "type": "integer"
+                            },
+                            "maxItems": 100,
+                            "required": true
+                        }
+                    }
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp-block-editor/v1/content-states"
+                    }
+                ]
+            }
+        },
+        "/wp-block-editor/v1/content-states/example": {
+            "namespace": "wp-block-editor/v1",
+            "methods": [
+                "GET"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": {
+                        "post_type": {
+                            "description": "The post type.",
+                            "type": "string",
+                            "required": true
+                        },
+                        "state": {
+                            "description": "The name of the state in the attributes of blocks.",
+                            "type": "string",
+                            "required": true
+                        }
+                    }
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp-block-editor/v1/content-states/example"
+                    }
+                ]
+            }
+        },
         "/wp-block-editor/v1/admin-search": {
             "namespace": "wp-block-editor/v1",
             "methods": [

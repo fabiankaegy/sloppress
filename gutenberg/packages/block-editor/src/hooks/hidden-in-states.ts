@@ -28,18 +28,26 @@ function useBlockProps( {
 }: BlockListBlockFeatureProps & { metadata?: Metadata } ) {
 	const css = useMemo( () => {
 		const block = `[data-block="${ clientId }"]`;
-		return Object.entries( getStates( metadata ) ?? {} )
-			.flatMap( ( [ blockName, states ] ) =>
-				getBlockCustomStates( blockName )
-					.filter(
-						( { name, isInner } ) =>
-							! isInner && states?.[ name ] === false
-					)
-					.map(
-						( state ) =>
-							`${ getCanvasStateSelector( state ) } ${ block }`
-					)
-			)
+		const getSelectors = ( shows: boolean ) =>
+			Object.entries( getStates( metadata ) ?? {} ).flatMap(
+				( [ blockName, states ] ) =>
+					getBlockCustomStates( blockName )
+						.filter(
+							( { name, isInner } ) =>
+								! isInner && states?.[ name ] === shows
+						)
+						.map( getCanvasStateSelector )
+			);
+		// It shows in any of these, and nowhere else.
+		const only = getSelectors( true );
+		return [
+			...getSelectors( false ).map(
+				( selector ) => `${ selector } ${ block }`
+			),
+			...( only.length
+				? [ `${ block }:not(:is(${ only.join() }) *)` ]
+				: [] ),
+		]
 			.map(
 				( selector ) =>
 					`${ selector }:not(.is-selected, .has-child-selected) { display: none; } ${ selector }:is(.is-selected, .has-child-selected) { opacity: 0.3; }`

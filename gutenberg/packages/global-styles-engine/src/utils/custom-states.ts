@@ -25,6 +25,7 @@ const getKnownLabel = ( name: string ) =>
 		'-current': _x( 'Current', 'state of a block' ),
 		'-open': _x( 'Open', 'state of a block' ),
 		'-no-results': __( 'No results' ),
+		'-empty': __( 'All fields are empty' ),
 	} )[ name ];
 
 const getFallbackLabel = ( name: string ) => {

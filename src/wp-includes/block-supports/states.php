@@ -810,7 +810,7 @@ function wp_render_block_states_support( $block_content, $block ) {
 
 	$supported_pseudo_states  = WP_Theme_JSON::VALID_BLOCK_PSEUDO_SELECTORS[ $block_name ] ?? array();
 	$css_rules                = array();
-	$nested_state_keys        = array_merge( array( 'elements' ), $supported_pseudo_states, array_keys( wp_get_block_custom_states( $block_type ) ) );
+	$nested_state_keys        = array_merge( array( 'elements' ), $supported_pseudo_states, array_keys( _wp_get_states_of_single_block( $block_type, $style ) ) );
 	$default_root_style       = wp_get_root_state_style( $style, $nested_state_keys );
 	$viewport_settings        = wp_get_global_settings( array( 'viewport' ) );
 	$responsive_media_queries = WP_Theme_JSON::get_viewport_media_queries( $viewport_settings );

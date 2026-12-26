@@ -66,6 +66,10 @@ import { useSettings } from '../components/use-settings';
 import QuickStyles from '../components/quick-styles';
 import { store as blockEditorStore } from '../store';
 import { globalStylesDataKey } from '../store/private-keys';
+import {
+	getContentState,
+	getStatesOfSingleBlock,
+} from '../utils/content-states';
 import { isPlainObject } from '../utils/object';
 import { unlock } from '../lock-unlock';
 import type {
@@ -768,12 +772,13 @@ function getPseudoStateCSSRules(
 /**
  * Returns the keys of a style object that hold the styles of elements or states.
  *
- * @param name Block name.
+ * @param name  Block name.
+ * @param style The style object.
  */
-const getNestedStateKeys = ( name: string ) => [
+const getNestedStateKeys = ( name: string, style: unknown ) => [
 	'elements',
 	...( VALID_BLOCK_PSEUDO_STATES[ name ] ?? [] ),
-	...getBlockCustomStates( name ).map( ( state ) => state.name ),
+	...getStatesOfSingleBlock( name, style ).map( ( state ) => state.name ),
 ];
 
 /**
@@ -793,7 +798,7 @@ export function getCustomStateCSSRules(
 	baseSelector: string,
 	baseStyle?: PanelStyle
 ) {
-	return getBlockCustomStates( name ).flatMap( ( customState ) => {
+	return getStatesOfSingleBlock( name, style ).flatMap( ( customState ) => {
 		// The states are in the style object by their name.
 		const stateStyles = ( style as BlockStyle | undefined )?.[
 			customState.name
@@ -803,7 +808,7 @@ export function getCustomStateCSSRules(
 		}
 		const rootStyles = getRootStateStyles(
 			stateStyles,
-			getNestedStateKeys( name )
+			getNestedStateKeys( name, style )
 		);
 		return [
 			getBlockStateStylesCSS( rootStyles, {
@@ -848,7 +853,7 @@ export function getResponsiveStateCSSRules(
 	getGlobalBaseStyle?: GlobalBaseStyleGetter
 ) {
 	const cssRules: string[] = [];
-	const nestedStateKeys = getNestedStateKeys( name );
+	const nestedStateKeys = getNestedStateKeys( name, style );
 	const defaultRootStyles = getRootStateStyles( style, nestedStateKeys );
 	const responsiveMediaQueries: Record< string, string > =
 		getResponsiveMediaQueries( viewportSettings );
@@ -1291,8 +1296,13 @@ function BlockStyleControls( {
 	const isInnerState = getBlockCustomStates( name ).some(
 		( state ) => state.isInner && state.name === selectedState?.custom
 	);
+	// `data-wp-state` shows a state of the post, only in the card of this post.
+	const isStateOfPost =
+		!! getContentState( selectedState?.custom, name ) &&
+		! hasPseudoBlockStyleState( selectedState );
 	const isPseudoSelectorState =
 		! isInnerState &&
+		! isStateOfPost &&
 		( hasPseudoBlockStyleState( selectedState ) ||
 			hasCustomBlockStyleState( selectedState ) );
 
@@ -1341,7 +1351,7 @@ function BlockStyleControls( {
 						getResponsiveMediaQueries( viewportSettings )
 					),
 				] ),
-				getRootStateStyles( style, getNestedStateKeys( name ) )
+				getRootStateStyles( style, getNestedStateKeys( name, style ) )
 			) as PanelStyle,
 		} );
 	}, [
@@ -1592,7 +1602,7 @@ function useBlockProps( {
 				style,
 				name,
 				baseElementSelector,
-				getRootStateStyles( style, getNestedStateKeys( name ) ),
+				getRootStateStyles( style, getNestedStateKeys( name, style ) ),
 				undefined,
 				getGlobalBaseStyle
 			)
@@ -1603,7 +1613,7 @@ function useBlockProps( {
 				style,
 				name,
 				baseElementSelector,
-				getRootStateStyles( style, getNestedStateKeys( name ) )
+				getRootStateStyles( style, getNestedStateKeys( name, style ) )
 			)
 		);
 

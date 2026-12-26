@@ -113,9 +113,11 @@ function render_block_core_post_template( $attributes, $content, $block ) {
 
 		$post_id              = get_the_ID();
 		$post_type            = get_post_type();
-		$filter_block_context = static function ( $context ) use ( $post_id, $post_type ) {
-			$context['postType'] = $post_type;
-			$context['postId']   = $post_id;
+		$is_first             = 0 === $query->current_post && ( $use_global_query ? (int) $query->get( 'paged' ) : $page ) < 2;
+		$filter_block_context = static function ( $context ) use ( $post_id, $post_type, $is_first ) {
+			$context['postType']      = $post_type;
+			$context['postId']        = $post_id;
+			$context['isFirstInList'] = $is_first;
 			return $context;
 		};
 
@@ -127,7 +129,7 @@ function render_block_core_post_template( $attributes, $content, $block ) {
 		remove_filter( 'render_block_context', $filter_block_context, 1 );
 
 		// Wrap the render inner blocks in a `li` element with the appropriate post classes.
-		$post_classes = implode( ' ', get_post_class( 'wp-block-post' ) );
+		$post_classes = trim( implode( ' ', get_post_class( 'wp-block-post' ) ) . ' ' . _wp_get_class_of_list_item( $block->parsed_block, get_post(), $is_first ) );
 
 		$inner_block_directives = $enhanced_pagination ? ' data-wp-key="post-template-item-' . $post_id . '"' : '';
 

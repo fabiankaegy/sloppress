@@ -45,7 +45,7 @@ function wp_render_block_visibility_support( $block_content, $block, $instance =
 			return '';
 		}
 
-		$block_content   = _wp_hide_block_in_states( $block_content, $block_visibility['states'] ?? null );
+		$block_content   = _wp_hide_block_in_states( $block_content, $block_visibility['states'] ?? null, $instance );
 		$viewport_config = $block_visibility['viewport'] ?? null;
 
 		if ( ! is_array( $viewport_config ) || empty( $viewport_config ) ) {

@@ -1328,7 +1328,7 @@ function wp_render_layout_support_flag( $block_content, $block ) {
 
 		// The states of the block, such as a query without results. See `custom-states.php`.
 		$custom_state_layouts = array();
-		foreach ( array() === $style_attr ? array() : wp_get_block_custom_states( $block_type ) as $state_name => $custom_state ) {
+		foreach ( array() === $style_attr ? array() : _wp_get_states_of_single_block( $block_type, $style_attr ) as $state_name => $custom_state ) {
 			$state_style  = $style_attr[ $state_name ] ?? null;
 			$state_layout = wp_get_layout_container_values( $state_style['layout'] ?? null );
 			$state_gap    = $state_style['spacing']['blockGap'] ?? null;
@@ -1422,6 +1422,19 @@ function wp_render_layout_support_flag( $block_content, $block ) {
 					'has_block_gap_override' => isset( $state_gap ),
 				)
 			);
+
+			// The size of a block in a row is its width. In a stack, it would be its height.
+			if ( 'flex' === ( $used_layout['type'] ?? '' ) && 'vertical' === ( $state_layout['orientation'] ?? '' ) && 'vertical' !== ( $used_layout['orientation'] ?? '' ) ) {
+				wp_style_engine_get_stylesheet_from_css_rules(
+					array(
+						array(
+							'selector'     => ".$container_class:is($state_selector) > *",
+							'declarations' => array( 'flex-basis' => 'auto' ),
+						),
+					),
+					array( 'context' => 'block-supports' )
+				);
+			}
 
 			if ( $state_layout_styles && ! in_array( $container_class, $class_names, true ) ) {
 				$class_names[] = $container_class;

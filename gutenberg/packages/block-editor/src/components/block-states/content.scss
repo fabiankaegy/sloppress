@@ -7,3 +7,15 @@
 		outline-offset: -4px;
 	}
 }
+
+// A block that does not show in the state of its post. The selected one stays, because someone may
+// want to show it again.
+.is-hidden-in-state {
+	&:is(.is-selected, .has-child-selected, .is-without-post) {
+		opacity: 0.3;
+	}
+
+	&:not(.is-selected, .has-child-selected, .is-without-post) {
+		display: none !important;
+	}
+}

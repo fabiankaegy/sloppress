@@ -419,6 +419,7 @@ require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-url-details-control
 require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-navigation-fallback-controller.php';
 require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-admin-search-controller.php';
 require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-bits-controller.php';
+require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-content-states-controller.php';
 require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-font-families-controller.php';
 require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-font-faces-controller.php';
 require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-font-collections-controller.php';
@@ -523,6 +524,8 @@ require ABSPATH . WPINC . '/block-supports/block-visibility.php';
 require ABSPATH . WPINC . '/block-supports/custom-css.php';
 require ABSPATH . WPINC . '/block-supports/custom-states.php';
 require ABSPATH . WPINC . '/block-supports/states.php';
+require ABSPATH . WPINC . '/class-wp-content-states-registry.php';
+require ABSPATH . WPINC . '/content-states.php';
 require ABSPATH . WPINC . '/style-engine.php';
 require ABSPATH . WPINC . '/style-engine/class-wp-style-engine.php';
 require ABSPATH . WPINC . '/style-engine/class-wp-style-engine-css-declarations.php';

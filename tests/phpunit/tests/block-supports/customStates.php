@@ -161,11 +161,11 @@ class Tests_Block_Supports_CustomStates extends WP_UnitTestCase {
 		$get = static fn( $states ) => array( 'metadata' => array( 'blockVisibility' => array( 'states' => $states ) ) );
 
 		list( $html, $css ) = $this->render( 'core/paragraph', $get( array( 'core/query' => array( '-no-results' => false ) ) ), '<p>Hint</p>' );
-		$this->assertStringContainsString( 'wp-block-hidden-core-query-no-results', $html );
-		$this->assertMatchesRegularExpression( '/^:is\(\.wp-block-query:has\(.+\)\) \.wp-block-hidden-core-query-no-results\{display:none !important;\}$/', $css );
+		$this->assertMatchesRegularExpression( '/wp-block-hidden-\w{8}/', $html );
+		$this->assertMatchesRegularExpression( '/^\.wp-block-hidden-\w{8}:is\(:is\(\.wp-block-query:has\(.+\)\) \*\)\{display:none !important;\}$/', $css );
 
 		WP_Style_Engine_CSS_Rules_Store::remove_all_stores();
-		foreach ( array( array( 'core/query' => array( '-no-results' => true ) ), array( 'core/query' => array( '-gone' => false ) ), array( 'core/gone' => array( '-open' => false ) ), 'text' ) as $states ) {
+		foreach ( array( array( 'core/query' => array( '-no-results' => 'text' ) ), array( 'core/query' => array( '-gone' => false ) ), array( 'core/gone' => array( '-open' => false ) ), 'text' ) as $states ) {
 			list( $html, $css ) = $this->render( 'core/paragraph', $get( $states ), '<p>Hint</p>' );
 			$this->assertStringNotContainsString( 'hidden', $html );
 			$this->assertSame( '', $css );
@@ -231,6 +231,6 @@ class Tests_Block_Supports_CustomStates extends WP_UnitTestCase {
 		$styles       = array( 'color' => array( 'background' => 'var:preset|color|accent-1' ) );
 
 		$this->assertSame( array(), preg_grep( '/state|style/', $get_messages( 'core/accordion-item', array( '-open' => $styles ) ) ) );
-		$this->assertContains( 'This block has no state with the name "-closed". It has: -open.', $get_messages( 'core/accordion-item', array( '-closed' => $styles ) ) );
+		$this->assertContains( 'This block has no state with the name "-closed". It has: ' . implode( ', ', array( '-open', ...array_keys( wp_get_content_states() ) ) ) . '.', $get_messages( 'core/accordion-item', array( '-closed' => $styles ) ) );
 	}
 }
