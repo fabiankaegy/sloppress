@@ -1141,6 +1141,7 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 - **Redirects:** Browsers do not tell a script where a redirect leads. So the server puts it into the header `X-WP-Login-Redirect`, only for requests of this script.
 - **For plugins with a page of their own:** `login_header()` and `login_footer()` are in `login-page.php`, which can be loaded without `wp-login.php`.
 - **The installation** (`install.php`, `setup-config.php`, `upgrade.php`, `maint/repair.php`) has the same stylesheet, and `install-design.css` for its table and its longer texts. The style `install` leads there, and `install.css` of upstream is not used. The sentences are the ones of WordPress, because they have translations.
+- **The logo of the site** is there without any CSS: the Site Logo, or else the Site Icon, with the site as the link and its name as the text. The filters for both still win, and a site with a logo from its own CSS keeps that one. A logo that is nearly white was made for something dark, so it gets a dark background. `_wp_is_light_logo()` looks into each file once. The filter `use_site_logo_on_login` turns it off.
 - **Signup and activation in a network** have the page of the login when the theme is a block theme, because WordPress has no header for those. `signup-design.php` prints it, with all hooks of a page of the site, and `signup-design.css` has the forms. A classic theme, and one with a `header-wp-signup.php`, keeps its page. The filter `use_signup_design` decides otherwise.
 - **Errors, maintenance and a missing database** are all the page of `_default_wp_die_handler()`. Its styles are in the page, with the values of the design system as numbers, because it has to work without a database and without another file.
 
@@ -1148,7 +1149,7 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 
 **Files:** in `src/wp-includes/`: `login-page.php`, `login-design.php`, `css/wp-auth-check.css` and `script-loader.php`. Also `src/wp-login.php`, `src/wp-admin/css/login-design.css`, `src/wp-admin/images/wordpress-logo-login.svg`, `src/js/_enqueues/admin/login-page.js` and `src/js/_enqueues/lib/auth-check.js`. The icons `seen` and `unseen` are in the collection `core-admin`, in `gutenberg/packages/icons/src/manifest.json`, so they are not in `$_old_files` anymore.
 
-**Tests:** `tests/phpunit/tests/login/wpGetLoginLook.php`, `tests/e2e/specs/login.test.js`, which also saves a form after a new login in the dialog, in three browsers, `install.test.js` and `signup.test.js` next to it, the second one only in a network, and `gutenberg/routes/admin-app/test/login-design.browser.test.tsx`.
+**Tests:** `tests/phpunit/tests/login/wpGetLoginLook.php`, `wpGetLoginSiteLogo.php` next to it, `tests/e2e/specs/login.test.js`, which also saves a form after a new login in the dialog, in three browsers, `install.test.js` and `signup.test.js` next to it, the second one only in a network, and `gutenberg/routes/admin-app/test/login-design.browser.test.tsx`.
 
 ### All forms have the same rules
 

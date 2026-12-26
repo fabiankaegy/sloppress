@@ -247,7 +247,12 @@ for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 	test( `The dialog after a session has expired keeps unsaved changes in ${ name }`, async ( {
 		playwright,
 		baseURL,
+		userFactory,
 	} ) => {
+		// All sessions of a user are in one row, and other tests log in as `admin` at the same moment.
+		const { username, password } = await userFactory.create( {
+			roles: [ 'administrator' ],
+		} );
 		const browser = await playwright[ name ].launch();
 		try {
 			// Without this, it has the login of the tests.
@@ -256,7 +261,7 @@ for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 				storageState: { cookies: [], origins: [] },
 			} );
 			await open( page );
-			await logIn( page, 'admin', 'password' );
+			await logIn( page, username, password );
 			await expect( page ).toHaveURL( /\/wp-admin\// );
 
 			await page.goto( '/wp-admin/options-general.php' );
@@ -283,12 +288,12 @@ for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 				} )
 			).toBeVisible();
 
-			await logIn( dialog, 'admin', 'wrong' );
+			await logIn( dialog, username, 'wrong' );
 			await expect( dialog.locator( '#login_error' ) ).toContainText(
 				'is incorrect'
 			);
 			await expect( dialog.locator( '#user_pass' ) ).toBeFocused();
-			await logIn( dialog, 'admin', 'password' );
+			await logIn( dialog, username, password );
 			await expect( frame ).toHaveCount( 0 );
 			await expect( page.locator( '#wp-auth-check-wrap' ) ).toBeHidden();
 			await expect( tagline ).toHaveValue( text );

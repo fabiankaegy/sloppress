@@ -74,7 +74,7 @@ body.login :where(h1, h2, h3, p, ul, ol) {
 
 /* ── The logo and the title ── */
 
-body.login:not(.login-custom-logo) .wp-login-logo a {
+body.login:not(.login-custom-logo, .login-site-logo) .wp-login-logo a {
 	display: block;
 	width: 56px;
 	height: 56px;
@@ -103,6 +103,53 @@ body.login:not(.login-custom-logo) .wp-login-logo a {
 
 :where(.login-custom-logo.rtl).login h1 a {
 	background-position: right top;
+}
+
+/* The Site Logo, or the Site Icon. PHP knows the size of a picture, but not of every SVG. */
+body.login.login-site-logo .wp-login-logo a {
+	display: block;
+	width: fit-content;
+	max-width: 100%;
+	margin-block-end: var(--wpds-dimension-gap-lg);
+}
+
+body.login.login-site-logo .wp-login-logo img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}
+
+body.login.login-site-logo .wp-login-logo img:not([width]),
+body.login.login-site-logo .wp-login-logo img[width="1"] {
+	width: auto;
+	max-width: min(240px, 100%);
+	height: 48px;
+}
+
+/* It was made for something dark. */
+body.login.login-light-logo .wp-login-logo a {
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-foreground-content-neutral);
+}
+
+/* The picture is black, and the page can be too. */
+@media (forced-colors: active) {
+
+	body.login:not(.login-custom-logo, .login-site-logo) .wp-login-logo a {
+		forced-color-adjust: none;
+		background: CanvasText;
+		mask: url(../images/wordpress-logo-login.svg) center / contain no-repeat;
+	}
+
+	/* The mask would cut off the ring. */
+	body.login:not(.login-custom-logo, .login-site-logo) .wp-login-logo a:focus {
+		background: Highlight;
+	}
+
+	body.login.login-light-logo .wp-login-logo a {
+		forced-color-adjust: none;
+	}
 }
 
 body.login .login-title {
