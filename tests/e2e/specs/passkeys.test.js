@@ -70,6 +70,9 @@ test.describe( 'Passkeys', () => {
 		if ( ! isSecondStep ) {
 			await offer.getByRole( 'button', { name: 'Not now' } ).click();
 			await expect(
+				page.getByRole( 'button', { name: 'Turn on two-factor' } )
+			).toBeFocused();
+			await expect(
 				page.getByRole( 'heading', {
 					name: 'Two-factor authentication is off',
 				} )
@@ -151,6 +154,38 @@ test.describe( 'Passkeys', () => {
 		await device.setIsRight( true );
 		await logInWithPasskey( page ).click();
 		await expect( page ).toHaveURL( /wp-admin\/edit\.php/ );
+	} );
+
+	test( 'adding one works again after the connection was lost', async ( {
+		loggedOutPage: page,
+		userFactory,
+	} ) => {
+		const device = await addDevice( page );
+		const { username, password } = await userFactory.create( {
+			roles: [ 'editor' ],
+		} );
+		await signIn( page, username, password );
+		await expect( page ).toHaveURL( /wp-admin/ );
+		await page.goto( '/wp-admin/profile.php?page=two-factor' );
+		await page.getByRole( 'button', { name: 'Add passkey' } ).click();
+		await page.getByLabel( 'Password' ).fill( password );
+		await page.getByRole( 'button', { name: 'Continue' } ).click();
+		const dialog = page.getByRole( 'dialog', { name: 'Add a passkey' } );
+		const create = dialog.getByRole( 'button', { name: 'Create passkey' } );
+		await expect( create ).toBeEnabled();
+		await device.setIsThere( true );
+
+		// The question for the next try fails, too.
+		await page.context().setOffline( true );
+		await create.click();
+		await expect(
+			dialog.getByText( 'The server could not be reached.' )
+		).toBeVisible();
+		await page.context().setOffline( false );
+		await create.click();
+		await expect(
+			page.getByRole( 'dialog', { name: 'Your passkey works' } )
+		).toBeVisible();
 	} );
 
 	test( 'a new password in the profile says which ones still work', async ( {
