@@ -662,7 +662,7 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		wp_work_on_run( $run );
 		$this->assertSame( 'failed', $run->state );
 		$this->assertSame( 'run_forbidden', $run->result->get_error_code() );
-		$this->assertSame( array( 'text', 'failed' ), $this->get_types( $run ) );
+		$this->assertSame( array( 'text', 'failed', 'change' ), $this->get_types( $run ), 'The new role is in the log, also when it ended the run.' );
 	}
 
 	public function test_a_run_ends_with_its_owner() {

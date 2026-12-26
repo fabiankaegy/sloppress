@@ -125,7 +125,11 @@ final class WP_Run_Record {
 		$items = array();
 		$add   = static function ( array $item, string $action ) use ( &$items ): void {
 			// The last one counts: something new stays `create`, until it is in the trash.
-			$items[ self::get_key( $item ) ] = array( 'action' => $action ) + $item;
+			$key = self::get_key( $item );
+			if ( 'update' === $action && 'create' === ( $items[ $key ]['action'] ?? '' ) ) {
+				$action = 'create';
+			}
+			$items[ $key ] = array( 'action' => $action ) + $item;
 		};
 
 		$questions = array();
@@ -245,6 +249,21 @@ final class WP_Run_Record {
 			'view'    => '',
 			'is_gone' => false,
 		);
+
+		if ( 'user' === $type && isset( $item['access'] ) ) {
+			$user = 'delete' === $item['action'] ? false : get_userdata( (int) $id );
+			if ( ! $is_owner && ( ! $user || ! current_user_can( 'edit_user', $user->ID ) ) ) {
+				return null;
+			}
+			$names = array( 'super_admin' => __( 'Super Admin' ) ) + array_map( 'translate_user_role', wp_roles()->get_names() );
+			return array(
+				'kind'    => __( 'User' ),
+				// What the request gave them. They can have other rights by now.
+				'status'  => implode( ', ', array_map( static fn( $name ): string => (string) ( $names[ $name ] ?? $name ), (array) $item['access'] ) ),
+				'url'     => $user ? (string) get_edit_user_link( $user->ID ) : '',
+				'is_gone' => ! $user,
+			) + $result;
+		}
 
 		if ( post_type_exists( $type ) && ( is_numeric( $id ) || 'wp_global_styles' === $type ) ) {
 			$post           = get_post( (int) $id );

@@ -473,4 +473,64 @@ class Ai_Client_QuestionPartsSecurityReview_Test extends WP_UnitTestCase {
 		$notes = 'Its links stop working.';
 		$this->assertSame( 'Move “Menu” to the archive?', wp_get_ability( 'test/do' )->get_question_parts()['heading'] );
 	}
+
+	/** X7: a question about one synced pattern also says that it is one. */
+	public function test_x7_the_kind_of_one_thing() {
+		$id   = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_title'   => 'Summer menu',
+				'post_content' => "<!-- wp:paragraph -->\n<p>Call us at 555.</p>\n<!-- /wp:paragraph -->",
+			)
+		);
+		$text = $this->ask_one(
+			array(
+				'core/content-blocks-update',
+				self::where( $id, 'wp_block' ) + array(
+					'edits' => array(
+						array(
+							'action'  => 'replace',
+							'find'    => '555',
+							'replace' => '556',
+						),
+					),
+				),
+			)
+		);
+		$this->assertMatchesRegularExpression( '/pattern/i', $text, $text );
+	}
+
+	/** What the screen shows for a question about one thing. */
+	private function ask_one( array $call ): string {
+		$this->do_twice( array( $call ) );
+		$question = $this->question( $this->start() );
+		$parts    = $question['parts'];
+		return $parts ? $parts['heading'] . ' | ' . implode( ' | ', array_map( static fn( $c ) => "{$c['label']}: {$c['from']} > {$c['to']}", $parts['changes'] ) ) . ' | ' . $parts['notes'] : $question['message'];
+	}
+
+	/** Holds: X1 for one thing, and what the sentence says without any parts. */
+	public function test_one_thing() {
+		$a  = self::factory()->user->create(
+			array(
+				'role'         => 'administrator',
+				'display_name' => 'Ana',
+			)
+		);
+		$b  = self::factory()->user->create(
+			array(
+				'role'         => 'editor',
+				'display_name' => 'Ana',
+			)
+		);
+		$id = $this->post();
+		wp_update_post(
+			array(
+				'ID'          => $id,
+				'post_author' => $a,
+			)
+		);
+		$text = $this->ask_one( array( 'core/content-update', self::where( $id ) + array( 'data' => array( 'author' => array( 'id' => $b ) ) ) ) );
+		$this->assertStringContainsString( "(ID $b)", $text );
+	}
 }
