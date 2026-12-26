@@ -385,6 +385,115 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 	}
 
 	/**
+	 * It asks on its own, unless somebody has decided about exactly this input.
+	 */
+	private function register_careful( array $annotations, array $args = array() ): void {
+		$this->register(
+			'test/careful',
+			$annotations,
+			array(),
+			$args + array(
+				'input_schema'     => array( 'type' => 'string' ),
+				'execute_callback' => static function ( $input ) {
+					do_action( 'test_careful', $input );
+					return wp_get_ability( 'test/careful' )->is_decided( $input ) ? 'decided' : 'asks';
+				},
+			)
+		);
+	}
+
+	public function test_a_yes_is_the_only_question(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$this->register_careful( array( 'destructive' => false ) );
+		$this->assert_code( 'person_needed', $this->run_for_app( 'test/careful', 'a' ) );
+
+		add_filter( 'wp_ask_person_answer', static fn() => array( 'action' => 'accept' ) );
+		$this->assertSame( 'decided', $this->run_for_app( 'test/careful', 'a' ) );
+		remove_all_filters( 'wp_ask_person_answer' );
+		$this->assertSame( 'asks', wp_get_ability( 'test/careful' )->execute( 'a' ), 'It is over after that.' );
+
+		$this->allow_everything();
+		$this->assertSame( 'decided', $this->run_for_app( 'test/careful', 'a' ), 'Somebody chose that nobody has to agree.' );
+
+		$inside = null;
+		$hook   = static function ( $input ) use ( &$inside ) {
+			if ( 'a' === $input ) {
+				$inside = wp_get_ability( 'test/careful' )->execute( 'b' );
+			}
+		};
+		add_action( 'test_careful', $hook );
+		$this->assertSame( 'decided', $this->run_for_app( 'test/careful', 'a' ) );
+		remove_action( 'test_careful', $hook );
+		// It is the work of the same app, for which somebody has chosen this.
+		$this->assertSame( 'decided', $inside );
+	}
+
+	public function test_nobody_has_decided_when_there_was_no_question(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$this->register_careful( array( 'readonly' => true ), array( 'needs_person' => false ) );
+		$this->assertSame( 'asks', $this->run_for_app( 'test/careful', 'a' ) );
+		$this->allow_everything();
+		$this->assertSame( 'asks', $this->run_for_app( 'test/careful', 'a' ) );
+		$decided = wp_run_as_ability_caller( array( 'type' => 'app' ), static fn() => wp_get_ability( 'test/careful' )->execute_decided( 'a' ) );
+		$this->assertSame( 'decided', $decided, 'Whoever runs it knows better.' );
+
+		// Code from before there were questions: it only runs because nobody there could ask.
+		wp_update_ability_access_settings( 'roles', 'administrator', array( 'groups' => array( 'plugins' => null ) ) );
+		wp_unregister_ability( 'test/careful' );
+		$this->register_careful( array() );
+		$ai = array(
+			'type'    => 'ai',
+			'can_ask' => false,
+		);
+		$this->assertSame( 'asks', $this->run_for_app( 'test/careful', 'a', $ai ) );
+	}
+
+	public function test_what_needs_no_question_without_a_choice(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$this->register( 'test/vouches', array(), array(), array( 'needs_person' => false ) );
+		$this->register( 'test/says-live', array(), array( 'effects' => array( 'live' ) ), array( 'needs_person' => false ) );
+		$this->assertSame( 'done', $this->run_for_app( 'test/vouches' ) );
+		$this->assert_code( 'person_needed', $this->run_for_app( 'test/says-live' ), 'It says itself that visitors see it.' );
+		$this->choose( 'roles', 'administrator', 'plugins', 'ask' );
+		$this->assert_code( 'person_needed', $this->run_for_app( 'test/vouches' ) );
+
+		// What is there already is no change. Everything else is, also when visitors only see it later.
+		$update = fn( int $id, string $title ) => $this->run_for_app(
+			'core/content-update',
+			array(
+				'where' => array(
+					'type' => 'post',
+					'id'   => $id,
+				),
+				'data'  => array( 'title' => $title ),
+			)
+		);
+		$post   = self::factory()->post->create( array( 'post_title' => 'Hello' ) );
+		$later  = self::factory()->post->create(
+			array(
+				'post_title'  => 'Hello',
+				'post_status' => 'future',
+				'post_date'   => '2040-01-01 00:00:00',
+			)
+		);
+		$this->assertNotWPError( $update( $post, 'Hello' ) );
+		$this->assert_code( 'person_needed', $update( $post, 'New' ) );
+		$this->assert_code( 'person_needed', $update( $later, 'New' ) );
+	}
+
+	public function test_reading_from_a_connected_service_needs_nobody(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$annotations = array(
+			'readonly'   => true,
+			'open_world' => true,
+		);
+		$this->register( 'test/search', $annotations, array(), array( 'needs_person' => 'connected' ) );
+		$this->register( 'test/search-web', $annotations );
+		$this->assertSame( 'done', $this->run_for_app( 'test/search' ) );
+		$this->assert_code( 'person_needed', $this->run_for_app( 'test/search-web' ) );
+	}
+
+	/**
 	 * @dataProvider data_no_questions
 	 */
 	public function test_a_question_that_is_not_complete_does_not_replace_ours( $question ): void {
