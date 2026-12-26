@@ -682,6 +682,7 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 	 * An administrator has put a script into the page. An editor may not save one, but changes another block.
 	 */
 	public function test_code_of_the_page_stays_and_blocks_nobody(): void {
+		$filters = array_keys( $GLOBALS['wp_filter']['wp_insert_post_data']->callbacks[ PHP_INT_MIN ] );
 		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		grant_super_admin( $admin );
 		wp_set_current_user( $admin );
@@ -712,7 +713,7 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$title = wp_create_proposal( $page, array( 'post_title' => 'New title' ), 'Plugin' );
 		$this->assertNotWPError( wp_publish_proposal( $title, $this->get_version( $title ) ) );
 		$this->assertStringContainsString( $code, get_post( $page )->post_content );
-		$this->assertArrayNotHasKey( PHP_INT_MIN, $GLOBALS['wp_filter']['wp_insert_post_data']->callbacks );
+		$this->assertSame( $filters, array_keys( $GLOBALS['wp_filter']['wp_insert_post_data']->callbacks[ PHP_INT_MIN ] ), 'Nothing stays for the next save.' );
 		$user->remove_cap( 'unfiltered_html' );
 	}
 
