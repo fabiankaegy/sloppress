@@ -381,7 +381,7 @@ abstract class AbstractOpenAiCompatibleTextGenerationModel extends AbstractApiBa
         }
         $maxTokens = $config->getMaxTokens();
         if ($maxTokens !== null) {
-            $params['max_tokens'] = $maxTokens;
+            $params[$this->getMaxTokensParamName()] = $maxTokens;
         }
         $temperature = $config->getTemperature();
         if ($temperature !== null) {
@@ -432,6 +432,20 @@ abstract class AbstractOpenAiCompatibleTextGenerationModel extends AbstractApiBa
             $params[$key] = $value;
         }
         return $params;
+    }
+    /**
+     * Returns the name of the parameter for the maximum number of tokens.
+     *
+     * Newer models of OpenAI refuse `max_tokens` and need `max_completion_tokens`. Many other providers only know
+     * `max_tokens`, so a provider has to say it.
+     *
+     * @since n.e.x.t
+     *
+     * @return string The name of the parameter.
+     */
+    protected function getMaxTokensParamName(): string
+    {
+        return 'max_tokens';
     }
     /**
      * Prepares the messages parameter for the API request.
@@ -658,7 +672,9 @@ abstract class AbstractOpenAiCompatibleTextGenerationModel extends AbstractApiBa
     protected function prepareResponseFormatParam(?array $outputSchema): array
     {
         if (is_array($outputSchema)) {
-            return ['type' => 'json_schema', 'json_schema' => $outputSchema];
+            // A schema has no key `schema`, so this one has its name and its settings already.
+            $isWrapped = isset($outputSchema['name'], $outputSchema['schema']);
+            return ['type' => 'json_schema', 'json_schema' => $isWrapped ? $outputSchema : ['name' => 'response_schema', 'schema' => $outputSchema, 'strict' => \true]];
         }
         return ['type' => 'json_object'];
     }

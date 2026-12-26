@@ -671,6 +671,8 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 - **A provider says what it can do.** A model with `ResumableTextGenerationModelInterface` goes on after a position, such as a background job, so each request can take over in the middle. All others need one connection until the end. Then a worker without a browser does it, because it can live for many minutes, and the browser asks every second.
 - **Nothing is paid twice in silence.** When PHP dies during an answer that can not go on, it starts again once, with a `restart` event for the readers. After that, a person decides. A connection that breaks is an error, with what arrived still there.
 - **Stopping** a run also stops the job at the provider.
+- **Thinking, live text and abilities in the same answer** need the Responses interface of OpenAI: Chat Completions refuses abilities together with thinking. A provider extends `AbstractOpenAiCompatibleResponsesTextGenerationModel` and only says where the request goes. All of an answer is one candidate. The provider gets its thoughts back exactly as they came, encrypted and in the same order, and stores nothing (`store` is `false`). The complete answer is made from the same stream, so there is only one way to read it. The plugin of WordPress.org for OpenAI has its own class, which does not stream.
+- **A provider with Chat Completions** says with `getMaxTokensParamName()` if its models need `max_completion_tokens`, as the newer ones of OpenAI do. Many others only know `max_tokens`.
 - **Streaming is inside of the HTTP API,** so its filters, proxy settings and checks for private addresses apply. The request runs in a Fiber, which stops at each piece until somebody reads it. It needs cURL. Without it, the answer comes as a whole.
 - **No redirects:** a request to a provider has its key in a header, which would go to the new address too. A provider that needs redirects says so with `setMaxRedirects()`.
 - **`Requests` sends a request again when it can not decompress the answer.** So a streamed request asks for no compression.
@@ -681,7 +683,7 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 
 **Files:** `ai-client.php`, `class-wp-ai-client-run-answer.php` and `adapters/class-wp-ai-client-response-stream.php` in `src/wp-includes/ai-client/`, and `src/wp-includes/php-ai-client/src/`.
 
-**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_GenerateInRun_Test.php`.
+**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_GenerateInRun_Test.php` and `Ai_Client_ResponsesModel_Test.php` next to it.
 
 ### Change the look of the whole site
 
