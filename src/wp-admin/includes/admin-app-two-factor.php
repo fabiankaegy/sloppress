@@ -269,7 +269,11 @@ function wp_admin_app_rename_passkey( $key, $name ) {
  */
 function wp_admin_app_remove_passkey( $key ) {
 	$error = _wp_admin_app_check_two_factor_session( true );
-	return $error ? $error : is_string( $key ) && WP_Two_Factor::remove_passkey( wp_get_current_user(), $key );
+	if ( $error ) {
+		return $error;
+	}
+	// Not with `&&`, which makes a `true` from an error.
+	return is_string( $key ) ? WP_Two_Factor::remove_passkey( wp_get_current_user(), $key ) : false;
 }
 
 /**
