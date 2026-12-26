@@ -51,8 +51,10 @@
  *
  *     @type string   $title       The title of the page.
  *     @type string   $description One sentence that says what to do. Default empty string.
- *     @type string   $button      The text of the button. Default "Continue".
- *     @type callable $is_needed   Gets the user, and returns whether they need this step now.
+ *     @type string   $button      The text of the button. Default "Continue". An empty string leaves it out.
+ *     @type callable $is_needed   Gets the user, and returns whether they need this step now. The second argument says
+ *                                 how they log in: `method` is the name of a registered way to log in, or an empty
+ *                                 string, and `second_factor` whether that way has checked one already.
  *     @type callable $render      Gets the user, and prints the fields. The form and the button are there.
  *     @type callable $submit      Gets the user, and returns true or a WP_Error. The fields are in `$_POST`, with
  *                                 slashes. WordPress has checked where the form comes from, and limits how often a
@@ -128,18 +130,24 @@ function wp_unregister_login_step( $name ) {
  *
  * @global array[]|null $wp_login_steps The steps, by name.
  *
- * @param WP_User  $user The user.
- * @param string[] $done Optional. The names of the steps that are done. Default none.
+ * @param WP_User  $user  The user.
+ * @param string[] $done  Optional. The names of the steps that are done. Default none.
+ * @param array    $login Optional. How they log in, with `method` and `second_factor`. Default with a password.
  * @return array[] The steps by name, in their order.
  */
-function wp_get_open_login_steps( WP_User $user, array $done = array() ) {
+function wp_get_open_login_steps( WP_User $user, array $done = array(), array $login = array() ) {
 	global $wp_login_steps;
+
+	$login += array(
+		'method'        => '',
+		'second_factor' => false,
+	);
 
 	_wp_get_login_step_names();
 
 	$steps = array_filter(
 		$wp_login_steps,
-		static fn( $step, $name ) => ! in_array( (string) $name, $done, true ) && call_user_func( $step['is_needed'], $user ),
+		static fn( $step, $name ) => ! in_array( (string) $name, $done, true ) && call_user_func( $step['is_needed'], $user, $login ),
 		ARRAY_FILTER_USE_BOTH
 	);
 	uasort( $steps, static fn( $a, $b ) => $a['order'] <=> $b['order'] );
@@ -584,14 +592,20 @@ function _wp_handle_login_step( $can_finish = true ) {
 		<?php if ( $step['description'] ) : ?>
 			<p class="login-step-description"><?php echo esc_html( $step['description'] ); ?></p>
 		<?php endif; ?>
+		<?php if ( $step['button'] ) : ?>
+			<?php // The Enter key uses the first button of a form, and a step can have others, such as for a new code. ?>
+			<input type="submit" name="wp-submit" value="<?php echo esc_attr( $step['button'] ); ?>" style="display: none" />
+		<?php endif; ?>
 		<?php call_user_func( $step['render'], $login->user ); ?>
 		<input type="hidden" name="login_step_key" value="<?php echo esc_attr( $login->get_key( $step['name'] ) ); ?>" />
 		<?php foreach ( array_filter( $args ) as $name => $value ) : ?>
 			<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>" />
 		<?php endforeach; ?>
-		<p class="submit">
-			<input type="submit" name="wp-submit" id="wp-submit" class="button button-primary button-large" value="<?php echo esc_attr( $step['button'] ); ?>" />
-		</p>
+		<?php if ( $step['button'] ) : ?>
+			<p class="submit">
+				<input type="submit" name="wp-submit" id="wp-submit" class="button button-primary button-large" value="<?php echo esc_attr( $step['button'] ); ?>" />
+			</p>
+		<?php endif; ?>
 	</form>
 
 	<p id="nav">
