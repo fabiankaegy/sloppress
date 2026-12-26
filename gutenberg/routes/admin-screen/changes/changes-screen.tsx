@@ -89,7 +89,11 @@ function DoField( { item }: { item: Change } ) {
 }
 
 const ReasonField = ( { item: { reason } }: { item: Change } ) =>
-	reason ? <span className="admin-app__title-detail">{ reason }</span> : null;
+	reason ? (
+		<span className="admin-app__title-detail admin-app__change-reason">
+			{ reason }
+		</span>
+	) : null;
 
 /**
  * The differences, field by field. They are the same tables as on the screen for revisions.

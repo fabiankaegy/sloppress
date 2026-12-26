@@ -25,7 +25,7 @@
 }
 
 /* An app can write one long word. */
-.admin-app__changes-list .admin-app__title-detail {
+.admin-app__change-reason {
 	overflow-wrap: anywhere;
 }
 
@@ -36,7 +36,7 @@
 
 /* On a phone, the next step has a line of its own, and stays a button. */
 @container (max-width: 600px) {
-	.admin-app__changes-list .admin-app__phone-value:has(.admin-app__change-next) {
+	.admin-app__phone-value:has(.admin-app__change-next) {
 		--display: inline-flex;
 
 		display: block;
