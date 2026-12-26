@@ -638,7 +638,7 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 				),
 				'helper@example.com',
 			),
-			'a role'                   => array( 'core/user-update', static fn() => $user( array( 'data' => array( 'roles' => array( 'administrator' ) ) ) ), 'administrator' ),
+			'a role'                   => array( 'core/user-update', static fn() => $user( array( 'data' => array( 'roles' => array( 'administrator' ) ) ) ), 'Administrator' ),
 			'an email address'         => array( 'core/user-update', static fn() => $user( array( 'data' => array( 'email' => 'new@example.com' ) ) ), 'new@example.com' ),
 			'deleting a post for good' => array( 'core/content-delete', static fn() => $post( array( 'permanent' => true ) ), 'for good' ),
 			'deleting a term'            => array( 'core/term-delete', static fn() => array( 'where' => array( 'taxonomy' => 'category', 'id' => self::factory()->category->create( array( 'name' => 'Old news' ) ) ), 'permanent' => true ), 'Old news' ), // phpcs:ignore WordPress.Arrays

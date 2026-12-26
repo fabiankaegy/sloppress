@@ -892,9 +892,11 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	 * Someone who agreed to a change of a page does not want to agree to the next ten. An agent of this site remembers that for
 	 * its task. An app from outside brings the answer itself, so there it only counts for what the person has seen.
 	 */
-	$is_own   = array_all( $callers, static fn( $caller ) => 'ai' === $caller['type'] );
-	$scope    = $is_own ? $ability->get_approval_scope( $input ) : null;
-	$sentence = $ability->describe( $input );
+	$is_own = array_all( $callers, static fn( $caller ) => 'ai' === $caller['type'] );
+	$scope  = $is_own ? $ability->get_approval_scope( $input ) : null;
+	// What gives power over the site or can not come back needs a question that everybody understands.
+	$details  = $ability->always_needs_person( $input ) ? WP_Ability_Question::get( $ability, $input ) : null;
+	$sentence = $details ? WP_Ability_Question::get_sentence( $details ) : $ability->describe( $input );
 	$who      = array_map( static fn( $caller ) => array( $caller['type'], $caller['id'] ?? '' ), $callers );
 	if ( empty( $callers[0]['name'] ) ) {
 		$asker = 'ai' === $callers[0]['type'] ? __( 'The assistant asks:' ) : __( 'An app asks:' );
@@ -911,10 +913,11 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 			'message'   => "$asker $sentence",
 			'asker'     => $asker,
 			'sentence'  => $sentence,
-			'parts'     => $ability->get_question_parts( $input ),
+			'parts'     => $details ?? $ability->get_question_parts( $input ),
 			'note'      => $scope ? __( 'It can then change this again without asking, until this request ends.' ) : '',
 			'can_group' => $ability->can_group_question( $input ),
 			'button'    => $ability->get_button( $input ),
+			'subject'   => WP_Ability_Approval::get_subject( $ability, $input ),
 			'url'       => $subject['url'],
 			'hint'      => $subject['url']
 				/* translators: %s: URL. */
@@ -1032,6 +1035,24 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'group'        => $get_group,
 			'capabilities' => $edit_posts,
 			'effects'      => $change_post,
+			'subject'      => $post_subject,
+		),
+		'core/run-get'               => array( 'capabilities' => $everyone ),
+		'core/content-preview'       => array( 'capabilities' => $edit_posts ),
+		'core/content-preview-page'  => array( 'capabilities' => $edit_posts ),
+		'core/content-update-many'   => array(
+			'capabilities' => $edit_posts,
+			'effects'      => static fn( $input ): array => null !== $get_value( $input, 'data', 'status' ) || array_any( array_filter( (array) $get_value( $input, 'where', 'ids' ), 'is_numeric' ), static fn( $id ) => $id > 0 && $is_live( get_post_status( (int) $id ) ) ) ? array( 'live' ) : array( 'change' ),
+			// It asks for all of them together, so nobody asks for it a second time.
+			'subject'      => static function ( $input ): array {
+				$question = is_array( $input ) ? WP_Abilities_Content_Many::get_question_before( $input ) : null;
+				return is_array( $question ) ? array( 'question' => $question ) : array();
+			},
+		),
+		// It publishes, and the person has agreed in the view already. A rule that nobody publishes still counts.
+		'core/content-approve'       => array(
+			'capabilities' => $edit_posts,
+			'effects'      => array( 'live' ),
 			'subject'      => $post_subject,
 		),
 		'core/content-delete'        => array(
