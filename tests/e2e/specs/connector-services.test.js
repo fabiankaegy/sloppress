@@ -16,12 +16,12 @@ const DEMO = path.join( __dirname, '../../../tools/slopfork/connectors-demo' );
 const PLUGIN = `
 	if ( isset( $_GET['e2e-reset'] ) ) {
 		// A test that failed can have left them.
-		array_map( 'delete_option', array( 'wp_connector_acme-pages', 'wp_connector_harbor-files', 'wp_connector.choices', 'demo_services_mode', 'wp_connector_cedar-notes', 'wp_connector.app.cedar-notes' ) );
+		array_map( 'delete_option', array( 'wp_connector_acme-pages', 'wp_connector_harbor-files', 'wp_connector.choices', 'demo_services_mode', 'wp_connector_cedar-notes', 'wp_connector.app.cedar-notes', 'wp_connector_dune-docs', 'wp_connector.app.dune-docs' ) );
 		delete_user_option( get_current_user_id(), 'wp_connector_cedar-notes' );
 	}
 	// The browser also has the plugins of the tests before.
 	if ( ! function_exists( 'demo_services_answer' ) ) {
-	${ [ 'services', 'acme-pages', 'harbor-files', 'cedar-notes' ]
+	${ [ 'services', 'acme-pages', 'harbor-files', 'cedar-notes', 'dune-docs' ]
 		.map( ( name ) =>
 			readFileSync( path.join( DEMO, `${ name }.php` ), 'utf8' ).replace(
 				/^<\?php/,
@@ -208,5 +208,33 @@ test.describe( 'Connectors that answer for their service', () => {
 		// The one of the site is still there.
 		await admin.visitAdminPage( 'options-connectors.php' );
 		await expect( card ).toContainText( 'Connected as Web team' );
+	} );
+
+	test( 'connects with one click, and stops when a tool has changed', async ( {
+		page,
+		admin,
+	} ) => {
+		const card = getCard( page, 'Dune Docs' );
+		await card.getByRole( 'button', { name: 'Connect' } ).click();
+		await page
+			.getByRole( 'link', { name: 'Connect with Dune Docs' } )
+			.click();
+		await page.getByRole( 'link', { name: 'Allow as Web team' } ).click();
+		await expect( card ).toContainText( 'Connected' );
+
+		await page.goto( '/?demo-services=changed' );
+		await admin.visitAdminPage( 'options-connectors.php' );
+		await card.getByRole( 'button', { name: 'Edit' } ).click();
+		await page.getByRole( 'button', { name: 'Check now' } ).click();
+		await expect( card ).toContainText( 'Not working' );
+		await expect(
+			page.getByText( 'Dune Docs works in another way now' ).first()
+		).toBeVisible();
+
+		await page.goto( '/?demo-services=normal' );
+		await admin.visitAdminPage( 'options-connectors.php' );
+		await card.getByRole( 'button', { name: 'Edit' } ).click();
+		await page.getByRole( 'button', { name: 'Try again' } ).click();
+		await expect( card ).toContainText( 'Connected' );
 	} );
 } );

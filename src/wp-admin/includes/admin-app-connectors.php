@@ -178,7 +178,7 @@ function wp_admin_app_get_service_connectors() {
 				'help'     => $auth['help'] ?? '',
 				'isFile'   => ! empty( $auth['is_file'] ),
 				'login'    => 'oauth' === $auth['method'] ? wp_admin_app_get_connector_login( $id ) : null,
-				'warnings' => array_values( array_filter( array_column( array_intersect_key( $kinds, array_flip( $names ) ), 'warning' ) ) ),
+				'warnings' => array_values( array_filter( array_column( array_intersect_key( $kinds, array_flip( $names ) ), 'oauth' === $auth['method'] ? 'warning_for_login' : 'warning' ) ) ),
 			),
 		);
 	}
@@ -195,11 +195,13 @@ function wp_admin_app_get_service_connectors() {
  */
 function wp_admin_app_get_connector_login( $id ) {
 	$app = WP_Connector_Login::get_app( $id );
+	// Many services do not need an app that somebody has registered. When this one does, the first login finds out.
+	$can_introduce = isset( wp_get_connector( $id )['authentication']['server'] ) && ! get_option( "wp_connector.needs_app.$id" );
 	return array(
-		'url'         => $app ? wp_get_connector_login_url( $id, false ) : '',
+		'url'         => $app || $can_introduce ? wp_get_connector_login_url( $id, false ) : '',
 		'redirectUrl' => WP_Connector_Login::get_redirect_url( $id ),
 		'appId'       => $app['id'] ?? '',
-		'appSource'   => $app['source'] ?? 'none',
+		'appSource'   => $app['source'] ?? ( $can_introduce ? 'service' : 'none' ),
 		'isForPeople' => ! empty( wp_get_connector( $id )['authentication']['for_people'] ),
 	);
 }

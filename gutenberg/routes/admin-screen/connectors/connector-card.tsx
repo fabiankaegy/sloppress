@@ -60,6 +60,7 @@ export function getStateLabel( connector: Connector ) {
 			unchecked: __( 'No answer yet' ),
 			refused: __( 'Not working' ),
 			unreadable: __( 'Not working' ),
+			changed: __( 'Not working' ),
 			paused: __( 'Paused on this site' ),
 		}[ service.state ];
 	}
@@ -154,6 +155,7 @@ export function ConnectorCard( {
 		stateClass = 'admin-app__connector-on';
 	} else if (
 		connector.service?.state === 'refused' ||
+		connector.service?.state === 'changed' ||
 		connector.service?.state === 'unreadable'
 	) {
 		stateClass = 'admin-app__connector-off';

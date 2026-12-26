@@ -243,7 +243,8 @@ function wp_choose_connector( string $name, string $id ): bool {
  *                        one is possible when the service does not answer. The error
  *                        has one of these codes: `connector_not_connected`, `connector_refused` (the service does not
  *                        accept the key), `connector_not_found`, `connector_invalid`, `connector_try_later` (with
- *                        `retry_after` in seconds in its data), or `connector_failed`.
+ *                        `retry_after` in seconds in its data), `connector_changed` (the service works in another way now),
+ *                        or `connector_failed`.
  */
 function wp_ask_connector( string $use_name, string $ability, array $input = array(), array $args = array() ) {
 	$schema = wp_get_connector_abilities()[ $ability ] ?? null;
@@ -284,7 +285,8 @@ function wp_ask_connector( string $use_name, string $ability, array $input = arr
 		return _wp_run_with_connector_owner( $owner, static fn() => wp_ask_connector( $use_name, $ability, $input, $args ) );
 	}
 	$state = wp_get_connector_state( $id );
-	if ( ! in_array( $state['state'], array( 'connected', 'unchecked' ), true ) ) {
+	// Before a call, a tool that has changed is checked again. It can be right by now.
+	if ( ! in_array( $state['state'], array( 'connected', 'unchecked', 'changed' ), true ) ) {
 		_wp_report_connector_problem( $id, $state );
 		return new WP_Error( 'refused' === $state['state'] ? 'connector_refused' : 'connector_not_connected', $state['reason'], array( 'status' => 409 ) );
 	}
@@ -313,11 +315,15 @@ function wp_ask_connector( string $use_name, string $ability, array $input = arr
 	}
 	$answer = _wp_call_connector( $id, $callback, $input );
 	if ( is_wp_error( $answer ) ) {
-		if ( 'connector_refused' === $answer->get_error_code() ) {
+		$bad = array(
+			'connector_refused' => 'refused',
+			'connector_changed' => 'changed',
+		)[ $answer->get_error_code() ] ?? '';
+		if ( '' !== $bad ) {
 			_wp_update_connector_connection(
 				$id,
 				array(
-					'state'   => 'refused',
+					'state'   => $bad,
 					'checked' => time(),
 				)
 			);
@@ -328,6 +334,10 @@ function wp_ask_connector( string $use_name, string $ability, array $input = arr
 			return $stored['answer'];
 		}
 		return $answer;
+	}
+
+	if ( 'changed' === $state['state'] ) {
+		wp_check_connector( $id );
 	}
 
 	$is_valid = is_array( $answer ) ? rest_validate_value_from_schema( $answer, $schema['output_schema'], 'answer' ) : new WP_Error( 'no_array', __( 'The answer is not an array.' ) );
@@ -401,6 +411,24 @@ function wp_connector_request( string $id, string $path, array $args = array() )
 	}
 
 	return _wp_read_connector_response( $id, _wp_send_connector_request( $id, $url, $args ) );
+}
+
+/**
+ * Calls a tool of the MCP server of a service.
+ *
+ * It is for the callbacks of a connector with `server`, which has to name the tool in `tools`. When the server has changed
+ * it, it is not called, and the error has the code `connector_changed`.
+ *
+ * @since 7.3.0
+ *
+ * @param string $id    The ID of the connector.
+ * @param string $name  The name of the tool.
+ * @param array  $input Optional. What to send. Default empty array.
+ * @return array|string|WP_Error The answer: an array, when it has data or is JSON, and otherwise its text. Or an error with a code
+ *                               of wp_ask_connector().
+ */
+function wp_call_connector_tool( string $id, string $name, array $input = array() ) {
+	return WP_Connector_Tools::call( $id, $name, $input );
 }
 
 /**
@@ -561,7 +589,8 @@ function _wp_call_connector( string $id, callable $callback, ?array $input ) {
 	}
 	if ( is_wp_error( $answer ) ) {
 		$data = (array) $answer->get_error_data();
-		unset( $data['response'] );
+		// Texts of the service, which can reach an agent.
+		unset( $data['response'], $data['detail'] );
 		$code = $answer->get_error_code();
 		return str_starts_with( (string) $code, 'connector_' )
 			? new WP_Error( $code, $answer->get_error_message(), $data )
@@ -626,6 +655,7 @@ function _wp_get_connection_name( string $id ): string {
  *                           - 'connected': the service answered.
  *                           - 'unchecked': there is a key, but the service did not answer yet.
  *                           - 'refused': the service does not accept the key.
+ *                           - 'changed': its MCP server has changed a tool that the connector uses.
  *                           - 'unreadable': WordPress can not read the key, because the secret keys of the site are other ones.
  *                           - 'paused': the key is from another address, so this is a copy of the site, or it has moved.
  *     @type string $reason  What is wrong, as a text. Empty when nothing is.
@@ -659,7 +689,10 @@ function wp_get_connector_state( string $id, ?int $user = null ): array {
 		$state = 'unchecked';
 	} else {
 		$state = $stored['state'] ?? 'unchecked';
-		if ( 'refused' === $state && 'oauth' === $connector['authentication']['method'] ) {
+		if ( 'changed' === $state ) {
+			/* translators: %s: Name of a service. */
+			$reason = sprintf( __( '%s works in another way now, so WordPress does not use it. Update the plugin for it.' ), $name );
+		} elseif ( 'refused' === $state && 'oauth' === $connector['authentication']['method'] ) {
 			/* translators: %s: Name of a service. */
 			$reason = sprintf( __( 'The login at %s ended. Connect again.' ), $name );
 		} elseif ( 'refused' === $state ) {
@@ -707,7 +740,8 @@ function wp_check_connector( string $id, ?int $user = null ) {
 			)
 		);
 	}
-	$account = _wp_call_connector( $id, $connector['test'], null );
+	$tools   = isset( $connector['tools'] ) ? WP_Connector_Tools::check( $id ) : true;
+	$account = is_wp_error( $tools ) ? $tools : _wp_call_connector( $id, $connector['test'], null );
 	$changes = array(
 		'state'   => 'connected',
 		'checked' => time(),
@@ -721,7 +755,9 @@ function wp_check_connector( string $id, ?int $user = null ) {
 		_wp_update_connector_connection( $id, $changes + array( 'account' => sanitize_text_field( is_string( $account ) ? $account : '' ) ) );
 		return true;
 	}
-	if ( _wp_is_connector_refusal( $account ) ) {
+	if ( 'connector_changed' === $account->get_error_code() ) {
+		_wp_update_connector_connection( $id, array( 'state' => 'changed' ) + $changes );
+	} elseif ( _wp_is_connector_refusal( $account ) ) {
 		_wp_update_connector_connection( $id, array( 'state' => 'refused' ) + $changes );
 	} elseif ( 'connected' !== wp_get_connector_state( $id )['state'] ) {
 		// A service that is down for a moment does not end a connection that worked.
@@ -814,6 +850,7 @@ function wp_disconnect_connector( string $id, ?int $user = null ): bool {
 function _wp_reset_connector( string $id ): void {
 	_wp_forget_connector_answers( $id );
 	delete_transient( 'wp_connector_pause_' . _wp_get_connection_name( $id ) );
+	delete_transient( 'wp_connector_server_' . _wp_get_connection_name( $id ) );
 	if ( empty( $GLOBALS['wp_connector_owner'] ) ) {
 		wp_remove_notice( "core/connector/$id" );
 	}

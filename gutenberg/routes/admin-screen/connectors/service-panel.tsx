@@ -195,7 +195,8 @@ export function ServicePanel( {
 						</Notice.Description>
 						{ ! problem &&
 							( ( state === 'paused' && ! login ) ||
-								state === 'unchecked' ) && (
+								state === 'unchecked' ||
+								state === 'changed' ) && (
 								<Notice.Actions>
 									<WCButton
 										variant="secondary"

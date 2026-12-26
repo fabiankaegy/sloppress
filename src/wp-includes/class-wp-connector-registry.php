@@ -128,6 +128,11 @@ final class WP_Connector_Registry {
 	 *                                  to ask for, and only the right to read. `authorize_params` has more for the address,
 	 *                                  `client_auth` is 'post' or 'basic' (where the service wants the secret), `revoke_url`
 	 *                                  ends a login, and `for_people` lets users also connect their own account.
+	 *                                  With `server`, the address of an MCP server, the service says the addresses itself,
+	 *                                  and often no app is needed. Then only `tools` is required, and not `api` and `test`.
+	 *     @type array[]    $tools      Required with `server`. The tools of the server that the connector uses, by name. Nothing
+	 *                                  else of it is used. Each has `uses` (the names of everything that is sent to it), and
+	 *                                  `is_writing` when it changes something. See wp_call_connector_tool().
 	 *     @type string[]   $api        Required with `provides`. The addresses that the key can be sent to, with a slash
 	 *                                  at the end. See wp_connector_request().
 	 *     @type callable   $test       Required with `provides`. Asks the service for something small. It gets the ID of
@@ -300,7 +305,7 @@ final class WP_Connector_Registry {
 				return null;
 			}
 			$connector                   = array_merge( $connector, $service );
-			$connector['authentication'] = array_merge( $connector['authentication'], array_intersect_key( $args['authentication'], array_flip( array( 'label', 'help', 'is_file', 'header', 'token', 'authorize_url', 'token_url', 'revoke_url', 'authorize_params', 'scope', 'client_id', 'client_auth', 'for_people' ) ) ) );
+			$connector['authentication'] = array_merge( $connector['authentication'], array_intersect_key( $args['authentication'], array_flip( array( 'label', 'help', 'is_file', 'header', 'token', 'authorize_url', 'token_url', 'revoke_url', 'authorize_params', 'scope', 'client_id', 'client_auth', 'for_people', 'server' ) ) ) );
 		}
 
 		$connector['plugin'] = array();
@@ -346,6 +351,26 @@ final class WP_Connector_Registry {
 		$auth     = $args['authentication'];
 		$is_login = 'oauth' === $auth['method'];
 		$is_url   = static fn( $url ) => is_string( $url ) && preg_match( '#^https://[^/@?\#]+/[^\#]*$#D', $url );
+		// A service whose MCP server is the API.
+		$is_server = $is_login && isset( $auth['server'] );
+		$tools     = array();
+		if ( $is_server ) {
+			foreach ( (array) ( $args['tools'] ?? array() ) as $name => $tool ) {
+				$tools[ $name ] = array(
+					'uses'       => array_values( (array) ( $tool['uses'] ?? array() ) ),
+					'is_writing' => ! empty( $tool['is_writing'] ),
+				);
+			}
+			$args += array(
+				'test' => static fn() => '',
+				// The key only goes to the server.
+				'api'  => trailingslashit( $auth['server'] ),
+			);
+			$auth  = array(
+				'authorize_url' => $auth['server'],
+				'token_url'     => $tools ? $auth['server'] : '',
+			) + $auth;
+		}
 		$apis     = (array) ( $args['api'] ?? array() );
 		$is_valid = ( 'api_key' === $auth['method'] || ( $is_login && ( $is_url( $auth['authorize_url'] ?? '' ) || ( 'local' === wp_get_environment_type() && preg_match( '#^http://localhost(:\d+)?/#', $auth['authorize_url'] ?? '' ) ) ) && $is_url( $auth['token_url'] ?? '' ) && $is_url( $auth['revoke_url'] ?? $auth['token_url'] ) ) )
 			&& is_array( $args['provides'] )
@@ -368,7 +393,7 @@ final class WP_Connector_Registry {
 			'provides' => $args['provides'],
 			'api'      => array_values( $apis ),
 			'test'     => $args['test'],
-		);
+		) + ( $is_server ? array( 'tools' => $tools ) : array() );
 	}
 
 	/**
