@@ -43,6 +43,7 @@ use WordPress\AiClient\Results\ValueObjects\ToolCallDelta;
  */
 abstract class AbstractOpenAiCompatibleResponsesTextGenerationModel extends AbstractApiBasedModel implements TextGenerationModelInterface, StreamingTextGenerationModelInterface
 {
+    use OutputSchemaTrait;
     /**
      * What is between two texts of the same answer, such as "I look at the posts now." and the result.
      *
@@ -114,11 +115,17 @@ abstract class AbstractOpenAiCompatibleResponsesTextGenerationModel extends Abst
         $hasThought = \false;
         $isRefusal = \false;
         $calls = 0;
+        // Calls that have started. One that never ends must not look like an answer without a call.
+        $open = [];
         $isComplete = \false;
         foreach ($events as $event) {
             $data = json_decode($event->getData(), \true);
             if (!is_array($data)) {
-                continue;
+                if (in_array($event->getData(), ['', '[DONE]'], \true)) {
+                    continue;
+                }
+                // It could have been a call.
+                throw ResponseException::fromStreamError($this->providerMetadata()->getName(), 'An event could not be read.');
             }
             $index = is_int($data['output_index'] ?? null) ? $data['output_index'] : 0;
             $response = is_array($data['response'] ?? null) ? $data['response'] : [];
@@ -150,7 +157,13 @@ abstract class AbstractOpenAiCompatibleResponsesTextGenerationModel extends Abst
                         yield $this->createChunk([new MessagePart($data['delta'], MessagePartChannelEnum::thought())]);
                     }
                     break;
+                case 'response.output_item.added':
+                    if (($data['item']['type'] ?? '') === 'function_call') {
+                        $open[$index] = \true;
+                    }
+                    break;
                 case 'response.output_item.done':
+                    unset($open[$index]);
                     /** @var ItemData $item */
                     $item = is_array($data['item'] ?? null) ? $data['item'] : [];
                     $items[$index] = $item;
@@ -167,6 +180,12 @@ abstract class AbstractOpenAiCompatibleResponsesTextGenerationModel extends Abst
                 case 'response.completed':
                 case 'response.incomplete':
                     $isFiltered = $isRefusal || ($response['incomplete_details']['reason'] ?? '') === 'content_filter';
+                    if ($open !== []) {
+                        if ($data['type'] === 'response.incomplete' && !$isFiltered) {
+                            $this->throwTokenLimitReached();
+                        }
+                        throw ResponseException::fromStreamError($this->providerMetadata()->getName(), 'A function call has no end.');
+                    }
                     if ($data['type'] === 'response.completed') {
                         $finishReason = $calls > 0 ? FinishReasonEnum::toolCalls() : FinishReasonEnum::stop();
                     } else {
@@ -248,7 +267,7 @@ abstract class AbstractOpenAiCompatibleResponsesTextGenerationModel extends Abst
                 $kept[] = $item;
             }
         }
-        $signature = $isNeeded ? json_encode(['model' => $this->metadata()->getId(), 'items' => $kept]) : \false;
+        $signature = $isNeeded ? json_encode(['provider' => $this->providerMetadata()->getId(), 'model' => $this->metadata()->getId(), 'items' => $kept]) : \false;
         return $signature === \false ? null : $signature;
     }
     /**
@@ -267,7 +286,7 @@ abstract class AbstractOpenAiCompatibleResponsesTextGenerationModel extends Abst
         $params += array_filter($optional, static fn($value) => $value !== null);
         if ($config->getOutputMimeType() === 'application/json') {
             $schema = $config->getOutputSchema();
-            $params['text'] = ['format' => $schema === null ? ['type' => 'json_object'] : ['type' => 'json_schema', 'name' => 'response_schema', 'schema' => $schema, 'strict' => \true]];
+            $params['text'] = ['format' => $schema === null ? ['type' => 'json_object'] : ['type' => 'json_schema'] + $this->wrapOutputSchema($schema)];
         }
         $tools = $this->prepareToolsParam();
         if ($tools !== []) {
@@ -358,8 +377,9 @@ abstract class AbstractOpenAiCompatibleResponsesTextGenerationModel extends Abst
     private function readSignature(?string $signature): ?array
     {
         $data = $signature === null ? null : json_decode($signature, \true);
-        // Only the model that had a thought can read it.
-        return is_array($data) && is_array($data['items'] ?? null) && ($data['model'] ?? null) === $this->metadata()->getId() ? $data['items'] : null;
+        // Only the model that had a thought can read it. Another provider can have one with the same name.
+        $isMine = is_array($data) && ($data['provider'] ?? null) === $this->providerMetadata()->getId() && ($data['model'] ?? null) === $this->metadata()->getId();
+        return $isMine && is_array($data['items'] ?? null) ? $data['items'] : null;
     }
     /**
      * Puts the texts and calls of a message back into the items of the answer.
@@ -369,28 +389,32 @@ abstract class AbstractOpenAiCompatibleResponsesTextGenerationModel extends Abst
      * @param list<ItemData> $kept The items from the signature.
      * @param string $text All text of the message.
      * @param list<ItemData> $calls The calls of the message.
-     * @return list<ItemData>|null The items, or null when somebody has changed the message.
+     * @return list<ItemData>|null The items, or null when somebody has changed the message, or when something in the
+     *                             signature is not from an answer of a model.
      */
     private function restoreItems(array $kept, string $text, array $calls): ?array
     {
         $items = [];
         $position = 0;
         foreach ($kept as $item) {
-            if ($item['type'] === 'function_call') {
+            $type = is_array($item) && is_string($item['type'] ?? null) ? $item['type'] : '';
+            if ($type === 'function_call') {
                 $call = array_shift($calls);
                 if ($call === null) {
                     return null;
                 }
                 $items[] = $call;
-            } elseif ($item['type'] === 'message') {
+            } elseif ($type === 'message' && is_int($item['length'] ?? null) && $item['length'] >= 0) {
                 if ($item['length'] === 0) {
                     continue;
                 }
                 $position += $position > 0 ? strlen(self::TEXT_SEPARATOR) : 0;
                 $items[] = ['role' => 'assistant', 'content' => [['type' => 'output_text', 'text' => (string) substr($text, $position, $item['length'])]]] + array_intersect_key($item, ['phase' => \true]);
                 $position += $item['length'];
-            } else {
+            } elseif ($type === 'reasoning' || substr($type, -5) === '_call') {
                 $items[] = $item;
+            } else {
+                return null;
             }
         }
         return $calls === [] && $position === strlen($text) ? $items : null;

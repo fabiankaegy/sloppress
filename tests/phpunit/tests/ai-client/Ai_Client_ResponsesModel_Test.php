@@ -332,7 +332,10 @@ class Ai_Client_ResponsesModel_Test extends WP_UnitTestCase {
 	}
 
 	public function test_the_settings_have_the_names_of_the_interface() {
-		$schema = array( 'type' => 'object' );
+		$schema = array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+		);
 		$config = new ModelConfig();
 		$config->setSystemInstruction( 'Be nice' );
 		$config->setMaxTokens( 50 );
@@ -386,7 +389,12 @@ class Ai_Client_ResponsesModel_Test extends WP_UnitTestCase {
 			$model->setConfig( $config );
 			return $model->get_params()['response_format']['json_schema'];
 		};
-		$schema  = array( 'type' => 'object' );
+		$schema  = array(
+			'type'                 => 'object',
+			'properties'           => array( 'a' => array( 'type' => 'string' ) ),
+			'required'             => array( 'a' ),
+			'additionalProperties' => false,
+		);
 		$wrapped = array(
 			'name'   => 'mine',
 			'schema' => $schema,
@@ -400,6 +408,19 @@ class Ai_Client_ResponsesModel_Test extends WP_UnitTestCase {
 			$get( $schema )
 		);
 		$this->assertSame( $wrapped, $get( $wrapped ) );
+
+		// OpenAI refuses a schema like these when it is strict, also when the object is deeper in it.
+		$optional = array( 'required' => array() ) + $schema;
+		$this->assertFalse( $get( $optional )['strict'] );
+		$this->assertFalse(
+			$get(
+				array(
+					'type'  => 'array',
+					'items' => $optional,
+				)
+			)['strict']
+		);
+		$this->assertFalse( $get( array( 'type' => 'object' ) )['strict'] );
 	}
 
 	/** Runs an answer of a model, and returns the result and the text that readers got. */
