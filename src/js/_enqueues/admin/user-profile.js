@@ -710,6 +710,8 @@
 			$form.on( 'input change pwupdate click', function() {
 				setTimeout( update );
 			} );
+			// Someone was faster than this script, or the browser has filled in what was there before.
+			update();
 		}
 	} );
 
