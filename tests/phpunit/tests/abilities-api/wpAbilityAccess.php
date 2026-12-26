@@ -1359,4 +1359,62 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->choose( 'everyone', '', 'content', 'off' );
 		$this->assertStringContainsString( 'Do not try again.', $search( array() )->get_error_message() );
 	}
+
+	/**
+	 * @dataProvider data_choices_after_the_yes
+	 *
+	 * @param string $choice     What somebody chooses after a person has agreed.
+	 * @param string $status     Status of the items.
+	 * @param bool   $is_changed Whether the items still get the term.
+	 */
+	public function test_terms_of_many_items_follow_a_choice_after_the_yes( string $choice, string $status, bool $is_changed ): void {
+		$this->log_in_with_password( 'administrator' );
+		$ids  = self::factory()->post->create_many( 2, array( 'post_status' => $status ) );
+		$term = self::factory()->category->create();
+		$this->answer_with( 'accept' );
+		$run = wp_get_ability( 'core/content-update-many' )->execute(
+			array(
+				'where' => array(
+					'type' => 'post',
+					'ids'  => $ids,
+				),
+				'data'  => array( 'addTerms' => array( 'category' => array( $term ) ) ),
+			)
+		);
+		$this->assertInstanceOf( WP_Run::class, $run );
+		$this->choose( 'everyone', '', 'content', $choice );
+		wp_work_on_run( $run );
+		$this->assertSame( $is_changed ? 2 : 0, $run->result['changed'] );
+		$this->assertSame( $is_changed, has_term( $term, 'category', $ids[1] ) );
+	}
+
+	public static function data_choices_after_the_yes(): array {
+		return array(
+			'nothing at all'                  => array( 'off', 'draft', false ),
+			'only drafts, and it is public'   => array( 'review', 'publish', false ),
+			'only drafts, and it is a draft'  => array( 'review', 'draft', true ),
+			'the same as before, and a draft' => array( 'draft', 'draft', true ),
+		);
+	}
+
+	public function test_nobody_is_asked_about_work_that_can_not_go_on(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$is_asked = false;
+		add_filter(
+			'wp_ask_person_answer',
+			static function () use ( &$is_asked ) {
+				$is_asked = true;
+				return array( 'action' => 'accept' );
+			}
+		);
+		$input = array(
+			'where' => array(
+				'type' => 'post',
+				'ids'  => self::factory()->post->create_many( 2 ),
+			),
+			'data'  => array( 'status' => 'draft' ),
+		);
+		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'core/content-update-many', $input ) );
+		$this->assertFalse( $is_asked );
+	}
 }

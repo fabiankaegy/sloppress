@@ -128,7 +128,7 @@ final class WP_Abilities_Content_Many {
 					),
 				),
 				'execute_callback'    => array( self::class, 'start' ),
-				'permission_callback' => array( self::class, 'check_permission' ),
+				'permission_callback' => array( self::class, 'check_permission_to_start' ),
 				// It asks on its own, and says exactly what is going to change.
 				'needs_person'        => false,
 				'meta'                => array(
@@ -206,6 +206,23 @@ final class WP_Abilities_Content_Many {
 	public static function check_permission( $input ): bool {
 		$type = get_post_type_object( is_array( $input ) ? $input['where']['type'] ?? '' : '' );
 		return $type && $type->show_in_abilities && current_user_can( $type->cap->edit_posts );
+	}
+
+	/**
+	 * Checks if the user can start the work, and if the app can go on with it later.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Input of the ability.
+	 * @return bool|WP_Error Whether they can, or why the app can not.
+	 */
+	public static function check_permission_to_start( $input ) {
+		$is_allowed = self::check_permission( $input );
+		if ( $is_allowed && array_any( wp_get_ability_callers(), '_wp_is_ability_caller_unknown' ) ) {
+			// Each item would fail later, after a person has agreed.
+			return new WP_Error( 'ability_not_allowed', __( 'WordPress does not know how this app logs in, so it can not go on with this work later. Change the items one by one with `core/content-update`.' ), array( 'status' => 403 ) );
+		}
+		return $is_allowed;
 	}
 
 	/**
@@ -442,6 +459,12 @@ final class WP_Abilities_Content_Many {
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
+		}
+		// The ability for one item has no terms, so nothing else notices when somebody has made another choice after the yes.
+		$name    = 'core/content-update-many';
+		$effects = wp_get_ability( $name )->get_effects( array( 'where' => array( 'ids' => array( $id ) ) ) );
+		if ( ! in_array( _wp_get_ability_access_of_work( $name, array( 'content' ), $effects ), array( 'allow', 'ask' ), true ) ) {
+			return new WP_Error( 'ability_not_allowed', __( 'Somebody has turned this off for apps and AI. What was changed before stays.' ), array( 'status' => 403 ) );
 		}
 		foreach ( array( 'addTerms', 'removeTerms' ) as $key ) {
 			foreach ( $data[ $key ] ?? array() as $taxonomy => $terms ) {

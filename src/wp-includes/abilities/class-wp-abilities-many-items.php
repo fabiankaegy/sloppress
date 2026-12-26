@@ -551,19 +551,8 @@ final class WP_Abilities_Many_Items {
 	 * @return array<string, mixed>|WP_Error Result, or an error when somebody has turned this off in the meantime.
 	 */
 	public static function change( WP_Run $run ) {
-		// This runs again in each slice. It is only about what somebody has chosen: runs know themselves if an app is still connected.
-		$callers = wp_get_ability_callers();
-		$known   = array_values( array_filter( $callers, static fn( $caller ) => empty( $caller['is_ended'] ) ) );
-		$limit   = _wp_get_ability_limit(
-			wp_get_ability( 'core/content-blocks-update-many' ),
-			null,
-			array(
-				'callers' => $known ? $known : $callers,
-				'group'   => self::get_groups( $run->input['items'] ),
-				'effects' => array( 'change' ),
-			)
-		);
-		if ( 'off' === $limit['access'] ) {
+		// This runs again in each slice.
+		if ( 'off' === _wp_get_ability_access_of_work( 'core/content-blocks-update-many', self::get_groups( $run->input['items'] ), array( 'change' ) ) ) {
 			/* translators: %s: ID of a change. */
 			return new WP_Error( 'ability_not_allowed', sprintf( __( 'Somebody has turned this off for apps and AI. What was changed before stays. `core/change-undo` with the ID %s takes it back.' ), $run->get_change_id() ), array( 'status' => 403 ) );
 		}
