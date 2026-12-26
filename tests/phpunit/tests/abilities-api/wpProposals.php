@@ -744,6 +744,10 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 			'a field set in a cell'       => array( true, $code, $html( '<fieldset disabled><table><tr><td></fieldset>' ) . $code ),
 			'a template in a title'       => array( true, $code, $html( '<svg><title><template></title></svg>' ) . $code ),
 			'after plain text'            => array( true, $code, $html( '<plaintext></plaintext>' ) . $code ),
+			'a noscript in a container'   => array( true, $html( '<div></div>' ) . $code, $html( '<div><noscript></div>' ) . $code ),
+			'after a closed noscript'     => array( false, $text . $text . $html( '<noscript><b>x</b></noscript>' ) . $code, $text . $html( '<noscript><b>x</b></noscript>' ) . $code ),
+			'a block from PHP ends math'  => array( true, $html( '<math>' ) . '<!-- wp:site-title /-->' . $code, $html( '<math>' ) . $code . '<!-- wp:site-title /-->' ),
+			'a block from PHP before it'  => array( false, '<!-- wp:site-title /-->' . $code, $code . '<!-- wp:site-title /-->' ),
 			'without blocks'              => array( true, '<p>Hi</p><b onclick="b()">x</b>', '<p>Hi</p><b onclick="a()">x</b>' ),
 		);
 	}

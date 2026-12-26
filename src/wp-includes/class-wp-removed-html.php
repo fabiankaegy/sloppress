@@ -84,6 +84,11 @@ final class WP_Removed_Html {
 			return '';
 		}
 
+		// A browser with scripts reads everything up to the end tag of a `<noscript>` as text, and the parser does not.
+		if ( 0 !== preg_match( '~<noscript[\s/>](?!.*</noscript[\s/>])~is', $html ) ) {
+			return $html;
+		}
+
 		// The parser does not get to this when a comment, a tag or a text area is still open, or when it gives up.
 		$mark    = 'wp-' . md5( $html );
 		$parser  = WP_HTML_Processor::create_fragment( "$html<wbr id=\"$mark\">" );

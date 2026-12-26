@@ -585,6 +585,11 @@ function _wp_find_new_code( string $field, string $text, string $current ): arra
 			if ( $names ) {
 				$with_code[] = array( WP_Removed_Html::get_context( $before ) . $around . $own, $names );
 			}
+			$type = WP_Block_Type_Registry::get_instance()->get_registered( (string) $block['blockName'] );
+			if ( null !== $block['blockName'] && ( ! $type || $type->is_dynamic() ) ) {
+				// PHP adds HTML here that nobody knows. A text does not change what is open.
+				$before .= ' ' . md5( $own ) . ' ';
+			}
 			$start = '';
 			$index = 0;
 			foreach ( $chunks as $chunk ) {
