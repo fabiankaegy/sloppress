@@ -1372,10 +1372,12 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 ### Let AI decide, in place of writing
 
-**Intent:** Is this comment spam? That needs one of a few answers and no text. `wp_ai_client_decide( $data )->choose( $question, $answers )` asks that, and is the safe way to let AI read what a stranger wrote.
+**Intent:** Is this comment spam? That needs one of a few answers and no text. `wp_ai_client_decide( $data )->choose( $question, $answers )` asks that. Nothing but one of the answers comes out, whatever a stranger wrote into the data.
 
 - **It can never do something.** There is no way to give it an ability, a function or a search. Everything but the model and the provider is an error, before a model is asked.
-- **"Unsure" is always possible,** and then `choice` is `null`. It also is when the model refuses, answers something else, or does not work. `error` says the last one. So code that forgets a case does nothing.
+- **Each answer has to be harmless when it is wrong.** A text can bring about any of them, and no code can prevent that. Use it to hold something back, and never to allow something.
+- **It has a limit:** 100 KB of data, and an error above that. Nothing is cut, because somebody could put what matters behind the cut. For what strangers can send, whoever calls it needs a limit for each hour too.
+- **"Unsure" is always possible,** and then `choice` is `null`. It also is when the model refuses, answers something else, or does not work. `error` says the last one. So compare with `===` and the answer to act on: `!==` would let everything through when there is an error.
 - **A model that is made for decisions answers** when one is connected. Otherwise, a model for text picks, with a fixed format. When the one for decisions is down, no other one takes its place without a word.
 - **`probability` is no permission.** Models are sure and wrong, and the same number means something else for another model. Use it only to hold back. A model for text has none.
 - The data is never in the same part of the prompt as the question.
@@ -1384,7 +1386,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Files:** `class-wp-ai-client-decision-builder.php` and `class-wp-ai-client-decision.php` in `src/wp-includes/ai-client/`.
 
-**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_Decide_Test.php`. The simulated provider has a model for it, too.
+**Tests:** `Ai_Client_Decide_Test.php` and `Ai_Client_DecideSecurityReview_Test.php` in `tests/phpunit/tests/ai-client/`. The simulated provider has a model for it, too.
 
 ### A model that works on the site until it is done
 

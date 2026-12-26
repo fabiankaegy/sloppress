@@ -21,8 +21,10 @@ use WordPress\AiClient\Providers\ProviderRegistry;
 /**
  * Lets AI pick one of a few given answers.
  *
- * It never gets an ability or a function, because there is no method to give it one. So it is the safe way to read text
- * from strangers: whatever the text says, the result is one of the answers, or `null`.
+ * It never gets an ability, a function or a search. Whatever a text says, the result is one of the answers, or `null`.
+ *
+ * That does not make the answer right. Who wrote the text can bring about each of the answers, so each has to be harmless
+ * when it is wrong. Use it to hold something back, such as a comment that waits for a person, and never to allow something.
  *
  * A model that is made for decisions answers when one is connected. Otherwise, a model for text picks an answer.
  *
@@ -43,6 +45,20 @@ class WP_AI_Client_Decision_Builder extends WP_AI_Client_Builder {
 	 * @since 7.3.0
 	 */
 	const UNSURE = 'unsure';
+
+	/**
+	 * How large the data can be, in bytes. The longest comment has room, with something about its page.
+	 *
+	 * @since 7.3.0
+	 */
+	const MAX_SIZE = 100 * KB_IN_BYTES;
+
+	/**
+	 * How much a model for text can write. An answer is a few words, but some models think before it.
+	 *
+	 * @since 7.3.0
+	 */
+	private const MAX_TOKENS = 2000;
 
 	/**
 	 * What can be set. Everything else is an error, because a decision must never get functions, abilities or a search.
@@ -100,6 +116,12 @@ class WP_AI_Client_Decision_Builder extends WP_AI_Client_Builder {
 	public function __call( string $name, array $arguments ) {
 		if ( in_array( $name, self::SETTINGS, true ) ) {
 			$this->settings[] = array( $name, $arguments );
+			foreach ( $arguments as $model ) {
+				// A model brings its own config with it.
+				if ( null === $this->error && $model instanceof ModelInterface && ( $model->getConfig()->getFunctionDeclarations() || $model->getConfig()->getWebSearch() ) ) {
+					$this->error = new WP_Error( 'decision_invalid_argument', __( 'A model with functions or a search can not decide, because the text could use them.' ), array( 'status' => 400 ) );
+				}
+			}
 		} elseif ( null === $this->error && ! in_array( $name, array( 'with_question', 'decide_result', 'is_supported' ), true ) ) {
 			/* translators: %s: Name of a method. */
 			$this->error = new WP_Error( 'decision_invalid_argument', sprintf( __( 'A decision has no "%s".' ), $name ), array( 'status' => 400 ) );
@@ -111,18 +133,24 @@ class WP_AI_Client_Decision_Builder extends WP_AI_Client_Builder {
 	 * Lets the model pick one of the answers.
 	 *
 	 * "Unsure" is always possible, and `choice` is `null` then. It also is when the model refuses, when it answers
-	 * something else, and when nothing works. So code that forgets to look at `error` never does something wrong.
+	 * something else, when the data is too large, and when nothing works. So compare with `===` and the answer that you
+	 * act on. With `'spam' !== $answer->choice`, an error would let everything through.
+	 *
+	 * The call waits for the provider, and costs money each time. For something that strangers can send, such as comments,
+	 * call it in a run (see wp_start_run()) and with a limit for each hour, and not while a visitor waits.
 	 *
 	 * Example:
 	 *
 	 *     $answer = wp_ai_client_decide( array( 'comment' => $comment->comment_content ) )->choose(
-	 *         'What should happen with this comment?',
+	 *         'Does a person have to look at this comment first?',
 	 *         array(
-	 *             'approve' => 'It is about the post, and polite.',
-	 *             'spam'    => 'It sells something, or is not about the post.',
+	 *             'hold' => 'It sells something, is rude, or is not about the post.',
+	 *             'fine' => 'It is about the post, and polite.',
 	 *         )
 	 *     );
-	 *     if ( 'spam' === $answer->choice ) { … }
+	 *     if ( 'hold' === $answer->choice ) {
+	 *         wp_set_comment_status( $comment, 'hold' );
+	 *     }
 	 *
 	 * @since 7.3.0
 	 *
@@ -151,6 +179,19 @@ class WP_AI_Client_Decision_Builder extends WP_AI_Client_Builder {
 			}
 		}
 
+		if ( $this->error ) {
+			return new WP_AI_Client_Decision( array( 'error' => $this->error ) );
+		}
+		if ( $this->is_prevented_by_filter() ) {
+			// Before anything looks for a model. A model for text must not take the place of one that is not allowed.
+			return new WP_AI_Client_Decision( array( 'error' => new WP_Error( 'decision_prevented', $this->get_prevented_error_message(), array( 'status' => 503 ) ) ) );
+		}
+		$files = array();
+		$text  = $this->get_text( $files );
+		if ( is_wp_error( $text ) ) {
+			return new WP_AI_Client_Decision( array( 'error' => $text ) );
+		}
+
 		$builder = clone $this;
 		$builder->with_question( 'answer', new DecisionQuestion( DecisionQuestionTypeEnum::choice(), $question, $options ) );
 		if ( $builder->error ) {
@@ -160,7 +201,29 @@ class WP_AI_Client_Decision_Builder extends WP_AI_Client_Builder {
 			return $this->read_result( $builder->decide_result() );
 		}
 
-		return $this->choose_with_text( $question, $answers );
+		return $this->choose_with_text( $question, $answers, $text, $files );
+	}
+
+	/**
+	 * Returns the data as a text, with its files next to it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param File[] $files Gets the files.
+	 * @return string|WP_Error The text, or an error when it is too large, or when there is no text for it.
+	 */
+	private function get_text( array &$files ) {
+		$state = $this->take_files( $this->state, $files );
+		$text  = is_string( $state ) ? $state : wp_json_encode( $state, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+		if ( false === $text ) {
+			return new WP_Error( 'decision_invalid_data', __( 'The data has too many levels, or something in it can not be sent.' ), array( 'status' => 400 ) );
+		}
+		if ( strlen( $text ) > self::MAX_SIZE ) {
+			// Nothing cuts it. What matters could be right behind the cut, and somebody could put it there.
+			/* translators: %s: A size, such as "100 KB". */
+			return new WP_Error( 'decision_too_large', sprintf( __( 'The data is larger than %s, so nothing was decided.' ), size_format( self::MAX_SIZE ) ), array( 'status' => 413 ) );
+		}
+		return $text;
 	}
 
 	/**
@@ -214,11 +277,11 @@ class WP_AI_Client_Decision_Builder extends WP_AI_Client_Builder {
 	 *
 	 * @param string                $question The question.
 	 * @param array<string, string> $answers  What each answer means, with "unsure".
+	 * @param string                $text     The data.
+	 * @param File[]                $files    The files in it.
 	 */
-	private function choose_with_text( string $question, array $answers ): WP_AI_Client_Decision {
-		$files = array();
-		$state = $this->take_files( $this->state, $files );
-		$parts = array( new MessagePart( is_string( $state ) ? $state : (string) wp_json_encode( $state, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ) );
+	private function choose_with_text( string $question, array $answers, string $text, array $files ): WP_AI_Client_Decision {
+		$parts = array( new MessagePart( $text ) );
 		foreach ( $files as $file ) {
 			$parts[] = new MessagePart( $file );
 		}
@@ -253,7 +316,9 @@ class WP_AI_Client_Decision_Builder extends WP_AI_Client_Builder {
 				)
 			);
 
-		$result = $prompt->generate_text_result();
+		// Not every model has a limit for it, and one that is asked for something that it does not have is not found.
+		$limited = ( clone $prompt )->using_max_tokens( self::MAX_TOKENS );
+		$result  = ( $limited->is_supported_for_text_generation() ? $limited : $prompt )->generate_text_result();
 		if ( is_wp_error( $result ) ) {
 			return new WP_AI_Client_Decision( array( 'error' => $result ) );
 		}

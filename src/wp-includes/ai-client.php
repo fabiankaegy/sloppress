@@ -68,15 +68,16 @@ function wp_ai_client_prompt( $prompt = null ): WP_AI_Client_Prompt_Builder {
 /**
  * Asks AI to decide something: to pick one of a few given answers.
  *
- * Use it to sort, check or route, and for all text that a stranger wrote. For a text as the result, use
- * wp_ai_client_prompt().
+ * Use it to sort, or to hold something back until a person has seen it. Who wrote the data can bring about each of the
+ * answers, so never use it to allow something. For a text as the result, use wp_ai_client_prompt().
  *
  * @since 7.3.0
  *
  * @see WP_AI_Client_Decision_Builder::choose()
  *
  * @param string|File|array $state What to decide about: a text, a file, or data with names, such as
- *                                 `array( 'comment' => …, 'page' => … )`. The question belongs into `choose()`.
+ *                                 `array( 'comment' => …, 'page' => … )`. At most 100 KB, without files. The question belongs
+ *                                 into `choose()`.
  * @return WP_AI_Client_Decision_Builder The builder.
  */
 function wp_ai_client_decide( $state ): WP_AI_Client_Decision_Builder {
