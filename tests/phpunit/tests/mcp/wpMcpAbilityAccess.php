@@ -74,7 +74,7 @@ class Tests_MCP_WpMcpAbilityAccess extends WP_MCP_TestCase {
 				),
 			),
 			static fn() => username_exists( 'helper' ),
-			array( 'helper@example.com', 'administrator' )
+			array( 'helper@example.com', 'Administrator' )
 		);
 	}
 

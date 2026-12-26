@@ -38,9 +38,12 @@ test.describe( 'What an app can not do without a yes in WordPress', () => {
 		expect( ( await getPost() ).status() ).toBe( 200 );
 
 		await page.goto( url );
+		// The bell in the toolbar has the same question.
+		const region = page.getByRole( 'region', { name: 'Request' } );
 		await expect(
-			page.getByText( 'asks: Delete “Open day in the library” for good?' )
+			region.getByText( 'Delete “Open day in the library” for good?' )
 		).toBeVisible();
+		await expect( region.getByText( 'nobody can bring it back' ) ).toBeVisible();
 		await page.getByRole( 'button', { name: 'Delete permanently' } ).click();
 		await expect.poll( async () => ( await getPost() ).status(), {
 				timeout: 20_000,
