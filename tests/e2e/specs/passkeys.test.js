@@ -153,6 +153,33 @@ test.describe( 'Passkeys', () => {
 		await expect( page ).toHaveURL( /wp-admin\/edit\.php/ );
 	} );
 
+	test( 'a new password in the profile says which ones still work', async ( {
+		loggedOutPage: page,
+		userFactory,
+	} ) => {
+		const device = await addDevice( page );
+		const { username, password } = await userFactory.create( {
+			roles: [ 'editor' ],
+		} );
+		await signIn( page, username, password );
+		await expect( page ).toHaveURL( /wp-admin/ );
+		await addPasskey( page, device, password );
+
+		const message = page.getByText(
+			'1 passkey can still log in: My laptop.'
+		);
+		await page.goto( '/wp-admin/profile.php' );
+		await expect( message ).toHaveCount( 0 );
+		await page.getByRole( 'button', { name: /Set new password/i } ).click();
+		await page.locator( '#submit' ).click();
+		// Where the person is, and not at the start of the page.
+		await expect( message ).toBeInViewport();
+		await page.getByRole( 'link', { name: 'Check it' } ).click();
+		await expect(
+			page.getByRole( 'heading', { name: 'My laptop' } )
+		).toBeVisible();
+	} );
+
 	test( 'a password is not enough after turning on two-factor', async ( {
 		loggedOutPage: page,
 		userFactory,
