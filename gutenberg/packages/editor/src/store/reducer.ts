@@ -8,6 +8,7 @@ import type {
 	EditingView,
 	EditorAction,
 	EditorSettings,
+	HistoryStep,
 	PostLockState,
 	RenderingMode,
 	SavingState,
@@ -709,6 +710,23 @@ export function editingViews(
 	return state;
 }
 
+/**
+ * Reducer returning the last step in the undo history. It is a new object for
+ * each step.
+ *
+ * @param state  Current state.
+ * @param action Dispatched action.
+ * @return Updated state.
+ */
+export function historyStep(
+	state: HistoryStep | null = null,
+	action: EditorAction
+): HistoryStep | null {
+	return action.type === 'MOVE_IN_HISTORY'
+		? ( action.step as HistoryStep )
+		: state;
+}
+
 export default combineReducers( {
 	postId,
 	postType,
@@ -740,5 +758,6 @@ export default combineReducers( {
 	selectedNote,
 	openWelcomeGuides,
 	editingViews,
+	historyStep,
 	dataviews: dataviewsReducer,
 } );

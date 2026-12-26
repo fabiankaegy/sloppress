@@ -1742,6 +1742,25 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/e2e/specs/save-error.test.js` and `gutenberg/packages/editor/src/store/utils/test/save-error-reason.ts`.
 
+### Undo shows the place
+
+**Intent:** Undo can change something that is not on the screen, and then nobody sees what happened. Now the editor goes there. Upstream only does that when the caret comes back in another block than the selected one.
+
+- **Out of view:** The canvas scrolls to the change and outlines the block for a moment (`flashBlock()`). Of several blocks, it goes to the first one, and where a block is gone, to the one next to it.
+- **In view:** When any of what changed is on the screen, nothing moves.
+- **Several steps at once:** The browser jumps to the caret with each step. With the keys held down, the canvas now stays where it is, and moves once after the last step.
+- **Screen readers** hear what is back, also when nothing moves: "Undone: Paragraph Block. Hello", "3 blocks", "Title", or "Settings of the post". A setting has no place in the canvas, so nothing moves for it.
+- **Reduced motion:** It jumps there.
+- It is for the undo of the editor, with the keys and the buttons. When the browser undoes something in a field, it does nothing.
+
+**How it works:** `undo()` and `redo()` of the editor store announce a step (`MOVE_IN_HISTORY`) before it happens. The component keeps the blocks from that moment and compares. It compares what the blocks are and not their client IDs, because the content of a post in its template can get new ones.
+
+**When syncing:** If upstream shows the place of an undone change, take its version.
+
+**Files:** in `gutenberg/packages/editor/src/`: `components/history-change/`, and small changes in `components/editor-interface/` and `store/`.
+
+**Tests:** `tests/e2e/specs/undo-shows-place.test.js` and `history-change/test/find-change.test.ts`.
+
 ### DataViews and DataForm only render what changed
 
 **Intent:** Selecting, hovering, searching and typing in a large list or form stay fast. Each change with a number is also an open Gutenberg pull request, and is its own commit here. When upstream merges one, take upstream's version.

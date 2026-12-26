@@ -129,6 +129,7 @@ export interface EditorState {
 	selectedNote: SelectedNoteState;
 	openWelcomeGuides: number;
 	editingViews: EditingView[];
+	historyStep: HistoryStep | null;
 	dataviews: ReturnType< typeof dataviewsReducer >;
 }
 
@@ -332,4 +333,9 @@ export interface EditingView {
 	label: string;
 	description: string;
 	icon: ReactElement;
+}
+
+/** A step in the undo history. */
+export interface HistoryStep {
+	type: 'undo' | 'redo';
 }

@@ -42,6 +42,7 @@ import type {
 	BlockInserterPanelState,
 	EditorSettings,
 	EditorThunkArgs,
+	HistoryStep,
 	PostLockState,
 	PostRecord,
 	RenderingMode,
@@ -751,26 +752,34 @@ export const __unstableSaveForPreview =
 	};
 
 /**
+ * Moves one step in the undo history, and says so before, so that the canvas
+ * can compare and show what has changed.
+ *
+ * @param type The direction.
+ */
+const moveInHistory =
+	( type: HistoryStep[ 'type' ] ) =>
+	( { registry, select, dispatch }: EditorThunkArgs ) => {
+		if ( select.isPostContentLocked() ) {
+			return;
+		}
+		const hasStep =
+			type === 'undo' ? select.hasEditorUndo() : select.hasEditorRedo();
+		if ( hasStep ) {
+			dispatch( { type: 'MOVE_IN_HISTORY', step: { type } } );
+		}
+		registry.dispatch( coreStore )[ type ]();
+	};
+
+/**
  * Action that restores last popped state in undo history.
  */
-export const redo =
-	() =>
-	( { registry, select }: EditorThunkArgs ) => {
-		if ( ! select.isPostContentLocked() ) {
-			registry.dispatch( coreStore ).redo();
-		}
-	};
+export const redo = () => moveInHistory( 'redo' );
 
 /**
  * Action that pops a record from undo history and undoes the edit.
  */
-export const undo =
-	() =>
-	( { registry, select }: EditorThunkArgs ) => {
-		if ( ! select.isPostContentLocked() ) {
-			registry.dispatch( coreStore ).undo();
-		}
-	};
+export const undo = () => moveInHistory( 'undo' );
 
 /**
  * Action that creates an undo history record.
