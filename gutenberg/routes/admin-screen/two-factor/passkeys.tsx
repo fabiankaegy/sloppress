@@ -65,7 +65,7 @@ function getName() {
  * @param props.onAdd      Starts to add one.
  */
 export function Passkeys( {
-	screen: { passkeys, canAdd, domain, isOn, app },
+	screen: { passkeys, canAdd, isOn, app },
 	change,
 	confirmed,
 	isDisabled,
@@ -87,12 +87,8 @@ export function Passkeys( {
 				title={ __( 'Passkeys' ) }
 				text={
 					canAdd
-						? sprintf(
-								/* translators: %s: A domain, such as example.com. */
-								__(
-									'Log in with your finger, your face or a PIN, and without a password. They only work at %s.'
-								),
-								domain
+						? __(
+								'Log in as you unlock your device: with your finger, your face or a PIN. There is no password to remember, or to steal.'
 							)
 						: __(
 								'Browsers only have passkeys at an address with HTTPS. This site does not use it.'
@@ -153,7 +149,9 @@ export function Passkeys( {
 			>
 				{ canAdd && (
 					<WCButton
-						variant="secondary"
+						variant={
+							isOn || passkeys.length ? 'secondary' : 'primary'
+						}
 						size="compact"
 						disabled={ isDisabled }
 						accessibleWhenDisabled
@@ -345,10 +343,15 @@ export function AddPasskey( {
 						</Notice.Root>
 					) }
 					<Text>
+						{ __(
+							'Your device asks for your finger, your face or your PIN now, and each time that you log in. That stays on your device: WordPress never gets it.'
+						) }
+					</Text>
+					<Text>
 						{ sprintf(
 							/* translators: %s: A domain, such as example.com. */
 							__(
-								'Your device creates the passkey and asks for it when you log in. It only works at %s, so nobody can use it on a fake site.'
+								'The passkey only works at %s, so nobody can use it on a fake site.'
 							),
 							domain
 						) }
@@ -356,7 +359,7 @@ export function AddPasskey( {
 					<InputControl
 						label={ __( 'Name' ) }
 						description={ __(
-							'So that you know later where it is.'
+							'For your list of passkeys, so that you know which device it is.'
 						) }
 						value={ name }
 						onValueChange={ setName }
@@ -412,12 +415,12 @@ export function OfferSecondStep( {
 			<Stack direction="column" gap="lg">
 				<Text>
 					{ __(
-						'Your password alone still works too. Do you want WordPress to ask for a second step after it? Then a stolen password is not enough to get into your account.'
+						'Your password alone still works too, also for somebody who steals it. WordPress can ask for your passkey after the password.'
 					) }
 				</Text>
 				<Text>
 					{ __(
-						'The second step is your passkey. You also get recovery codes, for when you do not have your device.'
+						'You also get recovery codes, for when you do not have your device.'
 					) }
 				</Text>
 				<div className="two-factor__dialog-actions">

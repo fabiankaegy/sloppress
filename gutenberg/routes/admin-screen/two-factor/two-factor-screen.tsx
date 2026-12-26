@@ -36,9 +36,9 @@ const getAppText = ( {
 
 const getNoCodesText = ( isOn: boolean ) =>
 	isOn
-		? __( 'For when you do not have your phone. You have none yet.' )
+		? __( 'For when you do not have your device. You have none yet.' )
 		: __(
-				'For when you do not have your phone. You get them when you turn on two-factor authentication.'
+				'For when you do not have your device. You get them when you turn on two-factor authentication.'
 			);
 
 /**
@@ -221,6 +221,15 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 				<State screen={ screen } />
 				{ isSelf && (
 					<ul className="two-factor__factors">
+						<Passkeys
+							screen={ screen }
+							change={ change }
+							confirmed={ confirmed }
+							isDisabled={ !! codes }
+							onAdd={ () =>
+								confirmed( () => setIsAdding( true ) )
+							}
+						/>
 						<Factor
 							icon={ mobile }
 							title={ __( 'Authenticator app' ) }
@@ -241,7 +250,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 						>
 							<WCButton
 								variant={
-									isOn || canUsePasskey
+									isOn || canUsePasskey || screen.canAdd
 										? 'secondary'
 										: 'primary'
 								}
@@ -254,15 +263,6 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 								{ app ? __( 'Replace' ) : __( 'Set up' ) }
 							</WCButton>
 						</Factor>
-						<Passkeys
-							screen={ screen }
-							change={ change }
-							confirmed={ confirmed }
-							isDisabled={ !! codes }
-							onAdd={ () =>
-								confirmed( () => setIsAdding( true ) )
-							}
-						/>
 						<Factor
 							icon={ key }
 							title={ __( 'Recovery codes' ) }
