@@ -87,10 +87,10 @@ test.describe( 'Authorize Application in the admin app', () => {
 		);
 		await expect( app.getByRole( 'heading', { name } ) ).toBeVisible();
 		await expect(
-			app.locator( 'code', { hasText: 'example.com' } )
+			app.locator( 'strong', { hasText: 'example.com' } )
 		).toBeVisible();
 
-		const approve = app.getByRole( 'button', { name: 'Yes, I approve' } );
+		const approve = app.getByRole( 'button', { name: 'Approve' } );
 		await expect( approve ).toBeDisabled();
 		await app.getByLabel( `Reason of ${ name }` ).fill( 'Backup' );
 		await app.getByRole( 'checkbox', { name: 'I understand' } ).check();
@@ -118,7 +118,7 @@ test.describe( 'Authorize Application in the admin app', () => {
 		await app
 			.getByLabel( 'New application password name' )
 			.fill( `${ name } on a phone` );
-		await app.getByRole( 'button', { name: 'Yes, I approve' } ).click();
+		await app.getByRole( 'button', { name: 'Approve' } ).click();
 
 		const password = app.getByLabel( `Your new password for ${ name }` );
 		await expect( password ).toHaveValue( PASSWORD );
@@ -144,19 +144,19 @@ test.describe( 'Authorize Application in the admin app', () => {
 		);
 		await visitRequest( admin, { app_name: name } );
 		const app = getApp( page );
-		await app.getByRole( 'button', { name: 'Yes, I approve' } ).click();
+		await app.getByRole( 'button', { name: 'Approve' } ).click();
 		await expect( app.getByRole( 'alert' ) ).toContainText(
 			'Not on this site.'
 		);
 
 		await app
-			.getByRole( 'button', { name: 'No, I do not approve' } )
+			.getByRole( 'button', { name: 'Cancel' } )
 			.click();
 		await expect( app.getByRole( 'alert' ) ).toContainText(
 			'You have not approved this connection.'
 		);
 		await expect(
-			app.getByRole( 'button', { name: 'Yes, I approve' } )
+			app.getByRole( 'button', { name: 'Approve' } )
 		).toBeHidden();
 		const passwords = await requestUtils.rest( { path: PASSWORDS } );
 		expect(

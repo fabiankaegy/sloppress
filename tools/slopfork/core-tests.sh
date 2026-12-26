@@ -45,7 +45,7 @@ case "$1" in
 		export LOCAL_MULTISITE=true
 		npm run env:install
 		npm run env:cli -- theme enable twentytwentyone --network
-		npm run test:e2e -- admin-app-network admin-app-sites
+		npm run test:e2e -- admin-app-network admin-app-sites signup
 		exit "$status"
 		;;
 	*)
