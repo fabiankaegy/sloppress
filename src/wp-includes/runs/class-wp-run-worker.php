@@ -862,11 +862,25 @@ final class WP_Run_Worker {
 			? ! str_contains( $response->get_error_message(), 'timed out' )
 			: ! in_array( wp_remote_retrieve_response_code( $response ), array( 202, 409 ), true );
 		if ( $is_refused ) {
-			$host                      = get_option( self::HOST_OPTION, array() );
-			$host['no_loopback_until'] = time() + HOUR_IN_SECONDS;
-			$host['loopback_error']    = is_wp_error( $response ) ? $response->get_error_message() : (string) wp_remote_retrieve_response_code( $response );
-			update_option( self::HOST_OPTION, $host, false );
+			self::set_loopback_error( is_wp_error( $response ) ? $response->get_error_message() : (string) wp_remote_retrieve_response_code( $response ) );
 		}
+	}
+
+	/**
+	 * Remembers whether the site can send requests to itself. When it can not, it does not try for an hour.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string|null $error What went wrong. Null when it works.
+	 */
+	public static function set_loopback_error( ?string $error ): void {
+		$host = get_option( self::HOST_OPTION, array() );
+		unset( $host['no_loopback_until'], $host['loopback_error'] );
+		if ( null !== $error ) {
+			$host['no_loopback_until'] = time() + HOUR_IN_SECONDS;
+			$host['loopback_error']    = $error;
+		}
+		update_option( self::HOST_OPTION, $host, false );
 	}
 
 	/**

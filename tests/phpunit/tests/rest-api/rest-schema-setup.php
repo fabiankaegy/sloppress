@@ -190,6 +190,7 @@ class WP_Test_REST_Schema_Initialization extends WP_Test_REST_TestCase {
 			'/wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)',
 			'/wp-site-health/v1',
 			'/wp-site-health/v1/tests/background-updates',
+			'/wp-site-health/v1/tests/long-work',
 			'/wp-site-health/v1/tests/loopback-requests',
 			'/wp-site-health/v1/tests/https-status',
 			'/wp-site-health/v1/tests/dotorg-communication',
