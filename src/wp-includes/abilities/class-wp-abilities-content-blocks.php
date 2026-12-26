@@ -1069,6 +1069,68 @@ final class WP_Abilities_Content_Blocks {
 	}
 
 	/**
+	 * Finds HTML that WordPress would remove from a field when the current user saves it.
+	 *
+	 * Only the filters of core count, because a plugin can change every text on purpose.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $field Name of the field, such as `post_content`.
+	 * @param string $value Its value, without slashes.
+	 * @return string[] Names of what would be gone, such as `<iframe>`.
+	 */
+	private static function get_removed_html( string $field, string $value ): array {
+		$hook  = substr( $field, strlen( 'post_' ) ) . '_save_pre';
+		$after = wp_slash( $value );
+		foreach ( array( 'wp_strip_custom_css_from_blocks', 'wp_filter_global_styles_post', 'wp_filter_post_kses', 'wp_filter_kses' ) as $filter ) {
+			if ( false !== has_filter( $hook, $filter ) ) {
+				$after = $filter( $after );
+			}
+		}
+		return WP_Removed_Html::find( $value, wp_unslash( $after ) ) ?? array( __( 'markup that WordPress can not compare' ) );
+	}
+
+	/**
+	 * Refuses a change when WordPress would remove HTML from the item.
+	 *
+	 * WordPress filters all fields of a post with each save. So when an administrator of the network has put a map into a
+	 * page, a new title by an administrator of the site would remove it without a word.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, string> $fields What is going to be saved, without slashes.
+	 * @param WP_Post|null          $post   Optional. With a post, only what it has already counts.
+	 * @return WP_Error|null Error, or null when nothing would be gone.
+	 */
+	public static function check_html( array $fields, ?WP_Post $post = null ): ?WP_Error {
+		$guard = WP_Access_Token_Guard::get_current();
+		if ( $guard && $guard->is_html_filtered_because_of_scope() ) {
+			// It keeps what does not change, refuses the rest, and says which scope is missing.
+			return null;
+		}
+		$removed = array();
+		foreach ( array( 'post_title', 'post_content', 'post_excerpt' ) as $field ) {
+			$names = self::get_removed_html( $field, $fields[ $field ] ?? $post->$field ?? '' );
+			if ( $names && $post && isset( $fields[ $field ] ) ) {
+				$names = array_intersect( $names, self::get_removed_html( $field, $post->$field ) );
+			}
+			array_push( $removed, ...$names );
+		}
+		if ( ! $removed ) {
+			return null;
+		}
+		return new WP_Error(
+			'html_not_allowed',
+			sprintf(
+				/* translators: %s: A list of HTML, such as "<iframe>, onclick (<button>)". */
+				__( 'Nothing was saved, because this user is not allowed to save this HTML, and WordPress would remove it: %s. If it is part of your change, leave it out. If it was there before, only someone who can save all HTML can change this item: an administrator, or in a network a super admin.' ),
+				implode( ', ', array_slice( array_unique( $removed ), 0, 5 ) )
+			),
+			array( 'status' => 403 )
+		);
+	}
+
+	/**
 	 * Saves new content, with a revision that says what changed.
 	 *
 	 * @since 7.3.0
@@ -1082,6 +1144,16 @@ final class WP_Abilities_Content_Blocks {
 		$parts = WP_Block_Footnotes::split( $content, WP_Block_Footnotes::get_notes( $post->ID ), $post->post_type );
 		if ( is_wp_error( $parts ) ) {
 			return $parts;
+		}
+		$error = self::check_html(
+			array(
+				'post_title'   => $post->post_title,
+				'post_content' => $parts['content'],
+				'post_excerpt' => $post->post_excerpt,
+			)
+		);
+		if ( $error ) {
+			return $error;
 		}
 		$is_new = ! $post->ID;
 		if ( $is_new ) {
