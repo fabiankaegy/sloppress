@@ -61,31 +61,38 @@ final class WP_Ability_Question {
 		$data  = is_array( $input['data'] ?? null ) ? $input['data'] : array();
 		$id    = is_numeric( $input['where']['id'] ?? null ) ? (int) $input['where']['id'] : 0;
 		$parts = null;
+		$used  = array();
 		switch ( $ability->get_name() ) {
 			case 'core/user-create':
 				$parts = self::get_new_user( $data );
+				$used  = array( 'data' );
 				break;
 			case 'core/user-update':
 				$parts = self::get_changed_user( get_userdata( $id ), $data );
+				$used  = array( 'data' );
 				break;
 			case 'core/user-delete':
 				$parts = self::get_deleted_user( get_userdata( $id ), $input['reassign'] ?? null );
+				$used  = array( 'reassign', 'permanent' );
 				break;
 			case 'core/term-delete':
 				$parts = self::get_deleted_term( get_term( $id ) );
+				$used  = array( 'permanent' );
 				break;
 			case 'core/content-delete':
 				$parts = empty( $input['permanent'] ) || $id < 1 ? null : self::get_deleted_post( get_post( $id ) );
+				$used  = array( 'permanent' );
 				break;
 			case 'core/settings-update':
 				$parts = self::get_changed_settings( $data );
+				$used  = array( 'data' );
 				break;
 		}
 		if ( ! $parts ) {
 			$parts = self::get_from_schema( $ability, $original, $input );
 		} else {
 			// The parts are all that people see, so what is not in them comes after. A plugin can add fields to an ability.
-			$rest          = array_diff_key( $input, array_flip( array( 'data', 'where', 'reassign', 'permanent', 'fields' ) ) );
+			$rest          = array_diff_key( $input, array_flip( array_merge( $used, array( 'where', 'fields' ) ) ) );
 			$rest['where'] = array_diff_key( (array) ( $input['where'] ?? array() ), array_flip( array( 'id', 'type', 'taxonomy' ) ) );
 
 			$parts['changes'] = array_merge( $parts['changes'], self::get_lines( $ability->get_input_schema(), array_filter( $rest, static fn( $value ) => array() !== $value ) ) );
@@ -274,8 +281,12 @@ final class WP_Ability_Question {
 		return array(
 			/* translators: %s: Name of a term. */
 			'question' => sprintf( __( 'Delete %s for good?' ), self::ITEM ),
-			'item'     => $term->name,
-			'changes'  => array( array( __( 'What it is' ), '', $taxonomy->labels->singular_name ) ),
+			'item'     => self::get_title( $term->name, $term->term_id ),
+			'changes'  => array(
+				array( __( 'What it is' ), '', $taxonomy->labels->singular_name ),
+				// Two can have the same name.
+				array( __( 'Address' ), '', self::get_text( get_term_link( $term ) ) ),
+			),
 			'notes'    => sprintf(
 				/* translators: %s: Number of items. */
 				_n( '%s item loses it, but is not deleted.', '%s items lose it, but are not deleted.', $term->count ),
@@ -303,12 +314,12 @@ final class WP_Ability_Question {
 		return array(
 			/* translators: %s: Title of a post. */
 			'question' => sprintf( __( 'Delete %s for good?' ), self::ITEM ),
-			/* translators: %d: ID of a post. */
-			'item'     => '' === trim( $post->post_title ) ? sprintf( __( '(no title, ID %d)' ), $post->ID ) : wp_specialchars_decode( $post->post_title, ENT_QUOTES ),
+			'item'     => self::get_title( $post->post_title, $post->ID ),
 			'changes'  => array(
 				array( __( 'What it is' ), '', get_post_type_object( $post->post_type )->labels->singular_name ?? $post->post_type ),
 				array( __( 'Status' ), '', $status ? $status->label : $post->post_status ),
-				array( __( 'Author' ), '', $author ? $author->display_name : __( 'None' ) ),
+				array( __( 'Author' ), '', $author ? self::get_user_name( $author ) : __( 'None' ) ),
+				array( __( 'Address' ), '', self::get_text( get_permalink( $post ) ) ),
 			),
 			'notes'    => __( 'It does not go to the trash, so nobody can bring it back.' ),
 			/* translators: %s: Name of an app. */
@@ -467,13 +478,34 @@ final class WP_Ability_Question {
 		// What matters most comes first.
 		foreach ( array_intersect_key( $fields, $data ) + $data as $name => $value ) {
 			$show = static fn( $value ): string => 'roles' === $name ? self::get_role_names( (array) $value ) : self::get_text( $value );
-			$from = $user && isset( $fields[ $name ] ) ? $show( $user->{$fields[ $name ][1]} ) : '';
-			$to   = $show( $data[ $name ] );
-			if ( ! $user || ! isset( $fields[ $name ] ) || $from !== $to ) {
+			$old  = $user && isset( $fields[ $name ] ) ? $user->{$fields[ $name ][1]} : null;
+			$new  = $data[ $name ];
+			$from = null === $old ? '' : $show( $old );
+			$to   = $show( $new );
+			// The values count and not how they look.
+			$is_same = is_array( $old ) || is_array( $new ) ? array_values( (array) $old ) === array_values( (array) $new ) : (string) $old === (string) $new;
+			if ( null === $old || ! $is_same ) {
 				$changes[] = array( $fields[ $name ][0] ?? self::get_readable_name( $name ), $from, $to );
 			}
 		}
 		return $changes;
+	}
+
+	/**
+	 * Returns the title of a post or the name of a term, or its ID when nobody can see anything of that.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $title The title, as it is stored.
+	 * @param int    $id    The ID.
+	 * @return string The title.
+	 */
+	private static function get_title( string $title, int $id ): string {
+		$title = wp_specialchars_decode( $title, ENT_QUOTES );
+		return _wp_shorten_for_question( $title ) === _wp_name_for_question( $title, (string) $id )
+			? $title
+			/* translators: %d: ID of a post or a term. */
+			: sprintf( __( '(no title, ID %d)' ), $id );
 	}
 
 	/**
