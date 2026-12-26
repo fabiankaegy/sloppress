@@ -245,6 +245,8 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 		'title'   => $args['title'] ?? '',
 		'context' => $args['context'] ?? array(),
 		'origin'  => $origin,
+		// What it does later belongs to the request that started it.
+		'change'  => wp_get_change_id(),
 	);
 	if ( isset( $args['keep_for'] ) ) {
 		$settings['keep_for'] = (int) $args['keep_for'];
