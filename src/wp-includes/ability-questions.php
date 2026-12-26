@@ -476,7 +476,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
  * @return bool Whether there is one.
  */
 function _wp_has_powerful_setting( array $names ): bool {
-	$options  = array( 'users_can_register', 'default_role', 'admin_email', 'new_admin_email' );
+	$options  = array( 'users_can_register', 'default_role', 'admin_email', 'new_admin_email', 'email' );
 	$settings = get_registered_settings();
 	foreach ( $options as $option ) {
 		// The name can be another one than the one of the option.
