@@ -42,10 +42,11 @@ final class WP_Ability_Content_Check {
 	private array $unsafe = array();
 
 	/**
-	 * Other servers from which the page loads something without a click.
+	 * Other servers that get a request without a click: `load` when the page loads something from there, and `link` when
+	 * WordPress itself asks for the address of a link.
 	 *
 	 * @since 7.3.0
-	 * @var array<string, true>
+	 * @var array<string, string>
 	 */
 	private array $hosts = array();
 
@@ -56,6 +57,13 @@ final class WP_Ability_Content_Check {
 	 * @var array<string, true>
 	 */
 	private array $shortcodes = array();
+
+	/**
+	 * Whether WordPress asks for all links in the content, because it is a public post. See do_enclose() and pingback().
+	 *
+	 * @since 7.3.0
+	 */
+	private bool $has_public_links = false;
 
 	/**
 	 * Whether unsafe HTML can be saved.
@@ -115,6 +123,11 @@ final class WP_Ability_Content_Check {
 		switch ( $name ) {
 			case 'core/content-create':
 			case 'core/content-update':
+				$this->has_public_links = self::is_public_post( $data['type'] ?? $post->post_type ?? '', $data['status'] ?? $post->post_status ?? 'draft' );
+				if ( $post && $this->has_public_links && ! self::is_public_post( $post->post_type, $post->post_status ) ) {
+					// The links that are in the draft already get public with it.
+					$this->add_hosts( self::find_links( is_string( $data['content'] ?? null ) ? $data['content'] : $post->post_content ), '', 'link' );
+				}
 				foreach ( array( 'title', 'content', 'excerpt' ) as $field ) {
 					$this->add( is_string( $data[ $field ] ?? null ) ? $data[ $field ] : '', $post ? $post->{"post_$field"} : '' );
 				}
@@ -123,7 +136,8 @@ final class WP_Ability_Content_Check {
 				$this->add( is_string( $content ) ? $content : '', '' );
 				break;
 			case 'core/content-blocks-update':
-				$content = $post && is_array( $input['edits'] ?? null ) ? WP_Block_Markup::edit( $post->post_content, $input['edits'], $post->post_type ) : '';
+				$this->has_public_links = $post && self::is_public_post( $post->post_type, $post->post_status );
+				$content                = $post && is_array( $input['edits'] ?? null ) ? WP_Block_Markup::edit( $post->post_content, $input['edits'], $post->post_type ) : '';
 				$this->add( is_string( $content ) ? $content : '', $post->post_content ?? '' );
 				break;
 			case 'core/styles-update':
@@ -217,9 +231,15 @@ final class WP_Ability_Content_Check {
 			/* translators: %s: Names, such as "<script>". */
 			$text .= ' ' . sprintf( __( 'There is code in it that runs for everybody who opens it: %s.' ), $list( $this->unsafe ) );
 		}
-		if ( $this->hosts ) {
+		$loads = array_filter( $this->hosts, static fn( string $kind ): bool => 'load' === $kind );
+		$links = array_diff_key( $this->hosts, $loads );
+		if ( $loads ) {
 			/* translators: %s: Names of servers, such as "example.org". */
-			$text .= ' ' . sprintf( __( 'Everybody who opens it loads something from another site: %s.' ), $list( $this->hosts ) );
+			$text .= ' ' . sprintf( __( 'Everybody who opens it loads something from another site: %s.' ), $list( $loads ) );
+		}
+		if ( $links ) {
+			/* translators: %s: Names of servers, such as "example.org". */
+			$text .= ' ' . sprintf( __( 'WordPress contacts the sites that it links to: %s.' ), $list( $links ) );
 		}
 		if ( $this->shortcodes ) {
 			/* translators: %s: Names of shortcodes. */
@@ -253,6 +273,8 @@ final class WP_Ability_Content_Check {
 		}
 		$known = array_flip( self::split( $before ) );
 		$hosts = array();
+		$links = array();
+		$this->check_structure( $after, $before );
 		foreach ( self::split( $after ) as $part ) {
 			if ( isset( $known[ $part ] ) ) {
 				continue;
@@ -269,6 +291,7 @@ final class WP_Ability_Content_Check {
 				$this->add_attributes( (string) $block['blockName'], $block['attrs'] );
 				$hosts += self::find_hosts( $block['innerHTML'] ) + self::find_hosts_in_data( $block['attrs'], (string) $block['blockName'] );
 			}
+			$links += $this->has_public_links ? self::find_links( $part ) : array();
 			if ( str_contains( $part, '[' ) && $GLOBALS['shortcode_tags'] && preg_match_all( '/' . get_shortcode_regex() . '/', $part, $matches, PREG_SET_ORDER ) ) {
 				foreach ( $matches as $match ) {
 					// Two brackets show the text.
@@ -282,6 +305,93 @@ final class WP_Ability_Content_Check {
 			}
 		}
 		$this->add_hosts( $hosts, $before );
+		$this->add_hosts( $links, $before, 'link' );
+	}
+
+	/**
+	 * Finds a block that begins inside of a tag, a comment or something else that is not content.
+	 *
+	 * Each block is checked without the ones in it. An attribute that goes around an inner block would be harmless on its
+	 * own then, and so would the block, but not both together.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $after  The new content.
+	 * @param string $before The one that is stored.
+	 */
+	private function check_structure( string $after, string $before ): void {
+		if ( ! has_blocks( $after ) ) {
+			return;
+		}
+		$known = array_flip( self::get_outlines( $before ) );
+		foreach ( self::get_outlines( $after ) as $outline ) {
+			if ( isset( $known[ $outline ] ) ) {
+				continue;
+			}
+			$count     = 0;
+			$processor = new WP_HTML_Tag_Processor( $outline );
+			while ( $processor->next_tag( 'WBR' ) ) {
+				$count += true === $processor->get_attribute( 'data-block' ) ? 1 : 0;
+			}
+			if ( substr_count( $outline, '<wbr data-block>' ) !== $count ) {
+				$this->unsafe[ __( 'a block inside of a tag' ) ] = true;
+			}
+		}
+
+		// What WordPress does for others looks at all of it. With a script of a person in it, that finds this one, too.
+		$is_clean = static fn( string $content ): bool => '' === $content || array() === WP_Removed_Html::find( $content, wp_kses( $content, 'post' ) );
+		if ( ! $this->unsafe && $is_clean( $before ) && ! $is_clean( $after ) ) {
+			$this->unsafe[ __( 'broken HTML' ) ] = true;
+		}
+	}
+
+	/**
+	 * Returns the HTML of the content and of each block, with an element in the place of each block in it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $content The content.
+	 * @return string[] HTML.
+	 */
+	private static function get_outlines( string $content ): array {
+		$blocks   = parse_blocks( $content );
+		$outlines = array( implode( '', array_map( static fn( array $block ): string => null === $block['blockName'] ? $block['innerHTML'] : '<wbr data-block>', $blocks ) ) );
+		while ( $blocks ) {
+			$block = array_shift( $blocks );
+			if ( $block['innerBlocks'] ) {
+				$outlines[] = implode( '', array_map( static fn( ?string $html ): string => $html ?? '<wbr data-block>', $block['innerContent'] ) );
+				array_push( $blocks, ...$block['innerBlocks'] );
+			}
+		}
+		return $outlines;
+	}
+
+	/**
+	 * Whether WordPress asks for the links of a post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $type   The post type.
+	 * @param mixed $status The status. A scheduled post gets public later.
+	 */
+	private static function is_public_post( $type, $status ): bool {
+		return 'post' === $type && in_array( $status, array( 'publish', 'future' ), true );
+	}
+
+	/**
+	 * Finds the servers of all addresses in a content, as do_enclose() does.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $content The content.
+	 * @return array<string, true> The hosts.
+	 */
+	private static function find_links( string $content ): array {
+		$hosts = array();
+		foreach ( wp_extract_urls( $content ) as $address ) {
+			$hosts += self::get_host( $address );
+		}
+		return $hosts;
 	}
 
 	/**
@@ -291,23 +401,23 @@ final class WP_Ability_Content_Check {
 	 *
 	 * @param array<string, true> $hosts  The hosts.
 	 * @param string              $before What is stored. What it loads already is known.
+	 * @param string              $kind   Optional. `load` or `link`. Default `load`.
 	 */
-	private function add_hosts( array $hosts, string $before ): void {
+	private function add_hosts( array $hosts, string $before, string $kind = 'load' ): void {
 		if ( ! $hosts ) {
 			return;
 		}
 		$hosts = array_diff_key( $hosts, self::get_known_hosts() );
-		if ( ! $hosts || '' === $before ) {
-			$this->hosts += $hosts;
-			return;
-		}
-		$known = array();
-		foreach ( self::split( $before ) as $part ) {
-			foreach ( parse_blocks( $part ) as $block ) {
-				$known += self::find_hosts( $block['innerHTML'] ) + self::find_hosts_in_data( $block['attrs'], (string) $block['blockName'] );
+		if ( $hosts && '' !== $before ) {
+			$known = 'link' === $kind ? self::find_links( $before ) : array();
+			foreach ( self::split( $before ) as $part ) {
+				foreach ( parse_blocks( $part ) as $block ) {
+					$known += self::find_hosts( $block['innerHTML'] ) + self::find_hosts_in_data( $block['attrs'], (string) $block['blockName'] );
+				}
 			}
+			$hosts = array_diff_key( $hosts, $known );
 		}
-		$this->hosts += array_diff_key( $hosts, $known );
+		$this->hosts += array_fill_keys( array_map( 'strval', array_keys( $hosts ) ), $kind );
 	}
 
 	/**
@@ -403,7 +513,7 @@ final class WP_Ability_Content_Check {
 	 * @return array<string, true> The hosts.
 	 */
 	private static function find_hosts( string $html ): array {
-		$hosts     = self::find_hosts_in_css( $html );
+		$hosts     = array();
 		$processor = new WP_HTML_Tag_Processor( $html );
 		while ( $processor->next_tag() ) {
 			$tag = $processor->get_tag();
@@ -412,7 +522,7 @@ final class WP_Ability_Content_Check {
 				if ( ! is_string( $value ) || in_array( $attribute, array( 'cite', 'longdesc', 'xmlns' ), true ) || ( 'href' === $attribute && in_array( $tag, array( 'A', 'AREA' ), true ) ) ) {
 					continue;
 				}
-				if ( 'style' === $attribute ) {
+				if ( 'style' === $attribute || str_starts_with( $attribute, 'data-wp-' ) ) {
 					$hosts += self::find_hosts_in_css( $value );
 				} elseif ( 'srcset' === $attribute || 'imagesrcset' === $attribute || 'ping' === $attribute ) {
 					foreach ( preg_split( '/[\s,]+/', $value ) as $address ) {
@@ -423,11 +533,12 @@ final class WP_Ability_Content_Check {
 				}
 			}
 		}
-		// WordPress asks the server behind an address on a line of its own how to show it. See WP_Embed::autoembed().
-		if ( preg_match_all( '~^\s*(?:<p[^>]*>)?\s*(https?://[^\s<>"]+)\s*(?:</p>)?\s*$~im', $html, $matches ) ) {
-			foreach ( $matches[1] as $address ) {
-				$hosts += self::get_host( $address );
-			}
+		// WordPress asks the server behind an address on a line or in a paragraph of its own how to show it. These are the
+		// two rules of WP_Embed::autoembed().
+		preg_match_all( '|^\s*(https?://[^\s<>"]+)\s*$|im', $html, $lines );
+		preg_match_all( '|<p(?: [^>]*)?>\s*(https?://[^\s<>"]+)\s*</p>|i', $html, $paragraphs );
+		foreach ( array_merge( $lines[1], $paragraphs[1] ) as $address ) {
+			$hosts += self::get_host( $address );
 		}
 		return $hosts;
 	}
@@ -449,7 +560,7 @@ final class WP_Ability_Content_Check {
 				if ( ! is_string( $value ) || '' === $value ) {
 					return;
 				}
-				$hosts  += str_contains( $value, '<' ) ? self::find_hosts( $value ) : self::find_hosts_in_css( $value );
+				$hosts  += str_contains( $value, '<' ) ? self::find_hosts( $value ) : ( preg_match( '/[\w-]\s*\(/', $value ) ? self::find_hosts_in_css( $value ) : array() );
 				$is_link = preg_match( '/(?:href|link)$/i', (string) $key ) || ( 'url' === $key && in_array( $name, self::LINK_BLOCKS, true ) );
 				if ( ! $is_link ) {
 					$hosts += self::get_host( $value );
@@ -460,7 +571,7 @@ final class WP_Ability_Content_Check {
 	}
 
 	/**
-	 * Finds the servers in CSS.
+	 * Finds the servers of all addresses in CSS or in a directive. One value can have several.
 	 *
 	 * @since 7.3.0
 	 *
@@ -469,8 +580,9 @@ final class WP_Ability_Content_Check {
 	 */
 	private static function find_hosts_in_css( string $css ): array {
 		$hosts = array();
-		if ( preg_match_all( '/(?:url|src|image|image-set)\s*\(\s*["\']?\s*([^"\')\s]+)/i', $css, $matches ) ) {
-			foreach ( $matches[1] as $address ) {
+		// JSON can write a slash with a backslash before it.
+		if ( preg_match_all( '~(?:\b(?:https?|wss?|ftp):[/\\\\]*|[/\\\\]{2,})[^/\\\\?#\s"\'()<>,;]+~i', $css, $matches ) ) {
+			foreach ( $matches[0] as $address ) {
 				$hosts += self::get_host( $address );
 			}
 		}
@@ -520,6 +632,9 @@ final class WP_Ability_Content_Check {
 
 		/**
 		 * Filters the servers from which abilities can use images and other files without asking a person.
+		 *
+		 * Some services load what is in their own address, such as a proxy for images. With one of these in the list, or in
+		 * the theme, nobody is asked for anything that it can load.
 		 *
 		 * @since 7.3.0
 		 *

@@ -235,10 +235,10 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		return array() !== $data;
 	};
 	$needs_for_post  = static fn( $input ): bool => $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $check( $input )->needs_person() || ( ! $changes_nothing( $input ) && $get_public_item( $input ) );
-	$get_scope       = static function ( $input ) use ( $changes_what_visitors_see, $breaks_links, $check, $get_public_item ): ?string {
-		$post = $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $check( $input )->needs_person() ? null : $get_public_item( $input );
+	$get_scope       = static function ( $input ) use ( $get, $changes_what_visitors_see, $breaks_links, $check, $get_public_item ): ?string {
+		$post = $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $check( $input )->needs_person() || null !== $get( $input, 'data', 'author' ) ? null : $get_public_item( $input );
 		// One that is only a file has no ID yet, and gets one with the first change.
-		return $post ? 'change:' . $post->post_type . ':' . ( in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true ) ? $post->post_name : $post->ID ) : null;
+		return $post ? 'change:' . $post->post_type . ':' . ( in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true ) && '' !== $post->post_name ? $post->post_name : $post->ID ) : null;
 	};
 
 	$describe_blocks = static function ( $input ) use ( $get, $quote, $get_public_item, $check ): string {
