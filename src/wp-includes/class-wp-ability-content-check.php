@@ -24,7 +24,7 @@ final class WP_Ability_Content_Check {
 	 *
 	 * @since 7.3.0
 	 */
-	const ABILITIES = array( 'core/content-create', 'core/content-update', 'core/content-blocks-update', 'core/pattern-create', 'core/styles-update', 'core/media-update', 'core/media-upload' );
+	const ABILITIES = array( 'core/content-create', 'core/content-update', 'core/content-blocks-update', 'core/content-blocks-update-many', 'core/pattern-create', 'core/styles-update', 'core/media-update', 'core/media-upload' );
 
 	/**
 	 * Blocks whose `url` is a link that a person has to click.

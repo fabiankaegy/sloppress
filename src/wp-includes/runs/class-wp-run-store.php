@@ -58,7 +58,12 @@ final class WP_Run_Store {
 	 * @since 7.3.0
 	 */
 	public static function is_installed(): bool {
-		return (int) get_option( self::DB_VERSION_OPTION ) >= self::DB_VERSION;
+		$version = (int) get_option( self::DB_VERSION_OPTION );
+		if ( $version && $version < self::DB_VERSION ) {
+			// The tables are from before an update. The runs in them wait for an answer, or for a worker.
+			return self::install();
+		}
+		return $version >= self::DB_VERSION;
 	}
 
 	/**
@@ -73,7 +78,7 @@ final class WP_Run_Store {
 	public static function install(): bool {
 		global $wpdb;
 
-		if ( self::is_installed() ) {
+		if ( (int) get_option( self::DB_VERSION_OPTION ) >= self::DB_VERSION ) {
 			return true;
 		}
 
