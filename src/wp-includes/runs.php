@@ -483,7 +483,7 @@ function _wp_delete_runs_of_user( int $user_id ): int {
  * @param int          $user_id  ID of the user.
  * @param string       $meta_key Key of the changed value.
  */
-function _wp_check_runs_of_user( $meta_id, $user_id, $meta_key ): void {
+function _wp_check_runs_of_user( $meta_id, $user_id = 0, $meta_key = '' ): void {
 	global $wpdb;
 
 	if ( ! in_array( $meta_key, array( 'session_tokens', '_application_passwords', $wpdb->get_blog_prefix() . 'capabilities' ), true ) ) {
@@ -504,7 +504,7 @@ function _wp_check_runs_of_user( $meta_id, $user_id, $meta_key ): void {
  * @param int     $user_id  ID of the user.
  * @param WP_User $old_user The user from before.
  */
-function _wp_check_runs_after_new_password( $password, $user_id, $old_user = null ): void {
+function _wp_check_runs_after_new_password( $password, $user_id = 0, $old_user = null ): void {
 	// Also called when WordPress could not store a new user.
 	if ( ! $user_id ) {
 		return;

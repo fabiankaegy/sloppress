@@ -122,7 +122,7 @@ final class WP_Uses_Index {
 	 * @param int       $post_id  The ID of the post.
 	 * @param string    $meta_key The name of the custom field.
 	 */
-	public static function update_after_field( $meta_id, $post_id, $meta_key ): void {
+	public static function update_after_field( $meta_id, $post_id = 0, $meta_key = '' ): void {
 		if ( in_array( $meta_key, self::FIELDS, true ) ) {
 			self::update_post( $post_id );
 		}

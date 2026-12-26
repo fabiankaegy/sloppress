@@ -243,8 +243,12 @@ function wp_get_missing_synced_pattern_notice( $slug ) {
  * @param WP_Theme $new_theme The new theme.
  * @param WP_Theme $old_theme The previous theme.
  */
-function _wp_keep_synced_patterns_on_theme_switch( $new_name, $new_theme, $old_theme ) {
+function _wp_keep_synced_patterns_on_theme_switch( $new_name, $new_theme = null, $old_theme = null ) {
 	global $wpdb;
+
+	if ( ! $new_theme || ! $old_theme ) {
+		return;
+	}
 
 	$get_slugs = static function ( $theme ) {
 		$patterns = array();
@@ -293,8 +297,10 @@ add_action( 'switch_theme', '_wp_keep_synced_patterns_on_theme_switch', 10, 3 );
  * @param WP_Post $post_after  The post after the update.
  * @param WP_Post $post_before The post before the update.
  */
-function _wp_claim_edited_synced_pattern_copy( $post_id, $post_after, $post_before ) {
+function _wp_claim_edited_synced_pattern_copy( $post_id, $post_after = null, $post_before = null ) {
 	if (
+		$post_after &&
+		$post_before &&
 		'wp_block' === $post_after->post_type &&
 		( $post_after->post_content !== $post_before->post_content || $post_after->post_title !== $post_before->post_title )
 	) {
