@@ -683,7 +683,7 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 	 */
 	public function test_code_of_the_page_stays_and_blocks_nobody(): void {
 		$filters = array_keys( $GLOBALS['wp_filter']['wp_insert_post_data']->callbacks[ PHP_INT_MIN ] );
-		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$admin   = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		grant_super_admin( $admin );
 		wp_set_current_user( $admin );
 		$code = "<!-- wp:group -->\n<div class=\"wp-block-group\"><!-- wp:html -->\n<script>a( \"1\\n\" )</script>\n<!-- /wp:html --></div>\n<!-- /wp:group -->";
