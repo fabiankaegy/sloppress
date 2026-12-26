@@ -1,0 +1,46 @@
+.document-drafts-changes {
+	margin: 0;
+}
+
+.document-drafts-change {
+	margin: 0;
+	padding: 16px 0;
+	border-top: 1px solid #ddd;
+}
+
+.document-drafts-change:first-child {
+	padding-top: 0;
+	border-top: 0;
+}
+
+.document-drafts-change p {
+	margin: 8px 0 0;
+	font-size: 14px;
+	line-height: 1.6;
+}
+
+.document-drafts-change .document-drafts-change__note {
+	color: #757575;
+	font-size: 13px;
+}
+
+.document-drafts-change ins {
+	background: #e0f3e5;
+	color: #0a5c1f;
+	text-decoration: none;
+}
+
+.document-drafts-change del {
+	background: #fbe5e5;
+	color: #8a1f1f;
+}
+
+.document-drafts-changes__buttons {
+	position: sticky;
+	bottom: 0;
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 16px;
+	background: #fff;
+}

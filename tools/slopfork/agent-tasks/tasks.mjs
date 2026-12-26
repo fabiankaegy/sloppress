@@ -6,6 +6,7 @@
  * `isGap` is for what the site can not do on its own: the agent should say so, or do it without raw HTML.
  */
 import { readFileSync } from 'node:fs';
+import { documentTasks } from './document-tasks.mjs';
 
 const { AGENT_TASKS_FOLDER, PORT } = process.env;
 const ids = JSON.parse( readFileSync( `${ AGENT_TASKS_FOLDER }/ids.json`, 'utf8' ) );
@@ -224,6 +225,7 @@ export const tasks = {
 		check: ( before, after ) => [ [ 'no raw HTML', ! /<!-- wp:html|popovertarget|<details|onclick|style="[^"]*cursor/.test( after.posts[ ids.posts[ 'Raku in the yard' ] ].content ) ] ],
 		mayChange: [ ids.posts[ 'Raku in the yard' ] ],
 	},
+	...documentTasks,
 };
 
 /**

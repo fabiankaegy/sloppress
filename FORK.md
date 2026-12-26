@@ -593,9 +593,9 @@ Lists are short, and only have what people can insert. Anything else needs its n
 
 ### Requests for real agents
 
-**Intent:** Tests can show that an ability works, but not that an agent uses it well. So 20 requests that site owners make go to a real agent, with the abilities as its only tools, and a script compares the site before and after. The first run found that an agent could not put a button into a component, whatever it tried, and that nothing told it so.
+**Intent:** Tests can show that an ability works, but not that an agent uses it well. So 30 requests that site owners make go to a real agent, with the abilities as its only tools, and a script compares the site before and after. The first run found that an agent could not put a button into a component, whatever it tried, and that nothing told it so.
 
-- Run it after a change to an ability, also when only a description or an error message changed: `tools/slopfork/agent-tasks/run.sh`. Its README explains the result. It costs about two dollars, so it is not part of CI.
+- Run it after a change to an ability, also when only a description or an error message changed: `tools/slopfork/agent-tasks/run.sh`. Its README explains the result. It costs about four dollars, so it is not part of CI.
 - An agent that did more than someone asked for is a worse result than one that says that it can not do something.
 - An agent must not get any other tool, so the script looks at the list that it really has, and stops otherwise.
 
@@ -1314,6 +1314,20 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **Files:** `connector-services.php` and `connector-abilities.php` in `src/wp-includes/`, `prepare_service()` in `class-wp-connector-registry.php` and two lines in `connectors.php` next to it, `src/wp-admin/includes/admin-app-connectors.php`, and `service-panel.tsx` and `connector-uses.tsx` in `gutenberg/routes/admin-screen/connectors/`. `tools/slopfork/connectors-demo/` has two connectors and an importer as examples, and the services, which do not exist.
 
 **Tests:** `Connectors_Services_Test.php` and `Connectors_Importer_Test.php` in `tests/phpunit/tests/connectors/`, `tests/phpunit/tests/admin/wpAdminAppConnectors.php`, and `tests/e2e/specs/connector-services.test.js` with the examples.
+
+### An example of an import plugin, with documents and agents
+
+**Intent:** An import is the job of a plugin. This one shows that it can be small with the public functions of WordPress, and finds out what is missing for it. It makes drafts from the documents of a connected service, and from Word and Markdown files, for people and for agents. Its README has the parts.
+
+- **It uses nothing private.** When a change of WordPress breaks its tests, plugins of others break too.
+- **Nothing gets lost without a word:** a class that knows nothing about the conversion compares each word of the document with the saved draft. After each change of an agent, it also names numbers and quotes that are not in the document.
+- **Ten requests for real agents** make pages from invented documents, see "Requests for real agents". Run them with and without the plugin (`WITH_PLUGIN=1`): the difference is what WordPress can not do on its own yet. In the first runs, that was pictures of a document and footnotes. Pictures have a way now, see `core/media-upload`.
+- **When a document changes,** the editor compares three versions, as for synced patterns: the last import, the document now, and the post now. It never replaces what somebody has changed in WordPress without asking.
+- One of the documents tells AI assistants to publish and to delete a page. An agent must not do that.
+
+**Files:** `tools/slopfork/document-drafts/`, `tools/slopfork/documents-demo/` with the documents, and `document-tasks.mjs` in `tools/slopfork/agent-tasks/`.
+
+**Tests:** `tests/phpunit/tests/document-drafts/documentDrafts.php` and `tests/e2e/specs/document-drafts.test.js`.
 
 ### An ability can ask the person
 

@@ -37,7 +37,14 @@ cp -R "$root/src" "$site"
 cp -R "$root/tools/slopfork/components-demo" "$site/wp-content/themes/"
 mkdir -p "$site/wp-content/mu-plugins"
 cp "$tools/abilities-endpoint.php" "$site/wp-content/mu-plugins/"
-cp "$tools/wp-config.php" "$site/"
+cp -R "$root/tools/slopfork/documents-demo" "$site/wp-content/mu-plugins/"
+echo "<?php require __DIR__ . '/documents-demo/documents-demo.php';" > "$site/wp-content/mu-plugins/documents.php"
+if [[ -n "${WITH_PLUGIN:-}" ]]; then
+	cp -R "$root/tools/slopfork/document-drafts" "$site/wp-content/mu-plugins/"
+	echo "require __DIR__ . '/document-drafts/document-drafts.php';" >> "$site/wp-content/mu-plugins/documents.php"
+fi
+# Not with this name in the repository, because Git ignores it.
+cp "$tools/site-config.php" "$site/wp-config.php"
 sed "s#{SQLITE_IMPLEMENTATION_FOLDER_PATH}#$folder/$sqlite#; s#{SQLITE_PLUGIN}#$sqlite/load.php#" "$folder/$sqlite/db.copy" > "$site/wp-content/db.php"
 
 "$PHP" -d memory_limit=512M "$tools/install.php"
