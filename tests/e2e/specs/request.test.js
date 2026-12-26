@@ -104,6 +104,45 @@ test.describe( 'The page about a request', () => {
 		).toBeVisible();
 	} );
 
+	test( 'keeps an answer when nobody is logged in anymore', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await open( admin );
+		const field = region( page ).getByRole( 'textbox' );
+		await field.fill( 'At 11' );
+		const answer = region( page ).getByRole( 'button', {
+			name: 'Answer',
+			exact: true,
+		} );
+		await page.context().clearCookies();
+		await answer.click();
+		await expect(
+			region( page ).getByText( 'You are logged out.' )
+		).toBeVisible();
+
+		const login = page.frameLocator( '#wp-auth-check-frame' );
+		const { username, password } = requestUtils.user;
+		await login.getByLabel( 'Username or Email Address' ).fill( username );
+		await login
+			.getByLabel( 'Password', { exact: true } )
+			.fill( password );
+		await login.getByRole( 'button', { name: 'Log In' } ).click();
+		await expect( page.locator( '#wp-auth-check-frame' ) ).toHaveCount( 0 );
+
+		await expect( field ).toHaveValue( 'At 11' );
+		await answer.click();
+		// The page follows the request again, and the focus is on the next question.
+		await expect(
+			region( page ).getByText( 'Publish “New opening hours”?' )
+		).toBeVisible();
+		await region( page ).getByRole( 'button', { name: 'Stop' } ).click();
+		await expect(
+			region( page ).getByText( 'Stopped', { exact: true } )
+		).toBeVisible();
+	} );
+
 	test( 'opens from a revision, and says when there is none', async ( {
 		admin,
 		editor,

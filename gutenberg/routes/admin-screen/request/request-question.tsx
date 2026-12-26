@@ -8,7 +8,11 @@ import {
 	TextareaControl,
 	VisuallyHidden,
 } from '@wordpress/ui';
-import type { QuestionItem, RequestQuestion as Question } from './types';
+import type {
+	QuestionItem,
+	QuestionParts as Parts,
+	RequestQuestion as Question,
+} from './types';
 
 type Values = Record< string, string | boolean >;
 
@@ -21,11 +25,7 @@ const MAX_ITEMS = 20;
  * @param props
  * @param props.parts What PHP knows about it.
  */
-function QuestionParts( {
-	parts,
-}: {
-	parts: NonNullable< QuestionItem[ 'parts' ] >;
-} ) {
+function QuestionParts( { parts }: { parts: Parts } ) {
 	return (
 		<div className="admin-app__request-parts">
 			{ parts.changes.map( ( { label, from, to }, index ) => (
@@ -135,6 +135,7 @@ export function RequestQuestion( {
 	onAnswer: ( answer: unknown ) => Promise< void >;
 } ) {
 	const {
+		heading,
 		message,
 		button,
 		required = [],
@@ -196,9 +197,16 @@ export function RequestQuestion( {
 				}
 			} }
 		>
-			<p className="admin-app__request-message" dir="auto">
-				{ message }
+			<p
+				className="admin-app__request-message"
+				dir="auto"
+				tabIndex={ -1 }
+			>
+				{ heading || message }
 			</p>
+			{ heading && question.parts && (
+				<QuestionParts parts={ question.parts } />
+			) }
 			{ isFromModel && (
 				<Text className="admin-app__request-hint">
 					{ __(

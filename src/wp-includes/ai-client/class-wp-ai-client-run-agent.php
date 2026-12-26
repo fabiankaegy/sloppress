@@ -162,11 +162,15 @@ final class WP_AI_Client_Run_Agent {
 
 		$group = array_filter( $works, static fn( array $work ): bool => ! empty( self::get_question( $work['result'] )['can_group'] ) );
 		if ( count( $group ) > 1 ) {
+			$given = array();
 			foreach ( $this->ask_about_all( $group, "questions-$turn" ) as $index => $answer ) {
-				$question                                       = self::get_question( $works[ $index ]['result'] );
-				$works[ $index ]['answers'][ $question['key'] ] = $answer;
+				$key                                = self::get_question( $works[ $index ]['result'] )['key'];
+				$works[ $index ]['answers'][ $key ] = $answer;
 				++$works[ $index ]['attempt'];
-				$this->remember_approval( $question['key'], $answer );
+				$given[ $key ][] = $answer;
+			}
+			foreach ( $given as $key => $answers ) {
+				$this->remember_approval( $key, $answers );
 			}
 		}
 
@@ -321,6 +325,8 @@ final class WP_AI_Client_Run_Agent {
 				array(
 					'message'        => $question['message'],
 					'note'           => $question['note'],
+					'heading'        => $question['heading'],
+					'parts'          => $question['parts'],
 					'schema'         => $this->get_answer_schema( $question ),
 					'is_for_person'  => true,
 					// Whoever shows it has to say that WordPress does not ask this.
@@ -338,7 +344,7 @@ final class WP_AI_Client_Run_Agent {
 
 			$work['answers'][ $question['key'] ] = $answer;
 			++$work['attempt'];
-			$this->remember_approval( $question['key'], $answer );
+			$this->remember_approval( $question['key'], array( $answer ) );
 			$work['result'] = $this->try_once( $work );
 			$question       = self::get_question( $work['result'] );
 		}
@@ -455,16 +461,25 @@ final class WP_AI_Client_Run_Agent {
 	/**
 	 * Remembers a yes that also counts for the next calls.
 	 *
+	 * A no to one change of a page takes it away. Otherwise, the model could do in the next step what the person has just
+	 * left out.
+	 *
 	 * @since 7.3.0
 	 *
-	 * @param string               $key    Key of the question.
-	 * @param array<string, mixed> $answer The answer.
+	 * @param string                           $key     Key of the question.
+	 * @param array<int, array<string, mixed>> $answers All answers for it, because a question can have several lines about
+	 *                                                  the same page.
 	 */
-	private function remember_approval( string $key, array $answer ): void {
-		if ( str_starts_with( $key, 'ability-scope-' ) && 'accept' === ( $answer['action'] ?? '' ) ) {
-			$this->approvals[ $key ] = $answer;
+	private function remember_approval( string $key, array $answers ): void {
+		if ( ! str_starts_with( $key, 'ability-scope-' ) ) {
+			return;
+		}
+		unset( $this->approvals[ $key ] );
+		if ( array() === array_filter( $answers, static fn( array $answer ): bool => 'accept' !== ( $answer['action'] ?? '' ) ) ) {
+			$this->approvals[ $key ] = $answers[0];
 		}
 	}
+
 
 	/**
 	 * Runs an ability for the model, with the answers of a person.
@@ -492,6 +507,7 @@ final class WP_AI_Client_Run_Agent {
 				if ( true === $ability->check_permissions( $prepared ) && $ability->needs_person( $prepared ) ) {
 					$sentence = $ability->describe( $prepared );
 					$scope    = $ability->get_approval_scope( $prepared );
+					$parts    = $ability->get_question_parts( $prepared );
 					$approval = wp_ask_person(
 						array(
 							// A yes counts for this input, for the sentence that the person saw, which has the name of a term or a
@@ -500,7 +516,9 @@ final class WP_AI_Client_Run_Agent {
 							/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
 							'message'   => sprintf( __( 'The assistant asks: %s' ), $sentence ),
 							'note'      => $scope ? __( 'It can then change this again without asking, until this request ends.' ) : '',
-							'parts'     => $ability->get_question_parts( $prepared ),
+							'parts'     => $parts,
+							/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
+							'heading'   => $parts ? sprintf( __( 'The assistant asks: %s' ), $parts['question'][0] . _wp_quote_for_question( $parts['item'] ) . $parts['question'][1] ) : '',
 							'button'    => $ability->get_button( $prepared ),
 							'sentence'  => $sentence,
 							// What can not be undone, or gives somebody power over the site, is a question of its own.
@@ -510,7 +528,9 @@ final class WP_AI_Client_Run_Agent {
 					if ( is_wp_error( $approval ) ) {
 						return $approval;
 					}
+					return $ability->execute_decided( $input );
 				}
+				// Nobody was asked, so an ability that asks on its own has to do it.
 			}
 			return $ability->execute( $input );
 		};

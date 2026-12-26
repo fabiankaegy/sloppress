@@ -87,6 +87,8 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'core/user-create',
 			'core/user-update',
 			'core/settings-update',
+			// It is a text without any HTML.
+			'core/gap-record',
 		);
 		$missing = array();
 		foreach ( wp_get_abilities() as $ability ) {
@@ -303,6 +305,42 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 		$this->assertSame( 'Delete permanently', wp_get_ability( 'core/content-delete' )->get_button( $trash + array( 'permanent' => true ) ) );
 		$this->assertSame( 'Allow', $this->create( array( 'describe_callback' => static fn() => 'Do it?' ) )->get_button() );
 		$this->assertSame( 'Send', $this->create( array( 'describe_callback' => static fn() => array( 'Send it?', 'Send' ) ) )->get_button() );
+	}
+
+	public function test_only_reading_from_a_connected_service_needs_nobody() {
+		$needs = fn( array $annotations ) => $this->create( array( 'needs_person' => 'connected' ), $annotations + array( 'open_world' => true ) )->needs_person();
+		$this->assertFalse( $needs( array( 'readonly' => true ) ) );
+		$this->assertTrue( $needs( array( 'readonly' => false ) ) );
+		$this->assertTrue( $needs( array() ) );
+	}
+
+	/**
+	 * A decision is only for one input, and not for the next call or another one inside of it.
+	 */
+	public function test_a_decision_is_for_one_input() {
+		$seen    = array();
+		$ability = null;
+		$ability = $this->create(
+			array(
+				'input_schema'     => array( 'type' => 'integer' ),
+				'execute_callback' => static function ( $depth ) use ( &$seen, &$ability ) {
+					$seen[] = $ability->is_decided( $depth );
+					if ( $depth ) {
+						$ability->execute( $depth - 1 );
+						$seen[] = $ability->is_decided( $depth );
+					}
+					return true;
+				},
+			)
+		);
+		$ability->execute_decided( 1 );
+		$this->assertSame( array( true, false, true ), $seen );
+		$this->assertFalse( $ability->is_decided( 1 ) );
+
+		$seen = array();
+		$this->assertWPError( $ability->execute_decided( 'x' ) );
+		$ability->execute( 0 );
+		$this->assertSame( array( false ), $seen, 'A call that was not valid leaves nothing behind.' );
 	}
 
 	/**

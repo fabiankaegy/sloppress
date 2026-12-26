@@ -138,7 +138,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 						$run,
 						'agent',
 						'Do it.',
-						array( 'core/content-blocks-get', 'core/content-blocks-update', 'core/content-update', 'core/person-ask', 'test/do' ),
+						array( 'core/content-blocks-get', 'core/content-blocks-update', 'core/content-update', 'core/person-ask', 'test/do', 'test/read', 'test/send' ),
 						fn( array $messages ) => ( new WP_AI_Client_Prompt_Builder( $this->createMock( ProviderRegistry::class ), $messages ) )->using_model( $this->model )
 					);
 					return is_wp_error( $result ) ? $result : $result->toText();
@@ -446,6 +446,9 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Two', get_post( $draft )->post_content );
 		$this->assertStringContainsString( 'One', get_post( $a )->post_content );
 		$this->assertStringContainsString( 'until this request ends', current( $run->get_questions() )['note'] );
+		$question = current( $run->get_questions() );
+		$this->assertSame( 'The assistant asks: Change “' . get_post( $a )->post_title . '”, which visitors see?', $question['heading'] );
+		$this->assertSame( array( 'One', 'Two' ), array( $question['parts']['changes'][0]['from'], $question['parts']['changes'][0]['to'] ) );
 
 		$run = $this->answer( $run, array( 'action' => 'accept' ) );
 		$this->assertStringContainsString( 'Three', get_post( $a )->post_content );
@@ -510,6 +513,82 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertSame( 'Got: ["done"]', $run->result );
 		$this->assertSame( array( array( 'x' => 1 ) ), $this->did );
 		$this->assertSame( 2, $this->model->paid, 'Waiting costs nothing.' );
+	}
+
+	/** An ability that asks on its own, for everybody who does not. */
+	public function test_there_is_only_one_question_and_none_for_a_connected_service() {
+		$register                       = static fn( $name, $is_reading, $execute ) => wp_register_ability(
+			$name,
+			array(
+				'label'               => 'Service',
+				'description'         => 'x',
+				'category'            => 'site',
+				'needs_person'        => $is_reading ? 'connected' : true,
+				'describe_callback'   => static fn() => 'Send it?',
+				'execute_callback'    => $execute,
+				'permission_callback' => '__return_true',
+				'meta'                => array(
+					'annotations' => array(
+						'readonly'   => $is_reading,
+						'open_world' => true,
+					),
+				),
+			)
+		);
+		$send                           = static fn( $input = null ) => wp_get_ability( 'test/send' )->is_decided( $input ) ? 'sent' : wp_ask_person(
+			array(
+				'key'     => 'own',
+				'message' => 'Another question?',
+			)
+		);
+		$GLOBALS['wp_current_filter'][] = 'wp_abilities_api_init';
+		$register( 'test/read', true, static fn() => 'found' );
+		$register( 'test/send', false, $send );
+		array_pop( $GLOBALS['wp_current_filter'] );
+
+		$this->model->turns = array(
+			static fn() => array( array( 'test/read', array() ) ),
+			static fn( $results ) => array( array( 'test/send', array() ) ),
+			static fn( $results ) => wp_json_encode( $results ),
+		);
+		$run                = $this->start();
+		$this->assertCount( 1, $run->get_questions() );
+		$this->assertStringContainsString( 'Send it?', current( $run->get_questions() )['message'], 'The first one is already for sending.' );
+		$run = $this->answer( $run, array( 'action' => 'accept' ) );
+		$this->assertStringContainsString( 'sent', (string) $run->result );
+
+		// Without somebody who asks before, it asks.
+		$this->assertSame( 'person_needed', wp_get_ability( 'test/send' )->execute()->get_error_code() );
+		wp_unregister_ability( 'test/read' );
+		wp_unregister_ability( 'test/send' );
+	}
+
+	/**
+	 * An ability can say that it needs nobody, and ask on its own when it matters.
+	 */
+	public function test_an_ability_that_asks_on_its_own_still_asks() {
+		$GLOBALS['wp_current_filter'][] = 'wp_abilities_api_init';
+		wp_register_ability(
+			'test/send',
+			array(
+				'label'               => 'Send',
+				'description'         => 'x',
+				'category'            => 'site',
+				'needs_person'        => false,
+				'execute_callback'    => static fn( $input = null ) => wp_get_ability( 'test/send' )->is_decided( $input ) ? 'sent' : wp_ask_person(
+					array(
+						'key'     => 'own',
+						'message' => 'Send it to 500 people?',
+					)
+				),
+				'permission_callback' => '__return_true',
+			)
+		);
+		array_pop( $GLOBALS['wp_current_filter'] );
+		$this->model->turns = array( static fn() => array( array( 'test/send', array() ) ) );
+		$run                = $this->start();
+		wp_unregister_ability( 'test/send' );
+		$this->assertStringContainsString( '500 people', current( $run->get_questions() )['message'] ?? 'No question' );
 	}
 
 	public function test_the_model_gets_the_reason_of_a_no() {

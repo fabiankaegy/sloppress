@@ -92,7 +92,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		}
 		return $date && $date->getTimestamp() > time() ? $date : null;
 	};
-	$format_date = static fn( DateTimeInterface $date ): string => (string) wp_date( __( 'F j, Y g:i a' ), $date->getTimestamp() );
+	$format_date = static fn( DateTimeInterface $date ): string => (string) wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $date->getTimestamp() );
 
 	// Into a status that visitors see, or out of it.
 	$changes_what_visitors_see = static function ( $input ) use ( $get, $get_post, $is_live ): bool {
@@ -375,11 +375,13 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		'core/block-markup-validate'      => array( false ),
 		// It brings back what a person had, and asks on its own before that publishes something.
 		'core/change-undo'                => array( false ),
+		// A note for whoever builds the site. Visitors see nothing of it.
+		'core/gap-record'                 => array( false ),
 
 		'core/content-blocks-update'      => array( $needs_for_post, $describe_blocks, $get_scope ),
 		'core/content-blocks-undo'        => array( $needs_for_post, $describe_blocks, $get_scope ),
-		// It asks once for all of them on its own, but does not say which other servers are in it.
-		'core/content-blocks-update-many' => array( static fn( $input ): bool => $check( $input )->needs_person() ),
+		// It asks once for all of them on its own, and says there what WP_Ability_Content_Check finds.
+		'core/content-blocks-update-many' => array( false ),
 		'core/styles-update'              => array(
 			true,
 			static function ( $input ) use ( $check ): string {

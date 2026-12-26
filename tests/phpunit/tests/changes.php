@@ -552,6 +552,110 @@ class Tests_Changes extends WP_UnitTestCase {
 		$this->assertTrue( wp_undo_change( $id )['is_done'] );
 		$this->assertSame( array( 'Title', 'Title' ), array( get_post( $posts[0]->ID )->post_title, get_post( $posts[1]->ID )->post_title ) );
 	}
+
+	/**
+	 * Plugins do these actions too, and some leave out an argument that is new.
+	 */
+	public function test_actions_with_only_an_id_are_no_fatal_error() {
+		$id = self::create()->ID;
+		wp_run_as_change(
+			'a',
+			static function () use ( $id ): void {
+				foreach ( array( 'after_delete_post', 'add_attachment' ) as $hook ) {
+					do_action( $hook, $id );
+				}
+			}
+		);
+		$this->assertSame( array(), array_filter( wp_get_changes( 'a' )[0]['items'] ?? array(), static fn( $item ) => 'delete' === $item['action'] ) );
+	}
+
+	public function test_a_new_file_is_named_and_stays() {
+		$noted = array();
+		add_action(
+			'wp_change_noted',
+			static function ( $item ) use ( &$noted ): void {
+				$noted[] = "{$item['action']} {$item['type']} {$item['title']}";
+			}
+		);
+		$file = wp_run_as_change( 'a', static fn(): int => self::factory()->attachment->create( array( 'post_title' => 'Photo' ) ) );
+		$this->assertSame( array( 'create attachment Photo' ), $noted );
+		$undo = wp_undo_change( 'a' );
+		$this->assertSame( array( array( $file, 'The file stays in the media library.' ) ), array_map( static fn( $item ) => array( $item['id'], $item['reason'] ), $undo['others'] ) );
+
+		wp_run_as_change( 'b', static fn() => self::update( $file, array( 'post_title' => 'Better title' ) ) );
+		$this->assertSame( array(), wp_undo_change( 'b' )['others'] );
+		$this->assertSame( 'Photo', get_post( $file )->post_title );
+	}
+
+	/**
+	 * Whoever shows the progress gets each item when it is really changed.
+	 */
+	public function test_says_what_changes_while_it_happens() {
+		$post     = self::create();
+		$gone     = self::create( array( 'post_title' => 'Gone' ) );
+		$trash    = self::create( array( 'post_title' => 'Trash' ) );
+		$category = self::factory()->category->create( array( 'name' => 'Old name' ) );
+		$noted    = array();
+		$titles   = array();
+		add_action(
+			'wp_change_noted',
+			static function ( $item, $change ) use ( &$noted, &$titles ): void {
+				$noted[]  = "{$item['action']} {$item['type']} {$item['title']}";
+				$titles[] = is_int( $item['id'] ) && get_post( $item['id'] ) ? get_post_field( 'post_title', $item['id'], 'raw' ) : '';
+				self::assertSame( 'a', $change );
+			},
+			10,
+			2
+		);
+
+		self::update( $post->ID, array( 'post_title' => 'Not by an app' ) );
+		$this->assertSame( array(), $noted );
+		$new      = wp_run_as_change(
+			'a',
+			static function () use ( $post, $gone, $trash, $category ): int {
+				self::update( $post->ID, array( 'post_title' => 'New title' ) );
+				self::update( $post->ID, array( 'post_content' => 'Once more' ) );
+				update_post_meta( $post->ID, '_wp_attachment_image_alt', 'Text' );
+				// Nothing is different.
+				self::update( $gone->ID, array( 'post_title' => 'Gone' ) );
+				wp_delete_post( $gone->ID, true );
+				self::update( $trash->ID, array( 'post_excerpt' => 'New' ) );
+				wp_trash_post( $trash->ID );
+				$new = wp_insert_post(
+					array(
+						'post_title'    => 'Made',
+						'post_status'   => 'publish',
+						'post_category' => array( $category ),
+						'meta_input'    => array( '_wp_attachment_image_alt' => 'Text' ),
+					)
+				);
+				self::update( $new, array( 'post_content' => 'More' ) );
+				wp_update_term( $category, 'category', array( 'name' => 'New name' ) );
+				wp_delete_term( $category, 'category' );
+				update_option( 'blogdescription', 'New tagline' );
+				return $new;
+			}
+		);
+		$expected = array( 'update post New title', 'delete post Gone', 'update post Trash', 'trash post Trash', 'create post Made', 'update category New name' );
+		$this->assertSame( $expected, array_slice( $noted, 0, 6 ) );
+		$this->assertContains( 'delete category New name', $noted );
+		$this->assertStringStartsWith( 'update option ', end( $noted ) );
+		$this->assertCount( 8, $noted );
+		$this->assertSame( array( 'New title', '', 'Trash', 'Trash', 'Made' ), array_slice( $titles, 0, 5 ), 'It is saved already.' );
+
+		$items = wp_get_changes( 'a' )[0]['items'];
+		$this->assertSame(
+			array(
+				$post->ID  => 'update New title',
+				$gone->ID  => 'delete Gone',
+				$trash->ID => 'trash Trash',
+				$new       => 'create Made',
+			),
+			array_column( array_map( static fn( $item ) => array( $item['id'], "{$item['action']} {$item['title']}" ), array_slice( $items, 0, 4 ) ), 1, 0 )
+		);
+		$this->assertSame( count( $items ), wp_get_changes( 'a' )[0]['count'] );
+		$this->assertSame( array( 'update', 'delete' ), array_column( array_slice( $items, 4 ), 'action' ) );
+	}
 }
 
 // Until WordPress knows who acts, the tests have the smallest version of it.

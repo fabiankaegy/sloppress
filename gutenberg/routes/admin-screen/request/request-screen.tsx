@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
 	AdminScreen,
+	askToLogIn,
 	callFunction,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
@@ -49,6 +50,23 @@ function getDecision( decision: Decision ) {
 		: __( 'No' );
 }
 
+/**
+ * Sends a request to the REST API. When nobody is logged in anymore, the login opens on top of the page, and the next try
+ * works: `apiFetch()` gets a new nonce then.
+ *
+ * @param send Sends it.
+ */
+async function sendLoggedIn< T >( send: () => Promise< T > ): Promise< T > {
+	try {
+		return await send();
+	} catch ( error: any ) {
+		throw error?.code === 'rest_cookie_invalid_nonce' ||
+			error?.data?.status === 401
+			? askToLogIn()
+			: error;
+	}
+}
+
 const isOver = ( { state }: RequestData ) =>
 	[ 'completed', 'failed', 'canceled' ].includes( state );
 
@@ -66,6 +84,8 @@ function useRequest( initial: RequestData | null ) {
 		setRequest( initial );
 	}
 
+	// Nobody was logged in. The next answer or button starts it again.
+	const [ isLost, setIsLost ] = useState( false );
 	const id = request?.id;
 	const load = async () => {
 		const next = await callFunction< RequestData | null >(
@@ -74,8 +94,21 @@ function useRequest( initial: RequestData | null ) {
 		);
 		if ( next ) {
 			setRequest( next );
+			setIsLost( false );
 		}
 	};
+	const removeQuestion = ( name: string ) =>
+		setRequest(
+			( current ) =>
+				current && {
+					...current,
+					questions: Object.fromEntries(
+						Object.entries( current.questions ).filter(
+							( [ other ] ) => other !== name
+						)
+					),
+				}
+		);
 	const latestRef = useRef( load );
 	useEffect( () => {
 		latestRef.current = load;
@@ -83,7 +116,7 @@ function useRequest( initial: RequestData | null ) {
 
 	const isOpen = !! request?.is_mine && ! isOver( request );
 	useEffect( () => {
-		if ( ! id || ! isOpen ) {
+		if ( ! id || ! isOpen || isLost ) {
 			return;
 		}
 		const controller = new AbortController();
@@ -105,14 +138,18 @@ function useRequest( initial: RequestData | null ) {
 					refresh();
 				}
 			},
-		} ).then( refresh, () => {} );
+		} ).then( refresh, () => {
+			if ( ! controller.signal.aborted ) {
+				setIsLost( true );
+			}
+		} );
 		return () => {
 			controller.abort();
 			window.clearTimeout( timer );
 		};
-	}, [ id, isOpen ] );
+	}, [ id, isOpen, isLost ] );
 
-	return [ request, load ] as const;
+	return { request, load, removeQuestion };
 }
 
 function Section( {
@@ -137,14 +174,16 @@ function Items( { items, hidden }: Pick< RequestData, 'items' | 'hidden' > ) {
 			<ul className="admin-app__request-items">
 				{ items.map( ( item, index ) => (
 					<li key={ index }>
-						<span className="admin-app__request-item" dir="auto">
-							{ item.url ? (
-								<Link href={ item.url }>
-									{ item.title || __( '(no title)' ) }
-								</Link>
-							) : (
-								item.title || __( '(no title)' )
-							) }
+						<span className="admin-app__request-item">
+							<span dir="auto">
+								{ item.url ? (
+									<Link href={ item.url }>
+										{ item.title || __( '(no title)' ) }
+									</Link>
+								) : (
+									item.title || __( '(no title)' )
+								) }
+							</span>
 							{ item.view && (
 								<Link
 									href={ item.view }
@@ -193,7 +232,20 @@ function Items( { items, hidden }: Pick< RequestData, 'items' | 'hidden' > ) {
  */
 export function RequestScreen( { screen }: { screen: RequestScreenData } ) {
 	const admin = useAdminScreen( screen );
-	const [ request, load ] = useRequest( screen.request );
+	const { request, load, removeQuestion } = useRequest( screen.request );
+	const [ isStopping, setIsStopping ] = useState( false );
+	const placeRef = useRef< HTMLDivElement >( null );
+	const [ answers, setAnswers ] = useState( 0 );
+	useEffect( () => {
+		if ( answers ) {
+			// The button with the focus is gone.
+			placeRef.current
+				?.querySelector< HTMLElement >(
+					'.admin-app__request-message, .admin-app__request-status'
+				)
+				?.focus();
+		}
+	}, [ answers ] );
 	const [ isAsking, setIsAsking ] = useState( false );
 	const [ leftOver, setLeftOver ] = useState<
 		{ title: string; reason: string }[]
@@ -269,24 +321,44 @@ export function RequestScreen( { screen }: { screen: RequestScreenData } ) {
 								label: __( 'Stop' ),
 								isPrimary: true,
 								variant: 'secondary' as const,
-								onClick: () =>
+								disabled: isStopping,
+								onClick: () => {
+									setIsStopping( true );
 									admin.change( async () => {
-										await cancelRun( request.id );
+										try {
+											await sendLoggedIn( () =>
+												cancelRun( request.id )
+											);
+										} catch ( error: any ) {
+											// Another click or another tab was faster.
+											if (
+												error?.code !== 'run_is_over'
+											) {
+												throw error;
+											}
+										} finally {
+											setIsStopping( false );
+										}
 										await load();
-									}, __( 'It could not be stopped.' ) ),
+									}, __( 'It could not be stopped.' ) );
+								},
 							},
 						]
 					: [] ),
 			] }
 		>
-			<div className="admin-app__request">
+			<div className="admin-app__request" ref={ placeRef }>
 				{ request.is_mine && title.length > 40 && (
 					// The header has one line for it.
 					<p className="admin-app__request-text" dir="auto">
 						{ title }
 					</p>
 				) }
-				<p className="admin-app__request-hint" role="status">
+				<p
+					className="admin-app__request-hint admin-app__request-status"
+					role="status"
+					tabIndex={ -1 }
+				>
 					{ request.ended
 						? sprintf(
 								/* translators: 1: Date and time. 2: Date and time. */
@@ -313,14 +385,19 @@ export function RequestScreen( { screen }: { screen: RequestScreenData } ) {
 								key={ name }
 								question={ question }
 								onAnswer={ async ( answer ) => {
-									await answerRun( request.id, name, answer );
+									await sendLoggedIn( () =>
+										answerRun( request.id, name, answer )
+									);
+									// From here on, the answer counts, also when the page can not load.
+									removeQuestion( name );
+									setAnswers( ( count ) => count + 1 );
 									// The bell in the toolbar counts it, too.
 									document.dispatchEvent(
 										new Event(
 											'wp-persistent-notices-changed'
 										)
 									);
-									await load();
+									load().catch( () => {} );
 								} }
 							/>
 						) ) }

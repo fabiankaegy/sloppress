@@ -72,7 +72,7 @@ function wp_admin_app_get_request( $id ) {
 		return null;
 	}
 
-	$format = static fn( $time ) => $time ? wp_date( __( 'F j, Y g:i a' ), $time ) : '';
+	$format = static fn( $time ) => $time ? wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $time ) : '';
 	foreach ( $request['decisions'] as $index => $decision ) {
 		$request['decisions'][ $index ]['time'] = $format( $decision['time'] );
 	}

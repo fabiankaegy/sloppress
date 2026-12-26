@@ -123,6 +123,14 @@ class WP_Ability {
 	protected $needs_person = null;
 
 	/**
+	 * The input that somebody has decided about, as a hash, while it runs. Empty otherwise.
+	 *
+	 * @since 7.3.0
+	 * @var string
+	 */
+	private string $decided = '';
+
+	/**
 	 * Returns what the ability is about to do, as one sentence for a person, or as an array of it and a verb for the
 	 * button. Gets the input.
 	 *
@@ -433,9 +441,9 @@ class WP_Ability {
 			);
 		}
 
-		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && 'always' !== $args['needs_person'] && ! is_callable( $args['needs_person'] ) ) {
+		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && ! in_array( $args['needs_person'], array( 'always', 'connected' ), true ) && ! is_callable( $args['needs_person'] ) ) {
 			throw new InvalidArgumentException(
-				__( 'The ability properties should provide a boolean, `always`, or a function as `needs_person`.' )
+				__( 'The ability properties should provide a boolean, `always`, `connected`, or a function as `needs_person`.' )
 			);
 		}
 
@@ -627,6 +635,10 @@ class WP_Ability {
 	private function get_need( $input ) {
 		$annotations = (array) $this->get_meta_item( 'annotations' );
 		$needs       = $this->needs_person;
+		if ( 'connected' === $needs ) {
+			// Connecting this service was the yes, although the words of a search leave the site. That is only for reading.
+			return true !== ( $annotations['readonly'] ?? null );
+		}
 		if ( null === $needs ) {
 			$needs = true !== ( $annotations['readonly'] ?? null );
 		} elseif ( ! is_bool( $needs ) && 'always' !== $needs ) {
@@ -1265,6 +1277,55 @@ class WP_Ability {
 			return $validity;
 		}
 		return true;
+	}
+
+	/**
+	 * Executes the ability for an agent or an app, after whoever runs it has decided about the question.
+	 *
+	 * That can be a yes of a person, or a setting that no question is needed. An ability that asks on its own, because
+	 * somebody could run it without asking, does not ask again then, see is_decided(). Never use this when nobody has
+	 * decided, such as when needs_person() is false: the ability would then not ask either.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return mixed|WP_Error See execute().
+	 */
+	public function execute_decided( $input = null ) {
+		$before        = $this->decided;
+		$prepared      = $this->prepare_input( $input );
+		$this->decided = is_wp_error( $prepared ) ? '' : self::hash_input( $prepared );
+		try {
+			return $this->execute( $input );
+		} finally {
+			$this->decided = $before;
+		}
+	}
+
+	/**
+	 * Says whether it runs with execute_decided() at the moment, with exactly this input.
+	 *
+	 * Something else can run the same ability meanwhile, such as a plugin on a hook. Nobody has decided about that.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input that the callback got.
+	 * @return bool Whether it does.
+	 */
+	public function is_decided( $input ): bool {
+		return '' !== $this->decided && self::hash_input( $input ) === $this->decided;
+	}
+
+	/**
+	 * Returns a text for an input, to compare it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return string The hash.
+	 */
+	private static function hash_input( $input ): string {
+		return md5( serialize( $input ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Nothing reads it again.
 	}
 
 	/**

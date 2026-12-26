@@ -86,6 +86,15 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--wpds-dimension-gap-sm);
+
+	/* The verb of an ability of a plugin can be long. */
+	> .components-button {
+		max-width: 100%;
+		height: auto;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		text-align: start;
+	}
 }
 
 .admin-app__request-choices {
@@ -98,6 +107,11 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* Below the name, which is next to the checkbox. */
+	.admin-app__request-parts {
+		margin-inline-start: var(--wpds-dimension-padding-2xl);
+	}
+
 	label {
 		font: var(--wp-admin-text-body);
 	}
@@ -106,8 +120,6 @@
 .admin-app__request-parts {
 	display: grid;
 	gap: var(--wpds-dimension-gap-xs);
-	/* Below the name, which is next to the checkbox. */
-	margin-inline-start: var(--wpds-dimension-padding-2xl);
 	font: var(--wp-admin-text-body);
 	color: var(--wpds-color-foreground-content-neutral-weak);
 
