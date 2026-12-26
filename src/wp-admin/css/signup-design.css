@@ -1,0 +1,209 @@
+/**
+ * The forms for a new account and its activation: `wp-signup.php` and `wp-activate.php`.
+ *
+ * It comes after `login-design.css`, which has the page, the fields, the buttons and the messages, and after the styles
+ * of the theme. It works in both directions.
+ */
+
+body.wp-signup-page :is(.mu_register, .wp-activate-container) a {
+	color: var(--wpds-color-foreground-interactive-brand);
+}
+
+body.wp-signup-page #login h2 {
+	color: var(--wpds-color-foreground-content-neutral-strong);
+	font: var(--login-text-title);
+	letter-spacing: normal;
+	text-wrap: balance;
+	overflow-wrap: anywhere;
+}
+
+body.wp-signup-page #login h2 :is(a, em) {
+	color: inherit;
+	font-style: normal;
+}
+
+body.wp-signup-page #login * ~ h2 {
+	margin-block-start: var(--wpds-dimension-gap-xl);
+}
+
+body.wp-signup-page #login :is(p, li) {
+	font: var(--login-text-body);
+	text-wrap: pretty;
+}
+
+body.wp-signup-page #login :is(.mu_register, .wp-activate-container) > * + p {
+	margin-block-start: var(--wpds-dimension-gap-md);
+}
+
+body.wp-signup-page #login h2 + p {
+	margin-block-start: var(--wpds-dimension-gap-xs);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+body.wp-signup-page #login ul {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xs);
+	margin-block-start: var(--wpds-dimension-gap-sm);
+	padding-inline-start: 20px;
+	overflow-wrap: anywhere;
+}
+
+/* ── The fields. They are next to each other in the form, without an element around each ── */
+
+body.wp-signup-page #setupform > * {
+	margin-block: 0;
+}
+
+body.wp-signup-page #setupform label:not(.checkbox) {
+	margin-block: var(--wpds-dimension-gap-lg) var(--wpds-dimension-gap-sm);
+}
+
+body.wp-signup-page #setupform > input[type="hidden"] + label {
+	margin-block-start: 0;
+}
+
+/* A hint below a field. */
+body.wp-signup-page #setupform > :is(input, .wp-signup-blogname) + p:not(.submit, .error) {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	overflow-wrap: anywhere;
+}
+
+/* What is wrong is between the label and the field. */
+body.wp-signup-page #setupform > .error {
+	margin-block-end: var(--wpds-dimension-gap-sm);
+	color: var(--wpds-color-foreground-content-error);
+}
+
+body.wp-signup-page #setupform > .error + :is(input, .wp-signup-blogname input),
+body.wp-signup-page #setupform > .error + .wp-signup-blogname input {
+	border-color: var(--wpds-color-stroke-interactive-error);
+}
+
+/* The address, with the part that nobody can change. */
+body.wp-signup-page .wp-signup-blogname {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--wpds-dimension-gap-xs);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	direction: ltr;
+	overflow-wrap: anywhere;
+}
+
+body.wp-signup-page .wp-signup-blogname input {
+	flex: 1 1 140px;
+	width: auto;
+	min-width: 0;
+}
+
+body.wp-signup-page.rtl :is(#user_name, #user_email, #key) {
+	direction: ltr;
+	text-align: right;
+}
+
+/* A select has no arrow of its own in this design. */
+body.wp-signup-page #site-language {
+	padding-inline-end: 32px;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231e1e1e' stroke-width='1.5'%3E%3Cpath d='M8 10L12 14L16 10'/%3E%3C/svg%3E");
+	background-position: right 6px center;
+	background-size: 24px;
+	background-repeat: no-repeat;
+	text-overflow: ellipsis;
+}
+
+body.wp-signup-page.rtl #site-language {
+	background-position: left 6px center;
+}
+
+/* ── Choices ── */
+
+body.wp-signup-page #login fieldset {
+	min-width: 0;
+	margin: var(--wpds-dimension-gap-lg) 0 0;
+	padding: 0;
+	border: 0;
+}
+
+body.wp-signup-page #login legend {
+	padding: 0;
+	color: var(--wpds-color-foreground-content-neutral);
+	font: var(--login-text-label);
+}
+
+body.wp-signup-page #login .privacy-intro legend {
+	font: var(--login-text-body);
+}
+
+body.wp-signup-page #login .label-heading {
+	display: block;
+	font: var(--login-text-label);
+}
+
+body.wp-signup-page .wp-signup-radio-buttons {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+	margin-block-start: var(--wpds-dimension-gap-sm);
+}
+
+body.wp-signup-page .wp-signup-radio-button {
+	display: flex;
+	align-items: center;
+}
+
+body.wp-signup-page .wp-signup-radio-button input {
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	accent-color: var(--wpds-color-background-interactive-brand-strong);
+}
+
+body.wp-signup-page .wp-signup-radio-button label {
+	margin: 0;
+	padding-inline-start: var(--wpds-dimension-gap-sm);
+	font: var(--login-text-body);
+	cursor: var(--wpds-cursor-control);
+}
+
+/* ── The button, and what is around the forms ── */
+
+body.wp-signup-page #login form > .submit {
+	margin-block-start: var(--wpds-dimension-gap-xl);
+}
+
+body.wp-signup-page #login input.submit {
+	width: 100%;
+}
+
+body.wp-signup-page .mu_alert {
+	margin-block-end: var(--wpds-dimension-gap-lg);
+	padding: var(--wpds-dimension-padding-md);
+	border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-info);
+	border-radius: var(--wpds-border-radius-lg);
+	background-color: var(--wpds-color-background-surface-info-weak);
+	color: var(--wpds-color-foreground-content-info);
+	text-wrap: pretty;
+}
+
+body.wp-signup-page #login .mu_alert a {
+	color: inherit;
+}
+
+/* The name and the password after the activation. Nobody can show the password again. */
+body.wp-signup-page #signup-welcome {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xs);
+	margin-block: var(--wpds-dimension-gap-lg);
+	padding: var(--wpds-dimension-padding-md);
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	overflow-wrap: anywhere;
+}
+
+body.wp-signup-page #signup-welcome .h3 {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+body.wp-signup-page #activateform br {
+	display: none;
+}
