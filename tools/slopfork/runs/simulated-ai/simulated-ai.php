@@ -6,7 +6,10 @@
 
 use WordPress\AiClient\AiClient;
 use WordPress\AiClient\Common\Exception\InvalidArgumentException;
+use WordPress\AiClient\Decisions\DTO\DecisionRequest;
+use WordPress\AiClient\Decisions\Enums\DecisionQuestionTypeEnum;
 use WordPress\AiClient\Messages\Enums\ModalityEnum;
+use WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiBasedModel;
 use WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiProvider;
 use WordPress\AiClient\Providers\Contracts\ModelMetadataDirectoryInterface;
 use WordPress\AiClient\Providers\Contracts\ProviderAvailabilityInterface;
@@ -26,6 +29,11 @@ use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
 use WordPress\AiClient\Providers\Models\Enums\OptionEnum;
 use WordPress\AiClient\Providers\Models\TextGeneration\Contracts\ResumableTextGenerationModelInterface;
 use WordPress\AiClient\Providers\OpenAiCompatibleImplementation\AbstractOpenAiCompatibleTextGenerationModel;
+use WordPress\AiClient\Providers\Http\Util\ResponseUtil;
+use WordPress\AiClient\Providers\Models\Decision\Contracts\DecisionModelInterface;
+use WordPress\AiClient\Results\DTO\DecisionAnswer;
+use WordPress\AiClient\Results\DTO\DecisionResult;
+use WordPress\AiClient\Results\DTO\TokenUsage;
 use WordPress\AiClient\Results\StreamedGenerativeAiResult;
 use WordPress\AiClient\Results\ValueObjects\GenerativeAiResultChunk;
 
@@ -82,13 +90,47 @@ class Simulated_AI_Long_Model extends Simulated_AI_Plain_Model implements Resuma
 	}
 }
 
+/**
+ * A model that only decides, and writes no text.
+ */
+class Simulated_AI_Judge_Model extends AbstractApiBasedModel implements DecisionModelInterface {
+	public function decideResult( DecisionRequest $request ): DecisionResult {
+		$response = $this->getHttpTransporter()->send(
+			new Request(
+				HttpMethodEnum::POST(),
+				Simulated_AI_Provider::url( 'decisions' ),
+				array( 'Content-Type' => 'application/json' ),
+				array(
+					'state'     => $request->getState(),
+					'questions' => array_map( static fn( $question ) => $question->toArray(), $request->getQuestions() ),
+				),
+				$this->getRequestOptions()
+			)
+		);
+		ResponseUtil::throwIfNotSuccessful( $response );
+		$data = $response->getData();
+
+		return new DecisionResult(
+			$data['id'],
+			array_map( static fn( $answer ) => new DecisionAnswer( DecisionQuestionTypeEnum::choice(), $answer['choice'], $answer['probabilities'][ $answer['choice'] ], $answer['probabilities'] ), $data['answers'] ),
+			new TokenUsage( $data['usage']['input_tokens'], 0, $data['usage']['input_tokens'] ),
+			$this->providerMetadata(),
+			$this->metadata()
+		);
+	}
+}
+
 class Simulated_AI_Provider extends AbstractApiProvider implements ProviderAvailabilityInterface, ModelMetadataDirectoryInterface {
 	protected static function baseUrl(): string {
 		return SIMULATED_AI_URL;
 	}
 
 	protected static function createModel( ModelMetadata $model, ProviderMetadata $provider ): ModelInterface {
-		return 'simulated-long' === $model->getId() ? new Simulated_AI_Long_Model( $model, $provider ) : new Simulated_AI_Plain_Model( $model, $provider );
+		return match ( $model->getId() ) {
+			'simulated-long'  => new Simulated_AI_Long_Model( $model, $provider ),
+			'simulated-judge' => new Simulated_AI_Judge_Model( $model, $provider ),
+			default           => new Simulated_AI_Plain_Model( $model, $provider ),
+		};
 	}
 
 	protected static function createProviderMetadata(): ProviderMetadata {
@@ -111,18 +153,21 @@ class Simulated_AI_Provider extends AbstractApiProvider implements ProviderAvail
 		$options = array(
 			new SupportedOption( OptionEnum::systemInstruction() ),
 			new SupportedOption( OptionEnum::customOptions() ),
+			new SupportedOption( OptionEnum::outputMimeType(), array( 'text/plain', 'application/json' ) ),
+			new SupportedOption( OptionEnum::outputSchema() ),
 			new SupportedOption( OptionEnum::functionDeclarations() ),
 			new SupportedOption( OptionEnum::inputModalities(), array( array( ModalityEnum::text() ) ) ),
 			new SupportedOption( OptionEnum::outputModalities(), array( array( ModalityEnum::text() ) ) ),
 		);
 		return array(
 			new ModelMetadata( 'simulated-long', 'Goes on in the background', array( CapabilityEnum::textGeneration(), CapabilityEnum::chatHistory() ), $options ),
+			new ModelMetadata( 'simulated-judge', 'Only decides', array( CapabilityEnum::decision() ), array( new SupportedOption( OptionEnum::inputModalities(), array( array( ModalityEnum::text() ) ) ) ) ),
 			new ModelMetadata( 'simulated-plain', 'Needs an open connection', array( CapabilityEnum::textGeneration(), CapabilityEnum::chatHistory() ), $options ),
 		);
 	}
 
 	public function hasModelMetadata( string $id ): bool {
-		return in_array( $id, array( 'simulated-long', 'simulated-plain' ), true );
+		return in_array( $id, array( 'simulated-long', 'simulated-plain', 'simulated-judge' ), true );
 	}
 
 	public function getModelMetadata( string $id ): ModelMetadata {
