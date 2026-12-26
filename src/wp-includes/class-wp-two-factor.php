@@ -422,12 +422,15 @@ final class WP_Two_Factor {
 		if ( ! self::delete_rows( $user->ID, array( $key ) ) ) {
 			return self::get_not_saved_error();
 		}
-		if ( self::is_on( $user->ID ) && ! self::has_app( $user->ID ) && ! WP_Passkeys::has_any( $user->ID ) ) {
-			return self::turn_off( $user );
-		} else {
-			self::tell( $user, __( 'A passkey was removed' ), __( 'A passkey of your account does not work here anymore.' ) );
+		$is_last = self::is_on( $user->ID ) && ! self::has_app( $user->ID ) && ! WP_Passkeys::has_any( $user->ID );
+		if ( $is_last && true === self::turn_off( $user ) ) {
+			return true;
 		}
-		return true;
+
+		self::tell( $user, __( 'A passkey was removed' ), __( 'A passkey of your account does not work here anymore.' ) );
+		return $is_last
+			? new WP_Error( 'two_factor_still_on', __( 'The passkey was removed, but two-factor authentication could not be turned off. You need a recovery code to log in now. Please try to turn it off again.' ), array( 'status' => 500 ) )
+			: true;
 	}
 
 	/**
