@@ -352,7 +352,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-update',
 			array(
 				'label'               => __( 'Update the Blocks of a Content Item' ),
-				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. Everything else stays exactly as it is. What belongs on every page or every post goes into a template or template part. The look of the whole site, such as the color of all headings, is not for this ability but for `core/styles-update`. A `ref` is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. Returns what is different, so there is no need to check it again. To use a pattern, insert the block `core/pattern` with its name as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`. If a text does not fit into it, the error names it.' ),
+				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. Everything else stays exactly as it is. What belongs on every page or every post goes into a template or template part. The look of the whole site, such as the color of all headings, is not for this ability but for `core/styles-update`. A `ref` is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. For the same change in many items, use `core/content-blocks-update-many`. Returns what is different, so there is no need to check it again. To use a pattern, insert the block `core/pattern` with its name as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`. If a text does not fit into it, the error names it.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -716,7 +716,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param array<string, mixed> $input Input of the ability.
 	 * @return array<string, mixed> Output of the ability.
 	 */
-	private static function search( array $input ): array {
+	public static function search( array $input ): array {
 		$where      = WP_Abilities_Utils::get_input_object( $input, 'where' );
 		$pagination = WP_Abilities_Utils::get_input_object( $input, 'pagination' ) ?? array();
 		$search     = $where['search'] ?? '';
@@ -903,9 +903,10 @@ final class WP_Abilities_Content_Blocks {
 	 *
 	 * @param mixed    $input  Input of the ability, with the ID of the post in `where`.
 	 * @param callable $change Loads the post, changes it, and returns the output of the ability.
-	 * @return mixed Output of the ability, or an error if the other change takes too long.
+	 * @param float    $wait   Optional. How long to wait for the other change, in seconds.
+	 * @return mixed Output of the ability, or the error `content_in_use` if the other change takes too long.
 	 */
-	public static function run_alone( $input, callable $change ) {
+	public static function run_alone( $input, callable $change, float $wait = self::MAX_WAIT ) {
 		$id      = $input['where']['id'] ?? 0;
 		$post_id = WP_Abilities_Utils::parse_filter_int( $id, 1 ) ?? 0;
 		// Templates and patterns from files can have a name instead of an ID.
@@ -916,7 +917,7 @@ final class WP_Abilities_Content_Blocks {
 		}
 		$start = microtime( true );
 		while ( ! ( $time = self::lock( $lock ) ) ) {
-			if ( microtime( true ) - $start > self::MAX_WAIT ) {
+			if ( microtime( true ) - $start > $wait ) {
 				return self::add_status( new WP_Error( 'content_in_use', __( 'Another change to this item is not finished yet. Nothing was changed. Try again.' ) ) );
 			}
 			usleep( 50000 );
@@ -1076,9 +1077,10 @@ final class WP_Abilities_Content_Blocks {
 	 * @param WP_Post $post    Post.
 	 * @param string  $content New content, with the footnotes in its text.
 	 * @param string  $summary What changed.
+	 * @param string  $title   Optional. New title. Without it, the title stays.
 	 * @return int|WP_Error ID of the revision, 0 if there are no revisions, or an error if nothing was saved.
 	 */
-	public static function save( WP_Post $post, string $content, string $summary ) {
+	public static function save( WP_Post $post, string $content, string $summary, ?string $title = null ) {
 		$parts = WP_Block_Footnotes::split( $content, WP_Block_Footnotes::get_notes( $post->ID ), $post->post_type );
 		if ( is_wp_error( $parts ) ) {
 			return $parts;
@@ -1111,6 +1113,7 @@ final class WP_Abilities_Content_Blocks {
 				array(
 					'ID'           => $post->ID,
 					'post_content' => $parts['content'],
+					'post_title'   => $title ?? $post->post_title,
 				) + ( $parts['notes'] || WP_Block_Footnotes::get_notes( $post->ID ) ? array(
 					'meta_input' => array( WP_Block_Footnotes::META_KEY => WP_Block_Footnotes::encode( $parts['notes'] ) ),
 				) : array() )
@@ -1170,7 +1173,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param string $after  New content.
 	 * @return string Lines that start with `-` or `+`.
 	 */
-	private static function get_diff( string $before, string $after ): string {
+	public static function get_diff( string $before, string $after ): string {
 		if ( ! class_exists( 'Text_Diff', false ) ) {
 			require ABSPATH . WPINC . '/wp-diff.php';
 		}

@@ -19,6 +19,13 @@ declare( strict_types = 1 );
 final class WP_Abilities_Changes {
 
 	/**
+	 * How many things that are as before an answer names.
+	 *
+	 * @since 7.3.0
+	 */
+	private const MAX_ITEMS = 20;
+
+	/**
 	 * Registers the abilities.
 	 *
 	 * Must run on the `wp_abilities_api_init` hook.
@@ -113,10 +120,14 @@ final class WP_Abilities_Changes {
 				'output_schema'       => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
-					'required'             => array( 'is_done', 'change', 'items', 'others', 'cannot_undo' ),
+					'required'             => array( 'is_done', 'change', 'count', 'items', 'others', 'cannot_undo' ),
 					'properties'           => array(
 						'is_done'     => array( 'type' => 'boolean' ),
 						'change'      => array( 'type' => 'string' ),
+						'count'       => array(
+							'type'        => 'integer',
+							'description' => __( 'How many things are as before. `items` has only the first ones.' ),
+						),
 						'items'       => $items,
 						'others'      => $items,
 						'cannot_undo' => $notes,
@@ -166,6 +177,11 @@ final class WP_Abilities_Changes {
 				return $answer;
 			}
 		}
-		return wp_undo_change( $ids );
+		$result = wp_undo_change( $ids );
+		if ( ! is_wp_error( $result ) ) {
+			// An agent does not need the names of hundreds of posts that are as before. What stays is always complete.
+			$result = array( 'count' => count( $result['items'] ) ) + array( 'items' => array_slice( $result['items'], 0, self::MAX_ITEMS ) ) + $result;
+		}
+		return $result;
 	}
 }
