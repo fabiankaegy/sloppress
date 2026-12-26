@@ -453,6 +453,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 			.dataviews-title-field:not(:has(.admin-app__phone-title)),
 			.admin-app__phone-title {
 				display: block;
+				width: auto;
 				margin-inline-end: var(--admin-app-phone-end);
 				/* No padding, which would show a part of the next line of a title that is cut. */
 				margin-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2);
@@ -492,6 +493,10 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		margin-inline-end: 0;
 	}
 
+	.admin-app__phone-value:not(:has(p)) br {
+		display: none;
+	}
+
 	/* Several lines, such as a comment, are not next to something else. */
 	.admin-app .admin-app__phone-value:has(p, .admin-app__row-notes) {
 		--display: block;
@@ -510,6 +515,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		display: inline;
 		white-space: pre;
 		margin-inline-end: var(--wpds-dimension-gap-xs);
+	}
+
+	/* The menu of an item without any action, which is not there on a wider screen either. */
+	.admin-app .dataviews-all-actions-button[aria-disabled="true"] {
+		visibility: hidden;
 	}
 
 	/* "Reset" has nothing to do yet, and would take a line of its own. */
@@ -1147,6 +1157,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 .admin-app__page-header-lockup {
 	min-width: 0;
+
+	/* A badge stays on one line, and the title next to it gets shorter. */
+	> :not(.admin-app__count) {
+		white-space: nowrap;
+	}
 }
 
 .admin-app__page-header-title {

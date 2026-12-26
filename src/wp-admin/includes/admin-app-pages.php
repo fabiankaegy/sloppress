@@ -20,7 +20,8 @@
  * @param array  $args {
  *     The screen.
  *
- *     @type string   $parent     The file of the menu that it is in, such as 'options-general.php'.
+ *     @type string   $parent     The file of the menu that it is in, such as 'options-general.php'. With 'admin.php', it is
+ *                                in no menu, for a screen that only has a link.
  *     @type string   $file       Optional. A file of the admin that the screen takes the place of, such as
  *                                'font-library.php'. The address and the entry in the menu stay those of the file.
  *     @type string   $title      The title.
@@ -66,7 +67,10 @@ function wp_register_admin_app_page( $slug, $args ) {
 	if ( $hook ) {
 		add_action(
 			"load-$hook",
-			static function () use ( $slug, &$end ) {
+			static function () use ( $slug, $args, &$end ) {
+				// WordPress does not find it when the parent has another address for the user, such as Users and Profile.
+				$GLOBALS['title'] = $args['title'];
+
 				$end = wp_admin_app_init( array( 'page' => $slug ) );
 			}
 		);

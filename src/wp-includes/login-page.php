@@ -134,6 +134,13 @@ function login_header( $title = null, $message = '', $wp_error = null ) {
 	if ( 'logo' === $look ) {
 		$classes[] = 'login-custom-logo';
 	}
+	$site_logo = 'default' === $look && ! $interim_login ? _wp_get_login_site_logo() : null;
+	if ( $site_logo ) {
+		$classes[] = 'login-site-logo';
+		if ( $site_logo['is_light'] ) {
+			$classes[] = 'login-light-logo';
+		}
+	}
 
 	if ( $interim_login ) {
 		?>
@@ -153,7 +160,7 @@ function login_header( $title = null, $message = '', $wp_error = null ) {
 		? preg_split( '/(?<=[.。।։])\s*/u', __( 'Your session has expired. Please log in to continue where you left off.' ), 2, PREG_SPLIT_NO_EMPTY )
 		: array();
 
-	$login_header_url = __( 'https://wordpress.org/' );
+	$login_header_url = $site_logo ? home_url( '/' ) : __( 'https://wordpress.org/' );
 
 	/**
 	 * Filters link URL of the header logo above login form.
@@ -182,7 +189,8 @@ function login_header( $title = null, $message = '', $wp_error = null ) {
 		__( 'Usage of the title attribute on the login logo is not recommended for accessibility reasons. Use the link text instead.' )
 	);
 
-	$login_header_text = empty( $login_header_title ) ? __( 'Powered by WordPress' ) : $login_header_title;
+	$login_header_text = $site_logo ? get_bloginfo( 'name', 'display' ) : __( 'Powered by WordPress' );
+	$login_header_text = empty( $login_header_title ) ? $login_header_text : $login_header_title;
 
 	/**
 	 * Filters the link text of the header logo above the login form.
@@ -192,6 +200,9 @@ function login_header( $title = null, $message = '', $wp_error = null ) {
 	 * @param string $login_header_text The login header logo link text.
 	 */
 	$login_header_text = apply_filters( 'login_headertext', $login_header_text );
+	if ( $site_logo ) {
+		$login_header_text = str_replace( '%s', esc_attr( wp_strip_all_tags( $login_header_text ) ), $site_logo['html'] );
+	}
 
 	?>
 	</head>

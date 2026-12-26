@@ -89,6 +89,8 @@ if ( $_POST ) {
 		}
 	}
 
+	wp_save_login_setting();
+
 	$options = array(
 		'registrationnotification',
 		'registration',
@@ -274,6 +276,8 @@ $pending_new_network_admin_email = $new_network_admin_email && get_site_option( 
 					<label><input name="registrationnotification" type="checkbox" id="registrationnotification" value="yes"<?php checked( get_site_option( 'registrationnotification' ), 'yes' ); ?> /> <?php _e( 'Send the network admin an email notification every time someone registers a site or user account' ); ?></label>
 				</td>
 			</tr>
+
+			<?php wp_login_setting_row(); ?>
 
 			<tr id="addnewusers">
 				<th scope="row"><?php _e( 'Add Users' ); ?></th>

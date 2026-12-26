@@ -299,6 +299,13 @@ function wp_cookie_constants() {
 	}
 
 	/**
+	 * What the browser remembers while someone is at another website to log in, see wp_register_login_method().
+	 */
+	if ( ! defined( 'LOGIN_RETURN_COOKIE' ) ) {
+		define( 'LOGIN_RETURN_COOKIE', 'wordpress_login_return_' . COOKIEHASH );
+	}
+
+	/**
 	 * @since 2.3.0
 	 */
 	if ( ! defined( 'TEST_COOKIE' ) ) {

@@ -130,6 +130,7 @@
 
 	/* Not for a cell with controls, which can have menus. */
 	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)),
+	.admin-app .dataviews-view-table td .admin-app__phone-value:not(:has(> *)),
 	.admin-app .dataviews-view-table td .admin-app__plugin-html:not(
 		.column-comment,
 		:has(
@@ -156,6 +157,13 @@
 	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)) {
 		box-sizing: border-box;
 		border-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2) solid transparent;
+	}
+
+	/* Browsers draw these borders there, as two thick lines around each text. */
+	@media (forced-colors: active) {
+		.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)) {
+			border-color: Canvas;
+		}
 	}
 }
 

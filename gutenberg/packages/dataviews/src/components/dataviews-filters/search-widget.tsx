@@ -303,7 +303,8 @@ export default function SearchWidget( props: SearchWidgetProps ) {
 		getElements: props.filter.getElements,
 	} );
 
-	if ( isLoading ) {
+	// When they load again, the list stays, because it can have the focus.
+	if ( isLoading && elements.length === 0 ) {
 		return (
 			<div className="dataviews-filters__search-widget-no-elements">
 				<WCSpinner />

@@ -35,7 +35,10 @@ add_action(
 		}
 
 		$ability = wp_get_ability( $request['name'] );
-		$result  = $ability ? $ability->execute( $ability->get_input_schema() ? $request['input'] : null ) : new WP_Error( 'unknown_ability', 'There is no such ability.' );
+		$change  = wp_generate_uuid4();
+		$result  = $ability
+			? wp_run_as_change( $change, static fn() => $ability->execute( $ability->get_input_schema() ? $request['input'] : null ) )
+			: new WP_Error( 'unknown_ability', 'There is no such ability.' );
 		if ( is_wp_error( $result ) ) {
 			$result = array(
 				'error' => array(
@@ -45,8 +48,22 @@ add_action(
 			);
 		} else {
 			$result = array( 'result' => $result );
+			if ( 'core/change-undo' !== $request['name'] && wp_get_changes( $change ) ) {
+				$result['note'] = "This was the change {$change}. To take back what you did for a request, use core/change-undo with the IDs of all of its changes.";
+			}
 		}
 		wp_send_json( $result, null, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 	},
 	PHP_INT_MAX
+);
+
+// The person agrees when an ability asks. What they think of the result is in the next message of a request.
+add_filter( 'wp_ask_person_answer', static fn( $answer ) => $answer ?? array( 'action' => 'accept' ) );
+
+// The site can only load something from itself, and the photo of the request "upload".
+add_filter(
+	'pre_http_request',
+	static fn( $response, $args, $url ) => in_array( wp_parse_url( $url, PHP_URL_HOST ), array( '127.0.0.1', 'themes.svn.wordpress.org' ), true ) ? $response : new WP_Error( 'http_request_not_executed', 'The test site has no internet.' ),
+	10,
+	3
 );

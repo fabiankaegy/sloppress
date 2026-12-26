@@ -50,11 +50,12 @@ function getSourceHash() {
 }
 
 // Identifies everything that the build depends on. The lock file is in `gutenberg/`, and this file sets variables for
-// the build.
+// the build. TypeScript also finds packages of core in the folder above, and npm lists there what is installed.
 const getKey = () =>
 	sha(
 		getSourceHash(),
 		fs.readFileSync( __filename ),
+		read( path.join( rootDir, 'node_modules/.package-lock.json' ) ) ?? '',
 		JSON.stringify( [
 			process.version,
 			process.platform,

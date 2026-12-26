@@ -52,6 +52,10 @@ function _wp_signup_header( $name ) {
 		return;
 	}
 
+	require_once __DIR__ . '/login-design.php';
+	$logo    = _wp_get_login_site_logo();
+	$classes = array_filter( array( 'login', 'wp-signup-page', $logo ? 'login-site-logo' : '', $logo && $logo['is_light'] ? 'login-light-logo' : '' ) );
+
 	remove_action( 'wp_head', 'wpmu_signup_stylesheet' );
 	remove_action( 'wp_head', 'wpmu_activate_stylesheet' );
 	// After the styles of the theme.
@@ -72,14 +76,17 @@ function _wp_signup_header( $name ) {
 	<title><?php echo wp_get_document_title(); ?></title>
 	<?php wp_head(); ?>
 </head>
-<body <?php body_class( array( 'login', 'wp-signup-page' ) ); ?>>
+<body <?php body_class( $classes ); ?>>
 	<?php wp_body_open(); ?>
 	<div id="login">
 		<?php
 		/** This filter is documented in wp-login.php */
-		$url = apply_filters( 'login_headerurl', __( 'https://wordpress.org/' ) );
+		$url = apply_filters( 'login_headerurl', $logo ? home_url( '/' ) : __( 'https://wordpress.org/' ) );
 		/** This filter is documented in wp-login.php */
-		$text = apply_filters( 'login_headertext', __( 'Powered by WordPress' ) );
+		$text = apply_filters( 'login_headertext', $logo ? get_bloginfo( 'name', 'display' ) : __( 'Powered by WordPress' ) );
+		if ( $logo ) {
+			$text = str_replace( '%s', esc_attr( wp_strip_all_tags( $text ) ), $logo['html'] );
+		}
 		?>
 		<p class="wp-login-logo"><a href="<?php echo esc_url( $url ); ?>"><?php echo $text; ?></a></p>
 	<?php

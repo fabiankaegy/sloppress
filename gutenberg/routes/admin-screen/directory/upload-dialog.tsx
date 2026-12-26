@@ -30,7 +30,12 @@ export function UploadDialog( {
 	const [ file, setFile ] = useState< File >();
 	const [ isOver, setIsOver ] = useState( false );
 	return (
-		<Modal title={ title } size="medium" onRequestClose={ onClose }>
+		<Modal
+			title={ title }
+			size="medium"
+			focusOnMount="firstContentElement"
+			onRequestClose={ onClose }
+		>
 			<ActionDialog
 				label={ __( 'Install' ) }
 				isDisabled={ ! file }

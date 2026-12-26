@@ -50,6 +50,17 @@ test.describe( 'The homepage in the list of pages', () => {
 		// Nothing can be done with it and other pages at once.
 		await expect( first.getByRole( 'checkbox' ) ).toBeDisabled();
 
+		// The focus is at the first choice, and comes back to the row.
+		await choose( 'Homepage settings…' );
+		await expect(
+			dialog.getByRole( 'radio', { name: 'Your latest posts' } )
+		).toBeFocused();
+		await page.keyboard.press( 'Escape' );
+		await expect( dialog ).toBeHidden();
+		await expect(
+			first.getByRole( 'button', { name: 'Actions' } )
+		).toBeFocused();
+
 		await choose( 'Homepage settings…' );
 		await dialog.getByRole( 'radio', { name: 'A page' } ).click();
 		await dialog.getByRole( 'button', { name: 'Save' } ).click();

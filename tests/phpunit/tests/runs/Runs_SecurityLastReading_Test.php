@@ -105,9 +105,9 @@ class Runs_SecurityLastReading_Test extends WP_UnitTestCase {
 		$this->log_in();
 		$ask       = static fn( WP_Run $run ) => $run->ask( 'q', array( 'message' => '?' ) );
 		$this->app = array( 'id' => 1 );
-		$mine      = $this->start( $ask, 'mine' );
+		$mine      = $this->start( $ask, 'mine', array( 'title' => 'mine' ) );
 		$this->app = null;
-		$person    = $this->start( $ask, 'person' );
+		$person    = $this->start( $ask, 'person', array( 'title' => 'person' ) );
 		wp_work_on_run( $mine );
 		wp_work_on_run( $person );
 		$this->assertSame( 'waiting', $mine->state );

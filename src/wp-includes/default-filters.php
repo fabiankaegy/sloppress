@@ -101,6 +101,8 @@ foreach ( array( 'user_url', 'link_url', 'link_image', 'link_rss', 'comment_url'
 // Slugs.
 add_filter( 'pre_term_slug', 'sanitize_title' );
 add_filter( 'wp_insert_post_data', '_wp_customize_changeset_filter_insert_post_data', 10, 2 );
+// First, so that the filters of plugins still get the last word.
+add_filter( 'wp_insert_post_data', array( 'WP_Unchanged_Global_Styles', 'keep' ), PHP_INT_MIN, 3 );
 
 // Keys.
 foreach ( array( 'pre_post_type', 'pre_post_status', 'pre_post_comment_status', 'pre_post_ping_status' ) as $filter ) {
@@ -495,6 +497,7 @@ add_action( 'wp_scheduled_delete', 'wp_scheduled_delete' );
 add_action( 'plugins_loaded', array( 'WP_Change_Log', 'init' ), 0 );
 add_action( 'wp_scheduled_delete', '_wp_delete_old_runs' );
 add_action( 'init', '_wp_register_default_run_limits', 0 );
+add_action( 'init', array( 'WP_Abilities_Many_Items', 'register_run_types' ) );
 add_action( 'wp_continue_runs', array( 'WP_Run_Worker', 'continue_runs' ) );
 add_filter( 'site_status_tests', array( 'WP_Run_Host_Check', 'add_test' ) );
 add_action( 'rest_api_init', array( 'WP_Run_Host_Check', 'register_route' ) );
@@ -571,7 +574,9 @@ add_filter( 'authenticate', 'wp_authenticate_username_password', 20, 3 );
 add_filter( 'authenticate', 'wp_authenticate_email_password', 20, 3 );
 add_filter( 'authenticate', 'wp_authenticate_application_password', 20, 3 );
 add_filter( 'authenticate', 'wp_authenticate_spam_check', 99 );
+add_filter( 'authenticate', '_wp_refuse_password_login', PHP_INT_MAX, 3 );
 add_filter( 'authenticate', '_wp_refuse_password_with_login_steps', PHP_INT_MAX );
+add_action( 'login_steps_init', '_wp_register_core_login_steps' );
 add_action( 'application_password_did_authenticate', '_wp_note_application_password' );
 add_action( 'wp_login', '_wp_stop_early_wp_login', PHP_INT_MIN, 2 );
 add_action( 'set_current_user', '_wp_refuse_current_user_with_login_steps', PHP_INT_MIN );
@@ -614,6 +619,7 @@ add_action( 'rest_api_init', 'create_initial_rest_routes', 99 );
 add_action( 'parse_request', 'rest_api_loaded' );
 
 // Abilities API.
+add_filter( 'wp_register_ability_args', '_wp_add_core_ability_questions', 10, 2 );
 add_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_categories' );
 add_action( 'wp_abilities_api_init', '_wp_register_initial_settings_for_abilities', 1 );
 add_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
@@ -873,6 +879,7 @@ add_filter( 'wp_save_post_revision_post_has_changed', 'wp_check_revisioned_meta_
 // Save revisioned post meta immediately after a revision is saved
 add_action( '_wp_put_post_revision', 'wp_save_revisioned_meta_fields', 10, 2 );
 add_action( 'rest_api_init', array( 'WP_Abilities_Content_Blocks', 'register_revision_summary' ) );
+add_action( 'rest_api_init', array( 'WP_Run_Record', 'register_revision_field' ) );
 
 // Include revisioned meta when creating or updating an autosave revision.
 add_action( 'wp_creating_autosave', 'wp_autosave_post_revisioned_meta_fields' );

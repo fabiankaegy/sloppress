@@ -62,6 +62,9 @@
 			"path": "../../packages/icons/tsconfig.build.json"
 		},
 		{
+			"path": "../../packages/runs/tsconfig.build.json"
+		},
+		{
 			"path": "../../packages/theme/tsconfig.build.json"
 		},
 		{
