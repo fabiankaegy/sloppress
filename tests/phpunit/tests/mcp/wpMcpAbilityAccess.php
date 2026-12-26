@@ -18,6 +18,8 @@ class Tests_MCP_WpMcpAbilityAccess extends WP_MCP_TestCase {
 		if ( is_multisite() ) {
 			// Only these can add and change users there.
 			grant_super_admin( get_current_user_id() );
+			// The filters are still those of a user who may not save all HTML.
+			kses_init();
 		}
 		// The agent of an administrator, who made no choice.
 		list( , $item ) = WP_Application_Passwords::create_new_application_password( get_current_user_id(), array( 'name' => 'My agent' ) );
