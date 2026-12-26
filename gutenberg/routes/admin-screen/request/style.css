@@ -86,6 +86,15 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--wpds-dimension-gap-sm);
+
+	/* The verb of an ability of a plugin can be long. */
+	> .components-button {
+		max-width: 100%;
+		height: auto;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		text-align: start;
+	}
 }
 
 .admin-app__request-choices {

@@ -92,7 +92,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		}
 		return $date && $date->getTimestamp() > time() ? $date : null;
 	};
-	$format_date = static fn( DateTimeInterface $date ): string => (string) wp_date( __( 'F j, Y g:i a' ), $date->getTimestamp() );
+	$format_date = static fn( DateTimeInterface $date ): string => (string) wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $date->getTimestamp() );
 
 	// Into a status that visitors see, or out of it.
 	$changes_what_visitors_see = static function ( $input ) use ( $get, $get_post, $is_live ): bool {

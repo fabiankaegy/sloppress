@@ -196,7 +196,11 @@ export function RequestQuestion( {
 				}
 			} }
 		>
-			<p className="admin-app__request-message" dir="auto">
+			<p
+				className="admin-app__request-message"
+				dir="auto"
+				tabIndex={ -1 }
+			>
 				{ message }
 			</p>
 			{ isFromModel && (

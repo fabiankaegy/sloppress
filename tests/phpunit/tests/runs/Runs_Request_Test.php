@@ -261,6 +261,36 @@ class Runs_Request_Test extends WP_UnitTestCase {
 		$this->assertCount( 1, wp_get_request( $run->id )['items'] );
 	}
 
+	/**
+	 * Without a word of an ability, only the change log knows it.
+	 */
+	public function test_what_is_deleted_after_the_change_is_in_the_list() {
+		$posts = self::factory()->post->create_many( 3, array( 'post_title' => 'Post' ) );
+		$run   = $this->start(
+			static function ( WP_Run $run ) use ( $posts ) {
+				foreach ( $posts as $id ) {
+					$run->step(
+						"x$id",
+						static function () use ( $id ) {
+							wp_update_post(
+								array(
+									'ID'         => $id,
+									'post_title' => "New $id",
+								)
+							);
+						}
+					);
+				}
+				return 1;
+			}
+		);
+		$this->assertCount( 3, wp_get_request( $run->id )['items'] );
+		wp_delete_post( $posts[1], true );
+		$request = wp_get_request( $run->id );
+		$this->assertCount( 3, $request['items'], wp_json_encode( array( $request, wp_get_changes( $run->id ) ) ) );
+		$this->assertCount( 1, array_filter( array_column( $request['items'], 'is_gone' ) ) );
+	}
+
 	public function test_a_revision_leads_to_the_request() {
 		$post = self::factory()->post->create();
 		$run  = $this->start( static fn( WP_Run $run ) => $run->step( 'a', static fn() => self::change( $post ) ) );
