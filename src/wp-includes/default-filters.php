@@ -497,6 +497,8 @@ add_action( 'wp_scheduled_delete', '_wp_delete_old_runs' );
 add_action( 'init', '_wp_register_default_run_limits', 0 );
 add_action( 'init', array( 'WP_Abilities_Many_Items', 'register_run_types' ) );
 add_action( 'wp_continue_runs', array( 'WP_Run_Worker', 'continue_runs' ) );
+add_filter( 'site_status_tests', array( 'WP_Run_Host_Check', 'add_test' ) );
+add_action( 'rest_api_init', array( 'WP_Run_Host_Check', 'register_route' ) );
 add_action( 'deleted_user', '_wp_delete_runs_of_user' );
 add_action( 'remove_user_from_blog', '_wp_delete_runs_of_user' );
 add_action( 'wp_app_disconnected', '_wp_check_runs_after_disconnect' );

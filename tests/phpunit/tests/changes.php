@@ -224,7 +224,7 @@ class Tests_Changes extends WP_UnitTestCase {
 		$undo = wp_undo_change( 'a' );
 		$this->assertSame( array( $posts[2]->ID ), array_column( $undo['items'], 'id' ) );
 		$this->assertSame( array( $posts[0]->ID, $posts[1]->ID, $new ), array_column( $undo['others'], 'id' ) );
-		$this->assertStringContainsString( 'post_content', $undo['others'][0]['reason'] );
+		$this->assertStringContainsString( 'HTML “By a person”', $undo['others'][0]['reason'] );
 		$this->assertSame( 'By a person', get_post( $posts[0]->ID )->post_content );
 		$this->assertSame( '', get_post( $posts[0]->ID )->post_excerpt, 'The other fields go back.' );
 		$this->assertSame( 'After', get_post( $posts[1]->ID )->post_content );

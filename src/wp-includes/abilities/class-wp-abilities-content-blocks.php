@@ -345,7 +345,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-update',
 			array(
 				'label'               => __( 'Update the Blocks of a Content Item' ),
-				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. Everything else stays exactly as it is. What belongs on every page or every post goes into a template or template part. The look of the whole site, such as the color of all headings, is not for this ability but for `core/styles-update`. A `ref` is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. For the same change in more than five items, use `core/content-blocks-update-many`. Returns what is different, so there is no need to check it again. To use a pattern, insert the block `core/pattern` with its name as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit.' ),
+				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. Everything else stays exactly as it is. What belongs on every page or every post goes into a template or template part. The look of the whole site, such as the color of all headings, is not for this ability but for `core/styles-update`. A `ref` is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. For the same change in more than five items, use `core/content-blocks-update-many`. Returns what is different, so there is no need to check it again. To use a pattern, insert the block `core/pattern` with its name as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`. If a text does not fit into it, the error names it.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -373,6 +373,10 @@ final class WP_Abilities_Content_Blocks {
 									'attributes' => array(
 										'type'        => 'object',
 										'description' => __( 'Only the ones to change. Each one replaces the whole old value, also `style`. Null resets an attribute.' ),
+									),
+									'can_lose_content' => array(
+										'type'        => 'boolean',
+										'description' => __( 'For a repair: what the error named can go.' ),
 									),
 									'find'       => array(
 										'type'        => 'string',

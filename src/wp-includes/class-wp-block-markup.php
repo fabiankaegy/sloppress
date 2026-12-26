@@ -129,6 +129,8 @@ final class WP_Block_Markup {
 	 *     @type string $action     What to do: `update`, `insert`, `move`, or `remove`.
 	 *     @type string $ref        Reference of the block to update, move, or remove.
 	 *     @type array  $attributes Only for `update`. The attributes to change. Null resets an attribute.
+	 *     @type bool   $can_lose_content Only for `update` without attributes, which repairs a block. Whether texts can go
+	 *                              that do not fit into it. Otherwise they are an error.
 	 *     @type array  $blocks     Only for `insert`. List of blocks, in the format of `create()`. A copy of the
 	 *                              pattern replaces each core/pattern block, or a reference if it is synced.
 	 *     @type string $to         Optional. Only for `insert` and `move`. Reference of the block that `position`
@@ -252,5 +254,6 @@ final class WP_Block_Markup {
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-site-checker.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-updater.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-editor.php';
+		require_once ABSPATH . WPINC . '/class-wp-block-markup-undo.php';
 	}
 }

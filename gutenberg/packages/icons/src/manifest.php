@@ -636,6 +636,12 @@ return array(
 		'collections' => array( 'core', 'core-admin' ),
 		'dashicons'   => array( 'dashicons-search' ),
 	),
+	'seen'                => array(
+		'label'       => _x( 'Seen', 'icon label', 'gutenberg' ),
+		'filePath'    => 'library/seen.svg',
+		'collections' => array( 'core-admin' ),
+		'keywords'    => array( _x( 'eye', 'icon keyword', 'gutenberg' ), _x( 'show', 'icon keyword', 'gutenberg' ), _x( 'visible', 'icon keyword', 'gutenberg' ) ),
+	),
 	'settings'            => array(
 		'label'       => _x( 'Settings', 'icon label', 'gutenberg' ),
 		'filePath'    => 'library/settings.svg',
@@ -785,6 +791,12 @@ return array(
 		'filePath'    => 'library/unlock.svg',
 		'collections' => array( 'core-admin' ),
 		'dashicons'   => array( 'dashicons-unlock' ),
+	),
+	'unseen'              => array(
+		'label'       => _x( 'Unseen', 'icon label', 'gutenberg' ),
+		'filePath'    => 'library/unseen.svg',
+		'collections' => array( 'core-admin' ),
+		'keywords'    => array( _x( 'eye', 'icon keyword', 'gutenberg' ), _x( 'hide', 'icon keyword', 'gutenberg' ), _x( 'hidden', 'icon keyword', 'gutenberg' ) ),
 	),
 	'update'              => array(
 		'label'       => _x( 'Update', 'icon label', 'gutenberg' ),
