@@ -977,6 +977,45 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->assertSame( 'app', $result->get_error_data()['level'] );
 	}
 
+	public function test_the_summary_of_an_app_says_what_really_happens(): void {
+		$get = static fn( string $role, array $scopes = array( 'read', 'write', 'manage' ), string $app = 'one' ) => wp_get_app_access_summary(
+			get_userdata( self::$users[ $role ] ),
+			array(
+				'type' => 'app',
+				'id'   => $app,
+				'name' => 'One',
+			),
+			$scopes
+		);
+		grant_super_admin( self::$users['administrator'] );
+
+		$all = $get( 'administrator' );
+		$this->assertContains( 'Read content', $all['can'] );
+		$this->assertContains( 'Edit drafts', $all['can'] );
+		$this->assertContains( 'Change what visitors see', $all['asks'] );
+		$this->assertContains( 'Change users', $all['asks'] );
+		$this->assertSame( array(), $all['reasons'] );
+
+		$this->assertNotContains( 'Change users', $get( 'editor' )['asks'], 'The rights of the person.' );
+		$content = $get( 'administrator', array( 'read', 'write' ) );
+		$this->assertNotContains( 'Change users', $content['asks'], 'The scopes.' );
+		$this->assertNotContains( 'Change settings', $content['asks'] );
+		$read = $get( 'administrator', array( 'read' ) );
+		$this->assertSame( array(), $read['asks'] );
+		$this->assertNotContains( 'Edit drafts', $read['can'] );
+
+		$this->choose( 'apps', 'one', 'content', 'read' );
+		$limited = $get( 'administrator' );
+		$this->assertNotContains( 'Edit drafts', $limited['can'] );
+		$this->assertNotContains( 'Change what visitors see', $limited['asks'] );
+		$this->assertSame( array( 'This is the limit for the app “One”.' ), $limited['reasons'] );
+		$this->assertContains( 'Edit drafts', $get( 'administrator', array( 'read', 'write' ), 'two' )['can'] );
+
+		$this->choose( 'apps', 'one', 'content', 'review' );
+		$this->assertContains( 'Propose changes to what visitors see', $get( 'administrator' )['can'] );
+		$this->assertSame( 0, get_current_user_id() );
+	}
+
 	public function test_the_settings_are_out_of_reach_for_agents(): void {
 		wp_set_current_user( self::$users['administrator'] );
 		$this->assertArrayNotHasKey( 'ability_access', get_registered_settings() );

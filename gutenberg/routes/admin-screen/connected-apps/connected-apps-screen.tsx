@@ -42,8 +42,24 @@ const NameField = ( { item }: { item: Connection } ) => (
 		<span className="admin-app__connected-app-origin">{ item.origin }</span>
 	</span>
 );
-const AllowedField = ( { item }: { item: Connection } ) => (
-	<>{ item.allowed.join( ', ' ) }</>
+const AllowedField = ( {
+	item: { allowed, asks, limits },
+}: {
+	item: Connection;
+} ) => (
+	<span className="admin-app__app-access">
+		{ allowed.join( ', ' ) }
+		{ asks.length > 0 && (
+			<small>
+				{ sprintf(
+					/* translators: %s: What an app can do, such as "Delete content". */
+					__( 'Asks before: %s' ),
+					asks.join( ', ' )
+				) }
+			</small>
+		) }
+		{ limits.length > 0 && <small>{ limits.join( ' ' ) }</small> }
+	</span>
 );
 const UsedField = ( { item }: { item: Connection } ) => <>{ item.usedText }</>;
 const CreatedField = ( { item }: { item: Connection } ) => (

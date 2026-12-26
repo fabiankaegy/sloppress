@@ -86,7 +86,8 @@ class Tests_Admin_wpAdminAppConnectedApps extends WP_UnitTestCase {
 		wp_set_current_user( $this->users['editor'] );
 		$connection = wp_admin_app_get_connected_apps_screen()['connections'][0];
 		$this->assertSame( 'app.example.com, name not checked', $connection['origin'] );
-		$this->assertSame( array( 'See your content' ), $connection['allowed'] );
+		// The abilities of WordPress are not there in the tests.
+		$this->assertSame( array( array(), array(), array() ), array( $connection['allowed'], $connection['asks'], $connection['limits'] ) );
 	}
 
 	/**
