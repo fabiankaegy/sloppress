@@ -1417,4 +1417,43 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'core/content-update-many', $input ) );
 		$this->assertFalse( $is_asked );
 	}
+
+	public function test_an_app_that_sends_what_is_there_already_saves_nothing(): void {
+		$date = '2020-01-01 10:00:00';
+		$id   = self::factory()->post->create(
+			array(
+				'post_title'   => 'Opening “hours” \\ 1',
+				'post_content' => '<!-- wp:paragraph --><p>Open.</p><!-- /wp:paragraph -->',
+				'post_date'    => $date,
+			)
+		);
+		$post = get_post( $id );
+		$this->assertSame( $date, $post->post_modified, 'The test itself' );
+		wp_set_current_user( self::$users['administrator'] );
+		$saves = did_action( 'save_post' );
+		$input = array(
+			'where' => array(
+				'type' => 'post',
+				'id'   => $id,
+			),
+			'data'  => array(
+				'title'   => $post->post_title,
+				'content' => $post->post_content,
+				'status'  => 'publish',
+			),
+		);
+
+		$result = $this->run_for_app( 'core/content-update', $input );
+		$this->assertSame( $id, $result['id'] );
+		$this->assertArrayHasKey( 'unchanged', $result );
+		$this->assertSame( $saves, did_action( 'save_post' ) );
+		$this->assertSame( $date, get_post( $id )->post_modified );
+
+		// One other letter is a change, and a person decides about it.
+		$input['data']['title'] .= '.';
+		$this->assert_code( 'person_needed', $this->run_for_app( 'core/content-update', $input ) );
+		$this->answer_with( 'accept' );
+		$this->assertArrayNotHasKey( 'unchanged', $this->run_for_app( 'core/content-update', $input ) );
+		$this->assertNotSame( $date, get_post( $id )->post_modified );
+	}
 }
