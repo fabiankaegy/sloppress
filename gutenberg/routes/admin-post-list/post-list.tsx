@@ -645,7 +645,6 @@ export function PostList( {
 							},
 						]
 					: [] ),
-				...plugins.headerActions,
 				...( hasForm && primaryAction
 					? [
 							{
@@ -734,7 +733,6 @@ export function PostList( {
 					context={ homepageContext }
 				/>
 			) }
-			{ plugins.modal }
 			{ isEmptyingTrash && (
 				<ConfirmDialog
 					title={ getQuestion( __( 'Empty trash' ) ) }

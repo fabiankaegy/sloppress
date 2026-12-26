@@ -385,6 +385,21 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_read_list_filters
+	 */
+	public function test_a_filter_has_the_name_of_what_it_filters() {
+		$body = $this->parse(
+			'<form><div class="tablenav top">'
+			. '<label for="m">Filter by date</label><select name="m" id="m"><option value="0">All dates</option></select>'
+			. '<label for="score">Filter by SEO Score</label><select name="score" id="score"><option value="">All Scores</option></select>'
+			. '<select name="shelf"><option value="">All shelves</option></select>'
+			. '</div></form>'
+		);
+
+		$this->assertSame( array( 'Date', 'SEO Score', 'All shelves' ), array_column( wp_admin_app_read_list_filters( $body ), 'label' ) );
+	}
+
+	/**
 	 * @dataProvider data_empty_lists
 	 *
 	 * @covers ::wp_admin_app_read_empty_list
@@ -922,6 +937,24 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 				do_action( 'admin_content_end' );
 			}
 		);
+	}
+
+	/**
+	 * @covers WP_Admin_App_Screen
+	 */
+	public function test_the_number_of_a_view_does_not_need_an_element() {
+		$body = $this->parse(
+			$this->print_screen(
+				'<div class="wrap"><h1>Users</h1><ul class="subsubsub">
+				<li><a href="users.php" class="current">All <span class="count">(1,200)</span></a> |</li>
+				<li><a href="users.php?view=pitch">Pitch (3)</a> |</li>
+				<li><a href="users.php?view=old">Before 2020 (old)</a></li></ul></div>'
+			)
+		);
+		$tabs = json_decode( $body->querySelector( '#wp-admin-app-data' )->textContent, true )['screen']['tabs'];
+
+		$this->assertSame( array( 'All', 'Pitch', 'Before 2020 (old)' ), array_column( $tabs, 'label' ) );
+		$this->assertSame( array( 1200, 3, null ), array_column( $tabs, 'count' ) );
 	}
 
 	/**

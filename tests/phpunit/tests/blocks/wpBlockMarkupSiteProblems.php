@@ -21,7 +21,7 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 	 * @return array[] Problems.
 	 */
 	private static function find_problems( string $content, string $post_type = '' ): array {
-		$codes = array( 'wrong_nesting', 'unknown_value', 'unsupported_style', 'unsafe_html' );
+		$codes = array( 'wrong_nesting', 'unknown_value', 'unsupported_style', 'unsafe_html', 'raw_html' );
 		return array_values( array_filter( WP_Block_Markup::validate( $content, $post_type ), static fn( $problem ) => in_array( $problem['code'], $codes, true ) ) );
 	}
 
@@ -301,6 +301,43 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 		$problems = self::find_problems( $markup );
 		$this->assertCount( 1, $problems );
 		$this->assertStringEndsWith( '(core/column).attributes.style.position', $problems[0]['path'] );
+	}
+
+	/**
+	 * Agents write HTML when they do not find a block. It works, and nobody can change it.
+	 *
+	 * @dataProvider data_raw_html
+	 *
+	 * @param string $content  Block markup.
+	 * @param string $expected A part of the message, or an empty string if it is fine.
+	 */
+	public function test_finds_html_in_place_of_blocks( string $content, string $expected ) {
+		$problems = self::find_problems( $content );
+
+		$this->assertSame( '' === $expected ? array() : array( 'raw_html' ), array_column( $problems, 'code' ) );
+		$this->assertStringContainsString( $expected, $problems[0]['message'] ?? '' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function data_raw_html(): array {
+		$get_html = static fn( string $html ): string => "<!-- wp:html -->{$html}<!-- /wp:html -->";
+		$get_text = static fn( string $html ): string => "<!-- wp:paragraph --><p>{$html}</p><!-- /wp:paragraph -->";
+		return array(
+			'text'                   => array( $get_html( '<h2>Title</h2><p>Text</p><ul><li>One</li></ul>' ), 'core/heading, core/paragraph, core/list' ),
+			'layout'                 => array( $get_html( '<div style="display:grid"><div></div></div>' ), 'core/group' ),
+			'form'                   => array( $get_html( '<form action="/send"><input name="email"></form>' ), '<form>, <input>' ),
+			'frame'                  => array( $get_html( '<div class="video"><iframe src="https://example.com/"></iframe></div>' ), '' ),
+			'script'                 => array( $get_html( '<script src="https://example.com/a.js"></script>' ), '' ),
+			'control in a text'      => array( $get_text( 'What is <button popovertarget="a">Raku</button>?' ), '<button>' ),
+			'style in a text'        => array( $get_text( 'A <span style="color:red">red</span> word' ), 'inline styles' ),
+			'color of the editor'    => array( $get_text( 'A <mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-accent-1-color">red</mark> word' ), '' ),
+			'style of the paragraph' => array( '<!-- wp:paragraph {"style":{"color":{"text":"#ff0000"}}} --><p class="has-text-color" style="color:#ff0000">Text</p><!-- /wp:paragraph -->', '' ),
+			'block with a control'   => array( '<!-- wp:search {"label":"Search"} /-->', '' ),
+		);
 	}
 
 	/**

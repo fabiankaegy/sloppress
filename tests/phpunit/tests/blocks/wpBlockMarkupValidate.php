@@ -76,7 +76,7 @@ class Tests_Blocks_wpBlockMarkupValidate extends WP_UnitTestCase {
 			'other order and spaces'      => array( "<!-- wp:paragraph {\"textColor\":\"black\",\"align\":\"wide\",\"style\":{\"spacing\":{\"margin\":{\"top\":\"0\",\"left\":\"0.5em\"}}}} -->\n\n<P style='margin-left: .5em; margin-top: 0px'   class='has-text-color  has-black-color alignwide'>Hi</P><!-- /wp:paragraph -->" ),
 			'empty attribute'             => array( '<!-- wp:paragraph --><p title="">Hi</p><!-- /wp:paragraph -->' ),
 			'attribute from JavaScript'   => array( '<!-- wp:separator {"textColor":"black"} --><hr class="wp-block-separator has-text-color has-black-color has-alpha-channel-opacity"/><!-- /wp:separator -->' ),
-			'block without a save method' => array( '<!-- wp:html --><div><p></div><!-- /wp:html -->' ),
+			'block without a save method' => array( '<!-- wp:html --><div><iframe></iframe><p></div><!-- /wp:html -->' ),
 		);
 	}
 
