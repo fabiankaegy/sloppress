@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import { ConnectedAppsScreen } from './connected-apps/connected-apps-screen';
 import { ExampleScreen } from './example/example-screen';
-import { ProposalsScreen } from './proposals/proposals-screen';
+import { ChangesScreen } from './changes/changes-screen';
 import { SiteFactsScreen } from './site-facts/site-facts-screen';
 
 /**
@@ -11,6 +11,6 @@ import { SiteFactsScreen } from './site-facts/site-facts-screen';
 export const pages: Record< string, ComponentType< { screen: any } > > = {
 	'admin-app-example': ExampleScreen,
 	'connected-apps': ConnectedAppsScreen,
-	proposals: ProposalsScreen,
+	changes: ChangesScreen,
 	'site-facts': SiteFactsScreen,
 };

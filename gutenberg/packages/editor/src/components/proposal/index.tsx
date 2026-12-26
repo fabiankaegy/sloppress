@@ -31,10 +31,8 @@ export interface Proposal {
 	isOutdated: boolean;
 	/** Why, in the words of the app. Nobody has checked it. Can be empty. */
 	reason: string;
-	/** What the page does not show, such as a script, and in which block. Can be empty. */
+	/** What the page does not show, such as a script or another site. Can be empty. */
 	warning: string;
-	/** Whether WordPress removes it when this user publishes the proposal. */
-	isRemoved: boolean;
 	/** The newest revision, with its changes marked on the page. Empty without revisions. */
 	newerUrl: string;
 	/** Where the markup is, also of the newer changes. */
@@ -52,22 +50,18 @@ export const useViewedProposal = (): Proposal | null =>
 /**
  * Opens the proposal in the settings in the view for revisions, compared with the post as it is now.
  *
- * @param settings The settings of the editor. Its `proposal` is `false` when the one in the address is gone.
+ * @param settings The settings of the editor. Its `proposal` is a sentence when the one in the address is gone.
  */
 export function useProposal( settings: object ) {
-	const { proposal } = settings as { proposal?: Proposal | false };
+	const { proposal } = settings as { proposal?: Proposal | string };
 	const { viewProposal } = unlock( useDispatch( editorStore ) );
 	const { createWarningNotice } = useDispatch( noticesStore );
 	useEffect( () => {
-		if ( proposal ) {
+		if ( typeof proposal === 'string' ) {
+			// Who decided about it, and when.
+			createWarningNotice( proposal, { id: 'proposal-gone' } );
+		} else if ( proposal ) {
 			viewProposal( proposal );
-		} else if ( proposal === false ) {
-			createWarningNotice(
-				__(
-					'This proposal is gone. Somebody has decided about it, or you can not publish this.'
-				),
-				{ id: 'proposal-gone' }
-			);
 		}
 		// Only when the editor opens. After that, people can leave this view.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -93,14 +87,10 @@ export function ProposalLabel( { proposal }: { proposal: Proposal } ) {
 	);
 }
 
-function getQuestionTitle( { isOutdated, isRemoved }: Proposal ) {
-	if ( isOutdated ) {
-		return __( 'Publish over the newer changes?' );
-	}
-	return isRemoved
-		? __( 'Publish without this code?' )
-		: __( 'Publish this code?' );
-}
+const getQuestionTitle = ( { isOutdated }: Proposal ) =>
+	isOutdated
+		? __( 'Publish over the newer changes?' )
+		: __( 'Publish this too?' );
 
 /**
  * The buttons to publish and to decline a proposal.

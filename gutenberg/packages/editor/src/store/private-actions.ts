@@ -836,7 +836,7 @@ export const editProposal =
 			) {
 				unsubscribe();
 				apiFetch( {
-					path: `/wp-block-editor/v1/proposals/${ proposal.id }/decline`,
+					path: `/wp-block-editor/v1/proposals/${ proposal.id }/edit`,
 					method: 'POST',
 					// A newer one of the same app stays.
 					data: { version: proposal.version },

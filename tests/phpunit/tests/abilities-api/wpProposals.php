@@ -326,6 +326,161 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$this->assertTrue( $this->propose_from( $page, array( 'id' => 'app-1' ), array( 'title' => 'y' ) )->get_error_data()['replaced'], 'Its own can still change.' );
 	}
 
+	public function test_a_second_person_sees_who_has_decided(): void {
+		$page = $this->create_page();
+		$one  = $this->propose( $page );
+		$seen = $this->get_version( $one );
+		wp_update_user(
+			array(
+				'ID'           => self::$other,
+				'display_name' => 'Mara',
+			)
+		);
+		wp_set_current_user( self::$other );
+		$this->assertNotWPError( wp_publish_proposal( $one, $seen ) );
+
+		wp_set_current_user( self::$editor );
+		foreach ( array( wp_publish_proposal( $one, $seen ), wp_decline_proposal( $one, $seen ) ) as $error ) {
+			$this->assertSame( 'proposal_not_found', $error->get_error_code() );
+			$this->assertStringContainsString( 'Mara published it', $error->get_error_message() );
+		}
+		$_GET['proposal'] = (string) $one;
+		$this->assertStringContainsString( 'Mara published it', wp_admin_app_get_changes_screen()['gone'] );
+		$settings = wp_add_proposal_editor_setting( array(), new WP_Block_Editor_Context( array( 'post' => get_post( $page ) ) ) );
+		$this->assertStringContainsString( 'Mara published it', $settings['proposal'] );
+
+		$row = wp_admin_app_get_changes_screen()['changes'][0];
+		$this->assertFalse( $row['isWaiting'] );
+		$this->assertStringContainsString( 'Mara published it', $row['state'] );
+		$this->assertSame( array(), $row['undo'], 'Only Mara can take back what Mara did.' );
+
+		// Who can not publish the page does not get to know anything.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'contributor' ) ) );
+		$this->assertStringNotContainsString( 'Mara', wp_publish_proposal( $one, $seen )->get_error_message() );
+		$this->assertStringNotContainsString( 'Mara', wp_admin_app_get_changes_screen()['gone'] );
+		$this->assertSame( array(), wp_admin_app_get_changes_screen()['changes'] );
+	}
+
+	public function test_two_people_click_at_the_same_moment(): void {
+		$page   = $this->create_page();
+		$id     = $this->propose( $page );
+		$seen   = $this->get_version( $id );
+		$second = null;
+		$saves  = 0;
+		// The second one comes while the first one is saved, with everything checked.
+		add_filter(
+			'wp_insert_post_empty_content',
+			function ( $is_empty, $postarr ) use ( $id, $seen, $page, &$second, &$saves ) {
+				if ( (int) ( $postarr['ID'] ?? 0 ) === $page ) {
+					++$saves;
+					$second = $second ?? wp_decline_proposal( $id, $seen );
+				}
+				return $is_empty;
+			},
+			10,
+			2
+		);
+		$this->assertNotWPError( wp_publish_proposal( $id, $seen ) );
+		$this->assertSame( 'proposal_not_found', $second->get_error_code() );
+		$this->assertSame( 1, $saves );
+		$this->assertSame( 'publish', wp_get_proposal_decision( get_post( $id ) )['decision'] );
+	}
+
+	public function test_a_proposal_waits_again_when_publishing_does_not_work(): void {
+		$page = $this->create_page();
+		$id   = $this->propose( $page );
+		$stop = static fn( $is_empty, $postarr ) => 'page' === ( $postarr['post_type'] ?? '' ) ? true : $is_empty;
+		add_filter( 'wp_insert_post_empty_content', $stop, 10, 2 );
+		$this->assertWPError( wp_publish_proposal( $id, $this->get_version( $id ) ) );
+		remove_filter( 'wp_insert_post_empty_content', $stop );
+		$this->assertNull( wp_get_proposal_decision( get_post( $id ) ) );
+		$this->assertNotWPError( wp_publish_proposal( $id, $this->get_version( $id ) ) );
+		$this->assertSame( 'New hours', get_post( $page )->post_title );
+	}
+
+	public function test_what_was_done_can_be_undone(): void {
+		$page = $this->create_page();
+		$id   = $this->propose( $page );
+		wp_publish_proposal( $id, $this->get_version( $id ) );
+		$this->assertSame( '1', (string) get_user_option( 'has_changes' ) );
+
+		$row = wp_admin_app_get_changes_screen()['changes'][0];
+		$this->assertSame( array( "proposal-$id" ), $row['undo'] );
+		$answer = wp_admin_app_undo_changes( $row['undo'] );
+		$this->assertStringContainsString( 'Undone.', $answer['message'] );
+		$this->assertTrue( $answer['isDone'] );
+		$this->assertSame( 'Hours', get_post( $page )->post_title );
+
+		// Undoing is a change, too.
+		$rows = wp_admin_app_get_changes_screen()['changes'];
+		$this->assertCount( 2, $rows );
+		$undone = array_column( $rows, null, 'proposal' );
+		$this->assertStringContainsString( 'Undone.', $undone[ $id ]['state'] );
+		$this->assertSame( array(), $undone[ $id ]['undo'] );
+		wp_admin_app_undo_changes( $undone[0]['undo'] );
+		$this->assertSame( 'New hours', get_post( $page )->post_title );
+	}
+
+	public function test_calls_of_an_app_that_belong_together_are_one_row(): void {
+		$change = static fn( string $id, string $app, array $posts ) => wp_run_as_change(
+			$id,
+			static fn() => array_map(
+				static fn( $post ) => wp_update_post(
+					array(
+						'ID'           => $post,
+						'post_content' => "New by $id",
+					)
+				),
+				$posts
+			),
+			$app
+		);
+		$pages  = array( $this->create_page(), $this->create_page(), $this->create_page(), $this->create_page() );
+		$change( 'a-1', 'Bot', array( $pages[0] ) );
+		$change( 'a-2', 'Bot', array( $pages[0], $pages[1] ) );
+		$change( 'b-1', 'Other', array( $pages[2] ) );
+		$change( 'a-3', 'Bot', $pages );
+
+		$rows = wp_admin_app_get_changes_screen()['changes'];
+		$this->assertSame( array( 'Bot', 'Other', 'Bot' ), array_column( $rows, 'from' ) );
+		$this->assertSame( array( array( 'a-3' ), array( 'b-1' ), array( 'a-2', 'a-1' ) ), array_column( $rows, 'undo' ) );
+		$this->assertSame( 'Hours, Hours, Hours and 1 more', $rows[0]['title'] );
+		$this->assertSame( 'Hours, Hours', $rows[2]['title'], 'The first page is in both.' );
+		$this->assertStringContainsString( "post=$pages[2]", $rows[1]['url'] );
+
+		// Somebody else has none of these.
+		wp_set_current_user( self::$other );
+		$this->assertSame( array(), wp_admin_app_get_changes_screen()['changes'] );
+		wp_admin_app_undo_changes( array( 'b-1' ) );
+		$this->assertSame( 'New by a-3', get_post( $pages[2] )->post_content );
+	}
+
+	public function test_a_person_agrees_before_undoing_publishes_something(): void {
+		$page = $this->create_page();
+		wp_run_as_change(
+			'hide',
+			static fn() => wp_update_post(
+				array(
+					'ID'          => $page,
+					'post_status' => 'draft',
+				)
+			),
+			'Bot'
+		);
+		$answer = wp_admin_app_undo_changes( array( 'hide' ) );
+		$this->assertStringContainsString( 'Hours', $answer['question'] );
+		$this->assertSame( 'draft', get_post_status( $page ) );
+		wp_admin_app_undo_changes( array( 'hide' ), 'yes' );
+		$this->assertSame( 'draft', get_post_status( $page ) );
+		wp_admin_app_undo_changes( array( 'hide' ), true );
+		$this->assertSame( 'publish', get_post_status( $page ) );
+	}
+
+	public function test_a_proposal_alone_is_no_change(): void {
+		$this->propose( $this->create_page() );
+		$this->assertSame( array(), wp_get_changes() );
+	}
+
 	public function test_an_agent_never_decides(): void {
 		$id      = $this->propose( $this->create_page() );
 		$version = $this->get_version( $id );
@@ -433,71 +588,33 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		);
 	}
 
-	private function propose_as_administrator( int $page, string $content ): int {
+	/**
+	 * Abilities refuse code. A plugin can propose some that it has written itself.
+	 *
+	 * @dataProvider data_hidden
+	 */
+	public function test_a_warning_names_what_the_page_does_not_show( string $content, string $what, string $code ): void {
 		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		if ( is_multisite() ) {
 			grant_super_admin( $admin );
 		}
 		wp_set_current_user( $admin );
-		return $this->propose( $page, array( 'content' => $content ) );
-	}
+		$this->assertSame( $code, $this->update( $this->create_page(), array( 'content' => $content ) )->get_error_code() );
 
-	/**
-	 * @dataProvider data_code
-	 */
-	public function test_a_warning_names_what_the_page_does_not_show( string $content, string $what ): void {
-		$page    = $this->create_page();
-		$id      = $this->propose_as_administrator( $page, $content );
+		$id      = wp_create_proposal( $this->create_page(), array( 'post_content' => $content ), 'Plugin' );
 		$warning = wp_get_proposal_warning( wp_get_proposal( $id ) );
-		$this->assertStringContainsString( $what, $warning['text'] );
-		$this->assertSame( '' === $what, '' === $warning['text'] );
-		$this->assertFalse( $warning['is_removed'] );
-		$this->assertSame( $warning['text'], wp_admin_app_get_proposals_screen()['proposals'][0]['warning'] );
+		$this->assertStringContainsString( $what, $warning );
+		$this->assertSame( '' === $what, '' === $warning );
+		$this->assertSame( $warning, array_column( wp_admin_app_get_changes_screen()['changes'], 'warning', 'proposal' )[ $id ] );
+		$this->assertFalse( has_filter( 'wp_allow_unsafe_html_in_ability' ) );
 	}
 
-	public static function data_code(): array {
+	public static function data_hidden(): array {
 		return array(
-			'a script in a block' => array( "<!-- wp:group -->\n<div class=\"wp-block-group\"><!-- wp:html -->\n<script>alert(1)</script>\n<!-- /wp:html --></div>\n<!-- /wp:group -->", '<script> in Custom HTML' ),
-			'an iframe'           => array( "<!-- wp:html -->\n<iframe src=\"https://example.com\"></iframe>\n<!-- /wp:html -->", '<iframe> in Custom HTML' ),
-			'an event'            => array( "<!-- wp:paragraph -->\n<p onclick=\"alert(1)\">Hi</p>\n<!-- /wp:paragraph -->", 'onclick (<p>) in Paragraph' ),
-			'an address'          => array( "<!-- wp:paragraph -->\n<p><a href=\"java&#115;cript:alert(1)\">Hi</a></p>\n<!-- /wp:paragraph -->", 'href (<a>) in Paragraph' ),
-			'an attribute'        => array( '<!-- wp:paragraph {"x":["\u003cimg src=x onerror=alert(1)\u003e"]} -->' . "\n<p>Hi</p>\n<!-- /wp:paragraph -->", 'x.0 (paragraph) in Paragraph' ),
-			'without blocks'      => array( '<p>Hi</p><script src="https://example.com/x.js"></script>', '<script> in Classic' ),
-			'not closed'          => array( "<!-- wp:html -->\n<script>alert(1)\n<!-- /wp:html -->", 'in Custom HTML' ),
-			'nothing'             => array( "<!-- wp:paragraph {\"style\":{\"color\":{\"text\":\"#111111\"}}} -->\n<p class=\"has-text-color\" style=\"color:#111111; margin-top: 1px\">Tom & <a href='/x?a=1&b=2'>Jerry</a>&nbsp;“ok”<br></p>\n<!-- /wp:paragraph -->", '' ),
+			'a script'     => array( "<!-- wp:html -->\n<script>alert(1)</script>\n<!-- /wp:html -->", '<script>', 'unsafe_html' ),
+			'another site' => array( "<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://tracker.example/x.png\" alt=\"\"/></figure>\n<!-- /wp:image -->", 'tracker.example', 'proposal_saved' ),
+			'nothing'      => array( "<!-- wp:paragraph -->\n<p>Tom & <a href='/x?a=1&b=2'>Jerry</a></p>\n<!-- /wp:paragraph -->", '', 'proposal_saved' ),
 		);
-	}
-
-	public function test_only_new_code_is_in_the_warning(): void {
-		$page = $this->create_page();
-		$html = static fn( $code ) => "<!-- wp:html -->\n<script>$code</script>\n<!-- /wp:html -->";
-		$id   = $this->propose_as_administrator( $page, $html( 'one()' ) );
-		wp_publish_proposal( $id, $this->get_version( $id ) );
-
-		$id = $this->propose( $page, array( 'content' => $html( 'one()' ) . self::BLOCKS ) );
-		$this->assertSame( '', wp_get_proposal_warning( wp_get_proposal( $id ) )['text'], 'It was there before.' );
-		wp_decline_proposal( $id );
-
-		$id = $this->propose( $page, array( 'content' => $html( 'two()' ) ) );
-		$this->assertStringContainsString( '<script>', wp_get_proposal_warning( wp_get_proposal( $id ) )['text'], 'The code is another one.' );
-	}
-
-	public function test_code_is_removed_when_the_approver_may_not_use_it(): void {
-		$page = $this->create_page();
-		$id   = $this->propose_as_administrator( $page, self::BLOCKS . "<!-- wp:html -->\n<script>alert(1)</script><b>x</b>\n<!-- /wp:html -->" );
-		$user = get_userdata( self::$editor );
-		$user->add_cap( 'unfiltered_html', false );
-		wp_set_current_user( self::$editor );
-		$this->assertStringContainsString( '<script>', wp_get_proposal( $id )->post_content );
-
-		$warning = wp_get_proposal_warning( wp_get_proposal( $id ) );
-		$this->assertTrue( $warning['is_removed'] );
-		$this->assertStringContainsString( 'removed when you publish: <script> in Custom HTML', $warning['text'] );
-
-		wp_publish_proposal( $id, $this->get_version( $id ) );
-		$user->remove_cap( 'unfiltered_html' );
-		$this->assertStringNotContainsString( '<script', get_post( $page )->post_content );
-		$this->assertStringContainsString( '<b>x</b>', get_post( $page )->post_content );
 	}
 
 	public function test_a_refusal_of_the_access_token_counts(): void {
@@ -526,7 +643,7 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
 			$this->assertSame( 403, $get(), $role );
 			$this->assertSame( array(), _wp_get_proposals_to_decide(), $role );
-			$this->assertSame( array(), wp_admin_app_get_proposals_screen()['proposals'], $role );
+			$this->assertSame( array(), wp_admin_app_get_changes_screen()['changes'], $role );
 		}
 		wp_set_current_user( 0 );
 		$this->assertSame( 401, $get() );
@@ -562,7 +679,7 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		);
 		$id     = $result->get_error_data()['proposal'];
 		$this->assertSame( 'New hours from the email', wp_get_proposal_changes( wp_get_proposal( $id ) )['reason'] );
-		$this->assertStringContainsString( 'Bot: “New hours from the email”', wp_admin_app_get_proposals_screen()['proposals'][0]['reason'] );
+		$this->assertStringContainsString( 'Bot: “New hours from the email”', wp_admin_app_get_changes_screen()['changes'][0]['reason'] );
 		$this->assertSame( 201, mb_strlen( _wp_get_reason_of_app( str_repeat( 'é', 300 ) ) ) );
 
 		// A question has it too.
@@ -610,9 +727,9 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$proposal         = $get( $page )['proposal'];
 		$this->assertSame( 'New hours', $proposal['title'] );
 		$this->assertSame( self::BLOCKS, $proposal['content'], 'What it does not change is there too.' );
-		$this->assertFalse( $get( $this->create_page() )['proposal'], 'It is for another page.' );
+		$this->assertIsString( $get( $this->create_page() )['proposal'], 'It is for another page.' );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
-		$this->assertFalse( $get( $page )['proposal'] );
+		$this->assertIsString( $get( $page )['proposal'] );
 	}
 
 	public function test_the_route_is_only_for_people(): void {

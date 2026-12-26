@@ -23,6 +23,14 @@
 const WP_PROPOSAL_KEY = '_wp_proposal';
 
 /**
+ * The key for who decided about a proposal, and what.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+const WP_PROPOSAL_DECISION_KEY = '_wp_proposal_decision';
+
+/**
  * How many proposals for one post can wait at the same time, for one person. An app can come back with a new ID.
  *
  * @since 7.3.0
@@ -224,7 +232,7 @@ function wp_can_decide_proposal( WP_Post $proposal ): bool {
  * @return string The URL.
  */
 function wp_get_proposal_url( int $id ): string {
-	return admin_url( "index.php?page=proposals&proposal=$id" );
+	return admin_url( "index.php?page=changes&proposal=$id" );
 }
 
 /**
@@ -264,7 +272,7 @@ function _wp_get_newest_revision_url( int $post_id ): string {
  *
  * @param array                   $settings The settings.
  * @param WP_Block_Editor_Context $context  The editor.
- * @return array The settings. `proposal` is false when it is gone, or the user can not decide.
+ * @return array The settings. `proposal` is a sentence when it is gone, or the user can not decide.
  */
 function wp_add_proposal_editor_setting( $settings, $context ) {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks what shows.
@@ -274,7 +282,7 @@ function wp_add_proposal_editor_setting( $settings, $context ) {
 	}
 	$proposal = wp_get_proposal( $id );
 	if ( ! $proposal || $proposal->post_parent !== $context->post->ID || ! wp_can_decide_proposal( $proposal ) ) {
-		$settings['proposal'] = false;
+		$settings['proposal'] = _wp_get_proposal_gone_error( $proposal ? 0 : $id )->get_error_message();
 		return $settings;
 	}
 	$changes = wp_get_proposal_changes( $proposal );
@@ -291,8 +299,7 @@ function wp_add_proposal_editor_setting( $settings, $context ) {
 		'app'        => '' === $changes['app'] ? __( 'AI' ) : $changes['app'],
 		'person'     => html_entity_decode( (string) get_the_author_meta( 'display_name', (int) $proposal->post_author ), ENT_QUOTES ),
 		'reason'     => $changes['reason'],
-		'warning'    => $warning['text'],
-		'isRemoved'  => $warning['is_removed'],
+		'warning'    => $warning,
 		'isOutdated' => $changes['is_outdated'],
 		'newerUrl'   => $changes['is_outdated'] ? _wp_get_newest_revision_url( $proposal->post_parent ) : '',
 		'markupUrl'  => add_query_arg( 'view', 'markup', wp_get_proposal_url( $id ) ),
@@ -311,7 +318,7 @@ function wp_add_proposal_editor_setting( $settings, $context ) {
 function _wp_register_proposal_routes(): void {
 	register_rest_route(
 		'wp-block-editor/v1',
-		'/proposals/(?P<id>\d+)/(?P<action>publish|decline)',
+		'/proposals/(?P<id>\d+)/(?P<action>publish|edit|decline)',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
 			'args'                => array(
@@ -329,14 +336,14 @@ function _wp_register_proposal_routes(): void {
 				$post     = $proposal ? $proposal->post_parent : 0;
 				$result   = 'publish' === $request['action']
 					? wp_publish_proposal( (int) $request['id'], $request['version'] )
-					: wp_decline_proposal( (int) $request['id'], $request['version'] );
+					: wp_decline_proposal( (int) $request['id'], $request['version'], 'edit' === $request['action'] );
 				return is_wp_error( $result ) ? $result : array(
 					'url' => add_query_arg(
 						array(
 							'decided' => $request['action'],
 							'post'    => $post,
 						),
-						admin_url( 'index.php?page=proposals' )
+						admin_url( 'index.php?page=changes' )
 					),
 				);
 			},
@@ -383,114 +390,150 @@ function wp_get_proposal_changes( WP_Post $proposal ): array {
 }
 
 /**
- * Returns what WordPress removes from a text for somebody without the capability `unfiltered_html`.
+ * Returns what a person has to know about a proposal that the page does not show: code, shortcodes, and other sites from
+ * which it loads something. Only what is new counts.
  *
- * @since 7.3.0
- * @access private
- *
- * @param string $html    The HTML.
- * @param string $context The context for wp_kses().
- * @param string $place   Where it is, for people.
- * @return string[] What is removed, such as "<script> in Custom HTML".
- */
-function _wp_get_removed_html( string $html, string $context, string $place ): array {
-	$names = WP_Removed_Html::find( $html, wp_kses( $html, $context ) ) ?? array( __( 'markup that WordPress can not compare' ) );
-	// The start of a tag says it already.
-	$names = array_filter( $names, static fn( $name ) => ! str_starts_with( $name, '</' ) );
-	/* translators: 1: HTML, such as "<script>" or "onclick". 2: Name of a block, such as "Custom HTML". */
-	return array_map( static fn( $name ) => sprintf( __( '%1$s in %2$s' ), $name, $place ), array_values( $names ) );
-}
-
-/**
- * Returns the HTML in the blocks of some content that only people with the capability `unfiltered_html` can save.
- *
- * @since 7.3.0
- * @access private
- *
- * @param string $content The content.
- * @param string $before  The content before. A block that is there in the same way does not count.
- * @return string[] What was found, such as "<script> in Custom HTML".
- */
-function _wp_find_unfiltered_html( string $content, string $before ): array {
-	$read  = static function ( array $blocks ) use ( &$read ): array {
-		$all = array();
-		foreach ( $blocks as $block ) {
-			$type  = $block['blockName'] ? WP_Block_Type_Registry::get_instance()->get_registered( $block['blockName'] ) : null;
-			$inner = $block['innerBlocks'];
-			// Only its own markup.
-			$block['innerBlocks']  = array();
-			$block['innerContent'] = array( $block['innerHTML'] );
-			$all[]                 = array(
-				'html'  => serialize_block( $block ),
-				'title' => $type && $type->title ? $type->title : ( $block['blockName'] ?? __( 'Classic' ) ),
-			);
-			array_push( $all, ...$read( $inner ) );
-		}
-		return $all;
-	};
-	$known = array_count_values( array_column( $read( parse_blocks( $before ) ), 'html' ) );
-	$found = array();
-	foreach ( $read( parse_blocks( $content ) ) as $block ) {
-		if ( ! empty( $known[ $block['html'] ] ) ) {
-			--$known[ $block['html'] ];
-			continue;
-		}
-		array_push( $found, ..._wp_get_removed_html( $block['html'], 'post', $block['title'] ) );
-	}
-	return $found;
-}
-
-/**
- * Returns a warning about HTML in a proposal that the page does not show, such as a script.
- *
- * It can be there when the app works for somebody who may use it. The one who publishes has to know.
+ * Abilities refuse code, so it is only there when a plugin has allowed it.
  *
  * @since 7.3.0
  *
  * @param WP_Post $proposal The proposal.
- * @return array {
- *     The warning.
- *
- *     @type string $text       What it is and in which block, as a sentence. An empty string when there is nothing.
- *     @type string $short      The same for a list.
- *     @type bool   $is_removed Whether WordPress removes it when the current user publishes the proposal. Then this is
- *                              about everything in the post, and not only about what the proposal adds.
- * }
+ * @return string Sentences, or an empty string.
  */
-function wp_get_proposal_warning( WP_Post $proposal ): array {
-	$is_removed = ! current_user_can( 'unfiltered_html' );
-	$found      = array();
+function wp_get_proposal_warning( WP_Post $proposal ): string {
+	$data = array();
 	foreach ( wp_get_proposal_changes( $proposal )['fields'] as $name => $field ) {
-		if ( 'post_content' === $name ) {
-			$pieces = _wp_find_unfiltered_html( $field['proposed'], $is_removed ? '' : $field['current'] );
-		} else {
-			$pieces = _wp_get_removed_html( $field['proposed'], 'post_title' === $name ? 'title_save_pre' : 'post', 'post_title' === $name ? __( 'Title' ) : __( 'Excerpt' ) );
-		}
-		array_push( $found, ...$pieces );
+		$data[ substr( $name, 5 ) ] = $field['proposed'];
 	}
-	$found = array_values( array_unique( $found ) );
-	if ( ! $found ) {
-		return array(
-			'text'       => '',
-			'short'      => '',
-			'is_removed' => $is_removed,
-		);
+	$input = array(
+		'where' => array(
+			'type' => get_post_type( $proposal->post_parent ),
+			'id'   => $proposal->post_parent,
+		),
+		'data'  => $data,
+	);
+	add_filter( 'wp_allow_unsafe_html_in_ability', '__return_true' );
+	try {
+		return trim( WP_Ability_Content_Check::get( 'core/content-update', $input )->describe() );
+	} finally {
+		remove_filter( 'wp_allow_unsafe_html_in_ability', '__return_true' );
 	}
-	$count = count( $found );
-	if ( $count > 5 ) {
-		$found = array_slice( $found, 0, 5 );
-		/* translators: %s: Number. */
-		$found[] = sprintf( __( '%s more' ), number_format_i18n( $count - 5 ) );
+}
+
+/**
+ * Closes a proposal: only one person can decide, also when two of them click at the same moment.
+ *
+ * It stays for as long as things in the trash do, so that others see who decided what. WordPress deletes it after that.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Post $proposal The proposal.
+ * @param string  $decision 'publish', 'edit' when a person saved their own version of it, or 'decline'.
+ * @return true|WP_Error True, or an error when somebody was faster.
+ */
+function _wp_close_proposal( WP_Post $proposal, string $decision ) {
+	global $wpdb;
+
+	$is_first = $wpdb->update(
+		$wpdb->posts,
+		array( 'post_status' => 'trash' ),
+		array(
+			'ID'          => $proposal->ID,
+			'post_status' => 'pending',
+		)
+	);
+	clean_post_cache( $proposal->ID );
+	if ( ! $is_first ) {
+		return _wp_get_proposal_gone_error( $proposal->ID );
 	}
-	$text = $is_removed
-		/* translators: %s: List of HTML, such as "<script> in Custom HTML, onclick in Button". */
-		? __( 'Your account may not save this, so it is removed when you publish: %s.' )
-		/* translators: %s: List of HTML, such as "<script> in Custom HTML, onclick in Button". */
-		: __( 'This adds code that the page view does not show: %s. Look at the markup before you publish it.' );
-	return array(
-		'text'       => sprintf( $text, implode( ', ', $found ) ),
-		'short'      => $is_removed ? __( 'Has code that is removed' ) : __( 'Adds code' ),
-		'is_removed' => $is_removed,
+	update_metadata(
+		'post',
+		$proposal->ID,
+		WP_PROPOSAL_DECISION_KEY,
+		array(
+			'decision' => $decision,
+			'user'     => get_current_user_id(),
+			'time'     => time(),
+		)
+	);
+	update_metadata( 'post', $proposal->ID, '_wp_trash_meta_time', time() );
+	return true;
+}
+
+/**
+ * Opens a proposal again, because publishing it did not work.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Post $proposal The proposal.
+ */
+function _wp_reopen_proposal( WP_Post $proposal ): void {
+	global $wpdb;
+
+	delete_metadata( 'post', $proposal->ID, WP_PROPOSAL_DECISION_KEY );
+	delete_metadata( 'post', $proposal->ID, '_wp_trash_meta_time' );
+	$wpdb->update( $wpdb->posts, array( 'post_status' => 'pending' ), array( 'ID' => $proposal->ID ) );
+	clean_post_cache( $proposal->ID );
+}
+
+/**
+ * Returns what somebody has decided about a proposal.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Post $proposal The proposal.
+ * @return array{ decision: string, user: int, time: int }|null The decision, or null when it waits.
+ */
+function wp_get_proposal_decision( WP_Post $proposal ): ?array {
+	$decision = 'trash' === $proposal->post_status ? get_metadata( 'post', $proposal->ID, WP_PROPOSAL_DECISION_KEY, true ) : null;
+	return is_array( $decision ) && isset( $decision['decision'], $decision['user'], $decision['time'] ) ? $decision : null;
+}
+
+/**
+ * Says who decided about a proposal, and when.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array $decision See wp_get_proposal_decision().
+ * @return string A sentence.
+ */
+function _wp_describe_proposal_decision( array $decision ): string {
+	$user      = get_userdata( $decision['user'] );
+	$sentences = array(
+		/* translators: 1: Name of a person. 2: Time, such as "5 minutes". */
+		'publish' => __( '%1$s published it %2$s ago.' ),
+		/* translators: 1: Name of a person. 2: Time, such as "5 minutes". */
+		'edit'    => __( '%1$s changed and published it %2$s ago.' ),
+		/* translators: 1: Name of a person. 2: Time, such as "5 minutes". */
+		'decline' => __( '%1$s declined it %2$s ago.' ),
+	);
+	return sprintf(
+		$sentences[ $decision['decision'] ] ?? $sentences['decline'],
+		$user ? html_entity_decode( $user->display_name, ENT_QUOTES ) : __( 'Somebody' ),
+		human_time_diff( $decision['time'] )
+	);
+}
+
+/**
+ * Returns the error for a proposal that does not wait anymore. It says who decided, when the user could decide too.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int $id The proposal.
+ * @return WP_Error The error.
+ */
+function _wp_get_proposal_gone_error( int $id ): WP_Error {
+	$proposal = $id > 0 ? get_post( $id ) : null;
+	$decision = $proposal && 'revision' === $proposal->post_type && get_post( $proposal->post_parent ) && wp_can_decide_proposal( $proposal ) ? wp_get_proposal_decision( $proposal ) : null;
+	return new WP_Error(
+		'proposal_not_found',
+		/* translators: %s: Who decided and when, such as "Mara published it 5 minutes ago." */
+		$decision ? sprintf( __( 'This proposal does not wait anymore. %s' ), _wp_describe_proposal_decision( $decision ) ) : __( 'This proposal is gone, or it is about something that you can not publish.' ),
+		array( 'status' => 404 )
 	);
 }
 
@@ -507,7 +550,7 @@ function wp_get_proposal_warning( WP_Post $proposal ): array {
 function wp_publish_proposal( int $id, string $version ) {
 	$proposal = wp_get_proposal( $id );
 	if ( ! $proposal ) {
-		return new WP_Error( 'proposal_not_found', __( 'Somebody has already decided about this proposal.' ), array( 'status' => 404 ) );
+		return _wp_get_proposal_gone_error( $id );
 	}
 	if ( ! wp_can_decide_proposal( $proposal ) ) {
 		return new WP_Error( 'proposal_not_allowed', __( 'Only a person who can publish this can decide.' ), array( 'status' => 403 ) );
@@ -516,9 +559,20 @@ function wp_publish_proposal( int $id, string $version ) {
 	if ( ! hash_equals( $changes['version'], $version ) ) {
 		return new WP_Error( 'proposal_outdated', __( 'This has changed while you were looking at it. Nothing was published. Look at the changes again.' ), array( 'status' => 409 ) );
 	}
-	$result = wp_update_post( wp_slash( array( 'ID' => $proposal->post_parent ) + array_map( static fn( $field ) => $field['proposed'], $changes['fields'] ) ), true );
-	if ( ! is_wp_error( $result ) ) {
-		wp_delete_post_revision( $id );
+	$is_first = _wp_close_proposal( $proposal, 'publish' );
+	if ( is_wp_error( $is_first ) ) {
+		return $is_first;
+	}
+	$fields = array( 'ID' => $proposal->post_parent ) + array_map( static fn( $field ) => $field['proposed'], $changes['fields'] );
+	try {
+		// So that the person can take it back, together with everything that plugins do meanwhile.
+		$result = wp_run_as_change( "proposal-$id", static fn() => wp_update_post( wp_slash( $fields ), true ), '' === $changes['app'] ? __( 'AI' ) : $changes['app'] );
+	} catch ( Throwable $error ) {
+		_wp_reopen_proposal( $proposal );
+		throw $error;
+	}
+	if ( is_wp_error( $result ) ) {
+		_wp_reopen_proposal( $proposal );
 	}
 	return $result;
 }
@@ -528,15 +582,16 @@ function wp_publish_proposal( int $id, string $version ) {
  *
  * @since 7.3.0
  *
- * @param int    $id      The proposal.
- * @param string $version Optional. The `version` of wp_get_proposal_changes() that the person has seen. When the app has
+ * @param int    $id        The proposal.
+ * @param string $version   Optional. The `version` of wp_get_proposal_changes() that the person has seen. When the app has
  *                        sent another proposal in its place since then, that one stays.
+ * @param bool   $is_edited Optional. Whether the person has published an own version of it. Default false.
  * @return true|WP_Error True, or an error.
  */
-function wp_decline_proposal( int $id, string $version = '' ) {
+function wp_decline_proposal( int $id, string $version = '', bool $is_edited = false ) {
 	$proposal = wp_get_proposal( $id );
 	if ( ! $proposal ) {
-		return new WP_Error( 'proposal_not_found', __( 'Somebody has already decided about this proposal.' ), array( 'status' => 404 ) );
+		return _wp_get_proposal_gone_error( $id );
 	}
 	if ( ! wp_can_decide_proposal( $proposal ) ) {
 		return new WP_Error( 'proposal_not_allowed', __( 'Only a person who can publish this can decide.' ), array( 'status' => 403 ) );
@@ -545,8 +600,7 @@ function wp_decline_proposal( int $id, string $version = '' ) {
 	if ( '' !== $version && ! hash_equals( (string) strstr( wp_get_proposal_changes( $proposal )['version'], '-' ), (string) strstr( $version, '-' ) ) ) {
 		return new WP_Error( 'proposal_outdated', __( 'There is a newer proposal from the same app in its place. Nothing was declined. Look at the changes again.' ), array( 'status' => 409 ) );
 	}
-	wp_delete_post_revision( $id );
-	return true;
+	return _wp_close_proposal( $proposal, $is_edited ? 'edit' : 'decline' );
 }
 
 /**
@@ -656,6 +710,45 @@ function _wp_get_proposals_to_decide(): array {
 }
 
 /**
+ * Returns the proposals that somebody has decided about, and that the current user could have decided about.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return WP_Post[] The proposals, by ID, with the last decision first.
+ */
+function _wp_get_decided_proposals(): array {
+	$proposals = get_posts(
+		array(
+			'post_type'        => 'revision',
+			'post_status'      => 'trash',
+			'meta_key'         => WP_PROPOSAL_DECISION_KEY,
+			'numberposts'      => 100,
+			'orderby'          => 'ID',
+			'suppress_filters' => true,
+		)
+	);
+	$proposals = array_filter( array_column( $proposals, null, 'ID' ), static fn( $proposal ) => wp_get_proposal_decision( $proposal ) && get_post( $proposal->post_parent ) && wp_can_decide_proposal( $proposal ) );
+	uasort( $proposals, static fn( $a, $b ) => wp_get_proposal_decision( $b )['time'] <=> wp_get_proposal_decision( $a )['time'] );
+	return $proposals;
+}
+
+/**
+ * Remembers that a user has something on the screen, so that the menu does not have to look for it.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int     $post_id The ID of the change.
+ * @param WP_Post $post    The change.
+ */
+function _wp_note_change_for_menu( $post_id, $post ): void {
+	if ( ! get_user_option( 'has_changes', (int) $post->post_author ) ) {
+		update_user_option( (int) $post->post_author, 'has_changes', 1 );
+	}
+}
+
+/**
  * Registers the notifications for proposals.
  *
  * @since 7.3.0
@@ -697,7 +790,7 @@ function _wp_get_proposal_notifications( $args ): array {
 		$title   = html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES );
 		$title   = '' === $title ? __( '(no title)' ) : $title;
 		$changes = wp_get_proposal_changes( $proposal );
-		$warning = wp_get_proposal_warning( $proposal )['text'];
+		$warning = wp_get_proposal_warning( $proposal );
 		$app     = '' === $changes['app'] ? __( 'AI' ) : $changes['app'];
 		/* translators: 1: Name of an app. 2: Title of a post. */
 		$sentence     = __( '%1$s proposes a change to “%2$s”' );

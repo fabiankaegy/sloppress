@@ -6,7 +6,7 @@ import {
 	type Field,
 	type View,
 } from '@wordpress/dataviews';
-import { useMemo, useState } from '@wordpress/element';
+import { useCallback, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	AdminPanel,
@@ -17,33 +17,25 @@ import {
 import { AdminList } from '@wordpress/routes-admin-app/list';
 import { Link, Notice, Stack } from '@wordpress/ui';
 import { ConfirmDialog } from '../confirm-dialog';
-import type { FieldDiff, Proposal, ProposalsData } from './types';
+import type { Change, ChangesData, FieldDiff, UndoAnswer } from './types';
 
 /** The markup. The page with the changes is in the editor. */
-const getMarkupUrl = ( id: number ) =>
-	`index.php?page=proposals&view=markup&proposal=${ id }`;
+const getMarkupUrl = ( { proposal }: Change ) =>
+	`index.php?page=changes&view=markup&proposal=${ proposal }`;
 
-const getOpenUrl = ( { id, editorUrl }: Proposal ) =>
-	editorUrl || getMarkupUrl( id );
+const getOpenUrl = ( change: Change ) =>
+	change.url || ( change.isWaiting ? getMarkupUrl( change ) : '' );
 
 const VIEW: View = {
 	type: 'table',
 	titleField: 'title',
 	descriptionField: 'reason',
 	fields: [ 'from', 'time', 'state' ],
+	groupBy: { field: 'section', direction: 'desc', showLabel: false },
 	perPage: 100,
 	page: 1,
 	layout: { enableMoving: false },
 };
-
-function getQuestionTitle( { isOutdated, isRemoved }: Proposal ) {
-	if ( isOutdated ) {
-		return __( 'Publish over the newer changes?' );
-	}
-	return isRemoved
-		? __( 'Publish without this code?' )
-		: __( 'Publish this code?' );
-}
 
 /**
  * The differences, field by field. They are the same tables as on the screen for revisions.
@@ -65,25 +57,29 @@ function Differences( { fields }: { fields: FieldDiff[] } ) {
 }
 
 /**
- * What agents want to change for visitors. A proposal opens in the editor, and here with its markup.
+ * What apps and AI want to change, and what they have changed. A proposal opens in the editor, and here with its markup.
  *
  * @param props
- * @param props.screen What `wp_admin_app_get_proposals_screen()` returned.
+ * @param props.screen What `wp_admin_app_get_changes_screen()` returned.
  */
-export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
-	const { proposals, open, isMissing } = screen;
+export function ChangesScreen( { screen }: { screen: ChangesData } ) {
+	const { changes, open, gone } = screen;
 	const admin = useAdminScreen( screen );
 	const [ view, setView ] = useState( VIEW );
 	const [ problem, setProblem ] = useState( '' );
 	const [ isAsking, setIsAsking ] = useState( false );
-	const current = proposals.find( ( { id } ) => id === open?.id );
+	const [ undoQuestion, setUndoQuestion ] = useState< {
+		change: Change;
+		text: string;
+	} | null >( null );
+	const current = changes.find( ( { proposal } ) => proposal === open?.id );
 
-	const close = () => void admin.navigate( 'index.php?page=proposals' );
-	const decide = ( action: 'publish' | 'decline', { title }: Proposal ) =>
+	const close = () => void admin.navigate( 'index.php?page=changes' );
+	const decide = ( action: 'publish' | 'decline', { title }: Change ) =>
 		admin.change( async () => {
 			setProblem( '' );
 			const { error } = await callFunction< { error: string } >(
-				`proposals/${ action }`,
+				`changes/${ action }`,
 				open?.id,
 				open?.version
 			);
@@ -104,9 +100,37 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 						title
 					);
 		}, __( 'That did not work. Nothing changed.' ) );
+	const { change: changeScreen } = admin;
+	const undo = useCallback(
+		( change: Change, isConfirmed = false ) =>
+			changeScreen( async () => {
+				let answer: UndoAnswer;
+				do {
+					// A large one needs several requests.
+					answer = await callFunction< UndoAnswer >(
+						'changes/undo',
+						change.undo,
+						isConfirmed
+					);
+				} while ( ! answer.isDone && ! answer.question );
+				if ( answer.question ) {
+					setUndoQuestion( { change, text: answer.question } );
+					return undefined;
+				}
+				return answer.message;
+			}, __( 'That did not work. Nothing changed.' ) ),
+		[ changeScreen ]
+	);
 
 	const fields = useMemo(
-		(): Field< Proposal >[] => [
+		(): Field< Change >[] => [
+			{
+				id: 'section',
+				label: __( 'What to do' ),
+				filterBy: false,
+				getValue: ( { item: { isWaiting } } ) =>
+					isWaiting ? __( 'Waiting for a person' ) : __( 'Done' ),
+			},
 			{ id: 'title', label: __( 'Title' ), filterBy: false },
 			{
 				id: 'reason',
@@ -114,59 +138,59 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 				filterBy: false,
 				enableSorting: false,
 			},
-			{
-				id: 'from',
-				label: __( 'From' ),
-				filterBy: false,
-				getValue: ( { item: { app, person } } ) =>
-					sprintf(
-						/* translators: 1: Name of an app. 2: Name of the person that it works for. */
-						__( '%1$s for %2$s' ),
-						app,
-						person
-					),
-			},
+			{ id: 'from', label: __( 'From' ), filterBy: false },
 			{
 				id: 'time',
-				label: __( 'Proposed' ),
+				label: __( 'When' ),
 				filterBy: false,
 				enableSorting: false,
 				getValue: ( { item: { timeAgo } } ) => timeAgo,
 			},
 			{
 				id: 'state',
-				label: __( 'To check' ),
+				label: __( 'What to know' ),
 				filterBy: false,
-				getValue: ( { item: { isOutdated, note } } ) =>
-					[ note, isOutdated && __( 'Page has changed' ) ]
-						.filter( Boolean )
-						.join( ' · ' ),
+				enableSorting: false,
 			},
 		],
 		[]
 	);
 	const actions = useMemo(
-		(): Action< Proposal >[] => [
+		(): Action< Change >[] => [
 			{
 				id: 'open',
 				label: __( 'Look at it' ),
 				isPrimary: true,
+				isEligible: ( { isWaiting } ) => isWaiting,
 				callback: ( [ item ] ) =>
 					window.location.assign( getOpenUrl( item ) ),
 			},
 			{
 				id: 'markup',
 				label: __( 'Show the markup' ),
-				isEligible: ( { editorUrl } ) => !! editorUrl,
-				callback: ( [ { id } ] ) =>
-					void admin.navigate( getMarkupUrl( id ) ),
+				isEligible: ( { isWaiting, url } ) => isWaiting && !! url,
+				callback: ( [ item ] ) =>
+					void admin.navigate( getMarkupUrl( item ) ),
+			},
+			{
+				id: 'undo',
+				label: __( 'Undo' ),
+				isPrimary: true,
+				isEligible: ( item ) => item.undo.length > 0,
+				callback: ( [ item ] ) => void undo( item ),
 			},
 		],
-		[ admin ]
+		[ admin, undo ]
 	);
 	const { data: shown, paginationInfo } = useMemo(
-		() => filterSortAndPaginate( proposals, view, fields ),
-		[ proposals, view, fields ]
+		() =>
+			// They come in groups, so the order stays the one of PHP.
+			filterSortAndPaginate(
+				changes,
+				{ ...view, groupBy: undefined },
+				fields
+			),
+		[ changes, view, fields ]
 	);
 
 	return (
@@ -261,9 +285,9 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 									</Link>
 								) }
 								<Link
-									href={ current.editorUrl || open.editUrl }
+									href={ current.url || open.editUrl }
 								>
-									{ current.editorUrl
+									{ current.url
 										? __( 'Show the changes on the page' )
 										: __( 'Edit it yourself' ) }
 								</Link>
@@ -292,13 +316,11 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 				) : undefined
 			}
 		>
-			{ isMissing && (
+			{ gone && (
 				<div className="admin-app__proposal-gone">
 					<Notice.Root intent="info">
 						<Notice.Description>
-							{ __(
-								'This proposal is gone. Somebody has decided about it, or it is about something that you can not publish.'
-							) }
+							{ gone }
 						</Notice.Description>
 					</Notice.Root>
 				</div>
@@ -312,16 +334,22 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 					actions={ actions }
 					paginationInfo={ paginationInfo }
 					defaultLayouts={ { table: {} } }
-					getItemId={ ( { id } ) => String( id ) }
-					renderItemLink={ ( { item, children, ...props } ) => (
-						<a { ...props } href={ getOpenUrl( item ) }>
-							{ children }
-						</a>
-					) }
+					getItemId={ ( { id } ) => id }
+					renderItemLink={ ( { item, children, ...props } ) =>
+						getOpenUrl( item ) ? (
+							<a { ...props } href={ getOpenUrl( item ) }>
+								{ children }
+							</a>
+						) : (
+							<span className={ props.className }>
+								{ children }
+							</span>
+						)
+					}
 					phoneFields={ () => [ 'from', 'time' ] }
-					emptyTitle={ __( 'No proposals' ) }
+					emptyTitle={ __( 'No changes' ) }
 					emptyText={ __(
-						'When an app or an AI may only propose changes to what visitors see, they wait here for a person.'
+						'When apps or AI work on this site, this is where you see what they did, undo it, and decide about what waits for you.'
 					) }
 				>
 					<DataViews.Layout />
@@ -329,7 +357,11 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 			</div>
 			{ isAsking && current && (
 				<ConfirmDialog
-					title={ getQuestionTitle( current ) }
+					title={
+						current.isOutdated
+							? __( 'Publish over the newer changes?' )
+							: __( 'Publish this too?' )
+					}
 					text={ [
 						current.warning,
 						current.isOutdated &&
@@ -347,6 +379,15 @@ export function ProposalsScreen( { screen }: { screen: ProposalsData } ) {
 					isDestructive={ current.isOutdated }
 					onConfirm={ () => void decide( 'publish', current ) }
 					onClose={ () => setIsAsking( false ) }
+				/>
+			) }
+			{ undoQuestion && (
+				<ConfirmDialog
+					title={ __( 'Undo this?' ) }
+					text={ undoQuestion.text }
+					label={ __( 'Undo' ) }
+					onConfirm={ () => void undo( undoQuestion.change, true ) }
+					onClose={ () => setUndoQuestion( null ) }
 				/>
 			) }
 		</AdminScreen>
