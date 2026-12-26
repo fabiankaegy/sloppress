@@ -44,6 +44,7 @@ import {
 	usePrivateStyleOverride,
 	useBlockSettings,
 } from './utils';
+import { useSpacePreview } from './block-space';
 import {
 	BlockStyleStateProvider,
 	DEFAULT_BLOCK_STYLE_STATE,
@@ -1628,7 +1629,8 @@ function useBlockProps( {
 		viewportSettings,
 	] );
 
-	usePrivateStyleOverride( { css: styles, clientId } );
+	const shownStyles = useSpacePreview( clientId, styles );
+	usePrivateStyleOverride( { css: shownStyles, clientId } );
 
 	return addSaveProps(
 		{ className: blockElementsContainerIdentifier },

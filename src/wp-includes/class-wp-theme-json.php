@@ -802,6 +802,12 @@ class WP_Theme_JSON {
 				$media_queries[ "@{$name}" ] = $size['media_query'];
 			}
 		}
+		// The space of a block is not a part of the screen, so it cannot be together with the desktop.
+		if ( empty( $options['include_desktop'] ) ) {
+			foreach ( WP_Viewport_Sizes::get_containers( $viewport_settings ) as $name => $size ) {
+				$media_queries[ "@{$name}" ] = $size['media_query'];
+			}
+		}
 		return $media_queries;
 	}
 
@@ -1975,15 +1981,44 @@ class WP_Theme_JSON {
 	 */
 	protected function get_block_classes( $style_nodes ) {
 		$block_rules = '';
+		$in_space    = array();
 
 		foreach ( $style_nodes as $metadata ) {
 			if ( null === $metadata['selector'] ) {
 				continue;
 			}
 			$block_rules .= static::get_styles_for_block( $metadata );
+			if ( isset( $metadata['name'] ) && $this->has_container_styles( $metadata['path'] ) ) {
+				$in_space[] = static::$blocks_metadata[ $metadata['name'] ]['selector'];
+			}
+		}
+
+		foreach ( array_unique( $in_space ) as $selector ) {
+			$block_rules .= WP_Viewport_Sizes::get_container_css( ":is({$selector})" );
 		}
 
 		return $block_rules;
+	}
+
+	/**
+	 * Checks whether the styles of a block depend on the width of the space that it has.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $path Path of the styles.
+	 * @return bool Whether they do.
+	 */
+	private function has_container_styles( array $path ): bool {
+		$sizes  = WP_Viewport_Sizes::get_containers( $this->theme_json['settings']['viewport'] ?? null );
+		$styles = $sizes ? _wp_array_get( $this->theme_json, $path, array() ) : array();
+		foreach ( array( $styles, ...array_values( is_array( $styles['variations'] ?? null ) ? $styles['variations'] : array() ) ) as $part ) {
+			foreach ( $sizes as $name => $size ) {
+				if ( ! empty( $part[ "@{$name}" ] ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**

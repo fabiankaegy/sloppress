@@ -1009,6 +1009,10 @@
 									"description": "Smallest width of the screen, for sizes that are larger than a desktop.",
 									"type": "string",
 									"pattern": "^(?:\\d+|\\d*\\.\\d+)(?:px|em|rem)$"
+								},
+								"container": {
+									"description": "Whether the size is about the space that a block has, which is the width of the block around it, and not about the screen.",
+									"type": "boolean"
 								}
 							},
 							"oneOf": [

@@ -36,6 +36,19 @@ describe( 'getDesignedState', () => {
 		expect( getDesignedState( state, 'other' ) ).toBeNull();
 	} );
 
+	it( 'is the space of a block, too', () => {
+		const value = {
+			custom: 'default',
+			pseudo: 'default',
+			space: '@narrow',
+		};
+		const state = getState( 'query', { clientId: 'query', value } );
+		expect( getDesignedState( state, 'hint' ) ).toEqual( {
+			clientId: 'query',
+			name: '@narrow',
+		} );
+	} );
+
 	it( 'is nothing for other states', () => {
 		const value = {
 			...noResults.value,

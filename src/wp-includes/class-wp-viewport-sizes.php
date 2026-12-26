@@ -24,6 +24,14 @@
  * smaller one ends, and a size with `min` ends where the next larger one starts. What is
  * between them is the desktop, which has no name in the styles.
  *
+ * A size with `"container": true` is not about the screen, but about the space that a block has:
+ * the width of the block around it. So the same card can be a row in the content and a stack
+ * in the sidebar.
+ *
+ *     "narrow": { "label": "Narrow space", "max": "480px", "container": true }
+ *
+ * These sizes share the widths among themselves in the same way. What is left has no name.
+ *
  * Mirror of `gutenberg/packages/global-styles-engine/src/utils/viewport-sizes.ts`.
  *
  * @since 7.3.0
@@ -31,6 +39,15 @@
  * @access private
  */
 final class WP_Viewport_Sizes {
+
+	/**
+	 * Name of the CSS container whose width counts. The queries name it, so that containers of
+	 * themes and plugins in between do not count.
+	 *
+	 * @since 7.3.0
+	 * @var string
+	 */
+	public const CONTAINER_NAME = 'wp-space';
 
 	/**
 	 * Returns the sizes that a theme adds, in the format of `theme.json`.
@@ -49,31 +66,44 @@ final class WP_Viewport_Sizes {
 			return array();
 		}
 
-		$sizes  = array();
-		$widths = array_map( array( 'WP_Theme_JSON_Sanitizer', 'get_viewport_breakpoint_value_in_pixels' ), array_values( $breakpoints ) );
-		$mins   = array();
+		$to_pixels = array( 'WP_Theme_JSON_Sanitizer', 'get_viewport_breakpoint_value_in_pixels' );
+		$sizes     = array();
+		$widths    = array(
+			'screen'    => array(
+				'max' => array_map( $to_pixels, array_values( $breakpoints ) ),
+				'min' => array(),
+			),
+			'container' => array(
+				'max' => array(),
+				'min' => array(),
+			),
+		);
 		foreach ( $settings as $name => $size ) {
 			if ( ! self::is_name( $name ) || ! is_array( $size ) || isset( $size['max'], $size['min'] ) ) {
 				continue;
 			}
+			$group = true === ( $size['container'] ?? false ) ? 'container' : 'screen';
 			$bound = isset( $size['max'] ) ? 'max' : 'min';
-			$width = WP_Theme_JSON_Sanitizer::get_viewport_breakpoint_value_in_pixels( $size[ $bound ] ?? null );
-			if ( null === $width || in_array( $width, 'max' === $bound ? $widths : $mins, true ) ) {
+			$width = $to_pixels( $size[ $bound ] ?? null );
+			if ( null === $width || in_array( $width, $widths[ $group ][ $bound ], true ) ) {
 				continue;
 			}
-			if ( 'max' === $bound ) {
-				$widths[] = $width;
-			} else {
-				$mins[ $name ] = $width;
-			}
+			$widths[ $group ][ $bound ][ $name ] = $width;
+
 			$sizes[ $name ] = array( $bound => trim( $size[ $bound ] ) );
 			if ( isset( $size['label'] ) && is_string( $size['label'] ) && '' !== trim( $size['label'] ) ) {
 				$sizes[ $name ]['label'] = sanitize_text_field( $size['label'] );
 			}
+			if ( 'container' === $group ) {
+				$sizes[ $name ]['container'] = true;
+			}
 		}
 
-		$largest = max( $widths );
-		return array_diff_key( $sizes, array_filter( $mins, static fn( $width ) => $width <= $largest ) );
+		foreach ( $widths as $bounds ) {
+			$largest = $bounds['max'] ? max( $bounds['max'] ) : 0;
+			$sizes   = array_diff_key( $sizes, array_filter( $bounds['min'], static fn( $width ) => $width <= $largest ) );
+		}
+		return $sizes;
 	}
 
 	/**
@@ -89,7 +119,7 @@ final class WP_Viewport_Sizes {
 	}
 
 	/**
-	 * Returns all sizes, from small to large.
+	 * Returns the sizes of a screen, from small to large.
 	 *
 	 * @since 7.3.0
 	 *
@@ -98,8 +128,62 @@ final class WP_Viewport_Sizes {
 	 *                                                                     them is `desktop`.
 	 */
 	public static function get_all( $settings ): array {
-		$settings = WP_Theme_JSON_Sanitizer::sanitize_viewport_settings( $settings );
-		$labels   = array(
+		return self::get_sizes( $settings, false );
+	}
+
+	/**
+	 * Returns the sizes of the space that a block has, from small to large.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $settings The setting `viewport`.
+	 * @return array<string, array{ label: string, media_query: string }> The sizes, by name.
+	 */
+	public static function get_containers( $settings ): array {
+		$sizes = self::get_sizes( $settings, true );
+		unset( $sizes['desktop'] );
+		return $sizes;
+	}
+
+	/**
+	 * Returns CSS that lets blocks with styles for their space know its width.
+	 *
+	 * The element around a block is the container, because no element can have styles for its own
+	 * width. A container does not get its width from what is in it, so in a row or stack it has
+	 * to fill the space instead.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $selector Selector of the blocks.
+	 * @return string CSS.
+	 */
+	public static function get_container_css( string $selector ): string {
+		$around = ":has(> {$selector})";
+		return ":where({$around}){container: " . self::CONTAINER_NAME . ' / inline-size;}'
+			. ":where(.is-layout-flex:not(.is-vertical) > {$around}){flex-grow: 1;}"
+			. ":where(.is-layout-flex.is-vertical > {$around}){align-self: stretch;}";
+	}
+
+	/**
+	 * Gives each width to one of the sizes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $settings      The setting `viewport`.
+	 * @param bool  $is_container Whether to return the sizes of the space of a block.
+	 * @return array<string, array{ label: string, media_query: string }> The sizes. What is left is
+	 *                                                                     `desktop`.
+	 */
+	private static function get_sizes( $settings, bool $is_container ): array {
+		$settings = array_filter(
+			WP_Theme_JSON_Sanitizer::sanitize_viewport_settings( $settings ),
+			static fn( $size ) => ( is_array( $size ) && isset( $size['container'] ) ) === $is_container
+		);
+		if ( ! $settings ) {
+			return array();
+		}
+
+		$labels = array(
 			'mobile'  => __( 'Mobile' ),
 			'tablet'  => __( 'Tablet' ),
 			'desktop' => __( 'Desktop' ),
@@ -137,7 +221,7 @@ final class WP_Viewport_Sizes {
 		foreach ( $queries as $name => $query ) {
 			$sizes[ $name ] = array(
 				'label'       => $labels[ $name ],
-				'media_query' => "@media {$query}",
+				'media_query' => ( $is_container ? '@container ' . self::CONTAINER_NAME : '@media' ) . " {$query}",
 			);
 		}
 		return $sizes;

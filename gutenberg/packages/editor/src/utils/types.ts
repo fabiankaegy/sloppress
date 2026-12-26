@@ -24,7 +24,9 @@ export type DeviceType = string;
 
 export type ViewportSettings = Record<
 	string,
-	string | { label?: string; max?: string; min?: string } | undefined
+	| string
+	| { label?: string; max?: string; min?: string; container?: boolean }
+	| undefined
 >;
 
 export interface SiteSettings {

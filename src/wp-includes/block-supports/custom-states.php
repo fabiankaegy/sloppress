@@ -223,6 +223,20 @@ function _wp_hide_block_in_states( $block_content, $config ) {
 				'declarations' => array( 'display' => 'none !important' ),
 			);
 		}
+
+		// The space of the block around this one, such as `@narrow`.
+		foreach ( is_array( $states ) ? WP_Viewport_Sizes::get_containers( wp_get_global_settings( array( 'viewport' ) ) ) : array() as $name => $size ) {
+			if ( false !== ( $states[ "@{$name}" ] ?? null ) ) {
+				continue;
+			}
+			$class_name    = 'wp-block-hidden-' . sanitize_html_class( str_replace( '/', '-', $block_name ) . "-in-{$name}" );
+			$class_names[] = $class_name;
+			$css_rules[]   = array(
+				'selector'     => ".$class_name",
+				'declarations' => array( 'display' => 'none !important' ),
+				'rules_group'  => $size['media_query'],
+			);
+		}
 	}
 	if ( ! $css_rules ) {
 		return $block_content;
@@ -243,3 +257,61 @@ function _wp_hide_block_in_states( $block_content, $config ) {
 
 	return $processor->get_updated_html();
 }
+
+/**
+ * Lets a block know the width of its space, when its styles or what is hidden in it depend on it.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $block_content Rendered block.
+ * @param array  $block         The block.
+ * @return string The block, with a class if it needs one.
+ */
+function _wp_render_block_space_support( $block_content, $block ) {
+	$style = $block['attrs']['style'] ?? null;
+	// Most blocks have neither, so this has to be quick.
+	$has_styles = is_array( $style ) && preg_grep( '/^@/', array_keys( $style ) );
+	$is_around  = ! empty( $block['innerBlocks'] ) && is_string( $block['blockName'] ) && str_contains( $block_content, 'wp-block-hidden-' );
+	if ( ! $has_styles && ! $is_around ) {
+		return $block_content;
+	}
+
+	$is_styled = false;
+	$is_hiding = false;
+	foreach ( WP_Viewport_Sizes::get_containers( wp_get_global_settings( array( 'viewport' ) ) ) as $name => $size ) {
+		$hidden_class = 'wp-block-hidden-' . sanitize_html_class( str_replace( '/', '-', (string) $block['blockName'] ) . "-in-{$name}" );
+		$is_styled    = $is_styled || ( $has_styles && ! empty( $style[ "@{$name}" ] ) );
+		$is_hiding    = $is_hiding || ( $is_around && str_contains( $block_content, $hidden_class ) );
+	}
+
+	/*
+	 * What is hidden belongs to the closest block around it that has styles for the size, and
+	 * otherwise to the closest one of its type. A block without a layout, such as an image, is
+	 * the same: a picture in a card follows the space of the card. Inner blocks render first, so
+	 * a block takes both over from the ones in it.
+	 */
+	$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $block['blockName'] );
+	$has_layout = 'core/media-text' === $block['blockName'] || block_has_support( $block_type, 'layout' );
+	if ( $is_styled && ! $has_layout ) {
+		$is_styled = false;
+		$is_hiding = true;
+	}
+	$has_closer_one = $is_hiding && str_contains( $block_content, 'wp-follows-space' );
+	$processor      = new WP_HTML_Tag_Processor( $block_content );
+	if ( ( ! $is_styled && ( ! $is_hiding || $has_closer_one ) ) || ! $processor->next_tag() ) {
+		return $block_content;
+	}
+
+	$processor->add_class( $is_styled ? 'wp-in-space' : 'wp-follows-space' );
+	while ( $is_styled && $has_closer_one && $processor->next_tag( array( 'class_name' => 'wp-follows-space' ) ) ) {
+		$processor->remove_class( 'wp-follows-space' );
+	}
+	if ( ! wp_style_is( 'wp-block-space', 'registered' ) ) {
+		wp_register_style( 'wp-block-space', false );
+		wp_add_inline_style( 'wp-block-space', WP_Viewport_Sizes::get_container_css( ':is(.wp-in-space, .wp-follows-space)' ) );
+	}
+	wp_enqueue_style( 'wp-block-space' );
+	return $processor->get_updated_html();
+}
+add_filter( 'render_block', '_wp_render_block_space_support', 20, 2 );

@@ -9,7 +9,8 @@ type ViewportBreakpoint = keyof typeof DEFAULT_VIEWPORT_BREAKPOINTS;
 
 /** A size of `mobile` or `tablet`, or one that the theme adds. */
 export type ViewportSizeSettings =
-	string | { label?: string; max?: string; min?: string };
+	| string
+	| { label?: string; max?: string; min?: string; container?: boolean };
 export type ViewportSettings = Record<
 	string,
 	ViewportSizeSettings | undefined

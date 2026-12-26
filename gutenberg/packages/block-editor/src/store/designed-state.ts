@@ -1,17 +1,19 @@
 /**
  * The state of a block that someone designs, such as a query without results.
  *
- * It is the `custom` part of the selected style state. That ends when another block is
+ * It is the `custom` part of the selected style state, or the `space` of the block, such as
+ * `@narrow`. That ends when another block is
  * selected, but here people also select what is in the block, to say what does not show in
  * the state. So it goes on as long as the selection is in the block.
  */
+import { hasBlockSupport } from '@wordpress/blocks';
 import { createSelector } from '@wordpress/data';
 import type { Reducer, State } from './types';
 
 export interface DesignedState {
 	/** The block that is in the state. */
 	clientId: string;
-	/** Name of the state, such as `-no-results`. */
+	/** Name of the state, such as `-no-results`, or of the space, such as `@narrow`. */
 	name: string;
 }
 
@@ -25,9 +27,11 @@ const isWithin = ( state: State, clientId: string, owner: string ) => {
 
 const getDesigned = ( state?: State ) => {
 	const { clientId, value } = state?.selectedBlockStyleState ?? {};
-	return clientId && value?.custom && value.custom !== 'default'
-		? { clientId, name: value.custom }
-		: null;
+	const name =
+		value?.custom && value.custom !== 'default'
+			? value.custom
+			: value?.space;
+	return clientId && name ? { clientId, name } : null;
 };
 
 /**
@@ -51,6 +55,38 @@ export const getDesignedState = createSelector(
 			? [ state.selectedBlockStyleState, state.blocks.parents ]
 			: [ undefined ]
 );
+
+/**
+ * Whether a block has a layout, and with it a space of its own. A block without one, such as an
+ * image, follows the space of the block around it.
+ *
+ * @param blockName Name of the block type.
+ * @return Whether it has.
+ */
+export const supportsSpace = ( blockName: string ) =>
+	hasBlockSupport( blockName, 'layout' ) || blockName === 'core/media-text';
+
+/**
+ * Returns the size of the space that a block has styles for right now: its own one, or the one
+ * that someone designs for a block around it.
+ *
+ * @param state    Editor state.
+ * @param clientId The block.
+ * @return Name of the size, such as `@narrow`, if there is one.
+ */
+export function getSelectedSpace( state: State, clientId: string ) {
+	// Almost always, nobody designs one.
+	if ( ! state.selectedBlockStyleState?.value?.space ) {
+		return undefined;
+	}
+	const designed = getDesignedState( state, clientId );
+	const block = state.blocks.byClientId.get( clientId );
+	return designed?.name.startsWith( '@' ) &&
+		( designed.clientId === clientId ||
+			( block && ! supportsSpace( block.name ) ) )
+		? designed.name
+		: undefined;
+}
 
 /**
  * Higher-order reducer that keeps the state while the selection stays in its block.

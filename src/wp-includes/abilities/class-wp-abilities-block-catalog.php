@@ -301,7 +301,7 @@ final class WP_Abilities_Block_Catalog {
 						),
 						'screen_sizes' => array(
 							'type'        => 'array',
-							'description' => __( 'Styles without a screen size are for all of them. A block can have others for one size, under its name: `{"style":{"@mobile":{"spacing":{"padding":{"top":"var:preset|spacing|20"}}}}}`. To hide a block at a size, use the name without the `@`: `{"metadata":{"blockVisibility":{"viewport":{"mobile":false}}}}`. It is still on the page then, and everybody can find it, so never hide what only some people may see, such as a price for members.' ),
+							'description' => __( 'Styles without a screen size are for all of them. A block can have others for one size, under its name: `{"style":{"@mobile":{"spacing":{"padding":{"top":"var:preset|spacing|20"}}}}}`. A size with `@container` in its query is about the width of the block around, and not of the screen. To hide a block at a size of the screen, use the name without the `@`: `{"metadata":{"blockVisibility":{"viewport":{"mobile":false}}}}`. It is still on the page then, and everybody can find it, so never hide what only some people may see, such as a price for members.' ),
 							'items'       => array(
 								'type'                 => 'object',
 								'additionalProperties' => false,
@@ -736,7 +736,7 @@ final class WP_Abilities_Block_Catalog {
 
 		$settings     = wp_get_global_settings();
 		$screen_sizes = array();
-		foreach ( WP_Viewport_Sizes::get_all( $settings['viewport'] ?? null ) as $name => $size ) {
+		foreach ( WP_Viewport_Sizes::get_all( $settings['viewport'] ?? null ) + WP_Viewport_Sizes::get_containers( $settings['viewport'] ?? null ) as $name => $size ) {
 			if ( 'desktop' !== $name ) {
 				$screen_sizes[] = array( 'name' => "@{$name}" ) + $size;
 			}
