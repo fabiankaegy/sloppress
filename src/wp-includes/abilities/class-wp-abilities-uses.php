@@ -58,7 +58,7 @@ final class WP_Abilities_Uses {
 						'type'     => array(
 							'type'        => 'string',
 							'enum'        => array( 'wp_template', 'wp_template_part', 'wp_block', 'wp_navigation', 'nav_menu', 'attachment', 'site_fact' ),
-							'description' => __( '`wp_block` is a pattern, `nav_menu` a classic menu, `attachment` an image or another file, and `site_fact` a value from the settings that texts repeat, such as a phone number.' ),
+							'description' => __( '`wp_block` is a pattern, `nav_menu` a classic menu, `attachment` a file, and `site_fact` a value from the settings that texts repeat.' ),
 						),
 						'id'       => array(
 							'type'        => array( 'integer', 'string' ),

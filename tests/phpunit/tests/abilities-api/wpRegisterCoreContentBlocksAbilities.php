@@ -1064,6 +1064,120 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$this->assertSame( array(), $find( 'problems', array( 'search' => 'zebra' ) )['items'] );
 	}
 
+	/**
+	 * @dataProvider data_unfinished
+	 *
+	 * @param string   $content  Block markup.
+	 * @param string[] $expected A part of each message.
+	 */
+	public function test_finds_what_is_not_finished( string $content, array $expected ) {
+		$this->log_in( 'editor' );
+		$this->set_permalink_structure( '/%year%/%postname%/' );
+		create_initial_taxonomies();
+		flush_rewrite_rules();
+		self::factory()->category->create( array( 'slug' => 'news' ) );
+		update_option( 'show_on_front', 'page' );
+		update_option(
+			'page_for_posts',
+			self::factory()->post->create(
+				array(
+					'post_type' => 'page',
+					'post_name' => 'journal',
+				)
+			)
+		);
+		foreach ( array(
+			'about'  => 'publish',
+			'soon'   => 'draft',
+			'thrown' => 'publish',
+		) as $slug => $status ) {
+			$id = self::factory()->post->create(
+				array(
+					'post_type'   => 'page',
+					'post_name'   => $slug,
+					'post_title'  => $slug,
+					'post_status' => $status,
+				)
+			);
+
+			$content = str_replace( "[{$slug}]", (string) $id, $content );
+			if ( 'thrown' === $slug ) {
+				wp_trash_post( $id );
+			}
+		}
+		$id    = self::factory()->post->create( array( 'post_content' => $content ) );
+		$items = wp_get_ability( 'core/content-blocks-query' )->execute(
+			array(
+				'where' => array(
+					'only' => 'unfinished',
+					'ids'  => array( $id ),
+				),
+			)
+		)['items'];
+
+		$problems = $items ? array_merge( ...array_column( $items[0]['blocks'], 'problems' ) ) : array();
+		$this->assertCount( count( $expected ), $problems, implode( ' ', $problems ) );
+		foreach ( $expected as $index => $part ) {
+			$this->assertStringContainsString( $part, $problems[ $index ] );
+		}
+	}
+
+	/**
+	 * Visitors see the buttons of the pattern until somebody replaces them.
+	 */
+	public function test_finds_sample_buttons_of_patterns() {
+		$this->log_in( 'editor' );
+		$button  = static fn( string $text, string $attributes = '' ): string => "<!-- wp:button{$attributes} --><div class=\"wp-block-button\"><a class=\"wp-block-button__link wp-element-button\">{$text}</a></div><!-- /wp:button -->";
+		$pattern = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_content' => '<!-- wp:buttons {"metadata":{"name":"Actions","slot":{"type":"free"}}} --><div class="wp-block-buttons">' . $button( 'Start' ) . '</div><!-- /wp:buttons --><!-- wp:buttons --><div class="wp-block-buttons">' . $button( 'Named', ' {"metadata":{"name":"Button","bindings":{"url":{"source":"core/pattern-overrides"}}}}' ) . '</div><!-- /wp:buttons -->',
+			)
+		);
+		$find    = static function ( string $content ): array {
+			$id    = self::factory()->post->create( array( 'post_content' => $content ) );
+			$items = wp_get_ability( 'core/content-blocks-query' )->execute(
+				array(
+					'where' => array(
+						'only' => 'unfinished',
+						'ids'  => array( $id ),
+					),
+				)
+			)['items'];
+			return $items ? $items[0]['blocks'][0]['problems'] : array();
+		};
+
+		$this->assertCount( 2, $find( "<!-- wp:block {\"ref\":{$pattern}} /-->" ) );
+		$this->assertStringContainsString( '“Named”', $find( "<!-- wp:block {\"ref\":{$pattern}} --><!-- wp:slot {\"name\":\"Actions\"} --><!-- /wp:slot --><!-- /wp:block -->" )[0] );
+		$this->assertStringContainsString( '“Start”', $find( "<!-- wp:block {\"ref\":{$pattern},\"content\":{\"Button\":{\"url\":\"http://example.org/\"}}} /-->" )[0] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string[]}>
+	 */
+	public static function data_unfinished(): array {
+		$get_link   = static fn( string $url ): string => "<!-- wp:paragraph --><p><a href=\"{$url}\">Link</a></p><!-- /wp:paragraph -->";
+		$get_button = static fn( string $attributes ): string => "<!-- wp:buttons --><div class=\"wp-block-buttons\"><!-- wp:button --><div class=\"wp-block-button\"><a class=\"wp-block-button__link wp-element-button\"{$attributes}>Go</a></div><!-- /wp:button --></div><!-- /wp:buttons -->";
+		$title      = '<!-- wp:heading {"level":1} --><h1 class="wp-block-heading">Title</h1><!-- /wp:heading -->';
+		return array(
+			'button without a link'   => array( $get_button( '' ), array( 'button has no link' ) ),
+			'button with a link'      => array( $get_button( ' href="/about/"' ), array() ),
+			'button to nothing'       => array( $get_button( ' href="/abuot/"' ), array( '/abuot/ leads to nothing' ) ),
+			'link without an address' => array( $get_link( '#' ), array( 'no address' ) ),
+			'page'                    => array( $get_link( '/about/' ) . $get_link( 'http://example.org/about/#more' ), array() ),
+			'page that is not there'  => array( $get_link( 'http://example.org/abuot/' ), array( 'leads to nothing' ) ),
+			'page in the trash'       => array( $get_link( '/?page_id=[thrown]' ), array( 'in the trash' ) ),
+			'draft'                   => array( $get_link( '/?page_id=[soon]' ), array( '“soon” is not published' ) ),
+			'category'                => array( $get_link( '/category/news/' ) . $get_link( '/category/nwes/' ), array( '/category/nwes/' ) ),
+			'archives and files'      => array( $get_link( '/' ) . $get_link( '/journal/' ) . $get_link( '/2026/' ) . $get_link( '/feed/' ) . $get_link( '/wp-content/uploads/a.pdf' ) . $get_link( '/wp-login.php' ) . $get_link( '#more' ), array() ),
+			'other sites'             => array( $get_link( 'https://example.com/nothing/' ) . $get_link( 'mailto:a@example.com' ) . $get_link( 'tel:123' ), array() ),
+			'two main headings'       => array( $title . $get_link( '/about/' ) . $title, array( 'second main heading' ) ),
+			'one main heading'        => array( $title, array() ),
+		);
+	}
+
 	public function test_says_what_to_do_when_nothing_is_found() {
 		$this->log_in( 'editor' );
 
@@ -1342,5 +1456,30 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$error  = $this->assert_creates_nothing( 'content_invalid_attribute', array( 'type' => 'test_no_editor' ) + $blocks );
 		$this->assertStringContainsString( 'The blocks attribute is only supported for post types that support the editor feature.', $error->get_error_message() );
 		$this->assert_creates_nothing( 'locked', array( 'type' => 'test_locked' ) + $blocks );
+	}
+
+	/**
+	 * Raw content is saved without the checks of `blocks`, so the answer says what is wrong with it.
+	 */
+	public function test_says_what_is_wrong_with_raw_content() {
+		$this->log_in( 'administrator' );
+		$html   = '<!-- wp:html --><h2>Title</h2><!-- /wp:html -->';
+		$result = $this->create( array( 'content' => $html ) );
+		$this->assertSame( array( 'raw_html' ), array_column( $result['problems'], 'code' ) );
+
+		// Only what is new.
+		$update = static fn( string $content ) => wp_get_ability( 'core/content-update' )->execute(
+			array(
+				'where' => array(
+					'type' => 'page',
+					'id'   => $result['id'],
+				),
+				'data'  => compact( 'content' ),
+			)
+		);
+		$this->assertArrayNotHasKey( 'problems', $update( $html . '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->' ) );
+		$this->assertSame( array( 'invalid_markup' ), array_column( $update( $html . '<!-- wp:heading --><p>Text</p><!-- /wp:heading -->' )['problems'], 'code' ) );
+		// Content of the classic editor has no blocks.
+		$this->assertArrayNotHasKey( 'problems', $update( '<p>Text</p>' ) );
 	}
 }
