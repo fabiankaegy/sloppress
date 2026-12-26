@@ -39,6 +39,10 @@ if ( ! defined( 'ABSPATH' ) || ! class_exists( AbstractOpenAiCompatibleResponses
 
 const ID = 'openai-text';
 
+// The names that WordPress gives to the key of OpenAI.
+const KEY_OPTION   = 'connectors_ai_openai_api_key';
+const KEY_CONSTANT = 'OPENAI_API_KEY';
+
 /**
  * A model.
  */
@@ -149,13 +153,18 @@ function share_key_field( \WP_Connector_Registry $registry ): void {
 		return;
 	}
 	$mine = $registry->unregister( ID );
-	if ( AiClient::defaultRegistry()->hasProvider( 'openai' ) ) {
-		// The card of the other plugin has the key for both.
-		return;
-	}
 	if ( $registry->is_registered( 'openai' ) ) {
-		$mine['authentication'] = $registry->unregister( 'openai' )['authentication'];
+		if ( AiClient::defaultRegistry()->hasProvider( 'openai' ) ) {
+			// The card of the other plugin has the key for both.
+			return;
+		}
+		$registry->unregister( 'openai' );
 	}
+	$mine['authentication'] = array(
+		'setting_name'  => KEY_OPTION,
+		'constant_name' => KEY_CONSTANT,
+		'env_var_name'  => KEY_CONSTANT,
+	) + $mine['authentication'];
 	$mine['plugin']['file'] = plugin_basename( __FILE__ );
 	$registry->register( ID, $mine );
 }
@@ -165,13 +174,11 @@ add_action( 'wp_connectors_init', __NAMESPACE__ . '\\share_key_field' );
  * Gives the provider the key, from the same places and in the same order as WordPress does it for others.
  */
 function set_key(): void {
-	$connectors = wp_get_connectors();
-	$auth       = ( $connectors['openai'] ?? $connectors[ ID ] ?? array() )['authentication'] ?? array();
-	$key        = getenv( $auth['env_var_name'] ?? 'OPENAI_API_KEY' );
-	if ( ! $key && defined( $auth['constant_name'] ?? 'OPENAI_API_KEY' ) ) {
-		$key = constant( $auth['constant_name'] ?? 'OPENAI_API_KEY' );
+	$key = getenv( KEY_CONSTANT );
+	if ( ! $key && defined( KEY_CONSTANT ) ) {
+		$key = constant( KEY_CONSTANT );
 	}
-	$key = $key ? $key : get_option( $auth['setting_name'] ?? '', '' );
+	$key = $key ? $key : get_option( KEY_OPTION, '' );
 	if ( $key && is_string( $key ) ) {
 		AiClient::defaultRegistry()->setProviderRequestAuthentication( ID, new ApiKeyRequestAuthentication( $key ) );
 	}

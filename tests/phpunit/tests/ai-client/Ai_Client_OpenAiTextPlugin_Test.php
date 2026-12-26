@@ -2,6 +2,7 @@
 
 use Slopfork\OpenAiText\Provider;
 use WordPress\AiClient\AiClient;
+use WordPress\AiClient\Providers\AbstractProvider;
 use WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiProvider;
 use WordPress\AiClient\Providers\ApiBasedImplementation\ListModelsApiBasedProviderAvailability;
 use WordPress\AiClient\Providers\Contracts\ModelMetadataDirectoryInterface;
@@ -39,6 +40,11 @@ class Ai_Client_OpenAiTextPlugin_Test extends WP_UnitTestCase {
 		$this->default = new ReflectionProperty( AiClient::class, 'defaultRegistry' );
 		$this->before  = $this->default->getValue();
 		$this->default->setValue( null, null );
+		// A provider keeps its key and its models in there.
+		foreach ( array( 'availabilityCache', 'modelMetadataDirectoryCache' ) as $name ) {
+			$cache = new ReflectionProperty( AbstractProvider::class, $name );
+			$cache->setValue( null, array_diff_key( $cache->getValue(), array( Provider::class => true ) ) );
+		}
 		$this->connectors = WP_Connector_Registry::get_instance();
 
 		add_filter(
