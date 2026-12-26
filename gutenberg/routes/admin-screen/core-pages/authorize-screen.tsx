@@ -206,25 +206,24 @@ export function AuthorizeScreen( {
 											html={ fields }
 										/>
 									) }
-								</>
-							) }
-						</Stack>
-					</Section>
-					{ ! isDone && (
-						<Section
-							title={ __( 'What happens next' ) }
-							description={ __(
-								'The application only gets a password if you approve. You can revoke it in your profile at any time.'
-							) }
-						>
-							<dl className="admin-app__outcomes">
-								<dt>{ __( 'If you approve' ) }</dt>
-								<dd>
-									{ request.result }
-									{ request.host && (
-										<code>{ request.host }</code>
+									{ request.host ? (
+										<Notice.Root
+											className="admin-app__application-name"
+											intent="warning"
+										>
+											<Notice.Title>
+												{ request.result }
+											</Notice.Title>
+											<Notice.Description className="admin-app__application-host">
+												<strong>
+													{ request.host }
+												</strong>
+												{ request.caution }
+											</Notice.Description>
+										</Notice.Root>
+									) : (
+										<p>{ request.result }</p>
 									) }
-									{ request.caution }
 									{ request.confirmation && (
 										<CheckboxControl
 											id="confirm_external_redirect"
@@ -234,18 +233,12 @@ export function AuthorizeScreen( {
 											required
 										/>
 									) }
-								</dd>
-								<dt>{ __( 'If you do not approve' ) }</dt>
-								<dd>
-									{ __(
-										'The application gets nothing, and your account stays as it is.'
-									) }
-								</dd>
-							</dl>
-						</Section>
-					) }
+								</>
+							) }
+						</Stack>
+					</Section>
 				</div>
-				<div className="admin-app__form-footer admin-app__answers">
+				<div className="admin-app__form-footer">
 					{ isDone ? (
 						<WCButton
 							__next40pxDefaultSize
@@ -264,9 +257,7 @@ export function AuthorizeScreen( {
 								accessibleWhenDisabled
 								onClick={ reject }
 							>
-								{ __(
-									'No, I do not approve of this connection'
-								) }
+								{ __( 'Cancel' ) }
 							</WCButton>
 							<WCButton
 								__next40pxDefaultSize
@@ -277,7 +268,7 @@ export function AuthorizeScreen( {
 								disabled={ isDisabled }
 								accessibleWhenDisabled
 							>
-								{ __( 'Yes, I approve of this connection' ) }
+								{ __( 'Approve' ) }
 							</WCButton>
 						</>
 					) }

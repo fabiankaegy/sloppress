@@ -124,10 +124,10 @@ class Xmlrpc_Mw_WpXmlrpcServer_MwGetPost_Test extends WP_XMLRPC_UnitTestCase {
 		$post_data = get_post( self::$post_id );
 
 		$this->assertSame( strtotime( $post_data->post_date ), $result['dateCreated']->getTimestamp() );
-		$this->assertSame( strtotime( $post_data->post_date ), $result['date_modified']->getTimestamp() );
+		$this->assertSame( strtotime( $post_data->post_modified ), $result['date_modified']->getTimestamp() );
 
 		$post_date_gmt     = strtotime( get_gmt_from_date( mysql2date( 'Y-m-d H:i:s', $post_data->post_date, false ), 'Ymd\TH:i:s' ) );
-		$post_modified_gmt = strtotime( get_gmt_from_date( mysql2date( 'Y-m-d H:i:s', $post_data->post_date, false ), 'Ymd\TH:i:s' ) );
+		$post_modified_gmt = strtotime( get_gmt_from_date( mysql2date( 'Y-m-d H:i:s', $post_data->post_modified, false ), 'Ymd\TH:i:s' ) );
 
 		$this->assertSame( $post_date_gmt, $result['date_created_gmt']->getTimestamp() );
 		$this->assertSame( $post_modified_gmt, $result['date_modified_gmt']->getTimestamp() );
