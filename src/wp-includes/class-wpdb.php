@@ -315,6 +315,8 @@ class wpdb {
 		'term_relationships',
 		'termmeta',
 		'commentmeta',
+		'runs',
+		'run_events',
 	);
 
 	/**
@@ -455,6 +457,24 @@ class wpdb {
 	 * @var string
 	 */
 	public $termmeta;
+
+	/**
+	 * WordPress Runs table.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @var string
+	 */
+	public $runs;
+
+	/**
+	 * WordPress Run Events table.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @var string
+	 */
+	public $run_events;
 
 	//
 	// Global and Multisite tables

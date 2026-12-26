@@ -675,6 +675,7 @@ function wp_get_screen_words() {
 		'patterns'                 => __( 'reusable blocks, sections, components' ),
 		'navigation'               => __( 'menus, links' ),
 		'font-library.php'         => __( 'typography, Google Fonts' ),
+		'connected-apps'           => __( 'OAuth, tokens, agents, integrations, API access' ),
 		'site-facts'               => __( 'phone number, price, address, live values' ),
 		'options-connectors.php'   => __( 'API keys, AI' ),
 		'widgets.php'              => __( 'sidebar, footer' ),

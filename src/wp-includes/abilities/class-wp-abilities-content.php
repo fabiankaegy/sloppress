@@ -225,14 +225,15 @@ final class WP_Abilities_Content {
 				'label'               => __( 'Create Content' ),
 				'description'         => sprintf(
 					/* translators: %s: Comma-separated list of content types. */
-					__( 'Creates a new content item of one of these types: %s. Requires an authenticated user who can create items of that type. The item is saved as a draft unless another status is given. Publishing it, scheduling it, or making it private requires the capability to publish items of that type. Each call creates a separate item. Returns the item ID and the default or requested `fields`. If the current user cannot read the saved item, only its ID is returned. Send the content as `blocks` instead of writing block markup by hand: get their attributes from `core/block-types-query`, and colors and sizes from `core/design-tokens-get`. If there is a problem with a block, nothing is created.' ),
+					__( 'Creates a new content item of one of these types: %s. Requires an authenticated user who can create items of that type. The item is saved as a draft unless another status is given. Publishing it, scheduling it, or making it private requires the capability to publish items of that type. Each call creates a separate item. Returns the item ID and the default or requested `fields`. If the current user cannot read the saved item, only its ID is returned. Send the content as `blocks`, with attributes from `core/block-types-query`, and colors and sizes from `core/design-tokens-get`.' ),
 					$type_list
 				),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_content_create_input_schema( $post_types, $statuses ),
 				'output_schema'       => $this->get_content_create_output_schema(),
 				'execute_callback'    => function ( $input ) {
-					return $this->execute_content_create( $input );
+					$create = fn() => $this->execute_content_create( $input );
+					return isset( $input['data']['blocks'] ) ? WP_Abilities_Content_Blocks::run_once( $input, $create ) : $create();
 				},
 				'permission_callback' => function ( $input ): bool {
 					return $this->check_create_permission( $input );
@@ -2370,6 +2371,7 @@ final class WP_Abilities_Content {
 	private function get_content_create_output_schema(): array {
 		$schema                = $this->get_content_output_schema();
 		$schema['properties'] += WP_Abilities_Content_Blocks::get_output_schema( __( 'The new blocks, if the item was created from `blocks`. Use their `ref` in `core/content-blocks-update`, without reading the item again.' ) )['properties'];
+		$schema['properties'] += array( 'repeated' => WP_Abilities_Content_Blocks::get_repeated_schema() );
 		return $schema;
 	}
 

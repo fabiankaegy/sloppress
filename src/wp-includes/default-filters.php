@@ -347,6 +347,27 @@ add_action( 'application_password_did_authenticate', 'rest_application_password_
 add_filter( 'rest_authentication_errors', 'rest_application_password_check_errors', 90 );
 add_filter( 'rest_authentication_errors', 'rest_cookie_check_errors', 100 );
 
+// Protected resources. Before other plugins, which refuse everyone who is not logged in.
+add_filter( 'rest_authentication_errors', '_wp_open_oauth_routes', 4 );
+add_filter( 'rest_authentication_errors', '_wp_authenticate_access_token', 5 );
+add_filter( 'rest_post_dispatch', '_wp_add_access_token_challenge', 10, 3 );
+add_filter( 'rest_exposed_cors_headers', '_wp_expose_access_token_challenge' );
+add_action( 'rest_api_init', '_wp_register_protected_resource_routes' );
+add_filter( 'do_parse_request', '_wp_serve_oauth_well_known', 0 );
+
+// Authorization server.
+add_action( 'wp_protected_resources_init', '_wp_register_rest_api_as_protected_resource' );
+add_filter( 'wp_protected_resource_authorization_servers', '_wp_add_oauth_server', 0 );
+add_filter( 'wp_verify_access_token', array( 'WP_Connected_Apps', 'verify_access_token' ), 10, 2 );
+add_filter( 'wp_verify_access_token_connection', array( 'WP_Connected_Apps', 'verify_connection' ), 10, 2 );
+add_action( 'rest_api_init', '_wp_register_oauth_server_routes' );
+add_action( 'login_form_authorize_app', '_wp_load_oauth_consent' );
+add_action( 'wp_app_connected', '_wp_send_connected_app_email' );
+add_action( 'wp_set_password', '_wp_end_connected_apps_after_password_change', 10, 3 );
+add_action( 'profile_update', '_wp_end_connected_apps_after_profile_update', 10, 2 );
+add_action( 'remove_user_from_blog', '_wp_end_connected_apps_of_removed_user' );
+add_action( 'delete_expired_transients', array( 'WP_Connected_Apps', 'delete_expired' ) );
+
 // Application password notifications.
 add_action( 'wp_create_application_password', 'wp_application_password_created_notification', 10, 2 );
 
@@ -471,6 +492,22 @@ add_action( 'wp_privacy_personal_data_cleanup_requests', 'wp_privacy_personal_da
 
 // Cron tasks.
 add_action( 'wp_scheduled_delete', 'wp_scheduled_delete' );
+add_action( 'wp_scheduled_delete', '_wp_delete_old_runs' );
+add_action( 'init', '_wp_register_default_run_limits', 0 );
+add_action( 'wp_continue_runs', array( 'WP_Run_Worker', 'continue_runs' ) );
+add_filter( 'site_status_tests', array( 'WP_Run_Host_Check', 'add_test' ) );
+add_action( 'rest_api_init', array( 'WP_Run_Host_Check', 'register_route' ) );
+add_action( 'deleted_user', '_wp_delete_runs_of_user' );
+add_action( 'remove_user_from_blog', '_wp_delete_runs_of_user' );
+add_action( 'wp_app_disconnected', '_wp_check_runs_after_disconnect' );
+add_action( 'update_option_connected_apps_enabled', '_wp_check_runs_after_apps_changed' );
+add_action( 'delete_option_connected_apps_enabled', '_wp_check_runs_after_apps_changed' );
+add_action( 'wp_set_password', '_wp_check_runs_after_new_password', 10, 3 );
+add_action( 'profile_update', '_wp_check_runs_after_profile_update', 10, 2 );
+add_action( 'updated_user_meta', '_wp_check_runs_of_user', 10, 3 );
+add_action( 'deleted_user_meta', '_wp_check_runs_of_user', 10, 3 );
+add_filter( 'wp_privacy_personal_data_exporters', '_wp_register_runs_exporter' );
+add_filter( 'wp_privacy_personal_data_erasers', '_wp_register_runs_eraser' );
 add_action( 'wp_scheduled_auto_draft_delete', 'wp_delete_auto_drafts' );
 add_action( 'importer_scheduled_cleanup', 'wp_delete_attachment' );
 add_action( 'upgrader_scheduled_cleanup', 'wp_delete_attachment' );
