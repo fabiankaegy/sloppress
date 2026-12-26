@@ -5,6 +5,7 @@ import { AdminPanel } from '@wordpress/routes-admin-app';
 import { Collapsible, Link, SelectControl, Stack } from '@wordpress/ui';
 import type { ComponentProps } from 'react';
 import {
+	alwaysAsks,
 	getAbilityText,
 	getGroupState,
 	getInheritedText,
@@ -237,7 +238,11 @@ function GroupRow( {
 												)
 											}
 											hint={ __( 'As the group' ) }
-											items={ answerItems }
+											items={ answerItems.filter(
+												( { value } ) =>
+													value !== 'allow' ||
+													! alwaysAsks( ability )
+											) }
 											value={ settings.abilities[ name ] }
 											onChange={ ( value ) =>
 												onChange(

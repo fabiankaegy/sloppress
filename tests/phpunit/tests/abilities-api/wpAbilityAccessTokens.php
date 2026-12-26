@@ -157,4 +157,57 @@ class Tests_Abilities_API_WpAbilityAccessTokens extends WP_UnitTestCase {
 		$this->assertSame( 'Desktop app', $app['name'] );
 		$this->assertEqualSets( array( 'Ana', 'Ben' ), $app['people'] );
 	}
+
+	/**
+	 * Work of an app that continues with the token of an app, in both orders. Nothing in it can get rid of a limit.
+	 */
+	public function test_a_token_and_a_caller_inside_of_each_other(): void {
+		wp_set_current_user( $this->claims['user_id'] );
+		add_filter( 'wp_verify_access_token_connection', static fn( $now, $claims ) => $claims, 10, 2 );
+		$limited = array( 'type' => 'ai' );
+		$token   = $this->claims;
+		// The token changes later.
+		$in_token = static function ( callable $callback ) use ( &$token ) {
+			return wp_run_with_access_token( $token, $callback );
+		};
+		$orders   = array(
+			'the caller around the token' => fn() => wp_run_as_ability_caller( $limited, fn() => $in_token( fn() => $this->get_access() ) ),
+			'the token around the caller' => fn() => $in_token( fn() => wp_run_as_ability_caller( $limited, fn() => $this->get_access() ) ),
+		);
+		$set      = static fn( string $app, ?string $choice ) => wp_update_ability_access_settings( 'apps', $app, array( 'groups' => array( 'plugins' => $choice ) ) );
+		foreach ( $orders as $name => $run ) {
+			$this->assertSame( array( 'allow', '' ), $run(), $name );
+			foreach ( array( 'site-ai', 'abc' ) as $app ) {
+				$set( $app, 'read' );
+				$this->assertSame( array( 'off', 'app' ), $run(), "$name: the limit of $app" );
+				$set( $app, null );
+			}
+			$token['scopes'] = array( 'read' );
+			$this->assertSame( array( 'off', 'app' ), $run(), "$name: the scopes" );
+			$token = $this->claims;
+			$this->assertSame( array(), wp_get_ability_callers(), $name );
+			$this->assertNull( wp_get_current_access_token(), $name );
+		}
+	}
+
+	/**
+	 * An AI feature that an app uses goes on with the token of another one. The scopes are the ones of that token, but the
+	 * limits of the first app stay.
+	 */
+	public function test_the_app_around_a_caller_stays_with_another_token(): void {
+		wp_set_current_user( $this->claims['user_id'] );
+		add_filter( 'wp_verify_access_token_connection', static fn( $now, $claims ) => $claims, 10, 2 );
+		$outer = array(
+			'client'     => 'outer',
+			'connection' => 8,
+		) + $this->claims;
+		$run   = fn() => wp_run_with_access_token(
+			$outer,
+			fn() => wp_run_as_ability_caller( array( 'type' => 'ai' ), fn() => wp_run_with_access_token( $this->claims, fn() => $this->get_access() ) )
+		);
+		$this->assertSame( array( 'allow', '' ), $run() );
+		wp_update_ability_access_settings( 'apps', 'outer', array( 'groups' => array( 'plugins' => 'read' ) ) );
+		$this->assertSame( array( 'off', 'app' ), $run() );
+		$this->assertNull( wp_get_current_access_token() );
+	}
 }

@@ -88,6 +88,8 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'no, but to another site'      => array( false, array( 'open_world' => true ), true ),
 			'no'                           => array( false, array( 'destructive' => true ), false ),
 			'yes'                          => array( true, array( 'readonly' => true ), true ),
+			'always'                       => array( 'always', array( 'readonly' => true ), true ),
+			'by input, always'             => array( static fn() => 'always', array(), true ),
 			'by input, no'                 => array( static fn( $input ) => 2 === $input['x'], array(), false ),
 			'by input, yes'                => array( static fn( $input ) => 1 === $input['x'], array(), true ),
 			'by input, nothing'            => array( static fn() => null, array(), true ),
@@ -100,6 +102,44 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 				true,
 			),
 		);
+	}
+
+	public function test_only_a_clear_word_or_an_error_means_always() {
+		$get = fn( $needs, $annotations = array() ) => $this->create( array( 'needs_person' => $needs ), $annotations )->always_needs_person( 1 );
+		$this->assertTrue( $get( 'always' ) );
+		$this->assertTrue( $get( static fn( $input ) => 1 === $input ? 'always' : false ) );
+		$this->assertTrue(
+			$get(
+				static function () {
+					throw new RuntimeException( 'x' );
+				}
+			)
+		);
+		foreach ( array( true, false, static fn() => true, static fn() => 'yes', static fn() => null ) as $needs ) {
+			$this->assertFalse( $get( $needs, array( 'open_world' => true ) ) );
+		}
+		$this->assertFalse( $this->create( array() )->always_needs_person() );
+	}
+
+	public function test_code_only_counts_for_who_can_save_it() {
+		$input = array(
+			'data' => array(
+				'title'   => 'Prices < 20 & more',
+				'content' => '<!-- wp:html {"x":"\\u003cscript\\u003e"} --><iframe src="//x.example"></iframe><p onclick="x()">a</p><!-- /wp:html -->',
+			),
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertSame( array(), _wp_find_code_in_ability_input( $input ) );
+
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		grant_super_admin( $admin );
+		wp_set_current_user( $admin );
+		$found = implode( ' ', _wp_find_code_in_ability_input( $input ) );
+		$this->assertStringContainsString( 'iframe', $found );
+		$this->assertStringContainsString( 'onclick', $found );
+		unset( $input['data']['content'] );
+		$this->assertSame( array(), _wp_find_code_in_ability_input( $input ) );
+		$this->assertNotEmpty( _wp_find_code_in_ability_input( array( 'blocks' => array( (object) array( 'attributes' => array( 'content' => '<script>x()</script>' ) ) ) ) ) );
 	}
 
 	public function test_a_wrong_mark_is_an_error() {

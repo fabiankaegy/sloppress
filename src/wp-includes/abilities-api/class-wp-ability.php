@@ -114,10 +114,10 @@ class WP_Ability {
 	protected $output_schema = array();
 
 	/**
-	 * Whether a person has to agree before an agent runs the ability: a boolean, or a function that gets the input.
+	 * Whether a person has to agree before an agent runs the ability: a boolean, 'always', or a function that gets the input.
 	 *
 	 * @since 7.3.0
-	 * @var bool|callable|null
+	 * @var bool|string|callable|null
 	 */
 	protected $needs_person = null;
 
@@ -451,9 +451,9 @@ class WP_Ability {
 			);
 		}
 
-		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && ! is_callable( $args['needs_person'] ) ) {
+		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && 'always' !== $args['needs_person'] && ! is_callable( $args['needs_person'] ) ) {
 			throw new InvalidArgumentException(
-				__( 'The ability properties should provide a boolean or a function as `needs_person`.' )
+				__( 'The ability properties should provide a boolean, `always` or a function as `needs_person`.' )
 			);
 		}
 
@@ -606,12 +606,18 @@ class WP_Ability {
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input Optional. The input. Default `null`.
-	 * @return list<string> 'read', 'change', 'live' and 'delete', at least one of them, and 'person' when a person has to
-	 *                      decide about it, see needs_person().
+	 * @return list<string> 'read', 'change', 'live' and 'delete', at least one of them, 'person' when a person has to decide
+	 *                      about it, see needs_person(), and 'always' when no setting changes that.
 	 */
 	public function get_effects( $input = null ): array {
 		$effects = $this->get_declared_effects( $input );
-		return $this->needs_person( $input ) ? array_merge( $effects, array( 'person' ) ) : $effects;
+		if ( $this->needs_person( $input ) ) {
+			$effects[] = 'person';
+		}
+		if ( $this->always_needs_person( $input ) ) {
+			$effects[] = 'always';
+		}
+		return $effects;
 	}
 
 	/**
@@ -650,7 +656,7 @@ class WP_Ability {
 	 * @return bool Whether it does.
 	 */
 	public function can_need_person(): bool {
-		return null !== $this->needs_person && ! is_bool( $this->needs_person );
+		return null !== $this->needs_person && ! is_bool( $this->needs_person ) && 'always' !== $this->needs_person;
 	}
 
 	/**
@@ -698,23 +704,47 @@ class WP_Ability {
 	 */
 	public function needs_person( $input = null ): bool {
 		$annotations = (array) $this->get_meta_item( 'annotations' );
-		if ( true === ( $annotations['open_world'] ?? null ) ) {
-			// It can send what the agent has read to somebody else, for example in an address.
-			return true;
-		}
+		// It can send what the agent has read to somebody else, for example in an address.
+		return true === ( $annotations['open_world'] ?? null ) || false !== $this->get_need( $input );
+	}
 
-		$needs = $this->needs_person;
-		if ( null === $needs ) {
-			return true !== ( $annotations['readonly'] ?? null );
+	/**
+	 * Says whether a person has to agree in any case. No setting of the site goes over that.
+	 *
+	 * It is for the few things after which somebody else could have the site, or that nobody brings back: users, what an app
+	 * may do, scripts, and deleting for good.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return bool Whether it is one of these.
+	 */
+	public function always_needs_person( $input = null ): bool {
+		return 'always' === $this->get_need( $input );
+	}
+
+	/**
+	 * Returns the mark of the ability for an input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return bool|string Whether it needs a person, or 'always'.
+	 */
+	private function get_need( $input ) {
+		$need = $this->needs_person;
+		if ( null === $need ) {
+			return true !== ( ( (array) $this->get_meta_item( 'annotations' ) )['readonly'] ?? null );
 		}
-		if ( ! is_bool( $needs ) ) {
+		if ( ! is_bool( $need ) && 'always' !== $need ) {
 			try {
-				$needs = is_callable( $needs ) ? $needs( $input ) : true;
+				$need = $need( $input );
 			} catch ( Throwable $error ) {
-				$needs = true;
+				// Nobody knows what it would do.
+				$need = 'always';
 			}
 		}
-		return false !== $needs;
+		return false === $need || 'always' === $need ? $need : true;
 	}
 
 	/**

@@ -83,7 +83,9 @@ function wp_run_as_ability_caller( array $caller, callable $callback ) {
 			);
 		}
 	}
-	$wp_ability_callers = array_merge( (array) $before, $callers );
+	// Also who sent the request, because something inside can go on with the access token of another app.
+	$request            = $before ? null : _wp_get_ability_caller_of_request();
+	$wp_ability_callers = array_merge( $request ? array( $request ) : (array) $before, $callers );
 	try {
 		return $callback();
 	} finally {
@@ -117,6 +119,24 @@ function wp_get_ability_callers(): array {
 }
 
 /**
+ * Returns the app of an access token.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array $claims What is known about the token.
+ * @return array The app. Tokens of another authorization server may not say which one it is.
+ */
+function _wp_get_ability_caller_of_token( array $claims ): array {
+	return array(
+		'type'   => 'app',
+		'id'     => $claims['client'] ?? '',
+		'name'   => $claims['client_name'] ?? '',
+		'claims' => $claims,
+	);
+}
+
+/**
  * Returns the app that sent the current request.
  *
  * @since 7.3.0
@@ -133,13 +153,7 @@ function _wp_get_ability_caller_of_request(): ?array {
 	$claims = wp_get_current_access_token();
 	$uuid   = rest_get_authenticated_app_password();
 	if ( $claims ) {
-		// Tokens of another authorization server may not say which app it is.
-		$caller = array(
-			'type'   => 'app',
-			'id'     => $claims['client'] ?? '',
-			'name'   => $claims['client_name'] ?? '',
-			'claims' => $claims,
-		);
+		$caller = _wp_get_ability_caller_of_token( $claims );
 	} elseif ( $uuid ) {
 		$password = WP_Application_Passwords::get_user_application_password( get_current_user_id(), $uuid );
 		$caller   = array(
@@ -294,6 +308,10 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 		}
 	}
 
+	if ( in_array( 'always', $effects, true ) ) {
+		$add( 'ask', 'code', __( 'A person always decides about this. No setting changes that.' ) );
+	}
+
 	/**
 	 * Filters whether an app or an AI may use an ability. This can only take away.
 	 *
@@ -423,6 +441,7 @@ function _wp_get_ability_caller_name( array $caller ): string {
  * - `live`: visitors see the change right away.
  * - `delete`: nobody can take it back.
  * - `person`: a person has to decide about it, see WP_Ability::needs_person(). Only the most open choice goes over that.
+ * - `always`: no choice goes over that, see WP_Ability::always_needs_person().
  *
  * @since 7.3.0
  *
@@ -433,7 +452,7 @@ function wp_get_ability_access_choices(): array {
 		'label'   => $label,
 		'short'   => $short,
 		'hint'    => $hint,
-		'answers' => compact( 'read', 'change', 'live', 'delete', 'person' ),
+		'answers' => compact( 'read', 'change', 'live', 'delete', 'person' ) + array( 'always' => 'off' === $person ? 'off' : 'ask' ),
 	);
 	return array(
 		'off'    => $get( __( 'Nothing' ), __( 'Nothing' ), 'off', 'off', 'off', 'off', 'off' ),
@@ -442,7 +461,7 @@ function wp_get_ability_access_choices(): array {
 		'review' => $get( __( 'Change drafts, propose changes to what is published' ), __( 'Propose what visitors see' ), 'allow', 'allow', 'review', 'review' ),
 		'draft'  => $get( __( 'Make changes, ask before visitors see them' ), __( 'Ask before visitors see it' ), 'allow', 'allow', 'ask', 'ask' ),
 		'change' => $get( __( 'Make changes, ask before important ones' ), __( 'Ask if important' ), 'allow', 'allow', 'allow', 'ask', 'ask', __( 'Users, settings, publishing, deleting, and abilities that do not say what they do.' ) ),
-		'all'    => $get( __( 'Everything without asking' ), __( 'Never ask' ), 'allow', 'allow', 'allow', 'allow', 'allow' ),
+		'all'    => $get( __( 'Everything without asking, except for users, code and deleting for good' ), __( 'Ask only for users, code, deleting for good' ), 'allow', 'allow', 'allow', 'allow', 'allow' ),
 	);
 }
 
@@ -683,7 +702,7 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 	$get_group    = static fn( $input ): string => $is_design( $input ) ? 'design' : 'content';
 	$change_post  = static fn( $input ): array => $is_design( $input ) || ( $get_post( $input ) && $is_live( $get_post( $input )->post_status ) ) || $is_live( $get_value( $input, 'data', 'status' ) ) ? array( 'live' ) : array( 'change' );
 	// Where a person can do the same. An answer only counts for the version that the person saw.
-	$post_subject = static function ( $input ) use ( $get_post, $get_value, $is_design ): array {
+	$post_subject  = static function ( $input ) use ( $get_post, $get_value, $is_design ): array {
 		$post = $is_design( $input ) ? WP_Abilities_Content_Blocks::get_post( (array) $input ) : $get_post( $input );
 		if ( ! $post ) {
 			return array();
@@ -707,8 +726,15 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'version' => md5( $post->post_content ),
 		);
 	};
-	$term_subject = static fn( $input ): array => array( 'url' => (string) get_edit_term_link( $get_id( $input ) ) );
-	$user_subject = static fn(): array => array( 'url' => admin_url( 'users.php' ) );
+	$term_subject  = static fn( $input ): array => array( 'url' => (string) get_edit_term_link( $get_id( $input ) ) );
+	$user_subject  = static fn(): array => array( 'url' => admin_url( 'users.php' ) );
+	$media_subject = static fn(): array => array( 'url' => admin_url( 'upload.php' ) );
+	// Visitors see a new featured image right away.
+	$change_media = static function ( $input ) use ( $is_live ): array {
+		$input = (array) json_decode( (string) wp_json_encode( $input ), true );
+		$posts = array_merge( ...array_map( static fn( $item ) => (array) ( ( (array) $item )['featured_image_for'] ?? array() ), array( $input, ...array_values( (array) ( $input['items'] ?? array() ) ) ) ) );
+		return array_any( array_filter( $posts, 'is_numeric' ), static fn( $id ) => $id > 0 && $is_live( get_post_status( (int) $id ) ) ) ? array( 'live' ) : array( 'change' );
+	};
 	$edit_posts   = $get_caps( $post_types, array( 'edit_posts' ) );
 	$block_caps   = array(
 		'content' => $edit_posts,
@@ -802,6 +828,18 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 		'core/media-query'           => array(
 			'group'        => 'media',
 			'capabilities' => $everyone,
+		),
+		'core/media-update'          => array(
+			'group'        => 'media',
+			'capabilities' => $get_caps( array( get_post_type_object( 'attachment' ) ), array( 'edit_posts' ) ),
+			'effects'      => $change_media,
+			'subject'      => $media_subject,
+		),
+		'core/media-upload'          => array(
+			'group'        => 'media',
+			'capabilities' => array( 'upload_files' ),
+			'effects'      => $change_media,
+			'subject'      => $media_subject,
 		),
 		'core/block-types-query'     => array( 'group' => 'design' ),
 		'core/patterns-query'        => array( 'group' => 'design' ),

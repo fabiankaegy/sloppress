@@ -76,6 +76,14 @@ export interface GroupState {
 const isReadOnly = ( { cases }: Ability ) =>
 	cases.every( ( { effects } ) => effects.join() === 'read' );
 
+/**
+ * Whether a person decides in every case. No setting changes that, so nobody can choose "Allowed".
+ * @param ability
+ * @param ability.cases
+ */
+export const alwaysAsks = ( { cases }: Ability ) =>
+	cases.every( ( { effects } ) => effects.includes( 'always' ) );
+
 export function getGroupState(
 	person: Person,
 	settings: Settings,

@@ -22,7 +22,14 @@ const choice = (
 	label: id,
 	short: id,
 	hint: '',
-	answers: { read, change, live, delete: remove, person },
+	answers: {
+		read,
+		change,
+		live,
+		delete: remove,
+		person,
+		always: person === 'off' ? 'off' : 'ask',
+	},
 } );
 
 // The same as `wp_get_ability_access_choices()`.

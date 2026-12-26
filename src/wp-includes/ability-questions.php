@@ -13,7 +13,7 @@
  * It is one list, and not in the files of the abilities, so that it can be read and compared. A person has to agree when
  * others notice it at once, or when nothing brings it back: each change of who can log in, of what visitors can see at all,
  * of the settings, and each deletion. A change to the blocks of a published post or to the styles needs no question,
- * because it has a revision and a way to undo it.
+ * because it has a revision and a way to undo it. `'always'` is for what no setting of the site can turn off.
  *
  * @since 7.3.0
  * @access private
@@ -122,27 +122,40 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 	};
 	$describe_fields           = static fn( $input ): string => _wp_describe_ability_input( (array) ( ( (array) $input )['data'] ?? array() ) );
 
+	// A script can do everything that the next person who opens the page can.
+	$with_code = static fn( $needs, ?callable $describe = null ): array => array(
+		static fn( $input ) => _wp_find_code_in_ability_input( $input ) ? 'always' : ( is_callable( $needs ) ? $needs( $input ) : $needs ),
+		static function ( $input ) use ( $describe ): string {
+			$text  = $describe ? $describe( $input ) : _wp_describe_ability_input( $input );
+			$found = _wp_find_code_in_ability_input( $input );
+			/* translators: %s: List of HTML, such as "<script>, onclick". */
+			return $found ? $text . ' ' . sprintf( __( 'It adds code to the site: %s.' ), _wp_join_for_question( array_map( '_wp_shorten_for_question', $found ) ) ) : $text;
+		},
+	);
+	// Who can register, and what they can do then. WordPress does not offer these to abilities, but a plugin can.
+	$is_about_accounts = static fn( $input ): bool => (bool) array_intersect( array_keys( (array) $input ), array( 'users_can_register', 'default_role', 'admin_email', 'new_admin_email', 'email' ) );
+
 	$questions = array(
 		// They only return something, and are not `readonly` because their input is too long for an address.
 		'core/block-markup-create'   => array( false ),
 		'core/block-markup-validate' => array( false ),
 
 		// There is a way back.
-		'core/content-blocks-update' => array( false, $describe_blocks ),
+		'core/content-blocks-update' => $with_code( false, $describe_blocks ),
 		'core/content-blocks-undo'   => array( false, $describe_blocks ),
-		'core/pattern-create'        => array(
+		'core/pattern-create'        => $with_code(
 			false,
 			/* translators: %s: Title of a pattern. */
 			static fn( $input ): string => isset( ( (array) $input )['title'] ) ? sprintf( __( 'Add the pattern %s?' ), $quote( $input['title'] ) ) : '',
 		),
 		'core/styles-update'         => array( false, $describe_styles ),
-		'core/term-create'           => array(
+		'core/term-create'           => $with_code(
 			false,
 			/* translators: %s: Name of a term. */
 			static fn( $input ): string => sprintf( __( 'Add the term %s?' ), $quote( $get( $input, 'data', 'name' ) ) ),
 		),
 		// The address of a term has no redirect.
-		'core/term-update'           => array(
+		'core/term-update'           => $with_code(
 			static fn( $input ): bool => null !== $get( $input, 'data', 'slug' ),
 			static fn( $input ): string => null === $get( $input, 'data', 'slug' )
 				/* translators: 1: Name of a term. 2: Names and values. */
@@ -151,10 +164,26 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 				: sprintf( __( 'Change the address of %1$s to %2$s? Links to the old one stop working.' ), $get_term( $input ), $quote( $get( $input, 'data', 'slug' ) ) ),
 		),
 
-		'core/content-create'        => array( $changes_what_visitors_see, $describe_post ),
-		'core/content-update'        => array( $changes_what_visitors_see, $describe_post ),
-		'core/content-delete'        => array(
+		'core/content-create'        => $with_code( $changes_what_visitors_see, $describe_post ),
+		'core/content-update'        => $with_code( $changes_what_visitors_see, $describe_post ),
+		// The answer has the old values.
+		'core/media-update'          => $with_code(
+			false,
+			/* translators: %s: Names and values, such as "items.0.alt_text: A red teapot". */
+			static fn( $input ): string => sprintf( __( 'Change the texts of files? %s' ), _wp_describe_ability_input( $input ) )
+		),
+		// It reads any address.
+		'core/media-upload'          => $with_code(
 			true,
+			static function ( $input ): string {
+				$input = (array) $input;
+				unset( $input['data'] );
+				/* translators: %s: Names and values, such as "url: https://example.org/teapot.jpg". */
+				return sprintf( __( 'Add a file to the media library? %s' ), _wp_describe_ability_input( $input ) );
+			}
+		),
+		'core/content-delete'        => array(
+			static fn( $input ) => empty( ( (array) $input )['permanent'] ) ? true : 'always',
 			static function ( $input ) use ( $get_post, $quote ): string {
 				$post  = $get_post( $input );
 				$title = $post ? $quote( $post->post_title ) : __( 'an unknown item' );
@@ -166,27 +195,27 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			},
 		),
 		'core/term-delete'           => array(
-			true,
+			'always',
 			/* translators: %s: Name of a term. */
 			static fn( $input ): string => sprintf( __( 'Delete %s for good?' ), $get_term( $input ) ),
 		),
-		'core/settings-update'       => array(
-			true,
+		'core/settings-update'       => $with_code(
+			static fn( $input ) => $is_about_accounts( $input ) ? 'always' : true,
 			/* translators: %s: Names and values. */
 			static fn( $input ): string => sprintf( __( 'Change these settings of the site? %s' ), _wp_describe_ability_input( $input ) ),
 		),
 		'core/user-create'           => array(
-			true,
+			'always',
 			/* translators: %s: Names and values, such as "username: mara". */
 			static fn( $input ): string => sprintf( __( 'Add a user who can log in to this site? %s' ), $describe_fields( $input ) ),
 		),
 		'core/user-update'           => array(
-			true,
+			'always',
 			/* translators: 1: Name of a user. 2: Names and values, such as "email: mara@example.org". */
 			static fn( $input ): string => sprintf( __( 'Change the user %1$s? %2$s' ), $get_user( $input ), $describe_fields( $input ) ),
 		),
 		'core/user-delete'           => array(
-			true,
+			'always',
 			static function ( $input ) use ( $get_user ): string {
 				$heir = ( (array) $input )['reassign'] ?? null;
 				$text = sprintf(
@@ -209,6 +238,34 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		);
 	}
 	return $args;
+}
+
+/**
+ * Finds HTML in the input of an ability that only people with the capability `unfiltered_html` can save, such as a script.
+ *
+ * For somebody without it, WordPress removes the HTML when it saves, so there is nothing to ask about.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $input The input.
+ * @return string[] What it is, such as `<script>`. Empty when there is none.
+ */
+function _wp_find_code_in_ability_input( $input ): array {
+	if ( ! current_user_can( 'unfiltered_html' ) ) {
+		return array();
+	}
+	$found = array();
+	$read  = static function ( $value ) use ( &$read, &$found ): void {
+		if ( is_array( $value ) || is_object( $value ) ) {
+			array_map( $read, array_values( (array) $value ) );
+		} elseif ( is_string( $value ) && str_contains( $value, '<' ) ) {
+			array_push( $found, ...( WP_Removed_Html::find( $value, wp_kses( $value, 'post' ) ) ?? array( __( 'markup that WordPress can not compare' ) ) ) );
+		}
+	};
+	$read( $input );
+	// The start of a tag says it already.
+	return array_values( array_unique( array_filter( $found, static fn( $name ) => ! str_starts_with( $name, '</' ) ) ) );
 }
 
 /**
