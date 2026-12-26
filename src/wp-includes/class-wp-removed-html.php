@@ -62,34 +62,39 @@ final class WP_Removed_Html {
 	}
 
 	/**
-	 * Returns the elements that are open at the end of some HTML, and that change what the HTML in them does.
+	 * Returns what has to stay in front of some code, so that the code still does what it does now.
 	 *
-	 * A script in a `<template>` does not run, for example. Only elements that are nested correctly count as closed.
+	 * A script in a `<template>` does not run, for example. Which elements are open depends on many rules, such as that a
+	 * paragraph ends an `<svg>`, so the HTML parser decides.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string $html The HTML.
-	 * @return string[] The tags, such as `TEMPLATE`, and `/TEMPLATE` for one that closes something else. All of the
-	 *                  HTML when it ends in the middle of something, such as a comment or a `<textarea>`.
+	 * @param string $html All HTML before the code.
+	 * @return string Empty when no such element is around the code. Otherwise the HTML from
+	 *                there on, and all of it when nobody knows.
 	 */
-	public static function get_open_wrappers( string $html ): array {
-		$open      = array();
+	public static function get_context( string $html ): string {
+		$wrappers  = array( 'FIELDSET', 'FRAMESET', 'MATH', 'NOSCRIPT', 'OBJECT', 'PLAINTEXT', 'SELECT', 'SVG', 'TEMPLATE' );
 		$processor = new WP_HTML_Tag_Processor( $html );
-		while ( $processor->next_tag( array( 'tag_closers' => 'visit' ) ) ) {
-			$tag = $processor->get_tag();
-			if ( ! in_array( $tag, array( 'FRAMESET', 'MATH', 'NOSCRIPT', 'OBJECT', 'PLAINTEXT', 'SELECT', 'SVG', 'TEMPLATE' ), true ) ) {
-				continue;
-			}
-			if ( ! $processor->is_tag_closer() ) {
-				$open[] = $tag;
-			} elseif ( end( $open ) === $tag ) {
-				array_pop( $open );
-			} else {
-				$open[] = "/$tag";
-			}
+		$has_any   = false;
+		while ( ! $has_any && $processor->next_tag() ) {
+			$has_any = in_array( $processor->get_tag(), $wrappers, true );
 		}
-		// A comment, a tag or a text area goes on after this. Nobody knows what it does, so it has to be the same.
-		return $processor->paused_at_incomplete_token() ? array( $html ) : $open;
+		if ( ! $has_any && ! $processor->paused_at_incomplete_token() ) {
+			return '';
+		}
+
+		// The parser does not get to this when a comment, a tag or a text area is still open, or when it gives up.
+		$mark    = 'wp-' . md5( $html );
+		$parser  = WP_HTML_Processor::create_fragment( "$html<wbr id=\"$mark\">" );
+		$context = '';
+		while ( $parser && $parser->next_token() ) {
+			if ( 'WBR' === $parser->get_tag() && $mark === $parser->get_attribute( 'id' ) ) {
+				return $context;
+			}
+			$context = array_intersect( $wrappers, $parser->get_breadcrumbs() ) ? $context . $parser->serialize_token() : '';
+		}
+		return $html;
 	}
 
 	/**

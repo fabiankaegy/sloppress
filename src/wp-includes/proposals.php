@@ -548,7 +548,7 @@ function wp_get_proposal_obstacle( WP_Post $proposal ): string {
  * Finds code that a field of a post does not have yet: what WordPress removes for somebody without `unfiltered_html`.
  *
  * Code that is there already can only stay as it is: in a block that is the same, and at the same place of the same
- * containers. When an element such as `<template>` is around it, that has to stay too.
+ * containers. When an element such as `<template>` is around it, the HTML from there on has to stay too.
  *
  * @since 7.3.0
  * @access private
@@ -583,7 +583,7 @@ function _wp_find_new_code( string $field, string $text, string $current ): arra
 			);
 			$names  = WP_Removed_Html::find( $own, $filter( $own ) ) ?? $broken;
 			if ( $names ) {
-				$with_code[] = array( implode( ' ', WP_Removed_Html::get_open_wrappers( $before ) ) . $around . $own, $names );
+				$with_code[] = array( WP_Removed_Html::get_context( $before ) . $around . $own, $names );
 			}
 			$start = '';
 			$index = 0;

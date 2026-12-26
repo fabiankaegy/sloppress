@@ -735,6 +735,15 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 			'at another place around it'  => array( true, $group( "<template></template><p>$code</p>" ), $group( "<template>$code</template><p></p>" ) ),
 			'a template that goes on'     => array( true, $code, $html( '<noscript><template></noscript>' ) . $code ),
 			'out of a comment'            => array( true, $code, $html( '<!-- ' ) . $code . $html( ' -->' ) ),
+			'a text before a template'    => array( false, $text . $text . $html( '<template>' ) . $code . $html( '</template>' ), $text . $html( '<template>' ) . $code . $html( '</template>' ) ),
+			'a paragraph ends math'       => array( true, $html( '<math>' ) . $text . $code, $html( '<math>' ) . $code . $text ),
+			'math closes itself'          => array( true, $html( '<math/>' ) . $code, $html( '<math>' ) . $code ),
+			'a text area ends a select'   => array( true, $html( '<select>' ) . $html( '<textarea></textarea>' ) . $code, $html( '<select>' ) . $code ),
+			'two templates, swapped'      => array( true, $html( '<template shadowrootmode="open">' ) . $code . $html( '</template><template></template>' ), $html( '<template>' ) . $code . $html( '</template><template shadowrootmode="open"></template>' ) ),
+			'a field set is not disabled' => array( true, $html( '<fieldset>' ) . $code . $html( '</fieldset>' ), $html( '<fieldset disabled>' ) . $code . $html( '</fieldset>' ) ),
+			'a field set in a cell'       => array( true, $code, $html( '<fieldset disabled><table><tr><td></fieldset>' ) . $code ),
+			'a template in a title'       => array( true, $code, $html( '<svg><title><template></title></svg>' ) . $code ),
+			'after plain text'            => array( true, $code, $html( '<plaintext></plaintext>' ) . $code ),
 			'without blocks'              => array( true, '<p>Hi</p><b onclick="b()">x</b>', '<p>Hi</p><b onclick="a()">x</b>' ),
 		);
 	}
