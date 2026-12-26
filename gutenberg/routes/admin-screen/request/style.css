@@ -102,3 +102,17 @@
 		font: var(--wp-admin-text-body);
 	}
 }
+
+.admin-app__request-parts {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xs);
+	/* Below the name, which is next to the checkbox. */
+	margin-inline-start: var(--wpds-dimension-padding-2xl);
+	font: var(--wp-admin-text-body);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+
+	ins {
+		color: var(--wpds-color-foreground-content-neutral);
+		text-decoration: none;
+	}
+}

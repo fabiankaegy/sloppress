@@ -28,11 +28,21 @@ export interface QuestionField {
 export interface QuestionItem {
 	id: string;
 	message: string;
+	/** The same without the question, when that is above all lines. */
+	parts?: {
+		item: string;
+		/** What is different. Each text can be empty. */
+		changes: { label: string; from: string; to: string }[];
+		/** What else a person has to know. */
+		notes: string;
+	} | null;
 }
 
 /** What waits for the person. See `wp_ask_person()` and `WP_Run::ask()`. */
 export interface RequestQuestion {
 	message: string;
+	/** What a yes means. */
+	note?: string;
 	/** What the button says that agrees, such as "Publish". */
 	button?: string;
 	/** What to fill in. Without it, the person agrees to something. */

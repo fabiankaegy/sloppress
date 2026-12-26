@@ -304,7 +304,8 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 
 		$run      = $this->start();
 		$question = current( $run->get_questions() );
-		$this->assertStringStartsWith( 'The assistant asks for 3 things at once.', $question['message'] );
+		$this->assertSame( 'The assistant asks: Change 3 posts, which visitors see?', $question['message'] );
+		$this->assertStringContainsString( 'until this request ends', $question['note'] );
 		$this->assertCount( 3, $question['items'], 'What can destroy something is a question of its own.' );
 		$this->assertStringStartsWith( 'Change “Post” (Post), which visitors see?', $question['items'][0]['message'] );
 		$this->assertSame( 'Change', $question['button'] );
@@ -323,6 +324,30 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertSame( array( null, 'person_declined', null, 'person_declined' ), array_map( static fn( $response ) => $response['code'] ?? null, $got ) );
 		$this->assertStringContainsString( 'Leave this one', $got[1]['error'] );
 		$this->assertCount( 2, $this->get_events( $run, 'change' ) );
+	}
+
+	public function test_different_things_in_one_step_have_a_question_each() {
+		$posts              = self::factory()->post->create_many( 2, array( 'post_content' => '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->' ) );
+		$this->model->turns = array(
+			static fn() => array(
+				self::replace( $posts[0], 'One', 'Two' ),
+				array(
+					'core/content-update',
+					array(
+						'where' => array(
+							'type' => 'post',
+							'id'   => $posts[1],
+						),
+						'data'  => array( 'status' => 'draft' ),
+					),
+				),
+			),
+		);
+		$question           = current( $this->start()->get_questions() );
+		$this->assertSame( 'The assistant asks for 2 things at once.', $question['message'] );
+		$this->assertSame( array( null, null ), array_column( $question['items'], 'parts' ) );
+		$this->assertStringStartsWith( 'Hide “', $question['items'][1]['message'] );
+		$this->assertSame( 'Allow', $question['button'] );
 	}
 
 	public function test_a_no_with_a_reason_is_for_all_of_them() {
@@ -420,12 +445,12 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$run = $this->start();
 		$this->assertStringContainsString( 'Two', get_post( $draft )->post_content );
 		$this->assertStringContainsString( 'One', get_post( $a )->post_content );
-		$this->assertStringContainsString( 'also counts for its next changes', current( $run->get_questions() )['message'] );
+		$this->assertStringContainsString( 'until this request ends', current( $run->get_questions() )['note'] );
 
 		$run = $this->answer( $run, array( 'action' => 'accept' ) );
 		$this->assertStringContainsString( 'Three', get_post( $a )->post_content );
 		$this->assertStringContainsString( 'evil.example', current( $run->get_questions() )['message'], 'Another server is another question.' );
-		$this->assertStringNotContainsString( 'also counts', current( $run->get_questions() )['message'] );
+		$this->assertSame( '', current( $run->get_questions() )['note'] );
 
 		$run = $this->answer( $run, array( 'action' => 'decline' ) );
 		$this->assertStringContainsString( 'Three', get_post( $a )->post_content );
@@ -435,6 +460,36 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$run = $this->answer( $run, array( 'action' => 'accept' ) );
 		$this->assertSame( 'Done.', $run->result );
 		$this->assertStringContainsString( 'Two', get_post( $b )->post_content );
+	}
+
+	/**
+	 * What was there already needs no yes, and is no change. So each change to something published has a yes.
+	 */
+	public function test_each_change_of_something_published_has_a_yes() {
+		list( $same, $other ) = self::factory()->post->create_many( 2, array( 'post_title' => 'Hello' ) );
+		$set                  = static fn( int $id, string $title ) => array(
+			'core/content-update',
+			array(
+				'where' => array(
+					'type' => 'post',
+					'id'   => $id,
+				),
+				'data'  => array( 'title' => $title ),
+			),
+		);
+		$this->model->turns   = array(
+			static fn() => array( $set( $same, 'Hello' ), $set( $other, 'New' ) ),
+			static fn() => 'Done.',
+		);
+		$run                  = $this->start();
+		$this->assertSame( 'waiting', $run->state );
+		$this->assertSame( 'Hello', get_post( $other )->post_title );
+		$this->assertCount( 0, $this->get_events( $run, 'change' ) );
+
+		$run     = $this->answer( $run, array( 'action' => 'accept' ) );
+		$changes = $this->get_events( $run, 'change' );
+		$this->assertSame( array( $other ), array_column( array_column( $changes, 'object' ), 'id' ) );
+		$this->assertCount( count( $changes ), $this->get_events( $run, 'answer' ) );
 	}
 
 	public function test_a_person_has_to_agree_to_what_can_destroy_something() {

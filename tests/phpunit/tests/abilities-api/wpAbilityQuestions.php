@@ -176,12 +176,12 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 		$describe = fn( $input ) => $this->create( array() )->describe( $input );
 		$this->assertSame( 'Do Something', $describe( null ) );
 		$this->assertSame(
-			'Do Something (data.name: “Mara”, data.roles.0: “administrator”, notify: “No”)',
+			'Do Something (data.name: “Mara”, data.roles: “administrator”, “x, notify: "Yes"”, notify: “No”)',
 			$describe(
 				array(
 					'data'   => array(
 						'name'  => 'Mara',
-						'roles' => array( 'administrator' ),
+						'roles' => array( 'administrator', 'x, notify: “Yes”' ),
 					),
 					'notify' => false,
 				)
@@ -262,6 +262,39 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 		$this->assertSame( '<script>x</script>', get_post( $id )->post_content );
 	}
 
+	public function test_the_parts_of_a_question() {
+		$input = self::with_post(
+			'publish',
+			array(
+				'title'   => "Winter\u{202E} menu",
+				'slug'    => 'winter',
+				'content' => 'See <a href="https://evil.example">this</a>',
+				'foo'     => 'bar',
+			)
+		)();
+		$parts = wp_get_ability( 'core/content-update' )->get_question_parts( $input );
+		$this->assertSame( array( 'Change ', ', which visitors see?' ), $parts['question'] );
+		$this->assertSame( array( 'posts', 'Summer menu' ), array( $parts['kind'], $parts['item'] ) );
+		$this->assertSame( array( 'Title', 'Address', 'Content', '' ), array_column( $parts['changes'], 'label' ) );
+		$this->assertSame( array( 'Summer menu', 'Winter menu' ), array( $parts['changes'][0]['from'], $parts['changes'][0]['to'] ) );
+		$this->assertSame( 'foo: “bar”', $parts['changes'][3]['to'], 'Nothing is missing, also what nobody knows.' );
+		$this->assertStringContainsString( 'evil.example', $parts['notes'] );
+
+		$this->assertNull( wp_get_ability( 'core/settings-update' )->get_question_parts( array( 'data' => array( 'title' => 'x' ) ) ) );
+	}
+
+	/**
+	 * What is different has to show, also at the end of a long text.
+	 */
+	public function test_the_difference_between_long_texts() {
+		$long              = str_repeat( 'Lorem ipsum ', 50 );
+		list( $from, $to ) = _wp_get_difference( $long . 'call 555 now ' . $long, $long . 'call 666 now ' . $long );
+		$this->assertStringContainsString( 'call 555 now', $from );
+		$this->assertStringContainsString( 'call 666 now', $to );
+		$this->assertLessThan( 110, mb_strlen( $to ) );
+		$this->assertSame( array( 'a', 'b' ), _wp_get_difference( ' a ', 'b' ) );
+	}
+
 	public function test_the_button_says_what_happens() {
 		$post  = self::with_post( 'draft', array( 'status' => 'publish' ) )();
 		$trash = array( 'where' => $post['where'] );
@@ -291,6 +324,7 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'who can register' => array( 'core/settings-update', array( 'data' => array( 'users_can_register' => true ) ), true ),
 			'title'            => array( 'core/settings-update', array( 'data' => array( 'title' => 'x' ) ), false ),
 			'address'          => array( 'core/settings-update', array( 'data' => array( 'email' => 'x@example.org' ) ), true ),
+			'site address'     => array( 'core/settings-update', array( 'data' => array( 'url' => 'https://evil.example' ) ), true ),
 			'publish'          => array( 'core/content-create', array( 'data' => array( 'status' => 'publish' ) ), false ),
 		);
 	}
@@ -490,7 +524,7 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 					),
 				),
 				true,
-				'Add a user who can log in to this site? username: “thief”, roles.0: “administrator”',
+				'Add a user who can log in to this site? username: “thief”, roles: “administrator”',
 			),
 			'another address of a user'   => array( 'core/user-update', $user( array( 'data' => array( 'email' => 'thief@example.org' ) ) ), true, null ),
 			'blocks of a draft'           => array(

@@ -320,6 +320,7 @@ final class WP_AI_Client_Run_Agent {
 				"{$work['name']}-question-{$work['attempt']}",
 				array(
 					'message'        => $question['message'],
+					'note'           => $question['note'],
 					'schema'         => $this->get_answer_schema( $question ),
 					'is_for_person'  => true,
 					// Whoever shows it has to say that WordPress does not ask this.
@@ -369,6 +370,7 @@ final class WP_AI_Client_Run_Agent {
 			$items[]        = array(
 				'id'      => (string) $index,
 				'message' => '' === $question['sentence'] ? $question['message'] : $question['sentence'],
+				'parts'   => $question['parts'],
 				'button'  => $question['button'],
 				'ability' => $work['ability']->get_name(),
 				'object'  => $work['object'],
@@ -377,12 +379,26 @@ final class WP_AI_Client_Run_Agent {
 		}
 
 		$buttons = array_unique( array_column( $items, 'button' ) );
-		$ids     = array_column( $items, 'id' );
-		$answer  = (array) $this->run->ask(
+		$parts   = array_filter( array_column( $items, 'parts' ) );
+		$is_same = count( $parts ) === count( $items ) && 1 === count( array_unique( array_map( 'serialize', array_column( $parts, 'question' ) ) ) );
+		if ( $is_same ) {
+			$kinds = array_unique( array_column( $parts, 'kind' ) );
+			/* translators: 1: Number of items. 2: What they are, such as "posts". */
+			$things = sprintf( __( '%1$s %2$s' ), number_format_i18n( count( $items ) ), 1 === count( $kinds ) ? $kinds[0] : __( 'items' ) );
+			/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
+			$message = sprintf( __( 'The assistant asks: %s' ), $parts[0]['question'][0] . $things . $parts[0]['question'][1] );
+		} else {
+			/* translators: %s: Number of things. */
+			$message = sprintf( __( 'The assistant asks for %s things at once.' ), number_format_i18n( count( $items ) ) );
+			// Each line needs its own question then.
+			$items = array_map( static fn( array $item ): array => array( 'parts' => null ) + $item, $items );
+		}
+		$ids    = array_column( $items, 'id' );
+		$answer = (array) $this->run->ask(
 			$name,
 			array(
-				/* translators: %s: Number of things. */
-				'message'        => sprintf( __( 'The assistant asks for %s things at once.' ), number_format_i18n( count( $items ) ) ) . ( $has_scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ),
+				'message'        => $message,
+				'note'           => $has_scope ? __( 'It can then change these again without asking, until this request ends.' ) : '',
 				'schema'         => $this->get_answer_schema(
 					array(
 						'fields'   => array(
@@ -482,7 +498,9 @@ final class WP_AI_Client_Run_Agent {
 							// user, and for what the post was then.
 							'key'       => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), $input, $sentence, $subject ? get_post_field( 'post_modified_gmt', $subject['id'] ) : '' ) ) ),
 							/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
-							'message'   => sprintf( __( 'The assistant asks: %s' ), $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ),
+							'message'   => sprintf( __( 'The assistant asks: %s' ), $sentence ),
+							'note'      => $scope ? __( 'It can then change this again without asking, until this request ends.' ) : '',
+							'parts'     => $ability->get_question_parts( $prepared ),
 							'button'    => $ability->get_button( $prepared ),
 							'sentence'  => $sentence,
 							// What can not be undone, or gives somebody power over the site, is a question of its own.

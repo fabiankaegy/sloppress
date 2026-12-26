@@ -334,9 +334,10 @@ export function RequestScreen( { screen }: { screen: RequestScreenData } ) {
 					</Section>
 				) }
 				<Section title={ __( 'What changed' ) }>
-					{ hasChanges ? (
+					{ hasChanges && (
 						<Items items={ items } hidden={ hidden } />
-					) : (
+					) }
+					{ ! hasChanges && ! undo?.cannot_undo.length && (
 						<p className="admin-app__request-hint">
 							{ isEnded
 								? __( 'Nothing on the site.' )

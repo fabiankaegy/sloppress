@@ -1553,6 +1553,8 @@ final class WP_Abilities_Content {
 
 		/** @var Content_Post_Array $postarr The array that prepare_post_data() builds. */
 		$postarr = wp_slash( $postarr );
+		$before  = isset( $postarr['ID'] ) ? get_post( $postarr['ID'] ) : null;
+		$before  = $before ? $before->to_array() : null;
 		$post_id = isset( $postarr['ID'] ) ? wp_update_post( $postarr, true ) : wp_insert_post( $postarr, true );
 
 		if ( is_wp_error( $post_id ) ) {
@@ -1582,7 +1584,11 @@ final class WP_Abilities_Content {
 			return $this->get_not_found_error();
 		}
 
-		WP_Abilities_Content_Blocks::report_change( isset( $postarr['ID'] ) ? 'update' : 'create', $post );
+		// Somebody can send what is there already. Only the date of the change is another one then.
+		$ignored = array_flip( array( 'post_modified', 'post_modified_gmt' ) );
+		if ( null === $before || array_diff_key( $before, $ignored ) !== array_diff_key( $post->to_array(), $ignored ) ) {
+			WP_Abilities_Content_Blocks::report_change( null === $before ? 'create' : 'update', $post );
+		}
 
 		/*
 		 * Intentionally strict: the saved post passes the same read check as every query
