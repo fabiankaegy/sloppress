@@ -1334,4 +1334,26 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 			$this->assertNotSame( 'plugins', wp_get_ability_group( $ability ), $name );
 		}
 	}
+
+	/**
+	 * Without a type, a search looks through patterns and templates, too.
+	 */
+	public function test_a_search_without_a_type_follows_the_limits_of_content_and_design(): void {
+		self::factory()->post->create( array( 'post_content' => '<!-- wp:paragraph --><p>Open today</p><!-- /wp:paragraph -->' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$search = fn( array $where ) => $this->run_for_app( 'core/content-blocks-query', array( 'where' => $where + array( 'search' => 'Open' ) ) );
+		$this->assertNotWPError( $search( array() ) );
+
+		$this->choose( 'everyone', '', 'design', 'off' );
+		$refused = $search( array() );
+		$this->assertSame( 'ability_not_allowed', $refused->get_error_code() );
+		$this->assertStringContainsString( 'only this one has no such limit: Content. Send a `type`', $refused->get_error_message() );
+		$this->assertNotWPError( $search( array( 'type' => 'post' ) ) );
+
+		$refused = $search( array( 'type' => 'wp_block' ) );
+		$this->assertStringContainsString( 'Do not try again.', $refused->get_error_message() );
+
+		$this->choose( 'everyone', '', 'content', 'off' );
+		$this->assertStringContainsString( 'Do not try again.', $search( array() )->get_error_message() );
+	}
 }
