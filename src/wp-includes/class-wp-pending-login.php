@@ -38,7 +38,7 @@ final class WP_Pending_Login {
 	/**
 	 * What belongs to a single session, and not to the login.
 	 */
-	const SESSION_KEYS = array( 'pending', 'login_steps', 'expiration', 'ip', 'ua', 'login' );
+	const SESSION_KEYS = array( 'pending', 'login_steps', 'login_method', 'expiration', 'ip', 'ua', 'login' );
 
 	/**
 	 * The login that this request has started.
@@ -46,9 +46,16 @@ final class WP_Pending_Login {
 	private static ?WP_Pending_Login $held = null;
 
 	/**
+	 * The way to log in that wp_finish_login() uses for a user.
+	 *
+	 * @var array{user_id: int, method: string, second_factor: bool}|null
+	 */
+	private static ?array $method = null;
+
+	/**
 	 * The steps that are done, while a login finishes. Null at any other time.
 	 *
-	 * @var array{user_id: int, steps: array<string, int>}|null
+	 * @var array{user_id: int, steps: array<string, int>, method: array}|null
 	 */
 	private static ?array $finishing = null;
 
@@ -85,8 +92,17 @@ final class WP_Pending_Login {
 		}
 
 		if ( null !== self::$finishing && self::$finishing['user_id'] === $user_id ) {
-			$done = self::$finishing['steps'];
+			$done   = self::$finishing['steps'];
+			$method = self::$finishing['method'];
 		} else {
+			$method = array(
+				'method'        => '',
+				'second_factor' => false,
+			);
+			if ( null !== self::$method && self::$method['user_id'] === $user_id ) {
+				$method = array_intersect_key( self::$method, $method );
+			}
+
 			$done = self::get_steps_of_current_session( $user_id );
 			if ( ! $done ) {
 				$done = self::get_steps_of_pending_login( $user_id );
@@ -94,11 +110,15 @@ final class WP_Pending_Login {
 		}
 
 		$values = $done ? array( 'login_steps' => $done ) : array();
-		$open   = array_unique( array_merge( array_keys( wp_get_open_login_steps( $user, array_keys( $done ) ) ), array_diff( _wp_get_missing_login_steps(), array_keys( $done ) ) ) );
+		if ( '' !== $method['method'] ) {
+			$values['login_method'] = $method;
+		}
+		$open = array_unique( array_merge( array_keys( wp_get_open_login_steps( $user, array_keys( $done ), $method ) ), array_diff( _wp_get_missing_login_steps(), array_keys( $done ) ) ) );
 		if ( $open ) {
 			$values['pending'] = array(
 				'steps'    => $done,
 				'open'     => array_values( $open ),
+				'method'   => $method,
 				'password' => self::hash_password( $user ),
 				'failures' => 0,
 				'shown'    => false,
@@ -106,6 +126,17 @@ final class WP_Pending_Login {
 		}
 
 		return $values;
+	}
+
+	/**
+	 * Says how a user logs in, for the session that comes next.
+	 *
+	 * @param int    $user_id       The user.
+	 * @param string $method        The name of the way to log in.
+	 * @param bool   $second_factor Whether it has checked a second factor.
+	 */
+	public static function set_method( int $user_id, string $method, bool $second_factor ): void {
+		self::$method = compact( 'user_id', 'method', 'second_factor' );
 	}
 
 	/**
@@ -151,6 +182,8 @@ final class WP_Pending_Login {
 	public static function hold( int $user_id, string $token, bool $remember, bool $secure, int $expiration ): bool {
 		$login = self::get( $user_id, $token );
 		if ( ! $login ) {
+			// A second login in this request can have no open steps.
+			self::$held = null;
 			return false;
 		}
 
@@ -234,6 +267,7 @@ final class WP_Pending_Login {
 			! $data ||
 			! is_array( $data['steps'] ?? null ) ||
 			! is_array( $data['open'] ?? null ) ||
+			! is_array( $data['method'] ?? null ) ||
 			! is_int( $data['failures'] ?? null ) ||
 			! is_string( $data['password'] ?? null ) ||
 			// Someone has changed the password since.
@@ -249,7 +283,7 @@ final class WP_Pending_Login {
 	 * Returns the step that is next, with its `name`, or null when all are done.
 	 */
 	public function get_step(): ?array {
-		$steps = wp_get_open_login_steps( $this->user, array_keys( $this->data['steps'] ) );
+		$steps = wp_get_open_login_steps( $this->user, array_keys( $this->data['steps'] ), $this->data['method'] );
 		$name  = array_key_first( $steps );
 		return null === $name ? null : array( 'name' => $name ) + $steps[ $name ];
 	}
@@ -431,6 +465,7 @@ final class WP_Pending_Login {
 		self::$finishing = array(
 			'user_id' => $this->user->ID,
 			'steps'   => $this->data['steps'],
+			'method'  => $this->data['method'],
 		);
 		add_filter( 'attach_session_information', $attach );
 		add_filter( 'auth_cookie_expiration', $expire, PHP_INT_MAX );
@@ -481,9 +516,30 @@ final class WP_Pending_Login {
 		WP_Session_Tokens::get_instance( $this->user->ID )->destroy( $this->token );
 	}
 
+	/**
+	 * Returns what a step has stored for this login, or null.
+	 *
+	 * @param string $name The name of the value.
+	 */
+	public function get_value( string $name ): mixed {
+		return $this->data['values'][ $name ] ?? null;
+	}
+
+	/**
+	 * Stores something for this login. It is gone after it.
+	 *
+	 * @param string $name  The name of the value.
+	 * @param mixed  $value The value.
+	 */
+	public function set_value( string $name, mixed $value ): void {
+		$this->save( array( 'values' => array( $name => $value ) + ( $this->data['values'] ?? array() ) ) );
+	}
+
 	private function save( array $changes ): void {
-		$this->data = array_merge( $this->data, $changes );
-		WP_Session_Tokens::get_instance( $this->user->ID )->update_pending( $this->token, $this->data );
+		// A step can have stored something since.
+		$manager    = WP_Session_Tokens::get_instance( $this->user->ID );
+		$this->data = array_merge( $this->data, (array) $manager->get_pending( $this->token ), $changes );
+		$manager->update_pending( $this->token, $this->data );
 	}
 
 	private static function send_cookie( string $value, bool $secure ): void {

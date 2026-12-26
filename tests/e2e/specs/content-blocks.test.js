@@ -210,4 +210,47 @@ test.describe( 'Changes to single blocks on the server', () => {
 		await expect( settings.getByText( 'Removed Heading “Plans & prices”.', { exact: true } ) ).toBeVisible();
 		await expect( settings.getByText( 'Undone: Removed Heading “Plans & prices”.' ) ).toBeVisible();
 	} );
+
+	/*
+	 * PHP writes the number in the text and the note in the post meta. The editor does nothing to a post when both are right,
+	 * and numbers all of them again when one is new.
+	 */
+	test( 'write footnotes as the editor does', async ( { admin, editor, page, requestUtils } ) => {
+		const [ heading, columns ] = ( await run( requestUtils, 'get' ) ).blocks;
+		const paragraph = columns.innerBlocks[ 0 ].innerBlocks[ 0 ];
+		await run( requestUtils, 'blocks-update', {
+			edits: [
+				{ action: 'update', ref: paragraph.ref, attributes: { content: 'Two<sup class="fn">Note <em>two</em></sup> and three<sup class="fn">Note “three”</sup>.' } },
+				{ action: 'insert', to: heading.ref, position: 'after', blocks: [ { name: 'core/paragraph', attributes: { content: 'One<sup class="fn">Note one</sup>' } } ] },
+			],
+		} );
+		const get = async () => {
+			const { content, meta } = await requestUtils.rest( { path: `/wp/v2/pages/${ id }`, params: { context: 'edit' } } );
+			return { content: content.raw, notes: JSON.parse( meta.footnotes ) };
+		};
+		const fromPHP = await get();
+		expect( fromPHP.notes.map( ( { content } ) => content ) ).toEqual( [ 'Note one', 'Note <em>two</em>', 'Note “three”' ] );
+
+		await admin.editPost( id );
+		await expect( editor.canvas.locator( '.wp-block-footnotes [contenteditable]' ) ).toHaveText( [ 'Note one', 'Note two', 'Note “three”' ] );
+		expect( await page.evaluate( () => window.wp.data.select( 'core/editor' ).isEditedPostDirty() ) ).toBe( false );
+		const blocks = await page.evaluate( () => window.wp.data.select( 'core/block-editor' ).getBlocks().map( ( { name, isValid } ) => [ name, isValid ] ) );
+		expect( blocks.at( -1 ) ).toEqual( [ 'core/footnotes', true ] );
+
+		// Someone changes a text and a note, and removes the first paragraph.
+		await page.evaluate( () => {
+			const { select, dispatch } = window.wp.data;
+			dispatch( 'core/block-editor' ).removeBlock( select( 'core/block-editor' ).getBlocks()[ 1 ].clientId );
+		} );
+		await editor.canvas.locator( '.wp-block-footnotes [contenteditable]' ).last().fill( 'By a person' );
+		await page.evaluate( () => window.wp.data.dispatch( 'core/editor' ).savePost() );
+		const fromEditor = await get();
+		expect( fromEditor.notes ).toEqual( [ fromPHP.notes[ 1 ], { ...fromPHP.notes[ 2 ], content: 'By a person' } ] );
+
+		// The editor and PHP have the same result for the numbers. The first page is still open.
+		( { id } = await requestUtils.createPage( { title: 'Same', content: fromPHP.content, status: 'publish', meta: { footnotes: JSON.stringify( fromPHP.notes ) } } ) );
+		const again = ( await run( requestUtils, 'get' ) ).blocks;
+		await run( requestUtils, 'blocks-update', { edits: [ { action: 'remove', ref: again[ 1 ].ref } ] } );
+		expect( ( await get() ).content ).toBe( fromEditor.content );
+	} );
 } );

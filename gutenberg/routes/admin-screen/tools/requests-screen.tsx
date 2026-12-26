@@ -143,6 +143,7 @@ function AddRequest( {
 					: __( 'Add data export request' )
 			}
 			size="medium"
+			focusOnMount="firstContentElement"
 			onRequestClose={ onClose }
 		>
 			<ActionDialog

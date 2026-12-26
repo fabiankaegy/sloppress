@@ -1093,6 +1093,11 @@ final class WP_Abilities_Content {
 			return $postarr;
 		}
 
+		$error = isset( $data['blocks'] ) ? WP_Abilities_Content_Blocks::check_html( $postarr ) : null;
+		if ( $error ) {
+			return $error;
+		}
+
 		$result = $this->persist_post( $postarr, $this->normalize_fields( $input ) );
 		if ( isset( $data['content'] ) ) {
 			$result = WP_Abilities_Content_Blocks::add_problems( $result, '' );
@@ -1127,6 +1132,11 @@ final class WP_Abilities_Content {
 		$postarr = $this->prepare_post_data( $input['data'] ?? array(), $post->post_type, $post );
 		if ( is_wp_error( $postarr ) ) {
 			return $postarr;
+		}
+
+		$error = WP_Abilities_Content_Blocks::check_html( $postarr, $post );
+		if ( $error ) {
+			return $error;
 		}
 
 		$result = $this->persist_post( $postarr, $this->normalize_fields( $input ) );
@@ -1308,6 +1318,18 @@ final class WP_Abilities_Content {
 			}
 		} else {
 			$postarr['post_type'] = $post_type;
+		}
+
+		if ( isset( $postarr['post_content'] ) ) {
+			$notes = $post ? WP_Block_Footnotes::get_notes( $post->ID ) : array();
+			$parts = WP_Block_Footnotes::split( $postarr['post_content'], $notes, $post_type );
+			if ( is_wp_error( $parts ) ) {
+				return $parts;
+			}
+			$postarr['post_content'] = $parts['content'];
+			if ( $notes || $parts['notes'] ) {
+				$postarr['meta_input'][ WP_Block_Footnotes::META_KEY ] = WP_Block_Footnotes::encode( $parts['notes'] );
+			}
 		}
 
 		return $postarr;
@@ -2146,7 +2168,11 @@ final class WP_Abilities_Content {
 			),
 			'excerpt' => array(
 				'type'        => 'string',
-				'description' => __( 'The raw excerpt. Only supported for types that support excerpts.' ),
+				'description' => sprintf(
+					/* translators: %s: Comma-separated list of content types. */
+					__( 'The raw excerpt. Only for these types: %s.' ),
+					implode( ', ', array_filter( $this->get_exposed_post_types(), static fn( string $type ): bool => post_type_supports( $type, 'excerpt' ) ) )
+				),
 			),
 			'status'  => array(
 				'type'        => 'string',
@@ -2275,7 +2301,7 @@ final class WP_Abilities_Content {
 						$this->get_content_write_properties( $statuses ),
 						array(
 							'blocks' => WP_Abilities_Block_Markup::get_blocks_schema() + array(
-								'description' => __( 'The content, instead of `content`. To use a pattern, add the block `core/pattern` with the name of the pattern as `slug`.' ),
+								'description' => __( 'In place of `content`. To use a pattern, add the block `core/pattern` with its name as `slug`.' ),
 							),
 						)
 					),

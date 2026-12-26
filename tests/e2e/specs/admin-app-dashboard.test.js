@@ -121,6 +121,41 @@ test.describe( 'Dashboard in the admin app', () => {
 		}
 	);
 
+	test( 'has the same tiles for someone who can not open all lists', async ( {
+		postFactory,
+		userFactory,
+	} ) => {
+		await postFactory.createPage( {
+			title: `Page ${ randomUUID() }`,
+			status: 'publish',
+		} );
+		const { username, password } = await userFactory.create( {
+			roles: [ 'author' ],
+		} );
+		await page.context().clearCookies();
+		await signIn( page, username, password );
+		const glance = card( page, 'At a glance' );
+		await expect( glance.getByRole( 'link', { name: /Posts?$/ } ) ).toBeVisible();
+		await expect( glance.getByText( /Pages?$/ ) ).toBeVisible();
+		await expect(
+			glance.getByRole( 'link', { name: /Pages?$/ } )
+		).toHaveCount( 0 );
+		const tiles = await glance
+			.locator( '.admin-app__figures > li > *' )
+			.evaluateAll( ( elements ) =>
+				elements.map( ( element ) => {
+					const { borderTopWidth, color, padding } =
+						window.getComputedStyle( element );
+					const { top, height } = element.getBoundingClientRect();
+					return { borderTopWidth, color, padding, top, height };
+				} )
+			);
+		expect( tiles.length ).toBeGreaterThan( 1 );
+		for ( const tile of tiles ) {
+			expect( tile ).toEqual( tiles[ 0 ] );
+		}
+	} );
+
 	test( 'has one line around each widget, and none in it', async () => {
 		// A box directly in another one has a double line and two corners.
 		const boxes = await page.evaluate( () => {
