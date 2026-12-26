@@ -108,6 +108,20 @@ final class WP_Ability_Content_Check {
 	}
 
 	/**
+	 * Checks a change of a post before it is saved. Each post needs a check of its own.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string  $name    Name of the ability.
+	 * @param WP_Post $post    The post as it is stored.
+	 * @param string  $title   Its new title.
+	 * @param string  $content Its new content.
+	 */
+	public static function check_post( string $name, WP_Post $post, string $title, string $content ): self {
+		return new self( $name, compact( 'title', 'content' ), $post );
+	}
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 7.3.0
@@ -139,6 +153,16 @@ final class WP_Ability_Content_Check {
 				$this->has_public_links = $post && self::is_public_post( $post->post_type, $post->post_status );
 				$content                = $post && is_array( $input['edits'] ?? null ) ? WP_Block_Markup::edit( $post->post_content, $input['edits'], $post->post_type ) : '';
 				$this->add( is_string( $content ) ? $content : '', $post->post_content ?? '' );
+				break;
+			case 'core/content-blocks-update-many':
+				if ( ! $post ) {
+					// The first call saves nothing, and asks again for each item with its new title and content. The edits on
+					// their own say little: half of a tag is fine, and harmless ones can become something else together.
+					break;
+				}
+				$this->has_public_links = self::is_public_post( $post->post_type, $post->post_status );
+				$this->add( (string) ( $input['title'] ?? '' ), $post->post_title );
+				$this->add( (string) ( $input['content'] ?? '' ), $post->post_content );
 				break;
 			case 'core/styles-update':
 				$this->add_styles( array_intersect_key( $input, array_flip( array( 'changes', 'tokens' ) ) ) );
@@ -215,6 +239,39 @@ final class WP_Ability_Content_Check {
 	 */
 	public function has_code(): bool {
 		return $this->unsafe && $this->is_allowed;
+	}
+
+	/**
+	 * Returns what a person has to know about it, to describe several checks together.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array{ code: array<string, true>, hosts: array<string, string>, shortcodes: array<string, true> } Names as keys.
+	 */
+	public function get_found(): array {
+		return array(
+			// Only what a filter allows. Otherwise, there is an error.
+			'code'       => $this->has_code() ? $this->unsafe : array(),
+			'hosts'      => $this->hosts,
+			'shortcodes' => $this->shortcodes,
+		);
+	}
+
+	/**
+	 * Describes what several checks found, in one text.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, array<string, mixed>> $found All of `get_found()`.
+	 * @return string One or more sentences with a space before them, or an empty string.
+	 */
+	public static function describe_found( array $found ): string {
+		$check             = new self( '', array(), null );
+		$check->unsafe     = $found['code'] ?? array();
+		$check->is_allowed = true;
+		$check->hosts      = $found['hosts'] ?? array();
+		$check->shortcodes = $found['shortcodes'] ?? array();
+		return $check->describe();
 	}
 
 	/**

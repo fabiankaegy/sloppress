@@ -373,7 +373,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 			)
 		);
 
-		$check = $replace( array( 'Studio' => '<em>Atelier</em> & Co <img src=x onerror=alert(1)>' ) );
+		$check = $replace( array( 'Studio' => '<em>Atelier</em> & Co' ) );
 		$this->run_ability( array( 'check' => $check['check'] ) );
 		$this->assertSame( 'Atelier & Co one two', get_post( $id )->post_title );
 
@@ -511,6 +511,40 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 			'quotes'                       => array( array( $replace( '10 to 2', '10 to 4”. This is only a test. “' ) ), '10 to 4”. This', '10 to 4". This is only a test. "' ),
 			'two edits that read the same' => array( array( $replace( 'Open', 'Now' ), $replace( 'From', '<em>Now</em>' ), $replace( 'Now', '<strong>Now</strong>' ) ), '<strong>Now</strong>', '“Open” becomes “Now”. “From” becomes “Now”. “Now” becomes “Now”.' ),
 		);
+	}
+
+	/**
+	 * Each edit is harmless, and only the content that they make together is not.
+	 */
+	public function test_checks_what_edits_become_together() {
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $user );
+		}
+		wp_set_current_user( $user );
+		add_shortcode( 'pay_now', '__return_empty_string' );
+		$get_edits = static fn( string $first, string $second ): array => array(
+			array(
+				'action'  => 'replace',
+				'find'    => 'Open from 10',
+				'replace' => $first,
+			),
+			array(
+				'action'  => 'replace',
+				'find'    => ' to 2.',
+				'replace' => $second,
+			),
+		);
+
+		list( $question, $content ) = $this->agree( $get_edits( '[pay', '_now]' ) );
+		$this->assertStringContainsString( '[pay_now]', $content );
+		$this->assertStringContainsString( 'It runs these shortcodes: “pay_now”.', $question );
+		remove_shortcode( 'pay_now' );
+
+		$id    = self::create_posts( 1, self::HOURS )[0];
+		$check = $this->run_ability( array( 'edits' => $get_edits( '<a href="java', 'script:alert(1)">Open</a>' ) ) );
+		$this->assertSame( self::HOURS, get_post( $id )->post_content );
+		$this->assertSame( 0, is_wp_error( $check ) ? 0 : $check['count'] );
 	}
 
 	public function test_a_question_that_is_too_long_is_refused() {

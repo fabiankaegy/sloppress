@@ -399,6 +399,11 @@ final class WP_Abilities_Many_Items {
 			// For the question: which edits do something, and what they link to.
 			'used'      => array(),
 			'addresses' => array(),
+			'found'     => array(
+				'code'       => array(),
+				'hosts'      => array(),
+				'shortcodes' => array(),
+			),
 			'seen'     => array(),
 		);
 		while ( null !== $state['after'] ) {
@@ -429,6 +434,12 @@ final class WP_Abilities_Many_Items {
 					$state['others'][] = $item + array( 'reason' => implode( ' ', $change->get_error_messages() ) );
 					continue;
 				}
+				$safety = null === $change ? null : WP_Ability_Content_Check::check_post( 'core/content-blocks-update-many', $post, $change['title'], $change['content'] );
+				$error  = $safety ? $safety->get_error() : null;
+				if ( $error ) {
+					$state['others'][] = $item + array( 'reason' => $error->get_error_message() );
+					continue;
+				}
 				if ( null === $change ) {
 					if ( ! empty( $run->input['where']['search'] ) || ! empty( $where['ids'] ) ) {
 						$state['others'][] = $item + array( 'reason' => __( 'It does not have what the change is about.' ) );
@@ -444,6 +455,7 @@ final class WP_Abilities_Many_Items {
 					'after'  => self::get_hash( $change['title'], $change['content'] ),
 				);
 				$state['used']     += $change['used'];
+				$state['found']     = array_replace_recursive( $state['found'], $safety->get_found() );
 				$state['addresses'] = WP_Content_Change_Question::add_addresses( $state['addresses'], $post->post_title . $post->post_content, $change['title'] . $change['content'] );
 				if ( count( $state['examples'] ) < self::MAX_EXAMPLES ) {
 					$diff = WP_Abilities_Content_Blocks::get_diff( $post->post_content, $change['content'] );

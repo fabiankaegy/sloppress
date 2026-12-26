@@ -47,7 +47,8 @@ final class WP_Content_Change_Question {
 	 * @since 7.3.0
 	 *
 	 * @param array<string, mixed> $plan The plan of the dry run: its `items`, `examples`, `edits`, which of them do
-	 *                                   something (`used`), and the new `addresses`.
+	 *                                   something (`used`), the new `addresses`, and what the check of the
+	 *                                   content has `found`.
 	 * @return string Question.
 	 */
 	public static function get( array $plan ): string {
@@ -72,11 +73,8 @@ final class WP_Content_Change_Question {
 			/* translators: %s: Titles of posts. */
 			$text .= ' ' . sprintf( __( 'Some of the items are %s.' ), implode( ', ', $titles ) );
 		}
-		if ( class_exists( 'WP_Ability_Content_Check' ) ) {
-			// Other servers and shortcodes in the new texts, so that this is the only question.
-			$text .= WP_Ability_Content_Check::get( 'core/content-blocks-update-many', array( 'edits' => $plan['edits'] ) )->describe();
-		}
-		return $text;
+		// Other servers and shortcodes, so that this is the only question.
+		return $text . WP_Ability_Content_Check::describe_found( $plan['found'] );
 	}
 
 	/**
