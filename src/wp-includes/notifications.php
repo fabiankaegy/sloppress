@@ -366,6 +366,16 @@ function _wp_register_notification_kinds() {
 		)
 	);
 	wp_register_notification_kind(
+		'core/request',
+		array(
+			'label'          => __( 'Request' ),
+			'plural'         => __( 'Requests' ),
+			'icon'           => 'core/comment',
+			'count_callback' => '_wp_count_request_notifications',
+			'items_callback' => '_wp_get_request_notifications',
+		)
+	);
+	wp_register_notification_kind(
 		'core/privacy-request',
 		array(
 			'label'          => __( 'Privacy request' ),
@@ -377,6 +387,54 @@ function _wp_register_notification_kinds() {
 	);
 }
 add_action( 'init', '_wp_register_notification_kinds' );
+
+/**
+ * Counts the requests of the current user that wait for an answer.
+ *
+ * @access private
+ *
+ * @param string[] $later The IDs that do not count.
+ * @return int The number.
+ */
+function _wp_count_request_notifications( $later ) {
+	$waiting = WP_Run_Store::find_requests( get_current_user_id(), 'waiting' );
+	return count( array_filter( $waiting, static fn( $run ) => ! in_array( $run->id, $later, true ) ) );
+}
+
+/**
+ * Returns the requests of the current user that wait for an answer.
+ *
+ * @access private
+ *
+ * @param array $args Which ones. See wp_register_notification_kind().
+ * @return array[] The notifications, by ID.
+ */
+function _wp_get_request_notifications( $args ) {
+	$items = array();
+	foreach ( WP_Run_Store::find_requests( get_current_user_id(), 'waiting' ) as $run ) {
+		$is_wanted = ! in_array( $run->id, $args['exclude'], true )
+			&& ( null === $args['include'] || in_array( $run->id, $args['include'], true ) )
+			&& ( null === $args['before'] || $run->since <= $args['before'] );
+		if ( ! $is_wanted ) {
+			continue;
+		}
+		$question          = current( $run->get_questions() );
+		$items[ $run->id ] = array(
+			'title'   => '' === $run->title ? __( 'Your request has a question' ) : $run->title,
+			'line'    => __( 'Your request waits for you' ),
+			'text'    => $question ? $question['message'] : '',
+			'date'    => $run->since,
+			'actions' => array(
+				array(
+					'label' => __( 'Open request' ),
+					'url'   => wp_get_request_url( $run->id ),
+				),
+			),
+		);
+	}
+	uasort( $items, static fn( $a, $b ) => $b['date'] <=> $a['date'] );
+	return array_slice( $items, 0, $args['number'], true );
+}
 
 /**
  * Returns the number of critical problems from the last check of Site Health.

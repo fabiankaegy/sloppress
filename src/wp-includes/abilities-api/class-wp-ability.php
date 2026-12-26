@@ -114,20 +114,30 @@ class WP_Ability {
 	protected $output_schema = array();
 
 	/**
-	 * Whether a person has to agree before an agent runs the ability: a boolean, or a function that gets the input.
+	 * Whether a person has to agree before an agent runs the ability: a boolean, `always`, or a function that gets the
+	 * input and returns one of these.
 	 *
 	 * @since 7.3.0
-	 * @var bool|callable|null
+	 * @var bool|string|callable|null
 	 */
 	protected $needs_person = null;
 
 	/**
-	 * Returns what the ability is about to do, as one sentence for a person. Gets the input.
+	 * Returns what the ability is about to do, as one sentence for a person, or as an array of it and a verb for the
+	 * button. Gets the input.
 	 *
 	 * @since 7.3.0
 	 * @var callable|null
 	 */
 	protected $describe_callback = null;
+
+	/**
+	 * Returns a name for what a yes allows beyond one call. Gets the input.
+	 *
+	 * @since 7.3.0
+	 * @var callable|null
+	 */
+	protected $approval_scope_callback = null;
 
 	/**
 	 * The ability execute callback.
@@ -423,15 +433,21 @@ class WP_Ability {
 			);
 		}
 
-		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && ! is_callable( $args['needs_person'] ) ) {
+		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && 'always' !== $args['needs_person'] && ! is_callable( $args['needs_person'] ) ) {
 			throw new InvalidArgumentException(
-				__( 'The ability properties should provide a boolean or a function as `needs_person`.' )
+				__( 'The ability properties should provide a boolean, `always`, or a function as `needs_person`.' )
 			);
 		}
 
 		if ( isset( $args['describe_callback'] ) && ! is_callable( $args['describe_callback'] ) ) {
 			throw new InvalidArgumentException(
 				__( 'The ability properties should provide a valid `describe_callback` function.' )
+			);
+		}
+
+		if ( isset( $args['approval_scope_callback'] ) && ! is_callable( $args['approval_scope_callback'] ) ) {
+			throw new InvalidArgumentException(
+				__( 'The ability properties should provide a valid `approval_scope_callback` function.' )
 			);
 		}
 
@@ -567,24 +583,50 @@ class WP_Ability {
 	 * @return bool Whether a person has to agree.
 	 */
 	public function needs_person( $input = null ): bool {
-		$annotations = (array) $this->get_meta_item( 'annotations' );
-		if ( true === ( $annotations['open_world'] ?? null ) ) {
-			// It can send what the agent has read to somebody else, for example in an address.
-			return true;
-		}
+		return false !== $this->get_need( $input );
+	}
 
-		$needs = $this->needs_person;
+	/**
+	 * Says whether a person has to agree each time, no matter what the settings of the site allow.
+	 *
+	 * That is for what gives somebody else power over the site, or destroys something for good: users, deleting for good,
+	 * who can register, and code. It is `needs_person` with the value `'always'`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return bool Whether a person always has to agree.
+	 */
+	public function always_needs_person( $input = null ): bool {
+		return 'always' === $this->get_need( $input );
+	}
+
+	/**
+	 * Returns what the mark says about an input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return bool|string A boolean, or `'always'`.
+	 */
+	private function get_need( $input ) {
+		$annotations = (array) $this->get_meta_item( 'annotations' );
+		$needs       = $this->needs_person;
 		if ( null === $needs ) {
-			return true !== ( $annotations['readonly'] ?? null );
-		}
-		if ( ! is_bool( $needs ) ) {
+			$needs = true !== ( $annotations['readonly'] ?? null );
+		} elseif ( ! is_bool( $needs ) && 'always' !== $needs ) {
 			try {
 				$needs = is_callable( $needs ) ? $needs( $input ) : true;
 			} catch ( Throwable $error ) {
-				$needs = true;
+				// Nobody knows what it would do.
+				$needs = 'always';
 			}
 		}
-		return false !== $needs;
+		if ( 'always' === $needs ) {
+			return $needs;
+		}
+		// With `open_world`, it can send what the agent has read to somebody else, for example in an address.
+		return false !== $needs || true === ( $annotations['open_world'] ?? null );
 	}
 
 	/**
@@ -597,23 +639,66 @@ class WP_Ability {
 	 *                all of the input. It is not escaped, and tags in a title are in it, so that a person sees them.
 	 */
 	public function describe( $input = null ): string {
-		$text = '';
-		if ( is_callable( $this->describe_callback ) ) {
-			try {
-				$text = ( $this->describe_callback )( $input );
-			} catch ( Throwable $error ) {
-				$text = '';
-			}
-		}
-		if ( is_string( $text ) && '' !== trim( $text ) ) {
-			return trim( (string) preg_replace( '/\s+/', ' ', $text ) );
-		}
+		return $this->get_question( $input )[0];
+	}
 
-		$details = _wp_describe_ability_input( $input );
-		return '' === $details
-			? $this->get_label()
-			/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
-			: sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details );
+	/**
+	 * Returns the word for the button with which a person agrees to this input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return string A verb, such as `Publish`. `Allow` when the ability has none.
+	 */
+	public function get_button( $input = null ): string {
+		$button = $this->get_question( $input )[1];
+		return '' === $button ? __( 'Allow' ) : $button;
+	}
+
+	/**
+	 * Returns the sentence and the button of a question about an input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return string[] The sentence, and a verb or an empty string.
+	 */
+	private function get_question( $input ): array {
+		try {
+			$result = is_callable( $this->describe_callback ) ? (array) ( $this->describe_callback )( $input ) : array();
+		} catch ( Throwable $error ) {
+			$result = array();
+		}
+		$text   = is_string( $result[0] ?? null ) ? _wp_clean_question( $result[0] ) : '';
+		$button = is_string( $result[1] ?? null ) ? _wp_shorten_for_question( $result[1] ) : '';
+		if ( '' === $text ) {
+			$details = _wp_describe_ability_input( $input );
+			$text    = '' === $details
+				? $this->get_label()
+				/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
+				: _wp_clean_question( sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details ) );
+		}
+		return array( $text, $button );
+	}
+
+	/**
+	 * Returns what a yes to this input also allows, in the same task.
+	 *
+	 * Someone who has agreed to a change of a published page would only click yes for the next ten. So whoever asks can
+	 * remember the name, and does not ask again for an input with the same one. It never lasts longer than one task.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return string|null A name, such as `change:page:12`. Null when a yes only counts for exactly this input.
+	 */
+	public function get_approval_scope( $input = null ): ?string {
+		try {
+			$scope = is_callable( $this->approval_scope_callback ) ? ( $this->approval_scope_callback )( $input ) : null;
+		} catch ( Throwable $error ) {
+			$scope = null;
+		}
+		return is_string( $scope ) && '' !== $scope ? $scope : null;
 	}
 
 	/**

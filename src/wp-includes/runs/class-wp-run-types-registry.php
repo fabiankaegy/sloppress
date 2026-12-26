@@ -65,6 +65,7 @@ final class WP_Run_Types_Registry {
 			'permission_callback' => $args['permission_callback'],
 			'cancel_callback'     => $args['cancel_callback'] ?? null,
 			'show_in_rest'        => ! empty( $args['show_in_rest'] ),
+			'is_request'          => ! empty( $args['is_request'] ),
 		);
 
 		return true;

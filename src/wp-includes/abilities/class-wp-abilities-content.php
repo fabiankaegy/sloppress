@@ -1154,6 +1154,9 @@ final class WP_Abilities_Content {
 
 		if ( ! empty( $input['permanent'] ) ) {
 			$deleted = wp_delete_post( $post->ID, true );
+			if ( $deleted && null === get_post( $post->ID ) ) {
+				WP_Abilities_Content_Blocks::report_change( 'delete', $post );
+			}
 
 			return $deleted && null === get_post( $post->ID )
 				? array( 'outcome' => 'deleted' )
@@ -1181,6 +1184,9 @@ final class WP_Abilities_Content {
 		}
 
 		$trashed = wp_trash_post( $post->ID );
+		if ( $trashed && 'trash' === get_post_status( $post->ID ) ) {
+			WP_Abilities_Content_Blocks::report_change( 'trash', $post );
+		}
 
 		return $trashed && 'trash' === get_post_status( $post->ID )
 			? array( 'outcome' => 'trashed' )
@@ -1575,6 +1581,8 @@ final class WP_Abilities_Content {
 		if ( ! $post instanceof WP_Post ) {
 			return $this->get_not_found_error();
 		}
+
+		WP_Abilities_Content_Blocks::report_change( isset( $postarr['ID'] ) ? 'update' : 'create', $post );
 
 		/*
 		 * Intentionally strict: the saved post passes the same read check as every query

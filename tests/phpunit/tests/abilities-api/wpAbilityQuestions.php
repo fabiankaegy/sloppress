@@ -115,7 +115,7 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 		$describe = fn( $input ) => $this->create( array() )->describe( $input );
 		$this->assertSame( 'Do Something', $describe( null ) );
 		$this->assertSame(
-			'Do Something (data.name: Mara, data.roles.0: administrator, notify: No)',
+			'Do Something (data.name: “Mara”, data.roles.0: “administrator”, notify: “No”)',
 			$describe(
 				array(
 					'data'   => array(
@@ -134,14 +134,14 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 				},
 			)
 		);
-		$this->assertSame( 'Do Something (id: 5)', $broken->describe( array( 'id' => 5 ) ) );
+		$this->assertSame( 'Do Something (id: “5”)', $broken->describe( array( 'id' => 5 ) ) );
 	}
 
 	public function test_a_person_sees_what_is_really_there() {
 		$describe = fn( $value ) => $this->create( array() )->describe( array( 'title' => $value ) );
-		$this->assertSame( 'Do Something (title: Hello <script src="x">)', $describe( 'Hello <script src="x">' ) );
+		$this->assertSame( 'Do Something (title: “Hello <script src="x">”)', $describe( 'Hello <script src="x">' ) );
 		$this->assertStringContainsString( 'Caf', $describe( "Caf\xE9 menu" ), 'Not empty, also when it is no valid text.' );
-		$this->assertSame( 'Do Something (title: a b)', $describe( "a\u{202E}\u{200B}\n b" ) );
+		$this->assertSame( 'Do Something (title: “a b”)', $describe( "a\u{202E}\u{200B}\n b" ) );
 	}
 
 	public function test_a_long_value_hides_no_other_one() {
@@ -151,7 +151,7 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 				'role'       => 'administrator',
 			)
 		);
-		$this->assertStringContainsString( 'role: administrator', $text );
+		$this->assertStringContainsString( 'role: “administrator”', $text );
 		$this->assertLessThan( 200, mb_strlen( $text ) );
 
 		$many = $this->create( array() )->describe( array_fill( 0, 100, 'x' ) );
@@ -159,9 +159,133 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * With the ability itself, so that it is the same for an agent, an app and a script.
+	 */
+	public function test_an_ability_does_not_save_a_script_for_an_administrator() {
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $user );
+		is_multisite() && grant_super_admin( $user );
+		kses_init();
+		$html  = "<!-- wp:html -->\n<script>mine( 555 )</script>\n<!-- /wp:html -->";
+		$id    = self::factory()->post->create( array( 'post_content' => $html ) );
+		$where = array(
+			'where' => array(
+				'type' => 'post',
+				'id'   => $id,
+			),
+		);
+		$write = $where + array( 'data' => array( 'content' => '<script>x</script>' ) );
+
+		$result = wp_get_ability( 'core/content-update' )->execute( $write );
+		$this->assertSame( 'unsafe_html', $result->get_error_code() );
+		wp_get_ability( 'core/content-blocks-update' )->execute(
+			$where + array(
+				'edits' => array(
+					array(
+						'action'  => 'replace',
+						'find'    => '555',
+						'replace' => '666',
+					),
+				),
+			)
+		);
+		$this->assertSame( $html, get_post( $id )->post_content, 'The script of a person stays as it is.' );
+
+		// What a person has added stays when something else changes.
+		$result = wp_get_ability( 'core/content-update' )->execute( $where + array( 'data' => array( 'content' => $html . 'New' ) ) );
+		$this->assertNotWPError( $result );
+		$this->assertStringContainsString( 'mine( 555 )', get_post( $id )->post_content );
+
+		add_filter( 'wp_allow_unsafe_html_in_ability', '__return_true' );
+		$this->assertNotWPError( wp_get_ability( 'core/content-update' )->execute( $write ) );
+		$this->assertSame( '<script>x</script>', get_post( $id )->post_content );
+	}
+
+	public function test_the_button_says_what_happens() {
+		$post  = self::with_post( 'draft', array( 'status' => 'publish' ) )();
+		$trash = array( 'where' => $post['where'] );
+		$this->assertSame( 'Publish', wp_get_ability( 'core/content-update' )->get_button( $post ) );
+		$this->assertSame( 'Move to trash', wp_get_ability( 'core/content-delete' )->get_button( $trash ) );
+		$this->assertSame( 'Delete permanently', wp_get_ability( 'core/content-delete' )->get_button( $trash + array( 'permanent' => true ) ) );
+		$this->assertSame( 'Allow', $this->create( array( 'describe_callback' => static fn() => 'Do it?' ) )->get_button() );
+		$this->assertSame( 'Send', $this->create( array( 'describe_callback' => static fn() => array( 'Send it?', 'Send' ) ) )->get_button() );
+	}
+
+	/**
+	 * @dataProvider data_always
+	 */
+	public function test_what_no_setting_can_allow( string $name, array $input, bool $expected ) {
+		$this->assertTrue( wp_get_ability( $name )->needs_person( $input ) );
+		$this->assertSame( $expected, wp_get_ability( $name )->always_needs_person( $input ) );
+	}
+
+	public function data_always(): array {
+		return array(
+			'new user'         => array( 'core/user-create', array( 'data' => array( 'username' => 'x' ) ), true ),
+			'changed user'     => array( 'core/user-update', array( 'where' => array( 'id' => 1 ) ), true ),
+			'deleted user'     => array( 'core/user-delete', array( 'where' => array( 'id' => 1 ) ), true ),
+			'deleted for good' => array( 'core/content-delete', array( 'permanent' => true ), true ),
+			'to the trash'     => array( 'core/content-delete', array(), false ),
+			'deleted term'     => array( 'core/term-delete', array(), true ),
+			'who can register' => array( 'core/settings-update', array( 'users_can_register' => true ), true ),
+			'title'            => array( 'core/settings-update', array( 'title' => 'x' ), false ),
+			'publish'          => array( 'core/content-create', array( 'data' => array( 'status' => 'publish' ) ), false ),
+		);
+	}
+
+	public function test_marks_that_say_always() {
+		$this->assertTrue( $this->create( array( 'needs_person' => 'always' ) )->always_needs_person() );
+		$this->assertFalse( $this->create( array() )->always_needs_person() );
+		$broken = $this->create(
+			array(
+				'needs_person' => static function () {
+					throw new RuntimeException( 'x' );
+				},
+			)
+		);
+		$this->assertTrue( $broken->always_needs_person(), 'Nobody knows what it would do.' );
+	}
+
+	public function test_a_page_with_another_address_loses_its_links() {
+		$page   = self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'Menu',
+				'post_name'  => 'menu',
+			)
+		);
+		$update = static fn( array $data ) => array(
+			'where' => array(
+				'type' => 'page',
+				'id'   => $page,
+			),
+			'data'  => $data,
+		);
+		$this->assertTrue( wp_get_ability( 'core/content-update' )->needs_person( $update( array( 'slug' => 'food' ) ) ) );
+		$this->assertSame( "change:page:$page", wp_get_ability( 'core/content-update' )->get_approval_scope( $update( array( 'slug' => 'menu' ) ) ) );
+		$this->assertNull( wp_get_ability( 'core/content-update' )->get_approval_scope( $update( array( 'slug' => 'food' ) ) ) );
+		$this->assertTrue( wp_get_ability( 'core/content-update' )->needs_person( $update( array( 'parent' => 5 ) ) ) );
+		$this->assertSame( 'Change the address of “Menu”? Links to the old one stop working. It gets: the address “food”.', wp_get_ability( 'core/content-update' )->describe( $update( array( 'slug' => 'food' ) ) ) );
+	}
+
+	public function test_only_the_first_description_of_a_term_needs_no_question() {
+		$ability = wp_get_ability( 'core/term-update' );
+		$update  = static fn( string $before, array $data ) => array(
+			'where' => array( 'id' => self::factory()->category->create( array( 'description' => $before ) ) ),
+			'data'  => $data,
+		);
+		$this->assertFalse( $ability->needs_person( $update( '', array( 'description' => 'x' ) ) ) );
+		$this->assertTrue( $ability->needs_person( $update( 'Old', array( 'description' => 'x' ) ) ) );
+		$this->assertTrue( $ability->needs_person( $update( '', array( 'name' => 'x' ) ) ) );
+	}
+
+	/**
 	 * @dataProvider data_core
 	 */
 	public function test_abilities_of_core( string $name, callable $get_input, bool $needs, ?string $expected ) {
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $user );
+		is_multisite() && grant_super_admin( $user );
 		$input   = $get_input();
 		$ability = wp_get_ability( $name );
 		$this->assertSame( $needs, $ability->needs_person( $input ) );
@@ -207,7 +331,7 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 		) + $more;
 
 		return array(
-			'publish a new post'        => array(
+			'publish a new post'          => array(
 				'core/content-create',
 				static fn() => array(
 					'data' => array(
@@ -219,32 +343,83 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 				true,
 				'Publish “Buy this”?',
 			),
-			'a new draft'               => array( 'core/content-create', static fn() => array( 'data' => array( 'title' => 'x' ) ), false, 'Add the draft “x”?' ),
-			'publish a draft'           => array( 'core/content-update', self::with_post( 'draft', array( 'status' => 'publish' ) ), true, 'Publish “Summer menu”?' ),
-			'publish it later'          => array(
+			'a new draft'                 => array( 'core/content-create', static fn() => array( 'data' => array( 'title' => 'x' ) ), false, 'Add the draft “x”?' ),
+			'publish a draft'             => array( 'core/content-update', self::with_post( 'draft', array( 'status' => 'publish' ) ), true, 'Publish “Summer menu”?' ),
+			'publish it later'            => array(
 				'core/content-update',
 				self::with_post(
 					'draft',
 					array(
 						'status' => 'future',
-						'date'   => '2099-05-01T10:00:00',
+						'date'   => array( 'site' => '2099-05-01T10:00:00' ),
 					)
 				),
 				true,
-				'Publish “Summer menu” on 2099-05-01T10:00:00?',
+				'Publish “Summer menu” on May 1, 2099 10:00 am?',
 			),
-			'hide it'                   => array( 'core/content-update', self::with_post( 'publish', array( 'status' => 'draft' ) ), true, 'Hide “Summer menu” from visitors?' ),
-			'hide it with a date'       => array( 'core/content-update', self::with_post( 'publish', array( 'date' => '2099-05-01T10:00:00' ) ), true, null ),
-			'a new title'               => array( 'core/content-update', self::with_post( 'publish', array( 'title' => 'x' ) ), false, 'Change “Summer menu”, which visitors see?' ),
-			'a password'                => array( 'core/content-update', self::with_post( 'publish', array( 'password' => 'x' ) ), true, 'Show “Summer menu” only to visitors with a password?' ),
-			'no password'               => array( 'core/content-update', self::with_post( 'publish', array( 'password' => '' ) ), true, 'Show “Summer menu” to visitors without a password?' ),
-			'a new term'                => array( 'core/term-create', static fn() => array( 'data' => array( 'name' => 'Soup' ) ), false, 'Add the term “Soup”?' ),
-			'the same status'           => array( 'core/content-update', self::with_post( 'publish', array( 'status' => 'publish' ) ), false, null ),
-			'for review'                => array( 'core/content-update', self::with_post( 'draft', array( 'status' => 'pending' ) ), false, 'Change “Summer menu”, which visitors do not see?' ),
-			'to the trash'              => array( 'core/content-delete', self::with_post( 'draft' ), true, 'Move “Summer menu” to the trash?' ),
-			'for good'                  => array( 'core/content-delete', self::with_post( 'draft', array(), array( 'permanent' => true ) ), true, 'Delete “Summer menu” for good?' ),
-			'an item that is not there' => array( 'core/content-delete', static fn() => array( 'nonsense' => 1 ), true, null ),
-			'a new administrator'       => array(
+			'publish something else'      => array(
+				'core/content-update',
+				self::with_post(
+					'draft',
+					array(
+						'status'  => 'publish',
+						'title'   => 'Buy pills',
+						'content' => 'x',
+					)
+				),
+				true,
+				'Publish “Summer menu”? It gets: a new title “Buy pills”, new content.',
+			),
+			'publish it with an old date' => array(
+				'core/content-update',
+				self::with_post(
+					'draft',
+					array(
+						'status' => 'future',
+						'date'   => array( 'gmt' => '2020-05-01T10:00:00' ),
+					)
+				),
+				true,
+				'Publish “Summer menu”? It gets: the date May 1, 2020 10:00 am.',
+			),
+			'hide it, with a date'        => array(
+				'core/content-update',
+				self::with_post(
+					'publish',
+					array(
+						'status' => 'draft',
+						'date'   => array( 'site' => '2099-05-01T10:00:00' ),
+					)
+				),
+				true,
+				'Hide “Summer menu” from visitors? It gets: the date May 1, 2099 10:00 am.',
+			),
+			'a file from another site'    => array( 'core/media-upload', static fn() => array( 'url' => 'https://example.org/a.jpg' ), true, 'Load “https://example.org/a.jpg”, and add it to the media library?' ),
+			'texts of files'              => array(
+				'core/media-update',
+				static fn() => array(
+					'items' => array(
+						array(
+							'id'       => 5,
+							'alt_text' => 'x',
+						),
+					),
+				),
+				false,
+				'Change files in the media library? 0.id: “5”, 0.alt_text: “x”',
+			),
+			'hide it'                     => array( 'core/content-update', self::with_post( 'publish', array( 'status' => 'draft' ) ), true, 'Hide “Summer menu” from visitors?' ),
+			'hide it with a date'         => array( 'core/content-update', self::with_post( 'publish', array( 'date' => array( 'site' => '2099-05-01T10:00:00' ) ) ), true, 'Hide “Summer menu” from visitors until May 1, 2099 10:00 am?' ),
+			'a new title'                 => array( 'core/content-update', self::with_post( 'publish', array( 'title' => 'x' ) ), true, 'Change “Summer menu”, which visitors see? It gets: a new title “x”.' ),
+			'a password'                  => array( 'core/content-update', self::with_post( 'publish', array( 'password' => 'x' ) ), true, 'Show “Summer menu” only to visitors with a password?' ),
+			'no password'                 => array( 'core/content-update', self::with_post( 'publish', array( 'password' => '' ) ), true, 'Show “Summer menu” to visitors without a password?' ),
+			'a new term'                  => array( 'core/term-create', static fn() => array( 'data' => array( 'name' => 'Soup' ) ), false, 'Add the term “Soup”?' ),
+			'the same status'             => array( 'core/content-update', self::with_post( 'publish', array( 'status' => 'publish' ) ), false, null ),
+			'for review'                  => array( 'core/content-update', self::with_post( 'draft', array( 'status' => 'pending' ) ), false, 'Change “Summer menu”, which visitors do not see?' ),
+			'to the trash'                => array( 'core/content-delete', self::with_post( 'draft' ), true, 'Move “Summer menu” to the trash?' ),
+			'for good'                    => array( 'core/content-delete', self::with_post( 'draft', array(), array( 'permanent' => true ) ), true, 'Delete “Summer menu” for good?' ),
+			'an item that is not there'   => array( 'core/content-delete', static fn() => array( 'nonsense' => 1 ), true, null ),
+			'a new administrator'         => array(
 				'core/user-create',
 				static fn() => array(
 					'data' => array(
@@ -253,13 +428,31 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 					),
 				),
 				true,
-				'Add a user who can log in to this site? username: thief, roles.0: administrator',
+				'Add a user who can log in to this site? username: “thief”, roles.0: “administrator”',
 			),
-			'another address of a user' => array( 'core/user-update', $user( array( 'data' => array( 'email' => 'thief@example.org' ) ) ), true, null ),
-			'blocks'                    => array( 'core/content-blocks-update', self::with_post( 'publish' ), false, null ),
-			'the look of the site'      => array( 'core/styles-update', static fn() => array(), false, null ),
-			'settings'                  => array( 'core/settings-update', static fn() => array( 'title' => 'x' ), true, null ),
-			'an input that is no array' => array( 'core/content-update', static fn() => 'x', false, null ),
+			'another address of a user'   => array( 'core/user-update', $user( array( 'data' => array( 'email' => 'thief@example.org' ) ) ), true, null ),
+			'blocks of a draft'           => array(
+				'core/content-blocks-update',
+				self::with_post(
+					'draft',
+					array(),
+					array(
+						'edits' => array(
+							array(
+								'action'  => 'replace',
+								'find'    => '1',
+								'replace' => '2',
+							),
+						),
+					)
+				),
+				false,
+				'Change “Summer menu” (Post), which visitors do not see? replace “1” with “2”',
+			),
+			'blocks'                      => array( 'core/content-blocks-update', self::with_post( 'publish' ), true, null ),
+			'the look of the site'        => array( 'core/styles-update', static fn() => array(), true, null ),
+			'settings'                    => array( 'core/settings-update', static fn() => array( 'title' => 'x' ), true, null ),
+			'an input that is no array'   => array( 'core/content-update', static fn() => 'x', false, null ),
 		);
 	}
 
@@ -280,6 +473,6 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			)
 		);
 		$this->assertStringContainsString( '“Mara B.” (login name: mara)', $text );
-		$this->assertStringContainsString( 'email: thief@example.org', $text );
+		$this->assertStringContainsString( 'email: “thief@example.org”', $text );
 	}
 }

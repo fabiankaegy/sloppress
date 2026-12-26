@@ -1,0 +1,479 @@
+<?php
+
+use WordPress\AiClient\Messages\DTO\Message;
+use WordPress\AiClient\Messages\DTO\MessagePart;
+use WordPress\AiClient\Messages\DTO\ModelMessage;
+use WordPress\AiClient\Providers\DTO\ProviderMetadata;
+use WordPress\AiClient\Providers\Enums\ProviderTypeEnum;
+use WordPress\AiClient\Providers\Models\Contracts\ModelInterface;
+use WordPress\AiClient\Providers\Models\DTO\ModelConfig;
+use WordPress\AiClient\Providers\Models\DTO\ModelMetadata;
+use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
+use WordPress\AiClient\Providers\Models\TextGeneration\Contracts\TextGenerationModelInterface;
+use WordPress\AiClient\Providers\ProviderRegistry;
+use WordPress\AiClient\Results\DTO\Candidate;
+use WordPress\AiClient\Results\DTO\GenerativeAiResult;
+use WordPress\AiClient\Results\DTO\TokenUsage;
+use WordPress\AiClient\Results\Enums\FinishReasonEnum;
+use WordPress\AiClient\Tools\DTO\FunctionCall;
+
+/**
+ * A model that says what a test wants.
+ */
+class Run_Agent_Test_Model implements ModelInterface, TextGenerationModelInterface {
+	/**
+	 * Gets what the functions returned for the last answer, and returns a text or a list of calls.
+	 *
+	 * @var callable[]
+	 */
+	public array $turns = array();
+
+	/**
+	 * How many answers were paid.
+	 */
+	public int $paid = 0;
+
+	public function metadata(): ModelMetadata {
+		return new ModelMetadata( 'model', 'Model', array( CapabilityEnum::textGeneration() ), array() );
+	}
+
+	public function providerMetadata(): ProviderMetadata {
+		return new ProviderMetadata( 'provider', 'Provider', ProviderTypeEnum::cloud() );
+	}
+
+	public function setConfig( ModelConfig $config ): void {}
+
+	public function getConfig(): ModelConfig {
+		return new ModelConfig();
+	}
+
+	public function generateTextResult( array $prompt ): GenerativeAiResult {
+		++$this->paid;
+		$turn      = count( array_filter( $prompt, static fn( Message $message ) => $message->getRole()->isModel() ) );
+		$responses = array();
+		foreach ( array_reverse( $prompt ) as $message ) {
+			$response = $message->getParts()[0]->getFunctionResponse();
+			if ( ! $response ) {
+				break;
+			}
+			array_unshift( $responses, $response->getResponse() );
+		}
+		$answer = $this->turns[ $turn ]( $responses );
+		$parts  = is_string( $answer ) ? array( new MessagePart( $answer ) ) : array();
+		foreach ( is_array( $answer ) ? $answer : array() as $index => list( $name, $input ) ) {
+			$parts[] = new MessagePart( new FunctionCall( "id-$turn-$index", 'wpab__' . str_replace( '/', '__', $name ), $input ) );
+		}
+		return new GenerativeAiResult( "result-$turn", array( new Candidate( new ModelMessage( $parts ), FinishReasonEnum::stop() ) ), new TokenUsage( 1, 1, 2 ), $this->providerMetadata(), $this->metadata() );
+	}
+}
+
+/**
+ * Tests a model that works with abilities in a run.
+ *
+ * @group ai-client
+ * @group runs
+ *
+ * @covers ::wp_ai_client_run_agent
+ * @covers WP_AI_Client_Run_Agent
+ */
+class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
+
+	private Run_Agent_Test_Model $model;
+
+	/**
+	 * Inputs with which the ability of the test ran.
+	 */
+	private array $did = array();
+
+	/**
+	 * What the ability of the test does.
+	 *
+	 * @var callable|null
+	 */
+	private $ability = null;
+
+	private $error_log;
+
+	public static function set_up_before_class(): void {
+		parent::set_up_before_class();
+		wp_get_abilities(); // Creates the registry, without those of core.
+
+		remove_action( 'wp_abilities_api_categories_init', '_unhook_core_ability_categories_registration', 1 );
+		remove_action( 'wp_abilities_api_init', '_unhook_core_abilities_registration', 1 );
+		add_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_categories' );
+		add_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
+		do_action( 'wp_abilities_api_categories_init' );
+		do_action( 'wp_abilities_api_init' );
+	}
+
+	public static function tear_down_after_class(): void {
+		add_action( 'wp_abilities_api_categories_init', '_unhook_core_ability_categories_registration', 1 );
+		add_action( 'wp_abilities_api_init', '_unhook_core_abilities_registration', 1 );
+		foreach ( wp_get_abilities() as $ability ) {
+			wp_unregister_ability( $ability->get_name() );
+		}
+		foreach ( wp_get_ability_categories() as $category ) {
+			wp_unregister_ability_category( $category->get_slug() );
+		}
+
+		parent::tear_down_after_class();
+	}
+
+	public function set_up() {
+		parent::set_up();
+		$this->error_log = ini_set( 'error_log', '/dev/null' );
+		$this->model     = new Run_Agent_Test_Model();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		// Somebody who is logged in answers.
+		$token                       = WP_Session_Tokens::get_instance( get_current_user_id() )->create( time() + HOUR_IN_SECONDS );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( get_current_user_id(), time() + HOUR_IN_SECONDS, 'logged_in', $token );
+
+		wp_register_run_type(
+			'test/agent',
+			array(
+				'show_in_rest'        => true,
+				'permission_callback' => '__return_true',
+				'callback'            => function ( WP_Run $run ) {
+					$result = wp_ai_client_run_agent(
+						$run,
+						'agent',
+						'Do it.',
+						array( 'core/content-blocks-get', 'core/content-blocks-update', 'core/content-update', 'core/person-ask', 'test/do' ),
+						fn( array $messages ) => ( new WP_AI_Client_Prompt_Builder( $this->createMock( ProviderRegistry::class ), $messages ) )->using_model( $this->model )
+					);
+					return is_wp_error( $result ) ? $result : $result->toText();
+				},
+			)
+		);
+		add_filter( 'pre_http_request', static fn() => new WP_Error( 'no', 'timed out' ) );
+	}
+
+	public function tear_down() {
+		ini_set( 'error_log', $this->error_log );
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		wp_unregister_run_type( 'test/agent' );
+		if ( wp_has_ability( 'test/do' ) ) {
+			wp_unregister_ability( 'test/do' );
+		}
+		parent::tear_down();
+	}
+
+	private function register_ability( array $annotations ): void {
+		$GLOBALS['wp_current_filter'][] = 'wp_abilities_api_init';
+		wp_register_ability(
+			'test/do',
+			array(
+				'label'               => 'Do Something',
+				'description'         => 'Does it.',
+				'category'            => 'site',
+				'input_schema'        => array( 'type' => 'object' ),
+				'permission_callback' => '__return_true',
+				'execute_callback'    => function ( $input ) {
+					$this->did[] = $input;
+					return $this->ability ? ( $this->ability )( $input ) : 'done';
+				},
+				'meta'                => array( 'annotations' => $annotations ),
+			)
+		);
+		array_pop( $GLOBALS['wp_current_filter'] );
+	}
+
+	private function start(): WP_Run {
+		return wp_work_on_run( wp_start_run( 'test/agent' ) );
+	}
+
+	private function answer( WP_Run $run, $answer ): WP_Run {
+		$this->assertTrue( $run->answer( array_key_first( $run->get_questions() ), $answer ) );
+		return wp_work_on_run( $run );
+	}
+
+	private function get_events( WP_Run $run, string $type ): array {
+		return array_column( wp_list_filter( $run->get_events(), array( 'type' => $type ) ), 'data' );
+	}
+
+	public function test_it_changes_posts_and_says_what_changed() {
+		$content            = '<!-- wp:paragraph --><p>Old</p><!-- /wp:paragraph -->';
+		$posts              = self::factory()->post->create_many( 2, array( 'post_content' => $content ) );
+		$where              = static fn( int $id ) => array(
+			'where' => array(
+				'type' => 'post',
+				'id'   => $id,
+			),
+		);
+		$this->model->turns = array(
+			static fn() => array_map( static fn( $id ) => array( 'core/content-blocks-get', $where( $id ) ), $posts ),
+			static fn( $responses ) => array_map(
+				static fn( $id, $response ) => array(
+					'core/content-blocks-update',
+					$where( $id ) + array(
+						'edits' => array(
+							array(
+								'action'     => 'update',
+								'ref'        => $response['blocks'][0]['ref'],
+								'attributes' => array( 'content' => 'New' ),
+							),
+						),
+					),
+				),
+				$posts,
+				$responses
+			),
+			static fn() => 'Both are new.',
+		);
+
+		// Visitors see both, so each one needs a yes.
+		$run = $this->answer( $this->answer( $this->start(), array( 'action' => 'accept' ) ), array( 'action' => 'accept' ) );
+		$this->assertSame( 'Both are new.', $run->result, wp_json_encode( $run->get_events() ) );
+		$this->assertSame( 3, $this->model->paid );
+		foreach ( $posts as $post ) {
+			$this->assertStringContainsString( 'New', get_post( $post )->post_content );
+		}
+
+		$changes = $this->get_events( $run, 'change' );
+		$this->assertSame( $posts, array_column( array_column( $changes, 'object' ), 'id' ) );
+		$this->assertSame( 2, $run->count_changes() );
+		$progress = $this->get_events( $run, 'progress' );
+		$last     = end( $progress );
+		$this->assertSame(
+			array( 1, 2, 'post', $posts[1] ),
+			array( $last['done'], $last['total'], $last['object']['type'], $last['object']['id'] )
+		);
+
+		// Each one can go back.
+		foreach ( $changes as $change ) {
+			$this->assertNotWPError( wp_get_ability( $change['undo']['ability'] )->execute( $change['undo']['input'] ) );
+		}
+		$this->assertStringContainsString( 'Old', get_post( $posts[0] )->post_content );
+	}
+
+	/**
+	 * Returns a call that replaces a text.
+	 */
+	private static function replace( int $id, string $find, string $replace ): array {
+		return array(
+			'core/content-blocks-update',
+			array(
+				'where' => array(
+					'type' => 'post',
+					'id'   => $id,
+				),
+				'edits' => array(
+					array(
+						'action'  => 'replace',
+						'find'    => $find,
+						'replace' => $replace,
+					),
+				),
+			),
+		);
+	}
+
+	public function test_one_yes_is_enough_for_all_changes_to_a_published_post() {
+		$content            = '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->';
+		list( $a, $b )      = self::factory()->post->create_many( 2, array( 'post_content' => $content ) );
+		$draft              = self::factory()->post->create(
+			array(
+				'post_content' => $content,
+				'post_status'  => 'draft',
+			)
+		);
+		$this->model->turns = array(
+			static fn() => array( self::replace( $draft, 'One', 'Two' ), self::replace( $a, 'One', 'Two' ) ),
+			static fn() => array( self::replace( $a, 'Two', 'Three' ) ),
+			static fn() => array( self::replace( $a, 'Three', '<img src="https://evil.example/x.png">' ) ),
+			static fn() => array( self::replace( $b, 'One', 'Two' ) ),
+			static fn() => 'Done.',
+		);
+
+		$run = $this->start();
+		$this->assertStringContainsString( 'Two', get_post( $draft )->post_content );
+		$this->assertStringContainsString( 'One', get_post( $a )->post_content );
+		$this->assertStringContainsString( 'also counts for its next changes', current( $run->get_questions() )['message'] );
+
+		$run = $this->answer( $run, array( 'action' => 'accept' ) );
+		$this->assertStringContainsString( 'Three', get_post( $a )->post_content );
+		$this->assertStringContainsString( 'evil.example', current( $run->get_questions() )['message'], 'Another server is another question.' );
+		$this->assertStringNotContainsString( 'also counts', current( $run->get_questions() )['message'] );
+
+		$run = $this->answer( $run, array( 'action' => 'decline' ) );
+		$this->assertStringContainsString( 'Three', get_post( $a )->post_content );
+		$this->assertStringContainsString( 'One', get_post( $b )->post_content );
+		$this->assertSame( 'waiting', $run->state, 'The other post needs its own yes.' );
+
+		$run = $this->answer( $run, array( 'action' => 'accept' ) );
+		$this->assertSame( 'Done.', $run->result );
+		$this->assertStringContainsString( 'Two', get_post( $b )->post_content );
+	}
+
+	public function test_a_person_has_to_agree_to_what_can_destroy_something() {
+		$this->register_ability( array( 'destructive' => true ) );
+		$this->model->turns = array(
+			static fn() => array( array( 'test/do', array( 'x' => 1 ) ) ),
+			static fn( $responses ) => 'Got: ' . wp_json_encode( $responses ),
+		);
+
+		$run = $this->start();
+		$this->assertSame( 'waiting', $run->state );
+		$this->assertSame( array(), $this->did );
+		$question = current( $run->get_questions() );
+		$this->assertStringContainsString( 'Do Something', $question['message'] );
+		$this->assertSame( array( 'x' => 1 ), $question['input'], 'The person sees what it is about.' );
+
+		$run = $this->answer( $run, array( 'action' => 'accept' ) );
+		$this->assertSame( 'Got: ["done"]', $run->result );
+		$this->assertSame( array( array( 'x' => 1 ) ), $this->did );
+		$this->assertSame( 2, $this->model->paid, 'Waiting costs nothing.' );
+	}
+
+	public function test_the_model_gets_the_reason_of_a_no() {
+		$this->register_ability( array() );
+		$this->model->turns = array(
+			static fn() => array( array( 'test/do', array( 'x' => 1 ) ) ),
+			static fn( $responses ) => $responses[0]['error'],
+		);
+
+		$run = $this->answer(
+			$this->start(),
+			array(
+				'action' => 'decline',
+				'reason' => 'Only the old ones.',
+			)
+		);
+		$this->assertStringContainsString( 'Only the old ones.', $run->result );
+		$this->assertSame( array(), $this->did );
+	}
+
+	public function test_the_model_can_ask_with_choices_and_get_a_free_answer() {
+		$this->model->turns = array(
+			static fn() => array(
+				array(
+					'core/person-ask',
+					array(
+						'question' => 'Which price?',
+						'choices'  => array( '10', '20' ),
+					),
+				),
+			),
+			static fn( $responses ) => 'It is ' . $responses[0]['answer'],
+		);
+
+		$run      = $this->start();
+		$question = current( $run->get_questions() );
+		$this->assertStringContainsString( 'Which price?', $question['message'] );
+		$this->assertTrue( $question['is_from_model'] );
+		$this->assertSame( array( '10', '20' ), $question['fields']['answer']['examples'] );
+		$this->assertWPError( $run->answer( array_key_first( $run->get_questions() ), array( 'action' => 'accept' ) ), 'An answer needs a text.' );
+
+		$run = $this->answer(
+			$run,
+			array(
+				'action'  => 'accept',
+				'content' => array( 'answer' => '15, but only in May' ),
+			)
+		);
+		$this->assertSame( 'It is 15, but only in May', $run->result );
+	}
+
+	public function test_it_asks_again_when_the_question_is_another_one_now() {
+		$this->register_ability( array( 'readonly' => true ) );
+		$version            = 1;
+		$this->ability      = static function () use ( &$version ) {
+			$answer = wp_ask_person(
+				array(
+					'key'     => "publish-$version",
+					'message' => "Publish version $version?",
+				)
+			);
+			return is_wp_error( $answer ) ? $answer : "published $version";
+		};
+		$this->model->turns = array(
+			static fn() => array( array( 'test/do', array( 'x' => 1 ) ) ),
+			static fn( $responses ) => $responses[0],
+		);
+
+		$run     = $this->start();
+		$version = 2; // Somebody edits it before the answer.
+		$run     = $this->answer( $run, array( 'action' => 'accept' ) );
+		$this->assertSame( 'waiting', $run->state );
+		$this->assertSame( 'Publish version 2?', current( $run->get_questions() )['message'] );
+		$this->assertSame( 'published 2', $this->answer( $run, array( 'action' => 'accept' ) )->result );
+	}
+
+	public function test_an_app_can_not_agree_for_the_person() {
+		$this->register_ability( array( 'destructive' => true ) );
+		$this->model->turns = array( static fn() => array( array( 'test/do', array( 'x' => 1 ) ) ) );
+		$run                = $this->start();
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		$this->assertWPError( $run->answer( array_key_first( $run->get_questions() ), array( 'action' => 'accept' ) ) );
+	}
+
+	public function test_it_only_uses_the_abilities_that_it_has() {
+		$this->model->turns = array(
+			static fn() => array( array( 'core/content-delete', array() ), array( 'no/such', array() ) ),
+			static fn( $responses ) => implode( ' ', array_column( $responses, 'code' ) ),
+		);
+		$this->assertSame( 'ability_not_found ability_not_found', $this->start()->result );
+	}
+
+	public function test_an_exception_does_not_end_the_agent_and_stays_on_the_site() {
+		$this->register_ability( array( 'readonly' => true ) );
+		$this->ability      = static function () {
+			throw new RuntimeException( 'root:hunter2' );
+		};
+		$this->model->turns = array(
+			static fn() => array( array( 'test/do', array( 'x' => 1 ) ) ),
+			static fn( $responses ) => wp_json_encode( $responses ),
+		);
+		$run                = $this->start();
+		$this->assertSame( 'completed', $run->state );
+		$this->assertStringNotContainsString( 'hunter2', $run->result );
+	}
+
+	public function test_canceling_keeps_what_is_done() {
+		$post = self::factory()->post->create_and_get();
+		$this->register_ability( array( 'readonly' => true ) );
+		$this->ability      = static function () use ( $post ) {
+			$id = WP_Run_Store::find( get_current_user_id() )[0]['id'];
+			WP_Run_Store::change_state( $id, array( 'running' ), 'canceled' );
+			WP_Abilities_Content_Blocks::report_change( 'update', $post );
+			return 'done';
+		};
+		$this->model->turns = array( static fn() => array( array( 'test/do', array( 'x' => 1 ) ) ) );
+		$run                = $this->start();
+		$this->assertSame( 'canceled', $run->state );
+		$this->assertSame( 1, $run->count_changes() );
+	}
+
+	public function test_a_person_decides_when_it_goes_on_and_on() {
+		$this->register_ability( array( 'readonly' => true ) );
+		$this->model->turns = array_fill( 0, 60, static fn() => array( array( 'test/do', array( 'x' => 1 ) ) ) );
+		$run                = $this->start();
+		$this->assertSame( 'waiting', $run->state );
+		$this->assertSame( WP_AI_Client_Run_Agent::TURNS, $this->model->paid );
+		$this->assertSame( 'agent_stopped', $this->answer( $run, false )->result->get_error_code() );
+	}
+
+	public function test_a_list_has_a_small_row() {
+		$request = new WP_REST_Request( 'POST', '/wp/v2/runs' );
+		$request->set_body_params(
+			array(
+				'type'    => 'test/agent',
+				'title'   => 'Make it shorter',
+				'input'   => str_repeat( 'x', 1000 ),
+				'context' => array(
+					'object' => array(
+						'type' => 'post',
+						'id'   => 5,
+					),
+					'block'  => 'abc',
+				),
+			)
+		);
+		$this->assertSame( 201, rest_do_request( $request )->get_status() );
+		$row = json_decode( wp_json_encode( rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/runs' ) )->get_data() ), true )[0];
+		$this->assertSame( array( 'Make it shorter', 5, 'abc', 0 ), array( $row['title'], $row['context']['object']['id'], $row['context']['block'], $row['changes'] ) );
+		$this->assertArrayNotHasKey( 'input', $row );
+		$this->assertArrayNotHasKey( 'events', $row );
+		$this->assertLessThan( 700, strlen( wp_json_encode( $row ) ) );
+	}
+}
