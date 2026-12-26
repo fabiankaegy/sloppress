@@ -834,7 +834,7 @@ final class WP_Access_Token_Guard {
 	 *
 	 * @return bool Whether the user could save it without the token.
 	 */
-	private function is_html_filtered_because_of_scope() {
+	public function is_html_filtered_because_of_scope() {
 		if ( get_current_user_id() !== $this->claims['user_id'] || $this->allows( 'manage' ) || false === has_filter( 'content_save_pre', 'wp_filter_post_kses' ) ) {
 			return false;
 		}

@@ -698,8 +698,8 @@ final class WP_Block_Markup_Site_Checker {
 				$blocks[] = self::BLOCKS_FOR_TAGS[ $tag ];
 			}
 			$has_embed = $has_embed || in_array( $tag, array( 'CANVAS', 'IFRAME', 'SCRIPT', 'STYLE', 'SVG' ), true );
-			// The editor writes colors of a text as `mark`. The first tag is the block itself.
-			$has_style = $has_style || ( ! $is_first && 'MARK' !== $tag && null !== $processor->get_attribute( 'style' ) );
+			// The first tag is the block itself.
+			$has_style = $has_style || ( ! $is_first && ! self::is_style_of_editor( $tag, $processor->get_attribute( 'style' ) ) );
 			$is_first  = false;
 		}
 
@@ -714,6 +714,25 @@ final class WP_Block_Markup_Site_Checker {
 		} elseif ( ! $is_html_block && $has_style ) {
 			$this->add_problem( $path, 'raw_html', __( 'The text has a tag with inline styles, which nobody can change in the editor. Use the attributes of the block, or its styles.' ) . ' ' . $advice );
 		}
+	}
+
+	/**
+	 * Checks if the toolbar of a text writes a style, so that people can also change it there.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string           $tag   Name of the tag, in upper case.
+	 * @param string|true|null $style Its `style` attribute.
+	 * @return bool Whether it is a color, an underline, or the width of an image in the text, or there is no style.
+	 */
+	private static function is_style_of_editor( string $tag, $style ): bool {
+		$patterns = array(
+			'IMG'  => '/^width:[\d.]+px;?$/',
+			'MARK' => '/^((background-)?color:[^;]+(;|$))+$/',
+			'SPAN' => '/^text-decoration:underline;?$/',
+		);
+		$style    = is_string( $style ) ? preg_replace( '/\s+/', '', $style ) : '';
+		return '' === $style || ( isset( $patterns[ $tag ] ) && preg_match( $patterns[ $tag ], $style ) );
 	}
 
 	/**

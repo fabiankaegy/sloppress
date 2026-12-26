@@ -706,24 +706,27 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$this->assertSame( 'Hi', $this->create( $data )['blocks'][0]['text'] );
 	}
 
-	public function test_filters_blocks_like_other_content() {
-		$block = array(
-			'name'       => 'core/paragraph',
-			'attributes' => array( 'content' => 'Hi <video src="a.mp4"></video><custom-tag>there</custom-tag>' ),
-		);
+	/**
+	 * WordPress would remove it, and nobody would notice.
+	 */
+	public function test_creates_nothing_with_html_that_the_user_can_not_save() {
 		$this->log_in( 'author' );
-		$result = $this->create(
-			array(
-				'type'   => 'post',
-				'blocks' => array( $block ),
-			)
+		$get_data = static fn( string $text ): array => array(
+			'type'   => 'post',
+			'blocks' => array(
+				array(
+					'name'       => 'core/paragraph',
+					'attributes' => array( 'content' => $text ),
+				),
+			),
 		);
+		$this->assert_creates_nothing( 'html_not_allowed', $get_data( 'Hi <custom-tag>there</custom-tag>' ) );
 
-		$content = get_post( $result['id'] )->post_content;
-		$this->assertStringNotContainsString( 'custom-tag', $content );
-		// The refs are the ones of the saved content.
-		$this->assertSame( WP_Block_Markup::read( $content, null, 'post' ), $result['blocks'] );
+		$result = $this->create( $get_data( 'Hi & <strong>hello</strong>' ) );
+		// The refs are the ones of the saved content, which WordPress has written in its own way.
+		$this->assertSame( WP_Block_Markup::read( get_post( $result['id'] )->post_content, null, 'post' ), $result['blocks'] );
 	}
+
 
 	public function test_only_returns_blocks_to_a_user_who_can_edit_the_new_item() {
 		$this->log_in( 'editor' );
@@ -1480,6 +1483,55 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		foreach ( array( 'synced-patterns-theme/card', 'synced-patterns-theme/cards', 'test/normal' ) as $name ) {
 			unregister_block_pattern( $name );
 		}
+	}
+
+	/**
+	 * WordPress filters all of a post again with each save.
+	 */
+	public function test_html_of_someone_else_does_not_get_lost() {
+		$map = "<!-- wp:paragraph -->\n<p>Hi</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:html -->\n<iframe src=\"https://example.com/map\"></iframe>\n<!-- /wp:html -->";
+		$this->log_in( 'administrator' );
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+			kses_init();
+		}
+		$id  = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => $map,
+			)
+		);
+		$old = $this->execute( 'update', $id, $this->get_edit( $id, 'First' ) )['revision'];
+		$map = str_replace( 'Hi', 'First', $map );
+
+		// An administrator of the site in a network. On a single site, this is the same with this filter.
+		add_filter( 'map_meta_cap', static fn( $caps, $cap ) => 'unfiltered_html' === $cap ? array( 'do_not_allow' ) : $caps, 10, 2 );
+		$this->log_in( 'administrator' );
+		$update = static fn( array $data ) => wp_get_ability( 'core/content-update' )->execute(
+			array(
+				'where' => array(
+					'type' => 'page',
+					'id'   => $id,
+				),
+				'data'  => $data,
+			)
+		);
+		foreach ( array(
+			$this->execute( 'update', $id, $this->get_edit( $id, 'New' ) ),
+			$this->execute( 'undo', $id, array( 'revision' => $old ) ),
+			$update( array( 'title' => 'New' ) ),
+			$update( array( 'content' => str_replace( 'First', 'New', $map ) ) ),
+		) as $error ) {
+			$this->assertWPError( $error );
+			$this->assertSame( 'html_not_allowed', $error->get_error_code() );
+			$this->assertStringContainsString( '<iframe>', $error->get_error_message() );
+			$this->assertSame( $map, get_post( $id )->post_content );
+			$this->assertNotSame( 'New', get_post( $id )->post_title );
+		}
+
+		// Whoever takes it out on purpose can do that.
+		$this->assertNotWPError( $update( array( 'content' => '<!-- wp:paragraph --><p>No map</p><!-- /wp:paragraph -->' ) ) );
+		$this->assertNotWPError( $this->execute( 'update', $id, $this->get_edit( $id, 'New' ) ) );
 	}
 
 	public function test_updating_content_says_how_to_change_blocks() {
