@@ -231,6 +231,9 @@ class Tests_Abilities_API_WpAbilityQuestion extends WP_UnitTestCase {
 
 	public function test_an_ability_with_one_value_or_none() {
 		$this->assertSame( array(), $this->get( $this->create( array() ), null )['changes'] );
+		// Without a line, the question is all there is.
+		$parts = WP_Ability_Question::get( $this->create( array() ), null );
+		$this->assertNotNull( _wp_clean_question_parts( $parts, WP_Ability_Question::get_sentence( $parts ) ) );
 		$ability = $this->create( array( 'input_schema' => array( 'type' => 'string', 'title' => 'Address' ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
 		$this->assertSame( 'example.com', $this->get( $ability, 'example.com' )['changes']['Address']['to'] );
 	}
@@ -377,8 +380,9 @@ class Tests_Abilities_API_WpAbilityQuestion extends WP_UnitTestCase {
 			}
 			$input['surprise']          = array( 'deep' => 'value-top' );
 			$input['where']['surprise'] = 'value-where';
-			if ( isset( $input['data'] ) ) {
-				$input['data']['surprise'] = array( 'value-data' );
+			$input['data']['surprise']  = array( 'value-data' );
+			if ( 'core/user-delete' !== $name ) {
+				$input['reassign'] = 'value-reassign';
 			}
 			$expected = $inputs[ $name ][1];
 			array_walk_recursive(
@@ -391,7 +395,9 @@ class Tests_Abilities_API_WpAbilityQuestion extends WP_UnitTestCase {
 			);
 			$parts    = WP_Ability_Question::get( $ability, $input );
 			$sentence = WP_Ability_Question::get_sentence( $parts );
-			$shown    = implode( "\n", array_merge( array( $parts['heading'], $parts['notes'] ), array_column( $parts['changes'], 'to' ), array_column( $parts['changes'], 'label' ) ) );
+			$cleaned  = _wp_clean_question_parts( $parts, $sentence );
+			$this->assertSame( array( $parts['heading'], $parts['changes'], $parts['notes'] ), array( $cleaned['heading'], $cleaned['changes'], $cleaned['notes'] ), 'wp_ask_person() leaves the parts as they are' );
+			$shown = implode( "\n", array_merge( array( $parts['heading'], $parts['notes'] ), array_column( $parts['changes'], 'to' ), array_column( $parts['changes'], 'label' ) ) );
 			$this->assertGreaterThan( count( $inputs[ $name ][1] ) + 1, count( $expected ) );
 			foreach ( $expected as $text ) {
 				$this->assertStringContainsString( $text, $shown, $name );
@@ -406,5 +412,42 @@ class Tests_Abilities_API_WpAbilityQuestion extends WP_UnitTestCase {
 	public function test_a_new_user_without_a_role() {
 		$parts = $this->get( 'core/user-create', array( 'data' => array( 'username' => 'mara' ) ) );
 		$this->assertSame( is_multisite() ? 'Add mara without a role?' : 'Add mara as Subscriber?', $parts['text'] );
+	}
+
+	/**
+	 * Two items can have the same name, and a name can be one that nobody sees.
+	 */
+	public function test_items_that_look_the_same() {
+		$parent = self::factory()->category->create( array( 'name' => 'Archive' ) );
+		$one    = self::factory()->category->create( array( 'name' => 'News', 'slug' => 'news' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$two    = self::factory()->category->create( array( 'name' => 'News', 'slug' => 'old-news', 'parent' => $parent ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$term   = fn( $id ) => $this->get( 'core/term-delete', array( 'where' => array( 'taxonomy' => 'category', 'id' => $id ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$this->assertNotSame( $term( $one )['changes'], $term( $two )['changes'] );
+
+		$users = array();
+		foreach ( array( 'nora1', 'nora2' ) as $login ) {
+			$users[] = self::factory()->user->create( array( 'user_login' => $login, 'display_name' => 'Nora' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		}
+		$posts = array();
+		foreach ( $users as $user ) {
+			$posts[] = self::factory()->post->create( array( 'post_title' => "\u{3164}", 'post_author' => $user ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		}
+		$parts = $this->get( 'core/content-delete', array( 'where' => array( 'type' => 'post', 'id' => $posts[1] ), 'permanent' => true ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$this->assertSame( "(no title, ID $posts[1])", $parts['item'] );
+		$this->assertSame( 'Nora (nora2)', $parts['changes']['Author']['to'] );
+		$this->assertStringContainsString( (string) $posts[1], $parts['changes']['Address']['to'] );
+	}
+
+	/**
+	 * A change that looks like none is still one.
+	 */
+	public function test_a_change_that_nobody_sees() {
+		$id    = self::factory()->user->create( array( 'description' => '', 'first_name' => 'Nora' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$data  = array( 'description' => 'Empty', 'first_name' => "Nora\u{200B}", 'last_name' => '' ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$user  = get_userdata( $id );
+		$data += array( 'last_name' => $user->last_name );
+		$parts = $this->get( 'core/user-update', array( 'where' => array( 'id' => $id ), 'data' => $data ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$this->assertArrayHasKey( 'About the user', $parts['changes'] );
+		$this->assertNotSame( $parts['changes']['First name']['from'], $parts['changes']['First name']['to'] );
 	}
 }
