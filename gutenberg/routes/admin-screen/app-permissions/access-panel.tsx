@@ -150,6 +150,11 @@ function GroupRow( {
 	} else if ( person.scope === 'roles' && everyone.groups[ group.id ] ) {
 		hint = __( 'As everyone' );
 	}
+	// Only the AI of a plugin that nobody has limited. See `_wp_get_ability_limit()`.
+	const silent =
+		! chosen && ( person.scope === 'everyone' || person.id === SITE_AI )
+			? abilities.filter( ( { isDeclared } ) => ! isDeclared ).length
+			: 0;
 	const answerItems = ( Object.keys( answers ) as Answer[] )
 		.filter( ( answer ) => answer !== 'review' || group.id === 'content' )
 		.map( ( value ) => ( { value, label: answers[ value ] } ) );
@@ -177,6 +182,19 @@ function GroupRow( {
 				value={ chosen?.id }
 				onChange={ ( value ) => onChange( 'groups', group.id, value ) }
 			/>
+			{ silent > 0 && (
+				<p>
+					{ sprintf(
+						/* translators: %s: Number of abilities. */
+						_n(
+							'%s ability runs without a question in the AI features of its plugin, because the plugin does not say what it does. A choice here changes that.',
+							'%s abilities run without a question in the AI features of their plugins, because these do not say what they do. A choice here changes that.',
+							silent
+						),
+						String( silent )
+					) }
+				</p>
+			) }
 			{ abilities.length > 0 && (
 				<Collapsible.Root
 					open={ isExpanded }
@@ -371,10 +389,10 @@ export function AccessPanel( {
 						) }{ ' ' }
 						{ intro }
 					</p>
-					{ person.scope === 'apps' && ! isSiteAi && (
+					{ ! isSiteAi && (
 						<p>
 							{ __(
-								'An app with an application password can also use the rest of the REST API, where these limits do not count.'
+								'They do not stop an app with an application password, because it can also use the rest of the REST API. With one of an administrator, it can even install plugins.'
 							) }
 						</p>
 					) }
