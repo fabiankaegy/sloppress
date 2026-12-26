@@ -76,6 +76,10 @@ final class WP_Abilities_Many_Items {
 	 * @since 7.3.0
 	 */
 	public static function register_run_types(): void {
+		if ( WP_Run_Types_Registry::get_instance()->get( self::CHECK ) ) {
+			// Some code runs `init` again, such as tests.
+			return;
+		}
 		foreach ( array(
 			self::CHECK  => array( __( 'Look for content to change' ), 'check' ),
 			self::CHANGE => array( __( 'Change content' ), 'change' ),
