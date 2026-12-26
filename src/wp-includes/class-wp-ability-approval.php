@@ -73,6 +73,19 @@ final class WP_Ability_Approval {
 	 * @return WP_Run|WP_Error The run, or an error.
 	 */
 	public static function start( WP_Ability $ability, $input ) {
+		return self::in_language_of_user( static fn() => self::start_in_language( $ability, $input ) );
+	}
+
+	/**
+	 * Does the work of start(), in the language of the person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Ability $ability The ability.
+	 * @param mixed      $input   Its input.
+	 * @return WP_Run|WP_Error The run, or an error.
+	 */
+	private static function start_in_language( WP_Ability $ability, $input ) {
 		$app     = self::get_app_name();
 		$data    = array(
 			'app'     => $app,
@@ -106,12 +119,7 @@ final class WP_Ability_Approval {
 			$data,
 			array(
 				// It stays for good, so it only says what kind of thing this was.
-				'title' => sprintf(
-					/* translators: 1: Name that an app has given itself, in quotes. 2: What it wants to do, such as "Create User". */
-					__( '%1$s: %2$s' ),
-					_wp_quote_for_question( $app ),
-					$ability->get_label()
-				),
+				'title' => _wp_shorten_for_question( sprintf( WP_Ability_Question::get( $ability, $input )['title'], _wp_quote_for_question( $app ) ) ),
 			)
 		);
 	}
@@ -125,18 +133,55 @@ final class WP_Ability_Approval {
 	 * @return mixed|WP_Error What the ability returns, or why it did not run.
 	 */
 	public static function work( WP_Run $run ) {
-		$data     = $run->input;
-		$ability  = wp_get_ability( $data['ability'] );
-		$sentence = $ability ? $ability->describe( $data['input'] ) : '';
+		return self::in_language_of_user( static fn() => self::work_in_language( $run ) );
+	}
+
+	/**
+	 * Does something in the language that the person has chosen for the admin.
+	 *
+	 * The request of an app and WP-Cron have the one of the site. The question should not depend on that, and what is compared
+	 * would be different.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param callable $callback What to do.
+	 * @return mixed What it returns.
+	 */
+	private static function in_language_of_user( callable $callback ) {
+		$is_switched = switch_to_user_locale( get_current_user_id() );
+		try {
+			return $callback();
+		} finally {
+			if ( $is_switched ) {
+				restore_previous_locale();
+			}
+		}
+	}
+
+	/**
+	 * Does the work, in the language of the person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run The run.
+	 * @return mixed|WP_Error What the ability returns, or why it did not run.
+	 */
+	private static function work_in_language( WP_Run $run ) {
+		$data    = $run->input;
+		$ability = wp_get_ability( $data['ability'] );
 		if ( ! $ability ) {
 			return new WP_Error( 'ability_not_found', __( 'The site does not have this ability anymore.' ) );
 		}
 
+		$parts  = WP_Ability_Question::get( $ability, $data['input'] );
 		$is_yes = $run->ask(
 			'approve',
 			array(
 				/* translators: 1: Name that an app has given itself, in quotes. 2: What it wants to do, such as "Delete “Summer menu” for good?". */
-				'message'        => sprintf( __( 'The app %1$s asks: %2$s' ), _wp_quote_for_question( $data['app'] ), $sentence ),
+				'message'        => sprintf( __( 'The app %1$s asks: %2$s' ), _wp_quote_for_question( $data['app'] ), WP_Ability_Question::get_sentence( $parts ) ),
+				/* translators: %s: Name that an app has given itself, in quotes. */
+				'asker'          => sprintf( __( 'The app %s asks:' ), _wp_quote_for_question( $data['app'] ) ),
+				'parts'          => $parts,
 				'button'         => $ability->get_button( $data['input'] ),
 				'schema'         => array( 'type' => 'boolean' ),
 				'is_for_person'  => true,
@@ -180,7 +225,7 @@ final class WP_Ability_Approval {
 		) : null );
 		add_filter( 'wp_ask_person_answer', $answer, 10, 2 );
 		try {
-			return $ability->execute( $input );
+			return $ability->execute_decided( $input );
 		} finally {
 			remove_filter( 'wp_ask_person_answer', $answer );
 		}
@@ -205,6 +250,8 @@ final class WP_Ability_Approval {
 	/**
 	 * Returns a short text that is different when the question would be, or when somebody changed what it is about.
 	 *
+	 * With all that the person has seen, such as what a role may do and what a setting is now.
+	 *
 	 * @since 7.3.0
 	 *
 	 * @param WP_Ability $ability The ability.
@@ -222,7 +269,7 @@ final class WP_Ability_Approval {
 			$post   = get_post( $id );
 			$object = $post ? array( $post->post_modified_gmt, $post->post_status, $post->post_title, $post->post_content ) : null;
 		}
-		return hash( 'sha256', (string) wp_json_encode( array( $ability->describe( $input ), $object ) ) );
+		return hash( 'sha256', (string) wp_json_encode( array( $ability->describe( $input ), WP_Ability_Question::get( $ability, $input ), $object ) ) );
 	}
 
 	/**

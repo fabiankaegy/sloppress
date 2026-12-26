@@ -517,7 +517,9 @@ final class WP_AI_Client_Run_Agent {
 					return $prepared;
 				}
 				if ( true === $ability->check_permissions( $prepared ) && $ability->needs_person( $prepared ) ) {
-					$sentence = $ability->describe( $prepared );
+					// What gives power over the site or can not come back needs a question that everybody understands.
+					$details  = $ability->always_needs_person( $prepared ) ? WP_Ability_Question::get( $ability, $prepared ) : null;
+					$sentence = $details ? WP_Ability_Question::get_sentence( $details ) : $ability->describe( $prepared );
 					$scope    = $ability->get_approval_scope( $prepared );
 					$approval = wp_ask_person(
 						array(
@@ -527,7 +529,7 @@ final class WP_AI_Client_Run_Agent {
 							/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
 							'message'   => sprintf( __( 'The assistant asks: %s' ), $sentence ),
 							'note'      => $scope ? __( 'It can then change this again without asking, until this request ends.' ) : '',
-							'parts'     => $ability->get_question_parts( $prepared ),
+							'parts'     => $details ?? $ability->get_question_parts( $prepared ),
 							'asker'     => __( 'The assistant asks:' ),
 							'button'    => $ability->get_button( $prepared ),
 							'sentence'  => $sentence,

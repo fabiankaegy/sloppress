@@ -632,9 +632,8 @@ class WP_MCP_Abilities {
 					'hint'    => 'core/content-create' === $ability->get_name() ? 'Create it as a draft instead. The person can then publish it in the editor.' : '',
 				)
 			);
-			if ( is_wp_error( $answer ) ) {
-				return $answer;
-			}
+			// With a yes, an ability that asks on its own does not ask again.
+			return is_wp_error( $answer ) ? $answer : $ability->execute_decided( $seen );
 		}
 		return $ability->execute( $seen );
 	}

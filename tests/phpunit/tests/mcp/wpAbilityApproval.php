@@ -120,9 +120,11 @@ class Tests_MCP_WpAbilityApproval extends WP_MCP_TestCase {
 
 		$this->use_browser( $this->owner );
 		$request = wp_get_request( $task['taskId'] );
-		$this->assertStringStartsWith( 'The app “Notebook” asks: Add a user', $request['questions']['approve']['message'] );
-		$this->assertStringContainsString( 'administrator', $request['questions']['approve']['message'] );
-		$this->assertStringNotContainsString( 'mara', $request['title'], 'It stays for good.' );
+		$this->assertStringStartsWith( 'The app “Notebook” asks: Add “mara” as Administrator?', $request['questions']['approve']['message'] );
+		$this->assertSame( 'The app “Notebook” asks:', $request['questions']['approve']['asker'] );
+		$this->assertSame( 'Add “mara” as Administrator?', $request['questions']['approve']['parts']['heading'] );
+		$this->assertSame( 'mara', $request['questions']['approve']['parts']['item'] );
+		$this->assertSame( '“Notebook” wants to add a user', $request['title'], 'It stays for good, so it does not say who.' );
 		$this->assertStringContainsString( $task['taskId'], wp_json_encode( wp_get_notifications() ) );
 		$this->assertTrue( $this->answer( $task['taskId'], true ) );
 		$this->assertNotFalse( username_exists( 'mara' ) );
@@ -382,11 +384,51 @@ class Tests_MCP_WpAbilityApproval extends WP_MCP_TestCase {
 		$this->assertNotSame( $id, $this->ask()['taskId'] );
 	}
 
+	/**
+	 * The app sends its call in the language of the site, and the person answers in their own.
+	 */
+	public function test_the_question_has_the_language_of_the_person() {
+		update_user_meta( $this->owner, 'locale', 'de_DE' );
+		$locales = array();
+		add_filter(
+			'gettext',
+			static function ( $translation, $text ) use ( &$locales ) {
+				if ( 'Add %1$s as %2$s?' !== $text ) {
+					return $translation;
+				}
+				$locales[] = determine_locale();
+				return 'de_DE' === get_locale() || 'de_DE' === determine_locale() ? '%1$s als %2$s hinzufügen?' : $translation;
+			},
+			10,
+			2
+		);
+		$id = $this->ask()['taskId'];
+		$this->assertSame( array( 'de_DE' ), array_values( array_unique( $locales ) ) );
+		$this->assertSame( 'en_US', determine_locale() );
+		$this->use_browser( $this->owner );
+		$this->assertStringContainsString( '“mara” als Administrator hinzufügen?', wp_get_request( $id )['questions']['approve']['message'] );
+		$this->assertTrue( $this->answer( $id, true ) );
+		$this->assertNotFalse( username_exists( 'mara' ) );
+	}
+
+	/**
+	 * The person has agreed to an editor who can do what editors can do.
+	 */
+	public function test_a_yes_does_not_count_when_the_role_can_do_more_now() {
+		$input = array( 'data' => array( 'roles' => array( 'editor' ) ) + self::NEW_USER['data'] );
+		$id    = $this->ask( 'core-user-create', $input )['taskId'];
+		get_role( 'editor' )->add_cap( 'promote_users' );
+		$this->use_browser( $this->owner );
+		$this->answer( $id, true );
+		get_role( 'editor' )->remove_cap( 'promote_users' );
+		$this->assertFalse( username_exists( 'mara' ) );
+	}
+
 	public function test_the_name_of_an_app_is_in_quotes_everywhere() {
 		$this->use_app( 'WordPress security' );
 		$id = $this->ask()['taskId'];
 		$this->use_browser( $this->owner );
-		$this->assertStringStartsWith( '“WordPress security”: ', wp_get_request( $id )['title'] );
+		$this->assertStringStartsWith( '“WordPress security” wants to ', wp_get_request( $id )['title'] );
 	}
 
 	/**
