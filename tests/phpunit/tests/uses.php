@@ -837,6 +837,28 @@ class Tests_Uses extends WP_UnitTestCase {
 		$this->assertSame( 'none', wp_get_uses( 'attachment', $other )['state'] );
 	}
 
+	/**
+	 * An import can delete a post and add it again in the same request.
+	 */
+	public function test_a_post_with_the_id_of_a_deleted_one_counts() {
+		$pattern = self::factory()->post->create( array( 'post_type' => 'wp_block' ) );
+		$content = "<!-- wp:block {\"ref\":$pattern} /-->";
+		$id      = self::factory()->post->create( array( 'post_content' => $content ) );
+		wp_delete_post( $id, true );
+		$this->assertSame( 0, wp_get_uses( 'wp_block', $pattern )['total'] );
+
+		$again = wp_insert_post(
+			array(
+				'import_id'    => $id,
+				'post_title'   => 'Again',
+				'post_status'  => 'publish',
+				'post_content' => $content,
+			)
+		);
+		$this->assertSame( $id, $again );
+		$this->assertSame( 1, wp_get_uses( 'wp_block', $pattern )['total'] );
+	}
+
 	public function test_a_file_in_the_php_of_the_theme_has_a_sign() {
 		$logo   = self::factory()->attachment->create_object( '2025/01/logo-in-code.png', 0 );
 		$number = self::factory()->attachment->create_object( '2025/01/number-in-code.png', 0 );
