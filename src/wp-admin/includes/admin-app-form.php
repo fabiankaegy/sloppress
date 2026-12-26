@@ -201,7 +201,7 @@ function wp_admin_app_get_form_modules( $post_type, $ids ) {
  */
 function wp_admin_app_enqueue_form() {
 	// Images and files look like the control of the media library, which loads later.
-	wp_enqueue_style( 'wp-media-utils' );
+	wp_admin_app_enqueue_style( 'wp-media-utils' );
 	wp_register_script( 'wp-admin-app-controls', false );
 	wp_script_add_data( 'wp-admin-app-controls', 'module_dependencies', array( WP_Entity_Fields_Registry::CONTROLS_MODULE ) );
 	wp_enqueue_script( 'wp-admin-app-controls' );

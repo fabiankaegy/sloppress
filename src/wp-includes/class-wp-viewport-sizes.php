@@ -148,6 +148,19 @@ final class WP_Viewport_Sizes {
 	/**
 	 * Returns the query for a size and all smaller ones.
 	 *
+	 * With it, a script does not need the number from `theme.json` again. The render file of a
+	 * block passes the query on:
+	 *
+	 *     $viewport = wp_get_global_settings( array( 'viewport' ) );
+	 *     $query    = WP_Viewport_Sizes::get_query_up_to( $viewport, '@tablet' );
+	 *     $context  = array( 'query' => substr( $query ?? '', strlen( '@media ' ) ) );
+	 *
+	 * And its script asks the browser:
+	 *
+	 *     const isSmall = matchMedia( getContext().query ).matches;
+	 *
+	 * That only works for a size of the screen, and not for the space of a block.
+	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed  $settings The setting `viewport`.

@@ -214,4 +214,32 @@ final class WP_Block_Type_Details {
 		}
 		return $description;
 	}
+
+	/**
+	 * Suggests names for one that does not exist.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string                  $name  The wrong name.
+	 * @param array<string, string[]> $names Names that exist, with other words that people use for them.
+	 * @return string A sentence that starts with a space, or an empty string.
+	 */
+	public static function suggest( string $name, array $names ): string {
+		$get_word = static fn( string $value ): string => strtolower( (string) substr( strrchr( "/{$value}", '/' ), 1 ) );
+		$word     = $get_word( $name );
+		$scores   = array();
+		foreach ( $names as $other => $keywords ) {
+			similar_text( $word, $get_word( (string) $other ), $score );
+			if ( in_array( $word, array_map( 'strtolower', $keywords ), true ) ) {
+				$score = 100;
+			}
+			if ( $score >= 70 ) {
+				$scores[ $other ] = $score;
+			}
+		}
+		arsort( $scores );
+		$found = array_map( static fn( $other ): string => "`{$other}`", array_slice( array_keys( $scores ), 0, 3 ) );
+		/* translators: %s: List of names. */
+		return $found ? ' ' . sprintf( __( 'Did you mean %s?' ), implode( ', ', $found ) ) : '';
+	}
 }

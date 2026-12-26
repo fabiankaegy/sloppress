@@ -32,7 +32,7 @@ test.describe( 'Localize Script on wp-login.php', () => {
 
 		await page.goto( `/wp-login.php?${ trigger }` );
 		await expect(
-			page.getByRole( 'button', { name: 'Log In', exact: true } )
+			page.getByRole( 'button', { name: 'Log in', exact: true } )
 		).toBeVisible();
 		await expect
 			.poll( () =>
