@@ -235,6 +235,8 @@ require ABSPATH . WPINC . '/class-wp-user-meta-session-tokens.php';
 require ABSPATH . WPINC . '/class-wp-pending-login.php';
 require ABSPATH . WPINC . '/class-wp-login-limit.php';
 require ABSPATH . WPINC . '/login-steps.php';
+require ABSPATH . WPINC . '/class-wp-login-email-code.php';
+require ABSPATH . WPINC . '/login-methods.php';
 require ABSPATH . WPINC . '/general-template.php';
 require ABSPATH . WPINC . '/link-template.php';
 require ABSPATH . WPINC . '/author-template.php';

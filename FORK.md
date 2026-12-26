@@ -1364,6 +1364,24 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `loginSteps.php` and `loginStepsRestApi.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/login-steps.test.js` with the example plugin `tests/e2e/assets/login-steps.php`.
 
+### Other ways to log in
+
+**Intent:** A plugin adds "Continue with Acme" to the login without printing any HTML, and a site can allow only that. Before, each plugin had a button of its own, moved it with a script, copied the end of the login, and hid the form with CSS while the password still worked.
+
+- **`wp_register_login_method( $name, $args )`** on the action `login_methods_init`: a label, an icon, an order, and a callback for the address. The callback runs after the click, so nothing is created for people who only look at the login.
+- **`wp_finish_login( $user, $args )`** is the end for the plugin, with a `WP_User` or a `WP_Error`. It does the steps, cookies, hooks and the redirect. WordPress remembers the page where someone started. It makes the `state` of a login, which the provider sends back, and refuses an answer without the right one, because another website could otherwise log someone in to an account that is not theirs. `is_unasked` allows it, for logins that start at the provider. A user whom a plugin blocks with `wp_authenticate_user` is refused, too. The text of an error is in the address, with a key, so that nobody else can put a text on the login.
+- **`second_factor`** is a promise of the plugin, and the comment of the function says exactly when it may make it. Steps get it, with the name of the method, as the second argument of `is_needed`. The session keeps both as `login_method`.
+- **"Only with Acme"** is the option `login_only_with`, in the general settings. WordPress refuses passwords then, with the same answer for a right and a wrong one, also over XML-RPC and REST. Application passwords work. The login leads to the provider at once, except after an error, after logging out, and in the dialog, where the button opens a new tab. When a plugin logs someone in itself, for example after its own form for a password, they are asked for Acme too (the step `core/only-method`).
+- **The way back:** After an error, or after three visits to the provider in a minute without an answer, the login has a link for administrators. They need their password and a code by email, and the administrator of the site gets an email about it. The rule stays when its plugin is not active, so that nobody gets around it by breaking the plugin. `define( 'WP_LOGIN_ONLY_WITH', '' )` turns it off.
+- **Who can change the rule can use the way back.** A network can decide it for all of its sites, in its settings, and then only super admins have the way back. `define( 'WP_LOGIN_WITHOUT_WAY_BACK', true )` closes it for everybody.
+- **The code by email** (`WP_Login_Email_Code`) has 6 digits, works once and for one login, and lasts 10 minutes. There are 5 tries for a code, and the ones of `WP_Login_Limit` over all logins. There are 20 emails for each user and hour, and 5 for each address on the internet, so that someone else can not use them all up at once. A new password gives new ones, once a day. Behind a proxy that hides the addresses of visitors, all browsers of a user share the 5.
+- **Looking at the site as another person:** A plugin for that registers a way with `is_hidden`, and calls `wp_finish_login()` with `second_factor` and `is_unasked`. The other person's steps are then left out.
+- **In a network,** the rule of one site does not stop people who log in on another one. The setting says so. The rule of the network does.
+
+**Files:** `login-methods.php` and `class-wp-login-email-code.php` in `src/wp-includes/`, and `src/wp-admin/includes/login-settings.php`. Small changes are in `src/wp-login.php`, `src/wp-admin/options.php`, `options-general.php` and `includes/admin-app-settings-forms.php` next to them.
+
+**Tests:** `loginMethods.php` and `loginWithoutWayBack.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/login-methods.test.js` with the example plugin `tests/e2e/assets/login-methods.php`, which is also the company.
+
 ### An ability can ask the person
 
 **Intent:** An agent can do a lot on its own, but some things only a person decides, such as publishing or deleting. The ability itself says what that is, so the question is the same for every agent and every app.
