@@ -185,6 +185,51 @@ For a change of many items, `runInSteps( ids, run )` sends 50 at a time, and sho
 
 Follow "Extension points" in `FORK.md`. For fields, columns, actions and views, use `wp_register_entity_fields()`, `wp_register_entity_actions()` and the `get_entity_view_config_…` filters in the function that returns the data, like the list of posts does. For anything else, that function applies a filter with the data of the screen. The hooks of the admin, such as `admin_notices`, `admin_enqueue_scripts` and `load-{$hook}`, work on these screens too.
 
+### Actions in the header
+
+A plugin adds an action to the header of any screen with `wp_register_screen_actions()`, also of one that a plugin has registered with `wp_register_admin_app_page()`. The second argument is the ID of the screen (`get_current_screen()->id`), such as `edit-comments`, `users`, `dashboard` or `settings_page_site-facts`.
+
+```php
+add_action( 'init', function () {
+	wp_register_script_module( 'acme/comments', plugins_url( 'comments.js', __FILE__ ) );
+} );
+
+add_action( 'wp_entity_actions_api_init', function () {
+	wp_register_screen_actions(
+		'acme',
+		'edit-comments',
+		array(
+			array(
+				'id'                  => 'acme/automate',
+				'label'               => __( 'Automate…', 'acme' ),
+				'permission_callback' => fn() => current_user_can( 'moderate_comments' ),
+			),
+			array(
+				'id'    => 'acme/rules',
+				'label' => __( 'Rules', 'acme' ),
+				'href'  => 'options-general.php?page=acme-rules',
+			),
+		),
+		'acme/comments'
+	);
+} );
+```
+
+```js
+// comments.js
+export default {
+	'acme/automate': {
+		callback: ( items, { registry, onActionPerformed } ) => {},
+	},
+};
+```
+
+- **The format is the one of `wp_register_entity_actions()`,** and so is the registry. `RenderModal` in place of `callback` opens a dialog. The script module only loads when someone uses the action.
+- **An action is in the menu ⋮.** With `isPrimary`, it is a button next to the menu, with its `icon` (see `wp_get_icon()`). The main button of a screen is always the one of WordPress. On a phone, all of them are in the menu. The command palette has them too.
+- **`href` is for a link,** which needs no script: an address of the web, or a file of the admin.
+- **`permission_callback`** decides whether the browser gets the action. What the action does on the server has to check it again, because anyone can send that request.
+- A link with the class `page-title-action`, which older plugins print on a screen of WordPress, is still a button in the header.
+
 ## Before you open the pull request
 
 Run `npm run build:dev`, add a test to `tests/e2e/specs/` that works with the screen, and add the screen to your entry in `FORK.md`.

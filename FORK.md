@@ -851,6 +851,21 @@ All of them open and save without a page load. The app asks before unsaved chang
 
 **Tests:** `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/phpunit/tests/rest-api/rest-admin-search-controller.php`, `tests/e2e/specs/command-palette.test.js`, and the tests next to the JavaScript. In `gutenberg/test/e2e/specs/`, `editor/various/patterns.spec.js` and `site-editor/command-center.spec.js` do not expect the heading "Suggestions" of upstream.
 
+### Plugins can add actions to the header of every screen
+
+**Intent:** A plugin adds "Automate…" to the menu ⋮ of the comments, or of any other screen. Before, only the lists of posts, patterns and templates had a way, and WordPress has no hook for the place next to the title.
+
+**How it works:** `wp_register_screen_actions( 'acme', 'edit-comments', … )` is a thin function for `wp_register_entity_actions()`, with the kind `screen` and the context `page-header`. So there is one registry and one format, and nobody has to know that a screen is an "entity". `README.md` in `gutenberg/routes/admin-screen/` has an example.
+
+- An action is in the menu, unless it has `isPrimary`. It never is the main button, and on a phone it is always in the menu, because the header belongs to the screen.
+- `permission_callback`, `href` and `icon` work for the actions of entities in a header too. What the user can not use never gets to the browser, also not with the REST API. The actions of screens are not in the REST API at all, because they come with the screen.
+- The import map of each screen has the script modules of all of them, because it can not change when another screen opens. A module loads with the first click.
+- A link with the class `page-title-action`, printed from any hook inside of a screen, is still a button of the header.
+
+**Files:** `src/wp-includes/entity-actions.php`, `src/wp-admin/includes/admin-app-header-actions.php`, and `plugin-actions.tsx` and `screen.tsx` in `gutenberg/routes/admin-app/`.
+
+**Tests:** `tests/e2e/specs/admin-app-header-actions.test.js` with the example plugin `tests/e2e/assets/admin-app-header-actions.php`, `tests/phpunit/tests/admin/wpAdminAppHeaderActions.php`, `tests/phpunit/tests/entity-actions.php`, and `tests/phpunit/tests/rest-api/rest-entity-actions-controller.php`.
+
 ### Changes show right away
 
 **Intent:** The admin does not wait for the server when it knows what will happen. When the server says no, the change goes back, and a message says why.
