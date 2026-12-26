@@ -1,8 +1,13 @@
 import clsx from 'clsx';
 import type { RefObject } from 'react';
-import { Dropdown, FlexItem, Icon as WCIcon } from '@wordpress/components';
+import {
+	Button as WCButton,
+	Dropdown,
+	FlexItem,
+	Icon as WCIcon,
+} from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
-import { useMemo, useRef } from '@wordpress/element';
+import { useEffect, useMemo, useRef } from '@wordpress/element';
 import { closeSmall } from '@wordpress/icons';
 import { Select, Stack, Tooltip } from '@wordpress/ui';
 import SearchWidget from './search-widget';
@@ -17,6 +22,7 @@ import type {
 	View,
 } from '../../types';
 import useElements from '../../hooks/use-elements';
+import { describeFilter, getLocale } from '../../utils/describe-view';
 
 const ENTER = 'Enter';
 const SPACE = ' ';
@@ -37,6 +43,11 @@ interface FilterProps extends OperatorSelectorProps {
 	addFilterRef: RefObject< HTMLButtonElement | null >;
 	openedFilter: string | null;
 	fields: NormalizedField< any >[];
+	/** Whether it is a part of the sentence about the list, such as "in Courses". */
+	isPhrase?: boolean;
+	onToggle?: ( isOpen: boolean ) => void;
+	/** The values that are known by field, so that a filter that moves into the sentence has its name at once. */
+	names?: Map< string, Option[] >;
 }
 
 const FilterText = ( {
@@ -176,9 +187,12 @@ export default function Filter( {
 	addFilterRef,
 	openedFilter,
 	fields,
+	isPhrase,
+	onToggle: onToggleFilter,
+	names,
 	...commonProps
 }: FilterProps ) {
-	const toggleRef = useRef< HTMLDivElement >( null );
+	const toggleRef = useRef< HTMLDivElement & HTMLButtonElement >( null );
 	const { filter, view, onChangeView } = commonProps;
 	const filterInView = view.filters?.find(
 		( f ) => f.field === filter.field
@@ -200,10 +214,19 @@ export default function Filter( {
 		return currentField;
 	}, [ fields, filter.field ] );
 
-	const { elements } = useElements( {
+	const { elements: loadedElements } = useElements( {
 		elements: filter.elements,
 		getElements: filter.getElements,
 	} );
+
+	const elements = loadedElements.length
+		? loadedElements
+		: ( names?.get( filter.field ) ?? loadedElements );
+	useEffect( () => {
+		if ( loadedElements.length ) {
+			names?.set( filter.field, loadedElements );
+		}
+	}, [ names, filter.field, loadedElements ] );
 
 	if ( elements.length > 0 ) {
 		// When there are elements, we favor those
@@ -269,110 +292,159 @@ export default function Filter( {
 	// collapse the manual icon-only `<button>` + `aria-label` + Tooltip
 	// composition below into a single primitive.
 	const resetOrRemoveLabel = isPrimary ? __( 'Reset' ) : __( 'Remove' );
+	const remove = () =>
+		onChangeView( {
+			...view,
+			page: 1,
+			filters: view.filters?.filter(
+				( _filter ) => _filter.field !== filter.field
+			),
+		} );
+	const phrase = isPhrase && filterInView && field && (
+		<>
+			{ describeFilter(
+				filterInView,
+				field as NormalizedField< any >,
+				elements,
+				getLocale()
+			)
+				.map( ( { text } ) => text )
+				.join( '' ) }
+		</>
+	);
+	if ( phrase && isLocked ) {
+		// The tab says it, so nobody can change it here.
+		return <span data-filter={ filter.field }>{ phrase }</span>;
+	}
 	return (
 		<Dropdown
 			defaultOpen={ openedFilter === filter.field }
 			className="dataviews-filters__summary-chip-dropdown"
 			contentClassName="dataviews-filters__summary-popover"
 			popoverProps={ { placement: 'bottom-start', role: 'dialog' } }
+			onToggle={ onToggleFilter }
 			onClose={ () => {
 				toggleRef.current?.focus();
 			} }
-			renderToggle={ ( { isOpen, onToggle } ) => (
-				<div className="dataviews-filters__summary-chip-container">
-					<Tooltip.Root>
-						<Tooltip.Trigger
-							render={
-								<div
-									className={ clsx(
-										'dataviews-filters__summary-chip',
-										{
-											'has-reset': canResetOrRemove,
-											'has-values': hasValues,
-											'is-not-clickable': isLocked,
-										}
-									) }
-									role="button"
-									tabIndex={ isLocked ? -1 : 0 }
-									onClick={ () => {
-										if ( ! isLocked ) {
-											onToggle();
-										}
-									} }
-									onKeyDown={ ( event ) => {
-										if (
-											! isLocked &&
-											[ ENTER, SPACE ].includes(
-												event.key
-											)
-										) {
-											onToggle();
-											event.preventDefault();
-										}
-									} }
-									aria-disabled={ isLocked }
-									aria-pressed={ isOpen }
-									aria-expanded={ isOpen }
-									ref={ toggleRef }
-								>
-									<FilterText
-										activeElements={ activeElements }
-										filterInView={ filterInView }
-										filter={ filter }
-									/>
-								</div>
+			renderToggle={ ( { isOpen, onToggle } ) =>
+				phrase ? (
+					<button
+						type="button"
+						ref={ toggleRef }
+						className="dataviews-sentence__phrase"
+						data-filter={ filter.field }
+						aria-haspopup="dialog"
+						aria-expanded={ isOpen }
+						onClick={ onToggle }
+						onKeyDown={ ( event ) => {
+							if (
+								[ 'Backspace', 'Delete' ].includes( event.key )
+							) {
+								event.preventDefault();
+								remove();
+								addFilterRef.current?.focus();
 							}
-						/>
-						<Tooltip.Popup>
-							{ sprintf(
-								/* translators: 1: Filter name. */
-								__( 'Filter by: %1$s' ),
-								filter.name.toLowerCase()
-							) }
-						</Tooltip.Popup>
-					</Tooltip.Root>
-					{ canResetOrRemove && (
+						} }
+					>
+						{ phrase }
+					</button>
+				) : (
+					<div className="dataviews-filters__summary-chip-container">
 						<Tooltip.Root>
 							<Tooltip.Trigger
 								render={
-									<button
+									<div
 										className={ clsx(
-											'dataviews-filters__summary-chip-remove',
-											{ 'has-values': hasValues }
+											'dataviews-filters__summary-chip',
+											{
+												'has-reset': canResetOrRemove,
+												'has-values': hasValues,
+												'is-not-clickable': isLocked,
+											}
 										) }
-										aria-label={ resetOrRemoveLabel }
+										role="button"
+										tabIndex={ isLocked ? -1 : 0 }
 										onClick={ () => {
-											onChangeView( {
-												...view,
-												page: 1,
-												filters: view.filters?.filter(
-													( _filter ) =>
-														_filter.field !==
-														filter.field
-												),
-											} );
-											// If the filter is not primary and can be removed, it will be added
-											// back to the available filters from `Add filter` component.
-											if ( ! isPrimary ) {
-												addFilterRef.current?.focus();
-											} else {
-												// If is primary, focus the toggle button.
-												toggleRef.current?.focus();
+											if ( ! isLocked ) {
+												onToggle();
 											}
 										} }
+										onKeyDown={ ( event ) => {
+											if (
+												! isLocked &&
+												[ ENTER, SPACE ].includes(
+													event.key
+												)
+											) {
+												onToggle();
+												event.preventDefault();
+											}
+										} }
+										aria-disabled={ isLocked }
+										aria-pressed={ isOpen }
+										aria-expanded={ isOpen }
+										ref={ toggleRef }
 									>
-										<WCIcon icon={ closeSmall } />
-									</button>
+										<FilterText
+											activeElements={ activeElements }
+											filterInView={ filterInView }
+											filter={ filter }
+										/>
+									</div>
 								}
 							/>
 							<Tooltip.Popup>
-								{ resetOrRemoveLabel }
+								{ sprintf(
+									/* translators: 1: Filter name. */
+									__( 'Filter by: %1$s' ),
+									filter.name.toLowerCase()
+								) }
 							</Tooltip.Popup>
 						</Tooltip.Root>
-					) }
-				</div>
-			) }
-			renderContent={ () => {
+						{ canResetOrRemove && (
+							<Tooltip.Root>
+								<Tooltip.Trigger
+									render={
+										<button
+											className={ clsx(
+												'dataviews-filters__summary-chip-remove',
+												{ 'has-values': hasValues }
+											) }
+											aria-label={ resetOrRemoveLabel }
+											onClick={ () => {
+												onChangeView( {
+													...view,
+													page: 1,
+													filters:
+														view.filters?.filter(
+															( _filter ) =>
+																_filter.field !==
+																filter.field
+														),
+												} );
+												// If the filter is not primary and can be removed, it will be added
+												// back to the available filters from `Add filter` component.
+												if ( ! isPrimary ) {
+													addFilterRef.current?.focus();
+												} else {
+													// If is primary, focus the toggle button.
+													toggleRef.current?.focus();
+												}
+											} }
+										>
+											<WCIcon icon={ closeSmall } />
+										</button>
+									}
+								/>
+								<Tooltip.Popup>
+									{ resetOrRemoveLabel }
+								</Tooltip.Popup>
+							</Tooltip.Root>
+						) }
+					</div>
+				)
+			}
+			renderContent={ ( { onClose } ) => {
 				return (
 					<Stack direction="column" justify="flex-start">
 						<OperatorSelector { ...commonProps } />
@@ -386,6 +458,21 @@ export default function Filter( {
 							/>
 						) : (
 							<InputWidget { ...commonProps } fields={ fields } />
+						) }
+						{ isPhrase && (
+							<div className="dataviews-sentence__remove">
+								<WCButton
+									size="compact"
+									variant="tertiary"
+									onClick={ () => {
+										onClose();
+										remove();
+										addFilterRef.current?.focus();
+									} }
+								>
+									{ __( 'Remove condition' ) }
+								</WCButton>
+							</div>
 						) }
 					</Stack>
 				);

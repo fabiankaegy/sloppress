@@ -8,6 +8,7 @@ import type {
 	PostGroup,
 	QuickEditData,
 	QuickEditResult,
+	View,
 	ViewOverrides,
 } from './types';
 
@@ -41,6 +42,25 @@ export const runPostAction = (
 
 export const saveView = ( postType: string, changes: ViewOverrides | null ) =>
 	callFunction< void >( 'posts/save-view', postType, changes );
+
+export const saveAsView = (
+	postType: string,
+	title: string,
+	isShared: boolean,
+	view: View,
+	id = 0
+) =>
+	callFunction< { url: string } >(
+		'views/save',
+		postType,
+		title,
+		isShared,
+		view,
+		id
+	);
+
+export const trashView = ( postType: string, id: number, isUndo = false ) =>
+	callFunction< { url: string } >( 'views/trash', postType, id, isUndo );
 
 export const getFieldElements = ( postType: string, field: string ) =>
 	callFunction< Element[] >( 'posts/get-field-elements', postType, field );

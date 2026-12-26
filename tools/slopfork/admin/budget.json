@@ -9,7 +9,7 @@
 	},
 	"screens": {
 		"Dashboard": {
-			"js": 1256,
+			"js": 1259,
 			"css": 230,
 			"html": 40,
 			"files": 103,
@@ -17,7 +17,7 @@
 			"styled": 2
 		},
 		"Posts": {
-			"js": 1138,
+			"js": 1142,
 			"css": 231,
 			"html": 41,
 			"files": 93,
@@ -25,7 +25,7 @@
 			"styled": 3
 		},
 		"Media": {
-			"js": 1223,
+			"js": 1226,
 			"css": 228,
 			"html": 50,
 			"files": 92,
@@ -33,7 +33,7 @@
 			"styled": 3
 		},
 		"Comments": {
-			"js": 1140,
+			"js": 1143,
 			"css": 228,
 			"html": 40,
 			"files": 92,
@@ -41,7 +41,7 @@
 			"styled": 3
 		},
 		"Categories": {
-			"js": 1140,
+			"js": 1143,
 			"css": 228,
 			"html": 38,
 			"files": 92,
@@ -49,7 +49,7 @@
 			"styled": 2
 		},
 		"Plugins": {
-			"js": 1172,
+			"js": 1175,
 			"css": 229,
 			"html": 41,
 			"files": 100,
@@ -57,7 +57,7 @@
 			"styled": 2
 		},
 		"Users": {
-			"js": 1140,
+			"js": 1143,
 			"css": 228,
 			"html": 40,
 			"files": 92,
@@ -88,10 +88,10 @@
 		"wp-includes/css/dist/admin-app/style.css": 37,
 		"wp-includes/css/dist/components/modules.css": 27,
 		"wp-includes/css/dist/components/style.css": 16,
-		"wp-includes/js/dist/admin-app-dataviews.js": 98,
+		"wp-includes/js/dist/admin-app-dataviews.js": 100,
 		"wp-includes/js/dist/admin-app-list.js": 19,
 		"wp-includes/js/dist/admin-app-more.js": 102,
-		"wp-includes/js/dist/admin-app-posts.js": 18,
+		"wp-includes/js/dist/admin-app-posts.js": 20,
 		"wp-includes/js/dist/admin-app-ui.js": 181,
 		"wp-includes/js/dist/admin-app.js": 30,
 		"wp-includes/js/dist/blocks.js": 50,

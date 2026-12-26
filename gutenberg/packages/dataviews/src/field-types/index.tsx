@@ -113,6 +113,7 @@ export default function normalizeFields< Item >(
 					: fieldType.render ),
 			Edit: getControl( field, fieldType.Edit ),
 			actions: field.actions,
+			phrases: field.phrases,
 			sort,
 			enableSorting: field.enableSorting ?? fieldType.enableSorting,
 			enableGlobalSearch:

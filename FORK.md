@@ -1239,6 +1239,26 @@ A layout where a click already selects, such as "List" and the pickers, stays as
 
 **Tests:** `gutenberg/packages/dataviews/src/dataviews/test/bulk-selection.browser.test.tsx`, `gutenberg/routes/admin-app/test/steps.jsdom.test.ts`, `tests/phpunit/tests/admin/wpAdminApp.php` and `tests/e2e/specs/admin-app-selecting.test.js`.
 
+### A list says what it shows, and can be kept as a view
+
+**Intent:** People see at once what a list shows, and why. Before, they had to read it from buttons and icons. Someone who needs the same list every week keeps it as a tab. This has no AI, but an agent can describe a list in the same format.
+
+- **The sentence** is in the place of the filters: "Pages in Courses, with visits, and without sign-ups. Most visits first." Each condition is a button that changes it, and so is the order. Filters that nobody uses are buttons behind it. Only the lists of posts have it so far (`sentence` of `AdminList` and `DataViews`).
+- **Languages:** Nobody can translate every combination. So there is a phrase for each condition, a frame that decides where the noun is, and the order as a sentence of its own. The browser joins them, and knows numbers, dates and plurals. Without a translation of the frame, there are only labels and signs, such as "Aufrufe > 500", and never words of two languages. A phrase must not depend on the gender of the noun.
+- **Phrases of a field** are in `phrases`, by operator, for one value (`is:0`), and for the order (`asc`, `desc`). A field of a plugin without them gets a general one, such as "whose price is above 20".
+- **A saved view** is a tab of its list, and data: filters, order, layout and columns. It belongs to one person, or to everybody who has the list. Only people who can publish and edit the posts of others share views, and administrators can change the ones of others. A change is only for the person until "Save changes".
+- **It gives no rights.** The list checks for each person what they can see and do.
+- **The first three saved views are tabs.** With more than four, the others are in the last tab, "9 more", which has the name of the open one. So nothing moves, and there is no limit.
+- **When a condition can not work anymore,** the list closes and names it, for example when a plugin or a category is gone. Without the condition, the list would have more posts than it says, next to buttons that change all of them. A person can take the condition away. A link to a view that is gone, that is not shared, or that opens the classic list does not show all posts either.
+- **Slow filters** are not offered, see "Numbers and dates" above. A view with one closes and says so.
+- Each view is a private post of the type `wp_admin_view`, without a screen and not in the REST API. The format has a version.
+
+**When syncing:** `DataViews` only has the sentence with the prop `sentence`. All others keep the filters of upstream, so take its changes to `filter.tsx`.
+
+**Files:** `src/wp-admin/includes/admin-app-saved-views.php`, and `wp_admin_app_get_phrases()` in `admin-app-list-filters.php` next to it. `saved-view.tsx` in `gutenberg/routes/admin-post-list/`. In `gutenberg/packages/dataviews/src/`, `utils/describe-view.ts` has all texts, and `components/dataviews-filters/sentence.tsx` draws them. `end` of the navigation in `gutenberg/routes/admin-app/admin-page.tsx` is for the last tab.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppSavedViews.php`, `tests/e2e/specs/admin-app-saved-views.test.js`, `describe-view.jsdom.test.ts` in `gutenberg/packages/dataviews/src/utils/test/` and `saved-view.jsdom.test.ts` in `gutenberg/routes/admin-post-list/test/`.
+
 ### Right-click on an item opens its actions
 
 **Intent:** People who come from a desktop app right-click on a row, and got the menu of the browser, which has nothing about the row.

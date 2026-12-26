@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from '@wordpress/element';
+import { useEffect, useLayoutEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { Link, Stack, Text } from '@wordpress/ui';
 import type { ComponentType, ReactNode } from 'react';
@@ -12,6 +12,8 @@ export interface AdminNavigationConfig {
 	items: AdminNavigationItem[];
 	currentHref?: string;
 	ariaLabel?: string;
+	/** What is behind the last link, such as a menu with more of them. */
+	end?: ReactNode;
 }
 
 export interface AdminPageProps {
@@ -39,6 +41,7 @@ function AdminNavigation( {
 	items,
 	currentHref,
 	ariaLabel = __( 'Sections' ),
+	end,
 	linkComponent,
 }: AdminNavigationConfig & {
 	linkComponent?: ComponentType< { href: string; children?: ReactNode } >;
@@ -60,6 +63,14 @@ function AdminNavigation( {
 			queueMicrotask( () => ( hadFocus = false ) );
 		};
 	}, [] );
+	useEffect( () => {
+		// On a phone, the current one can be out of view. Where the stylesheet can do this, nothing has to move.
+		if ( ! window.CSS?.supports?.( 'scroll-initial-target', 'nearest' ) ) {
+			ref.current
+				?.querySelector( '[aria-current="page"]' )
+				?.scrollIntoView?.( { block: 'nearest', inline: 'nearest' } );
+		}
+	}, [ currentHref ] );
 	if ( ! items.length ) {
 		return null;
 	}
@@ -101,6 +112,7 @@ function AdminNavigation( {
 						</Text>
 					</li>
 				) ) }
+				{ end && <li className="admin-app__page-nav-li">{ end }</li> }
 			</Stack>
 			{ /* eslint-enable jsx-a11y/no-redundant-roles */ }
 		</nav>

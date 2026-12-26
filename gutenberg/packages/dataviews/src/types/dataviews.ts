@@ -8,6 +8,7 @@ import type {
 	SortDirection,
 } from './field-api';
 import type { SetSelection } from './private';
+import type { SentenceOptions } from '../components/dataviews-filters/sentence';
 import type { MEDIA_ASPECT_RATIOS } from '../constants';
 
 /**
@@ -184,6 +185,11 @@ export type DataViewsProps< Item > = {
 	 * what the bulk actions use.
 	 */
 	getAllItems?: () => Promise< Item[] >;
+
+	/**
+	 * With it, a sentence says what the list shows, in the place of the filters. Each of its conditions is a button.
+	 */
+	sentence?: SentenceOptions;
 } & ( Item extends ItemWithId
 	? {
 			/**

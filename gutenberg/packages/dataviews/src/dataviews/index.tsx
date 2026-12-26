@@ -13,6 +13,7 @@ import DataViewsContext from '../components/dataviews-context';
 import { VIEW_LAYOUTS } from '../components/dataviews-layouts';
 import {
 	Filters,
+	FilterSentence,
 	FiltersToggled,
 	useFilters,
 	FiltersToggle,
@@ -48,13 +49,14 @@ const dataViewsLayouts = VIEW_LAYOUTS.filter(
 
 type DefaultUIProps = Pick<
 	DataViewsProps< any >,
-	'header' | 'search' | 'searchLabel'
+	'header' | 'search' | 'searchLabel' | 'sentence'
 >;
 
 function DefaultUI( {
 	header,
 	search = true,
 	searchLabel = undefined,
+	sentence,
 }: DefaultUIProps ) {
 	const { view } = useContext( DataViewsContext );
 	const isInfiniteScroll = view.infiniteScrollEnabled;
@@ -77,14 +79,18 @@ function DefaultUI( {
 					className="dataviews__search"
 				>
 					{ search && <DataViewsSearch label={ searchLabel } /> }
-					<FiltersToggle />
+					{ ! sentence && <FiltersToggle /> }
 				</Stack>
 				<Stack direction="row" gap="xs" style={ { flexShrink: 0 } }>
 					<DataViewsViewConfig />
 					{ header }
 				</Stack>
 			</Stack>
-			<FiltersToggled className="dataviews-filters__container" />
+			{ sentence ? (
+				<FilterSentence { ...sentence } />
+			) : (
+				<FiltersToggled className="dataviews-filters__container" />
+			) }
 			<DataViewsLayout />
 			<DataViewsFooter />
 		</>
@@ -115,6 +121,7 @@ function DataViews< Item >( {
 	empty,
 	onReset,
 	getAllItems,
+	sentence,
 }: DataViewsProps< Item > ) {
 	useEnableWpCompatOverlaySlot();
 	const [ selectionState, setSelectionState ] = useState< string[] >( [] );
@@ -349,6 +356,7 @@ function DataViews< Item >( {
 							header={ header }
 							search={ search }
 							searchLabel={ searchLabel }
+							sentence={ sentence }
 						/>
 					) }
 				</div>
