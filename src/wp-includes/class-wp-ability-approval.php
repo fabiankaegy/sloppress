@@ -216,7 +216,7 @@ final class WP_Ability_Approval {
 	 * @param mixed      $input   The input.
 	 * @return mixed|WP_Error The result.
 	 */
-	private static function execute( WP_Ability $ability, $input ) {
+	public static function execute( WP_Ability $ability, $input ) {
 		$subject = self::get_subject( $ability, $input );
 		// Never by the text of a question: the ability can have another one that nobody has seen, with the same words in it.
 		$answer = static fn( $before, $question ) => $before ?? ( ( $question['subject'] ?? '' ) === $subject ? array(

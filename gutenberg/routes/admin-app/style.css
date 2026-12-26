@@ -398,6 +398,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 				display: inline;
 			}
 
+			/* The name of a group. */
+			&.dataviews-view-table__group-header-cell {
+				display: block;
+			}
+
 			/* The other cells do not show, so this has no `:has()`, which would be slow here. */
 			&:not(.dataviews-view-table__checkbox-column, .dataviews-view-table__actions-column) > div,
 			.dataviews-view-table__primary-column-content {

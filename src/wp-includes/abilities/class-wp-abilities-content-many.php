@@ -128,7 +128,7 @@ final class WP_Abilities_Content_Many {
 					),
 				),
 				'execute_callback'    => array( self::class, 'start' ),
-				'permission_callback' => array( self::class, 'check_permission' ),
+				'permission_callback' => array( self::class, 'check_permission_to_start' ),
 				// It asks on its own, and says exactly what is going to change.
 				'needs_person'        => false,
 				'meta'                => array(
@@ -209,6 +209,23 @@ final class WP_Abilities_Content_Many {
 	}
 
 	/**
+	 * Checks if the user can start the work, and if the app can go on with it later.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Input of the ability.
+	 * @return bool|WP_Error Whether they can, or why the app can not.
+	 */
+	public static function check_permission_to_start( $input ) {
+		$is_allowed = self::check_permission( $input );
+		if ( $is_allowed && array_any( wp_get_ability_callers(), '_wp_is_ability_caller_unknown' ) ) {
+			// Each item would fail later, after a person has agreed.
+			return new WP_Error( 'ability_not_allowed', __( 'WordPress does not know how this app logs in, so it can not go on with this work later. Change the items one by one with `core/content-update`.' ), array( 'status' => 403 ) );
+		}
+		return $is_allowed;
+	}
+
+	/**
 	 * Asks the person, and starts the work.
 	 *
 	 * @since 7.3.0
@@ -217,17 +234,52 @@ final class WP_Abilities_Content_Many {
 	 * @return WP_Run|WP_Error The work, or an error.
 	 */
 	public static function start( array $input ) {
+		$question = self::get_question_before( $input );
+		if ( is_wp_error( $question ) ) {
+			return $question;
+		}
+		$answer = wp_ask_person( $question );
+		if ( is_wp_error( $answer ) ) {
+			return $answer;
+		}
+		return wp_start_run( 'core/content-update-many', self::add_versions( $input ) );
+	}
+
+	/**
+	 * Adds what the items are now, when the status changes.
+	 *
+	 * The person agrees to this, and not to what somebody writes into them after that.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $input Input of the ability.
+	 * @return array<string, mixed> The input for the run.
+	 */
+	private static function add_versions( array $input ): array {
+		$ids = $input['where']['ids'];
+		if ( isset( $input['data']['status'] ) ) {
+			_prime_post_caches( $ids, false, true );
+			$input['versions'] = array_map( array( self::class, 'get_version' ), $ids );
+		}
+		return $input;
+	}
+
+	/**
+	 * Returns the question to the person, before anything starts.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $input Input of the ability.
+	 * @return array<string, mixed>|WP_Error The arguments for wp_ask_person(), or why it can not work.
+	 */
+	public static function get_question_before( array $input ) {
 		$changes = self::describe_changes( $input['where']['type'], $input['data'] );
 		if ( is_wp_error( $changes ) ) {
 			return $changes;
 		}
-		$ids  = $input['where']['ids'];
-		$type = get_post_type_object( $input['where']['type'] );
-		if ( isset( $input['data']['status'] ) ) {
-			// The person agrees to the items as they are now, and not to what somebody writes into them after that.
-			_prime_post_caches( $ids, false, true );
-			$input['versions'] = array_map( array( self::class, 'get_version' ), $ids );
-		}
+		$input  = self::add_versions( $input );
+		$ids    = $input['where']['ids'];
+		$type   = get_post_type_object( $input['where']['type'] );
 		$titles = array();
 		foreach ( array_slice( $ids, 0, 3 ) as $id ) {
 			if ( current_user_can( 'read_post', $id ) ) {
@@ -238,22 +290,19 @@ final class WP_Abilities_Content_Many {
 		if ( count( $ids ) > count( $titles ) ) {
 			$titles[] = '…';
 		}
-		$answer = wp_ask_person(
-			array(
-				'key'     => 'content-update-many-' . md5( (string) wp_json_encode( $input ) ),
-				// What changes comes first, because an app can cut off the end.
-				'message' => sprintf(
-					/* translators: 1: Number of items. 2: Type of the items, such as "Posts". 3: The changes, such as "Status: Draft". 4: Titles of the items. */
-					__( 'Change %1$s items (%2$s)? %3$s. They are: %4$s' ),
-					number_format_i18n( count( $ids ) ),
-					$type->labels->name,
-					implode( '. ', $changes ),
-					implode( ', ', $titles )
-				),
-				'url'     => admin_url( 'edit.php?post_type=' . $type->name ),
-			)
+		return array(
+			'key'     => 'content-update-many-' . md5( (string) wp_json_encode( $input ) ),
+			// What changes comes first, because an app can cut off the end.
+			'message' => sprintf(
+				/* translators: 1: Number of items. 2: Type of the items, such as "Posts". 3: The changes, such as "Status: Draft". 4: Titles of the items. */
+				__( 'Change %1$s items (%2$s)? %3$s. They are: %4$s' ),
+				number_format_i18n( count( $ids ) ),
+				$type->labels->name,
+				implode( '. ', $changes ),
+				implode( ', ', $titles )
+			),
+			'url'     => admin_url( 'edit.php?post_type=' . $type->name ),
 		);
-		return is_wp_error( $answer ) ? $answer : wp_start_run( 'core/content-update-many', $input );
 	}
 
 	/**
@@ -396,14 +445,23 @@ final class WP_Abilities_Content_Many {
 		if ( ! $post || $type !== $post->post_type || ! current_user_can( 'edit_post', $id ) ) {
 			return new WP_Error( 'content_not_found', __( 'There is no such item, or you are not allowed to edit it.' ) );
 		}
+		// The ability for one item has a choice of its own and no terms, so nothing else notices a new choice after the yes.
+		$name    = 'core/content-update-many';
+		$effects = wp_get_ability( $name )->get_effects( array( 'where' => array( 'ids' => array( $id ) ) ) );
+		if ( ! in_array( _wp_get_ability_access_of_work( $name, array( 'content' ), $effects ), array( 'allow', 'ask' ), true ) ) {
+			return new WP_Error( 'ability_not_allowed', __( 'Somebody has turned this off for apps and AI. What was changed before stays.' ), array( 'status' => 403 ) );
+		}
 		if ( $fields ) {
-			$result = wp_get_ability( 'core/content-update' )->execute(
+			$ability = wp_get_ability( 'core/content-update' );
+			$input   = $ability->prepare_input(
 				array(
 					'where'  => $where,
 					'data'   => $fields,
 					'fields' => array( 'id' ),
 				)
 			);
+			// The person has agreed to this change of all items before the work started, so nobody asks for each one.
+			$result = is_wp_error( $input ) ? $input : WP_Ability_Approval::execute( $ability, $input );
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}

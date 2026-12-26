@@ -261,7 +261,7 @@ final class WP_Abilities_Content {
 				),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_content_update_input_schema( $post_types, $statuses ),
-				'output_schema'       => self::add_problems_to_schema( $this->get_content_output_schema() ),
+				'output_schema'       => self::add_unchanged_to_schema( self::add_problems_to_schema( $this->get_content_output_schema() ) ),
 				'execute_callback'    => function ( $input ) {
 					return WP_Abilities_Content_Blocks::run_alone( $input, fn() => $this->execute_content_update( $input ) );
 				},
@@ -1134,6 +1134,17 @@ final class WP_Abilities_Content {
 			return $postarr;
 		}
 
+		if ( wp_get_ability_callers() && _wp_is_content_unchanged( $post, $input['data'] ?? array() ) ) {
+			$this->visible_authors = array();
+			return $this->format_saved_post( $post, $this->normalize_fields( $input ) )
+				+ array( 'unchanged' => __( 'Nothing was saved, because the item has all of this already.' ) );
+		}
+		$ability = wp_get_ability( 'core/content-update' );
+		if ( wp_get_ability_callers() && ! $ability->is_decided( $input ) && $ability->needs_person( $input ) ) {
+			// Nobody was asked, because it was not necessary. Then somebody else changed the item while this waited for its turn.
+			return new WP_Error( 'content_changed', __( 'Somebody has changed this item in the meantime. Nothing was saved. Read it again.' ), array( 'status' => 409 ) );
+		}
+
 		$error = WP_Abilities_Content_Blocks::check_html( $postarr, $post );
 		if ( $error ) {
 			return $error;
@@ -1598,6 +1609,19 @@ final class WP_Abilities_Content {
 			return $this->get_not_found_error();
 		}
 
+		return $this->format_saved_post( $post, $fields );
+	}
+
+	/**
+	 * Returns a post in the requested fields after it was saved, or when it needed no save.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post      $post   The post.
+	 * @param list<string> $fields The requested field paths.
+	 * @return array<string, mixed> The post, or only its ID when the current user may not read it.
+	 */
+	private function format_saved_post( WP_Post $post, array $fields ): array {
 		/*
 		 * Intentionally strict: the saved post passes the same read check as every query
 		 * row. When the current user may no longer read it, for example after moving it to
@@ -2418,6 +2442,22 @@ final class WP_Abilities_Content {
 			'type'        => 'array',
 			'items'       => array( 'type' => 'object' ),
 			'description' => __( 'What is wrong with the new `content`. It is saved anyway. `blocks` can not have such problems.' ),
+		);
+		return $schema;
+	}
+
+	/**
+	 * Adds the note for an update that was not necessary to the output schema.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $schema The output JSON Schema.
+	 * @return array<string, mixed> The schema.
+	 */
+	private static function add_unchanged_to_schema( array $schema ): array {
+		$schema['properties']['unchanged'] = array(
+			'type'        => 'string',
+			'description' => __( 'Only there when nothing was saved, because the item has all of this already.' ),
 		);
 		return $schema;
 	}

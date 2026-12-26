@@ -8,6 +8,29 @@
  */
 
 /**
+ * Whether an update of an item only has what is there already. An app or a model can send that.
+ *
+ * Nobody is asked about such an update, and it is not saved: a save has a new date, which visitors and feeds can see.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Post $post The item as it is.
+ * @param array   $data The `data` of `core/content-update`.
+ * @return bool Whether nothing would be different.
+ */
+function _wp_is_content_unchanged( WP_Post $post, array $data ): bool {
+	foreach ( $data as $field => $value ) {
+		$name     = 'slug' === $field ? 'post_name' : "post_$field";
+		$is_known = in_array( $field, array( 'title', 'content', 'excerpt', 'status', 'slug', 'parent' ), true );
+		if ( ! $is_known || ! is_scalar( $value ) || (string) $value !== (string) $post->$name ) {
+			return false;
+		}
+	}
+	return array() !== $data;
+}
+
+/**
  * Adds to the abilities of WordPress when they need a person, and what they are about to do.
  *
  * It is one list, and not in the files of the abilities, so that it can be read and compared. A person has to agree when
@@ -337,18 +360,9 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			$post ? $get_parts( $post, $text, $title, $get_changes( $input, $post, $has_date ), $notes ) : null,
 		);
 	};
-	// A model can send what is there already.
 	$changes_nothing = static function ( $input ) use ( $get_post ): bool {
 		$post = $get_post( $input );
-		$data = (array) ( ( (array) $input )['data'] ?? array() );
-		foreach ( $data as $field => $value ) {
-			$name     = 'slug' === $field ? 'post_name' : "post_$field";
-			$is_known = $post && in_array( $field, array( 'title', 'content', 'excerpt', 'status', 'slug', 'parent' ), true );
-			if ( ! $is_known || ! is_scalar( $value ) || (string) $value !== (string) $post->$name ) {
-				return false;
-			}
-		}
-		return array() !== $data;
+		return $post && _wp_is_content_unchanged( $post, (array) ( ( (array) $input )['data'] ?? array() ) );
 	};
 	$needs_for_post  = static fn( $input ): bool => $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $check( $input )->needs_person() || ( ! $changes_nothing( $input ) && $get_public_item( $input ) );
 	$get_scope       = static function ( $input ) use ( $get, $changes_what_visitors_see, $breaks_links, $check, $get_public_item ): ?string {
