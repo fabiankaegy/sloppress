@@ -606,14 +606,15 @@ class WP_Ability {
 			}
 		}
 		if ( is_string( $text ) && '' !== trim( $text ) ) {
-			return trim( (string) preg_replace( '/\s+/', ' ', $text ) );
+			return _wp_clean_question( $text );
 		}
 
 		$details = _wp_describe_ability_input( $input );
-		return '' === $details
+		$text    = '' === $details
 			? $this->get_label()
 			/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
 			: sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details );
+		return _wp_clean_question( $text );
 	}
 
 	/**

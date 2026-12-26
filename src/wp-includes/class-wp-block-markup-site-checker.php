@@ -608,9 +608,13 @@ final class WP_Block_Markup_Site_Checker {
 		while ( $processor->next_tag() ) {
 			if ( 'SCRIPT' === $processor->get_tag() ) {
 				$this->add_problem( $path, 'unsafe_html', __( 'The HTML has a script.' ) );
+			} elseif ( in_array( $processor->get_tag(), array( 'BASE', 'STYLE', 'IFRAME' ), true ) ) {
+				// These belong into a block for HTML: a frame can run a script, and the others change the whole page.
+				/* translators: %s: Name of an HTML element. */
+				$this->add_problem( $path, 'unsafe_html', sprintf( __( 'The HTML has the element `%s`, which this block does not use.' ), strtolower( $processor->get_tag() ) ) );
 			}
 			foreach ( $processor->get_attribute_names_with_prefix( '' ) ?? array() as $attribute ) {
-				if ( str_starts_with( $attribute, 'on' ) ) {
+				if ( str_starts_with( $attribute, 'on' ) || 'srcdoc' === $attribute ) {
 					/* translators: %s: Name of an HTML attribute. */
 					$this->add_problem( $path, 'unsafe_html', sprintf( __( 'The HTML attribute `%s` runs a script.' ), $attribute ) );
 				} elseif ( in_array( $attribute, wp_kses_uri_attributes(), true ) && self::is_script( (string) $processor->get_attribute( $attribute ) ) ) {
@@ -678,11 +682,12 @@ final class WP_Block_Markup_Site_Checker {
 	 * Checks if a URL runs a script when someone opens it.
 	 *
 	 * @since 7.3.0
+	 * @access private
 	 *
 	 * @param string $url URL.
 	 * @return bool Whether it does.
 	 */
-	private static function is_script( string $url ): bool {
+	public static function is_script( string $url ): bool {
 		// Browsers ignore spaces and control characters in the scheme.
 		return 1 === preg_match( '~^(?:javascript:|vbscript:|data:(?!(?:audio|font|image|video)/))~i', preg_replace( '/[\x00-\x20]+/', '', $url ) );
 	}

@@ -263,12 +263,14 @@ final class WP_AI_Client_Run_Agent {
 					return $prepared;
 				}
 				if ( true === $ability->check_permissions( $prepared ) && $ability->needs_person( $prepared ) ) {
+					$sentence = $ability->describe( $prepared );
 					$approval = wp_ask_person(
 						array(
-							// A yes counts for this input, and for what the item was when the person saw the question.
-							'key'     => 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), $input, $subject ? get_post_field( 'post_modified_gmt', $subject['id'] ) : '' ) ) ),
+							// A yes counts for this input, for the sentence that the person saw, which has the name of a term or a
+							// user, and for what the post was then.
+							'key'     => 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), $input, $sentence, $subject ? get_post_field( 'post_modified_gmt', $subject['id'] ) : '' ) ) ),
 							/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
-							'message' => sprintf( __( 'The assistant asks: %s' ), $ability->describe( $prepared ) ),
+							'message' => sprintf( __( 'The assistant asks: %s' ), $sentence ),
 						)
 					);
 					if ( is_wp_error( $approval ) ) {

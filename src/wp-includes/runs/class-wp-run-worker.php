@@ -713,7 +713,8 @@ final class WP_Run_Worker {
 		}
 		if ( $before['replaces'] ) {
 			$row = WP_Run_Store::get( $before['replaces'] );
-			WP_Run_Store::change_state( $before['replaces'], array( 'queued' ), 'canceled' );
+			// Whoever has its ID or its key sees that it is not done. No worker takes one that waits.
+			WP_Run_Store::change_state( $before['replaces'], array( 'queued' ), 'waiting' );
 			if ( $row && null === $row['run_key'] ) {
 				WP_Run_Store::delete( array( $before['replaces'] ) );
 			}
@@ -765,7 +766,7 @@ final class WP_Run_Worker {
 		$row = WP_Run_Store::get( $id );
 		if ( $row ) {
 			// Only one with a key is still there. Whoever starts it again gets this result, and not the same work again.
-			WP_Run_Store::change_state( $id, array( 'canceled' ), is_wp_error( $result ) ? 'failed' : 'completed', ( new WP_Run( $row ) )->get_expiry(), (string) wp_json_encode( WP_Run::encode( $result ) ) );
+			WP_Run_Store::change_state( $id, array( 'waiting' ), is_wp_error( $result ) ? 'failed' : 'completed', ( new WP_Run( $row ) )->get_expiry(), (string) wp_json_encode( WP_Run::encode( $result ) ) );
 		}
 	}
 

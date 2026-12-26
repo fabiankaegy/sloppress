@@ -355,13 +355,24 @@ final class WP_Run implements JsonSerializable {
 	 */
 	public function stop_elsewhere(): void {
 		// What works inside of it can have something, too.
-		$parts = array( '' => $this );
+		$parts    = array( '' => $this );
+		$replaced = array();
 		foreach ( WP_Run_Store::get_events( $this->id, 0, PHP_INT_MAX, array( 'step' ) ) as $event ) {
 			$name = $event['data']['name'];
 			if ( isset( $event['data']['result'] ) ) {
-				unset( $parts[ $name ] );
+				unset( $parts[ $name ], $replaced[ $name ] );
 			} elseif ( isset( $event['data']['inside'] ) ) {
-				$parts[ $name ] = $this->get_part( $name, $event['data']['inside'], $event['data']['input'] );
+				$parts[ $name ]    = $this->get_part( $name, $event['data']['inside'], $event['data']['input'] );
+				$replaced[ $name ] = $event['data']['replaces'] ?? null;
+			}
+		}
+
+		// A run whose work happened in here has no result now, so its key is free for another try.
+		foreach ( array_filter( $replaced ) as $id ) {
+			$row = WP_Run_Store::get( $id );
+			if ( $row && null !== $row['run_key'] ) {
+				WP_Run_Store::release_key( $row['run_key'] );
+				WP_Run_Store::change_state( $id, array( 'waiting' ), 'canceled', ( new self( $row ) )->get_expiry() );
 			}
 		}
 

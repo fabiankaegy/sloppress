@@ -42,7 +42,8 @@
  *     @type string $hint    Optional. What the agent can do instead, when nobody can be asked.
  * }
  * @return array|WP_Error What the person filled in, or an error: `person_needed`, with all of $args as `question` in its
- *                        data, or `person_declined`.
+ *                        data, or `person_declined`. The message of the first one has the question, which can have tags
+ *                        from a title in it, and is not escaped.
  */
 function wp_ask_person( $args ) {
 	$args = wp_parse_args(
@@ -56,6 +57,8 @@ function wp_ask_person( $args ) {
 			'hint'     => '',
 		)
 	);
+	// Titles and texts of a model are in it.
+	$args['message'] = _wp_clean_question( (string) $args['message'] );
 
 	/**
 	 * Filters the answer of a person to a question of an ability.
@@ -137,6 +140,7 @@ function _wp_register_person_ask_ability(): void {
 					'question' => array(
 						'type'        => 'string',
 						'minLength'   => 1,
+						'maxLength'   => 500,
 						'description' => __( 'One short sentence, in the language of the person.' ),
 					),
 					'choices'  => array(
@@ -164,7 +168,7 @@ function _wp_register_person_ask_ability(): void {
 						'key'           => 'ask-' . md5( $input['question'] ),
 						// Any text can make the model ask for a password, so the question has to say who asks.
 						/* translators: %s: A question. */
-						'message'       => sprintf( __( 'The assistant wants to know: %s' ), '“' . $input['question'] . '”' ),
+						'message'       => sprintf( __( 'The assistant wants to know: %s' ), '“' . str_replace( array( '“', '”' ), '"', $input['question'] ) . '”' ),
 						'is_from_model' => true,
 						'fields'        => array( 'answer' => $field ),
 						'required'      => array( 'answer' ),
