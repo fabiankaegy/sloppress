@@ -54,6 +54,7 @@ $default_actions = array(
 	'checkemail',
 	'confirmaction',
 	'login_step',
+	'login_with',
 	'login',
 	WP_Recovery_Mode_Link_Service::LOGIN_ACTION_ENTERED,
 );
@@ -895,6 +896,10 @@ switch ( $action ) {
 		login_footer();
 		exit;
 
+	case 'login_with':
+		_wp_start_login_method();
+		// It exits.
+
 	case 'login_step':
 		$user_after_steps = _wp_handle_login_step();
 		// Everything after a login is the same.
@@ -1075,6 +1080,13 @@ switch ( $action ) {
 			$errors = new WP_Error( '', '' );
 		}
 
+		$requested_redirect_to = wp_unslash( $requested_redirect_to );
+		$hide_password_login   = _wp_hide_password_login( $interim_login, $requested_redirect_to );
+		$login_method_error    = _wp_get_login_method_error();
+		if ( $login_method_error ) {
+			$errors->add( 'login_method_error', esc_html( $login_method_error ) );
+		}
+
 		$login_step_reason = $_GET['login_step'] ?? '';
 		if ( 'expired' === $login_step_reason ) {
 			$errors->add( 'login_step_expired', __( 'Your login took too long. Please log in again.' ), 'message' );
@@ -1156,6 +1168,12 @@ switch ( $action ) {
 
 		$rememberme = ! empty( $_POST['rememberme'] );
 
+		if ( $hide_password_login ) {
+			_wp_print_login_methods( true, $interim_login, $requested_redirect_to );
+			login_footer();
+			break;
+		}
+
 		wp_enqueue_script( 'user-profile' );
 		wp_enqueue_script( 'wp-tooltip' );
 		?>
@@ -1227,10 +1245,15 @@ switch ( $action ) {
 
 				?>
 				<input type="hidden" name="testcookie" value="1" />
+				<?php if ( isset( $_REQUEST['password_login'] ) ) : ?>
+					<input type="hidden" name="password_login" value="1" />
+				<?php endif; ?>
 			</p>
 		</form>
 
 		<?php
+
+		_wp_print_login_methods( false, $interim_login, $requested_redirect_to );
 
 		if ( ! $interim_login ) {
 			?>
@@ -1265,6 +1288,8 @@ switch ( $action ) {
 		$login_script  = 'function wp_attempt_focus() {';
 		$login_script .= 'setTimeout( function() {';
 		$login_script .= 'try {';
+		// Someone is faster: the rest of their password would land in the field for the name, where everybody can read it.
+		$login_script .= 'if ( document.activeElement && document.activeElement !== document.body ) { return; }';
 
 		if ( $user_login ) {
 			$login_script .= 'd = document.getElementById( "user_pass" ); d.value = "";';
