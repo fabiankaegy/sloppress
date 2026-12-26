@@ -617,6 +617,9 @@ trait WP_Abilities_Content_Data_Write_Tests {
 			$this->assertSame( 'string', $schema['properties']['repeated']['type'], 'Creating should say when it did nothing again.' );
 			unset( $schema['properties']['blocks'], $schema['properties']['repeated'] );
 		}
+		// What is wrong with raw content.
+		$this->assertSame( 'array', $schema['properties']['problems']['type'] );
+		unset( $schema['properties']['problems'] );
 
 		$this->assertSame( $this->strip_descriptions( $query->get_input_schema()['properties']['fields'] ), $this->strip_descriptions( $ability->get_input_schema()['properties']['fields'] ), 'The fields should be the same list as the fields of the query.' );
 		$this->assertSame( array( 'id' ), $schema['required'], 'The output should always hold the ID.' );

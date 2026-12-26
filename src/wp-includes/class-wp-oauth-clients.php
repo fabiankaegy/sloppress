@@ -220,7 +220,7 @@ class WP_OAuth_Clients {
 			return $unknown;
 		}
 		if ( ! self::can_read_documents() ) {
-			return new WP_Error( 'invalid_client', __( 'This site can not read the details of the app.' ) );
+			return new WP_Error( 'invalid_client', __( 'This site can\'t read the details of the app.' ) );
 		}
 
 		$key    = 'oauth_client_' . md5( $url );

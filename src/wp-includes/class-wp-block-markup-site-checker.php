@@ -20,6 +20,37 @@
 final class WP_Block_Markup_Site_Checker {
 
 	/**
+	 * Blocks that are a text. Others can have controls of their own, such as a search.
+	 *
+	 * @since 7.3.0
+	 */
+	private const TEXT_BLOCKS = array( 'core/heading', 'core/list-item', 'core/paragraph', 'core/preformatted', 'core/pullquote', 'core/verse' );
+
+	/**
+	 * What to use in place of some tags.
+	 *
+	 * @since 7.3.0
+	 */
+	private const BLOCKS_FOR_TAGS = array(
+		'BLOCKQUOTE' => 'core/quote',
+		'DETAILS'    => 'core/details',
+		'DIV'        => 'core/group',
+		'H1'         => 'core/heading',
+		'H2'         => 'core/heading',
+		'H3'         => 'core/heading',
+		'H4'         => 'core/heading',
+		'H5'         => 'core/heading',
+		'H6'         => 'core/heading',
+		'IMG'        => 'core/image',
+		'OL'         => 'core/list',
+		'P'          => 'core/paragraph',
+		'SECTION'    => 'core/group',
+		'TABLE'      => 'core/table',
+		'UL'         => 'core/list',
+		'VIDEO'      => 'core/video',
+	);
+
+	/**
 	 * Attributes that have the slug of a design token, with its type, the block support that adds the
 	 * attribute, and the end of the CSS class for it.
 	 *
@@ -152,6 +183,7 @@ final class WP_Block_Markup_Site_Checker {
 			$has_html = '' !== trim( $block['innerHTML'] );
 			$this->check_attributes( $block_type, $attributes, $has_html, $block_path );
 			$this->check_scripts( $name, $attributes, $block['innerHTML'], $block_path );
+			$this->check_raw_html( $name, $block['innerHTML'], $block_path );
 			$this->check_bits( $block['innerHTML'], $block_path );
 			if ( 'core/block' === $name ) {
 				$this->check_instance( $attributes, $block['innerBlocks'], $block_path, $ancestors );
@@ -621,6 +653,65 @@ final class WP_Block_Markup_Site_Checker {
 					$this->add_problem( $path, 'unsafe_html', __( 'A link runs a script.' ) );
 				}
 			}
+		}
+	}
+
+	/**
+	 * Finds HTML in place of blocks. It works, but people can not change it without knowing HTML, and it does not follow
+	 * the design of the site.
+	 *
+	 * A Custom HTML block is right for something from another service, such as a frame or a script.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Block name.
+	 * @param string $html HTML of the block, without its inner blocks.
+	 * @param string $path Where the block is.
+	 */
+	private function check_raw_html( string $name, string $html, string $path ): void {
+		$is_html_block = 'core/html' === $name;
+		if ( ! $is_html_block && ! in_array( $name, self::TEXT_BLOCKS, true ) ) {
+			return;
+		}
+
+		$controls  = array();
+		$blocks    = array();
+		$has_text  = false;
+		$has_embed = false;
+		$has_style = false;
+		$processor = new WP_HTML_Tag_Processor( $html );
+		$is_first  = true;
+		while ( $processor->next_token() ) {
+			if ( '#text' === $processor->get_token_name() ) {
+				$has_text = $has_text || '' !== trim( $processor->get_modifiable_text() );
+				continue;
+			}
+			if ( '#tag' !== $processor->get_token_type() || $processor->is_tag_closer() ) {
+				continue;
+			}
+			$tag = $processor->get_tag();
+			if ( in_array( $tag, array( 'BUTTON', 'FORM', 'INPUT', 'SELECT', 'TEXTAREA' ), true ) ) {
+				$controls[] = '<' . strtolower( $tag ) . '>';
+			}
+			if ( isset( self::BLOCKS_FOR_TAGS[ $tag ] ) ) {
+				$blocks[] = self::BLOCKS_FOR_TAGS[ $tag ];
+			}
+			$has_embed = $has_embed || in_array( $tag, array( 'CANVAS', 'IFRAME', 'SCRIPT', 'STYLE', 'SVG' ), true );
+			// The editor writes colors of a text as `mark`. The first tag is the block itself.
+			$has_style = $has_style || ( ! $is_first && 'MARK' !== $tag && null !== $processor->get_attribute( 'style' ) );
+			$is_first  = false;
+		}
+
+		$advice = function_exists( 'wp_create_gap' )
+			? __( 'If no block, pattern, or style can do this, say so, and use `core/gap-record` if the person wants it.' )
+			: __( 'If no block, pattern, or style can do this, say so.' );
+		if ( $controls ) {
+			/* translators: %s: HTML tags. */
+			$this->add_problem( $path, 'raw_html', sprintf( __( 'This has controls in raw HTML (%s), which nobody can change in the editor.' ), implode( ', ', array_unique( $controls ) ) ) . ' ' . $advice );
+		} elseif ( $is_html_block && ( $has_text || ( $blocks && ! $has_embed ) ) ) {
+			$this->add_problem( $path, 'raw_html', __( 'People can only change this as code, and it does not follow the design of the site. Blocks for it:' ), $blocks ? array_values( array_unique( $blocks ) ) : array( 'core/paragraph' ) );
+		} elseif ( ! $is_html_block && $has_style ) {
+			$this->add_problem( $path, 'raw_html', __( 'The text has a tag with inline styles, which nobody can change in the editor. Use the attributes of the block, or its styles.' ) . ' ' . $advice );
 		}
 	}
 

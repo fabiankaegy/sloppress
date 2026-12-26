@@ -612,7 +612,7 @@ An agent that changes one heading should not have to read and send the whole pag
 - Nobody overwrites someone else. A reference is made from the markup of the block, so it stops working when the block changes. A change also fails while the post is open in the editor, which would overwrite it with the next save.
 - Changes to the same post run one after another, also the ones of `core/content-update` and `core/content-delete`. Core saves all fields of a post, so a new title would otherwise bring the old content back. The rows of these locks stay in the options table, because deleting them made MySQL stop waiting requests with a deadlock.
 - Each change has a revision of core that says what changed, and the editor shows this in the list of revisions. The content before the change always has one too, so that undoing is exact. Undoing fails when the content changed again after it.
-- The search also finds what somebody should repair: blocks with problems, images without an alternative text, and items without a featured image. For this, an agent opened each post before.
+- The search also finds what somebody should repair: blocks with problems, images without an alternative text, and items without a featured image. For this, an agent opened each post before. `unfinished` has what is easy to forget: buttons without a link, links to nothing on this site, and a second main heading. It sends no requests, so it knows nothing about other sites. The rules for images and buttons are the ones of the checks in the editor.
 - When a search finds nothing, the answer has a `hint` that says how to go on.
 - `replace` changes an exact text and nothing else, in one block or in the whole item. It has to be there as often as the agent says, so that it never changes more than expected. It does not look into tags, addresses, or the design.
 - Clients send a request again on their own when an answer takes too long. For ten minutes, the same request of the same person does nothing twice, and gets the first answer again, with `repeated`. After any other change to the item, it counts as a new one.
@@ -620,7 +620,8 @@ An agent that changes one heading should not have to read and send the whole pag
 - Either all changes are saved, or none. Changes that add a problem are refused, but problems that are already there, or that come from a pattern, are not.
 - The locks that people set in the editor also apply here.
 - Updating a block with no attributes repairs it, like "Attempt recovery" in the editor. The editor drops what does not fit, without a word. Here that is an error with each text and link that would be gone, until the agent puts it somewhere else in the same call, or says that it can go.
-- There is one way to write blocks. Every ability with `blocks` takes the same format, makes the same checks, and returns the same errors. A pattern becomes a copy of its blocks, but a synced pattern always stays a reference. Raw `content` is saved without these checks, as in core.
+- There is one way to write blocks. Every ability with `blocks` takes the same format, makes the same checks, and returns the same errors. A pattern becomes a copy of its blocks, but a synced pattern always stays a reference. Raw `content` is saved without these checks, as in core, and the answer has its `problems`.
+- **HTML in place of blocks is a problem** (`raw_html`): text or layout in a Custom HTML block, and controls or inline styles in a text. It works, but nobody can change it in the editor. Frames and scripts of other services are fine. The search for problems leaves it out, because people can want it.
 
 - **PHP:** `WP_Block_Markup::create_content()`, `::read()`, `::search()`, and `::edit()`, with `class-wp-block-markup-editor.php`, and `abilities/class-wp-abilities-content-blocks.php`. `class-wp-abilities-design-content.php` next to it finds everything that is not a post or page. The upstream file `abilities.php` only loads it. In the upstream file `abilities/class-wp-abilities-content.php`, the description of `core/content-query` sends agents to these abilities, because reading `content` is what costs them most, updating and deleting use `run_alone()`, and creating takes `blocks`. `default-filters.php` adds `summary` to the revisions in the REST API, and the hint to `core/content-update` for someone who sends `blocks`.
 - **JavaScript:** the timeline in `gutenberg/packages/editor/src/components/post-revisions-timeline/` shows `summary`, which `private-selectors.ts` requests.
@@ -681,6 +682,27 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 **Files:** `src/wp-includes/abilities/class-wp-abilities-styles.php`. Saving, the lock and undoing are the ones of `class-wp-abilities-content-blocks.php`.
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreStylesAbilities.php`.
+
+### Undo everything that one request changed
+
+**Intent:** "Sorry, wrong number. Undo all of it." A request to an agent can change posts, a template and the styles in many steps. All of them have the same ID, and `wp_undo_change()` takes them back together. That is what makes it safe to let an agent work.
+
+- **WordPress notes it, not the abilities.** `wp_run_as_change( $id, $callback )` runs something as a change. Hooks of core note what each field was before: of posts, also templates, patterns and styles, their terms, their meta that people can edit, categories and other terms, and settings. So nothing has to be done for a new ability or a plugin.
+- **The ID** is the one of the outermost work. A run is one change in all of its slices, with the ID of the request that started it, or with its own. What an app does without an ID is one change for each of its calls (`wp_get_ability_callers()`), because apps do not say which calls belong together. The app knows it, so undoing takes several IDs. What people do themselves in the admin is not noted.
+- **Undoing goes from the newest to the oldest, and compares each field.** It goes back only if it still has the value of the change. Otherwise it stays, and is named with the reason. The rest of the same post still goes back. The rights are the ones that the person has now.
+- **It can publish.** Undoing "back to draft" or "to the trash" makes a post public again, so `core/change-undo` asks the person first (`wp_ask_person()`). `wp_undo_change()` does not ask: who calls it from PHP has to.
+- **Block by block.** With several requests on one page, undoing an older one must not take back a newer one, or what a person wrote. So the log has the content before the request and right after it, and a block goes back only if it is still as the request left it. The names of the others are in `blocks`, with the link to the revision that shows what the request did. Global styles go back key by key. When a person changes something between two steps of the same request, that stays too. `WP_Block_Markup_Undo` does this, and a test with 300 random changes checks that its result is always valid.
+- **It is undoable itself,** has an ID of its own, and can be called again when there was no time for all of it. Nothing happens twice.
+- **What can not go back** is noted as a sentence: emails, users, comments, plugins, and posts that were deleted for good. A deleted category does come back, with its ID, because menus and blocks know that, and the posts get it again. New files stay in the media library. The old value of a secret is not kept.
+- **It does not need revisions.** When a revision has the old content and none is ever deleted, the log only has its ID. Otherwise it has the content.
+- **Written before the change:** when PHP stops in between, the field is still what it was, and undoing does nothing. When a callback ends with `exit`, `shutdown` ends the change, so what plugins save there does not belong to it.
+- **Private:** Only the person that something was done for has the change, and an app only has its own ones. The ID gives no right. It is in the tools for personal data, and is deleted with the user, and after 30 days.
+- **In a network,** each site has its part, and undoing goes to all of them.
+- The abilities are `core/changes-query` and `core/change-undo`.
+
+**Files:** `src/wp-includes/changes.php`, `class-wp-change-log.php`, `class-wp-block-markup-undo.php` and `abilities/class-wp-abilities-changes.php` next to it. Each change is a private post of the type `wp_change`, with one row in its meta for each field.
+
+**Tests:** `tests/phpunit/tests/changes.php`, `changesByBlock.php` and `abilities-api/wpRegisterCoreChangesAbilities.php` next to it.
 
 ### Add and change media
 
@@ -849,6 +871,21 @@ All of them open and save without a page load. The app asks before unsaved chang
 - `gutenberg/routes/admin-app/use-commands.ts`, `gutenberg/routes/admin-post-list/action-commands.tsx` and `gutenberg/packages/editor/src/components/post-actions/commands.tsx`: the actions.
 
 **Tests:** `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/phpunit/tests/rest-api/rest-admin-search-controller.php`, `tests/e2e/specs/command-palette.test.js`, and the tests next to the JavaScript. In `gutenberg/test/e2e/specs/`, `editor/various/patterns.spec.js` and `site-editor/command-center.spec.js` do not expect the heading "Suggestions" of upstream.
+
+### Plugins can add actions to the header of every screen
+
+**Intent:** A plugin adds "Automate…" to the menu ⋮ of the comments, or of any other screen. Before, only the lists of posts, patterns and templates had a way, and WordPress has no hook for the place next to the title.
+
+**How it works:** `wp_register_screen_actions( 'acme', 'edit-comments', … )` is a thin function for `wp_register_entity_actions()`, with the kind `screen` and the context `page-header`. So there is one registry and one format, and nobody has to know that a screen is an "entity". `README.md` in `gutenberg/routes/admin-screen/` has an example.
+
+- An action is in the menu, unless it has `isPrimary`. It never is the main button, and on a phone it is always in the menu, because the header belongs to the screen.
+- `permission_callback`, `href` and `icon` work for the actions of entities in a header too. What the user can not use never gets to the browser, also not with the REST API. The actions of screens are not in the REST API at all, because they come with the screen.
+- The import map of each screen has the script modules of all of them, because it can not change when another screen opens. A module loads with the first click.
+- A link with the class `page-title-action`, printed from any hook inside of a screen, is still a button of the header.
+
+**Files:** `src/wp-includes/entity-actions.php`, `src/wp-admin/includes/admin-app-header-actions.php`, and `plugin-actions.tsx` and `screen.tsx` in `gutenberg/routes/admin-app/`.
+
+**Tests:** `tests/e2e/specs/admin-app-header-actions.test.js` with the example plugin `tests/e2e/assets/admin-app-header-actions.php`, `tests/phpunit/tests/admin/wpAdminAppHeaderActions.php`, `tests/phpunit/tests/entity-actions.php`, and `tests/phpunit/tests/rest-api/rest-entity-actions-controller.php`.
 
 ### Changes show right away
 
@@ -1483,7 +1520,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Tokens** are random, and only their hashes are stored, in one row of user meta for each connection. The row is never read from the object cache, and a change replaces exactly the version that it has read. An access token works for one hour, and a refresh token once. When one comes again later than 30 seconds after that, the connection ends.
 - **What ends a connection:** the person or an administrator, the app, a refresh token that comes twice, 30 days without use, a year in any case and 90 days with `manage`, a new password, and leaving the site. A thief who refreshes in step with the app, always within the 30 seconds, is not found, which is why there is an end. A new role counts at once, and ends nothing. "Log out everywhere" does not either, because it is about browsers.
 - **Apps** say who they are with a document at an address of their own, or register themselves. A registration is signed and not stored. The document is read without a way into the own network: only public IP addresses, a connection to exactly these, no redirects, 5 KB, and only for someone who is logged in. With a proxy, that is not possible, so apps register themselves there.
-- **The question** is on the login page, so it works with a second factor and other logins. `wp_before_oauth_consent` runs before it for plugins that want something else first, and `wp_can_use_access_tokens` refuses users that a plugin has blocked. It says which host gets the answer, and whether WordPress could check the name. An error stays on the site with a link, because the site would lead to any address otherwise.
+- **The question** is on the login page, so it works with a second factor and other logins. `wp_before_oauth_consent` runs before it for plugins that want something else first, and `wp_can_use_access_tokens` refuses users that a plugin has blocked. It says which host gets the answer, and whether WordPress could check the name. It names what the app uses only when there is a choice, or when that is the whole REST API although there is something narrower. While apps are off, everyone gets the same page, which says so and has nothing from the address in it. The styles are in `src/wp-admin/css/login-authorize-app.css`, also for a site that kept the login of before. An error stays on the site with a link, because the site would lead to any address otherwise.
 - **Other servers on the site** keep their addresses. The issuer is `/wp-json/wp-oauth/v1`, and WordPress only answers for exactly that in `/.well-known/`.
 
 **When syncing:** Upstream works on the same, first in a plugin. When it is in core, compare the tests here with it before you take it, above all those about other routes.

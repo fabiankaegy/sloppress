@@ -155,11 +155,12 @@ test.describe( 'Connected apps', () => {
 			page.getByRole( 'heading', { name: /^Connect Test app with/ } )
 		).toBeVisible();
 		await expect(
-			page.getByText( 'WordPress can not check it' )
+			page.getByText( "WordPress can't check it" )
 		).toBeVisible();
 		await expect(
 			page.getByText( 'Did you start this yourself?' )
 		).toBeVisible();
+		// There are two resources, so it says which one.
 		await expect( page.locator( 'dl' ) ).toContainText( 'Assistant tools' );
 		await expect(
 			page.getByRole( 'checkbox', { name: 'See your content' } )
@@ -551,9 +552,20 @@ test.describe( 'Connected apps', () => {
 		expect(
 			( await fetch( flow.server.registration_endpoint ) ).status
 		).toBe( 404 );
-		await page.goto( flow.url );
+
+		// The same page for everyone, with nothing from the address.
+		const consent = await page.goto( flow.url );
+		expect( consent.status() ).toBe( 403 );
+		expect( consent.headers()[ 'x-frame-options' ] ).toBe( 'DENY' );
+		await expect(
+			page.getByText( 'This site does not allow apps at the moment.' )
+		).toBeVisible();
+		expect( await page.content() ).not.toContain( callback );
 		await expect(
 			page.getByRole( 'button', { name: 'Connect' } )
 		).toHaveCount( 0 );
+		const anonymous = await fetch( flow.url, { redirect: 'manual' } );
+		expect( anonymous.status ).toBe( 403 );
+		expect( anonymous.headers.get( 'location' ) ).toBeNull();
 	} );
 } );

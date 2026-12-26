@@ -438,9 +438,6 @@ If this was not you, end the connection and change your password:
  * @access private
  */
 function _wp_load_oauth_consent() {
-	if ( ! wp_is_oauth_server_enabled() ) {
-		return;
-	}
 	require_once ABSPATH . WPINC . '/oauth-consent.php';
 	wp_handle_oauth_consent();
 	exit;

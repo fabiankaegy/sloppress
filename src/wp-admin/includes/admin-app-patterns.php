@@ -153,6 +153,7 @@ function wp_admin_app_get_patterns_screen() {
 		'fields'         => $fields,
 		'actions'        => $actions,
 		'pluginActions'  => wp_admin_app_get_plugin_actions( 'wp_block', $modules['actions'] ),
+		'headerActions'  => wp_admin_app_get_header_actions( 'wp_block' ),
 		'categories'     => $categories,
 		'canCreate'      => current_user_can( $type->cap->create_posts ),
 		'canManageTerms' => current_user_can( get_taxonomy( 'wp_pattern_category' )->cap->manage_terms ),

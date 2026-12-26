@@ -84,7 +84,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @since 7.3.0
 	 * @var string
 	 */
-	private const SUMMARY_KEY = '_change_summary';
+	public const SUMMARY_KEY = '_change_summary';
 
 	/**
 	 * Names of the locks that this request has.
@@ -93,6 +93,13 @@ final class WP_Abilities_Content_Blocks {
 	 * @var string[]
 	 */
 	private static $locks = array();
+
+	/**
+	 * How many problems of raw content an answer has.
+	 *
+	 * @since 7.3.0
+	 */
+	private const MAX_PROBLEMS = 20;
 
 	/**
 	 * Registers the abilities.
@@ -178,12 +185,12 @@ final class WP_Abilities_Content_Blocks {
 								'search' => array(
 									'type'        => 'string',
 									'pattern'     => '\\S',
-									'description' => __( 'All of these words have to be in the same block or title, in any order, also as parts of longer words.' ),
+									'description' => __( 'All of these words have to be in the same block or title, in any order.' ),
 								),
 								'only'   => array(
 									'type'        => 'string',
-									'enum'        => array( 'problems', 'no_alt_text', 'no_featured_image' ),
-									'description' => __( 'Blocks that the editor can not open or that do not fit the site, images without an alternative text, or items without a featured image.' ),
+									'enum'        => array( 'problems', 'unfinished', 'no_alt_text', 'no_featured_image' ),
+									'description' => __( '`problems` are blocks that the editor can not open or that do not fit the site, `unfinished` are buttons without a link, links to nothing, and a second main heading.' ),
 								),
 								'type'   => array(
 									'type' => 'string',
@@ -642,6 +649,39 @@ final class WP_Abilities_Content_Blocks {
 	}
 
 	/**
+	 * Adds to the answer of an ability what is wrong with raw content that it saved.
+	 *
+	 * Only what is new, because an agent should not repair what it did not do.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed>|WP_Error $result Output of the ability, or an error.
+	 * @param string                        $before Content before the change.
+	 * @return array<string, mixed>|WP_Error The output with `problems`, if there are any.
+	 */
+	public static function add_problems( $result, string $before ) {
+		$post = is_wp_error( $result ) ? null : get_post( $result['id'] );
+		// A post without any block is for the classic editor.
+		if ( ! $post || ! has_blocks( $post->post_content ) || ! current_user_can( 'edit_post', $post->ID ) ) {
+			return $result;
+		}
+		$known    = array_count_values( array_column( WP_Block_Markup::validate( $before, $post->post_type ), 'message' ) );
+		$problems = array();
+		foreach ( WP_Block_Markup::validate( $post->post_content, $post->post_type ) as $problem ) {
+			// Nobody can do anything about these, or the editor does it.
+			if ( in_array( $problem['code'], array( 'not_checked', 'outdated_markup' ), true ) ) {
+				continue;
+			}
+			if ( empty( $known[ $problem['message'] ] ) ) {
+				$problems[] = array_intersect_key( $problem, array_flip( array( 'path', 'code', 'message' ) ) );
+			} else {
+				--$known[ $problem['message'] ];
+			}
+		}
+		return $problems ? $result + array( 'problems' => array_slice( $problems, 0, self::MAX_PROBLEMS ) ) : $result;
+	}
+
+	/**
 	 * Returns the post types that have blocks.
 	 *
 	 * @since 7.3.0
@@ -684,8 +724,8 @@ final class WP_Abilities_Content_Blocks {
 		$types      = self::get_searchable_types( $input );
 		if ( 'no_featured_image' === $only ) {
 			$types = array_filter( $types, static fn( string $type ): bool => post_type_supports( $type, 'thumbnail' ) );
-		} elseif ( 'no_alt_text' === $only ) {
-			// Patterns have empty images on purpose, so that people fill them.
+		} elseif ( in_array( $only, array( 'no_alt_text', 'unfinished' ), true ) ) {
+			// Patterns have empty images and buttons on purpose, so that people fill them.
 			$types = array_diff( $types, array( 'wp_block' ) );
 		}
 		$per_page = (int) ( $pagination['per_page'] ?? self::DEFAULT_PER_PAGE );
@@ -725,7 +765,7 @@ final class WP_Abilities_Content_Blocks {
 			if ( ! $found && '' !== $search && null === WP_Block_Markup_Editor::find_words( $post->post_title, $search ) ) {
 				return null;
 			}
-			if ( ! in_array( $only, array( 'problems', 'no_alt_text' ), true ) ) {
+			if ( ! in_array( $only, array( 'problems', 'unfinished', 'no_alt_text' ), true ) ) {
 				return $found;
 			}
 			$found = ( new WP_Block_Markup_Editor( $post->post_content, $post->post_type ) )->check_blocks( $only );

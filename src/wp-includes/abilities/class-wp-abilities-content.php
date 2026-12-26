@@ -230,7 +230,7 @@ final class WP_Abilities_Content {
 				),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_content_create_input_schema( $post_types, $statuses ),
-				'output_schema'       => $this->get_content_create_output_schema(),
+				'output_schema'       => self::add_problems_to_schema( $this->get_content_create_output_schema() ),
 				'execute_callback'    => function ( $input ) {
 					$create = fn() => $this->execute_content_create( $input );
 					return isset( $input['data']['blocks'] ) ? WP_Abilities_Content_Blocks::run_once( $input, $create ) : $create();
@@ -261,7 +261,7 @@ final class WP_Abilities_Content {
 				),
 				'category'            => self::CATEGORY,
 				'input_schema'        => $this->get_content_update_input_schema( $post_types, $statuses ),
-				'output_schema'       => $this->get_content_output_schema(),
+				'output_schema'       => self::add_problems_to_schema( $this->get_content_output_schema() ),
 				'execute_callback'    => function ( $input ) {
 					return WP_Abilities_Content_Blocks::run_alone( $input, fn() => $this->execute_content_update( $input ) );
 				},
@@ -1094,6 +1094,9 @@ final class WP_Abilities_Content {
 		}
 
 		$result = $this->persist_post( $postarr, $this->normalize_fields( $input ) );
+		if ( isset( $data['content'] ) ) {
+			$result = WP_Abilities_Content_Blocks::add_problems( $result, '' );
+		}
 		if ( ! is_wp_error( $result ) && isset( $data['blocks'] ) && current_user_can( 'edit_post', $result['id'] ) ) {
 			// Filters can change the content when it is saved.
 			$post             = get_post( $result['id'] );
@@ -1126,7 +1129,8 @@ final class WP_Abilities_Content {
 			return $postarr;
 		}
 
-		return $this->persist_post( $postarr, $this->normalize_fields( $input ) );
+		$result = $this->persist_post( $postarr, $this->normalize_fields( $input ) );
+		return isset( $input['data']['content'] ) ? WP_Abilities_Content_Blocks::add_problems( $result, $post->post_content ) : $result;
 	}
 
 	/**
@@ -2380,6 +2384,23 @@ final class WP_Abilities_Content {
 		$schema                = $this->get_content_output_schema();
 		$schema['properties'] += WP_Abilities_Content_Blocks::get_output_schema( __( 'The new blocks, if the item was created from `blocks`. Use their `ref` in `core/content-blocks-update`, without reading the item again.' ) )['properties'];
 		$schema['properties'] += array( 'repeated' => WP_Abilities_Content_Blocks::get_repeated_schema() );
+		return $schema;
+	}
+
+	/**
+	 * Adds what is wrong with raw `content` to the output schema of an ability that saves it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $schema The output JSON Schema.
+	 * @return array<string, mixed> The schema.
+	 */
+	private static function add_problems_to_schema( array $schema ): array {
+		$schema['properties']['problems'] = array(
+			'type'        => 'array',
+			'items'       => array( 'type' => 'object' ),
+			'description' => __( 'What is wrong with the new `content`. It is saved anyway. `blocks` can not have such problems.' ),
+		);
 		return $schema;
 	}
 
