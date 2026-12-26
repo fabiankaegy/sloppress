@@ -1360,6 +1360,8 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **When syncing:** `_wp_after_login()` has the end of `wp_signon()`. Every new way to read a session in `WP_Session_Tokens` has to leave out those that are pending. A change after a login in `wp-login.php` works for steps too, because `login_step` falls through to `login`.
 
+**The look:** `login-design.css` draws the steps and the other ways to log in, and `login-steps.css` only gives them their place on a site that kept its own login. `login-page.js` sends a step once, because each one that is done gives the browser a new cookie. A field with `data-digits` sends itself after its last digit, but not after a wrong code: a browser that fills it in again would use up all attempts. The `second_button` of a step, such as "Send a new code", shows below the main one.
+
 **Files:** `login-steps.php`, `class-wp-pending-login.php` and `class-wp-login-limit.php` in `src/wp-includes/`. Small changes are in `class-wp-session-tokens.php`, `pluggable.php`, `user.php`, `default-constants.php` and `default-filters.php` next to them, and in `src/wp-login.php`.
 
 **Tests:** `loginSteps.php` and `loginStepsRestApi.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/login-steps.test.js` with the example plugin `tests/e2e/assets/login-steps.php`.

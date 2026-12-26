@@ -164,25 +164,48 @@ test.describe( 'Other ways to log in', () => {
 			await logIn( page, admin );
 
 			await expect( page ).toHaveTitle( /Check your email/ );
-			await page.getByLabel( 'Code' ).fill( '000000' );
-			await page.getByRole( 'button', { name: 'Verify' } ).click();
+			// A code with all of its digits sends itself, and only once.
+			const posts = [];
+			page.on( 'request', ( request ) => {
+				if ( request.method() === 'POST' ) {
+					posts.push( request.url() );
+				}
+			} );
+			await page.getByLabel( 'Code' ).evaluate( ( field ) => {
+				field.value = '000000';
+				field.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+				field.form.requestSubmit(); // The Enter key.
+			} );
 			await expect( page.locator( '#login_error' ) ).toBeVisible();
+			expect( posts ).toHaveLength( 1 );
 
 			let mails = await getMails( page, admin );
 			const [ first ] = mails.at( -1 ).match( /\b\d{6}\b/ );
+			// A browser can fill in the code before the script of the page runs. Each page gets the old one here.
+			await page.addInitScript( ( code ) => {
+				const observer = new MutationObserver( () => {
+					const field = document.getElementById( 'two_factor_code' );
+					if ( field ) {
+						observer.disconnect();
+						field.value = code;
+					}
+				} );
+				observer.observe( document, { childList: true, subtree: true } );
+			}, first );
+			posts.length = 0;
 			await page
 				.getByRole( 'button', { name: 'Send a new code' } )
 				.click();
-			await expect( page.locator( '#login-message' ) ).toBeVisible();
-			await page.getByLabel( 'Code' ).fill( first );
-			await page.getByRole( 'button', { name: 'Verify' } ).click();
+			// It sends itself once, and not again after the error.
 			await expect( page.locator( '#login_error' ) ).toBeVisible();
+			await expect( page.getByLabel( 'Code' ) ).toHaveValue( first );
+			expect( posts ).toHaveLength( 2 );
 
 			mails = await getMails( page, admin );
 			const [ second ] = mails.at( -1 ).match( /\b\d{6}\b/ );
+			// Not after a wrong one. The Enter key is for "Verify" and not for another code.
 			await page.getByLabel( 'Code' ).fill( second );
-			// Not with "Send a new code", which comes first in the form.
-			await page.keyboard.press( 'Enter' );
+			await page.getByLabel( 'Code' ).press( 'Enter' );
 			await expect( page ).toHaveURL( /edit\.php$/ );
 			expect( ( await getMails( page, admin ) ).at( -1 ) ).toContain(
 				'with a password'

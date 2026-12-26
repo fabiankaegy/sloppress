@@ -341,11 +341,12 @@ function login_header( $title = null, $message = '', $wp_error = null ) {
  *
  * @global bool|string $interim_login Whether interim login modal is being displayed. String 'success'
  *                                    upon successful login.
+ * @global string      $action        The action that brought the visitor to the login page.
  *
  * @param string $input_id Which input to auto-focus.
  */
 function login_footer( $input_id = '' ) {
-	global $interim_login;
+	global $interim_login, $action;
 
 	// Don't allow interim logins to navigate away from the page.
 	if ( ! $interim_login ) {
@@ -460,7 +461,9 @@ function login_footer( $input_id = '' ) {
 		wp_print_inline_script_tag( wp_remove_surrounding_empty_script_tags( ob_get_clean() ) );
 	}
 
-	if ( _wp_has_login_design() && ! $interim_login ) {
+	if ( in_array( $action, array( 'login_step', 'confirm_two_factor' ), true ) ) {
+		wp_enqueue_script( 'login-page' );
+	} elseif ( _wp_has_login_design() && ! $interim_login ) {
 		wp_enqueue_script( 'login-page' );
 		if ( _wp_can_login_change_in_place() ) {
 			echo '<template id="login-in-place"></template><template id="login-offline">';

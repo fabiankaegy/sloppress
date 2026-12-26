@@ -167,7 +167,6 @@ test.describe( 'Two-factor authentication', () => {
 		await page
 			.getByLabel( 'Authentication code' )
 			.fill( getCode( secret ) );
-		await page.getByRole( 'button', { name: 'Verify' } ).click();
 		await expect( page ).toHaveURL( /\/wp-admin\// );
 
 		// A recovery code works once.
@@ -342,7 +341,6 @@ test.describe( 'Two-factor authentication', () => {
 			page.getByText( 'Enter the code that was sent' )
 		).toBeVisible();
 		await page.getByLabel( 'Code' ).fill( await getMailCode() );
-		await page.locator( '#wp-submit' ).click();
 		await expect( page ).toHaveURL( /page=two-factor/ );
 		await page.getByRole( 'button', { name: 'Replace' } ).click();
 		await expect(

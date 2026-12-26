@@ -73,9 +73,6 @@ final class WP_Login_Email_Code {
 			<label for="two_factor_code"><?php _e( 'Code' ); ?></label>
 			<input type="text" name="two_factor_code" id="two_factor_code" class="input ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="<?php echo self::DIGITS + 2; ?>" data-digits="<?php echo self::DIGITS; ?>" autofocus />
 		</p>
-		<p class="login-step-again">
-			<button type="submit" class="button-link" name="two_factor_send" value="1"><?php _e( 'Send a new code' ); ?></button>
-		</p>
 		<?php
 	}
 

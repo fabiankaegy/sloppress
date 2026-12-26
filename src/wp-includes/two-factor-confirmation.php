@@ -378,9 +378,6 @@ function _wp_print_identity_field( $way ) {
 		<label for="identity"><?php _e( 'Code' ); ?></label>
 		<input type="text" name="identity" id="identity" class="input ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="8" data-digits="6" autofocus />
 	</p>
-	<p class="login-step-again">
-		<button type="submit" class="button-link" name="identity_send" value="1"><?php _e( 'Send a new code' ); ?></button>
-	</p>
 	<?php
 }
 
@@ -455,6 +452,11 @@ function _wp_handle_two_factor_confirmation(): never {
 			<p class="submit">
 				<input type="submit" name="wp-submit" id="wp-submit" class="button button-primary button-large" value="<?php esc_attr_e( 'Continue' ); ?>" />
 			</p>
+			<?php if ( ! $is_on && 'email' === $way ) : ?>
+				<p class="login-step-again">
+					<button type="submit" class="button-link" name="identity_send" value="1"><?php _e( 'Send a new code' ); ?></button>
+				</p>
+			<?php endif; ?>
 		<?php else : ?>
 			<p class="login-step-description"><?php echo esc_html( WP_Two_Factor::get_text_without_ways() ); ?></p>
 			<p class="submit">

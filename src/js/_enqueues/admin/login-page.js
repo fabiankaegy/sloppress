@@ -271,6 +271,51 @@
 		}
 	} );
 
+	/* A step after the password, such as a code. Each one that is done gives the browser a new cookie, so it is sent once. */
+
+	const step = document.getElementById( 'loginstepform' );
+	if ( step ) {
+		const code  = step.querySelector( '[data-digits]' );
+		const error = document.getElementById( 'login_error' );
+
+		// The script for passkeys sends the form on its own.
+		document.addEventListener( 'submit', ( event ) => {
+			if ( event.target !== step || event.defaultPrevented ) {
+				return;
+			}
+			if ( isBusy ) {
+				event.preventDefault();
+				return;
+			}
+			setBusy( step, true );
+		} );
+		window.addEventListener( 'pageshow', ( event ) => {
+			// Someone came back, and the answer from before does not work anymore.
+			if ( event.persisted ) {
+				window.location.reload();
+			}
+		} );
+
+		if ( code && error ) {
+			code.setAttribute( 'aria-invalid', 'true' );
+			code.setAttribute( 'aria-describedby', 'login_error' );
+		} else if ( code ) {
+			// Not after a wrong code: a browser that fills it in again would use up all attempts.
+			const sendWhenComplete = () => {
+				if ( ! isBusy && code.value.replace( /\D/g, '' ).length === Number( code.dataset.digits ) ) {
+					step.requestSubmit( document.getElementById( 'wp-submit' ) );
+				}
+			};
+			code.addEventListener( 'input', ( event ) => event.isComposing || sendWhenComplete() );
+
+			// It can be there before this script. After a reload or a step back, it is an old one.
+			const [ navigation ] = window.performance.getEntriesByType( 'navigation' );
+			if ( navigation && 'navigate' === navigation.type ) {
+				sendWhenComplete();
+			}
+		}
+	}
+
 	/* The language changes right after the choice. */
 
 	document.addEventListener( 'pointerdown', () => {
