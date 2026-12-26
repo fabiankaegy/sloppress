@@ -122,6 +122,12 @@ final class WP_Connector_Registry {
 	 *                                  `is_file` (whether it is the content of a file), `header` (the header with the key,
 	 *                                  by default `Authorization: Bearer %s`), and `token` (a callback that gets the key,
 	 *                                  and returns an array with a `token` for the header and `expires_in` in seconds).
+	 *                                  With the method `oauth`, people log in at the service. It needs an app that somebody
+	 *                                  has registered there: `client_id`, when the maker of the plugin did, or an
+	 *                                  administrator enters it. `authorize_url` and `token_url` are required. `scope` is what
+	 *                                  to ask for, and only the right to read. `authorize_params` has more for the address,
+	 *                                  `client_auth` is 'post' or 'basic' (where the service wants the secret), `revoke_url`
+	 *                                  ends a login, and `for_people` lets users also connect their own account.
 	 *     @type string[]   $api        Required with `provides`. The addresses that the key can be sent to, with a slash
 	 *                                  at the end. See wp_connector_request().
 	 *     @type callable   $test       Required with `provides`. Asks the service for something small. It gets the ID of
@@ -212,7 +218,7 @@ final class WP_Connector_Registry {
 			return null;
 		}
 
-		if ( empty( $args['authentication']['method'] ) || ! in_array( $args['authentication']['method'], array( 'api_key', 'application_password', 'none' ), true ) ) {
+		if ( empty( $args['authentication']['method'] ) || ! in_array( $args['authentication']['method'], array( 'api_key', 'application_password', 'none', 'oauth' ), true ) || ( 'oauth' === $args['authentication']['method'] && empty( $args['provides'] ) ) ) {
 			_doing_it_wrong(
 				__METHOD__,
 				/* translators: %s: Connector ID. */
@@ -294,7 +300,7 @@ final class WP_Connector_Registry {
 				return null;
 			}
 			$connector                   = array_merge( $connector, $service );
-			$connector['authentication'] = array_merge( $connector['authentication'], array_intersect_key( $args['authentication'], array_flip( array( 'label', 'help', 'is_file', 'header', 'token' ) ) ) );
+			$connector['authentication'] = array_merge( $connector['authentication'], array_intersect_key( $args['authentication'], array_flip( array( 'label', 'help', 'is_file', 'header', 'token', 'authorize_url', 'token_url', 'revoke_url', 'authorize_params', 'scope', 'client_id', 'client_auth', 'for_people' ) ) ) );
 		}
 
 		$connector['plugin'] = array();
@@ -337,8 +343,11 @@ final class WP_Connector_Registry {
 	 * @return array|null `provides`, `api` and `test`, or null when something is wrong.
 	 */
 	private function prepare_service( string $id, array $args ): ?array {
+		$auth     = $args['authentication'];
+		$is_login = 'oauth' === $auth['method'];
+		$is_url   = static fn( $url ) => is_string( $url ) && preg_match( '#^https://[^/@?\#]+/[^\#]*$#D', $url );
 		$apis     = (array) ( $args['api'] ?? array() );
-		$is_valid = 'api_key' === $args['authentication']['method']
+		$is_valid = ( 'api_key' === $auth['method'] || ( $is_login && ( $is_url( $auth['authorize_url'] ?? '' ) || ( 'local' === wp_get_environment_type() && preg_match( '#^http://localhost(:\d+)?/#', $auth['authorize_url'] ?? '' ) ) ) && $is_url( $auth['token_url'] ?? '' ) && $is_url( $auth['revoke_url'] ?? $auth['token_url'] ) ) )
 			&& is_array( $args['provides'] )
 			&& array_filter( $args['provides'], 'is_callable' ) === $args['provides']
 			&& is_callable( $args['test'] ?? null )
@@ -350,7 +359,7 @@ final class WP_Connector_Registry {
 			_doing_it_wrong(
 				__METHOD__,
 				/* translators: %s: Connector ID. */
-				sprintf( __( 'Connector "%s" provides something, so it needs an "api_key", a callback for each ability, a "test" callback, and its "api" addresses with https and a slash at the end.' ), esc_html( $id ) ),
+				sprintf( __( 'Connector "%s" provides something, so it needs an "api_key" or "oauth" with its addresses, a callback for each ability, a "test" callback, and its "api" addresses with https and a slash at the end.' ), esc_html( $id ) ),
 				'7.3.0'
 			);
 			return null;

@@ -16,11 +16,12 @@ const DEMO = path.join( __dirname, '../../../tools/slopfork/connectors-demo' );
 const PLUGIN = `
 	if ( isset( $_GET['e2e-reset'] ) ) {
 		// A test that failed can have left them.
-		array_map( 'delete_option', array( 'wp_connector_acme-pages', 'wp_connector_harbor-files', 'wp_connector_choices', 'demo_services_mode' ) );
+		array_map( 'delete_option', array( 'wp_connector_acme-pages', 'wp_connector_harbor-files', 'wp_connector.choices', 'demo_services_mode', 'wp_connector_cedar-notes', 'wp_connector.app.cedar-notes' ) );
+		delete_user_option( get_current_user_id(), 'wp_connector_cedar-notes' );
 	}
 	// The browser also has the plugins of the tests before.
 	if ( ! function_exists( 'demo_services_answer' ) ) {
-	${ [ 'services', 'acme-pages', 'harbor-files' ]
+	${ [ 'services', 'acme-pages', 'harbor-files', 'cedar-notes' ]
 		.map( ( name ) =>
 			readFileSync( path.join( DEMO, `${ name }.php` ), 'utf8' ).replace(
 				/^<\?php/,
@@ -161,5 +162,51 @@ test.describe( 'Connectors that answer for their service', () => {
 		await expect(
 			page.getByText( 'Harbor Files is not connected anymore' )
 		).toBeVisible();
+	} );
+
+	test( 'connects the site and a person with a login', async ( {
+		page,
+		admin,
+	} ) => {
+		const card = getCard( page, 'Cedar Notes' );
+		await card.getByRole( 'button', { name: 'Connect' } ).click();
+		await expect( page.getByLabel( 'Redirect URL' ) ).toHaveValue(
+			/admin-post\.php\?action=connector_login&connector=cedar-notes$/
+		);
+		await page.getByLabel( 'App ID' ).fill( 'cedar-app' );
+		await page.getByLabel( 'App secret' ).fill( 'cedar-app-secret' );
+		await page.getByRole( 'button', { name: 'Save', exact: true } ).click();
+
+		const connect = page.getByRole( 'link', {
+			name: 'Connect with Cedar Notes',
+		} );
+		await connect.click();
+		await page.getByRole( 'link', { name: 'Cancel' } ).click();
+		await expect(
+			page.getByText( 'Nothing changed, because you did not agree.' )
+		).toBeVisible();
+
+		await connect.click();
+		await page.getByRole( 'link', { name: 'Allow as Web team' } ).click();
+		await expect( card ).toContainText( 'Connected as Web team' );
+
+		await admin.visitAdminPage( 'profile.php' );
+		const row = page
+			.locator( '#connected-services, .user-connected-services-wrap' )
+			.first();
+		await expect( row ).toContainText( 'Not connected' );
+		await connect.click();
+		await page.getByRole( 'link', { name: 'Allow as Ana Costa' } ).click();
+		await expect(
+			page.getByText( 'Connected as Ana Costa' )
+		).toBeVisible();
+		await page
+			.getByRole( 'link', { name: 'Disconnect Cedar Notes' } )
+			.click();
+		await expect( connect ).toBeVisible();
+
+		// The one of the site is still there.
+		await admin.visitAdminPage( 'options-connectors.php' );
+		await expect( card ).toContainText( 'Connected as Web team' );
 	} );
 } );

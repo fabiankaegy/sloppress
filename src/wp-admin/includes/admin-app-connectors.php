@@ -118,6 +118,9 @@ function wp_admin_app_get_connectors_screen() {
 		),
 		'connectors'     => $connectors,
 		'uses'           => wp_admin_app_get_connector_uses(),
+		// After a login at a service.
+		'open'           => sanitize_key( $_GET['connector'] ?? '' ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only opens a panel.
+		'loginProblem'   => wp_get_connector_login_problem(),
 		'aiPlugin'       => $ai_plugin,
 		'canInstall'     => $can_install,
 		// Why the plugins that are missing have no button.
@@ -140,7 +143,7 @@ function wp_admin_app_get_service_connectors() {
 	$abilities  = wp_get_connector_abilities();
 	$kinds      = wp_get_connector_kinds();
 	foreach ( wp_get_connectors() as $id => $connector ) {
-		if ( empty( $connector['provides'] ) ) {
+		if ( ! isset( $connector['provides'] ) ) {
 			continue;
 		}
 		$id    = (string) $id;
@@ -155,14 +158,14 @@ function wp_admin_app_get_service_connectors() {
 			'description'    => $connector['description'],
 			'logoUrl'        => $connector['logo_url'] ?? null,
 			'plugin'         => null,
-			'method'         => 'api_key',
+			'method'         => $auth['method'],
 			'setting'        => '',
 			'credentialsUrl' => $auth['credentials_url'] ?? null,
 			'keySource'      => $state['source'],
 			'isConnected'    => 'connected' === $state['state'],
 			'value'          => '',
 			'type'           => $connector['type'],
-			'authentication' => array( 'method' => 'api_key' ),
+			'authentication' => array( 'method' => $auth['method'] ),
 			'service'        => array(
 				'state'    => $state['state'],
 				'reason'   => $state['reason'],
@@ -174,11 +177,47 @@ function wp_admin_app_get_service_connectors() {
 				'keyLabel' => $auth['label'] ?? __( 'API key' ),
 				'help'     => $auth['help'] ?? '',
 				'isFile'   => ! empty( $auth['is_file'] ),
+				'login'    => 'oauth' === $auth['method'] ? wp_admin_app_get_connector_login( $id ) : null,
 				'warnings' => array_values( array_filter( array_column( array_intersect_key( $kinds, array_flip( $names ) ), 'warning' ) ) ),
 			),
 		);
 	}
 	return $connectors;
+}
+
+/**
+ * Returns what the screen needs for a service where people log in.
+ *
+ * @access private
+ *
+ * @param string $id The ID of the connector.
+ * @return array The login. See `Connector` in `gutenberg/routes/admin-screen/connectors/types.ts`.
+ */
+function wp_admin_app_get_connector_login( $id ) {
+	$app = WP_Connector_Login::get_app( $id );
+	return array(
+		'url'         => $app ? wp_get_connector_login_url( $id, false ) : '',
+		'redirectUrl' => WP_Connector_Login::get_redirect_url( $id ),
+		'appId'       => $app['id'] ?? '',
+		'appSource'   => $app['source'] ?? 'none',
+		'isForPeople' => ! empty( wp_get_connector( $id )['authentication']['for_people'] ),
+	);
+}
+
+/**
+ * Stores the app for the login at a service.
+ *
+ * @param string $id     The ID of the connector.
+ * @param string $app_id The ID of the app. Empty to forget it.
+ * @param string $secret The secret of the app.
+ * @return WP_Error|null An error when that is not possible.
+ */
+function wp_admin_app_save_connector_app( $id, $app_id, #[SensitiveParameter] $secret ) {
+	if ( ! WP_Connector_Login::can_connect( (string) $id, 0 ) ) {
+		return new WP_Error( 'no_app', __( 'This connector has no app.' ) );
+	}
+	WP_Connector_Login::save_app( $id, trim( (string) $app_id ), trim( (string) $secret ) );
+	return null;
 }
 
 /**
@@ -192,7 +231,7 @@ function wp_admin_app_get_connector_uses() {
 	$uses      = array();
 	$abilities = wp_get_connector_abilities();
 	$kinds     = wp_get_connector_kinds();
-	$choices   = get_option( 'wp_connector_choices', array() );
+	$choices   = get_option( 'wp_connector.choices', array() );
 	foreach ( wp_get_connector_uses() as $name => $use ) {
 		$possible = wp_get_connectors_for_use( $name );
 		if ( ! $possible && $use['is_optional'] ) {
@@ -274,7 +313,7 @@ function wp_admin_app_get_masked_connector_value( $method, $setting ) {
  */
 function wp_admin_app_save_connector( $id, $value ) {
 	$connector = wp_get_connector( $id );
-	if ( ! empty( $connector['provides'] ) ) {
+	if ( isset( $connector['provides'] ) ) {
 		$result = is_string( $value ) ? wp_connect_connector( $id, $value ) : new WP_Error( 'no_key', __( 'This connector has no key.' ) );
 		return is_wp_error( $result ) ? $result : wp_get_connector_state( $id )['state'];
 	}
@@ -321,6 +360,13 @@ function wp_admin_app_register_connector_functions() {
 		'connectors/check',
 		array(
 			'callback'            => 'wp_admin_app_check_connectors',
+			'permission_callback' => static fn() => current_user_can( 'manage_options' ),
+		)
+	);
+	wp_register_admin_app_function(
+		'connectors/save-app',
+		array(
+			'callback'            => 'wp_admin_app_save_connector_app',
 			'permission_callback' => static fn() => current_user_can( 'manage_options' ),
 		)
 	);

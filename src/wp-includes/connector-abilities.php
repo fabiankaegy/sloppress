@@ -340,7 +340,7 @@ function wp_get_connector_kinds(): array {
 function _wp_get_connected_abilities(): array {
 	$provided = array();
 	foreach ( wp_get_connectors() as $id => $connector ) {
-		if ( ! empty( $connector['provides'] ) && 'connected' === wp_get_connector_state( $id )['state'] ) {
+		if ( ! empty( $connector['provides'] ) && in_array( 'connected', array( wp_get_connector_state( $id, 0 )['state'], wp_get_connector_state( $id, _wp_get_person_for_connectors() )['state'] ), true ) ) {
 			$provided += $connector['provides'];
 		}
 	}
@@ -365,7 +365,7 @@ function _wp_register_connector_abilities(): void {
 				'output_schema'       => $ability['output_schema'],
 				'permission_callback' => static fn(): bool => current_user_can( $ability['capability'] ),
 				'execute_callback'    => static function ( $input = array() ) use ( $name, $ability ) {
-					$answer = wp_ask_connector( 'core/agents-' . $ability['kind'], $name, (array) $input );
+					$answer = wp_ask_connector( 'core/agents-' . $ability['kind'], $name, (array) $input, array( 'user' => _wp_get_person_for_connectors() ) );
 					if ( ! is_wp_error( $answer ) && isset( $ability['for_agents'] ) ) {
 						$answer = call_user_func( $ability['for_agents'], $answer );
 					}
@@ -385,6 +385,21 @@ function _wp_register_connector_abilities(): void {
 	}
 }
 add_action( 'wp_abilities_api_init', '_wp_register_connector_abilities' );
+
+/**
+ * Returns whose connections an ability can use, besides the ones of the site.
+ *
+ * An app that a person has connected to WordPress is not that person: they agreed that it reads this site, and not that it reads
+ * everything that they can open in another service.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return int The ID of the current user, or 0 when an app asks, with an access token or an application password.
+ */
+function _wp_get_person_for_connectors(): int {
+	return wp_get_current_access_token() || 'password' === WP_Run_Owner::get_origin()['kind'] ? 0 : get_current_user_id();
+}
 
 /**
  * Registers the category of these abilities. Without a connected service, there is none.
@@ -435,6 +450,18 @@ function _wp_clean_connector_document( array $document ): array {
 	foreach ( $document['files'] as &$file ) {
 		$file       += array_fill_keys( array( 'url', 'name', 'type', 'expires' ), null );
 		$file['url'] = isset( $file['url'] ) ? sanitize_url( $file['url'], array( 'https' ) ) : null;
+	}
+	unset( $file );
+	foreach ( $document['missing'] as &$missing ) {
+		if ( isset( $missing['url'] ) ) {
+			$missing['url'] = sanitize_url( $missing['url'], array( 'https', 'http' ) );
+		}
+	}
+	unset( $missing );
+	foreach ( $document['properties'] as &$property ) {
+		if ( 'url' === ( $property['type'] ?? '' ) && is_string( $property['value'] ?? null ) ) {
+			$property['value'] = sanitize_url( $property['value'], array( 'https', 'http' ) );
+		}
 	}
 	return $document;
 }

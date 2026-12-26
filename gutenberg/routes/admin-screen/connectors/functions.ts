@@ -24,6 +24,16 @@ export const checkConnectors = ( ids: string[] ) =>
 	callFunction< void >( 'connectors/check', ids );
 
 /**
+ * Stores the app for the login at a service.
+ *
+ * @param id     The ID of the connector.
+ * @param appId  The ID of the app, or an empty one to forget it.
+ * @param secret Its secret.
+ */
+export const saveApp = ( id: string, appId: string, secret: string ) =>
+	callFunction< void >( 'connectors/save-app', id, appId, secret );
+
+/**
  * Chooses the service for something that the site does.
  *
  * @param use The name of the use.

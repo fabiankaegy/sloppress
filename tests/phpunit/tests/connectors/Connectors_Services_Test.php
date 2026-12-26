@@ -481,4 +481,28 @@ class Connectors_Services_Test extends WP_UnitTestCase {
 		_wp_register_connector_abilities();
 		array_pop( $wp_current_filter );
 	}
+
+	public function test_the_addresses_of_a_document_are_clean() {
+		$document = _wp_clean_connector_document(
+			array(
+				'title'      => 'x',
+				'url'        => 'https://x.example',
+				'content'    => '',
+				'missing'    => array(
+					array(
+						'what' => 'x',
+						'url'  => 'javascript:x()',
+					),
+				),
+				'properties' => array(
+					array(
+						'name'  => 'x',
+						'type'  => 'url',
+						'value' => 'javascript:x()',
+					),
+				),
+			)
+		);
+		$this->assertStringNotContainsString( 'javascript:', wp_json_encode( $document ) );
+	}
 }
