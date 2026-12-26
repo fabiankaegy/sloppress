@@ -90,6 +90,9 @@
 		if ( question.schema?.type === 'boolean' ) {
 			return el( 'div', { className: 'long-answers__question' }, el( 'strong', null, question.message ), el( 'div', null, el( Button, { variant: 'primary', onClick: () => answer( true ) }, 'Yes' ), el( Button, { variant: 'tertiary', onClick: () => answer( false ) }, 'No' ) ) );
 		}
+		if ( question.items ) {
+			return el( 'div', { className: 'long-answers__question' }, el( 'strong', null, question.message ), el( 'div', null, el( Button, { variant: 'primary', href: `admin.php?page=request&id=${ run.id }` }, 'Look at them' ) ) );
+		}
 		const field = question.fields?.answer;
 		return el(
 			'div',

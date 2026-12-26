@@ -221,8 +221,8 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 			static fn() => 'Both are new.',
 		);
 
-		// Visitors see both, so each one needs a yes.
-		$run = $this->answer( $this->answer( $this->start(), array( 'action' => 'accept' ) ), array( 'action' => 'accept' ) );
+		// Visitors see both, so they need a yes.
+		$run = $this->answer( $this->start(), self::accept( '0', '1' ) );
 		$this->assertSame( 'Both are new.', $run->result, wp_json_encode( $run->get_events() ) );
 		$this->assertSame( 3, $this->model->paid );
 		foreach ( $posts as $post ) {
@@ -266,6 +266,138 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 				),
 			),
 		);
+	}
+
+	/**
+	 * Returns a yes to some lines of a question.
+	 */
+	private static function accept( string ...$items ): array {
+		return array(
+			'action'  => 'accept',
+			'content' => array( 'items' => $items ),
+		);
+	}
+
+	public function test_several_things_in_one_step_are_one_question() {
+		$this->register_ability( array( 'destructive' => true ) );
+		$content            = '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->';
+		$posts              = self::factory()->post->create_many(
+			3,
+			array(
+				'post_content' => $content,
+				'post_title'   => 'Post',
+			)
+		);
+		$got                = null;
+		$this->model->turns = array(
+			static fn() => array_merge(
+				array_map( static fn( $id ) => self::replace( $id, 'One', 'Two' ), $posts ),
+				array(
+					array( 'test/do', array( 'x' => 1 ) ),
+				)
+			),
+			static function ( $responses ) use ( &$got ) {
+				$got = $responses;
+				return 'Done.';
+			},
+		);
+
+		$run      = $this->start();
+		$question = current( $run->get_questions() );
+		$this->assertStringStartsWith( 'The assistant asks for 3 things at once.', $question['message'] );
+		$this->assertCount( 3, $question['items'], 'What can destroy something is a question of its own.' );
+		$this->assertStringStartsWith( 'Change “Post” (Post), which visitors see?', $question['items'][0]['message'] );
+		$this->assertSame( 'Change', $question['button'] );
+		foreach ( array( self::accept(), self::accept( '3' ), array( 'action' => 'accept' ) ) as $wrong ) {
+			$this->assertWPError( $run->answer( array_key_first( $run->get_questions() ), $wrong ) );
+		}
+
+		$run = $this->answer( $run, self::accept( '0', '2' ) );
+		$this->assertStringContainsString( 'Two', get_post( $posts[0] )->post_content );
+		$this->assertStringContainsString( 'One', get_post( $posts[1] )->post_content );
+		$this->assertStringContainsString( 'Two', get_post( $posts[2] )->post_content );
+		$this->assertSame( 'test/do', current( $run->get_questions() )['ability'] );
+
+		$run = $this->answer( $run, array( 'action' => 'decline' ) );
+		$this->assertSame( 'Done.', $run->result );
+		$this->assertSame( array( null, 'person_declined', null, 'person_declined' ), array_map( static fn( $response ) => $response['code'] ?? null, $got ) );
+		$this->assertStringContainsString( 'Leave this one', $got[1]['error'] );
+		$this->assertCount( 2, $this->get_events( $run, 'change' ) );
+	}
+
+	public function test_a_no_with_a_reason_is_for_all_of_them() {
+		$posts              = self::factory()->post->create_many( 2, array( 'post_content' => '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->' ) );
+		$this->model->turns = array(
+			static fn() => array_map( static fn( $id ) => self::replace( $id, 'One', 'Two' ), $posts ),
+			static fn( $responses ) => implode( ' ', array_column( $responses, 'error' ) ),
+		);
+		$run                = $this->answer(
+			$this->start(),
+			array(
+				'action' => 'decline',
+				'reason' => 'Only the drafts.',
+			)
+		);
+		$this->assertSame( 2, substr_count( $run->result, 'Only the drafts.' ) );
+		$this->assertStringContainsString( 'One', get_post( $posts[0] )->post_content );
+	}
+
+	public function test_the_yes_is_for_what_the_person_saw() {
+		$posts              = self::factory()->post->create_many(
+			2,
+			array(
+				'post_status' => 'draft',
+				'post_title'  => 'Old',
+				'post_date'   => '2020-01-01 00:00:00',
+			)
+		);
+		$this->model->turns = array(
+			static fn() => array_map(
+				static fn( $id ) => array(
+					'core/content-update',
+					array(
+						'where' => array(
+							'type' => 'post',
+							'id'   => $id,
+						),
+						'data'  => array( 'status' => 'publish' ),
+					),
+				),
+				$posts
+			),
+			static fn() => 'Done.',
+		);
+		$run                = $this->start();
+		wp_update_post(
+			array(
+				'ID'         => $posts[1],
+				'post_title' => 'New',
+			)
+		);
+		$run = $this->answer( $run, self::accept( '0', '1' ) );
+		$this->assertSame( 'publish', get_post_status( $posts[0] ) );
+		$this->assertSame( 'draft', get_post_status( $posts[1] ) );
+		$this->assertStringContainsString( 'Publish “New”?', current( $run->get_questions() )['message'] );
+	}
+
+	public function test_the_model_learns_to_do_things_in_one_step() {
+		$posts              = self::factory()->post->create_many( 2, array( 'post_content' => '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->' ) );
+		$hints              = array();
+		$this->model->turns = array(
+			static fn() => array( self::replace( $posts[0], 'One', 'Two' ) ),
+			static function ( $responses ) use ( &$hints, $posts ) {
+				$hints[] = $responses[0]['hint'] ?? '';
+				return array( self::replace( $posts[1], 'One', 'Two' ) );
+			},
+			static function ( $responses ) use ( &$hints ) {
+				$hints[] = $responses[0]['hint'] ?? '';
+				return 'Done.';
+			},
+		);
+		$run                = $this->answer( $this->answer( $this->start(), array( 'action' => 'accept' ) ), array( 'action' => 'accept' ) );
+		$this->assertSame( 'Done.', $run->result );
+		$this->assertStringNotContainsString( 'in one step', $hints[0] );
+		$this->assertStringContainsString( 'in one step', $hints[1] );
 	}
 
 	public function test_one_yes_is_enough_for_all_changes_to_a_published_post() {

@@ -136,9 +136,9 @@ final class WP_Run_Record {
 			} elseif ( 'question' === $event['type'] ) {
 				$questions[ $data['name'] ] = $data['question'];
 			} elseif ( 'answer' === $event['type'] && isset( $questions[ $data['name'] ] ) ) {
-				$question    = $questions[ $data['name'] ];
-				$answer      = $data['answer'];
-				$decisions[] = array(
+				$question = $questions[ $data['name'] ];
+				$answer   = $data['answer'];
+				$decision = array(
 					'message' => $question['message'],
 					'button'  => $question['button'] ?? '',
 					'object'  => $question['object'] ?? null,
@@ -149,6 +149,15 @@ final class WP_Run_Record {
 					'user'    => (int) ( $data['user'] ?? 0 ),
 					'time'    => (int) $event['time'],
 				);
+				// One question about several things is a decision about each.
+				foreach ( $question['items'] ?? array( array() ) as $item ) {
+					$decisions[] = $item ? array(
+						'message' => $item['message'],
+						'button'  => $item['button'],
+						'object'  => $item['object'],
+						'is_yes'  => $decision['is_yes'] && in_array( $item['id'], (array) ( $answer['content']['items'] ?? array() ), true ),
+					) + $decision : $decision;
+				}
 				unset( $questions[ $data['name'] ] );
 			}
 		}

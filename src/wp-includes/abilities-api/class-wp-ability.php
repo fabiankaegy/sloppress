@@ -602,6 +602,21 @@ class WP_Ability {
 	}
 
 	/**
+	 * Says whether the question about this input can be a line in a question about several things.
+	 *
+	 * A person looks less closely at a long list. So what always needs a person stays a question of its own, and so does what
+	 * destroys something, when the ability does not say itself when it needs a person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 */
+	public function can_group_question( $input = null ): bool {
+		$is_destructive = ! empty( ( (array) $this->get_meta_item( 'annotations' ) )['destructive'] );
+		return ! $this->always_needs_person( $input ) && ( null !== $this->needs_person || ! $is_destructive );
+	}
+
+	/**
 	 * Returns what the mark says about an input.
 	 *
 	 * @since 7.3.0

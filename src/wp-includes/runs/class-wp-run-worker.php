@@ -532,10 +532,11 @@ final class WP_Run_Worker {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param WP_Run $run The run.
+	 * @param WP_Run $run     The run.
+	 * @param string $message Optional. What the person reads. By default, that nobody answered for a month.
 	 */
-	public static function end_without_answer( WP_Run $run ): void {
-		self::end( $run, new WP_Error( 'run_not_answered', __( 'Nobody answered for a month, so it ended. What was done until then stays.' ) ) );
+	public static function end_without_answer( WP_Run $run, string $message = '' ): void {
+		self::end( $run, new WP_Error( 'run_not_answered', '' === $message ? __( 'Nobody answered for a month, so it ended. What was done until then stays.' ) : $message ) );
 	}
 
 	/**

@@ -87,3 +87,14 @@
 	flex-wrap: wrap;
 	gap: var(--wpds-dimension-gap-sm);
 }
+
+.admin-app__request-choices {
+	display: grid;
+	gap: var(--wpds-dimension-gap-md);
+	list-style: none;
+
+	> li {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+}
