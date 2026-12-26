@@ -854,7 +854,19 @@ final class WP_Run_Worker {
 		};
 		return array(
 			'user_register'         => fn( $id ) => $this->log_user( 'create', get_userdata( (int) $id ) ),
-			'profile_update'        => $log,
+			'profile_update'        => function ( $id, $before ): void {
+				$user    = get_userdata( (int) $id );
+				$changed = array_keys(
+					array_filter(
+						array(
+							'email'    => $user && $user->user_email !== $before->user_email,
+							'password' => $user && $user->user_pass !== $before->user_pass,
+						)
+					)
+				);
+				$this->log_user( 'update', $user, $changed );
+			},
+			'wp_set_password'       => fn( $password, $id ) => $this->log_user( 'update', get_userdata( (int) $id ), array( 'password' ) ),
 			'added_user_meta'       => $access,
 			'updated_user_meta'     => $access,
 			'granted_super_admin'   => $log,
@@ -869,10 +881,11 @@ final class WP_Run_Worker {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string        $action `create`, `update` or `delete`.
-	 * @param WP_User|false $user   The user.
+	 * @param string        $action  `create`, `update` or `delete`.
+	 * @param WP_User|false $user    The user.
+	 * @param string[]      $changed Optional. What can get somebody else the account: `email` or `password`. Never the value.
 	 */
-	private function log_user( string $action, $user ): void {
+	private function log_user( string $action, $user, array $changed = array() ): void {
 		if ( ! $user ) {
 			return;
 		}
@@ -881,11 +894,12 @@ final class WP_Run_Worker {
 			$access[] = 'super_admin';
 		}
 		$item = array(
-			'type'   => 'user',
-			'id'     => $user->ID,
-			'title'  => $user->user_login,
-			'access' => $access,
-			'action' => $action,
+			'type'    => 'user',
+			'id'      => $user->ID,
+			'title'   => $user->user_login,
+			'access'  => $access,
+			'changed' => $changed,
+			'action'  => $action,
 		);
 		// WordPress also switches to the site where it is already.
 		if ( is_multisite() && ms_is_switched() && get_current_blog_id() !== (int) $GLOBALS['_wp_switched_stack'][0] ) {
