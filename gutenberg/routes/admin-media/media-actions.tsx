@@ -104,7 +104,8 @@ export function useMediaActions(
 			delete: {
 				modalHeader: ( items ) =>
 					getFileQuestion( getNames( items ), '' ).title,
-				modalSize: 'medium',
+				modalSize: 'small',
+				modalFocusOnMount: 'firstContentElement',
 				RenderModal: ( { items, closeModal } ) => (
 					<DeleteFiles
 						files={ items }
@@ -129,6 +130,7 @@ export function useMediaActions(
 				icon: link,
 				supportsBulk: true,
 				modalSize: 'medium',
+				modalFocusOnMount: 'firstContentElement',
 				isEligible: ( row ) => !! row.actions.attach,
 				RenderModal: ( { items, closeModal } ) => (
 					<AttachDialog

@@ -788,6 +788,58 @@ test.describe( 'Admin app', () => {
 		await saved;
 	} );
 
+	test( 'keeps the last filter when the answer to an older one takes longer', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const isSave = ( request ) =>
+			request.headers()[ 'x-wp-admin-app-function' ] ===
+			'posts/save-view';
+		await fillList( postFactory );
+		await visitList( admin );
+
+		let answers = 0;
+		page.on( 'response', ( response ) => {
+			answers += isSave( response.request() ) ? 1 : 0;
+		} );
+		let isFirst = true;
+		await page.route( '**/wp-admin/**', async ( route ) => {
+			if ( ! isSave( route.request() ) || ! isFirst ) {
+				await route.fallback();
+				return;
+			}
+			isFirst = false;
+			const response = await route.fetch();
+			await page.waitForTimeout( 1500 );
+			await route.fulfill( { response } );
+		} );
+		await page.getByRole( 'button', { name: 'Author' } ).first().click();
+		await page
+			.getByRole( 'option', { name: 'admin', exact: true } )
+			.click();
+		// The list of values keeps the focus, so Escape closes it.
+		await page.keyboard.press( 'Escape' );
+		await page.getByRole( 'button', { name: 'Status' } ).first().click();
+		await page
+			.getByRole( 'option', { name: 'Draft', exact: true } )
+			.click();
+		await page.keyboard.press( 'Escape' );
+		await expect.poll( () => answers ).toBe( 2 );
+		// The list has the last answer by then.
+		await page.waitForLoadState( 'networkidle' );
+
+		await expect(
+			page.getByRole( 'button', { name: 'Author includes: admin' } )
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'button', { name: /^Status.*Draft/ } )
+		).toBeVisible();
+		// WordPress keeps the filters, and the next test needs all posts.
+		await requestUtils.resetPreferences();
+	} );
+
 	test( 'searches the terms of a large taxonomy in its filter', async ( {
 		admin,
 		page,

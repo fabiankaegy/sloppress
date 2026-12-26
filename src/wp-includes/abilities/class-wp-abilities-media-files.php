@@ -21,6 +21,13 @@ declare( strict_types = 1 );
 final class WP_Abilities_Media_Files {
 
 	/**
+	 * Meta key for where a file is from: the connector, the document and the file in it, as JSON.
+	 *
+	 * @since 7.3.0
+	 */
+	private const SOURCE_KEY = '_wp_attachment_source';
+
+	/**
 	 * How many files one call can change.
 	 *
 	 * @since 7.3.0
@@ -150,7 +157,7 @@ final class WP_Abilities_Media_Files {
 			'core/media-upload',
 			array(
 				'label'               => __( 'Upload Media' ),
-				'description'         => __( 'Adds a file to the media library, from a public address or from its data, with its texts, and can make it the featured image of posts. Always describe an image in `alt_text`, unless you do not know what it shows: then ask. Returns the `block` that shows the image, for `core/content-blocks-update` and `core/content-create`.' ),
+				'description'         => __( 'Adds a file to the media library, from a public address, from its data, or from a document of a connected service, with its texts, and can make it the featured image of posts. Always describe an image in `alt_text`, unless you do not know what it shows: then ask. Returns the `block` that shows the image, for `core/content-blocks-update` and `core/content-create`.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -159,11 +166,27 @@ final class WP_Abilities_Media_Files {
 						'url'       => array(
 							'type'        => 'string',
 							'format'      => 'uri',
-							'description' => __( 'Address of the file. Only `url` or `data`.' ),
+							'description' => __( 'Address of the file. Only one of `url`, `data` and `document`.' ),
 						),
 						'data'      => array(
 							'type'        => 'string',
 							'description' => __( 'The file in Base64. Needs `file_name`.' ),
+						),
+						'document'  => array(
+							'type'                 => 'object',
+							'additionalProperties' => false,
+							'required'             => array( 'id', 'file' ),
+							'description'          => __( 'A picture in a document from `core/document-get`. When it is in the media library already, it is not added again.' ),
+							'properties'           => array(
+								'id'   => array(
+									'type'        => 'string',
+									'description' => __( 'The ID of the document.' ),
+								),
+								'file' => array(
+									'type'        => 'string',
+									'description' => __( 'The ID of the file, from `files` or from `data-file` in the content.' ),
+								),
+							),
 						),
 						'file_name' => array(
 							'type'        => 'string',
@@ -191,8 +214,9 @@ final class WP_Abilities_Media_Files {
 					$input = json_decode( wp_json_encode( $input ), true );
 					return WP_Abilities_Content_Blocks::run_once( $input, static fn() => self::upload( $input ) );
 				},
-				// The same as in the media library.
-				'permission_callback' => static fn(): bool => current_user_can( 'upload_files' ),
+				// The same as in the media library, and as for reading a document.
+				'permission_callback' => static fn( $input = null ): bool => current_user_can( 'upload_files' )
+					&& ( ! isset( rest_sanitize_object( $input )['document'] ) || current_user_can( wp_get_connector_abilities()['core/document-get']['capability'] ) ),
 				'meta'                => array(
 					'annotations' => array(
 						'readonly'    => false,
@@ -262,8 +286,8 @@ final class WP_Abilities_Media_Files {
 		require_once ABSPATH . 'wp-admin/includes/image.php';
 
 		$errors = new WP_Error();
-		if ( isset( $input['url'] ) === isset( $input['data'] ) || ( isset( $input['data'] ) && ! isset( $input['file_name'] ) ) ) {
-			$errors->add( 'invalid_input', __( 'Send either `url`, or `data` with `file_name`.' ) );
+		if ( 1 !== count( array_intersect_key( $input, array_flip( array( 'url', 'data', 'document' ) ) ) ) || ( isset( $input['data'] ) && ! isset( $input['file_name'] ) ) ) {
+			$errors->add( 'invalid_input', __( 'Send either `url`, or `document`, or `data` with `file_name`.' ) );
 		}
 		self::check_featured_images( $input, '', null, $errors );
 		if ( is_multisite() && ! is_upload_space_available() ) {
@@ -271,6 +295,20 @@ final class WP_Abilities_Media_Files {
 		}
 		if ( $errors->has_errors() ) {
 			return self::add_status( $errors );
+		}
+
+		$source = null;
+		if ( isset( $input['document'] ) ) {
+			$file = self::find_file_of_document( $input['document'] );
+			if ( is_wp_error( $file ) ) {
+				return self::add_status( $file );
+			}
+			if ( isset( $file['attachment'] ) ) {
+				$featured = self::set_featured_images( $file['attachment'], $input );
+				return self::get_output( $file['attachment'], $input['alt_text'] ?? null, $featured );
+			}
+			$source = $file['source'];
+			$input += array_filter( array_intersect_key( $file, array_flip( array( 'url', 'file_name' ) ) ) );
 		}
 
 		$without_scripts = static fn( array $types ): array => array_filter( $types, static fn( string $extensions ): bool => ! array_intersect( explode( '|', $extensions ), self::REFUSED_TYPES ), ARRAY_FILTER_USE_KEY );
@@ -289,10 +327,79 @@ final class WP_Abilities_Media_Files {
 			wp_delete_attachment( $id, true );
 			return self::add_status( $result );
 		}
-		$featured = self::set_featured_images( $id, $input );
+		if ( null !== $source ) {
+			update_post_meta( $id, self::SOURCE_KEY, wp_slash( $source ) );
+		}
+		return self::get_output( $id, null, self::set_featured_images( $id, $input ) );
+	}
+
+	/**
+	 * Finds a file of a document, in the media library or in the service that it is from.
+	 *
+	 * Agents never see its address, because everybody who has that can load the file for some time.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array{ id: string, file: string } $where The document and the file.
+	 * @return array<string, mixed>|WP_Error {
+	 *     The file, or an error if there is none.
+	 *
+	 *     @type int    $attachment Only if it is in the media library already. Its ID there.
+	 *     @type string $source     Where it is from, for the post meta.
+	 *     @type string $url        Its address. It works for a short time.
+	 *     @type string $file_name  Its name, if the service has one.
+	 * }
+	 */
+	private static function find_file_of_document( array $where ) {
+		$document = wp_ask_connector( 'core/agents-documents', 'core/document-get', array( 'id' => $where['id'] ) );
+		if ( is_wp_error( $document ) ) {
+			return $document;
+		}
+		$files = array_column( $document['files'], null, 'id' );
+		$file  = $files[ $where['file'] ] ?? null;
+		if ( ! $file ) {
+			return new WP_Error( 'file_not_found', $files ? __( 'The document has no file with this ID.' ) . ' ' . sprintf( /* translators: %s: List of IDs. */ __( 'It has: %s.' ), implode( ', ', array_keys( $files ) ) ) : __( 'The document has no files.' ), array( 'status' => 404 ) );
+		}
+
+		$source   = (string) wp_json_encode( array( $document['connector'], $document['id'], $file['id'] ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+		$existing = get_posts(
+			array(
+				'post_type'        => 'attachment',
+				'post_status'      => 'inherit',
+				'numberposts'      => 1,
+				'fields'           => 'ids',
+				'suppress_filters' => false,
+				'meta_key'         => self::SOURCE_KEY,
+				'meta_value'       => $source,
+			)
+		);
+		if ( $existing ) {
+			return array( 'attachment' => $existing[0] );
+		}
+		if ( empty( $file['url'] ) ) {
+			return new WP_Error( 'file_not_loaded', __( 'The service has this file, but did not say where it can be loaded.' ) );
+		}
+		return array(
+			'source'    => $source,
+			'url'       => $file['url'],
+			'file_name' => $file['name'],
+		);
+	}
+
+	/**
+	 * Returns the output for a file.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int         $id       ID of the file.
+	 * @param string|null $alt      Alternative text for the block, or null for the one of the file.
+	 * @param array       $featured What `set_featured_images()` returned.
+	 * @return array<string, mixed> Output of the ability.
+	 */
+	private static function get_output( int $id, ?string $alt, array $featured ): array {
 		$meta     = wp_get_attachment_metadata( $id );
 		$is_image = wp_attachment_is_image( $id );
-		$alt      = (string) get_post_meta( $id, '_wp_attachment_image_alt', true );
+		$alt      = $alt ?? (string) get_post_meta( $id, '_wp_attachment_image_alt', true );
 		$output   = array(
 			'id'        => $id,
 			'url'       => (string) wp_get_attachment_url( $id ),

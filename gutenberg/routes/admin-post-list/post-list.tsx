@@ -4,7 +4,13 @@ import type {
 	DataViewRenderFieldProps,
 	Field,
 } from '@wordpress/dataviews';
-import { useLayoutEffect, useMemo, useState } from '@wordpress/element';
+import {
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { ButtonLink } from '@wordpress/ui';
 import type {
@@ -27,6 +33,7 @@ import {
 } from '@wordpress/routes-admin-app';
 import {
 	changeList,
+	focusRow,
 	useOptimisticList,
 	type ListChange,
 	getItemCount,
@@ -187,11 +194,24 @@ export function PostList( {
 		Form: ComponentType< any >;
 	} | null >( null );
 
+	/** The row of the homepage settings, which does not have the focus while they load. */
+	const homepageRowRef = useRef< number | null >( null );
+	useEffect( () => {
+		if ( ! homepageSettings && homepageRowRef.current !== null ) {
+			focusRow( homepageRowRef.current );
+			homepageRowRef.current = null;
+		}
+	}, [ homepageSettings ] );
+
 	// The controls show a change at once, and the posts follow.
 	const [ view, setView ] = useState( serverView );
 	const [ lastServerView, setLastServerView ] = useState( serverView );
 	const [ lastSlug, setLastSlug ] = useState( activeView );
-	if ( serverView !== lastServerView ) {
+	// While a change is on its way, an answer can be older than what someone chose since then.
+	if (
+		serverView !== lastServerView &&
+		( ! admin.isChanging || activeView !== lastSlug )
+	) {
 		setLastServerView( serverView );
 		setView( serverView );
 	}
@@ -254,7 +274,8 @@ export function PostList( {
 
 	const save = ( changes: ViewOverrides | null ) =>
 		change(
-			() => saveView( postType, changes ),
+			// One after another. Otherwise, the answer to an older change can come last, and take back the newer one.
+			() => inOrder( () => saveView( postType, changes ) ),
 			__( 'The view could not be saved. Reload the page and try again.' )
 		);
 
@@ -405,7 +426,7 @@ export function PostList( {
 		onAsk: useEvent( ( asked: Question, run: () => void ) =>
 			setQuestion( { ...asked, run } )
 		),
-		onHomepage: useEvent( () =>
+		onHomepage: useEvent( ( [ item ]: Item[] ) =>
 			change( async () => {
 				const [ data ] = await Promise.all( [
 					getHomepageSettings(),
@@ -416,6 +437,7 @@ export function PostList( {
 					data,
 					Form: getRegisteredBundle( 'homepage-settings' )!,
 				} );
+				homepageRowRef.current = items.indexOf( item );
 			}, __( 'The form could not be opened. Reload the page and try again.' ) )
 		),
 		onEdit: hasForm ? onEdit : undefined,

@@ -125,7 +125,7 @@ final class WP_Abilities_Content_Blocks {
 				),
 				'id'   => array(
 					'type'        => array( 'integer', 'string' ),
-					'description' => __( 'Templates and template parts have a name such as `footer`, and so do patterns of the theme or a plugin.' ),
+					'description' => __( 'Templates, template parts, and patterns from a file have a name, such as `footer`.' ),
 				),
 			),
 		);
@@ -185,7 +185,7 @@ final class WP_Abilities_Content_Blocks {
 								'search' => array(
 									'type'        => 'string',
 									'pattern'     => '\\S',
-									'description' => __( 'All of these words have to be in the same block or title, in any order.' ),
+									'description' => __( 'Words that are all in the same block or title, in any order.' ),
 								),
 								'only'   => array(
 									'type'        => 'string',
@@ -605,7 +605,7 @@ final class WP_Abilities_Content_Blocks {
 	}
 
 	/**
-	 * Returns the post that the input selects.
+	 * Returns the post that the input selects, with the footnotes in its text. `save()` takes them out again.
 	 *
 	 * @since 7.3.0
 	 *
@@ -618,7 +618,7 @@ final class WP_Abilities_Content_Blocks {
 			return WP_Abilities_Design_Content::find( $where['type'], $where['id'] ?? 0 );
 		}
 		$post = get_post( WP_Abilities_Utils::parse_filter_int( $where['id'] ?? null, 1 ) ?? 0 );
-		return $post && ( $where['type'] ?? null ) === $post->post_type && ! empty( get_post_type_object( $post->post_type )->show_in_abilities ) ? $post : null;
+		return $post && ( $where['type'] ?? null ) === $post->post_type && ! empty( get_post_type_object( $post->post_type )->show_in_abilities ) ? WP_Block_Footnotes::join_post( $post ) : null;
 	}
 
 	/**
@@ -794,7 +794,7 @@ final class WP_Abilities_Content_Blocks {
 				continue;
 			}
 			$offset = $post->ID === $last_id ? $skip : 0;
-			$found  = $find( $post );
+			$found  = $find( WP_Block_Footnotes::join_post( $post ) );
 			if ( null === $found || ( $offset && count( $found ) <= $offset ) ) {
 				continue;
 			}
@@ -861,6 +861,8 @@ final class WP_Abilities_Content_Blocks {
 		preg_match_all( '/[\p{L}\p{N}]+/u', $search, $matches );
 		// The text of a synced pattern is its title, which is not in the content.
 		$sql = " AND ( {$wpdb->posts}.post_content LIKE '%<!-- wp:block %'";
+		// Footnotes are part of the text, but they are not in the content either. Most sites have only a few.
+		$sql .= " OR EXISTS ( SELECT 1 FROM {$wpdb->postmeta} notes WHERE notes.post_id = {$wpdb->posts}.ID AND notes.meta_key = 'footnotes' AND notes.meta_value LIKE '[{%' )";
 		foreach ( array( 'post_title', 'post_content' ) as $column ) {
 			$conditions = array( '1=1' );
 			foreach ( $matches[0] as $word ) {
@@ -1067,16 +1069,92 @@ final class WP_Abilities_Content_Blocks {
 	}
 
 	/**
+	 * Finds HTML that WordPress would remove from a field when the current user saves it.
+	 *
+	 * Only the filters of core count, because a plugin can change every text on purpose.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $field Name of the field, such as `post_content`.
+	 * @param string $value Its value, without slashes.
+	 * @return string[] Names of what would be gone, such as `<iframe>`.
+	 */
+	private static function get_removed_html( string $field, string $value ): array {
+		$hook  = substr( $field, strlen( 'post_' ) ) . '_save_pre';
+		$after = wp_slash( $value );
+		foreach ( array( 'wp_strip_custom_css_from_blocks', 'wp_filter_global_styles_post', 'wp_filter_post_kses', 'wp_filter_kses' ) as $filter ) {
+			if ( false !== has_filter( $hook, $filter ) ) {
+				$after = $filter( $after );
+			}
+		}
+		return WP_Removed_Html::find( $value, wp_unslash( $after ) ) ?? array( __( 'markup that WordPress can not compare' ) );
+	}
+
+	/**
+	 * Refuses a change when WordPress would remove HTML from the item.
+	 *
+	 * WordPress filters all fields of a post with each save. So when an administrator of the network has put a map into a
+	 * page, a new title by an administrator of the site would remove it without a word.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, string> $fields What is going to be saved, without slashes.
+	 * @param WP_Post|null          $post   Optional. With a post, only what it has already counts.
+	 * @return WP_Error|null Error, or null when nothing would be gone.
+	 */
+	public static function check_html( array $fields, ?WP_Post $post = null ): ?WP_Error {
+		$guard = WP_Access_Token_Guard::get_current();
+		if ( $guard && $guard->is_html_filtered_because_of_scope() ) {
+			// It keeps what does not change, refuses the rest, and says which scope is missing.
+			return null;
+		}
+		$removed = array();
+		foreach ( array( 'post_title', 'post_content', 'post_excerpt' ) as $field ) {
+			$names = self::get_removed_html( $field, $fields[ $field ] ?? $post->$field ?? '' );
+			if ( $names && $post && isset( $fields[ $field ] ) ) {
+				$names = array_intersect( $names, self::get_removed_html( $field, $post->$field ) );
+			}
+			array_push( $removed, ...$names );
+		}
+		if ( ! $removed ) {
+			return null;
+		}
+		return new WP_Error(
+			'html_not_allowed',
+			sprintf(
+				/* translators: %s: A list of HTML, such as "<iframe>, onclick (<button>)". */
+				__( 'Nothing was saved, because this user is not allowed to save this HTML, and WordPress would remove it: %s. If it is part of your change, leave it out. If it was there before, only someone who can save all HTML can change this item: an administrator, or in a network a super admin.' ),
+				implode( ', ', array_slice( array_unique( $removed ), 0, 5 ) )
+			),
+			array( 'status' => 403 )
+		);
+	}
+
+	/**
 	 * Saves new content, with a revision that says what changed.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param WP_Post $post    Post.
-	 * @param string  $content New content.
+	 * @param string  $content New content, with the footnotes in its text.
 	 * @param string  $summary What changed.
 	 * @return int|WP_Error ID of the revision, 0 if there are no revisions, or an error if nothing was saved.
 	 */
 	public static function save( WP_Post $post, string $content, string $summary ) {
+		$parts = WP_Block_Footnotes::split( $content, WP_Block_Footnotes::get_notes( $post->ID ), $post->post_type );
+		if ( is_wp_error( $parts ) ) {
+			return $parts;
+		}
+		$error = self::check_html(
+			array(
+				'post_title'   => $post->post_title,
+				'post_content' => $parts['content'],
+				'post_excerpt' => $post->post_excerpt,
+			)
+		);
+		if ( $error ) {
+			return $error;
+		}
 		$is_new = ! $post->ID;
 		if ( $is_new ) {
 			// Until now, it was only a file. This makes it the first revision, so that the change can be undone.
@@ -1104,8 +1182,10 @@ final class WP_Abilities_Content_Blocks {
 			wp_slash(
 				array(
 					'ID'           => $post->ID,
-					'post_content' => $content,
-				)
+					'post_content' => $parts['content'],
+				) + ( $parts['notes'] || WP_Block_Footnotes::get_notes( $post->ID ) ? array(
+					'meta_input' => array( WP_Block_Footnotes::META_KEY => WP_Block_Footnotes::encode( $parts['notes'] ) ),
+				) : array() )
 			),
 			true
 		);
@@ -1141,7 +1221,7 @@ final class WP_Abilities_Content_Blocks {
 		if ( ! $summary || count( $revisions ) < 2 ) {
 			return new WP_Error( 'revision_not_found', __( 'There is no such change to this item, or its revisions were deleted. Only changes by `core/content-blocks-update` and `core/content-blocks-undo` can be undone.' ), array( 'status' => 404 ) );
 		}
-		list( $revision, $previous ) = array_values( $revisions );
+		list( $revision, $previous ) = array_map( array( WP_Block_Footnotes::class, 'join_post' ), array_values( $revisions ) );
 		if ( $revision->post_content !== $post->post_content ) {
 			return new WP_Error( 'content_changed', __( 'The content changed again after this change, and undoing it would remove that too. Nothing was changed. Undo the later changes first, or change single blocks with `core/content-blocks-update`.' ) );
 		}

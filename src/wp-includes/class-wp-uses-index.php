@@ -83,6 +83,13 @@ final class WP_Uses_Index {
 		}
 		add_action( 'before_delete_post', array( self::class, 'delete_post' ) );
 		add_action( 'delete_attachment', array( self::class, 'delete_post' ) );
+		// An import can add a post with the same ID again.
+		add_action(
+			'deleted_post',
+			static function ( $post_id ): void {
+				unset( self::$deleting[ (int) $post_id ] );
+			}
+		);
 
 		add_action( 'admin_init', array( self::class, 'schedule' ) );
 		add_action( 'wp_count_uses', array( self::class, 'count_in_background' ) );

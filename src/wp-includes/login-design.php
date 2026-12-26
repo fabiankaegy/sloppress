@@ -556,3 +556,116 @@ function _wp_can_login_change_in_place() {
 	}
 	return true;
 }
+
+/**
+ * Returns the logo or the icon of the site for the login screen.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return array|null {
+ *     The picture, or null when the site has none.
+ *
+ *     @type string $html     The image. Its alternative text is `%s`.
+ *     @type bool   $is_light Whether it is only visible on something dark.
+ *     @type bool   $is_icon  Whether it is the icon.
+ * }
+ */
+function _wp_get_login_site_logo() {
+	/**
+	 * Filters whether the login screen shows the logo of the site, or its icon when it has no logo.
+	 *
+	 * A site that has a logo there with its own CSS, or another design, never gets this one.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $use_logo Whether to show it. Default true.
+	 */
+	if ( ! apply_filters( 'use_site_logo_on_login', true ) ) {
+		return null;
+	}
+
+	foreach ( array( (int) get_theme_mod( 'custom_logo' ), (int) get_option( 'site_icon' ) ) as $index => $id ) {
+		$image = $id ? wp_get_attachment_image_src( $id, 'full' ) : false;
+		if ( ! $image ) {
+			continue;
+		}
+
+		$is_icon    = 1 === $index;
+		$attributes = array(
+			'alt'     => '%s',
+			'loading' => 'eager',
+		);
+		list( , $width, $height ) = $image;
+		// An SVG often has no size. The stylesheet has one for it.
+		if ( $width > 1 && $height > 1 ) {
+			$scale                = min( 1, ( $is_icon ? 48 : 240 ) / $width, ( $is_icon ? 48 : 64 ) / $height );
+			$attributes['width']  = max( 1, (int) round( $width * $scale ) );
+			$attributes['height'] = max( 1, (int) round( $height * $scale ) );
+			$attributes['sizes']  = $attributes['width'] . 'px';
+		}
+
+		return array(
+			'html'     => wp_get_attachment_image( $id, 'full', false, $attributes ),
+			'is_light' => ! $is_icon && _wp_is_light_logo( $id ),
+			'is_icon'  => $is_icon,
+		);
+	}
+	return null;
+}
+
+/**
+ * Checks if nobody could see a logo on the light page, because it was made for something dark.
+ *
+ * It looks into the file once, and again when the logo has another file.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int $id The attachment.
+ * @return bool Whether it is nearly white.
+ */
+function _wp_is_light_logo( $id ) {
+	$file  = (string) get_attached_file( $id );
+	$known = get_post_meta( $id, '_wp_is_light_logo', true );
+	if ( is_array( $known ) && ( $known['file'] ?? '' ) === wp_basename( $file ) ) {
+		return $known['is_light'];
+	}
+
+	$is_light = false;
+	if ( str_ends_with( strtolower( $file ), '.svg' ) ) {
+		$svg = is_readable( $file ) && filesize( $file ) < 200 * KB_IN_BYTES ? file_get_contents( $file ) : '';
+		// All colors that it names are white.
+		$is_light = preg_match_all( '/(?<=[\s"\':;])(?:#[0-9a-f]{3,8}|white|black|rgba?\([^)]*\))(?=["\';\s!}])/i', $svg, $colors )
+			&& ! array_diff( array_map( 'strtolower', $colors[0] ), array( '#fff', '#ffffff', 'white' ) );
+	} elseif ( is_readable( $file ) ) {
+		$editor = wp_get_image_editor( $file );
+		if ( ! is_wp_error( $editor ) && ! is_wp_error( $editor->resize( 32, 32 ) ) ) {
+			$size    = $editor->get_size();
+			$visible = 0;
+			$light   = 0;
+			for ( $x = 0; $x < $size['width']; $x++ ) {
+				for ( $y = 0; $y < $size['height']; $y++ ) {
+					$color = $editor->get_pixel_color( $x, $y );
+					if ( is_wp_error( $color ) || $color['alpha'] < 0.5 ) {
+						continue;
+					}
+					++$visible;
+					$light += min( $color['red'], $color['green'], $color['blue'] ) > 215 ? 1 : 0;
+				}
+			}
+			// A photo or a logo with a background of its own has no transparent pixels.
+			$is_light = $visible && $visible < 0.95 * $size['width'] * $size['height'] && $light > 0.9 * $visible;
+		}
+	}
+
+	update_post_meta(
+		$id,
+		'_wp_is_light_logo',
+		array(
+			'file'     => wp_basename( $file ),
+			'is_light' => $is_light,
+		)
+	);
+	return $is_light;
+}

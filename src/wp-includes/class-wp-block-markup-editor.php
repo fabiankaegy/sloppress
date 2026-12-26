@@ -100,6 +100,14 @@ final class WP_Block_Markup_Editor {
 	private $repaired = array();
 
 	/**
+	 * The texts of all blocks before and after the changes, or null as long as nobody needs them.
+	 *
+	 * @since 7.3.0
+	 * @var string[]|null
+	 */
+	private $texts = null;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 7.3.0
@@ -287,7 +295,7 @@ final class WP_Block_Markup_Editor {
 	 */
 	public function check_blocks( string $what ): array {
 		// The editor updates outdated markup on its own, so nobody has to repair it. Raw HTML can be there on purpose.
-		$is_wrong = static fn( string $problem ): bool => ! preg_match( '/^(?:outdated_markup|ignored_attribute|not_checked|raw_html):/', $problem );
+		$is_wrong = static fn( string $problem ): bool => ! preg_match( '/^(?:outdated_markup|ignored_attribute|not_checked|raw_html|hidden_with_css):/', $problem );
 		$problems = 'problems' === $what ? array_filter( array_map( static fn( array $list ): array => array_values( array_filter( $list, $is_wrong ) ), $this->get_problems() ) ) : array();
 		$finder   = new WP_Block_Unfinished_Finder();
 		$walk     = function ( array $blocks, string $path, string $key ) use ( &$walk, $what, $problems, $finder ): array {
@@ -426,7 +434,7 @@ final class WP_Block_Markup_Editor {
 		}
 
 		// There is no space between the cells of a table, for example.
-		$text = preg_replace( '~<(?=/?(?:br|cite|div|figcaption|h\d|li|p|summary|t[dhr])\b)~', ' <', $block['originalContent'] );
+		$text = preg_replace( '~<(?=/?(?:br|cite|div|figcaption|h\d|li|p|summary|t[dhr])\b)~', ' <', WP_Block_Footnotes::add_brackets( $block['originalContent'] ) );
 		$text = html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5 );
 		$text = trim( preg_replace( '/\s+/u', ' ', $text ) ?? '' );
 		if ( '' === $text ) {
@@ -535,6 +543,7 @@ final class WP_Block_Markup_Editor {
 
 		$this->accepted = array( $this->content );
 		$this->repaired = array();
+		$this->texts    = null;
 		foreach ( array_values( $edits ) as $index => $edit ) {
 			$path = "edits[{$index}]";
 			switch ( $edit['action'] ?? null ) {
@@ -799,33 +808,46 @@ final class WP_Block_Markup_Editor {
 		if ( $before === $after ) {
 			return array();
 		}
-		$texts = array_map(
-			static function ( string $content ): string {
-				$parts = array();
-				$walk  = static function ( array $block ) use ( &$walk, &$parts ): void {
-					array_push( $parts, ...self::get_visible_parts( $block['originalContent'] ?? '' ) );
-					// Some blocks have their texts only in attributes.
-					$attributes = (array) ( $block['parsed']['attrs'] ?? array() );
-					array_walk_recursive(
-						$attributes,
-						static function ( $value ) use ( &$parts ): void {
-							if ( is_string( $value ) ) {
-								array_push( $parts, ...self::get_visible_parts( $value ) );
-							}
-						}
-					);
-					array_map( $walk, $block['innerBlocks'] );
-				};
-				$walk( WP_Block_Markup_Tree::parse( $content ) );
-				return implode( ' ', $parts );
-			},
-			array( $this->content, WP_Block_Markup_Tree::serialize( $this->tree ) )
-		);
-		$block = array( implode( ' ', self::get_visible_parts( $before ) ), implode( ' ', self::get_visible_parts( $after ) ) );
-
 		// The same text can be there twice, and another tag can be around it now. So this counts.
 		$is_less = static fn( string $part, array $old_and_new ): bool => substr_count( $old_and_new[1], $part ) < substr_count( $old_and_new[0], $part );
-		return array_values( array_filter( self::get_visible_parts( $before, $has_addresses ), static fn( string $part ): bool => $is_less( $part, $block ) && $is_less( $part, $texts ) ) );
+		$block   = array( implode( ' ', self::get_visible_parts( $before ) ), implode( ' ', self::get_visible_parts( $after ) ) );
+		$lost    = array_filter( self::get_visible_parts( $before, $has_addresses ), static fn( string $part ): bool => $is_less( $part, $block ) );
+		if ( ! $lost ) {
+			return array();
+		}
+		// It can be in another block now. Reading all of them takes long, so this happens once for all changes.
+		if ( null === $this->texts ) {
+			$this->texts = array_map( array( self::class, 'get_all_texts' ), array( $this->content, WP_Block_Markup_Tree::serialize( $this->tree ) ) );
+		}
+		return array_values( array_filter( $lost, fn( string $part ): bool => $is_less( $part, $this->texts ) ) );
+	}
+
+	/**
+	 * Returns what visitors see in all blocks, and the addresses of links and media.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $content Block markup.
+	 * @return string Texts and addresses.
+	 */
+	private static function get_all_texts( string $content ): string {
+		$parts = array();
+		$walk  = static function ( array $block ) use ( &$walk, &$parts ): void {
+			array_push( $parts, ...self::get_visible_parts( $block['originalContent'] ?? '' ) );
+			// Some blocks have their texts only in attributes.
+			$attributes = (array) ( $block['parsed']['attrs'] ?? array() );
+			array_walk_recursive(
+				$attributes,
+				static function ( $value ) use ( &$parts ): void {
+					if ( is_string( $value ) ) {
+						array_push( $parts, ...self::get_visible_parts( $value ) );
+					}
+				}
+			);
+			array_map( $walk, $block['innerBlocks'] );
+		};
+		$walk( WP_Block_Markup_Tree::parse( $content ) );
+		return implode( ' ', $parts );
 	}
 
 	/**
