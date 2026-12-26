@@ -432,6 +432,21 @@ class Tests_Login_Passkeys extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="https://', ob_get_clean() );
 	}
 
+	public function test_a_new_password_says_which_ones_still_work() {
+		$this->assertSame( '', _wp_get_passkeys_after_new_password( self::$user ) );
+		$this->add( null, null, 'Phone' );
+		$this->assertStringStartsWith( '1 passkey can still log in: Phone.', _wp_get_passkeys_after_new_password( self::$user ) );
+		$this->add( null, null, "Tom & Mara's key" );
+		$text = _wp_get_passkeys_after_new_password( self::$user );
+		$this->assertStringStartsWith( '2 passkeys can still log in: ', $text );
+		$this->assertStringContainsString( 'Tom &amp; Mara&#039;s key', $text );
+		$this->assertStringContainsString( 'page=two-factor', $text );
+
+		// Nobody can log in with one then.
+		add_filter( 'pre_option_login_only_with', static fn() => 'test/acme' );
+		$this->assertSame( '', _wp_get_passkeys_after_new_password( self::$user ) );
+	}
+
 	public function test_a_new_password_can_remove_them() {
 		$this->add( null, null, 'Of a thief' );
 		$get = static function () {

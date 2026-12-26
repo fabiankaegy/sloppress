@@ -208,7 +208,8 @@ switch ( $action ) {
 		}
 
 		if ( ! is_wp_error( $errors ) ) {
-			$redirect = add_query_arg( 'updated', true, get_edit_user_link( $user_id ) );
+			// The next page says which passkeys still work after a new password.
+			$redirect = add_query_arg( 'updated', IS_PROFILE_PAGE && ! empty( $_POST['pass1'] ) ? 'password' : true, get_edit_user_link( $user_id ) );
 			if ( $wp_http_referer ) {
 				$redirect = add_query_arg( 'wp_http_referer', urlencode( $wp_http_referer ), $redirect );
 			}
@@ -240,6 +241,12 @@ switch ( $action ) {
 				)
 			);
 		endif;
+
+		$passkeys_message = IS_PROFILE_PAGE && 'password' === ( $_GET['updated'] ?? '' ) ? _wp_get_passkeys_after_new_password( $profile_user ) : '';
+		// The app stays at the password after saving, so it shows there.
+		if ( $passkeys_message && ! wp_is_admin_app_screen( 'profile.php' ) ) {
+			wp_admin_notice( $passkeys_message, array( 'type' => 'info' ) );
+		}
 
 		if ( isset( $_GET['updated'] ) ) :
 			if ( IS_PROFILE_PAGE ) :
@@ -751,6 +758,9 @@ switch ( $action ) {
 											<span class="text"><?php _e( 'Cancel' ); ?></span>
 										</button>
 									</div>
+									<?php if ( $passkeys_message && wp_is_admin_app_screen( 'profile.php' ) ) : ?>
+										<p class="description passkeys-after-new-password" role="status"><?php echo $passkeys_message; ?></p>
+									<?php endif; ?>
 								</td>
 							</tr>
 							<tr class="user-pass2-wrap hide-if-js">
