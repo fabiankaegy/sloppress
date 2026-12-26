@@ -24,10 +24,10 @@
  * @phpstan-type Run_Row array{
  *     id: string, type: string, state: string, user_id: string, input: string|null, context: string|null,
  *     saved: string|null, result: string|null, worker: string, worker_since: string, worker_seen: string,
- *     worker_until: string, wanted_until: string, not_before: string, deaths: string, died_after: string, deaths_in_row: string, ticket: string, state_since: string, created_gmt: string,
+ *     worker_until: string, wanted_until: string, needs_long: string, not_before: string, deaths: string, died_after: string, deaths_in_row: string, ticket: string, state_since: string, created_gmt: string,
  *     ended_gmt: string|null, expires: string
  * }
- * @phpstan-type Run_Event array{ seq: int, time: float, type: string, data: mixed }
+ * @phpstan-type Run_Event array{ seq: int, time: float, part: string, type: string, data: mixed }
  */
 final class WP_Run_Store {
 
@@ -43,7 +43,7 @@ final class WP_Run_Store {
 	 *
 	 * @since 7.3.0
 	 */
-	const DB_VERSION = 1;
+	const DB_VERSION = 2;
 
 	/**
 	 * Option with the version of the tables that this site has.
@@ -177,11 +177,12 @@ final class WP_Run_Store {
 	 * @param string      $type   Type of the event.
 	 * @param mixed       $data   Data of the event.
 	 * @param string|null $worker Token of the worker. Null for an event that is not from a worker.
+	 * @param string      $part   Optional. Path of the work inside of the run that it belongs to.
 	 * @return int Number of the event. 0 if the worker does not have the run anymore.
 	 *
 	 * @throws RuntimeException If the event can not be stored.
 	 */
-	public static function append( string $id, string $type, $data, ?string $worker = null ): int {
+	public static function append( string $id, string $type, $data, ?string $worker = null, string $part = '' ): int {
 		global $wpdb;
 
 		$json = wp_json_encode( $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION );
@@ -197,12 +198,13 @@ final class WP_Run_Store {
 		for ( $attempt = 0; $attempt < 5 && false === $written; $attempt++ ) {
 			$written = $wpdb->query(
 				$wpdb->prepare(
-					'INSERT INTO %i (run_id, seq, time, type, data)
-					SELECT r.id, 1 + COALESCE( ( SELECT MAX( e.seq ) FROM %i e WHERE e.run_id = r.id ), 0 ), %s, %s, %s
+					'INSERT INTO %i (run_id, seq, time, part, type, data)
+					SELECT r.id, 1 + COALESCE( ( SELECT MAX( e.seq ) FROM %i e WHERE e.run_id = r.id ), 0 ), %s, %s, %s, %s
 					FROM %i r WHERE r.id = %s',
 					$wpdb->run_events,
 					$wpdb->run_events,
 					sprintf( '%.3F', microtime( true ) ),
+					$part,
 					$type,
 					$json,
 					$wpdb->runs,
@@ -258,7 +260,7 @@ final class WP_Run_Store {
 
 		$where = $types ? $wpdb->prepare( ' AND type IN (' . implode( ', ', array_fill( 0, count( $types ), '%s' ) ) . ')', $types ) : ''; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Only placeholders.
 		$rows  = $wpdb->get_results(
-			$wpdb->prepare( 'SELECT seq, time, type, data FROM %i WHERE run_id = %s AND seq > %d', $wpdb->run_events, $id, $after )
+			$wpdb->prepare( 'SELECT seq, time, part, type, data FROM %i WHERE run_id = %s AND seq > %d', $wpdb->run_events, $id, $after )
 			. $where // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
 			. $wpdb->prepare( ' ORDER BY seq LIMIT %d', $limit ),
 			ARRAY_A
@@ -268,6 +270,7 @@ final class WP_Run_Store {
 			static fn( array $row ): array => array(
 				'seq'  => (int) $row['seq'],
 				'time' => (float) $row['time'],
+				'part' => $row['part'],
 				'type' => $row['type'],
 				'data' => json_decode( $row['data'], true ),
 			),
@@ -282,15 +285,17 @@ final class WP_Run_Store {
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
-	 * @param string $id   ID of the run.
-	 * @param string $type Type of the event.
+	 * @param string      $id   ID of the run.
+	 * @param string      $type Type of the event.
+	 * @param string|null $part Optional. Path of the work inside of the run. Null for all of it.
 	 * @return array<string, mixed>|null The event.
 	 * @phpstan-return Run_Event|null
 	 */
-	public static function get_newest_event( string $id, string $type ): ?array {
+	public static function get_newest_event( string $id, string $type, ?string $part = null ): ?array {
 		global $wpdb;
 
-		$number = $wpdb->get_var( $wpdb->prepare( 'SELECT seq FROM %i WHERE run_id = %s AND type = %s ORDER BY seq DESC LIMIT 1', $wpdb->run_events, $id, $type ) );
+		$where  = null === $part ? '' : $wpdb->prepare( ' AND part = %s', $part );
+		$number = $wpdb->get_var( $wpdb->prepare( 'SELECT seq FROM %i WHERE run_id = %s AND type = %s', $wpdb->run_events, $id, $type ) . $where . ' ORDER BY seq DESC LIMIT 1' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
 
 		return $number ? self::get_events( $id, $number - 1, 1 )[0] : null;
 	}
@@ -368,7 +373,7 @@ final class WP_Run_Store {
 	}
 
 	/**
-	 * Whether it is the turn of the owner of a queued run. A browser that asks all the time does not come before the others.
+	 * Whether it is the turn of a queued run. A browser that asks all the time does not come before the others.
 	 *
 	 * @since 7.3.0
 	 *
@@ -379,20 +384,22 @@ final class WP_Run_Store {
 	private static function has_turn( string $id ): bool {
 		global $wpdb;
 
+		// When two came in the same second, the one that asks is first.
 		$next = $wpdb->get_row(
 			$wpdb->prepare(
-				"SELECT r.user_id, r.wanted_until > UNIX_TIMESTAMP() AS is_wanted, r.user_id = ( SELECT m.user_id FROM %i m WHERE m.id = %s ) AS is_mine FROM %i r
+				"SELECT r.id, r.wanted_until > UNIX_TIMESTAMP() AS is_wanted, r.user_id = ( SELECT m.user_id FROM %i m WHERE m.id = %s ) AS is_mine FROM %i r
 				WHERE r.state = 'queued' AND r.not_before <= UNIX_TIMESTAMP()
-				ORDER BY ( SELECT MAX( o.worker_since ) FROM %i o WHERE o.user_id = r.user_id ), r.state_since LIMIT 1",
+				ORDER BY ( SELECT MAX( o.worker_since ) FROM %i o WHERE o.user_id = r.user_id ), r.state_since, r.id = %s DESC LIMIT 1",
 				$wpdb->runs,
 				$id,
 				$wpdb->runs,
-				$wpdb->runs
+				$wpdb->runs,
+				$id
 			)
 		);
 
 		// Without a browser or a request of the site to itself, nobody would start the other one soon.
-		return ! $next || $next->is_mine || ( ! $next->is_wanted && ! WP_Run_Worker::has_loopback() );
+		return ! $next || $next->id === $id || ( ! $next->is_wanted && ( $next->is_mine || ! WP_Run_Worker::has_loopback() ) );
 	}
 
 	/**
@@ -602,7 +609,7 @@ final class WP_Run_Store {
 		$run = $wpdb->get_row(
 			$wpdb->prepare(
 				"SELECT r.id, r.state FROM %i r
-				WHERE r.wanted_until <= UNIX_TIMESTAMP() AND r.not_before <= UNIX_TIMESTAMP() AND ( r.state = 'queued' OR ( r.state = 'running' AND r.worker_until <= UNIX_TIMESTAMP() ) )
+				WHERE ( r.wanted_until <= UNIX_TIMESTAMP() OR r.needs_long = 1 ) AND r.not_before <= UNIX_TIMESTAMP() AND ( r.state = 'queued' OR ( r.state = 'running' AND r.worker_until <= UNIX_TIMESTAMP() ) )
 				ORDER BY CASE r.state WHEN 'running' THEN 0 ELSE 1 END, ( SELECT MAX( o.worker_since ) FROM %i o WHERE o.user_id = r.user_id ), r.state_since LIMIT 1",
 				$wpdb->runs,
 				$wpdb->runs
@@ -630,6 +637,46 @@ final class WP_Run_Store {
 
 		$pause = $wpdb->get_var( $wpdb->prepare( "SELECT MIN( not_before ) - UNIX_TIMESTAMP() FROM %i WHERE state = 'running' AND worker = '' AND not_before > UNIX_TIMESTAMP()", $wpdb->runs ) );
 		return null === $pause ? null : (int) $pause;
+	}
+
+	/**
+	 * Whether another run waits for the place of this one.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id     ID of the run that works.
+	 * @param bool   $is_new Whether only those count that have not started, and that somebody watches in a browser.
+	 */
+	public static function has_waiting( string $id, bool $is_new ): bool {
+		global $wpdb;
+
+		$waits = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT 1 FROM %i WHERE state = 'queued' AND id <> %s AND not_before <= UNIX_TIMESTAMP() AND ( ( wanted_until > UNIX_TIMESTAMP() AND worker_since = 0 ) OR 0 = %d ) LIMIT 1",
+				$wpdb->runs,
+				$id,
+				(int) $is_new
+			)
+		);
+		return $waits && self::count( 'running' ) >= WP_Run_Worker::get_max_runs();
+	}
+
+	/**
+	 * Counts the events of a type.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id   ID of the run.
+	 * @param string $type Type of the events.
+	 */
+	public static function count_events( string $id, string $type ): int {
+		global $wpdb;
+
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE run_id = %s AND type = %s', $wpdb->run_events, $id, $type ) );
 	}
 
 	/**

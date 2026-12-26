@@ -195,7 +195,8 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->assertSame( 'ask', $get( 'editor', 'future', $title ) );
 		$this->assertSame( 'ask', $get( 'editor', 'draft', array( 'status' => 'publish' ) ) );
 		$this->assertSame( 'ask', $get( 'editor', 'draft', array( 'status' => 'future' ) ) );
-		$this->assertSame( 'allow', $get( 'administrator', 'publish', $title ) );
+		$this->assertSame( 'ask', $get( 'administrator', 'publish', $title ) );
+		$this->assertSame( 'allow', $get( 'administrator', 'draft', $title ) );
 		$this->choose( 'roles', 'editor', 'content', 'review' );
 		$this->assertSame( 'allow', $get( 'editor', 'draft', $title ) );
 		$this->assertSame( 'review', $get( 'editor', 'publish', $title ) );
@@ -285,7 +286,7 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 			'id'   => 'new',
 		);
 		$this->choose( 'apps', '*', 'plugins', 'read' );
-		$this->choose( 'apps', 'known', 'plugins', 'change' );
+		$this->choose( 'apps', 'known', 'plugins', 'draft' );
 		$this->assertSame( 'done', $this->run_for_app( 'test/act', null, $known ) );
 		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/act', null, $new ) );
 		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/act' ), 'Without an ID.' );
@@ -445,6 +446,174 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->assertSame( 'done', $this->run_for_app( 'test/silent', null, array( 'type' => 'ai' ) ), 'Somebody chose exactly that.' );
 	}
 
+	/**
+	 * The most open settings that somebody can choose, in every way.
+	 */
+	private function allow_everything(): void {
+		$open = array(
+			'groups'    => array_map( static fn() => 'all', wp_get_ability_groups() ),
+			'abilities' => array_map( static fn() => 'allow', wp_get_abilities() ),
+		);
+		wp_update_ability_access_settings( 'everyone', '', $open );
+		wp_update_ability_access_settings( 'roles', 'administrator', $open );
+		foreach ( array( '*', 'one', 'site-ai' ) as $app ) {
+			wp_update_ability_access_settings( 'apps', $app, $open );
+		}
+	}
+
+	/**
+	 * @dataProvider data_the_floor
+	 */
+	public function test_no_setting_goes_under_the_floor( string $name, callable $get_input, string $word ): void {
+		$this->register( 'test/act-always', array(), array(), array( 'needs_person' => 'always' ) );
+		$this->register(
+			'test/broken',
+			array(),
+			array(),
+			array(
+				'needs_person' => static function () {
+					throw new Exception( 'No.' );
+				},
+			)
+		);
+		wp_set_current_user( self::$users['administrator'] );
+		grant_super_admin( self::$users['administrator'] );
+		$this->allow_everything();
+		add_filter( 'wp_ability_access', static fn( $access ) => array( 'access' => 'allow' ) + $access, PHP_INT_MAX );
+
+		$this->assertSame( 'done', $this->run_for_app( 'test/delete' ), 'Only the floor is left.' );
+		self::$runs = 0;
+
+		$input = $get_input();
+		foreach ( array( 'app', 'ai' ) as $type ) {
+			$result = $this->run_for_app(
+				$name,
+				$input,
+				array(
+					'type' => $type,
+					'id'   => 'one',
+				)
+			);
+			$this->assert_code( 'person_needed', $result, $type );
+			$this->assertStringContainsString( $word, $result->get_error_data()['question']['message'] );
+		}
+		$this->assertSame( 0, self::$runs );
+	}
+
+	public static function data_the_floor(): array {
+		$post = static fn( array $more = array() ) => array(
+			'where' => array(
+				'type' => 'post',
+				'id'   => self::factory()->post->create( array( 'post_title' => 'About us' ) ),
+			),
+		) + $more;
+		$user = static fn( array $more ) => array( 'where' => array( 'id' => self::factory()->user->create() ) ) + $more;
+		return array(
+			'a new user'               => array(
+				'core/user-create',
+				static fn() => array(
+					'data' => array(
+						'username' => 'helper',
+						'email'    => 'helper@example.com',
+					),
+				),
+				'helper@example.com',
+			),
+			'a role'                   => array( 'core/user-update', static fn() => $user( array( 'data' => array( 'roles' => array( 'administrator' ) ) ) ), 'administrator' ),
+			'an email address'         => array( 'core/user-update', static fn() => $user( array( 'data' => array( 'email' => 'new@example.com' ) ) ), 'new@example.com' ),
+			'deleting a post for good' => array( 'core/content-delete', static fn() => $post( array( 'permanent' => true ) ), 'for good' ),
+			'deleting a term'            => array( 'core/term-delete', static fn() => array( 'where' => array( 'taxonomy' => 'category', 'id' => self::factory()->category->create( array( 'name' => 'Old news' ) ) ), 'permanent' => true ), 'Old news' ), // phpcs:ignore WordPress.Arrays
+			'an ability of a plugin'   => array( 'test/act-always', static fn() => null, 'Act-always' ),
+			'one that is broken'       => array( 'test/broken', static fn() => null, 'Broken' ),
+		);
+	}
+
+	public function test_nobody_is_asked_about_a_script_because_no_app_can_add_one(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		grant_super_admin( self::$users['administrator'] );
+		$post  = self::factory()->post->create( array( 'post_content' => 'Before' ) );
+		$input = array(
+			'where' => array(
+				'type' => 'post',
+				'id'   => $post,
+			),
+			'data'  => array( 'content' => '<script>steal()</script>' ),
+		);
+		$this->answer_with( 'accept' );
+		foreach ( array( 'ask', 'draft', 'all' ) as $choice ) {
+			$this->choose( 'roles', 'administrator', 'content', $choice );
+			$this->assert_code( 'unsafe_html', $this->run_for_app( 'core/content-update', $input ), $choice );
+		}
+		$this->assertSame( 'Before', get_post( $post )->post_content );
+
+		// Code of a plugin has written it. Meanwhile, an agent can not use that alone.
+		add_filter( 'wp_allow_unsafe_html_in_ability', '__return_true' );
+		$asked = 0;
+		add_filter(
+			'wp_ask_person_answer',
+			static function () use ( &$asked ) {
+				++$asked;
+				return array( 'action' => 'decline' );
+			},
+			20
+		);
+		$this->assert_code( 'person_declined', $this->run_for_app( 'core/content-update', $input ) );
+		$this->assertSame( 1, $asked );
+	}
+
+	public function test_a_yes_for_several_changes_is_only_for_agents_of_this_site(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$post = self::factory()->post->create();
+		$get  = function ( string $title, array ...$callers ) use ( $post ): array {
+			$input = array(
+				'where' => array(
+					'type' => 'post',
+					'id'   => $post,
+				),
+				'data'  => array( 'title' => $title ),
+			);
+			$run   = static fn() => wp_get_ability( 'core/content-update' )->execute( $input );
+			foreach ( $callers as $caller ) {
+				$run = static fn() => wp_run_as_ability_caller( $caller, $run );
+			}
+			return $run()->get_error_data()['question'];
+		};
+		$ai   = array( 'type' => 'ai' );
+		$app  = array( 'type' => 'app' );
+		$this->assertSame( "ability-scope-change:post:$post", $get( 'One', $ai )['key'] );
+		$this->assertStringContainsString( 'next changes', $get( 'One', $ai )['message'] );
+		$this->assertNotSame( $get( 'One', $app )['key'], $get( 'Two', $app )['key'], 'An app could ask about something harmless, and then do something else.' );
+		$this->assertNotSame( $get( 'One', $ai, $app )['key'], $get( 'Two', $ai, $app )['key'] );
+		$this->assertStringNotContainsString( 'next changes', $get( 'One', $ai, $app )['message'] );
+	}
+
+	public function test_everything_else_needs_no_question_then(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$this->allow_everything();
+		$post  = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		$where = array(
+			'type' => 'post',
+			'id'   => $post,
+		);
+		$data  = array(
+			'status'  => 'publish',
+			'title'   => 'Prices < 20 euros & more',
+			'content' => '<!-- wp:paragraph {"style":{"color":{"text":"#111"}}} --><p class="has-text-color" style="color:#111">5 &lt; 6 & <a href="https://example.org">more</a></p><!-- /wp:paragraph -->',
+		);
+		$this->assertNotWPError( $this->run_for_app( 'core/content-update', compact( 'where', 'data' ) ) );
+		$this->assertSame( 'publish', get_post_status( $post ) );
+		$this->assertNotWPError( $this->run_for_app( 'core/content-delete', compact( 'where' ) ) );
+	}
+
+	public function test_the_floor_opens_nothing(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$this->register( 'test/always', array(), array(), array( 'needs_person' => 'always' ) );
+		foreach ( array( 'off', 'read', 'review' ) as $choice ) {
+			$this->choose( 'roles', 'administrator', 'plugins', $choice );
+			$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/always' ), $choice );
+		}
+	}
+
 	public function test_a_plugin_that_runs_abilities_for_a_model_and_can_not_ask(): void {
 		wp_set_current_user( self::$users['administrator'] );
 		$run = static function ( string $name ): array {
@@ -462,7 +631,7 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		add_filter( 'wp_ask_person_answer', static fn( $answer ) => $answer );
 		$this->assertSame( 'person_needed', $run( 'test/silent' )['code'], 'Now somebody can ask.' );
 		remove_all_filters( 'wp_ask_person_answer' );
-		$this->choose( 'everyone', '', 'plugins', 'change' );
+		$this->choose( 'everyone', '', 'plugins', 'draft' );
 		$this->assertSame( 'person_needed', $run( 'test/silent' )['code'], 'Somebody made a choice.' );
 		$this->assertSame( 1, self::$runs );
 	}
@@ -472,7 +641,7 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->register( 'test/add', array( 'destructive' => false ) );
 		$this->register( 'test/add-change', array( 'destructive' => false ), array( 'effects' => array( 'change' ) ) );
 		foreach ( array( 'test/add', 'test/add-change' ) as $name ) {
-			foreach ( array( null, 'ask', 'draft', 'change' ) as $choice ) {
+			foreach ( array( null, 'ask', 'draft' ) as $choice ) {
 				wp_update_ability_access_settings( 'roles', 'administrator', array( 'groups' => array( 'plugins' => $choice ) ) );
 				$this->assert_code( 'person_needed', $this->run_for_app( $name ), "$name with $choice" );
 			}

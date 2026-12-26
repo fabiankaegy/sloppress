@@ -34,6 +34,15 @@ const WP_ABILITY_ACCESS_ANSWERS = array( 'allow', 'ask', 'review', 'off' );
 const WP_ABILITY_OTHER_APPS = '*';
 
 /**
+ * The choice when nobody has made one. An app works on its own on what visitors do not see. Any text that it reads can tell
+ * it to do something, so a person agrees before anything else.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+const WP_ABILITY_DEFAULT_CHOICE = 'draft';
+
+/**
  * The ID in the settings for the AI features of the site, which are no connected app.
  *
  * @since 7.3.0
@@ -83,7 +92,9 @@ function wp_run_as_ability_caller( array $caller, callable $callback ) {
 			);
 		}
 	}
-	$wp_ability_callers = array_merge( (array) $before, $callers );
+	// Also who sent the request, because something inside can go on with the access token of another app.
+	$request            = $before ? null : _wp_get_ability_caller_of_request();
+	$wp_ability_callers = array_merge( $request ? array( $request ) : (array) $before, $callers );
 	try {
 		return $callback();
 	} finally {
@@ -117,6 +128,24 @@ function wp_get_ability_callers(): array {
 }
 
 /**
+ * Returns the app of an access token.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array $claims What is known about the token.
+ * @return array The app. Tokens of another authorization server may not say which one it is.
+ */
+function _wp_get_ability_caller_of_token( array $claims ): array {
+	return array(
+		'type'   => 'app',
+		'id'     => $claims['client'] ?? '',
+		'name'   => $claims['client_name'] ?? '',
+		'claims' => $claims,
+	);
+}
+
+/**
  * Returns the app that sent the current request.
  *
  * @since 7.3.0
@@ -133,13 +162,7 @@ function _wp_get_ability_caller_of_request(): ?array {
 	$claims = wp_get_current_access_token();
 	$uuid   = rest_get_authenticated_app_password();
 	if ( $claims ) {
-		// Tokens of another authorization server may not say which app it is.
-		$caller = array(
-			'type'   => 'app',
-			'id'     => $claims['client'] ?? '',
-			'name'   => $claims['client_name'] ?? '',
-			'claims' => $claims,
-		);
+		$caller = _wp_get_ability_caller_of_token( $claims );
 	} elseif ( $uuid ) {
 		$password = WP_Application_Passwords::get_user_application_password( get_current_user_id(), $uuid );
 		$caller   = array(
@@ -249,7 +272,9 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 	$add( $exception, 'site', sprintf( 'off' === $exception ? __( '“%s” is off for apps and AI on this site.' ) : __( '“%s” has a limit for apps and AI on this site.' ), $ability->get_label() ) );
 
 	$is_app = 'app' === ( $args['level'] ?? '' );
-	$roles  = $args['roles'] ?? array_values( wp_get_current_user()->roles );
+	// Not from wp_get_current_user(): the limits of an access token take the roles out of that object.
+	$user   = get_userdata( get_current_user_id() );
+	$roles  = $args['roles'] ?? ( $user ? array_values( $user->roles ) : array() );
 	$scopes = array_filter( array_intersect_key( $settings['roles'], array_flip( $roles ) ), static fn( $scope ) => null !== _wp_get_ability_answer( $scope, $name, $group, $effects ) );
 	if ( $is_app ) {
 		// The role depends on the person who uses the app.
@@ -271,8 +296,7 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 		if ( ! $is_chosen && $is_from_before ) {
 			$answer = 'allow';
 		} elseif ( ! $is_chosen ) {
-			$is_current = ! isset( $args['roles'] );
-			$answer     = _wp_get_ability_answer( array( 'groups' => array( $group => _wp_get_default_ability_choice( $roles, $is_current ) ) ), $name, $group, $effects );
+			$answer = _wp_get_ability_answer( array( 'groups' => array( $group => WP_ABILITY_DEFAULT_CHOICE ) ), $name, $group, $effects );
 		}
 		$add( $answer, 'role', $is_chosen ? __( 'This is the limit for apps and AI of everyone on this site.' ) : __( 'This is the default for apps and AI on this site.' ) );
 	}
@@ -292,6 +316,10 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 			/* translators: %s: Name of an app. */
 			$add( $answer, 'app', 'ai' === $caller['type'] ? __( 'This is the limit for the AI features of this site.' ) : sprintf( __( 'This is the limit for the app “%s”.' ), _wp_get_ability_caller_name( $caller ) ) );
 		}
+	}
+
+	if ( in_array( 'always', $effects, true ) ) {
+		$add( 'ask', 'code', __( 'A person always decides about this. No setting changes that.' ) );
 	}
 
 	/**
@@ -335,29 +363,6 @@ function _wp_get_ability_answer( array $scope, string $name, string $group, arra
 	}
 	$ranks = array_map( static fn( $effect ) => array_search( $answers[ $effect ], WP_ABILITY_ACCESS_ANSWERS, true ), $effects );
 	return WP_ABILITY_ACCESS_ANSWERS[ max( $ranks ) ];
-}
-
-/**
- * Returns the choice for apps of people with these roles, when nobody has made one.
- *
- * An owner wants an agent that works on its own. It still asks for what a person has to decide, because any text that the
- * agent reads can tell it to do something. For all others, a person also agrees before visitors see something.
- *
- * @since 7.3.0
- * @access private
- *
- * @param string[] $roles      The names of the roles.
- * @param bool     $is_current Optional. Whether they are the ones of the current user, who can be a super admin without a role.
- * @return string The name of the choice.
- */
-function _wp_get_default_ability_choice( array $roles, bool $is_current = false ): string {
-	foreach ( $roles as $role ) {
-		$role = get_role( $role );
-		if ( $role && $role->has_cap( 'manage_options' ) ) {
-			return 'change';
-		}
-	}
-	return $is_current && ! $roles && is_multisite() && is_super_admin() ? 'change' : 'draft';
 }
 
 /**
@@ -423,26 +428,25 @@ function _wp_get_ability_caller_name( array $caller ): string {
  * - `live`: visitors see the change right away.
  * - `delete`: nobody can take it back.
  * - `person`: a person has to decide about it, see WP_Ability::needs_person(). Only the most open choice goes over that.
+ * - `always`: no choice goes over that, see WP_Ability::always_needs_person().
  *
  * @since 7.3.0
  *
- * @return array[] The choices by name, each with a `label`, a `short` one for a list, a `hint`, and `answers`.
+ * @return array[] The choices by name, each with a `label`, a `hint` and `answers`.
  */
 function wp_get_ability_access_choices(): array {
-	$get = static fn( string $label, string $short, string $read, string $change, string $live, string $delete, string $person = 'ask', string $hint = '' ): array => array(
+	$get = static fn( string $label, string $read, string $change, string $live, string $delete, string $person = 'ask', string $hint = '' ): array => array(
 		'label'   => $label,
-		'short'   => $short,
 		'hint'    => $hint,
-		'answers' => compact( 'read', 'change', 'live', 'delete', 'person' ),
+		'answers' => compact( 'read', 'change', 'live', 'delete', 'person' ) + array( 'always' => 'off' === $person ? 'off' : 'ask' ),
 	);
 	return array(
-		'off'    => $get( __( 'Nothing' ), __( 'Nothing' ), 'off', 'off', 'off', 'off', 'off' ),
-		'read'   => $get( __( 'Only read' ), __( 'Only read' ), 'allow', 'off', 'off', 'off' ),
-		'ask'    => $get( __( 'Ask before each change' ), __( 'Ask before each change' ), 'allow', 'ask', 'ask', 'ask' ),
-		'review' => $get( __( 'Change drafts, propose changes to what is published' ), __( 'Propose what visitors see' ), 'allow', 'allow', 'review', 'review' ),
-		'draft'  => $get( __( 'Make changes, ask before visitors see them' ), __( 'Ask before visitors see it' ), 'allow', 'allow', 'ask', 'ask' ),
-		'change' => $get( __( 'Make changes, ask before important ones' ), __( 'Ask if important' ), 'allow', 'allow', 'allow', 'ask', 'ask', __( 'Users, settings, publishing, deleting, and abilities that do not say what they do.' ) ),
-		'all'    => $get( __( 'Everything without asking' ), __( 'Never ask' ), 'allow', 'allow', 'allow', 'allow', 'allow' ),
+		'off'    => $get( __( 'Nothing' ), 'off', 'off', 'off', 'off', 'off' ),
+		'read'   => $get( __( 'Only read' ), 'allow', 'off', 'off', 'off' ),
+		'ask'    => $get( __( 'Ask before each change' ), 'allow', 'ask', 'ask', 'ask' ),
+		'review' => $get( __( 'Change drafts, propose changes to what is published' ), 'allow', 'allow', 'review', 'review' ),
+		'draft'  => $get( __( 'Make changes, ask before visitors see them' ), 'allow', 'allow', 'ask', 'ask', 'ask', __( 'Also before deleting, and for users, settings and other sites.' ) ),
+		'all'    => $get( __( 'Everything without asking, except for users and deleting for good' ), 'allow', 'allow', 'allow', 'allow', 'allow' ),
 	);
 }
 
@@ -644,17 +648,31 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	if ( is_array( $subject['question'] ?? null ) && ! empty( $subject['question']['key'] ) && ! empty( $subject['question']['message'] ) ) {
 		return wp_ask_person( $subject['question'] );
 	}
-	$name   = _wp_get_ability_caller_name( $callers[0] );
-	$reason = _wp_get_reason_of_app( is_array( $input ) ? ( $input['reason'] ?? '' ) : '' );
-	/* translators: 1: Name of an app. 2: Why it wants to do something, in its own words. */
-	$reason   = '' === $reason ? '' : ' ' . sprintf( __( '%1$s says why: “%2$s”' ), $name, $reason );
+	// Nobody should agree to something that can not happen.
+	$is_checked = in_array( $ability->get_name(), WP_Ability_Content_Check::ABILITIES, true );
+	$error      = $is_checked ? WP_Ability_Content_Check::get( $ability->get_name(), $input )->get_error() : null;
+	if ( $error ) {
+		return $error;
+	}
+
+	/*
+	 * Someone who agreed to a change of a page does not want to agree to the next ten. An agent of this site remembers that for
+	 * its task. An app from outside brings the answer itself, so there it only counts for what the person has seen.
+	 */
+	$is_own     = array_all( $callers, static fn( $caller ) => 'ai' === $caller['type'] );
+	$scope      = $is_own ? $ability->get_approval_scope( $input ) : null;
+	$is_unnamed = 'ai' === $callers[0]['type'] && empty( $callers[0]['name'] );
+	$name       = $is_unnamed ? __( 'The assistant' ) : _wp_get_ability_caller_name( $callers[0] );
+	$reason     = _wp_get_reason_of_app( is_array( $input ) ? ( $input['reason'] ?? '' ) : '' );
+	/* translators: 1: Name of an app. 2: Why it wants to do something, in its own words and in quotes. */
+	$reason   = '' === $reason ? '' : ' ' . sprintf( __( '%1$s says why: %2$s' ), $name, _wp_quote_for_question( $reason ) );
 	$sentence = $ability->describe( $input );
 	return wp_ask_person(
 		array(
 			// The answer only counts for the same input, and for what the item was when the person saw the question.
-			'key'     => 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $input, $subject, $sentence ) ) ),
+			'key'     => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $input, $subject, $sentence ) ) ),
 			/* translators: 1: Name of an app. 2: What it wants to do, as a question or a sentence, such as "Delete “Summer menu” for good?". */
-			'message' => sprintf( __( '%1$s asks: %2$s' ), $name, $sentence ) . $reason,
+			'message' => sprintf( __( '%1$s asks: %2$s' ), $name, $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ) . $reason,
 			'url'     => $subject['url'],
 			'hint'    => $subject['url']
 				/* translators: %s: URL. */
@@ -702,7 +720,7 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 	$get_group    = static fn( $input ): string => $is_design( $input ) ? 'design' : 'content';
 	$change_post  = static fn( $input ): array => $is_design( $input ) || ( $get_post( $input ) && $is_live( $get_post( $input )->post_status ) ) || $is_live( $get_value( $input, 'data', 'status' ) ) ? array( 'live' ) : array( 'change' );
 	// Where a person can do the same. An answer only counts for the version that the person saw.
-	$post_subject = static function ( $input ) use ( $get_post, $get_value, $is_design ): array {
+	$post_subject  = static function ( $input ) use ( $get_post, $get_value, $is_design ): array {
 		$post = $is_design( $input ) ? WP_Abilities_Content_Blocks::get_post( (array) $input ) : $get_post( $input );
 		if ( ! $post ) {
 			return array();
@@ -726,8 +744,15 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'version' => md5( $post->post_content ),
 		);
 	};
-	$term_subject = static fn( $input ): array => array( 'url' => (string) get_edit_term_link( $get_id( $input ) ) );
-	$user_subject = static fn(): array => array( 'url' => admin_url( 'users.php' ) );
+	$term_subject  = static fn( $input ): array => array( 'url' => (string) get_edit_term_link( $get_id( $input ) ) );
+	$user_subject  = static fn(): array => array( 'url' => admin_url( 'users.php' ) );
+	$media_subject = static fn(): array => array( 'url' => admin_url( 'upload.php' ) );
+	// Visitors see a new featured image right away.
+	$change_media = static function ( $input ) use ( $is_live ): array {
+		$input = (array) json_decode( (string) wp_json_encode( $input ), true );
+		$posts = array_merge( ...array_map( static fn( $item ) => (array) ( ( (array) $item )['featured_image_for'] ?? array() ), array( $input, ...array_values( (array) ( $input['items'] ?? array() ) ) ) ) );
+		return array_any( array_filter( $posts, 'is_numeric' ), static fn( $id ) => $id > 0 && $is_live( get_post_status( (int) $id ) ) ) ? array( 'live' ) : array( 'change' );
+	};
 	$edit_posts   = $get_caps( $post_types, array( 'edit_posts' ) );
 	$block_caps   = array(
 		'content' => $edit_posts,
@@ -822,6 +847,18 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'group'        => 'media',
 			'capabilities' => $everyone,
 		),
+		'core/media-update'          => array(
+			'group'        => 'media',
+			'capabilities' => $get_caps( array( get_post_type_object( 'attachment' ) ), array( 'edit_posts' ) ),
+			'effects'      => $change_media,
+			'subject'      => $media_subject,
+		),
+		'core/media-upload'          => array(
+			'group'        => 'media',
+			'capabilities' => array( 'upload_files' ),
+			'effects'      => $change_media,
+			'subject'      => $media_subject,
+		),
 		'core/block-types-query'     => array( 'group' => 'design' ),
 		'core/patterns-query'        => array( 'group' => 'design' ),
 		'core/styles-get'            => array( 'group' => 'design' ),
@@ -838,6 +875,11 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'subject'      => static fn(): array => array( 'url' => admin_url( 'themes.php?page=patterns' ) ),
 		),
 		'core/bits-query'            => array(),
+		// It only asks something, and nothing changes.
+		'core/person-ask'            => array(
+			'capabilities' => $everyone,
+			'effects'      => array( 'read' ),
+		),
 	);
 	if ( isset( $abilities[ $name ] ) ) {
 		$args['access'] = $abilities[ $name ];

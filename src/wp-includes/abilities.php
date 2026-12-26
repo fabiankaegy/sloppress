@@ -15,6 +15,7 @@ require_once __DIR__ . '/abilities/class-wp-abilities-content-blocks.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-content.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-design-content.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-media.php';
+require_once __DIR__ . '/abilities/class-wp-abilities-media-files.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-pattern-create.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-settings.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-styles.php';
@@ -445,11 +446,13 @@ function wp_register_core_abilities(): void {
 
 	// Register the media abilities.
 	( new WP_Abilities_Media() )->register();
+	( new WP_Abilities_Media_Files() )->register();
 
 	// Register the block abilities.
 	( new WP_Abilities_Block_Markup() )->register();
 	( new WP_Abilities_Block_Catalog() )->register();
 	( new WP_Abilities_Content_Blocks() )->register();
+	_wp_register_person_ask_ability();
 	( new WP_Abilities_Pattern_Create() )->register();
 
 	// Register the ability that tells where something is used.

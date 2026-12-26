@@ -9,6 +9,7 @@ use WordPress\AiClient\Common\Exception\InvalidArgumentException;
 use WordPress\AiClient\Common\Exception\RuntimeException;
 use WordPress\AiClient\Events\AfterGenerateResultEvent;
 use WordPress\AiClient\Events\BeforeGenerateResultEvent;
+use WordPress\AiClient\Events\GenerateResultErrorEvent;
 use WordPress\AiClient\Files\DTO\File;
 use WordPress\AiClient\Files\Enums\FileTypeEnum;
 use WordPress\AiClient\Files\Enums\MediaOrientationEnum;
@@ -25,11 +26,14 @@ use WordPress\AiClient\Providers\Models\DTO\ModelRequirements;
 use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
 use WordPress\AiClient\Providers\Models\ImageGeneration\Contracts\ImageGenerationModelInterface;
 use WordPress\AiClient\Providers\Models\SpeechGeneration\Contracts\SpeechGenerationModelInterface;
+use WordPress\AiClient\Providers\Models\TextGeneration\Contracts\ResumableTextGenerationModelInterface;
+use WordPress\AiClient\Providers\Models\TextGeneration\Contracts\StreamingTextGenerationModelInterface;
 use WordPress\AiClient\Providers\Models\TextGeneration\Contracts\TextGenerationModelInterface;
 use WordPress\AiClient\Providers\Models\TextToSpeechConversion\Contracts\TextToSpeechConversionModelInterface;
 use WordPress\AiClient\Providers\Models\VideoGeneration\Contracts\VideoGenerationModelInterface;
 use WordPress\AiClient\Providers\ProviderRegistry;
 use WordPress\AiClient\Results\DTO\GenerativeAiResult;
+use WordPress\AiClient\Results\StreamedGenerativeAiResult;
 use WordPress\AiClient\Tools\DTO\FunctionDeclaration;
 use WordPress\AiClient\Tools\DTO\FunctionResponse;
 use WordPress\AiClient\Tools\DTO\WebSearch;
@@ -749,6 +753,116 @@ class PromptBuilder
         $this->includeOutputModalities(ModalityEnum::text());
         // Generate and return the result with text generation capability
         return $this->generateResult(CapabilityEnum::textGeneration());
+    }
+    /**
+     * Streams a text result from the prompt.
+     *
+     * @since n.e.x.t
+     *
+     * @return StreamedGenerativeAiResult The streamed result.
+     * @throws InvalidArgumentException If the prompt or model validation fails.
+     * @throws RuntimeException If the model does not support streaming text generation.
+     */
+    public function streamGenerateTextResult(): StreamedGenerativeAiResult
+    {
+        $this->includeOutputModalities(ModalityEnum::text());
+        $this->validateMessages();
+        $capability = CapabilityEnum::textGeneration();
+        $model = $this->getConfiguredModel($capability);
+        if (!$model instanceof StreamingTextGenerationModelInterface) {
+            throw new RuntimeException(sprintf('Model "%s" does not support streaming text generation.', $model->metadata()->getId()));
+        }
+        return $this->withEvents($model->streamGenerateTextResult($this->messages), $model, $capability);
+    }
+    /**
+     * Streams a text result that another process can continue, or continues it.
+     *
+     * With a model that can not do this, it is the same as streamGenerateTextResult(), and its
+     * chunks have no position.
+     *
+     * @since n.e.x.t
+     *
+     * @param array<string, mixed>|null $position The position of the last chunk that arrived, or null to start.
+     * @return StreamedGenerativeAiResult The streamed result, with what comes after the position.
+     * @throws InvalidArgumentException If the prompt or model validation fails.
+     * @throws RuntimeException If the model does not support streaming, or has a position and can not continue.
+     */
+    public function streamResumableTextResult(?array $position = null): StreamedGenerativeAiResult
+    {
+        $model = $this->getTextGenerationModel();
+        if (!$model instanceof ResumableTextGenerationModelInterface) {
+            if ($position !== null) {
+                throw new RuntimeException('The model can not continue an answer.');
+            }
+            return $this->streamGenerateTextResult();
+        }
+        $this->validateMessages();
+        return $this->withEvents($model->streamResumableTextResult($this->messages, $position), $model, CapabilityEnum::textGeneration());
+    }
+    /**
+     * Stops an answer from streamResumableTextResult() at the provider.
+     *
+     * @since n.e.x.t
+     *
+     * @param array<string, mixed> $position Any position of the answer.
+     */
+    public function cancelResumableText(array $position): void
+    {
+        $model = $this->getTextGenerationModel();
+        if ($model instanceof ResumableTextGenerationModelInterface) {
+            $model->cancelResumableText($position);
+        }
+    }
+    /**
+     * Gets the model that generates the text for this prompt.
+     *
+     * @since n.e.x.t
+     *
+     * @return ModelInterface The model.
+     */
+    public function getTextGenerationModel(): ModelInterface
+    {
+        $this->includeOutputModalities(ModalityEnum::text());
+        return $this->getConfiguredModel(CapabilityEnum::textGeneration());
+    }
+    /**
+     * Dispatches the events of a generation for a streamed result.
+     *
+     * @since n.e.x.t
+     *
+     * @param StreamedGenerativeAiResult $result The streamed result.
+     * @param ModelInterface $model The model.
+     * @param CapabilityEnum $capability The capability.
+     * @return StreamedGenerativeAiResult The same result.
+     */
+    private function withEvents(StreamedGenerativeAiResult $result, ModelInterface $model, CapabilityEnum $capability): StreamedGenerativeAiResult
+    {
+        $messages = $this->messages;
+        return $result->onStart(function () use ($messages, $model, $capability): void {
+            $this->dispatchEvent(new BeforeGenerateResultEvent($messages, $model, $capability));
+        })->onComplete(function (GenerativeAiResult $result) use ($messages, $model, $capability): void {
+            $this->dispatchEvent(new AfterGenerateResultEvent($messages, $model, $capability, $result));
+        })->onError(function (\Throwable $error) use ($messages, $model, $capability): void {
+            $this->dispatchEvent(new GenerateResultErrorEvent($messages, $model, $capability, $error));
+        });
+    }
+    /**
+     * Streams generated text from the prompt as it arrives.
+     *
+     * @since n.e.x.t
+     *
+     * @return iterable<string> The text deltas, in order.
+     * @throws InvalidArgumentException If the prompt or model validation fails.
+     * @throws RuntimeException If the model does not support streaming text generation.
+     */
+    public function streamGenerateText(): iterable
+    {
+        foreach ($this->streamGenerateTextResult() as $chunk) {
+            $delta = $chunk->getDeltaText();
+            if ($delta !== '') {
+                yield $delta;
+            }
+        }
     }
     /**
      * Generates an image result from the prompt.

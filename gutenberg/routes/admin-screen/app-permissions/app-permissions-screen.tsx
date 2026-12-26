@@ -20,7 +20,6 @@ import {
 	OTHER_APPS,
 	applyEdits,
 	getGroupState,
-	getInheritedText,
 	getKey,
 } from './choices';
 import type { AppPermissionsData, Edits, Person } from './types';
@@ -148,7 +147,7 @@ export function AppPermissionsScreen( {
 						groups[ 0 ].label,
 						isReadOnly
 							? __( 'Only read' )
-							: ( chosen?.label ?? getInheritedText( inherited ) )
+							: ( chosen ?? inherited )?.label ?? ''
 					);
 				},
 			},

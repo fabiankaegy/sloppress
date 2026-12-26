@@ -379,6 +379,7 @@ function wp_get_runs_schema() {
 	worker_seen bigint(20) unsigned NOT NULL default '0',
 	worker_until bigint(20) unsigned NOT NULL default '0',
 	wanted_until bigint(20) unsigned NOT NULL default '0',
+	needs_long tinyint(1) NOT NULL default '0',
 	not_before bigint(20) unsigned NOT NULL default '0',
 	deaths smallint(5) unsigned NOT NULL default '0',
 	died_after int(10) unsigned NOT NULL default '0',
@@ -397,6 +398,7 @@ CREATE TABLE $wpdb->run_events (
 	run_id char(36) NOT NULL,
 	seq int(10) unsigned NOT NULL,
 	time decimal(14,3) NOT NULL default '0.000',
+	part varchar(190) NOT NULL default '',
 	type varchar(50) NOT NULL default '',
 	data longtext,
 	PRIMARY KEY  (run_id,seq)

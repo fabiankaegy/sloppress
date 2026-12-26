@@ -16,9 +16,9 @@ mockedApiResponse.Schema = {
     "page_on_front": 0,
     "show_on_front": "posts",
     "namespaces": [
+        "wp-site-health/v1",
         "oembed/1.0",
         "wp/v2",
-        "wp-site-health/v1",
         "wp-block-editor/v1",
         "wp-abilities/v1"
     ],
@@ -115,6 +115,57 @@ mockedApiResponse.Schema = {
                 "self": [
                     {
                         "href": "http://example.org/index.php?rest_route=/batch/v1"
+                    }
+                ]
+            }
+        },
+        "/wp-site-health/v1": {
+            "namespace": "wp-site-health/v1",
+            "methods": [
+                "GET"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": {
+                        "namespace": {
+                            "default": "wp-site-health/v1",
+                            "required": false
+                        },
+                        "context": {
+                            "default": "view",
+                            "required": false
+                        }
+                    }
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp-site-health/v1"
+                    }
+                ]
+            }
+        },
+        "/wp-site-health/v1/tests/long-work": {
+            "namespace": "wp-site-health/v1",
+            "methods": [
+                "GET"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": []
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp-site-health/v1/tests/long-work"
                     }
                 ]
             }
@@ -12602,36 +12653,6 @@ mockedApiResponse.Schema = {
                 ]
             }
         },
-        "/wp-site-health/v1": {
-            "namespace": "wp-site-health/v1",
-            "methods": [
-                "GET"
-            ],
-            "endpoints": [
-                {
-                    "methods": [
-                        "GET"
-                    ],
-                    "args": {
-                        "namespace": {
-                            "default": "wp-site-health/v1",
-                            "required": false
-                        },
-                        "context": {
-                            "default": "view",
-                            "required": false
-                        }
-                    }
-                }
-            ],
-            "_links": {
-                "self": [
-                    {
-                        "href": "http://example.org/index.php?rest_route=/wp-site-health/v1"
-                    }
-                ]
-            }
-        },
         "/wp-site-health/v1/tests/background-updates": {
             "namespace": "wp-site-health/v1",
             "methods": [
@@ -13712,6 +13733,37 @@ mockedApiResponse.Schema = {
                         },
                         "input": {
                             "description": "What the work is about.",
+                            "required": false
+                        },
+                        "title": {
+                            "description": "What people read in a list of runs.",
+                            "type": "string",
+                            "maxLength": 200,
+                            "required": false
+                        },
+                        "context": {
+                            "description": "Where the request started, such as the post that is open.",
+                            "type": "object",
+                            "properties": {
+                                "object": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string"
+                                        },
+                                        "id": {
+                                            "type": [
+                                                "integer",
+                                                "string"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "block": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false,
                             "required": false
                         },
                         "key": {

@@ -114,10 +114,10 @@ class WP_Ability {
 	protected $output_schema = array();
 
 	/**
-	 * Whether a person has to agree before an agent runs the ability: a boolean, or a function that gets the input.
+	 * Whether a person has to agree before an agent runs the ability: a boolean, 'always', or a function that gets the input.
 	 *
 	 * @since 7.3.0
-	 * @var bool|callable|null
+	 * @var bool|string|callable|null
 	 */
 	protected $needs_person = null;
 
@@ -128,6 +128,14 @@ class WP_Ability {
 	 * @var callable|null
 	 */
 	protected $describe_callback = null;
+
+	/**
+	 * Returns a name for what a yes allows beyond one call. Gets the input.
+	 *
+	 * @since 7.3.0
+	 * @var callable|null
+	 */
+	protected $approval_scope_callback = null;
 
 	/**
 	 * The ability execute callback.
@@ -451,15 +459,21 @@ class WP_Ability {
 			);
 		}
 
-		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && ! is_callable( $args['needs_person'] ) ) {
+		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && 'always' !== $args['needs_person'] && ! is_callable( $args['needs_person'] ) ) {
 			throw new InvalidArgumentException(
-				__( 'The ability properties should provide a boolean or a function as `needs_person`.' )
+				__( 'The ability properties should provide a boolean, `always` or a function as `needs_person`.' )
 			);
 		}
 
 		if ( isset( $args['describe_callback'] ) && ! is_callable( $args['describe_callback'] ) ) {
 			throw new InvalidArgumentException(
 				__( 'The ability properties should provide a valid `describe_callback` function.' )
+			);
+		}
+
+		if ( isset( $args['approval_scope_callback'] ) && ! is_callable( $args['approval_scope_callback'] ) ) {
+			throw new InvalidArgumentException(
+				__( 'The ability properties should provide a valid `approval_scope_callback` function.' )
 			);
 		}
 
@@ -606,12 +620,18 @@ class WP_Ability {
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input Optional. The input. Default `null`.
-	 * @return list<string> 'read', 'change', 'live' and 'delete', at least one of them, and 'person' when a person has to
-	 *                      decide about it, see needs_person().
+	 * @return list<string> 'read', 'change', 'live' and 'delete', at least one of them, 'person' when a person has to decide
+	 *                      about it, see needs_person(), and 'always' when no setting changes that.
 	 */
 	public function get_effects( $input = null ): array {
 		$effects = $this->get_declared_effects( $input );
-		return $this->needs_person( $input ) ? array_merge( $effects, array( 'person' ) ) : $effects;
+		if ( $this->needs_person( $input ) ) {
+			$effects[] = 'person';
+		}
+		if ( $this->always_needs_person( $input ) ) {
+			$effects[] = 'always';
+		}
+		return $effects;
 	}
 
 	/**
@@ -640,17 +660,6 @@ class WP_Ability {
 		}
 		$known = array_values( array_intersect( array( 'read', 'change', 'live', 'delete' ), (array) $effects ) );
 		return $known && count( $known ) === count( (array) $effects ) ? $known : array( 'live', 'delete' );
-	}
-
-	/**
-	 * Says whether it depends on the input if a person has to agree.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @return bool Whether it does.
-	 */
-	public function can_need_person(): bool {
-		return null !== $this->needs_person && ! is_bool( $this->needs_person );
 	}
 
 	/**
@@ -698,23 +707,47 @@ class WP_Ability {
 	 */
 	public function needs_person( $input = null ): bool {
 		$annotations = (array) $this->get_meta_item( 'annotations' );
-		if ( true === ( $annotations['open_world'] ?? null ) ) {
-			// It can send what the agent has read to somebody else, for example in an address.
-			return true;
-		}
+		// It can send what the agent has read to somebody else, for example in an address.
+		return true === ( $annotations['open_world'] ?? null ) || false !== $this->get_need( $input );
+	}
 
-		$needs = $this->needs_person;
-		if ( null === $needs ) {
-			return true !== ( $annotations['readonly'] ?? null );
+	/**
+	 * Says whether a person has to agree in any case. No setting of the site goes over that.
+	 *
+	 * It is for the few things after which somebody else could have the site, or that nobody brings back: users, what an app
+	 * may do, scripts, and deleting for good.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return bool Whether it is one of these.
+	 */
+	public function always_needs_person( $input = null ): bool {
+		return 'always' === $this->get_need( $input );
+	}
+
+	/**
+	 * Returns the mark of the ability for an input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return bool|string Whether it needs a person, or 'always'.
+	 */
+	private function get_need( $input ) {
+		$need = $this->needs_person;
+		if ( null === $need ) {
+			return true !== ( ( (array) $this->get_meta_item( 'annotations' ) )['readonly'] ?? null );
 		}
-		if ( ! is_bool( $needs ) ) {
+		if ( ! is_bool( $need ) && 'always' !== $need ) {
 			try {
-				$needs = is_callable( $needs ) ? $needs( $input ) : true;
+				$need = $need( $input );
 			} catch ( Throwable $error ) {
-				$needs = true;
+				// Nobody knows what it would do.
+				$need = 'always';
 			}
 		}
-		return false !== $needs;
+		return false === $need || 'always' === $need ? $need : true;
 	}
 
 	/**
@@ -736,14 +769,35 @@ class WP_Ability {
 			}
 		}
 		if ( is_string( $text ) && '' !== trim( $text ) ) {
-			return trim( (string) preg_replace( '/\s+/', ' ', $text ) );
+			return _wp_clean_question( $text );
 		}
 
 		$details = _wp_describe_ability_input( $input );
-		return '' === $details
+		$text    = '' === $details
 			? $this->get_label()
 			/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
 			: sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details );
+		return _wp_clean_question( $text );
+	}
+
+	/**
+	 * Returns what a yes to this input also allows, in the same task.
+	 *
+	 * Someone who has agreed to a change of a published page would only click yes for the next ten. So whoever asks can
+	 * remember the name, and does not ask again for an input with the same one. It never lasts longer than one task.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return string|null A name, such as `change:page:12`. Null when a yes only counts for exactly this input.
+	 */
+	public function get_approval_scope( $input = null ): ?string {
+		try {
+			$scope = is_callable( $this->approval_scope_callback ) ? ( $this->approval_scope_callback )( $input ) : null;
+		} catch ( Throwable $error ) {
+			$scope = null;
+		}
+		return is_string( $scope ) && '' !== $scope ? $scope : null;
 	}
 
 	/**
