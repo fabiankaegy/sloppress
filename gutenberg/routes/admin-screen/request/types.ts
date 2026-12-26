@@ -24,23 +24,29 @@ export interface QuestionField {
 	examples?: string[];
 }
 
+/** What a question is about, without the question. See `WP_Ability::get_question_parts()`. */
+export interface QuestionParts {
+	item: string;
+	/** What is different. Each text can be empty. */
+	changes: { label: string; from: string; to: string }[];
+	/** What else a person has to know. */
+	notes: string;
+}
+
 /** One of several things that a question is about. */
 export interface QuestionItem {
 	id: string;
 	message: string;
 	/** The same without the question, when that is above all lines. */
-	parts?: {
-		item: string;
-		/** What is different. Each text can be empty. */
-		changes: { label: string; from: string; to: string }[];
-		/** What else a person has to know. */
-		notes: string;
-	} | null;
+	parts?: QuestionParts | null;
 }
 
 /** What waits for the person. See `wp_ask_person()` and `WP_Run::ask()`. */
 export interface RequestQuestion {
 	message: string;
+	/** The question on its own, when `parts` say the rest. */
+	heading?: string;
+	parts?: QuestionParts | null;
 	/** What a yes means. */
 	note?: string;
 	/** What the button says that agrees, such as "Publish". */

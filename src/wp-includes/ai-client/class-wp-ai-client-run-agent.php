@@ -325,6 +325,8 @@ final class WP_AI_Client_Run_Agent {
 				array(
 					'message'        => $question['message'],
 					'note'           => $question['note'],
+					'heading'        => $question['heading'],
+					'parts'          => $question['parts'],
 					'schema'         => $this->get_answer_schema( $question ),
 					'is_for_person'  => true,
 					// Whoever shows it has to say that WordPress does not ask this.
@@ -505,6 +507,7 @@ final class WP_AI_Client_Run_Agent {
 				if ( true === $ability->check_permissions( $prepared ) && $ability->needs_person( $prepared ) ) {
 					$sentence = $ability->describe( $prepared );
 					$scope    = $ability->get_approval_scope( $prepared );
+					$parts    = $ability->get_question_parts( $prepared );
 					$approval = wp_ask_person(
 						array(
 							// A yes counts for this input, for the sentence that the person saw, which has the name of a term or a
@@ -513,7 +516,9 @@ final class WP_AI_Client_Run_Agent {
 							/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
 							'message'   => sprintf( __( 'The assistant asks: %s' ), $sentence ),
 							'note'      => $scope ? __( 'It can then change this again without asking, until this request ends.' ) : '',
-							'parts'     => $ability->get_question_parts( $prepared ),
+							'parts'     => $parts,
+							/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
+							'heading'   => $parts ? sprintf( __( 'The assistant asks: %s' ), $parts['question'][0] . _wp_quote_for_question( $parts['item'] ) . $parts['question'][1] ) : '',
 							'button'    => $ability->get_button( $prepared ),
 							'sentence'  => $sentence,
 							// What can not be undone, or gives somebody power over the site, is a question of its own.

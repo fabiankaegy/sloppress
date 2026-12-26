@@ -85,3 +85,31 @@ test( 'a fact needs an answer first', async () => {
 		content: { answer: 'At 10' },
 	} );
 } );
+
+test( 'a single question shows what is different below it', () => {
+	render(
+		<RequestQuestion
+			question={ {
+				message:
+					'Add “mara” as Editor? Email address: mara@example.org',
+				heading: 'Add “mara” as Editor?',
+				button: 'Add user',
+				parts: {
+					item: 'mara',
+					changes: [
+						{
+							label: 'Email address',
+							from: '',
+							to: 'mara@example.org',
+						},
+					],
+					notes: 'Editors can publish.',
+				},
+			} }
+			onAnswer={ async () => {} }
+		/>
+	);
+	expect( screen.getByText( 'Add “mara” as Editor?' ) ).toBeVisible();
+	expect( screen.getByText( 'mara@example.org' ) ).toBeVisible();
+	expect( screen.getByText( 'Editors can publish.' ) ).toBeVisible();
+} );
