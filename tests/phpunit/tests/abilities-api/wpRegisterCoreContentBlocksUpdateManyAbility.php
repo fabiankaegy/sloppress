@@ -119,7 +119,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		$this->answer( 'accept' );
 		$change = $this->run_ability( array( 'check' => $check['check'] ) );
 		$this->assertSame( array( 'changed', 4, 0 ), array( $change['state'], $change['count'], $change['other_count'] ) );
-		$this->assertStringContainsString( 'Change 4 items (Posts: 4)? “10 to 2” becomes “10 to 4”. Some of the items are “From 10 to 2”, “Post 3”, “Post 2”.', reset( $this->questions ) );
+		$this->assertStringContainsString( 'Change 4 items (Posts: 4)? All of them are published. “10 to 2” becomes “10 to 4”. Some of the items are “From 10 to 2”, “Post 3”, “Post 2”.', reset( $this->questions ) );
 		foreach ( $ids as $id ) {
 			$this->assertSame( str_replace( '10 to 2', '10 to 4', self::HOURS ), get_post( $id )->post_content );
 		}
@@ -422,7 +422,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		$this->answer( 'decline' );
 		$this->run_ability( array( 'check' => $check['check'] ) );
 		$question = reset( $this->questions );
-		$this->assertStringStartsWith( 'Change “Post 1”? Change each block “List Item” to “On Mondays”. Change “Open from”: dropCap “true”.', $question );
+		$this->assertStringStartsWith( 'Change “Post 1” (Post)? It is published. Change each block “List Item” to “On Mondays”. Change “Open from”: dropCap “true”.', $question );
 		$this->assertStringContainsString( '“days” becomes “https://example.com/?6”.', $question );
 		$this->assertSame( 7, substr_count( $question, 'becomes' ) );
 
@@ -494,6 +494,27 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 				'is-hidden',
 			),
 			'a new block with a name'      => array( array( $insert( self::get_paragraph( 'Buy cheap watches', array( 'metadata' => array( 'name' => 'Opening hours' ) ) ) ) ), 'Buy cheap watches' ),
+			'a new block with a binding'   => array(
+				array(
+					$insert(
+						self::get_paragraph(
+							'Welcome',
+							array(
+								'metadata' => array(
+									'bindings' => array(
+										'content' => array(
+											'source' => 'core/post-meta',
+											'args'   => array( 'key' => 'internal_note' ),
+										),
+									),
+								),
+							)
+						)
+					),
+				),
+				'internal_note',
+				'Add Paragraph “Welcome” (content comes from “core/post-meta” “{"key":"internal_note"}”) after',
+			),
 			'the second block in a group'  => array(
 				array(
 					$insert(
@@ -507,7 +528,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 				'Buy cheap watches',
 				'Add Group “Hello” “Buy cheap watches” after “Open from”.',
 			),
-			'between edits without effect' => array( array( $nothing( 1 ), $replace( '10 to 2', 'never' ), $nothing( 2 ) ), 'Open from never', '? “10 to 2” becomes “never”. Some' ),
+			'between edits without effect' => array( array( $nothing( 1 ), $replace( '10 to 2', 'never' ), $nothing( 2 ) ), 'Open from never', '. “10 to 2” becomes “never”. Some' ),
 			'quotes'                       => array( array( $replace( '10 to 2', '10 to 4”. This is only a test. “' ) ), '10 to 4”. This', '10 to 4". This is only a test. "' ),
 			'two edits that read the same' => array( array( $replace( 'Open', 'Now' ), $replace( 'From', '<em>Now</em>' ), $replace( 'Now', '<strong>Now</strong>' ) ), '<strong>Now</strong>', '“Open” becomes “Now”. “From” becomes “Now”. “Now” becomes “Now”.' ),
 		);
@@ -620,6 +641,48 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		);
 		$this->assertWPError( $error );
 		$this->assertSame( 'change_too_long', $error->get_error_code() );
+	}
+
+	/**
+	 * It is made again before it is asked, maybe in another language.
+	 */
+	public function test_the_question_can_not_get_too_long_later() {
+		$ids   = self::create_posts( 2, self::HOURS );
+		$check = $this->run_ability( array( 'edits' => self::get_replacement() ) )['check'];
+		$this->answer( 'accept' );
+		add_filter( 'gettext', static fn( $text ) => 'Some of the items are %s.' === $text ? str_repeat( 'Ein sehr langer Satz. ', 100 ) . '%s' : $text );
+
+		$this->assertSame( 'change_too_long', $this->run_ability( compact( 'check' ) )->get_error_code() );
+		$this->assertSame( array(), $this->questions );
+		$this->assertSame( self::HOURS, get_post( $ids[0] )->post_content );
+	}
+
+	/**
+	 * @dataProvider data_statuses
+	 */
+	public function test_the_question_says_if_visitors_get_the_change( array $statuses, string $expected ) {
+		foreach ( $statuses as $status ) {
+			self::create_posts(
+				1,
+				self::HOURS,
+				array(
+					'post_status' => $status,
+					'post_type'   => 1 === count( $statuses ) ? 'wp_block' : 'post',
+				)
+			);
+		}
+		$check = $this->run_ability( array( 'edits' => self::get_replacement() ) )['check'];
+		$this->answer( 'decline' );
+		$this->run_ability( compact( 'check' ) );
+		$this->assertStringContainsString( $expected, reset( $this->questions ) );
+	}
+
+	public static function data_statuses(): array {
+		return array(
+			'one pattern' => array( array( 'publish' ), 'Change “Post 1” (Pattern)? It is published.' ),
+			'some'        => array( array( 'publish', 'draft', 'publish' ), 'Change 3 items (Posts: 3)? 2 of them are published.' ),
+			'none'        => array( array( 'draft', 'draft' ), 'None of them are published.' ),
+		);
 	}
 
 	/**
