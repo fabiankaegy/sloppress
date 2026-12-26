@@ -640,6 +640,7 @@ An agent that changes one heading should not have to read and send the whole pag
 - **Private:** Only the owner reads a run. Results of steps are for the callback, and the text of an exception is for the error log. An administrator sees that it exists, and can cancel it. It is deleted a week after its end, with its owner, and with the tools for personal data.
 - **In the browser,** `watchRun()` of `@wordpress/runs` is the only function. It finds out if a stream arrives in pieces, with padding if it has to, and asks every second otherwise.
 - **The host:** WordPress tries 240 seconds without a browser. When two workers die after about the same time, it takes less for 30 days.
+- **Site Health** says whether long work goes on after someone closes the tab, and what to ask the host for if not. It sends one real request to the site itself. The result counts for runs too, so they use what works again at once. The test is only there when something uses runs, and it is never critical, because nothing gets lost.
 
 To test a real host, there is a plugin with one file and a command: see `tools/slopfork/runs/host-test.mjs`.
 
@@ -659,6 +660,21 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 **Files:** `src/wp-includes/abilities/class-wp-abilities-styles.php`. Saving, the lock and undoing are the ones of `class-wp-abilities-content-blocks.php`.
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreStylesAbilities.php`.
+
+### Add and change media
+
+**Intent:** `core/media-upload` adds a file from an address or from its data, and `core/media-update` changes the texts of up to 100 files. Both make an image the featured one of posts, which no ability could do before.
+
+- **An address can come from a text that an agent has read.** So `WP_Public_Request` loads it: all IP addresses of the host have to be public, and the connection goes to one of these, and not to what a second look at the DNS says. It checks each redirect in the same way, refuses the site itself, and ends at the upload limit. The OAuth server uses it too. Without cURL or behind a proxy, only `data` works.
+- The type is what the file really is, and the rights are the ones of the media library. Pages and programs are always refused, because an agent that wants an image can get a page. That is also so where administrators can upload everything (`ALLOW_UNFILTERED_UPLOADS`). So are images with more than 100 million pixels.
+- Either all files are changed, or none, also when a plugin refuses one of them.
+- The answer has the block that shows the image, so an agent does not have to put it together.
+- `before` has the old values in the format of a change, so sending them takes it back. There are no revisions of files.
+- Images that are in content already keep their own alternative text, as in the editor. The description says so, and `core/content-blocks-query` finds the ones without.
+
+**Files:** `src/wp-includes/abilities/class-wp-abilities-media-files.php`, and `src/wp-includes/class-wp-public-request.php` for addresses.
+
+**Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreMediaFilesAbilities.php` and `tests/phpunit/tests/http/wpPublicRequest.php`.
 
 ### Turn blocks into a component
 
