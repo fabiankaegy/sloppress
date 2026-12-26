@@ -411,6 +411,20 @@ class Runs_Security_Test extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'private talk', wp_json_encode( $this->rest( 'GET', '' )->get_data() ) );
 	}
 
+	/** WordPress also says that there is a new password when it could not store the user. */
+	public function test_a_user_that_can_not_be_stored_is_no_error_of_runs() {
+		$result = wp_insert_user(
+			array(
+				'user_login'   => 'mara',
+				'user_pass'    => 'x',
+				'user_email'   => 'mara@example.org',
+				'display_name' => str_repeat( 'x', 500 ),
+			)
+		);
+		$this->assertTrue( is_wp_error( $result ) || 0 === $result );
+		$this->assertFalse( username_exists( 'mara' ) );
+	}
+
 	/** A password that is only hashed again is not a new one. */
 	public function test_the_same_password_does_not_stop_a_run() {
 		wp_set_password( 'the same', $this->owner );
