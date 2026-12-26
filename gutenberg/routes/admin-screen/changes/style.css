@@ -42,4 +42,9 @@
 		display: block;
 		margin-block-start: var(--wpds-dimension-gap-sm);
 	}
+
+	/* So the time is the last value of its line. */
+	.admin-app .admin-app__phone-value:has(.admin-app__change-time)::after {
+		content: none;
+	}
 }

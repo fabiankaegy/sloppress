@@ -46,6 +46,10 @@ const FromField = ( { item: { from } }: { item: Change } ) => (
 	<span className="admin-app__change-from">{ from }</span>
 );
 
+const TimeField = ( { item: { timeAgo } }: { item: Change } ) => (
+	<span className="admin-app__change-time">{ timeAgo }</span>
+);
+
 /** What to do next, always in view. The menu of the row has it, too. */
 const DoContext = createContext< ( change: Change ) => void >( () => {} );
 
@@ -234,6 +238,7 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 				filterBy: false,
 				enableSorting: false,
 				getValue: ( { item: { timeAgo } } ) => timeAgo,
+				render: TimeField,
 			},
 			{
 				id: 'state',
