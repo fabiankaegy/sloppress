@@ -346,7 +346,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		'core/content-create'        => array( $needs_for_post, $describe_post ),
 		'core/content-update'        => array( $needs_for_post, $describe_post, $get_scope ),
 		'core/content-delete'        => array(
-			true,
+			static fn( $input ) => empty( ( (array) $input )['permanent'] ) ? true : 'always',
 			static function ( $input ) use ( $get_title ): string {
 				$title = $get_title( $input );
 				return empty( ( (array) $input )['permanent'] )
@@ -357,27 +357,28 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			},
 		),
 		'core/term-delete'           => array(
-			true,
+			'always',
 			/* translators: %s: Name of a term. */
 			static fn( $input ): string => sprintf( __( 'Delete %s for good?' ), $get_term( $input ) ),
 		),
 		'core/settings-update'       => array(
-			true,
+			// Who can register with which role, and the address that can get a new password for the administrator.
+			static fn( $input ) => array_intersect_key( (array) $input, array_flip( array( 'users_can_register', 'default_role', 'email', 'admin_email' ) ) ) ? 'always' : true,
 			/* translators: %s: Names and values. */
 			static fn( $input ): string => sprintf( __( 'Change these settings of the site? %s' ), _wp_describe_ability_input( $input ) ),
 		),
 		'core/user-create'           => array(
-			true,
+			'always',
 			/* translators: %s: Names and values, such as "username: mara". */
 			static fn( $input ): string => sprintf( __( 'Add a user who can log in to this site? %s' ), $describe_fields( $input ) ),
 		),
 		'core/user-update'           => array(
-			true,
+			'always',
 			/* translators: 1: Name of a user. 2: Names and values, such as "email: mara@example.org". */
 			static fn( $input ): string => sprintf( __( 'Change the user %1$s? %2$s' ), $get_user( $input ), $describe_fields( $input ) ),
 		),
 		'core/user-delete'           => array(
-			true,
+			'always',
 			static function ( $input ) use ( $get_user ): string {
 				$heir = ( (array) $input )['reassign'] ?? null;
 				$text = sprintf(
@@ -405,9 +406,14 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		$execute                  = $args['execute_callback'];
 		$args['execute_callback'] = static fn( $input = null ) => $check( $input )->get_error() ?? $execute( $input );
 
-		// Nobody should agree to something that can not happen.
+		// Nobody should agree to something that can not happen. Code that a filter allows always needs a person.
 		$needs                = $args['needs_person'];
-		$args['needs_person'] = static fn( $input ): bool => ! $check( $input )->get_error() && ( is_callable( $needs ) ? (bool) $needs( $input ) : (bool) $needs );
+		$args['needs_person'] = static function ( $input ) use ( $check, $needs ) {
+			if ( $check( $input )->get_error() ) {
+				return false;
+			}
+			return $check( $input )->has_code() ? 'always' : ( is_callable( $needs ) ? $needs( $input ) : $needs );
+		};
 	}
 	return $args;
 }

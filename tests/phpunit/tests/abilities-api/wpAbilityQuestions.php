@@ -201,6 +201,41 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 		$this->assertSame( '<script>x</script>', get_post( $id )->post_content );
 	}
 
+	/**
+	 * @dataProvider data_always
+	 */
+	public function test_what_no_setting_can_allow( string $name, array $input, bool $expected ) {
+		$this->assertTrue( wp_get_ability( $name )->needs_person( $input ) );
+		$this->assertSame( $expected, wp_get_ability( $name )->always_needs_person( $input ) );
+	}
+
+	public function data_always(): array {
+		return array(
+			'new user'         => array( 'core/user-create', array( 'data' => array( 'username' => 'x' ) ), true ),
+			'changed user'     => array( 'core/user-update', array( 'where' => array( 'id' => 1 ) ), true ),
+			'deleted user'     => array( 'core/user-delete', array( 'where' => array( 'id' => 1 ) ), true ),
+			'deleted for good' => array( 'core/content-delete', array( 'permanent' => true ), true ),
+			'to the trash'     => array( 'core/content-delete', array(), false ),
+			'deleted term'     => array( 'core/term-delete', array(), true ),
+			'who can register' => array( 'core/settings-update', array( 'users_can_register' => true ), true ),
+			'title'            => array( 'core/settings-update', array( 'title' => 'x' ), false ),
+			'publish'          => array( 'core/content-create', array( 'data' => array( 'status' => 'publish' ) ), false ),
+		);
+	}
+
+	public function test_marks_that_say_always() {
+		$this->assertTrue( $this->create( array( 'needs_person' => 'always' ) )->always_needs_person() );
+		$this->assertFalse( $this->create( array() )->always_needs_person() );
+		$broken = $this->create(
+			array(
+				'needs_person' => static function () {
+					throw new RuntimeException( 'x' );
+				},
+			)
+		);
+		$this->assertTrue( $broken->always_needs_person(), 'Nobody knows what it would do.' );
+	}
+
 	public function test_a_page_with_another_address_loses_its_links() {
 		$page   = self::factory()->post->create(
 			array(
