@@ -324,7 +324,7 @@ final class WP_Two_Factor_Rule {
 				sprintf(
 					/* translators: %s: Date. */
 					__( 'From %s on, you need a second step after your password, so that a stolen password is not enough to get into your account. It takes about two minutes.' ),
-					wp_date( __( 'F j, Y' ), self::get_deadline( $user ) )
+					wp_date( get_option( 'date_format' ), self::get_deadline( $user ) )
 				)
 			);
 			?>
@@ -436,9 +436,15 @@ final class WP_Two_Factor_Rule {
 	 * @param WP_User $user The user.
 	 */
 	public static function render_codes( WP_User $user ): void {
+		$codes = WP_Two_Factor::create_recovery_codes( $user->ID );
+		if ( is_wp_error( $codes ) ) {
+			// They are in. The bell says that they have no codes.
+			echo '<p>' . esc_html__( 'The codes could not be saved. Please create new ones in your profile.' ) . '</p>';
+			return;
+		}
 		?>
 		<ol class="login-codes">
-			<?php foreach ( WP_Two_Factor::create_recovery_codes( $user->ID ) as $code ) : ?>
+			<?php foreach ( $codes as $code ) : ?>
 				<li><code><?php echo esc_html( $code ); ?></code></li>
 			<?php endforeach; ?>
 		</ol>

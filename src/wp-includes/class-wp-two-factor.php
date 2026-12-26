@@ -182,7 +182,7 @@ final class WP_Two_Factor {
 					'text'    => sprintf(
 						/* translators: %s: Date. */
 						__( 'You need it from %s on. If you do not have it by then, you set it up when you log in.' ),
-						wp_date( __( 'F j, Y' ), WP_Two_Factor_Rule::get_deadline( wp_get_current_user() ) )
+						wp_date( get_option( 'date_format' ), WP_Two_Factor_Rule::get_deadline( wp_get_current_user() ) )
 					),
 					'actions' => array(
 						array(
