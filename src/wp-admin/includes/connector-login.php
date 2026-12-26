@@ -196,7 +196,7 @@ function _wp_print_connected_services_row( $user ) {
 				<p class="connected-services-problem" role="alert"><?php echo esc_html( $problem ); ?></p>
 			<?php endif; ?>
 			<ul><?php echo implode( '', $rows ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?></ul>
-			<p class="description"><?php esc_html_e( 'With your own account, WordPress can also read what only you can open there. Nobody else sees it, until you bring it into a post.' ); ?></p>
+			<p class="description"><?php esc_html_e( 'With your own account, WordPress can also read what only you can open there. Nobody else sees it, until you bring it into a post. The assistant on this site can search there for you without asking, and the service sees what it searches for.' ); ?></p>
 		</td>
 	</tr>
 	<?php

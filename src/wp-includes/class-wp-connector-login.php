@@ -169,7 +169,7 @@ final class WP_Connector_Login {
 				'response_type'         => 'code',
 				'client_id'             => $app['id'],
 				'redirect_uri'          => self::get_redirect_url( $id ),
-				'scope'                 => $auth['scope'] ?? '',
+				'scope'                 => self::needs_writing( $id ) ? $auth['scope_for_writing'] ?? $auth['scope'] ?? '' : $auth['scope'] ?? '',
 				'state'                 => $state,
 				'code_challenge'        => self::encode( hash( 'sha256', $verifier, true ) ),
 				'code_challenge_method' => 'S256',
@@ -178,6 +178,24 @@ final class WP_Connector_Login {
 			)
 		) + ( $auth['authorize_params'] ?? array() );
 		return $auth['authorize_url'] . ( str_contains( $auth['authorize_url'], '?' ) ? '&' : '?' ) . http_build_query( $params, '', '&', PHP_QUERY_RFC3986 );
+	}
+
+	/**
+	 * Says if something on the site wants to write in the service. Otherwise, the login only asks for the right to read.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $id The ID of the connector.
+	 * @return bool Whether a use needs an ability that writes.
+	 */
+	public static function needs_writing( string $id ): bool {
+		$writing = array_keys( array_filter( wp_get_connector_abilities(), static fn( $ability ) => ! empty( $ability['is_writing'] ) ) );
+		foreach ( wp_get_connector_uses() as $name => $use ) {
+			if ( array_intersect( $writing, array_merge( $use['needs'], $use['wants'] ) ) && in_array( $id, wp_get_connectors_for_use( $name ), true ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

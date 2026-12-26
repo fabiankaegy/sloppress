@@ -177,7 +177,7 @@ class Tests_Admin_WpAdminAppConnectors extends WP_UnitTestCase {
 		$connector = $this->get_connector( 'test-pages' );
 		$this->assertTrue( $connector['isConnected'] );
 		$this->assertSame( 'Ana', $connector['service']['account'] );
-		$this->assertCount( 1, $connector['service']['warnings'] );
+		$this->assertCount( 2, $connector['service']['warnings'] );
 		$this->assertSame( 'test-pages', $get_use()['connector'] );
 		$this->assertStringNotContainsString( 'a-secret-key', wp_json_encode( wp_admin_app_get_connectors_screen() ) );
 		$this->assertWPError( wp_admin_app_choose_connector( 'test/briefs', 'test-mail' ) );

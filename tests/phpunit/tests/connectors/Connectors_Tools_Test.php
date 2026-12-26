@@ -481,4 +481,25 @@ class Connectors_Tools_Test extends WP_UnitTestCase {
 		WP_Connector_Registry::get_instance()->unregister( 'dune' );
 		$this->assertNull( $this->register( array() ) );
 	}
+
+	public function test_a_tool_that_writes_is_checked_right_before_the_call() {
+		WP_Connector_Registry::get_instance()->unregister( 'dune' );
+		$this->register(
+			array(
+				'delete' => array(
+					'uses'       => array( 'id' ),
+					'is_writing' => true,
+				),
+			)
+		);
+		$this->connect();
+		$GLOBALS['wp_connector_is_writing'] = true;
+		$this->assertNotWPError( wp_call_connector_tool( 'dune', 'delete', array( 'id' => 'x' ) ) );
+		$this->server['tools/list']['tools'][1]['annotations']['destructiveHint'] = true;
+		$this->requests = array();
+		$error          = wp_call_connector_tool( 'dune', 'delete', array( 'id' => 'x' ) );
+		unset( $GLOBALS['wp_connector_is_writing'] );
+		$this->assertSame( 'connector_changed', $error->get_error_code() );
+		$this->assertNotContains( 'tools/call', $this->get_names() );
+	}
 }
