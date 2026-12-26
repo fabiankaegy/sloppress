@@ -1,5 +1,6 @@
+import { usePrevious } from '@wordpress/compose';
 import { Button as WCButton } from '@wordpress/components';
-import { useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { caution, Icon, key, mobile, shield } from '@wordpress/icons';
 import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
@@ -151,6 +152,14 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 	const [ isSettingUp, setIsSettingUp ] = useState( false );
 	const [ isAdding, setIsAdding ] = useState( false );
 	const [ isOffering, setIsOffering ] = useState( false );
+	const turnOnButton = useRef< HTMLButtonElement >( null );
+	const wasOffering = usePrevious( isOffering );
+	useEffect( () => {
+		// The dialog that opened it is gone, so nothing else gets the focus back.
+		if ( wasOffering && ! isOffering ) {
+			turnOnButton.current?.focus();
+		}
+	}, [ isOffering, wasOffering ] );
 	const [ codes, setCodes ] = useState< string[] | null >( null );
 	const [ problem, setProblem ] = useState< string | null >( null );
 	const [ question, setQuestion ] = useState< 'codes' | 'off' | null >(
@@ -336,6 +345,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 				) }
 				{ isSelf && ! isOn && canUsePasskey && (
 					<WCButton
+						ref={ turnOnButton }
 						className="two-factor__on"
 						variant="primary"
 						__next40pxDefaultSize

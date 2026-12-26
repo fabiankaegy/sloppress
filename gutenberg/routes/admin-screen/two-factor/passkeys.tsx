@@ -301,7 +301,10 @@ export function AddPasskey( {
 		await change( async () => {
 			try {
 				const answer = await passkeys!
-					.create( await question! )
+					// The question can have failed since it was asked, such as when there was no connection.
+					.create(
+						await question!.catch( () => passkeys!.ask( 'create' ) )
+					)
 					.catch( ( error ) => {
 						throw new BrowserError( passkeys!.getMessage( error ) );
 					} );
