@@ -375,7 +375,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 				),
 			)
 		);
-		$send                           = static fn() => wp_get_ability( 'test/send' )->is_decided() ? 'sent' : wp_ask_person(
+		$send                           = static fn( $input = null ) => wp_get_ability( 'test/send' )->is_decided( $input ) ? 'sent' : wp_ask_person(
 			array(
 				'key'     => 'own',
 				'message' => 'Another question?',
@@ -415,7 +415,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 				'description'         => 'x',
 				'category'            => 'site',
 				'needs_person'        => false,
-				'execute_callback'    => static fn() => wp_get_ability( 'test/send' )->is_decided() ? 'sent' : wp_ask_person(
+				'execute_callback'    => static fn( $input = null ) => wp_get_ability( 'test/send' )->is_decided( $input ) ? 'sent' : wp_ask_person(
 					array(
 						'key'     => 'own',
 						'message' => 'Send it to 500 people?',
