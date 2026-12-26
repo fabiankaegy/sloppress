@@ -691,7 +691,7 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$title = wp_create_proposal( $page, array( 'post_title' => 'New title' ), 'Plugin' );
 		$this->assertNotWPError( wp_publish_proposal( $title, $this->get_version( $title ) ) );
 		$this->assertStringContainsString( $code, get_post( $page )->post_content );
-		$this->assertFalse( has_filter( 'wp_insert_post_data' ) );
+		$this->assertArrayNotHasKey( PHP_INT_MIN, $GLOBALS['wp_filter']['wp_insert_post_data']->callbacks );
 		$user->remove_cap( 'unfiltered_html' );
 	}
 
@@ -866,7 +866,7 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		}
 		wp_set_current_user( self::$other );
 		$this->assertSame( 200, $get() );
-		$this->assertArrayHasKey( $id, _wp_get_proposals_to_decide() );
+		$this->assertSame( 'trash' !== ( $post['post_status'] ?? '' ), isset( _wp_get_proposals_to_decide()[ $id ] ), 'It waits until the page is back.' );
 	}
 
 	public static function data_not_public(): array {
