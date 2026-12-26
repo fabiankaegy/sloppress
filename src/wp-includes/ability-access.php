@@ -296,7 +296,7 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 		 * and nobody there could ask. It goes on as before, until somebody makes a choice. An agent of WordPress can ask.
 		 */
 		$is_from_before = ! $ability->declares_effects() && array_all( $callers, static fn( $caller ) => 'ai' === $caller['type'] && false === ( $caller['can_ask'] ?? null ) );
-		if ( ! $is_chosen && $is_from_before ) {
+		if ( ! $is_chosen && ( $is_from_before || ( ! isset( $args['effects'] ) && _wp_is_update_without_change( $ability, $input ) ) ) ) {
 			$answer = 'allow';
 		} elseif ( ! $is_chosen ) {
 			$answer = _wp_get_ability_answer( array( 'groups' => array( $group => WP_ABILITY_DEFAULT_CHOICE ) ), $name, $group, $effects );
@@ -344,6 +344,25 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 		$add( 'off', 'code', '' );
 	}
 	return $result;
+}
+
+/**
+ * Checks if a model sends what is there already, in a post that visitors see. Then there is nothing to agree to.
+ *
+ * It still saves the post, so this only counts where nobody has chosen a limit.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Ability $ability The ability.
+ * @param mixed      $input   The input.
+ * @return bool Whether nothing changes.
+ */
+function _wp_is_update_without_change( WP_Ability $ability, $input ): bool {
+	$id = is_array( $input ) ? ( $input['where']['id'] ?? 0 ) : 0;
+	// For these, needs_person() is only false when nothing changes.
+	return 'core/content-update' === $ability->get_name() && is_numeric( $id ) && $id > 0
+		&& is_post_publicly_viewable( (int) $id ) && ! $ability->needs_person( $input );
 }
 
 /**
@@ -910,8 +929,6 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 	$is_design    = static fn( $input ): bool => in_array( $get_value( $input, 'where', 'type' ) ?? $get_value( $input, 'data', 'type' ), $design_types, true );
 	$get_group    = static fn( $input ): string => $is_design( $input ) ? 'design' : 'content';
 	$change_post  = static fn( $input ): array => $is_design( $input ) || ( $get_post( $input ) && $is_live( $get_post( $input )->post_status ) ) || $is_live( $get_value( $input, 'data', 'status' ) ) ? array( 'live' ) : array( 'change' );
-	// A model can send what is there already. Of what visitors see, that is all that needs nobody.
-	$update_post = static fn( $input ): array => ( $is_design( $input ) || ( $get_post( $input ) && is_post_publicly_viewable( $get_post( $input ) ) ) ) && ! wp_get_ability( $name )->needs_person( $input ) ? array( 'change' ) : $change_post( $input );
 	// Where a person can do the same. An answer only counts for the version that the person saw.
 	$post_subject  = static function ( $input ) use ( $get_post, $get_value, $is_design ): array {
 		$post = $is_design( $input ) ? WP_Abilities_Content_Blocks::get_post( (array) $input ) : $get_post( $input );
@@ -982,7 +999,7 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 		'core/content-update'        => array(
 			'group'        => $get_group,
 			'capabilities' => $edit_posts,
-			'effects'      => $update_post,
+			'effects'      => $change_post,
 			'subject'      => $post_subject,
 		),
 		'core/content-delete'        => array(
