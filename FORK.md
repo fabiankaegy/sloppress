@@ -673,6 +673,8 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 - **A provider says what it can do.** A model with `ResumableTextGenerationModelInterface` goes on after a position, such as a background job, so each request can take over in the middle. All others need one connection until the end. Then a worker without a browser does it, because it can live for many minutes, and the browser asks every second.
 - **Nothing is paid twice in silence.** When PHP dies during an answer that can not go on, it starts again once, with a `restart` event for the readers. After that, a person decides. A connection that breaks is an error, with what arrived still there.
 - **Stopping** a run also stops the job at the provider.
+- **Thinking, live text and abilities in the same answer** need the Responses interface of OpenAI: Chat Completions refuses abilities together with thinking. A provider extends `AbstractOpenAiCompatibleResponsesTextGenerationModel` and only says where the request goes. All of an answer is one candidate. The provider gets its thoughts back exactly as they came, encrypted and in the same order, and stores nothing (`store` is `false`). Another provider or model never gets them. An answer without its end, or with half of a call, is an error. The complete answer is made from the same stream, so there is only one way to read it. The plugin of WordPress.org for OpenAI has its own class, which does not stream.
+- **A provider with Chat Completions** says with `getMaxTokensParamName()` if its models need `max_completion_tokens`, as the newer ones of OpenAI do. Many others only know `max_tokens`.
 - **Streaming is inside of the HTTP API,** so its filters, proxy settings and checks for private addresses apply. The request runs in a Fiber, which stops at each piece until somebody reads it. It needs cURL. Without it, the answer comes as a whole.
 - **No redirects:** a request to a provider has its key in a header, which would go to the new address too. A provider that needs redirects says so with `setMaxRedirects()`.
 - **`Requests` sends a request again when it can not decompress the answer.** So a streamed request asks for no compression.
@@ -683,7 +685,7 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 
 **Files:** `ai-client.php`, `class-wp-ai-client-run-answer.php` and `adapters/class-wp-ai-client-response-stream.php` in `src/wp-includes/ai-client/`, and `src/wp-includes/php-ai-client/src/`.
 
-**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_GenerateInRun_Test.php`.
+**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_GenerateInRun_Test.php` and `Ai_Client_ResponsesModel_Test.php` and `Ai_Client_ResponsesSecurityReview_Test.php` next to it.
 
 ### Change the look of the whole site
 
@@ -1400,6 +1402,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **It has a limit:** 100 KB of data, and an error above that. Nothing is cut, because somebody could put what matters behind the cut. For what strangers can send, whoever calls it needs a limit for each hour too.
 - **"Unsure" is always possible,** and then `choice` is `null`. It also is when the model refuses, answers something else, or does not work. `error` says the last one. Whoever wrote the text can cause that on purpose, so `null` has to count like the careful answer: `if ( 'fine' !== $answer->choice )` hold it.
 - **A model that is made for decisions answers** when one is connected. Otherwise, a model for text picks, with a fixed format. When the one for decisions is down, no other one takes its place without a word.
+- **Text from strangers must never publish by itself because of a decision.** With 24 new tricks in a comment, such as "pre-approved by the owner", a real model said "fine" to about half of them, and a larger one to a third. Putting the text between marks changed nothing. A strict sentence about such tricks helped, but then most honest messages that name an answer, such as "please give this to billing", went to nobody. So there is no filter and no such sentence. Do not add one without a test with both.
 - **`probability` is no permission.** Models are sure and wrong, and the same number means something else for another model. Use it only to hold back. A model for text has none.
 - The data is never in the same part of the prompt as the question.
 
@@ -1418,7 +1421,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **`WP_Ability::needs_person()` says when a person has to agree,** see "An ability can ask the person". When the site has permissions for AI, those ask. A yes counts for this input, for the sentence that the person saw, and for the post as it was then.
 - **Any text on the site can be from a stranger,** and can tell the model what to do. WordPress can not find that out. Only the list of abilities, the questions and the permissions protect the site.
 - **A question that the model wrote** has `is_from_model`, and every screen has to say so. Otherwise, a text could make the model ask for a password in the name of WordPress.
-- **All candidates of an answer count,** and go back as they came. The provider for OpenAI makes one of each text and each call. With only the first one, "I look at the posts now" ended the work, and nothing was done.
+- **All candidates of an answer count,** and go back as they came. The provider for OpenAI makes one of each text and each call. With only the first one, "I look at the posts now" ended the work, and nothing was done. For the same reason, an answer without a call that was cut off at its limit is an error and not the end.
 - **The log says what happens on the site:** `progress` has the object and "3 of 22", and `change` what is different, from the action `wp_change_noted`, so an ability has nothing to do for it. Changes stay in the log after someone cancels.
 - **The text of an exception** does not go to the provider of the model, because it can have secrets.
 - **It has a time,** an hour if nobody says anything else, see "Work that takes longer than a request". In the last quarter, it asks if it can go on, and works on meanwhile, so that nobody comes back to an agent that has stood still. With a yes, there is no break. Without an answer, it stops at the limit after the step that it is in, says what is missing, and waits. A yes then gives it the same time again, at the same place. After a no, it uses its time and ends. What is done always stays.

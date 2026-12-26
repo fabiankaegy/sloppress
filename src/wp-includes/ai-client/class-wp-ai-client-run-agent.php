@@ -147,16 +147,22 @@ final class WP_AI_Client_Run_Agent {
 				return $turn > 1 ? self::explain_refusal( $result, $turn ) : $result;
 			}
 
-			$calls = array();
+			$calls  = array();
+			$is_cut = false;
 			// Some providers return each part of one answer as a candidate: a text, and then each call. They want them back like that.
 			foreach ( $result->getCandidates() as $candidate ) {
 				$message    = $candidate->getMessage();
 				$messages[] = $message;
+				$is_cut     = $is_cut || $candidate->getFinishReason()->isLength();
 				foreach ( $message->getParts() as $part ) {
 					if ( $part->getFunctionCall() ) {
 						$calls[] = $part->getFunctionCall();
 					}
 				}
+			}
+			if ( ! $calls && $is_cut ) {
+				// It could have wanted to do more. Half a sentence must not look like the end of the work.
+				return new WP_Error( 'agent_cut_off', __( 'The last answer of the model was cut off, because it was longer than its limit. So it is not certain that everything is done. What is done stays.' ) );
 			}
 			if ( ! $calls ) {
 				return self::join_texts( $result );

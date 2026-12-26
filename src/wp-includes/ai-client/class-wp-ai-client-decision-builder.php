@@ -25,6 +25,7 @@ use WordPress\AiClient\Providers\ProviderRegistry;
  *
  * That does not make the answer right. Who wrote the text can bring about each of the answers, and `null` too, so each has
  * to be harmless when it is wrong. Use it to hold something back, such as a comment that waits for a person, and never to allow something.
+ * A text from a stranger must never be published only because of a decision: simple tricks in it work with real models.
  *
  * A model that is made for decisions answers when one is connected. Otherwise, a model for text picks an answer.
  *
