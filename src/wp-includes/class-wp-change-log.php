@@ -624,14 +624,14 @@ final class WP_Change_Log {
 			}
 			self::$records[ get_current_blog_id() . ":{$id}" ] = $record_id;
 		}
-		$name = self::PREFIX . $key;
 		if ( str_starts_with( $key, 'item:' ) ) {
 			// This is what people read, and not a value that can go back.
-			update_post_meta( $record_id, $name, wp_slash( $before ) );
+			self::set_row( $record_id, $key, $before, is_array( self::get_row( $record_id, $key ) ) );
 			return;
 		}
-		$row = get_post_meta( $record_id, $name, true );
-		if ( is_array( $row ) ) {
+		$row      = self::get_row( $record_id, $key );
+		$is_there = is_array( $row );
+		if ( $is_there ) {
 			// Only the first one was there before the change. What somebody else did since must not go back with it.
 			$current = $is_now ? self::get_value( $before, 'post_content' ) : null;
 			$before  = null === $current || self::get_hash( $current ) === $row['after'] ? $row['before'] : self::get_value_without_change( $key, $row, $before );
@@ -644,7 +644,74 @@ final class WP_Change_Log {
 			// Single blocks can go back later, also when others are different by then.
 			$row['left'] = array( 'value' => $after );
 		}
-		update_post_meta( $record_id, $name, wp_slash( $row ) );
+		self::set_row( $record_id, $key, $row, $is_there );
+	}
+
+	/**
+	 * Reads rows of a change.
+	 *
+	 * `get_post_meta()` reads all of them again after each write, with the content of each post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int      $record_id ID of the change.
+	 * @param string[] $keys      What they are about.
+	 * @return array[] The rows that are there, by their key.
+	 */
+	private static function get_rows( int $record_id, array $keys ): array {
+		global $wpdb;
+
+		$rows    = array();
+		$names   = array_map( static fn( string $key ): string => self::PREFIX . $key, $keys );
+		$places  = implode( ', ', array_fill( 0, count( $names ), '%s' ) );
+		$results = $wpdb->get_results( $wpdb->prepare( "SELECT meta_key, meta_value FROM $wpdb->postmeta WHERE post_id = %d AND meta_key IN ( $places )", $record_id, ...$names ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		foreach ( $results as $result ) {
+			$rows[ substr( $result->meta_key, strlen( self::PREFIX ) ) ] = maybe_unserialize( $result->meta_value );
+		}
+		return array_filter( $rows, 'is_array' );
+	}
+
+	/**
+	 * Reads one row of a change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $record_id ID of the change.
+	 * @param string $key       What it is about.
+	 * @return array|null The row, or null if there is none.
+	 */
+	private static function get_row( int $record_id, string $key ): ?array {
+		return self::get_rows( $record_id, array( $key ) )[ $key ] ?? null;
+	}
+
+	/**
+	 * Writes one row of a change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int    $record_id ID of the change.
+	 * @param string $key       What it is about.
+	 * @param array  $row       The row.
+	 * @param bool   $is_there  Whether there is one already.
+	 */
+	private static function set_row( int $record_id, string $key, array $row, bool $is_there ): void {
+		global $wpdb;
+
+		$where = array(
+			'post_id'  => $record_id,
+			'meta_key' => self::PREFIX . $key, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+		);
+		$value = array( 'meta_value' => maybe_serialize( $row ) ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+		if ( $is_there ) {
+			$wpdb->update( $wpdb->postmeta, $value, $where );
+		} else {
+			$wpdb->insert( $wpdb->postmeta, $where + $value );
+		}
+		wp_cache_delete( $record_id, 'post_meta' );
 	}
 
 	/**
@@ -721,9 +788,9 @@ final class WP_Change_Log {
 	public static function after_revision( $revision_id ): void {
 		$revision = self::is_on() ? get_post( $revision_id ) : null;
 		$record   = $revision && ! wp_is_post_autosave( $revision ) ? self::find( self::get_id() ) : null;
-		$key      = $revision ? self::PREFIX . "post:{$revision->post_parent}:post_content" : '';
-		$row      = $record ? get_post_meta( $record->ID, $key, true ) : '';
-		if ( ! is_array( $row ) || self::get_hash( $revision->post_content ) !== $row['after'] ) {
+		$key      = $revision ? "post:{$revision->post_parent}:post_content" : '';
+		$row      = $record ? self::get_row( $record->ID, $key ) : null;
+		if ( ! $row || self::get_hash( $revision->post_content ) !== $row['after'] ) {
 			return;
 		}
 		$row['revision'] = $revision->ID;
@@ -731,9 +798,7 @@ final class WP_Change_Log {
 			// Nobody deletes it, so it does not have to be here too.
 			$row['left'] = array( 'revision' => $revision->ID );
 		}
-		self::$is_writing = true;
-		update_post_meta( $record->ID, $key, wp_slash( $row ) );
-		self::$is_writing = false;
+		self::set_row( $record->ID, $key, $row, true );
 	}
 
 	/**
@@ -760,8 +825,8 @@ final class WP_Change_Log {
 	private static function note_item( string $kind, array $item, string $action ): void {
 		$key    = "item:{$kind}:{$item['id']}";
 		$record = self::find( self::get_id() );
-		$old    = $record ? get_post_meta( $record->ID, self::PREFIX . $key, true ) : '';
-		if ( is_array( $old ) && ( $action === $old['action'] || ( 'update' === $action && 'create' === $old['action'] ) ) ) {
+		$old    = $record ? self::get_row( $record->ID, $key ) : null;
+		if ( $old && ( $action === $old['action'] || ( 'update' === $action && 'create' === $old['action'] ) ) ) {
 			return;
 		}
 		$item = array_intersect_key( $item, array_flip( array( 'type', 'id', 'title' ) ) ) + array( 'action' => $action );
@@ -804,7 +869,7 @@ final class WP_Change_Log {
 		}
 		unset( self::$deleting[ $post->ID ] );
 		$record = self::find( self::get_id() );
-		$has    = static fn( string $key ): bool => $record && is_array( get_post_meta( $record->ID, self::PREFIX . $key, true ) );
+		$has    = static fn( string $key ): bool => $record && null !== self::get_row( $record->ID, $key );
 		$action = $has( "new:{$post->ID}" ) ? 'create' : 'update';
 		if ( $is_deleted ) {
 			$action = 'delete';
@@ -894,15 +959,17 @@ final class WP_Change_Log {
 		if ( ! $record ) {
 			return;
 		}
+		$get_key    = static fn( string $field ): string => "post:{$post_id}:{$field}";
+		$rows       = self::get_rows( $record->ID, array( "new:{$post_id}", ...array_map( $get_key, self::FIELDS ) ) );
 		$is_changed = false;
 		foreach ( self::FIELDS as $field ) {
-			$row        = get_post_meta( $record->ID, self::PREFIX . "post:{$post_id}:{$field}", true );
-			$is_changed = $is_changed || is_array( $row );
-			if ( is_array( $row ) && self::get_hash( $post->$field ) !== $row['after'] ) {
-				self::write( "post:{$post_id}:{$field}", $row['before'], $post->$field );
+			$row        = $rows[ $get_key( $field ) ] ?? null;
+			$is_changed = $is_changed || $row;
+			if ( $row && self::get_hash( $post->$field ) !== $row['after'] ) {
+				self::write( $get_key( $field ), $row['before'], $post->$field );
 			}
 		}
-		if ( get_post_meta( $record->ID, self::PREFIX . "new:{$post_id}", true ) ) {
+		if ( isset( $rows[ "new:{$post_id}" ] ) ) {
 			self::write( "new:{$post_id}", array(), self::get_state( $post ) );
 		}
 		if ( $is_changed ) {
@@ -1196,7 +1263,7 @@ final class WP_Change_Log {
 	 */
 	private static function after_option( $name, string $action ): void {
 		$record = self::is_on() ? self::find( self::get_id() ) : null;
-		if ( $record && get_post_meta( $record->ID, self::PREFIX . "option:{$name}", true ) ) {
+		if ( $record && self::get_row( $record->ID, "option:{$name}" ) ) {
 			self::note_item( 'option', self::describe_option( $name ), $action );
 		}
 	}
