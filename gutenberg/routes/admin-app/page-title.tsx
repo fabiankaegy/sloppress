@@ -35,6 +35,7 @@ export const ItemTitle = ( {
 			<li aria-current="page">
 				<Text
 					className="admin-app__page-header-title"
+					dir="auto"
 					variant="heading-lg"
 					render={ <h1 /> }
 				>
