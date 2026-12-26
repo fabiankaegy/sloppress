@@ -700,10 +700,10 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$ai   = array( 'type' => 'ai' );
 		$app  = array( 'type' => 'app' );
 		$this->assertSame( "ability-scope-change:post:$post", $get( 'One', $ai )['key'] );
-		$this->assertStringContainsString( 'next changes', $get( 'One', $ai )['message'] );
+		$this->assertStringContainsString( 'without asking', $get( 'One', $ai )['note'] );
 		$this->assertNotSame( $get( 'One', $app )['key'], $get( 'Two', $app )['key'], 'An app could ask about something harmless, and then do something else.' );
 		$this->assertNotSame( $get( 'One', $ai, $app )['key'], $get( 'Two', $ai, $app )['key'] );
-		$this->assertStringNotContainsString( 'next changes', $get( 'One', $ai, $app )['message'] );
+		$this->assertSame( '', $get( 'One', $ai, $app )['note'] );
 	}
 
 	public function test_everything_else_needs_no_question_then(): void {

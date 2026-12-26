@@ -689,7 +689,10 @@ function wp_update_links_in_menus( $kind, $id, $old_title, $new_title ) {
  * @param WP_Post $after   The post now.
  * @param WP_Post $before  The post before.
  */
-function wp_update_post_in_menus( $post_id, $after, $before ) {
+function wp_update_post_in_menus( $post_id, $after = null, $before = null ) {
+	if ( ! $after || ! $before ) {
+		return;
+	}
 	$has_changed = $after->post_title !== $before->post_title || $after->post_name !== $before->post_name || $after->post_parent !== $before->post_parent;
 	// A post that nobody published has no address that a menu could show.
 	if ( $has_changed && 'auto-draft' !== $before->post_status && get_post_type_object( $after->post_type )?->show_in_nav_menus ) {
@@ -704,11 +707,12 @@ add_action( 'post_updated', 'wp_update_post_in_menus', 10, 3 );
  * @param int    $term_id  The ID of the term.
  * @param string $taxonomy The taxonomy.
  */
-function wp_update_term_in_menus( $term_id, $taxonomy ) {
+function wp_update_term_in_menus( $term_id, $taxonomy = '' ) {
 	if ( empty( wp_count_posts( 'wp_navigation' )->publish ) ) {
 		return;
 	}
-	$before = get_term( $term_id, $taxonomy );
+	$before   = get_term( $term_id, $taxonomy );
+	$taxonomy = $before->taxonomy ?? $taxonomy;
 	if ( ! $before instanceof WP_Term || ! get_taxonomy( $taxonomy )->show_in_nav_menus ) {
 		return;
 	}
@@ -732,8 +736,8 @@ add_action( 'edit_terms', 'wp_update_term_in_menus', 10, 2 );
  * @param string  $old_status The status before.
  * @param WP_Post $post       The post.
  */
-function wp_add_new_page_to_menus( $new_status, $old_status, $post ) {
-	if ( 'publish' !== $new_status || 'publish' === $old_status || 'page' !== $post->post_type || $post->post_parent ) {
+function wp_add_new_page_to_menus( $new_status, $old_status = '', $post = null ) {
+	if ( ! $post || 'publish' !== $new_status || 'publish' === $old_status || 'page' !== $post->post_type || $post->post_parent ) {
 		return;
 	}
 	$has_page = static function ( $items ) use ( &$has_page, $post ) {

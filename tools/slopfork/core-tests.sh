@@ -38,7 +38,14 @@ case "$1" in
 	# WebKit needs 200 MB of packages, which took more than 10 minutes on some days. So only one job has it. Some
 	# screens only exist in a network, so the site is then installed again as one. The theme of the tests has to be
 	# allowed there. A test that fails in another browser does not hide what fails in the network.
+	#
+	# The second copy runs the unit tests in a network. The rights of people are different there, for example only
+	# super admins may save any HTML.
 	'e2e in other browsers and in a network')
+		if [[ "$COPY" == 2 ]]; then
+			npm run test:php -- -c tools/slopfork/phpunit-network.xml
+			exit
+		fi
 		npm exec --no -- playwright install --with-deps firefox webkit
 		status=0
 		npm run test:e2e -- --grep="$other_browsers" || status=$?

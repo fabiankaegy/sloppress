@@ -892,15 +892,27 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	$scope    = $is_own ? $ability->get_approval_scope( $input ) : null;
 	$sentence = $ability->describe( $input );
 	$who      = array_map( static fn( $caller ) => array( $caller['type'], $caller['id'] ?? '' ), $callers );
+	if ( empty( $callers[0]['name'] ) ) {
+		$asker = 'ai' === $callers[0]['type'] ? __( 'The assistant asks:' ) : __( 'An app asks:' );
+	} else {
+		// The app chose its name, so it is in quotes.
+		$name = _wp_quote_for_question( _wp_get_ability_caller_name( $callers[0] ) );
+		/* translators: %s: Name, in quotes. */
+		$asker = sprintf( 'ai' === $callers[0]['type'] ? __( '%s asks:' ) : __( 'The app %s asks:' ), $name );
+	}
 	return wp_ask_person(
 		array(
 			// The answer only counts for the app that asked, the same input, and what the item was when the person saw the question.
-			'key'     => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $who, $input, $subject, $sentence ) ) ),
-			/* translators: 1: Name of an app. 2: What it wants to do, as a question or a sentence, such as "Delete “Summer menu” for good?". */
-			'message' => sprintf( __( '%1$s asks: %2$s' ), 'ai' === $callers[0]['type'] && empty( $callers[0]['name'] ) ? __( 'The assistant' ) : _wp_get_ability_caller_name( $callers[0] ), $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ),
-			'button'  => $ability->get_button( $input ),
-			'url'     => $subject['url'],
-			'hint'    => $subject['url']
+			'key'       => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $who, $input, $subject, $sentence ) ) ),
+			'message'   => "$asker $sentence",
+			'asker'     => $asker,
+			'sentence'  => $sentence,
+			'parts'     => $ability->get_question_parts( $input ),
+			'note'      => $scope ? __( 'It can then change this again without asking, until this request ends.' ) : '',
+			'can_group' => $ability->can_group_question( $input ),
+			'button'    => $ability->get_button( $input ),
+			'url'       => $subject['url'],
+			'hint'      => $subject['url']
 				/* translators: %s: URL. */
 				? sprintf( __( 'A person can do it at %s instead. Give them this link.' ), $subject['url'] )
 				: __( 'A person can do it in the admin of the site instead. Tell them what to do.' ),

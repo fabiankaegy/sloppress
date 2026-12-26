@@ -5262,7 +5262,8 @@ class WP_Theme_JSON {
 					}
 				}
 
-				if ( ! empty( $escaped_preset ) ) {
+				// An empty list means that nothing of it is used, such as no font of the theme.
+				if ( ! empty( $escaped_preset ) || array() === $presets ) {
 					_wp_array_set( $output, $path_with_origin, $escaped_preset );
 				}
 			}

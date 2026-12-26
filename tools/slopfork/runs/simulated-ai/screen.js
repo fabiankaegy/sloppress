@@ -90,6 +90,9 @@
 		if ( question.schema?.type === 'boolean' ) {
 			return el( 'div', { className: 'long-answers__question' }, el( 'strong', null, question.message ), el( 'div', null, el( Button, { variant: 'primary', onClick: () => answer( true ) }, 'Yes' ), el( Button, { variant: 'tertiary', onClick: () => answer( false ) }, 'No' ) ) );
 		}
+		if ( question.items ) {
+			return el( 'div', { className: 'long-answers__question' }, el( 'strong', null, question.message ), el( 'div', null, el( Button, { variant: 'primary', href: `admin.php?page=request&id=${ run.id }` }, 'Look at them' ) ) );
+		}
 		const field = question.fields?.answer;
 		return el(
 			'div',
@@ -219,7 +222,7 @@
 						isOpen: !! run,
 						isEmpty: ! run,
 						onClose: () => open( '' ),
-						actions: run && ! isOver( run ) && el( Button, { variant: 'secondary', size: 'compact', onClick: () => runs.cancelRun( run.id ).then( update, ( error ) => admin.showMessage( error.message ) ) }, 'Stop' ),
+						actions: run && el( element.Fragment, null, el( Button, { variant: 'tertiary', size: 'compact', href: `admin.php?page=request&id=${ run.id }` }, 'Open request' ), ! isOver( run ) && el( Button, { variant: 'secondary', size: 'compact', onClick: () => runs.cancelRun( run.id ).then( update, ( error ) => admin.showMessage( error.message ) ) }, 'Stop' ) ),
 					},
 					run ? el( Answer, { key: run.id, run, onChange: update } ) : el( 'p', { className: 'long-answers__empty' }, 'Ask something. The answer appears here while it is written, and it is still there when you come back.' )
 				),

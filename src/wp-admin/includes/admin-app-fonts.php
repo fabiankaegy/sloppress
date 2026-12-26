@@ -472,7 +472,18 @@ function wp_admin_app_save_active_fonts( $sources ) {
 	$request->set_param( 'settings', $settings );
 	$response = rest_do_request( $request );
 	WP_Theme_JSON_Resolver::clean_cached_data();
-	return $response->is_error() ? $response->as_error() : null;
+	if ( $response->is_error() ) {
+		return $response->as_error();
+	}
+	$removed = array_filter( WP_Unchanged_Global_Styles::get_removed( $post_id ), static fn( $path ) => str_starts_with( $path, 'settings.typography.fontFamilies.' ) );
+	return $removed ? new WP_Error(
+		'not_allowed',
+		sprintf(
+			/* translators: %s: Names of fonts. */
+			__( 'WordPress does not accept these fonts from your role: %s.' ),
+			implode( ', ', array_map( static fn( $path ) => substr( strrchr( $path, '.' ), 1 ), $removed ) )
+		)
+	) : null;
 }
 
 /**

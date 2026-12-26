@@ -149,7 +149,7 @@ function wp_ai_client_generate_in_run( WP_Run $run, string $name, WP_AI_Client_P
  *
  * - `progress`: what it does now, with `message` for people, the `object` (`type` and `id`), and `done` and `total` when
  *   the model wanted several things at once.
- * - `change`: something on the site is different, see the `wp_ability_changed` action. These stay when somebody cancels
+ * - `change`: something on the site is different, see the `wp_change_noted` action. These stay when somebody cancels
  *   the run.
  *
  * **Any text on the site can be from a stranger,** and can tell the model to do something. WordPress can not find that out. So

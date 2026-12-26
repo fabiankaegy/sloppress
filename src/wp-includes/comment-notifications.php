@@ -91,7 +91,7 @@ function _wp_get_waiting_comments( $kind ) {
  * @param int       $comment_id The comment.
  * @param string    $meta_key   The key.
  */
-function _wp_clean_waiting_comments_cache( $meta_ids, $comment_id, $meta_key ) {
+function _wp_clean_waiting_comments_cache( $meta_ids, $comment_id = 0, $meta_key = '' ) {
 	if ( str_starts_with( $meta_key, '_waits:' ) ) {
 		wp_cache_delete( (int) substr( $meta_key, strrpos( $meta_key, ':' ) + 1 ), 'waiting_comments' );
 	}
@@ -222,7 +222,10 @@ function _wp_add_comment_notifications( $comment, $request = null, $is_creating 
  * @param string     $old_status The old status.
  * @param WP_Comment $comment    The comment.
  */
-function _wp_update_comment_notifications( $new_status, $old_status, $comment ) {
+function _wp_update_comment_notifications( $new_status, $old_status = '', $comment = null ) {
+	if ( ! $comment ) {
+		return;
+	}
 	if ( 'note' === $comment->comment_type ) {
 		// An open note is not approved. Approving the first one resolves the thread.
 		if ( 'unapproved' !== $new_status ) {
