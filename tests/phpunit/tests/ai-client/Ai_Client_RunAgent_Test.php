@@ -68,7 +68,7 @@ class Run_Agent_Test_Model implements ModelInterface, TextGenerationModelInterfa
 		// One answer can be several messages in a row.
 		$turn      = count( array_filter( $prompt, static fn( Message $message, int $index ) => $message->getRole()->isModel() && ! $prompt[ $index - 1 ]->getRole()->isModel(), ARRAY_FILTER_USE_BOTH ) );
 		$responses = array();
-		if ( $turn && str_starts_with( (string) end( $prompt )->getParts()[0]->getText(), 'Your time is over' ) ) {
+		if ( $turn && str_starts_with( (string) end( $prompt )->getParts()[0]->getText(), 'You have to stop now' ) ) {
 			return $this->get_result( array( new MessagePart( $this->missing ? ( $this->missing )() : 'Two pages.' ) ), $turn );
 		}
 		foreach ( array_reverse( $prompt ) as $message ) {
@@ -941,18 +941,49 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Time does not stop an agent that sends many fast requests.
+	 * A fast model answers up to 27 times in a minute. That is normal work, and has to fit into the time.
+	 */
+	public function test_a_fast_agent_can_use_all_of_its_time() {
+		$this->work_until( ...array_map( static fn( int $turn ) => intdiv( $turn, 27 ), range( 0, 95 ) ) );
+		$run = wp_work_on_run( wp_start_run( 'test/agent', null, array( 'time_limit' => 5 * MINUTE_IN_SECONDS ) ) );
+		$this->assertSame( array( 'completed', 'Done.' ), array( $run->state, $run->result ) );
+		$this->assertCount( 96, $this->did );
+		$this->assertSame( array(), $this->get_events( $run, 'question' ), 'Nobody was asked.' );
+	}
+
+	/**
+	 * Many fast answers, far before the time is over: it asks early, works on, and says why.
 	 */
 	public function test_there_is_also_a_limit_for_the_number_of_answers() {
-		$this->work_until( ...array_fill( 0, 120, 1 ) );
+		$this->work_until( ...array_fill( 0, 450, 1 ) );
+		$limit = 5 * WP_AI_Client_Run_Agent::TURNS_PER_MINUTE;
+		$seen  = array();
+		$this->during(
+			1,
+			function ( WP_Run $run ) use ( &$seen ) {
+				$seen[] = $run->get_questions()['time-1']['message'] ?? '';
+			}
+		);
 		$run = wp_work_on_run( wp_start_run( 'test/agent', null, array( 'time_limit' => 5 * MINUTE_IN_SECONDS ) ) );
+
 		$this->assertSame( 'waiting', $run->state );
-		$this->assertCount( WP_AI_Client_Run_Agent::MIN_TURNS, $this->did );
-		$this->assertSame( 'Go on for 5 minutes more', $run->get_questions()['time-1']['button'] );
+		$this->assertCount( $limit, $this->did );
+		$early = array_values( array_filter( $seen ) );
+		$this->assertEqualsWithDelta( $limit / 4, count( $early ), 1, 'It asks in the last quarter, and works on.' );
+		$this->assertStringContainsString( 'many steps', $early[0] );
+		$this->assertStringNotContainsString( 'time is over', $early[0] );
+
+		$question = $run->get_questions()['time-1'];
+		$this->assertStringContainsString( 'many steps', $question['message'] );
+		$this->assertStringNotContainsString( 'time for this is over', $question['message'] );
+		$this->assertSame( array( 'Go on for 5 minutes more', 'Two pages.' ), array( $question['button'], $question['missing'] ) );
 
 		$run = $this->answer( $run, true );
-		$this->assertCount( 2 * WP_AI_Client_Run_Agent::MIN_TURNS, $this->did );
+		$this->assertCount( 2 * $limit, $this->did );
 		$this->assertSame( array( 'time-2' ), array_keys( $run->get_questions() ) );
+
+		$run = $this->answer( $run, false );
+		$this->assertStringContainsString( 'many steps', $run->result->get_error_message() );
 	}
 
 	/**

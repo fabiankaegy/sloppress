@@ -31,12 +31,13 @@ use WordPress\AiClient\Tools\DTO\FunctionResponse;
 final class WP_AI_Client_Run_Agent {
 
 	/**
-	 * Number of answers of the model for each minute that it has, after which a person decides if it goes on. Fast
-	 * models answer about 25 times in a minute, so this is what stops them when they go round in circles.
+	 * Number of answers of the model for each minute that it has, after which a person decides if it goes on. This is only
+	 * against an agent that goes round in circles. A fast model answers up to 27 times in a minute of normal work, and
+	 * that has to fit into the time that the person gave.
 	 *
 	 * @since 7.3.0
 	 */
-	const TURNS_PER_MINUTE = 10;
+	const TURNS_PER_MINUTE = 40;
 
 	/**
 	 * The same for an agent that only has a few minutes.
@@ -794,8 +795,8 @@ final class WP_AI_Client_Run_Agent {
 	 * It asks early and works on, so that nobody comes back to an agent that has stood still. Without an answer, it stops at
 	 * the limit, and says what is missing. A yes gives it the same time again, at any time.
 	 *
-	 * The time is the one of the whole run. The number of answers is a second limit, because each one costs money, and a
-	 * fast agent can get many of them in an hour.
+	 * The time is the one of the whole run. The number of answers is a second limit, because each one costs money, and an
+	 * agent that goes round in circles gets many of them in an hour. It works in the same way, and the question says so.
 	 *
 	 * @since 7.3.0
 	 *
@@ -829,11 +830,15 @@ final class WP_AI_Client_Run_Agent {
 			if ( ! $is_over && $worked < $end - $time / 4 && $turn <= ( $round - 1 / 4 ) * $turns ) {
 				return null;
 			}
+			// Far before the time is over, only the number of answers can be the reason.
+			$is_time = $worked >= ( $is_over ? $end : $end - $time / 4 );
 
 			$answer = $run->ask_early(
 				$name,
 				array(
-					'message' => __( 'The assistant is not done yet, and its time is over soon. Can it go on after that?' ),
+					'message' => $is_time
+						? __( 'The assistant is not done yet, and its time is over soon. Can it go on after that?' )
+						: __( 'The assistant is not done yet, and has needed many steps. It has time left, but each step costs money. Can it go on after the next ones?' ),
 					'note'    => __( 'It works on until then. Without an answer, it stops and waits for you.' ),
 				) + $question
 			);
@@ -845,7 +850,9 @@ final class WP_AI_Client_Run_Agent {
 				$answer = $run->ask(
 					$name,
 					array(
-						'message' => __( 'The time for this is over, and the assistant is not done. What is done stays. Can it go on at the same place?' ),
+						'message' => $is_time
+							? __( 'The time for this is over, and the assistant is not done. What is done stays. Can it go on at the same place?' )
+							: __( 'The assistant has stopped because it needed many steps, and it is not done. There was time left, but each step costs money. What is done stays. Can it go on at the same place?' ),
 						// The model wrote it. Whoever shows it has to say that.
 						'missing' => $this->get_missing( $messages, $round ),
 					) + $question
@@ -854,7 +861,9 @@ final class WP_AI_Client_Run_Agent {
 			if ( ! $answer ) {
 				return $is_over ? new WP_Error(
 					'agent_stopped',
-					__( 'It was stopped, because the time for it was over. What is done stays.' ),
+					$is_time
+						? __( 'It was stopped, because the time for it was over. What is done stays.' )
+						: __( 'It was stopped, because it needed many steps. What is done stays.' ),
 					array( 'missing' => $this->get_missing( $messages, $round ) )
 				) : null;
 			}
@@ -877,7 +886,7 @@ final class WP_AI_Client_Run_Agent {
 	 * @throws WP_Run_Pause When another request goes on.
 	 */
 	private function get_missing( array $messages, int $round ): string {
-		$messages[] = new UserMessage( array( new MessagePart( __( 'Your time is over. Do not call a function. Say in a few short sentences what is not done yet, with names or numbers, in the language of the request. The person reads this, and decides if you can go on.' ) ) ) );
+		$messages[] = new UserMessage( array( new MessagePart( __( 'You have to stop now. Do not call a function. Say in a few short sentences what is not done yet, with names or numbers, in the language of the request. The person reads this, and decides if you can go on.' ) ) ) );
 		$result     = wp_ai_client_generate_in_run( $this->run, "time-$round-missing", $this->get_whole_prompt( $messages ) );
 		try {
 			return is_wp_error( $result ) ? '' : wp_html_excerpt( self::join_texts( $result )->toText(), 1000, '…' );

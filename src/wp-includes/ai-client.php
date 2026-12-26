@@ -178,7 +178,7 @@ function wp_ai_client_generate_in_run( WP_Run $run, string $name, WP_AI_Client_P
  *
  * It has the time that the run got at its start, see `time_limit` of wp_start_run(). In the last quarter of it, it asks the
  * person if it can go on, and works on meanwhile. Without an answer, it stops at the limit, and the question has `missing`:
- * what the model says about the rest. A yes gives it the same time again. There is also a limit for the number of answers.
+ * what the model says about the rest. A yes gives it the same time again. There is also a limit for the number of answers, far above what normal work needs.
  *
  * An ability can ask the person with wp_ask_person(). The run waits then. The answer is `{ "action": "accept", "content":
  * { … } }`, or `{ "action": "decline", "reason": "…" }`, which the model gets, so that it can do something else. A question
