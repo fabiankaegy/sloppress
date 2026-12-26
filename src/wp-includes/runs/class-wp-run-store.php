@@ -197,10 +197,14 @@ final class WP_Run_Store {
 
 		$guard = null === $worker ? '' : $wpdb->prepare( " AND r.worker = %s AND r.state = 'running'", $worker );
 
-		// Two writers can take the same number, such as a worker and somebody who answers. The key refuses the second one.
+		// Two writers can take the same number, such as a worker and somebody who answers. The key refuses the second one, or
+		// the database ends one of them, because each waits for the other. With another wait for each, they do not meet again.
 		$suppress = $wpdb->suppress_errors();
 		$written  = false;
-		for ( $attempt = 0; $attempt < 5 && false === $written; $attempt++ ) {
+		for ( $attempt = 0; $attempt < 8 && false === $written; $attempt++ ) {
+			if ( $attempt ) {
+				usleep( random_int( 1000, 10000 * $attempt ) );
+			}
 			$written = $wpdb->query(
 				$wpdb->prepare(
 					'INSERT INTO %i (run_id, seq, time, part, type, data)
@@ -657,6 +661,44 @@ final class WP_Run_Store {
 		);
 
 		return $run && ( 'running' === $run->state || self::count( 'running' ) < WP_Run_Worker::get_max_runs() ) ? $run->id : null;
+	}
+
+	/**
+	 * Wakes up runs that wait although somebody has answered.
+	 *
+	 * An answer and the state after it are two writes. When PHP dies between them, nobody can answer again, because the
+	 * question is not open anymore, and nobody else would wake the run up.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @return bool Whether there was one.
+	 */
+	public static function wake_answered(): bool {
+		global $wpdb;
+
+		if ( ! self::is_installed() ) {
+			return false;
+		}
+
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT r.id FROM %i r WHERE r.state = 'waiting' AND EXISTS ( SELECT 1 FROM %i e WHERE e.run_id = r.id AND e.type = 'answer' ) ORDER BY r.state_since DESC LIMIT 100",
+				$wpdb->runs,
+				$wpdb->run_events
+			)
+		);
+
+		$is_any = false;
+		foreach ( $ids as $id ) {
+			$row = self::get( $id );
+			// Most of them have an old answer, and wait for the next one. A run does not wait for an early question.
+			if ( $row && ! array_filter( ( new WP_Run( $row ) )->get_questions(), static fn( array $question ): bool => empty( $question['is_early'] ) ) ) {
+				$is_any = self::change_state( $id, array( 'waiting' ), 'queued' ) || $is_any;
+			}
+		}
+		return $is_any;
 	}
 
 	/**
