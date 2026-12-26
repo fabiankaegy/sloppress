@@ -1169,7 +1169,10 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->assertContains( 'Edit drafts', $get( 'administrator', array( 'read', 'write' ), 'two' )['can'] );
 
 		$this->choose( 'apps', 'one', 'content', 'review' );
-		$this->assertContains( 'Propose changes to what visitors see', $get( 'administrator' )['can'] );
+		$drafts = $get( 'administrator' );
+		$this->assertContains( 'Edit drafts', $drafts['can'] );
+		$this->assertNotContains( 'Change what visitors see', array_merge( $drafts['can'], $drafts['asks'] ) );
+		$this->assertSame( array( 'This is the limit for the app “One”.' ), $drafts['reasons'] );
 		$this->assertSame( 0, get_current_user_id() );
 	}
 
