@@ -163,7 +163,7 @@ final class WP_AI_Client_Run_Agent {
 				return $result;
 			}
 
-			$wait  = $this->run->step(
+			$wait        = $this->run->step(
 				"$name-wait",
 				function () use ( $name, $try, $result ): array {
 					$answer = $this->run->within( $name );

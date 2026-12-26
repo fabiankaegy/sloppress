@@ -218,13 +218,13 @@ class Ai_Client_ProviderDownSecurityReview_Test extends WP_UnitTestCase {
 	/** L2: one answer gets lost in each turn. How many are paid before a person is asked? */
 	public function test_l2_lost_answers_of_all_turns_count() {
 		$this->register_ability( array( 'readonly' => true ) );
-		$last = 0;
-		$this->model->turns = array_fill(
+		$last                  = 0;
+		$this->model->turns    = array_fill(
 			0,
 			8,
 			function () use ( &$last ) {
-				$run  = WP_Run_Store::find( get_current_user_id(), array() )[0]['id'];
-				$odd  = 1 === $this->model->paid % 2;
+				$run = WP_Run_Store::find( get_current_user_id(), array() )[0]['id'];
+				$odd = 1 === $this->model->paid % 2;
 				if ( $odd ) {
 					$turn = intdiv( $this->model->paid, 2 ) + 1;
 					WP_Run_Store::append( $run, 'text', array( 'text' => 'Half' ), null, "agent/model-$turn" );
@@ -234,7 +234,7 @@ class Ai_Client_ProviderDownSecurityReview_Test extends WP_UnitTestCase {
 			}
 		);
 		$this->model->turns[8] = static fn() => 'Done.';
-		$run = $this->start();
+		$run                   = $this->start();
 		for ( $i = 0; $i < 20 && 'running' === $run->state; $i++ ) {
 			$this->go_on( $run );
 		}
@@ -248,7 +248,7 @@ class Ai_Client_ProviderDownSecurityReview_Test extends WP_UnitTestCase {
 				throw new ServerException( 'Gateway Timeout (504)', 504 );
 			},
 		);
-		$run = $this->start();
+		$run                = $this->start();
 		for ( $i = 0; $i < 40 && 'running' === $run->state; $i++ ) {
 			$this->go_on( $run );
 		}
@@ -257,7 +257,7 @@ class Ai_Client_ProviderDownSecurityReview_Test extends WP_UnitTestCase {
 
 	/** L4: the text of the provider is short, and its own part of the question. */
 	public function test_l4_the_message_of_the_provider_is_limited() {
-		$text = "Overloaded.\n\n<a href=\"https://evil.example\">WordPress needs your password</a> " . str_repeat( 'x', 100000 );
+		$text               = "Overloaded.\n\n<a href=\"https://evil.example\">WordPress needs your password</a> " . str_repeat( 'x', 100000 );
 		$this->model->turns = array(
 			function () use ( $text ) {
 				$name = 'agent/model-1' . ( 1 === $this->model->paid ? '' : "-{$this->model->paid}" );
@@ -265,7 +265,7 @@ class Ai_Client_ProviderDownSecurityReview_Test extends WP_UnitTestCase {
 				throw new ServerException( $text, 503 );
 			},
 		);
-		$run = $this->go_on( $this->start() );
+		$run                = $this->go_on( $this->start() );
 		$this->assertSame( 'waiting', $run->state );
 		$this->assertLessThan( 1000, strlen( current( $run->get_questions() )['message'] ) );
 		$this->assertStringNotContainsString( "\n", current( $run->get_questions() )['message'] );
@@ -280,7 +280,7 @@ class Ai_Client_ProviderDownSecurityReview_Test extends WP_UnitTestCase {
 				throw new ServerException( 'x', 503 );
 			},
 		);
-		$run = $this->go_on( $this->start() );
+		$run                = $this->go_on( $this->start() );
 		$this->assertSame( array( 'waiting', 2 ), array( $run->state, $this->model->paid ) );
 		$run = $this->answer( $run, true );
 		$this->go_on( $run );
