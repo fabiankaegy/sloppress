@@ -138,6 +138,7 @@ function wp_admin_app_get_templates_screen() {
 		'fields'         => $fields,
 		'actions'        => $actions,
 		'pluginActions'  => wp_admin_app_get_plugin_actions( $type, $modules['actions'] ),
+		'headerActions'  => wp_admin_app_get_header_actions( $type ),
 		'groups'         => $is_part ? array() : wp_admin_app_get_template_groups( $templates ),
 		'areas'          => $is_part ? array_values( get_allowed_block_template_part_areas() ) : array(),
 		'choices'        => $is_part ? array() : wp_admin_app_get_template_choices( $templates ),

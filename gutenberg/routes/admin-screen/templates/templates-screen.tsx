@@ -367,7 +367,6 @@ export function TemplatesScreen( { screen }: { screen: TemplatesData } ) {
 					: undefined
 			}
 			actions={ [
-				...plugins.headerActions,
 				{
 					id: 'add',
 					label: labels.add,
@@ -451,7 +450,6 @@ export function TemplatesScreen( { screen }: { screen: TemplatesData } ) {
 					onCreate={ create }
 				/>
 			) }
-			{ plugins.modal }
 		</AdminScreen>
 	);
 }
