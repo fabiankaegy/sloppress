@@ -184,6 +184,7 @@ final class WP_Block_Markup_Site_Checker {
 			$this->check_attributes( $block_type, $attributes, $has_html, $block_path );
 			$this->check_scripts( $name, $attributes, $block['innerHTML'], $block_path );
 			$this->check_raw_html( $name, $block['innerHTML'], $block_path );
+			$this->check_hidden( $block['attrs']['style'] ?? null, $block_path );
 			$this->check_bits( $block['innerHTML'], $block_path );
 			if ( 'core/block' === $name ) {
 				$this->check_instance( $attributes, $block['innerBlocks'], $block_path, $ancestors );
@@ -640,9 +641,13 @@ final class WP_Block_Markup_Site_Checker {
 		while ( $processor->next_tag() ) {
 			if ( 'SCRIPT' === $processor->get_tag() ) {
 				$this->add_problem( $path, 'unsafe_html', __( 'The HTML has a script.' ) );
+			} elseif ( in_array( $processor->get_tag(), array( 'BASE', 'STYLE', 'IFRAME' ), true ) ) {
+				// These belong into a block for HTML: a frame can run a script, and the others change the whole page.
+				/* translators: %s: Name of an HTML element. */
+				$this->add_problem( $path, 'unsafe_html', sprintf( __( 'The HTML has the element `%s`, which this block does not use.' ), strtolower( $processor->get_tag() ) ) );
 			}
 			foreach ( $processor->get_attribute_names_with_prefix( '' ) ?? array() as $attribute ) {
-				if ( str_starts_with( $attribute, 'on' ) ) {
+				if ( str_starts_with( $attribute, 'on' ) || 'srcdoc' === $attribute ) {
 					/* translators: %s: Name of an HTML attribute. */
 					$this->add_problem( $path, 'unsafe_html', sprintf( __( 'The HTML attribute `%s` runs a script.' ), $attribute ) );
 				} elseif ( in_array( $attribute, wp_kses_uri_attributes(), true ) && self::is_script( (string) $processor->get_attribute( $attribute ) ) ) {
@@ -712,6 +717,28 @@ final class WP_Block_Markup_Site_Checker {
 	}
 
 	/**
+	 * Finds CSS of a block that hides something. Visitors still get it, and everybody can find it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed  $style The `style` attribute, or a part of it.
+	 * @param string $path  Where the block is.
+	 */
+	private function check_hidden( $style, string $path ): void {
+		if ( ! is_array( $style ) ) {
+			return;
+		}
+		array_walk_recursive(
+			$style,
+			function ( $value, $key ) use ( $path ): void {
+				if ( 'css' === $key && is_string( $value ) && preg_match( '/display\s*:\s*none|visibility\s*:\s*hidden/i', $value ) ) {
+					$this->add_problem( $path, 'hidden_with_css', __( 'CSS only hides this. It is still on the page, and everybody can find it. To hide a block at a screen size, use `blockVisibility` in its `metadata`. If only some people may see something, such as prices for members, no style can do that, so say so.' ) );
+				}
+			}
+		);
+	}
+
+	/**
 	 * Finds live values that do not exist, so that visitors only see the text that was saved for them.
 	 *
 	 * @since 7.3.0
@@ -769,11 +796,12 @@ final class WP_Block_Markup_Site_Checker {
 	 * Checks if a URL runs a script when someone opens it.
 	 *
 	 * @since 7.3.0
+	 * @access private
 	 *
 	 * @param string $url URL.
 	 * @return bool Whether it does.
 	 */
-	private static function is_script( string $url ): bool {
+	public static function is_script( string $url ): bool {
 		// Browsers ignore spaces and control characters in the scheme.
 		return 1 === preg_match( '~^(?:javascript:|vbscript:|data:(?!(?:audio|font|image|video)/))~i', preg_replace( '/[\x00-\x20]+/', '', $url ) );
 	}

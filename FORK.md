@@ -593,9 +593,10 @@ Lists are short, and only have what people can insert. Anything else needs its n
 
 ### Requests for real agents
 
-**Intent:** Tests can show that an ability works, but not that an agent uses it well. So 20 requests that site owners make go to a real agent, with the abilities as its only tools, and a script compares the site before and after. The first run found that an agent could not put a button into a component, whatever it tried, and that nothing told it so.
+**Intent:** Tests can show that an ability works, but not that an agent uses it well. So requests that site owners make go to a real agent, with the abilities as its only tools, and a script compares the site before and after. The first run found that an agent could not put a button into a component, whatever it tried, and that nothing told it so.
 
-- Run it after a change to an ability, also when only a description or an error message changed: `tools/slopfork/agent-tasks/run.sh`. Its README explains the result. It costs about two dollars, so it is not part of CI.
+- Run it after a change to an ability, also when only a description or an error message changed: `tools/slopfork/agent-tasks/run.sh`. Its README explains the result. It costs about three dollars, so it is not part of CI.
+- Some of them are conversations: the person changes their mind, says no, or wants everything back.
 - An agent that did more than someone asked for is a worse result than one that says that it can not do something.
 - An agent must not get any other tool, so the script looks at the list that it really has, and stops otherwise.
 
@@ -622,6 +623,7 @@ An agent that changes one heading should not have to read and send the whole pag
 - Updating a block with no attributes repairs it, like "Attempt recovery" in the editor. The editor drops what does not fit, without a word. Here that is an error with each text and link that would be gone, until the agent puts it somewhere else in the same call, or says that it can go.
 - There is one way to write blocks. Every ability with `blocks` takes the same format, makes the same checks, and returns the same errors. A pattern becomes a copy of its blocks, but a synced pattern always stays a reference. Raw `content` is saved without these checks, as in core, and the answer has its `problems`.
 - **HTML in place of blocks is a problem** (`raw_html`): text or layout in a Custom HTML block, and controls or inline styles in a text. It works, but nobody can change it in the editor. Frames and scripts of other services are fine. The search for problems leaves it out, because people can want it.
+- **CSS of a block that hides something is a problem, too** (`hidden_with_css`). An agent hid the prices for members that way, and everybody could read them in the source.
 
 - **What belongs to a text is in the text.** WordPress stores a footnote in two places: a number in the text, and the note in the post meta `footnotes`. Abilities have the note where it belongs, as `<sup class="fn">Text of the note</sup>`. `WP_Block_Footnotes` puts it in when a post is read, and takes it out when it is saved, with the numbers and the block that shows the notes. So searching, replacing, moving, comparing and undoing need to know nothing about footnotes, and no number is ever without its note. Footnotes are the only block for which this is necessary. The others, such as menus, template parts, patterns and the logo, only point to something that has its own ability. If WordPress gets another block that keeps a part of its text in the meta of the post, do it in the same way.
 
