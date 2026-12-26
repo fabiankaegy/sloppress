@@ -55,7 +55,7 @@
 		wp.apiRequest( {
 			path: '/wp/v2/users/' + userId + '/application-passwords?_locale=user',
 			method: 'POST',
-			data: $codeField ? $.extend( { two_factor_code: $codeField.val() }, request ) : request
+			data: $codeField ? $.extend( {}, request, { [ $codeField.data( 'name' ) ]: $codeField.val() } ) : request
 		} ).always( function() {
 			$newAppPassButton.removeProp( 'aria-disabled' ).removeClass( 'disabled' );
 		} ).done( function( response ) {
@@ -84,9 +84,9 @@
 			 */
 			wp.hooks.doAction( 'wp_application_passwords_created_password', response, request );
 		} ).fail( function( xhr, textStatus, errorThrown ) {
-			// Someone with a second factor has to enter a code first.
+			// The person has to show who they are first.
 			if ( ! $codeField && xhr.responseJSON && 'two_factor_needed' === xhr.responseJSON.code ) {
-				addCodeField( xhr.responseJSON.message, xhr.responseJSON.data.url );
+				addCodeField( xhr.responseJSON.message, xhr.responseJSON.data );
 				return;
 			}
 			handleErrorResponse( xhr, textStatus, errorThrown );
@@ -221,20 +221,37 @@
 	}
 
 	/**
-	 * Adds the field for a code, and moves the focus there.
+	 * Adds the field for a code or the password, and moves the focus there.
 	 *
 	 * @param {string} message What to do.
-	 * @param {string} url     The page that asks for a passkey, for someone who has one.
+	 * @param {Object} data    What the server says about it.
+	 * @param {string} data.field `two_factor_code`, `account_confirmation` for the password, or an empty string when only
+	 *                            the page can ask.
+	 * @param {string} data.url   The page with the other ways, when there are any.
 	 */
-	function addCodeField( message, url ) {
-		$codeField = $( '<input type="text" id="new_application_password_code" class="input ltr" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" aria-describedby="new_application_password_code_desc" />' );
-		$( '<div class="form-field"></div>' )
-			.append( $( '<label for="new_application_password_code"></label>' ).text( wp.i18n.__( 'Authentication code' ) ) )
-			.append( $codeField )
+	function addCodeField( message, data ) {
+		var isPassword = 'two_factor_code' !== data.field,
+			$link = data.url ? $( '<p></p>' ).append( $( '<a></a>' ).attr( 'href', data.url ).text( isPassword ? wp.i18n.__( 'Confirm in another way' ) : wp.i18n.__( 'Use a passkey' ) ) ) : '',
+			$field = $( '<div class="form-field new-application-password-confirmation"></div>' );
+
+		$( '.new-application-password-confirmation', $appPassSection ).remove();
+		if ( data.field ) {
+			$codeField = $( '<input id="new_application_password_code" class="input ltr" autocapitalize="off" spellcheck="false" aria-describedby="new_application_password_code_desc" />' )
+				.attr( { type: isPassword ? 'password' : 'text', autocomplete: isPassword ? 'current-password' : 'one-time-code' } )
+				.data( 'name', data.field );
+			$field
+				.append( $( '<label for="new_application_password_code"></label>' ).text( isPassword ? wp.i18n.__( 'Your current password' ) : wp.i18n.__( 'Authentication code' ) ) )
+				.append( $codeField );
+		}
+		$field
 			.append( $( '<p class="description" id="new_application_password_code_desc"></p>' ).text( message ) )
-			.append( url ? $( '<p></p>' ).append( $( '<a></a>' ).attr( 'href', url ).text( wp.i18n.__( 'Use a passkey' ) ) ) : '' )
+			.append( $link )
 			.insertBefore( $newAppPassButton );
-		$codeField.on( 'keypress', clickOnEnter ).trigger( 'focus' );
+		if ( $codeField ) {
+			$codeField.on( 'keypress', clickOnEnter ).trigger( 'focus' );
+		} else {
+			$field.find( 'a' ).trigger( 'focus' );
+		}
 	}
 
 	/**
