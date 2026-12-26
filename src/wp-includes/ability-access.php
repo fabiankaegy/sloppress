@@ -1196,9 +1196,11 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 		$args['access'] = $abilities[ $name ];
 		if ( in_array( $name, array( 'core/content-create', 'core/content-update', 'core/content-blocks-update', 'core/content-blocks-undo' ), true ) ) {
 			$args['access']['review_callback'] = static fn( $input ) => _wp_propose_with_ability( $args['execute_callback'], $input );
-			// Why it wants this, for the person who has to agree. The ability ignores it, and a long one is cut later. It has no
-			// description, because it is part of every conversation, and the name says enough.
-			$args['input_schema']['properties']['reason'] = array( 'type' => 'string' );
+			if ( 'core/content-create' !== $name ) {
+				// Why it wants to change this, for the person who has to agree. The ability ignores it, and a long one is cut later.
+				// It has no description, because it is part of every conversation, and the name says enough.
+				$args['input_schema']['properties']['reason'] = array( 'type' => 'string' );
+			}
 		}
 	}
 	return $args;
