@@ -619,10 +619,11 @@ switch ( $action ) {
 		if ( ( ! $errors->has_errors() ) && isset( $_POST['pass1'] ) && ! empty( $_POST['pass1'] ) ) {
 			reset_password( $user, $_POST['pass1'] );
 			_wp_remove_passkeys_after_new_password( $user );
+			$passkeys_message = _wp_get_passkeys_after_new_password( $user );
 			login_header(
 				__( 'Password Reset' ),
 				wp_get_admin_notice(
-					__( 'Your password has been reset.' ) . ' <a class="login-next-step" href="' . esc_url( wp_login_url() ) . '">' . __( 'Log in' ) . '</a>',
+					__( 'Your password has been reset.' ) . ( $passkeys_message ? ' ' . $passkeys_message : '' ) . ' <a class="login-next-step" href="' . esc_url( wp_login_url() ) . '">' . __( 'Log in' ) . '</a>',
 					array(
 						'type'               => 'info',
 						'additional_classes' => array( 'message', 'reset-pass', 'login-instructions' ),

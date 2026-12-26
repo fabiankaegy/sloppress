@@ -223,3 +223,26 @@ function _wp_remove_passkeys_after_new_password( $user ) {
 		WP_Two_Factor::reset( $user );
 	}
 }
+
+/**
+ * Returns the sentence that says after a new password which passkeys still work, because people often change it when they
+ * are worried.
+ *
+ * @access private
+ *
+ * @param WP_User $user The user.
+ * @return string The HTML, or an empty string when nobody can log in with one.
+ */
+function _wp_get_passkeys_after_new_password( WP_User $user ): string {
+	$passkeys = null === wp_get_only_login_method() ? WP_Passkeys::get_all( $user->ID ) : array();
+	if ( ! $passkeys ) {
+		return '';
+	}
+
+	return sprintf(
+		/* translators: 1: Number of passkeys, 2: Their names. */
+		esc_html( _n( '%1$s passkey can still log in: %2$s.', '%1$s passkeys can still log in: %2$s.', count( $passkeys ) ) ),
+		number_format_i18n( count( $passkeys ) ),
+		esc_html( wp_sprintf( '%l', array_column( $passkeys, 'name' ) ) )
+	) . ' <a href="' . esc_url( WP_Two_Factor::get_url() ) . '">' . esc_html( _n( 'Check it', 'Check them', count( $passkeys ) ) ) . '</a>';
+}
