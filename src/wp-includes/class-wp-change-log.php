@@ -161,6 +161,22 @@ final class WP_Change_Log {
 	private static $is_writing = false;
 
 	/**
+	 * How many posts are being inserted right now. There can be one inside of another.
+	 *
+	 * @since 7.3.0
+	 * @var int
+	 */
+	private static $is_inserting = 0;
+
+	/**
+	 * IDs of the posts that are being deleted right now, as keys.
+	 *
+	 * @since 7.3.0
+	 * @var array<int, bool>
+	 */
+	private static $deleting = array();
+
+	/**
 	 * Adds the hooks.
 	 *
 	 * @since 7.3.0
@@ -175,6 +191,15 @@ final class WP_Change_Log {
 		add_filter( 'wp_privacy_personal_data_erasers', array( self::class, 'add_eraser' ) );
 		add_action( 'shutdown', array( self::class, 'leave' ), PHP_INT_MIN );
 
+		add_action( 'pre_post_insert', static fn() => ++self::$is_inserting, 0, 0 );
+		$insert = static function ( bool $is_update ): void {
+			self::$is_inserting = max( 0, self::$is_inserting - ( $is_update ? 0 : 1 ) );
+		};
+		add_action( 'wp_insert_post', static fn( $post_id, $post = null, $is_update = true ) => $insert( (bool) $is_update ), -1, 3 );
+		// WordPress ends here for a file.
+		add_action( 'add_attachment', static fn() => $insert( false ), -1, 0 );
+		add_action( 'add_attachment', static fn( $post_id ) => self::after_new_post( $post_id, get_post( $post_id ), false ), 0 );
+		add_action( 'attachment_updated', array( self::class, 'after_post' ), 0, 2 );
 		add_action( 'pre_post_update', array( self::class, 'before_post' ), PHP_INT_MAX, 2 );
 		add_action( 'post_updated', array( self::class, 'after_post' ), 0, 2 );
 		add_action( '_wp_put_post_revision', array( self::class, 'after_revision' ), 0 );
@@ -182,12 +207,17 @@ final class WP_Change_Log {
 		add_action( 'wp_insert_post', array( self::class, 'after_new_post' ), 0, 3 );
 		add_action( 'before_delete_post', array( self::class, 'before_delete' ), 0, 2 );
 		add_action( 'delete_attachment', array( self::class, 'before_delete' ), 0, 2 );
+		// A plugin can do these actions with fewer arguments than WordPress.
+		// WordPress has cleared the cache of a post after the second one, but it only has the first one for files.
+		add_action( 'deleted_post', static fn( $post_id, $post = null ) => $post instanceof WP_Post && 'attachment' === $post->post_type && self::is_on( $post ) ? self::note_post( $post, true ) : null, 0, 2 );
+		add_action( 'after_delete_post', static fn( $post_id, $post = null ) => $post instanceof WP_Post && self::is_on( $post ) ? self::note_post( $post, true ) : null, 0, 2 );
 
 		// Once before and once after: the first one is there also when PHP stops in between.
 		add_action( 'created_term', array( self::class, 'after_new_term' ), 0, 3 );
 		add_action( 'edit_terms', static fn( $term_id ) => self::note_term( $term_id, true ), 0 );
 		add_action( 'edited_term', static fn( $term_id ) => self::note_term( $term_id, false ), 0 );
 		add_action( 'pre_delete_term', array( self::class, 'before_delete_term' ), PHP_INT_MAX, 2 );
+		add_action( 'delete_term', static fn( $term_id, $tt_id = 0, $taxonomy = '', $term = null ) => self::is_on() && $term instanceof WP_Term ? self::note_changed_term( $term, 'delete' ) : null, 0, 4 );
 		foreach ( array( 'add_term_relationship', 'added_term_relationship', 'delete_term_relationships', 'deleted_term_relationships' ) as $hook ) {
 			$is_now = in_array( $hook, array( 'add_term_relationship', 'delete_term_relationships' ), true );
 			add_action( $hook, static fn( $post_id, $tt_ids, $taxonomy ) => self::note_terms( $post_id, $taxonomy, $is_now ), 0, 3 );
@@ -201,6 +231,9 @@ final class WP_Change_Log {
 		add_action( 'update_option', static fn( $name, $old, $value ) => self::note_option( $name, array( 'value' => $old ), $value ), 0, 3 );
 		add_action( 'add_option', static fn( $name, $value ) => self::note_option( $name, array(), $value ), 0, 2 );
 		add_action( 'delete_option', static fn( $name ) => self::note_option( $name, array( 'value' => get_option( $name ) ), null ), 0 );
+		foreach ( array( 'updated_option', 'added_option', 'deleted_option' ) as $hook ) {
+			add_action( $hook, static fn( $name ) => self::after_option( $name, 'deleted_option' === $hook ? 'delete' : 'update' ), 0 );
+		}
 
 		self::add_sentences();
 	}
@@ -413,6 +446,11 @@ final class WP_Change_Log {
 		}
 
 		$outer         = array( self::$id, self::$title, self::$site_id );
+		if ( '' === self::$id ) {
+			// In case the database refused a post before.
+			self::$is_inserting = 0;
+			self::$deleting     = array();
+		}
 		self::$id      = $id;
 		self::$title   = $title;
 		self::$site_id = get_current_blog_id();
@@ -587,9 +625,14 @@ final class WP_Change_Log {
 			}
 			self::$records[ get_current_blog_id() . ":{$id}" ] = $record_id;
 		}
-		$name = self::PREFIX . $key;
-		$row  = get_post_meta( $record_id, $name, true );
-		if ( is_array( $row ) ) {
+		if ( str_starts_with( $key, 'item:' ) ) {
+			// This is what people read, and not a value that can go back.
+			self::set_row( $record_id, $key, $before, is_array( self::get_row( $record_id, $key ) ) );
+			return;
+		}
+		$row      = self::get_row( $record_id, $key );
+		$is_there = is_array( $row );
+		if ( $is_there ) {
 			// Only the first one was there before the change. What somebody else did since must not go back with it.
 			$current = $is_now ? self::get_value( $before, 'post_content' ) : null;
 			$before  = null === $current || self::get_hash( $current ) === $row['after'] ? $row['before'] : self::get_value_without_change( $key, $row, $before );
@@ -602,7 +645,74 @@ final class WP_Change_Log {
 			// Single blocks can go back later, also when others are different by then.
 			$row['left'] = array( 'value' => $after );
 		}
-		update_post_meta( $record_id, $name, wp_slash( $row ) );
+		self::set_row( $record_id, $key, $row, $is_there );
+	}
+
+	/**
+	 * Reads rows of a change.
+	 *
+	 * `get_post_meta()` reads all of them again after each write, with the content of each post.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int      $record_id ID of the change.
+	 * @param string[] $keys      What they are about.
+	 * @return array[] The rows that are there, by their key.
+	 */
+	private static function get_rows( int $record_id, array $keys ): array {
+		global $wpdb;
+
+		$rows    = array();
+		$names   = array_map( static fn( string $key ): string => self::PREFIX . $key, $keys );
+		$places  = implode( ', ', array_fill( 0, count( $names ), '%s' ) );
+		$results = $wpdb->get_results( $wpdb->prepare( "SELECT meta_key, meta_value FROM $wpdb->postmeta WHERE post_id = %d AND meta_key IN ( $places )", $record_id, ...$names ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		foreach ( $results as $result ) {
+			$rows[ substr( $result->meta_key, strlen( self::PREFIX ) ) ] = maybe_unserialize( $result->meta_value );
+		}
+		return array_filter( $rows, 'is_array' );
+	}
+
+	/**
+	 * Reads one row of a change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $record_id ID of the change.
+	 * @param string $key       What it is about.
+	 * @return array|null The row, or null if there is none.
+	 */
+	private static function get_row( int $record_id, string $key ): ?array {
+		return self::get_rows( $record_id, array( $key ) )[ $key ] ?? null;
+	}
+
+	/**
+	 * Writes one row of a change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int    $record_id ID of the change.
+	 * @param string $key       What it is about.
+	 * @param array  $row       The row.
+	 * @param bool   $is_there  Whether there is one already.
+	 */
+	private static function set_row( int $record_id, string $key, array $row, bool $is_there ): void {
+		global $wpdb;
+
+		$where = array(
+			'post_id'  => $record_id,
+			'meta_key' => self::PREFIX . $key, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+		);
+		$value = array( 'meta_value' => maybe_serialize( $row ) ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+		if ( $is_there ) {
+			$wpdb->update( $wpdb->postmeta, $value, $where );
+		} else {
+			$wpdb->insert( $wpdb->postmeta, $where + $value );
+		}
+		wp_cache_delete( $record_id, 'post_meta' );
 	}
 
 	/**
@@ -679,9 +789,9 @@ final class WP_Change_Log {
 	public static function after_revision( $revision_id ): void {
 		$revision = self::is_on() ? get_post( $revision_id ) : null;
 		$record   = $revision && ! wp_is_post_autosave( $revision ) ? self::find( self::get_id() ) : null;
-		$key      = $revision ? self::PREFIX . "post:{$revision->post_parent}:post_content" : '';
-		$row      = $record ? get_post_meta( $record->ID, $key, true ) : '';
-		if ( ! is_array( $row ) || self::get_hash( $revision->post_content ) !== $row['after'] ) {
+		$key      = $revision ? "post:{$revision->post_parent}:post_content" : '';
+		$row      = $record ? self::get_row( $record->ID, $key ) : null;
+		if ( ! $row || self::get_hash( $revision->post_content ) !== $row['after'] ) {
 			return;
 		}
 		$row['revision'] = $revision->ID;
@@ -689,9 +799,7 @@ final class WP_Change_Log {
 			// Nobody deletes it, so it does not have to be here too.
 			$row['left'] = array( 'revision' => $revision->ID );
 		}
-		self::$is_writing = true;
-		update_post_meta( $record->ID, $key, wp_slash( $row ) );
-		self::$is_writing = false;
+		self::set_row( $record->ID, $key, $row, true );
 	}
 
 	/**
@@ -704,6 +812,80 @@ final class WP_Change_Log {
 	private static function get_hash( $value ): string {
 		// The database returns numbers as text.
 		return md5( is_scalar( $value ) ? (string) $value : (string) wp_json_encode( $value ) );
+	}
+
+	/**
+	 * Notes an item after it was changed, and tells it to whoever shows the progress.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $kind   What it is: `post`, `term` or `option`.
+	 * @param array  $item   The item with its `type`, `id` and `title`.
+	 * @param string $action `create`, `update`, `trash`, or `delete`.
+	 */
+	private static function note_item( string $kind, array $item, string $action ): void {
+		$key    = "item:{$kind}:{$item['id']}";
+		$record = self::find( self::get_id() );
+		$old    = $record ? self::get_row( $record->ID, $key ) : null;
+		if ( $old && ( $action === $old['action'] || ( 'update' === $action && 'create' === $old['action'] ) ) ) {
+			return;
+		}
+		$item = array_intersect_key( $item, array_flip( array( 'type', 'id', 'title' ) ) ) + array( 'action' => $action );
+		self::write( $key, $item, '' );
+
+		/**
+		 * Fires after an item was changed for an app or an agent, as part of a change that can be undone.
+		 *
+		 * It fires once for each item of a change, and again only when the action is another one, for example when a post
+		 * is updated first and moved to the trash later.
+		 *
+		 * @since 7.3.0
+		 *
+		 * @param array  $item {
+		 *     The item.
+		 *
+		 *     @type string     $type   Post type, taxonomy, or `option`.
+		 *     @type int|string $id     ID of the post or term, or name of the setting.
+		 *     @type string     $title  Its title right after the change. Nobody can look it up after it was deleted.
+		 *     @type string     $action `create`, `update`, `trash`, or `delete`.
+		 *     @type int        $site   ID of the site, if it is another one of a network.
+		 * }
+		 * @param string $change ID of the change, see wp_run_as_change().
+		 */
+		do_action( 'wp_change_noted', $item + self::get_site_of_item(), self::get_id() );
+	}
+
+	/**
+	 * Notes a post after it was changed.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post       Post.
+	 * @param bool    $is_deleted Optional. Whether it was deleted for good. Default false.
+	 */
+	private static function note_post( WP_Post $post, bool $is_deleted = false ): void {
+		if ( ! $is_deleted && ( self::$is_inserting || isset( self::$deleting[ $post->ID ] ) ) ) {
+			// Its terms and its meta come first when it is added, and go first when it is deleted.
+			return;
+		}
+		unset( self::$deleting[ $post->ID ] );
+		$record = self::find( self::get_id() );
+		$has    = static fn( string $key ): bool => $record && null !== self::get_row( $record->ID, $key );
+		$action = $has( "new:{$post->ID}" ) ? 'create' : 'update';
+		if ( $is_deleted ) {
+			$action = 'delete';
+		} elseif ( 'trash' === $post->post_status && $has( "post:{$post->ID}:post_status" ) ) {
+			$action = 'trash';
+		}
+		self::note_item(
+			'post',
+			array(
+				'type'  => $post->post_type,
+				'id'    => $post->ID,
+				'title' => $post->post_title,
+			),
+			$action
+		);
 	}
 
 	/**
@@ -778,14 +960,21 @@ final class WP_Change_Log {
 		if ( ! $record ) {
 			return;
 		}
+		$get_key    = static fn( string $field ): string => "post:{$post_id}:{$field}";
+		$rows       = self::get_rows( $record->ID, array( "new:{$post_id}", ...array_map( $get_key, self::FIELDS ) ) );
+		$is_changed = false;
 		foreach ( self::FIELDS as $field ) {
-			$row = get_post_meta( $record->ID, self::PREFIX . "post:{$post_id}:{$field}", true );
-			if ( is_array( $row ) && self::get_hash( $post->$field ) !== $row['after'] ) {
-				self::write( "post:{$post_id}:{$field}", $row['before'], $post->$field );
+			$row        = $rows[ $get_key( $field ) ] ?? null;
+			$is_changed = $is_changed || $row;
+			if ( $row && self::get_hash( $post->$field ) !== $row['after'] ) {
+				self::write( $get_key( $field ), $row['before'], $post->$field );
 			}
 		}
-		if ( get_post_meta( $record->ID, self::PREFIX . "new:{$post_id}", true ) ) {
+		if ( isset( $rows[ "new:{$post_id}" ] ) ) {
 			self::write( "new:{$post_id}", array(), self::get_state( $post ) );
+		}
+		if ( $is_changed ) {
+			self::note_post( $post );
 		}
 	}
 
@@ -801,6 +990,7 @@ final class WP_Change_Log {
 	public static function after_status( $status, $before, $post ): void {
 		if ( $status !== $before && 'new' !== $before && 'auto-draft' !== $before && self::is_on( $post ) ) {
 			self::write( "post:{$post->ID}:post_status", array( 'value' => $before ), $status );
+			self::note_post( $post );
 		}
 	}
 
@@ -817,6 +1007,7 @@ final class WP_Change_Log {
 		// The one for the global styles is there as soon as somebody reads them.
 		if ( ! $is_update && 'auto-draft' !== $post->post_status && 'wp_global_styles' !== $post->post_type && self::is_on( $post ) ) {
 			self::write( "new:{$post_id}", array(), self::get_state( $post ) );
+			self::note_post( $post );
 		}
 	}
 
@@ -842,6 +1033,7 @@ final class WP_Change_Log {
 	 */
 	public static function before_delete( $post_id, $post ): void {
 		if ( $post && self::is_on( $post ) ) {
+			self::$deleting[ $post->ID ] = true;
 			/* translators: %s: Title of a post or a file. */
 			self::note( static fn() => sprintf( __( '“%s” was deleted permanently.' ), $post->post_title ) );
 		}
@@ -862,6 +1054,9 @@ final class WP_Change_Log {
 		if ( $post && is_object_in_taxonomy( $post->post_type, $taxonomy ) ) {
 			$terms = self::get_terms( $post_id, $taxonomy );
 			self::write( "terms:{$post_id}:{$taxonomy}", array( 'value' => $terms ), $terms, $is_now );
+			if ( ! $is_now ) {
+				self::note_post( $post );
+			}
 		}
 	}
 
@@ -908,6 +1103,7 @@ final class WP_Change_Log {
 		// WordPress adds these on its own, and nobody sees them.
 		if ( $term && ! in_array( $term->taxonomy, array( 'wp_theme', 'wp_template_part_area' ), true ) ) {
 			self::write( "term:{$term_id}:new", array(), $term->name );
+			self::note_changed_term( $term, 'create' );
 		}
 	}
 
@@ -924,6 +1120,29 @@ final class WP_Change_Log {
 		foreach ( $term ? self::TERM_FIELDS : array() as $field ) {
 			self::write( "term:{$term_id}:{$field}", array( 'value' => $term->$field ), $term->$field, $is_now );
 		}
+		if ( $term && ! $is_now ) {
+			self::note_changed_term( $term, 'update' );
+		}
+	}
+
+	/**
+	 * Notes a term after it was changed.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Term $term   Term.
+	 * @param string  $action See `note_item()`.
+	 */
+	private static function note_changed_term( WP_Term $term, string $action ): void {
+		self::note_item(
+			'term',
+			array(
+				'type'  => $term->taxonomy,
+				'id'    => $term->term_id,
+				'title' => $term->name,
+			),
+			$action
+		);
 	}
 
 	/**
@@ -1003,6 +1222,9 @@ final class WP_Change_Log {
 		if ( $post && self::has_meta( $post, $key ) ) {
 			$values = get_post_meta( $post_id, $key );
 			self::write( "meta:{$post_id}:{$key}", array( 'value' => $values ), $values, $is_now );
+			if ( ! $is_now ) {
+				self::note_post( $post );
+			}
 		}
 	}
 
@@ -1033,12 +1255,28 @@ final class WP_Change_Log {
 	}
 
 	/**
+	 * Notes a setting after it was changed.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name   Name of the option.
+	 * @param string $action See `note_item()`.
+	 */
+	private static function after_option( $name, string $action ): void {
+		$record = self::is_on() ? self::find( self::get_id() ) : null;
+		if ( $record && self::get_row( $record->ID, "option:{$name}" ) ) {
+			self::note_item( 'option', self::describe_option( $name ), $action );
+		}
+	}
+
+	/**
 	 * Reads the rows of a change.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param WP_Post $record The change.
 	 * @return array {
+	 *     @type array    $items   What people call each item, by its kind and ID.
 	 *     @type array    $posts   What changed in each post, by ID: `is_new`, and rows in `post`, `terms` and `meta`.
 	 *     @type array    $options Rows by the name of the option.
 	 *     @type array    $terms   Rows of each term, by ID: its fields, `new`, and `gone`.
@@ -1048,6 +1286,11 @@ final class WP_Change_Log {
 	 */
 	private static function read( WP_Post $record ): array {
 		$changes = array(
+			'items'   => array(
+				'post'   => array(),
+				'option' => array(),
+				'term'   => array(),
+			),
 			'posts'   => array(),
 			'options' => array(),
 			'terms'   => array(),
@@ -1060,7 +1303,10 @@ final class WP_Change_Log {
 			}
 			$row                 = maybe_unserialize( $values[0] );
 			list( $kind, $rest ) = explode( ':', substr( $key, strlen( self::PREFIX ) ), 2 );
-			if ( 'note' === $kind ) {
+			if ( 'item' === $kind ) {
+				list( $kind, $id )                 = explode( ':', $rest, 2 );
+				$changes['items'][ $kind ][ $id ] = $row;
+			} elseif ( 'note' === $kind ) {
 				$changes['notes'][] = $row['before']['value'];
 			} elseif ( 'site' === $kind ) {
 				$changes['sites'][] = (int) $rest;
@@ -1125,10 +1371,28 @@ final class WP_Change_Log {
 		self::for_each_site(
 			$record,
 			static function ( array $changes ) use ( &$result ): bool {
-				$ids = array_keys( $changes['posts'] );
-				_prime_post_caches( array_slice( $ids, 0, self::MAX_NAMES ), false, false );
+				$items = $changes['items'];
+				// One that was deleted for good is only in the items.
+				$ids = array_keys( $changes['posts'] + $items['post'] );
 				$result['count'] += count( $ids ) + count( $changes['options'] ) + count( $changes['terms'] );
-				array_push( $result['items'], ...array_map( array( self::class, 'describe_post' ), array_slice( $ids, 0, self::MAX_NAMES ) ), ...array_map( array( self::class, 'describe_option' ), array_keys( $changes['options'] ) ), ...array_map( array( self::class, 'describe_term' ), array_keys( $changes['terms'] ), $changes['terms'] ) );
+				$ids = array_slice( $ids, 0, self::MAX_NAMES );
+				_prime_post_caches( $ids, false, false );
+				$add = static function ( array $item, string $kind ) use ( &$result, $items ): void {
+					$noted = $items[ $kind ][ $item['id'] ] ?? array();
+					if ( 'delete' === ( $noted['action'] ?? '' ) ) {
+						$item = array( 'title' => $noted['title'] ) + array( 'type' => $noted['type'] ) + $item;
+					}
+					$result['items'][] = $item + array( 'action' => $noted['action'] ?? 'update' );
+				};
+				foreach ( $ids as $id ) {
+					$add( self::describe_post( $id ), 'post' );
+				}
+				foreach ( array_keys( $changes['options'] ) as $name ) {
+					$add( self::describe_option( $name ), 'option' );
+				}
+				foreach ( $changes['terms'] as $term_id => $rows ) {
+					$add( self::describe_term( $term_id, $rows ), 'term' );
+				}
 				array_push( $result['cannot_undo'], ...$changes['notes'] );
 				return true;
 			}
