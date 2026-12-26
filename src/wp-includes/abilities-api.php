@@ -364,7 +364,10 @@ declare( strict_types = 1 );
  *                                                     except for abilities that are `readonly`. It always is with the
  *                                                     annotation `open_world`, which each ability needs that opens an
  *                                                     address from its input: an agent could send in it what it has
- *                                                     read. With `'always'`, no setting can turn the question off. See
+ *                                                     read. With `'always'`, no setting can turn the question off. With
+ *                                                     `'connected'`, one that is `readonly` needs nobody, also with
+ *                                                     `open_world`: only for reading from a service that somebody
+ *                                                     has connected with the site. See
  *                                                     WP_Ability::needs_person() and ::always_needs_person().
  *     @type callable             $approval_scope_callback Optional. Gets the input, and returns a name for what a yes also
  *                                                     allows in the same task, or null. See

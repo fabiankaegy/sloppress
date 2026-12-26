@@ -9,34 +9,9 @@
 	max-width: 560px;
 }
 
-.admin-app__outcomes {
+.admin-app__application-host {
 	display: grid;
-	grid-template-columns: max-content minmax(0, 1fr);
-	gap: var(--wpds-dimension-gap-2xl) var(--wpds-dimension-gap-xl);
-	margin: 0;
-	font: var(--wp-admin-text-body);
-}
-
-.admin-app__outcomes dt {
-	font: var(--wp-admin-text-label);
-}
-
-.admin-app__outcomes dd {
-	display: flex;
-	flex-direction: column;
-	gap: var(--wpds-dimension-gap-sm);
-	margin: 0;
-	color: var(--wpds-color-foreground-content-neutral-weak);
-}
-
-/* The address of the application is what the user has to look at. */
-.admin-app__outcomes code {
-	padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);
-	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
-	border-radius: var(--wpds-border-radius-sm);
-	background: var(--wpds-color-background-surface-neutral-weak);
-	color: var(--wpds-color-foreground-content-neutral);
-	font-size: var(--wpds-typography-font-size-md);
+	gap: var(--wpds-dimension-gap-xs);
 	overflow-wrap: anywhere;
 }
 
@@ -91,27 +66,4 @@
 	color: var(--wpds-color-foreground-content-neutral-weak);
 	overflow-wrap: anywhere;
 	white-space: normal;
-}
-
-@container (max-width: 720px) {
-	.admin-app__outcomes {
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--wpds-dimension-gap-sm);
-	}
-
-	.admin-app__outcomes dd + dt {
-		margin-block-start: var(--wpds-dimension-gap-lg);
-	}
-}
-
-/* On phones, the two answers do not fit next to each other. */
-.admin-app__answers {
-	flex-wrap: wrap;
-}
-
-@media (max-width: 600px) {
-	.admin-app__answers > * {
-		flex: 1 0 100%;
-		justify-content: center;
-	}
 }
