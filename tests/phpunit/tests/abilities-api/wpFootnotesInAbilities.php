@@ -39,7 +39,16 @@ class Tests_Abilities_API_WpFootnotesInAbilities extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		register_block_core_footnotes_post_meta();
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->log_in( 'administrator' );
+	}
+
+	private function log_in( string $role ): void {
+		$id = self::factory()->user->create( array( 'role' => $role ) );
+		if ( is_multisite() && 'administrator' === $role ) {
+			grant_super_admin( $id );
+		}
+		wp_set_current_user( $id );
+		kses_init();
 	}
 
 	private static function p( string $text ): array {
@@ -112,7 +121,9 @@ class Tests_Abilities_API_WpFootnotesInAbilities extends WP_UnitTestCase {
 		clean_post_cache( $id );
 		$content = get_post( $id )->post_content;
 		$notes   = json_decode( (string) get_post_meta( $id, 'footnotes', true ), true ) ?? array();
-		preg_match_all( '~<sup data-fn="([^"]+)" class="fn"><a href="#([^"]+)" id="([^"]+)-link">(\d+)</a></sup>~', $content, $matches );
+		// The filter for people without all HTML writes the attributes in another order.
+		$expected = current_user_can( 'unfiltered_html' ) ? 'data-fn="([^"]+)" class="fn"' : 'class="fn" data-fn="([^"]+)"';
+		preg_match_all( "~<sup {$expected}><a href=\"#([^\"]+)\" id=\"([^\"]+)-link\">(\d+)</a></sup>~", $content, $matches );
 		$this->assertSame( substr_count( $content, '<sup' ), count( $matches[0] ), $content );
 		$ids = array_column( $notes, 'id' );
 		$this->assertSame( array( $ids, $ids, $ids ), array_slice( $matches, 1, 3 ) );
@@ -242,6 +253,13 @@ class Tests_Abilities_API_WpFootnotesInAbilities extends WP_UnitTestCase {
 		$this->assertSame( $before, array( get_post( $id )->post_content, $this->get_notes( $id ) ) );
 	}
 
+	public function test_authors_can_do_the_same() {
+		$this->log_in( 'author' );
+		$this->assertFalse( current_user_can( 'unfiltered_html' ) );
+		$this->test_undoing_an_older_request_keeps_the_newer_notes();
+		$this->test_undo_brings_the_note_back();
+	}
+
 	public function test_undoing_a_note_that_a_person_changed_since_leaves_it() {
 		$id = $this->create( 'A', 'B' );
 		wp_run_as_change( 'first', fn() => $this->write( $id, 0, 'A<sup class="fn">a</sup>' ) );
@@ -313,6 +331,7 @@ class Tests_Abilities_API_WpFootnotesInAbilities extends WP_UnitTestCase {
 
 	public static function data_what_is_not_possible(): array {
 		return array(
+			'a script in it' => array( 'unsafe_html', self::p( 'A<sup class="fn">a<b onclick="alert(1)">b</b></sup>' ) ),
 			'only a number'  => array( 'footnote_without_text', self::p( 'A<sup class="fn">1</sup>' ) ),
 			'nothing in it'  => array( 'footnote_without_text', self::p( 'A<sup class="fn"></sup>' ) ),
 			'synced pattern' => array( 'footnote_not_supported', self::p( 'A<sup class="fn">a</sup>' ), 'wp_block' ),

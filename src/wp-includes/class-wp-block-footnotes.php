@@ -146,13 +146,16 @@ final class WP_Block_Footnotes {
 		$used         = array();
 		$errors       = new WP_Error();
 		$is_supported = self::is_supported( $post_type );
+		// For people without `unfiltered_html`, WordPress writes them in another order. So this is the same text after a save.
+		$can_use_all    = current_user_can( 'unfiltered_html' );
+		$get_attributes = static fn( string $id ): string => $can_use_all ? "data-fn=\"{$id}\" class=\"fn\"" : "class=\"fn\" data-fn=\"{$id}\"";
 		if ( preg_match( '/\\\\u003csup[^<>]*?class=\\\\u0022fn\\\\u0022/', $content ) ) {
 			$errors->add( 'footnote_not_supported', __( 'Text in a synced pattern can not have footnotes.' ) );
 		}
 
 		$content = self::replace(
 			$content,
-			static function ( array $place ) use ( $notes, &$used, $errors, $is_supported ): ?string {
+			static function ( array $place ) use ( $notes, &$used, $errors, $is_supported, $get_attributes ): ?string {
 				$id   = $place['id'];
 				$note = trim( $place['html'] );
 				if ( self::is_number( $place ) ) {
@@ -171,7 +174,7 @@ final class WP_Block_Footnotes {
 				}
 				$used[ $id ] = $note;
 				$number      = count( $used );
-				return "<sup data-fn=\"{$id}\" class=\"fn\"><a href=\"#{$id}\" id=\"{$id}-link\">{$number}</a></sup>";
+				return "<sup {$get_attributes( $id )}><a href=\"#{$id}\" id=\"{$id}-link\">{$number}</a></sup>";
 			}
 		);
 		if ( $errors->has_errors() ) {
