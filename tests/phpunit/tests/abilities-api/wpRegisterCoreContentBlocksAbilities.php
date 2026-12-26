@@ -577,6 +577,67 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$this->assertStringContainsString( 'line-height:2', get_post( $result['id'] )->post_content );
 	}
 
+	/**
+	 * A text from a stranger can tell an agent what to write, and an administrator can save all HTML.
+	 *
+	 * @dataProvider data_html_that_runs_or_changes_the_page
+	 */
+	public function test_changes_nothing_when_html_runs_or_changes_the_page( string $html ) {
+		$this->log_in( 'administrator' );
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+		}
+		$this->assertTrue( current_user_can( 'unfiltered_html' ) );
+		$id     = $this->create_with_paragraphs( array( 'Text' ), array( 'post_type' => 'page' ) );
+		$before = get_post( $id )->post_content;
+		$ref    = $this->execute( 'get', $id )['blocks'][0]['ref'];
+		$edits  = array(
+			array(
+				'action'     => 'update',
+				'ref'        => $ref,
+				'attributes' => array( 'content' => $html ),
+			),
+			array(
+				'action' => 'insert',
+				'blocks' => array( $this->get_paragraph( $html ) ),
+			),
+			array(
+				'action'  => 'replace',
+				'find'    => 'Text',
+				'replace' => $html,
+			),
+		);
+		foreach ( $edits as $edit ) {
+			$result = $this->execute( 'update', $id, array( 'edits' => array( $edit ) ) );
+			clean_post_cache( $id );
+			$content = get_post( $id )->post_content;
+			if ( 'replace' === $edit['action'] && ! is_wp_error( $result ) ) {
+				// It puts in a text, so people see the tags, and they do nothing.
+				$this->assertStringNotContainsString( $html, $content );
+				$this->assertSame( array(), array_filter( WP_Block_Markup::validate( $content, 'page' ), static fn( $problem ) => 'unsafe_html' === $problem['code'] ) );
+				continue;
+			}
+			$this->assertSame( 'unsafe_html', $result->get_error_code(), $edit['action'] );
+			$this->assertSame( $before, $content );
+		}
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function data_html_that_runs_or_changes_the_page(): array {
+		return array(
+			'script'         => array( 'A<script>alert(1)</script>' ),
+			'event'          => array( '<img src="x" onerror="alert(1)">' ),
+			'frame'          => array( '<iframe src="https://example.com/"></iframe>' ),
+			'frame with own' => array( '<iframe srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"></iframe>' ),
+			'style'          => array( '<style>body{display:none}</style>' ),
+			'base'           => array( '<base href="https://example.com/">Text' ),
+		);
+	}
+
 	public function test_creates_nothing_if_there_is_a_problem_with_a_block() {
 		$this->log_in( 'administrator' );
 		foreach (

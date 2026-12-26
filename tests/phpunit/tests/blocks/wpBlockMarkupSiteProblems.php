@@ -374,13 +374,14 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 	 */
 	public static function data_scripts(): array {
 		return array(
-			'link in text'         => array( '<!-- wp:paragraph --><p><a href=" java&#10;script:alert(1)">Hi</a></p><!-- /wp:paragraph -->', 1 ),
-			'button'               => array( '<!-- wp:buttons --><!-- wp:button --><div class="wp-block-button"><a href="JavaScript:alert(1)">Hi</a></div><!-- /wp:button --><!-- /wp:buttons -->', 1 ),
-			'in the block comment' => array( '<!-- wp:navigation --><!-- wp:navigation-link {"label":"x","url":"javascript:alert(1)"} /--><!-- /wp:navigation -->', 1 ),
-			'data URL'             => array( '<!-- wp:paragraph --><p><a href="data:text/html,<b>">Hi</a></p><!-- /wp:paragraph -->', 1 ),
-			'event handler'        => array( '<!-- wp:paragraph --><p><b onclick="alert(1)">Hi</b><script>1</script></p><!-- /wp:paragraph -->', 2 ),
-			'safe'                 => array( '<!-- wp:paragraph --><p>javascript: <a href="/javascript:1">Hi</a><img src="data:image/png;base64,AA"></p><!-- /wp:paragraph -->', 0 ),
-			'own HTML'             => array( '<!-- wp:html --><script>1</script><!-- /wp:html -->', 0 ),
+			'link in text'          => array( '<!-- wp:paragraph --><p><a href=" java&#10;script:alert(1)">Hi</a></p><!-- /wp:paragraph -->', 1 ),
+			'button'                => array( '<!-- wp:buttons --><!-- wp:button --><div class="wp-block-button"><a href="JavaScript:alert(1)">Hi</a></div><!-- /wp:button --><!-- /wp:buttons -->', 1 ),
+			'in the block comment'  => array( '<!-- wp:navigation --><!-- wp:navigation-link {"label":"x","url":"javascript:alert(1)"} /--><!-- /wp:navigation -->', 1 ),
+			'data URL'              => array( '<!-- wp:paragraph --><p><a href="data:text/html,<b>">Hi</a></p><!-- /wp:paragraph -->', 1 ),
+			'event handler'         => array( '<!-- wp:paragraph --><p><b onclick="alert(1)">Hi</b><script>1</script></p><!-- /wp:paragraph -->', 2 ),
+			'elements for the page' => array( '<!-- wp:paragraph --><p><iframe srcdoc="x"></iframe><base href="/x"><style>x</style></p><!-- /wp:paragraph -->', 4 ),
+			'safe'                  => array( '<!-- wp:paragraph --><p>javascript: <a href="/javascript:1">Hi</a><img src="data:image/png;base64,AA"></p><!-- /wp:paragraph -->', 0 ),
+			'own HTML'              => array( '<!-- wp:html --><script>1</script><!-- /wp:html -->', 0 ),
 		);
 	}
 
