@@ -1,5 +1,9 @@
 import { Button as WCButton } from '@wordpress/components';
-import { createInterpolateElement, useState } from '@wordpress/element';
+import {
+	createInterpolateElement,
+	useEffect,
+	useState,
+} from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	AdminScreen,
@@ -8,15 +12,18 @@ import {
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
 import { Empty } from '@wordpress/routes-admin-app/empty';
-import { Link, Notice } from '@wordpress/ui';
+import { Link, Notice, Text } from '@wordpress/ui';
 import { installUpdate, runUpdate, UpdateCanceled } from '../updates';
 import { ConnectorCard } from './connector-card';
 import { ConnectorPanel } from './connector-panel';
-import { saveConnector } from './functions';
+import { ConnectorUsePanel, ConnectorUses } from './connector-uses';
+import { checkConnectors, chooseConnector, saveConnector } from './functions';
+import { ServicePanel } from './service-panel';
 import type {
 	Connector,
 	ConnectorPlugin,
 	ConnectorsData,
+	ConnectorUse,
 	Credentials,
 } from './types';
 import { usePluginConnectors } from './use-plugin-connectors';
@@ -101,10 +108,11 @@ function AiPluginNotice( {
  * @param props.screen The data of the screen.
  */
 export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
-	const { connectors, aiPlugin, canInstall } = screen;
+	const { connectors, uses, aiPlugin, canInstall } = screen;
 	const admin = useAdminScreen( screen );
-	const { change, isChanging, showMessage } = admin;
+	const { change, changeInBackground, isChanging, showMessage } = admin;
 	const [ openId, setOpenId ] = useState< string | null >( null );
+	const [ openUse, setOpenUse ] = useState< string | null >( null );
 	const [ problem, setProblem ] = useState< string | null >( null );
 	const [ busy, setBusy ] = useState< { slug: string; label: string } >();
 
@@ -116,8 +124,22 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 
 	const open = ( id: string | null ) => {
 		setProblem( null );
+		setOpenUse( null );
 		setOpenId( id );
 	};
+
+	// The screen is there before the services answered.
+	const old = connectors
+		.filter( ( { service } ) => service?.isOld )
+		.map( ( { id } ) => id )
+		.join();
+	useEffect( () => {
+		if ( old ) {
+			void changeInBackground( () =>
+				checkConnectors( old.split( ',' ) )
+			);
+		}
+	}, [ old, changeInBackground ] );
 	const setUp = async ( plugin: ConnectorPlugin, id?: string ) => {
 		const { slug, file, name, state } = plugin;
 		try {
@@ -176,28 +198,108 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 			};
 		} );
 
+	const saveService = async ( connector: Connector, key: string ) => {
+		let isSaved = false;
+		let state: string | null = null;
+		await change( async () => {
+			setProblem( null );
+			try {
+				state = await saveConnector( connector.id, key );
+				isSaved = true;
+			} catch ( error ) {
+				setProblem(
+					error instanceof RequestError
+						? error.message
+						: __( 'The key could not be saved. Reload the page.' )
+				);
+				return undefined;
+			}
+			// The panel stays, because it says if the service answered, and with which account.
+			let content: string = sprintf(
+				/* translators: %s: Name of a service. */
+				__( 'Disconnected from %s.' ),
+				connector.name
+			);
+			if ( key && state === 'connected' ) {
+				content = sprintf(
+					/* translators: %s: Name of a service. */
+					__( '%s is connected.' ),
+					connector.name
+				);
+			} else if ( key ) {
+				content = sprintf(
+					/* translators: %s: Name of a service. */
+					__( 'Saved the key for %s, which did not answer.' ),
+					connector.name
+				);
+			}
+			return {
+				content,
+				isVisible: true,
+			};
+		} );
+		return isSaved;
+	};
+	const choose = ( use: ConnectorUse, id: string ) =>
+		change( async () => {
+			await chooseConnector( use.name, id );
+			setOpenUse( null );
+			return {
+				content: __( 'Saved' ),
+				isVisible: true,
+			};
+		} );
+
+	const currentUse = uses.find( ( { name } ) => name === openUse );
 	const current = connectors.find(
 		( { id, method, plugin } ) =>
 			id === openId &&
 			method !== 'none' &&
 			( ! plugin || plugin.state === 'active' )
 	);
+	let panel = null;
+	if ( currentUse ) {
+		panel = (
+			<ConnectorUsePanel
+				key={ currentUse.name }
+				use={ currentUse }
+				connectors={ connectors }
+				isBusy={ isChanging }
+				onSave={ ( id ) => void choose( currentUse, id ) }
+				onClose={ () => setOpenUse( null ) }
+			/>
+		);
+	} else if ( current?.service ) {
+		panel = (
+			<ServicePanel
+				key={ `${ current.id } ${ current.service.state }` }
+				connector={ current }
+				problem={ problem }
+				isBusy={ isChanging }
+				usedFor={ uses
+					.filter( ( use ) => use.connector === current.id )
+					.map( ( { label } ) => label ) }
+				onSave={ ( key ) => saveService( current, key ) }
+				onCheck={ () =>
+					void change( () => checkConnectors( [ current.id ] ) )
+				}
+				onClose={ () => open( null ) }
+			/>
+		);
+	} else if ( current ) {
+		panel = (
+			<ConnectorPanel
+				key={ `${ current.id } ${ current.keySource }` }
+				connector={ current }
+				problem={ problem }
+				isBusy={ isChanging }
+				onSave={ ( value ) => save( current, value ) }
+				onClose={ () => open( null ) }
+			/>
+		);
+	}
 	return (
-		<AdminScreen
-			admin={ admin }
-			panels={
-				current && (
-					<ConnectorPanel
-						key={ `${ current.id } ${ current.keySource }` }
-						connector={ current }
-						problem={ problem }
-						isBusy={ isChanging }
-						onSave={ ( value ) => save( current, value ) }
-						onClose={ () => open( null ) }
-					/>
-				)
-			}
-		>
+		<AdminScreen admin={ admin } panels={ panel }>
 			<div className="admin-app__tool admin-app__import admin-app__connectors">
 				{ screen.installProblem &&
 					connectors.some(
@@ -219,6 +321,26 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 						isDisabled={ !! busy }
 						onSetUp={ () => void setUp( aiPlugin ) }
 					/>
+				) }
+				{ uses.length > 0 && (
+					<>
+						<Text variant="heading-md" render={ <h2 /> }>
+							{ __( 'What this site uses services for' ) }
+						</Text>
+						<ConnectorUses
+							uses={ uses }
+							connectors={ connectors }
+							openName={ openUse }
+							searchUrl={ screen.searchUrl }
+							onOpen={ ( name ) => {
+								open( null );
+								setOpenUse( name === openUse ? null : name );
+							} }
+						/>
+						<Text variant="heading-md" render={ <h2 /> }>
+							{ __( 'Services' ) }
+						</Text>
+					</>
 				) }
 				{ connectors.length + others.length ? (
 					<div className="admin-app__importers" role="list">

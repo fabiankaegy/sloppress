@@ -46,7 +46,23 @@ export function ConnectorLogo( {
  * @param connector The connector.
  */
 export function getStateLabel( connector: Connector ) {
-	const { plugin, method, isConnected, keySource } = connector;
+	const { plugin, method, isConnected, keySource, service } = connector;
+	if ( service ) {
+		return {
+			none: __( 'Not connected' ),
+			connected: service.account
+				? sprintf(
+						/* translators: %s: Name of an account in another service. */
+						__( 'Connected as %s' ),
+						service.account
+					)
+				: __( 'Connected' ),
+			unchecked: __( 'No answer yet' ),
+			refused: __( 'Not working' ),
+			unreadable: __( 'Not working' ),
+			paused: __( 'Paused on this site' ),
+		}[ service.state ];
+	}
 	if ( plugin && plugin.state !== 'active' ) {
 		return plugin.state === 'install'
 			? __( 'Not installed' )
@@ -133,6 +149,15 @@ export function ConnectorCard( {
 					};
 	}
 	const isReady = state === 'active';
+	let stateClass;
+	if ( isReady && isConnected ) {
+		stateClass = 'admin-app__connector-on';
+	} else if (
+		connector.service?.state === 'refused' ||
+		connector.service?.state === 'unreadable'
+	) {
+		stateClass = 'admin-app__connector-off';
+	}
 	return (
 		<div
 			role="listitem"
@@ -144,13 +169,7 @@ export function ConnectorCard( {
 				</span>
 				<div className="admin-app__importer-title">
 					<h2>{ name }</h2>
-					<p
-						className={
-							isReady && isConnected
-								? 'admin-app__connector-on'
-								: undefined
-						}
-					>
+					<p className={ stateClass }>
 						{ getStateLabel( connector ) }
 					</p>
 				</div>

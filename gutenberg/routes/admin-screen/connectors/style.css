@@ -28,6 +28,76 @@
 	color: var(--wpds-color-foreground-content-success);
 }
 
+.admin-app .admin-app__connector-off {
+	color: var(--wpds-color-foreground-content-error);
+}
+
+.admin-app__connector-uses {
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	list-style: none;
+
+	li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 80px;
+		gap: var(--wpds-dimension-gap-lg);
+		align-items: center;
+		min-height: 32px;
+		margin: 0;
+		padding:
+			var(--wpds-dimension-padding-md)
+			var(--wpds-dimension-padding-lg);
+	}
+
+	li + li {
+		border-block-start:
+			1px solid
+			var(--wpds-color-stroke-surface-neutral-weak);
+	}
+
+	:is(h3, p) {
+		margin: 0;
+	}
+
+	h3 {
+		font: var(--wp-admin-text-label);
+	}
+
+	p {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+
+	.components-button {
+		justify-self: end;
+	}
+
+	span {
+		display: block;
+	}
+
+	@media (max-width: 600px) {
+		li {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+
+		li > div {
+			grid-column: 1;
+		}
+
+		.components-button {
+			grid-row: 1 / span 2;
+			grid-column: 2;
+		}
+	}
+}
+
+.admin-app__connector-missing {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
 /* What plugins draw, with the component of WordPress for a connector. The class of the app is there for the weight: the styles
    of components come later. */
 .admin-app .admin-app__connectors .components-item {
@@ -53,6 +123,10 @@
 
 	dt {
 		font: var(--wp-admin-text-label);
+
+		&:not(:first-child) {
+			margin-block-start: var(--wpds-dimension-gap-sm);
+		}
 	}
 
 	code {

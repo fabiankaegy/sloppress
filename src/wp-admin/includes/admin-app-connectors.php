@@ -104,6 +104,9 @@ function wp_admin_app_get_connectors_screen() {
 		);
 	}
 
+	$services   = wp_admin_app_get_service_connectors();
+	$connectors = array_merge( $services, $connectors );
+
 	$ai_plugin = null;
 	if ( $has_ai && ( ! is_plugin_active( 'ai/ai.php' ) || ! array_filter( $connectors, static fn( $connector ) => 'ai_provider' === $connector['type'] && $connector['isConnected'] ) ) ) {
 		$ai_plugin = wp_admin_app_get_connector_plugin( 'ai/ai.php', __( 'AI' ), 0 === validate_plugin( 'ai/ai.php' ), is_plugin_active( 'ai/ai.php' ) );
@@ -114,6 +117,7 @@ function wp_admin_app_get_connectors_screen() {
 			'link' => null,
 		),
 		'connectors'     => $connectors,
+		'uses'           => wp_admin_app_get_connector_uses(),
 		'aiPlugin'       => $ai_plugin,
 		'canInstall'     => $can_install,
 		// Why the plugins that are missing have no button.
@@ -122,6 +126,97 @@ function wp_admin_app_get_connectors_screen() {
 			: __( 'Plugins cannot be installed here due to your site configuration. Install them manually using your normal deployment workflow.' ) ),
 		'searchUrl'      => $can_install ? 'plugin-install.php?s=connector&tab=search&type=tag' : null,
 	);
+}
+
+/**
+ * Returns the connectors that answer for their service. WordPress keeps their key, see `wp-includes/connector-services.php`.
+ *
+ * @access private
+ *
+ * @return array[] The connectors. See `Connector` in `gutenberg/routes/admin-screen/connectors/types.ts`.
+ */
+function wp_admin_app_get_service_connectors() {
+	$connectors = array();
+	$abilities  = wp_get_connector_abilities();
+	$kinds      = wp_get_connector_kinds();
+	foreach ( wp_get_connectors() as $id => $connector ) {
+		if ( empty( $connector['provides'] ) ) {
+			continue;
+		}
+		$id    = (string) $id;
+		$auth  = $connector['authentication'];
+		$state = wp_get_connector_state( $id );
+		$names = array_unique( array_column( array_intersect_key( $abilities, $connector['provides'] ), 'kind' ) );
+
+		$connectors[] = array(
+			'id'             => $id,
+			'slug'           => $id,
+			'name'           => $connector['name'],
+			'description'    => $connector['description'],
+			'logoUrl'        => $connector['logo_url'] ?? null,
+			'plugin'         => null,
+			'method'         => 'api_key',
+			'setting'        => '',
+			'credentialsUrl' => $auth['credentials_url'] ?? null,
+			'keySource'      => $state['source'],
+			'isConnected'    => 'connected' === $state['state'],
+			'value'          => '',
+			'type'           => $connector['type'],
+			'authentication' => array( 'method' => 'api_key' ),
+			'service'        => array(
+				'state'    => $state['state'],
+				'reason'   => $state['reason'],
+				'account'  => $state['account'],
+				/* translators: %s: Human-readable time difference. */
+				'checked'  => $state['checked'] ? sprintf( __( '%s ago' ), human_time_diff( $state['checked'] ) ) : '',
+				// The screen asks the service again by itself. One that belongs to another address waits for a person.
+				'isOld'    => in_array( $state['state'], array( 'connected', 'unchecked' ), true ) && time() - $state['checked'] > DAY_IN_SECONDS,
+				'keyLabel' => $auth['label'] ?? __( 'API key' ),
+				'help'     => $auth['help'] ?? '',
+				'isFile'   => ! empty( $auth['is_file'] ),
+				'warnings' => array_values( array_filter( array_column( array_intersect_key( $kinds, array_flip( $names ) ), 'warning' ) ) ),
+			),
+		);
+	}
+	return $connectors;
+}
+
+/**
+ * Returns what the site does with other services, and which one it has for that.
+ *
+ * @access private
+ *
+ * @return array[] The features. See `ConnectorUse` in `gutenberg/routes/admin-screen/connectors/types.ts`.
+ */
+function wp_admin_app_get_connector_uses() {
+	$uses      = array();
+	$abilities = wp_get_connector_abilities();
+	$kinds     = wp_get_connector_kinds();
+	$choices   = get_option( 'wp_connector_choices', array() );
+	foreach ( wp_get_connector_uses() as $name => $use ) {
+		$possible = wp_get_connectors_for_use( $name );
+		if ( ! $possible && $use['is_optional'] ) {
+			continue;
+		}
+		$found = wp_get_connector_of_use( $name );
+		if ( $use['asks_person'] && 'choose' === $found['problem'] ) {
+			$found['problem'] = '';
+		}
+		$kind   = $abilities[ $use['needs'][0] ]['kind'] ?? '';
+		$uses[] = array(
+			'name'        => $name,
+			'label'       => $use['label'],
+			'description' => $use['description'],
+			'needed'      => $kinds[ $kind ]['needed'] ?? __( 'Needs another service' ),
+			'possible'    => $possible,
+			'connector'   => $found['id'],
+			// Also one that is not connected anymore.
+			'chosen'      => $choices[ $name ] ?? '',
+			'problem'     => $found['problem'],
+			'asksPerson'  => $use['asks_person'],
+		);
+	}
+	return $uses;
 }
 
 /**
@@ -178,7 +273,12 @@ function wp_admin_app_get_masked_connector_value( $method, $setting ) {
  * @return WP_Error|null An error when that did not work.
  */
 function wp_admin_app_save_connector( $id, $value ) {
-	$auth    = wp_get_connector( $id )['authentication'] ?? array();
+	$connector = wp_get_connector( $id );
+	if ( ! empty( $connector['provides'] ) ) {
+		$result = is_string( $value ) ? wp_connect_connector( $id, $value ) : new WP_Error( 'no_key', __( 'This connector has no key.' ) );
+		return is_wp_error( $result ) ? $result : wp_get_connector_state( $id )['state'];
+	}
+	$auth    = $connector['authentication'] ?? array();
 	$setting = $auth['setting_name'] ?? '';
 	if ( '' === $setting ) {
 		return new WP_Error( 'no_key', __( 'This connector has no key.' ) );
@@ -217,5 +317,43 @@ function wp_admin_app_register_connector_functions() {
 			'permission_callback' => static fn() => current_user_can( 'manage_options' ),
 		)
 	);
+	wp_register_admin_app_function(
+		'connectors/check',
+		array(
+			'callback'            => 'wp_admin_app_check_connectors',
+			'permission_callback' => static fn() => current_user_can( 'manage_options' ),
+		)
+	);
+	wp_register_admin_app_function(
+		'connectors/choose',
+		array(
+			'callback'            => 'wp_admin_app_choose_connector',
+			'permission_callback' => static fn() => current_user_can( 'manage_options' ),
+		)
+	);
 }
 add_action( 'admin_init', 'wp_admin_app_register_connector_functions' );
+
+/**
+ * Checks connectors again. What is wrong with one is in the data of the screen after that.
+ *
+ * @param string[] $ids The IDs of the connectors.
+ */
+function wp_admin_app_check_connectors( $ids ) {
+	foreach ( array_slice( (array) $ids, 0, 20 ) as $id ) {
+		if ( is_string( $id ) && wp_is_connector_registered( $id ) ) {
+			wp_check_connector( $id );
+		}
+	}
+}
+
+/**
+ * Chooses the connector for a feature.
+ *
+ * @param string $name The name of the feature.
+ * @param string $id   The ID of the connector.
+ * @return WP_Error|null An error when that is not possible.
+ */
+function wp_admin_app_choose_connector( $name, $id ) {
+	return wp_choose_connector( (string) $name, (string) $id ) ? null : new WP_Error( 'no_choice', __( 'This service can not do that. Reload the page.' ) );
+}
