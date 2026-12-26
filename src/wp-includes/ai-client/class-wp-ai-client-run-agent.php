@@ -851,10 +851,21 @@ final class WP_AI_Client_Run_Agent {
 				) + $question
 			);
 			$part   = $run->within( $name );
-			if ( $is_over && null === $answer ) {
-				if ( ! $part->get_last_event( 'time-over' ) ) {
-					$part->append( 'time-over', array( 'worked' => $worked ) );
+			if ( $is_over && ! $answer ) {
+				$stopped = $part->get_last_event( 'time-over' );
+				if ( ! $stopped ) {
+					$part->append(
+						'time-over',
+						array(
+							'worked'  => $worked,
+							'is_time' => $is_time,
+						)
+					);
 				}
+				// To say what is missing takes time, too. The reason is still the one for which it stopped.
+				$is_time = $stopped['data']['is_time'] ?? $is_time;
+			}
+			if ( $is_over && null === $answer ) {
 				$answer = $run->ask(
 					$name,
 					array(

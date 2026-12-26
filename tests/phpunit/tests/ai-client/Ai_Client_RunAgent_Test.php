@@ -801,7 +801,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 	 */
 	private function during( int $minute, callable $callback ): void {
 		$before        = $this->ability;
-		$this->ability = static function ( $input ) use ( $minute, $callback, $before ) {
+		$this->ability = function ( $input ) use ( $minute, $callback, $before ) {
 			if ( $input['minute'] === $minute ) {
 				$callers = $GLOBALS['wp_ability_callers'] ?? null;
 
@@ -1041,6 +1041,44 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 
 		$run = $this->answer( $run, false );
 		$this->assertStringContainsString( 'many steps', $run->result->get_error_message() );
+	}
+
+	/**
+	 * It stops because of many steps, shortly before its time is over. To say what is missing takes longer than that.
+	 *
+	 * @dataProvider data_early_no
+	 */
+	public function test_the_reason_stays_the_same( bool $is_early_no ) {
+		$this->work_until( ...array_fill( 0, 5 * WP_AI_Client_Run_Agent::TURNS_PER_MINUTE + 10, 4 ) );
+		$this->model->missing = static function () {
+			global $wpdb;
+			$wpdb->query( $wpdb->prepare( 'UPDATE %i SET worked = worked + 80', $wpdb->runs ) );
+			return 'Two pages.';
+		};
+		if ( $is_early_no ) {
+			$this->during(
+				4,
+				function ( WP_Run $run ) {
+					if ( $run->get_questions() ) {
+						$this->answer_meanwhile( false );
+					}
+				}
+			);
+		}
+		$run = $this->start( array( 'time_limit' => 5 * MINUTE_IN_SECONDS ) );
+		if ( ! $is_early_no ) {
+			$this->assertStringContainsString( 'many steps', $run->get_questions()['time-1']['message'] );
+			$run = $this->answer( $run, false );
+		}
+		$this->assertSame( 'failed', $run->state );
+		$this->assertStringContainsString( 'many steps', $run->result->get_error_message() );
+	}
+
+	public function data_early_no(): array {
+		return array(
+			'a no at the end' => array( false ),
+			'an early no'     => array( true ),
+		);
 	}
 
 	/**
