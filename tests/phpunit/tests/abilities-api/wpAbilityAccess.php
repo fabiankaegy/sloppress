@@ -1456,4 +1456,52 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'unchanged', $this->run_for_app( 'core/content-update', $input ) );
 		$this->assertNotSame( $date, get_post( $id )->post_modified );
 	}
+
+	public function test_many_items_keep_all_of_it_when_only_this_ability_is_turned_off_after_the_yes(): void {
+		$this->log_in_with_password( 'administrator' );
+		$ids = self::factory()->post->create_many( 2, array( 'post_status' => 'publish' ) );
+		$this->answer_with( 'accept' );
+		$run = wp_get_ability( 'core/content-update-many' )->execute(
+			array(
+				'where' => array(
+					'type' => 'post',
+					'ids'  => $ids,
+				),
+				'data'  => array( 'status' => 'draft' ),
+			)
+		);
+		$this->assertInstanceOf( WP_Run::class, $run );
+		wp_update_ability_access_settings( 'everyone', '', array( 'abilities' => array( 'core/content-update-many' => 'off' ) ) );
+		wp_work_on_run( $run );
+		$this->assertSame( 0, $run->result['changed'] );
+		$this->assertSame( array( 'publish', 'publish' ), array_map( 'get_post_status', $ids ) );
+	}
+
+	public function test_what_a_person_saves_in_the_meantime_stays(): void {
+		$id   = self::factory()->post->create( array( 'post_content' => 'Old' ) );
+		$save = static function () use ( $id, &$save ): void {
+			// After the check that found no change, and before the ability runs.
+			remove_action( 'wp_ability_access_decided', $save );
+			wp_update_post(
+				array(
+					'ID'           => $id,
+					'post_content' => 'New text of a person',
+				)
+			);
+		};
+		wp_set_current_user( self::$users['administrator'] );
+		add_action( 'wp_ability_access_decided', $save );
+		$result = $this->run_for_app(
+			'core/content-update',
+			array(
+				'where' => array(
+					'type' => 'post',
+					'id'   => $id,
+				),
+				'data'  => array( 'content' => 'Old' ),
+			)
+		);
+		$this->assert_code( 'content_changed', $result );
+		$this->assertSame( 'New text of a person', get_post( $id )->post_content );
+	}
 }

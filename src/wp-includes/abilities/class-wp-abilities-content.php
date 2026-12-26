@@ -1139,6 +1139,11 @@ final class WP_Abilities_Content {
 			return $this->format_saved_post( $post, $this->normalize_fields( $input ) )
 				+ array( 'unchanged' => __( 'Nothing was saved, because the item has all of this already.' ) );
 		}
+		$ability = wp_get_ability( 'core/content-update' );
+		if ( wp_get_ability_callers() && ! $ability->is_decided( $input ) && $ability->needs_person( $input ) ) {
+			// Nobody was asked, because it was not necessary. Then somebody else changed the item while this waited for its turn.
+			return new WP_Error( 'content_changed', __( 'Somebody has changed this item in the meantime. Nothing was saved. Read it again.' ), array( 'status' => 409 ) );
+		}
 
 		$error = WP_Abilities_Content_Blocks::check_html( $postarr, $post );
 		if ( $error ) {

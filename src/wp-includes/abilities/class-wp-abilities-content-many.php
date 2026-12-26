@@ -445,6 +445,12 @@ final class WP_Abilities_Content_Many {
 		if ( ! $post || $type !== $post->post_type || ! current_user_can( 'edit_post', $id ) ) {
 			return new WP_Error( 'content_not_found', __( 'There is no such item, or you are not allowed to edit it.' ) );
 		}
+		// The ability for one item has a choice of its own and no terms, so nothing else notices a new choice after the yes.
+		$name    = 'core/content-update-many';
+		$effects = wp_get_ability( $name )->get_effects( array( 'where' => array( 'ids' => array( $id ) ) ) );
+		if ( ! in_array( _wp_get_ability_access_of_work( $name, array( 'content' ), $effects ), array( 'allow', 'ask' ), true ) ) {
+			return new WP_Error( 'ability_not_allowed', __( 'Somebody has turned this off for apps and AI. What was changed before stays.' ), array( 'status' => 403 ) );
+		}
 		if ( $fields ) {
 			$ability = wp_get_ability( 'core/content-update' );
 			$input   = $ability->prepare_input(
@@ -459,12 +465,6 @@ final class WP_Abilities_Content_Many {
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
-		}
-		// The ability for one item has no terms, so nothing else notices when somebody has made another choice after the yes.
-		$name    = 'core/content-update-many';
-		$effects = wp_get_ability( $name )->get_effects( array( 'where' => array( 'ids' => array( $id ) ) ) );
-		if ( ! in_array( _wp_get_ability_access_of_work( $name, array( 'content' ), $effects ), array( 'allow', 'ask' ), true ) ) {
-			return new WP_Error( 'ability_not_allowed', __( 'Somebody has turned this off for apps and AI. What was changed before stays.' ), array( 'status' => 403 ) );
 		}
 		foreach ( array( 'addTerms', 'removeTerms' ) as $key ) {
 			foreach ( $data[ $key ] ?? array() as $taxonomy => $terms ) {
