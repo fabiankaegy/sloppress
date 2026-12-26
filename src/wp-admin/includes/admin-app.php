@@ -230,6 +230,7 @@ function wp_admin_app_enqueue() {
 		return;
 	}
 	wp_admin_app_enqueue_style( 'wp-admin-app' );
+	wp_admin_app_enqueue_header_actions();
 	// Shows a post right after the click, while the page of the editor loads.
 	wp_enqueue_script( 'editor-first-frame' );
 	remove_action( 'admin_head', 'wp_prefetch_admin_assets' );
@@ -678,7 +679,10 @@ function wp_admin_app_get_data( $request ) {
 	$data = array( 'nonce' => wp_create_nonce( 'admin-app' ) ) + ( $GLOBALS['wp_admin_app_result'] ?? array() );
 	if ( isset( $request['error'] ) ) {
 		return $data + array(
-			'screen' => array( 'title' => $request['error']['title'] ) + wp_admin_app_get_screen(),
+			'screen' => array(
+				'title'         => $request['error']['title'],
+				'headerActions' => array(),
+			) + wp_admin_app_get_screen(),
 			'error'  => $request['error'] + array( 'homeUrl' => self_admin_url() ),
 		);
 	}
@@ -917,6 +921,7 @@ function wp_admin_app_get_screen() {
 		),
 		'hasScreenSettings' => has_filter( 'screen_settings' ),
 		'hasHelp'           => (bool) get_current_screen()?->get_help_tabs(),
+		'headerActions'     => wp_admin_app_get_header_actions(),
 	);
 }
 
@@ -1234,6 +1239,7 @@ function wp_admin_app_get_plugin_modules( $post_type ) {
 		'fields'  => array(),
 		'actions' => array(),
 	);
+	$allowed = array_column( _wp_get_allowed_entity_actions( 'postType', $post_type ), 'id' );
 	foreach ( array(
 		'fields'  => wp_get_registered_entity_field_modules( 'postType', $post_type ),
 		'actions' => wp_get_registered_entity_action_modules( 'postType', $post_type ),
@@ -1241,7 +1247,7 @@ function wp_admin_app_get_plugin_modules( $post_type ) {
 		foreach ( $registered as $module ) {
 			// The app has its own version of those from core.
 			if ( ! str_starts_with( $module['id'], '@wordpress/core-' ) ) {
-				foreach ( $module[ $type ] as $id ) {
+				foreach ( 'actions' === $type ? array_intersect( $module['actions'], $allowed ) : $module['fields'] as $id ) {
 					$modules[ $type ][ $id ][] = $module['id'];
 				}
 			}
@@ -1251,7 +1257,8 @@ function wp_admin_app_get_plugin_modules( $post_type ) {
 }
 
 /**
- * Returns the registered actions of plugins.
+ * Returns the registered actions of plugins for the items of a list. For its header, see
+ * wp_admin_app_get_header_actions().
  *
  * @param string  $post_type The post type.
  * @param array[] $modules   The IDs of their script modules, by the ID of the action.
@@ -1259,9 +1266,9 @@ function wp_admin_app_get_plugin_modules( $post_type ) {
  */
 function wp_admin_app_get_plugin_actions( $post_type, $modules ) {
 	$actions = array();
-	foreach ( wp_get_registered_entity_actions( 'postType', $post_type ) as $action ) {
+	foreach ( _wp_get_allowed_entity_actions( 'postType', $post_type ) as $action ) {
 		// Only JavaScript can run an action.
-		if ( 'core' !== $action['origin']['registeredBy'] && isset( $modules[ $action['id'] ] ) ) {
+		if ( 'core' !== $action['origin']['registeredBy'] && 'page-header' !== ( $action['context'] ?? '' ) && isset( $modules[ $action['id'] ] ) ) {
 			unset( $action['origin'] );
 			$actions[] = array( 'modules' => $modules[ $action['id'] ] ) + $action;
 		}

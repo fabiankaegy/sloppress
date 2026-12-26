@@ -76,7 +76,7 @@ export interface PluginAction {
 	id: string;
 	label: string;
 	modules: string[];
-	context?: 'list' | 'single' | 'page-header';
+	context?: 'list' | 'single';
 	isPrimary?: boolean;
 	supportsBulk?: boolean;
 }
