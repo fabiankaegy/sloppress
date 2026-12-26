@@ -262,7 +262,13 @@ function wp_admin_app_prepare_post_row( $row, $element ) {
 	}
 	$row['detail'] = implode( ' · ', $states );
 	$title         = $element->querySelector( '.row-title' );
-	$row['title']  = $title ? WP_Admin_App_Screen::get_text( $title ) : $row['title'];
+	if ( $title ) {
+		$row['title'] = WP_Admin_App_Screen::get_text( $title );
+	} elseif ( $states ) {
+		// Without a link, for a post that the user can not edit, the title and its states are one text.
+		$last         = WP_Admin_App_Screen::get_text( $element->querySelector( '.post-state' )->parentNode );
+		$row['title'] = preg_replace( '/\s*—\s*' . preg_quote( implode( ', ', $states ), '/' ) . '$/u', '', $last );
+	}
 	$row['status'] = preg_match( '/\bstatus-(\S+)/', $element->className, $matches ) ? $matches[1] : null;
 	return wp_admin_app_prepare_term_row( $row, $element );
 }
@@ -646,7 +652,8 @@ function wp_admin_app_read_list_row( $element, $columns, $primary, $config ) {
 			$title = $cell;
 		}
 		if ( 'cb' !== $column ) {
-			$cells[ $column ] = trim( $cell->innerHTML );
+			// On a phone, a value is in one line, so the space has to be there without the break.
+			$cells[ $column ] = trim( str_replace( '<br', ' <br', $cell->innerHTML ) );
 		}
 	}
 
@@ -711,8 +718,13 @@ function wp_admin_app_read_list_filters( $body ) {
 		$first     = array_shift( $options );
 		$filters[] = array(
 			'name'         => $name,
-			// The label of the classic screen is "Filter by comment type".
-			'label'        => 'comment_type' === $name ? __( 'Type' ) : ( $label ? trim( $label->textContent ) : $first['label'] ?? $name ),
+			'label'        => match ( $name ) {
+				// The labels of the classic screen are sentences, such as "Filter by comment type".
+				'comment_type' => __( 'Type' ),
+				'm' => __( 'Date' ),
+				'cat' => __( 'Category' ),
+				default => mb_ucfirst( preg_replace( '/^Filter by /i', '', $label ? trim( $label->textContent ) : $first['label'] ?? $name ) ),
+			},
 			'defaultValue' => $first['value'] ?? '',
 			'elements'     => $options,
 		);

@@ -1,7 +1,8 @@
 import { useRef } from '@wordpress/element';
-import { isRTL } from '@wordpress/i18n';
+import { __, isRTL } from '@wordpress/i18n';
 import { chevronLeft, chevronRight } from '@wordpress/icons';
 import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
+import { Empty } from '@wordpress/routes-admin-app/empty';
 import { Icon } from '@wordpress/ui';
 import { useForms } from '../use-forms';
 import { PluginSections } from './section';
@@ -20,7 +21,19 @@ export function ToolsScreen( { screen, tool }: ToolProps< ToolsOverview > ) {
 	useForms( ref, screen, admin );
 	return (
 		<AdminScreen admin={ admin }>
-			<div ref={ ref } className="admin-app__tool">
+			{ ! tool.items.length && ! tool.sections.length && (
+				<div className="admin-app__blank">
+					<Empty
+						title={ __( 'No tools here' ) }
+						text={ __( 'Your role has no access to any of them.' ) }
+					/>
+				</div>
+			) }
+			<div
+				ref={ ref }
+				className="admin-app__tool"
+				hidden={ ! tool.items.length && ! tool.sections.length }
+			>
 				<ul className="admin-app__tools">
 					{ tool.items.map( ( { title, description, url } ) => (
 						<li key={ url }>

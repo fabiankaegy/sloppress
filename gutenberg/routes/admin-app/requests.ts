@@ -49,7 +49,7 @@ export function askToLogIn() {
 export const canOutlivePage = ( body: string ) =>
 	new Blob( [ body ] ).size < 60000;
 
-const createOfflineError = () =>
+export const createOfflineError = () =>
 	new RequestError(
 		__(
 			'The server could not be reached. Check your connection and try again.'

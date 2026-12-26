@@ -183,11 +183,15 @@ export function OptionsScreen( {
 		<AdminScreen
 			admin={ admin }
 			navigation={ getNavigation( screen ) }
-			count={ getItemCount(
-				data.length,
-				paginationInfo.totalItems,
-				getWords()
-			) }
+			count={
+				paginationInfo.totalItems
+					? getItemCount(
+							data.length,
+							paginationInfo.totalItems,
+							getWords()
+						)
+					: undefined
+			}
 		>
 			<ChangesContext.Provider value={ context }>
 				<AdminList

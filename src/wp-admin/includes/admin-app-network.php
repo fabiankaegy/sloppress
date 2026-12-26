@@ -514,7 +514,7 @@ function wp_admin_app_get_network_settings_layout() {
 				'id'          => 'registration',
 				'title'       => __( 'Registration' ),
 				'description' => __( 'Who can create an account or a site by themselves.' ),
-				'fields'      => array( 'registration', 'registrationnotification', 'add_new_users', 'illegal_names', array( 'limited_email_domains', 'banned_email_domains' ) ),
+				'fields'      => array( 'registration', 'registrationnotification', 'login_only_with', 'add_new_users', 'illegal_names', array( 'limited_email_domains', 'banned_email_domains' ) ),
 			),
 			array(
 				'id'          => 'emails',

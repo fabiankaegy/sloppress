@@ -215,7 +215,7 @@ export default function TemplatePartEdit( {
 		createSuccessNotice(
 			sprintf(
 				/* translators: %s: template part title. */
-				__( 'Template Part "%s" updated.' ),
+				__( 'Template part "%s" updated.' ),
 				title || slug!
 			),
 			{

@@ -519,8 +519,14 @@ class WP_Admin_App_Screen {
 				if ( null !== $number && ! $directory ) {
 					$count->remove();
 				}
+				$label = self::get_text( $link );
+				// Plugins do not always have an element for it.
+				if ( ! $count && ! $directory && preg_match( '/^(.+\S)\s*\((\d[\d.,]*)\)$/u', $label, $matches ) ) {
+					$label  = $matches[1];
+					$number = (int) preg_replace( '/\D/', '', $matches[2] );
+				}
 				$tabs[] = array(
-					'label'     => self::get_text( $link ),
+					'label'     => $label,
 					'href'      => $link->getAttribute( 'href' ),
 					'count'     => $directory ? null : $number,
 					'isCurrent' => $link->matches( '.current, .active, .nav-tab-active, [aria-current]' ),

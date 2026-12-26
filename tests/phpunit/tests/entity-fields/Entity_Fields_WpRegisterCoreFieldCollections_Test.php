@@ -278,7 +278,8 @@ class Entity_Fields_WpRegisterCoreFieldCollections_Test extends WP_Entity_Fields
 
 		$this->assertContains( $field_id, self::get_field_ids( 'test_plain' ), 'A post type supporting only titles gets the field.' );
 		foreach ( array( 'wp_template', 'wp_template_part', 'wp_block', 'wp_navigation' ) as $post_type ) {
-			if ( $excluded_for_design ) {
+			// Patterns show their status, read-only.
+			if ( $excluded_for_design && ! ( 'wp_block' === $post_type && 'status' === $field_id ) ) {
 				$this->assertNotContains( $field_id, self::get_field_ids( $post_type ), "$post_type excludes the field." );
 			} else {
 				$this->assertContains( $field_id, self::get_field_ids( $post_type ), "$post_type gets the field." );
@@ -484,6 +485,9 @@ class Entity_Fields_WpRegisterCoreFieldCollections_Test extends WP_Entity_Fields
 		$this->assertSame( 'Description', $fields['excerpt']['label'], 'The excerpt is the description of the collection.' );
 		$this->assertSame( 'Title', $fields['title']['label'], 'The title is the one of the collection.' );
 		$this->assertTrue( $fields['sync-status']['readOnly'], 'The sync status is read-only.' );
+		$this->assertTrue( $fields['status']['readOnly'], 'The status is shown, read-only.' );
+		$this->assertFalse( $fields['status']['filterBy'], 'The Patterns screen does not filter by status.' );
+		$this->assertFalse( $fields['status']['enableHiding'], 'The Patterns screen does not offer the status as a column.' );
 		$this->assertSame( array( 'excerpt', 'sync-status', 'title' ), $modules['@wordpress/core-fields/wp_block'], 'The fields of patterns ship their JavaScript parts in the module of the collection.' );
 		$this->assertNotContains( 'excerpt', $modules[ self::POST_TYPE_SUPPORTS ], 'The default excerpt field is not registered.' );
 	}

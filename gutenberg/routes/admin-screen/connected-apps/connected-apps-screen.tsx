@@ -287,30 +287,28 @@ export function ConnectedAppsScreen( {
 					: [] ),
 			] }
 			panels={
-				canConnect && hasList ? (
+				canConnect && hasList && isConnecting ? (
 					<AdminPanel
 						title={ __( 'Connect an app' ) }
 						width="details"
 						hasPadding
 						canClose
-						isOpen={ isConnecting }
+						isOpen
+						takesFocus
 						onClose={ () => setIsConnecting( false ) }
 					>
-						{ isConnecting && (
-							<ConnectApp
-								guide={ guide }
-								isInPanel
-								onConnected={ refreshScreen }
+						<ConnectApp
+							guide={ guide }
+							onConnected={ refreshScreen }
+						>
+							<WCButton
+								variant="secondary"
+								__next40pxDefaultSize
+								onClick={ () => setIsConnecting( false ) }
 							>
-								<WCButton
-									variant="secondary"
-									__next40pxDefaultSize
-									onClick={ () => setIsConnecting( false ) }
-								>
-									{ __( 'Done' ) }
-								</WCButton>
-							</ConnectApp>
-						) }
+								{ __( 'Done' ) }
+							</WCButton>
+						</ConnectApp>
 					</AdminPanel>
 				) : undefined
 			}

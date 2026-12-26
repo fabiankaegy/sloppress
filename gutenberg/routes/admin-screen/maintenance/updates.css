@@ -201,9 +201,9 @@
 		flex-wrap: wrap;
 	}
 
+	/* A version stays together, unless it is longer than the line. */
 	> [aria-hidden] > span {
-		overflow-wrap: normal;
-		white-space: nowrap;
+		min-width: 0;
 	}
 
 	/* Outside of the version, which has its own direction. */

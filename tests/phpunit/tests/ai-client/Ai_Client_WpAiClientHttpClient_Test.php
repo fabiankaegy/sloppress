@@ -213,6 +213,33 @@ class Ai_Client_WpAiClientHttpClient_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The header with the key would go to the new address, too.
+	 */
+	public function test_a_request_does_not_follow_a_redirect_by_default() {
+		$redirection = array();
+		add_filter(
+			'pre_http_request',
+			static function ( $preempt, $args ) use ( &$redirection ) {
+				$redirection[] = $args['redirection'];
+				return array(
+					'response' => array(
+						'code'    => 302,
+						'message' => 'Found',
+					),
+					'headers'  => array( 'location' => 'https://evil.example/' ),
+					'body'     => '',
+				);
+			},
+			10,
+			2
+		);
+		$request = $this->psr17_factory->createRequest( 'POST', 'https://api.example.com' );
+		$this->assertSame( 302, $this->client->sendRequest( $request )->getStatusCode() );
+		$this->client->sendRequestWithOptions( $request, new WordPress\AiClient\Providers\Http\DTO\RequestOptions() );
+		$this->assertSame( array( 0, 0 ), $redirection );
+	}
+
+	/**
 	 * Test sendRequestWithOptions applies redirection.
 	 *
 	 * @ticket 64591

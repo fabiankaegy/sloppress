@@ -161,6 +161,7 @@ export function McpPanel( {
 			hasPadding
 			isOpen
 			canClose
+			takesFocus
 			onClose={ onClose }
 			footer={
 				<WCButton
@@ -177,7 +178,7 @@ export function McpPanel( {
 			}
 		>
 			<Stack direction="column" gap="lg">
-				{ guide && <ConnectApp guide={ guide } isInPanel /> }
+				{ guide && <ConnectApp guide={ guide } /> }
 				{ links.length > 0 && (
 					<ul className="admin-app__mcp-links">
 						{ links.map( ( { label, href } ) => (

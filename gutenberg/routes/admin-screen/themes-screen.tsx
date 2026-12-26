@@ -356,11 +356,15 @@ export function ThemesScreen( {
 	return (
 		<AdminScreen
 			admin={ admin }
-			count={ getItemCount(
-				data.length,
-				paginationInfo.totalItems,
-				getWords()
-			) }
+			count={
+				paginationInfo.totalItems
+					? getItemCount(
+							data.length,
+							paginationInfo.totalItems,
+							getWords()
+						)
+					: undefined
+			}
 		>
 			<div className="admin-app__themes">
 				<AdminList

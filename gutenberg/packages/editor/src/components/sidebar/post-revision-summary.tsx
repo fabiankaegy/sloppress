@@ -16,17 +16,18 @@ import PostCardPanel from '../post-card-panel';
 import RevisionFieldsDiffPanel from '../revision-fields-diff';
 
 export default function PostRevisionSummary() {
-	const { revisionId, postId, isViewingBrowserBackup } = useSelect(
-		( select ) => {
+	const { revisionId, requestUrl, postId, isViewingBrowserBackup } =
+		useSelect( ( select ) => {
 			const editor = unlock( select( editorStore ) );
 			return {
 				revisionId: editor.getCurrentRevisionId(),
+				// Only when an agent made this revision for somebody.
+				requestUrl: editor.getCurrentRevision()?.request_url as
+					string | undefined,
 				postId: editor.getCurrentPostId(),
 				isViewingBrowserBackup: editor.isViewingBrowserBackup(),
 			};
-		},
-		[]
-	);
+		}, [] );
 	if ( ! revisionId && ! isViewingBrowserBackup ) {
 		return null;
 	}
@@ -35,6 +36,11 @@ export default function PostRevisionSummary() {
 			<PostPanelSection className="editor-post-summary">
 				<VStack spacing={ 4 }>
 					<PostCardPanel postId={ postId! } hideActions />
+					{ ! isViewingBrowserBackup && requestUrl && (
+						<ExternalLink href={ requestUrl }>
+							{ __( 'Open the request that made this change' ) }
+						</ExternalLink>
+					) }
 					{ ! isViewingBrowserBackup && (
 						<ExternalLink
 							href={ addQueryArgs( 'revision.php', {

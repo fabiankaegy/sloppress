@@ -3,6 +3,7 @@
  */
 import { test, expect } from '../fixtures';
 import { BLOCK_THEME, useBlockTheme } from '../fixtures/block-theme';
+import { addPagePlugin } from '../fixtures/page-plugin';
 import { openWithoutRequests } from '../utils/admin-app';
 
 const getFrame = ( page ) =>
@@ -102,6 +103,69 @@ test.describe( 'Styles in the admin app', () => {
 			await expect( getSave( page ) ).toBeDisabled();
 			await page.getByRole( 'button', { name: 'Reset' } ).click();
 			await expect( getSave( page ) ).toBeEnabled();
+		} );
+
+		test( 'keeps what only somebody else may write', async ( {
+			page,
+			muPlugin,
+		} ) => {
+			const css = '.brand > a { color: red; }';
+			const open = async () => {
+				await page.goto( '/wp-admin/themes.php?page=styles' );
+				await page.waitForFunction( () => window.wpStylesControls );
+			};
+			const callApi = ( data ) =>
+				page.evaluate( async ( body ) => {
+					const { data: stores, apiFetch } = window.wp;
+					const id = await stores
+						.resolveSelect( 'core' )
+						.__experimentalGetCurrentGlobalStylesId();
+					return apiFetch( {
+						path: `/wp/v2/global-styles/${ id }?context=edit`,
+						...( body && { method: 'POST', data: body } ),
+					} );
+				}, data );
+			await open();
+			await callApi( { styles: { css }, settings: {} } );
+
+			// As the administrator of one site in a network.
+			await addPagePlugin(
+				page,
+				muPlugin,
+				'e2e_one_site',
+				`add_filter( 'map_meta_cap', static fn( $caps, $cap ) => in_array( $cap, array( 'unfiltered_html', 'edit_css' ), true ) ? array( 'do_not_allow' ) : $caps, 10, 2 );`
+			);
+			await open();
+			await page.getByRole( 'radio', { name: 'Evening' } ).click();
+			await getSave( page ).click();
+			await expect( getSave( page ) ).toHaveText( 'Saved' );
+			const { styles } = await callApi();
+			expect( styles.css ).toBe( css );
+			expect( styles.color ).toBeTruthy();
+
+			// A value that WordPress refuses is not gone without a word.
+			await page.evaluate( async () => {
+				const { select, dispatch, resolveSelect } = window.wp.data;
+				const id = await resolveSelect(
+					'core'
+				).__experimentalGetCurrentGlobalStylesId();
+				const record = select( 'core' ).getEditedEntityRecord(
+					'root',
+					'globalStyles',
+					id
+				);
+				dispatch( 'core' ).editEntityRecord( 'root', 'globalStyles', id, {
+					styles: {
+						...record.styles,
+						typography: { fontSize: 'expression(alert(1))' },
+					},
+				} );
+			} );
+			await getSave( page ).click();
+			await expect(
+				page.locator( '.components-snackbar' )
+			).toContainText( 'typography.fontSize' );
+			expect( ( await callApi() ).styles.css ).toBe( css );
 		} );
 
 		test( 'asks before changes are lost, and undoes them', async ( {

@@ -88,7 +88,10 @@ test.describe( 'Connect an app', () => {
 		await getApp( 'Claude Code Terminal' ).check();
 		await page.reload();
 		await page.getByRole( 'button', { name: 'Connect an app' } ).click();
-		await expect( getApp( 'Claude Code Terminal' ) ).toBeFocused();
+		// The focus is in the panel, and not at the button.
+		await expect(
+			page.locator( '.admin-app__panel.can-close' )
+		).toBeFocused();
 		await expect( getApp( 'Claude Code Terminal' ) ).toBeChecked();
 		await page.keyboard.press( 'Escape' );
 		await expect(

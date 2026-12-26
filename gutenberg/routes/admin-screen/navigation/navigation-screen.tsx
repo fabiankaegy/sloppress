@@ -45,6 +45,9 @@ import { MenuTree, type Action, type Focus, type Place } from './menu-tree';
 import { changeBlock, changeItem, copyItem } from './new-items';
 import { SelectionBar } from './selection-bar';
 import { getItemId, showHeader, showSelection } from './selection';
+import { CancelButton } from '../action-dialog';
+import { ConfirmDialog } from '../confirm-dialog';
+import { CANNOT_BE_UNDONE } from '../questions';
 import { SiteFrame } from '../site-frame';
 import {
 	canGoTo,
@@ -106,6 +109,7 @@ function RemoveModal( {
 				item.info.label
 			) }
 			size="medium"
+			focusOnMount="firstContentElement"
 			onRequestClose={ onClose }
 		>
 			<div className="admin-app__menu-dialog">
@@ -121,13 +125,7 @@ function RemoveModal( {
 					) }
 				</p>
 				<footer>
-					<WCButton
-						__next40pxDefaultSize
-						variant="tertiary"
-						onClick={ onClose }
-					>
-						{ __( 'Cancel' ) }
-					</WCButton>
+					<CancelButton onClick={ onClose } />
 					<WCButton
 						__next40pxDefaultSize
 						variant="secondary"
@@ -144,70 +142,6 @@ function RemoveModal( {
 						{ count === 1
 							? __( 'Keep the item' )
 							: __( 'Keep the items' ) }
-					</WCButton>
-				</footer>
-			</div>
-		</Modal>
-	);
-}
-
-/**
- * Asks before a menu goes away.
- *
- * @param props
- * @param props.name      The name of the menu.
- * @param props.reach     Where visitors see it.
- * @param props.isClassic Whether it is a classic menu, which has no trash.
- * @param props.onDelete  Deletes it.
- * @param props.onClose   Closes the dialog.
- */
-function DeleteModal( {
-	name,
-	reach,
-	isClassic,
-	onDelete,
-	onClose,
-}: {
-	name: string;
-	reach: string;
-	isClassic: boolean;
-	onDelete: () => void;
-	onClose: () => void;
-} ) {
-	return (
-		<Modal
-			title={ sprintf(
-				/* translators: %s: Name of a menu. */
-				__( 'Delete “%s”?' ),
-				name
-			) }
-			size="medium"
-			onRequestClose={ onClose }
-		>
-			<div className="admin-app__menu-dialog">
-				<p>
-					{ sprintf(
-						/* translators: %s: Where a menu shows, such as "Shown in Header". */
-						__( '%s.' ),
-						reach
-					) }
-					{ isClassic && ` ${ __( 'You cannot undo this.' ) }` }
-				</p>
-				<footer>
-					<WCButton
-						__next40pxDefaultSize
-						variant="tertiary"
-						onClick={ onClose }
-					>
-						{ __( 'Cancel' ) }
-					</WCButton>
-					<WCButton
-						__next40pxDefaultSize
-						variant="primary"
-						isDestructive
-						onClick={ onDelete }
-					>
-						{ __( 'Delete' ) }
 					</WCButton>
 				</footer>
 			</div>
@@ -1305,11 +1239,26 @@ export function NavigationScreen( { screen }: { screen: NavigationData } ) {
 				onDrop={ onDrop }
 			/>
 			{ isDeleting && (
-				<DeleteModal
-					name={ screen.title }
-					reach={ getReach( screen.shownIn ) }
-					isClassic={ isClassic }
-					onDelete={ deleteNow }
+				<ConfirmDialog
+					title={ sprintf(
+						/* translators: %s: Name of a menu. */
+						__( 'Delete “%s”?' ),
+						screen.title
+					) }
+					text={ [
+						sprintf(
+							/* translators: %s: Where a menu shows, such as "Shown in Header". */
+							__( '%s.' ),
+							getReach( screen.shownIn )
+						),
+						// A menu of blocks goes to the trash.
+						isClassic && CANNOT_BE_UNDONE(),
+					]
+						.filter( Boolean )
+						.join( ' ' ) }
+					label={ __( 'Delete' ) }
+					isDestructive
+					onConfirm={ deleteNow }
 					onClose={ () => setIsDeleting( false ) }
 				/>
 			) }

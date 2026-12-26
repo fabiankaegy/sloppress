@@ -76,8 +76,8 @@ class WP_AI_Client_HTTP_Client implements ClientInterface, ClientWithOptionsInte
 				/* translators: 1: HTTP method (e.g. GET, POST). 2: Request URL. 3: Error message. */
 				__( 'Network error occurred while sending %1$s request to %2$s: %3$s' ),
 				$request->getMethod(),
-				$url,
-				$response->get_error_message()
+				$request->getUri()->withUserInfo( '' )->withQuery( '' ), // Some providers have the key in there.
+				str_replace( $url, (string) $request->getUri()->withUserInfo( '' )->withQuery( '' ), $response->get_error_message() )
 			);
 			throw new NetworkException( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
@@ -100,15 +100,24 @@ class WP_AI_Client_HTTP_Client implements ClientInterface, ClientWithOptionsInte
 		$args = $this->prepare_wp_args( $request, $options );
 		$url  = (string) $request->getUri();
 
-		$response = wp_safe_remote_request( $url, $args );
+		if ( $options->isStream() && class_exists( 'Fiber' ) ) {
+			$stream   = new WP_AI_Client_Response_Stream();
+			$response = $stream->start( $url, $args );
+			if ( $response === $stream ) {
+				list( $status, $type ) = $stream->get_head();
+				return $this->response_factory->createResponse( $status )->withHeader( 'Content-Type', $type )->withBody( $stream );
+			}
+		} else {
+			$response = wp_safe_remote_request( $url, $args );
+		}
 
 		if ( is_wp_error( $response ) ) {
 			$message = sprintf(
 				/* translators: 1: HTTP method (e.g. GET, POST). 2: Request URL. 3: Error message. */
 				__( 'Network error occurred while sending %1$s request to %2$s: %3$s' ),
 				$request->getMethod(),
-				$url,
-				$response->get_error_message()
+				$request->getUri()->withUserInfo( '' )->withQuery( '' ), // Some providers have the key in there.
+				str_replace( $url, (string) $request->getUri()->withUserInfo( '' )->withQuery( '' ), $response->get_error_message() )
 			);
 
 			throw new NetworkException(
@@ -136,6 +145,8 @@ class WP_AI_Client_HTTP_Client implements ClientInterface, ClientWithOptionsInte
 			'body'        => $this->prepare_body( $request ),
 			'httpversion' => $request->getProtocolVersion(),
 			'blocking'    => true,
+			// The header with the key would go to the new address, too. A provider that needs redirects sets the option.
+			'redirection' => 0,
 		);
 
 		if ( null !== $options ) {

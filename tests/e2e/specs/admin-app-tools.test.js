@@ -139,13 +139,17 @@ test.describe( 'Tools in the admin app', () => {
 			for ( const [ tab, file ] of Object.entries( tabs ) ) {
 				await app
 					.getByRole( 'link', { name: tab, exact: true } )
-					.click();
+					.press( 'Enter' );
 				await expect( page ).toHaveURL(
 					new RegExp( `/${ file }.php` )
 				);
 				await expect(
 					app.getByRole( 'link', { name: tab, exact: true } )
 				).toHaveAttribute( 'aria-current', 'page' );
+				// The two screens have different contents, and still the same tabs.
+				await expect(
+					app.getByRole( 'link', { name: tab, exact: true } )
+				).toBeFocused();
 				await expect( menu.locator( 'a.current:visible' ) ).toHaveText(
 					name
 				);

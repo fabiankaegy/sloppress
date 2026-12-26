@@ -291,6 +291,21 @@ function wp_cookie_constants() {
 	}
 
 	/**
+	 * The cookie of a login that has open steps, see wp_register_login_step(). It must not start with the name of
+	 * LOGGED_IN_COOKIE, because page caches look for that.
+	 */
+	if ( ! defined( 'PENDING_LOGIN_COOKIE' ) ) {
+		define( 'PENDING_LOGIN_COOKIE', 'wordpress_pending_login_' . COOKIEHASH );
+	}
+
+	/**
+	 * What the browser remembers while someone is at another website to log in, see wp_register_login_method().
+	 */
+	if ( ! defined( 'LOGIN_RETURN_COOKIE' ) ) {
+		define( 'LOGIN_RETURN_COOKIE', 'wordpress_login_return_' . COOKIEHASH );
+	}
+
+	/**
 	 * @since 2.3.0
 	 */
 	if ( ! defined( 'TEST_COOKIE' ) ) {

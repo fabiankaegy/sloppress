@@ -20,7 +20,7 @@ header( 'Content-Type: text/html; charset=utf-8' );
 	<title><?php _e( 'WordPress &rsaquo; Database Repair' ); ?></title>
 	<?php wp_admin_css( 'install', true ); ?>
 </head>
-<body class="wp-core-ui admin-color-modern">
+<body class="login wp-install wp-core-ui admin-color-modern<?php echo is_rtl() ? ' rtl' : ''; ?>">
 <p id="logo"><?php _e( 'WordPress' ); ?></p>
 
 <?php

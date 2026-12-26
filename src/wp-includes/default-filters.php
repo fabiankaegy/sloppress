@@ -101,6 +101,8 @@ foreach ( array( 'user_url', 'link_url', 'link_image', 'link_rss', 'comment_url'
 // Slugs.
 add_filter( 'pre_term_slug', 'sanitize_title' );
 add_filter( 'wp_insert_post_data', '_wp_customize_changeset_filter_insert_post_data', 10, 2 );
+// First, so that the filters of plugins still get the last word.
+add_filter( 'wp_insert_post_data', array( 'WP_Unchanged_Global_Styles', 'keep' ), PHP_INT_MIN, 3 );
 
 // Keys.
 foreach ( array( 'pre_post_type', 'pre_post_status', 'pre_post_comment_status', 'pre_post_ping_status' ) as $filter ) {
@@ -571,6 +573,18 @@ add_filter( 'authenticate', 'wp_authenticate_username_password', 20, 3 );
 add_filter( 'authenticate', 'wp_authenticate_email_password', 20, 3 );
 add_filter( 'authenticate', 'wp_authenticate_application_password', 20, 3 );
 add_filter( 'authenticate', 'wp_authenticate_spam_check', 99 );
+add_filter( 'authenticate', '_wp_refuse_password_login', PHP_INT_MAX, 3 );
+add_filter( 'authenticate', '_wp_refuse_password_with_login_steps', PHP_INT_MAX );
+add_action( 'login_steps_init', '_wp_register_core_login_steps' );
+add_action( 'application_password_did_authenticate', '_wp_note_application_password' );
+add_action( 'wp_login', '_wp_stop_early_wp_login', PHP_INT_MIN, 2 );
+add_action( 'set_current_user', '_wp_refuse_current_user_with_login_steps', PHP_INT_MIN );
+add_action( 'init', '_wp_show_login_step_early', PHP_INT_MIN );
+add_action( 'admin_init', '_wp_store_login_step_names', PHP_INT_MAX );
+add_action( 'login_init', '_wp_store_login_step_names', PHP_INT_MAX );
+add_action( 'template_redirect', '_wp_show_login_step_on_site', 0 );
+add_action( 'after_password_reset', array( 'WP_Login_Limit', 'end_wait' ) );
+add_action( 'profile_update', '_wp_end_login_wait_after_new_password', 10, 2 );
 add_filter( 'determine_current_user', 'wp_validate_auth_cookie' );
 add_filter( 'determine_current_user', 'wp_validate_logged_in_cookie', 20 );
 add_filter( 'determine_current_user', 'wp_validate_application_password', 20 );
@@ -869,6 +883,7 @@ add_filter( 'wp_save_post_revision_post_has_changed', 'wp_check_revisioned_meta_
 // Save revisioned post meta immediately after a revision is saved
 add_action( '_wp_put_post_revision', 'wp_save_revisioned_meta_fields', 10, 2 );
 add_action( 'rest_api_init', array( 'WP_Abilities_Content_Blocks', 'register_revision_summary' ) );
+add_action( 'rest_api_init', array( 'WP_Run_Record', 'register_revision_field' ) );
 
 // Include revisioned meta when creating or updating an autosave revision.
 add_action( 'wp_creating_autosave', 'wp_autosave_post_revisioned_meta_fields' );

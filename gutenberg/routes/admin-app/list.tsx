@@ -35,7 +35,7 @@ interface FilterView {
 }
 
 const hasValue = ( { value }: { value?: unknown } ) =>
-	Array.isArray( value ) ? value.length > 0 : !! value;
+	Array.isArray( value ) ? value.length > 0 : !! value || value === 0;
 
 /**
  * Returns the fields with the filters that show: the first ones, or none for a short list.
@@ -129,13 +129,22 @@ function PhoneCell( props: DataViewRenderFieldProps< any > ) {
 	) : (
 		field.getValueFormatted( props )
 	);
-	if ( ! phoneFields( item ).includes( id ) ) {
+	const phoneIds = phoneFields( item ).filter( ( name ) =>
+		shown.includes( name )
+	);
+	if ( ! phoneIds.includes( id ) ) {
 		return <>{ value }</>;
 	}
 	const unit = getPhoneUnit?.( item, id );
 	const isNumber = layout?.styles?.[ id ]?.align === 'end';
 	return (
-		<span className="admin-app__phone-value">
+		<span
+			className={
+				id === phoneIds.at( -1 )
+					? 'admin-app__phone-value'
+					: 'admin-app__phone-value has-next'
+			}
+		>
 			{ isNumber && ! unit && (
 				// A number says nothing without it.
 				<span className="admin-app__phone-label">{ label }</span>

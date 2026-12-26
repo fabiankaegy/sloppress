@@ -19,9 +19,10 @@ import type { ScreenData } from './screen';
 import { settleServerHtml, showServerHtml } from './morph';
 import { getPageData, isPageReady, onPageReady } from './page';
 import { getScreenBundle, loadBundle, preloadBundleForPath } from './bundles';
-import { removeOldMessages, type Message } from './messages';
+import { removeOldMessages, showMessage, type Message } from './messages';
 import { sendUndo, takeMessages } from './notice-messages';
 import {
+	createOfflineError,
 	askToLogIn,
 	fetchAdmin,
 	hasPendingChanges,
@@ -348,6 +349,14 @@ function request(
 	return response;
 }
 
+/** Marks the current screen in the menu again, because the user stays there. */
+const resetMenu = () =>
+	setCurrentMenuItem(
+		document.getElementById( 'adminmenu' )!,
+		getScreen( currentPath, getPageData()! ),
+		getPageData()!
+	);
+
 /**
  * Asks before the user loses changes, like the browser does before it leaves a page.
  *
@@ -364,11 +373,7 @@ export function canLeave(): boolean {
 			__( 'You have unsaved changes. If you go on, they will be lost.' )
 		)
 	) {
-		setCurrentMenuItem(
-			document.getElementById( 'adminmenu' )!,
-			getScreen( currentPath, getPageData()! ),
-			getPageData()!
-		);
+		resetMenu();
 		return false;
 	}
 	// The next screen has other scripts.
@@ -494,12 +499,18 @@ async function loadScreen(
 
 /**
  * Loads another page, once the server has all changes. The browser would stop their requests.
- * When one of them does not work, the user stays, and a message says why.
+ * When one of them does not work, or there is no connection, the user stays, and a message says why.
  *
  * @param url      The URL.
  * @param isActual Tells whether someone still waits for the page.
  */
 async function leavePage( url: string, isActual: () => boolean ) {
+	if ( ! window.navigator.onLine ) {
+		// The browser would show its own page, and what someone typed would be gone.
+		resetMenu();
+		showMessage( createOfflineError().message );
+		return;
+	}
 	const changes = await waitForChanges();
 	if (
 		isActual() &&
