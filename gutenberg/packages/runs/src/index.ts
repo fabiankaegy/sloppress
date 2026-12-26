@@ -1,6 +1,6 @@
 import apiFetch from '@wordpress/api-fetch';
 import type { Request, Run, RunContext, RunState, WatchOptions } from './types';
-import { watchRun as watch } from './watch-run';
+import { wakeUp, watchRun as watch } from './watch-run';
 
 export type { Run, RunContext, RunEvent, RunQuestion, RunState } from './types';
 
@@ -62,16 +62,18 @@ export function watchRun< Result = any >(
  * @param question Name of the question.
  * @param answer   The answer.
  */
-export function answerRun(
+export async function answerRun(
 	id: string,
 	question: string,
 	answer: unknown
 ): Promise< Run > {
-	return apiFetch( {
+	const run = await apiFetch< Run >( {
 		path: `${ PATH }/${ id }/answer`,
 		method: 'POST',
 		data: { question, answer },
 	} );
+	wakeUp( id );
+	return run;
 }
 
 /**

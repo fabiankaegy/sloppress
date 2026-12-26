@@ -669,22 +669,6 @@ final class WP_Run_Store {
 	}
 
 	/**
-	 * Counts the events of a type.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @global wpdb $wpdb WordPress database abstraction object.
-	 *
-	 * @param string $id   ID of the run.
-	 * @param string $type Type of the events.
-	 */
-	public static function count_events( string $id, string $type ): int {
-		global $wpdb;
-
-		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE run_id = %s AND type = %s', $wpdb->run_events, $id, $type ) );
-	}
-
-	/**
 	 * Counts the runs of a user that are not over.
 	 *
 	 * @since 7.3.0
@@ -764,6 +748,61 @@ final class WP_Run_Store {
 		global $wpdb;
 
 		$wpdb->update( $wpdb->runs, array( 'context' => $json ), array( 'id' => $id ) );
+	}
+
+	/**
+	 * Leaves only a short record of a run that is over.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string                    $id     ID of the run.
+	 * @param array<string, mixed>|null $record What stays, or null when it is there already.
+	 */
+	public static function shorten( string $id, ?array $record ): void {
+		global $wpdb;
+
+		// The record comes first. When PHP dies after it, the next time deletes the rest.
+		if ( null !== $record ) {
+			self::append( $id, WP_Run_Record::EVENT, $record );
+		}
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE run_id = %s AND type <> %s', $wpdb->run_events, $id, WP_Run_Record::EVENT ) );
+		// An error has no content, and says how it ended.
+		$wpdb->query( $wpdb->prepare( "UPDATE %i SET input = NULL, saved = NULL, result = CASE state WHEN 'failed' THEN result ELSE NULL END, run_key = NULL, expires = 0 WHERE id = %s", $wpdb->runs, $id ) );
+	}
+
+	/**
+	 * Returns requests of a user, the newest first.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int      $user_id ID of the user.
+	 * @param string   $state   Optional. Only those with this state.
+	 * @param string   $search  Optional. Only those with this text in what somebody asked for.
+	 * @param int      $limit   Optional. Highest number. Default 100.
+	 * @return WP_Run[] The runs.
+	 */
+	public static function find_requests( int $user_id, string $state = '', string $search = '', int $limit = 100 ): array {
+		global $wpdb;
+
+		if ( ! self::is_installed() ) {
+			return array();
+		}
+		$where = $wpdb->prepare( 'user_id = %d AND context LIKE %s', $user_id, '%"is_request":true%' );
+		if ( '' !== $state ) {
+			$where .= $wpdb->prepare( ' AND state = %s', $state );
+		}
+		if ( '' !== $search ) {
+			// As it is in JSON.
+			$where .= $wpdb->prepare( ' AND context LIKE %s', '%' . $wpdb->esc_like( substr( (string) wp_json_encode( $search ), 1, -1 ) ) . '%' );
+		}
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE ', $wpdb->runs ) . $where . $wpdb->prepare( ' ORDER BY created_gmt DESC, id LIMIT %d', $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
+		$runs = array_map( static fn( array $row ): WP_Run => new WP_Run( $row ), $rows );
+
+		return array_values( array_filter( $runs, static fn( WP_Run $run ): bool => WP_Run_Owner::can_work( $run ) && ( '' === $search || false !== mb_stripos( $run->title, $search ) ) ) );
 	}
 
 	/**

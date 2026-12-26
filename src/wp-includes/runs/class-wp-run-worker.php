@@ -229,6 +229,22 @@ final class WP_Run_Worker {
 	private static bool $is_expected = false;
 
 	/**
+	 * The newest revision that this request made of each post.
+	 *
+	 * @since 7.3.0
+	 * @var array<int, int>
+	 */
+	private array $revisions = array();
+
+	/**
+	 * The newest change of each user that is in the log, so that none is there twice.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, array<string, mixed>>
+	 */
+	private array $users = array();
+
+	/**
 	 * Results of steps and answers from before, by name.
 	 *
 	 * @since 7.3.0
@@ -314,11 +330,25 @@ final class WP_Run_Worker {
 
 		self::$is_working = true;
 		$log_change       = array( $worker, 'log_change' );
-		add_action( 'wp_ability_changed', $log_change );
+		$note_revision    = array( $worker, 'note_revision' );
+		$link_revision    = array( $worker, 'link_revision' );
+		add_action( 'wp_change_noted', $log_change );
+		add_action( '_wp_put_post_revision', $note_revision, 10, 2 );
+		// After WordPress has made the revision, which is at 9.
+		add_action( 'wp_after_insert_post', $link_revision, 20, 2 );
+		$user_hooks = $worker->get_user_hooks();
+		foreach ( $user_hooks as $hook => $callback ) {
+			add_action( $hook, $callback, 10, 3 );
+		}
 		try {
 			$worker->run_callback( $row );
 		} finally {
-			remove_action( 'wp_ability_changed', $log_change );
+			remove_action( 'wp_change_noted', $log_change );
+			remove_action( '_wp_put_post_revision', $note_revision );
+			remove_action( 'wp_after_insert_post', $link_revision, 20 );
+			foreach ( $user_hooks as $hook => $callback ) {
+				remove_action( $hook, $callback );
+			}
 			self::$is_working = false;
 			self::$offered    = array();
 			WP_Run_Store::let_go( $id );
@@ -525,6 +555,18 @@ final class WP_Run_Worker {
 			$run->stop_elsewhere();
 		}
 		self::announce_end( $run );
+	}
+
+	/**
+	 * Ends a request that waited for an answer for too long.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run     The run.
+	 * @param string $message Optional. What the person reads. By default, that nobody answered for a month.
+	 */
+	public static function end_without_answer( WP_Run $run, string $message = '' ): void {
+		self::end( $run, new WP_Error( 'run_not_answered', '' === $message ? __( 'Nobody answered for a month, so it ended. What was done until then stays.' ) : $message ) );
 	}
 
 	/**
@@ -778,14 +820,124 @@ final class WP_Run_Worker {
 	 * @since 7.3.0
 	 * @access private
 	 *
-	 * @param array<string, mixed> $change The change. See the `wp_ability_changed` action.
+	 * @param array<string, mixed> $item The item. See the `wp_change_noted` action.
 	 */
-	public function log_change( array $change ): void {
+	public function log_change( array $item ): void {
+		$change = array(
+			'action' => $item['action'],
+			'object' => array_diff_key( $item, array( 'action' => '' ) ),
+		);
 		try {
 			$this->write( 'change', $change, $this->part );
 		} catch ( WP_Run_Pause $pause ) {
 			// Somebody canceled the run at this moment. It happened, so it has to be in the log, and what did it ends normally.
 			WP_Run_Store::append( $this->id, 'change', $change, null, $this->part );
+		}
+	}
+
+	/**
+	 * Returns the hooks that say that a user is different.
+	 *
+	 * Users can not be taken back, so they are not in `wp_change_noted`. Who got access is what a person has to find later.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, Closure> Callbacks, by hook.
+	 */
+	private function get_user_hooks(): array {
+		$log    = fn( $id ) => $this->log_user( 'update', get_userdata( (int) $id ) );
+		$access = function ( $meta_id, $id, $key ) use ( $log ): void {
+			// All roles and capabilities are in it, whoever changes them.
+			if ( $GLOBALS['wpdb']->get_blog_prefix() . 'capabilities' === $key ) {
+				$log( $id );
+			}
+		};
+		return array(
+			'user_register'         => fn( $id ) => $this->log_user( 'create', get_userdata( (int) $id ) ),
+			'profile_update'        => function ( $id, $before ): void {
+				$user    = get_userdata( (int) $id );
+				$changed = array_keys(
+					array_filter(
+						array(
+							'email'    => $user && $user->user_email !== $before->user_email,
+							'password' => $user && $user->user_pass !== $before->user_pass,
+						)
+					)
+				);
+				$this->log_user( 'update', $user, $changed );
+			},
+			'wp_set_password'       => fn( $password, $id ) => $this->log_user( 'update', get_userdata( (int) $id ), array( 'password' ) ),
+			'added_user_meta'       => $access,
+			'updated_user_meta'     => $access,
+			'granted_super_admin'   => $log,
+			'revoked_super_admin'   => $log,
+			'remove_user_from_blog' => fn( $id ) => $this->log_user( 'delete', get_userdata( (int) $id ) ),
+			'deleted_user'          => fn( $id, $reassign, $user ) => $this->log_user( 'delete', $user ),
+		);
+	}
+
+	/**
+	 * Writes into the log that a user is different.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string        $action  `create`, `update` or `delete`.
+	 * @param WP_User|false $user    The user.
+	 * @param string[]      $changed Optional. What can get somebody else the account: `email` or `password`. Never the value.
+	 */
+	private function log_user( string $action, $user, array $changed = array() ): void {
+		if ( ! $user ) {
+			return;
+		}
+		$access = 'delete' === $action ? array() : array_keys( array_filter( (array) get_user_meta( $user->ID, $GLOBALS['wpdb']->get_blog_prefix() . 'capabilities', true ) ) );
+		if ( 'delete' !== $action && is_multisite() && is_super_admin( $user->ID ) ) {
+			$access[] = 'super_admin';
+		}
+		$item = array(
+			'type'    => 'user',
+			'id'      => $user->ID,
+			'title'   => $user->user_login,
+			'access'  => $access,
+			'changed' => $changed,
+			'action'  => $action,
+		);
+		// WordPress also switches to the site where it is already.
+		if ( is_multisite() && ms_is_switched() && get_current_blog_id() !== (int) $GLOBALS['_wp_switched_stack'][0] ) {
+			$item['site'] = get_current_blog_id();
+		}
+		$key = WP_Run_Record::get_key( $item );
+		if ( ( $this->users[ $key ] ?? null ) !== $item ) {
+			$this->users[ $key ] = $item;
+			$this->log_change( $item );
+		}
+	}
+
+	/**
+	 * Remembers the newest revision that this work made of a post. Any other one is from a person.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @param int $revision_id ID of the revision.
+	 * @param int $post_id     ID of the post.
+	 */
+	public function note_revision( $revision_id, $post_id ): void {
+		$this->revisions[ (int) $post_id ] = (int) $revision_id;
+	}
+
+	/**
+	 * Lets the revision of a change lead to the request that made it.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @param int     $post_id ID of the post.
+	 * @param WP_Post $post    The post.
+	 */
+	public function link_revision( $post_id, $post ): void {
+		$row = isset( $this->revisions[ (int) $post_id ] ) ? WP_Run_Store::get( $this->id ) : null;
+		if ( $row ) {
+			WP_Run_Record::link_revision( new WP_Run( $row ), $post, $this->revisions[ (int) $post_id ] );
 		}
 	}
 

@@ -243,7 +243,7 @@ export default function DocumentBar( props: {
 									<span aria-hidden="true">·</span>{ ' ' }
 									{ unlockedPatternInfo.type ===
 									'template-part'
-										? __( 'Template Part' )
+										? __( 'Template part' )
 										: __( 'Pattern' ) }
 								</span>
 							) }

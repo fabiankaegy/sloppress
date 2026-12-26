@@ -92,7 +92,11 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		}
 		return $date && $date->getTimestamp() > time() ? $date : null;
 	};
-	$format_date = static fn( DateTimeInterface $date ): string => (string) wp_date( __( 'F j, Y g:i a' ), $date->getTimestamp() );
+	$format_date = static function ( DateTimeInterface $date ): string {
+		$text = (string) wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $date->getTimestamp() );
+		// The format of the site can be without a year.
+		return str_contains( $text, (string) wp_date( 'Y', $date->getTimestamp() ) ) ? $text : (string) wp_date( 'Y-m-d H:i', $date->getTimestamp() );
+	};
 
 	// Into a status that visitors see, or out of it.
 	$changes_what_visitors_see = static function ( $input ) use ( $get, $get_post, $is_live ): bool {
@@ -122,10 +126,20 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		return $post && ( in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true ) || ( get_post_status_object( $post->post_status )->public ?? false ) ) ? $post : null;
 	};
 
+	// The question itself says what visitors see. Any other change of the status, such as to a review, is not in it.
+	$get_status     = static fn( $status ): string => get_post_status_object( (string) $status )->label ?? (string) $status;
+	$has_new_status = static function ( $input ) use ( $get, $get_post, $is_live ): bool {
+		$post  = $get_post( $input );
+		$after = $get( $input, 'data', 'status' );
+		return $post && is_string( $after ) && $after !== $post->post_status && ! $is_live( $post->post_status ) && ! $is_live( $after );
+	};
+
 	// Everything else that the same call changes. Otherwise, a person would agree to a text that they have never seen.
-	$describe_more = static function ( $input, bool $is_new, bool $has_date ) use ( $quote, $format_date, $read_date ): string {
+	$describe_more = static function ( $input, bool $is_new, bool $has_date ) use ( $quote, $format_date, $read_date, $has_new_status, $get_status ): string {
 		$data = (array) ( ( (array) $input )['data'] ?? array() );
-		unset( $data['status'] );
+		if ( ! $has_new_status( $input ) ) {
+			unset( $data['status'] );
+		}
 		if ( $has_date ) {
 			unset( $data['date'] );
 		}
@@ -166,6 +180,10 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 					/* translators: %s: Title of a page. */
 					$more[] = $value ? sprintf( __( 'the parent %s' ), $quote( get_the_title( (int) $value ), (string) $value ) ) : __( 'no parent' );
 					break;
+				case 'status':
+					/* translators: %s: Name of a status, such as "Pending". */
+					$more[] = sprintf( __( 'the status %s' ), $quote( $get_status( $value ) ) );
+					break;
 				case 'password':
 					// The sentence has it, or visitors do not see the post.
 					break;
@@ -177,7 +195,100 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		return $more ? ' ' . sprintf( __( 'It gets: %s.' ), implode( ', ', array_unique( $more ) ) ) : '';
 	};
 
-	$describe_post = static function ( $input ) use ( $get, $get_post, $get_title, $get_later, $format_date, $is_live, $quote, $changes_what_visitors_see, $breaks_links, $check, $describe_more ): array {
+	// The same as the sentence, but in parts: for a list, where the question is above all lines. See WP_Ability::get_question_parts().
+	$get_kind    = static fn( WP_Post $post ): string => str_starts_with( determine_locale(), 'en' ) ? mb_strtolower( get_post_type_object( $post->post_type )->labels->name ) : get_post_type_object( $post->post_type )->labels->name;
+	$get_parts   = static function ( WP_Post $post, string $question, string $title, array $changes, string $notes ) use ( $get_kind ): array {
+		$around = explode( $title, $question, 2 );
+		$type   = get_post_type_object( $post->post_type )->labels->singular_name;
+		return array(
+			'question' => array( $around[0], $around[1] ?? '' ),
+			// A pattern or a template is on many pages, so a question about one thing says what it is.
+			/* translators: 1: Title of an item. 2: What it is, such as "Page". */
+			'heading'  => $around[0] . sprintf( __( '%1$s (%2$s)' ), $title, $type ) . ( $around[1] ?? '' ),
+			'kind'     => $get_kind( $post ),
+			'type'     => $type,
+			'item'     => _wp_name_for_question( $post->post_title, "$post->ID" ),
+			'changes'  => $changes,
+			'notes'    => trim( $notes ),
+		);
+	};
+	$get_changes = static function ( $input, WP_Post $post, bool $has_date ) use ( $format_date, $read_date, $has_new_status, $get_status ): array {
+		$data = (array) ( ( (array) $input )['data'] ?? array() );
+		unset( $data['password'] );
+		if ( ! $has_new_status( $input ) ) {
+			unset( $data['status'] );
+		}
+		if ( $has_date ) {
+			unset( $data['date'] );
+		}
+		// Two people or pages can have the same name.
+		$get_names = static function ( string $from, string $to, int $old, int $new ): array {
+			$from = $old ? _wp_name_for_question( $from, "$old" ) : __( 'None' );
+			$to   = $new ? _wp_name_for_question( $to, "$new" ) : __( 'None' );
+			return $from === $to ? array( "$from (ID $old)", "$to (ID $new)" ) : array( $from, $to );
+		};
+		$get_title = static fn( int $id ): string => $id ? get_post( $id )->post_title ?? '' : '';
+		$get_name  = static fn( int $id ): string => get_userdata( $id )->display_name ?? '';
+		$changes   = array();
+		foreach ( $data as $name => $value ) {
+			switch ( $name ) {
+				case 'title':
+					$changes[] = array( __( 'Title' ), $post->post_title, $value );
+					break;
+				case 'content':
+					$changes[] = array( __( 'Content' ), $post->post_content, $value );
+					break;
+				case 'excerpt':
+					$changes[] = array( __( 'Excerpt' ), $post->post_excerpt, $value );
+					break;
+				case 'status':
+					$changes[] = array( __( 'Status' ), $get_status( $post->post_status ), $get_status( $value ) );
+					break;
+				case 'slug':
+					$changes[] = array( __( 'Address' ), $post->post_name, $value );
+					break;
+				case 'date':
+					$old = date_create_immutable( $post->post_date, wp_timezone() );
+					$new = $read_date( $value );
+					if ( ! $old || ! $new ) {
+						$changes[] = array( __( 'Date' ), $post->post_date, $value );
+					} elseif ( $old->getTimestamp() !== $new->getTimestamp() ) {
+						$is_same   = $format_date( $old ) === $format_date( $new );
+						$changes[] = array( __( 'Date' ), $is_same ? wp_date( 'Y-m-d H:i:s', $old->getTimestamp() ) : $format_date( $old ), $is_same ? wp_date( 'Y-m-d H:i:s', $new->getTimestamp() ) : $format_date( $new ) );
+					}
+					break;
+				case 'author':
+					$old = (int) $post->post_author;
+					$new = (int) ( ( (array) $value )['id'] ?? 0 );
+					if ( $old !== $new ) {
+						$changes[] = array( __( 'Author' ), ...$get_names( $get_name( $old ), $get_name( $new ), $old, $new ) );
+					}
+					break;
+				case 'parent':
+					$old = (int) $post->post_parent;
+					$new = (int) $value;
+					if ( $old !== $new ) {
+						$changes[] = array( __( 'Parent' ), ...$get_names( $get_title( $old ), $get_title( $new ), $old, $new ) );
+					}
+					break;
+				default:
+					$changes[] = array( '', '', _wp_describe_ability_input( array( $name => $value ) ) );
+			}
+		}
+		$result = array();
+		foreach ( $changes as list( $label, $from, $to ) ) {
+			$from = (string) $from;
+			$to   = is_scalar( $to ) ? (string) $to : (string) wp_json_encode( $to );
+			// The values decide, and not how they look: a change that looks the same is still one.
+			if ( $from !== $to ) {
+				list( $from, $to ) = _wp_get_difference( $from, $to );
+				$result[]          = compact( 'label', 'from', 'to' );
+			}
+		}
+		return $result;
+	};
+
+	$describe_post = static function ( $input ) use ( $get, $get_post, $get_title, $get_later, $format_date, $is_live, $quote, $changes_what_visitors_see, $breaks_links, $check, $describe_more, $get_parts, $get_changes ): array {
 		$post     = $get_post( $input );
 		$title    = $post ? $get_title( $input ) : $quote( $get( $input, 'data', 'title' ) ?? __( '(no title)' ) );
 		$before   = $post ? $post->post_status : 'draft';
@@ -219,7 +330,12 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			$button = __( 'Change' );
 		}
 
-		return array( $text . $describe_more( $input, ! $post, $has_date ) . $check( $input )->describe(), $button );
+		$notes = $check( $input )->describe();
+		return array(
+			$text . $describe_more( $input, ! $post, $has_date ) . $notes,
+			$button,
+			$post ? $get_parts( $post, $text, $title, $get_changes( $input, $post, $has_date ), $notes ) : null,
+		);
 	};
 	// A model can send what is there already.
 	$changes_nothing = static function ( $input ) use ( $get_post ): bool {
@@ -241,15 +357,20 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		return $post ? 'change:' . $post->post_type . ':' . ( in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true ) && '' !== $post->post_name ? $post->post_name : $post->ID ) : null;
 	};
 
-	$describe_blocks = static function ( $input ) use ( $get, $quote, $get_public_item, $check ): string {
+	$describe_blocks = static function ( $input ) use ( $get, $quote, $get_public_item, $check, $get_parts ) {
 		$post = is_array( $input ) && is_array( $input['where'] ?? null ) ? WP_Abilities_Content_Blocks::get_post( $input ) : null;
 		if ( ! $post ) {
 			return '';
 		}
 		/* translators: 1: Title of a post. 2: Type, such as "Page". */
 		$text = sprintf( $get_public_item( $input ) ? __( 'Change %1$s (%2$s), which visitors see?' ) : __( 'Change %1$s (%2$s), which visitors do not see?' ), $quote( $post->post_title, "$post->ID" ), get_post_type_object( $post->post_type )->labels->singular_name );
+		// In a list, the kind is in the heading.
+		$title = $quote( $post->post_title, "$post->ID" );
+		/* translators: %s: Title of a post. */
+		$question = sprintf( $get_public_item( $input ) ? __( 'Change %s, which visitors see?' ) : __( 'Change %s, which visitors do not see?' ), $title );
 		if ( isset( $input['revision'] ) ) {
-			return $text . ' ' . __( 'It takes the last change back.' );
+			$undo = __( 'It takes the last change back.' );
+			return array( "$text $undo", '', $get_parts( $post, $question, $title, array(), $undo ) );
 		}
 
 		$titles = array();
@@ -262,11 +383,14 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		}
 
 		$changes = array();
+		$parts   = array();
 		foreach ( (array) ( $input['edits'] ?? array() ) as $edit ) {
 			$edit = (array) $edit;
 			if ( 'replace' === ( $edit['action'] ?? '' ) ) {
+				list( $from, $to ) = _wp_get_difference( (string) ( $edit['find'] ?? '' ), (string) ( $edit['replace'] ?? '' ) );
 				/* translators: 1: Old text. 2: New text. */
-				$changes[] = sprintf( __( 'replace %1$s with %2$s' ), $quote( $edit['find'] ?? '' ), $quote( $edit['replace'] ?? '' ) );
+				$changes[] = sprintf( __( 'replace %1$s with %2$s' ), $quote( $from ), $quote( $to ) );
+				$parts[]   = array( 'label' => '' ) + compact( 'from', 'to' );
 				continue;
 			}
 			// The reference of a block says nothing to a person, so its text does.
@@ -276,14 +400,21 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 				}
 			}
 			$changes[] = _wp_describe_ability_input( $edit );
+			$parts[]   = array(
+				'label' => '',
+				'from'  => '',
+				'to'    => end( $changes ),
+			);
 		}
 		$more  = count( $changes ) - 10;
+		$notes = '';
 		$text .= ' ' . implode( '; ', array_slice( $changes, 0, 10 ) );
 		if ( $more > 0 ) {
 			/* translators: %s: Number of changes. */
-			$text .= ' ' . sprintf( _n( '– and %s more change.', '– and %s more changes.', $more ), number_format_i18n( $more ) );
+			$notes = ' ' . sprintf( _n( '– and %s more change.', '– and %s more changes.', $more ), number_format_i18n( $more ) );
 		}
-		return $text . $check( $input )->describe();
+		$notes .= $check( $input )->describe();
+		return array( $text . $notes, '', $get_parts( $post, $question, $title, array_slice( $parts, 0, 10 ), $notes ) );
 	};
 	$describe_fields = static fn( $input ): string => _wp_describe_ability_input( (array) ( ( (array) $input )['data'] ?? array() ) );
 
@@ -373,13 +504,15 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		'core/content-update'             => array( $needs_for_post, $describe_post, $get_scope ),
 		'core/content-delete'             => array(
 			static fn( $input ) => empty( ( (array) $input )['permanent'] ) ? true : 'always',
-			static function ( $input ) use ( $get_title ): string {
+			static function ( $input ) use ( $get_title, $get_post, $get_parts ): array {
 				$title = $get_title( $input );
-				return empty( ( (array) $input )['permanent'] )
+				$post  = $get_post( $input );
+				$text  = empty( ( (array) $input )['permanent'] )
 					/* translators: %s: Title of a post. */
 					? sprintf( __( 'Move %s to the trash?' ), $title )
 					/* translators: %s: Title of a post. */
 					: sprintf( __( 'Delete %s for good?' ), $title );
+				return array( $text, '', $post ? $get_parts( $post, $text, $title, array(), '' ) : null );
 			},
 		),
 		'core/term-delete'                => array(
@@ -440,7 +573,10 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 	if ( isset( $buttons[ $name ], $questions[ $name ][1] ) ) {
 		$describe              = $questions[ $name ][1];
 		$button                = $buttons[ $name ];
-		$questions[ $name ][1] = static fn( $input ): array => array( $describe( $input ), $button instanceof Closure ? $button( $input ) : $button );
+		$questions[ $name ][1] = static function ( $input ) use ( $describe, $button ): array {
+			$described = (array) $describe( $input );
+			return array( $described[0] ?? '', $button instanceof Closure ? $button( $input ) : $button, $described[2] ?? null );
+		};
 	}
 
 	if ( isset( $questions[ $name ] ) ) {
@@ -511,6 +647,26 @@ function _wp_shorten_for_question( $value ): string {
 }
 
 /**
+ * Returns a name for a question to a person, or the ID when nobody can see anything of the name.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed  $value The name.
+ * @param string $id    The ID.
+ * @return string One line of text, not escaped.
+ */
+function _wp_name_for_question( $value, string $id ): string {
+	$text = _wp_shorten_for_question( $value );
+	// These are letters for Unicode, but they are empty.
+	if ( '' === preg_replace( '/[\s\p{Z}\p{M}\x{115F}\x{1160}\x{2800}\x{3164}\x{FFA0}]+/u', '', $text ) ) {
+		/* translators: %s: ID of an item. */
+		return sprintf( __( 'the one with the ID %s' ), _wp_shorten_for_question( $id ) );
+	}
+	return $text;
+}
+
+/**
  * Puts a value for a question to a person between quotes. There are none in it, so that it can not look like the end.
  *
  * @since 7.3.0
@@ -522,12 +678,26 @@ function _wp_shorten_for_question( $value ): string {
  */
 function _wp_quote_for_question( $value, string $fallback = '' ): string {
 	$text = _wp_shorten_for_question( $value );
-	// These are letters for Unicode, but they are empty.
-	if ( '' !== $fallback && '' === preg_replace( '/[\s\p{Z}\p{M}\x{115F}\x{1160}\x{2800}\x{3164}\x{FFA0}]+/u', '', $text ) ) {
-		/* translators: %s: ID of an item. */
-		return sprintf( __( 'the one with the ID %s' ), _wp_shorten_for_question( $fallback ) );
+	if ( '' !== $fallback ) {
+		$name = _wp_name_for_question( $value, $fallback );
+		if ( $name !== $text ) {
+			return $name;
+		}
 	}
 	return '“' . str_replace( array( '“', '”', '„', '‟' ), '"', $text ) . '”';
+}
+
+/**
+ * Makes one line of a text, without characters that nobody sees or that turn its direction around.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $text The text.
+ * @return string The text, not escaped.
+ */
+function _wp_scrub_question( string $text ): string {
+	return trim( (string) preg_replace( '/[\s\p{C}\p{Z}]+/u', ' ', wp_check_invalid_utf8( $text, true ) ) );
 }
 
 /**
@@ -543,9 +713,107 @@ function _wp_quote_for_question( $value, string $fallback = '' ): string {
  * @return string The text, not escaped.
  */
 function _wp_clean_question( string $text ): string {
-	$text = trim( (string) preg_replace( '/[\s\p{C}\p{Z}]+/u', ' ', wp_check_invalid_utf8( $text, true ) ) );
+	$text = _wp_scrub_question( $text );
 
 	return mb_strlen( $text ) > 2000 ? mb_substr( $text, 0, 1000 ) . ' … ' . mb_substr( $text, -990 ) : $text;
+}
+
+/**
+ * Checks and cleans the parts of a question, which can come from a plugin.
+ *
+ * A screen shows them in place of the sentence. So they do not count when something in them is not a text, or when they
+ * have no change and no note although the sentence says more than the question.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @see WP_Ability::get_question_parts()
+ *
+ * @param mixed  $parts    The parts.
+ * @param string $sentence The whole sentence, clean.
+ * @return array<string, mixed>|null The parts with all of their keys, or null when only the sentence counts.
+ */
+function _wp_clean_question_parts( $parts, string $sentence ): ?array {
+	if ( ! is_array( $parts ) || ( ! isset( $parts['heading'] ) && ! isset( $parts['question'], $parts['item'] ) ) ) {
+		return null;
+	}
+	$parts   += array(
+		'question' => array( '', '' ),
+		'kind'     => '',
+		'type'     => '',
+		'item'     => '',
+		'changes'  => array(),
+		'notes'    => '',
+	);
+	$is_clean = true;
+	$clean    = static function ( $value ) use ( &$is_clean ): string {
+		$is_clean = $is_clean && is_scalar( $value );
+		return $is_clean ? _wp_clean_question( (string) $value ) : '';
+	};
+	if ( ! is_array( $parts['question'] ) || ! is_array( $parts['changes'] ) ) {
+		return null;
+	}
+	// The spaces around the name have to stay.
+	$parts['question'] = array_map( static fn( $text ): string => mb_substr( $clean( is_scalar( $text ) ? "|$text|" : $text ), 1, -1 ), array( $parts['question'][0] ?? '', $parts['question'][1] ?? '' ) );
+	foreach ( array( 'kind', 'type', 'item', 'notes' ) as $key ) {
+		$parts[ $key ] = $clean( $parts[ $key ] );
+	}
+	$parts['heading'] = $clean( $parts['heading'] ?? $parts['question'][0] . _wp_quote_for_question( $parts['item'] ) . $parts['question'][1] );
+	foreach ( $parts['changes'] as $index => $change ) {
+		if ( ! is_array( $change ) ) {
+			return null;
+		}
+		$parts['changes'][ $index ] = array(
+			'label' => $clean( $change['label'] ?? '' ),
+			'from'  => $clean( $change['from'] ?? '' ),
+			'to'    => $clean( $change['to'] ?? '' ),
+		);
+	}
+	$parts['changes'] = array_values( $parts['changes'] );
+
+	// Only the question says what kind of thing it is.
+	$without_type = static fn( string $text ): string => '' === $parts['type'] ? $text : str_replace( " ({$parts['type']})", '', $text );
+	$is_all       = $parts['changes'] || '' !== $parts['notes'] || $without_type( $parts['heading'] ) === $without_type( $sentence );
+	return $is_clean && '' !== $parts['heading'] && $is_all ? $parts : null;
+}
+
+/**
+ * Finds what is different between two texts, for a question to a person.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $from The old text.
+ * @param string $to   The new text.
+ * @return string[] The different part of each, with some words around it when the texts are long. Not escaped.
+ */
+function _wp_get_difference( string $from, string $to ): array {
+	$texts = array( $from, $to );
+	$from  = _wp_scrub_question( $from );
+	$to    = _wp_scrub_question( $to );
+	if ( $from === $to && $texts[0] !== $texts[1] ) {
+		// Only something that nobody sees is different, such as a line break. This shows it as `\n`.
+		list( $from, $to ) = array_map( static fn( string $text ): string => trim( (string) wp_json_encode( $text, JSON_UNESCAPED_SLASHES ), '"' ), $texts );
+	}
+	if ( $from === $to || max( mb_strlen( $from ), mb_strlen( $to ) ) <= 100 ) {
+		return array( $from, $to );
+	}
+	$old   = mb_str_split( $from );
+	$new   = mb_str_split( $to );
+	$least = min( count( $old ), count( $new ) );
+	for ( $start = 0; $start < $least && $old[ $start ] === $new[ $start ]; ) {
+		++$start;
+	}
+	for ( $end = 0; $end < $least - $start && $old[ count( $old ) - 1 - $end ] === $new[ count( $new ) - 1 - $end ]; ) {
+		++$end;
+	}
+	$start = max( 0, $start - 20 );
+	$end   = max( 0, $end - 20 );
+	$cut   = static function ( array $all ) use ( $start, $end ): string {
+		$text = implode( '', array_slice( $all, $start, count( $all ) - $start - $end ) );
+		return ( $start ? '…' : '' ) . _wp_shorten_for_question( $text ) . ( $end ? '…' : '' );
+	};
+	return array( $cut( $old ), $cut( $new ) );
 }
 
 /**

@@ -75,6 +75,14 @@ final class WP_AI_Client_Run_Agent {
 	private array $approvals = array();
 
 	/**
+	 * How often each ability has asked for one thing alone, where one question for several would do.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, int>
+	 */
+	private array $singles = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 7.3.0
@@ -122,15 +130,62 @@ final class WP_AI_Client_Run_Agent {
 			if ( ! $calls ) {
 				return $result;
 			}
-			foreach ( array_values( $calls ) as $index => $call ) {
+			foreach ( $this->call_all( array_values( $calls ), $turn ) as $response ) {
 				// One message for each, because providers want it like that.
-				$messages[] = new UserMessage( array( new MessagePart( $this->call( $call, "call-$turn-" . ( $index + 1 ), $index, count( $calls ) ) ) ) );
+				$messages[] = new UserMessage( array( new MessagePart( $response ) ) );
 			}
 		}
 	}
 
 	/**
-	 * Does what the model wants, and asks the person when that is needed.
+	 * Does what the model wants in one step, and asks the person when that is needed.
+	 *
+	 * An ability changes nothing before it asks. So first all calls run until their question, and what can be one question
+	 * is one, with a line for each. Then they run again with the answers.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param FunctionCall[] $calls The calls.
+	 * @param int            $turn  Number of the answer of the model.
+	 * @return FunctionResponse[] What the model gets, in the same order.
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	private function call_all( array $calls, int $turn ): array {
+		$works = array();
+		foreach ( $calls as $index => $call ) {
+			$works[ $index ] = $this->prepare( $call, "call-$turn-" . ( $index + 1 ), $index, count( $calls ) );
+			if ( $works[ $index ]['ability'] ) {
+				$works[ $index ]['result'] = $this->try_once( $works[ $index ] );
+			}
+		}
+
+		$group = array_filter( $works, static fn( array $work ): bool => ! empty( self::get_question( $work['result'] )['can_group'] ) );
+		if ( count( $group ) > 1 ) {
+			$given = array();
+			foreach ( $this->ask_about_all( $group, "questions-$turn" ) as $index => $answer ) {
+				$key                                = self::get_question( $works[ $index ]['result'] )['key'];
+				$works[ $index ]['answers'][ $key ] = $answer;
+				++$works[ $index ]['attempt'];
+				$given[ $key ][] = $answer;
+			}
+			foreach ( $given as $key => $answers ) {
+				$this->remember_approval( $key, $answers );
+			}
+		}
+
+		$responses = array();
+		foreach ( $works as $index => $work ) {
+			if ( $work['ability'] ) {
+				$work = $this->finish( $work );
+			}
+			$responses[] = $this->get_response( $calls[ $index ], $work );
+		}
+		return $responses;
+	}
+
+	/**
+	 * Finds out what a call of the model is about.
 	 *
 	 * @since 7.3.0
 	 *
@@ -138,103 +193,140 @@ final class WP_AI_Client_Run_Agent {
 	 * @param string       $name  Name of the step.
 	 * @param int          $done  How many calls of this answer are done.
 	 * @param int          $total Number of calls of this answer.
-	 * @return FunctionResponse What the model gets.
-	 *
-	 * @throws WP_Run_Pause When another request goes on.
+	 * @return array<string, mixed> The work: the `ability`, or null when there is none, its `input`, and what comes later.
 	 */
-	private function call( FunctionCall $call, string $name, int $done, int $total ): FunctionResponse {
+	private function prepare( FunctionCall $call, string $name, int $done, int $total ): array {
 		$function     = (string) $call->getName();
 		$ability_name = WP_AI_Client_Ability_Function_Resolver::function_name_to_ability_name( $function );
 		$ability      = in_array( $ability_name, $this->abilities, true ) && wp_has_ability( $ability_name ) && WP_AI_Client_Ability_Function_Resolver::ability_name_to_function_name( $ability_name ) === $function
 			? wp_get_ability( $ability_name )
 			: null;
+		// Models send `{}` when there is no input.
+		$input = array() === $call->getArgs() ? null : $call->getArgs();
 
-		if ( $ability ) {
-			$result = $this->execute( $ability, $call->getArgs(), $name, $done, $total );
-		} else {
-			$result = new WP_Error( 'ability_not_found', __( 'There is no such function. Use only the ones that you have.' ) );
-		}
-
-		return new FunctionResponse(
-			$call->getId() ?? $name,
-			$function,
-			is_wp_error( $result )
-				? array(
-					'error' => $result->get_error_message(),
-					'code'  => $result->get_error_code(),
-				)
-				: wp_prepare_json_value_for_client( $result, $ability->get_output_schema() )
+		return array(
+			'ability' => $ability,
+			'input'   => $input,
+			'object'  => $ability ? $this->get_object( $ability, $input ) : null,
+			'name'    => $name,
+			'done'    => $done,
+			'total'   => $total,
+			// An ability can have several questions, so all answers stay.
+			'answers' => array(),
+			'attempt' => 1,
+			'hint'    => '',
+			'result'  => $ability ? null : new WP_Error( 'ability_not_found', __( 'There is no such function. Use only the ones that you have.' ) ),
 		);
 	}
 
 	/**
-	 * Runs an ability once. When it needs a person, it runs again with the answer.
+	 * Returns what the model gets for a call.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param WP_Ability $ability The ability.
-	 * @param mixed      $input   What the model sent.
-	 * @param string     $name    Name of the step.
-	 * @param int        $done    How many calls of this answer are done.
-	 * @param int        $total   Number of calls of this answer.
-	 * @return mixed|WP_Error The result.
+	 * @param FunctionCall         $call The call.
+	 * @param array<string, mixed> $work The work. See prepare().
+	 */
+	private function get_response( FunctionCall $call, array $work ): FunctionResponse {
+		$result = $work['result'];
+		$data   = is_wp_error( $result )
+			? array(
+				'error' => $result->get_error_message(),
+				'code'  => $result->get_error_code(),
+			)
+			: wp_prepare_json_value_for_client( $result, $work['ability']->get_output_schema() );
+		if ( '' !== $work['hint'] ) {
+			$data = is_array( $data ) && ! array_is_list( $data ) && ! isset( $data['hint'] ) ? $data + array( 'hint' => $work['hint'] ) : array(
+				'result' => $data,
+				'hint'   => $work['hint'],
+			);
+		}
+		return new FunctionResponse( $call->getId() ?? $work['name'], (string) $call->getName(), $data );
+	}
+
+	/**
+	 * Runs an ability once, as a step of the run.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $work The work. See prepare().
+	 * @return mixed|WP_Error The result. When it needs a person, an error with the question.
 	 *
 	 * @throws WP_Run_Pause When another request goes on.
 	 */
-	private function execute( WP_Ability $ability, $input, string $name, int $done, int $total ) {
-		// Models send `{}` when there is no input.
-		$input       = array() === $input ? null : $input;
+	private function try_once( array $work ) {
+		list( 'ability' => $ability, 'input' => $input, 'object' => $object ) = $work;
 		$annotations = $ability->get_meta_item( 'annotations', array() );
-		// Doing it again has to be harmless. Otherwise, a person decides after PHP died.
-		$options  = array( 'repeat' => ! empty( $annotations['readonly'] ) || ! empty( $annotations['idempotent'] ) );
-		$object   = $this->get_object( $ability, $input );
-		$sentence = $ability->describe( $input );
-		$answers  = array();
 
-		$options['question'] = array(
-			/* translators: %s: What an agent does, such as "Delete “Summer menu” for good?". */
-			'message'       => sprintf( __( 'The site stopped in the middle of this, and it may have happened already: %s Do it again?' ), $sentence ),
-			'button'        => __( 'Do it again' ),
-			'is_for_person' => true,
-			'ability'       => $ability->get_name(),
-			'object'        => $object,
-			'input'         => $input,
+		return $this->run->step(
+			1 === $work['attempt'] ? $work['name'] : "{$work['name']}-{$work['attempt']}",
+			function () use ( $ability, $input, $object, $work ) {
+				$this->run->append(
+					'progress',
+					array_filter(
+						array(
+							'message' => $ability->get_label(),
+							'ability' => $ability->get_name(),
+							'object'  => $object,
+						)
+					) + ( $work['total'] > 1 ? array(
+						'done'  => $work['done'],
+						'total' => $work['total'],
+					) : array() )
+				);
+				return $this->run_ability( $ability, $input, $object, $work['answers'] );
+			},
+			array(
+				// Doing it again has to be harmless. Otherwise, a person decides after PHP died.
+				'repeat'   => ! empty( $annotations['readonly'] ) || ! empty( $annotations['idempotent'] ),
+				'question' => array(
+					/* translators: %s: What an agent does, such as "Delete “Summer menu” for good?". */
+					'message'       => sprintf( __( 'The site stopped in the middle of this, and it may have happened already: %s Do it again?' ), $ability->describe( $input ) ),
+					'button'        => __( 'Do it again' ),
+					'is_for_person' => true,
+					'ability'       => $ability->get_name(),
+					'object'        => $object,
+					'input'         => $input,
+				),
+				// What a run does that the ability starts, is still the work of the model.
+				'around'   => array( $this, 'run_as_ai' ),
+			)
 		);
-		// What a run does that the ability starts, is still the work of the model.
-		$options['around'] = array( $this, 'run_as_ai' );
+	}
 
-		for ( $attempt = 1; ; $attempt++ ) {
-			$result = $this->run->step(
-				1 === $attempt ? $name : "$name-$attempt",
-				function () use ( $ability, $input, $answers, $object, $done, $total ) {
-					$this->run->append(
-						'progress',
-						array_filter(
-							array(
-								'message' => $ability->get_label(),
-								'ability' => $ability->get_name(),
-								'object'  => $object,
-							)
-						) + ( $total > 1 ? array(
-							'done'  => $done,
-							'total' => $total,
-						) : array() )
-					);
-					return $this->run_ability( $ability, $input, $object, $answers );
-				},
-				$options
-			);
+	/**
+	 * Runs an ability again with the answer of a person, until it has no more questions.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $work The work after its first try. See prepare().
+	 * @return array<string, mixed> The work with its result.
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	private function finish( array $work ): array {
+		$ability = $work['ability'];
+		if ( $work['attempt'] > 1 ) {
+			// The person has answered with one question for several.
+			$work['result'] = $this->try_once( $work );
+		}
 
-			$question = is_wp_error( $result ) && 'person_needed' === $result->get_error_code() ? $result->get_error_data()['question'] ?? null : null;
-			if ( ! $question || $attempt > self::MAX_QUESTIONS ) {
-				return $result;
+		$question = self::get_question( $work['result'] );
+		while ( $question && $work['attempt'] <= self::MAX_QUESTIONS ) {
+			if ( ! empty( $question['can_group'] ) ) {
+				$name                   = $ability->get_name();
+				$this->singles[ $name ] = ( $this->singles[ $name ] ?? 0 ) + 1;
+				if ( $this->singles[ $name ] > 1 ) {
+					$work['hint'] = __( 'The person has to agree to each of these. Do all that are left in one step, with several calls at once, or with an ability for many items. Then they get one question with a list.' );
+				}
 			}
-
-			// An ability can have several questions, so all answers stay.
-			$answers[ $question['key'] ] = (array) $this->run->ask(
-				"$name-question-$attempt",
+			$answer = (array) $this->run->ask(
+				"{$work['name']}-question-{$work['attempt']}",
 				array(
 					'message'        => $question['message'],
+					'note'           => $question['note'],
+					'asker'          => $question['asker'],
+					'parts'          => $question['parts'],
 					'schema'         => $this->get_answer_schema( $question ),
 					'is_for_person'  => true,
 					// Whoever shows it has to say that WordPress does not ask this.
@@ -242,18 +334,164 @@ final class WP_AI_Client_Run_Agent {
 					'fields'         => (object) $question['fields'],
 					'required'       => $question['required'],
 					'button'         => $question['button'],
-					'is_destructive' => ! empty( $annotations['destructive'] ),
+					'is_destructive' => ! empty( $ability->get_meta_item( 'annotations', array() )['destructive'] ),
 					'url'            => $question['url'],
 					'ability'        => $ability->get_name(),
-					'object'         => $object,
-					'input'          => $input,
+					'object'         => $work['object'],
+					'input'          => $work['input'],
 				)
 			);
-			if ( str_starts_with( $question['key'], 'ability-scope-' ) && 'accept' === ( $answers[ $question['key'] ]['action'] ?? '' ) ) {
-				$this->approvals[ $question['key'] ] = $answers[ $question['key'] ];
+
+			$work['answers'][ $question['key'] ] = $answer;
+			++$work['attempt'];
+			$this->remember_approval( $question['key'], array( $answer ) );
+			$work['result'] = $this->try_once( $work );
+			$question       = self::get_question( $work['result'] );
+		}
+		return $work;
+	}
+
+	/**
+	 * Asks one question about several calls. The person can leave some of them out.
+	 *
+	 * A yes counts for exactly these inputs: each call has the key of its own question, and asks again when that is another
+	 * one by then.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<int, array<string, mixed>> $works The calls that wait for a question. See prepare().
+	 * @param string                           $name  Name of the question.
+	 * @return array<int, array<string, mixed>> The answer for each call, by its index.
+	 *
+	 * @throws WP_Run_Pause Until somebody has answered.
+	 */
+	private function ask_about_all( array $works, string $name ): array {
+		$items          = array();
+		$is_destructive = false;
+		$has_scope      = false;
+		foreach ( $works as $index => $work ) {
+			$question       = self::get_question( $work['result'] );
+			$is_destructive = $is_destructive || ! empty( $work['ability']->get_meta_item( 'annotations', array() )['destructive'] );
+			$has_scope      = $has_scope || str_starts_with( $question['key'], 'ability-scope-' );
+			$items[]        = array(
+				'id'      => (string) $index,
+				'message' => '' === $question['sentence'] ? $question['message'] : $question['sentence'],
+				'parts'   => $question['parts'],
+				'button'  => $question['button'],
+				'ability' => $work['ability']->get_name(),
+				'object'  => $work['object'],
+				'input'   => $work['input'],
+			);
+		}
+
+		$buttons = array_unique( array_column( $items, 'button' ) );
+		$parts   = array_filter( array_column( $items, 'parts' ) );
+		$kinds   = array_unique( array_column( $parts, 'kind' ) );
+		$is_same = count( $parts ) === count( $items ) && ! empty( $parts[0]['question'][0] . $parts[0]['question'][1] ) && 1 === count( array_unique( array_map( 'serialize', array_column( $parts, 'question' ) ) ) );
+		if ( $is_same && count( $kinds ) > 1 ) {
+			// A pattern can have the name of a post, and is on many pages. So each line says what it is, or has the sentence.
+			$is_same = ! in_array( '', array_column( $parts, 'type' ), true );
+			foreach ( $items as $index => $item ) {
+				/* translators: 1: Title of an item. 2: What it is, such as "Page". */
+				$items[ $index ]['parts']['item'] = sprintf( __( '%1$s (%2$s)' ), $item['parts']['item'], $item['parts']['type'] );
 			}
 		}
+		if ( $is_same ) {
+			/* translators: 1: Number of items. 2: What they are, such as "posts". */
+			$things  = sprintf( __( '%1$s %2$s' ), number_format_i18n( count( $items ) ), 1 === count( $kinds ) ? $kinds[0] : __( 'items' ) );
+			$heading = $parts[0]['question'][0] . $things . $parts[0]['question'][1];
+			/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
+			$message = sprintf( __( 'The assistant asks: %s' ), $heading );
+		} else {
+			/* translators: %s: Number of things. */
+			$message = sprintf( __( 'The assistant asks for %s things at once.' ), number_format_i18n( count( $items ) ) );
+			$heading = '';
+			// Each line needs its own question then.
+			$items = array_map( static fn( array $item ): array => array( 'parts' => null ) + $item, $items );
+		}
+		$ids    = array_column( $items, 'id' );
+		$answer = (array) $this->run->ask(
+			$name,
+			array(
+				'message'        => $message,
+				'asker'          => __( 'The assistant asks:' ),
+				'parts'          => '' === $heading ? null : array( 'heading' => $heading ),
+				'note'           => $has_scope ? __( 'It can then change these again without asking, until this request ends.' ) : '',
+				'schema'         => $this->get_answer_schema(
+					array(
+						'fields'   => array(
+							'items' => array(
+								'type'        => 'array',
+								'minItems'    => 1,
+								'uniqueItems' => true,
+								'items'       => array(
+									'type' => 'string',
+									'enum' => $ids,
+								),
+							),
+						),
+						'required' => array( 'items' ),
+					)
+				),
+				'is_for_person'  => true,
+				'items'          => $items,
+				'button'         => 1 === count( $buttons ) ? $buttons[0] : __( 'Allow' ),
+				'is_destructive' => $is_destructive,
+			)
+		);
+
+		$is_yes   = 'accept' === ( $answer['action'] ?? '' );
+		$selected = $is_yes ? (array) ( $answer['content']['items'] ?? array() ) : array();
+		$answers  = array();
+		foreach ( array_keys( $works ) as $index ) {
+			if ( in_array( (string) $index, $selected, true ) ) {
+				$answers[ $index ] = array( 'action' => 'accept' );
+			} elseif ( $is_yes ) {
+				$answers[ $index ] = array(
+					'action' => 'decline',
+					'reason' => __( 'Leave this one as it is.' ),
+				);
+			} else {
+				$answers[ $index ] = $answer;
+			}
+		}
+		return $answers;
 	}
+
+	/**
+	 * Returns the question of an ability that needs a person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $result What the ability returned.
+	 * @return array<string, mixed>|null The question. See wp_ask_person().
+	 */
+	private static function get_question( $result ): ?array {
+		return is_wp_error( $result ) && 'person_needed' === $result->get_error_code() ? $result->get_error_data()['question'] ?? null : null;
+	}
+
+	/**
+	 * Remembers a yes that also counts for the next calls.
+	 *
+	 * A no to one change of a page takes it away. Otherwise, the model could do in the next step what the person has just
+	 * left out.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string                           $key     Key of the question.
+	 * @param array<int, array<string, mixed>> $answers All answers for it, because a question can have several lines about
+	 *                                                  the same page.
+	 */
+	private function remember_approval( string $key, array $answers ): void {
+		if ( ! str_starts_with( $key, 'ability-scope-' ) ) {
+			return;
+		}
+		unset( $this->approvals[ $key ] );
+		if ( array() === array_filter( $answers, static fn( array $answer ): bool => 'accept' !== ( $answer['action'] ?? '' ) ) ) {
+			$this->approvals[ $key ] = $answers[0];
+		}
+	}
+
 
 	/**
 	 * Runs an ability for the model, with the answers of a person.
@@ -285,10 +523,16 @@ final class WP_AI_Client_Run_Agent {
 						array(
 							// A yes counts for this input, for the sentence that the person saw, which has the name of a term or a
 							// user, and for what the post was then.
-							'key'     => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), $input, $sentence, $subject ? get_post_field( 'post_modified_gmt', $subject['id'] ) : '' ) ) ),
+							'key'       => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), $input, $sentence, $subject ? get_post_field( 'post_modified_gmt', $subject['id'] ) : '' ) ) ),
 							/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
-							'message' => sprintf( __( 'The assistant asks: %s' ), $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ),
-							'button'  => $ability->get_button( $prepared ),
+							'message'   => sprintf( __( 'The assistant asks: %s' ), $sentence ),
+							'note'      => $scope ? __( 'It can then change this again without asking, until this request ends.' ) : '',
+							'parts'     => $ability->get_question_parts( $prepared ),
+							'asker'     => __( 'The assistant asks:' ),
+							'button'    => $ability->get_button( $prepared ),
+							'sentence'  => $sentence,
+							// What can not be undone, or gives somebody power over the site, is a question of its own.
+							'can_group' => $ability->can_group_question( $prepared ),
 						)
 					);
 					if ( is_wp_error( $approval ) ) {

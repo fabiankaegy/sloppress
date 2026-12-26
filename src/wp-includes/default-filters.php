@@ -101,6 +101,8 @@ foreach ( array( 'user_url', 'link_url', 'link_image', 'link_rss', 'comment_url'
 // Slugs.
 add_filter( 'pre_term_slug', 'sanitize_title' );
 add_filter( 'wp_insert_post_data', '_wp_customize_changeset_filter_insert_post_data', 10, 2 );
+// First, so that the filters of plugins still get the last word.
+add_filter( 'wp_insert_post_data', array( 'WP_Unchanged_Global_Styles', 'keep' ), PHP_INT_MIN, 3 );
 
 // Keys.
 foreach ( array( 'pre_post_type', 'pre_post_status', 'pre_post_comment_status', 'pre_post_ping_status' ) as $filter ) {
@@ -876,6 +878,7 @@ add_filter( 'wp_save_post_revision_post_has_changed', 'wp_check_revisioned_meta_
 // Save revisioned post meta immediately after a revision is saved
 add_action( '_wp_put_post_revision', 'wp_save_revisioned_meta_fields', 10, 2 );
 add_action( 'rest_api_init', array( 'WP_Abilities_Content_Blocks', 'register_revision_summary' ) );
+add_action( 'rest_api_init', array( 'WP_Run_Record', 'register_revision_field' ) );
 
 // Include revisioned meta when creating or updating an autosave revision.
 add_action( 'wp_creating_autosave', 'wp_autosave_post_revisioned_meta_fields' );

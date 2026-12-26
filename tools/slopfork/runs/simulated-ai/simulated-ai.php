@@ -159,6 +159,7 @@ add_action(
 			array(
 				'label'               => 'Long answer',
 				'show_in_rest'        => true,
+				'is_request'          => true,
 				'permission_callback' => static fn() => current_user_can( 'edit_posts' ),
 				'callback'            => static function ( WP_Run $run ) {
 					$result = wp_ai_client_generate_in_run( $run, 'answer', simulated_ai_get_prompt( $run->input ) );
@@ -176,6 +177,7 @@ add_action(
 			array(
 				'label'               => 'Work on the site',
 				'show_in_rest'        => true,
+				'is_request'          => true,
 				'permission_callback' => static fn() => current_user_can( 'edit_posts' ),
 				'callback'            => static function ( WP_Run $run ) {
 					$result = wp_ai_client_run_agent(
