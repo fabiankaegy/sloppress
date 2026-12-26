@@ -367,7 +367,10 @@ declare( strict_types = 1 );
  *                                                     read. With `'always'`, no setting can turn the question off. With
  *                                                     `'connected'`, one that is `readonly` needs nobody, also with
  *                                                     `open_world`: only for reading from a service that somebody
- *                                                     has connected with the site. See
+ *                                                     has connected with the site, at a fixed address,
+ *                                                     and never at one from the input. The ability has to
+ *                                                     limit how much an agent can send, for example in
+ *                                                     the words of a search. See
  *                                                     WP_Ability::needs_person() and ::always_needs_person().
  *     @type callable             $approval_scope_callback Optional. Gets the input, and returns a name for what a yes also
  *                                                     allows in the same task, or null. See
