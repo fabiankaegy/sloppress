@@ -348,6 +348,28 @@ A picture is landscape in a wide card, and square in a small one, and what matte
 
 **Tests:** `tests/phpunit/tests/block-supports/imageStates.php`, `tests/e2e/specs/image-states.test.js`, and `editor/src/hooks/test/image-in-states.jsdom.test.ts`.
 
+### Crops of the featured image
+
+A post shows its featured image in many cards: wide in the news, square in a sidebar, tall in a row of stories. The theme names these crops, and an editor chooses once for each post what stays in view in them.
+
+- **In `theme.json`:** `"settings": { "featuredImageCrops": [ { "slug": "square", "name": "Square cards", "aspectRatio": "1" } ] }`. There are none by default. The name can be translated.
+- **For each post:** Below the featured image is a small preview of each crop. There is one focal point for all of them. A crop only has its own, or another picture, when someone changes it, with a way back.
+- **Another picture must show the same thing.** Where the browser chooses between two, there is only one alternative text, the one of the main picture. The panel says so.
+- **Stored in the post meta** `_featured_image_crops`, with the ID of the featured image that all of it is for. So when someone chooses another featured image, also in quick edit, it starts again, and does not cut the new one in the wrong place. The REST field `featured_image_crops` is only there when the theme has crops, and only for people who can edit the post. Revisions have it.
+- **In a block:** The Featured Image block has the setting "Crop", and another one for a size: `"crop": "wide"` and `style["@mobile"].crop`. The blocks have no copy of the picture or the focal point.
+- **In a classic template:** `the_post_thumbnail( 'large', array( 'crop' => 'square' ) )`. `wp_get_featured_image_crop()` returns the parts.
+- **Another file only for a screen size,** with a `picture` element, so the browser loads one. For the space of a block, only the shape and the focal point change, see "Other crops for other sizes".
+- **What is missing falls back:** a deleted picture to the featured image, and a focal point to the middle. A crop that the theme does not have is ignored.
+- **A list** loads all pictures of its posts with one query (`update_post_thumbnail_cache()`), also when the card is a synced pattern.
+- The preview of a published post has the crops only after they are saved, and the panel says so.
+- The Cover block and the form of posts without the block editor do not have the crops.
+
+**PHP:** `src/wp-includes/featured-image-crops.php`. Small changes are in `post-thumbnail-template.php`, `block-image-sizes.php`, `class-wp-theme-json.php`, `uses.php` and its index, `class-wp-block-markup-site-checker.php`, and the `index.php` of the Featured Image and Post Template blocks.
+
+**JavaScript:** `block-library/src/post-featured-image/crop.tsx` for the block. In `editor/src/`, `components/post-featured-image/crops.tsx` has the previews, and `hooks/featured-image-crops.tsx` adds them with the filter `editor.PostFeaturedImage`.
+
+**Tests:** `tests/phpunit/tests/post/featuredImageCrops.php`, `tests/e2e/specs/featured-image-crops.test.js`, and `block-library/src/post-featured-image/test/crop.jsdom.test.ts`.
+
 ### Give a change of the look to matching blocks
 
 **Intent:** Someone changes how a button in a card looks, and the same buttons in the other cards can get that change with one key. It never asks, and who does not want it can go on as if it was not there. The idea was inspired by Mike McAlister's work on the block editor.

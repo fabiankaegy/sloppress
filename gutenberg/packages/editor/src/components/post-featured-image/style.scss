@@ -50,6 +50,42 @@
 	}
 }
 
+.editor-post-featured-image__crops {
+	margin-top: $grid-unit-15;
+
+	.editor-post-featured-image__crop.components-button {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: flex-end;
+		gap: $grid-unit-05;
+		width: auto;
+		// Three different shapes have room next to each other, and all have the same height.
+		height: auto;
+		padding: 0;
+		font-size: var(--wpds-typography-font-size-xs);
+		font-weight: var(--wpds-typography-font-weight-default);
+		line-height: var(--wpds-typography-line-height-xs);
+		white-space: normal;
+		text-align: start;
+		// A long name has more lines.
+		max-width: 120px;
+		overflow-wrap: anywhere;
+
+		img {
+			display: block;
+			object-fit: cover;
+			border-radius: var(--wpds-border-radius-sm);
+		}
+	}
+}
+
+.editor-post-featured-image__crop-settings {
+	width: 280px;
+	max-width: 100%;
+	padding: $grid-unit-10;
+}
+
 .editor-post-featured-image__toggle,
 .editor-post-featured-image__preview {
 	width: 100%;

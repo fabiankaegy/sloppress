@@ -3,6 +3,7 @@ import type { BlockStyle } from '@wordpress/block-editor';
 export interface PostFeaturedImageAttributes {
 	isLink?: boolean;
 	aspectRatio?: string;
+	crop?: string;
 	width?: string;
 	height?: string;
 	scale?: string;
@@ -33,6 +34,27 @@ export interface AttachmentMedia {
 	media_details?: {
 		sizes?: Record< string, { source_url?: string } >;
 	};
+}
+
+export interface FocalPoint {
+	x: number;
+	y: number;
+}
+
+/** A crop in `settings.featuredImageCrops` of the theme. */
+export interface ThemeCrop {
+	slug: string;
+	name: string;
+	aspectRatio: string;
+}
+
+/** What a post has for its crops. */
+export interface FeaturedImageCrops {
+	/** The featured image that all of this is for. */
+	image?: number;
+	/** For all crops. */
+	focalPoint?: FocalPoint;
+	crops?: Record< string, { id?: number; focalPoint?: FocalPoint } >;
 }
 
 export interface OverlayColorValue {

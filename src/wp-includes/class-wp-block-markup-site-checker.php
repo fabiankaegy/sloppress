@@ -271,6 +271,9 @@ final class WP_Block_Markup_Site_Checker {
 			}
 		}
 		$this->check_token_references( $attributes, "{$path}.attributes" );
+		if ( 'core/post-featured-image' === $block_type->name && isset( $attributes['crop'] ) ) {
+			$this->check_crop( $attributes['crop'], "{$path}.attributes.crop" );
+		}
 		if ( is_array( $attributes['style'] ?? null ) ) {
 			$this->check_style( $attributes['style'], $block_type, $has_html, '', "{$path}.attributes.style" );
 		}
@@ -564,6 +567,12 @@ final class WP_Block_Markup_Site_Checker {
 				continue;
 			}
 
+			// A crop of the theme for the featured image.
+			if ( 'crop' === $property && preg_match( '/\.@[a-z0-9-]+$/', $path ) && 'core/post-featured-image' === $block_type->name ) {
+				$this->check_crop( $value, "{$path}.{$key}" );
+				continue;
+			}
+
 			$is_parent = false;
 			foreach ( $properties as $supported ) {
 				if ( $supported === $property || str_starts_with( $property, "{$supported}." ) ) {
@@ -708,5 +717,22 @@ final class WP_Block_Markup_Site_Checker {
 			'code'    => $code,
 			'message' => null === $names ? $message : $message . ' ' . ( $names ? implode( ', ', $names ) : __( 'none' ) ) . '.',
 		);
+	}
+
+	/**
+	 * Checks that the theme has a crop for the featured image.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed  $crop Slug of the crop.
+	 * @param string $path Where it is.
+	 */
+	private function check_crop( $crop, string $path ): void {
+		$crops = array_keys( wp_get_featured_image_crops() );
+		if ( ! in_array( $crop, $crops, true ) ) {
+			/* translators: %s: Name of a crop, such as "square". */
+			$message = sprintf( __( 'This site has no crop of the featured image with the name "%s".' ), is_scalar( $crop ) ? $crop : '' );
+			$this->add_problem( $path, 'unknown_value', $crops ? $message . ' ' . __( 'It has:' ) : $message, $crops );
+		}
 	}
 }

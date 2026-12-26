@@ -15,6 +15,9 @@
 		"aspectRatio": {
 			"type": "string"
 		},
+		"crop": {
+			"type": "string"
+		},
 		"width": {
 			"type": "string"
 		},

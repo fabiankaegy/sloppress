@@ -48,6 +48,11 @@
 				"label": "Screen size label"
 			}
 		},
+		"featuredImageCrops": [
+			{
+				"name": "Name of a crop of the featured image"
+			}
+		],
 		"dimensions": {
 			"aspectRatios": [
 				{

@@ -34,6 +34,7 @@ import {
 import { __, sprintf } from '@wordpress/i18n';
 import { upload } from '@wordpress/icons';
 import { store as noticesStore } from '@wordpress/notices';
+import { CropControl, useFeaturedImageCrop } from './crop';
 import DimensionControls from './dimension-controls';
 import OverlayControls from './overlay-controls';
 import Overlay from './overlay';
@@ -90,6 +91,28 @@ function FeaturedImageResolutionTool( {
 	);
 }
 
+/**
+ * Lets the browser choose other pictures for sizes of the screen.
+ *
+ * @param image   The image.
+ * @param sources The other pictures.
+ * @return The image, in a `picture` when there are others.
+ */
+const withSources = (
+	image: ReactNode,
+	sources: { media: string; srcSet: string }[]
+) =>
+	sources.length ? (
+		<picture style={ { display: 'contents' } }>
+			{ sources.map( ( source ) => (
+				<source key={ source.media } { ...source } />
+			) ) }
+			{ image }
+		</picture>
+	) : (
+		image
+	);
+
 export default function PostFeaturedImageEdit( {
 	clientId,
 	attributes,
@@ -136,6 +159,13 @@ export default function PostFeaturedImageEdit( {
 	);
 
 	const featuredImage = storedFeaturedImage || undefined;
+	const crop = useFeaturedImageCrop( {
+		clientId,
+		attributes,
+		postType: postTypeSlug,
+		postId,
+		featured: featuredImage,
+	} );
 
 	// The front end shows the first `<img>` in the post content, whatever block
 	// wraps it, with that tag's own `src`. Match it rather than resolving an
@@ -179,15 +209,10 @@ export default function PostFeaturedImageEdit( {
 			const { getSelectedBlockStyleState, hasSelectedBlockStyleState } =
 				select( blockEditorStore );
 			return {
-				media: ( featuredImage
-					? getEntityRecord(
-							'postType',
-							'attachment',
-							featuredImage,
-							{
-								context: 'view',
-							}
-						)
+				media: ( crop.imageId
+					? getEntityRecord( 'postType', 'attachment', crop.imageId, {
+							context: 'view',
+						} )
 					: undefined ) as AttachmentMedia | undefined,
 				postType: postTypeSlug ? getPostType( postTypeSlug ) : null,
 				postPermalink: (
@@ -201,7 +226,7 @@ export default function PostFeaturedImageEdit( {
 				hasSelectedStyleState: hasSelectedBlockStyleState( clientId ),
 			};
 		},
-		[ clientId, featuredImage, postTypeSlug, postId ]
+		[ clientId, crop.imageId, postTypeSlug, postId ]
 	);
 
 	const mediaUrl =
@@ -220,10 +245,13 @@ export default function PostFeaturedImageEdit( {
 	const borderProps = useBorderProps( styleAttributes );
 	const shadowProps = getShadowClassesAndStyles( styleAttributes );
 	const blockEditingMode = useBlockEditingMode();
-	const aspectRatioStyle = aspectRatio === 'auto' ? undefined : aspectRatio;
+	const aspectRatioStyle =
+		! aspectRatio || aspectRatio === 'auto'
+			? crop.aspectRatio
+			: aspectRatio;
 
 	const defaultHeight = hasDimensionValue( width ) ? 'auto' : undefined;
-	const defaultWidth = aspectRatio ? '100%' : undefined;
+	const defaultWidth = aspectRatio || crop.aspectRatio ? '100%' : undefined;
 	const dimensionHeight = hasDimensionValue( height )
 		? height
 		: defaultHeight;
@@ -308,6 +336,7 @@ export default function PostFeaturedImageEdit( {
 						keys: [ 'aspectRatio', 'height', 'objectFit', 'width' ],
 						defaultAttributes: {
 							aspectRatio: undefined,
+							crop: undefined,
 							height: undefined,
 							scale: undefined,
 							width: undefined,
@@ -315,6 +344,13 @@ export default function PostFeaturedImageEdit( {
 					} );
 				} }
 			>
+				<CropControl
+					clientId={ clientId }
+					attributes={ attributes }
+					setAttributes={ setAttributes }
+					selectedStyleState={ selectedStyleState }
+					hasSelectedStyleState={ hasSelectedStyleState }
+				/>
 				<DimensionControls
 					clientId={ clientId }
 					attributes={ attributes }
@@ -510,9 +546,10 @@ export default function PostFeaturedImageEdit( {
 		height: dimensionHeight,
 		width: dimensionWidth,
 		objectFit:
-			height || aspectRatio
-				? ( scale as CSSProperties[ 'objectFit' ] )
+			height || aspectRatio || crop.aspectRatio
+				? ( ( scale ?? 'cover' ) as CSSProperties[ 'objectFit' ] )
 				: undefined,
+		objectPosition: crop.objectPosition,
 	};
 
 	/**
@@ -556,20 +593,23 @@ export default function PostFeaturedImageEdit( {
 			placeholder()
 		) : (
 			<>
-				<img
-					className={ borderProps.className }
-					src={ imageSrc }
-					alt={
-						imageAlt
-							? sprintf(
-									// translators: %s: The image's alt text.
-									__( 'Featured image: %s' ),
-									imageAlt
-								)
-							: __( 'Featured image' )
-					}
-					style={ imageStyles }
-				/>
+				{ withSources(
+					<img
+						className={ borderProps.className }
+						src={ imageSrc }
+						alt={
+							imageAlt
+								? sprintf(
+										// translators: %s: The image's alt text.
+										__( 'Featured image: %s' ),
+										imageAlt
+									)
+								: __( 'Featured image' )
+						}
+						style={ imageStyles }
+					/>,
+					crop.sources
+				) }
 				{ temporaryURL && <WCSpinner /> }
 			</>
 		);

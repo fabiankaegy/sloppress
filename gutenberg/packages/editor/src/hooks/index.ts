@@ -1,6 +1,7 @@
 import './custom-sources-backwards-compatibility';
 import './default-autocompleters';
 import './bits';
+import './featured-image-crops';
 import './image-in-states';
 import './media-upload';
 import './pattern-options';

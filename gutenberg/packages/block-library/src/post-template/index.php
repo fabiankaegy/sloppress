@@ -16,7 +16,8 @@
  */
 function block_core_post_template_uses_featured_image( $inner_blocks ) {
 	foreach ( $inner_blocks as $block ) {
-		if ( 'core/post-featured-image' === $block->name ) {
+		// Nobody knows yet what is in a synced pattern, and a card often is one.
+		if ( 'core/post-featured-image' === $block->name || 'core/block' === $block->name ) {
 			return true;
 		}
 		if (

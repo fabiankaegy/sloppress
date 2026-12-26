@@ -67,9 +67,10 @@ final class WP_Uses_Finder {
 	 * @param string $content      The content of the post.
 	 * @param string $thumbnail_id Optional. The ID of the featured image.
 	 * @param string $template     Optional. The slug of the template that someone chose.
+	 * @param mixed  $crops        Optional. The crops of the featured image, which can have other pictures.
 	 * @return string[] The keys.
 	 */
-	public static function in_post( string $post_type, string $content, string $thumbnail_id = '', string $template = '' ): array {
+	public static function in_post( string $post_type, string $content, string $thumbnail_id = '', string $template = '', $crops = array() ): array {
 		$finder = new self();
 		if ( 'wp_global_styles' === $post_type ) {
 			$styles = json_decode( $content, true );
@@ -80,6 +81,11 @@ final class WP_Uses_Finder {
 		}
 		if ( (int) $thumbnail_id > 0 ) {
 			$finder->keys[ 'file:' . (int) $thumbnail_id ] = true;
+		}
+		$crops = _wp_sanitize_featured_image_crops( $crops );
+		// They are only for the featured image that the post had when someone chose them.
+		foreach ( ( $crops['image'] ?? 0 ) === (int) $thumbnail_id ? array_column( $crops['crops'] ?? array(), 'id' ) : array() as $id ) {
+			$finder->keys[ 'file:' . $id ] = true;
 		}
 		if ( '' !== $template && 'default' !== $template ) {
 			$finder->keys[ "template:$template" ] = true;

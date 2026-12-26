@@ -534,7 +534,7 @@ function _wp_get_possible_uses( string $type, $id, array $keys, array $counted )
 		foreach ( _wp_get_object_types_with_uses( $type ) as $object_type ) {
 			$fields    = $wpdb->get_results(
 				$wpdb->prepare(
-					'SELECT %i AS object_id, meta_key FROM %i WHERE meta_value LIKE %s AND meta_value RLIKE %s AND meta_key NOT IN ( %s, %s, %s, %s, %s ) ORDER BY %i DESC LIMIT 200',
+					'SELECT %i AS object_id, meta_key FROM %i WHERE meta_value LIKE %s AND meta_value RLIKE %s AND meta_key NOT IN ( %s, %s, %s, %s, %s, %s ) ORDER BY %i DESC LIMIT 200',
 					"{$object_type}_id",
 					_get_meta_table( $object_type ),
 					"%$id%",
@@ -904,7 +904,7 @@ function _wp_get_use_url( array $place ): ?string {
  * @return string[] The names of the fields.
  */
 function _wp_get_fields_without_uses(): array {
-	return array( '_edit_lock', '_edit_last', '_wp_attachment_metadata', '_wp_attached_file', '_thumbnail_id' );
+	return array( '_edit_lock', '_edit_last', '_wp_attachment_metadata', '_wp_attached_file', '_thumbnail_id', WP_FEATURED_IMAGE_CROPS_KEY );
 }
 
 /**
@@ -935,7 +935,7 @@ function _wp_get_custom_fields_with_addresses( string $object_type, int $file = 
 
 	return $wpdb->get_results(
 		$wpdb->prepare(
-			'SELECT %i AS id, %i AS object_id, meta_key, meta_value FROM %i WHERE %i > %d AND meta_value LIKE %s AND meta_value LIKE %s AND meta_key NOT IN ( %s, %s, %s, %s, %s ) ORDER BY 1 LIMIT %d',
+			'SELECT %i AS id, %i AS object_id, meta_key, meta_value FROM %i WHERE %i > %d AND meta_value LIKE %s AND meta_value LIKE %s AND meta_key NOT IN ( %s, %s, %s, %s, %s, %s ) ORDER BY 1 LIMIT %d',
 			$column,
 			"{$object_type}_id",
 			_get_meta_table( $object_type ),

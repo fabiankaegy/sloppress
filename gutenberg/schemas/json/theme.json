@@ -1012,6 +1012,35 @@
 				}
 			}
 		},
+		"settingsFeaturedImageCropsProperties": {
+			"type": "object",
+			"properties": {
+				"featuredImageCrops": {
+					"description": "Crops that the cards of the theme use. An editor chooses once for each post what stays in view in them. The Featured Image block has a choice for them, and `the_post_thumbnail()` the argument `crop`.",
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"slug": {
+								"description": "Name of the crop in blocks and templates.",
+								"type": "string",
+								"pattern": "^[a-z][a-z0-9-]*$"
+							},
+							"name": {
+								"description": "Name for people, such as \"Square cards\".",
+								"type": "string"
+							},
+							"aspectRatio": {
+								"description": "Aspect ratio, such as `1` or `3/4`.",
+								"type": "string"
+							}
+						},
+						"required": [ "slug", "name", "aspectRatio" ],
+						"additionalProperties": false
+					}
+				}
+			}
+		},
 		"settingsPatternOptionsProperties": {
 			"type": "object",
 			"properties": {
@@ -1077,6 +1106,7 @@
 				{ "$ref": "#/definitions/settingsDimensionsProperties" },
 				{ "$ref": "#/definitions/settingsLayoutProperties" },
 				{ "$ref": "#/definitions/settingsLightboxProperties" },
+				{ "$ref": "#/definitions/settingsFeaturedImageCropsProperties" },
 				{ "$ref": "#/definitions/settingsPatternOptionsProperties" },
 				{ "$ref": "#/definitions/settingsPositionProperties" },
 				{ "$ref": "#/definitions/settingsShadowProperties" },

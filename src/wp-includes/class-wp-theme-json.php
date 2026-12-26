@@ -502,6 +502,7 @@ class WP_Theme_JSON {
 			'enabled'      => true,
 			'allowEditing' => true,
 		),
+		'featuredImageCrops'            => null,
 		'patternOptions'                => null,
 		'position'                      => array(
 			'fixed'  => null,
@@ -4663,6 +4664,11 @@ class WP_Theme_JSON {
 		 */
 		$nodes        = static::get_setting_nodes( $incoming_data );
 		$slugs_global = static::get_default_slugs( $this->theme_json, array( 'settings' ) );
+
+		// The crops are a list, so the ones of a child theme replace those of its parent.
+		if ( isset( $incoming_data['settings']['featuredImageCrops'] ) ) {
+			$this->theme_json['settings']['featuredImageCrops'] = $incoming_data['settings']['featuredImageCrops'];
+		}
 
 		// Replace the presets for options of synced patterns as a whole, because their choices belong together.
 		foreach ( (array) ( $incoming_data['settings']['patternOptions'] ?? array() ) as $name => $preset ) {

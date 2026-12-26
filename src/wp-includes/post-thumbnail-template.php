@@ -133,6 +133,7 @@ function update_post_thumbnail_cache( $wp_query = null ) {
 		$id = get_post_thumbnail_id( $post );
 		if ( $id ) {
 			$thumb_ids[] = $id;
+			array_push( $thumb_ids, ..._wp_get_featured_image_crop_ids( $post instanceof WP_Post ? $post->ID : (int) $post ) );
 		}
 	}
 
@@ -170,6 +171,10 @@ function get_the_post_thumbnail( $post = null, $size = 'post-thumbnail', $attr =
 	}
 
 	$post_thumbnail_id = get_post_thumbnail_id( $post );
+	// `$attr` can name a crop of the theme, see `wp_get_featured_image_crop()`.
+	if ( $post_thumbnail_id ) {
+		list( $post_thumbnail_id, $attr ) = _wp_apply_featured_image_crop( $post, $post_thumbnail_id, $attr );
+	}
 
 	/**
 	 * Filters the post thumbnail size.

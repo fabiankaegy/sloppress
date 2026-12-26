@@ -40,8 +40,14 @@ function render_block_core_post_featured_image( $attributes, $content, $block ) 
 	}
 
 	$extra_styles = '';
-	$has_width    = array_key_exists( 'width', $attributes ) && null !== $attributes['width'] && '' !== $attributes['width'];
-	$has_height   = array_key_exists( 'height', $attributes ) && null !== $attributes['height'] && '' !== $attributes['height'];
+	// A crop has the aspect ratio, unless the block has another one.
+	if ( ! empty( $attributes['crop'] ) && function_exists( 'wp_get_featured_image_crop' ) && wp_get_featured_image_crop( $post_ID, $attributes['crop'] ) ) {
+		$attr['crop']  = $attributes['crop'];
+		$extra_styles .= 'width:100%;';
+	}
+
+	$has_width  = array_key_exists( 'width', $attributes ) && null !== $attributes['width'] && '' !== $attributes['width'];
+	$has_height = array_key_exists( 'height', $attributes ) && null !== $attributes['height'] && '' !== $attributes['height'];
 
 	if ( ! empty( $attributes['aspectRatio'] ) ) {
 		// If there's no non-default value set, let the image's width and height attributes determine its intrinsic aspect ratio.
