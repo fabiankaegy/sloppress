@@ -101,6 +101,7 @@ use WordPress\AiClient\Tools\DTO\FunctionDeclaration;
  */
 abstract class AbstractOpenAiCompatibleTextGenerationModel extends AbstractApiBasedModel implements TextGenerationModelInterface, StreamingTextGenerationModelInterface
 {
+    use OutputSchemaTrait;
     /**
      * {@inheritDoc}
      *
@@ -674,7 +675,7 @@ abstract class AbstractOpenAiCompatibleTextGenerationModel extends AbstractApiBa
         if (is_array($outputSchema)) {
             // A schema has no key `schema`, so this one has its name and its settings already.
             $isWrapped = isset($outputSchema['name'], $outputSchema['schema']);
-            return ['type' => 'json_schema', 'json_schema' => $isWrapped ? $outputSchema : ['name' => 'response_schema', 'schema' => $outputSchema, 'strict' => \true]];
+            return ['type' => 'json_schema', 'json_schema' => $isWrapped ? $outputSchema : $this->wrapOutputSchema($outputSchema)];
         }
         return ['type' => 'json_object'];
     }
