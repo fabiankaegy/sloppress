@@ -393,6 +393,15 @@ class Tests_Login_Passkeys extends WP_UnitTestCase {
 		$allow = $this->refuse( 'DELETE' );
 		$this->assertWPError( WP_Two_Factor::remove_passkey( self::$user, $key ) );
 		$this->assertWPError( WP_Two_Factor::turn_off( self::$user ) );
+
+		// And what the screen gets.
+		require_once ABSPATH . 'wp-admin/includes/admin.php';
+		wp_set_current_user( self::$user->ID );
+		$token                       = WP_Session_Tokens::get_instance( self::$user->ID )->create( time() + 1000 );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( self::$user->ID, time() + 1000, 'logged_in', $token );
+		WP_Two_Factor::confirm_session( self::$user );
+		$this->assertWPError( wp_admin_app_remove_passkey( $key ) );
+		$this->assertWPError( wp_admin_app_turn_two_factor_off() );
 		$this->assertWPError( WP_Two_Factor::reset( self::$user ) );
 		$allow();
 		$this->assertTrue( WP_Two_Factor::is_on( self::$user->ID ) );
