@@ -170,6 +170,9 @@ test.describe( 'Passkeys', () => {
 		);
 		await page.goto( '/wp-admin/profile.php' );
 		await expect( message ).toHaveCount( 0 );
+		// Its script turns the field for the password off first.
+		await expect( page.locator( '#pass1' ) ).toBeDisabled();
+		await page.waitForLoadState();
 		await page.getByRole( 'button', { name: /Set new password/i } ).click();
 		await page.locator( '#submit' ).click();
 		// Where the person is, and not at the start of the page.
