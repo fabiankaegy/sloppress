@@ -81,13 +81,87 @@ abstract class WP_Session_Tokens {
 	 */
 	final public function get( $token ) {
 		$verifier = $this->hash_token( $token );
-		return $this->get_session( $verifier );
+		$session  = $this->get_session( $verifier );
+		return $this->is_pending( $session ) ? null : $session;
+	}
+
+	/**
+	 * Whether a session is only a login with open steps, see wp_register_login_step().
+	 *
+	 * The key decides, and not its value, so a damaged value does not log anyone in.
+	 *
+	 * @param mixed $session The session.
+	 */
+	private function is_pending( $session ): bool {
+		return is_array( $session ) && array_key_exists( 'pending', $session );
+	}
+
+	/**
+	 * Returns the session of a login with open steps.
+	 *
+	 * @access private
+	 *
+	 * @param string $token Session token.
+	 * @return array|null The session, or null if there is none, or it is not pending.
+	 */
+	final public function get_pending_session( $token ): ?array {
+		$session = $this->get_session( $this->hash_token( $token ) );
+		return $this->is_pending( $session ) ? $session : null;
+	}
+
+	/**
+	 * Returns the state of a login with open steps.
+	 *
+	 * @access private
+	 *
+	 * @param string $token Session token.
+	 * @return array|null The state, or null if there is none, or it is damaged.
+	 */
+	final public function get_pending( $token ): ?array {
+		$pending = $this->get_pending_session( $token )['pending'] ?? null;
+		return is_array( $pending ) ? $pending : null;
+	}
+
+	/**
+	 * Changes the state of a login with open steps. It can not end it: a login that is done gets a new session.
+	 *
+	 * @access private
+	 *
+	 * @param string $token   Session token.
+	 * @param array  $pending The state.
+	 */
+	final public function update_pending( $token, array $pending ): void {
+		$session = $this->get_pending_session( $token );
+		if ( $session ) {
+			$session['pending'] = $pending;
+			$this->update_session( $this->hash_token( $token ), $session );
+		}
+	}
+
+	/**
+	 * Gives a login with open steps another token, with the same state and the same end.
+	 *
+	 * @access private
+	 *
+	 * @param string $token Session token. It does not work anymore after this.
+	 * @return string|null The new token, or null when there is no such login.
+	 */
+	final public function replace_pending( $token ): ?string {
+		$session = $this->get_pending_session( $token );
+		if ( ! $session ) {
+			return null;
+		}
+
+		$new = wp_generate_password( 43, false, false );
+		$this->destroy( $token );
+		$this->update_session( $this->hash_token( $new ), $session );
+		return $new;
 	}
 
 	/**
 	 * Validates the given session token for authenticity and validity.
 	 *
-	 * Checks that the given token is present and hasn't expired.
+	 * Checks that the given token is present and hasn't expired, and that the login has no open steps.
 	 *
 	 * @since 4.0.0
 	 *
@@ -95,8 +169,7 @@ abstract class WP_Session_Tokens {
 	 * @return bool Whether the token is valid for the user.
 	 */
 	final public function verify( $token ) {
-		$verifier = $this->hash_token( $token );
-		return (bool) $this->get_session( $verifier );
+		return (bool) $this->get( $token );
 	}
 
 	/**
@@ -142,9 +215,30 @@ abstract class WP_Session_Tokens {
 		// Timestamp.
 		$session['login'] = time();
 
+		// Only WordPress says which steps are done.
+		unset( $session['pending'], $session['login_steps'] );
+		$session = array_merge( $session, WP_Pending_Login::get_session_values( (int) $this->user_id ) );
+		if ( $this->is_pending( $session ) ) {
+			$session['expiration'] = min( $expiration, time() + WP_Pending_Login::LIFETIME );
+		}
+
 		$token = wp_generate_password( 43, false, false );
 
 		$this->update( $token, $session );
+
+		// With another place for sessions, which does not keep all fields, everybody would be logged in without the steps.
+		if ( $this->is_pending( $session ) && ! $this->get_pending( $token ) ) {
+			$this->destroy( $token );
+			wp_die(
+				sprintf(
+					/* translators: %s: Name of a class. */
+					__( 'You could not be logged in. This site keeps its sessions with %s, which does not keep all of their fields. Please tell the administrator of this site.' ),
+					'<code>' . esc_html( static::class ) . '</code>'
+				),
+				__( 'Log In' ),
+				500
+			);
+		}
 
 		return $token;
 	}
@@ -159,6 +253,12 @@ abstract class WP_Session_Tokens {
 	 */
 	final public function update( $token, $session ) {
 		$verifier = $this->hash_token( $token );
+		$pending  = $this->get_pending_session( $token );
+		if ( $pending ) {
+			// A plugin can store something, but not finish or extend a login with open steps.
+			$session['pending']    = $pending['pending'];
+			$session['expiration'] = $pending['expiration'];
+		}
 		$this->update_session( $verifier, $session );
 	}
 
@@ -183,8 +283,7 @@ abstract class WP_Session_Tokens {
 	 */
 	final public function destroy_others( $token_to_keep ) {
 		$verifier = $this->hash_token( $token_to_keep );
-		$session  = $this->get_session( $verifier );
-		if ( $session ) {
+		if ( $this->get( $token_to_keep ) ) {
 			$this->destroy_other_sessions( $verifier );
 		} else {
 			$this->destroy_all_sessions();
@@ -231,7 +330,7 @@ abstract class WP_Session_Tokens {
 	 * @return array Sessions for a user.
 	 */
 	final public function get_all() {
-		return array_values( $this->get_sessions() );
+		return array_values( array_filter( $this->get_sessions(), fn( $session ) => ! $this->is_pending( $session ) ) );
 	}
 
 	/**

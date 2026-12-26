@@ -1333,6 +1333,34 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/e2e/specs/editor-first-frame.test.js`.
 
+### Steps of the login
+
+**Intent:** Someone who has to do more than give a password, such as entering a code, is not logged in until that is done. Before, each plugin let WordPress log people in and took it back, and a plugin that sets the cookie on its own could skip all of that.
+
+- **A step** is registered with `wp_register_login_step( $name, $args )` on the action `login_steps_init`, which runs as soon as someone logs in, also before `init`: who needs it, its fields, and the check of the answer. WordPress draws the page, also in the dialog for a session that has ended.
+- **The session decides.** `WP_Session_Tokens::create()` asks for the open steps, so it does not matter which code logs someone in. With open steps, the session has the key `pending`, and `get()`, `verify()` and `get_all()` act as if it was not there. The key counts and not its value, so a damaged one is a refusal. `update()` can not remove it.
+- **No cookie of a login** is sent before the last step. The browser gets `PENDING_LOGIN_COOKIE`, which page caches do not take for a login. After the last step, a new session starts, with what plugins have stored in the first one.
+- **Each step that is done gives the login a new token** and the browser a new cookie. Someone with the password could have put the cookie of their own login into the browser of the person, and the code must not count for them.
+- **It lasts 10 minutes,** and ends with a new password, "Log out everywhere", and ten wrong answers. It is read again after each check of an answer, because it can have ended in the meantime.
+- **Wrong answers count for each user** (`WP_Login_Limit`), over all logins and all sites of a network. After every five, they wait, twice as long each time, from a minute up to an hour. After ten, they get an email. The count is exact, also for answers at the same moment. Only who knows the password gets to a step, so nobody else can make someone wait. A right answer takes back only its own try, and the count starts again when somebody is logged in, because otherwise an easy step would give new tries for the code after it. A new password ends the wait, once a day.
+- **A step that is not there is not done.** The login stores the names of its open steps, and does not finish while nothing registers one of them. Some plugins log people in before `init` is done. A step that comes later than that is still missing then, so WordPress remembers the names of all steps of the site (`login_step_names`), and holds the login.
+- **In a network,** a session counts for all sites. So a plugin with a step has to be active for the whole network. Otherwise there is a `_doing_it_wrong()`.
+- **`wp_login` and `login_redirect` run once,** after the last step. When a plugin fires `wp_login` before that, its other callbacks are removed for this request.
+- **From any form:** `wp_redirect` leads to the step, and to where the plugin wanted to go after it. A login with JavaScript shows it on the next page, once.
+- **Plugins with a step of their own on `wp_login`** end the session and log the person in again later. The browser keeps a receipt of the finished steps until then, so that the two do not follow each other forever.
+- **A plugin that sends every visit of the login, or of the site, to a provider** does that on `init`, so nobody would ever see the step. When someone comes back without having seen it, the step shows before everything else on `init` (`_wp_show_login_step_early()`), and only then, because what other plugins add to the login on `init` is missing there. This part only checks answers and never logs anyone in, because the callbacks of other plugins for `wp_login` can be missing too.
+- **Steps that are done** count for the next login of the same person in the same browser, until the pending login ends. So the plugin can lead away once more after the last step.
+- **When even that does not help,** for example because the login has moved to another address too, a message says so after three rounds.
+- **XML-RPC and REST** refuse the password of someone with open steps. Application passwords work.
+- **What it can not stop:** a plugin that acts for someone before it sets the cookie, one that does not use the sessions of WordPress, and a site of a network without the plugin. A plugin with another place for sessions that does not keep all fields gets an error, and nobody is logged in.
+- **Looking at the site as another person:** A plugin for that logs the administrator in as somebody else. When that person has a step, WordPress asks for it..
+
+**When syncing:** `_wp_after_login()` has the end of `wp_signon()`. Every new way to read a session in `WP_Session_Tokens` has to leave out those that are pending. A change after a login in `wp-login.php` works for steps too, because `login_step` falls through to `login`.
+
+**Files:** `login-steps.php`, `class-wp-pending-login.php` and `class-wp-login-limit.php` in `src/wp-includes/`. Small changes are in `class-wp-session-tokens.php`, `pluggable.php`, `user.php`, `default-constants.php` and `default-filters.php` next to them, and in `src/wp-login.php`.
+
+**Tests:** `loginSteps.php` and `loginStepsRestApi.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/login-steps.test.js` with the example plugin `tests/e2e/assets/login-steps.php`.
+
 ### An ability can ask the person
 
 **Intent:** An agent can do a lot on its own, but some things only a person decides, such as publishing or deleting. The ability itself says what that is, so the question is the same for every agent and every app.
