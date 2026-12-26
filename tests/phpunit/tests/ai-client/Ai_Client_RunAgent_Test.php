@@ -37,6 +37,11 @@ class Run_Agent_Test_Model implements ModelInterface, TextGenerationModelInterfa
 	 */
 	public int $paid = 0;
 
+	/**
+	 * Whether each part of an answer is a candidate of its own, as from the provider for OpenAI.
+	 */
+	public bool $is_split = false;
+
 	public function metadata(): ModelMetadata {
 		return new ModelMetadata( 'model', 'Model', array( CapabilityEnum::textGeneration() ), array() );
 	}
@@ -53,7 +58,8 @@ class Run_Agent_Test_Model implements ModelInterface, TextGenerationModelInterfa
 
 	public function generateTextResult( array $prompt ): GenerativeAiResult {
 		++$this->paid;
-		$turn      = count( array_filter( $prompt, static fn( Message $message ) => $message->getRole()->isModel() ) );
+		// One answer can be several messages in a row.
+		$turn      = count( array_filter( $prompt, static fn( Message $message, int $index ) => $message->getRole()->isModel() && ! $prompt[ $index - 1 ]->getRole()->isModel(), ARRAY_FILTER_USE_BOTH ) );
 		$responses = array();
 		foreach ( array_reverse( $prompt ) as $message ) {
 			$response = $message->getParts()[0]->getFunctionResponse();
@@ -64,10 +70,11 @@ class Run_Agent_Test_Model implements ModelInterface, TextGenerationModelInterfa
 		}
 		$answer = $this->turns[ $turn ]( $responses );
 		$parts  = is_string( $answer ) ? array( new MessagePart( $answer ) ) : array();
-		foreach ( is_array( $answer ) ? $answer : array() as $index => list( $name, $input ) ) {
-			$parts[] = new MessagePart( new FunctionCall( "id-$turn-$index", 'wpab__' . str_replace( '/', '__', $name ), $input ) );
+		foreach ( is_array( $answer ) ? $answer : array() as $index => $part ) {
+			$parts[] = new MessagePart( is_string( $part ) ? $part : new FunctionCall( "id-$turn-$index", 'wpab__' . str_replace( '/', '__', $part[0] ), $part[1] ) );
 		}
-		return new GenerativeAiResult( "result-$turn", array( new Candidate( new ModelMessage( $parts ), FinishReasonEnum::stop() ) ), new TokenUsage( 1, 1, 2 ), $this->providerMetadata(), $this->metadata() );
+		$candidates = array_map( static fn( array $parts ) => new Candidate( new ModelMessage( $parts ), FinishReasonEnum::stop() ), $this->is_split ? array_chunk( $parts, 1 ) : array( $parts ) );
+		return new GenerativeAiResult( "result-$turn", $candidates, new TokenUsage( 1, 1, 2 ), $this->providerMetadata(), $this->metadata() );
 	}
 }
 
@@ -425,6 +432,32 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertSame( 'Done.', $run->result );
 		$this->assertStringNotContainsString( 'in one step', $hints[0] );
 		$this->assertStringContainsString( 'in one step', $hints[1] );
+	}
+
+	/**
+	 * @dataProvider data_is_split
+	 */
+	public function test_a_text_before_the_calls_does_not_end_the_work( bool $is_split ) {
+		$this->register_ability( array( 'readonly' => true ) );
+		$this->model->is_split = $is_split;
+		$got                   = array();
+		$this->model->turns    = array(
+			static fn() => array( 'I look at both now.', array( 'test/do', array( 'x' => 1 ) ), array( 'test/do', array( 'x' => 2 ) ) ),
+			static function ( $responses ) use ( &$got ) {
+				$got = $responses;
+				return 'Done.';
+			},
+		);
+		$this->assertSame( 'Done.', $this->start()->result );
+		$this->assertSame( array( array( 'x' => 1 ), array( 'x' => 2 ) ), $this->did );
+		$this->assertCount( 2, $got );
+	}
+
+	public static function data_is_split(): array {
+		return array(
+			'one candidate'             => array( false ),
+			'a candidate for each part' => array( true ),
+		);
 	}
 
 	public function test_one_yes_is_enough_for_all_changes_to_a_published_post() {

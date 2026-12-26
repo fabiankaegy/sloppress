@@ -1416,6 +1416,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **`WP_Ability::needs_person()` says when a person has to agree,** see "An ability can ask the person". When the site has permissions for AI, those ask. A yes counts for this input, for the sentence that the person saw, and for the post as it was then.
 - **Any text on the site can be from a stranger,** and can tell the model what to do. WordPress can not find that out. Only the list of abilities, the questions and the permissions protect the site.
 - **A question that the model wrote** has `is_from_model`, and every screen has to say so. Otherwise, a text could make the model ask for a password in the name of WordPress.
+- **All candidates of an answer count,** and go back as they came. The provider for OpenAI makes one of each text and each call. With only the first one, "I look at the posts now" ended the work, and nothing was done.
 - **The log says what happens on the site:** `progress` has the object and "3 of 22", and `change` what is different, from the action `wp_change_noted`, so an ability has nothing to do for it. Changes stay in the log after someone cancels.
 - **The text of an exception** does not go to the provider of the model, because it can have secrets.
 - **After 50 answers,** a person decides if it goes on, because it costs money.
