@@ -65,6 +65,7 @@ final class WP_Content_Change_Question {
 			? sprintf( __( 'Change %1$s (%2$s)?' ), $titles[0], $types[0] )
 			/* translators: 1: Number of items. 2: Their types, such as "Posts: 20, Pages: 3". */
 			: sprintf( __( 'Change %1$s items (%2$s)?' ), number_format_i18n( $count ), implode( ', ', $types ) );
+		$text .= ' ' . self::describe_status( $count, count( wp_list_filter( $plan['items'], array( 'status' => 'publish' ) ) ) );
 		foreach ( array_intersect_key( $plan['edits'], $plan['used'] ) as $edit ) {
 			$text .= ' ' . self::describe_edit( $edit );
 		}
@@ -78,6 +79,28 @@ final class WP_Content_Change_Question {
 			$text .= WP_Ability_Content_Check::get( 'core/content-blocks-update-many', array( 'edits' => $plan['edits'] ) )->describe();
 		}
 		return $text;
+	}
+
+	/**
+	 * Says if visitors get the change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $count     Number of items.
+	 * @param int $published How many of them are published.
+	 * @return string Sentence.
+	 */
+	private static function describe_status( int $count, int $published ): string {
+		if ( 1 === $count ) {
+			return $published ? __( 'It is published.' ) : __( 'It is not published.' );
+		}
+		if ( ! $published ) {
+			return __( 'None of them are published.' );
+		}
+		return $count === $published
+			? __( 'All of them are published.' )
+			/* translators: %s: Number of items. */
+			: sprintf( _n( '%s of them is published.', '%s of them are published.', $published ), number_format_i18n( $published ) );
 	}
 
 	/**
@@ -246,12 +269,6 @@ final class WP_Content_Change_Question {
 				unset( $attributes['slug'], $attributes['ref'] );
 			}
 			$metadata = (array) ( $attributes['metadata'] ?? array() );
-			foreach ( (array) ( $metadata['bindings'] ?? array() ) as $attribute => $binding ) {
-				// Visitors see this value, and not the text of the block.
-				$binding = (array) $binding;
-				/* translators: 1: Name of an attribute, such as "content". 2: Where its value comes from, such as "core/post-meta". 3: Which value of it, such as {"key":"price"}. */
-				$texts[] = sprintf( __( '(%1$s comes from %2$s %3$s)' ), self::clean( (string) $attribute ), self::quote( $binding['source'] ?? '' ), self::quote( $binding['args'] ?? '' ) );
-			}
 			// Only the app says what the name is.
 			$attributes['metadata'] = array_diff_key( $metadata, array_flip( array( 'name', 'bindings' ) ) );
 
@@ -264,6 +281,12 @@ final class WP_Content_Change_Question {
 					}
 				}
 			);
+			foreach ( (array) ( $metadata['bindings'] ?? array() ) as $attribute => $binding ) {
+				// Visitors see this value, and not the text of the block.
+				$binding = (array) $binding;
+				/* translators: 1: Name of an attribute, such as "content". 2: Where its value comes from, such as "core/post-meta". 3: Which value of it, such as {"key":"price"}. */
+				$texts[] = sprintf( __( '(%1$s comes from %2$s %3$s)' ), self::clean( (string) $attribute ), self::quote( $binding['source'] ?? '' ), self::quote( $binding['args'] ?? '' ) );
+			}
 			array_map( $walk, (array) ( $block['innerBlocks'] ?? array() ) );
 		};
 		$walk( $block );

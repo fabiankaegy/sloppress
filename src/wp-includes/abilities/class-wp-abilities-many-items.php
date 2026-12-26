@@ -609,12 +609,13 @@ final class WP_Abilities_Many_Items {
 			return new WP_Error( 'content_open', sprintf( __( '%s has it open in the editor.' ), $editor ) );
 		}
 		// People who save in the editor do not wait for this.
-		$hash = self::get_hash( $post->post_title, $post->post_content );
+		$hash   = self::get_hash( $post->post_title, $post->post_content );
+		$status = $post->post_status;
 		if ( $post->ID ) {
 			clean_post_cache( $post->ID );
 		}
 		$post = WP_Abilities_Content_Blocks::get_post( $where );
-		if ( ! $post || self::get_hash( $post->post_title, $post->post_content ) !== $hash ) {
+		if ( ! $post || $post->post_status !== $status || self::get_hash( $post->post_title, $post->post_content ) !== $hash ) {
 			return new WP_Error( 'content_in_use', __( 'Somebody saved it at the same moment.' ) );
 		}
 		$revision_id = WP_Abilities_Content_Blocks::save( $post, $change['content'], $change['summary'], $change['title'] );
