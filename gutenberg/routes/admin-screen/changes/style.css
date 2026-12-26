@@ -1,4 +1,12 @@
-/* What agents propose. The differences are the ones of the revisions. */
+/* What apps want to change, and what they did. The differences are the ones of the revisions. */
+
+/* The name of an app comes from outside, so it can be long. */
+.admin-app__change-from {
+	display: inline-block;
+	max-width: 240px;
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
 
 .admin-app__proposal-links {
 	display: flex;

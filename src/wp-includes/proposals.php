@@ -702,7 +702,10 @@ function _wp_get_proposals_to_decide(): array {
 	// The notifications and the menu both need them on every screen of the admin.
 	$key = get_current_blog_id() . ':' . get_current_user_id() . ':' . wp_cache_get_last_changed( 'posts' );
 	if ( ! isset( $cache[ $key ] ) ) {
-		$cache = array( $key => array_filter( array_column( wp_get_proposals(), null, 'ID' ), 'wp_can_decide_proposal' ) );
+		$proposals = array_column( wp_get_proposals(), null, 'ID' );
+		// One query for all posts, because the check needs each of them.
+		_prime_post_caches( array_unique( array_column( $proposals, 'post_parent' ) ), false );
+		$cache = array( $key => array_filter( $proposals, 'wp_can_decide_proposal' ) );
 	}
 	return $cache[ $key ];
 }
@@ -777,6 +780,9 @@ function _wp_register_proposal_notifications(): void {
 function _wp_get_proposal_notifications( $args ): array {
 	$items = array();
 	foreach ( _wp_get_proposals_to_decide() as $id => $proposal ) {
+		if ( count( $items ) >= $args['number'] ) {
+			break;
+		}
 		$date = (int) get_post_timestamp( $proposal );
 		if ( in_array( $id, array_map( 'intval', $args['exclude'] ), true )
 			|| ( null !== $args['include'] && ! in_array( $id, array_map( 'intval', $args['include'] ), true ) )
@@ -808,5 +814,5 @@ function _wp_get_proposal_notifications( $args ): array {
 			),
 		);
 	}
-	return array_slice( $items, 0, $args['number'], true );
+	return $items;
 }

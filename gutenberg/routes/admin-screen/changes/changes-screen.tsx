@@ -1,6 +1,5 @@
 import { Button as WCButton } from '@wordpress/components';
 import {
-	DataViews,
 	filterSortAndPaginate,
 	type Action,
 	type Field,
@@ -32,10 +31,14 @@ const VIEW: View = {
 	descriptionField: 'reason',
 	fields: [ 'from', 'time', 'state' ],
 	groupBy: { field: 'section', direction: 'desc', showLabel: false },
-	perPage: 100,
+	perPage: 50,
 	page: 1,
 	layout: { enableMoving: false },
 };
+
+const FromField = ( { item: { from } }: { item: Change } ) => (
+	<span className="admin-app__change-from">{ from }</span>
+);
 
 const ReasonField = ( { item: { reason } }: { item: Change } ) =>
 	reason ? <span className="admin-app__title-detail">{ reason }</span> : null;
@@ -134,7 +137,12 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 				getValue: ( { item: { isWaiting } } ) =>
 					isWaiting ? __( 'Waiting for a person' ) : __( 'Done' ),
 			},
-			{ id: 'title', label: __( 'Title' ), filterBy: false },
+			{
+				id: 'title',
+				label: __( 'Title' ),
+				filterBy: false,
+				enableGlobalSearch: true,
+			},
 			{
 				id: 'reason',
 				label: __( 'Reason' ),
@@ -142,7 +150,13 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 				enableSorting: false,
 				render: ReasonField,
 			},
-			{ id: 'from', label: __( 'From' ), filterBy: false },
+			{
+				id: 'from',
+				label: __( 'From' ),
+				filterBy: false,
+				enableGlobalSearch: true,
+				render: FromField,
+			},
 			{
 				id: 'time',
 				label: __( 'When' ),
@@ -351,9 +365,14 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 					emptyText={ __(
 						'When apps or AI work on this site, this is where you see what they did, undo it, and decide about what waits for you.'
 					) }
-				>
-					<DataViews.Layout />
-				</AdminList>
+					searchLabel={ __( 'Search changes' ) }
+					itemWords={ [
+						/* translators: %s: Number of changes. */
+						__( '%s change' ),
+						/* translators: %s: Number of changes. */
+						__( '%s changes' ),
+					] }
+				/>
 			</div>
 			{ isAsking && current && (
 				<ConfirmDialog
