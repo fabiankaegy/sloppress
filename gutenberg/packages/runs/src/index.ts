@@ -13,17 +13,23 @@ const request: Request = ( path, options ) =>
  * Starts a run. The site only does the work while somebody watches it, so call watchRun() next. When nobody does, the
  * site starts it by itself after a moment.
  *
- * @param type            Name of the run type. It needs `show_in_rest`.
- * @param input           What the work is about.
- * @param options         Options.
- * @param options.key     When this is sent twice, the second one returns the first run.
- * @param options.title   What people read in a list.
- * @param options.context Where the request started.
+ * @param type               Name of the run type. It needs `show_in_rest`.
+ * @param input              What the work is about.
+ * @param options            Options.
+ * @param options.key        When this is sent twice, the second one returns the first run.
+ * @param options.title      What people read in a list.
+ * @param options.context    Where the request started.
+ * @param options.time_limit How many seconds it may work until a person decides if it goes on. The site has a default and a highest value, so the answer says what it got.
  */
 export function startRun< Result = any >(
 	type: string,
 	input?: unknown,
-	options: { key?: string; title?: string; context?: RunContext } = {}
+	options: {
+		key?: string;
+		title?: string;
+		context?: RunContext;
+		time_limit?: number;
+	} = {}
 ): Promise< Run< Result > > {
 	return apiFetch( {
 		path: PATH,

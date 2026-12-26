@@ -64,22 +64,24 @@ final class WP_Run_Record {
 
 		$owner   = get_userdata( $run->user_id );
 		$request = array(
-			'id'        => $run->id,
-			'is_mine'   => $is_owner,
-			'title'     => $is_owner ? $run->title : '',
-			'person'    => $owner ? $owner->display_name : '',
-			'state'     => $run->state,
-			'created'   => (int) strtotime( $run->created . ' UTC' ),
-			'ended'     => $row['ended_gmt'] ? (int) strtotime( $row['ended_gmt'] . ' UTC' ) : 0,
-			'items'     => $items,
-			'hidden'    => count( $record['items'] ) - count( $items ),
-			'is_short'  => $record['is_short'],
-			'progress'  => null,
-			'text'      => '',
-			'error'     => '',
-			'questions' => array(),
-			'decisions' => array(),
-			'undo'      => null,
+			'id'         => $run->id,
+			'is_mine'    => $is_owner,
+			'title'      => $is_owner ? $run->title : '',
+			'person'     => $owner ? $owner->display_name : '',
+			'state'      => $run->state,
+			'created'    => (int) strtotime( $run->created . ' UTC' ),
+			'ended'      => $row['ended_gmt'] ? (int) strtotime( $row['ended_gmt'] . ' UTC' ) : 0,
+			'items'      => $items,
+			'hidden'     => count( $record['items'] ) - count( $items ),
+			'is_short'   => $record['is_short'],
+			'progress'   => null,
+			'text'       => '',
+			'error'      => '',
+			'missing'    => '',
+			'is_stopped' => false,
+			'questions'  => array(),
+			'decisions'  => array(),
+			'undo'       => null,
 		);
 		if ( ! $is_owner ) {
 			// What somebody has asked, and the answer, are private. What is different on the site is not.
@@ -88,12 +90,14 @@ final class WP_Run_Record {
 
 		$result = $run->is_over() ? $run->result : null;
 		return array(
-			'progress'  => $run->is_over() ? null : $run->get_progress(),
-			'text'      => is_array( $result ) && is_string( $result['text'] ?? null ) ? $result['text'] : '',
-			'error'     => is_wp_error( $result ) ? $result->get_error_message() : '',
-			'questions' => $run->get_questions(),
-			'decisions' => array_map( array( self::class, 'describe_decision' ), $record['decisions'] ),
-			'undo'      => $run->is_over() ? self::get_undo( $run, $items ) : null,
+			'progress'   => $run->is_over() ? null : $run->get_progress(),
+			'text'       => is_array( $result ) && is_string( $result['text'] ?? null ) ? $result['text'] : '',
+			'error'      => is_wp_error( $result ) ? $result->get_error_message() : '',
+			'missing'    => is_wp_error( $result ) ? (string) ( ( (array) $result->get_error_data() )['missing'] ?? '' ) : '',
+			'is_stopped' => is_wp_error( $result ) && 'agent_stopped' === $result->get_error_code(),
+			'questions'  => $run->get_questions(),
+			'decisions'  => array_map( array( self::class, 'describe_decision' ), $record['decisions'] ),
+			'undo'       => $run->is_over() ? self::get_undo( $run, $items ) : null,
 		) + $request;
 	}
 

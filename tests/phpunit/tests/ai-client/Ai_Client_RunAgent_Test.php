@@ -33,6 +33,13 @@ class Run_Agent_Test_Model implements ModelInterface, TextGenerationModelInterfa
 	public array $turns = array();
 
 	/**
+	 * Returns what is missing when the time is over.
+	 *
+	 * @var callable|null
+	 */
+	public $missing = null;
+
+	/**
 	 * How many answers were paid.
 	 */
 	public int $paid = 0;
@@ -61,6 +68,9 @@ class Run_Agent_Test_Model implements ModelInterface, TextGenerationModelInterfa
 		// One answer can be several messages in a row.
 		$turn      = count( array_filter( $prompt, static fn( Message $message, int $index ) => $message->getRole()->isModel() && ! $prompt[ $index - 1 ]->getRole()->isModel(), ARRAY_FILTER_USE_BOTH ) );
 		$responses = array();
+		if ( $turn && str_starts_with( (string) end( $prompt )->getParts()[0]->getText(), 'Your time is over' ) ) {
+			return $this->get_result( array( new MessagePart( $this->missing ? ( $this->missing )() : 'Two pages.' ) ), $turn );
+		}
 		foreach ( array_reverse( $prompt ) as $message ) {
 			$response = $message->getParts()[0]->getFunctionResponse();
 			if ( ! $response ) {
@@ -73,6 +83,10 @@ class Run_Agent_Test_Model implements ModelInterface, TextGenerationModelInterfa
 		foreach ( is_array( $answer ) ? $answer : array() as $index => $part ) {
 			$parts[] = new MessagePart( is_string( $part ) ? $part : new FunctionCall( "id-$turn-$index", 'wpab__' . str_replace( '/', '__', $part[0] ), $part[1] ) );
 		}
+		return $this->get_result( $parts, $turn );
+	}
+
+	private function get_result( array $parts, int $turn ): GenerativeAiResult {
 		$candidates = array_map( static fn( array $parts ) => new Candidate( new ModelMessage( $parts ), FinishReasonEnum::stop() ), $this->is_split ? array_chunk( $parts, 1 ) : array( $parts ) );
 		return new GenerativeAiResult( "result-$turn", $candidates, new TokenUsage( 1, 1, 2 ), $this->providerMetadata(), $this->metadata() );
 	}
@@ -104,6 +118,11 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 	private $ability = null;
 
 	private $error_log;
+
+	/**
+	 * The cookies of the person.
+	 */
+	private array $cookies = array();
 
 	public static function set_up_before_class(): void {
 		parent::set_up_before_class();
@@ -138,6 +157,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		// Somebody who is logged in answers.
 		$token                       = WP_Session_Tokens::get_instance( get_current_user_id() )->create( time() + HOUR_IN_SECONDS );
 		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( get_current_user_id(), time() + HOUR_IN_SECONDS, 'logged_in', $token );
+		$this->cookies               = $_COOKIE;
 
 		wp_register_run_type(
 			'test/agent',
@@ -745,13 +765,194 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertSame( 1, $run->count_changes() );
 	}
 
-	public function test_a_person_decides_when_it_goes_on_and_on() {
+	/**
+	 * Lets the model answer once for each time, as if the run had worked for so many minutes by then. Then it is done.
+	 */
+	private function work_until( int ...$minutes ): void {
 		$this->register_ability( array( 'readonly' => true ) );
-		$this->model->turns = array_fill( 0, 60, static fn() => array( array( 'test/do', array( 'x' => 1 ) ) ) );
-		$run                = $this->start();
+		$this->model->turns   = array_map(
+			fn( int $minute ) => function () use ( $minute ) {
+				$this->set_worked( $minute );
+				return array( array( 'test/do', array( 'minute' => $minute ) ) );
+			},
+			$minutes
+		);
+		$this->model->turns[] = static fn() => 'Done.';
+	}
+
+	private function set_worked( int $minutes ): void {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET worked = %d', $wpdb->runs, $minutes * MINUTE_IN_SECONDS ) );
+	}
+
+	/**
+	 * Does something while the run works, instead of an ability.
+	 */
+	private function during( int $minute, callable $callback ): void {
+		$before        = $this->ability;
+		$this->ability = static function ( $input ) use ( $minute, $callback, $before ) {
+			if ( $input['minute'] === $minute ) {
+				$callback( wp_get_run( WP_Run_Store::find( get_current_user_id() )[0]['id'] ) );
+			}
+			return $before ? $before( $input ) : 'done';
+		};
+	}
+
+	/**
+	 * Answers in the way that another request does it, while this one works on the run. In a run, nobody is logged in.
+	 */
+	private function answer_meanwhile( $answer ): void {
+		$current = new ReflectionProperty( WP_Run_Owner::class, 'current' );
+		$owner   = $current->getValue();
+		$cookies = $_COOKIE;
+		$user    = get_current_user_id();
+		$current->setValue( null, null );
+		$_COOKIE = $this->cookies;
+		$this->assertTrue( wp_get_run( WP_Run_Store::find( $user )[0]['id'] )->answer( 'time-1', $answer ) );
+		$_COOKIE = $cookies;
+		$current->setValue( null, $owner );
+	}
+
+	public function test_it_asks_early_and_works_on() {
+		$this->work_until( 10, 44, 46, 50, 61, 70 );
+		$seen = array();
+		foreach ( array( 46, 50, 61 ) as $minute ) {
+			$this->during(
+				$minute,
+				function ( WP_Run $run ) use ( &$seen, $minute ) {
+					$seen[ $minute ] = array( $run->state, array_keys( $run->get_questions() ), _wp_count_request_notifications( array() ) );
+				}
+			);
+		}
+		$run = $this->start();
+
+		$this->assertSame( array( 'running', array(), 0 ), $seen[46] );
+		$this->assertSame( array( 'running', array( 'time-1' ) ), array_slice( $seen[50], 0, 2 ) );
+		$this->assertSame( array( 'running', array( 'time-1' ) ), array_slice( $seen[61], 0, 2 ) );
+		$this->assertCount( 5, $this->did, 'It stops after the step in which the time was over.' );
+
 		$this->assertSame( 'waiting', $run->state );
-		$this->assertSame( WP_AI_Client_Run_Agent::TURNS, $this->model->paid );
-		$this->assertSame( 'agent_stopped', $this->answer( $run, false )->result->get_error_code() );
+		$question = $run->get_questions()['time-1'];
+		$this->assertArrayNotHasKey( 'is_early', $question );
+		$this->assertSame( 'Two pages.', $question['missing'] );
+		$this->assertSame( 'Go on for 1 hour more', $question['button'] );
+
+		// The person comes back after a day, and it goes on where it was.
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET state_since = state_since - %d', $wpdb->runs, DAY_IN_SECONDS ) );
+		$run = $this->answer( $run, true );
+		$this->assertSame( array( 'completed', 'Done.' ), array( $run->state, $run->result ) );
+		$this->assertSame( array( 10, 44, 46, 50, 61, 70 ), array_column( $this->did, 'minute' ) );
+		$this->assertCount( 1, $this->get_events( $run, 'time-over' ) );
+		$this->assertSame( array(), $run->get_questions() );
+	}
+
+	public function test_an_early_yes_leaves_no_break() {
+		$this->work_until( 46, 50, 70, 104, 106, 121 );
+		$this->during( 50, fn() => $this->answer_meanwhile( true ) );
+		$this->during( 104, fn( WP_Run $run ) => $this->assertSame( array(), $run->get_questions() ) );
+		$run = $this->start();
+
+		$this->assertSame( 'waiting', $run->state );
+		$this->assertSame( array( 'time-2' ), array_keys( $run->get_questions() ), 'The next hour is over, too.' );
+		$this->assertCount( 6, $this->did );
+		$this->assertSame( 7, $this->model->paid );
+	}
+
+	public function test_an_early_no_ends_it_at_the_limit() {
+		$this->work_until( 46, 50, 55, 61, 70 );
+		$this->during( 50, fn() => $this->answer_meanwhile( false ) );
+		$run = $this->start();
+
+		$this->assertSame( 'failed', $run->state );
+		$this->assertCount( 4, $this->did, 'It uses the time that it has.' );
+		$this->assertSame( 'agent_stopped', $run->result->get_error_code() );
+		$this->assertSame( 'Two pages.', $run->result->get_error_data()['missing'] );
+	}
+
+	public function test_a_late_no_ends_it() {
+		$this->work_until( 61, 70 );
+		$run = $this->answer( $this->start(), false );
+		$this->assertSame( 'agent_stopped', $run->result->get_error_code() );
+		$this->assertSame( array( 1, 2 ), array( count( $this->did ), $this->model->paid ), 'It does not say twice what is missing.' );
+	}
+
+	/**
+	 * The answer is for the early question, and arrives while the run is about to stop.
+	 */
+	public function test_an_answer_in_the_moment_when_it_stops_counts() {
+		$this->work_until( 46, 61, 62 );
+		$this->model->missing = function () {
+			$this->answer_meanwhile( true );
+			return 'Two pages.';
+		};
+		$this->assertSame( 'Done.', $this->start()->result );
+	}
+
+	/**
+	 * The same, but between the question and the new state of the run.
+	 */
+	public function test_nobody_waits_for_an_answer_that_is_there() {
+		$this->work_until( 46, 61, 62 );
+		$answer = function ( $query ) use ( &$answer ) {
+			if ( str_contains( $query, "state = 'waiting'" ) && str_starts_with( $query, 'UPDATE' ) ) {
+				remove_filter( 'query', $answer );
+				$this->answer_meanwhile( true );
+			}
+			return $query;
+		};
+		add_filter( 'query', $answer );
+		$run = $this->start();
+		$this->assertSame( 'queued', $run->state );
+		$this->assertSame( 'Done.', wp_work_on_run( $run )->result );
+	}
+
+	public function test_a_long_last_step_does_not_count_for_the_next_hour() {
+		$this->work_until( 40, 150, 180, 211 );
+		$run = $this->answer( $this->start(), true );
+		$this->assertSame( array( 'time-2' ), array_keys( $run->get_questions() ) );
+		$this->assertCount( 4, $this->did );
+	}
+
+	public function test_what_is_missing_is_not_part_of_the_conversation() {
+		$this->work_until( 61, 62 );
+		$last                  = 0;
+		$this->model->turns[1] = function ( $responses ) use ( &$last ) {
+			$last = count( $responses );
+			return 'Done.';
+		};
+		$this->answer( $this->start(), true );
+		$this->assertSame( 1, $last );
+	}
+
+	public function test_it_stops_also_when_nobody_can_say_what_is_missing() {
+		$this->work_until( 61, 62 );
+		$this->model->missing = static function () {
+			throw new ClientException( 'Too long', 400 );
+		};
+		$run                  = $this->start();
+		$this->assertSame( array( 'waiting', '' ), array( $run->state, $run->get_questions()['time-1']['missing'] ) );
+	}
+
+	public function test_the_agent_can_not_give_itself_more_time() {
+		$this->work_until( 46, 50, 61 );
+		$this->during( 50, fn( WP_Run $run ) => $this->assertSame( 'run_needs_login', $run->answer( 'time-1', true )->get_error_code() ) );
+		$this->assertSame( 'waiting', $this->start()->state );
+	}
+
+	/**
+	 * Time does not stop an agent that sends many fast requests.
+	 */
+	public function test_there_is_also_a_limit_for_the_number_of_answers() {
+		$this->work_until( ...array_fill( 0, 120, 1 ) );
+		$run = wp_work_on_run( wp_start_run( 'test/agent', null, array( 'time_limit' => 5 * MINUTE_IN_SECONDS ) ) );
+		$this->assertSame( 'waiting', $run->state );
+		$this->assertCount( WP_AI_Client_Run_Agent::MIN_TURNS, $this->did );
+		$this->assertSame( 'Go on for 5 minutes more', $run->get_questions()['time-1']['button'] );
+
+		$run = $this->answer( $run, true );
+		$this->assertCount( 2 * WP_AI_Client_Run_Agent::MIN_TURNS, $this->did );
+		$this->assertSame( array( 'time-2' ), array_keys( $run->get_questions() ) );
 	}
 
 	/**

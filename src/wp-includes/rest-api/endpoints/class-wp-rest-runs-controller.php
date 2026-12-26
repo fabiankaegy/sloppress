@@ -80,18 +80,18 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 					'callback'            => array( $this, 'create_item' ),
 					'permission_callback' => array( $this, 'get_item_permissions_check' ),
 					'args'                => array(
-						'type'    => array(
+						'type'       => array(
 							'description' => __( 'Name of the run type.' ),
 							'type'        => 'string',
 							'required'    => true,
 						),
-						'input'   => array( 'description' => __( 'What the work is about.' ) ),
-						'title'   => array(
+						'input'      => array( 'description' => __( 'What the work is about.' ) ),
+						'title'      => array(
 							'description' => __( 'What people read in a list of runs.' ),
 							'type'        => 'string',
 							'maxLength'   => 200,
 						),
-						'context' => array(
+						'context'    => array(
 							'description'          => __( 'Where the request started, such as the post that is open.' ),
 							'type'                 => 'object',
 							'properties'           => array(
@@ -106,7 +106,12 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 							),
 							'additionalProperties' => false,
 						),
-						'key'     => array(
+						'time_limit' => array(
+							'description' => __( 'How many seconds it may work until a person decides if it goes on. The site has a highest value.' ),
+							'type'        => 'integer',
+							'minimum'     => MINUTE_IN_SECONDS,
+						),
+						'key'        => array(
 							'description' => __( 'A second request with the same key returns the first run.' ),
 							'type'        => 'string',
 							'maxLength'   => 200,
@@ -252,7 +257,7 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 		}
 
 		$args = array( 'watched' => true );
-		foreach ( array( 'key', 'title', 'context' ) as $name ) {
+		foreach ( array( 'key', 'title', 'context', 'time_limit' ) as $name ) {
 			if ( isset( $request[ $name ] ) ) {
 				$args[ $name ] = $request[ $name ];
 			}
@@ -517,11 +522,12 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 		}
 
 		$data         += array(
-			'title'   => $run->title,
-			'context' => (object) $run->context,
-			'since'   => gmdate( 'Y-m-d\TH:i:s', $run->since ),
-			'changes' => $run->count_changes(),
-			'input'   => $run->input,
+			'title'      => $run->title,
+			'context'    => (object) $run->context,
+			'since'      => gmdate( 'Y-m-d\TH:i:s', $run->since ),
+			'changes'    => $run->count_changes(),
+			'time_limit' => $run->time_limit,
+			'input'      => $run->input,
 		) + $run->jsonSerialize();
 		$data['ahead'] = 'queued' === $run->state ? WP_Run_Store::count( 'running' ) + WP_Run_Store::count( 'queued', $run->since ) : 0;
 		if ( null !== $after ) {
@@ -552,49 +558,53 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 			'title'      => 'run',
 			'type'       => 'object',
 			'properties' => array(
-				'id'        => $text( __( 'Unique identifier for the run.' ), array( 'format' => 'uuid' ) ),
-				'type'      => array( 'readonly' => false ) + $text( __( 'Name of the run type.' ) ),
-				'label'     => $text( __( 'Title of the run type.' ) ),
-				'state'     => $text( __( 'State of the run.' ), array( 'enum' => array( 'queued', 'running', 'waiting', 'completed', 'failed', 'canceled' ) ) ),
-				'author'    => array(
+				'id'         => $text( __( 'Unique identifier for the run.' ), array( 'format' => 'uuid' ) ),
+				'type'       => array( 'readonly' => false ) + $text( __( 'Name of the run type.' ) ),
+				'label'      => $text( __( 'Title of the run type.' ) ),
+				'state'      => $text( __( 'State of the run.' ), array( 'enum' => array( 'queued', 'running', 'waiting', 'completed', 'failed', 'canceled' ) ) ),
+				'author'     => array(
 					'description' => __( 'The ID of the user who started the run.' ),
 					'type'        => 'integer',
 					'readonly'    => true,
 				),
-				'created'   => $text( __( 'When the run was started, in GMT.' ), array( 'format' => 'date-time' ) ),
-				'title'     => array( 'readonly' => false ) + $text( __( 'What people read in a list of runs. Only for the author, like everything that follows.' ) ),
-				'context'   => array(
+				'created'    => $text( __( 'When the run was started, in GMT.' ), array( 'format' => 'date-time' ) ),
+				'title'      => array( 'readonly' => false ) + $text( __( 'What people read in a list of runs. Only for the author, like everything that follows.' ) ),
+				'context'    => array(
 					'description' => __( 'Where the request started, such as the post that is open.' ),
 					'type'        => 'object',
 				),
-				'since'     => $text( __( 'Since when it has this state, in GMT.' ), array( 'format' => 'date-time' ) ),
-				'changes'   => array(
+				'since'      => $text( __( 'Since when it has this state, in GMT.' ), array( 'format' => 'date-time' ) ),
+				'changes'    => array(
 					'description' => __( 'Number of changes to the site.' ),
 					'type'        => 'integer',
 					'readonly'    => true,
 				),
-				'input'     => array( 'description' => __( 'What the work is about. Not in lists.' ) ),
-				'progress'  => array(
+				'time_limit' => array(
+					'description' => __( 'How many seconds it may work until a person decides if it goes on.' ),
+					'type'        => 'integer',
+				),
+				'input'      => array( 'description' => __( 'What the work is about. Not in lists.' ) ),
+				'progress'   => array(
 					'description' => __( 'The newest progress.' ),
 					'type'        => array( 'object', 'null' ),
 					'readonly'    => true,
 				),
-				'result'    => array(
+				'result'     => array(
 					'description' => __( 'What came out. Not in lists.' ),
 					'readonly'    => true,
 				),
-				'error'     => array( 'type' => array( 'string', 'null' ) ) + $text( __( 'Why it failed.' ) ),
-				'questions' => array(
-					'description' => __( 'Questions that wait for an answer, by name.' ),
+				'error'      => array( 'type' => array( 'string', 'null' ) ) + $text( __( 'Why it failed.' ) ),
+				'questions'  => array(
+					'description' => __( 'Questions that wait for an answer, by name. With one that has `is_early`, the work goes on meanwhile.' ),
 					'type'        => 'object',
 					'readonly'    => true,
 				),
-				'ahead'     => array(
+				'ahead'      => array(
 					'description' => __( 'How many runs come before this one.' ),
 					'type'        => 'integer',
 					'readonly'    => true,
 				),
-				'events'    => array(
+				'events'     => array(
 					'description' => __( 'What happened after the last event that the client knows. At most 500 events: ask again for the others.' ),
 					'type'        => 'array',
 					'readonly'    => true,

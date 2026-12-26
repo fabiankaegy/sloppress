@@ -54,6 +54,25 @@ function QuestionParts( { parts }: { parts: Partial< Parts > } ) {
 }
 
 /**
+ * What the model says about the rest, when its time is over.
+ *
+ * @param props
+ * @param props.text What it says.
+ */
+export function Missing( { text }: { text: string } ) {
+	return (
+		<div className="admin-app__request-missing">
+			<p className="admin-app__request-hint">
+				{ __( 'What is missing, in the words of the assistant:' ) }
+			</p>
+			<p className="admin-app__request-text" dir="auto">
+				{ text }
+			</p>
+		</div>
+	);
+}
+
+/**
  * The lines of a question about several things.
  *
  * @param props
@@ -216,6 +235,7 @@ export function RequestQuestion( {
 				{ parts?.heading ?? message }
 			</p>
 			{ parts && <QuestionParts parts={ parts } /> }
+			{ question.missing && <Missing text={ question.missing } /> }
 			{ isFromModel && (
 				<Text className="admin-app__request-hint">
 					{ __(

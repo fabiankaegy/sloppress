@@ -38,6 +38,11 @@
 	overflow-wrap: anywhere;
 }
 
+.admin-app__request-missing {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xs);
+}
+
 .admin-app__request-items {
 	list-style: none;
 

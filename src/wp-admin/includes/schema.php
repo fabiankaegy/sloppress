@@ -368,6 +368,7 @@ function wp_get_runs_schema() {
 	type varchar(100) NOT NULL default '',
 	state varchar(20) NOT NULL default 'queued',
 	state_since bigint(20) unsigned NOT NULL default '0',
+	worked bigint(20) NOT NULL default '0',
 	user_id bigint(20) unsigned NOT NULL default '0',
 	run_key char(32) default NULL,
 	input longtext,

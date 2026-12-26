@@ -26,6 +26,8 @@
  * @property-read mixed                $saved   What save() got.
  * @property-read string               $created When it was created, in GMT.
  * @property-read string               $title   What people read in a list of runs.
+ * @property-read int                  $time_limit How many seconds it may work until a person decides if it goes on. The callback has
+ *                                                 to look at it, see get_worked(). wp_ai_client_run_agent() does.
  * @property-read string               $part    Path of the work inside of the run that this object is for. Empty for the run.
  * @property-read int                  $expires When it can be deleted, as a timestamp. 0 while it is not over.
  *
@@ -100,6 +102,8 @@ final class WP_Run implements JsonSerializable {
 				return json_decode( $this->row['saved'] ?? '[]', true )[ $this->part ] ?? null;
 			case 'title':
 				return $this->get_settings()['title'] ?? '';
+			case 'time_limit':
+				return $this->get_settings()['time_limit'] ?? wp_get_run_time_limit( null, $this->type );
 			case 'context':
 				return $this->get_settings()['context'] ?? array();
 			case 'result':
@@ -119,7 +123,7 @@ final class WP_Run implements JsonSerializable {
 	 * @param string $name Name of the property.
 	 */
 	public function __isset( string $name ): bool {
-		return in_array( $name, array( 'id', 'type', 'state', 'title', 'part', 'since', 'user_id', 'expires', 'created', 'input', 'saved', 'context', 'result' ), true ) && null !== $this->__get( $name );
+		return in_array( $name, array( 'id', 'type', 'state', 'title', 'time_limit', 'part', 'since', 'user_id', 'expires', 'created', 'input', 'saved', 'context', 'result' ), true ) && null !== $this->__get( $name );
 	}
 
 	/**
@@ -224,22 +228,33 @@ final class WP_Run implements JsonSerializable {
 	/**
 	 * Returns the questions that wait for an answer.
 	 *
+	 * One with `is_early` can be there while the run still works, see ask_early().
+	 *
 	 * @since 7.3.0
 	 *
 	 * @return array<string, array<string, mixed>> The questions, by name.
 	 */
 	public function get_questions(): array {
+		if ( $this->is_over() ) {
+			return array();
+		}
 		$questions = array();
-		if ( 'waiting' === $this->state ) {
-			foreach ( WP_Run_Store::get_events( $this->id, 0, PHP_INT_MAX, array( 'question', 'answer' ) ) as $event ) {
-				if ( 'question' === $event['type'] ) {
-					$questions[ $event['data']['name'] ] = $event['data']['question'];
-				} else {
-					unset( $questions[ $event['data']['name'] ] );
+		$answered  = array();
+		$early     = array();
+		foreach ( WP_Run_Store::get_events( $this->id, 0, PHP_INT_MAX, array( 'question', 'answer' ) ) as $event ) {
+			if ( 'question' === $event['type'] ) {
+				$questions[ $event['data']['name'] ] = $event['data']['question'];
+				if ( ! empty( $event['data']['question']['is_early'] ) ) {
+					// Also when the final question is there already, right before the run waits for it.
+					$early[ $event['data']['name'] ] = true;
 				}
+			} else {
+				// Also when the same question came again at this moment, without `is_early`.
+				$answered[ $event['data']['name'] ] = true;
 			}
 		}
-		return $questions;
+		$questions = array_diff_key( $questions, $answered );
+		return 'waiting' === $this->state ? $questions : array_intersect_key( $questions, $early );
 	}
 
 	/**
@@ -413,6 +428,17 @@ final class WP_Run implements JsonSerializable {
 		$within       = clone $this;
 		$within->part = $this->get_path( $name );
 		return $within;
+	}
+
+	/**
+	 * Returns the run itself, for what counts for all of its parts.
+	 *
+	 * @since 7.3.0
+	 */
+	public function get_whole(): self {
+		$whole       = clone $this;
+		$whole->part = '';
+		return $whole;
 	}
 
 	/**
@@ -605,6 +631,42 @@ final class WP_Run implements JsonSerializable {
 	 */
 	public function ask( string $name, array $question ) {
 		return $this->worker( __METHOD__ )->ask( $this->get_path( $name ), $question );
+	}
+
+	/**
+	 * Asks a person, and goes on meanwhile. For a question that will only matter later. Only for the callback of the type.
+	 *
+	 * When the work can not go on without the answer, call ask() with the same name. That question then takes the place of
+	 * this one. An answer to either of them counts for both.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string               $name     Name of the question, only once in a run.
+	 * @param array<string, mixed> $question The question, see ask().
+	 * @return mixed The answer. Null while there is none.
+	 */
+	public function ask_early( string $name, array $question ) {
+		return $this->worker( __METHOD__ )->ask_early( $this->get_path( $name ), $question );
+	}
+
+	/**
+	 * Whether a step has started already, in this request or in one before. Only for the callback of the type.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Name of the step.
+	 */
+	public function has_step( string $name ): bool {
+		return $this->worker( __METHOD__ )->has_step( $this->get_path( $name ) );
+	}
+
+	/**
+	 * Returns how many seconds the run has worked until now. Waiting for a person or for other runs does not count.
+	 *
+	 * @since 7.3.0
+	 */
+	public function get_worked(): int {
+		return WP_Run_Store::get_worked( $this->id );
 	}
 
 	/**

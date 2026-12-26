@@ -29,11 +29,19 @@ use WordPress\AiClient\Tools\DTO\FunctionResponse;
 final class WP_AI_Client_Run_Agent {
 
 	/**
-	 * Number of answers of the model after which a person decides if it goes on.
+	 * Number of answers of the model for each minute that it has, after which a person decides if it goes on. Fast
+	 * models answer about 25 times in a minute, so this is what stops them when they go round in circles.
 	 *
 	 * @since 7.3.0
 	 */
-	const TURNS = 50;
+	const TURNS_PER_MINUTE = 10;
+
+	/**
+	 * The same for an agent that only has a few minutes.
+	 *
+	 * @since 7.3.0
+	 */
+	const MIN_TURNS = 50;
 
 	/**
 	 * How often one call can ask. The question can change, such as when somebody edited the post in the meantime.
@@ -126,8 +134,9 @@ final class WP_AI_Client_Run_Agent {
 	 */
 	public function work( array $messages ) {
 		for ( $turn = 1; ; $turn++ ) {
-			if ( $turn > self::TURNS && 1 === $turn % self::TURNS && ! $this->ask_to_go_on( $turn ) ) {
-				return new WP_Error( 'agent_stopped', __( 'It was stopped, because it took too long. What is done stays.' ) );
+			$stopped = $this->check_time( $messages, $turn );
+			if ( $stopped ) {
+				return $stopped;
 			}
 
 			$result = $this->ask_model( $messages, $turn );
@@ -171,13 +180,7 @@ final class WP_AI_Client_Run_Agent {
 		$lost = 0;
 		for ( $try = 1; ; $try++ ) {
 			$name   = 1 === $try ? "model-$turn" : "model-$turn-$try";
-			$prompt = ( $this->get_prompt )( $messages );
-			// The plugin of one can be gone by now.
-			$abilities = array_filter( $this->abilities, 'wp_has_ability' );
-			if ( $abilities ) {
-				$prompt->using_abilities( ...$abilities );
-			}
-			$result = wp_ai_client_generate_in_run( $this->run, $name, $prompt->will_be_continued() );
+			$result = wp_ai_client_generate_in_run( $this->run, $name, $this->get_whole_prompt( $messages ) );
 			if ( ! is_wp_error( $result ) || ! self::is_provider_down( $result ) ) {
 				return $result;
 			}
@@ -784,24 +787,135 @@ final class WP_AI_Client_Run_Agent {
 	}
 
 	/**
-	 * Asks if the agent can go on after many answers. It could go round in circles, which costs money.
+	 * Finds out if the agent can go on, when its time is almost over.
+	 *
+	 * It asks early and works on, so that nobody comes back to an agent that has stood still. Without an answer, it stops at
+	 * the limit, and says what is missing. A yes gives it the same time again, at any time.
+	 *
+	 * The time is the one of the whole run. The number of answers is a second limit, because each one costs money, and a
+	 * fast agent can get many of them in an hour.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param int $turn Number of the next answer.
+	 * @param Message[] $messages The conversation so far.
+	 * @param int       $turn     Number of the next answer.
+	 * @return WP_Error|null An error when it has to end.
 	 *
 	 * @throws WP_Run_Pause Until somebody has answered.
 	 */
-	private function ask_to_go_on( int $turn ): bool {
-		return (bool) $this->run->ask(
-			"go-on-$turn",
-			array(
-				/* translators: %s: Number of steps. */
-				'message'       => sprintf( __( 'The assistant has taken %s steps, and is not done. Go on?' ), number_format_i18n( $turn - 1 ) ),
-				'schema'        => array( 'type' => 'boolean' ),
-				'button'        => __( 'Go on' ),
-				'is_for_person' => true,
-			)
+	private function check_time( array $messages, int $turn ): ?WP_Error {
+		if ( $this->run->has_step( "model-$turn" ) ) {
+			// Each request comes here again for all answers from before.
+			return null;
+		}
+
+		$run      = $this->run->get_whole();
+		$worked   = $run->get_worked();
+		$time     = $run->time_limit;
+		$turns    = (int) max( self::MIN_TURNS, $time / MINUTE_IN_SECONDS * self::TURNS_PER_MINUTE );
+		$end      = $time;
+		$question = array(
+			'schema'        => array( 'type' => 'boolean' ),
+			/* translators: %s: A time, such as "1 hour". */
+			'button'        => sprintf( __( 'Go on for %s more' ), self::format_time( $time ) ),
+			'is_for_person' => true,
 		);
+
+		for ( $round = 1; ; $round++ ) {
+			$name    = "time-$round";
+			$is_over = $worked >= $end || $turn > $round * $turns;
+			if ( ! $is_over && $worked < $end - $time / 4 && $turn <= ( $round - 1 / 4 ) * $turns ) {
+				return null;
+			}
+
+			$answer = $run->ask_early(
+				$name,
+				array(
+					'message' => __( 'The assistant is not done yet, and its time is over soon. Can it go on after that?' ),
+					'note'    => __( 'It works on until then. Without an answer, it stops and waits for you.' ),
+				) + $question
+			);
+			$part   = $run->within( $name );
+			if ( $is_over && null === $answer ) {
+				if ( ! $part->get_last_event( 'time-over' ) ) {
+					$part->append( 'time-over', array( 'worked' => $worked ) );
+				}
+				$answer = $run->ask(
+					$name,
+					array(
+						'message' => __( 'The time for this is over, and the assistant is not done. What is done stays. Can it go on at the same place?' ),
+						// The model wrote it. Whoever shows it has to say that.
+						'missing' => $this->get_missing( $messages, $round ),
+					) + $question
+				);
+			}
+			if ( ! $answer ) {
+				return $is_over ? new WP_Error(
+					'agent_stopped',
+					__( 'It was stopped, because the time for it was over. What is done stays.' ),
+					array( 'missing' => $this->get_missing( $messages, $round ) )
+				) : null;
+			}
+
+			// An answer can take more time than was left, which must not count for the next round.
+			$stopped = $part->get_last_event( 'time-over' );
+			$end     = ( $stopped ? $stopped['data']['worked'] : $end ) + $time;
+		}
+	}
+
+	/**
+	 * Lets the model say what is not done. This is not part of the conversation, so the work goes on as if nobody had asked.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param Message[] $messages The conversation so far.
+	 * @param int       $round    How often its time was over.
+	 * @return string What it says. Empty when that did not work.
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	private function get_missing( array $messages, int $round ): string {
+		$messages[] = new UserMessage( array( new MessagePart( __( 'Your time is over. Do not call a function. Say in a few short sentences what is not done yet, with names or numbers, in the language of the request. The person reads this, and decides if you can go on.' ) ) ) );
+		$result     = wp_ai_client_generate_in_run( $this->run, "time-$round-missing", $this->get_whole_prompt( $messages ) );
+		try {
+			return is_wp_error( $result ) ? '' : wp_html_excerpt( $result->toText(), 1000, '…' );
+		} catch ( RuntimeException $error ) {
+			// There is no text in it.
+			return '';
+		}
+	}
+
+	/**
+	 * Returns the prompt for a list of messages, with the abilities.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param Message[] $messages The conversation.
+	 */
+	private function get_whole_prompt( array $messages ): WP_AI_Client_Prompt_Builder {
+		$prompt = ( $this->get_prompt )( $messages );
+		// The plugin of one can be gone by now.
+		$abilities = array_filter( $this->abilities, 'wp_has_ability' );
+		if ( $abilities ) {
+			$prompt->using_abilities( ...$abilities );
+		}
+		return $prompt->will_be_continued();
+	}
+
+	/**
+	 * Returns a time for people. human_time_diff() makes two hours of 90 minutes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $seconds The time.
+	 */
+	private static function format_time( int $seconds ): string {
+		$hours   = $seconds / HOUR_IN_SECONDS;
+		$minutes = (int) round( $seconds / MINUTE_IN_SECONDS );
+		return is_int( $hours )
+			/* translators: Time difference between two dates, in hours. %s: Number of hours. */
+			? sprintf( _n( '%s hour', '%s hours', $hours ), number_format_i18n( $hours ) )
+			/* translators: Time difference between two dates, in minutes. %s: Number of minutes. */
+			: sprintf( _n( '%s minute', '%s minutes', $minutes ), number_format_i18n( $minutes ) );
 	}
 }

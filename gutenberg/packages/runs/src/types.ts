@@ -16,6 +16,10 @@ export interface RunQuestion {
 	message: string;
 	/** JSON schema of the answer. */
 	schema?: Record< string, any >;
+	/** The work goes on meanwhile. */
+	is_early?: boolean;
+	/** What the model says that is not done. Say that it is from the model. */
+	missing?: string;
 }
 
 /** The post and the block that were open. */
@@ -37,6 +41,8 @@ export interface Run< Result = any > {
 	context: RunContext;
 	/** How many things on the site it has changed. */
 	changes: number;
+	/** How many seconds it may work until a person decides if it goes on. */
+	time_limit: number;
 	/** Not in lists. */
 	input?: any;
 	progress: {

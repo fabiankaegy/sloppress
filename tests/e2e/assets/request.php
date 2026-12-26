@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: A request
- * Description: Changes a post, asks for a fact, and then asks before it publishes. Only for tests.
+ * Description: Changes a post, asks for a fact, and then asks before it publishes. Another one has a limit for its time. Only for tests.
  */
 
 add_action(
@@ -73,6 +73,34 @@ add_action(
 						)
 					);
 					return array( 'text' => 'Sunday: ' . ( $hours['content']['answer'] ?? 'unknown' ) );
+				},
+			)
+		);
+		wp_register_run_type(
+			'test/time',
+			array(
+				'label'               => 'Request with a limit',
+				'show_in_rest'        => true,
+				'is_request'          => true,
+				'permission_callback' => static fn() => current_user_can( 'edit_posts' ),
+				'callback'            => static function ( WP_Run $run ) {
+					$question = array(
+						'schema' => array( 'type' => 'boolean' ),
+						'button' => 'Go on for 1 hour more',
+					);
+					for ( $i = 1; $i <= 12; $i++ ) {
+						$run->step( "work-$i", static fn() => usleep( 500000 ), array( 'repeat' => true ) );
+						if ( $run->ask_early( 'time', array( 'message' => 'Its time is over soon. Can it go on?' ) + $question ) ) {
+							return array( 'text' => 'All pages are new.' );
+						}
+					}
+					return $run->ask(
+						'time',
+						array(
+							'message' => 'The time is over. Can it go on?',
+							'missing' => 'The pages 4 and 5.',
+						) + $question
+					) ? array( 'text' => 'All pages are new.' ) : new WP_Error( 'agent_stopped', 'The time was over.', array( 'missing' => 'The pages 4 and 5.' ) );
 				},
 			)
 		);
