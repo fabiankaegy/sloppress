@@ -119,7 +119,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		$this->answer( 'accept' );
 		$change = $this->run_ability( array( 'check' => $check['check'] ) );
 		$this->assertSame( array( 'changed', 4, 0 ), array( $change['state'], $change['count'], $change['other_count'] ) );
-		$this->assertStringContainsString( 'Change 4 items (Posts: 4) in the same way? Some of them are “From 10 to 2”, “Post 3”, “Post 2”. This happens in each: Replaced “10 to 2” with “10 to 4”.', reset( $this->questions ) );
+		$this->assertStringContainsString( 'Change 4 items (Posts: 4)? “10 to 2” becomes “10 to 4”. Some of the items are “From 10 to 2”, “Post 3”, “Post 2”.', reset( $this->questions ) );
 		foreach ( $ids as $id ) {
 			$this->assertSame( str_replace( '10 to 2', '10 to 4', self::HOURS ), get_post( $id )->post_content );
 		}
@@ -212,7 +212,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 
 		$this->answer( 'accept' );
 		$this->run_ability( array( 'check' => $check['check'] ) );
-		$this->assertStringContainsString( 'This happens in each: Added Paragraph “Come by”. Removed Group “So: want to try it?”.', reset( $this->questions ) );
+		$this->assertStringContainsString( 'Add Paragraph “Come by”. Remove Group with “want to try”.', reset( $this->questions ) );
 		foreach ( $ids as $id ) {
 			$this->assertSame(
 				"<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Come by</p>\n<!-- /wp:paragraph -->\n\n" . substr( self::BOX, strrpos( self::BOX, '<!-- wp:group' ) ),
@@ -284,6 +284,42 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 		$this->assertWPError( $this->run_ability( array( 'edits' => self::get_replacement() ) ) );
+	}
+
+	/**
+	 * Nobody can agree to something that the question leaves out.
+	 */
+	public function test_the_question_has_every_change() {
+		self::create_posts( 1, self::HOURS );
+		$edits = array(
+			array(
+				'action'     => 'update',
+				'block'      => array( 'name' => 'core/list-item' ),
+				'attributes' => array( 'content' => 'On <strong>Mondays</strong>' ),
+			),
+			array(
+				'action'     => 'update',
+				'block'      => array( 'text' => 'Open from' ),
+				'attributes' => array( 'dropCap' => true ),
+			),
+		);
+		for ( $i = 0; $i < 7; $i++ ) {
+			$edits[] = array(
+				'action'  => 'replace',
+				'find'    => "Text $i",
+				'replace' => 'https://example.com/?' . $i,
+			);
+		}
+
+		$check = $this->run_ability( compact( 'edits' ) );
+		$this->answer( 'decline' );
+		$this->run_ability( array( 'check' => $check['check'] ) );
+		$question = reset( $this->questions );
+		$this->assertStringStartsWith( 'Change “Post 1”? Change each block “List Item” to “On Mondays”. Change “Open from”: dropCap.', $question );
+		$this->assertStringEndsWith( '“Text 6” becomes “https://example.com/?6”.', $question );
+		$this->assertSame( 7, substr_count( $question, 'becomes' ) );
+
+		$this->assertWPError( $this->run_ability( array( 'edits' => array_fill( 0, 11, $edits[2] ) ) ) );
 	}
 
 	public function test_no_from_the_person_changes_nothing() {

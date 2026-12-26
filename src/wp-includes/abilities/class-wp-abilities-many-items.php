@@ -137,6 +137,8 @@ final class WP_Abilities_Many_Items {
 						'edits' => array(
 							'type'        => 'array',
 							'minItems'    => 1,
+							// The person reads all of them before they agree.
+							'maxItems'    => 10,
 							'description' => __( 'What to do in each item. An item where none of them finds something is not part of the change. To put something in the place of a block, `insert` it `before` this block, and `remove` the block, both with the same `block`.' ),
 							'items'       => array(
 								'type'                 => 'object',
@@ -373,26 +375,87 @@ final class WP_Abilities_Many_Items {
 	/**
 	 * Returns the question for the person.
 	 *
+	 * It has everything that is going to happen, also when that makes it long. Nobody can agree to "1 more change".
+	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<string, mixed> $result Result of the dry run.
+	 * @param array<string, mixed> $plan The plan of the dry run.
 	 * @return string Question.
 	 */
-	private static function get_question( array $result ): string {
+	private static function get_question( array $plan ): string {
+		$counts = array_count_values( array_column( $plan['items'], 'type' ) );
+		arsort( $counts );
 		$types = array();
-		foreach ( array_count_values( array_column( $result['items'], 'type' ) ) as $type => $count ) {
+		foreach ( $counts as $type => $count ) {
 			$types[] = get_post_type_object( $type )->labels->name . ': ' . number_format_i18n( $count );
 		}
-		$get_titles = static fn( array $items ): string => implode( ', ', array_map( static fn( array $item ): string => "“{$item['title']}”", array_slice( $items, 0, self::MAX_EXAMPLES ) ) );
-		$count      = count( $result['items'] );
-		return sprintf(
-			/* translators: 1: Number of items. 2: Their types, such as "Posts: 20, Pages: 3". 3: Some titles. 4: What changes, such as "Removed Group “Old box”." */
-			_n( 'Change %1$s item (%2$s)? It is %3$s, and this happens there: %4$s', 'Change %1$s items (%2$s) in the same way? Some of them are %3$s. This happens in each: %4$s', $count ),
-			number_format_i18n( $count ),
-			implode( ', ', $types ),
-			$get_titles( $result['examples'] ),
-			$result['summary']
-		);
+		$titles = array_map( static fn( array $item ): string => '“' . self::shorten( $item['title'] ) . '”', $plan['examples'] );
+		$count  = count( $plan['items'] );
+		$text   = 1 === $count
+			/* translators: %s: Title of a post. */
+			? sprintf( __( 'Change %s?' ), $titles[0] )
+			/* translators: 1: Number of items. 2: Their types, such as "Posts: 20, Pages: 3". */
+			: sprintf( __( 'Change %1$s items (%2$s)?' ), number_format_i18n( $count ), implode( ', ', $types ) );
+		$text .= ' ' . implode( ' ', array_unique( array_map( array( self::class, 'describe_edit' ), $plan['edits'] ) ) );
+		if ( $count > 1 ) {
+			/* translators: %s: Titles of posts. */
+			$text .= ' ' . sprintf( __( 'Some of the items are %s.' ), implode( ', ', $titles ) );
+		}
+		return $text;
+	}
+
+	/**
+	 * Says what an edit is going to do.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $edit One of the `edits` of the ability.
+	 * @return string Sentence.
+	 */
+	private static function describe_edit( array $edit ): string {
+		if ( 'replace' === $edit['action'] ) {
+			/* translators: 1: Old text. 2: New text. */
+			return sprintf( __( '“%1$s” becomes “%2$s”.' ), self::shorten( $edit['find'] ), self::shorten( $edit['replace'] ) );
+		}
+		$name = $edit['block']['name'] ?? '';
+		$type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+		$name = $type && $type->title ? $type->title : $name;
+		$text = self::shorten( $edit['block']['text'] ?? '' );
+		if ( '' === $text ) {
+			/* translators: %s: Type of blocks, such as "Heading". */
+			$block = '' === $name ? __( 'all blocks' ) : sprintf( __( 'each block “%s”' ), $name );
+		} else {
+			/* translators: 1: Type of a block, such as "Group". 2: Words in it. */
+			$block = '' === $name ? "“{$text}”" : sprintf( __( '%1$s with “%2$s”' ), $name, $text );
+		}
+		switch ( $edit['action'] ) {
+			case 'remove':
+				/* translators: %s: A block, such as "Group with “Try it”". */
+				return sprintf( __( 'Remove %s.' ), $block );
+			case 'insert':
+				WP_Block_Markup::load();
+				/* translators: %s: Names and texts of blocks. */
+				return sprintf( __( 'Add %s.' ), wp_sprintf( '%l', array_map( array( WP_Block_Markup_Editor::class, 'get_title' ), $edit['blocks'] ?? array() ) ) );
+		}
+		$content = $edit['attributes']['content'] ?? null;
+		return is_string( $content )
+			/* translators: 1: A block, such as "Heading with “Prices”". 2: Its new text. */
+			? sprintf( __( 'Change %1$s to “%2$s”.' ), $block, self::shorten( $content ) )
+			/* translators: 1: A block, such as "Heading with “Prices”". 2: Names of attributes. */
+			: sprintf( __( 'Change %1$s: %2$s.' ), $block, implode( ', ', array_keys( $edit['attributes'] ?? array() ) ) );
+	}
+
+	/**
+	 * Shortens a text for the question.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $text Text, which can have HTML.
+	 * @return string Text.
+	 */
+	private static function shorten( string $text ): string {
+		$text = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $text ) ) ?? '' );
+		return mb_strlen( $text ) > 100 ? mb_substr( $text, 0, 99 ) . '…' : $text;
 	}
 
 	/**
@@ -416,7 +479,6 @@ final class WP_Abilities_Many_Items {
 			'items'    => array(),
 			'others'   => array(),
 			'examples' => array(),
-			'summary'  => '',
 			'seen'     => array(),
 		);
 		while ( null !== $state['after'] ) {
@@ -467,7 +529,6 @@ final class WP_Abilities_Many_Items {
 						$diff = trim( "-{$post->post_title}\n+{$change['title']}\n{$diff}" );
 					}
 					$state['examples'][] = $item + compact( 'diff' );
-					$state['summary']    = $state['summary'] ? $state['summary'] : $change['summary'];
 				}
 			}
 			$state['after'] = $found['after'] ?? null;
