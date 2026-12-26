@@ -478,10 +478,12 @@ class Tests_Login_TwoFactorRule extends WP_UnitTestCase {
 	}
 
 	public function test_other_spellings_of_the_option() {
-		foreach ( array( 'two_factor_required', ' TWO_Factor_required ', 'two_fáctor_required' ) as $name ) {
+		foreach ( array( 'two_factor_required', ' TWO_Factor_required ', 'two_fáctor_required', "two_\u{200B}factor_required", "two_factor\u{AD}_required", "two\x01_factor_required", "\u{FF54}wo_factor_required", "two_factor_required\xFF" ) as $name ) {
 			$this->assertFalse( WP_Two_Factor_Rule::is_other_option( $name ), $name );
 		}
-		$this->assertTrue( WP_Two_Factor_Rule::is_other_option( 'blogname' ) );
+		foreach ( array( 'blogname', 'two_factor_required_by', 'größe', 'my-plugin/two_factor' ) as $name ) {
+			$this->assertTrue( WP_Two_Factor_Rule::is_other_option( $name ), $name );
+		}
 	}
 
 	public function test_an_application_password_needs_more_than_the_password() {

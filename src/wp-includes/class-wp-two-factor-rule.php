@@ -41,12 +41,18 @@ final class WP_Two_Factor_Rule {
 	/**
 	 * Whether an option is not the one of the rule. The page with all options leaves that one out.
 	 *
-	 * The database can take other spellings for the same name, such as with capitals, accents or a space at the end.
+	 * The database can take other spellings for the same name, such as with capitals, accents, characters that nobody sees,
+	 * or a space at the end. So each character that is not a plain one can stand for some letters, or for nothing.
 	 *
 	 * @param string $name The name of the option.
 	 */
 	public static function is_other_option( string $name ): bool {
-		return self::OPTION !== strtolower( remove_accents( trim( $name ) ) );
+		$characters = preg_split( '//u', trim( $name ), -1, PREG_SPLIT_NO_EMPTY );
+		if ( ! $characters ) {
+			return false;
+		}
+		$pattern = implode( '', array_map( static fn( $character ) => preg_match( '/^[!-~]$/D', $character ) ? preg_quote( $character, '/' ) : '.{0,3}', $characters ) );
+		return ! preg_match( "/^$pattern$/iD", self::OPTION );
 	}
 
 	/**
