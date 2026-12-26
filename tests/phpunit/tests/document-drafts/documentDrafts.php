@@ -41,7 +41,8 @@ class Tests_DocumentDrafts extends WP_UnitTestCase {
 		remove_action( 'wp_abilities_api_init', '_unhook_core_abilities_registration', 1 );
 		add_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_categories' );
 		add_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
-		if ( did_action( 'wp_abilities_api_init' ) ) {
+		// The first test that needs abilities registers them. After other tests, that has to happen again.
+		if ( ! wp_has_ability( 'core/media-upload' ) ) {
 			do_action( 'wp_abilities_api_categories_init' );
 			do_action( 'wp_abilities_api_init' );
 		}
