@@ -458,6 +458,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 			.dataviews-title-field:not(:has(.admin-app__phone-title)),
 			.admin-app__phone-title {
 				display: block;
+				width: auto;
 				margin-inline-end: var(--admin-app-phone-end);
 				padding-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2);
 				white-space: normal;
@@ -1142,6 +1143,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 .admin-app__page-header-lockup {
 	min-width: 0;
+
+	/* A badge stays on one line, and the title next to it gets shorter. */
+	> :not(.admin-app__count) {
+		white-space: nowrap;
+	}
 }
 
 .admin-app__page-header-title {

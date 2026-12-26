@@ -158,6 +158,7 @@ export function AdminPage( {
 							{ title && (
 								<Text
 									className="admin-app__page-header-title"
+									dir="auto"
 									render={ <HeadingTag /> }
 									variant="heading-lg"
 								>
