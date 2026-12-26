@@ -293,6 +293,8 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		'core/block-markup-validate'      => array( false ),
 		// It brings back what a person had, and asks on its own before that publishes something.
 		'core/change-undo'                => array( false ),
+		// A note for whoever builds the site. Visitors see nothing of it.
+		'core/gap-record'                 => array( false ),
 
 		'core/content-blocks-update'      => array( $needs_for_post, $describe_blocks, $get_scope ),
 		'core/content-blocks-undo'        => array( $needs_for_post, $describe_blocks, $get_scope ),
