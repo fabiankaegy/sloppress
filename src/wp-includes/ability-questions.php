@@ -289,14 +289,16 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 
 	$questions = array(
 		// They only return something, and are not `readonly` because their input is too long for an address.
-		'core/block-markup-create'   => array( false ),
-		'core/block-markup-validate' => array( false ),
+		'core/block-markup-create'        => array( false ),
+		'core/block-markup-validate'      => array( false ),
 		// It brings back what a person had, and asks on its own before that publishes something.
-		'core/change-undo'           => array( false ),
+		'core/change-undo'                => array( false ),
 
-		'core/content-blocks-update' => array( $needs_for_post, $describe_blocks, $get_scope ),
-		'core/content-blocks-undo'   => array( $needs_for_post, $describe_blocks, $get_scope ),
-		'core/styles-update'         => array(
+		'core/content-blocks-update'      => array( $needs_for_post, $describe_blocks, $get_scope ),
+		'core/content-blocks-undo'        => array( $needs_for_post, $describe_blocks, $get_scope ),
+		// It asks once for all of them on its own, but does not say which other servers are in it.
+		'core/content-blocks-update-many' => array( static fn( $input ): bool => $check( $input )->needs_person() ),
+		'core/styles-update'              => array(
 			true,
 			static function ( $input ) use ( $check ): string {
 				$input = (array) $input;
@@ -308,14 +310,14 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			static fn( $input ): ?string => $check( $input )->needs_person() ? null : 'change:styles',
 		),
 		// The blocks look the same in all places.
-		'core/pattern-create'        => array(
+		'core/pattern-create'             => array(
 			static fn( $input ): bool => $check( $input )->needs_person(),
 			static fn( $input ): string => isset( ( (array) $input )['title'] )
 				/* translators: %s: Title of a pattern. */
 				? sprintf( __( 'Turn blocks into the pattern %s, and use it in all of their places?' ), $quote( ( (array) $input )['title'] ) ) . $check( $input )->describe()
 				: '',
 		),
-		'core/media-update'          => array(
+		'core/media-update'               => array(
 			static function ( $input ) use ( $check ): bool {
 				$posts = array_merge( array(), ...array_map( static fn( $item ): array => (array) ( ( (array) $item )['featured_image_for'] ?? array() ), array_values( (array) ( ( (array) $input )['items'] ?? array() ) ) ) );
 				return $check( $input )->needs_person() || array_filter( $posts, static fn( $id ): bool => 'publish' === get_post_status( (int) $id ) );
@@ -327,7 +329,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			) . $check( $input )->describe(),
 		),
 		// It can load something from another site.
-		'core/media-upload'          => array(
+		'core/media-upload'               => array(
 			true,
 			static function ( $input ) use ( $quote, $describe_fields, $check ): string {
 				$input = (array) $input;
@@ -339,13 +341,13 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 				return trim( $text . ' ' . $describe_fields( array( 'data' => $more ) ) ) . $check( $input )->describe();
 			},
 		),
-		'core/term-create'           => array(
+		'core/term-create'                => array(
 			false,
 			/* translators: %s: Name of a term. */
 			static fn( $input ): string => sprintf( __( 'Add the term %s?' ), $quote( $get( $input, 'data', 'name' ) ) ),
 		),
 		// Terms have no revisions, and no redirect from an old address. Only a first description loses nothing.
-		'core/term-update'           => array(
+		'core/term-update'                => array(
 			static function ( $input ) use ( $find_term ): bool {
 				$data = (array) ( ( (array) $input )['data'] ?? array() );
 				$term = $find_term( $input );
@@ -365,9 +367,9 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			),
 		),
 
-		'core/content-create'        => array( $needs_for_post, $describe_post ),
-		'core/content-update'        => array( $needs_for_post, $describe_post, $get_scope ),
-		'core/content-delete'        => array(
+		'core/content-create'             => array( $needs_for_post, $describe_post ),
+		'core/content-update'             => array( $needs_for_post, $describe_post, $get_scope ),
+		'core/content-delete'             => array(
 			static fn( $input ) => empty( ( (array) $input )['permanent'] ) ? true : 'always',
 			static function ( $input ) use ( $get_title ): string {
 				$title = $get_title( $input );
@@ -378,28 +380,28 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 					: sprintf( __( 'Delete %s for good?' ), $title );
 			},
 		),
-		'core/term-delete'           => array(
+		'core/term-delete'                => array(
 			'always',
 			/* translators: %s: Name of a term. */
 			static fn( $input ): string => sprintf( __( 'Delete %s for good?' ), $get_term( $input ) ),
 		),
-		'core/settings-update'       => array(
+		'core/settings-update'            => array(
 			// Who can register with which role, and the address that can get a new password for the administrator.
 			static fn( $input ) => array_intersect_key( (array) $input, array_flip( array( 'users_can_register', 'default_role', 'email', 'admin_email' ) ) ) ? 'always' : true,
 			/* translators: %s: Names and values. */
 			static fn( $input ): string => sprintf( __( 'Change these settings of the site? %s' ), _wp_describe_ability_input( $input ) ),
 		),
-		'core/user-create'           => array(
+		'core/user-create'                => array(
 			'always',
 			/* translators: %s: Names and values, such as "username: mara". */
 			static fn( $input ): string => sprintf( __( 'Add a user who can log in to this site? %s' ), $describe_fields( $input ) ),
 		),
-		'core/user-update'           => array(
+		'core/user-update'                => array(
 			'always',
 			/* translators: 1: Name of a user. 2: Names and values, such as "email: mara@example.org". */
 			static fn( $input ): string => sprintf( __( 'Change the user %1$s? %2$s' ), $get_user( $input ), $describe_fields( $input ) ),
 		),
-		'core/user-delete'           => array(
+		'core/user-delete'                => array(
 			'always',
 			static function ( $input ) use ( $get_user ): string {
 				$heir = ( (array) $input )['reassign'] ?? null;
