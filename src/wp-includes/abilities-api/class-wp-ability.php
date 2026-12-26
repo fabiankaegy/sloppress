@@ -692,8 +692,9 @@ class WP_Ability {
 	 *     The parts, not escaped, or null when there is only the sentence.
 	 *
 	 *     @type string[] $question The question before and after the name of the item, such as `Publish ` and `?`.
-	 *     @type string   $heading  The question with the name in it. WordPress adds it.
+	 *     @type string   $heading  The question with the name in it. WordPress adds it when it is missing.
 	 *     @type string   $kind     What several of these items are called, such as `posts`.
+	 *     @type string   $type     What one of them is called, such as `Post`. For a list with different ones.
 	 *     @type string   $item     Name of the item.
 	 *     @type array[]  $changes  What is different: `label`, `from` and `to`, each of them can be empty.
 	 *     @type string   $notes    What else a person has to know, as sentences.
@@ -730,10 +731,15 @@ class WP_Ability {
 		if ( $parts ) {
 			$parts           += array(
 				'kind'    => '',
+				'type'    => '',
 				'changes' => array(),
 				'notes'   => '',
 			);
-			$parts['heading'] = _wp_clean_question( $parts['question'][0] . _wp_quote_for_question( $parts['item'] ) . $parts['question'][1] );
+			$parts['heading'] = _wp_clean_question( $parts['heading'] ?? $parts['question'][0] . _wp_quote_for_question( $parts['item'] ) . $parts['question'][1] );
+			if ( ! $parts['changes'] && '' === $parts['notes'] && $parts['heading'] !== $text ) {
+				// The sentence says more, and nobody would see it.
+				$parts = null;
+			}
 		}
 		return array( $text, $button, $parts );
 	}
