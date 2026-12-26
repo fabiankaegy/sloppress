@@ -50,6 +50,18 @@ add_action(
 						array(
 							'message' => 'Publish “New opening hours”?',
 							'button'  => 'Publish',
+							'asker'   => 'The app “Notebook” asks:',
+							'parts'   => array(
+								'heading' => 'Publish “New opening hours”?',
+								'changes' => array(
+									array(
+										'label' => 'Title',
+										'from'  => 'Old opening hours',
+										'to'    => 'New opening hours',
+									),
+								),
+								'notes'   => 'Visitors see it right away.',
+							),
 							'object'  => array(
 								'type' => 'post',
 								'id'   => $id,

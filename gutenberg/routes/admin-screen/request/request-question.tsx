@@ -25,19 +25,24 @@ const MAX_ITEMS = 20;
  * @param props
  * @param props.parts What PHP knows about it.
  */
-function QuestionParts( { parts }: { parts: Parts } ) {
+function QuestionParts( { parts }: { parts: Partial< Parts > } ) {
+	if ( ! parts.changes?.length && ! parts.notes ) {
+		return null;
+	}
 	return (
 		<div className="admin-app__request-parts">
-			{ parts.changes.map( ( { label, from, to }, index ) => (
+			{ parts.changes?.map( ( { label, from, to }, index ) => (
 				<p key={ index } dir="auto">
 					{ label && <span>{ label }: </span> }
 					{ from && (
 						<>
-							<VisuallyHidden>
+							<VisuallyHidden render={ <span /> }>
 								{ __( 'Before:' ) }{ ' ' }
 							</VisuallyHidden>
 							<del>{ from }</del>{ ' ' }
-							<VisuallyHidden>{ __( 'After:' ) } </VisuallyHidden>
+							<VisuallyHidden render={ <span /> }>
+								{ __( 'After:' ) }{ ' ' }
+							</VisuallyHidden>
 						</>
 					) }
 					<ins>{ to }</ins>
@@ -135,8 +140,9 @@ export function RequestQuestion( {
 	onAnswer: ( answer: unknown ) => Promise< void >;
 } ) {
 	const {
-		heading,
+		asker,
 		message,
+		parts,
 		button,
 		required = [],
 		is_from_model: isFromModel,
@@ -197,16 +203,19 @@ export function RequestQuestion( {
 				}
 			} }
 		>
+			{ parts && asker && (
+				<p className="admin-app__request-hint" dir="auto">
+					{ asker }
+				</p>
+			) }
 			<p
 				className="admin-app__request-message"
 				dir="auto"
 				tabIndex={ -1 }
 			>
-				{ heading || message }
+				{ parts?.heading ?? message }
 			</p>
-			{ heading && question.parts && (
-				<QuestionParts parts={ question.parts } />
-			) }
+			{ parts && <QuestionParts parts={ parts } /> }
 			{ isFromModel && (
 				<Text className="admin-app__request-hint">
 					{ __(
@@ -216,7 +225,7 @@ export function RequestQuestion( {
 			) }
 			{ items.length > 0 && (
 				<QuestionItems
-					label={ message }
+					label={ parts?.heading ?? message }
 					items={ items }
 					selected={ selected }
 					onChange={ setSelected }

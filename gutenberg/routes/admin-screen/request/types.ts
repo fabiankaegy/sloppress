@@ -44,9 +44,10 @@ export interface QuestionItem {
 /** What waits for the person. See `wp_ask_person()` and `WP_Run::ask()`. */
 export interface RequestQuestion {
 	message: string;
-	/** The question on its own, when `parts` say the rest. */
-	heading?: string;
-	parts?: QuestionParts | null;
+	/** Who asks. Only shows with `parts`, because the message says it too. */
+	asker?: string;
+	/** Of several things, this is only the heading. */
+	parts?: ( Partial< QuestionParts > & { heading: string } ) | null;
 	/** What a yes means. */
 	note?: string;
 	/** What the button says that agrees, such as "Publish". */
