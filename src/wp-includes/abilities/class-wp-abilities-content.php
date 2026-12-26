@@ -1140,7 +1140,8 @@ final class WP_Abilities_Content {
 				+ array( 'unchanged' => __( 'Nothing was saved, because the item has all of this already.' ) );
 		}
 		$ability = wp_get_ability( 'core/content-update' );
-		if ( wp_get_ability_callers() && ! $ability->is_decided( $input ) && $ability->needs_person( $input ) ) {
+		// A person decides about a proposal later.
+		if ( wp_get_ability_callers() && ! _wp_is_proposing() && ! $ability->is_decided( $input ) && $ability->needs_person( $input ) ) {
 			// Nobody was asked, because it was not necessary. Then somebody else changed the item while this waited for its turn.
 			return new WP_Error( 'content_changed', __( 'Somebody has changed this item in the meantime. Nothing was saved. Read it again.' ), array( 'status' => 409 ) );
 		}
