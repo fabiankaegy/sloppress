@@ -1375,9 +1375,9 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **Intent:** Is this comment spam? That needs one of a few answers and no text. `wp_ai_client_decide( $data )->choose( $question, $answers )` asks that. Nothing but one of the answers comes out, whatever a stranger wrote into the data.
 
 - **It can never do something.** There is no way to give it an ability, a function or a search. Everything but the model and the provider is an error, before a model is asked.
-- **Each answer has to be harmless when it is wrong.** A text can bring about any of them, and no code can prevent that. Use it to hold something back, and never to allow something.
+- **Each answer has to be harmless when it is wrong.** A text can bring about any of them, and `null` too, and no code can prevent that. Use it to hold something back, and never to allow something.
 - **It has a limit:** 100 KB of data, and an error above that. Nothing is cut, because somebody could put what matters behind the cut. For what strangers can send, whoever calls it needs a limit for each hour too.
-- **"Unsure" is always possible,** and then `choice` is `null`. It also is when the model refuses, answers something else, or does not work. `error` says the last one. So compare with `===` and the answer to act on: `!==` would let everything through when there is an error.
+- **"Unsure" is always possible,** and then `choice` is `null`. It also is when the model refuses, answers something else, or does not work. `error` says the last one. Whoever wrote the text can cause that on purpose, so `null` has to count like the careful answer: `if ( 'fine' !== $answer->choice )` hold it.
 - **A model that is made for decisions answers** when one is connected. Otherwise, a model for text picks, with a fixed format. When the one for decisions is down, no other one takes its place without a word.
 - **`probability` is no permission.** Models are sure and wrong, and the same number means something else for another model. Use it only to hold back. A model for text has none.
 - The data is never in the same part of the prompt as the question.

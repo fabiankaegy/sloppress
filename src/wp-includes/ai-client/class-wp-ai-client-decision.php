@@ -21,7 +21,7 @@
 final class WP_AI_Client_Decision implements JsonSerializable {
 
 	/**
-	 * Name of the answer. Null when the model is unsure, or when it did not work.
+	 * Name of the answer. Null when the model is unsure, or when it did not work. Whoever wrote the text can cause that too.
 	 *
 	 * @since 7.3.0
 	 */

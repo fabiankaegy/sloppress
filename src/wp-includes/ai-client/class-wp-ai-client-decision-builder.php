@@ -23,8 +23,8 @@ use WordPress\AiClient\Providers\ProviderRegistry;
  *
  * It never gets an ability, a function or a search. Whatever a text says, the result is one of the answers, or `null`.
  *
- * That does not make the answer right. Who wrote the text can bring about each of the answers, so each has to be harmless
- * when it is wrong. Use it to hold something back, such as a comment that waits for a person, and never to allow something.
+ * That does not make the answer right. Who wrote the text can bring about each of the answers, and `null` too, so each has
+ * to be harmless when it is wrong. Use it to hold something back, such as a comment that waits for a person, and never to allow something.
  *
  * A model that is made for decisions answers when one is connected. Otherwise, a model for text picks an answer.
  *
@@ -47,7 +47,8 @@ class WP_AI_Client_Decision_Builder extends WP_AI_Client_Builder {
 	const UNSURE = 'unsure';
 
 	/**
-	 * How large the data can be, in bytes. The longest comment has room, with something about its page.
+	 * How large the data can be as JSON, in bytes. A normal comment is far below that, but somebody can write one that is
+	 * above it: a quote takes two bytes.
 	 *
 	 * @since 7.3.0
 	 */
@@ -133,8 +134,10 @@ class WP_AI_Client_Decision_Builder extends WP_AI_Client_Builder {
 	 * Lets the model pick one of the answers.
 	 *
 	 * "Unsure" is always possible, and `choice` is `null` then. It also is when the model refuses, when it answers
-	 * something else, when the data is too large, and when nothing works. So compare with `===` and the answer that you
-	 * act on. With `'spam' !== $answer->choice`, an error would let everything through.
+	 * something else, when the data is too large, and when nothing works.
+	 *
+	 * Whoever wrote the text can cause `null` on purpose, for example with a very long one. So treat it like the careful
+	 * answer: name the one that needs nothing, and act on everything else, as in the example.
 	 *
 	 * The call waits for the provider, and costs money each time. For something that strangers can send, such as comments,
 	 * call it in a run (see wp_start_run()) and with a limit for each hour, and not while a visitor waits.
@@ -148,7 +151,7 @@ class WP_AI_Client_Decision_Builder extends WP_AI_Client_Builder {
 	 *             'fine' => 'It is about the post, and polite.',
 	 *         )
 	 *     );
-	 *     if ( 'hold' === $answer->choice ) {
+	 *     if ( 'fine' !== $answer->choice ) {
 	 *         wp_set_comment_status( $comment, 'hold' );
 	 *     }
 	 *
