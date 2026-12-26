@@ -190,7 +190,7 @@ function wp_admin_app_get_connected_apps() {
 	);
 	foreach ( $users as $user ) {
 		foreach ( WP_Application_Passwords::get_user_application_passwords( $user->ID ) as $password ) {
-			$id                                 = ! empty( $password['app_id'] ) ? $password['app_id'] : $password['uuid'];
+			$id                                 = $password['uuid'];
 			$apps[ $id ]['name']                = $apps[ $id ]['name'] ?? $password['name'];
 			$apps[ $id ]['people'][ $user->ID ] = $user->display_name;
 		}

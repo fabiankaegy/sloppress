@@ -1262,7 +1262,8 @@ class WP_Ability {
 	 * @return callable|WP_Error|null Null when the ability can run, a callback to run in its place, or an error.
 	 */
 	private function apply_limits( $input ) {
-		$limit  = _wp_get_ability_limit( $this, $input );
+		// It runs now, so there is only one group, also for an ability without an input.
+		$limit  = _wp_get_ability_limit( $this, $input, array( 'group' => wp_get_ability_group( $this, $input ) ) );
 		$review = $this->access['review_callback'] ?? null;
 		$result = null;
 		if ( 'ask' === $limit['access'] ) {

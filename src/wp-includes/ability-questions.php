@@ -177,7 +177,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		return $more ? ' ' . sprintf( __( 'It gets: %s.' ), implode( ', ', array_unique( $more ) ) ) : '';
 	};
 
-	$describe_post  = static function ( $input ) use ( $get, $get_post, $get_title, $get_later, $format_date, $is_live, $quote, $changes_what_visitors_see, $breaks_links, $check, $describe_more ): array {
+	$describe_post = static function ( $input ) use ( $get, $get_post, $get_title, $get_later, $format_date, $is_live, $quote, $changes_what_visitors_see, $breaks_links, $check, $describe_more ): array {
 		$post     = $get_post( $input );
 		$title    = $post ? $get_title( $input ) : $quote( $get( $input, 'data', 'title' ) ?? __( '(no title)' ) );
 		$before   = $post ? $post->post_status : 'draft';
@@ -221,11 +221,24 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 
 		return array( $text . $describe_more( $input, ! $post, $has_date ) . $check( $input )->describe(), $button );
 	};
-	$needs_for_post = static fn( $input ): bool => $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $check( $input )->needs_person() || $get_public_item( $input );
-	$get_scope      = static function ( $input ) use ( $changes_what_visitors_see, $breaks_links, $check, $get_public_item ): ?string {
-		$post = $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $check( $input )->needs_person() ? null : $get_public_item( $input );
+	// A model can send what is there already.
+	$changes_nothing = static function ( $input ) use ( $get_post ): bool {
+		$post = $get_post( $input );
+		$data = (array) ( ( (array) $input )['data'] ?? array() );
+		foreach ( $data as $field => $value ) {
+			$name     = 'slug' === $field ? 'post_name' : "post_$field";
+			$is_known = $post && in_array( $field, array( 'title', 'content', 'excerpt', 'status', 'slug', 'parent' ), true );
+			if ( ! $is_known || ! is_scalar( $value ) || (string) $value !== (string) $post->$name ) {
+				return false;
+			}
+		}
+		return array() !== $data;
+	};
+	$needs_for_post  = static fn( $input ): bool => $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $check( $input )->needs_person() || ( ! $changes_nothing( $input ) && $get_public_item( $input ) );
+	$get_scope       = static function ( $input ) use ( $get, $changes_what_visitors_see, $breaks_links, $check, $get_public_item ): ?string {
+		$post = $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $check( $input )->needs_person() || null !== $get( $input, 'data', 'author' ) ? null : $get_public_item( $input );
 		// One that is only a file has no ID yet, and gets one with the first change.
-		return $post ? 'change:' . $post->post_type . ':' . ( in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true ) ? $post->post_name : $post->ID ) : null;
+		return $post ? 'change:' . $post->post_type . ':' . ( in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true ) && '' !== $post->post_name ? $post->post_name : $post->ID ) : null;
 	};
 
 	$describe_blocks = static function ( $input ) use ( $get, $quote, $get_public_item, $check ): string {
@@ -371,8 +384,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			static fn( $input ): string => sprintf( __( 'Delete %s for good?' ), $get_term( $input ) ),
 		),
 		'core/settings-update'       => array(
-			// Who can register with which role, and the address that can get a new password for the administrator.
-			static fn( $input ) => array_intersect_key( (array) $input, array_flip( array( 'users_can_register', 'default_role', 'email', 'admin_email' ) ) ) ? 'always' : true,
+			static fn( $input ) => _wp_changes_who_controls_the_site( $input ) ? 'always' : true,
 			/* translators: %s: Names and values. */
 			static fn( $input ): string => sprintf( __( 'Change these settings of the site? %s' ), _wp_describe_ability_input( $input ) ),
 		),
@@ -448,6 +460,31 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		};
 	}
 	return $args;
+}
+
+/**
+ * Says whether an input for `core/settings-update` changes who can register and with which role, the address that can get a
+ * new password, or where the site is. The scripts of the site come from there.
+ *
+ * WordPress does not offer most of these to abilities, but a plugin can, also under another name.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $input The input.
+ * @return bool Whether it does.
+ */
+function _wp_changes_who_controls_the_site( $input ): bool {
+	$data       = (array) $input;
+	$data       = (array) ( $data['data'] ?? array() ) + $data;
+	$registered = get_registered_settings();
+	foreach ( array( 'users_can_register', 'default_role', 'admin_email', 'new_admin_email', 'siteurl', 'home' ) as $option ) {
+		$name = ( (array) ( $registered[ $option ]['show_in_abilities'] ?? array() ) )['name'] ?? $option;
+		if ( array_key_exists( $option, $data ) || ( is_scalar( $name ) && array_key_exists( (string) $name, $data ) ) ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /**

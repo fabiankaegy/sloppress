@@ -414,7 +414,7 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'a password'                  => array( 'core/content-update', self::with_post( 'publish', array( 'password' => 'x' ) ), true, 'Show “Summer menu” only to visitors with a password?' ),
 			'no password'                 => array( 'core/content-update', self::with_post( 'publish', array( 'password' => '' ) ), true, 'Show “Summer menu” to visitors without a password?' ),
 			'a new term'                  => array( 'core/term-create', static fn() => array( 'data' => array( 'name' => 'Soup' ) ), false, 'Add the term “Soup”?' ),
-			'the same status'             => array( 'core/content-update', self::with_post( 'publish', array( 'status' => 'publish' ) ), true, null ),
+			'the same status'             => array( 'core/content-update', self::with_post( 'publish', array( 'status' => 'publish' ) ), false, null ),
 			'for review'                  => array( 'core/content-update', self::with_post( 'draft', array( 'status' => 'pending' ) ), false, 'Change “Summer menu”, which visitors do not see?' ),
 			'to the trash'                => array( 'core/content-delete', self::with_post( 'draft' ), true, 'Move “Summer menu” to the trash?' ),
 			'for good'                    => array( 'core/content-delete', self::with_post( 'draft', array(), array( 'permanent' => true ) ), true, 'Delete “Summer menu” for good?' ),

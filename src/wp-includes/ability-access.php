@@ -82,9 +82,8 @@ function wp_run_as_ability_caller( array $caller, callable $callback ) {
 	$before  = $wp_ability_callers;
 	$callers = array_map( static fn( $caller ) => (array) $caller + array( 'type' => 'app' ), array_is_list( $caller ) ? $caller : array( $caller ) );
 	if ( array_is_list( $caller ) ) {
-		$apps  = array_filter( $callers, static fn( $caller ) => 'ai' !== $caller['type'] );
-		$known = array_filter( $apps, static fn( $caller ) => ! empty( $caller['claims'] ) || ! empty( $caller['password'] ) );
-		if ( ! $callers || ( $apps && ! $known ) ) {
+		$is_unknown = static fn( $caller ) => 'ai' !== $caller['type'] && empty( $caller['claims'] ) && empty( $caller['password'] );
+		if ( ! $callers || array_any( $callers, $is_unknown ) ) {
 			// Nobody can find out if this app is still connected.
 			$callers[] = array(
 				'type'     => 'app',
@@ -167,7 +166,8 @@ function _wp_get_ability_caller_of_request(): ?array {
 		$password = WP_Application_Passwords::get_user_application_password( get_current_user_id(), $uuid );
 		$caller   = array(
 			'type'     => 'app',
-			'id'       => ! empty( $password['app_id'] ) ? $password['app_id'] : $uuid,
+			// Not its `app_id`: each app can say that it has the one of another app.
+			'id'       => $uuid,
 			'name'     => $password['name'] ?? '',
 			'password' => $uuid,
 		);
@@ -273,8 +273,11 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 
 	$is_app = 'app' === ( $args['level'] ?? '' );
 	// Not from wp_get_current_user(): the limits of an access token take the roles out of that object.
-	$user   = get_userdata( get_current_user_id() );
-	$roles  = $args['roles'] ?? ( $user ? array_values( $user->roles ) : array() );
+	$user  = get_userdata( get_current_user_id() );
+	$roles = $args['roles'] ?? ( $user ? array_values( $user->roles ) : array() );
+	if ( ! $roles && ! isset( $args['roles'] ) && is_multisite() && is_super_admin() ) {
+		$roles = array( 'administrator' );
+	}
 	$scopes = array_filter( array_intersect_key( $settings['roles'], array_flip( $roles ) ), static fn( $scope ) => null !== _wp_get_ability_answer( $scope, $name, $group, $effects ) );
 	if ( $is_app ) {
 		// The role depends on the person who uses the app.
@@ -309,7 +312,9 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 			$answer = _wp_get_ability_answer( $settings['apps'][ WP_ABILITY_SITE_AI ] ?? array(), $name, $group, $effects );
 		} else {
 			// An app can come back with a new ID, so a limit for one app alone is easy to get around.
-			$answer = _wp_get_ability_answer( $settings['apps'][ $caller['id'] ?? '' ] ?? array(), $name, $group, $effects )
+			// These two mean something else.
+			$id     = in_array( $caller['id'] ?? '', array( WP_ABILITY_SITE_AI, WP_ABILITY_OTHER_APPS ), true ) ? '' : ( $caller['id'] ?? '' );
+			$answer = _wp_get_ability_answer( $settings['apps'][ $id ] ?? array(), $name, $group, $effects )
 				?? _wp_get_ability_answer( $settings['apps'][ WP_ABILITY_OTHER_APPS ] ?? array(), $name, $group, $effects );
 		}
 		if ( null !== $answer ) {
@@ -835,10 +840,11 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	/* translators: 1: Name of an app. 2: Why it wants to do something, in its own words and in quotes. */
 	$reason   = '' === $reason ? '' : ' ' . sprintf( __( '%1$s says why: %2$s' ), $name, _wp_quote_for_question( $reason ) );
 	$sentence = $ability->describe( $input );
+	$who      = array_map( static fn( $caller ) => array( $caller['type'], $caller['id'] ?? '' ), $callers );
 	return wp_ask_person(
 		array(
-			// The answer only counts for the same input, and for what the item was when the person saw the question.
-			'key'     => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $input, $subject, $sentence ) ) ),
+			// The answer only counts for the app that asked, the same input, and what the item was when the person saw the question.
+			'key'     => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $who, $input, $subject, $sentence ) ) ),
 			/* translators: 1: Name of an app. 2: What it wants to do, as a question or a sentence, such as "Delete “Summer menu” for good?". */
 			'message' => sprintf( __( '%1$s asks: %2$s' ), $name, $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ) . $reason,
 			'button'  => $ability->get_button( $input ),

@@ -1023,6 +1023,139 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 	}
 
+	// From the security review.
+
+	/**
+	 * Who can register, and as what. A plugin offers these settings to abilities, maybe under another name.
+	 *
+	 * @dataProvider data_settings
+	 */
+	public function test_the_floor_for_who_can_register( string $option, string $value, string $name ): void {
+		wp_set_current_user( self::$users['administrator'] );
+		grant_super_admin( self::$users['administrator'] );
+		$args = get_registered_settings()[ $option ] ?? array( 'type' => 'string' );
+		register_setting( 'general', $option, array( 'show_in_abilities' => array( 'name' => $name ) ) + $args );
+		wp_unregister_ability( 'core/settings-get' );
+		wp_unregister_ability( 'core/settings-update' );
+		$this->during( 'wp_abilities_api_init', static fn() => ( new WP_Abilities_Settings() )->register() );
+		$this->assertArrayHasKey( $name, wp_get_ability( 'core/settings-update' )->get_input_schema()['properties']['data']['properties'], 'The test itself.' );
+
+		$this->allow_everything();
+		$before = get_option( $option );
+		$this->assert_code( 'person_needed', $this->run_for_app( 'core/settings-update', array( 'data' => array( $name => $value ) ) ) );
+		$this->assertEquals( $before, get_option( $option ) );
+		unregister_setting( 'general', $option );
+	}
+
+	public static function data_settings(): array {
+		return array(
+			array( 'users_can_register', '1', 'users_can_register' ),
+			array( 'default_role', 'administrator', 'default_role' ),
+			array( 'default_role', 'administrator', 'starting_as' ),
+		);
+	}
+
+	/** Another app says that it has the ID of one that the administrator trusts. That ID is in the address of its login. */
+	public function test_only_a_single_password_can_have_more(): void {
+		$id = wp_generate_uuid4();
+		wp_update_ability_access_settings( 'apps', '*', array( 'groups' => array( 'plugins' => 'read' ) ) );
+		wp_update_ability_access_settings( 'apps', $id, array( 'groups' => array( 'plugins' => 'all' ) ) );
+		$this->log_in_with_password( 'administrator', $id );
+		$this->assert_code( 'ability_not_allowed', wp_get_ability( 'test/act' )->execute() );
+
+		$uuid = $this->log_in_with_password( 'administrator', $id );
+		wp_update_ability_access_settings( 'apps', $uuid, array( 'groups' => array( 'plugins' => 'all' ) ) );
+		$this->assertSame( 'done', wp_get_ability( 'test/act' )->execute() );
+		$this->log_in_with_password( 'administrator', $id );
+		$this->assert_code( 'ability_not_allowed', wp_get_ability( 'test/act' )->execute() );
+	}
+
+	/** An app from outside with an ID that means something else in the settings. */
+	public function test_app_can_not_have_the_id_of_the_site(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		wp_update_ability_access_settings( 'apps', '*', array( 'groups' => array( 'plugins' => 'read' ) ) );
+		wp_update_ability_access_settings( 'apps', 'site-ai', array( 'groups' => array( 'plugins' => 'all' ) ) );
+		$this->assert_code(
+			'ability_not_allowed',
+			$this->run_for_app(
+				'test/act',
+				null,
+				array(
+					'type' => 'app',
+					'id'   => 'site-ai',
+				)
+			)
+		);
+	}
+
+	/** The person said yes to one app. Another one of the same person wants the same. */
+	public function test_yes_is_for_the_app_that_asked(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$key = fn( $id ) => $this->run_for_app(
+			'test/delete',
+			null,
+			array(
+				'type' => 'app',
+				'id'   => $id,
+				'name' => $id,
+			)
+		)->get_error_data()['question']['key'];
+		$this->assertNotSame( $key( 'one' ), $key( 'two' ) );
+	}
+
+	/** Stored work of two apps, and nobody can find out if the first one is still there. */
+	public function test_each_app_of_stored_work_has_to_be_known(): void {
+		$uuid = $this->log_in_with_password( 'administrator' );
+		unset( $GLOBALS['wp_rest_application_password_uuid'] );
+		$known = array(
+			'type'     => 'app',
+			'password' => $uuid,
+		);
+		$this->assertSame( 'done', $this->run_for_app( 'test/act', null, array( $known ) ), 'The test itself' );
+		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/act', null, array( array( 'type' => 'app' ) ) ) );
+		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/act', null, array( array( 'type' => 'app' ), $known ) ) );
+	}
+
+	/** An ability for content and for design, without an input. Design is off. */
+	public function test_ability_without_input_in_two_groups_takes_the_strict_one(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$this->register(
+			'test/both',
+			array(),
+			array(
+				'effects'      => array( 'change' ),
+				'group'        => static fn() => 'design',
+				'capabilities' => array(
+					'content' => array( 'exist' ),
+					'design'  => array( 'exist' ),
+				),
+			),
+			array( 'needs_person' => false )
+		);
+		wp_update_ability_access_settings(
+			'everyone',
+			'',
+			array(
+				'groups' => array(
+					'design'  => 'off',
+					'content' => 'all',
+				),
+			)
+		);
+		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/both' ) );
+	}
+
+	public function test_a_super_admin_without_a_role_counts_as_an_administrator(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Only in a network.' );
+		}
+		$user = self::factory()->user->create( array( 'role' => '' ) );
+		grant_super_admin( $user );
+		wp_set_current_user( $user );
+		$this->choose( 'roles', 'administrator', 'plugins', 'read' );
+		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/act' ) );
+	}
+
 	// The settings.
 
 	public function test_settings_keep_what_does_not_exist_now_and_drop_what_is_invalid(): void {
