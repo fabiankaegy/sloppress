@@ -57,6 +57,8 @@ class Runs_Request_Of_Others_Test extends WP_UnitTestCase {
 						'ip'            => '203.0.113.9' === $_SERVER['REMOTE_ADDR'] ? 'yes' : null,
 						'host'          => 'evil.example' === $_SERVER['HTTP_HOST'] ? 'yes' : null,
 						'query_var'     => get_query_var( 's' ),
+						'self'          => str_contains( $_SERVER['PHP_SELF'] . ( $_SERVER['DOCUMENT_URI'] ?? '' ) . ( $_SERVER['AUTH_USER'] ?? '' ), 'my_field' ) ? 'yes' : null,
+						'global'        => $GLOBALS['s'] ?? null,
 						'wp'            => $GLOBALS['wp']->query_vars['s'] ?? null,
 					)
 				);
@@ -87,7 +89,7 @@ class Runs_Request_Of_Others_Test extends WP_UnitTestCase {
 		$_POST   = array();
 		$_COOKIE = array();
 		$_FILES  = array();
-		unset( $_SESSION, $GLOBALS['HTTP_RAW_POST_DATA'] );
+		unset( $_SESSION, $GLOBALS['s'], $GLOBALS['HTTP_RAW_POST_DATA'] );
 		$_REQUEST = array();
 		wp_unregister_run_type( 'test/others' );
 		parent::tear_down();
@@ -119,6 +121,10 @@ class Runs_Request_Of_Others_Test extends WP_UnitTestCase {
 		$_SERVER['PHP_AUTH_USER']               = 'stranger';
 		$_SERVER['REMOTE_USER']                 = 'stranger';
 		$_SERVER['REMOTE_ADDR']                 = '203.0.113.9';
+		$_SERVER['PHP_SELF']                    = '/index.php/my_field';
+		$_SERVER['DOCUMENT_URI']                = '/index.php/my_field';
+		$_SERVER['AUTH_USER']                   = 'my_field';
+		$GLOBALS['s']                           = 'my_field';
 		$_SERVER['DB_PASSWORD']                 = 'of the server';
 		$GLOBALS['HTTP_RAW_POST_DATA']          = 'my_field=1';
 		$GLOBALS['wp']->query_vars['s']         = 'my_field';
@@ -180,6 +186,17 @@ class Runs_Request_Of_Others_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * WordPress opens wp-cron.php with wp_remote_post(), without a body.
+	 */
+	public function test_wp_cron_works_with_an_empty_post() {
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_SERVER['CONTENT_LENGTH'] = '0';
+		WP_Run_Worker::continue_runs();
+		$this->run->refresh();
+		$this->assertSame( 'done', $this->run->result );
+	}
+
+	/**
 	 * The code that waits for a run goes on with its own request after that.
 	 */
 	public function test_who_works_on_a_run_in_between_keeps_the_request() {
@@ -191,7 +208,7 @@ class Runs_Request_Of_Others_Test extends WP_UnitTestCase {
 
 		$this->assertSame( array( 'done', array() ), array( $this->run->result, $this->stored ) );
 		$this->assertSame( $before, array( $_GET, $_POST, $_REQUEST, $_COOKIE, $_FILES, $_SERVER, $_SESSION, $GLOBALS['HTTP_RAW_POST_DATA'], $GLOBALS['wp_query'], $GLOBALS['wp'] ) );
-		$this->assertSame( 'my_field', get_query_var( 's' ) );
+		$this->assertSame( array( 'my_field', 'my_field' ), array( get_query_var( 's' ), $GLOBALS['s'] ) );
 	}
 
 	/**
