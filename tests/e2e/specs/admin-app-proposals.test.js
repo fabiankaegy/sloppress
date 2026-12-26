@@ -211,6 +211,49 @@ test.describe( 'Admin app: Proposals', () => {
 		await expect( page.getByText( 'No proposals' ) ).toBeVisible();
 	} );
 
+	test( 'a newer proposal of the same app stays, also when a person decides about the first one', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const { id } = await requestUtils.createPage( {
+			title: 'Prices',
+			content: getContent( 'Twelve euros.' ),
+			status: 'publish',
+		} );
+		const { data } = await ( await propose( id, 'Ten euros.' ) ).json();
+		await page.goto( data.url );
+		const header = page.getByRole( 'region', { name: 'Editor top bar' } );
+		const publish = header.getByRole( 'button', {
+			name: 'Publish',
+			exact: true,
+		} );
+		await expect( publish ).toBeVisible();
+
+		const next = await ( await propose( id, 'Nine euros.' ) ).json();
+		expect( next.data ).toMatchObject( { url: data.url, replaced: true } );
+		await publish.click();
+		await page
+			.getByRole( 'button', { name: 'Show the newest version' } )
+			.click();
+		await expect(
+			page
+				.frameLocator( 'iframe[name="editor-canvas"]' )
+				.getByText( 'Nine euros.', { exact: true } )
+		).toBeVisible();
+
+		// The same while somebody corrects it.
+		await header.getByRole( 'button', { name: 'Edit', exact: true } ).click();
+		await propose( id, 'Eight euros.' );
+		const answer = page.waitForResponse( /proposals.+decline/ );
+		await header.getByRole( 'button', { name: 'Save', exact: true } ).click();
+		expect( ( await answer ).status() ).toBe( 409 );
+		await admin.visitAdminPage( 'index.php', 'page=proposals' );
+		await expect( page.getByRole( 'link', { name: 'Prices' } ) ).toHaveCount(
+			1
+		);
+	} );
+
 	test( 'a script in a proposal is no surprise', async ( {
 		admin,
 		page,
