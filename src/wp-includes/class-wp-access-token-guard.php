@@ -604,8 +604,34 @@ final class WP_Access_Token_Guard {
 			return;
 		}
 		$current_user->roles   = array();
-		$current_user->allcaps = array_filter(
-			array_intersect_key( $current_user->allcaps, $this->get_content_capabilities() ),
+		$current_user->allcaps = $this->filter_capabilities( $current_user->allcaps );
+	}
+
+	/**
+	 * Returns the capabilities that somebody has through an app with some scopes. It is only to say that to people.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, bool> $caps   The capabilities of the user.
+	 * @param string[]            $scopes The scopes.
+	 * @return array<string, bool> What is left.
+	 */
+	public static function get_capabilities_with_scopes( $caps, $scopes ) {
+		$guard = new self( array( 'scopes' => $scopes ), array() );
+		return $guard->allows( 'manage' ) ? $caps : $guard->filter_capabilities( $caps );
+	}
+
+	/**
+	 * Takes the capabilities away that a token without the scope 'manage' does not allow.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, bool> $caps The capabilities of the user.
+	 * @return array<string, bool> What is left.
+	 */
+	private function filter_capabilities( $caps ) {
+		return array_filter(
+			array_intersect_key( $caps, $this->get_content_capabilities() ),
 			fn( $cap ) => $this->allows( 'write' ) || ! self::is_writing_capability( $cap ),
 			ARRAY_FILTER_USE_KEY
 		);

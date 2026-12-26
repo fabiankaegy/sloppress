@@ -1,0 +1,18 @@
+/* What an app can do. The quiet lines are what a person has to agree to first, and what the site has limited. */
+
+.admin-app__app-access {
+	display: block;
+	min-width: 220px;
+	max-width: 360px;
+	white-space: normal;
+
+	small {
+		display: block;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font: var(--wp-admin-text-small);
+	}
+}
+
+.admin-app__connected-apps-notice {
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl) 0;
+}

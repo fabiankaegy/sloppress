@@ -3,10 +3,19 @@
  */
 
 /**
+ * How an ability runs.
+ */
+export interface AbilityExecuteOptions {
+	/** Whether a model decided to run it, and not a person. */
+	isAgent?: boolean;
+}
+
+/**
  * Callback function for client-side abilities.
  */
 export type AbilityCallback = (
-	input: AbilityInput
+	input: AbilityInput,
+	options?: AbilityExecuteOptions
 ) => AbilityOutput | Promise< AbilityOutput >;
 
 /**
