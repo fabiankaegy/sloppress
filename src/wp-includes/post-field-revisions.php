@@ -67,8 +67,9 @@ function _wp_get_revisioned_fields( $post_type ) {
  * @param int $revision_id The revision.
  * @param int $post_id     The post.
  */
-function _wp_note_fields_of_revision( $revision_id, $post_id ) {
-	$keys = array_keys( _wp_get_revisioned_fields( get_post_type( $post_id ) ) );
+function _wp_note_fields_of_revision( $revision_id, $post_id = 0 ) {
+	$post_id = $post_id ? $post_id : wp_is_post_revision( $revision_id );
+	$keys    = array_keys( _wp_get_revisioned_fields( get_post_type( $post_id ) ) );
 	if ( $keys ) {
 		update_metadata( 'post', $revision_id, '_wp_revision_fields', wp_slash( $keys ) );
 	}

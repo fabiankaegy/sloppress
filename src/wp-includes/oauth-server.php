@@ -322,8 +322,8 @@ function _wp_oauth_registration_endpoint( $request ) {
 function _wp_end_connected_apps_after_password_change(
 	#[\SensitiveParameter]
 	$password,
-	$user_id,
-	$old_user_data
+	$user_id = 0,
+	$old_user_data = null
 ) {
 	if ( ! WP_Connected_Apps::has_any( $user_id ) ) {
 		return;

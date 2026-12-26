@@ -202,8 +202,9 @@ add_filter( 'get_entity_view_config_posttype_page', 'wp_admin_app_add_page_views
  * @param string       $post_type        The post type.
  * @param WP_Post_Type $post_type_object The arguments of the post type.
  */
-function wp_admin_app_register_post_type( $post_type, $post_type_object ) {
-	if ( $post_type_object->_builtin || ! $post_type_object->show_ui || ! $post_type_object->show_in_rest ) {
+function wp_admin_app_register_post_type( $post_type, $post_type_object = null ) {
+	$post_type_object ??= get_post_type_object( $post_type );
+	if ( ! $post_type_object || $post_type_object->_builtin || ! $post_type_object->show_ui || ! $post_type_object->show_in_rest ) {
 		return;
 	}
 	// Plugins can register a post type again, to change it.

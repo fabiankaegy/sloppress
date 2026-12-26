@@ -237,8 +237,8 @@ add_action( 'automatic_updates_complete', '_wp_notice_automatic_updates' );
  * @param WP_Upgrader $upgrader The upgrader.
  * @param array       $extra    What it did.
  */
-function _wp_notice_updated( $upgrader, $extra ) {
-	if ( 'update' !== ( $extra['action'] ?? '' ) || ! $upgrader->result || is_wp_error( $upgrader->result ) ) {
+function _wp_notice_updated( $upgrader, $extra = array() ) {
+	if ( 'update' !== ( $extra['action'] ?? '' ) || empty( $upgrader->result ) || is_wp_error( $upgrader->result ) ) {
 		return;
 	}
 	$type = $extra['type'] ?? '';
@@ -341,10 +341,10 @@ add_action( 'admin_init', '_wp_notice_missed_posts' );
  * @param string  $old_status The status before.
  * @param WP_Post $post       The post.
  */
-function _wp_notice_post_published( $new_status, $old_status, $post ) {
-	if ( 'future' === $old_status ) {
+function _wp_notice_post_published( $new_status, $old_status = '', $post = null ) {
+	if ( 'future' === $old_status && $post ) {
 		wp_remove_notice( "core/missed-schedule/{$post->ID}" );
 	}
 }
 add_action( 'transition_post_status', '_wp_notice_post_published', 10, 3 );
-add_action( 'deleted_post', static fn( $id, $post ) => _wp_notice_post_published( '', $post->post_status, $post ), 10, 2 );
+add_action( 'deleted_post', static fn( $id, $post = null ) => _wp_notice_post_published( '', $post->post_status ?? '', $post ), 10, 2 );
