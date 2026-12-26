@@ -889,7 +889,7 @@ final class WP_AI_Client_Run_Agent {
 		$messages[] = new UserMessage( array( new MessagePart( __( 'You have to stop now. Do not call a function. Say in a few short sentences what is not done yet, with names or numbers, in the language of the request. The person reads this, and decides if you can go on.' ) ) ) );
 		$result     = wp_ai_client_generate_in_run( $this->run, "time-$round-missing", $this->get_whole_prompt( $messages ) );
 		try {
-			return is_wp_error( $result ) ? '' : wp_html_excerpt( self::join_texts( $result )->toText(), 1000, '…' );
+			return is_wp_error( $result ) ? '' : _wp_clean_question( wp_html_excerpt( self::join_texts( $result )->toText(), 1000, '…' ) );
 		} catch ( RuntimeException $error ) {
 			// There is no text in it.
 			return '';

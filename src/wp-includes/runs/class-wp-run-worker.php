@@ -1030,9 +1030,8 @@ final class WP_Run_Worker {
 	 */
 	public function ask( string $name, array $question ) {
 		$is_early = ! empty( $this->known['question'][ $name ]['question']['is_early'] );
-		if ( $is_early ) {
-			$this->read_answers();
-		}
+		// The question can be there already, from an early one or from a worker that died. Then somebody can have answered it since this one started.
+		$this->read_answers();
 		if ( isset( $this->known['answer'][ $name ] ) ) {
 			return $this->known['answer'][ $name ]['answer'];
 		}
@@ -1049,12 +1048,10 @@ final class WP_Run_Worker {
 		}
 		if ( null !== WP_Run_Store::renew( $this->id, $this->token ) ) {
 			WP_Run_Store::change_state( $this->id, array( 'running' ), 'waiting' );
-			if ( $is_early ) {
-				// Somebody can have answered the first question right before this. Nobody would wake the run up.
-				$this->read_answers();
-				if ( isset( $this->known['answer'][ $name ] ) ) {
-					WP_Run_Store::change_state( $this->id, array( 'waiting' ), 'queued' );
-				}
+			// The same, right before the run waits. Nobody would wake it up.
+			$this->read_answers();
+			if ( isset( $this->known['answer'][ $name ] ) ) {
+				WP_Run_Store::change_state( $this->id, array( 'waiting' ), 'queued' );
 			}
 		}
 		$this->is_done   = true;

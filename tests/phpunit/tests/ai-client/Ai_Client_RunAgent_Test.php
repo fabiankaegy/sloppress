@@ -925,6 +925,12 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertSame( 1, $last );
 	}
 
+	public function test_what_is_missing_has_no_characters_that_nobody_sees() {
+		$this->work_until( 61, 62 );
+		$this->model->missing = static fn() => "Two\u{200B} \u{202E}pages.\nNothing else.";
+		$this->assertSame( 'Two pages. Nothing else.', $this->start()->get_questions()['time-1']['missing'] );
+	}
+
 	public function test_it_stops_also_when_nobody_can_say_what_is_missing() {
 		$this->work_until( 61, 62 );
 		$this->model->missing = static function () {
