@@ -174,10 +174,7 @@ final class WP_Run_Record {
 		// This also has what another run of the same request has noted.
 		foreach ( get_current_user_id() === $run->user_id ? wp_get_changes( $run->get_change_id() ) : array() as $change ) {
 			foreach ( $change['items'] as $item ) {
-				// What somebody else has deleted since then has no type there. Its name is in the log of the run.
-				if ( '' !== $item['type'] || ! in_array( $item['id'], array_column( $items, 'id' ), true ) ) {
-					$add( $item, $item['action'] );
-				}
+				$add( $item, $item['action'] );
 			}
 		}
 
@@ -260,13 +257,19 @@ final class WP_Run_Record {
 			if ( ! $is_owner && ( ! $user || ! current_user_can( 'edit_user', $user->ID ) ) ) {
 				return null;
 			}
-			$names   = array( 'super_admin' => __( 'Super Admin' ) ) + array_map( 'translate_user_role', wp_roles()->get_names() );
+			$names = array( 'super_admin' => __( 'Super Admin' ) ) + array_map( 'translate_user_role', wp_roles()->get_names() );
+			// Somebody new has a new password anyway.
+			$changes = array(
+				'create' => array_intersect( $item['changed'] ?? array(), array( 'app' ) ),
+				'update' => $item['changed'] ?? array(),
+			)[ $item['action'] ] ?? array();
 			$changed = array_intersect_key(
 				array(
 					'email'    => __( 'Email address changed' ),
 					'password' => __( 'Password changed' ),
+					'app'      => __( 'Application password added' ),
 				),
-				array_flip( 'update' === $item['action'] ? $item['changed'] ?? array() : array() )
+				array_flip( $changes )
 			);
 			return array(
 				'kind'     => __( 'User' ),
