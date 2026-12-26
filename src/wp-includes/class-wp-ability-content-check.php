@@ -238,8 +238,8 @@ final class WP_Ability_Content_Check {
 	 */
 	public function get_error(): ?WP_Error {
 		if ( ! $this->unsafe || $this->is_allowed ) {
-			// The ability finds it too, but only after a person has agreed.
-			return $this->removed_html;
+			// The ability finds it too, but only after a person has agreed. A proposal keeps what the item has already.
+			return _wp_is_proposing() ? null : $this->removed_html;
 		}
 		return new WP_Error(
 			'unsafe_html',
