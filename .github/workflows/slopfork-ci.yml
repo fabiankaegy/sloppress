@@ -202,17 +202,24 @@ jobs:
           echo "PHP_FPM_GID=$(id -g)" >> "$GITHUB_ENV"
       - *packages
       - *use-packages
-      # Both mostly wait for a server, so they run at the same time. Composer runs once for all copies.
+      # Both mostly wait for a server, so they run at the same time. Composer is only for PHPUnit, and runs once for all
+      # copies.
       - run: |
-          npm run env:composer -- update --no-interaction &
+          {
+            node tools/local-env/scripts/docker.js pull --quiet wordpress-develop php mysql cli
+            if [[ "$PHPUNIT" == true ]]; then
+              npm run env:composer -- update --no-interaction
+            fi
+          } &
           if [[ "$BROWSER" == true ]]; then
             npm exec --no -- playwright install --with-deps chromium
           fi
           wait $!
         env:
           BROWSER: ${{ startsWith( matrix.name, 'e2e' ) }}
+          PHPUNIT: ${{ startsWith( matrix.name, 'PHP' ) || startsWith( matrix.name, 'e2e in other' ) }}
       # Several parts at the same time, each with its own WordPress.
-      - run: tools/slopfork/in-copies.sh "$COPIES" "npm run env:start && npm run env:install && tools/slopfork/core-tests.sh '$NAME'"
+      - run: tools/slopfork/in-copies.sh "$COPIES" "tools/slopfork/core-tests.sh '$NAME'"
         env:
           COPIES: ${{ matrix.name == 'PHP' && 4 || startsWith( matrix.name, 'e2e in other' ) && 2 || 3 }}
           NAME: ${{ matrix.name }}

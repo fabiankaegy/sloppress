@@ -11,9 +11,16 @@ cd "$( dirname "$0" )/../.."
 # in the others.
 other_browsers=' in (firefox|webkit)$'
 
+# The job has the browsers that it needs. Without this, each copy also downloads Firefox and WebKit, 215 MB.
+export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=true
+
 run_e2e() {
 	npm run test:e2e -- "$@" --grep-invert="$other_browsers"
 }
+
+# `env:start` also runs Composer. Only PHPUnit needs that, and the job did it once for all copies.
+node tools/local-env/scripts/docker.js up --quiet-pull --detach wordpress-develop cli
+npm run env:install
 
 case "$1" in
 	PHP)
@@ -46,7 +53,7 @@ case "$1" in
 			npm run test:php -- -c tools/slopfork/phpunit-network.xml
 			exit
 		fi
-		npm exec --no -- playwright install --with-deps firefox webkit
+		PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD= npm exec --no -- playwright install --with-deps firefox webkit
 		status=0
 		npm run test:e2e -- --grep="$other_browsers" || status=$?
 		export LOCAL_MULTISITE=true
