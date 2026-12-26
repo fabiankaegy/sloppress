@@ -25,6 +25,10 @@
  *
  * Nothing may change before the question, because the ability starts again from its beginning.
  *
+ * An app outside of WordPress asks its question itself, and sends the answer. WordPress has to trust it, because nothing
+ * shows if somebody was really asked. For what gives access or can not come back, that is not enough: use the argument
+ * `needs_person` of wp_register_ability() with `'always'`. Then the person agrees in WordPress.
+ *
  * @since 7.3.0
  *
  * @param array $args {
