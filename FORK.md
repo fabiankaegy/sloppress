@@ -1381,7 +1381,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **One line for a terminal.** With two, the first command can take away the second one. There is no command when the address of the site has characters that a shell could run.
 - The steps of all apps are on top of each other, so nothing moves when someone chooses another one. The choice is a setting of the user (`connect_app`).
 
-**Files:** `src/wp-admin/includes/admin-app-connect-app.php`, and `gutenberg/routes/admin-screen/connect-app/`.
+**Files:** `src/wp-admin/includes/admin-app-connect-app.php`, and `gutenberg/routes/admin-screen/connect-app/`. The script and the styles only load on the two screens that have it (`gutenberg/packages/admin-app-connect/`, `admin-app-connectors/`).
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminAppConnectApp.php` and `tests/e2e/specs/connect-app.test.js`.
 
