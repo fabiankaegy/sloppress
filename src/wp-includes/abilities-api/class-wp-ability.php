@@ -123,6 +123,14 @@ class WP_Ability {
 	protected $needs_person = null;
 
 	/**
+	 * Whether it runs right now, and somebody has decided about the question.
+	 *
+	 * @since 7.3.0
+	 * @var bool
+	 */
+	private bool $is_decided = false;
+
+	/**
 	 * Returns what the ability is about to do, as one sentence for a person, or as an array of it and a verb for the
 	 * button. Gets the input.
 	 *
@@ -433,9 +441,9 @@ class WP_Ability {
 			);
 		}
 
-		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && 'always' !== $args['needs_person'] && ! is_callable( $args['needs_person'] ) ) {
+		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && ! in_array( $args['needs_person'], array( 'always', 'connected' ), true ) && ! is_callable( $args['needs_person'] ) ) {
 			throw new InvalidArgumentException(
-				__( 'The ability properties should provide a boolean, `always`, or a function as `needs_person`.' )
+				__( 'The ability properties should provide a boolean, `always`, `connected`, or a function as `needs_person`.' )
 			);
 		}
 
@@ -612,6 +620,10 @@ class WP_Ability {
 	private function get_need( $input ) {
 		$annotations = (array) $this->get_meta_item( 'annotations' );
 		$needs       = $this->needs_person;
+		if ( 'connected' === $needs && true === ( $annotations['readonly'] ?? null ) ) {
+			// Connecting this service was the yes, although the words of a search leave the site.
+			return false;
+		}
 		if ( null === $needs ) {
 			$needs = true !== ( $annotations['readonly'] ?? null );
 		} elseif ( ! is_bool( $needs ) && 'always' !== $needs ) {
@@ -1230,6 +1242,38 @@ class WP_Ability {
 			return $validity;
 		}
 		return true;
+	}
+
+	/**
+	 * Executes the ability for an agent or an app, after whoever runs it has decided about the question.
+	 *
+	 * That can be a yes of a person, or a setting that no question is needed. An ability that asks on its own, because
+	 * somebody could run it without asking, does not ask again then, see is_decided().
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return mixed|WP_Error See execute().
+	 */
+	public function execute_decided( $input = null ) {
+		$before           = $this->is_decided;
+		$this->is_decided = true;
+		try {
+			return $this->execute( $input );
+		} finally {
+			$this->is_decided = $before;
+		}
+	}
+
+	/**
+	 * Says whether it runs with execute_decided() at the moment.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return bool Whether it does.
+	 */
+	public function is_decided(): bool {
+		return $this->is_decided;
 	}
 
 	/**

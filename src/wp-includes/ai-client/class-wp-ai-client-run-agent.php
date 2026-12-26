@@ -295,6 +295,7 @@ final class WP_AI_Client_Run_Agent {
 						return $approval;
 					}
 				}
+				return $ability->execute_decided( $input );
 			}
 			return $ability->execute( $input );
 		};
