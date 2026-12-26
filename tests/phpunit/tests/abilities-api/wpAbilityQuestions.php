@@ -88,8 +88,6 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'no, but to another site'      => array( false, array( 'open_world' => true ), true ),
 			'no'                           => array( false, array( 'destructive' => true ), false ),
 			'yes'                          => array( true, array( 'readonly' => true ), true ),
-			'always'                       => array( 'always', array( 'readonly' => true ), true ),
-			'by input, always'             => array( static fn() => 'always', array(), true ),
 			'by input, no'                 => array( static fn( $input ) => 2 === $input['x'], array(), false ),
 			'by input, yes'                => array( static fn( $input ) => 1 === $input['x'], array(), true ),
 			'by input, nothing'            => array( static fn() => null, array(), true ),
@@ -102,23 +100,6 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 				true,
 			),
 		);
-	}
-
-	public function test_only_a_clear_word_or_an_error_means_always() {
-		$get = fn( $needs, $annotations = array() ) => $this->create( array( 'needs_person' => $needs ), $annotations )->always_needs_person( 1 );
-		$this->assertTrue( $get( 'always' ) );
-		$this->assertTrue( $get( static fn( $input ) => 1 === $input ? 'always' : false ) );
-		$this->assertTrue(
-			$get(
-				static function () {
-					throw new RuntimeException( 'x' );
-				}
-			)
-		);
-		foreach ( array( true, false, static fn() => true, static fn() => 'yes', static fn() => null ) as $needs ) {
-			$this->assertFalse( $get( $needs, array( 'open_world' => true ) ) );
-		}
-		$this->assertFalse( $this->create( array() )->always_needs_person() );
 	}
 
 	public function test_a_wrong_mark_is_an_error() {
@@ -218,6 +199,51 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 		add_filter( 'wp_allow_unsafe_html_in_ability', '__return_true' );
 		$this->assertNotWPError( wp_get_ability( 'core/content-update' )->execute( $write ) );
 		$this->assertSame( '<script>x</script>', get_post( $id )->post_content );
+	}
+
+	public function test_the_button_says_what_happens() {
+		$post  = self::with_post( 'draft', array( 'status' => 'publish' ) )();
+		$trash = array( 'where' => $post['where'] );
+		$this->assertSame( 'Publish', wp_get_ability( 'core/content-update' )->get_button( $post ) );
+		$this->assertSame( 'Move to trash', wp_get_ability( 'core/content-delete' )->get_button( $trash ) );
+		$this->assertSame( 'Delete permanently', wp_get_ability( 'core/content-delete' )->get_button( $trash + array( 'permanent' => true ) ) );
+		$this->assertSame( 'Allow', $this->create( array( 'describe_callback' => static fn() => 'Do it?' ) )->get_button() );
+		$this->assertSame( 'Send', $this->create( array( 'describe_callback' => static fn() => array( 'Send it?', 'Send' ) ) )->get_button() );
+	}
+
+	/**
+	 * @dataProvider data_always
+	 */
+	public function test_what_no_setting_can_allow( string $name, array $input, bool $expected ) {
+		$this->assertTrue( wp_get_ability( $name )->needs_person( $input ) );
+		$this->assertSame( $expected, wp_get_ability( $name )->always_needs_person( $input ) );
+	}
+
+	public function data_always(): array {
+		return array(
+			'new user'         => array( 'core/user-create', array( 'data' => array( 'username' => 'x' ) ), true ),
+			'changed user'     => array( 'core/user-update', array( 'where' => array( 'id' => 1 ) ), true ),
+			'deleted user'     => array( 'core/user-delete', array( 'where' => array( 'id' => 1 ) ), true ),
+			'deleted for good' => array( 'core/content-delete', array( 'permanent' => true ), true ),
+			'to the trash'     => array( 'core/content-delete', array(), false ),
+			'deleted term'     => array( 'core/term-delete', array(), true ),
+			'who can register' => array( 'core/settings-update', array( 'users_can_register' => true ), true ),
+			'title'            => array( 'core/settings-update', array( 'title' => 'x' ), false ),
+			'publish'          => array( 'core/content-create', array( 'data' => array( 'status' => 'publish' ) ), false ),
+		);
+	}
+
+	public function test_marks_that_say_always() {
+		$this->assertTrue( $this->create( array( 'needs_person' => 'always' ) )->always_needs_person() );
+		$this->assertFalse( $this->create( array() )->always_needs_person() );
+		$broken = $this->create(
+			array(
+				'needs_person' => static function () {
+					throw new RuntimeException( 'x' );
+				},
+			)
+		);
+		$this->assertTrue( $broken->always_needs_person(), 'Nobody knows what it would do.' );
 	}
 
 	public function test_a_page_with_another_address_loses_its_links() {

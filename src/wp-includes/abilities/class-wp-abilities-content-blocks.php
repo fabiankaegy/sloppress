@@ -84,7 +84,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @since 7.3.0
 	 * @var string
 	 */
-	private const SUMMARY_KEY = '_change_summary';
+	public const SUMMARY_KEY = '_change_summary';
 
 	/**
 	 * Names of the locks that this request has.

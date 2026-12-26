@@ -114,7 +114,8 @@ class WP_Ability {
 	protected $output_schema = array();
 
 	/**
-	 * Whether a person has to agree before an agent runs the ability: a boolean, 'always', or a function that gets the input.
+	 * Whether a person has to agree before an agent runs the ability: a boolean, `always`, or a function that gets the
+	 * input and returns one of these.
 	 *
 	 * @since 7.3.0
 	 * @var bool|string|callable|null
@@ -122,7 +123,8 @@ class WP_Ability {
 	protected $needs_person = null;
 
 	/**
-	 * Returns what the ability is about to do, as one sentence for a person. Gets the input.
+	 * Returns what the ability is about to do, as one sentence for a person, or as an array of it and a verb for the
+	 * button. Gets the input.
 	 *
 	 * @since 7.3.0
 	 * @var callable|null
@@ -461,7 +463,7 @@ class WP_Ability {
 
 		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && 'always' !== $args['needs_person'] && ! is_callable( $args['needs_person'] ) ) {
 			throw new InvalidArgumentException(
-				__( 'The ability properties should provide a boolean, `always` or a function as `needs_person`.' )
+				__( 'The ability properties should provide a boolean, `always`, or a function as `needs_person`.' )
 			);
 		}
 
@@ -706,48 +708,50 @@ class WP_Ability {
 	 * @return bool Whether a person has to agree.
 	 */
 	public function needs_person( $input = null ): bool {
-		$annotations = (array) $this->get_meta_item( 'annotations' );
-		// It can send what the agent has read to somebody else, for example in an address.
-		return true === ( $annotations['open_world'] ?? null ) || false !== $this->get_need( $input );
+		return false !== $this->get_need( $input );
 	}
 
 	/**
-	 * Says whether a person has to agree in any case. No setting of the site goes over that.
+	 * Says whether a person has to agree each time, no matter what the settings of the site allow.
 	 *
-	 * It is for the few things after which somebody else could have the site, or that nobody brings back: users, what an app
-	 * may do, scripts, and deleting for good.
+	 * That is for what gives somebody else power over the site, or destroys something for good: users, deleting for good,
+	 * who can register, and code. It is `needs_person` with the value `'always'`.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input Optional. The input. Default `null`.
-	 * @return bool Whether it is one of these.
+	 * @return bool Whether a person always has to agree.
 	 */
 	public function always_needs_person( $input = null ): bool {
 		return 'always' === $this->get_need( $input );
 	}
 
 	/**
-	 * Returns the mark of the ability for an input.
+	 * Returns what the mark says about an input.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input The input.
-	 * @return bool|string Whether it needs a person, or 'always'.
+	 * @return bool|string A boolean, or `'always'`.
 	 */
 	private function get_need( $input ) {
-		$need = $this->needs_person;
-		if ( null === $need ) {
-			return true !== ( ( (array) $this->get_meta_item( 'annotations' ) )['readonly'] ?? null );
-		}
-		if ( ! is_bool( $need ) && 'always' !== $need ) {
+		$annotations = (array) $this->get_meta_item( 'annotations' );
+		$needs       = $this->needs_person;
+		if ( null === $needs ) {
+			$needs = true !== ( $annotations['readonly'] ?? null );
+		} elseif ( ! is_bool( $needs ) && 'always' !== $needs ) {
 			try {
-				$need = $need( $input );
+				$needs = is_callable( $needs ) ? $needs( $input ) : true;
 			} catch ( Throwable $error ) {
 				// Nobody knows what it would do.
-				$need = 'always';
+				$needs = 'always';
 			}
 		}
-		return false === $need || 'always' === $need ? $need : true;
+		if ( 'always' === $needs ) {
+			return $needs;
+		}
+		// With `open_world`, it can send what the agent has read to somebody else, for example in an address.
+		return false !== $needs || true === ( $annotations['open_world'] ?? null );
 	}
 
 	/**
@@ -760,24 +764,46 @@ class WP_Ability {
 	 *                all of the input. It is not escaped, and tags in a title are in it, so that a person sees them.
 	 */
 	public function describe( $input = null ): string {
-		$text = '';
-		if ( is_callable( $this->describe_callback ) ) {
-			try {
-				$text = ( $this->describe_callback )( $input );
-			} catch ( Throwable $error ) {
-				$text = '';
-			}
-		}
-		if ( is_string( $text ) && '' !== trim( $text ) ) {
-			return _wp_clean_question( $text );
-		}
+		return $this->get_question( $input )[0];
+	}
 
-		$details = _wp_describe_ability_input( $input );
-		$text    = '' === $details
-			? $this->get_label()
-			/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
-			: sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details );
-		return _wp_clean_question( $text );
+	/**
+	 * Returns the word for the button with which a person agrees to this input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return string A verb, such as `Publish`. `Allow` when the ability has none.
+	 */
+	public function get_button( $input = null ): string {
+		$button = $this->get_question( $input )[1];
+		return '' === $button ? __( 'Allow' ) : $button;
+	}
+
+	/**
+	 * Returns the sentence and the button of a question about an input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return string[] The sentence, and a verb or an empty string.
+	 */
+	private function get_question( $input ): array {
+		try {
+			$result = is_callable( $this->describe_callback ) ? (array) ( $this->describe_callback )( $input ) : array();
+		} catch ( Throwable $error ) {
+			$result = array();
+		}
+		$text   = is_string( $result[0] ?? null ) ? _wp_clean_question( $result[0] ) : '';
+		$button = is_string( $result[1] ?? null ) ? _wp_shorten_for_question( $result[1] ) : '';
+		if ( '' === $text ) {
+			$details = _wp_describe_ability_input( $input );
+			$text    = '' === $details
+				? $this->get_label()
+				/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
+				: _wp_clean_question( sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details ) );
+		}
+		return array( $text, $button );
 	}
 
 	/**

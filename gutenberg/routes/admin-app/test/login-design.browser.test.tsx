@@ -38,6 +38,7 @@ const Components = () => (
 			<Input data-testid="field" />
 		</Field.Root>
 		<Checkbox data-testid="checkbox" />
+		<Checkbox data-testid="disabled-checkbox" checked disabled />
 		<IconButton
 			data-testid="icon-button"
 			variant="minimal"
@@ -63,6 +64,12 @@ const Components = () => (
 				Hello
 			</Notice.Description>
 		</Notice.Root>
+		<Notice.Root intent="warning" data-testid="warning">
+			<Notice.Title>Careful</Notice.Title>
+			<Notice.Description data-testid="warning-text">
+				Hello
+			</Notice.Description>
+		</Notice.Root>
 	</div>
 );
 
@@ -70,7 +77,7 @@ const Components = () => (
 const LOGIN = `<div id="login">
 	<form>
 		<p><label for="user_login">Name</label><input type="text" id="user_login" class="input ltr" data-testid="field"></p>
-		<p class="forgetmenot"><input type="checkbox" data-testid="checkbox"></p>
+		<p class="forgetmenot"><input type="checkbox" data-testid="checkbox"><input type="checkbox" data-testid="disabled-checkbox" checked disabled></p>
 		<button type="button" class="wp-tooltip__toggle" data-testid="icon-button"></button>
 		<input type="submit" class="button button-primary button-large" value="Log in" data-testid="primary">
 		<input type="submit" class="button button-primary button-large" value="Log in" data-testid="disabled" disabled>
@@ -78,6 +85,7 @@ const LOGIN = `<div id="login">
 	</form>
 	<div class="notice notice-error" data-testid="notice"><svg width="24" height="24"></svg><div class="login-notice-text"><p data-testid="error-text">Error</p></div></div>
 	<div class="notice notice-info message" data-testid="info"><svg width="24" height="24"></svg><div class="login-notice-text"><p data-testid="info-text">Hello</p></div></div>
+	<div class="notice notice-warning" data-testid="warning"><svg width="24" height="24"></svg><div class="login-notice-text"><p><strong>Careful</strong></p><p data-testid="warning-text">Hello</p></div></div>
 </div>`;
 
 type State = 'rest' | 'hover' | 'focus' | 'checked';
@@ -93,6 +101,7 @@ const CASES: Array< [ string, string[], State[] ] > = [
 		[ 'width', ...BOX ],
 		[ 'rest', 'hover', 'focus', 'checked' ],
 	],
+	[ 'disabled-checkbox', [ 'width', 'color', ...BOX ], [ 'rest' ] ],
 	[
 		'icon-button',
 		[ 'width', 'height', 'backgroundColor', 'borderTopLeftRadius' ],
@@ -111,8 +120,10 @@ const CASES: Array< [ string, string[], State[] ] > = [
 	],
 	[ 'notice', [ ...BOX, 'paddingLeft' ], [ 'rest' ] ],
 	[ 'info', [ ...BOX, 'paddingLeft' ], [ 'rest' ] ],
+	[ 'warning', [ ...BOX, 'paddingLeft' ], [ 'rest' ] ],
 	[ 'error-text', TEXT, [ 'rest' ] ],
 	[ 'info-text', TEXT, [ 'rest' ] ],
+	[ 'warning-text', TEXT, [ 'rest' ] ],
 ];
 
 /** Reads the styles of all cases. The edge of a field is around the input there, and on the input here. */

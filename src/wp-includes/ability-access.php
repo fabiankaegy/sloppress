@@ -673,6 +673,7 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 			'key'     => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $input, $subject, $sentence ) ) ),
 			/* translators: 1: Name of an app. 2: What it wants to do, as a question or a sentence, such as "Delete “Summer menu” for good?". */
 			'message' => sprintf( __( '%1$s asks: %2$s' ), $name, $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ) . $reason,
+			'button'  => $ability->get_button( $input ),
 			'url'     => $subject['url'],
 			'hint'    => $subject['url']
 				/* translators: %s: URL. */
@@ -873,6 +874,16 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'capabilities' => $get_caps( array( get_post_type_object( 'wp_block' ) ), array( 'publish_posts' ) ),
 			'effects'      => array( 'live' ),
 			'subject'      => static fn(): array => array( 'url' => admin_url( 'themes.php?page=patterns' ) ),
+		),
+		'core/changes-query'         => array(
+			'group'        => 'content',
+			'capabilities' => array( 'edit_posts' ),
+		),
+		// It only brings back what was there before the app, and asks on its own before that publishes something.
+		'core/change-undo'           => array(
+			'group'        => 'content',
+			'capabilities' => array( 'edit_posts' ),
+			'effects'      => array( 'change' ),
 		),
 		'core/bits-query'            => array(),
 		// It only asks something, and nothing changes.
