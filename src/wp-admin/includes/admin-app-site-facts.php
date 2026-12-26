@@ -17,7 +17,7 @@ function wp_admin_app_add_site_facts_page() {
 		'site-facts',
 		array(
 			'parent'     => 'options-general.php',
-			'title'      => __( 'Site Facts' ),
+			'title'      => __( 'Site facts' ),
 			'capability' => 'manage_options',
 			'position'   => 1,
 			'data'       => 'wp_admin_app_get_site_facts_screen',

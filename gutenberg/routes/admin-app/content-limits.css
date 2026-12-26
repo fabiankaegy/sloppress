@@ -110,6 +110,11 @@
 		max-width: 56ch;
 	}
 
+	/* Next to many other columns, it would have one word in each line. */
+	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:has(.plugin-description, .theme-description) {
+		min-width: 40ch;
+	}
+
 	.admin-app .dataviews-view-table .admin-post-list__icon-cell {
 		max-width: 100%;
 	}
@@ -196,6 +201,17 @@
 	.admin-app .dataviews-view-table.dataviews-view-table.dataviews-view-table > tbody > tr > td .dataviews-title-field:has(.admin-app__title-text) {
 		display: flex;
 		width: auto;
+	}
+
+	.admin-app .dataviews-view-table .dataviews-view-table__level {
+		flex-shrink: 0;
+		align-self: flex-start;
+	}
+
+	/* The same for a post, whose title has more in it, which is on the line below. */
+	.admin-app .dataviews-view-table .dataviews-title-field:has(.admin-app__phone-title) .dataviews-view-table__level {
+		float: inline-start;
+		margin-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2);
 	}
 }
 
