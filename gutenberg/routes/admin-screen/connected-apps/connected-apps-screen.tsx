@@ -328,7 +328,7 @@ export function ConnectedAppsScreen( {
 					defaultLayouts={ { table: {} } }
 					getItemId={ ( { id } ) => String( id ) }
 					phoneFields={ () =>
-						isEveryone ? [ 'person', 'used' ] : [ 'used' ]
+						isEveryone ? [ 'person', 'allowed' ] : [ 'allowed' ]
 					}
 					searchLabel={ __( 'Search apps' ) }
 					itemWords={ getWords() }
