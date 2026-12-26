@@ -260,25 +260,31 @@ function wp_admin_app_get_done_changes() {
 			$rows[ $change['id'] ]['state'] .= $change['is_undone'] ? ' · ' . __( 'Undone' ) : '';
 			continue;
 		}
-		if ( ! $change['count'] && ! $change['cannot_undo'] ) {
-			continue;
+		$notes = implode( ' ', $change['cannot_undo'] );
+		if ( ! $change['count'] ) {
+			if ( ! $notes ) {
+				continue;
+			}
+			// There is nothing to take back, also when somebody has tried it.
+			$undo = array();
 		}
 		$time = (int) strtotime( $change['date'] );
 		$from = '' === $change['title'] ? __( 'An app or AI' ) : $change['title'];
 		// An app needs several calls for what a person asked for, and does not say which ones belong together.
-		if ( $last && ! $change['is_undone'] && $rows[ $last ]['undo'] && $rows[ $last ]['from'] === $from && $rows[ $last ]['first'] - $time < 10 * MINUTE_IN_SECONDS ) {
+		if ( $last && $undo && $rows[ $last ]['undo'] && $rows[ $last ]['from'] === $from && $rows[ $last ]['first'] - $time < 10 * MINUTE_IN_SECONDS ) {
 			$rows[ $last ]['undo'][] = $change['id'];
 			$rows[ $last ]['items']  = array_merge( $rows[ $last ]['items'], $change['items'] );
 			$rows[ $last ]['count'] += $change['count'];
 			$rows[ $last ]['first']  = $time;
+			$rows[ $last ]['state']  = implode( ' ', array_unique( array_filter( array( $rows[ $last ]['state'], $notes ) ) ) );
 			continue;
 		}
-		$last          = $change['id'];
-		$rows[ $last ] = wp_admin_app_get_change_row(
+		$last                   = $change['count'] ? $change['id'] : $last;
+		$rows[ $change['id'] ] = wp_admin_app_get_change_row(
 			array(
 				'id'    => 'change:' . $change['id'],
 				'from'  => $from,
-				'state' => $change['is_undone'] ? __( 'Undone' ) : implode( ' ', $change['cannot_undo'] ),
+				'state' => $change['is_undone'] && $change['count'] ? implode( ' · ', array_filter( array( __( 'Undone' ), $notes ) ) ) : $notes,
 				'time'  => $time,
 				'undo'  => $undo,
 				'items' => $change['items'],

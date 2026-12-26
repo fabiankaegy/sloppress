@@ -896,6 +896,23 @@ function wp_decline_proposal( int $id, string $version = '', bool $is_edited = f
 }
 
 /**
+ * Says whether an ability runs for a proposal just now, so nothing of it is saved.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param bool|null $set Optional. The new value.
+ * @return bool The value until now.
+ */
+function _wp_is_proposing( ?bool $set = null ): bool {
+	static $is_proposing = false;
+
+	$before       = $is_proposing;
+	$is_proposing = $set ?? $is_proposing;
+	return $before;
+}
+
+/**
  * Runs an ability that changes a post, and stores the change as a proposal in place of saving it.
  *
  * The ability does everything as always, with all of its checks. WordPress asks a filter right before it saves a post,
@@ -926,9 +943,11 @@ function _wp_propose_with_ability( callable $execute, $input ): WP_Error {
 		return true;
 	};
 	add_filter( 'wp_insert_post_empty_content', $stop, PHP_INT_MAX, 3 );
+	$before = _wp_is_proposing( true );
 	try {
 		$result = $execute( $input );
 	} finally {
+		_wp_is_proposing( $before );
 		remove_filter( 'wp_insert_post_empty_content', $stop, PHP_INT_MAX );
 	}
 	if ( ! $saved ) {
@@ -948,6 +967,11 @@ function _wp_propose_with_ability( callable $execute, $input ): WP_Error {
 			$text = wp_unslash( $sent[ $name ] ?? '' );
 			if ( ! _wp_find_new_code( $name, $text, $post->$name ) && _wp_find_new_code( $name, $text, '' ) ) {
 				$saved[ $name ] = $text;
+				continue;
+			}
+			$error = WP_Abilities_Content_Blocks::check_html( array( $name => $text ) );
+			if ( $error ) {
+				return $error;
 			}
 		}
 	}

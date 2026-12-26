@@ -470,6 +470,37 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$this->assertSame( 'New by a-3', get_post( $pages[2] )->post_content );
 	}
 
+	public function test_what_can_not_be_undone_does_not_look_undone(): void {
+		$page     = $this->create_page();
+		$add_user = static fn() => self::factory()->user->create();
+		wp_run_as_change( 'a-1', static fn() => wp_update_post( array( 'ID' => $page, 'post_title' => 'New' ) ), 'Bot' ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		wp_run_as_change( 'a-2', $add_user, 'Bot' );
+		wp_run_as_change(
+			'a-3',
+			static function () use ( $page, $add_user ) {
+				wp_update_post( array( 'ID' => $page, 'post_title' => 'Newer' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+				$add_user();
+			},
+			'Bot'
+		);
+		$get = static fn() => array_column( wp_admin_app_get_changes_screen()['changes'], null, 'id' );
+
+		$rows = $get();
+		$this->assertSame( array( 'change:a-3', 'change:a-2' ), array_keys( $rows ) );
+		$this->assertSame( array( 'a-3', 'a-1' ), $rows['change:a-3']['undo'] );
+		$this->assertSame( array(), $rows['change:a-2']['undo'] );
+		$notes = array( $rows['change:a-2']['state'], $rows['change:a-3']['state'] );
+		$this->assertStringContainsString( 'was added', $notes[0] );
+		$this->assertStringContainsString( 'was added', $notes[1] );
+
+		wp_admin_app_undo_changes( array( 'a-3', 'a-2', 'a-1' ) );
+		$rows = $get();
+		$this->assertSame( 'Hours', get_post( $page )->post_title );
+		$this->assertSame( $notes[0], $rows['change:a-2']['state'], 'The user is still there.' );
+		$this->assertSame( "Undone · $notes[1]", $rows['change:a-3']['state'] );
+		$this->assertSame( 'Undone', $rows['change:a-1']['state'] );
+	}
+
 	public function test_a_person_agrees_before_undoing_publishes_something(): void {
 		$page = $this->create_page();
 		wp_run_as_change(
@@ -568,30 +599,20 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 	/**
 	 * @dataProvider data_html
 	 */
-	public function test_the_rights_of_the_person_count_and_not_those_of_who_publishes( array $data ): void {
+	public function test_code_that_the_person_may_not_save_is_refused_and_not_removed( array $data ): void {
 		add_post_type_support( 'page', 'excerpt' );
 		$page = $this->create_page();
 		$user = get_userdata( self::$editor );
 		$user->add_cap( 'unfiltered_html', false );
 		wp_set_current_user( 0 );
 		wp_set_current_user( self::$editor );
-		$id = $this->propose( $page, $data );
+		$result = $this->update( $page, $data );
 		$user->remove_cap( 'unfiltered_html' );
 
-		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		if ( is_multisite() ) {
-			grant_super_admin( $admin );
-		}
-		wp_set_current_user( $admin );
-		$this->assertTrue( current_user_can( 'unfiltered_html' ) );
-		$_GET['proposal'] = (string) $id;
-		$shown            = wp_json_encode( wp_add_proposal_editor_setting( array(), new WP_Block_Editor_Context( array( 'post' => get_post( $page ) ) ) ) );
-		wp_publish_proposal( $id, $this->get_version( $id ) );
-		foreach ( array( $shown, wp_json_encode( get_post( $page )->to_array() ) ) as $text ) {
-			$this->assertStringNotContainsStringIgnoringCase( '<script', $text );
-			$this->assertStringNotContainsStringIgnoringCase( 'onerror', $text );
-			$this->assertStringNotContainsStringIgnoringCase( 'javascript:', $text );
-		}
+		$this->assertWPError( $result );
+		$this->assertSame( 'html_not_allowed', $result->get_error_code() );
+		$this->assertSame( array(), wp_get_proposals( array( 'post_parent' => $page ) ) );
+		$this->assertSame( 'Hours', get_post( $page )->post_title );
 	}
 
 	public static function data_html(): array {
