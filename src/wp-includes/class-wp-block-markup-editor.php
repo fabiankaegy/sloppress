@@ -295,7 +295,7 @@ final class WP_Block_Markup_Editor {
 	 */
 	public function check_blocks( string $what ): array {
 		// The editor updates outdated markup on its own, so nobody has to repair it. Raw HTML can be there on purpose.
-		$is_wrong = static fn( string $problem ): bool => ! preg_match( '/^(?:outdated_markup|ignored_attribute|not_checked|raw_html):/', $problem );
+		$is_wrong = static fn( string $problem ): bool => ! preg_match( '/^(?:outdated_markup|ignored_attribute|not_checked|raw_html|hidden_with_css):/', $problem );
 		$problems = 'problems' === $what ? array_filter( array_map( static fn( array $list ): array => array_values( array_filter( $list, $is_wrong ) ), $this->get_problems() ) ) : array();
 		$finder   = new WP_Block_Unfinished_Finder();
 		$walk     = function ( array $blocks, string $path, string $key ) use ( &$walk, $what, $problems, $finder ): array {
@@ -434,7 +434,7 @@ final class WP_Block_Markup_Editor {
 		}
 
 		// There is no space between the cells of a table, for example.
-		$text = preg_replace( '~<(?=/?(?:br|cite|div|figcaption|h\d|li|p|summary|t[dhr])\b)~', ' <', $block['originalContent'] );
+		$text = preg_replace( '~<(?=/?(?:br|cite|div|figcaption|h\d|li|p|summary|t[dhr])\b)~', ' <', WP_Block_Footnotes::add_brackets( $block['originalContent'] ) );
 		$text = html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5 );
 		$text = trim( preg_replace( '/\s+/u', ' ', $text ) ?? '' );
 		if ( '' === $text ) {
@@ -963,6 +963,20 @@ final class WP_Block_Markup_Editor {
 				$message = __( 'The text is not there.' ) . ' ' . ( $has_text ? __( 'All of its words are, so look at the exact text with `core/content-blocks-get` and `refs`.' ) : __( 'It has to be exact, with the same letters, spaces, and quotes.' ) );
 			}
 			$this->errors->add( 'text_not_found', "{$path}.find: {$message}" );
+			return;
+		}
+		$has_half_tag = static function ( $value ) use ( &$has_half_tag ): bool {
+			if ( is_array( $value ) ) {
+				return (bool) array_filter( $value, $has_half_tag );
+			}
+			$processor = new WP_HTML_Tag_Processor( is_string( $value ) ? $value : '' );
+			while ( $processor->next_token() ) {
+				continue;
+			}
+			return $processor->paused_at_incomplete_token();
+		};
+		if ( str_contains( $new, '<' ) && $has_half_tag( $changes ) ) {
+			$this->errors->add( 'invalid_edit', "{$path}.replace: " . __( 'This would leave a part of a tag in the text, and everything after it would be gone. Send the whole tag.' ) );
 			return;
 		}
 		foreach ( $changes as $ref => $attributes ) {

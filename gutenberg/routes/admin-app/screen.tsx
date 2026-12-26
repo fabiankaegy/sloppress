@@ -1,4 +1,9 @@
-import { useLayoutEffect, useRef, useState } from '@wordpress/element';
+import {
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { moreVertical, plus } from '@wordpress/icons';
 import { Button, ButtonLink, Link } from '@wordpress/ui';
@@ -8,6 +13,7 @@ import type {
 	MouseEvent,
 	ReactElement,
 	ReactNode,
+	RefObject,
 	SVGProps,
 } from 'react';
 import { AdminPage, type AdminNavigationConfig } from './admin-page';
@@ -295,6 +301,41 @@ function HeaderControl( {
 	);
 }
 
+/** Until a dialog is closed, in milliseconds. It gives the focus to what opened it, which can be gone. */
+const DIALOG_CLOSES = 300;
+
+/**
+ * Moves the focus to the content of the screen when a change took away what had it, such as a row or a
+ * dialog. Otherwise, the next Tab starts at the top of the page.
+ *
+ * @param isChanging Whether a change runs.
+ * @param ref        The app.
+ */
+function useFocusAfterChange(
+	isChanging: boolean,
+	ref: RefObject< HTMLElement | null >
+) {
+	const wasChangingRef = useRef( false );
+	useEffect( () => {
+		if ( isChanging === wasChangingRef.current ) {
+			return;
+		}
+		wasChangingRef.current = isChanging;
+		if ( isChanging ) {
+			return;
+		}
+		const timer = window.setTimeout( () => {
+			const { activeElement, body } = document;
+			if ( activeElement === body ) {
+				ref.current
+					?.querySelector< HTMLElement >( '.admin-app__page.is-main' )
+					?.focus( { preventScroll: true } );
+			}
+		}, DIALOG_CLOSES );
+		return () => window.clearTimeout( timer );
+	}, [ isChanging, ref ] );
+}
+
 /**
  * A screen of the admin app: its frame, its header, and the admin notices.
  *
@@ -466,6 +507,8 @@ export function AdminScreen( {
 				)
 		),
 	];
+
+	useFocusAfterChange( isChanging, appRef );
 
 	return (
 		<div ref={ appRef } className="admin-app">

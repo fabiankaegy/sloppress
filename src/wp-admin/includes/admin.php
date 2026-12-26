@@ -76,6 +76,7 @@ require_once ABSPATH . 'wp-admin/includes/admin-app-form.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-functions.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-header-actions.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-views.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-list-filters.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-errors.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-words.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-items.php';
@@ -134,6 +135,7 @@ require_once ABSPATH . 'wp-admin/includes/user.php';
 /** WordPress Site Icon API */
 require_once ABSPATH . 'wp-admin/includes/class-wp-site-icon.php';
 require_once ABSPATH . 'wp-admin/includes/site-logo.php';
+require_once ABSPATH . 'wp-admin/includes/login-settings.php';
 
 /** WordPress Update Administration API */
 require_once ABSPATH . 'wp-admin/includes/update.php';

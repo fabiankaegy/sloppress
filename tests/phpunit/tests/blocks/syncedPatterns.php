@@ -451,4 +451,31 @@ class Tests_Blocks_SyncedPatterns extends WP_UnitTestCase {
 		$list = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/blocks' ) )->get_data();
 		$this->assertSame( array( $old_id ), wp_list_pluck( $list, 'id' ), 'The old changes should be listed as a pattern.' );
 	}
+
+	public function test_editing_a_file_does_not_talk_about_the_privacy_policy() {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-privacy-policy-content.php';
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		grant_super_admin( get_current_user_id() );
+		set_current_screen( 'post' );
+		$get_notice = static function ( $id ) {
+			unset( $GLOBALS['wp_scripts'] );
+			$GLOBALS['post'] = new WP_Post(
+				(object) array(
+					'ID'        => $id,
+					'post_type' => 'wp_block',
+				)
+			);
+			WP_Privacy_Policy_Content::notice();
+			unset( $GLOBALS['post'] );
+			return implode( '', array_filter( (array) wp_scripts()->get_data( 'wp-notices', 'after' ) ) );
+		};
+
+		// The site has no page for it, and the pattern no copy, so both IDs are 0.
+		update_option( 'wp_page_for_privacy_policy', 0 );
+		$this->assertSame( '', $get_notice( 0 ) );
+
+		$page_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		update_option( 'wp_page_for_privacy_policy', $page_id );
+		$this->assertStringContainsString( 'Privacy Policy', $get_notice( $page_id ) );
+	}
 }
