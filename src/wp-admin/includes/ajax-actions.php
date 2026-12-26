@@ -21,6 +21,11 @@
  * @see WP_Run_Worker::expect()
  */
 function wp_ajax_nopriv_continue_run() {
+	if ( isset( $_POST['probe'] ) && is_string( $_POST['probe'] ) ) {
+		// Site Health looks if such a request arrives.
+		WP_Run_Host_Check::answer_probe( wp_unslash( $_POST['probe'] ) );
+	}
+
 	$id     = isset( $_POST['run'] ) && is_string( $_POST['run'] ) ? wp_unslash( $_POST['run'] ) : '';
 	$ticket = isset( $_POST['ticket'] ) && is_string( $_POST['ticket'] ) ? wp_unslash( $_POST['ticket'] ) : '';
 
