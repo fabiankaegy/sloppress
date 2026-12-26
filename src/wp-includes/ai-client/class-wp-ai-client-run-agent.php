@@ -194,6 +194,7 @@ final class WP_AI_Client_Run_Agent {
 		$options['question'] = array(
 			/* translators: %s: What an agent does, such as "Delete “Summer menu” for good?". */
 			'message'       => sprintf( __( 'The site stopped in the middle of this, and it may have happened already: %s Do it again?' ), $sentence ),
+			'button'        => __( 'Do it again' ),
 			'is_for_person' => true,
 			'ability'       => $ability->get_name(),
 			'object'        => $object,
@@ -240,6 +241,7 @@ final class WP_AI_Client_Run_Agent {
 					'is_from_model' => ! empty( $question['is_from_model'] ),
 					'fields'        => (object) $question['fields'],
 					'required'      => $question['required'],
+					'button'        => $question['button'],
 					'url'           => $question['url'],
 					'ability'       => $ability->get_name(),
 					'object'        => $object,
@@ -285,6 +287,7 @@ final class WP_AI_Client_Run_Agent {
 							'key'     => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), $input, $sentence, $subject ? get_post_field( 'post_modified_gmt', $subject['id'] ) : '' ) ) ),
 							/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
 							'message' => sprintf( __( 'The assistant asks: %s' ), $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ),
+							'button'  => $ability->get_button( $prepared ),
 						)
 					);
 					if ( is_wp_error( $approval ) ) {
@@ -407,6 +410,7 @@ final class WP_AI_Client_Run_Agent {
 				/* translators: %s: Number of steps. */
 				'message'       => sprintf( __( 'The assistant has taken %s steps, and is not done. Go on?' ), number_format_i18n( $turn - 1 ) ),
 				'schema'        => array( 'type' => 'boolean' ),
+				'button'        => __( 'Go on' ),
 				'is_for_person' => true,
 			)
 		);

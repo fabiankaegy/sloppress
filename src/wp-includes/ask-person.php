@@ -36,6 +36,9 @@
  *     @type array  $fields  Optional. What to fill in, as the `properties` of a JSON Schema. Only texts, numbers,
  *                           booleans, and lists of choices. Without it, the person only agrees or not.
  *     @type array  $required Optional. The names of the fields that are required.
+ *     @type string $button  Optional. The word on the button that agrees, which is a verb such as `Publish`. Default
+ *                           `Answer` when there is something to fill in, because the person only says something then, and
+ *                           `Allow` otherwise.
  *     @type string $url     Optional. Where the person can do the same in the admin, when nobody can be asked.
  *     @type bool   $is_from_model Optional. Whether a model wrote the question. Whoever shows it has to say that WordPress
  *                           does not ask this.
@@ -53,12 +56,16 @@ function wp_ask_person( $args ) {
 			'message'  => '',
 			'fields'   => array(),
 			'required' => array(),
+			'button'   => '',
 			'url'      => '',
 			'hint'     => '',
 		)
 	);
 	// Titles and texts of a model are in it.
 	$args['message'] = _wp_clean_question( (string) $args['message'] );
+	if ( '' === $args['button'] ) {
+		$args['button'] = $args['fields'] ? __( 'Answer' ) : __( 'Allow' );
+	}
 
 	/**
 	 * Filters the answer of a person to a question of an ability.

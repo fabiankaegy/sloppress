@@ -201,6 +201,16 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 		$this->assertSame( '<script>x</script>', get_post( $id )->post_content );
 	}
 
+	public function test_the_button_says_what_happens() {
+		$post  = self::with_post( 'draft', array( 'status' => 'publish' ) )();
+		$trash = array( 'where' => $post['where'] );
+		$this->assertSame( 'Publish', wp_get_ability( 'core/content-update' )->get_button( $post ) );
+		$this->assertSame( 'Move to trash', wp_get_ability( 'core/content-delete' )->get_button( $trash ) );
+		$this->assertSame( 'Delete permanently', wp_get_ability( 'core/content-delete' )->get_button( $trash + array( 'permanent' => true ) ) );
+		$this->assertSame( 'Allow', $this->create( array( 'describe_callback' => static fn() => 'Do it?' ) )->get_button() );
+		$this->assertSame( 'Send', $this->create( array( 'describe_callback' => static fn() => array( 'Send it?', 'Send' ) ) )->get_button() );
+	}
+
 	/**
 	 * @dataProvider data_always
 	 */

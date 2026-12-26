@@ -123,7 +123,8 @@ class WP_Ability {
 	protected $needs_person = null;
 
 	/**
-	 * Returns what the ability is about to do, as one sentence for a person. Gets the input.
+	 * Returns what the ability is about to do, as one sentence for a person, or as an array of it and a verb for the
+	 * button. Gets the input.
 	 *
 	 * @since 7.3.0
 	 * @var callable|null
@@ -638,24 +639,46 @@ class WP_Ability {
 	 *                all of the input. It is not escaped, and tags in a title are in it, so that a person sees them.
 	 */
 	public function describe( $input = null ): string {
-		$text = '';
-		if ( is_callable( $this->describe_callback ) ) {
-			try {
-				$text = ( $this->describe_callback )( $input );
-			} catch ( Throwable $error ) {
-				$text = '';
-			}
-		}
-		if ( is_string( $text ) && '' !== trim( $text ) ) {
-			return _wp_clean_question( $text );
-		}
+		return $this->get_question( $input )[0];
+	}
 
-		$details = _wp_describe_ability_input( $input );
-		$text    = '' === $details
-			? $this->get_label()
-			/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
-			: sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details );
-		return _wp_clean_question( $text );
+	/**
+	 * Returns the word for the button with which a person agrees to this input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return string A verb, such as `Publish`. `Allow` when the ability has none.
+	 */
+	public function get_button( $input = null ): string {
+		$button = $this->get_question( $input )[1];
+		return '' === $button ? __( 'Allow' ) : $button;
+	}
+
+	/**
+	 * Returns the sentence and the button of a question about an input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return string[] The sentence, and a verb or an empty string.
+	 */
+	private function get_question( $input ): array {
+		try {
+			$result = is_callable( $this->describe_callback ) ? (array) ( $this->describe_callback )( $input ) : array();
+		} catch ( Throwable $error ) {
+			$result = array();
+		}
+		$text   = is_string( $result[0] ?? null ) ? _wp_clean_question( $result[0] ) : '';
+		$button = is_string( $result[1] ?? null ) ? _wp_shorten_for_question( $result[1] ) : '';
+		if ( '' === $text ) {
+			$details = _wp_describe_ability_input( $input );
+			$text    = '' === $details
+				? $this->get_label()
+				/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
+				: _wp_clean_question( sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details ) );
+		}
+		return array( $text, $button );
 	}
 
 	/**

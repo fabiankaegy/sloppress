@@ -177,7 +177,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		return $more ? ' ' . sprintf( __( 'It gets: %s.' ), implode( ', ', array_unique( $more ) ) ) : '';
 	};
 
-	$describe_post  = static function ( $input ) use ( $get, $get_post, $get_title, $get_later, $format_date, $is_live, $quote, $changes_what_visitors_see, $breaks_links, $check, $describe_more ): string {
+	$describe_post  = static function ( $input ) use ( $get, $get_post, $get_title, $get_later, $format_date, $is_live, $quote, $changes_what_visitors_see, $breaks_links, $check, $describe_more ): array {
 		$post     = $get_post( $input );
 		$title    = $post ? $get_title( $input ) : $quote( $get( $input, 'data', 'title' ) ?? __( '(no title)' ) );
 		$before   = $post ? $post->post_status : 'draft';
@@ -189,30 +189,37 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		// The status decides if visitors see it, and only then the date decides when.
 		if ( $is_live( $before ) && ! $is_live( $after ) ) {
 			/* translators: %s: Title of a post. */
-			$text = sprintf( 'future' === $before ? __( 'Do not publish %s as planned?' ) : __( 'Hide %s from visitors?' ), $title );
+			$text   = sprintf( 'future' === $before ? __( 'Do not publish %s as planned?' ) : __( 'Hide %s from visitors?' ), $title );
+			$button = 'future' === $before ? __( 'Do not publish' ) : __( 'Hide' );
 		} elseif ( $is_live( $after ) && $changes_what_visitors_see( $input ) && $later ) {
 			$has_date = true;
 			/* translators: 1: Title of a post. 2: Date. */
-			$text = sprintf( 'publish' === $before ? __( 'Hide %1$s from visitors until %2$s?' ) : __( 'Publish %1$s on %2$s?' ), $title, $format_date( $later ) );
+			$text   = sprintf( 'publish' === $before ? __( 'Hide %1$s from visitors until %2$s?' ) : __( 'Publish %1$s on %2$s?' ), $title, $format_date( $later ) );
+			$button = 'publish' === $before ? __( 'Hide' ) : __( 'Schedule' );
 		} elseif ( $is_live( $after ) && 'publish' !== $before && $changes_what_visitors_see( $input ) && ! ( 'future' === $before && 'future' === $after && null === $get( $input, 'data', 'date' ) ) ) {
 			/* translators: %s: Title of a post. */
-			$text = sprintf( __( 'Publish %s?' ), $title );
+			$text   = sprintf( __( 'Publish %s?' ), $title );
+			$button = __( 'Publish' );
 		} elseif ( $is_live( $before ) && null !== $password ) {
 			/* translators: %s: Title of a post. */
-			$text = sprintf( '' === $password ? __( 'Show %s to visitors without a password?' ) : __( 'Show %s only to visitors with a password?' ), $title );
+			$text   = sprintf( '' === $password ? __( 'Show %s to visitors without a password?' ) : __( 'Show %s only to visitors with a password?' ), $title );
+			$button = '' === $password ? __( 'Show' ) : __( 'Protect' );
 		} elseif ( $breaks_links( $input ) ) {
 			/* translators: %s: Title of a page. */
-			$text = sprintf( __( 'Change the address of %s? Links to the old one stop working.' ), $title );
+			$text   = sprintf( __( 'Change the address of %s? Links to the old one stop working.' ), $title );
+			$button = __( 'Change address' );
 		} elseif ( ! $post ) {
 			// Some sites also ask in this and the last case.
 			/* translators: %s: Title of a post. */
-			$text = sprintf( __( 'Add the draft %s?' ), $title );
+			$text   = sprintf( __( 'Add the draft %s?' ), $title );
+			$button = __( 'Add draft' );
 		} else {
 			/* translators: %s: Title of a post. */
-			$text = sprintf( $is_live( $before ) ? __( 'Change %s, which visitors see?' ) : __( 'Change %s, which visitors do not see?' ), $title );
+			$text   = sprintf( $is_live( $before ) ? __( 'Change %s, which visitors see?' ) : __( 'Change %s, which visitors do not see?' ), $title );
+			$button = __( 'Change' );
 		}
 
-		return $text . $describe_more( $input, ! $post, $has_date ) . $check( $input )->describe();
+		return array( $text . $describe_more( $input, ! $post, $has_date ) . $check( $input )->describe(), $button );
 	};
 	$needs_for_post = static fn( $input ): bool => $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $check( $input )->needs_person() || $get_public_item( $input );
 	$get_scope      = static function ( $input ) use ( $changes_what_visitors_see, $breaks_links, $check, $get_public_item ): ?string {
@@ -271,6 +278,8 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		// They only return something, and are not `readonly` because their input is too long for an address.
 		'core/block-markup-create'   => array( false ),
 		'core/block-markup-validate' => array( false ),
+		// It brings back what a person had, and asks on its own before that publishes something.
+		'core/change-undo'           => array( false ),
 
 		'core/content-blocks-update' => array( $needs_for_post, $describe_blocks, $get_scope ),
 		'core/content-blocks-undo'   => array( $needs_for_post, $describe_blocks, $get_scope ),
@@ -393,6 +402,29 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			},
 		),
 	);
+
+	// What the button says that agrees. Those of posts depend on what happens.
+	$buttons = array(
+		'core/content-blocks-update' => __( 'Change' ),
+		'core/content-blocks-undo'   => __( 'Undo' ),
+		'core/content-delete'        => static fn( $input ): string => empty( ( (array) $input )['permanent'] ) ? __( 'Move to trash' ) : __( 'Delete permanently' ),
+		'core/styles-update'         => static fn( $input ): string => isset( ( (array) $input )['undo'] ) ? __( 'Undo' ) : __( 'Change styles' ),
+		'core/pattern-create'        => __( 'Create pattern' ),
+		'core/media-update'          => __( 'Change' ),
+		'core/media-upload'          => __( 'Add file' ),
+		'core/term-create'           => __( 'Add' ),
+		'core/term-update'           => __( 'Change' ),
+		'core/term-delete'           => __( 'Delete permanently' ),
+		'core/settings-update'       => __( 'Change settings' ),
+		'core/user-create'           => __( 'Add user' ),
+		'core/user-update'           => __( 'Change user' ),
+		'core/user-delete'           => is_multisite() ? __( 'Remove user' ) : __( 'Delete user' ),
+	);
+	if ( isset( $buttons[ $name ], $questions[ $name ][1] ) ) {
+		$describe              = $questions[ $name ][1];
+		$button                = $buttons[ $name ];
+		$questions[ $name ][1] = static fn( $input ): array => array( $describe( $input ), $button instanceof Closure ? $button( $input ) : $button );
+	}
 
 	if ( isset( $questions[ $name ] ) ) {
 		$args += array(
