@@ -20,7 +20,7 @@ function wp_admin_app_add_two_factor_page() {
 		return;
 	}
 	$parent = current_user_can( 'edit_users' ) ? 'users.php' : 'profile.php';
-	wp_register_admin_app_page(
+	$hook   = wp_register_admin_app_page(
 		'two-factor',
 		array(
 			'parent'     => $parent,
@@ -31,6 +31,10 @@ function wp_admin_app_add_two_factor_page() {
 			'script'     => 'wp-admin-app-two-factor',
 		)
 	);
+	if ( $hook ) {
+		// Before the data, so that the error is a page of its own.
+		add_action( "load-$hook", 'wp_admin_app_check_two_factor_user', 0 );
+	}
 	if ( 'two-factor' === ( $_GET['page'] ?? '' ) ) {
 		add_action( 'admin_enqueue_scripts', static fn() => wp_enqueue_script( 'wp-passkeys' ) );
 	}
@@ -87,21 +91,31 @@ function wp_admin_app_get_two_factor_user() {
 }
 
 /**
+ * Stops when the current user can not see the user, or when there is none.
+ */
+function wp_admin_app_check_two_factor_user() {
+	if ( wp_admin_app_get_two_factor_user() ) {
+		return;
+	}
+	if ( current_user_can( 'edit_users' ) && ! get_userdata( (int) $_GET['user_id'] ) ) {
+		wp_die( __( 'This user does not exist anymore.' ), '', array( 'response' => 404 ) );
+	}
+	wp_die( __( 'Sorry, you are not allowed to edit this user.' ), '', array( 'response' => 403 ) );
+}
+
+/**
  * Returns what the screen shows.
  *
  * @return array The data. See `TwoFactorData` in `gutenberg/routes/admin-screen/two-factor/types.ts`.
  */
 function wp_admin_app_get_two_factor_screen() {
-	$user = wp_admin_app_get_two_factor_user();
-	if ( ! $user ) {
-		wp_die( __( 'Sorry, you are not allowed to edit this user.' ), 403 );
-	}
+	$user    = wp_admin_app_get_two_factor_user();
 	$is_self = get_current_user_id() === $user->ID;
 	$state   = WP_Two_Factor::get_state( $user->ID );
 	$keys    = WP_Passkeys::get_all( $user->ID );
 	$usable  = WP_Passkeys::get_usable( $user->ID );
 	$since   = array_filter( array( $state['app']['created'] ?? 0, (int) get_user_meta( $user->ID, WP_Two_Factor::PASSKEYS_KEY, true ) ) );
-	$date    = static fn( $time ) => $time ? wp_date( __( 'F j, Y' ), $time ) : '';
+	$date    = static fn( $time ) => $time ? wp_date( get_option( 'date_format' ), $time ) : '';
 
 	return array(
 		'title'          => __( 'Two-factor authentication' ),
@@ -247,7 +261,8 @@ function wp_admin_app_turn_on_with_passkeys() {
  * @return bool
  */
 function wp_admin_app_rename_passkey( $key, $name ) {
-	return is_string( $key ) && is_string( $name ) && WP_Passkeys::rename( get_current_user_id(), $key, $name );
+	$is_done = is_string( $key ) && is_string( $name ) && WP_Passkeys::rename( get_current_user_id(), $key, $name );
+	return $is_done ? true : new WP_Error( 'passkey_not_saved', __( 'The passkey could not be renamed.' ) );
 }
 
 /**
@@ -267,7 +282,8 @@ function wp_admin_app_remove_passkey( $key ) {
 	if ( 1 === count( $keys ) && WP_Two_Factor::is_on( $user->ID ) && ! WP_Two_Factor::has_app( $user->ID ) && WP_Two_Factor_Rule::is_required( $user ) ) {
 		return _wp_admin_app_get_two_factor_required_error();
 	}
-	return is_string( $key ) && WP_Two_Factor::remove_passkey( $user, $key );
+	// Not with `&&`, which makes a `true` from an error.
+	return is_string( $key ) ? WP_Two_Factor::remove_passkey( $user, $key ) : false;
 }
 
 /**
@@ -306,8 +322,7 @@ function wp_admin_app_turn_two_factor_off() {
 	if ( WP_Two_Factor_Rule::is_required( wp_get_current_user() ) ) {
 		return _wp_admin_app_get_two_factor_required_error();
 	}
-	WP_Two_Factor::turn_off( wp_get_current_user() );
-	return true;
+	return WP_Two_Factor::turn_off( wp_get_current_user() );
 }
 
 /**
@@ -338,8 +353,8 @@ function wp_admin_app_reset_two_factor( $user_id ) {
 	if ( $error ) {
 		return $error;
 	}
-	WP_Two_Factor::reset( $user );
-	return true;
+	$result = WP_Two_Factor::reset( $user );
+	return is_wp_error( $result ) ? $result : true;
 }
 
 /**
@@ -359,7 +374,7 @@ function wp_two_factor_setting_row( $user ) {
 <tr class="user-two-factor-wrap">
 	<th scope="row"><?php _e( 'Two-factor authentication' ); ?></th>
 	<td>
-		<p><span class="admin-app__badge"><?php echo esc_html( $is_on ? __( 'Enabled' ) : __( 'Disabled' ) ); ?></span></p>
+		<p><span class="admin-app__badge"><?php echo esc_html( $is_on ? __( 'On' ) : __( 'Off' ) ); ?></span></p>
 		<a class="button" href="<?php echo esc_url( $url ); ?>">
 			<?php
 			if ( ! $is_self ) {
