@@ -426,6 +426,25 @@ class Tests_Login_Passkeys extends WP_UnitTestCase {
 		$this->assertFalse( WP_Two_Factor::is_on( self::$user->ID ) );
 	}
 
+	public function test_the_last_one_is_gone_but_it_stays_on() {
+		$this->add();
+		$this->turn_on();
+		$this->mails = array();
+		$allow       = $this->refuse( 'DELETE', (string) $this->get_row_id( WP_Two_Factor::PASSKEYS_KEY ) );
+		$error       = WP_Two_Factor::remove_passkey( self::$user, array_key_first( WP_Passkeys::get_all( self::$user->ID ) ) );
+		$allow();
+		$this->assertSame( 'two_factor_still_on', $error->get_error_code() );
+		$this->assertSame( array(), WP_Passkeys::get_all( self::$user->ID ) );
+		$this->assertTrue( WP_Two_Factor::is_on( self::$user->ID ) );
+		$this->assertCount( 1, $this->mails );
+		$this->assertStringContainsString( 'A passkey was removed', $this->mails[0] );
+	}
+
+	private function get_row_id( string $key ): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT umeta_id FROM $wpdb->usermeta WHERE user_id = %d AND meta_key = %s", self::$user->ID, $key ) );
+	}
+
 	private function try_to_add() {
 		$device = new Passkey_Device( WP_Passkeys::get_domain(), 'https://' . wp_parse_url( site_url(), PHP_URL_HOST ) );
 		return WP_Two_Factor::add_passkey( self::$user, $device->create( WP_Passkeys::get_question( 'create', self::$user )['challenge'] ), '' );
