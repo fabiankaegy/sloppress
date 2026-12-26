@@ -302,6 +302,7 @@ export function ConnectedAppsScreen( {
 						{ isConnecting && (
 							<ConnectApp
 								guide={ guide }
+								isInPanel
 								onConnected={ refreshScreen }
 							>
 								<WCButton
@@ -323,6 +324,13 @@ export function ConnectedAppsScreen( {
 						guide={ guide }
 						intro={
 							<div className="admin-app__connect-intro">
+								{ isEveryone && (
+									<p>
+										{ __(
+											'Nobody has connected an app yet.'
+										) }
+									</p>
+								) }
 								<Text variant="heading-lg" render={ <h2 /> }>
 									{ __( 'Connect an app' ) }
 								</Text>

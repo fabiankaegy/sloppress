@@ -175,17 +175,20 @@ function Connected( {
  * @param props
  * @param props.guide       The apps and their steps.
  * @param props.intro       What is above the apps, until one is connected.
+ * @param props.isInPanel   Whether someone has just opened it. The focus then goes to the apps.
  * @param props.onConnected Called when an app is connected.
  * @param props.children    What comes after that, such as a button to the list.
  */
 export function ConnectApp( {
 	guide,
 	intro,
+	isInPanel = false,
 	onConnected,
 	children,
 }: {
 	guide: ConnectAppData;
 	intro?: React.ReactNode;
+	isInPanel?: boolean;
 	onConnected?: () => void;
 	children?: React.ReactNode;
 } ) {
@@ -202,6 +205,13 @@ export function ConnectApp( {
 		!! waitsFor && ! isLate,
 		useCallback( () => setIsLate( true ), [] )
 	);
+
+	const currentRef = useRef< HTMLInputElement >( null );
+	useEffect( () => {
+		if ( isInPanel ) {
+			currentRef.current?.focus();
+		}
+	}, [ isInPanel ] );
 
 	const isConnected = !! connection;
 	const onConnectedRef = useRef( onConnected );
@@ -270,6 +280,7 @@ export function ConnectApp( {
 					{ apps.map( ( { id: appId, name, about, problem } ) => (
 						<label key={ appId } htmlFor={ `${ id }-${ appId }` }>
 							<input
+								ref={ appId === current ? currentRef : null }
 								type="radio"
 								id={ `${ id }-${ appId }` }
 								name={ id }

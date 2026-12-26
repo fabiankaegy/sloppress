@@ -51,9 +51,10 @@ test.describe( 'Connected apps in Connectors', () => {
 		} );
 		await turnOn.click();
 
-		const panel = page
-			.getByRole( 'region', { name: 'Connected apps' } )
-			.last();
+		const panel = page.getByRole( 'region', {
+			name: 'Manage connected apps',
+		} );
+		await expect( panel.locator( ':checked' ) ).toBeFocused();
 		await panel.getByRole( 'radio', { name: 'Another app' } ).check();
 		const address = panel
 			.getByRole( 'region', { name: 'Another app' } )

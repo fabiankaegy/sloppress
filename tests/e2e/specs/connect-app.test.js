@@ -88,7 +88,30 @@ test.describe( 'Connect an app', () => {
 		await getApp( 'Claude Code Terminal' ).check();
 		await page.reload();
 		await page.getByRole( 'button', { name: 'Connect an app' } ).click();
+		await expect( getApp( 'Claude Code Terminal' ) ).toBeFocused();
 		await expect( getApp( 'Claude Code Terminal' ) ).toBeChecked();
+		await page.keyboard.press( 'Escape' );
+		await expect(
+			page.getByRole( 'button', { name: 'Connect an app' } )
+		).toBeFocused();
+	} );
+
+	test( 'shows the chosen app without colors, and says when nobody has one', async ( {
+		page,
+	} ) => {
+		await page.emulateMedia( { forcedColors: 'active' } );
+		await page.goto( `${ SCREEN }&view=everyone` );
+		await expect(
+			page.getByText( 'Nobody has connected an app yet.' )
+		).toBeVisible();
+		await page.getByRole( 'radio', { name: /^Codex/ } ).check();
+		const getOutline = ( name ) =>
+			page
+				.locator( 'label', { hasText: name } )
+				.first()
+				.evaluate( ( label ) => getComputedStyle( label ).outlineStyle );
+		expect( await getOutline( 'Codex' ) ).toBe( 'solid' );
+		expect( await getOutline( 'Grok Build' ) ).toBe( 'none' );
 	} );
 
 	test( 'gives no address when nothing is there for apps', async ( {
