@@ -314,6 +314,12 @@ export function RequestScreen( { screen }: { screen: RequestScreenData } ) {
 								question={ question }
 								onAnswer={ async ( answer ) => {
 									await answerRun( request.id, name, answer );
+									// The bell in the toolbar counts it, too.
+									document.dispatchEvent(
+										new Event(
+											'wp-persistent-notices-changed'
+										)
+									);
 									await load();
 								} }
 							/>

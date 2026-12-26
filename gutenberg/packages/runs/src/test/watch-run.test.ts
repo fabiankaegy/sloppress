@@ -66,12 +66,13 @@ function respond( pieces: Array< string | number >, signal?: AbortSignal ) {
 
 describe( 'watchRun', () => {
 	let watchRun: typeof import( '../watch-run' ).watchRun;
+	let wakeUp: ( id: string ) => void;
 
 	beforeEach( async () => {
 		vi.useFakeTimers();
 		// It remembers what worked.
 		vi.resetModules();
-		( { watchRun } = await import( '../watch-run' ) );
+		( { watchRun, wakeUp } = await import( '../watch-run' ) );
 	} );
 	afterEach( () => {
 		vi.useRealTimers();
@@ -241,6 +242,43 @@ describe( 'watchRun', () => {
 		expect( request ).toHaveBeenCalledTimes( 1 );
 		await finish( promise );
 		expect( request ).toHaveBeenCalledTimes( 2 );
+	} );
+
+	it( 'goes on right after an answer on this page', async () => {
+		const send = ( state: string ) => () =>
+			new Response( JSON.stringify( { ...base, state } ) );
+		const { request } = server(
+			() =>
+				respond( [
+					encode( { type: 'open' } ),
+					encode( {
+						type: 'end',
+						run: { ...base, state: 'waiting' },
+					} ),
+				] ),
+			// Asked before the answer, and here after it.
+			() => {
+				wakeUp( 'x' );
+				return send( 'waiting' )();
+			},
+			send( 'queued' ),
+			() =>
+				respond( [
+					encode( { type: 'open' } ),
+					encode( {
+						type: 'end',
+						run: { ...base, state: 'completed' },
+					} ),
+				] )
+		);
+		const promise = watchRun( request, 'x' );
+		await vi.advanceTimersByTimeAsync( 100 );
+		expect( request ).toHaveBeenCalledTimes( 1 );
+		wakeUp( 'x' );
+		wakeUp( 'another' );
+		await vi.advanceTimersByTimeAsync( 100 );
+		expect( request ).toHaveBeenCalledTimes( 4 );
+		expect( ( await promise )?.state ).toBe( 'completed' );
 	} );
 
 	it( 'says when the site can not be reached, and tries again', async () => {
