@@ -299,6 +299,17 @@ final class WP_Abilities_Styles {
 					$output = $revision ? compact( 'revision' ) : array();
 					WP_Theme_JSON_Resolver::clean_cached_data();
 					wp_clean_theme_json_cache();
+					WP_Abilities_Content_Blocks::report_change(
+						'update',
+						$post,
+						$revision ? array(
+							'revision' => $revision,
+							'undo'     => array(
+								'ability' => 'core/styles-update',
+								'input'   => array( 'undo' => $revision ),
+							),
+						) : array()
+					);
 				}
 
 				$exceptions = self::find_exceptions( $input['changes'] ?? array() );

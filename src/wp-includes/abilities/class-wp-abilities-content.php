@@ -1164,6 +1164,9 @@ final class WP_Abilities_Content {
 
 		if ( ! empty( $input['permanent'] ) ) {
 			$deleted = wp_delete_post( $post->ID, true );
+			if ( $deleted && null === get_post( $post->ID ) ) {
+				WP_Abilities_Content_Blocks::report_change( 'delete', $post );
+			}
 
 			return $deleted && null === get_post( $post->ID )
 				? array( 'outcome' => 'deleted' )
@@ -1191,6 +1194,9 @@ final class WP_Abilities_Content {
 		}
 
 		$trashed = wp_trash_post( $post->ID );
+		if ( $trashed && 'trash' === get_post_status( $post->ID ) ) {
+			WP_Abilities_Content_Blocks::report_change( 'trash', $post );
+		}
 
 		return $trashed && 'trash' === get_post_status( $post->ID )
 			? array( 'outcome' => 'trashed' )
@@ -1569,6 +1575,8 @@ final class WP_Abilities_Content {
 
 		/** @var Content_Post_Array $postarr The array that prepare_post_data() builds. */
 		$postarr = wp_slash( $postarr );
+		$before  = isset( $postarr['ID'] ) ? get_post( $postarr['ID'] ) : null;
+		$before  = $before ? $before->to_array() : null;
 		$post_id = isset( $postarr['ID'] ) ? wp_update_post( $postarr, true ) : wp_insert_post( $postarr, true );
 
 		if ( is_wp_error( $post_id ) ) {
@@ -1596,6 +1604,12 @@ final class WP_Abilities_Content {
 		$post = get_post( $post_id );
 		if ( ! $post instanceof WP_Post ) {
 			return $this->get_not_found_error();
+		}
+
+		// Somebody can send what is there already. Only the date of the change is another one then.
+		$ignored = array_flip( array( 'post_modified', 'post_modified_gmt' ) );
+		if ( null === $before || array_diff_key( $before, $ignored ) !== array_diff_key( $post->to_array(), $ignored ) ) {
+			WP_Abilities_Content_Blocks::report_change( null === $before ? 'create' : 'update', $post );
 		}
 
 		/*
