@@ -910,6 +910,8 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 	$is_design    = static fn( $input ): bool => in_array( $get_value( $input, 'where', 'type' ) ?? $get_value( $input, 'data', 'type' ), $design_types, true );
 	$get_group    = static fn( $input ): string => $is_design( $input ) ? 'design' : 'content';
 	$change_post  = static fn( $input ): array => $is_design( $input ) || ( $get_post( $input ) && $is_live( $get_post( $input )->post_status ) ) || $is_live( $get_value( $input, 'data', 'status' ) ) ? array( 'live' ) : array( 'change' );
+	// A model can send what is there already. Of what visitors see, that is all that needs nobody.
+	$update_post = static fn( $input ): array => ( $is_design( $input ) || ( $get_post( $input ) && is_post_publicly_viewable( $get_post( $input ) ) ) ) && ! wp_get_ability( $name )->needs_person( $input ) ? array( 'change' ) : $change_post( $input );
 	// Where a person can do the same. An answer only counts for the version that the person saw.
 	$post_subject  = static function ( $input ) use ( $get_post, $get_value, $is_design ): array {
 		$post = $is_design( $input ) ? WP_Abilities_Content_Blocks::get_post( (array) $input ) : $get_post( $input );
@@ -980,7 +982,7 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 		'core/content-update'        => array(
 			'group'        => $get_group,
 			'capabilities' => $edit_posts,
-			'effects'      => $change_post,
+			'effects'      => $update_post,
 			'subject'      => $post_subject,
 		),
 		'core/content-delete'        => array(

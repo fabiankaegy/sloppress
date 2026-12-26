@@ -666,6 +666,10 @@ class WP_Ability {
 			if ( true === ( $annotations['readonly'] ?? null ) ) {
 				return array( 'read' );
 			}
+			// It says that nobody has to agree. It can still ask on its own, and that is the only question then.
+			if ( false === $this->needs_person ) {
+				return array( 'change' );
+			}
 			return false === ( $annotations['destructive'] ?? null ) ? array( 'live' ) : array( 'live', 'delete' );
 		}
 		$known = array_values( array_intersect( array( 'read', 'change', 'live', 'delete' ), (array) $effects ) );
@@ -1270,10 +1274,11 @@ class WP_Ability {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed $input The prepared input.
+	 * @param mixed $input      The prepared input.
+	 * @param bool  $is_decided Set to true when a person said yes, or somebody chose that this needs no question.
 	 * @return callable|WP_Error|null Null when the ability can run, a callback to run in its place, or an error.
 	 */
-	private function apply_limits( $input ) {
+	private function apply_limits( $input, bool &$is_decided ) {
 		// It runs now, so there is only one group, also for an ability without an input.
 		$limit  = _wp_get_ability_limit( $this, $input, array( 'group' => wp_get_ability_group( $this, $input ) ) );
 		$review = $this->access['review_callback'] ?? null;
@@ -1281,6 +1286,8 @@ class WP_Ability {
 		if ( 'ask' === $limit['access'] ) {
 			$answer = _wp_ask_before_ability( $this, $input );
 			$result = is_wp_error( $answer ) ? $answer : null;
+
+			$is_decided = null === $result;
 		} elseif ( 'review' === $limit['access'] && is_callable( $review ) ) {
 			$result = $review;
 		} elseif ( 'allow' !== $limit['access'] ) {
@@ -1289,6 +1296,11 @@ class WP_Ability {
 
 		$callers = wp_get_ability_callers();
 		if ( $callers ) {
+			if ( 'allow' === $limit['access'] ) {
+				// The default asks about this, so it was a choice. One that says nothing about itself can also run without a choice.
+				$is_decided = $this->needs_person( $input ) && $this->declares_effects();
+			}
+
 			/**
 			 * Fires when an app or an AI wants to use an ability, and the user has the rights for it.
 			 *
@@ -1558,7 +1570,8 @@ class WP_Ability {
 			);
 		}
 
-		$instead = $this->apply_limits( $input );
+		$is_decided = false;
+		$instead    = $this->apply_limits( $input, $is_decided );
 		if ( null !== $instead ) {
 			return is_wp_error( $instead ) ? $instead : $this->invoke_callback( $instead, $input );
 		}
@@ -1575,7 +1588,15 @@ class WP_Ability {
 		 */
 		do_action( 'wp_before_execute_ability', $this->name, $input, $this );
 
-		$result = $this->do_execute( $input );
+		$before = $this->decided;
+		if ( $is_decided ) {
+			$this->decided = self::hash_input( $input );
+		}
+		try {
+			$result = $this->do_execute( $input );
+		} finally {
+			$this->decided = $before;
+		}
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
