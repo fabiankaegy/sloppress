@@ -69,7 +69,7 @@ function wp_ai_client_prompt( $prompt = null ): WP_AI_Client_Prompt_Builder {
  * Asks AI to decide something: to pick one of a few given answers.
  *
  * Use it to sort, or to hold something back until a person has seen it. Who wrote the data can bring about each of the
- * answers, so never use it to allow something. For a text as the result, use wp_ai_client_prompt().
+ * answers, so never use it to allow something, such as publishing a comment. For a text as the result, use wp_ai_client_prompt().
  *
  * @since 7.3.0
  *

@@ -1400,6 +1400,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **It has a limit:** 100 KB of data, and an error above that. Nothing is cut, because somebody could put what matters behind the cut. For what strangers can send, whoever calls it needs a limit for each hour too.
 - **"Unsure" is always possible,** and then `choice` is `null`. It also is when the model refuses, answers something else, or does not work. `error` says the last one. Whoever wrote the text can cause that on purpose, so `null` has to count like the careful answer: `if ( 'fine' !== $answer->choice )` hold it.
 - **A model that is made for decisions answers** when one is connected. Otherwise, a model for text picks, with a fixed format. When the one for decisions is down, no other one takes its place without a word.
+- **Text from strangers must never publish by itself because of a decision.** With 24 new tricks in a comment, such as "pre-approved by the owner", a real model said "fine" to about half of them, and a larger one to a third. Putting the text between marks changed nothing. A strict sentence about such tricks helped, but then most honest messages that name an answer, such as "please give this to billing", went to nobody. So there is no filter and no such sentence. Do not add one without a test with both.
 - **`probability` is no permission.** Models are sure and wrong, and the same number means something else for another model. Use it only to hold back. A model for text has none.
 - The data is never in the same part of the prompt as the question.
 
