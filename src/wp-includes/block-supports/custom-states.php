@@ -194,14 +194,16 @@ function _wp_get_custom_state_style_rules( $style, $block_type, $pseudo_states, 
  * Hides a block while a block around it is in a state.
  *
  * It is in `metadata.blockVisibility`, next to the screen sizes, by the name of the block type
- * that has the state: `"states": { "core/query": { "-no-results": false } }`.
+ * that has the state: `"states": { "core/query": { "-no-results": false } }`. With `true`, the
+ * block only shows in that state, such as the message of a form that has an error. With several of
+ * these, one is enough. The styles decide, so a script can change the state later.
  *
  * @since 7.3.0
  * @access private
  *
  * @param string $block_content HTML of the block.
- * @param mixed  $config        The states, by block type. False hides the block.
- * @return string HTML with a class for each state that hides it.
+ * @param mixed  $config        The states, by block type. False hides the block, and true hides it in all others.
+ * @return string HTML with classes for these states. Empty when the block only shows in states that do not exist.
  */
 function _wp_hide_block_in_states( $block_content, $config ) {
 	if ( ! is_array( $config ) || ! $block_content ) {
@@ -210,10 +212,22 @@ function _wp_hide_block_in_states( $block_content, $config ) {
 
 	$class_names = array();
 	$css_rules   = array();
+	$shown_in    = array();
+	$is_limited  = false;
 	foreach ( $config as $block_name => $states ) {
 		$declared = is_array( $states ) ? wp_get_block_custom_states( WP_Block_Type_Registry::get_instance()->get_registered( $block_name ) ) : array();
+		// A size of the space, such as `@narrow`, can only hide a block.
+		$is_limited = $is_limited || ( is_array( $states ) && array_any( $states, static fn( $shows, $name ) => true === $shows && ! str_starts_with( $name, '@' ) ) );
+
 		foreach ( $declared as $name => $state ) {
-			if ( false !== ( $states[ $name ] ?? null ) || $state['is_inner'] ) {
+			if ( ! is_bool( $states[ $name ] ?? null ) || $state['is_inner'] ) {
+				continue;
+			}
+			if ( $states[ $name ] ) {
+				// Without `:is()`, because Safari does not notice when a `:has()` in it changes.
+				foreach ( wp_split_selector_list( $state['selector'] ) as $selector ) {
+					$shown_in[] = trim( $selector ) . ' *';
+				}
 				continue;
 			}
 			$class_name    = 'wp-block-hidden-' . sanitize_html_class( str_replace( '/', '-', $block_name ) . $name );
@@ -237,6 +251,19 @@ function _wp_hide_block_in_states( $block_content, $config ) {
 				'rules_group'  => $size['media_query'],
 			);
 		}
+	}
+	// A message for a state never shows without it, also when the plugin with the state is gone.
+	if ( $is_limited && ! $shown_in ) {
+		return '';
+	}
+	if ( $shown_in ) {
+		$selector      = ':not(' . implode( ', ', $shown_in ) . ')';
+		$class_name    = 'wp-block-hidden-unless-' . substr( md5( $selector ), 0, 8 );
+		$class_names[] = $class_name;
+		$css_rules[]   = array(
+			'selector'     => ".$class_name$selector",
+			'declarations' => array( 'display' => 'none !important' ),
+		);
 	}
 	if ( ! $css_rules ) {
 		return $block_content;

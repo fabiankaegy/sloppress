@@ -14,6 +14,7 @@ import BlockIcon from '../block-icon';
 import useBlockDisplayInformation from '../use-block-display-information';
 import useBlockDisplayTitle from '../block-title/use-block-display-title';
 import { cleanEmptyObject } from '../../hooks/utils';
+import { getStatesVisibility, setShowsInState } from './shows-in-state';
 import { store as blockEditorStore } from '../../store';
 import { supportsSpace } from '../../store/designed-state';
 import type { BlockAttributes, TreeBlock } from '../../store/types';
@@ -23,22 +24,33 @@ import useDesignedState, { getStateValue } from './use-designed-state';
 
 const NOTHING: string[] = [];
 
-type StatesVisibility = Record< string, Record< string, boolean > | undefined >;
+// `false` hides a block in a state, and `true` hides it in all others.
+const getShown = (
+	attributes: BlockAttributes | undefined,
+	ownerName: string,
+	name: string
+) => getStatesVisibility( attributes )?.[ ownerName ]?.[ name ];
 
-const getStatesVisibility = ( attributes?: BlockAttributes ) => {
-	const visibility = attributes?.metadata?.blockVisibility;
-	return (
-		typeof visibility === 'object'
-			? ( visibility as { states?: StatesVisibility } ).states
-			: undefined
-	) as StatesVisibility | undefined;
-};
+const isOnlyInOthers = (
+	attributes: BlockAttributes | undefined,
+	ownerName: string,
+	name: string
+) =>
+	Object.entries(
+		getStatesVisibility( attributes )?.[ ownerName ] ?? {}
+	).some( ( [ key, shown ] ) => shown && key !== name );
 
 const isHiddenIn = (
 	attributes: BlockAttributes | undefined,
 	ownerName: string,
 	name: string
-) => getStatesVisibility( attributes )?.[ ownerName ]?.[ name ] === false;
+) => {
+	const shown = getShown( attributes, ownerName, name );
+	return (
+		shown === false ||
+		( ! shown && isOnlyInOthers( attributes, ownerName, name ) )
+	);
+};
 
 // A picture in a card has styles for the space of the card. Those of a block with a layout are for
 // its own space.
@@ -50,40 +62,6 @@ const hasStylesIn = (
 	name.startsWith( '@' ) &&
 	! supportsSpace( blockName ) &&
 	!! ( attributes?.style as Record< string, unknown > | undefined )?.[ name ];
-
-/**
- * Returns the attributes of a block that hide it in a state of a block around it, or show it.
- *
- * @param attributes Attributes of the block.
- * @param ownerName  Name of the block type that has the state.
- * @param name       Name of the state.
- * @param isHidden   Whether the block does not show in the state.
- */
-export function setHiddenInState(
-	attributes: BlockAttributes | undefined,
-	ownerName: string,
-	name: string,
-	isHidden: boolean
-) {
-	const metadata = attributes?.metadata;
-	const visibility = metadata?.blockVisibility;
-	const states = getStatesVisibility( attributes );
-	return {
-		metadata: cleanEmptyObject( {
-			...metadata,
-			blockVisibility: {
-				...( typeof visibility === 'object' && visibility ),
-				states: {
-					...states,
-					[ ownerName ]: {
-						...states?.[ ownerName ],
-						[ name ]: isHidden ? false : undefined,
-					},
-				},
-			},
-		} ),
-	};
-}
 
 function ChangedBlock( {
 	clientId,
@@ -267,7 +245,8 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 			);
 			const collect = ( blocks: TreeBlock[] ): string[] =>
 				blocks.flatMap( ( block ) => [
-					...( isHiddenIn( block.attributes, ownerName!, name! ) ||
+					...( getShown( block.attributes, ownerName!, name! ) !==
+						undefined ||
 					hasStylesIn( block.name, block.attributes, name! )
 						? [ block.clientId ]
 						: [] ),
@@ -280,7 +259,7 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 		},
 		[ ownerId, ownerName, name ]
 	);
-	const { isStyled, isHidden } = useSelect(
+	const { isStyled, isHidden, isOnlyHere } = useSelect(
 		( select ) => {
 			const { getBlockAttributes: getAttributes } =
 				select( blockEditorStore );
@@ -294,6 +273,13 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 				isHidden:
 					!! ownerId &&
 					isHiddenIn( getAttributes( clientId )!, ownerName!, name! ),
+				isOnlyHere:
+					!! ownerId &&
+					!! getShown(
+						getAttributes( clientId )!,
+						ownerName!,
+						name!
+					),
 			};
 		},
 		[ clientId, ownerId, ownerName, name ]
@@ -309,14 +295,14 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 	// A block without a layout follows the space of the block around it.
 	const hasControls = ! supportsSpace( getBlockName( clientId )! );
 	const hiddenIds = hidden ? hidden.split( ',' ) : NOTHING;
-	const hide = ( id: string, isHiddenNow: boolean ) => {
+	const setShown = ( id: string, shown?: boolean ) => {
 		updateBlockAttributes(
 			id,
-			setHiddenInState(
+			setShowsInState(
 				getBlockAttributes( id )!,
 				ownerName!,
 				name!,
-				isHiddenNow
+				shown
 			)
 		);
 		markAsPersistent();
@@ -378,11 +364,33 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 				<SwitchControl
 					label={ __( 'Show this block' ) }
 					checked={ ! isHidden }
-					onCheckedChange={ ( isShown ) =>
-						hide( clientId, ! isShown )
-					}
+					onCheckedChange={ ( isShown ) => {
+						const others = isOnlyInOthers(
+							getBlockAttributes( clientId )!,
+							ownerName!,
+							name!
+						);
+						// A block that only shows in other states is hidden here without more.
+						if ( isShown ) {
+							setShown( clientId, others || undefined );
+						} else {
+							setShown( clientId, others ? undefined : false );
+						}
+					} }
 				/>
 			) }
+			{ ! isOwner &&
+				! isHidden &&
+				! designed.isInner &&
+				! name!.startsWith( '@' ) && (
+					<SwitchControl
+						label={ __( 'Only in this state' ) }
+						checked={ isOnlyHere }
+						onCheckedChange={ ( isOnly ) =>
+							setShown( clientId, isOnly || undefined )
+						}
+					/>
+				) }
 			{ ( isStyled || hiddenIds.length > 0 ) && (
 				<Stack direction="column" gap="xs">
 					<Text variant="heading-sm" render={ <h4 /> }>
@@ -410,7 +418,7 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 									name!
 								) }
 								onReset={ () => {
-									hide( id, false );
+									setShown( id );
 									if (
 										hasStylesIn(
 											getBlockName( id )!,

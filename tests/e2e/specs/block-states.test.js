@@ -178,4 +178,88 @@ test.describe( 'States of blocks', () => {
 		await page.goto( `/?p=${ id }` );
 		await expect( page.getByText( 'Pick an article' ) ).toBeVisible();
 	} );
+
+	test( 'shows other content in the states of a form', async ( { admin, browser, editor, muPlugin, page } ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'form-with-states',
+			await readFile( join( __dirname, '../assets/form-with-states.php' ), 'utf8' )
+		);
+		await admin.createNewPost( { title: 'Contact' } );
+		await editor.insertBlock( {
+			name: 'example/form',
+			innerBlocks: [
+				{ name: 'core/paragraph', attributes: { content: 'Write to us' } },
+				{ name: 'core/group', innerBlocks: [ { name: 'core/heading', attributes: { content: 'Thank you' } } ] },
+				{ name: 'core/group', innerBlocks: [ { name: 'core/paragraph', attributes: { content: 'Check the address' } } ] },
+			],
+		} );
+		await editor.openDocumentSettingsSidebar();
+		const form = editor.canvas.locator( '[data-type="example/form"]' );
+		const groups = form.locator( '[data-type="core/group"]' );
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		for ( const [ index, state ] of [ 'Success', 'Error' ].entries() ) {
+			await editor.selectBlocks( form );
+			await pickState( page, state );
+			await editor.selectBlocks( groups.nth( index ) );
+			await settings.getByRole( 'switch', { name: 'Only in this state' } ).click();
+			await settings.getByRole( 'button', { name: 'Done' } ).click();
+		}
+		await editor.selectBlocks( editor.canvas.getByText( 'Write to us' ) );
+		await expect( groups.nth( 0 ) ).toBeHidden();
+		await expect( groups.nth( 1 ) ).toBeHidden();
+
+		// Selecting something in a message shows its state.
+		const { innerBlocks } = ( await editor.getBlocks( { full: true } ) )[ 0 ];
+		for ( const [ shown, hidden, state ] of [ [ 2, 0, 'Error' ], [ 1, 1, 'Success' ] ] ) {
+			await page.evaluate(
+				( clientId ) => window.wp.data.dispatch( 'core/block-editor' ).selectBlock( clientId ),
+				innerBlocks[ shown ].innerBlocks[ 0 ].clientId
+			);
+			await expect( settings.getByRole( 'heading', { name: `Editing “${ state }”` } ) ).toBeVisible();
+			await expect( groups.nth( shown - 1 ) ).toBeVisible();
+			await expect( groups.nth( hidden ) ).toBeHidden();
+		}
+
+		// The site: a message that appears is read out, and the first problem gets the focus.
+		const id = await editor.publishPost();
+		await page.goto( `/?p=${ id }` );
+		const thanks = page.locator( 'form' ).getByRole( 'heading', { name: 'Thank you' } );
+		const problem = page.locator( 'form' ).getByText( 'Check the address' );
+		const email = page.getByRole( 'textbox', { name: 'Email' } );
+		await expect( page.getByText( 'Write to us' ) ).toBeVisible();
+		await expect( thanks ).toBeHidden();
+		await expect( problem ).toBeHidden();
+		await email.fill( 'no' );
+		await page.keyboard.press( 'Enter' );
+		await expect( problem ).toBeVisible();
+		await expect( email ).toBeFocused();
+		await expect( email ).toHaveValue( 'no' );
+		await expect( email ).toHaveAccessibleDescription( /Check the address/ );
+		await expect( page.locator( '#a11y-speak-assertive' ) ).toHaveText( /^Check the address/ );
+		await email.fill( 'a@example.com' );
+		await page.keyboard.press( 'Enter' );
+		await expect( thanks ).toBeVisible();
+		await expect( problem ).toBeHidden();
+		await expect( page.locator( '#a11y-speak-polite' ) ).toHaveText( /^Thank you/ );
+
+		// Without JavaScript, the next page has the state.
+		const context = await browser.newContext( { javaScriptEnabled: false, baseURL: page.url() } );
+		await context.addCookies( await page.context().cookies() );
+		const plain = await context.newPage();
+		await plain.goto( page.url() );
+		for ( const [ address, shown, hidden ] of [
+			[ 'no', 'Check the address', 'Thank you' ],
+			[ 'a@example.com', 'Thank you', 'Check the address' ],
+		] ) {
+			await plain.getByRole( 'textbox', { name: 'Email' } ).fill( address );
+			await plain.getByRole( 'button', { name: 'Send' } ).click();
+			await expect( plain.getByText( shown ) ).toBeVisible();
+			await expect( plain.getByText( hidden ) ).toBeHidden();
+			// What someone typed stays, so that they can correct it.
+			await expect( plain.getByRole( 'textbox', { name: 'Email' } ) ).toHaveValue( address === 'no' ? 'no' : '' );
+		}
+		await context.close();
+	} );
 } );

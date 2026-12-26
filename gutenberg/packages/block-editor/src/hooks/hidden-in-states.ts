@@ -1,6 +1,7 @@
 import { hasBlockSupport } from '@wordpress/blocks';
 import { useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
+import { splitSelectorList } from '@wordpress/global-styles-engine';
 import { useSettings } from '../components/use-settings';
 import { store as blockEditorStore } from '../store';
 import {
@@ -80,6 +81,23 @@ function useBlockProps( {
 		const isHiddenIn = ( blockName: string, name: string ) =>
 			getStates( metadata )?.[ blockName ]?.[ name ] === false;
 
+		// It shows in any of these, and nowhere else.
+		const only = Object.entries( getStates( metadata ) ?? {} ).flatMap(
+			( [ blockName, states ] ) =>
+				getBlockCustomStates( blockName )
+					.filter(
+						( { name, isInner } ) =>
+							! isInner && states?.[ name ] === true
+					)
+					// Without `:is()`, because Safari does not notice when a `:has()` in it changes.
+					.flatMap( ( { name, selector } ) => [
+						...splitSelectorList( selector ).map(
+							( part ) => `${ part } *`
+						),
+						`[${ STATE_ATTRIBUTE }="${ name }"] *`,
+					] )
+		);
+
 		return ( JSON.parse( owners ) as [ string, string? ][] )
 			.flatMap( ( [ blockName, owner ] ) => {
 				const states = getBlockCustomStates( blockName )
@@ -116,6 +134,11 @@ function useBlockProps( {
 					),
 				];
 			} )
+			.concat(
+				only.length
+					? getHidingCSS( `${ block }:not(${ only.join() })` )
+					: []
+			)
 			.join( '' );
 	}, [ clientId, metadata, owners, settings ] );
 	useStyleOverride( { css } );

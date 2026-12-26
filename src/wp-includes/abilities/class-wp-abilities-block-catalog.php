@@ -96,7 +96,7 @@ final class WP_Abilities_Block_Catalog {
 						),
 						'states'               => array(
 							'type'        => 'array',
-							'description' => __( 'States that the block can be in, such as an open accordion item. Each one can have styles in the `style` attribute, under its name: `{"style":{"-open":{"color":{"background":"var:preset|color|contrast"}}}}`. A block inside of it can be hidden in the state with `{"metadata":{"blockVisibility":{"states":{"core/query":{"-no-results":false}}}}}`.' ),
+							'description' => __( 'States that the block can be in, such as an open accordion item. Each one can have styles in the `style` attribute, under its name: `{"style":{"-open":{"color":{"background":"var:preset|color|contrast"}}}}`. A block inside of it can be hidden in the state with `{"metadata":{"blockVisibility":{"states":{"core/query":{"-no-results":false}}}}}`. With `true`, it only shows in that state.' ),
 							'items'       => array(
 								'type'                 => 'object',
 								'additionalProperties' => false,
