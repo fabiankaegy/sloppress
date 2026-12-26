@@ -85,6 +85,21 @@ class Tests_Abilities_API_WpAbilityAccessTokens extends WP_UnitTestCase {
 		$this->assertSame( array( 'off', 'app' ), $this->get_access() );
 	}
 
+	/**
+	 * Without the scope to manage the site, the current user has no roles for the code that runs.
+	 */
+	public function test_the_limits_of_the_role_count_with_every_scope(): void {
+		foreach ( array( array( 'read', 'write' ), array( 'read', 'write', 'manage' ) ) as $scopes ) {
+			$this->claims['scopes'] = $scopes;
+			$this->log_in();
+			$this->assertSame( array( 'allow', '' ), $this->get_access() );
+			wp_update_ability_access_settings( 'roles', 'administrator', array( 'groups' => array( 'plugins' => 'read' ) ) );
+			$this->assertSame( array( 'off', 'role' ), $this->get_access(), implode( ' ', $scopes ) );
+			wp_update_ability_access_settings( 'roles', 'administrator', array( 'groups' => array( 'plugins' => null ) ) );
+			WP_Access_Token_Guard::reset();
+		}
+	}
+
 	public function test_the_scopes_count_too(): void {
 		$this->claims['scopes'] = array( 'read' );
 		$this->log_in();

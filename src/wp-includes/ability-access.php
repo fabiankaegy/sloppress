@@ -272,7 +272,9 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 	$add( $exception, 'site', sprintf( 'off' === $exception ? __( '“%s” is off for apps and AI on this site.' ) : __( '“%s” has a limit for apps and AI on this site.' ), $ability->get_label() ) );
 
 	$is_app = 'app' === ( $args['level'] ?? '' );
-	$roles  = $args['roles'] ?? array_values( wp_get_current_user()->roles );
+	// Not from wp_get_current_user(): the limits of an access token take the roles out of that object.
+	$user  = get_userdata( get_current_user_id() );
+	$roles = $args['roles'] ?? ( $user ? array_values( $user->roles ) : array() );
 	$scopes = array_filter( array_intersect_key( $settings['roles'], array_flip( $roles ) ), static fn( $scope ) => null !== _wp_get_ability_answer( $scope, $name, $group, $effects ) );
 	if ( $is_app ) {
 		// The role depends on the person who uses the app.
