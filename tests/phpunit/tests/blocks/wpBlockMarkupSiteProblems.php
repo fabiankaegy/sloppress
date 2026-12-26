@@ -21,7 +21,7 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 	 * @return array[] Problems.
 	 */
 	private static function find_problems( string $content, string $post_type = '' ): array {
-		$codes = array( 'wrong_nesting', 'unknown_value', 'unsupported_style', 'unsafe_html' );
+		$codes = array( 'wrong_nesting', 'unknown_value', 'unsupported_style', 'unsafe_html', 'raw_html', 'hidden_with_css' );
 		return array_values( array_filter( WP_Block_Markup::validate( $content, $post_type ), static fn( $problem ) => in_array( $problem['code'], $codes, true ) ) );
 	}
 
@@ -304,6 +304,58 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Agents write HTML when they do not find a block. It works, and nobody can change it.
+	 *
+	 * @dataProvider data_raw_html
+	 *
+	 * @param string $content  Block markup.
+	 * @param string $expected A part of the message, or an empty string if it is fine.
+	 */
+	public function test_finds_html_in_place_of_blocks( string $content, string $expected ) {
+		$problems = self::find_problems( $content );
+
+		$this->assertSame( '' === $expected ? array() : array( 'raw_html' ), array_column( $problems, 'code' ) );
+		$this->assertStringContainsString( $expected, $problems[0]['message'] ?? '' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function data_raw_html(): array {
+		$get_html = static fn( string $html ): string => "<!-- wp:html -->{$html}<!-- /wp:html -->";
+		$get_text = static fn( string $html ): string => "<!-- wp:paragraph --><p>{$html}</p><!-- /wp:paragraph -->";
+		return array(
+			'text'                   => array( $get_html( '<h2>Title</h2><p>Text</p><ul><li>One</li></ul>' ), 'core/heading, core/paragraph, core/list' ),
+			'layout'                 => array( $get_html( '<div style="display:grid"><div></div></div>' ), 'core/group' ),
+			'form'                   => array( $get_html( '<form action="/send"><input name="email"></form>' ), '<form>, <input>' ),
+			'frame'                  => array( $get_html( '<div class="video"><iframe src="https://example.com/"></iframe></div>' ), '' ),
+			'script'                 => array( $get_html( '<script src="https://example.com/a.js"></script>' ), '' ),
+			'control in a text'      => array( $get_text( 'What is <button popovertarget="a">Raku</button>?' ), '<button>' ),
+			'style in a text'        => array( $get_text( 'A <span style="color:red">red</span> word' ), 'inline styles' ),
+			'color of the editor'    => array( $get_text( 'A <mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-accent-1-color">red</mark> word' ), '' ),
+			'style of the paragraph' => array( '<!-- wp:paragraph {"style":{"color":{"text":"#ff0000"}}} --><p class="has-text-color" style="color:#ff0000">Text</p><!-- /wp:paragraph -->', '' ),
+			'block with a control'   => array( '<!-- wp:search {"label":"Search"} /-->', '' ),
+		);
+	}
+
+	/**
+	 * Hiding is not the same as not showing it to somebody.
+	 */
+	public function test_finds_what_only_css_hides() {
+		$get_block = static fn( array $style ): string => get_comment_delimited_block_content( 'core/paragraph', array( 'style' => $style ), '<p>130 €</p>' );
+		foreach ( array(
+			array( 'css' => 'display: none; &:is(body.logged-in *) { display: block; }' ),
+			array( '@mobile' => array( 'css' => 'visibility:hidden' ) ),
+		) as $style ) {
+			$this->assertSame( array( 'hidden_with_css' ), array_column( self::find_problems( $get_block( $style ) ), 'code' ) );
+		}
+		$this->assertSame( array(), self::find_problems( $get_block( array( 'css' => 'letter-spacing: 1px' ) ) ) );
+		$this->assertSame( array(), self::find_problems( '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"mobile":false}}}} --><p>130 €</p><!-- /wp:paragraph -->' ) );
+	}
+
+	/**
 	 * @dataProvider data_scripts
 	 *
 	 * @param string $content  Block markup.
@@ -322,13 +374,14 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 	 */
 	public static function data_scripts(): array {
 		return array(
-			'link in text'         => array( '<!-- wp:paragraph --><p><a href=" java&#10;script:alert(1)">Hi</a></p><!-- /wp:paragraph -->', 1 ),
-			'button'               => array( '<!-- wp:buttons --><!-- wp:button --><div class="wp-block-button"><a href="JavaScript:alert(1)">Hi</a></div><!-- /wp:button --><!-- /wp:buttons -->', 1 ),
-			'in the block comment' => array( '<!-- wp:navigation --><!-- wp:navigation-link {"label":"x","url":"javascript:alert(1)"} /--><!-- /wp:navigation -->', 1 ),
-			'data URL'             => array( '<!-- wp:paragraph --><p><a href="data:text/html,<b>">Hi</a></p><!-- /wp:paragraph -->', 1 ),
-			'event handler'        => array( '<!-- wp:paragraph --><p><b onclick="alert(1)">Hi</b><script>1</script></p><!-- /wp:paragraph -->', 2 ),
-			'safe'                 => array( '<!-- wp:paragraph --><p>javascript: <a href="/javascript:1">Hi</a><img src="data:image/png;base64,AA"></p><!-- /wp:paragraph -->', 0 ),
-			'own HTML'             => array( '<!-- wp:html --><script>1</script><!-- /wp:html -->', 0 ),
+			'link in text'          => array( '<!-- wp:paragraph --><p><a href=" java&#10;script:alert(1)">Hi</a></p><!-- /wp:paragraph -->', 1 ),
+			'button'                => array( '<!-- wp:buttons --><!-- wp:button --><div class="wp-block-button"><a href="JavaScript:alert(1)">Hi</a></div><!-- /wp:button --><!-- /wp:buttons -->', 1 ),
+			'in the block comment'  => array( '<!-- wp:navigation --><!-- wp:navigation-link {"label":"x","url":"javascript:alert(1)"} /--><!-- /wp:navigation -->', 1 ),
+			'data URL'              => array( '<!-- wp:paragraph --><p><a href="data:text/html,<b>">Hi</a></p><!-- /wp:paragraph -->', 1 ),
+			'event handler'         => array( '<!-- wp:paragraph --><p><b onclick="alert(1)">Hi</b><script>1</script></p><!-- /wp:paragraph -->', 2 ),
+			'elements for the page' => array( '<!-- wp:paragraph --><p><iframe srcdoc="x"></iframe><base href="/x"><style>x</style></p><!-- /wp:paragraph -->', 4 ),
+			'safe'                  => array( '<!-- wp:paragraph --><p>javascript: <a href="/javascript:1">Hi</a><img src="data:image/png;base64,AA"></p><!-- /wp:paragraph -->', 0 ),
+			'own HTML'              => array( '<!-- wp:html --><script>1</script><!-- /wp:html -->', 0 ),
 		);
 	}
 

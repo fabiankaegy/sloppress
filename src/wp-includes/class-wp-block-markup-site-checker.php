@@ -20,6 +20,37 @@
 final class WP_Block_Markup_Site_Checker {
 
 	/**
+	 * Blocks that are a text. Others can have controls of their own, such as a search.
+	 *
+	 * @since 7.3.0
+	 */
+	private const TEXT_BLOCKS = array( 'core/heading', 'core/list-item', 'core/paragraph', 'core/preformatted', 'core/pullquote', 'core/verse' );
+
+	/**
+	 * What to use in place of some tags.
+	 *
+	 * @since 7.3.0
+	 */
+	private const BLOCKS_FOR_TAGS = array(
+		'BLOCKQUOTE' => 'core/quote',
+		'DETAILS'    => 'core/details',
+		'DIV'        => 'core/group',
+		'H1'         => 'core/heading',
+		'H2'         => 'core/heading',
+		'H3'         => 'core/heading',
+		'H4'         => 'core/heading',
+		'H5'         => 'core/heading',
+		'H6'         => 'core/heading',
+		'IMG'        => 'core/image',
+		'OL'         => 'core/list',
+		'P'          => 'core/paragraph',
+		'SECTION'    => 'core/group',
+		'TABLE'      => 'core/table',
+		'UL'         => 'core/list',
+		'VIDEO'      => 'core/video',
+	);
+
+	/**
 	 * Attributes that have the slug of a design token, with its type, the block support that adds the
 	 * attribute, and the end of the CSS class for it.
 	 *
@@ -152,6 +183,8 @@ final class WP_Block_Markup_Site_Checker {
 			$has_html = '' !== trim( $block['innerHTML'] );
 			$this->check_attributes( $block_type, $attributes, $has_html, $block_path );
 			$this->check_scripts( $name, $attributes, $block['innerHTML'], $block_path );
+			$this->check_raw_html( $name, $block['innerHTML'], $block_path );
+			$this->check_hidden( $block['attrs']['style'] ?? null, $block_path );
 			$this->check_bits( $block['innerHTML'], $block_path );
 			if ( 'core/block' === $name ) {
 				$this->check_instance( $attributes, $block['innerBlocks'], $block_path, $ancestors );
@@ -608,9 +641,13 @@ final class WP_Block_Markup_Site_Checker {
 		while ( $processor->next_tag() ) {
 			if ( 'SCRIPT' === $processor->get_tag() ) {
 				$this->add_problem( $path, 'unsafe_html', __( 'The HTML has a script.' ) );
+			} elseif ( in_array( $processor->get_tag(), array( 'BASE', 'STYLE', 'IFRAME' ), true ) ) {
+				// These belong into a block for HTML: a frame can run a script, and the others change the whole page.
+				/* translators: %s: Name of an HTML element. */
+				$this->add_problem( $path, 'unsafe_html', sprintf( __( 'The HTML has the element `%s`, which this block does not use.' ), strtolower( $processor->get_tag() ) ) );
 			}
 			foreach ( $processor->get_attribute_names_with_prefix( '' ) ?? array() as $attribute ) {
-				if ( str_starts_with( $attribute, 'on' ) ) {
+				if ( str_starts_with( $attribute, 'on' ) || 'srcdoc' === $attribute ) {
 					/* translators: %s: Name of an HTML attribute. */
 					$this->add_problem( $path, 'unsafe_html', sprintf( __( 'The HTML attribute `%s` runs a script.' ), $attribute ) );
 				} elseif ( in_array( $attribute, wp_kses_uri_attributes(), true ) && self::is_script( (string) $processor->get_attribute( $attribute ) ) ) {
@@ -618,6 +655,87 @@ final class WP_Block_Markup_Site_Checker {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Finds HTML in place of blocks. It works, but people can not change it without knowing HTML, and it does not follow
+	 * the design of the site.
+	 *
+	 * A Custom HTML block is right for something from another service, such as a frame or a script.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Block name.
+	 * @param string $html HTML of the block, without its inner blocks.
+	 * @param string $path Where the block is.
+	 */
+	private function check_raw_html( string $name, string $html, string $path ): void {
+		$is_html_block = 'core/html' === $name;
+		if ( ! $is_html_block && ! in_array( $name, self::TEXT_BLOCKS, true ) ) {
+			return;
+		}
+
+		$controls  = array();
+		$blocks    = array();
+		$has_text  = false;
+		$has_embed = false;
+		$has_style = false;
+		$processor = new WP_HTML_Tag_Processor( $html );
+		$is_first  = true;
+		while ( $processor->next_token() ) {
+			if ( '#text' === $processor->get_token_name() ) {
+				$has_text = $has_text || '' !== trim( $processor->get_modifiable_text() );
+				continue;
+			}
+			if ( '#tag' !== $processor->get_token_type() || $processor->is_tag_closer() ) {
+				continue;
+			}
+			$tag = $processor->get_tag();
+			if ( in_array( $tag, array( 'BUTTON', 'FORM', 'INPUT', 'SELECT', 'TEXTAREA' ), true ) ) {
+				$controls[] = '<' . strtolower( $tag ) . '>';
+			}
+			if ( isset( self::BLOCKS_FOR_TAGS[ $tag ] ) ) {
+				$blocks[] = self::BLOCKS_FOR_TAGS[ $tag ];
+			}
+			$has_embed = $has_embed || in_array( $tag, array( 'CANVAS', 'IFRAME', 'SCRIPT', 'STYLE', 'SVG' ), true );
+			// The editor writes colors of a text as `mark`. The first tag is the block itself.
+			$has_style = $has_style || ( ! $is_first && 'MARK' !== $tag && null !== $processor->get_attribute( 'style' ) );
+			$is_first  = false;
+		}
+
+		$advice = function_exists( 'wp_create_gap' )
+			? __( 'If no block, pattern, or style can do this, say so, and use `core/gap-record` if the person wants it.' )
+			: __( 'If no block, pattern, or style can do this, say so.' );
+		if ( $controls ) {
+			/* translators: %s: HTML tags. */
+			$this->add_problem( $path, 'raw_html', sprintf( __( 'This has controls in raw HTML (%s), which nobody can change in the editor.' ), implode( ', ', array_unique( $controls ) ) ) . ' ' . $advice );
+		} elseif ( $is_html_block && ( $has_text || ( $blocks && ! $has_embed ) ) ) {
+			$this->add_problem( $path, 'raw_html', __( 'People can only change this as code, and it does not follow the design of the site. Blocks for it:' ), $blocks ? array_values( array_unique( $blocks ) ) : array( 'core/paragraph' ) );
+		} elseif ( ! $is_html_block && $has_style ) {
+			$this->add_problem( $path, 'raw_html', __( 'The text has a tag with inline styles, which nobody can change in the editor. Use the attributes of the block, or its styles.' ) . ' ' . $advice );
+		}
+	}
+
+	/**
+	 * Finds CSS of a block that hides something. Visitors still get it, and everybody can find it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed  $style The `style` attribute, or a part of it.
+	 * @param string $path  Where the block is.
+	 */
+	private function check_hidden( $style, string $path ): void {
+		if ( ! is_array( $style ) ) {
+			return;
+		}
+		array_walk_recursive(
+			$style,
+			function ( $value, $key ) use ( $path ): void {
+				if ( 'css' === $key && is_string( $value ) && preg_match( '/display\s*:\s*none|visibility\s*:\s*hidden/i', $value ) ) {
+					$this->add_problem( $path, 'hidden_with_css', __( 'CSS only hides this. It is still on the page, and everybody can find it. To hide a block at a screen size, use `blockVisibility` in its `metadata`. If only some people may see something, such as prices for members, no style can do that, so say so.' ) );
+				}
+			}
+		);
 	}
 
 	/**
@@ -678,11 +796,12 @@ final class WP_Block_Markup_Site_Checker {
 	 * Checks if a URL runs a script when someone opens it.
 	 *
 	 * @since 7.3.0
+	 * @access private
 	 *
 	 * @param string $url URL.
 	 * @return bool Whether it does.
 	 */
-	private static function is_script( string $url ): bool {
+	public static function is_script( string $url ): bool {
 		// Browsers ignore spaces and control characters in the scheme.
 		return 1 === preg_match( '~^(?:javascript:|vbscript:|data:(?!(?:audio|font|image|video)/))~i', preg_replace( '/[\x00-\x20]+/', '', $url ) );
 	}

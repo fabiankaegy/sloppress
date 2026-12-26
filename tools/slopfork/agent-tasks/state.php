@@ -33,7 +33,7 @@ function agent_tasks_compare( WP_Post $post ): ?array {
 }
 
 $posts = array();
-foreach ( $wpdb->get_results( "SELECT * FROM {$wpdb->posts} WHERE post_type <> 'revision' AND post_status <> 'auto-draft' ORDER BY ID" ) as $item ) {
+foreach ( $wpdb->get_results( "SELECT * FROM {$wpdb->posts} WHERE post_type NOT IN ( 'revision', 'wp_change' ) AND post_status <> 'auto-draft' ORDER BY ID" ) as $item ) {
 	$has_blocks = ! in_array( $item->post_type, array( 'attachment', 'wp_global_styles' ), true );
 
 	$posts[ $item->ID ] = array(
@@ -58,9 +58,18 @@ foreach ( $wpdb->get_results( "SELECT * FROM {$wpdb->posts} WHERE post_type <> '
 	);
 }
 
+$categories = get_terms(
+	array(
+		'taxonomy'   => 'category',
+		'hide_empty' => false,
+	)
+);
+
 echo wp_json_encode(
 	array(
-		'posts' => $posts,
-		'css'   => wp_get_global_stylesheet(),
+		'posts'      => $posts,
+		'categories' => array_map( static fn( $category ) => array( $category->name, $category->slug, $category->parent, $category->count ), $categories ),
+		'tagline'    => get_option( 'blogdescription' ),
+		'css'        => wp_get_global_stylesheet(),
 	)
 );

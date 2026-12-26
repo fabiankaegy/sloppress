@@ -74,6 +74,19 @@ test.describe( 'The login', () => {
 		expect( posts ).toHaveLength( 2 );
 	} );
 
+	test( 'leaves the focus where someone is typing', async ( {
+		loggedOutPage: page,
+	} ) => {
+		// WordPress focuses the name 200 ms after the form is there.
+		await page.goto( LOGIN, { waitUntil: 'commit' } );
+		await page.locator( '#user_pass' ).focus();
+		await page.keyboard.type( 'my secret password', { delay: 40 } );
+		await expect( page.locator( '#user_pass' ) ).toHaveValue(
+			'my secret password'
+		);
+		await expect( page.locator( '#user_login' ) ).toHaveValue( '' );
+	} );
+
 	test( 'moves to the lost password and back', async ( {
 		loggedOutPage: page,
 	} ) => {

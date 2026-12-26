@@ -181,6 +181,17 @@ describe( 'A list on a phone', () => {
 			.element( getRow().getByText( 'Count' ) )
 			.not.toBeInTheDocument();
 		expect( getTop( '12 replies' ) ).toBe( getTop( 'Ana' ) );
+		// There is a dot between two values, and none after the last one.
+		const getEnd = ( text: string ) =>
+			getComputedStyle(
+				getRow()
+					.getByText( text )
+					.element()
+					.closest( '.admin-app__phone-value' )!,
+				'::after'
+			).content;
+		expect( getEnd( 'Ana' ) ).toContain( '·' );
+		expect( getEnd( '12 replies' ) ).toBe( 'none' );
 	} );
 
 	it( 'keeps its cells and the focus when the server sends the same fields again', async () => {

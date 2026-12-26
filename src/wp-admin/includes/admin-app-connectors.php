@@ -276,7 +276,7 @@ function wp_admin_app_save_connector( $id, $value ) {
 	$connector = wp_get_connector( $id );
 	if ( ! empty( $connector['provides'] ) ) {
 		$result = is_string( $value ) ? wp_connect_connector( $id, $value ) : new WP_Error( 'no_key', __( 'This connector has no key.' ) );
-		return is_wp_error( $result ) ? $result : null;
+		return is_wp_error( $result ) ? $result : wp_get_connector_state( $id )['state'];
 	}
 	$auth    = $connector['authentication'] ?? array();
 	$setting = $auth['setting_name'] ?? '';

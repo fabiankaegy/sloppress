@@ -51,6 +51,14 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		);
 	}
 
+	/**
+	 * In a network, only super admins save HTML without a filter. For all others, WordPress
+	 * writes the blocks again, so their source is not exactly what a test has sent.
+	 */
+	private function get_stored( int $id ): string {
+		return get_post( $id )->post_content;
+	}
+
 	private function execute( string $ability, int $id, array $input = array() ) {
 		$where = array(
 			'type' => 'page',
@@ -214,9 +222,10 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 	public function test_saves_a_change_and_returns_the_blocks() {
 		$this->log_in( 'editor' );
 		$id     = $this->create_page();
+		$stored = $this->get_stored( $id );
 		$result = $this->execute( 'update', $id, $this->get_edit( $id, 'Back\\slash' ) );
 
-		$this->assertSame( str_replace( 'Hi', 'Back\\slash', self::CONTENT ), get_post( $id )->post_content );
+		$this->assertSame( str_replace( 'Hi', 'Back\\slash', $stored ), get_post( $id )->post_content );
 		$this->assertSame( 'Back\\slash', $result['blocks'][0]['text'] );
 		$this->assertSame( $this->execute( 'get', $id )['blocks'][0], $result['blocks'][0] );
 		$this->assertSame( array( 'ref', 'name' ), array_keys( $result['blocks'][1] ) );
@@ -250,13 +259,14 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 	public function test_makes_a_revision_that_says_what_changed() {
 		$this->log_in( 'editor' );
 		$id     = $this->create_page();
+		$stored = $this->get_stored( $id );
 		$result = $this->execute( 'update', $id, $this->get_edit( $id, 'New' ) );
 
 		// The content before the first change must also have a revision.
 		$revisions = wp_get_post_revisions( $id );
 		$this->assertCount( 2, $revisions );
 		$this->assertSame( $result['revision'], array_key_first( $revisions ) );
-		$this->assertSame( self::CONTENT, end( $revisions )->post_content );
+		$this->assertSame( $stored, end( $revisions )->post_content );
 		$this->assertSame( array( 'Changed Heading “Hi”.', '' ), array_values( $this->get_summaries( $id ) ) );
 
 		$this->assertArrayNotHasKey( 'revision', $this->execute( 'update', $id, $this->get_edit( $id, 'New' ) ) );
@@ -266,6 +276,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 	public function test_undoes_changes() {
 		$this->log_in( 'editor' );
 		$id     = $this->create_page();
+		$stored = $this->get_stored( $id );
 		$first  = $this->execute( 'update', $id, $this->get_edit( $id, 'First' ) );
 		$second = $this->execute( 'update', $id, $this->get_edit( $id, 'Second \\' ) );
 		wp_update_post(
@@ -284,7 +295,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$undone = $this->execute( 'undo', $id, array( 'revision' => $second['revision'] ) );
 		$this->assertSame( 'First', $undone['blocks'][0]['text'] );
 		$this->execute( 'undo', $id, array( 'revision' => $first['revision'] ) );
-		$this->assertSame( self::CONTENT, get_post( $id )->post_content );
+		$this->assertSame( $stored, get_post( $id )->post_content );
 		$this->assertSame( 'New title', get_post( $id )->post_title );
 		$this->assertSame( 'Undone: Changed Heading “Hi”.', current( $this->get_summaries( $id ) ) );
 
@@ -488,15 +499,16 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 
 	public function test_needs_a_user_who_can_edit_the_post() {
 		$this->log_in( 'editor' );
-		$id   = $this->create_page();
-		$edit = $this->get_edit( $id, 'New' );
+		$id     = $this->create_page();
+		$stored = $this->get_stored( $id );
+		$edit   = $this->get_edit( $id, 'New' );
 
 		$this->log_in( 'author' );
 		foreach ( array( $this->execute( 'get', $id ), $this->execute( 'update', $id, $edit ), $this->execute( 'undo', $id, array( 'revision' => 1 ) ) ) as $error ) {
 			$this->assertWPError( $error );
 			$this->assertSame( 'ability_invalid_permissions', $error->get_error_code() );
 		}
-		$this->assertSame( self::CONTENT, get_post( $id )->post_content );
+		$this->assertSame( $stored, get_post( $id )->post_content );
 	}
 
 	public function test_needs_the_right_type() {
@@ -575,6 +587,67 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 
 		$this->assertSame( 'Hi', $result['blocks'][0]['text'] );
 		$this->assertStringContainsString( 'line-height:2', get_post( $result['id'] )->post_content );
+	}
+
+	/**
+	 * A text from a stranger can tell an agent what to write, and an administrator can save all HTML.
+	 *
+	 * @dataProvider data_html_that_runs_or_changes_the_page
+	 */
+	public function test_changes_nothing_when_html_runs_or_changes_the_page( string $html ) {
+		$this->log_in( 'administrator' );
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+		}
+		$this->assertTrue( current_user_can( 'unfiltered_html' ) );
+		$id     = $this->create_with_paragraphs( array( 'Text' ), array( 'post_type' => 'page' ) );
+		$before = get_post( $id )->post_content;
+		$ref    = $this->execute( 'get', $id )['blocks'][0]['ref'];
+		$edits  = array(
+			array(
+				'action'     => 'update',
+				'ref'        => $ref,
+				'attributes' => array( 'content' => $html ),
+			),
+			array(
+				'action' => 'insert',
+				'blocks' => array( $this->get_paragraph( $html ) ),
+			),
+			array(
+				'action'  => 'replace',
+				'find'    => 'Text',
+				'replace' => $html,
+			),
+		);
+		foreach ( $edits as $edit ) {
+			$result = $this->execute( 'update', $id, array( 'edits' => array( $edit ) ) );
+			clean_post_cache( $id );
+			$content = get_post( $id )->post_content;
+			if ( 'replace' === $edit['action'] && ! is_wp_error( $result ) ) {
+				// It puts in a text, so people see the tags, and they do nothing.
+				$this->assertStringNotContainsString( $html, $content );
+				$this->assertSame( array(), array_filter( WP_Block_Markup::validate( $content, 'page' ), static fn( $problem ) => 'unsafe_html' === $problem['code'] ) );
+				continue;
+			}
+			$this->assertSame( 'unsafe_html', $result->get_error_code(), $edit['action'] );
+			$this->assertSame( $before, $content );
+		}
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function data_html_that_runs_or_changes_the_page(): array {
+		return array(
+			'script'         => array( 'A<script>alert(1)</script>' ),
+			'event'          => array( '<img src="x" onerror="alert(1)">' ),
+			'frame'          => array( '<iframe src="https://example.com/"></iframe>' ),
+			'frame with own' => array( '<iframe srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"></iframe>' ),
+			'style'          => array( '<style>body{display:none}</style>' ),
+			'base'           => array( '<base href="https://example.com/">Text' ),
+		);
 	}
 
 	public function test_creates_nothing_if_there_is_a_problem_with_a_block() {
@@ -699,6 +772,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 	private function get_content_of_each_ability( array $blocks ): array {
 		$created = $this->create( array( 'blocks' => $blocks ) );
 		$id      = $this->create_page();
+		$stored  = $this->get_stored( $id );
 		$insert  = array(
 			'action'   => 'insert',
 			'blocks'   => $blocks,
@@ -708,7 +782,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$this->assertNotWPError( $this->execute( 'update', $id, array( 'edits' => array( $insert ) ) ) );
 		return array(
 			'core/content-create'        => get_post( $created['id'] )->post_content,
-			'core/content-blocks-update' => str_replace( "\n\n" . self::CONTENT, '', get_post( $id )->post_content ),
+			'core/content-blocks-update' => str_replace( "\n\n" . $stored, '', get_post( $id )->post_content ),
 			'core/block-markup-create'   => wp_get_ability( 'core/block-markup-create' )->execute( array( 'blocks' => $blocks ) )['content'],
 		);
 	}
@@ -777,6 +851,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 			),
 		);
 		$id      = $this->create_page();
+		$stored  = $this->get_stored( $id );
 		$insert  = static fn( array $block ): array => array(
 			'edits' => array(
 				array(
@@ -790,7 +865,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$error = $this->execute( 'update', $id, $insert( $block( 'Title' ) ) );
 		$this->assertWPError( $error );
 		$this->assertStringEndsWith( 'It has: Text.', $error->get_error_message() );
-		$this->assertSame( self::CONTENT, get_post( $id )->post_content );
+		$this->assertSame( $stored, get_post( $id )->post_content );
 
 		// The pattern can lose a name later. That must not stop other changes.
 		$this->assertNotWPError( $this->execute( 'update', $id, $insert( $block( 'Text' ) ) ) );
@@ -1064,6 +1139,120 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$this->assertSame( array(), $find( 'problems', array( 'search' => 'zebra' ) )['items'] );
 	}
 
+	/**
+	 * @dataProvider data_unfinished
+	 *
+	 * @param string   $content  Block markup.
+	 * @param string[] $expected A part of each message.
+	 */
+	public function test_finds_what_is_not_finished( string $content, array $expected ) {
+		$this->log_in( 'editor' );
+		$this->set_permalink_structure( '/%year%/%postname%/' );
+		create_initial_taxonomies();
+		flush_rewrite_rules();
+		self::factory()->category->create( array( 'slug' => 'news' ) );
+		update_option( 'show_on_front', 'page' );
+		update_option(
+			'page_for_posts',
+			self::factory()->post->create(
+				array(
+					'post_type' => 'page',
+					'post_name' => 'journal',
+				)
+			)
+		);
+		foreach ( array(
+			'about'  => 'publish',
+			'soon'   => 'draft',
+			'thrown' => 'publish',
+		) as $slug => $status ) {
+			$id = self::factory()->post->create(
+				array(
+					'post_type'   => 'page',
+					'post_name'   => $slug,
+					'post_title'  => $slug,
+					'post_status' => $status,
+				)
+			);
+
+			$content = str_replace( "[{$slug}]", (string) $id, $content );
+			if ( 'thrown' === $slug ) {
+				wp_trash_post( $id );
+			}
+		}
+		$id    = self::factory()->post->create( array( 'post_content' => $content ) );
+		$items = wp_get_ability( 'core/content-blocks-query' )->execute(
+			array(
+				'where' => array(
+					'only' => 'unfinished',
+					'ids'  => array( $id ),
+				),
+			)
+		)['items'];
+
+		$problems = $items ? array_merge( ...array_column( $items[0]['blocks'], 'problems' ) ) : array();
+		$this->assertCount( count( $expected ), $problems, implode( ' ', $problems ) );
+		foreach ( $expected as $index => $part ) {
+			$this->assertStringContainsString( $part, $problems[ $index ] );
+		}
+	}
+
+	/**
+	 * Visitors see the buttons of the pattern until somebody replaces them.
+	 */
+	public function test_finds_sample_buttons_of_patterns() {
+		$this->log_in( 'editor' );
+		$button  = static fn( string $text, string $attributes = '' ): string => "<!-- wp:button{$attributes} --><div class=\"wp-block-button\"><a class=\"wp-block-button__link wp-element-button\">{$text}</a></div><!-- /wp:button -->";
+		$pattern = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_content' => '<!-- wp:buttons {"metadata":{"name":"Actions","slot":{"type":"free"}}} --><div class="wp-block-buttons">' . $button( 'Start' ) . '</div><!-- /wp:buttons --><!-- wp:buttons --><div class="wp-block-buttons">' . $button( 'Named', ' {"metadata":{"name":"Button","bindings":{"url":{"source":"core/pattern-overrides"}}}}' ) . '</div><!-- /wp:buttons -->',
+			)
+		);
+		$find    = static function ( string $content ): array {
+			$id    = self::factory()->post->create( array( 'post_content' => $content ) );
+			$items = wp_get_ability( 'core/content-blocks-query' )->execute(
+				array(
+					'where' => array(
+						'only' => 'unfinished',
+						'ids'  => array( $id ),
+					),
+				)
+			)['items'];
+			return $items ? $items[0]['blocks'][0]['problems'] : array();
+		};
+
+		$this->assertCount( 2, $find( "<!-- wp:block {\"ref\":{$pattern}} /-->" ) );
+		$this->assertStringContainsString( '“Named”', $find( "<!-- wp:block {\"ref\":{$pattern}} --><!-- wp:slot {\"name\":\"Actions\"} --><!-- /wp:slot --><!-- /wp:block -->" )[0] );
+		$this->assertStringContainsString( '“Start”', $find( "<!-- wp:block {\"ref\":{$pattern},\"content\":{\"Button\":{\"url\":\"http://example.org/\"}}} /-->" )[0] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string[]}>
+	 */
+	public static function data_unfinished(): array {
+		$get_link   = static fn( string $url ): string => "<!-- wp:paragraph --><p><a href=\"{$url}\">Link</a></p><!-- /wp:paragraph -->";
+		$get_button = static fn( string $attributes ): string => "<!-- wp:buttons --><div class=\"wp-block-buttons\"><!-- wp:button --><div class=\"wp-block-button\"><a class=\"wp-block-button__link wp-element-button\"{$attributes}>Go</a></div><!-- /wp:button --></div><!-- /wp:buttons -->";
+		$title      = '<!-- wp:heading {"level":1} --><h1 class="wp-block-heading">Title</h1><!-- /wp:heading -->';
+		return array(
+			'button without a link'   => array( $get_button( '' ), array( 'button has no link' ) ),
+			'button with a link'      => array( $get_button( ' href="/about/"' ), array() ),
+			'button to nothing'       => array( $get_button( ' href="/abuot/"' ), array( '/abuot/ leads to nothing' ) ),
+			'link without an address' => array( $get_link( '#' ), array( 'no address' ) ),
+			'page'                    => array( $get_link( '/about/' ) . $get_link( 'http://example.org/about/#more' ), array() ),
+			'page that is not there'  => array( $get_link( 'http://example.org/abuot/' ), array( 'leads to nothing' ) ),
+			'page in the trash'       => array( $get_link( '/?page_id=[thrown]' ), array( 'in the trash' ) ),
+			'draft'                   => array( $get_link( '/?page_id=[soon]' ), array( '“soon” is not published' ) ),
+			'category'                => array( $get_link( '/category/news/' ) . $get_link( '/category/nwes/' ), array( '/category/nwes/' ) ),
+			'archives and files'      => array( $get_link( '/' ) . $get_link( '/journal/' ) . $get_link( '/2026/' ) . $get_link( '/feed/' ) . $get_link( '/wp-content/uploads/a.pdf' ) . $get_link( '/wp-login.php' ) . $get_link( '#more' ), array() ),
+			'other sites'             => array( $get_link( 'https://example.com/nothing/' ) . $get_link( 'mailto:a@example.com' ) . $get_link( 'tel:123' ), array() ),
+			'two main headings'       => array( $title . $get_link( '/about/' ) . $title, array( 'second main heading' ) ),
+			'one main heading'        => array( $title, array() ),
+		);
+	}
+
 	public function test_says_what_to_do_when_nothing_is_found() {
 		$this->log_in( 'editor' );
 
@@ -1097,6 +1286,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 				'post_content' => $content,
 			)
 		);
+		$content = $this->get_stored( $id );
 
 		// It is there more than once, so nothing changes, and the message says how to go on.
 		$error = $this->replace(
@@ -1295,6 +1485,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 	public function test_updating_content_says_how_to_change_blocks() {
 		$this->log_in( 'editor' );
 		$id     = $this->create_page();
+		$stored = $this->get_stored( $id );
 		$update = static function ( $data ) use ( $id ) {
 			return wp_get_ability( 'core/content-update' )->execute(
 				array(
@@ -1311,7 +1502,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$this->assertWPError( $error );
 		$this->assertSame( 'ability_invalid_input', $error->get_error_code() );
 		$this->assertStringContainsString( '`core/content-blocks-update`', $error->get_error_message() );
-		$this->assertSame( self::CONTENT, get_post( $id )->post_content );
+		$this->assertSame( $stored, get_post( $id )->post_content );
 		$this->assertStringNotContainsString( 'blocks', $update( array( 'nope' => 1 ) )->get_error_message() );
 	}
 
@@ -1342,5 +1533,30 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$error  = $this->assert_creates_nothing( 'content_invalid_attribute', array( 'type' => 'test_no_editor' ) + $blocks );
 		$this->assertStringContainsString( 'The blocks attribute is only supported for post types that support the editor feature.', $error->get_error_message() );
 		$this->assert_creates_nothing( 'locked', array( 'type' => 'test_locked' ) + $blocks );
+	}
+
+	/**
+	 * Raw content is saved without the checks of `blocks`, so the answer says what is wrong with it.
+	 */
+	public function test_says_what_is_wrong_with_raw_content() {
+		$this->log_in( 'administrator' );
+		$html   = '<!-- wp:html --><h2>Title</h2><!-- /wp:html -->';
+		$result = $this->create( array( 'content' => $html ) );
+		$this->assertSame( array( 'raw_html' ), array_column( $result['problems'], 'code' ) );
+
+		// Only what is new.
+		$update = static fn( string $content ) => wp_get_ability( 'core/content-update' )->execute(
+			array(
+				'where' => array(
+					'type' => 'page',
+					'id'   => $result['id'],
+				),
+				'data'  => compact( 'content' ),
+			)
+		);
+		$this->assertArrayNotHasKey( 'problems', $update( $html . '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->' ) );
+		$this->assertSame( array( 'invalid_markup' ), array_column( $update( $html . '<!-- wp:heading --><p>Text</p><!-- /wp:heading -->' )['problems'], 'code' ) );
+		// Content of the classic editor has no blocks.
+		$this->assertArrayNotHasKey( 'problems', $update( '<p>Text</p>' ) );
 	}
 }

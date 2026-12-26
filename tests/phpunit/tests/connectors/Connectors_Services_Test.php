@@ -162,6 +162,15 @@ class Connectors_Services_Test extends WP_UnitTestCase {
 		$this->assertSame( $before, get_option( 'wp_connector_acme' ) );
 	}
 
+	public function test_a_key_that_can_not_be_stored_is_an_error() {
+		$break  = static fn( $query ) => str_contains( $query, 'wp_connector_acme' ) && ! str_starts_with( $query, 'SELECT' ) ? 'SELECT 1 WHERE 1 = 0' : $query;
+		add_filter( 'query', $break );
+		$result = wp_connect_connector( 'acme', 'good' );
+		remove_filter( 'query', $break );
+		$this->assertSame( 'connector_not_stored', $result->get_error_code() );
+		$this->assertSame( 'none', wp_get_connector_state( 'acme' )['state'] );
+	}
+
 	public function test_a_key_is_not_lost_when_the_service_is_down() {
 		$this->service['me'] = new WP_Error( 'http_request_failed', 'Timeout' );
 

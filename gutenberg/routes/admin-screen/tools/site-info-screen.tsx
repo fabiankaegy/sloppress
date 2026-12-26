@@ -1,6 +1,6 @@
 import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
-import { SearchControl } from '@wordpress/components';
+import { Button as WCButton, SearchControl } from '@wordpress/components';
 import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
@@ -9,6 +9,7 @@ import {
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
 import { Empty } from '@wordpress/routes-admin-app/empty';
+import { getReason } from '@wordpress/routes-admin-app/list';
 import { getNavigation } from '../tabs';
 import { useForms } from '../use-forms';
 import { copy } from './copy';
@@ -129,6 +130,8 @@ export function SiteInfoScreen( { screen, tool }: ToolProps< SiteInfo > ) {
 	useForms( plugins, screen, admin );
 	const sizes = useSizes( tool.groups );
 	const [ search, setSearch ] = useState( '' );
+	const searchRef = useRef< HTMLInputElement >( null );
+	const [ reason, clearLabel ] = getReason( search.trim(), false );
 	const groups = useMemo(
 		() => searchGroups( tool.groups, search ),
 		[ tool, search ]
@@ -172,6 +175,7 @@ export function SiteInfoScreen( { screen, tool }: ToolProps< SiteInfo > ) {
 		>
 			<div className="admin-app__tool admin-app__health-screen">
 				<SearchControl
+					ref={ searchRef }
 					size="compact"
 					className="admin-app__info-search"
 					label={ __( 'Search site info' ) }
@@ -191,10 +195,19 @@ export function SiteInfoScreen( { screen, tool }: ToolProps< SiteInfo > ) {
 						) ) }
 					</div>
 				) : (
-					<Empty
-						title={ __( 'No results' ) }
-						text={ __( 'Try another word, such as “PHP”.' ) }
-					/>
+					<Empty title={ __( 'Nothing found' ) } text={ reason }>
+						<WCButton
+							variant="secondary"
+							size="compact"
+							onClick={ () => {
+								setSearch( '' );
+								// This button goes away.
+								searchRef.current?.focus();
+							} }
+						>
+							{ clearLabel }
+						</WCButton>
+					</Empty>
 				) }
 				<div ref={ plugins }>
 					<PluginSections

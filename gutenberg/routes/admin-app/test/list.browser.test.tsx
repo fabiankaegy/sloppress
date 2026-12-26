@@ -153,6 +153,19 @@ describe( 'AdminList', () => {
 		await expect.element( page.getByText( 'Item 2' ) ).toBeVisible();
 	} );
 
+	it( 'has a way back from a filter for 0', async () => {
+		await render(
+			<List
+				items={ getItems( 3 ) }
+				view={ {
+					filters: [ { field: 'kind', operator: 'is', value: 0 } ],
+				} }
+			/>
+		);
+		await page.getByRole( 'button', { name: 'Clear filters' } ).click();
+		await expect.element( page.getByText( 'Item 2' ) ).toBeVisible();
+	} );
+
 	it( 'has filters when there is enough to filter', async () => {
 		const { unmount } = await render( <List items={ getItems( 9 ) } /> );
 		await expect

@@ -492,6 +492,7 @@ add_action( 'wp_privacy_personal_data_cleanup_requests', 'wp_privacy_personal_da
 
 // Cron tasks.
 add_action( 'wp_scheduled_delete', 'wp_scheduled_delete' );
+add_action( 'plugins_loaded', array( 'WP_Change_Log', 'init' ), 0 );
 add_action( 'wp_scheduled_delete', '_wp_delete_old_runs' );
 add_action( 'init', '_wp_register_default_run_limits', 0 );
 add_action( 'wp_continue_runs', array( 'WP_Run_Worker', 'continue_runs' ) );
@@ -570,6 +571,18 @@ add_filter( 'authenticate', 'wp_authenticate_username_password', 20, 3 );
 add_filter( 'authenticate', 'wp_authenticate_email_password', 20, 3 );
 add_filter( 'authenticate', 'wp_authenticate_application_password', 20, 3 );
 add_filter( 'authenticate', 'wp_authenticate_spam_check', 99 );
+add_filter( 'authenticate', '_wp_refuse_password_login', PHP_INT_MAX, 3 );
+add_filter( 'authenticate', '_wp_refuse_password_with_login_steps', PHP_INT_MAX );
+add_action( 'login_steps_init', '_wp_register_core_login_steps' );
+add_action( 'application_password_did_authenticate', '_wp_note_application_password' );
+add_action( 'wp_login', '_wp_stop_early_wp_login', PHP_INT_MIN, 2 );
+add_action( 'set_current_user', '_wp_refuse_current_user_with_login_steps', PHP_INT_MIN );
+add_action( 'init', '_wp_show_login_step_early', PHP_INT_MIN );
+add_action( 'admin_init', '_wp_store_login_step_names', PHP_INT_MAX );
+add_action( 'login_init', '_wp_store_login_step_names', PHP_INT_MAX );
+add_action( 'template_redirect', '_wp_show_login_step_on_site', 0 );
+add_action( 'after_password_reset', array( 'WP_Login_Limit', 'end_wait' ) );
+add_action( 'profile_update', '_wp_end_login_wait_after_new_password', 10, 2 );
 add_filter( 'determine_current_user', 'wp_validate_auth_cookie' );
 add_filter( 'determine_current_user', 'wp_validate_logged_in_cookie', 20 );
 add_filter( 'determine_current_user', 'wp_validate_application_password', 20 );
