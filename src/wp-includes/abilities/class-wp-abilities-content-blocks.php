@@ -1149,7 +1149,7 @@ final class WP_Abilities_Content_Blocks {
 		}
 		$error = self::check_html(
 			array(
-				'post_title'   => $post->post_title,
+				'post_title'   => $title ?? $post->post_title,
 				'post_content' => $parts['content'],
 				'post_excerpt' => $post->post_excerpt,
 			)

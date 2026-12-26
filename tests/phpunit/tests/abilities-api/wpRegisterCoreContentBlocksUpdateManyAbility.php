@@ -329,6 +329,30 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 	}
 
 	/**
+	 * WordPress would remove it from the item, because it filters all of it again.
+	 */
+	public function test_leaves_items_alone_with_html_that_the_user_can_not_save() {
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+			kses_init();
+		}
+		$map  = self::HOURS . "\n\n<!-- wp:html -->\n<iframe src=\"https://example.com/map\"></iframe>\n<!-- /wp:html -->";
+		$ids  = self::create_posts( 1, $map );
+		$ids2 = self::create_posts( 1, self::HOURS );
+		add_filter( 'map_meta_cap', static fn( $caps, $cap ) => 'unfiltered_html' === $cap ? array( 'do_not_allow' ) : $caps, 10, 2 );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->answer( 'accept' );
+
+		$check  = $this->run_ability( array( 'edits' => self::get_replacement() ) )['check'];
+		$change = $this->run_ability( compact( 'check' ) );
+		$this->assertSame( array( 1, 1 ), array( $change['count'], $change['other_count'] ) );
+		$this->assertSame( $ids, array_column( $change['other_items'], 'id' ) );
+		$this->assertStringContainsString( '<iframe>', $change['other_items'][0]['reason'] );
+		$this->assertSame( $map, get_post( $ids[0] )->post_content );
+		$this->assertStringContainsString( '10 to 4', get_post( $ids2[0] )->post_content );
+	}
+
+	/**
 	 * Nobody can agree to something that the question leaves out.
 	 */
 	public function test_the_question_has_every_change() {

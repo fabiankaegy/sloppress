@@ -1422,7 +1422,8 @@ final class WP_Change_Log {
 				_prime_post_caches( $ids, false, false );
 				$add = static function ( array $item, string $kind ) use ( &$result, $items ): void {
 					$noted = $items[ $kind ][ $item['id'] ] ?? array();
-					if ( 'delete' === ( $noted['action'] ?? '' ) ) {
+					// Somebody can also delete a post later. Then only the log knows what it was.
+					if ( 'delete' === ( $noted['action'] ?? '' ) || ( $noted && '' === $item['type'] ) ) {
 						$item = array( 'title' => $noted['title'] ) + array( 'type' => $noted['type'] ) + $item;
 					}
 					$result['items'][] = $item + array( 'action' => $noted['action'] ?? 'update' );
