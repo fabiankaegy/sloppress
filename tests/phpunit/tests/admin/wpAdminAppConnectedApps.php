@@ -96,12 +96,52 @@ class Tests_Admin_wpAdminAppConnectedApps extends WP_UnitTestCase {
 		$ids = wp_list_pluck( WP_Connected_Apps::get_connections(), 'id' );
 
 		wp_set_current_user( $this->users['subscriber'] );
-		wp_admin_app_call_function( 'connected-apps/end', array( $ids ) );
+		$this->assertWPError( wp_admin_app_call_function( 'connected-apps/end', array( $ids ) ), 'The apps still work, so nothing may say that they are gone.' );
 		$this->assertSame( array( $this->users['editor'], $this->users['admin'] ), wp_list_pluck( WP_Connected_Apps::get_connections(), 'user_id' ) );
 
 		wp_set_current_user( $this->users['admin'] );
-		wp_admin_app_call_function( 'connected-apps/end', array( $ids ) );
+		$this->assertTrue( wp_admin_app_call_function( 'connected-apps/end', array( $ids ) ) );
 		$this->assertSame( array(), WP_Connected_Apps::get_connections() );
+		$this->assertTrue( wp_admin_app_call_function( 'connected-apps/end', array( $ids ) ), 'Someone else was faster.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_call_function
+	 * @covers ::_wp_admin_app_has_refused_write
+	 */
+	public function test_an_app_does_not_look_stopped_when_the_database_refuses_it() {
+		global $wpdb;
+
+		wp_set_current_user( $this->users['admin'] );
+		$ids      = wp_list_pluck( WP_Connected_Apps::get_connections(), 'id' );
+		$refuse   = static fn( $query ) => preg_match( '/^\s*(DELETE|UPDATE)/', $query ) ? "$query SOMETHING WRONG" : $query;
+		add_filter( 'query', $refuse );
+		$suppress = $wpdb->suppress_errors();
+		$ended    = wp_admin_app_call_function( 'connected-apps/end', array( $ids ) );
+		$stopped  = wp_admin_app_call_function( 'connected-apps/turn-on', array( false ) );
+		$wpdb->suppress_errors( $suppress );
+		remove_filter( 'query', $refuse );
+
+		$this->assertWPError( $ended );
+		$this->assertWPError( $stopped );
+		$this->assertSame( 'not_saved', $stopped->get_error_code() );
+		$this->assertCount( count( $ids ), WP_Connected_Apps::get_connections() );
+	}
+
+	/**
+	 * @covers ::_wp_admin_app_has_refused_write
+	 */
+	public function test_the_table_of_a_plugin_does_not_count() {
+		global $wpdb;
+
+		$suppress = $wpdb->suppress_errors();
+		$errors   = count( $GLOBALS['EZSQL_ERROR'] ?? array() );
+		$wpdb->query( "INSERT INTO {$wpdb->prefix}plugin_log ( text ) VALUES ( '{$wpdb->options}' )" );
+		$this->assertCount( $errors + 1, $GLOBALS['EZSQL_ERROR'] );
+		$this->assertFalse( _wp_admin_app_has_refused_write( $errors ) );
+		$wpdb->query( "UPDATE {$wpdb->options} SET missing = 1" );
+		$this->assertTrue( _wp_admin_app_has_refused_write( $errors ) );
+		$wpdb->suppress_errors( $suppress );
 	}
 
 	/**
