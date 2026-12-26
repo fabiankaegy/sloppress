@@ -593,15 +593,16 @@ final class WP_Abilities_Content_Blocks {
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input Input of the ability.
-	 * @return bool|WP_Error Whether the user can edit it, or an error if there is no such post.
+	 * @return bool Whether the user can edit it. Also true if there is no such post, for someone who can edit posts.
 	 */
 	public static function check_permission( $input ) {
 		$post = self::get_post( rest_sanitize_object( $input ) );
 		if ( $post ) {
 			return WP_Abilities_Design_Content::can_edit( $post );
 		}
-		// Only people who can edit posts can find out which ones exist.
-		return current_user_can( 'edit_posts' ) ? self::get_not_found_error() : false;
+		// Only people who can edit posts can find out which ones exist. The ability then says that there is none. An error
+		// from here would only say that the permission is missing, and an agent would look for a mistake in the wrong place.
+		return current_user_can( 'edit_posts' );
 	}
 
 	/**
@@ -626,10 +627,10 @@ final class WP_Abilities_Content_Blocks {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @return WP_Error Error, the same as the one of `core/content-update`.
+	 * @return WP_Error Error. Like the one of `core/content-update`, it does not say if there is an item of another type.
 	 */
 	private static function get_not_found_error(): WP_Error {
-		return new WP_Error( 'content_not_found', __( 'The requested content was not found.' ), array( 'status' => 404 ) );
+		return new WP_Error( 'content_not_found', __( 'The requested content was not found. Check `type` and `id`: the ID has to be the one of an item of this type.' ), array( 'status' => 404 ) );
 	}
 
 	/**

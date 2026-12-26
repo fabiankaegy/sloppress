@@ -2154,7 +2154,11 @@ final class WP_Abilities_Content {
 			),
 			'excerpt' => array(
 				'type'        => 'string',
-				'description' => __( 'The raw excerpt. Only supported for types that support excerpts.' ),
+				'description' => sprintf(
+					/* translators: %s: Comma-separated list of content types. */
+					__( 'The raw excerpt. Only for these types: %s.' ),
+					implode( ', ', array_filter( $this->get_exposed_post_types(), static fn( string $type ): bool => post_type_supports( $type, 'excerpt' ) ) )
+				),
 			),
 			'status'  => array(
 				'type'        => 'string',
