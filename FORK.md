@@ -1400,11 +1400,13 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **The text of an exception** does not go to the provider of the model, because it can have secrets.
 - **After 50 answers,** a person decides if it goes on, because it costs money.
 - **A provider that is down** for some minutes does not end the work. It tries again for half an hour, and then a person decides. The provider can want money for an answer that got lost on the way. So a person decides at once after two in the same step, or when it is more than one of ten.
+- **The start of the conversation never changes,** because each answer needs all of it again, and providers take about a tenth of the price for what they have read already. One other letter near the start, such as the time or another order of the abilities, and they read all of it again. A test compares the requests. Most providers do it on their own. For the others, `will_be_continued()` marks the prompt, and the filter `wp_ai_client_cache_options` has what their plugin needs in the request. WordPress knows nothing about a single provider.
+- **When the conversation is too long for the model,** the provider refuses the next answer. Then the run ends with a message that says so, and what is done stays. Nothing is shortened yet.
 - **A list of runs** has only small rows, with the title, the state, the progress, the question and the number of changes.
 
-**Files:** `src/wp-includes/ai-client/class-wp-ai-client-run-agent.php`, and `ai-client.php` next to that folder.
+**Files:** `src/wp-includes/ai-client/class-wp-ai-client-run-agent.php`, `class-wp-ai-client-prompt-builder.php` next to it, and `ai-client.php` next to that folder.
 
-**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_RunAgent_Test.php`.
+**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_RunAgent_Test.php` and `Ai_Client_PromptCache_Test.php` next to it.
 
 ### One page for one request
 
