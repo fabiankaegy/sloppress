@@ -1,0 +1,166 @@
+/**
+ * The question if an app can use an account (`wp-includes/oauth-consent.php`).
+ *
+ * It comes after `login-design.css`, or after `login.css` on a site that changed how its login looks. So it has only what
+ * neither of them knows, and works in both directions.
+ */
+
+/* The rows need more room than a field. */
+body.login-action-authorize_app #login,
+body.login-action-authorize_app .language-switcher {
+	box-sizing: border-box;
+	width: min(468px, 100%);
+}
+
+/* All of the question, with its buttons, fits in a window with a height of 900px. */
+body.login-action-authorize_app {
+	padding-block-start: var(--wpds-dimension-padding-3xl);
+}
+
+/* The question is the title that people see. The other one is still there for screen readers. */
+.login-title:has(~ .authorize-app) {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	clip-path: inset(50%);
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+#login .login-title:has(~ .authorize-app) ~ .authorize-app:not(.notice ~ .authorize-app) {
+	margin-block-start: 0;
+}
+
+#login .authorize-app h2 {
+	margin: 0;
+	color: var(--wpds-color-foreground-content-neutral-strong);
+	font: var(--wpds-typography-font-weight-emphasis) var(--wpds-typography-font-size-xl) / var(--wpds-typography-line-height-lg) var(--wpds-typography-font-family-heading);
+	overflow-wrap: anywhere;
+	text-wrap: balance;
+}
+
+#login .authorize-app :is(.authorize-app-origin, .authorize-app-note, dl, fieldset span) {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: var(--wpds-typography-font-weight-default) var(--wpds-typography-font-size-md) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-body);
+	text-wrap: pretty;
+}
+
+#login .authorize-app .authorize-app-origin {
+	margin: var(--wpds-dimension-gap-xs) 0 var(--wpds-dimension-gap-lg);
+}
+
+/* ── Where the answer goes, and for whom ── */
+
+#login .authorize-app dl {
+	display: grid;
+	grid-template-columns: fit-content(40%) 1fr;
+	gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-lg);
+	margin: 0 0 var(--wpds-dimension-gap-lg);
+}
+
+#login .authorize-app dd {
+	min-width: 0;
+	margin: 0;
+	color: var(--wpds-color-foreground-content-neutral);
+	overflow-wrap: anywhere;
+}
+
+/* Nobody should have to put an address together from two lines. */
+@media (max-width: 380px) {
+
+	#login .authorize-app dl {
+		display: block;
+	}
+
+	#login .authorize-app dd {
+		margin-block-end: var(--wpds-dimension-gap-sm);
+	}
+}
+
+/* ── What it can do ── */
+
+#login .authorize-app fieldset {
+	min-width: 0;
+	margin: 0 0 var(--wpds-dimension-gap-lg);
+	padding: 0;
+	border: 0;
+}
+
+#login .authorize-app legend {
+	margin-block-end: var(--wpds-dimension-gap-sm);
+	padding: 0;
+	color: var(--wpds-color-foreground-content-neutral);
+	font: var(--wpds-typography-font-weight-emphasis) var(--wpds-typography-font-size-md) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-body);
+}
+
+#login .authorize-app fieldset p {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	column-gap: var(--wpds-dimension-gap-sm);
+	margin: 0;
+	padding-block: var(--wpds-dimension-padding-sm);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+#login .authorize-app fieldset p:last-child {
+	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+#login .authorize-app fieldset input {
+	margin: 2px 0 0;
+}
+
+#login .authorize-app fieldset label {
+	width: auto;
+	margin: 0;
+	line-height: var(--wpds-typography-line-height-sm);
+}
+
+#login .authorize-app fieldset span {
+	grid-column: 2;
+}
+
+/* A finger needs 44px. The descriptions are not part of it, because nobody should allow something by accident. */
+@media (pointer: coarse) {
+
+	#login .authorize-app dl a,
+	#login .authorize-app fieldset label {
+		position: relative;
+	}
+
+	#login .authorize-app dl a::after,
+	#login .authorize-app fieldset label::after {
+		content: "";
+		position: absolute;
+		inset: -12px 0;
+	}
+}
+
+/* ── The end ── */
+
+#login .authorize-app .authorize-app-warning {
+	margin: 0 0 var(--wpds-dimension-gap-lg);
+}
+
+#login .authorize-app-warning strong {
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+}
+
+#login .authorize-app .authorize-app-note {
+	margin: 0 0 var(--wpds-dimension-gap-lg);
+}
+
+/* Both have the same size, because no answer is better than the other one. */
+#login .authorize-app .authorize-app-buttons {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: var(--wpds-dimension-gap-sm);
+	margin: 0;
+}
+
+#login .authorize-app .authorize-app-buttons .button {
+	float: none;
+	width: auto;
+	margin: 0;
+}

@@ -464,7 +464,12 @@ function _wp_print_login_notice( $message, $args ) {
 
 	if ( $has_icon ) {
 		// It does not go through `wp_admin_notice()`, which removes every SVG.
-		$icon   = wp_get_icon( 'error' === $args['type'] ? 'core/error' : 'core/info' );
+		$icons  = array(
+			'error'   => 'core/error',
+			'warning' => 'core/caution',
+			'success' => 'core/published',
+		);
+		$icon   = wp_get_icon( $icons[ $args['type'] ] ?? 'core/info' );
 		$notice = str_replace( '<div class="login-notice-text">', $icon . '<div class="login-notice-text">', $notice );
 	}
 	echo $notice;
