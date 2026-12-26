@@ -17,7 +17,12 @@ import { installUpdate, runUpdate, UpdateCanceled } from '../updates';
 import { ConnectorCard } from './connector-card';
 import { ConnectorPanel } from './connector-panel';
 import { ConnectorUsePanel, ConnectorUses } from './connector-uses';
-import { checkConnectors, chooseConnector, saveConnector } from './functions';
+import {
+	checkConnectors,
+	chooseConnector,
+	saveApp,
+	saveConnector,
+} from './functions';
 import { ServicePanel } from './service-panel';
 import type {
 	Connector,
@@ -111,9 +116,13 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 	const { connectors, uses, aiPlugin, canInstall } = screen;
 	const admin = useAdminScreen( screen );
 	const { change, changeInBackground, isChanging, showMessage } = admin;
-	const [ openId, setOpenId ] = useState< string | null >( null );
+	const [ openId, setOpenId ] = useState< string | null >(
+		screen.open || null
+	);
 	const [ openUse, setOpenUse ] = useState< string | null >( null );
-	const [ problem, setProblem ] = useState< string | null >( null );
+	const [ problem, setProblem ] = useState< string | null >(
+		screen.loginProblem || null
+	);
 	const [ busy, setBusy ] = useState< { slug: string; label: string } >();
 
 	const inJavaScript = usePluginConnectors();
@@ -272,7 +281,7 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 	} else if ( current?.service ) {
 		panel = (
 			<ServicePanel
-				key={ `${ current.id } ${ current.service.state }` }
+				key={ `${ current.id } ${ current.service.state } ${ current.service.login?.appId }` }
 				connector={ current }
 				problem={ problem }
 				isBusy={ isChanging }
@@ -280,6 +289,9 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 					.filter( ( use ) => use.connector === current.id )
 					.map( ( { label } ) => label ) }
 				onSave={ ( key ) => saveService( current, key ) }
+				onSaveApp={ ( appId, secret ) =>
+					void change( () => saveApp( current.id, appId, secret ) )
+				}
 				onCheck={ () =>
 					void change( () => checkConnectors( [ current.id ] ) )
 				}

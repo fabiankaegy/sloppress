@@ -816,6 +816,7 @@ switch ( $action ) {
 								</tr>
 							<?php endif; ?>
 							<?php wp_admin_app_print_connected_apps_row( $profile_user ); ?>
+							<?php _wp_print_connected_services_row( $profile_user ); ?>
 						</table>
 
 					<?php if ( wp_is_application_passwords_available_for_user( $user_id ) || ! wp_is_application_passwords_supported() ) : ?>

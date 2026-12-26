@@ -19,7 +19,7 @@ export interface Connector {
 	logoUrl: string | null;
 	plugin: ConnectorPlugin | null;
 	/** How it signs in. One of a plugin can also have something else. */
-	method: 'api_key' | 'application_password' | 'none';
+	method: 'api_key' | 'application_password' | 'none' | 'oauth';
 	setting: string;
 	/** Where people find their key. */
 	credentialsUrl: string | null;
@@ -52,6 +52,16 @@ export interface Connector {
 		help: string;
 		/** Whether the key is a file. */
 		isFile: boolean;
+		/** For a service where people log in, and not enter a key. */
+		login: {
+			/** Where the login starts. Empty while there is no app. */
+			url: string;
+			/** What the service has to know to send people back. */
+			redirectUrl: string;
+			appId: string;
+			appSource: 'none' | 'constant' | 'database' | 'plugin';
+			isForPeople: boolean;
+		} | null;
 		/** What someone has to know before connecting it. */
 		warnings: string[];
 	};
@@ -83,6 +93,10 @@ export type Credentials = string | { username: string; password: string };
 export type ConnectorsData = Screen & {
 	connectors: Connector[];
 	uses: ConnectorUse[];
+	/** The ID of the connector whose panel is open at the start. */
+	open: string;
+	/** Why the last login did not work. */
+	loginProblem: string;
 	/** The plugin that uses the AI connectors, while there is something to do for it. */
 	aiPlugin: ConnectorPlugin | null;
 	canInstall: boolean;

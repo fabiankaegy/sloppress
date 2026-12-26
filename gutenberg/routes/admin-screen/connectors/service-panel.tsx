@@ -4,6 +4,7 @@ import { __, sprintf } from '@wordpress/i18n';
 import { AdminPanel } from '@wordpress/routes-admin-app';
 import { InputControl, Link, Notice, Stack, Text } from '@wordpress/ui';
 import { ConfirmDialog } from '../confirm-dialog';
+import { AppForm } from './app-form';
 import type { Connector } from './types';
 
 /**
@@ -66,6 +67,7 @@ function KeyFile( {
  * @param props.isBusy    Whether the server saves it.
  * @param props.usedFor   What the site does with it.
  * @param props.onSave    Saves another key, or disconnects with an empty one.
+ * @param props.onSaveApp Saves the app for the login.
  * @param props.onCheck   Asks the service again.
  * @param props.onClose   Closes the panel.
  */
@@ -75,6 +77,7 @@ export function ServicePanel( {
 	isBusy,
 	usedFor,
 	onSave,
+	onSaveApp,
 	onCheck,
 	onClose,
 }: {
@@ -83,6 +86,7 @@ export function ServicePanel( {
 	isBusy: boolean;
 	usedFor: string[];
 	onSave: ( key: string ) => Promise< boolean >;
+	onSaveApp: ( appId: string, secret: string ) => void;
 	onCheck: () => void;
 	onClose: () => void;
 } ) {
@@ -95,14 +99,20 @@ export function ServicePanel( {
 		help,
 		isFile,
 		warnings,
+		login,
 	} = service!;
 	const [ key, setKey ] = useState( '' );
 	const [ isAsking, setIsAsking ] = useState( false );
+	const needsApp = !! login && login.appSource === 'none';
 	const isFixed = keySource === 'env' || keySource === 'constant';
 	// Another key solves these.
 	const needsKey =
 		! isFixed &&
-		( state === 'none' || state === 'refused' || state === 'unreadable' );
+		( state === 'none' ||
+			state === 'refused' ||
+			state === 'unreadable' ||
+			// A copy of a site can not use the login of the other one.
+			( !! login && state === 'paused' ) );
 	const formId = 'admin-app-connector';
 
 	return (
@@ -128,7 +138,33 @@ export function ServicePanel( {
 								{ __( 'Disconnect' ) }
 							</WCButton>
 						) }
-						{ needsKey && (
+						{ needsKey && login && ! needsApp && (
+							<WCButton
+								variant="primary"
+								__next40pxDefaultSize
+								href={ login.url }
+							>
+								{ sprintf(
+									/* translators: %s: Name of a service. */
+									__( 'Connect with %s' ),
+									name
+								) }
+							</WCButton>
+						) }
+						{ needsApp && (
+							<WCButton
+								variant="primary"
+								type="submit"
+								form={ formId }
+								__next40pxDefaultSize
+								isBusy={ isBusy }
+								disabled={ isBusy }
+								accessibleWhenDisabled
+							>
+								{ __( 'Save' ) }
+							</WCButton>
+						) }
+						{ needsKey && ! login && (
 							<WCButton
 								variant="primary"
 								type="submit"
@@ -158,7 +194,8 @@ export function ServicePanel( {
 							{ problem || reason }
 						</Notice.Description>
 						{ ! problem &&
-							( state === 'paused' || state === 'unchecked' ) && (
+							( ( state === 'paused' && ! login ) ||
+								state === 'unchecked' ) && (
 								<Notice.Actions>
 									<WCButton
 										variant="secondary"
@@ -222,7 +259,52 @@ export function ServicePanel( {
 						) }
 					</dl>
 				) }
-				{ needsKey && (
+				{ needsApp && (
+					<>
+						{ help && <Text>{ help }</Text> }
+						{ credentialsUrl && (
+							<Link href={ credentialsUrl } openInNewTab>
+								{ sprintf(
+									/* translators: %s: Name of a service. */
+									__( 'Open %s' ),
+									name
+								) }
+							</Link>
+						) }
+						<AppForm
+							name={ name }
+							redirectUrl={ login.redirectUrl }
+							isBusy={ isBusy }
+							formId={ formId }
+							onSave={ onSaveApp }
+						/>
+					</>
+				) }
+				{ login?.appSource === 'database' && state === 'none' && (
+					<Text>
+						{ sprintf(
+							/* translators: %s: ID of an app. */
+							__( 'App ID: %s' ),
+							login.appId
+						) }{ ' ' }
+						<WCButton
+							variant="link"
+							disabled={ isBusy }
+							accessibleWhenDisabled
+							onClick={ () => onSaveApp( '', '' ) }
+						>
+							{ __( 'Use another app' ) }
+						</WCButton>
+					</Text>
+				) }
+				{ login?.isForPeople && ! needsApp && (
+					<Text>
+						{ __(
+							'This connects the whole site. People can also connect their own account in their profile.'
+						) }
+					</Text>
+				) }
+				{ needsKey && ! login && (
 					<form
 						id={ formId }
 						onSubmit={ ( event ) => {

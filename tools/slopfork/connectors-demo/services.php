@@ -39,7 +39,7 @@ function demo_services_answer( $response, $args, $url ) {
 	if ( in_array( $parts['host'], array( 'files.acme-pages.example', 'content.harbor.example' ), true ) ) {
 		return demo_services_send_picture( $args );
 	}
-	if ( ! in_array( $parts['host'], array( 'api.acme-pages.example', 'login.harbor.example', 'files.harbor.example', 'texts.harbor.example' ), true ) ) {
+	if ( ! in_array( $parts['host'], array( 'api.acme-pages.example', 'login.harbor.example', 'files.harbor.example', 'texts.harbor.example', 'login.cedar.example', 'api.cedar.example' ), true ) ) {
 		return $response;
 	}
 	$mode = get_option( 'demo_services_mode' );
@@ -51,6 +51,9 @@ function demo_services_answer( $response, $args, $url ) {
 		return demo_services_send( 429, array( 'message' => 'Too many requests' ), array( 'retry-after' => '120' ) );
 	}
 	wp_parse_str( $parts['query'] ?? '', $query );
+	if ( str_ends_with( $parts['host'], '.cedar.example' ) ) {
+		return demo_services_answer_cedar( $parts, $args, $query, $mode );
+	}
 	$headers = array_change_key_case( $args['headers'] );
 	$bearer  = str_replace( 'Bearer ', '', $headers['authorization'] ?? '' );
 
@@ -401,4 +404,109 @@ function demo_services_answer_harbor( $host, $path, $query ) {
 			),
 		)
 	);
+}
+
+/* Cedar: a login, and tokens that end after a minute and work once. */
+
+define( 'DEMO_SERVICES_CEDAR_APP', array( 'cedar-app', 'cedar-app-secret' ) );
+
+add_action(
+	'init',
+	function () {
+		if ( 'login' !== ( $_GET['demo-cedar'] ?? '' ) ) {
+			return;
+		}
+		$get = array_map( 'sanitize_text_field', wp_unslash( $_GET ) );
+		if ( DEMO_SERVICES_CEDAR_APP[0] !== ( $get['client_id'] ?? '' ) || 'S256' !== ( $get['code_challenge_method'] ?? '' ) ) {
+			wp_die( 'Cedar does not know this app.', 'Cedar', array( 'response' => 400 ) );
+		}
+		$back = static fn( $answer ) => add_query_arg( rawurlencode_deep( $answer + array( 'state' => $get['state'] ) ), $get['redirect_uri'] );
+		if ( isset( $get['account'] ) ) {
+			$code = wp_generate_password( 20, false );
+			set_transient( "demo_cedar_code_$code", array( $get['account'], $get['code_challenge'], $get['redirect_uri'] ), MINUTE_IN_SECONDS );
+			wp_redirect( $back( array( 'code' => $code ) ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- Only on a demo site.
+			exit;
+		}
+		$link = static fn( $url, $text ) => '<p><a class="button button-large" href="' . esc_url( $url ) . '">' . esc_html( $text ) . '</a></p>';
+		wp_die(
+			'<h1>Cedar</h1><p>“' . esc_html( get_bloginfo( 'name' ) ) . '” wants to read your notes. It can not change them.</p>'
+			. $link( add_query_arg( 'account', 'team' ), 'Allow as Web team' )
+			. $link( add_query_arg( 'account', 'ana' ), 'Allow as Ana Costa' )
+			. $link( $back( array( 'error' => 'access_denied' ) ), 'Cancel' ),
+			'Cedar',
+			array( 'response' => 200 )
+		);
+	}
+);
+
+function demo_services_answer_cedar( $parts, $args, $query, $mode ) {
+	$tokens = get_option( 'demo_cedar_tokens', array() );
+	$body   = $args['body'];
+	if ( 'login.cedar.example' === $parts['host'] ) {
+		if ( array( $body['client_id'] ?? '', $body['client_secret'] ?? '' ) !== DEMO_SERVICES_CEDAR_APP ) {
+			return demo_services_send( 401, array( 'error' => 'invalid_client' ) );
+		}
+		if ( '/revoke' === $parts['path'] ) {
+			update_option( 'demo_cedar_tokens', array_diff_key( $tokens, array( $body['token'] => 0 ) ), false );
+			return demo_services_send( 200, array() );
+		}
+		if ( 'refresh_token' === $body['grant_type'] ) {
+			$account = $tokens[ $body['refresh_token'] ] ?? null;
+			unset( $tokens[ $body['refresh_token'] ] );
+		} else {
+			$code      = get_transient( 'demo_cedar_code_' . $body['code'] );
+			$challenge = rtrim( strtr( base64_encode( hash( 'sha256', $body['code_verifier'], true ) ), '+/', '-_' ), '=' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- RFC 7636.
+			$account   = $code && $code[1] === $challenge && $code[2] === $body['redirect_uri'] ? $code[0] : null;
+			delete_transient( 'demo_cedar_code_' . $body['code'] );
+		}
+		if ( ! $account || 'ended' === $mode ) {
+			return demo_services_send( 400, array( 'error' => 'invalid_grant' ) );
+		}
+		$refresh = wp_generate_password( 20, false );
+		update_option( 'demo_cedar_tokens', array( $refresh => $account ) + $tokens, false );
+		return demo_services_send(
+			200,
+			array(
+				'access_token'  => "$account." . ( time() + 2 * MINUTE_IN_SECONDS ) . '.' . wp_generate_password( 8, false ),
+				'token_type'    => 'Bearer',
+				'expires_in'    => 2 * MINUTE_IN_SECONDS,
+				'refresh_token' => $refresh,
+			)
+		);
+	}
+
+	$headers = array_change_key_case( $args['headers'] );
+	list( $account, $end ) = explode( '.', str_replace( 'Bearer ', '', $headers['authorization'] ?? '' ) ) + array( '', 0 );
+	if ( ! in_array( $account, array( 'team', 'ana' ), true ) || $end < time() || 'ended' === $mode ) {
+		return demo_services_send( 401, array( 'message' => 'Unauthorized' ) );
+	}
+	$note  = static fn( $id, $title, $edited, $html ) => array(
+		'id'       => $id,
+		'title'    => $title,
+		'link'     => "https://cedar.example/n/$id",
+		'edited'   => $edited,
+		'revision' => 3,
+		'html'     => $html,
+	);
+	$notes = array( $note( 'c-plan', 'Plan for January', '2026-12-21T09:30:00Z', '<h2 class="big">Themes</h2><ul><li>The second ferry</li><li>Winter in the harbour</li></ul>' ) );
+	if ( 'ana' === $account ) {
+		$notes[] = $note( 'c-ana', 'Interview with the captain', '2026-12-24T17:05:00Z', '<p style="color:red">“I have never missed a morning.”</p>' );
+	}
+	$notes = array_column( $notes, null, 'id' );
+	$path  = substr( $parts['path'], 4 );
+	if ( 'me' === $path ) {
+		return demo_services_send( 200, array( 'name' => 'ana' === $account ? 'Ana Costa' : 'Web team' ) );
+	}
+	if ( 'notes' === $path ) {
+		$found = array_filter( $notes, static fn( $note ) => empty( $query['text'] ) || false !== mb_stripos( $note['title'], $query['text'] ) );
+		return demo_services_send(
+			200,
+			array(
+				'notes' => array_values( $found ),
+				'after' => null,
+			)
+		);
+	}
+	$note = $notes[ substr( $path, 6 ) ] ?? null;
+	return $note ? demo_services_send( 200, $note ) : demo_services_send( 404, array( 'message' => 'Not found' ) );
 }
