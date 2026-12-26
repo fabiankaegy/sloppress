@@ -334,10 +334,44 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 			'script'                 => array( $get_html( '<script src="https://example.com/a.js"></script>' ), '' ),
 			'control in a text'      => array( $get_text( 'What is <button popovertarget="a">Raku</button>?' ), '<button>' ),
 			'style in a text'        => array( $get_text( 'A <span style="color:red">red</span> word' ), 'inline styles' ),
-			'color of the editor'    => array( $get_text( 'A <mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-accent-1-color">red</mark> word' ), '' ),
+			'other style in a text'  => array( $get_text( 'A <span style="text-decoration: underline;color:red">red</span> word' ), 'inline styles' ),
+			'size in a color'        => array( $get_text( 'A <mark style="color:red;font-size:60px" class="has-inline-color">red</mark> word' ), 'inline styles' ),
 			'style of the paragraph' => array( '<!-- wp:paragraph {"style":{"color":{"text":"#ff0000"}}} --><p class="has-text-color" style="color:#ff0000">Text</p><!-- /wp:paragraph -->', '' ),
 			'block with a control'   => array( '<!-- wp:search {"label":"Search"} /-->', '' ),
 		);
+	}
+
+	/**
+	 * What the toolbar of a text writes is not raw HTML. When upstream adds a format, this fails until it is here.
+	 */
+	public function test_formats_of_the_editor_are_fine() {
+		$formats = array(
+			'bold'               => '<strong>Text</strong>',
+			'code'               => '<code>Text</code>',
+			'image'              => '<img class="wp-image-7" style="width: 150px;" src="https://example.org/a.jpg" alt="">',
+			'italic'             => '<em>Text</em>',
+			'keyboard'           => '<kbd>Text</kbd>',
+			'language'           => '<bdo lang="fr" dir="ltr">Texte</bdo>',
+			'link'               => '<a href="https://example.org/" target="_blank" rel="noreferrer noopener">Text</a>',
+			'math'               => '<math data-latex="x^2"><msup><mi>x</mi><mn>2</mn></msup></math>',
+			'non-breaking-space' => "A\u{a0}B",
+			'strikethrough'      => '<s>Text</s>',
+			'subscript'          => '<sub>Text</sub>',
+			'superscript'        => '<sup>Text</sup>',
+			'text-color'         => '<mark style="background-color:rgba(0, 0, 0, 0);color:#ff0000" class="has-inline-color">Text</mark>',
+			'underline'          => '<span style="text-decoration: underline;">Text</span>',
+			'unknown'            => 'Text',
+		);
+		$folders = glob( ABSPATH . '../gutenberg/packages/format-library/src/*', GLOB_ONLYDIR );
+		if ( $folders ) {
+			$this->assertSame( array_keys( $formats ), array_map( 'basename', $folders ) );
+		}
+		foreach ( $formats as $name => $html ) {
+			// WordPress writes it in another way for people who can not save all HTML.
+			foreach ( array( $html, wp_kses_post( $html ) ) as $text ) {
+				$this->assertSame( array(), self::find_problems( "<!-- wp:paragraph --><p>A {$text} word</p><!-- /wp:paragraph -->" ), $name );
+			}
+		}
 	}
 
 	/**
