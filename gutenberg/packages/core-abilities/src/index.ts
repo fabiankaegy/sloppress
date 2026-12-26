@@ -2,6 +2,7 @@ import { registerAbility, registerAbilityCategory } from '@wordpress/abilities';
 import type {
 	Ability,
 	AbilityCategory,
+	AbilityExecuteOptions,
 	AbilityInput,
 	AbilityOutput,
 } from '@wordpress/abilities';
@@ -23,8 +24,11 @@ const CATEGORIES_ENDPOINT = `${ API_BASE }/categories`;
  */
 function createServerCallback(
 	ability: Ability
-): ( input: AbilityInput ) => Promise< AbilityOutput > {
-	return async ( input: AbilityInput ) => {
+): (
+	input: AbilityInput,
+	options?: AbilityExecuteOptions
+) => Promise< AbilityOutput > {
+	return async ( input, { isAgent = false } = {} ) => {
 		// Determine HTTP method based on ability annotations
 		let method = 'POST';
 		if ( !! ability.meta?.annotations?.readonly ) {
@@ -40,9 +44,14 @@ function createServerCallback(
 		const options: {
 			method: string;
 			data?: { input: AbilityInput };
+			headers?: Record< string, string >;
 		} = {
 			method,
 		};
+		if ( isAgent ) {
+			// The server applies the limits for agents then.
+			options.headers = { 'X-WP-Ability-Caller': 'ai' };
+		}
 
 		if (
 			[ 'GET', 'DELETE' ].includes( method ) &&

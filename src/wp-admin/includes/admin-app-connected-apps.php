@@ -65,6 +65,7 @@ add_action( 'admin_init', 'wp_admin_app_register_connected_apps_functions' );
  *     @type bool    $isOn        Whether apps may connect.
  *     @type bool    $isSupported Whether the site has an encrypted connection.
  *     @type bool    $canManage   Whether the user can turn it on and off, and end the connections of others.
+ *     @type string  $limitsUrl   The screen with what apps may do. Empty when the user can not open it.
  *     @type bool    $isEveryone  Whether these are the connections of everyone.
  *     @type int     $total       How many connections there are.
  *     @type int     $stopped     How many connections of everyone work again when it is turned on.
@@ -84,7 +85,6 @@ function wp_admin_app_get_connected_apps_screen() {
 	);
 	cache_users( wp_list_pluck( $found, 'user_id' ) );
 
-	$scopes      = wp_get_access_token_scopes();
 	$connections = array();
 	foreach ( $found as $connection ) {
 		$user     = get_userdata( $connection['user_id'] );
@@ -97,12 +97,21 @@ function wp_admin_app_get_connected_apps_screen() {
 		} else {
 			$origin = __( 'App on a device, name not checked' );
 		}
+		$app           = array(
+			'type' => 'app',
+			'id'   => $connection['client'],
+			'name' => $connection['name'],
+		);
+		$access        = wp_get_app_access_summary( $user ? $user : new WP_User(), $app, $connection['scopes'] );
 		$connections[] = array(
 			'id'          => $connection['id'],
+			'client'      => $connection['client'],
 			'name'        => $connection['name'],
 			'origin'      => $origin,
 			'person'      => $user ? $user->display_name : '',
-			'allowed'     => array_values( array_map( static fn( $scope ) => $scopes[ $scope ]['label'], $connection['scopes'] ) ),
+			'allowed'     => $access['can'],
+			'asks'        => $access['asks'],
+			'limits'      => $access['reasons'],
 			'uses'        => $resource ? $resource['title'] : __( 'Not available anymore' ),
 			'used'        => $connection['used'],
 			/* translators: %s: Time since the app was active, such as "2 hours". */
@@ -118,8 +127,6 @@ function wp_admin_app_get_connected_apps_screen() {
 	$description = null;
 	if ( ! wp_can_apps_connect() && $total ) {
 		$description = __( 'Apps are stopped. These connections work again when you allow connections, unless you end them.' );
-	} elseif ( $can_manage && ! get_option( 'permalink_structure' ) ) {
-		$description = __( 'Some apps do not find the login of a site with plain permalinks. Choose another structure in the permalink settings.' );
 	} elseif ( $total > WP_ADMIN_APP_MAX_CONNECTIONS ) {
 		/* translators: %s: Number of connections. */
 		$description = sprintf( __( 'These are the newest %s connections. The others are in the profile of each person.' ), number_format_i18n( WP_ADMIN_APP_MAX_CONNECTIONS ) );
@@ -131,8 +138,11 @@ function wp_admin_app_get_connected_apps_screen() {
 			'link' => null,
 		) : null,
 		'isOn'        => wp_can_apps_connect(),
+		// Some apps look for the login at an address that only exists with another structure.
+		'permalinks'  => $can_manage && wp_can_apps_connect() && ! get_option( 'permalink_structure' ) ? admin_url( 'options-permalink.php' ) : '',
 		'isSupported' => wp_is_oauth_server_supported(),
 		'canManage'   => $can_manage,
+		'limitsUrl'   => $can_manage && isset( wp_get_admin_app_pages()['app-permissions'] ) ? menu_page_url( 'app-permissions', false ) : '',
 		'isEveryone'  => $is_everyone,
 		'total'       => $total,
 		'stopped'     => $can_manage && ! wp_can_apps_connect() ? WP_Connected_Apps::count_connections() : 0,

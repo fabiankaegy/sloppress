@@ -22,7 +22,7 @@ import {
 	getItemCount,
 	type ItemWords,
 } from '@wordpress/routes-admin-app/list';
-import { Link, Text } from '@wordpress/ui';
+import { Link, Notice, Text } from '@wordpress/ui';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- `@wordpress/element` does not have it yet.
 import { useOptimistic } from 'react';
 import { ConfirmDialog, QuestionForm } from '../confirm-dialog';
@@ -42,8 +42,24 @@ const NameField = ( { item }: { item: Connection } ) => (
 		<span className="admin-app__connected-app-origin">{ item.origin }</span>
 	</span>
 );
-const AllowedField = ( { item }: { item: Connection } ) => (
-	<>{ item.allowed.join( ', ' ) }</>
+const AllowedField = ( {
+	item: { allowed, asks, limits },
+}: {
+	item: Connection;
+} ) => (
+	<span className="admin-app__app-access">
+		{ allowed.join( ', ' ) }
+		{ asks.length > 0 && (
+			<small>
+				{ sprintf(
+					/* translators: %s: What an app can do, such as "Delete content". */
+					__( 'Asks before: %s' ),
+					asks.join( ', ' )
+				) }
+			</small>
+		) }
+		{ limits.length > 0 && <small>{ limits.join( ' ' ) }</small> }
+	</span>
 );
 const UsedField = ( { item }: { item: Connection } ) => <>{ item.usedText }</>;
 const CreatedField = ( { item }: { item: Connection } ) => (
@@ -74,8 +90,16 @@ export function ConnectedAppsScreen( {
 	screen: ConnectedAppsData;
 } ) {
 	const admin = useAdminScreen( screen );
-	const { isOn, isSupported, canManage, isEveryone, stopped, passwordUrl } =
-		screen;
+	const {
+		isOn,
+		isSupported,
+		canManage,
+		isEveryone,
+		stopped,
+		passwordUrl,
+		limitsUrl,
+		permalinks,
+	} = screen;
 	const total = Math.max( screen.total, screen.connections.length );
 	const [ isAsking, setIsAsking ] = useState( false );
 	const [ view, setView ] = useState< View >( {
@@ -157,6 +181,17 @@ export function ConnectedAppsScreen( {
 	const actions = useMemo(
 		(): Action< Connection >[] => [
 			{
+				id: 'limits',
+				label: __( 'Choose what apps may do' ),
+				isEligible: () => !! limitsUrl,
+				callback: ( [ { client } ] ) =>
+					void admin.navigate(
+						`${ limitsUrl }&who=${ encodeURIComponent(
+							`apps:${ client }`
+						) }`
+					),
+			},
+			{
 				id: 'end',
 				label: __( 'End connection' ),
 				supportsBulk: true,
@@ -184,7 +219,7 @@ export function ConnectedAppsScreen( {
 				),
 			},
 		],
-		[ admin, hide ]
+		[ admin, hide, limitsUrl ]
 	);
 
 	const turnOn = ( value: boolean ) =>
@@ -276,6 +311,20 @@ export function ConnectedAppsScreen( {
 					: []
 			}
 		>
+			{ permalinks && (
+				<div className="admin-app__connected-apps-notice">
+					<Notice.Root intent="warning">
+						<Notice.Description>
+							{ __(
+								'Some apps do not find the login of this site, because it has plain permalinks.'
+							) }{ ' ' }
+							<Link href={ permalinks }>
+								{ __( 'Change permalinks' ) }
+							</Link>
+						</Notice.Description>
+					</Notice.Root>
+				</div>
+			) }
 			{ connections.length ? (
 				<AdminList
 					data={ data }
@@ -294,7 +343,7 @@ export function ConnectedAppsScreen( {
 					defaultLayouts={ { table: {} } }
 					getItemId={ ( { id } ) => String( id ) }
 					phoneFields={ () =>
-						isEveryone ? [ 'person', 'used' ] : [ 'used' ]
+						isEveryone ? [ 'person', 'allowed' ] : [ 'allowed' ]
 					}
 					searchLabel={ __( 'Search apps' ) }
 					itemWords={ getWords() }

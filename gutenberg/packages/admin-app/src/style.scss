@@ -1,5 +1,6 @@
 // The styles of all screens are in one file, so that none of them has to wait for its own. The order matters where
 // two of them have rules for the same element.
+@use "../../../routes/admin-screen/connected-apps/style" as admin-screen-connected-apps;
 @use "../../../routes/admin-screen/content" as admin-screen-content;
 @use "../../../routes/admin-media/style" as admin-media;
 @use "../../media-fields/src/upload_overlay/style" as media-fields-upload-overlay;

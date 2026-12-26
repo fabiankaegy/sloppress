@@ -140,7 +140,13 @@ class WP_AI_Client_Ability_Function_Resolver {
 		 * the schema default applies and abilities without an input schema keep working. Any other
 		 * value, including `0` and `false`, is real input and reaches the ability unchanged.
 		 */
-		$result = $ability->execute( array() === $args ? null : $args );
+		$result = wp_run_as_ability_caller(
+			array(
+				'type'    => 'ai',
+				'can_ask' => has_filter( 'wp_ask_person_answer' ),
+			),
+			static fn() => $ability->execute( array() === $args ? null : $args )
+		);
 
 		if ( is_wp_error( $result ) ) {
 			return new FunctionResponse(
