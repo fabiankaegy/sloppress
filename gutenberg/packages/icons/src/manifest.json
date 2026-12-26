@@ -1557,6 +1557,7 @@
 		"slug": "seen",
 		"label": "Seen",
 		"filePath": "library/seen.svg",
+		"collections": [ "core-admin" ],
 		"keywords": [ "eye", "show", "visible" ]
 	},
 	{
@@ -1954,6 +1955,7 @@
 		"slug": "unseen",
 		"label": "Unseen",
 		"filePath": "library/unseen.svg",
+		"collections": [ "core-admin" ],
 		"keywords": [ "eye", "hide", "hidden" ]
 	},
 	{

@@ -569,3 +569,10 @@
 	min-height: 0;
 	outline: none;
 }
+
+/* Connected apps. */
+.admin-app__connected-app-origin {
+	display: block;
+	font: var(--wp-admin-text-small);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
