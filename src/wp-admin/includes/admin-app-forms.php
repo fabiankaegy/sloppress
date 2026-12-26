@@ -160,7 +160,7 @@ function wp_admin_app_get_user_form_layout( $is_profile ) {
 				'description' => $is_profile
 					? __( 'Your password, and the places where you are logged in.' )
 					: __( 'The password of the user, and the places where they are logged in.' ),
-				'fields'      => array( 'user-pass1-wrap', 'user-pass2-wrap', 'pw-weak', 'user-generate-reset-link-wrap', 'user-sessions-wrap', 'user-connected-apps-wrap' ),
+				'fields'      => array( 'user-pass1-wrap', 'user-pass2-wrap', 'pw-weak', 'user-generate-reset-link-wrap', 'user-two-factor-wrap', 'user-sessions-wrap', 'user-connected-apps-wrap' ),
 			),
 		),
 		'fields'   => array(

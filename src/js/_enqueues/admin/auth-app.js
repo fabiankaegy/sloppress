@@ -150,6 +150,11 @@
 			if ( jqXHR.responseJSON ) {
 				error = jqXHR.responseJSON;
 
+				// The page asks for the code when it opens.
+				if ( 'two_factor_needed' === error.code ) {
+					window.location.reload();
+				}
+
 				if ( error.message ) {
 					errorMessage = error.message;
 				}

@@ -336,6 +336,15 @@ function _wp_register_notification_kinds() {
 		)
 	);
 	wp_register_notification_kind(
+		'core/two-factor',
+		array(
+			'label'          => __( 'Two-factor authentication' ),
+			'icon'           => 'core/key',
+			'count_callback' => static fn( $later ) => array_diff( array_filter( array( WP_Two_Factor::get_problem( get_current_user_id() ) ) ), $later ) ? 1 : 0,
+			'items_callback' => array( 'WP_Two_Factor', 'get_notifications' ),
+		)
+	);
+	wp_register_notification_kind(
 		'core/update',
 		array(
 			'label'          => __( 'Updates' ),
