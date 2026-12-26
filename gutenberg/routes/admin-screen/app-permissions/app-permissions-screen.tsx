@@ -9,12 +9,12 @@ import { __, sprintf } from '@wordpress/i18n';
 import {
 	AdminPanel,
 	AdminScreen,
-	Empty,
 	callFunction,
 	canLeave,
 	replaceAddress,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
+import { Empty } from '@wordpress/routes-admin-app/empty';
 import { AdminList } from '@wordpress/routes-admin-app/list';
 import { useListAndDetail } from '../../admin-post-list/use-list-and-detail';
 import { AccessPanel } from './access-panel';
