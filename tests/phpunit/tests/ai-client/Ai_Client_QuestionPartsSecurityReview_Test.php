@@ -20,55 +20,52 @@ use WordPress\AiClient\Tools\DTO\FunctionCall;
 /**
  * A model that says what a test wants.
  */
-if ( ! class_exists( 'Agent_Parts_Model' ) ) :
-	class Agent_Parts_Model implements ModelInterface, TextGenerationModelInterface {
-		/**
-		 * Gets what the functions returned for the last answer, and returns a text or a list of calls.
-		 *
-		 * @var callable[]
-		 */
-		public array $turns = array();
+class Agent_Parts_Model implements ModelInterface, TextGenerationModelInterface {
+	/**
+	 * Gets what the functions returned for the last answer, and returns a text or a list of calls.
+	 *
+	 * @var callable[]
+	 */
+	public array $turns = array();
 
-		/**
-		 * How many answers were paid.
-		 */
-		public int $paid = 0;
+	/**
+	 * How many answers were paid.
+	 */
+	public int $paid = 0;
 
-		public function metadata(): ModelMetadata {
-			return new ModelMetadata( 'model', 'Model', array( CapabilityEnum::textGeneration() ), array() );
-		}
-
-		public function providerMetadata(): ProviderMetadata {
-			return new ProviderMetadata( 'provider', 'Provider', ProviderTypeEnum::cloud() );
-		}
-
-		public function setConfig( ModelConfig $config ): void {}
-
-		public function getConfig(): ModelConfig {
-			return new ModelConfig();
-		}
-
-		public function generateTextResult( array $prompt ): GenerativeAiResult {
-			++$this->paid;
-			$turn      = count( array_filter( $prompt, static fn( Message $message ) => $message->getRole()->isModel() ) );
-			$responses = array();
-			foreach ( array_reverse( $prompt ) as $message ) {
-				$response = $message->getParts()[0]->getFunctionResponse();
-				if ( ! $response ) {
-					break;
-				}
-				array_unshift( $responses, $response->getResponse() );
-			}
-			$answer = $this->turns[ $turn ]( $responses );
-			$parts  = is_string( $answer ) ? array( new MessagePart( $answer ) ) : array();
-			foreach ( is_array( $answer ) ? $answer : array() as $index => list( $name, $input ) ) {
-				$parts[] = new MessagePart( new FunctionCall( "id-$turn-$index", 'wpab__' . str_replace( '/', '__', $name ), $input ) );
-			}
-			return new GenerativeAiResult( "result-$turn", array( new Candidate( new ModelMessage( $parts ), FinishReasonEnum::stop() ) ), new TokenUsage( 1, 1, 2 ), $this->providerMetadata(), $this->metadata() );
-		}
+	public function metadata(): ModelMetadata {
+		return new ModelMetadata( 'model', 'Model', array( CapabilityEnum::textGeneration() ), array() );
 	}
 
-endif;
+	public function providerMetadata(): ProviderMetadata {
+		return new ProviderMetadata( 'provider', 'Provider', ProviderTypeEnum::cloud() );
+	}
+
+	public function setConfig( ModelConfig $config ): void {}
+
+	public function getConfig(): ModelConfig {
+		return new ModelConfig();
+	}
+
+	public function generateTextResult( array $prompt ): GenerativeAiResult {
+		++$this->paid;
+		$turn      = count( array_filter( $prompt, static fn( Message $message ) => $message->getRole()->isModel() ) );
+		$responses = array();
+		foreach ( array_reverse( $prompt ) as $message ) {
+			$response = $message->getParts()[0]->getFunctionResponse();
+			if ( ! $response ) {
+				break;
+			}
+			array_unshift( $responses, $response->getResponse() );
+		}
+		$answer = $this->turns[ $turn ]( $responses );
+		$parts  = is_string( $answer ) ? array( new MessagePart( $answer ) ) : array();
+		foreach ( is_array( $answer ) ? $answer : array() as $index => list( $name, $input ) ) {
+			$parts[] = new MessagePart( new FunctionCall( "id-$turn-$index", 'wpab__' . str_replace( '/', '__', $name ), $input ) );
+		}
+		return new GenerativeAiResult( "result-$turn", array( new Candidate( new ModelMessage( $parts ), FinishReasonEnum::stop() ) ), new TokenUsage( 1, 1, 2 ), $this->providerMetadata(), $this->metadata() );
+	}
+}
 
 /**
  * Tests from the security review of the lines of a question about several things. Each one asserts the safe behavior.

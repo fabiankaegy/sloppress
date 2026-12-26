@@ -43,6 +43,8 @@
  *     @type array  $parts   Optional. The same in parts, for a line in a list. See WP_Ability::get_question_parts().
  *     @type string $asker   Optional. Who asks, such as `The app “Notebook” asks:`. A screen shows it above the question of
  *                           `parts`, and `message` still says all of it, for whoever can only show a sentence.
+ *                           The name of an app has to be in quotes, because the app chose it. With `parts`, the default
+ *                           is `An app or the assistant asks:`.
  *     @type string $note    Optional. What a yes means, as a sentence of its own.
  *     @type bool   $can_group Optional. Whether an agent can ask this together with others, as one question with a line for
  *                           each. Never for what can not be undone. Default false.
@@ -77,6 +79,10 @@ function wp_ask_person( $args ) {
 	$args['message']  = _wp_clean_question( (string) $args['message'] );
 	$args['sentence'] = _wp_clean_question( (string) $args['sentence'] );
 	$args['asker']    = _wp_clean_question( (string) $args['asker'] );
+	$args['parts']    = _wp_clean_question_parts( $args['parts'], '' === $args['sentence'] ? $args['message'] : $args['sentence'] );
+	if ( $args['parts'] && '' === $args['asker'] ) {
+		$args['asker'] = __( 'An app or the assistant asks:' );
+	}
 	if ( '' === $args['button'] ) {
 		$args['button'] = $args['fields'] ? __( 'Answer' ) : __( 'Allow' );
 	}

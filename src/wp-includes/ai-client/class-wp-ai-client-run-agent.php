@@ -387,7 +387,7 @@ final class WP_AI_Client_Run_Agent {
 		$buttons = array_unique( array_column( $items, 'button' ) );
 		$parts   = array_filter( array_column( $items, 'parts' ) );
 		$kinds   = array_unique( array_column( $parts, 'kind' ) );
-		$is_same = count( $parts ) === count( $items ) && 1 === count( array_unique( array_map( 'serialize', array_column( $parts, 'question' ) ) ) );
+		$is_same = count( $parts ) === count( $items ) && ! empty( $parts[0]['question'][0] . $parts[0]['question'][1] ) && 1 === count( array_unique( array_map( 'serialize', array_column( $parts, 'question' ) ) ) );
 		if ( $is_same && count( $kinds ) > 1 ) {
 			// A pattern can have the name of a post, and is on many pages. So each line says what it is, or has the sentence.
 			$is_same = ! in_array( '', array_column( $parts, 'type' ), true );

@@ -445,7 +445,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'One', get_post( $a )->post_content );
 		$this->assertStringContainsString( 'until this request ends', current( $run->get_questions() )['note'] );
 		$question = current( $run->get_questions() );
-		$this->assertSame( array( 'The assistant asks:', 'Change “' . get_post( $a )->post_title . '”, which visitors see?' ), array( $question['asker'], $question['parts']['heading'] ) );
+		$this->assertSame( array( 'The assistant asks:', 'Change “' . get_post( $a )->post_title . '” (Post), which visitors see?' ), array( $question['asker'], $question['parts']['heading'] ) );
 		$this->assertSame( array( 'One', 'Two' ), array( $question['parts']['changes'][0]['from'], $question['parts']['changes'][0]['to'] ) );
 
 		$run = $this->answer( $run, array( 'action' => 'accept' ) );

@@ -126,10 +126,20 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		return $post && ( in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true ) || ( get_post_status_object( $post->post_status )->public ?? false ) ) ? $post : null;
 	};
 
+	// The question itself says what visitors see. Any other change of the status, such as to a review, is not in it.
+	$get_status     = static fn( $status ): string => get_post_status_object( (string) $status )->label ?? (string) $status;
+	$has_new_status = static function ( $input ) use ( $get, $get_post, $is_live ): bool {
+		$post  = $get_post( $input );
+		$after = $get( $input, 'data', 'status' );
+		return $post && is_string( $after ) && $after !== $post->post_status && ! $is_live( $post->post_status ) && ! $is_live( $after );
+	};
+
 	// Everything else that the same call changes. Otherwise, a person would agree to a text that they have never seen.
-	$describe_more = static function ( $input, bool $is_new, bool $has_date ) use ( $quote, $format_date, $read_date ): string {
+	$describe_more = static function ( $input, bool $is_new, bool $has_date ) use ( $quote, $format_date, $read_date, $has_new_status, $get_status ): string {
 		$data = (array) ( ( (array) $input )['data'] ?? array() );
-		unset( $data['status'] );
+		if ( ! $has_new_status( $input ) ) {
+			unset( $data['status'] );
+		}
 		if ( $has_date ) {
 			unset( $data['date'] );
 		}
@@ -170,6 +180,10 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 					/* translators: %s: Title of a page. */
 					$more[] = $value ? sprintf( __( 'the parent %s' ), $quote( get_the_title( (int) $value ), (string) $value ) ) : __( 'no parent' );
 					break;
+				case 'status':
+					/* translators: %s: Name of a status, such as "Pending". */
+					$more[] = sprintf( __( 'the status %s' ), $quote( $get_status( $value ) ) );
+					break;
 				case 'password':
 					// The sentence has it, or visitors do not see the post.
 					break;
@@ -185,19 +199,25 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 	$get_kind    = static fn( WP_Post $post ): string => str_starts_with( determine_locale(), 'en' ) ? mb_strtolower( get_post_type_object( $post->post_type )->labels->name ) : get_post_type_object( $post->post_type )->labels->name;
 	$get_parts   = static function ( WP_Post $post, string $question, string $title, array $changes, string $notes ) use ( $get_kind ): array {
 		$around = explode( $title, $question, 2 );
+		$type   = get_post_type_object( $post->post_type )->labels->singular_name;
 		return array(
 			'question' => array( $around[0], $around[1] ?? '' ),
-			'heading'  => $question,
+			// A pattern or a template is on many pages, so a question about one thing says what it is.
+			/* translators: 1: Title of an item. 2: What it is, such as "Page". */
+			'heading'  => $around[0] . sprintf( __( '%1$s (%2$s)' ), $title, $type ) . ( $around[1] ?? '' ),
 			'kind'     => $get_kind( $post ),
-			'type'     => get_post_type_object( $post->post_type )->labels->singular_name,
+			'type'     => $type,
 			'item'     => _wp_name_for_question( $post->post_title, "$post->ID" ),
 			'changes'  => $changes,
 			'notes'    => trim( $notes ),
 		);
 	};
-	$get_changes = static function ( $input, WP_Post $post, bool $has_date ) use ( $format_date, $read_date ): array {
+	$get_changes = static function ( $input, WP_Post $post, bool $has_date ) use ( $format_date, $read_date, $has_new_status, $get_status ): array {
 		$data = (array) ( ( (array) $input )['data'] ?? array() );
-		unset( $data['status'], $data['password'] );
+		unset( $data['password'] );
+		if ( ! $has_new_status( $input ) ) {
+			unset( $data['status'] );
+		}
 		if ( $has_date ) {
 			unset( $data['date'] );
 		}
@@ -220,6 +240,9 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 					break;
 				case 'excerpt':
 					$changes[] = array( __( 'Excerpt' ), $post->post_excerpt, $value );
+					break;
+				case 'status':
+					$changes[] = array( __( 'Status' ), $get_status( $post->post_status ), $get_status( $value ) );
 					break;
 				case 'slug':
 					$changes[] = array( __( 'Address' ), $post->post_name, $value );
@@ -693,6 +716,65 @@ function _wp_clean_question( string $text ): string {
 	$text = _wp_scrub_question( $text );
 
 	return mb_strlen( $text ) > 2000 ? mb_substr( $text, 0, 1000 ) . ' … ' . mb_substr( $text, -990 ) : $text;
+}
+
+/**
+ * Checks and cleans the parts of a question, which can come from a plugin.
+ *
+ * A screen shows them in place of the sentence. So they do not count when something in them is not a text, or when they
+ * have no change and no note although the sentence says more than the question.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @see WP_Ability::get_question_parts()
+ *
+ * @param mixed  $parts    The parts.
+ * @param string $sentence The whole sentence, clean.
+ * @return array<string, mixed>|null The parts with all of their keys, or null when only the sentence counts.
+ */
+function _wp_clean_question_parts( $parts, string $sentence ): ?array {
+	if ( ! is_array( $parts ) || ( ! isset( $parts['heading'] ) && ! isset( $parts['question'], $parts['item'] ) ) ) {
+		return null;
+	}
+	$parts   += array(
+		'question' => array( '', '' ),
+		'kind'     => '',
+		'type'     => '',
+		'item'     => '',
+		'changes'  => array(),
+		'notes'    => '',
+	);
+	$is_clean = true;
+	$clean    = static function ( $value ) use ( &$is_clean ): string {
+		$is_clean = $is_clean && is_scalar( $value );
+		return $is_clean ? _wp_clean_question( (string) $value ) : '';
+	};
+	if ( ! is_array( $parts['question'] ) || ! is_array( $parts['changes'] ) ) {
+		return null;
+	}
+	// The spaces around the name have to stay.
+	$parts['question'] = array_map( static fn( $text ): string => mb_substr( $clean( is_scalar( $text ) ? "|$text|" : $text ), 1, -1 ), array( $parts['question'][0] ?? '', $parts['question'][1] ?? '' ) );
+	foreach ( array( 'kind', 'type', 'item', 'notes' ) as $key ) {
+		$parts[ $key ] = $clean( $parts[ $key ] );
+	}
+	$parts['heading'] = $clean( $parts['heading'] ?? $parts['question'][0] . _wp_quote_for_question( $parts['item'] ) . $parts['question'][1] );
+	foreach ( $parts['changes'] as $index => $change ) {
+		if ( ! is_array( $change ) ) {
+			return null;
+		}
+		$parts['changes'][ $index ] = array(
+			'label' => $clean( $change['label'] ?? '' ),
+			'from'  => $clean( $change['from'] ?? '' ),
+			'to'    => $clean( $change['to'] ?? '' ),
+		);
+	}
+	$parts['changes'] = array_values( $parts['changes'] );
+
+	// Only the question says what kind of thing it is.
+	$without_type = static fn( string $text ): string => '' === $parts['type'] ? $text : str_replace( " ({$parts['type']})", '', $text );
+	$is_all       = $parts['changes'] || '' !== $parts['notes'] || $without_type( $parts['heading'] ) === $without_type( $sentence );
+	return $is_clean && '' !== $parts['heading'] && $is_all ? $parts : null;
 }
 
 /**
