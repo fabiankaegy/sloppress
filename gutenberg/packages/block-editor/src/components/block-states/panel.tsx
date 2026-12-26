@@ -52,13 +52,16 @@ const isHiddenIn = (
 	);
 };
 
-// A picture in a card has styles for the space of the card.
-const hasStylesIn = ( block: TreeBlock, name: string ) =>
+// A picture in a card has styles for the space of the card. Those of a block with a layout are for
+// its own space.
+const hasStylesIn = (
+	blockName: string,
+	attributes: BlockAttributes | undefined,
+	name: string
+) =>
 	name.startsWith( '@' ) &&
-	! supportsSpace( block.name ) &&
-	!! ( block.attributes?.style as Record< string, unknown > | undefined )?.[
-		name
-	];
+	! supportsSpace( blockName ) &&
+	!! ( attributes?.style as Record< string, unknown > | undefined )?.[ name ];
 
 function ChangedBlock( {
 	clientId,
@@ -243,7 +246,8 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 			const collect = ( blocks: TreeBlock[] ): string[] =>
 				blocks.flatMap( ( block ) => [
 					...( getShown( block.attributes, ownerName!, name! ) !==
-						undefined || hasStylesIn( block, name! )
+						undefined ||
+					hasStylesIn( block.name, block.attributes, name! )
 						? [ block.clientId ]
 						: [] ),
 					...collect( block.innerBlocks ),
@@ -415,7 +419,15 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 								) }
 								onReset={ () => {
 									setShown( id );
-									resetStyles( id );
+									if (
+										hasStylesIn(
+											getBlockName( id )!,
+											getBlockAttributes( id )!,
+											name!
+										)
+									) {
+										resetStyles( id );
+									}
 								} }
 							/>
 						) ) }
