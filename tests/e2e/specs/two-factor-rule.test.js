@@ -60,7 +60,7 @@ test.describe( 'The rule that some roles need two-factor authentication', () => 
 		await signIn( page, username, password );
 		await expect( page ).toHaveTitle( /Protect your account/ );
 		await page.getByRole( 'button', { name: 'Later' } ).click();
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		await page.goto( '/wp-admin/profile.php?page=two-factor' );
 		await expect(
 			page.getByText( 'This site requires it for your role' )
