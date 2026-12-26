@@ -55,14 +55,20 @@ export default function Row( {
 						className="editor-all-versions__same"
 						size="small"
 						variant="tertiary"
-						icon={ caution }
+						// Most states have no look of their own, and that is fine.
+						icon={
+							version.isDesigned === false ? undefined : caution
+						}
+						title={ version.label }
 						onClick={ () => onShow( version ) }
 					>
-						{ sprintf(
-							/* translators: %s: Name of a version of a component, such as "Open". */
-							__( '“%s” looks like the default' ),
-							version.label
-						) }
+						<span>
+							{ sprintf(
+								/* translators: %s: Name of a version of a component, such as "Open". */
+								__( '“%s” looks like the default' ),
+								version.label
+							) }
+						</span>
 					</WCButton>
 				) ) }
 			</Stack>

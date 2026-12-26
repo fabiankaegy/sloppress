@@ -841,6 +841,7 @@ export default function Board( {
 										scale={ scales[ group.name ] }
 										componentWidth={ getWidth( version ) }
 										isActive={ version.key === active.key }
+										canvasHeight={ canvasBox.height }
 										isHidden={ isHidden( version ) }
 										others={ others }
 										isExact={ others.every( ( { key } ) =>

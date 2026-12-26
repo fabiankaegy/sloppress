@@ -38,6 +38,11 @@
 	line-height: $default-line-height;
 }
 
+.editor-all-versions__group h2 {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
 .editor-all-versions__group + .editor-all-versions__group {
 	margin-top: $grid-unit-50;
 }
@@ -77,6 +82,8 @@
 }
 
 .editor-all-versions__title {
+	flex-shrink: 1;
+	min-width: 0;
 	display: inline-flex;
 	align-items: center;
 	gap: $grid-unit-05;
@@ -90,17 +97,32 @@
 	cursor: var(--wpds-cursor-control);
 	white-space: nowrap;
 
+	span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
 	&:focus-visible {
 		outline: 2px solid var(--wpds-color-stroke-focus);
 	}
 }
 
 .editor-all-versions__detail {
-	min-width: 60px;
+	// The first one to make room for the others. With a smaller number, a title
+	// loses a part of a pixel, which already cuts its last letters.
+	flex-shrink: 1000000;
+	min-width: 0;
 	overflow: hidden;
 	color: var(--wpds-color-foreground-content-neutral-weak);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+
+	// Only a part of a letter would be left.
+	.editor-all-versions__mark ~ & {
+		@container (max-width: 360px) {
+			display: none;
+		}
+	}
 }
 
 .editor-all-versions__frame {
@@ -162,6 +184,7 @@
 }
 
 .editor-all-versions__bar-end {
+	flex-wrap: wrap;
 	margin-inline-start: auto;
 }
 
@@ -176,9 +199,12 @@
 }
 
 // The words need more room than many versions have. The icon always stays.
+.editor-all-versions__mark.components-button.has-icon {
+	padding-inline: $grid-unit-05;
+}
+
 .editor-all-versions__mark.components-button {
-	flex-shrink: 1;
-	min-width: $grid-unit-30;
+	flex-shrink: 0;
 	justify-content: flex-start;
 	overflow: hidden;
 	color: var(--wpds-color-foreground-content-warning);
@@ -192,6 +218,22 @@
 		@container (min-width: 520px) {
 			display: block;
 		}
+	}
+}
+
+@container (min-width: 520px) {
+	.editor-all-versions__mark.components-button {
+		flex-shrink: 100000;
+		min-width: $grid-unit-30;
+	}
+}
+
+.editor-all-versions__same.components-button {
+	max-width: 100%;
+
+	span {
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 }
 

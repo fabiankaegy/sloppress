@@ -49,6 +49,8 @@ export interface Version {
 	componentWidth?: number;
 	/** The smallest and the largest screen that shows it. */
 	range?: [ number | undefined, number | undefined ];
+	/** Whether someone gave a state another look. */
+	isDesigned?: boolean;
 	/** The block that is in a state. */
 	state?: { clientId: string; name: string; selector: string };
 	/** Choices of options. The other options have their default. */
@@ -217,6 +219,14 @@ export function getStates(
 			icon: undefined,
 			range: undefined,
 			state: { clientId: block.clientId, name, selector },
+			isDesigned:
+				isDesigned( block, name ) ||
+				sizes.some(
+					( { device } ) =>
+						( block.attributes as Attributes ).style?.[
+							`@${ device.toLowerCase() }`
+						]?.[ name ]
+				),
 		};
 		return [
 			{ ...desktop, ...version, key: `${ key } ${ block.clientId }` },

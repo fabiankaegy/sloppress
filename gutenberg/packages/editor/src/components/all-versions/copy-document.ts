@@ -13,6 +13,8 @@ const EDITING_ELEMENTS = [
 	'script',
 	'.block-canvas-cover',
 	'.block-list-appender',
+	'.block-editor-warning__actions',
+	'.block-editor-warning__secondary',
 	'.block-editor-block-list__insertion-point',
 	'.components-resizable-box__handle',
 	'[data-all-versions]',

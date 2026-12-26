@@ -20,6 +20,8 @@ import type { VersionProblem } from './use-layout-problems';
 
 // Before the size of the content is known. A block with the height of the screen keeps it.
 const SCREEN_HEIGHT = 800;
+/** Also a component without content can be clicked. */
+const SMALLEST_HEIGHT = 40;
 
 interface Box {
 	left: number;
@@ -36,6 +38,8 @@ interface FrameProps {
 	css: string;
 	scale: number;
 	isActive: boolean;
+	/** The height of the canvas, which also has hints and buttons to edit. */
+	canvasHeight: number;
 	problems: VersionProblem[];
 	/** The screen sizes that look like this one. They do not show. */
 	others: Version[];
@@ -79,6 +83,7 @@ export default function Frame( {
 	css,
 	scale,
 	isActive,
+	canvasHeight,
 	problems,
 	others,
 	isExact,
@@ -192,6 +197,8 @@ export default function Frame( {
 		}
 	}, [ stateId, stateName, stateSelector, source, frameDocument ] );
 
+	const height =
+		( isActive && canvasHeight ) || ( box?.height ?? SCREEN_HEIGHT );
 	const isPart = !! componentWidth && componentWidth < width;
 	return (
 		<li
@@ -209,6 +216,7 @@ export default function Frame( {
 				<button
 					type="button"
 					className="editor-all-versions__title"
+					title={ label }
 					aria-pressed={ isActive }
 					aria-label={ sprintf(
 						/* translators: %s: Name of a version of a component, such as "Tablet". */
@@ -218,7 +226,7 @@ export default function Frame( {
 					onClick={ () => open() }
 				>
 					{ icon && <Icon icon={ icon } size={ 20 } /> }
-					{ label }
+					<span>{ label }</span>
 				</button>
 				{ problems.length > 0 && (
 					<ProblemMark
@@ -274,7 +282,7 @@ export default function Frame( {
 					style={
 						{
 							width: ( box?.width ?? width ) * scale,
-							height: ( box?.height ?? SCREEN_HEIGHT ) * scale,
+							height: Math.max( SMALLEST_HEIGHT, height * scale ),
 							anchorName: isActive
 								? '--active-version'
 								: undefined,

@@ -256,29 +256,31 @@ export default function Bar( {
 						onCombine={ onCombine }
 					/>
 				) }
-				<WCButton
-					size="compact"
-					icon={ reset }
-					label={ __( 'Smaller' ) }
-					accessibleWhenDisabled
-					disabled={ step === 0 }
-					onClick={ () => onZoom( ZOOM_STEPS[ step - 1 ] ) }
-				/>
-				<Text className="editor-all-versions__zoom">
-					{ sprintf(
-						/* translators: %d: Size of a preview, in percent. */
-						__( '%d%%' ),
-						Math.round( scale * 100 )
-					) }
-				</Text>
-				<WCButton
-					size="compact"
-					icon={ plus }
-					label={ __( 'Larger' ) }
-					accessibleWhenDisabled
-					disabled={ step === ZOOM_STEPS.length - 1 }
-					onClick={ () => onZoom( ZOOM_STEPS[ step + 1 ] ) }
-				/>
+				<Stack align="center" gap="xs">
+					<WCButton
+						size="compact"
+						icon={ reset }
+						label={ __( 'Smaller' ) }
+						accessibleWhenDisabled
+						disabled={ step === 0 }
+						onClick={ () => onZoom( ZOOM_STEPS[ step - 1 ] ) }
+					/>
+					<Text className="editor-all-versions__zoom">
+						{ sprintf(
+							/* translators: %d: Size of a preview, in percent. */
+							__( '%d%%' ),
+							Math.round( scale * 100 )
+						) }
+					</Text>
+					<WCButton
+						size="compact"
+						icon={ plus }
+						label={ __( 'Larger' ) }
+						accessibleWhenDisabled
+						disabled={ step === ZOOM_STEPS.length - 1 }
+						onClick={ () => onZoom( ZOOM_STEPS[ step + 1 ] ) }
+					/>
+				</Stack>
 			</Stack>
 		</Stack>
 	);

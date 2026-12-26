@@ -246,6 +246,31 @@ test.describe( 'All versions of a component', () => {
 		await expect( page.getByRole( 'combobox', { name: 'Preview with' } ) ).toHaveValue( 'Second' );
 	} );
 
+	test( 'has a place to write in an empty component', async ( { admin, page, editor, requestUtils } ) => {
+		await editPattern( { admin, requestUtils }, '' );
+		await openView( page );
+		await expect( getVersions( page ) ).toHaveText( [ 'Desktop' ] );
+		await clickAt( page, editor.canvas.getByRole( 'document', { name: 'Add default block' } ) );
+		await page.keyboard.type( 'The first text' );
+		await expect( inVersion( page, 'Desktop', 'p' ) ).toHaveText( 'The first text' );
+	} );
+
+	test( 'has no buttons of the editor in a copy, and a long name next to nothing else', async ( { admin, page, editor, requestUtils } ) => {
+		const name = 'Rechtsschutzversicherung'.repeat( 6 );
+		await editPattern(
+			{ admin, requestUtils },
+			CARD.replace( '"Night"', `"${ name }"` ) + '<!-- wp:media-text --><p>Broken</p><!-- /wp:media-text -->'
+		);
+		await openView( page );
+		await expect( editor.canvas.getByRole( 'button', { name: 'Attempt recovery' } ) ).toBeVisible();
+		await expect( inVersion( page, 'Mobile', '.block-editor-warning__message' ) ).toBeVisible();
+		await expect( inVersion( page, 'Mobile', 'button' ) ).toHaveCount( 0 );
+
+		const version = getVersion( page, name );
+		const { width } = await version.boundingBox();
+		expect( ( await version.locator( '.editor-all-versions__title' ).boundingBox() ).width ).toBeLessThanOrEqual( width );
+	} );
+
 	test( 'marks what is broken, and selects it', async ( { admin, page, editor, requestUtils } ) => {
 		await editPattern(
 			{ admin, requestUtils },
