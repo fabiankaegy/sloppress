@@ -13,3 +13,11 @@ import type { Credentials } from './types';
  */
 export const saveConnector = ( id: string, value: Credentials ) =>
 	callFunction< void >( 'connectors/save', id, value );
+
+/**
+ * Lets apps connect to the site, or stops all of them.
+ *
+ * @param isOn Whether they may.
+ */
+export const turnOnApps = ( isOn: boolean ) =>
+	callFunction< void >( 'connectors/turn-on-apps', isOn );

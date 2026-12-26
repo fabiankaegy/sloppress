@@ -1345,6 +1345,30 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `wpAskPerson.php` and `wpAbilityQuestions.php` in `tests/phpunit/tests/abilities-api/`.
 
+### AI apps work on the site (MCP)
+
+**Intent:** Someone connects the AI app that they already use with their site, and it can do what they can do there. This is in WordPress and not in a plugin, so every site has the same tools, and a plugin only has to register abilities. MCP is the protocol that these apps have in common.
+
+- **Off by default.** "Connected apps" at Settings → Connectors turns it on, and has the address `/wp-json/wp/v2/mcp`. While it is off, there is no route, and no file of the server loads.
+- **One switch.** `wp_can_apps_connect()` says whether apps may connect to this site, no matter if they log in with WordPress, with the login of a company, or with an application password. The filter `wp_is_mcp_enabled` is for a site that only wants the others. When someone turns it on again, a question says how many connections from before work again, because someone can have stopped all of them for a reason.
+- **The words** on all screens are "connected app", in short "app", and not "AI app" or "agent". No text says that no app can use the site, because an application password always works for the REST API.
+- **One endpoint, two versions:** `2026-07-28`, which has no sessions, and `2025-11-25`, which most apps still use. There is no open connection, because each one would keep a process of PHP busy. `mcp-conformance-*.yml` has everything that this leaves out, with reasons, and fails when it changes.
+- **Every ability with `'public' => true` is a tool.** `meta.mcp` can make it a resource or a prompt. Nobody sees tools that never work for them.
+- **The list of tools stays short,** no matter how many plugins there are: the most important ones, `find-tools`, and two that run what it found. In a measurement with 20 tasks, agents found the right tool in this way, and a list of all tools costs them much more to read. `?tools=all` has them all. A search that finds nothing only runs the action `wp_mcp_no_tool_found`. WordPress stores nothing about it.
+- **The rights are those of the person.** With an access token, the scope is the one of the ability that really runs, also inside of `run-tool` or another ability. Only one that says `readonly` counts as reading, never a method or a name.
+- **A person decides** what others notice at once or what nothing brings back, such as publishing, deleting, or a new user. The ability says that with `needs_person`, and one that says nothing needs a person. That counts for a tool, for `run-tool`, a resource and a prompt in the same way. The answer only counts with a state that the server has signed, for the same user and the same input. An app that can not ask gets a link to the editor. An answer counts once, and only for the app that asked. **This does not protect from a dishonest app:** MCP gives the question to the app, and the app sends the answer. Nothing on the server can see if somebody was asked.
+- **An error says how to go on,** in its text, because agents do not read the data next to it.
+- **Skills** are guides for an agent, in the open format `SKILL.md`. A theme or a plugin has them in its folder `skills/`, or registers them with `wp_register_skill()` on `wp_skills_init`. WordPress has one, which it writes from the blocks, patterns and design tokens of the site.
+- **Views:** An ability can have an interface that the app shows in the chat (MCP Apps). `core/content-preview` shows a post as visitors would see it, marks what is different from the version that is public, and has the button that publishes it. Only this button can, and only as long as nothing about the post has changed since the page. A synced pattern in it can change, because that is a post of its own. The view is a file without a library (`mcp/views/`), and its address has a version, because apps keep it.
+- **Long work** is a task. An ability returns a `WP_Run`, and an app without tasks gets a tool to ask for the result. `core/content-update-many` works in this way. Questions that are only for someone who is logged in never go to an app.
+- **No texts for a single app** and no names of plugins.
+
+**When syncing:** If core gets a server for MCP, take it, and keep what it does not have. A new version of the protocol goes into `WP_MCP_Server::VERSION`, with the version before in `LEGACY_VERSIONS`.
+
+**Files:** `mcp.php`, `mcp/`, `skills.php`, `class-wp-skills-registry.php`, `class-wp-site-content-skill.php`, `class-wp-content-preview.php`, and `class-wp-abilities-content-preview.php` and `class-wp-abilities-content-many.php` in `abilities/`, all in `src/wp-includes/`. The card and its panel are `mcp-card.tsx` in `gutenberg/routes/admin-screen/connectors/`, with data from `wp_admin_app_get_mcp_settings()`.
+
+**Tests:** `tests/phpunit/tests/mcp/`, and in `tests/e2e/specs/` `mcp-connect.test.js`, `mcp-content-preview.test.js` with a small chat app (`tests/e2e/utils/mcp-app.js`), and `mcp-conformance.test.js`, which runs the official tests of the protocol with the example plugin `tests/e2e/assets/mcp-conformance.php`.
+
 ### Where something is used
 
 **Intent:** Before someone changes or deletes a template, template part, pattern, menu, image, or site fact, they can see which pages it changes. `wp_get_uses( $type, $id )` answers this for a site of any size without searching all content. After a design idea by James Koster.
@@ -1467,7 +1491,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 ### Connect an app with an account
 
-**Intent:** Someone gives an app the address of the site, logs in to WordPress as always, sees who wants what, says yes, and can end it later. The app never sees the password. It is OAuth 2.1, and nothing in it knows about MCP or AI. It is off until an administrator turns it on at Users → Connected apps. The option `connected_apps_enabled` is the one switch for all apps, whichever server they log in at: `wp_can_apps_connect()`. A feature that is only for apps asks this too, and has no switch of its own. Application passwords for the REST API do not depend on it, and the screen says so. While it is off, administrators still see the connections, because those work again when it is on.
+**Intent:** Someone gives an app the address of the site, logs in to WordPress as always, sees who wants what, says yes, and can end it later. The app never sees the password. It is OAuth 2.1, and nothing in it knows about MCP or AI. It is off until an administrator turns it on at Settings → Connectors. Users → Connected apps has the list, and can stop all of them. The option `connected_apps_enabled` is the one switch for all apps, whichever server they log in at: `wp_can_apps_connect()`. A feature that is only for apps asks this too, and has no switch of its own. Application passwords for the REST API do not depend on it, and the screen says so. While it is off, administrators still see the connections, because those work again when it is on.
 
 - **Two parts that do not know each other.** `protected-resources.php` checks tokens, and says where an app can get one. `oauth-server.php` logs people in and creates tokens. The only thing between them is the filter `wp_verify_access_token`. A site that uses the login of a company answers that filter, and returns only the address of that server in `wp_protected_resource_authorization_servers`. That also takes the server of WordPress out.
 - **For a route:** `wp_register_protected_resource( '/my-plugin/v1/app', array( 'title' => … ) )` on the hook `wp_protected_resources_init`. A route where every request is a POST says with `scope_callback` which scope a request needs.

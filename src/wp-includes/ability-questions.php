@@ -103,6 +103,10 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		// There is a way back.
 		'core/content-blocks-update' => array( false ),
 		'core/content-blocks-undo'   => array( false ),
+		// It asks on its own, when it would publish something.
+		'core/change-undo'           => array( false ),
+		// The answer has the values from before.
+		'core/media-update'          => array( false ),
 		'core/pattern-create'        => array(
 			false,
 			/* translators: %s: Title of a pattern. */
@@ -124,6 +128,8 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 				: sprintf( __( 'Change the address of %1$s to %2$s? Links to the old one stop working.' ), $get_term( $input ), $quote( $get( $input, 'data', 'slug' ) ) ),
 		),
 
+		// It can read any address, so the question has the address.
+		'core/media-upload'          => array( true ),
 		'core/content-create'        => array( $changes_what_visitors_see, $describe_post ),
 		'core/content-update'        => array( $changes_what_visitors_see, $describe_post ),
 		'core/content-delete'        => array(

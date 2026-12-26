@@ -1,0 +1,90 @@
+/* The colors and fonts of the app around the view. The values here are for apps that do not say theirs. */
+:root {
+	color-scheme: light dark;
+	--view-background: var(--color-background-primary, light-dark(#fff, #1e1e1e));
+	--view-background-quiet: var(--color-background-secondary, light-dark(#f4f4f4, #2b2b2b));
+	--view-text: var(--color-text-primary, light-dark(#1e1e1e, #f0f0f0));
+	--view-text-quiet: var(--color-text-secondary, light-dark(#5f5f5f, #b4b4b4));
+	--view-border: var(--color-border-secondary, light-dark(#0000001f, #ffffff29));
+	--view-accent: var(--color-background-inverse, light-dark(#1e1e1e, #f0f0f0));
+	--view-accent-text: var(--color-text-inverse, light-dark(#fff, #1e1e1e));
+	--view-focus: var(--color-ring-primary, light-dark(#3858e9, #8da2ff));
+	--view-radius: var(--border-radius-md, 8px);
+	--view-font: var(--font-sans, system-ui, sans-serif);
+}
+
+*,
+::before,
+::after {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--view-background);
+	color: var(--view-text);
+	font: 400 14px/1.4 var(--view-font);
+	-webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+[hidden] {
+	display: none !important;
+}
+
+:focus-visible {
+	outline: 2px solid var(--view-focus);
+	outline-offset: 2px;
+}
+
+.button {
+	min-height: 32px;
+	padding: 0 12px;
+	border: 1px solid var(--view-border);
+	border-radius: var(--view-radius);
+	background: none;
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.button:hover {
+	background: var(--view-background-quiet);
+}
+
+.button.is-primary {
+	border-color: transparent;
+	background: var(--view-accent);
+	color: var(--view-accent-text);
+}
+
+.button.is-primary:hover {
+	opacity: 0.88;
+}
+
+.button.is-quiet {
+	border-color: transparent;
+}
+
+.button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+@media (pointer: coarse) {
+
+	.button {
+		min-height: 40px;
+	}
+
+	input,
+	textarea {
+		font-size: 16px;
+	}
+}

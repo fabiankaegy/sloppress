@@ -609,6 +609,11 @@ add_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_catego
 add_action( 'wp_abilities_api_init', '_wp_register_initial_settings_for_abilities', 1 );
 add_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
 add_filter( 'wp_ability_validate_input', array( 'WP_Abilities_Content_Blocks', 'explain_blocks_in_update' ), 10, 3 );
+add_action( 'init', array( 'WP_Abilities_Content_Many', 'register_run_type' ) );
+
+// MCP.
+add_action( 'rest_api_init', '_wp_register_mcp_route' );
+add_action( 'wp_protected_resources_init', '_wp_register_mcp_as_protected_resource' );
 
 // Connectors API.
 add_action( 'init', '_wp_connectors_init', 15 );

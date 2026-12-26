@@ -1,0 +1,15 @@
+# What does not pass, and why. The test also fails when one of these passes, so that it leaves the list.
+server:
+  # WordPress never asks the app for its model or its folders. Both are deprecated in this version.
+  - input-required-result-basic-sampling:sep-2322-sampling-incomplete
+  - input-required-result-basic-list-roots:sep-2322-list-roots-incomplete
+  - input-required-result-multiple-input-requests:sep-2322-multiple-inputs-incomplete
+  - input-required-result-capability-check:sep-2322-respect-client-capabilities
+  # They need a tool that refuses apps without a capability. Here, such an app gets a link for the person.
+  - server-stateless:sep-2575-server-rejects-undeclared-capability
+  - server-stateless:sep-2575-missing-capability-http-400
+  # Progress needs an open connection, which would keep a process of PHP busy. Long work is a task.
+  - tools-call-with-progress:tools-call-with-progress
+  # It sends the answer of a person without the signed state from the question. An app could make up such an answer, so the
+  # server asks again.
+  - input-required-result-ignore-extra-params:sep-2322-ignore-unexpected-params
