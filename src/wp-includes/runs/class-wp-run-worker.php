@@ -853,9 +853,11 @@ final class WP_Run_Worker {
 			}
 		};
 		return array(
-			'user_register'         => fn( $id ) => $this->log_user( 'create', get_userdata( (int) $id ) ),
+			// It gets somebody the account, and stays when the password changes.
+			'wp_create_application_password' => fn( $id ) => $this->log_user( 'update', get_userdata( (int) $id ), array( 'app' ) ),
+			'user_register'                  => fn( $id ) => $this->log_user( 'create', get_userdata( (int) $id ) ),
 			// Some plugins do the action with only the ID.
-			'profile_update'        => function ( $id, $before = null ): void {
+			'profile_update'                 => function ( $id, $before = null ): void {
 				$user    = get_userdata( (int) $id );
 				$changed = array_keys(
 					array_filter(
@@ -867,13 +869,13 @@ final class WP_Run_Worker {
 				);
 				$this->log_user( 'update', $user, $changed );
 			},
-			'wp_set_password'       => fn( $password, $id ) => $this->log_user( 'update', get_userdata( (int) $id ), array( 'password' ) ),
-			'added_user_meta'       => $access,
-			'updated_user_meta'     => $access,
-			'granted_super_admin'   => $log,
-			'revoked_super_admin'   => $log,
-			'remove_user_from_blog' => fn( $id ) => $this->log_user( 'delete', get_userdata( (int) $id ) ),
-			'deleted_user'          => fn( $id, $reassign = null, $user = null ) => $this->log_user( 'delete', $user ),
+			'wp_set_password'                => fn( $password, $id ) => $this->log_user( 'update', get_userdata( (int) $id ), array( 'password' ) ),
+			'added_user_meta'                => $access,
+			'updated_user_meta'              => $access,
+			'granted_super_admin'            => $log,
+			'revoked_super_admin'            => $log,
+			'remove_user_from_blog'          => fn( $id ) => $this->log_user( 'delete', get_userdata( (int) $id ) ),
+			'deleted_user'                   => fn( $id, $reassign = null, $user = null ) => $this->log_user( 'delete', $user ),
 		);
 	}
 
@@ -884,7 +886,7 @@ final class WP_Run_Worker {
 	 *
 	 * @param string        $action  `create`, `update` or `delete`.
 	 * @param WP_User|false|null $user The user.
-	 * @param string[]      $changed Optional. What can get somebody else the account: `email` or `password`. Never the value.
+	 * @param string[]      $changed Optional. What can get somebody else the account: `email`, `password` or `app` for an application password. Never the value.
 	 */
 	private function log_user( string $action, $user, array $changed = array() ): void {
 		if ( ! $user ) {
