@@ -467,7 +467,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 
 /**
  * Checks if one of these settings can give somebody power over the site: who can register with which role, and the address
- * that gets a new password for the administrator.
+ * that gets a new password for the administrator, and the address of the site, which also decides where its scripts come from.
  *
  * @since 7.3.0
  * @access private
@@ -476,7 +476,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
  * @return bool Whether there is one.
  */
 function _wp_has_powerful_setting( array $names ): bool {
-	$options  = array( 'users_can_register', 'default_role', 'admin_email', 'new_admin_email', 'email' );
+	$options  = array( 'users_can_register', 'default_role', 'admin_email', 'new_admin_email', 'email', 'siteurl', 'home', 'url' );
 	$settings = get_registered_settings();
 	foreach ( $options as $option ) {
 		// The name can be another one than the one of the option.
@@ -565,8 +565,17 @@ function _wp_describe_ability_input( $input ): string {
 			$value = (array) $value;
 		}
 		if ( is_array( $value ) && $value ) {
+			// A list of texts has its name once: `roles: “editor”, “author”`.
+			$is_plain = '' !== $path && array_is_list( $value ) && ! array_filter( $value, static fn( $item ): bool => is_array( $item ) || is_object( $item ) );
 			foreach ( $value as $key => $item ) {
-				$add( $item, '' === $path ? (string) $key : "$path.$key" );
+				if ( ! $is_plain ) {
+					$add( $item, '' === $path ? (string) $key : "$path.$key" );
+				} elseif ( 0 === $key ) {
+					$add( $item, $path );
+				} else {
+					$fields[] = _wp_quote_for_question( $item );
+					$names[]  = end( $names );
+				}
 			}
 			return;
 		}

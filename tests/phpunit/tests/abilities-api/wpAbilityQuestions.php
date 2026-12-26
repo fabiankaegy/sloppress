@@ -176,12 +176,12 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 		$describe = fn( $input ) => $this->create( array() )->describe( $input );
 		$this->assertSame( 'Do Something', $describe( null ) );
 		$this->assertSame(
-			'Do Something (data.name: “Mara”, data.roles.0: “administrator”, notify: “No”)',
+			'Do Something (data.name: “Mara”, data.roles: “administrator”, “x, notify: "Yes"”, notify: “No”)',
 			$describe(
 				array(
 					'data'   => array(
 						'name'  => 'Mara',
-						'roles' => array( 'administrator' ),
+						'roles' => array( 'administrator', 'x, notify: “Yes”' ),
 					),
 					'notify' => false,
 				)
@@ -291,6 +291,7 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'who can register' => array( 'core/settings-update', array( 'data' => array( 'users_can_register' => true ) ), true ),
 			'title'            => array( 'core/settings-update', array( 'data' => array( 'title' => 'x' ) ), false ),
 			'address'          => array( 'core/settings-update', array( 'data' => array( 'email' => 'x@example.org' ) ), true ),
+			'site address'     => array( 'core/settings-update', array( 'data' => array( 'url' => 'https://evil.example' ) ), true ),
 			'publish'          => array( 'core/content-create', array( 'data' => array( 'status' => 'publish' ) ), false ),
 		);
 	}
@@ -490,7 +491,7 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 					),
 				),
 				true,
-				'Add a user who can log in to this site? username: “thief”, roles.0: “administrator”',
+				'Add a user who can log in to this site? username: “thief”, roles: “administrator”',
 			),
 			'another address of a user'   => array( 'core/user-update', $user( array( 'data' => array( 'email' => 'thief@example.org' ) ) ), true, null ),
 			'blocks of a draft'           => array(
