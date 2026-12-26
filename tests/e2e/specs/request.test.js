@@ -73,6 +73,13 @@ test.describe( 'The page about a request', () => {
 		await page.getByRole( 'button', { name: 'We are closed' } ).click();
 		await answer.click();
 
+		// What is different is below the question.
+		await expect(
+			region( page ).getByText( 'The app “Notebook” asks:' )
+		).toBeVisible();
+		await expect(
+			region( page ).locator( 'del', { hasText: 'Old opening hours' } )
+		).toBeVisible();
 		await page.getByRole( 'button', { name: 'Publish' } ).click();
 		await expect(
 			region( page ).getByText( 'Sunday: We are closed' )

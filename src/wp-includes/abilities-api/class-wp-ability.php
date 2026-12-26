@@ -692,6 +692,7 @@ class WP_Ability {
 	 *     The parts, not escaped, or null when there is only the sentence.
 	 *
 	 *     @type string[] $question The question before and after the name of the item, such as `Publish ` and `?`.
+	 *     @type string   $heading  The question with the name in it. WordPress adds it.
 	 *     @type string   $kind     What several of these items are called, such as `posts`.
 	 *     @type string   $item     Name of the item.
 	 *     @type array[]  $changes  What is different: `label`, `from` and `to`, each of them can be empty.
@@ -725,7 +726,16 @@ class WP_Ability {
 				/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
 				: _wp_clean_question( sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details ) );
 		}
-		return array( $text, $button, is_array( $result[2] ?? null ) ? $result[2] : null );
+		$parts = is_array( $result[2] ?? null ) && isset( $result[2]['question'][0], $result[2]['question'][1], $result[2]['item'] ) ? $result[2] : null;
+		if ( $parts ) {
+			$parts           += array(
+				'kind'    => '',
+				'changes' => array(),
+				'notes'   => '',
+			);
+			$parts['heading'] = _wp_clean_question( $parts['question'][0] . _wp_quote_for_question( $parts['item'] ) . $parts['question'][1] );
+		}
+		return array( $text, $button, $parts );
 	}
 
 	/**

@@ -41,8 +41,8 @@
  *                           `Allow` otherwise.
  *     @type string $sentence Optional. The question without who asks, for a line in a list. Default empty.
  *     @type array  $parts   Optional. The same in parts, for a line in a list. See WP_Ability::get_question_parts().
- *     @type string $heading Optional. The question for a screen that shows `parts` below it. `message` still says all of it,
- *                           for whoever can only show a sentence.
+ *     @type string $asker   Optional. Who asks, such as `The app “Notebook” asks:`. A screen shows it above the question of
+ *                           `parts`, and `message` still says all of it, for whoever can only show a sentence.
  *     @type string $note    Optional. What a yes means, as a sentence of its own.
  *     @type bool   $can_group Optional. Whether an agent can ask this together with others, as one question with a line for
  *                           each. Never for what can not be undone. Default false.
@@ -68,7 +68,7 @@ function wp_ask_person( $args ) {
 			'can_group' => false,
 			'parts'     => null,
 			'note'      => '',
-			'heading'   => '',
+			'asker'     => '',
 			'url'       => '',
 			'hint'      => '',
 		)
@@ -76,7 +76,7 @@ function wp_ask_person( $args ) {
 	// Titles and texts of a model are in it.
 	$args['message']  = _wp_clean_question( (string) $args['message'] );
 	$args['sentence'] = _wp_clean_question( (string) $args['sentence'] );
-	$args['heading']  = _wp_clean_question( (string) $args['heading'] );
+	$args['asker']    = _wp_clean_question( (string) $args['asker'] );
 	if ( '' === $args['button'] ) {
 		$args['button'] = $args['fields'] ? __( 'Answer' ) : __( 'Allow' );
 	}

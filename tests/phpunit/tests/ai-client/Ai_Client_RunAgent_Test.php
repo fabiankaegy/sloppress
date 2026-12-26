@@ -305,6 +305,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$run      = $this->start();
 		$question = current( $run->get_questions() );
 		$this->assertSame( 'The assistant asks: Change 3 posts, which visitors see?', $question['message'] );
+		$this->assertSame( 'Change 3 posts, which visitors see?', $question['parts']['heading'] );
 		$this->assertStringContainsString( 'until this request ends', $question['note'] );
 		$this->assertCount( 3, $question['items'], 'What can destroy something is a question of its own.' );
 		$this->assertStringStartsWith( 'Change “Post” (Post), which visitors see?', $question['items'][0]['message'] );
@@ -447,7 +448,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'One', get_post( $a )->post_content );
 		$this->assertStringContainsString( 'until this request ends', current( $run->get_questions() )['note'] );
 		$question = current( $run->get_questions() );
-		$this->assertSame( 'The assistant asks: Change “' . get_post( $a )->post_title . '”, which visitors see?', $question['heading'] );
+		$this->assertSame( array( 'The assistant asks:', 'Change “' . get_post( $a )->post_title . '”, which visitors see?' ), array( $question['asker'], $question['parts']['heading'] ) );
 		$this->assertSame( array( 'One', 'Two' ), array( $question['parts']['changes'][0]['from'], $question['parts']['changes'][0]['to'] ) );
 
 		$run = $this->answer( $run, array( 'action' => 'accept' ) );

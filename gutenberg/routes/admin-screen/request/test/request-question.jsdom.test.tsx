@@ -92,9 +92,10 @@ test( 'a single question shows what is different below it', () => {
 			question={ {
 				message:
 					'Add “mara” as Editor? Email address: mara@example.org',
-				heading: 'Add “mara” as Editor?',
+				asker: 'The app “Notebook” asks:',
 				button: 'Add user',
 				parts: {
+					heading: 'Add “mara” as Editor?',
 					item: 'mara',
 					changes: [
 						{
@@ -109,6 +110,7 @@ test( 'a single question shows what is different below it', () => {
 			onAnswer={ async () => {} }
 		/>
 	);
+	expect( screen.getByText( 'The app “Notebook” asks:' ) ).toBeVisible();
 	expect( screen.getByText( 'Add “mara” as Editor?' ) ).toBeVisible();
 	expect( screen.getByText( 'mara@example.org' ) ).toBeVisible();
 	expect( screen.getByText( 'Editors can publish.' ) ).toBeVisible();
