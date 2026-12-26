@@ -128,6 +128,19 @@ test.describe( 'Passkeys', () => {
 			page.getByRole( 'heading', { name: 'Work' } )
 		).toBeVisible();
 
+		// A name can be one long word, also on a phone.
+		await page.setViewportSize( { width: 390, height: 844 } );
+		await page.getByRole( 'button', { name: 'Actions for Work' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Rename' } ).click();
+		await page
+			.getByLabel( 'Name', { exact: true } )
+			.fill( 'W'.repeat( 60 ) );
+		await page.getByRole( 'button', { name: 'Save' } ).click();
+		await expect(
+			page.getByRole( 'button', { name: /^Actions for WWW/ } )
+		).toBeInViewport( { ratio: 1 } );
+		await page.setViewportSize( { width: 1280, height: 720 } );
+
 		// The password goes on as before, and the offer does not come back.
 		await page.context().clearCookies();
 		await signIn( page, username, password );

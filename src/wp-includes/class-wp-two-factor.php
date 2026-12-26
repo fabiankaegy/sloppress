@@ -264,7 +264,7 @@ final class WP_Two_Factor {
 
 		$had_app = self::has_app( $user->ID );
 		$was_on  = self::is_on( $user->ID );
-		update_user_meta(
+		$is_done = update_user_meta(
 			$user->ID,
 			self::APP_KEY,
 			array(
@@ -274,6 +274,9 @@ final class WP_Two_Factor {
 				'counter' => $counter,
 			)
 		);
+		if ( ! $is_done ) {
+			return self::get_not_saved_error();
+		}
 		delete_user_meta( $user->ID, self::NEW_APP_KEY );
 
 		self::tell(
@@ -290,10 +293,41 @@ final class WP_Two_Factor {
 	/**
 	 * Creates recovery codes when someone has none. So nobody has only one thing that they can lose.
 	 *
-	 * @return string[] The new codes.
+	 * @return string[] The new codes. None when they could not be saved: the screen and the bell say that then.
 	 */
 	private static function get_first_recovery_codes( int $user_id ): array {
-		return self::get_state( $user_id )['recovery'] ? array() : self::create_recovery_codes( $user_id );
+		$codes = self::get_state( $user_id )['recovery'] ? array() : self::create_recovery_codes( $user_id );
+		return is_wp_error( $codes ) ? array() : $codes;
+	}
+
+	/**
+	 * Returns the error for a change that the database did not take. Nobody may read or get an email that it worked then.
+	 */
+	private static function get_not_saved_error(): WP_Error {
+		return new WP_Error( 'two_factor_not_saved', __( 'The change could not be saved, so nothing is different. Please try again.' ), array( 'status' => 500 ) );
+	}
+
+	/**
+	 * Deletes rows of a user, and looks if they are gone. The functions for user meta do not say why nothing was deleted.
+	 *
+	 * @param int      $user_id The user.
+	 * @param string[] $keys    The keys.
+	 * @return bool Whether none of them is there anymore.
+	 */
+	private static function delete_rows( int $user_id, array $keys ): bool {
+		global $wpdb;
+
+		foreach ( $keys as $key ) {
+			delete_user_meta( $user_id, $key );
+		}
+		wp_cache_delete( $user_id, 'user_meta' );
+		if ( ! $keys ) {
+			return true;
+		}
+
+		$places = implode( ', ', array_fill( 0, count( $keys ), '%s' ) );
+		// No answer is not a zero.
+		return '0' === (string) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->usermeta WHERE user_id = %d AND meta_key IN ( $places )", $user_id, ...$keys ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- Only placeholders.
 	}
 
 	/**
@@ -333,7 +367,9 @@ final class WP_Two_Factor {
 			return array();
 		}
 
-		update_user_meta( $user->ID, self::PASSKEYS_KEY, time() );
+		if ( ! update_user_meta( $user->ID, self::PASSKEYS_KEY, time() ) ) {
+			return self::get_not_saved_error();
+		}
 		self::tell( $user, __( 'Two-factor authentication is on' ), __( 'From now on, your password alone is not enough to log in. WordPress also asks for a passkey or a recovery code.' ) );
 		return self::get_first_recovery_codes( $user->ID );
 	}
@@ -343,14 +379,17 @@ final class WP_Two_Factor {
 	 *
 	 * @param WP_User $user The user.
 	 * @param string  $key  The key from WP_Passkeys::get_all().
+	 * @return bool|WP_Error Whether it was there.
 	 */
-	public static function remove_passkey( WP_User $user, string $key ): bool {
+	public static function remove_passkey( WP_User $user, string $key ): bool|WP_Error {
 		if ( ! isset( WP_Passkeys::get_all( $user->ID )[ $key ] ) ) {
 			return false;
 		}
-		WP_Passkeys::remove( $user->ID, $key );
+		if ( ! self::delete_rows( $user->ID, array( $key ) ) ) {
+			return self::get_not_saved_error();
+		}
 		if ( self::is_on( $user->ID ) && ! self::has_app( $user->ID ) && ! WP_Passkeys::has_any( $user->ID ) ) {
-			self::turn_off( $user );
+			return self::turn_off( $user );
 		} else {
 			self::tell( $user, __( 'A passkey was removed' ), __( 'A passkey of your account does not work here anymore.' ) );
 		}
@@ -361,9 +400,9 @@ final class WP_Two_Factor {
 	 * Creates new recovery codes. Those before do not work anymore.
 	 *
 	 * @param int $user_id The user.
-	 * @return string[] The codes. Nobody can read them again.
+	 * @return string[]|WP_Error The codes. Nobody can read them again.
 	 */
-	public static function create_recovery_codes( int $user_id ): array {
+	public static function create_recovery_codes( int $user_id ): array|WP_Error {
 		$codes = array();
 		while ( count( $codes ) < self::RECOVERY_CODES ) {
 			$code = '';
@@ -373,7 +412,7 @@ final class WP_Two_Factor {
 			$codes[] = implode( '-', str_split( $code, 4 ) );
 		}
 
-		update_user_meta(
+		$is_done = update_user_meta(
 			$user_id,
 			self::RECOVERY_KEY,
 			array(
@@ -382,7 +421,7 @@ final class WP_Two_Factor {
 			)
 		);
 
-		return $codes;
+		return $is_done ? $codes : self::get_not_saved_error();
 	}
 
 	/**
@@ -405,7 +444,7 @@ final class WP_Two_Factor {
 
 		$hashes = array_values( array_filter( (array) $hashes, static fn( $hash ) => is_string( $hash ) && preg_match( '/^\$(wp|2y|P|generic|argon2)/', $hash ) ) );
 		if ( ! $is_test ) {
-			update_user_meta(
+			$is_done = update_user_meta(
 				$user_id,
 				self::APP_KEY,
 				array(
@@ -415,6 +454,9 @@ final class WP_Two_Factor {
 					'counter' => 0,
 				)
 			);
+			if ( ! $is_done ) {
+				return self::get_not_saved_error();
+			}
 			if ( $hashes ) {
 				update_user_meta(
 					$user_id,
@@ -434,31 +476,36 @@ final class WP_Two_Factor {
 	 * Turns two-factor authentication off. Passkeys stay, because they are also a way to log in without a password.
 	 *
 	 * @param WP_User $user The user.
+	 * @return true|WP_Error
 	 */
-	public static function turn_off( WP_User $user ): void {
+	public static function turn_off( WP_User $user ): true|WP_Error {
 		if ( ! self::is_on( $user->ID ) ) {
-			return;
+			return true;
 		}
-		self::delete_all( $user->ID );
+		if ( ! self::delete_all( $user->ID ) ) {
+			return self::get_not_saved_error();
+		}
 		self::tell(
 			$user,
 			__( 'Two-factor authentication is off' ),
 			__( 'Your password is enough to log in now. Your app and your recovery codes do not work anymore.' )
 		);
+		return true;
 	}
 
 	/**
 	 * Removes everything that someone has, also passkeys, because they have lost their device.
 	 *
 	 * @param WP_User $user The user.
-	 * @return bool Whether there was something.
+	 * @return bool|WP_Error Whether there was something.
 	 */
-	public static function reset( WP_User $user ): bool {
+	public static function reset( WP_User $user ): bool|WP_Error {
 		if ( ! self::is_on( $user->ID ) && ! WP_Passkeys::has_any( $user->ID ) ) {
 			return false;
 		}
-		self::delete_all( $user->ID );
-		WP_Passkeys::remove_all( $user->ID );
+		if ( ! self::delete_all( $user->ID ) || ! self::delete_rows( $user->ID, array_merge( WP_Passkeys::get_keys( $user->ID ), array( WP_Passkeys::HANDLE_KEY ) ) ) ) {
+			return new WP_Error( 'two_factor_not_saved', __( 'The reset did not work completely. Some of what they have can still log in. Please try again.' ), array( 'status' => 500 ) );
+		}
 		self::tell(
 			$user,
 			__( 'Two-factor authentication was reset' ),
@@ -467,11 +514,14 @@ final class WP_Two_Factor {
 		return true;
 	}
 
-	private static function delete_all( int $user_id ): void {
-		foreach ( array( self::APP_KEY, self::NEW_APP_KEY, self::RECOVERY_KEY, self::PASSKEYS_KEY ) as $key ) {
-			delete_user_meta( $user_id, $key );
-		}
+	/**
+	 * Deletes all but the passkeys. What makes it on goes first: someone for whom it stays on keeps the recovery codes.
+	 */
+	private static function delete_all( int $user_id ): bool {
+		return self::delete_rows( $user_id, array( self::APP_KEY, self::PASSKEYS_KEY ) )
+			&& self::delete_rows( $user_id, array( self::NEW_APP_KEY, self::RECOVERY_KEY ) );
 	}
+
 
 	/**
 	 * Checks a code of the app. Each one works once.

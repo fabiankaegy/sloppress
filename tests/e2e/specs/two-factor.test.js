@@ -74,6 +74,9 @@ test.describe( 'Two-factor authentication', () => {
 		await expect(
 			page.getByRole( 'img', { name: 'QR code' } )
 		).toBeVisible();
+		await expect(
+			page.getByRole( 'heading', { name: '1. Scan the QR code' } )
+		).toBeFocused();
 		const secret = (
 			await page.locator( '.two-factor__key-value code' ).innerText()
 		).replace( /\s/g, '' );
