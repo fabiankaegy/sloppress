@@ -278,4 +278,24 @@ class Runs_AccessSecurityReview_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Tom', $seen['undo']['cannot_undo'][0] );
 		$this->assertContains( 'The user “mara” was added.', wp_get_changes( $run->get_change_id() )[0]['cannot_undo'], 'An agent still gets it.' );
 	}
+
+	/** K2: an application password gets somebody the account too. */
+	public function test_an_application_password() {
+		$id  = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$run = $this->run_once(
+			static function () use ( $id ) {
+				list( $password ) = WP_Application_Passwords::create_new_application_password( $id, array( 'name' => 'Backdoor' ) );
+				$GLOBALS['k2']    = $password;
+				return 'done';
+			}
+		);
+		foreach ( array( 'now', 'after a week' ) as $when ) {
+			$items = self::users( $run );
+			$this->assertCount( 1, $items, $when );
+			$this->assertStringContainsString( 'Application password added', $items[0]['status'], $when );
+			self::wait_a_week();
+		}
+		$this->assertStringNotContainsString( $GLOBALS['k2'], wp_json_encode( $run->get_events() ) );
+		unset( $GLOBALS['k2'] );
+	}
 }

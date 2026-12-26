@@ -167,6 +167,52 @@ class Tests_Abilities_API_WpAbilityContentCheck extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Nobody should agree to a change that WordPress refuses then.
+	 */
+	public function test_html_that_this_user_can_not_save_is_an_error_before_the_question() {
+		$id   = self::factory()->post->create(
+			array(
+				'post_status'  => 'publish',
+				'post_content' => "<!-- wp:html -->\n<iframe src=\"https://maps.example/\"></iframe>\n<!-- /wp:html -->\n\n<!-- wp:paragraph -->\n<p>Call 555.</p>\n<!-- /wp:paragraph -->",
+			)
+		);
+		$user = self::factory()->user->create( array( 'role' => 'editor' ) );
+		get_userdata( $user )->add_cap( 'unfiltered_html', false );
+		wp_set_current_user( $user );
+		$where = array(
+			'type' => 'post',
+			'id'   => $id,
+		);
+		$calls = array(
+			'core/content-update'        => compact( 'where' ) + array( 'data' => array( 'title' => 'New' ) ),
+			'core/content-blocks-update' => compact( 'where' ) + array(
+				'edits' => array(
+					array(
+						'action'  => 'replace',
+						'find'    => '555',
+						'replace' => '556',
+					),
+				),
+			),
+		);
+		foreach ( $calls as $name => $input ) {
+			$check = WP_Ability_Content_Check::get( $name, $input );
+			$this->assertSame( 'html_not_allowed', $check->get_error()->get_error_code(), $name );
+			$this->assertFalse( $check->needs_person(), $name );
+		}
+
+		// Somebody who can save all HTML is asked as before.
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $admin );
+		}
+		wp_set_current_user( $admin );
+		foreach ( $calls as $name => $input ) {
+			$this->assertNull( WP_Ability_Content_Check::get( $name, $input )->get_error(), $name );
+		}
+	}
+
+	/**
 	 * @dataProvider data_styles
 	 */
 	public function test_styles( string $value, bool $is_refused, bool $needs_person ) {

@@ -436,14 +436,15 @@ function wp_work_on_run( WP_Run $run, float $seconds = 20, float $wait = 0 ): WP
 	}
 
 	$start = microtime( true );
-	WP_Run_Worker::work( $run->id, $seconds );
+	// The run does not see the request, but the code after this needs it.
+	WP_Run_Request::keep( static fn() => WP_Run_Worker::work( $run->id, $seconds ) );
 	$run->refresh();
 
 	while ( ! WP_Run_Worker::is_working() && in_array( $run->state, array( 'queued', 'running' ), true ) && microtime( true ) - $start < $wait ) {
 		// Somebody has to do it, also when that one dies meanwhile.
 		WP_Run_Worker::expect();
 		sleep( 1 );
-		WP_Run_Worker::work( $run->id, max( 1, $start + $wait - microtime( true ) ) );
+		WP_Run_Request::keep( static fn() => WP_Run_Worker::work( $run->id, max( 1, $start + $wait - microtime( true ) ) ) );
 		$run->refresh();
 	}
 
@@ -463,6 +464,10 @@ function wp_work_on_run( WP_Run $run, float $seconds = 20, float $wait = 0 ): WP
  * @return bool Whether this PHP can do it.
  */
 function _wp_finish_request(): bool {
+	if ( PHP_SESSION_ACTIVE === session_status() ) {
+		// A plugin can have one. The next page of the same person would wait for it, as long as this request takes.
+		session_write_close();
+	}
 	if ( function_exists( 'fastcgi_finish_request' ) ) {
 		return fastcgi_finish_request();
 	}
@@ -475,22 +480,19 @@ function _wp_finish_request(): bool {
 /**
  * Lets a visit look after runs that nobody works on, after its answer.
  *
- * This is for sites that can not send requests to themselves, because WP-Cron does not work there either.
+ * It finds out sooner than WP-Cron when PHP died. On sites that can not send requests to themselves, WP-Cron does not
+ * work either, so the visit does the work there.
  *
  * @since 7.3.0
  * @access private
  */
 function _wp_continue_runs_after_visit(): void {
-	$due = wp_next_scheduled( WP_Run_Worker::CRON_HOOK );
 	// Nothing is scheduled on a site without runs, and this only reads an option that is loaded already.
-	if ( ! $due || $due > time() || wp_doing_cron() || wp_installing() || WP_Run_Worker::has_loopback() ) {
+	$due = wp_next_scheduled( WP_Run_Worker::CRON_HOOK );
+	if ( ! $due || wp_doing_cron() || wp_installing() || ! _wp_finish_request() ) {
 		return;
 	}
-
-	if ( ! _wp_finish_request() ) {
-		return;
-	}
-	WP_Run_Worker::continue_runs();
+	WP_Run_Worker::continue_after_visit( $due <= time() );
 }
 // Not in default-filters.php: when WordPress stops early, `shutdown` comes before this file is loaded.
 add_action( 'shutdown', '_wp_continue_runs_after_visit', 1000 );

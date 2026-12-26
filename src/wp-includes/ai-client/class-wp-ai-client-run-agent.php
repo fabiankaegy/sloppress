@@ -109,7 +109,9 @@ final class WP_AI_Client_Run_Agent {
 	public function __construct( WP_Run $run, callable $get_prompt, array $abilities ) {
 		$this->run        = $run;
 		$this->get_prompt = $get_prompt;
-		$this->abilities  = $abilities;
+		// The provider can only keep what it has read when the start of each request is the same.
+		sort( $abilities );
+		$this->abilities = $abilities;
 	}
 
 	/**
@@ -130,7 +132,7 @@ final class WP_AI_Client_Run_Agent {
 
 			$result = $this->ask_model( $messages, $turn );
 			if ( is_wp_error( $result ) ) {
-				return $result;
+				return $turn > 1 ? self::explain_refusal( $result, $turn ) : $result;
 			}
 
 			$message    = $result->getCandidates()[0]->getMessage();
@@ -167,7 +169,7 @@ final class WP_AI_Client_Run_Agent {
 			if ( $abilities ) {
 				$prompt->using_abilities( ...$abilities );
 			}
-			$result = wp_ai_client_generate_in_run( $this->run, $name, $prompt );
+			$result = wp_ai_client_generate_in_run( $this->run, $name, $prompt->will_be_continued() );
 			if ( ! is_wp_error( $result ) || ! self::is_provider_down( $result ) ) {
 				return $result;
 			}
@@ -215,6 +217,34 @@ final class WP_AI_Client_Run_Agent {
 				$this->run->pause();
 			}
 		}
+	}
+
+	/**
+	 * Explains why a provider can refuse a request after it has accepted others.
+	 *
+	 * Each step sends the whole conversation, and each model has a limit for that. Providers say it in different ways, so
+	 * this can only be a guess.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Error $error The error.
+	 * @param int      $turn  Number of the answer.
+	 */
+	private static function explain_refusal( WP_Error $error, int $turn ): WP_Error {
+		$data = (array) $error->get_error_data();
+		if ( 'prompt_client_error' !== $error->get_error_code() || ! in_array( $data['status'] ?? 0, array( 400, 413 ), true ) ) {
+			return $error;
+		}
+		return new WP_Error(
+			$error->get_error_code(),
+			sprintf(
+				/* translators: 1: Number of steps. 2: What the provider said, in quotes. */
+				__( 'The AI provider did not accept the work anymore after %1$s steps. Most likely, the conversation is too long for this model by now. What is done stays, and a new request can do the rest. The provider says %2$s.' ),
+				number_format_i18n( $turn - 1 ),
+				_wp_quote_for_question( wp_strip_all_tags( $error->get_error_message() ) )
+			),
+			$data
+		);
 	}
 
 	/**

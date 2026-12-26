@@ -27,6 +27,7 @@ test.describe( 'The homepage in the list of pages', () => {
 	test( 'is the first row, and has its settings', async ( {
 		admin,
 		page,
+		requestUtils,
 	} ) => {
 		await admin.visitAdminPage(
 			'edit.php',
@@ -95,5 +96,16 @@ test.describe( 'The homepage in the list of pages', () => {
 		await expect( titles.first() ).toHaveText( 'HomepageLatest posts' );
 		await page.getByRole( 'button', { name: 'Undo' } ).click();
 		await expect( titles.first() ).toHaveText( 'WelcomeHomepage' );
+		// The list shows it before the server is done. Without waiting, the last
+		// write can come after the ones of `afterAll()`, and the next test then has
+		// a site whose homepage is a page that nobody chose.
+		await expect
+			.poll( async () => {
+				const settings = await requestUtils.getSiteSettings();
+				return (
+					settings.show_on_front === 'page' && settings.page_on_front > 0
+				);
+			} )
+			.toBe( true );
 	} );
 } );

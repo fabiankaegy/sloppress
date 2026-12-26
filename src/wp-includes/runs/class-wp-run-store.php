@@ -495,16 +495,34 @@ final class WP_Run_Store {
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
-	 * @param string $id ID of the run.
-	 * @return string The ticket. The database only has its hash.
+	 * @param string $id  ID of the run.
+	 * @param int    $age Optional. Only when the last ticket is used, or older than this number of seconds. A new one
+	 *                    replaces it, and who has it could not work anymore. Default 0, which always creates one.
+	 * @return string The ticket, or nothing. The database only has its time and its hash.
 	 */
-	public static function create_ticket( string $id ): string {
+	public static function create_ticket( string $id, int $age = 0 ): string {
 		global $wpdb;
 
 		$ticket = time() . '-' . wp_generate_password( 40, false );
-		$wpdb->update( $wpdb->runs, array( 'ticket' => wp_hash( $id . '|' . $ticket, 'nonce' ) ), array( 'id' => $id ) );
+		$stored = self::hash_ticket( $id, $ticket );
+		// One statement, because many visits can come at the same moment.
+		$is_new = $age
+			? $wpdb->query( $wpdb->prepare( "UPDATE %i SET ticket = %s WHERE id = %s AND ( ticket = '' OR ticket < %s )", $wpdb->runs, $stored, $id, (string) ( time() - $age ) ) )
+			: $wpdb->update( $wpdb->runs, array( 'ticket' => $stored ), array( 'id' => $id ) );
 
-		return $ticket;
+		return $is_new ? $ticket : '';
+	}
+
+	/**
+	 * Returns what the database has of a ticket.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $id     ID of the run.
+	 * @param string $ticket The ticket.
+	 */
+	private static function hash_ticket( string $id, string $ticket ): string {
+		return (int) $ticket . '-' . wp_hash( $id . '|' . $ticket, 'nonce' );
 	}
 
 	/**
@@ -530,7 +548,7 @@ final class WP_Run_Store {
 			array( 'ticket' => '' ),
 			array(
 				'id'     => $id,
-				'ticket' => wp_hash( $id . '|' . $ticket, 'nonce' ),
+				'ticket' => self::hash_ticket( $id, $ticket ),
 			)
 		);
 	}

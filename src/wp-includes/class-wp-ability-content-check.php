@@ -73,6 +73,13 @@ final class WP_Ability_Content_Check {
 	private bool $is_allowed = false;
 
 	/**
+	 * Why this user can not save the item, when WordPress would remove HTML from it.
+	 *
+	 * @since 7.3.0
+	 */
+	private ?WP_Error $removed_html = null;
+
+	/**
 	 * The last check. The same input is asked about several times: if it needs a person, how the question reads, and then
 	 * when it runs.
 	 *
@@ -148,11 +155,29 @@ final class WP_Ability_Content_Check {
 				$content = is_array( $data['blocks'] ?? null ) ? WP_Block_Markup::create_content( $data['blocks'], (string) ( $data['type'] ?? '' ) ) : '';
 				// An error is the answer of the ability, and nothing changes.
 				$this->add( is_string( $content ) ? $content : '', '' );
+				if ( $post ) {
+					$fields = array();
+					foreach ( array( 'title', 'content', 'excerpt' ) as $field ) {
+						if ( is_string( $data[ $field ] ?? null ) ) {
+							$fields[ "post_$field" ] = $data[ $field ];
+						}
+					}
+					$this->removed_html = WP_Abilities_Content_Blocks::check_html( $fields, $post );
+				}
 				break;
 			case 'core/content-blocks-update':
 				$this->has_public_links = $post && self::is_public_post( $post->post_type, $post->post_status );
 				$content                = $post && is_array( $input['edits'] ?? null ) ? WP_Block_Markup::edit( $post->post_content, $input['edits'], $post->post_type ) : '';
 				$this->add( is_string( $content ) ? $content : '', $post->post_content ?? '' );
+				if ( $post && is_string( $content ) ) {
+					$this->removed_html = WP_Abilities_Content_Blocks::check_html(
+						array(
+							'post_title'   => $post->post_title,
+							'post_content' => $content,
+							'post_excerpt' => $post->post_excerpt,
+						)
+					);
+				}
 				break;
 			case 'core/content-blocks-update-many':
 				if ( ! $post ) {
@@ -213,7 +238,8 @@ final class WP_Ability_Content_Check {
 	 */
 	public function get_error(): ?WP_Error {
 		if ( ! $this->unsafe || $this->is_allowed ) {
-			return null;
+			// The ability finds it too, but only after a person has agreed.
+			return $this->removed_html;
 		}
 		return new WP_Error(
 			'unsafe_html',

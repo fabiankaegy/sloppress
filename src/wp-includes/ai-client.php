@@ -178,7 +178,10 @@ function wp_ai_client_generate_in_run( WP_Run $run, string $name, WP_AI_Client_P
  * @param string|Message[] $messages   The request, or the conversation so far.
  * @param string[]         $abilities  Names of the abilities that the model can use. The user has to be allowed to, too.
  * @param callable|null    $get_prompt Optional. Gets the messages, and returns the prompt for the next answer. For the
- *                                     model and its settings.
+ *                                     model and its settings. These have to be the same each time, without the time or
+ *                                     anything else that changes. Otherwise, the provider reads the whole conversation
+ *                                     again for each answer, which can cost ten times as much. See
+ *                                     WP_AI_Client_Prompt_Builder::will_be_continued().
  * @return GenerativeAiResult|WP_Error The last answer.
  *
  * @throws WP_Run_Pause When another request goes on.
