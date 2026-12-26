@@ -67,12 +67,12 @@ final class WP_Abilities_Styles {
 	 */
 	public function register(): void {
 		$target = array(
-			'element' => array(
+			'element'   => array(
 				'type'        => 'string',
 				'enum'        => array_keys( WP_Theme_JSON::ELEMENTS ),
 				'description' => __( 'A part that many blocks have, such as every heading, button, or link.' ),
 			),
-			'block'   => array(
+			'block'     => array(
 				'type'        => 'string',
 				'description' => __( 'All blocks of a type, such as `core/quote`. With `element`, only this element in them.' ),
 			),
@@ -80,11 +80,11 @@ final class WP_Abilities_Styles {
 				'type'        => 'string',
 				'description' => __( 'Only for `block`: one of its styles, such as `outline`.' ),
 			),
-			'size'    => array(
+			'size'      => array(
 				'type'        => 'string',
 				'description' => __( 'Only at a screen size of `core/design-tokens-get`, such as `@mobile`.' ),
 			),
-			'state'   => array(
+			'state'     => array(
 				'type'        => 'string',
 				'description' => __( 'Only in a state, such as `:hover`.' ),
 			),
@@ -186,11 +186,11 @@ final class WP_Abilities_Styles {
 					'type'                 => 'object',
 					'additionalProperties' => false,
 					'properties'           => array(
-						'changed'    => array(
+						'changed'      => array(
 							'type'        => 'object',
 							'description' => __( 'Everything that this site changed in the styles of its theme.' ),
 						),
-						'exceptions' => array(
+						'exceptions'   => array(
 							'type'  => 'array',
 							'items' => array( 'type' => 'object' ),
 						),
@@ -199,8 +199,8 @@ final class WP_Abilities_Styles {
 							'items'       => array( 'type' => 'string' ),
 							'description' => __( 'Where the text is hard to read now.' ),
 						),
-						'hint'       => array( 'type' => 'string' ),
-						'revision'   => array(
+						'hint'         => array( 'type' => 'string' ),
+						'revision'     => array(
 							'type'        => 'integer',
 							'description' => __( 'The change, for `undo`.' ),
 						),
@@ -299,17 +299,6 @@ final class WP_Abilities_Styles {
 					$output = $revision ? compact( 'revision' ) : array();
 					WP_Theme_JSON_Resolver::clean_cached_data();
 					wp_clean_theme_json_cache();
-					WP_Abilities_Content_Blocks::report_change(
-						'update',
-						$post,
-						$revision ? array(
-							'revision' => $revision,
-							'undo'     => array(
-								'ability' => 'core/styles-update',
-								'input'   => array( 'undo' => $revision ),
-							),
-						) : array()
-					);
 				}
 
 				$exceptions = self::find_exceptions( $input['changes'] ?? array() );
@@ -372,7 +361,7 @@ final class WP_Abilities_Styles {
 				$presets = _wp_array_get( $config, array_merge( array( 'settings' ), $metadata['path'], array( $origin ) ), $origins[ $origin ] ?? array() );
 				$key     = array_search( $token['slug'], array_column( $presets, 'slug' ), true );
 				if ( false !== $key ) {
-					$presets                               = array_values( $presets );
+					$presets                                   = array_values( $presets );
 					$presets[ $key ][ $metadata['value_key'] ] = $token['value'];
 					_wp_array_set( $config, array_merge( array( 'settings' ), $metadata['path'], array( $origin ) ), $presets );
 					$summaries[] = "{$token['type']} {$token['slug']}";

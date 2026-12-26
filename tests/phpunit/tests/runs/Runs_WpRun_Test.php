@@ -372,7 +372,7 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 	public function test_what_an_ability_starts_works_inside_of_the_run_that_calls_it() {
 		$this->register_inner(
 			static function ( WP_Run $run ) {
-				do_action( 'wp_ability_changed', array( 'object' => array( 'id' => 5 ) ) );
+				update_option( 'blogname', $run->id );
 				return $run->input . '!';
 			}
 		);
@@ -384,7 +384,7 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		$this->assertSame( 'a!', wp_work_on_run( $run )->result );
 		$this->assertLessThan( 1, microtime( true ) - $start );
 		$change = current( wp_list_filter( $run->get_events(), array( 'type' => 'change' ) ) );
-		$this->assertSame( array( 'ability', 5 ), array( $change['part'], $change['data']['object']['id'] ) );
+		$this->assertSame( array( 'ability', 'blogname' ), array( $change['part'], $change['data']['object']['id'] ) );
 	}
 
 	/**

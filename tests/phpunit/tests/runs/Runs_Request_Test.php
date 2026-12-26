@@ -77,7 +77,6 @@ class Runs_Request_Test extends WP_UnitTestCase {
 				)
 			);
 		}
-		WP_Abilities_Content_Blocks::report_change( $action, get_post( $id ) );
 	}
 
 	/**
@@ -261,9 +260,6 @@ class Runs_Request_Test extends WP_UnitTestCase {
 		$this->assertCount( 1, wp_get_request( $run->id )['items'] );
 	}
 
-	/**
-	 * Without a word of an ability, only the change log knows it.
-	 */
 	public function test_what_is_deleted_after_the_change_is_in_the_list() {
 		$posts = self::factory()->post->create_many( 3, array( 'post_title' => 'Post' ) );
 		$run   = $this->start(
@@ -308,6 +304,44 @@ class Runs_Request_Test extends WP_UnitTestCase {
 		$request = new WP_REST_Request( 'GET', "/wp/v2/posts/$post/revisions" );
 		$request->set_param( 'context', 'edit' );
 		$this->assertSame( array( '', wp_get_request_url( $run->id ) ), array_column( rest_do_request( $request )->get_data(), 'request_url' ) );
+	}
+
+	public function test_every_change_of_a_post_has_a_revision_with_the_request() {
+		$post = self::factory()->post->create();
+		$run  = $this->start(
+			static function ( WP_Run $run ) use ( $post ) {
+				$run->step( 'a', static fn() => self::change( $post ) );
+				$run->step( 'b', static fn() => self::change( $post ) );
+			}
+		);
+		$ids  = array_keys( wp_get_post_revisions( $post ) );
+		$this->assertCount( 2, $ids );
+		foreach ( $ids as $id ) {
+			$this->assertSame( $run->id, get_metadata( 'post', $id, WP_Run_Record::REVISION_META, true ) );
+		}
+	}
+
+	/** WordPress notes what changed, so code that knows nothing about requests is there too. */
+	public function test_an_item_counts_once_with_what_happened_last() {
+		$run = $this->start(
+			static function ( WP_Run $run ) {
+				$id = $run->step(
+					'new',
+					static fn() => wp_insert_post(
+						array(
+							'post_title'  => 'New',
+							'post_status' => 'publish',
+						)
+					)
+				);
+				$run->step( 'update', static fn() => self::change( $id ) );
+				$run->step( 'trash', static fn() => self::change( $id, 'trash' ) );
+				$run->step( 'setting', static fn() => update_option( 'blogdescription', 'Open on Sundays' ) );
+			}
+		);
+		$this->assertSame( 2, $run->count_changes() );
+		$items = wp_get_request( $run->id )['items'];
+		$this->assertSame( array( 'trash', 'update' ), array_column( $items, 'action' ) );
 	}
 
 	public function test_a_question_is_a_notification_and_a_search_finds_the_request() {

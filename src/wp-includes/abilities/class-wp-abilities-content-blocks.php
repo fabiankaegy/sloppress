@@ -369,15 +369,15 @@ final class WP_Abilities_Content_Blocks {
 								'additionalProperties' => false,
 								'required'             => array( 'action' ),
 								'properties'           => array(
-									'action'     => array(
+									'action'           => array(
 										'type'        => 'string',
 										'enum'        => array( 'update', 'replace', 'insert', 'move', 'remove' ),
 										'description' => __( '`update` needs `ref` and `attributes`, `replace` needs `find` and `replace`, `insert` needs `blocks`, `move` and `remove` need `ref`.' ),
 									),
-									'ref'        => array(
+									'ref'              => array(
 										'type' => 'string',
 									),
-									'attributes' => array(
+									'attributes'       => array(
 										'type'        => 'object',
 										'description' => __( 'Only the ones to change. Each one replaces the whole old value, also `style`. Null resets an attribute.' ),
 									),
@@ -385,26 +385,26 @@ final class WP_Abilities_Content_Blocks {
 										'type'        => 'boolean',
 										'description' => __( 'For a repair: what the error named can go.' ),
 									),
-									'find'       => array(
+									'find'             => array(
 										'type'        => 'string',
 										'minLength'   => 1,
 										'description' => __( 'An exact part of a text. Shorter and safer than `update` for a few words. Without `ref`, it is replaced in the whole item.' ),
 									),
-									'replace'    => array(
+									'replace'          => array(
 										'type' => 'string',
 									),
-									'count'      => array(
+									'count'            => array(
 										'type'        => 'integer',
 										'minimum'     => 1,
 										'default'     => 1,
 										'description' => __( 'How often `find` is there. Nothing changes if that is not right.' ),
 									),
-									'blocks'     => WP_Abilities_Block_Markup::get_blocks_schema(),
-									'to'         => array(
+									'blocks'           => WP_Abilities_Block_Markup::get_blocks_schema(),
+									'to'               => array(
 										'type'        => 'string',
 										'description' => __( 'The ref of the block that `position` is about. Without it, this is the whole content.' ),
 									),
-									'position'   => array(
+									'position'         => array(
 										'type'        => 'string',
 										'enum'        => array( 'before', 'after', 'start', 'end' ),
 										'description' => __( '`before` or `after` the block in `to`, or at the `start` or `end` inside of it. The default is `end`.' ),
@@ -1045,22 +1045,6 @@ final class WP_Abilities_Content_Blocks {
 			wp_trash_post( $post->ID );
 			$revision = 0;
 		}
-		if ( $change['content'] !== $before ) {
-			self::report_change(
-				'update',
-				$post,
-				$revision ? array(
-					'revision' => $revision,
-					'undo'     => array(
-						'ability' => 'core/content-blocks-undo',
-						'input'   => array(
-							'where'    => $input['where'],
-							'revision' => $revision,
-						),
-					),
-				) : array()
-			);
-		}
 
 		WP_Block_Markup::load();
 		$refs   = ( new WP_Block_Markup_Editor( $before, $post->post_type ) )->get_refs();
@@ -1080,44 +1064,6 @@ final class WP_Abilities_Content_Blocks {
 			$output['uses'] = is_wp_error( $uses ) ? '' : $uses['message'];
 		}
 		return $revision ? $output + array( 'revision' => $revision ) : $output;
-	}
-
-	/**
-	 * Says that an ability has changed a post.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string               $action 'create', 'update', 'trash' or 'delete'.
-	 * @param WP_Post              $post   The post.
-	 * @param array<string, mixed> $more   Optional. The `revision`, and how to `undo` it.
-	 */
-	public static function report_change( string $action, WP_Post $post, array $more = array() ): void {
-		$change = array(
-			'action' => $action,
-			'object' => array(
-				'type'  => $post->post_type,
-				'id'    => $post->ID,
-				'title' => $post->post_title,
-			),
-		) + $more;
-
-		/**
-		 * Fires when an ability has changed something on the site. Whoever runs an agent can list its changes with this.
-		 *
-		 * An ability of a plugin should do this action, too, right after the change.
-		 *
-		 * @since 7.3.0
-		 *
-		 * @param array $change {
-		 *     The change.
-		 *
-		 *     @type string $action   'create', 'update', 'trash' or 'delete'.
-		 *     @type array  $object   What it is about, with `type`, `id` and `title`.
-		 *     @type int    $revision Optional. ID of the revision.
-		 *     @type array  $undo     Optional. The `ability` that takes it back, and its `input`.
-		 * }
-		 */
-		do_action( 'wp_ability_changed', $change );
 	}
 
 	/**

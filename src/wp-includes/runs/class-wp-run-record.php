@@ -34,13 +34,6 @@ final class WP_Run_Record {
 	const REVISION_META = '_wp_request';
 
 	/**
-	 * What counts when a request did several things to the same item, the most important first.
-	 *
-	 * @since 7.3.0
-	 */
-	const ACTIONS = array( 'delete', 'trash', 'create', 'update' );
-
-	/**
 	 * Returns a request for the current user.
 	 *
 	 * @since 7.3.0
@@ -105,6 +98,17 @@ final class WP_Run_Record {
 	}
 
 	/**
+	 * Returns the key of an item, which is the same for each change to it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $item The item. See the `wp_change_noted` action.
+	 */
+	public static function get_key( array $item ): string {
+		return implode( ':', array( $item['site'] ?? '', $item['type'], $item['id'] ) );
+	}
+
+	/**
 	 * Returns what is known about the changes and the decisions.
 	 *
 	 * @since 7.3.0
@@ -120,19 +124,16 @@ final class WP_Run_Record {
 
 		$items = array();
 		$add   = static function ( array $item, string $action ) use ( &$items ): void {
-			$key    = implode( ':', array( $item['site'] ?? '', $item['type'] ?? '', $item['id'] ?? '' ) );
-			$before = $items[ $key ]['action'] ?? null;
-			if ( null === $before || array_search( $action, self::ACTIONS, true ) < array_search( $before, self::ACTIONS, true ) ) {
-				$items[ $key ] = array( 'action' => $action ) + ( $items[ $key ] ?? $item );
-			}
+			// The last one counts: something new stays `create`, until it is in the trash.
+			$items[ self::get_key( $item ) ] = array( 'action' => $action ) + $item;
 		};
 
 		$questions = array();
 		$decisions = array();
 		foreach ( WP_Run_Store::get_events( $run->id, 0, PHP_INT_MAX, array( 'change', 'question', 'answer' ) ) as $event ) {
 			$data = $event['data'];
-			if ( 'change' === $event['type'] && is_array( $data['object'] ?? null ) ) {
-				$add( array_intersect_key( $data['object'], array_flip( array( 'type', 'id', 'title', 'site' ) ) ), in_array( $data['action'] ?? '', self::ACTIONS, true ) ? $data['action'] : 'update' );
+			if ( 'change' === $event['type'] ) {
+				$add( $data['object'], $data['action'] );
 			} elseif ( 'question' === $event['type'] ) {
 				$questions[ $data['name'] ] = $data['question'];
 			} elseif ( 'answer' === $event['type'] && isset( $questions[ $data['name'] ] ) ) {
@@ -162,12 +163,12 @@ final class WP_Run_Record {
 			}
 		}
 
-		// This also has what no ability has reported, such as settings.
+		// This also has what another run of the same request has noted.
 		foreach ( get_current_user_id() === $run->user_id ? wp_get_changes( $run->get_change_id() ) : array() as $change ) {
 			foreach ( $change['items'] as $item ) {
-				// A deleted post has no type there, and its name is in the log of the run.
+				// What somebody else has deleted since then has no type there. Its name is in the log of the run.
 				if ( '' !== $item['type'] || ! in_array( $item['id'], array_column( $items, 'id' ), true ) ) {
-					$add( $item, 'update' );
+					$add( $item, $item['action'] );
 				}
 			}
 		}
@@ -335,24 +336,15 @@ final class WP_Run_Record {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param WP_Run               $run    The run.
-	 * @param array<string, mixed> $change The change. See the `wp_ability_changed` action.
-	 * @param int                  $newest The newest revision that the run made of this post, or 0.
+	 * @param WP_Run  $run         The run.
+	 * @param WP_Post $post        The post, right after it was saved.
+	 * @param int     $revision_id The newest revision that the run made of this post.
 	 */
-	public static function link_revision( WP_Run $run, array $change, int $newest ): void {
-		$post = $run->is_request() && post_type_exists( (string) ( $change['object']['type'] ?? '' ) ) ? get_post( (int) $change['object']['id'] ) : null;
-		if ( ! $post || in_array( $change['action'] ?? '', array( 'trash', 'delete' ), true ) ) {
-			return;
-		}
-		$id = (int) ( $change['revision'] ?? 0 );
-		if ( ! $id ) {
-			// It is from this change when it has what the post has now, and not what it had before.
-			$revision = $newest ? get_post( $newest ) : null;
-			$is_same  = $revision && $revision->post_title === $post->post_title && $revision->post_content === $post->post_content && $revision->post_excerpt === $post->post_excerpt;
-			$id       = $is_same ? $revision->ID : 0;
-		}
-		if ( $id && ! metadata_exists( 'post', $id, self::REVISION_META ) ) {
-			update_metadata( 'post', $id, self::REVISION_META, $run->id );
+	public static function link_revision( WP_Run $run, WP_Post $post, int $revision_id ): void {
+		$revision = $run->is_request() ? get_post( $revision_id ) : null;
+		// It is from this change when it has what the post has now, and not what it had before.
+		if ( $revision && $revision->post_title === $post->post_title && $revision->post_content === $post->post_content && $revision->post_excerpt === $post->post_excerpt && ! metadata_exists( 'post', $revision_id, self::REVISION_META ) ) {
+			update_metadata( 'post', $revision_id, self::REVISION_META, $run->id );
 		}
 	}
 

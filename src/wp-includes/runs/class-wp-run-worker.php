@@ -323,13 +323,17 @@ final class WP_Run_Worker {
 		self::$is_working = true;
 		$log_change       = array( $worker, 'log_change' );
 		$note_revision    = array( $worker, 'note_revision' );
-		add_action( 'wp_ability_changed', $log_change );
+		$link_revision    = array( $worker, 'link_revision' );
+		add_action( 'wp_change_noted', $log_change );
 		add_action( '_wp_put_post_revision', $note_revision, 10, 2 );
+		// After WordPress has made the revision, which is at 9.
+		add_action( 'wp_after_insert_post', $link_revision, 20, 2 );
 		try {
 			$worker->run_callback( $row );
 		} finally {
-			remove_action( 'wp_ability_changed', $log_change );
+			remove_action( 'wp_change_noted', $log_change );
 			remove_action( '_wp_put_post_revision', $note_revision );
+			remove_action( 'wp_after_insert_post', $link_revision, 20 );
 			self::$is_working = false;
 			self::$offered    = array();
 			WP_Run_Store::let_go( $id );
@@ -801,18 +805,18 @@ final class WP_Run_Worker {
 	 * @since 7.3.0
 	 * @access private
 	 *
-	 * @param array<string, mixed> $change The change. See the `wp_ability_changed` action.
+	 * @param array<string, mixed> $item The item. See the `wp_change_noted` action.
 	 */
-	public function log_change( array $change ): void {
+	public function log_change( array $item ): void {
+		$change = array(
+			'action' => $item['action'],
+			'object' => array_diff_key( $item, array( 'action' => '' ) ),
+		);
 		try {
 			$this->write( 'change', $change, $this->part );
 		} catch ( WP_Run_Pause $pause ) {
 			// Somebody canceled the run at this moment. It happened, so it has to be in the log, and what did it ends normally.
 			WP_Run_Store::append( $this->id, 'change', $change, null, $this->part );
-		}
-		$row = WP_Run_Store::get( $this->id );
-		if ( $row ) {
-			WP_Run_Record::link_revision( new WP_Run( $row ), $change, $this->revisions[ (int) ( $change['object']['id'] ?? 0 ) ] ?? 0 );
 		}
 	}
 
@@ -827,6 +831,22 @@ final class WP_Run_Worker {
 	 */
 	public function note_revision( $revision_id, $post_id ): void {
 		$this->revisions[ (int) $post_id ] = (int) $revision_id;
+	}
+
+	/**
+	 * Lets the revision of a change lead to the request that made it.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @param int     $post_id ID of the post.
+	 * @param WP_Post $post    The post.
+	 */
+	public function link_revision( $post_id, $post ): void {
+		$row = isset( $this->revisions[ (int) $post_id ] ) ? WP_Run_Store::get( $this->id ) : null;
+		if ( $row ) {
+			WP_Run_Record::link_revision( new WP_Run( $row ), $post, $this->revisions[ (int) $post_id ] );
+		}
 	}
 
 	/**

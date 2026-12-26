@@ -77,7 +77,6 @@ class Runs_RequestSecurityReview_Test extends WP_UnitTestCase {
 				)
 			);
 		}
-		WP_Abilities_Content_Blocks::report_change( $action, get_post( $id ) );
 	}
 
 	/**
@@ -224,7 +223,12 @@ class Runs_RequestSecurityReview_Test extends WP_UnitTestCase {
 					'terms',
 					static function () use ( $post ) {
 						wp_set_object_terms( $post, 'news', 'post_tag' );
-						WP_Abilities_Content_Blocks::report_change( 'update', get_post( $post ) );
+						wp_update_post(
+							array(
+								'ID'          => $post,
+								'post_status' => 'draft',
+							)
+						);
 					}
 				);
 			}
