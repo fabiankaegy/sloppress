@@ -1093,6 +1093,11 @@ final class WP_Abilities_Content {
 			return $postarr;
 		}
 
+		$error = isset( $data['blocks'] ) ? WP_Abilities_Content_Blocks::check_html( $postarr ) : null;
+		if ( $error ) {
+			return $error;
+		}
+
 		$result = $this->persist_post( $postarr, $this->normalize_fields( $input ) );
 		if ( isset( $data['content'] ) ) {
 			$result = WP_Abilities_Content_Blocks::add_problems( $result, '' );
@@ -1127,6 +1132,11 @@ final class WP_Abilities_Content {
 		$postarr = $this->prepare_post_data( $input['data'] ?? array(), $post->post_type, $post );
 		if ( is_wp_error( $postarr ) ) {
 			return $postarr;
+		}
+
+		$error = WP_Abilities_Content_Blocks::check_html( $postarr, $post );
+		if ( $error ) {
+			return $error;
 		}
 
 		$result = $this->persist_post( $postarr, $this->normalize_fields( $input ) );
