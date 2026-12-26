@@ -46,7 +46,7 @@ async function expectLogin( browser, username, password ) {
 	} );
 	const page = await context.newPage();
 	await signIn( page, username, password );
-	await expect( page ).toHaveURL( /wp-admin/ );
+	await expect( page ).toHaveURL( /\/wp-admin\// );
 	await context.close();
 }
 
@@ -62,7 +62,7 @@ test.describe( 'A new password in the admin app', () => {
 			roles: [ 'editor' ],
 		} );
 		await signIn( page, username, password );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		await page.goto( '/wp-admin/profile.php' );
 		await page.locator( '#first_name' ).fill( 'Mara' );
 		await save( page ).click();
@@ -95,7 +95,7 @@ test.describe( 'A new password in the admin app', () => {
 			roles: [ 'editor' ],
 		} );
 		await signIn( page, username, password );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		// What looks for changes loads with the first click, and here only after it.
 		let load;
 		const canLoad = new Promise( ( resolve ) => ( load = resolve ) );
@@ -168,7 +168,7 @@ test( 'A new password can be saved on the classic screen', async ( {
 		roles: [ 'editor' ],
 	} );
 	await signIn( page, username, password );
-	await expect( page ).toHaveURL( /wp-admin/ );
+	await expect( page ).toHaveURL( /\/wp-admin\// );
 	await page.goto( '/wp-admin/profile.php?admin_screen=classic' );
 	const cancel = page.locator( '.wp-cancel-pw' );
 	await openPassword( page, password );
