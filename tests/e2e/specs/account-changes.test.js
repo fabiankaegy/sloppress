@@ -40,7 +40,7 @@ for ( const { name, headers } of [
 					)
 				).json();
 			await signIn( page, username, password );
-			await expect( page ).toHaveURL( /wp-admin/ );
+			await expect( page ).toHaveURL( /\/wp-admin\// );
 
 			await page.goto( '/wp-admin/profile.php' );
 			const confirmation = page.getByLabel( 'Your current password' );
@@ -83,7 +83,7 @@ for ( const { name, headers } of [
 				roles: [ 'editor' ],
 			} );
 			await signIn( page, username, password );
-			await expect( page ).toHaveURL( /wp-admin/ );
+			await expect( page ).toHaveURL( /\/wp-admin\// );
 			await page.goto( '/wp-admin/profile.php' );
 			await page
 				.getByRole( 'button', { name: /Set new password/i } )
