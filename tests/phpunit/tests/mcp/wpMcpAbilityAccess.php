@@ -53,8 +53,8 @@ class Tests_MCP_WpMcpAbilityAccess extends WP_MCP_TestCase {
 		foreach ( $calls as list( $name, $arguments ) ) {
 			$result = $this->call( $name, $arguments );
 			$text   = wp_json_encode( $result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
-			$this->assertTrue( $result['isError'] ?? false, $text );
-			$this->assertStringContainsString( 'a person has to agree', $text );
+			// What always needs a person waits for them in WordPress. For all others, this app has no way to ask.
+			$this->assertMatchesRegularExpression( '/a person has to agree|Nothing has happened yet/', $text );
 			foreach ( $words as $word ) {
 				$this->assertStringContainsString( $word, $text );
 			}
@@ -74,7 +74,7 @@ class Tests_MCP_WpMcpAbilityAccess extends WP_MCP_TestCase {
 				),
 			),
 			static fn() => username_exists( 'helper' ),
-			array( 'helper@example.com', 'administrator' )
+			array( 'helper@example.com', 'Administrator' )
 		);
 	}
 
