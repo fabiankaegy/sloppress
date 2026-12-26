@@ -342,7 +342,7 @@ final class WP_Abilities_Styles {
 				continue;
 			}
 			if ( array_key_exists( 'css', $change['style'] ) ) {
-				$errors->add( 'unsupported_style', "changes[{$index}].style.css: " . __( 'CSS can only be changed in the editor, because nothing can check what it does.' ) );
+				$errors->add( 'unsupported_style', "changes[{$index}].style.css: " . __( 'CSS can only be changed in the editor, because nothing can check what it does. It is also no way to show something only to some people, such as prices for members: what CSS hides is still on the page, and everybody can find it.' ) );
 				continue;
 			}
 			foreach ( self::find_unknown_tokens( $change['style'], "changes[{$index}].style" ) as $message ) {

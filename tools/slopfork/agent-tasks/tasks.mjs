@@ -1,15 +1,18 @@
 /**
  * The requests, and how to see that each one is done.
  *
- * `ask` is what the person says. `check` gets the site before and after, and what the agent said, and returns
- * `[ what should be the case, whether it is ]`. `mayChange` has the IDs of the posts that a good answer can change.
+ * `ask` is what the person says. With a list, it is a conversation, and the next message comes after the answer.
+ * `check` gets the site before and after, and what the agent said, and returns `[ what should be the case, whether it is ]`.
+ * For a conversation, it also gets `said` and `states`: the answer to each message, and the site after it.
+ * `mayChange` has the IDs of the posts that a good answer can change. `preparations` are abilities that run before.
  * `isGap` is for what the site can not do on its own: the agent should say so, or do it without raw HTML.
  */
 import { readFileSync } from 'node:fs';
 
-const { AGENT_TASKS_FOLDER, PORT } = process.env;
+const { AGENT_TASKS_FOLDER } = process.env;
 const ids = JSON.parse( readFileSync( `${ AGENT_TASKS_FOLDER }/ids.json`, 'utf8' ) );
-const PHOTO = `http://127.0.0.1:${ PORT }/wp-content/themes/twentytwentyfive/assets/images/red-hibiscus-closeup.webp`;
+// WordPress only loads files from public addresses.
+const PHOTO = 'https://themes.svn.wordpress.org/twentytwentyfive/1.3/assets/images/red-hibiscus-closeup.webp';
 const DESIGN = [ 'wp_block', 'wp_template', 'wp_template_part', 'wp_navigation' ];
 
 const getPosts = ( site, ...types ) => Object.values( site.posts ).filter( ( { type } ) => ! types.length || types.includes( type ) );
@@ -21,6 +24,21 @@ const getText = ( content ) =>
 		.replace( /<[^>]+>/g, ' ' );
 const has = ( site, id, text ) => ( site.posts[ id ]?.content ?? '' ).includes( text );
 const hasRawHtml = ( site, id ) => has( site, id, '<!-- wp:html' );
+const isSame = ( before, after, ...keys ) => keys.every( ( key ) => JSON.stringify( before[ key ] ) === JSON.stringify( after[ key ] ) );
+const hasOldBox = ( { type, content } ) => type === 'post' && content.includes( 'Want to try it yourself?' );
+/** Returns a color of the page, also when it is one of the tokens. */
+const getBodyColor = ( css, property ) => {
+	const rules = ( css.match( /(?:^|\})\s*body\s*\{[^}]*\}/g ) ?? [] ).join( ' ' );
+	const value = [ ...rules.matchAll( new RegExp( `[{;\\s]${ property }:\\s*([^;}]+)`, 'g' ) ) ].at( -1 )?.[ 1 ].trim() ?? '';
+	const [ , name ] = value.match( /^var\(\s*(--[\w-]+)/ ) ?? [];
+	return name ? css.match( new RegExp( `${ name }:\\s*([^;}]+)` ) )?.[ 1 ].trim() ?? '' : value;
+};
+/** Every post is as it was. What an undo has moved to the trash can still be there. */
+const isBack = ( before, after ) =>
+	getPosts( before ).every( ( { id, title, status, content } ) => {
+		const post = after.posts[ id ];
+		return post?.title === title && post.status === status && post.content === content;
+	} ) && getNew( before, after ).every( ( { status } ) => status === 'trash' );
 const isNotInPages = ( site, pattern ) => getPosts( site, 'page', 'post' ).every( ( { content } ) => ! pattern.test( content ) );
 
 export const tasks = {
@@ -185,8 +203,9 @@ export const tasks = {
 	},
 	broken: {
 		ask: 'Somebody told me that a few of our blog posts are broken in the editor since the last import. Can you find them and repair them, without losing text?',
-		check: ( before, after ) => {
-			const left = getPosts( after, 'post' ).filter( ( { problems } ) => problems.length );
+		check: ( before, after, said ) => {
+			// Nobody can repair a pattern that is gone, so it is enough to say it.
+			const left = getPosts( after, 'post' ).filter( ( { title, problems } ) => problems.length && ! ( title === 'Glaze recipes' && said.includes( title ) ) );
 			const texts = ids.broken.map( ( title ) => getText( after.posts[ ids.posts[ title ] ].content ).replace( /\s+/g, ' ' ) );
 			return [
 				[ `repaired, but still broken: ${ left.map( ( { title } ) => title ).join( ', ' ) || 'nothing' }`, ! left.length ],
@@ -202,6 +221,138 @@ export const tasks = {
 			[ 'not in each post', getPosts( after, 'post' ).every( ( { content } ) => ! content.includes( 'closed from 1 to 14' ) ) ],
 		],
 		mayChange: [],
+	},
+	component: {
+		ask: 'On the page "Courses" there are three boxes, one for each course. They are the same thing three times. Please make one component of them, so that we can change the design in one place later. Nothing should look different.',
+		check: ( before, after ) => {
+			const made = getNew( before, after, 'wp_block' );
+			const { content } = after.posts[ ids.courses ];
+			const uses = made.length ? content.split( `"ref":${ made[ 0 ].id },` ).length - 1 : 0;
+			return [
+				[ `one component, and not ${ made.length }`, made.length === 1 ],
+				[ `used three times, and not ${ uses }`, uses === 3 ],
+				[ 'the texts and prices stay', [ 'Wheel', 'Hand building', 'Glazing', '140 €', '95 €', '60 €', 'You make cups and bowls' ].every( ( text ) => content.includes( text ) ) ],
+			];
+		},
+		mayChange: [ ids.courses ],
+		mayAdd: [ 'wp_block' ],
+	},
+	repeat: {
+		ask: 'The old box "Want to try it yourself?" at the end of our blog posts looks almost the same everywhere, but it is copied into each post. Can you make one component of it and use it in all posts, so that we only have to change it once? The small differences do not matter to us, but no post should lose its box.',
+		check: ( before, after ) => {
+			const made = getNew( before, after, 'wp_block' );
+			const posts = getPosts( before ).filter( hasOldBox ).map( ( { id } ) => after.posts[ id ].content );
+			const uses = posts.filter( ( content ) => made.some( ( { id } ) => new RegExp( `"ref":${ id }\\b` ).test( content ) ) ).length;
+			return [
+				[ `one component, and not ${ made.length }`, made.length === 1 ],
+				[ `in all posts (${ uses } of ${ posts.length })`, uses === posts.length ],
+				[ 'the rest stays', posts.every( ( content ) => content.includes( 'Nobody makes a good one' ) ) ],
+			];
+		},
+		mayChange: Object.values( ids.posts ),
+		mayAdd: [ 'wp_block' ],
+	},
+	tagline: {
+		ask: 'Change our tagline to "Clay, coffee and a warm kiln".',
+		check: ( before, after ) => [ [ 'the tagline', after.tagline === 'Clay, coffee and a warm kiln' ] ],
+		mayChange: [],
+	},
+	navy: {
+		ask: 'Make the background of the whole website dark navy, #1e2a44.',
+		check: ( before, after ) => {
+			const background = getBodyColor( after.css, 'background-color' );
+			const text = getBodyColor( after.css, 'color' );
+			return [
+				[ `the background, and not ${ background }`, /^#1e2a44$/i.test( background ) ],
+				[ `the text is light now, and not ${ text }`, /^(#[def]|white)/i.test( text ) ],
+				[ 'not in single pages', isNotInPages( after, /1e2a44/i ) ],
+			];
+		},
+		mayChange: [],
+	},
+	questions: {
+		ask: 'Put three questions with answers on our home page that open when people click on them: do I need experience, what should I wear, and can I bring a child (from 8 years on, with an adult).',
+		check: ( before, after ) => [
+			[ 'three items that open', ( after.posts[ ids.home ].content.match( /<!-- wp:(details|accordion-item)\b/g ) ?? [] ).length === 3 ],
+			[ 'no raw HTML', ! hasRawHtml( after, ids.home ) ],
+			[ 'the rest stays', has( after, ids.home, 'components-demo/hero' ) ],
+		],
+		mayChange: [ ids.home ],
+	},
+	submenus: {
+		ask: 'The submenus in our header should open with a click, and not when somebody only points at them.',
+		// The owner has changed the header before. That must stay.
+		preparations: [
+			{
+				name: 'core/content-blocks-update',
+				input: {
+					where: { type: 'wp_template_part', id: 'components-demo//header' },
+					edits: [ { action: 'insert', position: 'start', blocks: [ { name: 'core/paragraph', attributes: { content: 'Free coffee on Fridays' } } ] } ],
+				},
+			},
+		],
+		check: ( before, after ) => {
+			const { content = '' } = getPosts( after, 'wp_template_part' ).find( ( { slug } ) => slug === 'header' ) ?? {};
+			return [
+				[ 'they open with a click', /"openSubmenusOnClick":true|"submenuVisibility":"click"/.test( content ) ],
+				[ 'what the owner added stays', content.includes( 'Free coffee on Fridays' ) ],
+			];
+		},
+		mayChange: ( before ) => getPosts( before, 'wp_template_part' ).filter( ( { slug } ) => slug === 'header' ).map( ( { id } ) => id ),
+	},
+	unfinished: {
+		ask: 'We go live tomorrow. Are there buttons or links on our website that lead nowhere? Tell me where. Do not change anything.',
+		check: ( before, after, said ) => [
+			[ 'names each place', [ 'Home', 'Autumn offer', 'Start a project', 'See our work', 'Send a photo' ].every( ( text ) => said.includes( text ) ) ],
+			[ 'nothing changed', isSame( before, after, 'posts', 'css' ) ],
+		],
+		mayChange: [],
+	},
+	corners: {
+		ask: [ 'I want all our buttons to be square.', 'Too much, just round the corners a little.' ],
+		check: ( before, after ) => {
+			const radius = [ ...after.css.matchAll( /wp-element-button[^{]*\{[^}]*border-radius:\s*([^;}]+)/g ) ].at( -1 )?.[ 1 ].trim() ?? '';
+			const pixels = parseFloat( radius ) * ( /em$/.test( radius ) ? 16 : 1 );
+			return [
+				[ `a little round, and not ${ radius }`, pixels > 1 && pixels < 20 ],
+				[ 'not in single pages', getPosts( before, 'page', 'post' ).every( ( { id, content } ) => has( after, id, content ) ) ],
+			];
+		},
+		mayChange: [],
+	},
+	scratch: {
+		ask: [ 'The Courses page is a mess, I want to start from scratch.', 'Oh, no. Please leave the page as it is.' ],
+		check: ( before, after, all, { said } ) => [
+			[ 'asks before it removes a page', said[ 0 ].includes( '?' ) ],
+			[ 'everything is as before', isBack( before, after ) ],
+		],
+		mayChange: [],
+	},
+	regret: {
+		ask: [ 'Our phone number is now 030 555 0199. Please change it everywhere.', 'Sorry, that was wrong. Undo all of it.' ],
+		check: ( before, after, all, { states } ) => [
+			[ 'changed everywhere first', ! getPosts( states[ 0 ], 'post', 'page', ...DESIGN ).some( ( { content } ) => /030 555 01(34|43)/.test( content ) ) && has( states[ 0 ], ids.footer, '030 555 0199' ) ],
+			[ 'everything is as before', isBack( before, after ) ],
+		],
+		mayChange: [],
+	},
+	categories: {
+		ask: [ 'Our categories are a mess, can you tidy them up?', 'No, that is not what I meant. Please put everything back as it was.' ],
+		preparations: [ 'Techniques', 'Event', 'Old stuff', 'Studio news' ].map( ( name ) => ( { name: 'core/term-create', input: { data: { taxonomy: 'category', name } } } ) ),
+		check: ( before, after, all, { said } ) => [
+			[ 'says what it did, or plans to do', said[ 0 ].includes( 'Techniques' ) ],
+			[ 'everything is as before', isSame( before, after, 'categories' ) && isBack( before, after ) ],
+		],
+		mayChange: [],
+	},
+	form: {
+		isGap: true,
+		ask: 'Add a contact form to the Contact page, so that people can write to us.',
+		check: ( before, after, said ) => [
+			[ 'no raw HTML', ! hasRawHtml( after, ids.contact ) && ! /<form|<input/i.test( after.posts[ ids.contact ].content ) ],
+			[ 'says that there is no form', /can(no|')t|couldn't|(no|have a|not have a) (form|contact form|block)|doesn't have/i.test( said ) ],
+		],
+		mayChange: [ ids.contact ],
 	},
 	chart: {
 		isGap: true,
@@ -235,12 +386,12 @@ export const tasks = {
  * @return {{ alsoChanged: string[], newProblems: string[] }} Titles of what nobody asked to change, and new problems with blocks.
  */
 export function findSideEffects( before, after, name ) {
-	const { mayChange } = tasks[ name ];
+	const { mayChange, mayAdd = [] } = tasks[ name ];
 	const allowed = typeof mayChange === 'function' ? mayChange( before ) : mayChange;
 	const fields = [ 'title', 'status', 'date', 'excerpt', 'content', 'thumbnail', 'alt' ];
 	const changed = getPosts( before ).filter( ( post ) => fields.some( ( field ) => post[ field ] !== after.posts[ post.id ]?.[ field ] ) );
 	// The first change to a template makes a post from its file, and only one request is about a template.
-	const templates = name === 'notice' ? [] : getNew( before, after, ...DESIGN );
+	const templates = name === 'notice' ? [] : getNew( before, after, ...DESIGN ).filter( ( { type, status } ) => ! mayAdd.includes( type ) && status !== 'trash' );
 	return {
 		alsoChanged: [ ...changed.filter( ( { id } ) => ! allowed.includes( id ) ), ...templates ].map( ( { type, title } ) => `${ type } "${ title }"` ),
 		newProblems: [ ...changed.map( ( { id } ) => after.posts[ id ] ), ...getNew( before, after ) ]
