@@ -571,6 +571,12 @@
 }
 
 /* Connected apps. */
+/* The end of the address says whose app it is, so nothing of it is cut off. */
+.admin-app__connected-app {
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
 .admin-app__connected-app-origin {
 	display: block;
 	font: var(--wp-admin-text-small);

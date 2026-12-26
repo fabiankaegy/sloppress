@@ -39,6 +39,26 @@ class Tests_Admin_WpAdminAppPages extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_register_admin_app_page
+	 */
+	public function test_the_browser_has_a_title_when_the_parent_is_not_in_the_menu() {
+		$GLOBALS['title'] = null;
+		$hook             = wp_register_admin_app_page(
+			'test-people',
+			array(
+				'parent'     => 'users.php',
+				'title'      => 'Test people',
+				'capability' => 'read',
+			)
+		);
+		do_action( "load-$hook" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- A hook of WordPress.
+		$title = $GLOBALS['title'];
+		unset( $GLOBALS['title'] );
+
+		$this->assertSame( 'Test people', $title );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_page_data
 	 */
 	public function test_the_data_has_what_every_screen_needs() {

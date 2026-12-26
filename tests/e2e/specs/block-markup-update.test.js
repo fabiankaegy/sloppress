@@ -7,7 +7,7 @@ const path = require( 'path' );
 /**
  * WordPress dependencies
  */
-import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+import { test, expect } from '../fixtures';
 
 /*
  * PHP updates old blocks with the editor's own code, compiled to PHP. This test fails when
@@ -26,7 +26,13 @@ const DIFFERENT = [
 ];
 
 test.describe( 'Block markup updates on the server', () => {
-	test( 'are what the editor saves', async ( { admin, page, requestUtils } ) => {
+	test( 'are what the editor saves', async ( { admin, muPlugin, page, requestUtils } ) => {
+		// Some of these old blocks have an image as `data:`, which an ability does not save without this. It is only for this
+		// request with many changes, because the plugin stays for other tests.
+		await muPlugin.write(
+			'old-blocks.php',
+			"<?php add_filter( 'wp_allow_unsafe_html_in_ability', static fn( $allow, $name, $input ) => $allow || count( $input['edits'] ?? array() ) > 50, 10, 3 );"
+		);
 		const files = fs.readdirSync( FIXTURES ).filter( ( file ) => file.endsWith( '.html' ) && ! DIFFERENT.includes( file.split( '.' )[ 0 ] ) );
 		const content = files.map( ( file ) => fs.readFileSync( path.join( FIXTURES, file ), 'utf8' ) ).join( PAGE_BREAK );
 		const { id } = await requestUtils.createPage( { title: 'Page', content, status: 'draft' } );

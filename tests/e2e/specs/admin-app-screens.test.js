@@ -352,6 +352,7 @@ test.describe( 'Screens in the admin app', () => {
 
 		await runAction( page, text, 'Reply' );
 		const dialog = page.getByRole( 'dialog', { name: 'Reply to Reader' } );
+		await expect( dialog.getByLabel( 'Your reply' ) ).toBeFocused();
 		await dialog.getByLabel( 'Your reply' ).fill( `Re: ${ post.id }` );
 		await dialog.getByRole( 'button', { name: 'Reply' } ).click();
 		await expect( row( page, `Re: ${ post.id }` ) ).toBeVisible();

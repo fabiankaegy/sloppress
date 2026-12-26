@@ -220,16 +220,16 @@ final class WP_Change_Log {
 		add_action( 'delete_term', static fn( $term_id, $tt_id = 0, $taxonomy = '', $term = null ) => self::is_on() && $term instanceof WP_Term ? self::note_changed_term( $term, 'delete' ) : null, 0, 4 );
 		foreach ( array( 'add_term_relationship', 'added_term_relationship', 'delete_term_relationships', 'deleted_term_relationships' ) as $hook ) {
 			$is_now = in_array( $hook, array( 'add_term_relationship', 'delete_term_relationships' ), true );
-			add_action( $hook, static fn( $post_id, $tt_ids, $taxonomy ) => self::note_terms( $post_id, $taxonomy, $is_now ), 0, 3 );
+			add_action( $hook, static fn( $post_id, $tt_ids = array(), $taxonomy = '' ) => self::note_terms( $post_id, $taxonomy, $is_now ), 0, 3 );
 		}
-		add_action( 'add_post_meta', static fn( $post_id, $key ) => self::note_meta( $post_id, $key, true ), 0, 2 );
+		add_action( 'add_post_meta', static fn( $post_id, $key = '' ) => self::note_meta( $post_id, $key, true ), 0, 2 );
 		foreach ( array( 'added_post_meta', 'update_post_meta', 'updated_post_meta', 'delete_post_meta', 'deleted_post_meta' ) as $hook ) {
 			$is_now = in_array( $hook, array( 'update_post_meta', 'delete_post_meta' ), true );
-			add_action( $hook, static fn( $meta_id, $post_id, $key ) => self::note_meta( $post_id, $key, $is_now ), 0, 3 );
+			add_action( $hook, static fn( $meta_id, $post_id = 0, $key = '' ) => self::note_meta( $post_id, $key, $is_now ), 0, 3 );
 		}
 
-		add_action( 'update_option', static fn( $name, $old, $value ) => self::note_option( $name, array( 'value' => $old ), $value ), 0, 3 );
-		add_action( 'add_option', static fn( $name, $value ) => self::note_option( $name, array(), $value ), 0, 2 );
+		add_action( 'update_option', static fn( $name, ...$values ) => 2 === count( $values ) ? self::note_option( $name, array( 'value' => $values[0] ), $values[1] ) : null, 0, 3 );
+		add_action( 'add_option', static fn( $name, ...$values ) => $values ? self::note_option( $name, array(), $values[0] ) : null, 0, 2 );
 		add_action( 'delete_option', static fn( $name ) => self::note_option( $name, array( 'value' => get_option( $name ) ), null ), 0 );
 		foreach ( array( 'updated_option', 'added_option', 'deleted_option' ) as $hook ) {
 			add_action( $hook, static fn( $name ) => self::after_option( $name, 'deleted_option' === $hook ? 'delete' : 'update' ), 0 );
@@ -246,16 +246,13 @@ final class WP_Change_Log {
 	private static function add_sentences(): void {
 		/* translators: %s: Subject of an email. */
 		add_action( 'wp_mail_succeeded', static fn( $mail ) => self::note( static fn() => sprintf( __( 'An email was sent: “%s”.' ), $mail['subject'] ) ) );
-		/* translators: %s: Name of a user. */
-		add_action( 'user_register', static fn( $id ) => self::note( static fn() => sprintf( __( 'The user “%s” was added.' ), get_userdata( $id )->user_login ) ) );
-		/* translators: %s: Name of a user. */
-		add_action( 'profile_update', static fn( $id ) => self::note( static fn() => sprintf( __( 'The user “%s” was changed.' ), get_userdata( $id )->user_login ) ) );
-		/* translators: %s: Name of a user. */
-		add_action( 'deleted_user', static fn( $id, $reassign, $user ) => self::note( static fn() => sprintf( __( 'The user “%s” was deleted.' ), $user->user_login ) ), 10, 3 );
+		add_action( 'user_register', static fn( $id ) => self::note( static fn() => self::get_user_sentences( get_userdata( $id )->user_login )['create'] ) );
+		add_action( 'profile_update', static fn( $id ) => self::note( static fn() => self::get_user_sentences( get_userdata( $id )->user_login )['update'] ) );
+		add_action( 'deleted_user', static fn( $id, $reassign = null, $user = null ) => self::note( static fn() => self::get_user_sentences( (string) ( $user->user_login ?? $id ) )['delete'] ), 10, 3 );
 		/* translators: %s: Name of a person. */
-		add_action( 'wp_insert_comment', static fn( $id, $comment ) => self::note( static fn() => sprintf( __( 'A comment by “%s” was added.' ), $comment->comment_author ) ), 10, 2 );
+		add_action( 'wp_insert_comment', static fn( $id, $comment = null ) => self::note( static fn() => sprintf( __( 'A comment by “%s” was added.' ), $comment->comment_author ?? get_comment_author( $id ) ) ), 10, 2 );
 		/* translators: %s: Name of a person. */
-		add_action( 'transition_comment_status', static fn( $status, $before, $comment ) => self::note( static fn() => sprintf( __( 'The status of a comment by “%s” was changed.' ), $comment->comment_author ) ), 10, 3 );
+		add_action( 'transition_comment_status', static fn( $status, $before = '', $comment = null ) => $comment ? self::note( static fn() => sprintf( __( 'The status of a comment by “%s” was changed.' ), $comment->comment_author ) ) : null, 10, 3 );
 		/* translators: %s: File of a plugin. */
 		add_action( 'activated_plugin', static fn( $plugin ) => self::note( static fn() => sprintf( __( 'The plugin “%s” was activated.' ), $plugin ) ) );
 		/* translators: %s: File of a plugin. */
@@ -445,7 +442,7 @@ final class WP_Change_Log {
 			return new WP_Error( 'change_forbidden', __( 'This change belongs to somebody else.' ), array( 'status' => 403 ) );
 		}
 
-		$outer         = array( self::$id, self::$title, self::$site_id );
+		$outer = array( self::$id, self::$title, self::$site_id );
 		if ( '' === self::$id ) {
 			// In case the database refused a post before.
 			self::$is_inserting = 0;
@@ -557,7 +554,7 @@ final class WP_Change_Log {
 		$key    = get_current_blog_id() . ":{$id}";
 		$record = isset( self::$records[ $key ] ) ? get_post( self::$records[ $key ] ) : null;
 		if ( ! $record || self::POST_TYPE !== $record->post_type || $id !== $record->post_name ) {
-			$posts = get_posts(
+			$posts  = get_posts(
 				array(
 					'post_type'   => self::POST_TYPE,
 					'post_status' => 'publish',
@@ -943,6 +940,25 @@ final class WP_Change_Log {
 	}
 
 	/**
+	 * Returns the sentences about a user. Whoever shows the user in another way can leave them out.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name The login name.
+	 * @return array<string, string> The sentences, by `create`, `update` and `delete`.
+	 */
+	public static function get_user_sentences( string $name ): array {
+		return array(
+			/* translators: %s: Name of a user. */
+			'create' => sprintf( __( 'The user “%s” was added.' ), $name ),
+			/* translators: %s: Name of a user. */
+			'update' => sprintf( __( 'The user “%s” was changed.' ), $name ),
+			/* translators: %s: Name of a user. */
+			'delete' => sprintf( __( 'The user “%s” was deleted.' ), $name ),
+		);
+	}
+
+	/**
 	 * Notes a sentence about something that can not go back.
 	 *
 	 * @since 7.3.0
@@ -964,7 +980,7 @@ final class WP_Change_Log {
 	 * @param int   $post_id ID of the post.
 	 * @param array $data    The new fields.
 	 */
-	public static function before_post( $post_id, $data ): void {
+	public static function before_post( $post_id, $data = array() ): void {
 		$post = self::get_noted_post( $post_id );
 		if ( ! $post ) {
 			return;
@@ -1006,8 +1022,9 @@ final class WP_Change_Log {
 	 * @param int     $post_id ID of the post.
 	 * @param WP_Post $post    The post after the change.
 	 */
-	public static function after_post( $post_id, $post ): void {
-		if ( ! self::is_on( $post ) ) {
+	public static function after_post( $post_id, $post = null ): void {
+		$post ??= get_post( $post_id );
+		if ( ! $post || ! self::is_on( $post ) ) {
 			return;
 		}
 		$record = self::find( self::get_id() );
@@ -1041,8 +1058,8 @@ final class WP_Change_Log {
 	 * @param string  $before Old status.
 	 * @param WP_Post $post   Post.
 	 */
-	public static function after_status( $status, $before, $post ): void {
-		if ( $status !== $before && 'new' !== $before && 'auto-draft' !== $before && self::is_on( $post ) ) {
+	public static function after_status( $status, $before = '', $post = null ): void {
+		if ( $post && $status !== $before && 'new' !== $before && 'auto-draft' !== $before && self::is_on( $post ) ) {
 			self::write( "post:{$post->ID}:post_status", array( 'value' => $before ), $status );
 			self::note_post( $post );
 		}
@@ -1057,9 +1074,9 @@ final class WP_Change_Log {
 	 * @param WP_Post $post      Post.
 	 * @param bool    $is_update Whether it was there before.
 	 */
-	public static function after_new_post( $post_id, $post, $is_update ): void {
+	public static function after_new_post( $post_id, $post = null, $is_update = true ): void {
 		// The one for the global styles is there as soon as somebody reads them.
-		if ( ! $is_update && 'auto-draft' !== $post->post_status && 'wp_global_styles' !== $post->post_type && self::is_on( $post ) ) {
+		if ( $post && ! $is_update && 'auto-draft' !== $post->post_status && 'wp_global_styles' !== $post->post_type && self::is_on( $post ) ) {
 			self::write( "new:{$post_id}", array(), self::get_state( $post ) );
 			self::note_post( $post );
 		}
@@ -1085,7 +1102,8 @@ final class WP_Change_Log {
 	 * @param int     $post_id ID of the post.
 	 * @param WP_Post $post    Post.
 	 */
-	public static function before_delete( $post_id, $post ): void {
+	public static function before_delete( $post_id, $post = null ): void {
+		$post ??= get_post( $post_id );
 		if ( $post && self::is_on( $post ) ) {
 			self::$deleting[ $post->ID ] = true;
 			/* translators: %s: Title of a post or a file. */
@@ -1207,11 +1225,12 @@ final class WP_Change_Log {
 	 * @param int    $term_id  ID of the term.
 	 * @param string $taxonomy Taxonomy.
 	 */
-	public static function before_delete_term( $term_id, $taxonomy ): void {
+	public static function before_delete_term( $term_id, $taxonomy = '' ): void {
 		$term = self::get_noted_term( $term_id );
 		if ( ! $term ) {
 			return;
 		}
+		$taxonomy = $term->taxonomy;
 		self::write(
 			"term:{$term_id}:gone",
 			array(
@@ -1272,7 +1291,7 @@ final class WP_Change_Log {
 	 * @param bool   $is_now  Whether this is before it changes.
 	 */
 	private static function note_meta( $post_id, $key, bool $is_now ): void {
-		$post = self::get_noted_post( $post_id );
+		$post = $post_id && '' !== $key ? self::get_noted_post( $post_id ) : null;
 		if ( $post && self::has_meta( $post, $key ) ) {
 			$values = get_post_meta( $post_id, $key );
 			self::write( "meta:{$post_id}:{$key}", array( 'value' => $values ), $values, $is_now );
@@ -1358,7 +1377,7 @@ final class WP_Change_Log {
 			$row                 = maybe_unserialize( $values[0] );
 			list( $kind, $rest ) = explode( ':', substr( $key, strlen( self::PREFIX ) ), 2 );
 			if ( 'item' === $kind ) {
-				list( $kind, $id )                 = explode( ':', $rest, 2 );
+				list( $kind, $id )                = explode( ':', $rest, 2 );
 				$changes['items'][ $kind ][ $id ] = $row;
 			} elseif ( 'note' === $kind ) {
 				$changes['notes'][] = $row['before']['value'];
@@ -1367,12 +1386,12 @@ final class WP_Change_Log {
 			} elseif ( 'option' === $kind ) {
 				$changes['options'][ $rest ] = $row;
 			} elseif ( 'term' === $kind ) {
-				list( $term_id, $name )                        = explode( ':', $rest, 2 );
+				list( $term_id, $name )                      = explode( ':', $rest, 2 );
 				$changes['terms'][ (int) $term_id ][ $name ] = $row;
 			} elseif ( 'new' === $kind ) {
 				$changes['posts'][ (int) $rest ]['new'] = $row;
 			} else {
-				list( $post_id, $name )                             = explode( ':', $rest, 2 );
+				list( $post_id, $name )                               = explode( ':', $rest, 2 );
 				$changes['posts'][ (int) $post_id ][ $kind ][ $name ] = $row;
 			}
 		}
@@ -1427,9 +1446,9 @@ final class WP_Change_Log {
 			static function ( array $changes ) use ( &$result ): bool {
 				$items = $changes['items'];
 				// One that was deleted for good is only in the items.
-				$ids = array_keys( $changes['posts'] + $items['post'] );
+				$ids              = array_keys( $changes['posts'] + $items['post'] );
 				$result['count'] += count( $ids ) + count( $changes['options'] ) + count( $changes['terms'] );
-				$ids = array_slice( $ids, 0, self::MAX_NAMES );
+				$ids              = array_slice( $ids, 0, self::MAX_NAMES );
 				_prime_post_caches( $ids, false, false );
 				$add = static function ( array $item, string $kind ) use ( &$result, $items ): void {
 					$noted = $items[ $kind ][ $item['id'] ] ?? array();

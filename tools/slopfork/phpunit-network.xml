@@ -1,0 +1,36 @@
+<!-- The tests of the admin app, users and permissions, in a network. `phpunit.xml.dist` runs them on a single site. -->
+<phpunit
+		bootstrap="../../tests/phpunit/includes/bootstrap.php"
+		backupGlobals="false"
+		colors="true"
+		beStrictAboutTestsThatDoNotTestAnything="true"
+		beStrictAboutOutputDuringTests="true"
+		failOnRisky="true"
+		convertErrorsToExceptions="true"
+		convertWarningsToExceptions="true"
+		convertNoticesToExceptions="true"
+		convertDeprecationsToExceptions="true"
+		>
+	<php>
+		<const name="WP_TESTS_MULTISITE" value="1" />
+		<const name="WP_RUN_CORE_TESTS" value="1" />
+	</php>
+	<testsuites>
+		<testsuite name="default">
+			<directory prefix="wpAdmin" suffix=".php">../../tests/phpunit/tests/admin</directory>
+			<file>../../tests/phpunit/tests/admin/wpCommandPalette.php</file>
+			<directory suffix=".php">../../tests/phpunit/tests/user</directory>
+		</testsuite>
+	</testsuites>
+	<groups>
+		<exclude>
+			<group>ajax</group>
+			<group>ms-files</group>
+			<group>ms-excluded</group>
+			<group>external-http</group>
+		</exclude>
+	</groups>
+	<listeners>
+		<listener class="WP_PHPUnit_Default_Group_Filter" />
+	</listeners>
+</phpunit>

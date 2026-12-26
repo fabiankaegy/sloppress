@@ -12,6 +12,8 @@ export interface ChangedItem {
 	/** For visitors. */
 	view: string;
 	is_gone: boolean;
+	/** Nothing can take it back, such as a new user. */
+	is_final: boolean;
 }
 
 /** A field of a question, as the `properties` of a JSON schema. */

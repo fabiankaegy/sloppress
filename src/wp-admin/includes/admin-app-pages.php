@@ -67,7 +67,10 @@ function wp_register_admin_app_page( $slug, $args ) {
 	if ( $hook ) {
 		add_action(
 			"load-$hook",
-			static function () use ( $slug, &$end ) {
+			static function () use ( $slug, $args, &$end ) {
+				// WordPress does not find it when the parent has another address for the user, such as Users and Profile.
+				$GLOBALS['title'] = $args['title'];
+
 				$end = wp_admin_app_init( array( 'page' => $slug ) );
 			}
 		);

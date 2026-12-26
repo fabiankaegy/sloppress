@@ -5,6 +5,10 @@ use WordPress\AiClient\Messages\DTO\MessagePart;
 use WordPress\AiClient\Messages\DTO\ModelMessage;
 use WordPress\AiClient\Providers\DTO\ProviderMetadata;
 use WordPress\AiClient\Providers\Enums\ProviderTypeEnum;
+use WordPress\AiClient\Providers\Http\Exception\ClientException;
+use WordPress\AiClient\Providers\Http\Exception\NetworkException;
+use WordPress\AiClient\Providers\Http\Exception\ResponseException;
+use WordPress\AiClient\Providers\Http\Exception\ServerException;
 use WordPress\AiClient\Providers\Models\Contracts\ModelInterface;
 use WordPress\AiClient\Providers\Models\DTO\ModelConfig;
 use WordPress\AiClient\Providers\Models\DTO\ModelMetadata;
@@ -715,6 +719,149 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertSame( 'waiting', $run->state );
 		$this->assertSame( WP_AI_Client_Run_Agent::TURNS, $this->model->paid );
 		$this->assertSame( 'agent_stopped', $this->answer( $run, false )->result->get_error_code() );
+	}
+
+	/**
+	 * Goes on with a run as if the time to wait was over.
+	 */
+	private function go_on( WP_Run $run ): WP_Run {
+		$this->skip_waits( $run );
+		return wp_work_on_run( $run );
+	}
+
+	private function skip_waits( WP_Run $run ): void {
+		global $wpdb;
+		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT seq, data FROM %i WHERE run_id = %s AND type = 'step' AND data LIKE %s", $wpdb->run_events, $run->id, '%until%' ) ) as $event ) {
+			$data                             = json_decode( $event->data, true );
+			$data['result']['value']['until'] = 0;
+			$wpdb->update(
+				$wpdb->run_events,
+				array( 'data' => wp_json_encode( $data ) ),
+				array(
+					'run_id' => $run->id,
+					'seq'    => $event->seq,
+				)
+			);
+		}
+		$wpdb->update( $wpdb->runs, array( 'not_before' => 0 ), array( 'id' => $run->id ) );
+	}
+
+	public function test_a_provider_that_is_down_for_a_while_does_not_end_the_work() {
+		$this->register_ability( array() );
+		$this->ability      = static fn() => 'done';
+		$errors             = array( new ServerException( 'Overloaded', 503 ), new ClientException( 'Too many requests', 429 ), new NetworkException( 'No connection' ) );
+		$this->model->turns = array(
+			static fn() => array( array( 'core/person-ask', array( 'question' => 'Go?' ) ) ),
+			static function () use ( &$errors ) {
+				if ( $errors ) {
+					throw array_shift( $errors );
+				}
+				return 'Done.';
+			},
+		);
+
+		$run = $this->answer(
+			$this->start(),
+			array(
+				'action'  => 'accept',
+				'content' => array( 'answer' => 'Yes' ),
+			)
+		);
+		$this->assertSame( 'running', $run->state );
+		$this->assertStringContainsString( 'does not answer', $run->get_progress()['message'] );
+
+		wp_work_on_run( $run );
+		$this->assertCount( 2, $errors, 'It waits before it tries again.' );
+		$this->go_on( $run );
+		$this->go_on( $run );
+		$this->go_on( $run );
+		$this->assertSame( array( 'completed', 'Done.' ), array( $run->state, $run->result ) );
+		$this->assertSame( 5, $this->model->paid );
+	}
+
+	/**
+	 * The provider can want money for an answer that did not arrive.
+	 */
+	public function test_a_person_decides_when_answers_get_lost() {
+		$this->model->turns = array(
+			function () {
+				$name = 'agent/model-1' . ( 1 === $this->model->paid ? '' : "-{$this->model->paid}" );
+				if ( $this->model->paid < 3 ) {
+					WP_Run_Store::append( WP_Run_Store::find( get_current_user_id(), array() )[0]['id'], 'text', array( 'text' => 'Half an' ), null, $name );
+					throw ResponseException::fromStreamError( 'Test', 'The connection broke' );
+				}
+				return 'Done.';
+			},
+		);
+		$run                = $this->go_on( $this->start() );
+		$this->assertSame( array( 'waiting', 2 ), array( $run->state, $this->model->paid ) );
+		$this->assertStringContainsString( 'The connection broke', current( $run->get_questions() )['message'] );
+		$this->assertCount( 2, $this->get_events( $run, 'restart' ), 'Nobody shows the half answers next to the whole one.' );
+		$this->assertSame( 'Done.', $this->answer( $run, true )->result );
+	}
+
+	/**
+	 * The request that waited for the provider is not the one that decides what to do after it.
+	 */
+	public function test_a_long_request_without_an_answer_counts_as_lost() {
+		global $wpdb;
+		$this->model->turns = array(
+			static function () {
+				sleep( 2 );
+				throw new NetworkException( 'Operation timed out' );
+			},
+		);
+		$run                = wp_start_run( 'test/agent' );
+		foreach ( array( 1, 2 ) as $paid ) {
+			wp_work_on_run( $run, 1 );
+			$this->assertSame( array( 'running', $paid ), array( $run->state, $this->model->paid ) );
+			$wpdb->query( $wpdb->prepare( "UPDATE %i SET data = REPLACE( data, '\"seconds\":2', '\"seconds\":61' ) WHERE run_id = %s", $wpdb->run_events, $run->id ) );
+			$this->go_on( $run );
+			if ( 1 === $paid ) {
+				// Only the time to wait began.
+				$this->assertSame( 1, $this->model->paid );
+				$this->skip_waits( $run );
+			}
+		}
+		$this->assertSame( array( 'waiting', 2 ), array( $run->state, $this->model->paid ) );
+	}
+
+	/**
+	 * Each of these was paid, also when nothing of it arrived.
+	 */
+	public function test_an_answer_with_something_wrong_in_it_is_lost() {
+		$this->model->turns = array(
+			static function () {
+				throw ResponseException::fromInvalidData( 'Test', 'choices', 'Not a list.' );
+			},
+		);
+		$run                = $this->go_on( $this->start() );
+		$this->assertSame( array( 'waiting', 2 ), array( $run->state, $this->model->paid ) );
+	}
+
+	public function test_a_person_decides_when_the_provider_stays_away() {
+		$this->model->turns = array(
+			static function () {
+				throw new ServerException( 'Overloaded', 503 );
+			},
+		);
+		$run                = $this->start();
+		for ( $i = 1; $i < WP_AI_Client_Run_Agent::TRIES; $i++ ) {
+			$this->assertSame( 'running', $run->state );
+			$this->go_on( $run );
+		}
+		$this->assertSame( array( 'waiting', WP_AI_Client_Run_Agent::TRIES ), array( $run->state, $this->model->paid ) );
+		$this->assertSame( 'prompt_upstream_server_error', $this->answer( $run, false )->result->get_error_code() );
+	}
+
+	public function test_an_error_that_stays_ends_the_work() {
+		$this->model->turns = array(
+			static function () {
+				throw new ClientException( 'Wrong key', 401 );
+			},
+		);
+		$this->assertSame( 'failed', $this->start()->state );
+		$this->assertSame( 1, $this->model->paid );
 	}
 
 	public function test_a_list_has_a_small_row() {

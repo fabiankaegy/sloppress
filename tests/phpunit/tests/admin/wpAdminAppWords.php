@@ -38,6 +38,7 @@ class Tests_Admin_wpAdminAppWords extends WP_UnitTestCase {
 			'a title in quotes'          => array( 'Compare Revisions of “Contact Page”', 'Compare revisions of “Contact Page”' ),
 			'a name after a colon'       => array( 'Edit Site: Harbour Workshop', 'Edit site: Harbour Workshop' ),
 			'a post type'                => array( 'Add Book', 'Add book', 'Book' ),
+			'a post type in a sentence'  => array( 'Search Style books', 'Search style books', 'Style books' ),
 			'a post type with two words' => array( 'Add Tea Room', 'Add Tea Room', 'Tea Room' ),
 			'a part of a theme'          => array( 'Edit Template Part', 'Edit template part' ),
 			'one word'                   => array( 'Save', 'Save' ),

@@ -62,6 +62,16 @@ test.describe( 'The page about a request', () => {
 		await expect(
 			region( page ).getByText( 'When do you open on Sunday?' )
 		).toBeVisible();
+
+		// The question is still there after a reload, and the bell has it. Something else can wait on this site too.
+		await open( admin );
+		await expect(
+			region( page ).getByText( 'When do you open on Sunday?' )
+		).toBeVisible();
+		const bell = page.getByRole( 'button', { name: /^Notifications/ } );
+		const waiting = Number( await bell.textContent() );
+		expect( waiting ).toBeGreaterThan( 0 );
+
 		const answer = page.getByRole( 'button', {
 			name: 'Answer',
 			exact: true,
@@ -85,9 +95,7 @@ test.describe( 'The page about a request', () => {
 			region( page ).getByText( 'Sunday: We are closed' )
 		).toBeVisible();
 
-		await expect(
-			page.getByRole( 'button', { name: /^Notifications/ } )
-		).toHaveText( '0' );
+		await expect( bell ).toHaveText( String( waiting - 1 ) );
 
 		// The same after a reload.
 		await open( admin );

@@ -114,7 +114,13 @@
 		if ( password ) {
 			password.value = '';
 		}
-		( password && login.value ? password : login ).focus();
+		if ( password && login.value && ! login.hasAttribute( 'aria-invalid' ) ) {
+			password.focus();
+		} else {
+			// Whoever types now replaces the name, and an arrow key goes to the typo.
+			login.focus();
+			login.select();
+		}
 	};
 
 	/**

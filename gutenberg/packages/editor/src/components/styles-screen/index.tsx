@@ -37,7 +37,8 @@ export interface StylesScreenState {
 	isDirty: boolean;
 	/** Whether the styles are not only those of the theme. */
 	canReset: boolean;
-	save: () => Promise< unknown >;
+	/** Saves the styles. Returns the places of what WordPress did not accept, such as `styles.color.background`. */
+	save: () => Promise< string[] >;
 	reset: () => void;
 	undo: () => void;
 	redo: () => void;
@@ -194,10 +195,19 @@ export function StylesScreen( {
 			onChangeState( {
 				isDirty,
 				canReset,
-				save: () =>
-					saveEditedEntityRecord( 'root', 'globalStyles', id, {
-						throwOnError: true,
-					} ),
+				save: async () => {
+					const record = await saveEditedEntityRecord(
+						'root',
+						'globalStyles',
+						id,
+						{ throwOnError: true }
+					);
+					// See `WP_Unchanged_Global_Styles` in PHP.
+					return (
+						( record as { removed?: string[] } | undefined )
+							?.removed ?? []
+					);
+				},
 				reset: () => setUser( { styles: {}, settings: {} } ),
 				undo,
 				redo,

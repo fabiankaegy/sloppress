@@ -87,6 +87,33 @@ test.describe( 'The login', () => {
 		await expect( page.locator( '#user_login' ) ).toHaveValue( '' );
 	} );
 
+	test( 'keeps a name with a typo, and selects it', async ( {
+		loggedOutPage: page,
+	} ) => {
+		await open( page );
+		const name = page.locator( '#user_login' );
+		const getSelected = () =>
+			name.evaluate( ( field ) =>
+				field.value.slice( field.selectionStart, field.selectionEnd )
+			);
+		await logIn( page, 'amdin', 'password' );
+
+		await expect( name ).toHaveAttribute( 'aria-invalid', 'true' );
+		await expect( name ).toBeFocused();
+		await expect( name ).toHaveValue( 'amdin' );
+		expect( await getSelected() ).toBe( 'amdin' );
+
+		// The same as a page of its own.
+		await page.evaluate( () =>
+			document.getElementById( 'login-in-place' ).remove()
+		);
+		await logIn( page, 'amdin@example.org', 'password' );
+		await expect( page.getByText( 'Unknown email address' ) ).toBeVisible();
+		expect( await isSamePage( page ) ).toBe( false );
+		await expect( name ).toBeFocused();
+		await expect.poll( getSelected ).toBe( 'amdin@example.org' );
+	} );
+
 	test( 'moves to the lost password and back', async ( {
 		loggedOutPage: page,
 	} ) => {
@@ -247,7 +274,12 @@ for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 	test( `The dialog after a session has expired keeps unsaved changes in ${ name }`, async ( {
 		playwright,
 		baseURL,
+		userFactory,
 	} ) => {
+		// All sessions of a user are in one row, and other tests log in as `admin` at the same moment.
+		const { username, password } = await userFactory.create( {
+			roles: [ 'administrator' ],
+		} );
 		const browser = await playwright[ name ].launch();
 		try {
 			// Without this, it has the login of the tests.
@@ -256,7 +288,7 @@ for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 				storageState: { cookies: [], origins: [] },
 			} );
 			await open( page );
-			await logIn( page, 'admin', 'password' );
+			await logIn( page, username, password );
 			await expect( page ).toHaveURL( /\/wp-admin\// );
 
 			await page.goto( '/wp-admin/options-general.php' );
@@ -283,12 +315,12 @@ for ( const name of [ 'chromium', 'firefox', 'webkit' ] ) {
 				} )
 			).toBeVisible();
 
-			await logIn( dialog, 'admin', 'wrong' );
+			await logIn( dialog, username, 'wrong' );
 			await expect( dialog.locator( '#login_error' ) ).toContainText(
 				'is incorrect'
 			);
 			await expect( dialog.locator( '#user_pass' ) ).toBeFocused();
-			await logIn( dialog, 'admin', 'password' );
+			await logIn( dialog, username, password );
 			await expect( frame ).toHaveCount( 0 );
 			await expect( page.locator( '#wp-auth-check-wrap' ) ).toBeHidden();
 			await expect( tagline ).toHaveValue( text );

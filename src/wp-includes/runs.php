@@ -572,7 +572,7 @@ function _wp_delete_runs_of_user( int $user_id ): int {
  * @param int          $user_id  ID of the user.
  * @param string       $meta_key Key of the changed value.
  */
-function _wp_check_runs_of_user( $meta_id, $user_id, $meta_key ): void {
+function _wp_check_runs_of_user( $meta_id, $user_id = 0, $meta_key = '' ): void {
 	global $wpdb;
 
 	if ( ! in_array( $meta_key, array( 'session_tokens', '_application_passwords', $wpdb->get_blog_prefix() . 'capabilities' ), true ) ) {
@@ -593,7 +593,7 @@ function _wp_check_runs_of_user( $meta_id, $user_id, $meta_key ): void {
  * @param int     $user_id  ID of the user.
  * @param WP_User $old_user The user from before.
  */
-function _wp_check_runs_after_new_password( $password, $user_id, $old_user = null ): void {
+function _wp_check_runs_after_new_password( $password, $user_id = 0, $old_user = null ): void {
 	// Also called when WordPress could not store a new user.
 	if ( ! $user_id ) {
 		return;
@@ -612,12 +612,12 @@ function _wp_check_runs_after_new_password( $password, $user_id, $old_user = nul
  * @since 7.3.0
  * @access private
  *
- * @param int     $user_id  ID of the user.
- * @param WP_User $old_user The user from before.
+ * @param int          $user_id  ID of the user.
+ * @param WP_User|null $old_user Optional. The user from before. Some plugins do the action without it.
  */
-function _wp_check_runs_after_profile_update( $user_id, $old_user ): void {
+function _wp_check_runs_after_profile_update( $user_id, $old_user = null ): void {
 	$user = get_userdata( $user_id );
-	if ( $user && $user->user_pass !== $old_user->user_pass ) {
+	if ( $user && isset( $old_user->user_pass ) && $user->user_pass !== $old_user->user_pass ) {
 		update_user_meta( $user_id, WP_Run_Owner::PASSWORD_META, microtime( true ) );
 		_wp_check_runs_on_sites( (int) $user_id, true );
 	}
