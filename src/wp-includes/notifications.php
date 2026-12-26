@@ -420,8 +420,8 @@ function _wp_get_request_notifications( $args ) {
 		}
 		$question          = current( $run->get_questions() );
 		$items[ $run->id ] = array(
-			'title'   => '' === $run->title ? __( 'Your request has a question' ) : $run->title,
-			'line'    => __( 'Your request waits for you' ),
+			'title'   => '' === $run->title ? __( 'Request' ) : $run->title,
+			'line'    => __( 'Waits for you' ),
 			'text'    => $question ? $question['message'] : '',
 			'date'    => $run->since,
 			'actions' => array(
