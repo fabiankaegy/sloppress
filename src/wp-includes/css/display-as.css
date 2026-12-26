@@ -17,6 +17,8 @@
 	color: inherit;
 	font: inherit;
 	letter-spacing: inherit;
+	/* Lets a word that is longer than the screen break. `break-word` does not make the button narrower. */
+	overflow-wrap: anywhere;
 	text-align: start;
 	text-transform: inherit;
 	cursor: pointer;
@@ -28,7 +30,7 @@
 }
 
 .wp-display-as-toggle::after,
-.block-editor-block-list__block.wp-block-group[data-display-as="button"] > .wp-block-heading:first-child::after {
+:is(.block-editor-block-list__block.wp-block-group[data-display-as="button"], .block-editor-block-list__block.wp-block-group[data-display-as="button"] > .wp-block-group__inner-container) > .wp-block-heading:first-child::after {
 	content: "";
 	flex-shrink: 0;
 	box-sizing: border-box;
@@ -70,14 +72,18 @@
 	margin-block-start: var(--wp--style--block-gap, 1em);
 }
 
-/* The editor shows what is in it while someone works on it. */
-.block-editor-block-list__block.wp-block-group[data-display-as="button"] > .wp-block-heading:first-child {
+/*
+ * The editor shows what is in it while someone works on it. In a theme without a layout in its `theme.json`, the
+ * blocks are in an inner container there.
+ */
+:is(.block-editor-block-list__block.wp-block-group[data-display-as="button"], .block-editor-block-list__block.wp-block-group[data-display-as="button"] > .wp-block-group__inner-container) > .wp-block-heading:first-child {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	min-height: 44px;
+	overflow-wrap: anywhere;
 }
 
-.block-editor-block-list__block.wp-block-group[data-display-as="button"]:not(.is-selected, .has-child-selected) > :not(.wp-block-heading:first-child, .wp-display-as-toggle) {
+:is(.block-editor-block-list__block.wp-block-group[data-display-as="button"]:not(.is-selected, .has-child-selected), .block-editor-block-list__block.wp-block-group[data-display-as="button"]:not(.is-selected, .has-child-selected) > .wp-block-group__inner-container) > :not(.wp-block-heading:first-child, .wp-display-as-toggle, .wp-block-group__inner-container) {
 	display: none;
 }

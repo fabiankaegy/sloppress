@@ -47,7 +47,7 @@ const GUIDE =
 
 const publish = async ( requestUtils, content ) => {
 	const { id } = await requestUtils.createPost( { title: 'Linen bag', status: 'publish', content } );
-	return { link: `/?p=${ id }` };
+	return { id, link: `/?p=${ id }` };
 };
 const getFocused = ( page ) => page.evaluate( () => document.activeElement.getAttribute( 'aria-label' ) || document.activeElement.textContent.replace( '+', '' ) );
 const getOpen = ( page ) => page.locator( '.wp-block-tab-panel:not([hidden])' ).evaluateAll( ( panels ) => panels.map( ( { id } ) => Number( id.slice( -1 ) ) - 1 ) );
@@ -363,6 +363,35 @@ test.describe( 'Blocks in another form', () => {
 		await expect( button ).toHaveAttribute( 'aria-expanded', 'false' );
 		await page.setViewportSize( DESKTOP );
 		await checkOpen();
+	} );
+
+	test( 'a word that is longer than the screen breaks in the button', async ( { requestUtils, page, admin, editor } ) => {
+		const WORD = 'Rechtsschutzversicherungsgesellschaften';
+		const content = `<!-- wp:table-of-contents {"style":{"@mobile":{"displayAs":"dropdown"}}} /--><!-- wp:group {"style":{"@mobile":{"displayAs":"button"}}} --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">${ WORD }</h2><!-- /wp:heading --><!-- wp:paragraph --><p>Bags</p><!-- /wp:paragraph --></div><!-- /wp:group -->`;
+		const { link, id } = await publish( requestUtils, content );
+		// The word is inside of the page, and so is the arrow after it.
+		const isInside = ( element ) => {
+			const { clientWidth, scrollWidth } = element.ownerDocument.documentElement;
+			const { left, right } = element.getBoundingClientRect();
+			return scrollWidth <= clientWidth && left >= 0 && right <= clientWidth && element.scrollWidth <= element.clientWidth;
+		};
+
+		await page.setViewportSize( { width: 320, height: 700 } );
+		await page.goto( link );
+		const buttons = page.locator( '.wp-display-as-toggle:visible' );
+		await expect( buttons ).toHaveCount( 2 );
+		expect( await buttons.evaluateAll( ( elements, source ) => elements.map( new Function( `return ${ source }` )() ), isInside.toString() ) ).toEqual( [ true, true ] );
+
+		await admin.editPost( id );
+		const heading = editor.canvas.locator( '[data-type="core/heading"]' );
+		// This theme has no layout, so there is another element around the blocks of the group.
+		await expect( editor.canvas.locator( '.wp-block-group__inner-container' ) ).toHaveCount( 1 );
+		await expect( heading ).toBeVisible();
+		await expect( heading ).toHaveCSS( 'display', 'flex' );
+		expect( await heading.evaluate( isInside ) ).toBe( true );
+		await expect( editor.canvas.getByText( 'Bags' ) ).toBeHidden();
+		await editor.selectBlocks( heading );
+		await expect( editor.canvas.getByText( 'Bags' ) ).toBeVisible();
 	} );
 
 	test( 'filters and footer columns work with the keyboard, also from right to left', async ( { requestUtils, page } ) => {
