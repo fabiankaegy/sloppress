@@ -112,6 +112,7 @@ class Tests_Admin_wpAdminAppConnectedApps extends WP_UnitTestCase {
 	public function test_an_app_does_not_look_stopped_when_the_database_refuses_it() {
 		global $wpdb;
 
+		wp_admin_app_register_connector_functions();
 		wp_set_current_user( $this->users['admin'] );
 		$ids      = wp_list_pluck( WP_Connected_Apps::get_connections(), 'id' );
 		$refuse   = static fn( $query ) => preg_match( '/^\s*(DELETE|UPDATE)/', $query ) ? "$query SOMETHING WRONG" : $query;
