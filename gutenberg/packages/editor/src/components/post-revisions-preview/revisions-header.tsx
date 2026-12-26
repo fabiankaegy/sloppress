@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useSelect, useDispatch } from '@wordpress/data';
 import { Button as WCButton } from '@wordpress/components';
 import { store as interfaceStore } from '@wordpress/interface';
@@ -7,6 +8,7 @@ import { drawerLeft, drawerRight, seen } from '@wordpress/icons';
 import HeaderSkeleton from '../header/header-skeleton';
 import MoreMenu from '../more-menu';
 import PostPreviewButton from '../post-preview-button';
+import { ProposalActions, ProposalLabel, useViewedProposal } from '../proposal';
 import RevisionsSlider from './revisions-slider';
 import { store as editorStore } from '../../store';
 import { sidebars } from '../sidebar/constants';
@@ -47,6 +49,8 @@ function RevisionsHeader( {
 		};
 	}, [] );
 
+	const proposal = useViewedProposal();
+
 	const { setCurrentRevisionId, restoreRevision, restoreBrowserBackup } =
 		unlock( useDispatch( editorStore ) );
 
@@ -64,8 +68,10 @@ function RevisionsHeader( {
 		}
 	};
 
-	let browserBackupLabel: string | undefined;
-	if ( isViewingBrowserBackup ) {
+	let browserBackupLabel: ReactNode;
+	if ( proposal ) {
+		browserBackupLabel = <ProposalLabel proposal={ proposal } />;
+	} else if ( isViewingBrowserBackup ) {
 		browserBackupLabel = browserBackupDate
 			? sprintf(
 					/* translators: %s: Date and time the backup was made. */
@@ -102,7 +108,9 @@ function RevisionsHeader( {
 			}
 			settings={
 				<>
-					<PostPreviewButton className="editor-header__post-preview-button" />
+					{ ! proposal && (
+						<PostPreviewButton className="editor-header__post-preview-button" />
+					) }
 
 					<WCButton
 						__next40pxDefaultSize
@@ -127,21 +135,28 @@ function RevisionsHeader( {
 						__next40pxDefaultSize
 						variant="secondary"
 						size="compact"
+						className={
+							proposal ? 'editor-proposal__exit' : undefined
+						}
 						onClick={ () => setCurrentRevisionId( null ) }
 					>
 						{ __( 'Exit' ) }
 					</WCButton>
-					<WCButton
-						__next40pxDefaultSize
-						accessibleWhenDisabled
-						variant="primary"
-						size="compact"
-						className="editor-revisions-header__restore-button"
-						disabled={ ! canRestore }
-						onClick={ handleRestore }
-					>
-						{ __( 'Restore' ) }
-					</WCButton>
+					{ proposal ? (
+						<ProposalActions proposal={ proposal } />
+					) : (
+						<WCButton
+							__next40pxDefaultSize
+							accessibleWhenDisabled
+							variant="primary"
+							size="compact"
+							className="editor-revisions-header__restore-button"
+							disabled={ ! canRestore }
+							onClick={ handleRestore }
+						>
+							{ __( 'Restore' ) }
+						</WCButton>
+					) }
 					<MoreMenu isRevisionMode />
 				</>
 			}

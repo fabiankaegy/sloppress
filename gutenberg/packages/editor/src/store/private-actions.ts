@@ -11,6 +11,7 @@ import { decodeEntities } from '@wordpress/html-entities';
 import { dateI18n, getSettings as getDateSettings } from '@wordpress/date';
 import isTemplateRevertable from './utils/is-template-revertable';
 import { buildRevisionsPageQuery } from './private-selectors';
+import type { Proposal } from '../components/proposal';
 import { getDeviceTypeByCanvasWidth, getDevice } from '../utils/device-type';
 import { unlock } from '../lock-unlock';
 import { BROWSER_BACKUP_NOTICE_ID, STORE_NAME } from './constants';
@@ -774,6 +775,77 @@ export function viewBrowserBackup( {
 		},
 	};
 }
+
+/**
+ * Opens the revisions view on a change that an agent proposes, compared with what the editor shows. Nothing is saved.
+ *
+ * It is a version that is in no list, like the backup in the browser, so it has the same place in the state.
+ *
+ * @param proposal The proposal.
+ * @return Action object.
+ */
+export function viewProposal( proposal: Proposal ) {
+	const { title, content, excerpt, date } = proposal;
+	return {
+		type: 'VIEW_BROWSER_BACKUP',
+		backup: {
+			date,
+			title: { raw: title },
+			content: { raw: content },
+			excerpt: { raw: excerpt },
+			proposal,
+		},
+	};
+}
+
+/**
+ * Puts the proposal into the editor as changes that are not saved, so that a person can correct it. The next save is
+ * the decision about it, so the proposal goes away then. Until that, it stays, also when the person leaves.
+ */
+export const editProposal =
+	() =>
+	( { select, dispatch, registry }: EditorThunkArgs ) => {
+		const proposal = select.getBrowserBackup()?.proposal as
+			Proposal | undefined;
+		if ( ! proposal ) {
+			return;
+		}
+		dispatch.setCurrentRevisionId( null );
+		dispatch.editPost( {
+			title: proposal.title,
+			excerpt: proposal.excerpt,
+		} );
+		dispatch.resetEditorBlocks( parse( proposal.content ) );
+		registry
+			.dispatch( noticesStore )
+			.createInfoNotice(
+				__(
+					'The proposal is in the editor. Visitors see it when you save.'
+				),
+				{ type: 'snackbar', id: 'proposal-in-editor' }
+			);
+
+		let isSaving = false;
+		const unsubscribe = registry.subscribe( () => {
+			const wasSaving = isSaving;
+			isSaving = select.isSavingPost() && ! select.isAutosavingPost();
+			if (
+				wasSaving &&
+				! select.isSavingPost() &&
+				select.didPostSaveRequestSucceed()
+			) {
+				unsubscribe();
+				apiFetch( {
+					path: `/wp-block-editor/v1/proposals/${ proposal.id }/edit`,
+					method: 'POST',
+					// A newer one of the same app stays.
+					data: { version: proposal.version },
+				} ).catch( () => {
+					// It is still in the list, where a person can decline it.
+				} );
+			}
+		}, STORE_NAME );
+	};
 
 /**
  * Replaces the editor's content with the browser backup shown in the

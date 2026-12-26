@@ -1,0 +1,50 @@
+/* What apps want to change, and what they did. The differences are the ones of the revisions. */
+
+/* The name of an app comes from outside, so it can be long. */
+.admin-app__change-from {
+	display: inline-block;
+	max-width: 240px;
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+.admin-app__proposal-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-lg);
+	margin: 0;
+}
+
+.admin-app__proposal-gone {
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app__proposal-reason {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+/* An app can write one long word. */
+.admin-app__change-reason {
+	overflow-wrap: anywhere;
+}
+
+/* It only gets the focus when a button is gone. */
+.admin-app__changes-list:focus {
+	outline: none;
+}
+
+/* On a phone, the next step has a line of its own, and stays a button. */
+@container (max-width: 600px) {
+	.admin-app__phone-value:has(.admin-app__change-next) {
+		--display: inline-flex;
+
+		display: block;
+		margin-block-start: var(--wpds-dimension-gap-sm);
+	}
+
+	/* So the time is the last value of its line. */
+	.admin-app .admin-app__phone-value:has(.admin-app__change-time)::after {
+		content: none;
+	}
+}

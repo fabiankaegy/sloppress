@@ -1518,6 +1518,28 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `wpAbilityAccess.php` and `wpGetAbilityCallers.php` in `tests/phpunit/tests/abilities-api/`, `tests/phpunit/tests/admin/wpAdminAppPermissions.php`, `app-permissions.jsdom.test.ts` in `gutenberg/routes/admin-screen/test/`, and `tests/e2e/specs/admin-app-permissions.test.js`.
 
+### Changes: what apps want to change, and what they did
+
+**Intent:** One place for the work of apps and AI. What waits for a person is first, and after that comes what was done, with who, which app, and a way back. Where apps may only propose changes to what visitors see, nobody overwrites something without knowing it.
+
+- **Dashboard → Changes** is the list. It is only in the menu while something waits, or when something was done for this person (the user option `has_changes`). What was done comes from `wp_get_changes()`, and `wp_undo_change()` takes it back. An app needs several calls for one thing and does not say which ones belong together, so calls of the same app within ten minutes are one row. A question only comes before undoing makes something public again, because undoing can be undone, too.
+- **A proposal is a revision with the status `pending`.** WordPress only lists revisions with the status `inherit`, so it is in no list, is not cleaned up, and the next save does not compare with it. There is no new table and no new post type. It goes away with its post.
+- **It holds the title, the content and the excerpt,** and what these were when it was made. Everything else can't be proposed, such as the address, and the answer to the agent says so. A new page or a draft gets the status `pending`, as always.
+- **The ability runs as always,** with all of its checks, also for blocks. `_wp_propose_with_ability()` takes what it would save, right before WordPress saves it, from the filter `wp_insert_post_empty_content`. So no ability needs code for this.
+- **A person decides in the editor,** which shows the page with the changes marked, as for a revision. The view of the editor for revisions can show a version that is in no list, the backup of the browser, and a proposal has the same place in its state. PHP puts it into the settings of the editor (`?proposal=<ID>`). It needs the right to publish the post, and never works for an app or an AI. The address of the screen with an ID leads there, so agents and notifications only know that one. The screen also has the markup, for people who want it, and for posts without the block editor.
+- **A decision belongs to a version** of the post and of the proposal. When one of them changed in the meantime, nothing happens, and the screen shows the new state. Then "Publish" is "Publish anyway", with a question, because it takes back the work of somebody. The newer changes open as the newest revision, marked on the page. Fields that the proposal does not have stay as they are.
+- **Only one person decides,** also when two click at the same moment: `_wp_close_proposal()` does it with one `UPDATE`. After that, the proposal is in the trash with the decision, for as long as WordPress keeps the trash, so everybody else who could have decided sees who did. Publishing is a change of the person who publishes, so this person can undo it.
+- **"Edit" puts it into the editor** as changes that are not saved. The next save is the decision.
+- **The app can say why,** with `reason`. It is one line of plain text that nobody checked, so it always shows with the name of the app and in quotes. Questions before a change have it too.
+- **What the page does not show,** such as a shortcode or an image of another site, is in a warning, and in a question before it is published (`WP_Ability_Content_Check`). Abilities refuse scripts, so these are only there when a plugin has proposed them. Then only somebody with `unfiltered_html` can publish it (`wp_get_proposal_obstacle()`), because a person can hardly judge code, and it runs for every visitor. Code that the page has already stays, also when somebody without this right publishes a change of another block (`_wp_save_with_code_of_post()`). It counts as the same only in a block that is the same, at the same place of its containers, and when an element such as `<template>` is around it, with the same HTML from there on (`WP_Removed_Html::get_context()`).
+- **One open proposal for each app, person and post.** The app is the whole chain of `wp_get_ability_callers()` by ID, so an automation of a person does not block an assistant of the same person. Its next one takes the place of the first at the same address, and the answer says that only the changes of this call are in it. When a caller has no ID, the first one stays. There are 10 for each person and post at most, because an app can come back with a new ID.
+
+**When syncing:** If upstream gets a way to propose changes to published posts, use it.
+
+**Files:** `src/wp-includes/proposals.php`, `src/wp-admin/includes/admin-app-changes.php`, `gutenberg/routes/admin-screen/changes/` with the package `admin-app-changes`, so that no other screen loads it, and `gutenberg/packages/editor/src/components/proposal/`. Small changes are in `post-revisions-preview/revisions-header.tsx`, `sidebar/`, `provider/index.tsx` and `store/private-actions.ts` in `editor`, and in `browser-url/` in `edit-post`.
+
+**Tests:** `tests/phpunit/tests/abilities-api/wpProposals.php` and `tests/e2e/specs/admin-app-proposals.test.js`.
+
 ### Menu of the admin
 
 **Intent:** The menu that people know, with a clear order, also with twenty plugins. The content is at the same place on every screen. Before, the order of the items was only what each plugin had chosen.

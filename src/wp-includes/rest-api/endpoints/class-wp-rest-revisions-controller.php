@@ -215,7 +215,7 @@ class WP_REST_Revisions_Controller extends WP_REST_Controller {
 		}
 
 		$revision = get_post( (int) $id );
-		if ( empty( $revision ) || empty( $revision->ID ) || 'revision' !== $revision->post_type ) {
+		if ( empty( $revision ) || empty( $revision->ID ) || 'revision' !== $revision->post_type || _wp_is_secret_proposal( $revision ) ) {
 			return $error;
 		}
 

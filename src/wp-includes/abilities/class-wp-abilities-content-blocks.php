@@ -1158,6 +1158,10 @@ final class WP_Abilities_Content_Blocks {
 	 * @return WP_Error|null Error, or null when nothing would be gone.
 	 */
 	public static function check_html( array $fields, ?WP_Post $post = null ): ?WP_Error {
+		if ( _wp_is_proposing() ) {
+			// Nothing is saved, and a proposal keeps what the post has already. It checks the rest itself.
+			return null;
+		}
 		$guard = WP_Access_Token_Guard::get_current();
 		if ( $guard && $guard->is_html_filtered_because_of_scope() ) {
 			// It keeps what does not change, refuses the rest, and says which scope is missing.
@@ -1340,7 +1344,9 @@ final class WP_Abilities_Content_Blocks {
 	public static function get_editor( WP_Post $post ): ?string {
 		list( $time, $user_id ) = array_map( 'intval', explode( ':', (string) get_post_meta( $post->ID, '_edit_lock', true ) ) ) + array( 0, 0 );
 		/** This filter is documented in wp-admin/includes/ajax-actions.php */
-		if ( $time <= time() - apply_filters( 'wp_check_post_lock_window', 150 ) ) {
+		$seconds_left = $time + (int) apply_filters( 'wp_check_post_lock_window', 150 ) - time();
+		// An editor that closes leaves a lock of five seconds, for a reload. The same person does something else now.
+		if ( $seconds_left <= ( get_current_user_id() === $user_id ? 5 : 0 ) ) {
 			return null;
 		}
 		$user = get_userdata( $user_id );

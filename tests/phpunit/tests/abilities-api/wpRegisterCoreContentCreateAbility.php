@@ -184,7 +184,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->assertSame( 'object', $schema['type'], 'The input should be an object.' );
 		$this->assertFalse( $schema['additionalProperties'], 'The input should reject unknown keys.' );
 		$this->assertSame( array( 'data' ), $schema['required'], 'The input should require data.' );
-		$this->assertSame( array( 'data', 'fields' ), array_keys( $schema['properties'] ), 'The input should take data and fields.' );
+		$this->assertSame( array( 'data', 'fields', 'reason' ), array_keys( $schema['properties'] ), 'The input should take data, fields, and the reason for a person.' );
 
 		$data = $schema['properties']['data'];
 

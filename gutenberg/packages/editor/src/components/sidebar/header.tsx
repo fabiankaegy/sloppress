@@ -3,6 +3,7 @@ import { useSelect } from '@wordpress/data';
 import { decodeEntities } from '@wordpress/html-entities';
 import { Tabs } from '@wordpress/ui';
 import { store as editorStore } from '../../store';
+import { useViewedProposal } from '../proposal';
 import { unlock } from '../../lock-unlock';
 import { sidebars } from './constants';
 
@@ -18,9 +19,10 @@ export default function SidebarHeader() {
 		};
 	}, [] );
 
+	const proposal = useViewedProposal();
 	let documentLabel: string;
 	if ( isRevisionsMode ) {
-		documentLabel = __( 'Revision' );
+		documentLabel = proposal ? __( 'Proposal' ) : __( 'Revision' );
 	} else if ( postTypeLabel ) {
 		documentLabel = decodeEntities( postTypeLabel );
 	} else {

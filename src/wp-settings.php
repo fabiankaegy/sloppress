@@ -372,6 +372,7 @@ require ABSPATH . WPINC . '/ask-person.php';
 require ABSPATH . WPINC . '/ability-access.php';
 require ABSPATH . WPINC . '/ability-questions.php';
 require ABSPATH . WPINC . '/class-wp-ability-content-check.php';
+require ABSPATH . WPINC . '/proposals.php';
 require ABSPATH . WPINC . '/rest-api.php';
 require ABSPATH . WPINC . '/protected-resources.php';
 require ABSPATH . WPINC . '/class-wp-access-token-guard.php';

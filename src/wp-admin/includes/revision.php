@@ -50,6 +50,10 @@ function wp_get_revision_ui_diff( $post, $compare_from, $compare_to ) {
 		return false;
 	}
 
+	if ( ( $compare_from && _wp_is_secret_proposal( $compare_from ) ) || _wp_is_secret_proposal( $compare_to ) ) {
+		return false;
+	}
+
 	if ( $compare_from && strtotime( $compare_from->post_date_gmt ) > strtotime( $compare_to->post_date_gmt ) ) {
 		$temp         = $compare_from;
 		$compare_from = $compare_to;

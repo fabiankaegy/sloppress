@@ -862,6 +862,21 @@ function _wp_get_ability_not_allowed_error( WP_Ability $ability, array $limit ):
 }
 
 /**
+ * Returns the reason that an app gives for a change, as one line of plain text.
+ *
+ * It comes from outside, so it always shows as something that the app says.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $reason The reason.
+ * @return string The reason, with 200 characters at most.
+ */
+function _wp_get_reason_of_app( $reason ): string {
+	return is_string( $reason ) ? wp_html_excerpt( _wp_clean_question( sanitize_text_field( $reason ) ), 200, '…' ) : '';
+}
+
+/**
  * Asks the person before an agent does something.
  *
  * @since 7.3.0
@@ -888,8 +903,13 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	 * Someone who agreed to a change of a page does not want to agree to the next ten. An agent of this site remembers that for
 	 * its task. An app from outside brings the answer itself, so there it only counts for what the person has seen.
 	 */
-	$is_own   = array_all( $callers, static fn( $caller ) => 'ai' === $caller['type'] );
-	$scope    = $is_own ? $ability->get_approval_scope( $input ) : null;
+	$is_own     = array_all( $callers, static fn( $caller ) => 'ai' === $caller['type'] );
+	$scope      = $is_own ? $ability->get_approval_scope( $input ) : null;
+	$is_unnamed = 'ai' === $callers[0]['type'] && empty( $callers[0]['name'] );
+	$name       = $is_unnamed ? __( 'The assistant' ) : _wp_get_ability_caller_name( $callers[0] );
+	$reason     = _wp_get_reason_of_app( is_array( $input ) ? ( $input['reason'] ?? '' ) : '' );
+	/* translators: 1: Name of an app. 2: Why it wants to do something, in its own words and in quotes. */
+	$reason   = '' === $reason ? '' : ' ' . sprintf( __( '%1$s says why: %2$s' ), $name, _wp_quote_for_question( $reason ) );
 	$sentence = $ability->describe( $input );
 	$who      = array_map( static fn( $caller ) => array( $caller['type'], $caller['id'] ?? '' ), $callers );
 	return wp_ask_person(
@@ -897,7 +917,7 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 			// The answer only counts for the app that asked, the same input, and what the item was when the person saw the question.
 			'key'     => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $who, $input, $subject, $sentence ) ) ),
 			/* translators: 1: Name of an app. 2: What it wants to do, as a question or a sentence, such as "Delete “Summer menu” for good?". */
-			'message' => sprintf( __( '%1$s asks: %2$s' ), 'ai' === $callers[0]['type'] && empty( $callers[0]['name'] ) ? __( 'The assistant' ) : _wp_get_ability_caller_name( $callers[0] ), $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ),
+			'message' => sprintf( __( '%1$s asks: %2$s' ), $name, $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ) . $reason,
 			'button'  => $ability->get_button( $input ),
 			'url'     => $subject['url'],
 			'hint'    => $subject['url']
@@ -1119,6 +1139,12 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 	);
 	if ( isset( $abilities[ $name ] ) ) {
 		$args['access'] = $abilities[ $name ];
+		if ( in_array( $name, array( 'core/content-create', 'core/content-update', 'core/content-blocks-update', 'core/content-blocks-undo' ), true ) ) {
+			$args['access']['review_callback'] = static fn( $input ) => _wp_propose_with_ability( $args['execute_callback'], $input );
+			// Why it wants this, for the person who has to agree. The ability ignores it, and a long one is cut later. It has no
+			// description, because it is part of every conversation, and the name says enough.
+			$args['input_schema']['properties']['reason'] = array( 'type' => 'string' );
+		}
 	}
 	return $args;
 }
