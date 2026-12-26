@@ -25,7 +25,11 @@ export function Figures( {
 				);
 				return (
 					<li key={ label }>
-						{ href ? <a href={ href }>{ content }</a> : content }
+						{ href ? (
+							<a href={ href }>{ content }</a>
+						) : (
+							<span>{ content }</span>
+						) }
 					</li>
 				);
 			} ) }

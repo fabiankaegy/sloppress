@@ -200,10 +200,11 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 
 	const saveService = async ( connector: Connector, key: string ) => {
 		let isSaved = false;
+		let state: string | null = null;
 		await change( async () => {
 			setProblem( null );
 			try {
-				await saveConnector( connector.id, key );
+				state = await saveConnector( connector.id, key );
 				isSaved = true;
 			} catch ( error ) {
 				setProblem(
@@ -214,13 +215,26 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 				return undefined;
 			}
 			// The panel stays, because it says if the service answered, and with which account.
-			const text = key
-				? /* translators: %s: Name of a service. */
-					__( 'Saved the key for %s.' )
-				: /* translators: %s: Name of a service. */
-					__( 'Disconnected from %s.' );
+			let content: string = sprintf(
+				/* translators: %s: Name of a service. */
+				__( 'Disconnected from %s.' ),
+				connector.name
+			);
+			if ( key && state === 'connected' ) {
+				content = sprintf(
+					/* translators: %s: Name of a service. */
+					__( '%s is connected.' ),
+					connector.name
+				);
+			} else if ( key ) {
+				content = sprintf(
+					/* translators: %s: Name of a service. */
+					__( 'Saved the key for %s, which did not answer.' ),
+					connector.name
+				);
+			}
 			return {
-				content: text.replace( '%s', connector.name ),
+				content,
 				isVisible: true,
 			};
 		} );

@@ -82,6 +82,10 @@ test.describe( 'Connectors that answer for their service', () => {
 		await page.keyboard.press( 'Enter' );
 		await expect( card ).toContainText( 'Connected as Harbour magazine' );
 		await expect( use ).toContainText( 'Acme Pages' );
+		// It is only read out, because the panel shows it.
+		await expect(
+			page.getByText( 'Acme Pages is connected.' ).first()
+		).toBeAttached();
 	} );
 
 	test( 'keeps a key when the service is down, and says when it stops working', async ( {

@@ -658,7 +658,7 @@ function wp_connect_connector( string $id, #[SensitiveParameter] string $key ) {
 		delete_option( "wp_connector_$id" );
 		return true;
 	}
-	update_option(
+	$is_stored = update_option(
 		"wp_connector_$id",
 		array(
 			'key'  => _wp_encrypt_secret( $key, "connector_$id" ),
@@ -666,6 +666,9 @@ function wp_connect_connector( string $id, #[SensitiveParameter] string $key ) {
 		),
 		false
 	);
+	if ( ! $is_stored ) {
+		return new WP_Error( 'connector_not_stored', __( 'WordPress could not store the key. Nothing changed.' ), array( 'status' => 500 ) );
+	}
 	$checked = wp_check_connector( $id );
 	if ( is_wp_error( $checked ) && _wp_is_connector_refusal( $checked ) ) {
 		if ( $before ) {

@@ -167,7 +167,7 @@ class Tests_Admin_WpAdminAppConnectors extends WP_UnitTestCase {
 
 		$this->assertSame( 'none', $get_use()['problem'] );
 		$this->assertFalse( $get_use()['asksPerson'] );
-		$this->assertNull( wp_admin_app_save_connector( 'test-pages', 'a-secret-key' ) );
+		$this->assertSame( 'unchecked', wp_admin_app_save_connector( 'test-pages', 'a-secret-key' ) );
 		$connector = $this->get_connector( 'test-pages' );
 		$this->assertFalse( $connector['isConnected'] );
 		$this->assertSame( 'unchecked', $connector['service']['state'] );
