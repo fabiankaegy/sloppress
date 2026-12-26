@@ -120,4 +120,15 @@ test.describe( 'Admin app: App permissions', () => {
 			page.getByText( 'Only read. This role has no rights to change it' )
 		).not.toHaveCount( 0 );
 	} );
+
+	test( 'does not show the limits of everyone for an app that is gone', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( URL, 'page=app-permissions&who=apps:gone' );
+		await expect( page.getByText( 'Not connected anymore' ) ).toBeVisible();
+		await expect(
+			page.getByRole( 'button', { name: 'Save' } )
+		).toHaveCount( 0 );
+	} );
 } );
