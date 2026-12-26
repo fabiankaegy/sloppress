@@ -106,7 +106,6 @@ test.describe( 'The rule that some roles need two-factor authentication', () => 
 		await page
 			.getByLabel( 'Code' )
 			.fill( mail.match( /(?<!\d)\d{6}(?!\d)/ )[ 0 ] );
-		await page.getByRole( 'button', { name: 'Verify' } ).click();
 
 		await expect( page ).toHaveTitle( /Set up an authenticator app/ );
 		await expect(
@@ -117,7 +116,6 @@ test.describe( 'The rule that some roles need two-factor authentication', () => 
 			''
 		);
 		await page.getByLabel( 'Authentication code' ).fill( '000000' );
-		await page.getByRole( 'button', { name: 'Continue' } ).click();
 		await expect( page.locator( '#login_error' ) ).toBeVisible();
 		await page
 			.getByLabel( 'Authentication code' )
