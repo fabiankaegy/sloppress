@@ -21,10 +21,12 @@ function wp_admin_app_add_app_permissions_page() {
 			'capability' => 'manage_options',
 			'data'       => 'wp_admin_app_get_app_permissions_screen',
 			'script'     => 'wp-admin-app-permissions',
+			// After General, Site Facts and Connectors.
+			'position'   => 3,
 		)
 	);
 }
-add_action( 'admin_menu', 'wp_admin_app_add_app_permissions_page' );
+add_action( 'admin_menu', 'wp_admin_app_add_app_permissions_page', 11 );
 
 /**
  * Registers what the screen can do.
