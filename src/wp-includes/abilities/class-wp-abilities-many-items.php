@@ -539,30 +539,39 @@ final class WP_Abilities_Many_Items {
 			'next'   => 0,
 			'items'  => array(),
 			'others' => array(),
+			// Items that another request changes right now.
+			'later'  => array(),
+			'until'  => 0,
 		);
-		while ( $state['next'] < count( $items ) ) {
+		while ( $state['next'] < count( $items ) || $state['later'] ) {
 			if ( ! $run->has_time( 2 ) ) {
 				$run->pause();
 			}
-			$item  = $items[ $state['next'] ];
-			$where = array( 'where' => $item );
-			$error = WP_Abilities_Content_Blocks::run_alone( $where, static fn(): ?WP_Error => self::change_item( $where, $item, $get_change ) );
-			if ( $error ) {
-				$state['others'][] = $item + array( 'reason' => implode( ' ', $error->get_error_messages() ) );
-			} else {
-				$state['items'][] = $item;
+			$is_first = $state['next'] < count( $items );
+			if ( ! $is_first && ! $state['until'] ) {
+				// When PHP stops in the middle of an item, it stays locked for a minute, and so do a few others.
+				$state['until'] = time() + 2 * MINUTE_IN_SECONDS;
 			}
-			++$state['next'];
+			$item  = $is_first ? $items[ $state['next']++ ] : array_shift( $state['later'] );
+			$where = array( 'where' => $item );
+			$error = WP_Abilities_Content_Blocks::run_alone( $where, static fn(): ?WP_Error => self::change_item( $where, $item, $get_change ), $is_first ? 0 : 1 );
+			if ( ! $error ) {
+				$state['items'][] = $item;
+			} elseif ( 'content_in_use' === $error->get_error_code() && ( $is_first || time() < $state['until'] ) ) {
+				$state['later'][] = $item;
+			} else {
+				$state['others'][] = $item + array( 'reason' => implode( ' ', $error->get_error_messages() ) );
+			}
 			$run->save( $state );
 			$run->append(
 				'progress',
 				array(
-					'done'  => $state['next'],
+					'done'  => count( $state['items'] ) + count( $state['others'] ),
 					'total' => count( $items ),
 				)
 			);
 		}
-		unset( $state['next'] );
+		unset( $state['next'], $state['later'], $state['until'] );
 		return $state;
 	}
 
@@ -598,7 +607,7 @@ final class WP_Abilities_Many_Items {
 		$editor = WP_Abilities_Content_Blocks::get_editor( $post );
 		if ( null !== $editor ) {
 			/* translators: %s: Name of a user. */
-			return new WP_Error( 'content_in_use', sprintf( __( '%s has it open in the editor.' ), $editor ) );
+			return new WP_Error( 'content_open', sprintf( __( '%s has it open in the editor.' ), $editor ) );
 		}
 		// People who save in the editor do not wait for this.
 		$hash = self::get_hash( $post->post_title, $post->post_content );

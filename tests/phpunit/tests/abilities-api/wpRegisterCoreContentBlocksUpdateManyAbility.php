@@ -251,6 +251,21 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		$this->assertSame( self::HOURS, get_post( $ids[1] )->post_content );
 	}
 
+	/**
+	 * When PHP stops in the middle of an item, its lock stays for a minute, and other items have the same one.
+	 */
+	public function test_an_item_that_is_locked_gets_its_turn_later() {
+		$ids   = self::create_posts( 3, self::HOURS );
+		$check = $this->run_ability( array( 'edits' => self::get_replacement() ) )['check'];
+		$lock  = 'content_blocks_' . $ids[1] % ( new ReflectionClassConstant( WP_Abilities_Content_Blocks::class, 'LOCKS' ) )->getValue() . '.lock';
+		update_option( $lock, time() - MINUTE_IN_SECONDS + 2, false );
+
+		$this->answer( 'accept' );
+		$change = $this->run_ability( compact( 'check' ) );
+		$this->assertSame( array( 3, 0 ), array( $change['count'], $change['other_count'] ) );
+		$this->assertSame( $ids[1], end( $change['items'] )['id'], 'The others do not wait for it.' );
+	}
+
 	public function test_people_only_change_what_they_can_edit() {
 		$ids = self::create_posts( 1, self::HOURS );
 		$id  = get_current_user_id();
