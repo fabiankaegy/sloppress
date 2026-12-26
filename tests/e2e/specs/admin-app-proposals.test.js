@@ -271,7 +271,7 @@ test.describe( 'Admin app: Proposals', () => {
 		expect( ( await answer ).status() ).toBe( 409 );
 		await admin.visitAdminPage( 'index.php', 'page=changes' );
 		await expect(
-			page.getByRole( 'link', { name: 'Nine euros.', exact: true } )
+			page.getByRole( 'link', { name: 'Nine euros.!', exact: true } )
 		).toHaveCount( 1 );
 	} );
 

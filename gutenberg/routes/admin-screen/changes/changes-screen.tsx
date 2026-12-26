@@ -51,7 +51,11 @@ const DoContext = createContext< ( change: Change ) => void >( () => {} );
 
 function DoField( { item }: { item: Change } ) {
 	const undo = useContext( DoContext );
-	const props = { size: 'compact', variant: 'secondary' } as const;
+	const props = {
+		className: 'admin-app__change-next',
+		size: 'compact',
+		variant: 'secondary',
+	} as const;
 	if ( item.isWaiting ) {
 		return (
 			<WCButton

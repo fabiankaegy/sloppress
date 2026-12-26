@@ -33,3 +33,13 @@
 .admin-app__changes-list:focus {
 	outline: none;
 }
+
+/* On a phone, the next step has a line of its own, and stays a button. */
+@container (max-width: 600px) {
+	.admin-app__changes-list .admin-app__phone-value:has(.admin-app__change-next) {
+		--display: inline-flex;
+
+		display: block;
+		margin-block-start: var(--wpds-dimension-gap-sm);
+	}
+}
