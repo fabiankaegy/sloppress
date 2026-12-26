@@ -306,6 +306,33 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_prepare_post_row
+	 */
+	public function test_a_post_looks_the_same_when_the_user_can_not_edit_it() {
+		self::factory()->post->create( array( 'post_title' => 'Green — a tea' ) );
+		self::factory()->post->create(
+			array(
+				'post_title'  => 'Oolong — black',
+				'post_status' => 'draft',
+			)
+		);
+		$read = fn() => array_map(
+			static fn( $row ) => array( $row['title'], $row['detail'], ! empty( $row['href'] ) ),
+			wp_admin_app_read_list( 'edit.php', $this->parse( $this->print_list( _get_list_table( 'WP_Posts_List_Table', array( 'screen' => 'edit-post' ) ) ) ) )['rows']
+		);
+
+		$_REQUEST['all_posts'] = 1;
+		$_GET['post_type']     = 'post';
+		set_current_screen( 'edit-post' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'contributor' ) ) );
+		$rows = $read();
+		unset( $_REQUEST['all_posts'], $_GET['post_type'] );
+
+		$this->assertContains( array( 'Green — a tea', '', false ), $rows );
+		$this->assertContains( array( 'Oolong — black', 'Draft', false ), $rows );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_prepare_comment_row
 	 */
 	public function test_a_comment_has_its_author_as_the_title() {
