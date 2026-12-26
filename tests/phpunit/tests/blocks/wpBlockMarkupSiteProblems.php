@@ -21,7 +21,7 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 	 * @return array[] Problems.
 	 */
 	private static function find_problems( string $content, string $post_type = '' ): array {
-		$codes = array( 'wrong_nesting', 'unknown_value', 'unsupported_style', 'unsafe_html', 'raw_html' );
+		$codes = array( 'wrong_nesting', 'unknown_value', 'unsupported_style', 'unsafe_html', 'raw_html', 'hidden_with_css' );
 		return array_values( array_filter( WP_Block_Markup::validate( $content, $post_type ), static fn( $problem ) => in_array( $problem['code'], $codes, true ) ) );
 	}
 
@@ -338,6 +338,21 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 			'style of the paragraph' => array( '<!-- wp:paragraph {"style":{"color":{"text":"#ff0000"}}} --><p class="has-text-color" style="color:#ff0000">Text</p><!-- /wp:paragraph -->', '' ),
 			'block with a control'   => array( '<!-- wp:search {"label":"Search"} /-->', '' ),
 		);
+	}
+
+	/**
+	 * Hiding is not the same as not showing it to somebody.
+	 */
+	public function test_finds_what_only_css_hides() {
+		$get_block = static fn( array $style ): string => get_comment_delimited_block_content( 'core/paragraph', array( 'style' => $style ), '<p>130 €</p>' );
+		foreach ( array(
+			array( 'css' => 'display: none; &:is(body.logged-in *) { display: block; }' ),
+			array( '@mobile' => array( 'css' => 'visibility:hidden' ) ),
+		) as $style ) {
+			$this->assertSame( array( 'hidden_with_css' ), array_column( self::find_problems( $get_block( $style ) ), 'code' ) );
+		}
+		$this->assertSame( array(), self::find_problems( $get_block( array( 'css' => 'letter-spacing: 1px' ) ) ) );
+		$this->assertSame( array(), self::find_problems( '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"mobile":false}}}} --><p>130 €</p><!-- /wp:paragraph -->' ) );
 	}
 
 	/**

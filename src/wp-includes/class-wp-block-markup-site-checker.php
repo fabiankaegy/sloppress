@@ -184,6 +184,7 @@ final class WP_Block_Markup_Site_Checker {
 			$this->check_attributes( $block_type, $attributes, $has_html, $block_path );
 			$this->check_scripts( $name, $attributes, $block['innerHTML'], $block_path );
 			$this->check_raw_html( $name, $block['innerHTML'], $block_path );
+			$this->check_hidden( $block['attrs']['style'] ?? null, $block_path );
 			$this->check_bits( $block['innerHTML'], $block_path );
 			if ( 'core/block' === $name ) {
 				$this->check_instance( $attributes, $block['innerBlocks'], $block_path, $ancestors );
@@ -709,6 +710,28 @@ final class WP_Block_Markup_Site_Checker {
 		} elseif ( ! $is_html_block && $has_style ) {
 			$this->add_problem( $path, 'raw_html', __( 'The text has a tag with inline styles, which nobody can change in the editor. Use the attributes of the block, or its styles.' ) . ' ' . $advice );
 		}
+	}
+
+	/**
+	 * Finds CSS of a block that hides something. Visitors still get it, and everybody can find it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed  $style The `style` attribute, or a part of it.
+	 * @param string $path  Where the block is.
+	 */
+	private function check_hidden( $style, string $path ): void {
+		if ( ! is_array( $style ) ) {
+			return;
+		}
+		array_walk_recursive(
+			$style,
+			function ( $value, $key ) use ( $path ): void {
+				if ( 'css' === $key && is_string( $value ) && preg_match( '/display\s*:\s*none|visibility\s*:\s*hidden/i', $value ) ) {
+					$this->add_problem( $path, 'hidden_with_css', __( 'CSS only hides this. It is still on the page, and everybody can find it. To hide a block at a screen size, use `blockVisibility` in its `metadata`. If only some people may see something, such as prices for members, no style can do that, so say so.' ) );
+				}
+			}
+		);
 	}
 
 	/**
