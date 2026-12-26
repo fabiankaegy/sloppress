@@ -268,7 +268,7 @@ if ( 'update' === $action ) { // We are saving settings sent from a settings pag
 		}
 		$options = isset( $_POST['page_options'] ) ? explode( ',', wp_unslash( $_POST['page_options'] ) ) : null;
 		// Only someone who has tried the second step can turn this on, see WP_Two_Factor_Rule::can_turn_on().
-		$options = is_array( $options ) ? array_diff( array_map( 'trim', $options ), array( WP_Two_Factor_Rule::OPTION ) ) : $options;
+		$options = is_array( $options ) ? array_filter( $options, array( 'WP_Two_Factor_Rule', 'is_other_option' ) ) : $options;
 	} else {
 		$options = $allowed_options[ $option_page ];
 	}

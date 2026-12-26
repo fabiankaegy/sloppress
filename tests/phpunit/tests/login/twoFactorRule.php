@@ -472,6 +472,28 @@ class Tests_Login_TwoFactorRule extends WP_UnitTestCase {
 		set_current_screen( 'front' );
 	}
 
+	public function test_a_time_in_the_future_gives_no_more_days() {
+		$this->set_rule( -400 );
+		$this->assertLessThanOrEqual( time() + 7 * DAY_IN_SECONDS, WP_Two_Factor_Rule::get_deadline( self::$editor ) );
+	}
+
+	public function test_other_spellings_of_the_option() {
+		foreach ( array( 'two_factor_required', ' TWO_Factor_required ', 'two_fáctor_required' ) as $name ) {
+			$this->assertFalse( WP_Two_Factor_Rule::is_other_option( $name ), $name );
+		}
+		$this->assertTrue( WP_Two_Factor_Rule::is_other_option( 'blogname' ) );
+	}
+
+	public function test_an_application_password_needs_more_than_the_password() {
+		$this->set_rule( 1 );
+		$this->log_in();
+		$request                         = new WP_REST_Request( 'POST' );
+		$request['account_confirmation'] = 'password';
+		$error                           = _wp_check_two_factor_for_application_password( $request );
+		$this->assertSame( 'identity_way', $error->get_error_code() );
+		$this->assertSame( '', $error->get_error_data()['field'], 'The page has the code by email.' );
+	}
+
 	public function test_the_bell_says_it() {
 		$this->set_rule( 1 );
 		wp_set_current_user( self::$editor->ID );

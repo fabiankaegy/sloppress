@@ -39,6 +39,17 @@ final class WP_Two_Factor_Rule {
 	}
 
 	/**
+	 * Whether an option is not the one of the rule. The page with all options leaves that one out.
+	 *
+	 * The database can take other spellings for the same name, such as with capitals, accents or a space at the end.
+	 *
+	 * @param string $name The name of the option.
+	 */
+	public static function is_other_option( string $name ): bool {
+		return self::OPTION !== strtolower( remove_accents( trim( $name ) ) );
+	}
+
+	/**
 	 * Returns the rule.
 	 *
 	 * @return array{roles: array<string, int>, days: int} The time since when each role is in the rule, and the days that
@@ -48,7 +59,8 @@ final class WP_Two_Factor_Rule {
 		$rule = is_multisite() ? get_site_option( self::OPTION ) : get_option( self::OPTION );
 
 		return array(
-			'roles' => array_map( 'intval', array_filter( (array) ( $rule['roles'] ?? array() ), 'is_scalar' ) ),
+			// A time in the future would give people more days than anybody can choose.
+			'roles' => array_map( static fn( $time ) => min( time(), (int) $time ), array_filter( (array) ( $rule['roles'] ?? array() ), 'is_scalar' ) ),
 			'days'  => max( 0, min( self::LONGEST_DAYS, (int) ( $rule['days'] ?? self::DAYS ) ) ),
 		);
 	}
