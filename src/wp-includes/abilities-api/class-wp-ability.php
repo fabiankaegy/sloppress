@@ -610,6 +610,21 @@ class WP_Ability {
 	}
 
 	/**
+	 * Says whether the question about this input can be a line in a question about several things.
+	 *
+	 * A person looks less closely at a long list. So what always needs a person stays a question of its own, and so does what
+	 * destroys something, when the ability does not say itself when it needs a person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 */
+	public function can_group_question( $input = null ): bool {
+		$is_destructive = ! empty( ( (array) $this->get_meta_item( 'annotations' ) )['destructive'] );
+		return ! $this->always_needs_person( $input ) && ( null !== $this->needs_person || ! $is_destructive );
+	}
+
+	/**
 	 * Returns what the mark says about an input.
 	 *
 	 * @since 7.3.0
@@ -668,12 +683,35 @@ class WP_Ability {
 	}
 
 	/**
+	 * Returns what the sentence says in parts, for a list of several things with one question above it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return array<string, mixed>|null {
+	 *     The parts, not escaped, or null when there is only the sentence.
+	 *
+	 *     @type string[] $question The question before and after the name of the item, such as `Publish ` and `?`.
+	 *     @type string   $heading  The question with the name in it, for a question about one thing. WordPress adds it when it
+	 *                              is missing. It should say what kind of thing it is.
+	 *     @type string   $kind     What several of these items are called, such as `posts`.
+	 *     @type string   $type     What one of them is called, such as `Post`. For a list with different ones.
+	 *     @type string   $item     Name of the item.
+	 *     @type array[]  $changes  What is different: `label`, `from` and `to`, each of them can be empty.
+	 *     @type string   $notes    What else a person has to know, as sentences.
+	 * }
+	 */
+	public function get_question_parts( $input = null ): ?array {
+		return $this->get_question( $input )[2];
+	}
+
+	/**
 	 * Returns the sentence and the button of a question about an input.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input The input.
-	 * @return string[] The sentence, and a verb or an empty string.
+	 * @return array{ 0: string, 1: string, 2: array<string, mixed>|null } The sentence, a verb or an empty string, and the parts.
 	 */
 	private function get_question( $input ): array {
 		try {
@@ -690,7 +728,7 @@ class WP_Ability {
 				/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
 				: _wp_clean_question( sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details ) );
 		}
-		return array( $text, $button );
+		return array( $text, $button, _wp_clean_question_parts( $result[2] ?? null, $text ) );
 	}
 
 	/**

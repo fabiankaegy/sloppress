@@ -39,6 +39,15 @@
  *     @type string $button  Optional. The word on the button that agrees, which is a verb such as `Publish`. Default
  *                           `Answer` when there is something to fill in, because the person only says something then, and
  *                           `Allow` otherwise.
+ *     @type string $sentence Optional. The question without who asks, for a line in a list. Default empty.
+ *     @type array  $parts   Optional. The same in parts, for a line in a list. See WP_Ability::get_question_parts().
+ *     @type string $asker   Optional. Who asks, such as `The app “Notebook” asks:`. A screen shows it above the question of
+ *                           `parts`, and `message` still says all of it, for whoever can only show a sentence.
+ *                           The name of an app has to be in quotes, because the app chose it. With `parts`, the default
+ *                           is `An app or the assistant asks:`.
+ *     @type string $note    Optional. What a yes means, as a sentence of its own.
+ *     @type bool   $can_group Optional. Whether an agent can ask this together with others, as one question with a line for
+ *                           each. Never for what can not be undone. Default false.
  *     @type string $url     Optional. Where the person can do the same in the admin, when nobody can be asked.
  *     @type bool   $is_from_model Optional. Whether a model wrote the question. Whoever shows it has to say that WordPress
  *                           does not ask this.
@@ -52,17 +61,28 @@ function wp_ask_person( $args ) {
 	$args = wp_parse_args(
 		$args,
 		array(
-			'key'      => '',
-			'message'  => '',
-			'fields'   => array(),
-			'required' => array(),
-			'button'   => '',
-			'url'      => '',
-			'hint'     => '',
+			'key'       => '',
+			'message'   => '',
+			'fields'    => array(),
+			'required'  => array(),
+			'button'    => '',
+			'sentence'  => '',
+			'can_group' => false,
+			'parts'     => null,
+			'note'      => '',
+			'asker'     => '',
+			'url'       => '',
+			'hint'      => '',
 		)
 	);
 	// Titles and texts of a model are in it.
-	$args['message'] = _wp_clean_question( (string) $args['message'] );
+	$args['message']  = _wp_clean_question( (string) $args['message'] );
+	$args['sentence'] = _wp_clean_question( (string) $args['sentence'] );
+	$args['asker']    = _wp_clean_question( (string) $args['asker'] );
+	$args['parts']    = _wp_clean_question_parts( $args['parts'], '' === $args['sentence'] ? $args['message'] : $args['sentence'] );
+	if ( $args['parts'] && '' === $args['asker'] ) {
+		$args['asker'] = __( 'An app or the assistant asks:' );
+	}
 	if ( '' === $args['button'] ) {
 		$args['button'] = $args['fields'] ? __( 'Answer' ) : __( 'Allow' );
 	}
@@ -107,7 +127,7 @@ function wp_ask_person( $args ) {
 
 	// For whoever can not ask. Something that can uses the question in the data.
 	/* translators: %s: A question, such as "Publish “Summer menu”?". */
-	$text = sprintf( __( 'Nothing changed, because a person has to agree first: %s' ), $args['message'] );
+	$text = sprintf( __( 'Nothing changed, because a person has to agree first: %s' ), trim( $args['message'] . ' ' . $args['note'] ) );
 	if ( '' !== $args['hint'] ) {
 		$text .= ' ' . $args['hint'];
 	} elseif ( '' !== $args['url'] ) {
