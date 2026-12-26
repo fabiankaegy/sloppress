@@ -699,7 +699,7 @@ final class WP_Two_Factor {
 			$ways['passkey'] = array(
 				'label'       => __( 'Use a passkey' ),
 				'title'       => __( 'Use your passkey' ),
-				'description' => __( 'Browsers only have passkeys at an address with HTTPS.' ),
+				'description' => __( 'Browsers only have passkeys at an address with HTTPS. If you see this again there, ask your host why WordPress does not notice HTTPS.' ),
 				'button'      => '',
 			);
 		}
