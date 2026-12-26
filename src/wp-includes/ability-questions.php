@@ -226,8 +226,9 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		$post = $get_post( $input );
 		$data = (array) ( ( (array) $input )['data'] ?? array() );
 		foreach ( $data as $field => $value ) {
-			$name = 'slug' === $field ? 'post_name' : "post_$field";
-			if ( ! $post || ! in_array( $field, array( 'title', 'content', 'excerpt', 'status', 'slug', 'parent' ), true ) || (string) $post->$name !== ( is_scalar( $value ) ? (string) $value : null ) ) {
+			$name     = 'slug' === $field ? 'post_name' : "post_$field";
+			$is_known = $post && in_array( $field, array( 'title', 'content', 'excerpt', 'status', 'slug', 'parent' ), true );
+			if ( ! $is_known || ! is_scalar( $value ) || (string) $value !== (string) $post->$name ) {
 				return false;
 			}
 		}
