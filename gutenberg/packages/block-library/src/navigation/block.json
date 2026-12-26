@@ -56,6 +56,9 @@
 			"type": "string",
 			"default": "mobile"
 		},
+		"menuButtonAt": {
+			"type": "string"
+		},
 		"overlay": {
 			"type": "string"
 		},

@@ -15,6 +15,7 @@ import type { OverlayPanelProps } from '../types';
  *
  * @param props                           Component props.
  * @param props.overlayMenu               Overlay menu setting ('never', 'mobile', 'always').
+ * @param props.menuButtonAt              The size at which the menu gets its button.
  * @param props.overlay                   Currently selected overlay template part ID.
  * @param props.setAttributes             Function to update block attributes.
  * @param props.onNavigateToEntityRecord  Function to navigate to template part editor.
@@ -31,6 +32,7 @@ import type { OverlayPanelProps } from '../types';
  */
 export default function OverlayPanel( {
 	overlayMenu,
+	menuButtonAt,
 	overlay,
 	setAttributes,
 	onNavigateToEntityRecord,
@@ -51,6 +53,7 @@ export default function OverlayPanel( {
 			<VStack spacing={ 4 }>
 				<OverlayVisibilityControl
 					overlayMenu={ overlayMenu }
+					menuButtonAt={ menuButtonAt }
 					setAttributes={ setAttributes }
 				/>
 

@@ -1,6 +1,6 @@
 import type { Block, BlockEditProps } from '@wordpress/blocks';
 import type { store as coreStore } from '@wordpress/core-data';
-import type { ComponentType, ReactNode, RefObject } from 'react';
+import type { ComponentType, ReactNode, Ref, RefObject } from 'react';
 
 export interface NavigationColorContext {
 	textColor?: string;
@@ -268,6 +268,7 @@ export interface NavigationMenuBlockAttributes {
 	showSubmenuIcon?: boolean;
 	submenuVisibility?: string;
 	overlayMenu?: string;
+	menuButtonAt?: string;
 	overlay?: string;
 	icon?: string;
 	hasIcon?: boolean;
@@ -314,6 +315,7 @@ export interface OverlayMenuIconProps {
 
 export interface OverlayVisibilityControlProps {
 	overlayMenu?: string;
+	menuButtonAt?: string;
 	setAttributes: NavigationSetAttributes;
 }
 
@@ -343,6 +345,7 @@ export interface OverlayMenuPreviewButtonProps {
 
 export interface OverlayPanelProps {
 	overlayMenu?: string;
+	menuButtonAt?: string;
 	overlay?: string;
 	setAttributes: NavigationSetAttributes;
 	onNavigateToEntityRecord?: (
@@ -386,6 +389,7 @@ export interface ResponsiveWrapperProps {
 	isResponsive?: boolean;
 	onToggle: ( isOpen: boolean ) => void;
 	isHiddenByDefault?: boolean;
+	placeRef?: Ref< HTMLDivElement >;
 	overlayBackgroundColor: WithColorsProp;
 	overlayTextColor: WithColorsProp;
 	hasIcon?: boolean;

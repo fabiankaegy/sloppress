@@ -30,6 +30,7 @@ export const NEVER = 'never';
  * @param props.value     Name of the size in styles, such as `@tablet`, if there is one.
  * @param props.themeSize The size of the theme, if it has one.
  * @param props.canOptOut Whether "Never" is a choice when the theme has a size.
+ * @param props.hasSpaces Whether the space of the block is a choice too.
  * @param props.onChange  Called with another size, or undefined.
  */
 export default function SizeControl( {
@@ -37,12 +38,14 @@ export default function SizeControl( {
 	value,
 	themeSize,
 	canOptOut = false,
+	hasSpaces = true,
 	onChange,
 }: {
 	label: string;
 	value?: string;
 	themeSize?: unknown;
 	canOptOut?: boolean;
+	hasSpaces?: boolean;
 	onChange: ( value?: string ) => void;
 } ) {
 	const [ viewport ] = useSettings( 'viewport' );
@@ -50,7 +53,7 @@ export default function SizeControl( {
 		...getViewportSizes( viewport ).filter(
 			( { name } ) => name !== 'desktop'
 		),
-		...getContainerSizes( viewport ),
+		...( hasSpaces ? getContainerSizes( viewport ) : [] ),
 	].filter( ( { name } ) => getQueryUpTo( viewport ?? {}, `@${ name }` ) );
 	const themeLabel = sizes.find(
 		( { name } ) => `@${ name }` === themeSize

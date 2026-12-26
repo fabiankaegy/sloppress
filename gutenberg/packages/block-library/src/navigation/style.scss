@@ -957,3 +957,16 @@ $navigation-icon-size: 24px;
 html.has-modal-open {
 	overflow: hidden;
 }
+
+// Blocks of the header that are in the menu, where that is behind a button.
+.wp-block-navigation__place {
+	display: flex;
+	flex-direction: column;
+	align-items: inherit;
+	gap: inherit;
+
+	&:empty,
+	.wp-block-navigation__responsive-container:not(.is-menu-open) & {
+		display: none;
+	}
+}

@@ -20,6 +20,7 @@ import { useHasBlockToolbar } from './components/block-toolbar/use-has-block-too
 import SizeControl from './components/size-control';
 import { showPlaceholderKey as blockToolbarShowPlaceholderKey } from './components/block-toolbar';
 import { useSpacePreview } from './hooks/block-space';
+import { getMenuButtonQuery, setMenuPlace } from './hooks/menu-place';
 import { cleanEmptyObject, usePrivateStyleOverride } from './hooks/utils';
 import { isDefaultBlockStyleState } from './hooks/block-style-state';
 import BlockQuickNavigation from './components/block-quick-navigation';
@@ -199,6 +200,8 @@ lock( privateApis, {
 	getBlockForms,
 	DisplayAsFields,
 	SizeControl,
+	getMenuButtonQuery,
+	setMenuPlace,
 	useBlockElementRef,
 	LinkPicker,
 	useRemoteUrlData,

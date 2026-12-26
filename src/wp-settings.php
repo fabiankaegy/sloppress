@@ -515,6 +515,7 @@ require ABSPATH . WPINC . '/block-supports/block-visibility.php';
 require ABSPATH . WPINC . '/block-supports/custom-css.php';
 require ABSPATH . WPINC . '/block-supports/custom-states.php';
 require ABSPATH . WPINC . '/block-supports/display-as.php';
+require ABSPATH . WPINC . '/block-supports/menu-place.php';
 require ABSPATH . WPINC . '/block-supports/states.php';
 require ABSPATH . WPINC . '/style-engine.php';
 require ABSPATH . WPINC . '/style-engine/class-wp-style-engine.php';
