@@ -227,7 +227,9 @@ class WP_Ability {
 	 *                                                      see it at once, and 'delete' when nobody can take it back. A callback
 	 *                                                      gets the input, or null. By default, the annotations decide.
 	 *         @type string|callable       $group           Optional. 'content', 'media', 'design', 'users' or 'settings'. A
-	 *                                                      callback gets the input, or null for the main one.
+	 *                                                      callback gets the input, or null for the main one. It can
+	 *                                                      return a list when the input is about several. Then the
+	 *                                                      strictest limit counts.
 	 *         @type callable              $subject         Optional. Gets the input, and returns a `url` where the person can do
 	 *                                                      the same, and a `version`, because an answer only counts for the
 	 *                                                      one that the person saw. The question is `$describe_callback`.
@@ -1280,8 +1282,8 @@ class WP_Ability {
 	 * @return callable|WP_Error|null Null when the ability can run, a callback to run in its place, or an error.
 	 */
 	private function apply_limits( $input, bool &$is_decided ) {
-		// It runs now, so there is only one group, also for an ability without an input.
-		$limit  = _wp_get_ability_limit( $this, $input, array( 'group' => wp_get_ability_group( $this, $input ) ) );
+		// It runs now, so only the groups count that this input is about, also for an ability without an input.
+		$limit  = _wp_get_ability_limit( $this, $input, array( 'group' => _wp_get_ability_groups_of_input( $this, $input ) ) );
 		$review = $this->access['review_callback'] ?? null;
 		$result = null;
 		if ( 'ask' === $limit['access'] ) {
