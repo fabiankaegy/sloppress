@@ -28,7 +28,10 @@ test.describe( 'Steps of the login', () => {
 	test.beforeEach( async ( { muPlugin, userFactory } ) => {
 		await muPlugin.write(
 			'login-steps.php',
-			readFileSync( join( __dirname, '../assets/login-steps.php' ), 'utf8' )
+			readFileSync(
+				join( __dirname, '../assets/login-steps.php' ),
+				'utf8'
+			)
 		);
 		user = await userFactory.create( {
 			username: `stepper-${ randomUUID() }`,
@@ -45,7 +48,9 @@ test.describe( 'Steps of the login', () => {
 		await page
 			.getByLabel( 'Username or Email Address' )
 			.fill( user.username );
-		await page.getByLabel( 'Password', { exact: true } ).fill( user.password );
+		await page
+			.getByLabel( 'Password', { exact: true } )
+			.fill( user.password );
 		await page.getByRole( 'button', { name: 'Log In' } ).click();
 	}
 
@@ -72,7 +77,11 @@ test.describe( 'Steps of the login', () => {
 		const me = await page.request.get( '/?rest_route=/wp/v2/users/me' );
 		expect( me.status() ).toBe( 401 );
 		const heartbeat = await page.request.post( '/wp-admin/admin-ajax.php', {
-			form: { action: 'heartbeat', screen_id: 'front', has_focus: 'true' },
+			form: {
+				action: 'heartbeat',
+				screen_id: 'front',
+				has_focus: 'true',
+			},
 		} );
 		expect( ( await heartbeat.json() )[ 'wp-auth-check' ] ).toBe( false );
 
@@ -156,18 +165,22 @@ test.describe( 'Steps of the login', () => {
 		],
 		[
 			'another way to log in',
-			( page ) => page.goto( `/?e2e_login=provider&user=${ user.username }` ),
+			( page ) =>
+				page.goto( `/?e2e_login=provider&user=${ user.username }` ),
 		],
 		[
 			'another way that does not fire wp_login',
-			( page ) => page.goto(
-				`/?e2e_login=quiet-provider&user=${ user.username }`
-			),
+			( page ) =>
+				page.goto(
+					`/?e2e_login=quiet-provider&user=${ user.username }`
+				),
 		],
 	] ) {
 		test( `${ name } leads to the steps, and back`, async ( {
 			loggedOutPage: page,
 		} ) => {
+			// WordPress forgets the steps of a plugin from another test here.
+			await page.goto( '/wp-login.php' );
 			await logInThere( page );
 			await doSteps( page );
 			await expect( page ).toHaveURL( /\?account=1$/ );
