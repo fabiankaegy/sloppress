@@ -565,8 +565,17 @@ function _wp_describe_ability_input( $input ): string {
 			$value = (array) $value;
 		}
 		if ( is_array( $value ) && $value ) {
+			// A list of texts has its name once: `roles: “editor”, “author”`.
+			$is_plain = '' !== $path && array_is_list( $value ) && ! array_filter( $value, static fn( $item ): bool => is_array( $item ) || is_object( $item ) );
 			foreach ( $value as $key => $item ) {
-				$add( $item, '' === $path ? (string) $key : "$path.$key" );
+				if ( ! $is_plain ) {
+					$add( $item, '' === $path ? (string) $key : "$path.$key" );
+				} elseif ( 0 === $key ) {
+					$add( $item, $path );
+				} else {
+					$fields[] = _wp_quote_for_question( $item );
+					$names[]  = end( $names );
+				}
 			}
 			return;
 		}
