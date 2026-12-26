@@ -26,6 +26,7 @@ function wp_admin_app_add_connected_apps_page() {
 			'parent'     => 'users.php',
 			'title'      => __( 'Connected apps' ),
 			'capability' => 'read',
+			'script'     => 'wp-admin-app-connect',
 			'data'       => 'wp_admin_app_get_connected_apps_screen',
 		)
 	);
@@ -70,6 +71,7 @@ add_action( 'admin_init', 'wp_admin_app_register_connected_apps_functions' );
  *     @type int     $stopped     How many connections of everyone work again when it is turned on.
  *     @type string  $passwordUrl Where the user finds their application passwords. Empty when there are none.
  *     @type array[] $connections The newest connections.
+ *     @type array   $guide       How to connect an app, while that is possible. See wp_admin_app_get_connect_app_guide().
  * }
  */
 function wp_admin_app_get_connected_apps_screen() {
@@ -86,7 +88,7 @@ function wp_admin_app_get_connected_apps_screen() {
 
 	$scopes      = wp_get_access_token_scopes();
 	$connections = array();
-	// A feature can be missing only while apps are stopped.
+	// A feature can be missing only while connected apps are off.
 	$missing = wp_can_apps_connect() ? __( 'Not available anymore' ) : __( 'Not available now' );
 	foreach ( $found as $connection ) {
 		$user     = get_userdata( $connection['user_id'] );
@@ -117,29 +119,40 @@ function wp_admin_app_get_connected_apps_screen() {
 	}
 
 	$total       = $is_everyone ? WP_Connected_Apps::count_connections() : count( $connections );
-	$description = null;
-	$link        = null;
+	$description = __( 'Apps that use this site with your account.' );
+	if ( $is_everyone ) {
+		$description = __( 'Apps that use this site with the account of a person.' );
+	}
+	// The other direction is on another screen, and people look for it here.
+	$link = $can_manage ? array(
+		'text'     => __( 'See the services that this site uses' ),
+		'url'      => 'options-connectors.php',
+		'isScreen' => true,
+	) : null;
 	if ( ! wp_can_apps_connect() && $total ) {
-		$description = __( 'Apps are stopped. These connections work again when connected apps are turned on, unless you end them.' );
+		$description = __( 'Connected apps are off. These connections work again when they are turned on, unless you end them.' );
+		$link        = null;
 		if ( $can_manage ) {
 			$link = array(
-				'text'     => __( 'Turn on or off' ),
+				'text'     => __( 'Turn on' ),
 				'url'      => 'options-connectors.php',
 				'isScreen' => true,
 			);
 		}
 	} elseif ( $can_manage && ! get_option( 'permalink_structure' ) ) {
+		$link        = null;
 		$description = __( 'Some apps do not find the login of a site with plain permalinks. Choose another structure in the permalink settings.' );
 	} elseif ( $total > WP_ADMIN_APP_MAX_CONNECTIONS ) {
+		$link = null;
 		/* translators: %s: Number of connections. */
 		$description = sprintf( __( 'These are the newest %s connections. The others are in the profile of each person.' ), number_format_i18n( WP_ADMIN_APP_MAX_CONNECTIONS ) );
 	}
 
 	return array(
-		'description' => $description ? array(
+		'description' => array(
 			'text' => $description,
 			'link' => $link,
-		) : null,
+		),
 		'isOn'        => wp_can_apps_connect(),
 		'isSupported' => wp_is_oauth_server_supported(),
 		'canManage'   => $can_manage,
@@ -148,6 +161,7 @@ function wp_admin_app_get_connected_apps_screen() {
 		'stopped'     => $can_manage && ! wp_can_apps_connect() ? WP_Connected_Apps::count_connections() : 0,
 		'passwordUrl' => wp_is_application_passwords_available_for_user( get_current_user_id() ) ? admin_url( 'profile.php#application-passwords-section' ) : '',
 		'connections' => $connections,
+		'guide'       => wp_can_apps_connect() ? wp_admin_app_get_connect_app_guide() : null,
 	);
 }
 

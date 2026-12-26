@@ -110,7 +110,7 @@ function wp_admin_app_get_connectors_screen() {
 	}
 	return array(
 		'description'    => array(
-			'text' => __( 'The keys and passwords for other services. Plugins share them, so you only enter each one once.' ),
+			'text' => __( 'Services that this site uses. Plugins share the keys and passwords, so you only enter each one once.' ),
 			'link' => null,
 		),
 		'mcp'            => wp_admin_app_get_mcp_settings(),
@@ -133,8 +133,6 @@ function wp_admin_app_get_connectors_screen() {
  * @return array The data. See `McpData` in `gutenberg/routes/admin-screen/connectors/types.ts`.
  */
 function wp_admin_app_get_mcp_settings() {
-	// The login of WordPress, or the one of a company.
-	$has_login     = wp_get_protected_resource_authorization_servers( array( 'route' => '/wp/v2/mcp' ) );
 	$has_passwords = wp_is_application_passwords_available_for_user( get_current_user_id() );
 	$passwords_url = admin_url( 'profile.php#application-passwords-section' );
 	$apps_url      = menu_page_url( 'connected-apps', false );
@@ -143,10 +141,6 @@ function wp_admin_app_get_mcp_settings() {
 	$links         = array();
 	if ( $apps_url ) {
 		$apps_url = add_query_arg( 'view', 'everyone', $apps_url );
-		$links[]  = array(
-			'label' => __( 'See connected apps' ),
-			'href'  => $apps_url,
-		);
 	}
 	if ( $limits_url ) {
 		$links[] = array(
@@ -154,17 +148,9 @@ function wp_admin_app_get_mcp_settings() {
 			'href'  => $limits_url,
 		);
 	}
-	if ( ! $has_login && $has_passwords ) {
-		$links[] = array(
-			'label' => __( 'Create an application password' ),
-			'href'  => $passwords_url,
-		);
-	}
 	return array(
 		'isOn'         => $is_on,
-		'url'          => wp_get_mcp_url(),
-		'isSecure'     => 'https' === wp_parse_url( wp_get_mcp_url(), PHP_URL_SCHEME ),
-		'hasLogin'     => (bool) $has_login,
+		'guide'        => $is_on ? wp_admin_app_get_connect_app_guide() : null,
 		'links'        => $links,
 		// They work again when someone turns it on.
 		'connections'  => ! $is_on ? WP_Connected_Apps::count_connections() : 0,

@@ -69,14 +69,6 @@
 	font-family: var(--wpds-typography-font-family-mono);
 }
 
-.admin-app .admin-app__mcp-help {
-	margin: 0;
-}
-
-.admin-app .admin-app__mcp-copy {
-	display: flex;
-}
-
 .admin-app .admin-app__mcp-links {
 	display: grid;
 	gap: var(--wpds-dimension-gap-sm);

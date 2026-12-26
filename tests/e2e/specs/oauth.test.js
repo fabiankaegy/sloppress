@@ -505,8 +505,8 @@ test.describe( 'Connected apps', () => {
 		await page
 			.getByRole( 'button', { name: 'Options', exact: true } )
 			.click();
-		await page.getByRole( 'menuitem', { name: 'Stop all apps' } ).click();
-		const stop = page.getByRole( 'dialog', { name: 'Stop all apps?' } );
+		await page.getByRole( 'menuitem', { name: 'Turn off' } ).click();
+		const stop = page.getByRole( 'dialog', { name: 'Turn off connected apps?' } );
 		await expect(
 			stop.getByRole( 'link', {
 				name: 'Remove the password in the profile',
@@ -515,11 +515,11 @@ test.describe( 'Connected apps', () => {
 			'href',
 			/profile\.php#application-passwords-section$/
 		);
-		await stop.getByRole( 'button', { name: 'Stop all apps' } ).click();
+		await stop.getByRole( 'button', { name: 'Turn off' } ).click();
 
 		// What works again later is still there.
 		const stopped = page.getByText(
-			'Apps are stopped. These connections work again'
+			'Connected apps are off. These connections work again'
 		);
 		await expect( stopped ).toBeVisible();
 		await expect(
@@ -527,7 +527,7 @@ test.describe( 'Connected apps', () => {
 		).toBeVisible();
 		expect( await getStatus() ).toBe( 401 );
 
-		await page.getByRole( 'link', { name: 'Turn on or off' } ).click();
+		await page.getByRole( 'link', { name: 'Turn on' } ).click();
 		await page
 			.getByRole( 'button', { name: 'Turn on connected apps' } )
 			.click();
