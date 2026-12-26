@@ -638,7 +638,7 @@ final class WP_Change_Log {
 			'before' => $before,
 			'after'  => self::get_hash( $after ),
 		);
-		if ( str_ends_with( $key, ':post_content' ) ) {
+		if ( str_ends_with( $key, ':post_content' ) || ( str_starts_with( $key, 'meta:' ) && str_ends_with( $key, ':' . WP_Block_Footnotes::META_KEY ) ) ) {
 			// Single blocks can go back later, also when others are different by then.
 			$row['left'] = array( 'value' => $after );
 		}
@@ -772,6 +772,49 @@ final class WP_Change_Log {
 		$result = WP_Block_Markup_Undo::take_back_value( ...$values );
 		return array(
 			'content' => array() === $result['left'] || $result['value'] !== $values[2] ? (string) wp_json_encode( $result['value'] ) : $now,
+			'left'    => $result['left'],
+		);
+	}
+
+	/**
+	 * Takes the change of a text with footnotes back.
+	 *
+	 * The notes are in the text for this. So a note goes back with its block, and other numbers make no difference.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post The post now.
+	 * @param array   $rows Rows in `post` and `meta`.
+	 * @return array|null The new `content`, the new `notes` as a meta value, and the names of what stays in `left`. Null if
+	 *                    this is not about footnotes.
+	 */
+	private static function take_back_footnotes( WP_Post $post, array $rows ): ?array {
+		$content = $rows['post']['post_content'] ?? null;
+		$notes   = $rows['meta'][ WP_Block_Footnotes::META_KEY ] ?? null;
+		if ( ( ! $content && ! $notes ) || ! WP_Block_Footnotes::is_supported( $post->post_type ) ) {
+			return null;
+		}
+		$now  = WP_Block_Footnotes::get_notes( $post->ID );
+		$join = static function ( string $part ) use ( $post, $content, $notes, $now ): ?string {
+			$text = $content ? self::get_value( $content[ $part ] ?? array(), 'post_content' ) : $post->post_content;
+			// The others can be from somebody else.
+			$all = ( $notes ? WP_Block_Footnotes::decode( $notes[ $part ]['value'][0] ?? '' ) : array() ) + $now;
+			return is_string( $text ) ? WP_Block_Footnotes::join( $text, $all ) : null;
+		};
+		if ( ! $notes && ! $now ) {
+			return null;
+		}
+		$before = $join( 'before' );
+		$left   = $join( 'left' );
+		if ( null === $before || null === $left ) {
+			return null;
+		}
+		WP_Block_Markup::load();
+		$result = WP_Block_Markup_Undo::take_back( $before, $left, WP_Block_Footnotes::join( $post->post_content, $now ), $post->post_type );
+		$parts  = WP_Block_Footnotes::split( $result['content'], $now, $post->post_type );
+		return is_wp_error( $parts ) ? null : array(
+			'content' => $parts['content'],
+			'notes'   => WP_Block_Footnotes::encode( $parts['notes'] ),
 			'left'    => $result['left'],
 		);
 	}
@@ -1781,9 +1824,21 @@ final class WP_Change_Log {
 			return __( 'You are not allowed to edit it.' );
 		}
 
-		$changed = array();
-		$blocks  = array();
-		$fields  = array();
+		$changed   = array();
+		$blocks    = array();
+		$fields    = array();
+		$content   = $rows['post']['post_content'] ?? null;
+		$footnotes = self::take_back_footnotes( $post, $rows );
+		if ( $footnotes ) {
+			$blocks = $footnotes['left'];
+			if ( $footnotes['content'] !== $post->post_content ) {
+				$fields['post_content'] = $footnotes['content'];
+			}
+			if ( WP_Block_Footnotes::decode( $footnotes['notes'] ) !== WP_Block_Footnotes::get_notes( $post_id ) ) {
+				$fields['meta_input'] = array( WP_Block_Footnotes::META_KEY => $footnotes['notes'] );
+			}
+			unset( $rows['post']['post_content'], $rows['meta'][ WP_Block_Footnotes::META_KEY ] );
+		}
 		foreach ( $rows['post'] ?? array() as $field => $row ) {
 			$before = self::get_value( $row['before'], $field );
 			if ( null === $before ) {
@@ -1858,7 +1913,7 @@ final class WP_Change_Log {
 		if ( $is_partly ) {
 			$reasons[] = __( 'The rest of the change is taken back.' );
 		}
-		$revision = 'wp_global_styles' === $post->post_type ? null : get_post( $rows['post']['post_content']['revision'] ?? 0 );
+		$revision = 'wp_global_styles' === $post->post_type ? null : get_post( $content['revision'] ?? 0 );
 		return array(
 			'reason'    => implode( ' ', $reasons ),
 			'is_partly' => $is_partly,

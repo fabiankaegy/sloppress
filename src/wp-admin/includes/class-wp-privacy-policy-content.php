@@ -335,7 +335,8 @@ final class WP_Privacy_Policy_Content {
 			return;
 		}
 
-		if ( 'post' !== $current_screen->base || $policy_page_id !== $post->ID ) {
+		// A pattern from a file has no ID, and neither has a page that does not exist.
+		if ( 'post' !== $current_screen->base || ! $policy_page_id || $policy_page_id !== $post->ID ) {
 			return;
 		}
 
