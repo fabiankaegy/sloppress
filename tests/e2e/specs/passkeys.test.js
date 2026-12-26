@@ -107,7 +107,7 @@ test.describe( 'Passkeys', () => {
 			roles: [ 'editor' ],
 		} );
 		await signIn( page, username, password );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		await addPasskey( page, device, password );
 		const [ passkey ] = await device.getPasskeys();
 		expect( passkey ).toMatchObject( {
@@ -144,7 +144,7 @@ test.describe( 'Passkeys', () => {
 		// The password goes on as before, and the offer does not come back.
 		await page.context().clearCookies();
 		await signIn( page, username, password );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		await page.goto( '/wp-admin/profile.php?page=two-factor' );
 		await expect(
 			page.getByRole( 'button', { name: 'Turn on two-factor' } )
@@ -178,7 +178,7 @@ test.describe( 'Passkeys', () => {
 			roles: [ 'editor' ],
 		} );
 		await signIn( page, username, password );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		await page.goto( '/wp-admin/profile.php?page=two-factor' );
 		await page.getByRole( 'button', { name: 'Add passkey' } ).click();
 		await page.getByLabel( 'Password' ).fill( password );
@@ -210,7 +210,7 @@ test.describe( 'Passkeys', () => {
 			roles: [ 'editor' ],
 		} );
 		await signIn( page, username, password );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		await addPasskey( page, device, password );
 
 		const message = page.getByText(
@@ -240,7 +240,7 @@ test.describe( 'Passkeys', () => {
 			roles: [ 'editor' ],
 		} );
 		await signIn( page, username, password );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		const codes = await addPasskey( page, device, password, true );
 
 		await page.context().clearCookies();
@@ -248,7 +248,7 @@ test.describe( 'Passkeys', () => {
 		await expect( page ).toHaveTitle( /Use your passkey/ );
 		await device.setIsThere( true );
 		await page.getByRole( 'button', { name: 'Use passkey' } ).click();
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		await device.setIsThere( false );
 
 		await page.context().clearCookies();
@@ -256,7 +256,7 @@ test.describe( 'Passkeys', () => {
 		await page.getByRole( 'link', { name: 'Use a recovery code' } ).click();
 		await page.getByLabel( 'Recovery code' ).fill( codes[ 0 ] );
 		await page.getByRole( 'button', { name: 'Verify' } ).click();
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 
 		// The browser offers it in the field for the name.
 		await page.context().clearCookies();
@@ -267,7 +267,7 @@ test.describe( 'Passkeys', () => {
 		);
 		await device.setIsThere( true );
 		await page.goto( '/wp-login.php' );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 
 		// Also in the dialog for a session that has ended.
 		await page.context().clearCookies();
@@ -298,7 +298,7 @@ test.describe( 'Passkeys', () => {
 			roles: [ 'editor' ],
 		} );
 		await signIn( page, username, password );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		await addPasskey( page, device, password, true );
 		await device.setIsThere( true );
 
