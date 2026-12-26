@@ -721,6 +721,11 @@ final class WP_Abilities_Users {
 			return $error;
 		}
 
+		$is_confirmed = _wp_check_account_change( $target, $data['email'] ?? null, null );
+		if ( is_wp_error( $is_confirmed ) ) {
+			return $is_confirmed;
+		}
+
 		// wp_update_user() never receives a role or a username.
 		$userdata = $this->get_profile_userdata( $data );
 		if ( array_key_exists( 'email', $data ) ) {

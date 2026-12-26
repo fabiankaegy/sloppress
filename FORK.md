@@ -1366,6 +1366,19 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `webAuthn.php` in `tests/phpunit/tests/login/` has the examples of the specification, and compares each result with the library `lbuchs/webauthn`, which is only there for that. `passkeys.php` next to it, and `tests/e2e/specs/passkeys.test.js`, which uses the device for tests that Chromium has.
 
+### A new password or email address needs a confirmation
+
+**Intent:** Somebody at an open computer, or with a stolen session, can not take over an account. Before, a session was enough to set a new password, or a new email address that then gets the link for a new password.
+
+- **Who asks:** the form of a user, the REST API (`account_confirmation`), and the ability `core/user-update`. It is the same for the own account and for the ones of others.
+- **What counts:** the current password, a code by email or a passkey, for an hour. With two-factor authentication, only the second factor, for 10 minutes. It counts for one session, and is the same confirmation as on the screen for two-factor authentication.
+- **In the form,** the field shows as soon as the password or the address is different, so nobody loses what they have written. "Confirm in another way" leads to `wp-login.php?action=confirm_two_factor&for=account`.
+- **Who is not asked:** a program without a session, such as one with an application password, the functions of PHP, WP-CLI, and the link for a new password from an email.
+
+**Files:** `_wp_check_account_change()` in `src/wp-includes/two-factor-confirmation.php`, `src/wp-admin/user-edit.php`, `user-profile.js` in `src/js/_enqueues/admin/`, the REST controller for users, and `abilities/class-wp-abilities-users.php`.
+
+**Tests:** `tests/phpunit/tests/login/accountChanges.php` and `tests/e2e/specs/account-changes.test.js`.
+
 ### An ability can ask the person
 
 **Intent:** An agent can do a lot on its own, but some things only a person decides, such as publishing or deleting. The ability itself says what that is, so the question is the same for every agent and every app.
