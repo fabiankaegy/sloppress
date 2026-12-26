@@ -218,6 +218,9 @@ function _wp_check_runs_after_apps_changed(): void {
  *     @type string $title    What people read in a list of runs, such as their request.
  *     @type array  $context  What the one who started it wants to know later. The rights of an app do not belong here,
  *                            see wp_register_run_limit().
+ *     @type int    $time_limit How many seconds it may work until a person decides if it goes on. For work that looks at it,
+ *                            such as wp_ai_client_run_agent(). See wp_get_run_time_limit() for the default and the
+ *                            highest value.
  *     @type bool   $watched  Whether a browser opens the run right away and does the work. Default false.
  *     @type int    $keep_for Seconds to keep the run after its end. Default a week.
  * }
@@ -245,11 +248,13 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 
 	$user_id  = get_current_user_id();
 	$settings = array(
-		'title'   => $args['title'] ?? '',
-		'context' => $args['context'] ?? array(),
-		'origin'  => $origin,
+		'title'      => $args['title'] ?? '',
+		'context'    => $args['context'] ?? array(),
+		'origin'     => $origin,
+		// The site can have another default tomorrow.
+		'time_limit' => wp_get_run_time_limit( isset( $args['time_limit'] ) ? (int) $args['time_limit'] : null, $type ),
 		// What it does later belongs to the request that started it.
-		'change'  => wp_get_change_id(),
+		'change'     => wp_get_change_id(),
 	);
 	if ( $registered['is_request'] ) {
 		// The type can be gone when somebody comes back.
@@ -332,6 +337,45 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 }
 
 /**
+ * Returns how long a run may work until a person decides if it goes on.
+ *
+ * Only a person who is logged in with a browser can choose more than the default, because the work can cost money. An app
+ * gets the default at most, and so does code without such a person, such as WP-Cron.
+ *
+ * @since 7.3.0
+ *
+ * @param int|null $seconds What somebody has asked for. Null for the default.
+ * @param string   $type    Name of the run type.
+ * @return int Seconds, a minute at least. Not more than the site allows.
+ */
+function wp_get_run_time_limit( ?int $seconds, string $type ): int {
+	/**
+	 * Filters how long a run may work when nobody says it at its start, and how much an app can ask for.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $seconds Seconds. Default an hour.
+	 * @param string $type    Name of the run type.
+	 */
+	$default = (int) apply_filters( 'wp_default_run_time_limit', HOUR_IN_SECONDS, $type );
+	if ( null === $seconds || ( $seconds > $default && ! WP_Run_Owner::is_person() ) ) {
+		$seconds = $default;
+	}
+
+	/**
+	 * Filters the highest time that a person can give a run at its start. A person can add the same time again later.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $seconds Seconds. Default four hours.
+	 * @param string $type    Name of the run type.
+	 */
+	$highest = (int) apply_filters( 'wp_max_run_time_limit', 4 * HOUR_IN_SECONDS, $type );
+
+	return max( MINUTE_IN_SECONDS, min( $seconds, $highest ) );
+}
+
+/**
  * Returns a run that has the key of a new one already.
  *
  * @since 7.3.0
@@ -392,6 +436,8 @@ function wp_get_run( string $id ): ?WP_Run {
  *     @type array|null $progress  What it does now. This and the rest is only for the person who made it.
  *     @type string     $text      The answer.
  *     @type string     $error     Why it did not work.
+ *     @type string     $missing   What the model says about the rest, when its time was over.
+ *     @type bool       $is_stopped Whether it only ended because its time was over.
  *     @type array[]    $questions What waits for the person, by name. See WP_Run::get_questions().
  *     @type array[]    $decisions What the person decided: `message`, `is_fact`, `is_yes`, `text`, `person` and `time`.
  *     @type array|null $undo      `can_undo`, `is_undone`, `cannot_undo` and `publishes`, or null.

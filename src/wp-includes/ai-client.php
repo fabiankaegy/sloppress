@@ -176,6 +176,10 @@ function wp_ai_client_generate_in_run( WP_Run $run, string $name, WP_AI_Client_P
  * such as a new user, publishing, a deletion, or something from another server. For something that is published already, one
  * yes counts for all changes to it by this agent. Unsafe HTML is refused, whatever the person can do.
  *
+ * It has the time that the run got at its start, see `time_limit` of wp_start_run(). In the last quarter of it, it asks the
+ * person if it can go on, and works on meanwhile. Without an answer, it stops at the limit, and the question has `missing`:
+ * what the model says about the rest. A yes gives it the same time again. There is also a limit for the number of answers, far above what normal work needs.
+ *
  * An ability can ask the person with wp_ask_person(). The run waits then. The answer is `{ "action": "accept", "content":
  * { … } }`, or `{ "action": "decline", "reason": "…" }`, which the model gets, so that it can do something else. A question
  * with `is_from_model` is one that the model wrote. Whoever shows it has to say that.
@@ -200,7 +204,8 @@ function wp_ai_client_generate_in_run( WP_Run $run, string $name, WP_AI_Client_P
  *                                     model and its settings. These have to be the same each time, without the time or
  *                                     anything else that changes. Otherwise, the provider reads the whole conversation
  *                                     again for each answer, which can cost ten times as much. See
- *                                     WP_AI_Client_Prompt_Builder::will_be_continued().
+ *                                     WP_AI_Client_Prompt_Builder::will_be_continued(). It must not ask for several
+ *                                     candidates, because the calls of all of them happen.
  * @return GenerativeAiResult|WP_Error The last answer.
  *
  * @throws WP_Run_Pause When another request goes on.

@@ -11,7 +11,7 @@ import { answerRun, cancelRun, watchRun } from '@wordpress/runs';
 import { Badge, Link } from '@wordpress/ui';
 import type { ReactNode } from 'react';
 import { ConfirmDialog } from '../confirm-dialog';
-import { RequestQuestion } from './request-question';
+import { Missing, RequestQuestion } from './request-question';
 import type {
 	ChangedItem,
 	Decision,
@@ -300,7 +300,11 @@ export function RequestScreen( { screen }: { screen: RequestScreenData } ) {
 			title={ title }
 			badges={
 				<Badge intent={ state === 'waiting' ? 'high' : 'none' }>
-					{ undo?.is_undone ? __( 'Undone' ) : getStates()[ state ] }
+					{ undo?.is_undone
+						? __( 'Undone' )
+						: getStates()[
+								request.is_stopped ? 'canceled' : state
+							] }
 				</Badge>
 			}
 			actions={ [
@@ -375,12 +379,25 @@ export function RequestScreen( { screen }: { screen: RequestScreenData } ) {
 					{ getStatus() }
 				</p>
 				{ request.error && (
-					<p className="admin-app__request-error">
+					<p
+						className={
+							request.is_stopped
+								? undefined
+								: 'admin-app__request-error'
+						}
+					>
 						{ request.error }
 					</p>
 				) }
+				{ request.missing && <Missing text={ request.missing } /> }
 				{ questions.length > 0 && (
-					<Section title={ __( 'Needs you' ) }>
+					<Section
+						title={
+							state === 'waiting'
+								? __( 'Needs you' )
+								: __( 'A question for you' )
+						}
+					>
 						{ questions.map( ( [ name, question ] ) => (
 							<RequestQuestion
 								key={ name }

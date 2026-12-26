@@ -10,6 +10,7 @@ const base: Run & { events: any[] } = {
 	title: '',
 	context: {},
 	changes: 0,
+	time_limit: 3600,
 	input: null,
 	progress: null,
 	result: null,

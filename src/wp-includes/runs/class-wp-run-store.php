@@ -24,7 +24,7 @@
  * @phpstan-type Run_Row array{
  *     id: string, type: string, state: string, user_id: string, input: string|null, context: string|null,
  *     saved: string|null, result: string|null, worker: string, worker_since: string, worker_seen: string,
- *     worker_until: string, wanted_until: string, needs_long: string, not_before: string, deaths: string, died_after: string, deaths_in_row: string, ticket: string, state_since: string, created_gmt: string,
+ *     worker_until: string, wanted_until: string, needs_long: string, not_before: string, deaths: string, died_after: string, deaths_in_row: string, ticket: string, state_since: string, worked: string, created_gmt: string,
  *     ended_gmt: string|null, expires: string
  * }
  * @phpstan-type Run_Event array{ seq: int, time: float, part: string, type: string, data: mixed }
@@ -43,7 +43,7 @@ final class WP_Run_Store {
 	 *
 	 * @since 7.3.0
 	 */
-	const DB_VERSION = 2;
+	const DB_VERSION = 3;
 
 	/**
 	 * Option with the version of the tables that this site has.
@@ -354,7 +354,8 @@ final class WP_Run_Store {
 
 		$claimed = $wpdb->query(
 			$wpdb->prepare(
-				"UPDATE %i SET worker = %s, worker_since = UNIX_TIMESTAMP(), worker_seen = UNIX_TIMESTAMP(), worker_until = UNIX_TIMESTAMP() + %d, wanted_until = 0, deaths = %d, died_after = %d, deaths_in_row = %d
+				// While nobody worked, no time of the run went by.
+				"UPDATE %i SET worked = worked - GREATEST( 0, CAST( UNIX_TIMESTAMP() AS SIGNED ) - CAST( GREATEST( worker_seen, state_since ) AS SIGNED ) - 60 ), worker = %s, worker_since = UNIX_TIMESTAMP(), worker_seen = UNIX_TIMESTAMP(), worker_until = UNIX_TIMESTAMP() + %d, wanted_until = 0, deaths = %d, died_after = %d, deaths_in_row = %d
 				WHERE id = %s AND state = 'running' AND worker = %s AND not_before <= UNIX_TIMESTAMP() AND ( worker = '' OR worker_until <= UNIX_TIMESTAMP() OR 1 = %d )",
 				$wpdb->runs,
 				$worker,
@@ -595,7 +596,8 @@ final class WP_Run_Store {
 	public static function change_state( string $id, array $from, string $to, int $expires = 0, ?string $result = null ): bool {
 		global $wpdb;
 
-		$values = $wpdb->prepare( "state = %s, state_since = UNIX_TIMESTAMP(), worker = '', worker_until = 0", $to );
+		// The first one reads the state from before.
+		$values = $wpdb->prepare( "worked = worked + CASE state WHEN 'running' THEN CAST( UNIX_TIMESTAMP() AS SIGNED ) - CAST( state_since AS SIGNED ) ELSE 0 END, state = %s, state_since = UNIX_TIMESTAMP(), worker = '', worker_until = 0", $to );
 		if ( $expires ) {
 			$values .= $wpdb->prepare( ', ended_gmt = %s, expires = %d', gmdate( 'Y-m-d H:i:s' ), $expires );
 		}
@@ -607,6 +609,21 @@ final class WP_Run_Store {
 			$wpdb->prepare( 'UPDATE %i SET ', $wpdb->runs ) . $values // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
 			. $wpdb->prepare( ' WHERE id = %s AND state IN (' . implode( ', ', array_fill( 0, count( $from ), '%s' ) ) . ')', array_merge( array( $id ), $from ) ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Only placeholders.
 		);
+	}
+
+	/**
+	 * Returns how long a run has worked, in seconds. The time in the queue and the time that it waited for a person do not count.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id ID of the run.
+	 */
+	public static function get_worked( string $id ): int {
+		global $wpdb;
+
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT worked + CASE state WHEN 'running' THEN CAST( UNIX_TIMESTAMP() AS SIGNED ) - CAST( state_since AS SIGNED ) ELSE 0 END FROM %i WHERE id = %s", $wpdb->runs, $id ) );
 	}
 
 	/**
@@ -786,8 +803,11 @@ final class WP_Run_Store {
 			self::append( $id, WP_Run_Record::EVENT, $record );
 		}
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE run_id = %s AND type <> %s', $wpdb->run_events, $id, WP_Run_Record::EVENT ) );
-		// An error has no content, and says how it ended.
-		$wpdb->query( $wpdb->prepare( "UPDATE %i SET input = NULL, saved = NULL, result = CASE state WHEN 'failed' THEN result ELSE NULL END, run_key = NULL, expires = 0 WHERE id = %s", $wpdb->runs, $id ) );
+		$row   = self::get( $id );
+		$error = $row ? WP_Run::decode( $row['result'] ?? '[]' ) : null;
+		// An error has no content, and says how it ended. What a model has written is in its data.
+		$result = is_wp_error( $error ) ? (string) wp_json_encode( WP_Run::encode( new WP_Error( $error->get_error_code(), $error->get_error_message() ) ) ) : '';
+		$wpdb->query( $wpdb->prepare( "UPDATE %i SET input = NULL, saved = NULL, result = NULLIF( %s, '' ), run_key = NULL, expires = 0 WHERE id = %s", $wpdb->runs, $result, $id ) );
 	}
 
 	/**
@@ -798,7 +818,7 @@ final class WP_Run_Store {
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
 	 * @param int      $user_id ID of the user.
-	 * @param string   $state   Optional. Only those with this state.
+	 * @param string   $state   Optional. Only those with this state, or `asking` for all that have a question for the person.
 	 * @param string   $search  Optional. Only those with this text in what somebody asked for.
 	 * @param int      $limit   Optional. Highest number. Default 100.
 	 * @return WP_Run[] The runs.
@@ -810,7 +830,15 @@ final class WP_Run_Store {
 			return array();
 		}
 		$where = $wpdb->prepare( 'user_id = %d AND context LIKE %s', $user_id, '%"is_request":true%' );
-		if ( '' !== $state ) {
+		if ( 'asking' === $state ) {
+			// Those that go on meanwhile, too. This runs on each page of the admin, so it is one query.
+			$where .= $wpdb->prepare(
+				" AND ( state = 'waiting' OR ( state IN ( 'queued', 'running' ) AND EXISTS ( SELECT 1 FROM %i e WHERE e.run_id = %i.id AND e.type = 'question' AND e.data LIKE %s ) ) )",
+				$wpdb->run_events,
+				$wpdb->runs,
+				'%"is_early":true%'
+			);
+		} elseif ( '' !== $state ) {
 			$where .= $wpdb->prepare( ' AND state = %s', $state );
 		}
 		if ( '' !== $search ) {
@@ -820,7 +848,7 @@ final class WP_Run_Store {
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE ', $wpdb->runs ) . $where . $wpdb->prepare( ' ORDER BY created_gmt DESC, id LIMIT %d', $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
 		$runs = array_map( static fn( array $row ): WP_Run => new WP_Run( $row ), $rows );
 
-		return array_values( array_filter( $runs, static fn( WP_Run $run ): bool => WP_Run_Owner::can_work( $run ) && ( '' === $search || false !== mb_stripos( $run->title, $search ) ) ) );
+		return array_values( array_filter( $runs, static fn( WP_Run $run ): bool => WP_Run_Owner::can_work( $run ) && ( 'asking' !== $state || 'waiting' === $run->state || $run->get_questions() ) && ( '' === $search || false !== mb_stripos( $run->title, $search ) ) ) );
 	}
 
 	/**
