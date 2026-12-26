@@ -257,7 +257,11 @@ jobs:
       - *unpack-build
       - *packages
       - *use-packages
-      - run: npm exec --no -- playwright install --with-deps chromium
+      # Storybook waits a minute for PHP, and on a slow network, its image took longer than that.
+      - run: |
+          docker pull --quiet wordpressdevelop/php:8.4-fpm &
+          npm exec --no -- playwright install --with-deps chromium
+          wait $!
         working-directory: gutenberg/storybook
       # Some tests copy a project to `/tmp`, so PHP needs that, too.
       - run: ${{ matrix.part == 'tests' && 'npm run test:storybook' || 'cd tools/slopfork/components-demo && node ../storybook/cli.js test' }}
