@@ -157,12 +157,12 @@ test.describe( 'Admin app: Proposals', () => {
 		expect( await getText() ).toContain( 'From ten to five.' );
 
 		// What was done is there too, with a way back.
-		const row = page.getByRole( 'row', { name: /published it/ } ).first();
+		const row = page.getByRole( 'row', { name: /Published by admin/ } ).first();
 		await expect( row ).toContainText( 'Proposing agent for' );
 		await row.hover();
 		await row.getByRole( 'button', { name: 'Undo' } ).click();
 		await expect(
-			page.getByTestId( 'snackbar' ).getByText( 'Undone.' )
+			page.getByTestId( 'snackbar' ).getByText( /^Undone\./ )
 		).toBeVisible();
 		await expect.poll( getText ).toContain( 'From noon to five.' );
 		const undone = page.getByRole( 'row', { name: /Undone: / } ).first();
@@ -173,9 +173,15 @@ test.describe( 'Admin app: Proposals', () => {
 		const second = await ( await propose( id, 'From one to two.' ) ).json();
 		await admin.visitAdminPage( 'index.php', 'page=changes' );
 		await expect(
-			page.getByText( 'Proposing agent: “From the email of Mara”' )
+			page
+				.getByText( 'Proposing agent: “From the email of Mara”' )
+				.first()
 		).toBeVisible();
-		await page.getByRole( 'link', { name: 'From ten to five.!' } ).click();
+		// What waits is first.
+		await page
+			.getByRole( 'link', { name: 'From ten to five.!' } )
+			.first()
+			.click();
 		await header.getByRole( 'button', { name: 'Decline' } ).click();
 		await expect(
 			page.getByText( 'Proposal declined.' ).first()
@@ -183,7 +189,7 @@ test.describe( 'Admin app: Proposals', () => {
 		expect( await getText() ).toContain( 'From ten to five.' );
 
 		await page.goto( second.data.url );
-		await expect( page.getByText( 'admin declined it' ).first() ).toBeVisible();
+		await expect( page.getByText( /Declined by admin/ ).first() ).toBeVisible();
 	} );
 
 	test( 'a person corrects a proposal and saves it', async ( {
@@ -222,7 +228,7 @@ test.describe( 'Admin app: Proposals', () => {
 		expect( await getText() ).toContain( 'Ten euros. Children are free.' );
 		await admin.visitAdminPage( 'index.php', 'page=changes' );
 		await expect(
-			page.getByText( 'admin changed and published it' ).first()
+			page.getByText( 'Changed and published by admin' ).first()
 		).toBeVisible();
 	} );
 
@@ -254,7 +260,7 @@ test.describe( 'Admin app: Proposals', () => {
 		await expect(
 			page
 				.frameLocator( 'iframe[name="editor-canvas"]' )
-				.getByText( 'Nine euros.', { exact: true } )
+				.locator( 'ins', { hasText: /^Nine$/ } )
 		).toBeVisible();
 
 		// The same while somebody corrects it.
@@ -264,7 +270,7 @@ test.describe( 'Admin app: Proposals', () => {
 		await header.getByRole( 'button', { name: 'Save', exact: true } ).click();
 		expect( ( await answer ).status() ).toBe( 409 );
 		await admin.visitAdminPage( 'index.php', 'page=changes' );
-		await expect( page.getByRole( 'link', { name: 'Prices' } ) ).toHaveCount(
+		await expect( page.getByRole( 'link', { name: 'Nine euros.' } ) ).toHaveCount(
 			1
 		);
 	} );
@@ -334,7 +340,7 @@ test.describe( 'Admin app: Proposals', () => {
 		await expect( panel.getByText( '<p>Ten euros.</p>' ) ).toBeVisible();
 		await panel.getByRole( 'button', { name: 'Decline' } ).click();
 		await expect(
-			page.getByText( 'admin declined it' ).first()
+			page.getByText( /Declined by admin/ ).first()
 		).toBeVisible();
 	} );
 

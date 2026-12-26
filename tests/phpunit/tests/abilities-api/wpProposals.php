@@ -342,16 +342,16 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		wp_set_current_user( self::$editor );
 		foreach ( array( wp_publish_proposal( $one, $seen ), wp_decline_proposal( $one, $seen ) ) as $error ) {
 			$this->assertSame( 'proposal_not_found', $error->get_error_code() );
-			$this->assertStringContainsString( 'Mara published it', $error->get_error_message() );
+			$this->assertStringContainsString( 'Published by Mara', $error->get_error_message() );
 		}
 		$_GET['proposal'] = (string) $one;
-		$this->assertStringContainsString( 'Mara published it', wp_admin_app_get_changes_screen()['gone'] );
+		$this->assertStringContainsString( 'Published by Mara', wp_admin_app_get_changes_screen()['gone'] );
 		$settings = wp_add_proposal_editor_setting( array(), new WP_Block_Editor_Context( array( 'post' => get_post( $page ) ) ) );
-		$this->assertStringContainsString( 'Mara published it', $settings['proposal'] );
+		$this->assertStringContainsString( 'Published by Mara', $settings['proposal'] );
 
 		$row = wp_admin_app_get_changes_screen()['changes'][0];
 		$this->assertFalse( $row['isWaiting'] );
-		$this->assertStringContainsString( 'Mara published it', $row['state'] );
+		$this->assertStringContainsString( 'Published by Mara', $row['state'] );
 		$this->assertSame( array(), $row['undo'], 'Only Mara can take back what Mara did.' );
 
 		// Who can not publish the page does not get to know anything.
@@ -415,7 +415,7 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$rows = wp_admin_app_get_changes_screen()['changes'];
 		$this->assertCount( 2, $rows );
 		$undone = array_column( $rows, null, 'proposal' );
-		$this->assertStringContainsString( 'Undone.', $undone[ $id ]['state'] );
+		$this->assertStringContainsString( 'Undone', $undone[ $id ]['state'] );
 		$this->assertSame( array(), $undone[ $id ]['undo'] );
 		wp_admin_app_undo_changes( $undone[0]['undo'] );
 		$this->assertSame( 'New hours', get_post( $page )->post_title );
@@ -730,6 +730,19 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$this->assertIsString( $get( $this->create_page() )['proposal'], 'It is for another page.' );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
 		$this->assertIsString( $get( $page )['proposal'] );
+	}
+
+	public function test_the_person_who_has_just_closed_the_editor_can_undo(): void {
+		$page = $this->create_page();
+		$lock = static fn( int $user, int $seconds_left ) => update_post_meta( $page, '_edit_lock', ( time() - 150 + $seconds_left ) . ":$user" );
+		$get  = static fn() => WP_Abilities_Content_Blocks::get_editor( get_post( $page ) );
+		wp_set_current_user( self::$editor );
+		$lock( self::$editor, 5 );
+		$this->assertNull( $get() );
+		$lock( self::$editor, 100 );
+		$this->assertNotNull( $get(), 'It is still open.' );
+		$lock( self::$other, 5 );
+		$this->assertNotNull( $get(), 'It can be a reload.' );
 	}
 
 	public function test_the_route_is_only_for_people(): void {

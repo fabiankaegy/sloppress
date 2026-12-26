@@ -492,29 +492,25 @@ function wp_get_proposal_decision( WP_Post $proposal ): ?array {
 }
 
 /**
- * Says who decided about a proposal, and when.
+ * Says who decided about a proposal.
  *
  * @since 7.3.0
  * @access private
  *
  * @param array $decision See wp_get_proposal_decision().
- * @return string A sentence.
+ * @return string Such as "Published by Mara".
  */
 function _wp_describe_proposal_decision( array $decision ): string {
-	$user      = get_userdata( $decision['user'] );
-	$sentences = array(
-		/* translators: 1: Name of a person. 2: Time, such as "5 minutes". */
-		'publish' => __( '%1$s published it %2$s ago.' ),
-		/* translators: 1: Name of a person. 2: Time, such as "5 minutes". */
-		'edit'    => __( '%1$s changed and published it %2$s ago.' ),
-		/* translators: 1: Name of a person. 2: Time, such as "5 minutes". */
-		'decline' => __( '%1$s declined it %2$s ago.' ),
+	$user  = get_userdata( $decision['user'] );
+	$texts = array(
+		/* translators: %s: Name of a person. */
+		'publish' => __( 'Published by %s' ),
+		/* translators: %s: Name of a person. */
+		'edit'    => __( 'Changed and published by %s' ),
+		/* translators: %s: Name of a person. */
+		'decline' => __( 'Declined by %s' ),
 	);
-	return sprintf(
-		$sentences[ $decision['decision'] ] ?? $sentences['decline'],
-		$user ? html_entity_decode( $user->display_name, ENT_QUOTES ) : __( 'Somebody' ),
-		human_time_diff( $decision['time'] )
-	);
+	return sprintf( $texts[ $decision['decision'] ] ?? $texts['decline'], $user ? html_entity_decode( $user->display_name, ENT_QUOTES ) : __( 'Somebody' ) );
 }
 
 /**
@@ -531,8 +527,10 @@ function _wp_get_proposal_gone_error( int $id ): WP_Error {
 	$decision = $proposal && 'revision' === $proposal->post_type && get_post( $proposal->post_parent ) && wp_can_decide_proposal( $proposal ) ? wp_get_proposal_decision( $proposal ) : null;
 	return new WP_Error(
 		'proposal_not_found',
-		/* translators: %s: Who decided and when, such as "Mara published it 5 minutes ago." */
-		$decision ? sprintf( __( 'This proposal does not wait anymore. %s' ), _wp_describe_proposal_decision( $decision ) ) : __( 'This proposal is gone, or it is about something that you can not publish.' ),
+		$decision
+			/* translators: 1: Who decided, such as "Published by Mara". 2: Time, such as "5 minutes". */
+			? sprintf( __( 'Somebody has decided about this proposal already. %1$s, %2$s ago.' ), _wp_describe_proposal_decision( $decision ), human_time_diff( $decision['time'] ) )
+			: __( 'This proposal is gone, or it is about something that you can not publish.' ),
 		array( 'status' => 404 )
 	);
 }

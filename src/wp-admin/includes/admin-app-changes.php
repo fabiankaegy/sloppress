@@ -241,7 +241,7 @@ function wp_admin_app_get_done_changes() {
 		if ( isset( $rows[ $change['id'] ] ) ) {
 			// The user has published this proposal.
 			$rows[ $change['id'] ]['undo']   = $undo;
-			$rows[ $change['id'] ]['state'] .= $change['is_undone'] ? ' ' . __( 'Undone.' ) : '';
+			$rows[ $change['id'] ]['state'] .= $change['is_undone'] ? ' · ' . __( 'Undone' ) : '';
 			continue;
 		}
 		if ( ! $change['count'] && ! $change['cannot_undo'] ) {
@@ -262,7 +262,7 @@ function wp_admin_app_get_done_changes() {
 			array(
 				'id'    => 'change:' . $change['id'],
 				'from'  => $from,
-				'state' => $change['is_undone'] ? __( 'Undone.' ) : implode( ' ', $change['cannot_undo'] ),
+				'state' => $change['is_undone'] ? __( 'Undone' ) : implode( ' ', $change['cannot_undo'] ),
 				'time'  => $time,
 				'undo'  => $undo,
 				'items' => $change['items'],
@@ -294,7 +294,7 @@ function wp_admin_app_name_changed_items( $row ) {
 	foreach ( $row['items'] as $item ) {
 		$items[ implode( ':', array( $item['type'], $item['id'], $item['site'] ?? '' ) ) ] = $item;
 	}
-	$titles = array_slice( array_map( static fn( $item ) => '' === (string) $item['title'] ? __( '(no title)' ) : (string) $item['title'], array_values( $items ) ), 0, 3 );
+	$titles = array_slice( array_map( static fn( $item ) => '' !== (string) $item['title'] ? (string) $item['title'] : ( '' === $item['type'] ? __( '(deleted)' ) : __( '(no title)' ) ), array_values( $items ) ), 0, 3 );
 	// Without the ones that are there several times. WordPress only names the first ones of a large change.
 	$more = count( $items ) + $row['count'] - count( $row['items'] ) - count( $titles );
 	$text = implode( ', ', $titles );

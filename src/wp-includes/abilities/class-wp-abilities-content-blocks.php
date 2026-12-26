@@ -1219,7 +1219,9 @@ final class WP_Abilities_Content_Blocks {
 	public static function get_editor( WP_Post $post ): ?string {
 		list( $time, $user_id ) = array_map( 'intval', explode( ':', (string) get_post_meta( $post->ID, '_edit_lock', true ) ) ) + array( 0, 0 );
 		/** This filter is documented in wp-admin/includes/ajax-actions.php */
-		if ( $time <= time() - apply_filters( 'wp_check_post_lock_window', 150 ) ) {
+		$seconds_left = $time + (int) apply_filters( 'wp_check_post_lock_window', 150 ) - time();
+		// An editor that closes leaves a lock of five seconds, for a reload. The same person does something else now.
+		if ( $seconds_left <= ( get_current_user_id() === $user_id ? 5 : 0 ) ) {
 			return null;
 		}
 		$user = get_userdata( $user_id );
