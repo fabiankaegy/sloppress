@@ -403,6 +403,34 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		wp_unregister_ability( 'test/send' );
 	}
 
+	/**
+	 * An ability can say that it needs nobody, and ask on its own when it matters.
+	 */
+	public function test_an_ability_that_asks_on_its_own_still_asks() {
+		$GLOBALS['wp_current_filter'][] = 'wp_abilities_api_init';
+		wp_register_ability(
+			'test/send',
+			array(
+				'label'               => 'Send',
+				'description'         => 'x',
+				'category'            => 'site',
+				'needs_person'        => false,
+				'execute_callback'    => static fn() => wp_get_ability( 'test/send' )->is_decided() ? 'sent' : wp_ask_person(
+					array(
+						'key'     => 'own',
+						'message' => 'Send it to 500 people?',
+					)
+				),
+				'permission_callback' => '__return_true',
+			)
+		);
+		array_pop( $GLOBALS['wp_current_filter'] );
+		$this->model->turns = array( static fn() => array( array( 'test/send', array() ) ) );
+		$run                = $this->start();
+		wp_unregister_ability( 'test/send' );
+		$this->assertStringContainsString( '500 people', current( $run->get_questions() )['message'] ?? 'No question' );
+	}
+
 	public function test_the_model_gets_the_reason_of_a_no() {
 		$this->register_ability( array() );
 		$this->model->turns = array(

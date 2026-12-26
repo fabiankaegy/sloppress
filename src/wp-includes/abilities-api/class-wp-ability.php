@@ -123,12 +123,20 @@ class WP_Ability {
 	protected $needs_person = null;
 
 	/**
-	 * Whether it runs right now, and somebody has decided about the question.
+	 * Whether its callback runs right now, and somebody has decided about the question.
 	 *
 	 * @since 7.3.0
 	 * @var bool
 	 */
 	private bool $is_decided = false;
+
+	/**
+	 * Whether somebody has decided about the question of the next call.
+	 *
+	 * @since 7.3.0
+	 * @var bool
+	 */
+	private bool $is_next_decided = false;
 
 	/**
 	 * Returns what the ability is about to do, as one sentence for a person, or as an array of it and a verb for the
@@ -620,9 +628,9 @@ class WP_Ability {
 	private function get_need( $input ) {
 		$annotations = (array) $this->get_meta_item( 'annotations' );
 		$needs       = $this->needs_person;
-		if ( 'connected' === $needs && true === ( $annotations['readonly'] ?? null ) ) {
-			// Connecting this service was the yes, although the words of a search leave the site.
-			return false;
+		if ( 'connected' === $needs ) {
+			// Connecting this service was the yes, although the words of a search leave the site. That is only for reading.
+			return true !== ( $annotations['readonly'] ?? null );
 		}
 		if ( null === $needs ) {
 			$needs = true !== ( $annotations['readonly'] ?? null );
@@ -1150,7 +1158,14 @@ class WP_Ability {
 				sprintf( __( 'Ability "%s" does not have a valid execute callback.' ), $this->name )
 			);
 		} else {
-			$result = $this->invoke_callback( $this->execute_callback, $input );
+			$was_decided           = $this->is_decided;
+			$this->is_decided      = $this->is_next_decided;
+			$this->is_next_decided = false;
+			try {
+				$result = $this->invoke_callback( $this->execute_callback, $input );
+			} finally {
+				$this->is_decided = $was_decided;
+			}
 		}
 
 		/**
@@ -1248,7 +1263,8 @@ class WP_Ability {
 	 * Executes the ability for an agent or an app, after whoever runs it has decided about the question.
 	 *
 	 * That can be a yes of a person, or a setting that no question is needed. An ability that asks on its own, because
-	 * somebody could run it without asking, does not ask again then, see is_decided().
+	 * somebody could run it without asking, does not ask again then, see is_decided(). Never use this when nobody has
+	 * decided, such as when needs_person() is false: the ability would then not ask either.
 	 *
 	 * @since 7.3.0
 	 *
@@ -1256,17 +1272,18 @@ class WP_Ability {
 	 * @return mixed|WP_Error See execute().
 	 */
 	public function execute_decided( $input = null ) {
-		$before           = $this->is_decided;
-		$this->is_decided = true;
+		$this->is_next_decided = true;
 		try {
 			return $this->execute( $input );
 		} finally {
-			$this->is_decided = $before;
+			// It has not come to the callback, for example because the input is not valid.
+			$this->is_next_decided = false;
 		}
 	}
 
 	/**
-	 * Says whether it runs with execute_decided() at the moment.
+	 * Says whether its callback runs with execute_decided() at the moment. A call of the same ability in it is another one,
+	 * and nobody has decided about that.
 	 *
 	 * @since 7.3.0
 	 *

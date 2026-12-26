@@ -294,8 +294,9 @@ final class WP_AI_Client_Run_Agent {
 					if ( is_wp_error( $approval ) ) {
 						return $approval;
 					}
+					return $ability->execute_decided( $input );
 				}
-				return $ability->execute_decided( $input );
+				// Nobody was asked, so an ability that asks on its own has to do it.
 			}
 			return $ability->execute( $input );
 		};
