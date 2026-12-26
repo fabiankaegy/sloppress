@@ -42,6 +42,7 @@ export * from './use-admin-screen';
 export { useScreenCommands, type ScreenCommand } from './use-commands';
 export { rememberServerHtml } from './morph';
 export { showData, useLocation, type AppData } from './router';
+export { watchNotices } from './plugin-actions';
 export { placePrinted, readData, takePrinted } from './screen-data';
 export * from './requests';
 export {
