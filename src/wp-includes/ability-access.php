@@ -874,6 +874,10 @@ function _wp_get_ability_not_allowed_error( WP_Ability $ability, array $limit ):
 function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	$callers = wp_get_ability_callers();
 	$subject = $ability->get_subject( $input );
+	if ( is_wp_error( $subject['question'] ?? null ) ) {
+		// The ability knows already that this can not happen.
+		return $subject['question'];
+	}
 	if ( is_array( $subject['question'] ?? null ) && ! empty( $subject['question']['key'] ) && ! empty( $subject['question']['message'] ) ) {
 		return wp_ask_person( $subject['question'] );
 	}
