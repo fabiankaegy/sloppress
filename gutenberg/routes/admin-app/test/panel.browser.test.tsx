@@ -90,3 +90,63 @@ it( 'shows the first panel in place of an empty one without room for two', async
 	await expect.element( getButton( 'Tea' ) ).toHaveFocus();
 	await expect.element( hint ).not.toBeVisible();
 } );
+
+/** A panel that is only there after someone clicks a button, such as the steps to connect something. */
+function Steps() {
+	const [ isOpen, setIsOpen ] = useState( false );
+	const [ hasButton, setHasButton ] = useState( true );
+	return (
+		<div className="admin-app">
+			<div className="admin-app__surface">
+				<div
+					className="admin-app__panel is-main is-open"
+					data-testid="main"
+					tabIndex={ -1 }
+				>
+					{ hasButton && (
+						<button onClick={ () => setIsOpen( true ) }>
+							Connect
+						</button>
+					) }
+					<button>Another one</button>
+				</div>
+				{ isOpen && (
+					<AdminPanel
+						title="Steps"
+						takesFocus
+						width="details"
+						isOpen
+						canClose
+						onClose={ () => setIsOpen( false ) }
+					>
+						<button
+							onClick={ () => {
+								setHasButton( false );
+								setIsOpen( false );
+							} }
+						>
+							Finish
+						</button>
+					</AdminPanel>
+				) }
+			</div>
+		</div>
+	);
+}
+
+it( 'has the focus when a button opens it, and gives it back', async () => {
+	await page.viewport( 1280, 800 );
+	const user = userEvent.setup();
+	await render( <Steps /> );
+	await user.click( getButton( 'Connect' ) );
+	expect(
+		document.querySelector( '.admin-app__panel.is-details:focus' )
+	).not.toBeNull();
+	await user.keyboard( '{Escape}' );
+	await expect.element( getButton( 'Connect' ) ).toHaveFocus();
+
+	// The button can be gone by then.
+	await user.keyboard( '{Enter}' );
+	await user.click( getButton( 'Finish' ) );
+	await expect.element( page.getByTestId( 'main' ) ).toHaveFocus();
+} );

@@ -145,12 +145,17 @@ function wp_admin_app_get_connected_apps_screen() {
  * Ends connections: own ones, or for administrators those of anyone on this site.
  *
  * @param mixed $ids The IDs.
+ * @return true|WP_Error True, or an error when one of them is still there.
  */
 function wp_admin_app_end_connections( $ids ) {
 	$user_id = current_user_can( 'manage_options' ) ? 0 : get_current_user_id();
+	$is_ended = true;
 	foreach ( array_filter( (array) $ids, 'is_int' ) as $id ) {
-		WP_Connected_Apps::end( $id, $user_id );
+		// It is also gone when someone else was faster.
+		$is_ended = ( WP_Connected_Apps::end( $id, $user_id ) || ! get_metadata_by_mid( 'user', $id ) ) && $is_ended;
 	}
+	// Such as when somebody is not an administrator anymore. The app still works then.
+	return $is_ended ? true : new WP_Error( 'connection_not_ended', __( 'Reload the page to see which apps are still connected.' ), array( 'status' => 403 ) );
 }
 
 /**

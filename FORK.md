@@ -887,6 +887,8 @@ All of them open and save without a page load. The app asks before unsaved chang
 - `inOrder()` sends the changes of all lists and widgets one after another, so that the last answer has all of them. A link that someone clicks in the meantime opens after them, also when it leads to another page, because the browser would stop the requests.
 - `requests.ts` sends requests to `admin-ajax.php` and the files of the screens, and says what went wrong: refused, offline, or a session that ended. `postAjaxJson()` is for actions that answer with JSON. It also knows which changes still wait for an answer.
 - `showMessage()` in `messages.ts` shows a message, which can have actions such as "Undo". It stays when another screen opens, because an answer can come after that. Undo works from there too. The success notices of WordPress become messages, with their link to undo. That is also so when the answer is another screen, such as the list after a post went to the trash, and when the editor loads that list as a page. A message with a `topic` replaces the last one about the same, so that a form does not show a problem next to the save that solved it. The next change removes the messages before it, except for those with "Undo". When "Undo" does not work, its message comes back and stays until someone uses or closes it, because the `onClick()` of an action says whether it worked. After a new login, `sendUndo()` gets the current nonce from the list.
+- **Nothing says "done" when the database refused it.** Most functions of WordPress do not return that, so `wp_admin_app_call_function()` looks for refused writes to the tables of WordPress, and answers with an error. Those of plugins do not count.
+- **The focus is never on nothing.** A panel that a button opens takes the focus, and gives it back (`takesFocus` of `AdminPanel`). After a change that took away what had it, it goes to the content of the screen (`useFocusAfterChange()`).
 
 After a change, all screens that were open before are old. A list shows at once and gets the new version. A screen with scripts of plugins waits for it, because these scripts must only run once.
 
@@ -1554,7 +1556,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **How it works:**
 
 - **Header:** On a phone, a button with a label of more than 12 characters only shows its icon, and the links of plugins are in the menu of the screen. The number of characters decides, so that nothing moves after the first paint.
-- **Lists:** A title has one line, and two on a phone and in the layout "List". Other columns have 40 characters and three lines. The whole text is in a tooltip, and a title shows all of it with the keyboard focus. Below many notices, a list still has 60 % of the height of the window.
+- **Lists:** A title has one line, and two on a phone and in the layout "List". Other columns have 40 characters and three lines, and never cover the next one. The whole text is in a tooltip, and a title shows all of it with the keyboard focus. Below many notices, a list still has 60 % of the height of the window.
 - **Pictures** that do not load have an icon in their place. `admin-bar.js` does this for the toolbar, which is also on the site.
 - **Dates** in the lists of posts have the format of the settings.
 - **Quick edit** has the author of the post, also when that person can not write anymore.
