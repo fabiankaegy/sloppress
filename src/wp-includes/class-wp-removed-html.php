@@ -62,6 +62,37 @@ final class WP_Removed_Html {
 	}
 
 	/**
+	 * Returns the elements that are open at the end of some HTML, and that change what the HTML in them does.
+	 *
+	 * A script in a `<template>` does not run, for example. Only elements that are nested correctly count as closed.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $html The HTML.
+	 * @return string[] The tags, such as `TEMPLATE`, and `/TEMPLATE` for one that closes something else. All of the
+	 *                  HTML when it ends in the middle of something, such as a comment or a `<textarea>`.
+	 */
+	public static function get_open_wrappers( string $html ): array {
+		$open      = array();
+		$processor = new WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag( array( 'tag_closers' => 'visit' ) ) ) {
+			$tag = $processor->get_tag();
+			if ( ! in_array( $tag, array( 'FRAMESET', 'MATH', 'NOSCRIPT', 'OBJECT', 'PLAINTEXT', 'SELECT', 'SVG', 'TEMPLATE' ), true ) ) {
+				continue;
+			}
+			if ( ! $processor->is_tag_closer() ) {
+				$open[] = $tag;
+			} elseif ( end( $open ) === $tag ) {
+				array_pop( $open );
+			} else {
+				$open[] = "/$tag";
+			}
+		}
+		// A comment, a tag or a text area goes on after this. Nobody knows what it does, so it has to be the same.
+		return $processor->paused_at_incomplete_token() ? array( $html ) : $open;
+	}
+
+	/**
 	 * Returns the parts that are missing after a filter.
 	 *
 	 * @since 7.3.0

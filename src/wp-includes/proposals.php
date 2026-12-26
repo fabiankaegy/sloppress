@@ -547,7 +547,8 @@ function wp_get_proposal_obstacle( WP_Post $proposal ): string {
 /**
  * Finds code that a field of a post does not have yet: what WordPress removes for somebody without `unfiltered_html`.
  *
- * Code that is there already can only stay as it is, in a block that is the same and in the same containers.
+ * Code that is there already can only stay as it is: in a block that is the same, and at the same place of the same
+ * containers. When an element such as `<template>` is around it, that has to stay too.
  *
  * @since 7.3.0
  * @access private
@@ -568,26 +569,43 @@ function _wp_find_new_code( string $field, string $text, string $current ): arra
 		return $found ?? $broken;
 	}
 
-	$find_blocks = static function ( array $blocks, string $around ) use ( &$find_blocks, $filter, $broken ): array {
+	$find_blocks = static function ( string $content ) use ( $filter, $broken ): array {
 		$with_code = array();
-		foreach ( $blocks as $block ) {
-			$inner                 = $block['innerBlocks'];
-			$block['innerBlocks']  = array();
-			$block['innerContent'] = array_values( array_filter( $block['innerContent'], 'is_string' ) );
-			$own                   = serialize_block( $block );
-			$names                 = WP_Removed_Html::find( $own, $filter( $own ) ) ?? $broken;
+		// All HTML before the current place, because an element can open in one block and close in another one.
+		$before = '';
+		$add    = static function ( array $block, string $around ) use ( &$add, &$with_code, &$before, $filter, $broken ): void {
+			$chunks = $block['innerContent'];
+			$own    = serialize_block(
+				array(
+					'innerBlocks'  => array(),
+					'innerContent' => array_values( array_filter( $chunks, 'is_string' ) ),
+				) + $block
+			);
+			$names  = WP_Removed_Html::find( $own, $filter( $own ) ) ?? $broken;
 			if ( $names ) {
-				$with_code[] = array( $around . $own, $names );
+				$with_code[] = array( implode( ' ', WP_Removed_Html::get_open_wrappers( $before ) ) . $around . $own, $names );
 			}
-			array_push( $with_code, ...$find_blocks( $inner, $around . $own ) );
+			$start = '';
+			$index = 0;
+			foreach ( $chunks as $chunk ) {
+				if ( is_string( $chunk ) ) {
+					$before .= $chunk;
+					$start  .= $chunk;
+				} else {
+					$add( $block['innerBlocks'][ $index++ ], $around . $own . preg_replace( '/\s+/', '', $start ) );
+				}
+			}
+		};
+		foreach ( parse_blocks( $content ) as $block ) {
+			$add( $block, '' );
 		}
 		return $with_code;
 	};
 
-	$there = array_count_values( array_map( 'md5', array_column( $find_blocks( parse_blocks( $current ), '' ), 0 ) ) );
+	$there = array_count_values( array_map( 'md5', array_column( $find_blocks( $current ), 0 ) ) );
 	// All of the content too, because HTML in one block can change what the HTML in the next one means.
 	$new = WP_Removed_Html::find_new( $text, $filter( $text ), $current, $filter( $current ) ) ?? $broken;
-	foreach ( $find_blocks( parse_blocks( $text ), '' ) as list( $source, $names ) ) {
+	foreach ( $find_blocks( $text ) as list( $source, $names ) ) {
 		$key = md5( $source );
 		if ( empty( $there[ $key ] ) ) {
 			array_push( $new, ...$names );
