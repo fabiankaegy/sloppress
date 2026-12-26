@@ -37,6 +37,7 @@ export interface Connector {
 			| 'connected'
 			| 'unchecked'
 			| 'refused'
+			| 'changed'
 			| 'unreadable'
 			| 'paused';
 		/** What is wrong. */
@@ -59,7 +60,7 @@ export interface Connector {
 			/** What the service has to know to send people back. */
 			redirectUrl: string;
 			appId: string;
-			appSource: 'none' | 'constant' | 'database' | 'plugin';
+			appSource: 'none' | 'constant' | 'database' | 'plugin' | 'service';
 			isForPeople: boolean;
 		} | null;
 		/** What someone has to know before connecting it. */

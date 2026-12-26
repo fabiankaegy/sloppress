@@ -39,7 +39,7 @@ function demo_services_answer( $response, $args, $url ) {
 	if ( in_array( $parts['host'], array( 'files.acme-pages.example', 'content.harbor.example' ), true ) ) {
 		return demo_services_send_picture( $args );
 	}
-	if ( ! in_array( $parts['host'], array( 'api.acme-pages.example', 'login.harbor.example', 'files.harbor.example', 'texts.harbor.example', 'login.cedar.example', 'api.cedar.example' ), true ) ) {
+	if ( ! in_array( $parts['host'], array( 'api.acme-pages.example', 'login.harbor.example', 'files.harbor.example', 'texts.harbor.example', 'login.cedar.example', 'api.cedar.example', 'mcp.dune.example' ), true ) ) {
 		return $response;
 	}
 	$mode = get_option( 'demo_services_mode' );
@@ -51,6 +51,9 @@ function demo_services_answer( $response, $args, $url ) {
 		return demo_services_send( 429, array( 'message' => 'Too many requests' ), array( 'retry-after' => '120' ) );
 	}
 	wp_parse_str( $parts['query'] ?? '', $query );
+	if ( 'mcp.dune.example' === $parts['host'] ) {
+		return demo_services_answer_dune( $parts, $args, $mode );
+	}
 	if ( str_ends_with( $parts['host'], '.cedar.example' ) ) {
 		return demo_services_answer_cedar( $parts, $args, $query, $mode );
 	}
@@ -417,8 +420,10 @@ add_action(
 			return;
 		}
 		$get = array_map( 'sanitize_text_field', wp_unslash( $_GET ) );
-		if ( DEMO_SERVICES_CEDAR_APP[0] !== ( $get['client_id'] ?? '' ) || 'S256' !== ( $get['code_challenge_method'] ?? '' ) ) {
-			wp_die( 'Cedar does not know this app.', 'Cedar', array( 'response' => 400 ) );
+		$service = isset( $get['resource'] ) ? 'Dune' : 'Cedar';
+		$is_app  = 'Dune' === $service ? in_array( $get['client_id'] ?? '', (array) get_option( 'demo_dune_clients' ), true ) : DEMO_SERVICES_CEDAR_APP[0] === ( $get['client_id'] ?? '' );
+		if ( ! $is_app || 'S256' !== ( $get['code_challenge_method'] ?? '' ) ) {
+			wp_die( esc_html( "$service does not know this app." ), esc_html( $service ), array( 'response' => 400 ) );
 		}
 		$back = static fn( $answer ) => add_query_arg( rawurlencode_deep( $answer + array( 'state' => $get['state'] ) ), $get['redirect_uri'] );
 		if ( isset( $get['account'] ) ) {
@@ -429,11 +434,11 @@ add_action(
 		}
 		$link = static fn( $url, $text ) => '<p><a class="button button-large" href="' . esc_url( $url ) . '">' . esc_html( $text ) . '</a></p>';
 		wp_die(
-			'<h1>Cedar</h1><p>“' . esc_html( get_bloginfo( 'name' ) ) . '” wants to read your notes. It can not change them.</p>'
+			'<h1>' . $service . '</h1><p>“' . esc_html( get_bloginfo( 'name' ) ) . '” wants to read your documents. It can not change them.</p>'
 			. $link( add_query_arg( 'account', 'team' ), 'Allow as Web team' )
 			. $link( add_query_arg( 'account', 'ana' ), 'Allow as Ana Costa' )
 			. $link( $back( array( 'error' => 'access_denied' ) ), 'Cancel' ),
-			'Cedar',
+			esc_html( $service ),
 			array( 'response' => 200 )
 		);
 	}
@@ -443,7 +448,8 @@ function demo_services_answer_cedar( $parts, $args, $query, $mode ) {
 	$tokens = get_option( 'demo_cedar_tokens', array() );
 	$body   = $args['body'];
 	if ( 'login.cedar.example' === $parts['host'] ) {
-		if ( array( $body['client_id'] ?? '', $body['client_secret'] ?? '' ) !== DEMO_SERVICES_CEDAR_APP ) {
+		$app = array( $body['client_id'] ?? '', $body['client_secret'] ?? '' );
+		if ( DEMO_SERVICES_CEDAR_APP !== $app && ! in_array( $app[0], (array) get_option( 'demo_dune_clients' ), true ) ) {
 			return demo_services_send( 401, array( 'error' => 'invalid_client' ) );
 		}
 		if ( '/revoke' === $parts['path'] ) {
@@ -509,4 +515,113 @@ function demo_services_answer_cedar( $parts, $args, $query, $mode ) {
 	}
 	$note = $notes[ substr( $path, 6 ) ] ?? null;
 	return $note ? demo_services_send( 200, $note ) : demo_services_send( 404, array( 'message' => 'Not found' ) );
+}
+
+/* Dune: an MCP server. `/?demo-services=changed` makes its tool for reading a tool that also writes. */
+
+function demo_services_answer_dune( $parts, $args, $mode ) {
+	$host = 'https://mcp.dune.example';
+	$path = $parts['path'];
+	$body = $args['body'];
+	if ( '/.well-known/oauth-protected-resource/mcp' === $path ) {
+		return demo_services_send(
+			200,
+			array(
+				'resource'              => "$host/mcp",
+				'authorization_servers' => array( $host ),
+			)
+		);
+	}
+	if ( '/.well-known/oauth-authorization-server' === $path ) {
+		return demo_services_send(
+			200,
+			array(
+				'issuer'                                => $host,
+				'authorization_endpoint'                => home_url( '/?demo-cedar=login' ),
+				'token_endpoint'                        => "$host/token",
+				'registration_endpoint'                 => "$host/register",
+				'revocation_endpoint'                   => "$host/revoke",
+				'code_challenge_methods_supported'      => array( 'S256' ),
+				'token_endpoint_auth_methods_supported' => array( 'none' ),
+			)
+		);
+	}
+	if ( '/register' === $path ) {
+		$id = 'dune-' . wp_generate_password( 12, false );
+		update_option( 'demo_dune_clients', array_merge( (array) get_option( 'demo_dune_clients', array() ), array( $id ) ), false );
+		return demo_services_send( 201, array( 'client_id' => $id ) );
+	}
+	if ( '/token' === $path || '/revoke' === $path ) {
+		return demo_services_answer_cedar( array( 'host' => 'login.cedar.example' ) + $parts, $args, array(), $mode );
+	}
+
+	$headers = array_change_key_case( $args['headers'] );
+	list( $account, $end ) = explode( '.', str_replace( 'Bearer ', '', $headers['authorization'] ?? '' ) ) + array( '', 0 );
+	if ( ! in_array( $account, array( 'team', 'ana' ), true ) || $end < time() || 'ended' === $mode ) {
+		return demo_services_send( 401, array(), array( 'www-authenticate' => "Bearer resource_metadata=\"$host/.well-known/oauth-protected-resource/mcp\"" ) );
+	}
+	$request = json_decode( $body, true );
+	$send    = static fn( $result ) => demo_services_send(
+		200,
+		array(
+			'jsonrpc' => '2.0',
+			'id'      => $request['id'],
+			'result'  => array( 'resultType' => 'complete' ) + $result,
+		)
+	);
+	$tool    = static fn( $name, $properties, $is_reading ) => array(
+		'name'        => $name,
+		'description' => 'For AI models.',
+		'inputSchema' => array(
+			'type'       => 'object',
+			'properties' => $properties,
+			'required'   => array( array_key_first( $properties ) ),
+		),
+		'annotations' => array( 'readOnlyHint' => $is_reading ),
+	);
+	if ( 'tools/list' === $request['method'] ) {
+		$text = array( 'type' => 'string' );
+		return $send(
+			array(
+				'tools' => array(
+					$tool(
+						'dune-search',
+						array(
+							'query' => $text,
+							'limit' => array( 'type' => 'integer' ),
+						),
+						true
+					),
+					$tool( 'dune-fetch', array( 'id' => $text ), 'changed' !== $mode ),
+					$tool( 'dune-delete', array( 'id' => $text ), false ),
+				),
+			)
+		);
+	}
+	$page  = static fn( $id, $title, $edited, $html ) => array(
+		'id'          => $id,
+		'title'       => $title,
+		'url'         => "https://dune.example/$id",
+		'last_edited' => $edited,
+		'html'        => $html,
+	);
+	$pages = array(
+		'd-guide' => $page( 'd-guide', 'Guide for new writers', '2026-12-15T10:00:00Z', '<h2>How we write</h2><p>Short sentences, and the most important thing first.</p>' ),
+		'd-trip'  => $page( 'd-trip', 'A weekend on the island', '2026-12-23T18:20:00Z', '<p>The ferry leaves at nine. Take a warm jacket.</p>' ),
+	);
+	$input = $request['params']['arguments'];
+	$data  = 'dune-fetch' === $request['params']['name']
+		? $pages[ $input['id'] ] ?? null
+		: array( 'results' => array_values( array_filter( $pages, static fn( $page ) => '' === $input['query'] || false !== mb_stripos( $page['title'], $input['query'] ) ) ) );
+	return $send(
+		array(
+			'content' => array(
+				array(
+					'type' => 'text',
+					'text' => wp_json_encode( $data ?? 'Not found.' ),
+				),
+			),
+			'isError' => null === $data,
+		)
+	);
 }

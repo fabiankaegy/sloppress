@@ -70,7 +70,7 @@ function _wp_finish_connector_login() {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The state is the nonce, see WP_Connector_Login::finish().
 	$id    = sanitize_key( $_GET['connector'] ?? '' );
 	$query = array();
-	foreach ( array( 'state', 'code', 'error' ) as $name ) {
+	foreach ( array( 'state', 'code', 'error', 'iss' ) as $name ) {
 		$query[ $name ] = is_string( $_GET[ $name ] ?? null ) ? wp_unslash( $_GET[ $name ] ) : '';
 	}
 	// phpcs:enable
@@ -168,7 +168,7 @@ function _wp_print_connected_services_row( $user ) {
 			$text = $state['reason'];
 		}
 		$links = array();
-		if ( ! WP_Connector_Login::get_app( $id ) ) {
+		if ( ! WP_Connector_Login::get_app( $id ) && ( ! isset( $connector['authentication']['server'] ) || get_option( "wp_connector.needs_app.$id" ) ) ) {
 			$text = __( 'An administrator has to set this up first.' );
 		} elseif ( 'connected' !== $state['state'] ) {
 			$links[] = '<a href="' . esc_url( $url ) . '">' . esc_html(

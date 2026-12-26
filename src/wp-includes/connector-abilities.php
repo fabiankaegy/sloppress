@@ -307,15 +307,17 @@ function wp_get_connector_abilities(): array {
  *
  *     @type string $agents  What agents do with a service of this kind.
  *     @type string $needed  What to say when there is none.
- *     @type string $warning Optional. What someone has to know before connecting one.
+ *     @type string $warning Optional. What someone has to know before connecting one with a key.
+ *     @type string $warning_for_login Optional. The same for a service where people log in.
  * }
  */
 function wp_get_connector_kinds(): array {
 	$kinds = array(
 		'documents' => array(
-			'agents'  => __( 'AI and apps read documents' ),
-			'needed'  => __( 'Needs a service with documents' ),
-			'warning' => __( 'Editors of this site can read everything that is shared with this connection. Share only the folder with your drafts.' ),
+			'agents'            => __( 'AI and apps read documents' ),
+			'needed'            => __( 'Needs a service with documents' ),
+			'warning'           => __( 'Editors of this site can read everything that is shared with this connection. Share only the folder with your drafts.' ),
+			'warning_for_login' => __( 'Editors of this site can read everything that this account can open. Use an account for the team, and not your own.' ),
 		),
 	);
 
