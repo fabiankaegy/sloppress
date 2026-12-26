@@ -1406,7 +1406,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Files:** `src/wp-includes/ai-client/class-wp-ai-client-run-agent.php`, `class-wp-ai-client-prompt-builder.php` next to it, and `ai-client.php` next to that folder.
 
-**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_RunAgent_Test.php` and `Ai_Client_PromptCache_Test.php` next to it.
+**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_RunAgent_Test.php`, `Ai_Client_PromptCache_Test.php` and `Ai_Client_PromptCacheProvider_Test.php` next to it.
 
 ### One page for one request
 

@@ -219,6 +219,9 @@ class WP_AI_Client_Prompt_Builder extends WP_AI_Client_Builder {
 		 * This is for the plugin of a provider that only does it when a request asks for it. They are added to the custom
 		 * options of the prompt, see ModelConfig::setCustomOption(). By default, there are none.
 		 *
+		 * The provider can keep the text for longer with such an option. Look at its terms when the site has promised
+		 * something else.
+		 *
 		 * Example:
 		 *
 		 *     add_filter(
@@ -236,6 +239,8 @@ class WP_AI_Client_Prompt_Builder extends WP_AI_Client_Builder {
 		 */
 		$options = (array) apply_filters( 'wp_ai_client_cache_options', array(), $model->metadata(), $model->providerMetadata() );
 		if ( $options ) {
+			// They count when a model is chosen, so another provider could get the whole conversation, with these options.
+			$this->using_model( $model );
 			// Merging a config would lose them when the prompt has custom options already.
 			$config = ( fn() => $this->modelConfig )->call( $this->get_builder_callable( 'usingModelConfig' )[0] ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- The library has this name.
 			foreach ( array_diff_key( $options, $config->getCustomOptions() ) as $key => $value ) {
