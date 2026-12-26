@@ -84,6 +84,12 @@ test.describe( 'Two-factor authentication', () => {
 		await expect(
 			page.getByText( 'This code is not correct.' )
 		).toBeVisible();
+		// The code from before, so that the current one is free for the login. It does not work anymore when the next 30
+		// seconds start before it is there.
+		const left = 30000 - ( Date.now() % 30000 );
+		if ( left < 5000 ) {
+			await page.waitForTimeout( left );
+		}
 		await field.fill( getCode( secret, -1 ) );
 		await page.getByRole( 'button', { name: 'Turn on' } ).click();
 		await expect(
