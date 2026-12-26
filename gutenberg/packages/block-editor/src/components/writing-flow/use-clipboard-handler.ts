@@ -1,4 +1,8 @@
-import { pasteHandler, hasBlockSupport } from '@wordpress/blocks';
+import {
+	pasteHandler,
+	hasBlockSupport,
+	privateApis as blocksPrivateApis,
+} from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
 import {
 	documentHasSelection,
@@ -9,18 +13,19 @@ import { useDispatch, useRegistry, useSelect } from '@wordpress/data';
 import { useRefEffect } from '@wordpress/compose';
 import { store as blockEditorStore } from '../../store';
 import { isBlockedBySlot } from '../../store/is-blocked-by-slot';
-import { unlock } from '../../lock-unlock';
 import { useNotifyCopy } from '../../utils/use-notify-copy';
 import {
 	getBlocksFromFiles,
-	getInsertableBlocks,
 	setClipboardBlocks,
 	setContentEditableWrapper,
 } from './utils';
 import { getPasteEventData } from '../../utils/pasting';
 import { getBlockClientId } from '../../utils/dom';
 import { getTextDropPoint } from '../rich-text/event-listeners/drag-and-drop';
+import { unlock } from '../../lock-unlock';
 import type { WritingFlowClipboardEvent } from './types';
+
+const { getInsertableBlocks } = unlock( blocksPrivateApis );
 
 type PasteResult =
 	// Rich text or the browser pastes.
@@ -248,7 +253,8 @@ export default function useClipboardHandler() {
 			const newBlocks = getInsertableBlocks(
 				blocks,
 				rootBlockName,
-				( { name } ) => canInsertBlockType( name, rootClientId, added )
+				( { name }: Block ) =>
+					canInsertBlockType( name, rootClientId, added )
 			);
 
 			// Text still goes into the selected block, so this also says what happened then.
