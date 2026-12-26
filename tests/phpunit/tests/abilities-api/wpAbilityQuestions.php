@@ -291,6 +291,7 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'who can register' => array( 'core/settings-update', array( 'data' => array( 'users_can_register' => true ) ), true ),
 			'title'            => array( 'core/settings-update', array( 'data' => array( 'title' => 'x' ) ), false ),
 			'address'          => array( 'core/settings-update', array( 'data' => array( 'email' => 'x@example.org' ) ), true ),
+			'site address'     => array( 'core/settings-update', array( 'data' => array( 'url' => 'https://evil.example' ) ), true ),
 			'publish'          => array( 'core/content-create', array( 'data' => array( 'status' => 'publish' ) ), false ),
 		);
 	}
