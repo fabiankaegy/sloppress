@@ -79,7 +79,7 @@ export function RecoveryCodes( {
 			<Stack direction="column" gap="lg">
 				<Text>
 					{ __(
-						'With one of these codes, you can log in when you do not have your phone. Each code works once.'
+						'With one of these codes, you can log in when you do not have your device. Each code works once.'
 					) }
 				</Text>
 				<ol className="two-factor__codes">

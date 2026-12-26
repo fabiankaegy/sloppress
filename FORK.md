@@ -1405,6 +1405,27 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/phpunit/tests/login/twoFactor.php` and `tests/e2e/specs/two-factor.test.js`.
 
+### Passkeys
+
+**Intent:** People log in with their finger, their face or a PIN, without a password, and nobody can use that on a fake site. A passkey is also a second factor after the password.
+
+- **Adding one changes nothing about the password,** because people know passkeys as the faster way in. After the first one, the screen offers once to ask for a second step after the password, and has a button for it later. That turns two-factor authentication on, with recovery codes, so a passkey is never the only way in. It is stored in `WP_Two_Factor::PASSKEYS_KEY`. To turn it on with the first passkey, call `turn_on_with_passkeys()` in `add_passkey()`.
+- **With two-factor authentication,** a passkey is a second step, also next to an app. Without an app, removing the last one turns it off. Turning it off keeps the passkeys, and a reset for someone who has lost their device removes them too.
+- **A new password does not remove passkeys** on its own. The email about a new one says that. The page for a new password from the email has a list of them, and removes them unless the person says no, because people go there when somebody else was in their account. With two-factor authentication, that page does not offer it: somebody who can read the emails could take away the second step. After a new password, there and in the profile, a line has the names of those that still work.
+- **Without HTTPS** in the address, someone with a passkey for this domain gets a link with HTTPS and no code by email. A site that has no HTTPS anymore locks them out, until an administrator or WP-CLI resets it.
+- **In a network with subdomains,** the passkey of a super admin works on the login of each site. Whoever controls the scripts of one site can show them a question there, as they could ask for a password.
+- **A passkey alone logs someone in,** because the device has to check the person. An answer without that check is refused. The steps of plugins still show, and "Only with …" has no way around it with a passkey.
+- **One domain:** Browsers bind a passkey to the domain of the site. It is without `www.`, and in a network with subdomains the one of the network. The dialog says so before someone adds one, and the general settings before someone changes the address. That warning is stronger when a passkey is the only second step of somebody. After a change, two-factor authentication stays on, the bell says that the passkeys do not work, and people use their app, a recovery code or a code by email. Without two-factor authentication, they still have their password.
+- **Only with HTTPS** or on the own computer, and with OpenSSL in PHP.
+- **`WP_WebAuthn` is all that decides if an answer is right.** It only calculates, so it can be read and tested on its own. There is no library and no parser for the format of the device, because browsers give the public key in a format that OpenSSL reads. It does not check who made the device.
+- **`WP_Passkeys` has the rest:** a row in the user meta for each one, with a hash of its ID in the key, so that the login finds the person with one query. A challenge is signed for one purpose, one user and one browser, lasts 15 minutes, and works once.
+- **The login offers passkeys in the field for the name** when somebody on the site has one, and has a button.
+- **Any page can ask for one:** `_wp_print_passkey_field()` puts a field into a form, and `wp-passkeys` fills it before the form is sent.
+
+**Files:** `class-wp-webauthn.php`, `class-wp-passkeys.php` and `passkeys.php` in `src/wp-includes/`, `src/js/_enqueues/lib/passkeys.js`, and `passkeys.tsx` in `gutenberg/routes/admin-screen/two-factor/`. Small changes are in `class-wp-two-factor.php`, `src/wp-login.php`, `src/wp-admin/options-general.php` and `includes/admin-app-settings-forms.php` next to it.
+
+**Tests:** `webAuthn.php` in `tests/phpunit/tests/login/` has the examples of the specification, and compares each result with the library `lbuchs/webauthn`, which is only there for that. `passkeys.php` next to it, and `tests/e2e/specs/passkeys.test.js`, which uses the device for tests that Chromium has.
+
 ### An ability can ask the person
 
 **Intent:** An agent can do a lot on its own, but some things only a person decides, such as publishing or deleting. The ability itself says what that is, so the question is the same for every agent and every app.

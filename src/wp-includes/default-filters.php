@@ -364,6 +364,7 @@ add_action( 'rest_api_init', '_wp_register_oauth_server_routes' );
 add_action( 'login_form_authorize_app', '_wp_load_oauth_consent' );
 
 // The second factor, before another program gets access.
+add_action( 'login_form_passkey_question', '_wp_send_passkey_question' );
 add_action( 'login_form_confirm_two_factor', '_wp_handle_two_factor_confirmation' );
 add_action( 'load-authorize-application.php', '_wp_ask_for_two_factor_before_application' );
 add_action( 'wp_before_oauth_consent', '_wp_ask_for_two_factor_before_oauth_consent', 10, 2 );

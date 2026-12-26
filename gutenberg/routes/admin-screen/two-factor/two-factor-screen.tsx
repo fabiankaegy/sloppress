@@ -1,31 +1,25 @@
-import { Button as WCButton, Modal } from '@wordpress/components';
-import { useState } from '@wordpress/element';
+import { usePrevious } from '@wordpress/compose';
+import { Button as WCButton } from '@wordpress/components';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { caution, Icon, key, mobile, shield } from '@wordpress/icons';
-import {
-	AdminScreen,
-	RequestError,
-	useAdminScreen,
-} from '@wordpress/routes-admin-app';
-import { Badge, InputControl, Notice, Stack } from '@wordpress/ui';
-import type { ReactNode } from 'react';
+import { AdminScreen, useAdminScreen } from '@wordpress/routes-admin-app';
+import { Badge } from '@wordpress/ui';
 import { ConfirmDialog } from '../confirm-dialog';
+import { ConfirmItIsYou } from './confirm-it-is-you';
 import {
 	confirmApp,
-	confirmSession,
 	createCodes,
 	resetUser,
-	sendCode,
 	turnOff,
+	turnOnWithPasskeys,
 } from './functions';
+import { Factor } from './factor';
+import { getMessage } from './messages';
+import { AddPasskey, OfferSecondStep, Passkeys } from './passkeys';
 import { RecoveryCodes } from './recovery-codes';
 import { SetupApp } from './setup-app';
 import type { TwoFactorData } from './types';
-
-const getMessage = ( error: unknown ) =>
-	error instanceof RequestError
-		? error.message
-		: __( 'That did not work. Please try again.' );
 
 const getAppText = ( {
 	created,
@@ -43,9 +37,9 @@ const getAppText = ( {
 
 const getNoCodesText = ( isOn: boolean ) =>
 	isOn
-		? __( 'For when you do not have your phone. You have none yet.' )
+		? __( 'For when you do not have your device. You have none yet.' )
 		: __(
-				'For when you do not have your phone. You get them when you set up the app.'
+				'For when you do not have your device. You get them when you turn on two-factor authentication.'
 			);
 
 /**
@@ -55,12 +49,17 @@ const getNoCodesText = ( isOn: boolean ) =>
  * @param props.screen The data of the screen.
  */
 function State( { screen }: { screen: TwoFactorData } ) {
-	const { app, recovery, isSelf, problem } = screen;
+	const { passkeys, recovery, isOn, isSelf, problem, since } = screen;
+	const canUsePasskey = passkeys.some( ( { works } ) => works );
 	let text: string;
-	if ( ! app ) {
+	if ( ! isOn && canUsePasskey ) {
+		text = __(
+			'You can log in with a passkey. Your password alone still works too, so a stolen password is enough to get into your account.'
+		);
+	} else if ( ! isOn ) {
 		text = isSelf
 			? __(
-					'A stolen password is enough to get into your account. With two-factor authentication, WordPress also asks for a code from your phone.'
+					'A stolen password is enough to get into your account. With two-factor authentication, people also need your device or a code from your phone.'
 				)
 			: __(
 					'They only need their password to log in. Only they can set it up, in their profile.'
@@ -68,12 +67,16 @@ function State( { screen }: { screen: TwoFactorData } ) {
 	} else if ( ! isSelf ) {
 		text = sprintf(
 			/* translators: %s: Date. */
-			__( 'Since %s. They need a code from their phone to log in.' ),
-			app.created
+			__( 'Since %s. They need more than their password to log in.' ),
+			since
 		);
 	} else if ( problem === 'app' ) {
 		text = __(
 			'The codes of your app do not work anymore, because the security keys of this site have changed. Set the app up again. Until then, you need a recovery code or a code by email to log in.'
+		);
+	} else if ( problem === 'address' ) {
+		text = __(
+			'Your passkeys do not work at this address, because the domain of the site has changed. Add a new one. Until then, you need a recovery code or a code by email to log in.'
 		);
 	} else if ( problem === 'codes' ) {
 		text = recovery?.left
@@ -87,8 +90,12 @@ function State( { screen }: { screen: TwoFactorData } ) {
 					recovery.left
 				)
 			: __(
-					'You have no recovery codes left. Without your phone, you can not log in. Create new ones now.'
+					'You have no recovery codes left. Without your device, you can not log in. Create new ones now.'
 				);
+	} else if ( passkeys.length ) {
+		text = __(
+			'You log in with a passkey, or with your password and a second step.'
+		);
 	} else {
 		text = __(
 			'After your password, WordPress asks for a code from your phone.'
@@ -98,7 +105,7 @@ function State( { screen }: { screen: TwoFactorData } ) {
 	let className = 'two-factor__state';
 	if ( problem ) {
 		className += ' has-problem';
-	} else if ( app ) {
+	} else if ( isOn ) {
 		className += ' is-on';
 	}
 	return (
@@ -108,221 +115,13 @@ function State( { screen }: { screen: TwoFactorData } ) {
 			</span>
 			<div>
 				<h2>
-					{ app
+					{ isOn
 						? __( 'Two-factor authentication is on' )
 						: __( 'Two-factor authentication is off' ) }
 				</h2>
 				<p>{ text }</p>
 			</div>
 		</div>
-	);
-}
-
-/**
- * One thing that someone can log in with.
- *
- * @param props
- * @param props.icon     The icon.
- * @param props.title    What it is.
- * @param props.badge    Its state, when it is special.
- * @param props.text     What is known about it.
- * @param props.children The buttons.
- */
-function Factor( {
-	icon,
-	title,
-	badge,
-	text,
-	children,
-}: {
-	icon: React.JSX.Element;
-	title: string;
-	badge?: ReactNode;
-	text: string;
-	children?: ReactNode;
-} ) {
-	return (
-		<li className="two-factor__factor">
-			<span className="two-factor__icon">
-				<Icon icon={ icon } />
-			</span>
-			<div className="two-factor__factor-text">
-				<h3>
-					{ title } { badge }
-				</h3>
-				<p>{ text }</p>
-			</div>
-			<div className="two-factor__factor-actions">{ children }</div>
-		</li>
-	);
-}
-
-/**
- * Asks for a code before someone changes something, when the last one is some time ago. Someone who
- * turns it on has none, and enters the password.
- *
- * @param props
- * @param props.noCode      What to do instead, when there is nothing to confirm it with.
- * @param props.hasFactor   Whether they have a second factor.
- * @param props.onConfirmed Goes on.
- * @param props.onClose     Closes the dialog.
- */
-function ConfirmItIsYou( {
-	noCode,
-	hasFactor,
-	onConfirmed,
-	onClose,
-}: {
-	noCode: TwoFactorData[ 'noCode' ];
-	hasFactor: boolean;
-	onConfirmed: () => void;
-	onClose: () => void;
-} ) {
-	const [ code, setCode ] = useState( '' );
-	const [ problem, setProblem ] = useState< string >();
-	const [ isBusy, setIsBusy ] = useState( false );
-	const [ way, setWay ] = useState< 'password' | 'email' >( 'password' );
-	const run = async ( action: () => Promise< unknown > ) => {
-		setIsBusy( true );
-		setProblem( undefined );
-		try {
-			await action();
-		} catch ( error ) {
-			setProblem( getMessage( error ) );
-		}
-		setIsBusy( false );
-	};
-	if ( noCode ) {
-		return (
-			<Modal
-				title={ __( 'Confirm that it is you' ) }
-				size="small"
-				onRequestClose={ onClose }
-			>
-				<p>{ noCode.text }</p>
-				<div className="two-factor__dialog-actions">
-					<WCButton
-						variant="tertiary"
-						__next40pxDefaultSize
-						onClick={ onClose }
-					>
-						{ __( 'Cancel' ) }
-					</WCButton>
-					<WCButton
-						variant="primary"
-						__next40pxDefaultSize
-						href={ noCode.url }
-					>
-						{ __( 'Log out' ) }
-					</WCButton>
-				</div>
-			</Modal>
-		);
-	}
-	return (
-		<Modal
-			title={ __( 'Confirm that it is you' ) }
-			size="small"
-			focusOnMount="firstInputElement"
-			onRequestClose={ onClose }
-		>
-			<form
-				onSubmit={ ( event ) => {
-					event.preventDefault();
-					void run( async () => {
-						await confirmSession( code, way );
-						onConfirmed();
-					} );
-				} }
-			>
-				<Stack direction="column" gap="lg">
-					{ problem && (
-						<Notice.Root intent="error">
-							<Notice.Description>{ problem }</Notice.Description>
-						</Notice.Root>
-					) }
-					{ hasFactor && (
-						<InputControl
-							label={ __( 'Authentication code' ) }
-							description={ __(
-								'From your authenticator app. A recovery code works too.'
-							) }
-							className="two-factor__code"
-							value={ code }
-							onValueChange={ setCode }
-							autoComplete="one-time-code"
-							disabled={ isBusy }
-						/>
-					) }
-					{ ! hasFactor && way === 'password' && (
-						<InputControl
-							key="password"
-							type="password"
-							label={ __( 'Password' ) }
-							description={ __(
-								'The one that you log in with. So nobody else can change this from your account.'
-							) }
-							value={ code }
-							onValueChange={ setCode }
-							autoComplete="current-password"
-							disabled={ isBusy }
-						/>
-					) }
-					{ ! hasFactor && way === 'email' && (
-						<InputControl
-							key="email"
-							label={ __( 'Code' ) }
-							description={ __(
-								'It is in the email that you just got, and works for 10 minutes.'
-							) }
-							className="two-factor__code"
-							value={ code }
-							onValueChange={ setCode }
-							inputMode="numeric"
-							autoComplete="one-time-code"
-							disabled={ isBusy }
-						/>
-					) }
-					{ ! hasFactor && (
-						<WCButton
-							variant="link"
-							disabled={ isBusy }
-							accessibleWhenDisabled
-							onClick={ () =>
-								run( async () => {
-									await sendCode();
-									setCode( '' );
-									setWay( 'email' );
-								} )
-							}
-						>
-							{ way === 'email'
-								? __( 'Send a new code' )
-								: __( 'Send a code by email instead' ) }
-						</WCButton>
-					) }
-					<div className="two-factor__dialog-actions">
-						<WCButton
-							variant="tertiary"
-							__next40pxDefaultSize
-							onClick={ onClose }
-						>
-							{ __( 'Cancel' ) }
-						</WCButton>
-						<WCButton
-							variant="primary"
-							type="submit"
-							__next40pxDefaultSize
-							isBusy={ isBusy }
-							disabled={ isBusy || ! code.trim() }
-							accessibleWhenDisabled
-						>
-							{ __( 'Continue' ) }
-						</WCButton>
-					</div>
-				</Stack>
-			</form>
-		</Modal>
 	);
 }
 
@@ -335,18 +134,32 @@ function ConfirmItIsYou( {
 export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 	const {
 		app,
+		passkeys,
+		isOn,
+		canReset,
 		recovery,
 		problem: toDo,
 		isSelf,
 		isConfirmed,
 		noCode,
 		hasFactor,
+		hasPasskey,
 		userId,
 		userName,
 	} = screen;
 	const admin = useAdminScreen( screen );
 	const { change, isChanging } = admin;
 	const [ isSettingUp, setIsSettingUp ] = useState( false );
+	const [ isAdding, setIsAdding ] = useState( false );
+	const [ isOffering, setIsOffering ] = useState( false );
+	const turnOnButton = useRef< HTMLButtonElement >( null );
+	const wasOffering = usePrevious( isOffering );
+	useEffect( () => {
+		// The dialog that opened it is gone, so nothing else gets the focus back.
+		if ( wasOffering && ! isOffering ) {
+			turnOnButton.current?.focus();
+		}
+	}, [ isOffering, wasOffering ] );
 	const [ codes, setCodes ] = useState< string[] | null >( null );
 	const [ problem, setProblem ] = useState< string | null >( null );
 	const [ question, setQuestion ] = useState< 'codes' | 'off' | null >(
@@ -381,7 +194,16 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 			};
 		} );
 
-	const isOn = !! app;
+	const canUsePasskey = passkeys.some( ( { works } ) => works );
+	const turnOn = () =>
+		change( async () => {
+			const newCodes = await turnOnWithPasskeys();
+			setCodes( newCodes.length ? newCodes : null );
+			return {
+				content: __( 'Two-factor authentication is on.' ),
+				isVisible: true,
+			};
+		}, __( 'It could not be turned on.' ) );
 
 	return (
 		<AdminScreen
@@ -395,7 +217,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 				) ) ||
 				( isSettingUp && (
 					<SetupApp
-						isReplacing={ isOn }
+						isReplacing={ !! app }
 						problem={ problem }
 						isBusy={ isChanging }
 						onConfirm={ setUp }
@@ -408,6 +230,15 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 				<State screen={ screen } />
 				{ isSelf && (
 					<ul className="two-factor__factors">
+						<Passkeys
+							screen={ screen }
+							change={ change }
+							confirmed={ confirmed }
+							isDisabled={ !! codes }
+							onAdd={ () =>
+								confirmed( () => setIsAdding( true ) )
+							}
+						/>
 						<Factor
 							icon={ mobile }
 							title={ __( 'Authenticator app' ) }
@@ -427,14 +258,18 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 							}
 						>
 							<WCButton
-								variant={ isOn ? 'secondary' : 'primary' }
+								variant={
+									isOn || canUsePasskey || screen.canAdd
+										? 'secondary'
+										: 'primary'
+								}
 								size="compact"
 								aria-expanded={ isSettingUp }
 								disabled={ !! codes }
 								accessibleWhenDisabled
 								onClick={ () => confirmed( openSetup ) }
 							>
-								{ isOn ? __( 'Replace' ) : __( 'Set up' ) }
+								{ app ? __( 'Replace' ) : __( 'Set up' ) }
 							</WCButton>
 						</Factor>
 						<Factor
@@ -488,12 +323,12 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 						</Factor>
 					</ul>
 				) }
-				{ ! isSelf && isOn && (
+				{ canReset && (
 					<div className="two-factor__reset">
-						<h3>{ __( 'Have they lost their phone?' ) }</h3>
+						<h3>{ __( 'Have they lost their device?' ) }</h3>
 						<p>
 							{ __(
-								'After a reset, they log in with only their password, and can set it up again. Their app and their recovery codes do not work anymore. They get an email about it.'
+								'After a reset, they log in with only their password, and can set it up again. Their app, their passkeys and their recovery codes do not work anymore. They get an email about it.'
 							) }
 						</p>
 						<WCButton
@@ -507,6 +342,19 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 							{ __( 'Reset' ) }
 						</WCButton>
 					</div>
+				) }
+				{ isSelf && ! isOn && canUsePasskey && (
+					<WCButton
+						ref={ turnOnButton }
+						className="two-factor__on"
+						variant="primary"
+						__next40pxDefaultSize
+						disabled={ isChanging }
+						accessibleWhenDisabled
+						onClick={ () => confirmed( () => void turnOn() ) }
+					>
+						{ __( 'Turn on two-factor' ) }
+					</WCButton>
 				) }
 				{ isSelf && isOn && (
 					<WCButton
@@ -526,11 +374,32 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 				<ConfirmItIsYou
 					noCode={ noCode }
 					hasFactor={ hasFactor }
+					hasPasskey={ hasPasskey }
 					onConfirmed={ () => {
 						next();
 						setNext( null );
 					} }
 					onClose={ () => setNext( null ) }
+				/>
+			) }
+			{ isAdding && (
+				<AddPasskey
+					screen={ screen }
+					change={ change }
+					onAdded={ () => {
+						setIsAdding( false );
+						setIsOffering( ! isOn && ! canUsePasskey );
+					} }
+					onClose={ () => setIsAdding( false ) }
+				/>
+			) }
+			{ isOffering && (
+				<OfferSecondStep
+					onAccept={ () => {
+						setIsOffering( false );
+						void turnOn();
+					} }
+					onClose={ () => setIsOffering( false ) }
 				/>
 			) }
 			{ question === 'codes' && (

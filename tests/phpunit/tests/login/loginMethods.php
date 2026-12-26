@@ -271,7 +271,7 @@ class Tests_Login_LoginMethods extends WP_UnitTestCase {
 		$login = $this->start_login_with_code();
 		add_filter( 'query', static fn( $sql ) => str_contains( $sql, '_login_limit_' ) && ! str_starts_with( $sql, 'SELECT' ) ? 'SELECT 1 WHERE 1 = 0' : $sql );
 		$_POST['two_factor_code'] = $this->get_code();
-		$this->assertSame( 'login_step_wait', $login->submit( $login->get_step() )->get_error_code() );
+		$this->assertSame( 'login_step_busy', $login->submit( $login->get_step() )->get_error_code() );
 	}
 
 	/**

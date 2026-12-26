@@ -39,21 +39,21 @@ final class WP_CLI_Two_Factor_Command {
 	 */
 	public function list_( $args, $assoc_args ) {
 		$rows = array();
-		foreach ( get_users(
-			array(
-				'blog_id'  => 0,
-				'meta_key' => WP_Two_Factor::APP_KEY,
-			)
-		) as $user ) {
+		foreach ( WP_Two_Factor::get_user_ids() as $id ) {
+			$user = get_userdata( $id );
+			if ( ! $user ) {
+				continue;
+			}
 			$state  = WP_Two_Factor::get_state( $user->ID );
 			$rows[] = array(
 				'ID'             => $user->ID,
 				'user_login'     => $user->user_login,
-				'app'            => $state['app']['isBroken'] ? 'broken' : 'works',
+				'app'            => $state['app'] ? ( $state['app']['isBroken'] ? 'broken' : 'works' ) : '',
+				'passkeys'       => count( WP_Passkeys::get_all( $user->ID ) ),
 				'recovery_codes' => $state['recovery']['left'] ?? 0,
 			);
 		}
-		WP_CLI\Utils\format_items( $assoc_args['format'] ?? 'table', $rows, array( 'ID', 'user_login', 'app', 'recovery_codes' ) );
+		WP_CLI\Utils\format_items( $assoc_args['format'] ?? 'table', $rows, array( 'ID', 'user_login', 'app', 'passkeys', 'recovery_codes' ) );
 	}
 
 	/**
@@ -73,12 +73,15 @@ final class WP_CLI_Two_Factor_Command {
 	 * @param string[] $args The user.
 	 */
 	public function reset( $args ) {
-		$user = ( new WP_CLI\Fetchers\User() )->get_check( $args[0] );
-		if ( ! WP_Two_Factor::is_on( $user->ID ) ) {
-			WP_CLI::warning( "$user->user_login has no two-factor authentication." );
+		$user   = ( new WP_CLI\Fetchers\User() )->get_check( $args[0] );
+		$result = WP_Two_Factor::reset( $user );
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result );
+		}
+		if ( ! $result ) {
+			WP_CLI::warning( "$user->user_login has no two-factor authentication and no passkeys." );
 			return;
 		}
-		WP_Two_Factor::turn_off( $user );
 		WP_CLI::success( "$user->user_login can log in with the password." );
 	}
 

@@ -863,6 +863,10 @@ function wp_default_scripts( $scripts ) {
 
 	$scripts->add( 'wp-tooltip', '/wp-includes/js/wp-tooltip.js', array(), false, 1 );
 
+	$scripts->add( 'wp-passkeys', "/wp-includes/js/wp-passkeys$suffix.js", array( 'wp-i18n' ), false, 1 );
+	$scripts->set_translations( 'wp-passkeys' );
+	did_action( 'init' ) && $scripts->localize( 'wp-passkeys', 'wpPasskeys', array( 'url' => site_url( 'wp-login.php?action=passkey_question', 'login_post' ) ) );
+
 	$scripts->add( 'wp-lists', "/wp-includes/js/wp-lists$suffix.js", array( 'wp-ajax-response', 'jquery-color' ), false, 1 );
 
 	$scripts->add( 'site-icon', '/wp-admin/js/site-icon.js', array( 'jquery', 'wp-i18n' ), false, 1 );

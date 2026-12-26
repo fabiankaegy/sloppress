@@ -55,6 +55,7 @@ $default_actions = array(
 	'confirmaction',
 	'login_step',
 	'login_with',
+	'passkey',
 	'login',
 	WP_Recovery_Mode_Link_Service::LOGIN_ACTION_ENTERED,
 );
@@ -617,10 +618,12 @@ switch ( $action ) {
 
 		if ( ( ! $errors->has_errors() ) && isset( $_POST['pass1'] ) && ! empty( $_POST['pass1'] ) ) {
 			reset_password( $user, $_POST['pass1'] );
+			_wp_remove_passkeys_after_new_password( $user );
+			$passkeys_message = _wp_get_passkeys_after_new_password( $user );
 			login_header(
 				__( 'Password Reset' ),
 				wp_get_admin_notice(
-					__( 'Your password has been reset.' ) . ' <a class="login-next-step" href="' . esc_url( wp_login_url() ) . '">' . __( 'Log in' ) . '</a>',
+					__( 'Your password has been reset.' ) . ( $passkeys_message ? ' ' . $passkeys_message : '' ) . ' <a class="login-next-step" href="' . esc_url( wp_login_url() ) . '">' . __( 'Log in' ) . '</a>',
 					array(
 						'type'               => 'info',
 						'additional_classes' => array( 'message', 'reset-pass', 'login-instructions' ),
@@ -685,6 +688,7 @@ switch ( $action ) {
 			 */
 			do_action( 'resetpass_form', $user );
 
+			_wp_print_passkeys_to_remove( $user );
 			?>
 			<input type="hidden" name="rp_key" value="<?php echo esc_attr( $rp_key ); ?>" />
 			<p class="submit reset-pass-submit">
@@ -900,8 +904,12 @@ switch ( $action ) {
 		_wp_start_login_method();
 		// It exits.
 
+	case 'passkey':
+		$user_after_steps = _wp_handle_passkey_login();
+		// Everything after a login is the same.
+
 	case 'login_step':
-		$user_after_steps = _wp_handle_login_step();
+		$user_after_steps ??= _wp_handle_login_step();
 		// Everything after a login is the same.
 
 	case 'login':
@@ -1254,6 +1262,7 @@ switch ( $action ) {
 		<?php
 
 		_wp_print_login_methods( false, $interim_login, $requested_redirect_to );
+		_wp_print_passkey_login( $interim_login, $requested_redirect_to );
 
 		if ( ! $interim_login ) {
 			?>

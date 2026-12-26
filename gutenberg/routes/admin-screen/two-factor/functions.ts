@@ -1,5 +1,5 @@
 import { callFunction } from '@wordpress/routes-admin-app';
-import type { NewApp } from './types';
+import type { NewApp, PasskeysOfBrowser } from './types';
 
 /*
  * The functions of PHP for two-factor authentication. They are in
@@ -45,8 +45,44 @@ export const turnOff = () =>
  * @param value A code of the app, a recovery code, the password, or the code by email.
  * @param way   How someone without a second factor does it.
  */
-export const confirmSession = ( value: string, way: 'password' | 'email' ) =>
-	callFunction< boolean >( 'two-factor/confirm', value, way );
+export const confirmSession = (
+	value: string,
+	way: 'password' | 'email' | 'passkey'
+) => callFunction< boolean >( 'two-factor/confirm', value, way );
+
+/**
+ * Adds a passkey.
+ *
+ * @param response The answer of the browser.
+ * @param name     What the user calls it.
+ */
+export const addPasskey = ( response: object, name: string ) =>
+	callFunction< boolean >( 'two-factor/add-passkey', response, name ).then(
+		refreshBell
+	);
+
+/** Asks for a passkey after the password from now on. Returns the recovery codes. */
+export const turnOnWithPasskeys = () =>
+	callFunction< string[] >( 'two-factor/turn-on' ).then( refreshBell );
+
+/**
+ * Gives a passkey another name.
+ *
+ * @param key  The passkey.
+ * @param name The name.
+ */
+export const renamePasskey = ( key: string, name: string ) =>
+	callFunction< boolean >( 'two-factor/rename-passkey', key, name );
+
+/**
+ * Removes a passkey.
+ *
+ * @param key The passkey.
+ */
+export const removePasskey = ( key: string ) =>
+	callFunction< boolean >( 'two-factor/remove-passkey', key ).then(
+		refreshBell
+	);
 
 /** Sends a code by email, for someone who does not know their password. */
 export const sendCode = () => callFunction< boolean >( 'two-factor/send-code' );
@@ -58,3 +94,11 @@ export const sendCode = () => callFunction< boolean >( 'two-factor/send-code' );
  */
 export const resetUser = ( userId: number ) =>
 	callFunction< boolean >( 'two-factor/reset', userId );
+
+/** What the browser can do with passkeys, or undefined when it has none. */
+export function getPasskeys() {
+	const { passkeys } = ( window as any ).wp ?? {};
+	return passkeys?.isSupported()
+		? ( passkeys as PasskeysOfBrowser )
+		: undefined;
+}

@@ -8,7 +8,7 @@
 	padding: var(--wpds-dimension-padding-2xl);
 }
 
-.admin-app .two-factor :is(h2, h3, p, ul) {
+.admin-app .two-factor :is(h2, h3, h4, p, ul) {
 	margin: 0;
 	padding: 0;
 }
@@ -91,8 +91,43 @@
 	}
 }
 
+.two-factor__passkeys {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wpds-dimension-gap-md);
+
+	li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--wpds-dimension-gap-md);
+		margin: 0;
+	}
+
+	/* A name can be one long word. */
+	li > :first-child {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	h4 {
+		font: var(--wp-admin-text-body);
+	}
+}
+
+.admin-app .two-factor ul.two-factor__passkeys {
+	margin-top: var(--wpds-dimension-gap-md);
+	list-style: none;
+}
+
+.two-factor__on,
+.two-factor__use-passkey {
+	align-self: start;
+}
+
 .two-factor__factor-text {
 	flex: 1 1 240px;
+	min-width: 0;
 }
 
 .admin-app .two-factor__off {

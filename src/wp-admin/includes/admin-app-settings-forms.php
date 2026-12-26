@@ -51,7 +51,7 @@ function wp_admin_app_get_general_settings_layout() {
 		'site-icon-section'  => array( 'label' => __( 'Site icon' ) ),
 		'siteurl'            => array(
 			'label'       => __( 'WordPress address' ),
-			'description' => defined( 'WP_SITEURL' ) ? __( 'Set by WP_SITEURL in wp-config.php.' ) : __( 'Where the files of WordPress are.' ),
+			'description' => rtrim( ( defined( 'WP_SITEURL' ) ? __( 'Set by WP_SITEURL in wp-config.php.' ) : __( 'Where the files of WordPress are.' ) ) . ' ' . _wp_get_passkey_address_warning() ),
 		),
 		'home'               => array(
 			'label'       => __( 'Site address' ),

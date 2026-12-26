@@ -299,6 +299,13 @@ function wp_cookie_constants() {
 	}
 
 	/**
+	 * What only this browser has while someone creates or uses a passkey, see WP_Passkeys::get_question().
+	 */
+	if ( ! defined( 'PASSKEY_COOKIE' ) ) {
+		define( 'PASSKEY_COOKIE', 'wordpress_passkey_' . COOKIEHASH );
+	}
+
+	/**
 	 * What the browser remembers while someone is at another website to log in, see wp_register_login_method().
 	 */
 	if ( ! defined( 'LOGIN_RETURN_COOKIE' ) ) {
