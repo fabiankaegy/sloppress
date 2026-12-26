@@ -242,7 +242,11 @@ test.describe( 'Changes to single blocks on the server', () => {
 			const { select, dispatch } = window.wp.data;
 			dispatch( 'core/block-editor' ).removeBlock( select( 'core/block-editor' ).getBlocks()[ 1 ].clientId );
 		} );
-		await editor.canvas.locator( '.wp-block-footnotes [contenteditable]' ).last().fill( 'By a person' );
+		// The whole canvas is editable for a moment after a block is gone. Text that comes then without a click gets lost.
+		const note = editor.canvas.locator( '.wp-block-footnotes [contenteditable]' ).last();
+		await note.click();
+		await note.fill( 'By a person' );
+		await expect( note ).toHaveText( 'By a person' );
 		await page.evaluate( () => window.wp.data.dispatch( 'core/editor' ).savePost() );
 		const fromEditor = await get();
 		expect( fromEditor.notes ).toEqual( [ fromPHP.notes[ 1 ], { ...fromPHP.notes[ 2 ], content: 'By a person' } ] );
