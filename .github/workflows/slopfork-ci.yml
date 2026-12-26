@@ -214,7 +214,7 @@ jobs:
       # Several parts at the same time, each with its own WordPress.
       - run: tools/slopfork/in-copies.sh "$COPIES" "npm run env:start && npm run env:install && tools/slopfork/core-tests.sh '$NAME'"
         env:
-          COPIES: ${{ matrix.name == 'PHP' && 4 || startsWith( matrix.name, 'e2e in other' ) && 1 || 3 }}
+          COPIES: ${{ matrix.name == 'PHP' && 4 || startsWith( matrix.name, 'e2e in other' ) && 2 || 3 }}
           NAME: ${{ matrix.name }}
       # Shows each step of a test that failed, with `npx playwright show-trace`.
       - if: failure()
