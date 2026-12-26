@@ -349,6 +349,27 @@ function wp_print_oauth_consent_form( $request, $params, $user, $url, $error = '
 		</fieldset>
 
 		<?php
+		// The scopes are the most that it can get. The limits of the site can make it smaller.
+		$app    = array(
+			'type' => 'app',
+			'id'   => WP_Connected_Apps::hash_client_id( $client['id'] ),
+			'name' => $client['name'],
+		);
+		$access = wp_get_app_access_summary( $user, $app, $request['scopes'] );
+		?>
+		<?php if ( $access['asks'] || $access['reasons'] ) : ?>
+			<p class="authorize-app-note">
+				<?php
+				if ( $access['asks'] ) {
+					/* translators: %s: What an app can do, such as "Change what visitors see, Delete content". */
+					echo esc_html( sprintf( __( 'It asks you each time before this: %s.' ), implode( ', ', $access['asks'] ) ) ) . ' ';
+				}
+				echo esc_html( implode( ' ', $access['reasons'] ) );
+				?>
+			</p>
+		<?php endif; ?>
+
+		<?php
 		if ( $is_here ) {
 			_wp_print_login_notice(
 				'<p><strong>' . esc_html__( 'Did you start this yourself?' ) . '</strong></p><p>' . esc_html__( 'The app runs on this device, and any program on it can say that it is this app. Only continue if you have just connected it there.' ) . '</p>',

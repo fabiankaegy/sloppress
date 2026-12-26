@@ -616,11 +616,18 @@ class WP_MCP_Abilities {
 		if ( is_wp_error( $seen ) ) {
 			return $ability->execute( $input );
 		}
-		if ( $ability->always_needs_person( $seen ) && true === $ability->check_permissions( $seen ) ) {
+		// When this site only allows proposals, there is nothing to agree to yet. The ability makes one, or refuses.
+		$is_allowed = in_array( _wp_get_ability_limit( $ability, $seen )['access'], array( 'allow', 'ask' ), true );
+		if ( $is_allowed && $ability->always_needs_person( $seen ) && true === $ability->check_permissions( $seen ) ) {
 			// The app sends the answers to all other questions itself. Here it does not get the question.
 			return WP_Ability_Approval::start( $ability, $seen );
 		}
-		if ( $ability->needs_person( $seen ) && true === $ability->check_permissions( $seen ) ) {
+		if ( 'core/content-approve' === $ability->get_name() ) {
+			// The click in the view is the yes. The ability checks if it is from there.
+			return WP_Ability_Approval::execute( $ability, $seen );
+		}
+		// The ability asks by itself for an app. Somebody who uses this server with a browser is none there.
+		if ( ! wp_get_ability_callers() && $ability->needs_person( $seen ) && true === $ability->check_permissions( $seen ) ) {
 			$is_content = in_array( $ability->get_name(), array( 'core/content-create', 'core/content-update' ), true );
 			$post       = $is_content && ! empty( $seen['where']['id'] ) ? get_post( (int) $seen['where']['id'] ) : null;
 			$answer     = wp_ask_person(

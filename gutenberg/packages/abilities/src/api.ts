@@ -8,6 +8,7 @@ import type {
 	AbilitiesQueryArgs,
 	AbilityInput,
 	AbilityOutput,
+	AbilityExecuteOptions,
 } from './types';
 import { validateValueFromSchema } from './validation';
 
@@ -158,14 +159,19 @@ export function unregisterAbilityCategory( slug: string ): void {
  * the server. The client also re-validates the output to ensure data
  * compatibility between server and client.
  *
- * @param  name  The ability name.
- * @param  input Optional input parameters for the ability.
+ * @param  name            The ability name.
+ * @param  input           Optional input parameters for the ability.
+ * @param  options         Optional. How it runs.
+ * @param  options.isAgent Whether a model decided to run it, and not a person. Code that acts for an AI has to set this, so
+ *                         that the limits for agents count. When a person has to agree, the error has the code
+ *                         `person_needed`, and nothing changed. Run it again without this after the person agreed.
  * @return Promise resolving to the ability execution result.
  * @throws {Error} If the ability is not found, permission is denied, input or output validation fails, or execution throws.
  */
 export async function executeAbility(
 	name: string,
-	input?: AbilityInput
+	input?: AbilityInput,
+	{ isAgent = false }: AbilityExecuteOptions = {}
 ): Promise< AbilityOutput > {
 	const ability = getAbility( name );
 	if ( ! ability ) {
@@ -216,7 +222,9 @@ export async function executeAbility(
 	// Execute the ability
 	let result: AbilityOutput;
 	try {
-		result = await ability.callback( input );
+		result = await ( isAgent
+			? ability.callback( input, { isAgent } )
+			: ability.callback( input ) );
 	} catch ( error ) {
 		// eslint-disable-next-line no-console
 		console.error( `Error executing ability ${ ability.name }:`, error );
