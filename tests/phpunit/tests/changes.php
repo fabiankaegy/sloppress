@@ -653,6 +653,11 @@ class Tests_Changes extends WP_UnitTestCase {
 			),
 			array_column( array_map( static fn( $item ) => array( $item['id'], "{$item['action']} {$item['title']}" ), array_slice( $items, 0, 4 ) ), 1, 0 )
 		);
+
+		// Somebody else deletes it later.
+		wp_delete_post( $new, true );
+		$items = array_column( wp_get_changes( 'a' )[0]['items'], null, 'id' );
+		$this->assertSame( array( 'post', 'Made' ), array( $items[ $new ]['type'], $items[ $new ]['title'] ) );
 		$this->assertSame( count( $items ), wp_get_changes( 'a' )[0]['count'] );
 		$this->assertSame( array( 'update', 'delete' ), array_column( array_slice( $items, 4 ), 'action' ) );
 	}
