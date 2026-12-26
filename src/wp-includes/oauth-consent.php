@@ -17,10 +17,14 @@
  * @access private
  */
 function wp_handle_oauth_consent() {
-	// No other page may show this one in a frame, also not one of this site.
-	header( 'X-Frame-Options: DENY' );
-	header( "Content-Security-Policy: frame-ancestors 'none'" );
-	header( 'Referrer-Policy: no-referrer' );
+	wp_start_oauth_consent_page();
+
+	// The same for everyone, and with nothing from the address.
+	if ( ! wp_is_oauth_server_enabled() ) {
+		status_header( 403 );
+		wp_print_oauth_consent_error( new WP_Error( 'apps_off', __( 'This site does not allow apps at the moment.' ) ) );
+		return;
+	}
 
 	$is_answer = 'POST' === $_SERVER['REQUEST_METHOD'];
 	$params    = wp_get_oauth_consent_params( wp_unslash( $is_answer ? $_POST : $_GET ) );
@@ -88,6 +92,21 @@ function wp_handle_oauth_consent() {
 	// 303, so that no browser sends the form to the app.
 	wp_redirect( wp_get_oauth_answer_url( $request['redirect_uri'], $answer, $params['state'] ), 303 );
 	exit;
+}
+
+/**
+ * Sends the headers that every version of the page needs, and adds its styles.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+function wp_start_oauth_consent_page() {
+	// No other page may show this one in a frame, also not one of this site.
+	header( 'X-Frame-Options: DENY' );
+	header( "Content-Security-Policy: frame-ancestors 'none'" );
+	header( 'Referrer-Policy: no-referrer' );
+
+	add_action( 'login_enqueue_scripts', static fn() => wp_enqueue_style( 'login-authorize-app' ) );
 }
 
 /**
@@ -274,7 +293,10 @@ function wp_print_oauth_consent_form( $request, $params, $user, $url, $error = '
 	$host      = WP_OAuth_Clients::get_redirect_host( $request['redirect_uri'] );
 	$is_here   = '' === $host;
 
-	add_action( 'login_enqueue_scripts', static fn() => wp_add_inline_style( 'login', wp_get_oauth_consent_css() ) );
+	// The name of the resource only helps when there is a choice. The whole REST API is always one, and the widest.
+	$others     = array_diff_key( wp_get_protected_resources(), array( '/' => true ) );
+	$has_choice = count( $others ) > ( '/' === $request['resource']['route'] ? 0 : 1 );
+
 	login_header(
 		__( 'Connect an app' ),
 		'',
@@ -292,7 +314,7 @@ function wp_print_oauth_consent_form( $request, $params, $user, $url, $error = '
 		<p class="authorize-app-origin">
 			<?php
 			if ( '' === $client['host'] ) {
-				esc_html_e( 'The app has chosen this name itself. WordPress can not check it.' );
+				esc_html_e( 'The app has chosen this name itself. WordPress can\'t check it.' );
 			} else {
 				/* translators: %s: A host, such as example.com. */
 				echo esc_html( sprintf( __( 'From %s' ), $client['host'] ) );
@@ -308,7 +330,7 @@ function wp_print_oauth_consent_form( $request, $params, $user, $url, $error = '
 				<?php echo esc_html( $user->display_name === $user->user_login ? $user->user_login : "{$user->display_name} ({$user->user_login})" ); ?>
 				<a href="<?php echo esc_url( wp_logout_url( $url ) ); ?>"><?php esc_html_e( 'Use another one' ); ?></a>
 			</dd>
-			<?php if ( '/' !== $request['resource']['route'] ) : ?>
+			<?php if ( $has_choice ) : ?>
 				<dt><?php esc_html_e( 'Uses' ); ?></dt>
 				<dd><?php echo esc_html( $request['resource']['title'] ); ?></dd>
 			<?php endif; ?>
@@ -326,14 +348,20 @@ function wp_print_oauth_consent_form( $request, $params, $user, $url, $error = '
 			<?php endforeach; ?>
 		</fieldset>
 
-		<?php if ( $is_here ) : ?>
-			<p class="authorize-app-warning">
-				<strong><?php esc_html_e( 'Did you start this yourself?' ); ?></strong>
-				<?php esc_html_e( 'The app runs on this device, and any program on it can say that it is this app. Only continue if you have just connected it there.' ); ?>
-			</p>
-		<?php endif; ?>
+		<?php
+		if ( $is_here ) {
+			_wp_print_login_notice(
+				'<p><strong>' . esc_html__( 'Did you start this yourself?' ) . '</strong></p><p>' . esc_html__( 'The app runs on this device, and any program on it can say that it is this app. Only continue if you have just connected it there.' ) . '</p>',
+				array(
+					'type'               => 'warning',
+					'additional_classes' => array( 'authorize-app-warning' ),
+					'paragraph_wrap'     => false,
+				)
+			);
+		}
+		?>
 
-		<p class="authorize-app-note"><?php esc_html_e( 'It never sees your password, and can do nothing that you can not do. You can end the connection in your profile at any time.' ); ?></p>
+		<p class="authorize-app-note"><?php esc_html_e( 'It never sees your password and can only do what you can do. You can end the connection in your profile at any time.' ); ?></p>
 
 		<?php
 		foreach ( $params as $name => $value ) {
@@ -348,35 +376,4 @@ function wp_print_oauth_consent_form( $request, $params, $user, $url, $error = '
 	</form>
 	<?php
 	login_footer();
-}
-
-/**
- * Returns the styles of the page.
- *
- * @since 7.3.0
- * @access private
- *
- * @return string The styles, on top of those of the login page.
- */
-function wp_get_oauth_consent_css() {
-	return <<<'CSS'
-.login #login:has(.authorize-app) { width: min(420px, 100% - 32px); padding-top: 4%; }
-#login form.authorize-app { padding-bottom: 24px; }
-#login form.authorize-app h2 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
-#login form.authorize-app .authorize-app-origin { margin: 6px 0 20px; color: #50575e; font-size: 13px; line-height: 1.5; }
-.authorize-app dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 20px; font-size: 13px; line-height: 1.5; }
-.authorize-app dt { color: #50575e; }
-.authorize-app dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.authorize-app fieldset { margin: 0 0 20px; padding: 0; border: 0; border-bottom: 1px solid #dcdcde; }
-.authorize-app legend { margin-bottom: 10px; font-size: 14px; font-weight: 600; }
-#login form.authorize-app fieldset p { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; margin: 0; padding: 12px 0; border-top: 1px solid #dcdcde; }
-#login form.authorize-app fieldset input { margin: 0; }
-#login form.authorize-app fieldset label { align-self: center; margin: 0; font-size: 14px; line-height: 1.4; }
-.authorize-app fieldset span { grid-column: 2; color: #50575e; font-size: 13px; line-height: 1.5; }
-#login form.authorize-app .authorize-app-warning { margin: 0 0 20px; padding: 12px; border-inline-start: 4px solid #dba617; background: #fcf9e8; font-size: 13px; line-height: 1.5; }
-.authorize-app-warning strong { display: block; }
-#login form.authorize-app .authorize-app-note { margin: 0 0 20px; color: #50575e; font-size: 13px; line-height: 1.5; }
-#login form.authorize-app .authorize-app-buttons { display: flex; justify-content: flex-end; gap: 8px; }
-#login form.authorize-app .button-large { float: none; margin: 0; }
-CSS;
 }

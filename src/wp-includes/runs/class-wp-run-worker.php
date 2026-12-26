@@ -308,7 +308,9 @@ final class WP_Run_Worker {
 				$type  = WP_Run_Types_Registry::get_instance()->get( $run->type );
 				$depth = count( $GLOBALS['_wp_switched_stack'] ?? array() );
 				try {
-					$result = WP_Run_Owner::run_as( $run, static fn() => call_user_func( $type['callback'], $run ) );
+					// All slices are one change, so that everything that the run did can be undone together, no matter which request works.
+					$work   = static fn() => WP_Change_Log::run( $run->get_change_id(), static fn() => call_user_func( $type['callback'], $run ), '', true );
+					$result = WP_Run_Owner::run_as( $run, $work );
 				} finally {
 					// The end of a slice can come while the callback is on another site of the network.
 					while ( count( $GLOBALS['_wp_switched_stack'] ?? array() ) > $depth ) {
@@ -860,11 +862,25 @@ final class WP_Run_Worker {
 			? ! str_contains( $response->get_error_message(), 'timed out' )
 			: ! in_array( wp_remote_retrieve_response_code( $response ), array( 202, 409 ), true );
 		if ( $is_refused ) {
-			$host                      = get_option( self::HOST_OPTION, array() );
-			$host['no_loopback_until'] = time() + HOUR_IN_SECONDS;
-			$host['loopback_error']    = is_wp_error( $response ) ? $response->get_error_message() : (string) wp_remote_retrieve_response_code( $response );
-			update_option( self::HOST_OPTION, $host, false );
+			self::set_loopback_error( is_wp_error( $response ) ? $response->get_error_message() : (string) wp_remote_retrieve_response_code( $response ) );
 		}
+	}
+
+	/**
+	 * Remembers whether the site can send requests to itself. When it can not, it does not try for an hour.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string|null $error What went wrong. Null when it works.
+	 */
+	public static function set_loopback_error( ?string $error ): void {
+		$host = get_option( self::HOST_OPTION, array() );
+		unset( $host['no_loopback_until'], $host['loopback_error'] );
+		if ( null !== $error ) {
+			$host['no_loopback_until'] = time() + HOUR_IN_SECONDS;
+			$host['loopback_error']    = $error;
+		}
+		update_option( self::HOST_OPTION, $host, false );
 	}
 
 	/**

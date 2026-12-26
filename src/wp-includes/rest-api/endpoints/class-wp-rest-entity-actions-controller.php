@@ -138,6 +138,10 @@ class WP_REST_Entity_Actions_Controller extends WP_REST_Controller {
 
 			case 'root':
 				return 'manage_options';
+
+			case 'screen':
+				// They come with the screen, which knows who can open it. See wp_register_screen_actions().
+				return null;
 		}
 
 		return 'edit_posts';
@@ -155,11 +159,21 @@ class WP_REST_Entity_Actions_Controller extends WP_REST_Controller {
 		$kind = $request->get_param( 'kind' );
 		$name = $request->get_param( 'name' );
 
+		$actions = _wp_get_allowed_entity_actions( $kind, $name );
+		$ids     = array_column( $actions, 'id' );
+		$modules = array();
+		foreach ( wp_get_registered_entity_action_modules( $kind, $name ) as $module ) {
+			$module['actions'] = array_values( array_intersect( $module['actions'], $ids ) );
+			if ( $module['actions'] ) {
+				$modules[] = $module;
+			}
+		}
+
 		$response = array(
 			'kind'           => $kind,
 			'name'           => $name,
-			'actions'        => wp_get_registered_entity_actions( $kind, $name ),
-			'script_modules' => wp_get_registered_entity_action_modules( $kind, $name ),
+			'actions'        => $actions,
+			'script_modules' => $modules,
 		);
 
 		return rest_ensure_response( $response );
