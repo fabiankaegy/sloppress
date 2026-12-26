@@ -93,7 +93,7 @@ final class WP_Run_Record {
 			'error'     => is_wp_error( $result ) ? $result->get_error_message() : '',
 			'questions' => $run->get_questions(),
 			'decisions' => array_map( array( self::class, 'describe_decision' ), $record['decisions'] ),
-			'undo'      => $run->is_over() ? self::get_undo( $run ) : null,
+			'undo'      => $run->is_over() ? self::get_undo( $run, $items ) : null,
 		) + $request;
 	}
 
@@ -245,13 +245,14 @@ final class WP_Run_Record {
 		$id     = $item['id'] ?? 0;
 		$title  = (string) ( $item['title'] ?? '' );
 		$result = array(
-			'action'  => $item['action'],
-			'title'   => $title,
-			'kind'    => '',
-			'status'  => '',
-			'url'     => '',
-			'view'    => '',
-			'is_gone' => false,
+			'action'   => $item['action'],
+			'title'    => $title,
+			'kind'     => '',
+			'status'   => '',
+			'url'      => '',
+			'view'     => '',
+			'is_gone'  => false,
+			'is_final' => false,
 		);
 
 		if ( 'user' === $type && isset( $item['access'] ) ) {
@@ -268,11 +269,12 @@ final class WP_Run_Record {
 				array_flip( 'update' === $item['action'] ? $item['changed'] ?? array() : array() )
 			);
 			return array(
-				'kind'    => __( 'User' ),
+				'kind'     => __( 'User' ),
 				// What the request gave them. They can have other rights by now.
-				'status'  => implode( ', ', array_merge( array_map( static fn( $name ): string => (string) ( $names[ $name ] ?? $name ), (array) $item['access'] ), array_values( $changed ) ) ),
-				'url'     => $user ? (string) get_edit_user_link( $user->ID ) : '',
-				'is_gone' => ! $user,
+				'status'   => implode( ', ', array_merge( array_map( static fn( $name ): string => (string) ( $names[ $name ] ?? $name ), (array) $item['access'] ), array_values( $changed ) ) ),
+				'url'      => $user ? (string) get_edit_user_link( $user->ID ) : '',
+				'is_gone'  => ! $user,
+				'is_final' => true,
 			) + $result;
 		}
 
@@ -344,18 +346,24 @@ final class WP_Run_Record {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param WP_Run $run The run.
+	 * @param WP_Run  $run   The run.
+	 * @param array[] $items The items on the page. See describe_item().
 	 * @return array<string, mixed>|null What is known, or null when nothing can go back.
 	 */
-	private static function get_undo( WP_Run $run ): ?array {
+	private static function get_undo( WP_Run $run, array $items ): ?array {
 		$change = wp_get_changes( $run->get_change_id() )[0] ?? null;
 		if ( ! $change || ( ! $change['count'] && ! $change['cannot_undo'] ) ) {
 			return null;
 		}
+		// The line of a user says it already.
+		$known = array();
+		foreach ( wp_list_filter( $items, array( 'is_final' => true ) ) as $item ) {
+			array_push( $known, ...array_values( WP_Change_Log::get_user_sentences( $item['title'] ) ) );
+		}
 		return array(
 			'is_undone'   => $change['is_undone'],
 			'can_undo'    => $change['count'] > 0 && ! $change['is_undone'],
-			'cannot_undo' => $change['cannot_undo'],
+			'cannot_undo' => array_values( array_diff( $change['cannot_undo'], $known ) ),
 			// Taking something back can show it to visitors again.
 			'publishes'   => $change['is_undone'] ? array() : array_values( wp_list_pluck( WP_Change_Log::get_posts_to_publish( array( $run->get_change_id() ) ), 'post_title' ) ),
 		);

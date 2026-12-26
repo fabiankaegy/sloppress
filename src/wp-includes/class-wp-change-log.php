@@ -246,12 +246,9 @@ final class WP_Change_Log {
 	private static function add_sentences(): void {
 		/* translators: %s: Subject of an email. */
 		add_action( 'wp_mail_succeeded', static fn( $mail ) => self::note( static fn() => sprintf( __( 'An email was sent: “%s”.' ), $mail['subject'] ) ) );
-		/* translators: %s: Name of a user. */
-		add_action( 'user_register', static fn( $id ) => self::note( static fn() => sprintf( __( 'The user “%s” was added.' ), get_userdata( $id )->user_login ) ) );
-		/* translators: %s: Name of a user. */
-		add_action( 'profile_update', static fn( $id ) => self::note( static fn() => sprintf( __( 'The user “%s” was changed.' ), get_userdata( $id )->user_login ) ) );
-		/* translators: %s: Name of a user. */
-		add_action( 'deleted_user', static fn( $id, $reassign, $user ) => self::note( static fn() => sprintf( __( 'The user “%s” was deleted.' ), $user->user_login ) ), 10, 3 );
+		add_action( 'user_register', static fn( $id ) => self::note( static fn() => self::get_user_sentences( get_userdata( $id )->user_login )['create'] ) );
+		add_action( 'profile_update', static fn( $id ) => self::note( static fn() => self::get_user_sentences( get_userdata( $id )->user_login )['update'] ) );
+		add_action( 'deleted_user', static fn( $id, $reassign, $user ) => self::note( static fn() => self::get_user_sentences( $user->user_login )['delete'] ), 10, 3 );
 		/* translators: %s: Name of a person. */
 		add_action( 'wp_insert_comment', static fn( $id, $comment ) => self::note( static fn() => sprintf( __( 'A comment by “%s” was added.' ), $comment->comment_author ) ), 10, 2 );
 		/* translators: %s: Name of a person. */
@@ -445,7 +442,7 @@ final class WP_Change_Log {
 			return new WP_Error( 'change_forbidden', __( 'This change belongs to somebody else.' ), array( 'status' => 403 ) );
 		}
 
-		$outer         = array( self::$id, self::$title, self::$site_id );
+		$outer = array( self::$id, self::$title, self::$site_id );
 		if ( '' === self::$id ) {
 			// In case the database refused a post before.
 			self::$is_inserting = 0;
@@ -546,7 +543,7 @@ final class WP_Change_Log {
 		$key    = get_current_blog_id() . ":{$id}";
 		$record = isset( self::$records[ $key ] ) ? get_post( self::$records[ $key ] ) : null;
 		if ( ! $record || self::POST_TYPE !== $record->post_type || $id !== $record->post_name ) {
-			$posts = get_posts(
+			$posts  = get_posts(
 				array(
 					'post_type'   => self::POST_TYPE,
 					'post_status' => 'publish',
@@ -885,6 +882,25 @@ final class WP_Change_Log {
 				'title' => $post->post_title,
 			),
 			$action
+		);
+	}
+
+	/**
+	 * Returns the sentences about a user. Whoever shows the user in another way can leave them out.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name The login name.
+	 * @return array<string, string> The sentences, by `create`, `update` and `delete`.
+	 */
+	public static function get_user_sentences( string $name ): array {
+		return array(
+			/* translators: %s: Name of a user. */
+			'create' => sprintf( __( 'The user “%s” was added.' ), $name ),
+			/* translators: %s: Name of a user. */
+			'update' => sprintf( __( 'The user “%s” was changed.' ), $name ),
+			/* translators: %s: Name of a user. */
+			'delete' => sprintf( __( 'The user “%s” was deleted.' ), $name ),
 		);
 	}
 
@@ -1304,7 +1320,7 @@ final class WP_Change_Log {
 			$row                 = maybe_unserialize( $values[0] );
 			list( $kind, $rest ) = explode( ':', substr( $key, strlen( self::PREFIX ) ), 2 );
 			if ( 'item' === $kind ) {
-				list( $kind, $id )                 = explode( ':', $rest, 2 );
+				list( $kind, $id )                = explode( ':', $rest, 2 );
 				$changes['items'][ $kind ][ $id ] = $row;
 			} elseif ( 'note' === $kind ) {
 				$changes['notes'][] = $row['before']['value'];
@@ -1313,12 +1329,12 @@ final class WP_Change_Log {
 			} elseif ( 'option' === $kind ) {
 				$changes['options'][ $rest ] = $row;
 			} elseif ( 'term' === $kind ) {
-				list( $term_id, $name )                        = explode( ':', $rest, 2 );
+				list( $term_id, $name )                      = explode( ':', $rest, 2 );
 				$changes['terms'][ (int) $term_id ][ $name ] = $row;
 			} elseif ( 'new' === $kind ) {
 				$changes['posts'][ (int) $rest ]['new'] = $row;
 			} else {
-				list( $post_id, $name )                             = explode( ':', $rest, 2 );
+				list( $post_id, $name )                               = explode( ':', $rest, 2 );
 				$changes['posts'][ (int) $post_id ][ $kind ][ $name ] = $row;
 			}
 		}
@@ -1373,9 +1389,9 @@ final class WP_Change_Log {
 			static function ( array $changes ) use ( &$result ): bool {
 				$items = $changes['items'];
 				// One that was deleted for good is only in the items.
-				$ids = array_keys( $changes['posts'] + $items['post'] );
+				$ids              = array_keys( $changes['posts'] + $items['post'] );
 				$result['count'] += count( $ids ) + count( $changes['options'] ) + count( $changes['terms'] );
-				$ids = array_slice( $ids, 0, self::MAX_NAMES );
+				$ids              = array_slice( $ids, 0, self::MAX_NAMES );
 				_prime_post_caches( $ids, false, false );
 				$add = static function ( array $item, string $kind ) use ( &$result, $items ): void {
 					$noted = $items[ $kind ][ $item['id'] ] ?? array();

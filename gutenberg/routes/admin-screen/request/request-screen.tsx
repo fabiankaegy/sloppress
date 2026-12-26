@@ -200,6 +200,7 @@ function Items( { items, hidden }: Pick< RequestData, 'items' | 'hidden' > ) {
 								item.is_gone
 									? __( 'Not there anymore' )
 									: item.status,
+								item.is_final && __( 'Can’t be undone' ),
 							]
 								.filter( Boolean )
 								.join( ' · ' ) }

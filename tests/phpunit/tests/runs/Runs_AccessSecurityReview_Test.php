@@ -244,4 +244,38 @@ class Runs_AccessSecurityReview_Test extends WP_UnitTestCase {
 		);
 		$this->assertStringNotContainsString( 'changed', wp_json_encode( array_column( self::users( $run ), 'status' ) ) );
 	}
+
+	/** A user is in the list, so the page does not say it again below. What is not in the list stays there. */
+	public function test_a_user_is_there_once() {
+		$run  = $this->run_once(
+			static function () {
+				$id = wp_insert_user(
+					array(
+						'user_login' => 'mara',
+						'user_pass'  => 'x',
+						'user_email' => 'mara@example.org',
+						'role'       => 'editor',
+					)
+				);
+				wp_update_user(
+					array(
+						'ID'         => $id,
+						'first_name' => 'Mara',
+					)
+				);
+				self::factory()->comment->create(
+					array(
+						'comment_author'  => 'Tom',
+						'comment_post_ID' => 0,
+					)
+				);
+				return 'done';
+			}
+		);
+		$seen = wp_get_request( $run->id );
+		$this->assertSame( array( array( 'mara', 'create', true ) ), array_map( static fn( $item ) => array( $item['title'], $item['action'], $item['is_final'] ), $seen['items'] ) );
+		$this->assertCount( 1, $seen['undo']['cannot_undo'] );
+		$this->assertStringContainsString( 'Tom', $seen['undo']['cannot_undo'][0] );
+		$this->assertContains( 'The user “mara” was added.', wp_get_changes( $run->get_change_id() )[0]['cannot_undo'], 'An agent still gets it.' );
+	}
 }
