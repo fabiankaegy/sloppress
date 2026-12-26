@@ -420,7 +420,7 @@ final class WP_Block_Markup_Editor {
 		}
 
 		// There is no space between the cells of a table, for example.
-		$text = preg_replace( '~<(?=/?(?:br|cite|div|figcaption|h\d|li|p|summary|t[dhr])\b)~', ' <', $block['originalContent'] );
+		$text = preg_replace( '~<(?=/?(?:br|cite|div|figcaption|h\d|li|p|summary|t[dhr])\b)~', ' <', WP_Block_Footnotes::add_brackets( $block['originalContent'] ) );
 		$text = html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5 );
 		$text = trim( preg_replace( '/\s+/u', ' ', $text ) ?? '' );
 		if ( '' === $text ) {

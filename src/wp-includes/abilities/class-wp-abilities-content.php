@@ -1300,6 +1300,18 @@ final class WP_Abilities_Content {
 			$postarr['post_type'] = $post_type;
 		}
 
+		if ( isset( $postarr['post_content'] ) ) {
+			$notes = $post ? WP_Block_Footnotes::get_notes( $post->ID ) : array();
+			$parts = WP_Block_Footnotes::split( $postarr['post_content'], $notes, $post_type );
+			if ( is_wp_error( $parts ) ) {
+				return $parts;
+			}
+			$postarr['post_content'] = $parts['content'];
+			if ( $notes || $parts['notes'] ) {
+				$postarr['meta_input'][ WP_Block_Footnotes::META_KEY ] = WP_Block_Footnotes::encode( $parts['notes'] );
+			}
+		}
+
 		return $postarr;
 	}
 
