@@ -547,6 +547,65 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		$this->assertSame( 0, is_wp_error( $check ) ? 0 : $check['count'] );
 	}
 
+	/**
+	 * The person has agreed to a change of drafts.
+	 */
+	public function test_leaves_a_draft_alone_that_somebody_publishes() {
+		$ids   = self::create_posts( 2, self::HOURS, array( 'post_status' => 'draft' ) );
+		$check = $this->run_ability( array( 'edits' => self::get_replacement() ) )['check'];
+		wp_publish_post( $ids[0] );
+		$this->answer( 'accept' );
+
+		$change = $this->run_ability( compact( 'check' ) );
+		$this->assertSame( array( 1, 1 ), array( $change['count'], $change['other_count'] ) );
+		$this->assertSame( $ids[0], $change['other_items'][0]['id'] );
+		$this->assertStringContainsString( 'status', $change['other_items'][0]['reason'] );
+		$this->assertSame( self::HOURS, get_post( $ids[0] )->post_content );
+		$this->assertStringContainsString( '10 to 4', get_post( $ids[1] )->post_content );
+	}
+
+	/**
+	 * One item loads something from a server, and another one only links to it.
+	 *
+	 * @dataProvider data_orders
+	 */
+	public function test_the_question_says_when_something_loads_from_a_server( array $order ) {
+		$contents = array(
+			'load' => "<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://old.example/a.jpg\" alt=\"\"/><figcaption class=\"wp-element-caption\">Hi old.example</figcaption></figure>\n<!-- /wp:image -->",
+			'link' => "<!-- wp:paragraph -->\n<p><a href=\"https://old.example/a\">Hi</a></p>\n<!-- /wp:paragraph -->",
+		);
+		foreach ( $order as $kind ) {
+			self::create_posts( 1, $contents[ $kind ] );
+		}
+		$check = $this->run_ability(
+			array(
+				'edits' => array(
+					array(
+						'action'  => 'replace',
+						'find'    => '<a href="https://old.example/a">Hi',
+						'replace' => '<a href="https://new.example/a">Hi',
+					),
+					array(
+						'action'     => 'update',
+						'block'      => array( 'name' => 'core/image' ),
+						'attributes' => array( 'url' => 'https://new.example/a.jpg' ),
+					),
+				),
+			)
+		);
+		$this->assertSame( 2, $check['count'] );
+		$this->answer( 'decline' );
+		$this->run_ability( array( 'check' => $check['check'] ) );
+		$this->assertStringContainsString( 'Everybody who opens it loads something from another site: “new.example”.', reset( $this->questions ) );
+	}
+
+	public static function data_orders(): array {
+		return array(
+			'the image first' => array( array( 'load', 'link' ) ),
+			'the link first'  => array( array( 'link', 'load' ) ),
+		);
+	}
+
 	public function test_a_question_that_is_too_long_is_refused() {
 		self::create_posts( 1, self::HOURS );
 		$error = $this->run_ability(

@@ -451,11 +451,12 @@ final class WP_Abilities_Many_Items {
 					return new WP_Error( 'too_many_items', sprintf( __( 'This would change more than %s items. Do it in parts, for example one `type` after another.' ), number_format_i18n( self::MAX_ITEMS ) ), array( 'status' => 400 ) );
 				}
 				$state['items'][] = $item + array(
+					'status' => $post->post_status,
 					'before' => self::get_hash( $post->post_title, $post->post_content ),
 					'after'  => self::get_hash( $change['title'], $change['content'] ),
 				);
 				$state['used']     += $change['used'];
-				$state['found']     = array_replace_recursive( $state['found'], $safety->get_found() );
+				$state['found']     = $safety->get_found( $state['found'] );
 				$state['addresses'] = WP_Content_Change_Question::add_addresses( $state['addresses'], $post->post_title . $post->post_content, $change['title'] . $change['content'] );
 				if ( count( $state['examples'] ) < self::MAX_EXAMPLES ) {
 					$diff = WP_Abilities_Content_Blocks::get_diff( $post->post_content, $change['content'] );
@@ -507,6 +508,10 @@ final class WP_Abilities_Many_Items {
 				$has_changed = new WP_Error( 'content_changed', __( 'Somebody changed it after the dry run.' ) );
 				if ( $hash !== $item['before'] ) {
 					return $has_changed;
+				}
+				if ( $post->post_status !== $item['status'] ) {
+					// The person has agreed to a change of a draft, for example, and not of something that everybody sees.
+					return new WP_Error( 'content_changed', __( 'Somebody changed its status after the dry run, for example published it.' ) );
 				}
 				$change = self::get_change( $post, $edits );
 				if ( is_wp_error( $change ) ) {

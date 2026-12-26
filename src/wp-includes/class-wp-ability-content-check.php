@@ -246,14 +246,20 @@ final class WP_Ability_Content_Check {
 	 *
 	 * @since 7.3.0
 	 *
+	 * @param array<string, array<string, mixed>> $others Optional. What other checks found.
 	 * @return array{ code: array<string, true>, hosts: array<string, string>, shortcodes: array<string, true> } Names as keys.
 	 */
-	public function get_found(): array {
+	public function get_found( array $others = array() ): array {
+		$hosts = $this->hosts + ( $others['hosts'] ?? array() );
+		foreach ( $others['hosts'] ?? array() as $host => $kind ) {
+			// Loading something says more than a link, in whatever order the checks are.
+			$hosts[ $host ] = 'load' === $kind ? $kind : $hosts[ $host ];
+		}
 		return array(
 			// Only what a filter allows. Otherwise, there is an error.
-			'code'       => $this->has_code() ? $this->unsafe : array(),
-			'hosts'      => $this->hosts,
-			'shortcodes' => $this->shortcodes,
+			'code'       => ( $this->has_code() ? $this->unsafe : array() ) + ( $others['code'] ?? array() ),
+			'hosts'      => $hosts,
+			'shortcodes' => $this->shortcodes + ( $others['shortcodes'] ?? array() ),
 		);
 	}
 
