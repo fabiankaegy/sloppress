@@ -671,6 +671,7 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 - The answer has the block that shows the image, so an agent does not have to put it together.
 - `before` has the old values in the format of a change, so sending them takes it back. There are no revisions of files.
 - Images that are in content already keep their own alternative text, as in the editor. The description says so, and `core/content-blocks-query` finds the ones without.
+- **A picture of a document** of a connected service goes by its ID (`document`), because an agent never sees its address. The file remembers the service, the document and its ID there, so it is not added a second time.
 
 **Files:** `src/wp-includes/abilities/class-wp-abilities-media-files.php`, and `src/wp-includes/class-wp-public-request.php` for addresses.
 

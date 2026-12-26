@@ -213,7 +213,7 @@ function wp_get_connector_abilities(): array {
 								'id'      => $text,
 								'url'     => array(
 									'type'        => array( 'string', 'null' ),
-									'description' => __( 'Only code of the site gets it, because everybody who has it can load the file for some time.' ),
+									'description' => __( 'Only code of the site gets it, because everybody who has it can load the file for some time. To use the file, send its ID to `core/media-upload`.' ),
 								),
 								'name'    => $maybe_text,
 								'type'    => $maybe_text,

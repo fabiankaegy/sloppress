@@ -102,6 +102,120 @@ class Tests_Abilities_API_WpRegisterCoreMediaFilesAbilities extends WP_UnitTestC
 		return wp_get_ability( 'core/media-update' )->execute( compact( 'items' ) );
 	}
 
+	/**
+	 * Connects a service with one document that has two pictures.
+	 */
+	private function connect_service(): void {
+		WP_Connector_Registry::get_instance()->register(
+			'acme-docs',
+			array(
+				'name'           => 'Acme Docs',
+				'type'           => 'service',
+				'api'            => array( 'https://docs.example.com/' ),
+				'authentication' => array( 'method' => 'api_key' ),
+				'test'           => '__return_true',
+				'provides'       => array(
+					'core/document-query' => static fn() => array( 'items' => array() ),
+					'core/document-get'   => static fn( $input ) => array(
+						'id'      => $input['id'],
+						'title'   => 'Case study',
+						'url'     => 'https://docs.example.com/1',
+						'content' => '<p>Text</p>',
+						'files'   => array(
+							array(
+								'id'   => 'kix/"1"',
+								'url'  => 'https://example.com/signed?key=secret',
+								'name' => 'canola.jpg',
+							),
+							array(
+								'id'  => 'inside',
+								'url' => 'https://127.0.0.1/a.jpg',
+							),
+						),
+					),
+				),
+			)
+		);
+		wp_connect_connector( 'acme-docs', 'key' );
+	}
+
+	private function disconnect_service(): void {
+		wp_connect_connector( 'acme-docs', '' );
+		WP_Connector_Registry::get_instance()->unregister( 'acme-docs' );
+	}
+
+	public function test_uploads_a_picture_of_a_document_once() {
+		$this->skip_without_dns();
+		$this->log_in( 'editor' );
+		$this->answers['https://example.com/signed?key=secret'] = self::IMAGE;
+
+		$picture = array(
+			'document' => array(
+				'id'   => 'doc-1',
+				'file' => 'kix/"1"',
+			),
+		);
+		$this->connect_service();
+		try {
+			$first  = $this->upload( $picture + array( 'alt_text' => 'A field' ) );
+			$post   = self::factory()->post->create();
+			$again  = $this->upload(
+				$picture + array(
+					'alt_text'           => 'Canola in May',
+					'featured_image_for' => array( $post ),
+				)
+			);
+			$inside = $this->upload(
+				array(
+					'document' => array(
+						'id'   => 'doc-1',
+						'file' => 'inside',
+					),
+				)
+			);
+			$wrong  = $this->upload(
+				array(
+					'document' => array(
+						'id'   => 'doc-1',
+						'file' => 'kix.2',
+					),
+				)
+			);
+		} finally {
+			$this->disconnect_service();
+		}
+
+		$this->assertNotWPError( $first );
+		$this->assertStringEndsWith( 'canola.jpg', $first['url'] );
+		// Its address is a secret.
+		$this->assertStringNotContainsString( 'secret', wp_json_encode( array( $first, get_post( $first['id'] ), get_post_meta( $first['id'] ) ) ) );
+
+		$this->assertSame( $first['id'], $again['id'] );
+		$this->assertSame( $first['id'], get_post_thumbnail_id( $post ) );
+		// Another place can have another text, and the one of the file stays.
+		$this->assertSame( 'Canola in May', $again['block']['attributes']['alt'] );
+		$this->assertSame( 'A field', get_post_meta( $first['id'], '_wp_attachment_image_alt', true ) );
+
+		$this->assertSame( 'file_not_loaded', $inside->get_error_code() );
+		$this->assertSame( 'file_not_found', $wrong->get_error_code() );
+		$this->assertStringContainsString( 'kix/"1", inside', $wrong->get_error_message() );
+	}
+
+	public function test_a_picture_of_a_document_needs_the_right_to_read_it() {
+		$this->log_in( 'author' );
+		$this->connect_service();
+		$result = $this->upload(
+			array(
+				'document' => array(
+					'id'   => 'doc-1',
+					'file' => 'kix/"1"',
+				),
+			)
+		);
+		$this->disconnect_service();
+		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
+	}
+
 	public function test_uploads_a_file_from_an_address() {
 		$this->skip_without_dns();
 		$this->answers['https://example.com/a/canola.jpg?size=1'] = self::IMAGE;
