@@ -232,7 +232,6 @@ test.describe( 'States of blocks', () => {
 		await expect( thanks ).toBeHidden();
 		await expect( problem ).toBeHidden();
 		await email.fill( 'no' );
-		await page.keyboard.press( 'Tab' );
 		await page.keyboard.press( 'Enter' );
 		await expect( problem ).toBeVisible();
 		await expect( email ).toBeFocused();
