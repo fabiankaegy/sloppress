@@ -63,7 +63,7 @@ final class WP_Abilities_Block_Catalog {
 			'core/block-types-query',
 			array(
 				'label'            => __( 'Query Block Types' ),
-				'description'      => __( 'Lists the blocks that people can insert on this site. Ask for the ones that you want to use with `where.names` to get their attributes, styles, and rules for inner blocks.' ),
+				'description'      => __( 'Lists the blocks of this site. Ask for the ones that you want to use with `where.names` to get their attributes, styles, and rules for inner blocks.' ),
 				'input_schema'     => $this->get_query_input_schema(
 					__( 'Only these blocks, such as `core/heading`, with all details.' ),
 					__( 'Words that are all in the name, title, description, or keywords.' )
@@ -75,7 +75,7 @@ final class WP_Abilities_Block_Catalog {
 						'description'          => array( 'type' => 'string' ),
 						'can_create'           => array(
 							'type'        => 'boolean',
-							'description' => __( 'Whether `core/block-markup-create` can create this block. If not, only the editor can.' ),
+							'description' => __( 'False if only the editor can create this block. Left out otherwise.' ),
 						),
 						'parent'               => $names + array( 'description' => __( 'The block must be directly inside one of these blocks.' ) ),
 						'ancestor'             => $names + array( 'description' => __( 'The block must be somewhere inside one of these blocks.' ) ),
@@ -119,7 +119,7 @@ final class WP_Abilities_Block_Catalog {
 							),
 						),
 					),
-					array( 'name', 'title', 'description', 'can_create' )
+					array( 'name', 'title' )
 				),
 				'execute_callback' => function ( $input = array() ): array {
 					return $this->query( rest_sanitize_object( $input ), $this->get_blocks(), array( $this, 'get_block_details' ) );
@@ -142,7 +142,7 @@ final class WP_Abilities_Block_Catalog {
 			'core/patterns-query',
 			array(
 				'label'            => __( 'Query Patterns' ),
-				'description'      => __( 'Lists the block patterns of this site. These are ready-made sections that fit its design, so prefer them over building the same from single blocks. Ask for some with `where.names` to get their content. For synced patterns, this also returns what you can change in them, and an `example` block that you can edit and insert: replace its sample texts, and leave out what should stay like in the pattern.' ),
+				'description'      => __( 'Lists the block patterns of this site: ready-made sections that fit its design, so prefer them over building the same from single blocks. Ask for some with `where.names` to get their content. For synced patterns, this also returns what you can change in them, and an `example` block to insert: replace its sample texts, and leave out what should stay like in the pattern.' ),
 				'input_schema'     => $this->get_query_input_schema(
 					__( 'Only these patterns, with their content.' ),
 					__( 'Words that are all in the name, title, description, keywords, or categories.' )
@@ -155,7 +155,7 @@ final class WP_Abilities_Block_Catalog {
 						'categories'     => $names,
 						'synced'         => array(
 							'type'        => 'boolean',
-							'description' => __( 'Whether the pattern stays connected. Its content is then a reference, and changes to the pattern show up everywhere. Otherwise the content is a copy that can be changed.' ),
+							'description' => __( 'True if the pattern stays connected. Its content is then a reference, and changes to the pattern show up everywhere. Left out if the content is a copy that can be changed.' ),
 						),
 						'block_types'    => $names + array( 'description' => __( 'The blocks that the pattern is made for, such as `core/template-part/header`.' ) ),
 						'post_types'     => $names + array( 'description' => __( 'The pattern is only available in these post types.' ) ),
@@ -173,7 +173,7 @@ final class WP_Abilities_Block_Catalog {
 							'description' => __( 'An instance of the synced pattern with everything that it can change, and with the values of the pattern.' ),
 						),
 					),
-					array( 'name', 'title', 'description', 'categories', 'synced' )
+					array( 'name', 'title' )
 				),
 				'execute_callback' => function ( $input = array() ): array {
 					return $this->query( rest_sanitize_object( $input ), array_merge( $this->get_registered_patterns(), $this->get_user_patterns() ), array( $this, 'get_pattern_details' ) );
@@ -253,7 +253,7 @@ final class WP_Abilities_Block_Catalog {
 			'core/design-tokens-get',
 			array(
 				'label'            => __( 'Get Design Tokens' ),
-				'description'      => __( 'Returns the colors, sizes, spacing, and other values of the design of this site. Use these instead of your own values. Attributes such as `backgroundColor`, `textColor`, `fontSize`, and `fontFamily` take the `slug` of a token, and the `style` attribute takes its `style_value`.' ),
+				'description'      => __( 'Returns the colors, sizes, spacing, and other values of the design of this site. Use these instead of your own. Attributes such as `backgroundColor`, `textColor`, `fontSize`, and `fontFamily` take the `slug`, and the `style` attribute takes the `style_value`.' ),
 				'input_schema'     => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
@@ -301,7 +301,7 @@ final class WP_Abilities_Block_Catalog {
 						),
 						'screen_sizes' => array(
 							'type'        => 'array',
-							'description' => __( 'Styles without a screen size are for all of them. A block can have others for one size, under its name: `{"style":{"@mobile":{"spacing":{"padding":{"top":"var:preset|spacing|20"}}}}}`. A size with `@container` in its query is about the width of the block around, and not of the screen. To hide a block at a size of the screen, use the name without the `@`: `{"metadata":{"blockVisibility":{"viewport":{"mobile":false}}}}`.' ),
+							'description' => __( 'Styles without a screen size are for all of them. A block can have others for one size, under its name: `{"style":{"@mobile":{"spacing":{"padding":{"top":"var:preset|spacing|20"}}}}}`. A size with `@container` in its query is about the width of the block around, and not of the screen. To hide a block at a size of the screen, use the name without the `@`: `{"metadata":{"blockVisibility":{"viewport":{"mobile":false}}}}`. It is still on the page then, and everybody can find it, so never hide what only some people may see, such as a price for members.' ),
 							'items'       => array(
 								'type'                 => 'object',
 								'additionalProperties' => false,
@@ -424,6 +424,10 @@ final class WP_Abilities_Block_Catalog {
 						'properties'           => $properties,
 					),
 				),
+				'hint'  => array(
+					'type'        => 'string',
+					'description' => __( 'What to do when nothing was found.' ),
+				),
 			),
 		);
 	}
@@ -439,7 +443,7 @@ final class WP_Abilities_Block_Catalog {
 	 * @param array[]              $items       List of items, each with the `item` to return, a list of more `keywords`,
 	 *                                          and whether it is `insertable`.
 	 * @param callable             $get_details Returns more properties for the name of an item.
-	 * @return array{items: array[]} Output of the ability.
+	 * @return array{items: array[], hint?: string} Output of the ability.
 	 */
 	private function query( array $input, array $items, callable $get_details ): array {
 		$where = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
@@ -457,9 +461,37 @@ final class WP_Abilities_Block_Catalog {
 					continue 2;
 				}
 			}
-			$result[] = isset( $where['names'] ) ? $item + $get_details( $item['name'] ) : $item;
+			$item = isset( $where['names'] ) ? $item + $get_details( $item['name'] ) : $item;
+			// There are more than a hundred, so what is empty or like the others is left out.
+			if ( true === ( $item['can_create'] ?? null ) ) {
+				unset( $item['can_create'] );
+			}
+			if ( false === ( $item['synced'] ?? null ) ) {
+				unset( $item['synced'] );
+			}
+			if ( ! isset( $where['names'] ) ) {
+				unset( $item['block_types'], $item['template_types'] );
+			}
+			$result[] = array_filter( $item, static fn( $value ): bool => '' !== $value && array() !== $value );
 		}
-		return array( 'items' => $result );
+		if ( $result ) {
+			// The ones that the site made for itself.
+			usort( $result, static fn( array $a, array $b ): int => (int) isset( $b['synced'] ) <=> (int) isset( $a['synced'] ) );
+			return array( 'items' => $result );
+		}
+		if ( ! isset( $where['names'] ) ) {
+			$hint = __( 'Nothing has all of these words. Try fewer or other words, or leave out `search` for the whole list.' );
+		} else {
+			$names = array();
+			foreach ( $items as $entry ) {
+				$names[ $entry['item']['name'] ] = array_merge( array( $entry['item']['title'] ), $entry['keywords'] );
+			}
+			$hint = __( 'There is nothing with this name.' ) . WP_Block_Type_Details::suggest( (string) $where['names'][0], $names );
+		}
+		return array(
+			'items' => array(),
+			'hint'  => $hint,
+		);
 	}
 
 	/**

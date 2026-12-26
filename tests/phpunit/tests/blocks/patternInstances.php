@@ -320,10 +320,50 @@ class Tests_Blocks_PatternInstances extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Some blocks save their styles on an element inside of them, and other attributes are only in the HTML.
+	 *
+	 * @dataProvider data_blocks_that_save_their_own_html
+	 */
+	public function test_option_changes_what_a_block_saves_itself( $markup, $attributes, $expected ) {
+		$block = $this->apply_choice( $markup, compact( 'attributes' ) );
+
+		$this->assertSame( $expected, trim( implode( '…', array_filter( $block['innerContent'] ) ) ) );
+		$this->assertNotContains( 'invalid_markup', array_column( WP_Block_Markup::validate( serialize_block( $block ) ), 'code' ) );
+	}
+
+	public function data_blocks_that_save_their_own_html() {
+		return array(
+			'colors of a button'      => array(
+				'<!-- wp:button {"textColor":"base"} --><div class="wp-block-button"><a class="wp-block-button__link has-base-color has-text-color wp-element-button" href="/a/">Go</a></div><!-- /wp:button -->',
+				array(
+					'backgroundColor' => 'base',
+					'textColor'       => 'contrast',
+				),
+				'<div class="wp-block-button"><a class="wp-block-button__link has-contrast-color has-base-background-color has-text-color has-background wp-element-button" href="/a/">Go</a></div>',
+			),
+			'color that is removed'   => array(
+				'<!-- wp:button {"textColor":"base"} --><div class="wp-block-button"><a class="wp-block-button__link has-base-color has-text-color wp-element-button" href="/a/">Go</a></div><!-- /wp:button -->',
+				array( 'textColor' => null ),
+				'<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="/a/">Go</a></div>',
+			),
+			'level of a heading'      => array(
+				'<!-- wp:heading --><h2 class="wp-block-heading">Title</h2><!-- /wp:heading -->',
+				array( 'level' => 3 ),
+				'<h3 class="wp-block-heading">Title</h3>',
+			),
+			'block with inner blocks' => array(
+				'<!-- wp:cover {"overlayColor":"contrast","isUserOverlayColor":true} --><div class="wp-block-cover"><span aria-hidden="true" class="wp-block-cover__background has-contrast-background-color has-background-dim-100 has-background-dim"></span><div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->',
+				array( 'overlayColor' => 'base' ),
+				'<div class="wp-block-cover"><span aria-hidden="true" class="wp-block-cover__background has-base-background-color has-background-dim-100 has-background-dim"></span><div class="wp-block-cover__inner-container">…</div></div>',
+			),
+		);
+	}
+
+	/**
 	 * @expectedIncorrectUsage _wp_update_static_block_wrapper
 	 */
 	public function test_option_that_cannot_work_is_reported() {
-		$this->apply_choice( '<!-- wp:heading --><h2 class="wp-block-heading">Title</h2><!-- /wp:heading -->', array( 'attributes' => array( 'level' => 3 ) ) );
+		$this->apply_choice( '<!-- wp:my-plugin/static --><p>Text</p><!-- /wp:my-plugin/static -->', array( 'attributes' => array( 'level' => 3 ) ) );
 	}
 
 	public function test_option_can_choose_an_option_of_a_nested_pattern() {

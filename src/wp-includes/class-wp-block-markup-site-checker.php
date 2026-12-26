@@ -105,7 +105,17 @@ final class WP_Block_Markup_Site_Checker {
 				$this->allowed_blocks = $allowed_blocks ? array_values( $allowed_blocks ) : array();
 			}
 		}
-		$this->check_blocks( parse_blocks( $content ), 'blocks' );
+		// The content of a menu is what is inside of the block that shows it.
+		$menu = 'wp_navigation' === $post_type ? WP_Block_Type_Registry::get_instance()->get_registered( 'core/navigation' ) : null;
+		$this->check_blocks(
+			parse_blocks( $content ),
+			'blocks',
+			$menu ? array(
+				'type'       => $menu,
+				'attributes' => array(),
+			) : array(),
+			$menu ? array( $menu->name ) : array()
+		);
 		return $this->problems;
 	}
 
@@ -290,8 +300,27 @@ final class WP_Block_Markup_Site_Checker {
 		}
 
 		if ( 'core/pattern' === $block_type->name && ( ! is_string( $attributes['slug'] ?? null ) || ! WP_Block_Patterns_Registry::get_instance()->is_registered( $attributes['slug'] ) ) ) {
-			$this->add_problem( "{$path}.attributes.slug", 'unknown_value', __( 'There is no pattern with this name.' ) );
+			$this->add_problem( "{$path}.attributes.slug", 'unknown_value', __( 'There is no pattern with this name.' ) . self::suggest_pattern( $attributes['slug'] ?? '', false ) );
 		}
+	}
+
+	/**
+	 * Suggests patterns for a name that does not exist.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $name      Name.
+	 * @param bool  $is_synced Whether only synced patterns fit.
+	 * @return string See `WP_Block_Type_Details::suggest()`.
+	 */
+	private static function suggest_pattern( $name, bool $is_synced ): string {
+		$names = array();
+		foreach ( WP_Block_Patterns_Registry::get_instance()->get_all_registered() as $pattern ) {
+			if ( ! $is_synced || ! empty( $pattern['synced'] ) ) {
+				$names[ $pattern['name'] ] = array( $pattern['title'] );
+			}
+		}
+		return is_string( $name ) ? WP_Block_Type_Details::suggest( $name, $names ) : '';
 	}
 
 	/**
@@ -310,7 +339,7 @@ final class WP_Block_Markup_Site_Checker {
 		$ref   = $attributes['ref'] ?? 0;
 		$parts = WP_Block_Pattern_Parts::get( $ref );
 		if ( ! $parts ) {
-			$this->add_problem( "{$path}.attributes.ref", 'unknown_value', is_numeric( $ref ) ? __( 'There is no published synced pattern with this ID.' ) : __( 'There is no synced pattern with this name.' ) );
+			$this->add_problem( "{$path}.attributes.ref", 'unknown_value', is_numeric( $ref ) ? __( 'There is no published synced pattern with this ID.' ) : __( 'There is no synced pattern with this name.' ) . self::suggest_pattern( $ref, true ) );
 			return;
 		}
 
