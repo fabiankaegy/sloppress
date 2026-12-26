@@ -591,6 +591,29 @@ function _wp_get_ability_capabilities( WP_Ability $ability, string $group ): arr
 }
 
 /**
+ * Returns the name of the plugin that an ability is from.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Ability $ability The ability.
+ * @return string The name. When there is no plugin with the prefix of the ability, this is the prefix.
+ */
+function _wp_get_plugin_name_of_ability( WP_Ability $ability ): string {
+	static $names = null;
+
+	if ( null === $names ) {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		$names = array();
+		foreach ( get_plugins() as $file => $plugin ) {
+			$names[ str_contains( $file, '/' ) ? dirname( $file ) : basename( $file, '.php' ) ] = $plugin['Name'];
+		}
+	}
+	$prefix = strstr( $ability->get_name(), '/', true );
+	return wp_strip_all_tags( $names[ $prefix ] ?? ucfirst( str_replace( '-', ' ', $prefix ) ) );
+}
+
+/**
  * Says in a few words what an app can do for somebody: the rights of the person, the scopes and the limits together.
  *
  * It comes from the same rules that decide when the app does something. A single post can still have other rights.
@@ -624,7 +647,7 @@ function wp_get_app_access_summary( WP_User $user, array $caller, array $scopes 
 			'change' => __( 'Change users' ),
 		),
 		'settings' => array( 'change' => __( 'Change settings' ) ),
-		'plugins'  => array( 'change' => __( 'Use what plugins offer' ) ),
+		'plugins'  => array( 'change' => 'plugins' ),
 	);
 
 	// Somebody without an ID, so that nothing asks for what is stored about the user.
@@ -635,6 +658,7 @@ function wp_get_app_access_summary( WP_User $user, array $caller, array $scopes 
 	$person->allcaps = WP_Access_Token_Guard::get_capabilities_with_scopes( $is_super_admin ? get_role( 'administrator' )->capabilities + array_fill_keys( array( 'create_users', 'edit_users', 'delete_users', 'unfiltered_html' ), true ) + $user->allcaps : $user->allcaps, $scopes );
 
 	$answers = array();
+	$plugins = array();
 	$reasons = array();
 	foreach ( wp_get_abilities() as $ability ) {
 		foreach ( _wp_get_ability_cases( $ability ) as $case ) {
@@ -663,6 +687,10 @@ function wp_get_app_access_summary( WP_User $user, array $caller, array $scopes 
 			$kind = $is_read ? 'read' : ( in_array( 'delete', $effects, true ) ? 'delete' : ( in_array( 'live', $effects, true ) ? 'live' : 'change' ) );
 			$kind = 'review' === $limit['access'] ? 'review' : $kind;
 			$word = $words[ $group ][ $kind ] ?? ( $is_read ? null : $words[ $group ]['change'] );
+			if ( 'plugins' === $word ) {
+				$plugins[ $limit['access'] ][] = _wp_get_plugin_name_of_ability( $ability );
+				continue;
+			}
 			if ( $word ) {
 				$answers[ $word ][] = $limit['access'];
 			}
@@ -679,6 +707,14 @@ function wp_get_app_access_summary( WP_User $user, array $caller, array $scopes 
 		if ( isset( $answers[ $word ] ) ) {
 			$summary[ in_array( 'ask', $answers[ $word ], true ) ? 'asks' : 'can' ][] = $word;
 		}
+	}
+	foreach ( $plugins as $answer => $names ) {
+		$names = array_values( array_unique( $names ) );
+		$summary[ 'ask' === $answer ? 'asks' : 'can' ][] = count( $names ) > 2
+			/* translators: %s: Number of plugins. */
+			? sprintf( __( 'Use %s plugins' ), number_format_i18n( count( $names ) ) )
+			/* translators: %s: Names of plugins. */
+			: sprintf( __( 'Use %s' ), wp_sprintf( '%l', $names ) );
 	}
 	return $summary;
 }

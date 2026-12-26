@@ -29,6 +29,22 @@ function wp_admin_app_add_app_permissions_page() {
 add_action( 'admin_menu', 'wp_admin_app_add_app_permissions_page', 11 );
 
 /**
+ * Says next to the application passwords what the limits of apps do not stop.
+ *
+ * @access private
+ */
+function wp_admin_app_print_password_hint() {
+	$url = current_user_can( 'manage_options' ) ? menu_page_url( 'app-permissions', false ) : '';
+	echo '<p class="description">';
+	echo esc_html__( 'An app with an application password can do everything that this account can do over the REST API, and with an administrator even install plugins. Limits for apps do not stop it.' );
+	if ( $url ) {
+		printf( ' <a href="%s">%s</a>', esc_url( $url ), esc_html__( 'App permissions' ) );
+	}
+	echo '</p>';
+}
+add_action( 'wp_create_application_password_form', 'wp_admin_app_print_password_hint' );
+
+/**
  * Registers what the screen can do.
  */
 function wp_admin_app_register_app_permissions_functions() {
@@ -67,14 +83,15 @@ function wp_admin_app_get_app_permissions_screen() {
 
 	$people = array(
 		array(
-			'scope'    => 'everyone',
-			'id'       => '',
-			'name'     => __( 'Everyone' ),
-			'section'  => '',
-			'about'    => __( 'All roles that have no choice of their own' ),
-			'settings' => $get_part( $settings['everyone'] ),
-			'default'  => WP_ABILITY_DEFAULT_CHOICE,
-			'cannot'   => array(),
+			'scope'       => 'everyone',
+			'id'          => '',
+			'name'        => __( 'Everyone' ),
+			'section'     => '',
+			'hasPassword' => false,
+			'about'       => __( 'All roles that have no choice of their own' ),
+			'settings'    => $get_part( $settings['everyone'] ),
+			'default'     => WP_ABILITY_DEFAULT_CHOICE,
+			'cannot'      => array(),
 		),
 	);
 	foreach ( wp_roles()->roles as $id => $role ) {
@@ -88,46 +105,50 @@ function wp_admin_app_get_app_permissions_screen() {
 			}
 		}
 		$people[] = array(
-			'scope'    => 'roles',
-			'id'       => (string) $id,
-			'name'     => translate_user_role( $role['name'] ),
-			'section'  => __( 'Roles' ),
-			'about'    => '',
-			'settings' => $get_part( $settings['roles'][ $id ] ?? null ),
-			'default'  => WP_ABILITY_DEFAULT_CHOICE,
-			'cannot'   => $cannot,
+			'scope'       => 'roles',
+			'id'          => (string) $id,
+			'name'        => translate_user_role( $role['name'] ),
+			'section'     => __( 'Roles' ),
+			'hasPassword' => false,
+			'about'       => '',
+			'settings'    => $get_part( $settings['roles'][ $id ] ?? null ),
+			'default'     => WP_ABILITY_DEFAULT_CHOICE,
+			'cannot'      => $cannot,
 		);
 	}
 	$people[] = array(
-		'scope'    => 'apps',
-		'id'       => WP_ABILITY_SITE_AI,
-		'name'     => __( 'AI features of this site' ),
-		'section'  => __( 'Apps' ),
-		'about'    => __( 'Such as an assistant in the admin' ),
-		'settings' => $get_part( $settings['apps'][ WP_ABILITY_SITE_AI ] ?? null ),
-		'default'  => '',
-		'cannot'   => array(),
+		'scope'       => 'apps',
+		'id'          => WP_ABILITY_SITE_AI,
+		'name'        => __( 'AI features of this site' ),
+		'section'     => __( 'Apps' ),
+		'hasPassword' => false,
+		'about'       => __( 'Such as an assistant in the admin' ),
+		'settings'    => $get_part( $settings['apps'][ WP_ABILITY_SITE_AI ] ?? null ),
+		'default'     => '',
+		'cannot'      => array(),
 	);
 	$people[] = array(
-		'scope'    => 'apps',
-		'id'       => WP_ABILITY_OTHER_APPS,
-		'name'     => __( 'All other apps' ),
-		'section'  => __( 'Apps' ),
-		'about'    => __( 'Also those that connect later' ),
-		'settings' => $get_part( $settings['apps'][ WP_ABILITY_OTHER_APPS ] ?? null ),
-		'default'  => '',
-		'cannot'   => array(),
+		'scope'       => 'apps',
+		'id'          => WP_ABILITY_OTHER_APPS,
+		'name'        => __( 'All other apps' ),
+		'section'     => __( 'Apps' ),
+		'hasPassword' => false,
+		'about'       => __( 'Also those that connect later' ),
+		'settings'    => $get_part( $settings['apps'][ WP_ABILITY_OTHER_APPS ] ?? null ),
+		'default'     => '',
+		'cannot'      => array(),
 	);
 	foreach ( wp_admin_app_get_connected_apps() as $id => $app ) {
 		$people[] = array(
-			'scope'    => 'apps',
-			'id'       => (string) $id,
-			'name'     => '' === $app['name'] ? __( 'Unknown app' ) : $app['name'],
-			'section'  => __( 'Apps' ),
-			'about'    => implode( ', ', array_slice( $app['people'], 0, 3 ) ) . ( count( $app['people'] ) > 3 ? '…' : '' ),
-			'settings' => $get_part( $settings['apps'][ $id ] ?? null ),
-			'default'  => '',
-			'cannot'   => array(),
+			'scope'       => 'apps',
+			'id'          => (string) $id,
+			'name'        => '' === $app['name'] ? __( 'Unknown app' ) : $app['name'],
+			'section'     => __( 'Apps' ),
+			'hasPassword' => ! empty( $app['has_password'] ),
+			'about'       => implode( ', ', array_slice( $app['people'], 0, 3 ) ) . ( count( $app['people'] ) > 3 ? '…' : '' ),
+			'settings'    => $get_part( $settings['apps'][ $id ] ?? null ),
+			'default'     => '',
+			'cannot'      => array(),
 		);
 	}
 
@@ -194,6 +215,7 @@ function wp_admin_app_get_connected_apps() {
 		foreach ( WP_Application_Passwords::get_user_application_passwords( $user->ID ) as $password ) {
 			$id                                 = $password['uuid'];
 			$apps[ $id ]['name']                = $apps[ $id ]['name'] ?? $password['name'];
+			$apps[ $id ]['has_password']        = true;
 			$apps[ $id ]['people'][ $user->ID ] = $user->display_name;
 		}
 	}

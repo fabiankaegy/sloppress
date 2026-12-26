@@ -74,6 +74,7 @@ describe( 'the state of a group', () => {
 		name: 'x',
 		section: '',
 		about: '',
+		hasPassword: false,
 		settings: none,
 		default: 'draft',
 		cannot: [],
@@ -97,6 +98,35 @@ describe( 'the state of a group', () => {
 		] );
 		expect( state.isReadOnly ).toBe( true );
 		expect( state.isUsable ).toBe( true );
+	} );
+
+	it( 'has only choices that mean something else in the group', () => {
+		const get = ( ...cases: Effect[][] ) => {
+			const { options, inherited } = getState( getPerson( {} ), [
+				ability( ...cases ),
+			] );
+			return [ options.map( ( { id } ) => id ).join(), inherited?.id ];
+		};
+		// Such as users: a person always decides.
+		expect( get( [ 'change', 'person', 'always' ] ) ).toEqual( [
+			'off,read,ask',
+			'ask',
+		] );
+		// Such as settings.
+		expect( get( [ 'live', 'delete', 'person' ] ) ).toEqual( [
+			'off,read,ask,all',
+			'ask',
+		] );
+		// Such as media.
+		expect( get( [ 'change' ], [ 'live', 'person' ] ) ).toEqual( [
+			'off,read,ask,draft,all',
+			'draft',
+		] );
+		// Nobody knows what comes.
+		expect( get( [ 'read' ] ) ).toEqual( [
+			'off,read,ask,draft,all',
+			'draft',
+		] );
 	} );
 
 	it( 'takes what everyone has, and then the default', () => {

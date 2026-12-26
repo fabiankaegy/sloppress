@@ -22,7 +22,7 @@ import {
 	getItemCount,
 	type ItemWords,
 } from '@wordpress/routes-admin-app/list';
-import { Link, Text } from '@wordpress/ui';
+import { Link, Notice, Text } from '@wordpress/ui';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- `@wordpress/element` does not have it yet.
 import { useOptimistic } from 'react';
 import { ConfirmDialog, QuestionForm } from '../confirm-dialog';
@@ -98,6 +98,7 @@ export function ConnectedAppsScreen( {
 		stopped,
 		passwordUrl,
 		limitsUrl,
+		permalinks,
 	} = screen;
 	const total = Math.max( screen.total, screen.connections.length );
 	const [ isAsking, setIsAsking ] = useState( false );
@@ -310,6 +311,20 @@ export function ConnectedAppsScreen( {
 					: []
 			}
 		>
+			{ permalinks && (
+				<div className="admin-app__connected-apps-notice">
+					<Notice.Root intent="warning">
+						<Notice.Description>
+							{ __(
+								'Some apps do not find the login of this site, because it has plain permalinks.'
+							) }{ ' ' }
+							<Link href={ permalinks }>
+								{ __( 'Change permalinks' ) }
+							</Link>
+						</Notice.Description>
+					</Notice.Root>
+				</div>
+			) }
 			{ connections.length ? (
 				<AdminList
 					data={ data }
