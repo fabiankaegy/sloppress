@@ -6,14 +6,12 @@ import { signIn } from '../fixtures/user';
 
 const plugin = `<?php
 add_filter( 'pre_wp_mail', static function ( $sent, $mail ) {
-	$mails = get_option( 'e2e_account_mails', array() );
-	$mails[ $mail['to'] ] = $mail['message'];
-	update_option( 'e2e_account_mails', $mails );
+	update_option( 'e2e_account_mail_' . md5( $mail['to'] ), $mail['message'] );
 	return true;
 }, 10, 2 );
 add_action( 'init', static function () {
 	if ( isset( $_GET['e2e_account_mail'] ) ) {
-		wp_send_json( get_option( 'e2e_account_mails', array() )[ $_GET['e2e_account_mail'] ] ?? '' );
+		wp_send_json( get_option( 'e2e_account_mail_' . md5( $_GET['e2e_account_mail'] ), '' ) );
 	}
 } );`;
 
