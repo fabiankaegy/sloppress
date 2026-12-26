@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { Link, Stack, Text } from '@wordpress/ui';
 import type { ComponentType, ReactNode } from 'react';
@@ -31,6 +32,9 @@ export interface AdminPageProps {
 	hasPadding?: boolean;
 }
 
+/** Whether the tab with the focus just went away, because the next screen has tabs of its own. */
+let hadFocus = false;
+
 function AdminNavigation( {
 	items,
 	currentHref,
@@ -39,12 +43,33 @@ function AdminNavigation( {
 }: AdminNavigationConfig & {
 	linkComponent?: ComponentType< { href: string; children?: ReactNode } >;
 } ) {
+	const ref = useRef< HTMLElement >( null );
+	useLayoutEffect( () => {
+		const nav = ref.current;
+		if (
+			hadFocus &&
+			nav?.ownerDocument.activeElement === nav?.ownerDocument.body
+		) {
+			nav?.querySelector< HTMLElement >( '[aria-current]' )?.focus( {
+				preventScroll: true,
+			} );
+		}
+		return () => {
+			hadFocus = !! nav?.contains( nav.ownerDocument.activeElement );
+			// The next screen comes right now, or it is not the one of this tab.
+			queueMicrotask( () => ( hadFocus = false ) );
+		};
+	}, [] );
 	if ( ! items.length ) {
 		return null;
 	}
 	const LinkComponent = linkComponent ?? 'a';
 	return (
-		<nav aria-label={ ariaLabel } className="admin-app__page-navigation">
+		<nav
+			ref={ ref }
+			aria-label={ ariaLabel }
+			className="admin-app__page-navigation"
+		>
 			{ /* eslint-disable jsx-a11y/no-redundant-roles -- Safari+VoiceOver requires role="list" when list-style is none. */ }
 			<Stack
 				render={ <ul role="list" /> }

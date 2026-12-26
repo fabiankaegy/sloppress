@@ -711,8 +711,13 @@ function wp_admin_app_read_list_filters( $body ) {
 		$first     = array_shift( $options );
 		$filters[] = array(
 			'name'         => $name,
-			// The label of the classic screen is "Filter by comment type".
-			'label'        => 'comment_type' === $name ? __( 'Type' ) : ( $label ? trim( $label->textContent ) : $first['label'] ?? $name ),
+			'label'        => match ( $name ) {
+				// The labels of the classic screen are sentences, such as "Filter by comment type".
+				'comment_type' => __( 'Type' ),
+				'm' => __( 'Date' ),
+				'cat' => __( 'Category' ),
+				default => mb_ucfirst( preg_replace( '/^Filter by /i', '', $label ? trim( $label->textContent ) : $first['label'] ?? $name ) ),
+			},
 			'defaultValue' => $first['value'] ?? '',
 			'elements'     => $options,
 		);
