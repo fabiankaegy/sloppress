@@ -341,12 +341,12 @@ function _wp_end_connected_apps_after_password_change(
  * @since 7.3.0
  * @access private
  *
- * @param int     $user_id       The ID of the user.
- * @param WP_User $old_user_data The user before the change.
+ * @param int          $user_id       The ID of the user.
+ * @param WP_User|null $old_user_data Optional. The user before the change. Some plugins do the action without it.
  */
-function _wp_end_connected_apps_after_profile_update( $user_id, $old_user_data ) {
+function _wp_end_connected_apps_after_profile_update( $user_id, $old_user_data = null ) {
 	$user = get_userdata( $user_id );
-	if ( $user && $user->user_pass !== $old_user_data->user_pass ) {
+	if ( $user && isset( $old_user_data->user_pass ) && $user->user_pass !== $old_user_data->user_pass ) {
 		WP_Connected_Apps::end_everywhere( $user_id );
 	}
 }

@@ -475,12 +475,12 @@ function _wp_refuse_password_with_login_steps( $user ) {
  *
  * @access private
  *
- * @param int     $user_id  The user.
- * @param WP_User $old_user The user before the change.
+ * @param int          $user_id  The user.
+ * @param WP_User|null $old_user Optional. The user before the change. Some plugins do the action without it.
  */
-function _wp_end_login_wait_after_new_password( $user_id, $old_user ) {
+function _wp_end_login_wait_after_new_password( $user_id, $old_user = null ) {
 	$user = get_userdata( $user_id );
-	if ( $user && $user->user_pass !== $old_user->user_pass ) {
+	if ( $user && isset( $old_user->user_pass ) && $user->user_pass !== $old_user->user_pass ) {
 		WP_Login_Limit::end_wait( $user );
 	}
 }

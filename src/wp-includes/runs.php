@@ -523,12 +523,12 @@ function _wp_check_runs_after_new_password( $password, $user_id, $old_user = nul
  * @since 7.3.0
  * @access private
  *
- * @param int     $user_id  ID of the user.
- * @param WP_User $old_user The user from before.
+ * @param int          $user_id  ID of the user.
+ * @param WP_User|null $old_user Optional. The user from before. Some plugins do the action without it.
  */
-function _wp_check_runs_after_profile_update( $user_id, $old_user ): void {
+function _wp_check_runs_after_profile_update( $user_id, $old_user = null ): void {
 	$user = get_userdata( $user_id );
-	if ( $user && $user->user_pass !== $old_user->user_pass ) {
+	if ( $user && isset( $old_user->user_pass ) && $user->user_pass !== $old_user->user_pass ) {
 		update_user_meta( $user_id, WP_Run_Owner::PASSWORD_META, microtime( true ) );
 		_wp_check_runs_on_sites( (int) $user_id, true );
 	}
