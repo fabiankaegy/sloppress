@@ -204,7 +204,8 @@ function wp_ai_client_generate_in_run( WP_Run $run, string $name, WP_AI_Client_P
  *                                     model and its settings. These have to be the same each time, without the time or
  *                                     anything else that changes. Otherwise, the provider reads the whole conversation
  *                                     again for each answer, which can cost ten times as much. See
- *                                     WP_AI_Client_Prompt_Builder::will_be_continued().
+ *                                     WP_AI_Client_Prompt_Builder::will_be_continued(). It must not ask for several
+ *                                     candidates, because the calls of all of them happen.
  * @return GenerativeAiResult|WP_Error The last answer.
  *
  * @throws WP_Run_Pause When another request goes on.

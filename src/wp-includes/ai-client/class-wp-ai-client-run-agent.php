@@ -9,8 +9,10 @@
 
 use WordPress\AiClient\Messages\DTO\Message;
 use WordPress\AiClient\Messages\DTO\MessagePart;
+use WordPress\AiClient\Messages\DTO\ModelMessage;
 use WordPress\AiClient\Messages\DTO\UserMessage;
 use WordPress\AiClient\Providers\Http\Exception\ResponseException;
+use WordPress\AiClient\Results\DTO\Candidate;
 use WordPress\AiClient\Results\DTO\GenerativeAiResult;
 use WordPress\AiClient\Tools\DTO\FunctionCall;
 use WordPress\AiClient\Tools\DTO\FunctionResponse;
@@ -156,7 +158,7 @@ final class WP_AI_Client_Run_Agent {
 				}
 			}
 			if ( ! $calls ) {
-				return $result;
+				return self::join_texts( $result );
 			}
 			foreach ( $this->call_all( $calls, $turn ) as $response ) {
 				// One message for each, because providers want it like that.
@@ -878,11 +880,39 @@ final class WP_AI_Client_Run_Agent {
 		$messages[] = new UserMessage( array( new MessagePart( __( 'Your time is over. Do not call a function. Say in a few short sentences what is not done yet, with names or numbers, in the language of the request. The person reads this, and decides if you can go on.' ) ) ) );
 		$result     = wp_ai_client_generate_in_run( $this->run, "time-$round-missing", $this->get_whole_prompt( $messages ) );
 		try {
-			return is_wp_error( $result ) ? '' : wp_html_excerpt( $result->toText(), 1000, '…' );
+			return is_wp_error( $result ) ? '' : wp_html_excerpt( self::join_texts( $result )->toText(), 1000, '…' );
 		} catch ( RuntimeException $error ) {
 			// There is no text in it.
 			return '';
 		}
+	}
+
+	/**
+	 * Makes one text of all texts in an answer, because GenerativeAiResult::toText() only returns the first one. The text
+	 * can also be behind a candidate that only has a thought.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param GenerativeAiResult $result The answer.
+	 */
+	private static function join_texts( GenerativeAiResult $result ): GenerativeAiResult {
+		$candidates = $result->getCandidates();
+		$parts      = array_merge( ...array_map( static fn( Candidate $candidate ) => $candidate->getMessage()->getParts(), $candidates ) );
+		$is_text    = static fn( MessagePart $part ): bool => null !== $part->getText() && $part->getChannel()->isContent();
+		$texts      = array_map( static fn( MessagePart $part ) => $part->getText(), array_filter( $parts, $is_text ) );
+		if ( ! $texts || ( 1 === count( $texts ) && 1 === count( $candidates ) ) ) {
+			return $result;
+		}
+
+		$others = array_filter( $parts, static fn( MessagePart $part ): bool => ! $is_text( $part ) );
+		return new GenerativeAiResult(
+			$result->getId(),
+			array( new Candidate( new ModelMessage( array( ...$others, new MessagePart( implode( "\n\n", $texts ) ) ) ), end( $candidates )->getFinishReason() ) ),
+			$result->getTokenUsage(),
+			$result->getProviderMetadata(),
+			$result->getModelMetadata(),
+			$result->getAdditionalData()
+		);
 	}
 
 	/**

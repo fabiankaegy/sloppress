@@ -465,10 +465,10 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 			static fn() => array( 'I look at both now.', array( 'test/do', array( 'x' => 1 ) ), array( 'test/do', array( 'x' => 2 ) ) ),
 			static function ( $responses ) use ( &$got ) {
 				$got = $responses;
-				return 'Done.';
+				return array( 'I am done.', 'Both are fine.' );
 			},
 		);
-		$this->assertSame( 'Done.', $this->start()->result );
+		$this->assertSame( "I am done.\n\nBoth are fine.", $this->start()->result, 'The answer has all of its texts.' );
 		$this->assertSame( array( array( 'x' => 1 ), array( 'x' => 2 ) ), $this->did );
 		$this->assertCount( 2, $got );
 	}
