@@ -612,7 +612,7 @@ An agent that changes one heading should not have to read and send the whole pag
 - Nobody overwrites someone else. A reference is made from the markup of the block, so it stops working when the block changes. A change also fails while the post is open in the editor, which would overwrite it with the next save.
 - Changes to the same post run one after another, also the ones of `core/content-update` and `core/content-delete`. Core saves all fields of a post, so a new title would otherwise bring the old content back. The rows of these locks stay in the options table, because deleting them made MySQL stop waiting requests with a deadlock.
 - Each change has a revision of core that says what changed, and the editor shows this in the list of revisions. The content before the change always has one too, so that undoing is exact. Undoing fails when the content changed again after it.
-- The search also finds what somebody should repair: blocks with problems, images without an alternative text, and items without a featured image. For this, an agent opened each post before.
+- The search also finds what somebody should repair: blocks with problems, images without an alternative text, and items without a featured image. For this, an agent opened each post before. `unfinished` has what is easy to forget: buttons without a link, links to nothing on this site, and a second main heading. It sends no requests, so it knows nothing about other sites. The rules for images and buttons are the ones of the checks in the editor.
 - When a search finds nothing, the answer has a `hint` that says how to go on.
 - `replace` changes an exact text and nothing else, in one block or in the whole item. It has to be there as often as the agent says, so that it never changes more than expected. It does not look into tags, addresses, or the design.
 - Clients send a request again on their own when an answer takes too long. For ten minutes, the same request of the same person does nothing twice, and gets the first answer again, with `repeated`. After any other change to the item, it counts as a new one.
@@ -620,7 +620,8 @@ An agent that changes one heading should not have to read and send the whole pag
 - Either all changes are saved, or none. Changes that add a problem are refused, but problems that are already there, or that come from a pattern, are not.
 - The locks that people set in the editor also apply here.
 - Updating a block with no attributes repairs it, like "Attempt recovery" in the editor. The editor drops what does not fit, without a word. Here that is an error with each text and link that would be gone, until the agent puts it somewhere else in the same call, or says that it can go.
-- There is one way to write blocks. Every ability with `blocks` takes the same format, makes the same checks, and returns the same errors. A pattern becomes a copy of its blocks, but a synced pattern always stays a reference. Raw `content` is saved without these checks, as in core.
+- There is one way to write blocks. Every ability with `blocks` takes the same format, makes the same checks, and returns the same errors. A pattern becomes a copy of its blocks, but a synced pattern always stays a reference. Raw `content` is saved without these checks, as in core, and the answer has its `problems`.
+- **HTML in place of blocks is a problem** (`raw_html`): text or layout in a Custom HTML block, and controls or inline styles in a text. It works, but nobody can change it in the editor. Frames and scripts of other services are fine. The search for problems leaves it out, because people can want it.
 
 - **PHP:** `WP_Block_Markup::create_content()`, `::read()`, `::search()`, and `::edit()`, with `class-wp-block-markup-editor.php`, and `abilities/class-wp-abilities-content-blocks.php`. `class-wp-abilities-design-content.php` next to it finds everything that is not a post or page. The upstream file `abilities.php` only loads it. In the upstream file `abilities/class-wp-abilities-content.php`, the description of `core/content-query` sends agents to these abilities, because reading `content` is what costs them most, updating and deleting use `run_alone()`, and creating takes `blocks`. `default-filters.php` adds `summary` to the revisions in the REST API, and the hint to `core/content-update` for someone who sends `blocks`.
 - **JavaScript:** the timeline in `gutenberg/packages/editor/src/components/post-revisions-timeline/` shows `summary`, which `private-selectors.ts` requests.
@@ -870,6 +871,21 @@ All of them open and save without a page load. The app asks before unsaved chang
 - `gutenberg/routes/admin-app/use-commands.ts`, `gutenberg/routes/admin-post-list/action-commands.tsx` and `gutenberg/packages/editor/src/components/post-actions/commands.tsx`: the actions.
 
 **Tests:** `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/phpunit/tests/rest-api/rest-admin-search-controller.php`, `tests/e2e/specs/command-palette.test.js`, and the tests next to the JavaScript. In `gutenberg/test/e2e/specs/`, `editor/various/patterns.spec.js` and `site-editor/command-center.spec.js` do not expect the heading "Suggestions" of upstream.
+
+### Plugins can add actions to the header of every screen
+
+**Intent:** A plugin adds "Automate…" to the menu ⋮ of the comments, or of any other screen. Before, only the lists of posts, patterns and templates had a way, and WordPress has no hook for the place next to the title.
+
+**How it works:** `wp_register_screen_actions( 'acme', 'edit-comments', … )` is a thin function for `wp_register_entity_actions()`, with the kind `screen` and the context `page-header`. So there is one registry and one format, and nobody has to know that a screen is an "entity". `README.md` in `gutenberg/routes/admin-screen/` has an example.
+
+- An action is in the menu, unless it has `isPrimary`. It never is the main button, and on a phone it is always in the menu, because the header belongs to the screen.
+- `permission_callback`, `href` and `icon` work for the actions of entities in a header too. What the user can not use never gets to the browser, also not with the REST API. The actions of screens are not in the REST API at all, because they come with the screen.
+- The import map of each screen has the script modules of all of them, because it can not change when another screen opens. A module loads with the first click.
+- A link with the class `page-title-action`, printed from any hook inside of a screen, is still a button of the header.
+
+**Files:** `src/wp-includes/entity-actions.php`, `src/wp-admin/includes/admin-app-header-actions.php`, and `plugin-actions.tsx` and `screen.tsx` in `gutenberg/routes/admin-app/`.
+
+**Tests:** `tests/e2e/specs/admin-app-header-actions.test.js` with the example plugin `tests/e2e/assets/admin-app-header-actions.php`, `tests/phpunit/tests/admin/wpAdminAppHeaderActions.php`, `tests/phpunit/tests/entity-actions.php`, and `tests/phpunit/tests/rest-api/rest-entity-actions-controller.php`.
 
 ### Changes show right away
 

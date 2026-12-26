@@ -129,7 +129,7 @@ final class WP_Abilities_Block_Markup {
 									),
 									'code'     => array(
 										'type' => 'string',
-										'enum' => array( 'invalid_markup', 'outdated_markup', 'ignored_attribute', 'unknown_block', 'html_outside_blocks', 'not_checked', 'wrong_nesting', 'unknown_value', 'unsupported_style', 'unsafe_html' ),
+										'enum' => array( 'invalid_markup', 'outdated_markup', 'ignored_attribute', 'unknown_block', 'html_outside_blocks', 'not_checked', 'wrong_nesting', 'unknown_value', 'unsupported_style', 'unsafe_html', 'raw_html' ),
 									),
 									'message'  => array(
 										'type' => 'string',
