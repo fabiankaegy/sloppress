@@ -214,6 +214,7 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 
 		// These calls are those of a program. For people with a browser, see Tests_Login_AccountChanges.
 		add_filter( 'wp_is_request_of_program', '__return_true' );
+		add_filter( 'wp_can_program_change_account', '__return_true' );
 
 		reset_phpmailer_instance();
 

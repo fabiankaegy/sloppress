@@ -183,8 +183,8 @@ function _wp_is_program() {
 	}
 
 	/**
-	 * Filters whether a program makes this request. It can then change passwords and email addresses, and create
-	 * application passwords, without a confirmation of the person.
+	 * Filters whether a program makes this request. It can then change the passwords and email addresses of others, and
+	 * create application passwords, without a confirmation of the person.
 	 *
 	 * It is for a plugin that logs programs in with something else than an application password. Never return true for a
 	 * request of a browser: somebody with a stolen session could then take over the account. It does not run for a request
@@ -203,8 +203,8 @@ function _wp_is_program() {
  * With a stolen session, or at an open computer, somebody could otherwise take over the account: with a new password, or
  * with a new address and the link for a new password.
  *
- * It is for the forms and for requests. A program with an application password has no session that somebody could steal,
- * and the functions of PHP, WP-CLI and the link for a new password do not ask. Any other request without a session is
+ * It is for the forms and for requests. A program with an application password can not be asked. It can change the accounts
+ * of others, and never its own. The functions of PHP, WP-CLI and the link for a new password do not ask. Any other request without a session is
  * refused, also one of a connected app.
  *
  * @access private
@@ -222,11 +222,36 @@ function _wp_check_account_change( WP_User $account, $email, #[\SensitiveParamet
 		return true;
 	}
 
-	if ( _wp_is_account_confirmed() || _wp_is_program() ) {
+	if ( _wp_is_account_confirmed() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 		return true;
 	}
 
-	$user  = wp_get_current_user();
+	$user = wp_get_current_user();
+	if ( _wp_is_program() ) {
+		/**
+		 * Filters whether a program, such as one with an application password, can change the password or the email
+		 * address of an account.
+		 *
+		 * By default, it can not for the account that it belongs to: a stolen application password would otherwise take
+		 * over that account. It can for others, when the user has the right to edit them. Refusing that would break
+		 * scripts that manage users, and protect nothing, because the application password of an administrator can
+		 * create another administrator anyway. Return false for a site that wants it strict.
+		 *
+		 * @since 7.3.0
+		 *
+		 * @param bool    $is_allowed Whether the program can change it.
+		 * @param WP_User $account    The account.
+		 */
+		if ( apply_filters( 'wp_can_program_change_account', $account->ID !== $user->ID, $account ) ) {
+			return true;
+		}
+		return new WP_Error(
+			'account_not_for_programs',
+			__( 'A program can not change the password or the email address of this account. Please do that in the profile, or with WP-CLI.' ),
+			array( 'status' => 403 )
+		);
+	}
+
 	$is_on = WP_Two_Factor::is_on( $user->ID );
 	if ( ! is_string( $proof ) || '' === trim( $proof ) ) {
 		$result = new WP_Error(
