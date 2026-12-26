@@ -680,6 +680,43 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->assertSame( 1, $asked );
 	}
 
+	public function test_a_question_says_who_asks_and_has_its_parts(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$post = self::factory()->post->create( array( 'post_title' => 'Hello' ) );
+		$get  = fn( array $caller ): array => $this->run_for_app(
+			'core/content-update',
+			array(
+				'where' => array(
+					'type' => 'post',
+					'id'   => $post,
+				),
+				'data'  => array( 'title' => 'New' ),
+			),
+			$caller
+		)->get_error_data()['question'];
+
+		$question = $get(
+			array(
+				'type' => 'app',
+				'name' => 'Notebook',
+			)
+		);
+		$this->assertSame( 'The app “Notebook” asks:', $question['asker'] );
+		$this->assertSame( "$question[asker] $question[sentence]", $question['message'] );
+		$this->assertStringContainsString( 'Hello', $question['parts']['heading'] );
+		$this->assertSame( 'Title', $question['parts']['changes'][0]['label'] );
+		$this->assertTrue( $question['can_group'] );
+		$this->assertSame( 'The assistant asks:', $get( array( 'type' => 'ai' ) )['asker'] );
+		$this->assertSame( 'An app asks:', $get( array( 'type' => 'app' ) )['asker'] );
+	}
+
+	public function test_a_question_that_is_an_error_asks_nobody(): void {
+		wp_set_current_user( self::$users['administrator'] );
+		$this->register( 'test/gone', array(), array( 'subject' => static fn() => array( 'question' => new WP_Error( 'gone', 'Gone.' ) ) ) );
+		$this->assert_code( 'gone', $this->run_for_app( 'test/gone' ) );
+		$this->assertSame( 0, self::$runs );
+	}
+
 	public function test_a_yes_for_several_changes_is_only_for_agents_of_this_site(): void {
 		wp_set_current_user( self::$users['administrator'] );
 		$post = self::factory()->post->create();
@@ -700,10 +737,10 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$ai   = array( 'type' => 'ai' );
 		$app  = array( 'type' => 'app' );
 		$this->assertSame( "ability-scope-change:post:$post", $get( 'One', $ai )['key'] );
-		$this->assertStringContainsString( 'next changes', $get( 'One', $ai )['message'] );
+		$this->assertStringContainsString( 'without asking', $get( 'One', $ai )['note'] );
 		$this->assertNotSame( $get( 'One', $app )['key'], $get( 'Two', $app )['key'], 'An app could ask about something harmless, and then do something else.' );
 		$this->assertNotSame( $get( 'One', $ai, $app )['key'], $get( 'Two', $ai, $app )['key'] );
-		$this->assertStringNotContainsString( 'next changes', $get( 'One', $ai, $app )['message'] );
+		$this->assertSame( '', $get( 'One', $ai, $app )['note'] );
 	}
 
 	public function test_everything_else_needs_no_question_then(): void {

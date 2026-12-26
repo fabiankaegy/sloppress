@@ -889,6 +889,10 @@ function _wp_get_reason_of_app( $reason ): string {
 function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	$callers = wp_get_ability_callers();
 	$subject = $ability->get_subject( $input );
+	if ( is_wp_error( $subject['question'] ?? null ) ) {
+		// The ability knows already that this can not happen.
+		return $subject['question'];
+	}
 	if ( is_array( $subject['question'] ?? null ) && ! empty( $subject['question']['key'] ) && ! empty( $subject['question']['message'] ) ) {
 		return wp_ask_person( $subject['question'] );
 	}
@@ -903,24 +907,38 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	 * Someone who agreed to a change of a page does not want to agree to the next ten. An agent of this site remembers that for
 	 * its task. An app from outside brings the answer itself, so there it only counts for what the person has seen.
 	 */
-	$is_own     = array_all( $callers, static fn( $caller ) => 'ai' === $caller['type'] );
-	$scope      = $is_own ? $ability->get_approval_scope( $input ) : null;
-	$is_unnamed = 'ai' === $callers[0]['type'] && empty( $callers[0]['name'] );
-	$name       = $is_unnamed ? __( 'The assistant' ) : _wp_get_ability_caller_name( $callers[0] );
-	$reason     = _wp_get_reason_of_app( is_array( $input ) ? ( $input['reason'] ?? '' ) : '' );
-	/* translators: 1: Name of an app. 2: Why it wants to do something, in its own words and in quotes. */
-	$reason   = '' === $reason ? '' : ' ' . sprintf( __( '%1$s says why: %2$s' ), $name, _wp_quote_for_question( $reason ) );
+	$is_own   = array_all( $callers, static fn( $caller ) => 'ai' === $caller['type'] );
+	$scope    = $is_own ? $ability->get_approval_scope( $input ) : null;
 	$sentence = $ability->describe( $input );
 	$who      = array_map( static fn( $caller ) => array( $caller['type'], $caller['id'] ?? '' ), $callers );
+	if ( empty( $callers[0]['name'] ) ) {
+		$name  = 'ai' === $callers[0]['type'] ? __( 'The assistant' ) : _wp_get_ability_caller_name( $callers[0] );
+		$asker = 'ai' === $callers[0]['type'] ? __( 'The assistant asks:' ) : __( 'An app asks:' );
+	} else {
+		// The app chose its name, so it is in quotes.
+		$name = _wp_quote_for_question( _wp_get_ability_caller_name( $callers[0] ) );
+		/* translators: %s: Name, in quotes. */
+		$asker = sprintf( 'ai' === $callers[0]['type'] ? __( '%s asks:' ) : __( 'The app %s asks:' ), $name );
+	}
+	$notes  = $scope ? array( __( 'It can then change this again without asking, until this request ends.' ) ) : array();
+	$reason = _wp_get_reason_of_app( is_array( $input ) ? ( $input['reason'] ?? '' ) : '' );
+	if ( '' !== $reason ) {
+		/* translators: 1: Name of an app. 2: Why it wants to do something, in its own words and in quotes. */
+		$notes[] = sprintf( __( '%1$s says why: %2$s' ), $name, _wp_quote_for_question( $reason ) );
+	}
 	return wp_ask_person(
 		array(
 			// The answer only counts for the app that asked, the same input, and what the item was when the person saw the question.
-			'key'     => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $who, $input, $subject, $sentence ) ) ),
-			/* translators: 1: Name of an app. 2: What it wants to do, as a question or a sentence, such as "Delete “Summer menu” for good?". */
-			'message' => sprintf( __( '%1$s asks: %2$s' ), $name, $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ) . $reason,
-			'button'  => $ability->get_button( $input ),
-			'url'     => $subject['url'],
-			'hint'    => $subject['url']
+			'key'       => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $who, $input, $subject, $sentence ) ) ),
+			'message'   => "$asker $sentence",
+			'asker'     => $asker,
+			'sentence'  => $sentence,
+			'parts'     => $ability->get_question_parts( $input ),
+			'note'      => implode( ' ', $notes ),
+			'can_group' => $ability->can_group_question( $input ),
+			'button'    => $ability->get_button( $input ),
+			'url'       => $subject['url'],
+			'hint'      => $subject['url']
 				/* translators: %s: URL. */
 				? sprintf( __( 'A person can do it at %s instead. Give them this link.' ), $subject['url'] )
 				: __( 'A person can do it in the admin of the site instead. Tell them what to do.' ),

@@ -425,12 +425,17 @@ final class WP_Run implements JsonSerializable {
 	}
 
 	/**
-	 * Returns how many changes to the site are in the log. See the `wp_ability_changed` action.
+	 * Returns how many things on the site it changed. See the `wp_change_noted` action.
 	 *
 	 * @since 7.3.0
 	 */
 	public function count_changes(): int {
-		return WP_Run_Store::count_events( $this->id, 'change' );
+		$items = array();
+		foreach ( WP_Run_Store::get_events( $this->id, 0, PHP_INT_MAX, array( 'change' ) ) as $event ) {
+			// An item can be there twice, for example when it was updated and then moved to the trash.
+			$items[ WP_Run_Record::get_key( $event['data']['object'] ) ] = true;
+		}
+		return count( $items );
 	}
 
 	/**
@@ -478,6 +483,16 @@ final class WP_Run implements JsonSerializable {
 	public function get_change_id(): string {
 		$change = $this->get_settings()['change'] ?? '';
 		return '' === $change ? $this->id : $change;
+	}
+
+	/**
+	 * Whether a person asked for this, and can come back to it. See wp_get_request().
+	 *
+	 * @since 7.3.0
+	 */
+	public function is_request(): bool {
+		// The type can be gone, so it is stored with the run.
+		return ! empty( $this->get_settings()['is_request'] ) || ! empty( WP_Run_Types_Registry::get_instance()->get( $this->type )['is_request'] );
 	}
 
 	/**

@@ -956,7 +956,7 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 				'reason' => 'Because.',
 			)
 		);
-		$this->assertStringContainsString( 'Bot says why: “Because.”', $result->get_error_data()['question']['message'] );
+		$this->assertStringContainsString( '“Bot” says why: “Because.”', $result->get_error_data()['question']['note'] );
 	}
 
 	public function test_the_newer_changes_are_the_newest_revision(): void {

@@ -5,6 +5,10 @@ use WordPress\AiClient\Messages\DTO\MessagePart;
 use WordPress\AiClient\Messages\DTO\ModelMessage;
 use WordPress\AiClient\Providers\DTO\ProviderMetadata;
 use WordPress\AiClient\Providers\Enums\ProviderTypeEnum;
+use WordPress\AiClient\Providers\Http\Exception\ClientException;
+use WordPress\AiClient\Providers\Http\Exception\NetworkException;
+use WordPress\AiClient\Providers\Http\Exception\ResponseException;
+use WordPress\AiClient\Providers\Http\Exception\ServerException;
 use WordPress\AiClient\Providers\Models\Contracts\ModelInterface;
 use WordPress\AiClient\Providers\Models\DTO\ModelConfig;
 use WordPress\AiClient\Providers\Models\DTO\ModelMetadata;
@@ -221,8 +225,8 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 			static fn() => 'Both are new.',
 		);
 
-		// Visitors see both, so each one needs a yes.
-		$run = $this->answer( $this->answer( $this->start(), array( 'action' => 'accept' ) ), array( 'action' => 'accept' ) );
+		// Visitors see both, so they need a yes.
+		$run = $this->answer( $this->start(), self::accept( '0', '1' ) );
 		$this->assertSame( 'Both are new.', $run->result, wp_json_encode( $run->get_events() ) );
 		$this->assertSame( 3, $this->model->paid );
 		foreach ( $posts as $post ) {
@@ -239,10 +243,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 			array( $last['done'], $last['total'], $last['object']['type'], $last['object']['id'] )
 		);
 
-		// Each one can go back.
-		foreach ( $changes as $change ) {
-			$this->assertNotWPError( wp_get_ability( $change['undo']['ability'] )->execute( $change['undo']['input'] ) );
-		}
+		$this->assertNotWPError( wp_undo_change( $run->get_change_id() ) );
 		$this->assertStringContainsString( 'Old', get_post( $posts[0] )->post_content );
 	}
 
@@ -268,6 +269,164 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * Returns a yes to some lines of a question.
+	 */
+	private static function accept( string ...$items ): array {
+		return array(
+			'action'  => 'accept',
+			'content' => array( 'items' => $items ),
+		);
+	}
+
+	public function test_several_things_in_one_step_are_one_question() {
+		$this->register_ability( array( 'destructive' => true ) );
+		$content            = '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->';
+		$posts              = self::factory()->post->create_many(
+			3,
+			array(
+				'post_content' => $content,
+				'post_title'   => 'Post',
+			)
+		);
+		$got                = null;
+		$this->model->turns = array(
+			static fn() => array_merge(
+				array_map( static fn( $id ) => self::replace( $id, 'One', 'Two' ), $posts ),
+				array(
+					array( 'test/do', array( 'x' => 1 ) ),
+				)
+			),
+			static function ( $responses ) use ( &$got ) {
+				$got = $responses;
+				return 'Done.';
+			},
+		);
+
+		$run      = $this->start();
+		$question = current( $run->get_questions() );
+		$this->assertSame( 'The assistant asks: Change 3 posts, which visitors see?', $question['message'] );
+		$this->assertSame( 'Change 3 posts, which visitors see?', $question['parts']['heading'] );
+		$this->assertStringContainsString( 'until this request ends', $question['note'] );
+		$this->assertCount( 3, $question['items'], 'What can destroy something is a question of its own.' );
+		$this->assertStringStartsWith( 'Change “Post” (Post), which visitors see?', $question['items'][0]['message'] );
+		$this->assertSame( 'Change', $question['button'] );
+		foreach ( array( self::accept(), self::accept( '3' ), array( 'action' => 'accept' ) ) as $wrong ) {
+			$this->assertWPError( $run->answer( array_key_first( $run->get_questions() ), $wrong ) );
+		}
+
+		$run = $this->answer( $run, self::accept( '0', '2' ) );
+		$this->assertStringContainsString( 'Two', get_post( $posts[0] )->post_content );
+		$this->assertStringContainsString( 'One', get_post( $posts[1] )->post_content );
+		$this->assertStringContainsString( 'Two', get_post( $posts[2] )->post_content );
+		$this->assertSame( 'test/do', current( $run->get_questions() )['ability'] );
+
+		$run = $this->answer( $run, array( 'action' => 'decline' ) );
+		$this->assertSame( 'Done.', $run->result );
+		$this->assertSame( array( null, 'person_declined', null, 'person_declined' ), array_map( static fn( $response ) => $response['code'] ?? null, $got ) );
+		$this->assertStringContainsString( 'Leave this one', $got[1]['error'] );
+		$this->assertCount( 2, $this->get_events( $run, 'change' ) );
+	}
+
+	public function test_different_things_in_one_step_have_a_question_each() {
+		$posts              = self::factory()->post->create_many( 2, array( 'post_content' => '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->' ) );
+		$this->model->turns = array(
+			static fn() => array(
+				self::replace( $posts[0], 'One', 'Two' ),
+				array(
+					'core/content-update',
+					array(
+						'where' => array(
+							'type' => 'post',
+							'id'   => $posts[1],
+						),
+						'data'  => array( 'status' => 'draft' ),
+					),
+				),
+			),
+		);
+		$question           = current( $this->start()->get_questions() );
+		$this->assertSame( 'The assistant asks for 2 things at once.', $question['message'] );
+		$this->assertSame( array( null, null ), array_column( $question['items'], 'parts' ) );
+		$this->assertStringStartsWith( 'Hide “', $question['items'][1]['message'] );
+		$this->assertSame( 'Allow', $question['button'] );
+	}
+
+	public function test_a_no_with_a_reason_is_for_all_of_them() {
+		$posts              = self::factory()->post->create_many( 2, array( 'post_content' => '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->' ) );
+		$this->model->turns = array(
+			static fn() => array_map( static fn( $id ) => self::replace( $id, 'One', 'Two' ), $posts ),
+			static fn( $responses ) => implode( ' ', array_column( $responses, 'error' ) ),
+		);
+		$run                = $this->answer(
+			$this->start(),
+			array(
+				'action' => 'decline',
+				'reason' => 'Only the drafts.',
+			)
+		);
+		$this->assertSame( 2, substr_count( $run->result, 'Only the drafts.' ) );
+		$this->assertStringContainsString( 'One', get_post( $posts[0] )->post_content );
+	}
+
+	public function test_the_yes_is_for_what_the_person_saw() {
+		$posts              = self::factory()->post->create_many(
+			2,
+			array(
+				'post_status' => 'draft',
+				'post_title'  => 'Old',
+				'post_date'   => '2020-01-01 00:00:00',
+			)
+		);
+		$this->model->turns = array(
+			static fn() => array_map(
+				static fn( $id ) => array(
+					'core/content-update',
+					array(
+						'where' => array(
+							'type' => 'post',
+							'id'   => $id,
+						),
+						'data'  => array( 'status' => 'publish' ),
+					),
+				),
+				$posts
+			),
+			static fn() => 'Done.',
+		);
+		$run                = $this->start();
+		wp_update_post(
+			array(
+				'ID'         => $posts[1],
+				'post_title' => 'New',
+			)
+		);
+		$run = $this->answer( $run, self::accept( '0', '1' ) );
+		$this->assertSame( 'publish', get_post_status( $posts[0] ) );
+		$this->assertSame( 'draft', get_post_status( $posts[1] ) );
+		$this->assertStringContainsString( 'Publish “New”?', current( $run->get_questions() )['message'] );
+	}
+
+	public function test_the_model_learns_to_do_things_in_one_step() {
+		$posts              = self::factory()->post->create_many( 2, array( 'post_content' => '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->' ) );
+		$hints              = array();
+		$this->model->turns = array(
+			static fn() => array( self::replace( $posts[0], 'One', 'Two' ) ),
+			static function ( $responses ) use ( &$hints, $posts ) {
+				$hints[] = $responses[0]['hint'] ?? '';
+				return array( self::replace( $posts[1], 'One', 'Two' ) );
+			},
+			static function ( $responses ) use ( &$hints ) {
+				$hints[] = $responses[0]['hint'] ?? '';
+				return 'Done.';
+			},
+		);
+		$run                = $this->answer( $this->answer( $this->start(), array( 'action' => 'accept' ) ), array( 'action' => 'accept' ) );
+		$this->assertSame( 'Done.', $run->result );
+		$this->assertStringNotContainsString( 'in one step', $hints[0] );
+		$this->assertStringContainsString( 'in one step', $hints[1] );
+	}
+
 	public function test_one_yes_is_enough_for_all_changes_to_a_published_post() {
 		$content            = '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->';
 		list( $a, $b )      = self::factory()->post->create_many( 2, array( 'post_content' => $content ) );
@@ -288,12 +447,15 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$run = $this->start();
 		$this->assertStringContainsString( 'Two', get_post( $draft )->post_content );
 		$this->assertStringContainsString( 'One', get_post( $a )->post_content );
-		$this->assertStringContainsString( 'also counts for its next changes', current( $run->get_questions() )['message'] );
+		$this->assertStringContainsString( 'until this request ends', current( $run->get_questions() )['note'] );
+		$question = current( $run->get_questions() );
+		$this->assertSame( array( 'The assistant asks:', 'Change “' . get_post( $a )->post_title . '” (Post), which visitors see?' ), array( $question['asker'], $question['parts']['heading'] ) );
+		$this->assertSame( array( 'One', 'Two' ), array( $question['parts']['changes'][0]['from'], $question['parts']['changes'][0]['to'] ) );
 
 		$run = $this->answer( $run, array( 'action' => 'accept' ) );
 		$this->assertStringContainsString( 'Three', get_post( $a )->post_content );
 		$this->assertStringContainsString( 'evil.example', current( $run->get_questions() )['message'], 'Another server is another question.' );
-		$this->assertStringNotContainsString( 'also counts', current( $run->get_questions() )['message'] );
+		$this->assertSame( '', current( $run->get_questions() )['note'] );
 
 		$run = $this->answer( $run, array( 'action' => 'decline' ) );
 		$this->assertStringContainsString( 'Three', get_post( $a )->post_content );
@@ -541,7 +703,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->ability      = static function () use ( $post ) {
 			$id = WP_Run_Store::find( get_current_user_id() )[0]['id'];
 			WP_Run_Store::change_state( $id, array( 'running' ), 'canceled' );
-			WP_Abilities_Content_Blocks::report_change( 'update', $post );
+			wp_trash_post( $post->ID );
 			return 'done';
 		};
 		$this->model->turns = array( static fn() => array( array( 'test/do', array( 'x' => 1 ) ) ) );
@@ -557,6 +719,149 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertSame( 'waiting', $run->state );
 		$this->assertSame( WP_AI_Client_Run_Agent::TURNS, $this->model->paid );
 		$this->assertSame( 'agent_stopped', $this->answer( $run, false )->result->get_error_code() );
+	}
+
+	/**
+	 * Goes on with a run as if the time to wait was over.
+	 */
+	private function go_on( WP_Run $run ): WP_Run {
+		$this->skip_waits( $run );
+		return wp_work_on_run( $run );
+	}
+
+	private function skip_waits( WP_Run $run ): void {
+		global $wpdb;
+		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT seq, data FROM %i WHERE run_id = %s AND type = 'step' AND data LIKE %s", $wpdb->run_events, $run->id, '%until%' ) ) as $event ) {
+			$data                             = json_decode( $event->data, true );
+			$data['result']['value']['until'] = 0;
+			$wpdb->update(
+				$wpdb->run_events,
+				array( 'data' => wp_json_encode( $data ) ),
+				array(
+					'run_id' => $run->id,
+					'seq'    => $event->seq,
+				)
+			);
+		}
+		$wpdb->update( $wpdb->runs, array( 'not_before' => 0 ), array( 'id' => $run->id ) );
+	}
+
+	public function test_a_provider_that_is_down_for_a_while_does_not_end_the_work() {
+		$this->register_ability( array() );
+		$this->ability      = static fn() => 'done';
+		$errors             = array( new ServerException( 'Overloaded', 503 ), new ClientException( 'Too many requests', 429 ), new NetworkException( 'No connection' ) );
+		$this->model->turns = array(
+			static fn() => array( array( 'core/person-ask', array( 'question' => 'Go?' ) ) ),
+			static function () use ( &$errors ) {
+				if ( $errors ) {
+					throw array_shift( $errors );
+				}
+				return 'Done.';
+			},
+		);
+
+		$run = $this->answer(
+			$this->start(),
+			array(
+				'action'  => 'accept',
+				'content' => array( 'answer' => 'Yes' ),
+			)
+		);
+		$this->assertSame( 'running', $run->state );
+		$this->assertStringContainsString( 'does not answer', $run->get_progress()['message'] );
+
+		wp_work_on_run( $run );
+		$this->assertCount( 2, $errors, 'It waits before it tries again.' );
+		$this->go_on( $run );
+		$this->go_on( $run );
+		$this->go_on( $run );
+		$this->assertSame( array( 'completed', 'Done.' ), array( $run->state, $run->result ) );
+		$this->assertSame( 5, $this->model->paid );
+	}
+
+	/**
+	 * The provider can want money for an answer that did not arrive.
+	 */
+	public function test_a_person_decides_when_answers_get_lost() {
+		$this->model->turns = array(
+			function () {
+				$name = 'agent/model-1' . ( 1 === $this->model->paid ? '' : "-{$this->model->paid}" );
+				if ( $this->model->paid < 3 ) {
+					WP_Run_Store::append( WP_Run_Store::find( get_current_user_id(), array() )[0]['id'], 'text', array( 'text' => 'Half an' ), null, $name );
+					throw ResponseException::fromStreamError( 'Test', 'The connection broke' );
+				}
+				return 'Done.';
+			},
+		);
+		$run                = $this->go_on( $this->start() );
+		$this->assertSame( array( 'waiting', 2 ), array( $run->state, $this->model->paid ) );
+		$this->assertStringContainsString( 'The connection broke', current( $run->get_questions() )['message'] );
+		$this->assertCount( 2, $this->get_events( $run, 'restart' ), 'Nobody shows the half answers next to the whole one.' );
+		$this->assertSame( 'Done.', $this->answer( $run, true )->result );
+	}
+
+	/**
+	 * The request that waited for the provider is not the one that decides what to do after it.
+	 */
+	public function test_a_long_request_without_an_answer_counts_as_lost() {
+		global $wpdb;
+		$this->model->turns = array(
+			static function () {
+				sleep( 2 );
+				throw new NetworkException( 'Operation timed out' );
+			},
+		);
+		$run                = wp_start_run( 'test/agent' );
+		foreach ( array( 1, 2 ) as $paid ) {
+			wp_work_on_run( $run, 1 );
+			$this->assertSame( array( 'running', $paid ), array( $run->state, $this->model->paid ) );
+			$wpdb->query( $wpdb->prepare( "UPDATE %i SET data = REPLACE( data, '\"seconds\":2', '\"seconds\":61' ) WHERE run_id = %s", $wpdb->run_events, $run->id ) );
+			$this->go_on( $run );
+			if ( 1 === $paid ) {
+				// Only the time to wait began.
+				$this->assertSame( 1, $this->model->paid );
+				$this->skip_waits( $run );
+			}
+		}
+		$this->assertSame( array( 'waiting', 2 ), array( $run->state, $this->model->paid ) );
+	}
+
+	/**
+	 * Each of these was paid, also when nothing of it arrived.
+	 */
+	public function test_an_answer_with_something_wrong_in_it_is_lost() {
+		$this->model->turns = array(
+			static function () {
+				throw ResponseException::fromInvalidData( 'Test', 'choices', 'Not a list.' );
+			},
+		);
+		$run                = $this->go_on( $this->start() );
+		$this->assertSame( array( 'waiting', 2 ), array( $run->state, $this->model->paid ) );
+	}
+
+	public function test_a_person_decides_when_the_provider_stays_away() {
+		$this->model->turns = array(
+			static function () {
+				throw new ServerException( 'Overloaded', 503 );
+			},
+		);
+		$run                = $this->start();
+		for ( $i = 1; $i < WP_AI_Client_Run_Agent::TRIES; $i++ ) {
+			$this->assertSame( 'running', $run->state );
+			$this->go_on( $run );
+		}
+		$this->assertSame( array( 'waiting', WP_AI_Client_Run_Agent::TRIES ), array( $run->state, $this->model->paid ) );
+		$this->assertSame( 'prompt_upstream_server_error', $this->answer( $run, false )->result->get_error_code() );
+	}
+
+	public function test_an_error_that_stays_ends_the_work() {
+		$this->model->turns = array(
+			static function () {
+				throw new ClientException( 'Wrong key', 401 );
+			},
+		);
+		$this->assertSame( 'failed', $this->start()->state );
+		$this->assertSame( 1, $this->model->paid );
 	}
 
 	public function test_a_list_has_a_small_row() {
