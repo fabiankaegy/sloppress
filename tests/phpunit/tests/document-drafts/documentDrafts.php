@@ -64,6 +64,8 @@ class Tests_DocumentDrafts extends WP_UnitTestCase {
 		// The hooks of the plugin are gone after each test, when the tests of another class ran before.
 		add_filter( 'wp_ability_execute_result', 'document_drafts_add_comparison', 10, 3 );
 		document_drafts_register_decided();
+		// So is all meta, and posts can not have footnotes without theirs.
+		register_block_core_footnotes_post_meta();
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
 	}
 
@@ -354,6 +356,7 @@ class Tests_DocumentDrafts extends WP_UnitTestCase {
 				),
 			)
 		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_code() . ': ' . $result->get_error_message() . wp_json_encode( $result->get_error_data() ) : '' );
 		$this->assertSame(
 			array(
 				'left_out'        => array( '1', 'bookings from 1 January 2027.' ),
