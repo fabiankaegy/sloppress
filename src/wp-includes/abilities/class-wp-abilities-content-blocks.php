@@ -125,7 +125,7 @@ final class WP_Abilities_Content_Blocks {
 				),
 				'id'   => array(
 					'type'        => array( 'integer', 'string' ),
-					'description' => __( 'Templates and template parts have a name such as `footer`, and so do patterns of the theme or a plugin.' ),
+					'description' => __( 'Templates, template parts, and patterns from a file have a name, such as `footer`.' ),
 				),
 			),
 		);
@@ -185,7 +185,7 @@ final class WP_Abilities_Content_Blocks {
 								'search' => array(
 									'type'        => 'string',
 									'pattern'     => '\\S',
-									'description' => __( 'All of these words have to be in the same block or title, in any order.' ),
+									'description' => __( 'Words that are all in the same block or title, in any order.' ),
 								),
 								'only'   => array(
 									'type'        => 'string',

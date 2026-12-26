@@ -2273,7 +2273,7 @@ final class WP_Abilities_Content {
 						$this->get_content_write_properties( $statuses ),
 						array(
 							'blocks' => WP_Abilities_Block_Markup::get_blocks_schema() + array(
-								'description' => __( 'The content, instead of `content`. To use a pattern, add the block `core/pattern` with the name of the pattern as `slug`.' ),
+								'description' => __( 'In place of `content`. To use a pattern, add the block `core/pattern` with its name as `slug`.' ),
 							),
 						)
 					),
