@@ -1383,10 +1383,11 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **The code by email** (`WP_Login_Email_Code`) has 6 digits, works once and for one login, and lasts 10 minutes. There are 5 tries for a code, and the ones of `WP_Login_Limit` over all logins. There are 20 emails for each user and hour, and 5 for each address on the internet, so that someone else can not use them all up at once. A new password gives new ones, once a day. Behind a proxy that hides the addresses of visitors, all browsers of a user share the 5.
 - **Looking at the site as another person:** A plugin for that registers a way with `is_hidden`, and calls `wp_finish_login()` with `second_factor` and `is_unasked`. The other person's steps are then left out.
 - **In a network,** the rule of one site does not stop people who log in on another one. The setting says so. The rule of the network does.
+- **For a developer:** the guide `gutenberg/docs/how-to-guides/adding-a-way-to-log-in.md` has a complete plugin for OpenID Connect in 30 lines. The test reads the code from there. When it needs more lines, the API is too complicated.
 
 **Files:** `login-methods.php` and `class-wp-login-email-code.php` in `src/wp-includes/`, and `src/wp-admin/includes/login-settings.php`. Small changes are in `src/wp-login.php`, `src/wp-admin/options.php`, `options-general.php` and `includes/admin-app-settings-forms.php` next to them.
 
-**Tests:** `loginMethods.php` and `loginWithoutWayBack.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/login-methods.test.js` with the example plugin `tests/e2e/assets/login-methods.php`, which is also the company.
+**Tests:** `loginMethods.php` and `loginWithoutWayBack.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/login-methods.test.js` with the example plugin `tests/e2e/assets/login-methods.php`, which is also the company. `login-guide.test.js` next to it runs the example of the guide.
 
 ### An ability can ask the person
 
