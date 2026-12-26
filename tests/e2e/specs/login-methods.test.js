@@ -111,13 +111,13 @@ test.describe( 'Other ways to log in', () => {
 		await answerAsAcme( page, editor.username );
 		await expect( page ).toHaveTitle( /Second factor/ );
 		await page.getByRole( 'button', { name: 'Continue' } ).click();
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 
 		await page.context().clearCookies( { name: /^wordpress_/ } );
 		await page.goto( '/wp-login.php' );
 		await page.getByRole( 'link', { name: 'Continue with Acme' } ).click();
 		await answerAsAcme( page, editor.username, true );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 	} );
 
 	test( 'a site can allow only the company', async ( {
