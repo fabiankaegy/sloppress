@@ -29,31 +29,72 @@ final class WP_Removed_Html {
 	 *                       something is different, but it is not possible to say what.
 	 */
 	public static function find( $before, $after ) {
+		$missing = self::get_missing( $before, $after );
+		return null === $missing ? null : array_values( array_unique( array_column( $missing, 'name' ) ) );
+	}
+
+	/**
+	 * Returns what is missing in content after a filter, except for what was missing in older content too.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $before     The content before.
+	 * @param string $after      The content after.
+	 * @param string $old_before The older content before.
+	 * @param string $old_after  The older content after.
+	 * @return string[]|null The same as for find().
+	 */
+	public static function find_new( $before, $after, $old_before, $old_after ) {
+		$missing = self::get_missing( $before, $after );
+		if ( null === $missing ) {
+			return null;
+		}
+		$count = array_count_values( array_column( self::get_missing( $old_before, $old_after ) ?? array(), 'id' ) );
+		$names = array();
+		foreach ( $missing as $part ) {
+			if ( empty( $count[ $part['id'] ] ) ) {
+				$names[] = $part['name'];
+			} else {
+				--$count[ $part['id'] ];
+			}
+		}
+		return array_values( array_unique( $names ) );
+	}
+
+	/**
+	 * Returns the parts that are missing after a filter.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $before The content before.
+	 * @param string $after  The content after.
+	 * @return array[]|null The parts. Null when it is not possible to say what is different.
+	 */
+	private static function get_missing( $before, $after ) {
 		if ( $before === $after ) {
 			return array();
 		}
 
 		$before_parts = self::get_parts( $before );
 		$after_parts  = self::get_parts( $after );
-		if ( $before_parts === $after_parts ) {
-			// Markup that ends in the middle of a tag has no parts that could be compared.
-			return null === $before_parts ? null : array();
-		}
 		if ( null === $before_parts || null === $after_parts ) {
+			// Markup that ends in the middle of a tag has no parts that could be compared.
 			return null;
 		}
+		if ( $before_parts === $after_parts ) {
+			return array();
+		}
 
-		$count = array_count_values( wp_list_pluck( $after_parts, 'id' ) );
-		$names = array();
+		$count   = array_count_values( array_column( $after_parts, 'id' ) );
+		$missing = array();
 		foreach ( $before_parts as $part ) {
-			if ( empty( $count[ $part['id'] ] ) ) {
-				$names[ $part['name'] ] = true;
-			} else {
+			if ( ! empty( $count[ $part['id'] ] ) ) {
 				--$count[ $part['id'] ];
+			} elseif ( '' !== $part['name'] ) {
+				$missing[] = $part;
 			}
 		}
-		unset( $names[''] );
-		return $names ? array_keys( $names ) : null;
+		return $missing ? $missing : null;
 	}
 
 	/**

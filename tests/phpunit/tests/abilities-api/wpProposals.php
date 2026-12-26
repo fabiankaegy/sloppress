@@ -657,6 +657,144 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$user->remove_cap( 'unfiltered_html' );
 	}
 
+	/**
+	 * An administrator has put a script into the page. An editor may not save one, but changes another block.
+	 */
+	public function test_code_of_the_page_stays_and_blocks_nobody(): void {
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		grant_super_admin( $admin );
+		wp_set_current_user( $admin );
+		$code = "<!-- wp:group -->\n<div class=\"wp-block-group\"><!-- wp:html -->\n<script>a( \"1\\n\" )</script>\n<!-- /wp:html --></div>\n<!-- /wp:group -->";
+		$page = $this->create_page();
+		wp_update_post( wp_slash( array( 'ID' => $page, 'post_content' => self::BLOCKS . $code ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+
+		$user = get_userdata( self::$editor );
+		$user->add_cap( 'unfiltered_html', false );
+		wp_set_current_user( self::$editor );
+		$new = "<!-- wp:paragraph -->\n<p>New & short</p>\n<!-- /wp:paragraph -->" . $code;
+
+		// Of an app, and of a plugin.
+		$by_app    = $this->propose_from( $page, array( 'id' => 'one' ), array( 'content' => $new ) )->get_error_data()['proposal'];
+		$by_plugin = wp_create_proposal( $page, array( 'post_content' => $new ), 'Plugin' );
+		foreach ( array( $by_app, $by_plugin ) as $id ) {
+			$this->assertIsInt( $id );
+			$this->assertStringContainsString( $code, get_post( $id )->post_content );
+			$this->assertSame( '', wp_get_proposal_obstacle( wp_get_proposal( $id ) ) );
+		}
+		$this->assertNotWPError( wp_publish_proposal( $by_app, $this->get_version( $by_app ) ) );
+		$this->assertStringContainsString( $code, get_post( $page )->post_content );
+		$this->assertStringContainsString( 'New &', get_post( $page )->post_content );
+		$this->assertStringContainsString( $code, array_first( wp_get_post_revisions( $page ) )->post_content );
+
+		// Another field does not remove it either.
+		wp_decline_proposal( $by_plugin );
+		$title = wp_create_proposal( $page, array( 'post_title' => 'New title' ), 'Plugin' );
+		$this->assertNotWPError( wp_publish_proposal( $title, $this->get_version( $title ) ) );
+		$this->assertStringContainsString( $code, get_post( $page )->post_content );
+		$this->assertFalse( has_filter( 'wp_insert_post_data' ) );
+		$user->remove_cap( 'unfiltered_html' );
+	}
+
+	/**
+	 * @dataProvider data_new_code
+	 */
+	public function test_finds_code_that_is_new( bool $is_new, string $text, string $current ): void {
+		$this->assertSame( $is_new, array() !== _wp_find_new_code( 'post_content', $text, $current ) );
+	}
+
+	public static function data_new_code(): array {
+		$html  = static fn( string $html ): string => "<!-- wp:html -->\n$html\n<!-- /wp:html -->";
+		$group = static fn( string $html, string $attributes = '' ): string => "<!-- wp:group $attributes-->\n<div class=\"wp-block-group\">$html</div>\n<!-- /wp:group -->";
+		$text  = "<!-- wp:paragraph -->\n<p>Hi</p>\n<!-- /wp:paragraph -->";
+		$code  = $html( '<script>a()</script>' );
+		return array(
+			'none'                        => array( false, $text . $text, $text ),
+			'the same'                    => array( false, $text . $code, $code ),
+			'the same, at another place'  => array( false, $code . $text, $text . $code ),
+			'in a container that changes' => array( false, $group( $text . $code ), $group( $code ) ),
+			'one of two is gone'          => array( false, $code . $text, $code . $code ),
+			'a script'                    => array( true, $code, $text ),
+			'another script'              => array( true, $html( '<script>b()</script>' ), $code ),
+			'the same twice'              => array( true, $code . $code, $code ),
+			'out of its container'        => array( true, $code, $group( $code ) ),
+			'other attributes around it'  => array( true, $group( $code ), $group( $code, '{"metadata":{"blockVisibility":false}} ' ) ),
+			'a type that nobody runs'     => array( true, $html( '<script>a()</script>' ), $html( '<script type="text/plain">a()</script>' ) ),
+			'what was a text until now'   => array( true, $html( '<b>x</b>' ) . $code . $html( '</textarea>' ), $html( '<textarea>' ) . $code . $html( '</textarea>' ) ),
+			'another address of a frame'  => array( true, $html( '<iframe src="https://b.example"></iframe>' ), $html( '<iframe src="https://a.example"></iframe>' ) ),
+			'without blocks'              => array( true, '<p>Hi</p><b onclick="b()">x</b>', '<p>Hi</p><b onclick="a()">x</b>' ),
+		);
+	}
+
+	/**
+	 * Somebody can edit published pages, but not publish them.
+	 */
+	public function test_only_who_can_publish_reads_a_proposal(): void {
+		require_once ABSPATH . 'wp-admin/includes/revision.php';
+		$page = $this->create_page();
+		$id   = $this->propose( $page, array( 'title' => 'Closed for good' ) );
+		$read = static fn() => wp_json_encode(
+			array(
+				rest_do_request( new WP_REST_Request( 'GET', "/wp/v2/pages/$page/revisions/$id" ) )->get_data(),
+				wp_get_revision_ui_diff( get_post( $page ), 0, $id ),
+				current_user_can( 'read_post', $id ) || current_user_can( 'edit_post', $id ) ? get_post( $id )->post_title : '',
+			)
+		);
+		$this->assertSame( 3, substr_count( wp_strip_all_tags( $read() ), 'Closed for good' ) );
+
+		$user = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
+		array_map( array( $user, 'add_cap' ), array( 'edit_pages', 'edit_others_pages', 'edit_published_pages' ) );
+		foreach ( array( 'waits', 'is declined' ) as $when ) {
+			wp_set_current_user( $user->ID );
+			$this->assertTrue( current_user_can( 'edit_post', $page ) );
+			$this->assertStringNotContainsString( 'Closed', $read(), $when );
+			wp_set_current_user( self::$editor );
+			wp_decline_proposal( $id );
+		}
+	}
+
+	public function test_a_decision_stays_when_the_app_replaces_the_proposal_at_the_same_moment(): void {
+		$page  = $this->create_page();
+		$send  = fn( string $title ): int => $this->propose_from( $page, array( 'id' => 'one' ), array( 'title' => $title ) )->get_error_data()['proposal'];
+		$first = $send( 'First' );
+		$close = static function ( $data ) use ( $first ) {
+			if ( 'Second' === $data['post_title'] ) {
+				_wp_close_proposal( get_post( $first ), 'decline' );
+			}
+			return $data;
+		};
+		add_filter( 'wp_insert_post_data', $close );
+		$second = $send( 'Second' );
+		$this->assertNotSame( $first, $second );
+		$this->assertSame( array( 'trash', 'First' ), array( get_post( $first )->post_status, get_post( $first )->post_title ) );
+		$this->assertSame( 'decline', wp_get_proposal_decision( get_post( $first ) )['decision'] );
+		$this->assertSame( 'Second', wp_get_proposal( $second )->post_title );
+
+		// Without a decision, it takes the place, and nothing else is left.
+		$this->assertSame( $second, $send( 'Third' ) );
+		$this->assertSame( array( $second ), array_column( wp_get_proposals(), 'ID' ) );
+		$this->assertSame( 'Third', wp_get_proposal( $second )->post_title );
+	}
+
+	/**
+	 * @dataProvider data_links
+	 */
+	public function test_a_warning_names_new_sites_in_links( string $link, bool $is_named ): void {
+		$page = $this->create_page();
+		wp_update_post( array( 'ID' => $page, 'post_content' => '<!-- wp:paragraph --><p><a href="https://bank.example/login">Log in</a></p><!-- /wp:paragraph -->' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$id = wp_create_proposal( $page, array( 'post_content' => $link ), 'Plugin' );
+		$this->assertSame( $is_named, str_contains( wp_get_proposal_warning( wp_get_proposal( $id ) ), 'other.example' ) );
+	}
+
+	public static function data_links(): array {
+		return array(
+			'behind the same text' => array( '<!-- wp:paragraph --><p><a href="https://other.example/login">Log in</a></p><!-- /wp:paragraph -->', true ),
+			'without a protocol'   => array( '<p><a href="//other.example/login">Log in</a></p>', true ),
+			'with entities'        => array( '<p><a href="https&#58;&#47;&#47;other.example/login">Log in</a></p>', true ),
+			'in an attribute'      => array( '<!-- wp:navigation-link {"label":"Log in","url":"https:\\/\\/other.example"} /-->', true ),
+			'the same site'        => array( '<p><a href="https://bank.example/new">Log in</a></p>', false ),
+		);
+	}
+
 	public function test_a_refusal_of_the_access_token_counts(): void {
 		$page = $this->create_page();
 		add_filter( 'wp_insert_post_empty_content', static fn() => new WP_Error( 'insufficient_scope', 'No.' ), PHP_INT_MAX );

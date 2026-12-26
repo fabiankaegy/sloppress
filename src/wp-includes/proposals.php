@@ -93,29 +93,35 @@ function wp_create_proposal( int $post_id, array $changes, string $app = '', str
 	}
 
 	// The page as it is now, if it has no revision yet. Otherwise nobody could see what changed after the proposal.
-	wp_save_post_revision( $post_id );
+	_wp_save_with_code_of_post( $post, array(), static fn() => wp_save_post_revision( $post_id ) );
 
 	$now = current_time( 'mysql' );
-	$id  = wp_insert_post(
-		wp_slash(
-			array(
-				'ID'             => $before ? $before->ID : 0,
-				'post_type'      => 'revision',
-				'post_status'    => 'pending',
-				'post_parent'    => $post_id,
-				'post_author'    => get_current_user_id(),
-				'post_name'      => "$post_id-proposal",
-				'post_date'      => $now,
-				'post_date_gmt'  => get_gmt_from_date( $now ),
-				'post_title'     => $changes['post_title'] ?? $post->post_title,
-				'post_content'   => $changes['post_content'] ?? $post->post_content,
-				'post_excerpt'   => $changes['post_excerpt'] ?? $post->post_excerpt,
-				'post_mime_type' => $post->post_mime_type,
-				'post_password'  => $post->post_password,
-			)
-		),
-		true
+	$id  = _wp_save_with_code_of_post(
+		$post,
+		$changes,
+		static fn() => wp_insert_post(
+			wp_slash(
+				array(
+					'post_type'      => 'revision',
+					'post_status'    => 'pending',
+					'post_parent'    => $post_id,
+					'post_author'    => get_current_user_id(),
+					'post_name'      => "$post_id-proposal",
+					'post_date'      => $now,
+					'post_date_gmt'  => get_gmt_from_date( $now ),
+					'post_title'     => $changes['post_title'] ?? $post->post_title,
+					'post_content'   => $changes['post_content'] ?? $post->post_content,
+					'post_excerpt'   => $changes['post_excerpt'] ?? $post->post_excerpt,
+					'post_mime_type' => $post->post_mime_type,
+					'post_password'  => $post->post_password,
+				)
+			),
+			true
+		)
 	);
+	if ( $before && ! is_wp_error( $id ) && _wp_replace_proposal( $before, get_post( $id ) ) ) {
+		$id = $before->ID;
+	}
 	if ( ! is_wp_error( $id ) ) {
 		// Not `update_post_meta()`, which would add it to the post.
 		update_metadata(
@@ -133,6 +139,36 @@ function wp_create_proposal( int $post_id, array $changes, string $app = '', str
 		);
 	}
 	return $id;
+}
+
+/**
+ * Puts the text of a new proposal in place of the one before, which keeps its address.
+ *
+ * A person can decide about that one at the same moment. Then it stays as it was, and the new one is a proposal of its own.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Post $before   The proposal before.
+ * @param WP_Post $proposal The new one, which goes away when this works.
+ * @return bool Whether it worked.
+ */
+function _wp_replace_proposal( WP_Post $before, WP_Post $proposal ): bool {
+	global $wpdb;
+
+	$where  = array(
+		'ID'          => $before->ID,
+		'post_status' => 'pending',
+	);
+	$fields = array( 'post_title', 'post_content', 'post_excerpt', 'post_date', 'post_date_gmt', 'post_modified', 'post_modified_gmt', 'post_password' );
+	$is_new = $wpdb->update( $wpdb->posts, array_intersect_key( $proposal->to_array(), array_flip( $fields ) ), $where );
+	clean_post_cache( $before->ID );
+	// MySQL does not count a row when it has all of these values already.
+	if ( ! $is_new && ! wp_get_proposal( $before->ID ) ) {
+		return false;
+	}
+	wp_delete_post( $proposal->ID, true );
+	return true;
 }
 
 /**
@@ -221,6 +257,44 @@ function wp_can_decide_proposal( WP_Post $proposal ): bool {
 	return ! wp_get_ability_callers()
 		&& current_user_can( 'edit_post', $proposal->post_parent )
 		&& current_user_can( 'publish_post', $proposal->post_parent );
+}
+
+/**
+ * Checks if a post is a proposal that the current user must not read, also after the decision.
+ *
+ * Who can edit a published page can read its revisions, but a proposal is only for people who can publish it.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Post $post The post.
+ * @return bool Whether it is.
+ */
+function _wp_is_secret_proposal( WP_Post $post ): bool {
+	return 'revision' === $post->post_type && metadata_exists( 'post', $post->ID, WP_PROPOSAL_KEY ) && ! wp_can_decide_proposal( $post );
+}
+
+/**
+ * Only people who can publish a proposal have rights for its revision.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string[] $caps    The primitive capabilities that are needed.
+ * @param string   $cap     The capability that something asked for.
+ * @param int      $user_id The ID of the user.
+ * @param array    $args    What it is about, such as the ID of a post.
+ * @return string[] The capabilities.
+ */
+function _wp_map_proposal_caps( $caps, $cap, $user_id, $args ) {
+	if ( ! in_array( $cap, array( 'read_post', 'edit_post', 'delete_post' ), true ) || ! isset( $args[0] ) ) {
+		return $caps;
+	}
+	$post = get_post( $args[0] );
+	if ( ! $post || 'revision' !== $post->post_type || ! metadata_exists( 'post', $post->ID, WP_PROPOSAL_KEY ) ) {
+		return $caps;
+	}
+	return array_values( array_unique( array_merge( $caps, map_meta_cap( 'publish_post', $user_id, $post->post_parent ) ) ) );
 }
 
 /**
@@ -393,7 +467,7 @@ function wp_get_proposal_changes( WP_Post $proposal ): array {
 
 /**
  * Returns what a person has to know about a proposal that the page does not show: code, shortcodes, and other sites from
- * which it loads something. Only what is new counts.
+ * which it loads something or to which it links. Only what is new counts.
  *
  * Abilities refuse code, so it is only there when a plugin has allowed it.
  *
@@ -416,17 +490,29 @@ function wp_get_proposal_warning( WP_Post $proposal ): string {
 	);
 	add_filter( 'wp_allow_unsafe_html_in_ability', '__return_true' );
 	try {
-		return trim( WP_Ability_Content_Check::get( 'core/content-update', $input )->describe() );
+		$text = WP_Ability_Content_Check::get( 'core/content-update', $input )->describe();
 	} finally {
 		remove_filter( 'wp_allow_unsafe_html_in_ability', '__return_true' );
 	}
+
+	// The address behind a text can change, and the page looks the same.
+	$links = array();
+	foreach ( wp_get_proposal_changes( $proposal )['fields'] as $field ) {
+		$links += WP_Ability_Content_Check::get_new_links( $field['proposed'], $field['current'] );
+	}
+	$links = array_filter( array_map( '_wp_quote_for_question', array_map( 'strval', array_keys( $links ) ) ), static fn( $link ) => ! str_contains( $text, $link ) );
+	if ( $links ) {
+		/* translators: %s: Names of servers, such as "example.org". */
+		$text .= ' ' . sprintf( __( 'It has links to other sites that were not there before: %s.' ), implode( ', ', $links ) );
+	}
+	return trim( $text );
 }
 
 /**
  * Says why the current user can not publish a proposal, although they can publish the post.
  *
- * WordPress removes code when somebody without the capability `unfiltered_html` saves it. Then something else would be
- * published than what the person has agreed to. Somebody with the right can publish it.
+ * It is about code, such as a script, that somebody without the capability `unfiltered_html` can not save. A person can
+ * hardly judge what it does, and it runs for everybody who visits the page. What the page has already does not count.
  *
  * @since 7.3.0
  *
@@ -438,14 +524,114 @@ function wp_get_proposal_obstacle( WP_Post $proposal ): string {
 		return '';
 	}
 	$found = array();
-	foreach ( wp_get_proposal_changes( $proposal )['fields'] as $field ) {
-		$text = $field['proposed'];
-		array_push( $found, ...( WP_Removed_Html::find( $text, wp_kses( $text, 'post' ) ) ?? array( __( 'broken HTML' ) ) ) );
+	foreach ( wp_get_proposal_changes( $proposal )['fields'] as $name => $field ) {
+		array_push( $found, ..._wp_find_new_code( $name, $field['proposed'], $field['current'] ) );
 	}
 	return $found
 		/* translators: %s: List of HTML, such as "<script>, onclick". */
 		? sprintf( __( 'You can not publish this, because your account may not save this code: %s. An administrator can.' ), implode( ', ', array_slice( array_unique( $found ), 0, 5 ) ) )
 		: '';
+}
+
+/**
+ * Finds code that a field of a post does not have yet: what WordPress removes for somebody without `unfiltered_html`.
+ *
+ * Code that is there already can only stay as it is, in a block that is the same and in the same containers.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $field   Name of the field, such as `post_content`.
+ * @param string $text    The new text.
+ * @param string $current The text that the post has.
+ * @return string[] Names, such as `<script>`. Empty when there is none.
+ */
+function _wp_find_new_code( string $field, string $text, string $current ): array {
+	if ( $text === $current ) {
+		return array();
+	}
+	$filter = static fn( string $html ): string => wp_kses( $html, 'post_title' === $field ? 'title_save_pre' : 'post' );
+	$broken = array( __( 'broken HTML' ) );
+	$found  = WP_Removed_Html::find( $text, $filter( $text ) );
+	if ( array() === $found || 'post_content' !== $field ) {
+		return $found ?? $broken;
+	}
+
+	$find_blocks = static function ( array $blocks, string $around ) use ( &$find_blocks, $filter, $broken ): array {
+		$with_code = array();
+		foreach ( $blocks as $block ) {
+			$inner                 = $block['innerBlocks'];
+			$block['innerBlocks']  = array();
+			$block['innerContent'] = array_values( array_filter( $block['innerContent'], 'is_string' ) );
+			$own                   = serialize_block( $block );
+			$names                 = WP_Removed_Html::find( $own, $filter( $own ) ) ?? $broken;
+			if ( $names ) {
+				$with_code[] = array( $around . $own, $names );
+			}
+			array_push( $with_code, ...$find_blocks( $inner, $around . $own ) );
+		}
+		return $with_code;
+	};
+
+	$there = array_count_values( array_map( 'md5', array_column( $find_blocks( parse_blocks( $current ), '' ), 0 ) ) );
+	// All of the content too, because HTML in one block can change what the HTML in the next one means.
+	$new = WP_Removed_Html::find_new( $text, $filter( $text ), $current, $filter( $current ) ) ?? $broken;
+	foreach ( $find_blocks( parse_blocks( $text ), '' ) as list( $source, $names ) ) {
+		$key = md5( $source );
+		if ( empty( $there[ $key ] ) ) {
+			array_push( $new, ...$names );
+		} else {
+			--$there[ $key ];
+		}
+	}
+	return array_values( array_unique( $new ) );
+}
+
+/**
+ * Saves something for a post, and keeps the code that the post has already.
+ *
+ * WordPress filters all fields of each save by somebody without `unfiltered_html`. So a new text in one block would remove
+ * the script that an administrator has put into another one. A text with new code goes through the filter as always.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Post  $post   The post, as it is now.
+ * @param string[] $fields The new texts by the name of their field.
+ * @param callable $save   Saves the post or its revisions.
+ * @return mixed What the callback returns.
+ */
+function _wp_save_with_code_of_post( WP_Post $post, array $fields, callable $save ) {
+	if ( false === has_filter( 'content_save_pre', 'wp_filter_post_kses' ) ) {
+		return $save();
+	}
+	$post_id = $post->ID;
+	$allowed = array();
+	foreach ( array( 'post_title', 'post_content', 'post_excerpt' ) as $name ) {
+		foreach ( array_unique( array( $post->$name, $fields[ $name ] ?? $post->$name ) ) as $text ) {
+			if ( ! _wp_find_new_code( $name, $text, $post->$name ) && _wp_find_new_code( $name, $text, '' ) ) {
+				$allowed[ $name ][] = $text;
+			}
+		}
+	}
+	$keep = static function ( $data, $postarr, $original ) use ( $post_id, $allowed ) {
+		if ( (int) ( $original[ 'revision' === $data['post_type'] ? 'post_parent' : 'ID' ] ?? 0 ) !== $post_id ) {
+			return $data;
+		}
+		foreach ( $allowed as $name => $texts ) {
+			// Slashed, like all of this data.
+			if ( in_array( wp_unslash( $original[ $name ] ?? '' ), $texts, true ) ) {
+				$data[ $name ] = $original[ $name ];
+			}
+		}
+		return $data;
+	};
+	add_filter( 'wp_insert_post_data', $keep, PHP_INT_MIN, 3 );
+	try {
+		return $save();
+	} finally {
+		remove_filter( 'wp_insert_post_data', $keep, PHP_INT_MIN );
+	}
 }
 
 /**
@@ -623,7 +809,7 @@ function wp_publish_proposal( int $id, string $version ) {
 	$fields = array( 'ID' => $proposal->post_parent ) + array_map( static fn( $field ) => $field['proposed'], $changes['fields'] );
 	try {
 		// So that the person can take it back, together with everything that plugins do meanwhile.
-		$result = wp_run_as_change( "proposal-$id", static fn() => wp_update_post( wp_slash( $fields ), true ), '' === $changes['app'] ? __( 'AI' ) : $changes['app'] );
+		$result = wp_run_as_change( "proposal-$id", static fn() => _wp_save_with_code_of_post( get_post( $proposal->post_parent ), $fields, static fn() => wp_update_post( wp_slash( $fields ), true ) ), '' === $changes['app'] ? __( 'AI' ) : $changes['app'] );
 	} catch ( Throwable $error ) {
 		_wp_reopen_proposal( $proposal );
 		throw $error;
@@ -676,7 +862,8 @@ function wp_decline_proposal( int $id, string $version = '', bool $is_edited = f
  */
 function _wp_propose_with_ability( callable $execute, $input ): WP_Error {
 	$saved = null;
-	$stop  = static function ( $is_empty, $postarr ) use ( &$saved ) {
+	$sent  = array();
+	$stop  = static function ( $is_empty, $postarr, $original ) use ( &$saved, &$sent ) {
 		// The post from before the change gets a revision, when it has none. That changes nothing.
 		if ( 'revision' === ( $postarr['post_type'] ?? '' ) ) {
 			return $is_empty;
@@ -685,10 +872,11 @@ function _wp_propose_with_ability( callable $execute, $input ): WP_Error {
 		if ( is_wp_error( $is_empty ) ) {
 			return $is_empty;
 		}
+		$sent  = $saved ? $sent : $original;
 		$saved = $saved ?? $postarr;
 		return true;
 	};
-	add_filter( 'wp_insert_post_empty_content', $stop, PHP_INT_MAX, 2 );
+	add_filter( 'wp_insert_post_empty_content', $stop, PHP_INT_MAX, 3 );
 	try {
 		$result = $execute( $input );
 	} finally {
@@ -703,6 +891,16 @@ function _wp_propose_with_ability( callable $execute, $input ): WP_Error {
 	$post  = get_post( $saved['ID'] ?? 0 );
 	if ( empty( $saved['ID'] ) || ! $post ) {
 		return new WP_Error( 'proposal_not_possible', __( 'Only a person can publish something new here. Nothing was saved. Save it with the status `pending`, and a person can publish it.' ), array( 'status' => 403 ) );
+	}
+
+	if ( false !== has_filter( 'content_save_pre', 'wp_filter_post_kses' ) ) {
+		// The filter has removed the code that the post has already.
+		foreach ( array( 'post_title', 'post_content', 'post_excerpt' ) as $name ) {
+			$text = wp_unslash( $sent[ $name ] ?? '' );
+			if ( ! _wp_find_new_code( $name, $text, $post->$name ) && _wp_find_new_code( $name, $text, '' ) ) {
+				$saved[ $name ] = $text;
+			}
+		}
 	}
 
 	$changes = array();

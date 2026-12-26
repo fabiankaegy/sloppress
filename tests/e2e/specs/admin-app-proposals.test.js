@@ -270,9 +270,9 @@ test.describe( 'Admin app: Proposals', () => {
 		await header.getByRole( 'button', { name: 'Save', exact: true } ).click();
 		expect( ( await answer ).status() ).toBe( 409 );
 		await admin.visitAdminPage( 'index.php', 'page=changes' );
-		await expect( page.getByRole( 'link', { name: 'Nine euros.' } ) ).toHaveCount(
-			1
-		);
+		await expect(
+			page.getByRole( 'link', { name: 'Nine euros.', exact: true } )
+		).toHaveCount( 1 );
 	} );
 
 	test( 'what the page does not show is no surprise', async ( {

@@ -249,6 +249,34 @@ final class WP_Ability_Content_Check {
 	}
 
 	/**
+	 * Returns the servers in links that were not there before. The page only shows the text of a link.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $after  The new content.
+	 * @param string $before The one that is stored.
+	 * @return array<string, true> The hosts.
+	 */
+	public static function get_new_links( string $after, string $before ): array {
+		$find = static function ( string $content ): array {
+			$hosts     = self::find_links( $content );
+			$processor = new WP_HTML_Tag_Processor( $content );
+			while ( $processor->next_tag() ) {
+				$hosts += self::get_host( (string) $processor->get_attribute( 'href' ) );
+			}
+			$blocks = parse_blocks( $content );
+			array_walk_recursive(
+				$blocks,
+				static function ( $value ) use ( &$hosts ): void {
+					$hosts += is_string( $value ) ? self::get_host( $value ) : array();
+				}
+			);
+			return $hosts;
+		};
+		return $after === $before ? array() : array_diff_key( $find( $after ), $find( $before ), self::get_known_hosts() );
+	}
+
+	/**
 	 * Returns the item that an input is about.
 	 *
 	 * @since 7.3.0

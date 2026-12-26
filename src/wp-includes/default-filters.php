@@ -613,6 +613,7 @@ add_action( 'init', '_wp_register_proposal_notifications' );
 add_action( 'save_post_wp_change', '_wp_note_change_for_menu', 10, 2 );
 add_filter( 'block_editor_settings_all', 'wp_add_proposal_editor_setting', 10, 2 );
 add_action( 'rest_api_init', '_wp_register_proposal_routes' );
+add_filter( 'map_meta_cap', '_wp_map_proposal_caps', 10, 4 );
 add_filter( 'wp_ability_validate_input', array( 'WP_Abilities_Content_Blocks', 'explain_blocks_in_update' ), 10, 3 );
 
 // Connectors API.
