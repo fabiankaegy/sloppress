@@ -261,21 +261,8 @@ final class WP_Abilities_Many_Items {
 			if ( ! $plan['items'] ) {
 				return self::describe( 'checked', $input['check'], $plan );
 			}
-			if ( ! empty( wp_get_changes( $plan['change'] ?? 'none' )[0]['is_undone'] ) ) {
-				return new WP_Error( 'change_undone', __( 'Somebody took this change back. To make it again, start with `edits`.' ), array( 'status' => 409 ) );
-			}
-			// The language can be another one than in the dry run, and longer.
-			$question = WP_Content_Change_Question::get( $plan );
-			$error    = WP_Content_Change_Question::get_error( $question );
-			if ( $error ) {
-				return $error;
-			}
-			$answer = wp_ask_person(
-				array(
-					'key'     => "content-blocks-update-many-{$input['check']}",
-					'message' => $question,
-				)
-			);
+			$question = self::get_question( $input );
+			$answer   = is_wp_error( $question ) ? $question : wp_ask_person( $question );
 			if ( is_wp_error( $answer ) ) {
 				return $answer;
 			}
@@ -322,6 +309,44 @@ final class WP_Abilities_Many_Items {
 			/* translators: %s: ID of a change. */
 			? new WP_Error( 'change_canceled', sprintf( __( 'Somebody canceled this. What was changed before stays. `core/change-undo` with the ID %s takes it back.' ), $run->get_change_id() ), array( 'status' => 409 ) )
 			: $run->result;
+	}
+
+	/**
+	 * Returns the items that a call is going to change.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Input of the ability.
+	 * @return array<int, array<string, mixed>> The items of the plan. None for a dry run, or to go on with a change.
+	 */
+	public static function get_planned_items( $input ): array {
+		return self::get_plan( ( (array) $input )['check'] ?? null )['items'] ?? array();
+	}
+
+	/**
+	 * Returns the question to the person, before anything changes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Input of the ability.
+	 * @return array<string, string>|WP_Error|null The arguments for wp_ask_person(), an error when the change can not be made,
+	 *                                             or null when nothing is going to change.
+	 */
+	public static function get_question( $input ) {
+		$id   = ( (array) $input )['check'] ?? null;
+		$plan = self::get_plan( $id );
+		if ( empty( $plan['items'] ) ) {
+			return null;
+		}
+		if ( ! empty( wp_get_changes( $plan['change'] ?? 'none' )[0]['is_undone'] ) ) {
+			return new WP_Error( 'change_undone', __( 'Somebody took this change back. To make it again, start with `edits`.' ), array( 'status' => 409 ) );
+		}
+		// The language can be another one than in the dry run, and longer.
+		$question = WP_Content_Change_Question::get( $plan );
+		return WP_Content_Change_Question::get_error( $question ) ?? array(
+			'key'     => "content-blocks-update-many-$id",
+			'message' => $question,
+		);
 	}
 
 	/**

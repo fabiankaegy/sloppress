@@ -1070,6 +1070,34 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'effects'      => $change_post,
 			'subject'      => $post_subject,
 		),
+		// The call that changes something only has the ID of its plan, so the plan says what it is about.
+		'core/content-blocks-update-many' => array(
+			'group'        => static function ( $input ): array {
+				$types  = array_column( WP_Abilities_Many_Items::get_planned_items( $input ), 'type' );
+				$groups = array(
+					'content' => array_diff( $types, WP_Abilities_Design_Content::TYPES ),
+					'design'  => array_intersect( $types, WP_Abilities_Design_Content::TYPES ),
+				);
+				return $types ? array_keys( array_filter( $groups ) ) : array( 'content' );
+			},
+			'capabilities' => $block_caps,
+			// Without a plan, it only looks, or goes on with what somebody has agreed to.
+			'effects'      => static function ( $input ) use ( $is_live ): array {
+				if ( null === $input ) {
+					return array( 'change' );
+				}
+				$items = WP_Abilities_Many_Items::get_planned_items( $input );
+				if ( ! $items ) {
+					return array( 'read' );
+				}
+				return array_any( $items, static fn( $item ) => in_array( $item['type'], WP_Abilities_Design_Content::TYPES, true ) || $is_live( get_post_status( $item['id'] ) ) ) ? array( 'live' ) : array( 'change' );
+			},
+			// It asks once for all of them on its own. The same question here means that nobody is asked twice.
+			'subject'      => static function ( $input ): array {
+				$question = WP_Abilities_Many_Items::get_question( $input );
+				return $question ? array( 'question' => $question ) : array();
+			},
+		),
 		'core/uses-get'              => array( 'capabilities' => array( 'edit_posts', 'edit_theme_options' ) ),
 		// They only return something, and are not `readonly` because their input is too long for an address.
 		'core/block-markup-create'   => array(

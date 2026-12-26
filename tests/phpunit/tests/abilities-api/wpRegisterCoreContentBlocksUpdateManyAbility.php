@@ -716,4 +716,68 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		$this->assertSame( 'person_declined', $this->run_ability( compact( 'check' ) )->get_error_code() );
 		$this->assertSame( self::HOURS, get_post( $ids[0] )->post_content );
 	}
+
+	/**
+	 * Makes the dry run of an app for a post and maybe a template, and returns a function that sends its `check`.
+	 */
+	private function plan_as_app( bool $has_template, string $status = 'publish' ): Closure {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+		}
+		self::create_posts( 1, self::HOURS, array( 'post_status' => $status ) );
+		if ( $has_template ) {
+			self::factory()->post->create(
+				array(
+					'post_type'    => 'wp_block',
+					'post_title'   => 'Hours',
+					'post_content' => self::HOURS,
+				)
+			);
+		}
+		$run   = fn( array $input ) => wp_run_as_ability_caller(
+			array(
+				'type' => 'app',
+				'name' => 'Notebook',
+			),
+			fn() => $this->run_ability( $input )
+		);
+		$check = $run( array( 'edits' => self::get_replacement() ) );
+		$this->assertNotWPError( $check, 'Looking needs nobody.' );
+		$this->assertSame( $has_template ? 2 : 1, $check['count'] );
+		return static fn() => $run( array( 'check' => $check['check'] ) );
+	}
+
+	private static function choose( string $group, string $choice ): void {
+		wp_update_ability_access_settings( 'everyone', '', array( 'groups' => array( $group => $choice ) ) );
+	}
+
+	public function test_a_plan_follows_the_limits_of_all_that_is_in_it(): void {
+		$change = $this->plan_as_app( true );
+		$this->answer( 'accept' );
+		foreach ( array( 'content', 'design' ) as $group ) {
+			self::choose( $group, 'off' );
+			$this->assertSame( 'ability_not_allowed', $change()->get_error_code(), $group );
+			self::choose( $group, 'all' );
+		}
+		$this->assertSame( array(), $this->questions );
+		$this->assertSame( 'changed', $change()['state'] );
+	}
+
+	public function test_a_plan_without_a_pattern_does_not_need_the_right_for_design(): void {
+		$change = $this->plan_as_app( false );
+		$this->answer( 'accept' );
+		self::choose( 'design', 'off' );
+		$this->assertSame( 'changed', $change()['state'] );
+	}
+
+	public function test_an_app_asks_one_question_about_all_items(): void {
+		$change   = $this->plan_as_app( true );
+		$question = $change()->get_error_data()['question'];
+		$this->assertStringStartsWith( 'content-blocks-update-many-', $question['key'] );
+		$this->assertStringContainsString( 'Change 2 items', $question['message'] );
+		$this->answer( 'accept' );
+		$this->assertSame( 'changed', $change()['state'] );
+		$this->assertCount( 1, $this->questions );
+	}
 }
