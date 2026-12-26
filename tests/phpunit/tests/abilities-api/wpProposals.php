@@ -775,6 +775,10 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$this->assertSame( 'Third', wp_get_proposal( $second )->post_title );
 	}
 
+	public function test_a_reason_has_no_characters_that_nobody_sees(): void {
+		$this->assertSame( 'Typo. fixed', _wp_get_reason_of_app( "Typo.\u{202E}\u{200B}\nfixed" ) );
+	}
+
 	/**
 	 * @dataProvider data_links
 	 */

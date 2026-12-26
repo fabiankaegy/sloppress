@@ -838,7 +838,7 @@ function _wp_get_ability_not_allowed_error( WP_Ability $ability, array $limit ):
  * @return string The reason, with 200 characters at most.
  */
 function _wp_get_reason_of_app( $reason ): string {
-	return is_string( $reason ) ? wp_html_excerpt( sanitize_text_field( $reason ), 200, '…' ) : '';
+	return is_string( $reason ) ? wp_html_excerpt( _wp_clean_question( sanitize_text_field( $reason ) ), 200, '…' ) : '';
 }
 
 /**
