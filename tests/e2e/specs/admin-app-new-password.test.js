@@ -14,6 +14,8 @@ const save = ( page ) => page.locator( '#submit' );
 
 /** Asks for a new password, and returns it. WordPress asks once in an hour for the current one of the person. */
 async function openPassword( page, current ) {
+	// The script turns the field off when it is ready.
+	await expect( field( page ) ).toBeDisabled();
 	// WordPress gets the next one then, and would show this one again until it is there.
 	const next = page.waitForResponse( ( response ) =>
 		response.request().postData()?.includes( 'generate-password' )
