@@ -187,18 +187,14 @@ export function ConnectedAppsScreen( {
 		[ admin, hide ]
 	);
 
-	const turnOn = ( value: boolean ) =>
+	const stop = () =>
 		admin.change( async () => {
-			await callFunction( 'connected-apps/turn-on', value );
+			await callFunction( 'connected-apps/stop' );
 			return {
-				content: value
-					? __( 'People can connect apps now.' )
-					: __( 'Connected apps are stopped.' ),
+				content: __( 'Connected apps are stopped.' ),
 				isVisible: true,
 			};
-		}, __( 'The setting could not be saved.' ) );
-
-	const allow = () => ( stopped ? setIsAsking( true ) : turnOn( true ) );
+		}, __( 'The apps could not be stopped.' ) );
 
 	const getEmpty = () => {
 		if ( ! isSupported ) {
@@ -215,14 +211,13 @@ export function ConnectedAppsScreen( {
 				text: __(
 					'When this is on, people can connect an app with their account: they log in here as always, and choose what the app may do. It can never do more than the person.'
 				),
-				action: (
+				action: canManage && (
 					<WCButton
 						variant="primary"
 						__next40pxDefaultSize
-						isBusy={ admin.isChanging }
-						onClick={ allow }
+						href="options-connectors.php"
 					>
-						{ __( 'Allow connections' ) }
+						{ __( 'Turn on or off' ) }
 					</WCButton>
 				),
 			};
@@ -258,20 +253,13 @@ export function ConnectedAppsScreen( {
 					: undefined
 			}
 			actions={
-				canManage && ( isOn || connections.length )
+				canManage && isOn
 					? [
-							isOn
-								? {
-										id: 'turn-off',
-										label: __( 'Stop all apps' ),
-										onClick: () => setIsAsking( true ),
-									}
-								: {
-										id: 'turn-on',
-										label: __( 'Allow connections' ),
-										isPrimary: true,
-										onClick: allow,
-									},
+							{
+								id: 'turn-off',
+								label: __( 'Stop all apps' ),
+								onClick: () => setIsAsking( true ),
+							},
 						]
 					: []
 			}
@@ -304,15 +292,15 @@ export function ConnectedAppsScreen( {
 					{ empty.action }
 				</Empty>
 			) }
-			{ isAsking && isOn && (
+			{ isAsking && (
 				<ConfirmDialog
 					title={ __( 'Stop all apps?' ) }
 					label={ __( 'Stop all apps' ) }
 					text={ __(
-						'The connections work again when you allow them again. End a connection to stop an app for good.'
+						'The connections work again when you turn connected apps on again. End a connection to stop an app for good.'
 					) }
 					isDestructive
-					onConfirm={ () => turnOn( false ) }
+					onConfirm={ stop }
 					onClose={ () => setIsAsking( false ) }
 				>
 					<Text>
@@ -329,21 +317,6 @@ export function ConnectedAppsScreen( {
 						</Text>
 					) }
 				</ConfirmDialog>
-			) }
-			{ isAsking && ! isOn && (
-				<ConfirmDialog
-					title={ __( 'Allow connections again?' ) }
-					label={ __( 'Allow connections' ) }
-					text={ sprintf(
-						/* translators: %s: Number of apps, such as "3 apps". */
-						__(
-							'This includes the connections from before, with %s. End those that you do not want first.'
-						),
-						getItems( stopped, getWords() )
-					) }
-					onConfirm={ () => turnOn( true ) }
-					onClose={ () => setIsAsking( false ) }
-				/>
 			) }
 		</AdminScreen>
 	);

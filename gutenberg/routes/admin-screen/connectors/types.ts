@@ -34,8 +34,27 @@ export interface Connector {
 /** What someone enters: a key, or a username with a password. */
 export type Credentials = string | { username: string; password: string };
 
+/** Whether apps may connect to this site, and what they need for that. */
+export interface McpData {
+	isOn: boolean;
+	/** The address for the apps. */
+	url: string;
+	isSecure: boolean;
+	/** Whether an app can lead people here to log in. Otherwise they need an application password. */
+	hasLogin: boolean;
+	/** The screens about it. */
+	links: { label: string; href: string }[];
+	/** While it is off: how many connections work again when someone turns it on. */
+	connections: number;
+	/** The screen with the connections. Empty when there is none. */
+	appsUrl: string;
+	/** Where the user has their application passwords. Empty when the site has none. */
+	passwordsUrl: string;
+}
+
 /** What `wp_admin_app_get_connectors_screen()` returns. */
 export type ConnectorsData = Screen & {
+	mcp: McpData;
 	connectors: Connector[];
 	/** The plugin that uses the AI connectors, while there is something to do for it. */
 	aiPlugin: ConnectorPlugin | null;

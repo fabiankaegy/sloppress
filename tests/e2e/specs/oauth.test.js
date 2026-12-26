@@ -469,7 +469,7 @@ test.describe( 'Connected apps', () => {
 			.toBe( 401 );
 	} );
 
-	test( 'an administrator stops all apps, and allows them again', async ( {
+	test( 'an administrator stops all apps, and turns them on again', async ( {
 		page,
 		muPlugin,
 	} ) => {
@@ -527,16 +527,17 @@ test.describe( 'Connected apps', () => {
 		).toBeVisible();
 		expect( await getStatus() ).toBe( 401 );
 
-		await page.getByRole( 'button', { name: 'Allow connections' } ).click();
-		const allow = page.getByRole( 'dialog', {
-			name: 'Allow connections again?',
-		} );
-		await expect( allow ).toContainText( /with \d+ apps?\./ );
-		await allow
-			.getByRole( 'button', { name: 'Allow connections' } )
+		await page.getByRole( 'link', { name: 'Turn on or off' } ).click();
+		await page
+			.getByRole( 'button', { name: 'Turn on connected apps' } )
 			.click();
-		await expect( stopped ).toBeHidden();
-		expect( await getStatus() ).toBe( 200 );
+		const turnOn = page.getByRole( 'dialog', {
+			name: 'Turn on connected apps?',
+		} );
+		await expect( turnOn ).toContainText( /\d+ connections? from before/ );
+		await turnOn.getByRole( 'button', { name: 'Turn on' } ).click();
+		await expect( turnOn ).toBeHidden();
+		await expect.poll( getStatus ).toBe( 200 );
 	} );
 
 	test( 'nothing is there while it is off', async ( { page, muPlugin } ) => {

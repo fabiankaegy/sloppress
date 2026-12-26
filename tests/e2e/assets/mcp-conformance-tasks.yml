@@ -1,0 +1,6 @@
+# What does not pass, and why. The test also fails when one of these passes, so that it leaves the list.
+server:
+  # Long work asks one question after another, and not two at the same time.
+  - tasks-mrtr-input:tasks-mrtr-partial-fulfillment
+  # A tool that refuses every app without tasks. Here, such an app gets a tool to ask for the result.
+  - tasks-required-task-error:sep-2663-server-returns-missing-capability-when-required

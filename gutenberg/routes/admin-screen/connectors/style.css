@@ -68,3 +68,23 @@
 .admin-app__connector-key input {
 	font-family: var(--wpds-typography-font-family-mono);
 }
+
+.admin-app .admin-app__mcp-help {
+	margin: 0;
+}
+
+.admin-app .admin-app__mcp-copy {
+	display: flex;
+}
+
+.admin-app .admin-app__mcp-links {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+
+	li {
+		margin: 0;
+	}
+}
