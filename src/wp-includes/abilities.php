@@ -452,6 +452,7 @@ function wp_register_core_abilities(): void {
 	( new WP_Abilities_Block_Markup() )->register();
 	( new WP_Abilities_Block_Catalog() )->register();
 	( new WP_Abilities_Content_Blocks() )->register();
+	_wp_register_person_ask_ability();
 	( new WP_Abilities_Pattern_Create() )->register();
 
 	// Register the ability that tells where something is used.

@@ -69,8 +69,8 @@ export interface GroupState {
 	options: Choice[];
 	/** The own choice. */
 	chosen?: Choice;
-	/** What counts without an own choice: nothing for an app, and one for administrators and one for others for everyone. */
-	inherited: Choice[];
+	/** What counts without an own choice: nothing for an app. */
+	inherited?: Choice;
 }
 
 const isReadOnly = ( { cases }: Ability ) =>
@@ -106,17 +106,13 @@ export function getGroupState(
 		...inGroup.filter( isReadOnly ),
 	];
 	const changes = all.filter( ( ability ) => ! isReadOnly( ability ) );
-	const find = ( id: string ) => {
-		const choice = choices.find( ( item ) => item.id === id );
-		return choice ? [ choice ] : [];
-	};
+	const find = ( id?: string ) => choices.find( ( item ) => item.id === id );
 	// A choice for everyone, or for all other apps, comes before the default.
 	const isFallback =
 		person.scope === 'everyone' ||
 		person.id === OTHER_APPS ||
 		person.id === SITE_AI;
 	const own = isFallback ? undefined : fallback.groups[ group.id ];
-	const inherited = own ? [ own ] : person.defaults;
 	return {
 		group,
 		usable,
@@ -129,71 +125,46 @@ export function getGroupState(
 		options: choices.filter(
 			( { id } ) => id !== 'review' || group.id === 'content'
 		),
-		chosen: find( settings.groups[ group.id ] )[ 0 ],
-		inherited: [ ...new Set( inherited.flatMap( find ) ) ],
+		chosen: find( settings.groups[ group.id ] ),
+		inherited: find( own ?? person.default ),
 	};
 }
-
-/**
- * Says something once, or for administrators and for others when it is different for them.
- *
- * @param texts One text, or two in this order.
- */
-export const joinForRoles = ( texts: string[] ): string =>
-	texts.length === 2 && texts[ 0 ] !== texts[ 1 ]
-		? sprintf(
-				/* translators: 1: What the apps of administrators can do. 2: What the apps of others can do. */
-				__( 'Administrators: %1$s · Others: %2$s' ),
-				texts[ 0 ],
-				texts[ 1 ]
-			)
-		: ( texts[ 0 ] ?? '' );
-
-/**
- * What a group has without an own choice, for its field.
- * @param inherited
- */
-export const getInheritedText = ( inherited: Choice[] ): string =>
-	inherited.length > 1
-		? joinForRoles( inherited.map( ( { short } ) => short ) )
-		: ( inherited[ 0 ]?.label ?? '' );
 
 /**
  * What happens to an ability without an exception of its own.
  *
  * @param ability       The ability, with the cases of the group.
  * @param ability.cases
- * @param current       What counts for the group.
+ * @param choice        What counts for the group. Nothing for an app without a choice.
  * @param limit         The exception for everyone, which is a limit for all roles.
  * @param answers       The names of the answers.
  */
-export const getAbilityText = (
+export function getAbilityText(
 	{ cases }: Ability,
-	current: Choice[],
+	choice: Choice | undefined,
 	limit: Answer | undefined,
 	answers: Record< Answer, string >
-): string =>
-	joinForRoles(
-		current.map( ( choice ) => {
-			const texts = cases.map( ( { label, effects } ) => {
-				const answer = getAnswer( choice, effects );
-				return {
-					label,
-					answer: answers[
-						limit &&
-						ANSWERS.indexOf( limit ) > ANSWERS.indexOf( answer )
-							? limit
-							: answer
-					],
-				};
-			} );
-			return texts.every( ( { answer } ) => answer === texts[ 0 ].answer )
-				? texts[ 0 ].answer
-				: texts
-						.map( ( { label, answer } ) =>
-							/* translators: 1: What changes, such as "A draft". 2: What happens, such as "Ask first". */
-							sprintf( __( '%1$s: %2$s' ), label, answer )
-						)
-						.join( ' · ' );
-		} )
-	);
+): string {
+	if ( ! choice ) {
+		return '';
+	}
+	const texts = cases.map( ( { label, effects } ) => {
+		const answer = getAnswer( choice, effects );
+		return {
+			label,
+			answer: answers[
+				limit && ANSWERS.indexOf( limit ) > ANSWERS.indexOf( answer )
+					? limit
+					: answer
+			],
+		};
+	} );
+	return texts.every( ( { answer } ) => answer === texts[ 0 ].answer )
+		? texts[ 0 ].answer
+		: texts
+				.map( ( { label, answer } ) =>
+					/* translators: 1: What changes, such as "A draft". 2: What happens, such as "Ask first". */
+					sprintf( __( '%1$s: %2$s' ), label, answer )
+				)
+				.join( ' · ' );
+}

@@ -54,15 +54,15 @@ class Tests_Admin_WpAdminAppPermissions extends WP_UnitTestCase {
 		$this->assertNotContains( 'core/content-query:content', $this->get_person( 'Subscriber' )['cannot'] );
 		$this->assertContains( 'core/settings-update:settings', $this->get_person( 'Editor' )['cannot'] );
 		$this->assertNotContains( 'core/content-update:content', $this->get_person( 'Editor' )['cannot'] );
-		$this->assertSame( array( 'draft' ), $this->get_person( 'Editor' )['defaults'] );
-		$this->assertSame( array( 'change' ), $this->get_person( 'Administrator' )['defaults'] );
+		$this->assertSame( 'draft', $this->get_person( 'Editor' )['default'] );
+		$this->assertSame( 'draft', $this->get_person( 'Administrator' )['default'] );
 	}
 
 	public function test_a_role_of_a_plugin_is_there() {
 		add_role( 'shop_manager', 'Shop manager', array( 'read' => true ) );
 		$person = $this->get_person( 'Shop manager' );
 		remove_role( 'shop_manager' );
-		$this->assertSame( array( 'draft' ), $person['defaults'] );
+		$this->assertSame( 'draft', $person['default'] );
 	}
 
 	public function test_saving_for_a_role_and_an_app() {
@@ -139,21 +139,21 @@ class Tests_Admin_WpAdminAppPermissions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'edit_posts', $explain( 'roles', 'subscriber', 'core/content-update' )[0]['reason'] );
 
 		$answers = $explain( 'roles', 'editor', 'core/content-update' );
-		$this->assertSame( array( 'allow', 'ask', 'ask' ), array_column( $answers, 'access' ) );
+		$this->assertSame( array( 'allow', 'ask' ), array_column( $answers, 'access' ) );
 		$this->assertStringContainsString( 'default', $answers[1]['reason'] );
 
-		// A draft, something that visitors see, and publishing.
+		// A draft, and something that visitors see.
 		$answers = $explain( 'roles', 'administrator', 'core/content-update' );
-		$this->assertSame( array( 'allow', 'allow', 'ask' ), array_column( $answers, 'access' ) );
+		$this->assertSame( array( 'allow', 'ask' ), array_column( $answers, 'access' ) );
 		$this->assertSame( array( 'ask' ), array_column( $explain( 'roles', 'administrator', 'core/user-update' ), 'access' ) );
 
 		wp_admin_app_save_app_permissions( 'roles', 'editor', array( 'groups' => array( 'content' => 'read' ) ) );
 		$answers = $explain( 'roles', 'editor', 'core/content-update' );
-		$this->assertSame( array( 'off', 'off', 'off' ), array_column( $answers, 'access' ) );
+		$this->assertSame( array( 'off', 'off' ), array_column( $answers, 'access' ) );
 		$this->assertStringContainsString( 'Editor', $answers[0]['reason'] );
 
 		// The answer does not depend on who asks.
-		$this->assertSame( array( 'allow', 'allow', 'ask' ), array_column( $explain( 'roles', 'administrator', 'core/content-update' ), 'access' ) );
+		$this->assertSame( array( 'allow', 'ask' ), array_column( $explain( 'roles', 'administrator', 'core/content-update' ), 'access' ) );
 		$this->assertSame( array(), $explain( 'roles', 'editor', 'no/ability' ) );
 	}
 }

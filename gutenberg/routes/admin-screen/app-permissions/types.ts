@@ -11,8 +11,6 @@ export type Answer = ( typeof ANSWERS )[ number ];
 export interface Choice {
 	id: string;
 	label: string;
-	/** For a list. */
-	short: string;
 	/** What is not clear from the label. Can be empty. */
 	hint: string;
 	answers: Record< Effect, Answer >;
@@ -55,11 +53,8 @@ export interface Person {
 	section: string;
 	about: string;
 	settings: Settings;
-	/**
-	 * The choice when nobody made one. Everyone has two, for administrators and for all others. An app has none, because
-	 * the role of the person decides.
-	 */
-	defaults: string[];
+	/** The choice when nobody made one. An app has none, because the role of the person decides. */
+	default: string;
 	/** The abilities that the role can not use in WordPress, as `name:group`. */
 	cannot: string[];
 }

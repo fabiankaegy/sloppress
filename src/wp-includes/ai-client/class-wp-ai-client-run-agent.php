@@ -1,0 +1,414 @@
+<?php
+/**
+ * WP AI Client: WP_AI_Client_Run_Agent class
+ *
+ * @package WordPress
+ * @subpackage AI
+ * @since 7.3.0
+ */
+
+use WordPress\AiClient\Messages\DTO\Message;
+use WordPress\AiClient\Messages\DTO\MessagePart;
+use WordPress\AiClient\Messages\DTO\UserMessage;
+use WordPress\AiClient\Results\DTO\GenerativeAiResult;
+use WordPress\AiClient\Tools\DTO\FunctionCall;
+use WordPress\AiClient\Tools\DTO\FunctionResponse;
+
+/**
+ * Lets a model work with abilities until it is done, in a run.
+ *
+ * Each answer of the model and each ability is a step of the run. So the conversation is in the log, and each request
+ * builds it again from there.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @see wp_ai_client_run_agent()
+ */
+final class WP_AI_Client_Run_Agent {
+
+	/**
+	 * Number of answers of the model after which a person decides if it goes on.
+	 *
+	 * @since 7.3.0
+	 */
+	const TURNS = 50;
+
+	/**
+	 * How often one call can ask. The question can change, such as when somebody edited the post in the meantime.
+	 *
+	 * @since 7.3.0
+	 */
+	const MAX_QUESTIONS = 5;
+
+	/**
+	 * The part of the run for this agent.
+	 *
+	 * @since 7.3.0
+	 */
+	private WP_Run $run;
+
+	/**
+	 * Returns the prompt for a list of messages.
+	 *
+	 * @since 7.3.0
+	 * @var callable
+	 */
+	private $get_prompt;
+
+	/**
+	 * Names of the abilities that the model can use.
+	 *
+	 * @since 7.3.0
+	 * @var string[]
+	 */
+	private array $abilities;
+
+	/**
+	 * What a person has agreed to for all of this work, such as changes to one page, by the key of the question.
+	 *
+	 * The run has the answers, so each request finds them again.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, array<string, mixed>>
+	 */
+	private array $approvals = array();
+
+	/**
+	 * Constructor.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run   $run        The part of the run for this agent.
+	 * @param callable $get_prompt Returns the prompt for a list of messages.
+	 * @param string[] $abilities  Names of the abilities that the model can use.
+	 */
+	public function __construct( WP_Run $run, callable $get_prompt, array $abilities ) {
+		$this->run        = $run;
+		$this->get_prompt = $get_prompt;
+		$this->abilities  = $abilities;
+	}
+
+	/**
+	 * Works until the model has nothing more to do.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param Message[] $messages The conversation so far.
+	 * @return GenerativeAiResult|WP_Error The last answer.
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	public function work( array $messages ) {
+		for ( $turn = 1; ; $turn++ ) {
+			if ( $turn > self::TURNS && 1 === $turn % self::TURNS && ! $this->ask_to_go_on( $turn ) ) {
+				return new WP_Error( 'agent_stopped', __( 'It was stopped, because it took too long. What is done stays.' ) );
+			}
+
+			$prompt = ( $this->get_prompt )( $messages );
+			// The plugin of one can be gone by now.
+			$abilities = array_filter( $this->abilities, 'wp_has_ability' );
+			if ( $abilities ) {
+				$prompt->using_abilities( ...$abilities );
+			}
+			$result = wp_ai_client_generate_in_run( $this->run, "model-$turn", $prompt );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+
+			$message    = $result->getCandidates()[0]->getMessage();
+			$messages[] = $message;
+			$calls      = array_filter( array_map( static fn( MessagePart $part ) => $part->getFunctionCall(), $message->getParts() ) );
+			if ( ! $calls ) {
+				return $result;
+			}
+			foreach ( array_values( $calls ) as $index => $call ) {
+				// One message for each, because providers want it like that.
+				$messages[] = new UserMessage( array( new MessagePart( $this->call( $call, "call-$turn-" . ( $index + 1 ), $index, count( $calls ) ) ) ) );
+			}
+		}
+	}
+
+	/**
+	 * Does what the model wants, and asks the person when that is needed.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param FunctionCall $call  The call.
+	 * @param string       $name  Name of the step.
+	 * @param int          $done  How many calls of this answer are done.
+	 * @param int          $total Number of calls of this answer.
+	 * @return FunctionResponse What the model gets.
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	private function call( FunctionCall $call, string $name, int $done, int $total ): FunctionResponse {
+		$function     = (string) $call->getName();
+		$ability_name = WP_AI_Client_Ability_Function_Resolver::function_name_to_ability_name( $function );
+		$ability      = in_array( $ability_name, $this->abilities, true ) && wp_has_ability( $ability_name ) && WP_AI_Client_Ability_Function_Resolver::ability_name_to_function_name( $ability_name ) === $function
+			? wp_get_ability( $ability_name )
+			: null;
+
+		if ( $ability ) {
+			$result = $this->execute( $ability, $call->getArgs(), $name, $done, $total );
+		} else {
+			$result = new WP_Error( 'ability_not_found', __( 'There is no such function. Use only the ones that you have.' ) );
+		}
+
+		return new FunctionResponse(
+			$call->getId() ?? $name,
+			$function,
+			is_wp_error( $result )
+				? array(
+					'error' => $result->get_error_message(),
+					'code'  => $result->get_error_code(),
+				)
+				: wp_prepare_json_value_for_client( $result, $ability->get_output_schema() )
+		);
+	}
+
+	/**
+	 * Runs an ability once. When it needs a person, it runs again with the answer.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Ability $ability The ability.
+	 * @param mixed      $input   What the model sent.
+	 * @param string     $name    Name of the step.
+	 * @param int        $done    How many calls of this answer are done.
+	 * @param int        $total   Number of calls of this answer.
+	 * @return mixed|WP_Error The result.
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	private function execute( WP_Ability $ability, $input, string $name, int $done, int $total ) {
+		// Models send `{}` when there is no input.
+		$input       = array() === $input ? null : $input;
+		$annotations = $ability->get_meta_item( 'annotations', array() );
+		// Doing it again has to be harmless. Otherwise, a person decides after PHP died.
+		$options  = array( 'repeat' => ! empty( $annotations['readonly'] ) || ! empty( $annotations['idempotent'] ) );
+		$object   = $this->get_object( $ability, $input );
+		$sentence = $ability->describe( $input );
+		$answers  = array();
+
+		$options['question'] = array(
+			/* translators: %s: What an agent does, such as "Delete “Summer menu” for good?". */
+			'message'       => sprintf( __( 'The site stopped in the middle of this, and it may have happened already: %s Do it again?' ), $sentence ),
+			'is_for_person' => true,
+			'ability'       => $ability->get_name(),
+			'object'        => $object,
+			'input'         => $input,
+		);
+		// What a run does that the ability starts, is still the work of the model.
+		$options['around'] = array( $this, 'run_as_ai' );
+
+		for ( $attempt = 1; ; $attempt++ ) {
+			$result = $this->run->step(
+				1 === $attempt ? $name : "$name-$attempt",
+				function () use ( $ability, $input, $answers, $object, $done, $total ) {
+					$this->run->append(
+						'progress',
+						array_filter(
+							array(
+								'message' => $ability->get_label(),
+								'ability' => $ability->get_name(),
+								'object'  => $object,
+							)
+						) + ( $total > 1 ? array(
+							'done'  => $done,
+							'total' => $total,
+						) : array() )
+					);
+					return $this->run_ability( $ability, $input, $object, $answers );
+				},
+				$options
+			);
+
+			$question = is_wp_error( $result ) && 'person_needed' === $result->get_error_code() ? $result->get_error_data()['question'] ?? null : null;
+			if ( ! $question || $attempt > self::MAX_QUESTIONS ) {
+				return $result;
+			}
+
+			// An ability can have several questions, so all answers stay.
+			$answers[ $question['key'] ] = (array) $this->run->ask(
+				"$name-question-$attempt",
+				array(
+					'message'       => $question['message'],
+					'schema'        => $this->get_answer_schema( $question ),
+					'is_for_person' => true,
+					// Whoever shows it has to say that WordPress does not ask this.
+					'is_from_model' => ! empty( $question['is_from_model'] ),
+					'fields'        => (object) $question['fields'],
+					'required'      => $question['required'],
+					'url'           => $question['url'],
+					'ability'       => $ability->get_name(),
+					'object'        => $object,
+					'input'         => $input,
+				)
+			);
+			if ( str_starts_with( $question['key'], 'ability-scope-' ) && 'accept' === ( $answers[ $question['key'] ]['action'] ?? '' ) ) {
+				$this->approvals[ $question['key'] ] = $answers[ $question['key'] ];
+			}
+		}
+	}
+
+	/**
+	 * Runs an ability for the model, with the answers of a person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Ability                          $ability The ability.
+	 * @param mixed                               $input   The input.
+	 * @param array{ type: string, id: int }|null $subject What the call is about.
+	 * @param array<string, array<string, mixed>> $answers The answers, by the key of their question.
+	 * @return mixed The result.
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	private function run_ability( WP_Ability $ability, $input, ?array $subject, array $answers ) {
+		$give_answer = fn( $before, $question ) => $answers[ $question['key'] ] ?? $this->approvals[ $question['key'] ] ?? $before;
+		$work        = function () use ( $ability, $input, $subject ) {
+			// The permissions for apps and AI ask on their own, when the site has them.
+			if ( ! function_exists( 'wp_get_ability_access' ) ) {
+				// Nobody should agree to something that can not happen.
+				$prepared = $ability->prepare_input( $input );
+				if ( is_wp_error( $prepared ) ) {
+					return $prepared;
+				}
+				if ( true === $ability->check_permissions( $prepared ) && $ability->needs_person( $prepared ) ) {
+					$sentence = $ability->describe( $prepared );
+					$scope    = $ability->get_approval_scope( $prepared );
+					$approval = wp_ask_person(
+						array(
+							// A yes counts for this input, for the sentence that the person saw, which has the name of a term or a
+							// user, and for what the post was then.
+							'key'     => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), $input, $sentence, $subject ? get_post_field( 'post_modified_gmt', $subject['id'] ) : '' ) ) ),
+							/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
+							'message' => sprintf( __( 'The assistant asks: %s' ), $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ),
+						)
+					);
+					if ( is_wp_error( $approval ) ) {
+						return $approval;
+					}
+				}
+			}
+			return $ability->execute( $input );
+		};
+
+		add_filter( 'wp_ask_person_answer', $give_answer, 10, 2 );
+		try {
+			$result = $this->run_as_ai( $work );
+		} catch ( WP_Run_Pause $pause ) {
+			throw $pause;
+		} catch ( Throwable $error ) {
+			$result = new WP_Error( 'ability_callback_exception', $error->getMessage() );
+		} finally {
+			remove_filter( 'wp_ask_person_answer', $give_answer );
+		}
+
+		if ( is_wp_error( $result ) && 'ability_callback_exception' === $result->get_error_code() ) {
+			// The text of an exception can have secrets, which are not for the provider of the model.
+			error_log( sprintf( 'The ability %s failed in the run %s: %s', $ability->get_name(), $this->run->id, $result->get_error_message() ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Nobody else gets to know the reason.
+			return new WP_Error( 'ability_failed', __( 'Something went wrong on the site. It may have happened in part.' ) );
+		}
+		return $result;
+	}
+
+	/**
+	 * Does something as the work of a model, with the permissions that the site has for AI.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param callable $work What to do.
+	 * @return mixed What it returns.
+	 */
+	public function run_as_ai( callable $work ) {
+		return function_exists( 'wp_run_as_ability_caller' ) ? wp_run_as_ability_caller( array( 'type' => 'ai' ), $work ) : $work();
+	}
+
+	/**
+	 * Returns the schema for an answer: yes with what the question asks for, or no with a reason.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $question The question. See wp_ask_person().
+	 * @return array<string, mixed> JSON Schema.
+	 */
+	private function get_answer_schema( array $question ): array {
+		$content = array(
+			'type'       => 'object',
+			'properties' => $question['fields'],
+		);
+		if ( $question['required'] ) {
+			$content['required'] = $question['required'];
+		}
+		$get_schema = static fn( string $action, array $properties, array $required ): array => array(
+			'type'       => 'object',
+			'properties' => array(
+				'action' => array(
+					'type' => 'string',
+					'enum' => array( $action ),
+				),
+			) + $properties,
+			'required'   => array_merge( array( 'action' ), $required ),
+		);
+
+		return array(
+			'anyOf' => array(
+				$get_schema( 'accept', array( 'content' => $content ), $question['required'] ? array( 'content' ) : array() ),
+				$get_schema(
+					'decline',
+					array(
+						'reason' => array(
+							'type'      => 'string',
+							'maxLength' => 2000,
+						),
+					),
+					array()
+				),
+			),
+		);
+	}
+
+	/**
+	 * Returns what a call is about, for the person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Ability $ability The ability.
+	 * @param mixed      $input   The input of the ability.
+	 * @return array{ type: string, id: int }|null The type and the ID. Null when the ability does not know such a field,
+	 *                                             because the model could then write anything into it.
+	 */
+	private function get_object( WP_Ability $ability, $input ): ?array {
+		$where = is_array( $input ) && isset( $ability->get_input_schema()['properties']['where'] ) ? $input['where'] ?? null : null;
+
+		return is_array( $where ) && is_string( $where['type'] ?? null ) && is_numeric( $where['id'] ?? null )
+			? array(
+				'type' => $where['type'],
+				'id'   => (int) $where['id'],
+			)
+			: null;
+	}
+
+	/**
+	 * Asks if the agent can go on after many answers. It could go round in circles, which costs money.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $turn Number of the next answer.
+	 *
+	 * @throws WP_Run_Pause Until somebody has answered.
+	 */
+	private function ask_to_go_on( int $turn ): bool {
+		return (bool) $this->run->ask(
+			"go-on-$turn",
+			array(
+				/* translators: %s: Number of steps. */
+				'message'       => sprintf( __( 'The assistant has taken %s steps, and is not done. Go on?' ), number_format_i18n( $turn - 1 ) ),
+				'schema'        => array( 'type' => 'boolean' ),
+				'is_for_person' => true,
+			)
+		);
+	}
+}

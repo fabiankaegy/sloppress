@@ -3,7 +3,8 @@ import {
 	applyEdits,
 	getAbilityText,
 	getGroupState,
-	getInheritedText,
+	alwaysAsks,
+	getAnswer,
 	OTHER_APPS,
 } from '../app-permissions/choices';
 import type {
@@ -20,7 +21,6 @@ const choice = (
 ): Choice => ( {
 	id,
 	label: id,
-	short: id,
 	hint: '',
 	answers: {
 		read,
@@ -39,7 +39,6 @@ const CHOICES = [
 	choice( 'ask', [ 'allow', 'ask', 'ask', 'ask', 'ask' ] ),
 	choice( 'review', [ 'allow', 'allow', 'review', 'review', 'ask' ] ),
 	choice( 'draft', [ 'allow', 'allow', 'ask', 'ask', 'ask' ] ),
-	choice( 'change', [ 'allow', 'allow', 'allow', 'ask', 'ask' ] ),
 	choice( 'all', [ 'allow', 'allow', 'allow', 'allow', 'allow' ] ),
 ];
 
@@ -76,32 +75,16 @@ describe( 'the state of a group', () => {
 		section: '',
 		about: '',
 		settings: none,
-		defaults: [ 'draft' ],
+		default: 'draft',
 		cannot: [],
 		...person,
-	} );
-	const everyone = getPerson( {
-		scope: 'everyone',
-		defaults: [ 'change', 'draft' ],
 	} );
 	const getState = ( person: Person, used = abilities, all = none ) =>
 		getGroupState( person, person.settings, all, group, CHOICES, used );
 
-	it( 'says what administrators and others have, only when it differs', () => {
-		expect( getInheritedText( getState( everyone ).inherited ) ).toBe(
-			'Administrators: change · Others: draft'
-		);
-		expect(
-			getInheritedText(
-				getState( { ...everyone, defaults: [ 'ask', 'ask' ] } )
-					.inherited
-			)
-		).toBe( 'ask' );
-	} );
-
 	it( 'shows the rule, also when nothing changes anything yet', () => {
 		const state = getState( getPerson( {} ), [ ability( [ 'read' ] ) ] );
-		expect( state.inherited[ 0 ].id ).toBe( 'draft' );
+		expect( state.inherited?.id ).toBe( 'draft' );
 		expect( state.hasChanges ).toBe( false );
 		expect( state.isReadOnly ).toBe( false );
 	} );
@@ -119,16 +102,16 @@ describe( 'the state of a group', () => {
 	it( 'takes what everyone has, and then the default', () => {
 		const role = getPerson( {} );
 		const all = { groups: { x: 'ask' }, abilities: {} };
-		expect( getState( role ).inherited[ 0 ].id ).toBe( 'draft' );
-		expect( getState( role, abilities, all ).inherited[ 0 ].id ).toBe(
+		expect( getState( role ).inherited?.id ).toBe( 'draft' );
+		expect( getState( role, abilities, all ).inherited?.id ).toBe(
 			'ask'
 		);
 		const other = getPerson( {
 			scope: 'apps',
 			id: OTHER_APPS,
-			defaults: [],
+			default: '',
 		} );
-		expect( getState( other, abilities, all ).inherited ).toEqual( [] );
+		expect( getState( other, abilities, all ).inherited ).toBeUndefined();
 	} );
 
 	it( 'says what happens to an ability, with the limit for everyone', () => {
@@ -145,19 +128,26 @@ describe( 'the state of a group', () => {
 				{ label: 'Live', effects: [ 'live' as const ], group: 'x' },
 			],
 		};
-		const get = ( ids: number[], limit?: Answer ) =>
+		const get = ( id?: string, limit?: Answer ) =>
 			getAbilityText(
 				change,
-				ids.map( ( id ) => CHOICES[ id ] ),
+				CHOICES.find( ( item ) => item.id === id ),
 				limit,
 				answers
 			);
-		expect( get( [ 4 ] ) ).toBe( 'Draft: Allowed · Live: Ask first' );
-		expect( get( [ 5 ] ) ).toBe( 'Allowed' );
-		expect( get( [ 4 ], 'ask' ) ).toBe( 'Ask first' );
-		expect( get( [ 5, 2 ] ) ).toBe(
-			'Administrators: Allowed · Others: Ask first'
+		expect( get( 'draft' ) ).toBe( 'Draft: Allowed · Live: Ask first' );
+		expect( get( 'all' ) ).toBe( 'Allowed' );
+		expect( get( 'draft', 'ask' ) ).toBe( 'Ask first' );
+		expect( get() ).toBe( '' );
+	} );
+
+	it( 'knows what no choice allows', () => {
+		expect( alwaysAsks( ability( [ 'change', 'person', 'always' ] ) ) ).toBe(
+			true
 		);
-		expect( get( [] ) ).toBe( '' );
+		expect( alwaysAsks( ability( [ 'change', 'person' ] ) ) ).toBe( false );
+		const all = CHOICES[ CHOICES.length - 1 ];
+		expect( getAnswer( all, [ 'delete', 'person' ] ) ).toBe( 'allow' );
+		expect( getAnswer( all, [ 'change', 'always' ] ) ).toBe( 'ask' );
 	} );
 } );

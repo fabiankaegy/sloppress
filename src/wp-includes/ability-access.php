@@ -34,6 +34,15 @@ const WP_ABILITY_ACCESS_ANSWERS = array( 'allow', 'ask', 'review', 'off' );
 const WP_ABILITY_OTHER_APPS = '*';
 
 /**
+ * The choice when nobody has made one. An app works on its own on what visitors do not see. Any text that it reads can tell
+ * it to do something, so a person agrees before anything else.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+const WP_ABILITY_DEFAULT_CHOICE = 'draft';
+
+/**
  * The ID in the settings for the AI features of the site, which are no connected app.
  *
  * @since 7.3.0
@@ -285,8 +294,7 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 		if ( ! $is_chosen && $is_from_before ) {
 			$answer = 'allow';
 		} elseif ( ! $is_chosen ) {
-			$is_current = ! isset( $args['roles'] );
-			$answer     = _wp_get_ability_answer( array( 'groups' => array( $group => _wp_get_default_ability_choice( $roles, $is_current ) ) ), $name, $group, $effects );
+			$answer = _wp_get_ability_answer( array( 'groups' => array( $group => WP_ABILITY_DEFAULT_CHOICE ) ), $name, $group, $effects );
 		}
 		$add( $answer, 'role', $is_chosen ? __( 'This is the limit for apps and AI of everyone on this site.' ) : __( 'This is the default for apps and AI on this site.' ) );
 	}
@@ -356,29 +364,6 @@ function _wp_get_ability_answer( array $scope, string $name, string $group, arra
 }
 
 /**
- * Returns the choice for apps of people with these roles, when nobody has made one.
- *
- * An owner wants an agent that works on its own. It still asks for what a person has to decide, because any text that the
- * agent reads can tell it to do something. For all others, a person also agrees before visitors see something.
- *
- * @since 7.3.0
- * @access private
- *
- * @param string[] $roles      The names of the roles.
- * @param bool     $is_current Optional. Whether they are the ones of the current user, who can be a super admin without a role.
- * @return string The name of the choice.
- */
-function _wp_get_default_ability_choice( array $roles, bool $is_current = false ): string {
-	foreach ( $roles as $role ) {
-		$role = get_role( $role );
-		if ( $role && $role->has_cap( 'manage_options' ) ) {
-			return 'change';
-		}
-	}
-	return $is_current && ! $roles && is_multisite() && is_super_admin() ? 'change' : 'draft';
-}
-
-/**
  * Checks if an app is still connected. Work that goes on in another request can outlive its connection.
  *
  * @since 7.3.0
@@ -445,23 +430,21 @@ function _wp_get_ability_caller_name( array $caller ): string {
  *
  * @since 7.3.0
  *
- * @return array[] The choices by name, each with a `label`, a `short` one for a list, a `hint`, and `answers`.
+ * @return array[] The choices by name, each with a `label`, a `hint` and `answers`.
  */
 function wp_get_ability_access_choices(): array {
-	$get = static fn( string $label, string $short, string $read, string $change, string $live, string $delete, string $person = 'ask', string $hint = '' ): array => array(
+	$get = static fn( string $label, string $read, string $change, string $live, string $delete, string $person = 'ask', string $hint = '' ): array => array(
 		'label'   => $label,
-		'short'   => $short,
 		'hint'    => $hint,
 		'answers' => compact( 'read', 'change', 'live', 'delete', 'person' ) + array( 'always' => 'off' === $person ? 'off' : 'ask' ),
 	);
 	return array(
-		'off'    => $get( __( 'Nothing' ), __( 'Nothing' ), 'off', 'off', 'off', 'off', 'off' ),
-		'read'   => $get( __( 'Only read' ), __( 'Only read' ), 'allow', 'off', 'off', 'off' ),
-		'ask'    => $get( __( 'Ask before each change' ), __( 'Ask before each change' ), 'allow', 'ask', 'ask', 'ask' ),
-		'review' => $get( __( 'Change drafts, propose changes to what is published' ), __( 'Propose what visitors see' ), 'allow', 'allow', 'review', 'review' ),
-		'draft'  => $get( __( 'Make changes, ask before visitors see them' ), __( 'Ask before visitors see it' ), 'allow', 'allow', 'ask', 'ask' ),
-		'change' => $get( __( 'Make changes, ask before important ones' ), __( 'Ask if important' ), 'allow', 'allow', 'allow', 'ask', 'ask', __( 'Users, settings, publishing, deleting, and abilities that do not say what they do.' ) ),
-		'all'    => $get( __( 'Everything without asking, except for users, code and deleting for good' ), __( 'Ask only for users, code, deleting for good' ), 'allow', 'allow', 'allow', 'allow', 'allow' ),
+		'off'    => $get( __( 'Nothing' ), 'off', 'off', 'off', 'off', 'off' ),
+		'read'   => $get( __( 'Only read' ), 'allow', 'off', 'off', 'off' ),
+		'ask'    => $get( __( 'Ask before each change' ), 'allow', 'ask', 'ask', 'ask' ),
+		'review' => $get( __( 'Change drafts, propose changes to what is published' ), 'allow', 'allow', 'review', 'review' ),
+		'draft'  => $get( __( 'Make changes, ask before visitors see them' ), 'allow', 'allow', 'ask', 'ask', 'ask', __( 'Also before deleting, and for users, settings and other sites.' ) ),
+		'all'    => $get( __( 'Everything without asking, except for users and deleting for good' ), 'allow', 'allow', 'allow', 'allow', 'allow' ),
 	);
 }
 
@@ -648,13 +631,26 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	if ( is_array( $subject['question'] ?? null ) && ! empty( $subject['question']['key'] ) && ! empty( $subject['question']['message'] ) ) {
 		return wp_ask_person( $subject['question'] );
 	}
+	// Nobody should agree to something that can not happen.
+	$is_checked = in_array( $ability->get_name(), WP_Ability_Content_Check::ABILITIES, true );
+	$error      = $is_checked ? WP_Ability_Content_Check::get( $ability->get_name(), $input )->get_error() : null;
+	if ( $error ) {
+		return $error;
+	}
+
+	/*
+	 * Someone who agreed to a change of a page does not want to agree to the next ten. An agent of this site remembers that for
+	 * its task. An app from outside brings the answer itself, so there it only counts for what the person has seen.
+	 */
+	$is_own   = array_all( $callers, static fn( $caller ) => 'ai' === $caller['type'] );
+	$scope    = $is_own ? $ability->get_approval_scope( $input ) : null;
 	$sentence = $ability->describe( $input );
 	return wp_ask_person(
 		array(
 			// The answer only counts for the same input, and for what the item was when the person saw the question.
-			'key'     => 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $input, $subject, $sentence ) ) ),
+			'key'     => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $input, $subject, $sentence ) ) ),
 			/* translators: 1: Name of an app. 2: What it wants to do, as a question or a sentence, such as "Delete “Summer menu” for good?". */
-			'message' => sprintf( __( '%1$s asks: %2$s' ), _wp_get_ability_caller_name( $callers[0] ), $sentence ),
+			'message' => sprintf( __( '%1$s asks: %2$s' ), 'ai' === $callers[0]['type'] && empty( $callers[0]['name'] ) ? __( 'The assistant' ) : _wp_get_ability_caller_name( $callers[0] ), $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ),
 			'url'     => $subject['url'],
 			'hint'    => $subject['url']
 				/* translators: %s: URL. */
@@ -857,6 +853,11 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'subject'      => static fn(): array => array( 'url' => admin_url( 'themes.php?page=patterns' ) ),
 		),
 		'core/bits-query'            => array(),
+		// It only asks something, and nothing changes.
+		'core/person-ask'            => array(
+			'capabilities' => $everyone,
+			'effects'      => array( 'read' ),
+		),
 	);
 	if ( isset( $abilities[ $name ] ) ) {
 		$args['access'] = $abilities[ $name ];

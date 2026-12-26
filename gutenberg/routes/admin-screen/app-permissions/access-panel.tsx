@@ -8,7 +8,6 @@ import {
 	alwaysAsks,
 	getAbilityText,
 	getGroupState,
-	getInheritedText,
 	OTHER_APPS,
 	SITE_AI,
 	type GroupState,
@@ -145,9 +144,8 @@ function GroupRow( {
 	}
 
 	const isApp = person.scope === 'apps';
-	const current = chosen ? [ chosen ] : inherited;
 	let hint: string = __( 'Default' );
-	if ( isApp && inherited.length ) {
+	if ( isApp && inherited ) {
 		hint = __( 'As all other apps' );
 	} else if ( person.scope === 'roles' && everyone.groups[ group.id ] ) {
 		hint = __( 'As everyone' );
@@ -168,9 +166,7 @@ function GroupRow( {
 							)
 				}
 				inherited={
-					isApp && ! inherited.length
-						? __( 'As the role of the person' )
-						: getInheritedText( inherited )
+					inherited?.label ?? __( 'As the role of the person' )
 				}
 				hint={ hint }
 				items={ options.map( ( { id, label, hint: description } ) => ( {
@@ -225,7 +221,7 @@ function GroupRow( {
 											inherited={
 												getAbilityText(
 													ability,
-													current,
+													chosen ?? inherited,
 													person.scope === 'everyone'
 														? undefined
 														: everyone.abilities[

@@ -12,8 +12,13 @@
  *
  * It is one list, and not in the files of the abilities, so that it can be read and compared. A person has to agree when
  * others notice it at once, or when nothing brings it back: each change of who can log in, of what visitors can see at all,
- * of the settings, and each deletion. A change to the blocks of a published post or to the styles needs no question,
- * because it has a revision and a way to undo it. `'always'` is for what no setting of the site can turn off.
+ * of the settings, and each deletion.
+ *
+ * A change to something that visitors see needs a yes for each item, and that counts for the next changes to the same item,
+ * see WP_Ability::get_approval_scope(). Drafts need none. What loads something from another server always needs one, and
+ * unsafe HTML is refused, see WP_Ability_Content_Check.
+ *
+ * `'always'` is for the few things that a person decides whatever the site has chosen. Keep it that small.
  *
  * @since 7.3.0
  * @access private
@@ -31,25 +36,65 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 	}
 
 	$get     = static fn( $input, string $part, string $key ) => ( (array) ( ( (array) $input )[ $part ] ?? array() ) )[ $key ] ?? null;
-	$quote   = static fn( $text ): string => '“' . _wp_shorten_for_question( $text ) . '”';
+	$quote   = '_wp_quote_for_question';
 	$is_live = static fn( $status ): bool => is_string( $status ) && ( 'future' === $status || ( get_post_status_object( $status )->public ?? false ) );
 
-	$get_post = static function ( $input ) use ( $get ): ?WP_Post {
+	$get_post  = static function ( $input ) use ( $get ): ?WP_Post {
 		$id = $get( $input, 'where', 'id' );
 		// Zero would be the global post.
 		return is_numeric( $id ) && (int) $id > 0 ? get_post( (int) $id ) : null;
 	};
-	$get_user = static function ( $input ) use ( $get, $quote ): string {
+	$get_title = static function ( $input ) use ( $get, $get_post, $quote ): string {
+		$id   = $get( $input, 'where', 'id' );
+		$type = $get( $input, 'where', 'type' );
+		if ( is_string( $id ) && in_array( $type, array( 'wp_template', 'wp_template_part' ), true ) && ! is_numeric( $id ) ) {
+			return $quote( get_block_template( $id, $type )->title ?? $id, $id );
+		}
+		$post = $get_post( $input );
+		return $post ? $quote( $post->post_title, "$post->ID" ) : __( 'an unknown item' );
+	};
+	$get_user  = static function ( $input ) use ( $get, $quote ): string {
 		$id   = $get( $input, 'where', 'id' );
 		$user = is_numeric( $id ) ? get_userdata( (int) $id ) : false;
 		/* translators: 1: Name of a user. 2: Login name. */
-		return $user ? sprintf( __( '%1$s (login name: %2$s)' ), $quote( $user->display_name ), $user->user_login ) : __( 'an unknown user' );
+		return $user ? sprintf( __( '%1$s (login name: %2$s)' ), $quote( $user->display_name, "$user->ID" ), _wp_shorten_for_question( $user->user_login ) ) : __( 'an unknown user' );
 	};
-	$get_term = static function ( $input ) use ( $get, $quote ): string {
+	$find_term = static function ( $input ) use ( $get ): ?WP_Term {
 		$id   = $get( $input, 'where', 'id' );
 		$term = is_numeric( $id ) ? get_term( (int) $id ) : null;
-		return $term instanceof WP_Term ? $quote( $term->name ) : __( 'an unknown term' );
+		return $term instanceof WP_Term ? $term : null;
 	};
+	$get_term  = static function ( $input ) use ( $find_term, $quote ): string {
+		$term = $find_term( $input );
+		return $term ? $quote( $term->name, "$term->term_id" ) : __( 'an unknown term' );
+	};
+
+	$read_date = static function ( $value ): ?DateTimeInterface {
+		// The same order as in the abilities.
+		foreach ( array(
+			'site' => wp_timezone(),
+			'gmt'  => new DateTimeZone( 'UTC' ),
+		) as $name => $timezone ) {
+			$text = ( (array) $value )[ $name ] ?? null;
+			if ( is_string( $text ) && '' !== $text ) {
+				$date = date_create_immutable( $text, $timezone );
+				return $date ? $date : null;
+			}
+		}
+		return null;
+	};
+	// When a post is going to be published with this input. Null when that is at once.
+	$get_later   = static function ( $input ) use ( $get, $get_post, $read_date ): ?DateTimeInterface {
+		$date = $get( $input, 'data', 'date' );
+		$post = $get_post( $input );
+		if ( null !== $date ) {
+			$date = $read_date( $date );
+		} else {
+			$date = $post && '0000-00-00 00:00:00' !== $post->post_date_gmt ? get_post_datetime( $post, 'date', 'gmt' ) : null;
+		}
+		return $date && $date->getTimestamp() > time() ? $date : null;
+	};
+	$format_date = static fn( DateTimeInterface $date ): string => (string) wp_date( __( 'F j, Y g:i a' ), $date->getTimestamp() );
 
 	// Into a status that visitors see, or out of it.
 	$changes_what_visitors_see = static function ( $input ) use ( $get, $get_post, $is_live ): bool {
@@ -62,76 +107,168 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		// Another date can hide what is published, or publish it at another time. A password hides it, too.
 		return $is_live( $before ) && ( null !== $get( $input, 'data', 'date' ) || null !== $get( $input, 'data', 'password' ) );
 	};
-	$describe_post             = static function ( $input ) use ( $get, $get_post, $is_live, $quote ): string {
-		$post   = $get_post( $input );
-		$title  = $quote( $post ? $post->post_title : $get( $input, 'data', 'title' ) );
-		$after  = $get( $input, 'data', 'status' );
-		$before = $post ? $post->post_status : 'draft';
-		if ( 'future' === $after || ( $is_live( $before ) && null !== $get( $input, 'data', 'date' ) ) ) {
-			$date = $get( $input, 'data', 'date' );
+	// Only types without a hierarchy have a redirect from the old address.
+	$breaks_links = static function ( $input ) use ( $get, $get_post ): bool {
+		$post = $get_post( $input );
+		if ( ! $post || 'publish' !== $post->post_status || ! is_post_type_hierarchical( $post->post_type ) ) {
+			return false;
+		}
+		$slug   = $get( $input, 'data', 'slug' );
+		$parent = $get( $input, 'data', 'parent' );
+		return ( null !== $slug && $slug !== $post->post_name ) || ( null !== $parent && (int) $parent !== $post->post_parent );
+	};
+	$check        = static fn( $input ): WP_Ability_Content_Check => WP_Ability_Content_Check::get( $name, $input );
+	// An item that visitors see, for which one yes is enough. Templates, menus and synced patterns are part of pages.
+	$get_public_item = static function ( $input ): ?WP_Post {
+		$post = is_array( $input ) && is_array( $input['where'] ?? null ) ? WP_Abilities_Content_Blocks::get_post( $input ) : null;
+		return $post && ( in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true ) || ( get_post_status_object( $post->post_status )->public ?? false ) ) ? $post : null;
+	};
+
+	// Everything else that the same call changes. Otherwise, a person would agree to a text that they have never seen.
+	$describe_more = static function ( $input, bool $is_new, bool $has_date ) use ( $quote, $format_date, $read_date ): string {
+		$data = (array) ( ( (array) $input )['data'] ?? array() );
+		unset( $data['status'] );
+		if ( $has_date ) {
+			unset( $data['date'] );
+		}
+		if ( $is_new ) {
+			// The sentence has the title, and everything about a new item is new.
+			unset( $data['type'], $data['title'], $data['content'], $data['blocks'], $data['excerpt'] );
+		}
+		$more = array();
+		foreach ( $data as $name => $value ) {
+			switch ( $name ) {
+				case 'title':
+					/* translators: %s: Title. */
+					$more[] = sprintf( __( 'a new title %s' ), $quote( $value ) );
+					break;
+				case 'content':
+				case 'blocks':
+					$more[] = __( 'new content' );
+					break;
+				case 'excerpt':
+					/* translators: %s: Text. */
+					$more[] = sprintf( __( 'a new excerpt %s' ), $quote( $value ) );
+					break;
+				case 'slug':
+					/* translators: %s: Slug. */
+					$more[] = sprintf( __( 'the address %s' ), $quote( $value ) );
+					break;
+				case 'date':
+					$date = $read_date( $value );
+					/* translators: %s: Date. */
+					$more[] = sprintf( __( 'the date %s' ), $date ? $format_date( $date ) : $quote( $value ) );
+					break;
+				case 'author':
+					$user = get_userdata( (int) ( ( (array) $value )['id'] ?? 0 ) );
+					/* translators: %s: Name of a user. */
+					$more[] = sprintf( __( 'the author %s' ), $user ? $quote( $user->display_name, "$user->ID" ) : $quote( $value ) );
+					break;
+				case 'parent':
+					/* translators: %s: Title of a page. */
+					$more[] = $value ? sprintf( __( 'the parent %s' ), $quote( get_the_title( (int) $value ), (string) $value ) ) : __( 'no parent' );
+					break;
+				case 'password':
+					// The sentence has it, or visitors do not see the post.
+					break;
+				default:
+					$more[] = _wp_describe_ability_input( array( $name => $value ) );
+			}
+		}
+		/* translators: %s: What changes, such as "a new title “Winter menu”, new content". */
+		return $more ? ' ' . sprintf( __( 'It gets: %s.' ), implode( ', ', array_unique( $more ) ) ) : '';
+	};
+
+	$describe_post  = static function ( $input ) use ( $get, $get_post, $get_title, $get_later, $format_date, $is_live, $quote, $changes_what_visitors_see, $breaks_links, $check, $describe_more ): string {
+		$post     = $get_post( $input );
+		$title    = $post ? $get_title( $input ) : $quote( $get( $input, 'data', 'title' ) ?? __( '(no title)' ) );
+		$before   = $post ? $post->post_status : 'draft';
+		$after    = $get( $input, 'data', 'status' ) ?? $before;
+		$later    = $get_later( $input );
+		$password = $get( $input, 'data', 'password' );
+		$has_date = false;
+
+		// The status decides if visitors see it, and only then the date decides when.
+		if ( $is_live( $before ) && ! $is_live( $after ) ) {
+			/* translators: %s: Title of a post. */
+			$text = sprintf( 'future' === $before ? __( 'Do not publish %s as planned?' ) : __( 'Hide %s from visitors?' ), $title );
+		} elseif ( $is_live( $after ) && $changes_what_visitors_see( $input ) && $later ) {
+			$has_date = true;
 			/* translators: 1: Title of a post. 2: Date. */
-			return is_string( $date ) ? sprintf( __( 'Publish %1$s on %2$s?' ), $title, _wp_shorten_for_question( $date ) ) : sprintf( __( 'Schedule %s?' ), $title );
-		}
-		if ( $is_live( $before ) && null !== $after && ! $is_live( $after ) ) {
+			$text = sprintf( 'publish' === $before ? __( 'Hide %1$s from visitors until %2$s?' ) : __( 'Publish %1$s on %2$s?' ), $title, $format_date( $later ) );
+		} elseif ( $is_live( $after ) && 'publish' !== $before && $changes_what_visitors_see( $input ) && ! ( 'future' === $before && 'future' === $after && null === $get( $input, 'data', 'date' ) ) ) {
 			/* translators: %s: Title of a post. */
-			return sprintf( __( 'Hide %s from visitors?' ), $title );
-		}
-		if ( ! $is_live( $before ) && $is_live( $after ) ) {
+			$text = sprintf( __( 'Publish %s?' ), $title );
+		} elseif ( $is_live( $before ) && null !== $password ) {
 			/* translators: %s: Title of a post. */
-			return sprintf( __( 'Publish %s?' ), $title );
-		}
-		if ( $is_live( $before ) && null !== $get( $input, 'data', 'password' ) ) {
+			$text = sprintf( '' === $password ? __( 'Show %s to visitors without a password?' ) : __( 'Show %s only to visitors with a password?' ), $title );
+		} elseif ( $breaks_links( $input ) ) {
+			/* translators: %s: Title of a page. */
+			$text = sprintf( __( 'Change the address of %s? Links to the old one stop working.' ), $title );
+		} elseif ( ! $post ) {
+			// Some sites also ask in this and the last case.
 			/* translators: %s: Title of a post. */
-			return sprintf( '' === $get( $input, 'data', 'password' ) ? __( 'Show %s to visitors without a password?' ) : __( 'Show %s only to visitors with a password?' ), $title );
+			$text = sprintf( __( 'Add the draft %s?' ), $title );
+		} else {
+			/* translators: %s: Title of a post. */
+			$text = sprintf( $is_live( $before ) ? __( 'Change %s, which visitors see?' ) : __( 'Change %s, which visitors do not see?' ), $title );
 		}
 
-		// Some sites also ask in these cases.
-		if ( ! $post ) {
-			/* translators: %s: Title of a post. */
-			return sprintf( __( 'Add the draft %s?' ), $title );
-		}
-		/* translators: %s: Title of a post. */
-		return sprintf( $is_live( $before ) ? __( 'Change %s, which visitors see?' ) : __( 'Change %s, which visitors do not see?' ), $title );
+		return $text . $describe_more( $input, ! $post, $has_date ) . $check( $input )->describe();
 	};
-	$describe_blocks           = static function ( $input ) use ( $is_live, $quote ): string {
-		// Some are only a file of the theme.
-		$post = WP_Abilities_Content_Blocks::get_post( (array) $input );
-		if ( ! $post ) {
-			return __( 'Change an unknown item?' );
-		}
-		$is_seen = $is_live( $post->post_status ) || in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true );
-		return sprintf(
-			/* translators: 1: Title of a post. 2: Type, such as "Page". */
-			$is_seen ? __( 'Change the blocks of %1$s (%2$s), which visitors see?' ) : __( 'Change the blocks of %1$s (%2$s), which visitors do not see?' ),
-			$quote( $post->post_title ),
-			get_post_type_object( $post->post_type )->labels->singular_name ?? $post->post_type
-		);
+	$needs_for_post = static fn( $input ): bool => $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $check( $input )->needs_person() || $get_public_item( $input );
+	$get_scope      = static function ( $input ) use ( $changes_what_visitors_see, $breaks_links, $check, $get_public_item ): ?string {
+		$post = $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $check( $input )->needs_person() ? null : $get_public_item( $input );
+		// One that is only a file has no ID yet, and gets one with the first change.
+		return $post ? 'change:' . $post->post_type . ':' . ( in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true ) ? $post->post_name : $post->ID ) : null;
 	};
-	$describe_styles           = static function ( $input ): string {
-		$parts = array();
-		foreach ( (array) ( ( (array) $input )['changes'] ?? array() ) as $change ) {
-			$change  = (array) $change;
-			$parts[] = $change['block'] ?? $change['element'] ?? __( 'the basic styles' );
-		}
-		foreach ( (array) ( ( (array) $input )['tokens'] ?? array() ) as $token ) {
-			$parts[] = ( (array) $token )['slug'] ?? '';
-		}
-		$parts = array_values( array_unique( array_filter( $parts, 'is_string' ) ) );
-		/* translators: %s: List of what changes, such as "heading, core/button". */
-		return $parts ? sprintf( __( 'Change the look of the whole site: %s?' ), _wp_join_for_question( array_map( '_wp_shorten_for_question', $parts ) ) ) : __( 'Change the look of the whole site?' );
-	};
-	$describe_fields           = static fn( $input ): string => _wp_describe_ability_input( (array) ( ( (array) $input )['data'] ?? array() ) );
 
-	// A script can do everything that the next person who opens the page can.
-	$with_code = static fn( $needs, ?callable $describe = null ): array => array(
-		static fn( $input ) => _wp_find_code_in_ability_input( $input ) ? 'always' : ( is_callable( $needs ) ? $needs( $input ) : $needs ),
-		static function ( $input ) use ( $describe ): string {
-			$text  = $describe ? $describe( $input ) : _wp_describe_ability_input( $input );
-			$found = _wp_find_code_in_ability_input( $input );
-			/* translators: %s: List of HTML, such as "<script>, onclick". */
-			return $found ? $text . ' ' . sprintf( __( 'It adds code to the site: %s.' ), _wp_join_for_question( array_map( '_wp_shorten_for_question', $found ) ) ) : $text;
-		},
-	);
+	$describe_blocks = static function ( $input ) use ( $get, $quote, $get_public_item, $check ): string {
+		$post = is_array( $input ) && is_array( $input['where'] ?? null ) ? WP_Abilities_Content_Blocks::get_post( $input ) : null;
+		if ( ! $post ) {
+			return '';
+		}
+		/* translators: 1: Title of a post. 2: Type, such as "Page". */
+		$text = sprintf( $get_public_item( $input ) ? __( 'Change %1$s (%2$s), which visitors see?' ) : __( 'Change %1$s (%2$s), which visitors do not see?' ), $quote( $post->post_title, "$post->ID" ), get_post_type_object( $post->post_type )->labels->singular_name );
+		if ( isset( $input['revision'] ) ) {
+			return $text . ' ' . __( 'It takes the last change back.' );
+		}
+
+		$titles = array();
+		$blocks = WP_Block_Markup::read( $post->post_content, null, $post->post_type );
+		$blocks = is_wp_error( $blocks ) ? array() : $blocks;
+		while ( $blocks ) {
+			$block                   = array_pop( $blocks );
+			$titles[ $block['ref'] ] = trim( ( WP_Block_Type_Registry::get_instance()->get_registered( $block['name'] ?? '' )->title ?? $block['name'] ?? 'HTML' ) . ' ' . ( $block['text'] ?? '' ) );
+			array_push( $blocks, ...( $block['innerBlocks'] ?? array() ) );
+		}
+
+		$changes = array();
+		foreach ( (array) ( $input['edits'] ?? array() ) as $edit ) {
+			$edit = (array) $edit;
+			if ( 'replace' === ( $edit['action'] ?? '' ) ) {
+				/* translators: 1: Old text. 2: New text. */
+				$changes[] = sprintf( __( 'replace %1$s with %2$s' ), $quote( $edit['find'] ?? '' ), $quote( $edit['replace'] ?? '' ) );
+				continue;
+			}
+			// The reference of a block says nothing to a person, so its text does.
+			foreach ( array( 'ref', 'to' ) as $key ) {
+				if ( isset( $edit[ $key ] ) ) {
+					$edit[ $key ] = $titles[ $edit[ $key ] ] ?? $edit[ $key ];
+				}
+			}
+			$changes[] = _wp_describe_ability_input( $edit );
+		}
+		$more  = count( $changes ) - 10;
+		$text .= ' ' . implode( '; ', array_slice( $changes, 0, 10 ) );
+		if ( $more > 0 ) {
+			/* translators: %s: Number of changes. */
+			$text .= ' ' . sprintf( _n( '– and %s more change.', '– and %s more changes.', $more ), number_format_i18n( $more ) );
+		}
+		return $text . $check( $input )->describe();
+	};
+	$describe_fields = static fn( $input ): string => _wp_describe_ability_input( (array) ( ( (array) $input )['data'] ?? array() ) );
+
 	// Who can register, and what they can do then. WordPress does not offer these to abilities, but a plugin can.
 	$is_about_accounts = static fn( $input ): bool => (bool) array_intersect( array_keys( (array) $input ), array( 'users_can_register', 'default_role', 'admin_email', 'new_admin_email', 'email' ) );
 
@@ -140,53 +277,83 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		'core/block-markup-create'   => array( false ),
 		'core/block-markup-validate' => array( false ),
 
-		// There is a way back.
-		'core/content-blocks-update' => $with_code( false, $describe_blocks ),
-		'core/content-blocks-undo'   => array( false, $describe_blocks ),
-		'core/pattern-create'        => $with_code(
-			false,
-			/* translators: %s: Title of a pattern. */
-			static fn( $input ): string => isset( ( (array) $input )['title'] ) ? sprintf( __( 'Add the pattern %s?' ), $quote( $input['title'] ) ) : '',
+		'core/content-blocks-update' => array( $needs_for_post, $describe_blocks, $get_scope ),
+		'core/content-blocks-undo'   => array( $needs_for_post, $describe_blocks, $get_scope ),
+		'core/styles-update'         => array(
+			true,
+			static function ( $input ) use ( $check ): string {
+				$input = (array) $input;
+				return isset( $input['undo'] )
+					? __( 'Take the last change to the look of the whole site back?' )
+					/* translators: %s: Names and values. */
+					: sprintf( __( 'Change the look of the whole site? %s' ), _wp_describe_ability_input( $input ) ) . $check( $input )->describe();
+			},
+			static fn( $input ): ?string => $check( $input )->needs_person() ? null : 'change:styles',
 		),
-		'core/styles-update'         => array( false, $describe_styles ),
-		'core/term-create'           => $with_code(
+		// The blocks look the same in all places.
+		'core/pattern-create'        => array(
+			static fn( $input ): bool => $check( $input )->needs_person(),
+			static fn( $input ): string => isset( ( (array) $input )['title'] )
+				/* translators: %s: Title of a pattern. */
+				? sprintf( __( 'Turn blocks into the pattern %s, and use it in all of their places?' ), $quote( ( (array) $input )['title'] ) ) . $check( $input )->describe()
+				: '',
+		),
+		'core/media-update'          => array(
+			static function ( $input ) use ( $check ): bool {
+				$posts = array_merge( array(), ...array_map( static fn( $item ): array => (array) ( ( (array) $item )['featured_image_for'] ?? array() ), array_values( (array) ( ( (array) $input )['items'] ?? array() ) ) ) );
+				return $check( $input )->needs_person() || array_filter( $posts, static fn( $id ): bool => 'publish' === get_post_status( (int) $id ) );
+			},
+			static fn( $input ): string => sprintf(
+				/* translators: %s: Names and values. */
+				__( 'Change files in the media library? %s' ),
+				_wp_describe_ability_input( ( (array) $input )['items'] ?? array() )
+			) . $check( $input )->describe(),
+		),
+		// It can load something from another site.
+		'core/media-upload'          => array(
+			true,
+			static function ( $input ) use ( $quote, $describe_fields, $check ): string {
+				$input = (array) $input;
+				$more  = array_diff_key( $input, array_flip( array( 'url', 'data' ) ) );
+				$text  = isset( $input['url'] )
+					/* translators: %s: URL. */
+					? sprintf( __( 'Load %s, and add it to the media library?' ), $quote( $input['url'] ) )
+					: __( 'Add a file to the media library?' );
+				return trim( $text . ' ' . $describe_fields( array( 'data' => $more ) ) ) . $check( $input )->describe();
+			},
+		),
+		'core/term-create'           => array(
 			false,
 			/* translators: %s: Name of a term. */
 			static fn( $input ): string => sprintf( __( 'Add the term %s?' ), $quote( $get( $input, 'data', 'name' ) ) ),
 		),
-		// The address of a term has no redirect.
-		'core/term-update'           => $with_code(
-			static fn( $input ): bool => null !== $get( $input, 'data', 'slug' ),
-			static fn( $input ): string => null === $get( $input, 'data', 'slug' )
-				/* translators: 1: Name of a term. 2: Names and values. */
-				? sprintf( __( 'Change %1$s? %2$s' ), $get_term( $input ), $describe_fields( $input ) )
-				/* translators: 1: Name of a term. 2: Slug. */
-				: sprintf( __( 'Change the address of %1$s to %2$s? Links to the old one stop working.' ), $get_term( $input ), $quote( $get( $input, 'data', 'slug' ) ) ),
+		// Terms have no revisions, and no redirect from an old address. Only a first description loses nothing.
+		'core/term-update'           => array(
+			static function ( $input ) use ( $find_term ): bool {
+				$data = (array) ( ( (array) $input )['data'] ?? array() );
+				$term = $find_term( $input );
+				if ( $term && '' === $term->description ) {
+					unset( $data['description'] );
+				}
+				return array() !== $data;
+			},
+			static fn( $input ): string => sprintf(
+				null === $get( $input, 'data', 'slug' )
+					/* translators: 1: Name of a term. 2: Names and values. */
+					? __( 'Change %1$s? %2$s' )
+					/* translators: 1: Name of a term. 2: Names and values. */
+					: __( 'Change the address of %1$s? Links to the old one stop working. %2$s' ),
+				$get_term( $input ),
+				$describe_fields( $input )
+			),
 		),
 
-		'core/content-create'        => $with_code( $changes_what_visitors_see, $describe_post ),
-		'core/content-update'        => $with_code( $changes_what_visitors_see, $describe_post ),
-		// The answer has the old values.
-		'core/media-update'          => $with_code(
-			false,
-			/* translators: %s: Names and values, such as "items.0.alt_text: A red teapot". */
-			static fn( $input ): string => sprintf( __( 'Change the texts of files? %s' ), _wp_describe_ability_input( $input ) )
-		),
-		// It reads any address.
-		'core/media-upload'          => $with_code(
-			true,
-			static function ( $input ): string {
-				$input = (array) $input;
-				unset( $input['data'] );
-				/* translators: %s: Names and values, such as "url: https://example.org/teapot.jpg". */
-				return sprintf( __( 'Add a file to the media library? %s' ), _wp_describe_ability_input( $input ) );
-			}
-		),
+		'core/content-create'        => array( $needs_for_post, $describe_post ),
+		'core/content-update'        => array( $needs_for_post, $describe_post, $get_scope ),
 		'core/content-delete'        => array(
 			static fn( $input ) => empty( ( (array) $input )['permanent'] ) ? true : 'always',
-			static function ( $input ) use ( $get_post, $quote ): string {
-				$post  = $get_post( $input );
-				$title = $post ? $quote( $post->post_title ) : __( 'an unknown item' );
+			static function ( $input ) use ( $get_title ): string {
+				$title = $get_title( $input );
 				return empty( ( (array) $input )['permanent'] )
 					/* translators: %s: Title of a post. */
 					? sprintf( __( 'Move %s to the trash?' ), $title )
@@ -199,7 +366,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			/* translators: %s: Name of a term. */
 			static fn( $input ): string => sprintf( __( 'Delete %s for good?' ), $get_term( $input ) ),
 		),
-		'core/settings-update'       => $with_code(
+		'core/settings-update'       => array(
 			static fn( $input ) => $is_about_accounts( $input ) ? 'always' : true,
 			/* translators: %s: Names and values. */
 			static fn( $input ): string => sprintf( __( 'Change these settings of the site? %s' ), _wp_describe_ability_input( $input ) ),
@@ -233,39 +400,26 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 
 	if ( isset( $questions[ $name ] ) ) {
 		$args += array(
-			'needs_person'      => $questions[ $name ][0],
-			'describe_callback' => $questions[ $name ][1] ?? null,
+			'needs_person'            => $questions[ $name ][0],
+			'describe_callback'       => $questions[ $name ][1] ?? null,
+			'approval_scope_callback' => $questions[ $name ][2] ?? null,
 		);
 	}
-	return $args;
-}
 
-/**
- * Finds HTML in the input of an ability that only people with the capability `unfiltered_html` can save, such as a script.
- *
- * For somebody without it, WordPress removes the HTML when it saves, so there is nothing to ask about.
- *
- * @since 7.3.0
- * @access private
- *
- * @param mixed $input The input.
- * @return string[] What it is, such as `<script>`. Empty when there is none.
- */
-function _wp_find_code_in_ability_input( $input ): array {
-	if ( ! current_user_can( 'unfiltered_html' ) ) {
-		return array();
+	if ( in_array( $name, WP_Ability_Content_Check::ABILITIES, true ) && is_callable( $args['execute_callback'] ?? null ) ) {
+		$execute                  = $args['execute_callback'];
+		$args['execute_callback'] = static fn( $input = null ) => $check( $input )->get_error() ?? $execute( $input );
+
+		// Nobody should agree to something that can not happen.
+		$needs                = $args['needs_person'];
+		$args['needs_person'] = static function ( $input ) use ( $check, $needs ) {
+			if ( $check( $input )->get_error() ) {
+				return false;
+			}
+			return $check( $input )->saves_code() ? 'always' : ( is_callable( $needs ) ? $needs( $input ) : $needs );
+		};
 	}
-	$found = array();
-	$read  = static function ( $value ) use ( &$read, &$found ): void {
-		if ( is_array( $value ) || is_object( $value ) ) {
-			array_map( $read, array_values( (array) $value ) );
-		} elseif ( is_string( $value ) && str_contains( $value, '<' ) ) {
-			array_push( $found, ...( WP_Removed_Html::find( $value, wp_kses( $value, 'post' ) ) ?? array( __( 'markup that WordPress can not compare' ) ) ) );
-		}
-	};
-	$read( $input );
-	// The start of a tag says it already.
-	return array_values( array_unique( array_filter( $found, static fn( $name ) => ! str_starts_with( $name, '</' ) ) ) );
+	return $args;
 }
 
 /**
@@ -284,10 +438,47 @@ function _wp_shorten_for_question( $value ): string {
 		return $value ? __( 'Yes' ) : __( 'No' );
 	}
 	$text = is_scalar( $value ) ? (string) $value : (string) wp_json_encode( $value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
-	// Some characters have no width, or turn the direction of the text around.
-	$text = trim( (string) preg_replace( '/[\s\p{C}]+/u', ' ', wp_check_invalid_utf8( $text, true ) ) );
+	$text = _wp_clean_question( $text );
 
 	return mb_strlen( $text ) > 100 ? mb_substr( $text, 0, 99 ) . '…' : $text;
+}
+
+/**
+ * Puts a value for a question to a person between quotes. There are none in it, so that it can not look like the end.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed  $value    The value.
+ * @param string $fallback Optional. What to show when nobody can see anything of the value, such as its ID.
+ * @return string One line of text, not escaped.
+ */
+function _wp_quote_for_question( $value, string $fallback = '' ): string {
+	$text = _wp_shorten_for_question( $value );
+	// These are letters for Unicode, but they are empty.
+	if ( '' !== $fallback && '' === preg_replace( '/[\s\p{Z}\p{M}\x{115F}\x{1160}\x{2800}\x{3164}\x{FFA0}]+/u', '', $text ) ) {
+		/* translators: %s: ID of an item. */
+		return sprintf( __( 'the one with the ID %s' ), _wp_shorten_for_question( $fallback ) );
+	}
+	return '“' . str_replace( array( '“', '”', '„', '‟' ), '"', $text ) . '”';
+}
+
+/**
+ * Makes one clean line of a question to a person.
+ *
+ * Some characters have no width, turn the direction of the text around, or start a new line. When it is too long, the
+ * middle is missing, because the end can be what matters.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $text The text.
+ * @return string The text, not escaped.
+ */
+function _wp_clean_question( string $text ): string {
+	$text = trim( (string) preg_replace( '/[\s\p{C}\p{Z}]+/u', ' ', wp_check_invalid_utf8( $text, true ) ) );
+
+	return mb_strlen( $text ) > 2000 ? mb_substr( $text, 0, 1000 ) . ' … ' . mb_substr( $text, -990 ) : $text;
 }
 
 /**
@@ -299,11 +490,12 @@ function _wp_shorten_for_question( $value ): string {
  * @access private
  *
  * @param mixed $input The input.
- * @return string Such as `title: Summer menu, status: publish`.
+ * @return string Such as `title: “Summer menu”, status: “publish”`.
  */
 function _wp_describe_ability_input( $input ): string {
 	$fields = array();
-	$add    = static function ( $value, string $path ) use ( &$add, &$fields ): void {
+	$names  = array();
+	$add    = static function ( $value, string $path ) use ( &$add, &$fields, &$names ): void {
 		if ( is_object( $value ) ) {
 			$value = (array) $value;
 		}
@@ -313,30 +505,27 @@ function _wp_describe_ability_input( $input ): string {
 			}
 			return;
 		}
-		$fields[] = ( '' === $path ? '' : _wp_shorten_for_question( $path ) . ': ' ) . _wp_shorten_for_question( $value );
+		// A value must not look like another field.
+		$name     = str_replace( array( '“', '”' ), '"', _wp_shorten_for_question( $path ) );
+		$fields[] = ( '' === $name ? '' : "$name: " ) . _wp_quote_for_question( $value );
+		$names[]  = trim( (string) preg_replace( '/(^|\.)\d+(?=\.|$)/', '', $name ), '.' );
 	};
 	if ( null !== $input && array() !== $input ) {
 		$add( $input, '' );
 	}
 
-	return _wp_join_for_question( $fields );
-}
-
-/**
- * Joins texts for a question to a person, and says how many are left out.
- *
- * @since 7.3.0
- * @access private
- *
- * @param string[] $texts The texts, each already shortened.
- * @return string One text.
- */
-function _wp_join_for_question( array $texts ): string {
-	$more = count( $texts ) - 30;
-	$text = implode( ', ', array_slice( $texts, 0, 30 ) );
+	$more = count( $fields ) - 30;
+	$text = implode( ', ', array_slice( $fields, 0, 30 ) );
 	if ( $more > 0 ) {
 		/* translators: %s: Number of values. */
 		$text .= ' ' . sprintf( _n( '– and %s more value that is not shown here.', '– and %s more values that are not shown here.', $more ), number_format_i18n( $more ) );
+
+		// The one that matters can be the last one.
+		$hidden = array_filter( array_unique( array_slice( $names, 30 ) ) );
+		if ( $hidden ) {
+			/* translators: %s: Names of values. */
+			$text .= ' ' . sprintf( __( 'Their names: %s' ), implode( ', ', array_slice( $hidden, 0, 50 ) ) . ( count( $hidden ) > 50 ? ' …' : '' ) );
+		}
 	}
 	return $text;
 }

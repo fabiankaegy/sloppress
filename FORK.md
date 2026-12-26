@@ -633,7 +633,8 @@ An agent that changes one heading should not have to read and send the whole pag
 - **A run is not a request.** It has a state, and a log of numbered events. A request only moves it forward for a while, or reads what is new since a number. `wp_register_run_type()` says what the work is, `wp_start_run()` starts it.
 - **The callback is a normal function.** WordPress calls it from its start again in each slice. A `step()` that is done gives its stored result, so nothing happens twice. When PHP died in the middle of one, nobody knows if it happened, and a person decides. `repeat` says how often it can run again without that. For what costs money, once is enough.
 - **Who works, the best first:** the request of the open browser, which streams at the same time, a request of the site to itself, WP-Cron, and a visit after its answer. Only the one who works streams. All others ask every second, so nobody keeps a PHP worker busy only to read.
-- **One run at a time** (`WP_MAX_RUNS`, filter `wp_max_runs`), because two of them stop a site with two PHP workers. The others are `queued`, and a long one lets them go first after two minutes. The queue goes from person to person, and nobody can have more than 20 open.
+- **A run in a run** works inside of it, with `$run->run()`, or when a step returns a run that has just started. It has one worker, one log and one thing to cancel, and its events have a `part`. A run that waits for another one would hold the only place that the other one needs, so that fails at once.
+- **One run at a time** (`WP_MAX_RUNS`, filter `wp_max_runs`), because two of them stop a site with two PHP workers. The others are `queued`. A long one gives its place away between two steps, or in the middle of an answer that can go on later: at once for a new run that somebody watches, and otherwise after 10 seconds. So a short request starts after 1 to 2 seconds. Only an answer that needs one open connection keeps the place until its end. The queue goes from person to person, and nobody can have more than 20 open.
 - **Nothing gets lost or doubled.** Each write of a worker is one statement with its token as the condition. So text and position can not be apart, and a worker that lost the run can not write. That is why there are two tables, and why nobody should write to them without `WP_Run_Store`. A worker that says nothing for 15 seconds is dead. After five deaths at the same place, or 20 in a row, the run fails, because it would keep the others waiting forever.
 - **The tables have their own version** (`wp_runs_db_version`), and are created with the first run. `$wp_db_version` stays the one of upstream, because its updates look at that number.
 - **Rights:** The work has the rights that its owner has now. It ends when they lose them or are deleted, and waits when they log out or get a new password. On a network, a changed role counts for the other sites from the next slice. Each run stores how it was started. What an app may do less than the user is a limit (`wp_register_run_limit()`), which WordPress applies to each slice. Each limit has to be named in the run, also when there is none. Otherwise, or when nobody knows it anymore, the run fails. An app only sees, answers and cancels what it started itself. For an app with an access token, that is the same connection with the same scopes, and each slice asks again if the connection still exists. Disconnecting it, or turning off all apps, ends its runs at once. The names of the limits of WordPress are reserved, because a plugin that replaces one would give an app all rights of the user.
@@ -647,6 +648,26 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 **Files:** `runs.php`, `runs/` and `rest-api/endpoints/class-wp-rest-runs-controller.php` in `src/wp-includes/`, `wp_get_runs_schema()` in `src/wp-admin/includes/schema.php`, `wp_ajax_nopriv_continue_run()`, and `gutenberg/packages/runs/`.
 
 **Tests:** `tests/phpunit/tests/runs/`, which has those of a security review, `tests/phpunit/tests/rest-api/rest-runs-controller.php`, and `gutenberg/packages/runs/src/test/`.
+
+### Answers of AI models that arrive live, and take as long as they need
+
+**Intent:** A large model thinks for minutes and then writes a long draft. The person sees the text while it is written, can close the tab, and finds it when they come back. This is the AI part of "Work that takes longer than a request".
+
+- **`wp_ai_client_generate_in_run( $run, $name, $prompt )`** is all that a plugin needs. The result is the same as without a run. The text is in the log of the run as `text` events, with the reasoning as `thought`.
+- **A provider says what it can do.** A model with `ResumableTextGenerationModelInterface` goes on after a position, such as a background job, so each request can take over in the middle. All others need one connection until the end. Then a worker without a browser does it, because it can live for many minutes, and the browser asks every second.
+- **Nothing is paid twice in silence.** When PHP dies during an answer that can not go on, it starts again once, with a `restart` event for the readers. After that, a person decides. A connection that breaks is an error, with what arrived still there.
+- **Stopping** a run also stops the job at the provider.
+- **Streaming is inside of the HTTP API,** so its filters, proxy settings and checks for private addresses apply. The request runs in a Fiber, which stops at each piece until somebody reads it. It needs cURL. Without it, the answer comes as a whole.
+- **No redirects:** a request to a provider has its key in a header, which would go to the new address too. A provider that needs redirects says so with `setMaxRedirects()`.
+- **`Requests` sends a request again when it can not decompress the answer.** So a streamed request asks for no compression.
+
+To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that only pretends, and a plugin with a screen.
+
+**When syncing:** The streaming in `php-ai-client/` is open work from upstream, on top of version 1.5.1. Take upstream's version when it has it, and keep `ResumableTextGenerationModelInterface` with the position in the chunks. The files have to look like those of `tools/php-ai-client/installer.sh` with PHP 8.4, because PHP 8.5 prints them differently.
+
+**Files:** `ai-client.php`, `class-wp-ai-client-run-answer.php` and `adapters/class-wp-ai-client-response-stream.php` in `src/wp-includes/ai-client/`, and `src/wp-includes/php-ai-client/src/`.
+
+**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_GenerateInRun_Test.php`.
 
 ### Change the look of the whole site
 
@@ -1292,6 +1313,24 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/e2e/specs/editor-first-frame.test.js`.
 
+### A model that works on the site until it is done
+
+**Intent:** A person asks for something, such as better titles for all posts, and a model does it with abilities. It can take an hour, asks when only a person can decide, and waits for the answer for days. The person can close the tab at any time.
+
+- **`wp_ai_client_run_agent( $run, $name, $request, $abilities )`** is the loop. Each answer of the model and each ability is a step of the run, so the conversation is in the log and nothing happens twice. Only abilities that are read-only or idempotent run again after PHP died. For all others, a person decides.
+- **Questions** come from `wp_ask_person()`, also those of the model itself (`core/person-ask`). The loop runs the ability again with the answer. A "no" can have a reason, which the model gets. Only a person who is logged in can answer.
+- **`WP_Ability::needs_person()` says when a person has to agree,** see "An ability can ask the person". When the site has permissions for AI, those ask. A yes counts for this input, for the sentence that the person saw, and for the post as it was then.
+- **Any text on the site can be from a stranger,** and can tell the model what to do. WordPress can not find that out. Only the list of abilities, the questions and the permissions protect the site.
+- **A question that the model wrote** has `is_from_model`, and every screen has to say so. Otherwise, a text could make the model ask for a password in the name of WordPress.
+- **The log says what happens on the site:** `progress` has the object and "3 of 22", and `change` what is different and how to undo it. An ability does the action `wp_ability_changed` for that. Changes stay in the log after someone cancels.
+- **The text of an exception** does not go to the provider of the model, because it can have secrets.
+- **After 50 answers,** a person decides if it goes on, because it costs money.
+- **A list of runs** has only small rows, with the title, the state, the progress, the question and the number of changes.
+
+**Files:** `src/wp-includes/ai-client/class-wp-ai-client-run-agent.php`, `ai-client.php` next to that folder, and `report_change()` in `abilities/class-wp-abilities-content-blocks.php`.
+
+**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_RunAgent_Test.php`.
+
 ### An ability can ask the person
 
 **Intent:** An agent can do a lot on its own, but some things only a person decides, such as publishing or deleting. The ability itself says what that is, so the question is the same for every agent and every app.
@@ -1301,12 +1340,15 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Without anyone who can ask,** the message of that error says what a person has to decide, and where they can do it. An agent can read that.
 - **An answer only counts for its `key`,** so the key has everything that the answer is about, such as the version of a post.
 - A "no" is another error than no answer, and both tell the agent not to try again on its own.
-- **When a person has to agree anyway:** `needs_person` of an ability is a boolean, or a function that gets the input. `destructive` does not say that: nothing gets lost when somebody creates an administrator. Without the mark, it is yes, except for abilities that only read. Those that talk to another site always need a person. The marks for the abilities of WordPress are in one list, and a test fails when a new one is missing there. Blocks and styles need no question, because they have a way back.
-- **`describe_callback` returns the question in one sentence,** such as "Delete “Summer menu” for good?". Without it, the question has the label and every value of the input, each shortened on its own, so that a long name can not hide the role.
+- **When a person has to agree anyway:** `needs_person` of an ability is a boolean, or a function that gets the input. `destructive` does not say that: nothing gets lost when somebody creates an administrator. Without the mark, it is yes, except for abilities that only read. Those that talk to another site always need a person. The marks for the abilities of WordPress are in one list, and a test fails when a new one is missing there.
+- **What visitors see already** needs one yes for each item, and it counts for the next changes to the same item in the same task (`get_approval_scope()`). Drafts need none. Templates, menus, synced patterns and the styles count as published.
+- **Another server** needs a yes of its own, when the page would load something from it without a click, such as an image or an embed. An address can have what the agent has read in it. Links need none, and neither do servers that the item, the theme or the site use already. The filter `wp_ability_known_hosts` adds some, such as one for images.
+- **Unsafe HTML is refused,** also for an administrator: all that WordPress removes for people without `unfiltered_html`, and values of styles that end their rule. A text from a stranger could otherwise tell an agent to add a script, which then works with the rights of whoever opens the page. It is a rule of the abilities, so it is the same for an agent and an app. What a person has put into the same post stays. Code that calls an ability with its own text can allow it for this call with the filter `wp_allow_unsafe_html_in_ability`.
+- **`describe_callback` returns the question in one sentence,** such as "Delete “Summer menu” for good?". Without it, the question has the label and every value of the input, each shortened on its own and in quotes, so that a long name can not hide the role, and no value looks like another field. A sentence has to say everything that the same call changes, not only the first thing. Whoever shows it has to escape it, and must not cut its end off.
 
-**Files:** `src/wp-includes/ask-person.php`, `ability-questions.php` next to it with the list, and `needs_person()` and `describe()` in `abilities-api/class-wp-ability.php`.
+**Files:** `src/wp-includes/ask-person.php`, `ability-questions.php` next to it with the list, `class-wp-ability-content-check.php` for what is saved, and `needs_person()` and `describe()` in `abilities-api/class-wp-ability.php`.
 
-**Tests:** `wpAskPerson.php` and `wpAbilityQuestions.php` in `tests/phpunit/tests/abilities-api/`.
+**Tests:** `wpAskPerson.php`, `wpAbilityQuestions.php` and `wpAbilityContentCheck.php` in `tests/phpunit/tests/abilities-api/`.
 
 ### Where something is used
 
@@ -1355,10 +1397,10 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **It only takes away.** What the person may do in WordPress is the most. Giving more would need capabilities for one call, and the code of an ability checks them again.
 - **People notice nothing.** The limits are for calls from outside and from AI. A REST request counts as one when its user does not come from the login cookie, also with a kind of login that WordPress does not know. Code that acts for a model says so: `wp_run_as_ability_caller()` in PHP, which the AI client always uses, and `executeAbility( name, input, { isAgent: true } )` in JavaScript. JavaScript has the rights of the person, so nothing can force it to say that.
 - **`WP_Ability::execute()` checks it,** after all filters, so REST, MCP, the AI client, and an ability that calls another get the same answer. `wp_get_ability_access()` returns it: `allow`, `ask`, `review` or `off`, with the level that decided and the reason. The strictest level wins.
-- **Defaults matter most,** because most people never open the screen. Apps of administrators can change everything, and ask before they do what a person has to decide, such as deleting, publishing, or anything about users. All others also ask before each other change that visitors see. Reading is always allowed.
+- **Defaults matter most,** because most people never open the screen. There is one for everybody: apps change what visitors do not see on their own, and ask before everything else. Reading is always allowed.
 - **An ability says what it does** in the argument `access`: `effects` (`read`, `change`, `live`, `delete`), which can depend on the input, `capabilities` for people who read it, `group`, `subject` with the address and the version of what the question is about, and `review_callback`. Rights that are needed for every input are in `required_capabilities` of upstream. The abilities of WordPress have theirs in one list, `_wp_add_core_ability_access()`, so the files of upstream stay as they are.
-- **`needs_person` decides about the question,** and never `destructive: false`, which only says that nothing gets lost: a text that a model reads could make it create an administrator, or publish. An ability without that mark asks. The only exception is code of a plugin from before there were questions, which runs an ability that says nothing at all about itself for a model, where nobody can ask: this goes on as before, until somebody makes a choice. Only "Everything without asking", or "Allowed" for that one ability, goes over it, because somebody chose exactly that. **There is a floor below that:** with `'always'`, a person decides whatever is chosen, and no filter changes it. It is for creating, changing and deleting users, for who can register, for HTML that only people with `unfiltered_html` can save, such as a script, and for deleting for good. Keep it that small. What apps may do is in no ability at all. The question is the sentence of `describe()`.
-- **One choice for each group,** and exceptions for single abilities. A field shows the rule that counts also when nobody chose anything or nothing makes changes yet, because new abilities follow it, with "Default" as a quiet hint, and for everyone once for administrators and once for others when that differs.
+- **`needs_person` decides about the question,** and never `destructive: false`, which only says that nothing gets lost: a text that a model reads could make it create an administrator, or publish. An ability without that mark asks. The only exception is code of a plugin from before there were questions, which runs an ability that says nothing at all about itself for a model, where nobody can ask: this goes on as before, until somebody makes a choice. Only "Everything without asking", or "Allowed" for that one ability, goes over it, because somebody chose exactly that. **There is a floor below that:** with `'always'`, a person decides whatever is chosen, and no filter changes it. It is for creating, changing and deleting users, for who can register, for code, and for deleting for good. Keep it that small. What apps may do is in no ability at all, and scripts are refused. The question is the sentence of `describe()`. An agent of this site can keep a yes for one item for the rest of its task (`get_approval_scope()`). An app from outside can not, because it brings the answer itself.
+- **One choice for each group,** and exceptions for single abilities. A field shows the rule that counts also when nobody chose anything or nothing makes changes yet, because new abilities follow it, with "Default" as a quiet hint.
 - **Three screens, one word:** a "connected app". Settings → Connectors turns them on or off, Users → Connected apps lists and ends connections, and each has links to the others. This screen only has their limits. Both get the apps from the connections, and link to each other. An app can come back with a new ID, so there is a limit for all other apps, and single ones can have more.
 - **The option `ability_access`** has only what differs. It is in no REST route and in no ability, so that an app can not change its limits. Choices for roles, apps and abilities that are gone stay, and count again when these are back. Each site of a network has its own, and the filter `wp_ability_access` can take away more.
 - **Long work** stores `wp_get_ability_callers()` and runs with these. With `wp_run_with_access_token()`, it works in both orders. Who sent the request stays in the list, also when something inside goes on with the token of another app. A changed role, setting or an ended connection counts at once. A record that is empty or damaged allows nothing, so work of a person has to be stored as that.

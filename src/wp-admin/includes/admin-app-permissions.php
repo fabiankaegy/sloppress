@@ -71,7 +71,7 @@ function wp_admin_app_get_app_permissions_screen() {
 			'section'  => '',
 			'about'    => __( 'All roles that have no choice of their own' ),
 			'settings' => $get_part( $settings['everyone'] ),
-			'defaults' => array( 'change', 'draft' ),
+			'default'  => WP_ABILITY_DEFAULT_CHOICE,
 			'cannot'   => array(),
 		),
 	);
@@ -92,7 +92,7 @@ function wp_admin_app_get_app_permissions_screen() {
 			'section'  => __( 'Roles' ),
 			'about'    => '',
 			'settings' => $get_part( $settings['roles'][ $id ] ?? null ),
-			'defaults' => array( _wp_get_default_ability_choice( array( $id ) ) ),
+			'default'  => WP_ABILITY_DEFAULT_CHOICE,
 			'cannot'   => $cannot,
 		);
 	}
@@ -103,7 +103,7 @@ function wp_admin_app_get_app_permissions_screen() {
 		'section'  => __( 'Apps' ),
 		'about'    => __( 'Such as an assistant in the admin' ),
 		'settings' => $get_part( $settings['apps'][ WP_ABILITY_SITE_AI ] ?? null ),
-		'defaults' => array(),
+		'default'  => '',
 		'cannot'   => array(),
 	);
 	$people[] = array(
@@ -113,7 +113,7 @@ function wp_admin_app_get_app_permissions_screen() {
 		'section'  => __( 'Apps' ),
 		'about'    => __( 'Also those that connect later' ),
 		'settings' => $get_part( $settings['apps'][ WP_ABILITY_OTHER_APPS ] ?? null ),
-		'defaults' => array(),
+		'default'  => '',
 		'cannot'   => array(),
 	);
 	foreach ( wp_admin_app_get_connected_apps() as $id => $app ) {
@@ -124,7 +124,7 @@ function wp_admin_app_get_app_permissions_screen() {
 			'section'  => __( 'Apps' ),
 			'about'    => implode( ', ', array_slice( $app['people'], 0, 3 ) ) . ( count( $app['people'] ) > 3 ? '…' : '' ),
 			'settings' => $get_part( $settings['apps'][ $id ] ?? null ),
-			'defaults' => array(),
+			'default'  => '',
 			'cannot'   => array(),
 		);
 	}
@@ -180,14 +180,6 @@ function wp_admin_app_get_ability_cases( $ability ) {
 		$cases[]           = array(
 			'label'   => __( 'Something that visitors see' ),
 			'effects' => $live,
-			'group'   => $group,
-		);
-	}
-	if ( ! in_array( 'person', $effects, true ) && $ability->can_need_person() ) {
-		$cases[0]['label'] = $cases[0]['label'] ? $cases[0]['label'] : __( 'Usually' );
-		$cases[]           = array(
-			'label'   => 'content' === $group ? __( 'Publishing or hiding it' ) : __( 'Something important' ),
-			'effects' => array_merge( $live, array( 'person' ) ),
 			'group'   => $group,
 		);
 	}
