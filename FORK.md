@@ -1468,7 +1468,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **When syncing:** If upstream gets a way to propose changes to published posts, use it.
 
-**Files:** `src/wp-includes/proposals.php`, `src/wp-admin/includes/admin-app-changes.php`, `gutenberg/routes/admin-screen/changes/`, and `gutenberg/packages/editor/src/components/proposal/`. Small changes are in `post-revisions-preview/revisions-header.tsx`, `sidebar/`, `provider/index.tsx` and `store/private-actions.ts` in `editor`, and in `browser-url/` in `edit-post`.
+**Files:** `src/wp-includes/proposals.php`, `src/wp-admin/includes/admin-app-changes.php`, `gutenberg/routes/admin-screen/changes/` with the package `admin-app-changes`, so that no other screen loads it, and `gutenberg/packages/editor/src/components/proposal/`. Small changes are in `post-revisions-preview/revisions-header.tsx`, `sidebar/`, `provider/index.tsx` and `store/private-actions.ts` in `editor`, and in `browser-url/` in `edit-post`.
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpProposals.php` and `tests/e2e/specs/admin-app-proposals.test.js`.
 

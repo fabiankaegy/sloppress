@@ -24,6 +24,7 @@ function wp_admin_app_add_changes_page() {
 			'title'      => __( 'Changes' ),
 			'capability' => 'read',
 			'data'       => 'wp_admin_app_get_changes_screen',
+			'script'     => 'wp-admin-app-changes',
 		)
 	);
 	if ( $hook ) {
