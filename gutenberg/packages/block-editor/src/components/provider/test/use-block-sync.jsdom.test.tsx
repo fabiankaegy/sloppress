@@ -294,6 +294,40 @@ describe( 'useBlockSync hook', () => {
 		expect( onChange ).not.toHaveBeenCalled();
 	} );
 
+	it( 'passes isContinued only when someone continues their last change', () => {
+		const onInput = vi.fn();
+		let registry!: DataRegistry;
+		render(
+			<TestWrapper
+				setRegistry={ ( reg: DataRegistry ) => {
+					registry = reg;
+				} }
+				value={ [
+					{ clientId: 'a', innerBlocks: [], attributes: { foo: 1 } },
+				] }
+				onChange={ vi.fn() }
+				onInput={ onInput }
+			/>
+		);
+		const {
+			updateBlockAttributes,
+			__unstableMarkNextChangeAsNotPersistent,
+		} = registry.dispatch( blockEditorStore );
+		onInput.mockClear();
+
+		updateBlockAttributes( 'a', { foo: 2 } );
+		updateBlockAttributes( 'a', { foo: 3 } );
+		expect( onInput ).toHaveBeenCalledTimes( 1 );
+		expect( onInput.mock.lastCall?.[ 1 ].isContinued ).toBe( true );
+
+		__unstableMarkNextChangeAsNotPersistent();
+		updateBlockAttributes( 'a', { foo: 4 } );
+		expect( onInput ).toHaveBeenCalledTimes( 2 );
+		expect( onInput.mock.lastCall?.[ 1 ] ).not.toHaveProperty(
+			'isContinued'
+		);
+	} );
+
 	it( 'passes undoIgnore when a non-persistent block change ignores history', async () => {
 		const onChange = vi.fn();
 		const onInput = vi.fn();

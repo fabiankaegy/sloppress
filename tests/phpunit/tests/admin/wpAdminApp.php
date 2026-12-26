@@ -1214,6 +1214,28 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_enqueue_style
+	 */
+	public function test_the_styles_of_the_app_are_after_the_others() {
+		global $wp_actions, $wp_styles;
+		$styles    = $wp_styles;
+		$wp_styles = null;
+		unset( $wp_actions['admin_enqueue_scripts'] );
+		add_action( 'admin_enqueue_scripts', static fn() => wp_enqueue_style( 'of-a-plugin', '/plugin.css' ), 1000 );
+
+		// Before `admin-header.php`.
+		wp_admin_app_enqueue_form();
+		wp_admin_app_enqueue();
+		wp_enqueue_style( 'colors' );
+		do_action( 'admin_enqueue_scripts', 'edit.php' );
+		wp_styles()->all_deps( wp_styles()->queue );
+		$order     = array_values( array_intersect( wp_styles()->to_do, array( 'common', 'of-a-plugin', 'wp-media-utils', 'wp-admin-app' ) ) );
+		$wp_styles = $styles;
+
+		$this->assertSame( array( 'common', 'of-a-plugin', 'wp-media-utils', 'wp-admin-app' ), $order );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_get_quick_edit
 	 * @covers ::wp_admin_app_get_quick_edit_layout
 	 */

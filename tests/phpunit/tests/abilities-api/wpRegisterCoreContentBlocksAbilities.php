@@ -119,7 +119,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		);
 		$this->assertSame( array( $first ), array_column( $this->search( 'zebra', array( 'type' => 'post' ) )['items'], 'id' ) );
 		$this->assertSame( array( $draft ), array_column( $this->search( 'zebra', array( 'ids' => array( $draft ) ) )['items'], 'id' ) );
-		$this->assertSame( array( 'items' => array() ), $this->search( 'zebra horse' ) );
+		$this->assertSame( array(), $this->search( 'zebra horse' )['items'] );
 	}
 
 	public function test_returns_all_results_in_pages() {
@@ -178,7 +178,8 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		);
 		$id      = self::factory()->post->create( array( 'post_content' => "<!-- wp:block {\"ref\":{$pattern}} /-->" ) );
 
-		$this->assertSame( array( $id ), array_column( $this->search( 'okapi' )['items'], 'id' ) );
+		// The pattern itself, and what uses it.
+		$this->assertSame( array( $id, $pattern ), array_column( $this->search( 'okapi' )['items'], 'id' ) );
 	}
 
 	public function test_only_searches_in_posts_that_the_user_can_edit() {
@@ -728,7 +729,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$id       = self::factory()->post->create(
 			array(
 				'post_type'    => 'wp_block',
-				'post_content' => self::CONTENT,
+				'post_content' => '<!-- wp:heading {"metadata":{"name":"Title","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><h2 class="wp-block-heading">Title</h2><!-- /wp:heading -->',
 			)
 		);
 		$content  = array( 'Title' => array( 'content' => 'Mine' ) );
@@ -755,6 +756,473 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 			}
 		}
 		unregister_block_pattern( 'test/synced' );
+	}
+
+	/**
+	 * It would be saved, but nobody would see it.
+	 */
+	public function test_content_that_a_synced_pattern_does_not_have_is_not_saved() {
+		$this->log_in( 'editor' );
+		$pattern = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_content' => '<!-- wp:paragraph {"metadata":{"name":"Text","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><p>Text</p><!-- /wp:paragraph -->',
+			)
+		);
+		$block   = static fn( string $name ): array => array(
+			'name'       => 'core/block',
+			'attributes' => array(
+				'ref'     => $pattern,
+				'content' => array( $name => array( 'content' => 'Mine' ) ),
+			),
+		);
+		$id      = $this->create_page();
+		$insert  = static fn( array $block ): array => array(
+			'edits' => array(
+				array(
+					'action' => 'insert',
+					'blocks' => array( $block ),
+				),
+			),
+		);
+
+		$this->assert_creates_nothing( 'unknown_value', array( 'blocks' => array( $block( 'Title' ) ) ) );
+		$error = $this->execute( 'update', $id, $insert( $block( 'Title' ) ) );
+		$this->assertWPError( $error );
+		$this->assertStringEndsWith( 'It has: Text.', $error->get_error_message() );
+		$this->assertSame( self::CONTENT, get_post( $id )->post_content );
+
+		// The pattern can lose a name later. That must not stop other changes.
+		$this->assertNotWPError( $this->execute( 'update', $id, $insert( $block( 'Text' ) ) ) );
+		wp_update_post(
+			array(
+				'ID'           => $pattern,
+				'post_content' => '<!-- wp:separator /-->',
+			)
+		);
+		$this->assertNotWPError( $this->execute( 'update', $id, $insert( $this->get_paragraph( 'Hi' ) ) ) );
+	}
+
+	/**
+	 * People forget to replace the sample texts of a pattern, and so do agents.
+	 */
+	public function test_shows_the_texts_that_an_instance_has_from_its_pattern() {
+		$this->log_in( 'editor' );
+		$text    = static fn( string $name, string $more = '' ): string => "<!-- wp:paragraph {\"metadata\":{\"name\":\"{$name}\",\"bindings\":{\"__default\":{\"source\":\"core/pattern-overrides\"}}{$more}}} --><p>Sample {$name}</p><!-- /wp:paragraph -->";
+		$pattern = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_title'   => 'Card',
+				'post_content' => $text( 'Title' ) . $text( 'Text' ) . $text( 'Note', ',"options":{"note":{"choices":[{"value":"show"},{"value":"hide","hidden":true}]}}' )
+					. '<!-- wp:group {"metadata":{"name":"More","slot":{"type":"free"}}} --><div class="wp-block-group"><!-- wp:paragraph --><p>One</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Two</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+			)
+		);
+		$create  = function ( array $attributes, array $slots = array() ) use ( $pattern ): array {
+			$block = array(
+				'name'        => 'core/block',
+				'attributes'  => array( 'ref' => $pattern ) + $attributes,
+				'innerBlocks' => $slots,
+			);
+			return $this->create( array( 'blocks' => array( $block ) ) );
+		};
+
+		$block = $create( array( 'content' => array( 'Title' => array( 'content' => 'My <em>title</em> zebra' ) ) ) )['blocks'][0];
+		$this->assertSame( 'Card | My title zebra', $block['text'] );
+		$this->assertSame(
+			array(
+				'Text' => 'Sample Text',
+				'Note' => 'Sample Note',
+				'More' => 'One | Two',
+			),
+			$block['from_pattern']
+		);
+
+		$slot  = array(
+			'name'        => 'core/slot',
+			'attributes'  => array( 'name' => 'More' ),
+			'innerBlocks' => array( $this->get_paragraph( 'Mine' ) ),
+		);
+		$block = $create(
+			array(
+				'content' => array(
+					'Title' => array( 'content' => 'A' ),
+					'Text'  => array( 'content' => 'B' ),
+				),
+				'options' => array( 'note' => 'hide' ),
+			),
+			array( $slot )
+		)['blocks'][0];
+		$this->assertArrayNotHasKey( 'from_pattern', $block );
+
+		// The content of an instance is in attributes, and people still look for it.
+		$found = wp_get_ability( 'core/content-blocks-query' )->execute( array( 'where' => array( 'search' => 'zebra' ) ) );
+		$this->assertSame( 'Card | My title zebra', $found['items'][0]['blocks'][0]['text'] );
+	}
+
+	/**
+	 * Runs an ability for something that is not a page.
+	 */
+	private function execute_for( string $what, string $type, $id, array $input = array() ) {
+		return wp_get_ability( "core/content-blocks-{$what}" )->execute( array( 'where' => compact( 'type', 'id' ) ) + $input );
+	}
+
+	private function insert( array $block ): array {
+		return array(
+			'edits' => array(
+				array(
+					'action' => 'insert',
+					'blocks' => array( $block ),
+				),
+			),
+		);
+	}
+
+	/**
+	 * The theme is not in the database until someone changes it.
+	 */
+	public function test_changes_a_template_part_that_is_only_a_file() {
+		$this->log_in( 'administrator' );
+		switch_theme( 'block-theme' );
+		$file   = get_block_template( 'block-theme//small-header', 'wp_template_part' );
+		$change = $this->execute_for( 'update', 'wp_template_part', 'small-header', $this->insert( $this->get_paragraph( 'Closed in August' ) ) );
+		$part   = get_block_template( 'block-theme//small-header', 'wp_template_part' );
+
+		$this->assertNull( $file->wp_id );
+		$this->assertNotWPError( $change );
+		$this->assertStringContainsString( '+<p>Closed in August</p>', $change['diff'] );
+		$this->assertSame( 'custom', $part->source );
+		$this->assertStringContainsString( 'Closed in August', $part->content );
+
+		// The whole name works too, and so does the one that the search returns.
+		$found = wp_get_ability( 'core/content-blocks-query' )->execute( array( 'where' => array( 'search' => 'august' ) ) );
+		$this->assertSame( array( 'block-theme//small-header' ), array_column( $found['items'], 'id' ) );
+		$this->assertNotWPError( $this->execute_for( 'get', 'wp_template_part', 'block-theme//small-header' ) );
+
+		// Then the file counts again, so an update of the theme can change it.
+		$undone = $this->execute_for( 'undo', 'wp_template_part', 'small-header', array( 'revision' => $change['revision'] ) );
+		$part   = get_block_template( 'block-theme//small-header', 'wp_template_part' );
+		$this->assertNotWPError( $undone );
+		$this->assertArrayNotHasKey( 'revision', $undone );
+		$this->assertSame( 'theme', $part->source );
+		$this->assertSame( $file->content, $part->content );
+	}
+
+	public function test_changes_a_synced_pattern_that_is_only_a_file() {
+		$this->log_in( 'editor' );
+		register_block_pattern(
+			'test/synced',
+			array(
+				'title'   => 'Synced',
+				'synced'  => true,
+				'content' => self::CONTENT,
+			)
+		);
+		$this->create( array( 'blocks' => array( $this->get_instance( 'test/synced' ) ) ) );
+		$change = $this->execute_for( 'update', 'wp_block', 'test/synced', $this->insert( $this->get_paragraph( 'New' ) ) );
+		$copy   = wp_get_synced_pattern_copy( 'test/synced' );
+		$undone = $this->execute_for( 'undo', 'wp_block', 'test/synced', array( 'revision' => $change['revision'] ) );
+		$after  = wp_get_synced_pattern_copy( 'test/synced' );
+		unregister_block_pattern( 'test/synced' );
+
+		$this->assertStringEndsWith( "<p>New</p>\n<!-- /wp:paragraph -->", $copy->post_content );
+		// It is not only in one place, and an agent should say so.
+		$this->assertArrayHasKey( 'uses', $change );
+		$this->assertNotWPError( $undone );
+		$this->assertNull( $after );
+	}
+
+	private function get_instance( string $name ): array {
+		return array(
+			'name'       => 'core/block',
+			'attributes' => array( 'ref' => $name ),
+		);
+	}
+
+	public function test_changes_a_menu() {
+		$this->log_in( 'administrator' );
+		$menu = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_navigation',
+				'post_title'   => 'Main menu',
+				'post_content' => '<!-- wp:navigation-link {"label":"Courses","url":"/courses/"} /-->',
+			)
+		);
+		$link = array(
+			'name'       => 'core/navigation-link',
+			'attributes' => array(
+				'label' => 'Workshops',
+				'url'   => '/workshops/',
+			),
+		);
+
+		$this->assertSame( 'Courses', $this->execute_for( 'get', 'wp_navigation', $menu )['blocks'][0]['text'] );
+		$this->assertNotWPError( $this->execute_for( 'update', 'wp_navigation', $menu, $this->insert( $link ) ) );
+		$this->assertStringContainsString( '"label":"Workshops"', get_post( $menu )->post_content );
+		$this->assertSame( 'wrong_nesting', $this->execute_for( 'update', 'wp_navigation', $menu, $this->insert( $this->get_paragraph( 'Hi' ) ) )->get_error_code() );
+
+		// Links are only allowed there.
+		$this->assert_creates_nothing( 'wrong_nesting', array( 'blocks' => array( $link ) ) );
+	}
+
+	/**
+	 * Without words, the search lists what there is.
+	 */
+	public function test_lists_all_items_of_a_type() {
+		$this->log_in( 'administrator' );
+		switch_theme( 'block-theme' );
+		$result = wp_get_ability( 'core/content-blocks-query' )->execute( array( 'where' => array( 'type' => 'wp_template_part' ) ) );
+
+		$this->assertContains( 'block-theme//small-header', array_column( $result['items'], 'id' ) );
+		$this->assertArrayNotHasKey( 'blocks', $result['items'][0] );
+	}
+
+	/**
+	 * The rights are the ones that WordPress has for each type.
+	 */
+	public function test_people_only_change_the_types_that_they_can_edit() {
+		switch_theme( 'block-theme' );
+		register_block_pattern(
+			'test/synced',
+			array(
+				'title'   => 'Zebra',
+				'synced'  => true,
+				'content' => self::CONTENT,
+			)
+		);
+		$menu = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_navigation',
+				'post_title'   => 'Zebra menu',
+				'post_content' => '<!-- wp:navigation-link {"label":"Zebra","url":"/"} /-->',
+			)
+		);
+		$can  = array();
+		foreach ( array( 'administrator', 'editor', 'author' ) as $role ) {
+			$this->log_in( $role );
+			$found        = wp_get_ability( 'core/content-blocks-query' )->execute( array( 'where' => array( 'search' => 'zebra' ) ) );
+			$can[ $role ] = array(
+				'part'    => ! is_wp_error( $this->execute_for( 'get', 'wp_template_part', 'small-header' ) ),
+				'menu'    => ! is_wp_error( $this->execute_for( 'get', 'wp_navigation', $menu ) ),
+				'pattern' => ! is_wp_error( $this->execute_for( 'get', 'wp_block', 'test/synced' ) ),
+				'finds'   => array_column( $found['items'], 'type' ),
+			);
+		}
+		unregister_block_pattern( 'test/synced' );
+
+		$this->assertSame(
+			array(
+				'administrator' => array(
+					'part'    => true,
+					'menu'    => true,
+					'pattern' => true,
+					'finds'   => array( 'wp_block', 'wp_navigation' ),
+				),
+				'editor'        => array(
+					'part'    => false,
+					'menu'    => false,
+					'pattern' => true,
+					'finds'   => array( 'wp_block' ),
+				),
+				'author'        => array(
+					'part'    => false,
+					'menu'    => false,
+					'pattern' => false,
+					'finds'   => array(),
+				),
+			),
+			$can
+		);
+	}
+
+	public function test_finds_what_somebody_should_repair() {
+		$this->log_in( 'editor' );
+		$create  = static fn( string $content, array $more = array() ): int => self::factory()->post->create( array( 'post_content' => $content ) + $more );
+		$image   = static fn( string $attributes, string $html ): string => "<!-- wp:image{$attributes} --><figure class=\"wp-block-image\"><img {$html}/></figure><!-- /wp:image -->";
+		$broken  = $create( '<!-- wp:heading --><h3 class="wp-block-heading">Wrong level</h3><!-- /wp:heading -->' );
+		$no_text = $create( $image( '', 'src="https://example.org/a/cat.jpg" alt=""' ) . $image( '', 'src="b.jpg" alt="Text"' ) . $image( ' {"isDecorative":true}', 'src="c.jpg" alt="" role="none"' ) );
+		// The editor updates this one on its own.
+		$create( '<!-- wp:paragraph {"align":"center"} --><p class="has-text-align-center">Old</p><!-- /wp:paragraph -->' );
+		$image_id = self::factory()->attachment->create();
+		$fine     = $create( '<!-- wp:paragraph --><p>Fine</p><!-- /wp:paragraph -->' );
+		update_post_meta( $fine, '_thumbnail_id', $image_id );
+		$find = static fn( string $only, array $where = array() ): array => wp_get_ability( 'core/content-blocks-query' )->execute( array( 'where' => compact( 'only' ) + $where ) );
+
+		$items = $find( 'problems' )['items'];
+		$this->assertSame( array( $broken ), array_column( $items, 'id' ) );
+		$this->assertSame( 'Wrong level', $items[0]['blocks'][0]['text'] );
+		$this->assertStringStartsWith( 'invalid_markup: ', $items[0]['blocks'][0]['problems'][0] );
+
+		$items = $find( 'no_alt_text' )['items'];
+		$this->assertSame( array( $no_text ), array_column( $items, 'id' ) );
+		$this->assertSame( array( 'cat.jpg' ), array_column( $items[0]['blocks'], 'text' ) );
+
+		$ids = array_column( $find( 'no_featured_image', array( 'type' => 'post' ) )['items'], 'id' );
+		$this->assertContains( $broken, $ids );
+		$this->assertNotContains( $fine, $ids );
+
+		// It can also be only for what has some words.
+		$this->assertSame( array(), $find( 'problems', array( 'search' => 'zebra' ) )['items'] );
+	}
+
+	public function test_says_what_to_do_when_nothing_is_found() {
+		$this->log_in( 'editor' );
+
+		$this->assertStringContainsString( 'Try fewer or other words.', $this->search( 'quokka' )['hint'] );
+		$this->assertStringContainsString( 'Try fewer or other words', wp_get_ability( 'core/patterns-query' )->execute( array( 'where' => array( 'search' => 'quokka' ) ) )['hint'] );
+		$this->assertStringContainsString( 'Did you mean `core/heading`?', wp_get_ability( 'core/block-types-query' )->execute( array( 'where' => array( 'names' => array( 'core/headline' ) ) ) )['hint'] );
+	}
+
+	/**
+	 * Runs the update ability with one `replace`.
+	 */
+	private function replace( int $id, array $edit ) {
+		return $this->execute( 'update', $id, array( 'edits' => array( array( 'action' => 'replace' ) + $edit ) ) );
+	}
+
+	public function test_replaces_an_exact_text() {
+		$this->log_in( 'editor' );
+		$pattern = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_content' => '<!-- wp:paragraph {"metadata":{"name":"Text","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><p>Text</p><!-- /wp:paragraph -->',
+			)
+		);
+		$content = '<!-- wp:paragraph {"textColor":"contrast"} -->' . "\n" . '<p class="has-contrast-color has-text-color">Studio Nord &amp; <a href="/studio-nord/">more of Studio Nord</a></p>' . "\n" . '<!-- /wp:paragraph -->'
+			. "\n\n" . '<!-- wp:table -->' . "\n" . '<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>Studio Nord</td></tr></tbody></table></figure>' . "\n" . '<!-- /wp:table -->'
+			. "\n\n" . '<!-- wp:image -->' . "\n" . '<figure class="wp-block-image"><img src="studio-nord.jpg" alt="In the Studio Nord"/></figure>' . "\n" . '<!-- /wp:image -->'
+			. "\n\n" . "<!-- wp:block {\"ref\":{$pattern},\"content\":{\"Text\":{\"content\":\"Studio Nord\"}}} /-->";
+		$id      = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => $content,
+			)
+		);
+
+		// It is there more than once, so nothing changes, and the message says how to go on.
+		$error = $this->replace(
+			$id,
+			array(
+				'find'    => 'Studio Nord',
+				'replace' => 'Atelier Nord',
+			)
+		);
+		$this->assertSame( 'text_not_found', $error->get_error_code() );
+		$this->assertStringContainsString( 'The text is there 5 times, and not 1.', $error->get_error_message() );
+		$this->assertSame( $content, get_post( $id )->post_content );
+
+		$result = $this->replace(
+			$id,
+			array(
+				'find'    => 'Studio Nord',
+				'replace' => 'Atelier Nord',
+				'count'   => 5,
+			)
+		);
+		$this->assertNotWPError( $result );
+		// Not in addresses, and nothing else is different.
+		$this->assertSame( str_replace( 'Studio Nord', 'Atelier Nord', $content ), get_post( $id )->post_content );
+
+		$ref    = $this->execute( 'get', $id )['blocks'][0]['ref'];
+		$result = $this->replace(
+			$id,
+			array(
+				'ref'     => $ref,
+				'find'    => 'Nord & <a href="/studio-nord/">',
+				'replace' => 'Nord – <a href="/atelier/">',
+			)
+		);
+		$this->assertNotWPError( $result );
+		$this->assertStringContainsString( 'Atelier Nord – <a href="/atelier/">more', get_post( $id )->post_content );
+	}
+
+	/**
+	 * @dataProvider data_text_that_is_not_there
+	 */
+	public function test_says_why_a_text_is_not_there( string $find, string $message ) {
+		$this->log_in( 'editor' );
+		$id    = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => '<!-- wp:paragraph {"textColor":"contrast"} --><p class="has-contrast-color has-text-color">Open from <strong>10 am</strong> on</p><!-- /wp:paragraph -->',
+			)
+		);
+		$error = $this->replace(
+			$id,
+			array(
+				'find'    => $find,
+				'replace' => 'x',
+			)
+		);
+
+		$this->assertSame( 'text_not_found', $error->get_error_code() );
+		$this->assertStringContainsString( $message, $error->get_error_message() );
+	}
+
+	public static function data_text_that_is_not_there(): array {
+		return array(
+			'other text'         => array( 'closed', 'It has to be exact' ),
+			'formatting between' => array( 'from 10 am', 'All of its words are' ),
+			'name of a color'    => array( 'contrast', 'It has to be exact' ),
+			'part of the markup' => array( 'strong', 'It has to be exact' ),
+		);
+	}
+
+	/**
+	 * Clients send a request again when the answer takes too long.
+	 */
+	public function test_the_same_request_does_nothing_twice() {
+		$this->log_in( 'editor' );
+		$id    = $this->create_page();
+		$input = $this->insert( $this->get_paragraph( 'Only once' ) );
+		$first = $this->execute( 'update', $id, $input );
+		$again = $this->execute( 'update', $id, $input );
+
+		$this->assertArrayNotHasKey( 'repeated', $first );
+		$this->assertNotEmpty( $again['repeated'] );
+		$this->assertSame( $first['revision'], $again['revision'] );
+		$this->assertSame( 1, substr_count( get_post( $id )->post_content, 'Only once' ) );
+
+		// Someone who takes it back can do it again.
+		$this->execute( 'undo', $id, array( 'revision' => $first['revision'] ) );
+		$this->assertArrayNotHasKey( 'repeated', $this->execute( 'update', $id, $input ) );
+		$this->assertSame( 1, substr_count( get_post( $id )->post_content, 'Only once' ) );
+
+		// Another person is not a client that tries again.
+		$this->log_in( 'editor' );
+		$this->assertArrayNotHasKey( 'repeated', $this->execute( 'update', $id, $input ) );
+
+		$data = array( 'blocks' => array( $this->get_paragraph( 'New page' ) ) );
+		$page = $this->create( $data );
+		$this->assertSame( $page['id'], $this->create( $data )['id'] );
+		wp_trash_post( $page['id'] );
+		$this->assertNotSame( $page['id'], $this->create( $data )['id'] );
+	}
+
+	public function test_suggests_names_that_exist() {
+		$this->log_in( 'editor' );
+		$get_message = function ( string $name, array $attributes = array() ): string {
+			return $this->create( array( 'blocks' => array( compact( 'name', 'attributes' ) ) ) )->get_error_message();
+		};
+		register_block_pattern(
+			'test/call-to-action',
+			array(
+				'title'   => 'Call to action',
+				'synced'  => true,
+				'content' => self::CONTENT,
+			)
+		);
+		$messages = array(
+			$get_message( 'core/headline' ),
+			$get_message( 'core/xyz' ),
+			$get_message( 'core/block', array( 'ref' => 'other/call-to-actions' ) ),
+			$get_message( 'core/pattern', array( 'slug' => 'call-to-action' ) ),
+		);
+		unregister_block_pattern( 'test/call-to-action' );
+
+		$this->assertStringEndsWith( 'There is no block with this name. Did you mean `core/heading`?', $messages[0] );
+		$this->assertStringEndsWith( 'There is no block with this name.', $messages[1] );
+		$this->assertStringEndsWith( 'Did you mean `test/call-to-action`?', $messages[2] );
+		$this->assertStringEndsWith( 'Did you mean `test/call-to-action`?', $messages[3] );
 	}
 
 	public function test_synced_patterns_keep_their_options_and_slots() {
