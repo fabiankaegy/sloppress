@@ -13,6 +13,7 @@ import { installUpdate, runUpdate, UpdateCanceled } from '../updates';
 import { ConnectorCard } from './connector-card';
 import { ConnectorPanel } from './connector-panel';
 import { saveConnector, turnOnApps } from './functions';
+import { TurnOffQuestion } from '../connect-app/turn-off-question';
 import { McpCard, McpPanel, TurnOnQuestion } from './mcp-card';
 import type {
 	Connector,
@@ -110,6 +111,7 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 	const { change, isChanging, showMessage } = admin;
 	const [ openId, setOpenId ] = useState< string | null >( null );
 	const [ isAsking, setIsAsking ] = useState( false );
+	const [ isAskingOff, setIsAskingOff ] = useState( false );
 	const [ problem, setProblem ] = useState< string | null >( null );
 	const [ busy, setBusy ] = useState< { slug: string; label: string } >();
 
@@ -185,33 +187,12 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 		change( async () => {
 			await turnOnApps( isOn );
 			open( isOn ? MCP : null );
-			if ( isOn ) {
-				// The card says it.
-				return {
-					content: __( 'Connected apps are on.' ),
-					isVisible: true,
-					topic: MCP,
-				};
-			}
-			if ( ! mcp.passwordsUrl ) {
-				return {
-					content: __( 'Connected apps are off.' ),
-					isVisible: true,
-				};
-			}
-			// It stays, because it says what is not off.
+			// The card says it.
 			return {
-				content: __(
-					'Connected apps are off. Apps that use an application password can still use the REST API.'
-				),
-				actions: [
-					{
-						label: __( 'See passwords' ),
-						url: mcp.passwordsUrl,
-					},
-				],
-				hasNoTimeout: true,
-				topic: MCP,
+				content: isOn
+					? __( 'Connected apps are on.' )
+					: __( 'Connected apps are off.' ),
+				isVisible: true,
 			};
 		}, __( 'The setting could not be saved.' ) );
 
@@ -230,7 +211,7 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 					<McpPanel
 						mcp={ mcp }
 						isBusy={ isChanging }
-						onTurnOff={ () => setMcp( false ) }
+						onTurnOff={ () => setIsAskingOff( true ) }
 						onClose={ () => open( null ) }
 					/>
 				) : (
@@ -247,6 +228,16 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 				)
 			}
 		>
+			{ isAskingOff && (
+				<TurnOffQuestion
+					passwordsUrl={ mcp.passwordsUrl }
+					onConfirm={ async () => {
+						await setMcp( false );
+						setIsAskingOff( false );
+					} }
+					onClose={ () => setIsAskingOff( false ) }
+				/>
+			) }
 			{ isAsking && (
 				<TurnOnQuestion
 					mcp={ mcp }

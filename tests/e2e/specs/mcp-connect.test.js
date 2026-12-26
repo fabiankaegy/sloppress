@@ -74,21 +74,20 @@ test.describe( 'Connected apps in Connectors', () => {
 		await expect( address ).toHaveText( url );
 
 		await page.getByRole( 'button', { name: 'Turn off' } ).click();
+		const question = page.getByRole( 'dialog', {
+			name: 'Turn off connected apps?',
+		} );
+		// It says what this does not stop.
+		await expect(
+			question.getByRole( 'link', { name: 'Remove the password' } )
+		).toBeVisible();
+		await question.getByRole( 'button', { name: 'Turn off' } ).click();
+		await expect( question ).toBeHidden();
 		await expect( turnOn ).toBeVisible();
 		await expect( address ).toBeHidden();
-		await expect(
-			page
-				.getByTestId( 'snackbar' )
-				.getByText( 'Connected apps are off. Apps that use an' )
-		).toBeVisible();
 		await expect
 			.poll( async () => ( await discover( visitor, url ) ).status() )
 			.toBe( 404 );
-
-		// The message stays when it is off, but would be wrong now.
-		await turnOn.click();
-		await expect( address ).toBeVisible();
-		await expect( page.getByTestId( 'snackbar' ) ).toBeHidden();
 		await visitor.dispose();
 	} );
 

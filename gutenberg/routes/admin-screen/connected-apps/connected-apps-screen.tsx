@@ -5,11 +5,7 @@ import {
 	type Field,
 	type View,
 } from '@wordpress/dataviews';
-import {
-	createInterpolateElement,
-	useMemo,
-	useState,
-} from '@wordpress/element';
+import { useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	AdminPanel,
@@ -24,11 +20,12 @@ import {
 	getItemCount,
 	type ItemWords,
 } from '@wordpress/routes-admin-app/list';
-import { Link, Text } from '@wordpress/ui';
+import { Text } from '@wordpress/ui';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- `@wordpress/element` does not have it yet.
 import { useOptimistic } from 'react';
-import { ConfirmDialog, QuestionForm } from '../confirm-dialog';
+import { QuestionForm } from '../confirm-dialog';
 import { ConnectApp } from '../connect-app/connect-app';
+import { TurnOffQuestion } from '../connect-app/turn-off-question';
 import { getItems } from '../questions';
 import type { ConnectedAppsData, Connection } from './types';
 
@@ -204,10 +201,10 @@ export function ConnectedAppsScreen( {
 		admin.change( async () => {
 			await callFunction( 'connected-apps/stop' );
 			return {
-				content: __( 'Connected apps are stopped.' ),
+				content: __( 'Connected apps are off.' ),
 				isVisible: true,
 			};
-		}, __( 'The apps could not be stopped.' ) );
+		}, __( 'Connected apps could not be turned off.' ) );
 
 	const getEmpty = () => {
 		if ( ! isSupported ) {
@@ -230,7 +227,7 @@ export function ConnectedAppsScreen( {
 						__next40pxDefaultSize
 						href="options-connectors.php"
 					>
-						{ __( 'Turn on or off' ) }
+						{ __( 'Turn on' ) }
 					</WCButton>
 				),
 			};
@@ -272,7 +269,7 @@ export function ConnectedAppsScreen( {
 					? [
 							{
 								id: 'turn-off',
-								label: __( 'Stop all apps' ),
+								label: __( 'Turn off' ),
 								onClick: () => setIsAsking( true ),
 							},
 						]
@@ -386,30 +383,11 @@ export function ConnectedAppsScreen( {
 				</Empty>
 			) }
 			{ isAsking && (
-				<ConfirmDialog
-					title={ __( 'Stop all apps?' ) }
-					label={ __( 'Stop all apps' ) }
-					text={ __(
-						'The connections work again when you turn connected apps on again. End a connection to stop an app for good.'
-					) }
-					isDestructive
+				<TurnOffQuestion
+					passwordsUrl={ passwordUrl }
 					onConfirm={ stop }
 					onClose={ () => setIsAsking( false ) }
-				>
-					<Text>
-						{ __( 'All connected apps stop immediately.' ) }
-					</Text>
-					{ passwordUrl && (
-						<Text>
-							{ createInterpolateElement(
-								__(
-									'Apps that use an application password can still use the REST API. <a>Remove the password in the profile</a> to stop them.'
-								),
-								{ a: <Link href={ passwordUrl } /> }
-							) }
-						</Text>
-					) }
-				</ConfirmDialog>
+				/>
 			) }
 		</AdminScreen>
 	);
