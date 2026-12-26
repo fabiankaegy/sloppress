@@ -370,7 +370,7 @@ function wp_two_factor_setting_row( $user ) {
 			?>
 		</a>
 		<p class="description">
-			<?php echo esc_html( $is_self ? __( 'Passkeys, or a code from your phone after the password, so that a stolen password is not enough.' ) : __( 'A passkey, or a code from their phone after the password.' ) ); ?>
+			<?php echo esc_html( $is_self ? __( 'Log in with your finger or your face, or add a second step after your password. Then a stolen password is not enough.' ) : __( 'A passkey, or a code from their phone after the password.' ) ); ?>
 		</p>
 	</td>
 </tr>
