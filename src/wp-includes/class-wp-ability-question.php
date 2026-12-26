@@ -83,6 +83,12 @@ final class WP_Ability_Question {
 		}
 		if ( ! $parts ) {
 			$parts = self::get_from_schema( $ability, $original, $input );
+		} else {
+			// The parts are all that people see, so what is not in them comes after. A plugin can add fields to an ability.
+			$rest          = array_diff_key( $input, array_flip( array( 'data', 'where', 'reassign', 'permanent', 'fields' ) ) );
+			$rest['where'] = array_diff_key( (array) ( $input['where'] ?? array() ), array_flip( array( 'id', 'type', 'taxonomy' ) ) );
+
+			$parts['changes'] = array_merge( $parts['changes'], self::get_lines( $ability->get_input_schema(), array_filter( $rest, static fn( $value ) => array() !== $value ) ) );
 		}
 
 		$changes = array();
@@ -160,7 +166,7 @@ final class WP_Ability_Question {
 	 * @return array<string, mixed> The parts.
 	 */
 	private static function get_new_user( array $data ): array {
-		$roles = $data['roles'] ?? array( get_option( 'default_role' ) );
+		$roles = $data['roles'] ?? ( is_multisite() ? array() : array( get_option( 'default_role' ) ) );
 		$roles = is_array( $roles ) ? $roles : array( $roles );
 		return array(
 			'question' => $roles
@@ -227,8 +233,11 @@ final class WP_Ability_Question {
 		} else {
 			$count = count_user_posts( $user->ID, get_post_types( array( 'public' => true ) ) );
 			$notes = is_multisite() ? __( 'The posts and pages of this user stay.' ) : sprintf(
-				/* translators: %s: Number of posts. */
-				_n( 'What this user wrote is deleted, too: %s post or page.', 'What this user wrote is deleted, too: %s posts and pages.', $count ),
+				EMPTY_TRASH_DAYS
+					/* translators: %s: Number of posts. */
+					? _n( 'What this user wrote goes to the trash: %s post or page. Files and other content of this user are deleted for good.', 'What this user wrote goes to the trash: %s posts and pages. Files and other content of this user are deleted for good.', $count )
+					/* translators: %s: Number of posts. */
+					: _n( 'What this user wrote is deleted for good, too: %s post or page. So are files and other content of this user.', 'What this user wrote is deleted for good, too: %s posts and pages. So are files and other content of this user.', $count ),
 				number_format_i18n( $count )
 			);
 		}
@@ -364,9 +373,6 @@ final class WP_Ability_Question {
 	/**
 	 * Returns the parts for an ability of a plugin: its question, and a line for each value.
 	 *
-	 * An app decides which fields it sends, and in which order. So the fields that the ability has come first, in its order,
-	 * then what is in lists, which can be long, and then what the ability does not know.
-	 *
 	 * @since 7.3.0
 	 *
 	 * @param WP_Ability $ability  The ability.
@@ -375,6 +381,34 @@ final class WP_Ability_Question {
 	 * @return array<string, mixed> The parts.
 	 */
 	private static function get_from_schema( WP_Ability $ability, $original, $input ): array {
+		// Without a sentence of the plugin, describe() has the label and all values, which are below.
+		$sentence = $ability->describe( $original );
+		$label    = _wp_shorten_for_question( $ability->get_label() );
+		$is_own   = $sentence !== $label && ! str_starts_with( $sentence, "$label (" );
+		return array(
+			/* translators: %s: Name of an ability, such as "Send Newsletter". */
+			'question' => str_replace( self::ITEM, '', $is_own ? $sentence : sprintf( __( 'Allow this: %s?' ), $label ) ),
+			'item'     => '',
+			'changes'  => self::get_lines( $ability->get_input_schema(), $input ),
+			'notes'    => '',
+			/* translators: %s: Name of an app. */
+			'title'    => __( '%s wants to do something' ),
+		);
+	}
+
+	/**
+	 * Returns a line for each value of an input.
+	 *
+	 * An app decides which fields it sends, and in which order. So the fields that the ability has come first, in its order,
+	 * then what is in lists, which can be long, and then what the ability does not know.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $schema The schema of the input.
+	 * @param mixed                $input  The input.
+	 * @return array[] The label, an empty text, the value, and the name of the field that it is in.
+	 */
+	private static function get_lines( array $schema, $input ): array {
 		$lines = array( array(), array(), array() );
 		$add   = static function ( $value, array $schema, ?string $label, int $place, ?string $group ) use ( &$add, &$lines ): void {
 			$is_list = is_array( $value ) && array_is_list( $value );
@@ -402,22 +436,9 @@ final class WP_Ability_Question {
 			}
 		};
 		if ( null !== $input && array() !== $input ) {
-			$add( $input, $ability->get_input_schema(), null, 0, null );
+			$add( $input, $schema, null, 0, null );
 		}
-
-		// Without a sentence of the plugin, describe() has the label and all values, which are below.
-		$sentence = $ability->describe( $original );
-		$label    = _wp_shorten_for_question( $ability->get_label() );
-		$is_own   = $sentence !== $label && ! str_starts_with( $sentence, "$label (" );
-		return array(
-			/* translators: %s: Name of an ability, such as "Send Newsletter". */
-			'question' => str_replace( self::ITEM, '', $is_own ? $sentence : sprintf( __( 'Allow this: %s?' ), $label ) ),
-			'item'     => '',
-			'changes'  => array_merge( ...$lines ),
-			'notes'    => '',
-			/* translators: %s: Name of an app. */
-			'title'    => __( '%s wants to do something' ),
-		);
+		return array_merge( ...$lines );
 	}
 
 	/**

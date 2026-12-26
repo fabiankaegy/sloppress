@@ -146,7 +146,7 @@ class Tests_Abilities_API_WpAbilityQuestion extends WP_UnitTestCase {
 		self::factory()->post->create_many( 2, array( 'post_author' => $id ) );
 		$parts = $this->get( 'core/user-delete', array( 'where' => array( 'id' => $id ) ) );
 		$this->assertSame( is_multisite() ? 'Remove the user olga from this site?' : 'Delete the user olga for good?', $parts['text'] );
-		$this->assertStringContainsString( is_multisite() ? 'stay' : 'is deleted, too: 2 posts', $parts['notes'] );
+		$this->assertStringContainsString( is_multisite() ? 'stay' : 'goes to the trash: 2 posts', $parts['notes'] );
 		$parts = $this->get( 'core/user-delete', array( 'where' => array( 'id' => $id ), 'reassign' => $heir ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
 		$this->assertStringContainsString( 'go to “Paul (paul)”', $parts['notes'] );
 	}
@@ -341,5 +341,70 @@ class Tests_Abilities_API_WpAbilityQuestion extends WP_UnitTestCase {
 		$change = $this->get( 'core/user-update', array( 'where' => array( 'id' => $id ), 'data' => array( 'description' => $email( 'second' ) ) ) )['changes']['About the user']; // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
 		$this->assertStringContainsString( 'first', $change['from'] );
 		$this->assertStringContainsString( 'second', $change['to'] );
+	}
+
+	/**
+	 * The page shows the parts and nothing else, so each value has to be there, also one that nobody expected.
+	 */
+	public function test_the_parts_have_everything_that_always_needs_a_person() {
+		$user   = self::factory()->user->create();
+		$heir   = self::factory()->user->create( array( 'display_name' => 'Paul' ) );
+		$where  = array( 'id' => $user );
+		$data   = array(
+			'email'       => 'value-email@example.com',
+			'name'        => 'value-name',
+			'first_name'  => 'value-first',
+			'last_name'   => 'value-last',
+			'nickname'    => 'value-nick',
+			'slug'        => 'value-slug',
+			'description' => 'value-description',
+			'url'         => 'https://value.example',
+			'roles'       => array( 'author' ),
+		);
+		$inputs = array(
+			'core/user-create'     => array( array( 'data' => $data + array( 'username' => 'value-username' ) ), array( 'Author' ) ),
+			'core/user-update'     => array( array( 'where' => $where, 'data' => $data ), array( 'Author' ) ), // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+			'core/user-delete'     => array( array( 'where' => $where, 'reassign' => $heir, 'permanent' => ! is_multisite() ), array( 'Paul', is_multisite() ? 'from this site' : 'for good' ) ), // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+			'core/term-delete'     => array( array( 'where' => array( 'taxonomy' => 'category', 'id' => self::factory()->category->create( array( 'name' => 'Recipes' ) ) ), 'permanent' => true ), array( 'Recipes', 'Category', 'for good' ) ), // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+			'core/content-delete'  => array( array( 'where' => array( 'type' => 'page', 'id' => self::factory()->post->create( array( 'post_type' => 'page', 'post_title' => 'Tea' ) ) ), 'permanent' => true ), array( 'Tea', 'Page', 'for good' ) ), // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+			'core/settings-update' => array( array( 'data' => array( 'users_can_register' => true, 'default_role' => 'author', 'email' => 'value-admin@example.com', 'title' => 'value-title' ) ), array( 'Anyone can register', 'Author' ) ), // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		);
+		foreach ( wp_get_abilities() as $name => $ability ) {
+			$input = $inputs[ $name ][0] ?? array();
+			$this->assertSame( isset( $inputs[ $name ] ), $ability->always_needs_person( $input ), "Add $name to the inputs of this test, or take it out." );
+			if ( ! $input ) {
+				continue;
+			}
+			$input['surprise']          = array( 'deep' => 'value-top' );
+			$input['where']['surprise'] = 'value-where';
+			if ( isset( $input['data'] ) ) {
+				$input['data']['surprise'] = array( 'value-data' );
+			}
+			$expected = $inputs[ $name ][1];
+			array_walk_recursive(
+				$input,
+				static function ( $value ) use ( &$expected ) {
+					if ( is_string( $value ) && str_contains( $value, 'value' ) ) {
+						$expected[] = $value;
+					}
+				}
+			);
+			$parts    = WP_Ability_Question::get( $ability, $input );
+			$sentence = WP_Ability_Question::get_sentence( $parts );
+			$shown    = implode( "\n", array_merge( array( $parts['heading'], $parts['notes'] ), array_column( $parts['changes'], 'to' ), array_column( $parts['changes'], 'label' ) ) );
+			$this->assertGreaterThan( count( $inputs[ $name ][1] ) + 1, count( $expected ) );
+			foreach ( $expected as $text ) {
+				$this->assertStringContainsString( $text, $shown, $name );
+				$this->assertStringContainsString( $text, $sentence, $name );
+			}
+		}
+	}
+
+	/**
+	 * In a network, a new user gets no role when nobody says one.
+	 */
+	public function test_a_new_user_without_a_role() {
+		$parts = $this->get( 'core/user-create', array( 'data' => array( 'username' => 'mara' ) ) );
+		$this->assertSame( is_multisite() ? 'Add mara without a role?' : 'Add mara as Subscriber?', $parts['text'] );
 	}
 }
