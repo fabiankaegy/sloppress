@@ -123,6 +123,34 @@ test.describe( 'The space of a block', () => {
 		expect( await getSize( titles.last() ) ).toBeGreaterThan( 30 );
 	} );
 
+	test( 'resets what is hidden, and leaves the styles of a block for its own space', async ( { admin, editor, page } ) => {
+		const own = { '@narrow': { spacing: { blockGap: '8px' } } };
+		await admin.createNewPost( { title: 'Card in a card' } );
+		await editor.insertBlock( {
+			...card(),
+			innerBlocks: [
+				{
+					name: 'core/group',
+					attributes: {
+						metadata: { name: 'Facts', blockVisibility: { states: { 'core/group': { '@narrow': false } } } },
+						style: own,
+					},
+					innerBlocks: [ { name: 'core/paragraph', attributes: { content: 'Orchid' } } ],
+				},
+			],
+		} );
+		await editor.openDocumentSettingsSidebar();
+		await editor.selectBlocks( editor.canvas.locator( '[data-type="core/group"]' ).first() );
+		const settings = page.getByRole( 'region', { name: 'Editor settings' } );
+		await settings.getByRole( 'button', { name: /^State:/ } ).click();
+		await page.getByRole( 'menuitemradio', { name: 'Narrow space' } ).click();
+		await settings.getByRole( 'button', { name: 'Reset “Facts” to the default look' } ).click();
+
+		const [ { innerBlocks } ] = await editor.getBlocks();
+		expect( innerBlocks[ 0 ].attributes.metadata ).toEqual( { name: 'Facts' } );
+		expect( innerBlocks[ 0 ].attributes.style ).toEqual( own );
+	} );
+
 	test( 'offers a group for a card that is next to others', async ( { admin, editor, page } ) => {
 		await admin.createNewPost( { title: 'Cards' } );
 		await editor.insertBlock( {

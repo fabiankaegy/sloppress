@@ -40,13 +40,16 @@ const isHiddenIn = (
 	name: string
 ) => getStatesVisibility( attributes )?.[ ownerName ]?.[ name ] === false;
 
-// A picture in a card has styles for the space of the card.
-const hasStylesIn = ( block: TreeBlock, name: string ) =>
+// A picture in a card has styles for the space of the card. Those of a block with a layout are for
+// its own space.
+const hasStylesIn = (
+	blockName: string,
+	attributes: BlockAttributes | undefined,
+	name: string
+) =>
 	name.startsWith( '@' ) &&
-	! supportsSpace( block.name ) &&
-	!! ( block.attributes?.style as Record< string, unknown > | undefined )?.[
-		name
-	];
+	! supportsSpace( blockName ) &&
+	!! ( attributes?.style as Record< string, unknown > | undefined )?.[ name ];
 
 /**
  * Returns the attributes of a block that hide it in a state of a block around it, or show it.
@@ -265,7 +268,7 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 			const collect = ( blocks: TreeBlock[] ): string[] =>
 				blocks.flatMap( ( block ) => [
 					...( isHiddenIn( block.attributes, ownerName!, name! ) ||
-					hasStylesIn( block, name! )
+					hasStylesIn( block.name, block.attributes, name! )
 						? [ block.clientId ]
 						: [] ),
 					...collect( block.innerBlocks ),
@@ -408,7 +411,15 @@ export default function BlockStatesPanel( { clientId }: { clientId: string } ) {
 								) }
 								onReset={ () => {
 									hide( id, false );
-									resetStyles( id );
+									if (
+										hasStylesIn(
+											getBlockName( id )!,
+											getBlockAttributes( id )!,
+											name!
+										)
+									) {
+										resetStyles( id );
+									}
 								} }
 							/>
 						) ) }
