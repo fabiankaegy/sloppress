@@ -273,8 +273,8 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 
 	$is_app = 'app' === ( $args['level'] ?? '' );
 	// Not from wp_get_current_user(): the limits of an access token take the roles out of that object.
-	$user  = get_userdata( get_current_user_id() );
-	$roles = $args['roles'] ?? ( $user ? array_values( $user->roles ) : array() );
+	$user   = get_userdata( get_current_user_id() );
+	$roles  = $args['roles'] ?? ( $user ? array_values( $user->roles ) : array() );
 	$scopes = array_filter( array_intersect_key( $settings['roles'], array_flip( $roles ) ), static fn( $scope ) => null !== _wp_get_ability_answer( $scope, $name, $group, $effects ) );
 	if ( $is_app ) {
 		// The role depends on the person who uses the app.
@@ -653,6 +653,7 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 			'key'     => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), get_current_user_id(), $input, $subject, $sentence ) ) ),
 			/* translators: 1: Name of an app. 2: What it wants to do, as a question or a sentence, such as "Delete “Summer menu” for good?". */
 			'message' => sprintf( __( '%1$s asks: %2$s' ), 'ai' === $callers[0]['type'] && empty( $callers[0]['name'] ) ? __( 'The assistant' ) : _wp_get_ability_caller_name( $callers[0] ), $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ),
+			'button'  => $ability->get_button( $input ),
 			'url'     => $subject['url'],
 			'hint'    => $subject['url']
 				/* translators: %s: URL. */
@@ -853,6 +854,16 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 			'capabilities' => $get_caps( array( get_post_type_object( 'wp_block' ) ), array( 'publish_posts' ) ),
 			'effects'      => array( 'live' ),
 			'subject'      => static fn(): array => array( 'url' => admin_url( 'themes.php?page=patterns' ) ),
+		),
+		'core/changes-query'         => array(
+			'group'        => 'content',
+			'capabilities' => array( 'edit_posts' ),
+		),
+		// It only brings back what was there before the app, and asks on its own before that publishes something.
+		'core/change-undo'           => array(
+			'group'        => 'content',
+			'capabilities' => array( 'edit_posts' ),
+			'effects'      => array( 'change' ),
 		),
 		'core/bits-query'            => array(),
 		// It only asks something, and nothing changes.

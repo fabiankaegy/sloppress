@@ -186,21 +186,21 @@ final class WP_Ability_Content_Check {
 	}
 
 	/**
-	 * Whether it saves code that runs for everybody who opens the page. Then a person decides, whatever the site has chosen.
-	 *
-	 * @since 7.3.0
-	 */
-	public function saves_code(): bool {
-		return $this->unsafe && $this->is_allowed;
-	}
-
-	/**
 	 * Whether a person has to agree to what is in it.
 	 *
 	 * @since 7.3.0
 	 */
 	public function needs_person(): bool {
 		return ! $this->get_error() && ( $this->hosts || $this->shortcodes || $this->unsafe );
+	}
+
+	/**
+	 * Whether it has code that a filter allows.
+	 *
+	 * @since 7.3.0
+	 */
+	public function has_code(): bool {
+		return $this->unsafe && $this->is_allowed;
 	}
 
 	/**

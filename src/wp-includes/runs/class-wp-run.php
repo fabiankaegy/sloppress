@@ -468,6 +468,19 @@ final class WP_Run implements JsonSerializable {
 	}
 
 	/**
+	 * Returns the ID of the change that everything belongs to that the run does, see wp_run_as_change().
+	 *
+	 * It is the one of the request that started the run, so that all of it can be undone together. Without one, it is
+	 * the ID of the run.
+	 *
+	 * @since 7.3.0
+	 */
+	public function get_change_id(): string {
+		$change = $this->get_settings()['change'] ?? '';
+		return '' === $change ? $this->id : $change;
+	}
+
+	/**
 	 * Returns until when the run is kept if it ends now.
 	 *
 	 * @since 7.3.0
