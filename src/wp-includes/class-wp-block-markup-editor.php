@@ -1035,6 +1035,20 @@ final class WP_Block_Markup_Editor {
 			$this->errors->add( 'text_not_found', "{$path}.find: {$message}" );
 			return false;
 		}
+		$has_half_tag = static function ( $value ) use ( &$has_half_tag ): bool {
+			if ( is_array( $value ) ) {
+				return (bool) array_filter( $value, $has_half_tag );
+			}
+			$processor = new WP_HTML_Tag_Processor( is_string( $value ) ? $value : '' );
+			while ( $processor->next_token() ) {
+				continue;
+			}
+			return $processor->paused_at_incomplete_token();
+		};
+		if ( str_contains( $new, '<' ) && $has_half_tag( $changes ) ) {
+			$this->errors->add( 'invalid_edit', "{$path}.replace: " . __( 'This would leave a part of a tag in the text, and everything after it would be gone. Send the whole tag.' ) );
+			return false;
+		}
 		foreach ( $changes as $ref => $attributes ) {
 			$this->update( compact( 'ref', 'attributes' ), $path );
 		}
