@@ -7,6 +7,7 @@ use WordPress\AiClient\Providers\DTO\ProviderMetadata;
 use WordPress\AiClient\Providers\Enums\ProviderTypeEnum;
 use WordPress\AiClient\Providers\Http\Exception\ClientException;
 use WordPress\AiClient\Providers\Http\Exception\NetworkException;
+use WordPress\AiClient\Providers\Http\Exception\ResponseException;
 use WordPress\AiClient\Providers\Http\Exception\ServerException;
 use WordPress\AiClient\Providers\Models\Contracts\ModelInterface;
 use WordPress\AiClient\Providers\Models\DTO\ModelConfig;
@@ -787,7 +788,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 				$name = 'agent/model-1' . ( 1 === $this->model->paid ? '' : "-{$this->model->paid}" );
 				if ( $this->model->paid < 3 ) {
 					WP_Run_Store::append( WP_Run_Store::find( get_current_user_id(), array() )[0]['id'], 'text', array( 'text' => 'Half an' ), null, $name );
-					throw new NetworkException( 'The connection broke' );
+					throw ResponseException::fromStreamError( 'Test', 'The connection broke' );
 				}
 				return 'Done.';
 			},
@@ -822,6 +823,19 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 				$this->skip_waits( $run );
 			}
 		}
+		$this->assertSame( array( 'waiting', 2 ), array( $run->state, $this->model->paid ) );
+	}
+
+	/**
+	 * Each of these was paid, also when nothing of it arrived.
+	 */
+	public function test_an_answer_with_something_wrong_in_it_is_lost() {
+		$this->model->turns = array(
+			static function () {
+				throw ResponseException::fromInvalidData( 'Test', 'choices', 'Not a list.' );
+			},
+		);
+		$run                = $this->go_on( $this->start() );
 		$this->assertSame( array( 'waiting', 2 ), array( $run->state, $this->model->paid ) );
 	}
 

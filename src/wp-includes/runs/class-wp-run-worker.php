@@ -854,13 +854,14 @@ final class WP_Run_Worker {
 		};
 		return array(
 			'user_register'         => fn( $id ) => $this->log_user( 'create', get_userdata( (int) $id ) ),
-			'profile_update'        => function ( $id, $before ): void {
+			// Some plugins do the action with only the ID.
+			'profile_update'        => function ( $id, $before = null ): void {
 				$user    = get_userdata( (int) $id );
 				$changed = array_keys(
 					array_filter(
 						array(
-							'email'    => $user && $user->user_email !== $before->user_email,
-							'password' => $user && $user->user_pass !== $before->user_pass,
+							'email'    => $user && isset( $before->user_email ) && $user->user_email !== $before->user_email,
+							'password' => $user && isset( $before->user_pass ) && $user->user_pass !== $before->user_pass,
 						)
 					)
 				);
@@ -872,7 +873,7 @@ final class WP_Run_Worker {
 			'granted_super_admin'   => $log,
 			'revoked_super_admin'   => $log,
 			'remove_user_from_blog' => fn( $id ) => $this->log_user( 'delete', get_userdata( (int) $id ) ),
-			'deleted_user'          => fn( $id, $reassign, $user ) => $this->log_user( 'delete', $user ),
+			'deleted_user'          => fn( $id, $reassign = null, $user = null ) => $this->log_user( 'delete', $user ),
 		);
 	}
 
@@ -882,7 +883,7 @@ final class WP_Run_Worker {
 	 * @since 7.3.0
 	 *
 	 * @param string        $action  `create`, `update` or `delete`.
-	 * @param WP_User|false $user    The user.
+	 * @param WP_User|false|null $user The user.
 	 * @param string[]      $changed Optional. What can get somebody else the account: `email` or `password`. Never the value.
 	 */
 	private function log_user( string $action, $user, array $changed = array() ): void {

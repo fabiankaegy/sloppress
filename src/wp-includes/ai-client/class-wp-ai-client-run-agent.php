@@ -10,6 +10,7 @@
 use WordPress\AiClient\Messages\DTO\Message;
 use WordPress\AiClient\Messages\DTO\MessagePart;
 use WordPress\AiClient\Messages\DTO\UserMessage;
+use WordPress\AiClient\Providers\Http\Exception\ResponseException;
 use WordPress\AiClient\Results\DTO\GenerativeAiResult;
 use WordPress\AiClient\Tools\DTO\FunctionCall;
 use WordPress\AiClient\Tools\DTO\FunctionResponse;
@@ -177,7 +178,7 @@ final class WP_AI_Client_Run_Agent {
 					$answer = $this->run->within( $name );
 					$data   = (array) $result->get_error_data();
 					// The provider can have taken the request, so it can cost something. A gateway only gives up after that.
-					$is_lost = null !== $answer->get_last_event( 'text' ) || ( $data['seconds'] ?? 0 ) >= 30 || in_array( $data['status'] ?? 0, array( 408, 504 ), true );
+					$is_lost = null !== $answer->get_last_event( 'text' ) || self::is_broken_answer( $result ) || ( $data['seconds'] ?? 0 ) >= 30 || in_array( $data['status'] ?? 0, array( 408, 504 ), true );
 					// Whoever shows the text throws away what arrived until then.
 					$answer->append( 'restart' );
 					$this->run->append( 'progress', array( 'message' => __( 'The AI provider does not answer. It tries again soon.' ) ) );
@@ -224,8 +225,20 @@ final class WP_AI_Client_Run_Agent {
 	 * @param WP_Error $error The error.
 	 */
 	private static function is_provider_down( WP_Error $error ): bool {
-		return in_array( $error->get_error_code(), array( 'prompt_network_error', 'prompt_upstream_server_error' ), true )
+		return self::is_broken_answer( $error )
+			|| in_array( $error->get_error_code(), array( 'prompt_network_error', 'prompt_upstream_server_error' ), true )
 			|| ( 'prompt_client_error' === $error->get_error_code() && in_array( $error->get_error_data()['status'] ?? 0, array( 408, 429 ), true ) );
+	}
+
+	/**
+	 * Whether the answer began, and its connection broke, or something in it was wrong.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Error $error The error.
+	 */
+	private static function is_broken_answer( WP_Error $error ): bool {
+		return ResponseException::class === ( ( (array) $error->get_error_data() )['exception_class'] ?? '' );
 	}
 
 	/**
