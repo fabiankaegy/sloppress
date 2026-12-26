@@ -2,6 +2,7 @@ import { useDispatch, useSelect } from '@wordpress/data';
 import {
 	InnerBlocks,
 	useBlockProps,
+	useDisplayAs,
 	InspectorControls,
 	useInnerBlocksProps,
 	store as blockEditorStore,
@@ -57,12 +58,13 @@ function GroupEdit( {
 	setAttributes,
 	clientId,
 }: BlockEditProps< GroupAttributes > ) {
-	const { hasInnerBlocks, themeSupportsLayout } = useSelect(
+	const { hasInnerBlocks, hasHeading, themeSupportsLayout } = useSelect(
 		( select ) => {
 			const { getBlock, getSettings } = select( blockEditorStore );
 			const block = getBlock( clientId );
 			return {
 				hasInnerBlocks: !! ( block && block.innerBlocks.length ),
+				hasHeading: block?.innerBlocks[ 0 ]?.name === 'core/heading',
 				themeSupportsLayout: getSettings()?.supportsLayout,
 			};
 		},
@@ -84,7 +86,11 @@ function GroupEdit( {
 	// State, not a ref, so that the element is there on the next render.
 	const [ dropZoneElement, setDropZoneElement ] =
 		useState< HTMLElement | null >( null );
-	const blockProps = useBlockProps( { ref: setDropZoneElement } );
+	const form = useDisplayAs( clientId );
+	const blockProps = useBlockProps( {
+		ref: setDropZoneElement,
+		...( form === 'button' && { 'data-display-as': form } ),
+	} );
 
 	const [ showPlaceholder, setShowPlaceholder ] = useShouldShowPlaceHolder( {
 		attributes,
@@ -130,6 +136,14 @@ function GroupEdit( {
 	};
 
 	const TagNameComponent = TagName as 'div';
+	// A heading that comes first is the button. Its style shows that on the canvas.
+	const button = form === 'button' && ! hasHeading && hasInnerBlocks && (
+		<button type="button" className="wp-display-as-toggle" tabIndex={ -1 }>
+			{ ( attributes.ariaLabel as string ) ||
+				( attributes.metadata as { name?: string } )?.name ||
+				__( 'Show more' ) }
+		</button>
+	);
 
 	return (
 		<>
@@ -150,7 +164,10 @@ function GroupEdit( {
 				</div>
 			) }
 			{ layoutSupportEnabled && ! showPlaceholder && (
-				<TagNameComponent { ...innerBlocksProps } />
+				<TagNameComponent { ...innerBlocksProps }>
+					{ button }
+					{ innerBlocksProps.children }
+				</TagNameComponent>
 			) }
 			{ /* Ideally this is not needed but it's there for backward compatibility reason
 				to keep this div for themes that might rely on its presence */ }

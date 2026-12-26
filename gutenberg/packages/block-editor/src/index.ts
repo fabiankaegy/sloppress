@@ -1,4 +1,5 @@
 import './hooks';
+export { useDisplayAs } from './hooks/display-as';
 export {
 	getBackgroundClassesAndStyles,
 	useBackgroundProps,

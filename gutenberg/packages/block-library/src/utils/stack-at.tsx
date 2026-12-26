@@ -5,35 +5,22 @@ import {
 } from '@wordpress/block-editor';
 import { __experimentalToolsPanelItem as ToolsPanelItem } from '@wordpress/components';
 import { privateApis as globalStylesEnginePrivateApis } from '@wordpress/global-styles-engine';
-import { __, sprintf } from '@wordpress/i18n';
-import { SelectControl } from '@wordpress/ui';
+import { __ } from '@wordpress/i18n';
 import { unlock } from '../lock-unlock';
 
 /**
  * Where Columns and Media & Text put their parts below each other. The format is in
  * `wp-includes/block-supports/stack-at.php`, which does the same on the server.
  */
-interface Size {
-	name: string;
-	label: string;
-	max?: number;
-}
-
-const { useSpacePreview } = unlock( blockEditorPrivateApis );
-const {
-	getContainerRules,
-	getContainerSizes,
-	getQueryUpTo,
-	getResponsiveMediaQueries,
-	getViewportSizes,
-} = unlock( globalStylesEnginePrivateApis ) as {
+const { SizeControl, useSpacePreview } = unlock( blockEditorPrivateApis );
+const { getContainerRules, getQueryUpTo, getResponsiveMediaQueries } = unlock(
+	globalStylesEnginePrivateApis
+) as {
 	getContainerRules: ( selector: string ) => string;
-	getContainerSizes: ( settings: unknown ) => Size[];
 	getQueryUpTo: ( settings: unknown, size: string ) => string | undefined;
 	getResponsiveMediaQueries: (
 		settings: unknown
 	) => Record< string, string >;
-	getViewportSizes: ( settings: unknown ) => Size[];
 };
 
 const getStackedCSS = ( blockName: string, selector: string ) =>
@@ -95,38 +82,7 @@ export function StackAtControl( {
 	value?: string;
 	onChange: ( value?: string ) => void;
 } ) {
-	const [ viewport, themeSize ] = useSettings( 'viewport', 'layout.stackAt' );
-	const screens = getViewportSizes( viewport ).filter(
-		( { name } ) => name !== 'desktop'
-	);
-	const sizes = [ ...screens, ...getContainerSizes( viewport ) ].filter(
-		( { name } ) => getQueryUpTo( viewport ?? {}, `@${ name }` )
-	);
-	const themeLabel = sizes.find(
-		( { name } ) => `@${ name }` === themeSize
-	)?.label;
-
-	const items = [
-		{
-			value: null,
-			label: themeLabel
-				? sprintf(
-						/* translators: %s: Name of a screen size, for example "Tablet". */
-						__( 'Default (%s)' ),
-						themeLabel
-					)
-				: __( 'Default' ),
-		},
-		...sizes.map( ( { name, label, max } ) => ( {
-			value: `@${ name }`,
-			label: sprintf(
-				/* translators: 1: Name of a size, for example "Tablet". 2: Width in pixels. */
-				__( '%1$s (up to %2$d px)' ),
-				label,
-				Math.round( max! )
-			),
-		} ) ),
-	];
+	const [ themeSize ] = useSettings( 'layout.stackAt' );
 
 	return (
 		<ToolsPanelItem
@@ -135,18 +91,11 @@ export function StackAtControl( {
 			hasValue={ () => value !== undefined }
 			onDeselect={ () => onChange( undefined ) }
 		>
-			<SelectControl
+			<SizeControl
 				label={ __( 'Stack at' ) }
-				description={ __( 'Also at all smaller sizes.' ) }
-				items={ items }
-				value={
-					items.find(
-						( item ) => item.value === ( value ?? null )
-					) ?? items[ 0 ]
-				}
-				onValueChange={ ( item ) =>
-					onChange( item?.value ?? undefined )
-				}
+				value={ value }
+				themeSize={ themeSize }
+				onChange={ onChange }
 			/>
 		</ToolsPanelItem>
 	);

@@ -659,6 +659,23 @@
 						}
 					}
 				},
+				"displayAs": {
+					"description": "The forms that the block can have, such as tabs that are an accordion on a phone. The first one is the default. People and themes choose another one for a screen size. The block has the current one in the attribute `data-display-as`.",
+					"type": "object",
+					"additionalProperties": false,
+					"patternProperties": {
+						"^[a-z][a-z0-9-]*$": {
+							"type": "object",
+							"properties": {
+								"label": {
+									"description": "Name of the form for people.",
+									"type": "string"
+								}
+							},
+							"additionalProperties": false
+						}
+					}
+				},
 				"shadow": {
 					"description": "Allow blocks to define a box shadow.",
 					"oneOf": [

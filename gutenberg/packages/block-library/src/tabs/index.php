@@ -82,11 +82,60 @@ function block_core_tabs_provide_context( array $context, array $parsed_block ):
 		$tabs_list                 = block_core_tabs_generate_tabs_list( $parsed_block['innerBlocks'] ?? array(), $tabs_id );
 		$context['core/tabs-list'] = $tabs_list;
 		$context['core/tabs-id']   = $tabs_id;
+
+		// Tabs that are an accordion in some spaces have their buttons next to the panels.
+		$context['core/tabs-accordion'] = wp_get_block_display_as( 'core/tabs', $parsed_block['attrs']['style'] ?? null )
+			? block_core_tabs_get_accordion_parts( $parsed_block['innerBlocks'] ?? array(), $tabs_list, $parsed_block['attrs']['activeTabIndex'] ?? 0 )
+			: null;
 	}
 
 	return $context;
 }
 add_filter( 'render_block_context', 'block_core_tabs_provide_context', 10, 2 );
+
+/**
+ * Gets what the panels need to be an accordion.
+ *
+ * The buttons are saved in the tab list. An accordion has each one in a heading in front of its
+ * panel, and that is also what reads right without JavaScript.
+ *
+ * @since 7.3.0
+ *
+ * @param array $inner_blocks Parsed inner blocks of tabs block.
+ * @param array $tabs_list    IDs of the tabs.
+ * @param mixed $active       Index of the tab that is open at first.
+ * @return array{ buttons: string[], level: int, active: int }|null HTML of the buttons, the level of the headings, and the
+ *                                                                 index of the panel that is open. Null if the tab list
+ *                                                                 does not fit the panels.
+ */
+function block_core_tabs_get_accordion_parts( array $inner_blocks, array $tabs_list, $active ): ?array {
+	$buttons = array();
+	$levels  = array();
+	$collect = static function ( array $blocks ) use ( &$collect, &$levels ): void {
+		foreach ( $blocks as $block ) {
+			if ( 'core/heading' === ( $block['blockName'] ?? '' ) ) {
+				$levels[] = (int) ( $block['attrs']['level'] ?? 2 );
+			}
+			$collect( $block['innerBlocks'] ?? array() );
+		}
+	};
+	foreach ( $inner_blocks as $inner_block ) {
+		if ( 'core/tab-list' === ( $inner_block['blockName'] ?? '' ) ) {
+			// A button can not have another one in it.
+			preg_match_all( '~<button\b.*?</button>~s', $inner_block['innerHTML'] ?? '', $matches );
+			$buttons = $matches[0];
+		} elseif ( 'core/tab-panels' === ( $inner_block['blockName'] ?? '' ) ) {
+			$collect( $inner_block['innerBlocks'] ?? array() );
+		}
+	}
+
+	return $buttons && count( $buttons ) === count( $tabs_list ) ? array(
+		'buttons' => $buttons,
+		'active'  => is_int( $active ) && isset( $tabs_list[ $active ] ) ? $active : 0,
+		// One above the headings in the panels, and otherwise the default of the Accordion block.
+		'level'   => $levels ? min( 6, max( 2, min( $levels ) - 1 ) ) : 3,
+	) : null;
+}
 
 /**
  * Render callback for core/tabs.
@@ -126,11 +175,27 @@ function block_core_tabs_render_block_callback( array $attributes, string $conte
 			array(
 				'tabsId'         => $tabs_id,
 				'activeTabIndex' => $active_tab_index,
-			)
+			) + ( empty( $block->context['core/tabs-accordion'] ) ? array() : array(
+				'form'     => '',
+				'openTabs' => array( $active_tab_index ),
+			) )
 		)
 	);
 	$tag_processor->set_attribute( 'data-wp-init', 'callbacks.activateTabByHash' );
 	$tag_processor->set_attribute( 'data-wp-on-window--hashchange', 'callbacks.activateTabByHash' );
+
+	if ( ! empty( $block->context['core/tabs-accordion'] ) ) {
+		$tag_processor->set_attribute( 'data-wp-init---display-as', 'callbacks.initForm' );
+		$tag_processor->set_attribute( 'data-wp-on--wp-display-as', 'callbacks.changeForm' );
+		if ( $tag_processor->next_tag( array( 'class_name' => 'wp-block-tab-panels' ) ) ) {
+			$tag_processor->set_attribute( 'data-display-as-class', 'accordion wp-block-accordion is-layout-flow wp-block-accordion-is-layout-flow' );
+			$tag_processor->add_class( 'wp-block-accordion is-layout-flow wp-block-accordion-is-layout-flow' );
+		}
+		// The accordion looks like the one of the theme.
+		foreach ( array( 'accordion', 'accordion-item', 'accordion-heading', 'accordion-panel' ) as $name ) {
+			wp_enqueue_style( "wp-block-$name" );
+		}
+	}
 
 	$output = $tag_processor->get_updated_html();
 
@@ -144,7 +209,9 @@ function block_core_tabs_render_block_callback( array $attributes, string $conte
 	wp_interactivity_state(
 		'core/tabs',
 		array(
-			$tabs_id => $tabs_list,
+			$tabs_id      => $tabs_list,
+			// Without JavaScript, the buttons do nothing.
+			'isUndecided' => static fn() => true,
 		)
 	);
 

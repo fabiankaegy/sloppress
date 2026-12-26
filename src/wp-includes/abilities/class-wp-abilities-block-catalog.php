@@ -106,6 +106,18 @@ final class WP_Abilities_Block_Catalog {
 								),
 							),
 						),
+						'display_as'           => array(
+							'type'        => 'array',
+							'description' => __( 'Forms that the block can have, such as tabs that are an accordion on a phone. The first one is the default. Another one is a style, for all screens or for a size: `{"style":{"@mobile":{"displayAs":"accordion"}}}`. The content stays the same, so never add the block twice and hide one.' ),
+							'items'       => array(
+								'type'                 => 'object',
+								'additionalProperties' => false,
+								'properties'           => array(
+									'name'  => array( 'type' => 'string' ),
+									'label' => array( 'type' => 'string' ),
+								),
+							),
+						),
 						'styles'               => array(
 							'type'        => 'array',
 							'description' => __( 'Looks of the block. To use one, set the `className` attribute to `is-style-` and the name.' ),

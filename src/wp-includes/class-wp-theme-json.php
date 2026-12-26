@@ -5348,6 +5348,11 @@ class WP_Theme_JSON {
 		// Ensure indirect properties not handled by `compute_style_properties` are allowed.
 		self::remove_indirect_properties( $input, $output );
 
+		// The name of a form is not CSS, and only counts when the block has that form.
+		if ( is_string( $input['displayAs'] ?? null ) && sanitize_key( $input['displayAs'] ) === $input['displayAs'] ) {
+			$output['displayAs'] = $input['displayAs'];
+		}
+
 		return $output;
 	}
 

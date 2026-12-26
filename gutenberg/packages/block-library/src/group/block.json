@@ -21,6 +21,10 @@
 		"__experimentalOnEnter": true,
 		"__experimentalSettings": true,
 		"align": [ "wide", "full" ],
+		"displayAs": {
+			"open": { "label": "Open" },
+			"button": { "label": "Behind a button" }
+		},
 		"anchor": true,
 		"ariaLabel": true,
 		"html": false,

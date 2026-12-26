@@ -42,6 +42,14 @@ final class WP_Block_Markup_Editor {
 	const SUMMARY_LENGTH = 3;
 
 	/**
+	 * Blocks whose older versions saved a copy of text that is somewhere else on the page. The server makes it now.
+	 *
+	 * @since 7.3.0
+	 * @var string[]
+	 */
+	const REPEATED_TEXT = array( 'core/table-of-contents' );
+
+	/**
 	 * The content before the changes.
 	 *
 	 * @since 7.3.0
@@ -882,6 +890,10 @@ final class WP_Block_Markup_Editor {
 		if ( ! $changes && empty( $edit['can_lose_content'] ) ) {
 			// The update of an old block can change where a link goes, like in the editor. A broken one only loses it.
 			$is_broken = null !== $before['name'] && 'invalid_markup' === ( $this->read_attributes( $before )['problem']['code'] ?? '' );
+			// In a broken one, someone could have added a text.
+			if ( ! $is_broken && in_array( $before['name'], self::REPEATED_TEXT, true ) ) {
+				return;
+			}
 
 			$this->repaired[ $path ] = array( (string) ( $before['originalContent'] ?? '' ), (string) ( $block['originalContent'] ?? '' ), $is_broken );
 		}

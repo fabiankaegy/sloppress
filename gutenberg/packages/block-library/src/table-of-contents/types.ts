@@ -1,6 +1,7 @@
 import type { NestedHeadingData } from './utils';
 
 export type TableOfContentsAttributes = {
+	ariaLabel?: string;
 	onlyIncludeCurrentPage: boolean;
 	maxLevel?: number;
 	ordered: boolean;

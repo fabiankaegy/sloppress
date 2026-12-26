@@ -2,3 +2,23 @@
 	// This block has customizable padding, border-box makes that more predictable.
 	box-sizing: border-box;
 }
+
+.wp-block-table-of-contents__toggle.wp-block-table-of-contents__toggle {
+	padding: 0.5em 1em;
+	border: 1px solid;
+	border-radius: 4px;
+}
+
+// The name of the section can be long, and must not change the height.
+.wp-block-table-of-contents__label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+// A long list scrolls in itself, so that the text below stays in reach.
+.wp-block-table-of-contents[data-display-as="dropdown"] > :is(ol, ul) {
+	max-height: 60dvh;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}

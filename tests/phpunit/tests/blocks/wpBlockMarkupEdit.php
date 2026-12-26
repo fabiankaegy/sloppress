@@ -532,6 +532,30 @@ HTML;
 	}
 
 	/**
+	 * The old HTML of a table of contents repeats the headings of the page. What someone added to it does not.
+	 */
+	public function test_updates_an_old_table_of_contents_but_keeps_what_someone_added() {
+		$content = file_get_contents( dirname( ABSPATH ) . '/gutenberg/test/integration/fixtures/blocks/core__table-of-contents__deprecated-v1.html' );
+		$repair  = static fn( string $content ) => WP_Block_Markup::edit(
+			$content,
+			array(
+				array(
+					'action'     => 'update',
+					'ref'        => WP_Block_Markup::read( $content )[0]['ref'],
+					'attributes' => array(),
+				),
+			)
+		);
+
+		$this->assertSame( '<!-- wp:table-of-contents {"maxLevel":3,"ordered":false} /-->', trim( $repair( $content ) ) );
+
+		$error = $repair( str_replace( '</nav>', '<p>We are closed on public holidays.</p></nav>', $content ) );
+		$this->assertWPError( $error );
+		$this->assertContains( 'content_would_be_lost', $error->get_error_codes() );
+		$this->assertStringContainsString( 'We are closed on public holidays.', $error->get_error_message( 'content_would_be_lost' ) );
+	}
+
+	/**
 	 * @dataProvider data_refused_edits
 	 *
 	 * @param string $content Block markup. The change is for the first block that has "me" as its name.

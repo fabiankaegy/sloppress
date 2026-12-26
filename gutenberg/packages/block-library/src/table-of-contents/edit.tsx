@@ -4,6 +4,7 @@ import {
 	InspectorControls,
 	store as blockEditorStore,
 	useBlockProps,
+	useDisplayAs,
 } from '@wordpress/block-editor';
 import type { BlockEditProps } from '@wordpress/blocks';
 import { createBlock } from '@wordpress/blocks';
@@ -132,9 +133,10 @@ function TableOfContentsToolbar( {
 }
 
 export default function TableOfContentsEdit( {
-	attributes: { onlyIncludeCurrentPage, maxLevel, ordered = true },
+	attributes: { ariaLabel, onlyIncludeCurrentPage, maxLevel, ordered = true },
 	clientId,
 	context: { postId, postType },
+	isSelected,
 	setAttributes,
 }: BlockEditProps< TableOfContentsAttributes > & {
 	context: { postId?: number; postType?: string };
@@ -160,7 +162,9 @@ export default function TableOfContentsEdit( {
 				{ content: __( 'Subheading' ), level: 3 },
 			];
 
-	const blockProps = useBlockProps();
+	const form = useDisplayAs( clientId );
+	const isDropdown = form === 'dropdown';
+	const blockProps = useBlockProps( { 'data-display-as': form } );
 	const instanceId = useInstanceId(
 		TableOfContentsEdit,
 		'table-of-contents'
@@ -297,7 +301,20 @@ export default function TableOfContentsEdit( {
 	return (
 		<>
 			<nav { ...blockProps }>
-				<ListTag>
+				{ isDropdown && (
+					<button
+						type="button"
+						className="wp-display-as-toggle wp-block-table-of-contents__toggle"
+						aria-expanded={ isSelected }
+						tabIndex={ -1 }
+					>
+						<span className="wp-block-table-of-contents__label">
+							{ ariaLabel || __( 'Table of Contents' ) }
+						</span>
+					</button>
+				) }
+				{ /* It is open while the block is selected, as an accordion is. */ }
+				<ListTag hidden={ isDropdown && ! isSelected }>
 					<TableOfContentsList
 						nestedHeadingList={ headingTree }
 						disableLinkActivation

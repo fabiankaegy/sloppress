@@ -13,7 +13,7 @@
 		}
 	},
 	"parent": [ "core/tab-panels" ],
-	"usesContext": [ "core/tabs-id" ],
+	"usesContext": [ "core/tabs-id", "core/tabs-accordion" ],
 	"supports": {
 		"anchor": true,
 		"background": {

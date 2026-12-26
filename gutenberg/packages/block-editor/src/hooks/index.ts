@@ -28,6 +28,7 @@ import customCSS from './custom-css';
 import position from './position';
 import blockStyleVariation from './block-style-variation';
 import layout from './layout';
+import displayAs from './display-as';
 import childLayout from './layout-child';
 import './metadata';
 import blockHooks from './block-hooks';
@@ -52,6 +53,7 @@ createBlockEditFilter(
 		fitText,
 		position,
 		layout,
+		displayAs,
 		blockHooks,
 		blockBindingsPanel,
 		childLayout,

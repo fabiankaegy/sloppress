@@ -19,6 +19,10 @@
 	},
 	"supports": {
 		"align": true,
+		"displayAs": {
+			"tabs": { "label": "Tabs" },
+			"accordion": { "label": "Accordion" }
+		},
 		"anchor": true,
 		"background": {
 			"backgroundImage": true,
@@ -69,7 +73,7 @@
 			"__experimentalLetterSpacing": true
 		}
 	},
-	"usesContext": [ "core/tabs-list", "core/tabs-id" ],
+	"usesContext": [ "core/tabs-list", "core/tabs-id", "core/tabs-accordion" ],
 	"style": "wp-block-tabs",
 	"viewScriptModule": "@wordpress/block-library/tabs/view"
 }
