@@ -479,6 +479,8 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->assertNotWPError( $update( $post, 'Hello' ) );
 		$this->assert_code( 'person_needed', $update( $post, 'New' ) );
 		$this->assert_code( 'person_needed', $update( $later, 'New' ) );
+		$this->choose( 'roles', 'administrator', 'content', 'draft' );
+		$this->assert_code( 'person_needed', $update( $post, 'Hello' ), 'It still saves the post, and somebody chose this.' );
 	}
 
 	public function test_reading_from_a_connected_service_needs_nobody(): void {
