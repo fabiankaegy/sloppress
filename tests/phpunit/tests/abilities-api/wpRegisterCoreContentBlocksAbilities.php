@@ -517,10 +517,31 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 			'type' => 'post',
 			'id'   => $this->create_page(),
 		);
-		$error = wp_get_ability( 'core/content-blocks-get' )->check_permissions( array( 'where' => $where ) );
+		// An agent would look for a problem with the permissions otherwise.
+		foreach ( array(
+			'get'    => array(),
+			'update' => array(
+				'edits' => array(
+					array(
+						'action' => 'remove',
+						'ref'    => 'b0000000',
+					),
+				),
+			),
+			'undo'   => array( 'revision' => 1 ),
+		) as $name => $input ) {
+			$error = wp_get_ability( "core/content-blocks-{$name}" )->execute( array( 'where' => $where ) + $input );
+			$this->assertWPError( $error, $name );
+			$this->assertSame( 'content_not_found', $error->get_error_code(), $name );
+		}
+		$this->log_in( 'subscriber' );
+		$this->assertSame( 'ability_invalid_permissions', wp_get_ability( 'core/content-blocks-get' )->execute( array( 'where' => $where ) )->get_error_code() );
+	}
 
-		$this->assertWPError( $error );
-		$this->assertSame( 'content_not_found', $error->get_error_code() );
+	public function test_says_which_types_have_an_excerpt() {
+		$properties = wp_get_ability( 'core/content-create' )->get_input_schema()['properties']['data']['properties'];
+
+		$this->assertStringEndsWith( ': post.', $properties['excerpt']['description'] );
 	}
 
 	private function create( array $data, ?array $fields = null ) {
