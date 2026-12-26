@@ -1,0 +1,300 @@
+/**
+ * The installation: `install.php`, `setup-config.php`, `upgrade.php` and `maint/repair.php`.
+ *
+ * It comes after `login-design.css`, which has the page, the fields, the buttons and the messages. Nothing in here can
+ * need the database. It works in both directions. `install.css` stays as upstream has it, and is not used.
+ */
+
+/* These pages have more text than a login, and no element around it. */
+body.wp-install > * {
+	box-sizing: border-box;
+	width: min(468px, 100%);
+	margin-inline: auto;
+	padding-inline: var(--wpds-dimension-padding-2xl);
+}
+
+body.wp-install > :is(script, style) {
+	display: none;
+}
+
+body.wp-install {
+	padding-block-start: var(--wpds-dimension-padding-3xl);
+}
+
+body.wp-install #logo::before {
+	content: "";
+	display: block;
+	width: 56px;
+	height: 56px;
+	/* The picture has 9px of space around the logo. */
+	margin: 0 -9px var(--wpds-dimension-gap-sm);
+	background: url(../images/wordpress-logo-login.svg) center / contain no-repeat;
+}
+
+/* The name is only for screen readers. */
+body.wp-install #logo {
+	height: 64px;
+	overflow: hidden;
+}
+
+/* Some pages only have their title for screen readers. Here, everyone sees it. */
+body.wp-install h1 {
+	position: static;
+	height: auto;
+	margin-block: 0;
+	overflow: visible;
+	clip-path: none;
+	white-space: normal;
+	color: var(--wpds-color-foreground-content-neutral-strong);
+	font: var(--login-text-title);
+	text-wrap: balance;
+}
+
+body.wp-install h2:not(.screen-reader-text) {
+	margin-block-start: var(--wpds-dimension-gap-xl);
+	color: var(--wpds-color-foreground-content-neutral-strong);
+	font: var(--wpds-typography-font-weight-emphasis) var(--wpds-typography-font-size-lg) / var(--wpds-typography-line-height-md) var(--wpds-typography-font-family-heading);
+}
+
+body.wp-install > p:not(#logo, .step, .message) {
+	margin-block-start: var(--wpds-dimension-gap-md);
+	text-wrap: pretty;
+}
+
+body.wp-install h1 + p:not(.message),
+body.wp-install h2 + p {
+	margin-block-start: var(--wpds-dimension-gap-xs);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+body.wp-install strong {
+	font-weight: inherit;
+}
+
+body.wp-install > ol {
+	margin-block: var(--wpds-dimension-gap-md);
+	padding-inline-start: calc(var(--wpds-dimension-padding-2xl) + 20px);
+}
+
+body.wp-install li + li {
+	margin-block-start: var(--wpds-dimension-gap-xs);
+}
+
+body.wp-install code {
+	padding: 2px 4px;
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	font: var(--wpds-typography-font-size-sm) / 1 var(--wpds-typography-font-family-mono);
+	overflow-wrap: anywhere;
+}
+
+body.wp-install a code {
+	padding: 0;
+	background: none;
+}
+
+/* ── The message of a form: `Notice` ── */
+
+body.login.wp-install > p.message:not(.login-instructions) {
+	width: min(calc(468px - 2 * var(--wpds-dimension-padding-2xl)), calc(100% - 2 * var(--wpds-dimension-padding-2xl)));
+	margin-block-start: var(--wpds-dimension-gap-lg);
+	padding-inline: var(--wpds-dimension-padding-md);
+	border-color: var(--wpds-color-stroke-surface-error);
+	background-color: var(--wpds-color-background-surface-error-weak);
+	color: var(--wpds-color-foreground-content-error);
+}
+
+/* ── The form. Its table shows one field below the other ── */
+
+body.wp-install .form-table,
+body.wp-install .form-table :is(tbody, tr, th, td) {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	padding: 0;
+	font-weight: inherit;
+	text-align: start;
+}
+
+body.wp-install > form,
+body.wp-install > .form-table {
+	margin-block-start: var(--wpds-dimension-gap-xl);
+}
+
+body.wp-install > .form-table {
+	width: min(468px, 100%);
+	padding-inline: var(--wpds-dimension-padding-2xl);
+}
+
+body.wp-install form > .form-table {
+	margin-block-start: var(--wpds-dimension-gap-lg);
+}
+
+body.wp-install .form-table tr + tr {
+	margin-block-start: var(--wpds-dimension-gap-lg);
+}
+
+body.wp-install .form-table .hide-if-js,
+body.wp-install .form-table .pw-weak {
+	display: none;
+}
+
+body.wp-install .form-table th {
+	margin-block-end: var(--wpds-dimension-gap-sm);
+	color: var(--wpds-color-foreground-content-neutral);
+	font: var(--login-text-label);
+}
+
+body.wp-install .form-table th label {
+	margin: 0;
+}
+
+body.wp-install .form-table td > p,
+body.wp-install .form-table fieldset > p {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	text-wrap: pretty;
+}
+
+body.wp-install fieldset {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+/* A choice, with its text next to it. */
+body.wp-install fieldset label {
+	display: inline;
+	margin: 0;
+	padding-inline-start: var(--wpds-dimension-gap-sm);
+	font: var(--login-text-body);
+}
+
+body.wp-install fieldset input {
+	vertical-align: middle;
+}
+
+body.wp-install fieldset:has(> input[type="checkbox"]) {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-items: center;
+}
+
+body.wp-install fieldset > input[type="checkbox"] ~ p {
+	grid-column: 2;
+	margin-block-start: var(--wpds-dimension-gap-xs);
+	padding-inline-start: var(--wpds-dimension-gap-sm);
+}
+
+/* The label has the question of the row already. */
+body.wp-install .pw-weak th {
+	display: none;
+}
+
+body.wp-install .form-table tr.pw-weak {
+	margin-block-start: var(--wpds-dimension-gap-lg);
+}
+
+body.wp-install .pw-weak label {
+	display: flex;
+	align-items: center;
+	gap: var(--wpds-dimension-gap-sm);
+	margin: 0;
+	font: var(--login-text-body);
+}
+
+body.login.wp-install .pw-weak input[type="checkbox"] {
+	position: relative;
+	inset: auto;
+}
+
+/* ── The password. Its button has a word and an icon of the font that is not here ── */
+
+body.wp-install .wp-pwd input {
+	padding-inline-end: calc(var(--wpds-dimension-size-lg) + var(--wpds-dimension-padding-xs));
+}
+
+body.wp-install .wp-hide-pw.hide-if-no-js {
+	display: none;
+}
+
+body.wp-install .wp-hide-pw .text {
+	display: none;
+}
+
+body.wp-install .wp-hide-pw .dashicons {
+	display: block;
+	width: 24px;
+	height: 24px;
+	background: currentColor;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' style='fill: none' stroke='%23000' stroke-width='1.5'%3E%3Cpath d='M20.0645 13C18.5918 10.0366 15.5337 8 12 8C8.46631 8 5.40825 10.0366 3.93555 13' /%3E%3Ccircle cx='12' cy='12.5' r='3' fill='%23000' /%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+body.wp-install .wp-hide-pw .dashicons-hidden {
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' style='fill: none' stroke='%23000' stroke-width='1.5'%3E%3Cpath d='M8 21L10.6587 15.1842M13.1523 9.72929L13.8553 8.19144L16 3.5M20.0645 13C19.2118 11.2841 17.8276 9.87898 16.1272 9M3.93555 13C5.40825 10.0366 8.46631 8 12 8C12.636 8 13.2566 8.06597 13.8553 8.19144M13.1523 9.72929C12.7975 9.58156 12.4083 9.5 12 9.5C10.3431 9.5 9 10.8431 9 12.5C9 13.6747 9.67519 14.6917 10.6587 15.1842M13.1523 9.72929L10.6587 15.1842M13.1755 15.261C14.2481 14.8037 15 13.7397 15 12.5C15 12.1819 14.9505 11.8753 14.8587 11.5876' /%3E%3Cpath d='M12 9.5C10.3431 9.5 9 10.8431 9 12.5C9 13.6747 9.67519 14.6917 10.6587 15.1842L13.1523 9.72929C12.7975 9.58156 12.4083 9.5 12 9.5Z' fill='%23000' /%3E%3C/svg%3E");
+}
+
+/* Names that a computer reads are always from left to right, such as `wp_`. */
+body.wp-install.rtl :is(#dbname, #uname, #pwd, #dbhost, #prefix, #user_login, #pass1, #admin_email) {
+	direction: ltr;
+	text-align: right;
+}
+
+/* ── The buttons ── */
+
+body.wp-install .step {
+	margin-block-start: var(--wpds-dimension-gap-xl);
+}
+
+body.wp-install .step + p {
+	margin-block-start: var(--wpds-dimension-gap-2xl);
+}
+
+/* Each page has one thing to do, and it is not always marked as that. */
+body.wp-install .step :is(.button, a) {
+	display: flex;
+	width: 100%;
+}
+
+body.wp-install .step:not(.step ~ .step) .button:not(.wp-hide-pw) {
+	--login-button: var(--wpds-color-background-interactive-brand-strong);
+	--login-button-active: var(--wpds-color-background-interactive-brand-strong-active);
+	--login-button-text: var(--wpds-color-foreground-interactive-brand-strong);
+	--login-button-text-active: var(--wpds-color-foreground-interactive-brand-strong-active);
+	--login-button-edge: var(--login-button);
+	--login-button-edge-active: var(--login-button-active);
+	--login-button-disabled: var(--wpds-color-background-interactive-brand-strong-disabled);
+	--login-button-text-disabled: var(--wpds-color-foreground-interactive-brand-strong-disabled);
+	--login-button-edge-disabled: var(--login-button-disabled);
+}
+
+/* ── The language ── */
+
+body.wp-install #language {
+	height: min(420px, 60vh);
+	padding: var(--wpds-dimension-padding-xs);
+	font-size: var(--wpds-typography-font-size-md);
+}
+
+body.wp-install #language option {
+	padding: var(--wpds-dimension-padding-sm);
+	border-radius: var(--wpds-border-radius-sm);
+}
+
+/* It takes a while to download one. */
+body.wp-install .step:has(.spinner[style*="visible"]) .button {
+	pointer-events: none;
+	opacity: 0.6;
+}
+
+/* ── What someone has to copy ── */
+
+body.wp-install textarea {
+	display: block;
+	width: min(calc(468px - 2 * var(--wpds-dimension-padding-2xl)), calc(100% - 2 * var(--wpds-dimension-padding-2xl)));
+	height: 320px;
+	margin: var(--wpds-dimension-gap-sm) auto 0;
+	padding: var(--wpds-dimension-padding-md);
+	font: var(--wpds-typography-font-size-sm) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-mono);
+	direction: ltr;
+}
