@@ -125,7 +125,10 @@ final class WP_Two_Factor_Rule {
 		$rule  = self::is_off_by_constant() ? array( 'roles' => array() ) : self::get();
 		$times = $rule['roles'] ? array_intersect_key( $rule['roles'], array_flip( self::get_roles( $user ) ) ) : array();
 
-		return $times ? max( min( $times ), (int) strtotime( $user->user_registered . ' UTC' ) ) + $rule['days'] * DAY_IN_SECONDS : null;
+		// PHP takes many other texts for now.
+		$registered = preg_match( '/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D', $user->user_registered ) ? (int) strtotime( $user->user_registered . ' UTC' ) : 0;
+
+		return $times ? max( min( $times ), $registered ) + $rule['days'] * DAY_IN_SECONDS : null;
 	}
 
 	/**
@@ -280,14 +283,16 @@ final class WP_Two_Factor_Rule {
 			return new WP_Error( 'two_factor_empty', 'passkey' === $way ? __( 'Please use your passkey.' ) : __( 'Please enter the code.' ), 'message' );
 		}
 
+		// The next page creates the recovery codes. Otherwise, someone who closes the browser here would have some that
+		// they have never seen, and nobody would tell them.
 		if ( 'app' === $way ) {
-			$result = WP_Two_Factor::confirm_app( $user, $code );
+			$result = WP_Two_Factor::confirm_app( $user, $code, false );
 		} else {
 			$result = WP_Passkeys::get_usable( $user->ID )
 				? WP_Two_Factor::check( $user, $code, 'passkey' )
 				: WP_Two_Factor::add_passkey( $user, _wp_get_posted_passkey(), '', 'setup' );
 			if ( ! is_wp_error( $result ) ) {
-				$result = WP_Two_Factor::turn_on_with_passkeys( $user );
+				$result = WP_Two_Factor::turn_on_with_passkeys( $user, false );
 			}
 		}
 		if ( is_wp_error( $result ) ) {

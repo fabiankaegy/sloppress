@@ -439,6 +439,10 @@ function create_initial_rest_routes() {
 	$notices_controller = new WP_REST_Notices_Controller();
 	$notices_controller->register_routes();
 
+	// Runs.
+	$runs_controller = new WP_REST_Runs_Controller();
+	$runs_controller->register_routes();
+
 	// Notifications.
 	$notifications_controller = new WP_REST_Notifications_Controller();
 	$notifications_controller->register_routes();

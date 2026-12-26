@@ -243,6 +243,23 @@ class Tests_Login_TwoFactor extends WP_UnitTestCase {
 		$this->assertSame( 201, $this->create_application_password( array( 'two_factor_code' => $codes[0] ) )->get_status() );
 		$this->assertSame( 201, $this->create_application_password()->get_status(), 'For ten minutes.' );
 
+		// WordPress checks the permissions again for the headers of the answer.
+		WP_Login_Limit::clear( self::$user );
+		wp_set_current_user( self::$user->ID );
+		$before = $_COOKIE[ LOGGED_IN_COOKIE ];
+		$this->log_in();
+		$request = new WP_REST_Request( 'POST', '/wp/v2/users/me/application-passwords' );
+		$request->set_body_params(
+			array(
+				'name'            => 'App',
+				'two_factor_code' => 'wrong',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+		apply_filters( 'rest_post_dispatch', $response, rest_get_server(), $request );
+		$this->assertSame( 1, WP_Login_Limit::read( self::$user->ID )['count'], 'One wrong code counts once.' );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = $before;
+
 		// With an application password, there is no session.
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
 		$this->assertSame( 403, $this->create_application_password()->get_status() );
@@ -345,6 +362,25 @@ class Tests_Login_TwoFactor extends WP_UnitTestCase {
 		$this->assertWPError( wp_admin_app_confirm_two_factor( $code[0], 'email' ), 'It works once.' );
 		$this->assertIsArray( $set_up() );
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+	}
+
+	/**
+	 * @dataProvider data_passwords
+	 */
+	public function test_every_password_can_confirm( string $password, bool $has_slashes ) {
+		require_once ABSPATH . 'wp-admin/includes/admin.php';
+		wp_set_password( $has_slashes ? wp_slash( $password ) : $password, self::$user->ID );
+		$this->log_in();
+		$this->assertWPError( wp_admin_app_confirm_two_factor( $password . 'x' ) );
+		$this->assertTrue( wp_admin_app_confirm_two_factor( $password ) );
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+	}
+
+	public static function data_passwords(): array {
+		return array(
+			'from the profile' => array( 'it\'s "mine" \\o/', true ),
+			'from WP-CLI'      => array( 'it\'s "mine" \\o/', false ),
+		);
 	}
 
 	public function test_recovery_codes_are_too_long_to_find_them() {

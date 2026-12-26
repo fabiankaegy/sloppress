@@ -2,7 +2,7 @@
 
 /**
  * Prints the files of one part of the end-to-end tests of core or Gutenberg, so that parts can run at the same time
- * and take about as long: `e2e-part.js core 1/18`
+ * and take about as long: `e2e-part.js core 1/18`, or only of some files: `e2e-part.js core 1/3 admin-budget.test.js …`
  *
  * Playwright can do that too, but only counts the tests, and some take ten times as long as others. The length of a
  * file says more. Only the slowest files take much longer than that, so their time is in this list. A time that is not
@@ -98,6 +98,7 @@ const [ part, total ] = ( process.argv[ 3 ] ?? '' ).split( '/' ).map( Number );
 if ( ! suite || ! ( part >= 1 && part <= total ) ) {
 	throw new Error( 'Which part? For example: e2e-part.js core 1/18' );
 }
+const only = process.argv.slice( 4 );
 
 const folder = path.resolve( __dirname, '../..', suite.folder, 'specs' );
 const files = fs
@@ -105,6 +106,7 @@ const files = fs
 	.map( ( file ) => file.split( path.sep ).join( '/' ) )
 	.filter( ( file ) => /\.(test|spec)\.[jt]s$/.test( file ) )
 	.filter( ( file ) => suite !== SUITES.gutenberg || ! withoutTests.some( ( start ) => file.startsWith( start ) ) )
+	.filter( ( file ) => ! only.length || only.includes( file ) )
 	.map( ( file ) => ( {
 		file,
 		time: suite.slow[ file ] ?? fs.readFileSync( path.join( folder, file ), 'utf8' ).split( '\n' ).length * suite.secondsPerLine,
@@ -117,5 +119,9 @@ for ( const { file, time } of files ) {
 	const shortest = parts.reduce( ( a, b ) => ( b.time < a.time ? b : a ) );
 	shortest.time += time;
 	shortest.files.push( `specs/${ file }` );
+}
+// Without files, Playwright would run all of them.
+if ( ! parts[ part - 1 ].files.length ) {
+	throw new Error( `Part ${ part }/${ total } has no files.` );
 }
 console.log( parts[ part - 1 ].files.join( '\n' ) );

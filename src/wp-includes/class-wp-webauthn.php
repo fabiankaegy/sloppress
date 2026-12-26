@@ -115,7 +115,7 @@ final class WP_WebAuthn {
 
 		// Some devices count. When the number does not go up, there is a copy of the passkey.
 		if ( ( $device['count'] || $passkey['count'] ) && $device['count'] <= $passkey['count'] ) {
-			return self::get_error();
+			return new WP_Error( 'passkey_copied', __( 'Somebody may have a copy of this passkey. Log in in another way, and remove it.' ) );
 		}
 
 		return self::check_person( $device ) ?? array(
@@ -195,7 +195,8 @@ final class WP_WebAuthn {
 			);
 		}
 
-		if ( OPENSSL_KEYTYPE_RSA === $details['type'] && $details['bits'] >= 2048 ) {
+		// All devices use 65537. With 1, everybody could make a signature.
+		if ( OPENSSL_KEYTYPE_RSA === $details['type'] && $details['bits'] >= 2048 && "\x01\x00\x01" === ltrim( $details['rsa']['e'], "\0" ) ) {
 			return array(
 				'algorithm' => self::RS256,
 				'numbers'   => array( $details['rsa']['n'], $details['rsa']['e'] ),

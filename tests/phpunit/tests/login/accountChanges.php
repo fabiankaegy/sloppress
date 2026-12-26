@@ -1,0 +1,134 @@
+<?php
+/**
+ * Tests that somebody with only a session can not change the password or the email address of an account.
+ *
+ * @group auth
+ * @group login
+ *
+ * @covers ::_wp_check_account_change
+ */
+class Tests_Login_AccountChanges extends WP_UnitTestCase {
+	private static WP_User $user;
+	private static WP_User $other;
+	private array $mails = array();
+
+	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
+		self::$user  = $factory->user->create_and_get(
+			array(
+				'user_pass' => 'password',
+				'role'      => 'administrator',
+			)
+		);
+		self::$other = $factory->user->create_and_get();
+		if ( is_multisite() ) {
+			grant_super_admin( self::$user->ID );
+		}
+	}
+
+	public function set_up() {
+		parent::set_up();
+		add_filter(
+			'pre_wp_mail',
+			function ( $sent, $mail ) {
+				$this->mails[] = $mail;
+				return true;
+			},
+			10,
+			2
+		);
+		$this->log_in();
+	}
+
+	public function tear_down() {
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		( new ReflectionProperty( WP_Pending_Login::class, 'method' ) )->setValue( null, null );
+		parent::tear_down();
+	}
+
+	private function log_in(): void {
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		wp_set_current_user( self::$user->ID );
+		WP_Pending_Login::set_method( self::$user->ID, 'test', true );
+		$token                       = WP_Session_Tokens::get_instance( self::$user->ID )->create( time() + 1000 );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( self::$user->ID, time() + 1000, 'logged_in', $token );
+	}
+
+	private function request( array $values, string $id = 'me' ): WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', "/wp/v2/users/$id" );
+		$request->set_body_params( $values );
+		return rest_do_request( $request );
+	}
+
+	/**
+	 * @dataProvider data_changes
+	 */
+	public function test_rest( array $change ) {
+		foreach ( array( 'me', (string) self::$user->ID, (string) self::$other->ID ) as $id ) {
+			$response = $this->request( $change, $id );
+			$this->assertSame( 403, $response->get_status(), $id );
+			$this->assertSame( 'account_not_confirmed', $response->get_data()['code'] );
+		}
+		$this->assertSame( 'identity_wrong', $this->request( $change + array( 'account_confirmation' => 'wrong' ) )->get_data()['code'] );
+		$this->assertSame( 403, $this->request( $change + array( 'account_confirmation' => array( 'password' ) ) )->get_status() );
+		$this->assertSame( 200, $this->request( $change + array( 'account_confirmation' => 'password' ) )->get_status() );
+	}
+
+	public static function data_changes(): array {
+		return array(
+			'email'    => array( array( 'email' => 'thief@example.org' ) ),
+			'password' => array( array( 'password' => 'of-the-thief' ) ),
+		);
+	}
+
+	public function test_other_changes_ask_for_nothing() {
+		$this->assertSame( 200, $this->request( array( 'first_name' => 'Mara' ) )->get_status() );
+		$this->assertSame( 200, $this->request( array( 'email' => strtoupper( self::$user->user_email ) ) )->get_status(), 'The same address.' );
+	}
+
+	public function test_it_counts_for_an_hour_in_one_session() {
+		$this->assertTrue( _wp_confirm_identity( 'password', 'password' ) );
+		$this->assertSame( 200, $this->request( array( 'email' => 'new@example.org' ) )->get_status() );
+		$this->log_in();
+		$this->assertSame( 403, $this->request( array( 'email' => 'other@example.org' ) )->get_status() );
+	}
+
+	public function test_a_program_without_a_session_is_not_asked() {
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		$this->assertSame( 200, $this->request( array( 'email' => 'new@example.org' ) )->get_status() );
+	}
+
+	public function test_with_a_second_factor_the_password_is_not_enough() {
+		$secret = WP_Two_Factor::start_app( self::$user )['secret'];
+		$codes  = WP_Two_Factor::confirm_app( self::$user, WP_Two_Factor::get_code( $secret, intdiv( time(), 30 ) ) );
+		$change = array( 'email' => 'new@example.org' );
+		$this->assertSame( 403, $this->request( $change + array( 'account_confirmation' => 'password' ) )->get_status() );
+		$this->assertSame( 200, $this->request( $change + array( 'account_confirmation' => $codes[0] ) )->get_status() );
+	}
+
+	public function test_the_ability() {
+		$run = static fn() => wp_get_ability( 'core/user-update' )->execute(
+			array(
+				'where' => array( 'id' => self::$other->ID ),
+				'data'  => array( 'email' => 'thief@example.org' ),
+			)
+		);
+		if ( ! wp_get_ability( 'core/user-update' ) ) {
+			$this->markTestSkipped( 'The ability is not here.' );
+		}
+		$this->assertSame( 'account_not_confirmed', $run()->get_error_code() );
+		_wp_confirm_identity( 'password', 'password' );
+		$this->assertIsArray( $run() );
+	}
+
+	public function test_the_row_in_the_form() {
+		$get = static function () {
+			ob_start();
+			_wp_print_account_confirmation_row( self::$other );
+			return ob_get_clean();
+		};
+		$this->assertStringContainsString( 'type="password"', $get() );
+		$this->assertStringContainsString( 'for=account', $get() );
+		_wp_confirm_identity( 'password', 'password' );
+		$this->assertSame( '', $get() );
+	}
+}

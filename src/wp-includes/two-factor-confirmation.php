@@ -23,7 +23,7 @@ function _wp_ask_for_two_factor_before( $url ) {
 		return;
 	}
 
-	wp_safe_redirect( add_query_arg( 'redirect_to', rawurlencode( $url ), site_url( 'wp-login.php?action=confirm_two_factor', 'login' ) ) );
+	wp_safe_redirect( _wp_get_confirmation_url( $url ) );
 	exit;
 }
 
@@ -64,6 +64,8 @@ function _wp_ask_for_two_factor_before_oauth_consent( $user, $url ) {
 /**
  * Checks if the current user can create an application password, or has to enter a code first.
  *
+ * It uses the code up, so it does not belong into a check of permissions, which WordPress runs more than once.
+ *
  * A request without a session, such as one with an application password, always needs a code.
  *
  * @access private
@@ -84,7 +86,7 @@ function _wp_check_two_factor_for_application_password( $request ) {
 	$ways = WP_Two_Factor::get_ways( wp_get_current_user() );
 	$data = array( 'status' => 403 );
 	if ( isset( $ways['passkey'] ) ) {
-		$data['url'] = add_query_arg( 'redirect_to', rawurlencode( get_edit_user_link( (int) $request['user_id'] ) . '#application-passwords-section' ), site_url( 'wp-login.php?action=confirm_two_factor', 'login' ) );
+		$data['url'] = _wp_get_confirmation_url( get_edit_user_link( (int) $request['user_id'] ) . '#application-passwords-section' );
 	}
 
 	$code   = $request['two_factor_code'];
@@ -99,7 +101,183 @@ function _wp_check_two_factor_for_application_password( $request ) {
 }
 
 /**
- * Shows the page that asks for a code, and checks it. It is `wp-login.php?action=confirm_two_factor`.
+ * Whether the current user has shown who they are, a short time ago: with their second factor, or without one with their
+ * password, a code by email or a passkey.
+ *
+ * @access private
+ *
+ * @return bool
+ */
+function _wp_is_account_confirmed() {
+	$user_id = get_current_user_id();
+
+	return WP_Two_Factor::is_on( $user_id ) ? WP_Two_Factor::is_confirmed( $user_id ) : _wp_is_identity_confirmed();
+}
+
+/**
+ * Checks if the current user can change the password or the email address of an account, or has to show who they are first.
+ *
+ * With a stolen session, or at an open computer, somebody could otherwise take over the account: with a new password, or
+ * with a new address and the link for a new password.
+ *
+ * It is for the forms and for requests of a browser. A program with an application password has no session that somebody
+ * could steal, and the functions of PHP, WP-CLI and the link for a new password do not ask.
+ *
+ * @access private
+ *
+ * @param WP_User $account  The account.
+ * @param mixed   $email    The new email address, or null when it stays.
+ * @param mixed   $password The new password, or null when it stays.
+ * @param mixed   $proof    Optional. The password of the current user, or a code when they have a second factor.
+ *                          Default null.
+ * @return true|WP_Error
+ */
+function _wp_check_account_change( WP_User $account, $email, #[\SensitiveParameter] $password, #[\SensitiveParameter] $proof = null ) {
+	$has_new_email = is_string( $email ) && '' !== trim( $email ) && 0 !== strcasecmp( trim( $email ), $account->user_email );
+	if ( ! $has_new_email && ( ! is_string( $password ) || '' === $password ) ) {
+		return true;
+	}
+
+	$user    = wp_get_current_user();
+	$session = WP_Session_Tokens::get_instance( $user->ID )->get( wp_get_session_token() );
+	if ( ! $session || _wp_is_account_confirmed() ) {
+		return true;
+	}
+
+	$is_on = WP_Two_Factor::is_on( $user->ID );
+	if ( ! is_string( $proof ) || '' === trim( $proof ) ) {
+		$result = new WP_Error(
+			'account_not_confirmed',
+			$is_on
+				? __( 'Please confirm that it is you before you change the password or the email address, with a code from your authenticator app or a recovery code.' )
+				: __( 'Please confirm that it is you before you change the password or the email address, with your current password.' )
+		);
+	} else {
+		$result = $is_on ? WP_Two_Factor::confirm( $user, $proof ) : _wp_confirm_identity( $proof, 'password' );
+	}
+
+	return is_wp_error( $result ) ? new WP_Error( $result->get_error_code(), $result->get_error_message(), array( 'status' => 403 ) ) : true;
+}
+
+/**
+ * Prints the row in the form of a user where the person confirms a new password or email address. The script shows it when
+ * one of them is different.
+ *
+ * @access private
+ *
+ * @param WP_User $account The account that the form is about.
+ */
+function _wp_print_account_confirmation_row( $account ) {
+	if ( _wp_is_account_confirmed() ) {
+		return;
+	}
+	$user  = wp_get_current_user();
+	$is_on = WP_Two_Factor::is_on( $user->ID );
+	$ways  = $is_on ? WP_Two_Factor::get_ways( $user ) : _wp_get_identity_ways( $user );
+	$link  = '<a href="' . esc_url( _wp_get_confirmation_url( get_edit_user_link( $account->ID ), true ) ) . '">' . __( 'Confirm in another way' ) . '</a>';
+	?>
+<tr class="user-confirm-wrap hide-if-js">
+	<?php if ( ! array_intersect_key( $ways, array_flip( array( 'app', 'recovery', 'password' ) ) ) ) : ?>
+	<th scope="row"><?php _e( 'Confirm that it is you' ); ?></th>
+	<td>
+		<p><?php echo esc_html( __( 'Please do this before you change the password or the email address.' ) ) . ' ' . str_replace( __( 'Confirm in another way' ), __( 'Confirm' ), $link ); ?></p>
+	</td>
+	<?php else : ?>
+	<th scope="row"><label for="account_confirmation"><?php echo esc_html( $is_on ? __( 'Authentication code' ) : __( 'Your current password' ) ); ?></label></th>
+	<td>
+		<input type="<?php echo $is_on ? 'text' : 'password'; ?>" name="account_confirmation" id="account_confirmation" class="regular-text ltr" value="" autocomplete="<?php echo $is_on ? 'one-time-code' : 'current-password'; ?>" autocapitalize="off" spellcheck="false" aria-describedby="account-confirmation-description" />
+		<p class="description" id="account-confirmation-description">
+			<?php
+			echo esc_html( $is_on ? __( 'To change the password or the email address. A recovery code works too.' ) : __( 'To change the password or the email address. So nobody else can do that at your computer.' ) ) . ' ' . $link;
+			?>
+		</p>
+	</td>
+	<?php endif; ?>
+</tr>
+	<?php
+}
+
+/**
+ * Returns the address of the page that asks who someone is.
+ *
+ * @access private
+ *
+ * @param string $url         Where to go after that.
+ * @param bool   $for_account Optional. Whether it is about the account itself, so that someone without a second factor
+ *                            has to show it too. Default false.
+ * @param string $way         Optional. How. Default empty string.
+ * @return string The address.
+ */
+function _wp_get_confirmation_url( $url, $for_account = false, $way = '' ) {
+	return add_query_arg(
+		array_filter(
+			array(
+				'for'         => $for_account ? 'account' : '',
+				'way'         => $way,
+				'redirect_to' => rawurlencode( $url ),
+			)
+		),
+		site_url( 'wp-login.php?action=confirm_two_factor', 'login' )
+	);
+}
+
+/**
+ * Returns the ways to show who someone is without two-factor authentication.
+ *
+ * @access private
+ *
+ * @param WP_User $user The user.
+ * @return array[] The ways, see WP_Two_Factor::get_ways().
+ */
+function _wp_get_identity_ways( WP_User $user ) {
+	$ways = array(
+		'password' => array( 'label' => __( 'Use your password' ) ),
+		'email'    => array( 'label' => __( 'Send a code by email' ) ),
+	);
+	if ( WP_Two_Factor_Rule::is_required( $user ) ) {
+		// Somebody who only has the password could otherwise set up their own phone, before the person does.
+		unset( $ways['password'] );
+	}
+	if ( WP_Passkeys::get_usable( $user->ID ) ) {
+		$ways['passkey'] = array( 'label' => __( 'Use a passkey' ) );
+	}
+	return $ways;
+}
+
+/**
+ * Prints the field for one of these ways.
+ *
+ * @access private
+ *
+ * @param string $way The way.
+ */
+function _wp_print_identity_field( $way ) {
+	if ( 'passkey' === $way ) {
+		_wp_print_passkey_field( 'confirm' );
+		return;
+	}
+	if ( 'password' === $way ) {
+		?>
+		<p>
+			<label for="identity"><?php _e( 'Your current password' ); ?></label>
+			<input type="password" name="identity" id="identity" class="input ltr" autocomplete="current-password" spellcheck="false" autofocus />
+		</p>
+		<?php
+		return;
+	}
+	?>
+	<p>
+		<label for="identity"><?php _e( 'Code' ); ?></label>
+		<input type="text" name="identity" id="identity" class="input ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="8" data-digits="6" autofocus />
+	</p>
+	<p class="login-step-again">
+		<button type="submit" class="button-link" name="identity_send" value="1"><?php _e( 'Send a new code' ); ?></button>
+	</p>
+	<?php
+}
+
+/**
+ * Shows the page that asks who someone is, and checks it. It is `wp-login.php?action=confirm_two_factor`.
  *
  * @access private
  */
@@ -111,41 +289,57 @@ function _wp_handle_two_factor_confirmation(): never {
 		exit;
 	}
 
-	$user = wp_get_current_user();
-	if ( WP_Two_Factor::is_confirmed( $user->ID ) ) {
+	$user        = wp_get_current_user();
+	$for_account = 'account' === ( $_REQUEST['for'] ?? '' );
+	$is_on       = WP_Two_Factor::is_on( $user->ID );
+	if ( $for_account ? _wp_is_account_confirmed() : WP_Two_Factor::is_confirmed( $user->ID ) ) {
 		wp_safe_redirect( $url );
 		exit;
 	}
 
-	$ways   = WP_Two_Factor::get_ways( $user );
+	$ways   = $is_on ? WP_Two_Factor::get_ways( $user ) : _wp_get_identity_ways( $user );
 	$way    = isset( $_REQUEST['way'] ) && is_string( $_REQUEST['way'] ) && isset( $ways[ $_REQUEST['way'] ] ) ? $_REQUEST['way'] : array_key_first( $ways );
 	$errors = new WP_Error();
 	$nonce  = $_POST['_wpnonce'] ?? '';
 	if ( $way && 'POST' === $_SERVER['REQUEST_METHOD'] && is_string( $nonce ) && wp_verify_nonce( $nonce, 'confirm_two_factor' ) ) {
-		$result = WP_Two_Factor::confirm( $user, WP_Two_Factor::get_posted_code( $way ), 'passkey' === $way ? 'passkey' : '' );
+		if ( $is_on ) {
+			$result = WP_Two_Factor::confirm( $user, WP_Two_Factor::get_posted_code( $way ), 'passkey' === $way ? 'passkey' : '' );
+		} elseif ( 'email' === $way && isset( $_POST['identity_send'] ) ) {
+			$result = _wp_send_identity_code();
+			$result = is_wp_error( $result ) ? $result : new WP_Error( 'login_code_sent', __( 'A new code is on its way. The one before does not work anymore.' ), 'message' );
+		} else {
+			$value  = $_POST[ 'passkey' === $way ? 'passkey' : 'identity' ] ?? '';
+			$result = _wp_confirm_identity( is_string( $value ) ? wp_unslash( $value ) : '', $way );
+		}
 		if ( true === $result ) {
 			wp_safe_redirect( $url );
 			exit;
 		}
 		$errors = $result;
+	} elseif ( 'email' === $way && 'GET' === $_SERVER['REQUEST_METHOD'] && ! _wp_has_identity_code() ) {
+		$result = _wp_send_identity_code();
+		$errors = is_wp_error( $result ) ? $result : $errors;
 	}
 
-	$page = static fn( $way ) => add_query_arg(
-		array(
-			'way'         => $way,
-			'redirect_to' => rawurlencode( $url ),
-		),
-		site_url( 'wp-login.php?action=confirm_two_factor', 'login' )
-	);
+	if ( ! $for_account ) {
+		$description = __( 'You are about to give an app access to your account. It will not need your second factor.' );
+	} elseif ( 'email' === $way ) {
+		$description = __( 'Enter the code from the email that you just got. It works for 10 minutes.' );
+	} else {
+		$description = __( 'Before you change something important in an account, WordPress has to know that it is you.' );
+	}
 
 	login_header( __( 'Confirm that it is you' ), '', $errors );
 	?>
 
 	<form name="loginstepform" id="loginstepform" action="<?php echo esc_url( site_url( 'wp-login.php?action=confirm_two_factor', 'login_post' ) ); ?>" method="post">
 		<?php if ( $way ) : ?>
-			<p class="login-step-description"><?php _e( 'You are about to give an app access to your account. It will not need your second factor.' ); ?></p>
-			<?php WP_Two_Factor::render_step( $user, $way, 'confirm' ); ?>
+			<p class="login-step-description"><?php echo esc_html( $description ); ?></p>
+			<?php $is_on ? WP_Two_Factor::render_step( $user, $way, 'confirm' ) : _wp_print_identity_field( $way ); ?>
 			<?php wp_nonce_field( 'confirm_two_factor', '_wpnonce', false ); ?>
+			<?php if ( $for_account ) : ?>
+				<input type="hidden" name="for" value="account" />
+			<?php endif; ?>
 			<input type="hidden" name="way" value="<?php echo esc_attr( $way ); ?>" />
 			<input type="hidden" name="redirect_to" value="<?php echo esc_attr( $url ); ?>" />
 			<p class="submit">
@@ -162,7 +356,7 @@ function _wp_handle_two_factor_confirmation(): never {
 	<?php if ( count( $ways ) > 1 ) : ?>
 		<p class="login-step-ways">
 			<?php foreach ( array_diff_key( $ways, array( $way => true ) ) as $name => $other ) : ?>
-				<a href="<?php echo esc_url( $page( $name ) ); ?>"><?php echo esc_html( $other['label'] ); ?></a>
+				<a href="<?php echo esc_url( _wp_get_confirmation_url( $url, $for_account, $name ) ); ?>"><?php echo esc_html( $other['label'] ); ?></a>
 			<?php endforeach; ?>
 		</p>
 	<?php endif; ?>
@@ -189,6 +383,19 @@ function _wp_is_identity_confirmed() {
 	$session = WP_Session_Tokens::get_instance( get_current_user_id() )->get( wp_get_session_token() );
 
 	return ( $session['identity_confirmed'] ?? 0 ) > time() - HOUR_IN_SECONDS;
+}
+
+/**
+ * Whether the session has a code by email that still works.
+ *
+ * @access private
+ *
+ * @return bool
+ */
+function _wp_has_identity_code() {
+	$session = WP_Session_Tokens::get_instance( get_current_user_id() )->get( wp_get_session_token() );
+
+	return ( $session['identity_code']['expires'] ?? 0 ) > time();
 }
 
 /**
@@ -225,7 +432,7 @@ function _wp_send_identity_code() {
 		/* translators: %s: Name of the site. */
 		sprintf( __( '[%s] Your code' ), $site ),
 		/* translators: 1: Name of the site, 2: A code. */
-		sprintf( __( "Someone wants to change two-factor authentication on %1\$s with your account. If it was you, enter this code:\n\n%2\$s\n\nIf it was not you, someone else is logged in to your account. Please change your password now. Do not give the code to anybody." ), $site, $code )
+		sprintf( __( "Someone wants to change something important on %1\$s with your account, such as the password or two-factor authentication. If it was you, enter this code:\n\n%2\$s\n\nIf it was not you, someone else is logged in to your account. Please change your password now. Do not give the code to anybody." ), $site, $code )
 	);
 
 	return $sent ? true : new WP_Error( 'login_code_not_sent', __( 'The email with the code could not be sent.' ) );
@@ -249,6 +456,10 @@ function _wp_confirm_identity( #[\SensitiveParameter] $value, $way ) {
 		return new WP_Error( 'identity_empty', 'email' === $way ? __( 'Please enter the code.' ) : __( 'Please enter your password.' ) );
 	}
 
+	if ( ! isset( _wp_get_identity_ways( $user )[ $way ] ) ) {
+		return new WP_Error( 'identity_way', 'password' === $way ? __( 'Your password is not enough here. Please use a code by email.' ) : __( 'This way is not available.' ) );
+	}
+
 	$limit = WP_Login_Limit::take( $user );
 	if ( is_wp_error( $limit ) ) {
 		// The text has markup for the login.
@@ -261,7 +472,8 @@ function _wp_confirm_identity( #[\SensitiveParameter] $value, $way ) {
 		$code     = $session['identity_code'] ?? array();
 		$is_right = ( $code['expires'] ?? 0 ) > time() && wp_verify_fast_hash( preg_replace( '/\s/', '', $value ), $code['hash'] );
 	} else {
-		$is_right = wp_check_password( $value, $user->user_pass, $user->ID );
+		// WordPress stores and checks passwords with the slashes that `$_POST` has, but WP-CLI and some plugins do not.
+		$is_right = wp_check_password( wp_slash( $value ), $user->user_pass, $user->ID ) || wp_check_password( $value, $user->user_pass, $user->ID );
 	}
 	if ( ! $is_right ) {
 		$messages = array(

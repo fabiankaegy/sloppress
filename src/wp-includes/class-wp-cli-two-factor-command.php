@@ -84,6 +84,8 @@ final class WP_CLI_Two_Factor_Command {
 	/**
 	 * Says which roles need two-factor authentication.
 	 *
+	 * The roles replace the ones from before. Without any, only the days change, or nothing.
+	 *
 	 * ## OPTIONS
 	 *
 	 * [<role>...]
@@ -110,8 +112,15 @@ final class WP_CLI_Two_Factor_Command {
 		if ( $unknown ) {
 			WP_CLI::error( 'There is no role ' . implode( ', ', $unknown ) . '.' );
 		}
-		if ( $args || isset( $assoc_args['none'] ) ) {
-			WP_Two_Factor_Rule::save( isset( $assoc_args['none'] ) ? array() : $args, (int) ( $assoc_args['days'] ?? WP_Two_Factor_Rule::get()['days'] ) );
+		$rule = WP_Two_Factor_Rule::get();
+		$days = $assoc_args['days'] ?? $rule['days'];
+		if ( ! preg_match( '/^\d+$/D', (string) $days ) ) {
+			WP_CLI::error( 'The days have to be a number.' );
+		}
+		if ( isset( $assoc_args['none'] ) ) {
+			WP_Two_Factor_Rule::save( array(), (int) $days );
+		} elseif ( $args || isset( $assoc_args['days'] ) ) {
+			WP_Two_Factor_Rule::save( $args ? $args : array_keys( $rule['roles'] ), (int) $days );
 		}
 		$rule = WP_Two_Factor_Rule::get();
 		WP_CLI::success( $rule['roles'] ? implode( ', ', array_keys( $rule['roles'] ) ) . " need it after {$rule['days']} days." : 'Nobody needs it.' );

@@ -159,6 +159,10 @@ function _wp_is_login_rule_of_network() {
  *
  * A plugin can block a user with the filter {@see 'wp_authenticate_user'}, as for a password.
  *
+ * It is for the account of another service. The rule of a site that some roles need two-factor authentication does not ask
+ * these people. A plugin with a form for a password of its own, such as for LDAP, should use the filter
+ * {@see 'authenticate'} for that.
+ *
  * About `second_factor`: it says that nobody has to ask this person for a second factor again. It is only true when
  * the provider tells you so for this login, in what you have checked, such as `amr` or `acr` of OpenID Connect or
  * the `AuthnContextClassRef` of SAML. That the provider has two-factor authentication, or that the company requires

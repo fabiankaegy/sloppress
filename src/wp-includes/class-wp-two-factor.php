@@ -278,9 +278,11 @@ final class WP_Two_Factor {
 	 *
 	 * @param WP_User $user The user.
 	 * @param string  $code The code.
+	 * @param bool    $has_codes Optional. Whether to create recovery codes when there are none. Without that, the caller
+	 *                           shows some right after it. Default true.
 	 * @return string[]|WP_Error The recovery codes when there were none before, which nobody can read again.
 	 */
-	public static function confirm_app( WP_User $user, #[\SensitiveParameter] string $code ): array|WP_Error {
+	public static function confirm_app( WP_User $user, #[\SensitiveParameter] string $code, bool $has_codes = true ): array|WP_Error {
 		$new    = get_user_meta( $user->ID, self::NEW_APP_KEY, true );
 		$secret = is_array( $new ) && ( $new['expires'] ?? 0 ) > time() ? self::decrypt( $new['secret'] ?? '' ) : null;
 		if ( null === $secret ) {
@@ -314,7 +316,7 @@ final class WP_Two_Factor {
 				: __( 'From now on, you need a code from your authenticator app to log in.' )
 		);
 
-		return self::get_first_recovery_codes( $user->ID );
+		return $has_codes ? self::get_first_recovery_codes( $user->ID ) : array();
 	}
 
 	/**
@@ -353,10 +355,11 @@ final class WP_Two_Factor {
 	/**
 	 * Asks for a second step after the password from now on, which is a passkey.
 	 *
-	 * @param WP_User $user The user.
+	 * @param WP_User $user      The user.
+	 * @param bool    $has_codes Optional. See confirm_app(). Default true.
 	 * @return string[]|WP_Error The recovery codes when there were none before, which nobody can read again.
 	 */
-	public static function turn_on_with_passkeys( WP_User $user ): array|WP_Error {
+	public static function turn_on_with_passkeys( WP_User $user, bool $has_codes = true ): array|WP_Error {
 		if ( ! WP_Passkeys::get_usable( $user->ID ) ) {
 			return new WP_Error( 'two_factor_no_passkey', __( 'Please add a passkey first.' ) );
 		}
@@ -366,7 +369,7 @@ final class WP_Two_Factor {
 
 		update_user_meta( $user->ID, self::PASSKEYS_KEY, time() );
 		self::tell( $user, __( 'Two-factor authentication is on' ), __( 'From now on, your password alone is not enough to log in. WordPress also asks for a passkey or a recovery code.' ) );
-		return self::get_first_recovery_codes( $user->ID );
+		return $has_codes ? self::get_first_recovery_codes( $user->ID ) : array();
 	}
 
 	/**
@@ -691,6 +694,14 @@ final class WP_Two_Factor {
 				'description' => __( 'Your device asks for your finger, your face or your PIN.' ),
 				'button'      => __( 'Use passkey' ),
 			);
+		} elseif ( WP_Passkeys::needs_https( $user->ID ) ) {
+			// Not a code by email in its place: someone could open the address without HTTPS to get that.
+			$ways['passkey'] = array(
+				'label'       => __( 'Use a passkey' ),
+				'title'       => __( 'Use your passkey' ),
+				'description' => __( 'Browsers only have passkeys at an address with HTTPS.' ),
+				'button'      => '',
+			);
 		}
 		if ( self::has_app( $user->ID ) && ! self::is_app_broken( $user->ID ) ) {
 			$ways['app'] = array(
@@ -718,7 +729,11 @@ final class WP_Two_Factor {
 	 * @param string  $purpose Optional. What a passkey is asked for. Default 'step'.
 	 */
 	public static function render_step( WP_User $user, string $way, string $purpose = 'step' ): void {
-		if ( 'passkey' === $way ) :
+		if ( 'passkey' === $way && ! WP_Passkeys::is_available() ) :
+			?>
+			<p><a class="button button-primary button-large" href="<?php echo esc_url( set_url_scheme( wp_login_url(), 'https' ) ); ?>"><?php _e( 'Log in with HTTPS' ); ?></a></p>
+			<?php
+		elseif ( 'passkey' === $way ) :
 			_wp_print_passkey_field( $purpose );
 		elseif ( 'recovery' === $way ) :
 			?>

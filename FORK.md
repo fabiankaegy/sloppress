@@ -79,7 +79,7 @@ cp -Rc src "$TMPDIR/sloppress"
 npx @wp-playground/cli@latest server --port=9500 --php=8.4 --mount-before-install="$TMPDIR/sloppress:/wordpress" --login
 ```
 
-CI runs PHPUnit, the end-to-end tests, and the linters on every pull request. `tools/slopfork/lint.sh` runs the linters locally. Gutenberg's tests run locally with `npm run test:unit` and `npm run typecheck` in `gutenberg/`. All of its end-to-end tests run on pushes to `trunk` and `sync/**`, a few on pull requests, and locally with `npm run test:e2e:gutenberg -- <file>`, which needs PHP but no Docker.
+CI runs PHPUnit, the end-to-end tests, and the linters on every pull request, and only a small set on a draft. `tools/slopfork/lint.sh` runs the linters locally. Gutenberg's tests run locally with `npm run test:unit` and `npm run typecheck` in `gutenberg/`. All of its end-to-end tests run on pushes to `trunk` and `sync/**`, a few on pull requests, and locally with `npm run test:e2e:gutenberg -- <file>`, which needs PHP but no Docker.
 
 ## Extension points
 
@@ -124,6 +124,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | Component styles come from stylesheets | Scripts built from `@wordpress/components` and `@wordpress/ui` register dozens of CSS modules at runtime via `@wordpress/style-runtime`, injecting nearly 100 `<style data-wp-hash>` tags on every admin screen. The build writes those CSS modules into two stylesheets, `modules.css` next to the one of `components` and of `admin-app`, and marks each `<link>` with `data-wp-hash`. So `@wordpress/style-runtime` skips DOM injection when the stylesheet is present, while plugins with their own copy and iframes keep working. They come after all other stylesheets, and before the first script (`wp_print_style_modules()`): many rules of the editor and of plugins have the same weight as one of a module, so the order decides, and this is the one that the scripts make without them. | `tools/gutenberg/component-styles.js`, `tools/gutenberg/copy.js`, `src/wp-includes/class-wp-styles.php`, `src/wp-includes/script-loader.php`, `gutenberg/packages/style-runtime/src/index.ts`; `tests/phpunit/tests/dependencies/styles.php`, `tests/e2e/specs/component-styles.test.js` |
 | Core's CSS has another minifier | The one of upstream drops nested rules, `@starting-style`, and some selectors, and does not say so. A site in production then looks different from the one of a developer. This one is the one of Gutenberg, and stops the build when it can not read something. | `tools/slopfork/minify-css.js` with its tests, `cssmin` in `Gruntfile.js`, `lightningcss` in `package.json` |
 | CI tests in parts | One end-to-end job took up to 35 minutes, and every pull request waited for it. Now one job builds, and others share the result: only within a run, so it is never an old one. PHPUnit, the end-to-end tests, and Storybook are jobs of their own. Tests of another file may run in another job, so a test sets up everything that it needs. When a part takes more than 6 minutes, add one. `e2e-part.js` divides the end-to-end tests by the length of their files. Each of these jobs runs several parts at the same time, in copies of the checkout: `in-copies.sh` gives each copy its own files, WordPress and database, and prints what they said one after another. Only one job installs Firefox and WebKit. The packages of Ubuntu that browsers need come from a cache of `trunk`, because their server is so slow for some runners that it took 14 minutes. The titles of the tests that start them end with "in firefox" or "in webkit". | `.github/workflows/slopfork-ci.yml`, `tools/slopfork/phpunit-shard.js`, `tools/slopfork/e2e-part.js`, `tools/slopfork/in-copies.sh` |
+| A draft has a small set of tests | Most pushes go to drafts, and with all tests they kept everybody waiting: on one day, up to 17 runs were in the queue. A draft has the linters, the types, PHPUnit, the unit tests, Storybook, and the end-to-end tests that it changes, with a few that often find mistakes in other places. All tests run when it is marked as ready, and after each push from then on. So mark it as ready as soon as the work is done, and merge it only when that run is green. A green draft is not enough: its last check is called "Draft: small set only", and the one of all tests "Full set of tests". `core-tests.sh` has the list. Add a test there when it often finds something that drafts miss, and keep the job below 6 minutes. | `.github/workflows/slopfork-ci.yml`, `tools/slopfork/core-tests.sh` |
 | CI installs packages once | `npm ci` took about a minute in nearly every job. Now `trunk` keeps the installed packages, by the lock files, every `package.json` and the version of Node.js. When one of these changes, `npm ci` runs again, and fails when a `package.json` and its lock file differ. Only the job of the linters on `trunk` saves them, because GitHub deletes the oldest above 10 GB. | `.github/actions/slopfork-install/`, `.github/workflows/slopfork-ci.yml` |
 | Linters only check what the fork changed | Upstream checks its own files, and all of them take too long. The rules are the ones of upstream. Adding a suppression needs a reason in a comment next to it. When a sync brings errors into files of the fork, fix the code. | `tools/slopfork/lint.sh`, `.github/workflows/slopfork-ci.yml` |
 | Gutenberg builds with the `wp` prefix | Core calls the generated admin pages as `wp_*`, and `gutenberg_*` functions clash with the Gutenberg plugin. Upstream sets this name when it builds for core. | `wpPlugin.name` in `gutenberg/package.json` |
@@ -135,6 +136,7 @@ When the JavaScript needs new PHP, Gutenberg also wants that PHP in `lib/`, usua
 | Fewer reads from the disk | `path_is_absolute()` asked the file system about every path before it looked at the first character, which decides it anyway. A list of files in the media library calls it several times for each one. | `path_is_absolute()` in `src/wp-includes/functions.php`; its tests in `tests/phpunit/tests/functions.php` |
 | Entities without the block editor | Every admin screen loads `core-data`, because the command palette and plugins need it. It imported the whole block editor, for the name of its store and one helper, which was a third of the JavaScript of a screen. Now it only knows the name. `getRichTextValues` is a private selector for that. An import of the package in `core-data` brings it all back, so a test checks that there is none. | `block-editor-store.ts` in `gutenberg/packages/core-data/src/`, `addPrivateSelectors()` in `gutenberg/packages/block-editor/src/store/index.ts`; `without-block-editor.jsdom.test.ts` |
 | No core updates | WordPress.org would offer the official release as an update, which would replace the fork. | `src/wp-includes/slopfork.php`, `src/wp-settings.php` |
+| An exception in an ability stays in the site | WordPress put the text of an exception into the error of the ability. Apps get this error, and pass it on to AI providers, so a password in an error of the database could leave the site. Now the error only names the ability. The text is in the error log, and on the page for people with `WP_DEBUG_DISPLAY`. An error that a callback returns on purpose stays as it is. | `invoke_callback()` in `src/wp-includes/abilities-api/class-wp-ability.php`; `tests/phpunit/tests/abilities-api/wpAbility.php` |
 | Fewer steps for each page | Four things that core repeats hundreds of times on each admin screen: it looks for scripts that could raise the priority of another one, runs filters for texts without a listener, asks for the same capability for each menu item, and stops at each `-` in a script. Everything that a plugin listens to still runs. | `has_high_fetchpriority()` in `src/wp-includes/class-wp-scripts.php`, `translate()` in `l10n.php`, `_wp_menu_output()` in `src/wp-admin/menu-header.php`, `skip_script_data()` in `html-api/class-wp-html-tag-processor.php`; `tests/phpunit/tests/l10n.php` |
 | Theme fonts only where they show | Core prints the font faces of the theme on every admin screen, which took about a third of the time of the dashboard. Only the block editor shows these fonts, so they are printed when its stylesheet is on the page, also on screens of plugins. | `_wp_limit_admin_font_faces()` in `src/wp-includes/fonts.php`, `src/wp-admin/includes/admin-filters.php`; `tests/phpunit/tests/fonts/font-face/wpLimitAdminFontFaces.php`, `tests/e2e/specs/admin-font-faces.test.js` |
 | Shared options with one query | Without an object cache, each option that WordPress does not autoload takes a query of its own, also one that does not exist. With WooCommerce, Yoast SEO and ACF, 70 of the 116 queries of a settings screen were that. WordPress now remembers the names of those that two different screens read, and loads them together. It never remembers a value. After a week, it learns again. If upstream makes all plugins autoload what they need, drop this. | `src/wp-includes/admin-options.php`, `src/wp-settings.php`; `Option_AdminOptions_Test.php` |
@@ -183,6 +185,7 @@ A theme or a plugin ships a synced pattern as code. Instances refer to it by slu
 The author of a synced pattern decides what an instance may change, beyond its content. Everything else stays closed.
 
 - An option is a list of choices, in the `metadata` of any block of the pattern: `"options":{"color":{"label":"Background","choices":[{"value":"grey","label":"Grey"},{"value":"violet","label":"Violet","attributes":{"backgroundColor":"accent-3"}}]}}`. A choice changes `attributes`, or removes the block with `"hidden":true`. Objects such as `style` are merged, and `null` removes a value. The first choice is the default, or the one that `"default":"violet"` names, so that the choices can have a natural order. Blocks that have the same option share one control.
+- A choice can change any attribute of a block of core, also what the block writes into its HTML itself, such as the colors of a button or the level of a heading. PHP then saves the block again, see "Create, validate, and update block markup on the server". For blocks of plugins with their own `save`, only block supports work.
 - A choice can set a section style of the theme, with `"className":"is-style-section-5"`. Everything inside follows it then, for example the buttons in a slot, which a background color would leave as they are. Instances get a color for each choice in both cases.
 - Patterns can share choices. The theme defines them once in its `theme.json`, in `settings.patternOptions`, for example as `"backgrounds":{"label":"Background","choices":[…]}`, and the option of a block is only `"options":{"color":{"preset":"backgrounds"}}`, with its own label or default if it needs one. A change in the file applies to all of these patterns. The choices look the same for every block that uses them, so what only some of them set is removed for the others. That can be the first one, for "None". A child theme replaces a preset as a whole, and the labels can be translated. Without the preset, for example in another theme, the block looks like it does in the pattern, and instances keep their choice.
 - An instance only stores the choice, as `"options":{"color":"violet"}`, so the pattern can change what it means. An unknown choice falls back to the default.
@@ -584,6 +587,7 @@ Lists are short, and only have what people can insert. Anything else needs its n
 
 - `'essential' => true` in the `meta` of an ability says that it belongs to these. A client, such as an MCP server, reads that, so there is no list of names.
 - **Keep the set small.** It was chosen with 20 requests that site owners make. With only a way to search, agents found everything too, but needed more calls. A test has a limit for the size of all descriptions together: shorten one before you add one.
+- **A change of a description needs a run with real agents,** also when it only gets shorter, and so does a new ability: `tools/slopfork/agent-tasks/run.sh`. Agents do what the texts say, and not what they mean. One missing sentence made them write a color into eight templates.
 
 **Tests:** the last two in `tests/phpunit/tests/abilities-api/wpRegisterCoreBlockCatalogAbilities.php`.
 
@@ -615,12 +619,33 @@ An agent that changes one heading should not have to read and send the whole pag
 - An error is there to be repaired by an agent: it has the place, what would be allowed, and names that are close to a wrong one.
 - Either all changes are saved, or none. Changes that add a problem are refused, but problems that are already there, or that come from a pattern, are not.
 - The locks that people set in the editor also apply here.
-- Updating a block with no attributes repairs it, like "Attempt recovery" in the editor.
+- Updating a block with no attributes repairs it, like "Attempt recovery" in the editor. The editor drops what does not fit, without a word. Here that is an error with each text and link that would be gone, until the agent puts it somewhere else in the same call, or says that it can go.
 - There is one way to write blocks. Every ability with `blocks` takes the same format, makes the same checks, and returns the same errors. A pattern becomes a copy of its blocks, but a synced pattern always stays a reference. Raw `content` is saved without these checks, as in core.
 
 - **PHP:** `WP_Block_Markup::create_content()`, `::read()`, `::search()`, and `::edit()`, with `class-wp-block-markup-editor.php`, and `abilities/class-wp-abilities-content-blocks.php`. `class-wp-abilities-design-content.php` next to it finds everything that is not a post or page. The upstream file `abilities.php` only loads it. In the upstream file `abilities/class-wp-abilities-content.php`, the description of `core/content-query` sends agents to these abilities, because reading `content` is what costs them most, updating and deleting use `run_alone()`, and creating takes `blocks`. `default-filters.php` adds `summary` to the revisions in the REST API, and the hint to `core/content-update` for someone who sends `blocks`.
 - **JavaScript:** the timeline in `gutenberg/packages/editor/src/components/post-revisions-timeline/` shows `summary`, which `private-selectors.ts` requests.
 - **Tests:** `blocks/wpBlockMarkupEdit.php`, `abilities-api/wpRegisterCoreContentBlocksAbilities.php`, and `tests/e2e/specs/content-blocks.test.js`, which makes the same changes in the real editor, and several at the same time.
+
+### Work that takes longer than a request
+
+**Intent:** An answer of an AI model that takes ten minutes, and an agent that works for an hour, on a host that ends each request after a minute. The text appears live, and nothing is lost when the tab closes or when the host stops PHP. An import or a change of 400 posts has the same problem, so this part knows nothing about AI.
+
+- **A run is not a request.** It has a state, and a log of numbered events. A request only moves it forward for a while, or reads what is new since a number. `wp_register_run_type()` says what the work is, `wp_start_run()` starts it.
+- **The callback is a normal function.** WordPress calls it from its start again in each slice. A `step()` that is done gives its stored result, so nothing happens twice. When PHP died in the middle of one, nobody knows if it happened, and a person decides. `repeat` says how often it can run again without that. For what costs money, once is enough.
+- **Who works, the best first:** the request of the open browser, which streams at the same time, a request of the site to itself, WP-Cron, and a visit after its answer. Only the one who works streams. All others ask every second, so nobody keeps a PHP worker busy only to read.
+- **One run at a time** (`WP_MAX_RUNS`, filter `wp_max_runs`), because two of them stop a site with two PHP workers. The others are `queued`, and a long one lets them go first after two minutes. The queue goes from person to person, and nobody can have more than 20 open.
+- **Nothing gets lost or doubled.** Each write of a worker is one statement with its token as the condition. So text and position can not be apart, and a worker that lost the run can not write. That is why there are two tables, and why nobody should write to them without `WP_Run_Store`. A worker that says nothing for 15 seconds is dead. After five deaths at the same place, or 20 in a row, the run fails, because it would keep the others waiting forever.
+- **The tables have their own version** (`wp_runs_db_version`), and are created with the first run. `$wp_db_version` stays the one of upstream, because its updates look at that number.
+- **Rights:** The work has the rights that its owner has now. It ends when they lose them or are deleted, and waits when they log out or get a new password. On a network, a changed role counts for the other sites from the next slice. Each run stores how it was started. What an app may do less than the user is a limit (`wp_register_run_limit()`), which WordPress applies to each slice. Each limit has to be named in the run, also when there is none. Otherwise, or when nobody knows it anymore, the run fails. An app only sees, answers and cancels what it started itself. For an app with an access token, that is the same connection with the same scopes, and each slice asks again if the connection still exists. Disconnecting it, or turning off all apps, ends its runs at once. The names of the limits of WordPress are reserved, because a plugin that replaces one would give an app all rights of the user.
+- **Private:** Only the owner reads a run. Results of steps are for the callback, and the text of an exception is for the error log. An administrator sees that it exists, and can cancel it. It is deleted a week after its end, with its owner, and with the tools for personal data.
+- **In the browser,** `watchRun()` of `@wordpress/runs` is the only function. It finds out if a stream arrives in pieces, with padding if it has to, and asks every second otherwise.
+- **The host:** WordPress tries 240 seconds without a browser. When two workers die after about the same time, it takes less for 30 days.
+
+To test a real host, there is a plugin with one file and a command: see `tools/slopfork/runs/host-test.mjs`.
+
+**Files:** `runs.php`, `runs/` and `rest-api/endpoints/class-wp-rest-runs-controller.php` in `src/wp-includes/`, `wp_get_runs_schema()` in `src/wp-admin/includes/schema.php`, `wp_ajax_nopriv_continue_run()`, and `gutenberg/packages/runs/`.
+
+**Tests:** `tests/phpunit/tests/runs/`, which has those of a security review, `tests/phpunit/tests/rest-api/rest-runs-controller.php`, and `gutenberg/packages/runs/src/test/`.
 
 ### Change the look of the whole site
 
@@ -634,6 +659,20 @@ An agent that changes one heading should not have to read and send the whole pag
 **Files:** `src/wp-includes/abilities/class-wp-abilities-styles.php`. Saving, the lock and undoing are the ones of `class-wp-abilities-content-blocks.php`.
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreStylesAbilities.php`.
+
+### Turn blocks into a component
+
+**Intent:** The same card is on a page five times, as a copy. `core/pattern-create` makes one synced pattern of them, and puts it in all of these places. After that, a change of the design is one change.
+
+- **Nothing looks different.** The HTML of the blocks never changes, only the `metadata` in their comments. Each place keeps its own texts and images, also when somebody changes the pattern later.
+- **What is different between the places** has to be something that an instance can have: texts and images, a choice of an option, or its own blocks in a slot. The ability finds out which choices make a place look as it does. If none does, the error says which attribute is different, and nothing is saved.
+- **An image without a caption** can not get one in an instance. The editor saves an empty caption for an image whose caption can change, so the HTML would be another one.
+- **It finds the others:** `similar` has the places on the site that would fit too.
+- **One step back:** `undo` gives all places their blocks back, and moves the pattern to the trash. Each revision has the ID of the pattern, so this works as long as nobody changed these items after it.
+
+**Files:** `src/wp-includes/class-wp-block-pattern-maker.php` makes the pattern and its instances, and `src/wp-includes/abilities/class-wp-abilities-pattern-create.php` has the ability.
+
+**Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCorePatternCreateAbility.php` compares what visitors see before and after.
 
 ### Admin app: the lists of posts
 
@@ -1031,6 +1070,24 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 
 **Tests:** `tests/phpunit/tests/admin/wpAdminDesign.php`, `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/e2e/specs/admin-app-panels.test.js`, `tests/e2e/specs/admin-app-split.test.js`, `tests/e2e/specs/toolbar-design.test.js` and `frame.browser.test.tsx`, `header.browser.test.tsx` and `panel.browser.test.tsx` in `gutenberg/routes/admin-app/test/`.
 
+### The login looks like the admin
+
+**Intent:** What people see before the admin belongs to the same product: the login, the forms for a new password and for registering, the messages after them, and the dialog when a session has expired. It is plain PHP and CSS. A site that changed how its login looks keeps exactly that.
+
+- **It draws the components:** `login-design.css` has the values of the components of `@wordpress/ui` for the markup of WordPress, so the page needs no React, and none of `login.css`, `buttons.css`, `forms.css` and the icon font. A test compares the styles of both. When it fails after a sync, change the stylesheet.
+- **All IDs, names, classes and hooks stay,** also their order. The last part of the stylesheet is for what plugins add. A form has room for a captcha of 304 pixels.
+- **Who changed the login keeps the old one:** `_wp_get_login_look()` reads the CSS that a site and its plugins have on the page. When it changes the page, the forms, the fields or the buttons, the page has the stylesheets of before, without a title. A logo, or the styles of a part that a plugin adds, do not count: these get the new design, with that logo. When it is not certain, such as with a file of another server, the old one stays. The filter `use_login_design` decides otherwise.
+- **Texts:** The title is "Log in to" with the name of the site, when there is a translation of it, and "Log in" otherwise. "Back to log in" is the same.
+- **In place:** With `login-page.js`, an error shows without a new page, and so does the form for a lost password, with its address. The script sends each form once. An answer that it does not know, such as a second step, is shown as it is, because sending the password again would count as another attempt. It does nothing when a plugin has something in the form, in the footer or a script on the page (`_wp_can_login_change_in_place()`), because a captcha is only good for one attempt. Without it, everything works with new pages.
+- **Redirects:** Browsers do not tell a script where a redirect leads. So the server puts it into the header `X-WP-Login-Redirect`, only for requests of this script.
+- **For plugins with a page of their own:** `login_header()` and `login_footer()` are in `login-page.php`, which can be loaded without `wp-login.php`.
+
+**When syncing:** Upstream has the two functions in `wp-login.php`. Move its changes to `login-page.php`. `login.css` stays as upstream has it. When upstream adds an element to a form, look whether `login-design.css` needs it.
+
+**Files:** in `src/wp-includes/`: `login-page.php`, `login-design.php`, `css/wp-auth-check.css` and `script-loader.php`. Also `src/wp-login.php`, `src/wp-admin/css/login-design.css`, `src/wp-admin/images/wordpress-logo-login.svg`, `src/js/_enqueues/admin/login-page.js` and `src/js/_enqueues/lib/auth-check.js`. The icons `seen` and `unseen` are in the collection `core-admin`, in `gutenberg/packages/icons/src/manifest.json`, so they are not in `$_old_files` anymore.
+
+**Tests:** `tests/phpunit/tests/login/wpGetLoginLook.php`, `tests/e2e/specs/login.test.js`, which also saves a form after a new login in the dialog, in three browsers, and `gutenberg/routes/admin-app/test/login-design.browser.test.tsx`.
+
 ### All forms have the same rules
 
 **Intent:** A form looks and works the same on every screen: for settings, for a new item and for one that exists. Before, the footers had two colors and two sizes of buttons, and what deletes was bold in one place and not in the other.
@@ -1294,7 +1351,9 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 - **Adding one changes nothing about the password,** because people know passkeys as the faster way in. After the first one, the screen offers once to ask for a second step after the password, and has a button for it later. That turns two-factor authentication on, with recovery codes, so a passkey is never the only way in. It is stored in `WP_Two_Factor::PASSKEYS_KEY`. To turn it on with the first passkey, call `turn_on_with_passkeys()` in `add_passkey()`.
 - **With two-factor authentication,** a passkey is a second step, also next to an app. Without an app, removing the last one turns it off. Turning it off keeps the passkeys, and a reset for someone who has lost their device removes them too.
-- **A new password does not remove passkeys.** The email about a new one says that.
+- **A new password does not remove passkeys** on its own. The email about a new one says that. The page for a new password from the email has a list of them, and removes them unless the person says no, because people go there when somebody else was in their account. With two-factor authentication, that page does not offer it: somebody who can read the emails could take away the second step.
+- **Without HTTPS** in the address, someone with a passkey for this domain gets a link with HTTPS and no code by email. A site that has no HTTPS anymore locks them out, until an administrator or WP-CLI resets it.
+- **In a network with subdomains,** the passkey of a super admin works on the login of each site. Whoever controls the scripts of one site can show them a question there, as they could ask for a password.
 - **A passkey alone logs someone in,** because the device has to check the person. An answer without that check is refused. The steps of plugins still show, and "Only with …" has no way around it with a passkey.
 - **One domain:** Browsers bind a passkey to the domain of the site. It is without `www.`, and in a network with subdomains the one of the network. The dialog says so before someone adds one, and the general settings before someone changes the address. That warning is stronger when a passkey is the only second step of somebody. After a change, two-factor authentication stays on, the bell says that the passkeys do not work, and people use their app, a recovery code or a code by email. Without two-factor authentication, they still have their password.
 - **Only with HTTPS** or on the own computer, and with OpenSSL in PHP.
@@ -1312,12 +1371,13 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **Intent:** A site or a network says that its administrators, or other roles, need a second step. Nobody is locked out by that, and somebody who only has the password of an account can not set it up with their own phone.
 
 - **People have some days,** 7 by default. The login reminds them until then, with "Later", and so does the bell. After that, the setup is a part of the login.
-- **That setup starts with a code by email,** because the password alone could be the one of a thief. After it, there are the QR code or a passkey, and the recovery codes, and the person is logged out everywhere else.
+- **That setup starts with a code by email,** because the password alone could be the one of a thief. After it, there are the QR code or a passkey, and the recovery codes, and the person is logged out everywhere else. For the same reason, the profile does not take the password as a confirmation from somebody who has the rule and has not set it up: only a code by email or a passkey.
 - **The days count from the moment when the role was added to the rule,** or when the user was created, and not from the next login. Otherwise, somebody who finds the password of an account that nobody uses has these days, too.
-- **Who can turn it on:** only someone who has logged in to this site with a password and a second step. So the step shows here, although a plugin can lead away from the login, and one person gets in even if the emails of the site do not arrive. Everybody else who can change the settings can only make the rule weaker.
+- **Who can turn it on:** only someone who has logged in to this site with a password and a second step. So the step shows here, although a plugin can lead away from the login, and one person gets in even if the emails of the site do not arrive. Everybody else who can change the settings can only make the rule weaker, also with a stolen session.
 - **In a network,** only the network has a rule. It counts for the roles of someone on any site, because they are logged in on all of them, and for super admins.
 - **Whoever has the rule can not turn it off** for themselves, and adding a passkey turns it on. After a reset, it is part of the next login.
-- **Another way to log in,** such as the account of a company, has rules of its own, so this one is only for passwords. Someone who is logged in when the rule starts stays logged in.
+- **Another way to log in,** such as the account of a company, has rules of its own, so this one is only for passwords. Someone who is logged in when the rule starts stays logged in. A plugin with a form for a password of its own, such as for LDAP, should not use `wp_finish_login()` without a second factor for that reason.
+- **What it can not do:** Until the deadline, a thief who has the password and the mailbox can set it up before the person does. Fewer days are the only answer. An application password that a thief has created before stays, until somebody removes it.
 - **An app that uses the password,** over XML-RPC or REST, works until the deadline. Application passwords work after that.
 - **When nobody gets in anymore:** `wp two-factor require --none`, or `define( 'WP_TWO_FACTOR_REQUIRED', false )`.
 - The setup in the login has to be done in 10 minutes, as every login with a step. Someone who has to install an app first may have to start again.
@@ -1325,6 +1385,19 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **Files:** `src/wp-includes/class-wp-two-factor-rule.php`, and the row in `src/wp-admin/includes/login-settings.php`. The steps are registered in `login-methods.php`.
 
 **Tests:** `twoFactorRule.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/two-factor-rule.test.js`.
+
+### A new password or email address needs a confirmation
+
+**Intent:** Somebody at an open computer, or with a stolen session, can not take over an account. Before, a session was enough to set a new password, or a new email address that then gets the link for a new password.
+
+- **Who asks:** the form of a user, the REST API (`account_confirmation`), and the ability `core/user-update`. It is the same for the own account and for the ones of others.
+- **What counts:** the current password, a code by email or a passkey, for an hour. With two-factor authentication, only the second factor, for 10 minutes. It counts for one session, and is the same confirmation as on the screen for two-factor authentication.
+- **In the form,** the field shows as soon as the password or the address is different, so nobody loses what they have written. "Confirm in another way" leads to `wp-login.php?action=confirm_two_factor&for=account`.
+- **Who is not asked:** a program without a session, such as one with an application password, the functions of PHP, WP-CLI, and the link for a new password from an email.
+
+**Files:** `_wp_check_account_change()` in `src/wp-includes/two-factor-confirmation.php`, `src/wp-admin/user-edit.php`, `user-profile.js` in `src/js/_enqueues/admin/`, the REST controller for users, and `abilities/class-wp-abilities-users.php`.
+
+**Tests:** `tests/phpunit/tests/login/accountChanges.php` and `tests/e2e/specs/account-changes.test.js`.
 
 ### An ability can ask the person
 
@@ -1462,9 +1535,9 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 ### Connect an app with an account
 
-**Intent:** Someone gives an app the address of the site, logs in to WordPress as always, sees who wants what, says yes, and can end it later. The app never sees the password. It is OAuth 2.1, and nothing in it knows about MCP or AI. It is off until an administrator turns it on at Users → Connected apps.
+**Intent:** Someone gives an app the address of the site, logs in to WordPress as always, sees who wants what, says yes, and can end it later. The app never sees the password. It is OAuth 2.1, and nothing in it knows about MCP or AI. It is off until an administrator turns it on at Users → Connected apps. The option `connected_apps_enabled` is the one switch for all apps, whichever server they log in at: `wp_can_apps_connect()`. A feature that is only for apps asks this too, and has no switch of its own. Application passwords for the REST API do not depend on it, and the screen says so. While it is off, administrators still see the connections, because those work again when it is on.
 
-- **Two parts that do not know each other.** `protected-resources.php` checks tokens, and says where an app can get one. `oauth-server.php` logs people in and creates tokens. The only thing between them is the filter `wp_verify_access_token`. A site that uses the login of a company answers that filter, returns the address of that server in `wp_protected_resource_authorization_servers`, and leaves the second part off.
+- **Two parts that do not know each other.** `protected-resources.php` checks tokens, and says where an app can get one. `oauth-server.php` logs people in and creates tokens. The only thing between them is the filter `wp_verify_access_token`. A site that uses the login of a company answers that filter, and returns only the address of that server in `wp_protected_resource_authorization_servers`. That also takes the server of WordPress out.
 - **For a route:** `wp_register_protected_resource( '/my-plugin/v1/app', array( 'title' => … ) )` on the hook `wp_protected_resources_init`. A route where every request is a POST says with `scope_callback` which scope a request needs.
 - **A token is for one resource,** and WordPress checks that on the route that it dispatches, never on the address of the request. A request can name one route in its path and another in its query, and contain more in a batch or as embedded items. Do not move this check to `determine_current_user`, and do not read the address in it.
 - **Scopes only take away.** `read` and `write` are about content. `manage` is everything else, such as settings, plugins, users and HTML without a filter, and is never on by default. The guard takes capabilities away in `map_meta_cap`, and roles and capabilities out of the object of the current user, so most plugins do nothing for it. A capability that is not known to be about content needs `manage`, and without `write`, nobody can delete, publish or upload. No token can change the own account of its user, or create an application password. With `manage`, a new administrator is possible, and the page that asks says so. Code that changes the role of the current user in such a request has to do it with `get_userdata()`, because the object of the current user has no roles. Not covered: `is_super_admin()`, and a route that changes something with GET and only asks for a capability to edit. A resource that runs something by its name has to check the scope for that. The metadata of a resource does not have `manage`, because apps ask for everything that is in it.

@@ -343,6 +343,50 @@ class Tests_Login_TwoFactorRule extends WP_UnitTestCase {
 		$this->assertTrue( wp_admin_app_turn_two_factor_off() );
 	}
 
+	public function test_the_password_alone_sets_nothing_up_in_the_profile() {
+		$this->log_in();
+		$this->assertTrue( wp_admin_app_confirm_two_factor( 'password' ), 'Without the rule.' );
+		foreach ( array( 1, 8 ) as $days ) {
+			$this->set_rule( $days );
+			$this->log_in();
+			$this->assertSame( 'identity_way', wp_admin_app_confirm_two_factor( 'password' )->get_error_code() );
+			$this->assertTrue( _wp_send_identity_code() );
+			preg_match( '/^\d{6}$/m', end( $this->mails ), $code );
+			$this->assertTrue( wp_admin_app_confirm_two_factor( $code[0], 'email' ) );
+		}
+
+		// Also not for a new email address, which would get the code then.
+		$this->log_in();
+		$this->assertWPError( _wp_check_account_change( self::$editor, 'thief@example.org', null, 'password' ) );
+		ob_start();
+		_wp_print_account_confirmation_row( self::$editor );
+		$this->assertStringNotContainsString( '<input', ob_get_clean() );
+	}
+
+	public function test_nobody_has_codes_that_they_have_never_seen() {
+		$this->set_rule( 8 );
+		$this->start();
+		$secret = self::get_secret( $this->render() );
+		$this->assertTrue( $this->answer( 'core/two-factor-setup', array( 'two_factor_code' => WP_Two_Factor::get_code( $secret, intdiv( time(), 30 ) ) ) ) );
+		// They close the browser here.
+		$this->assertNull( WP_Two_Factor::get_state( self::$editor->ID )['recovery'] );
+		$this->assertSame( 'codes', WP_Two_Factor::get_problem( self::$editor->ID ) );
+	}
+
+	/**
+	 * @dataProvider data_dates
+	 */
+	public function test_a_strange_date_gives_no_new_days( string $date ) {
+		$this->set_rule( 8 );
+		$user                  = clone self::$editor;
+		$user->user_registered = $date;
+		$this->assertContains( 'core/two-factor-setup', $this->get_steps( $user ) );
+	}
+
+	public static function data_dates(): array {
+		return array( array( '' ), array( 'x' ), array( '0000-00-00 00:00:00' ), array( 'tomorrow' ) );
+	}
+
 	public function test_the_bell_says_it() {
 		$this->set_rule( 1 );
 		wp_set_current_user( self::$editor->ID );

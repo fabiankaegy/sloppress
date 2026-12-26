@@ -82,6 +82,7 @@
 		{ "path": "packages/rich-text" },
 		{ "path": "packages/route" },
 		{ "path": "packages/router" },
+		{ "path": "packages/runs" },
 		{ "path": "packages/server-side-render" },
 		{ "path": "packages/shortcode" },
 		{ "path": "packages/style-engine" },

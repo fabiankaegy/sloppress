@@ -104,28 +104,30 @@ function wp_admin_app_get_two_factor_screen() {
 	$date    = static fn( $time ) => $time ? wp_date( __( 'F j, Y' ), $time ) : '';
 
 	return array(
-		'title'       => __( 'Two-factor authentication' ),
-		'parent'      => array(
+		'title'          => __( 'Two-factor authentication' ),
+		'parent'         => array(
 			'label' => $is_self ? __( 'Profile' ) : $user->display_name,
 			'url'   => $is_self ? self_admin_url( 'profile.php' ) : get_edit_user_link( $user->ID ),
 		),
-		'userId'      => $user->ID,
-		'userName'    => $user->display_name,
-		'isSelf'      => $is_self,
-		'isConfirmed' => ! _wp_admin_app_check_two_factor_session( true ),
+		'userId'         => $user->ID,
+		'userName'       => $user->display_name,
+		'isSelf'         => $is_self,
+		'isConfirmed'    => ! _wp_admin_app_check_two_factor_session( true ),
 		// Someone who turns it on has no code yet.
-		'hasFactor'   => WP_Two_Factor::is_on( get_current_user_id() ),
-		'hasPasskey'  => (bool) WP_Passkeys::get_usable( get_current_user_id() ),
-		'isOn'        => WP_Two_Factor::is_on( $user->ID ),
-		'isRequired'  => WP_Two_Factor_Rule::is_required( $user ),
-		'deadline'    => $date( WP_Two_Factor_Rule::get_deadline( $user ) ),
-		'since'       => $since ? $date( min( $since ) ) : '',
+		// The password alone is not enough for someone who has to set it up.
+		'canUsePassword' => isset( _wp_get_identity_ways( wp_get_current_user() )['password'] ),
+		'hasFactor'      => WP_Two_Factor::is_on( get_current_user_id() ),
+		'hasPasskey'     => (bool) WP_Passkeys::get_usable( get_current_user_id() ),
+		'isOn'           => WP_Two_Factor::is_on( $user->ID ),
+		'isRequired'     => WP_Two_Factor_Rule::is_required( $user ),
+		'deadline'       => $date( WP_Two_Factor_Rule::get_deadline( $user ) ),
+		'since'          => $since ? $date( min( $since ) ) : '',
 		// For someone else, who has lost their device.
-		'canReset'    => ! $is_self && ( WP_Two_Factor::is_on( $user->ID ) || WP_Passkeys::has_any( $user->ID ) ),
+		'canReset'       => ! $is_self && ( WP_Two_Factor::is_on( $user->ID ) || WP_Passkeys::has_any( $user->ID ) ),
 		// Browsers only have passkeys with HTTPS.
-		'canAdd'      => WP_Passkeys::is_available(),
-		'domain'      => WP_Passkeys::get_domain(),
-		'passkeys'    => ! $is_self ? array() : array_map(
+		'canAdd'         => WP_Passkeys::is_available(),
+		'domain'         => WP_Passkeys::get_domain(),
+		'passkeys'       => ! $is_self ? array() : array_map(
 			static fn( $key, $passkey ) => array(
 				'key'      => $key,
 				'name'     => $passkey['name'],
@@ -139,18 +141,18 @@ function wp_admin_app_get_two_factor_screen() {
 			array_values( $keys )
 		),
 		// What to do when there is no code to confirm it with.
-		'noCode'      => WP_Two_Factor::is_on( get_current_user_id() ) && ! WP_Two_Factor::get_ways( wp_get_current_user() ) ? array(
+		'noCode'         => WP_Two_Factor::is_on( get_current_user_id() ) && ! WP_Two_Factor::get_ways( wp_get_current_user() ) ? array(
 			'text' => WP_Two_Factor::get_text_without_ways(),
 			'url'  => html_entity_decode( wp_logout_url( wp_login_url( self_admin_url( 'profile.php?page=two-factor' ) ) ) ),
 		) : null,
-		'problem'     => $is_self ? WP_Two_Factor::get_problem( $user->ID ) : '',
-		'app'         => $state['app'] ? array(
+		'problem'        => $is_self ? WP_Two_Factor::get_problem( $user->ID ) : '',
+		'app'            => $state['app'] ? array(
 			'created'  => $date( $state['app']['created'] ),
 			// For others, this would be the time of the last login.
 			'used'     => $is_self && $state['app']['used'] ? human_time_diff( $state['app']['used'] ) : '',
 			'isBroken' => $state['app']['isBroken'],
 		) : null,
-		'recovery'    => $state['recovery'] ? array( 'created' => $date( $state['recovery']['created'] ) ) + $state['recovery'] : null,
+		'recovery'       => $state['recovery'] ? array( 'created' => $date( $state['recovery']['created'] ) ) + $state['recovery'] : null,
 	);
 }
 
@@ -255,7 +257,7 @@ function wp_admin_app_rename_passkey( $key, $name ) {
  * @return bool|WP_Error
  */
 function wp_admin_app_remove_passkey( $key ) {
-	$error = _wp_admin_app_check_two_factor_session();
+	$error = _wp_admin_app_check_two_factor_session( true );
 	if ( $error ) {
 		return $error;
 	}

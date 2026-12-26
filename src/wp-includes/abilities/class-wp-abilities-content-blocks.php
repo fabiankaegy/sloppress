@@ -242,12 +242,12 @@ final class WP_Abilities_Content_Blocks {
 											'additionalProperties' => false,
 											'required'   => array( 'ref', 'path', 'text' ),
 											'properties' => array(
-												'ref'  => array( 'type' => 'string' ),
-												'path' => array(
+												'ref'      => array( 'type' => 'string' ),
+												'path'     => array(
 													'type' => 'string',
 													'description' => __( 'The position and name of the block, and of the blocks around it.' ),
 												),
-												'text' => array(
+												'text'     => array(
 													'type' => 'string',
 													'description' => __( 'The part of the text with the first match, or the file name of an image.' ),
 												),
@@ -345,7 +345,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-update',
 			array(
 				'label'               => __( 'Update the Blocks of a Content Item' ),
-				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. Everything else stays exactly as it is. What belongs on every page or every post goes into a template or template part. The look of the whole site, such as the color of all headings, is not for this ability but for `core/styles-update`. A `ref` is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. Returns what is different, so there is no need to check it again. To use a pattern, insert the block `core/pattern` with its name as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`, which removes HTML that does not fit.' ),
+				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. Everything else stays exactly as it is. What belongs on every page or every post goes into a template or template part. The look of the whole site, such as the color of all headings, is not for this ability but for `core/styles-update`. A `ref` is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. Returns what is different, so there is no need to check it again. To use a pattern, insert the block `core/pattern` with its name as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`. If a text does not fit into it, the error names it.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -362,38 +362,42 @@ final class WP_Abilities_Content_Blocks {
 								'additionalProperties' => false,
 								'required'             => array( 'action' ),
 								'properties'           => array(
-									'action'     => array(
+									'action'           => array(
 										'type'        => 'string',
 										'enum'        => array( 'update', 'replace', 'insert', 'move', 'remove' ),
 										'description' => __( '`update` needs `ref` and `attributes`, `replace` needs `find` and `replace`, `insert` needs `blocks`, `move` and `remove` need `ref`.' ),
 									),
-									'ref'        => array(
+									'ref'              => array(
 										'type' => 'string',
 									),
-									'attributes' => array(
+									'attributes'       => array(
 										'type'        => 'object',
 										'description' => __( 'Only the ones to change. Each one replaces the whole old value, also `style`. Null resets an attribute.' ),
 									),
-									'find'       => array(
+									'can_lose_content' => array(
+										'type'        => 'boolean',
+										'description' => __( 'For a repair: what the error named can go.' ),
+									),
+									'find'             => array(
 										'type'        => 'string',
 										'minLength'   => 1,
 										'description' => __( 'An exact part of a text. Shorter and safer than `update` for a few words. Without `ref`, it is replaced in the whole item.' ),
 									),
-									'replace'    => array(
+									'replace'          => array(
 										'type' => 'string',
 									),
-									'count'      => array(
+									'count'            => array(
 										'type'        => 'integer',
 										'minimum'     => 1,
 										'default'     => 1,
 										'description' => __( 'How often `find` is there. Nothing changes if that is not right.' ),
 									),
-									'blocks'     => WP_Abilities_Block_Markup::get_blocks_schema(),
-									'to'         => array(
+									'blocks'           => WP_Abilities_Block_Markup::get_blocks_schema(),
+									'to'               => array(
 										'type'        => 'string',
 										'description' => __( 'The ref of the block that `position` is about. Without it, this is the whole content.' ),
 									),
-									'position'   => array(
+									'position'         => array(
 										'type'        => 'string',
 										'enum'        => array( 'before', 'after', 'start', 'end' ),
 										'description' => __( '`before` or `after` the block in `to`, or at the `start` or `end` inside of it. The default is `end`.' ),
@@ -538,16 +542,16 @@ final class WP_Abilities_Content_Blocks {
 						'additionalProperties' => false,
 						'required'             => array( 'ref' ),
 						'properties'           => array(
-							'ref'         => array( 'type' => 'string' ),
-							'name'        => array(
+							'ref'          => array( 'type' => 'string' ),
+							'name'         => array(
 								'type'        => 'string',
 								'description' => __( 'The block name. Left out for HTML that is not inside of a block.' ),
 							),
-							'label'       => array(
+							'label'        => array(
 								'type'        => 'string',
 								'description' => __( 'The name that someone gave the block, or the name of its pattern.' ),
 							),
-							'text'        => array(
+							'text'         => array(
 								'type'        => 'string',
 								'description' => __( 'The start of the text in the block, without its inner blocks. Not for blocks with `attributes`.' ),
 							),
@@ -555,16 +559,16 @@ final class WP_Abilities_Content_Blocks {
 								'type'        => 'object',
 								'description' => __( 'Texts of a synced pattern that the instance did not replace, by the name of the content or slot. Visitors see them, and they are often only samples.' ),
 							),
-							'attributes'  => array(
+							'attributes'   => array(
 								'type'        => 'object',
 								'description' => __( 'The attributes that do not have their default value. Left out for blocks with `outdated_markup`, which need an update with empty `attributes` first.' ),
 							),
-							'problems'    => array(
+							'problems'     => array(
 								'type'        => 'array',
 								'items'       => array( 'type' => 'string' ),
 								'description' => __( 'What is wrong with the block, like in `core/block-markup-validate`.' ),
 							),
-							'innerBlocks' => array(
+							'innerBlocks'  => array(
 								'type'        => 'array',
 								'items'       => array( 'type' => 'object' ),
 								'description' => __( 'The blocks inside of the block, in the same format.' ),
@@ -601,7 +605,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param array<string, mixed> $input Input of the ability.
 	 * @return WP_Post|null Post, or null if there is none of this type.
 	 */
-	private static function get_post( array $input ): ?WP_Post {
+	public static function get_post( array $input ): ?WP_Post {
 		$where = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
 		if ( in_array( $where['type'] ?? null, WP_Abilities_Design_Content::TYPES, true ) ) {
 			return WP_Abilities_Design_Content::find( $where['type'], $where['id'] ?? 0 );
@@ -644,7 +648,7 @@ final class WP_Abilities_Content_Blocks {
 	 *
 	 * @return string[] Names.
 	 */
-	private static function get_post_types(): array {
+	public static function get_post_types(): array {
 		$types = array_filter( get_post_types( array( 'show_in_abilities' => true ) ), static fn( $type ) => 'attachment' !== $type && post_type_supports( $type, 'editor' ) );
 		// Only the abilities for blocks know that these can be a file.
 		return array_values( array_unique( array_merge( $types, array_filter( WP_Abilities_Design_Content::TYPES, 'post_type_exists' ) ) ) );
@@ -684,7 +688,7 @@ final class WP_Abilities_Content_Blocks {
 			// Patterns have empty images on purpose, so that people fill them.
 			$types = array_diff( $types, array( 'wp_block' ) );
 		}
-		$per_page   = (int) ( $pagination['per_page'] ?? self::DEFAULT_PER_PAGE );
+		$per_page = (int) ( $pagination['per_page'] ?? self::DEFAULT_PER_PAGE );
 		// The ID of the post to continue with, and how many of its blocks were already returned.
 		list( $last_id, $skip ) = array_map( 'intval', explode( ':', $pagination['after'] ?? '0:0' ) );
 
@@ -1158,7 +1162,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param WP_Post $post Post.
 	 * @return string|null Name of the user, or null if it is not open.
 	 */
-	private static function get_editor( WP_Post $post ): ?string {
+	public static function get_editor( WP_Post $post ): ?string {
 		list( $time, $user_id ) = array_map( 'intval', explode( ':', (string) get_post_meta( $post->ID, '_edit_lock', true ) ) ) + array( 0, 0 );
 		/** This filter is documented in wp-admin/includes/ajax-actions.php */
 		if ( $time <= time() - apply_filters( 'wp_check_post_lock_window', 150 ) ) {

@@ -373,6 +373,7 @@ export function TwoFactorScreen( { screen }: { screen: TwoFactorData } ) {
 				<ConfirmItIsYou
 					noCode={ noCode }
 					hasFactor={ hasFactor }
+					canUsePassword={ screen.canUsePassword }
 					hasPasskey={ hasPasskey }
 					onConfirmed={ () => {
 						next();

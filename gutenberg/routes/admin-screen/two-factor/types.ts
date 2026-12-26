@@ -7,6 +7,8 @@ export interface TwoFactorData extends Screen {
 	isSelf: boolean;
 	/** Whether this session had a second factor in the last minutes, or the password when there is none yet. */
 	isConfirmed: boolean;
+	/** Whether the password shows who the current user is. Without that, there is a code by email. */
+	canUsePassword: boolean;
 	/** Whether the current user has a second factor. */
 	hasFactor: boolean;
 	/** Whether the current user has a passkey that works here. */
