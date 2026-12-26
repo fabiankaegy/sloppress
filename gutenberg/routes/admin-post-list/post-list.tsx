@@ -191,7 +191,11 @@ export function PostList( {
 	const [ view, setView ] = useState( serverView );
 	const [ lastServerView, setLastServerView ] = useState( serverView );
 	const [ lastSlug, setLastSlug ] = useState( activeView );
-	if ( serverView !== lastServerView ) {
+	// While a change is on its way, an answer can be older than what someone chose since then.
+	if (
+		serverView !== lastServerView &&
+		( ! admin.isChanging || activeView !== lastSlug )
+	) {
 		setLastServerView( serverView );
 		setView( serverView );
 	}
@@ -254,7 +258,8 @@ export function PostList( {
 
 	const save = ( changes: ViewOverrides | null ) =>
 		change(
-			() => saveView( postType, changes ),
+			// One after another. Otherwise, the answer to an older change can come last, and take back the newer one.
+			() => inOrder( () => saveView( postType, changes ) ),
 			__( 'The view could not be saved. Reload the page and try again.' )
 		);
 
