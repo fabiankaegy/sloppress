@@ -177,6 +177,7 @@ function wp_admin_app_get_change_row( $row ) {
 		/* translators: %s: Time, such as "5 minutes". */
 		'timeAgo'    => sprintf( __( '%s ago' ), human_time_diff( $row['time'] ) ),
 		'warning'    => '',
+		'obstacle'   => '',
 		'isOutdated' => false,
 		'url'        => '',
 		'undo'       => array(),
@@ -195,10 +196,12 @@ function wp_admin_app_describe_proposal( $proposal ) {
 	$changes  = wp_get_proposal_changes( $proposal );
 	$decision = wp_get_proposal_decision( $proposal );
 	$warning  = $decision ? '' : wp_get_proposal_warning( $proposal );
+	$obstacle = $decision ? '' : wp_get_proposal_obstacle( $proposal );
 	$title    = html_entity_decode( wp_strip_all_tags( get_the_title( $proposal->post_parent ) ), ENT_QUOTES );
 	$app      = '' === $changes['app'] ? __( 'AI' ) : $changes['app'];
 	$notes    = array_filter(
 		array(
+			$obstacle ? __( 'Only an administrator can publish it' ) : '',
 			$warning ? __( 'Has more than the page shows' ) : '',
 			! $decision && $changes['is_outdated'] ? __( 'Page has changed' ) : '',
 		)
@@ -216,6 +219,7 @@ function wp_admin_app_describe_proposal( $proposal ) {
 			'state'      => $decision ? _wp_describe_proposal_decision( $decision ) : implode( ' · ', $notes ),
 			'time'       => $decision ? $decision['time'] : (int) get_post_timestamp( $proposal ),
 			'warning'    => $warning,
+			'obstacle'   => $obstacle,
 			'isOutdated' => ! $decision && $changes['is_outdated'],
 			'url'        => $decision ? (string) get_edit_post_link( $proposal->post_parent, 'raw' ) : wp_get_proposal_editor_url( $proposal ),
 		)

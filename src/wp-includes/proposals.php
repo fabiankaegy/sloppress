@@ -300,6 +300,7 @@ function wp_add_proposal_editor_setting( $settings, $context ) {
 		'person'     => html_entity_decode( (string) get_the_author_meta( 'display_name', (int) $proposal->post_author ), ENT_QUOTES ),
 		'reason'     => $changes['reason'],
 		'warning'    => $warning,
+		'obstacle'   => wp_get_proposal_obstacle( $proposal ),
 		'isOutdated' => $changes['is_outdated'],
 		'newerUrl'   => $changes['is_outdated'] ? _wp_get_newest_revision_url( $proposal->post_parent ) : '',
 		'markupUrl'  => add_query_arg( 'view', 'markup', wp_get_proposal_url( $id ) ),
@@ -418,6 +419,32 @@ function wp_get_proposal_warning( WP_Post $proposal ): string {
 	} finally {
 		remove_filter( 'wp_allow_unsafe_html_in_ability', '__return_true' );
 	}
+}
+
+/**
+ * Says why the current user can not publish a proposal, although they can publish the post.
+ *
+ * WordPress removes code when somebody without the capability `unfiltered_html` saves it. Then something else would be
+ * published than what the person has agreed to. Somebody with the right can publish it.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Post $proposal The proposal.
+ * @return string A sentence, or an empty string when nothing is in the way.
+ */
+function wp_get_proposal_obstacle( WP_Post $proposal ): string {
+	if ( current_user_can( 'unfiltered_html' ) ) {
+		return '';
+	}
+	$found = array();
+	foreach ( wp_get_proposal_changes( $proposal )['fields'] as $field ) {
+		$text = $field['proposed'];
+		array_push( $found, ...( WP_Removed_Html::find( $text, wp_kses( $text, 'post' ) ) ?? array( __( 'broken HTML' ) ) ) );
+	}
+	return $found
+		/* translators: %s: List of HTML, such as "<script>, onclick". */
+		? sprintf( __( 'You can not publish this, because your account may not save this code: %s. An administrator can.' ), implode( ', ', array_slice( array_unique( $found ), 0, 5 ) ) )
+		: '';
 }
 
 /**
@@ -552,6 +579,10 @@ function wp_publish_proposal( int $id, string $version ) {
 	}
 	if ( ! wp_can_decide_proposal( $proposal ) ) {
 		return new WP_Error( 'proposal_not_allowed', __( 'Only a person who can publish this can decide.' ), array( 'status' => 403 ) );
+	}
+	$obstacle = wp_get_proposal_obstacle( $proposal );
+	if ( '' !== $obstacle ) {
+		return new WP_Error( 'proposal_needs_rights', $obstacle, array( 'status' => 403 ) );
 	}
 	$changes = wp_get_proposal_changes( $proposal );
 	if ( ! hash_equals( $changes['version'], $version ) ) {

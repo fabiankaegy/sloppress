@@ -245,7 +245,9 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 									}
 									accessibleWhenDisabled
 									disabled={
-										admin.isChanging || !! open.lockedBy
+										admin.isChanging ||
+										!! open.lockedBy ||
+										!! current.obstacle
 									}
 									onClick={ () =>
 										current.isOutdated || current.warning
@@ -272,6 +274,13 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 												),
 												open.lockedBy
 											) }
+									</Notice.Description>
+								</Notice.Root>
+							) }
+							{ current.obstacle && (
+								<Notice.Root intent="warning">
+									<Notice.Description>
+										{ current.obstacle }
 									</Notice.Description>
 								</Notice.Root>
 							) }

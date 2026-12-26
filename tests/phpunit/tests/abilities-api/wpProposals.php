@@ -617,6 +617,31 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_only_who_may_save_code_can_publish_it(): void {
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		grant_super_admin( $admin );
+		$page = $this->create_page();
+		wp_set_current_user( $admin );
+		$id = wp_create_proposal( $page, array( 'post_content' => self::BLOCKS . "<!-- wp:html -->\n<script>x()</script>\n<!-- /wp:html -->" ), 'Plugin' );
+
+		$user = get_userdata( self::$editor );
+		$user->add_cap( 'unfiltered_html', false );
+		wp_set_current_user( self::$editor );
+		$this->assertStringContainsString( '<script>', wp_get_proposal_obstacle( wp_get_proposal( $id ) ) );
+		$this->assertStringContainsString( '<script>', array_column( wp_admin_app_get_changes_screen()['changes'], 'obstacle', 'proposal' )[ $id ] );
+		$this->assertSame( 'proposal_needs_rights', wp_publish_proposal( $id, $this->get_version( $id ) )->get_error_code() );
+		$this->assertSame( self::BLOCKS, get_post( $page )->post_content );
+		$this->assertNull( wp_get_proposal_decision( get_post( $id ) ), 'It still waits.' );
+		$other = $this->propose( $this->create_page(), array( 'content' => 'Tom & Jerry, 5 < 6' ) );
+		$this->assertSame( '', wp_get_proposal_obstacle( wp_get_proposal( $other ) ) );
+
+		wp_set_current_user( $admin );
+		$this->assertSame( '', wp_get_proposal_obstacle( wp_get_proposal( $id ) ) );
+		$this->assertNotWPError( wp_publish_proposal( $id, $this->get_version( $id ) ) );
+		$this->assertStringContainsString( '<script>x()</script>', get_post( $page )->post_content );
+		$user->remove_cap( 'unfiltered_html' );
+	}
+
 	public function test_a_refusal_of_the_access_token_counts(): void {
 		$page = $this->create_page();
 		add_filter( 'wp_insert_post_empty_content', static fn() => new WP_Error( 'insufficient_scope', 'No.' ), PHP_INT_MAX );

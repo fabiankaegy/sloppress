@@ -19,6 +19,8 @@ export interface Change {
 	timeAgo: string;
 	/** What the page view does not show, such as a script or another site. Can be empty. */
 	warning: string;
+	/** Why this user can not publish it, such as code that only administrators can save. Can be empty. */
+	obstacle: string;
 	/** Whether the post has changed since the proposal was made. */
 	isOutdated: boolean;
 	/** The page, with the changes marked for a proposal that waits. Can be empty. */

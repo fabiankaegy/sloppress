@@ -33,6 +33,8 @@ export interface Proposal {
 	reason: string;
 	/** What the page does not show, such as a script or another site. Can be empty. */
 	warning: string;
+	/** Why this user can not publish it, such as code that only administrators can save. Can be empty. */
+	obstacle: string;
 	/** The newest revision, with its changes marked on the page. Empty without revisions. */
 	newerUrl: string;
 	/** Where the markup is, also of the newer changes. */
@@ -147,6 +149,14 @@ export function ProposalActions( { proposal }: { proposal: Proposal } ) {
 		disabled: !! busy || isLocked,
 		accessibleWhenDisabled: true,
 	};
+	const publishProps = {
+		...props,
+		disabled: props.disabled || !! proposal.obstacle,
+		// The sidebar has it too, but it can be closed.
+		description: proposal.obstacle || undefined,
+		label: proposal.obstacle || undefined,
+		showTooltip: !! proposal.obstacle,
+	};
 	return (
 		<>
 			<WCButton
@@ -170,7 +180,7 @@ export function ProposalActions( { proposal }: { proposal: Proposal } ) {
 			{ proposal.isOutdated ? (
 				<WCButton
 					__next40pxDefaultSize
-					{ ...props }
+					{ ...publishProps }
 					variant="secondary"
 					isBusy={ busy === 'publish' }
 					onClick={ () => setIsAsking( true ) }
@@ -180,7 +190,7 @@ export function ProposalActions( { proposal }: { proposal: Proposal } ) {
 			) : (
 				<WCButton
 					__next40pxDefaultSize
-					{ ...props }
+					{ ...publishProps }
 					variant="primary"
 					isBusy={ busy === 'publish' }
 					onClick={ () =>
@@ -258,6 +268,13 @@ export function ProposalInfo( { proposal }: { proposal: Proposal } ) {
 					{ excerpt && <del>{ excerpt }</del> }
 					{ proposal.excerpt && <ins>{ proposal.excerpt }</ins> }
 				</div>
+			) }
+			{ proposal.obstacle && (
+				<Notice.Root intent="warning">
+					<Notice.Description>
+						{ proposal.obstacle }
+					</Notice.Description>
+				</Notice.Root>
 			) }
 			{ proposal.warning && (
 				<Notice.Root intent="warning">
