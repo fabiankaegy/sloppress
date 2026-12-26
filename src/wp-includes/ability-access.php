@@ -511,6 +511,174 @@ function _wp_get_possible_ability_groups( WP_Ability $ability, $input = null ): 
 }
 
 /**
+ * Returns the cases in which an ability does something different.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Ability $ability The ability.
+ * @return array[] The cases, each with a `label`, which is empty for the only one, the `effects` and the `group`.
+ */
+function _wp_get_ability_cases( WP_Ability $ability ): array {
+	$effects = $ability->get_effects();
+	$live    = array_values( array_merge( array_diff( $effects, array( 'read', 'change', 'live' ) ), array( 'live' ) ) );
+	$group   = wp_get_ability_group( $ability );
+	$others  = array_diff( _wp_get_possible_ability_groups( $ability ), array( $group ) );
+	$cases   = array(
+		array(
+			'label'   => $others ? wp_get_ability_groups()[ $group ] : '',
+			'effects' => $effects,
+			'group'   => $group,
+		),
+	);
+	if ( is_callable( $ability->get_access()['effects'] ?? null ) ) {
+		$cases[0]['label'] = __( 'A draft' );
+		$cases[]           = array(
+			'label'   => __( 'Something that visitors see' ),
+			'effects' => $live,
+			'group'   => $group,
+		);
+	}
+	foreach ( $others as $other ) {
+		$cases[] = array(
+			'label'   => wp_get_ability_groups()[ $other ] ?? $other,
+			'effects' => array( 'read' ) === $effects ? $effects : $live,
+			'group'   => $other,
+		);
+	}
+	return $cases;
+}
+
+/**
+ * Checks if somebody can use an ability at all. For a single item, only the ability knows.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_User    $user    The user.
+ * @param WP_Ability $ability The ability.
+ * @param string     $group   The group that it is used for.
+ * @return bool Whether the user can. True for an ability that does not say which rights it needs.
+ */
+function _wp_can_use_ability( WP_User $user, WP_Ability $ability, string $group ): bool {
+	foreach ( $ability->get_required_capabilities() as $capability ) {
+		if ( ! $user->has_cap( $capability ) ) {
+			return false;
+		}
+	}
+	$capabilities = _wp_get_ability_capabilities( $ability, $group );
+	return ! $capabilities || (bool) array_filter( $capabilities, array( $user, 'has_cap' ) );
+}
+
+/**
+ * Returns the capabilities of which somebody needs at least one.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Ability $ability The ability.
+ * @param string     $group   The group that it is used for.
+ * @return string[] The capabilities.
+ */
+function _wp_get_ability_capabilities( WP_Ability $ability, string $group ): array {
+	$capabilities = $ability->get_access()['capabilities'] ?? array();
+	return array_is_list( $capabilities ) ? $capabilities : ( $capabilities[ $group ] ?? array() );
+}
+
+/**
+ * Says in a few words what an app can do for somebody: the rights of the person, the scopes and the limits together.
+ *
+ * It comes from the same rules that decide when the app does something. A single post can still have other rights.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_User  $user   The person.
+ * @param array    $caller The app: `type`, and its `id` and `name`. See wp_run_as_ability_caller().
+ * @param string[] $scopes Optional. What its access token allows. By default, everything that the person can do.
+ * @return array {
+ *     What it can do.
+ *
+ *     @type string[] $can     What it does on its own, such as "Read content".
+ *     @type string[] $asks    What a person has to agree to first.
+ *     @type string[] $reasons Which limits of the site take something away, as sentences.
+ * }
+ */
+function wp_get_app_access_summary( WP_User $user, array $caller, array $scopes = array( 'read', 'write', 'manage' ) ): array {
+	$words = array(
+		'content'  => array(
+			'read'   => __( 'Read content' ),
+			'change' => __( 'Edit drafts' ),
+			'live'   => __( 'Change what visitors see' ),
+			'review' => __( 'Propose changes to what visitors see' ),
+			'delete' => __( 'Delete content' ),
+		),
+		'media'    => array( 'change' => __( 'Change media' ) ),
+		'design'   => array( 'change' => __( 'Change the design' ) ),
+		'users'    => array(
+			'read'   => __( 'See users' ),
+			'change' => __( 'Change users' ),
+		),
+		'settings' => array( 'change' => __( 'Change settings' ) ),
+		'plugins'  => array( 'change' => __( 'Use what plugins offer' ) ),
+	);
+
+	// Somebody without an ID, so that nothing asks for what is stored about the user.
+	$person          = new WP_User();
+	$person->ID      = -1;
+	$person->roles   = $user->roles;
+	$is_super_admin  = is_multisite() && is_super_admin( $user->ID );
+	$person->allcaps = WP_Access_Token_Guard::get_capabilities_with_scopes( $is_super_admin ? get_role( 'administrator' )->capabilities + array_fill_keys( array( 'create_users', 'edit_users', 'delete_users', 'unfiltered_html' ), true ) + $user->allcaps : $user->allcaps, $scopes );
+
+	$answers = array();
+	$reasons = array();
+	foreach ( wp_get_abilities() as $ability ) {
+		foreach ( _wp_get_ability_cases( $ability ) as $case ) {
+			$effects = $case['effects'];
+			$group   = $case['group'];
+			$is_read = array( 'read' ) === $effects;
+			// What everybody can change is only about their own account.
+			$is_own_account = ! $is_read && array( 'exist' ) === _wp_get_ability_capabilities( $ability, $group );
+			if ( $is_own_account || ( ! $is_read && ! in_array( 'write', $scopes, true ) ) || ! _wp_can_use_ability( $person, $ability, $group ) ) {
+				continue;
+			}
+			$limit = _wp_get_ability_limit(
+				$ability,
+				null,
+				array(
+					'roles'   => array_values( $user->roles ),
+					'callers' => array( array_intersect_key( $caller, array_flip( array( 'type', 'id', 'name' ) ) ) ),
+					'effects' => $effects,
+					'group'   => $group,
+				)
+			);
+			if ( 'off' === $limit['access'] ) {
+				$reasons[] = $limit['reason'];
+				continue;
+			}
+			$kind = $is_read ? 'read' : ( in_array( 'delete', $effects, true ) ? 'delete' : ( in_array( 'live', $effects, true ) ? 'live' : 'change' ) );
+			$kind = 'review' === $limit['access'] ? 'review' : $kind;
+			$word = $words[ $group ][ $kind ] ?? ( $is_read ? null : $words[ $group ]['change'] );
+			if ( $word ) {
+				$answers[ $word ][] = $limit['access'];
+			}
+		}
+	}
+
+	$summary = array(
+		'can'     => array(),
+		'asks'    => array(),
+		'reasons' => array_values( array_unique( array_filter( $reasons ) ) ),
+	);
+	// In the order of the words.
+	foreach ( array_merge( ...array_map( 'array_values', array_values( $words ) ) ) as $word ) {
+		if ( isset( $answers[ $word ] ) ) {
+			$summary[ in_array( 'ask', $answers[ $word ], true ) ? 'asks' : 'can' ][] = $word;
+		}
+	}
+	return $summary;
+}
+
+/**
  * Returns what administrators have chosen, without what is the default.
  *
  * The option is not in the REST API and in no ability, so an agent can not change its own limits.

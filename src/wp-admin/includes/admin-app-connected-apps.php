@@ -85,7 +85,6 @@ function wp_admin_app_get_connected_apps_screen() {
 	);
 	cache_users( wp_list_pluck( $found, 'user_id' ) );
 
-	$scopes      = wp_get_access_token_scopes();
 	$connections = array();
 	foreach ( $found as $connection ) {
 		$user     = get_userdata( $connection['user_id'] );
@@ -98,13 +97,21 @@ function wp_admin_app_get_connected_apps_screen() {
 		} else {
 			$origin = __( 'App on a device, name not checked' );
 		}
+		$app           = array(
+			'type' => 'app',
+			'id'   => $connection['client'],
+			'name' => $connection['name'],
+		);
+		$access        = wp_get_app_access_summary( $user ? $user : new WP_User(), $app, $connection['scopes'] );
 		$connections[] = array(
 			'id'          => $connection['id'],
 			'client'      => $connection['client'],
 			'name'        => $connection['name'],
 			'origin'      => $origin,
 			'person'      => $user ? $user->display_name : '',
-			'allowed'     => array_values( array_map( static fn( $scope ) => $scopes[ $scope ]['label'], $connection['scopes'] ) ),
+			'allowed'     => $access['can'],
+			'asks'        => $access['asks'],
+			'limits'      => $access['reasons'],
 			'uses'        => $resource ? $resource['title'] : __( 'Not available anymore' ),
 			'used'        => $connection['used'],
 			/* translators: %s: Time since the app was active, such as "2 hours". */

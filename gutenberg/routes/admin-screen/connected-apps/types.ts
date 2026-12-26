@@ -10,8 +10,12 @@ export interface Connection {
 	/** Where it is from, and whether that is certain. */
 	origin: string;
 	person: string;
-	/** What it may do. */
+	/** What it does on its own, with the rights of the person and the limits of the site. */
 	allowed: string[];
+	/** What a person has to agree to first. */
+	asks: string[];
+	/** Which limits of the site make it less, as sentences. */
+	limits: string[];
 	/** The part of the site that it uses. */
 	uses: string;
 	used: number;

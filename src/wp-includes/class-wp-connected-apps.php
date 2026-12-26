@@ -618,7 +618,7 @@ class WP_Connected_Apps {
 	 * @param string $client_id The ID.
 	 * @return string The hash.
 	 */
-	private static function hash_client_id( $client_id ) {
+	public static function hash_client_id( $client_id ) {
 		return hash( 'sha256', $client_id );
 	}
 

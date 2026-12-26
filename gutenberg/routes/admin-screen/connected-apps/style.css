@@ -1,0 +1,7 @@
+/* What an app can do. The quiet lines are what a person has to agree to first, and what the site has limited. */
+
+.admin-app__app-access small {
+	display: block;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: var(--wp-admin-text-small);
+}

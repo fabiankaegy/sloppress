@@ -58,7 +58,7 @@ function wp_admin_app_get_app_permissions_screen() {
 			'label'      => $ability->get_label(),
 			'group'      => wp_get_ability_group( $ability ),
 			'category'   => $category ? $category->get_label() : '',
-			'cases'      => wp_admin_app_get_ability_cases( $ability ),
+			'cases'      => _wp_get_ability_cases( $ability ),
 			'isDeclared' => $ability->declares_effects(),
 		);
 	}
@@ -80,7 +80,7 @@ function wp_admin_app_get_app_permissions_screen() {
 		$cannot = array();
 		foreach ( wp_get_abilities() as $name => $ability ) {
 			foreach ( _wp_get_possible_ability_groups( $ability ) as $group ) {
-				if ( ! wp_admin_app_can_use_ability( $user, $ability, $group ) ) {
+				if ( ! _wp_can_use_ability( $user, $ability, $group ) ) {
 					$cannot[] = "$name:$group";
 				}
 			}
@@ -156,44 +156,6 @@ function wp_admin_app_get_app_permissions_screen() {
 }
 
 /**
- * Returns the cases in which an ability does something different.
- *
- * @access private
- *
- * @param WP_Ability $ability The ability.
- * @return array[] The cases, each with a `label`, which is empty for the only one, the `effects` and the `group`.
- */
-function wp_admin_app_get_ability_cases( $ability ) {
-	$effects = $ability->get_effects();
-	$live    = array_values( array_merge( array_diff( $effects, array( 'read', 'change', 'live' ) ), array( 'live' ) ) );
-	$group   = wp_get_ability_group( $ability );
-	$others  = array_diff( _wp_get_possible_ability_groups( $ability ), array( $group ) );
-	$cases   = array(
-		array(
-			'label'   => $others ? wp_get_ability_groups()[ $group ] : '',
-			'effects' => $effects,
-			'group'   => $group,
-		),
-	);
-	if ( is_callable( $ability->get_access()['effects'] ?? null ) ) {
-		$cases[0]['label'] = __( 'A draft' );
-		$cases[]           = array(
-			'label'   => __( 'Something that visitors see' ),
-			'effects' => $live,
-			'group'   => $group,
-		);
-	}
-	foreach ( $others as $other ) {
-		$cases[] = array(
-			'label'   => wp_get_ability_groups()[ $other ] ?? $other,
-			'effects' => array( 'read' ) === $effects ? $effects : $live,
-			'group'   => $other,
-		);
-	}
-	return $cases;
-}
-
-/**
  * Returns a user that has nothing but one role, to find out what the role can do.
  *
  * @access private
@@ -208,40 +170,6 @@ function wp_admin_app_get_user_of_role( $role ) {
 	$user->roles   = array( $role );
 	$user->allcaps = get_role( $role )->capabilities;
 	return $user;
-}
-
-/**
- * Checks if somebody can use an ability at all. For a single item, only the ability knows.
- *
- * @access private
- *
- * @param WP_User    $user    The user.
- * @param WP_Ability $ability The ability.
- * @param string     $group   The group that it is used for.
- * @return bool Whether the user can. True for an ability that does not say which rights it needs.
- */
-function wp_admin_app_can_use_ability( $user, $ability, $group ) {
-	foreach ( $ability->get_required_capabilities() as $capability ) {
-		if ( ! $user->has_cap( $capability ) ) {
-			return false;
-		}
-	}
-	$capabilities = wp_admin_app_get_ability_capabilities( $ability, $group );
-	return ! $capabilities || (bool) array_filter( $capabilities, array( $user, 'has_cap' ) );
-}
-
-/**
- * Returns the capabilities of which somebody needs at least one.
- *
- * @access private
- *
- * @param WP_Ability $ability The ability.
- * @param string     $group   The group that it is used for.
- * @return string[] The capabilities.
- */
-function wp_admin_app_get_ability_capabilities( $ability, $group ) {
-	$capabilities = $ability->get_access()['capabilities'] ?? array();
-	return array_is_list( $capabilities ) ? $capabilities : ( $capabilities[ $group ] ?? array() );
 }
 
 /**
@@ -330,8 +258,8 @@ function wp_admin_app_explain_app_permissions( $scope, $id, $name ) {
 	return array_map(
 		static function ( $case ) use ( $ability, $user, $caller, $scope ) {
 			$group = $case['group'];
-			if ( $user && ! wp_admin_app_can_use_ability( $user, $ability, $group ) ) {
-				$capabilities = array_merge( $ability->get_required_capabilities(), wp_admin_app_get_ability_capabilities( $ability, $group ) );
+			if ( $user && ! _wp_can_use_ability( $user, $ability, $group ) ) {
+				$capabilities = array_merge( $ability->get_required_capabilities(), _wp_get_ability_capabilities( $ability, $group ) );
 				return array(
 					'label'  => $case['label'],
 					'access' => 'off',
@@ -354,6 +282,6 @@ function wp_admin_app_explain_app_permissions( $scope, $id, $name ) {
 				)
 			);
 		},
-		wp_admin_app_get_ability_cases( $ability )
+		_wp_get_ability_cases( $ability )
 	);
 }
