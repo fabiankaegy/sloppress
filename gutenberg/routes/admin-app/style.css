@@ -290,15 +290,10 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	font-variant-numeric: tabular-nums;
 }
 
-/* The header says it, so the footer of a list is only for its pages. */
-.admin-app__page:has(.admin-app__count) .dataviews-footer:not(:has(.dataviews-pagination)) {
+/* The header or its tabs say it, so the footer of a list is only for its pages. */
+.admin-app__page:has(.admin-app__count) .dataviews-footer:not(:has(.dataviews-pagination)),
+.admin-app__page:has(.admin-app__count) .dataviews-footer__item-count {
 	display: none;
-}
-
-@container admin-app-surface (width >= 600px) {
-	.admin-app__page:has(.admin-app__count) .dataviews-footer__item-count {
-		display: none;
-	}
 }
 
 /* There is no room for it, but screen readers still say how many items a search finds. */
@@ -460,7 +455,8 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 				display: block;
 				width: auto;
 				margin-inline-end: var(--admin-app-phone-end);
-				padding-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2);
+				/* No padding, which would show a part of the next line of a title that is cut. */
+				margin-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2);
 				white-space: normal;
 			}
 		}
@@ -490,21 +486,30 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		}
 	}
 
+	/* The dot after it stays at its end, also when it has an icon or several lines. */
+	.admin-app__phone-value.has-next {
+		display: inline-flex;
+		align-items: flex-end;
+		margin-inline-end: 0;
+	}
+
 	/* Several lines, such as a comment, are not next to something else. */
-	.admin-app__phone-value:has(p, .admin-app__row-notes) {
+	.admin-app .admin-app__phone-value:has(p, .admin-app__row-notes) {
 		--display: block;
 
 		display: block;
 		margin: 0;
 	}
 
-	.admin-app tr:has(.admin-app__phone-value):not(:has(.admin-app__phone-value p)) .admin-app__title-detail::after {
+	.admin-app tr:has(.admin-app__phone-value):not(:has(.admin-app__phone-value p)) .admin-app__title-detail:not(:empty)::after,
+	.admin-app__phone-value.has-next:not(:has(p, .admin-app__row-notes))::after {
 		content: "·" / "";
 		margin-inline: var(--wpds-dimension-gap-xs);
 	}
 
 	.admin-app__phone-label {
 		display: inline;
+		white-space: pre;
 		margin-inline-end: var(--wpds-dimension-gap-xs);
 	}
 
