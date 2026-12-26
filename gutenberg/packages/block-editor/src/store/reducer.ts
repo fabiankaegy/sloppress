@@ -545,11 +545,11 @@ function withPersistentBlockChange( reducer: Reducer< BlocksState > ) {
 			lastAction = action;
 		}
 
-		if ( pendingHistoryMode === 'ignore' ) {
+		if ( pendingHistoryMode ) {
 			return {
 				...nextState,
 				isPersistentChange,
-				lastBlockChangeHistoryMode: 'ignore',
+				lastBlockChangeHistoryMode: pendingHistoryMode,
 			};
 		}
 

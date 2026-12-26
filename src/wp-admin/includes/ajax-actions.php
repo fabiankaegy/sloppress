@@ -12,6 +12,50 @@
 //
 
 /**
+ * Handles a request of the site to itself to continue a run via AJAX.
+ *
+ * Nobody is logged in for this request. A ticket allows it, which is good once and only for this run.
+ *
+ * @since 7.3.0
+ *
+ * @see WP_Run_Worker::expect()
+ */
+function wp_ajax_nopriv_continue_run() {
+	if ( isset( $_POST['probe'] ) && is_string( $_POST['probe'] ) ) {
+		// Site Health looks if such a request arrives.
+		WP_Run_Host_Check::answer_probe( wp_unslash( $_POST['probe'] ) );
+	}
+
+	$id     = isset( $_POST['run'] ) && is_string( $_POST['run'] ) ? wp_unslash( $_POST['run'] ) : '';
+	$ticket = isset( $_POST['ticket'] ) && is_string( $_POST['ticket'] ) ? wp_unslash( $_POST['ticket'] ) : '';
+
+	if ( ! wp_is_uuid( $id ) || ! WP_Run_Store::use_ticket( $id, $ticket ) ) {
+		// Not 403: the site has to know that this is not from a firewall.
+		wp_die( '0', 409 );
+	}
+
+	// The one who asked does not wait for the work.
+	ignore_user_abort( true );
+	status_header( 202 );
+	if ( ! function_exists( 'fastcgi_finish_request' ) && ! function_exists( 'litespeed_finish_request' ) ) {
+		while ( ob_get_level() > 0 && @ob_end_clean() ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Some buffers can not be removed.
+			continue;
+		}
+		header( 'Connection: close' );
+		header( 'Content-Length: 1' );
+	}
+	echo '1';
+	if ( ! _wp_finish_request() ) {
+		flush();
+	}
+
+	if ( WP_Run_Worker::work( $id, WP_Run_Worker::get_limit() ) ) {
+		WP_Run_Worker::expect( true );
+	}
+	exit;
+}
+
+/**
  * Handles the Heartbeat API in the no-privilege context via AJAX.
  *
  * Runs when the user is not logged in.

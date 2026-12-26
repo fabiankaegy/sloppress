@@ -129,6 +129,8 @@ final class WP_Block_Markup {
 	 *     @type string $action     What to do: `update`, `insert`, `move`, or `remove`.
 	 *     @type string $ref        Reference of the block to update, move, or remove.
 	 *     @type array  $attributes Only for `update`. The attributes to change. Null resets an attribute.
+	 *     @type bool   $can_lose_content Only for `update` without attributes, which repairs a block. Whether texts can go
+	 *                              that do not fit into it. Otherwise they are an error.
 	 *     @type array  $blocks     Only for `insert`. List of blocks, in the format of `create()`. A copy of the
 	 *                              pattern replaces each core/pattern block, or a reference if it is synced.
 	 *     @type string $to         Optional. Only for `insert` and `move`. Reference of the block that `position`
@@ -143,6 +145,23 @@ final class WP_Block_Markup {
 		self::load();
 
 		return ( new WP_Block_Markup_Editor( $content, $post_type ) )->edit( $edits );
+	}
+
+	/**
+	 * Changes attributes of one block, and creates its HTML again like the editor.
+	 *
+	 * Unlike `edit()`, this does not check if the values fit the site.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $markup  Markup of one block. Its inner blocks stay as they are.
+	 * @param array  $changes Attributes to change. Null resets one.
+	 * @return string|WP_Error Block markup, or an error if PHP can not save this block.
+	 */
+	public static function change_attributes( string $markup, array $changes ) {
+		self::load();
+
+		return ( new WP_Block_Markup_Editor( $markup, '' ) )->change_first_block( $changes );
 	}
 
 	/**
@@ -227,6 +246,8 @@ final class WP_Block_Markup {
 		require_once ABSPATH . WPINC . '/class-wp-block-type-details.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-design-tokens.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-pattern-content.php';
+		require_once ABSPATH . WPINC . '/class-wp-block-pattern-parts.php';
+		require_once ABSPATH . WPINC . '/class-wp-block-pattern-maker.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-creator.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-tree.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-validator.php';

@@ -133,6 +133,8 @@ function _delete_all_data() {
 		$wpdb->commentmeta,
 		$wpdb->term_relationships,
 		$wpdb->termmeta,
+		$wpdb->runs,
+		$wpdb->run_events,
 	) as $table ) {
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$wpdb->query( "DELETE FROM {$table}" );

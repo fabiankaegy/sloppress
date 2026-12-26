@@ -98,6 +98,8 @@ test.describe( 'Page List status counts', () => {
 	} );
 
 	test.beforeEach( async ( { admin, page, requestUtils } ) => {
+		// Other tests can turn on the checks before publishing.
+		await requestUtils.resetPreferences();
 		await requestUtils.deleteAllPages();
 		await requestUtils.createPage( {
 			title: 'Draft Page',

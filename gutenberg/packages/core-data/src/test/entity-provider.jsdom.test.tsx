@@ -365,4 +365,125 @@ describe( 'useEntityBlockEditor', () => {
 			firstClientIds
 		);
 	} );
+
+	describe( 'when the content was saved', () => {
+		// Set by each render of the component.
+		let blocks!: Array< Block >,
+			onInput!: EntityBlockEditorHandler,
+			onChange!: EntityBlockEditorHandler;
+		const TestComponent = () => {
+			[ blocks, onInput, onChange ] = useEntityBlockEditor(
+				'postType',
+				'post',
+				{ id: 1 }
+			) as EntityBlockEditorWithBlocks;
+			return <div />;
+		};
+		const change = (
+			handler: EntityBlockEditorHandler,
+			content: string,
+			options = {}
+		) =>
+			act( () => {
+				handler(
+					[ createBlock( 'core/test-block', { content } ) ],
+					options
+				);
+			} );
+		const getContent = () => {
+			const record = registry
+				.select( coreDataStore )
+				.getEditedEntityRecord( 'postType', 'post', 1 ) as {
+				content: string | ( ( record: unknown ) => string );
+			};
+			return typeof record.content === 'function'
+				? record.content( record )
+				: record.content;
+		};
+		const isDirty = () =>
+			registry
+				.select( coreDataStore )
+				.hasEditsForEntityRecord( 'postType', 'post', 1 );
+		// The editor evaluates the content before it saves it.
+		const startSave = () => {
+			const content = getContent();
+			act( () => {
+				registry
+					.dispatch( coreDataStore )
+					.editEntityRecord(
+						'postType',
+						'post',
+						1,
+						{ content },
+						{ undoIgnore: true }
+					);
+			} );
+			return () =>
+				act( () => {
+					registry
+						.dispatch( coreDataStore )
+						.receiveEntityRecords(
+							'postType',
+							'post',
+							[ { ...aSinglePost, content: { raw: content } } ],
+							undefined,
+							false,
+							{ content }
+						);
+				} );
+		};
+
+		const typeLetter = () => {
+			render(
+				<RegistryProvider value={ registry }>
+					<TestComponent />
+				</RegistryProvider>
+			);
+			change( onChange, 'a' );
+		};
+
+		it( 'keeps what someone types during the save', () => {
+			typeLetter();
+			const finishSave = startSave();
+			change( onInput, 'ab', { isContinued: true } );
+			finishSave();
+
+			expect( isDirty() ).toBe( true );
+			expect( blocks[ 0 ].attributes.content ).toBe( 'ab' );
+			expect( getContent() ).toContain( '>ab</p>' );
+		} );
+
+		it( 'keeps what someone types after the save', () => {
+			typeLetter();
+			startSave()();
+			expect( isDirty() ).toBe( false );
+			change( onInput, 'ab', { isContinued: true } );
+
+			expect( isDirty() ).toBe( true );
+			expect( getContent() ).toContain( '>ab</p>' );
+		} );
+
+		it( 'has no changes to save when a block changes itself', () => {
+			typeLetter();
+			startSave()();
+			change( onInput, 'ab' );
+
+			expect( isDirty() ).toBe( false );
+		} );
+
+		it( 'does not make a new edit for each letter', () => {
+			typeLetter();
+			startSave()();
+			change( onInput, 'ab', { isContinued: true } );
+			const getContentEdit = () =>
+				registry
+					.select( coreDataStore )
+					.getEntityRecordEdits( 'postType', 'post', 1 )?.content;
+			const edit = getContentEdit();
+			change( onInput, 'abc', { isContinued: true } );
+
+			expect( getContentEdit() ).toBe( edit );
+			expect( getContent() ).toContain( '>abc</p>' );
+		} );
+	} );
 } );
