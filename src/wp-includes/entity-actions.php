@@ -35,7 +35,19 @@
  *                                   the slug of the plugin or theme.
  * @param string      $kind          The entity kind (e.g. `postType`).
  * @param string      $name          The entity name (e.g. `page`).
- * @param array[]     $actions       The list of action definitions, each with an `id`.
+ * @param array[]     $actions {
+ *     The list of action definitions, each with an `id`. Next to the properties
+ *     of DataViews:
+ *
+ *     @type callable $permission_callback Optional. Returns whether the current user can use the
+ *                                         action. Otherwise, the browser does not get it. What the
+ *                                         action does on the server has to check it again.
+ *     @type string   $href                Optional. Only with the context `page-header`: the action
+ *                                         is a link, and needs no script. An address of the web, or a
+ *                                         file of the admin such as `tools.php?page=acme`.
+ *     @type string   $icon                Optional. Only with the context `page-header`: the name of
+ *                                         an icon, see wp_get_icon().
+ * }
  * @param string|null $script_module The id of the script module providing
  *                                   the JavaScript parts of the actions, if any.
  * @return string[] The ids of the actions registered, in the order of the
@@ -62,6 +74,83 @@ function wp_register_entity_actions( $origin, $kind, $name, $actions, $script_mo
  */
 function wp_unregister_entity_actions( $kind, $name, $ids = null ) {
 	return WP_Entity_Actions_Registry::get_instance()->unregister( $kind, $name, $ids );
+}
+
+/**
+ * Registers actions for the header of a screen of the admin.
+ *
+ * It is wp_register_entity_actions() for a screen: the actions are in the same
+ * registry, and have the same format and the same script modules. They are always
+ * for the header (`page-header`), in its menu. With `isPrimary`, an action is a button
+ * next to it.
+ *
+ * It only runs on the `wp_entity_actions_api_init` action.
+ *
+ * @since 7.3.0
+ *
+ * @param string      $origin        Who registers the actions: the slug of the plugin or theme.
+ * @param string      $screen_id     The ID of the screen, see WP_Screen (e.g. `edit-comments`).
+ * @param array[]     $actions       The list of action definitions, see wp_register_entity_actions().
+ * @param string|null $script_module The id of the script module providing the JavaScript parts of
+ *                                   the actions. One that has an `href` needs none.
+ * @return string[] The ids of the actions registered, in the order of the
+ *                  call. Empty when none is.
+ */
+function wp_register_screen_actions( $origin, $screen_id, $actions, $script_module = null ) {
+	if ( is_array( $actions ) ) {
+		$actions = array_map( static fn( $action ) => is_array( $action ) ? array( 'context' => 'page-header' ) + $action : $action, $actions );
+	}
+	return wp_register_entity_actions( $origin, 'screen', $screen_id, $actions, $script_module );
+}
+
+/**
+ * Unregisters actions for the header of a screen, see wp_unregister_entity_actions().
+ *
+ * @since 7.3.0
+ *
+ * @param string        $screen_id The ID of the screen (e.g. `edit-comments`).
+ * @param string[]|null $ids       The ids of the actions to unregister. Default null, every
+ *                                 action of the screen.
+ * @return array[] The list of the definitions unregistered, in registration order. Empty when none is.
+ */
+function wp_unregister_screen_actions( $screen_id, $ids = null ) {
+	return wp_unregister_entity_actions( 'screen', $screen_id, $ids );
+}
+
+/**
+ * Returns the actions registered for the given entity that the current user can use, as
+ * the browser gets them.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $kind The entity kind (e.g. `postType`).
+ * @param string $name The entity name (e.g. `page`).
+ * @return array[] The list of action definitions, without their `permission_callback`, and
+ *                 with a safe `href`.
+ */
+function _wp_get_allowed_entity_actions( $kind, $name ) {
+	$allowed = array();
+	foreach ( wp_get_registered_entity_actions( $kind, $name ) as $action ) {
+		if ( array_key_exists( 'permission_callback', $action ) ) {
+			try {
+				$is_allowed = is_callable( $action['permission_callback'] ) ? call_user_func( $action['permission_callback'] ) : false;
+			} catch ( Throwable $error ) {
+				// One plugin does not break the screen.
+				error_log( (string) $error );
+				$is_allowed = false;
+			}
+			if ( ! $is_allowed || is_wp_error( $is_allowed ) ) {
+				continue;
+			}
+			unset( $action['permission_callback'] );
+		}
+		if ( array_key_exists( 'href', $action ) ) {
+			$action['href'] = is_string( $action['href'] ) ? sanitize_url( $action['href'], array( 'http', 'https' ) ) : '';
+		}
+		$allowed[] = $action;
+	}
+	return $allowed;
 }
 
 /**
@@ -133,7 +222,8 @@ function wp_get_all_registered_entity_action_modules() {
  * @param WP_Scripts|null $scripts The scripts registry. Defaults to the global one.
  */
 function _wp_add_entity_action_modules_to_editor_script( $scripts = null ) {
-	_wp_add_entity_modules_to_editor_script( $scripts, 'wp_get_all_registered_entity_action_modules' );
+	// The ones of screens are for the header of the admin, see wp_register_screen_actions().
+	_wp_add_entity_modules_to_editor_script( $scripts, static fn() => array_diff_key( wp_get_all_registered_entity_action_modules(), array( 'screen' => true ) ) );
 }
 
 /**
