@@ -192,7 +192,11 @@ class Tests_Login_AccountChanges extends WP_UnitTestCase {
 		if ( ! wp_get_ability( 'core/user-update' ) ) {
 			$this->markTestSkipped( 'The ability is not here.' );
 		}
-		$this->assertSame( 'account_not_confirmed', $run()->get_error_code() );
+		$error = $run();
+		$this->assertSame( 'account_only_by_person', $error->get_error_code() );
+		$this->assertStringContainsString( get_edit_user_link( self::$other->ID ), $error->get_error_message() );
+		// An agent would ask for it in a chat.
+		$this->assertDoesNotMatchRegularExpression( '/password|code/i', $error->get_error_message() );
 		_wp_confirm_identity( 'password', 'password' );
 		$this->assertIsArray( $run() );
 	}
