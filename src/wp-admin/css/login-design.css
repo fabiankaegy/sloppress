@@ -400,6 +400,13 @@ body.login input[type="checkbox"]:checked {
 	color: var(--wpds-color-foreground-interactive-brand-strong);
 }
 
+body.login input[type="checkbox"]:disabled {
+	border-color: var(--wpds-color-stroke-interactive-neutral-disabled);
+	background-color: var(--wpds-color-background-interactive-neutral-disabled);
+	color: var(--wpds-color-foreground-interactive-neutral-disabled);
+	cursor: auto;
+}
+
 /* The icon `check`. An input can not have an SVG in it. */
 body.login input[type="checkbox"]:checked::before {
 	content: "";
@@ -421,6 +428,14 @@ body.login input[type="checkbox"]::after {
 	body.login input[type="checkbox"]:checked::before {
 		forced-color-adjust: none;
 		background: CanvasText;
+	}
+
+	body.login input[type="checkbox"]:disabled {
+		border-color: GrayText;
+	}
+
+	body.login input[type="checkbox"]:disabled::before {
+		background: GrayText;
 	}
 }
 

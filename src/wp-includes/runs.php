@@ -243,6 +243,8 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 	$settings = array(
 		'context' => $args['context'] ?? array(),
 		'origin'  => $origin,
+		// What it does later belongs to the request that started it.
+		'change'  => wp_get_change_id(),
 	);
 	if ( isset( $args['keep_for'] ) ) {
 		$settings['keep_for'] = (int) $args['keep_for'];
@@ -503,6 +505,11 @@ function _wp_check_runs_of_user( $meta_id, $user_id, $meta_key ): void {
  * @param WP_User $old_user The user from before.
  */
 function _wp_check_runs_after_new_password( $password, $user_id, $old_user = null ): void {
+	// Also called when WordPress could not store a new user.
+	if ( ! $user_id ) {
+		return;
+	}
+
 	// WordPress also stores the same password again when there is a better way to hash it.
 	if ( ! $old_user || ! wp_check_password( $password, $old_user->user_pass, $user_id ) ) {
 		update_user_meta( $user_id, WP_Run_Owner::PASSWORD_META, microtime( true ) );

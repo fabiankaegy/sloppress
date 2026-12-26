@@ -604,6 +604,10 @@ function _wp_handle_login_step( $can_finish = true ) {
 		<?php if ( $step['description'] ) : ?>
 			<p class="login-step-description"><?php echo esc_html( $step['description'] ); ?></p>
 		<?php endif; ?>
+		<?php if ( $step['button'] ) : ?>
+			<?php // The Enter key uses the first button of a form, and a step can have others, such as for a new code. ?>
+			<input type="submit" name="wp-submit" value="<?php echo esc_attr( $step['button'] ); ?>" style="display: none" />
+		<?php endif; ?>
 		<?php call_user_func( $step['render'], $login->user, $way ); ?>
 		<?php if ( $way ) : ?>
 			<input type="hidden" name="way" value="<?php echo esc_attr( $way ); ?>" />

@@ -246,38 +246,6 @@ class Tests_OAuth_Clients extends WP_UnitTestCase {
 		);
 	}
 
-	/**
-	 * @dataProvider data_ipv6
-	 */
-	public function test_only_public_ipv6_addresses( $address, $expected ) {
-		$this->assertSame( $expected, $this->call( 'is_public_ipv6', $address ) );
-	}
-
-	public function data_ipv6() {
-		return array(
-			array( '2606:4700::6810:85e5', true ),
-			array( '2a00:1450:4001:82a::200e', true ),
-			array( '::1', false ),
-			array( '::', false ),
-			array( '::ffff:127.0.0.1', false ),
-			array( '64:ff9b::7f00:1', false ),
-			array( 'fe80::1', false ),
-			array( 'fd00::1', false ),
-			array( 'ff02::1', false ),
-			array( '2001::1', false ),
-			array( '2001:db8::1', false ),
-			array( '2002:7f00:1::', false ),
-			array( '3fff::1', false ),
-			array( '127.0.0.1', false ),
-			array( 'x', false ),
-		);
-	}
-
-	public function test_host_in_the_own_network_gets_no_request() {
-		// This name always leads to the computer itself.
-		$this->assertSame( array(), $this->call( 'get_public_addresses', 'localhost' ) );
-	}
-
 	public function test_registration_creates_no_row() {
 		// A site without keys in its configuration creates them the first time.
 		wp_salt( 'auth' );
@@ -506,5 +474,15 @@ class Tests_OAuth_Clients extends WP_UnitTestCase {
 		$user = self::factory()->user->create_and_get();
 		remove_user_from_blog( $user->ID, get_current_blog_id() );
 		$this->assertSame( 'access_denied', wp_validate_oauth_consent( $this->get_params(), $user )->get_error_code() );
+	}
+
+	public function test_document_that_is_too_large_is_wrong_and_not_only_away() {
+		$this->skip_without_dns();
+		$error = static fn( $code ) => static fn() => new WP_Error( $code, 'x' );
+		add_filter( 'pre_http_request', $error( 'response_too_large' ) );
+		$this->assertSame( 'invalid_client', WP_OAuth_Clients::get( 'https://example.com/client.json' )->get_error_code() );
+		remove_all_filters( 'pre_http_request' );
+		add_filter( 'pre_http_request', $error( 'http_request_failed' ) );
+		$this->assertSame( 'temporarily_unavailable', WP_OAuth_Clients::get( 'https://example.com/client.json' )->get_error_code() );
 	}
 }

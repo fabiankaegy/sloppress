@@ -340,10 +340,14 @@ class WP_Admin_App_Screen {
 			// "Upload Plugin" also has the text for the way back.
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads.
 			$label   = $link->querySelector( 'upload' === ( $_GET['tab'] ?? '' ) ? '.browse' : '.upload' ) ?? $link;
-			$links[] = array(
+			$entry   = array(
 				'label' => self::get_text( $label ),
 				'url'   => $link->getAttribute( 'href' ),
 			);
+			// Plugins print one from any hook inside of a screen, and some run twice, such as above and below a table.
+			if ( ! in_array( $entry, $links, true ) ) {
+				$links[] = $entry;
+			}
 			if ( $link->hasAttribute( 'href' ) ) {
 				$link->remove();
 			}
