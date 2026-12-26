@@ -490,6 +490,7 @@ require ABSPATH . WPINC . '/pattern-instances.php';
 require ABSPATH . WPINC . '/class-wp-uses-finder.php';
 require ABSPATH . WPINC . '/class-wp-uses-index.php';
 require ABSPATH . WPINC . '/uses.php';
+require ABSPATH . WPINC . '/gaps.php';
 require ABSPATH . WPINC . '/class-wp-change-log.php';
 require ABSPATH . WPINC . '/changes.php';
 require ABSPATH . WPINC . '/class-wp-block-supports.php';

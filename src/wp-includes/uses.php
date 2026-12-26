@@ -184,6 +184,9 @@ function _wp_get_use_keys( string $type, $id ): array {
 		case 'nav_menu':
 			return wp_get_nav_menu_object( (int) $id ) ? array( 'classic-menu:' . (int) $id ) : array();
 
+		case 'gap':
+			return wp_get_gap( $id ) ? array( "gap:$id" ) : array();
+
 		case 'site_fact':
 			return isset( wp_get_site_facts()[ $id ] ) ? array( "fact:$id" ) : array();
 
@@ -739,6 +742,10 @@ function _wp_current_user_can_get_uses( string $type, $id ): bool {
 	if ( 'wp_block' === $type || 'attachment' === $type ) {
 		// That something does not exist is no secret, and a better answer than that the user can't see it.
 		return current_user_can( 'edit_posts' ) && ( ! is_numeric( $id ) || ! get_post( (int) $id ) || current_user_can( 'read_post', (int) $id ) );
+	}
+
+	if ( 'gap' === $type ) {
+		return current_user_can( 'edit_posts' );
 	}
 
 	return current_user_can( 'site_fact' === $type ? 'manage_options' : 'edit_theme_options' );
