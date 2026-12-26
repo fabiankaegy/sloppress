@@ -436,14 +436,15 @@ function wp_work_on_run( WP_Run $run, float $seconds = 20, float $wait = 0 ): WP
 	}
 
 	$start = microtime( true );
-	WP_Run_Worker::work( $run->id, $seconds );
+	// The run does not see the request, but the code after this needs it.
+	WP_Run_Request::keep( static fn() => WP_Run_Worker::work( $run->id, $seconds ) );
 	$run->refresh();
 
 	while ( ! WP_Run_Worker::is_working() && in_array( $run->state, array( 'queued', 'running' ), true ) && microtime( true ) - $start < $wait ) {
 		// Somebody has to do it, also when that one dies meanwhile.
 		WP_Run_Worker::expect();
 		sleep( 1 );
-		WP_Run_Worker::work( $run->id, max( 1, $start + $wait - microtime( true ) ) );
+		WP_Run_Request::keep( static fn() => WP_Run_Worker::work( $run->id, max( 1, $start + $wait - microtime( true ) ) ) );
 		$run->refresh();
 	}
 
@@ -463,6 +464,10 @@ function wp_work_on_run( WP_Run $run, float $seconds = 20, float $wait = 0 ): WP
  * @return bool Whether this PHP can do it.
  */
 function _wp_finish_request(): bool {
+	if ( PHP_SESSION_ACTIVE === session_status() ) {
+		// A plugin can have one. The next page of the same person would wait for it, as long as this request takes.
+		session_write_close();
+	}
 	if ( function_exists( 'fastcgi_finish_request' ) ) {
 		return fastcgi_finish_request();
 	}

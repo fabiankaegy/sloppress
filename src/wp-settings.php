@@ -346,6 +346,7 @@ require ABSPATH . WPINC . '/runs/class-wp-run-pause.php';
 require ABSPATH . WPINC . '/runs/class-wp-run-types-registry.php';
 require ABSPATH . WPINC . '/runs/class-wp-run-store.php';
 require ABSPATH . WPINC . '/runs/class-wp-run-owner.php';
+require ABSPATH . WPINC . '/runs/class-wp-run-request.php';
 require ABSPATH . WPINC . '/runs/class-wp-run-worker.php';
 require ABSPATH . WPINC . '/runs/class-wp-run.php';
 require ABSPATH . WPINC . '/runs/class-wp-run-host-check.php';

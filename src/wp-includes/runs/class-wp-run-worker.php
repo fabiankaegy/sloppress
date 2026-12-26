@@ -337,6 +337,9 @@ final class WP_Run_Worker {
 			self::learn_from_death( (int) $row['worker_seen'] - (int) $row['worker_since'] );
 		}
 
+		// Before anything runs with the rights of the owner. Nothing brings it back, see wp_work_on_run().
+		WP_Run_Request::forget();
+
 		self::expect_death();
 		ignore_user_abort( true );
 		if ( function_exists( 'set_time_limit' ) ) {
@@ -1264,6 +1267,15 @@ final class WP_Run_Worker {
 	}
 
 	/**
+	 * Says that this request belongs to a run, so it does not look after others as a visit does.
+	 *
+	 * @since 7.3.0
+	 */
+	public static function has_looked(): void {
+		self::$has_looked = true;
+	}
+
+	/**
 	 * Finds the next worker, after the answer to the browser.
 	 *
 	 * @since 7.3.0
@@ -1280,9 +1292,11 @@ final class WP_Run_Worker {
 	 *
 	 * @param bool $can_wait Optional. Whether nobody waits for this request, so that it can stay until a run goes on
 	 *                       that only paused. Default false.
+	 * @param bool $is_visit Optional. Whether this is only a visit. It does nothing when somebody else has just sent such
+	 *                       a request, because that one can still wait for a PHP worker. Default false.
 	 */
-	public static function expect( bool $can_wait = false ): void {
-		self::$has_looked = true;
+	public static function expect( bool $can_wait = false, bool $is_visit = false ): void {
+		self::has_looked();
 
 		$id = self::has_loopback() ? WP_Run_Store::get_next() : null;
 		if ( ! $id && $can_wait && self::has_loopback() ) {
@@ -1292,7 +1306,8 @@ final class WP_Run_Worker {
 				$id = WP_Run_Store::get_next();
 			}
 		}
-		if ( ! $id ) {
+		$ticket = $id ? WP_Run_Store::create_ticket( $id, $is_visit ? 10 : 0 ) : '';
+		if ( '' === $ticket ) {
 			return;
 		}
 
@@ -1307,7 +1322,7 @@ final class WP_Run_Worker {
 				'body'      => array(
 					'action' => 'continue_run',
 					'run'    => $id,
-					'ticket' => WP_Run_Store::create_ticket( $id ),
+					'ticket' => $ticket,
 				),
 			)
 		);
@@ -1382,7 +1397,11 @@ final class WP_Run_Worker {
 			return;
 		}
 		if ( self::has_loopback() ) {
-			self::expect();
+			self::expect( false, true );
+			return;
+		}
+		if ( WP_Run_Request::has_body() ) {
+			// The next visit does it, see WP_Run_Request.
 			return;
 		}
 		// Nobody waits for it, so it can take as long as any other worker without a browser. But a small host has only a few
@@ -1412,6 +1431,12 @@ final class WP_Run_Worker {
 	 */
 	public static function continue_runs( $seconds = null ): void {
 		wp_clear_scheduled_hook( self::CRON_HOOK );
+
+		if ( WP_Run_Request::has_body() ) {
+			// Anybody can open wp-cron.php, and it only refuses a body that PHP has read as a form.
+			wp_schedule_single_event( time(), self::CRON_HOOK );
+			return;
+		}
 
 		$id = WP_Run_Store::get_next();
 		if ( $id ) {
