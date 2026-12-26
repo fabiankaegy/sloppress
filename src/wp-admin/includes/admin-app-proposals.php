@@ -221,10 +221,11 @@ function wp_admin_app_publish_proposal( $id, $version ) {
 /**
  * Declines a proposal.
  *
- * @param mixed $id The proposal.
+ * @param mixed $id      The proposal.
+ * @param mixed $version Optional. What the person has seen. In the list, that is nothing.
  * @return array The `error`, or an empty string.
  */
-function wp_admin_app_decline_proposal( $id ) {
-	$result = wp_decline_proposal( (int) $id );
+function wp_admin_app_decline_proposal( $id, $version = '' ) {
+	$result = wp_decline_proposal( (int) $id, is_string( $version ) ? $version : '' );
 	return array( 'error' => is_wp_error( $result ) ? $result->get_error_message() : '' );
 }

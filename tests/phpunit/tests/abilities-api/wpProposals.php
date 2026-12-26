@@ -217,6 +217,115 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$this->assertTrue( wp_get_proposal_changes( wp_get_proposal( $second ) )['is_outdated'], 'The second one says that the first one is there now.' );
 	}
 
+	/**
+	 * Proposes a new title for somebody who has several apps.
+	 */
+	private function propose_from( int $page, array $callers, array $data ) {
+		return wp_run_as_ability_caller(
+			$callers + array( 'type' => 'app' ),
+			static fn() => wp_get_ability( 'core/content-update' )->execute(
+				array(
+					'where' => array(
+						'type' => 'page',
+						'id'   => $page,
+					),
+					'data'  => $data,
+				)
+			)
+		);
+	}
+
+	public function test_each_app_has_one_proposal(): void {
+		$page = $this->create_page();
+		$get  = fn( string $id, array $data ) => $this->propose_from( $page, array( 'id' => $id ), $data )->get_error_data();
+
+		$one = $get( 'one', array( 'title' => 'From one' ) );
+		$two = $get( 'two', array( 'title' => 'From two' ) );
+		$this->assertFalse( $one['replaced'] );
+		$this->assertFalse( $two['replaced'] );
+		$this->assertCount( 2, _wp_get_proposals_to_decide() );
+		$unknown = $this->propose( $page, array( 'title' => 'From nobody knows' ) );
+		$this->assertSame( 'proposal_exists', $this->update( $page, array( 'title' => 'Again' ) )->get_error_code(), 'It could be another app.' );
+
+		$this->assertNotWPError( wp_publish_proposal( $two['proposal'], $this->get_version( $two['proposal'] ) ) );
+		$this->assertSame( 'From two', get_post( $page )->post_title );
+		foreach ( array( $one['proposal'], $unknown ) as $id ) {
+			$this->assertTrue( wp_get_proposal_changes( wp_get_proposal( $id ) )['is_outdated'] );
+		}
+	}
+
+	public function test_the_next_one_of_the_same_app_takes_the_place(): void {
+		$page  = $this->create_page();
+		$first = $this->propose_from( $page, array( 'id' => 'one' ), array( 'title' => 'First' ) )->get_error_data();
+		$seen  = $this->get_version( $first['proposal'] );
+
+		$next = $this->propose_from( $page, array( 'id' => 'one' ), array( 'content' => 'Second' ) );
+		$this->assertTrue( $next->get_error_data()['replaced'] );
+		$this->assertStringContainsString( 'took the place', $next->get_error_message() );
+		$this->assertSame( $first['url'], $next->get_error_data()['url'], 'The person may have the link already.' );
+		$proposal = wp_get_proposal( $first['proposal'] );
+		$this->assertSame( array( 'post_content' ), array_keys( wp_get_proposal_changes( $proposal )['fields'] ) );
+		$this->assertSame( 'Hours', $proposal->post_title );
+
+		// The person has seen the first one, and decides nothing about the second one.
+		$this->assertSame( 'proposal_outdated', wp_publish_proposal( $first['proposal'], $seen )->get_error_code() );
+		$this->assertSame( 'proposal_outdated', wp_decline_proposal( $first['proposal'], $seen )->get_error_code() );
+		$this->assertSame( self::BLOCKS, get_post( $page )->post_content );
+		$this->assertNotNull( wp_get_proposal( $first['proposal'] ) );
+
+		$seen = $this->get_version( $first['proposal'] );
+		wp_update_post(
+			array(
+				'ID'           => $page,
+				'post_content' => 'By hand',
+			)
+		);
+		$this->assertTrue( wp_decline_proposal( $first['proposal'], $seen ), 'Declining does not depend on the post.' );
+	}
+
+	public function test_a_new_reason_is_another_proposal(): void {
+		$page = $this->create_page();
+		$get  = fn( string $reason ) => wp_run_as_ability_caller(
+			array(
+				'type' => 'app',
+				'id'   => 'one',
+			),
+			static fn() => wp_create_proposal( $page, array( 'post_title' => 'New' ), 'One', $reason )
+		);
+		$id   = $get( 'A typo.' );
+		$seen = $this->get_version( $id );
+		$this->assertSame( $id, $get( 'The boss wants it.' ) );
+		$this->assertNotSame( $seen, $this->get_version( $id ) );
+	}
+
+	public function test_nobody_replaces_the_proposal_of_somebody_else(): void {
+		$page  = $this->create_page();
+		$app   = array( 'id' => 'one' );
+		$first = $this->propose_from( $page, $app, array( 'title' => 'Mine' ) )->get_error_data()['proposal'];
+
+		// The same app for another person.
+		wp_set_current_user( self::$other );
+		$second = $this->propose_from( $page, $app, array( 'title' => 'Of the other' ) )->get_error_data()['proposal'];
+		$this->assertNotSame( $first, $second );
+
+		// Another app that runs an ability for it, or that it runs one for.
+		wp_set_current_user( self::$editor );
+		$inside = wp_run_as_ability_caller( array( 'type' => 'ai', 'id' => 'automation:12' ), fn() => $this->propose_from( $page, $app, array( 'title' => 'Inside' ) ) )->get_error_data(); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$this->assertFalse( $inside['replaced'] );
+		$ai = $this->propose_from( $page, array( 'type' => 'ai' ) + $app, array( 'title' => 'AI' ) )->get_error_data();
+		$this->assertFalse( $ai['replaced'] );
+		$this->assertSame( 'Mine', wp_get_proposal( $first )->post_title );
+	}
+
+	public function test_an_app_with_many_names_can_not_fill_the_list(): void {
+		$page = $this->create_page();
+		for ( $i = 0; $i < WP_PROPOSALS_PER_PERSON; $i++ ) {
+			$this->assertSame( 'proposal_saved', $this->propose_from( $page, array( 'id' => "app-$i" ), array( 'title' => "Title $i" ) )->get_error_code() );
+		}
+		$this->assertSame( 'too_many_proposals', $this->propose_from( $page, array( 'id' => 'more' ), array( 'title' => 'x' ) )->get_error_code() );
+		$this->assertTrue( $this->propose_from( $page, array( 'id' => 'app-1' ), array( 'title' => 'y' ) )->get_error_data()['replaced'], 'Its own can still change.' );
+	}
+
 	public function test_an_agent_never_decides(): void {
 		$id      = $this->propose( $this->create_page() );
 		$version = $this->get_version( $id );

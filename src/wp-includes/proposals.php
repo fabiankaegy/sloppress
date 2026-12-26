@@ -23,7 +23,19 @@
 const WP_PROPOSAL_KEY = '_wp_proposal';
 
 /**
+ * How many proposals for one post can wait at the same time, for one person. An app can come back with a new ID.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+const WP_PROPOSALS_PER_PERSON = 10;
+
+/**
  * Stores a proposal in place of a change.
+ *
+ * Each app of a person has one for each post. The next one of the same app takes its place, and keeps its address. It is
+ * about the post as it is now, so it does not have the changes of the one before. When nobody knows which app it is, the
+ * first one stays.
  *
  * @since 7.3.0
  *
@@ -43,16 +55,33 @@ function wp_create_proposal( int $post_id, array $changes, string $app = '', str
 	if ( $changes === $base ) {
 		return new WP_Error( 'proposal_empty', __( 'This changes nothing.' ), array( 'status' => 400 ) );
 	}
-	foreach ( wp_get_proposals( array( 'post_parent' => $post_id, 'author' => get_current_user_id() ) ) as $open ) { // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+	$source = _wp_get_proposal_source( wp_get_ability_callers() );
+	$open   = wp_get_proposals(
+		array(
+			'post_parent' => $post_id,
+			'author'      => get_current_user_id(),
+		)
+	);
+	$before = null;
+	foreach ( $open as $other ) {
+		if ( _wp_get_proposal_meta( $other )['source'] === $source ) {
+			$before = $other;
+		}
+	}
+	if ( $before && '' === $source ) {
+		// Nobody knows if it is from the same app, so it must not take the place of the first one.
 		return new WP_Error(
 			'proposal_exists',
 			sprintf(
 				/* translators: %s: URL. */
 				__( 'There is already a proposal for this that waits for a person, and a second one would not have its changes. A person has to publish or decline it first: %s Then send all changes in one call.' ),
-				wp_get_proposal_url( $open->ID )
+				wp_get_proposal_url( $before->ID )
 			),
 			array( 'status' => 409 )
 		);
+	}
+	if ( ! $before && count( $open ) >= WP_PROPOSALS_PER_PERSON ) {
+		return new WP_Error( 'too_many_proposals', __( 'Too many proposals for this wait for a person. Somebody has to decide about them first.' ), array( 'status' => 429 ) );
 	}
 
 	// The page as it is now, if it has no revision yet. Otherwise nobody could see what changed after the proposal.
@@ -62,6 +91,7 @@ function wp_create_proposal( int $post_id, array $changes, string $app = '', str
 	$id  = wp_insert_post(
 		wp_slash(
 			array(
+				'ID'             => $before ? $before->ID : 0,
 				'post_type'      => 'revision',
 				'post_status'    => 'pending',
 				'post_parent'    => $post_id,
@@ -89,11 +119,52 @@ function wp_create_proposal( int $post_id, array $changes, string $app = '', str
 					'base'   => $base,
 					'app'    => $app,
 					'reason' => _wp_get_reason_of_app( $reason ),
+					'source' => $source,
 				)
 			)
 		);
 	}
 	return $id;
+}
+
+/**
+ * Returns what a proposal is from: the app, and what works for it. People see its name and not this.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array[] $callers See wp_get_ability_callers().
+ * @return string The source. An empty string when one of them does not say which one it is.
+ */
+function _wp_get_proposal_source( array $callers ): string {
+	$ids = array();
+	foreach ( $callers as $caller ) {
+		if ( ! is_scalar( $caller['id'] ?? null ) || '' === (string) $caller['id'] ) {
+			return '';
+		}
+		$ids[] = array( (string) $caller['type'], (string) $caller['id'] );
+	}
+	return $ids ? md5( (string) wp_json_encode( $ids ) ) : '';
+}
+
+/**
+ * Returns what is stored about a proposal, next to the text.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Post $proposal The proposal.
+ * @return array{ base: array, app: string, reason: string, source: string } What is stored.
+ */
+function _wp_get_proposal_meta( WP_Post $proposal ): array {
+	$meta = get_metadata( 'post', $proposal->ID, WP_PROPOSAL_KEY, true );
+	$meta = is_array( $meta ) ? $meta : array();
+	return array(
+		'base'   => (array) ( $meta['base'] ?? array() ),
+		'app'    => (string) ( $meta['app'] ?? '' ),
+		'reason' => (string) ( $meta['reason'] ?? '' ),
+		'source' => (string) ( $meta['source'] ?? '' ),
+	);
 }
 
 /**
@@ -258,7 +329,7 @@ function _wp_register_proposal_routes(): void {
 				$post     = $proposal ? $proposal->post_parent : 0;
 				$result   = 'publish' === $request['action']
 					? wp_publish_proposal( (int) $request['id'], $request['version'] )
-					: wp_decline_proposal( (int) $request['id'] );
+					: wp_decline_proposal( (int) $request['id'], $request['version'] );
 				return is_wp_error( $result ) ? $result : array(
 					'url' => add_query_arg(
 						array(
@@ -284,16 +355,17 @@ function _wp_register_proposal_routes(): void {
  *
  *     @type array[] $fields      By the name of the field in the post: `base`, `current` and `proposed`.
  *     @type bool    $is_outdated Whether one of these fields has changed since the proposal was made.
- *     @type string  $version     Stands for the fields as they are now. Publishing needs it.
+ *     @type string  $version     Stands for the fields as they are now, and for the proposal, which its app can replace.
+ *                                Publishing needs it.
  *     @type string  $app         The name of the app that made it.
  *     @type string  $reason      Why, as the app says it. It is plain text, and nobody has checked it.
  * }
  */
 function wp_get_proposal_changes( WP_Post $proposal ): array {
 	$post   = get_post( $proposal->post_parent );
-	$meta   = get_metadata( 'post', $proposal->ID, WP_PROPOSAL_KEY, true );
+	$meta   = _wp_get_proposal_meta( $proposal );
 	$fields = array();
-	foreach ( (array) ( $meta['base'] ?? array() ) as $name => $base ) {
+	foreach ( $meta['base'] as $name => $base ) {
 		$fields[ $name ] = array(
 			'base'     => $base,
 			'current'  => $post->$name,
@@ -304,9 +376,9 @@ function wp_get_proposal_changes( WP_Post $proposal ): array {
 		'fields'      => $fields,
 		// Somebody can have made the same change by hand.
 		'is_outdated' => (bool) array_filter( $fields, static fn( $field ) => $field['current'] !== $field['base'] && $field['current'] !== $field['proposed'] ),
-		'version'     => md5( (string) wp_json_encode( array_column( $fields, 'current' ) ) ),
-		'app'         => (string) ( $meta['app'] ?? '' ),
-		'reason'      => (string) ( $meta['reason'] ?? '' ),
+		'version'     => md5( (string) wp_json_encode( array_column( $fields, 'current' ) ) ) . '-' . md5( (string) wp_json_encode( array( array_map( static fn( $field ) => $field['proposed'], $fields ), $meta ) ) ),
+		'app'         => $meta['app'],
+		'reason'      => $meta['reason'],
 	);
 }
 
@@ -456,16 +528,22 @@ function wp_publish_proposal( int $id, string $version ) {
  *
  * @since 7.3.0
  *
- * @param int $id The proposal.
+ * @param int    $id      The proposal.
+ * @param string $version Optional. The `version` of wp_get_proposal_changes() that the person has seen. When the app has
+ *                        sent another proposal in its place since then, that one stays.
  * @return true|WP_Error True, or an error.
  */
-function wp_decline_proposal( int $id ) {
+function wp_decline_proposal( int $id, string $version = '' ) {
 	$proposal = wp_get_proposal( $id );
 	if ( ! $proposal ) {
 		return new WP_Error( 'proposal_not_found', __( 'Somebody has already decided about this proposal.' ), array( 'status' => 404 ) );
 	}
 	if ( ! wp_can_decide_proposal( $proposal ) ) {
 		return new WP_Error( 'proposal_not_allowed', __( 'Only a person who can publish this can decide.' ), array( 'status' => 403 ) );
+	}
+	// It does not matter if the post changed.
+	if ( '' !== $version && ! hash_equals( (string) strstr( wp_get_proposal_changes( $proposal )['version'], '-' ), (string) strstr( $version, '-' ) ) ) {
+		return new WP_Error( 'proposal_outdated', __( 'There is a newer proposal from the same app in its place. Nothing was declined. Look at the changes again.' ), array( 'status' => 409 ) );
 	}
 	wp_delete_post_revision( $id );
 	return true;
@@ -531,20 +609,26 @@ function _wp_propose_with_ability( callable $execute, $input ): WP_Error {
 		return new WP_Error( 'proposal_not_possible', sprintf( $message, str_replace( 'post_', '', implode( ', ', $others ) ) ), array( 'status' => 403 ) );
 	}
 
-	$id = wp_create_proposal( $post->ID, $changes, _wp_get_ability_caller_name( wp_get_ability_callers()[0] ), (string) ( $input['reason'] ?? '' ) );
+	$before = array_column( wp_get_proposals( array( 'post_parent' => $post->ID ) ), 'ID' );
+	$id     = wp_create_proposal( $post->ID, $changes, _wp_get_ability_caller_name( wp_get_ability_callers()[0] ), (string) ( $input['reason'] ?? '' ) );
 	if ( is_wp_error( $id ) ) {
 		return $id;
 	}
+	$is_new = ! in_array( $id, $before, true );
 	return new WP_Error(
 		'proposal_saved',
 		sprintf(
-			/* translators: %s: URL. */
-			__( 'The change is saved as a proposal, and nothing has changed for visitors. A person has to look at it and publish it. Give them this link: %s Do not send the change again.' ),
+			$is_new
+				/* translators: %s: URL. */
+				? __( 'The change is saved as a proposal, and nothing has changed for visitors. A person has to look at it and publish it. Give them this link: %s Do not send the change again.' )
+				/* translators: %s: URL. */
+				: __( 'This took the place of your last proposal for this, which nobody had decided about. It only has the changes of this call. If something from the last one is missing, send all changes in one call. Nothing has changed for visitors. A person has to look at it and publish it, at the same link: %s' ),
 			wp_get_proposal_url( $id )
 		),
 		array(
 			'status'   => 202,
 			'proposal' => $id,
+			'replaced' => ! $is_new,
 			'url'      => wp_get_proposal_url( $id ),
 		)
 	);

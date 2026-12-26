@@ -838,6 +838,8 @@ export const editProposal =
 				apiFetch( {
 					path: `/wp-block-editor/v1/proposals/${ proposal.id }/decline`,
 					method: 'POST',
+					// A newer one of the same app stays.
+					data: { version: proposal.version },
 				} ).catch( () => {
 					// It is still in the list, where a person can decline it.
 				} );
