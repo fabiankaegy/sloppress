@@ -370,6 +370,8 @@ require ABSPATH . WPINC . '/abilities.php';
 require ABSPATH . WPINC . '/ask-person.php';
 require ABSPATH . WPINC . '/ability-questions.php';
 require ABSPATH . WPINC . '/class-wp-ability-content-check.php';
+require ABSPATH . WPINC . '/class-wp-ability-question.php';
+require ABSPATH . WPINC . '/class-wp-ability-approval.php';
 require ABSPATH . WPINC . '/mcp.php';
 require ABSPATH . WPINC . '/skills.php';
 require ABSPATH . WPINC . '/rest-api.php';

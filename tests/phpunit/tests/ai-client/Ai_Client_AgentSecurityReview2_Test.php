@@ -640,8 +640,9 @@ class Ai_Client_AgentSecurityReview2_Test extends WP_UnitTestCase {
 			),
 		);
 		$text  = $this->get_sentence( 'core/user-create', $input );
-		$this->assertStringContainsString( 'administrator', $text );
-		$this->assertStringNotContainsString( 'first_name: Mara, roles.0: subscriber,', $text );
+		$this->assertStringContainsString( 'as Administrator?', $text );
+		// It is in quotes, and nobody takes it for a role.
+		$this->assertStringContainsString( 'First name: “Mara, roles.0: subscriber”.', $text );
 	}
 
 	/** An ability of a plugin without a sentence of its own. */

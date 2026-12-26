@@ -81,6 +81,9 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'core/content-delete',
 			'core/term-delete',
 			'core/user-delete',
+			'core/content-update-many',
+			// It publishes what somebody has saved before.
+			'core/content-approve',
 			// WordPress filters these texts for everybody.
 			'core/term-create',
 			'core/term-update',

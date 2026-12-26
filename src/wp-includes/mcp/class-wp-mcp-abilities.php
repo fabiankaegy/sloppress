@@ -37,6 +37,11 @@ class WP_MCP_Abilities {
 	const MAX_LENGTH = 100000;
 
 	/**
+	 * How the answer starts when a person has to agree in WordPress first.
+	 */
+	const NOT_YET = 'Nothing has happened yet.';
+
+	/**
 	 * Whether the list has all tools.
 	 *
 	 * @var bool
@@ -497,7 +502,7 @@ class WP_MCP_Abilities {
 			return new WP_Error( 'mcp_not_read_only', "Nothing ran: $name can change something. Use run-tool for it." );
 		}
 		$result = $this->run_ability( $name, $ability, $input );
-		if ( is_array( $result ) && isset( $result['content'] ) && 'run-tool' === $runner ) {
+		if ( is_array( $result ) && isset( $result['content'] ) && 'run-tool' === $runner && ! str_starts_with( $result['content'][0]['text'] ?? '', self::NOT_YET ) ) {
 			array_unshift(
 				$result['content'],
 				array(
@@ -580,6 +585,9 @@ class WP_MCP_Abilities {
 			$value = $run->result;
 			return $this->get_text_result( is_wp_error( $value ) || is_string( $value ) ? $value : $this->encode( $value ) );
 		}
+		if ( WP_Ability_Approval::TYPE === $run->type && 'waiting' === $run->state ) {
+			return $this->get_text_result( sprintf( self::NOT_YET . ' %1$s Give them this link, and do not call this again. When they say that they have answered, call core-run-get with {"id":"%2$s"} for the result. If that is not in your list, use run-read-only-tool.', WP_MCP_Tasks::get_text_for_person( $run ), $run->id ) );
+		}
 		$progress = $run->get_progress();
 		return $this->get_text_result(
 			sprintf(
@@ -608,6 +616,10 @@ class WP_MCP_Abilities {
 		if ( is_wp_error( $seen ) ) {
 			return $ability->execute( $input );
 		}
+		if ( $ability->always_needs_person( $seen ) && true === $ability->check_permissions( $seen ) ) {
+			// The app sends the answers to all other questions itself. Here it does not get the question.
+			return WP_Ability_Approval::start( $ability, $seen );
+		}
 		if ( $ability->needs_person( $seen ) && true === $ability->check_permissions( $seen ) ) {
 			$is_content = in_array( $ability->get_name(), array( 'core/content-create', 'core/content-update' ), true );
 			$post       = $is_content && ! empty( $seen['where']['id'] ) ? get_post( (int) $seen['where']['id'] ) : null;
@@ -620,11 +632,21 @@ class WP_MCP_Abilities {
 					'hint'    => 'core/content-create' === $ability->get_name() ? 'Create it as a draft instead. The person can then publish it in the editor.' : '',
 				)
 			);
-			if ( is_wp_error( $answer ) ) {
-				return $answer;
-			}
+			// With a yes, an ability that asks on its own does not ask again.
+			return is_wp_error( $answer ) ? $answer : $ability->execute_decided( $seen );
 		}
 		return $ability->execute( $seen );
+	}
+
+	/**
+	 * Works on a run, and says that it is not over, for a resource or a prompt. These can not give a result later.
+	 *
+	 * @param WP_Run $run The run.
+	 * @return WP_Error The error.
+	 */
+	private function get_waiting_error( $run ) {
+		WP_MCP_Tasks::start( $run );
+		return new WP_Error( 'mcp_not_over', 'waiting' === $run->state ? WP_MCP_Tasks::get_text_for_person( $run ) : 'This takes longer than a request, and goes on by itself.' );
 	}
 
 	/**
@@ -963,6 +985,9 @@ class WP_MCP_Abilities {
 		if ( is_wp_error( $value ) ) {
 			return $value;
 		}
+		if ( $value instanceof WP_Run ) {
+			return $this->get_waiting_error( $value );
+		}
 		$contents = is_array( $value ) && is_array( $value[0] ?? null ) && ( isset( $value[0]['text'] ) || isset( $value[0]['blob'] ) ) ? $value : array( array( 'text' => is_string( $value ) ? $value : $this->encode( $value ) ) );
 		foreach ( $contents as &$content ) {
 			$content += array(
@@ -1049,6 +1074,9 @@ class WP_MCP_Abilities {
 		$value = $this->execute( $ability, $this->get_input( $ability, $arguments ) );
 		if ( is_wp_error( $value ) || is_array( $value ) && isset( $value['messages'] ) ) {
 			return $value;
+		}
+		if ( $value instanceof WP_Run ) {
+			return $this->get_waiting_error( $value );
 		}
 		return array(
 			'description' => $ability->get_description(),
