@@ -226,10 +226,11 @@ function wp_admin_app_get_row_sorting() {
  * Enqueues what every screen of the app needs.
  */
 function wp_admin_app_enqueue() {
-	if ( wp_style_is( 'wp-admin-app' ) ) {
+	if ( has_action( 'admin_footer', 'wp_admin_app_print_prefetch_script' ) ) {
 		return;
 	}
-	wp_enqueue_style( 'wp-admin-app' );
+	wp_admin_app_enqueue_style( 'wp-admin-app' );
+	wp_admin_app_enqueue_header_actions();
 	// Shows a post right after the click, while the page of the editor loads.
 	wp_enqueue_script( 'editor-first-frame' );
 	remove_action( 'admin_head', 'wp_prefetch_admin_assets' );
@@ -240,6 +241,22 @@ function wp_admin_app_enqueue() {
 	add_action( 'admin_print_styles', 'wp_admin_app_replace_transition', 0 );
 	// Scripts of the admin expect that everything they listen to is gone on the next screen.
 	wp_add_inline_script( 'jquery-core', (string) file_get_contents( ABSPATH . 'wp-admin/js/admin-app-listeners' . wp_scripts_get_suffix() . '.js' ) );
+}
+
+/**
+ * Enqueues a stylesheet of the app after the ones of WordPress and plugins, on every screen.
+ *
+ * Some screens prepare the app before `admin-header.php` adds the first stylesheet. The rules of the app have the
+ * same weight as many in `common.css`, so the order decides which ones count.
+ *
+ * @param string $handle The name of the stylesheet.
+ */
+function wp_admin_app_enqueue_style( $handle ) {
+	if ( did_action( 'admin_enqueue_scripts' ) ) {
+		wp_enqueue_style( $handle );
+	} else {
+		add_action( 'admin_enqueue_scripts', static fn() => wp_enqueue_style( $handle ), PHP_INT_MAX );
+	}
 }
 
 /**
@@ -321,7 +338,7 @@ function wp_admin_app_init( $request, $classic_url = '' ) {
 	wp_admin_app_enqueue();
 	$page_style = wp_get_admin_app_pages()[ $request['page'] ?? '' ]['script'] ?? '';
 	if ( wp_style_is( $page_style, 'registered' ) ) {
-		wp_enqueue_style( $page_style );
+		wp_admin_app_enqueue_style( $page_style );
 	}
 	add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
 
@@ -662,7 +679,10 @@ function wp_admin_app_get_data( $request ) {
 	$data = array( 'nonce' => wp_create_nonce( 'admin-app' ) ) + ( $GLOBALS['wp_admin_app_result'] ?? array() );
 	if ( isset( $request['error'] ) ) {
 		return $data + array(
-			'screen' => array( 'title' => $request['error']['title'] ) + wp_admin_app_get_screen(),
+			'screen' => array(
+				'title'         => $request['error']['title'],
+				'headerActions' => array(),
+			) + wp_admin_app_get_screen(),
 			'error'  => $request['error'] + array( 'homeUrl' => self_admin_url() ),
 		);
 	}
@@ -901,6 +921,7 @@ function wp_admin_app_get_screen() {
 		),
 		'hasScreenSettings' => has_filter( 'screen_settings' ),
 		'hasHelp'           => (bool) get_current_screen()?->get_help_tabs(),
+		'headerActions'     => wp_admin_app_get_header_actions(),
 	);
 }
 
@@ -1218,6 +1239,7 @@ function wp_admin_app_get_plugin_modules( $post_type ) {
 		'fields'  => array(),
 		'actions' => array(),
 	);
+	$allowed = array_column( _wp_get_allowed_entity_actions( 'postType', $post_type ), 'id' );
 	foreach ( array(
 		'fields'  => wp_get_registered_entity_field_modules( 'postType', $post_type ),
 		'actions' => wp_get_registered_entity_action_modules( 'postType', $post_type ),
@@ -1225,7 +1247,7 @@ function wp_admin_app_get_plugin_modules( $post_type ) {
 		foreach ( $registered as $module ) {
 			// The app has its own version of those from core.
 			if ( ! str_starts_with( $module['id'], '@wordpress/core-' ) ) {
-				foreach ( $module[ $type ] as $id ) {
+				foreach ( 'actions' === $type ? array_intersect( $module['actions'], $allowed ) : $module['fields'] as $id ) {
 					$modules[ $type ][ $id ][] = $module['id'];
 				}
 			}
@@ -1235,7 +1257,8 @@ function wp_admin_app_get_plugin_modules( $post_type ) {
 }
 
 /**
- * Returns the registered actions of plugins.
+ * Returns the registered actions of plugins for the items of a list. For its header, see
+ * wp_admin_app_get_header_actions().
  *
  * @param string  $post_type The post type.
  * @param array[] $modules   The IDs of their script modules, by the ID of the action.
@@ -1243,9 +1266,9 @@ function wp_admin_app_get_plugin_modules( $post_type ) {
  */
 function wp_admin_app_get_plugin_actions( $post_type, $modules ) {
 	$actions = array();
-	foreach ( wp_get_registered_entity_actions( 'postType', $post_type ) as $action ) {
+	foreach ( _wp_get_allowed_entity_actions( 'postType', $post_type ) as $action ) {
 		// Only JavaScript can run an action.
-		if ( 'core' !== $action['origin']['registeredBy'] && isset( $modules[ $action['id'] ] ) ) {
+		if ( 'core' !== $action['origin']['registeredBy'] && 'page-header' !== ( $action['context'] ?? '' ) && isset( $modules[ $action['id'] ] ) ) {
 			unset( $action['origin'] );
 			$actions[] = array( 'modules' => $modules[ $action['id'] ] ) + $action;
 		}
