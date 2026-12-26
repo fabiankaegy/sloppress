@@ -43,6 +43,8 @@ export interface Run< Result = any > {
 	changes: number;
 	/** How many seconds it may work until a person decides if it goes on. */
 	time_limit: number;
+	/** Why that is less than what was asked for. Only in the answer to the request that starts it. */
+	time_limit_note?: string;
 	/** Not in lists. */
 	input?: any;
 	progress: {

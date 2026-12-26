@@ -339,6 +339,9 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 /**
  * Returns how long a run may work until a person decides if it goes on.
  *
+ * Only a person who is logged in with a browser can choose more than the default, because the work can cost money. An app
+ * gets the default at most, and so does code without such a person, such as WP-Cron.
+ *
  * @since 7.3.0
  *
  * @param int|null $seconds What somebody has asked for. Null for the default.
@@ -346,20 +349,21 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
  * @return int Seconds, a minute at least. Not more than the site allows.
  */
 function wp_get_run_time_limit( ?int $seconds, string $type ): int {
-	if ( null === $seconds ) {
-		/**
-		 * Filters how long a run may work when nobody says it at its start.
-		 *
-		 * @since 7.3.0
-		 *
-		 * @param int    $seconds Seconds. Default an hour.
-		 * @param string $type    Name of the run type.
-		 */
-		$seconds = (int) apply_filters( 'wp_default_run_time_limit', HOUR_IN_SECONDS, $type );
+	/**
+	 * Filters how long a run may work when nobody says it at its start, and how much an app can ask for.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $seconds Seconds. Default an hour.
+	 * @param string $type    Name of the run type.
+	 */
+	$default = (int) apply_filters( 'wp_default_run_time_limit', HOUR_IN_SECONDS, $type );
+	if ( null === $seconds || ( $seconds > $default && ! WP_Run_Owner::is_person() ) ) {
+		$seconds = $default;
 	}
 
 	/**
-	 * Filters the highest time that somebody can give a run at its start. A person can add the same time again later.
+	 * Filters the highest time that a person can give a run at its start. A person can add the same time again later.
 	 *
 	 * @since 7.3.0
 	 *

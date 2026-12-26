@@ -34,11 +34,42 @@ class Runs_TimeLimit_Test extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ], $GLOBALS['wp_rest_application_password_uuid'] );
 		wp_unregister_run_type( 'test/time' );
 		parent::tear_down();
 	}
 
+	/**
+	 * Logs the person in, as a browser does it.
+	 */
+	private function log_in(): void {
+		$user_id                     = get_current_user_id();
+		$token                       = WP_Session_Tokens::get_instance( $user_id )->create( time() + HOUR_IN_SECONDS );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $user_id, time() + HOUR_IN_SECONDS, 'logged_in', $token );
+	}
+
+	/**
+	 * Starts a run with the REST API, and returns the answer.
+	 */
+	private function request_run( int $seconds ): array {
+		$request = new WP_REST_Request( 'POST', '/wp/v2/runs' );
+		$request->set_body_params(
+			array(
+				'type'       => 'test/time',
+				'time_limit' => $seconds,
+			)
+		);
+		return rest_do_request( $request )->get_data();
+	}
+
+	private function use_app_password(): void {
+		list( , $item ) = WP_Application_Passwords::create_new_application_password( get_current_user_id(), array( 'name' => 'App' ) );
+
+		$GLOBALS['wp_rest_application_password_uuid'] = $item['uuid'];
+	}
+
 	public function test_the_site_has_a_default_and_a_highest_value() {
+		$this->log_in();
 		$this->assertSame( HOUR_IN_SECONDS, wp_start_run( 'test/time' )->time_limit );
 		$this->assertSame( 90 * MINUTE_IN_SECONDS, wp_start_run( 'test/time', null, array( 'time_limit' => 90 * MINUTE_IN_SECONDS ) )->time_limit );
 		$this->assertSame( 4 * HOUR_IN_SECONDS, wp_start_run( 'test/time', null, array( 'time_limit' => YEAR_IN_SECONDS ) )->time_limit );
@@ -50,15 +81,38 @@ class Runs_TimeLimit_Test extends WP_UnitTestCase {
 		$this->assertSame( 10 * MINUTE_IN_SECONDS, $run->time_limit, 'It is the one from its start.' );
 	}
 
-	public function test_an_app_learns_what_it_got() {
-		$request = new WP_REST_Request( 'POST', '/wp/v2/runs' );
-		$request->set_body_params(
-			array(
-				'type'       => 'test/time',
-				'time_limit' => 9 * HOUR_IN_SECONDS,
-			)
-		);
-		$this->assertSame( 4 * HOUR_IN_SECONDS, rest_do_request( $request )->get_data()['time_limit'] );
+	public function test_a_person_can_choose_more_than_the_default() {
+		$this->log_in();
+		$run = $this->request_run( 3 * HOUR_IN_SECONDS );
+		$this->assertSame( 3 * HOUR_IN_SECONDS, $run['time_limit'] );
+		$this->assertArrayNotHasKey( 'time_limit_note', $run );
+
+		$run = $this->request_run( 9 * HOUR_IN_SECONDS );
+		$this->assertSame( 4 * HOUR_IN_SECONDS, $run['time_limit'] );
+		$this->assertStringContainsString( 'the site does not allow more', $run['time_limit_note'] );
+	}
+
+	public function test_an_app_gets_the_default_at_most_and_learns_it() {
+		// A browser of the same person can send its cookie too, and it is still the app that asks.
+		$this->log_in();
+		$this->use_app_password();
+		$run = $this->request_run( 3 * HOUR_IN_SECONDS );
+		$this->assertSame( HOUR_IN_SECONDS, $run['time_limit'] );
+		$this->assertStringContainsString( 'Only a person who is logged in', $run['time_limit_note'] );
+
+		$run = $this->request_run( 10 * MINUTE_IN_SECONDS );
+		$this->assertSame( 10 * MINUTE_IN_SECONDS, $run['time_limit'], 'Less is always possible.' );
+		$this->assertArrayNotHasKey( 'time_limit_note', $run );
+
+		add_filter( 'wp_default_run_time_limit', static fn() => 2 * HOUR_IN_SECONDS );
+		$this->assertSame( 2 * HOUR_IN_SECONDS, $this->request_run( 3 * HOUR_IN_SECONDS )['time_limit'], 'It is the default of the site.' );
+	}
+
+	/**
+	 * Nobody is logged in with a browser, such as in WP-Cron.
+	 */
+	public function test_code_without_a_person_gets_the_default_at_most() {
+		$this->assertSame( HOUR_IN_SECONDS, wp_start_run( 'test/time', null, array( 'time_limit' => 3 * HOUR_IN_SECONDS ) )->time_limit );
 	}
 
 	/**

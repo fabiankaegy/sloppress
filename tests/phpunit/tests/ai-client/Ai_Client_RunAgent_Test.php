@@ -907,6 +907,37 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertSame( 'Done.', wp_work_on_run( $run )->result );
 	}
 
+	/**
+	 * An app can start the agent, but the question to go on is for the person.
+	 */
+	public function test_an_app_can_not_give_it_more_time() {
+		list( , $item )                               = WP_Application_Passwords::create_new_application_password( get_current_user_id(), array( 'name' => 'App' ) );
+		$as_app                                       = function ( WP_Run $run ) use ( $item ) {
+			$GLOBALS['wp_rest_application_password_uuid'] = $item['uuid'];
+			$request                                      = new WP_REST_Request( 'POST', "/wp/v2/runs/$run->id/answer" );
+			$request->set_body_params(
+				array(
+					'question' => 'time-1',
+					'answer'   => true,
+				)
+			);
+			$response = rest_do_request( $request );
+			unset( $GLOBALS['wp_rest_application_password_uuid'] );
+			$this->assertSame( array( 403, 'run_needs_login' ), array( $response->get_status(), $response->get_data()['code'] ) );
+		};
+		$GLOBALS['wp_rest_application_password_uuid'] = $item['uuid'];
+		$this->work_until( 46, 61, 62 );
+		$run = wp_start_run( 'test/agent' );
+		unset( $GLOBALS['wp_rest_application_password_uuid'] );
+		wp_work_on_run( $run );
+
+		$this->assertSame( array( 'waiting', array( 'time-1' ) ), array( $run->state, array_keys( $run->get_questions() ) ) );
+		$as_app( $run );
+		$run->refresh();
+		$this->assertSame( 'waiting', $run->state );
+		$this->assertSame( 'Done.', $this->answer( $run, true )->result, 'The person can.' );
+	}
+
 	public function test_a_long_last_step_does_not_count_for_the_next_hour() {
 		$this->work_until( 40, 150, 180, 211 );
 		$run = $this->answer( $this->start(), true );
