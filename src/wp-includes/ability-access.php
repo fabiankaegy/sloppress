@@ -468,7 +468,7 @@ function wp_get_ability_access_choices(): array {
 		'off'    => $get( __( 'Nothing' ), 'off', 'off', 'off', 'off', 'off' ),
 		'read'   => $get( __( 'Only read' ), 'allow', 'off', 'off', 'off' ),
 		'ask'    => $get( __( 'Ask before each change' ), 'allow', 'ask', 'ask', 'ask' ),
-		'review' => $get( __( 'Change drafts, nothing that visitors see' ), 'allow', 'allow', 'review', 'review' ),
+		'review' => $get( __( 'Change drafts, propose changes to what is published' ), 'allow', 'allow', 'review', 'review' ),
 		'draft'  => $get( __( 'Make changes, ask before visitors see them' ), 'allow', 'allow', 'ask', 'ask', 'ask', __( 'Also before deleting, and for users, settings and other sites.' ) ),
 		'all'    => $get( __( 'Everything without asking, except for users and deleting for good' ), 'allow', 'allow', 'allow', 'allow', 'allow' ),
 	);
@@ -672,6 +672,7 @@ function wp_get_app_access_summary( WP_User $user, array $caller, array $scopes 
 			'read'   => __( 'Read content' ),
 			'change' => __( 'Edit drafts' ),
 			'live'   => __( 'Change what visitors see' ),
+			'review' => __( 'Propose changes to what visitors see' ),
 			'delete' => __( 'Delete content' ),
 		),
 		'media'    => array( 'change' => __( 'Change media' ) ),
@@ -714,11 +715,12 @@ function wp_get_app_access_summary( WP_User $user, array $caller, array $scopes 
 					'group'   => $group,
 				)
 			);
-			if ( in_array( $limit['access'], array( 'review', 'off' ), true ) ) {
+			if ( 'off' === $limit['access'] ) {
 				$reasons[] = $limit['reason'];
 				continue;
 			}
 			$kind = $is_read ? 'read' : ( in_array( 'delete', $effects, true ) ? 'delete' : ( in_array( 'live', $effects, true ) ? 'live' : 'change' ) );
+			$kind = 'review' === $limit['access'] ? 'review' : $kind;
 			$word = $words[ $group ][ $kind ] ?? ( $is_read ? null : $words[ $group ]['change'] );
 			if ( 'plugins' === $word ) {
 				$plugins[ $limit['access'] ][] = _wp_get_plugin_name_of_ability( $ability );

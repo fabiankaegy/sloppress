@@ -24,7 +24,7 @@ type OnChange = (
 export const getAnswerLabels = (): Record< Answer, string > => ( {
 	allow: __( 'Allowed' ),
 	ask: __( 'Ask first' ),
-	review: __( 'Only a person' ),
+	review: __( 'A person publishes it' ),
 	off: __( 'Off' ),
 } );
 
@@ -156,7 +156,7 @@ function GroupRow( {
 			? abilities.filter( ( { isDeclared } ) => ! isDeclared ).length
 			: 0;
 	const answerItems = ( Object.keys( answers ) as Answer[] )
-		.filter( ( answer ) => answer !== 'review' )
+		.filter( ( answer ) => answer !== 'review' || group.id === 'content' )
 		.map( ( value ) => ( { value, label: answers[ value ] } ) );
 
 	return (

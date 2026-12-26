@@ -115,7 +115,7 @@ export function getGroupState(
 			.concat( choice.answers.read )
 			.join();
 	const possible = choices.filter(
-		// Only content has drafts.
+		// Only content can hold a proposal.
 		( { id } ) => id !== 'review' || group.id === 'content'
 	);
 	const options = cases.length
