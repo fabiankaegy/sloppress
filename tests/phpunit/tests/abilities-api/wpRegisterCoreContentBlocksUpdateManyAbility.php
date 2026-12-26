@@ -513,6 +513,23 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		);
 	}
 
+	/**
+	 * The person has agreed to a change of drafts.
+	 */
+	public function test_leaves_a_draft_alone_that_somebody_publishes() {
+		$ids   = self::create_posts( 2, self::HOURS, array( 'post_status' => 'draft' ) );
+		$check = $this->run_ability( array( 'edits' => self::get_replacement() ) )['check'];
+		wp_publish_post( $ids[0] );
+		$this->answer( 'accept' );
+
+		$change = $this->run_ability( compact( 'check' ) );
+		$this->assertSame( array( 1, 1 ), array( $change['count'], $change['other_count'] ) );
+		$this->assertSame( $ids[0], $change['other_items'][0]['id'] );
+		$this->assertStringContainsString( 'status', $change['other_items'][0]['reason'] );
+		$this->assertSame( self::HOURS, get_post( $ids[0] )->post_content );
+		$this->assertStringContainsString( '10 to 4', get_post( $ids[1] )->post_content );
+	}
+
 	public function test_a_question_that_is_too_long_is_refused() {
 		self::create_posts( 1, self::HOURS );
 		$error = $this->run_ability(
