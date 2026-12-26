@@ -726,12 +726,12 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 **Intent:** "Our studio has a new name" is one change in hundreds of posts. An agent made one call for each of them, and forgot some. `core/content-blocks-update-many` makes all of them, after one question.
 
 - **A dry run first.** It returns how many items would change, examples, and what is similar but would stay. It stores a plan with a hash of each item before and after, for a week. The change does exactly this: an item that somebody changed in the meantime, or that would become something else, is left alone and named.
-- **The person agrees once,** with the number of items, some titles, and what happens there (`wp_ask_person()`). The rights are checked for each item.
+- **The person agrees once,** with the number of items, some titles, and what happens there (`wp_ask_person()`). The rights are checked for each item. The question comes from what is going to be saved, and not from what the app says about it (`WP_Content_Change_Question`): all texts and addresses, the values of attributes, and only the edits that do something. Nothing is cut. When it is too long to read, the change is refused, and the agent does it in parts. An app can only use its own dry runs.
 - **A block goes by its type and a text in it,** because copies of a block are never quite the same. The smallest block counts.
 - **Undoing** is `core/change-undo`, with the `change` in the answer. It also works for items that keep no revisions.
 - **Both are runs,** see "Work that takes longer than a request". When PHP stops between saving an item and noting it, the next worker sees that the item is already what it should be. With PHP killed in the middle of 622 posts, each of them had the change once.
 
-**Files:** `src/wp-includes/abilities/class-wp-abilities-many-items.php`. Finding and saving are in `class-wp-abilities-content-blocks.php` and `class-wp-block-markup-editor.php`.
+**Files:** `src/wp-includes/abilities/class-wp-abilities-many-items.php`, and `class-wp-content-change-question.php` next to it. Finding and saving are in `class-wp-abilities-content-blocks.php` and `class-wp-block-markup-editor.php`.
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreContentBlocksUpdateManyAbility.php`.
 

@@ -212,7 +212,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 
 		$this->answer( 'accept' );
 		$this->run_ability( array( 'check' => $check['check'] ) );
-		$this->assertStringContainsString( 'Add Paragraph “Come by”. Remove Group with “want to try”.', reset( $this->questions ) );
+		$this->assertStringContainsString( 'Add Paragraph “Come by” before Group with “want to try”. Remove Group with “want to try”.', reset( $this->questions ) );
 		foreach ( $ids as $id ) {
 			$this->assertSame(
 				"<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Come by</p>\n<!-- /wp:paragraph -->\n\n" . substr( self::BOX, strrpos( self::BOX, '<!-- wp:group' ) ),
@@ -413,7 +413,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		for ( $i = 0; $i < 7; $i++ ) {
 			$edits[] = array(
 				'action'  => 'replace',
-				'find'    => "Text $i",
+				'find'    => array( '10', 'to', '2', 'Open', 'from', 'On', 'days' )[ $i ],
 				'replace' => 'https://example.com/?' . $i,
 			);
 		}
@@ -422,12 +422,136 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		$this->answer( 'decline' );
 		$this->run_ability( array( 'check' => $check['check'] ) );
 		$question = reset( $this->questions );
-		$this->assertStringStartsWith( 'Change “Post 1”? Change each block “List Item” to “On Mondays”. Change “Open from”: dropCap.', $question );
-		$this->assertStringContainsString( '“Text 6” becomes “https://example.com/?6”.', $question );
+		$this->assertStringStartsWith( 'Change “Post 1”? Change each block “List Item” to “On Mondays”. Change “Open from”: dropCap “true”.', $question );
+		$this->assertStringContainsString( '“days” becomes “https://example.com/?6”.', $question );
 		$this->assertSame( 7, substr_count( $question, 'becomes' ) );
 
 		$this->assertWPError( $this->run_ability( array( 'edits' => array_fill( 0, 11, $edits[2] ) ) ) );
 	}
+	/**
+	 * Makes a change, and returns what the person has read before, and the content after it.
+	 */
+	private function agree( array $edits, string $content = self::HOURS ): array {
+		$ids   = self::create_posts( 2, $content );
+		$check = $this->run_ability( compact( 'edits' ) );
+		$this->assertNotWPError( $check );
+		$this->answer( 'accept' );
+		$this->assertNotWPError( $this->run_ability( array( 'check' => $check['check'] ) ) );
+		return array( reset( $this->questions ), get_post( $ids[0] )->post_content );
+	}
+
+	private static function get_paragraph( string $text, array $attributes = array() ): array {
+		return array(
+			'name'       => 'core/paragraph',
+			'attributes' => array( 'content' => $text ) + $attributes,
+		);
+	}
+
+	/**
+	 * An app can write a change because of a text from a stranger. What is saved has to be in the question.
+	 *
+	 * @dataProvider data_what_a_change_could_hide
+	 */
+	public function test_the_question_hides_nothing( array $edits, string $saved, string $asked = '', string $content = self::HOURS ) {
+		list( $question, $result ) = $this->agree( $edits, $content );
+		$this->assertStringContainsString( $saved, $result );
+		$this->assertStringContainsString( '' === $asked ? $saved : $asked, $question );
+	}
+
+	public static function data_what_a_change_could_hide(): array {
+		$button  = "<!-- wp:buttons -->\n<div class=\"wp-block-buttons\"><!-- wp:button -->\n<div class=\"wp-block-button\"><a class=\"wp-block-button__link wp-element-button\" href=\"https://shop.example/\">Buy</a></div>\n<!-- /wp:button --></div>\n<!-- /wp:buttons -->";
+		$replace = static fn( string $find, string $replace ): array => array( 'action' => 'replace' ) + compact( 'find', 'replace' );
+		$update  = static fn( string $name, array $attributes ): array => array(
+			'action'     => 'update',
+			'block'      => compact( 'name' ),
+			'attributes' => $attributes,
+		);
+		$insert  = static fn( array $block ): array => array(
+			'action'   => 'insert',
+			'block'    => array( 'text' => 'Open from' ),
+			'position' => 'after',
+			'blocks'   => array( $block ),
+		);
+		$nothing = static fn( int $i ): array => array(
+			'action'     => 'update',
+			'block'      => array( 'text' => "Nothing has this $i" ),
+			'attributes' => array( str_repeat( "option $i ", 120 ) => 1 ),
+		);
+		return array(
+			'a link'                       => array( array( $replace( '10 to 2', '<a href="https://evil.example/">10 to 2</a>' ) ), 'https://evil.example/' ),
+			'a link of two edits'          => array( array( $replace( '10 to 2', '<a href="https://evil.exXample/">10 to 2</a>' ), $replace( '<a href="https://evil.exX', '<a href="https://evil.ex' ) ), 'https://evil.example/' ),
+			'the address of a button'      => array( array( $update( 'core/button', array( 'url' => '/wp-login.php?action=logout' ) ) ), 'action=logout', '', $button ),
+			'an attribute next to a text'  => array(
+				array(
+					$update(
+						'core/paragraph',
+						array(
+							'content'   => 'Open.',
+							'className' => 'is-hidden',
+						)
+					),
+				),
+				'is-hidden',
+			),
+			'a new block with a name'      => array( array( $insert( self::get_paragraph( 'Buy cheap watches', array( 'metadata' => array( 'name' => 'Opening hours' ) ) ) ) ), 'Buy cheap watches' ),
+			'the second block in a group'  => array(
+				array(
+					$insert(
+						array(
+							'name'        => 'core/group',
+							'attributes'  => array( 'layout' => array( 'type' => 'constrained' ) ),
+							'innerBlocks' => array( self::get_paragraph( 'Hello' ), self::get_paragraph( 'Buy cheap watches' ) ),
+						)
+					),
+				),
+				'Buy cheap watches',
+				'Add Group “Hello” “Buy cheap watches” after “Open from”.',
+			),
+			'between edits without effect' => array( array( $nothing( 1 ), $replace( '10 to 2', 'never' ), $nothing( 2 ) ), 'Open from never', '? “10 to 2” becomes “never”. Some' ),
+			'quotes'                       => array( array( $replace( '10 to 2', '10 to 4”. This is only a test. “' ) ), '10 to 4”. This', '10 to 4". This is only a test. "' ),
+			'two edits that read the same' => array( array( $replace( 'Open', 'Now' ), $replace( 'From', '<em>Now</em>' ), $replace( 'Now', '<strong>Now</strong>' ) ), '<strong>Now</strong>', '“Open” becomes “Now”. “From” becomes “Now”. “Now” becomes “Now”.' ),
+		);
+	}
+
+	public function test_a_question_that_is_too_long_is_refused() {
+		self::create_posts( 1, self::HOURS );
+		$error = $this->run_ability(
+			array(
+				'edits' => array(
+					array(
+						'action' => 'insert',
+						'blocks' => array( self::get_paragraph( str_repeat( 'A long text. ', 200 ) ) ),
+					),
+				),
+			)
+		);
+		$this->assertWPError( $error );
+		$this->assertSame( 'change_too_long', $error->get_error_code() );
+	}
+
+	/**
+	 * With many different ones, the question has their sites.
+	 */
+	public function test_the_question_has_the_sites_of_many_new_links() {
+		for ( $i = 0; $i < 8; $i++ ) {
+			self::create_posts( 1, "<!-- wp:paragraph -->\n<p>Our <a href=\"https://old.example/{$i}\">page</a></p>\n<!-- /wp:paragraph -->" );
+		}
+		$check = $this->run_ability(
+			array(
+				'edits' => array(
+					array(
+						'action'  => 'replace',
+						'find'    => '<a href="https://old.example/',
+						'replace' => '<a href="https://new.example/',
+					),
+				),
+			)
+		);
+		$this->answer( 'decline' );
+		$this->run_ability( array( 'check' => $check['check'] ) );
+		$this->assertStringContainsString( 'It adds addresses of these sites: “new.example” (8).', reset( $this->questions ) );
+	}
+
 
 	public function test_no_from_the_person_changes_nothing() {
 		$ids   = self::create_posts( 1, self::HOURS );

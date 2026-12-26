@@ -263,7 +263,7 @@ final class WP_Abilities_Many_Items {
 			$answer = wp_ask_person(
 				array(
 					'key'     => "content-blocks-update-many-{$input['check']}",
-					'message' => self::get_question( $plan ),
+					'message' => WP_Content_Change_Question::get( $plan ),
 				)
 			);
 			if ( is_wp_error( $answer ) ) {
@@ -288,6 +288,7 @@ final class WP_Abilities_Many_Items {
 				array(
 					'check' => wp_generate_uuid4(),
 					'where' => $input['where'] ?? array(),
+					'app'   => WP_Change_Log::get_app(),
 				) + $steps
 			);
 		}
@@ -319,11 +320,12 @@ final class WP_Abilities_Many_Items {
 	 * @since 7.3.0
 	 *
 	 * @param mixed $id ID of the plan.
-	 * @return array<string, mixed>|null The plan, or null if the current user has none with this ID.
+	 * @return array<string, mixed>|null The plan, or null if the current user, or the app that asks, has none with this ID.
 	 */
 	private static function get_plan( $id ): ?array {
 		$plan = wp_is_uuid( $id ) ? get_transient( self::PLAN . $id ) : false;
-		return is_array( $plan ) && get_current_user_id() === $plan['user'] ? $plan : null;
+		$app  = WP_Change_Log::get_app();
+		return is_array( $plan ) && get_current_user_id() === $plan['user'] && ( ! array_filter( $app ) || $app === $plan['app'] ) ? $plan : null;
 	}
 
 	/**
@@ -373,96 +375,6 @@ final class WP_Abilities_Many_Items {
 	}
 
 	/**
-	 * Returns the question for the person.
-	 *
-	 * It has everything that is going to happen, also when that makes it long. Nobody can agree to "1 more change".
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param array<string, mixed> $plan The plan of the dry run.
-	 * @return string Question.
-	 */
-	private static function get_question( array $plan ): string {
-		$counts = array_count_values( array_column( $plan['items'], 'type' ) );
-		arsort( $counts );
-		$types = array();
-		foreach ( $counts as $type => $count ) {
-			$types[] = get_post_type_object( $type )->labels->name . ': ' . number_format_i18n( $count );
-		}
-		$titles = array_map( static fn( array $item ): string => '“' . self::shorten( $item['title'] ) . '”', $plan['examples'] );
-		$count  = count( $plan['items'] );
-		$text   = 1 === $count
-			/* translators: %s: Title of a post. */
-			? sprintf( __( 'Change %s?' ), $titles[0] )
-			/* translators: 1: Number of items. 2: Their types, such as "Posts: 20, Pages: 3". */
-			: sprintf( __( 'Change %1$s items (%2$s)?' ), number_format_i18n( $count ), implode( ', ', $types ) );
-		$text .= ' ' . implode( ' ', array_unique( array_map( array( self::class, 'describe_edit' ), $plan['edits'] ) ) );
-		if ( $count > 1 ) {
-			/* translators: %s: Titles of posts. */
-			$text .= ' ' . sprintf( __( 'Some of the items are %s.' ), implode( ', ', $titles ) );
-		}
-		if ( class_exists( 'WP_Ability_Content_Check' ) ) {
-			// Other servers and shortcodes in the new texts, so that this is the only question.
-			$text .= WP_Ability_Content_Check::get( 'core/content-blocks-update-many', array( 'edits' => $plan['edits'] ) )->describe();
-		}
-		return $text;
-	}
-
-	/**
-	 * Says what an edit is going to do.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param array<string, mixed> $edit One of the `edits` of the ability.
-	 * @return string Sentence.
-	 */
-	private static function describe_edit( array $edit ): string {
-		if ( 'replace' === $edit['action'] ) {
-			/* translators: 1: Old text. 2: New text. */
-			return sprintf( __( '“%1$s” becomes “%2$s”.' ), self::shorten( $edit['find'] ), self::shorten( $edit['replace'] ) );
-		}
-		$name = $edit['block']['name'] ?? '';
-		$type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
-		$name = $type && $type->title ? $type->title : $name;
-		$text = self::shorten( $edit['block']['text'] ?? '' );
-		if ( '' === $text ) {
-			/* translators: %s: Type of blocks, such as "Heading". */
-			$block = '' === $name ? __( 'all blocks' ) : sprintf( __( 'each block “%s”' ), $name );
-		} else {
-			/* translators: 1: Type of a block, such as "Group". 2: Words in it. */
-			$block = '' === $name ? "“{$text}”" : sprintf( __( '%1$s with “%2$s”' ), $name, $text );
-		}
-		switch ( $edit['action'] ) {
-			case 'remove':
-				/* translators: %s: A block, such as "Group with “Try it”". */
-				return sprintf( __( 'Remove %s.' ), $block );
-			case 'insert':
-				WP_Block_Markup::load();
-				/* translators: %s: Names and texts of blocks. */
-				return sprintf( __( 'Add %s.' ), wp_sprintf( '%l', array_map( array( WP_Block_Markup_Editor::class, 'get_title' ), $edit['blocks'] ?? array() ) ) );
-		}
-		$content = $edit['attributes']['content'] ?? null;
-		return is_string( $content )
-			/* translators: 1: A block, such as "Heading with “Prices”". 2: Its new text. */
-			? sprintf( __( 'Change %1$s to “%2$s”.' ), $block, self::shorten( $content ) )
-			/* translators: 1: A block, such as "Heading with “Prices”". 2: Names of attributes. */
-			: sprintf( __( 'Change %1$s: %2$s.' ), $block, implode( ', ', array_keys( $edit['attributes'] ?? array() ) ) );
-	}
-
-	/**
-	 * Shortens a text for the question.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param string $text Text, which can have HTML.
-	 * @return string Text.
-	 */
-	private static function shorten( string $text ): string {
-		$text = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $text ) ) ?? '' );
-		return mb_strlen( $text ) > 100 ? mb_substr( $text, 0, 99 ) . '…' : $text;
-	}
-
-	/**
 	 * Finds the items, and what each of them would be. This is the callback of the dry run.
 	 *
 	 * @since 7.3.0
@@ -475,14 +387,18 @@ final class WP_Abilities_Many_Items {
 		$edits = $run->input['edits'];
 		$where = $run->input['where'];
 		if ( ! isset( $where['search'] ) && 1 === count( $edits ) ) {
-			// Reads fewer items.
-			$where['search'] = $edits[0]['find'] ?? $edits[0]['block']['text'] ?? '';
+			// Reads fewer items. The search only knows texts, and not the tags around them.
+			$text            = $edits[0]['find'] ?? $edits[0]['block']['text'] ?? '';
+			$where['search'] = str_contains( $text, '<' ) ? '' : html_entity_decode( $text, ENT_QUOTES | ENT_HTML5 );
 		}
 		$state = $run->saved ?? array(
 			'after'    => '0:0',
 			'items'    => array(),
 			'others'   => array(),
 			'examples' => array(),
+			// For the question: which edits do something, and what they link to.
+			'used'      => array(),
+			'addresses' => array(),
 			'seen'     => array(),
 		);
 		while ( null !== $state['after'] ) {
@@ -527,6 +443,8 @@ final class WP_Abilities_Many_Items {
 					'before' => self::get_hash( $post->post_title, $post->post_content ),
 					'after'  => self::get_hash( $change['title'], $change['content'] ),
 				);
+				$state['used']     += $change['used'];
+				$state['addresses'] = WP_Content_Change_Question::add_addresses( $state['addresses'], $post->post_title . $post->post_content, $change['title'] . $change['content'] );
 				if ( count( $state['examples'] ) < self::MAX_EXAMPLES ) {
 					$diff = WP_Abilities_Content_Blocks::get_diff( $post->post_content, $change['content'] );
 					if ( $change['title'] !== $post->post_title ) {
@@ -546,7 +464,11 @@ final class WP_Abilities_Many_Items {
 		$plan = $state + array(
 			'edits' => $edits,
 			'user'  => get_current_user_id(),
+			'app'   => $run->input['app'],
 		);
+		if ( $plan['items'] && mb_strlen( WP_Content_Change_Question::get( $plan ) ) > WP_Content_Change_Question::MAX_LENGTH ) {
+			return new WP_Error( 'change_too_long', __( 'A person has to read all of this before they agree, and it is too long for one question. Nothing is changed. Do it in parts, with fewer `edits` or shorter texts.' ), array( 'status' => 400 ) );
+		}
 		set_transient( self::PLAN . $run->input['check'], $plan, WEEK_IN_SECONDS );
 		return self::describe( 'checked', $run->input['check'], $state );
 	}
@@ -694,35 +616,50 @@ final class WP_Abilities_Many_Items {
 	 *
 	 * @param WP_Post $post  Post.
 	 * @param array[] $edits The `edits` of the ability.
-	 * @return array<string, string>|WP_Error|null The new `title` and `content`, and a `summary`. Null if nothing would be
-	 *                                             different, and an error if it does not work there.
+	 * @return array<string, mixed>|WP_Error|null The new `title` and `content`, a `summary`, and the indexes of the edits
+	 *                                            that do something as the keys of `used`. Null if nothing would be
+	 *                                            different, and an error if it does not work there.
 	 */
 	public static function get_change( WP_Post $post, array $edits ) {
 		$editor   = new WP_Block_Markup_Editor( $post->post_content, $post->post_type );
 		$title    = $post->post_title;
 		$compiled = array();
-		foreach ( $edits as $edit ) {
+		// The edits that do something, and the ones where only the editor knows that.
+		$used     = array();
+		$indexes  = array();
+		foreach ( $edits as $index => $edit ) {
 			if ( 'replace' === $edit['action'] ) {
 				if ( ! isset( $edit['find'], $edit['replace'] ) ) {
 					return new WP_Error( 'invalid_edit', __( '`replace` needs `find` and `replace`.' ) );
 				}
 				// A title has no formatting.
-				$title      = str_replace( $edit['find'], wp_strip_all_tags( $edit['replace'] ), $title );
-				$compiled[] = array( 'is_any_count' => true ) + $edit;
+				$title = str_replace( $edit['find'], wp_strip_all_tags( $edit['replace'] ), $title, $count );
+				if ( $count ) {
+					$used[ $index ] = true;
+				}
+				$indexes[ count( $compiled ) ] = $index;
+				$compiled[]                    = array( 'is_any_count' => true ) + $edit;
 				continue;
 			}
 			if ( ! isset( $edit['block'] ) ) {
 				if ( 'insert' !== $edit['action'] ) {
 					return new WP_Error( 'invalid_edit', __( '`update` and `remove` need `block`.' ) );
 				}
-				$compiled[] = $edit;
+				$used[ $index ] = true;
+				$compiled[]     = $edit;
 				continue;
 			}
 			foreach ( $editor->find_blocks( $edit['block']['name'] ?? '', $edit['block']['text'] ?? '' ) as $ref ) {
-				$compiled[] = array( 'insert' === $edit['action'] ? 'to' : 'ref' => $ref ) + array_diff_key( $edit, array( 'block' => true ) );
+				$used[ $index ] = true;
+				$compiled[]     = array( 'insert' === $edit['action'] ? 'to' : 'ref' => $ref ) + array_diff_key( $edit, array( 'block' => true ) );
 			}
 		}
-		$content = $compiled ? WP_Block_Markup::edit( $post->post_content, $compiled, $post->post_type ) : $post->post_content;
+		$content = $post->post_content;
+		if ( $compiled ) {
+			$writer  = new WP_Block_Markup_Editor( $post->post_content, $post->post_type );
+			$content = $writer->edit( $compiled );
+			$used   += array_fill_keys( array_intersect_key( $indexes, $writer->get_replaced() ), true );
+		}
 		if ( is_wp_error( $content ) ) {
 			return $content;
 		}
@@ -734,7 +671,7 @@ final class WP_Abilities_Many_Items {
 			return new WP_Error( 'unsafe_html', __( 'The new title would have HTML that a title can not have.' ) );
 		}
 		$summary = $editor->summarize( $compiled );
-		return compact( 'title', 'content', 'summary' );
+		return compact( 'title', 'content', 'summary', 'used' );
 	}
 
 	/**

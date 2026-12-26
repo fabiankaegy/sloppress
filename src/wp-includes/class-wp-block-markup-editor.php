@@ -108,6 +108,14 @@ final class WP_Block_Markup_Editor {
 	private $texts = null;
 
 	/**
+	 * The changes with `replace` that found their text, as keys.
+	 *
+	 * @since 7.3.0
+	 * @var array<int, true>
+	 */
+	private $replaced = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 7.3.0
@@ -570,6 +578,7 @@ final class WP_Block_Markup_Editor {
 		$this->accepted = array( $this->content );
 		$this->repaired = array();
 		$this->texts    = null;
+		$this->replaced = array();
 		foreach ( array_values( $edits ) as $index => $edit ) {
 			$path = "edits[{$index}]";
 			switch ( $edit['action'] ?? null ) {
@@ -577,7 +586,9 @@ final class WP_Block_Markup_Editor {
 					$this->update( $edit, $path );
 					break;
 				case 'replace':
-					$this->replace( $edit, $path );
+					if ( $this->replace( $edit, $path ) ) {
+						$this->replaced[ $index ] = true;
+					}
 					break;
 				case 'insert':
 					$this->insert( $edit, $path );
@@ -604,6 +615,17 @@ final class WP_Block_Markup_Editor {
 			}
 		}
 		return $this->errors->has_errors() ? $this->errors : $content;
+	}
+
+	/**
+	 * Returns which changes with `replace` the last `edit()` really made. With `is_any_count`, it is fine to find nothing.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<int, true> The indexes of the changes, as keys.
+	 */
+	public function get_replaced(): array {
+		return $this->replaced;
 	}
 
 	/**
@@ -971,17 +993,18 @@ final class WP_Block_Markup_Editor {
 	 *
 	 * @param array  $edit Change.
 	 * @param string $path Where the change is.
+	 * @return bool Whether it changed something.
 	 */
-	private function replace( array $edit, string $path ): void {
+	private function replace( array $edit, string $path ): bool {
 		$find = $edit['find'] ?? null;
 		$new  = $edit['replace'] ?? null;
 		if ( ! is_string( $find ) || '' === $find || ! is_string( $new ) ) {
 			$this->errors->add( 'invalid_edit', "{$path}: " . __( '`find` and `replace` must be texts, and `find` can not be empty.' ) );
-			return;
+			return false;
 		}
 		$target = isset( $edit['ref'] ) ? $this->find( $edit['ref'], "{$path}.ref" ) : array();
 		if ( null === $target ) {
-			return;
+			return false;
 		}
 
 		$count    = 0;
@@ -1010,11 +1033,12 @@ final class WP_Block_Markup_Editor {
 				$message = __( 'The text is not there.' ) . ' ' . ( $has_text ? __( 'All of its words are, so look at the exact text with `core/content-blocks-get` and `refs`.' ) : __( 'It has to be exact, with the same letters, spaces, and quotes.' ) );
 			}
 			$this->errors->add( 'text_not_found', "{$path}.find: {$message}" );
-			return;
+			return false;
 		}
 		foreach ( $changes as $ref => $attributes ) {
 			$this->update( compact( 'ref', 'attributes' ), $path );
 		}
+		return (bool) $changes;
 	}
 
 	/**

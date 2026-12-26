@@ -16,6 +16,7 @@ require_once __DIR__ . '/abilities/class-wp-abilities-content-blocks.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-content.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-design-content.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-many-items.php';
+require_once __DIR__ . '/abilities/class-wp-content-change-question.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-media.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-media-files.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-pattern-create.php';
