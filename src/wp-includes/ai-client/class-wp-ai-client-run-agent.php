@@ -234,18 +234,19 @@ final class WP_AI_Client_Run_Agent {
 			$answers[ $question['key'] ] = (array) $this->run->ask(
 				"$name-question-$attempt",
 				array(
-					'message'       => $question['message'],
-					'schema'        => $this->get_answer_schema( $question ),
-					'is_for_person' => true,
+					'message'        => $question['message'],
+					'schema'         => $this->get_answer_schema( $question ),
+					'is_for_person'  => true,
 					// Whoever shows it has to say that WordPress does not ask this.
-					'is_from_model' => ! empty( $question['is_from_model'] ),
-					'fields'        => (object) $question['fields'],
-					'required'      => $question['required'],
-					'button'        => $question['button'],
-					'url'           => $question['url'],
-					'ability'       => $ability->get_name(),
-					'object'        => $object,
-					'input'         => $input,
+					'is_from_model'  => ! empty( $question['is_from_model'] ),
+					'fields'         => (object) $question['fields'],
+					'required'       => $question['required'],
+					'button'         => $question['button'],
+					'is_destructive' => ! empty( $annotations['destructive'] ),
+					'url'            => $question['url'],
+					'ability'        => $ability->get_name(),
+					'object'         => $object,
+					'input'          => $input,
 				)
 			);
 			if ( str_starts_with( $question['key'], 'ability-scope-' ) && 'accept' === ( $answers[ $question['key'] ]['action'] ?? '' ) ) {

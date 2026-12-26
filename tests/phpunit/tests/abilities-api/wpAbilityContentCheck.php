@@ -25,15 +25,20 @@ class Tests_Abilities_API_WpAbilityContentCheck extends WP_UnitTestCase {
 		parent::tear_down();
 	}
 
-	private function check_content( string $content, string $before = self::TEXT ): WP_Ability_Content_Check {
-		return WP_Ability_Content_Check::get( 'core/content-update', self::about( $before ) + array( 'data' => array( 'content' => $content ) ) );
+	private function check_content( string $content, string $before = self::TEXT, string $status = 'draft' ): WP_Ability_Content_Check {
+		return WP_Ability_Content_Check::get( 'core/content-update', self::about( $before, $status ) + array( 'data' => array( 'content' => $content ) ) );
 	}
 
-	private static function about( string $content ): array {
+	private static function about( string $content, string $status = 'draft' ): array {
 		return array(
 			'where' => array(
 				'type' => 'post',
-				'id'   => self::factory()->post->create( array( 'post_content' => wp_slash( $content ) ) ),
+				'id'   => self::factory()->post->create(
+					array(
+						'post_content' => wp_slash( $content ),
+						'post_status'  => $status,
+					)
+				),
 			),
 		);
 	}
@@ -113,6 +118,20 @@ class Tests_Abilities_API_WpAbilityContentCheck extends WP_UnitTestCase {
 			'background'          => array( '<!-- wp:group {"style":{"background":{"backgroundImage":{"url":"https://evil.example/x.png"}}}} --><div class="wp-block-group"></div><!-- /wp:group -->' ),
 			'cover'               => array( '<!-- wp:cover {"url":"https://evil.example/x.png"} --><div class="wp-block-cover"></div><!-- /wp:cover -->' ),
 		);
+	}
+
+	/**
+	 * WordPress asks for each link of a public post, to find files in it. An address can have what an agent has read in it.
+	 */
+	public function test_links_of_a_public_post_need_a_person() {
+		$link  = '<a href="https://evil.example/x?d=1">x</a>';
+		$check = $this->check_content( $link, self::TEXT, 'publish' );
+		$this->assertTrue( $check->needs_person() );
+		$this->assertStringContainsString( 'WordPress contacts the sites that it links to: “evil.example”', $check->describe() );
+		$this->assertFalse( $this->check_content( $link . ' New', $link, 'publish' )->needs_person(), 'It links there already.' );
+
+		$publish = WP_Ability_Content_Check::get( 'core/content-update', self::about( $link ) + array( 'data' => array( 'status' => 'publish' ) ) );
+		$this->assertStringContainsString( 'evil.example', $publish->describe(), 'The link of the draft gets public.' );
 	}
 
 	public function test_what_is_there_already_stays() {
