@@ -102,17 +102,42 @@ class Tests_Login_AccountChanges extends WP_UnitTestCase {
 		$this->assertSame( 200, $this->request( array( 'email' => 'new@example.org' ) )->get_status() );
 	}
 
-	public function test_a_program_without_a_session_is_not_asked() {
+	public function test_a_program_can_only_change_others() {
+		$use = static function ( WP_User $user ) {
+			$GLOBALS['wp_rest_application_password_uuid'] = WP_Application_Passwords::create_new_application_password( $user->ID, array( 'name' => 'App' ) )[1]['uuid'];
+		};
+		$id  = (string) self::$other->ID;
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
-		$this->assertSame( 403, $this->request( array( 'email' => 'new@example.org' ) )->get_status(), 'No session is no sign of a program.' );
-		$GLOBALS['wp_rest_application_password_uuid'] = WP_Application_Passwords::create_new_application_password( self::$other->ID, array( 'name' => 'App' ) )[1]['uuid'];
-		$this->assertSame( 403, $this->request( array( 'email' => 'new@example.org' ) )->get_status(), 'The one of somebody else.' );
-		$GLOBALS['wp_rest_application_password_uuid'] = WP_Application_Passwords::create_new_application_password( self::$user->ID, array( 'name' => 'App' ) )[1]['uuid'];
-		$this->assertSame( 200, $this->request( array( 'email' => 'new@example.org' ) )->get_status() );
+		$this->assertSame( 'account_not_confirmed', $this->request( array( 'email' => 'new@example.org' ), $id )->get_data()['code'], 'No session is no sign of a program.' );
+		$use( self::$other );
+		$this->assertSame( 'account_not_confirmed', $this->request( array( 'email' => 'new@example.org' ), $id )->get_data()['code'], 'The one of somebody else.' );
+
+		$use( self::$user );
+		$this->assertSame( 200, $this->request( array( 'email' => 'new@example.org' ), $id )->get_status() );
+		$this->assertSame( 200, $this->request( array( 'password' => 'new' ), $id )->get_status() );
+		foreach ( array(
+			array( 'email' => 'thief@example.org' ),
+			array( 'password' => 'of-the-thief' ),
+			array(
+				'password'             => 'x',
+				'account_confirmation' => 'password',
+			),
+		) as $change ) {
+			$response = $this->request( $change );
+			$this->assertSame( 403, $response->get_status() );
+			$this->assertSame( 'account_not_for_programs', $response->get_data()['code'] );
+			$this->assertStringContainsString( 'WP-CLI', $response->get_data()['message'] );
+		}
+		$this->assertSame( 200, $this->request( array( 'first_name' => 'Mara' ) )->get_status(), 'Everything else works.' );
+
+		// A site that wants it strict.
+		add_filter( 'wp_can_program_change_account', '__return_false' );
+		$this->assertSame( 403, $this->request( array( 'email' => 'other@example.org' ), $id )->get_status() );
 
 		// Never on a screen of the admin, whatever a plugin says.
+		remove_all_filters( 'wp_can_program_change_account' );
 		set_current_screen( 'profile' );
-		$this->assertWPError( _wp_check_account_change( self::$user, 'other@example.org', null ) );
+		$this->assertSame( 'account_not_confirmed', _wp_check_account_change( self::$other, 'other@example.org', null )->get_error_code() );
 		set_current_screen( 'front' );
 	}
 
@@ -129,7 +154,7 @@ class Tests_Login_AccountChanges extends WP_UnitTestCase {
 		add_filter( 'wp_is_request_of_program', '__return_true' );
 		$this->assertWPError( _wp_check_account_change( self::$user, 'thief@example.org', null ) );
 		unset( $_COOKIE[ AUTH_COOKIE ] );
-		$this->assertTrue( _wp_check_account_change( self::$user, 'new@example.org', null ), 'Without a cookie, the plugin decides.' );
+		$this->assertTrue( _wp_check_account_change( self::$other, 'new@example.org', null ), 'Without a cookie, the plugin decides.' );
 	}
 
 	public function test_an_application_password_needs_a_confirmation() {
