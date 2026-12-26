@@ -1003,6 +1003,7 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		);
 	}
 
+	$fields          = wp_admin_app_add_filters_to_fields( $fields, $post_type );
 	$removed_columns = $table->get_removed_columns();
 	$shown_fields    = array();
 	foreach ( $fields as $field ) {
@@ -1528,6 +1529,7 @@ function wp_admin_app_get_all_posts( $post_type ) {
  */
 function wp_admin_app_get_view_query( $post_type, $view, $is_relevance ) {
 	$vars = array();
+	$meta = wp_admin_app_get_filterable_meta( $post_type );
 
 	$orderby = $view['sort']['field'] ?? 'date';
 	$order   = 'asc' === ( $view['sort']['direction'] ?? '' ) ? 'ASC' : 'DESC';
@@ -1539,6 +1541,8 @@ function wp_admin_app_get_view_query( $post_type, $view, $is_relevance ) {
 			$orderby => $order,
 			'ID'     => $order,
 		);
+	} elseif ( isset( $meta[ $orderby ] ) ) {
+		$vars['wp_admin_app_meta_sort'] = $meta[ $orderby ] + array( 'order' => $order );
 	} else {
 		// The column of a plugin, which changes the query itself.
 		$vars['orderby'] = wp_admin_app_get_posts_list_table()->get_orderby( $orderby ) ?? 'date';
@@ -1566,8 +1570,16 @@ function wp_admin_app_get_view_query( $post_type, $view, $is_relevance ) {
 			$vars[ $is_not ? 'author__not_in' : 'author__in' ] = array_map( 'absint', $values );
 		} elseif ( 'comment_status' === $field ) {
 			$vars['comment_status'] = (string) reset( $values );
-		} elseif ( 'date' === $field && in_array( $operator, array( 'before', 'after' ), true ) ) {
-			$vars['date_query'][] = array( $operator => (string) reset( $values ) );
+		} elseif ( 'date' === $field || 'last_edited_date' === $field ) {
+			$condition = wp_admin_app_get_date_condition( $filter, 'date' === $field ? 'post_date' : 'post_modified' );
+			if ( $condition ) {
+				$vars['date_query'][] = $condition;
+			}
+		} elseif ( isset( $meta[ $field ] ) ) {
+			$vars['wp_admin_app_meta_filters'][] = $meta[ $field ] + array(
+				'operator' => $operator,
+				'value'    => reset( $values ),
+			);
 		} elseif ( isset( $taxonomies[ $field ] ) ) {
 			$vars['tax_query'][] = array(
 				'taxonomy'         => $taxonomies[ $field ],

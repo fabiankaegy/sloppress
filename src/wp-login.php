@@ -1163,7 +1163,8 @@ switch ( $action ) {
 		login_header( __( 'Log In' ), '', $errors );
 
 		if ( isset( $_POST['log'] ) ) {
-			$user_login = ( 'incorrect_password' === $errors->get_error_code() || 'empty_password' === $errors->get_error_code() ) ? wp_unslash( $_POST['log'] ) : '';
+			// A name with a typo stays too, so that nobody has to write all of it again.
+			$user_login = in_array( $errors->get_error_code(), array( 'incorrect_password', 'empty_password', 'invalid_username', 'invalid_email' ), true ) ? wp_unslash( $_POST['log'] ) : '';
 		}
 
 		$rememberme = ! empty( $_POST['rememberme'] );
@@ -1291,14 +1292,10 @@ switch ( $action ) {
 		// Someone is faster: the rest of their password would land in the field for the name, where everybody can read it.
 		$login_script .= 'if ( document.activeElement && document.activeElement !== document.body ) { return; }';
 
-		if ( $user_login ) {
+		if ( $user_login && ! in_array( $errors->get_error_code(), array( 'invalid_username', 'invalid_email' ), true ) ) {
 			$login_script .= 'd = document.getElementById( "user_pass" ); d.value = "";';
 		} else {
 			$login_script .= 'd = document.getElementById( "user_login" );';
-
-			if ( $errors->get_error_code() === 'invalid_username' ) {
-				$login_script .= 'd.value = "";';
-			}
 		}
 
 		$login_script .= 'd.focus(); d.select();';

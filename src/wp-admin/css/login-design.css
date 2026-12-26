@@ -74,7 +74,7 @@ body.login :where(h1, h2, h3, p, ul, ol) {
 
 /* ── The logo and the title ── */
 
-body.login:not(.login-custom-logo) .wp-login-logo a {
+body.login:not(.login-custom-logo, .login-site-logo) .wp-login-logo a {
 	display: block;
 	width: 56px;
 	height: 56px;
@@ -103,6 +103,64 @@ body.login:not(.login-custom-logo) .wp-login-logo a {
 
 :where(.login-custom-logo.rtl).login h1 a {
 	background-position: right top;
+}
+
+/* The Site Logo, or the Site Icon. PHP knows the size of a picture, but not of every SVG. */
+body.login.login-site-logo .wp-login-logo a {
+	display: block;
+	width: fit-content;
+	max-width: 100%;
+	margin-block-end: var(--wpds-dimension-gap-lg);
+}
+
+body.login.login-site-logo .wp-login-logo img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}
+
+body.login.login-site-logo .wp-login-logo img:not([width]),
+body.login.login-site-logo .wp-login-logo img[width="1"] {
+	width: auto;
+	max-width: min(240px, 100%);
+	height: 48px;
+}
+
+/* It was made for something dark. */
+body.login.login-light-logo .wp-login-logo a {
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-foreground-content-neutral);
+}
+
+/* The picture is black, and the page can be too. */
+@media (forced-colors: active) {
+
+	body.login:not(.login-custom-logo, .login-site-logo) .wp-login-logo a {
+		forced-color-adjust: none;
+		background: CanvasText;
+		mask: url(../images/wordpress-logo-login.svg) center / contain no-repeat;
+	}
+
+	/* The mask would cut off the ring. */
+	body.login:not(.login-custom-logo, .login-site-logo) .wp-login-logo a:focus {
+		background: Highlight;
+	}
+
+	body.login.login-light-logo .wp-login-logo a {
+		forced-color-adjust: none;
+	}
+}
+
+/* The logo of a site was made for something light, and only its colors are right. */
+@media (forced-colors: active) and (prefers-color-scheme: dark) {
+
+	body.login.login-site-logo:not(.login-light-logo) .wp-login-logo a {
+		forced-color-adjust: none;
+		padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+		border-radius: var(--wpds-border-radius-lg);
+		background: #fff;
+	}
 }
 
 body.login .login-title {
@@ -656,9 +714,9 @@ body.login .language-switcher label {
 
 body.login .login-select {
 	position: relative;
-	/* The text is on the line of the others. */
-	margin-inline-start: calc(-1 * var(--wpds-dimension-padding-sm));
-	max-width: calc(100% + var(--wpds-dimension-padding-sm));
+	/* The text is on the line of the others, after the padding and the border. */
+	margin-inline-start: calc(-1 * (var(--wpds-dimension-padding-sm) + 1px));
+	max-width: calc(100% + var(--wpds-dimension-padding-sm) + 1px);
 	min-width: 0;
 }
 
@@ -718,7 +776,7 @@ body.login .login-select svg {
 	body.login .login-select {
 		--login-select-scale: 0.8125;
 
-		margin-inline-start: calc(-1 * var(--login-select-scale) * var(--wpds-dimension-padding-sm));
+		margin-inline-start: calc(-1 * var(--login-select-scale) * (var(--wpds-dimension-padding-sm) + 1px));
 		transform: scale(var(--login-select-scale));
 		transform-origin: 0 0;
 	}
@@ -733,6 +791,15 @@ body.login .login-select svg {
 
 	body.login .login-select svg {
 		inset-block-start: calc((44px / var(--login-select-scale) - 24px) / 2);
+	}
+}
+
+/* Its border shows there, so the border is what has to be on the line of the others. */
+@media (forced-colors: active) {
+
+	body.login .login-select {
+		margin-block-start: var(--wpds-dimension-gap-sm);
+		margin-inline-start: 0;
 	}
 }
 
