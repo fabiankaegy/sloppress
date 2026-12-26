@@ -3,6 +3,7 @@
  */
 import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
+import { CONNECT } from '../utils/connect-app';
 
 const SCREEN = '/wp-admin/options-connectors.php';
 
@@ -50,15 +51,16 @@ test.describe( 'Connected apps in Connectors', () => {
 		} );
 		await turnOn.click();
 
-		const panel = page
-			.getByRole( 'region', { name: 'Connected apps' } )
-			.last();
-		const address = panel.getByRole( 'textbox', {
-			name: 'Address of this site for apps',
+		const panel = page.getByRole( 'region', {
+			name: 'Manage connected apps',
 		} );
-		await expect( address ).toHaveValue( /\/wp\/v2\/mcp$/ );
-		await expect( address ).toBeFocused();
-		const url = await address.inputValue();
+		await expect( panel.locator( ':checked' ) ).toBeFocused();
+		await panel.getByRole( 'radio', { name: 'Another app' } ).check();
+		const address = panel
+			.getByRole( 'region', { name: 'Another app' } )
+			.getByRole( 'group', { name: 'Text to copy' } );
+		await expect( address ).toHaveText( /\/wp\/v2\/mcp$/ );
+		const url = await address.innerText();
 
 		// Nobody is logged in, so the app gets a request to log in, and no "not found".
 		const visitor = await playwright.request.newContext();
@@ -69,24 +71,23 @@ test.describe( 'Connected apps in Connectors', () => {
 		await page
 			.getByRole( 'button', { name: 'Manage connected apps' } )
 			.click();
-		await expect( address ).toHaveValue( url );
+		await expect( address ).toHaveText( url );
 
 		await page.getByRole( 'button', { name: 'Turn off' } ).click();
+		const question = page.getByRole( 'dialog', {
+			name: 'Turn off connected apps?',
+		} );
+		// It says what this does not stop.
+		await expect(
+			question.getByRole( 'link', { name: 'Remove the password' } )
+		).toBeVisible();
+		await question.getByRole( 'button', { name: 'Turn off' } ).click();
+		await expect( question ).toBeHidden();
 		await expect( turnOn ).toBeVisible();
 		await expect( address ).toBeHidden();
-		await expect(
-			page
-				.getByTestId( 'snackbar' )
-				.getByText( 'Connected apps are off. Apps that use an' )
-		).toBeVisible();
 		await expect
 			.poll( async () => ( await discover( visitor, url ) ).status() )
 			.toBe( 404 );
-
-		// The message stays when it is off, but would be wrong now.
-		await turnOn.click();
-		await expect( address ).toBeVisible();
-		await expect( page.getByTestId( 'snackbar' ) ).toBeHidden();
 		await visitor.dispose();
 	} );
 
@@ -98,17 +99,7 @@ test.describe( 'Connected apps in Connectors', () => {
 			page,
 			muPlugin,
 			'e2e-connection',
-			`add_action( 'admin_init', function () {
-				if ( ! isset( $_GET['e2e-connect'] ) ) {
-					return;
-				}
-				$app  = array( 'id' => 'https://app.example/client.json', 'name' => 'Example', 'host' => 'app.example' );
-				$back = 'https://app.example/callback';
-				$url  = rest_url( 'wp/v2/mcp' );
-				$code = WP_Connected_Apps::create_code( get_current_user_id(), array( 'client' => $app, 'redirect_uri' => $back, 'challenge' => 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', 'resource' => $url, 'scopes' => array( 'read' ) ) );
-				WP_Connected_Apps::exchange_code( $code, $app['id'], $back, 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk', $url );
-				die( 'Connected.' );
-			} );`
+			CONNECT
 		);
 		await page.goto( `${ SCREEN }?e2e-connect=1` );
 		await page.goto( SCREEN );
@@ -133,9 +124,7 @@ test.describe( 'Connected apps in Connectors', () => {
 		await question.getByRole( 'button', { name: 'Turn on' } ).click();
 		await expect( question ).toBeHidden();
 		await expect(
-			page.getByRole( 'textbox', {
-				name: 'Address of this site for apps',
-			} )
+			page.getByRole( 'radio', { name: 'Another app' } )
 		).toBeVisible();
 	} );
 } );

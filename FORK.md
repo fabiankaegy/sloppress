@@ -1361,13 +1361,29 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Skills** are guides for an agent, in the open format `SKILL.md`. A theme or a plugin has them in its folder `skills/`, or registers them with `wp_register_skill()` on `wp_skills_init`. WordPress has one, which it writes from the blocks, patterns and design tokens of the site.
 - **Views:** An ability can have an interface that the app shows in the chat (MCP Apps). `core/content-preview` shows a post as visitors would see it, marks what is different from the version that is public, and has the button that publishes it. Only this button can, and only as long as nothing about the post has changed since the page. A synced pattern in it can change, because that is a post of its own. The view is a file without a library (`mcp/views/`), and its address has a version, because apps keep it.
 - **Long work** is a task. An ability returns a `WP_Run`, and an app without tasks gets a tool to ask for the result. `core/content-update-many` works in this way. Questions that are only for someone who is logged in never go to an app.
-- **No texts for a single app** and no names of plugins.
+- **No texts for a single app** and no names of plugins. The only exception is how to connect one, see below.
 
 **When syncing:** If core gets a server for MCP, take it, and keep what it does not have. A new version of the protocol goes into `WP_MCP_Server::VERSION`, with the version before in `LEGACY_VERSIONS`.
 
 **Files:** `mcp.php`, `mcp/`, `skills.php`, `class-wp-skills-registry.php`, `class-wp-site-content-skill.php`, `class-wp-content-preview.php`, and `class-wp-abilities-content-preview.php` and `class-wp-abilities-content-many.php` in `abilities/`, all in `src/wp-includes/`. The card and its panel are `mcp-card.tsx` in `gutenberg/routes/admin-screen/connectors/`, with data from `wp_admin_app_get_mcp_settings()`.
 
 **Tests:** `tests/phpunit/tests/mcp/`, and in `tests/e2e/specs/` `mcp-connect.test.js`, `mcp-content-preview.test.js` with a small chat app (`tests/e2e/utils/mcp-app.js`), and `mcp-conformance.test.js`, which runs the official tests of the protocol with the example plugin `tests/e2e/assets/mcp-conformance.php`.
+
+### Connect an app, step by step
+
+**Intent:** "Add the address of this site in your app" is not enough for most people. Now they choose their app, and get the finished text or a button that opens the right place. It is the whole page at Users → Connected apps until the first app is connected, a panel there after that, and the panel at Settings → Connectors.
+
+- **The apps are data** in PHP, with at most three steps each. The filter `wp_connect_app_presets` adds one or takes one out. This is the only place that has names of apps, and only as text, without logos.
+- **The steps are from the documentation of each app.** The comment has the pages and the date. Never change a step from memory: apps change their menus and even their names.
+- **It knows the site.** An app that runs on the internet can not get to a site on this computer or without HTTPS. It says so in the list, and one that can is chosen first.
+- **It notices when it worked.** After someone has copied the text, the page asks every four seconds for a new connection of this person, only while it is visible, and for ten minutes at most. It says the name that the app has given itself, because someone can have connected another one.
+- **Nothing to connect to,** no address: that is when MCP is off with its filter, and no plugin has registered a resource. The REST API as a whole does not count, because no app that people have uses it.
+- **One line for a terminal.** With two, the first command can take away the second one. There is no command when the address of the site has characters that a shell could run.
+- The steps of all apps are on top of each other, so nothing moves when someone chooses another one. The choice is a setting of the user (`connect_app`).
+
+**Files:** `src/wp-admin/includes/admin-app-connect-app.php`, and `gutenberg/routes/admin-screen/connect-app/`. The script and the styles only load on the two screens that have it (`gutenberg/packages/admin-app-connect/`, `admin-app-connectors/`).
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppConnectApp.php` and `tests/e2e/specs/connect-app.test.js`.
 
 ### Where something is used
 
@@ -1491,7 +1507,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 ### Connect an app with an account
 
-**Intent:** Someone gives an app the address of the site, logs in to WordPress as always, sees who wants what, says yes, and can end it later. The app never sees the password. It is OAuth 2.1, and nothing in it knows about MCP or AI. It is off until an administrator turns it on at Settings → Connectors. Users → Connected apps has the list, and can stop all of them. The option `connected_apps_enabled` is the one switch for all apps, whichever server they log in at: `wp_can_apps_connect()`. A feature that is only for apps asks this too, and has no switch of its own. Application passwords for the REST API do not depend on it, and the screen says so. While it is off, administrators still see the connections, because those work again when it is on.
+**Intent:** Someone gives an app the address of the site, logs in to WordPress as always, sees who wants what, says yes, and can end it later. The app never sees the password. It is OAuth 2.1, and nothing in it knows about MCP or AI. It is off until an administrator turns it on at Settings → Connectors. Users → Connected apps has the list, and the same switch: "Turn off", with the same question. The option `connected_apps_enabled` is the one switch for all apps, whichever server they log in at: `wp_can_apps_connect()`. A feature that is only for apps asks this too, and has no switch of its own. Application passwords for the REST API do not depend on it, and the screen says so. While it is off, administrators still see the connections, because those work again when it is on.
 
 - **Two parts that do not know each other.** `protected-resources.php` checks tokens, and says where an app can get one. `oauth-server.php` logs people in and creates tokens. The only thing between them is the filter `wp_verify_access_token`. A site that uses the login of a company answers that filter, and returns only the address of that server in `wp_protected_resource_authorization_servers`. That also takes the server of WordPress out.
 - **For a route:** `wp_register_protected_resource( '/my-plugin/v1/app', array( 'title' => … ) )` on the hook `wp_protected_resources_init`. A route where every request is a POST says with `scope_callback` which scope a request needs.

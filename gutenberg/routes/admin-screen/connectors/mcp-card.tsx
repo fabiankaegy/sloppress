@@ -2,16 +2,9 @@ import { Button as WCButton } from '@wordpress/components';
 import { useId } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { AdminPanel } from '@wordpress/routes-admin-app';
-import {
-	InputControl,
-	InputLayout,
-	Link,
-	Notice,
-	Stack,
-	Text,
-} from '@wordpress/ui';
+import { Link, Stack, Text } from '@wordpress/ui';
 import { ConfirmDialog } from '../confirm-dialog';
-import { CopyButton } from '../copy-button';
+import { ConnectApp } from '../connect-app/connect-app';
 import type { McpData } from './types';
 
 /**
@@ -80,7 +73,15 @@ export function McpCard( {
 			</div>
 			<p>
 				{ __(
-					'Everyone with an account here can let an app work on this site for them, such as an AI app that writes a draft. The app can only do what the person can do.'
+					'Apps that use this site, such as an AI app that writes a draft. Everyone connects their own, and an app can only do what the person can do.'
+				) }
+				{ mcp.isOn && mcp.appsUrl && (
+					<>
+						{ ' ' }
+						<Link href={ mcp.appsUrl }>
+							{ __( 'See connected apps' ) }
+						</Link>
+					</>
 				) }
 			</p>
 		</section>
@@ -136,7 +137,7 @@ export function TurnOnQuestion( {
  * How an app gets to this site.
  *
  * @param props
- * @param props.mcp       The address, and the screens about it.
+ * @param props.mcp       The steps, and the screens about it.
  * @param props.isBusy    Whether the server turns it off.
  * @param props.onTurnOff Turns it off.
  * @param props.onClose   Closes the panel.
@@ -152,10 +153,10 @@ export function McpPanel( {
 	onTurnOff: () => void;
 	onClose: () => void;
 } ) {
-	const { url, isSecure, hasLogin, links } = mcp;
+	const { guide, links } = mcp;
 	return (
 		<AdminPanel
-			title={ __( 'Connected apps' ) }
+			title={ __( 'Manage connected apps' ) }
 			width="details"
 			hasPadding
 			isOpen
@@ -176,45 +177,7 @@ export function McpPanel( {
 			}
 		>
 			<Stack direction="column" gap="lg">
-				{ ! isSecure && (
-					<Notice.Root intent="warning">
-						<Notice.Description>
-							{ __(
-								'This site has no HTTPS. Only apps on the same computer or network can reach it.'
-							) }
-						</Notice.Description>
-					</Notice.Root>
-				) }
-				<InputControl
-					label={ __( 'Address of this site for apps' ) }
-					value={ url }
-					readOnly
-					onFocus={ ( event ) => event.currentTarget.select() }
-					suffix={
-						<InputLayout.Slot padding="minimal">
-							<CopyButton
-								className="admin-app__mcp-copy"
-								label={ __( 'Copy address' ) }
-								size="small"
-								onCopy={ () =>
-									navigator.clipboard.writeText( url )
-								}
-							/>
-						</InputLayout.Slot>
-					}
-					// Someone opened the panel to copy it. On a phone, the button that opened it is gone.
-					// eslint-disable-next-line jsx-a11y/no-autofocus
-					autoFocus
-				/>
-				<p className="admin-app__mcp-help">
-					{ hasLogin
-						? __(
-								'Add it in the app, where it is called a connector or an MCP server. The app then leads you here to log in and to choose what it may do.'
-							)
-						: __(
-								'Add it in the app, where it is called a connector or an MCP server, with your username and an application password.'
-							) }
-				</p>
+				{ guide && <ConnectApp guide={ guide } isInPanel /> }
 				{ links.length > 0 && (
 					<ul className="admin-app__mcp-links">
 						{ links.map( ( { label, href } ) => (
