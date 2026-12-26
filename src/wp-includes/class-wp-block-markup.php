@@ -182,6 +182,7 @@ final class WP_Block_Markup {
 	 * - `unknown_value`: The site does not have the design token, block style, layout type, or pattern.
 	 * - `unsupported_style`: The block does nothing with this part of the `style` attribute.
 	 * - `unsafe_html`: A link or an event handler runs a script.
+	 * - `raw_html`: There is a block for this HTML, or it has controls that nobody can change in the editor.
 	 *
 	 * Rules and block styles that only exist in JavaScript are not known here.
 	 *
@@ -253,6 +254,7 @@ final class WP_Block_Markup {
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-validator.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-site-checker.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-updater.php';
+		require_once ABSPATH . WPINC . '/class-wp-block-unfinished-finder.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-editor.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-undo.php';
 	}

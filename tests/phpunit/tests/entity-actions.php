@@ -1225,4 +1225,87 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 		$this->assertContains( 'rename-post', array_column( wp_get_registered_entity_actions( 'postType', 'page' ), 'id' ), 'The next read fires the action and registers the defaults.' );
 		$this->assertSame( $fired + 1, did_action( 'wp_entity_actions_api_init' ) );
 	}
+
+	/**
+	 * The actions of a screen are in the same registry, and have the same format.
+	 *
+	 * @covers ::wp_register_screen_actions
+	 * @covers ::wp_unregister_screen_actions
+	 * @covers ::_wp_get_allowed_entity_actions
+	 */
+	public function test_actions_of_a_screen() {
+		$this->on_entity_actions_api_init(
+			static function () {
+				wp_register_screen_actions(
+					'acme',
+					'edit-comments',
+					array(
+						array(
+							'id'                  => 'acme/automate',
+							'label'               => 'Automate…',
+							'permission_callback' => '__return_true',
+						),
+						array(
+							'id'                  => 'acme/forbidden',
+							'permission_callback' => '__return_false',
+						),
+						array(
+							'id'                  => 'acme/error',
+							'permission_callback' => static fn() => new WP_Error( 'no' ),
+						),
+						array(
+							'id'                  => 'acme/typo',
+							'permission_callback' => 'acme_no_such_function',
+						),
+						array(
+							'id'   => 'acme/link',
+							'href' => 'tools.php?page=acme&a=1',
+						),
+						array(
+							'id'   => 'acme/web',
+							'href' => 'https://example.org/',
+						),
+						array(
+							'id'   => 'acme/unsafe',
+							'href' => 'javascript:alert(1)',
+						),
+						array( 'id' => 'acme/gone' ),
+					),
+					'acme/header'
+				);
+				wp_unregister_screen_actions( 'edit-comments', array( 'acme/gone' ) );
+			}
+		);
+
+		$actions = _wp_get_allowed_entity_actions( 'screen', 'edit-comments' );
+
+		$this->assertSame(
+			array(
+				'acme/automate' => null,
+				'acme/link'     => 'tools.php?page=acme&a=1',
+				'acme/web'      => 'https://example.org/',
+				'acme/unsafe'   => '',
+			),
+			array_combine( array_column( $actions, 'id' ), array_map( static fn( $action ) => $action['href'] ?? null, $actions ) )
+		);
+		$this->assertSame( array( 'page-header' ), array_unique( array_column( $actions, 'context' ) ) );
+		$this->assertArrayNotHasKey( 'permission_callback', $actions[0] );
+		$this->assertCount( 7, wp_get_registered_entity_actions( 'screen', 'edit-comments' ) );
+	}
+
+	/**
+	 * @covers ::_wp_add_entity_action_modules_to_editor_script
+	 */
+	public function test_the_editor_does_not_load_the_modules_of_screens() {
+		$this->on_entity_actions_api_init( static fn() => wp_register_screen_actions( 'acme', 'users', array( array( 'id' => 'acme/automate' ) ), 'acme/header' ) );
+		$scripts = new WP_Scripts();
+		$scripts->add( 'wp-editor', '/editor.js' );
+		$scripts->enqueue( 'wp-editor' );
+
+		_wp_add_entity_action_modules_to_editor_script( $scripts );
+
+		$modules = array_column( $scripts->get_data( 'wp-editor', 'module_dependencies' ), 'id' );
+		$this->assertContains( 'core/defaults', $modules );
+		$this->assertNotContains( 'acme/header', $modules );
+	}
 }

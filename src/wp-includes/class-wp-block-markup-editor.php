@@ -289,20 +289,26 @@ final class WP_Block_Markup_Editor {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string $what `problems` for blocks with a problem from `WP_Block_Markup::validate()`, or `no_alt_text` for
-	 *                     images without an alternative text.
+	 * @param string $what `problems` for blocks with a problem from `WP_Block_Markup::validate()`, `no_alt_text` for
+	 *                     images without an alternative text, or `unfinished` for what `WP_Block_Unfinished_Finder` finds.
 	 * @return array[] Blocks, in the format of `search()`, with their `problems`.
 	 */
 	public function check_blocks( string $what ): array {
-		// The editor updates outdated markup on its own, so nobody has to repair it.
-		$is_wrong = static fn( string $problem ): bool => ! preg_match( '/^(?:outdated_markup|ignored_attribute|not_checked):/', $problem );
+		// The editor updates outdated markup on its own, so nobody has to repair it. Raw HTML can be there on purpose.
+		$is_wrong = static fn( string $problem ): bool => ! preg_match( '/^(?:outdated_markup|ignored_attribute|not_checked|raw_html):/', $problem );
 		$problems = 'problems' === $what ? array_filter( array_map( static fn( array $list ): array => array_values( array_filter( $list, $is_wrong ) ), $this->get_problems() ) ) : array();
-		$walk     = function ( array $blocks, string $path, string $key ) use ( &$walk, $what, $problems ): array {
+		$finder   = new WP_Block_Unfinished_Finder();
+		$walk     = function ( array $blocks, string $path, string $key ) use ( &$walk, $what, $problems, $finder ): array {
 			$found = array();
 			foreach ( $blocks as $index => $block ) {
 				$block_path = "{$path}[{$index}]" . ( null === $block['name'] ? '' : " ({$block['name']})" );
 				$text       = self::get_text( $block );
-				$is_found   = isset( $problems[ "{$key}/{$index}" ] );
+				$wrong      = $problems[ "{$key}/{$index}" ] ?? array();
+				if ( 'unfinished' === $what && null !== $block['name'] ) {
+					$slots = array_column( array_column( $block['innerBlocks'], 'attributes' ), 'name' );
+					$wrong = $finder->check( $block['name'], $this->read_attributes( $block )['attributes'], $block['originalContent'], $slots );
+				}
+				$is_found = (bool) $wrong;
 				if ( 'no_alt_text' === $what && 'core/image' === $block['name'] ) {
 					// The rules are the ones of the editor, in `core-checks.tsx`.
 					$attributes = $this->read_attributes( $block )['attributes'];
@@ -315,7 +321,7 @@ final class WP_Block_Markup_Editor {
 						'ref'  => $block['ref'],
 						'path' => $block_path,
 						'text' => self::shorten( $text ),
-					) + ( isset( $problems[ "{$key}/{$index}" ] ) ? array( 'problems' => $problems[ "{$key}/{$index}" ] ) : array() );
+					) + ( $wrong ? array( 'problems' => $wrong ) : array() );
 				}
 				array_push( $found, ...$walk( $block['innerBlocks'], "{$block_path}.innerBlocks", "{$key}/{$index}" ) );
 			}

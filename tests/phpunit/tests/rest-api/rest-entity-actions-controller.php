@@ -564,4 +564,32 @@ class WP_REST_Entity_Actions_Controller_Test extends WP_Test_REST_TestCase {
 
 		$this->assertTrue( rest_validate_value_from_schema( $response->get_data(), $schema ) );
 	}
+
+	/**
+	 * The browser only gets what the user can use.
+	 *
+	 * @covers ::get_items
+	 * @covers ::get_required_capability
+	 */
+	public function test_actions_that_the_user_can_not_use_are_left_out() {
+		$this->register_actions(
+			'postType',
+			'page',
+			array(
+				array(
+					'id'                  => 'forbidden',
+					'label'               => 'Forbidden',
+					'permission_callback' => '__return_false',
+				),
+			),
+			'plugin/actions'
+		);
+		$this->register_actions( 'screen', 'users', array( array( 'id' => 'automate' ) ), 'plugin/header' );
+
+		wp_set_current_user( self::$editor_id );
+		$data = $this->dispatch_request( 'postType', 'page' )->get_data();
+		$this->assertNotContains( 'forbidden', array_column( $data['actions'], 'id' ) );
+		$this->assertNotContains( 'plugin/actions', array_column( $data['script_modules'], 'id' ) );
+		$this->assertSame( 404, $this->dispatch_request( 'screen', 'users' )->get_status(), 'They come with the screen.' );
+	}
 }
