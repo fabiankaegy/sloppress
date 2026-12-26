@@ -13,6 +13,20 @@
 	}
 }
 
+/* These two have long texts. They wrap early, so that the last column is not cut off at 1440 pixels. A phone has no columns. */
+@media (min-width: 783px) {
+
+	.admin-app__app-access {
+		max-width: 248px;
+	}
+
+	.admin-app__app-uses {
+		display: block;
+		max-width: 140px;
+		white-space: normal;
+	}
+}
+
 .admin-app__connected-apps-notice {
 	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl) 0;
 }
