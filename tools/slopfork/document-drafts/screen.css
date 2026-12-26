@@ -134,12 +134,11 @@
 	width: 100%;
 	min-height: 0;
 	border: 0;
-	opacity: 0;
-	transition: opacity 0.15s ease-out;
+	visibility: hidden;
 }
 
 .document-drafts__frame.is-ready {
-	opacity: 1;
+	visibility: visible;
 }
 
 .document-drafts__type {

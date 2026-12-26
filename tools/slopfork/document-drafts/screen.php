@@ -335,6 +335,8 @@ function document_drafts_show_preview(): void {
 	}
 
 	add_filter( 'show_admin_bar', '__return_false' );
+	// Another document shows at once. With a transition, the browser lays both texts over each other.
+	remove_action( 'wp_head', 'wp_print_page_transitions', 7 );
 	// Blocks add their styles while they render, so this is before the head. The converter only lets known elements and
 	// attributes through, and no script runs on this page.
 	$html = do_blocks( $markup );

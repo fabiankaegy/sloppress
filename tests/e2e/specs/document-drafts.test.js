@@ -197,26 +197,50 @@ test.describe( 'The example plugin that makes drafts from documents', () => {
 
 		await page.request.get( '/?documents-demo=later' );
 		await page.reload();
-		await page
-			.getByRole( 'button', { name: 'See what changed' } )
-			.first()
-			.click();
-		const dialog = page.getByRole( 'dialog' );
-		await expect( dialog.getByRole( 'checkbox' ) ).toHaveCount( 5 );
-		await expect( dialog.getByRole( 'checkbox' ).last() ).not.toBeChecked();
-		await expect( dialog.getByRole( 'listitem' ).last() ).toContainText(
-			'Call us.'
-		);
-		await dialog
-			.getByRole( 'button', { name: 'Take over 4 changes' } )
-			.click();
-
+		const marks = editor.canvas.getByRole( 'group', { name: 'Marks' } );
 		const table = editor.canvas
 			.getByRole( 'document', { name: 'Block: Table' } )
 			.first();
+		const notice = page.getByText( /changes? in the document since/ );
+		await expect( marks.getByRole( 'button' ) ).toHaveCount( 5 );
+
+		// One change, at its place in the page. A table stays a table.
+		await marks
+			.getByRole( 'button', {
+				name: 'Changed in the document',
+				exact: true,
+			} )
+			.click();
+		const popover = page.getByRole( 'dialog', {
+			name: 'Changed in the document',
+		} );
+		await expect( popover.locator( 'td del' ).first() ).toHaveText( '€155' );
+		await popover
+			.getByRole( 'button', { name: 'Use the document' } )
+			.click();
+		await expect( table ).toContainText( '€165' );
+		await expect( marks.getByRole( 'button' ) ).toHaveCount( 4 );
+		await page.getByRole( 'button', { name: 'Undo' } ).click();
+		await expect( table ).toContainText( '€155' );
+		await expect( marks.getByRole( 'button' ) ).toHaveCount( 5 );
+
+		// All of them.
+		await page
+			.getByRole( 'button', { name: 'See all changes' } )
+			.first()
+			.click();
+		const dialog = page.getByRole( 'dialog' );
+		await expect( dialog.getByRole( 'checkbox' ) ).toHaveCount( 4 );
+		await expect( dialog ).toContainText( 'Also changed here by your team' );
+		await expect(
+			dialog.getByRole( 'radio', { name: 'Keep ours' } )
+		).toBeChecked();
+		await dialog
+			.getByRole( 'button', { name: 'Take over 4 changes' } )
+			.click();
 		await expect( table ).toContainText( '€165' );
 		await expect( cancel ).toContainText( '14 days' );
-		const notice = page.getByText( 'The document of this post has changed' );
+		await expect( cancel ).toContainText( 'Call us.' );
 		await expect( notice ).toBeHidden();
 
 		// All of it is one step.
@@ -238,7 +262,7 @@ test.describe( 'The example plugin that makes drafts from documents', () => {
 		await page.request.get( '/?documents-demo=later' );
 		await page.reload();
 		await page
-			.getByRole( 'button', { name: 'See what changed' } )
+			.getByRole( 'button', { name: 'See all changes' } )
 			.first()
 			.click();
 		await expect( dialog ).toContainText(

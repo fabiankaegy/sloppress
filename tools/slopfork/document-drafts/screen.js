@@ -144,7 +144,7 @@
 				setOpenId( next.id );
 				setDetails( null );
 				setError( '' );
-				setIsFrameReady( false );
+				// The last one stays until this one is there.
 				showPreview( screen, next );
 				try {
 					const answer = next.file ? await sendFile( screen, next.file, nextType ) : await callFunction( 'document-drafts/read', next.id, nextType );

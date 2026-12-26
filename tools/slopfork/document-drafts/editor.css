@@ -1,27 +1,34 @@
-.document-drafts-changes {
+.document-drafts-modal section + section {
+	margin-top: 24px;
+	padding-top: 24px;
+	border-top: 1px solid #ddd;
+}
+
+.document-drafts-modal h2 {
+	margin: 0 0 8px;
+	font-size: 15px;
+}
+
+.document-drafts-modal ul {
 	margin: 0;
 }
 
 .document-drafts-change {
 	margin: 0;
-	padding: 16px 0;
-	border-top: 1px solid #ddd;
-}
-
-.document-drafts-change:first-child {
-	padding-top: 0;
-	border-top: 0;
-}
-
-.document-drafts-change p {
-	margin: 8px 0 0;
+	padding: 12px 0;
 	font-size: 14px;
 	line-height: 1.6;
 }
 
-.document-drafts-change .document-drafts-change__note {
-	color: #757575;
-	font-size: 13px;
+.document-drafts-change.is-in-page {
+	width: min(440px, 80vw);
+	padding: 16px;
+}
+
+.document-drafts-change p {
+	margin: 4px 0 0;
+	font-size: 14px;
+	line-height: 1.6;
 }
 
 .document-drafts-change ins {
@@ -35,12 +42,46 @@
 	color: #8a1f1f;
 }
 
-.document-drafts-changes__buttons {
+.document-drafts-change table {
+	margin-top: 8px;
+	border-collapse: collapse;
+	font-size: 13px;
+}
+
+.document-drafts-change th,
+.document-drafts-change td {
+	padding: 4px 12px 4px 8px;
+	border: 1px solid #ddd;
+	text-align: start;
+}
+
+.document-drafts-versions {
+	margin: 8px 0 0;
+}
+
+.document-drafts-versions dt {
+	color: #757575;
+	font-size: 12px;
+}
+
+.document-drafts-versions dd {
+	margin: 0 0 12px;
+}
+
+.document-drafts-change__buttons {
+	display: flex;
+	gap: 8px 16px;
+	margin-top: 12px;
+}
+
+.document-drafts-modal__buttons {
 	position: sticky;
-	bottom: 0;
+	/* Over the space at the end of the dialog, too. */
+	bottom: -32px;
+	margin-bottom: -32px;
 	display: flex;
 	justify-content: flex-end;
 	gap: 8px;
-	padding-top: 16px;
+	padding-block: 16px 24px;
 	background: #fff;
 }
