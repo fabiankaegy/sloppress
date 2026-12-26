@@ -25,8 +25,11 @@ function _wp_can_log_in_with_passkey(): bool {
 function _wp_send_passkey_question(): never {
 	$purpose = 'POST' === $_SERVER['REQUEST_METHOD'] ? $_POST['purpose'] ?? '' : '';
 	$login   = WP_Pending_Login::get_current();
-	$user    = match ( $purpose ) {
-		'step'              => $login?->user,
+	// Not before the steps that come first, such as the code by email.
+	$step = $login?->get_step()['name'] ?? '';
+	$user = match ( $purpose ) {
+		'step'              => in_array( $step, array( 'core/two-factor', 'core/two-factor-setup' ), true ) ? $login->user : null,
+		'setup'             => 'core/two-factor-setup' === $step ? $login->user : null,
 		'create', 'confirm' => is_user_logged_in() ? wp_get_current_user() : null,
 		default             => null,
 	};

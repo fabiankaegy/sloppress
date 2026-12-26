@@ -159,6 +159,10 @@ function _wp_is_login_rule_of_network() {
  *
  * A plugin can block a user with the filter {@see 'wp_authenticate_user'}, as for a password.
  *
+ * It is for the account of another service. The rule of a site that some roles need two-factor authentication does not ask
+ * these people. A plugin with a form for a password of its own, such as for LDAP, should use the filter
+ * {@see 'authenticate'} for that.
+ *
  * About `second_factor`: it says that nobody has to ask this person for a second factor again. It is only true when
  * the provider tells you so for this login, in what you have checked, such as `amr` or `acr` of OpenID Connect or
  * the `AuthnContextClassRef` of SAML. That the provider has two-factor authentication, or that the company requires
@@ -670,6 +674,40 @@ function _wp_register_core_login_steps() {
 			'ways'      => array( 'WP_Two_Factor', 'get_ways' ),
 			'render'    => array( 'WP_Two_Factor', 'render_step' ),
 			'submit'    => array( 'WP_Two_Factor', 'submit_step' ),
+		)
+	);
+	wp_register_login_step(
+		'core/two-factor-setup',
+		array(
+			'button'    => __( 'Continue' ),
+			'order'     => 6,
+			'is_needed' => array( 'WP_Two_Factor_Rule', 'needs_setup' ),
+			'ways'      => array( 'WP_Two_Factor_Rule', 'get_setup_ways' ),
+			'render'    => array( 'WP_Two_Factor_Rule', 'render_setup' ),
+			'submit'    => array( 'WP_Two_Factor_Rule', 'submit_setup' ),
+		)
+	);
+	wp_register_login_step(
+		'core/recovery-codes',
+		array(
+			'title'       => __( 'Save your recovery codes' ),
+			'description' => __( 'With one of these codes, you can log in when you do not have your phone. Each code works once. Nobody can show them again, so save them now, in a password manager or on paper.' ),
+			'button'      => __( 'I have saved them' ),
+			'order'       => 7,
+			'is_needed'   => array( 'WP_Two_Factor_Rule', 'needs_codes' ),
+			'render'      => array( 'WP_Two_Factor_Rule', 'render_codes' ),
+			'submit'      => '__return_true',
+		)
+	);
+	wp_register_login_step(
+		'core/two-factor-reminder',
+		array(
+			'title'     => __( 'Protect your account' ),
+			'button'    => __( 'Set up now' ),
+			'order'     => 100,
+			'is_needed' => array( 'WP_Two_Factor_Rule', 'needs_reminder' ),
+			'render'    => array( 'WP_Two_Factor_Rule', 'render_reminder' ),
+			'submit'    => array( 'WP_Two_Factor_Rule', 'submit_reminder' ),
 		)
 	);
 }

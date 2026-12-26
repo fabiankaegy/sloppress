@@ -267,6 +267,8 @@ if ( 'update' === $action ) { // We are saving settings sent from a settings pag
 			wp_die( __( 'Sorry, you are not allowed to modify unregistered settings for this site.' ) );
 		}
 		$options = isset( $_POST['page_options'] ) ? explode( ',', wp_unslash( $_POST['page_options'] ) ) : null;
+		// Only someone who has tried the second step can turn this on, see WP_Two_Factor_Rule::can_turn_on().
+		$options = is_array( $options ) ? array_filter( $options, array( 'WP_Two_Factor_Rule', 'is_other_option' ) ) : $options;
 	} else {
 		$options = $allowed_options[ $option_page ];
 	}
@@ -274,6 +276,7 @@ if ( 'update' === $action ) { // We are saving settings sent from a settings pag
 	if ( 'general' === $option_page ) {
 		wp_save_site_logo_setting();
 		wp_save_login_setting();
+		wp_save_two_factor_rule();
 
 		// Handle custom date/time formats.
 		if ( ! empty( $_POST['date_format'] ) && isset( $_POST['date_format_custom'] )

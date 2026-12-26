@@ -240,6 +240,7 @@ require ABSPATH . WPINC . '/class-wp-webauthn.php';
 require ABSPATH . WPINC . '/class-wp-passkeys.php';
 require ABSPATH . WPINC . '/passkeys.php';
 require ABSPATH . WPINC . '/class-wp-two-factor.php';
+require ABSPATH . WPINC . '/class-wp-two-factor-rule.php';
 require ABSPATH . WPINC . '/two-factor-confirmation.php';
 require ABSPATH . WPINC . '/class-wp-qr-code.php';
 require ABSPATH . WPINC . '/login-methods.php';

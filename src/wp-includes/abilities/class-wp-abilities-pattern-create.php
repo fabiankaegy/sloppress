@@ -131,7 +131,7 @@ final class WP_Abilities_Pattern_Create {
 												'value'   => array( 'type' => 'string' ),
 												'label'   => array( 'type' => 'string' ),
 												'changes' => array(
-													'type'  => 'array',
+													'type' => 'array',
 													'items' => array(
 														'type'       => 'object',
 														'additionalProperties' => false,

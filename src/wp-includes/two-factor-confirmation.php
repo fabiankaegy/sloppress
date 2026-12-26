@@ -279,25 +279,28 @@ function _wp_print_account_confirmation_row( $account ) {
 	if ( _wp_is_account_confirmed() ) {
 		return;
 	}
-	$is_on = WP_Two_Factor::is_on( get_current_user_id() );
-	$ways  = $is_on ? WP_Two_Factor::get_ways( wp_get_current_user() ) : array( 'password' => true );
-	$url   = _wp_get_confirmation_url( get_edit_user_link( $account->ID ), true );
+	$user  = wp_get_current_user();
+	$is_on = WP_Two_Factor::is_on( $user->ID );
+	$ways  = $is_on ? WP_Two_Factor::get_ways( $user ) : _wp_get_identity_ways( $user );
+	$link  = '<a href="' . esc_url( _wp_get_confirmation_url( get_edit_user_link( $account->ID ), true ) ) . '">' . __( 'Confirm in another way' ) . '</a>';
 	?>
 <tr class="user-confirm-wrap hide-if-js">
+	<?php if ( ! array_intersect_key( $ways, array_flip( array( 'app', 'recovery', 'password' ) ) ) ) : ?>
+	<th scope="row"><?php _e( 'Confirm that it is you' ); ?></th>
+	<td>
+		<p><?php echo esc_html( __( 'Please do this before you change the password or the email address.' ) ) . ' ' . str_replace( __( 'Confirm in another way' ), __( 'Confirm' ), $link ); ?></p>
+	</td>
+	<?php else : ?>
 	<th scope="row"><label for="account_confirmation"><?php echo esc_html( $is_on ? __( 'Authentication code' ) : __( 'Your current password' ) ); ?></label></th>
 	<td>
 		<input type="<?php echo $is_on ? 'text' : 'password'; ?>" name="account_confirmation" id="account_confirmation" class="regular-text ltr" value="" autocomplete="<?php echo $is_on ? 'one-time-code' : 'current-password'; ?>" autocapitalize="off" spellcheck="false" aria-describedby="account-confirmation-description" />
 		<p class="description" id="account-confirmation-description">
 			<?php
-			echo esc_html(
-				array_intersect_key( $ways, array_flip( array( 'app', 'recovery', 'password' ) ) )
-					? ( $is_on ? __( 'To change the password or the email address. A recovery code works too.' ) : __( 'To change the password or the email address. So nobody else can do that at your computer.' ) )
-					: __( 'Please confirm that it is you before you change the password or the email address.' )
-			);
+			echo esc_html( $is_on ? __( 'To change the password or the email address. A recovery code works too.' ) : __( 'To change the password or the email address. So nobody else can do that at your computer.' ) ) . ' ' . $link;
 			?>
-			<a href="<?php echo esc_url( $url ); ?>"><?php _e( 'Confirm in another way' ); ?></a>
 		</p>
 	</td>
+	<?php endif; ?>
 </tr>
 	<?php
 }
@@ -339,6 +342,10 @@ function _wp_get_identity_ways( WP_User $user ) {
 		'password' => array( 'label' => __( 'Use your password' ) ),
 		'email'    => array( 'label' => __( 'Send a code by email' ) ),
 	);
+	if ( WP_Two_Factor_Rule::is_required( $user ) ) {
+		// Somebody who only has the password could otherwise set up their own phone, before the person does.
+		unset( $ways['password'] );
+	}
 	if ( WP_Passkeys::get_usable( $user->ID ) ) {
 		$ways['passkey'] = array( 'label' => __( 'Use a passkey' ) );
 	}
@@ -557,6 +564,10 @@ function _wp_confirm_identity( #[\SensitiveParameter] $value, $way ) {
 	$session  = $sessions->get( wp_get_session_token() );
 	if ( ! $session || '' === $value ) {
 		return new WP_Error( 'identity_empty', 'email' === $way ? __( 'Please enter the code.' ) : __( 'Please enter your password.' ) );
+	}
+
+	if ( ! isset( _wp_get_identity_ways( $user )[ $way ] ) ) {
+		return new WP_Error( 'identity_way', 'password' === $way ? __( 'Your password is not enough here. Please use a code by email.' ) : __( 'This way is not available.' ) );
 	}
 
 	$limit = WP_Login_Limit::take( $user );
