@@ -229,6 +229,14 @@ final class WP_Run_Worker {
 	private static bool $is_expected = false;
 
 	/**
+	 * The newest revision that this request made of each post.
+	 *
+	 * @since 7.3.0
+	 * @var array<int, int>
+	 */
+	private array $revisions = array();
+
+	/**
 	 * Results of steps and answers from before, by name.
 	 *
 	 * @since 7.3.0
@@ -314,11 +322,14 @@ final class WP_Run_Worker {
 
 		self::$is_working = true;
 		$log_change       = array( $worker, 'log_change' );
+		$note_revision    = array( $worker, 'note_revision' );
 		add_action( 'wp_ability_changed', $log_change );
+		add_action( '_wp_put_post_revision', $note_revision, 10, 2 );
 		try {
 			$worker->run_callback( $row );
 		} finally {
 			remove_action( 'wp_ability_changed', $log_change );
+			remove_action( '_wp_put_post_revision', $note_revision );
 			self::$is_working = false;
 			self::$offered    = array();
 			WP_Run_Store::let_go( $id );
@@ -801,8 +812,21 @@ final class WP_Run_Worker {
 		}
 		$row = WP_Run_Store::get( $this->id );
 		if ( $row ) {
-			WP_Run_Record::link_revision( new WP_Run( $row ), $change );
+			WP_Run_Record::link_revision( new WP_Run( $row ), $change, $this->revisions[ (int) ( $change['object']['id'] ?? 0 ) ] ?? 0 );
 		}
+	}
+
+	/**
+	 * Remembers the newest revision that this work made of a post. Any other one is from a person.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @param int $revision_id ID of the revision.
+	 * @param int $post_id     ID of the post.
+	 */
+	public function note_revision( $revision_id, $post_id ): void {
+		$this->revisions[ (int) $post_id ] = (int) $revision_id;
 	}
 
 	/**
