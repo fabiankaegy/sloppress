@@ -661,6 +661,27 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreStylesAbilities.php`.
 
+### Undo everything that one request changed
+
+**Intent:** "Sorry, wrong number. Undo all of it." A request to an agent can change posts, a template and the styles in many steps. All of them have the same ID, and `wp_undo_change()` takes them back together. That is what makes it safe to let an agent work.
+
+- **WordPress notes it, not the abilities.** `wp_run_as_change( $id, $callback )` runs something as a change. Hooks of core note what each field was before: of posts, also templates, patterns and styles, their terms, their meta that people can edit, categories and other terms, and settings. So nothing has to be done for a new ability or a plugin.
+- **The ID** is the one of the outermost work. A run is one change in all of its slices, with the ID of the request that started it, or with its own. What an app does without an ID is one change for each of its calls (`wp_get_ability_callers()`), because apps do not say which calls belong together. The app knows it, so undoing takes several IDs. What people do themselves in the admin is not noted.
+- **Undoing goes from the newest to the oldest, and compares each field.** It goes back only if it still has the value of the change. Otherwise it stays, and is named with the reason. The rest of the same post still goes back. The rights are the ones that the person has now.
+- **It can publish.** Undoing "back to draft" or "to the trash" makes a post public again, so `core/change-undo` asks the person first (`wp_ask_person()`). `wp_undo_change()` does not ask: who calls it from PHP has to.
+- **Block by block.** With several requests on one page, undoing an older one must not take back a newer one, or what a person wrote. So the log has the content before the request and right after it, and a block goes back only if it is still as the request left it. The names of the others are in `blocks`, with the link to the revision that shows what the request did. Global styles go back key by key. When a person changes something between two steps of the same request, that stays too. `WP_Block_Markup_Undo` does this, and a test with 300 random changes checks that its result is always valid.
+- **It is undoable itself,** has an ID of its own, and can be called again when there was no time for all of it. Nothing happens twice.
+- **What can not go back** is noted as a sentence: emails, users, comments, plugins, and posts that were deleted for good. A deleted category does come back, with its ID, because menus and blocks know that, and the posts get it again. New files stay in the media library. The old value of a secret is not kept.
+- **It does not need revisions.** When a revision has the old content and none is ever deleted, the log only has its ID. Otherwise it has the content.
+- **Written before the change:** when PHP stops in between, the field is still what it was, and undoing does nothing. When a callback ends with `exit`, `shutdown` ends the change, so what plugins save there does not belong to it.
+- **Private:** Only the person that something was done for has the change, and an app only has its own ones. The ID gives no right. It is in the tools for personal data, and is deleted with the user, and after 30 days.
+- **In a network,** each site has its part, and undoing goes to all of them.
+- The abilities are `core/changes-query` and `core/change-undo`.
+
+**Files:** `src/wp-includes/changes.php`, `class-wp-change-log.php`, `class-wp-block-markup-undo.php` and `abilities/class-wp-abilities-changes.php` next to it. Each change is a private post of the type `wp_change`, with one row in its meta for each field.
+
+**Tests:** `tests/phpunit/tests/changes.php`, `changesByBlock.php` and `abilities-api/wpRegisterCoreChangesAbilities.php` next to it.
+
 ### Add and change media
 
 **Intent:** `core/media-upload` adds a file from an address or from its data, and `core/media-update` changes the texts of up to 100 files. Both make an image the featured one of posts, which no ability could do before.

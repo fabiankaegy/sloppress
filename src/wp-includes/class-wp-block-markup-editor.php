@@ -737,7 +737,7 @@ final class WP_Block_Markup_Editor {
 	 * @param array $block Block, also a new one that has no markup yet.
 	 * @return string Name of its type, with the name or the start of the text of the block.
 	 */
-	private static function get_title( array $block ): string {
+	public static function get_title( array $block ): string {
 		$name       = (string) $block['name'];
 		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
 		$title      = $block_type && $block_type->title ? $block_type->title : ( '' === $name ? 'HTML' : $name );
