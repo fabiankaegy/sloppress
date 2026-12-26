@@ -115,7 +115,8 @@ class Tests_Admin_WpAdminAppPostForm extends WP_UnitTestCase {
 		$form   = wp_admin_app_get_post_form( 'app_book', $this->book_id );
 		$fields = array_column( $form['fields'], null, 'id' );
 
-		$this->assertSame( 'Tea & <em>coffee</em>', $form['saved']['item']['title'], 'The title is the one to edit.' );
+		// In a network, WordPress stores `&` of an editor as `&amp;`.
+		$this->assertSame( get_post( $this->book_id )->post_title, $form['saved']['item']['title'], 'The title is the one to edit.' );
 		$this->assertSame( 240, $form['saved']['item']['meta']['pages'] );
 		$this->assertFalse( $form['saved']['isNew'] );
 		$this->assertSame( array( 'pages' ), $form['saved']['editableMeta'] );
@@ -277,6 +278,7 @@ class Tests_Admin_WpAdminAppPostForm extends WP_UnitTestCase {
 			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
 		}
 		wp_admin_app_register_post_form_functions();
+		$title = get_post( $this->book_id )->post_title;
 
 		foreach ( array(
 			'get-form'        => array(),
@@ -289,7 +291,7 @@ class Tests_Admin_WpAdminAppPostForm extends WP_UnitTestCase {
 			$this->assertWPError( $result, $name );
 			$this->assertSame( 'not_allowed', $result->get_error_code(), $name );
 		}
-		$this->assertSame( 'Tea & <em>coffee</em>', get_post( $this->book_id )->post_title );
+		$this->assertSame( $title, get_post( $this->book_id )->post_title );
 		$this->assertFalse( wp_get_post_autosave( $this->book_id ) );
 		$this->assertSame( '', get_post_meta( $this->book_id, '_edit_lock', true ) );
 	}
