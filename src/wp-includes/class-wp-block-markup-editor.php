@@ -100,6 +100,14 @@ final class WP_Block_Markup_Editor {
 	private $repaired = array();
 
 	/**
+	 * All texts of the content before and after the changes. Reading them again for each block would take too long.
+	 *
+	 * @since 7.3.0
+	 * @var array{0: string, 1: string}|null
+	 */
+	private $texts = null;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 7.3.0
@@ -535,6 +543,7 @@ final class WP_Block_Markup_Editor {
 
 		$this->accepted = array( $this->content );
 		$this->repaired = array();
+		$this->texts    = null;
 		foreach ( array_values( $edits ) as $index => $edit ) {
 			$path = "edits[{$index}]";
 			switch ( $edit['action'] ?? null ) {
@@ -799,7 +808,7 @@ final class WP_Block_Markup_Editor {
 		if ( $before === $after ) {
 			return array();
 		}
-		$texts = array_map(
+		$this->texts ??= array_map(
 			static function ( string $content ): string {
 				$parts = array();
 				$walk  = static function ( array $block ) use ( &$walk, &$parts ): void {
@@ -821,6 +830,7 @@ final class WP_Block_Markup_Editor {
 			},
 			array( $this->content, WP_Block_Markup_Tree::serialize( $this->tree ) )
 		);
+		$texts = $this->texts;
 		$block = array( implode( ' ', self::get_visible_parts( $before ) ), implode( ' ', self::get_visible_parts( $after ) ) );
 
 		// The same text can be there twice, and another tag can be around it now. So this counts.
