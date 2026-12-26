@@ -53,6 +53,12 @@ import {
 	getQuestion,
 	type Question,
 } from '../admin-screen/questions';
+import {
+	divideViews,
+	getMissingText,
+	MoreViews,
+	ViewControls,
+} from './saved-view';
 import { getTermsFilter } from './terms-filter';
 import { useKnownCells } from './use-known-cells';
 import { usePostChanges } from './use-post-changes';
@@ -306,6 +312,19 @@ export function PostList( {
 		save( changes ?? null );
 	};
 
+	/** Shows everything of the tab again, or a saved view as it is. */
+	const onReset = () =>
+		activeView.startsWith( 'saved-' )
+			? void save( null )
+			: onChangeView( {
+					...view,
+					page: 1,
+					search: '',
+					filters: view.filters?.filter(
+						( { isLocked } ) => isLocked
+					),
+				} );
+
 	const plugins = useRegisteredParts< Item >( {
 		screen,
 		onChange: () => {
@@ -315,9 +334,11 @@ export function PostList( {
 		onMessage: showMessage,
 	} );
 
-	const hasLockedStatus = !! layers.activeViewOverrides?.filters?.some(
-		( { field } ) => field === 'status'
-	);
+	const hasLockedStatus =
+		! activeView.startsWith( 'saved-' ) &&
+		!! layers.activeViewOverrides?.filters?.some(
+			( { field } ) => field === 'status'
+		);
 	// The filters ask again for each new list, but their values stay the same.
 	const getElements = useMemo( () => {
 		const requests = new Map<
@@ -541,7 +562,8 @@ export function PostList( {
 
 	const trashCount = ( activeView === 'trash' && counts.trash ) || 0;
 
-	const links = viewList.map( ( entry ) => ( {
+	const { tabs, inMenu } = divideViews( viewList );
+	const links = tabs.map( ( entry ) => ( {
 		slug: entry.slug,
 		label: entry.title,
 		count: counts[ entry.slug ],
@@ -627,6 +649,12 @@ export function PostList( {
 								( { slug } ) => slug === activeView
 							)?.href,
 							ariaLabel: labels.views,
+							end: inMenu.length > 0 && (
+								<MoreViews
+									views={ inMenu }
+									activeView={ activeView }
+								/>
+							),
 						}
 			}
 			count={
@@ -708,13 +736,36 @@ export function PostList( {
 					isItemClickable={ canEdit }
 					renderItemLink={ renderLink }
 					emptyTitle={
-						activeView === 'trash'
-							? labels.notFoundInTrash
-							: labels.notFound
+						( activeView === 'trash' && labels.notFoundInTrash ) ||
+						( screen.missing.length > 0 &&
+							__( 'This view is closed' ) ) ||
+						labels.notFound
 					}
 					emptyAction={ activeView === 'all' && screen.primaryAction }
 					allItems={ counts.all ?? undefined }
-					phoneFields={ getPhoneFields }
+					phoneFields={
+						// A saved view has its own columns for what matters.
+						activeView.startsWith( 'saved-' )
+							? undefined
+							: getPhoneFields
+					}
+					sentence={ {
+						items: screen.itemWords[ 1 ].replace( '%s', '' ).trim(),
+						allItems: screen.allItems,
+						missing: screen.missing,
+						isByRelevance:
+							isByRelevance && view.sort === serverView.sort,
+						children: (
+							<ViewControls
+								key={ activeView }
+								admin={ admin }
+								screen={ screen }
+								view={ view }
+								onReset={ onReset }
+							/>
+						),
+					} }
+					noMatchText={ getMissingText( screen ) }
 				/>
 			</div>
 			{ ! hasPane && detail.isOpen && ! detail.isLoading && form }

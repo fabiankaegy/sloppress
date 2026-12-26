@@ -1288,6 +1288,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 .admin-app__page-nav-li {
 	flex-shrink: 0;
+
+	/* On a phone, not all of them fit. */
+	&:has([aria-current="page"]) {
+		scroll-initial-target: nearest;
+	}
 }
 
 /* `@wordpress/ui` has a color for all links, and adds it after this file. */

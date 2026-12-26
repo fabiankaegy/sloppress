@@ -952,7 +952,7 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 	$fields  = array();
 	foreach ( wp_get_registered_entity_fields( 'postType', $post_type ) as $field ) {
 		$fields[] = array_merge(
-			array_intersect_key( $field, array_flip( array( 'id', 'label', 'type', 'elements', 'enableHiding', 'enableSorting', 'enableGlobalSearch', 'filterBy' ) ) ),
+			array_intersect_key( $field, array_flip( array( 'id', 'label', 'type', 'elements', 'enableHiding', 'enableSorting', 'enableGlobalSearch', 'filterBy', 'phrases', 'format' ) ) ),
 			'author' === $field['id'] ? ( $authors && count( $authors ) <= 50 ? array( 'elements' => $authors ) : array( 'hasElements' => true ) ) : array(),
 			// The most common filters are always there.
 			in_array( $field['id'], array( 'author', 'status' ), true ) && ! empty( $field['filterBy'] ) ? array( 'filterBy' => array( 'isPrimary' => true ) + $field['filterBy'] ) : array(),
@@ -1009,6 +1009,8 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 	foreach ( $fields as $field ) {
 		if ( ! in_array( $field['id'], $removed_columns, true ) ) {
 			// Only the date has an index in the database.
+			$phrases        = wp_admin_app_get_phrases( $field );
+			$field          = ( $phrases ? array( 'phrases' => $phrases ) : array() ) + $field;
 			$shown_fields[] = $is_large && 'date' !== $field['id'] ? array( 'enableSorting' => false ) + $field : $field;
 		}
 	}
@@ -1022,10 +1024,20 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 	if ( $has_form ) {
 		$config['default_layouts']['list'] = wp_admin_app_get_list_layout( $post_type, $config );
 	}
-	$views  = array_filter( wp_admin_app_count_view_list( $post_type, $config['view_list'] ), static fn( $view ) => ! in_array( $view['slug'], $removed, true ) );
+	$views  = array( ...$config['view_list'], ...wp_admin_app_get_saved_views( $post_type ) );
+	$views  = array_filter( wp_admin_app_count_view_list( $post_type, $views ), static fn( $view ) => ! in_array( $view['slug'], $removed, true ) );
 	$views  = array_map( static fn( $view ) => $view + array( 'url' => wp_admin_app_get_view_url( $view, $views, $post_type ) ), array_values( $views ) );
 	$active = wp_admin_app_get_active_view( $search, $views );
 	$tab    = current( wp_list_filter( $views, array( 'slug' => $active ) ) );
+	$layers = wp_admin_app_get_view_layers( $post_type, $config, $columns, $tab ? $tab : null, wp_admin_app_get_post_list_preferences( $post_type ), $has_form );
+	foreach ( array_intersect_key( wp_admin_app_get_filterable_meta( $post_type ), array_column( $shown_fields, null, 'id' ) ) as $id => $meta ) {
+		if ( 'number' === $meta['type'] ) {
+			// Under the end of the title of its column.
+			$layers['defaultLayouts']['table']['layout']['styles'][ $id ]['align'] = 'end';
+		}
+	}
+	$filters      = wp_admin_app_resolve_view( $layers, $search )['filters'] ?? array();
+	$shown_fields = wp_admin_app_add_names_of_filters( $shown_fields, $filters, $post_type );
 
 	return wp_admin_app_get_screen() + array(
 		'title'         => $type->labels->name,
@@ -1057,7 +1069,11 @@ function wp_admin_app_get_post_list_screen( $post_type ) {
 		'search'         => (object) $search,
 		'viewList'       => $views,
 		'activeView'     => $active,
-		'layers'         => wp_admin_app_get_view_layers( $post_type, $config, $columns, $tab ? $tab : null, wp_admin_app_get_post_list_preferences( $post_type ), $has_form ),
+		'layers'         => $layers,
+		'missing'        => wp_admin_app_get_missing_filters( $filters, $shown_fields, $tab['saved']['labels'] ?? array() ),
+		'canShareViews'  => wp_admin_app_can_share_views( $post_type ),
+		// In a sentence about all of them, such as "All pages".
+		'allItems'       => wp_admin_app_get_label( $type->labels->all_items, $type->labels->name ),
 		'hasForm'        => $has_form,
 		'fields'         => $shown_fields,
 		'pluginColumns'  => $columns['plugin'],
@@ -1121,7 +1137,12 @@ function wp_admin_app_get_list_layout( $post_type, $config ) {
 function wp_admin_app_get_post_list( $screen ) {
 	$view         = wp_admin_app_resolve_view( $screen['layers'], (array) $screen['search'] );
 	$is_relevance = wp_admin_app_is_sorted_by_relevance( $view, $screen['layers']['defaultView'] );
-	$posts        = wp_admin_app_get_posts( $screen['postType'], $view, $is_relevance );
+	$posts        = $screen['missing'] ? array(
+		'items'      => array(),
+		'totalItems' => 0,
+		'totalPages' => 0,
+		'termNames'  => (object) array(),
+	) : wp_admin_app_get_posts( $screen['postType'], $view, $is_relevance );
 	$form         = null;
 	$edit         = $screen['search']->edit ?? '';
 	if ( $screen['hasForm'] && 'new' !== $edit ) {
@@ -1146,7 +1167,7 @@ function wp_admin_app_get_post_list( $screen ) {
  */
 function wp_admin_app_get_post_list_preferences( $post_type ) {
 	$preferences = get_user_meta( get_current_user_id(), $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences', true );
-	return $preferences['core/views'][ "dataviews-postType-$post_type-admin" ] ?? null;
+	return $preferences['core/views'][ wp_admin_app_get_view_preference_name( $post_type ) ] ?? null;
 }
 
 /**
@@ -1971,7 +1992,7 @@ function wp_admin_app_save_post_list_view( $post_type, $changes ) {
 	$key         = $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences';
 	$preferences = get_user_meta( get_current_user_id(), $key, true );
 	$preferences = is_array( $preferences ) ? $preferences : array();
-	$name        = "dataviews-postType-$post_type-admin";
+	$name        = wp_admin_app_get_view_preference_name( $post_type );
 	if ( is_array( $changes ) && $changes ) {
 		$preferences['core/views'][ $name ] = array_intersect_key(
 			$changes,
