@@ -333,6 +333,21 @@ The same card is a row with a large image in the content, and a small stack in t
 
 **Tests:** `tests/phpunit/tests/theme/viewportSizes.php`, `tests/e2e/specs/block-space.test.js`, `global-styles-engine/src/test/viewport-sizes.test.ts` and `block-editor/src/store/test/designed-state.ts`.
 
+### Other crops for other sizes
+
+A picture is landscape in a wide card, and square in a small one, and what matters stays in view in both. This works for the Image, Featured Image and Cover blocks.
+
+- **A focal point for a size:** `style["@mobile"].focalPoint`, next to the aspect ratio, which was there before. It is only CSS, so it works for a screen size and for the space of a block, and a page loads one file.
+- **A picture in a card follows the space of the card,** like every block without a layout. While someone designs the card for a space, the picture in it has its controls for that space.
+- Styles for a space win over those for a screen size. A card in a narrow column has to work on every screen.
+- **No other file for a space:** No browser can choose one. When a container query replaces an image with `content: url()`, all of them load both files. A background image has no alternative text, and Firefox loads both. Two images with one hidden would load one, but we do not render something twice to hide it. `srcset` with `sizes="auto"` also goes by the density of the screen, so it is for the resolution and not for choosing a picture.
+
+**PHP:** `src/wp-includes/block-supports/image-states.php`.
+
+**JavaScript:** `editor/src/hooks/image-in-states.tsx`.
+
+**Tests:** `tests/phpunit/tests/block-supports/imageStates.php`, `tests/e2e/specs/image-states.test.js`, and `editor/src/hooks/test/image-in-states.jsdom.test.ts`.
+
 ### Give a change of the look to matching blocks
 
 **Intent:** Someone changes how a button in a card looks, and the same buttons in the other cards can get that change with one key. It never asks, and who does not want it can go on as if it was not there. The idea was inspired by Mike McAlister's work on the block editor.

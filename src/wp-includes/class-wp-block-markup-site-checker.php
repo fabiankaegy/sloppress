@@ -559,6 +559,11 @@ final class WP_Block_Markup_Site_Checker {
 				continue;
 			}
 
+			// Another crop for a size, see `_wp_render_image_states()`.
+			if ( 'focalPoint' === $property && preg_match( '/\.@[a-z0-9-]+$/', $path ) && in_array( $block_type->name, array( 'core/image', 'core/cover', 'core/post-featured-image' ), true ) ) {
+				continue;
+			}
+
 			$is_parent = false;
 			foreach ( $properties as $supported ) {
 				if ( $supported === $property || str_starts_with( $property, "{$supported}." ) ) {
