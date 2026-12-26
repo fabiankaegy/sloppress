@@ -39,6 +39,9 @@
  *     @type string $button  Optional. The word on the button that agrees, which is a verb such as `Publish`. Default
  *                           `Answer` when there is something to fill in, because the person only says something then, and
  *                           `Allow` otherwise.
+ *     @type string $sentence Optional. The question without who asks, for a line in a list. Default empty.
+ *     @type bool   $can_group Optional. Whether an agent can ask this together with others, as one question with a line for
+ *                           each. Never for what can not be undone. Default false.
  *     @type string $url     Optional. Where the person can do the same in the admin, when nobody can be asked.
  *     @type bool   $is_from_model Optional. Whether a model wrote the question. Whoever shows it has to say that WordPress
  *                           does not ask this.
@@ -52,17 +55,20 @@ function wp_ask_person( $args ) {
 	$args = wp_parse_args(
 		$args,
 		array(
-			'key'      => '',
-			'message'  => '',
-			'fields'   => array(),
-			'required' => array(),
-			'button'   => '',
-			'url'      => '',
-			'hint'     => '',
+			'key'       => '',
+			'message'   => '',
+			'fields'    => array(),
+			'required'  => array(),
+			'button'    => '',
+			'sentence'  => '',
+			'can_group' => false,
+			'url'       => '',
+			'hint'      => '',
 		)
 	);
 	// Titles and texts of a model are in it.
-	$args['message'] = _wp_clean_question( (string) $args['message'] );
+	$args['message']  = _wp_clean_question( (string) $args['message'] );
+	$args['sentence'] = _wp_clean_question( (string) $args['sentence'] );
 	if ( '' === $args['button'] ) {
 		$args['button'] = $args['fields'] ? __( 'Answer' ) : __( 'Allow' );
 	}

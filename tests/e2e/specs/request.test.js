@@ -2,6 +2,7 @@
  * External dependencies
  */
 import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 
 /**
  * Internal dependencies
@@ -18,10 +19,7 @@ test.describe( 'The page about a request', () => {
 	test.beforeEach( async ( { muPlugin, requestUtils } ) => {
 		await muPlugin.write(
 			'request.php',
-			await readFile(
-				new URL( '../assets/request.php', import.meta.url ),
-				'utf8'
-			)
+			await readFile( resolve( 'tests/e2e/assets/request.php' ), 'utf8' )
 		);
 		post = await requestUtils.createPost( {
 			title: 'Old opening hours',
@@ -38,8 +36,18 @@ test.describe( 'The page about a request', () => {
 		} );
 	} );
 
+	test.afterEach( ( { requestUtils } ) =>
+		requestUtils
+			.rest( { method: 'DELETE', path: `/wp/v2/runs/${ run.id }` } )
+			// It is over already.
+			.catch( () => {} )
+	);
+
 	const open = ( admin ) =>
 		admin.visitAdminPage( 'admin.php', `page=request&id=${ run.id }` );
+
+	// The bell in the toolbar has the same question.
+	const region = ( page ) => page.getByRole( 'region', { name: 'Request' } );
 
 	test( 'says what waits, what changed and how it ended', async ( {
 		admin,
@@ -52,7 +60,7 @@ test.describe( 'The page about a request', () => {
 
 		// To tell something is another thing than to agree.
 		await expect(
-			page.getByText( 'When do you open on Sunday?' )
+			region( page ).getByText( 'When do you open on Sunday?' )
 		).toBeVisible();
 		const answer = page.getByRole( 'button', {
 			name: 'Answer',
@@ -67,8 +75,12 @@ test.describe( 'The page about a request', () => {
 
 		await page.getByRole( 'button', { name: 'Publish' } ).click();
 		await expect(
-			page.getByText( 'Sunday: We are closed' )
+			region( page ).getByText( 'Sunday: We are closed' )
 		).toBeVisible();
+
+		await expect(
+			page.getByRole( 'button', { name: /^Notifications/ } )
+		).toHaveText( '0' );
 
 		// The same after a reload.
 		await open( admin );
@@ -76,7 +88,7 @@ test.describe( 'The page about a request', () => {
 			page.getByRole( 'heading', { name: 'Your decisions' } )
 		).toBeVisible();
 		await expect(
-			page.getByText( 'Publish “New opening hours”?' )
+			region( page ).getByText( 'Publish “New opening hours”?' )
 		).toBeVisible();
 
 		await page.getByRole( 'button', { name: 'Undo everything' } ).click();
@@ -88,31 +100,37 @@ test.describe( 'The page about a request', () => {
 			page.getByRole( 'link', { name: 'Old opening hours' } )
 		).toBeVisible();
 		await expect(
-			page.getByText( 'Undone', { exact: true } )
+			region( page ).getByText( 'Undone', { exact: true } )
 		).toBeVisible();
 	} );
 
 	test( 'opens from a revision, and says when there is none', async ( {
 		admin,
+		editor,
 		page,
+		requestUtils,
 	} ) => {
 		await open( admin );
 		await expect(
-			page.getByText( 'When do you open on Sunday?' )
+			region( page ).getByText( 'When do you open on Sunday?' )
 		).toBeVisible();
-		await admin.editPost( post.id );
-		await page
-			.getByRole( 'region', { name: 'Editor settings' } )
-			.getByRole( 'tab', { name: 'Post' } )
-			.click();
-		await page.getByRole( 'button', { name: /revisions?$/i } ).click();
+		const [ { id: revision } ] = await requestUtils.rest( {
+			path: `/wp/v2/posts/${ post.id }/revisions`,
+		} );
+		await admin.visitAdminPage(
+			'post.php',
+			`post=${ post.id }&action=edit&revision=${ revision }`
+		);
+		await editor.setPreferences( 'core/edit-post', {
+			welcomeGuide: false,
+		} );
 		await expect(
 			page.getByRole( 'link', { name: /Open the request/ } )
 		).toHaveAttribute( 'href', new RegExp( run.id ) );
 
 		await admin.visitAdminPage( 'admin.php', 'page=request&id=x' );
 		await expect(
-			page.getByText( 'This request is not here' )
+			region( page ).getByText( 'This request is not here' )
 		).toBeVisible();
 	} );
 } );

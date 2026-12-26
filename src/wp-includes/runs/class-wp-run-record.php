@@ -136,9 +136,9 @@ final class WP_Run_Record {
 			} elseif ( 'question' === $event['type'] ) {
 				$questions[ $data['name'] ] = $data['question'];
 			} elseif ( 'answer' === $event['type'] && isset( $questions[ $data['name'] ] ) ) {
-				$question    = $questions[ $data['name'] ];
-				$answer      = $data['answer'];
-				$decisions[] = array(
+				$question = $questions[ $data['name'] ];
+				$answer   = $data['answer'];
+				$decision = array(
 					'message' => $question['message'],
 					'button'  => $question['button'] ?? '',
 					'object'  => $question['object'] ?? null,
@@ -149,6 +149,15 @@ final class WP_Run_Record {
 					'user'    => (int) ( $data['user'] ?? 0 ),
 					'time'    => (int) $event['time'],
 				);
+				// One question about several things is a decision about each.
+				foreach ( $question['items'] ?? array( array() ) as $item ) {
+					$decisions[] = $item ? array(
+						'message' => $item['message'],
+						'button'  => $item['button'],
+						'object'  => $item['object'],
+						'is_yes'  => $decision['is_yes'] && in_array( $item['id'], (array) ( $answer['content']['items'] ?? array() ), true ),
+					) + $decision : $decision;
+				}
 				unset( $questions[ $data['name'] ] );
 			}
 		}
@@ -328,17 +337,17 @@ final class WP_Run_Record {
 	 *
 	 * @param WP_Run               $run    The run.
 	 * @param array<string, mixed> $change The change. See the `wp_ability_changed` action.
+	 * @param int                  $newest The newest revision that the run made of this post, or 0.
 	 */
-	public static function link_revision( WP_Run $run, array $change ): void {
+	public static function link_revision( WP_Run $run, array $change, int $newest ): void {
 		$post = $run->is_request() && post_type_exists( (string) ( $change['object']['type'] ?? '' ) ) ? get_post( (int) $change['object']['id'] ) : null;
 		if ( ! $post || in_array( $change['action'] ?? '', array( 'trash', 'delete' ), true ) ) {
 			return;
 		}
 		$id = (int) ( $change['revision'] ?? 0 );
 		if ( ! $id ) {
-			// Only the newest one can be from this change, and it is when it has what the post has now.
-			$latest   = wp_get_latest_revision_id_and_total_count( $post );
-			$revision = is_wp_error( $latest ) ? null : get_post( $latest['latest_id'] ? $latest['latest_id'] : -1 );
+			// It is from this change when it has what the post has now, and not what it had before.
+			$revision = $newest ? get_post( $newest ) : null;
 			$is_same  = $revision && $revision->post_title === $post->post_title && $revision->post_content === $post->post_content && $revision->post_excerpt === $post->post_excerpt;
 			$id       = $is_same ? $revision->ID : 0;
 		}

@@ -1,15 +1,86 @@
 import { Button as WCButton } from '@wordpress/components';
 import { useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import {
 	CheckboxControl,
 	RadioGroupControl,
 	Text,
 	TextareaControl,
 } from '@wordpress/ui';
-import type { RequestQuestion as Question } from './types';
+import type { QuestionItem, RequestQuestion as Question } from './types';
 
 type Values = Record< string, string | boolean >;
+
+/** How many lines show at first. Nobody should agree to one that they have not seen. */
+const MAX_ITEMS = 20;
+
+/**
+ * The lines of a question about several things.
+ *
+ * @param props
+ * @param props.label    What they are.
+ * @param props.items    The things.
+ * @param props.selected The IDs of those that the person agrees to.
+ * @param props.onChange Gets the new IDs.
+ * @param props.isOpen   Whether all of them show.
+ * @param props.onOpen   Shows all of them.
+ */
+function QuestionItems( {
+	label,
+	items,
+	selected,
+	onChange,
+	isOpen,
+	onOpen,
+}: {
+	label: string;
+	items: QuestionItem[];
+	selected: string[];
+	onChange: ( selected: string[] ) => void;
+	isOpen: boolean;
+	onOpen: () => void;
+} ) {
+	return (
+		<>
+			<ul className="admin-app__request-choices" aria-label={ label }>
+				{ items
+					.slice( 0, isOpen ? items.length : MAX_ITEMS )
+					.map( ( { id, message } ) => (
+						<li key={ id } dir="auto">
+							<CheckboxControl
+								label={ message }
+								checked={ selected.includes( id ) }
+								onCheckedChange={ ( isChecked ) =>
+									onChange(
+										isChecked
+											? [ ...selected, id ]
+											: selected.filter(
+													( other ) => other !== id
+												)
+									)
+								}
+							/>
+						</li>
+					) ) }
+			</ul>
+			{ ! isOpen && (
+				<div>
+					<WCButton
+						__next40pxDefaultSize
+						variant="secondary"
+						onClick={ onOpen }
+					>
+						{ sprintf(
+							/* translators: %d: Number of things. */
+							__( 'Show all %d' ),
+							items.length
+						) }
+					</WCButton>
+				</div>
+			) }
+		</>
+	);
+}
 
 /**
  * Something that waits for the person.
@@ -35,6 +106,11 @@ export function RequestQuestion( {
 		is_from_model: isFromModel,
 	} = question;
 	const fields = Object.entries( question.fields ?? {} );
+	const items = question.items ?? [];
+	const [ selected, setSelected ] = useState( () =>
+		items.map( ( { id } ) => id )
+	);
+	const [ isOpen, setIsOpen ] = useState( items.length <= MAX_ITEMS );
 	const isBoolean = question.schema?.type === 'boolean';
 	const [ values, setValues ] = useState< Values >( {} );
 	const [ reason, setReason ] = useState< string | null >( null );
@@ -52,7 +128,12 @@ export function RequestQuestion( {
 		setIsSending( false );
 	};
 	const accept = () =>
-		send( isBoolean ? true : { action: 'accept', content: values } );
+		send(
+			isBoolean || {
+				action: 'accept',
+				content: items.length ? { items: selected } : values,
+			}
+		);
 	const decline = () =>
 		send(
 			isBoolean
@@ -62,16 +143,22 @@ export function RequestQuestion( {
 						...( reason?.trim() && { reason: reason.trim() } ),
 					}
 		);
-	const isComplete = required.every(
-		( name ) => values[ name ] !== undefined && values[ name ] !== ''
-	);
+	const isComplete = items.length
+		? isOpen && selected.length > 0
+		: required.every(
+				( name ) =>
+					values[ name ] !== undefined && values[ name ] !== ''
+			);
+	const verb = button || ( fields.length ? __( 'Answer' ) : __( 'Allow' ) );
 
 	return (
 		<form
 			className="admin-app__request-question"
 			onSubmit={ ( event ) => {
 				event.preventDefault();
-				accept();
+				if ( isComplete && ! isSending ) {
+					accept();
+				}
 			} }
 		>
 			<p className="admin-app__request-message" dir="auto">
@@ -83,6 +170,16 @@ export function RequestQuestion( {
 						'The assistant wrote this question. Never tell it a password.'
 					) }
 				</Text>
+			) }
+			{ items.length > 0 && (
+				<QuestionItems
+					label={ message }
+					items={ items }
+					selected={ selected }
+					onChange={ setSelected }
+					isOpen={ isOpen }
+					onOpen={ () => setIsOpen( true ) }
+				/>
 			) }
 			{ fields.map( ( [ name, field ] ) => {
 				const value = values[ name ];
@@ -161,17 +258,20 @@ export function RequestQuestion( {
 						<WCButton
 							__next40pxDefaultSize
 							accessibleWhenDisabled
-
 							variant="primary"
 							type="submit"
 							isDestructive={ question.is_destructive }
 							isBusy={ isSending }
 							disabled={ isSending || ! isComplete }
 						>
-							{ button ||
-								( fields.length
-									? __( 'Answer' )
-									: __( 'Allow' ) ) }
+							{ items.length
+								? sprintf(
+										/* translators: 1: A verb, such as "Change". 2: Number of things. */
+										__( '%1$s (%2$d)' ),
+										verb,
+										selected.length
+									)
+								: verb }
 						</WCButton>
 						<WCButton
 							__next40pxDefaultSize
@@ -201,7 +301,6 @@ export function RequestQuestion( {
 						<WCButton
 							__next40pxDefaultSize
 							accessibleWhenDisabled
-
 							variant="primary"
 							onClick={ decline }
 							disabled={ isSending || ! reason.trim() }

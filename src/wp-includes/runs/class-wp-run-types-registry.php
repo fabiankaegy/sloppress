@@ -95,6 +95,15 @@ final class WP_Run_Types_Registry {
 	}
 
 	/**
+	 * Whether people can ask for something on this site, and come back to it.
+	 *
+	 * @since 7.3.0
+	 */
+	public function has_requests(): bool {
+		return (bool) array_filter( array_column( $this->types, 'is_request' ) );
+	}
+
+	/**
 	 * Returns a type.
 	 *
 	 * @since 7.3.0

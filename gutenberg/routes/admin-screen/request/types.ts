@@ -24,6 +24,12 @@ export interface QuestionField {
 	examples?: string[];
 }
 
+/** One of several things that a question is about. */
+export interface QuestionItem {
+	id: string;
+	message: string;
+}
+
 /** What waits for the person. See `wp_ask_person()` and `WP_Run::ask()`. */
 export interface RequestQuestion {
 	message: string;
@@ -35,6 +41,8 @@ export interface RequestQuestion {
 	/** Whether agreeing destroys something. */
 	is_destructive?: boolean;
 	is_from_model?: boolean;
+	/** What the person agrees to with one answer. Each one can be left out. */
+	items?: QuestionItem[];
 	schema?: { type?: string };
 }
 

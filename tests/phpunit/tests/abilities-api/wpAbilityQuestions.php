@@ -66,6 +66,67 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An ability that saves a text has to be in WP_Ability_Content_Check::ABILITIES. Add another one to the list here, and
+	 * say why nothing in it can be unsafe.
+	 */
+	public function test_every_ability_of_core_that_changes_something_checks_its_texts() {
+		$others  = array(
+			// They save nothing.
+			'core/block-markup-create',
+			'core/block-markup-validate',
+			// Only what was there before.
+			'core/change-undo',
+			'core/content-blocks-undo',
+			// They have no texts.
+			'core/content-delete',
+			'core/term-delete',
+			'core/user-delete',
+			// WordPress filters these texts for everybody.
+			'core/term-create',
+			'core/term-update',
+			'core/user-create',
+			'core/user-update',
+			'core/settings-update',
+		);
+		$missing = array();
+		foreach ( wp_get_abilities() as $ability ) {
+			$name = $ability->get_name();
+			if ( str_starts_with( $name, 'core/' ) && true !== $ability->get_meta_item( 'annotations' )['readonly'] && ! in_array( $name, array_merge( $others, WP_Ability_Content_Check::ABILITIES ), true ) ) {
+				$missing[] = $name;
+			}
+		}
+		$this->assertSame( array(), $missing );
+	}
+
+	/**
+	 * The list above says that WordPress filters these for everybody.
+	 */
+	public function test_other_texts_are_filtered_for_administrators() {
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $user );
+		is_multisite() && grant_super_admin( $user );
+		kses_init();
+		$html = '<b>x</b><script>steal()</script><img src=x onerror=steal()>';
+
+		$term = wp_insert_term( $html . 'a', 'category', array( 'description' => $html ) );
+		$this->assertDoesNotMatchRegularExpression( '/<script|onerror/', get_term( $term['term_id'] )->name . get_term( $term['term_id'] )->description );
+
+		wp_update_user(
+			array(
+				'ID'           => $user,
+				'description'  => $html,
+				'display_name' => $html,
+				'first_name'   => $html,
+			)
+		);
+		$this->assertDoesNotMatchRegularExpression( '/<script|onerror/', get_userdata( $user )->description . get_userdata( $user )->display_name . get_userdata( $user )->first_name );
+
+		update_option( 'blogname', $html );
+		update_option( 'blogdescription', $html );
+		$this->assertDoesNotMatchRegularExpression( '/<script|<img/', get_option( 'blogname' ) . get_option( 'blogdescription' ) );
+	}
+
+	/**
 	 * @dataProvider data_marks
 	 */
 	public function test_without_a_clear_no_a_person_decides( $needs, array $annotations, bool $expected ) {
@@ -227,8 +288,9 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'deleted for good' => array( 'core/content-delete', array( 'permanent' => true ), true ),
 			'to the trash'     => array( 'core/content-delete', array(), false ),
 			'deleted term'     => array( 'core/term-delete', array(), true ),
-			'who can register' => array( 'core/settings-update', array( 'users_can_register' => true ), true ),
-			'title'            => array( 'core/settings-update', array( 'title' => 'x' ), false ),
+			'who can register' => array( 'core/settings-update', array( 'data' => array( 'users_can_register' => true ) ), true ),
+			'title'            => array( 'core/settings-update', array( 'data' => array( 'title' => 'x' ) ), false ),
+			'address'          => array( 'core/settings-update', array( 'data' => array( 'email' => 'x@example.org' ) ), true ),
 			'publish'          => array( 'core/content-create', array( 'data' => array( 'status' => 'publish' ) ), false ),
 		);
 	}

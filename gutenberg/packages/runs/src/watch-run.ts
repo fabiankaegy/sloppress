@@ -29,6 +29,18 @@ function wait( milliseconds: number, signal?: AbortSignal ): Promise< void > {
 	} );
 }
 
+/** Tells those who watch a run that something is new, by the ID of the run. */
+const watchers = new Map< string, Set< () => void > >();
+
+/**
+ * Lets everyone on this page who watches a run look at it now, because something is different.
+ *
+ * @param id ID of the run.
+ */
+export function wakeUp( id: string ) {
+	watchers.get( id )?.forEach( ( callback ) => callback() );
+}
+
 /**
  * Reads the messages of a stream.
  *
@@ -113,6 +125,29 @@ export async function watchRun< Result = any >(
 		}
 	};
 
+	// Somebody on this page can answer at any moment, also while a request is on its way.
+	let hasNews = false;
+	let endPause = () => {};
+	const onNews = () => {
+		hasNews = true;
+		endPause();
+	};
+	const pause = async ( milliseconds: number ) => {
+		if ( ! hasNews ) {
+			const controller = new AbortController();
+			endPause = () => controller.abort();
+			signal?.addEventListener( 'abort', endPause, { once: true } );
+			await wait( milliseconds, controller.signal );
+			signal?.removeEventListener( 'abort', endPause );
+		}
+		hasNews = false;
+	};
+	watchers.set( id, ( watchers.get( id ) ?? new Set() ).add( onNews ) );
+
+	const isQuiet = () =>
+		current?.state === 'waiting' ||
+		( typeof document !== 'undefined' && document.hidden );
+
 	/**
 	 * Follows a stream.
 	 *
@@ -183,57 +218,66 @@ export async function watchRun< Result = any >(
 		return !! worker;
 	};
 
-	while ( ! signal?.aborted ) {
-		try {
-			// A run that waits has no work to do.
-			const isWaiting =
-				( current as Run | null )?.state === 'waiting' ||
-				( typeof document !== 'undefined' && document.hidden );
-			let isWorking = false;
-			if ( delivery === 'poll' || isWaiting ) {
-				const response = await request(
-					`/wp/v2/runs/${ id }?after=${ last }`,
-					{ signal }
-				);
-				update( await response.json() );
-				connected();
-			} else {
-				isWorking = await stream();
-			}
+	const watch = async () => {
+		while ( ! signal?.aborted ) {
+			try {
+				// A run that waits has no work to do.
+				const isWaiting = isQuiet();
+				let isWorking = false;
+				if ( delivery === 'poll' || isWaiting ) {
+					const response = await request(
+						`/wp/v2/runs/${ id }?after=${ last }`,
+						{ signal }
+					);
+					update( await response.json() );
+					connected();
+				} else {
+					isWorking = await stream();
+				}
 
-			const run = current as Run | null;
-			if ( hasMore ) {
-				continue;
-			}
-			if ( run && isOver( run ) ) {
-				return run;
-			}
-			if ( ! isWorking ) {
+				const run = current as Run | null;
+				if ( hasMore ) {
+					continue;
+				}
+				if ( run && isOver( run ) ) {
+					return run;
+				}
+				// When the person has answered, the work goes on right away.
+				if ( ! isWorking && ( isQuiet() || ! isWaiting ) ) {
+					await pause(
+						isWaiting ? SLOW_POLL_INTERVAL : POLL_INTERVAL
+					);
+				}
+			} catch ( error: any ) {
+				if ( signal?.aborted ) {
+					break;
+				}
+				// Somebody logged out, or the run is gone.
+				const status = error?.status ?? error?.data?.status;
+				if ( status >= 400 && status < 500 && status !== 429 ) {
+					throw error;
+				}
+				failures++;
+				if ( isConnected && failures > 1 ) {
+					isConnected = false;
+					onConnection?.( error );
+				}
 				await wait(
-					isWaiting ? SLOW_POLL_INTERVAL : POLL_INTERVAL,
+					Math.min( 500 * 2 ** failures, MAX_RETRY_INTERVAL ),
 					signal
 				);
 			}
-		} catch ( error: any ) {
-			if ( signal?.aborted ) {
-				break;
-			}
-			// Somebody logged out, or the run is gone.
-			const status = error?.status ?? error?.data?.status;
-			if ( status >= 400 && status < 500 && status !== 429 ) {
-				throw error;
-			}
-			failures++;
-			if ( isConnected && failures > 1 ) {
-				isConnected = false;
-				onConnection?.( error );
-			}
-			await wait(
-				Math.min( 500 * 2 ** failures, MAX_RETRY_INTERVAL ),
-				signal
-			);
+		}
+
+		return current;
+	};
+
+	try {
+		return await watch();
+	} finally {
+		watchers.get( id )?.delete( onNews );
+		if ( ! watchers.get( id )?.size ) {
+			watchers.delete( id );
 		}
 	}
-
-	return current;
 }

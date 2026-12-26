@@ -734,6 +734,11 @@ function _wp_export_runs( string $email, int $page = 1 ): array {
 					'value' => $run->created,
 				),
 				array(
+					// Of a request, this is what stays for good.
+					'name'  => __( 'Title' ),
+					'value' => $run->title,
+				),
+				array(
 					'name'  => __( 'Request' ),
 					'value' => (string) $row['input'],
 				),
