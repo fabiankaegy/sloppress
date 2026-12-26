@@ -251,6 +251,32 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		$this->assertSame( self::HOURS, get_post( $ids[1] )->post_content );
 	}
 
+	public function test_the_question_names_other_servers() {
+		if ( ! class_exists( 'WP_Ability_Content_Check' ) ) {
+			$this->markTestSkipped( 'This comes with the check for all abilities.' );
+		}
+		self::create_posts( 1, self::HOURS );
+		$check = $this->run_ability(
+			array(
+				'edits' => array(
+					array(
+						'action' => 'insert',
+						'blocks' => array(
+							array(
+								'name'       => 'core/image',
+								'attributes' => array( 'url' => 'https://pictures.example.net/a.png' ),
+							),
+						),
+					),
+				),
+			)
+		);
+		$this->answer( 'decline' );
+		$this->run_ability( array( 'check' => $check['check'] ) );
+		$this->assertCount( 1, $this->questions );
+		$this->assertStringContainsString( 'pictures.example.net', reset( $this->questions ) );
+	}
+
 	/**
 	 * A name in a footnote is also somewhere on the site.
 	 */

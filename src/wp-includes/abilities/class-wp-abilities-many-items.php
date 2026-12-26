@@ -401,6 +401,10 @@ final class WP_Abilities_Many_Items {
 			/* translators: %s: Titles of posts. */
 			$text .= ' ' . sprintf( __( 'Some of the items are %s.' ), implode( ', ', $titles ) );
 		}
+		if ( class_exists( 'WP_Ability_Content_Check' ) ) {
+			// Other servers and shortcodes in the new texts, so that this is the only question.
+			$text .= WP_Ability_Content_Check::get( 'core/content-blocks-update-many', array( 'edits' => $plan['edits'] ) )->describe();
+		}
 		return $text;
 	}
 
