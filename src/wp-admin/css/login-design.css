@@ -490,7 +490,7 @@ body.login :is(.button, .login-next-step, input[type="submit"], input[type="butt
 	appearance: none;
 }
 
-body.login :is(.button-primary, .login-next-step, #wp-submit):not(.wp-hide-pw) {
+body.login :is(.button-primary, .login-next-step, #wp-submit, input.submit):not(.wp-hide-pw) {
 	--login-button: var(--wpds-color-background-interactive-brand-strong);
 	--login-button-active: var(--wpds-color-background-interactive-brand-strong-active);
 	--login-button-disabled: var(--wpds-color-background-interactive-brand-strong-disabled);

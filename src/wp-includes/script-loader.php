@@ -1636,7 +1636,9 @@ function wp_default_styles( $styles ) {
 	// It takes the place of `login` on a site that did not change how the login looks, and works in both directions.
 	$styles->add( 'login-design', "/wp-admin/css/login-design$suffix.css", array( 'wp-theme' ) );
 	$styles->add( 'login-authorize-app', "/wp-admin/css/login-authorize-app$suffix.css", array( 'login' ) );
-	$styles->add( 'install', "/wp-admin/css/install$suffix.css", array( 'dashicons', 'buttons', 'forms', 'l10n', 'wp-base-styles' ) );
+	$styles->add( 'signup-design', "/wp-admin/css/signup-design$suffix.css", array( 'login-design' ) );
+	// The one of upstream, `install.css`, is not used.
+	$styles->add( 'install', "/wp-admin/css/install-design$suffix.css", array( 'login-design' ) );
 	$styles->add( 'wp-color-picker', "/wp-admin/css/color-picker$suffix.css" );
 	$styles->add( 'customize-controls', "/wp-admin/css/customize-controls$suffix.css", array( 'wp-admin', 'colors', 'imgareaselect' ) );
 	$styles->add( 'customize-widgets', "/wp-admin/css/customize-widgets$suffix.css", array( 'wp-admin', 'colors' ) );
@@ -1877,7 +1879,6 @@ function wp_default_styles( $styles ) {
 		'widgets',
 		'site-icon',
 		'l10n',
-		'install',
 		'wp-color-picker',
 		'customize-controls',
 		'customize-widgets',

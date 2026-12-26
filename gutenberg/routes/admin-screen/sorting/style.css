@@ -39,6 +39,15 @@
 	}
 }
 
+/* On a phone, the title starts after both. See `--admin-app-phone-media` in `admin-app/style.css`. */
+.admin-app__list tr:has(.admin-app__row-handle) {
+	--admin-app-phone-media-width: 24px;
+}
+
+.admin-app__list tr:has(.admin-app__row-handle + .admin-app__image) {
+	--admin-app-phone-media-width: calc(24px + var(--wpds-dimension-gap-xs) + var(--wpds-dimension-size-md));
+}
+
 .admin-app__sorting {
 	cursor: grabbing;
 	user-select: none;
