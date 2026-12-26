@@ -76,6 +76,13 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 	protected $original_translation_locale;
 
 	/**
+	 * The value of $_SERVER before each test. Work on a run empties what a client sends, see WP_Run_Request.
+	 *
+	 * @var array<string, mixed>|null
+	 */
+	private $original_server = null;
+
+	/**
 	 * Fixture factory.
 	 *
 	 * @deprecated 6.1.0 Use the WP_UnitTestCase_Base::factory() method instead.
@@ -238,6 +245,8 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 	 * @global WP_Rewrite $wp_rewrite WordPress rewrite rules object.
 	 */
 	public function set_up() {
+		$this->original_server = $_SERVER;
+
 		global $wp_rewrite;
 
 		set_time_limit( 0 );
@@ -341,6 +350,8 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 	 */
 	public function tear_down() {
 		global $wpdb, $wp_the_query, $wp_query, $wp, $wp_rewrite;
+
+		$_SERVER = $this->original_server ?? $_SERVER;
 
 		/*
 		 * Reset permalinks before the transaction rolls back so the in-memory rewrite state

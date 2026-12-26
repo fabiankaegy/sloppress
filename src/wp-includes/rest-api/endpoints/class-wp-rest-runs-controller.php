@@ -375,6 +375,10 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 	 * @param bool   $is_padded Whether each event fills a buffer.
 	 */
 	private function send_stream( WP_Run $run, int $after, string $dead, bool $is_padded ): void {
+		if ( PHP_SESSION_ACTIVE === session_status() ) {
+			// Otherwise, the other tabs of this person wait until the stream ends.
+			session_write_close();
+		}
 		// PHP goes on when the browser leaves, so that nothing gets lost.
 		ignore_user_abort( true );
 		while ( ob_get_level() > 0 && @ob_end_clean() ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Some buffers can not be removed.
