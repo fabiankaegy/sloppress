@@ -456,6 +456,106 @@ HTML;
 	}
 
 	/**
+	 * A repair is the last thing where somebody expects to lose a sentence.
+	 */
+	public function test_a_repair_names_what_would_be_gone() {
+		$content = "<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Hours</h2>\n<p>Closed &amp; quiet on <em>holidays</em>. <a href=\"/plan/\">The plan</a></p>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>The plan</p>\n<!-- /wp:paragraph -->";
+		$repair  = array(
+			'action'     => 'update',
+			'ref'        => self::get_ref( $content, 'core/heading' ),
+			'attributes' => array(),
+		);
+
+		$error = WP_Block_Markup::edit( $content, array( $repair ) );
+		$this->assertWPError( $error );
+		$this->assertSame( array( 'content_would_be_lost' ), $error->get_error_codes() );
+		$this->assertStringContainsString( '“Closed & quiet on”, “holidays”, “/plan/”, “The plan”', $error->get_error_message() );
+
+		// In another place, with other tags.
+		$move     = array(
+			'action'   => 'insert',
+			'to'       => $repair['ref'],
+			'position' => 'after',
+			'blocks'   => array(
+				array(
+					'name'       => 'core/paragraph',
+					'attributes' => array( 'content' => 'Closed &amp; quiet on <strong>holidays</strong>. <a href="/plan/">The plan</a>' ),
+				),
+			),
+		);
+		$repaired = "<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Hours</h2>\n<!-- /wp:heading -->";
+		$this->assertStringStartsWith( "{$repaired}\n\n<!-- wp:paragraph -->\n<p>Closed", WP_Block_Markup::edit( $content, array( $repair, $move ) ) );
+		$this->assertStringStartsWith( "{$repaired}\n\n<!-- wp:paragraph -->\n<p>The plan", WP_Block_Markup::edit( $content, array( $repair + array( 'can_lose_content' => true ) ) ) );
+	}
+
+	/**
+	 * An old block is not broken. It is updated like in the editor, where some links go to another size of the image.
+	 *
+	 * @dataProvider data_old_blocks
+	 *
+	 * @param string $content Block markup.
+	 */
+	public function test_updates_old_blocks_like_the_editor( string $content ) {
+		$edits = array();
+		$walk  = static function ( array $blocks ) use ( &$walk, &$edits ): void {
+			foreach ( $blocks as $block ) {
+				$walk( $block['innerBlocks'] ?? array() );
+				if ( preg_grep( '/^outdated_markup/', $block['problems'] ?? array() ) ) {
+					$edits[] = array(
+						'action'     => 'update',
+						'ref'        => $block['ref'],
+						'attributes' => array(),
+					);
+				}
+			}
+		};
+		$walk( WP_Block_Markup::read( $content ) );
+		if ( ! $edits ) {
+			$this->markTestSkipped( 'Nothing is old here.' );
+		}
+		$result = WP_Block_Markup::edit( $content, $edits );
+		// PHP can not update a few of them, which is another error.
+		$this->assertNotContains( 'content_would_be_lost', is_wp_error( $result ) ? $result->get_error_codes() : array() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return Generator<string, array{0: string}>
+	 */
+	public static function data_old_blocks(): Generator {
+		foreach ( glob( dirname( ABSPATH ) . '/gutenberg/test/integration/fixtures/blocks/*__deprecated*.html' ) as $file ) {
+			if ( ! str_ends_with( $file, '.serialized.html' ) ) {
+				yield basename( $file, '.html' ) => array( file_get_contents( $file ) );
+			}
+		}
+	}
+
+	/**
+	 * The old HTML of a table of contents repeats the headings of the page. What someone added to it does not.
+	 */
+	public function test_updates_an_old_table_of_contents_but_keeps_what_someone_added() {
+		$content = file_get_contents( dirname( ABSPATH ) . '/gutenberg/test/integration/fixtures/blocks/core__table-of-contents__deprecated-v1.html' );
+		$repair  = static fn( string $content ) => WP_Block_Markup::edit(
+			$content,
+			array(
+				array(
+					'action'     => 'update',
+					'ref'        => WP_Block_Markup::read( $content )[0]['ref'],
+					'attributes' => array(),
+				),
+			)
+		);
+
+		$this->assertSame( '<!-- wp:table-of-contents {"maxLevel":3,"ordered":false} /-->', trim( $repair( $content ) ) );
+
+		$error = $repair( str_replace( '</nav>', '<p>We are closed on public holidays.</p></nav>', $content ) );
+		$this->assertWPError( $error );
+		$this->assertContains( 'content_would_be_lost', $error->get_error_codes() );
+		$this->assertStringContainsString( 'We are closed on public holidays.', $error->get_error_message() );
+	}
+
+	/**
 	 * @dataProvider data_refused_edits
 	 *
 	 * @param string $content Block markup. The change is for the first block that has "me" as its name.
@@ -732,7 +832,7 @@ HTML;
 				'unknown_ref',
 				'Read the blocks again.',
 			),
-			'no action'            => $get_case( array(), 'invalid_edit', 'edits[0].action: This must be `update`, `insert`, `move`, or `remove`.' ),
+			'no action'            => $get_case( array(), 'invalid_edit', 'edits[0].action: This must be `update`, `replace`, `insert`, `move`, or `remove`.' ),
 			'no attributes'        => $get_case(
 				array(
 					'action' => 'update',

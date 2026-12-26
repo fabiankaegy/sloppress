@@ -104,7 +104,7 @@ test.describe( 'WordPress installation process', () => {
 		await expect( async () => {
 			await page.goto( '/wp-login.php' );
 			expect( page.url() ).toMatch( /\/wp-login\.php$/ );
-			await expect( page.getByRole( 'button', { name: 'Log In', exact: true } ) ).toBeVisible();
+			await expect( page.getByRole( 'button', { name: 'Log in', exact: true } ) ).toBeVisible();
 		}, 'should restore the installed site after the installation test' ).toPass( { timeout: 10_000 } );
 	} );
 
