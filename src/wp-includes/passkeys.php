@@ -197,7 +197,7 @@ function _wp_print_passkeys_to_remove( $user ) {
 				<li>
 					<?php
 					/* translators: 1: Name of a passkey, 2: Date. */
-					echo esc_html( sprintf( __( '%1$s, added on %2$s' ), $passkey['name'], wp_date( __( 'F j, Y' ), $passkey['created'] ) ) );
+					echo esc_html( sprintf( __( '%1$s, added on %2$s' ), $passkey['name'], wp_date( get_option( 'date_format' ), $passkey['created'] ) ) );
 					?>
 				</li>
 			<?php endforeach; ?>

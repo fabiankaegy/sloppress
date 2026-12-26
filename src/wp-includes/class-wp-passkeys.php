@@ -248,7 +248,7 @@ final class WP_Passkeys {
 		}
 
 		$new['id'] = WP_WebAuthn::encode( $new['id'] );
-		add_user_meta(
+		$is_done   = add_user_meta(
 			$user->ID,
 			$key,
 			wp_slash(
@@ -261,6 +261,9 @@ final class WP_Passkeys {
 			),
 			true
 		);
+		if ( ! $is_done ) {
+			return new WP_Error( 'passkey_not_saved', __( 'The passkey could not be saved. Please try again. If your device says that it has one already, delete that one there first.' ), array( 'status' => 500 ) );
+		}
 		if ( ! get_site_option( 'passkeys_in_use' ) ) {
 			update_site_option( 'passkeys_in_use', 1 );
 		}
@@ -386,25 +389,13 @@ final class WP_Passkeys {
 	}
 
 	/**
-	 * Removes a passkey.
-	 *
-	 * @param int    $user_id The user.
-	 * @param string $key     The key of the row, from get_all().
-	 */
-	public static function remove( int $user_id, string $key ): bool {
-		return str_starts_with( $key, self::KEY_PREFIX ) && delete_user_meta( $user_id, $key );
-	}
-
-	/**
-	 * Removes all passkeys of a user, also damaged ones.
+	 * Returns the keys of all rows, also of damaged ones.
 	 *
 	 * @param int $user_id The user.
+	 * @return string[]
 	 */
-	public static function remove_all( int $user_id ): void {
-		foreach ( array_keys( (array) get_user_meta( $user_id ) ) as $key ) {
-			self::remove( $user_id, (string) $key );
-		}
-		delete_user_meta( $user_id, self::HANDLE_KEY );
+	public static function get_keys( int $user_id ): array {
+		return array_values( array_filter( array_map( 'strval', array_keys( (array) get_user_meta( $user_id ) ) ), static fn( $key ) => str_starts_with( $key, self::KEY_PREFIX ) ) );
 	}
 
 	/**

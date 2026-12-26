@@ -85,11 +85,13 @@ final class WP_Login_Limit {
 	 */
 	public static function take( WP_User $user ): true|WP_Error {
 		$is_warning = false;
+		$is_waiting = false;
 		$state      = self::change(
 			self::get_name( $user->ID ),
-			static function ( array $state ) use ( &$is_warning ) {
+			static function ( array $state ) use ( &$is_warning, &$is_waiting ) {
 				$now = time();
 				if ( $state['from'] > $now ) {
+					$is_waiting = true;
 					return null;
 				}
 				$count = $state['last'] > $now - DAY_IN_SECONDS ? $state['count'] + 1 : 1;
@@ -107,6 +109,10 @@ final class WP_Login_Limit {
 			}
 		);
 
+		if ( ! $state && ! $is_waiting ) {
+			// The database did not take it. Without a count, nobody can answer.
+			return new WP_Error( 'login_step_busy', __( '<strong>Error:</strong> That did not work. Please try again.' ) );
+		}
 		if ( ! $state ) {
 			$from = self::read( $user->ID )['from'];
 			return new WP_Error(

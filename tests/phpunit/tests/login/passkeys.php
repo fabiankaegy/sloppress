@@ -377,6 +377,82 @@ class Tests_Login_Passkeys extends WP_UnitTestCase {
 		$this->assertTrue( WP_Two_Factor::is_confirmed( self::$user->ID ) );
 	}
 
+	/** Lets the database refuse to change the rows of users. */
+	private function refuse( string $command, string $part = 'usermeta' ): Closure {
+		$filter = static fn( $query ) => str_starts_with( ltrim( $query ), $command ) && str_contains( $query, $part ) ? '' : $query;
+		add_filter( 'query', $filter );
+		return static fn() => remove_filter( 'query', $filter );
+	}
+
+	public function test_nothing_says_that_it_worked_when_the_database_refuses() {
+		$this->add();
+		$this->turn_on();
+		$key         = array_key_first( WP_Passkeys::get_all( self::$user->ID ) );
+		$this->mails = array();
+
+		$allow = $this->refuse( 'DELETE' );
+		$this->assertWPError( WP_Two_Factor::remove_passkey( self::$user, $key ) );
+		$this->assertWPError( WP_Two_Factor::turn_off( self::$user ) );
+		$this->assertWPError( WP_Two_Factor::reset( self::$user ) );
+		$allow();
+		$this->assertTrue( WP_Two_Factor::is_on( self::$user->ID ) );
+		$this->assertCount( 1, WP_Passkeys::get_all( self::$user->ID ) );
+		$this->assertSame( 10, WP_Two_Factor::get_state( self::$user->ID )['recovery']['left'], 'Who still needs them has them.' );
+
+		// Nobody knows if a row is gone when the database does not answer.
+		$allow = $this->refuse( 'SELECT COUNT' );
+		$this->assertWPError( WP_Two_Factor::remove_passkey( self::$user, $key ) );
+		$allow();
+		$this->assertSame( array(), $this->mails, 'There is no email about it.' );
+
+		$this->assertTrue( WP_Two_Factor::reset( self::$user ) );
+		$allow = $this->refuse( 'INSERT' );
+		$this->assertWPError( $this->try_to_add() );
+		$allow();
+		$this->add();
+		$allow = $this->refuse( 'INSERT' );
+		$this->assertWPError( WP_Two_Factor::turn_on_with_passkeys( self::$user ) );
+		$this->assertWPError( WP_Two_Factor::create_recovery_codes( self::$user->ID ) );
+		$allow();
+		$this->assertFalse( WP_Two_Factor::is_on( self::$user->ID ) );
+	}
+
+	private function try_to_add() {
+		$device = new Passkey_Device( WP_Passkeys::get_domain(), 'https://' . wp_parse_url( site_url(), PHP_URL_HOST ) );
+		return WP_Two_Factor::add_passkey( self::$user, $device->create( WP_Passkeys::get_question( 'create', self::$user )['challenge'] ), '' );
+	}
+
+	public function test_a_database_without_an_answer_is_no_wrong_answer() {
+		$allow = $this->refuse( 'INSERT', '_login_limit' );
+		$error = WP_Login_Limit::take( self::$user );
+		$allow();
+		$this->assertSame( 'login_step_busy', $error->get_error_code(), 'And nobody can try without a count.' );
+	}
+
+	public function test_the_screen_of_nobody_is_an_error() {
+		require_once ABSPATH . 'wp-admin/includes/admin.php';
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		is_multisite() && grant_super_admin( $admin );
+		add_filter(
+			'wp_die_handler',
+			static fn() => static function ( $message, $title, $args ) {
+				throw new WPDieException( $message, $args['response'] );
+			}
+		);
+		foreach ( array( array( $admin, 999999, 404 ), array( self::$user->ID, $admin, 403 ), array( self::$user->ID, 999999, 403 ) ) as list( $current, $user_id, $status ) ) {
+			wp_set_current_user( $current );
+			$_GET['user_id'] = (string) $user_id;
+			try {
+				wp_admin_app_check_two_factor_user();
+				$this->fail( 'It goes on.' );
+			} catch ( WPDieException $exception ) {
+				$this->assertSame( $status, $exception->getCode() );
+			}
+		}
+		$_GET = array();
+		wp_admin_app_check_two_factor_user();
+	}
+
 	public function test_a_removed_passkey_does_not_come_back() {
 		$device = $this->add();
 		$key    = array_key_first( WP_Passkeys::get_all( self::$user->ID ) );
@@ -384,7 +460,7 @@ class Tests_Login_Passkeys extends WP_UnitTestCase {
 		$remove = static function ( $query ) use ( &$remove, $key ) {
 			if ( str_starts_with( $query, 'UPDATE' ) && str_contains( $query, 'meta_value' ) ) {
 				remove_filter( 'query', $remove );
-				WP_Passkeys::remove( self::$user->ID, $key );
+				delete_user_meta( self::$user->ID, $key );
 			}
 			return $query;
 		};

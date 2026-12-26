@@ -73,8 +73,12 @@ final class WP_CLI_Two_Factor_Command {
 	 * @param string[] $args The user.
 	 */
 	public function reset( $args ) {
-		$user = ( new WP_CLI\Fetchers\User() )->get_check( $args[0] );
-		if ( ! WP_Two_Factor::reset( $user ) ) {
+		$user   = ( new WP_CLI\Fetchers\User() )->get_check( $args[0] );
+		$result = WP_Two_Factor::reset( $user );
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result );
+		}
+		if ( ! $result ) {
 			WP_CLI::warning( "$user->user_login has no two-factor authentication and no passkeys." );
 			return;
 		}
