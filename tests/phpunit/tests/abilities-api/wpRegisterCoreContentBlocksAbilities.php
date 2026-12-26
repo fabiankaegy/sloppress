@@ -51,6 +51,14 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		);
 	}
 
+	/**
+	 * In a network, only super admins save HTML without a filter. For all others, WordPress
+	 * writes the blocks again, so their source is not exactly what a test has sent.
+	 */
+	private function get_stored( int $id ): string {
+		return get_post( $id )->post_content;
+	}
+
 	private function execute( string $ability, int $id, array $input = array() ) {
 		$where = array(
 			'type' => 'page',
@@ -214,9 +222,10 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 	public function test_saves_a_change_and_returns_the_blocks() {
 		$this->log_in( 'editor' );
 		$id     = $this->create_page();
+		$stored = $this->get_stored( $id );
 		$result = $this->execute( 'update', $id, $this->get_edit( $id, 'Back\\slash' ) );
 
-		$this->assertSame( str_replace( 'Hi', 'Back\\slash', self::CONTENT ), get_post( $id )->post_content );
+		$this->assertSame( str_replace( 'Hi', 'Back\\slash', $stored ), get_post( $id )->post_content );
 		$this->assertSame( 'Back\\slash', $result['blocks'][0]['text'] );
 		$this->assertSame( $this->execute( 'get', $id )['blocks'][0], $result['blocks'][0] );
 		$this->assertSame( array( 'ref', 'name' ), array_keys( $result['blocks'][1] ) );
@@ -250,13 +259,14 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 	public function test_makes_a_revision_that_says_what_changed() {
 		$this->log_in( 'editor' );
 		$id     = $this->create_page();
+		$stored = $this->get_stored( $id );
 		$result = $this->execute( 'update', $id, $this->get_edit( $id, 'New' ) );
 
 		// The content before the first change must also have a revision.
 		$revisions = wp_get_post_revisions( $id );
 		$this->assertCount( 2, $revisions );
 		$this->assertSame( $result['revision'], array_key_first( $revisions ) );
-		$this->assertSame( self::CONTENT, end( $revisions )->post_content );
+		$this->assertSame( $stored, end( $revisions )->post_content );
 		$this->assertSame( array( 'Changed Heading “Hi”.', '' ), array_values( $this->get_summaries( $id ) ) );
 
 		$this->assertArrayNotHasKey( 'revision', $this->execute( 'update', $id, $this->get_edit( $id, 'New' ) ) );
@@ -266,6 +276,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 	public function test_undoes_changes() {
 		$this->log_in( 'editor' );
 		$id     = $this->create_page();
+		$stored = $this->get_stored( $id );
 		$first  = $this->execute( 'update', $id, $this->get_edit( $id, 'First' ) );
 		$second = $this->execute( 'update', $id, $this->get_edit( $id, 'Second \\' ) );
 		wp_update_post(
@@ -284,7 +295,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$undone = $this->execute( 'undo', $id, array( 'revision' => $second['revision'] ) );
 		$this->assertSame( 'First', $undone['blocks'][0]['text'] );
 		$this->execute( 'undo', $id, array( 'revision' => $first['revision'] ) );
-		$this->assertSame( self::CONTENT, get_post( $id )->post_content );
+		$this->assertSame( $stored, get_post( $id )->post_content );
 		$this->assertSame( 'New title', get_post( $id )->post_title );
 		$this->assertSame( 'Undone: Changed Heading “Hi”.', current( $this->get_summaries( $id ) ) );
 
@@ -488,15 +499,16 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 
 	public function test_needs_a_user_who_can_edit_the_post() {
 		$this->log_in( 'editor' );
-		$id   = $this->create_page();
-		$edit = $this->get_edit( $id, 'New' );
+		$id     = $this->create_page();
+		$stored = $this->get_stored( $id );
+		$edit   = $this->get_edit( $id, 'New' );
 
 		$this->log_in( 'author' );
 		foreach ( array( $this->execute( 'get', $id ), $this->execute( 'update', $id, $edit ), $this->execute( 'undo', $id, array( 'revision' => 1 ) ) ) as $error ) {
 			$this->assertWPError( $error );
 			$this->assertSame( 'ability_invalid_permissions', $error->get_error_code() );
 		}
-		$this->assertSame( self::CONTENT, get_post( $id )->post_content );
+		$this->assertSame( $stored, get_post( $id )->post_content );
 	}
 
 	public function test_needs_the_right_type() {
@@ -699,6 +711,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 	private function get_content_of_each_ability( array $blocks ): array {
 		$created = $this->create( array( 'blocks' => $blocks ) );
 		$id      = $this->create_page();
+		$stored  = $this->get_stored( $id );
 		$insert  = array(
 			'action'   => 'insert',
 			'blocks'   => $blocks,
@@ -708,7 +721,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$this->assertNotWPError( $this->execute( 'update', $id, array( 'edits' => array( $insert ) ) ) );
 		return array(
 			'core/content-create'        => get_post( $created['id'] )->post_content,
-			'core/content-blocks-update' => str_replace( "\n\n" . self::CONTENT, '', get_post( $id )->post_content ),
+			'core/content-blocks-update' => str_replace( "\n\n" . $stored, '', get_post( $id )->post_content ),
 			'core/block-markup-create'   => wp_get_ability( 'core/block-markup-create' )->execute( array( 'blocks' => $blocks ) )['content'],
 		);
 	}
@@ -777,6 +790,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 			),
 		);
 		$id      = $this->create_page();
+		$stored  = $this->get_stored( $id );
 		$insert  = static fn( array $block ): array => array(
 			'edits' => array(
 				array(
@@ -790,7 +804,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$error = $this->execute( 'update', $id, $insert( $block( 'Title' ) ) );
 		$this->assertWPError( $error );
 		$this->assertStringEndsWith( 'It has: Text.', $error->get_error_message() );
-		$this->assertSame( self::CONTENT, get_post( $id )->post_content );
+		$this->assertSame( $stored, get_post( $id )->post_content );
 
 		// The pattern can lose a name later. That must not stop other changes.
 		$this->assertNotWPError( $this->execute( 'update', $id, $insert( $block( 'Text' ) ) ) );
@@ -1211,6 +1225,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 				'post_content' => $content,
 			)
 		);
+		$content = $this->get_stored( $id );
 
 		// It is there more than once, so nothing changes, and the message says how to go on.
 		$error = $this->replace(
@@ -1409,6 +1424,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 	public function test_updating_content_says_how_to_change_blocks() {
 		$this->log_in( 'editor' );
 		$id     = $this->create_page();
+		$stored = $this->get_stored( $id );
 		$update = static function ( $data ) use ( $id ) {
 			return wp_get_ability( 'core/content-update' )->execute(
 				array(
@@ -1425,7 +1441,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksAbilities extends WP_UnitTe
 		$this->assertWPError( $error );
 		$this->assertSame( 'ability_invalid_input', $error->get_error_code() );
 		$this->assertStringContainsString( '`core/content-blocks-update`', $error->get_error_message() );
-		$this->assertSame( self::CONTENT, get_post( $id )->post_content );
+		$this->assertSame( $stored, get_post( $id )->post_content );
 		$this->assertStringNotContainsString( 'blocks', $update( array( 'nope' => 1 ) )->get_error_message() );
 	}
 
