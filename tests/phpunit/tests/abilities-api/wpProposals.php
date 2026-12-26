@@ -679,7 +679,7 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		);
 		$id     = $result->get_error_data()['proposal'];
 		$this->assertSame( 'New hours from the email', wp_get_proposal_changes( wp_get_proposal( $id ) )['reason'] );
-		$this->assertStringContainsString( 'Bot: “New hours from the email”', wp_admin_app_get_changes_screen()['changes'][0]['reason'] );
+		$this->assertStringContainsString( '“New hours from the email”', wp_admin_app_get_changes_screen()['changes'][0]['reason'] );
 		$this->assertSame( 201, mb_strlen( _wp_get_reason_of_app( str_repeat( 'é', 300 ) ) ) );
 
 		// A question has it too.

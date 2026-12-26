@@ -11,7 +11,7 @@ export interface Change {
 	title: string;
 	/** The app, and the person that it works for. */
 	from: string;
-	/** Why, in the words of the app, with its name. Can be empty. */
+	/** Why, in the words of the app and in quotes. Can be empty. */
 	reason: string;
 	/** What to know before deciding, or who has decided. */
 	state: string;

@@ -174,7 +174,7 @@ test.describe( 'Admin app: Proposals', () => {
 		await admin.visitAdminPage( 'index.php', 'page=changes' );
 		await expect(
 			page
-				.getByText( 'Proposing agent: “From the email of Mara”' )
+				.getByText( '“From the email of Mara”' )
 				.first()
 		).toBeVisible();
 		// What waits is first.

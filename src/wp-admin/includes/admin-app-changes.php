@@ -211,8 +211,8 @@ function wp_admin_app_describe_proposal( $proposal ) {
 			'title'      => '' === $title ? __( '(no title)' ) : $title,
 			/* translators: 1: Name of an app. 2: Name of the person that it works for. */
 			'from'       => sprintf( __( '%1$s for %2$s' ), $app, html_entity_decode( (string) get_the_author_meta( 'display_name', (int) $proposal->post_author ), ENT_QUOTES ) ),
-			/* translators: 1: Name of an app. 2: Why it wants to change something, in its own words. */
-			'reason'     => '' === $changes['reason'] ? '' : sprintf( __( '%1$s: “%2$s”' ), $app, $changes['reason'] ),
+			/* translators: %s: Why an app wants to change something, in its own words. */
+			'reason'     => '' === $changes['reason'] ? '' : sprintf( __( '“%s”' ), $changes['reason'] ),
 			'state'      => $decision ? _wp_describe_proposal_decision( $decision ) : implode( ' · ', $notes ),
 			'time'       => $decision ? $decision['time'] : (int) get_post_timestamp( $proposal ),
 			'warning'    => $warning,

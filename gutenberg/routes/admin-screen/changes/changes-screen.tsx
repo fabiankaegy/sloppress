@@ -37,6 +37,9 @@ const VIEW: View = {
 	layout: { enableMoving: false },
 };
 
+const ReasonField = ( { item: { reason } }: { item: Change } ) =>
+	reason ? <span className="admin-app__title-detail">{ reason }</span> : null;
+
 /**
  * The differences, field by field. They are the same tables as on the screen for revisions.
  *
@@ -137,6 +140,7 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 				label: __( 'Reason' ),
 				filterBy: false,
 				enableSorting: false,
+				render: ReasonField,
 			},
 			{ id: 'from', label: __( 'From' ), filterBy: false },
 			{
@@ -275,7 +279,7 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 							) }
 							{ current.reason && (
 								<p className="admin-app__proposal-reason">
-									{ current.reason }
+									{ `${ current.from }: ${ current.reason }` }
 								</p>
 							) }
 							<p className="admin-app__proposal-links">
