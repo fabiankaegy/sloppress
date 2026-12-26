@@ -231,7 +231,7 @@ function wp_get_ability_access( WP_Ability $ability, $input = null ): array {
  *
  * @param WP_Ability $ability The ability.
  * @param mixed      $input   Optional. The input.
- * @param array|null $args    Optional. For somebody else: `roles`, `callers`, `effects` and `group`, and `level` for the
+ * @param array|null $args    Optional. For somebody else: `roles`, `callers`, `effects` and `group`, one or several, and `level` for the
  *                            limits of an app alone. By default, who and what it is now.
  * @return array The answer. See wp_get_ability_access().
  */
@@ -246,15 +246,15 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 		return $result;
 	}
 
-	$groups = isset( $args['group'] ) ? array( $args['group'] ) : _wp_get_possible_ability_groups( $ability, $input );
+	$groups = (array) ( $args['group'] ?? _wp_get_possible_ability_groups( $ability, $input ) );
 	if ( count( $groups ) > 1 ) {
-		// Nobody runs it yet, and it belongs to several groups. One that allows more is enough to offer it.
+		// When nobody runs it yet, one group that allows more is enough to offer it. An input that is about several needs all.
 		$ranks = array();
 		foreach ( $groups as $group ) {
 			$limits[] = _wp_get_ability_limit( $ability, $input, array( 'group' => $group ) + (array) $args );
 			$ranks[]  = array_search( end( $limits )['access'], WP_ABILITY_ACCESS_ANSWERS, true );
 		}
-		return $limits[ array_search( min( $ranks ), $ranks, true ) ];
+		return $limits[ array_search( null === $input && ! isset( $args['group'] ) ? min( $ranks ) : max( $ranks ), $ranks, true ) ];
 	}
 
 	$settings = wp_get_ability_access_settings();
@@ -502,19 +502,35 @@ function wp_get_ability_groups(): array {
  * @return string The name of the group. Without the input, the one that it is listed in.
  */
 function wp_get_ability_group( WP_Ability $ability, $input = null ): string {
+	return _wp_get_ability_groups_of_input( $ability, $input )[0];
+}
+
+/**
+ * Returns the groups that an ability belongs to with an input. There are several when one call changes different things,
+ * such as a page and a template. Then the strictest limit counts.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Ability $ability The ability.
+ * @param mixed      $input   The input.
+ * @return string[] The names of the groups, at least one.
+ */
+function _wp_get_ability_groups_of_input( WP_Ability $ability, $input ): array {
 	$group = $ability->get_access()['group'] ?? '';
 	if ( is_callable( $group ) ) {
 		$group = $group( $input );
 	}
-	if ( isset( wp_get_ability_groups()[ $group ] ) ) {
-		return $group;
+	$known = array_values( array_intersect( array_keys( wp_get_ability_groups() ), (array) $group ) );
+	if ( $known ) {
+		return $known;
 	}
 	$groups = array(
 		'content' => 'content',
 		'user'    => 'users',
 		'site'    => 'settings',
 	);
-	return $groups[ $ability->get_category() ] ?? 'plugins';
+	return array( $groups[ $ability->get_category() ] ?? 'plugins' );
 }
 
 /**
@@ -524,14 +540,14 @@ function wp_get_ability_group( WP_Ability $ability, $input = null ): string {
  * @access private
  *
  * @param WP_Ability $ability The ability.
- * @param mixed      $input   Optional. The input. With it, there is only one.
+ * @param mixed      $input   Optional. The input. With it, these are the ones that it is about.
  * @return string[] The names of the groups.
  */
 function _wp_get_possible_ability_groups( WP_Ability $ability, $input = null ): array {
 	$capabilities = $ability->get_access()['capabilities'] ?? array();
 	return null === $input && $capabilities && ! array_is_list( $capabilities )
 		? array_keys( $capabilities )
-		: array( wp_get_ability_group( $ability, $input ) );
+		: _wp_get_ability_groups_of_input( $ability, $input );
 }
 
 /**

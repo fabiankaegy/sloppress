@@ -245,6 +245,11 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->choose( 'everyone', '', 'content', 'off' );
 		$this->assertSame( 'done', $this->run_for_app( 'test/both', array( 'group' => 'design' ) ) );
 		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/both', array( 'group' => 'content' ) ) );
+		foreach ( array( array( 'design', 'content' ), array( 'content', 'design' ) ) as $groups ) {
+			$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/both', array( 'group' => $groups ) ), 'One call about both.' );
+		}
+		$this->choose( 'everyone', '', 'content', 'draft' );
+		$this->assertSame( 'done', $this->run_for_app( 'test/both', array( 'group' => array( 'design', 'content' ) ) ) );
 		$this->choose( 'everyone', '', 'design', 'off' );
 		$this->assert_code( 'ability_not_allowed', $this->run_for_app( 'test/both', array( 'group' => 'design' ) ) );
 	}
