@@ -371,8 +371,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			static fn( $input ): string => sprintf( __( 'Delete %s for good?' ), $get_term( $input ) ),
 		),
 		'core/settings-update'       => array(
-			// Who can register with which role, and the address that can get a new password for the administrator.
-			static fn( $input ) => array_intersect_key( (array) $input, array_flip( array( 'users_can_register', 'default_role', 'email', 'admin_email' ) ) ) ? 'always' : true,
+			static fn( $input ) => _wp_changes_who_controls_the_site( $input ) ? 'always' : true,
 			/* translators: %s: Names and values. */
 			static fn( $input ): string => sprintf( __( 'Change these settings of the site? %s' ), _wp_describe_ability_input( $input ) ),
 		),
@@ -448,6 +447,31 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		};
 	}
 	return $args;
+}
+
+/**
+ * Says whether an input for `core/settings-update` changes who can register and with which role, the address that can get a
+ * new password, or where the site is. The scripts of the site come from there.
+ *
+ * WordPress does not offer most of these to abilities, but a plugin can, also under another name.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $input The input.
+ * @return bool Whether it does.
+ */
+function _wp_changes_who_controls_the_site( $input ): bool {
+	$data       = (array) $input;
+	$data       = (array) ( $data['data'] ?? array() ) + $data;
+	$registered = get_registered_settings();
+	foreach ( array( 'users_can_register', 'default_role', 'admin_email', 'new_admin_email', 'siteurl', 'home' ) as $option ) {
+		$name = ( (array) ( $registered[ $option ]['show_in_abilities'] ?? array() ) )['name'] ?? $option;
+		if ( array_key_exists( $option, $data ) || ( is_scalar( $name ) && array_key_exists( (string) $name, $data ) ) ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /**
