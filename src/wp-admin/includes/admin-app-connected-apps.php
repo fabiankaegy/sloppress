@@ -87,7 +87,7 @@ function wp_admin_app_get_connected_apps_screen() {
 
 	$scopes      = wp_get_access_token_scopes();
 	$connections = array();
-	// A feature can be missing only while apps are stopped.
+	// A feature can be missing only while connected apps are off.
 	$missing = wp_can_apps_connect() ? __( 'Not available anymore' ) : __( 'Not available now' );
 	foreach ( $found as $connection ) {
 		$user     = get_userdata( $connection['user_id'] );
@@ -129,11 +129,11 @@ function wp_admin_app_get_connected_apps_screen() {
 		'isScreen' => true,
 	) : null;
 	if ( ! wp_can_apps_connect() && $total ) {
-		$description = __( 'Apps are stopped. These connections work again when connected apps are turned on, unless you end them.' );
+		$description = __( 'Connected apps are off. These connections work again when they are turned on, unless you end them.' );
 		$link        = null;
 		if ( $can_manage ) {
 			$link = array(
-				'text'     => __( 'Turn on or off' ),
+				'text'     => __( 'Turn on' ),
 				'url'      => 'options-connectors.php',
 				'isScreen' => true,
 			);
