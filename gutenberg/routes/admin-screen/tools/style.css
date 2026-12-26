@@ -460,6 +460,14 @@
 .admin-app__info-search {
 	width: 100%;
 	max-width: var(--admin-app-search-width);
+	margin-block-end: calc(var(--wpds-dimension-gap-lg) - var(--wpds-dimension-gap-2xl));
+}
+
+/* As in the lists. */
+@container admin-app-surface (width <= 430px) {
+	.admin-app__health-screen:has(.admin-app__info-search) {
+		padding-block-start: var(--wpds-dimension-padding-md);
+	}
 }
 
 .admin-app__info {

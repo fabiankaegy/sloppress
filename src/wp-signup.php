@@ -104,7 +104,8 @@ function wpmu_signup_stylesheet() {
 }
 add_action( 'wp_head', 'wpmu_signup_stylesheet' );
 
-get_header( 'wp-signup' );
+require_once ABSPATH . WPINC . '/signup-design.php';
+_wp_signup_header( 'wp-signup' );
 
 /**
  * Fires before the site Sign-up form.
@@ -1065,4 +1066,4 @@ do_action( 'after_signup_form' );
 ?>
 
 <?php
-get_footer( 'wp-signup' );
+_wp_signup_footer( 'wp-signup' );

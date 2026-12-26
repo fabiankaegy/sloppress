@@ -80,6 +80,7 @@ export function ConnectorPanel( {
 			hasPadding
 			isOpen
 			canClose
+			takesFocus
 			onClose={ onClose }
 			footer={ isFixed ? undefined : button }
 		>

@@ -130,6 +130,8 @@ const WP_ADMIN_APP_COMMON_WORDS = array(
 	'pages',
 	'pagination',
 	'parent',
+	'part',
+	'parts',
 	'password',
 	'passwords',
 	'permanently',
@@ -177,6 +179,8 @@ const WP_ADMIN_APP_COMMON_WORDS = array(
 	'tag',
 	'tags',
 	'target',
+	'template',
+	'templates',
 	'term',
 	'terms',
 	'text',
@@ -222,6 +226,8 @@ function wp_admin_app_get_label( $label, $noun = '' ) {
 	if ( ! preg_match( '/\S[\s\-\/]+\p{Lu}\p{Ll}/u', $label ) || ! str_starts_with( determine_locale(), 'en' ) ) {
 		return $label;
 	}
+	// "Style books" is a name with one capital, and "Tea Room" can be the one of something.
+	$noun = preg_match( '/\s\p{Lu}/u', $noun ) ? $noun : strtok( $noun, ' ' );
 	// What is in quotes, or after a colon, is the title of something.
 	list( $label, $quote ) = array( ...preg_split( '/(?=[“"„«:])/u', $label, 2 ), '' );
 

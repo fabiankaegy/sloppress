@@ -59,7 +59,8 @@ function wp_get_change_id(): string {
  *     @type string   $title       What the person asked for, or who made the change.
  *     @type string   $date        When it started, in GMT and ISO 8601 format.
  *     @type int      $count       How many things it changed.
- *     @type array[]  $items       The things, each with `type`, `id`, and `title`, and `site` for another one of a network.
+ *     @type array[]  $items       The things, each with `type`, `id`, `title`, and `action` (`create`, `update`, `trash`, or
+ *                                 `delete`), and `site` for another one of a network.
  *     @type string[] $cannot_undo Sentences about what can not go back.
  *     @type bool     $is_undone   Whether somebody took it back.
  * }

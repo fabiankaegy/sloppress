@@ -4171,113 +4171,93 @@ function _default_wp_die_handler( $message, $title = '', $args = array() ) {
 		?>
 	<title><?php echo $title; ?></title>
 	<style>
+		/* The values of the design system, because no other file may be needed for this page. */
 		html {
-			background: #f1f1f1;
+			background: #fcfcfc;
 		}
 		body {
-			background: #fff;
-			border: 1px solid #ccd0d4;
-			color: #444;
-			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
-			margin: 2em auto;
-			padding: 1em 2em;
-			max-width: 700px;
-			-webkit-box-shadow: 0 1px 1px rgba(0, 0, 0, .04);
-			box-shadow: 0 1px 1px rgba(0, 0, 0, .04);
+			box-sizing: border-box;
+			max-width: 516px;
+			margin: 0 auto;
+			padding: clamp(32px, 12vh, 128px) 24px 32px;
+			color: #1e1e1e;
+			font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+			overflow-wrap: break-word;
+			-webkit-font-smoothing: antialiased;
 		}
 		h1 {
-			border-bottom: 1px solid #dadada;
-			clear: both;
-			color: #666;
-			font-size: 24px;
-			margin: 30px 0 0 0;
-			padding: 0;
-			padding-bottom: 7px;
+			margin: 0 0 8px;
+			font-size: 20px;
+			font-weight: 600;
+			line-height: 28px;
+			text-wrap: balance;
 		}
-		#error-page {
-			margin-top: 50px;
+		p {
+			margin: 16px 0;
+			text-wrap: pretty;
 		}
-		#error-page p,
-		#error-page .wp-die-message {
-			font-size: 14px;
-			line-height: 1.5;
-			margin: 25px 0 20px;
+		h1 + p {
+			margin-block-start: 0;
 		}
-		#error-page code {
-			font-family: Consolas, Monaco, monospace;
+		.wp-die-message > :first-child {
+			margin-block-start: 0;
 		}
-		ul li {
-			margin-bottom: 10px;
-			font-size: 14px ;
+		ul,
+		ol {
+			margin: 16px 0;
+			padding-inline-start: 20px;
+		}
+		li {
+			margin-block: 8px;
+		}
+		code,
+		pre {
+			font-family: Menlo, Consolas, monospace;
+			font-size: 13px;
+		}
+		code {
+			padding: 2px 4px;
+			border-radius: 2px;
+			background: #f3f3f3;
+		}
+		pre {
+			overflow: auto;
 		}
 		a {
+			border-radius: 2px;
 			color: #3858e9;
+			text-underline-offset: 0.2em;
 		}
 		a:hover,
 		a:active {
-			color: #183ad6;
+			color: #0b0070;
 		}
-		a:focus {
-			color: #183ad6;
-			box-shadow: 0 0 0 var(--wp-admin-border-width-focus, 1.5px) var(--wp-admin-theme-color, #3858e9);
-			outline: 2px solid transparent;
+		:focus-visible {
+			outline: 2px solid #3858e9;
+			outline-offset: 2px;
 		}
 		.button {
-			background: #f3f5f6;
-			border: 1px solid #016087;
-			color: #016087;
-			display: inline-block;
-			text-decoration: none;
-			font-size: 13px;
-			line-height: 2;
-			height: 28px;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			box-sizing: border-box;
+			min-height: 40px;
 			margin: 0;
-			padding: 0 10px 1px;
+			padding: 4px 12px;
+			border: 1px solid #8b8b8b;
+			border-radius: 2px;
+			background: none;
+			color: #1e1e1e;
+			font: 600 13px/20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+			text-decoration: none;
 			cursor: pointer;
-			-webkit-border-radius: 3px;
-			-webkit-appearance: none;
-			border-radius: 3px;
-			white-space: nowrap;
-			-webkit-box-sizing: border-box;
-			-moz-box-sizing:    border-box;
-			box-sizing:         border-box;
-
-			vertical-align: top;
 		}
-
-		.button.button-large {
-			line-height: 2.30769231;
-			min-height: 32px;
-			padding: 0 12px;
-		}
-
 		.button:hover,
-		.button:focus {
-			background: #f1f1f1;
-		}
-
-		.button:focus {
-			background: #f3f5f6;
-			border-color: #007cba;
-			-webkit-box-shadow: 0 0 0 1px #007cba;
-			box-shadow: 0 0 0 1px #007cba;
-			color: #016087;
-			outline: 2px solid transparent;
-			outline-offset: 0;
-		}
-
 		.button:active {
-			background: #f3f5f6;
-			border-color: #7e8993;
-			-webkit-box-shadow: none;
-			box-shadow: none;
+			border-color: #6c6c6c;
+			background: #ececec;
+			color: #1e1e1e;
 		}
-
-		<?php
-		if ( 'rtl' === $text_direction ) {
-			echo 'body { font-family: Tahoma, Arial; }';
-		}
-		?>
 	</style>
 </head>
 <body id="error-page">

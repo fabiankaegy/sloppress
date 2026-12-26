@@ -498,6 +498,7 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 				modalHeader: ( [ { title } ] ) =>
 					/* translators: %s: Name of the person who wrote a comment. */
 					sprintf( __( 'Reply to %s' ), title ),
+				modalFocusOnMount: 'firstContentElement',
 				RenderModal: ( props ) => (
 					<ReplyDialog
 						{ ...props }
@@ -522,6 +523,7 @@ export function useListActions( changedList: ChangedList ): Action< Row >[] {
 				supportsBulk: true,
 				isEligible: ( { isSelectable } ) => isSelectable,
 				modalHeader: __( 'Change role' ),
+				modalFocusOnMount: 'firstContentElement',
 				RenderModal: ( props ) => (
 					<RoleDialog
 						{ ...props }

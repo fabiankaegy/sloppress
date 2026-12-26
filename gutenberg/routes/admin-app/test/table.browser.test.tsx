@@ -7,6 +7,7 @@ import '@wordpress/theme/design-tokens.css';
 import '../../../packages/dataviews/src/style.scss';
 import '../../../../src/wp-admin/css/admin-design.css';
 import '../style.css';
+import '../content-limits.css';
 import { AdminList } from '../list';
 
 interface Item {
@@ -93,6 +94,27 @@ const leave = () =>
 		position: { x: 1, y: 590 },
 	} );
 
+it( 'keeps a long text of a column that phones show in its cell', async () => {
+	await page.viewport( 1280, 800 );
+	const fields = FIELDS.map( ( field ) =>
+		field.id === 'owner'
+			? { ...field, getValue: () => 'Northern Region '.repeat( 20 ) }
+			: field
+	);
+	await render(
+		<div style={ { container: 'admin-app-surface / inline-size' } }>
+			<List fields={ fields } phoneFields={ () => [ 'owner' ] } />
+		</div>
+	);
+	const value = document.querySelector( '.admin-app__phone-value' )!;
+	const { right, height } = value.getBoundingClientRect();
+	expect( right ).toBeLessThanOrEqual(
+		value.closest( 'td' )!.getBoundingClientRect().right
+	);
+	// Three lines.
+	expect( height ).toBeLessThan( 60 );
+} );
+
 describe( 'The actions of a row', () => {
 	beforeEach( async () => {
 		await page.viewport( 1000, 600 );
@@ -160,6 +182,26 @@ describe( 'A list on a phone', () => {
 		expect( container.scrollWidth ).toBe( container.clientWidth );
 	} );
 
+	it( 'has a long title that ends before the menu', async () => {
+		const fields = FIELDS.map( ( field ) =>
+			field.id === 'title'
+				? {
+						...field,
+						getValue: () => 'Donaudampfschifffahrt'.repeat( 4 ),
+					}
+				: field
+		);
+		await render( <List fields={ fields } /> );
+		const title = document.querySelector( '.dataviews-title-field' )!;
+		const menu = page
+			.getByRole( 'button', { name: 'Actions' } )
+			.first()
+			.element();
+		expect( title.getBoundingClientRect().right ).toBeLessThanOrEqual(
+			menu.getBoundingClientRect().left
+		);
+	} );
+
 	it( 'only has what its list has chosen', async () => {
 		await render( <List phoneFields={ () => [ 'count' ] } /> );
 		await expect.element( getRow().getByText( '12' ) ).toBeVisible();
@@ -181,6 +223,17 @@ describe( 'A list on a phone', () => {
 			.element( getRow().getByText( 'Count' ) )
 			.not.toBeInTheDocument();
 		expect( getTop( '12 replies' ) ).toBe( getTop( 'Ana' ) );
+		// There is a dot between two values, and none after the last one.
+		const getEnd = ( text: string ) =>
+			getComputedStyle(
+				getRow()
+					.getByText( text )
+					.element()
+					.closest( '.admin-app__phone-value' )!,
+				'::after'
+			).content;
+		expect( getEnd( 'Ana' ) ).toContain( '·' );
+		expect( getEnd( '12 replies' ) ).toBe( 'none' );
 	} );
 
 	it( 'keeps its cells and the focus when the server sends the same fields again', async () => {

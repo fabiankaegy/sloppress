@@ -132,6 +132,12 @@
 		"parent": "how-to-guides"
 	},
 	{
+		"title": "Adding a way to log in",
+		"slug": "adding-a-way-to-log-in",
+		"markdown_source": "../docs/how-to-guides/adding-a-way-to-log-in.md",
+		"parent": "how-to-guides"
+	},
+	{
 		"title": "Blocks",
 		"slug": "block-tutorial",
 		"markdown_source": "../docs/how-to-guides/block-tutorial/README.md",
@@ -894,7 +900,7 @@
 		"parent": "core-blocks-theme"
 	},
 	{
-		"title": "Playlist track",
+		"title": "Playlist Track",
 		"slug": "core-block-playlist-track",
 		"markdown_source": "../packages/block-library/src/playlist-track/README.md",
 		"parent": "core-blocks-media"

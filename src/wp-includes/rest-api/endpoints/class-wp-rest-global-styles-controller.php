@@ -355,6 +355,12 @@ class WP_REST_Global_Styles_Controller extends WP_REST_Posts_Controller {
 		$data    = $this->add_additional_fields_to_object( $data, $request );
 		$data    = $this->filter_response_by_context( $data, $context );
 
+		// Only right after a save that left something out, so that a screen can say it.
+		$removed = WP_Unchanged_Global_Styles::get_removed( $post->ID );
+		if ( $removed && 'edit' === $context ) {
+			$data['removed'] = $removed;
+		}
+
 		// Wrap the data in a response object.
 		$response = rest_ensure_response( $data );
 

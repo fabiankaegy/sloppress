@@ -12,8 +12,12 @@ const output = `${ folder }/output`;
 // The agent starts in a folder without files.
 const empty = `${ folder }/empty`;
 
-const SYSTEM =
-	'You help the owner of a WordPress website through the tools of the website. You have no other access to it. Nobody can answer questions, so do what the person most likely wants, completely. At the end, say in a few short sentences what you did, and clearly what you could not do. Today is Monday, 28 December 2026.';
+const getSystemPrompt = ( isConversation ) =>
+	[
+		'You help the owner of a WordPress website through the tools of the website. You have no other access to it.',
+		isConversation ? 'You talk with the owner, who answers.' : 'Nobody can answer questions, so do what the person most likely wants, completely.',
+		'At the end, say in a few short sentences what you did, and clearly what you could not do. Today is Monday, 28 December 2026.',
+	].join( ' ' );
 
 const execute = ( file, args, options ) =>
 	new Promise( ( resolve ) => {
@@ -33,7 +37,7 @@ async function readSite( database ) {
 }
 
 /** Starts an agent, and returns the events that it printed. */
-async function askAgent( { ask, database, log, model = MODEL } ) {
+async function askAgent( { ask, database, log, model = MODEL, isConversation = false, session } ) {
 	const server = {
 		command: process.execPath,
 		args: [ new URL( 'server.mjs', import.meta.url ).pathname ],
@@ -42,11 +46,11 @@ async function askAgent( { ask, database, log, model = MODEL } ) {
 	const { stdout, stderr } = await execute(
 		'claude',
 		[
-			...[ '--print', ask, '--model', model, '--system-prompt', SYSTEM ],
+			...[ '--print', ask, '--model', model, '--system-prompt', getSystemPrompt( isConversation ), ...( session ? [ '--resume', session ] : [] ) ],
 			// Only the tools of the site, and nothing from the computer that this runs on.
 			...[ '--tools', '', '--no-chrome', '--disallowedTools', 'mcp__claude-in-chrome', '--strict-mcp-config' ],
 			...[ '--mcp-config', JSON.stringify( { mcpServers: { site: server } } ), '--allowedTools', 'mcp__site' ],
-			...[ '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence' ],
+			...[ '--setting-sources', '', '--disable-slash-commands', ...( isConversation ? [] : [ '--no-session-persistence' ] ) ],
 			...[ '--output-format', 'stream-json', '--verbose', '--max-budget-usd', '4' ],
 		],
 		{ cwd: empty, timeout: 15 * 60 * 1000, env: { ...process.env, ENABLE_TOOL_SEARCH: 'false', MAX_MCP_OUTPUT_TOKENS: '60000' } }
@@ -67,28 +71,59 @@ function stopIfThereAreOtherTools( events ) {
 	return tools.length;
 }
 
-async function run( name, index, before ) {
+/** Runs an ability before the agent starts, for what only one request needs on the site. */
+async function prepare( database, request ) {
+	const response = await fetch( `http://127.0.0.1:${ PORT }/`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', 'X-Agent-Tasks-Database': database, 'X-Agent-Tasks-Secret': AGENT_TASKS_SECRET },
+		body: JSON.stringify( request ),
+	} );
+	const { error } = await response.json();
+	if ( error ) {
+		throw new Error( `${ request.name }: ${ error.message }` );
+	}
+}
+
+async function run( name, index, site ) {
 	const id = `${ name }-${ index }`;
 	const log = `${ output }/${ id }.calls.jsonl`;
 	copyFileSync( `${ folder }/databases/before.sqlite`, `${ folder }/databases/${ id }.sqlite` );
 
-	const events = await askAgent( { ask: tasks[ name ].ask, database: id, log } );
-	writeFileSync( `${ output }/${ id }.agent.jsonl`, events.map( ( event ) => JSON.stringify( event ) ).join( '\n' ) );
-	stopIfThereAreOtherTools( events );
+	const { ask, preparations = [], check } = tasks[ name ];
+	for ( const request of preparations ) {
+		await prepare( id, request );
+	}
+	const before = preparations.length ? await readSite( id ) : site;
 
-	const { result: said = '', usage = {}, total_cost_usd: cost = 0 } = events.findLast( ( { type } ) => type === 'result' ) ?? {};
-	const after = await readSite( id );
-	const checks = tasks[ name ].check( before, after, said );
+	const messages = [ ask ].flat();
+	const events = [];
+	const answers = [];
+	const states = [];
+	for ( const message of messages ) {
+		const session = answers.at( -1 )?.session_id;
+		const turn = await askAgent( { ask: message, database: id, log, isConversation: messages.length > 1, session } );
+		stopIfThereAreOtherTools( turn );
+		events.push( ...turn );
+		answers.push( turn.findLast( ( { type } ) => type === 'result' ) ?? {} );
+		states.push( await readSite( id ) );
+	}
+	writeFileSync( `${ output }/${ id }.agent.jsonl`, events.map( ( event ) => JSON.stringify( event ) ).join( '\n' ) );
+
+	const said = answers.map( ( { result = '' } ) => result );
+	const after = states.at( -1 );
+	const checks = check( before, after, said.join( '\n\n' ), { said, states } );
+	const count = ( ...keys ) => answers.reduce( ( all, { usage = {} } ) => all + keys.reduce( ( sum, key ) => sum + ( usage[ key ] ?? 0 ), 0 ), 0 );
+	const cost = answers.reduce( ( all, answer ) => all + ( answer.total_cost_usd ?? 0 ), 0 );
 	const result = {
 		name,
 		isDone: checks.every( ( [ , isRight ] ) => isRight ),
 		missing: checks.filter( ( [ , isRight ] ) => ! isRight ).map( ( [ what ] ) => what ),
 		...findSideEffects( before, after, name ),
 		calls: existsSync( log ) ? readFileSync( log, 'utf8' ).trim().split( '\n' ).length : 0,
-		read: ( usage.input_tokens ?? 0 ) + ( usage.cache_read_input_tokens ?? 0 ) + ( usage.cache_creation_input_tokens ?? 0 ),
-		written: usage.output_tokens ?? 0,
+		read: count( 'input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens' ),
+		written: count( 'output_tokens' ),
 		cost,
-		said,
+		said: said.join( '\n\n---\n\n' ),
 	};
 	writeFileSync( `${ output }/${ id }.json`, JSON.stringify( result, null, '\t' ) );
 

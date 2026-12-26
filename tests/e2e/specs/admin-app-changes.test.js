@@ -368,6 +368,33 @@ test.describe( 'Changes in the lists of the admin app', () => {
 		await expect( row( page, post.title ) ).toHaveCount( 0 );
 	} );
 
+	test( 'stay when there is no connection to open another screen', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'options-general.php' );
+		await waitForApp( page );
+		const field = page.getByRole( 'textbox', { name: 'Tagline' } );
+		await field.fill( 'Not saved yet' );
+		const link = page.locator( '#adminmenu a[href="options-media.php"]' );
+		await page.context().setOffline( true );
+		await link.click();
+		await expect(
+			snackbar( page, 'The server could not be reached.' )
+		).toBeVisible();
+		await expect( field ).toHaveValue( 'Not saved yet' );
+		await expect(
+			page.locator( '#adminmenu a[aria-current="page"]' )
+		).toHaveText( 'General' );
+		await page.context().setOffline( false );
+
+		page.on( 'dialog', ( dialog ) => dialog.accept() );
+		await link.click();
+		await expect(
+			getApp( page ).getByRole( 'heading', { level: 1 } )
+		).toHaveText( 'Media' );
+	} );
+
 	test( 'keeps a quick edit when nobody is logged in anymore', async ( {
 		admin,
 		page,

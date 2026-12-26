@@ -45,3 +45,7 @@ Autocompleters within blocks may be extended and overridden. Learn more about th
 Posts in the editor move through a couple of different stages between being stored in `post_content` and appearing in the editor. Since the blocks themselves are data structures that live in memory it takes a parsing and serialization step to transform out from and into the stored format in the database.
 
 Customizing the parser is an advanced topic that you can learn more about in the [Extending the Parser](/docs/reference-guides/filters/parser-filters.md) section.
+
+## Logging in
+
+[Adding a way to log in](/docs/how-to-guides/adding-a-way-to-log-in.md) has a complete plugin for the account of a company, in 30 lines.

@@ -25,7 +25,6 @@
  * @since 2.5.0
  *
  * @global string $auth_secure_cookie
- * @global wpdb   $wpdb               WordPress database abstraction object.
  *
  * @param array       $credentials {
  *     Optional. User info in order to sign on.
@@ -36,10 +35,10 @@
  *                                 that the cookie will be kept. Default false.
  * }
  * @param string|bool $secure_cookie Optional. Whether to use secure cookie.
- * @return WP_User|WP_Error WP_User on success, WP_Error on failure.
+ * @return WP_User|WP_Error WP_User on success, also when the login still has open steps. WP_Error on failure.
  */
 function wp_signon( $credentials = array(), $secure_cookie = '' ) {
-	global $auth_secure_cookie, $wpdb;
+	global $auth_secure_cookie;
 
 	if ( empty( $credentials ) ) {
 		$credentials = array(
@@ -114,28 +113,10 @@ function wp_signon( $credentials = array(), $secure_cookie = '' ) {
 
 	wp_set_auth_cookie( $user->ID, $credentials['remember'], $secure_cookie );
 
-	// Clear `user_activation_key` after a successful login.
-	if ( ! empty( $user->user_activation_key ) ) {
-		$wpdb->update(
-			$wpdb->users,
-			array(
-				'user_activation_key' => '',
-			),
-			array( 'ID' => $user->ID )
-		);
-
-		$user->user_activation_key = '';
+	// The rest happens after the last step, see wp_register_login_step().
+	if ( ! WP_Pending_Login::is_held( $user->ID ) ) {
+		_wp_after_login( $user );
 	}
-
-	/**
-	 * Fires after the user has successfully logged in.
-	 *
-	 * @since 1.5.0
-	 *
-	 * @param string  $user_login Username.
-	 * @param WP_User $user       WP_User object of the logged-in user.
-	 */
-	do_action( 'wp_login', $user->user_login, $user );
 
 	return $user;
 }

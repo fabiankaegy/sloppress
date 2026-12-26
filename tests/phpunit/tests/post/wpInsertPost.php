@@ -1631,6 +1631,42 @@ class Tests_Post_wpInsertPost extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_insert_post
+	 *
+	 * @dataProvider data_status_of_a_planned_post
+	 *
+	 * @param string $status The status.
+	 */
+	public function test_a_new_post_with_a_planned_date_was_not_changed_in_the_future( $status ) {
+		$post = self::factory()->post->create_and_get(
+			array(
+				'post_status' => $status,
+				'post_date'   => gmdate( 'Y-m-d H:i:s', time() + 13 * DAY_IN_SECONDS ),
+			)
+		);
+
+		$this->assertSame( $status, $post->post_status );
+		$this->assertGreaterThan( time() + 12 * DAY_IN_SECONDS, strtotime( $post->post_date ) );
+		$this->assertEqualsWithDelta( time(), strtotime( $post->post_modified_gmt ), 5 );
+	}
+
+	public function data_status_of_a_planned_post() {
+		return array(
+			'draft'     => array( 'draft' ),
+			'scheduled' => array( 'future' ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_insert_post
+	 */
+	public function test_a_new_post_with_a_past_date_was_changed_at_that_date() {
+		$post = self::factory()->post->create_and_get( array( 'post_date' => '2020-01-02 03:04:05' ) );
+
+		$this->assertSame( '2020-01-02 03:04:05', $post->post_modified );
+	}
+
+	/**
 	 * @ticket 25347
 	 */
 	public function test_scheduled_post_with_a_past_date_should_be_published() {

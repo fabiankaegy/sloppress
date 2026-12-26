@@ -410,11 +410,12 @@
 			width: auto;
 		}
 
-		a::before {
+		li > :is(a, span)::before {
 			display: none;
 		}
 
-		a {
+		/* Without a link when someone can not open the list. */
+		li > :is(a, span) {
 			display: block;
 			padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);
 			border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
@@ -422,11 +423,11 @@
 			color: var(--wpds-color-foreground-content-neutral-weak);
 			font-size: var(--wpds-typography-font-size-sm);
 			text-decoration: none;
+		}
 
-			&:hover {
-				background: var(--wpds-color-background-interactive-neutral-weak-active);
-				color: var(--wpds-color-foreground-content-neutral);
-			}
+		a:hover {
+			background: var(--wpds-color-background-interactive-neutral-weak-active);
+			color: var(--wpds-color-foreground-content-neutral);
 		}
 
 		strong {

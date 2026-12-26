@@ -110,10 +110,11 @@ class Xmlrpc_Wp_WpXmlrpcServer_WpGetPost_Test extends WP_XMLRPC_UnitTestCase {
 		$this->assertInstanceOf( 'IXR_Date', $result['post_modified_gmt'] );
 
 		$this->assertSame( $this->post_date_ts, $result['post_date']->getTimestamp() );
-		$this->assertSame( $this->post_date_ts, $result['post_modified']->getTimestamp() );
+		$post_modified = get_post( $this->post_id )->post_modified;
+		$this->assertSame( strtotime( $post_modified ), $result['post_modified']->getTimestamp() );
 
 		$post_date_gmt     = strtotime( get_gmt_from_date( mysql2date( 'Y-m-d H:i:s', $this->post_data['post_date'], false ), 'Ymd\TH:i:s' ) );
-		$post_modified_gmt = strtotime( get_gmt_from_date( mysql2date( 'Y-m-d H:i:s', $this->post_data['post_date'], false ), 'Ymd\TH:i:s' ) );
+		$post_modified_gmt = strtotime( get_gmt_from_date( mysql2date( 'Y-m-d H:i:s', $post_modified, false ), 'Ymd\TH:i:s' ) );
 
 		$this->assertSame( $post_date_gmt, $result['post_date_gmt']->getTimestamp() );
 		$this->assertSame( $post_modified_gmt, $result['post_modified_gmt']->getTimestamp() );

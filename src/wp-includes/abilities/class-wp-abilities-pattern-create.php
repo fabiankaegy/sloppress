@@ -260,7 +260,11 @@ final class WP_Abilities_Pattern_Create {
 		if ( $maker->get_errors()->has_errors() ) {
 			return self::add_status( $maker->get_errors() );
 		}
-		$content  = $maker->get_pattern();
+		$content = $maker->get_pattern();
+		$parts   = WP_Block_Footnotes::split( $content, array(), 'wp_block' );
+		if ( is_wp_error( $parts ) ) {
+			return self::get_error( 'footnote_not_supported', __( 'These blocks have footnotes, which a pattern can not have.' ) );
+		}
 		$problems = array_diff( self::get_problems( $content, 'wp_block' ), self::get_problems( $post->post_content, $post->post_type ) );
 		if ( $problems ) {
 			return self::get_error( 'invalid_pattern', __( 'These blocks can not be a pattern of their own.' ) . ' ' . implode( ' ', $problems ) );
@@ -496,6 +500,7 @@ final class WP_Abilities_Pattern_Create {
 			if ( ! current_user_can( 'edit_post', $post->ID ) ) {
 				continue;
 			}
+			$post   = WP_Block_Footnotes::join_post( $post );
 			$editor = new WP_Block_Markup_Editor( $post->post_content, $post->post_type );
 			foreach ( $editor->find_runs( $names ) as $refs ) {
 				$blocks = $editor->get_siblings( $refs );

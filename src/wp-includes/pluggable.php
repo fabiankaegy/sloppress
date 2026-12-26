@@ -1139,6 +1139,12 @@ if ( ! function_exists( 'wp_set_auth_cookie' ) ) :
 			$token   = $manager->create( $expiration );
 		}
 
+		// Someone with open steps gets no cookies yet, see wp_register_login_step().
+		if ( WP_Pending_Login::hold( (int) $user_id, $token, (bool) $remember, $secure, $expiration ) ) {
+			return;
+		}
+		WP_Pending_Login::forget();
+
 		$auth_cookie      = wp_generate_auth_cookie( $user_id, $expiration, $scheme, $token );
 		$logged_in_cookie = wp_generate_auth_cookie( $user_id, $expiration, 'logged_in', $token );
 
@@ -1260,6 +1266,8 @@ if ( ! function_exists( 'wp_clear_auth_cookie' ) ) :
 		 * @since 2.7.0
 		 */
 		do_action( 'clear_auth_cookie' );
+
+		WP_Pending_Login::forget();
 
 		/** This filter is documented in wp-includes/pluggable.php */
 		if ( ! apply_filters( 'send_auth_cookies', true, 0, 0, 0, '', '' ) ) {

@@ -306,6 +306,33 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_prepare_post_row
+	 */
+	public function test_a_post_looks_the_same_when_the_user_can_not_edit_it() {
+		self::factory()->post->create( array( 'post_title' => 'Green — a tea' ) );
+		self::factory()->post->create(
+			array(
+				'post_title'  => 'Oolong — black',
+				'post_status' => 'draft',
+			)
+		);
+		$read = fn() => array_map(
+			static fn( $row ) => array( $row['title'], $row['detail'], ! empty( $row['href'] ) ),
+			wp_admin_app_read_list( 'edit.php', $this->parse( $this->print_list( _get_list_table( 'WP_Posts_List_Table', array( 'screen' => 'edit-post' ) ) ) ) )['rows']
+		);
+
+		$_REQUEST['all_posts'] = 1;
+		$_GET['post_type']     = 'post';
+		set_current_screen( 'edit-post' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'contributor' ) ) );
+		$rows = $read();
+		unset( $_REQUEST['all_posts'], $_GET['post_type'] );
+
+		$this->assertContains( array( 'Green — a tea', '', false ), $rows );
+		$this->assertContains( array( 'Oolong — black', 'Draft', false ), $rows );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_prepare_comment_row
 	 */
 	public function test_a_comment_has_its_author_as_the_title() {
@@ -382,6 +409,21 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 
 		$this->assertSame( array(), $list['rows'] );
 		$this->assertSame( 'No comments found.', $list['empty'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_read_list_filters
+	 */
+	public function test_a_filter_has_the_name_of_what_it_filters() {
+		$body = $this->parse(
+			'<form><div class="tablenav top">'
+			. '<label for="m">Filter by date</label><select name="m" id="m"><option value="0">All dates</option></select>'
+			. '<label for="score">Filter by SEO Score</label><select name="score" id="score"><option value="">All Scores</option></select>'
+			. '<select name="shelf"><option value="">All shelves</option></select>'
+			. '</div></form>'
+		);
+
+		$this->assertSame( array( 'Date', 'SEO Score', 'All shelves' ), array_column( wp_admin_app_read_list_filters( $body ), 'label' ) );
 	}
 
 	/**
@@ -922,6 +964,24 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 				do_action( 'admin_content_end' );
 			}
 		);
+	}
+
+	/**
+	 * @covers WP_Admin_App_Screen
+	 */
+	public function test_the_number_of_a_view_does_not_need_an_element() {
+		$body = $this->parse(
+			$this->print_screen(
+				'<div class="wrap"><h1>Users</h1><ul class="subsubsub">
+				<li><a href="users.php" class="current">All <span class="count">(1,200)</span></a> |</li>
+				<li><a href="users.php?view=pitch">Pitch (3)</a> |</li>
+				<li><a href="users.php?view=old">Before 2020 (old)</a></li></ul></div>'
+			)
+		);
+		$tabs = json_decode( $body->querySelector( '#wp-admin-app-data' )->textContent, true )['screen']['tabs'];
+
+		$this->assertSame( array( 'All', 'Pitch', 'Before 2020 (old)' ), array_column( $tabs, 'label' ) );
+		$this->assertSame( array( 1200, 3, null ), array_column( $tabs, 'count' ) );
 	}
 
 	/**

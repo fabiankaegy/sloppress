@@ -5085,7 +5085,8 @@ function wp_insert_post( $postarr, $wp_error = false, $fire_after_hooks = true )
 		$post_date_gmt = $postarr['post_date_gmt'];
 	}
 
-	if ( $update || '0000-00-00 00:00:00' === $post_date ) {
+	// A new post with a date in the past, such as from an import, was changed at that date. Nothing was changed in the future.
+	if ( $update || '0000-00-00 00:00:00' === $post_date || $post_date > current_time( 'mysql' ) ) {
 		$post_modified     = current_time( 'mysql' );
 		$post_modified_gmt = current_time( 'mysql', true );
 	} else {

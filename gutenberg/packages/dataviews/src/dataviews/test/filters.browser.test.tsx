@@ -119,6 +119,60 @@ describe( 'DataViews filters', () => {
 			.toBeVisible();
 	} );
 
+	it( 'keeps the focus in the list of values when they load again', async () => {
+		// A screen can have new fields after each change, with functions that load the same values.
+		function List() {
+			const [ view, setView ] = useState< View >( {
+				type: 'table',
+				fields: [ 'title' ],
+				filters: [],
+			} );
+			return (
+				<DataViews
+					data={ posts }
+					fields={ [
+						fields[ 0 ],
+						{
+							id: 'author',
+							label: 'Author',
+							getElements: async () => [
+								{ value: 'jane', label: 'Jane' },
+								{ value: 'john', label: 'John' },
+							],
+							filterBy: {
+								isPrimary: true,
+								operators: [ 'isAny' ],
+							},
+						},
+					] }
+					view={ view }
+					onChangeView={ setView }
+					getItemId={ ( item ) => item.id.toString() }
+					paginationInfo={ { totalItems: 3, totalPages: 1 } }
+					defaultLayouts={ { table: {} } }
+				/>
+			);
+		}
+		await render( <List /> );
+		const filter = page.getByRole( 'button', { name: /^Author/ } );
+		await filter.click();
+		const list = page.getByRole( 'listbox', { name: 'List of: Author' } );
+		await expect.element( list ).toBeVisible();
+		const element = list.element();
+		await page.getByRole( 'option', { name: 'Jane' } ).click();
+		await expect.element( filter ).toHaveTextContent( 'Jane' );
+		// Once more, after the values are there again.
+		await page.getByRole( 'option', { name: 'John' } ).click();
+		await expect.element( filter ).toHaveTextContent( 'John' );
+		expect( element.isConnected ).toBe( true );
+		expect( element.contains( element.ownerDocument.activeElement ) ).toBe(
+			true
+		);
+
+		await userEvent.keyboard( '{Escape}' );
+		await expect.element( list ).not.toBeInTheDocument();
+	} );
+
 	it( 'goes back to the first page when the value of an input filter changes', async () => {
 		const onChangeView = vi.fn();
 

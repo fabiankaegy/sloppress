@@ -58,7 +58,36 @@ function wp_admin_app_call_function( $name, $args ) {
 	if ( ! $is_allowed ) {
 		return new WP_Error( 'not_allowed', __( 'Sorry, you are not allowed to do that.' ), array( 'status' => 403 ) );
 	}
-	return call_user_func_array( $definition['callback'], $args );
+	$errors = count( $GLOBALS['EZSQL_ERROR'] ?? array() );
+	$result = call_user_func_array( $definition['callback'], $args );
+	if ( ! $definition['is_readonly'] && ! is_wp_error( $result ) && _wp_admin_app_has_refused_write( $errors ) ) {
+		return new WP_Error( 'not_saved', __( 'The database did not save this. Reload the page to see what changed, and try again.' ), array( 'status' => 500 ) );
+	}
+	return $result;
+}
+
+/**
+ * Checks whether the database refused to write something, for example because its disk is full.
+ *
+ * Most functions of WordPress do not say so, and an app that was not disconnected must not look as if it was. Only the
+ * tables of WordPress count, because a plugin can fail to write its log without a problem for the change.
+ *
+ * @access private
+ *
+ * @global wpdb    $wpdb        WordPress database abstraction object.
+ * @global array[] $EZSQL_ERROR The errors of the database, each with its `query`.
+ *
+ * @param int $from How many errors there were before.
+ * @return bool Whether it refused something.
+ */
+function _wp_admin_app_has_refused_write( $from ) {
+	$tables = implode( '|', array_map( 'preg_quote', $GLOBALS['wpdb']->tables() ) );
+	foreach ( array_slice( $GLOBALS['EZSQL_ERROR'] ?? array(), $from ) as $error ) {
+		if ( preg_match( "/^\s*(?:INSERT|REPLACE|UPDATE|DELETE)\b[^'\"]*?\b(?:$tables)\b/i", $error['query'] ) && ! str_contains( $error['query'], '_transient_' ) ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /**

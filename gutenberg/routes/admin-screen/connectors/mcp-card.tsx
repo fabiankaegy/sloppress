@@ -160,6 +160,7 @@ export function McpPanel( {
 			hasPadding
 			isOpen
 			canClose
+			takesFocus
 			onClose={ onClose }
 			footer={
 				<WCButton
