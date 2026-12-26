@@ -437,6 +437,36 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Two', get_post( $b )->post_content );
 	}
 
+	/**
+	 * What was there already needs no yes, and is no change. So each change to something published has a yes.
+	 */
+	public function test_each_change_of_something_published_has_a_yes() {
+		list( $same, $other ) = self::factory()->post->create_many( 2, array( 'post_title' => 'Hello' ) );
+		$set                  = static fn( int $id, string $title ) => array(
+			'core/content-update',
+			array(
+				'where' => array(
+					'type' => 'post',
+					'id'   => $id,
+				),
+				'data'  => array( 'title' => $title ),
+			),
+		);
+		$this->model->turns   = array(
+			static fn() => array( $set( $same, 'Hello' ), $set( $other, 'New' ) ),
+			static fn() => 'Done.',
+		);
+		$run                  = $this->start();
+		$this->assertSame( 'waiting', $run->state );
+		$this->assertSame( 'Hello', get_post( $other )->post_title );
+		$this->assertCount( 0, $this->get_events( $run, 'change' ) );
+
+		$run     = $this->answer( $run, array( 'action' => 'accept' ) );
+		$changes = $this->get_events( $run, 'change' );
+		$this->assertSame( array( $other ), array_column( array_column( $changes, 'object' ), 'id' ) );
+		$this->assertCount( count( $changes ), $this->get_events( $run, 'answer' ) );
+	}
+
 	public function test_a_person_has_to_agree_to_what_can_destroy_something() {
 		$this->register_ability( array( 'destructive' => true ) );
 		$this->model->turns = array(
