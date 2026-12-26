@@ -284,9 +284,7 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 										{ __( 'What visitors see now' ) }
 									</Link>
 								) }
-								<Link
-									href={ current.url || open.editUrl }
-								>
+								<Link href={ current.url || open.editUrl }>
 									{ current.url
 										? __( 'Show the changes on the page' )
 										: __( 'Edit it yourself' ) }
@@ -319,9 +317,7 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 			{ gone && (
 				<div className="admin-app__proposal-gone">
 					<Notice.Root intent="info">
-						<Notice.Description>
-							{ gone }
-						</Notice.Description>
+						<Notice.Description>{ gone }</Notice.Description>
 					</Notice.Root>
 				</div>
 			) }

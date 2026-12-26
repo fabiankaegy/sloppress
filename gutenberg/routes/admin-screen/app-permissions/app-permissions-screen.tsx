@@ -16,12 +16,7 @@ import {
 import { AdminList } from '@wordpress/routes-admin-app/list';
 import { useListAndDetail } from '../../admin-post-list/use-list-and-detail';
 import { AccessPanel } from './access-panel';
-import {
-	OTHER_APPS,
-	applyEdits,
-	getGroupState,
-	getKey,
-} from './choices';
+import { OTHER_APPS, applyEdits, getGroupState, getKey } from './choices';
 import type { AppPermissionsData, Edits, Person } from './types';
 
 /** A site with a few roles and apps has nothing to search. */
@@ -147,7 +142,7 @@ export function AppPermissionsScreen( {
 						groups[ 0 ].label,
 						isReadOnly
 							? __( 'Only read' )
-							: ( chosen ?? inherited )?.label ?? ''
+							: ( ( chosen ?? inherited )?.label ?? '' )
 					);
 				},
 			},

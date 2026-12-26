@@ -103,9 +103,7 @@ describe( 'the state of a group', () => {
 		const role = getPerson( {} );
 		const all = { groups: { x: 'ask' }, abilities: {} };
 		expect( getState( role ).inherited?.id ).toBe( 'draft' );
-		expect( getState( role, abilities, all ).inherited?.id ).toBe(
-			'ask'
-		);
+		expect( getState( role, abilities, all ).inherited?.id ).toBe( 'ask' );
 		const other = getPerson( {
 			scope: 'apps',
 			id: OTHER_APPS,
@@ -142,9 +140,9 @@ describe( 'the state of a group', () => {
 	} );
 
 	it( 'knows what no choice allows', () => {
-		expect( alwaysAsks( ability( [ 'change', 'person', 'always' ] ) ) ).toBe(
-			true
-		);
+		expect(
+			alwaysAsks( ability( [ 'change', 'person', 'always' ] ) )
+		).toBe( true );
 		expect( alwaysAsks( ability( [ 'change', 'person' ] ) ) ).toBe( false );
 		const all = CHOICES[ CHOICES.length - 1 ];
 		expect( getAnswer( all, [ 'delete', 'person' ] ) ).toBe( 'allow' );
