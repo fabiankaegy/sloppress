@@ -556,6 +556,9 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 * Asserts that the markup of the current user is stored unchanged.
 	 */
 	private function assert_markup_is_stored_unchanged(): void {
+		// Abilities refuse a script otherwise. See WP_Ability_Content_Check.
+		add_filter( 'wp_allow_unsafe_html_in_ability', '__return_true' );
+
 		$this->assertTrue( current_user_can( 'unfiltered_html' ), 'Precondition: the user should have unfiltered_html.' );
 
 		$markup = '<div>div</div> <strong>strong</strong> <script>oh noes</script>';

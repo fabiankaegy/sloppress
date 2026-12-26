@@ -162,12 +162,13 @@ class Tests_Abilities_API_WpRegisterCoreChangesAbilities extends WP_UnitTestCase
 	}
 
 	public function test_several_posts_are_one_question() {
-		$ids = self::factory()->post->create_many( 7 );
+		$ids = self::factory()->post->create_many( 25 );
 		wp_run_as_change( 'one', static fn() => array_map( 'wp_trash_post', $ids ) );
 		$this->answer( 'accept' );
-		$this->assertCount( 7, $this->undo( 'one' )['items'] );
+		$undo = $this->undo( 'one' );
+		$this->assertSame( array( 25, 20 ), array( $undo['count'], count( $undo['items'] ) ) );
 		$this->assertCount( 1, $this->questions );
-		$this->assertStringContainsString( 'publish 7 items again?', $this->questions[0] );
+		$this->assertStringContainsString( 'publish 25 items again?', $this->questions[0] );
 		$this->assertStringEndsWith( ', ….', $this->questions[0] );
 	}
 }

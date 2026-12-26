@@ -6,6 +6,8 @@ export interface RunEvent< Data = any > {
 	seq: number;
 	/** A timestamp in seconds. */
 	time: number;
+	/** Path of the work inside of the run that it belongs to. Empty for the run itself. */
+	part: string;
 	type: string;
 	data: Data;
 }
@@ -16,19 +18,36 @@ export interface RunQuestion {
 	schema?: Record< string, any >;
 }
 
+/** The post and the block that were open. */
+export interface RunContext {
+	object?: { type: string; id: number | string };
+	block?: string;
+}
+
 export interface Run< Result = any > {
 	id: string;
 	type: string;
 	label: string;
 	state: RunState;
-	input: any;
+	/** Since when it has this state, in GMT. */
+	since: string;
+	/** What people read in a list. */
+	title: string;
+	/** Where the request started. */
+	context: RunContext;
+	/** How many things on the site it has changed. */
+	changes: number;
+	/** Not in lists. */
+	input?: any;
 	progress: {
 		time: number;
 		done?: number;
 		total?: number;
 		message?: string;
+		object?: { type: string; id: number };
 	} | null;
-	result: Result | null;
+	/** Not in lists. */
+	result?: Result | null;
 	error: string | null;
 	questions: Record< string, RunQuestion >;
 	/** How many runs come before this one, while it is queued. */

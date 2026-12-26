@@ -118,6 +118,7 @@ class WP_REST_Admin_Search_Controller extends WP_REST_Controller {
 				...$this->find_terms( $search ),
 				...$this->find_files( $search ),
 				...$this->find_users( $search ),
+				...$this->find_requests( $search ),
 			)
 		);
 	}
@@ -384,6 +385,21 @@ class WP_REST_Admin_Search_Controller extends WP_REST_Controller {
 	}
 
 	/**
+	 * Finds what the current user has asked an agent for.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $search The words.
+	 * @return array[] The items.
+	 */
+	private function find_requests( $search ) {
+		return array_map(
+			static fn( $run ) => self::prepare_item( 'request', $run->id, __( 'Request' ), $run->title, wp_get_request_url( $run->id ) ),
+			WP_Run_Store::find_requests( get_current_user_id(), '', $search, self::PER_KIND )
+		);
+	}
+
+	/**
 	 * Finds sites of the network by their address, like the list of sites.
 	 *
 	 * @since 7.3.0
@@ -515,7 +531,7 @@ class WP_REST_Admin_Search_Controller extends WP_REST_Controller {
 	public function get_item_schema() {
 		$properties = array(
 			'name'  => __( 'A name that is only used once.' ),
-			'type'  => __( 'The post type, the taxonomy, `user` or `site`.' ),
+			'type'  => __( 'The post type, the taxonomy, `user`, `request` or `site`.' ),
 			'kind'  => __( 'What it is, such as "Page", with the status of a post that is not published.' ),
 			'label' => __( 'The title.' ),
 			'url'   => __( 'The address where the user edits it.' ),

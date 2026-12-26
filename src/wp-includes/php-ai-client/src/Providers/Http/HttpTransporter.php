@@ -81,7 +81,8 @@ class HttpTransporter implements HttpTransporterInterface
             // Handle other PSR-18 client exceptions that are not network-related
             throw new RuntimeException(sprintf('HTTP client error occurred while sending request to %s: %s', $request->getUri(), $e->getMessage()), 0, $e);
         }
-        return $this->convertFromPsr7Response($psr7Response);
+        $streaming = $mergedOptions !== null && $mergedOptions->isStream() === \true;
+        return $this->convertFromPsr7Response($psr7Response, $streaming);
     }
     /**
      * Merges request options with parameter options taking precedence.
@@ -117,6 +118,10 @@ class HttpTransporter implements HttpTransporterInterface
         if ($requestOptions->getMaxRedirects() !== null) {
             $merged->setMaxRedirects($requestOptions->getMaxRedirects());
         }
+        $requestStream = $requestOptions->isStream();
+        if ($requestStream !== null) {
+            $merged->setStream($requestStream);
+        }
         // Override with parameter options (higher precedence)
         if ($parameterOptions->getTimeout() !== null) {
             $merged->setTimeout($parameterOptions->getTimeout());
@@ -126,6 +131,10 @@ class HttpTransporter implements HttpTransporterInterface
         }
         if ($parameterOptions->getMaxRedirects() !== null) {
             $merged->setMaxRedirects($parameterOptions->getMaxRedirects());
+        }
+        $parameterStream = $parameterOptions->isStream();
+        if ($parameterStream !== null) {
+            $merged->setStream($parameterStream);
         }
         return $merged;
     }
@@ -218,6 +227,12 @@ class HttpTransporter implements HttpTransporterInterface
                 $guzzleOptions['allow_redirects'] = \false;
             }
         }
+        if ($options->isStream() === \true) {
+            $guzzleOptions['stream'] = \true;
+            // Guzzle throws on 4xx/5xx by default, which would bypass the SDK's own
+            // status handling (throwIfNotSuccessful). Return the response instead.
+            $guzzleOptions['http_errors'] = \false;
+        }
         return $guzzleOptions;
     }
     /**
@@ -251,17 +266,22 @@ class HttpTransporter implements HttpTransporterInterface
      * @since 0.1.0
      *
      * @param ResponseInterface $psr7Response The PSR-7 response.
+     * @param bool $stream Whether to pass the body through as a lazily-read stream instead of buffering it.
      * @return Response The custom response.
      */
-    private function convertFromPsr7Response(ResponseInterface $psr7Response): Response
+    private function convertFromPsr7Response(ResponseInterface $psr7Response, bool $stream): Response
     {
+        /**
+         * PSR-7 always returns headers as arrays, but HeadersCollection handles this.
+         *
+         * @var array<string, list<string>> $headers
+         */
+        $headers = $psr7Response->getHeaders();
+        // When streaming, pass the body stream through so it is consumed lazily.
+        if ($stream) {
+            return new Response($psr7Response->getStatusCode(), $headers, $psr7Response->getBody());
+        }
         $body = (string) $psr7Response->getBody();
-        // PSR-7 always returns headers as arrays, but HeadersCollection handles this
-        return new Response(
-            $psr7Response->getStatusCode(),
-            $psr7Response->getHeaders(),
-            // @phpstan-ignore-line
-            $body === '' ? null : $body
-        );
+        return new Response($psr7Response->getStatusCode(), $headers, $body === '' ? null : $body);
     }
 }

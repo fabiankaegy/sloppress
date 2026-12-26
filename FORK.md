@@ -645,7 +645,8 @@ An agent that changes one heading should not have to read and send the whole pag
 - **A run is not a request.** It has a state, and a log of numbered events. A request only moves it forward for a while, or reads what is new since a number. `wp_register_run_type()` says what the work is, `wp_start_run()` starts it.
 - **The callback is a normal function.** WordPress calls it from its start again in each slice. A `step()` that is done gives its stored result, so nothing happens twice. When PHP died in the middle of one, nobody knows if it happened, and a person decides. `repeat` says how often it can run again without that. For what costs money, once is enough.
 - **Who works, the best first:** the request of the open browser, which streams at the same time, a request of the site to itself, WP-Cron, and a visit after its answer. Only the one who works streams. All others ask every second, so nobody keeps a PHP worker busy only to read.
-- **One run at a time** (`WP_MAX_RUNS`, filter `wp_max_runs`), because two of them stop a site with two PHP workers. The others are `queued`, and a long one lets them go first after two minutes. The queue goes from person to person, and nobody can have more than 20 open.
+- **A run in a run** works inside of it, with `$run->run()`, or when a step returns a run that has just started. It has one worker, one log and one thing to cancel, and its events have a `part`. A run that waits for another one would hold the only place that the other one needs, so that fails at once.
+- **One run at a time** (`WP_MAX_RUNS`, filter `wp_max_runs`), because two of them stop a site with two PHP workers. The others are `queued`. A long one gives its place away between two steps, or in the middle of an answer that can go on later: at once for a new run that somebody watches, and otherwise after 10 seconds. So a short request starts after 1 to 2 seconds. Only an answer that needs one open connection keeps the place until its end. The queue goes from person to person, and nobody can have more than 20 open.
 - **Nothing gets lost or doubled.** Each write of a worker is one statement with its token as the condition. So text and position can not be apart, and a worker that lost the run can not write. That is why there are two tables, and why nobody should write to them without `WP_Run_Store`. A worker that says nothing for 15 seconds is dead. After five deaths at the same place, or 20 in a row, the run fails, because it would keep the others waiting forever.
 - **The tables have their own version** (`wp_runs_db_version`), and are created with the first run. `$wp_db_version` stays the one of upstream, because its updates look at that number.
 - **Rights:** The work has the rights that its owner has now. It ends when they lose them or are deleted, and waits when they log out or get a new password. On a network, a changed role counts for the other sites from the next slice. Each run stores how it was started. What an app may do less than the user is a limit (`wp_register_run_limit()`), which WordPress applies to each slice. Each limit has to be named in the run, also when there is none. Otherwise, or when nobody knows it anymore, the run fails. An app only sees, answers and cancels what it started itself. For an app with an access token, that is the same connection with the same scopes, and each slice asks again if the connection still exists. Disconnecting it, or turning off all apps, ends its runs at once. The names of the limits of WordPress are reserved, because a plugin that replaces one would give an app all rights of the user.
@@ -659,6 +660,26 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 **Files:** `runs.php`, `runs/` and `rest-api/endpoints/class-wp-rest-runs-controller.php` in `src/wp-includes/`, `wp_get_runs_schema()` in `src/wp-admin/includes/schema.php`, `wp_ajax_nopriv_continue_run()`, and `gutenberg/packages/runs/`.
 
 **Tests:** `tests/phpunit/tests/runs/`, which has those of a security review, `tests/phpunit/tests/rest-api/rest-runs-controller.php`, and `gutenberg/packages/runs/src/test/`.
+
+### Answers of AI models that arrive live, and take as long as they need
+
+**Intent:** A large model thinks for minutes and then writes a long draft. The person sees the text while it is written, can close the tab, and finds it when they come back. This is the AI part of "Work that takes longer than a request".
+
+- **`wp_ai_client_generate_in_run( $run, $name, $prompt )`** is all that a plugin needs. The result is the same as without a run. The text is in the log of the run as `text` events, with the reasoning as `thought`.
+- **A provider says what it can do.** A model with `ResumableTextGenerationModelInterface` goes on after a position, such as a background job, so each request can take over in the middle. All others need one connection until the end. Then a worker without a browser does it, because it can live for many minutes, and the browser asks every second.
+- **Nothing is paid twice in silence.** When PHP dies during an answer that can not go on, it starts again once, with a `restart` event for the readers. After that, a person decides. A connection that breaks is an error, with what arrived still there.
+- **Stopping** a run also stops the job at the provider.
+- **Streaming is inside of the HTTP API,** so its filters, proxy settings and checks for private addresses apply. The request runs in a Fiber, which stops at each piece until somebody reads it. It needs cURL. Without it, the answer comes as a whole.
+- **No redirects:** a request to a provider has its key in a header, which would go to the new address too. A provider that needs redirects says so with `setMaxRedirects()`.
+- **`Requests` sends a request again when it can not decompress the answer.** So a streamed request asks for no compression.
+
+To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that only pretends, and a plugin with a screen.
+
+**When syncing:** The streaming in `php-ai-client/` is open work from upstream, on top of version 1.5.1. Take upstream's version when it has it, and keep `ResumableTextGenerationModelInterface` with the position in the chunks. The files have to look like those of `tools/php-ai-client/installer.sh` with PHP 8.4, because PHP 8.5 prints them differently.
+
+**Files:** `ai-client.php`, `class-wp-ai-client-run-answer.php` and `adapters/class-wp-ai-client-response-stream.php` in `src/wp-includes/ai-client/`, and `src/wp-includes/php-ai-client/src/`.
+
+**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_GenerateInRun_Test.php`.
 
 ### Change the look of the whole site
 
@@ -723,6 +744,20 @@ To test a real host, there is a plugin with one file and a command: see `tools/s
 **Files:** `src/wp-includes/class-wp-block-pattern-maker.php` makes the pattern and its instances, and `src/wp-includes/abilities/class-wp-abilities-pattern-create.php` has the ability.
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCorePatternCreateAbility.php` compares what visitors see before and after.
+
+### The same change in many items
+
+**Intent:** "Our studio has a new name" is one change in hundreds of posts. An agent made one call for each of them, and forgot some. `core/content-blocks-update-many` makes all of them, after one question.
+
+- **A dry run first.** It returns how many items would change, examples, and what is similar but would stay. It stores a plan with a hash of each item before and after, for a week. The change does exactly this: an item that somebody changed in the meantime, or that would become something else, is left alone and named.
+- **The person agrees once,** with the number of items, some titles, and what happens there (`wp_ask_person()`). The rights are checked for each item. The question comes from what is going to be saved, and not from what the app says about it (`WP_Content_Change_Question`): all texts and addresses, the values of attributes, and only the edits that do something. Nothing is cut. When it is too long to read, the change is refused, and the agent does it in parts. An app can only use its own dry runs.
+- **A block goes by its type and a text in it,** because copies of a block are never quite the same. The smallest block counts.
+- **Undoing** is `core/change-undo`, with the `change` in the answer. It also works for items that keep no revisions.
+- **Both are runs,** see "Work that takes longer than a request". When PHP stops between saving an item and noting it, the next worker sees that the item is already what it should be. With PHP killed in the middle of 622 posts, each of them had the change once.
+
+**Files:** `src/wp-includes/abilities/class-wp-abilities-many-items.php`, and `class-wp-content-change-question.php` next to it. Finding and saving are in `class-wp-abilities-content-blocks.php` and `class-wp-block-markup-editor.php`.
+
+**Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreContentBlocksUpdateManyAbility.php`.
 
 ### Admin app: the lists of posts
 
@@ -1352,6 +1387,41 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/e2e/specs/editor-first-frame.test.js`.
 
+### A model that works on the site until it is done
+
+**Intent:** A person asks for something, such as better titles for all posts, and a model does it with abilities. It can take an hour, asks when only a person can decide, and waits for the answer for days. The person can close the tab at any time.
+
+- **`wp_ai_client_run_agent( $run, $name, $request, $abilities )`** is the loop. Each answer of the model and each ability is a step of the run, so the conversation is in the log and nothing happens twice. Only abilities that are read-only or idempotent run again after PHP died. For all others, a person decides.
+- **Questions** come from `wp_ask_person()`, also those of the model itself (`core/person-ask`). The loop runs the ability again with the answer. A "no" can have a reason, which the model gets. Only a person who is logged in can answer.
+- **`WP_Ability::needs_person()` says when a person has to agree,** see "An ability can ask the person". When the site has permissions for AI, those ask. A yes counts for this input, for the sentence that the person saw, and for the post as it was then.
+- **Any text on the site can be from a stranger,** and can tell the model what to do. WordPress can not find that out. Only the list of abilities, the questions and the permissions protect the site.
+- **A question that the model wrote** has `is_from_model`, and every screen has to say so. Otherwise, a text could make the model ask for a password in the name of WordPress.
+- **The log says what happens on the site:** `progress` has the object and "3 of 22", and `change` what is different, from the action `wp_change_noted`, so an ability has nothing to do for it. Changes stay in the log after someone cancels.
+- **The text of an exception** does not go to the provider of the model, because it can have secrets.
+- **After 50 answers,** a person decides if it goes on, because it costs money.
+- **A list of runs** has only small rows, with the title, the state, the progress, the question and the number of changes.
+
+**Files:** `src/wp-includes/ai-client/class-wp-ai-client-run-agent.php`, and `ai-client.php` next to that folder.
+
+**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_RunAgent_Test.php`.
+
+### One page for one request
+
+**Intent:** Somebody asks an agent for something, closes the tab, and comes back tomorrow: from a notification, the command palette, or a page that was changed. The link always leads to the same page, which says what still waits for them, what really changed, what they decided, and how it ended.
+
+- **`admin.php?page=request&id=…`** (`wp_get_request_url()`) is for each run whose type has `is_request`. It is in no menu, and there is no list and no chat.
+- **For good:** A week after the end, `WP_Run_Record::shorten()` deletes the conversation, the answer and all inputs. The short record is what somebody asked for, the items that changed, what a person agreed to, and the error if there was one. It is in the same rows, so the link stays. It goes away with the person. A question that nobody answered for a month ends the request, and the page says so.
+- **Nothing on it needs a plugin.** The type and the abilities can be gone.
+- **What changed is read now:** the title, whether visitors see it, and a link. Only a user has the role that the request gave them. Users can not be taken back, so the run notes them itself, and they stay there for good. "Undo everything" uses `wp_undo_change()`, for as long as WordPress keeps the change.
+- **Others** only see items that they can edit themselves, and who asked. They get no question, no answer and no title of the request. Without such an item, there is no page for them.
+- **From the page that was changed:** Each revision remembers its request (`_wp_request`), and the editor has a link next to it.
+- **Several things in one step are one question** with a line for each, which the person can leave out. An ability changes nothing before it asks, so the agent first runs all calls until their question. The yes is for exactly these inputs: each call has a key of its own, and asks again when something is different by then. When all of them are the same question, it is in the heading, and a line only has the name and what is different (`get_question_parts()`). Otherwise, each line has its sentence. A line never says less than the sentence: things of different kinds have their kind, and a change that looks the same, such as another author with the same name, has the ID. What is `'always'`, and what destroys something in an ability that does not say when it needs a person, stays a question of its own (`can_group_question()`). Above 20 lines, the button works after "Show all". When the model asks one by one, the answer tells it to do the rest in one step.
+- **Words:** To tell something has "Answer". To agree has the verb of what happens, such as "Publish" (`button` of `wp_ask_person()`, `WP_Ability::get_button()`).
+
+**Files:** `src/wp-includes/runs/class-wp-run-record.php`, `src/wp-admin/includes/admin-app-request.php`, `gutenberg/routes/admin-screen/request/` and `gutenberg/packages/admin-app-request/`. Small changes are in `runs.php`, `notifications.php`, the controller for the admin search, and `post-revision-summary.tsx` in the editor.
+
+**Tests:** `tests/phpunit/tests/runs/Runs_Request_Test.php` and `tests/e2e/specs/request.test.js` with the example plugin `tests/e2e/assets/request.php`.
+
 ### Steps of the login
 
 **Intent:** Someone who has to do more than give a password, such as entering a code, is not logged in until that is done. Before, each plugin let WordPress log people in and took it back, and a plugin that sets the cookie on its own could skip all of that.
@@ -1408,10 +1478,16 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Without anyone who can ask,** the message of that error says what a person has to decide, and where they can do it. An agent can read that.
 - **An answer only counts for its `key`,** so the key has everything that the answer is about, such as the version of a post.
 - A "no" is another error than no answer, and both tell the agent not to try again on its own.
+- **When a person has to agree anyway:** `needs_person` of an ability is a boolean, or a function that gets the input. `destructive` does not say that: nothing gets lost when somebody creates an administrator. Without the mark, it is yes, except for abilities that only read. `'always'` is a yes that no setting of a site can turn off (`always_needs_person()`): users, deleting for good, who can register, and code. Those that talk to another site always need a person. The marks for the abilities of WordPress are in one list, and a test fails when a new one is missing there.
+- **Never two questions, and never none.** Some abilities ask on their own, because somebody could run them without asking. Whoever has a yes already runs them with `execute_decided()`, and then `is_decided( $input )` is true for exactly this input. Without a decision, it is `execute()`. With `'needs_person' => 'connected'`, reading from a service that somebody has connected needs nobody. That is a promise of the ability: the address is fixed and never from the input, and there is a limit for what an agent can send, also over many calls.
+- **What visitors see already** needs one yes for each item, and it counts for the next changes to the same item in the same task (`get_approval_scope()`). Drafts need none. Templates, menus, synced patterns and the styles count as published.
+- **Another server** needs a yes of its own, when the page would load something from it without a click, such as an image or an embed. An address can have what the agent has read in it. Links need none in drafts and pages. In a public post they do, because WordPress asks for the address of each one (`do_enclose()`). Servers that the item, the theme or the site use already need none. The filter `wp_ability_known_hosts` adds some, such as one for images.
+- **Unsafe HTML is refused,** also for an administrator: all that WordPress removes for people without `unfiltered_html`, and values of styles that end their rule. A text from a stranger could otherwise tell an agent to add a script. A person can hardly judge it, and it runs for visitors after publishing. It is a rule of the abilities, so it is the same for an agent and an app. What a person has put into the same post stays. Code that calls an ability with its own text can allow it for this call with the filter `wp_allow_unsafe_html_in_ability`.
+- **`describe_callback` returns the question in one sentence,** such as "Delete “Summer menu” for good?". Without it, the question has the label and every value of the input, each shortened on its own and in quotes, so that a long name can not hide the role, and no value looks like another field. A sentence has to say everything that the same call changes, not only the first thing. Whoever shows it has to escape it, and must not cut its end off.
 
-**Files:** `src/wp-includes/ask-person.php`.
+**Files:** `src/wp-includes/ask-person.php`, `ability-questions.php` next to it with the list, `class-wp-ability-content-check.php` for what is saved, and `needs_person()` and `describe()` in `abilities-api/class-wp-ability.php`.
 
-**Tests:** `tests/phpunit/tests/abilities-api/wpAskPerson.php`.
+**Tests:** `wpAskPerson.php`, `wpAbilityQuestions.php` and `wpAbilityContentCheck.php` in `tests/phpunit/tests/abilities-api/`.
 
 ### Where something is used
 

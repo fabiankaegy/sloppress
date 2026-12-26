@@ -56,6 +56,9 @@
  *                                         after the app was disconnected. So it may only stop the job, and must not trust
  *                                         the input of the run.
  *     @type bool     $show_in_rest        Whether the REST API can start it. Default false.
+ *     @type bool     $is_request          Whether a person asked for it, and wants to come back to it. It has a page then, see
+ *                                         wp_get_request_url(), and a short record stays when the rest is deleted.
+ *                                         Default false.
  * }
  * @return bool Whether the type was registered.
  */
@@ -212,6 +215,7 @@ function _wp_check_runs_after_apps_changed(): void {
  *
  *     @type string $key      The same key of the same user returns the first run, for 24 hours. For clients that send
  *                            a request again when they got no answer.
+ *     @type string $title    What people read in a list of runs, such as their request.
  *     @type array  $context  What the one who started it wants to know later. The rights of an app do not belong here,
  *                            see wp_register_run_limit().
  *     @type bool   $watched  Whether a browser opens the run right away and does the work. Default false.
@@ -241,11 +245,16 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 
 	$user_id  = get_current_user_id();
 	$settings = array(
+		'title'   => $args['title'] ?? '',
 		'context' => $args['context'] ?? array(),
 		'origin'  => $origin,
 		// What it does later belongs to the request that started it.
 		'change'  => wp_get_change_id(),
 	);
+	if ( $registered['is_request'] ) {
+		// The type can be gone when somebody comes back.
+		$settings['is_request'] = true;
+	}
 	if ( isset( $args['keep_for'] ) ) {
 		$settings['keep_for'] = (int) $args['keep_for'];
 	}
@@ -358,20 +367,85 @@ function wp_get_run( string $id ): ?WP_Run {
 }
 
 /**
- * Works on a run in this request.
+ * Returns what became of a request: a run whose type has `is_request`.
  *
- * It returns when the work is over, when it waits for an answer, or when the time is over. When somebody else works
- * on it already, it returns at once.
+ * The person who made it sees all of it. Others only see what changed on the site, and only of what they can edit
+ * themselves. Without anything of that, there is no request for them.
+ *
+ * @since 7.3.0
+ *
+ * @param string $id ID of the run.
+ * @return array|null {
+ *     The request, or null.
+ *
+ *     @type string     $id        The ID.
+ *     @type bool       $is_mine   Whether the current user made it.
+ *     @type string     $title     What somebody asked for. Empty for others.
+ *     @type string     $person    Name of the person.
+ *     @type string     $state     The state of the run.
+ *     @type int        $created   When it started, as a timestamp.
+ *     @type int        $ended     When it ended, or 0.
+ *     @type array[]    $items     What it changed, as it is now: `action` ('create', 'update', 'trash' or 'delete'), `title`,
+ *                                 `kind`, `status`, `url` to edit it, `view` for visitors, and `is_gone`.
+ *     @type int        $hidden    How many more it changed that the user may not see.
+ *     @type bool       $is_short  Whether only the short record is left.
+ *     @type array|null $progress  What it does now. This and the rest is only for the person who made it.
+ *     @type string     $text      The answer.
+ *     @type string     $error     Why it did not work.
+ *     @type array[]    $questions What waits for the person, by name. See WP_Run::get_questions().
+ *     @type array[]    $decisions What the person decided: `message`, `is_fact`, `is_yes`, `text`, `person` and `time`.
+ *     @type array|null $undo      `can_undo`, `is_undone`, `cannot_undo` and `publishes`, or null.
+ * }
+ */
+function wp_get_request( string $id ): ?array {
+	return WP_Run_Record::get( $id );
+}
+
+/**
+ * Returns the address of the page about a request. It stays the same for good.
+ *
+ * @since 7.3.0
+ *
+ * @param string $id ID of the run.
+ * @return string URL.
+ */
+function wp_get_request_url( string $id ): string {
+	return add_query_arg( 'id', $id, admin_url( 'admin.php?page=request' ) );
+}
+
+/**
+ * Works on a run in this request, for some seconds. If somebody else does, it can wait for the result.
+ *
+ * An ability can start a run and return what this returns, no matter who calls it. For an app from outside, that is the
+ * run as it is after this time. When the ability is a step of a run itself, such as for an agent, this returns the new
+ * run at once, and the step does its work and gives the result. Waiting for a run there in another way fails, because
+ * it could never start.
  *
  * @since 7.3.0
  *
  * @param WP_Run $run     The run.
- * @param float  $seconds Optional. How long at most. A step that has started can take longer. Default 20.
- * @return WP_Run The run, with its current state.
+ * @param float  $seconds Optional. Highest number of seconds to work. Default 20.
+ * @param float  $wait    Optional. Highest number of seconds to wait while another request works, or while it is not its
+ *                        turn. So who asks for the result, such as a model, does not have to ask again at once. The time
+ *                        of the work counts. Default 0.
+ * @return WP_Run The run, with its new state.
  */
-function wp_work_on_run( WP_Run $run, float $seconds = 20 ): WP_Run {
+function wp_work_on_run( WP_Run $run, float $seconds = 20, float $wait = 0 ): WP_Run {
+	if ( $run->is_over() ) {
+		return $run;
+	}
+
+	$start = microtime( true );
 	WP_Run_Worker::work( $run->id, $seconds );
 	$run->refresh();
+
+	while ( ! WP_Run_Worker::is_working() && in_array( $run->state, array( 'queued', 'running' ), true ) && microtime( true ) - $start < $wait ) {
+		// Somebody has to do it, also when that one dies meanwhile.
+		WP_Run_Worker::expect();
+		sleep( 1 );
+		WP_Run_Worker::work( $run->id, max( 1, $start + $wait - microtime( true ) ) );
+		$run->refresh();
+	}
 
 	if ( ! $run->is_over() ) {
 		WP_Run_Worker::expect_at_end();
@@ -422,7 +496,7 @@ function _wp_continue_runs_after_visit(): void {
 add_action( 'shutdown', '_wp_continue_runs_after_visit', 1000 );
 
 /**
- * Deletes runs that are over for a while, and those that nobody answered for a month.
+ * Deletes runs that are over for a while, and those that nobody answered for a month. Of a request, a short record stays.
  *
  * @since 7.3.0
  * @access private
@@ -436,16 +510,31 @@ function _wp_delete_old_runs(): void {
 		return;
 	}
 
-	WP_Run_Store::delete(
-		$wpdb->get_col(
-			$wpdb->prepare(
-				"SELECT id FROM %i WHERE ( expires > 0 AND expires < %d ) OR ( state = 'waiting' AND state_since < %d ) LIMIT 1000",
-				$wpdb->runs,
-				time(),
-				time() - MONTH_IN_SECONDS
+	$rows = array_filter(
+		array_map(
+			array( 'WP_Run_Store', 'get' ),
+			$wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT id FROM %i WHERE ( expires > 0 AND expires < %d ) OR ( state = 'waiting' AND state_since < %d ) LIMIT 1000",
+					$wpdb->runs,
+					time(),
+					time() - MONTH_IN_SECONDS
+				)
 			)
 		)
 	);
+	$gone = array();
+	foreach ( $rows as $row ) {
+		$run = new WP_Run( $row );
+		if ( ! $run->is_request() ) {
+			$gone[] = $run->id;
+		} elseif ( $run->is_over() ) {
+			WP_Run_Record::shorten( $run );
+		} else {
+			WP_Run_Worker::end_without_answer( $run );
+		}
+	}
+	WP_Run_Store::delete( $gone );
 }
 
 /**
@@ -643,6 +732,11 @@ function _wp_export_runs( string $email, int $page = 1 ): array {
 				array(
 					'name'  => __( 'Date' ),
 					'value' => $run->created,
+				),
+				array(
+					// Of a request, this is what stays for good.
+					'name'  => __( 'Title' ),
+					'value' => $run->title,
 				),
 				array(
 					'name'  => __( 'Request' ),

@@ -497,6 +497,7 @@ add_action( 'wp_scheduled_delete', 'wp_scheduled_delete' );
 add_action( 'plugins_loaded', array( 'WP_Change_Log', 'init' ), 0 );
 add_action( 'wp_scheduled_delete', '_wp_delete_old_runs' );
 add_action( 'init', '_wp_register_default_run_limits', 0 );
+add_action( 'init', array( 'WP_Abilities_Many_Items', 'register_run_types' ) );
 add_action( 'wp_continue_runs', array( 'WP_Run_Worker', 'continue_runs' ) );
 add_filter( 'site_status_tests', array( 'WP_Run_Host_Check', 'add_test' ) );
 add_action( 'rest_api_init', array( 'WP_Run_Host_Check', 'register_route' ) );
@@ -618,6 +619,7 @@ add_action( 'rest_api_init', 'create_initial_rest_routes', 99 );
 add_action( 'parse_request', 'rest_api_loaded' );
 
 // Abilities API.
+add_filter( 'wp_register_ability_args', '_wp_add_core_ability_questions', 10, 2 );
 add_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_categories' );
 add_action( 'wp_abilities_api_init', '_wp_register_initial_settings_for_abilities', 1 );
 add_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
@@ -877,6 +879,7 @@ add_filter( 'wp_save_post_revision_post_has_changed', 'wp_check_revisioned_meta_
 // Save revisioned post meta immediately after a revision is saved
 add_action( '_wp_put_post_revision', 'wp_save_revisioned_meta_fields', 10, 2 );
 add_action( 'rest_api_init', array( 'WP_Abilities_Content_Blocks', 'register_revision_summary' ) );
+add_action( 'rest_api_init', array( 'WP_Run_Record', 'register_revision_field' ) );
 
 // Include revisioned meta when creating or updating an autosave revision.
 add_action( 'wp_creating_autosave', 'wp_autosave_post_revisioned_meta_fields' );

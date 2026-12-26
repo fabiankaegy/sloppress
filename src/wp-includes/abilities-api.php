@@ -357,6 +357,30 @@ declare( strict_types = 1 );
  *                                                      so that a client always gets its full description. An agent has
  *                                                      to look up all others first. Defaults to false.
  *     }
+ *     @type bool|string|callable $needs_person        Optional. Whether a person has to agree before an agent runs it:
+ *                                                     a boolean, or a function that gets the input. Say `true` for what
+ *                                                     others notice at once or nothing brings back, such as a new user,
+ *                                                     publishing, an email, or a deletion. Without it, that is `true`,
+ *                                                     except for abilities that are `readonly`. It always is with the
+ *                                                     annotation `open_world`, which each ability needs that opens an
+ *                                                     address from its input: an agent could send in it what it has
+ *                                                     read. With `'always'`, no setting can turn the question off. With
+ *                                                     `'connected'`, one that is `readonly` needs nobody, also with
+ *                                                     `open_world`: only for reading from a service that somebody
+ *                                                     has connected with the site, at a fixed address,
+ *                                                     and never at one from the input. The ability has to
+ *                                                     limit how much an agent can send, for example in
+ *                                                     the words of a search. See
+ *                                                     WP_Ability::needs_person() and ::always_needs_person().
+ *     @type callable             $approval_scope_callback Optional. Gets the input, and returns a name for what a yes also
+ *                                                     allows in the same task, or null. See
+ *                                                     WP_Ability::get_approval_scope().
+ *     @type callable             $describe_callback   Optional. Gets the input, and returns one sentence for the question
+ *                                                     to this person, such as `Delete “Summer menu” for good?`. It can also
+ *                                                     return an array of the sentence and the verb for the button,
+ *                                                     such as `Delete`. Without it, the question has the label and
+ *                                                     the input. See
+ *                                                     WP_Ability::describe().
  *     @type string               $ability_class       Optional. Fully-qualified custom class name to instantiate
  *                                                     instead of the default `WP_Ability` class. The custom class
  *                                                     must extend `WP_Ability`. Useful for advanced customization

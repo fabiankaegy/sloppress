@@ -171,14 +171,15 @@ final class WP_Run_Host_Check {
 		if ( is_wp_error( $response ) ) {
 			$error = $response->get_error_message();
 		} else {
-			$code  = wp_remote_retrieve_response_code( $response );
-			$error = 202 === $code ? null : (string) $code;
+			$code = wp_remote_retrieve_response_code( $response );
+			// Only WordPress answers with 409: another test took the word, but the request arrived.
+			$error = in_array( $code, array( 202, 409 ), true ) ? null : (string) $code;
 		}
 		WP_Run_Worker::set_loopback_error( $error );
 
 		return array(
 			'error'   => $error,
-			'is_live' => null === $error && null !== $first ? $end - $first > 0.5 : null,
+			'is_live' => null === $error && 409 !== $code && null !== $first ? $end - $first > 0.5 : null,
 		);
 	}
 

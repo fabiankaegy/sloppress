@@ -504,9 +504,20 @@ final class WP_Change_Log {
 		if ( ! get_current_user_id() || get_current_user_id() !== (int) $record->post_author ) {
 			return false;
 		}
-		$get_app = static fn( array $callers ): array => array( $callers[0]['type'] ?? '', $callers[0]['id'] ?? '' );
-		$callers = self::get_callers();
-		return ! $callers || $get_app( $callers ) === $get_app( (array) get_post_meta( $record->ID, self::CALLERS_KEY, true ) );
+		return ! self::get_callers() || self::get_app() === self::get_app( (array) get_post_meta( $record->ID, self::CALLERS_KEY, true ) );
+	}
+
+	/**
+	 * Returns which app something is done for.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[]|null $callers Optional. What `wp_get_ability_callers()` returned. Default is now.
+	 * @return string[] Its type and ID. Both are empty for a person.
+	 */
+	public static function get_app( ?array $callers = null ): array {
+		$callers ??= self::get_callers();
+		return array( (string) ( $callers[0]['type'] ?? '' ), (string) ( $callers[0]['id'] ?? '' ) );
 	}
 
 	/**
@@ -1422,7 +1433,8 @@ final class WP_Change_Log {
 				_prime_post_caches( $ids, false, false );
 				$add = static function ( array $item, string $kind ) use ( &$result, $items ): void {
 					$noted = $items[ $kind ][ $item['id'] ] ?? array();
-					if ( 'delete' === ( $noted['action'] ?? '' ) ) {
+					// Somebody can also delete a post later. Then only the log knows what it was.
+					if ( 'delete' === ( $noted['action'] ?? '' ) || ( $noted && '' === $item['type'] ) ) {
 						$item = array( 'title' => $noted['title'] ) + array( 'type' => $noted['type'] ) + $item;
 					}
 					$result['items'][] = $item + array( 'action' => $noted['action'] ?? 'update' );
