@@ -92,6 +92,16 @@ class Tests_Login_AccountChanges extends WP_UnitTestCase {
 		$this->assertSame( 403, $this->request( array( 'email' => 'other@example.org' ) )->get_status() );
 	}
 
+	public function test_the_code_goes_to_the_old_address() {
+		$old = self::$user->user_email;
+		$this->assertSame( 403, $this->request( array( 'email' => 'thief@example.org' ) )->get_status() );
+		$this->assertTrue( _wp_send_identity_code() );
+		$this->assertSame( array( $old ), array_column( $this->mails, 'to' ) );
+		preg_match( '/^\d{6}$/m', $this->mails[0]['message'], $code );
+		$this->assertTrue( _wp_confirm_identity( $code[0], 'email' ) );
+		$this->assertSame( 200, $this->request( array( 'email' => 'new@example.org' ) )->get_status() );
+	}
+
 	public function test_a_program_without_a_session_is_not_asked() {
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
 		$this->assertSame( 200, $this->request( array( 'email' => 'new@example.org' ) )->get_status() );
