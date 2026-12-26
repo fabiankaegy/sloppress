@@ -21,4 +21,15 @@
 
 .admin-app__proposal-reason {
 	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+/* An app can write one long word. */
+.admin-app__changes-list .admin-app__title-detail {
+	overflow-wrap: anywhere;
+}
+
+/* It only gets the focus when a button is gone. */
+.admin-app__changes-list:focus {
+	outline: none;
 }

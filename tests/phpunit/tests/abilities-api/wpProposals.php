@@ -775,6 +775,37 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		$this->assertSame( 'Third', wp_get_proposal( $second )->post_title );
 	}
 
+	public function test_many_proposals_for_others_do_not_hide_one(): void {
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		$own    = self::factory()->post->create( array( 'post_author' => $author ) );
+		$other  = $this->create_page();
+		$row    = array( 'post_type' => 'revision', 'post_status' => 'pending', 'post_title' => 'x' ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$id     = wp_insert_post( array( 'post_parent' => $own ) + $row );
+		foreach ( range( 1, 101 ) as $i ) {
+			wp_insert_post( array( 'post_parent' => $other ) + $row );
+		}
+		wp_set_current_user( $author );
+		$this->assertSame( array( $id => $own ), _wp_get_proposal_ids_to_decide() );
+		wp_set_current_user( self::$editor );
+		$_GET['proposal'] = (string) $id;
+		$screen           = wp_admin_app_get_changes_screen();
+		$this->assertSame( 102, $screen['total'] );
+		$this->assertContains( $id, array_column( $screen['changes'], 'proposal' ), 'The one in the address is always there.' );
+	}
+
+	public function test_a_post_in_the_trash_has_to_come_back_first(): void {
+		$page = $this->create_page();
+		$id   = $this->propose( $page, array( 'title' => 'New' ) );
+		wp_trash_post( $page );
+		$_GET['proposal'] = (string) $id;
+		$screen           = wp_admin_app_get_changes_screen();
+		$this->assertSame( array( 0, null ), array( $screen['total'], $screen['open'] ) );
+		$this->assertStringContainsString( 'in the trash', $screen['gone'] );
+		$this->assertSame( 'proposal_in_trash', wp_publish_proposal( $id, $this->get_version( $id ) )->get_error_code() );
+		wp_untrash_post( $page );
+		$this->assertSame( 1, wp_admin_app_get_changes_screen()['total'] );
+	}
+
 	public function test_a_reason_has_no_characters_that_nobody_sees(): void {
 		$this->assertSame( 'Typo. fixed', _wp_get_reason_of_app( "Typo.\u{202E}\u{200B}\nfixed" ) );
 	}

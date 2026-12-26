@@ -58,6 +58,8 @@ export interface ChangesData extends ScreenData {
 	open: OpenProposal | null;
 	/** Why the one in the address does not wait anymore, such as who decided. */
 	gone: string;
+	/** How many wait. The list only has the newest of them. */
+	total: number;
 }
 
 /** What `wp_admin_app_undo_changes()` returns. */

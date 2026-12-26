@@ -81,12 +81,18 @@ export function useProposal( settings: object ) {
 export function ProposalLabel( { proposal }: { proposal: Proposal } ) {
 	return (
 		<span className="editor-proposal__label">
-			{ sprintf(
-				/* translators: 1: Name of an app. 2: Name of the person that it works for. */
-				__( 'Proposed by %1$s for %2$s' ),
-				proposal.app,
-				proposal.person
-			) }
+			{ proposal.person
+				? sprintf(
+						/* translators: 1: Name of an app. 2: Name of the person that it works for. */
+						__( 'Proposed by %1$s for %2$s' ),
+						proposal.app,
+						proposal.person
+					)
+				: sprintf(
+						/* translators: %s: Name of an app. */
+						__( 'Proposed by %s' ),
+						proposal.app
+					) }
 		</span>
 	);
 }
@@ -128,7 +134,10 @@ export function ProposalActions( { proposal }: { proposal: Proposal } ) {
 			};
 			// The view for revisions has no other notices.
 			createErrorNotice(
-				message || __( 'That did not work. Nothing changed.' ),
+				message ||
+					__(
+						'That did not work. Look at the page before you try again.'
+					),
 				{
 					id: 'proposal-error',
 					type: 'snackbar',

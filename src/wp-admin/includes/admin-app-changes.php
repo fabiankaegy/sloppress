@@ -32,7 +32,7 @@ function wp_admin_app_add_changes_page() {
 		add_action( "load-$hook", 'wp_admin_app_add_proposal_notice', 0 );
 	}
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only says which screen is open.
-	if ( ! get_user_option( 'has_changes' ) && ! _wp_get_proposals_to_decide() && 'changes' !== ( $_GET['page'] ?? '' ) ) {
+	if ( ! get_user_option( 'has_changes' ) && ! _wp_get_proposal_ids_to_decide() && 'changes' !== ( $_GET['page'] ?? '' ) ) {
 		remove_submenu_page( 'index.php', 'changes' );
 	}
 }
@@ -46,7 +46,8 @@ add_action( 'admin_menu', 'wp_admin_app_add_changes_page' );
  * @return WP_Post|null The proposal.
  */
 function wp_admin_app_get_requested_proposal() {
-	return _wp_get_proposals_to_decide()[ wp_admin_app_get_requested_proposal_id() ] ?? null;
+	$id = wp_admin_app_get_requested_proposal_id();
+	return isset( _wp_get_proposal_ids_to_decide()[ $id ] ) ? wp_get_proposal( $id ) : null;
 }
 
 /**
@@ -142,14 +143,17 @@ add_action( 'admin_init', 'wp_admin_app_register_changes_functions' );
  */
 function wp_admin_app_get_changes_screen() {
 	// Those for the same page are next to each other. The page with the newest one is first.
+	$open  = wp_admin_app_get_requested_proposal();
+	$all   = _wp_get_proposals_to_decide() + ( $open ? array( $open->ID => $open ) : array() );
 	$pages = array();
-	foreach ( _wp_get_proposals_to_decide() as $proposal ) {
+	foreach ( $all as $proposal ) {
 		$pages[ $proposal->post_parent ][] = wp_admin_app_describe_proposal( $proposal );
 	}
 	$waiting = array_merge( ...array_values( $pages ) );
 	$done    = wp_admin_app_get_done_changes();
-	$open    = wp_admin_app_get_requested_proposal();
 	$id      = wp_admin_app_get_requested_proposal_id();
+	$asked   = wp_get_proposal( $id );
+	$gone    = $asked && 'trash' === get_post_status( $asked->post_parent ) && wp_can_decide_proposal( $asked ) ? _wp_get_proposal_in_trash_error() : _wp_get_proposal_gone_error( $id );
 	if ( ! $done && get_user_option( 'has_changes' ) ) {
 		// They are gone after 30 days.
 		delete_user_option( get_current_user_id(), 'has_changes' );
@@ -158,7 +162,8 @@ function wp_admin_app_get_changes_screen() {
 		'changes' => array_merge( $waiting, $done ),
 		'open'    => $open ? wp_admin_app_get_open_proposal( $open ) : null,
 		// Somebody has decided, or the user can not.
-		'gone'    => $id && ! $open ? _wp_get_proposal_gone_error( $id )->get_error_message() : '',
+		'gone'    => $id && ! $open ? $gone->get_error_message() : '',
+		'total'   => count( _wp_get_proposal_ids_to_decide() ),
 	);
 }
 
@@ -204,6 +209,7 @@ function wp_admin_app_describe_proposal( $proposal ) {
 	$obstacle = $decision ? '' : wp_get_proposal_obstacle( $proposal );
 	$title    = html_entity_decode( wp_strip_all_tags( get_the_title( $proposal->post_parent ) ), ENT_QUOTES );
 	$app      = '' === $changes['app'] ? __( 'AI' ) : $changes['app'];
+	$person   = html_entity_decode( (string) get_the_author_meta( 'display_name', (int) $proposal->post_author ), ENT_QUOTES );
 	$notes    = array_filter(
 		array(
 			$obstacle ? __( 'Only an administrator can publish it' ) : '',
@@ -218,7 +224,7 @@ function wp_admin_app_describe_proposal( $proposal ) {
 			'isWaiting'  => ! $decision,
 			'title'      => '' === $title ? __( '(no title)' ) : $title,
 			/* translators: 1: Name of an app. 2: Name of the person that it works for. */
-			'from'       => sprintf( __( '%1$s for %2$s' ), $app, html_entity_decode( (string) get_the_author_meta( 'display_name', (int) $proposal->post_author ), ENT_QUOTES ) ),
+			'from'       => '' === $person ? $app : sprintf( __( '%1$s for %2$s' ), $app, $person ),
 			/* translators: %s: Why an app wants to change something, in its own words. */
 			'reason'     => '' === $changes['reason'] ? '' : sprintf( __( '“%s”' ), $changes['reason'] ),
 			'state'      => $decision ? _wp_describe_proposal_decision( $decision ) : implode( ' · ', $notes ),

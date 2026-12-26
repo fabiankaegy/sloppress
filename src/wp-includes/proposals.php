@@ -254,9 +254,20 @@ function wp_get_proposal( int $id ): ?WP_Post {
  * @return bool Whether the user can.
  */
 function wp_can_decide_proposal( WP_Post $proposal ): bool {
-	return ! wp_get_ability_callers()
-		&& current_user_can( 'edit_post', $proposal->post_parent )
-		&& current_user_can( 'publish_post', $proposal->post_parent );
+	return _wp_can_decide_about( $proposal->post_parent );
+}
+
+/**
+ * Says whether the current user can decide about proposals for a post.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int $post_id The post.
+ * @return bool Whether the user can.
+ */
+function _wp_can_decide_about( int $post_id ): bool {
+	return ! wp_get_ability_callers() && current_user_can( 'edit_post', $post_id ) && current_user_can( 'publish_post', $post_id );
 }
 
 /**
@@ -646,7 +657,7 @@ function _wp_save_with_code_of_post( WP_Post $post, array $fields, callable $sav
  * @return string A sentence, or an empty string when there are no others.
  */
 function _wp_describe_other_proposals( int $post_id, int $except = 0, bool $is_decided = false ): string {
-	$others = array_filter( _wp_get_proposals_to_decide(), static fn( $proposal, $id ) => $id !== $except && $proposal->post_parent === $post_id, ARRAY_FILTER_USE_BOTH );
+	$others = _wp_can_decide_about( $post_id ) ? array_filter( wp_get_proposals( array( 'post_parent' => $post_id ) ), static fn( $proposal ) => $proposal->ID !== $except ) : array();
 	if ( ! $others ) {
 		return '';
 	}
@@ -794,6 +805,9 @@ function wp_publish_proposal( int $id, string $version ) {
 	if ( ! wp_can_decide_proposal( $proposal ) ) {
 		return new WP_Error( 'proposal_not_allowed', __( 'Only a person who can publish this can decide.' ), array( 'status' => 403 ) );
 	}
+	if ( 'trash' === get_post_status( $proposal->post_parent ) ) {
+		return _wp_get_proposal_in_trash_error();
+	}
 	$obstacle = wp_get_proposal_obstacle( $proposal );
 	if ( '' !== $obstacle ) {
 		return new WP_Error( 'proposal_needs_rights', $obstacle, array( 'status' => 403 ) );
@@ -818,6 +832,18 @@ function wp_publish_proposal( int $id, string $version ) {
 		_wp_reopen_proposal( $proposal );
 	}
 	return $result;
+}
+
+/**
+ * Returns the error for a proposal whose post is in the trash. Publishing it would not show it to anybody.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return WP_Error The error.
+ */
+function _wp_get_proposal_in_trash_error(): WP_Error {
+	return new WP_Error( 'proposal_in_trash', __( 'What this changes is in the trash. Restore it first, and then decide about the change.' ), array( 'status' => 409 ) );
 }
 
 /**
@@ -944,13 +970,14 @@ function _wp_propose_with_ability( callable $execute, $input ): WP_Error {
 }
 
 /**
- * Returns the proposals that the current user can decide about.
+ * Returns which proposals the current user can decide about. Those for a post in the trash have to wait until it is back.
  *
  * @since 7.3.0
+ * @access private
  *
- * @return WP_Post[] The proposals, by ID, with the newest first.
+ * @return int[] The IDs of the posts, by the ID of the proposal, with the newest proposal first.
  */
-function _wp_get_proposals_to_decide(): array {
+function _wp_get_proposal_ids_to_decide(): array {
 	static $cache = array();
 
 	if ( ! current_user_can( 'edit_posts' ) && ! current_user_can( 'edit_theme_options' ) ) {
@@ -959,12 +986,37 @@ function _wp_get_proposals_to_decide(): array {
 	// The notifications and the menu both need them on every screen of the admin.
 	$key = get_current_blog_id() . ':' . get_current_user_id() . ':' . wp_cache_get_last_changed( 'posts' );
 	if ( ! isset( $cache[ $key ] ) ) {
-		$proposals = array_column( wp_get_proposals(), null, 'ID' );
+		$found = array_map(
+			'intval',
+			wp_get_proposals(
+				array(
+					'fields'      => 'id=>parent',
+					'numberposts' => 1000,
+				)
+			)
+		);
 		// One query for all posts, because the check needs each of them.
-		_prime_post_caches( array_unique( array_column( $proposals, 'post_parent' ) ), false );
-		$cache = array( $key => array_filter( $proposals, 'wp_can_decide_proposal' ) );
+		$posts = array_unique( $found );
+		_prime_post_caches( $posts, false );
+		$can   = array_filter( $posts, static fn( $id ) => _wp_can_decide_about( $id ) && 'trash' !== get_post_status( $id ) );
+		$cache = array( $key => array_intersect( $found, $can ) );
 	}
 	return $cache[ $key ];
+}
+
+/**
+ * Returns the newest proposals that the current user can decide about.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int $number Optional. How many. Default 100.
+ * @return WP_Post[] The proposals, by ID, with the newest first.
+ */
+function _wp_get_proposals_to_decide( int $number = 100 ): array {
+	$ids = array_slice( array_keys( _wp_get_proposal_ids_to_decide() ), 0, $number );
+	_prime_post_caches( $ids, false );
+	return array_filter( array_combine( $ids, array_map( 'get_post', $ids ) ) );
 }
 
 /**
@@ -1019,7 +1071,7 @@ function _wp_register_proposal_notifications(): void {
 			'label'          => __( 'Proposal' ),
 			'plural'         => __( 'Proposals' ),
 			'icon'           => 'core-admin/page',
-			'count_callback' => static fn( $later ) => count( array_diff_key( _wp_get_proposals_to_decide(), array_flip( $later ) ) ),
+			'count_callback' => static fn( $later ) => count( array_diff_key( _wp_get_proposal_ids_to_decide(), array_flip( $later ) ) ),
 			'items_callback' => '_wp_get_proposal_notifications',
 		)
 	);
@@ -1036,8 +1088,10 @@ function _wp_register_proposal_notifications(): void {
  */
 function _wp_get_proposal_notifications( $args ): array {
 	$items = array();
-	foreach ( _wp_get_proposals_to_decide() as $id => $proposal ) {
-		if ( count( $items ) >= $args['number'] ) {
+	_wp_get_proposals_to_decide();
+	foreach ( array_keys( _wp_get_proposal_ids_to_decide() ) as $id ) {
+		$proposal = count( $items ) < $args['number'] ? get_post( $id ) : null;
+		if ( ! $proposal ) {
 			break;
 		}
 		$date = (int) get_post_timestamp( $proposal );
@@ -1053,13 +1107,14 @@ function _wp_get_proposal_notifications( $args ): array {
 		$changes = wp_get_proposal_changes( $proposal );
 		$warning = wp_get_proposal_warning( $proposal );
 		$app     = '' === $changes['app'] ? __( 'AI' ) : $changes['app'];
+		$person  = html_entity_decode( (string) get_the_author_meta( 'display_name', (int) $proposal->post_author ), ENT_QUOTES );
 		/* translators: 1: Name of an app. 2: Title of a post. */
 		$sentence     = __( '%1$s proposes a change to “%2$s”' );
 		$items[ $id ] = array(
 			'title'     => sprintf( $sentence, $app, _wp_shorten_name( $title ) ),
 			'longTitle' => sprintf( $sentence, $app, $title ),
 			/* translators: %s: Name of a person. */
-			'line'      => sprintf( __( 'For %s' ), html_entity_decode( (string) get_the_author_meta( 'display_name', (int) $proposal->post_author ), ENT_QUOTES ) ),
+			'line'      => '' === $person ? '' : sprintf( __( 'For %s' ), $person ),
 			/* translators: %s: Why an app wants to change something, in its own words. */
 			'text'      => '' !== $warning || '' === $changes['reason'] ? $warning : sprintf( __( '“%s”' ), $changes['reason'] ),
 			'date'      => $date,

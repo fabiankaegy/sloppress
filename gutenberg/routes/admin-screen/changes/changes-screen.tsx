@@ -106,6 +106,20 @@ function Differences( { fields }: { fields: FieldDiff[] } ) {
 	);
 }
 
+/** What had the focus is gone after a decision. */
+const focusList = () =>
+	window.setTimeout( () => {
+		const list = document.querySelector< HTMLElement >(
+			'.admin-app__changes-list'
+		);
+		if (
+			list &&
+			list.ownerDocument.activeElement === list.ownerDocument.body
+		) {
+			list.focus();
+		}
+	} );
+
 /**
  * What apps and AI want to change, and what they have changed. A proposal opens in the editor, and here with its markup.
  *
@@ -124,7 +138,11 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 	} | null >( null );
 	const current = changes.find( ( { proposal } ) => proposal === open?.id );
 
-	const close = () => void admin.navigate( 'index.php?page=changes' );
+	const close = () =>
+		void Promise.resolve( admin.navigate( 'index.php?page=changes' ) ).then(
+			focusList
+		);
+	const waiting = changes.filter( ( { isWaiting } ) => isWaiting ).length;
 	const decide = ( action: 'publish' | 'decline', { title }: Change ) =>
 		admin.change( async () => {
 			setProblem( '' );
@@ -149,7 +167,7 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 						__( 'Proposal declined. “%s” stays as it is.' ),
 						title
 					);
-		}, __( 'That did not work. Nothing changed.' ) );
+		}, __( 'That did not work. Look at the page before you try again.' ) );
 	const { change: changeScreen } = admin;
 	const undo = useCallback(
 		( change: Change, isConfirmed = false ) =>
@@ -167,8 +185,9 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 					setUndoQuestion( { change, text: answer.question } );
 					return undefined;
 				}
+				focusList();
 				return answer.message;
-			}, __( 'That did not work. Nothing changed.' ) ),
+			}, __( 'That did not work. Look at the page before you try again.' ) ),
 		[ changeScreen ]
 	);
 
@@ -398,7 +417,22 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 					</Notice.Root>
 				</div>
 			) }
-			<div className="admin-app__list">
+			{ screen.total > waiting && (
+				<p className="admin-app__proposal-gone">
+					{ sprintf(
+						/* translators: 1: Number. 2: Number. */
+						__(
+							'These are the newest %1$d of %2$d changes that wait for a person. The others follow after them.'
+						),
+						waiting,
+						screen.total
+					) }
+				</p>
+			) }
+			<div
+				className="admin-app__list admin-app__changes-list"
+				tabIndex={ -1 }
+			>
 				<DoContext.Provider value={ undo }>
 					<AdminList
 						data={ shown }
