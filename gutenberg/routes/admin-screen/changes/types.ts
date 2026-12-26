@@ -46,6 +46,8 @@ export interface OpenProposal {
 	since: FieldDiff[];
 	viewUrl: string;
 	editUrl: string;
+	/** What happens to the other proposals for the same post. Can be empty. */
+	others: string;
 	/** Who has the post open in the editor. */
 	lockedBy: string;
 }

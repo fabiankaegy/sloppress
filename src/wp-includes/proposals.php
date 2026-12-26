@@ -301,6 +301,7 @@ function wp_add_proposal_editor_setting( $settings, $context ) {
 		'reason'     => $changes['reason'],
 		'warning'    => $warning,
 		'obstacle'   => wp_get_proposal_obstacle( $proposal ),
+		'others'     => _wp_describe_other_proposals( $proposal->post_parent, $id ),
 		'isOutdated' => $changes['is_outdated'],
 		'newerUrl'   => $changes['is_outdated'] ? _wp_get_newest_revision_url( $proposal->post_parent ) : '',
 		'markupUrl'  => add_query_arg( 'view', 'markup', wp_get_proposal_url( $id ) ),
@@ -445,6 +446,33 @@ function wp_get_proposal_obstacle( WP_Post $proposal ): string {
 		/* translators: %s: List of HTML, such as "<script>, onclick". */
 		? sprintf( __( 'You can not publish this, because your account may not save this code: %s. An administrator can.' ), implode( ', ', array_slice( array_unique( $found ), 0, 5 ) ) )
 		: '';
+}
+
+/**
+ * Says what happens to the other proposals for the same post.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int  $post_id    The post.
+ * @param int  $except     Optional. The proposal that this is not about.
+ * @param bool $is_decided Optional. Whether somebody has decided about that one just now. Default false.
+ * @return string A sentence, or an empty string when there are no others.
+ */
+function _wp_describe_other_proposals( int $post_id, int $except = 0, bool $is_decided = false ): string {
+	$others = array_filter( _wp_get_proposals_to_decide(), static fn( $proposal, $id ) => $id !== $except && $proposal->post_parent === $post_id, ARRAY_FILTER_USE_BOTH );
+	if ( ! $others ) {
+		return '';
+	}
+	$apps = array_unique( array_map( static fn( $proposal ) => '' === _wp_get_proposal_meta( $proposal )['app'] ? __( 'AI' ) : _wp_get_proposal_meta( $proposal )['app'], $others ) );
+	return sprintf(
+		$is_decided
+			/* translators: %s: Names of apps, such as "Writing app and Desktop assistant". */
+			? __( 'A proposal by %s for the same page still waits. It shows what it would change now.' )
+			/* translators: %s: Names of apps, such as "Writing app and Desktop assistant". */
+			: __( 'There is also a proposal by %s for the same page. It keeps waiting, whatever you decide here.' ),
+		wp_sprintf( '%l', array_values( $apps ) )
+	);
 }
 
 /**

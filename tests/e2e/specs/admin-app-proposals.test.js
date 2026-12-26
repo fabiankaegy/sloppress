@@ -160,14 +160,14 @@ test.describe( 'Admin app: Proposals', () => {
 		const row = page.getByRole( 'row', { name: /Published by admin/ } ).first();
 		await expect( row ).toContainText( 'Proposing agent for' );
 		await row.hover();
-		await row.getByRole( 'button', { name: 'Undo' } ).click();
+		await row.getByRole( 'button', { name: /^Undo/ } ).click();
 		await expect(
 			page.getByTestId( 'snackbar' ).getByText( /^Undone\./ )
 		).toBeVisible();
 		await expect.poll( getText ).toContain( 'From noon to five.' );
 		const undone = page.getByRole( 'row', { name: /Undone: / } ).first();
 		await undone.hover();
-		await undone.getByRole( 'button', { name: 'Undo' } ).click();
+		await undone.getByRole( 'button', { name: /^Undo/ } ).click();
 		await expect.poll( getText ).toContain( 'From ten to five.' );
 
 		const second = await ( await propose( id, 'From one to two.' ) ).json();

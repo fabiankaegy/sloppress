@@ -5,7 +5,13 @@ import {
 	type Field,
 	type View,
 } from '@wordpress/dataviews';
-import { useCallback, useMemo, useState } from '@wordpress/element';
+import {
+	createContext,
+	useCallback,
+	useContext,
+	useMemo,
+	useState,
+} from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	AdminPanel,
@@ -29,7 +35,7 @@ const VIEW: View = {
 	type: 'table',
 	titleField: 'title',
 	descriptionField: 'reason',
-	fields: [ 'from', 'time', 'state' ],
+	fields: [ 'from', 'time', 'state', 'do' ],
 	groupBy: { field: 'section', direction: 'desc', showLabel: false },
 	perPage: 50,
 	page: 1,
@@ -39,6 +45,44 @@ const VIEW: View = {
 const FromField = ( { item: { from } }: { item: Change } ) => (
 	<span className="admin-app__change-from">{ from }</span>
 );
+
+/** What to do next, always in view. The menu of the row has it, too. */
+const DoContext = createContext< ( change: Change ) => void >( () => {} );
+
+function DoField( { item }: { item: Change } ) {
+	const undo = useContext( DoContext );
+	const props = { size: 'compact', variant: 'secondary' } as const;
+	if ( item.isWaiting ) {
+		return (
+			<WCButton
+				{ ...props }
+				__next40pxDefaultSize
+				href={ getOpenUrl( item ) }
+				aria-label={ sprintf(
+					/* translators: %s: Title of a post. */
+					__( 'Review the change to “%s”' ),
+					item.title
+				) }
+			>
+				{ __( 'Review' ) }
+			</WCButton>
+		);
+	}
+	return item.undo.length > 0 ? (
+		<WCButton
+			{ ...props }
+			__next40pxDefaultSize
+			onClick={ () => undo( item ) }
+			aria-label={ sprintf(
+				/* translators: %s: Title of a post. */
+				__( 'Undo the change to “%s”' ),
+				item.title
+			) }
+		>
+			{ __( 'Undo' ) }
+		</WCButton>
+	) : null;
+}
 
 const ReasonField = ( { item: { reason } }: { item: Change } ) =>
 	reason ? <span className="admin-app__title-detail">{ reason }</span> : null;
@@ -170,6 +214,13 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 				filterBy: false,
 				enableSorting: false,
 			},
+			{
+				id: 'do',
+				label: __( 'Next step' ),
+				filterBy: false,
+				enableSorting: false,
+				render: DoField,
+			},
 		],
 		[]
 	);
@@ -177,8 +228,7 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 		(): Action< Change >[] => [
 			{
 				id: 'open',
-				label: __( 'Look at it' ),
-				isPrimary: true,
+				label: __( 'Review' ),
 				isEligible: ( { isWaiting } ) => isWaiting,
 				callback: ( [ item ] ) =>
 					window.location.assign( getOpenUrl( item ) ),
@@ -193,7 +243,6 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 			{
 				id: 'undo',
 				label: __( 'Undo' ),
-				isPrimary: true,
 				isEligible: ( item ) => item.undo.length > 0,
 				callback: ( [ item ] ) => void undo( item ),
 			},
@@ -300,6 +349,7 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 									</Notice.Description>
 								</Notice.Root>
 							) }
+							{ open.others && <p>{ open.others }</p> }
 							{ current.reason && (
 								<p className="admin-app__proposal-reason">
 									{ `${ current.from }: ${ current.reason }` }
@@ -349,39 +399,41 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 				</div>
 			) }
 			<div className="admin-app__list">
-				<AdminList
-					data={ shown }
-					fields={ fields }
-					view={ view }
-					onChangeView={ setView }
-					actions={ actions }
-					paginationInfo={ paginationInfo }
-					defaultLayouts={ { table: {} } }
-					getItemId={ ( { id } ) => id }
-					renderItemLink={ ( { item, children, ...props } ) =>
-						getOpenUrl( item ) ? (
-							<a { ...props } href={ getOpenUrl( item ) }>
-								{ children }
-							</a>
-						) : (
-							<span className={ props.className }>
-								{ children }
-							</span>
-						)
-					}
-					phoneFields={ () => [ 'from', 'time' ] }
-					emptyTitle={ __( 'No changes' ) }
-					emptyText={ __(
-						'When apps or AI work on this site, this is where you see what they did, undo it, and decide about what waits for you.'
-					) }
-					searchLabel={ __( 'Search changes' ) }
-					itemWords={ [
-						/* translators: %s: Number of changes. */
-						__( '%s change' ),
-						/* translators: %s: Number of changes. */
-						__( '%s changes' ),
-					] }
-				/>
+				<DoContext.Provider value={ undo }>
+					<AdminList
+						data={ shown }
+						fields={ fields }
+						view={ view }
+						onChangeView={ setView }
+						actions={ actions }
+						paginationInfo={ paginationInfo }
+						defaultLayouts={ { table: {} } }
+						getItemId={ ( { id } ) => id }
+						renderItemLink={ ( { item, children, ...props } ) =>
+							getOpenUrl( item ) ? (
+								<a { ...props } href={ getOpenUrl( item ) }>
+									{ children }
+								</a>
+							) : (
+								<span className={ props.className }>
+									{ children }
+								</span>
+							)
+						}
+						phoneFields={ () => [ 'from', 'time', 'do' ] }
+						emptyTitle={ __( 'No changes' ) }
+						emptyText={ __(
+							'When apps or AI work on this site, this is where you see what they did, undo it, and decide about what waits for you.'
+						) }
+						searchLabel={ __( 'Search changes' ) }
+						itemWords={ [
+							/* translators: %s: Number of changes. */
+							__( '%s change' ),
+							/* translators: %s: Number of changes. */
+							__( '%s changes' ),
+						] }
+					/>
+				</DoContext.Provider>
 			</div>
 			{ isAsking && current && (
 				<ConfirmDialog

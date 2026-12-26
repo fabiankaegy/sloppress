@@ -99,7 +99,7 @@ function wp_admin_app_add_proposal_notice() {
 				/* translators: %s: Title of a post. */
 				: __( 'Proposal declined. “%s” stays as it is.' );
 			wp_admin_notice(
-				esc_html( sprintf( $text, wp_strip_all_tags( get_the_title( $post ) ) ) ),
+				esc_html( trim( sprintf( $text, wp_strip_all_tags( get_the_title( $post ) ) ) . ' ' . _wp_describe_other_proposals( $post->ID, 0, true ) ) ),
 				array(
 					'type'        => 'success',
 					'dismissible' => true,
@@ -141,7 +141,12 @@ add_action( 'admin_init', 'wp_admin_app_register_changes_functions' );
  * @return array The data. See `ChangesData` in `gutenberg/routes/admin-screen/changes/types.ts`.
  */
 function wp_admin_app_get_changes_screen() {
-	$waiting = array_map( 'wp_admin_app_describe_proposal', array_values( _wp_get_proposals_to_decide() ) );
+	// Those for the same page are next to each other. The page with the newest one is first.
+	$pages = array();
+	foreach ( _wp_get_proposals_to_decide() as $proposal ) {
+		$pages[ $proposal->post_parent ][] = wp_admin_app_describe_proposal( $proposal );
+	}
+	$waiting = array_merge( ...array_values( $pages ) );
 	$done    = wp_admin_app_get_done_changes();
 	$open    = wp_admin_app_get_requested_proposal();
 	$id      = wp_admin_app_get_requested_proposal_id();
@@ -401,6 +406,7 @@ function wp_admin_app_get_open_proposal( $proposal ) {
 		'since'    => $changes['is_outdated'] ? $get( 'base', 'current' ) : array(),
 		'viewUrl'  => is_post_publicly_viewable( $post ) ? get_permalink( $post ) : '',
 		'editUrl'  => (string) get_edit_post_link( $post, 'raw' ),
+		'others'   => _wp_describe_other_proposals( $post->ID, $proposal->ID ),
 		'lockedBy' => $editor ? html_entity_decode( (string) get_the_author_meta( 'display_name', $editor ), ENT_QUOTES ) : '',
 	);
 }

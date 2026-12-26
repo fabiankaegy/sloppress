@@ -35,6 +35,8 @@ export interface Proposal {
 	warning: string;
 	/** Why this user can not publish it, such as code that only administrators can save. Can be empty. */
 	obstacle: string;
+	/** What happens to the other proposals for this post. Can be empty. */
+	others: string;
 	/** The newest revision, with its changes marked on the page. Empty without revisions. */
 	newerUrl: string;
 	/** Where the markup is, also of the newer changes. */
@@ -261,6 +263,7 @@ export function ProposalInfo( { proposal }: { proposal: Proposal } ) {
 					<p>{ proposal.reason }</p>
 				</div>
 			) }
+			{ proposal.others && <p>{ proposal.others }</p> }
 			{ excerpt !== proposal.excerpt && (
 				// The page marks everything else.
 				<div className="editor-proposal__text">

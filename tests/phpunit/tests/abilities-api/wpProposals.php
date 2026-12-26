@@ -254,6 +254,21 @@ class Tests_Abilities_API_WpProposals extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_proposals_for_the_same_page_are_together_and_say_so(): void {
+		$page  = $this->create_page();
+		$other = $this->create_page();
+		$get   = fn( int $post, string $app ) => $this->propose_from( $post, array( 'id' => $app, 'name' => $app ), array( 'title' => "From $app" ) )->get_error_data()['proposal']; // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$one   = $get( $page, 'One' );
+		$apart = $get( $other, 'One' );
+		$two   = $get( $page, 'Two' );
+		$this->assertSame( array( $two, $one, $apart ), array_column( wp_admin_app_get_changes_screen()['changes'], 'proposal' ) );
+
+		$this->assertStringContainsString( 'by Two for the same page', _wp_describe_other_proposals( $page, $one ) );
+		$this->assertSame( '', _wp_describe_other_proposals( $other, $apart ) );
+		wp_publish_proposal( $one, $this->get_version( $one ) );
+		$this->assertStringContainsString( 'by Two for the same page still waits', _wp_describe_other_proposals( $page, 0, true ) );
+	}
+
 	public function test_the_next_one_of_the_same_app_takes_the_place(): void {
 		$page  = $this->create_page();
 		$first = $this->propose_from( $page, array( 'id' => 'one' ), array( 'title' => 'First' ) )->get_error_data();
