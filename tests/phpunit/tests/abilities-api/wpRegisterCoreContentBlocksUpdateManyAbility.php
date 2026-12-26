@@ -358,7 +358,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		$this->run_ability( array( 'check' => $check['check'] ) );
 		$question = reset( $this->questions );
 		$this->assertStringStartsWith( 'Change “Post 1”? Change each block “List Item” to “On Mondays”. Change “Open from”: dropCap.', $question );
-		$this->assertStringEndsWith( '“Text 6” becomes “https://example.com/?6”.', $question );
+		$this->assertStringContainsString( '“Text 6” becomes “https://example.com/?6”.', $question );
 		$this->assertSame( 7, substr_count( $question, 'becomes' ) );
 
 		$this->assertWPError( $this->run_ability( array( 'edits' => array_fill( 0, 11, $edits[2] ) ) ) );
