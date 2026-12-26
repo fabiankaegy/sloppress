@@ -135,13 +135,21 @@ final class WP_AI_Client_Run_Agent {
 				return $turn > 1 ? self::explain_refusal( $result, $turn ) : $result;
 			}
 
-			$message    = $result->getCandidates()[0]->getMessage();
-			$messages[] = $message;
-			$calls      = array_filter( array_map( static fn( MessagePart $part ) => $part->getFunctionCall(), $message->getParts() ) );
+			$calls = array();
+			// Some providers return each part of one answer as a candidate: a text, and then each call. They want them back like that.
+			foreach ( $result->getCandidates() as $candidate ) {
+				$message    = $candidate->getMessage();
+				$messages[] = $message;
+				foreach ( $message->getParts() as $part ) {
+					if ( $part->getFunctionCall() ) {
+						$calls[] = $part->getFunctionCall();
+					}
+				}
+			}
 			if ( ! $calls ) {
 				return $result;
 			}
-			foreach ( $this->call_all( array_values( $calls ), $turn ) as $response ) {
+			foreach ( $this->call_all( $calls, $turn ) as $response ) {
 				// One message for each, because providers want it like that.
 				$messages[] = new UserMessage( array( new MessagePart( $response ) ) );
 			}
