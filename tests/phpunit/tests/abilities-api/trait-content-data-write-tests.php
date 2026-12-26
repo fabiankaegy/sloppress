@@ -617,6 +617,10 @@ trait WP_Abilities_Content_Data_Write_Tests {
 			$this->assertSame( 'string', $schema['properties']['repeated']['type'], 'Creating should say when it did nothing again.' );
 			unset( $schema['properties']['blocks'], $schema['properties']['repeated'] );
 		}
+		if ( 'core/content-update' === static::ABILITY ) {
+			$this->assertSame( 'string', $schema['properties']['unchanged']['type'], 'Updating should say when it did not have to save.' );
+			unset( $schema['properties']['unchanged'] );
+		}
 		// What is wrong with raw content.
 		$this->assertSame( 'array', $schema['properties']['problems']['type'] );
 		unset( $schema['properties']['problems'] );

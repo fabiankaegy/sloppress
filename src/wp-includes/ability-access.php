@@ -82,8 +82,7 @@ function wp_run_as_ability_caller( array $caller, callable $callback ) {
 	$before  = $wp_ability_callers;
 	$callers = array_map( static fn( $caller ) => (array) $caller + array( 'type' => 'app' ), array_is_list( $caller ) ? $caller : array( $caller ) );
 	if ( array_is_list( $caller ) ) {
-		$is_unknown = static fn( $caller ) => 'ai' !== $caller['type'] && empty( $caller['claims'] ) && empty( $caller['password'] );
-		if ( ! $callers || array_any( $callers, $is_unknown ) ) {
+		if ( ! $callers || array_any( $callers, '_wp_is_ability_caller_unknown' ) ) {
 			// Nobody can find out if this app is still connected.
 			$callers[] = array(
 				'type'     => 'app',
@@ -99,6 +98,46 @@ function wp_run_as_ability_caller( array $caller, callable $callback ) {
 	} finally {
 		$wp_ability_callers = $before;
 	}
+}
+
+/**
+ * Whether nobody can find out later if an app is still connected, because WordPress does not know how it logs in.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array $caller Who asks.
+ * @return bool Whether that is so.
+ */
+function _wp_is_ability_caller_unknown( array $caller ): bool {
+	return 'ai' !== $caller['type'] && empty( $caller['claims'] ) && empty( $caller['password'] );
+}
+
+/**
+ * Returns what somebody has chosen by now for work that goes on in another request.
+ *
+ * It is only about the choice: runs know themselves if an app is still connected.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string   $name    Name of the ability.
+ * @param string[] $groups  Groups of what it changes.
+ * @param string[] $effects What it does. See WP_Ability::get_effects().
+ * @return string 'allow', 'ask', 'review' or 'off'.
+ */
+function _wp_get_ability_access_of_work( string $name, array $groups, array $effects ): string {
+	$callers = wp_get_ability_callers();
+	$known   = array_values( array_filter( $callers, static fn( $caller ) => empty( $caller['is_ended'] ) ) );
+	return _wp_get_ability_limit(
+		wp_get_ability( $name ),
+		null,
+		array(
+			'callers' => $known ? $known : $callers,
+			'group'   => $groups,
+			'effects' => $effects,
+		)
+	)['access'];
 }
 
 /**
