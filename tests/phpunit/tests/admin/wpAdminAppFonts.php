@@ -134,10 +134,19 @@ class Tests_Admin_WpAdminAppFonts extends WP_UnitTestCase {
 	 */
 	public function test_saving_changes_only_the_fonts() {
 		$this->install_font();
+		// In a network, only its administrators can save all settings. The one of a site must not lose them.
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+			kses_init();
+		}
 		$request = new WP_REST_Request( 'POST', '/wp/v2/global-styles/' . WP_Theme_JSON_Resolver::get_user_global_styles_post_id() );
 		$request->set_param( 'styles', array( 'color' => array( 'text' => '#123456' ) ) );
 		$request->set_param( 'settings', array( 'color' => array( 'custom' => false ) ) );
 		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		if ( is_multisite() ) {
+			revoke_super_admin( get_current_user_id() );
+			kses_init();
+		}
 
 		$this->assertNull(
 			wp_admin_app_save_fonts(
@@ -153,6 +162,27 @@ class Tests_Admin_WpAdminAppFonts extends WP_UnitTestCase {
 		$config = json_decode( get_post( WP_Theme_JSON_Resolver::get_user_global_styles_post_id() )->post_content, true );
 		$this->assertSame( '#123456', $config['styles']['color']['text'] );
 		$this->assertFalse( $config['settings']['color']['custom'] );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_save_active_fonts
+	 */
+	public function test_a_font_that_wordpress_does_not_accept_is_an_error() {
+		$id = $this->install_font();
+		kses_remove_filters();
+		wp_update_post(
+			array(
+				'ID'         => $id,
+				'post_title' => 'Lantern & Co',
+			)
+		);
+		add_filter( 'map_meta_cap', static fn( $caps, $cap ) => 'unfiltered_html' === $cap ? array( 'do_not_allow' ) : $caps, 10, 2 );
+		kses_init();
+		$error = wp_admin_app_save_fonts( array( 'custom/lantern' => array( 'normal 400' ) ) );
+		kses_remove_filters();
+
+		$this->assertWPError( $error );
+		$this->assertStringContainsString( 'lantern', $error->get_error_message() );
 	}
 
 	/**
