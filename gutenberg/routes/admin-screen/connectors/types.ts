@@ -1,4 +1,5 @@
 import type { ConnectorConfig } from '../../../packages/connectors/src/types';
+import type { ConnectAppData } from '../connect-app/types';
 import type { Screen } from '../types';
 
 /** The plugin that a connector needs. */
@@ -37,11 +38,8 @@ export type Credentials = string | { username: string; password: string };
 /** Whether apps may connect to this site, and what they need for that. */
 export interface McpData {
 	isOn: boolean;
-	/** The address for the apps. */
-	url: string;
-	isSecure: boolean;
-	/** Whether an app can lead people here to log in. Otherwise they need an application password. */
-	hasLogin: boolean;
+	/** How to connect an app, while it is on. */
+	guide: ConnectAppData | null;
 	/** The screens about it. */
 	links: { label: string; href: string }[];
 	/** While it is off: how many connections work again when someone turns it on. */

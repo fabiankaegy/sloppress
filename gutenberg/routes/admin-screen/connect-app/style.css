@@ -1,0 +1,236 @@
+/* How to connect an app. The names are next to the steps, or above them without room. */
+
+.admin-app__connect-page {
+	max-width: 960px;
+	padding: var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-2xl);
+}
+
+.admin-app .admin-app__connect-intro {
+	display: grid;
+	gap: var(--wpds-dimension-gap-md);
+	max-width: 640px;
+	margin-block-end: var(--wpds-dimension-gap-sm);
+
+	p {
+		margin: 0;
+	}
+}
+
+.admin-app__connect {
+	container-type: inline-size;
+	display: grid;
+	gap: var(--wpds-dimension-gap-lg);
+}
+
+.admin-app__connect-columns {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xl);
+}
+
+.admin-app__connect-apps {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+	gap: var(--wpds-dimension-gap-xs);
+	align-content: start;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+
+	legend {
+		margin-block-end: var(--wpds-dimension-gap-sm);
+		padding: 0;
+		font: var(--wp-admin-text-label);
+	}
+
+	label {
+		position: relative;
+		display: grid;
+		align-content: center;
+		min-height: 40px;
+		padding: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-md);
+		border: 1px solid transparent;
+		border-radius: var(--wpds-border-radius-md);
+		cursor: var(--wpds-cursor-control);
+	}
+
+	label:hover {
+		background: var(--wpds-color-background-surface-neutral-weak);
+	}
+
+	label:has(:checked) {
+		border-color: var(--wp-admin-theme-color);
+	}
+
+	label:has(:focus-visible) {
+		outline: var(--wpds-border-width-focus) solid var(--wp-admin-theme-color);
+	}
+
+	/* The label is the button. The radio is there for the keyboard and for screen readers. */
+	input[type="radio"] {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		opacity: 0;
+		cursor: var(--wpds-cursor-control);
+	}
+
+	span {
+		font: var(--wp-admin-text-label);
+	}
+
+	small {
+		font: var(--wp-admin-text-small);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+}
+
+@container (width >= 600px) {
+	.admin-app__connect-columns {
+		grid-template-columns: 220px minmax(0, 1fr);
+		gap: var(--wpds-dimension-gap-2xl);
+	}
+
+	.admin-app__connect-apps {
+		grid-template-columns: 1fr;
+	}
+}
+
+.admin-app__connect-steps {
+	display: grid;
+	min-width: 0;
+
+	> section {
+		grid-area: 1 / 1;
+		min-width: 0;
+		visibility: hidden;
+	}
+
+	> .is-current {
+		visibility: visible;
+	}
+
+	ol {
+		display: grid;
+		gap: var(--wpds-dimension-gap-xl);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		counter-reset: step;
+	}
+}
+
+.admin-app .admin-app__connect-step {
+	position: relative;
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+	justify-items: start;
+	margin: 0;
+	padding-inline-start: var(--wpds-dimension-padding-3xl);
+	counter-increment: step;
+
+	&::before {
+		content: counter(step);
+		position: absolute;
+		inset-inline-start: 0;
+		display: grid;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		border-radius: 50%;
+		background: var(--wpds-color-background-surface-neutral-weak);
+		font: var(--wp-admin-text-small);
+	}
+
+	p {
+		margin: 0;
+	}
+}
+
+.admin-app .admin-app__connect-code {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: start;
+	justify-content: space-between;
+	box-sizing: border-box;
+	width: 100%;
+	padding: var(--wpds-dimension-padding-xs);
+	padding-inline-start: var(--wpds-dimension-padding-md);
+	border-radius: var(--wpds-border-radius-md);
+	background: var(--wpds-color-background-surface-neutral-weak);
+
+	pre,
+	p {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+		padding-block: var(--wpds-dimension-padding-xs);
+	}
+
+	pre {
+		font: var(--wp-admin-text-code);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		direction: ltr;
+		text-align: start;
+	}
+}
+
+.admin-app .admin-app__connect-note {
+	margin: var(--wpds-dimension-gap-xl) 0 0;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+/* It has its room from the start. */
+.admin-app__connect-state {
+	margin-block-start: var(--wpds-dimension-gap-lg);
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	min-height: 32px;
+}
+
+.admin-app .admin-app__connect-done {
+	display: grid;
+	gap: var(--wpds-dimension-gap-md);
+	max-width: 640px;
+
+	h3 {
+		margin: 0;
+		outline: none;
+		font: var(--wp-admin-text-section);
+	}
+
+	p {
+		margin: 0;
+	}
+
+	ul {
+		margin: 0;
+		padding-inline-start: var(--wpds-dimension-padding-xl);
+		list-style: disc;
+	}
+}
+
+.admin-app__connect-next {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+}
+
+/* On a phone, a command needs all of the width. */
+@container (width < 420px) {
+	.admin-app .admin-app__connect-code {
+		flex-direction: column;
+
+		pre,
+		p {
+			flex: none;
+			width: 100%;
+		}
+
+		button {
+			align-self: end;
+		}
+	}
+}

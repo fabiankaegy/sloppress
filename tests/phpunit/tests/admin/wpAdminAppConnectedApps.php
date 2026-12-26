@@ -127,7 +127,7 @@ class Tests_Admin_wpAdminAppConnectedApps extends WP_UnitTestCase {
 		$screen = wp_admin_app_get_connected_apps_screen();
 		$this->assertTrue( $screen['isOn'] );
 		$this->assertSame( 0, $screen['stopped'] );
-		$this->assertNull( $screen['description'] );
+		$this->assertStringContainsString( 'Apps that use this site', $screen['description']['text'] );
 
 		update_option( 'connected_apps_enabled', 0 );
 		$screen = wp_admin_app_get_connected_apps_screen();

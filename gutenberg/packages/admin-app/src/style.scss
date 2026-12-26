@@ -5,6 +5,7 @@
 @use "../../media-fields/src/upload_overlay/style" as media-fields-upload-overlay;
 @use "../../image-editor/src/style" as image-editor;
 @use "../../../routes/admin-screen/style" as admin-screen;
+@use "../../../routes/admin-screen/connect-app/style" as connect-app;
 @use "../../../routes/admin-screen/directory/style" as admin-screen-directory;
 @use "../../../routes/admin-screen/network/style" as admin-screen-network;
 @use "../../../routes/admin-screen/quick-edit" as admin-screen-quick-edit;

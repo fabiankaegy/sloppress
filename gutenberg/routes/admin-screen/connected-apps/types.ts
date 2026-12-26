@@ -1,4 +1,5 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
+import type { ConnectAppData } from '../connect-app/types';
 
 /** An app that can use the account of a person. */
 export interface Connection {
@@ -33,4 +34,6 @@ export interface ConnectedAppsData extends ScreenData {
 	/** Where the user finds their application passwords. */
 	passwordUrl: string;
 	connections: Connection[];
+	/** How to connect an app, while that is possible. */
+	guide: ConnectAppData | null;
 }

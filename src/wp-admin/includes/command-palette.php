@@ -259,6 +259,7 @@ function wp_get_command_index_version() {
 				is_multisite() ? array( get_site_option( 'active_sitewide_plugins' ), is_super_admin(), wp_list_pluck( get_blogs_of_user( $user->ID ), 'blogname' ) ) : null,
 				get_stylesheet(),
 				get_option( WP_SETTINGS_SCREENS_OPTION ),
+				get_option( 'connected_apps_enabled' ),
 				$wp_admin_commands,
 			)
 		)
@@ -324,6 +325,10 @@ function wp_get_command_index( $screens ) {
 		$file  = str_contains( $url, '?' ) ? '' : basename( $url );
 		$slug  = $file ? $file : ( wp_parse_args( wp_parse_url( $url, PHP_URL_QUERY ) )['page'] ?? '' );
 		$words = array_filter( array( $item['other'] ?? '', $screen_words[ $slug ? $slug : strtok( basename( $url ), '?' ) ] ?? '' ) );
+		if ( 'connected-apps' === $slug ) {
+			$words[] = wp_admin_app_get_words_of_apps();
+			$words   = array_filter( $words );
+		}
 		unset( $item['other'] );
 		$index[] = $item + ( $words ? array( 'keywords' => implode( ', ', $words ) ) : array() );
 		if ( $slug ) {

@@ -12,8 +12,10 @@ import {
 } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
+	AdminPanel,
 	AdminScreen,
 	callFunction,
+	refreshScreen,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
 import { Empty } from '@wordpress/routes-admin-app/empty';
@@ -26,6 +28,7 @@ import { Link, Text } from '@wordpress/ui';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- `@wordpress/element` does not have it yet.
 import { useOptimistic } from 'react';
 import { ConfirmDialog, QuestionForm } from '../confirm-dialog';
+import { ConnectApp } from '../connect-app/connect-app';
 import { getItems } from '../questions';
 import type { ConnectedAppsData, Connection } from './types';
 
@@ -74,10 +77,20 @@ export function ConnectedAppsScreen( {
 	screen: ConnectedAppsData;
 } ) {
 	const admin = useAdminScreen( screen );
-	const { isOn, isSupported, canManage, isEveryone, stopped, passwordUrl } =
-		screen;
+	const {
+		isOn,
+		isSupported,
+		canManage,
+		isEveryone,
+		stopped,
+		passwordUrl,
+		guide,
+	} = screen;
 	const total = Math.max( screen.total, screen.connections.length );
 	const [ isAsking, setIsAsking ] = useState( false );
+	const [ isConnecting, setIsConnecting ] = useState( false );
+	// The first app is connected, and its message is still there in place of the list.
+	const [ isFirst, setIsFirst ] = useState( false );
 	const [ view, setView ] = useState< View >( {
 		type: 'table',
 		titleField: 'name',
@@ -223,13 +236,15 @@ export function ConnectedAppsScreen( {
 			};
 		}
 		return {
-			title: __( 'No connected apps yet' ),
+			title: __( 'Nothing here is for apps yet' ),
 			text: __(
-				'Add the address of this site in an app that supports it. It leads you here to log in and to choose what it may do.'
+				'When WordPress or a plugin has something that apps can use, you can connect one here.'
 			),
 		};
 	};
 	const empty = getEmpty();
+	const canConnect = isSupported && isOn && !! guide?.apps.length;
+	const hasList = connections.length > 0 && ! isFirst;
 	const url = 'users.php?page=connected-apps';
 	const everyoneUrl = `${ url }&view=everyone`;
 
@@ -237,7 +252,7 @@ export function ConnectedAppsScreen( {
 		<AdminScreen
 			admin={ admin }
 			count={
-				connections.length
+				hasList
 					? getItemCount( data.length, total, getWords() )
 					: undefined
 			}
@@ -252,8 +267,8 @@ export function ConnectedAppsScreen( {
 						}
 					: undefined
 			}
-			actions={
-				canManage && isOn
+			actions={ [
+				...( canManage && isOn
 					? [
 							{
 								id: 'turn-off',
@@ -261,10 +276,79 @@ export function ConnectedAppsScreen( {
 								onClick: () => setIsAsking( true ),
 							},
 						]
-					: []
+					: [] ),
+				...( canConnect && hasList
+					? [
+							{
+								id: 'connect',
+								label: __( 'Connect an app' ),
+								isPrimary: true,
+								hasPlus: true,
+								onClick: () => setIsConnecting( true ),
+							},
+						]
+					: [] ),
+			] }
+			panels={
+				canConnect && hasList ? (
+					<AdminPanel
+						title={ __( 'Connect an app' ) }
+						width="details"
+						hasPadding
+						canClose
+						isOpen={ isConnecting }
+						onClose={ () => setIsConnecting( false ) }
+					>
+						{ isConnecting && (
+							<ConnectApp
+								guide={ guide }
+								onConnected={ refreshScreen }
+							>
+								<WCButton
+									variant="secondary"
+									__next40pxDefaultSize
+									onClick={ () => setIsConnecting( false ) }
+								>
+									{ __( 'Done' ) }
+								</WCButton>
+							</ConnectApp>
+						) }
+					</AdminPanel>
+				) : undefined
 			}
 		>
-			{ connections.length ? (
+			{ canConnect && ! hasList && (
+				<div className="admin-app__connect-page">
+					<ConnectApp
+						guide={ guide }
+						intro={
+							<div className="admin-app__connect-intro">
+								<Text variant="heading-lg" render={ <h2 /> }>
+									{ __( 'Connect an app' ) }
+								</Text>
+								<p>
+									{ __(
+										'An AI app can then write a draft for you here, for example. You log in on this site and choose what the app may do.'
+									) }
+								</p>
+							</div>
+						}
+						onConnected={ () => {
+							setIsFirst( true );
+							void refreshScreen();
+						} }
+					>
+						<WCButton
+							variant="secondary"
+							__next40pxDefaultSize
+							onClick={ () => setIsFirst( false ) }
+						>
+							{ __( 'See connected apps' ) }
+						</WCButton>
+					</ConnectApp>
+				</div>
+			) }
+			{ hasList && (
 				<AdminList
 					data={ data }
 					fields={ fields }
@@ -287,7 +371,8 @@ export function ConnectedAppsScreen( {
 					searchLabel={ __( 'Search apps' ) }
 					itemWords={ getWords() }
 				/>
-			) : (
+			) }
+			{ ! hasList && ! canConnect && (
 				<Empty title={ empty.title } text={ empty.text }>
 					{ empty.action }
 				</Empty>
