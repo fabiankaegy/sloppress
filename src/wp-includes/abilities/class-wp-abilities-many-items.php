@@ -260,10 +260,16 @@ final class WP_Abilities_Many_Items {
 			if ( ! empty( wp_get_changes( $plan['change'] ?? 'none' )[0]['is_undone'] ) ) {
 				return new WP_Error( 'change_undone', __( 'Somebody took this change back. To make it again, start with `edits`.' ), array( 'status' => 409 ) );
 			}
+			// The language can be another one than in the dry run, and longer.
+			$question = WP_Content_Change_Question::get( $plan );
+			$error    = WP_Content_Change_Question::get_error( $question );
+			if ( $error ) {
+				return $error;
+			}
 			$answer = wp_ask_person(
 				array(
 					'key'     => "content-blocks-update-many-{$input['check']}",
-					'message' => WP_Content_Change_Question::get( $plan ),
+					'message' => $question,
 				)
 			);
 			if ( is_wp_error( $answer ) ) {
@@ -467,8 +473,9 @@ final class WP_Abilities_Many_Items {
 			'user'  => get_current_user_id(),
 			'app'   => $run->input['app'],
 		);
-		if ( $plan['items'] && mb_strlen( WP_Content_Change_Question::get( $plan ) ) > WP_Content_Change_Question::MAX_LENGTH ) {
-			return new WP_Error( 'change_too_long', __( 'A person has to read all of this before they agree, and it is too long for one question. Nothing is changed. Do it in parts, with fewer `edits` or shorter texts.' ), array( 'status' => 400 ) );
+		$error = $plan['items'] ? WP_Content_Change_Question::get_error( WP_Content_Change_Question::get( $plan ) ) : null;
+		if ( $error ) {
+			return $error;
 		}
 		set_transient( self::PLAN . $run->input['check'], $plan, WEEK_IN_SECONDS );
 		return self::describe( 'checked', $run->input['check'], $state );

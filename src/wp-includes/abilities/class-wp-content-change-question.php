@@ -25,7 +25,7 @@ final class WP_Content_Change_Question {
 	 *
 	 * @since 7.3.0
 	 */
-	const MAX_LENGTH = 1900;
+	private const MAX_LENGTH = 1900;
 
 	/**
 	 * How many new addresses it has. With more, it has their sites.
@@ -39,7 +39,7 @@ final class WP_Content_Change_Question {
 	 *
 	 * @since 7.3.0
 	 */
-	private const DESIGN_ATTRIBUTES = array( 'align', 'backgroundColor', 'borderColor', 'className', 'fontFamily', 'fontSize', 'gradient', 'layout', 'lock', 'metadata', 'style', 'tagName', 'templateLock', 'textAlign', 'textColor' );
+	private const DESIGN_ATTRIBUTES = array( 'align', 'backgroundColor', 'borderColor', 'className', 'fontFamily', 'fontSize', 'gradient', 'layout', 'lock', 'style', 'tagName', 'templateLock', 'textAlign', 'textColor' );
 
 	/**
 	 * Returns the question.
@@ -55,13 +55,14 @@ final class WP_Content_Change_Question {
 		arsort( $counts );
 		$types = array();
 		foreach ( $counts as $type => $count ) {
-			$types[] = get_post_type_object( $type )->labels->name . ': ' . number_format_i18n( $count );
+			$labels  = get_post_type_object( $type )->labels;
+			$types[] = 1 === count( $plan['items'] ) ? $labels->singular_name : $labels->name . ': ' . number_format_i18n( $count );
 		}
 		$titles = array_map( static fn( array $item ): string => self::quote( self::shorten( $item['title'] ) ), $plan['examples'] );
 		$count  = count( $plan['items'] );
 		$text   = 1 === $count
-			/* translators: %s: Title of a post. */
-			? sprintf( __( 'Change %s?' ), $titles[0] )
+			/* translators: 1: Title of an item. 2: Its type, such as "Pattern". */
+			? sprintf( __( 'Change %1$s (%2$s)?' ), $titles[0], $types[0] )
 			/* translators: 1: Number of items. 2: Their types, such as "Posts: 20, Pages: 3". */
 			: sprintf( __( 'Change %1$s items (%2$s)?' ), number_format_i18n( $count ), implode( ', ', $types ) );
 		foreach ( array_intersect_key( $plan['edits'], $plan['used'] ) as $edit ) {
@@ -77,6 +78,20 @@ final class WP_Content_Change_Question {
 			$text .= WP_Ability_Content_Check::get( 'core/content-blocks-update-many', array( 'edits' => $plan['edits'] ) )->describe();
 		}
 		return $text;
+	}
+
+	/**
+	 * Refuses a question that is too long to read.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $question The question.
+	 * @return WP_Error|null Error, or null if it is fine.
+	 */
+	public static function get_error( string $question ): ?WP_Error {
+		return mb_strlen( $question ) > self::MAX_LENGTH
+			? new WP_Error( 'change_too_long', __( 'A person has to read all of this before they agree, and it is too long for one question. Nothing is changed. Do it in parts, with fewer `edits` or shorter texts.' ), array( 'status' => 400 ) )
+			: null;
 	}
 
 	/**
@@ -230,6 +245,16 @@ final class WP_Content_Change_Question {
 				$texts[] = self::get_pattern( (string) ( $attributes['slug'] ?? $attributes['ref'] ?? '' ) );
 				unset( $attributes['slug'], $attributes['ref'] );
 			}
+			$metadata = (array) ( $attributes['metadata'] ?? array() );
+			foreach ( (array) ( $metadata['bindings'] ?? array() ) as $attribute => $binding ) {
+				// Visitors see this value, and not the text of the block.
+				$binding = (array) $binding;
+				/* translators: 1: Name of an attribute, such as "content". 2: Where its value comes from, such as "core/post-meta". 3: Which value of it, such as {"key":"price"}. */
+				$texts[] = sprintf( __( '(%1$s comes from %2$s %3$s)' ), self::clean( (string) $attribute ), self::quote( $binding['source'] ?? '' ), self::quote( $binding['args'] ?? '' ) );
+			}
+			// Only the app says what the name is.
+			$attributes['metadata'] = array_diff_key( $metadata, array_flip( array( 'name', 'bindings' ) ) );
+
 			$attributes = array_diff_key( $attributes, array_flip( self::DESIGN_ATTRIBUTES ) );
 			array_walk_recursive(
 				$attributes,

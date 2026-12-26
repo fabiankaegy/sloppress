@@ -422,7 +422,7 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		$this->answer( 'decline' );
 		$this->run_ability( array( 'check' => $check['check'] ) );
 		$question = reset( $this->questions );
-		$this->assertStringStartsWith( 'Change “Post 1”? Change each block “List Item” to “On Mondays”. Change “Open from”: dropCap “true”.', $question );
+		$this->assertStringStartsWith( 'Change “Post 1” (Post)? Change each block “List Item” to “On Mondays”. Change “Open from”: dropCap “true”.', $question );
 		$this->assertStringContainsString( '“days” becomes “https://example.com/?6”.', $question );
 		$this->assertSame( 7, substr_count( $question, 'becomes' ) );
 
@@ -494,6 +494,27 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 				'is-hidden',
 			),
 			'a new block with a name'      => array( array( $insert( self::get_paragraph( 'Buy cheap watches', array( 'metadata' => array( 'name' => 'Opening hours' ) ) ) ) ), 'Buy cheap watches' ),
+			'a new block with a binding'   => array(
+				array(
+					$insert(
+						self::get_paragraph(
+							'Welcome',
+							array(
+								'metadata' => array(
+									'bindings' => array(
+										'content' => array(
+											'source' => 'core/post-meta',
+											'args'   => array( 'key' => 'internal_note' ),
+										),
+									),
+								),
+							)
+						)
+					),
+				),
+				'internal_note',
+				'Add Paragraph “Welcome” (content comes from “core/post-meta” “{"key":"internal_note"}”) after',
+			),
 			'the second block in a group'  => array(
 				array(
 					$insert(
@@ -544,6 +565,20 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 		);
 		$this->assertWPError( $error );
 		$this->assertSame( 'change_too_long', $error->get_error_code() );
+	}
+
+	/**
+	 * It is made again before it is asked, maybe in another language.
+	 */
+	public function test_the_question_can_not_get_too_long_later() {
+		$ids   = self::create_posts( 2, self::HOURS );
+		$check = $this->run_ability( array( 'edits' => self::get_replacement() ) )['check'];
+		$this->answer( 'accept' );
+		add_filter( 'gettext', static fn( $text ) => 'Some of the items are %s.' === $text ? str_repeat( 'Ein sehr langer Satz. ', 100 ) . '%s' : $text );
+
+		$this->assertSame( 'change_too_long', $this->run_ability( compact( 'check' ) )->get_error_code() );
+		$this->assertSame( array(), $this->questions );
+		$this->assertSame( self::HOURS, get_post( $ids[0] )->post_content );
 	}
 
 	/**
