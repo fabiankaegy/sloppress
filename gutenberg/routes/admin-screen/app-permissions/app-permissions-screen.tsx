@@ -7,7 +7,9 @@ import {
 import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
+	AdminPanel,
 	AdminScreen,
+	Empty,
 	callFunction,
 	canLeave,
 	replaceAddress,
@@ -56,8 +58,10 @@ export function AppPermissionsScreen( {
 	const [ edits, setEdits ] = useState( NO_EDITS );
 	const [ hasSaved, setHasSaved ] = useState( false );
 
-	const person =
-		people.find( ( item ) => getKey( item ) === openKey ) ?? people[ 0 ];
+	const found = people.find( ( item ) => getKey( item ) === openKey );
+	// Never the limits of everyone in place of an app that is gone.
+	const isGone = !! openKey && ! found;
+	const person = found ?? people[ 0 ];
 	const settings = useMemo(
 		() => applyEdits( person.settings, edits ),
 		[ person, edits ]
@@ -79,7 +83,7 @@ export function AppPermissionsScreen( {
 	}, [ hasChanges ] );
 
 	const select = ( key: string ): boolean => {
-		if ( key !== getKey( person ) ) {
+		if ( isGone || key !== getKey( person ) ) {
 			if ( ! canLeave() ) {
 				return false;
 			}
@@ -175,35 +179,54 @@ export function AppPermissionsScreen( {
 			admin={ admin }
 			width="list"
 			panels={
-				<AccessPanel
-					key={ getKey( person ) }
-					person={ person }
-					settings={ settings }
-					everyone={ people[ 0 ].settings }
-					otherApps={
-						people.find( ( { id } ) => id === OTHER_APPS )
-							?.settings ?? NO_SETTINGS
-					}
-					choices={ choices }
-					groups={ groups }
-					abilities={ abilities }
-					appsUrl={ screen.appsUrl }
-					switchUrl={ screen.switchUrl }
-					areAppsOff={ screen.areAppsOff }
-					hasChanges={ hasChanges }
-					hasSaved={ hasSaved }
-					isBusy={ admin.isChanging }
-					onChange={ ( part, key, value ) =>
-						setEdits( ( current ) => ( {
-							...current,
-							[ part ]: { ...current[ part ], [ key ]: value },
-						} ) )
-					}
-					onSave={ save }
-					isOpen={ isOpen }
-					onClose={ () => setIsOpen( false ) }
-					panelProps={ split.detail }
-				/>
+				isGone ? (
+					<AdminPanel
+						panelProps={ split.detail }
+						title={ __( 'App permissions' ) }
+						isOpen={ isOpen }
+						onClose={ () => setIsOpen( false ) }
+					>
+						<Empty
+							title={ __( 'Not connected anymore' ) }
+							text={ __(
+								'This app or role is gone, so it has no limits to change.'
+							) }
+						/>
+					</AdminPanel>
+				) : (
+					<AccessPanel
+						key={ getKey( person ) }
+						person={ person }
+						settings={ settings }
+						everyone={ people[ 0 ].settings }
+						otherApps={
+							people.find( ( { id } ) => id === OTHER_APPS )
+								?.settings ?? NO_SETTINGS
+						}
+						choices={ choices }
+						groups={ groups }
+						abilities={ abilities }
+						appsUrl={ screen.appsUrl }
+						switchUrl={ screen.switchUrl }
+						areAppsOff={ screen.areAppsOff }
+						hasChanges={ hasChanges }
+						hasSaved={ hasSaved }
+						isBusy={ admin.isChanging }
+						onChange={ ( part, key, value ) =>
+							setEdits( ( current ) => ( {
+								...current,
+								[ part ]: {
+									...current[ part ],
+									[ key ]: value,
+								},
+							} ) )
+						}
+						onSave={ save }
+						isOpen={ isOpen }
+						onClose={ () => setIsOpen( false ) }
+						panelProps={ split.detail }
+					/>
+				)
 			}
 		>
 			<div { ...split.list } className="admin-app__list">
@@ -215,7 +238,7 @@ export function AppPermissionsScreen( {
 					paginationInfo={ paginationInfo }
 					defaultLayouts={ { list: {} } }
 					getItemId={ getKey }
-					selection={ [ getKey( person ) ] }
+					selection={ isGone ? [] : [ getKey( person ) ] }
 					onChangeSelection={ ( [ key ] ) => key && select( key ) }
 					searchLabel={ __( 'Search roles and apps' ) }
 				>

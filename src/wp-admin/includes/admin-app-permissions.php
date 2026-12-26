@@ -86,7 +86,7 @@ function wp_admin_app_get_app_permissions_screen() {
 			'scope'       => 'everyone',
 			'id'          => '',
 			'name'        => __( 'Everyone' ),
-			'section'     => '',
+			'section'     => __( 'Default' ),
 			'hasPassword' => false,
 			'about'       => __( 'All roles that have no choice of their own' ),
 			'settings'    => $get_part( $settings['everyone'] ),
@@ -220,7 +220,7 @@ function wp_admin_app_get_connected_apps() {
 		}
 	}
 
-	foreach ( WP_Connected_Apps::get_connections() as $connection ) {
+	foreach ( WP_Connected_Apps::get_connections( array( 'number' => 1000 ) ) as $connection ) {
 		$user = get_userdata( $connection['user_id'] );
 		if ( $user ) {
 			$id                                 = $connection['client'];
