@@ -435,7 +435,7 @@ class Tests_Abilities_API_WpAbilityQuestion extends WP_UnitTestCase {
 		$parts = $this->get( 'core/content-delete', array( 'where' => array( 'type' => 'post', 'id' => $posts[1] ), 'permanent' => true ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
 		$this->assertSame( "(no title, ID $posts[1])", $parts['item'] );
 		$this->assertSame( 'Nora (nora2)', $parts['changes']['Author']['to'] );
-		$this->assertStringContainsString( (string) $posts[1], $parts['changes']['Address']['to'] );
+		$this->assertSame( get_permalink( $posts[1] ), $parts['changes']['Address']['to'] );
 	}
 
 	/**
