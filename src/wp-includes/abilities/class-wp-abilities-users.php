@@ -723,7 +723,17 @@ final class WP_Abilities_Users {
 
 		$is_confirmed = _wp_check_account_change( $target, $data['email'] ?? null, null );
 		if ( is_wp_error( $is_confirmed ) ) {
-			return $is_confirmed;
+			// Not the text for a form: an agent would ask for the password in a chat.
+			$url = get_edit_user_link( $target->ID );
+			return new WP_Error(
+				'account_only_by_person',
+				/* translators: %s: URL. */
+				sprintf( __( 'Only a person can change this email address, on the page of the user: %s. Nothing was changed.' ), $url ),
+				array(
+					'status' => 403,
+					'url'    => $url,
+				)
+			);
 		}
 
 		// wp_update_user() never receives a role or a username.
