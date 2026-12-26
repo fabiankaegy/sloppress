@@ -117,6 +117,11 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 	 */
 	private $ability = null;
 
+	/**
+	 * What went wrong while the run worked. See during().
+	 */
+	private ?Throwable $error = null;
+
 	private $error_log;
 
 	/**
@@ -209,8 +214,12 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		array_pop( $GLOBALS['wp_current_filter'] );
 	}
 
-	private function start(): WP_Run {
-		return wp_work_on_run( wp_start_run( 'test/agent' ) );
+	private function start( array $args = array() ): WP_Run {
+		$run = wp_work_on_run( wp_start_run( 'test/agent', null, $args ) );
+		if ( $this->error ) {
+			throw $this->error;
+		}
+		return $run;
 	}
 
 	private function answer( WP_Run $run, $answer ): WP_Run {
@@ -786,13 +795,24 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Does something while the run works, instead of an ability.
+	 * Does something while the run works, instead of an ability. It is another request, so no AI is the caller there.
+	 *
+	 * An exception of an ability stays in the site, so start() has to throw what went wrong here.
 	 */
 	private function during( int $minute, callable $callback ): void {
 		$before        = $this->ability;
 		$this->ability = static function ( $input ) use ( $minute, $callback, $before ) {
 			if ( $input['minute'] === $minute ) {
-				$callback( wp_get_run( WP_Run_Store::find( get_current_user_id() )[0]['id'] ) );
+				$callers = $GLOBALS['wp_ability_callers'] ?? null;
+
+				$GLOBALS['wp_ability_callers'] = null;
+				try {
+					$callback( wp_get_run( WP_Run_Store::find( get_current_user_id() )[0]['id'] ) );
+				} catch ( Throwable $error ) {
+					$this->error ??= $error;
+				} finally {
+					$GLOBALS['wp_ability_callers'] = $callers;
+				}
 			}
 			return $before ? $before( $input ) : 'done';
 		};
@@ -982,7 +1002,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 	 */
 	public function test_a_fast_agent_can_use_all_of_its_time() {
 		$this->work_until( ...array_map( static fn( int $turn ) => intdiv( $turn, 27 ), range( 0, 95 ) ) );
-		$run = wp_work_on_run( wp_start_run( 'test/agent', null, array( 'time_limit' => 5 * MINUTE_IN_SECONDS ) ) );
+		$run = $this->start( array( 'time_limit' => 5 * MINUTE_IN_SECONDS ) );
 		$this->assertSame( array( 'completed', 'Done.' ), array( $run->state, $run->result ) );
 		$this->assertCount( 96, $this->did );
 		$this->assertSame( array(), $this->get_events( $run, 'question' ), 'Nobody was asked.' );
@@ -1001,7 +1021,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 				$seen[] = $run->get_questions()['time-1']['message'] ?? '';
 			}
 		);
-		$run = wp_work_on_run( wp_start_run( 'test/agent', null, array( 'time_limit' => 5 * MINUTE_IN_SECONDS ) ) );
+		$run = $this->start( array( 'time_limit' => 5 * MINUTE_IN_SECONDS ) );
 
 		$this->assertSame( 'waiting', $run->state );
 		$this->assertCount( $limit, $this->did );
