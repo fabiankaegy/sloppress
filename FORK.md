@@ -1373,7 +1373,8 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Who asks:** the form of a user, the REST API (`account_confirmation`), and the ability `core/user-update`. It is the same for the own account and for the ones of others.
 - **What counts:** the current password, a code by email or a passkey, for an hour. With two-factor authentication, only the second factor, for 10 minutes. It counts for one session, and is the same confirmation as on the screen for two-factor authentication.
 - **In the form,** the field shows as soon as the password or the address is different, so nobody loses what they have written. "Confirm in another way" leads to `wp-login.php?action=confirm_two_factor&for=account`.
-- **Who is not asked:** a program without a session, such as one with an application password, the functions of PHP, WP-CLI, and the link for a new password from an email.
+- **An application password** needs the same confirmation, on the profile, over REST and on the page where an app asks for one. Otherwise somebody with a session would create one, and come back with it.
+- **Who is not asked:** a program with an application password, the functions of PHP, WP-CLI, and the link for a new password from an email. No session is no sign of a program: somebody can leave out the cookie with the session, and WordPress still knows the user from the other one. So everything else is refused, also a connected app. A plugin that logs programs in differently uses the filter `wp_is_request_of_program`.
 
 **Files:** `_wp_check_account_change()` in `src/wp-includes/two-factor-confirmation.php`, `src/wp-admin/user-edit.php`, `user-profile.js` in `src/js/_enqueues/admin/`, the REST controller for users, and `abilities/class-wp-abilities-users.php`.
 

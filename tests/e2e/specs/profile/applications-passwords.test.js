@@ -26,6 +26,7 @@ test.describe( 'Manage applications passwords', () => {
 					admin,
 					page,
 					userId: user.id,
+					password,
 				} )
 			);
 		},
@@ -103,11 +104,12 @@ test.describe( 'Manage applications passwords', () => {
 } );
 
 class ApplicationPasswords {
-	constructor( { requestUtils, page, admin, userId } ) {
+	constructor( { requestUtils, page, admin, userId, password } ) {
 		this.requestUtils = requestUtils;
 		this.page = page;
 		this.admin = admin;
 		this.userId = userId;
+		this.password = password;
 	}
 
 	async create(applicationName = TEST_APPLICATION_NAME) {
@@ -117,7 +119,11 @@ class ApplicationPasswords {
 		await expect( newPasswordField ).toBeVisible();
 		await newPasswordField.fill( applicationName );
 
-		await this.page.getByRole( 'button', { name: 'Add Application Password' } ).click();
+		const addButton = this.page.getByRole( 'button', { name: 'Add Application Password' } );
+		await addButton.click();
+		// WordPress has to know that it is them.
+		await this.page.locator( '#new_application_password_code' ).fill( this.password );
+		await addButton.click();
 		await expect( this.page.getByRole( 'alert' ) ).toBeVisible();
 	}
 

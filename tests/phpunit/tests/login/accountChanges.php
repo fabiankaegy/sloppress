@@ -40,7 +40,7 @@ class Tests_Login_AccountChanges extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ], $GLOBALS['wp_rest_application_password_uuid'] );
 		( new ReflectionProperty( WP_Pending_Login::class, 'method' ) )->setValue( null, null );
 		parent::tear_down();
 	}
@@ -104,7 +104,42 @@ class Tests_Login_AccountChanges extends WP_UnitTestCase {
 
 	public function test_a_program_without_a_session_is_not_asked() {
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		$this->assertSame( 403, $this->request( array( 'email' => 'new@example.org' ) )->get_status(), 'No session is no sign of a program.' );
+		$GLOBALS['wp_rest_application_password_uuid'] = wp_generate_uuid4();
 		$this->assertSame( 200, $this->request( array( 'email' => 'new@example.org' ) )->get_status() );
+
+		// Never on a screen of the admin, whatever a plugin says.
+		set_current_screen( 'profile' );
+		$this->assertWPError( _wp_check_account_change( self::$user, 'other@example.org', null ) );
+		set_current_screen( 'front' );
+	}
+
+	public function test_without_the_cookie_of_the_session_it_still_asks() {
+		$token                  = wp_get_session_token();
+		$_COOKIE[ AUTH_COOKIE ] = wp_generate_auth_cookie( self::$user->ID, time() + 1000, 'auth', $token );
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		$this->assertSame( self::$user->ID, apply_filters( 'determine_current_user', false ), 'WordPress still knows them.' );
+		$this->assertWPError( _wp_check_account_change( self::$user, 'thief@example.org', null ) );
+		$this->assertWPError( _wp_check_account_change( self::$user, null, 'of-the-thief', 'password' ) );
+		$this->assertWPError( _wp_check_two_factor_for_application_password( new WP_REST_Request() ) );
+		unset( $_COOKIE[ AUTH_COOKIE ] );
+	}
+
+	public function test_an_application_password_needs_a_confirmation() {
+		$create = static function ( array $values = array() ) {
+			$request = new WP_REST_Request( 'POST', '/wp/v2/users/me/application-passwords' );
+			$request->set_body_params( array( 'name' => wp_generate_uuid4() ) + $values );
+			return rest_do_request( $request );
+		};
+		add_filter( 'wp_is_application_passwords_available', '__return_true' );
+		$response = $create();
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 'two_factor_needed', $response->get_data()['code'] );
+		$this->assertSame( 'account_confirmation', $response->get_data()['data']['field'] );
+		$this->assertSame( 403, $create( array( 'account_confirmation' => 'wrong' ) )->get_status() );
+		$this->assertSame( array(), WP_Application_Passwords::get_user_application_passwords( self::$user->ID ) );
+		$this->assertSame( 201, $create( array( 'account_confirmation' => 'password' ) )->get_status() );
+		$this->assertSame( 201, $create()->get_status(), 'For an hour.' );
 	}
 
 	public function test_with_a_second_factor_the_password_is_not_enough() {

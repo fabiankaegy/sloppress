@@ -3,7 +3,8 @@
  * Asks for a second factor again, before someone gives another program access to their account.
  *
  * An application password and a connected app get around the second factor of the login. So somebody at an open computer
- * must not be able to create one.
+ * must not be able to create one. Without a second factor, they would get around the confirmation for a new password or
+ * email address with it, so that needs one too.
  *
  * And before someone turns two-factor authentication on: with a stolen session, somebody could otherwise set it up with
  * their own phone, and the person could not log in anymore, also not with a new password.
@@ -44,7 +45,13 @@ function _wp_ask_for_two_factor_before_application() {
 			$args[ $name ] = rawurlencode( wp_unslash( $_REQUEST[ $name ] ) );
 		}
 	}
-	_wp_ask_for_two_factor_before( add_query_arg( $args, admin_url( 'authorize-application.php' ) ) );
+	$url = add_query_arg( $args, admin_url( 'authorize-application.php' ) );
+	if ( WP_Two_Factor::is_on( get_current_user_id() ) ) {
+		_wp_ask_for_two_factor_before( $url );
+	} elseif ( ! _wp_is_account_confirmed() ) {
+		wp_safe_redirect( _wp_get_confirmation_url( $url, true ) );
+		exit;
+	}
 }
 
 /**
@@ -62,19 +69,46 @@ function _wp_ask_for_two_factor_before_oauth_consent( $user, $url ) {
 }
 
 /**
- * Checks if the current user can create an application password, or has to enter a code first.
+ * Checks if the current user can create an application password, or has to show who they are first.
  *
  * It uses the code up, so it does not belong into a check of permissions, which WordPress runs more than once.
  *
- * A request without a session, such as one with an application password, always needs a code.
+ * A request without a session, such as one with an application password, always needs a code when the user has a second
+ * factor.
  *
  * @access private
  *
- * @param WP_REST_Request $request The request. It can have a code of the app or a recovery code as `two_factor_code`.
+ * @param WP_REST_Request $request The request. It can have a code of the app or a recovery code as `two_factor_code`, or the
+ *                                 password as `account_confirmation` for someone without a second factor.
  * @return true|WP_Error
  */
 function _wp_check_two_factor_for_application_password( $request ) {
-	if ( WP_Two_Factor::is_confirmed( get_current_user_id() ) ) {
+	$user = wp_get_current_user();
+	$page = get_edit_user_link( (int) $request['user_id'] ) . '#application-passwords-section';
+	if ( ! WP_Two_Factor::is_on( $user->ID ) ) {
+		if ( _wp_is_account_confirmed() || _wp_is_program() ) {
+			return true;
+		}
+
+		$proof  = $request['account_confirmation'];
+		$result = is_string( $proof ) && '' !== trim( $proof )
+			? _wp_confirm_identity( $proof, 'password' )
+			: new WP_Error( 'two_factor_needed', __( 'Please confirm that it is you. An application password gives access to your account.' ) );
+		if ( is_wp_error( $result ) ) {
+			$result = new WP_Error(
+				$result->get_error_code(),
+				$result->get_error_message(),
+				array(
+					'status' => 403,
+					'field'  => isset( _wp_get_identity_ways( $user )['password'] ) ? 'account_confirmation' : '',
+					'url'    => _wp_get_confirmation_url( $page, true ),
+				)
+			);
+		}
+		return $result;
+	}
+
+	if ( WP_Two_Factor::is_confirmed( $user->ID ) ) {
 		return true;
 	}
 
@@ -84,9 +118,12 @@ function _wp_check_two_factor_for_application_password( $request ) {
 
 	// Without an app, the page has the passkey.
 	$ways = WP_Two_Factor::get_ways( wp_get_current_user() );
-	$data = array( 'status' => 403 );
+	$data = array(
+		'status' => 403,
+		'field'  => 'two_factor_code',
+	);
 	if ( isset( $ways['passkey'] ) ) {
-		$data['url'] = _wp_get_confirmation_url( get_edit_user_link( (int) $request['user_id'] ) . '#application-passwords-section' );
+		$data['url'] = _wp_get_confirmation_url( $page );
 	}
 
 	$code   = $request['two_factor_code'];
@@ -115,13 +152,47 @@ function _wp_is_account_confirmed() {
 }
 
 /**
+ * Whether a program makes this request, and not somebody with a browser, so that nobody can be asked who they are.
+ *
+ * No session is no sign of that: a browser has more than one cookie of a login, and without the one that has the session,
+ * WordPress still knows the user from another one. So it takes a proof of a program.
+ *
+ * @access private
+ *
+ * @return bool
+ */
+function _wp_is_program() {
+	if ( defined( 'WP_CLI' ) && WP_CLI ) {
+		return true;
+	}
+	// Only people use the screens of the admin.
+	if ( is_admin() ) {
+		return false;
+	}
+
+	/**
+	 * Filters whether a program makes this request. It can then change passwords and email addresses, and create
+	 * application passwords, without a confirmation of the person.
+	 *
+	 * It is for a plugin that logs programs in with something else than an application password. Never return true for a
+	 * request with the cookies of a browser: somebody with a stolen session could then take over the account.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $is_program Whether the request has an application password.
+	 */
+	return (bool) apply_filters( 'wp_is_request_of_program', (bool) rest_get_authenticated_app_password() );
+}
+
+/**
  * Checks if the current user can change the password or the email address of an account, or has to show who they are first.
  *
  * With a stolen session, or at an open computer, somebody could otherwise take over the account: with a new password, or
  * with a new address and the link for a new password.
  *
- * It is for the forms and for requests of a browser. A program with an application password has no session that somebody
- * could steal, and the functions of PHP, WP-CLI and the link for a new password do not ask.
+ * It is for the forms and for requests. A program with an application password has no session that somebody could steal,
+ * and the functions of PHP, WP-CLI and the link for a new password do not ask. Any other request without a session is
+ * refused, also one of a connected app.
  *
  * @access private
  *
@@ -138,12 +209,11 @@ function _wp_check_account_change( WP_User $account, $email, #[\SensitiveParamet
 		return true;
 	}
 
-	$user    = wp_get_current_user();
-	$session = WP_Session_Tokens::get_instance( $user->ID )->get( wp_get_session_token() );
-	if ( ! $session || _wp_is_account_confirmed() ) {
+	if ( _wp_is_account_confirmed() || _wp_is_program() ) {
 		return true;
 	}
 
+	$user  = wp_get_current_user();
 	$is_on = WP_Two_Factor::is_on( $user->ID );
 	if ( ! is_string( $proof ) || '' === trim( $proof ) ) {
 		$result = new WP_Error(

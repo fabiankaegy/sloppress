@@ -65,6 +65,8 @@ class WP_Test_REST_Application_Passwords_Controller extends WP_Test_REST_Control
 		parent::set_up();
 
 		add_filter( 'wp_is_application_passwords_available', '__return_true' );
+		// These requests are those of a program. For people with a browser, see Tests_Login_AccountChanges.
+		add_filter( 'wp_is_request_of_program', '__return_true' );
 	}
 
 	public function tear_down() {
