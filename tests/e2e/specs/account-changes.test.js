@@ -106,7 +106,7 @@ for ( const { name, headers } of [
 			await page
 				.getByLabel( 'Code' )
 				.fill( mail.match( /(?<!\d)\d{6}(?!\d)/ )[ 0 ] );
-			await page.getByRole( 'button', { name: 'Continue' } ).click();
+			await page.keyboard.press( 'Enter' );
 			await expect( page ).toHaveURL( /profile\.php/ );
 			await expect( page.locator( '#account_confirmation' ) ).toHaveCount(
 				0

@@ -398,6 +398,8 @@ function _wp_handle_two_factor_confirmation(): never {
 	<form name="loginstepform" id="loginstepform" action="<?php echo esc_url( site_url( 'wp-login.php?action=confirm_two_factor', 'login_post' ) ); ?>" method="post">
 		<?php if ( $way ) : ?>
 			<p class="login-step-description"><?php echo esc_html( $description ); ?></p>
+			<?php // For the Enter key, as in _wp_handle_login_step(). ?>
+			<input type="submit" name="wp-submit" value="<?php esc_attr_e( 'Continue' ); ?>" style="display: none" />
 			<?php $is_on ? WP_Two_Factor::render_step( $user, $way, 'confirm' ) : _wp_print_identity_field( $way ); ?>
 			<?php wp_nonce_field( 'confirm_two_factor', '_wpnonce', false ); ?>
 			<?php if ( $for_account ) : ?>
