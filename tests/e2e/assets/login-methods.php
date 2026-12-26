@@ -85,25 +85,24 @@ if ( isset( $_COOKIE['e2e_stored_setting'] ) && ! defined( 'E2E_STORED_SETTING' 
 	);
 }
 
-// A step for everybody who did not use a second factor yet.
-if ( isset( $_COOKIE['e2e_second_factor'] ) ) {
-	add_action(
-		'login_steps_init',
-		static function () {
-			wp_register_login_step(
-				'e2e/second-factor',
-				array(
-					'title'     => 'Second factor',
-					'is_needed' => static fn( $user, $login ) => ! $login['second_factor'],
-					'render'    => static function () {
-						echo '<p>Is it you?</p>';
-					},
-					'submit'    => '__return_true',
-				)
-			);
-		}
-	);
-}
+// A step for everybody who did not use a second factor yet, in the browser with the cookie. It is always registered:
+// WordPress remembers the names of all steps, and holds a login when one of them is not there.
+add_action(
+	'login_steps_init',
+	static function () {
+		wp_register_login_step(
+			'e2e/second-factor',
+			array(
+				'title'     => 'Second factor',
+				'is_needed' => static fn( $user, $login ) => isset( $_COOKIE['e2e_second_factor'] ) && ! $login['second_factor'],
+				'render'    => static function () {
+					echo '<p>Is it you?</p>';
+				},
+				'submit'    => '__return_true',
+			)
+		);
+	}
+);
 
 // The emails of a user, for the tests.
 add_filter(
