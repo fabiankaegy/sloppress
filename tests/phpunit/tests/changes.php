@@ -553,6 +553,22 @@ class Tests_Changes extends WP_UnitTestCase {
 		$this->assertSame( array( 'Title', 'Title' ), array( get_post( $posts[0]->ID )->post_title, get_post( $posts[1]->ID )->post_title ) );
 	}
 
+	/**
+	 * Plugins do these actions too, and some leave out an argument that is new.
+	 */
+	public function test_actions_with_only_an_id_are_no_fatal_error() {
+		$id = self::create()->ID;
+		wp_run_as_change(
+			'a',
+			static function () use ( $id ): void {
+				foreach ( array( 'after_delete_post', 'add_attachment' ) as $hook ) {
+					do_action( $hook, $id );
+				}
+			}
+		);
+		$this->assertSame( array(), array_filter( wp_get_changes( 'a' )[0]['items'] ?? array(), static fn( $item ) => 'delete' === $item['action'] ) );
+	}
+
 	public function test_a_new_file_is_named_and_stays() {
 		$noted = array();
 		add_action(

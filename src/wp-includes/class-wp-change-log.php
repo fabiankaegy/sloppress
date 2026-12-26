@@ -195,7 +195,7 @@ final class WP_Change_Log {
 		$insert = static function ( bool $is_update ): void {
 			self::$is_inserting = max( 0, self::$is_inserting - ( $is_update ? 0 : 1 ) );
 		};
-		add_action( 'wp_insert_post', static fn( $post_id, $post, $is_update ) => $insert( $is_update ), -1, 3 );
+		add_action( 'wp_insert_post', static fn( $post_id, $post = null, $is_update = true ) => $insert( (bool) $is_update ), -1, 3 );
 		// WordPress ends here for a file.
 		add_action( 'add_attachment', static fn() => $insert( false ), -1, 0 );
 		add_action( 'add_attachment', static fn( $post_id ) => self::after_new_post( $post_id, get_post( $post_id ), false ), 0 );
@@ -207,16 +207,17 @@ final class WP_Change_Log {
 		add_action( 'wp_insert_post', array( self::class, 'after_new_post' ), 0, 3 );
 		add_action( 'before_delete_post', array( self::class, 'before_delete' ), 0, 2 );
 		add_action( 'delete_attachment', array( self::class, 'before_delete' ), 0, 2 );
+		// A plugin can do these actions with fewer arguments than WordPress.
 		// WordPress has cleared the cache of a post after the second one, but it only has the first one for files.
-		add_action( 'deleted_post', static fn( $post_id, $post ) => 'attachment' === $post->post_type && self::is_on( $post ) ? self::note_post( $post, true ) : null, 0, 2 );
-		add_action( 'after_delete_post', static fn( $post_id, $post ) => self::is_on( $post ) ? self::note_post( $post, true ) : null, 0, 2 );
+		add_action( 'deleted_post', static fn( $post_id, $post = null ) => $post instanceof WP_Post && 'attachment' === $post->post_type && self::is_on( $post ) ? self::note_post( $post, true ) : null, 0, 2 );
+		add_action( 'after_delete_post', static fn( $post_id, $post = null ) => $post instanceof WP_Post && self::is_on( $post ) ? self::note_post( $post, true ) : null, 0, 2 );
 
 		// Once before and once after: the first one is there also when PHP stops in between.
 		add_action( 'created_term', array( self::class, 'after_new_term' ), 0, 3 );
 		add_action( 'edit_terms', static fn( $term_id ) => self::note_term( $term_id, true ), 0 );
 		add_action( 'edited_term', static fn( $term_id ) => self::note_term( $term_id, false ), 0 );
 		add_action( 'pre_delete_term', array( self::class, 'before_delete_term' ), PHP_INT_MAX, 2 );
-		add_action( 'delete_term', static fn( $term_id, $tt_id, $taxonomy, $term ) => self::is_on() && $term instanceof WP_Term ? self::note_changed_term( $term, 'delete' ) : null, 0, 4 );
+		add_action( 'delete_term', static fn( $term_id, $tt_id = 0, $taxonomy = '', $term = null ) => self::is_on() && $term instanceof WP_Term ? self::note_changed_term( $term, 'delete' ) : null, 0, 4 );
 		foreach ( array( 'add_term_relationship', 'added_term_relationship', 'delete_term_relationships', 'deleted_term_relationships' ) as $hook ) {
 			$is_now = in_array( $hook, array( 'add_term_relationship', 'delete_term_relationships' ), true );
 			add_action( $hook, static fn( $post_id, $tt_ids, $taxonomy ) => self::note_terms( $post_id, $taxonomy, $is_now ), 0, 3 );
