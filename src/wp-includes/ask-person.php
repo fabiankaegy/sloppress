@@ -40,6 +40,8 @@
  *                           `Answer` when there is something to fill in, because the person only says something then, and
  *                           `Allow` otherwise.
  *     @type string $sentence Optional. The question without who asks, for a line in a list. Default empty.
+ *     @type array  $parts   Optional. The same in parts, for a line in a list. See WP_Ability::get_question_parts().
+ *     @type string $note    Optional. What a yes means, as a sentence of its own.
  *     @type bool   $can_group Optional. Whether an agent can ask this together with others, as one question with a line for
  *                           each. Never for what can not be undone. Default false.
  *     @type string $url     Optional. Where the person can do the same in the admin, when nobody can be asked.
@@ -62,6 +64,8 @@ function wp_ask_person( $args ) {
 			'button'    => '',
 			'sentence'  => '',
 			'can_group' => false,
+			'parts'     => null,
+			'note'      => '',
 			'url'       => '',
 			'hint'      => '',
 		)
@@ -113,7 +117,7 @@ function wp_ask_person( $args ) {
 
 	// For whoever can not ask. Something that can uses the question in the data.
 	/* translators: %s: A question, such as "Publish “Summer menu”?". */
-	$text = sprintf( __( 'Nothing changed, because a person has to agree first: %s' ), $args['message'] );
+	$text = sprintf( __( 'Nothing changed, because a person has to agree first: %s' ), trim( $args['message'] . ' ' . $args['note'] ) );
 	if ( '' !== $args['hint'] ) {
 		$text .= ' ' . $args['hint'];
 	} elseif ( '' !== $args['url'] ) {

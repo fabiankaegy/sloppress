@@ -6,6 +6,7 @@ import {
 	RadioGroupControl,
 	Text,
 	TextareaControl,
+	VisuallyHidden,
 } from '@wordpress/ui';
 import type { QuestionItem, RequestQuestion as Question } from './types';
 
@@ -13,6 +14,39 @@ type Values = Record< string, string | boolean >;
 
 /** How many lines show at first. Nobody should agree to one that they have not seen. */
 const MAX_ITEMS = 20;
+
+/**
+ * What is different about one of several things: the old text and the new one.
+ *
+ * @param props
+ * @param props.parts What PHP knows about it.
+ */
+function QuestionParts( {
+	parts,
+}: {
+	parts: NonNullable< QuestionItem[ 'parts' ] >;
+} ) {
+	return (
+		<div className="admin-app__request-parts">
+			{ parts.changes.map( ( { label, from, to }, index ) => (
+				<p key={ index } dir="auto">
+					{ label && <span>{ label }: </span> }
+					{ from && (
+						<>
+							<VisuallyHidden>
+								{ __( 'Before:' ) }{ ' ' }
+							</VisuallyHidden>
+							<del>{ from }</del>{ ' ' }
+							<VisuallyHidden>{ __( 'After:' ) } </VisuallyHidden>
+						</>
+					) }
+					<ins>{ to }</ins>
+				</p>
+			) ) }
+			{ parts.notes && <p>{ parts.notes }</p> }
+		</div>
+	);
+}
 
 /**
  * The lines of a question about several things.
@@ -45,10 +79,10 @@ function QuestionItems( {
 			<ul className="admin-app__request-choices" aria-label={ label }>
 				{ items
 					.slice( 0, isOpen ? items.length : MAX_ITEMS )
-					.map( ( { id, message } ) => (
+					.map( ( { id, message, parts } ) => (
 						<li key={ id } dir="auto">
 							<CheckboxControl
-								label={ message }
+								label={ parts ? parts.item : message }
 								checked={ selected.includes( id ) }
 								onCheckedChange={ ( isChecked ) =>
 									onChange(
@@ -60,6 +94,7 @@ function QuestionItems( {
 									)
 								}
 							/>
+							{ parts && <QuestionParts parts={ parts } /> }
 						</li>
 					) ) }
 			</ul>
@@ -180,6 +215,9 @@ export function RequestQuestion( {
 					isOpen={ isOpen }
 					onOpen={ () => setIsOpen( true ) }
 				/>
+			) }
+			{ question.note && (
+				<p className="admin-app__request-hint">{ question.note }</p>
 			) }
 			{ fields.map( ( [ name, field ] ) => {
 				const value = values[ name ];

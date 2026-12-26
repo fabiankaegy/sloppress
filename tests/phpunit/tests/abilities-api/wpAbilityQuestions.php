@@ -262,6 +262,39 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 		$this->assertSame( '<script>x</script>', get_post( $id )->post_content );
 	}
 
+	public function test_the_parts_of_a_question() {
+		$input = self::with_post(
+			'publish',
+			array(
+				'title'   => "Winter\u{202E} menu",
+				'slug'    => 'winter',
+				'content' => 'See <a href="https://evil.example">this</a>',
+				'foo'     => 'bar',
+			)
+		)();
+		$parts = wp_get_ability( 'core/content-update' )->get_question_parts( $input );
+		$this->assertSame( array( 'Change ', ', which visitors see?' ), $parts['question'] );
+		$this->assertSame( array( 'posts', 'Summer menu' ), array( $parts['kind'], $parts['item'] ) );
+		$this->assertSame( array( 'Title', 'Address', 'Content', '' ), array_column( $parts['changes'], 'label' ) );
+		$this->assertSame( array( 'Summer menu', 'Winter menu' ), array( $parts['changes'][0]['from'], $parts['changes'][0]['to'] ) );
+		$this->assertSame( 'foo: “bar”', $parts['changes'][3]['to'], 'Nothing is missing, also what nobody knows.' );
+		$this->assertStringContainsString( 'evil.example', $parts['notes'] );
+
+		$this->assertNull( wp_get_ability( 'core/settings-update' )->get_question_parts( array( 'data' => array( 'title' => 'x' ) ) ) );
+	}
+
+	/**
+	 * What is different has to show, also at the end of a long text.
+	 */
+	public function test_the_difference_between_long_texts() {
+		$long              = str_repeat( 'Lorem ipsum ', 50 );
+		list( $from, $to ) = _wp_get_difference( $long . 'call 555 now ' . $long, $long . 'call 666 now ' . $long );
+		$this->assertStringContainsString( 'call 555 now', $from );
+		$this->assertStringContainsString( 'call 666 now', $to );
+		$this->assertLessThan( 110, mb_strlen( $to ) );
+		$this->assertSame( array( 'a', 'b' ), _wp_get_difference( ' a ', 'b' ) );
+	}
+
 	public function test_the_button_says_what_happens() {
 		$post  = self::with_post( 'draft', array( 'status' => 'publish' ) )();
 		$trash = array( 'where' => $post['where'] );
