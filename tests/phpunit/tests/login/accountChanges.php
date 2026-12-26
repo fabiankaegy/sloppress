@@ -105,7 +105,9 @@ class Tests_Login_AccountChanges extends WP_UnitTestCase {
 	public function test_a_program_without_a_session_is_not_asked() {
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
 		$this->assertSame( 403, $this->request( array( 'email' => 'new@example.org' ) )->get_status(), 'No session is no sign of a program.' );
-		$GLOBALS['wp_rest_application_password_uuid'] = wp_generate_uuid4();
+		$GLOBALS['wp_rest_application_password_uuid'] = WP_Application_Passwords::create_new_application_password( self::$other->ID, array( 'name' => 'App' ) )[1]['uuid'];
+		$this->assertSame( 403, $this->request( array( 'email' => 'new@example.org' ) )->get_status(), 'The one of somebody else.' );
+		$GLOBALS['wp_rest_application_password_uuid'] = WP_Application_Passwords::create_new_application_password( self::$user->ID, array( 'name' => 'App' ) )[1]['uuid'];
 		$this->assertSame( 200, $this->request( array( 'email' => 'new@example.org' ) )->get_status() );
 
 		// Never on a screen of the admin, whatever a plugin says.
@@ -122,7 +124,12 @@ class Tests_Login_AccountChanges extends WP_UnitTestCase {
 		$this->assertWPError( _wp_check_account_change( self::$user, 'thief@example.org', null ) );
 		$this->assertWPError( _wp_check_account_change( self::$user, null, 'of-the-thief', 'password' ) );
 		$this->assertWPError( _wp_check_two_factor_for_application_password( new WP_REST_Request() ) );
+
+		// Also with a plugin that says yes to everything.
+		add_filter( 'wp_is_request_of_program', '__return_true' );
+		$this->assertWPError( _wp_check_account_change( self::$user, 'thief@example.org', null ) );
 		unset( $_COOKIE[ AUTH_COOKIE ] );
+		$this->assertTrue( _wp_check_account_change( self::$user, 'new@example.org', null ), 'Without a cookie, the plugin decides.' );
 	}
 
 	public function test_an_application_password_needs_a_confirmation() {

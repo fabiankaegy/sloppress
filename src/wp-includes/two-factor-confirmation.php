@@ -170,18 +170,31 @@ function _wp_is_program() {
 		return false;
 	}
 
+	$uuid = rest_get_authenticated_app_password();
+	if ( $uuid && WP_Application_Passwords::get_user_application_password( get_current_user_id(), $uuid ) ) {
+		return true;
+	}
+
+	// With one of the cookies of a login, it is a browser, whatever a plugin says.
+	foreach ( array( 'logged_in', 'auth', 'secure_auth' ) as $scheme ) {
+		if ( wp_validate_auth_cookie( '', $scheme ) ) {
+			return false;
+		}
+	}
+
 	/**
 	 * Filters whether a program makes this request. It can then change passwords and email addresses, and create
 	 * application passwords, without a confirmation of the person.
 	 *
 	 * It is for a plugin that logs programs in with something else than an application password. Never return true for a
-	 * request with the cookies of a browser: somebody with a stolen session could then take over the account.
+	 * request of a browser: somebody with a stolen session could then take over the account. It does not run for a request
+	 * with an application password, or with the cookies of a login.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param bool $is_program Whether the request has an application password.
+	 * @param bool $is_program Whether it is a program. Default false.
 	 */
-	return (bool) apply_filters( 'wp_is_request_of_program', (bool) rest_get_authenticated_app_password() );
+	return (bool) apply_filters( 'wp_is_request_of_program', false );
 }
 
 /**
