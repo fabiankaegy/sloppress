@@ -226,10 +226,10 @@ function wp_admin_app_get_row_sorting() {
  * Enqueues what every screen of the app needs.
  */
 function wp_admin_app_enqueue() {
-	if ( wp_style_is( 'wp-admin-app' ) ) {
+	if ( has_action( 'admin_footer', 'wp_admin_app_print_prefetch_script' ) ) {
 		return;
 	}
-	wp_enqueue_style( 'wp-admin-app' );
+	wp_admin_app_enqueue_style( 'wp-admin-app' );
 	// Shows a post right after the click, while the page of the editor loads.
 	wp_enqueue_script( 'editor-first-frame' );
 	remove_action( 'admin_head', 'wp_prefetch_admin_assets' );
@@ -240,6 +240,22 @@ function wp_admin_app_enqueue() {
 	add_action( 'admin_print_styles', 'wp_admin_app_replace_transition', 0 );
 	// Scripts of the admin expect that everything they listen to is gone on the next screen.
 	wp_add_inline_script( 'jquery-core', (string) file_get_contents( ABSPATH . 'wp-admin/js/admin-app-listeners' . wp_scripts_get_suffix() . '.js' ) );
+}
+
+/**
+ * Enqueues a stylesheet of the app after the ones of WordPress and plugins, on every screen.
+ *
+ * Some screens prepare the app before `admin-header.php` adds the first stylesheet. The rules of the app have the
+ * same weight as many in `common.css`, so the order decides which ones count.
+ *
+ * @param string $handle The name of the stylesheet.
+ */
+function wp_admin_app_enqueue_style( $handle ) {
+	if ( did_action( 'admin_enqueue_scripts' ) ) {
+		wp_enqueue_style( $handle );
+	} else {
+		add_action( 'admin_enqueue_scripts', static fn() => wp_enqueue_style( $handle ), PHP_INT_MAX );
+	}
 }
 
 /**
@@ -321,7 +337,7 @@ function wp_admin_app_init( $request, $classic_url = '' ) {
 	wp_admin_app_enqueue();
 	$page_style = wp_get_admin_app_pages()[ $request['page'] ?? '' ]['script'] ?? '';
 	if ( wp_style_is( $page_style, 'registered' ) ) {
-		wp_enqueue_style( $page_style );
+		wp_admin_app_enqueue_style( $page_style );
 	}
 	add_action( 'in_admin_header', 'wp_admin_app_print_start_script', PHP_INT_MIN );
 
