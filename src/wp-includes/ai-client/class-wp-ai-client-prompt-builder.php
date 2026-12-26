@@ -21,6 +21,7 @@ use WordPress\AiClient\Providers\Models\DTO\ModelConfig;
 use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
 use WordPress\AiClient\Providers\ProviderRegistry;
 use WordPress\AiClient\Results\DTO\GenerativeAiResult;
+use WordPress\AiClient\Results\StreamedGenerativeAiResult;
 use WordPress\AiClient\Tools\DTO\FunctionDeclaration;
 use WordPress\AiClient\Tools\DTO\FunctionResponse;
 use WordPress\AiClient\Tools\DTO\WebSearch;
@@ -103,6 +104,9 @@ use WordPress\AiClient\Tools\DTO\WebSearch;
  * @method list<File>|WP_Error generate_speeches(?int $candidateCount = null) Generates multiple speech outputs from the prompt.
  * @method File|WP_Error generate_video() Generates a video from the prompt.
  * @method list<File>|WP_Error generate_videos(?int $candidateCount = null) Generates multiple videos from the prompt.
+ * @method StreamedGenerativeAiResult|WP_Error stream_generate_text_result() Streams a text result. Its chunks arrive while the model generates them.
+ * @method ModelInterface|WP_Error get_text_generation_model() Gets the model that generates the text for this prompt.
+ * @method StreamedGenerativeAiResult|WP_Error stream_resumable_text_result(?array $position = null) Streams a text result that another request can continue, where the model can do this. See wp_ai_client_generate_in_run().
  */
 class WP_AI_Client_Prompt_Builder extends WP_AI_Client_Builder {
 
@@ -131,6 +135,9 @@ class WP_AI_Client_Prompt_Builder extends WP_AI_Client_Builder {
 		'generate_speeches'             => true,
 		'generate_video'                => true,
 		'generate_videos'               => true,
+		'stream_generate_text_result'   => true,
+		'stream_resumable_text_result'  => true,
+		'get_text_generation_model'     => true,
 	);
 
 	/**

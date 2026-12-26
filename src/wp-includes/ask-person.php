@@ -36,11 +36,17 @@
  *     @type array  $fields  Optional. What to fill in, as the `properties` of a JSON Schema. Only texts, numbers,
  *                           booleans, and lists of choices. Without it, the person only agrees or not.
  *     @type array  $required Optional. The names of the fields that are required.
+ *     @type string $button  Optional. The word on the button that agrees, which is a verb such as `Publish`. Default
+ *                           `Answer` when there is something to fill in, because the person only says something then, and
+ *                           `Allow` otherwise.
  *     @type string $url     Optional. Where the person can do the same in the admin, when nobody can be asked.
+ *     @type bool   $is_from_model Optional. Whether a model wrote the question. Whoever shows it has to say that WordPress
+ *                           does not ask this.
  *     @type string $hint    Optional. What the agent can do instead, when nobody can be asked.
  * }
  * @return array|WP_Error What the person filled in, or an error: `person_needed`, with all of $args as `question` in its
- *                        data, or `person_declined`.
+ *                        data, or `person_declined`. The message of the first one has the question, which can have tags
+ *                        from a title in it, and is not escaped.
  */
 function wp_ask_person( $args ) {
 	$args = wp_parse_args(
@@ -50,10 +56,16 @@ function wp_ask_person( $args ) {
 			'message'  => '',
 			'fields'   => array(),
 			'required' => array(),
+			'button'   => '',
 			'url'      => '',
 			'hint'     => '',
 		)
 	);
+	// Titles and texts of a model are in it.
+	$args['message'] = _wp_clean_question( (string) $args['message'] );
+	if ( '' === $args['button'] ) {
+		$args['button'] = $args['fields'] ? __( 'Answer' ) : __( 'Allow' );
+	}
 
 	/**
 	 * Filters the answer of a person to a question of an ability.
@@ -65,6 +77,7 @@ function wp_ask_person( $args ) {
 	 *
 	 *     @type string $action  'accept', 'decline' or 'cancel'.
 	 *     @type array  $content What the person filled in.
+	 *     @type string $reason  Why the person said no, or what they want instead.
 	 * }
 	 * @param array      $args   The question. See wp_ask_person().
 	 */
@@ -72,6 +85,10 @@ function wp_ask_person( $args ) {
 
 	if ( is_array( $answer ) && 'cancel' === ( $answer['action'] ?? '' ) ) {
 		return new WP_Error( 'person_declined', __( 'Nobody answered the question, so nothing changed. Do not try again on your own. Say what is still to do.' ), array( 'status' => 403 ) );
+	}
+	if ( is_array( $answer ) && 'accept' !== ( $answer['action'] ?? '' ) && '' !== trim( (string) ( $answer['reason'] ?? '' ) ) ) {
+		/* translators: %s: What the person wrote. */
+		return new WP_Error( 'person_declined', sprintf( __( 'The person said no. Nothing changed. Do what they say instead: %s' ), trim( $answer['reason'] ) ), array( 'status' => 403 ) );
 	}
 	if ( is_array( $answer ) && 'accept' !== ( $answer['action'] ?? '' ) ) {
 		return new WP_Error( 'person_declined', __( 'The person said no. Nothing changed. Do not ask again, and ask them what they want instead.' ), array( 'status' => 403 ) );
@@ -103,6 +120,77 @@ function wp_ask_person( $args ) {
 		array(
 			'status'   => 409,
 			'question' => $args,
+		)
+	);
+}
+
+/**
+ * Registers the ability with which a model can ask the person something.
+ *
+ * It is not public: an app from outside has a person of its own to ask.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+function _wp_register_person_ask_ability(): void {
+	wp_register_ability(
+		'core/person-ask',
+		array(
+			'label'               => __( 'Ask the Person' ),
+			'description'         => __( 'Asks the person who gave you the task one question, and returns the answer. It can take days. Only ask for what you can not find out on the site, and what makes a difference for the result.' ),
+			'category'            => 'site',
+			'input_schema'        => array(
+				'type'                 => 'object',
+				'additionalProperties' => false,
+				'required'             => array( 'question' ),
+				'properties'           => array(
+					'question' => array(
+						'type'        => 'string',
+						'minLength'   => 1,
+						'maxLength'   => 500,
+						'description' => __( 'One short sentence, in the language of the person.' ),
+					),
+					'choices'  => array(
+						'type'        => 'array',
+						'maxItems'    => 6,
+						'items'       => array( 'type' => 'string' ),
+						'description' => __( 'Likely answers. The person can always write another one.' ),
+					),
+				),
+			),
+			'output_schema'       => array(
+				'type'       => 'object',
+				'properties' => array( 'answer' => array( 'type' => 'string' ) ),
+			),
+			'execute_callback'    => static function ( $input ) {
+				$field = array(
+					'type'      => 'string',
+					'minLength' => 1,
+				);
+				if ( ! empty( $input['choices'] ) ) {
+					$field['examples'] = array_values( $input['choices'] );
+				}
+				return wp_ask_person(
+					array(
+						'key'           => 'ask-' . md5( $input['question'] ),
+						// Any text can make the model ask for a password, so the question has to say who asks.
+						/* translators: %s: A question. */
+						'message'       => sprintf( __( 'The assistant wants to know: %s' ), '“' . str_replace( array( '“', '”' ), '"', $input['question'] ) . '”' ),
+						'is_from_model' => true,
+						'fields'        => array( 'answer' => $field ),
+						'required'      => array( 'answer' ),
+					)
+				);
+			},
+			'permission_callback' => 'is_user_logged_in',
+			'meta'                => array(
+				'annotations' => array(
+					'readonly'    => true,
+					'destructive' => false,
+					'idempotent'  => true,
+				),
+				'public'      => false,
+			),
 		)
 	);
 }
