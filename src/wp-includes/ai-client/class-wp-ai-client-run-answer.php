@@ -116,6 +116,7 @@ final class WP_AI_Client_Run_Answer {
 	 * @throws WP_Run_Pause When another request goes on.
 	 */
 	public function generate() {
+		$start = microtime( true );
 		$model = $this->prompt->get_text_generation_model();
 		if ( is_wp_error( $model ) ) {
 			return $model;
@@ -154,6 +155,8 @@ final class WP_AI_Client_Run_Answer {
 		} while ( ! $is_lost );
 
 		$this->run->needs_long( false );
+		// Another request can be the one that decides what to do now, and only this one knows how long it took.
+		$error->add_data( array( 'seconds' => round( microtime( true ) - $start ) ) + (array) $error->get_error_data() );
 		return $error;
 	}
 

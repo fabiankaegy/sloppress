@@ -566,6 +566,11 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 	 * Goes on with a run as if the time to wait was over.
 	 */
 	private function go_on( WP_Run $run ): WP_Run {
+		$this->skip_waits( $run );
+		return wp_work_on_run( $run );
+	}
+
+	private function skip_waits( WP_Run $run ): void {
 		global $wpdb;
 		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT seq, data FROM %i WHERE run_id = %s AND type = 'step' AND data LIKE %s", $wpdb->run_events, $run->id, '%until%' ) ) as $event ) {
 			$data                             = json_decode( $event->data, true );
@@ -580,7 +585,6 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 			);
 		}
 		$wpdb->update( $wpdb->runs, array( 'not_before' => 0 ), array( 'id' => $run->id ) );
-		return wp_work_on_run( $run );
 	}
 
 	public function test_a_provider_that_is_down_for_a_while_does_not_end_the_work() {
@@ -635,6 +639,32 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'The connection broke', current( $run->get_questions() )['message'] );
 		$this->assertCount( 2, $this->get_events( $run, 'restart' ), 'Nobody shows the half answers next to the whole one.' );
 		$this->assertSame( 'Done.', $this->answer( $run, true )->result );
+	}
+
+	/**
+	 * The request that waited for the provider is not the one that decides what to do after it.
+	 */
+	public function test_a_long_request_without_an_answer_counts_as_lost() {
+		global $wpdb;
+		$this->model->turns = array(
+			static function () {
+				sleep( 2 );
+				throw new NetworkException( 'Operation timed out' );
+			},
+		);
+		$run                = wp_start_run( 'test/agent' );
+		foreach ( array( 1, 2 ) as $paid ) {
+			wp_work_on_run( $run, 1 );
+			$this->assertSame( array( 'running', $paid ), array( $run->state, $this->model->paid ) );
+			$wpdb->query( $wpdb->prepare( "UPDATE %i SET data = REPLACE( data, '\"seconds\":2', '\"seconds\":61' ) WHERE run_id = %s", $wpdb->run_events, $run->id ) );
+			$this->go_on( $run );
+			if ( 1 === $paid ) {
+				// Only the time to wait began.
+				$this->assertSame( 1, $this->model->paid );
+				$this->skip_waits( $run );
+			}
+		}
+		$this->assertSame( array( 'waiting', 2 ), array( $run->state, $this->model->paid ) );
 	}
 
 	public function test_a_person_decides_when_the_provider_stays_away() {
