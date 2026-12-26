@@ -26,6 +26,7 @@ function wp_admin_app_add_connected_apps_page() {
 			'parent'     => 'users.php',
 			'title'      => __( 'Connected apps' ),
 			'capability' => 'read',
+			'script'     => 'wp-admin-app-connect',
 			'data'       => 'wp_admin_app_get_connected_apps_screen',
 		)
 	);
