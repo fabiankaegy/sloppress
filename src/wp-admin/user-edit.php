@@ -140,6 +140,23 @@ if ( IS_PROFILE_PAGE && isset( $_GET['newuseremail'] ) && $current_user->ID ) {
 	die();
 }
 
+// Someone with only a session can not change the password or the email address. This is before everything else, because
+// the hooks of a save send an email to a new address.
+if ( 'update' === $action && current_user_can( 'edit_user', $user_id ) ) {
+	check_admin_referer( 'update-user_' . $user_id );
+
+	$is_confirmed = _wp_check_account_change(
+		get_userdata( $user_id ),
+		isset( $_POST['email'] ) && is_string( $_POST['email'] ) ? wp_unslash( $_POST['email'] ) : null,
+		isset( $_POST['pass1'] ) && is_string( $_POST['pass1'] ) ? trim( $_POST['pass1'] ) : null,
+		isset( $_POST['account_confirmation'] ) && is_string( $_POST['account_confirmation'] ) ? wp_unslash( $_POST['account_confirmation'] ) : null
+	);
+	if ( is_wp_error( $is_confirmed ) ) {
+		$errors = $is_confirmed;
+		$action = 'not-confirmed';
+	}
+}
+
 switch ( $action ) {
 	case 'update':
 		check_admin_referer( 'update-user_' . $user_id );
@@ -767,6 +784,8 @@ switch ( $action ) {
 								</td>
 							</tr>
 							<?php endif; // End Show Password Fields. ?>
+
+							<?php _wp_print_account_confirmation_row( $profile_user ); ?>
 
 							<?php // Allow admins to send reset password link. ?>
 							<?php if ( ! IS_PROFILE_PAGE && true === wp_is_password_reset_allowed_for_user( $profile_user ) ) : ?>

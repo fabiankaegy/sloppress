@@ -232,7 +232,7 @@ class Tests_Login_TwoFactor extends WP_UnitTestCase {
 	public function test_an_application_password_needs_a_code() {
 		add_filter( 'wp_is_application_passwords_available', '__return_true' );
 		$this->log_in();
-		$this->assertSame( 201, $this->create_application_password()->get_status(), 'Without a second factor.' );
+		$this->assertSame( 201, $this->create_application_password( array( 'account_confirmation' => 'password' ) )->get_status(), 'Without a second factor.' );
 
 		list( , $codes ) = $this->turn_on();
 		$response        = $this->create_application_password();

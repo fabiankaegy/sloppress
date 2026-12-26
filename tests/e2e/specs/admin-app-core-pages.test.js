@@ -24,11 +24,19 @@ const getApp = ( page ) => page.locator( '#wp-admin-app' );
  * @param {Object} args  The request of the application.
  * @return {Promise<void>}
  */
-const visitRequest = ( admin, args ) =>
-	admin.visitAdminPage(
-		'authorize-application.php',
-		new URLSearchParams( args ).toString()
+const visitRequest = async ( admin, args ) => {
+	await admin.page.goto(
+		`/wp-admin/authorize-application.php?${ new URLSearchParams( args ) }`
 	);
+	// WordPress has to know that it is them, once in an hour.
+	if ( admin.page.url().includes( 'confirm_two_factor' ) ) {
+		await admin.page
+			.getByLabel( 'Your current password' )
+			.fill( 'password' );
+		await admin.page.getByRole( 'button', { name: 'Continue' } ).click();
+		await admin.page.waitForURL( /authorize-application\.php/ );
+	}
+};
 
 test.use( { extraHTTPHeaders: {} } );
 

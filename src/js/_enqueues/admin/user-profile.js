@@ -690,6 +690,32 @@
 	});
 
 	/*
+	 * A new password or email address needs a confirmation. The field for that only shows when one of them is different.
+	 */
+	$( function() {
+		var $row = $( '.user-confirm-wrap' ),
+			$form = $row.closest( 'form' );
+
+		function update() {
+			var email = $form.find( '#email' ).get( 0 ),
+				password = $form.find( '#pass1' ).get( 0 ),
+				isNeeded = !! ( email && email.value.trim().toLowerCase() !== email.defaultValue.trim().toLowerCase() ) ||
+					!! ( password && ! password.disabled && password.value );
+
+			$row.toggleClass( 'hide-if-js', ! isNeeded ).find( 'input' ).prop( 'required', isNeeded );
+		}
+
+		if ( $row.length ) {
+			// The buttons for a new password change the field after the click.
+			$form.on( 'input change pwupdate click', function() {
+				setTimeout( update );
+			} );
+			// Someone was faster than this script, or the browser has filled in what was there before.
+			update();
+		}
+	} );
+
+	/*
 	 * We need to generate a password as soon as the Reset Password page is loaded,
 	 * to avoid double clicking the button to retrieve the first generated password.
 	 * See ticket #39638.

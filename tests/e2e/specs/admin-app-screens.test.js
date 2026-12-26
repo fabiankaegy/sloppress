@@ -174,7 +174,9 @@ test.describe( 'Screens in the admin app', () => {
 		// The list is the one from before, with its search.
 		const list = page.locator( '.admin-app__terms' );
 		const term = ( letter ) =>
-			list.getByRole( 'row' ).filter( { hasText: `${ run } ${ letter }` } );
+			list
+				.getByRole( 'row' )
+				.filter( { hasText: `${ run } ${ letter }` } );
 		await expect( list.getByRole( 'row' ) ).toHaveCount( 3 );
 		await expect( list.getByRole( 'searchbox' ) ).toHaveValue( run );
 		await term( 'B' ).click();
@@ -314,6 +316,14 @@ test.describe( 'Screens in the admin app', () => {
 		await app
 			.getByRole( 'button', { name: 'Add application password' } )
 			.click();
+		// WordPress has to know that it is them.
+		await app.locator( '#new_application_password_code' ).fill( 'wrong' );
+		await app
+			.getByRole( 'button', { name: 'Add application password' } )
+			.click();
+		await expect( app ).toContainText( 'This password is not correct.' );
+		await app.locator( '#new_application_password_code' ).fill( password );
+		await loggedOutPage.keyboard.press( 'Enter' );
 		await expect( app ).toContainText( 'Your new password for Phone is:' );
 		const phone = app.getByRole( 'row' ).filter( { hasText: 'Phone' } );
 		loggedOutPage.on( 'dialog', ( dialog ) => dialog.accept() );
@@ -882,7 +892,9 @@ test.describe( 'Screens in the admin app', () => {
 		} );
 		const expectScreen = ( index ) =>
 			expect(
-				page.locator( '.wp-admin-notifications__notice' ).getByText( /^Screen/ )
+				page
+					.locator( '.wp-admin-notifications__notice' )
+					.getByText( /^Screen/ )
 			).toHaveText( `Screen ${ index }` );
 		const client = await page.context().newCDPSession( page );
 		const countDocuments = async () => {

@@ -163,6 +163,9 @@ class WP_Test_REST_Users_Controller extends WP_Test_REST_Controller_Testcase {
 	public function set_up() {
 		parent::set_up();
 		$this->endpoint = new WP_REST_Users_Controller();
+		// These requests are those of a program. For people with a browser, see Tests_Login_AccountChanges.
+		add_filter( 'wp_is_request_of_program', '__return_true' );
+		add_filter( 'wp_can_program_change_account', '__return_true' );
 	}
 
 	public function test_register_routes() {
