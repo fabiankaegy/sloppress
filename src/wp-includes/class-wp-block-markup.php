@@ -183,6 +183,7 @@ final class WP_Block_Markup {
 	 * - `unsupported_style`: The block does nothing with this part of the `style` attribute.
 	 * - `unsafe_html`: A link or an event handler runs a script.
 	 * - `raw_html`: There is a block for this HTML, or it has controls that nobody can change in the editor.
+	 * - `hidden_with_css`: The CSS of a block hides something that everybody can still find on the page.
 	 *
 	 * Rules and block styles that only exist in JavaScript are not known here.
 	 *

@@ -57,6 +57,7 @@
 	{
 		"docs/how-to-guides/README.md": [
 			{ "docs/how-to-guides/accessibility.md": [] },
+			{ "docs/how-to-guides/adding-a-way-to-log-in.md": [] },
 			{
 				"docs/how-to-guides/block-tutorial/README.md": [
 					{

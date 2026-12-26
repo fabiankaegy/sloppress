@@ -363,6 +363,8 @@ if ( ! is_multisite() ) {
 	<?php
 }
 
+wp_login_setting_row();
+
 $languages    = get_available_languages();
 $translations = wp_get_available_translations();
 if ( ! is_multisite() && defined( 'WPLANG' ) && '' !== WPLANG && 'en_US' !== WPLANG && ! in_array( WPLANG, $languages, true ) ) {
