@@ -330,12 +330,13 @@ function wp_admin_app_get_post_form_screen( $id ) {
 	}
 	$boxes = wp_admin_app_get_post_boxes( $post );
 	// The page has the markup, so that its scripts run.
-	$parts = $boxes ? array_intersect_key( $boxes, array_flip( array( 'hidden', 'top', 'content', 'main', 'side' ) ) ) : array();
+	$parts  = $boxes ? array_intersect_key( $boxes, array_flip( array( 'hidden', 'top', 'content', 'main', 'side' ) ) ) : array();
+	$labels = get_post_type_object( $post_type )->labels;
 	// The screen options have the boxes.
 	return ( $boxes ? array( 'hasScreenSettings' => true ) : array() ) + wp_admin_app_get_screen() + array(
-		'title'        => get_post_type_object( $post_type )->labels->edit_item,
+		'title'        => wp_admin_app_get_label( $labels->edit_item, $labels->singular_name ),
 		'parent'       => array(
-			'label' => get_post_type_object( $post_type )->labels->name,
+			'label' => $labels->name,
 			'url'   => wp_admin_app_post_list_url( $post_type ),
 		),
 		'classicUrl'   => add_query_arg( 'admin_screen', 'classic', get_edit_post_link( $id, 'raw' ) ),
@@ -437,9 +438,9 @@ function wp_admin_app_get_post_form( $post_type, $id, $new_post = null ) {
 		'form'             => array( 'fields' => $layout ) + $config,
 		'labels'           => array(
 			'name'      => $labels->name,
-			'add'       => $labels->add_new_item,
-			'edit'      => $labels->edit_item,
-			'view'      => $labels->view_item,
+			'add'       => wp_admin_app_get_label( $labels->add_new_item, $labels->singular_name ),
+			'edit'      => wp_admin_app_get_label( $labels->edit_item, $labels->singular_name ),
+			'view'      => wp_admin_app_get_label( $labels->view_item, $labels->singular_name ),
 			'updated'   => $labels->item_updated,
 			'published' => $labels->item_published,
 			'scheduled' => $labels->item_scheduled,

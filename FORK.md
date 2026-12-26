@@ -372,7 +372,7 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-cont
 
 ### Site facts
 
-**Intent:** A phone number, a price or an address is saved once, at Settings → Site Facts, and used in any text. When it changes there, every text has the new one.
+**Intent:** A phone number, a price or an address is saved once, at Settings → Site facts, and used in any text. When it changes there, every text has the new one.
 
 - **A fact is a name and one line of plain text.** There are no types. It is a source of the feature "Bits" (`core/site-facts`), so a writer types `//` and picks it, and a block can be connected to it. The facts come first in that list, because somebody made them for exactly this. `src/wp-settings.php` has the order.
 - **The key of a fact never changes,** also when it gets another name, and a new fact never gets the key of a deleted one. Otherwise a text would show another value.
@@ -897,6 +897,8 @@ A message does not repeat what the screen shows. When the button says "Saved" or
 
 - **Before the first draw:** The browser shows the page before the app has drawn the screen. Until then, the frame has an empty sheet where the panels come, so only the content appears. The class `wp-admin-app-page` is for that, and `start()` takes it away. There is no skeleton, because nothing knows the size of the rows.
 - **A click** never leads to an empty screen. The last one stays until the data and the script of the next one are there (`preloadFiles()`).
+- **Without a connection,** a click on a link shows a message, and the screen stays with everything that someone typed. The browser would show its own error page (`leavePage()`).
+- **The focus** stays on a tab when the next screen has the same tabs, also when it is another component (`admin-page.tsx`).
 - **Page loads** of the app have no view transition. The one of WordPress keeps the last page and ignores clicks until it is over, which took longer than the screen itself. The first frame still waits for the toolbar, so nobody sees half of the menu. Other screens still have it between them.
 - **Between screens,** the edge between two panels moves to its new place when a panel comes, goes, or gets another width (`panel-movement.ts`), and the content fades in (`style.css`). The new screen has its last size at once and can be used. What moves is a strip on top of it that ignores clicks. It does not use view transitions, because no browser gives clicks to an element while it is in one. No screen has to do anything for it, and none should have a movement of its own.
 - **The end of the classic screen:** Scripts of plugins add boxes to the end of `.wrap`, which is `#wp-admin-app-place` above the content here. `endObserver` moves what they put at its end to `#wp-admin-app-end`, below the content. A screen has only one `.wrap`, because jQuery adds a copy to each.
@@ -1169,7 +1171,7 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 - The number next to the title says what it counts, such as "15 posts" or "Showing 20 of 50 patterns" (`itemWords`). The words come from the labels of a post type or a taxonomy.
 - In a narrow table, a text gets up to 240 pixels, and the table scrolls. Otherwise, it had one word in each line.
 - The column of the actions is only as wide as its menu, and has no visible title. The other buttons lie on top of the row while the pointer or the focus is in it, so they cover no column before that, and nothing moves. They make room for what has the focus in the last column. On a touch screen, there is only the menu, so every item has one. "Edit" is only in the menu when the title already leads there.
-- On a phone, an item has its title first, and its marks and at most two values on the line below, such as the status and the date of a post. A post that has a mark and is published has no status, because only a different one is news. A number says what it counts, such as "3 posts" (`getPhoneUnit`). `phoneFields` of the list has them, and `PHONE_COLUMNS` in `list-screen.tsx` for the lists of WordPress. So a column that a plugin adds to one of these never shows up there by itself. A list that says nothing, such as one of a plugin, has its first two columns. There is no header, and the actions for selected items are at the bottom, so nothing moves.
+- On a phone, an item has its title first, and its marks and at most two values on the line below, such as the status and the date of a post, with a dot between them. A post that has a mark and is published has no status, because only a different one is news. A number says what it counts, such as "3 posts" (`getPhoneUnit`). `phoneFields` of the list has them, and `PHONE_COLUMNS` in `list-screen.tsx` for the lists of WordPress. So a column that a plugin adds to one of these never shows up there by itself. A list that says nothing, such as one of a plugin, has its first two columns. There is no header, and the actions for selected items are at the bottom, so nothing moves.
 
 `Empty` is the message on its own. The other screens use it, also when something did not load. A plugin that shows markup in its empty table keeps it.
 
