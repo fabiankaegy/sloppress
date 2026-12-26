@@ -9,6 +9,7 @@ import {
 	Dropdown,
 	FocalPointPicker,
 } from '@wordpress/components';
+import { useViewportMatch } from '@wordpress/compose';
 import { store as coreStore } from '@wordpress/core-data';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useState } from '@wordpress/element';
@@ -150,12 +151,14 @@ export default function FeaturedImageCrops() {
 	const [ crops ] = useSettings( 'featuredImageCrops' ) as [
 		ThemeCrop[] | undefined,
 	];
+	const isPhone = useViewportMatch( 'medium', '<' );
 	const [ anchor, setAnchor ] = useState< HTMLElement | null >( null );
 	// Next to the previews, so that all of them stay in view.
 	const popoverProps = {
 		anchor,
-		placement: 'left-start',
-		offset: 36,
+		// The sidebar has the whole width of a phone.
+		placement: isPhone ? 'bottom-start' : 'left-start',
+		offset: isPhone ? 8 : 36,
 		shift: true,
 	} as const;
 	const { featured, stored, pictures, isMissingInPreview } = useSelect(
@@ -299,6 +302,8 @@ export default function FeaturedImageCrops() {
 												alt=""
 												style={ {
 													aspectRatio,
+													// All have the same height, except for very wide ones.
+													width: `min(120px, 48px * (${ aspectRatio }))`,
 													objectPosition: `${
 														focalPoint.x * 100
 													}% ${ focalPoint.y * 100 }%`,

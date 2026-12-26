@@ -67,11 +67,13 @@
 		font-weight: var(--wpds-typography-font-weight-default);
 		line-height: var(--wpds-typography-line-height-xs);
 		white-space: normal;
+		text-align: start;
+		// A long name has more lines.
+		max-width: 120px;
+		overflow-wrap: anywhere;
 
 		img {
 			display: block;
-			height: 48px;
-			max-width: 120px;
 			object-fit: cover;
 			border-radius: var(--wpds-border-radius-sm);
 		}
