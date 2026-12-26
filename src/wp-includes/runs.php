@@ -475,22 +475,19 @@ function _wp_finish_request(): bool {
 /**
  * Lets a visit look after runs that nobody works on, after its answer.
  *
- * This is for sites that can not send requests to themselves, because WP-Cron does not work there either.
+ * It finds out sooner than WP-Cron when PHP died. On sites that can not send requests to themselves, WP-Cron does not
+ * work either, so the visit does the work there.
  *
  * @since 7.3.0
  * @access private
  */
 function _wp_continue_runs_after_visit(): void {
-	$due = wp_next_scheduled( WP_Run_Worker::CRON_HOOK );
 	// Nothing is scheduled on a site without runs, and this only reads an option that is loaded already.
-	if ( ! $due || $due > time() || wp_doing_cron() || wp_installing() || WP_Run_Worker::has_loopback() ) {
+	$due = wp_next_scheduled( WP_Run_Worker::CRON_HOOK );
+	if ( ! $due || wp_doing_cron() || wp_installing() || ! _wp_finish_request() ) {
 		return;
 	}
-
-	if ( ! _wp_finish_request() ) {
-		return;
-	}
-	WP_Run_Worker::continue_runs();
+	WP_Run_Worker::continue_after_visit( $due <= time() );
 }
 // Not in default-filters.php: when WordPress stops early, `shutdown` comes before this file is loaded.
 add_action( 'shutdown', '_wp_continue_runs_after_visit', 1000 );

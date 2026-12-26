@@ -1,5 +1,14 @@
 <?php
 
+if ( ! function_exists( 'fpm_get_status' ) ) {
+	/**
+	 * PHP-FPM has this function, and the command line does not.
+	 */
+	function fpm_get_status() {
+		return $GLOBALS['test_fpm_status'] ?? false;
+	}
+}
+
 /**
  * Tests work that takes longer than a request.
  *
@@ -597,6 +606,108 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 
 		add_filter( 'wp_max_runs', static fn() => 2 );
 		$this->assertFalse( WP_Run_Store::has_waiting( $run->id, false ), 'There is another place.' );
+	}
+
+	/**
+	 * A visit that has sent its answer. PHPUnit has no answer that it could end.
+	 */
+	private static function visit( bool $is_due = true ): void {
+		( new ReflectionProperty( WP_Run_Worker::class, 'has_looked' ) )->setValue( null, false );
+		WP_Run_Worker::continue_after_visit( $is_due );
+	}
+
+	public function test_a_visit_finds_a_new_worker_when_php_died() {
+		$requests = 0;
+		remove_all_filters( 'pre_http_request' );
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args ) use ( &$requests ) {
+				$requests += 'continue_run' === ( $args['body']['action'] ?? '' ) ? 1 : 0;
+				return new WP_Error( 'no', 'timed out' );
+			},
+			10,
+			2
+		);
+		$run = $this->start( static fn() => 1 );
+		$this->assertIsArray( WP_Run_Store::claim( $run->id, '1-alive' ) );
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->runs, array( 'wanted_until' => 0 ), array( 'id' => $run->id ) );
+		self::visit();
+		$this->assertSame( 0, $requests, 'Its worker is alive.' );
+
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->runs, array( 'worker_until' => time() - 1 ), array( 'id' => $run->id ) );
+		self::visit();
+		$this->assertSame( 1, $requests );
+		WP_Run_Worker::continue_after_visit( true );
+		$this->assertSame( 1, $requests, 'Once in each request is enough.' );
+		$this->assertFalse( $run->is_over(), 'The visit does not do it itself.' );
+	}
+
+	public function test_a_visit_goes_on_without_loopback_while_visitors_have_a_place() {
+		WP_Run_Worker::set_loopback_error( '403' );
+		$has_time = array();
+		$run      = $this->start(
+			static function ( WP_Run $run ) use ( &$has_time ) {
+				$worker  = ( new ReflectionMethod( $run, 'worker' ) )->invoke( $run, 'test' );
+				$started = new ReflectionProperty( $worker, 'started' );
+				foreach ( array( 5, WP_Run_Worker::LIMIT_WITH_BROWSER + 1 ) as $seconds ) {
+					$started->setValue( $worker, microtime( true ) - $seconds );
+					foreach ( array( false, array( 'idle-processes' => 0 ), array( 'idle-processes' => 1 ) ) as $GLOBALS['test_fpm_status'] ) {
+						$has_time[] = $run->has_time();
+					}
+				}
+				$has_time[] = $run->has_time( WP_Run_Worker::get_limit() + 10 );
+				return 1;
+			}
+		);
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->runs, array( 'wanted_until' => 0 ), array( 'id' => $run->id ) );
+		$GLOBALS['test_fpm_status'] = array( 'idle-processes' => 0 );
+		self::visit( false );
+		$run->refresh();
+		$this->assertSame( array( 'queued', array() ), array( $run->state, $has_time ), 'Somebody has worked a moment ago, and others need the place.' );
+		self::visit();
+		$run->refresh();
+		$this->assertSame( 'completed', $run->state );
+		$this->assertSame( array( true, true, true, false, false, true, false ), $has_time );
+		unset( $GLOBALS['test_fpm_status'] );
+	}
+
+	public function test_the_next_visit_is_due_sooner_when_loopback_does_not_work() {
+		wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, WP_Run_Worker::CRON_HOOK );
+		WP_Run_Worker::set_loopback_error( null );
+		$this->assertGreaterThan( time() + 4 * MINUTE_IN_SECONDS, wp_next_scheduled( WP_Run_Worker::CRON_HOOK ) );
+		WP_Run_Worker::set_loopback_error( '403' );
+		$this->assertLessThanOrEqual( time() + MINUTE_IN_SECONDS, wp_next_scheduled( WP_Run_Worker::CRON_HOOK ) );
+
+		wp_clear_scheduled_hook( WP_Run_Worker::CRON_HOOK );
+		WP_Run_Worker::set_loopback_error( '403' );
+		$this->assertFalse( wp_next_scheduled( WP_Run_Worker::CRON_HOOK ), 'Nothing is scheduled on a site without runs.' );
+	}
+
+	public function test_a_visit_between_two_others_stops_when_somebody_needs_the_place() {
+		WP_Run_Worker::set_loopback_error( '403' );
+		$did                        = array();
+		$GLOBALS['test_fpm_status'] = array( 'idle-processes' => 1 );
+		$run                        = $this->start(
+			static function ( WP_Run $run ) use ( &$did ) {
+				$did[] = $run->has_time();
+				// This one can not stop in the middle.
+				$run->needs_long();
+				$did[] = 'long';
+				return 1;
+			}
+		);
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->runs, array( 'wanted_until' => 0 ), array( 'id' => $run->id ) );
+		$due = time() + 30;
+		wp_clear_scheduled_hook( WP_Run_Worker::CRON_HOOK );
+		wp_schedule_single_event( $due, WP_Run_Worker::CRON_HOOK );
+		self::visit( false );
+		self::visit( false );
+		$this->assertSame( array( true ), $did, 'The second visit knows that it can not do it.' );
+		$this->assertSame( $due, wp_next_scheduled( WP_Run_Worker::CRON_HOOK ), 'Then a visit gets the place in any case.' );
+		$GLOBALS['test_fpm_status'] = array( 'idle-processes' => 2 );
+		self::visit( false );
+		$this->assertSame( array( true, true, 'long' ), $did );
+		unset( $GLOBALS['test_fpm_status'] );
 	}
 
 	public function test_cron_continues_runs_and_stops_when_there_are_none() {

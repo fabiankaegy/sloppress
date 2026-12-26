@@ -229,6 +229,21 @@ final class WP_Run_Worker {
 	private static bool $is_expected = false;
 
 	/**
+	 * Whether this request has looked for a run that needs a worker.
+	 *
+	 * @since 7.3.0
+	 */
+	private static bool $has_looked = false;
+
+	/**
+	 * How many seconds this request can work in any case, when it is a visit that has sent its answer. After that, it only
+	 * works while the next visitor has a place. Null for all other requests.
+	 *
+	 * @since 7.3.0
+	 */
+	private static ?int $visit_time = null;
+
+	/**
 	 * The newest revision that this request made of each post.
 	 *
 	 * @since 7.3.0
@@ -1106,7 +1121,31 @@ final class WP_Run_Worker {
 	 */
 	public function has_time( float $seconds = 0 ): bool {
 		$this->renew();
-		return ! $this->is_done && ! $this->is_wanted && microtime( true ) + $seconds < $this->end && ! $this->is_others_turn();
+		return ! $this->is_done && ! $this->is_wanted && microtime( true ) + $seconds < $this->end && ! $this->is_others_turn()
+			&& ! $this->is_visitors_turn();
+	}
+
+	/**
+	 * Whether this is a visit, and other visitors could need its place.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $places How many places have to be free.
+	 */
+	private function is_visitors_turn( int $places = 1 ): bool {
+		return null !== self::$visit_time && microtime( true ) - $this->started >= self::$visit_time && ! self::has_free_place( $places );
+	}
+
+	/**
+	 * Whether PHP can answer other visitors while this request works. Without PHP-FPM, nobody knows that.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $places How many of them.
+	 */
+	private static function has_free_place( int $places = 1 ): bool {
+		$status = function_exists( 'fpm_get_status' ) ? fpm_get_status() : false;
+		return is_array( $status ) && ( $status['idle-processes'] ?? 0 ) >= $places;
 	}
 
 	/**
@@ -1151,7 +1190,8 @@ final class WP_Run_Worker {
 	 */
 	public function needs_long( bool $needs_long ): void {
 		WP_Run_Store::update( $this->id, $this->token, array( 'needs_long' => (int) $needs_long ) );
-		if ( $needs_long && $this->listener && self::has_loopback() ) {
+		// A visit can not stop in the middle of it when somebody needs its place, so there has to be one more.
+		if ( $needs_long && ( ( $this->listener && self::has_loopback() ) || $this->is_visitors_turn( 2 ) ) ) {
 			$this->leave();
 		}
 	}
@@ -1242,6 +1282,8 @@ final class WP_Run_Worker {
 	 *                       that only paused. Default false.
 	 */
 	public static function expect( bool $can_wait = false ): void {
+		self::$has_looked = true;
+
 		$id = self::has_loopback() ? WP_Run_Store::get_next() : null;
 		if ( ! $id && $can_wait && self::has_loopback() ) {
 			$pause = WP_Run_Store::get_pause();
@@ -1294,6 +1336,12 @@ final class WP_Run_Worker {
 			$host['loopback_error']    = $error;
 		}
 		update_option( self::HOST_OPTION, $host, false );
+
+		if ( null !== $error && wp_next_scheduled( self::CRON_HOOK ) > time() + MINUTE_IN_SECONDS ) {
+			// Now a visit has to do the work, and that is due sooner.
+			wp_clear_scheduled_hook( self::CRON_HOOK );
+			self::expect_death();
+		}
 	}
 
 	/**
@@ -1313,22 +1361,61 @@ final class WP_Run_Worker {
 	 */
 	private static function expect_death(): void {
 		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
-			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::CRON_HOOK );
+			// Where a visit can do it after its answer, this is only for sites without visits. On a small host, the visit that
+			// starts WP-Cron has to wait for a second, because the run has the other place.
+			$can_visit = function_exists( 'fastcgi_finish_request' ) || function_exists( 'litespeed_finish_request' );
+			// Without loopback, it only says when a visit has to help again.
+			wp_schedule_single_event( time() + ( $can_visit && self::has_loopback() ? 5 : 1 ) * MINUTE_IN_SECONDS, self::CRON_HOOK );
 		}
+	}
+
+	/**
+	 * Looks after runs that nobody works on, in a request that has sent its answer already.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $is_due Whether nobody has worked for a while.
+	 */
+	public static function continue_after_visit( bool $is_due ): void {
+		if ( self::$has_looked ) {
+			// This request belongs to a run, and has found the next worker already.
+			return;
+		}
+		if ( self::has_loopback() ) {
+			self::expect();
+			return;
+		}
+		// Nobody waits for it, so it can take as long as any other worker without a browser. But a small host has only a few
+		// places, and visitors need them. So only what is due takes one in any case. See has_time().
+		if ( $is_due ) {
+			self::$visit_time = self::LIMIT_WITH_BROWSER;
+			self::continue_runs( self::get_limit() );
+		} elseif ( self::has_free_place() ) {
+			// This does not change when the next one is due. Otherwise, many visits that can do nothing would move it on and on.
+			self::$visit_time = 0;
+			$id               = WP_Run_Store::get_next();
+			if ( $id && ( ! WP_Run_Store::get( $id )['needs_long'] || self::has_free_place( 2 ) ) ) {
+				self::work( $id, self::get_limit() );
+				self::expect_at_end();
+			}
+		}
+		self::$visit_time = null;
 	}
 
 	/**
 	 * Continues runs that nobody works on. Runs with WP-Cron, or after the answer of another request.
 	 *
 	 * @since 7.3.0
+	 *
+	 * @param int|null $seconds Optional. How long it can work. By default, it takes less time than others, because other
+	 *                          events of WP-Cron wait for it.
 	 */
-	public static function continue_runs(): void {
+	public static function continue_runs( $seconds = null ): void {
 		wp_clear_scheduled_hook( self::CRON_HOOK );
 
 		$id = WP_Run_Store::get_next();
 		if ( $id ) {
-			// Other events of WP-Cron wait while this one works, so it takes less time.
-			self::work( $id, min( self::LIMIT_WITH_BROWSER, self::get_limit() ) );
+			self::work( $id, is_int( $seconds ) ? $seconds : min( self::LIMIT_WITH_BROWSER, self::get_limit() ) );
 			self::expect_at_end();
 		}
 
