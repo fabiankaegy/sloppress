@@ -24,6 +24,7 @@ import { showMessage } from './messages';
 import { ItemTitle, type ParentLink } from './page-title';
 import type { PanelWidth } from './panel';
 import { useMovementClass, watchPanels } from './panel-movement';
+import { usePluginActions, type PluginAction } from './plugin-actions';
 import { placePrinted } from './screen-data';
 import { Snackbars } from './snackbars';
 import type { AdminScreenState } from './use-admin-screen';
@@ -57,6 +58,8 @@ export interface ScreenData {
 	primaryAction?: { label: string; url: string } | null;
 	/** The other links next to the title of the classic screen. A button that a script listens to has no URL. */
 	links?: { label: string; url: string | null }[];
+	/** What plugins add to the header. */
+	headerActions?: PluginAction[];
 	/** The markup of the classic screen that the app shows. */
 	html?: string;
 	/** The same for a screen that the app draws, with the markup of plugins in some places. */
@@ -351,6 +354,7 @@ export function AdminScreen( {
 	const heading = title ?? data.title;
 	const [ listWidth, setListWidth ] = useListWidth( data.listWidth );
 	const overlays = useLoadedOverlays();
+	const plugins = usePluginActions( data.headerActions );
 	const movement = useMovementClass();
 	const Surface = ( form ? 'form' : 'div' ) as 'form';
 	const appRef = useRef< HTMLDivElement >( null );
@@ -390,13 +394,14 @@ export function AdminScreen( {
 					},
 				]
 			: [] ),
-		...actions
+		...[ ...actions, ...plugins.actions ]
 			.filter( ( { disabled } ) => ! disabled )
-			.map( ( { id, label, icon, onClick } ) => ( {
+			.map( ( { id, label, icon, href, onClick } ) => ( {
 				name: `core/admin-app/${ id }`,
 				label,
 				icon,
-				onRun: () => onClick(),
+				url: href,
+				onRun: href ? undefined : () => onClick(),
 			} ) ),
 		...( data.links ?? [] ).map( ( { label, url } ) => ( {
 			name: `core/admin-app/${ label }`,
@@ -413,7 +418,11 @@ export function AdminScreen( {
 		} ) ),
 	] );
 
+	const pluginButtons = plugins.actions.filter(
+		( { isPrimary } ) => isPrimary
+	);
 	const buttons: HeaderButton[] = [
+		...pluginButtons,
 		...actions.filter(
 			( { isPrimary, opensPanel } ) => isPrimary || opensPanel
 		),
@@ -439,7 +448,11 @@ export function AdminScreen( {
 	const mainButton =
 		buttons.find( ( { opensPanel } ) => opensPanel ) ??
 		buttons.find( ( { variant } ) => variant === 'primary' ) ??
-		buttons.find( ( { isPressed } ) => isPressed === undefined );
+		buttons.find(
+			( button ) =>
+				button.isPressed === undefined &&
+				! pluginButtons.includes( button as HeaderAction )
+		);
 	const menuButtons = [
 		...actions.filter( ( { isInFooter } ) => isInFooter ),
 		...buttons.filter(
@@ -535,7 +548,10 @@ export function AdminScreen( {
 							{ menu }
 							<ScreenMenu
 								data={ data }
-								actions={ actions.filter(
+								actions={ [
+									...actions,
+									...plugins.actions,
+								].filter(
 									( { isPrimary, opensPanel, isInFooter } ) =>
 										! isPrimary &&
 										! opensPanel &&
@@ -582,6 +598,7 @@ export function AdminScreen( {
 					/>
 				) }
 				{ panels }
+				{ plugins.dialog }
 				<Snackbars messages={ messages } onRemove={ removeMessage } />
 			</Surface>
 		</div>

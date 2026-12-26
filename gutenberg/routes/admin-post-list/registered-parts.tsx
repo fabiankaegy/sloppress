@@ -1,8 +1,7 @@
-import { Modal } from '@wordpress/components';
 import { useEvent } from '@wordpress/compose';
 import type { Action, Field, RenderModalProps } from '@wordpress/dataviews';
 import { Component, useEffect, useMemo, useState } from '@wordpress/element';
-import { waitForScripts } from '@wordpress/routes-admin-app';
+import { waitForScripts, watchNotices } from '@wordpress/routes-admin-app';
 import type { ComponentType, ReactNode } from 'react';
 import type { ListField, PostRecord, Screen } from './types';
 
@@ -17,9 +16,7 @@ interface Item {
  */
 type Parts = Record< string, any >;
 
-type Registry = Record< string, ( store: string ) => any > & {
-	subscribe: ( listener: () => void ) => () => void;
-};
+type Registry = Record< string, ( store: string ) => any >;
 
 /** The stores of WordPress. They are only on the page when a plugin needs them. */
 const getRegistry = () =>
@@ -170,7 +167,7 @@ function isEligible( parts: Parts, { record }: Item ) {
  * @param options.screen    The data of the screen.
  * @param options.onChange  Called when an action may have changed posts.
  * @param options.onMessage Gets the messages that plugins show.
- * @return What the list and its header get from plugins.
+ * @return What the list gets from plugins.
  */
 export function useRegisteredParts< T extends Item >( {
 	screen,
@@ -192,7 +189,6 @@ export function useRegisteredParts< T extends Item >( {
 		[ fields, pluginActions ]
 	);
 	const parts = useParts( modules );
-	const [ headerAction, setHeaderAction ] = useState< string >();
 	const onChange = useEvent( onChangeProp );
 	const onMessage = useEvent( onMessageProp );
 
@@ -201,17 +197,7 @@ export function useRegisteredParts< T extends Item >( {
 		if ( ! parts ) {
 			return;
 		}
-		const { subscribe, select, dispatch } = getRegistry();
-		return subscribe( () => {
-			for ( const { id, type, content } of select(
-				'core/notices'
-			).getNotices() ) {
-				if ( type === 'snackbar' ) {
-					void dispatch( 'core/notices' ).removeNotice( id );
-					onMessage( content );
-				}
-			}
-		} );
+		return watchNotices( onMessage );
 	}, [ parts, onMessage ] );
 
 	// The server sends the same ones with each answer. New fields would replace all of their cells.
@@ -251,12 +237,9 @@ export function useRegisteredParts< T extends Item >( {
 			onChange();
 		};
 		return pluginActions.flatMap( ( config ): Action< T >[] => {
-			const { modules: _, context, ...definition } = config;
+			const { modules: _, ...definition } = config;
 			const part = parts?.[ config.id ];
-			if (
-				context === 'page-header' ||
-				! ( part?.callback || part?.RenderModal )
-			) {
+			if ( ! ( part?.callback || part?.RenderModal ) ) {
 				return [];
 			}
 			const { RenderModal, callback, label, ...action } = {
@@ -302,49 +285,8 @@ export function useRegisteredParts< T extends Item >( {
 		} );
 	}, [ pluginActions, parts, onChange ] );
 
-	// The buttons are there before their code is.
-	const headerActions = pluginActions
-		.filter( ( { context } ) => context === 'page-header' )
-		.map( ( { id, label, isPrimary } ) => ( {
-			id,
-			label,
-			isPrimary: !! isPrimary,
-			disabled: ! parts?.[ id ],
-			onClick: () => {
-				const part = parts?.[ id ];
-				if ( part?.RenderModal ) {
-					setHeaderAction( id );
-				} else {
-					part?.callback?.( [], { registry: getRegistry() } );
-				}
-			},
-		} ) );
-
-	const open = headerAction ? parts?.[ headerAction ] : undefined;
-	const close = () => setHeaderAction( undefined );
-	const heading =
-		open?.modalHeader ??
-		pluginActions.find( ( { id } ) => id === headerAction )?.label;
 	return {
 		fields: pluginFields,
 		actions: listActions,
-		headerActions,
-		modal: open && (
-			<Modal
-				title={
-					typeof heading === 'function' ? heading( [] ) : heading
-				}
-				__experimentalHideHeader={ !! open.hideModalHeader }
-				focusOnMount={ open.modalFocusOnMount ?? true }
-				size={ open.modalSize ?? 'medium' }
-				onRequestClose={ close }
-			>
-				<open.RenderModal
-					items={ [] }
-					closeModal={ close }
-					onActionPerformed={ () => onChange() }
-				/>
-			</Modal>
-		),
 	};
 }
