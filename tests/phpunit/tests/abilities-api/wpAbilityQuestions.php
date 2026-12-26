@@ -288,8 +288,9 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'deleted for good' => array( 'core/content-delete', array( 'permanent' => true ), true ),
 			'to the trash'     => array( 'core/content-delete', array(), false ),
 			'deleted term'     => array( 'core/term-delete', array(), true ),
-			'who can register' => array( 'core/settings-update', array( 'users_can_register' => true ), true ),
-			'title'            => array( 'core/settings-update', array( 'title' => 'x' ), false ),
+			'who can register' => array( 'core/settings-update', array( 'data' => array( 'users_can_register' => true ) ), true ),
+			'title'            => array( 'core/settings-update', array( 'data' => array( 'title' => 'x' ) ), false ),
+			'address'          => array( 'core/settings-update', array( 'data' => array( 'email' => 'x@example.org' ) ), true ),
 			'publish'          => array( 'core/content-create', array( 'data' => array( 'status' => 'publish' ) ), false ),
 		);
 	}

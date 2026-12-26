@@ -323,17 +323,16 @@ final class WP_Ability_Content_Check {
 		if ( ! has_blocks( $after ) ) {
 			return;
 		}
-		$known = array_flip( self::get_outlines( $before ) );
-		foreach ( self::get_outlines( $after ) as $outline ) {
-			if ( isset( $known[ $outline ] ) ) {
-				continue;
-			}
+		// Nobody can write an element that counts as one of these.
+		$token = wp_generate_password( 32, false );
+		$known = self::get_outlines( $before, $token );
+		foreach ( array_diff_key( self::get_outlines( $after, $token ), $known ) as $outline => $expected ) {
 			$count     = 0;
-			$processor = new WP_HTML_Tag_Processor( $outline );
+			$processor = new WP_HTML_Tag_Processor( (string) $outline );
 			while ( $processor->next_tag( 'WBR' ) ) {
-				$count += true === $processor->get_attribute( 'data-block' ) ? 1 : 0;
+				$count += $token === $processor->get_attribute( 'data-block' ) ? 1 : 0;
 			}
-			if ( substr_count( $outline, '<wbr data-block>' ) !== $count ) {
+			if ( $expected !== $count ) {
 				$this->unsafe[ __( 'a block inside of a tag' ) ] = true;
 			}
 		}
@@ -351,15 +350,20 @@ final class WP_Ability_Content_Check {
 	 * @since 7.3.0
 	 *
 	 * @param string $content The content.
-	 * @return string[] HTML.
+	 * @param string $token   What only these elements have.
+	 * @return array<string, int> How many blocks are in each, by the HTML.
 	 */
-	private static function get_outlines( string $content ): array {
+	private static function get_outlines( string $content, string $token ): array {
+		$place    = "<wbr data-block=\"$token\">";
 		$blocks   = parse_blocks( $content );
-		$outlines = array( implode( '', array_map( static fn( array $block ): string => null === $block['blockName'] ? $block['innerHTML'] : '<wbr data-block>', $blocks ) ) );
+		$names    = array_filter( array_column( $blocks, 'blockName' ) );
+		$html     = implode( '', array_map( static fn( array $block ): string => null === $block['blockName'] ? $block['innerHTML'] : $place, $blocks ) );
+		$outlines = array( $html => count( $names ) );
 		while ( $blocks ) {
 			$block = array_shift( $blocks );
 			if ( $block['innerBlocks'] ) {
-				$outlines[] = implode( '', array_map( static fn( ?string $html ): string => $html ?? '<wbr data-block>', $block['innerContent'] ) );
+				$html              = implode( '', array_map( static fn( ?string $html ): string => $html ?? $place, $block['innerContent'] ) );
+				$outlines[ $html ] = count( $block['innerBlocks'] );
 				array_push( $blocks, ...$block['innerBlocks'] );
 			}
 		}
@@ -580,6 +584,8 @@ final class WP_Ability_Content_Check {
 	 */
 	private static function find_hosts_in_css( string $css ): array {
 		$hosts = array();
+		// CSS can write each character as a number, such as `\2f` for a slash.
+		$css .= ' ' . preg_replace_callback( '/\\\\([0-9a-f]{1,6})\s?/i', static fn( array $matches ): string => (string) mb_chr( (int) hexdec( $matches[1] ), 'UTF-8' ), $css );
 		// JSON can write a slash with a backslash before it.
 		if ( preg_match_all( '~(?:\b(?:https?|wss?|ftp):[/\\\\]*|[/\\\\]{2,})[^/\\\\?#\s"\'()<>,;]+~i', $css, $matches ) ) {
 			foreach ( $matches[0] as $address ) {

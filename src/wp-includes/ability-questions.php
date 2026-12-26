@@ -387,7 +387,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		),
 		'core/settings-update'            => array(
 			// Who can register with which role, and the address that can get a new password for the administrator.
-			static fn( $input ) => array_intersect_key( (array) $input, array_flip( array( 'users_can_register', 'default_role', 'email', 'admin_email' ) ) ) ? 'always' : true,
+			static fn( $input ) => _wp_has_powerful_setting( array_keys( (array) ( ( (array) $input )['data'] ?? array() ) ) ) ? 'always' : true,
 			/* translators: %s: Names and values. */
 			static fn( $input ): string => sprintf( __( 'Change these settings of the site? %s' ), _wp_describe_ability_input( $input ) ),
 		),
@@ -463,6 +463,28 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		};
 	}
 	return $args;
+}
+
+/**
+ * Checks if one of these settings can give somebody power over the site: who can register with which role, and the address
+ * that gets a new password for the administrator.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array<int|string> $names Names of settings, as an ability or the REST API calls them.
+ * @return bool Whether there is one.
+ */
+function _wp_has_powerful_setting( array $names ): bool {
+	$options  = array( 'users_can_register', 'default_role', 'admin_email', 'new_admin_email' );
+	$settings = get_registered_settings();
+	foreach ( $options as $option ) {
+		// The name can be another one than the one of the option.
+		foreach ( array( 'show_in_rest', 'show_in_abilities' ) as $place ) {
+			$options[] = $settings[ $option ][ $place ]['name'] ?? $option;
+		}
+	}
+	return (bool) array_intersect( array_map( 'strtolower', array_map( 'strval', $names ) ), array_map( 'strtolower', $options ) );
 }
 
 /**
