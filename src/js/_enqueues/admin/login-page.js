@@ -81,7 +81,7 @@
 
 	const setBusy = ( form, value ) => {
 		isBusy = value;
-		form.querySelector( '.submit' ).classList.toggle( 'is-busy', value );
+		form.querySelector( '.submit' )?.classList.toggle( 'is-busy', value );
 		form.setAttribute( 'aria-busy', value );
 	};
 
@@ -289,11 +289,25 @@
 			}
 			setBusy( step, true );
 		} );
+
+		// Someone stopped the request, with the Escape key or in the browser.
+		const stop = () => setBusy( step, false );
+		document.addEventListener( 'keydown', ( event ) => 'Escape' === event.key && stop() );
+		window.navigation?.addEventListener( 'navigateerror', stop );
+
 		window.addEventListener( 'pageshow', ( event ) => {
-			// Someone came back, and the answer from before does not work anymore.
-			if ( event.persisted ) {
-				window.location.reload();
+			if ( ! event.persisted ) {
+				return;
 			}
+			// Someone came back, and the answer from before does not work anymore. A reload could send the old code again.
+			const url = new URL( step.action );
+			for ( const name of [ 'redirect_to', 'interim-login', 'customize-login', 'way', 'for' ] ) {
+				const field = step.elements.namedItem( name );
+				if ( field ) {
+					url.searchParams.set( name, field.value );
+				}
+			}
+			window.location.replace( url );
 		} );
 
 		if ( code && error ) {
@@ -308,9 +322,9 @@
 			};
 			code.addEventListener( 'input', ( event ) => event.isComposing || sendWhenComplete() );
 
-			// It can be there before this script. After a reload or a step back, it is an old one.
+			// It can be there before this script. After a new code, a reload or a step back, it is an old one.
 			const [ navigation ] = window.performance.getEntriesByType( 'navigation' );
-			if ( navigation && 'navigate' === navigation.type ) {
+			if ( navigation && 'navigate' === navigation.type && ! document.getElementById( 'login-message' ) ) {
 				sendWhenComplete();
 			}
 		}

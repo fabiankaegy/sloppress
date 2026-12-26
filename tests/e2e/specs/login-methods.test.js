@@ -161,45 +161,76 @@ test.describe( 'Other ways to log in', () => {
 			await page.goto( '/wp-admin/edit.php' );
 			await expect( page.locator( '#login_error' ) ).toBeVisible();
 			await page.getByRole( 'link', { name: 'administrator' } ).click();
-			await logIn( page, admin );
 
-			await expect( page ).toHaveTitle( /Check your email/ );
-			// A code with all of its digits sends itself, and only once.
 			const posts = [];
 			page.on( 'request', ( request ) => {
-				if ( request.method() === 'POST' ) {
+				if (
+					request.method() === 'POST' &&
+					request.url().includes( 'login_step' )
+				) {
 					posts.push( request.url() );
 				}
 			} );
-			await page.getByLabel( 'Code' ).evaluate( ( field ) => {
-				field.value = '000000';
-				field.dispatchEvent( new Event( 'input', { bubbles: true } ) );
-				field.form.requestSubmit(); // The Enter key.
-			} );
-			await expect( page.locator( '#login_error' ) ).toBeVisible();
-			expect( posts ).toHaveLength( 1 );
-
-			let mails = await getMails( page, admin );
-			const [ first ] = mails.at( -1 ).match( /\b\d{6}\b/ );
-			// A browser can fill in the code before the script of the page runs. Each page gets the old one here.
-			await page.addInitScript( ( code ) => {
+			// A browser can fill in a code before the script of the page runs.
+			await page.addInitScript( () => {
 				const observer = new MutationObserver( () => {
 					const field = document.getElementById( 'two_factor_code' );
 					if ( field ) {
 						observer.disconnect();
-						field.value = code;
+						field.value = '000000';
 					}
 				} );
 				observer.observe( document, { childList: true, subtree: true } );
-			}, first );
-			posts.length = 0;
+			} );
+			await logIn( page, admin );
+
+			// A code with all of its digits sends itself, but not again after the error.
+			await expect( page ).toHaveTitle( /Check your email/ );
+			await expect( page.locator( '#login_error' ) ).toBeVisible();
+			await page.waitForLoadState();
+			await expect( page.getByLabel( 'Code' ) ).toHaveValue( '000000' );
+			expect( posts ).toHaveLength( 1 );
+
+			let mails = await getMails( page, admin );
+			const [ first ] = mails.at( -1 ).match( /\b\d{6}\b/ );
 			await page
 				.getByRole( 'button', { name: 'Send a new code' } )
 				.click();
-			// It sends itself once, and not again after the error.
-			await expect( page.locator( '#login_error' ) ).toBeVisible();
-			await expect( page.getByLabel( 'Code' ) ).toHaveValue( first );
+			// Here it is the old one, so only what someone enters is sent, and only once.
+			await expect( page.locator( '#login-message' ) ).toBeVisible();
+			await page.waitForLoadState();
+			await expect( page.getByLabel( 'Code' ) ).toHaveValue( '000000' );
 			expect( posts ).toHaveLength( 2 );
+
+			// Someone stops the request, and can send it again.
+			posts.length = 0;
+			const states = await page
+				.getByLabel( 'Code' )
+				.evaluate( ( field, code ) => {
+					const { form } = field;
+					const enter = () => {
+						field.value = code;
+						field.dispatchEvent(
+							new Event( 'input', { bubbles: true } )
+						);
+						return form.getAttribute( 'aria-busy' );
+					};
+					const before = enter();
+					window.stop();
+					field.dispatchEvent(
+						new KeyboardEvent( 'keydown', {
+							key: 'Escape',
+							bubbles: true,
+						} )
+					);
+					const stopped = form.getAttribute( 'aria-busy' );
+					const after = enter();
+					form.requestSubmit(); // The Enter key.
+					return [ before, stopped, after ];
+				}, first );
+			expect( states ).toEqual( [ 'true', 'false', 'true' ] );
+			await expect( page.locator( '#login_error' ) ).toBeVisible();
+			expect( posts ).toHaveLength( 1 );
 
 			mails = await getMails( page, admin );
 			const [ second ] = mails.at( -1 ).match( /\b\d{6}\b/ );
