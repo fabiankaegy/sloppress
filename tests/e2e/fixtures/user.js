@@ -24,14 +24,17 @@ export async function signIn( page, username, password ) {
 			baseURL.endsWith( '/' ) ? baseURL : `${ baseURL }/`
 		).href
 	);
-	const usernameField = page.getByLabel( 'Username or Email Address', {
+	const usernameField = page.getByLabel( 'Username or email address', {
 		exact: true,
 	} );
 	// Wait for WordPress's delayed autofocus before entering credentials.
 	await expect( usernameField ).toBeFocused();
 	await usernameField.fill( username );
 	await page.getByLabel( 'Password', { exact: true } ).fill( password );
-	await page.getByRole( 'button', { name: 'Log In', exact: true } ).click();
+	const login = page.url();
+	await page.getByRole( 'button', { name: 'Log in', exact: true } ).click();
+	// The login sends the form with a script, so Playwright does not wait for the next page on its own.
+	await page.waitForURL( ( url ) => url.href !== login );
 }
 
 async function findUserId( requestUtils, username ) {

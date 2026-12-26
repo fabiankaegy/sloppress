@@ -1,0 +1,988 @@
+/**
+ * The login screens.
+ *
+ * It draws the markup of these screens like the components of the design system (`gutenberg/packages/ui`): each part says
+ * which one. A test compares both, so change them together. `login.css`, `buttons.css` and `forms.css` are not on the
+ * page: these are only for sites that changed how the login looks (`_wp_get_login_look()`).
+ *
+ * The rules begin with `body.login` because plugins can bring `buttons.css` or `forms.css` along, after this file. It
+ * works in both directions.
+ */
+
+:root {
+	--login-text-body: var(--wpds-typography-font-weight-default) var(--wpds-typography-font-size-md) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-body);
+	--login-text-label: 500 var(--wpds-typography-font-size-md) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-body);
+	--login-text-title: var(--wpds-typography-font-weight-emphasis) var(--wpds-typography-font-size-xl) / var(--wpds-typography-line-height-lg) var(--wpds-typography-font-family-heading);
+	/* A smaller text makes iOS zoom into a field. */
+	--login-field-size: var(--wpds-typography-font-size-md);
+}
+
+@media (pointer: coarse) {
+
+	:root {
+		--login-field-size: 16px;
+	}
+}
+
+/* ── The sheet ── */
+
+html {
+	background: var(--wpds-color-foreground-content-neutral);
+}
+
+/* The page is as high as what is in it, so that the frame is around all of it and nothing scrolls over the edge. */
+body.login {
+	box-sizing: border-box;
+	min-height: calc(100vh - 2 * var(--wpds-dimension-gap-sm));
+	margin: var(--wpds-dimension-gap-sm);
+	padding: clamp(var(--wpds-dimension-padding-3xl), 12vh, 128px) 0 var(--wpds-dimension-padding-2xl);
+	border-radius: var(--wpds-border-radius-xl);
+	background: var(--wpds-color-background-surface-neutral);
+	color: var(--wpds-color-foreground-content-neutral);
+	font: var(--login-text-body);
+	overflow-wrap: break-word;
+	-webkit-font-smoothing: antialiased;
+}
+
+/* Like the admin, a phone has no frame. */
+@media screen and (max-width: 782px) {
+
+	html {
+		background: var(--wpds-color-background-surface-neutral);
+	}
+
+	body.login {
+		min-height: 100vh;
+		margin: 0;
+		padding-block-start: var(--wpds-dimension-padding-3xl);
+		border-radius: 0;
+	}
+}
+
+/* 312px for what is in it, because the widgets of captchas have 304px. */
+#login,
+body.login .language-switcher {
+	box-sizing: border-box;
+	width: min(360px, 100%);
+	margin-inline: auto;
+	padding-inline: var(--wpds-dimension-padding-2xl);
+}
+
+body.login :where(h1, h2, h3, p, ul, ol) {
+	margin: 0;
+}
+
+/* ── The logo and the title ── */
+
+body.login:not(.login-custom-logo) .wp-login-logo a {
+	display: block;
+	width: 56px;
+	height: 56px;
+	/* The picture has 9px of space around the logo. */
+	margin: 0 -9px var(--wpds-dimension-gap-sm);
+	border-radius: var(--wpds-border-radius-sm);
+	background: url(../images/wordpress-logo-login.svg) center / contain no-repeat;
+	overflow: hidden;
+	text-indent: 100%;
+	white-space: nowrap;
+}
+
+/*
+ * A site has its own logo. Its CSS was made for the one of WordPress, so it finds the same size and the same way to show
+ * a picture. This weighs as much as `.login h1 a`, which most of them use, and comes before.
+ */
+:where(.login-custom-logo).login h1 a {
+	display: block;
+	width: 84px;
+	height: 84px;
+	margin: 0 0 var(--wpds-dimension-gap-lg);
+	background: left top / 84px no-repeat;
+	overflow: hidden;
+	text-indent: -9999px;
+}
+
+:where(.login-custom-logo.rtl).login h1 a {
+	background-position: right top;
+}
+
+body.login .login-title {
+	color: var(--wpds-color-foreground-content-neutral-strong);
+	font: var(--login-text-title);
+	text-wrap: balance;
+	overflow-wrap: anywhere;
+}
+
+/* What to do on this screen, like the sentence in the header of a screen of the admin. */
+body.login .login-instructions {
+	margin-block-start: var(--wpds-dimension-gap-xs);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	text-wrap: pretty;
+}
+
+/* The text of an answer that has no form, such as for a confirmed request. */
+body.login .login-title ~ p:not([class], [id]) {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+	text-wrap: pretty;
+}
+
+/* ── Messages: `Notice` ── */
+
+body.login :is(.notice, .message, .success):not(.login-instructions) {
+	--login-notice-icon: var(--wpds-color-foreground-content-info-weak);
+
+	box-sizing: border-box;
+	margin-block-start: var(--wpds-dimension-gap-lg);
+	padding: var(--wpds-dimension-padding-md);
+	border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-info);
+	border-radius: var(--wpds-border-radius-lg);
+	background-color: var(--wpds-color-background-surface-info-weak);
+	color: var(--wpds-color-foreground-content-info);
+	text-wrap: pretty;
+}
+
+body.login :is(.notice-success, .success):not(.login-instructions) {
+	--login-notice-icon: var(--wpds-color-foreground-content-success-weak);
+
+	border-color: var(--wpds-color-stroke-surface-success);
+	background-color: var(--wpds-color-background-surface-success-weak);
+	color: var(--wpds-color-foreground-content-success);
+}
+
+body.login .notice-warning:not(.login-instructions) {
+	--login-notice-icon: var(--wpds-color-foreground-content-warning-weak);
+
+	border-color: var(--wpds-color-stroke-surface-warning);
+	background-color: var(--wpds-color-background-surface-warning-weak);
+	color: var(--wpds-color-foreground-content-warning);
+}
+
+body.login .notice-error:not(.login-instructions) {
+	--login-notice-icon: var(--wpds-color-foreground-content-error-weak);
+
+	border-color: var(--wpds-color-stroke-surface-error);
+	background-color: var(--wpds-color-background-surface-error-weak);
+	color: var(--wpds-color-foreground-content-error);
+}
+
+/* Those of plugins have no icon, and can have a text without a paragraph. */
+body.login .notice:has(> .login-notice-text) {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-items: start;
+}
+
+body.login .notice > svg {
+	margin-inline-end: var(--wpds-dimension-gap-xs);
+	color: var(--login-notice-icon);
+}
+
+/* The first line is in the middle of the icon. */
+body.login .login-notice-text {
+	min-width: 0;
+	padding-block: calc((24px - var(--wpds-typography-line-height-sm)) / 2);
+}
+
+body.login .login-error-list {
+	padding: 0;
+	list-style: none;
+}
+
+body.login :is(.notice, .message, .success) :is(p, li) + :is(p, li) {
+	margin-block-start: var(--wpds-dimension-gap-xs);
+}
+
+body.login :is(.notice, .message, .success) a {
+	color: inherit;
+}
+
+/* ── The form ── */
+
+/* Plugins put things on top of a form, so it is what these are positioned in. */
+body.login #login form {
+	position: relative;
+	margin-block-start: var(--wpds-dimension-gap-xl);
+}
+
+/* The space between the parts of a form, also between those of plugins. */
+body.login :where(#login form) > * {
+	margin-block: 0 var(--wpds-dimension-gap-lg);
+}
+
+body.login #login form > .submit {
+	margin-block: var(--wpds-dimension-gap-xl) 0;
+}
+
+/* Labels: `Field.Label`, with the type that the admin has for it. */
+body.login label {
+	display: block;
+	width: fit-content;
+	margin-block-end: var(--wpds-dimension-gap-sm);
+	color: var(--wpds-color-foreground-content-neutral);
+	font: var(--login-text-label);
+}
+
+/* Fields: `Input`. */
+body.login :is(.input, select, textarea, input:is([type="text"], [type="password"], [type="email"], [type="tel"], [type="url"], [type="number"], [type="search"], :not([type]))) {
+	box-sizing: border-box;
+	width: 100%;
+	height: var(--wpds-dimension-size-lg);
+	margin: 0;
+	padding: 0 var(--wpds-dimension-padding-md);
+	border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-interactive-neutral);
+	border-radius: var(--wpds-border-radius-sm);
+	background-color: var(--wpds-color-background-interactive-neutral);
+	box-shadow: none;
+	color: var(--wpds-color-foreground-interactive-neutral);
+	font-family: var(--wpds-typography-font-family-body);
+	font-size: var(--login-field-size);
+	line-height: normal;
+	appearance: none;
+}
+
+body.login :is(.input, select, textarea, input):not([type="checkbox"], [type="radio"], [type="submit"], [type="button"]):hover {
+	background-color: var(--wpds-color-background-interactive-neutral-active);
+	border-color: var(--wpds-color-stroke-interactive-neutral-active);
+}
+
+/* Edge has a button of its own. */
+body.login input::-ms-reveal {
+	display: none;
+}
+
+body.login input::placeholder {
+	color: var(--wpds-color-foreground-interactive-neutral-weak);
+	opacity: 1;
+}
+
+body.login :is(.input, input)[aria-invalid="true"]:not([type="checkbox"]) {
+	--focus-color: var(--wpds-color-stroke-interactive-error);
+
+	border-color: var(--wpds-color-stroke-interactive-error);
+}
+
+body.login :is(.input, input)[aria-invalid="true"]:not([type="checkbox"]):hover {
+	border-color: var(--wpds-color-stroke-interactive-error-active);
+}
+
+/* An address and a name are always from left to right, at the side where the text of the page starts. */
+body.login .input.ltr {
+	direction: ltr;
+}
+
+body.login.rtl .input.ltr {
+	text-align: right;
+}
+
+/* The ring around what has the focus: `outset-ring--focus`. */
+body.login :is(a, button, .button, input, select, textarea, .input):focus {
+	outline: var(--wpds-border-width-focus) solid var(--focus-color, var(--wpds-color-stroke-focus));
+	outline-offset: var(--wpds-border-width-focus);
+	box-shadow: none;
+}
+
+body.login :is(a, .button):focus:active {
+	outline: none;
+}
+
+/* The button in a password: `IconButton`, at the end of the field. */
+body.login .wp-pwd {
+	position: relative;
+}
+
+body.login .js-ready .wp-pwd .input,
+body.login.js .wp-pwd .input {
+	padding-inline-end: calc(var(--wpds-dimension-size-lg) + var(--wpds-dimension-padding-xs));
+}
+
+/* The button is at the other side of a password that is always from left to right. */
+body.login.js.rtl .wp-pwd .input.ltr {
+	padding-inline: calc(var(--wpds-dimension-size-lg) + var(--wpds-dimension-padding-xs)) var(--wpds-dimension-padding-md);
+}
+
+body.login :is(.wp-hide-pw, .wp-tooltip__toggle, .wp-tooltip__close) {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 24px;
+	min-width: 0;
+	height: 24px;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-interactive-neutral-weak);
+	color: var(--wpds-color-foreground-interactive-neutral);
+	cursor: var(--wpds-cursor-control);
+}
+
+body.login :is(.wp-hide-pw, .wp-tooltip__toggle, .wp-tooltip__close):is(:hover, :active, :focus) {
+	background: var(--wpds-color-background-interactive-neutral-weak-active);
+	color: var(--wpds-color-foreground-interactive-neutral-active);
+}
+
+body.login .wp-hide-pw {
+	position: absolute;
+	inset-block-start: 8px;
+	inset-inline-end: 8px;
+}
+
+/* A larger place to hit, without another button in it. */
+body.login .wp-hide-pw::after {
+	content: "";
+	position: absolute;
+	inset: -8px;
+}
+
+/* These elements have the classes of WordPress because its scripts look for them. The icons are in them. */
+body.login .dashicons {
+	display: contents;
+}
+
+body.login .dashicons::before {
+	content: none;
+}
+
+body.login .dashicons-visibility .login-icon-hide,
+body.login .dashicons-hidden .login-icon-show,
+body.login .dashicons-translation {
+	display: none;
+}
+
+body.login svg {
+	flex-shrink: 0;
+}
+
+/* The script adds it to the password. */
+body.login .caps-warning {
+	display: none;
+	margin-block-start: var(--wpds-dimension-gap-sm);
+	font-size: var(--wpds-typography-font-size-sm);
+	line-height: var(--wpds-typography-line-height-xs);
+}
+
+body.login .caps-icon svg {
+	float: inline-start;
+	width: 16px;
+	height: 16px;
+	margin-inline-end: var(--wpds-dimension-gap-xs);
+	fill: currentColor;
+	stroke: none;
+}
+
+/* ── A checkbox: `Checkbox` with its label ── */
+
+body.login input[type="checkbox"] {
+	position: relative;
+	flex-shrink: 0;
+	box-sizing: border-box;
+	width: var(--wpds-dimension-size-2xs);
+	min-width: 0;
+	height: var(--wpds-dimension-size-2xs);
+	margin: 0;
+	padding: 0;
+	border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-interactive-neutral);
+	border-radius: min(var(--wpds-border-radius-sm), 2px);
+	background-color: var(--wpds-color-background-interactive-neutral);
+	box-shadow: none;
+	cursor: var(--wpds-cursor-control);
+	appearance: none;
+}
+
+body.login input[type="checkbox"]:hover {
+	background-color: var(--wpds-color-background-interactive-neutral-active);
+	border-color: var(--wpds-color-stroke-interactive-neutral-active);
+}
+
+body.login input[type="checkbox"]:checked {
+	border-color: transparent;
+	background-color: var(--wpds-color-background-interactive-brand-strong);
+	color: var(--wpds-color-foreground-interactive-brand-strong);
+}
+
+body.login input[type="checkbox"]:disabled {
+	border-color: var(--wpds-color-stroke-interactive-neutral-disabled);
+	background-color: var(--wpds-color-background-interactive-neutral-disabled);
+	color: var(--wpds-color-foreground-interactive-neutral-disabled);
+	cursor: auto;
+}
+
+/* The icon `check`. An input can not have an SVG in it. */
+body.login input[type="checkbox"]:checked::before {
+	content: "";
+	position: absolute;
+	inset: calc(-1 * var(--wpds-border-width-xs));
+	margin: 0;
+	background: currentColor;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 4 16 16' fill='none' stroke='%23000' stroke-width='1.5'%3E%3Cpath d='M7 12L10 15L17 8'/%3E%3C/svg%3E") center / 100% no-repeat;
+}
+
+body.login input[type="checkbox"]::after {
+	content: "";
+	position: absolute;
+	inset: calc((var(--wpds-dimension-size-2xs) - 24px) / 2);
+}
+
+@media (forced-colors: active) {
+
+	body.login input[type="checkbox"]:checked::before {
+		forced-color-adjust: none;
+		background: CanvasText;
+	}
+
+	body.login input[type="checkbox"]:disabled {
+		border-color: GrayText;
+	}
+
+	body.login input[type="checkbox"]:disabled::before {
+		background: GrayText;
+	}
+}
+
+body.login .forgetmenot {
+	display: flex;
+	align-items: center;
+}
+
+/* The space between the checkbox and its text belongs to the text, so that a click there works too. */
+body.login .forgetmenot label {
+	margin: 0;
+	padding-inline: var(--wpds-dimension-gap-sm) var(--wpds-dimension-gap-xs);
+	font: var(--login-text-body);
+	cursor: var(--wpds-cursor-control);
+}
+
+/* ── Buttons: `Button` ── */
+
+body.login :is(.button, .login-next-step, input[type="submit"], input[type="button"]):not(.wp-hide-pw) {
+	--login-button: var(--wpds-color-background-interactive-neutral-weak);
+	--login-button-active: var(--wpds-color-background-interactive-neutral-weak-active);
+	--login-button-disabled: var(--wpds-color-background-interactive-neutral-weak-disabled);
+	--login-button-text: var(--wpds-color-foreground-interactive-neutral);
+	--login-button-text-active: var(--wpds-color-foreground-interactive-neutral-active);
+	--login-button-text-disabled: var(--wpds-color-foreground-interactive-neutral-disabled);
+	--login-button-edge: var(--wpds-color-stroke-interactive-neutral);
+	--login-button-edge-active: var(--wpds-color-stroke-interactive-neutral-active);
+	--login-button-edge-disabled: var(--wpds-color-stroke-interactive-neutral-disabled);
+
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--wpds-dimension-gap-sm);
+	box-sizing: border-box;
+	min-width: calc(4ch + 2 * var(--wpds-dimension-padding-md));
+	max-width: 100%;
+	min-height: var(--wpds-dimension-size-lg);
+	margin: 0;
+	padding: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-md);
+	border: 1px solid var(--login-button-edge);
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--login-button);
+	box-shadow: none;
+	color: var(--login-button-text);
+	font: var(--wpds-typography-font-weight-emphasis) var(--wpds-typography-font-size-md) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-body);
+	text-align: center;
+	text-decoration: none;
+	text-shadow: none;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	cursor: var(--wpds-cursor-control);
+	appearance: none;
+}
+
+body.login :is(.button-primary, .login-next-step, #wp-submit):not(.wp-hide-pw) {
+	--login-button: var(--wpds-color-background-interactive-brand-strong);
+	--login-button-active: var(--wpds-color-background-interactive-brand-strong-active);
+	--login-button-disabled: var(--wpds-color-background-interactive-brand-strong-disabled);
+	--login-button-text: var(--wpds-color-foreground-interactive-brand-strong);
+	--login-button-text-active: var(--wpds-color-foreground-interactive-brand-strong-active);
+	--login-button-text-disabled: var(--wpds-color-foreground-interactive-brand-strong-disabled);
+	--login-button-edge: var(--login-button);
+	--login-button-edge-active: var(--login-button-active);
+	--login-button-edge-disabled: var(--login-button-disabled);
+}
+
+body.login :is(.button, .login-next-step, input[type="submit"], input[type="button"]):not(.wp-hide-pw):is(:hover, :active, :focus) {
+	border-color: var(--login-button-edge-active);
+	background: var(--login-button-active);
+	color: var(--login-button-text-active);
+}
+
+body.login :is(.button, .login-next-step, input[type="submit"], input[type="button"]):not(.wp-hide-pw):disabled {
+	border-color: var(--login-button-edge-disabled);
+	background: var(--login-button-disabled);
+	color: var(--login-button-text-disabled);
+	cursor: default;
+}
+
+@media (forced-colors: active) {
+
+	body.login :is(.button, .login-next-step, input[type="submit"], input[type="button"]):not(.wp-hide-pw):disabled {
+		border-color: GrayText;
+		color: GrayText;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+
+	body.login :is(.button, .login-next-step, input[type="submit"], input[type="button"]) {
+		transition: color 0.1s ease-out;
+	}
+}
+
+body.login #login form > .submit .button-primary {
+	width: 100%;
+}
+
+/* The link of a message that has nothing else to do. */
+body.login #login .login-instructions .login-next-step {
+	display: flex;
+	margin-block-start: var(--wpds-dimension-gap-xl);
+}
+
+/* The text stays for screen readers, and the size of the button too. */
+body.login .is-busy > #wp-submit {
+	color: transparent;
+}
+
+body.login .submit {
+	position: relative;
+}
+
+body.login .submit.is-busy::after {
+	content: "";
+	position: absolute;
+	inset-block-end: 12px;
+	inset-inline-start: calc(50% - 8px);
+	box-sizing: border-box;
+	width: 16px;
+	height: 16px;
+	border: 1.5px solid var(--wpds-color-foreground-interactive-brand-strong);
+	border-block-start-color: transparent;
+	border-radius: 50%;
+	pointer-events: none;
+	animation: login-busy 1s linear infinite;
+}
+
+@keyframes login-busy {
+
+	to {
+		rotate: 1turn;
+	}
+}
+
+/* Without a movement, three dots. */
+@media (prefers-reduced-motion: reduce) {
+
+	body.login .submit.is-busy::after {
+		inset-inline-start: calc(50% - 2px);
+		inset-block-end: 18px;
+		width: 4px;
+		height: 4px;
+		border: 0;
+		background: var(--wpds-color-foreground-interactive-brand-strong);
+		box-shadow: 8px 0 var(--wpds-color-foreground-interactive-brand-strong), -8px 0 var(--wpds-color-foreground-interactive-brand-strong);
+		animation: none;
+	}
+}
+
+/* ── Links: `Link` ── */
+
+body.login a:not(.button) {
+	border-radius: var(--wpds-border-radius-sm);
+	text-decoration-line: underline;
+	text-decoration-thickness: from-font;
+	text-underline-offset: 0.2em;
+}
+
+body.login :where(a:not(.button)) {
+	color: var(--wpds-color-foreground-interactive-brand);
+}
+
+body.login :where(a:not(.button):is(:hover, :active)) {
+	color: var(--wpds-color-foreground-interactive-brand-active);
+}
+
+/* ── Below the form ── */
+
+#nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-lg);
+	margin-block-start: var(--wpds-dimension-gap-lg);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+#backtoblog,
+body.login .privacy-policy-page-link {
+	margin-block-start: var(--wpds-dimension-gap-md);
+}
+
+#backtoblog {
+	margin-block-start: var(--wpds-dimension-gap-2xl);
+}
+
+body.login :is(#backtoblog, .privacy-policy-page-link) a {
+	color: var(--wpds-color-foreground-interactive-neutral-weak);
+	text-decoration-line: none;
+}
+
+body.login :is(#backtoblog, .privacy-policy-page-link) a:hover {
+	color: var(--wpds-color-foreground-interactive-neutral);
+	text-decoration-line: underline;
+}
+
+/* People need it once, so it is as quiet as the links: `Select` with the variant `minimal`. */
+body.login .language-switcher {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+}
+
+#language-switcher {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+body.login .language-switcher label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	clip-path: inset(50%);
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+body.login .login-select {
+	position: relative;
+	/* The text is on the line of the others. */
+	margin-inline-start: calc(-1 * var(--wpds-dimension-padding-sm));
+	max-width: calc(100% + var(--wpds-dimension-padding-sm));
+	min-width: 0;
+}
+
+body.login .login-select select {
+	width: auto;
+	max-width: 100%;
+	height: var(--wpds-dimension-size-md);
+	padding-inline: var(--wpds-dimension-padding-sm) 28px;
+	border-color: transparent;
+	background: transparent;
+	color: var(--wpds-color-foreground-interactive-neutral-weak);
+	text-overflow: ellipsis;
+	cursor: var(--wpds-cursor-control);
+	field-sizing: content;
+}
+
+body.login .login-select select:hover {
+	border-color: transparent;
+	background: var(--wpds-color-background-interactive-neutral-weak-active);
+	color: var(--wpds-color-foreground-interactive-neutral);
+}
+
+body.login .login-select svg {
+	position: absolute;
+	inset-block-start: calc((var(--wpds-dimension-size-md) - 24px) / 2);
+	inset-inline-end: 2px;
+	color: var(--wpds-color-foreground-interactive-neutral-weak);
+	pointer-events: none;
+}
+
+/* A finger needs 44px. The space between the links belongs to them. */
+@media (pointer: coarse) {
+
+	body.login :is(#nav, #backtoblog, .privacy-policy-page-link) a {
+		position: relative;
+	}
+
+	body.login :is(#nav, #backtoblog, .privacy-policy-page-link) a::after {
+		content: "";
+		position: absolute;
+		inset: -12px -6px;
+	}
+
+	#nav {
+		row-gap: 24px;
+	}
+
+	body.login .privacy-policy-page-link {
+		margin-block-start: 24px;
+	}
+
+	body.login .language-switcher {
+		margin-block-start: 12px;
+	}
+
+	/* iOS zooms in on text below 16px. So it has that size, and only looks as small as the links. */
+	body.login .login-select {
+		--login-select-scale: 0.8125;
+
+		margin-inline-start: calc(-1 * var(--login-select-scale) * var(--wpds-dimension-padding-sm));
+		transform: scale(var(--login-select-scale));
+		transform-origin: 0 0;
+	}
+
+	body.login.rtl .login-select {
+		transform-origin: 100% 0;
+	}
+
+	body.login .login-select select {
+		height: calc(44px / var(--login-select-scale));
+	}
+
+	body.login .login-select svg {
+		inset-block-start: calc((44px / var(--login-select-scale) - 24px) / 2);
+	}
+}
+
+/* ── The explanation of a field: `Popover` ── */
+
+body.login .wp-tooltip {
+	display: inline-flex;
+}
+
+body.login .wp-tooltip__bubble {
+	box-sizing: border-box;
+	max-width: min(280px, calc(100vw - 32px));
+	margin: auto;
+	padding: var(--wpds-dimension-padding-lg);
+	border: 1px solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	box-shadow: 0 2px 3px rgb(0 0 0 / 5%), 0 4px 5px rgb(0 0 0 / 4%), 0 12px 12px rgb(0 0 0 / 3%), 0 16px 16px rgb(0 0 0 / 2%);
+	color: var(--wpds-color-foreground-content-neutral);
+	text-wrap: pretty;
+}
+
+/* The name of the button, which only shows for a pointer: `Tooltip`. */
+body.login .wp-tooltip__hint {
+	padding: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-sm);
+	border: 0;
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	font-size: var(--wpds-typography-font-size-sm);
+	line-height: var(--wpds-typography-line-height-xs);
+}
+
+body.login .wp-tooltip__bubble:not(.wp-tooltip__hint) .wp-tooltip__text {
+	display: block;
+	padding-inline-end: var(--wpds-dimension-padding-2xl);
+}
+
+body.login .wp-tooltip__close {
+	position: absolute;
+	inset-block-start: var(--wpds-dimension-padding-md);
+	inset-inline-end: var(--wpds-dimension-padding-md);
+}
+
+@supports (anchor-name: --a) {
+
+	body.login .wp-tooltip__bubble {
+		position-area: top;
+		position-try-fallbacks: flip-block, flip-inline;
+		margin: 0 0 var(--wpds-dimension-gap-sm);
+	}
+}
+
+/* ── A new password ── */
+
+body.login .user-pass1-wrap > p {
+	margin: 0;
+}
+
+body.login #pass-strength-result {
+	--login-strength: var(--wpds-color-stroke-surface-neutral);
+	--login-strength-width: 0%;
+
+	margin-block-start: var(--wpds-dimension-gap-sm);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+	line-height: var(--wpds-typography-line-height-xs);
+}
+
+/* How strong it is, as a line above the word. */
+body.login #pass-strength-result::before {
+	content: "";
+	display: block;
+	height: 4px;
+	margin-block-end: var(--wpds-dimension-gap-xs);
+	border-radius: 2px;
+	background: linear-gradient(var(--login-strength), var(--login-strength)) var(--login-strength-start, left) / var(--login-strength-width) 100% no-repeat var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+body.login.rtl #pass-strength-result {
+	--login-strength-start: right;
+}
+
+body.login #pass-strength-result.short {
+	--login-strength: var(--wpds-color-stroke-surface-error-strong);
+	--login-strength-width: 25%;
+}
+
+body.login #pass-strength-result.bad {
+	--login-strength: var(--wpds-color-stroke-surface-warning-strong);
+	--login-strength-width: 50%;
+}
+
+body.login #pass-strength-result.good {
+	--login-strength: var(--wpds-color-stroke-surface-success-strong);
+	--login-strength-width: 75%;
+}
+
+body.login #pass-strength-result.strong {
+	--login-strength: var(--wpds-color-stroke-surface-success-strong);
+	--login-strength-width: 100%;
+}
+
+@media (forced-colors: active) {
+
+	body.login #pass-strength-result::before {
+		forced-color-adjust: none;
+		border: 1px solid CanvasText;
+		background-color: Canvas;
+		background-image: linear-gradient(CanvasText, CanvasText);
+	}
+}
+
+/* The script shows it, with a style of its own. */
+.pw-weak {
+	display: none;
+}
+
+/* The checkbox is next to its text, which can have two lines. The script makes this one a block. */
+body.login .pw-weak {
+	position: relative;
+	margin-block-start: var(--wpds-dimension-gap-md);
+}
+
+body.login .pw-weak input[type="checkbox"] {
+	position: absolute;
+	inset-block-start: 2px;
+	inset-inline-start: 0;
+}
+
+body.login .pw-weak .pw-checkbox + label {
+	display: block;
+	margin: 0;
+	padding-inline-start: calc(var(--wpds-dimension-size-2xs) + var(--wpds-dimension-gap-sm));
+	font: var(--login-text-body);
+}
+
+/* The script shows the password, so nobody has to repeat it. */
+body.login.js .user-pass2-wrap {
+	display: none;
+}
+
+body.login .reset-pass-submit {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+/* Both have half of the line, or one each when a text is long. */
+body.login #login form > .reset-pass-submit > :is(.button, input) {
+	flex: 1 1 auto;
+	width: auto;
+}
+
+/* ── The question about the email of the site ── */
+
+body.login #login .admin-email-confirm-form {
+	margin-block-start: 0;
+}
+
+body.login .admin-email__heading {
+	color: var(--wpds-color-foreground-content-neutral-strong);
+	font: var(--login-text-title);
+	text-wrap: balance;
+}
+
+body.login .admin-email__details {
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+
+body.login .admin-email__actions-primary {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+	margin-block-start: var(--wpds-dimension-gap-xl);
+}
+
+body.login .admin-email__actions-primary > .button {
+	flex: 1 1 auto;
+}
+
+body.login .admin-email__actions-secondary {
+	margin-block-start: var(--wpds-dimension-gap-lg);
+}
+
+/* ── The dialog over the admin ── */
+
+/* `wp-auth-check.css` draws the dialog, and this is what is in it. */
+body.login.interim-login {
+	min-height: 0;
+	margin: 0;
+	padding: 0 0 var(--wpds-dimension-padding-2xl);
+	border-radius: 0;
+	background: transparent;
+}
+
+/* Next to the title is the button that closes it. */
+body.login.interim-login .login-title {
+	padding-inline-end: var(--wpds-dimension-size-lg);
+}
+
+/* ── What every page of WordPress has ── */
+
+.screen-reader-text {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	clip-path: inset(50%);
+	overflow: hidden;
+	overflow-wrap: normal;
+	white-space: nowrap;
+}
+
+.hidden,
+.no-js .hide-if-no-js,
+.js .hide-if-js,
+.js .no-js {
+	display: none;
+}
+
+body.login.no-js .hide-if-no-js.hide-if-no-js,
+body.login.js .hide-if-js.hide-if-js.hide-if-js {
+	display: none;
+}
+
+/* ── What plugins add ── */
+
+body.login textarea {
+	height: auto;
+	min-height: 80px;
+	padding-block: var(--wpds-dimension-padding-sm);
+	line-height: var(--wpds-typography-line-height-sm);
+}
+
+body.login .description {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+}
+
+/* A checkbox in its label, or next to it. */
+body.login label:has(input[type="checkbox"], input[type="radio"]),
+body.login :is(input[type="checkbox"], input[type="radio"]) + label {
+	display: inline;
+	font: var(--login-text-body);
+}
+
+body.login label input[type="checkbox"] {
+	margin-inline-end: var(--wpds-dimension-gap-xs);
+	vertical-align: -3px;
+}
