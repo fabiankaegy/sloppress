@@ -309,26 +309,17 @@
 		} );
 
 		$cancelButton = $pass1Row.find( 'button.wp-cancel-pw' );
-		$cancelButton.on( 'click', function () {
-			updateLock = false;
+		$cancelButton.on( 'click', closePassword );
 
-			// Disable the inputs when hiding to prevent autofill and submission.
-			$pass1.prop( 'disabled', true );
-			$pass2.prop( 'disabled', true );
-
-			// Clear password field and update the UI.
-			$pass1.val( '' ).trigger( 'pwupdate' );
-			resetToggle( false );
-
-			// Hide password controls.
-			$passwordWrapper
-				.hide()
-				.removeClass( 'is-open' );
-
-			// Stop an empty password from being submitted as a change.
-			$submitButtons.prop( 'disabled', false );
-
-			$generateButton.attr( 'aria-expanded', 'false' );
+		// The admin app resets the form when the server has answered, and shows the same page again. So this does what a new
+		// page would.
+		$pass1Row.closest( 'form' ).on( 'reset', function () {
+			if ( $cancelButton.length ) {
+				closePassword();
+			} else if ( 1 === parseInt( $pass1.data( 'reveal' ), 10 ) ) {
+				// The browser empties the field after this event.
+				setTimeout( generatePassword );
+			}
 		} );
 
 		$pass1Row.closest( 'form' ).on( 'submit', function () {
@@ -338,6 +329,31 @@
 			$pass2.prop( 'disabled', false );
 			$pass2.val( $pass1.val() );
 		});
+	}
+
+	/**
+	 * Hides the field for a new password, so that it does not change.
+	 */
+	function closePassword() {
+		updateLock = false;
+
+		// Disable the inputs when hiding to prevent autofill and submission.
+		$pass1.prop( 'disabled', true );
+		$pass2.prop( 'disabled', true );
+
+		// Clear password field and update the UI.
+		$pass1.val( '' ).trigger( 'pwupdate' );
+		resetToggle( false );
+
+		// Hide password controls.
+		$passwordWrapper
+			.hide()
+			.removeClass( 'is-open' );
+
+		// Stop an empty password from being submitted as a change.
+		$submitButtons.prop( 'disabled', false );
+
+		$pass1Row.find( 'button.wp-generate-pw' ).attr( 'aria-expanded', 'false' );
 	}
 
 	/**
