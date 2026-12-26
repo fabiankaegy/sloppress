@@ -219,7 +219,7 @@
 						isOpen: !! run,
 						isEmpty: ! run,
 						onClose: () => open( '' ),
-						actions: run && ! isOver( run ) && el( Button, { variant: 'secondary', size: 'compact', onClick: () => runs.cancelRun( run.id ).then( update, ( error ) => admin.showMessage( error.message ) ) }, 'Stop' ),
+						actions: run && el( element.Fragment, null, el( Button, { variant: 'tertiary', size: 'compact', href: `admin.php?page=request&id=${ run.id }` }, 'Open request' ), ! isOver( run ) && el( Button, { variant: 'secondary', size: 'compact', onClick: () => runs.cancelRun( run.id ).then( update, ( error ) => admin.showMessage( error.message ) ) }, 'Stop' ) ),
 					},
 					run ? el( Answer, { key: run.id, run, onChange: update } ) : el( 'p', { className: 'long-answers__empty' }, 'Ask something. The answer appears here while it is written, and it is still there when you come back.' )
 				),

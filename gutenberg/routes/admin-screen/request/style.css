@@ -1,0 +1,89 @@
+/* The page about one request. */
+
+.admin-app__request {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xl);
+	max-width: 680px;
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+
+	p,
+	ul {
+		margin: 0;
+	}
+}
+
+.admin-app__request-section {
+	display: grid;
+	gap: var(--wpds-dimension-gap-md);
+
+	h2 {
+		margin: 0;
+		font: var(--wp-admin-text-section);
+	}
+}
+
+.admin-app__request-hint {
+	font: var(--wp-admin-text-body);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__request-error {
+	font: var(--wp-admin-text-body);
+	color: var(--wpds-color-foreground-content-error);
+}
+
+.admin-app__request-text {
+	font: var(--wp-admin-text-body);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.admin-app__request-items {
+	list-style: none;
+
+	> li {
+		display: grid;
+		gap: var(--wpds-dimension-gap-xs);
+		margin: 0;
+		padding: var(--wpds-dimension-padding-md) 0;
+		border-block-start:
+			1px solid
+			var(--wpds-color-stroke-surface-neutral-weak);
+		overflow-wrap: anywhere;
+	}
+}
+
+.admin-app__request-item {
+	display: flex;
+	gap: var(--wpds-dimension-gap-lg);
+	align-items: baseline;
+	justify-content: space-between;
+}
+
+.admin-app__request-view {
+	flex-shrink: 0;
+}
+
+.admin-app__request-question {
+	display: grid;
+	gap: var(--wpds-dimension-gap-md);
+	padding: var(--wpds-dimension-padding-lg);
+	border: 1px solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-lg);
+}
+
+.admin-app__request-message {
+	font: var(--wp-admin-text-heading);
+	overflow-wrap: anywhere;
+}
+
+.admin-app__request-field {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+.admin-app__request-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+}

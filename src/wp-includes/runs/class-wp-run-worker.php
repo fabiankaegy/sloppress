@@ -528,6 +528,17 @@ final class WP_Run_Worker {
 	}
 
 	/**
+	 * Ends a request that waited for an answer for too long.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run The run.
+	 */
+	public static function end_without_answer( WP_Run $run ): void {
+		self::end( $run, new WP_Error( 'run_not_answered', __( 'Nobody answered for a month, so it ended. What was done until then stays.' ) ) );
+	}
+
+	/**
 	 * Ends the runs of all apps that may not work anymore.
 	 *
 	 * @since 7.3.0
@@ -786,6 +797,10 @@ final class WP_Run_Worker {
 		} catch ( WP_Run_Pause $pause ) {
 			// Somebody canceled the run at this moment. It happened, so it has to be in the log, and what did it ends normally.
 			WP_Run_Store::append( $this->id, 'change', $change, null, $this->part );
+		}
+		$row = WP_Run_Store::get( $this->id );
+		if ( $row ) {
+			WP_Run_Record::link_revision( new WP_Run( $row ), $change );
 		}
 	}
 

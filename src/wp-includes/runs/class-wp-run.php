@@ -481,6 +481,16 @@ final class WP_Run implements JsonSerializable {
 	}
 
 	/**
+	 * Whether a person asked for this, and can come back to it. See wp_get_request().
+	 *
+	 * @since 7.3.0
+	 */
+	public function is_request(): bool {
+		// The type can be gone, so it is stored with the run.
+		return ! empty( $this->get_settings()['is_request'] ) || ! empty( WP_Run_Types_Registry::get_instance()->get( $this->type )['is_request'] );
+	}
+
+	/**
 	 * Returns until when the run is kept if it ends now.
 	 *
 	 * @since 7.3.0
