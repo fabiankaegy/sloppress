@@ -157,11 +157,6 @@
 		margin: 0;
 		font: var(--wp-admin-text-heading);
 	}
-
-	/* It only has the focus so that the keyboard and a screen reader go on from here. */
-	h3:focus {
-		outline: none;
-	}
 }
 
 /* The code has its place before it is there. */
