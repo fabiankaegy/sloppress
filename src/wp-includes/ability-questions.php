@@ -11,10 +11,12 @@
  * Adds to the abilities of WordPress when they need a person, and what they are about to do.
  *
  * It is one list, and not in the files of the abilities, so that it can be read and compared. A person has to agree when
- * others notice it at once, when nothing brings it back, or when it is code: each change of who can log in, of what visitors
- * can see at all, of the settings, and each deletion. A change to the blocks of a published post or to the styles needs no
- * question, because it has a revision and a way to undo it. With code in it, it does: that runs for everybody who opens the
- * page, with all that they are allowed to do.
+ * others notice it at once, or when nothing brings it back: each change of who can log in, of what visitors can see at all,
+ * of the settings, and each deletion.
+ *
+ * A change to something that visitors see needs a yes for each item, and that counts for the next changes to the same item,
+ * see WP_Ability::get_approval_scope(). Drafts need none. What loads something from another server always needs one, and
+ * unsafe HTML is refused, see WP_Ability_Content_Check.
  *
  * @since 7.3.0
  * @access private
@@ -113,9 +115,12 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		$parent = $get( $input, 'data', 'parent' );
 		return ( null !== $slug && $slug !== $post->post_name ) || ( null !== $parent && (int) $parent !== $post->post_parent );
 	};
-	$has_code     = static fn( $input ): bool => _wp_has_code( ( (array) $input )['data'] ?? null );
-	/* translators: %s: Title of a post. */
-	$describe_code = static fn( string $title ): string => sprintf( __( 'Add code to %s that runs for everybody who opens it?' ), $title );
+	$check        = static fn( $input ): WP_Ability_Content_Check => WP_Ability_Content_Check::get( $name, $input );
+	// An item that visitors see, for which one yes is enough. Templates, menus and synced patterns are part of pages.
+	$get_public_item = static function ( $input ): ?WP_Post {
+		$post = is_array( $input ) && is_array( $input['where'] ?? null ) ? WP_Abilities_Content_Blocks::get_post( $input ) : null;
+		return $post && ( in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true ) || ( get_post_status_object( $post->post_status )->public ?? false ) ) ? $post : null;
+	};
 
 	// Everything else that the same call changes. Otherwise, a person would agree to a text that they have never seen.
 	$describe_more = static function ( $input, bool $is_new, bool $has_date ) use ( $quote, $format_date, $read_date ): string {
@@ -172,7 +177,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		return $more ? ' ' . sprintf( __( 'It gets: %s.' ), implode( ', ', array_unique( $more ) ) ) : '';
 	};
 
-	$describe_post   = static function ( $input ) use ( $get, $get_post, $get_title, $get_later, $format_date, $is_live, $quote, $changes_what_visitors_see, $breaks_links, $has_code, $describe_code, $describe_more ): string {
+	$describe_post  = static function ( $input ) use ( $get, $get_post, $get_title, $get_later, $format_date, $is_live, $quote, $changes_what_visitors_see, $breaks_links, $check, $describe_more ): string {
 		$post     = $get_post( $input );
 		$title    = $post ? $get_title( $input ) : $quote( $get( $input, 'data', 'title' ) ?? __( '(no title)' ) );
 		$before   = $post ? $post->post_status : 'draft';
@@ -198,8 +203,6 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		} elseif ( $breaks_links( $input ) ) {
 			/* translators: %s: Title of a page. */
 			$text = sprintf( __( 'Change the address of %s? Links to the old one stop working.' ), $title );
-		} elseif ( $has_code( $input ) ) {
-			return $describe_code( $title ) . $describe_more( $input, ! $post, false );
 		} elseif ( ! $post ) {
 			// Some sites also ask in this and the last case.
 			/* translators: %s: Title of a post. */
@@ -209,10 +212,59 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 			$text = sprintf( $is_live( $before ) ? __( 'Change %s, which visitors see?' ) : __( 'Change %s, which visitors do not see?' ), $title );
 		}
 
-		return $text . $describe_more( $input, ! $post, $has_date )
-			. ( $has_code( $input ) ? ' ' . __( 'There is code in it that runs for everybody who opens it.' ) : '' );
+		return $text . $describe_more( $input, ! $post, $has_date ) . $check( $input )->describe();
 	};
-	$needs_for_post  = static fn( $input ): bool => $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $has_code( $input );
+	$needs_for_post = static fn( $input ): bool => $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $check( $input )->needs_person() || $get_public_item( $input );
+	$get_scope      = static function ( $input ) use ( $changes_what_visitors_see, $breaks_links, $check, $get_public_item ): ?string {
+		$post = $changes_what_visitors_see( $input ) || $breaks_links( $input ) || $check( $input )->needs_person() ? null : $get_public_item( $input );
+		// One that is only a file has no ID yet, and gets one with the first change.
+		return $post ? 'change:' . $post->post_type . ':' . ( in_array( $post->post_type, WP_Abilities_Design_Content::TYPES, true ) ? $post->post_name : $post->ID ) : null;
+	};
+
+	$describe_blocks = static function ( $input ) use ( $get, $quote, $get_public_item, $check ): string {
+		$post = is_array( $input ) && is_array( $input['where'] ?? null ) ? WP_Abilities_Content_Blocks::get_post( $input ) : null;
+		if ( ! $post ) {
+			return '';
+		}
+		/* translators: 1: Title of a post. 2: Type, such as "Page". */
+		$text = sprintf( $get_public_item( $input ) ? __( 'Change %1$s (%2$s), which visitors see?' ) : __( 'Change %1$s (%2$s), which visitors do not see?' ), $quote( $post->post_title, "$post->ID" ), get_post_type_object( $post->post_type )->labels->singular_name );
+		if ( isset( $input['revision'] ) ) {
+			return $text . ' ' . __( 'It takes the last change back.' );
+		}
+
+		$titles = array();
+		$blocks = WP_Block_Markup::read( $post->post_content, null, $post->post_type );
+		$blocks = is_wp_error( $blocks ) ? array() : $blocks;
+		while ( $blocks ) {
+			$block                   = array_pop( $blocks );
+			$titles[ $block['ref'] ] = trim( ( WP_Block_Type_Registry::get_instance()->get_registered( $block['name'] ?? '' )->title ?? $block['name'] ?? 'HTML' ) . ' ' . ( $block['text'] ?? '' ) );
+			array_push( $blocks, ...( $block['innerBlocks'] ?? array() ) );
+		}
+
+		$changes = array();
+		foreach ( (array) ( $input['edits'] ?? array() ) as $edit ) {
+			$edit = (array) $edit;
+			if ( 'replace' === ( $edit['action'] ?? '' ) ) {
+				/* translators: 1: Old text. 2: New text. */
+				$changes[] = sprintf( __( 'replace %1$s with %2$s' ), $quote( $edit['find'] ?? '' ), $quote( $edit['replace'] ?? '' ) );
+				continue;
+			}
+			// The reference of a block says nothing to a person, so its text does.
+			foreach ( array( 'ref', 'to' ) as $key ) {
+				if ( isset( $edit[ $key ] ) ) {
+					$edit[ $key ] = $titles[ $edit[ $key ] ] ?? $edit[ $key ];
+				}
+			}
+			$changes[] = _wp_describe_ability_input( $edit );
+		}
+		$more  = count( $changes ) - 10;
+		$text .= ' ' . implode( '; ', array_slice( $changes, 0, 10 ) );
+		if ( $more > 0 ) {
+			/* translators: %s: Number of changes. */
+			$text .= ' ' . sprintf( _n( '– and %s more change.', '– and %s more changes.', $more ), number_format_i18n( $more ) );
+		}
+		return $text . $check( $input )->describe();
+	};
 	$describe_fields = static fn( $input ): string => _wp_describe_ability_input( (array) ( ( (array) $input )['data'] ?? array() ) );
 
 	$questions = array(
@@ -220,53 +272,49 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		'core/block-markup-create'   => array( false ),
 		'core/block-markup-validate' => array( false ),
 
-		// There is a way back.
-		'core/content-blocks-update' => array(
-			static fn( $input ): bool => _wp_has_code( ( (array) $input )['edits'] ?? null ),
-			static fn( $input ): string => _wp_has_code( ( (array) $input )['edits'] ?? null ) ? $describe_code( $get_title( $input ) ) : '',
-		),
-		'core/content-blocks-undo'   => array( false ),
-		'core/pattern-create'        => array(
-			'_wp_has_code',
-			static function ( $input ) use ( $quote ): string {
-				if ( ! isset( ( (array) $input )['title'] ) ) {
-					return '';
-				}
-				/* translators: %s: Title of a pattern. */
-				$text = _wp_has_code( $input ) ? __( 'Add the pattern %s, with code that runs for everybody who opens a page with it?' ) : __( 'Add the pattern %s?' );
-				return sprintf( $text, $quote( $input['title'] ) );
-			},
-		),
+		'core/content-blocks-update' => array( $needs_for_post, $describe_blocks, $get_scope ),
+		'core/content-blocks-undo'   => array( $needs_for_post, $describe_blocks, $get_scope ),
 		'core/styles-update'         => array(
-			static fn( $input ): bool => _wp_has_code( $input, true ),
-			static fn( $input ): string => _wp_has_code( $input, true )
-				/* translators: %s: Names and values. */
-				? sprintf( __( 'Change the look of the whole site with code, which can also hide something, or load it from another site? %s' ), _wp_describe_ability_input( $input ) )
+			true,
+			static function ( $input ) use ( $check ): string {
+				$input = (array) $input;
+				return isset( $input['undo'] )
+					? __( 'Take the last change to the look of the whole site back?' )
+					/* translators: %s: Names and values. */
+					: sprintf( __( 'Change the look of the whole site? %s' ), _wp_describe_ability_input( $input ) ) . $check( $input )->describe();
+			},
+			static fn( $input ): ?string => $check( $input )->needs_person() ? null : 'change:styles',
+		),
+		// The blocks look the same in all places.
+		'core/pattern-create'        => array(
+			static fn( $input ): bool => $check( $input )->needs_person(),
+			static fn( $input ): string => isset( ( (array) $input )['title'] )
+				/* translators: %s: Title of a pattern. */
+				? sprintf( __( 'Turn blocks into the pattern %s, and use it in all of their places?' ), $quote( ( (array) $input )['title'] ) ) . $check( $input )->describe()
 				: '',
 		),
 		'core/media-update'          => array(
-			'_wp_has_code',
-			static function ( $input ) use ( $get_title, $describe_code ): string {
-				$items = array_map( static fn( $item ): array => (array) $item, (array) ( ( (array) $input )['items'] ?? array() ) );
-				$names = array_map( static fn( array $item ): string => $get_title( array( 'where' => $item ) ), array_slice( $items, 0, 5 ) );
-				$names = implode( ', ', $names ) . ( count( $items ) > 5 ? ' …' : '' );
-				return _wp_has_code( $input )
-					? $describe_code( $names )
-					/* translators: 1: Number of files. 2: Their names. */
-					: sprintf( _n( 'Change %1$s file in the media library? %2$s', 'Change %1$s files in the media library? %2$s', count( $items ) ), number_format_i18n( count( $items ) ), $names );
+			static function ( $input ) use ( $check ): bool {
+				$posts = array_merge( array(), ...array_map( static fn( $item ): array => (array) ( ( (array) $item )['featured_image_for'] ?? array() ), array_values( (array) ( ( (array) $input )['items'] ?? array() ) ) ) );
+				return $check( $input )->needs_person() || array_filter( $posts, static fn( $id ): bool => 'publish' === get_post_status( (int) $id ) );
 			},
+			static fn( $input ): string => sprintf(
+				/* translators: %s: Names and values. */
+				__( 'Change files in the media library? %s' ),
+				_wp_describe_ability_input( ( (array) $input )['items'] ?? array() )
+			) . $check( $input )->describe(),
 		),
 		// It can load something from another site.
 		'core/media-upload'          => array(
 			true,
-			static function ( $input ) use ( $quote, $describe_fields ): string {
+			static function ( $input ) use ( $quote, $describe_fields, $check ): string {
 				$input = (array) $input;
 				$more  = array_diff_key( $input, array_flip( array( 'url', 'data' ) ) );
 				$text  = isset( $input['url'] )
 					/* translators: %s: URL. */
 					? sprintf( __( 'Load %s, and add it to the media library?' ), $quote( $input['url'] ) )
 					: __( 'Add a file to the media library?' );
-				return trim( $text . ' ' . $describe_fields( array( 'data' => $more ) ) );
+				return trim( $text . ' ' . $describe_fields( array( 'data' => $more ) ) ) . $check( $input )->describe();
 			},
 		),
 		'core/term-create'           => array(
@@ -296,7 +344,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		),
 
 		'core/content-create'        => array( $needs_for_post, $describe_post ),
-		'core/content-update'        => array( $needs_for_post, $describe_post ),
+		'core/content-update'        => array( $needs_for_post, $describe_post, $get_scope ),
 		'core/content-delete'        => array(
 			true,
 			static function ( $input ) use ( $get_title ): string {
@@ -347,96 +395,21 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 
 	if ( isset( $questions[ $name ] ) ) {
 		$args += array(
-			'needs_person'      => $questions[ $name ][0],
-			'describe_callback' => $questions[ $name ][1] ?? null,
+			'needs_person'            => $questions[ $name ][0],
+			'describe_callback'       => $questions[ $name ][1] ?? null,
+			'approval_scope_callback' => $questions[ $name ][2] ?? null,
 		);
 	}
+
+	if ( in_array( $name, WP_Ability_Content_Check::ABILITIES, true ) && is_callable( $args['execute_callback'] ?? null ) ) {
+		$execute                  = $args['execute_callback'];
+		$args['execute_callback'] = static fn( $input = null ) => $check( $input )->get_error() ?? $execute( $input );
+
+		// Nobody should agree to something that can not happen.
+		$needs                = $args['needs_person'];
+		$args['needs_person'] = static fn( $input ): bool => ! $check( $input )->get_error() && ( is_callable( $needs ) ? (bool) $needs( $input ) : (bool) $needs );
+	}
 	return $args;
-}
-
-/**
- * Checks if something that is going to be saved has code in it, such as a script, a form or a shortcode.
- *
- * An agent works with the rights of a person who can often use all HTML, but the text can be from a stranger. For everybody
- * else, WordPress removes unsafe HTML when it is saved, so only shortcodes and CSS count.
- *
- * @since 7.3.0
- * @access private
- *
- * @param mixed $value    A text, or an array with texts and blocks.
- * @param bool  $is_style Optional. Whether the texts are values for CSS. Default false.
- * @param string $name    Optional. The key of the value. Default empty.
- * @return bool Whether it does. True when that is not clear.
- */
-function _wp_has_code( $value, bool $is_style = false, string $name = '' ): bool {
-	if ( is_object( $value ) ) {
-		$value = (array) $value;
-	}
-	if ( is_array( $value ) ) {
-		if ( in_array( 'core/shortcode', array( $value['name'] ?? null, $value['blockName'] ?? null ), true ) ) {
-			return true;
-		}
-		foreach ( $value as $key => $item ) {
-			// An option of a pattern can have HTML in its names, too.
-			if ( _wp_has_code( $item, $is_style, (string) $key ) || _wp_has_code( (string) $key, $is_style ) ) {
-				return true;
-			}
-		}
-		return false;
-	}
-	if ( ! is_string( $value ) || '' === $value ) {
-		return false;
-	}
-
-	require_once ABSPATH . WPINC . '/class-wp-block-markup-site-checker.php';
-
-	if ( $is_style ) {
-		return 1 === preg_match( '/[{};<\\\\]|url\s*\(|@import/i', $value );
-	}
-	if ( 'css' === $name || 'srcdoc' === $name ) {
-		return true;
-	}
-	if ( preg_match( '/(?:href|link|src|url)$/i', $name ) && WP_Block_Markup_Site_Checker::is_script( $value ) ) {
-		return true;
-	}
-	if ( str_contains( $value, '[' ) && $GLOBALS['shortcode_tags'] && preg_match( '/' . get_shortcode_regex() . '/', $value ) ) {
-		return true;
-	}
-	if ( ! str_contains( $value, '<' ) || ! current_user_can( 'unfiltered_html' ) ) {
-		return false;
-	}
-
-	$allowed   = wp_kses_allowed_html( 'post' );
-	$processor = new WP_HTML_Tag_Processor( $value );
-	while ( $processor->next_tag( array( 'tag_closers' => 'visit' ) ) ) {
-		if ( ! isset( $allowed[ strtolower( $processor->get_tag() ) ] ) ) {
-			return true;
-		}
-		foreach ( $processor->get_attribute_names_with_prefix( '' ) ?? array() as $attribute ) {
-			if ( str_starts_with( $attribute, 'on' ) || 'srcdoc' === $attribute
-				|| ( in_array( $attribute, wp_kses_uri_attributes(), true ) && WP_Block_Markup_Site_Checker::is_script( (string) $processor->get_attribute( $attribute ) ) )
-			) {
-				return true;
-			}
-		}
-	}
-	// Something can follow that makes a tag of it.
-	if ( $processor->paused_at_incomplete_token() || str_ends_with( rtrim( $value ), '<' ) ) {
-		return true;
-	}
-
-	// The attributes of blocks are JSON in a comment, where a script does not look like one.
-	if ( has_blocks( $value ) ) {
-		$blocks = parse_blocks( $value );
-		while ( $blocks ) {
-			$block = array_pop( $blocks );
-			if ( 'core/shortcode' === $block['blockName'] || _wp_has_code( $block['attrs'] ) ) {
-				return true;
-			}
-			array_push( $blocks, ...$block['innerBlocks'] );
-		}
-	}
-	return false;
 }
 
 /**

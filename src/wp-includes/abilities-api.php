@@ -365,6 +365,9 @@ declare( strict_types = 1 );
  *                                                     annotation `open_world`, which each ability needs that opens an
  *                                                     address from its input: an agent could send in it what it has
  *                                                     read. See WP_Ability::needs_person().
+ *     @type callable             $approval_scope_callback Optional. Gets the input, and returns a name for what a yes also
+ *                                                     allows in the same task, or null. See
+ *                                                     WP_Ability::get_approval_scope().
  *     @type callable             $describe_callback   Optional. Gets the input, and returns one sentence for the question
  *                                                     to this person, such as `Delete “Summer menu” for good?`. Without
  *                                                     it, the question has the label and the input. See

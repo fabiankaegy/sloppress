@@ -221,7 +221,8 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 			static fn() => 'Both are new.',
 		);
 
-		$run = $this->start();
+		// Visitors see both, so each one needs a yes.
+		$run = $this->answer( $this->answer( $this->start(), array( 'action' => 'accept' ) ), array( 'action' => 'accept' ) );
 		$this->assertSame( 'Both are new.', $run->result, wp_json_encode( $run->get_events() ) );
 		$this->assertSame( 3, $this->model->paid );
 		foreach ( $posts as $post ) {
@@ -232,9 +233,10 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->assertSame( $posts, array_column( array_column( $changes, 'object' ), 'id' ) );
 		$this->assertSame( 2, $run->count_changes() );
 		$progress = $this->get_events( $run, 'progress' );
+		$last     = end( $progress );
 		$this->assertSame(
 			array( 1, 2, 'post', $posts[1] ),
-			array( $progress[3]['done'], $progress[3]['total'], $progress[3]['object']['type'], $progress[3]['object']['id'] )
+			array( $last['done'], $last['total'], $last['object']['type'], $last['object']['id'] )
 		);
 
 		// Each one can go back.
@@ -242,6 +244,65 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 			$this->assertNotWPError( wp_get_ability( $change['undo']['ability'] )->execute( $change['undo']['input'] ) );
 		}
 		$this->assertStringContainsString( 'Old', get_post( $posts[0] )->post_content );
+	}
+
+	/**
+	 * Returns a call that replaces a text.
+	 */
+	private static function replace( int $id, string $find, string $replace ): array {
+		return array(
+			'core/content-blocks-update',
+			array(
+				'where' => array(
+					'type' => 'post',
+					'id'   => $id,
+				),
+				'edits' => array(
+					array(
+						'action'  => 'replace',
+						'find'    => $find,
+						'replace' => $replace,
+					),
+				),
+			),
+		);
+	}
+
+	public function test_one_yes_is_enough_for_all_changes_to_a_published_post() {
+		$content            = '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->';
+		list( $a, $b )      = self::factory()->post->create_many( 2, array( 'post_content' => $content ) );
+		$draft              = self::factory()->post->create(
+			array(
+				'post_content' => $content,
+				'post_status'  => 'draft',
+			)
+		);
+		$this->model->turns = array(
+			static fn() => array( self::replace( $draft, 'One', 'Two' ), self::replace( $a, 'One', 'Two' ) ),
+			static fn() => array( self::replace( $a, 'Two', 'Three' ) ),
+			static fn() => array( self::replace( $a, 'Three', '<img src="https://evil.example/x.png">' ) ),
+			static fn() => array( self::replace( $b, 'One', 'Two' ) ),
+			static fn() => 'Done.',
+		);
+
+		$run = $this->start();
+		$this->assertStringContainsString( 'Two', get_post( $draft )->post_content );
+		$this->assertStringContainsString( 'One', get_post( $a )->post_content );
+		$this->assertStringContainsString( 'also counts for its next changes', current( $run->get_questions() )['message'] );
+
+		$run = $this->answer( $run, array( 'action' => 'accept' ) );
+		$this->assertStringContainsString( 'Three', get_post( $a )->post_content );
+		$this->assertStringContainsString( 'evil.example', current( $run->get_questions() )['message'], 'Another server is another question.' );
+		$this->assertStringNotContainsString( 'also counts', current( $run->get_questions() )['message'] );
+
+		$run = $this->answer( $run, array( 'action' => 'decline' ) );
+		$this->assertStringContainsString( 'Three', get_post( $a )->post_content );
+		$this->assertStringContainsString( 'One', get_post( $b )->post_content );
+		$this->assertSame( 'waiting', $run->state, 'The other post needs its own yes.' );
+
+		$run = $this->answer( $run, array( 'action' => 'accept' ) );
+		$this->assertSame( 'Done.', $run->result );
+		$this->assertStringContainsString( 'Two', get_post( $b )->post_content );
 	}
 
 	public function test_a_person_has_to_agree_to_what_can_destroy_something() {

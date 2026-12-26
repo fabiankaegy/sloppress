@@ -65,6 +65,16 @@ final class WP_AI_Client_Run_Agent {
 	private array $abilities;
 
 	/**
+	 * What a person has agreed to for all of this work, such as changes to one page, by the key of the question.
+	 *
+	 * The run has the answers, so each request finds them again.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, array<string, mixed>>
+	 */
+	private array $approvals = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 7.3.0
@@ -236,6 +246,9 @@ final class WP_AI_Client_Run_Agent {
 					'input'         => $input,
 				)
 			);
+			if ( str_starts_with( $question['key'], 'ability-scope-' ) && 'accept' === ( $answers[ $question['key'] ]['action'] ?? '' ) ) {
+				$this->approvals[ $question['key'] ] = $answers[ $question['key'] ];
+			}
 		}
 	}
 
@@ -253,7 +266,7 @@ final class WP_AI_Client_Run_Agent {
 	 * @throws WP_Run_Pause When another request goes on.
 	 */
 	private function run_ability( WP_Ability $ability, $input, ?array $subject, array $answers ) {
-		$give_answer = static fn( $before, $question ) => $answers[ $question['key'] ] ?? $before;
+		$give_answer = fn( $before, $question ) => $answers[ $question['key'] ] ?? $this->approvals[ $question['key'] ] ?? $before;
 		$work        = function () use ( $ability, $input, $subject ) {
 			// The permissions for apps and AI ask on their own, when the site has them.
 			if ( ! function_exists( 'wp_get_ability_access' ) ) {
@@ -264,13 +277,14 @@ final class WP_AI_Client_Run_Agent {
 				}
 				if ( true === $ability->check_permissions( $prepared ) && $ability->needs_person( $prepared ) ) {
 					$sentence = $ability->describe( $prepared );
+					$scope    = $ability->get_approval_scope( $prepared );
 					$approval = wp_ask_person(
 						array(
 							// A yes counts for this input, for the sentence that the person saw, which has the name of a term or a
 							// user, and for what the post was then.
-							'key'     => 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), $input, $sentence, $subject ? get_post_field( 'post_modified_gmt', $subject['id'] ) : '' ) ) ),
+							'key'     => $scope ? "ability-scope-$scope" : 'ability-' . md5( (string) wp_json_encode( array( $ability->get_name(), $input, $sentence, $subject ? get_post_field( 'post_modified_gmt', $subject['id'] ) : '' ) ) ),
 							/* translators: %s: What an agent wants to do, such as "Delete “Summer menu” for good?". */
-							'message' => sprintf( __( 'The assistant asks: %s' ), $sentence ),
+							'message' => sprintf( __( 'The assistant asks: %s' ), $sentence ) . ( $scope ? ' ' . __( 'A yes also counts for its next changes to the same.' ) : '' ),
 						)
 					);
 					if ( is_wp_error( $approval ) ) {

@@ -130,6 +130,14 @@ class WP_Ability {
 	protected $describe_callback = null;
 
 	/**
+	 * Returns a name for what a yes allows beyond one call. Gets the input.
+	 *
+	 * @since 7.3.0
+	 * @var callable|null
+	 */
+	protected $approval_scope_callback = null;
+
+	/**
 	 * The ability execute callback.
 	 *
 	 * @since 6.9.0
@@ -435,6 +443,12 @@ class WP_Ability {
 			);
 		}
 
+		if ( isset( $args['approval_scope_callback'] ) && ! is_callable( $args['approval_scope_callback'] ) ) {
+			throw new InvalidArgumentException(
+				__( 'The ability properties should provide a valid `approval_scope_callback` function.' )
+			);
+		}
+
 		$args['input_schema']          ??= array();
 		$args['output_schema']         ??= array();
 		$args['required_capabilities'] ??= array();
@@ -615,6 +629,26 @@ class WP_Ability {
 			/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
 			: sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details );
 		return _wp_clean_question( $text );
+	}
+
+	/**
+	 * Returns what a yes to this input also allows, in the same task.
+	 *
+	 * Someone who has agreed to a change of a published page would only click yes for the next ten. So whoever asks can
+	 * remember the name, and does not ask again for an input with the same one. It never lasts longer than one task.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return string|null A name, such as `change:page:12`. Null when a yes only counts for exactly this input.
+	 */
+	public function get_approval_scope( $input = null ): ?string {
+		try {
+			$scope = is_callable( $this->approval_scope_callback ) ? ( $this->approval_scope_callback )( $input ) : null;
+		} catch ( Throwable $error ) {
+			$scope = null;
+		}
+		return is_string( $scope ) && '' !== $scope ? $scope : null;
 	}
 
 	/**

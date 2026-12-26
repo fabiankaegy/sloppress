@@ -159,47 +159,46 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @dataProvider data_code
+	 * With the ability itself, so that it is the same for an agent, an app and a script.
 	 */
-	public function test_code( $value, bool $expected, bool $is_style = false ) {
+	public function test_an_ability_does_not_save_a_script_for_an_administrator() {
 		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $user );
 		is_multisite() && grant_super_admin( $user );
-		$this->assertSame( $expected, _wp_has_code( $value, $is_style ) );
-	}
-
-	public function data_code(): array {
-		return array(
-			'text'                       => array( 'Fish & chips < 5 € [sic] <b class="x">x</b> <a href="https://example.org">x</a>', false ),
-			'blocks'                     => array( '<!-- wp:paragraph {"style":{"color":{"text":"#fff"}}} --><p style="color:#fff">x</p><!-- /wp:paragraph -->', false ),
-			'script'                     => array( 'x <SCRIPT>x', true ),
-			'end of an element'          => array( 'x</style>x', true ),
-			'half of a tag'              => array( 'x <scr', true ),
-			'start of a tag'             => array( 'x <', true ),
-			'event'                      => array( '<img src=x onerror=x()>', true ),
-			'link'                       => array( '<a href="java&#10;script:x()">x</a>', true ),
-			'link in an attribute'       => array( array( 'attributes' => array( 'url' => ' javascript:x()' ) ), true ),
-			'shortcode'                  => array( 'x [gallery ids="1"] x', true ),
-			'block with a shortcode'     => array( array( array( 'innerBlocks' => array( array( 'name' => 'core/shortcode' ) ) ) ), true ),
-			'script in a block comment'  => array( '<!-- wp:x/y {"label":"\\u003cscript\\u003ex"} /-->', true ),
-			'the same in an inner block' => array( '<!-- wp:group --><div><!-- wp:x/y {"label":"\\u003cscript\\u003ex"} /--></div><!-- /wp:group -->', true ),
-			'CSS of a block'             => array( array( 'style' => array( 'css' => 'color: red' ) ), true ),
-			'object'                     => array( (object) array( 'x' => (object) array( 'y' => '<form>' ) ), true ),
-			'color'                      => array( array( 'color' => array( 'text' => 'var:preset|color|contrast' ) ), false, true ),
-			'gradient'                   => array( 'linear-gradient(135deg, rgb(0 0 0 / 50%) 0%, #fff 100%)', false, true ),
-			'address in a style'         => array( 'URL (https://example.org)', true, true ),
-			'escaped address in a style' => array( 'u\\72l(https://example.org)', true, true ),
-			'another rule'               => array( 'red}body{color:red', true, true ),
+		kses_init();
+		$html  = "<!-- wp:html -->\n<script>mine( 555 )</script>\n<!-- /wp:html -->";
+		$id    = self::factory()->post->create( array( 'post_content' => $html ) );
+		$where = array(
+			'where' => array(
+				'type' => 'post',
+				'id'   => $id,
+			),
 		);
-	}
+		$write = $where + array( 'data' => array( 'content' => '<script>x</script>' ) );
 
-	/**
-	 * WordPress removes scripts of people who may not use them, but not shortcodes.
-	 */
-	public function test_code_of_somebody_who_may_not_use_all_html() {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
-		$this->assertFalse( _wp_has_code( '<script>x</script>' ) );
-		$this->assertTrue( _wp_has_code( '[gallery]' ) );
+		$result = wp_get_ability( 'core/content-update' )->execute( $write );
+		$this->assertSame( 'unsafe_html', $result->get_error_code() );
+		wp_get_ability( 'core/content-blocks-update' )->execute(
+			$where + array(
+				'edits' => array(
+					array(
+						'action'  => 'replace',
+						'find'    => '555',
+						'replace' => '666',
+					),
+				),
+			)
+		);
+		$this->assertSame( $html, get_post( $id )->post_content, 'The script of a person stays as it is.' );
+
+		// What a person has added stays when something else changes.
+		$result = wp_get_ability( 'core/content-update' )->execute( $where + array( 'data' => array( 'content' => $html . 'New' ) ) );
+		$this->assertNotWPError( $result );
+		$this->assertStringContainsString( 'mine( 555 )', get_post( $id )->post_content );
+
+		add_filter( 'wp_allow_unsafe_html_in_ability', '__return_true' );
+		$this->assertNotWPError( wp_get_ability( 'core/content-update' )->execute( $write ) );
+		$this->assertSame( '<script>x</script>', get_post( $id )->post_content );
 	}
 
 	public function test_a_page_with_another_address_loses_its_links() {
@@ -218,7 +217,8 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'data'  => $data,
 		);
 		$this->assertTrue( wp_get_ability( 'core/content-update' )->needs_person( $update( array( 'slug' => 'food' ) ) ) );
-		$this->assertFalse( wp_get_ability( 'core/content-update' )->needs_person( $update( array( 'slug' => 'menu' ) ) ) );
+		$this->assertSame( "change:page:$page", wp_get_ability( 'core/content-update' )->get_approval_scope( $update( array( 'slug' => 'menu' ) ) ) );
+		$this->assertNull( wp_get_ability( 'core/content-update' )->get_approval_scope( $update( array( 'slug' => 'food' ) ) ) );
 		$this->assertTrue( wp_get_ability( 'core/content-update' )->needs_person( $update( array( 'parent' => 5 ) ) ) );
 		$this->assertSame( 'Change the address of “Menu”? Links to the old one stop working. It gets: the address “food”.', wp_get_ability( 'core/content-update' )->describe( $update( array( 'slug' => 'food' ) ) ) );
 	}
@@ -319,11 +319,11 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 					array(
 						'status'  => 'publish',
 						'title'   => 'Buy pills',
-						'content' => 'x <script>',
+						'content' => 'x',
 					)
 				),
 				true,
-				'Publish “Summer menu”? It gets: a new title “Buy pills”, new content. There is code in it that runs for everybody who opens it.',
+				'Publish “Summer menu”? It gets: a new title “Buy pills”, new content.',
 			),
 			'publish it with an old date' => array(
 				'core/content-update',
@@ -349,71 +349,27 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 				true,
 				'Hide “Summer menu” from visitors? It gets: the date May 1, 2099 10:00 am.',
 			),
-			'code in what is public'      => array( 'core/content-update', self::with_post( 'publish', array( 'content' => '<b onclick="x()">' ) ), true, 'Add code to “Summer menu” that runs for everybody who opens it? It gets: new content.' ),
-			'code in a draft'             => array(
-				'core/content-create',
-				static fn() => array(
-					'data' => array(
-						'title'   => 'x',
-						'content' => '<iframe srcdoc="x">',
-					),
-				),
-				true,
-				'Add code to “x” that runs for everybody who opens it?',
-			),
-			'code in a block'             => array(
-				'core/content-blocks-update',
-				self::with_post(
-					'publish',
-					array(),
-					array(
-						'edits' => array(
-							array(
-								'action'  => 'replace',
-								'find'    => 'x',
-								'replace' => '<script>x()</script>',
-							),
-						),
-					)
-				),
-				true,
-				'Add code to “Summer menu” that runs for everybody who opens it?',
-			),
-			'code in styles'              => array(
-				'core/styles-update',
-				static fn() => array(
-					'tokens' => array(
-						array(
-							'type'  => 'color',
-							'slug'  => 'x',
-							'value' => 'red;}body{',
-						),
-					),
-				),
-				true,
-				null,
-			),
 			'a file from another site'    => array( 'core/media-upload', static fn() => array( 'url' => 'https://example.org/a.jpg' ), true, 'Load “https://example.org/a.jpg”, and add it to the media library?' ),
 			'texts of files'              => array(
 				'core/media-update',
 				static fn() => array(
 					'items' => array(
 						array(
-							'id'       => self::factory()->post->create( array( 'post_title' => 'Teapot' ) ),
+							'id'       => 5,
 							'alt_text' => 'x',
 						),
 					),
 				),
 				false,
-				'Change 1 file in the media library? “Teapot”',
+				'Change files in the media library? 0.id: “5”, 0.alt_text: “x”',
 			),
 			'hide it'                     => array( 'core/content-update', self::with_post( 'publish', array( 'status' => 'draft' ) ), true, 'Hide “Summer menu” from visitors?' ),
 			'hide it with a date'         => array( 'core/content-update', self::with_post( 'publish', array( 'date' => array( 'site' => '2099-05-01T10:00:00' ) ) ), true, 'Hide “Summer menu” from visitors until May 1, 2099 10:00 am?' ),
-			'a new title'                 => array( 'core/content-update', self::with_post( 'publish', array( 'title' => 'x' ) ), false, 'Change “Summer menu”, which visitors see? It gets: a new title “x”.' ),
+			'a new title'                 => array( 'core/content-update', self::with_post( 'publish', array( 'title' => 'x' ) ), true, 'Change “Summer menu”, which visitors see? It gets: a new title “x”.' ),
 			'a password'                  => array( 'core/content-update', self::with_post( 'publish', array( 'password' => 'x' ) ), true, 'Show “Summer menu” only to visitors with a password?' ),
 			'no password'                 => array( 'core/content-update', self::with_post( 'publish', array( 'password' => '' ) ), true, 'Show “Summer menu” to visitors without a password?' ),
 			'a new term'                  => array( 'core/term-create', static fn() => array( 'data' => array( 'name' => 'Soup' ) ), false, 'Add the term “Soup”?' ),
-			'the same status'             => array( 'core/content-update', self::with_post( 'publish', array( 'status' => 'publish' ) ), false, null ),
+			'the same status'             => array( 'core/content-update', self::with_post( 'publish', array( 'status' => 'publish' ) ), true, null ),
 			'for review'                  => array( 'core/content-update', self::with_post( 'draft', array( 'status' => 'pending' ) ), false, 'Change “Summer menu”, which visitors do not see?' ),
 			'to the trash'                => array( 'core/content-delete', self::with_post( 'draft' ), true, 'Move “Summer menu” to the trash?' ),
 			'for good'                    => array( 'core/content-delete', self::with_post( 'draft', array(), array( 'permanent' => true ) ), true, 'Delete “Summer menu” for good?' ),
@@ -430,8 +386,26 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 				'Add a user who can log in to this site? username: “thief”, roles.0: “administrator”',
 			),
 			'another address of a user'   => array( 'core/user-update', $user( array( 'data' => array( 'email' => 'thief@example.org' ) ) ), true, null ),
-			'blocks'                      => array( 'core/content-blocks-update', self::with_post( 'publish' ), false, null ),
-			'the look of the site'        => array( 'core/styles-update', static fn() => array(), false, null ),
+			'blocks of a draft'           => array(
+				'core/content-blocks-update',
+				self::with_post(
+					'draft',
+					array(),
+					array(
+						'edits' => array(
+							array(
+								'action'  => 'replace',
+								'find'    => '1',
+								'replace' => '2',
+							),
+						),
+					)
+				),
+				false,
+				'Change “Summer menu” (Post), which visitors do not see? replace “1” with “2”',
+			),
+			'blocks'                      => array( 'core/content-blocks-update', self::with_post( 'publish' ), true, null ),
+			'the look of the site'        => array( 'core/styles-update', static fn() => array(), true, null ),
 			'settings'                    => array( 'core/settings-update', static fn() => array( 'title' => 'x' ), true, null ),
 			'an input that is no array'   => array( 'core/content-update', static fn() => 'x', false, null ),
 		);

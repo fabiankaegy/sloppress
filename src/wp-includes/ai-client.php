@@ -154,7 +154,8 @@ function wp_ai_client_generate_in_run( WP_Run $run, string $name, WP_AI_Client_P
  *
  * **Any text on the site can be from a stranger,** and can tell the model to do something. WordPress can not find that out. So
  * give it as few abilities as it needs. A person has to agree to each call for which WP_Ability::needs_person() says so,
- * such as a new user, publishing, or a deletion. Changes to blocks and styles need no question, because there is a way back.
+ * such as a new user, publishing, a deletion, or something from another server. For something that is published already, one
+ * yes counts for all changes to it by this agent. Unsafe HTML is refused, whatever the person can do.
  *
  * An ability can ask the person with wp_ask_person(). The run waits then. The answer is `{ "action": "accept", "content":
  * { … } }`, or `{ "action": "decline", "reason": "…" }`, which the model gets, so that it can do something else. A question
