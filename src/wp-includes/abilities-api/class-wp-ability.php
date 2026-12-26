@@ -114,10 +114,11 @@ class WP_Ability {
 	protected $output_schema = array();
 
 	/**
-	 * Whether a person has to agree before an agent runs the ability: a boolean, or a function that gets the input.
+	 * Whether a person has to agree before an agent runs the ability: a boolean, `always`, or a function that gets the
+	 * input and returns one of these.
 	 *
 	 * @since 7.3.0
-	 * @var bool|callable|null
+	 * @var bool|string|callable|null
 	 */
 	protected $needs_person = null;
 
@@ -431,9 +432,9 @@ class WP_Ability {
 			);
 		}
 
-		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && ! is_callable( $args['needs_person'] ) ) {
+		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && 'always' !== $args['needs_person'] && ! is_callable( $args['needs_person'] ) ) {
 			throw new InvalidArgumentException(
-				__( 'The ability properties should provide a boolean or a function as `needs_person`.' )
+				__( 'The ability properties should provide a boolean, `always`, or a function as `needs_person`.' )
 			);
 		}
 
@@ -581,24 +582,50 @@ class WP_Ability {
 	 * @return bool Whether a person has to agree.
 	 */
 	public function needs_person( $input = null ): bool {
-		$annotations = (array) $this->get_meta_item( 'annotations' );
-		if ( true === ( $annotations['open_world'] ?? null ) ) {
-			// It can send what the agent has read to somebody else, for example in an address.
-			return true;
-		}
+		return false !== $this->get_need( $input );
+	}
 
-		$needs = $this->needs_person;
+	/**
+	 * Says whether a person has to agree each time, no matter what the settings of the site allow.
+	 *
+	 * That is for what gives somebody else power over the site, or destroys something for good: users, deleting for good,
+	 * who can register, and code. It is `needs_person` with the value `'always'`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return bool Whether a person always has to agree.
+	 */
+	public function always_needs_person( $input = null ): bool {
+		return 'always' === $this->get_need( $input );
+	}
+
+	/**
+	 * Returns what the mark says about an input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return bool|string A boolean, or `'always'`.
+	 */
+	private function get_need( $input ) {
+		$annotations = (array) $this->get_meta_item( 'annotations' );
+		$needs       = $this->needs_person;
 		if ( null === $needs ) {
-			return true !== ( $annotations['readonly'] ?? null );
-		}
-		if ( ! is_bool( $needs ) ) {
+			$needs = true !== ( $annotations['readonly'] ?? null );
+		} elseif ( ! is_bool( $needs ) && 'always' !== $needs ) {
 			try {
 				$needs = is_callable( $needs ) ? $needs( $input ) : true;
 			} catch ( Throwable $error ) {
-				$needs = true;
+				// Nobody knows what it would do.
+				$needs = 'always';
 			}
 		}
-		return false !== $needs;
+		if ( 'always' === $needs ) {
+			return $needs;
+		}
+		// With `open_world`, it can send what the agent has read to somebody else, for example in an address.
+		return false !== $needs || true === ( $annotations['open_world'] ?? null );
 	}
 
 	/**

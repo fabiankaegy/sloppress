@@ -195,6 +195,15 @@ final class WP_Ability_Content_Check {
 	}
 
 	/**
+	 * Whether it has code that a filter allows.
+	 *
+	 * @since 7.3.0
+	 */
+	public function has_code(): bool {
+		return $this->unsafe && $this->is_allowed;
+	}
+
+	/**
 	 * Says what a person has to know about it.
 	 *
 	 * @since 7.3.0
