@@ -1155,6 +1155,28 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 				return $question ? array( 'question' => $question ) : array();
 			},
 		),
+		// The same: only the search knows which places there are.
+		'core/value-update'          => array(
+			'group'        => static function ( $input ): array {
+				$change = WP_Abilities_Value_Update::get_change( $input );
+				return is_array( $change ) ? WP_Abilities_Value_Update::get_groups( $change ) : array( 'content', 'design' );
+			},
+			'capabilities' => $block_caps,
+			'effects'      => static function ( $input ) use ( $is_live ): array {
+				if ( null === $input ) {
+					return array( 'change' );
+				}
+				$change = WP_Abilities_Value_Update::get_change( $input );
+				if ( ! is_array( $change ) ) {
+					return array( 'read' );
+				}
+				return '' !== $change['fact'] || array_any( $change['items'], static fn( $item ) => 'site_fact' === $item['type'] || in_array( $item['type'], WP_Abilities_Design_Content::TYPES, true ) || $is_live( get_post_status( $item['id'] ) ) ) ? array( 'live' ) : array( 'change' );
+			},
+			'subject'      => static function ( $input ): array {
+				$question = WP_Abilities_Value_Update::get_question( $input );
+				return $question ? array( 'question' => $question ) : array();
+			},
+		),
 		'core/uses-get'              => array( 'capabilities' => array( 'edit_posts', 'edit_theme_options' ) ),
 		// They only return something, and are not `readonly` because their input is too long for an address.
 		'core/block-markup-create'   => array(

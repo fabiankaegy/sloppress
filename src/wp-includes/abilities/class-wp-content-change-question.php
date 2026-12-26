@@ -88,7 +88,7 @@ final class WP_Content_Change_Question {
 	 * @param int $published How many of them are published.
 	 * @return string Sentence.
 	 */
-	private static function describe_status( int $count, int $published ): string {
+	public static function describe_status( int $count, int $published ): string {
 		if ( 1 === $count ) {
 			return $published ? __( 'It is published.' ) : __( 'It is not published.' );
 		}
@@ -328,7 +328,7 @@ final class WP_Content_Change_Question {
 	 * @param mixed $value Value.
 	 * @return string One line of text, not escaped.
 	 */
-	private static function quote( $value ): string {
+	public static function quote( $value ): string {
 		$text = is_string( $value ) ? $value : (string) wp_json_encode( $value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 		$text = (string) preg_replace( array( '~<br\s*/?>~i', '~</?(?:b|code|em|i|kbd|s|strong|sub|sup)>~i' ), array( ' ', '' ), $text );
 		return '“' . str_replace( array( '“', '”', '„', '‟' ), '"', self::clean( $text ) ) . '”';
@@ -354,7 +354,7 @@ final class WP_Content_Change_Question {
 	 * @param string $text Title.
 	 * @return string Title.
 	 */
-	private static function shorten( string $text ): string {
+	public static function shorten( string $text ): string {
 		$text = self::clean( wp_strip_all_tags( $text ) );
 		return mb_strlen( $text ) > 100 ? mb_substr( $text, 0, 99 ) . '…' : $text;
 	}

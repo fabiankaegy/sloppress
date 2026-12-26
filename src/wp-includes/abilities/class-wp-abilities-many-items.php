@@ -289,10 +289,18 @@ final class WP_Abilities_Many_Items {
 				) + $steps
 			);
 		}
-		if ( is_wp_error( $run ) ) {
-			return $run;
-		}
+		return is_wp_error( $run ) ? $run : self::work( $run );
+	}
 
+	/**
+	 * Works on a run for as long as an answer can take.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run The run.
+	 * @return array<string, mixed>|WP_Error Its result, or what an agent needs to go on with it.
+	 */
+	public static function work( WP_Run $run ) {
 		// When another request works on it, this one waits, so that an agent does not have to ask every second.
 		$end = microtime( true ) + self::MAX_SECONDS;
 		while ( ! wp_work_on_run( $run, max( 1, $end - microtime( true ) ) )->is_over() && 'waiting' !== $run->state && microtime( true ) < $end - 1 ) {
@@ -595,11 +603,12 @@ final class WP_Abilities_Many_Items {
 	 *
 	 * @param WP_Run   $run        The run.
 	 * @param array[]  $items      Items.
-	 * @param callable $get_change Gets the post and the item. Returns the change with `title`, `content`, and `summary`,
-	 *                             an empty array if it is done already, or an error with the reason.
+	 * @param callable $get_change Gets the post and the item. Returns the change with `title`, `content`, and `summary`, and
+	 *                             maybe the `excerpt` and `fields` by their meta key, an empty array if it is done already,
+	 *                             or an error with the reason.
 	 * @return array<string, mixed> The changed `items`, and the `others` with a reason.
 	 */
-	private static function for_each_item( WP_Run $run, array $items, callable $get_change ): array {
+	public static function for_each_item( WP_Run $run, array $items, callable $get_change ): array {
 		WP_Block_Markup::load();
 		$state = $run->saved ?? array(
 			'next'   => 0,
@@ -608,23 +617,34 @@ final class WP_Abilities_Many_Items {
 			// Items that another request changes right now.
 			'later'  => array(),
 			'until'  => 0,
+			// What the current item becomes, when only this knows that.
+			'saving' => array(),
 		);
 		while ( $state['next'] < count( $items ) || $state['later'] ) {
 			if ( ! $run->has_time( 2 ) ) {
 				$run->pause();
 			}
-			$is_first = $state['next'] < count( $items );
+			// Before the state changes, so that the next worker starts with the same item when PHP stops here.
+			$set_saving = static function ( array $saving ) use ( $run, $state ): void {
+				$run->save( compact( 'saving' ) + $state );
+			};
+			$is_first   = $state['next'] < count( $items );
 			if ( ! $is_first && ! $state['until'] ) {
 				// When PHP stops in the middle of an item, it stays locked for a minute, and so do a few others.
 				$state['until'] = time() + 2 * MINUTE_IN_SECONDS;
 			}
 			$item  = $is_first ? $items[ $state['next']++ ] : array_shift( $state['later'] );
+			// An item that PHP stopped at can still be locked, and is a later one then.
+			$saving = $state['saving'] ? $state['saving'] : $item['saving'] ?? array();
+			unset( $item['saving'] );
 			$where = array( 'where' => $item );
-			$error = WP_Abilities_Content_Blocks::run_alone( $where, static fn(): ?WP_Error => self::change_item( $where, $item, $get_change ), $is_first ? 0 : 1 );
+			$error = WP_Abilities_Content_Blocks::run_alone( $where, static fn(): ?WP_Error => self::change_item( $where, $item, $get_change, $saving, $set_saving ), $is_first ? 0 : 1 );
+
+			$state['saving'] = array();
 			if ( ! $error ) {
 				$state['items'][] = $item;
 			} elseif ( 'content_in_use' === $error->get_error_code() && ( $is_first || time() < $state['until'] ) ) {
-				$state['later'][] = $item;
+				$state['later'][] = $item + array_filter( array( 'saving' => $saving ) );
 			} else {
 				$state['others'][] = $item + array( 'reason' => implode( ' ', $error->get_error_messages() ) );
 			}
@@ -637,7 +657,7 @@ final class WP_Abilities_Many_Items {
 				)
 			);
 		}
-		unset( $state['next'], $state['later'], $state['until'] );
+		unset( $state['next'], $state['later'], $state['until'], $state['saving'] );
 		return $state;
 	}
 
@@ -649,9 +669,12 @@ final class WP_Abilities_Many_Items {
 	 * @param array<string, mixed> $where      Input that selects the post.
 	 * @param array<string, mixed> $item       The item.
 	 * @param callable             $get_change See `for_each_item()`.
+	 * @param array<string, mixed> $saving     What the item was going to be when PHP stopped, as a `hash` and the `fields`,
+	 *                                         or an empty array.
+	 * @param callable             $set_saving Remembers that for the next time.
 	 * @return WP_Error|null Why it stays as it is, or null if it is changed.
 	 */
-	private static function change_item( array $where, array $item, callable $get_change ): ?WP_Error {
+	private static function change_item( array $where, array $item, callable $get_change, array $saving, callable $set_saving ): ?WP_Error {
 		$post = WP_Abilities_Content_Blocks::get_post( $where );
 		if ( $post && $post->ID ) {
 			clean_post_cache( $post->ID );
@@ -662,6 +685,12 @@ final class WP_Abilities_Many_Items {
 		}
 		if ( ! WP_Abilities_Design_Content::can_edit( $post ) ) {
 			return new WP_Error( 'content_forbidden', __( 'You are not allowed to edit it.' ) );
+		}
+		if ( $saving && self::get_hash( $post->post_title, $post->post_content . $post->post_excerpt ) === $saving['hash'] ) {
+			$fields = array_map( static fn( string $key ) => get_post_meta( $post->ID, $key, true ), array_keys( $saving['fields'] ) );
+			if ( array_values( $saving['fields'] ) === $fields ) {
+				return null;
+			}
 		}
 		$change = $get_change( $post, $item );
 		if ( ! $change ) {
@@ -685,7 +714,15 @@ final class WP_Abilities_Many_Items {
 		if ( ! $post || $post->post_status !== $status || self::get_hash( $post->post_title, $post->post_content ) !== $hash ) {
 			return new WP_Error( 'content_in_use', __( 'Somebody saved it at the same moment.' ) );
 		}
-		$revision_id = WP_Abilities_Content_Blocks::save( $post, $change['content'], $change['summary'], $change['title'] );
+		if ( ! isset( $item['after'] ) ) {
+			$set_saving(
+				array(
+					'hash'   => self::get_hash( $change['title'], $change['content'] . ( $change['excerpt'] ?? $post->post_excerpt ) ),
+					'fields' => $change['fields'] ?? array(),
+				)
+			);
+		}
+		$revision_id = WP_Abilities_Content_Blocks::save( $post, $change['content'], $change['summary'], $change['title'], $change['excerpt'] ?? null, $change['fields'] ?? array() );
 		return is_wp_error( $revision_id ) ? $revision_id : null;
 	}
 

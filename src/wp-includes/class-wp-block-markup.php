@@ -258,5 +258,7 @@ final class WP_Block_Markup {
 		require_once ABSPATH . WPINC . '/class-wp-block-unfinished-finder.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-editor.php';
 		require_once ABSPATH . WPINC . '/class-wp-block-markup-undo.php';
+		require_once ABSPATH . WPINC . '/class-wp-written-value.php';
+		require_once ABSPATH . WPINC . '/class-wp-value-places.php';
 	}
 }

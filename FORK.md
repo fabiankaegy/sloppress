@@ -772,6 +772,23 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreContentBlocksUpdateManyAbility.php`.
 
+### The same value in many places
+
+**Intent:** A price, a phone number or the opening hours change, and they are on 14 pages. `core/value-update` finds every place, shows it with its sentence, changes the chosen ones, and all of it can go back in one step. It needs no AI: a screen can use it in the same way as an agent.
+
+- **A value and not a text.** "240 €", "€240", "240,00 €" and "240 EUR" are the same, and so are 030 555 0100, +49 30 5550100 and `tel:+49305550100`, or "10–22 Uhr" and "10 am – 10 pm". Each place keeps its own way to write it. 240 is not found in 1.240 €, and a number without a unit is not chosen.
+- **A place is where someone would change it.** A synced pattern, a template part, a field or a site fact is one place, no matter how many pages show it. A phone number and the link around it belong together.
+- **It says when it is not sure.** What is in a quote, crossed out, one end of a range, in a draft, or a price in a post that is more than a year old, is in the list with the reason, but not chosen. Locked blocks and scripts can not be chosen. `elsewhere` has what only a person can change, such as widgets, the tagline and custom fields that WordPress does not know.
+- **What it does not find:** texts in images, and a calculation such as "twice 120 €". The description says so, because an agent must not say that it has changed everything.
+- **Only the text changes,** through the blocks (`WP_Block_Markup_Editor::map_texts()`), never by search and replace in HTML. After that, it looks again: if other places are different too, nothing is saved.
+- **A place has an ID from its text and its position.** When somebody changed that text after the search, or has the item open in the editor, it stays and is named. A change of another text in the same item does not matter.
+- **A site fact** can take over at the same time (`fact`). Then the texts show the value live. A title, a link, and a text that writes it in another way can not do that, and only get the new value. The question says so, and `live` has the number.
+- **The work and undoing** are the ones of "The same change in many items": one question, a run, and `core/change-undo`. 2,000 pages take 6 seconds to search, and 3 minutes to change, in nine requests of 20 seconds at most.
+
+**Files:** `class-wp-written-value.php` knows the ways to write a value, `class-wp-value-places.php` the places in one post, both in `src/wp-includes/`, and `abilities/class-wp-abilities-value-update.php` is the ability. Small changes are in `class-wp-block-markup-editor.php`, `class-wp-abilities-many-items.php` and `block-bindings/site-facts.php`, which has `wp_save_site_fact()` for the screen, too.
+
+**Tests:** `wpWrittenValue.php` and `wpValuePlaces.php` in `tests/phpunit/tests/blocks/`, and `tests/phpunit/tests/abilities-api/wpRegisterCoreValueUpdateAbility.php`.
+
 ### Admin app: the lists of posts
 
 **Intent:** The lists of posts, pages and the post types of plugins open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the user prefers it, the classic list shows.

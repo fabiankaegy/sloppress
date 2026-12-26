@@ -34,6 +34,42 @@ function wp_get_site_facts(): array {
 }
 
 /**
+ * Saves a fact: a new one, a changed one, or one that was deleted and comes back.
+ *
+ * It does not check who does that.
+ *
+ * @since 7.3.0
+ *
+ * @param string $label The name, as one line of plain text.
+ * @param string $value The value, as one line of plain text. It is escaped where it shows.
+ * @param string $key   Optional. The key of the fact. Without it, there is a new one.
+ * @return string The key.
+ */
+function wp_save_site_fact( string $label, string $value, string $key = '' ): string {
+	$facts = wp_get_site_facts();
+	if ( '' === $key ) {
+		// Readable in every script, as `phone` or `電話`. PHP would turn a number into another type.
+		$base = urldecode( sanitize_title( $label, 'fact' ) );
+		$base = is_numeric( $base ) ? "fact-$base" : $base;
+		$key  = $base;
+		// Also not the one of a deleted fact, because its texts would change.
+		for ( $number = 2; isset( $facts[ $key ] ); $number++ ) {
+			$key = "$base-$number";
+		}
+	}
+	$facts[ $key ] = array(
+		'key'     => $key,
+		'label'   => $label,
+		'value'   => $value,
+		'removed' => false,
+	);
+	uasort( $facts, static fn( $a, $b ) => strnatcasecmp( remove_accents( $a['label'] ), remove_accents( $b['label'] ) ) );
+	update_option( 'site_facts', $facts );
+
+	return $key;
+}
+
+/**
  * Gets value for Site Facts source.
  *
  * @since 7.3.0

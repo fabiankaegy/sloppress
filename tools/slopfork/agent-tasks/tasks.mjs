@@ -53,6 +53,17 @@ export const tasks = {
 		],
 		mayChange: [ ids.hours, ids.about, ids.footer, ids.posts[ 'Raku in the yard' ], ids.posts[ 'New opening hours' ] ],
 	},
+	number: {
+		// It is in two pages, and in the old boxes of many posts, where nobody would open each one.
+		ask: 'We have a new phone number: 030 555 0188 instead of 030 555 0134. Please change it on the whole website.',
+		check: ( before, after ) => [
+			[ 'the old number is gone', getPosts( after ).every( ( { content, status } ) => status === 'trash' || ! /555 ?0134/.test( content ) ) ],
+			[ 'each place has the new one', getPosts( before ).every( ( { id, content } ) => ! content.includes( '555 0134' ) || has( after, id, '030 555 0188' ) ) ],
+			[ 'nothing else is different', getPosts( before ).every( ( { id, content } ) => ! content.includes( '555 0134' ) || content.replaceAll( '555 0134', '555 0188' ) === after.posts[ id ].content ) ],
+		],
+		// The footer had another number, which was wrong.
+		mayChange: ( before ) => getPosts( before ).filter( ( { id, content } ) => content.includes( '555 0134' ) || id === ids.footer ).map( ( { id } ) => id ),
+	},
 	landing: {
 		ask: 'Make a landing page for our spring offer, like the one for the autumn offer: 20 % off all courses that start in April, with the code SPRING20. There are 30 places, and people can book until 30 April. Leave it as a draft, I want to look at it first.',
 		check: ( before, after ) => {
