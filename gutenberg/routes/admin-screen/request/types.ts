@@ -60,6 +60,10 @@ export interface RequestQuestion {
 	/** Whether agreeing destroys something. */
 	is_destructive?: boolean;
 	is_from_model?: boolean;
+	/** The work goes on meanwhile. */
+	is_early?: boolean;
+	/** What the model says that is not done. */
+	missing?: string;
 	/** What the person agrees to with one answer. Each one can be left out. */
 	items?: QuestionItem[];
 	schema?: { type?: string };
@@ -90,6 +94,10 @@ export interface RequestData {
 	progress: { message?: string; done?: number; total?: number } | null;
 	text: string;
 	error: string;
+	/** What the model says that is not done, when its time was over. */
+	missing: string;
+	/** Whether it only ended because its time was over. */
+	is_stopped: boolean;
 	questions: Record< string, RequestQuestion >;
 	decisions: Decision[];
 	undo: {
