@@ -87,6 +87,8 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'core/user-create',
 			'core/user-update',
 			'core/settings-update',
+			// It is a text without any HTML.
+			'core/gap-record',
 		);
 		$missing = array();
 		foreach ( wp_get_abilities() as $ability ) {
