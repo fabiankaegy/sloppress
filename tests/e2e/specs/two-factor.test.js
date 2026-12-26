@@ -363,6 +363,10 @@ test.describe( 'Two-factor authentication', () => {
 		await expect( loggedOutPage ).toHaveURL( /wp-admin/ );
 		await turnOn( loggedOutPage, password );
 
+		// Other tests can have confirmed the session that all of them share.
+		await page.context().clearCookies();
+		await signIn( page, 'admin', 'password' );
+		await expect( page ).toHaveURL( /wp-admin/ );
 		await page.goto( `/wp-admin/user-edit.php?user_id=${ user.id }` );
 		await page
 			.locator( '.user-two-factor-wrap' )
