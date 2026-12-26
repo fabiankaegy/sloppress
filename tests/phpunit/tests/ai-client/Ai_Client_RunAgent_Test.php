@@ -239,10 +239,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 			array( $last['done'], $last['total'], $last['object']['type'], $last['object']['id'] )
 		);
 
-		// Each one can go back.
-		foreach ( $changes as $change ) {
-			$this->assertNotWPError( wp_get_ability( $change['undo']['ability'] )->execute( $change['undo']['input'] ) );
-		}
+		$this->assertNotWPError( wp_undo_change( $run->get_change_id() ) );
 		$this->assertStringContainsString( 'Old', get_post( $posts[0] )->post_content );
 	}
 
@@ -702,7 +699,7 @@ class Ai_Client_RunAgent_Test extends WP_UnitTestCase {
 		$this->ability      = static function () use ( $post ) {
 			$id = WP_Run_Store::find( get_current_user_id() )[0]['id'];
 			WP_Run_Store::change_state( $id, array( 'running' ), 'canceled' );
-			WP_Abilities_Content_Blocks::report_change( 'update', $post );
+			wp_trash_post( $post->ID );
 			return 'done';
 		};
 		$this->model->turns = array( static fn() => array( array( 'test/do', array( 'x' => 1 ) ) ) );

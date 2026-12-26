@@ -7,6 +7,10 @@
 add_action(
 	'init',
 	static function () {
+		// The file of the test before can still be there.
+		if ( WP_Run_Types_Registry::get_instance()->get( 'test/request' ) ) {
+			return;
+		}
 		wp_register_run_type(
 			'test/request',
 			array(
