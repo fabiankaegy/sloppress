@@ -1,5 +1,5 @@
 import { Button as WCButton } from '@wordpress/components';
-import { useEffect, useRef, useState } from '@wordpress/element';
+import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { AdminPanel, RequestError } from '@wordpress/routes-admin-app';
 import { InputControl, Notice, Stack, Text } from '@wordpress/ui';
@@ -35,10 +35,7 @@ export function SetupApp( {
 	const [ app, setApp ] = useState< NewApp >();
 	const [ failure, setFailure ] = useState< string >();
 	const [ code, setCode ] = useState( '' );
-	// The start of what to do, and not the field: that would open the keyboard of a phone on top of the QR code.
-	const start = useRef< HTMLHeadingElement >( null );
 	useEffect( () => {
-		start.current?.focus();
 		startApp().then( setApp, ( error ) =>
 			setFailure(
 				error instanceof RequestError
@@ -86,9 +83,7 @@ export function SetupApp( {
 					</Text>
 				) }
 				<section className="two-factor__step">
-					<h3 ref={ start } tabIndex={ -1 }>
-						{ __( '1. Scan the QR code' ) }
-					</h3>
+					<h3>{ __( '1. Scan the QR code' ) }</h3>
 					<Text>
 						{ __(
 							'Use the authenticator app on your phone. Many password managers can do this too.'
