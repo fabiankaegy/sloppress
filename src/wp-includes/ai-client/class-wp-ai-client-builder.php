@@ -54,7 +54,7 @@ abstract class WP_AI_Client_Builder {
 	 * @since 7.2.0 Moved from `WP_AI_Client_Prompt_Builder` to the `WP_AI_Client_Builder` base class.
 	 * @var WP_Error|null
 	 */
-	private ?WP_Error $error = null;
+	protected ?WP_Error $error = null;
 
 	/**
 	 * Constructor.

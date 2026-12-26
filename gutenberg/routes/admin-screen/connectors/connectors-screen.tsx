@@ -12,7 +12,9 @@ import { Link, Notice } from '@wordpress/ui';
 import { installUpdate, runUpdate, UpdateCanceled } from '../updates';
 import { ConnectorCard } from './connector-card';
 import { ConnectorPanel } from './connector-panel';
-import { saveConnector } from './functions';
+import { saveConnector, turnOnApps } from './functions';
+import { TurnOffQuestion } from '../connect-app/turn-off-question';
+import { McpCard, McpPanel, TurnOnQuestion } from './mcp-card';
 import type {
 	Connector,
 	ConnectorPlugin,
@@ -20,6 +22,9 @@ import type {
 	Credentials,
 } from './types';
 import { usePluginConnectors } from './use-plugin-connectors';
+
+/** The ID of the open panel for connected apps. No connector can have it. */
+const MCP = '#mcp';
 
 /**
  * The plugin that uses the AI connectors, and what is left to do for it.
@@ -101,10 +106,12 @@ function AiPluginNotice( {
  * @param props.screen The data of the screen.
  */
 export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
-	const { connectors, aiPlugin, canInstall } = screen;
+	const { mcp, connectors, aiPlugin, canInstall } = screen;
 	const admin = useAdminScreen( screen );
 	const { change, isChanging, showMessage } = admin;
 	const [ openId, setOpenId ] = useState< string | null >( null );
+	const [ isAsking, setIsAsking ] = useState( false );
+	const [ isAskingOff, setIsAskingOff ] = useState( false );
 	const [ problem, setProblem ] = useState< string | null >( null );
 	const [ busy, setBusy ] = useState< { slug: string; label: string } >();
 
@@ -176,6 +183,20 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 			};
 		} );
 
+	const setMcp = ( isOn: boolean ) =>
+		change( async () => {
+			await turnOnApps( isOn );
+			open( isOn ? MCP : null );
+			// The card says it.
+			return {
+				content: isOn
+					? __( 'Connected apps are on.' )
+					: __( 'Connected apps are off.' ),
+				isVisible: true,
+			};
+		}, __( 'The setting could not be saved.' ) );
+
+	const isMcpOpen = openId === MCP && mcp.isOn;
 	const current = connectors.find(
 		( { id, method, plugin } ) =>
 			id === openId &&
@@ -186,19 +207,59 @@ export function ConnectorsScreen( { screen }: { screen: ConnectorsData } ) {
 		<AdminScreen
 			admin={ admin }
 			panels={
-				current && (
-					<ConnectorPanel
-						key={ `${ current.id } ${ current.keySource }` }
-						connector={ current }
-						problem={ problem }
+				isMcpOpen ? (
+					<McpPanel
+						mcp={ mcp }
 						isBusy={ isChanging }
-						onSave={ ( value ) => save( current, value ) }
+						onTurnOff={ () => setIsAskingOff( true ) }
 						onClose={ () => open( null ) }
 					/>
+				) : (
+					current && (
+						<ConnectorPanel
+							key={ `${ current.id } ${ current.keySource }` }
+							connector={ current }
+							problem={ problem }
+							isBusy={ isChanging }
+							onSave={ ( value ) => save( current, value ) }
+							onClose={ () => open( null ) }
+						/>
+					)
 				)
 			}
 		>
+			{ isAskingOff && (
+				<TurnOffQuestion
+					passwordsUrl={ mcp.passwordsUrl }
+					onConfirm={ async () => {
+						await setMcp( false );
+						setIsAskingOff( false );
+					} }
+					onClose={ () => setIsAskingOff( false ) }
+				/>
+			) }
+			{ isAsking && (
+				<TurnOnQuestion
+					mcp={ mcp }
+					onConfirm={ async () => {
+						await setMcp( true );
+						setIsAsking( false );
+					} }
+					onClose={ () => setIsAsking( false ) }
+				/>
+			) }
 			<div className="admin-app__tool admin-app__import admin-app__connectors">
+				<McpCard
+					mcp={ mcp }
+					isCurrent={ isMcpOpen }
+					isBusy={ isChanging && ! openId }
+					onTurnOn={ () =>
+						mcp.connections
+							? setIsAsking( true )
+							: void setMcp( true )
+					}
+					onOpen={ () => open( isMcpOpen ? null : MCP ) }
+				/>
 				{ screen.installProblem &&
 					connectors.some(
 						( { plugin } ) => plugin?.state === 'install'

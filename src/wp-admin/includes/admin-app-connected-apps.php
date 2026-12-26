@@ -26,6 +26,7 @@ function wp_admin_app_add_connected_apps_page() {
 			'parent'     => 'users.php',
 			'title'      => __( 'Connected apps' ),
 			'capability' => 'read',
+			'script'     => 'wp-admin-app-connect',
 			'data'       => 'wp_admin_app_get_connected_apps_screen',
 		)
 	);
@@ -45,10 +46,10 @@ function wp_admin_app_register_connected_apps_functions() {
 		)
 	);
 	wp_register_admin_app_function(
-		'connected-apps/turn-on',
+		'connected-apps/stop',
 		array(
-			'callback'            => static function ( $is_on ) {
-				update_option( 'connected_apps_enabled', $is_on ? 1 : 0 );
+			'callback'            => static function () {
+				update_option( 'connected_apps_enabled', 0 );
 			},
 			'permission_callback' => static fn() => current_user_can( 'manage_options' ),
 		)
@@ -71,6 +72,7 @@ add_action( 'admin_init', 'wp_admin_app_register_connected_apps_functions' );
  *     @type int     $stopped     How many connections of everyone work again when it is turned on.
  *     @type string  $passwordUrl Where the user finds their application passwords. Empty when there are none.
  *     @type array[] $connections The newest connections.
+ *     @type array   $guide       How to connect an app, while that is possible. See wp_admin_app_get_connect_app_guide().
  * }
  */
 function wp_admin_app_get_connected_apps_screen() {
@@ -86,6 +88,8 @@ function wp_admin_app_get_connected_apps_screen() {
 	cache_users( wp_list_pluck( $found, 'user_id' ) );
 
 	$connections = array();
+	// A feature can be missing only while connected apps are off.
+	$missing = wp_can_apps_connect() ? __( 'Not available anymore' ) : __( 'Not available now' );
 	foreach ( $found as $connection ) {
 		$user     = get_userdata( $connection['user_id'] );
 		$resource = wp_get_protected_resource_for_url( $connection['resource'] );
@@ -112,7 +116,7 @@ function wp_admin_app_get_connected_apps_screen() {
 			'allowed'     => $access['can'],
 			'asks'        => $access['asks'],
 			'limits'      => $access['reasons'],
-			'uses'        => $resource ? $resource['title'] : __( 'Not available anymore' ),
+			'uses'        => $resource ? $resource['title'] : $missing,
 			'used'        => $connection['used'],
 			/* translators: %s: Time since the app was active, such as "2 hours". */
 			'usedText'    => time() - $connection['used'] < HOUR_IN_SECONDS ? __( 'Within the last hour' ) : sprintf( __( '%s ago' ), human_time_diff( $connection['used'] ) ),
@@ -124,19 +128,37 @@ function wp_admin_app_get_connected_apps_screen() {
 	}
 
 	$total       = $is_everyone ? WP_Connected_Apps::count_connections() : count( $connections );
-	$description = null;
+	$description = __( 'Apps that use this site with your account.' );
+	if ( $is_everyone ) {
+		$description = __( 'Apps that use this site with the account of a person.' );
+	}
+	// The other direction is on another screen, and people look for it here.
+	$link = $can_manage ? array(
+		'text'     => __( 'See the services that this site uses' ),
+		'url'      => 'options-connectors.php',
+		'isScreen' => true,
+	) : null;
 	if ( ! wp_can_apps_connect() && $total ) {
-		$description = __( 'Apps are stopped. These connections work again when you allow connections, unless you end them.' );
+		$description = __( 'Connected apps are off. These connections work again when they are turned on, unless you end them.' );
+		$link        = null;
+		if ( $can_manage ) {
+			$link = array(
+				'text'     => __( 'Turn on' ),
+				'url'      => 'options-connectors.php',
+				'isScreen' => true,
+			);
+		}
 	} elseif ( $total > WP_ADMIN_APP_MAX_CONNECTIONS ) {
+		$link = null;
 		/* translators: %s: Number of connections. */
 		$description = sprintf( __( 'These are the newest %s connections. The others are in the profile of each person.' ), number_format_i18n( WP_ADMIN_APP_MAX_CONNECTIONS ) );
 	}
 
 	return array(
-		'description' => $description ? array(
+		'description' => array(
 			'text' => $description,
-			'link' => null,
-		) : null,
+			'link' => $link,
+		),
 		'isOn'        => wp_can_apps_connect(),
 		// Some apps look for the login at an address that only exists with another structure.
 		'permalinks'  => $can_manage && wp_can_apps_connect() && ! get_option( 'permalink_structure' ) ? admin_url( 'options-permalink.php' ) : '',
@@ -148,6 +170,7 @@ function wp_admin_app_get_connected_apps_screen() {
 		'stopped'     => $can_manage && ! wp_can_apps_connect() ? WP_Connected_Apps::count_connections() : 0,
 		'passwordUrl' => wp_is_application_passwords_available_for_user( get_current_user_id() ) ? admin_url( 'profile.php#application-passwords-section' ) : '',
 		'connections' => $connections,
+		'guide'       => wp_can_apps_connect() ? wp_admin_app_get_connect_app_guide() : null,
 	);
 }
 

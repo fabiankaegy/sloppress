@@ -1764,6 +1764,7 @@ function wp_default_styles( $styles ) {
 	$package_styles = array(
 		'admin-app'             => array( 'wp-components' ),
 		'admin-app-changes'     => array( 'wp-admin-app' ),
+		'admin-app-connect'     => array( 'wp-admin-app' ),
 		'admin-app-permissions' => array( 'wp-admin-app' ),
 		'admin-app-connectors'  => array( 'wp-admin-app' ),
 		'admin-app-fonts'       => array( 'wp-admin-app' ),
@@ -1902,6 +1903,7 @@ function wp_default_styles( $styles ) {
 		// Package styles.
 		'wp-admin-app',
 		'wp-admin-app-changes',
+		'wp-admin-app-connect',
 		'wp-admin-app-permissions',
 		'wp-admin-app-connectors',
 		'wp-admin-app-fonts',

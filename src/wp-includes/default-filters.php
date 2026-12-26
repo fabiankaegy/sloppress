@@ -630,6 +630,13 @@ add_filter( 'block_editor_settings_all', 'wp_add_proposal_editor_setting', 10, 2
 add_action( 'rest_api_init', '_wp_register_proposal_routes' );
 add_filter( 'map_meta_cap', '_wp_map_proposal_caps', 10, 4 );
 add_filter( 'wp_ability_validate_input', array( 'WP_Abilities_Content_Blocks', 'explain_blocks_in_update' ), 10, 3 );
+add_action( 'init', array( 'WP_Abilities_Content_Many', 'register_run_type' ) );
+add_action( 'init', array( 'WP_Ability_Approval', 'register' ) );
+add_action( 'wp_scheduled_delete', array( 'WP_Ability_Approval', 'end_expired' ) );
+
+// MCP.
+add_action( 'rest_api_init', '_wp_register_mcp_route' );
+add_action( 'wp_protected_resources_init', '_wp_register_mcp_as_protected_resource' );
 
 // Connectors API.
 add_action( 'init', '_wp_connectors_init', 15 );

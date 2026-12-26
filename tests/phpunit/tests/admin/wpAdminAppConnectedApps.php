@@ -113,13 +113,14 @@ class Tests_Admin_wpAdminAppConnectedApps extends WP_UnitTestCase {
 	public function test_an_app_does_not_look_stopped_when_the_database_refuses_it() {
 		global $wpdb;
 
+		wp_admin_app_register_connector_functions();
 		wp_set_current_user( $this->users['admin'] );
 		$ids      = wp_list_pluck( WP_Connected_Apps::get_connections(), 'id' );
 		$refuse   = static fn( $query ) => preg_match( '/^\s*(DELETE|UPDATE)/', $query ) ? "$query SOMETHING WRONG" : $query;
 		add_filter( 'query', $refuse );
 		$suppress = $wpdb->suppress_errors();
 		$ended    = wp_admin_app_call_function( 'connected-apps/end', array( $ids ) );
-		$stopped  = wp_admin_app_call_function( 'connected-apps/turn-on', array( false ) );
+		$stopped  = wp_admin_app_call_function( 'connectors/turn-on-apps', array( false ) );
 		$wpdb->suppress_errors( $suppress );
 		remove_filter( 'query', $refuse );
 
@@ -150,11 +151,11 @@ class Tests_Admin_wpAdminAppConnectedApps extends WP_UnitTestCase {
 	 */
 	public function test_only_administrators_can_turn_it_off() {
 		wp_set_current_user( $this->users['editor'] );
-		$this->assertWPError( wp_admin_app_call_function( 'connected-apps/turn-on', array( false ) ) );
+		$this->assertWPError( wp_admin_app_call_function( 'connected-apps/stop', array() ) );
 		$this->assertTrue( wp_is_oauth_server_enabled() );
 
 		wp_set_current_user( $this->users['admin'] );
-		wp_admin_app_call_function( 'connected-apps/turn-on', array( false ) );
+		wp_admin_app_call_function( 'connected-apps/stop', array() );
 		$this->assertFalse( wp_is_oauth_server_enabled() );
 	}
 
@@ -168,14 +169,19 @@ class Tests_Admin_wpAdminAppConnectedApps extends WP_UnitTestCase {
 		$screen = wp_admin_app_get_connected_apps_screen();
 		$this->assertTrue( $screen['isOn'] );
 		$this->assertSame( 0, $screen['stopped'] );
-		$this->assertNull( $screen['description'] );
+		$this->assertStringContainsString( 'Apps that use this site', $screen['description']['text'] );
 
 		update_option( 'connected_apps_enabled', 0 );
 		$screen = wp_admin_app_get_connected_apps_screen();
 		$this->assertFalse( $screen['isOn'] );
 		$this->assertSame( 3, $screen['stopped'] );
 		$this->assertSame( array( 'App of admin' ), wp_list_pluck( $screen['connections'], 'name' ) );
-		$this->assertStringContainsString( 'Apps are stopped.', $screen['description']['text'] );
+		$this->assertStringContainsString( 'Connected apps are off.', $screen['description']['text'] );
+
+		$this->assertSame( 'options-connectors.php', $screen['description']['link']['url'] );
+		wp_set_current_user( $this->users['editor'] );
+		$this->assertNull( wp_admin_app_get_connected_apps_screen()['description']['link'], 'Only administrators can turn it on.' );
+		wp_set_current_user( $this->users['admin'] );
 
 		// Ending works too, before it is on again.
 		wp_admin_app_call_function( 'connected-apps/end', array( wp_list_pluck( WP_Connected_Apps::get_connections(), 'id' ) ) );

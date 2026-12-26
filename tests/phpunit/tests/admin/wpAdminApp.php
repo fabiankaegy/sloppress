@@ -1777,6 +1777,7 @@ class Tests_Admin_WpAdminApp extends WP_UnitTestCase {
 		$scripts               = wp_scripts();
 		foreach ( array(
 			'wp-admin-app-changes',
+			'wp-admin-app-connect',
 			'wp-admin-app-permissions',
 			'wp-admin-app-connectors',
 			'wp-admin-app-fonts',

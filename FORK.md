@@ -644,12 +644,14 @@ An agent that changes one heading should not have to read and send the whole pag
 
 - **A run is not a request.** It has a state, and a log of numbered events. A request only moves it forward for a while, or reads what is new since a number. `wp_register_run_type()` says what the work is, `wp_start_run()` starts it.
 - **The callback is a normal function.** WordPress calls it from its start again in each slice. A `step()` that is done gives its stored result, so nothing happens twice. When PHP died in the middle of one, nobody knows if it happened, and a person decides. `repeat` says how often it can run again without that. For what costs money, once is enough.
-- **Who works, the best first:** the request of the open browser, which streams at the same time, a request of the site to itself, WP-Cron, and a visit after its answer. Only the one who works streams. All others ask every second, so nobody keeps a PHP worker busy only to read.
+- **Who works, the best first:** the request of the open browser, which streams at the same time, a request of the site to itself, a visit after its answer, and WP-Cron. A visit also notices after 15 seconds that PHP died. It only does the work itself where the site can not send requests to itself, for 25 seconds in each minute, and more only while PHP-FPM has a free place for the next visitor. Only the one who works streams. All others ask every second, so nobody keeps a PHP worker busy only to read.
 - **A run in a run** works inside of it, with `$run->run()`, or when a step returns a run that has just started. It has one worker, one log and one thing to cancel, and its events have a `part`. A run that waits for another one would hold the only place that the other one needs, so that fails at once.
 - **One run at a time** (`WP_MAX_RUNS`, filter `wp_max_runs`), because two of them stop a site with two PHP workers. The others are `queued`. A long one gives its place away between two steps, or in the middle of an answer that can go on later: at once for a new run that somebody watches, and otherwise after 10 seconds. So a short request starts after 1 to 2 seconds. Only an answer that needs one open connection keeps the place until its end. The queue goes from person to person, and nobody can have more than 20 open.
 - **Nothing gets lost or doubled.** Each write of a worker is one statement with its token as the condition. So text and position can not be apart, and a worker that lost the run can not write. That is why there are two tables, and why nobody should write to them without `WP_Run_Store`. A worker that says nothing for 15 seconds is dead. After five deaths at the same place, or 20 in a row, the run fails, because it would keep the others waiting forever.
 - **The tables have their own version** (`wp_runs_db_version`), and are created with the first run. `$wp_db_version` stays the one of upstream, because its updates look at that number.
 - **Rights:** The work has the rights that its owner has now. It ends when they lose them or are deleted, and waits when they log out or get a new password. On a network, a changed role counts for the other sites from the next slice. Each run stores how it was started. What an app may do less than the user is a limit (`wp_register_run_limit()`), which WordPress applies to each slice. Each limit has to be named in the run, also when there is none. Otherwise, or when nobody knows it anymore, the run fails. An app only sees, answers and cancels what it started itself. For an app with an access token, that is the same connection with the same scopes, and each slice asks again if the connection still exists. Disconnecting it, or turning off all apps, ends its runs at once. The names of the limits of WordPress are reserved, because a plugin that replaces one would give an app all rights of the user.
+- **Work never sees the request that it goes on in.** That can be the one of a visitor, or of anybody who opens `wp-cron.php`, and many plugins read `$_POST` on hooks such as `save_post`. So `WP_Run_Request` empties everything that a client sends, before the user changes, in `WP_Run_Worker::work()`, for each way to continue a run. Nothing brings it back, except for code that calls `wp_work_on_run()` in the middle of its own request. PHP can not forget a body, so a request with one does no work for others. What is left are `filter_input()` for the address and the cookies, and what a plugin has copied before.
+- **A visit sends at most one request,** and none while the last one can still wait for a PHP worker. Otherwise, several of them would take each other's ticket, and the run would not start.
 - **Private:** Only the owner reads a run. Results of steps are for the callback, and the text of an exception is for the error log. An administrator sees that it exists, and can cancel it. It is deleted a week after its end, with its owner, and with the tools for personal data.
 - **In the browser,** `watchRun()` of `@wordpress/runs` is the only function. It finds out if a stream arrives in pieces, with padding if it has to, and asks every second otherwise.
 - **The host:** WordPress tries 240 seconds without a browser. When two workers die after about the same time, it takes less for 30 days.
@@ -1387,6 +1389,24 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/e2e/specs/editor-first-frame.test.js`.
 
+### Let AI decide, in place of writing
+
+**Intent:** Is this comment spam? That needs one of a few answers and no text. `wp_ai_client_decide( $data )->choose( $question, $answers )` asks that. Nothing but one of the answers comes out, whatever a stranger wrote into the data.
+
+- **It can never do something.** There is no way to give it an ability, a function or a search. Everything but the model and the provider is an error, before a model is asked.
+- **Each answer has to be harmless when it is wrong.** A text can bring about any of them, and `null` too, and no code can prevent that. Use it to hold something back, and never to allow something.
+- **It has a limit:** 100 KB of data, and an error above that. Nothing is cut, because somebody could put what matters behind the cut. For what strangers can send, whoever calls it needs a limit for each hour too.
+- **"Unsure" is always possible,** and then `choice` is `null`. It also is when the model refuses, answers something else, or does not work. `error` says the last one. Whoever wrote the text can cause that on purpose, so `null` has to count like the careful answer: `if ( 'fine' !== $answer->choice )` hold it.
+- **A model that is made for decisions answers** when one is connected. Otherwise, a model for text picks, with a fixed format. When the one for decisions is down, no other one takes its place without a word.
+- **`probability` is no permission.** Models are sure and wrong, and the same number means something else for another model. Use it only to hold back. A model for text has none.
+- The data is never in the same part of the prompt as the question.
+
+**When syncing:** The part in `php-ai-client/` (`Decisions/`, `DecisionBuilder`, `DecisionResult`) is open work from upstream, and may still change. Take upstream's version. Only `class-wp-ai-client-decision-builder.php` uses it.
+
+**Files:** `class-wp-ai-client-decision-builder.php` and `class-wp-ai-client-decision.php` in `src/wp-includes/ai-client/`.
+
+**Tests:** `Ai_Client_Decide_Test.php` and `Ai_Client_DecideSecurityReview_Test.php` in `tests/phpunit/tests/ai-client/`. The simulated provider has a model for it, too.
+
 ### A model that works on the site until it is done
 
 **Intent:** A person asks for something, such as better titles for all posts, and a model does it with abilities. It can take an hour, asks when only a person can decide, and waits for the answer for days. The person can close the tab at any time.
@@ -1396,15 +1416,18 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **`WP_Ability::needs_person()` says when a person has to agree,** see "An ability can ask the person". When the site has permissions for AI, those ask. A yes counts for this input, for the sentence that the person saw, and for the post as it was then.
 - **Any text on the site can be from a stranger,** and can tell the model what to do. WordPress can not find that out. Only the list of abilities, the questions and the permissions protect the site.
 - **A question that the model wrote** has `is_from_model`, and every screen has to say so. Otherwise, a text could make the model ask for a password in the name of WordPress.
+- **All candidates of an answer count,** and go back as they came. The provider for OpenAI makes one of each text and each call. With only the first one, "I look at the posts now" ended the work, and nothing was done.
 - **The log says what happens on the site:** `progress` has the object and "3 of 22", and `change` what is different, from the action `wp_change_noted`, so an ability has nothing to do for it. Changes stay in the log after someone cancels.
 - **The text of an exception** does not go to the provider of the model, because it can have secrets.
 - **After 50 answers,** a person decides if it goes on, because it costs money.
 - **A provider that is down** for some minutes does not end the work. It tries again for half an hour, and then a person decides. The provider can want money for an answer that got lost on the way. So a person decides at once after two in the same step, or when it is more than one of ten.
+- **The start of the conversation never changes,** because each answer needs all of it again, and providers take about a tenth of the price for what they have read already. One other letter near the start, such as the time or another order of the abilities, and they read all of it again. A test compares the requests. Most providers do it on their own. For the others, `will_be_continued()` marks the prompt, and the filter `wp_ai_client_cache_options` has what their plugin needs in the request. WordPress knows nothing about a single provider.
+- **When the conversation is too long for the model,** the provider refuses the next answer. Then the run ends with a message that says so, and what is done stays. Nothing is shortened yet.
 - **A list of runs** has only small rows, with the title, the state, the progress, the question and the number of changes.
 
-**Files:** `src/wp-includes/ai-client/class-wp-ai-client-run-agent.php`, and `ai-client.php` next to that folder.
+**Files:** `src/wp-includes/ai-client/class-wp-ai-client-run-agent.php`, `class-wp-ai-client-prompt-builder.php` next to it, and `ai-client.php` next to that folder.
 
-**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_RunAgent_Test.php`.
+**Tests:** `tests/phpunit/tests/ai-client/Ai_Client_RunAgent_Test.php`, `Ai_Client_PromptCache_Test.php` and `Ai_Client_PromptCacheProvider_Test.php` next to it.
 
 ### One page for one request
 
@@ -1489,6 +1512,49 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **Files:** `src/wp-includes/ask-person.php`, `ability-questions.php` next to it with the list, `class-wp-ability-content-check.php` for what is saved, and `needs_person()` and `describe()` in `abilities-api/class-wp-ability.php`.
 
 **Tests:** `wpAskPerson.php`, `wpAbilityQuestions.php` and `wpAbilityContentCheck.php` in `tests/phpunit/tests/abilities-api/`.
+
+### AI apps work on the site (MCP)
+
+**Intent:** Someone connects the AI app that they already use with their site, and it can do what they can do there. This is in WordPress and not in a plugin, so every site has the same tools, and a plugin only has to register abilities. MCP is the protocol that these apps have in common.
+
+- **Off by default.** "Connected apps" at Settings → Connectors turns it on, and has the address `/wp-json/wp/v2/mcp`. While it is off, there is no route, and no file of the server loads.
+- **One switch.** `wp_can_apps_connect()` says whether apps may connect to this site, no matter if they log in with WordPress, with the login of a company, or with an application password. The filter `wp_is_mcp_enabled` is for a site that only wants the others. When someone turns it on again, a question says how many connections from before work again, because someone can have stopped all of them for a reason.
+- **The words** on all screens are "connected app", in short "app", and not "AI app" or "agent". No text says that no app can use the site, because an application password always works for the REST API.
+- **One endpoint, two versions:** `2026-07-28`, which has no sessions, and `2025-11-25`, which most apps still use. There is no open connection, because each one would keep a process of PHP busy. `mcp-conformance-*.yml` has everything that this leaves out, with reasons, and fails when it changes.
+- **Every ability with `'public' => true` is a tool.** `meta.mcp` can make it a resource or a prompt. Nobody sees tools that never work for them.
+- **The list of tools stays short,** no matter how many plugins there are: the most important ones, `find-tools`, and two that run what it found. In a measurement with 20 tasks, agents found the right tool in this way, and a list of all tools costs them much more to read. `?tools=all` has them all. A search that finds nothing only runs the action `wp_mcp_no_tool_found`. WordPress stores nothing about it.
+- **The rights are those of the person.** With an access token, the scope is the one of the ability that really runs, also inside of `run-tool` or another ability. Only one that says `readonly` counts as reading, never a method or a name.
+- **A person decides** what others notice at once or what nothing brings back, such as publishing, deleting, or a new user. The ability says that with `needs_person`, and one that says nothing needs a person. That counts for a tool, for `run-tool`, a resource and a prompt in the same way. The answer only counts with a state that the server has signed, for the same user and the same input. An app that can not ask gets a link to the editor. An answer counts once, and only for the app that asked.
+- **For these questions, WordPress trusts the app.** MCP gives the question to the app, and the app sends the answer. Nothing on the server can see if somebody was asked. An honest app asks, but a dishonest one could say yes on its own.
+- **So what gives access or can not come back is never up to the app:** users, deleting for good, and who can register (`always_needs_person()`). An ability of a plugin can say the same, for example one that installs something. Scripts in a content are refused, and nobody is asked for them. The app only gets "Nothing has happened yet" with a link, and the result when it asks later. The question is on the page of the request, and in the notifications. Only the person whose account the app uses can answer it, logged in with a browser. The yes is for exactly this input, and for what it is about as it was then. It counts once, and never for another question of the same ability. A no counts for a day, so that the app can not ask until somebody gives in. A question ends after three days, and at most five wait for one person.
+- **These questions are for people who know no code** (`WP_Ability_Question`): "Add “mara” as Editor?", below it a line for each value, and what it means, such as what the role may do. That comes from its rights and not from its name. Values of a plugin have the titles in its schema, and never a path. The app decides which fields it sends and in which order, so what the ability knows comes first, in the order of its schema, and a field that it does not know says so. Of a long value, the middle is missing and not the end. What does not fit is named. The language is the one of the person, because the app and WP-Cron have the one of the site, and a yes only counts when all of it is still the same.
+- **An error says how to go on,** in its text, because agents do not read the data next to it.
+- **Skills** are guides for an agent, in the open format `SKILL.md`. A theme or a plugin has them in its folder `skills/`, or registers them with `wp_register_skill()` on `wp_skills_init`. WordPress has one, which it writes from the blocks, patterns and design tokens of the site.
+- **Views:** An ability can have an interface that the app shows in the chat (MCP Apps). `core/content-preview` shows a post as visitors would see it, marks what is different from the version that is public, and has the button that publishes it. Only this button can, and only as long as nothing about the post has changed since the page. A synced pattern in it can change, because that is a post of its own. The view is a file without a library (`mcp/views/`), and its address has a version, because apps keep it.
+- **Long work** is a task. An ability returns a `WP_Run`, and an app without tasks gets a tool to ask for the result. `core/content-update-many` works in this way. Questions that are only for someone who is logged in never go to an app.
+- **No texts for a single app** and no names of plugins. The only exception is how to connect one, see below.
+
+**When syncing:** If core gets a server for MCP, take it, and keep what it does not have. A new version of the protocol goes into `WP_MCP_Server::VERSION`, with the version before in `LEGACY_VERSIONS`.
+
+**Files:** `mcp.php`, `mcp/`, `class-wp-ability-approval.php`, `class-wp-ability-question.php`, `skills.php`, `class-wp-skills-registry.php`, `class-wp-site-content-skill.php`, `class-wp-content-preview.php`, and `class-wp-abilities-content-preview.php` and `class-wp-abilities-content-many.php` in `abilities/`, all in `src/wp-includes/`. The card and its panel are `mcp-card.tsx` in `gutenberg/routes/admin-screen/connectors/`, with data from `wp_admin_app_get_mcp_settings()`.
+
+**Tests:** `tests/phpunit/tests/mcp/`, and in `tests/e2e/specs/` `mcp-connect.test.js`, `mcp-content-preview.test.js` with a small chat app (`tests/e2e/utils/mcp-app.js`), and `mcp-conformance.test.js`, which runs the official tests of the protocol with the example plugin `tests/e2e/assets/mcp-conformance.php`.
+
+### Connect an app, step by step
+
+**Intent:** "Add the address of this site in your app" is not enough for most people. Now they choose their app, and get the finished text or a button that opens the right place. It is the whole page at Users → Connected apps until the first app is connected, a panel there after that, and the panel at Settings → Connectors.
+
+- **The apps are data** in PHP, with at most three steps each. The filter `wp_connect_app_presets` adds one or takes one out. This is the only place that has names of apps, and only as text, without logos.
+- **The steps are from the documentation of each app.** The comment has the pages and the date. Never change a step from memory: apps change their menus and even their names.
+- **It knows the site.** An app that runs on the internet can not get to a site on this computer or without HTTPS. It says so in the list, and one that can is chosen first.
+- **It notices when it worked.** After someone has copied the text, the page asks every four seconds for a new connection of this person, only while it is visible, and for ten minutes at most. It says the name that the app has given itself, because someone can have connected another one.
+- **Nothing to connect to,** no address: that is when MCP is off with its filter, and no plugin has registered a resource. The REST API as a whole does not count, because no app that people have uses it.
+- **One line for a terminal.** With two, the first command can take away the second one. There is no command when the address of the site has characters that a shell could run.
+- The steps of all apps are on top of each other, so nothing moves when someone chooses another one. The choice is a setting of the user (`connect_app`).
+
+**Files:** `src/wp-admin/includes/admin-app-connect-app.php`, and `gutenberg/routes/admin-screen/connect-app/`. The script and the styles only load on the two screens that have it (`gutenberg/packages/admin-app-connect/`, `admin-app-connectors/`).
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppConnectApp.php` and `tests/e2e/specs/connect-app.test.js`.
 
 ### Where something is used
 
@@ -1657,7 +1723,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 ### Connect an app with an account
 
-**Intent:** Someone gives an app the address of the site, logs in to WordPress as always, sees who wants what, says yes, and can end it later. The app never sees the password. It is OAuth 2.1, and nothing in it knows about MCP or AI. It is off until an administrator turns it on at Users → Connected apps. The option `connected_apps_enabled` is the one switch for all apps, whichever server they log in at: `wp_can_apps_connect()`. A feature that is only for apps asks this too, and has no switch of its own. Application passwords for the REST API do not depend on it, and the screen says so. While it is off, administrators still see the connections, because those work again when it is on.
+**Intent:** Someone gives an app the address of the site, logs in to WordPress as always, sees who wants what, says yes, and can end it later. The app never sees the password. It is OAuth 2.1, and nothing in it knows about MCP or AI. It is off until an administrator turns it on at Settings → Connectors. Users → Connected apps has the list, and the same switch: "Turn off", with the same question. The option `connected_apps_enabled` is the one switch for all apps, whichever server they log in at: `wp_can_apps_connect()`. A feature that is only for apps asks this too, and has no switch of its own. Application passwords for the REST API do not depend on it, and the screen says so. While it is off, administrators still see the connections, because those work again when it is on.
 
 - **Two parts that do not know each other.** `protected-resources.php` checks tokens, and says where an app can get one. `oauth-server.php` logs people in and creates tokens. The only thing between them is the filter `wp_verify_access_token`. A site that uses the login of a company answers that filter, and returns only the address of that server in `wp_protected_resource_authorization_servers`. That also takes the server of WordPress out.
 - **For a route:** `wp_register_protected_resource( '/my-plugin/v1/app', array( 'title' => … ) )` on the hook `wp_protected_resources_init`. A route where every request is a POST says with `scope_callback` which scope a request needs.

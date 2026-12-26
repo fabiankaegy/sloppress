@@ -1,0 +1,31 @@
+{
+	"name": "@wordpress/admin-app-connect",
+	"version": "1.0.0",
+	"private": true,
+	"description": "The screen \"Connected apps\" of the WordPress admin app.",
+	"author": "The WordPress Contributors",
+	"license": "GPL-2.0-or-later",
+	"exports": {
+		".": "./src/index.ts",
+		"./package.json": "./package.json"
+	},
+	"wpScript": true,
+	"wpScriptExternals": {
+		"@wordpress/routes-admin-app": {
+			"global": "wp.adminApp",
+			"handle": "wp-admin-app"
+		},
+		"@wordpress/dataviews": {
+			"global": "wp.adminAppDataviews",
+			"handle": "wp-admin-app-dataviews"
+		},
+		"@wordpress/ui": {
+			"global": "wp.adminAppUi",
+			"handle": "wp-admin-app-ui"
+		}
+	},
+	"dependencies": {
+		"@wordpress/admin-screen": "file:../../routes/admin-screen",
+		"@wordpress/routes-admin-app": "file:../../routes/admin-app"
+	}
+}
