@@ -1385,6 +1385,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **The log says what happens on the site:** `progress` has the object and "3 of 22", and `change` what is different, from the action `wp_change_noted`, so an ability has nothing to do for it. Changes stay in the log after someone cancels.
 - **The text of an exception** does not go to the provider of the model, because it can have secrets.
 - **After 50 answers,** a person decides if it goes on, because it costs money.
+- **A provider that is down** for some minutes does not end the work. It tries again for half an hour, and then a person decides. When two answers got lost on the way, a person decides at once, because the provider can want money for them.
 - **A list of runs** has only small rows, with the title, the state, the progress, the question and the number of changes.
 
 **Files:** `src/wp-includes/ai-client/class-wp-ai-client-run-agent.php`, and `ai-client.php` next to that folder.
