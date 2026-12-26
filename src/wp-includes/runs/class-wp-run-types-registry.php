@@ -85,6 +85,15 @@ final class WP_Run_Types_Registry {
 	}
 
 	/**
+	 * Whether nothing on the site uses runs.
+	 *
+	 * @since 7.3.0
+	 */
+	public function is_empty(): bool {
+		return ! $this->types;
+	}
+
+	/**
 	 * Returns a type.
 	 *
 	 * @since 7.3.0

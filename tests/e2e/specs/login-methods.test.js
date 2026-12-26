@@ -181,7 +181,8 @@ test.describe( 'Other ways to log in', () => {
 			mails = await getMails( page, admin );
 			const [ second ] = mails.at( -1 ).match( /\b\d{6}\b/ );
 			await page.getByLabel( 'Code' ).fill( second );
-			await page.getByRole( 'button', { name: 'Verify' } ).click();
+			// Not with "Send a new code", which comes first in the form.
+			await page.keyboard.press( 'Enter' );
 			await expect( page ).toHaveURL( /edit\.php$/ );
 			expect( ( await getMails( page, admin ) ).at( -1 ) ).toContain(
 				'with a password'

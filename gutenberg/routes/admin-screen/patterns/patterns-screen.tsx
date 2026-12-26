@@ -687,7 +687,7 @@ export function PatternsScreen( { screen }: { screen: PatternsData } ) {
 					( { name, id } ) => id && name === shownCategories[ 0 ]
 				)
 			: undefined;
-	const headerActions: HeaderAction[] = [ ...plugins.headerActions ];
+	const headerActions: HeaderAction[] = [];
 	if ( screen.canCreate ) {
 		headerActions.push(
 			{
@@ -969,7 +969,6 @@ export function PatternsScreen( { screen }: { screen: PatternsData } ) {
 					onConfirm={ () => changeCategory( null ) }
 				/>
 			) }
-			{ plugins.modal }
 		</AdminScreen>
 	);
 }
