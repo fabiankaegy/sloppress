@@ -667,7 +667,8 @@ class WP_Ability {
 				return array( 'read' );
 			}
 			// It says that nobody has to agree. It can still ask on its own, and that is the only question then.
-			if ( false === $this->needs_person ) {
+			// When it also says that something gets lost, that counts.
+			if ( false === $this->needs_person && true !== ( $annotations['destructive'] ?? null ) ) {
 				return array( 'change' );
 			}
 			return false === ( $annotations['destructive'] ?? null ) ? array( 'live' ) : array( 'live', 'delete' );

@@ -452,6 +452,9 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		wp_set_current_user( self::$users['administrator'] );
 		$this->register( 'test/vouches', array(), array(), array( 'needs_person' => false ) );
 		$this->register( 'test/says-live', array(), array( 'effects' => array( 'live' ) ), array( 'needs_person' => false ) );
+		$this->register( 'test/deletes', array( 'destructive' => true ), array(), array( 'needs_person' => false ) );
+		$this->assertSame( array( 'change' ), wp_get_ability( 'test/vouches' )->get_effects() );
+		$this->assertSame( array( 'live', 'delete' ), wp_get_ability( 'test/deletes' )->get_effects() );
 		$this->assertSame( 'done', $this->run_for_app( 'test/vouches' ) );
 		$this->assert_code( 'person_needed', $this->run_for_app( 'test/says-live' ), 'It says itself that visitors see it.' );
 		$this->choose( 'roles', 'administrator', 'plugins', 'ask' );
