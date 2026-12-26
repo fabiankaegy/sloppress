@@ -162,11 +162,15 @@ final class WP_AI_Client_Run_Agent {
 
 		$group = array_filter( $works, static fn( array $work ): bool => ! empty( self::get_question( $work['result'] )['can_group'] ) );
 		if ( count( $group ) > 1 ) {
+			$given = array();
 			foreach ( $this->ask_about_all( $group, "questions-$turn" ) as $index => $answer ) {
-				$question                                       = self::get_question( $works[ $index ]['result'] );
-				$works[ $index ]['answers'][ $question['key'] ] = $answer;
+				$key                                = self::get_question( $works[ $index ]['result'] )['key'];
+				$works[ $index ]['answers'][ $key ] = $answer;
 				++$works[ $index ]['attempt'];
-				$this->remember_approval( $question['key'], $answer );
+				$given[ $key ][] = $answer;
+			}
+			foreach ( $given as $key => $answers ) {
+				$this->remember_approval( $key, $answers );
 			}
 		}
 
@@ -338,7 +342,7 @@ final class WP_AI_Client_Run_Agent {
 
 			$work['answers'][ $question['key'] ] = $answer;
 			++$work['attempt'];
-			$this->remember_approval( $question['key'], $answer );
+			$this->remember_approval( $question['key'], array( $answer ) );
 			$work['result'] = $this->try_once( $work );
 			$question       = self::get_question( $work['result'] );
 		}
@@ -455,16 +459,25 @@ final class WP_AI_Client_Run_Agent {
 	/**
 	 * Remembers a yes that also counts for the next calls.
 	 *
+	 * A no to one change of a page takes it away. Otherwise, the model could do in the next step what the person has just
+	 * left out.
+	 *
 	 * @since 7.3.0
 	 *
-	 * @param string               $key    Key of the question.
-	 * @param array<string, mixed> $answer The answer.
+	 * @param string                           $key     Key of the question.
+	 * @param array<int, array<string, mixed>> $answers All answers for it, because a question can have several lines about
+	 *                                                  the same page.
 	 */
-	private function remember_approval( string $key, array $answer ): void {
-		if ( str_starts_with( $key, 'ability-scope-' ) && 'accept' === ( $answer['action'] ?? '' ) ) {
-			$this->approvals[ $key ] = $answer;
+	private function remember_approval( string $key, array $answers ): void {
+		if ( ! str_starts_with( $key, 'ability-scope-' ) ) {
+			return;
+		}
+		unset( $this->approvals[ $key ] );
+		if ( array() === array_filter( $answers, static fn( array $answer ): bool => 'accept' !== ( $answer['action'] ?? '' ) ) ) {
+			$this->approvals[ $key ] = $answers[0];
 		}
 	}
+
 
 	/**
 	 * Runs an ability for the model, with the answers of a person.
