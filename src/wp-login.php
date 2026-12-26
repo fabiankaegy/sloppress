@@ -1288,6 +1288,8 @@ switch ( $action ) {
 		$login_script  = 'function wp_attempt_focus() {';
 		$login_script .= 'setTimeout( function() {';
 		$login_script .= 'try {';
+		// Someone is faster: the rest of their password would land in the field for the name, where everybody can read it.
+		$login_script .= 'if ( document.activeElement && document.activeElement !== document.body ) { return; }';
 
 		if ( $user_login ) {
 			$login_script .= 'd = document.getElementById( "user_pass" ); d.value = "";';
