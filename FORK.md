@@ -312,6 +312,21 @@ A theme names the screen sizes that it designs for, such as an open foldable or 
 
 **Tests:** `tests/phpunit/tests/theme/viewportSizes.php`, `tests/e2e/specs/screen-sizes.test.js`, `global-styles-engine/src/test/viewport-sizes.test.ts`, `editor/src/utils/test/device-type.ts`, and `block-visibility/test/use-block-visibility.jsdom.test.ts` in `block-editor`.
 
+### Where columns stack
+
+Columns and Media & Text have a fixed width at which their parts go below each other, 781 and 600 pixels. Themes with other sizes had to fight that with `!important`. Now it is any size of the theme.
+
+- **"Stack at"** in the block is a screen size, or the space of the block, and counts for all smaller ones too: `"stackAt": "@tablet"`. "Stack on mobile" still turns all of it off.
+- **For all blocks of a theme:** `settings.layout.stackAt` in `theme.json`, or for one type in `settings.blocks`. A block can have another one.
+- **Scripts of blocks** get the width of a size from `theme.json` too: `WP_Viewport_Sizes::get_query_up_to( $viewport, '@tablet' )` returns `@media (width <= 1024px)`. The render file passes it on, and the script gives it to `matchMedia()`, without `@media`. So the number is only in one place. The comment of the method has an example.
+- **Without a size,** the blocks and their CSS are the same as in upstream. With one, the block gets the class that turns off the fixed width, and a rule for the size.
+- **A column has another width at a size.** It is in `layout.flexSize`, where every block in a flexible layout has it. It wins over the inline style and over stacking, so four columns can be two by two on a tablet. Columns in percent leave room for the gap, and grow until they fill the line.
+- Justification and the width of the content already differ at a size.
+
+**Files:** `src/wp-includes/block-supports/stack-at.php`, `stackAt` in `class-wp-theme-json.php` and in the `block.json` of both blocks, `gutenberg/packages/block-library/src/utils/stack-at.tsx`, and small changes in the `edit.tsx` of `columns`, `column` and `media-text`.
+
+**Tests:** `tests/phpunit/tests/block-supports/stackAt.php`, `tests/e2e/specs/stack-at.test.js`, and `getQueryUpTo` in `global-styles-engine/src/test/viewport-sizes.test.ts`.
+
 ### Styles for the space of a block
 
 The same card is a row with a large image in the content, and a small stack in the sidebar, without a second version of it. What counts is not the screen, but the width that the block has.
@@ -332,21 +347,6 @@ The same card is a row with a large image in the content, and a small stack in t
 **JavaScript:** `global-styles-engine/src/utils/viewport-sizes.ts`, and in `block-editor/src/`: `hooks/block-space.ts`, `hooks/hidden-in-states.ts` and `components/block-states/`. The selected state has the part `space`, which `getSelectedBlockStyleState()` returns as the `viewport`.
 
 **Tests:** `tests/phpunit/tests/theme/viewportSizes.php`, `tests/e2e/specs/block-space.test.js`, `global-styles-engine/src/test/viewport-sizes.test.ts` and `block-editor/src/store/test/designed-state.ts`.
-
-### Where columns stack
-
-Columns and Media & Text have a fixed width at which their parts go below each other, 781 and 600 pixels. Themes with other sizes had to fight that with `!important`. Now it is any size of the theme.
-
-- **"Stack at"** in the block is a screen size, or the space of the block, and counts for all smaller ones too: `"stackAt": "@tablet"`. "Stack on mobile" still turns all of it off.
-- **For all blocks of a theme:** `settings.layout.stackAt` in `theme.json`, or for one type in `settings.blocks`. A block can have another one.
-- **Scripts of blocks** get the width of a size from `theme.json` too: `WP_Viewport_Sizes::get_query_up_to( $viewport, '@tablet' )` returns `@media (width <= 1024px)`. The render file passes it on, and the script gives it to `matchMedia()`, without `@media`. So the number is only in one place. The comment of the method has an example.
-- **Without a size,** the blocks and their CSS are the same as in upstream. With one, the block gets the class that turns off the fixed width, and a rule for the size.
-- **A column has another width at a size.** It is in `layout.flexSize`, where every block in a flexible layout has it. It wins over the inline style and over stacking, so four columns can be two by two on a tablet. Columns in percent leave room for the gap, and grow until they fill the line.
-- Justification and the width of the content already differ at a size.
-
-**Files:** `src/wp-includes/block-supports/stack-at.php`, `stackAt` in `class-wp-theme-json.php` and in the `block.json` of both blocks, `gutenberg/packages/block-library/src/utils/stack-at.tsx`, and small changes in the `edit.tsx` of `columns`, `column` and `media-text`.
-
-**Tests:** `tests/phpunit/tests/block-supports/stackAt.php`, `tests/e2e/specs/stack-at.test.js`, and `getQueryUpTo` in `global-styles-engine/src/test/viewport-sizes.test.ts`.
 
 ### Give a change of the look to matching blocks
 
