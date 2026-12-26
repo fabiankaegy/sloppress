@@ -441,7 +441,7 @@ function wp_get_ability_access_choices(): array {
 		'ask'    => $get( __( 'Ask before each change' ), __( 'Ask before each change' ), 'allow', 'ask', 'ask', 'ask' ),
 		'review' => $get( __( 'Change drafts, propose changes to what is published' ), __( 'Propose what visitors see' ), 'allow', 'allow', 'review', 'review' ),
 		'draft'  => $get( __( 'Make changes, ask before visitors see them' ), __( 'Ask before visitors see it' ), 'allow', 'allow', 'ask', 'ask' ),
-		'change' => $get( __( 'Make changes, ask before important ones' ), __( 'Ask before important changes' ), 'allow', 'allow', 'allow', 'ask', 'ask', __( 'Important are users, settings, publishing, deleting, and everything that nobody has checked.' ) ),
+		'change' => $get( __( 'Make changes, ask before important ones' ), __( 'Ask if important' ), 'allow', 'allow', 'allow', 'ask', 'ask', __( 'Users, settings, publishing, deleting, and abilities that do not say what they do.' ) ),
 		'all'    => $get( __( 'Everything without asking' ), __( 'Never ask' ), 'allow', 'allow', 'allow', 'allow', 'allow' ),
 	);
 }
