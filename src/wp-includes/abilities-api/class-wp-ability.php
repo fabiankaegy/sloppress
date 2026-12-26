@@ -692,7 +692,8 @@ class WP_Ability {
 	 *     The parts, not escaped, or null when there is only the sentence.
 	 *
 	 *     @type string[] $question The question before and after the name of the item, such as `Publish ` and `?`.
-	 *     @type string   $heading  The question with the name in it. WordPress adds it when it is missing.
+	 *     @type string   $heading  The question with the name in it, for a question about one thing. WordPress adds it when it
+	 *                              is missing. It should say what kind of thing it is.
 	 *     @type string   $kind     What several of these items are called, such as `posts`.
 	 *     @type string   $type     What one of them is called, such as `Post`. For a list with different ones.
 	 *     @type string   $item     Name of the item.
@@ -727,21 +728,7 @@ class WP_Ability {
 				/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
 				: _wp_clean_question( sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details ) );
 		}
-		$parts = is_array( $result[2] ?? null ) && isset( $result[2]['question'][0], $result[2]['question'][1], $result[2]['item'] ) ? $result[2] : null;
-		if ( $parts ) {
-			$parts           += array(
-				'kind'    => '',
-				'type'    => '',
-				'changes' => array(),
-				'notes'   => '',
-			);
-			$parts['heading'] = _wp_clean_question( $parts['heading'] ?? $parts['question'][0] . _wp_quote_for_question( $parts['item'] ) . $parts['question'][1] );
-			if ( ! $parts['changes'] && '' === $parts['notes'] && $parts['heading'] !== $text ) {
-				// The sentence says more, and nobody would see it.
-				$parts = null;
-			}
-		}
-		return array( $text, $button, $parts );
+		return array( $text, $button, _wp_clean_question_parts( $result[2] ?? null, $text ) );
 	}
 
 	/**

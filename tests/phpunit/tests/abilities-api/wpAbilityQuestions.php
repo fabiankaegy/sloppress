@@ -286,6 +286,149 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A screen shows the parts in place of the sentence, so what is not in them is not seen.
+	 *
+	 * An ability that is new here needs an input that has everything. What is not in the parts needs a reason.
+	 */
+	public function test_every_value_of_an_input_is_in_the_parts() {
+		$block   = '<!-- wp:paragraph --><p>Old words</p><!-- /wp:paragraph -->';
+		$user    = self::factory()->user->create( array( 'display_name' => 'Ana Author' ) );
+		$parents = self::factory()->post->create_many( 2, array( 'post_type' => 'page' ) );
+		$post    = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_status'  => 'draft',
+				'post_title'   => 'Summer menu',
+				'post_content' => $block,
+			)
+		);
+		wp_update_post(
+			array(
+				'ID'         => $parents[1],
+				'post_title' => 'New parent',
+			)
+		);
+		$where  = array(
+			'type' => 'page',
+			'id'   => $post,
+		);
+		$ref    = WP_Block_Markup::read( $block )[0]['ref'];
+		$blocks = array(
+			array(
+				'name'       => 'core/list',
+				'attributes' => array( 'ordered' => true ),
+			),
+		);
+		// What each ability gets, and how it has to show.
+		$cases = array(
+			'core/content-update'        => array(
+				'data' => array(
+					'title'   => array( 'New title' ),
+					'content' => array( 'New content' ),
+					'excerpt' => array( 'New excerpt' ),
+					'status'  => array( 'pending', 'Pending' ),
+					'slug'    => array( 'new-address' ),
+					'date'    => array( array( 'site' => '2015-03-04T05:06:07' ), '2015' ),
+					'author'  => array( array( 'id' => $user ), 'Ana Author' ),
+					'parent'  => array( $parents[1], 'New parent' ),
+				),
+			),
+			'core/content-delete'        => array( 'permanent' => array( true, 'for good' ) ),
+			'core/content-blocks-update' => array(
+				'edits' => array(
+					'action'           => array( 'insert' ),
+					'ref'              => array( $ref, 'Old words' ),
+					'attributes'       => array( array( 'align' => 'wide' ), 'wide' ),
+					'can_lose_content' => array( true, 'can_lose_content' ),
+					'blocks'           => array( $blocks, 'core/list' ),
+					'to'               => array( $ref, 'Old words' ),
+					'position'         => array( 'before' ),
+					// These two are only for `replace`, see below.
+					'find'             => array( 'Old', 'Old' ),
+					'replace'          => array( 'Newer', 'Newer' ),
+					// Nothing happens when the text is not there exactly this often.
+					'count'            => array( 1, '' ),
+				),
+			),
+		);
+		// They are about the answer, and not about the site.
+		$ignored = array( 'fields', 'where' );
+
+		foreach ( wp_get_abilities() as $name => $ability ) {
+			if ( ! str_starts_with( $name, 'core/' ) || ! $ability->needs_person( compact( 'where' ) ) ) {
+				continue;
+			}
+			if ( ! isset( $cases[ $name ] ) ) {
+				$this->assertNull( $ability->get_question_parts( compact( 'where' ) ), "$name has parts, so it needs a case here." );
+				continue;
+			}
+			$input  = compact( 'where' );
+			$shown  = array();
+			$schema = $ability->get_input_schema()['properties'];
+			$this->assertSame( array(), array_diff( array_keys( $schema ), array_keys( $cases[ $name ] ), $ignored ), $name );
+			foreach ( $cases[ $name ] as $key => $values ) {
+				if ( array_is_list( $values ) ) {
+					list( $input[ $key ], $shown[] ) = $values;
+					continue;
+				}
+				$properties = $schema[ $key ]['properties'] ?? $schema[ $key ]['items']['properties'];
+				$this->assertSame( array(), array_diff( array_keys( $properties ), array_keys( $values ) ), "$name: $key" );
+				$input[ $key ] = array_map( static fn( array $value ) => $value[0], $values );
+				array_push( $shown, ...array_values( array_map( static fn( array $value ) => $value[1] ?? $value[0], $values ) ) );
+			}
+			if ( isset( $input['edits'] ) ) {
+				$input['edits'] = array( $input['edits'], array( 'action' => 'replace' ) + $input['edits'] );
+			}
+			$parts = $ability->get_question_parts( $input );
+			$this->assertStringContainsString( '“Summer menu” (Page)', $parts['heading'] );
+			$text = wp_json_encode( $parts, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+			foreach ( array_filter( $shown ) as $value ) {
+				$this->assertStringContainsString( $value, $text, $name );
+			}
+		}
+	}
+
+	/**
+	 * A plugin can return anything, and the screen shows it.
+	 */
+	public function test_the_parts_of_a_plugin_are_clean() {
+		$get   = fn( array $more ) => $this->create(
+			array(
+				'describe_callback' => static fn(): array => array(
+					'Move “Menu” to the archive? Its links stop working.',
+					'Move',
+					$more + array(
+						'question' => array( 'Move ', ' to the archive?' ),
+						'item'     => "Me\u{202E}nu",
+					),
+				),
+			)
+		)->get_question_parts();
+		$parts = $get(
+			array(
+				'type'    => 'Post',
+				'changes' => array( array( 'to' => "a\nb\u{202E}c" ) ),
+				'notes'   => "x\u{202E}y",
+			)
+		);
+		$this->assertSame( array( 'Move ', ' to the archive?' ), $parts['question'] );
+		$this->assertSame( array( 'Me nu', 'x y' ), array( $parts['item'], $parts['notes'] ) );
+		$this->assertSame(
+			array(
+				'label' => '',
+				'from'  => '',
+				'to'    => 'a b c',
+			),
+			$parts['changes'][0]
+		);
+		$this->assertNull( $get( array() ), 'The sentence says more.' );
+		$this->assertNull( $get( array( 'notes' => array( 'x' ) ) ) );
+		$this->assertNull( $get( array( 'changes' => array( 'x' ) ) ) );
+		$this->assertNull( $get( array( 'changes' => array( array( 'to' => array() ) ) ) ) );
+		$this->assertNull( $get( array( 'question' => 'Move?' ) ) );
+	}
+
+	/**
 	 * What is different has to show, also at the end of a long text.
 	 */
 	public function test_the_difference_between_long_texts() {
@@ -549,7 +692,7 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'no password'                 => array( 'core/content-update', self::with_post( 'publish', array( 'password' => '' ) ), true, 'Show “Summer menu” to visitors without a password?' ),
 			'a new term'                  => array( 'core/term-create', static fn() => array( 'data' => array( 'name' => 'Soup' ) ), false, 'Add the term “Soup”?' ),
 			'the same status'             => array( 'core/content-update', self::with_post( 'publish', array( 'status' => 'publish' ) ), false, null ),
-			'for review'                  => array( 'core/content-update', self::with_post( 'draft', array( 'status' => 'pending' ) ), false, 'Change “Summer menu”, which visitors do not see?' ),
+			'for review'                  => array( 'core/content-update', self::with_post( 'draft', array( 'status' => 'pending' ) ), false, 'Change “Summer menu”, which visitors do not see? It gets: the status “Pending”.' ),
 			'to the trash'                => array( 'core/content-delete', self::with_post( 'draft' ), true, 'Move “Summer menu” to the trash?' ),
 			'for good'                    => array( 'core/content-delete', self::with_post( 'draft', array(), array( 'permanent' => true ) ), true, 'Delete “Summer menu” for good?' ),
 			'an item that is not there'   => array( 'core/content-delete', static fn() => array( 'nonsense' => 1 ), true, null ),
