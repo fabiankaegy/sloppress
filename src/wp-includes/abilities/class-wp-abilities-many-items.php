@@ -194,26 +194,26 @@ final class WP_Abilities_Many_Items {
 					'additionalProperties' => false,
 					'required'             => array( 'state' ),
 					'properties'           => array(
-						'state'        => array(
+						'state'       => array(
 							'type' => 'string',
 							'enum' => array( 'working', 'checked', 'changed' ),
 						),
-						'run'          => array( 'type' => 'string' ),
-						'progress'     => array( 'type' => 'object' ),
-						'check'        => array( 'type' => 'string' ),
-						'change'       => array(
+						'run'         => array( 'type' => 'string' ),
+						'progress'    => array( 'type' => 'object' ),
+						'check'       => array( 'type' => 'string' ),
+						'change'      => array(
 							'type'        => 'string',
 							'description' => __( 'ID for `core/change-undo`.' ),
 						),
-						'count'        => array(
+						'count'       => array(
 							'type'        => 'integer',
 							'description' => __( 'How many items this is about. The lists have only the first ones.' ),
 						),
-						'items'        => $names,
-						'examples'     => $names,
-						'other_items'  => $names + array( 'description' => __( 'Items that stay as they are, with the reason.' ) ),
-						'other_count'  => array( 'type' => 'integer' ),
-						'hint'         => array( 'type' => 'string' ),
+						'items'       => $names,
+						'examples'    => $names,
+						'other_items' => $names + array( 'description' => __( 'Items that stay as they are, with the reason.' ) ),
+						'other_count' => array( 'type' => 'integer' ),
+						'hint'        => array( 'type' => 'string' ),
 					),
 				),
 				'execute_callback'    => static fn( $input = array() ) => self::execute( json_decode( (string) wp_json_encode( $input ), true ) ),
@@ -352,7 +352,7 @@ final class WP_Abilities_Many_Items {
 			static fn( array $item ): array => array_intersect_key( $item, array_flip( array( 'type', 'id', 'title', 'reason' ) ) ),
 			array_slice( array_values( $items ), 0, self::MAX_NAMES )
 		);
-		$hint = '';
+		$hint  = '';
 		if ( 'checked' === $state ) {
 			$hint = $result['items'] ? __( 'Nothing is changed yet. Send only this `check` to make the change.' ) : __( 'Nothing would change. The text has to be exact. `core/content-blocks-query` finds where words are, and in which blocks.' );
 		}
@@ -364,10 +364,10 @@ final class WP_Abilities_Many_Items {
 			'other_count' => count( $result['others'] ),
 		) + array_filter(
 			array(
-				'change'       => $result['change'] ?? '',
-				'examples'     => $result['examples'] ?? array(),
-				'other_items'  => $names( $result['others'] ),
-				'hint'         => $hint,
+				'change'      => $result['change'] ?? '',
+				'examples'    => $result['examples'] ?? array(),
+				'other_items' => $names( $result['others'] ),
+				'hint'        => $hint,
 			)
 		);
 	}
@@ -688,7 +688,7 @@ final class WP_Abilities_Many_Items {
 	}
 
 	/**
-	 * Returns what an item would be after the change.
+	 * Returns what an item would be after the change, without saving it.
 	 *
 	 * @since 7.3.0
 	 *
@@ -697,7 +697,7 @@ final class WP_Abilities_Many_Items {
 	 * @return array<string, string>|WP_Error|null The new `title` and `content`, and a `summary`. Null if nothing would be
 	 *                                             different, and an error if it does not work there.
 	 */
-	private static function get_change( WP_Post $post, array $edits ) {
+	public static function get_change( WP_Post $post, array $edits ) {
 		$editor   = new WP_Block_Markup_Editor( $post->post_content, $post->post_type );
 		$title    = $post->post_title;
 		$compiled = array();
@@ -706,7 +706,8 @@ final class WP_Abilities_Many_Items {
 				if ( ! isset( $edit['find'], $edit['replace'] ) ) {
 					return new WP_Error( 'invalid_edit', __( '`replace` needs `find` and `replace`.' ) );
 				}
-				$title      = str_replace( $edit['find'], $edit['replace'], $title );
+				// A title has no formatting.
+				$title      = str_replace( $edit['find'], wp_strip_all_tags( $edit['replace'] ), $title );
 				$compiled[] = array( 'is_any_count' => true ) + $edit;
 				continue;
 			}
@@ -727,6 +728,10 @@ final class WP_Abilities_Many_Items {
 		}
 		if ( $title === $post->post_title && $content === $post->post_content ) {
 			return null;
+		}
+		if ( $title !== $post->post_title && array() !== WP_Removed_Html::find( $title, wp_kses( $title, 'title_save_pre' ) ) ) {
+			// Parts that are harmless on their own can become a tag together.
+			return new WP_Error( 'unsafe_html', __( 'The new title would have HTML that a title can not have.' ) );
 		}
 		$summary = $editor->summarize( $compiled );
 		return compact( 'title', 'content', 'summary' );

@@ -353,6 +353,47 @@ class Tests_Abilities_API_WpRegisterCoreContentBlocksUpdateManyAbility extends W
 	}
 
 	/**
+	 * An administrator can save all HTML, and the text can come from a stranger.
+	 */
+	public function test_puts_no_html_into_titles() {
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $user );
+		}
+		wp_set_current_user( $user );
+		$this->answer( 'accept' );
+		$id      = self::create_posts( 1, '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->', array( 'post_title' => 'Studio one two' ) )[0];
+		$replace = fn( array $texts ) => $this->run_ability(
+			array(
+				'edits' => array_map(
+					static fn( string $find, string $replace ): array => array( 'action' => 'replace' ) + compact( 'find', 'replace' ),
+					array_keys( $texts ),
+					$texts
+				),
+			)
+		);
+
+		$check = $replace( array( 'Studio' => '<em>Atelier</em> & Co <img src=x onerror=alert(1)>' ) );
+		$this->run_ability( array( 'check' => $check['check'] ) );
+		$this->assertSame( 'Atelier & Co one two', get_post( $id )->post_title );
+
+		wp_update_post(
+			array(
+				'ID'         => $id,
+				'post_title' => 'A < one two',
+			)
+		);
+		$check = $replace(
+			array(
+				' one' => 'img src=x',
+				' two' => ' onerror=alert(1)>',
+			)
+		);
+		$this->assertSame( array( 0, 1 ), array( $check['count'], $check['other_count'] ) );
+		$this->assertStringContainsString( 'HTML', $check['other_items'][0]['reason'] );
+	}
+
+	/**
 	 * Nobody can agree to something that the question leaves out.
 	 */
 	public function test_the_question_has_every_change() {
