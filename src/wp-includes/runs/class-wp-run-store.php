@@ -684,8 +684,11 @@ final class WP_Run_Store {
 
 		$ids = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT r.id FROM %i r WHERE r.state = 'waiting' AND EXISTS ( SELECT 1 FROM %i e WHERE e.run_id = r.id AND e.type = 'answer' ) ORDER BY r.state_since DESC LIMIT 100",
+				// The newest answer first: many others can have an old one.
+				"SELECT r.id FROM %i r WHERE r.state = 'waiting' AND EXISTS ( SELECT 1 FROM %i e WHERE e.run_id = r.id AND e.type = 'answer' )
+				ORDER BY ( SELECT MAX( e.time ) FROM %i e WHERE e.run_id = r.id AND e.type = 'answer' ) DESC LIMIT 100",
 				$wpdb->runs,
+				$wpdb->run_events,
 				$wpdb->run_events
 			)
 		);
