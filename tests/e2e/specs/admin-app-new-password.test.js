@@ -14,8 +14,13 @@ const save = ( page ) => page.locator( '#submit' );
 
 /** Asks for a new password, and returns it. WordPress asks once in an hour for the current one of the person. */
 async function openPassword( page, current ) {
+	// WordPress gets the next one then, and would show this one again until it is there.
+	const next = page.waitForResponse( ( response ) =>
+		response.request().postData()?.includes( 'generate-password' )
+	);
 	await page.getByRole( 'button', { name: /^Set new password/i } ).click();
 	await expect( field( page ) ).toHaveValue( /.{12,}/ );
+	await next;
 	const confirmation = page.locator( '#account_confirmation' );
 	if ( await confirmation.count() ) {
 		await confirmation.fill( current );
