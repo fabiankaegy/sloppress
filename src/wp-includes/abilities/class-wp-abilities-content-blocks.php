@@ -125,7 +125,7 @@ final class WP_Abilities_Content_Blocks {
 				),
 				'id'   => array(
 					'type'        => array( 'integer', 'string' ),
-					'description' => __( 'Templates and template parts have a name such as `footer`, and so do patterns of the theme or a plugin.' ),
+					'description' => __( 'Templates, template parts, and patterns from a file have a name, such as `footer`.' ),
 				),
 			),
 		);
@@ -185,7 +185,7 @@ final class WP_Abilities_Content_Blocks {
 								'search' => array(
 									'type'        => 'string',
 									'pattern'     => '\\S',
-									'description' => __( 'All of these words have to be in the same block or title, in any order.' ),
+									'description' => __( 'Words that are all in the same block or title, in any order.' ),
 								),
 								'only'   => array(
 									'type'        => 'string',
@@ -605,7 +605,7 @@ final class WP_Abilities_Content_Blocks {
 	}
 
 	/**
-	 * Returns the post that the input selects.
+	 * Returns the post that the input selects, with the footnotes in its text. `save()` takes them out again.
 	 *
 	 * @since 7.3.0
 	 *
@@ -618,7 +618,7 @@ final class WP_Abilities_Content_Blocks {
 			return WP_Abilities_Design_Content::find( $where['type'], $where['id'] ?? 0 );
 		}
 		$post = get_post( WP_Abilities_Utils::parse_filter_int( $where['id'] ?? null, 1 ) ?? 0 );
-		return $post && ( $where['type'] ?? null ) === $post->post_type && ! empty( get_post_type_object( $post->post_type )->show_in_abilities ) ? $post : null;
+		return $post && ( $where['type'] ?? null ) === $post->post_type && ! empty( get_post_type_object( $post->post_type )->show_in_abilities ) ? WP_Block_Footnotes::join_post( $post ) : null;
 	}
 
 	/**
@@ -794,7 +794,7 @@ final class WP_Abilities_Content_Blocks {
 				continue;
 			}
 			$offset = $post->ID === $last_id ? $skip : 0;
-			$found  = $find( $post );
+			$found  = $find( WP_Block_Footnotes::join_post( $post ) );
 			if ( null === $found || ( $offset && count( $found ) <= $offset ) ) {
 				continue;
 			}
@@ -861,6 +861,8 @@ final class WP_Abilities_Content_Blocks {
 		preg_match_all( '/[\p{L}\p{N}]+/u', $search, $matches );
 		// The text of a synced pattern is its title, which is not in the content.
 		$sql = " AND ( {$wpdb->posts}.post_content LIKE '%<!-- wp:block %'";
+		// Footnotes are part of the text, but they are not in the content either. Most sites have only a few.
+		$sql .= " OR EXISTS ( SELECT 1 FROM {$wpdb->postmeta} notes WHERE notes.post_id = {$wpdb->posts}.ID AND notes.meta_key = 'footnotes' AND notes.meta_value LIKE '[{%' )";
 		foreach ( array( 'post_title', 'post_content' ) as $column ) {
 			$conditions = array( '1=1' );
 			foreach ( $matches[0] as $word ) {
@@ -1072,11 +1074,15 @@ final class WP_Abilities_Content_Blocks {
 	 * @since 7.3.0
 	 *
 	 * @param WP_Post $post    Post.
-	 * @param string  $content New content.
+	 * @param string  $content New content, with the footnotes in its text.
 	 * @param string  $summary What changed.
 	 * @return int|WP_Error ID of the revision, 0 if there are no revisions, or an error if nothing was saved.
 	 */
 	public static function save( WP_Post $post, string $content, string $summary ) {
+		$parts = WP_Block_Footnotes::split( $content, WP_Block_Footnotes::get_notes( $post->ID ), $post->post_type );
+		if ( is_wp_error( $parts ) ) {
+			return $parts;
+		}
 		$is_new = ! $post->ID;
 		if ( $is_new ) {
 			// Until now, it was only a file. This makes it the first revision, so that the change can be undone.
@@ -1104,8 +1110,10 @@ final class WP_Abilities_Content_Blocks {
 			wp_slash(
 				array(
 					'ID'           => $post->ID,
-					'post_content' => $content,
-				)
+					'post_content' => $parts['content'],
+				) + ( $parts['notes'] || WP_Block_Footnotes::get_notes( $post->ID ) ? array(
+					'meta_input' => array( WP_Block_Footnotes::META_KEY => WP_Block_Footnotes::encode( $parts['notes'] ) ),
+				) : array() )
 			),
 			true
 		);
@@ -1141,7 +1149,7 @@ final class WP_Abilities_Content_Blocks {
 		if ( ! $summary || count( $revisions ) < 2 ) {
 			return new WP_Error( 'revision_not_found', __( 'There is no such change to this item, or its revisions were deleted. Only changes by `core/content-blocks-update` and `core/content-blocks-undo` can be undone.' ), array( 'status' => 404 ) );
 		}
-		list( $revision, $previous ) = array_values( $revisions );
+		list( $revision, $previous ) = array_map( array( WP_Block_Footnotes::class, 'join_post' ), array_values( $revisions ) );
 		if ( $revision->post_content !== $post->post_content ) {
 			return new WP_Error( 'content_changed', __( 'The content changed again after this change, and undoing it would remove that too. Nothing was changed. Undo the later changes first, or change single blocks with `core/content-blocks-update`.' ) );
 		}

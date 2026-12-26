@@ -202,7 +202,7 @@ final class WP_Abilities_Block_Markup {
 					),
 					'attributes'  => array(
 						'type'        => 'object',
-						'description' => __( 'Texts can have inline HTML.' ),
+						'description' => __( 'Texts can have inline HTML, and footnotes as `<sup class="fn">Note</sup>`.' ),
 					),
 					'innerBlocks' => array(
 						'type'        => 'array',
