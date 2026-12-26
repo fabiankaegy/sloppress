@@ -370,8 +370,10 @@ declare( strict_types = 1 );
  *                                                     allows in the same task, or null. See
  *                                                     WP_Ability::get_approval_scope().
  *     @type callable             $describe_callback   Optional. Gets the input, and returns one sentence for the question
- *                                                     to this person, such as `Delete “Summer menu” for good?`. Without
- *                                                     it, the question has the label and the input. See
+ *                                                     to this person, such as `Delete “Summer menu” for good?`. It can also
+ *                                                     return an array of the sentence and the verb for the button,
+ *                                                     such as `Delete`. Without it, the question has the label and
+ *                                                     the input. See
  *                                                     WP_Ability::describe().
  *     @type string               $ability_class       Optional. Fully-qualified custom class name to instantiate
  *                                                     instead of the default `WP_Ability` class. The custom class
