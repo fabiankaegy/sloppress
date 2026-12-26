@@ -246,6 +246,16 @@ class Runs_Request_Of_Others_Test extends WP_UnitTestCase {
 		$this->assertTrue( WP_Run_Store::use_ticket( $sent[0]['run'], $sent[0]['ticket'] ), 'The first one is still good.' );
 	}
 
+	/**
+	 * Otherwise, somebody who keeps sending them could hold back a run.
+	 */
+	public function test_a_body_to_wp_cron_takes_no_ticket() {
+		$ticket = WP_Run_Store::create_ticket( $this->run->id );
+		$this->send( 'POST' );
+		WP_Run_Worker::continue_runs();
+		$this->assertTrue( WP_Run_Store::use_ticket( $this->run->id, $ticket ) );
+	}
+
 	public function test_a_visit_replaces_an_old_ticket() {
 		$this->assertNotSame( '', WP_Run_Store::create_ticket( $this->run->id, 10 ) );
 		$this->assertSame( '', WP_Run_Store::create_ticket( $this->run->id, 10 ) );

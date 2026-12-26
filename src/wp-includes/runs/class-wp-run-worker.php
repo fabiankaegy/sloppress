@@ -1435,7 +1435,7 @@ final class WP_Run_Worker {
 		if ( WP_Run_Request::has_body() ) {
 			// Anybody can open wp-cron.php, and it only refuses a body that PHP has read as a form.
 			wp_schedule_single_event( time(), self::CRON_HOOK );
-			self::expect();
+			self::expect( false, true );
 			return;
 		}
 
