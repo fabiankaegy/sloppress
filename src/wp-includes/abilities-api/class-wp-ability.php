@@ -123,20 +123,12 @@ class WP_Ability {
 	protected $needs_person = null;
 
 	/**
-	 * Whether its callback runs right now, and somebody has decided about the question.
+	 * The input that somebody has decided about, as a hash, while it runs. Empty otherwise.
 	 *
 	 * @since 7.3.0
-	 * @var bool
+	 * @var string
 	 */
-	private bool $is_decided = false;
-
-	/**
-	 * Whether somebody has decided about the question of the next call.
-	 *
-	 * @since 7.3.0
-	 * @var bool
-	 */
-	private bool $is_next_decided = false;
+	private string $decided = '';
 
 	/**
 	 * Returns what the ability is about to do, as one sentence for a person, or as an array of it and a verb for the
@@ -1193,14 +1185,7 @@ class WP_Ability {
 				sprintf( __( 'Ability "%s" does not have a valid execute callback.' ), $this->name )
 			);
 		} else {
-			$was_decided           = $this->is_decided;
-			$this->is_decided      = $this->is_next_decided;
-			$this->is_next_decided = false;
-			try {
-				$result = $this->invoke_callback( $this->execute_callback, $input );
-			} finally {
-				$this->is_decided = $was_decided;
-			}
+			$result = $this->invoke_callback( $this->execute_callback, $input );
 		}
 
 		/**
@@ -1307,25 +1292,40 @@ class WP_Ability {
 	 * @return mixed|WP_Error See execute().
 	 */
 	public function execute_decided( $input = null ) {
-		$this->is_next_decided = true;
+		$before        = $this->decided;
+		$prepared      = $this->prepare_input( $input );
+		$this->decided = is_wp_error( $prepared ) ? '' : self::hash_input( $prepared );
 		try {
 			return $this->execute( $input );
 		} finally {
-			// It has not come to the callback, for example because the input is not valid.
-			$this->is_next_decided = false;
+			$this->decided = $before;
 		}
 	}
 
 	/**
-	 * Says whether its callback runs with execute_decided() at the moment. A call of the same ability in it is another one,
-	 * and nobody has decided about that.
+	 * Says whether it runs with execute_decided() at the moment, with exactly this input.
+	 *
+	 * Something else can run the same ability meanwhile, such as a plugin on a hook. Nobody has decided about that.
 	 *
 	 * @since 7.3.0
 	 *
+	 * @param mixed $input The input that the callback got.
 	 * @return bool Whether it does.
 	 */
-	public function is_decided(): bool {
-		return $this->is_decided;
+	public function is_decided( $input ): bool {
+		return '' !== $this->decided && self::hash_input( $input ) === $this->decided;
+	}
+
+	/**
+	 * Returns a text for an input, to compare it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return string The hash.
+	 */
+	private static function hash_input( $input ): string {
+		return md5( serialize( $input ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Nothing reads it again.
 	}
 
 	/**

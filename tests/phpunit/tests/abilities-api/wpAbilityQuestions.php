@@ -313,19 +313,19 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A decision is only for one call, and not for the next one or one inside of it.
+	 * A decision is only for one input, and not for the next call or another one inside of it.
 	 */
-	public function test_a_decision_is_for_one_call() {
+	public function test_a_decision_is_for_one_input() {
 		$seen    = array();
 		$ability = null;
 		$ability = $this->create(
 			array(
 				'input_schema'     => array( 'type' => 'integer' ),
 				'execute_callback' => static function ( $depth ) use ( &$seen, &$ability ) {
-					$seen[] = $ability->is_decided();
+					$seen[] = $ability->is_decided( $depth );
 					if ( $depth ) {
 						$ability->execute( $depth - 1 );
-						$seen[] = $ability->is_decided();
+						$seen[] = $ability->is_decided( $depth );
 					}
 					return true;
 				},
@@ -333,7 +333,7 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 		);
 		$ability->execute_decided( 1 );
 		$this->assertSame( array( true, false, true ), $seen );
-		$this->assertFalse( $ability->is_decided() );
+		$this->assertFalse( $ability->is_decided( 1 ) );
 
 		$seen = array();
 		$this->assertWPError( $ability->execute_decided( 'x' ) );
