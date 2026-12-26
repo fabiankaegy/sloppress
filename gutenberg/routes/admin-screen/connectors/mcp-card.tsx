@@ -156,7 +156,7 @@ export function McpPanel( {
 	const { guide, links } = mcp;
 	return (
 		<AdminPanel
-			title={ __( 'Connected apps' ) }
+			title={ __( 'Manage connected apps' ) }
 			width="details"
 			hasPadding
 			isOpen
@@ -177,7 +177,7 @@ export function McpPanel( {
 			}
 		>
 			<Stack direction="column" gap="lg">
-				{ guide && <ConnectApp guide={ guide } /> }
+				{ guide && <ConnectApp guide={ guide } isInPanel /> }
 				{ links.length > 0 && (
 					<ul className="admin-app__mcp-links">
 						{ links.map( ( { label, href } ) => (
