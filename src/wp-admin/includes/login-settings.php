@@ -131,6 +131,29 @@ function wp_two_factor_rule_setting_row() {
 		}
 		?>
 	</p>
+	<?php
+	$count = $rule['roles'] && ! WP_Two_Factor_Rule::is_off_by_constant() ? WP_Two_Factor_Rule::count_users() : array( 'all' => 0 );
+	if ( $count['all'] ) :
+		?>
+	<p class="two-factor-missing">
+		<?php
+		if ( $count['missing'] ) {
+			$text = sprintf(
+				/* translators: 1: Number of people who have not set it up, 2: Number of all people who need it. */
+				_n( '%1$s of %2$s person has not set it up yet.', '%1$s of %2$s people have not set it up yet.', $count['all'] ),
+				number_format_i18n( $count['missing'] ),
+				number_format_i18n( $count['all'] )
+			);
+			echo esc_html( $text );
+			if ( current_user_can( 'edit_users' ) ) {
+				echo ' <a href="' . esc_url( WP_Two_Factor_Rule::get_missing_url() ) . '">' . esc_html__( 'Show them' ) . '</a>';
+			}
+		} else {
+			_e( 'Everybody who needs it has set it up.' );
+		}
+		?>
+	</p>
+	<?php endif; ?>
 </td>
 </tr>
 	<?php

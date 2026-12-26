@@ -387,6 +387,91 @@ class Tests_Login_TwoFactorRule extends WP_UnitTestCase {
 		return array( array( '' ), array( 'x' ), array( '0000-00-00 00:00:00' ), array( 'tomorrow' ) );
 	}
 
+	/** Returns the people of the list that the setting leads to. */
+	private function get_missing(): array {
+		$_GET['two_factor'] = 'missing';
+		set_current_screen( is_multisite() ? 'users-network' : 'users' );
+		$query = new WP_User_Query(
+			apply_filters(
+				'users_list_table_query_args',
+				array(
+					'fields'  => 'ID',
+					'blog_id' => 0,
+				)
+			)
+		);
+		unset( $_GET['two_factor'] );
+		return array_map( 'intval', $query->get_results() );
+	}
+
+	public function test_who_has_not_set_it_up_yet() {
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$other = self::factory()->user->create( array( 'role' => 'editor' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $admin );
+		}
+		wp_set_current_user( $admin );
+		$this->assertSame(
+			array(
+				'all'     => 0,
+				'missing' => 0,
+			),
+			WP_Two_Factor_Rule::count_users(),
+			'Without a rule.'
+		);
+
+		$this->set_rule( 1 );
+		$this->assertSame(
+			array(
+				'all'     => 2,
+				'missing' => 2,
+			),
+			WP_Two_Factor_Rule::count_users()
+		);
+		$this->assertEqualsCanonicalizing( array( self::$editor->ID, $other ), $this->get_missing() );
+
+		// The same people as in the login.
+		get_userdata( self::$author->ID )->add_role( 'editor' );
+		$this->turn_on();
+		$this->assertSame(
+			array(
+				'all'     => 3,
+				'missing' => 2,
+			),
+			WP_Two_Factor_Rule::count_users()
+		);
+		$found = $this->get_missing();
+		foreach ( get_users( array( 'blog_id' => 0 ) ) as $user ) {
+			$is_missing = WP_Two_Factor_Rule::is_required( $user ) && ! WP_Two_Factor::is_on( $user->ID );
+			$this->assertSame( $is_missing, in_array( $user->ID, $found, true ), $user->user_login );
+		}
+
+		// Nobody else can ask for that list.
+		wp_set_current_user( $other );
+		$this->assertContains( self::$editor->ID, $this->get_missing() );
+		set_current_screen( 'front' );
+	}
+
+	/**
+	 * @group ms-required
+	 */
+	public function test_who_has_not_set_it_up_yet_in_a_network() {
+		$site  = self::factory()->blog->create();
+		$admin = self::factory()->user->create();
+		$user  = self::factory()->user->create();
+		add_user_to_blog( $site, $user, 'editor' );
+		grant_super_admin( $admin );
+		wp_set_current_user( $admin );
+		$this->set_rule( 1, array( 'editor' ) );
+		$this->assertContains( $user, $this->get_missing(), 'A role on another site.' );
+		$this->assertNotContains( $admin, $this->get_missing() );
+		$this->set_rule( 1, array( WP_Two_Factor_Rule::SUPER_ADMIN ) );
+		$this->assertContains( $admin, $this->get_missing() );
+		$this->assertNotContains( $user, $this->get_missing() );
+		revoke_super_admin( $admin );
+		set_current_screen( 'front' );
+	}
+
 	public function test_the_bell_says_it() {
 		$this->set_rule( 1 );
 		wp_set_current_user( self::$editor->ID );

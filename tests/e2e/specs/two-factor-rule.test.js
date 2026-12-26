@@ -154,4 +154,29 @@ test.describe( 'The rule that some roles need two-factor authentication', () => 
 		).toBeVisible();
 		await expect( page.getByLabel( 'Administrator' ) ).toBeDisabled();
 	} );
+
+	test( 'the setting leads to the people who have not set it up yet', async ( {
+		page,
+		muPlugin,
+		userFactory,
+		baseURL,
+	} ) => {
+		const { username } = await start(
+			{ page, muPlugin, userFactory, baseURL },
+			1
+		);
+		await page.goto( '/wp-admin/options-general.php' );
+		await expect( page.getByText( 'not set it up yet' ) ).toBeVisible();
+		await page.getByRole( 'link', { name: 'Show them' } ).click();
+		await expect( page ).toHaveURL( /two_factor=missing/ );
+		await expect(
+			page.getByRole( 'link', { name: /Without two-factor/ } )
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'link', { name: username, exact: true } )
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'link', { name: 'admin', exact: true } )
+		).toHaveCount( 0 );
+	} );
 } );

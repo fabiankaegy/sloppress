@@ -116,6 +116,113 @@ final class WP_Two_Factor_Rule {
 	}
 
 	/**
+	 * Returns the condition in SQL for the people with the rule. It has to find the same ones as get_deadline().
+	 *
+	 * @param bool $is_missing Whether only for those who have not set it up yet.
+	 * @return string The condition, for a query of the table of the users.
+	 */
+	private static function get_condition( bool $is_missing ): string {
+		global $wpdb;
+
+		$roles = self::is_off_by_constant() ? array() : array_map( 'strval', array_keys( self::get()['roles'] ) );
+		$parts = array( '1 = 0' );
+		$keys  = is_multisite()
+			? $wpdb->prepare( 'meta_key REGEXP %s', '^' . preg_quote( $wpdb->base_prefix ) . '([0-9]+_)?capabilities$' )
+			: $wpdb->prepare( 'meta_key = %s', $wpdb->get_blog_prefix() . 'capabilities' );
+		foreach ( $roles as $role ) {
+			$parts[] = "$wpdb->users.ID IN ( SELECT user_id FROM $wpdb->usermeta WHERE $keys AND " . $wpdb->prepare( 'meta_value LIKE %s', '%' . $wpdb->esc_like( serialize( $role ) . 'b:1;' ) . '%' ) . ' )';
+		}
+		if ( is_multisite() && in_array( self::SUPER_ADMIN, $roles, true ) ) {
+			foreach ( get_super_admins() as $login ) {
+				$parts[] = $wpdb->prepare( "$wpdb->users.user_login = %s", $login );
+			}
+		}
+
+		$condition = '( ' . implode( ' OR ', $parts ) . ' )';
+		if ( $is_missing ) {
+			$condition .= $wpdb->prepare( " AND $wpdb->users.ID NOT IN ( SELECT user_id FROM $wpdb->usermeta WHERE meta_key IN ( %s, %s ) )", WP_Two_Factor::APP_KEY, WP_Two_Factor::PASSKEYS_KEY );
+		}
+		return $condition;
+	}
+
+	/**
+	 * Counts the people with the rule.
+	 *
+	 * @return array{all: int, missing: int} All, and those who have not set it up yet.
+	 */
+	public static function count_users(): array {
+		global $wpdb;
+
+		// phpcs:disable WordPress.DB.PreparedSQL -- get_condition() has prepared it.
+		return array(
+			'all'     => (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->users WHERE " . self::get_condition( false ) ),
+			'missing' => (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->users WHERE " . self::get_condition( true ) ),
+		);
+		// phpcs:enable
+	}
+
+	/**
+	 * Returns the address of the list of those who have not set it up yet.
+	 */
+	public static function get_missing_url(): string {
+		return add_query_arg( 'two_factor', 'missing', is_multisite() ? network_admin_url( 'users.php' ) : admin_url( 'users.php' ) );
+	}
+
+	/**
+	 * Whether the list of users only has those who have not set it up yet.
+	 *
+	 * Only for who can edit all of these people, because they see that on the screen of each one too.
+	 */
+	private static function is_missing_list(): bool {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- It only filters a list.
+		return 'missing' === ( $_GET['two_factor'] ?? '' ) && is_multisite() === is_network_admin() && current_user_can( 'edit_users' );
+	}
+
+	/**
+	 * Marks the query of the list of users.
+	 *
+	 * @param array $args The arguments of the query.
+	 * @return array The arguments.
+	 */
+	public static function filter_list( $args ) {
+		if ( self::is_missing_list() ) {
+			$args['two_factor'] = 'missing';
+		}
+		return $args;
+	}
+
+	/**
+	 * Adds the condition to that query. The IDs are not in it, because there can be many.
+	 *
+	 * @param WP_User_Query $query The query.
+	 */
+	public static function filter_query( $query ): void {
+		if ( 'missing' === ( $query->query_vars['two_factor'] ?? '' ) ) {
+			$query->query_where .= ' AND ' . self::get_condition( true );
+		}
+	}
+
+	/**
+	 * Adds the view to the list while it shows, so that people see why somebody is not there.
+	 *
+	 * @param string[] $views The links, by name.
+	 * @return string[] The links.
+	 */
+	public static function add_view( $views ) {
+		if ( ! self::is_missing_list() ) {
+			return $views;
+		}
+		$views               = str_replace( array( ' class="current"', ' aria-current="page"' ), '', $views );
+		$views['two_factor'] = sprintf(
+			'<a href="%s" class="current" aria-current="page">%s <span class="count">(%s)</span></a>',
+			esc_url( self::get_missing_url() ),
+			esc_html__( 'Without two-factor' ),
+			number_format_i18n( self::count_users()['missing'] )
+		);
+		return $views;
+	}
+
+	/**
 	 * Returns until when someone has to set it up, or null when they do not have to.
 	 *
 	 * @param WP_User $user The user.
