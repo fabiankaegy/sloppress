@@ -995,6 +995,7 @@ class Tests_Abilities_API_WpAbilityAccess extends WP_UnitTestCase {
 		$this->assertContains( 'Change what visitors see', $all['asks'] );
 		$this->assertContains( 'Change users', $all['asks'] );
 		$this->assertSame( array(), $all['reasons'] );
+		$this->assertContains( 'Use Test', $all['asks'], 'There is no plugin with this name, so it is the prefix.' );
 
 		$this->assertNotContains( 'Change users', $get( 'editor' )['asks'], 'The rights of the person.' );
 		$content = $get( 'administrator', array( 'read', 'write' ) );

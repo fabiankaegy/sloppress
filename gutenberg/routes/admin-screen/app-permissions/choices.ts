@@ -106,7 +106,37 @@ export function getGroupState(
 		...inGroup.filter( isReadOnly ),
 	];
 	const changes = all.filter( ( ability ) => ! isReadOnly( ability ) );
-	const find = ( id?: string ) => choices.find( ( item ) => item.id === id );
+	// Several choices can mean the same here. For example, a person always decides about users. Then there is only the
+	// first of them, and its words are true for the group.
+	const cases = changes.flatMap( ( ability ) => ability.cases );
+	const getMeaning = ( choice: Choice ) =>
+		cases
+			.map( ( { effects } ) => getAnswer( choice, effects ) )
+			.concat( choice.answers.read )
+			.join();
+	const possible = choices.filter(
+		// Only content can hold a proposal.
+		( { id } ) => id !== 'review' || group.id === 'content'
+	);
+	const options = cases.length
+		? possible.filter(
+				( choice, index ) =>
+					possible.findIndex(
+						( item ) => getMeaning( item ) === getMeaning( choice )
+					) === index
+			)
+		: possible;
+	const find = ( id?: string ) => {
+		const choice = choices.find( ( item ) => item.id === id );
+		return (
+			choice &&
+			( options.find( ( item ) => item.id === id ) ??
+				options.find(
+					( item ) => getMeaning( item ) === getMeaning( choice )
+				) ??
+				choice )
+		);
+	};
 	// A choice for everyone, or for all other apps, comes before the default.
 	const isFallback =
 		person.scope === 'everyone' ||
@@ -121,10 +151,7 @@ export function getGroupState(
 		isReadOnly:
 			changes.length > 0 &&
 			! usable.some( ( ability ) => changes.includes( ability ) ),
-		// Only content can hold a proposal.
-		options: choices.filter(
-			( { id } ) => id !== 'review' || group.id === 'content'
-		),
+		options,
 		chosen: find( settings.groups[ group.id ] ),
 		inherited: find( own ?? person.default ),
 	};

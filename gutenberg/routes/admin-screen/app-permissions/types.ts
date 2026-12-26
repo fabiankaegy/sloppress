@@ -53,6 +53,8 @@ export interface Person {
 	name: string;
 	section: string;
 	about: string;
+	/** Whether it is an app with an application password. */
+	hasPassword: boolean;
 	settings: Settings;
 	/** The choice when nobody made one. An app has none, because the role of the person decides. */
 	default: string;

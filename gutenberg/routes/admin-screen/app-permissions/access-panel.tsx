@@ -340,25 +340,22 @@ export function AccessPanel( {
 	);
 	const isOtherApps = person.id === OTHER_APPS;
 	const isSiteAi = person.id === SITE_AI;
-	let appsIntro: string = __(
-		'An app can connect again as a new one. So limit all other apps, and allow more to the ones that you know.'
+	let intro: string = __(
+		'Apps and AI never get more rights than the person they work for.'
 	);
-	if ( isOtherApps ) {
-		appsIntro = __(
-			'These are all apps that have no choice of their own, also those that connect later.'
+	if ( isSiteAi ) {
+		intro = __(
+			'For the features of WordPress and of plugins that let a model decide what to do.'
 		);
-	} else if ( isSiteAi ) {
-		appsIntro = __(
-			'These are the features of WordPress and of plugins that let a model decide what to do.'
+	} else if ( isOtherApps ) {
+		intro = __(
+			'For all apps that have no choice of their own, also those that connect later.'
+		);
+	} else if ( person.scope === 'apps' ) {
+		intro = __(
+			'An app can connect again as a new one, so limit all other apps, and allow more to the ones that you know.'
 		);
 	}
-	const intro = {
-		everyone: __(
-			'These limits are for all roles that have no choice of their own. An exception for a single ability is a limit for all roles.'
-		),
-		roles: '',
-		apps: appsIntro,
-	}[ person.scope ];
 
 	return (
 		<AdminPanel
@@ -383,26 +380,15 @@ export function AccessPanel( {
 				className="admin-app__permissions"
 			>
 				<div className="admin-app__permissions-intro">
-					<p>
-						{ __(
-							'This is for connected apps and for the AI features of this site. They never get more rights than the person they work for.'
-						) }{ ' ' }
-						{ intro }
-					</p>
-					{ ! isSiteAi && (
+					<p>{ intro }</p>
+					{ person.hasPassword && (
 						<p>
 							{ __(
-								'They do not stop an app with an application password, because it can also use the rest of the REST API. With one of an administrator, it can even install plugins.'
+								'These limits do not stop this app. It has an application password, so it can also use the rest of the REST API.'
 							) }
 						</p>
 					) }
-					{ areAppsOff && (
-						<p>
-							{ __(
-								'Connected apps are off. These limits still count for the AI features of this site and for application passwords.'
-							) }
-						</p>
-					) }
+					{ areAppsOff && <p>{ __( 'Connected apps are off.' ) }</p> }
 					{ ( appsUrl || switchUrl ) && (
 						<p className="admin-app__permissions-links">
 							{ appsUrl && (

@@ -32,6 +32,8 @@ export interface ConnectedAppsData extends ScreenData {
 	isOn: boolean;
 	isSupported: boolean;
 	canManage: boolean;
+	/** Where to change the permalinks, when some apps do not find the login because of them. */
+	permalinks: string;
 	/** The screen with what apps may do. Empty when the user can not open it. */
 	limitsUrl: string;
 	isEveryone: boolean;

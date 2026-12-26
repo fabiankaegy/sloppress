@@ -12,3 +12,7 @@
 		font: var(--wp-admin-text-small);
 	}
 }
+
+.admin-app__connected-apps-notice {
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl) 0;
+}
