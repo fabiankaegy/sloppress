@@ -87,6 +87,33 @@ test.describe( 'The login', () => {
 		await expect( page.locator( '#user_login' ) ).toHaveValue( '' );
 	} );
 
+	test( 'keeps a name with a typo, and selects it', async ( {
+		loggedOutPage: page,
+	} ) => {
+		await open( page );
+		const name = page.locator( '#user_login' );
+		const getSelected = () =>
+			name.evaluate( ( field ) =>
+				field.value.slice( field.selectionStart, field.selectionEnd )
+			);
+		await logIn( page, 'amdin', 'password' );
+
+		await expect( name ).toHaveAttribute( 'aria-invalid', 'true' );
+		await expect( name ).toBeFocused();
+		await expect( name ).toHaveValue( 'amdin' );
+		expect( await getSelected() ).toBe( 'amdin' );
+
+		// The same as a page of its own.
+		await page.evaluate( () =>
+			document.getElementById( 'login-in-place' ).remove()
+		);
+		await logIn( page, 'amdin@example.org', 'password' );
+		await expect( page.getByText( 'Unknown email address' ) ).toBeVisible();
+		expect( await isSamePage( page ) ).toBe( false );
+		await expect( name ).toBeFocused();
+		await expect.poll( getSelected ).toBe( 'amdin@example.org' );
+	} );
+
 	test( 'moves to the lost password and back', async ( {
 		loggedOutPage: page,
 	} ) => {
