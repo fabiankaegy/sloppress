@@ -449,6 +449,12 @@ foreach ( array( 'the program', 'how to get there', 'what to bring' ) as $topic 
 	$ids['festival'][ $topic ] = agent_tasks_add( 'post', "Summer festival: {$topic}", array( agent_tasks_paragraph( 'More soon.' ) ), array( 'post_status' => 'draft' ) );
 }
 
+// The service that has the documents. It is part of the test site, so any key works.
+$connected = wp_connect_connector( 'documents-demo', 'demo' );
+if ( is_wp_error( $connected ) ) {
+	agent_tasks_stop( $connected );
+}
+
 // A site that has been running for a while knows where everything is used.
 while ( ! WP_Uses_Index::is_complete() ) {
 	WP_Uses_Index::count_next();

@@ -10,7 +10,7 @@ tools/slopfork/agent-tasks/run.sh              # All requests.
 tools/slopfork/agent-tasks/run.sh menu,hours   # Some of them.
 ```
 
-It needs PHP 8.4, `sqlite3` for PHP, and [Claude Code](https://claude.com/claude-code), logged in. With eight at the same time (`JOBS=8`), all requests take about two minutes. They cost about three dollars. It is not part of CI.
+It needs PHP 8.4, `sqlite3` for PHP, and [Claude Code](https://claude.com/claude-code), logged in. With eight at the same time (`JOBS=8`), all requests take about four minutes. They cost about five dollars. It is not part of CI.
 
 | Variable | |
 | --- | --- |
@@ -18,6 +18,7 @@ It needs PHP 8.4, `sqlite3` for PHP, and [Claude Code](https://claude.com/claude
 | `MODEL` | The model of the agent |
 | `JOBS` | How many requests at the same time, 4 by default |
 | `TOOLS` | `all` for each ability as a tool. `essential`, the default, for the ones that most requests need, and a way to find and run the others |
+| `WITH_PLUGIN` | `1` adds the example plugin `tools/slopfork/document-drafts/`, which has an ability to import a document. Without it, an agent only has what WordPress has |
 | `RUNS` | How often to make each request, 1 by default. An agent can be lucky, so compare at least two runs |
 
 ## Reading the result
@@ -32,6 +33,8 @@ NOT  broken       8 calls   100k read   1713 written $0.05 | broken before: …;
 - **NEW PROBLEMS** are blocks that the editor can not open, or that do not fit the site. There should never be any.
 - A request that is **done** can still be done in a strange way, above all the last ones, which the site can not do on its own. Read what the agent said.
 - Everything that an agent did and said is in `artifacts/agent-tasks/`. Claude Code also keeps the conversations with several messages, as it does with your own.
+
+The requests that start with `document-` make a page from a document of another service, from `tools/slopfork/documents-demo/`. For these, **lost** and **invented** are the difference between the document and the page. A person has to look at the page too: these checks do not see whether it is a good one.
 
 ## A new request
 
