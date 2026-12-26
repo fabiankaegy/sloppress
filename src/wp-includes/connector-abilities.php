@@ -1,8 +1,8 @@
 <?php
 /**
- * Connectors API: what a site can read from another service.
+ * Connectors API: what a site can do with another service.
  *
- * Only reading: to find, to list, and to get. Nothing here changes something in a service.
+ * The kind decides if a site only reads. Documents are only read. Tasks can also be created and changed, but never deleted.
  *
  * Each of these is an ability with a fixed schema for its input and its answer. A connector answers it, see `provides` in
  * WP_Connector_Registry::register(). Whoever asks never has to know which service that is, see wp_ask_connector().
@@ -13,7 +13,7 @@
  */
 
 /**
- * Returns the abilities that connectors can provide. All of them only read.
+ * Returns the abilities that connectors can provide.
  *
  * An existing one only ever gets new optional properties. When something gets another meaning, it needs another name.
  *
@@ -26,6 +26,11 @@
  *     @type string   $label         The label.
  *     @type string   $description   What it does, also for agents.
  *     @type string   $capability    What an agent or an app has to be allowed to do. wp_ask_connector() does not check it.
+ *     @type bool     $is_writing    Whether it changes something in the service. Only during such an ability, a connector can use
+ *                                   the methods and tools that write. Default false.
+ *     @type bool     $is_repeatable Whether doing it twice is the same as doing it once, such as setting a status. Default false.
+ *     @type callable $question      For one that writes: returns what a person has to agree to, before an agent or an app does it. It
+ *                                   gets the input and the name of the service.
  *     @type bool     $is_optional   Whether a service can be of this kind without it, because not every one has that, or because
  *                                   it is newer than the others. Default false.
  *     @type int      $max_age       How many seconds an answer can be used again. Default 0.
@@ -284,11 +289,13 @@ function wp_get_connector_abilities(): array {
 		),
 	);
 
+	$abilities += _wp_get_task_abilities();
+
 	/**
 	 * Filters the abilities that connectors can provide.
 	 *
-	 * A plugin adds one for something that can be read from several services, and that WordPress does not know yet. What
-	 * only one service has, and everything that changes something there, is an ordinary ability of a plugin.
+	 * A plugin adds one for something that several services have, and that WordPress does not know yet. What only one service
+	 * has is an ordinary ability of a plugin.
 	 *
 	 * @since 7.3.0
 	 *
@@ -319,6 +326,12 @@ function wp_get_connector_kinds(): array {
 			'warning'           => __( 'Editors of this site can read everything that is shared with this connection. Share only the folder with your drafts.' ),
 			'warning_for_login' => __( 'Editors of this site can read everything that this account can open. Use an account for the team, and not your own.' ),
 		),
+	);
+
+	$kinds['tasks'] = array(
+		'agents'  => __( 'AI and apps work with tasks' ),
+		'needed'  => __( 'Needs a service with tasks' ),
+		'warning' => __( 'Editors of this site can read and change tasks with this connection.' ),
 	);
 
 	/**
@@ -357,27 +370,65 @@ function _wp_get_connected_abilities(): array {
  */
 function _wp_register_connector_abilities(): void {
 	foreach ( _wp_get_connected_abilities() as $name => $ability ) {
+		$is_writing = ! empty( $ability['is_writing'] );
+		$questions  = array();
+		// Whoever runs an ability for an agent asks the person, so that there is only one place for it.
+		if ( method_exists( 'WP_Ability', 'is_decided' ) ) {
+			$questions = $is_writing ? array(
+				'needs_person'      => true,
+				'describe_callback' => static fn( $input ) => array( _wp_get_question_before_connector_writes( $ability, (array) $input )['message'], __( 'Send' ) ),
+			) : array(
+				// Somebody has connected this service on purpose, and that was the yes to reading from it.
+				'needs_person' => 'connected',
+			);
+		}
 		wp_register_ability(
 			$name,
-			array(
+			$questions + array(
 				'label'               => $ability['label'],
 				'description'         => $ability['description'],
 				'category'            => 'services',
-				'input_schema'        => $ability['input_schema'],
+				'input_schema'        => _wp_limit_connector_input( $ability['input_schema'] ),
 				'output_schema'       => $ability['output_schema'],
 				'permission_callback' => static fn(): bool => current_user_can( $ability['capability'] ),
-				'execute_callback'    => static function ( $input = array() ) use ( $name, $ability ) {
-					$answer = wp_ask_connector( 'core/agents-' . $ability['kind'], $name, (array) $input, array( 'user' => _wp_get_person_for_connectors() ) );
+				'execute_callback'    => static function ( $input = array() ) use ( $name, $ability, $questions ) {
+					if ( ! empty( $ability['is_writing'] ) ) {
+						$is_decided = $questions && wp_get_ability( $name )->is_decided( $input );
+						// The person sees exactly what goes to the service.
+						$input = _wp_clean_input_for_service( (array) $input );
+						$asked = $is_decided ? null : _wp_ask_before_connector_writes( $name, $ability, $input );
+					} else {
+						$input = _wp_check_connector_reading( $name, $ability, (array) $input );
+						$asked = $input;
+					}
+					if ( is_wp_error( $asked ) ) {
+						return $asked;
+					}
+					$answer = wp_ask_connector(
+						'core/agents-' . $ability['kind'],
+						$name,
+						(array) $input,
+						array(
+							'user'        => _wp_get_person_for_connectors(),
+							// Clients repeat a request when an answer takes long.
+							'key'         => 'agent-' . get_current_user_id(),
+							// Later, somebody has agreed to the same again on purpose.
+							'key_seconds' => 10 * MINUTE_IN_SECONDS,
+						)
+					);
 					if ( ! is_wp_error( $answer ) && isset( $ability['for_agents'] ) ) {
 						$answer = call_user_func( $ability['for_agents'], $answer );
+					}
+					if ( ! is_wp_error( $answer ) && is_string( $answer['next'] ?? null ) ) {
+						$answer['next'] = _wp_sign_connector_cursor( $answer['next'], $answer['connector'], $name ) . '.' . $answer['next'];
 					}
 					return $answer;
 				},
 				'meta'                => array(
 					'annotations' => array(
-						'readonly'    => true,
+						'readonly'    => empty( $ability['is_writing'] ),
 						'destructive' => false,
-						'idempotent'  => true,
+						'idempotent'  => empty( $ability['is_writing'] ) || ! empty( $ability['is_repeatable'] ),
 						'open_world'  => true,
 					),
 					'public'      => true,
@@ -387,6 +438,108 @@ function _wp_register_connector_abilities(): void {
 	}
 }
 add_action( 'wp_abilities_api_init', '_wp_register_connector_abilities' );
+
+/**
+ * Limits how much an agent can send to a service at once.
+ *
+ * Nobody agrees to a search, and an agent could send something in it that it has read on the site. And the question before a
+ * change has to have all of its text.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array $schema The schema of the input.
+ * @return array The schema, with a limit for each text.
+ */
+function _wp_limit_connector_input( array $schema ): array {
+	$limits = array(
+		'search' => 200,
+		'text'   => 1000,
+		// It is signed, see _wp_check_connector_reading().
+		'cursor' => 5000,
+	);
+	foreach ( $schema['properties'] as $name => &$property ) {
+		if ( in_array( 'string', (array) ( $property['type'] ?? array() ), true ) ) {
+			$property += array( 'maxLength' => $limits[ $name ] ?? 250 );
+		} elseif ( 'string' === ( $property['items']['type'] ?? '' ) ) {
+			$property['items'] += array( 'maxLength' => 250 );
+		}
+	}
+	return $schema;
+}
+
+/**
+ * Checks what an agent wants to read from a service.
+ *
+ * Nobody agrees to each search. So an agent can only send a little, and after many readings, a person decides if it can go on.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $name    The name of the ability.
+ * @param array  $ability The ability, see wp_get_connector_abilities().
+ * @param array  $input   The input.
+ * @return array|WP_Error The input for the connector, or an error for the agent.
+ */
+function _wp_check_connector_reading( string $name, array $ability, array $input ) {
+	$sender = wp_get_connector_sender( 'core/agents-' . $ability['kind'], _wp_get_person_for_connectors() );
+	if ( is_wp_error( $sender ) ) {
+		return $sender;
+	}
+	if ( isset( $input['cursor'] ) ) {
+		// A cursor is long, and only the service knows what is in it. So it has to be one that this person got from there.
+		list( $signature, $cursor ) = explode( '.', $input['cursor'], 2 ) + array( '', '' );
+		if ( ! hash_equals( _wp_sign_connector_cursor( $cursor, $sender['connector'], $name ), $signature ) ) {
+			return new WP_Error( 'connector_invalid', __( 'This is not a cursor from the answer before. Start again without one.' ), array( 'status' => 400 ) );
+		}
+		$input['cursor'] = $cursor;
+	}
+	foreach ( $input as $value ) {
+		if ( is_array( $value ) && strlen( implode( '', $value ) ) > 2000 ) {
+			return new WP_Error( 'connector_invalid', __( 'These are too many IDs at once. Ask for fewer.' ), array( 'status' => 400 ) );
+		}
+	}
+
+	$counter = 'wp_connector_readings_' . $sender['connector'] . '_' . get_current_user_id();
+	$count   = get_transient( $counter );
+	$count   = is_array( $count ) ? $count : array(
+		'number' => 0,
+		'round'  => wp_generate_uuid4(),
+		'end'    => time() + HOUR_IN_SECONDS,
+	);
+	if ( $count['number'] >= 30 ) {
+		$agreed = wp_ask_person(
+			array(
+				'key'     => "connector-readings-{$count['round']}",
+				/* translators: 1: Number of requests. 2: Name of a service. */
+				'message' => sprintf( __( 'This has searched or read %1$s times at %2$s in the last hour. Can it go on?' ), number_format_i18n( $count['number'] ), $sender['name'] ),
+			)
+		);
+		if ( is_wp_error( $agreed ) ) {
+			return $agreed;
+		}
+		$count['number'] = 0;
+		$count['round']  = wp_generate_uuid4();
+	}
+	++$count['number'];
+	set_transient( $counter, $count, max( 1, $count['end'] - time() ) );
+	return $input;
+}
+
+/**
+ * Signs the cursor for the next page, so that an agent can not send something else in it.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $cursor The cursor of the service.
+ * @param string $id     The ID of the connector.
+ * @param string $name   The name of the ability.
+ * @return string The signature. It only counts for the current user.
+ */
+function _wp_sign_connector_cursor( string $cursor, string $id, string $name ): string {
+	return wp_hash( wp_json_encode( array( 'connector-cursor', $cursor, $id, $name, get_current_user_id() ) ) );
+}
 
 /**
  * Returns whose connections an ability can use, besides the ones of the site.
@@ -417,11 +570,90 @@ function _wp_register_connector_ability_category(): void {
 		'services',
 		array(
 			'label'       => __( 'Connected services' ),
-			'description' => __( 'Abilities that read from another service that the site is connected to.' ),
+			'description' => __( 'Abilities that work with another service that the site is connected to.' ),
 		)
 	);
 }
 add_action( 'wp_abilities_api_categories_init', '_wp_register_connector_ability_category' );
+
+/**
+ * Removes the characters of a text that nobody sees, such as tags of Unicode and marks that change the direction.
+ *
+ * An agent could otherwise send something to a service that the person did not see in the question.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array $input The input of an ability.
+ * @return array The input.
+ */
+function _wp_clean_input_for_service( array $input ): array {
+	return map_deep(
+		$input,
+		// One joiner between two letters or pictures is a part of them, such as in Persian and in emoji.
+		static fn( $value ) => is_string( $value ) ? preg_replace( '/(?<![\p{L}\p{M}\p{So}\p{Sk}\x{FE0F}])[\x{200C}\x{200D}]|[\x{200C}\x{200D}](?![\p{L}\p{So}])|[^\P{Cc}\n\t]|[\x{AD}\x{61C}\x{200B}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2060}-\x{206F}\x{FEFF}\x{E0000}-\x{E0FFF}]/u', '', mb_scrub( $value, 'UTF-8' ) ) : $value
+	);
+}
+
+/**
+ * Asks a person before an agent or an app changes something in a service.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $name    The name of the ability.
+ * @param array  $ability The ability, see wp_get_connector_abilities().
+ * @param array  $input   The input.
+ * @return array|WP_Error The answer, or the error for the agent.
+ */
+function _wp_ask_before_connector_writes( string $name, array $ability, array $input ) {
+	$question = _wp_get_question_before_connector_writes( $ability, $input );
+	return is_wp_error( $question ) ? $question : wp_ask_person( array( 'key' => "$name-{$question['key']}" ) + $question );
+}
+
+/**
+ * Returns the question before an agent or an app changes something in a service. It has everything that would go out.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array $ability The ability, see wp_get_connector_abilities().
+ * @param array $input   The input.
+ * @return array|WP_Error The `message`, and a `key` that is another one for another text, service or account. An error when
+ *                        no service is connected.
+ */
+function _wp_get_question_before_connector_writes( array $ability, array $input ) {
+	$sender = wp_get_connector_sender( 'core/agents-' . $ability['kind'], _wp_get_person_for_connectors() );
+	if ( is_wp_error( $sender ) ) {
+		return $sender;
+	}
+	$input   = _wp_clean_input_for_service( $input );
+	$message = call_user_func( $ability['question'], $input, $sender['name'] ) . ' ';
+	if ( '' !== $sender['account'] ) {
+		/* translators: %s: Name of an account in another service. */
+		$message .= sprintf( __( 'It shows up there as written by %s.' ), _wp_clean_task_name( $sender['account'] ) );
+	} elseif ( $sender['since'] ) {
+		/* translators: 1: Name of a service. 2: Date and time. */
+		$message .= sprintf( __( '%1$s was connected on %2$s, and does not say with which account.' ), $sender['name'], wp_date( 'Y-m-d H:i:s', $sender['since'] ) );
+	}
+	return array(
+		'key'     => md5( wp_json_encode( array( $input, $sender ) ) ),
+		'message' => trim( $message ),
+	);
+}
+
+/**
+ * Puts a text between quotes for a question to a person. There are none in it, so that it can not look like the end.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $text The text.
+ * @return string The text with quotes.
+ */
+function _wp_quote_for_connector_question( string $text ): string {
+	return '“' . str_replace( array( '“', '”', '„', '‟' ), '"', $text ) . '”';
+}
 
 /**
  * Cleans a document from another service.

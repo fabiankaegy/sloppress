@@ -125,7 +125,8 @@ final class WP_Connector_Registry {
 	 *                                  With the method `oauth`, people log in at the service. It needs an app that somebody
 	 *                                  has registered there: `client_id`, when the maker of the plugin did, or an
 	 *                                  administrator enters it. `authorize_url` and `token_url` are required. `scope` is what
-	 *                                  to ask for, and only the right to read. `authorize_params` has more for the address,
+	 *                                  to ask for, and only the right to read. `scope_for_writing` takes its place when
+	 *                                  something on the site wants to write there. `authorize_params` has more for the address,
 	 *                                  `client_auth` is 'post' or 'basic' (where the service wants the secret), `revoke_url`
 	 *                                  ends a login, and `for_people` lets users also connect their own account.
 	 *                                  With `server`, the address of an MCP server, the service says the addresses itself,
@@ -305,7 +306,7 @@ final class WP_Connector_Registry {
 				return null;
 			}
 			$connector                   = array_merge( $connector, $service );
-			$connector['authentication'] = array_merge( $connector['authentication'], array_intersect_key( $args['authentication'], array_flip( array( 'label', 'help', 'is_file', 'header', 'token', 'authorize_url', 'token_url', 'revoke_url', 'authorize_params', 'scope', 'client_id', 'client_auth', 'for_people', 'server' ) ) ) );
+			$connector['authentication'] = array_merge( $connector['authentication'], array_intersect_key( $args['authentication'], array_flip( array( 'label', 'help', 'is_file', 'header', 'token', 'authorize_url', 'token_url', 'revoke_url', 'authorize_params', 'scope', 'scope_for_writing', 'client_id', 'client_auth', 'for_people', 'server' ) ) ) );
 		}
 
 		$connector['plugin'] = array();

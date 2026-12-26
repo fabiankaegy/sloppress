@@ -178,7 +178,7 @@ function wp_admin_app_get_service_connectors() {
 				'help'     => $auth['help'] ?? '',
 				'isFile'   => ! empty( $auth['is_file'] ),
 				'login'    => 'oauth' === $auth['method'] ? wp_admin_app_get_connector_login( $id ) : null,
-				'warnings' => array_values( array_filter( array_column( array_intersect_key( $kinds, array_flip( $names ) ), 'oauth' === $auth['method'] ? 'warning_for_login' : 'warning' ) ) ),
+				'warnings' => array_merge( array_values( array_filter( array_column( array_intersect_key( $kinds, array_flip( $names ) ), 'oauth' === $auth['method'] ? 'warning_for_login' : 'warning' ) ) ), array( __( 'AI and apps can search and read there without asking. The service sees what they search for.' ) ) ),
 			),
 		);
 	}

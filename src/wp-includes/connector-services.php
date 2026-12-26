@@ -1,6 +1,6 @@
 <?php
 /**
- * Connectors API: reading from another service.
+ * Connectors API: working with another service.
  *
  * Three things do not know each other. A **connector** answers for one service (`provides` in
  * WP_Connector_Registry::register()). A **use** is a feature that needs something, such as documents to import
@@ -193,6 +193,64 @@ function _wp_is_connector_connected( string $id, int $user = 0 ): bool {
 }
 
 /**
+ * Returns the error for a use without a service.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $problem The `problem` of wp_get_connector_of_use().
+ * @return WP_Error The error.
+ */
+function _wp_get_no_connector_error( string $problem ): WP_Error {
+	return new WP_Error(
+		'connector_not_connected',
+		array(
+			'none'   => __( 'No service is connected for this. An administrator can connect one in Settings → Connectors.' ),
+			'choose' => __( 'Several services are connected for this. An administrator has to choose one in Settings → Connectors.' ),
+			'gone'   => __( 'The service that was chosen for this is not connected anymore. An administrator can change that in Settings → Connectors.' ),
+		)[ $problem ],
+		array( 'status' => 409 )
+	);
+}
+
+/**
+ * Returns who will have written something in a service, so that people see it before.
+ *
+ * @since 7.3.0
+ *
+ * @param string $name The name of the use.
+ * @param int    $user The ID of the person.
+ * @return array|WP_Error {
+ *     The sender, or an error with a code of wp_ask_connector() when nothing can be written.
+ *
+ *     @type string $connector   The ID of the connector.
+ *     @type string $name        The name of the service.
+ *     @type string $account     The name of the account there. Empty when the service does not say it.
+ *     @type bool   $is_personal Whether it is the own account of the person, and not the one of the site.
+ *     @type int    $since       When somebody connected it. 0 for a key in a constant.
+ *     @type string $connection  A text that is another one after somebody has connected again.
+ * }
+ */
+function wp_get_connector_sender( string $name, int $user ) {
+	$found = wp_get_connector_of_use( $name, $user );
+	if ( null === $found['id'] ) {
+		return _wp_get_no_connector_error( $found['problem'] );
+	}
+	$own    = $user ? wp_get_connector_state( $found['id'], $user ) : array( 'state' => 'none' );
+	$state  = 'none' === $own['state'] ? wp_get_connector_state( $found['id'], 0 ) : $own;
+	$stored = _wp_run_with_connector_owner( 'none' === $own['state'] ? 0 : $user, static fn() => _wp_get_connector_connection( $found['id'] ) );
+	return array(
+		'connector'   => $found['id'],
+		'name'        => wp_get_connector( $found['id'] )['name'],
+		'account'     => $state['account'],
+		'is_personal' => 'none' !== $own['state'],
+		// A key in a constant has no time, but its print.
+		'since'       => (int) ( $stored['since'] ?? 0 ),
+		'connection'  => wp_hash( ( $stored['since'] ?? '' ) . ( 'database' === $state['source'] ? '' : $stored['print'] ?? '' ) ),
+	);
+}
+
+/**
  * Stores which connector a use has.
  *
  * @since 7.3.0
@@ -233,18 +291,25 @@ function wp_choose_connector( string $name, string $id ): bool {
  *     @type bool   $is_fresh  Whether to ask even when there is an answer from a moment ago. Default false.
  *     @type string $connector The ID of a connector that a person has just chosen, such as in the form of an import. It has
  *                             to be one of wp_get_connectors_for_use(). By default, the one that the use has.
+ *     @type string $key       For an ability that writes: a name for this one time, such as `note-12`. With the same name, the same
+ *                             person and the same input, nothing happens twice for a day, and the first answer comes again.
+ *                             When nobody knows if it worked, because the answer got lost, the error says so. An ability with
+ *                             `is_repeatable` ignores it.
+ *     @type int    $key_seconds How long that counts. Default is one day.
  *     @type int    $user      The ID of the person who asks, or who started a run. When they have connected the service with
  *                             their own account, it answers with what they can see there. Otherwise, the connection of the
  *                             site does. Without it, only the one of the site counts, because nobody else may see what a
  *                             person can open. What it returns is then for this person, until they decide to share it.
  * }
  * @return array|WP_Error The answer as in the schema of the ability, and with `connector`, the ID of the one that answered,
- *                        `is_personal`, whether it is from the connection of the person, and `as_of`, the time of the answer. An old
+ *                        `is_personal`, whether it is from the connection of the person, `is_repeated`, when it is the first
+ *                        answer to the same `key`, and `as_of`, the time of the answer. An old
  *                        one is possible when the service does not answer. The error
  *                        has one of these codes: `connector_not_connected`, `connector_refused` (the service does not
  *                        accept the key), `connector_not_found`, `connector_invalid`, `connector_try_later` (with
  *                        `retry_after` in seconds in its data), `connector_changed` (the service works in another way now),
- *                        or `connector_failed`.
+ *                        `connector_unknown` (nobody knows if a change happened, because the answer got lost), or
+ *                        `connector_failed`.
  */
 function wp_ask_connector( string $use_name, string $ability, array $input = array(), array $args = array() ) {
 	$schema = wp_get_connector_abilities()[ $ability ] ?? null;
@@ -269,15 +334,7 @@ function wp_ask_connector( string $use_name, string $ability, array $input = arr
 		);
 	}
 	if ( null === $found['id'] ) {
-		return new WP_Error(
-			'connector_not_connected',
-			array(
-				'none'   => __( 'No service is connected for this. An administrator can connect one in Settings → Connectors.' ),
-				'choose' => __( 'Several services are connected for this. An administrator has to choose one in Settings → Connectors.' ),
-				'gone'   => __( 'The service that was chosen for this is not connected anymore. An administrator can change that in Settings → Connectors.' ),
-			)[ $found['problem'] ],
-			array( 'status' => 409 )
-		);
+		return _wp_get_no_connector_error( $found['problem'] );
 	}
 	$id    = $found['id'];
 	$owner = $user && 'none' !== wp_get_connector_state( $id, $user )['state'] ? $user : 0;
@@ -313,7 +370,38 @@ function wp_ask_connector( string $use_name, string $ability, array $input = arr
 		/* translators: 1: Name of a service, 2: what is asked, such as "List folders with documents". */
 		return new WP_Error( 'connector_invalid', sprintf( __( '%1$s does not have this: %2$s' ), wp_get_connector( $id )['name'], $schema['label'] ), array( 'status' => 400 ) );
 	}
-	$answer = _wp_call_connector( $id, $callback, $input );
+	$is_writing = ! empty( $schema['is_writing'] );
+	$is_risky   = $is_writing && empty( $schema['is_repeatable'] );
+	$once       = $is_risky && ! empty( $args['key'] ) ? 'wp_connector_once_' . md5( wp_json_encode( array( _wp_get_connection_name( $id ), $use_name, $ability, $args['key'], $user, $input ) ) ) : '';
+	if ( $once ) {
+		$first = get_transient( $once );
+		if ( is_array( $first ) ) {
+			return array( 'is_repeated' => true ) + $first;
+		}
+		$seconds = (int) ( $args['key_seconds'] ?? DAY_IN_SECONDS );
+		// From here on, somebody who repeats this can not know if it worked.
+		if ( $first || ! _wp_start_connector_change( $once, $seconds ) ) {
+			return _wp_get_connector_error( $id, 'unknown' );
+		}
+	}
+
+	$before                              = $GLOBALS['wp_connector_is_writing'] ?? false;
+	$GLOBALS['wp_connector_is_writing']  = $is_writing;
+	$written_before                      = $GLOBALS['wp_connector_has_written'] ?? 0;
+	$GLOBALS['wp_connector_has_written'] = 0;
+	$answer                              = _wp_call_connector( $id, $callback, $input );
+	$has_written                         = $GLOBALS['wp_connector_has_written'];
+	$GLOBALS['wp_connector_is_writing']  = $before;
+	// A callback can ask for something else in the middle of its change.
+	$GLOBALS['wp_connector_has_written'] = max( $written_before, $has_written );
+
+	if ( $is_risky && is_wp_error( $answer ) && ( 'connector_failed' === $answer->get_error_code() || 2 === $has_written ) ) {
+		// It can have happened, and only the answer got lost, or something after the change did not work.
+		$answer = _wp_get_connector_error( $id, 'unknown' );
+	} elseif ( $once && is_wp_error( $answer ) ) {
+		// It did not happen, so it can be tried again.
+		delete_transient( $once );
+	}
 	if ( is_wp_error( $answer ) ) {
 		$bad = array(
 			'connector_refused' => 'refused',
@@ -348,7 +436,7 @@ function wp_ask_connector( string $use_name, string $ability, array $input = arr
 			sprintf( __( 'The connector "%1$s" gave a wrong answer to "%2$s": %3$s' ), esc_html( $id ), esc_html( $ability ), esc_html( $is_valid->get_error_message() ) ),
 			'7.3.0'
 		);
-		return _wp_get_connector_error( $id, 'failed' );
+		return _wp_get_connector_error( $id, $is_risky ? 'unknown' : 'failed' );
 	}
 	if ( isset( $schema['clean'] ) ) {
 		$answer = call_user_func( $schema['clean'], $answer );
@@ -357,6 +445,12 @@ function wp_ask_connector( string $use_name, string $ability, array $input = arr
 	$answer['is_personal'] = $owner > 0;
 	$answer['as_of']       = gmdate( 'Y-m-d\TH:i:s\Z' );
 
+	if ( $once ) {
+		set_transient( $once, $answer, $seconds );
+	}
+	if ( $is_writing ) {
+		_wp_forget_connector_answers( $id );
+	}
 	if ( $cache ) {
 		set_transient(
 			$cache,
@@ -371,12 +465,37 @@ function wp_ask_connector( string $use_name, string $ability, array $input = arr
 }
 
 /**
- * Reads something from the service of a connector, with its key.
+ * Remembers that a change has started, for only one of several requests that come at the same time.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param string $name    The name of the transient that gets the answer.
+ * @param int    $seconds Optional. How long it counts. Default is one day.
+ * @return bool Whether this request is the first one.
+ */
+function _wp_start_connector_change( string $name, int $seconds = DAY_IN_SECONDS ): bool {
+	global $wpdb;
+	if ( wp_using_ext_object_cache() ) {
+		return wp_cache_add( $name, 'started', 'transient', $seconds );
+	}
+	// set_transient() does not say who was first.
+	if ( ! $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO $wpdb->options ( option_name, option_value, autoload ) VALUES ( %s, %d, 'off' )", '_transient_timeout_' . $name, time() + $seconds ) ) ) {
+		return false;
+	}
+	return set_transient( $name, 'started', $seconds );
+}
+
+/**
+ * Sends a request to the service of a connector, with its key.
  *
  * It is for the callbacks of the connector. They never see the key, and it only goes to the addresses in `api`.
  *
- * That only GET and POST are possible helps honest plugins to keep to reading. It is no protection: a service can also change
- * something with a POST, and a plugin can send its own requests. What protects is a key that only has the right to read.
+ * PUT and PATCH are only possible during an ability that writes, and DELETE never is. That helps honest plugins to do what they
+ * say. It is no protection: a service can also change something with a POST, and a plugin can send its own requests. What
+ * protects is a key that only has the right to read.
  *
  * @since 7.3.0
  *
@@ -385,8 +504,9 @@ function wp_ask_connector( string $use_name, string $ability, array $input = arr
  * @param array  $args {
  *     Optional. The request.
  *
- *     @type string $method  'GET' or 'POST', which many services want for a search. Others change something, so they are not
- *                           possible. Default 'GET'.
+ *     @type string $method  'GET', 'POST' (many services want it for a search), 'PUT' or 'PATCH'. Default 'GET'.
+ *     @type bool   $is_reading Whether a POST only reads, such as a search. When something after a change does not work,
+ *                           WordPress does not send the change again. This says that it was none. Default false.
  *     @type array  $query   What to add to the address.
  *     @type array  $body    What to send, as JSON.
  *     @type array  $headers More headers, such as the version of the API.
@@ -444,9 +564,9 @@ function wp_call_connector_tool( string $id, string $name, array $input = array(
  */
 function _wp_send_connector_request( string $id, string $url, array $args ) {
 	$method = $args['method'] ?? 'GET';
-	if ( ! in_array( $method, array( 'GET', 'POST' ), true ) ) {
-		_doing_it_wrong( 'wp_connector_request', __( 'Connectors only read, so the method can only be GET or POST.' ), '7.3.0' );
-		return new WP_Error( 'connector_invalid', __( 'Connectors only read.' ) );
+	if ( ! in_array( $method, empty( $GLOBALS['wp_connector_is_writing'] ) ? array( 'GET', 'POST' ) : array( 'GET', 'POST', 'PUT', 'PATCH' ), true ) ) {
+		_doing_it_wrong( 'wp_connector_request', __( 'Only an ability that writes can use PUT and PATCH, and nothing can use DELETE.' ), '7.3.0' );
+		return new WP_Error( 'connector_invalid', __( 'This can not change anything in the service.' ) );
 	}
 
 	// Here, because every request comes through here, also the ones that a plugin sends on its own.
@@ -457,6 +577,11 @@ function _wp_send_connector_request( string $id, string $url, array $args ) {
 	$pause = (int) get_transient( 'wp_connector_pause_' . _wp_get_connection_name( $id ) ) - time();
 	if ( $pause > 0 ) {
 		return _wp_get_connector_error( $id, 'try_later', array( 'retry_after' => $pause ) );
+	}
+
+	// When a request after a change does not work, the change has happened. The connector only knows about its last request.
+	if ( 1 === ( $GLOBALS['wp_connector_has_written'] ?? 0 ) ) {
+		$GLOBALS['wp_connector_has_written'] = 2;
 	}
 
 	$auth                   = wp_get_connector( $id )['authentication'];
@@ -484,6 +609,10 @@ function _wp_send_connector_request( string $id, string $url, array $args ) {
 		if ( 401 !== wp_remote_retrieve_response_code( $response ) ) {
 			break;
 		}
+	}
+	$status = (int) wp_remote_retrieve_response_code( $response );
+	if ( 'GET' !== $method && empty( $args['is_reading'] ) && 2 !== ( $GLOBALS['wp_connector_has_written'] ?? 0 ) && ( $status < 300 || $status >= 500 ) ) {
+		$GLOBALS['wp_connector_has_written'] = 1;
 	}
 	return $response;
 }
@@ -556,6 +685,8 @@ function _wp_get_connector_error( string $id, string $code, array $data = array(
 		/* translators: %s: Name of a service. */
 		'try_later' => __( '%s gets too many requests at the moment. Try again later.' ),
 		/* translators: %s: Name of a service. */
+		'unknown'   => __( '%s did not answer, so nobody knows if it worked. Look there before you try again.' ),
+		/* translators: %s: Name of a service. */
 		'failed'    => __( '%s did not answer. Try again later.' ),
 	);
 	$codes = array(
@@ -563,6 +694,7 @@ function _wp_get_connector_error( string $id, string $code, array $data = array(
 		'not_found' => 404,
 		'invalid'   => 400,
 		'try_later' => 503,
+		'unknown'   => 502,
 		'failed'    => 502,
 	);
 	return new WP_Error( "connector_$code", sprintf( $texts[ $code ], wp_get_connector( $id )['name'] ), $data + array( 'status' => $codes[ $code ] ) );
@@ -871,8 +1003,10 @@ function _wp_start_connector_connection( string $id, #[SensitiveParameter] strin
 	return _wp_store_connector_connection(
 		$id,
 		array(
-			'key'  => _wp_encrypt_secret( $key, 'connector_' . _wp_get_connection_name( $id ) ),
-			'home' => _wp_get_connector_home(),
+			'key'   => _wp_encrypt_secret( $key, 'connector_' . _wp_get_connection_name( $id ) ),
+			'home'  => _wp_get_connector_home(),
+			// Another key or login is another connection, also when the service does not say the name of the account.
+			'since' => microtime( true ),
 		)
 	);
 }
@@ -911,7 +1045,8 @@ function _wp_update_connector_connection( string $id, array $changes, ?string $k
 	$key = $key ?? _wp_get_connector_connection( $id )['key'] ?? null;
 	_wp_refresh_connector_connection( $id );
 	$stored = _wp_get_connector_connection( $id );
-	if ( ( $stored['key'] ?? null ) !== $key ) {
+	// Without a stored key, there has to be one in the environment or in a constant.
+	if ( ( $stored['key'] ?? null ) !== $key || ( null === $key && ! _wp_get_connector_key( $id ) ) ) {
 		return false;
 	}
 	_wp_store_connector_connection( $id, array_merge( $stored, $changes ) );
@@ -1063,7 +1198,7 @@ function _wp_get_connector_cache_key( string $id, string $ability, array $input 
 }
 
 /**
- * Forgets the answers of a service, because it has another key.
+ * Forgets the answers of a service, because it has another key, or because something changed there.
  *
  * @since 7.3.0
  * @access private

@@ -60,6 +60,10 @@ final class WP_Connector_Tools {
 			);
 			return new WP_Error( 'connector_invalid', __( 'The connector did not name this tool.' ) );
 		}
+		if ( $expected['is_writing'] && empty( $GLOBALS['wp_connector_is_writing'] ) ) {
+			_doing_it_wrong( 'wp_call_connector_tool', __( 'Only an ability that writes can use a tool that writes.' ), '7.3.0' );
+			return new WP_Error( 'connector_invalid', __( 'This can not change anything in the service.' ) );
+		}
 		$tools = self::get_all( $id, $expected['is_writing'] );
 		if ( is_wp_error( $tools ) ) {
 			return $tools;
@@ -91,6 +95,9 @@ final class WP_Connector_Tools {
 		$answer = is_array( $answer ) ? $answer : $text;
 		if ( ! empty( $result['isError'] ) ) {
 			return _wp_get_connector_error( $id, 'invalid', array( 'response' => $answer ) );
+		}
+		if ( $expected['is_writing'] ) {
+			$GLOBALS['wp_connector_has_written'] = 1;
 		}
 		return $answer;
 	}
@@ -132,6 +139,8 @@ final class WP_Connector_Tools {
 			$why = 'It is not there.';
 		} elseif ( ! $expected['is_writing'] && true !== ( $tool['annotations']['readOnlyHint'] ?? null ) ) {
 			$why = 'It does not say that it only reads.';
+		} elseif ( $expected['is_writing'] && true === ( $tool['annotations']['destructiveHint'] ?? null ) ) {
+			$why = 'It says that it can destroy something.';
 		} else {
 			$known = array_keys( $tool['inputSchema']['properties'] );
 			$gone  = array_diff( $expected['uses'], $known );
@@ -387,10 +396,12 @@ final class WP_Connector_Tools {
 			$id,
 			wp_get_connector( $id )['authentication']['server'],
 			array(
-				'method'  => 'POST',
-				'timeout' => 30,
-				'headers' => $headers + array( 'Accept' => 'application/json, text/event-stream' ),
-				'body'    => array( 'jsonrpc' => '2.0' ) + $message,
+				'method'     => 'POST',
+				// A tool that writes says it itself, see call().
+				'is_reading' => true,
+				'timeout'    => 30,
+				'headers'    => $headers + array( 'Accept' => 'application/json, text/event-stream' ),
+				'body'       => array( 'jsonrpc' => '2.0' ) + $message,
 			)
 		);
 	}

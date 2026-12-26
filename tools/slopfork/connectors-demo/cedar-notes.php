@@ -21,7 +21,7 @@ add_action(
 					'help'            => 'In Cedar, register an app for this site. It only needs the right to read notes.',
 					'credentials_url' => 'https://cedar.example/apps',
 					// On this computer, so that a browser can open it. A real service has https here.
-					'authorize_url'   => 'http://localhost:' . wp_parse_url( home_url(), PHP_URL_PORT ) . '/?demo-cedar=login',
+					'authorize_url'   => rtrim( 'http://localhost:' . wp_parse_url( home_url(), PHP_URL_PORT ), ':' ) . '/?demo-cedar=login',
 					'token_url'       => 'https://login.cedar.example/token',
 					'revoke_url'      => 'https://login.cedar.example/revoke',
 					'scope'           => 'notes.read',
