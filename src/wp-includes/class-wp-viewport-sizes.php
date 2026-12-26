@@ -146,6 +146,38 @@ final class WP_Viewport_Sizes {
 	}
 
 	/**
+	 * Returns the query for a size and all smaller ones.
+	 *
+	 * With it, a script does not need the number from `theme.json` again. The render file of a
+	 * block passes the query on:
+	 *
+	 *     $viewport = wp_get_global_settings( array( 'viewport' ) );
+	 *     $query    = WP_Viewport_Sizes::get_query_up_to( $viewport, '@tablet' );
+	 *     $context  = array( 'query' => substr( $query ?? '', strlen( '@media ' ) ) );
+	 *
+	 * And its script asks the browser:
+	 *
+	 *     const isSmall = matchMedia( getContext().query ).matches;
+	 *
+	 * That only works for a size of the screen, and not for the space of a block.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed  $settings The setting `viewport`.
+	 * @param string $size     Name of the size in styles, such as `@tablet`.
+	 * @return string|null The query, or null when there is no such size, or it has no end.
+	 */
+	public static function get_query_up_to( $settings, string $size ): ?string {
+		$sizes = WP_Theme_JSON_Sanitizer::sanitize_viewport_settings( $settings );
+		$value = str_starts_with( $size, '@' ) ? $sizes[ substr( $size, 1 ) ] ?? null : null;
+		$max   = is_array( $value ) ? $value['max'] ?? null : $value;
+		if ( null === $max ) {
+			return null;
+		}
+		return ( is_array( $value ) && isset( $value['container'] ) ? '@container ' . self::CONTAINER_NAME : '@media' ) . " (width <= {$max})";
+	}
+
+	/**
 	 * Returns CSS that lets blocks with styles for their space know its width.
 	 *
 	 * The element around a block is the container, because no element can have styles for its own

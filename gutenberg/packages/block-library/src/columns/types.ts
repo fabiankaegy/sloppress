@@ -11,6 +11,10 @@ export interface ColumnsAttributes extends StyledBlockAttributes {
 	 */
 	isStackedOnMobile: boolean;
 	/**
+	 * Size of the theme at which the parts are below each other, such as `@tablet`.
+	 */
+	stackAt?: string;
+	/**
 	 * Template lock applied to the inner blocks, one of `all`, `insert`, `contentOnly` or `false`.
 	 */
 	templateLock?: 'all' | 'insert' | 'contentOnly' | false;
@@ -31,6 +35,7 @@ export interface DeprecatedColumnsAttributes extends Omit<
 export interface ColumnInspectorControlsProps {
 	setAttributes: BlockEditProps< ColumnsAttributes >[ 'setAttributes' ];
 	isStackedOnMobile: boolean;
+	stackAt?: string;
 }
 
 export interface ColumnsEditContainerProps {

@@ -497,6 +497,7 @@ class WP_Theme_JSON {
 			'wideSize'                      => null,
 			'allowEditing'                  => null,
 			'allowCustomContentAndWideSize' => null,
+			'stackAt'                       => null,
 		),
 		'lightbox'                      => array(
 			'enabled'      => true,

@@ -259,6 +259,20 @@ function _wp_hide_block_in_states( $block_content, $config ) {
 }
 
 /**
+ * Prints the CSS that makes the element around a block with the class `wp-in-space` a container.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+function _wp_enqueue_block_space_style() {
+	if ( ! wp_style_is( 'wp-block-space', 'registered' ) ) {
+		wp_register_style( 'wp-block-space', false );
+		wp_add_inline_style( 'wp-block-space', WP_Viewport_Sizes::get_container_css( ':is(.wp-in-space, .wp-follows-space)' ) );
+	}
+	wp_enqueue_style( 'wp-block-space' );
+}
+
+/**
  * Lets a block know the width of its space, when its styles or what is hidden in it depend on it.
  *
  * @since 7.3.0
@@ -307,11 +321,7 @@ function _wp_render_block_space_support( $block_content, $block ) {
 	while ( $is_styled && $has_closer_one && $processor->next_tag( array( 'class_name' => 'wp-follows-space' ) ) ) {
 		$processor->remove_class( 'wp-follows-space' );
 	}
-	if ( ! wp_style_is( 'wp-block-space', 'registered' ) ) {
-		wp_register_style( 'wp-block-space', false );
-		wp_add_inline_style( 'wp-block-space', WP_Viewport_Sizes::get_container_css( ':is(.wp-in-space, .wp-follows-space)' ) );
-	}
-	wp_enqueue_style( 'wp-block-space' );
+	_wp_enqueue_block_space_style();
 	return $processor->get_updated_html();
 }
 add_filter( 'render_block', '_wp_render_block_space_support', 20, 2 );

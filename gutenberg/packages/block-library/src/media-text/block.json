@@ -81,6 +81,9 @@
 			"type": "boolean",
 			"default": true
 		},
+		"stackAt": {
+			"type": "string"
+		},
 		"verticalAlignment": {
 			"type": "string"
 		},

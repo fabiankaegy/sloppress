@@ -41,6 +41,7 @@ import {
 import { unlock } from '../lock-unlock';
 import { getDefaultLinkDestination } from '../image/utils';
 import { useToolsPanelDropdownMenuProps } from '../utils/hooks';
+import { StackAtControl, useStackAt } from '../utils/stack-at';
 import { MediaControl } from '../utils/media-control';
 import type {
 	FocalPoint,
@@ -203,6 +204,7 @@ function MediaTextEdit( {
 		href,
 		imageFill,
 		isStackedOnMobile,
+		stackAt,
 		linkClass,
 		linkDestination,
 		linkTarget,
@@ -315,10 +317,17 @@ function MediaTextEdit( {
 		setTemporaryMediaWidth( null );
 	};
 
+	const hasStackSize = useStackAt( {
+		clientId,
+		name: 'core/media-text',
+		stackAt,
+		isEnabled: isStackedOnMobile,
+	} );
 	const classNames = clsx( {
 		'has-media-on-the-right': 'right' === mediaPosition,
 		'is-selected': isSelected,
-		'is-stacked-on-mobile': isStackedOnMobile,
+		// A size replaces the fixed width of the stylesheet.
+		'is-stacked-on-mobile': isStackedOnMobile && ! hasStackSize,
 		[ `is-vertically-aligned-${ verticalAlignment }` ]: verticalAlignment,
 		'is-image-fill-element': imageFill,
 	} );
@@ -402,6 +411,7 @@ function MediaTextEdit( {
 			resetAll={ () => {
 				setAttributes( {
 					isStackedOnMobile: true,
+					stackAt: undefined,
 					imageFill: false,
 					mediaAlt: '',
 					focalPoint: undefined,
@@ -443,6 +453,14 @@ function MediaTextEdit( {
 					}
 				/>
 			</ToolsPanelItem>
+			{ isStackedOnMobile && (
+				<StackAtControl
+					value={ stackAt }
+					onChange={ ( value ) =>
+						setAttributes( { stackAt: value } )
+					}
+				/>
+			) }
 			{ mediaType === 'image' && (
 				<ToolsPanelItem
 					label={ __( 'Crop image to fill' ) }

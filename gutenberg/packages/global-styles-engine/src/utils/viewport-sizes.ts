@@ -221,3 +221,29 @@ export function getViewportMediaQueries(
 ): Record< string, string > {
 	return getResponsiveMediaQueries( viewportSettings );
 }
+
+/**
+ * Returns the query for a size and all smaller ones.
+ *
+ * @param settings Viewport settings.
+ * @param size     Name of the size in styles, such as `@tablet`.
+ * @return The query, or undefined when there is no such size, or it has no end.
+ */
+export function getQueryUpTo( settings: ViewportSettings, size: string ) {
+	const all = getViewportSettings( settings );
+	const breakpoints = getViewportBreakpoints( settings ) as ViewportSettings;
+	const isIn = ( sizes: ViewportSize[] ) =>
+		sizes.some( ( { name } ) => `@${ name }` === size );
+	const name = size.slice( 1 );
+	const value = breakpoints[ name ] ?? all[ name ];
+	const max = typeof value === 'object' ? value.max : value;
+	if ( ! max ) {
+		return undefined;
+	}
+	if ( isIn( getContainerSizes( settings ) ) ) {
+		return `@container ${ CONTAINER_NAME } (width <= ${ max.trim() })`;
+	}
+	return isIn( getViewportSizes( settings ) )
+		? `@media (width <= ${ max.trim() })`
+		: undefined;
+}

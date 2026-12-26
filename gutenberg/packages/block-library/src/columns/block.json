@@ -15,6 +15,9 @@
 			"type": "boolean",
 			"default": true
 		},
+		"stackAt": {
+			"type": "string"
+		},
 		"templateLock": {
 			"type": [ "string", "boolean" ],
 			"enum": [ "all", "insert", "contentOnly", false ]
