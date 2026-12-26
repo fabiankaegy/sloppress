@@ -237,6 +237,14 @@ final class WP_Run_Worker {
 	private array $revisions = array();
 
 	/**
+	 * The newest change of each user that is in the log, so that none is there twice.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, array<string, mixed>>
+	 */
+	private array $users = array();
+
+	/**
 	 * Results of steps and answers from before, by name.
 	 *
 	 * @since 7.3.0
@@ -328,12 +336,19 @@ final class WP_Run_Worker {
 		add_action( '_wp_put_post_revision', $note_revision, 10, 2 );
 		// After WordPress has made the revision, which is at 9.
 		add_action( 'wp_after_insert_post', $link_revision, 20, 2 );
+		$user_hooks = $worker->get_user_hooks();
+		foreach ( $user_hooks as $hook => $callback ) {
+			add_action( $hook, $callback, 10, 3 );
+		}
 		try {
 			$worker->run_callback( $row );
 		} finally {
 			remove_action( 'wp_change_noted', $log_change );
 			remove_action( '_wp_put_post_revision', $note_revision );
 			remove_action( 'wp_after_insert_post', $link_revision, 20 );
+			foreach ( $user_hooks as $hook => $callback ) {
+				remove_action( $hook, $callback );
+			}
 			self::$is_working = false;
 			self::$offered    = array();
 			WP_Run_Store::let_go( $id );
@@ -817,6 +832,69 @@ final class WP_Run_Worker {
 		} catch ( WP_Run_Pause $pause ) {
 			// Somebody canceled the run at this moment. It happened, so it has to be in the log, and what did it ends normally.
 			WP_Run_Store::append( $this->id, 'change', $change, null, $this->part );
+		}
+	}
+
+	/**
+	 * Returns the hooks that say that a user is different.
+	 *
+	 * Users can not be taken back, so they are not in `wp_change_noted`. Who got access is what a person has to find later.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, Closure> Callbacks, by hook.
+	 */
+	private function get_user_hooks(): array {
+		$log    = fn( $id ) => $this->log_user( 'update', get_userdata( (int) $id ) );
+		$access = function ( $meta_id, $id, $key ) use ( $log ): void {
+			// All roles and capabilities are in it, whoever changes them.
+			if ( $GLOBALS['wpdb']->get_blog_prefix() . 'capabilities' === $key ) {
+				$log( $id );
+			}
+		};
+		return array(
+			'user_register'         => fn( $id ) => $this->log_user( 'create', get_userdata( (int) $id ) ),
+			'profile_update'        => $log,
+			'added_user_meta'       => $access,
+			'updated_user_meta'     => $access,
+			'granted_super_admin'   => $log,
+			'revoked_super_admin'   => $log,
+			'remove_user_from_blog' => fn( $id ) => $this->log_user( 'delete', get_userdata( (int) $id ) ),
+			'deleted_user'          => fn( $id, $reassign, $user ) => $this->log_user( 'delete', $user ),
+		);
+	}
+
+	/**
+	 * Writes into the log that a user is different.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string        $action `create`, `update` or `delete`.
+	 * @param WP_User|false $user   The user.
+	 */
+	private function log_user( string $action, $user ): void {
+		if ( ! $user ) {
+			return;
+		}
+		$access = 'delete' === $action ? array() : array_keys( array_filter( (array) get_user_meta( $user->ID, $GLOBALS['wpdb']->get_blog_prefix() . 'capabilities', true ) ) );
+		if ( 'delete' !== $action && is_multisite() && is_super_admin( $user->ID ) ) {
+			$access[] = 'super_admin';
+		}
+		$item = array(
+			'type'   => 'user',
+			'id'     => $user->ID,
+			'title'  => $user->user_login,
+			'access' => $access,
+			'action' => $action,
+		);
+		// WordPress also switches to the site where it is already.
+		if ( is_multisite() && ms_is_switched() && get_current_blog_id() !== (int) $GLOBALS['_wp_switched_stack'][0] ) {
+			$item['site'] = get_current_blog_id();
+		}
+		$key = WP_Run_Record::get_key( $item );
+		if ( ( $this->users[ $key ] ?? null ) !== $item ) {
+			$this->users[ $key ] = $item;
+			$this->log_change( $item );
 		}
 	}
 
