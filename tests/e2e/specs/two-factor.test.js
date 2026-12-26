@@ -142,7 +142,7 @@ test.describe( 'Two-factor authentication', () => {
 			roles: [ 'editor' ],
 		} );
 		await signIn( page, username, password );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		const { secret, codes } = await turnOn( page, password );
 
 		// The codes can be saved as a file.
@@ -163,7 +163,7 @@ test.describe( 'Two-factor authentication', () => {
 			.getByLabel( 'Authentication code' )
 			.fill( getCode( secret ) );
 		await page.getByRole( 'button', { name: 'Verify' } ).click();
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 
 		// A recovery code works once.
 		for ( const isUsed of [ false, true ] ) {
@@ -179,7 +179,7 @@ test.describe( 'Two-factor authentication', () => {
 				await expect( page.locator( '#login_error' ) ).toBeVisible();
 				await expect( page ).toHaveTitle( /Enter a recovery code/ );
 			} else {
-				await expect( page ).toHaveURL( /wp-admin/ );
+				await expect( page ).toHaveURL( /\/wp-admin\// );
 			}
 		}
 	} );
@@ -194,7 +194,7 @@ test.describe( 'Two-factor authentication', () => {
 			roles: [ 'subscriber' ],
 		} );
 		await signIn( page, username, password );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		const { codes } = await turnOn( page, password );
 		await page.getByRole( 'button', { name: 'I have saved them' } ).click();
 
@@ -242,7 +242,7 @@ test.describe( 'Two-factor authentication', () => {
 			roles: [ 'editor' ],
 		} );
 		await signIn( page, username, password );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		const { codes } = await turnOn( page, password );
 		await page.goto( '/wp-admin/?e2e_forget_second_factor=1' );
 
@@ -296,7 +296,7 @@ test.describe( 'Two-factor authentication', () => {
 			roles: [ 'editor' ],
 		} );
 		await signIn( page, username, password );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		const getMailCode = async () => {
 			let code;
 			await expect( async () => {
@@ -345,7 +345,7 @@ test.describe( 'Two-factor authentication', () => {
 			name: 'Mara',
 		} );
 		await signIn( loggedOutPage, username, password );
-		await expect( loggedOutPage ).toHaveURL( /wp-admin/ );
+		await expect( loggedOutPage ).toHaveURL( /\/wp-admin\// );
 		await turnOn( loggedOutPage, password );
 
 		await page.goto( `/wp-admin/user-edit.php?user_id=${ user.id }` );
