@@ -18,7 +18,8 @@
 		$removeAllBtn = $( '#revoke-all-application-passwords' ),
 		tmplNewAppPass = wp.template( 'new-application-password' ),
 		tmplAppPassRow = wp.template( 'application-password-row' ),
-		userId = $( '#user_id' ).val();
+		userId = $( '#user_id' ).val(),
+		$codeField = null;
 
 	$newAppPassButton.on( 'click', function( e ) {
 		e.preventDefault();
@@ -54,10 +55,11 @@
 		wp.apiRequest( {
 			path: '/wp/v2/users/' + userId + '/application-passwords?_locale=user',
 			method: 'POST',
-			data: request
+			data: $codeField ? $.extend( { two_factor_code: $codeField.val() }, request ) : request
 		} ).always( function() {
 			$newAppPassButton.removeProp( 'aria-disabled' ).removeClass( 'disabled' );
 		} ).done( function( response ) {
+			removeCodeField();
 			$newAppPassField.val( '' );
 			$newAppPassButton.prop( 'disabled', false );
 
@@ -81,7 +83,17 @@
 			 * @param {Object} request  The request data used to create the password.
 			 */
 			wp.hooks.doAction( 'wp_application_passwords_created_password', response, request );
-		} ).fail( handleErrorResponse );
+		} ).fail( function( xhr, textStatus, errorThrown ) {
+			// Someone with a second factor has to enter a code first.
+			if ( ! $codeField && xhr.responseJSON && 'two_factor_needed' === xhr.responseJSON.code ) {
+				addCodeField( xhr.responseJSON.message );
+				return;
+			}
+			handleErrorResponse( xhr, textStatus, errorThrown );
+			if ( $codeField ) {
+				$codeField.val( '' ).trigger( 'focus' );
+			}
+		} );
 	} );
 
 	$appPassTbody.on( 'click', '.delete', function( e ) {
@@ -155,12 +167,7 @@
 		} );
 	} );
 
-	$newAppPassField.on( 'keypress', function ( e ) {
-		if ( 13 === e.which ) {
-			e.preventDefault();
-			$newAppPassButton.trigger( 'click' );
-		}
-	} );
+	$newAppPassField.on( 'keypress', clickOnEnter );
 
 	// If there are no items, don't display the table yet.  If there are, show it.
 	if ( 0 === $appPassTbody.children( 'tr' ).not( $appPassTrNoItems ).length ) {
@@ -211,6 +218,43 @@
 		$newAppPassForm.after( $notice );
 
 		return $notice;
+	}
+
+	/**
+	 * Adds the field for a code, and moves the focus there.
+	 *
+	 * @param {string} message What to do.
+	 */
+	function addCodeField( message ) {
+		$codeField = $( '<input type="text" id="new_application_password_code" class="input ltr" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" aria-describedby="new_application_password_code_desc" />' );
+		$( '<div class="form-field"></div>' )
+			.append( $( '<label for="new_application_password_code"></label>' ).text( wp.i18n.__( 'Authentication code' ) ) )
+			.append( $codeField )
+			.append( $( '<p class="description" id="new_application_password_code_desc"></p>' ).text( message ) )
+			.insertBefore( $newAppPassButton );
+		$codeField.on( 'keypress', clickOnEnter ).trigger( 'focus' );
+	}
+
+	/**
+	 * Removes the field for a code. For the next minutes, WordPress does not ask again.
+	 */
+	function removeCodeField() {
+		if ( $codeField ) {
+			$codeField.closest( '.form-field' ).remove();
+			$codeField = null;
+		}
+	}
+
+	/**
+	 * Adds the password with the Enter key, and does not send the form of the user.
+	 *
+	 * @param {jQuery.Event} e The event.
+	 */
+	function clickOnEnter( e ) {
+		if ( 13 === e.which ) {
+			e.preventDefault();
+			$newAppPassButton.trigger( 'click' );
+		}
 	}
 
 	/**

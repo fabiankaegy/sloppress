@@ -362,6 +362,11 @@ add_filter( 'wp_verify_access_token', array( 'WP_Connected_Apps', 'verify_access
 add_filter( 'wp_verify_access_token_connection', array( 'WP_Connected_Apps', 'verify_connection' ), 10, 2 );
 add_action( 'rest_api_init', '_wp_register_oauth_server_routes' );
 add_action( 'login_form_authorize_app', '_wp_load_oauth_consent' );
+
+// The second factor, before another program gets access.
+add_action( 'login_form_confirm_two_factor', '_wp_handle_two_factor_confirmation' );
+add_action( 'load-authorize-application.php', '_wp_ask_for_two_factor_before_application' );
+add_action( 'wp_before_oauth_consent', '_wp_ask_for_two_factor_before_oauth_consent', 10, 2 );
 add_action( 'wp_app_connected', '_wp_send_connected_app_email' );
 add_action( 'wp_set_password', '_wp_end_connected_apps_after_password_change', 10, 3 );
 add_action( 'profile_update', '_wp_end_connected_apps_after_profile_update', 10, 2 );

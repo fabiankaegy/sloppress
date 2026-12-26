@@ -239,6 +239,11 @@ class WP_REST_Application_Passwords_Controller extends WP_REST_Controller {
 			return $user;
 		}
 
+		$has_factor = _wp_check_two_factor_for_application_password( $request );
+		if ( is_wp_error( $has_factor ) ) {
+			return $has_factor;
+		}
+
 		$prepared = $this->prepare_item_for_database( $request );
 
 		if ( is_wp_error( $prepared ) ) {

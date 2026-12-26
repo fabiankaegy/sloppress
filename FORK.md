@@ -1388,6 +1388,29 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `loginMethods.php` and `loginWithoutWayBack.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/login-methods.test.js` with the example plugin `tests/e2e/assets/login-methods.php`, which is also the company.
 
+### Two-factor authentication
+
+**Intent:** Everybody can protect their account without a plugin: with a code from an app on their phone, and with recovery codes for when it is lost. Nobody is locked out when something changes on the server.
+
+- **At the login** it is the step `core/two-factor`, see "Steps of the login". It has two `ways`, and any step can have several: WordPress draws the links between them.
+- **The secret of the app** is encrypted with a key from the salts in `wp-config.php`, because who only has the database must not be able to use it. **When the salts change,** nobody can read it anymore. It stays on then: people use a recovery code, or get a code by email (`WP_Login_Email_Code`), and set the app up again. Damaged data does the same, and never turns it off.
+- **A backup of the database** is not enough to get in: the secret is encrypted, and a recovery code has 16 letters, too many to find by trying. That needs the salts in `wp-config.php`. Without them there, WordPress keeps them in the database, next to the secret.
+- **Recovery codes** are hashes. They show once, to copy, download or print.
+- **A code works once,** also when it comes several times at the same moment, because only one request can change the row in the database. Wrong ones count for `WP_Login_Limit`, also when someone confirms a change in the profile.
+- **The QR code** comes from PHP (`WP_QR_Code`), so no other service sees the secret, and nothing loads for it.
+- **The screen** is `page=two-factor`. The profile has one row that says whether it is on, and leads there. Changing something needs a second factor from the last 10 minutes. Turning it on needs the password, or a code by email for people who do not know theirs. Otherwise somebody with a stolen session could turn it on with their own phone, and the person could never log in again. It logs the person out everywhere else. "Replace" keeps the old app until someone has entered a code of the new one.
+- **What gets around the login:** An application password and a connected app do not need the second factor. So creating one needs a code from the last 10 minutes too: at the REST API (`two_factor_code`), and on the page `wp-login.php?action=confirm_two_factor` before `authorize-application.php` and the question about an app. The function in PHP does not ask, for WP-CLI and plugins.
+- **Before it is too late:** With two recovery codes or fewer, or when the app does not work anymore, the screen says so first, and there is a notification (`core/two-factor`).
+- **For someone else,** who can edit the user can see whether it is on, since when, and how many recovery codes are left, and reset it, with a code of their own, or with their password when they have no second factor. WP-CLI does not ask. Nobody can set it up for others. The person gets an email about every change.
+- **WP-CLI:** `wp two-factor list`, `reset` for someone who is locked out, and `import`, which reads the secrets and codes of a plugin from any meta key.
+- **Only in the app:** The classic profile does not have the row.
+
+**When syncing:** `wp_salt( 'secure_auth' )` is the key for the encryption, and the text of it in `get_encryption_key()` must not change.
+
+**Files:** `class-wp-two-factor.php`, `two-factor-confirmation.php`, `class-wp-qr-code.php` and `class-wp-cli-two-factor-command.php` in `src/wp-includes/`, `src/wp-admin/includes/admin-app-two-factor.php`, and `gutenberg/routes/admin-screen/two-factor/`, with a script of its own (`gutenberg/packages/admin-app-two-factor/`). Small changes are in `src/wp-admin/user-edit.php`, `src/wp-admin/includes/admin-app-forms.php`, `application-passwords.js` and `auth-app.js` in `src/js/_enqueues/admin/`, `authorization.ts` in `gutenberg/routes/admin-screen/core-pages/`, and the REST controller for application passwords.
+
+**Tests:** `tests/phpunit/tests/login/twoFactor.php` and `tests/e2e/specs/two-factor.test.js`.
+
 ### An ability can ask the person
 
 **Intent:** An agent can do a lot on its own, but some things only a person decides, such as publishing or deleting. The ability itself says what that is, so the question is the same for every agent and every app.

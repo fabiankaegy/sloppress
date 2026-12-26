@@ -289,6 +289,27 @@ final class WP_Pending_Login {
 	}
 
 	/**
+	 * Returns the ways to do a step.
+	 *
+	 * @param array $step The step.
+	 * @return array[] The ways by name. Empty when it has only one.
+	 */
+	public function get_ways( array $step ): array {
+		return $step['ways'] ? (array) call_user_func( $step['ways'], $this->user ) : array();
+	}
+
+	/**
+	 * Returns the name of the way that this request is about, or an empty string when the step has only one.
+	 *
+	 * @param array $step The step.
+	 */
+	public function get_way( array $step ): string {
+		$ways = $this->get_ways( $step );
+		$way  = $_REQUEST['way'] ?? '';
+		return is_string( $way ) && isset( $ways[ $way ] ) ? $way : (string) array_key_first( $ways );
+	}
+
+	/**
 	 * Returns the names of steps that were open when the login has started, and that nothing registers in this request.
 	 *
 	 * Nobody knows if they are done, so the login can not finish.
@@ -358,7 +379,7 @@ final class WP_Pending_Login {
 			return $this->fail( $limit );
 		}
 
-		$result = call_user_func( $step['submit'], $this->user );
+		$result = call_user_func( $step['submit'], $this->user, $this->get_way( $step ) );
 
 		if ( ! $this->refresh() ) {
 			return new WP_Error( 'login_step_expired', __( 'Your login took too long. Please log in again.' ) );
