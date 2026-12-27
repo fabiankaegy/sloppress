@@ -44,6 +44,57 @@ function getFocusableElements( ref: HTMLElement ): HTMLElement[] {
 	} );
 }
 
+/**
+ * Opens a submenu to the other side when it does not fit into the window.
+ *
+ * It runs while the submenu opens, before the browser paints it. It leaves out
+ * submenus that a theme places on its own, and those that do not fit there either.
+ *
+ * @param ref The menu item, or an element in it.
+ */
+function keepSubmenuInWindow( ref: HTMLElement ) {
+	const item = ref.closest< HTMLElement >( '.has-child' );
+	const submenu = item?.querySelector< HTMLElement >(
+		':scope > .wp-block-navigation__submenu-container'
+	);
+	if ( ! item || ! submenu ) {
+		return;
+	}
+
+	const place = ( left: string, right: string ) =>
+		Object.assign( submenu.style, { left, right } );
+	const fits = () => {
+		const { left, right } = submenu.getBoundingClientRect();
+		// Its border is one pixel outside of the item, for each level.
+		return left > -5 && right < document.documentElement.clientWidth + 5;
+	};
+	place( '', '' );
+	const { position, top, left, right } = window.getComputedStyle( submenu );
+	// In a submenu that opened to the other side, the next one goes on there.
+	const goesOn =
+		item.parentElement?.style.left || item.parentElement?.style.right;
+	if ( position !== 'absolute' || ( ! goesOn && fits() ) ) {
+		return;
+	}
+
+	// The styles of the block only use the edges of the item, and its border.
+	const isEdge = ( value: string, size: number ) =>
+		[ -1, 0, size ].some(
+			( edge ) => Math.abs( parseFloat( value ) - edge ) < 1
+		);
+	if ( ! isEdge( top, item.clientHeight ) ) {
+		return;
+	}
+	if ( isEdge( left, item.clientWidth ) ) {
+		place( 'auto', left );
+	} else if ( isEdge( right, item.clientWidth ) ) {
+		place( right, 'auto' );
+	}
+	if ( ! fits() ) {
+		place( '', '' );
+	}
+}
+
 // This is a fix for Safari in iOS/iPadOS. Without it, Safari doesn't focus out
 // when the user taps in the body. It can be removed once we add an overlay to
 // capture the clicks, instead of relying on the focusout event.
@@ -159,6 +210,7 @@ const { state, actions }: NavigationViewStore = store< NavigationViewStore >(
 				}
 				const { type } = getContext< NavigationViewContext >();
 				if ( type === 'submenu' ) {
+					keepSubmenuInWindow( getElement().ref! );
 					actions.openMenu( 'hover' );
 				}
 			},
@@ -201,6 +253,9 @@ const { state, actions }: NavigationViewStore = store< NavigationViewStore >(
 					actions.closeMenu( 'hover' );
 				} else {
 					ctx.previousFocus = ref;
+					// Opens it now and not with the next render, to measure it.
+					ref!.setAttribute( 'aria-expanded', 'true' );
+					keepSubmenuInWindow( ref! );
 					actions.openMenu( 'click' );
 				}
 			},
@@ -339,6 +394,9 @@ const { state, actions }: NavigationViewStore = store< NavigationViewStore >(
 					ctx.lastFocusableElement =
 						focusableElements[ focusableElements.length - 1 ];
 				}
+			},
+			keepSubmenuInWindow() {
+				keepSubmenuInWindow( getElement().ref! );
 			},
 			focusFirstElement() {
 				const { ref } = getElement();
