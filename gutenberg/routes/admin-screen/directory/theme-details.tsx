@@ -226,6 +226,7 @@ export function ThemeDetails( {
 								</WCButton>
 							) }
 							<ThemeAction
+								isMain
 								theme={ theme }
 								isBusy={ isBusy }
 								onRun={ onRun }
