@@ -500,7 +500,7 @@ function wp_admin_app_get_network_settings_layout() {
 	return array(
 		'description' => __( 'What applies to all sites of the network, and what new sites start with.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about network settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://developer.wordpress.org/advanced-administration/multisite/admin/#network-admin-settings-screen' ),
 		),
 		'sections'    => array(

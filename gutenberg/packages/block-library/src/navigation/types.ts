@@ -194,6 +194,7 @@ export interface NavigationViewStore {
 	};
 	callbacks: {
 		initMenu: () => void;
+		keepSubmenuInWindow: () => void;
 		focusFirstElement: () => void;
 	};
 }

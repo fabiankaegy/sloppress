@@ -217,7 +217,6 @@ export function HomepageSettings(
 						<WCButton
 							__next40pxDefaultSize
 							variant="secondary"
-							className="admin-app__cancel"
 							onClick={ onClose }
 						>
 							{ __( 'Cancel' ) }

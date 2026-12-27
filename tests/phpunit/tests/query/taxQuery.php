@@ -1722,4 +1722,74 @@ class Tests_Query_TaxQuery extends WP_UnitTestCase {
 		$this->assertSameSets( array( $p ), $q->posts );
 		$this->assertStringNotContainsString( 'LIMIT 1', $query );
 	}
+
+	/**
+	 * @dataProvider data_fields
+	 *
+	 * @param string $fields The fields of the query.
+	 */
+	public function test_terms_that_do_not_exist_need_no_query( $fields ) {
+		self::factory()->post->create();
+		$args = self::get_args_for_a_missing_term( $fields );
+		new WP_Query( $args ); // The term is looked up once.
+
+		$before = get_num_queries();
+		$query  = new WP_Query( array( 'title' => 'Another key for the cache' ) + $args );
+
+		$this->assertSame( $before, get_num_queries() );
+		$this->assertSame( array(), $query->posts );
+		$this->assertSame( 0, $query->found_posts );
+		$this->assertSame( 0, $query->max_num_pages );
+	}
+
+	public static function data_fields() {
+		return array(
+			'posts'      => array( '' ),
+			'ids'        => array( 'ids' ),
+			'id=>parent' => array( 'id=>parent' ),
+		);
+	}
+
+	/**
+	 * A plugin can make a query find something else.
+	 *
+	 * @dataProvider data_filters_that_change_the_query
+	 *
+	 * @param string   $filter   Name of the filter.
+	 * @param callable $callback Changes the SQL, so that all posts match.
+	 */
+	public function test_terms_that_do_not_exist_keep_the_filters( $filter, $callback ) {
+		$post = self::factory()->post->create();
+		add_filter( $filter, $callback );
+		$query = new WP_Query( self::get_args_for_a_missing_term( '' ) );
+
+		$this->assertSame( array( $post ), wp_list_pluck( $query->posts, 'ID' ) );
+	}
+
+	public static function data_filters_that_change_the_query() {
+		$change = static fn( $sql ) => str_replace( '0 = 1', '1 = 1', $sql );
+		$all    = static fn( $clauses ) => array( 'where' => $change( $clauses['where'] ) ) + $clauses;
+		return array(
+			'posts_where'           => array( 'posts_where', $change ),
+			'posts_where_paged'     => array( 'posts_where_paged', $change ),
+			'posts_where_request'   => array( 'posts_where_request', $change ),
+			'posts_clauses'         => array( 'posts_clauses', $all ),
+			'posts_clauses_request' => array( 'posts_clauses_request', $all ),
+			'posts_request'         => array( 'posts_request', $change ),
+			'posts_request_ids'     => array( 'posts_request_ids', $change ),
+		);
+	}
+
+	private static function get_args_for_a_missing_term( $fields ) {
+		return array(
+			'fields'    => $fields,
+			'tax_query' => array(
+				array(
+					'taxonomy' => 'category',
+					'field'    => 'name',
+					'terms'    => 'There is no such category',
+				),
+			),
+		);
+	}
 }

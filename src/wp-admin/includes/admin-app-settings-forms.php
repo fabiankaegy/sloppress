@@ -82,7 +82,7 @@ function wp_admin_app_get_general_settings_layout() {
 	return array(
 		'description' => __( 'The name and addresses of your site, who can register, and how dates are written.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about general settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-general-screen/' ),
 		),
 		'sections'    => array(
@@ -138,7 +138,7 @@ function wp_admin_app_get_writing_settings_layout() {
 	return array(
 		'description' => __( 'What new posts start with, and the ways to publish without opening the editor.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about writing settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-writing-screen/' ),
 		),
 		'sections'    => array(
@@ -205,7 +205,7 @@ function wp_admin_app_get_reading_settings_layout() {
 	return array(
 		'description' => __( 'What your homepage shows, how many posts are on a page, and what feeds and search engines get.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about reading settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-reading-screen/' ),
 		),
 		'sections'    => array(
@@ -371,7 +371,7 @@ function wp_admin_app_get_discussion_settings_layout() {
 	return array(
 		'description' => __( 'Who can comment and how, what needs your approval first, and the avatars next to comments.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about discussion settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-discussion-screen/' ),
 		),
 		'sections'    => array(
@@ -456,7 +456,7 @@ function wp_admin_app_get_media_settings_layout() {
 	return array(
 		'description' => __( 'The sizes that WordPress makes of every image you upload, and where it keeps the files.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about media settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-media-screen/' ),
 		),
 		'sections'    => array(
@@ -491,7 +491,7 @@ function wp_admin_app_get_permalink_settings_layout() {
 	return array(
 		'description' => __( 'What the addresses of your posts and archives look like. Changing them on a live site can break links that others have made.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about permalink settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-permalinks-screen/' ),
 		),
 		'sections'    => array(
@@ -555,7 +555,7 @@ function wp_admin_app_get_privacy_settings_layout() {
 	return array(
 		'description' => __( 'The page that tells visitors what your site does with their personal data.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about privacy settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-privacy-screen/' ),
 		),
 		'sections'    => array(

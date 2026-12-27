@@ -117,6 +117,27 @@ test.describe( 'Connect an app', () => {
 		expect( await getOutline( 'Grok Build' ) ).toBe( 'none' );
 	} );
 
+	test( 'shows all columns of the list at 1440 pixels', async ( { page } ) => {
+		await page.setViewportSize( { width: 1440, height: 900 } );
+		await page.request.get( `${ SCREEN }&e2e-connect=write` );
+		await page.goto( `${ SCREEN }&view=everyone` );
+		await expect(
+			page.getByRole( 'columnheader', { name: 'Ends' } )
+		).toBeVisible();
+		// What does not fit is behind the column with the actions.
+		await expect
+			.poll( () =>
+				page
+					.getByRole( 'table' )
+					.evaluate(
+						( { parentElement } ) =>
+							parentElement.scrollWidth -
+							parentElement.clientWidth
+					)
+			)
+			.toBe( 0 );
+	} );
+
 	test( 'gives no address when nothing is there for apps', async ( {
 		page,
 		context,

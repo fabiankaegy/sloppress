@@ -632,6 +632,25 @@
 	}
 }
 
+/* On a phone, there are two rows: the tools, and below them the ways out. */
+@container admin-app-surface (width < 480px) {
+	.admin-app__image-tools {
+		column-gap: var(--wpds-dimension-gap-xs);
+		align-items: end;
+		padding-inline: var(--wpds-dimension-padding-md);
+
+		> :last-child {
+			/* In a language with longer words, the size goes above the button. */
+			flex-wrap: wrap;
+			gap: var(--wpds-dimension-gap-sm);
+		}
+
+		.admin-app__hint {
+			font: var(--wp-admin-text-small);
+		}
+	}
+}
+
 .admin-app__image-scale {
 
 	/* As in the other forms. */

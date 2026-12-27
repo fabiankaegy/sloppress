@@ -61,6 +61,9 @@ const AllowedField = ( {
 		{ limits.length > 0 && <small>{ limits.join( ' ' ) }</small> }
 	</span>
 );
+const UsesField = ( { item }: { item: Connection } ) => (
+	<span className="admin-app__app-uses">{ item.uses }</span>
+);
 const UsedField = ( { item }: { item: Connection } ) => <>{ item.usedText }</>;
 const CreatedField = ( { item }: { item: Connection } ) => (
 	<>{ item.createdText }</>
@@ -144,7 +147,12 @@ export function ConnectedAppsScreen( {
 				filterBy: false,
 				render: AllowedField,
 			},
-			{ id: 'uses', label: __( 'Uses' ), filterBy: false },
+			{
+				id: 'uses',
+				label: __( 'Uses' ),
+				filterBy: false,
+				render: UsesField,
+			},
 			{
 				id: 'used',
 				type: 'integer',

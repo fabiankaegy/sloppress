@@ -297,6 +297,31 @@
 	border-block-end:
 		var(--wpds-border-width-xs) solid
 		var(--wpds-color-stroke-surface-neutral);
+
+	// On a phone, the title has the first line with the button that closes it.
+	// The search and the filters are below.
+	@media (max-width: #{ ($break-small - 1) }) {
+		position: relative;
+		flex-wrap: wrap;
+
+		> h1 {
+			flex: 1 1 100%;
+			box-sizing: border-box;
+			min-height: var(--wpds-dimension-size-lg);
+			padding-inline-end: calc(var(--wpds-dimension-size-md) + var(--wpds-dimension-gap-sm));
+			align-content: center;
+		}
+
+		> .block-editor-pattern-library-modal__search {
+			flex: 1 1 0;
+		}
+
+		> .block-editor-pattern-library-modal__close {
+			position: absolute;
+			inset-block-start: var(--wpds-dimension-padding-lg);
+			inset-inline-end: var(--wpds-dimension-padding-xl);
+		}
+	}
 }
 
 .block-editor-pattern-library-modal__search {
