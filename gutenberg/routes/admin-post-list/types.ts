@@ -38,6 +38,17 @@ export interface ViewListEntry {
 	count?: number | null;
 	view?: ViewOverrides;
 	url: string;
+	/** For one that somebody saved. */
+	saved?: SavedView;
+}
+
+export interface SavedView {
+	id: number;
+	/** Whether everybody who can open the list has it. */
+	isShared: boolean;
+	canChange: boolean;
+	/** The name of the author, when it is somebody else. */
+	by: string | null;
 }
 
 export interface Element {
@@ -56,6 +67,8 @@ export type ListField = Pick<
 	| 'enableSorting'
 	| 'enableGlobalSearch'
 	| 'filterBy'
+	| 'phrases'
+	| 'format'
 > & {
 	/** Whether the server has the values to filter by. */
 	hasElements?: boolean;
@@ -97,6 +110,15 @@ export interface Screen extends ScreenData {
 	viewList: ViewListEntry[];
 	/** The slug of the open view. */
 	activeView: string;
+	/**
+	 * The filters of the view that do not work, for example because a plugin is off. The list has no posts then.
+	 * With `isSlow`, the site has too many posts for it.
+	 */
+	missing: { field: string; label: string; isSlow: boolean }[];
+	/** Whether the user can give a view to everybody who can open the list. */
+	canShareViews: boolean;
+	/** The items in a sentence about all of them: "All pages". */
+	allItems: string;
 	/** What the view is made of. See `wp_admin_app_get_view_layers()`. */
 	layers: {
 		defaultView: View;

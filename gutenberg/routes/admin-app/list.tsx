@@ -34,6 +34,7 @@ interface FilterView {
 	filters?: { field: string; value?: unknown }[];
 }
 
+// 0 is a value: "0 sign-ups".
 const hasValue = ( { value }: { value?: unknown } ) =>
 	Array.isArray( value ) ? value.length > 0 : !! value || value === 0;
 
@@ -211,6 +212,8 @@ export type AdminListProps< Item > = Omit<
 	phoneFields?: ( item: Item ) => string[];
 	/** Returns what a number counts, such as "posts". Without it, the number has the title of its column. */
 	getPhoneUnit?: ( item: Item, field: string ) => string | undefined;
+	/** What the sentence about the list needs. It is in the place of the filters. */
+	sentence?: ComponentProps< typeof DataViews >[ 'sentence' ];
 };
 
 /**
@@ -218,7 +221,7 @@ export type AdminListProps< Item > = Omit<
  *
  * - Without any items, there is nothing to search, to filter or to configure, so only a message shows.
  * - When nothing matches, the message has a button that shows everything again.
- * - The filters are always in view, but a short list has none.
+ * - The filters are always in view, but a short list has none. With `sentence`, those in use are in a sentence.
  * - On a phone, an item has its title first, and at most two values below it.
  * - Screen readers hear how many items a search or a filter finds.
  *
@@ -233,6 +236,7 @@ export type AdminListProps< Item > = Omit<
  * @param props.allItems
  * @param props.phoneFields
  * @param props.getPhoneUnit
+ * @param props.sentence
  */
 export function AdminList< Item >( {
 	emptyTitle,
@@ -245,6 +249,7 @@ export function AdminList< Item >( {
 	allItems = 0,
 	phoneFields,
 	getPhoneUnit,
+	sentence,
 	...props
 }: AdminListProps< Item > ) {
 	const { view, fields, onChangeView, isLoading, paginationInfo } = props;
@@ -257,7 +262,8 @@ export function AdminList< Item >( {
 			hasValue( filter ) &&
 			fields.find( ( { id } ) => id === filter.field )?.filterBy
 	);
-	const isFiltered = !! search || activeFilters.length > 0;
+	const isFiltered =
+		!! search || activeFilters.length > 0 || !! sentence?.missing?.length;
 
 	// While another page loads, the list stays as it is.
 	const isBlankNow = ! total && ! isFiltered;
@@ -333,6 +339,8 @@ export function AdminList< Item >( {
 		search,
 		activeFilters.length > 0
 	);
+	// A list without one of its conditions stays closed until someone takes the condition away.
+	const missing = sentence?.missing?.map( ( { field } ) => field ) ?? [];
 	const empty = isFiltered ? (
 		<Empty
 			title={ title }
@@ -353,18 +361,19 @@ export function AdminList< Item >( {
 						?.focus();
 					onChangeView( {
 						...view,
-						search: '',
+						search: missing.length ? view.search : '',
 						page: 1,
-						filters: view.filters?.filter(
-							( { field } ) =>
-								! activeFilters.some(
-									( active ) => active.field === field
-								)
+						filters: view.filters?.filter( ( { field } ) =>
+							missing.length
+								? ! missing.includes( field )
+								: ! activeFilters.some(
+										( active ) => active.field === field
+									)
 						),
 					} );
 				} }
 			>
-				{ clearLabel }
+				{ missing.length ? __( 'Remove this condition' ) : clearLabel }
 			</WCButton>
 			{ noMatchLink && (
 				<WCButton
@@ -379,7 +388,12 @@ export function AdminList< Item >( {
 		</Empty>
 	) : undefined;
 	// The type of `getItemId` depends on the items, which TypeScript can not follow here.
-	const listProps = { ...props, fields: shownFields, empty } as any;
+	const listProps = {
+		...props,
+		fields: shownFields,
+		empty,
+		sentence,
+	} as any;
 	return (
 		<PhoneContext.Provider value={ phoneOptions }>
 			<DataViews< Item > { ...listProps } />

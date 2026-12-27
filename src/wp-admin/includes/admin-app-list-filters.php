@@ -141,3 +141,79 @@ function wp_admin_app_add_meta_clauses( $clauses, $query ) {
 	}
 	return $clauses;
 }
+
+/**
+ * Returns the phrases of a field for the sentence about the list. Each one is complete on its own, so that a
+ * translator can write it without knowing the others.
+ *
+ * @param array $field The field.
+ * @return string[]|null The phrases by operator, by operator and value, or by direction.
+ */
+function wp_admin_app_get_phrases( $field ) {
+	if ( isset( $field['phrases'] ) ) {
+		return $field['phrases'];
+	}
+	if ( isset( $field['taxonomy'] ) || 'array' === ( $field['type'] ?? '' ) ) {
+		return array(
+			/* translators: A condition for the items of a list, as in "Pages in Courses". %s: Names of categories. */
+			'isAny'  => _x( 'in %s', 'what a list shows' ),
+			/* translators: As in "Pages in Courses and Events". %s: Names of categories. */
+			'isAll'  => _x( 'in %s', 'what a list shows' ),
+			/* translators: As in "Pages not in Courses". %s: Names of categories. */
+			'isNone' => _x( 'not in %s', 'what a list shows' ),
+		);
+	}
+	return match ( $field['id'] ) {
+		'author' => array(
+			/* translators: As in "Pages by Anna or Ben". %s: Names of people. */
+			'isAny'  => _x( 'by %s', 'what a list shows' ),
+			/* translators: As in "Pages not by Anna". %s: Names of people. */
+			'isNone' => _x( 'not by %s', 'what a list shows' ),
+		),
+		'status' => array(
+			/* translators: As in "Pages that are published". Use words that fit all types of content. */
+			'is:publish' => _x( 'that are published', 'what a list shows' ),
+			/* translators: As in "Pages that are drafts". Use words that fit all types of content. */
+			'is:draft'   => _x( 'that are drafts', 'what a list shows' ),
+			/* translators: As in "Pages that wait for a review". Use words that fit all types of content. */
+			'is:pending' => _x( 'that wait for a review', 'what a list shows' ),
+			/* translators: As in "Pages that are scheduled". Use words that fit all types of content. */
+			'is:future'  => _x( 'that are scheduled', 'what a list shows' ),
+			/* translators: As in "Pages in the trash". */
+			'is:trash'   => _x( 'in the trash', 'what a list shows' ),
+			/* translators: As in "Pages with the status Draft or Pending". %s: Names of statuses. */
+			'isAny'      => _x( 'with the status %s', 'what a list shows' ),
+			/* translators: As in "Pages with the status Draft". %s: The name of a status. */
+			'is'         => _x( 'with the status %s', 'what a list shows' ),
+			/* translators: As in "Pages without the status Draft". %s: Names of statuses. */
+			'isNone'     => _x( 'without the status %s', 'what a list shows' ),
+		),
+		'date' => array(
+			/* translators: As in "Posts from before March 3". %s: A date. */
+			'before'    => _x( 'from before %s', 'what a list shows' ),
+			/* translators: As in "Posts from after March 3". %s: A date. */
+			'after'     => _x( 'from after %s', 'what a list shows' ),
+			/* translators: As in "Posts from the last 7 days". %s: A time. */
+			'inThePast' => _x( 'from the last %s', 'what a list shows' ),
+			/* translators: As in "Posts older than 2 years". %s: A time. */
+			'over'      => _x( 'older than %s', 'what a list shows' ),
+		),
+		'last_edited_date' => array(
+			/* translators: As in "Posts last edited before March 3". %s: A date. */
+			'before'    => _x( 'last edited before %s', 'what a list shows' ),
+			/* translators: As in "Posts last edited after March 3". %s: A date. */
+			'after'     => _x( 'last edited after %s', 'what a list shows' ),
+			/* translators: As in "Posts edited in the last 7 days". %s: A time. */
+			'inThePast' => _x( 'edited in the last %s', 'what a list shows' ),
+			/* translators: As in "Posts not edited for 2 years". %s: A time. */
+			'over'      => _x( 'not edited for %s', 'what a list shows' ),
+			'desc'      => _x( 'Last edited first', 'what a list shows' ),
+			'asc'       => _x( 'Not edited for the longest time first', 'what a list shows' ),
+		),
+		'title'  => array(
+			'asc'  => _x( 'A to Z', 'what a list shows' ),
+			'desc' => _x( 'Z to A', 'what a list shows' ),
+		),
+		default  => null,
+	};
+}

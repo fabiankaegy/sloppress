@@ -233,6 +233,7 @@ if ( $doaction ) {
 }
 
 $use_admin_app = wp_use_admin_app_post_list( $post_type, $wp_list_table );
+wp_admin_app_check_open_view( $post_type, $use_admin_app );
 
 if ( $use_admin_app ) {
 	$open_admin_app = wp_admin_app_post_list_init( $post_type );

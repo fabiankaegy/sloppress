@@ -770,9 +770,7 @@ test.describe( 'Admin app', () => {
 			.fill( `${ name } Tea` );
 		await expect( links ).toHaveCount( 1 );
 		await expect(
-			page.getByRole( 'button', {
-				name: `Categories includes: ${ name }`,
-			} )
+			page.getByRole( 'button', { name: `in ${ name }` } )
 		).toBeVisible();
 		expect( asked ).toHaveLength( 1 );
 
@@ -831,10 +829,10 @@ test.describe( 'Admin app', () => {
 		await page.waitForLoadState( 'networkidle' );
 
 		await expect(
-			page.getByRole( 'button', { name: 'Author includes: admin' } )
+			page.getByRole( 'button', { name: 'by admin' } )
 		).toBeVisible();
 		await expect(
-			page.getByRole( 'button', { name: /^Status.*Draft/ } )
+			page.getByRole( 'button', { name: 'that are drafts' } )
 		).toBeVisible();
 		// WordPress keeps the filters, and the next test needs all posts.
 		await requestUtils.resetPreferences();
@@ -889,9 +887,10 @@ test.describe( 'Admin app', () => {
 		await input.fill( `Milk ${ id.slice( 0, 12 ) }` );
 		await page.getByRole( 'option', { name: milk.name } ).click();
 		await expect( link( milk ) ).toBeVisible();
-		await page.keyboard.press( 'Escape' );
+		// The condition goes into the sentence when its control closes.
+		await heading( page, 'Posts' ).click();
 		const filter = page.getByRole( 'button', {
-			name: `Categories includes: ${ tea.name }, ${ milk.name }`,
+			name: `in ${ tea.name } or ${ milk.name }`,
 		} );
 		await expect( filter ).toBeVisible();
 

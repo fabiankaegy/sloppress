@@ -533,6 +533,13 @@ export type Field< Item > = {
 	filterBy?: FilterByConfig | false;
 
 	/**
+	 * How a sentence about the list says a condition or the order, by operator, by operator and value, or by direction:
+	 * `{ greaterThan: 'with more than %s visits', 'is:0': 'without visits', desc: 'Most visits first' }`. Each one is
+	 * complete on its own, and `%s` is the value. Without them, the sentence uses the label.
+	 */
+	phrases?: Record< string, string >;
+
+	/**
 	 * Whether the field is readOnly.
 	 * If `true`, the value will be rendered using the `render` callback.
 	 */
@@ -720,6 +727,11 @@ export type NormalizedField< Item > = Omit<
 	 * `false` when the field cannot be used as a filter.
 	 */
 	filterBy: Required< FilterByConfig > | false;
+
+	/**
+	 * How a sentence about the list says a condition.
+	 */
+	phrases?: Record< string, string >;
 
 	/**
 	 * The filter operators supported by the field for in-memory filtering,
