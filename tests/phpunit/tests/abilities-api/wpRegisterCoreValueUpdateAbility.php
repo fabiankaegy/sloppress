@@ -275,6 +275,78 @@ class Tests_Abilities_API_WpRegisterCoreValueUpdateAbility extends WP_UnitTestCa
 		$this->assertSame( 'fact_exists', $taken->get_error_code() );
 	}
 
+	public function test_undo_takes_a_new_site_fact_back() {
+		$post = self::create( self::p( 'A month is 240 €.' ) );
+		$this->answer();
+		$changed = $this->run_ability(
+			array(
+				'check'   => $this->run_ability( array( 'find' => '240 €' ) )['check'],
+				'replace' => '260 €',
+				'fact'    => 'Month',
+			)
+		);
+		$this->assertCount( 1, wp_get_site_facts() );
+		$undone = wp_undo_change( $changed['change'] );
+		$this->assertSame( array(), $undone['others'] );
+		$this->assertSame( self::p( 'A month is 240 €.' ), self::content( $post ) );
+		$this->assertSame( array(), wp_get_site_facts() );
+	}
+
+	/**
+	 * All texts that show it would change, and the question would not say so.
+	 */
+	public function test_a_site_fact_that_is_left_out_stays() {
+		$key = wp_save_site_fact( 'Month', '240 €' );
+		self::create( self::p( '240 €' ) );
+		$found = $this->run_ability( array( 'find' => '240 €' ) );
+		$this->answer();
+		$changed = $this->run_ability(
+			array(
+				'check'     => $found['check'],
+				'replace'   => '260 €',
+				'fact'      => 'month',
+				'leave_out' => array( self::places( $found, $key )[0]['id'] ),
+			)
+		);
+		$this->assertSame( 'fact_left_out', $changed->get_error_code() );
+		$this->assertSame( '240 €', wp_get_site_facts()[ $key ]['value'] );
+	}
+
+	/**
+	 * Otherwise, somebody could ask for one word after another.
+	 */
+	public function test_does_not_tell_what_somebody_can_not_see() {
+		register_post_meta(
+			'post',
+			'note',
+			array(
+				'type'          => 'string',
+				'single'        => true,
+				'label'         => 'Note',
+				'field'         => array( 'type' => 'text' ),
+				'auth_callback' => static fn( $allowed, $key, $post_id, $user_id ) => user_can( $user_id, 'manage_options' ),
+			)
+		);
+		$locked = self::create( self::p( 'The secret is 240 €.' ), array( 'post_password' => 'password' ) );
+		$note   = self::create( self::p( 'Text' ) );
+		$plugin = self::create( self::p( 'Text' ) );
+		update_post_meta( $note, 'note', 'The secret is 240 €.' );
+		update_post_meta( $plugin, '_hidden', 'The secret is 240 €.' );
+
+		$found = $this->run_ability( array( 'find' => '240 €' ) );
+		$this->assertEqualSets( array( $locked, $note ), array_column( $found['items'], 'id' ) );
+		$this->assertSame( array( $plugin ), array_column( $found['elsewhere'], 'id' ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$found = $this->run_ability( array( 'find' => '240 €' ) );
+		$this->assertSame( array( $locked ), array_column( $found['items'], 'id' ) );
+		$this->assertArrayNotHasKey( 'elsewhere', $found );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertSame( 0, $this->run_ability( array( 'find' => '240 €' ) )['count'] );
+		$this->assertArrayNotHasKey( 'elsewhere', $this->run_ability( array( 'find' => '240 €' ) ) );
+	}
+
 	public function test_an_editor_can_not_change_facts_and_an_author_only_their_posts() {
 		wp_save_site_fact( 'Course', '240 €' );
 		$theirs = self::create( self::p( '240 €' ) );

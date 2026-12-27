@@ -100,6 +100,14 @@ final class WP_Value_Places {
 	private array $places = array();
 
 	/**
+	 * The next number for the ID of a place in each text, so that a text with many places is quick to read.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, int>
+	 */
+	private array $numbers = array();
+
+	/**
 	 * The new value while it is written, or null while places are only looked for.
 	 *
 	 * @since 7.3.0
@@ -288,14 +296,19 @@ final class WP_Value_Places {
 	 */
 	private function go( WP_Post $post, array $texts ) {
 		$this->places   = array();
+		$this->numbers  = array();
 		$this->before   = '';
 		$this->post_key = $post->post_type . ' ' . WP_Abilities_Design_Content::get_id( $post );
 
 		$texts['title']   = $this->read_plain( 'title', md5( $texts['title'] ), $texts['title'], '' );
 		$texts['excerpt'] = $this->read_html( 'excerpt', md5( $texts['excerpt'] ), $texts['excerpt'], '', '' )[0];
 		foreach ( $texts['fields'] as $key => $value ) {
+			if ( ! current_user_can( 'edit_post_meta', $post->ID, $key ) ) {
+				// The REST API does not show it to this person either.
+				continue;
+			}
 			$this->before            = self::get_fields( $post->post_type )[ $key ];
-			$texts['fields'][ $key ] = $this->read_plain( 'field', "$key " . md5( $value ), $value, current_user_can( 'edit_post_meta', $post->ID, $key ) ? '' : __( 'You are not allowed to edit this field.' ), '', $this->before );
+			$texts['fields'][ $key ] = $this->read_plain( 'field', "$key " . md5( $value ), $value, '', '', $this->before );
 		}
 		$this->before = '';
 		if ( $this->might_have( $texts['content'] ) ) {
@@ -485,10 +498,11 @@ final class WP_Value_Places {
 	 * @return string ID.
 	 */
 	private function add( string $where, string $key, string $written, string $sentence, string $reason, string $before, string $blocked ): string {
-		for ( $number = 0; ! isset( $id ) || isset( $this->places[ $id ] ); ++$number ) {
+		for ( $number = $this->numbers[ $key ] ?? 0; ! isset( $id ) || isset( $this->places[ $id ] ); ++$number ) {
 			$id = 'v' . substr( md5( "$this->post_key $key $number" ), 0, 9 );
 		}
-		$this->places[ $id ] = array( 'has_link' => false ) + compact( 'id', 'where', 'written', 'sentence', 'before', 'reason', 'blocked' );
+		$this->numbers[ $key ] = $number;
+		$this->places[ $id ]   = array( 'has_link' => false ) + compact( 'id', 'where', 'written', 'sentence', 'before', 'reason', 'blocked' );
 		return $id;
 	}
 
@@ -539,8 +553,11 @@ final class WP_Value_Places {
 		$urls    = array();
 		$before  = $this->before;
 		$used    = array();
+		// All places of a long row would have all of it.
+		$row = mb_strlen( $row ) > 2 * self::MAX_SENTENCE ? '' : $row;
 		foreach ( $lines as $line ) {
-			$text = $line['text'];
+			$text   = $line['text'];
+			$quotes = self::find_quotes( $text );
 			foreach ( $this->value->find( $text ) as $found ) {
 				$start = $found['start'];
 				$end   = $start + strlen( $found['written'] );
@@ -553,12 +570,12 @@ final class WP_Value_Places {
 				if ( in_array( 'live', $marks, true ) ) {
 					continue;
 				}
-				if ( ! $marks && self::is_in_quotes( $text, $start, $end ) ) {
+				if ( ! $marks && self::is_in_quotes( $quotes, $start, $end ) ) {
 					$marks[] = 'quote';
 				}
 				$is_alone = trim( $text ) === $found['written'];
 				$sentence = '' === $row ? self::get_sentence( $text, $start, $end - $start ) : $row;
-				$id       = $this->add( $where, $key, $found['written'], $sentence, '' === $mark ? $marks[0] ?? $found['doubt'] : $mark, $is_alone && '' === $row ? $before : '', $blocked );
+				$id       = $this->add( $where, $key, $found['written'], $sentence, '' === $mark ? $marks[0] ?? $found['doubt'] : $mark, $is_alone && '' === $row ? $before : '', '' === $blocked && self::is_in_shortcode( $text, $start ) ? __( 'This is in a shortcode. Only a person can change it.' ) : $blocked );
 				$is_new   = isset( $this->chosen[ $id ] );
 				foreach ( $line['links'] as list( $from, $to, $index ) ) {
 					if ( $from < $end && $to > $start && $this->value->is_link( $links[ $index ] ) ) {
@@ -795,22 +812,48 @@ final class WP_Value_Places {
 	}
 
 	/**
-	 * Checks if a place is between quotation marks.
+	 * Returns the quotes of a text.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param string $text  Text.
-	 * @param int    $start Where the place starts.
-	 * @param int    $end   Where it ends.
+	 * @param string $text Text.
+	 * @return array[] Each quote, and where it starts.
 	 */
-	private static function is_in_quotes( string $text, int $start, int $end ): bool {
+	private static function find_quotes( string $text ): array {
 		preg_match_all( '/„[^“”]*[“”]|“[^”]*”|»[^«]*«|«[^»]*»|"[^"]*"/u', $text, $matches, PREG_OFFSET_CAPTURE );
-		foreach ( $matches[0] as list( $quote, $at ) ) {
+		return $matches[0];
+	}
+
+	/**
+	 * Checks whether a place is in one of the quotes, and is not all of it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array[] $quotes Quotes of the text.
+	 * @param int     $start  Where the place starts.
+	 * @param int     $end    Where it ends.
+	 */
+	private static function is_in_quotes( array $quotes, int $start, int $end ): bool {
+		foreach ( $quotes as list( $quote, $at ) ) {
 			if ( $at < $start && $at + strlen( $quote ) > $end ) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Checks whether a place is in an attribute of a shortcode. A new value with a quote could add another attribute there.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $text  Text.
+	 * @param int    $start Where the place starts.
+	 */
+	private static function is_in_shortcode( string $text, int $start ): bool {
+		$text = substr( $text, 0, $start );
+		$open = strrpos( $text, '[' );
+		return false !== $open && preg_match( '/^\[[^\s\]=]+\s[^\]]*=[^\]]*$/', substr( $text, $open ) );
 	}
 
 	/**
@@ -824,9 +867,10 @@ final class WP_Value_Places {
 	 * @return string Sentence in one line. When it is too long, only what is close to the place.
 	 */
 	private static function get_sentence( string $text, int $start, int $length ): string {
-		$before = substr( $text, 0, $start );
+		// What is further away does not show.
+		$before = mb_strcut( $text, max( 0, $start - 1000 ), min( $start, 1000 ) );
 		$place  = substr( $text, $start, $length );
-		$after  = substr( $text, $start + $length );
+		$after  = mb_strcut( $text, $start + $length, 1000 );
 		// A sentence ends with a space and a capital letter after it. "approx. 240" does not.
 		$before = (string) preg_replace( '/^.*[.!?…]["”“)]?\s+(?=[\p{Lu}„"“])/su', '', $before );
 		$after  = preg_match( '/^.*?[.!?…]["”“)]?(?=\s+[\p{Lu}„"“]|\s*$)/su', $after, $matches ) ? $matches[0] : $after;

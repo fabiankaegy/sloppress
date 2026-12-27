@@ -306,6 +306,7 @@ class Tests_Blocks_wpWrittenValue extends WP_UnitTestCase {
 			array( '+49 30 5550100', '+49 30 5550199', 'https://wa.me/49305550100?text=Hi', 'https://wa.me/49305550199?text=Hi' ),
 			array( '030 555 0100', '030 555 0199', 'tel:+49305550101', null ),
 			array( 'info@a.de', 'x@a.de', 'mailto:info@a.de?subject=Hi', 'mailto:x@a.de?subject=Hi' ),
+			array( 'info@a.de', 'x%40a.de?bcc=y@b.de', 'mailto:info@a.de', 'mailto:x%2540a.de%3Fbcc%3Dy@b.de' ),
 			array( 'info@a.de', 'x@a.de', 'https://a.de', null ),
 		);
 	}

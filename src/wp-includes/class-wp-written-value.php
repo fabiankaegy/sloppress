@@ -193,7 +193,7 @@ final class WP_Written_Value {
 			return null;
 		}
 		if ( 'email' === $this->kind ) {
-			return $parts['start'] . $value->text . $parts['end'];
+			return $parts['start'] . str_replace( '%40', '@', rawurlencode( $value->text ) ) . $parts['end'];
 		}
 		$is_plain = str_contains( $parts['start'], '//' );
 		$written  = $is_plain ? '+' . ltrim( $parts['value'], '+0' ) : $parts['value'];

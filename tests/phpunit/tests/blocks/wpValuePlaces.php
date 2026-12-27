@@ -257,6 +257,42 @@ class Tests_Blocks_wpValuePlaces extends WP_UnitTestCase {
 		$this->assertSame( 'place_blocked', $changed->get_error_code() );
 	}
 
+	/**
+	 * A quote in the new value would end the attribute.
+	 */
+	public function test_an_attribute_of_a_shortcode_can_not_change() {
+		$places = $this->find( '240 €', "<!-- wp:paragraph -->\n<p>[form price='240 €'] [note] 240 € [box title=\"a\"]240 €[/box]</p>\n<!-- /wp:paragraph -->" );
+		$this->assertSame( array( true, false, false ), array_map( 'boolval', array_column( $places, 'blocked' ) ) );
+	}
+
+	/**
+	 * Whoever writes a post like this must not make the search slow for everybody.
+	 *
+	 * @dataProvider data_many_places
+	 *
+	 * @param string $content Content.
+	 */
+	public function test_many_places_in_one_text_are_quick( string $content ) {
+		$start  = microtime( true );
+		$places = $this->find( '240 €', $content );
+		$this->assertCount( 6000, $places );
+		$this->assertLessThan( 3, microtime( true ) - $start );
+		$this->assertLessThan( 2000000, array_sum( array_map( 'strlen', array_column( $places, 'sentence' ) ) ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, string[]> Tests.
+	 */
+	public static function data_many_places(): array {
+		return array(
+			'a text'      => array( "<!-- wp:paragraph -->\n<p>" . str_repeat( 'only 240 € now ', 6000 ) . "</p>\n<!-- /wp:paragraph -->" ),
+			'brackets'    => array( "<!-- wp:paragraph -->\n<p>" . str_repeat( '[a b=240 € ', 6000 ) . "</p>\n<!-- /wp:paragraph -->" ),
+			'a table row' => array( "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><tbody><tr>" . str_repeat( '<td>' . str_repeat( 'only 240 € now ', 1500 ) . '</td>', 4 ) . "</tr></tbody></table></figure>\n<!-- /wp:table -->" ),
+		);
+	}
+
 	public function test_a_place_stays_the_same_when_other_blocks_change() {
 		$paragraph = "<!-- wp:paragraph -->\n<p>Our course is 240 €.</p>\n<!-- /wp:paragraph -->";
 		$object    = new WP_Value_Places( WP_Written_Value::parse( '240 €' ) );

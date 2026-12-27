@@ -384,6 +384,18 @@ final class WP_Abilities_Value_Update {
 			/* translators: %s: IDs of places. */
 			return new WP_Error( 'unknown_place', sprintf( __( 'There is no place with this ID: %s.' ), implode( ', ', array_slice( array_keys( $unknown ), 0, 10 ) ) ), array( 'status' => 400 ) );
 		}
+		foreach ( '' === $fact ? array() : wp_get_site_facts() as $key => $known_fact ) {
+			if ( ! $known_fact['removed'] && mb_strtolower( $known_fact['label'] ) === mb_strtolower( $fact ) && $known_fact['value'] !== $new->text && ! wp_list_filter(
+				$items,
+				array(
+					'type' => 'site_fact',
+					'id'   => (string) $key,
+				)
+			) ) {
+				/* translators: %s: Name of a site fact. */
+				return new WP_Error( 'fact_left_out', sprintf( __( 'The site fact “%s” is not chosen, so it can not change. Choose it, or use another name.' ), $known_fact['label'] ), array( 'status' => 400 ) );
+			}
+		}
 		if ( ! $items ) {
 			return new WP_Error( 'no_places', __( 'No place is chosen, so there is nothing to change.' ), array( 'status' => 400 ) );
 		}
@@ -538,8 +550,8 @@ final class WP_Abilities_Value_Update {
 		$places = new WP_Value_Places( $value );
 		// What was true when somebody wrote it.
 		$has_time = in_array( $value->kind, array( 'amount', 'hours' ), true );
-		$types  = array_values( array_filter( WP_Abilities_Content_Blocks::get_post_types(), static fn( string $type ): bool => current_user_can( get_post_type_object( $type )->cap->edit_posts ) ) );
-		$state  = $run->saved;
+		$types    = array_values( array_filter( WP_Abilities_Content_Blocks::get_post_types(), static fn( string $type ): bool => current_user_can( get_post_type_object( $type )->cap->edit_posts ) ) );
+		$state    = $run->saved;
 		if ( ! $state ) {
 			$state = array(
 				// The ID of the last post, or null after all of them.
@@ -608,7 +620,7 @@ final class WP_Abilities_Value_Update {
 			'status' => $post->post_status,
 		);
 		if ( ! WP_Abilities_Design_Content::can_edit( $post ) ) {
-			if ( ! $post->ID || is_post_publicly_viewable( $post ) ) {
+			if ( ! $post->ID || ( '' === $post->post_password && is_post_publicly_viewable( $post ) ) ) {
 				$state['elsewhere'][] = $item + array( 'reason' => __( 'You are not allowed to edit it.' ) );
 			}
 			return $state;
@@ -751,7 +763,7 @@ final class WP_Abilities_Value_Update {
 	private static function find_elsewhere( WP_Written_Value $value, array $types ): array {
 		global $wpdb;
 
-		$has = static function ( ...$texts ) use ( $value ): bool {
+		$has    = static function ( ...$texts ) use ( $value ): bool {
 			foreach ( $texts as $text ) {
 				// Data of a plugin can have anything around the value.
 				$text = preg_replace( array( '~</?(?:a|b|em|i|span|strong)\b[^>]*>~i', '~<[^>]*>~' ), array( '', ' ' ), is_string( $text ) ? $text : '' );
@@ -783,7 +795,13 @@ final class WP_Abilities_Value_Update {
 			if ( in_array( $row->meta_key, $known, true ) || str_starts_with( $row->meta_key, '_oembed_' ) || ! $has( $row->meta_value ) || ! current_user_can( 'edit_post', (int) $row->post_id ) ) {
 				continue;
 			}
-			$post    = get_post( (int) $row->post_id );
+			$post = get_post( (int) $row->post_id );
+			// The search must not tell what is in a field that this person can not see. Nobody can edit the hidden fields of
+			// a plugin, but administrators should know that the value is there.
+			$is_registered = registered_meta_key_exists( 'post', $row->meta_key ) || registered_meta_key_exists( 'post', $row->meta_key, $post->post_type );
+			if ( ! current_user_can( 'edit_post_meta', $post->ID, $row->meta_key ) && ( $is_registered || ! current_user_can( 'manage_options' ) ) ) {
+				continue;
+			}
 			$found[] = array(
 				'type'   => $post->post_type,
 				'id'     => $post->ID,
