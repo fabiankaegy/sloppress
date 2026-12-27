@@ -41,7 +41,6 @@ export function WarningDialog( {
 					<WCButton
 						__next40pxDefaultSize
 						variant="secondary"
-						className="admin-app__cancel"
 						href={ back.url }
 					>
 						{ back.label }

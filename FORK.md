@@ -1169,7 +1169,7 @@ Each of these screens has a package `gutenberg/packages/admin-app-*` for its scr
 
 ### Admin design
 
-**Intent:** The toolbar, the admin menu and the backdrop of a screen are one frame in one color, and the screen is a sheet on it. Titles are large, labels are quiet, and the views of a list are tabs. The toolbar has the same design on the site. The menu and the toolbar keep their size.
+**Intent:** The toolbar, the admin menu and the backdrop of a screen are one frame in one color, and the screen is a sheet on it. Titles are large, labels are quiet, and the views of a list are tabs. Only the main button of a screen has the color of the scheme. The others have a neutral outline, also those with the classes of core. The toolbar has the same design on the site. The menu and the toolbar keep their size.
 
 **How it works:** Two stylesheets after those of core. The color of the frame is the first color of the color scheme of the user, so the schemes of core and of plugins all work. The default one has the dark gray of the block editor instead of its almost black. Paper and Stone are two more schemes, with a light frame.
 
@@ -1273,7 +1273,7 @@ A view of a plugin with the number 0 does not show, like the views of core.
 
 **Intent:** Deleting asked in five ways, with and without a title, and moving a post to the trash asked although there is "Undo". Now every question looks the same, and there is none where "Undo" works.
 
-**How it works:** The title is the question, the text says what is going to happen, and the button names the action, such as "Delete 3 categories". `itemWords` of a list has the word. "Cancel" has no color, because some color schemes are red. Every dialog starts at its first control, so that people can type or answer at once. `ConfirmDialog` and `QuestionForm` have the look, and `questions.ts` the texts. The trash only asks for the homepage and the posts page, because visitors notice that at once. For the same reason, there is a question before another theme becomes active, on every screen (`getActivateQuestion()`). Actions in a menu have no color, also those that delete, because the question has the red button. Questions that WordPress or a plugin asks with `confirm()` stay as they are.
+**How it works:** The title is the question, the text says what is going to happen, and the button names the action, such as "Delete 3 categories". `itemWords` of a list has the word. Every dialog starts at its first control, so that people can type or answer at once. `ConfirmDialog` and `QuestionForm` have the look, and `questions.ts` the texts. The trash only asks for the homepage and the posts page, because visitors notice that at once. For the same reason, there is a question before another theme becomes active, on every screen (`getActivateQuestion()`). Actions in a menu have no color, also those that delete, because the question has the red button. Questions that WordPress or a plugin asks with `confirm()` stay as they are.
 
 **Files:** `confirm-dialog.tsx`, `action-dialog.tsx` and `questions.ts` in `gutenberg/routes/admin-screen/`, `post-actions.tsx` in `gutenberg/routes/admin-post-list/`, and `media-actions.tsx` in `gutenberg/routes/admin-media/`. The header of these dialogs is in `src/wp-admin/css/admin-design.css`.
 

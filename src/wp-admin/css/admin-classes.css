@@ -103,21 +103,43 @@ hr {
 	font-weight: var(--wpds-typography-font-weight-emphasis);
 }
 
+/*
+ * Only the main button has the color of the scheme. The others are quiet, because a screen can
+ * have many of them. The `:where()` keeps the weight of the selectors of core.
+ */
+.wp-core-ui .button:where(:not(.button-primary, .button-link, .button-link-delete)),
+.wp-core-ui .button-secondary,
+.wp-core-ui .button:where(:not(.button-primary, .button-link, .button-link-delete)):focus,
+.wp-core-ui .button-secondary:focus {
+	border-color: var(--wpds-color-stroke-interactive-neutral);
+	color: var(--wpds-color-foreground-interactive-neutral);
+}
+
+.wp-core-ui .button:where(:not(.button-primary, .button-link, .button-link-delete)):hover,
+.wp-core-ui .button-secondary:hover,
+.wp-core-ui .button:where(:not(.button-primary, .button-link, .button-link-delete)):active,
+.wp-core-ui .button-secondary:active {
+	border-color: var(--wpds-color-stroke-interactive-neutral-active);
+	background: var(--wpds-color-background-interactive-neutral-weak-active);
+	color: var(--wpds-color-foreground-interactive-neutral-active);
+}
+
 .wrap .add-new-h2,
 .wrap .add-new-h2:active,
 .wrap .page-title-action,
 .wrap .page-title-action:active,
 .wrap .page-title-action:focus {
-	border-color: var(--wp-admin-theme-color);
+	border-color: var(--wpds-color-stroke-interactive-neutral);
 	border-radius: var(--wpds-border-radius-sm);
-	color: var(--wp-admin-theme-color);
+	color: var(--wpds-color-foreground-interactive-neutral);
 	font-weight: var(--wpds-typography-font-weight-emphasis);
 }
 
 .wrap .add-new-h2:hover,
 .wrap .page-title-action:hover {
-	border-color: var(--wp-admin-theme-color-darker-20);
-	color: var(--wp-admin-theme-color-darker-20);
+	border-color: var(--wpds-color-stroke-interactive-neutral-active);
+	background: var(--wpds-color-background-interactive-neutral-weak-active);
+	color: var(--wpds-color-foreground-interactive-neutral-active);
 }
 
 .wp-core-ui .button-primary {
