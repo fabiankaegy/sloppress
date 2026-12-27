@@ -207,7 +207,6 @@ add_action( 'init', static function () {
 			await tab
 				.getByLabel( 'Code' )
 				.fill( mail.match( /(?<!\d)\d{6}(?!\d)/ )[ 0 ] );
-			await tab.keyboard.press( 'Enter' );
 			await expect( tab ).toHaveURL( /profile\.php/ );
 			// The pages of a test always have the focus.
 			await page.evaluate( () =>

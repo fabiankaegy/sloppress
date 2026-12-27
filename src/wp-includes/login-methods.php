@@ -656,12 +656,16 @@ function _wp_register_core_login_steps() {
 	wp_register_login_step(
 		'core/email-code',
 		array(
-			'title'     => __( 'Check your email' ),
-			'button'    => __( 'Verify' ),
-			'order'     => 5,
-			'is_needed' => array( 'WP_Login_Email_Code', 'is_needed' ),
-			'render'    => array( 'WP_Login_Email_Code', 'render' ),
-			'submit'    => array( 'WP_Login_Email_Code', 'submit' ),
+			'title'         => __( 'Check your email' ),
+			'button'        => __( 'Verify' ),
+			'second_button' => array(
+				'name'  => 'two_factor_send',
+				'label' => __( 'Send a new code' ),
+			),
+			'order'         => 5,
+			'is_needed'     => array( 'WP_Login_Email_Code', 'is_needed' ),
+			'render'        => array( 'WP_Login_Email_Code', 'render' ),
+			'submit'        => array( 'WP_Login_Email_Code', 'submit' ),
 		)
 	);
 	wp_register_login_step(
@@ -702,12 +706,16 @@ function _wp_register_core_login_steps() {
 	wp_register_login_step(
 		'core/two-factor-reminder',
 		array(
-			'title'     => __( 'Protect your account' ),
-			'button'    => __( 'Set up now' ),
-			'order'     => 100,
-			'is_needed' => array( 'WP_Two_Factor_Rule', 'needs_reminder' ),
-			'render'    => array( 'WP_Two_Factor_Rule', 'render_reminder' ),
-			'submit'    => array( 'WP_Two_Factor_Rule', 'submit_reminder' ),
+			'title'         => __( 'Protect your account' ),
+			'button'        => __( 'Set up now' ),
+			'second_button' => array(
+				'name'  => 'two_factor_later',
+				'label' => __( 'Later' ),
+			),
+			'order'         => 100,
+			'is_needed'     => array( 'WP_Two_Factor_Rule', 'needs_reminder' ),
+			'render'        => array( 'WP_Two_Factor_Rule', 'render_reminder' ),
+			'submit'        => array( 'WP_Two_Factor_Rule', 'submit_reminder' ),
 		)
 	);
 }

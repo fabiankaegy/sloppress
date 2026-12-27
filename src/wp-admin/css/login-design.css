@@ -874,6 +874,35 @@ body.login.js .user-pass2-wrap {
 	display: none;
 }
 
+/* The passkeys that still work after a new password. */
+body.login .reset-pass-passkeys {
+	padding-block-start: var(--wpds-dimension-padding-lg);
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	text-wrap: pretty;
+}
+
+body.login .reset-pass-passkeys ul {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xs);
+	margin-block: var(--wpds-dimension-gap-sm) var(--wpds-dimension-gap-md);
+	padding: 0;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+
+body.login .reset-pass-passkeys p:has(#remove_passkeys) {
+	display: flex;
+	align-items: center;
+}
+
+body.login .reset-pass-passkeys label {
+	margin: 0;
+	padding-inline-start: var(--wpds-dimension-gap-sm);
+	font: var(--login-text-body);
+	cursor: var(--wpds-cursor-control);
+}
+
 body.login .reset-pass-submit {
 	display: flex;
 	flex-wrap: wrap;
@@ -884,6 +913,183 @@ body.login .reset-pass-submit {
 body.login #login form > .reset-pass-submit > :is(.button, input) {
 	flex: 1 1 auto;
 	width: auto;
+}
+
+/* ── The steps after the password, and other ways to log in ── */
+
+/* What to do, right below the title, as on the other screens. */
+body.login #login .login-title + #loginstepform:has(> .login-step-description:first-child, > [type="submit"]:first-child + .login-step-description),
+body.login #login .login-title + .login-methods:has(> .login-methods-missing:first-child) {
+	margin-block-start: var(--wpds-dimension-gap-xs);
+}
+
+body.login :is(.login-step-description, .login-methods-missing) {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	text-wrap: pretty;
+}
+
+body.login #login .login-step-description {
+	margin-block-end: var(--wpds-dimension-gap-xl);
+}
+
+body.login #login .login-step-description ~ .submit {
+	margin-block-start: var(--wpds-dimension-gap-xl);
+}
+
+/* The other button of a step, such as "Later". */
+body.login .button-link {
+	padding: 0;
+	border: 0;
+	border-radius: var(--wpds-border-radius-xs);
+	background: none;
+	color: var(--wpds-color-foreground-interactive-brand);
+	font: inherit;
+	text-align: start;
+	text-decoration: underline;
+	text-decoration-thickness: from-font;
+	text-underline-offset: 0.2em;
+	cursor: var(--wpds-cursor-control);
+}
+
+body.login .button-link:is(:hover, :active) {
+	color: var(--wpds-color-foreground-interactive-brand-active);
+}
+
+body.login #login form > .login-step-again {
+	margin-block: var(--wpds-dimension-gap-lg) 0;
+}
+
+body.login .login-step-ways {
+	display: flex;
+	flex-direction: column;
+	align-items: start;
+	gap: var(--wpds-dimension-gap-sm);
+	margin-block-start: var(--wpds-dimension-gap-lg);
+}
+
+body.login :is(.login-step-ways, #loginstepform:has(> .login-step-again:last-child)) + #nav {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+}
+
+/* The buttons have the width of the one of the form. */
+body.login .login-methods {
+	margin-block-start: var(--wpds-dimension-gap-xl);
+}
+
+body.login #loginform ~ .login-methods {
+	margin-block-start: var(--wpds-dimension-gap-lg);
+}
+
+body.login .login-methods p + p {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+}
+
+body.login :is(.login-methods, .passkey-login) .button {
+	width: 100%;
+}
+
+body.login .login-methods-or {
+	display: flex;
+	align-items: center;
+	gap: var(--wpds-dimension-gap-md);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+body.login .login-methods-or::before,
+body.login .login-methods-or::after {
+	content: "";
+	flex: 1;
+	border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral);
+}
+
+body.login .login-methods .login-methods-or + p {
+	margin-block-start: var(--wpds-dimension-gap-lg);
+}
+
+body.login .login-methods .login-methods-password {
+	margin-block-start: var(--wpds-dimension-gap-lg);
+}
+
+body.login #login .passkey-login {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+}
+
+/* The script writes into it, so its icon is here: `Notice`. */
+body.login .passkey-message:not([hidden]) {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: var(--wpds-dimension-gap-xs);
+	box-sizing: border-box;
+	padding: var(--wpds-dimension-padding-md);
+	border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-error);
+	border-radius: var(--wpds-border-radius-lg);
+	background-color: var(--wpds-color-background-surface-error-weak);
+	color: var(--wpds-color-foreground-content-error);
+	text-wrap: pretty;
+}
+
+body.login .passkey-message::before {
+	content: "";
+	width: 24px;
+	height: 24px;
+	margin-block: calc((var(--wpds-typography-line-height-sm) - 24px) / 2);
+	background: var(--wpds-color-foreground-content-error-weak);
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' style='fill: none' stroke='%23000' stroke-width='1.5'%3E%3Cpath d='M12 9L12 14M12 15.5V17M11.1284 5.04947L3.83827 18.0097C3.46331 18.6763 3.94502 19.5 4.70985 19.5H19.2902C20.055 19.5 20.5367 18.6763 20.1617 18.0097L12.8716 5.04947C12.4893 4.36982 11.5107 4.36982 11.1284 5.04947Z' /%3E%3C/svg%3E") center / 100% no-repeat;
+}
+
+/* A code for an app on another device. */
+body.login .login-qr-code {
+	box-sizing: border-box;
+	width: 200px;
+	padding: var(--wpds-dimension-padding-xs);
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+	background: #fff;
+}
+
+body.login .login-qr-code svg {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+/* The app is on the phone that shows the page, and not on a computer. */
+@media (pointer: fine) {
+
+	body.login #loginstepform > p:has(> a[href^="otpauth:"]) {
+		display: none;
+	}
+}
+
+body.login .login-key {
+	display: block;
+	margin-block-start: var(--wpds-dimension-gap-xs);
+	text-wrap: balance;
+}
+
+body.login :is(.login-key, .login-codes) {
+	padding: var(--wpds-dimension-padding-md);
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	color: var(--wpds-color-foreground-content-neutral);
+	font: var(--wpds-typography-font-weight-default) var(--wpds-typography-font-size-md) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-mono);
+	user-select: all;
+}
+
+/* Read from left to right, also in other languages. */
+body.login .login-codes {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(19ch, 1fr));
+	gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-md);
+	padding: var(--wpds-dimension-padding-sm);
+	font-size: var(--wpds-typography-font-size-sm);
+	direction: ltr;
+	list-style: none;
+}
+
+body.login .login-codes code {
+	font: inherit;
+	white-space: nowrap;
 }
 
 /* ── The question about the email of the site ── */

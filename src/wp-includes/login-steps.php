@@ -52,6 +52,8 @@
  *     @type string   $title       The title of the page.
  *     @type string   $description One sentence that says what to do. Default empty string.
  *     @type string   $button      The text of the button. Default "Continue". An empty string leaves it out.
+ *     @type string[] $second_button Optional. The `name` and the `label` of a button for something else, such as "Later".
+ *                                 It shows below the main one, and `$_POST` has its name when someone uses it.
  *     @type callable $is_needed   Gets the user, and returns whether they need this step now. The second argument says
  *                                 how they log in: `method` is the name of a registered way to log in, or an empty
  *                                 string, and `second_factor` whether that way has checked one already.
@@ -106,11 +108,12 @@ function wp_register_login_step( $name, $args ) {
 	$wp_login_steps[ $name ] = wp_parse_args(
 		$args,
 		array(
-			'title'       => __( 'Log In' ),
-			'description' => '',
-			'button'      => __( 'Continue' ),
-			'ways'        => null,
-			'order'       => 10,
+			'title'         => __( 'Log In' ),
+			'description'   => '',
+			'button'        => __( 'Continue' ),
+			'second_button' => null,
+			'ways'          => null,
+			'order'         => 10,
 		)
 	);
 
@@ -619,6 +622,11 @@ function _wp_handle_login_step( $can_finish = true ) {
 		<?php if ( $step['button'] ) : ?>
 			<p class="submit">
 				<input type="submit" name="wp-submit" id="wp-submit" class="button button-primary button-large" value="<?php echo esc_attr( $step['button'] ); ?>" />
+			</p>
+		<?php endif; ?>
+		<?php if ( $step['second_button'] ) : ?>
+			<p class="login-step-again">
+				<button type="submit" class="button-link" name="<?php echo esc_attr( $step['second_button']['name'] ); ?>" value="1"><?php echo esc_html( $step['second_button']['label'] ); ?></button>
 			</p>
 		<?php endif; ?>
 	</form>

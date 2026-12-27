@@ -1640,6 +1640,7 @@ function wp_default_styles( $styles ) {
 	// It takes the place of `login` on a site that did not change how the login looks, and works in both directions.
 	$styles->add( 'login-design', "/wp-admin/css/login-design$suffix.css", array( 'wp-theme' ) );
 	$styles->add( 'login-authorize-app', "/wp-admin/css/login-authorize-app$suffix.css", array( 'login' ) );
+	$styles->add( 'login-steps', "/wp-admin/css/login-steps$suffix.css", array( 'login' ) );
 	$styles->add( 'signup-design', "/wp-admin/css/signup-design$suffix.css", array( 'login-design' ) );
 	// The one of upstream, `install.css`, is not used.
 	$styles->add( 'install', "/wp-admin/css/install-design$suffix.css", array( 'login-design' ) );

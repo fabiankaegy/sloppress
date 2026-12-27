@@ -78,7 +78,9 @@ function _wp_print_login_head( $head, $body_classes ) {
 	}
 
 	$look = _wp_get_login_look( $head, $body_classes );
-	if ( 'custom' !== $look ) {
+	if ( 'custom' === $look ) {
+		wp_enqueue_style( 'login-steps' );
+	} else {
 		// `login` is now only a name for the new stylesheet, so that what plugins add to it is still there.
 		wp_styles()->registered['login']->src  = false;
 		wp_styles()->registered['login']->deps = array( 'login-design' );
@@ -543,7 +545,7 @@ function _wp_can_login_change_in_place() {
 		|| has_action( 'lostpassword_form' )
 		|| has_action( 'login_header' )
 		|| ! empty( wp_styles()->registered['login-design']->extra['has_scripts'] )
-		|| array_diff( wp_scripts()->queue, array( 'login-page', 'user-profile', 'wp-tooltip' ) )
+		|| array_diff( wp_scripts()->queue, array( 'login-page', 'user-profile', 'wp-passkeys', 'wp-tooltip' ) )
 	) {
 		return false;
 	}

@@ -12,7 +12,8 @@ const LOGIN = '/wp-login.php';
 const countPosts = ( page ) => {
 	const posts = [];
 	page.on( 'request', ( request ) => {
-		if ( 'POST' === request.method() && request.url().includes( LOGIN ) ) {
+		// Not the question that a passkey needs.
+		if ( 'POST' === request.method() && request.url().endsWith( LOGIN ) ) {
 			posts.push( request.url() );
 		}
 	} );

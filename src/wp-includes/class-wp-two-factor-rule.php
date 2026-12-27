@@ -329,9 +329,6 @@ final class WP_Two_Factor_Rule {
 			);
 			?>
 		</p>
-		<p class="login-step-again">
-			<button type="submit" class="button-link" name="two_factor_later" value="1"><?php _e( 'Later' ); ?></button>
-		</p>
 		<?php
 	}
 

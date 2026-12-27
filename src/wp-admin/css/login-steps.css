@@ -1,0 +1,91 @@
+/**
+ * The steps after the password and the other ways to log in, on a site that changed how its login looks.
+ *
+ * It comes after `login.css`, and only gives these parts their place. `login-design.css` has them for all other sites.
+ */
+
+.login #login .login-step-description {
+	margin-block-end: 16px;
+}
+
+.login .login-step-again {
+	clear: both;
+	padding-block-start: 16px;
+}
+
+.login :is(.login-step-ways, .login-methods) {
+	margin-block-start: 20px;
+}
+
+.login .login-step-ways {
+	display: flex;
+	flex-direction: column;
+	align-items: start;
+	gap: 8px;
+	padding-inline: 24px;
+}
+
+.login .login-methods p + p {
+	margin-block-start: 8px;
+}
+
+.login .login-methods-or {
+	text-align: center;
+}
+
+.login :is(.login-methods, .passkey-login) .button {
+	float: none;
+	width: 100%;
+	text-align: center;
+}
+
+.login .login-methods .button img {
+	vertical-align: middle;
+}
+
+.login #login .passkey-message:not([hidden]) {
+	margin-block-end: 16px;
+	color: #b32d2e;
+}
+
+.login .login-qr-code {
+	width: 200px;
+	margin: 0 auto 16px;
+}
+
+.login .login-qr-code svg {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+@media (pointer: fine) {
+
+	.login #loginstepform > p:has(> a[href^="otpauth:"]) {
+		display: none;
+	}
+}
+
+.login .login-key {
+	display: block;
+	margin-block: 4px 16px;
+	text-wrap: balance;
+	user-select: all;
+}
+
+.login .login-codes {
+	margin: 0 0 16px;
+	padding: 0;
+	list-style: none;
+	direction: ltr;
+	user-select: all;
+}
+
+.login .reset-pass-passkeys {
+	margin-block: 16px;
+}
+
+.login .reset-pass-passkeys ul {
+	margin-block: 8px;
+	list-style: disc inside;
+}

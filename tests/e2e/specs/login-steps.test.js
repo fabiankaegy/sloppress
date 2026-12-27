@@ -99,7 +99,7 @@ test.describe( 'Steps of the login', () => {
 		// The same browser is not asked again, while someone is logged in.
 		await page.goto( '/wp-login.php' );
 		await logIn( page );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 	} );
 
 	test( 'someone can go back to the login, and use the site', async ( {
@@ -228,7 +228,7 @@ test.describe( 'Steps of the login', () => {
 		await logIn( page );
 		await expect( page ).toHaveURL( /secret-door\/\?action=login_step/ );
 		await doSteps( page );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		expect( ( await page.goto( '/wp-login.php' ) ).status() ).toBe( 404 );
 	} );
 
@@ -238,7 +238,7 @@ test.describe( 'Steps of the login', () => {
 		await page.goto( '/wp-login.php' );
 		await logIn( page );
 		await doSteps( page );
-		await expect( page ).toHaveURL( /wp-admin/ );
+		await expect( page ).toHaveURL( /\/wp-admin\// );
 		await page.goto( '/wp-admin/options-general.php' );
 
 		await page.context().clearCookies( { name: /^wordpress_/ } );
