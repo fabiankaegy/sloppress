@@ -2,7 +2,7 @@
 
 /**
  * Prints the files of one part of the end-to-end tests of core or Gutenberg, so that parts can run at the same time
- * and take about as long: `e2e-part.js core 1/18`, or only of some files: `e2e-part.js core 1/3 admin-budget.test.js …`
+ * and take about as long: `e2e-part.js core 1/30`, or only of some files: `e2e-part.js core 1/3 admin-budget.test.js …`
  *
  * Playwright can do that too, but only counts the tests, and some take ten times as long as others. The length of a
  * file says more. Only the slowest files take much longer than that, so their time is in this list. A time that is not
@@ -17,15 +17,16 @@ const SUITES = {
 		folder: 'tests/e2e',
 		// Seconds in CI.
 		slow: {
-			'editor-canvas.test.js': 234,
-			'pattern-library.test.js': 216,
+			'pattern-library.test.js': 153,
 			'pattern-options-slots.test.js': 152,
 			'admin-app-layout-shift.test.js': 145,
+			'editor-canvas-themes.test.js': 140,
 			'admin-app-styles.test.js': 112,
 			'typing-during-save.test.js': 104,
 			'media-new-client-side-upload.test.js': 102,
 			'admin-app-screens.test.js': 101,
 			'admin-app-changes.test.js': 100,
+			'editor-canvas.test.js': 96,
 			'block-markup-validate.test.js': 91,
 			'editing-modes.test.js': 89,
 			'media-picker.test.js': 87,
@@ -38,13 +39,14 @@ const SUITES = {
 			'extending-the-editor.test.js': 68,
 			'admin-app-post-boxes.test.js': 65,
 			'admin-app-updates.test.js': 64,
+			'pattern-library-site-editor.test.js': 63,
 			'admin-app-patterns.test.js': 61,
 			'admin-app-links.test.js': 61,
 			'admin-app-templates.test.js': 59,
-			'admin-notifications.test.js': 57,
+			'admin-notifications.test.js': 56,
 			'media-modal-client-side-upload.test.js': 56,
-			'editor-document-header.test.js': 55,
 			'media-library-client-side-upload.test.js': 55,
+			'editor-document-header.test.js': 55,
 			'admin-app-media.test.js': 54,
 			'admin-app-revisions.test.js': 54,
 			'synced-patterns.test.js': 52,
@@ -66,8 +68,19 @@ const SUITES = {
 			'login-methods.test.js': 37,
 			'editor-first-frame.test.js': 36,
 			'field-actions.test.js': 35,
+			'admin-app-header-actions.test.js': 34,
+			'admin-budget.test.js': 33,
+			'admin-app-list-and-form.test.js': 32,
+			'canvas-marks.test.js': 32,
+			'admin-app-split.test.js': 32,
+			'block-states.test.js': 31,
+			'admin-app-site-editor.test.js': 30,
+			'admin-app-extensions.test.js': 30,
+			'admin-app-post-form.test.js': 29,
+			'matching-styles.test.js': 28,
+			'block-markup-update.test.js': 28,
 		},
-		secondsPerLine: 0.09,
+		secondsPerLine: 0.08,
 	},
 	gutenberg: {
 		folder: 'gutenberg/test/e2e',
@@ -143,7 +156,7 @@ const withoutTests = require( './gutenberg-e2e/known-failures.json' )
 const suite = SUITES[ process.argv[ 2 ] ];
 const [ part, total ] = ( process.argv[ 3 ] ?? '' ).split( '/' ).map( Number );
 if ( ! suite || ! ( part >= 1 && part <= total ) ) {
-	throw new Error( 'Which part? For example: e2e-part.js core 1/18' );
+	throw new Error( 'Which part? For example: e2e-part.js core 1/30' );
 }
 const only = process.argv.slice( 4 );
 

@@ -36,10 +36,10 @@ case "$1" in
 		files="$( node tools/slopfork/e2e-part.js core "$COPY/3" $files )"
 		run_e2e $files
 		;;
-	# The first ones of all 24 parts have the slowest files, so each job gets one of these.
-	e2e\ [1-8]/8)
-		part="${1:4:1}"
-		files="$( node tools/slopfork/e2e-part.js core "$(( ( COPY - 1 ) * 8 + part ))/24" )"
+	# The first ones of all 30 parts have the slowest files, so each job gets one of these.
+	e2e\ */10)
+		part="${1#e2e }"
+		files="$( node tools/slopfork/e2e-part.js core "$(( ( COPY - 1 ) * 10 + ${part%/10} ))/30" )"
 		run_e2e $files
 		;;
 	# WebKit needs 200 MB of packages, which took more than 10 minutes on some days. So only one job has it. Some

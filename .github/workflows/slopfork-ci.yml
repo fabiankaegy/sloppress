@@ -173,7 +173,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: ${{ fromJSON( github.event.pull_request.draft && '["PHP", "e2e a few"]' || '["PHP", "e2e 1/8", "e2e 2/8", "e2e 3/8", "e2e 4/8", "e2e 5/8", "e2e 6/8", "e2e 7/8", "e2e 8/8", "e2e in other browsers and in a network"]' ) }}
+        name: ${{ fromJSON( github.event.pull_request.draft && '["PHP", "e2e a few"]' || '["PHP", "e2e 1/10", "e2e 2/10", "e2e 3/10", "e2e 4/10", "e2e 5/10", "e2e 6/10", "e2e 7/10", "e2e 8/10", "e2e 9/10", "e2e 10/10", "e2e in other browsers and in a network"]' ) }}
     steps:
       # The commit before is the base of a pull request, to find the tests that it changes.
       - id: checkout
