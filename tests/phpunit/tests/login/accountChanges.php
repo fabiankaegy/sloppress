@@ -228,6 +228,7 @@ class Tests_Login_AccountChanges extends WP_UnitTestCase {
 		add_filter( 'wp_die_ajax_handler', $die );
 		ob_start();
 		try {
+			// phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- The ajax actions of WordPress have dashes.
 			do_action( 'wp_ajax_confirm-account' );
 		} catch ( WPDieException ) {
 			unset( $_POST['account_confirmation'], $_REQUEST['_wpnonce'] );
