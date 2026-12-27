@@ -194,37 +194,74 @@ test.describe( 'Submenus stay in the window', () => {
 		await expectInWindow( page, parts.second );
 	} );
 
-	test( 'leaves a submenu alone that fits', async ( {
-		page,
-		requestUtils,
-	} ) => {
-		const parts = await open( { page, requestUtils }, menu( 'left' ) );
-		await parts.company.hover();
-		await expectInWindow( page, parts.first );
-		await parts.offices.hover();
-		await expectInWindow( page, parts.second );
-		for ( const list of [ parts.first, parts.second ] ) {
-			expect( ( await list.getAttribute( 'style' ) ) ?? '' ).toMatch(
-				noPlace
-			);
-		}
-	} );
+	/**
+	 * CSS of a theme for the place of all submenus.
+	 *
+	 * @param {string} css The declaration.
+	 * @return {string} The rule.
+	 */
+	const place = ( css ) =>
+		`.wp-block-navigation .has-child .wp-block-navigation__submenu-container.wp-block-navigation__submenu-container { ${ css }; }`;
 
 	for ( const [ name, css ] of [
-		[ 'top', 'top: calc(100% + 12px)' ],
-		[ 'left', 'left: 24px' ],
+		[ 'with the top of the block', '' ],
+		[ 'with the top of a theme', place( 'top: 14px' ) ],
 	] ) {
-		test( `leaves a theme alone that sets its own ${ name }`, async ( {
+		test( `leaves a submenu alone that fits, ${ name }`, async ( {
 			page,
 			requestUtils,
 		} ) => {
 			const parts = await open(
 				{ page, requestUtils },
-				menu( 'right' ),
-				`.wp-block-navigation .has-child > .wp-block-navigation__submenu-container.wp-block-navigation__submenu-container.wp-block-navigation__submenu-container { ${ css } !important; }`
+				menu( 'left' ),
+				css
+			);
+			await parts.company.hover();
+			await expectInWindow( page, parts.first );
+			await parts.offices.hover();
+			await expectInWindow( page, parts.second );
+			for ( const list of [ parts.first, parts.second ] ) {
+				expect( ( await list.getAttribute( 'style' ) ) ?? '' ).toMatch(
+					noPlace
+				);
+			}
+		} );
+	}
+
+	test( 'keeps the top of a theme', async ( { page, requestUtils } ) => {
+		const parts = await open(
+			{ page, requestUtils },
+			menu( 'right' ),
+			place( 'top: 14px' )
+		);
+		await parts.company.hover();
+		await expectInWindow( page, parts.first );
+		await parts.offices.hover();
+		await expectInWindow( page, parts.second );
+		for ( const list of [ parts.first, parts.second ] ) {
+			await expect( list ).toHaveCSS( 'top', '14px' );
+		}
+	} );
+
+	for ( const [ css, left ] of [
+		[ 'left: 24px', '24px' ],
+		[ 'left: 0 !important; white-space: nowrap', '0px' ],
+	] ) {
+		test( `leaves a theme alone with ${ css }`, async ( {
+			page,
+			requestUtils,
+		} ) => {
+			const parts = await open(
+				{ page, requestUtils },
+				menu( 'right' ).replace(
+					'About us',
+					'About us and everybody who works here'
+				),
+				place( css )
 			);
 			await parts.company.hover();
 			await expect( parts.first ).toBeVisible();
+			await expect( parts.first ).toHaveCSS( 'left', left );
 			expect(
 				( await parts.first.getAttribute( 'style' ) ) ?? ''
 			).toMatch( noPlace );
