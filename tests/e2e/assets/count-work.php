@@ -8,6 +8,24 @@
 // Each test writes this file with another name, and they stay.
 if ( isset( $_SERVER['HTTP_X_E2E_COUNT_WORK'] ) && ! defined( 'E2E_COUNT_WORK' ) ) {
 	define( 'E2E_COUNT_WORK', true );
+	if ( 'start' === $_SERVER['HTTP_X_E2E_COUNT_WORK'] ) {
+		// Opening the editor or Styles creates a term for the theme. From then on, each page looks for changes of its
+		// styles and templates, with six queries. So the number depended on the tests that ran before.
+		add_action(
+			'wp_loaded',
+			static function () {
+				foreach ( get_terms(
+					array(
+						'taxonomy'   => 'wp_theme',
+						'hide_empty' => false,
+						'fields'     => 'ids',
+					)
+				) as $term_id ) {
+					wp_delete_term( $term_id, 'wp_theme' );
+				}
+			}
+		);
+	}
 	add_action(
 		'shutdown',
 		static function () {

@@ -1664,6 +1664,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 **Intent:** With many plugins, the toolbar had a second line that covered the page, and a phone did not show the items of plugins at all. Now it has one line, and what does not fit is in a menu "More". Every item can be reached on every screen.
 
 - **The items of plugins go first,** from the end. Those of WordPress, the notifications and the account stay. When even these do not fit, the site name gets shorter, and on a phone all of them get narrower. On a phone, the menu has all items of plugins.
+- **Links to the site, such as "View Post" and "View Posts",** have no icon, so they count as items of plugins. On a phone, WordPress hides them, and here they are in the menu. A post type without pages on the site has none.
 - **There are only general rules,** and no names of plugins. The list of what belongs to WordPress is in `wp_admin_design_print_toolbar_script()`. Add new items of WordPress to it.
 - **In the menu, each item only has its name and its count.** Plugins draw their items for the toolbar, with icons, colors and texts that only screen readers get. Only items that share a name also have their picture, so that people can tell them apart.
 - **A long name has more lines,** and a long list scrolls. The script puts the menus of the items inside of the window. An item with a field, such as a search, keeps it.

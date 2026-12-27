@@ -246,8 +246,9 @@ add_action( 'wp_enqueue_scripts', 'wp_admin_design_enqueue_styles' );
  */
 function wp_admin_design_print_toolbar_script() {
 	$settings = array(
-		// The others are of plugins.
-		'core'  => array( 'menu-toggle', 'wp-logo', 'my-sites', 'site-name', 'site-editor', 'customize', 'updates', 'command-palette', 'comments', 'new-content', 'preview', 'edit', 'view', 'archive', 'my-account', 'notifications', 'recovery-mode', 'search' ),
+		// These always stay. The others are those of plugins, and the links `view`, `preview` and `archive`,
+		// such as "View Post", which have no icon, so a phone has no space for them.
+		'core'  => array( 'menu-toggle', 'wp-logo', 'my-sites', 'site-name', 'site-editor', 'customize', 'updates', 'command-palette', 'comments', 'new-content', 'edit', 'my-account', 'notifications', 'recovery-mode', 'search' ),
 		'label' => _x( 'More', 'toolbar menu' ),
 	);
 	echo '<template id="wp-admin-bar-more-icon">' . _wp_admin_bar_icon( 'core-admin/more-horizontal' ) . '</template>';

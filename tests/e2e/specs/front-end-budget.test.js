@@ -97,6 +97,9 @@ test.describe( 'The budget of the front end', () => {
 				storageState: { cookies: [], origins: [] },
 				extraHTTPHeaders: { 'X-E2E-Count-Work': '1' },
 			} );
+			await visitor.get( '/', {
+				headers: { 'X-E2E-Count-Work': 'start' },
+			} );
 			const getSize = async ( url ) =>
 				gzipSync( await ( await visitor.get( url ) ).body() ).length /
 				1000;

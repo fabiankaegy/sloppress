@@ -897,6 +897,7 @@ function wp_admin_bar_edit_menu( $wp_admin_bar ) {
 			&& ( $post_type_object )
 			&& current_user_can( 'read_post', $post->ID )
 			&& ( $post_type_object->public )
+			&& is_post_type_viewable( $post_type_object )
 			&& ( $post_type_object->show_in_admin_bar ) ) {
 			if ( 'draft' === $post->post_status ) {
 				$preview_link = get_preview_post_link( $post );
