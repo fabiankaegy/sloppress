@@ -3,6 +3,7 @@
  */
 import { test, expect } from '../fixtures';
 import { useBlockTheme } from '../fixtures/block-theme';
+import { addPagePlugin } from '../fixtures/page-plugin';
 
 // The other tests are for the classic screens.
 test.use( {
@@ -129,5 +130,76 @@ test.describe( 'The admin app on a phone', () => {
 		// Two lines would have more than 50 pixels.
 		expect( textHeight ).toBeLessThan( 45 );
 		expect( isArrowInside ).toBe( true );
+	} );
+
+	test( 'has the switch of a preview below its title and its button', async ( {
+		admin,
+		page,
+		muPlugin,
+		postFactory,
+		requestUtils,
+	} ) => {
+		await useBlockTheme( page, muPlugin );
+		await requestUtils.deleteAllMenus();
+		const { id, link } = await postFactory.createPage( {
+			title: 'Workshops',
+			status: 'publish',
+		} );
+		await requestUtils.createNavigationMenu( {
+			title: 'Main menu',
+			content: `<!-- wp:navigation-link {"label":"Workshops","type":"page","id":${ id },"url":"${ link }","kind":"post-type"} /-->`,
+		} );
+		await admin.visitAdminPage( 'themes.php', 'page=navigation' );
+		await page.locator( '.admin-app__menu-item-main button' ).first().tap();
+		const getBox = ( locator ) => locator.boundingBox();
+		const title = await getBox(
+			page.getByRole( 'heading', { name: 'Workshops', exact: true } )
+		);
+		const button = await getBox(
+			page.getByRole( 'link', { name: 'Edit', exact: true } )
+		);
+		// They have the first line together.
+		expect( button.y ).toBeLessThan( title.y + title.height );
+		expect( button.x ).toBeGreaterThan( title.x + title.width );
+		const control = page.getByRole( 'radiogroup', { name: 'Editor' } );
+		await expect( control ).toBeVisible();
+		const { y, width } = await getBox( control );
+		expect( y ).toBeGreaterThanOrEqual( button.y + button.height );
+		expect( width ).toBeGreaterThan( 300 );
+
+		// Next to each other where there is room.
+		await page.setViewportSize( { width: 600, height: 800 } );
+		await expect
+			.poll( async () => ( await getBox( control ) ).width )
+			.toBeLessThan( 250 );
+	} );
+
+	test( 'has one line for the header of a pattern, which has no switch', async ( {
+		admin,
+		page,
+		muPlugin,
+	} ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'e2e-touch-pattern',
+			`add_action( 'init', function () {
+				register_block_pattern( 'e2e/crew', array(
+					'title'   => 'About the crew',
+					'content' => '<!-- wp:paragraph --><p>Who we are</p><!-- /wp:paragraph -->',
+				) );
+			} );`
+		);
+		await admin.visitAdminPage( 'themes.php', 'page=patterns&s=crew' );
+		await page.getByRole( 'link', { name: 'About the crew' } ).tap();
+		const panel = page.getByRole( 'region', { name: 'About the crew' } );
+		const title = await panel
+			.getByRole( 'heading', { name: 'About the crew' } )
+			.boundingBox();
+		const button = await panel
+			.getByRole( 'button', { name: 'Duplicate' } )
+			.boundingBox();
+		expect( button.y ).toBeLessThan( title.y + title.height );
+		expect( button.x ).toBeGreaterThan( title.x + title.width );
 	} );
 } );

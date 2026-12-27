@@ -1754,6 +1754,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Lists:** A title has one line, and two on a phone and in the layout "List". Other columns have 40 characters and three lines, and never cover the next one. The whole text is in a tooltip, and a title shows all of it with the keyboard focus. Below many notices, a list still has 60 % of the height of the window.
 - **Fingers:** On a touch screen (`pointer: coarse`), a row in a menu, a filter or the command palette is at least 40 pixels high, because the rows lie next to each other. A pointer still gets the smaller ones.
 - **The title of a screen** has two lines on a phone when it needs them, and one when it is a menu, such as the name of a menu of the site. The menu of a row is where the page ends, also when the title of the row has another direction.
+- **A switch in the header of a preview,** such as "Site" and "Style Book", has a line of its own on a phone, below the title and the main button. The Tab key still gets to it before the button, as on a wide screen.
 - **Pictures** that do not load have an icon in their place. `admin-bar.js` does this for the toolbar, which is also on the site.
 - **Dates** in the lists of posts have the format of the settings.
 - **Quick edit** has the author of the post, also when that person can not write anymore.
