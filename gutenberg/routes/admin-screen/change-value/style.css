@@ -1,0 +1,62 @@
+/* Changing a value everywhere. A sentence is what people read here, so it gets most of the room, and nothing is cut off. */
+.admin-app__value-list th:first-child {
+	width: 50%;
+}
+
+.admin-app__value-place {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-md);
+	align-items: start;
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+.admin-app__value-place.has-no-choice {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-app__value-sentence {
+	font: var(--wp-admin-text-body);
+}
+
+.admin-app__value-sentence :is(mark, ins, del) {
+	color: inherit;
+	background: none;
+	text-decoration: none;
+}
+
+.admin-app__value-sentence :is(mark, ins) {
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+}
+
+.admin-app__value-sentence del {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	text-decoration: line-through;
+}
+
+.admin-app__value-before {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__value-type {
+	display: block;
+	font: var(--wp-admin-text-small);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__value-hints p {
+	margin: 0;
+	font: var(--wp-admin-text-small);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__value-others {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.admin-app__value-others strong {
+	display: block;
+}

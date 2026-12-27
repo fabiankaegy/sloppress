@@ -917,14 +917,15 @@ function wp_enqueue_command_palette_with_index() {
 	$command_palette_settings = array( 'scope' => $scope );
 	if ( $menu ) {
 		$command_palette_settings += array(
-			'index'   => array(
+			'index'          => array(
 				'url'     => self_admin_url( 'admin.php?action=wp-command-index' ),
 				'version' => wp_get_command_index_version(),
 			),
-			'create'  => wp_get_create_commands(),
-			'current' => wp_get_current_command_item(),
+			'create'         => wp_get_create_commands(),
+			'changeValueUrl' => 'site' === $scope && current_user_can( 'edit_posts' ) ? admin_url( 'admin.php?page=change-value' ) : null,
+			'current'        => wp_get_current_command_item(),
 			// The sites of a network can share the storage of the browser.
-			'recents' => 'wp-recent-' . get_current_user_id() . ( 'site' !== $scope ? "-$scope" : ( is_multisite() ? '-' . get_current_blog_id() : '' ) ),
+			'recents'        => 'wp-recent-' . get_current_user_id() . ( 'site' !== $scope ? "-$scope" : ( is_multisite() ? '-' . get_current_blog_id() : '' ) ),
 		);
 	}
 

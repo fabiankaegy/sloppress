@@ -97,6 +97,7 @@ require_once ABSPATH . 'wp-admin/includes/admin-app-permissions.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-request.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-connectors.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-site-facts.php';
+require_once ABSPATH . 'wp-admin/includes/admin-app-change-value.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-connected-apps.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-uses.php';
 require_once ABSPATH . 'wp-admin/includes/admin-app-site-editor.php';

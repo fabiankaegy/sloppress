@@ -17,6 +17,7 @@ import { prepareCommandIndex, useCommandIndex } from './command-index';
 import { useContentCommands } from './content-commands';
 import { useSiteEditorNavigationCommands } from './site-editor-navigation-commands';
 import { markSettingsFromAddress } from './mark-field';
+import { useChangeValueCommand } from './use-change-value-command';
 import { useScreenCommands, type ScreenCommand } from './use-screen-commands';
 import { unlock } from './lock-unlock';
 import type { CommandPaletteSettings } from './types';
@@ -63,7 +64,7 @@ function EarlyOpener( { onText }: { onText: ( text: string ) => void } ) {
 
 // Register core commands and render the Command Palette.
 function CommandPalette( { settings }: { settings: CommandPaletteSettings } ) {
-	const { create, recents: recentsKey, scope } = settings;
+	const { create, recents: recentsKey, scope, changeValueUrl } = settings;
 	const isOpen = useSelect(
 		( select ) => select( commandsStore ).isOpen(),
 		[]
@@ -79,6 +80,7 @@ function CommandPalette( { settings }: { settings: CommandPaletteSettings } ) {
 	useScreenCommands();
 	useAdminNavigationCommands();
 	useContentCommands( { recentsKey, create, scope } );
+	useChangeValueCommand( changeValueUrl );
 	useSiteEditorNavigationCommands( scope !== 'site', true );
 	return (
 		<RouterProvider pathArg="p">
