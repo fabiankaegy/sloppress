@@ -24,7 +24,7 @@ async function openPassword( page, current ) {
 	await expect( field( page ) ).toHaveValue( /.{12,}/ );
 	await next;
 	const confirmation = page.locator( '#account_confirmation' );
-	if ( await confirmation.count() ) {
+	if ( await confirmation.isVisible() ) {
 		await confirmation.fill( current );
 	}
 	return field( page ).inputValue();

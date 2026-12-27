@@ -140,7 +140,7 @@ function wp_admin_app_get_user_form_layout( $is_profile ) {
 				'id'          => 'contact',
 				'title'       => __( 'Contact info' ),
 				'description' => __( 'Where the site sends emails. The address is also a way to log in and to reset the password.' ),
-				'fields'      => array_merge( array( 'email', 'url' ), array_keys( wp_get_user_contact_methods( $GLOBALS['profile_user'] ?? null ) ) ),
+				'fields'      => array_merge( array( 'email', 'user-confirm-email-wrap', 'url' ), array_keys( wp_get_user_contact_methods( $GLOBALS['profile_user'] ?? null ) ) ),
 			),
 			array(
 				'id'          => 'about',
@@ -160,7 +160,7 @@ function wp_admin_app_get_user_form_layout( $is_profile ) {
 				'description' => $is_profile
 					? __( 'Your password, and the places where you are logged in.' )
 					: __( 'The password of the user, and the places where they are logged in.' ),
-				'fields'      => array( 'user-pass1-wrap', 'user-pass2-wrap', 'pw-weak', 'user-generate-reset-link-wrap', 'user-confirm-wrap', 'user-two-factor-wrap', 'user-sessions-wrap', 'user-connected-apps-wrap' ),
+				'fields'      => array( 'user-pass1-wrap', 'user-pass2-wrap', 'pw-weak', 'user-generate-reset-link-wrap', 'user-confirm-password-wrap', 'user-two-factor-wrap', 'user-sessions-wrap', 'user-connected-apps-wrap' ),
 			),
 		),
 		'fields'   => array(

@@ -201,15 +201,76 @@ class Tests_Login_AccountChanges extends WP_UnitTestCase {
 		$this->assertIsArray( $run() );
 	}
 
-	public function test_the_row_in_the_form() {
-		$get = static function () {
+	public function test_the_rows_in_the_form() {
+		$get = static function ( $field ) {
 			ob_start();
-			_wp_print_account_confirmation_row( self::$other );
+			_wp_print_account_confirmation_row( self::$other, $field );
 			return ob_get_clean();
 		};
-		$this->assertStringContainsString( 'type="password"', $get() );
-		$this->assertStringContainsString( 'for=account', $get() );
+		foreach ( array( 'email', 'password' ) as $field ) {
+			$this->assertStringContainsString( 'type="password"', $get( $field ) );
+			$this->assertStringContainsString( 'for=account', $get( $field ) );
+			$this->assertStringNotContainsString( 'data-confirmed', $get( $field ) );
+		}
+		$this->assertStringContainsString( 'disabled', $get( 'password' ), 'Without JavaScript, the form sends only one answer.' );
+		$this->assertStringNotContainsString( 'disabled', $get( 'email' ) );
 		_wp_confirm_identity( 'password', 'password' );
-		$this->assertSame( '', $get() );
+		// They are there, because the confirmation can be too old when someone saves.
+		$this->assertStringContainsString( 'data-confirmed', $get( 'email' ) );
+	}
+
+	/** Sends the answer before the form. */
+	private function ask( ?string $answer, bool $has_nonce = true ): array {
+		$_POST                = array_filter( array( 'account_confirmation' => $answer ), 'is_string' );
+		$_REQUEST['_wpnonce'] = $has_nonce ? wp_create_nonce( 'confirm-account' ) : 'wrong';
+		$die                  = static fn() => static fn() => throw new WPDieException();
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		add_filter( 'wp_die_ajax_handler', $die );
+		ob_start();
+		try {
+			do_action( 'wp_ajax_confirm-account' );
+		} catch ( WPDieException ) {
+			unset( $_POST['account_confirmation'], $_REQUEST['_wpnonce'] );
+		}
+		remove_filter( 'wp_doing_ajax', '__return_true' );
+		return json_decode( ob_get_clean(), true );
+	}
+
+	public function test_the_answer_before_the_form() {
+		$answer = $this->ask( 'password', false );
+		$this->assertFalse( $answer['success'] );
+		$this->assertSame( wp_create_nonce( 'confirm-account' ), $answer['data']['nonce'] );
+		$this->assertFalse( _wp_is_account_confirmed() );
+
+		for ( $i = 0; $i < 20; $i++ ) {
+			$this->assertFalse( $this->ask( null )['success'], 'To ask is no attempt.' );
+		}
+		$this->assertSame( 'This password is not correct.', $this->ask( 'wrong' )['data']['message'] );
+		$this->assertFalse( _wp_is_account_confirmed() );
+		$this->assertTrue( $this->ask( 'password' )['success'] );
+		$this->assertTrue( _wp_is_account_confirmed() );
+		$this->assertTrue( $this->ask( null )['success'] );
+	}
+
+	public function test_wrong_answers_before_the_form_have_a_limit() {
+		for ( $i = 0; $i < 20; $i++ ) {
+			$this->assertFalse( $this->ask( 'wrong' )['success'] );
+		}
+		$this->assertFalse( $this->ask( 'password' )['success'] );
+	}
+
+	/** A plugin with a form of its own has to ask on its own, see FORK.md. */
+	public function test_the_old_address_hears_of_a_change_by_a_plugin() {
+		$old = self::$user->user_email;
+		$this->assertSame(
+			self::$user->ID,
+			wp_update_user(
+				array(
+					'ID'         => self::$user->ID,
+					'user_email' => 'new@example.org',
+				)
+			)
+		);
+		$this->assertContains( $old, array_column( $this->mails, 'to' ) );
 	}
 }
