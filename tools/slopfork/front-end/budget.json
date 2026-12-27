@@ -12,7 +12,7 @@
 		"ipsum: A list of posts": {
 			"queries": 16,
 			"filters": 20528,
-			"php": 529,
+			"php": 519,
 			"html": 27,
 			"blocking": 3,
 			"css": 9,
@@ -21,7 +21,7 @@
 		"ipsum: A long post": {
 			"queries": 20,
 			"filters": 16086,
-			"php": 531,
+			"php": 521,
 			"html": 25,
 			"blocking": 4,
 			"css": 13,
@@ -30,7 +30,7 @@
 		"ipsum: Nothing found": {
 			"queries": 10,
 			"filters": 11605,
-			"php": 528,
+			"php": 518,
 			"html": 25,
 			"blocking": 2,
 			"css": 6,
@@ -39,7 +39,7 @@
 		"twentytwentyfive: A list of posts": {
 			"queries": 16,
 			"filters": 15781,
-			"php": 528,
+			"php": 517,
 			"html": 22,
 			"blocking": 1,
 			"css": 4,
@@ -48,7 +48,7 @@
 		"twentytwentyfive: A long post": {
 			"queries": 23,
 			"filters": 13936,
-			"php": 530,
+			"php": 519,
 			"html": 22,
 			"blocking": 2,
 			"css": 7,
@@ -57,11 +57,41 @@
 		"twentytwentyfive: Nothing found": {
 			"queries": 10,
 			"filters": 10164,
-			"php": 528,
+			"php": 517,
 			"html": 20,
 			"blocking": 2,
 			"css": 8,
 			"js": 42
+		},
+		"ipsum: A list of posts, Styles opened once": {
+			"queries": 19,
+			"filters": 20661,
+			"php": 519
+		},
+		"ipsum: A long post, Styles opened once": {
+			"queries": 23,
+			"filters": 16199,
+			"php": 521
+		},
+		"ipsum: Nothing found, Styles opened once": {
+			"queries": 13,
+			"filters": 11703,
+			"php": 518
+		},
+		"twentytwentyfive: A list of posts, Styles opened once": {
+			"queries": 19,
+			"filters": 15884,
+			"php": 517
+		},
+		"twentytwentyfive: A long post, Styles opened once": {
+			"queries": 26,
+			"filters": 14014,
+			"php": 519
+		},
+		"twentytwentyfive: Nothing found, Styles opened once": {
+			"queries": 13,
+			"filters": 10242,
+			"php": 517
 		}
 	}
 }
