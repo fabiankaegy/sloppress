@@ -175,7 +175,12 @@ test.describe( 'The budget of the front end', () => {
 				headers: { 'X-E2E-Count-Work': 'opened' },
 			} );
 			for ( const [ name, path ] of Object.entries( paths ) ) {
-				await measure( `${ name }, Styles opened once`, path );
+				const opened = `${ name }, Styles opened once`;
+				await measure( opened, path );
+				// Otherwise, this would be the first case again.
+				expect(
+					all[ `${ theme }: ${ opened }` ].queries
+				).toBeGreaterThan( all[ `${ theme }: ${ name }` ].queries );
 			}
 			await visitor.dispose();
 

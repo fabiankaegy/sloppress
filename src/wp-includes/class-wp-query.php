@@ -2801,6 +2801,7 @@ class WP_Query {
 			$where .= $post_type_where;
 		}
 		$unfiltered_where = $where;
+		$unfiltered_join  = $join;
 
 		/*
 		 * Apply filters on where and join prior to paging so that any
@@ -3349,7 +3350,8 @@ class WP_Query {
 			}
 		}
 
-		if ( null === $this->posts && $is_unchanged && '' === $search ) {
+		$is_template = in_array( $query_vars['post_type'], array( 'wp_template', 'wp_template_part', 'wp_global_styles' ), true );
+		if ( null === $this->posts && $is_template && $is_unchanged && $query_vars['cache_results'] && '' === $search && $join === $unfiltered_join ) {
 			$has_no_match = $has_no_match || _wp_is_missing_in_theme( $this );
 		}
 
@@ -3412,13 +3414,11 @@ class WP_Query {
 
 		if ( null === $this->posts ) {
 			// A page needs few templates, and looks for each of them alone. A query for their IDs first would only be one more.
-			$is_template     = in_array( $query_vars['post_type'], array( 'wp_template', 'wp_template_part', 'wp_global_styles' ), true )
-				&& ! has_filter( 'posts_request_ids' );
 			$split_the_query = (
 				$is_unfiltered_query
 				&& (
 					wp_using_ext_object_cache()
-					|| ( ! empty( $limits ) && $query_vars['posts_per_page'] < 500 && ! $is_template )
+					|| ( ! empty( $limits ) && $query_vars['posts_per_page'] < 500 && ( ! $is_template || has_filter( 'posts_request_ids' ) ) )
 				)
 			);
 

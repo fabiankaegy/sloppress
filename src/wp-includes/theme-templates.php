@@ -153,16 +153,20 @@ function wp_enable_block_templates() {
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
- * @param WP_Query $query The query, with everything that it looks for.
+ * @param WP_Query $query A query for one of the three post types, whose SQL no plugin has changed.
  * @return bool True only when no post can match. False also means that the database has to answer.
  */
 function _wp_is_missing_in_theme( $query ) {
 	global $wpdb;
 
-	$types   = (array) $query->query_vars['post_type'];
+	$vars    = $query->query_vars;
 	$clauses = $query->tax_query->queries ?? array();
-	// A query for one post by its ID or name ignores the theme.
-	if ( $query->is_singular || ! $clauses || ! $types || array_diff( $types, array( 'wp_template', 'wp_template_part', 'wp_global_styles' ) ) || 'AND' !== $query->tax_query->relation ) {
+	if ( ! $clauses || 'AND' !== $query->tax_query->relation ) {
+		return false;
+	}
+
+	// A query for one post ignores the theme or the list of names. Plugins can also set these after WordPress has decided what kind of query it is.
+	if ( $query->is_singular || $vars['p'] || $vars['page_id'] || $vars['attachment_id'] || '' !== $vars['name'] . $vars['pagename'] . $vars['attachment'] ) {
 		return false;
 	}
 
@@ -183,7 +187,7 @@ function _wp_is_missing_in_theme( $query ) {
 		return false;
 	}
 
-	$ids          = implode( ',', array_map( 'intval', $clause['terms'] ) );
+	$ids          = implode( ',', array_map( 'absint', $clause['terms'] ) );
 	$last_changed = array( wp_cache_get_last_changed( 'posts' ), wp_cache_get_last_changed( 'terms' ) );
 	$edited       = wp_cache_get_salted( "theme-posts:$ids", 'post-queries', $last_changed );
 	if ( ! is_array( $edited ) ) {
@@ -197,11 +201,11 @@ function _wp_is_missing_in_theme( $query ) {
 		wp_cache_set_salted( "theme-posts:$ids", $edited, 'post-queries', $last_changed );
 	}
 
-	$names = $query->query_vars['post_name__in'];
+	$names = is_array( $vars['post_name__in'] ) ? $vars['post_name__in'] : array();
 	foreach ( $edited as list( $type, $name ) ) {
 		if (
 			'any' === $type
-			|| in_array( $type, $types, true )
+			|| $type === $vars['post_type']
 			// The database takes some other letters for the same, so only these names can be compared here.
 			&& ( ! $names || preg_match( '/[^a-z0-9_-]/', $name . implode( '', $names ) ) || in_array( $name, $names, true ) )
 		) {

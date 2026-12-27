@@ -172,6 +172,65 @@ class Tests_Block_Templates_WpIsMissingInTheme extends WP_UnitTestCase {
 		$this->assertSame( array( $other ), $this->find( 'footer' ) );
 	}
 
+	public function test_a_plugin_can_find_the_templates_of_another_theme() {
+		$this->create( 'header' );
+		$other = $this->create( 'footer', array(), 'other-theme' );
+		$mine  = (int) get_term_by( 'name', 'my-theme', 'wp_theme' )->term_taxonomy_id;
+		$their = (int) get_term_by( 'name', 'other-theme', 'wp_theme' )->term_taxonomy_id;
+		$table = $GLOBALS['wpdb']->term_relationships;
+		add_filter( 'posts_join', static fn( $join ) => str_replace( "JOIN $table ON", "JOIN (SELECT object_id, IF(term_taxonomy_id = $their, $mine, term_taxonomy_id) AS term_taxonomy_id FROM $table) AS $table ON", $join ) );
+
+		$this->assertSame( array( $other ), $this->find( 'footer' ) );
+	}
+
+	/**
+	 * @dataProvider data_vars_that_replace_the_names
+	 *
+	 * @param string $key Name of the query variable.
+	 */
+	public function test_a_plugin_can_look_for_another_name( $key ) {
+		$header = $this->create( 'header' );
+		add_action(
+			'pre_get_posts',
+			static function ( $query ) use ( $key, $header ) {
+				$query->set( $key, 'name' === $key ? 'header' : $header );
+			}
+		);
+
+		$this->assertSame( array( $header ), $this->find( 'footer' ) );
+	}
+
+	public static function data_vars_that_replace_the_names() {
+		return array(
+			'name'    => array( 'name' ),
+			'page_id' => array( 'page_id' ),
+		);
+	}
+
+	public function test_names_that_are_not_a_list_do_not_count() {
+		$header = $this->create( 'header' );
+
+		$this->assertSame( array( $header ), $this->find( '', array( 'post_name__in' => 'footer' ) ) );
+	}
+
+	public function test_a_query_without_the_cache_asks_the_database() {
+		global $wpdb;
+		$header = $this->create( 'header' );
+		$this->assertSame( array(), $this->find( 'footer' ) );
+		$wpdb->update( $wpdb->posts, array( 'post_name' => 'footer' ), array( 'ID' => $header ) );
+
+		$this->assertSame(
+			array( $header ),
+			$this->find(
+				'footer',
+				array(
+					'cache_results' => false,
+					'fields'        => 'ids',
+				)
+			)
+		);
+	}
+
 	public static function data_filters() {
 		return array(
 			'posts_where'       => array( 'posts_where' ),
