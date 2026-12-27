@@ -173,7 +173,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: ${{ fromJSON( github.event.pull_request.draft && '["PHP", "e2e a few"]' || '["PHP", "e2e 1/8", "e2e 2/8", "e2e 3/8", "e2e 4/8", "e2e 5/8", "e2e 6/8", "e2e 7/8", "e2e 8/8", "e2e in other browsers and in a network"]' ) }}
+        name: ${{ fromJSON( github.event.pull_request.draft && '["PHP", "e2e a few"]' || '["PHP", "e2e 1/10", "e2e 2/10", "e2e 3/10", "e2e 4/10", "e2e 5/10", "e2e 6/10", "e2e 7/10", "e2e 8/10", "e2e 9/10", "e2e 10/10", "e2e in other browsers and in a network"]' ) }}
     steps:
       # The commit before is the base of a pull request, to find the tests that it changes.
       - id: checkout
@@ -188,6 +188,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      # The images of the containers load while the next steps run. A later step waits for them.
+      - run: |
+          cp --no-clobber .env.example .env
+          docker compose pull --quiet wordpress-develop php mysql cli > /dev/null 2>&1 &
       - uses: ./.github/actions/slopfork-install
       - &download-build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -202,17 +206,24 @@ jobs:
           echo "PHP_FPM_GID=$(id -g)" >> "$GITHUB_ENV"
       - *packages
       - *use-packages
-      # Both mostly wait for a server, so they run at the same time. Composer runs once for all copies.
+      # Both mostly wait for a server, so they run at the same time. Composer is only for PHPUnit, and runs once for all
+      # copies. The tests use Chromium without a window, which is a smaller download of its own.
       - run: |
-          npm run env:composer -- update --no-interaction &
+          {
+            node tools/local-env/scripts/docker.js pull --quiet wordpress-develop php mysql cli
+            if [[ "$PHPUNIT" == true ]]; then
+              npm run env:composer -- update --no-interaction
+            fi
+          } &
           if [[ "$BROWSER" == true ]]; then
-            npm exec --no -- playwright install --with-deps chromium
+            npm exec --no -- playwright install --with-deps --only-shell chromium
           fi
           wait $!
         env:
           BROWSER: ${{ startsWith( matrix.name, 'e2e' ) }}
+          PHPUNIT: ${{ startsWith( matrix.name, 'PHP' ) || startsWith( matrix.name, 'e2e in other' ) }}
       # Several parts at the same time, each with its own WordPress.
-      - run: tools/slopfork/in-copies.sh "$COPIES" "npm run env:start && npm run env:install && tools/slopfork/core-tests.sh '$NAME'"
+      - run: tools/slopfork/in-copies.sh "$COPIES" "tools/slopfork/core-tests.sh '$NAME'"
         env:
           COPIES: ${{ matrix.name == 'PHP' && 4 || startsWith( matrix.name, 'e2e in other' ) && 2 || 3 }}
           NAME: ${{ matrix.name }}

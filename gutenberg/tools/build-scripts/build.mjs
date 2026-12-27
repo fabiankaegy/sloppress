@@ -129,20 +129,22 @@ async function build() {
 		 * Emit declarations without type checking; `npm run typecheck` owns
 		 * that. Only parse and declaration emit errors can fail this step.
 		 */
-		console.log( '\n📘 Building TypeScript types...\n' );
-		const tsStartTime = Date.now();
-		await exec( 'tsc', [
-			'--build',
-			'tsconfig.build.json',
-			'--noCheck',
-		] ).catch( () => {
-			console.error(
-				'\n❌ TypeScript declaration emit failed. Try cleaning up first: `npm run clean:package-types`'
-			);
-			throw new Error( 'TypeScript declaration emit failed' );
-		} );
-		const buildTime = Date.now() - tsStartTime;
-		console.log( `   ✔ Built TypeScript types (${ buildTime }ms)` );
+		if ( process.env.GUTENBERG_SKIP_TYPES !== 'true' ) {
+			console.log( '\n📘 Building TypeScript types...\n' );
+			const tsStartTime = Date.now();
+			await exec( 'tsc', [
+				'--build',
+				'tsconfig.build.json',
+				'--noCheck',
+			] ).catch( () => {
+				console.error(
+					'\n❌ TypeScript declaration emit failed. Try cleaning up first: `npm run clean:package-types`'
+				);
+				throw new Error( 'TypeScript declaration emit failed' );
+			} );
+			const buildTime = Date.now() - tsStartTime;
+			console.log( `   ✔ Built TypeScript types (${ buildTime }ms)` );
+		}
 
 		console.log( '\n📦 Building vendor files...' );
 		await exec( 'node', [
