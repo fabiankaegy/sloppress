@@ -292,17 +292,27 @@
 
 .wp-lightbox-overlay {
 	position: fixed;
-	top: 0;
-	left: 0;
-	z-index: 100000;
+	inset: 0;
 	overflow: hidden;
+	margin: 0;
+	border: 0;
+	padding: 0;
+	background: none;
+	color: inherit;
 	width: 100%;
+	max-width: none;
+	max-height: none;
 	// Follows the visible area, so browser toolbars don't cover the image or
 	// the navigation buttons.
 	height: 100dvh;
 	box-sizing: border-box;
 	visibility: hidden;
 	cursor: zoom-out;
+
+	// The scrim is an element, because it has the color of the theme.
+	&::backdrop {
+		background: none;
+	}
 
 	.wp-lightbox-close-button {
 		font-family: inherit;
