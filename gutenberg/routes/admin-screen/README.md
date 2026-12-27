@@ -125,7 +125,7 @@ Where the form for a new item is depends on the form:
 Every form looks the same, on a page and in a panel, no matter whether it is for settings, a new item, or one that exists.
 
 - **Sections, no cards.** A section has its heading at the start, one sentence below it that says what it is for, and the fields next to it. On a phone, and in a panel, the fields are below the heading. A line is between two sections. A short form in a panel, such as the one to add a category, needs no sections.
-- **Fields** have their label above them, and what explains them below. Two short ones that belong together, such as a first and a last name, share a line. A form does not get wider than its fields need.
+- **Fields** have their label above them, and what explains them below. Two short ones that belong together, such as a first and a last name, share a line. A field is as wide as what goes into it: a text has the whole width, a choice or a password half of it, and a number has room for its digits, with what it counts next to it (`unit` in the layout of a classic form). An address or a format in a text is quiet text, and not in a gray box.
 - **A switch** is for something that is on or off. A checkbox is for picking several, or for agreeing to something.
 - **A required field** says "(required)" after its label. A star would need a text that explains it.
 - **One footer,** in the color of the panel, with a line above it. It stays in view. `AdminPanel` has it as `footer`, and the class `admin-app__form-footer` is for a form that is the whole page. Do not add styles for the buttons in it.

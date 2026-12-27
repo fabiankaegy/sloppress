@@ -114,17 +114,100 @@
 
 /* What a choice means, such as the address that a permalink structure makes. */
 .admin-app .admin-app__section-fields fieldset > label:has(input) + .description {
-	margin: 0 0 var(--wpds-dimension-gap-sm);
+	margin: calc(-1 * var(--wpds-dimension-gap-xs)) 0 var(--wpds-dimension-gap-sm);
 	padding-inline-start: var(--wpds-dimension-padding-2xl);
 }
 
-.admin-app .admin-app__section-fields .description code {
+/* An address or a format in a text is quiet, and not in a box of its own, also in what plugins write. */
+.admin-app .admin-app__section :not(pre) > code {
 	padding: 0;
 	background: none;
-	color: inherit;
+	color: var(--wpds-color-foreground-content-neutral-weak);
 	font-family: inherit;
 	font-size: inherit;
 	overflow-wrap: anywhere;
+}
+
+/* The word is smaller than the label, but must not make its line higher than the one of the field next to it. */
+.admin-app .admin-app__section-fields th .description {
+	margin: 0;
+	line-height: 1;
+}
+
+/* The date and time. The text above has the local time and the link already. */
+
+.admin-app__section-fields fieldset > input.small-text + br + p {
+	padding-block-start: var(--wpds-dimension-padding-sm);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+
+	strong {
+		font-weight: inherit;
+	}
+}
+
+.admin-app__section-fields :is(#local-time, .date-time-doc) {
+	display: none;
+}
+
+/* The form for an application password, which is not in a table. */
+.admin-app .admin-app__section-fields .create-application-password {
+
+	.form-field {
+		max-width: none;
+		margin: 0;
+	}
+
+	label {
+		display: block;
+		margin-block-end: var(--wpds-dimension-gap-sm);
+		padding: 0;
+		font: var(--wp-admin-text-label);
+	}
+
+	.button {
+		margin-block-start: var(--wpds-dimension-gap-lg);
+	}
+}
+
+@container (width > 480px) {
+	#wp-admin-app .admin-app__section-fields .create-application-password input {
+		width: calc(50% - var(--wpds-dimension-gap-lg) / 2);
+	}
+}
+
+/* Long lists of words can grow, but do not start with the height of a page. */
+.admin-app__section-fields textarea[rows="10"] {
+	height: 120px;
+}
+
+/* The pictures of people without one are next to each other. */
+.admin-app .admin-app__section-fields .defaultavatarpicker fieldset {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-lg);
+
+	> :is(legend, p) {
+		grid-column: 1 / -1;
+	}
+
+	> p {
+		margin-block-end: var(--wpds-dimension-gap-xs);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+
+	label {
+		display: flex;
+		gap: var(--wpds-dimension-gap-sm);
+		align-items: center;
+	}
+
+	input {
+		margin: 0;
+	}
+
+	img {
+		border-radius: var(--wpds-border-radius-sm);
+	}
 }
 
 @media (max-width: 782px) {

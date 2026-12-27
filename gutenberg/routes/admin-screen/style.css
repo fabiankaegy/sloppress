@@ -158,6 +158,18 @@
 
 /* The form next to a list. */
 
+/* The same rhythm as in the other forms. */
+.admin-app__side .form-field {
+	margin: 0 0 var(--wpds-dimension-gap-lg);
+	padding: 0;
+
+	> label {
+		display: block;
+		margin-block-end: var(--wpds-dimension-gap-sm);
+		padding: 0;
+	}
+}
+
 /* The panel has the space above the first field. */
 .admin-app__side form > .form-field:first-of-type {
 	margin-block-start: 0;
@@ -299,6 +311,12 @@
 	margin-block-start: var(--wpds-dimension-gap-lg);
 }
 
+.admin-app .admin-app__section-fields > label {
+	display: block;
+	margin-block-end: var(--wpds-dimension-gap-sm);
+	font: var(--wp-admin-text-label);
+}
+
 .admin-app .admin-app__section-fields > :is([type="checkbox"], [type="radio"]) {
 	margin-block: calc(var(--wpds-dimension-gap-lg) + 2px) 0;
 	vertical-align: top;
@@ -308,7 +326,9 @@
 .admin-app .admin-app__section-fields > :is([type="checkbox"], [type="radio"]) + label {
 	display: inline-block;
 	width: calc(100% - 32px);
+	margin-block-end: 0;
 	margin-inline-start: var(--wpds-dimension-gap-xs);
+	font: var(--wp-admin-text-body);
 	vertical-align: top;
 }
 
@@ -398,6 +418,24 @@
 
 #wp-admin-app .admin-app__section-fields td :is(input.small-text, input.tiny-text) {
 	width: 9em;
+	padding-inline: var(--wpds-dimension-padding-md);
+}
+
+/* What the number counts. */
+.admin-app__unit {
+	margin-inline-start: var(--wpds-dimension-gap-xs);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+/* A choice is short, so it is as wide as one of two fields. The word "code" in a class is about addresses here. */
+@container (width > 480px) {
+	#wp-admin-app .admin-app__section-fields .form-table > tbody > tr:not(.admin-app__half) > td > select {
+		width: calc(50% - var(--wpds-dimension-gap-lg) / 2);
+	}
+}
+
+#wp-admin-app .admin-app__section-fields :is(input.code:not([name="permalink_structure"]), [name="ping_sites"]) {
+	font-family: inherit;
 }
 
 /* One choice per line. The classic form has line breaks for that. */
@@ -439,22 +477,124 @@
 	padding-inline-start: calc(var(--wpds-dimension-size-md) + var(--wpds-dimension-gap-sm));
 }
 
-.admin-app__section-fields .available-structure-tags ul {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--wpds-dimension-gap-sm);
-	margin: var(--wpds-dimension-gap-sm) 0 0;
+/* They are parts of the address and no actions, so they look like it. */
+.admin-app__section-fields .available-structure-tags {
+
+	legend {
+		padding: 0;
+	}
+
+	ul {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--wpds-dimension-gap-xs);
+		margin: var(--wpds-dimension-gap-sm) 0 0;
+	}
+
+	.button:not(.active, :hover) {
+		border-color: transparent;
+		background: var(--wpds-color-background-surface-neutral-weak);
+	}
+
+	.button {
+		min-height: var(--wpds-dimension-size-sm);
+		padding: 2px var(--wpds-dimension-padding-sm);
+		box-shadow: none;
+		font: var(--wp-admin-text-code);
+
+		@media (pointer: coarse) {
+			min-height: var(--wpds-dimension-size-lg);
+		}
+	}
 }
 
-/* The preview of a widget area, a password or an icon is as wide as the other fields. */
+/* The button that shows a password is in its field, as on the login page. */
 .admin-app__section-fields .wp-pwd {
+	position: relative;
 	display: block;
 	max-width: none;
+
+	.password-input-wrapper {
+		display: block;
+	}
+
+	input {
+		padding-inline-end: var(--wpds-dimension-size-lg);
+	}
+
+	.button.wp-hide-pw {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-end: 0;
+		justify-content: center;
+		width: 40px;
+		min-width: 0;
+		height: 40px;
+		padding: 0;
+		border-color: transparent;
+		background: none;
+
+		.text {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+	}
+
+	.button.wp-cancel-pw {
+		margin-block-start: var(--wpds-dimension-gap-sm);
+	}
 }
 
-/* How strong it is only shows up with a password, so there is always room for that line. */
-.admin-app__section-fields #pass-strength-result {
+@container (width > 480px) {
+	.admin-app__section-fields .wp-pwd:has(#pass-strength-result) {
+		width: calc(50% - var(--wpds-dimension-gap-lg) / 2);
+	}
+}
+
+/*
+ * How strong it is only shows up with a password, so there is always room for that line. The bar above
+ * the word gets longer and changes its color.
+ */
+.admin-app .admin-app__section-fields #pass-strength-result {
+	--strength: 0%;
+
 	display: block !important;
+	width: auto;
+	margin: var(--wpds-dimension-gap-sm) 0 0;
+	padding: var(--wpds-dimension-padding-sm) 0 0;
+	border: 0;
+	border-radius: 0;
+	background: linear-gradient(var(--strength-color, transparent) 0 0) no-repeat 0 0 / var(--strength) 3px;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: var(--wp-admin-text-small);
+	text-align: start;
+	opacity: 1;
+
+	&:is(.short, .bad) {
+		--strength: 25%;
+		--strength-color: var(--wpds-color-foreground-content-error-weak);
+	}
+
+	&.bad {
+		--strength: 50%;
+	}
+
+	&.good {
+		--strength: 75%;
+		--strength-color: var(--wpds-color-foreground-content-warning-weak);
+	}
+
+	&.strong {
+		--strength: 100%;
+		--strength-color: var(--wpds-color-foreground-content-success-weak);
+	}
+
+	&:dir(rtl) {
+		background-position: 100% 0;
+	}
 }
 
 .admin-app__section-fields #pass-strength-result:empty::before {
