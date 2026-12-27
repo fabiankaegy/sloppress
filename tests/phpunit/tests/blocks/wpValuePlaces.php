@@ -265,9 +265,9 @@ class Tests_Blocks_wpValuePlaces extends WP_UnitTestCase {
 		$this->assertSame( array( true, false, false ), array_map( 'boolval', array_column( $places, 'blocked' ) ) );
 
 		add_shortcode( 'form', '__return_empty_string' );
-		$places = $this->find( '240 €', "<!-- wp:paragraph -->\n<p>[form 240 €] [form=240 €] [form]240 €[/form] [about 240 €]</p>\n<!-- /wp:paragraph -->" );
+		$places = $this->find( '240 €', "<!-- wp:paragraph -->\n<p>[form 240 €] [form=240 €] [form]240 €[/form] [about 240 €] [form list='[' price='240 €']</p>\n<!-- /wp:paragraph -->" );
 		remove_shortcode( 'form' );
-		$this->assertSame( array( true, true, false, false ), array_map( 'boolval', array_column( $places, 'blocked' ) ) );
+		$this->assertSame( array( true, true, false, false, true ), array_map( 'boolval', array_column( $places, 'blocked' ) ) );
 	}
 
 	/**

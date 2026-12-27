@@ -852,9 +852,16 @@ final class WP_Value_Places {
 	 * @param int    $start Where the place starts.
 	 */
 	private static function is_in_shortcode( string $text, int $start ): bool {
-		$text = substr( $text, 0, $start );
-		$open = strrpos( $text, '[' );
-		return false !== $open && preg_match( '/^\[([^\s\]=\/"\']+)([^\]]*)$/', substr( $text, $open ), $matches ) && ( str_contains( $matches[2], '=' ) || shortcode_exists( $matches[1] ) );
+		// A shortcode ends at the first `]`, and there can be a `[` in its attributes.
+		$text  = substr( $text, 0, $start );
+		$close = strrpos( $text, ']' );
+		$text  = substr( $text, false === $close ? 0 : $close + 1 );
+		$open  = strpos( $text, '[' );
+		if ( false === $open ) {
+			return false;
+		}
+		preg_match_all( '/\[([^\s\[\]=\/"\']+)/', substr( $text, $open ), $matches );
+		return array_any( array_unique( $matches[1] ), 'shortcode_exists' ) || (bool) preg_match( '/\[[^\s\[\]=\/"\']+[^\[\]=]*=/', $text );
 	}
 
 	/**

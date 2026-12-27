@@ -194,6 +194,7 @@ final class WP_Abilities_Value_Update {
 						'elsewhere'       => $list + array( 'description' => __( 'Where the value is too, but only a person can change it.' ) ),
 						'elsewhere_count' => array( 'type' => 'integer' ),
 						'others'          => $list + array( 'description' => __( 'Items that stayed as they are, with the reason.' ) ),
+						'other_count'     => array( 'type' => 'integer' ),
 						'live'            => array(
 							'type'        => 'integer',
 							'description' => __( 'How many places show the site fact now.' ),
@@ -300,6 +301,19 @@ final class WP_Abilities_Value_Update {
 		$plan = wp_is_uuid( $id ) ? get_transient( self::PLACES . $id ) : false;
 		$app  = WP_Change_Log::get_app();
 		return is_array( $plan ) && get_current_user_id() === $plan['user'] && ( ! array_filter( $app ) || $app === $plan['app'] ) ? $plan : null;
+	}
+
+	/**
+	 * Returns all places that only a person can change, for a screen. The answer of the ability has only the first ones.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $check ID of the search.
+	 * @return array[]|null Each with a `title` and a `reason`, and maybe `type`, `id` and `status`, or null if the current user
+	 *                      has no such search.
+	 */
+	public static function get_elsewhere( string $check ): ?array {
+		return self::get_plan( $check )['elsewhere'] ?? null;
 	}
 
 	/**
@@ -955,9 +969,10 @@ final class WP_Abilities_Value_Update {
 			'items'      => $names( $result['items'] ),
 		) + array_filter(
 			array(
-				'others' => $names( $result['others'] ),
-				'live'   => '' === $fact ? 0 : self::count_live( $result['items'], $fact ),
-				'hint'   => '' === $fact && $count > 2 && ! $facts && current_user_can( 'manage_options' ) ? __( 'Offer the person to make this a site fact, so that the next change is one field at Settings → Site facts: `find` the new value, and then send the `check` with the same value as `replace`, and a name as `fact`.' ) : '',
+				'others'      => $names( $result['others'] ),
+				'other_count' => count( $result['others'] ),
+				'live'        => '' === $fact ? 0 : self::count_live( $result['items'], $fact ),
+				'hint'        => '' === $fact && $count > 2 && ! $facts && current_user_can( 'manage_options' ) ? __( 'Offer the person to make this a site fact, so that the next change is one field at Settings → Site facts: `find` the new value, and then send the `check` with the same value as `replace`, and a name as `fact`.' ) : '',
 			)
 		);
 	}

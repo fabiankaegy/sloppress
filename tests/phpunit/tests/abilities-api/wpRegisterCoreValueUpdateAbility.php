@@ -365,6 +365,42 @@ class Tests_Abilities_API_WpRegisterCoreValueUpdateAbility extends WP_UnitTestCa
 		$this->assertArrayNotHasKey( 'elsewhere', $this->run_ability( array( 'find' => '240 €' ) ) );
 	}
 
+	public function test_says_how_many_items_are_not_in_the_answer() {
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		$theirs = self::factory()->post->create_many( 22, array( 'post_content' => self::p( '240 €' ) ) );
+		$own    = self::factory()->post->create_many(
+			22,
+			array(
+				'post_content' => self::p( '240 €' ),
+				'post_author'  => $author,
+			)
+		);
+		wp_set_current_user( $author );
+		$found = $this->run_ability( array( 'find' => '240 €' ) );
+		$this->assertSame( array( 20, 22 ), array( count( $found['elsewhere'] ), $found['elsewhere_count'] ) );
+		$this->assertEqualSets( $theirs, array_column( WP_Abilities_Value_Update::get_elsewhere( $found['check'] ), 'id' ) );
+
+		foreach ( $own as $id ) {
+			wp_update_post(
+				array(
+					'ID'           => $id,
+					'post_content' => self::p( 'Now 240 €' ),
+				)
+			);
+		}
+		$this->answer();
+		$changed = $this->run_ability(
+			array(
+				'check'   => $found['check'],
+				'replace' => '260 €',
+			)
+		);
+		$this->assertSame( array( 0, 20, 22 ), array( $changed['count'], count( $changed['others'] ), $changed['other_count'] ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertNull( WP_Abilities_Value_Update::get_elsewhere( $found['check'] ), 'The search of somebody else.' );
+	}
+
 	public function test_an_editor_can_not_change_facts_and_an_author_only_their_posts() {
 		wp_save_site_fact( 'Course', '240 €' );
 		$theirs = self::create( self::p( '240 €' ) );
