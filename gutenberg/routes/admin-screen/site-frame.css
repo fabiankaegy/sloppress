@@ -66,3 +66,35 @@
 		--width: 100cqw;
 	}
 }
+
+/* On a phone, the title has a line with the main button, and the switch has the one below. A header
+   without a switch, such as that of a pattern, has room for all in one line. */
+@container admin-app-surface (width < 480px) {
+	.admin-app__page-header-content:has(.admin-app__preview-actions > .components-base-control) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+	}
+
+	.admin-app__page-header-actions:has(> .admin-app__preview-actions > .components-base-control),
+	.admin-app__preview-actions:has(> .components-base-control) {
+		display: contents;
+	}
+
+	.admin-app__preview-actions > .components-base-control {
+		grid-row: 2;
+		grid-column: 1 / -1;
+	}
+
+	.admin-app__preview-actions > .components-base-control .components-toggle-group-control {
+		width: 100%;
+
+		> div {
+			flex: 1;
+		}
+
+		button {
+			width: 100%;
+		}
+	}
+}
