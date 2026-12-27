@@ -48,7 +48,7 @@ function getFocusableElements( ref: HTMLElement ): HTMLElement[] {
  * Opens a submenu to the other side when it does not fit into the window.
  *
  * It runs while the submenu opens, before the browser paints it. It leaves out
- * submenus that a theme places on its own, and those that do not fit there either.
+ * submenus that a theme moved to the side, and those that do not fit there either.
  *
  * @param ref The menu item, or an element in it.
  */
@@ -70,27 +70,28 @@ function keepSubmenuInWindow( ref: HTMLElement ) {
 	};
 	place( '', '' );
 	const { position, top, left, right } = window.getComputedStyle( submenu );
-	// In a submenu that opened to the other side, the next one goes on there.
-	const goesOn =
-		item.parentElement?.style.left || item.parentElement?.style.right;
-	if ( position !== 'absolute' || ( ! goesOn && fits() ) ) {
-		return;
-	}
-
 	// The styles of the block only use the edges of the item, and its border.
 	const isEdge = ( value: string, size: number ) =>
 		[ -1, 0, size ].some(
 			( edge ) => Math.abs( parseFloat( value ) - edge ) < 1
 		);
-	if ( ! isEdge( top, item.clientHeight ) ) {
+	// In a submenu that opened to the other side, the next one goes on there.
+	// With the `top` of a theme, it only does when it has to.
+	const outer = item.parentElement?.style;
+	const goesOn =
+		( outer?.left || outer?.right ) && isEdge( top, item.clientHeight );
+	if ( position !== 'absolute' || ( ! goesOn && fits() ) ) {
 		return;
 	}
+
+	const width = submenu.offsetWidth;
 	if ( isEdge( left, item.clientWidth ) ) {
 		place( 'auto', left );
 	} else if ( isEdge( right, item.clientWidth ) ) {
 		place( right, 'auto' );
 	}
-	if ( ! fits() ) {
+	// It gets narrower when a theme has its side with `!important`.
+	if ( ! fits() || submenu.offsetWidth < width - 5 ) {
 		place( '', '' );
 	}
 }
