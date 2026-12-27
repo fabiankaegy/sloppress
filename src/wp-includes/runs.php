@@ -533,8 +533,9 @@ function _wp_finish_request(): bool {
  * @access private
  */
 function _wp_continue_runs_after_visit(): void {
-	// Nothing is scheduled on a site without runs, and this only reads an option that is loaded already.
-	$due = wp_next_scheduled( WP_Run_Worker::CRON_HOOK );
+	// Nothing is scheduled on a site without runs, and this only reads an option that is loaded already. Every visit
+	// gets here, so this is not `WP_Run_Worker::CRON_HOOK`, which would load that class.
+	$due = wp_next_scheduled( 'wp_continue_runs' );
 	if ( ! $due || wp_doing_cron() || wp_installing() || ! _wp_finish_request() ) {
 		return;
 	}
