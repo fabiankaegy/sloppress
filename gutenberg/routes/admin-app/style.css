@@ -1417,3 +1417,24 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 .admin-app .dataviews-wrapper > .dataviews-layout__container:first-child > .dataviews-view-list__group {
 	padding-block-start: var(--wpds-dimension-padding-xl);
 }
+
+/*
+ * With room for it, the filters are next to the search, and not below it. So a list starts one row higher. They
+ * can have several lines, which then start below the first filter.
+ */
+@container dataviews-wrapper (width >= 760px) {
+	.admin-app .dataviews__view-actions + .dataviews-filters__container {
+		width: auto;
+		min-height: calc(var(--wpds-dimension-size-md) + var(--wpds-dimension-padding-lg));
+		margin-block-start: calc(-1 * (var(--wpds-dimension-size-md) + var(--wpds-dimension-padding-lg)));
+		/* The buttons for the view are at the end. */
+		margin-inline: calc(var(--wpds-dimension-padding-2xl) + var(--admin-app-search-width) + var(--wpds-dimension-gap-lg)) calc(2 * var(--wpds-dimension-size-md) + 2 * var(--wpds-dimension-padding-2xl));
+		padding-inline: 0;
+	}
+}
+
+@container dataviews-wrapper (760px <= width < 1000px) {
+	.admin-app :is(.dataviews__view-actions, .dataviews-filters__container) {
+		--admin-app-search-width: 240px;
+	}
+}
