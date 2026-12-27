@@ -170,13 +170,13 @@
 }
 
 @container (width > 480px) {
-	#wp-admin-app .admin-app__section-fields .create-application-password input {
+	#wp-admin-app .admin-app__section-fields [name="new_application_password_name"] {
 		width: calc(50% - var(--wpds-dimension-gap-lg) / 2);
 	}
 }
 
 /* Long lists of words can grow, but do not start with the height of a page. */
-.admin-app__section-fields textarea[rows="10"] {
+.admin-app__section-fields :is([name="moderation_keys"], [name="disallowed_keys"]) {
 	height: 120px;
 }
 

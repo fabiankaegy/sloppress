@@ -778,15 +778,17 @@ function wp_admin_app_take_form_row( $form, $holder, $name, $changes ) {
 		if ( ! $row ) {
 			$controls = iterator_to_array( $form->querySelectorAll( sprintf( ':is(input, select, textarea)[name="%s"]:not([type="hidden"])', $name ) ) );
 			$row      = $controls ? $controls[0]->closest( 'tr' ) : null;
-			if ( ! $controls || ( ! $row && ! isset( $changes['label'] ) ) ) {
-				return null;
+			if ( ! $row && 1 === count( $controls ) && isset( $changes['label'] ) && ! $controls[0]->matches( '[type="checkbox"], [type="radio"]' ) ) {
+				// It is not in a table, and its label can be a whole paragraph. The layout has a short one.
+				if ( ! $controls[0]->id ) {
+					$controls[0]->id = 'admin-app-' . sanitize_html_class( $name );
+				}
+				$label = $document->createElement( 'label' );
+				$label->setAttribute( 'for', $controls[0]->id );
+				$row = wp_admin_app_create_form_row( $document, $label, $controls[0] );
 			}
 			if ( ! $row ) {
-				// It is not in a table, and its label can be a whole paragraph.
-				$label              = $document->createElement( 'label' );
-				$label->textContent = $changes['label'];
-				$label->setAttribute( 'for', $controls[0]->id );
-				return wp_admin_app_create_form_row( $document, $label, $controls[0] );
+				return null;
 			}
 			$table = $row->closest( 'table.form-table' );
 			foreach ( $row->querySelectorAll( ':is(input, select, textarea)[name]:not([type="hidden"])' ) as $control ) {

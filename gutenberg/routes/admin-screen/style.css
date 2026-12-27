@@ -518,8 +518,8 @@
 		display: block;
 	}
 
-	input {
-		padding-inline-end: var(--wpds-dimension-size-lg);
+	.password-input-wrapper input {
+		padding-inline: var(--wpds-dimension-padding-md) var(--wpds-dimension-size-lg);
 	}
 
 	.button.wp-hide-pw {
@@ -543,8 +543,27 @@
 		}
 	}
 
+	/* The password is from left to right in all languages, and this is where it ends. */
+	&:dir(rtl) .button.wp-hide-pw {
+		inset-inline: 0 auto;
+	}
+
+	/* On a phone, WordPress makes an icon of it, in the field. */
 	.button.wp-cancel-pw {
+		position: static;
+		width: auto;
+		height: auto;
 		margin-block-start: var(--wpds-dimension-gap-sm);
+		padding: 0 var(--wpds-dimension-padding-md);
+		border-color: var(--wpds-color-stroke-interactive-neutral);
+
+		.dashicons {
+			display: none;
+		}
+
+		.text {
+			display: inline;
+		}
 	}
 }
 
@@ -593,6 +612,7 @@
 	}
 
 	&:dir(rtl) {
+		/*rtl:ignore*/
 		background-position: 100% 0;
 	}
 }
