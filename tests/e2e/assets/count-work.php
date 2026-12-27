@@ -8,9 +8,9 @@
 // Each test writes this file with another name, and they stay.
 if ( isset( $_SERVER['HTTP_X_E2E_COUNT_WORK'] ) && ! defined( 'E2E_COUNT_WORK' ) ) {
 	define( 'E2E_COUNT_WORK', true );
-	if ( 'start' === $_SERVER['HTTP_X_E2E_COUNT_WORK'] ) {
+	if ( in_array( $_SERVER['HTTP_X_E2E_COUNT_WORK'], array( 'untouched', 'opened' ), true ) ) {
 		// Opening the editor or Styles creates a term for the theme. From then on, each page looks for changes of its
-		// styles and templates, with six queries. So the number depended on the tests that ran before.
+		// styles and templates. Nearly every real site has it, so both have a budget.
 		add_action(
 			'wp_loaded',
 			static function () {
@@ -22,6 +22,11 @@ if ( isset( $_SERVER['HTTP_X_E2E_COUNT_WORK'] ) && ! defined( 'E2E_COUNT_WORK' )
 					)
 				) as $term_id ) {
 					wp_delete_term( $term_id, 'wp_theme' );
+				}
+				if ( 'opened' === $_SERVER['HTTP_X_E2E_COUNT_WORK'] ) {
+					// The same as the editor does. Only administrators can create the term.
+					wp_set_current_user( 1 );
+					WP_Theme_JSON_Resolver::get_user_global_styles_post_id();
 				}
 			}
 		);

@@ -97,16 +97,13 @@ test.describe( 'The budget of the front end', () => {
 				storageState: { cookies: [], origins: [] },
 				extraHTTPHeaders: { 'X-E2E-Count-Work': '1' },
 			} );
-			await visitor.get( '/', {
-				headers: { 'X-E2E-Count-Work': 'start' },
-			} );
 			const getSize = async ( url ) =>
 				gzipSync( await ( await visitor.get( url ) ).body() ).length /
 				1000;
 
 			const all = {};
 			const problems = [];
-			for ( const [ name, path ] of Object.entries( paths ) ) {
+			const measure = async ( name, path ) => {
 				// The first visits fill caches in the database.
 				let html, work;
 				for ( let index = 0; index < 3; index++ ) {
@@ -132,7 +129,7 @@ test.describe( 'The budget of the front end', () => {
 					Math.round(
 						(
 							await Promise.all( [ ...urls ].map( getSize ) )
-						 ).reduce( ( a, b ) => a + b, 0 )
+						).reduce( ( a, b ) => a + b, 0 )
 					);
 				const used = {
 					queries: work.queries,
@@ -165,6 +162,20 @@ test.describe( 'The budget of the front end', () => {
 						);
 					}
 				}
+			};
+			// Nobody has changed anything in the editor yet.
+			await visitor.get( '/', {
+				headers: { 'X-E2E-Count-Work': 'untouched' },
+			} );
+			for ( const [ name, path ] of Object.entries( paths ) ) {
+				await measure( name, path );
+			}
+			// Somebody has opened Styles or the editor once, as on nearly every real site. The files are the same then.
+			await visitor.get( '/', {
+				headers: { 'X-E2E-Count-Work': 'opened' },
+			} );
+			for ( const [ name, path ] of Object.entries( paths ) ) {
+				await measure( `${ name }, Styles opened once`, path );
 			}
 			await visitor.dispose();
 
