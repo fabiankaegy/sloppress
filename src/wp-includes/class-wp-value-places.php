@@ -173,6 +173,8 @@ final class WP_Value_Places {
 	 *     @type string $where    `title`, `excerpt`, or the name of the block.
 	 *     @type string $written  How the value is written there.
 	 *     @type string $sentence The sentence around it.
+	 *     @type ?int   $position Where the value starts in it, counted as in JavaScript. All white space there is one
+	 *                            space. Null for an address that nobody sees.
 	 *     @type string $before   What comes before it, when there is no sentence. Often a heading.
 	 *     @type bool   $has_link Whether a link leads to the value, too.
 	 *     @type string $reason   Why it is not chosen from the start, see get_reasons(). Empty if it is.
@@ -402,7 +404,8 @@ final class WP_Value_Places {
 			if ( 'plain' === $format ) {
 				$changed = $this->read_plain( $name, $key, $value, $blocked, $mark );
 			} else {
-				list( $changed, $text ) = $this->read_html( $name, $key, $value, $mark, $blocked, in_array( 'cells', $path, true ) ? self::get_row( $texts, $path ) : '' );
+				list( $row, $cell )     = in_array( 'cells', $path, true ) ? self::get_row( $texts, $path ) : array( '', 0 );
+				list( $changed, $text ) = $this->read_html( $name, $key, $value, $mark, $blocked, $row, $cell );
 				if ( 'core/heading' === $name || ( '' !== $text && mb_strlen( $text ) <= 60 ) ) {
 					$this->before = $text;
 				}
@@ -435,11 +438,60 @@ final class WP_Value_Places {
 	 *
 	 * @param array[] $texts Texts of the table.
 	 * @param array   $path  Where the cell is, such as `body/2/cells/1/content`.
-	 * @return string Text.
+	 * @return array{0: string, 1: int} The text, and where the cell starts in it, in bytes.
 	 */
-	private static function get_row( array $texts, array $path ): string {
-		$row = array_slice( $path, 0, 2 );
-		return implode( ' | ', array_filter( array_map( static fn( array $text ): string => array() === array_diff_assoc( $row, $text[0] ) ? self::to_line( wp_strip_all_tags( $text[1] ) ) : '', $texts ), 'strlen' ) );
+	private static function get_row( array $texts, array $path ): array {
+		$row   = '';
+		$start = 0;
+		foreach ( $texts as list( $other, $value ) ) {
+			$text = array_slice( $path, 0, 2 ) === array_slice( $other, 0, 2 ) ? self::to_line( wp_strip_all_tags( $value ) ) : '';
+			if ( '' === $text ) {
+				continue;
+			}
+			$row  .= '' === $row ? '' : ' | ';
+			$start = $other === $path ? strlen( $row ) : $start;
+			$row  .= $text;
+		}
+		return array( $row, $start );
+	}
+
+	/**
+	 * Returns where a value is in the row of a table.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $row     Text of the row.
+	 * @param int    $from    Where to look, in bytes. The value is there, or a bit after it when the cell has several lines.
+	 * @param string $written How the value is written.
+	 * @return ?int Position as in `get_sentence()`, or null.
+	 */
+	private static function get_position_in_row( string $row, int $from, string $written ): ?int {
+		$start = strpos( $row, self::to_line( htmlspecialchars( $written ) ), min( $from, strlen( $row ) ) );
+		return false === $start ? null : self::count_characters( substr( $row, 0, $start ) );
+	}
+
+	/**
+	 * Counts characters as JavaScript does, because a screen marks the value in its sentence.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $text Text.
+	 * @return int Number. An emoji can be two or more.
+	 */
+	public static function count_characters( string $text ): int {
+		return intdiv( strlen( mb_convert_encoding( $text, 'UTF-16LE', 'UTF-8' ) ), 2 );
+	}
+
+	/**
+	 * Returns what is in front of a value in one line.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $text Text.
+	 * @return string Text, which can end with a space.
+	 */
+	private static function to_start( string $text ): string {
+		return ltrim( (string) preg_replace( '/\s+/u', ' ', $text ) );
 	}
 
 	/**
@@ -495,14 +547,15 @@ final class WP_Value_Places {
 	 * @param string $reason   Why it is not chosen from the start.
 	 * @param string $before   What comes before it.
 	 * @param string $blocked  Why it can not be changed.
+	 * @param ?int   $position Optional. Where the value starts in the sentence. Default null, when it is not in there.
 	 * @return string ID.
 	 */
-	private function add( string $where, string $key, string $written, string $sentence, string $reason, string $before, string $blocked ): string {
+	private function add( string $where, string $key, string $written, string $sentence, string $reason, string $before, string $blocked, ?int $position = null ): string {
 		for ( $number = $this->numbers[ $key ] ?? 0; ! isset( $id ) || isset( $this->places[ $id ] ); ++$number ) {
 			$id = 'v' . substr( md5( "$this->post_key $key $number" ), 0, 9 );
 		}
 		$this->numbers[ $key ] = $number;
-		$this->places[ $id ]   = array( 'has_link' => false ) + compact( 'id', 'where', 'written', 'sentence', 'before', 'reason', 'blocked' );
+		$this->places[ $id ]   = array( 'has_link' => false ) + compact( 'id', 'where', 'written', 'sentence', 'position', 'before', 'reason', 'blocked' );
 		return $id;
 	}
 
@@ -522,7 +575,9 @@ final class WP_Value_Places {
 	private function read_plain( string $where, string $key, string $text, string $blocked, string $mark = '', string $before = '' ): string {
 		$changes = array();
 		foreach ( $this->value->find( $text ) as $found ) {
-			$id = $this->add( $where, $key, $found['written'], self::get_sentence( $text, $found['start'], strlen( $found['written'] ) ), '' === $mark ? $found['doubt'] : $mark, $before, $blocked );
+			list( $sentence, $position ) = self::get_sentence( $text, $found['start'], strlen( $found['written'] ) );
+
+			$id = $this->add( $where, $key, $found['written'], $sentence, '' === $mark ? $found['doubt'] : $mark, $before, $blocked, $position );
 			if ( isset( $this->chosen[ $id ] ) ) {
 				$changes[] = array( $found['start'], strlen( $found['written'] ), $this->value->convert( $found['written'], $this->new_value ) );
 			}
@@ -544,9 +599,10 @@ final class WP_Value_Places {
 	 * @param string $mark    Why nothing in it is chosen, or an empty string.
 	 * @param string $blocked Why it can not be changed, or an empty string.
 	 * @param string $row     Optional. What to show in place of the sentence. Default empty string.
+	 * @param int    $cell    Optional. Where the HTML starts in that. Default 0.
 	 * @return array{0: string, 1: string} The HTML with the changes, and the text of its last line.
 	 */
-	private function read_html( string $where, string $key, string $html, string $mark, string $blocked, string $row = '' ): array {
+	private function read_html( string $where, string $key, string $html, string $mark, string $blocked, string $row = '', int $cell = 0 ): array {
 		list( $lines, $links, $code ) = self::split_html( $html );
 
 		$changes = array();
@@ -573,10 +629,13 @@ final class WP_Value_Places {
 				if ( ! $marks && self::is_in_quotes( $quotes, $start, $end ) ) {
 					$marks[] = 'quote';
 				}
-				$is_alone = trim( $text ) === $found['written'];
-				$sentence = '' === $row ? self::get_sentence( $text, $start, $end - $start ) : $row;
-				$id       = $this->add( $where, $key, $found['written'], $sentence, '' === $mark ? $marks[0] ?? $found['doubt'] : $mark, $is_alone && '' === $row ? $before : '', '' === $blocked && self::is_in_shortcode( $text, $start ) ? __( 'This is in a shortcode. Only a person can change it.' ) : $blocked );
-				$is_new   = isset( $this->chosen[ $id ] );
+				$is_alone                    = trim( $text ) === $found['written'];
+				list( $sentence, $position ) = '' === $row
+					? self::get_sentence( $text, $start, $end - $start )
+					: array( $row, self::get_position_in_row( $row, $cell + strlen( self::to_start( substr( $text, 0, $start ) ) ), $found['written'] ) );
+
+				$id     = $this->add( $where, $key, $found['written'], $sentence, '' === $mark ? $marks[0] ?? $found['doubt'] : $mark, $is_alone && '' === $row ? $before : '', '' === $blocked && self::is_in_shortcode( $text, $start ) ? __( 'This is in a shortcode. Only a person can change it.' ) : $blocked, $position );
+				$is_new = isset( $this->chosen[ $id ] );
 				foreach ( $line['links'] as list( $from, $to, $index ) ) {
 					if ( $from < $end && $to > $start && $this->value->is_link( $links[ $index ] ) ) {
 						$used[ $index ]                  = true;
@@ -599,6 +658,7 @@ final class WP_Value_Places {
 			$text = self::to_line( htmlspecialchars( $text ) );
 			if ( '' !== $text ) {
 				$before = $text;
+				$cell  += strlen( $text );
 			}
 		}
 		foreach ( $links as $index => $url ) {
@@ -612,7 +672,7 @@ final class WP_Value_Places {
 					$text = $inner_index === $index ? $line['text'] : $text;
 				}
 			}
-			$id = $this->add( $where, "$key link", self::read_link( $url ), self::get_sentence( $text, 0, 0 ), $mark, '', $blocked );
+			$id = $this->add( $where, "$key link", self::read_link( $url ), self::get_sentence( $text, 0, 0 )[0], $mark, '', $blocked );
 
 			$this->places[ $id ]['has_link'] = true;
 			if ( isset( $this->chosen[ $id ] ) ) {
@@ -622,7 +682,8 @@ final class WP_Value_Places {
 		foreach ( $code as $text ) {
 			// Such as data for search engines.
 			foreach ( $this->value->find( $text ) as $found ) {
-				$this->add( $where, "$key code", $found['written'], self::get_sentence( $text, $found['start'], strlen( $found['written'] ) ), 'code', '', __( 'This is in a script or a style. Only a person can change it.' ) );
+				list( $sentence, $position ) = self::get_sentence( $text, $found['start'], strlen( $found['written'] ) );
+				$this->add( $where, "$key code", $found['written'], $sentence, 'code', '', __( 'This is in a script or a style. Only a person can change it.' ), $position );
 			}
 		}
 
@@ -872,9 +933,10 @@ final class WP_Value_Places {
 	 * @param string $text   Text.
 	 * @param int    $start  Where the place starts.
 	 * @param int    $length How long it is.
-	 * @return string Sentence in one line. When it is too long, only what is close to the place.
+	 * @return array{0: string, 1: ?int} Sentence in one line. When it is too long, only what is close to the place. And
+	 *                                   where the place starts in it, see count_characters().
 	 */
-	private static function get_sentence( string $text, int $start, int $length ): string {
+	private static function get_sentence( string $text, int $start, int $length ): array {
 		// What is further away does not show.
 		$before = mb_strcut( $text, max( 0, $start - 1000 ), min( $start, 1000 ) );
 		$place  = substr( $text, $start, $length );
@@ -889,6 +951,9 @@ final class WP_Value_Places {
 		if ( mb_strlen( $after ) > $room ) {
 			$after = preg_replace( '/\s+\S*$/u', '', mb_substr( $after, 0, $room ) ) . '…';
 		}
-		return trim( (string) preg_replace( '/\s+/u', ' ', $before . $place . $after ) );
+		return array(
+			trim( (string) preg_replace( '/\s+/u', ' ', $before . $place . $after ) ),
+			$length ? self::count_characters( self::to_start( $before ) ) : null,
+		);
 	}
 }

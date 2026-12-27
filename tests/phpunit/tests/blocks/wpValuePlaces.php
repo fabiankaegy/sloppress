@@ -169,6 +169,53 @@ class Tests_Blocks_wpValuePlaces extends WP_UnitTestCase {
 		$this->assertSame( 'Others | 240 €', $cell['sentence'] );
 	}
 
+	/**
+	 * A screen marks the value in the sentence. Only a search for the text would find it in a longer number first.
+	 *
+	 * @dataProvider data_positions
+	 *
+	 * @param string $value    Value.
+	 * @param string $html     HTML of a paragraph, or the rows of a table.
+	 * @param array  $expected The sentences, with the value in brackets.
+	 */
+	public function test_the_position_says_where_the_value_is( string $value, string $html, array $expected ) {
+		$content = str_starts_with( $html, '<tr>' )
+			? "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><tbody>$html</tbody></table></figure>\n<!-- /wp:table -->"
+			: "<!-- wp:paragraph -->\n<p>$html</p>\n<!-- /wp:paragraph -->";
+		$marked  = array();
+		foreach ( $this->find( $value, $content ) as $place ) {
+			if ( null === $place['position'] ) {
+				$marked[] = $place['sentence'];
+				continue;
+			}
+			// Two bytes are what JavaScript counts as one.
+			$text     = mb_convert_encoding( $place['sentence'], 'UTF-16LE', 'UTF-8' );
+			$start    = 2 * $place['position'];
+			$end      = $start + strlen( mb_convert_encoding( preg_replace( '/\s+/u', ' ', $place['written'] ), 'UTF-16LE', 'UTF-8' ) );
+			$marked[] = implode( array_map( static fn( string $part ): string => mb_convert_encoding( $part, 'UTF-8', 'UTF-16LE' ), array( substr( $text, 0, $start ), "[\0", substr( $text, $start, $end - $start ), "]\0", substr( $text, $end ) ) ) );
+		}
+		$this->assertSame( $expected, $marked );
+	}
+
+	/**
+	 * @return array[]
+	 */
+	public static function data_positions(): array {
+		$many = str_repeat( 'many words in front of it, ', 20 );
+		return array(
+			'at the start'              => array( '240 €', '240 € per month.', array( '[240 €] per month.' ) ),
+			'after a longer number'     => array( '240 €', 'Not 1.240 €, but <strong>240 €</strong>.', array( 'Not 1.240 €, but [240 €].' ) ),
+			'a space that never breaks' => array( '240 €', "  It is\n 240&nbsp;€ now.", array( 'It is [240 €] now.' ) ),
+			'after an emoji'            => array( '240 €', '👩‍🎨 Ä 240 €', array( '👩‍🎨 Ä [240 €]' ) ),
+			'two in one sentence'       => array( '240 €', 'Now 240 €, then 240 € again.', array( 'Now [240 €], then 240 € again.', 'Now 240 €, then [240 €] again.' ) ),
+			'after a live value'        => array( '240 €', '<data class="wp-bit" value="core/site-facts">240 €</data> or 240 €', array( '240 € or [240 €]' ) ),
+			'a cut sentence'            => array( '240 €', "{$many}240 € now", array( '…words in front of it, many words in front of it, many words in front of it, [240 €] now' ) ),
+			'an address'                => array( '030 5550100', '<a href="tel:+49305550100">Call us</a>', array( 'Call us' ) ),
+			'a row'                     => array( '240 €', '<tr><td>1.240 €</td><td>Not 1.240 €, 240&nbsp;€</td><td>240 €</td></tr>', array( '1.240 € | Not 1.240 €, [240 €] | 240 €', '1.240 € | Not 1.240 €, 240 € | [240 €]' ) ),
+			'a cell with two lines'     => array( '240 €', '<tr><td>A &amp; B</td><td>240 €<br>later 240 €</td></tr>', array( 'A & B | [240 €]later 240 €', 'A & B | 240 €later [240 €]' ) ),
+		);
+	}
+
 	public function test_title_and_excerpt_have_places() {
 		$places = $this->find(
 			'240 €',

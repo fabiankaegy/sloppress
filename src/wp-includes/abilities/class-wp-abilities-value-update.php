@@ -529,7 +529,8 @@ final class WP_Abilities_Value_Update {
 				if ( '' !== $place['blocked'] ) {
 					unset( $place['reason'] );
 				}
-				$item['places'][ $index ] = array_filter( $place );
+				// A value can also be at the start of its sentence.
+				$item['places'][ $index ] = array_filter( $place, static fn( $value ): bool => $value || 0 === $value );
 			}
 			if ( in_array( $item['type'], array( 'wp_block', 'wp_template', 'wp_template_part', 'wp_navigation' ), true ) ) {
 				$uses = wp_get_uses( $item['type'], $item['id'] );
@@ -709,6 +710,7 @@ final class WP_Abilities_Value_Update {
 					'where'    => 'site_fact',
 					'written'  => $found['written'],
 					'sentence' => $fact['value'],
+					'position' => WP_Value_Places::count_characters( substr( $fact['value'], 0, $found['start'] ) ),
 					'before'   => $fact['label'],
 					'has_link' => false,
 					'reason'   => $found['doubt'],
