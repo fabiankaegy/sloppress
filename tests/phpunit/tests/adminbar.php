@@ -558,6 +558,36 @@ class Tests_AdminBar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The block editor hides such a link, but not the one in the menu "More".
+	 *
+	 * @covers ::wp_admin_bar_edit_menu
+	 */
+	public function test_admin_bar_has_a_view_link_only_for_posts_with_a_page() {
+		$args = array(
+			'public'            => true,
+			'show_in_admin_bar' => true,
+		);
+		register_post_type( 'with_page', $args );
+		register_post_type( 'without_page', array( 'publicly_queryable' => false ) + $args );
+		wp_set_current_user( self::$admin_id );
+
+		$has_link = array();
+		foreach ( array( 'with_page', 'without_page' ) as $post_type ) {
+			$GLOBALS['post'] = self::factory()->post->create_and_get( array( 'post_type' => $post_type ) );
+			set_current_screen( $post_type );
+			$has_link[ $post_type ] = null !== $this->get_standard_admin_bar()->get_node( 'view' );
+		}
+
+		$this->assertSame(
+			array(
+				'with_page'    => true,
+				'without_page' => false,
+			),
+			$has_link
+		);
+	}
+
+	/**
 	 * @ticket 34113
 	 */
 	public function test_admin_bar_has_no_archives_link_for_cpt_without_archive() {

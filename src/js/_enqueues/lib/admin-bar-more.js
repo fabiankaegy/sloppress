@@ -1,5 +1,6 @@
 /**
- * Keeps the toolbar in one line: the items of plugins that do not fit are in a menu "More".
+ * Keeps the toolbar in one line: the items of plugins that do not fit are in a menu "More". So are the links of
+ * WordPress without an icon, such as "View Post". Here they count as items of plugins.
  *
  * WordPress prints this right after the toolbar, so everything is in its place at the first paint.
  * The items stay the same elements, with their IDs and listeners, so scripts and styles of plugins
