@@ -57,6 +57,8 @@ export interface CommandPaletteSettings {
 	index?: { url: string; version: string };
 	/** What the user can add with the text that finds nothing, such as "Add Page". */
 	create?: { label: string; url: string }[];
+	/** Where the user can change a value everywhere, such as a price that finds nothing. */
+	changeValueUrl?: string | null;
 	/** What the current screen edits. */
 	current?: ContentItem | null;
 	/** Which admin this is. The personal dashboard of a network has no content. */

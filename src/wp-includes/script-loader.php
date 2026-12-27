@@ -1762,24 +1762,25 @@ function wp_default_styles( $styles ) {
 	did_action( 'init' ) && $styles->add_inline_style( 'wp-view-transitions-admin', wp_get_view_transitions_admin_css() );
 
 	$package_styles = array(
-		'admin-app'             => array( 'wp-components' ),
-		'admin-app-connect'     => array( 'wp-admin-app' ),
-		'admin-app-permissions' => array( 'wp-admin-app' ),
-		'admin-app-connectors'  => array( 'wp-admin-app' ),
-		'admin-app-fonts'       => array( 'wp-admin-app' ),
-		'admin-app-request'     => array( 'wp-admin-app' ),
-		'admin-app-navigation'  => array( 'wp-admin-app' ),
-		'admin-app-patterns'    => array( 'wp-admin-app' ),
-		'admin-app-styles'      => array( 'wp-admin-app' ),
-		'admin-app-templates'   => array( 'wp-admin-app' ),
-		'block-editor'          => array( 'wp-components', 'wp-preferences' ),
-		'block-library'         => array(),
-		'block-directory'       => array(),
-		'theme'                 => array(),
-		'base-styles'           => array(),
-		'components'            => array( 'wp-theme' ),
-		'commands'              => array( 'wp-components' ),
-		'edit-post'             => array(
+		'admin-app'              => array( 'wp-components' ),
+		'admin-app-change-value' => array( 'wp-admin-app' ),
+		'admin-app-connect'      => array( 'wp-admin-app' ),
+		'admin-app-permissions'  => array( 'wp-admin-app' ),
+		'admin-app-connectors'   => array( 'wp-admin-app' ),
+		'admin-app-fonts'        => array( 'wp-admin-app' ),
+		'admin-app-request'      => array( 'wp-admin-app' ),
+		'admin-app-navigation'   => array( 'wp-admin-app' ),
+		'admin-app-patterns'     => array( 'wp-admin-app' ),
+		'admin-app-styles'       => array( 'wp-admin-app' ),
+		'admin-app-templates'    => array( 'wp-admin-app' ),
+		'block-editor'           => array( 'wp-components', 'wp-preferences' ),
+		'block-library'          => array(),
+		'block-directory'        => array(),
+		'theme'                  => array(),
+		'base-styles'            => array(),
+		'components'             => array( 'wp-theme' ),
+		'commands'               => array( 'wp-components' ),
+		'edit-post'              => array(
 			'wp-components',
 			'wp-block-editor',
 			'wp-editor',
@@ -1788,7 +1789,7 @@ function wp_default_styles( $styles ) {
 			'wp-commands',
 			'wp-preferences',
 		),
-		'editor'                => array(
+		'editor'                 => array(
 			'wp-components',
 			'wp-block-editor',
 			'wp-reusable-blocks',
@@ -1797,18 +1798,18 @@ function wp_default_styles( $styles ) {
 			'wp-media-utils',
 			'wp-notices',
 		),
-		'notices'               => array(),
-		'format-library'        => array(),
-		'list-reusable-blocks'  => array( 'wp-components' ),
-		'media-utils'           => array( 'wp-components' ),
-		'reusable-blocks'       => array( 'wp-components' ),
-		'patterns'              => array( 'wp-components' ),
-		'preferences'           => array( 'wp-components' ),
-		'nux'                   => array( 'wp-components' ),
-		'widgets'               => array(
+		'notices'                => array(),
+		'format-library'         => array(),
+		'list-reusable-blocks'   => array( 'wp-components' ),
+		'media-utils'            => array( 'wp-components' ),
+		'reusable-blocks'        => array( 'wp-components' ),
+		'patterns'               => array( 'wp-components' ),
+		'preferences'            => array( 'wp-components' ),
+		'nux'                    => array( 'wp-components' ),
+		'widgets'                => array(
 			'wp-components',
 		),
-		'edit-widgets'          => array(
+		'edit-widgets'           => array(
 			'wp-widgets',
 			'wp-block-editor',
 			'wp-editor',
@@ -1817,7 +1818,7 @@ function wp_default_styles( $styles ) {
 			'wp-patterns',
 			'wp-preferences',
 		),
-		'customize-widgets'     => array(
+		'customize-widgets'      => array(
 			'wp-widgets',
 			'wp-block-editor',
 			'wp-editor',
@@ -1826,7 +1827,7 @@ function wp_default_styles( $styles ) {
 			'wp-patterns',
 			'wp-preferences',
 		),
-		'edit-site'             => array(
+		'edit-site'              => array(
 			'wp-components',
 			'wp-block-editor',
 			'wp-editor',
@@ -1901,6 +1902,7 @@ function wp_default_styles( $styles ) {
 		'wp-block-template-skip-link',
 		// Package styles.
 		'wp-admin-app',
+		'wp-admin-app-change-value',
 		'wp-admin-app-connect',
 		'wp-admin-app-permissions',
 		'wp-admin-app-connectors',

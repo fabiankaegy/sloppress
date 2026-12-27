@@ -797,6 +797,29 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 
 **Tests:** `wpWrittenValue.php` and `wpValuePlaces.php` in `tests/phpunit/tests/blocks/`, and `tests/phpunit/tests/abilities-api/wpRegisterCoreValueUpdateAbility.php`.
 
+### Change a value everywhere, in the admin
+
+**Intent:** A person changes a price or a phone number once, and sees every sentence that has it before anything changes. This is the screen for "The same value in many places", at `admin.php?page=change-value&find=240 €`. It needs no AI.
+
+- **It is in no menu,** because people need it a few times a year, and then they have the value in front of them. The command palette has "Change a value everywhere", and offers it for everything that looks like a price, a time, a phone number or an email address. In the editor, "Change everywhere" is in the menu of a selected text.
+- **The list and the form next to it are one form.** A checkbox says whether a place changes. It is no selection of `DataViews`: Escape would end that, and a click on a link would tick the row. The arrow keys go through the checkboxes, Enter chooses one and goes on, and Shift chooses several.
+- **Three groups:** what is clear is chosen. What needs a look has its reason, and is not. What only a person can change is in the list too, with a link, so that nobody believes that all is done.
+- **It says what it can not see:** text in images and files, and an amount in other words. That is always there, and not only when nothing is found.
+- **The list shows the new text** while somebody types, in the way that each place writes it. The server knows these ways, so there is no copy of the rules in JavaScript.
+- **No question before the change.** The ability asks a person. The screen has shown all of that question, so its button is the answer (`wp_admin_app_change_value()`), and only for exactly this change. "Take it all back" is there after it, and also when somebody comes back to the address.
+- **A page that is open in the editor stays as it is,** also when it is the same person. "Look again" finds what is left.
+
+**Not here yet, and what it needs:**
+
+- **Several values at once,** such as a price list: one search and one change with a list of values, because each has its own now. Two values can be in the same sentence.
+- **A change that waits,** until January 1 for example: the texts have to be stored for each item without being public, belong to one change, and say so in the editor. A proposal is close, but it is one for each person and post.
+- **A page as it would look:** a preview of an item with the change in it, without saving it.
+- **The new value as a site fact.** The ability can do it (`fact`).
+
+**Files:** `src/wp-admin/includes/admin-app-change-value.php` only calls the ability, and adds names and addresses. `gutenberg/routes/admin-screen/change-value/` is the screen, with a script of its own (`gutenberg/packages/admin-app-change-value/`), `use-change-value-command.ts` in `core-commands` the offer of the palette, and `change-value-format.tsx` in `editor/src/hooks/` the way from a selected text. It is registered as a format, because the toolbar of a text only has places for these. It is never in the content.
+
+**Tests:** `tests/phpunit/tests/admin/wpAdminAppChangeValue.php`, `tests/e2e/specs/admin-app-change-value.test.js`, `gutenberg/routes/admin-screen/test/change-value.test.ts`, and the tests next to the other files.
+
 ### Admin app: the lists of posts
 
 **Intent:** The lists of posts, pages and the post types of plugins open and react without page loads, in the same place and at the same URLs as the classic screens. Everything a plugin adds to the classic list still shows up: columns, row actions, bulk actions, notices and menu items. When the user prefers it, the classic list shows.
