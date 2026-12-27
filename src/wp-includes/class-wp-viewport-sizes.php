@@ -98,21 +98,49 @@ final class WP_Viewport_Sizes {
 	 *                                                                     them is `desktop`.
 	 */
 	public static function get_all( $settings ): array {
-		$settings = WP_Theme_JSON_Sanitizer::sanitize_viewport_settings( $settings );
-		$labels   = array(
+		$labels = array(
 			'mobile'  => __( 'Mobile' ),
 			'tablet'  => __( 'Tablet' ),
 			'desktop' => __( 'Desktop' ),
 		);
+		foreach ( WP_Theme_JSON_Sanitizer::sanitize_viewport_settings( $settings ) as $name => $size ) {
+			$labels[ $name ] = $size['label'] ?? $labels[ $name ] ?? ucfirst( str_replace( '-', ' ', $name ) );
+		}
+
+		$sizes = array();
+		foreach ( self::get_media_queries( $settings ) as $name => $media_query ) {
+			$sizes[ $name ] = array(
+				'label'       => $labels[ $name ],
+				'media_query' => $media_query,
+			);
+		}
+		return $sizes;
+	}
+
+	/**
+	 * Returns the media query of each size, from small to large.
+	 *
+	 * Rendering a page asks for them for most blocks, always with the same setting. So the last
+	 * answer is kept. It only depends on the setting.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $settings The setting `viewport`.
+	 * @return array<string, string> The media queries, by name of the size. One of them is `desktop`.
+	 */
+	public static function get_media_queries( $settings ): array {
+		static $last_settings = null, $last_queries = null;
+		if ( null !== $last_queries && $settings === $last_settings ) {
+			return $last_queries;
+		}
 
 		$groups = array(
 			'max' => array(),
 			'min' => array(),
 		);
-		foreach ( $settings as $name => $size ) {
-			$size            = is_array( $size ) ? $size : array( 'max' => $size );
-			$labels[ $name ] = $size['label'] ?? $labels[ $name ] ?? ucfirst( str_replace( '-', ' ', $name ) );
-			$bound           = isset( $size['max'] ) ? 'max' : 'min';
+		foreach ( WP_Theme_JSON_Sanitizer::sanitize_viewport_settings( $settings ) as $name => $size ) {
+			$size  = is_array( $size ) ? $size : array( 'max' => $size );
+			$bound = isset( $size['max'] ) ? 'max' : 'min';
 
 			$groups[ $bound ][ $name ] = $size[ $bound ];
 		}
@@ -123,23 +151,18 @@ final class WP_Viewport_Sizes {
 		$queries = array();
 		$lower   = null;
 		foreach ( $groups['max'] as $name => $width ) {
-			$queries[ $name ] = null === $lower ? "(width <= {$width})" : "({$lower} < width <= {$width})";
+			$queries[ $name ] = null === $lower ? "@media (width <= {$width})" : "@media ({$lower} < width <= {$width})";
 			$lower            = $width;
 		}
 		$starts             = array_values( $groups['min'] );
-		$queries['desktop'] = $starts ? "({$lower} < width < {$starts[0]})" : "(width > {$lower})";
+		$queries['desktop'] = $starts ? "@media ({$lower} < width < {$starts[0]})" : "@media (width > {$lower})";
 		foreach ( array_keys( $groups['min'] ) as $index => $name ) {
 			$next             = $starts[ $index + 1 ] ?? null;
-			$queries[ $name ] = null === $next ? "(width >= {$starts[ $index ]})" : "({$starts[ $index ]} <= width < {$next})";
+			$queries[ $name ] = null === $next ? "@media (width >= {$starts[ $index ]})" : "@media ({$starts[ $index ]} <= width < {$next})";
 		}
 
-		$sizes = array();
-		foreach ( $queries as $name => $query ) {
-			$sizes[ $name ] = array(
-				'label'       => $labels[ $name ],
-				'media_query' => "@media {$query}",
-			);
-		}
-		return $sizes;
+		$last_settings = $settings;
+		$last_queries  = $queries;
+		return $queries;
 	}
 }
