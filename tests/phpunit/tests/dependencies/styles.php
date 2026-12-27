@@ -754,21 +754,33 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A page shows nothing until the last stylesheet is there. So the limit has room for all of an ordinary block theme.
+	 * A page shows nothing until its last stylesheet is there, so more than usual is inlined when none is left then.
 	 *
 	 * @covers ::wp_maybe_inline_styles
+	 * @covers ::_wp_has_stylesheet_besides
 	 *
-	 * @dataProvider data_sizes_of_stylesheets
+	 * @dataProvider data_stylesheets_of_a_page
 	 *
-	 * @param int[] $sizes    The sizes of the files, in KB.
-	 * @param int   $expected How many files the browser has to load.
+	 * @param int[]  $sizes    The sizes of the files with a path, in KB.
+	 * @param int    $expected How many files the browser has to load.
+	 * @param string $other    Optional. How a file without a path gets on the page: `queue` or `dependency`.
+	 * @param int    $limit    Optional. What the filter returns, in bytes.
 	 */
-	public function test_the_default_limit_leaves_no_file_of_an_ordinary_page( $sizes, $expected ) {
+	public function test_more_is_inlined_when_no_file_is_left_then( $sizes, $expected, $other = '', $limit = null ) {
+		if ( $other ) {
+			wp_register_style( 'limit-other', 'https://example.org/limit-other.css', array(), null );
+		}
 		foreach ( $sizes as $index => $size ) {
 			$path = get_temp_dir() . "limit-$index.css";
 			file_put_contents( $path, str_pad( '', $size * 1000, 'a{color:red}' ) );
-			wp_enqueue_style( "limit-$index", "https://example.org/limit-$index.css", array(), null );
+			wp_enqueue_style( "limit-$index", "https://example.org/limit-$index.css", 'dependency' === $other ? array( 'limit-other' ) : array(), null );
 			wp_style_add_data( "limit-$index", 'path', $path );
+		}
+		if ( 'queue' === $other ) {
+			wp_enqueue_style( 'limit-other' );
+		}
+		if ( null !== $limit ) {
+			add_filter( 'styles_inline_size_limit', static fn() => $limit );
 		}
 
 		wp_maybe_inline_styles();
@@ -777,13 +789,18 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 			unlink( get_temp_dir() . "limit-$index.css" );
 		}
 
-		$this->assertSame( $expected, preg_match_all( '#<link[^>]+limit-\d\.css#', $html ) );
+		$this->assertSame( $expected, preg_match_all( '#<link[^>]+/limit-[a-z\d]+\.css#', $html ) );
 	}
 
-	public static function data_sizes_of_stylesheets() {
+	public static function data_stylesheets_of_a_page() {
+		$ordinary = array( 3, 5, 9, 13, 25, 30 );
 		return array(
-			'like Ipsum with a long post' => array( array( 3, 5, 9, 13, 25, 30 ), 0 ),
-			'one large file of a theme'   => array( array( 5, 10, 150 ), 1 ),
+			'no file is left'                         => array( $ordinary, 0 ),
+			'too much for one page'                   => array( array( 5, 10, 150 ), 1 ),
+			'a plugin has a file that has to stay'    => array( $ordinary, 3, 'queue' ),
+			'a dependency is a file that has to stay' => array( $ordinary, 3, 'dependency' ),
+			'the site has a limit of its own'         => array( $ordinary, 1, '', 60000 ),
+			'the site does not want any'              => array( $ordinary, 6, '', 0 ),
 		);
 	}
 

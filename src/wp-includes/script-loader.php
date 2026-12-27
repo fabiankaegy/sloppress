@@ -3549,6 +3549,36 @@ function wp_print_inline_script_tag( $data, $attributes = array() ) {
 }
 
 /**
+ * Checks if the page loads a stylesheet that is not in a list, such as one of a plugin without a path.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global WP_Styles $wp_styles
+ *
+ * @param string[] $handles The handles of the stylesheets that do not count.
+ * @return bool Whether there is another one, also as a dependency.
+ */
+function _wp_has_stylesheet_besides( array $handles ): bool {
+	global $wp_styles;
+
+	$seen = array_fill_keys( $handles, false );
+	$next = $wp_styles->queue;
+	while ( $next ) {
+		$handle = array_pop( $next );
+		if ( ! isset( $wp_styles->registered[ $handle ] ) || true === ( $seen[ $handle ] ?? null ) || in_array( $handle, $wp_styles->done, true ) ) {
+			continue;
+		}
+		if ( ! isset( $seen[ $handle ] ) && $wp_styles->registered[ $handle ]->src ) {
+			return true;
+		}
+		$seen[ $handle ] = true;
+		array_push( $next, ...$wp_styles->registered[ $handle ]->deps );
+	}
+	return false;
+}
+
+/**
  * Allows small styles to be inlined.
  *
  * This improves performance and sustainability, and is opt-in. Stylesheets can opt in
@@ -3563,19 +3593,15 @@ function wp_print_inline_script_tag( $data, $attributes = array() ) {
 function wp_maybe_inline_styles() {
 	global $wp_styles;
 
-	/*
-	 * A page shows nothing while the browser waits for a stylesheet, and one is enough for that. So this is as much as the
-	 * styles of an ordinary block theme need together, and not as much as one file.
-	 */
-	$total_inline_limit = 100000;
+	$total_inline_limit = 40000;
 	/**
 	 * The maximum size of inlined styles in bytes.
 	 *
 	 * @since 5.8.0
 	 * @since 6.9.0 The default limit increased from 20K to 40K.
-	 * @since 7.3.0 The default limit increased from 40K to 100K.
+	 * @since 7.3.0 With the default, up to 100K are inlined when no stylesheet is left then.
 	 *
-	 * @param int $total_inline_limit The file-size threshold, in bytes. Default 100000.
+	 * @param int $total_inline_limit The file-size threshold, in bytes. Default 40000.
 	 */
 	$total_inline_limit = apply_filters( 'styles_inline_size_limit', $total_inline_limit );
 
@@ -3614,6 +3640,15 @@ function wp_maybe_inline_styles() {
 	}
 
 	if ( ! empty( $styles ) ) {
+		/*
+		 * A page shows nothing until its last stylesheet is there, and one is enough for that. So more than the default is
+		 * worth it when no file is left then, and useless when there is one that has to stay.
+		 */
+		$size_of_all = array_sum( array_column( $styles, 'size' ) );
+		if ( 40000 === $total_inline_limit && $size_of_all <= 100000 && ! _wp_has_stylesheet_besides( array_column( $styles, 'handle' ) ) ) {
+			$total_inline_limit = $size_of_all;
+		}
+
 		// Reorder styles array based on size.
 		usort(
 			$styles,
