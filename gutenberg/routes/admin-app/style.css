@@ -737,13 +737,18 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 /*
  * Only the main button of a screen has the color of the scheme. The others are quiet, because there can be many
- * of them, and because some schemes are as red as a button that deletes. Dialogs are outside of the app.
+ * of them, and because some schemes are as red as a button that deletes. Dialogs are outside of the app. The rules
+ * weigh as much as the ones of the component, so a plugin with a color for its own button keeps it.
  */
-.has-admin-app .components-button.is-secondary:not(.is-destructive, .is-pressed, :disabled, [aria-disabled="true"]) {
+:where(.has-admin-app) .components-button.is-secondary:where(:not(.is-destructive, .is-pressed, :disabled, [aria-disabled="true"])) {
 	border-color: var(--wpds-color-stroke-interactive-neutral);
 	color: var(--wpds-color-foreground-interactive-neutral);
 
-	&:is(:hover, :active) {
+	&:focus:not(:active) {
+		border-color: var(--wpds-color-stroke-interactive-neutral);
+	}
+
+	&:hover:not(:disabled) {
 		border-color: var(--wpds-color-stroke-interactive-neutral-active);
 		background-color: var(--wpds-color-background-interactive-neutral-weak-active);
 		color: var(--wpds-color-foreground-interactive-neutral-active);

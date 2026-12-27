@@ -567,16 +567,8 @@ export function AdminScreen( {
 										openInNewTab={
 											! data.description.link.isScreen
 										}
-										// The sentence before it says what it is about.
-										{ ...( ! data.description.link
-											.isScreen && {
-											'aria-label':
-												data.description.link.text,
-										} ) }
 									>
-										{ data.description.link.isScreen
-											? data.description.link.text
-											: __( 'Learn more' ) }
+										{ data.description.link.text }
 									</Link>
 								) }
 							</>

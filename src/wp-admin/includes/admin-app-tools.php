@@ -309,7 +309,7 @@ function wp_admin_app_read_tools( $body ) {
 		'description' => array(
 			'text' => __( 'Everything for moving content in and out, checking how the site is doing, and handling personal data requests.' ),
 			'link' => array(
-				'text' => __( 'Learn more about tools' ),
+				'text' => __( 'Learn more' ),
 				'url'  => __( 'https://wordpress.org/documentation/article/tools-screen/' ),
 			),
 		),
@@ -400,7 +400,7 @@ function wp_admin_app_read_importers( $body ) {
 		'description' => array(
 			'text' => __( 'Bring posts, pages, comments, and media in from another WordPress site or another platform. Pick the system your content is in.' ),
 			'link' => array(
-				'text' => __( 'Learn more about importing' ),
+				'text' => __( 'Learn more' ),
 				'url'  => __( 'https://wordpress.org/documentation/article/tools-import-screen/' ),
 			),
 		),
@@ -472,7 +472,7 @@ function wp_admin_app_read_export( $body ) {
 		'description' => array(
 			'text' => __( 'Download a file with your site’s content, to move it to another WordPress site or keep a copy.' ),
 			'link' => array(
-				'text' => __( 'Learn more about exporting' ),
+				'text' => __( 'Learn more' ),
 				'url'  => __( 'https://wordpress.org/documentation/article/tools-export-screen/' ),
 			),
 		),
