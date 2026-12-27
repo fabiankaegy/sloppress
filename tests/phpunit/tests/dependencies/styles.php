@@ -754,6 +754,40 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A page shows nothing until the last stylesheet is there. So the limit has room for all of an ordinary block theme.
+	 *
+	 * @covers ::wp_maybe_inline_styles
+	 *
+	 * @dataProvider data_sizes_of_stylesheets
+	 *
+	 * @param int[] $sizes    The sizes of the files, in KB.
+	 * @param int   $expected How many files the browser has to load.
+	 */
+	public function test_the_default_limit_leaves_no_file_of_an_ordinary_page( $sizes, $expected ) {
+		foreach ( $sizes as $index => $size ) {
+			$path = get_temp_dir() . "limit-$index.css";
+			file_put_contents( $path, str_pad( '', $size * 1000, 'a{color:red}' ) );
+			wp_enqueue_style( "limit-$index", "https://example.org/limit-$index.css", array(), null );
+			wp_style_add_data( "limit-$index", 'path', $path );
+		}
+
+		wp_maybe_inline_styles();
+		$html = get_echo( 'wp_print_styles', array( array_keys( wp_styles()->registered ) ) );
+		foreach ( array_keys( $sizes ) as $index ) {
+			unlink( get_temp_dir() . "limit-$index.css" );
+		}
+
+		$this->assertSame( $expected, preg_match_all( '#<link[^>]+limit-\d\.css#', $html ) );
+	}
+
+	public static function data_sizes_of_stylesheets() {
+		return array(
+			'like Ipsum with a long post' => array( array( 3, 5, 9, 13, 25, 30 ), 0 ),
+			'one large file of a theme'   => array( array( 5, 10, 150 ), 1 ),
+		);
+	}
+
+	/**
 	 * Data provider for test_wp_maybe_inline_styles.
 	 *
 	 * @see self::test_wp_maybe_inline_styles()

@@ -3563,14 +3563,19 @@ function wp_print_inline_script_tag( $data, $attributes = array() ) {
 function wp_maybe_inline_styles() {
 	global $wp_styles;
 
-	$total_inline_limit = 40000;
+	/*
+	 * A page shows nothing while the browser waits for a stylesheet, and one is enough for that. So this is as much as the
+	 * styles of an ordinary block theme need together, and not as much as one file.
+	 */
+	$total_inline_limit = 100000;
 	/**
 	 * The maximum size of inlined styles in bytes.
 	 *
 	 * @since 5.8.0
 	 * @since 6.9.0 The default limit increased from 20K to 40K.
+	 * @since 7.3.0 The default limit increased from 40K to 100K.
 	 *
-	 * @param int $total_inline_limit The file-size threshold, in bytes. Default 40000.
+	 * @param int $total_inline_limit The file-size threshold, in bytes. Default 100000.
 	 */
 	$total_inline_limit = apply_filters( 'styles_inline_size_limit', $total_inline_limit );
 
