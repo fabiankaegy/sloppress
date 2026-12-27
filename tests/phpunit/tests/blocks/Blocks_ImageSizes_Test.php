@@ -234,4 +234,50 @@ class Blocks_ImageSizes_Test extends WP_UnitTestCase {
 			)
 		);
 	}
+
+	/**
+	 * A gallery with 50 images once needed 50 queries.
+	 *
+	 * @covers ::_wp_prime_posts_of_blocks
+	 *
+	 * @dataProvider data_places_of_images
+	 *
+	 * @param bool $in_patterns Whether each image is in a synced pattern of its own.
+	 */
+	public function test_more_images_do_not_need_more_queries( $in_patterns ) {
+		$get_queries = function ( $count ) use ( $in_patterns ) {
+			$content = '';
+			$ids     = array();
+			for ( $i = 0; $i < $count; $i++ ) {
+				$id       = self::factory()->attachment->create_object( array( 'file' => "photo-$i.jpg" ) );
+				$image    = str_replace( 'wp-image-' . self::$attachment_id, "wp-image-$id", self::fill( self::image( array( 'id' => $id ) ) ) );
+				$ids[]    = $id;
+				$ref      = $in_patterns ? self::factory()->post->create(
+					array(
+						'post_type'    => 'wp_block',
+						'post_content' => $image,
+					)
+				) : 0;
+				$ids[]    = $ref;
+				$content .= $in_patterns ? '<!-- wp:block {"ref":' . $ref . '} /-->' : $image;
+				wp_update_attachment_metadata( $id, wp_get_attachment_metadata( self::$attachment_id ) );
+			}
+			array_map( 'clean_post_cache', array_filter( $ids ) );
+
+			$before = get_num_queries();
+			$html   = apply_filters( 'the_content', $content );
+			$this->assertSame( $count, substr_count( $html, '<img' ) );
+			return get_num_queries() - $before;
+		};
+
+		$get_queries( 2 );
+		$this->assertSame( $get_queries( 2 ), $get_queries( 6 ) );
+	}
+
+	public static function data_places_of_images() {
+		return array(
+			'in the content'     => array( false ),
+			'in synced patterns' => array( true ),
+		);
+	}
 }

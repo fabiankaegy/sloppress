@@ -1984,6 +1984,7 @@ class WP_Query {
 		$groupby          = '';
 		$post_status_join = false;
 		$page             = 1;
+		$has_no_match     = false;
 
 		if ( isset( $query_vars['caller_get_posts'] ) ) {
 			_deprecated_argument(
@@ -2321,6 +2322,12 @@ class WP_Query {
 
 			$join  .= $clauses['join'];
 			$where .= $clauses['where'];
+
+			/*
+			 * No post can match when none of the terms exist, such as the one for the templates of a theme that nobody
+			 * edited. A search is left out, because plugins can add an OR to its SQL.
+			 */
+			$has_no_match = '' === $search && 'AND(0=1)' === preg_replace( '/\s+/', '', $clauses['where'] );
 		}
 
 		if ( $this->is_tax ) {
@@ -2793,6 +2800,8 @@ class WP_Query {
 		} else {
 			$where .= $post_type_where;
 		}
+		$unfiltered_where = $where;
+		$unfiltered_join  = $join;
 
 		/*
 		 * Apply filters on where and join prior to paging so that any
@@ -3279,6 +3288,10 @@ class WP_Query {
 			$id_query_is_cacheable = false;
 		}
 
+		// The database only has to answer when a plugin changed what the query looks for.
+		$is_unchanged = $id_query_is_cacheable && $where === $unfiltered_where && $old_request === $this->request;
+		$has_no_match = $has_no_match && $is_unchanged;
+
 		$last_changed = (array) wp_cache_get_last_changed( 'posts' );
 		if ( ! empty( $this->tax_query->queries ) ) {
 			$last_changed[] = wp_cache_get_last_changed( 'terms' );
@@ -3337,8 +3350,13 @@ class WP_Query {
 			}
 		}
 
+		$is_template = in_array( $query_vars['post_type'], array( 'wp_template', 'wp_template_part', 'wp_global_styles' ), true );
+		if ( null === $this->posts && $is_template && $is_unchanged && $query_vars['cache_results'] && '' === $search && $join === $unfiltered_join ) {
+			$has_no_match = $has_no_match || _wp_is_missing_in_theme( $this );
+		}
+
 		if ( 'ids' === $query_vars['fields'] ) {
-			$this->posts ??= $wpdb->get_col( $this->request );
+			$this->posts ??= $has_no_match ? array() : $wpdb->get_col( $this->request );
 
 			$this->posts      = array_map( 'intval', $this->posts );
 			$this->post_count = count( $this->posts );
@@ -3358,7 +3376,7 @@ class WP_Query {
 		}
 
 		if ( 'id=>parent' === $query_vars['fields'] ) {
-			$this->posts ??= $wpdb->get_results( $this->request );
+			$this->posts ??= $has_no_match ? array() : $wpdb->get_results( $this->request );
 
 			$this->post_count = count( $this->posts );
 			$this->set_found_posts( $query_vars, $limits );
@@ -3395,11 +3413,12 @@ class WP_Query {
 		$is_unfiltered_query = $old_request === $this->request && "{$wpdb->posts}.*" === $fields;
 
 		if ( null === $this->posts ) {
+			// A page needs few templates, and looks for each of them alone. A query for their IDs first would only be one more.
 			$split_the_query = (
 				$is_unfiltered_query
 				&& (
 					wp_using_ext_object_cache()
-					|| ( ! empty( $limits ) && $query_vars['posts_per_page'] < 500 )
+					|| ( ! empty( $limits ) && $query_vars['posts_per_page'] < 500 && ( ! $is_template || has_filter( 'posts_request_ids' ) ) )
 				)
 			);
 
@@ -3442,6 +3461,8 @@ class WP_Query {
 					 $orderby
 					 $limits";
 
+				$ids_request = $this->request;
+
 				/**
 				 * Filters the Post IDs SQL request before sending.
 				 *
@@ -3452,7 +3473,7 @@ class WP_Query {
 				 */
 				$this->request = apply_filters( 'posts_request_ids', $this->request, $this );
 
-				$post_ids = $wpdb->get_col( $this->request );
+				$post_ids = $has_no_match && $ids_request === $this->request ? array() : $wpdb->get_col( $this->request );
 
 				if ( $post_ids ) {
 					$this->posts = $post_ids;
@@ -3462,7 +3483,7 @@ class WP_Query {
 					$this->posts = array();
 				}
 			} else {
-				$this->posts = $wpdb->get_results( $this->request );
+				$this->posts = $has_no_match ? array() : $wpdb->get_results( $this->request );
 				$this->set_found_posts( $query_vars, $limits );
 			}
 		}

@@ -140,8 +140,11 @@ module.exports = function(grunt) {
 		);
 	}
 
-	// First do `npm install` if package.json has changed.
-	installChanged.watchPackage();
+	// First do `npm install` if package.json has changed. In CI, the packages are always the right ones, but this can not
+	// know that, and took up to 53 seconds.
+	if ( ! process.env.CI ) {
+		installChanged.watchPackage();
+	}
 
 	// Load legacy utils.
 	grunt.util = require('grunt-legacy-util');

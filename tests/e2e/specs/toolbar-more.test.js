@@ -203,3 +203,47 @@ test.describe( 'The toolbar with many items of plugins', () => {
 		await context.close();
 	} );
 } );
+
+test( 'The links to the site are in the menu on a phone', async ( { admin, browser, page, muPlugin } ) => {
+	await addPagePlugin(
+		page,
+		muPlugin,
+		'toolbar-links',
+		`add_action( 'init', static function () {
+			register_post_type( 'e2e_study', array( 'public' => true, 'has_archive' => true, 'labels' => array( 'name' => 'Case Studies', 'view_items' => 'View all Case Studies' ) ) );
+		} );
+		// A plugin can show them, although WordPress hides them on a phone.
+		add_action( 'admin_head', static function () {
+			echo '<style>#wpadminbar #wp-admin-bar-archive, #wpadminbar #wp-admin-bar-view { display: block; }</style>';
+		} );`
+	);
+	await page.setViewportSize( { width: 1200, height: 800 } );
+	await admin.visitAdminPage( 'edit.php', 'post_type=e2e_study' );
+	expect( await expectOneLine( page ) ).toContain( 'archive' );
+	await expect( getMore( page ) ).toBeHidden();
+
+	const context = await browser.newContext( {
+		hasTouch: true,
+		isMobile: true,
+		storageState: await page.context().storageState(),
+		viewport: { width: 440, height: 900 },
+	} );
+	const phone = await context.newPage();
+	for ( const [ path, id, name ] of [
+		[ 'term.php?taxonomy=category&tag_ID=1', 'view', 'View Category' ],
+		[ 'edit.php?post_type=e2e_study', 'archive', 'View all Case Studies' ],
+	] ) {
+		await phone.goto( new URL( path, page.url() ).href );
+		for ( const width of [ 360, 390, 440 ] ) {
+			await phone.setViewportSize( { width, height: 900 } );
+			await expect( getItems( phone ) ).toHaveText( [ new RegExp( `${ name }$` ) ] );
+			// In the toolbar, its text would have two lines and cover the screen.
+			expect( await expectOneLine( phone ) ).not.toContain( id );
+		}
+	}
+	await getMore( phone ).locator( '> a' ).tap();
+	await phone.getByRole( 'menuitem', { name: 'View all Case Studies' } ).tap();
+	await expect( phone ).toHaveURL( /e2e_study/ );
+	await expect( phone ).not.toHaveURL( /wp-admin/ );
+	await context.close();
+} );

@@ -57,12 +57,17 @@ export function ErrorScreen( {
 						) ) }
 						<Button
 							variant="outline"
+							tone="neutral"
 							disabled={ ! canGoBack }
 							onClick={ () => window.history.back() }
 						>
 							{ __( 'Go back' ) }
 						</Button>
-						<ButtonLink variant="outline" href={ homeUrl }>
+						<ButtonLink
+							variant="outline"
+							tone="neutral"
+							href={ homeUrl }
+						>
 							{ __( 'Go to Dashboard' ) }
 						</ButtonLink>
 					</Stack>

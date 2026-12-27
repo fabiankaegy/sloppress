@@ -75,7 +75,7 @@ function AdminNavigation( {
 				render={ <ul role="list" /> }
 				direction="row"
 				align="center"
-				gap="md"
+				gap="xl"
 				className="admin-app__page-nav-list"
 			>
 				{ items.map( ( item ) => (

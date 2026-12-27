@@ -234,6 +234,13 @@
 	cursor: default;
 }
 
+@media (pointer: coarse) {
+	.admin-app__card-actions .components-button.components-button {
+		width: 40px;
+		height: 40px;
+	}
+}
+
 /* They stay out of the way until someone is at the card. */
 @media (hover: hover) {
 	:is(.admin-app__card-handle, .admin-app__card-actions) {

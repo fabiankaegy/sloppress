@@ -1123,3 +1123,11 @@
 :is(.boot-layout-container, .admin-app) .dataviews-view-table :is(time, .dataviews-view-table__cell-align-end) {
 	font-variant-numeric: tabular-nums;
 }
+
+/* A finger needs more room than a pointer: the rows of menus and filters lie next to each other. */
+@media (pointer: coarse) {
+	:is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):not(.ab-item):not(.mce-menu-item, .mce-menubtn),
+	.dataviews-filters__search-widget-listitem.dataviews-filters__search-widget-listitem {
+		min-height: 40px;
+	}
+}
