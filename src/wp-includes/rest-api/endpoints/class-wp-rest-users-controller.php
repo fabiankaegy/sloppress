@@ -860,6 +860,12 @@ class WP_REST_Users_Controller extends WP_REST_Controller {
 			}
 		}
 
+		// Someone with a session has to show who they are, with `account_confirmation`: their password, or a code.
+		$is_confirmed = _wp_check_account_change( $user, $request['email'], $request['password'], $request['account_confirmation'] );
+		if ( is_wp_error( $is_confirmed ) ) {
+			return $is_confirmed;
+		}
+
 		$user = $this->prepare_item_for_database( $request );
 
 		// Ensure we're operating on the same user we already checked.
