@@ -342,6 +342,8 @@ class Tests_Blocks_wpValuePlaces extends WP_UnitTestCase {
 			'a text'      => array( "<!-- wp:paragraph -->\n<p>" . str_repeat( 'only 240 € now ', 6000 ) . "</p>\n<!-- /wp:paragraph -->" ),
 			'brackets'    => array( "<!-- wp:paragraph -->\n<p>" . str_repeat( '[a b=240 € ', 6000 ) . "</p>\n<!-- /wp:paragraph -->" ),
 			'a table row' => array( "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><tbody><tr>" . str_repeat( '<td>' . str_repeat( 'only 240 € now ', 1500 ) . '</td>', 4 ) . "</tr></tbody></table></figure>\n<!-- /wp:table -->" ),
+			'many rows'   => array( "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><tbody>" . str_repeat( '<tr><td>240 € or 240 €</td></tr>', 3000 ) . "</tbody></table></figure>\n<!-- /wp:table -->" ),
+			'many cells'  => array( "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><tbody><tr>" . str_repeat( '<td>240 € or 240 €</td>', 3000 ) . "</tr></tbody></table></figure>\n<!-- /wp:table -->" ),
 		);
 	}
 
