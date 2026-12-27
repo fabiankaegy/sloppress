@@ -454,6 +454,8 @@ export type Settings = Record< string | symbol, unknown > & {
 	__experimentalReusableBlocks?: UserPattern[];
 	__experimentalUserPatternCategories?: UserPatternCategory[];
 	__unstableIsBlockBasedTheme?: boolean;
+	/** Whether the theme supports cascade layers. */
+	hasStyleLayers?: boolean;
 	/** The styles of the editor canvas, flagged when generated from global styles. */
 	styles?: Array< EditorStylesStyle & { isGlobalStyles?: boolean } >;
 	[ currentUserIdSelectKey ]?: (

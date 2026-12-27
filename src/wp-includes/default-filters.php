@@ -375,6 +375,13 @@ add_action( 'wp_create_application_password', 'wp_application_password_created_n
 
 // Actions.
 add_action( 'wp_head', '_wp_render_title_tag', 1 );
+add_action( 'wp_head', '_wp_maybe_print_style_layers', PHP_INT_MIN ); // Before all CSS.
+add_action( 'wp_print_styles', '_wp_maybe_print_style_layers', 0 ); // For a theme without support, when a stylesheet has a layer.
+add_filter( 'wp_theme_json_data_default', '_wp_remove_default_block_styles' );
+add_filter( 'render_block', '_wp_enqueue_theme_block_style', 10, 2 );
+add_action( 'enqueue_block_assets', '_wp_enqueue_all_theme_block_styles' );
+add_action( 'enqueue_block_assets', '_wp_add_style_layers_to_block_library' );
+add_action( 'wp_enqueue_scripts', '_wp_check_layers_of_theme_styles', PHP_INT_MAX );
 add_action( 'wp_head', 'wp_enqueue_scripts', 1 );
 add_action( 'wp_head', 'wp_resource_hints', 2 );
 add_action( 'wp_head', 'wp_preload_resources', 1 );

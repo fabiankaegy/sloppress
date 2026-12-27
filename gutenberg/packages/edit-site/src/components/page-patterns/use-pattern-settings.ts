@@ -50,8 +50,9 @@ export default function usePatternSettings() {
 	const [ globalStyles, globalSettings ] = useMemo( () => {
 		return generateGlobalStyles( mergedConfig, [], {
 			disableRootPadding: false,
+			hasStyleLayers: !! storedSettings.hasStyleLayers,
 		} );
-	}, [ mergedConfig ] );
+	}, [ mergedConfig, storedSettings.hasStyleLayers ] );
 
 	const settings = useMemo( () => {
 		const {

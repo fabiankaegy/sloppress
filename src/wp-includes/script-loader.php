@@ -26,6 +26,9 @@ require ABSPATH . WPINC . '/class-wp-styles.php';
 /** WordPress Styles Functions */
 require ABSPATH . WPINC . '/functions.wp-styles.php';
 
+/** WordPress cascade layers of stylesheets */
+require ABSPATH . WPINC . '/style-layers.php';
+
 /**
  * Registers TinyMCE scripts.
  *
@@ -3062,7 +3065,7 @@ function wp_enqueue_global_styles() {
 	 */
 	add_filter( 'wp_theme_json_get_style_nodes', 'wp_filter_out_block_nodes' );
 
-	$stylesheet = wp_get_global_stylesheet();
+	$stylesheet = wp_has_style_layers() ? _wp_get_layered_global_stylesheet() : wp_get_global_stylesheet();
 
 	/*
 	 * For block themes, merge Customizer's custom CSS into the global styles stylesheet
@@ -3327,7 +3330,7 @@ function enqueue_block_styles_assets() {
 				}
 
 				// Add inline styles to the calculated handle.
-				wp_add_inline_style( $handle, $style_properties['inline_style'] );
+				wp_add_inline_style( $handle, $style_properties['inline_style'], wp_has_style_layers() ? 'components.wp' : null );
 			}
 		}
 	}
@@ -3650,6 +3653,11 @@ function wp_maybe_inline_styles() {
 			}
 			$style['css'] = file_get_contents( $style['path'] );
 
+			// These only work at the start of a file, and not in a layer.
+			if ( '' !== $wp_styles->get_layer( $style['handle'] ) && preg_match( '/@(?:import|namespace)\b/i', $style['css'] ) ) {
+				continue;
+			}
+
 			/*
 			 * Check if the style contains relative URLs that need to be modified.
 			 * URLs relative to the stylesheet's path should be converted to relative to the site's root.
@@ -3745,6 +3753,9 @@ function wp_enqueue_block_support_styles( $style, $priority = 10 ) {
 	add_action(
 		$action_hook_name,
 		static function () use ( $style ) {
+			if ( wp_has_style_layers() ) {
+				$style = _wp_wrap_in_style_layer( $style, 'utilities.wp' );
+			}
 			$processor = new WP_HTML_Tag_Processor( '<style></style>' );
 			$processor->next_tag();
 			$processor->set_modifiable_text( $style );
@@ -3851,6 +3862,8 @@ function wp_enqueue_stored_styles( $options = array() ) {
  *     @type string[]         $deps   Array of registered stylesheet handles this stylesheet depends on.
  *     @type string|bool|null $ver    Stylesheet version number.
  *     @type string           $media  The media for which this stylesheet has been defined.
+ *     @type string           $layer  The cascade layer. Default `blocks` when the theme supports `css-layers` and
+ *                                    the stylesheet is in the theme.
  *     @type string|null      $path   Absolute path to the stylesheet, so that it can potentially be inlined.
  * }
  */
@@ -3863,8 +3876,16 @@ function wp_enqueue_block_style( $block_name, $args ) {
 			'deps'   => array(),
 			'ver'    => false,
 			'media'  => 'all',
+			'layer'  => '',
 		)
 	);
+
+	if ( '' !== $args['layer'] ) {
+		// The block comes later than the order of the layers.
+		wp_styles()->uses_layers = true;
+	} elseif ( wp_has_style_layers() && _wp_is_theme_url( $args['src'] ) ) {
+		$args['layer'] = 'blocks';
+	}
 
 	/**
 	 * Callback function to register and enqueue styles.
@@ -3877,7 +3898,16 @@ function wp_enqueue_block_style( $block_name, $args ) {
 	$callback = static function ( $content ) use ( $args ) {
 		// Register the stylesheet.
 		if ( ! empty( $args['src'] ) ) {
-			wp_register_style( $args['handle'], $args['src'], $args['deps'], $args['ver'], $args['media'] );
+			wp_register_style(
+				$args['handle'],
+				$args['src'],
+				$args['deps'],
+				$args['ver'],
+				array(
+					'media' => $args['media'],
+					'layer' => $args['layer'],
+				)
+			);
 		}
 
 		// Add `path` data if provided.

@@ -131,7 +131,7 @@ function _wp_add_block_level_preset_styles( $pre_render, $block ) {
 	);
 
 	// include preset css classes on the stylesheet.
-	$styles .= $theme_json_object->get_stylesheet(
+	$classes = $theme_json_object->get_stylesheet(
 		array( 'presets' ),
 		null,
 		array(
@@ -139,6 +139,7 @@ function _wp_add_block_level_preset_styles( $pre_render, $block ) {
 			'scope'         => $class_name,
 		)
 	);
+	$styles .= wp_has_style_layers() ? _wp_remove_importance_of_presets( $classes ) : $classes;
 
 	if ( ! empty( $styles ) ) {
 		wp_enqueue_block_support_styles( $styles );

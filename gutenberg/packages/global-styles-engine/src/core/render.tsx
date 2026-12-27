@@ -2564,6 +2564,75 @@ export function processCSSNesting( css: string, blockSelector: string ) {
 	return processedCSS;
 }
 
+/**
+ * Returns the global styles as one stylesheet for each cascade layer. It has to be the same
+ * as `_wp_get_global_styles_by_layer()` in PHP.
+ *
+ * @param config           Global styles configuration.
+ * @param customProperties The CSS with the variables.
+ * @param toStyles         Returns the CSS of a configuration.
+ * @return The stylesheets.
+ */
+function getLayeredStyles(
+	config: GlobalStylesConfig,
+	customProperties: string,
+	toStyles: (
+		tree: GlobalStylesConfig,
+		options?: Record< string, boolean >
+	) => string
+) {
+	const { blocks, ...rootStyles } = config.styles ?? {};
+	const onlyNodes = {
+		blockGap: false,
+		layoutStyles: false,
+		marginReset: false,
+		presets: false,
+		rootPadding: false,
+	};
+	// The margins that belong to a layout win over those that a theme gives to a type of block.
+	let margins = '';
+	const rootCSS = toStyles(
+		{ ...config, styles: rootStyles },
+		{ presets: false }
+	).replace(
+		/([^{}]+)\{([^{}]*\bmargin[^{}]*)\}/g,
+		( rule, selector: string, declarations: string ) => {
+			const pattern =
+				/> (?::first-child|:last-child|:is\(\*, div\))\s*$/.test(
+					selector
+				)
+					? /margin(?:-block-start|-block-end)?: 0;?\s*/g
+					: /margin-(?:left|right): (?:auto|0) !important;?\s*/g;
+			const found = declarations.match( pattern );
+			if ( ! found ) {
+				return rule;
+			}
+			margins += `${ selector }{${ found.join( '' ) }}`;
+			const rest = declarations.replace( pattern, '' );
+			return rest.trim() ? `${ selector }{${ rest }}` : '';
+		}
+	);
+	return [
+		{ layer: 'base.wp', css: customProperties },
+		{ layer: 'blocks.wp', css: rootCSS },
+		{
+			layer: 'components.wp',
+			css: toStyles( { ...config, styles: { blocks } }, onlyNodes ),
+		},
+		{
+			layer: 'utilities.wp',
+			// The layer makes them strong enough, and `!important` would do the opposite in it.
+			css: (
+				margins +
+				toStyles(
+					{ ...config, styles: {} },
+					{ ...onlyNodes, blockStyles: false, presets: true }
+				)
+			).replaceAll( ' !important', '' ),
+		},
+	].map( ( style ) => ( { ...style, isGlobalStyles: true } ) );
+}
+
 export interface GlobalStylesRenderOptions {
 	hasBlockGapSupport?: boolean;
 	hasFallbackGapSupport?: boolean;
@@ -2571,6 +2640,8 @@ export interface GlobalStylesRenderOptions {
 	disableRootPadding?: boolean;
 	getBlockStyles?: ( blockName: string ) => any[];
 	styleOptions?: Record< string, boolean >;
+	/** Whether the theme supports cascade layers. Each part is a stylesheet with a `layer` then. */
+	hasStyleLayers?: boolean;
 }
 
 /**
@@ -2592,6 +2663,7 @@ export function generateGlobalStyles(
 		disableLayoutStyles = false,
 		disableRootPadding = false,
 		styleOptions = {},
+		hasStyleLayers = false,
 	} = options;
 
 	// Use provided block types or fall back to getBlockTypes()
@@ -2620,26 +2692,28 @@ export function generateGlobalStyles(
 		updatedConfig,
 		blockSelectors
 	);
-	const globalStyles = transformToStyles(
-		updatedConfig,
-		blockSelectors,
-		hasBlockGapSupport,
-		hasFallbackGapSupport,
-		disableLayoutStyles,
-		disableRootPadding,
-		styleOptions
-	);
+	const toStyles = (
+		tree: GlobalStylesConfig,
+		moreOptions?: Record< string, boolean >
+	) =>
+		transformToStyles(
+			tree,
+			blockSelectors,
+			hasBlockGapSupport,
+			hasFallbackGapSupport,
+			disableLayoutStyles,
+			disableRootPadding,
+			{ ...styleOptions, ...moreOptions }
+		);
 	const svgs = generateSvgFilters( updatedConfig, blockSelectors );
 
 	const styles = [
-		{
-			css: customProperties,
-			isGlobalStyles: true,
-		},
-		{
-			css: globalStyles,
-			isGlobalStyles: true,
-		},
+		...( hasStyleLayers
+			? getLayeredStyles( updatedConfig, customProperties, toStyles )
+			: [
+					{ css: customProperties, isGlobalStyles: true },
+					{ css: toStyles( updatedConfig ), isGlobalStyles: true },
+				] ),
 		// Load custom CSS in own stylesheet so that any invalid CSS entered in the input won't break all the global styles in the editor.
 		{
 			css: updatedConfig?.styles?.css ?? '',

@@ -234,6 +234,7 @@ function wp_add_global_styles_for_blocks() {
 	$tree        = WP_Theme_JSON_Resolver::get_merged_data();
 	$tree        = WP_Theme_JSON_Resolver::resolve_theme_file_uris( $tree );
 	$block_nodes = $tree->get_styles_block_nodes();
+	$layer       = wp_has_style_layers() ? 'components.wp' : null;
 
 	$can_use_cached = ! wp_is_development_mode( 'theme' );
 	$update_cache   = false;
@@ -276,7 +277,7 @@ function wp_add_global_styles_for_blocks() {
 		}
 
 		if ( ! wp_should_load_block_assets_on_demand() ) {
-			wp_add_inline_style( 'global-styles', $block_css );
+			wp_add_inline_style( 'global-styles', $block_css, $layer );
 			continue;
 		}
 
@@ -297,10 +298,10 @@ function wp_add_global_styles_for_blocks() {
 				$block_name   = str_replace( 'core/', '', $metadata['name'] );
 				$block_handle = 'wp-block-' . $block_name;
 				if ( in_array( $block_handle, $wp_styles->queue, true ) ) {
-					wp_add_inline_style( $stylesheet_handle, $block_css );
+					wp_add_inline_style( $stylesheet_handle, $block_css, $layer );
 				}
 			} else {
-				wp_add_inline_style( $stylesheet_handle, $block_css );
+				wp_add_inline_style( $stylesheet_handle, $block_css, $layer );
 			}
 		}
 
@@ -312,10 +313,10 @@ function wp_add_global_styles_for_blocks() {
 					$block_name   = str_replace( 'core/', '', $block_name );
 					$block_handle = 'wp-block-' . $block_name;
 					if ( in_array( $block_handle, $wp_styles->queue, true ) ) {
-						wp_add_inline_style( $stylesheet_handle, $block_css );
+						wp_add_inline_style( $stylesheet_handle, $block_css, $layer );
 					}
 				} else {
-					wp_add_inline_style( $stylesheet_handle, $block_css );
+					wp_add_inline_style( $stylesheet_handle, $block_css, $layer );
 				}
 			}
 		}

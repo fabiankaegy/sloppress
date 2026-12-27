@@ -62,14 +62,26 @@ export function applyStyles( doc: Document, config: GlobalStylesConfig ) {
 	if ( ! element ) {
 		return;
 	}
+	// PHP prints the order of the layers when the theme supports them.
+	const hasLayers = !! doc.getElementById( 'wp-style-layers' );
 	const [ sheets ] = generateGlobalStyles( config, getBlockTypes(), {
 		styleOptions: { variationStyles: true },
-	} ) as [ { css?: string; assets?: string[] }[], unknown ];
+		hasStyleLayers: hasLayers,
+	} ) as [ { css?: string; layer?: string; assets?: string[] }[], unknown ];
 
 	element.textContent = [
-		...sheets.map( ( { css } ) => css ?? '' ),
-		config.settings?.useRootPaddingAwareAlignments ? ROOT_PADDING_CSS : '',
-	].join( '\n' );
+		...sheets,
+		{
+			css: config.settings?.useRootPaddingAwareAlignments
+				? ROOT_PADDING_CSS
+				: '',
+			layer: hasLayers ? 'blocks.wp' : undefined,
+		},
+	]
+		.map( ( { css = '', layer } ) =>
+			layer ? `@layer ${ layer } {\n${ css }\n}` : css
+		)
+		.join( '\n' );
 	// PHP prints the ones of the variations of a block again for each block.
 	doc.getElementById( 'block-style-variation-styles-inline-css' )?.remove();
 

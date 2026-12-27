@@ -317,6 +317,10 @@ function _wp_get_iframed_editor_assets() {
 	$wp_styles->registered  = $current_wp_styles->registered;
 	$wp_scripts->registered = $current_wp_scripts->registered;
 
+	// The same layers as on the site.
+	$wp_styles->is_for_content = true;
+	$wp_styles->uses_layers    = $current_wp_styles->uses_layers;
+
 	/*
 	 * We generally do not need reset styles for the iframed editor.
 	 * However, if it's a classic theme, margins will be added to every block,
@@ -542,35 +546,47 @@ function get_block_editor_settings( array $custom_settings, $block_editor_contex
 		}
 	}
 
-	$presets = array(
-		array(
-			'css'            => 'variables',
-			'__unstableType' => 'presets',
-			'isGlobalStyles' => true,
-		),
-		array(
-			'css'            => 'presets',
-			'__unstableType' => 'presets',
-			'isGlobalStyles' => true,
-		),
-	);
-	foreach ( $presets as $preset_style ) {
-		$actual_css = wp_get_global_stylesheet( array( $preset_style['css'] ) );
-		if ( '' !== $actual_css ) {
-			$preset_style['css'] = $actual_css;
-			$global_styles[]     = $preset_style;
+	if ( wp_has_style_layers() ) {
+		$editor_settings['hasStyleLayers'] = true;
+		foreach ( _wp_get_global_styles_by_layer( true ) as $layer => $css ) {
+			$global_styles[] = array(
+				'css'            => $css,
+				'layer'          => $layer,
+				'__unstableType' => in_array( $layer, array( 'base.wp', 'utilities.wp' ), true ) ? 'presets' : 'theme',
+				'isGlobalStyles' => true,
+			);
 		}
-	}
+	} else {
+		$presets = array(
+			array(
+				'css'            => 'variables',
+				'__unstableType' => 'presets',
+				'isGlobalStyles' => true,
+			),
+			array(
+				'css'            => 'presets',
+				'__unstableType' => 'presets',
+				'isGlobalStyles' => true,
+			),
+		);
+		foreach ( $presets as $preset_style ) {
+			$actual_css = wp_get_global_stylesheet( array( $preset_style['css'] ) );
+			if ( '' !== $actual_css ) {
+				$preset_style['css'] = $actual_css;
+				$global_styles[]     = $preset_style;
+			}
+		}
 
-	$block_classes = array(
-		'css'            => 'styles',
-		'__unstableType' => 'theme',
-		'isGlobalStyles' => true,
-	);
-	$actual_css    = wp_get_global_stylesheet( array( $block_classes['css'] ) );
-	if ( '' !== $actual_css ) {
-		$block_classes['css'] = $actual_css;
-		$global_styles[]      = $block_classes;
+		$block_classes = array(
+			'css'            => 'styles',
+			'__unstableType' => 'theme',
+			'isGlobalStyles' => true,
+		);
+		$actual_css    = wp_get_global_stylesheet( array( $block_classes['css'] ) );
+		if ( '' !== $actual_css ) {
+			$block_classes['css'] = $actual_css;
+			$global_styles[]      = $block_classes;
+		}
 	}
 
 	// Get any additional css from the customizer and add it before global styles custom CSS.

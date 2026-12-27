@@ -2682,6 +2682,54 @@ describe( 'global styles renderer', () => {
 			} );
 		} );
 
+		it( 'returns a stylesheet for each layer when the theme supports layers', () => {
+			const config = {
+				version: 3,
+				settings: {
+					layout: { contentSize: '40em' },
+					color: {
+						palette: {
+							theme: [
+								{ slug: 'brand', color: '#a00', name: 'Brand' },
+							],
+						},
+					},
+				},
+				styles: {
+					elements: { link: { color: { text: '#00a' } } },
+					blocks: { 'core/quote': { color: { text: '#0a0' } } },
+					css: '.custom{color:red}',
+				},
+			} as unknown as GlobalStylesConfig;
+			const [ styles ] = generateGlobalStyles(
+				config,
+				[ { name: 'core/quote' } ],
+				{ hasStyleLayers: true }
+			) as [ { css: string; layer?: string }[], unknown ];
+			const getCSS = ( layer?: string ) =>
+				styles
+					.filter( ( style ) => style.layer === layer )
+					.map( ( { css } ) => css )
+					.join( '' );
+
+			expect( getCSS( 'base.wp' ) ).toContain(
+				'--wp--preset--color--brand: #a00'
+			);
+			expect( getCSS( 'blocks.wp' ) ).toContain( '#00a' );
+			expect( getCSS( 'blocks.wp' ) ).toContain( 'max-width' );
+			expect( getCSS( 'blocks.wp' ) ).not.toContain( '!important' );
+			expect( getCSS( 'blocks.wp' ) ).not.toContain( '#0a0' );
+			expect( getCSS( 'components.wp' ) ).toContain( '#0a0' );
+			expect( getCSS( 'utilities.wp' ) ).toContain(
+				'.has-brand-color{color: var(--wp--preset--color--brand)'
+			);
+			expect( getCSS( 'utilities.wp' ) ).toMatch(
+				/\.is-layout-constrained > :where\([^{]+\)\s*\{\s*margin-left: auto;\s*margin-right: auto;?\s*\}/
+			);
+			expect( getCSS( 'utilities.wp' ) ).not.toContain( '!important' );
+			expect( getCSS() ).toContain( '.custom{color:red}' );
+		} );
+
 		it( 'should use css feature selector for block custom CSS when defined', () => {
 			const config = {
 				version: 3,

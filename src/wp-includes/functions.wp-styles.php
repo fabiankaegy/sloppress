@@ -80,11 +80,13 @@ function wp_print_styles( $handles = false ) {
  *
  * @since 3.3.0
  *
- * @param string $handle Name of the stylesheet to add the extra styles to.
- * @param string $data   String containing the CSS styles to be added.
+ * @param string      $handle Name of the stylesheet to add the extra styles to.
+ * @param string      $data   String containing the CSS styles to be added.
+ * @param string|null $layer  Optional. The cascade layer of these styles, or an empty string for none.
+ *                            Default null, which is the one of the stylesheet.
  * @return bool True on success, false on failure.
  */
-function wp_add_inline_style( $handle, $data ) {
+function wp_add_inline_style( $handle, $data, $layer = null ) {
 	_wp_scripts_maybe_doing_it_wrong( __FUNCTION__, $handle );
 
 	if ( false !== stripos( $data, '</style>' ) ) {
@@ -101,7 +103,7 @@ function wp_add_inline_style( $handle, $data ) {
 		$data = trim( (string) preg_replace( '#<style[^>]*>(.*)</style>#is', '$1', $data ) );
 	}
 
-	return wp_styles()->add_inline_style( $handle, $data );
+	return wp_styles()->add_inline_style( $handle, $data, $layer );
 }
 
 /**
@@ -121,15 +123,24 @@ function wp_add_inline_style( $handle, $data ) {
  *                                 as a query string for cache busting purposes. If version is set to false, a version
  *                                 number is automatically added equal to current installed WordPress version.
  *                                 If set to null, no version is added.
- * @param string           $media  Optional. The media for which this stylesheet has been defined.
+ * @param string|array     $media  Optional. The media for which this stylesheet has been defined.
  *                                 Default 'all'. Accepts media types like 'all', 'print' and 'screen', or media queries like
  *                                 '(orientation: portrait)' and '(max-width: 640px)'.
+ *                                 An array can also have a cascade layer:
+ *                                 `array( 'media' => 'print', 'layer' => 'base' )`.
  * @return bool Whether the style has been registered. True on success, false on failure.
  */
 function wp_register_style( $handle, $src, $deps = array(), $ver = false, $media = 'all' ) {
 	_wp_scripts_maybe_doing_it_wrong( __FUNCTION__, $handle );
 
-	return wp_styles()->add( $handle, $src, $deps, $ver, $media );
+	list( $media, $layer ) = _wp_parse_style_args( $media );
+
+	$is_added = wp_styles()->add( $handle, $src, $deps, $ver, $media );
+	if ( $is_added && null !== $layer ) {
+		wp_styles()->add_data( $handle, 'layer', $layer );
+	}
+
+	return $is_added;
 }
 
 /**
@@ -166,9 +177,11 @@ function wp_deregister_style( $handle ) {
  *                                 as a query string for cache busting purposes. If version is set to false, a version
  *                                 number is automatically added equal to current installed WordPress version.
  *                                 If set to null, no version is added.
- * @param string           $media  Optional. The media for which this stylesheet has been defined.
+ * @param string|array     $media  Optional. The media for which this stylesheet has been defined.
  *                                 Default 'all'. Accepts media types like 'all', 'print' and 'screen', or media queries like
  *                                 '(orientation: portrait)' and '(max-width: 640px)'.
+ *                                 An array can also have a cascade layer:
+ *                                 `array( 'media' => 'print', 'layer' => 'base' )`.
  */
 function wp_enqueue_style( $handle, $src = '', $deps = array(), $ver = false, $media = 'all' ) {
 	_wp_scripts_maybe_doing_it_wrong( __FUNCTION__, $handle );
@@ -177,7 +190,11 @@ function wp_enqueue_style( $handle, $src = '', $deps = array(), $ver = false, $m
 
 	if ( $src ) {
 		$_handle = explode( '?', $handle );
-		$wp_styles->add( $_handle[0], $src, $deps, $ver, $media );
+
+		list( $media, $layer ) = _wp_parse_style_args( $media );
+		if ( $wp_styles->add( $_handle[0], $src, $deps, $ver, $media ) && null !== $layer ) {
+			$wp_styles->add_data( $_handle[0], 'layer', $layer );
+		}
 	}
 
 	$wp_styles->enqueue( $handle );

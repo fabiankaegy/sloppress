@@ -5,6 +5,8 @@ export interface EditorStyle {
 	baseURL?: string;
 	/** The selectors not to wrap. */
 	ignoredSelectors?: ( string | RegExp )[];
+	/** The cascade layer of the CSS. */
+	layer?: string;
 }
 
 export interface TransformOptions {

@@ -1,0 +1,10 @@
+.hero-section {
+	background: var(--wp--preset--color--moss);
+	color: var(--wp--preset--color--paper);
+	padding-block: clamp(3rem, 8vw, 7rem);
+}
+
+.hero-section .wp-block-button__link {
+	background: var(--wp--preset--color--paper);
+	color: var(--wp--preset--color--ink);
+}
