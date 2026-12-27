@@ -153,8 +153,10 @@ class Tests_Abilities_API_WpRegisterCoreValueUpdateAbility extends WP_UnitTestCa
 		$this->assertSame( 4, $this->run_ability( $input )['count'] );
 		$this->assertCount( $revisions, wp_get_post_revisions( $post ) );
 
+		$this->assertSame( 'Changed “240 €” to “260 €”', wp_get_changes( $changed['change'] )[0]['title'] );
 		$undo = wp_undo_change( $changed['change'] );
 		$this->assertSame( array( true, array() ), array( $undo['is_done'], $undo['others'] ) );
+		$this->assertContains( 'Undone: Changed “240 €” to “260 €”', array_column( wp_get_changes(), 'title' ) );
 		$this->assertSame( $before, array_map( array( self::class, 'content' ), array( $page, $post, $draft, $pattern, $shown, $other ) ) );
 		$this->assertSame( 'For 240,00 €', get_post( $post )->post_excerpt );
 		$this->assertSame( 'change_undone', $this->run_ability( $input )->get_error_code() );

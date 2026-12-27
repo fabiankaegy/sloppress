@@ -137,6 +137,14 @@ final class WP_Change_Log {
 	private static $title = '';
 
 	/**
+	 * Whether the current change is a run. Its title is what the person asked for, and not what an undo inside of it does.
+	 *
+	 * @since 7.3.0
+	 * @var bool
+	 */
+	private static $is_run = false;
+
+	/**
 	 * The ID for what an app does in this request without one.
 	 *
 	 * @since 7.3.0
@@ -314,6 +322,7 @@ final class WP_Change_Log {
 	public static function leave(): void {
 		self::$id              = '';
 		self::$title           = '';
+		self::$is_run          = false;
 		self::$is_writing      = false;
 		self::$is_request_over = true;
 	}
@@ -442,7 +451,7 @@ final class WP_Change_Log {
 			return new WP_Error( 'change_forbidden', __( 'This change belongs to somebody else.' ), array( 'status' => 403 ) );
 		}
 
-		$outer = array( self::$id, self::$title, self::$site_id );
+		$outer = array( self::$id, self::$title, self::$site_id, self::$is_run );
 		if ( '' === self::$id ) {
 			// In case the database refused a post before.
 			self::$is_inserting = 0;
@@ -451,10 +460,11 @@ final class WP_Change_Log {
 		self::$id      = $id;
 		self::$title   = $title;
 		self::$site_id = get_current_blog_id();
+		self::$is_run  = $is_run;
 		try {
 			return $callback();
 		} finally {
-			list( self::$id, self::$title, self::$site_id ) = $outer;
+			list( self::$id, self::$title, self::$site_id, self::$is_run ) = $outer;
 		}
 	}
 
@@ -1990,7 +2000,7 @@ final class WP_Change_Log {
 		);
 		remove_action( '_wp_put_post_revision', $set_revision_id );
 		if ( $revision_id ) {
-			update_metadata( 'post', $revision_id, WP_Abilities_Content_Blocks::SUMMARY_KEY, wp_slash( self::$title ? self::$title : __( 'Undone' ) ) );
+			update_metadata( 'post', $revision_id, WP_Abilities_Content_Blocks::SUMMARY_KEY, wp_slash( self::$title && ! self::$is_run ? self::$title : __( 'Undone' ) ) );
 		}
 		if ( 'wp_global_styles' === $post->post_type ) {
 			wp_clean_theme_json_cache();

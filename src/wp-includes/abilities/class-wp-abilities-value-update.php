@@ -267,7 +267,16 @@ final class WP_Abilities_Value_Update {
 			return $answer;
 		}
 		// A client that sends it again gets the same one.
-		$run = wp_start_run( self::CHANGE, $change, array( 'key' => $change['key'] ) );
+		$run = wp_start_run(
+			self::CHANGE,
+			$change,
+			array(
+				'key'   => $change['key'],
+				// Somebody can take it back days later, and has to know which one it is.
+				/* translators: 1: Old value. 2: New value. */
+				'title' => sprintf( __( 'Changed “%1$s” to “%2$s”' ), $change['find'], $change['replace'] ),
+			)
+		);
 		if ( is_wp_error( $run ) ) {
 			return $run;
 		}
@@ -925,8 +934,7 @@ final class WP_Abilities_Value_Update {
 		// Before the texts that show it.
 		$fact = '' === $change['fact'] ? '' : self::get_fact( $change['fact'], $new->text, $value );
 
-		/* translators: 1: Old value. 2: New value. */
-		$summary = sprintf( __( 'Changed “%1$s” to “%2$s”' ), $value->text, $new->text );
+		$summary = $run->title;
 		$result  = WP_Abilities_Many_Items::for_each_item(
 			$run,
 			$items,
