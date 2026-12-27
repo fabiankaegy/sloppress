@@ -10,7 +10,7 @@
 	"screens": {
 		"Dashboard": {
 			"js": 1256,
-			"css": 230,
+			"css": 232,
 			"html": 40,
 			"files": 103,
 			"queries": 41,
