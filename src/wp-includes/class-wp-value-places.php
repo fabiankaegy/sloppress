@@ -388,6 +388,7 @@ final class WP_Value_Places {
 		$links    = array();
 		$bindings = $block['attributes']['metadata']['bindings'] ?? array();
 		$last     = count( $this->places );
+		$rows     = self::get_rows( $texts );
 		foreach ( $texts as $index => list( $path, $value, $format ) ) {
 			$source = $bindings[ $path[0] ?? '' ]['source'] ?? '';
 			if ( '' !== $source && 'core/pattern-overrides' !== $source ) {
@@ -404,7 +405,7 @@ final class WP_Value_Places {
 			if ( 'plain' === $format ) {
 				$changed = $this->read_plain( $name, $key, $value, $blocked, $mark );
 			} else {
-				list( $row, $cell )     = in_array( 'cells', $path, true ) ? self::get_row( $texts, $path ) : array( '', 0 );
+				list( $row, $cell )     = $rows[ $index ] ?? array( '', 0 );
 				list( $changed, $text ) = $this->read_html( $name, $key, $value, $mark, $blocked, $row, $cell );
 				if ( 'core/heading' === $name || ( '' !== $text && mb_strlen( $text ) <= 60 ) ) {
 					$this->before = $text;
@@ -432,27 +433,34 @@ final class WP_Value_Places {
 	}
 
 	/**
-	 * Returns the whole row of a cell in a table, because the price alone says nothing.
+	 * Returns the whole row for each cell of a table, because the price alone says nothing.
+	 *
+	 * All at once, because a table can have thousands of cells.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array[] $texts Texts of the table.
-	 * @param array   $path  Where the cell is, such as `body/2/cells/1/content`.
-	 * @return array{0: string, 1: int} The text, and where the cell starts in it, in bytes.
+	 * @param array[] $texts Texts of a block. The path of a cell is such as `body/2/cells/1/content`.
+	 * @return array<int, array{0: string, 1: int}> The text of the row, and where the cell starts in it, in bytes. By the
+	 *                                              index of the text. A long row is empty, because each of its places
+	 *                                              would have all of it.
 	 */
-	private static function get_row( array $texts, array $path ): array {
-		$row   = '';
-		$start = 0;
-		foreach ( $texts as list( $other, $value ) ) {
-			$text = array_slice( $path, 0, 2 ) === array_slice( $other, 0, 2 ) ? self::to_line( wp_strip_all_tags( $value ) ) : '';
-			if ( '' === $text ) {
+	private static function get_rows( array $texts ): array {
+		$rows  = array();
+		$cells = array();
+		foreach ( $texts as $index => list( $path, $value ) ) {
+			if ( ! in_array( 'cells', $path, true ) ) {
 				continue;
 			}
-			$row  .= '' === $row ? '' : ' | ';
-			$start = $other === $path ? strlen( $row ) : $start;
-			$row  .= $text;
+			$key  = implode( '/', array_slice( $path, 0, 2 ) );
+			$text = self::to_line( wp_strip_all_tags( $value ) );
+
+			$rows[ $key ]  ??= '';
+			$rows[ $key ]   .= '' === $rows[ $key ] || '' === $text ? '' : ' | ';
+			$cells[ $index ] = array( $key, strlen( $rows[ $key ] ) );
+			$rows[ $key ]   .= $text;
 		}
-		return array( $row, $start );
+		$rows = array_map( static fn( string $row ): string => mb_strlen( $row ) > 2 * self::MAX_SENTENCE ? '' : $row, $rows );
+		return array_map( static fn( array $cell ): array => array( $rows[ $cell[0] ], $cell[1] ), $cells );
 	}
 
 	/**
@@ -609,8 +617,6 @@ final class WP_Value_Places {
 		$urls    = array();
 		$before  = $this->before;
 		$used    = array();
-		// All places of a long row would have all of it.
-		$row = mb_strlen( $row ) > 2 * self::MAX_SENTENCE ? '' : $row;
 		foreach ( $lines as $line ) {
 			$text   = $line['text'];
 			$quotes = self::find_quotes( $text );
