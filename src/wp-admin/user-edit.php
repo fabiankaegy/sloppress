@@ -647,6 +647,8 @@ switch ( $action ) {
 						</td>
 					</tr>
 
+					<?php _wp_print_account_confirmation_row( $profile_user, 'email' ); ?>
+
 					<tr class="user-url-wrap">
 						<th><label for="url"><?php _e( 'Website' ); ?></label></th>
 						<td><input type="url" name="url" id="url" value="<?php echo esc_attr( $profile_user->user_url ); ?>" class="regular-text code" /></td>

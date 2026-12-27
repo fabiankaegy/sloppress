@@ -268,26 +268,28 @@ function _wp_check_account_change( WP_User $account, $email, #[\SensitiveParamet
 }
 
 /**
- * Prints the row in the form of a user where the person confirms a new password or email address. The script shows it when
- * one of them is different.
+ * Prints a row in the form of a user where the person confirms a change. There is one below the email address and one
+ * below the password, so that the question is where the person is. The script shows the one for what is different, and
+ * asks WordPress before it sends the form, so that nobody loses what they have written.
  *
  * @access private
  *
  * @param WP_User $account The account that the form is about.
+ * @param string  $field   Optional. What it is below: `email` or `password`. Default 'password'.
  */
-function _wp_print_account_confirmation_row( $account ) {
-	if ( _wp_is_account_confirmed() ) {
-		return;
-	}
-	$is_on = WP_Two_Factor::is_on( get_current_user_id() );
-	$ways  = $is_on ? WP_Two_Factor::get_ways( wp_get_current_user() ) : array( 'password' => true );
-	$url   = _wp_get_confirmation_url( get_edit_user_link( $account->ID ), true );
+function _wp_print_account_confirmation_row( $account, $field = 'password' ) {
+	$is_on    = WP_Two_Factor::is_on( get_current_user_id() );
+	$ways     = $is_on ? WP_Two_Factor::get_ways( wp_get_current_user() ) : array( 'password' => true );
+	$url      = _wp_get_confirmation_url( get_edit_user_link( $account->ID ), true );
+	$is_email = 'email' === $field;
+	$id       = $is_email ? 'account_confirmation_email' : 'account_confirmation';
+	// Without JavaScript, there is only the first one, because the form sends one answer.
 	?>
-<tr class="user-confirm-wrap hide-if-js">
-	<th scope="row"><label for="account_confirmation"><?php echo esc_html( $is_on ? __( 'Authentication code' ) : __( 'Your current password' ) ); ?></label></th>
+<tr class="user-confirm-wrap user-confirm-<?php echo $is_email ? 'email' : 'password'; ?>-wrap <?php echo $is_email && ! _wp_is_account_confirmed() ? 'hide-if-js' : 'hidden'; ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'confirm-account' ) ); ?>"<?php echo _wp_is_account_confirmed() ? ' data-confirmed' : ''; ?>>
+	<th scope="row"><label for="<?php echo $id; ?>"><?php echo esc_html( $is_on ? __( 'Authentication code' ) : __( 'Your current password' ) ); ?></label></th>
 	<td>
-		<input type="<?php echo $is_on ? 'text' : 'password'; ?>" name="account_confirmation" id="account_confirmation" class="regular-text ltr" value="" autocomplete="<?php echo $is_on ? 'one-time-code' : 'current-password'; ?>" autocapitalize="off" spellcheck="false" aria-describedby="account-confirmation-description" />
-		<p class="description" id="account-confirmation-description">
+		<input type="<?php echo $is_on ? 'text' : 'password'; ?>" name="account_confirmation" id="<?php echo $id; ?>" class="regular-text ltr" value="" autocomplete="<?php echo $is_on ? 'one-time-code' : 'current-password'; ?>" autocapitalize="off" spellcheck="false" aria-describedby="<?php echo $id; ?>-description"<?php disabled( ! $is_email ); ?> />
+		<p class="description" id="<?php echo $id; ?>-description">
 			<?php
 			echo esc_html(
 				array_intersect_key( $ways, array_flip( array( 'app', 'recovery', 'password' ) ) )
@@ -300,6 +302,35 @@ function _wp_print_account_confirmation_row( $account ) {
 	</td>
 </tr>
 	<?php
+}
+
+/**
+ * Checks who the current user is, for the form of a user before it is sent. Without an answer, it only says whether
+ * WordPress knows it already, for example because they have confirmed it in another tab.
+ *
+ * @access private
+ */
+function _wp_ajax_confirm_account(): never {
+	if ( ! check_ajax_referer( 'confirm-account', false, false ) ) {
+		// The page can be from before a new login. Another website can not read this.
+		wp_send_json_error( array( 'nonce' => wp_create_nonce( 'confirm-account' ) ) );
+	}
+
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- A password can have any character.
+	$proof = isset( $_POST['account_confirmation'] ) && is_string( $_POST['account_confirmation'] ) ? wp_unslash( $_POST['account_confirmation'] ) : '';
+	if ( _wp_is_account_confirmed() ) {
+		wp_send_json_success();
+	}
+
+	$user   = wp_get_current_user();
+	$is_on  = WP_Two_Factor::is_on( $user->ID );
+	$result = '' === trim( $proof )
+		? new WP_Error( 'account_not_confirmed', $is_on ? __( 'Please enter the code.' ) : __( 'Please enter your password.' ) )
+		: ( $is_on ? WP_Two_Factor::confirm( $user, $proof ) : _wp_confirm_identity( $proof, 'password' ) );
+	if ( is_wp_error( $result ) ) {
+		wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+	}
+	wp_send_json_success();
 }
 
 /**
