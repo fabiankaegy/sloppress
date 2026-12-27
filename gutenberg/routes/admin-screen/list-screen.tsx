@@ -47,7 +47,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { PluginLinks } from './directory/plugin-links';
 import { getEmptyText, getQuestion } from './questions';
 import { getTabName } from './list-changes';
-import { getView, getViewUrl } from './list-view';
+import { getView, getViewUrl, getVisibleColumns } from './list-view';
 import { QuickEditPanel } from './quick-edit-panel';
 import { ServerHtml } from './server-html';
 import { RowHandle } from './sorting/row-handle';
@@ -527,9 +527,10 @@ export function ListContent( {
 		if (
 			newView.type === 'table' &&
 			view.type === 'table' &&
-			newView.fields?.join() !== view.fields?.join()
+			getVisibleColumns( newView ).join() !==
+				getVisibleColumns( view ).join()
 		) {
-			saveColumns( list, newView.fields ?? [] );
+			saveColumns( list, getVisibleColumns( newView ) );
 		}
 		if ( newView.type !== view.type ) {
 			// WordPress remembers it, so the screens from before are outdated.

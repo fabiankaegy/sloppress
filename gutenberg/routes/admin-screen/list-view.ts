@@ -1,6 +1,20 @@
 import type { ViewGrid, ViewTable } from '@wordpress/dataviews';
 import type { List } from './types';
 
+const DESCRIPTION = 'description';
+
+/**
+ * Returns the columns that a view shows, also the one that is below the title.
+ *
+ * @param view The view.
+ */
+export function getVisibleColumns( view: ViewTable ): string[] {
+	const { fields = [], descriptionField, showDescription } = view;
+	return descriptionField && showDescription !== false
+		? [ ...fields, descriptionField ]
+		: fields;
+}
+
 /**
  * Returns the view that the server rendered the list for.
  *
@@ -9,6 +23,10 @@ import type { List } from './types';
  */
 export function getView( list: List ): ViewTable {
 	const { args, columns, rows, filters } = list;
+	// What a plugin does belongs to its name. In a column, both would have less room.
+	const description = rows.some( ( row ) => row.switch )
+		? columns.find( ( { id } ) => id === DESCRIPTION )
+		: undefined;
 	return {
 		type: 'table',
 		titleField: list.titleField,
@@ -17,9 +35,11 @@ export function getView( list: List ): ViewTable {
 			list.isSortable || rows.some( ( row ) => row.image || row.switch )
 				? 'image'
 				: undefined,
+		descriptionField: description?.id,
+		showDescription: ! description?.isHidden,
 		showLevels: rows.some( ( { level } ) => level > 0 ),
 		fields: columns
-			.filter( ( { isHidden } ) => ! isHidden )
+			.filter( ( column ) => ! column.isHidden && column !== description )
 			.map( ( { id } ) => id ),
 		layout: {
 			styles: {

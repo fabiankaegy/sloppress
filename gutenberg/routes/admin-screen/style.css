@@ -87,7 +87,7 @@
 		height: 32px;
 	}
 
-	.admin-app__phone-value .admin-app__row-notes {
+	.dataviews-view-table__primary-column-content .admin-app__row-notes {
 		margin-inline-start: calc(-1 * var(--wpds-dimension-size-md) - var(--wpds-dimension-gap-md));
 	}
 }
@@ -142,8 +142,14 @@
 	display: none;
 }
 
+/* It is below the name, and says what the plugin is for in two lines. */
 .admin-app__list :is(.plugin-description, .theme-description) {
+	display: -webkit-box;
 	max-width: 80ch;
+	overflow: hidden;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
 }
 
 /* What WordPress says about the plugin, such as that there is a new version. */
