@@ -1,0 +1,67 @@
+{
+	"tolerance": {
+		"queries": 0,
+		"filters": 300,
+		"php": 3,
+		"html": 1,
+		"blocking": 0,
+		"css": 1,
+		"js": 1
+	},
+	"pages": {
+		"ipsum: A list of posts": {
+			"queries": 17,
+			"filters": 21137,
+			"php": 578,
+			"html": 27,
+			"blocking": 3,
+			"css": 9,
+			"js": 43
+		},
+		"ipsum: A long post": {
+			"queries": 21,
+			"filters": 16560,
+			"php": 580,
+			"html": 25,
+			"blocking": 4,
+			"css": 13,
+			"js": 47
+		},
+		"ipsum: Nothing found": {
+			"queries": 11,
+			"filters": 11704,
+			"php": 577,
+			"html": 25,
+			"blocking": 2,
+			"css": 6,
+			"js": 44
+		},
+		"twentytwentyfive: A list of posts": {
+			"queries": 17,
+			"filters": 16341,
+			"php": 577,
+			"html": 22,
+			"blocking": 1,
+			"css": 4,
+			"js": 42
+		},
+		"twentytwentyfive: A long post": {
+			"queries": 24,
+			"filters": 14361,
+			"php": 579,
+			"html": 22,
+			"blocking": 2,
+			"css": 7,
+			"js": 46
+		},
+		"twentytwentyfive: Nothing found": {
+			"queries": 11,
+			"filters": 10214,
+			"php": 577,
+			"html": 20,
+			"blocking": 2,
+			"css": 8,
+			"js": 42
+		}
+	}
+}

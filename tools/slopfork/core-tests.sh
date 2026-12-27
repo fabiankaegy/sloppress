@@ -30,7 +30,7 @@ case "$1" in
 	# For a draft: the tests that it changes, and those that find most mistakes in other places.
 	'e2e a few')
 		files="$( {
-			printf '%s\n' admin-app-{changes,layout-shift,screens,tools}.test.js admin-{budget,navigation}.test.js toolbar-design.test.js
+			printf '%s\n' admin-app-{changes,layout-shift,screens,tools}.test.js admin-{budget,navigation}.test.js front-end-budget.test.js toolbar-design.test.js
 			git diff --name-only --diff-filter=d HEAD^1 HEAD -- 'tests/e2e/specs/*.test.js' | sed 's#^tests/e2e/specs/##'
 		} | sort -u )"
 		files="$( node tools/slopfork/e2e-part.js core "$COPY/3" $files )"
