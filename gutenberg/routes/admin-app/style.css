@@ -735,20 +735,22 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	}
 }
 
-/* It has no color, because the one of the scheme can be as red as the button that deletes. */
-.admin-app__cancel.components-button.is-secondary {
-	&,
-	&:hover:not(:active),
-	&:focus:not(:active) {
-		border-color: var(--wpds-color-stroke-interactive-neutral);
-		color: var(--wpds-color-foreground-interactive-neutral);
-		outline-color: currentcolor;
-	}
-
-	&:hover:not(:active) {
-		background-color: var(--wpds-color-background-interactive-neutral-weak-active);
-	}
+/*
+ * Only the main button of a screen has the color of the scheme. The others are quiet, because there can be many
+ * of them, and because some schemes are as red as a button that deletes. Dialogs are outside of the app. The
+ * component reads these variables in all of its states, and a plugin with a color for its own button keeps it.
+ */
+/* stylelint-disable plugin-wpds/no-setting-wpds-custom-properties -- The component has no tone, and this is the only way that has no weight and covers all states. */
+:where(.has-admin-app .components-button.is-secondary:not(.is-destructive)) {
+	--wpds-color-foreground-interactive-brand: var(--wpds-color-foreground-interactive-neutral);
+	--wpds-color-foreground-interactive-brand-active: var(--wpds-color-foreground-interactive-neutral-active);
+	--wpds-color-foreground-interactive-brand-disabled: var(--wpds-color-foreground-interactive-neutral-disabled);
+	--wpds-color-background-interactive-brand-weak: var(--wpds-color-background-interactive-neutral-weak);
+	--wpds-color-background-interactive-brand-weak-active: var(--wpds-color-background-interactive-neutral-weak-active);
+	--wpds-color-stroke-interactive-brand: var(--wpds-color-stroke-interactive-neutral);
+	--wpds-color-stroke-interactive-brand-active: var(--wpds-color-stroke-interactive-neutral-active);
 }
+/* stylelint-enable plugin-wpds/no-setting-wpds-custom-properties */
 
 /* On a phone, the header has one button, and the others are in its menu. */
 @container admin-app-surface (width >= 600px) {
@@ -1160,8 +1162,11 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	min-height: var(--wpds-dimension-size-md);
 }
 
+/* Next to the first line of the title. */
 .admin-app__page-header-actions {
 	flex-shrink: 0;
+	align-self: flex-start;
+	min-height: var(--wp-admin-title-height);
 }
 
 .admin-app__page-header-lockup {
@@ -1243,6 +1248,9 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
+		/* Two lines are close to each other, and one is still as high as the buttons. */
+		margin-block: calc((var(--wp-admin-title-height) - 1lh) / 2);
+		line-height: 1.4;
 		overflow-wrap: anywhere;
 		white-space: normal;
 	}
@@ -1302,8 +1310,14 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 }
 
 .admin-app__page-header-subtitle {
+	/* The line of the title is as high as a button. Its text belongs to the one below it. */
+	margin-block-start: calc(-1 * var(--wpds-dimension-gap-xs));
 	padding-block-end: var(--wpds-dimension-padding-xs);
 	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.admin-app__description-link {
+	white-space: nowrap;
 }
 
 .admin-app__page-header.has-navigation,
