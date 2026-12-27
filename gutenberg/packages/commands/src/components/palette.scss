@@ -186,6 +186,11 @@ $palette-list-height: 440px;
 	// Links in the admin fade, but the selection has to keep up with the arrow keys.
 	transition: none;
 
+	// A finger needs more room than a pointer. The list keeps its height.
+	@media (pointer: coarse) {
+		min-height: 44px;
+	}
+
 	&:hover,
 	&:focus {
 		color: $gray-900;

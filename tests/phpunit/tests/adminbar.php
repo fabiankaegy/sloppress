@@ -565,6 +565,7 @@ class Tests_AdminBar extends WP_UnitTestCase {
 	public function test_admin_bar_has_a_view_link_only_for_posts_with_a_page() {
 		$args = array(
 			'public'            => true,
+			'has_archive'       => true,
 			'show_in_admin_bar' => true,
 		);
 		register_post_type( 'with_page', $args );
@@ -576,12 +577,16 @@ class Tests_AdminBar extends WP_UnitTestCase {
 			$GLOBALS['post'] = self::factory()->post->create_and_get( array( 'post_type' => $post_type ) );
 			set_current_screen( $post_type );
 			$has_link[ $post_type ] = null !== $this->get_standard_admin_bar()->get_node( 'view' );
+			set_current_screen( "edit-$post_type" );
+			$has_link[ "list of $post_type" ] = null !== $this->get_standard_admin_bar()->get_node( 'archive' );
 		}
 
 		$this->assertSame(
 			array(
-				'with_page'    => true,
-				'without_page' => false,
+				'with_page'            => true,
+				'list of with_page'    => true,
+				'without_page'         => false,
+				'list of without_page' => false,
 			),
 			$has_link
 		);

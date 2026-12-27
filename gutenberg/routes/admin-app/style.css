@@ -460,6 +460,10 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 				display: block;
 				width: auto;
 				margin-inline-end: var(--admin-app-phone-end);
+				/* The text has its own direction, but the menu that this makes room for is where the page ends. */
+				direction: inherit;
+				unicode-bidi: plaintext;
+				text-align: start;
 				/* No padding, which would show a part of the next line of a title that is cut. */
 				margin-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2);
 				white-space: normal;
@@ -1233,8 +1237,22 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 	}
 }
 
-/* An arrow leaves more room for the name. */
+/* An arrow leaves more room for the name, and it can have two lines, because the buttons need most of the first one. */
 @container admin-app-surface (width < 600px) {
+	.admin-app .admin-app__page-header-title {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	/* What is selected and what to do with it have one line. */
+	.admin-app .dataviews-bulk-actions-footer__item-count.dataviews-bulk-actions-footer__item-count {
+		margin-inline: calc(-1 * var(--wpds-dimension-gap-sm));
+		padding-inline: var(--wpds-dimension-padding-xs);
+	}
+
 	.admin-app__item-title {
 		li + li::before {
 			content: none;
@@ -1379,4 +1397,9 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 		background: var(--wpds-color-background-surface-caution);
 		color: var(--wpds-color-foreground-content-caution);
 	}
+}
+
+/* Without a search above it, the name of the first group is right below the header. */
+.admin-app .dataviews-wrapper > .dataviews-layout__container:first-child > .dataviews-view-list__group {
+	padding-block-start: var(--wpds-dimension-padding-xl);
 }

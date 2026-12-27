@@ -1752,6 +1752,8 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 - **Header:** On a phone, a button with a label of more than 12 characters only shows its icon, and the links of plugins are in the menu of the screen. The number of characters decides, so that nothing moves after the first paint.
 - **Lists:** A title has one line, and two on a phone and in the layout "List". Other columns have 40 characters and three lines, and never cover the next one. The whole text is in a tooltip, and a title shows all of it with the keyboard focus. Below many notices, a list still has 60 % of the height of the window.
+- **Fingers:** On a touch screen (`pointer: coarse`), a row in a menu, a filter or the command palette is at least 40 pixels high, because the rows lie next to each other. A pointer still gets the smaller ones.
+- **The title of a screen** has two lines on a phone when it needs them, and one when it is a menu, such as the name of a menu of the site. The menu of a row is where the page ends, also when the title of the row has another direction.
 - **Pictures** that do not load have an icon in their place. `admin-bar.js` does this for the toolbar, which is also on the site.
 - **Dates** in the lists of posts have the format of the settings.
 - **Quick edit** has the author of the post, also when that person can not write anymore.
@@ -1767,7 +1769,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Files:** `content-limits.css` and `content-limits.ts` in `gutenberg/routes/admin-app/`, and the end of `src/wp-includes/css/admin-bar-design.css`. Small changes are in `screen.tsx` next to the first ones, `admin-screen/list-screen.tsx`, and `admin-app-quick-edit.php`.
 
-**Tests:** `tests/e2e/specs/admin-app-content-limits.test.js`, `tests/e2e/specs/admin-app-changes.test.js`, `gutenberg/routes/admin-app/test/content-limits.browser.test.ts`, `request-error.jsdom.test.ts` next to it, and `tests/phpunit/tests/admin/wpAdminApp.php`.
+**Tests:** `tests/e2e/specs/admin-app-content-limits.test.js`, `tests/e2e/specs/admin-app-touch.test.js`, `tests/e2e/specs/admin-app-changes.test.js`, `gutenberg/routes/admin-app/test/content-limits.browser.test.ts`, `request-error.jsdom.test.ts` next to it, and `tests/phpunit/tests/admin/wpAdminApp.php`.
 ### A failed save shows at the button that saves
 
 **Intent:** When the post can not be saved, people see it where they clicked, and it stays there until the post is saved. Before, the message was above the content, where it moved everything down, and nothing said it anymore after someone closed it.

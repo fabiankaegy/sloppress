@@ -47,10 +47,15 @@
 	white-space: normal;
 }
 
-:is(.dataviews-view-table__cell-content-wrapper, .admin-app__phone-value):has(.admin-app__option-value) {
+:is(.dataviews-view-table__cell-content-wrapper, .admin-app__phone-value):has(.admin-app__option-value, .admin-app__fixed-option) {
 	display: block;
 	width: 100%;
 	max-width: none;
+}
+
+/* The value is always on its own line, so there is no dot before it. */
+.admin-app .admin-app__phone-value.has-next:has(.admin-app__option-name)::after {
+	content: none;
 }
 
 .admin-app__option-value {

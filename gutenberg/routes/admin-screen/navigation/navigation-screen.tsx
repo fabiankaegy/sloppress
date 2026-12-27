@@ -1031,7 +1031,7 @@ export function NavigationScreen( { screen }: { screen: NavigationData } ) {
 						! isStrip &&
 						path &&
 						path !== '/' && (
-							<span className="admin-app__site-path">
+							<span className="admin-app__site-path admin-app__not-on-phone">
 								{ path }
 							</span>
 						)
