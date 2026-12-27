@@ -4,6 +4,7 @@ import Processor from 'postcss/lib/processor';
 import CssSyntaxError from 'postcss/lib/css-syntax-error';
 import prefixSelector from 'postcss-prefix-selector';
 import rebaseUrl from 'postcss-urlrebase';
+import type { Container, Document, Rule } from 'postcss';
 import type { EditorStyle, TransformOptions } from './types';
 
 const cacheByWrapperSelector = new Map<
@@ -84,6 +85,14 @@ function prefixRootSelector( prefix: string, selector: string ) {
 	return parsel.stringify( tokenized );
 }
 
+function isNested( rule: Rule | undefined ): boolean {
+	let parent: Container | Document | undefined = rule?.parent;
+	while ( parent && parent.type !== 'rule' ) {
+		parent = parent.parent as typeof parent;
+	}
+	return !! parent;
+}
+
 function transformStyle(
 	{ css, ignoredSelectors = [], baseURL }: EditorStyle,
 	wrapperSelector = '',
@@ -115,7 +124,19 @@ function transformStyle(
 				wrapperSelector &&
 					prefixSelector( {
 						prefix: wrapperSelector,
-						transform( prefix, selector, prefixedSelector ) {
+						transform(
+							prefix,
+							selector,
+							prefixedSelector,
+							_file,
+							// The types of the library do not have it.
+							rule?: Rule
+						) {
+							// The rule around a nested one has the prefix already.
+							if ( isNested( rule ) ) {
+								return selector;
+							}
+
 							// For backwards compatibility, don't use the `exclude` option
 							// of postcss-prefix-selector, instead handle it here to match
 							// the behavior of the old library (postcss-prefix-wrap) that

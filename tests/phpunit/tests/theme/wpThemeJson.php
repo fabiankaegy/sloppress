@@ -9038,6 +9038,61 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * The same cases are in `css-nesting.test.ts` of the package `global-styles-engine`.
+	 *
+	 * @dataProvider data_css_with_nesting
+	 *
+	 * @param string $css      Custom CSS of a block.
+	 * @param string $expected Expected CSS.
+	 */
+	public function test_custom_css_keeps_nested_rules( $css, $expected ) {
+		$this->assertSame( $expected, WP_Theme_JSON::process_blocks_custom_css( $css, '.foo' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_css_with_nesting() {
+		return array(
+			'a media query'             => array( 'color: red; @media (width < 600px) { color: blue; & .two { color: green; } }', ':root :where(.foo){color: red; @media (width < 600px) { color: blue; & .two { color: green; } }}' ),
+			'a container query'         => array( '@container (width > 400px) { &.one { color: blue; } }', ':root :where(.foo){@container (width > 400px) { &.one { color: blue; } }}' ),
+			'a rule in a rule'          => array( '&.one { color: blue; & .two { color: green; } }', ':root :where(.foo){&.one { color: blue; & .two { color: green; } }}' ),
+			'a list of selectors'       => array( '&.one, &.two { color: blue; }', ':root :where(.foo){&.one, &.two { color: blue; }}' ),
+			'declarations after a rule' => array( '&.one { color: blue; } color: red;', ':root :where(.foo){&.one { color: blue; } color: red;}' ),
+			'a selector before the &'   => array( '.is-dark & { color: white; }', ':root :where(.foo){.is-dark & { color: white; }}' ),
+			'an & in an address'        => array( 'background: url(a.png?b=1&c=2);', ':root :where(.foo){background: url(a.png?b=1&c=2);}' ),
+			'an & in a string'          => array( '& .one::before { content: "{ & }"; }', ':root :where(.foo){& .one::before { content: "{ & }"; }}' ),
+			'an @ in an address'        => array( 'background: url(hero@2x.png);', ':root :where(.foo){background: url(hero@2x.png);}' ),
+			'a selector without an &'   => array( ':hover{color: red;}', ':root :where(.foo:hover){color: red;}' ),
+		);
+	}
+
+	/**
+	 * @dataProvider data_css_that_is_not_complete
+	 *
+	 * @param string $css Custom CSS of a block.
+	 */
+	public function test_custom_css_that_is_not_complete_is_not_nested( $css ) {
+		$this->assertStringNotContainsString( ':where(.foo){' . $css, WP_Theme_JSON::process_blocks_custom_css( $css, '.foo' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_css_that_is_not_complete() {
+		return array(
+			'a brace too much'              => array( 'color: red; } body { color: blue; } @media print { color: green;' ),
+			'a brace that an address hides' => array( 'background: url(/*); } body { color: blue; } .one { /**/ color: red;' ),
+			'an open string'                => array( 'content: "a; @media print { color: red; }' ),
+			'an open comment'               => array( '@media print { color: red; } /* a' ),
+		);
+	}
+
 	public function test_internal_syntax_is_converted_to_css_variables() {
 		$result = new WP_Theme_JSON(
 			array(

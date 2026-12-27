@@ -43,6 +43,7 @@ const NATIVE_FUNCTIONS = {
 	'element/src/serialize.ts#renderElement': 'render',
 	'style-engine/src/styles/utils.ts#safeDecodeURI': 'safe_decode_uri',
 	'global-styles-engine/src/utils/viewport-sizes.ts#getResponsiveMediaQueries': 'get_responsive_media_queries',
+	'global-styles-engine/src/core/render.tsx#processCSSNesting': 'process_css_nesting',
 	// Changes its argument when it calls itself.
 	'block-editor/src/hooks/style.tsx#omitStyle': 'omit_style',
 	'block-library/src/query/deprecated.tsx#replacePostTemplateBlock': 'replace_post_template_block',
