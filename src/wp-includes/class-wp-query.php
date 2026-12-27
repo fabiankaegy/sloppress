@@ -1984,6 +1984,7 @@ class WP_Query {
 		$groupby          = '';
 		$post_status_join = false;
 		$page             = 1;
+		$has_no_match     = false;
 
 		if ( isset( $query_vars['caller_get_posts'] ) ) {
 			_deprecated_argument(
@@ -2321,6 +2322,12 @@ class WP_Query {
 
 			$join  .= $clauses['join'];
 			$where .= $clauses['where'];
+
+			/*
+			 * No post can match when none of the terms exist, such as the one for the templates of a theme that nobody
+			 * edited. A search is left out, because plugins can add an OR to its SQL.
+			 */
+			$has_no_match = '' === $search && 'AND(0=1)' === preg_replace( '/\s+/', '', $clauses['where'] );
 		}
 
 		if ( $this->is_tax ) {
@@ -2793,6 +2800,7 @@ class WP_Query {
 		} else {
 			$where .= $post_type_where;
 		}
+		$unfiltered_where = $where;
 
 		/*
 		 * Apply filters on where and join prior to paging so that any
@@ -3277,7 +3285,11 @@ class WP_Query {
 
 		if ( ! in_array( $fields, $cacheable_field_values, true ) ) {
 			$id_query_is_cacheable = false;
+			$has_no_match          = false;
 		}
+
+		// The database only has to answer when a plugin changed what the query looks for.
+		$has_no_match = $has_no_match && $where === $unfiltered_where && $old_request === $this->request;
 
 		$last_changed = (array) wp_cache_get_last_changed( 'posts' );
 		if ( ! empty( $this->tax_query->queries ) ) {
@@ -3338,7 +3350,7 @@ class WP_Query {
 		}
 
 		if ( 'ids' === $query_vars['fields'] ) {
-			$this->posts ??= $wpdb->get_col( $this->request );
+			$this->posts ??= $has_no_match ? array() : $wpdb->get_col( $this->request );
 
 			$this->posts      = array_map( 'intval', $this->posts );
 			$this->post_count = count( $this->posts );
@@ -3358,7 +3370,7 @@ class WP_Query {
 		}
 
 		if ( 'id=>parent' === $query_vars['fields'] ) {
-			$this->posts ??= $wpdb->get_results( $this->request );
+			$this->posts ??= $has_no_match ? array() : $wpdb->get_results( $this->request );
 
 			$this->post_count = count( $this->posts );
 			$this->set_found_posts( $query_vars, $limits );
@@ -3442,6 +3454,8 @@ class WP_Query {
 					 $orderby
 					 $limits";
 
+				$ids_request = $this->request;
+
 				/**
 				 * Filters the Post IDs SQL request before sending.
 				 *
@@ -3452,7 +3466,7 @@ class WP_Query {
 				 */
 				$this->request = apply_filters( 'posts_request_ids', $this->request, $this );
 
-				$post_ids = $wpdb->get_col( $this->request );
+				$post_ids = $has_no_match && $ids_request === $this->request ? array() : $wpdb->get_col( $this->request );
 
 				if ( $post_ids ) {
 					$this->posts = $post_ids;
@@ -3462,7 +3476,7 @@ class WP_Query {
 					$this->posts = array();
 				}
 			} else {
-				$this->posts = $wpdb->get_results( $this->request );
+				$this->posts = $has_no_match ? array() : $wpdb->get_results( $this->request );
 				$this->set_found_posts( $query_vars, $limits );
 			}
 		}
