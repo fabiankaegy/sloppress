@@ -620,7 +620,7 @@ final class WP_Abilities_Value_Update {
 			'status' => $post->post_status,
 		);
 		if ( ! WP_Abilities_Design_Content::can_edit( $post ) ) {
-			if ( ! $post->ID || ( '' === $post->post_password && is_post_publicly_viewable( $post ) ) ) {
+			if ( ! $post->ID || ( '' === $post->post_password && is_post_publicly_viewable( $post ) && $places->find( self::get_visible( $post ) ) ) ) {
 				$state['elsewhere'][] = $item + array( 'reason' => __( 'You are not allowed to edit it.' ) );
 			}
 			return $state;
@@ -635,6 +635,37 @@ final class WP_Abilities_Value_Update {
 		$state['items'][] = $item + array( 'places' => $found );
 		$state['count']  += count( $found );
 		return $state;
+	}
+
+	/**
+	 * Returns a post with only the texts that every visitor sees: no hidden blocks, no attributes of blocks, and nothing that
+	 * PHP of a plugin can hide, such as a text for members in a shortcode.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post Post.
+	 * @return WP_Post Post without an ID.
+	 */
+	private static function get_visible( WP_Post $post ): WP_Post {
+		$get_html           = static function ( array $blocks ) use ( &$get_html ): string {
+			$html = '';
+			foreach ( $blocks as $block ) {
+				$name = (string) $block['blockName'];
+				$type = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+				if ( isset( $block['attrs']['metadata']['blockVisibility'] ) || ( $type && $type->is_dynamic() && ! str_starts_with( $name, 'core/' ) ) ) {
+					continue;
+				}
+				$inner = $block['innerBlocks'];
+				foreach ( $block['innerContent'] as $part ) {
+					$html .= $part ?? $get_html( array( array_shift( $inner ) ) );
+				}
+			}
+			return $html;
+		};
+		$copy               = clone $post;
+		$copy->ID           = 0;
+		$copy->post_content = strip_shortcodes( $get_html( parse_blocks( $post->post_content ) ) );
+		return $copy;
 	}
 
 	/**

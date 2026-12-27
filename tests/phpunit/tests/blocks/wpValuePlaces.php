@@ -263,6 +263,11 @@ class Tests_Blocks_wpValuePlaces extends WP_UnitTestCase {
 	public function test_an_attribute_of_a_shortcode_can_not_change() {
 		$places = $this->find( '240 €', "<!-- wp:paragraph -->\n<p>[form price='240 €'] [note] 240 € [box title=\"a\"]240 €[/box]</p>\n<!-- /wp:paragraph -->" );
 		$this->assertSame( array( true, false, false ), array_map( 'boolval', array_column( $places, 'blocked' ) ) );
+
+		add_shortcode( 'form', '__return_empty_string' );
+		$places = $this->find( '240 €', "<!-- wp:paragraph -->\n<p>[form 240 €] [form=240 €] [form]240 €[/form] [about 240 €]</p>\n<!-- /wp:paragraph -->" );
+		remove_shortcode( 'form' );
+		$this->assertSame( array( true, true, false, false ), array_map( 'boolval', array_column( $places, 'blocked' ) ) );
 	}
 
 	/**

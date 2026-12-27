@@ -843,7 +843,8 @@ final class WP_Value_Places {
 	}
 
 	/**
-	 * Checks whether a place is in an attribute of a shortcode. A new value with a quote could add another attribute there.
+	 * Checks whether a place is in an attribute of a shortcode, which can be one without a name. A new value could add another
+	 * attribute there.
 	 *
 	 * @since 7.3.0
 	 *
@@ -853,7 +854,7 @@ final class WP_Value_Places {
 	private static function is_in_shortcode( string $text, int $start ): bool {
 		$text = substr( $text, 0, $start );
 		$open = strrpos( $text, '[' );
-		return false !== $open && preg_match( '/^\[[^\s\]=]+\s[^\]]*=[^\]]*$/', substr( $text, $open ) );
+		return false !== $open && preg_match( '/^\[([^\s\]=\/"\']+)([^\]]*)$/', substr( $text, $open ), $matches ) && ( str_contains( $matches[2], '=' ) || shortcode_exists( $matches[1] ) );
 	}
 
 	/**

@@ -315,6 +315,24 @@ class Tests_Abilities_API_WpRegisterCoreValueUpdateAbility extends WP_UnitTestCa
 	/**
 	 * Otherwise, somebody could ask for one word after another.
 	 */
+	public function test_does_not_tell_what_visitors_do_not_see() {
+		register_block_type( 'acme/members', array( 'render_callback' => '__return_empty_string' ) );
+		add_shortcode( 'members', '__return_empty_string' );
+		$shown = self::create( self::p( 'It is 240 €.' ) );
+		self::create( str_replace( 'wp:paragraph -->', 'wp:paragraph {"metadata":{"blockVisibility":false}} -->', self::p( 'It is 240 €.' ) ) );
+		self::create( '<!-- wp:acme/form {"text":"240 €"} /-->' );
+		self::create( '<!-- wp:acme/members -->' . self::p( 'It is 240 €.' ) . '<!-- /wp:acme/members -->' );
+		self::create( self::p( '[members]It is 240 €.[/members]' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$found = $this->run_ability( array( 'find' => '240 €' ) );
+		unregister_block_type( 'acme/members' );
+		remove_shortcode( 'members' );
+		$this->assertSame( array( $shown ), array_column( $found['elsewhere'], 'id' ) );
+	}
+
+	/**
+	 * Otherwise, somebody could ask for one word after another.
+	 */
 	public function test_does_not_tell_what_somebody_can_not_see() {
 		register_post_meta(
 			'post',
