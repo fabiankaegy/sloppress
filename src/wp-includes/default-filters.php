@@ -366,6 +366,7 @@ add_action( 'login_form_authorize_app', '_wp_load_oauth_consent' );
 // The second factor, before another program gets access.
 add_action( 'login_form_passkey_question', '_wp_send_passkey_question' );
 add_action( 'login_form_confirm_two_factor', '_wp_handle_two_factor_confirmation' );
+add_action( 'wp_ajax_confirm-account', '_wp_ajax_confirm_account' );
 add_action( 'load-authorize-application.php', '_wp_ask_for_two_factor_before_application' );
 add_action( 'wp_before_oauth_consent', '_wp_ask_for_two_factor_before_oauth_consent', 10, 2 );
 add_action( 'wp_app_connected', '_wp_send_connected_app_email' );

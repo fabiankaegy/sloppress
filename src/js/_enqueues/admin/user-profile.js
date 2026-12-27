@@ -690,29 +690,158 @@
 	});
 
 	/*
-	 * A new password or email address needs a confirmation. The field for that only shows when one of them is different.
+	 * A new password or email address needs a confirmation. The question is below the one that is different. WordPress
+	 * checks the answer before the form is sent, so that nobody loses what they have written, also in fields of plugins.
 	 */
 	$( function() {
-		var $row = $( '.user-confirm-wrap' ),
-			$form = $row.closest( 'form' );
+		var form = $( '.user-confirm-wrap' ).closest( 'form' ).get( 0 ),
+			isAsking = false;
+
+		if ( ! form ) {
+			return;
+		}
+
+		// The admin app can replace the rows after a save, so nothing here keeps them.
+		function getRows() {
+			return $( form ).find( '.user-confirm-wrap' );
+		}
+
+		// What is different and needs an answer: `email`, `password` or nothing.
+		function getChange() {
+			var email = $( form ).find( '#email' ).get( 0 ),
+				password = $( form ).find( '#pass1' ).get( 0 );
+
+			if ( email && email.value.trim().toLowerCase() !== email.defaultValue.trim().toLowerCase() ) {
+				return 'email';
+			}
+			return password && ! password.disabled && password.value ? 'password' : '';
+		}
 
 		function update() {
-			var email = $form.find( '#email' ).get( 0 ),
-				password = $form.find( '#pass1' ).get( 0 ),
-				isNeeded = !! ( email && email.value.trim().toLowerCase() !== email.defaultValue.trim().toLowerCase() ) ||
-					!! ( password && ! password.disabled && password.value );
+			var $rows = getRows(),
+				$row = $rows.filter( '[data-confirmed]' ).length ? $() : $rows.filter( '.user-confirm-' + getChange() + '-wrap' ),
+				$input = $row.find( 'input' ),
+				$others = $rows.not( $row ),
+				isNew = $row.is( '.hidden, .hide-if-js' );
 
-			$row.toggleClass( 'hide-if-js', ! isNeeded ).find( 'input' ).prop( 'required', isNeeded );
+			// Someone who has changed both only answers once.
+			if ( $input.length && ! $input.val() ) {
+				$input.val( $others.find( 'input' ).val() );
+			}
+			$others.addClass( 'hidden' ).find( 'input' ).val( '' );
+			$others.find( '.notice' ).remove();
+			$row.removeClass( 'hidden hide-if-js' );
+			if ( isNew ) {
+				// It can be below the edge of the window, or behind the bar with the button.
+				$row.css( 'scroll-margin-bottom', '100px' ).get( 0 ).scrollIntoView( { block: 'nearest' } );
+			}
+			// Without JavaScript, only the first one works. That one stays on, or the form would count as changed.
+			$rows.filter( '.user-confirm-password-wrap' ).find( 'input' ).prop( 'disabled', ! $row.is( '.user-confirm-password-wrap' ) );
+			return $row;
 		}
 
-		if ( $row.length ) {
-			// The buttons for a new password change the field after the click.
-			$form.on( 'input change pwupdate click', function() {
-				setTimeout( update );
+		/**
+		 * Asks WordPress whether it knows who this is.
+		 *
+		 * @param {string} answer The password or the code. When it is empty, nothing counts as an attempt.
+		 * @return {Promise} It fails with the reason.
+		 */
+		function ask( answer ) {
+			function send() {
+				return wp.ajax.post( 'confirm-account', {
+					_ajax_nonce: getRows().attr( 'data-nonce' ),
+					account_confirmation: answer
+				} );
+			}
+
+			return send().then( null, function( response ) {
+				if ( response && response.nonce ) {
+					// Someone has logged in again since the page loaded.
+					getRows().attr( 'data-nonce', response.nonce );
+					return send();
+				}
+				return $.Deferred().reject( response );
+			} ).done( function() {
+				getRows().attr( 'data-confirmed', '' );
+				update();
 			} );
-			// Someone was faster than this script, or the browser has filled in what was there before.
-			update();
 		}
+
+		function save( submitter ) {
+			$.data( form, 'is-confirmed', true );
+			form.requestSubmit( submitter );
+			$.removeData( form, 'is-confirmed' );
+		}
+
+		function showProblem( message ) {
+			var $row, $input;
+
+			// The last confirmation is too long ago by now.
+			getRows().removeAttr( 'data-confirmed' );
+			$row = update();
+			// Without a field, there is only the link to the other ways.
+			$input = $row.find( 'input, a' ).first();
+			$row.find( '.notice' ).remove();
+			( $input.is( 'input' ) ? $input : $input.closest( 'p' ) ).after( $( '<div class="notice notice-error inline" role="alert"></div>' ).append( $( '<p></p>' ).text( message ) ) );
+			$input.trigger( 'focus' ).filter( 'input' ).trigger( 'select' );
+			// The bar with the button can cover it on a phone.
+			if ( $row.length ) {
+				$row.get( 0 ).scrollIntoView( { block: 'center' } );
+			}
+		}
+
+		// The buttons for a new password change the field after the click.
+		$( form ).on( 'input change pwupdate click', function() {
+			setTimeout( update );
+		} );
+
+		// Before all others, because they think that the form is on its way.
+		form.addEventListener( 'submit', function( event ) {
+			var submitter = event.submitter;
+
+			if ( $.data( form, 'is-confirmed' ) || ! getChange() ) {
+				return;
+			}
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if ( isAsking ) {
+				return;
+			}
+			isAsking = true;
+			ask( update().find( 'input' ).val() || '' ).always( function() {
+				isAsking = false;
+			} ).done( function() {
+				save( submitter );
+			} ).fail( function( response ) {
+				if ( response && response.message ) {
+					showProblem( response.message );
+				} else {
+					// Such as when nobody is logged in anymore. The form has its own way to say so.
+					save( submitter );
+				}
+			} );
+		}, true );
+
+		// The other ways have a page of their own. In a new tab, everything here stays.
+		$( form ).on( 'click', '.user-confirm-wrap a', function( event ) {
+			var tab = window.open( this.href );
+
+			if ( ! tab ) {
+				return;
+			}
+			event.preventDefault();
+			$( window ).off( 'focus.confirm-account' ).on( 'focus.confirm-account', function() {
+				ask( '' ).done( function() {
+					$( window ).off( 'focus.confirm-account' );
+					tab.close();
+					$( '#submit' ).trigger( 'focus' );
+					wp.a11y.speak( __( 'Thank you. You can save your changes now.' ) );
+				} );
+			} );
+		} );
+
+		// Someone was faster than this script, or the browser has filled in what was there before.
+		update();
 	} );
 
 	/*
