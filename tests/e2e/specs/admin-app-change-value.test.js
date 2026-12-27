@@ -75,6 +75,8 @@ test.describe( 'Changing a value everywhere', () => {
 		await expect( parts.next ).toBeFocused();
 		await page.keyboard.type( next );
 		await expect( parts.row( 'It costs' ).locator( 'ins' ) ).toHaveText( next );
+		// In its place in the sentence.
+		await expect( parts.row( 'It costs' ) ).toContainText( `It costs ${ price } ${ next }.` );
 		await parts.row( 'to a friend' ).getByRole( 'checkbox' ).click();
 		await expect( parts.row( 'to a friend' ).locator( 'ins' ) ).toBeHidden();
 		await parts.footer.getByRole( 'button', { name: 'Change 1 place' } ).click();

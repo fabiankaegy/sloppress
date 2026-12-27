@@ -17,28 +17,24 @@ export interface Row {
 const ORDER: Group[] = [ 'ready', 'check', 'own' ];
 
 /**
- * Splits a sentence at the value.
+ * Splits the sentence of a place at the value.
  *
- * @param sentence The sentence.
- * @param written  How the value is written.
- * @param index    Which one it is, when the sentence has several.
+ * @param place          The place.
+ * @param place.sentence
+ * @param place.written
+ * @param place.position
  */
-export function splitSentence(
-	sentence: string,
-	written: string,
-	index: number
-): [ string, string ] {
-	let at = sentence.indexOf( written );
-	for ( let i = 0; i < index && at > -1; i++ ) {
-		const next = sentence.indexOf( written, at + written.length );
-		if ( next < 0 ) {
-			break;
-		}
-		at = next;
+export function splitSentence( {
+	sentence,
+	written,
+	position,
+}: Pick< Place, 'sentence' | 'written' | 'position' > ): [ string, string ] {
+	if ( position === undefined ) {
+		return [ `${ sentence } `, '' ];
 	}
-	return at < 0
-		? [ `${ sentence } `, '' ]
-		: [ sentence.slice( 0, at ), sentence.slice( at + written.length ) ];
+	// All white space in the sentence is one space.
+	const end = position + written.replace( /\s+/g, ' ' ).length;
+	return [ sentence.slice( 0, position ), sentence.slice( end ) ];
 }
 
 /**
@@ -49,12 +45,8 @@ export function splitSentence(
  * @param found.elsewhere What only a person can change.
  */
 export function getRows( { items, elsewhere }: Found ): Row[] {
-	const rows = items.flatMap( ( item ) => {
-		const seen = new Map< string, number >();
-		return ( item.places ?? [] ).map( ( place ): Row => {
-			const key = JSON.stringify( [ place.sentence, place.written ] );
-			const index = seen.get( key ) ?? 0;
-			seen.set( key, index + 1 );
+	const rows = items.flatMap( ( item ) =>
+		( item.places ?? [] ).map( ( place ): Row => {
 			let group: Group = place.reason ? 'check' : 'ready';
 			if ( place.blocked ) {
 				group = 'own';
@@ -64,11 +56,11 @@ export function getRows( { items, elsewhere }: Found ): Row[] {
 				group,
 				item,
 				place,
-				parts: splitSentence( place.sentence, place.written, index ),
+				parts: splitSentence( place ),
 				note: place.blocked || place.reason || item.shown_in || '',
 			};
-		} );
-	} );
+		} )
+	);
 	elsewhere.forEach( ( item, index ) =>
 		rows.push( {
 			id: `elsewhere-${ index }`,

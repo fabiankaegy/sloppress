@@ -8,6 +8,8 @@ export interface Place {
 	/** How the value is written there. */
 	written: string;
 	sentence: string;
+	/** Where the value starts in the sentence. It is not in there when nobody sees it, such as the address of a link. */
+	position?: number;
 	/** What comes before it, when there is no sentence, such as a heading. */
 	before?: string;
 	/** Why it is not chosen from the start. */

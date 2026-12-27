@@ -6,6 +6,7 @@ const place = ( id: string, more = {} ) => ( {
 	id,
 	written: '240 €',
 	sentence: 'It is 240 €.',
+	position: 6,
 	...more,
 } );
 const item = {
@@ -48,32 +49,35 @@ describe( 'getRows', () => {
 			[ 'elsewhere-0', 'own', 'It is in a widget.' ],
 		] );
 	} );
-
-	it( 'marks the second value of a sentence in the second row', () => {
-		const sentence = 'From 240 € to 240 €.';
-		const rows = getRows( {
-			...found,
-			items: [
-				{
-					...item,
-					places: [
-						place( 'a', { sentence } ),
-						place( 'b', { sentence } ),
-					],
-				},
-			],
-		} );
-		expect( rows[ 0 ].parts ).toEqual( [ 'From ', ' to 240 €.' ] );
-		expect( rows[ 1 ].parts ).toEqual( [ 'From 240 € to ', '.' ] );
-	} );
 } );
 
 describe( 'splitSentence', () => {
-	it( 'shows the sentence when the value is not in it', () => {
-		expect( splitSentence( 'Call us', '+49 30', 0 ) ).toEqual( [
-			'Call us ',
-			'',
+	const split = ( sentence: string, written: string, position?: number ) =>
+		splitSentence( { sentence, written, position } );
+
+	it( 'splits at the position, and not at the first text that looks the same', () => {
+		expect( split( 'Not 1.240 €, but 240 €.', '240 €', 17 ) ).toEqual( [
+			'Not 1.240 €, but ',
+			'.',
 		] );
+	} );
+
+	it( 'knows a value at the start', () => {
+		expect( split( '240 € a month', '240 €', 0 ) ).toEqual( [
+			'',
+			' a month',
+		] );
+	} );
+
+	it( 'finds the end of a value with other white space', () => {
+		expect( split( 'It is 240 € now', '240 \u00a0€', 6 ) ).toEqual( [
+			'It is ',
+			' now',
+		] );
+	} );
+
+	it( 'shows the sentence when the value is not in it', () => {
+		expect( split( 'Call us', '+49 30' ) ).toEqual( [ 'Call us ', '' ] );
 	} );
 } );
 
