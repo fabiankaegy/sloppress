@@ -737,23 +737,20 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 /*
  * Only the main button of a screen has the color of the scheme. The others are quiet, because there can be many
- * of them, and because some schemes are as red as a button that deletes. Dialogs are outside of the app. The rules
- * weigh as much as the ones of the component, so a plugin with a color for its own button keeps it.
+ * of them, and because some schemes are as red as a button that deletes. Dialogs are outside of the app. The
+ * component reads these variables in all of its states, and a plugin with a color for its own button keeps it.
  */
-:where(.has-admin-app) .components-button.is-secondary:where(:not(.is-destructive, .is-pressed, :disabled, [aria-disabled="true"])) {
-	border-color: var(--wpds-color-stroke-interactive-neutral);
-	color: var(--wpds-color-foreground-interactive-neutral);
-
-	&:focus:not(:active) {
-		border-color: var(--wpds-color-stroke-interactive-neutral);
-	}
-
-	&:hover:not(:disabled) {
-		border-color: var(--wpds-color-stroke-interactive-neutral-active);
-		background-color: var(--wpds-color-background-interactive-neutral-weak-active);
-		color: var(--wpds-color-foreground-interactive-neutral-active);
-	}
+/* stylelint-disable plugin-wpds/no-setting-wpds-custom-properties -- The component has no tone, and this is the only way that has no weight and covers all states. */
+:where(.has-admin-app .components-button.is-secondary:not(.is-destructive)) {
+	--wpds-color-foreground-interactive-brand: var(--wpds-color-foreground-interactive-neutral);
+	--wpds-color-foreground-interactive-brand-active: var(--wpds-color-foreground-interactive-neutral-active);
+	--wpds-color-foreground-interactive-brand-disabled: var(--wpds-color-foreground-interactive-neutral-disabled);
+	--wpds-color-background-interactive-brand-weak: var(--wpds-color-background-interactive-neutral-weak);
+	--wpds-color-background-interactive-brand-weak-active: var(--wpds-color-background-interactive-neutral-weak-active);
+	--wpds-color-stroke-interactive-brand: var(--wpds-color-stroke-interactive-neutral);
+	--wpds-color-stroke-interactive-brand-active: var(--wpds-color-stroke-interactive-neutral-active);
 }
+/* stylelint-enable plugin-wpds/no-setting-wpds-custom-properties */
 
 /* On a phone, the header has one button, and the others are in its menu. */
 @container admin-app-surface (width >= 600px) {

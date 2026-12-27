@@ -115,13 +115,24 @@ hr {
 	color: var(--wpds-color-foreground-interactive-neutral);
 }
 
-.wp-core-ui .button:where(:not(.button-primary, .button-link, .button-link-delete, [aria-disabled="true"])):hover,
-.wp-core-ui .button-secondary:where(:not([aria-disabled="true"])):hover,
-.wp-core-ui .button:where(:not(.button-primary, .button-link, .button-link-delete, [aria-disabled="true"])):active,
-.wp-core-ui .button-secondary:where(:not([aria-disabled="true"])):active {
+.wp-core-ui .button:where(:not(.button-primary, .button-link, .button-link-delete)):hover,
+.wp-core-ui .button-secondary:hover,
+.wp-core-ui .button:where(:not(.button-primary, .button-link, .button-link-delete)):active,
+.wp-core-ui .button-secondary:active {
 	border-color: var(--wpds-color-stroke-interactive-neutral-active);
 	background: var(--wpds-color-background-interactive-neutral-weak-active);
 	color: var(--wpds-color-foreground-interactive-neutral-active);
+}
+
+/* It can have the focus, but nothing happens, so it does not change below the pointer. */
+.wp-core-ui .button:where(:not(.button-primary))[aria-disabled="true"],
+.wp-core-ui .button:where(:not(.button-primary))[aria-disabled="true"]:hover,
+.wp-core-ui .button:where(:not(.button-primary))[aria-disabled="true"]:active,
+.wp-core-ui .button-secondary[aria-disabled="true"],
+.wp-core-ui .button-secondary[aria-disabled="true"]:hover,
+.wp-core-ui .button-secondary[aria-disabled="true"]:active {
+	border-color: var(--wpds-color-stroke-interactive-neutral-disabled);
+	background: transparent;
 }
 
 .wrap .add-new-h2,
