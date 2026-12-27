@@ -249,12 +249,12 @@ final class WP_Abilities_Content_Blocks {
 											'additionalProperties' => false,
 											'required'   => array( 'ref', 'path', 'text' ),
 											'properties' => array(
-												'ref'  => array( 'type' => 'string' ),
-												'path' => array(
+												'ref'      => array( 'type' => 'string' ),
+												'path'     => array(
 													'type' => 'string',
 													'description' => __( 'The position and name of the block, and of the blocks around it.' ),
 												),
-												'text' => array(
+												'text'     => array(
 													'type' => 'string',
 													'description' => __( 'The part of the text with the first match, or the file name of an image.' ),
 												),
@@ -369,15 +369,15 @@ final class WP_Abilities_Content_Blocks {
 								'additionalProperties' => false,
 								'required'             => array( 'action' ),
 								'properties'           => array(
-									'action'     => array(
+									'action'           => array(
 										'type'        => 'string',
 										'enum'        => array( 'update', 'replace', 'insert', 'move', 'remove' ),
 										'description' => __( '`update` needs `ref` and `attributes`, `replace` needs `find` and `replace`, `insert` needs `blocks`, `move` and `remove` need `ref`.' ),
 									),
-									'ref'        => array(
+									'ref'              => array(
 										'type' => 'string',
 									),
-									'attributes' => array(
+									'attributes'       => array(
 										'type'        => 'object',
 										'description' => __( 'Only the ones to change. Each one replaces the whole old value, also `style`. Null resets an attribute.' ),
 									),
@@ -385,26 +385,26 @@ final class WP_Abilities_Content_Blocks {
 										'type'        => 'boolean',
 										'description' => __( 'For a repair: what the error named can go.' ),
 									),
-									'find'       => array(
+									'find'             => array(
 										'type'        => 'string',
 										'minLength'   => 1,
 										'description' => __( 'An exact part of a text. Shorter and safer than `update` for a few words. Without `ref`, it is replaced in the whole item.' ),
 									),
-									'replace'    => array(
+									'replace'          => array(
 										'type' => 'string',
 									),
-									'count'      => array(
+									'count'            => array(
 										'type'        => 'integer',
 										'minimum'     => 1,
 										'default'     => 1,
 										'description' => __( 'How often `find` is there. Nothing changes if that is not right.' ),
 									),
-									'blocks'     => WP_Abilities_Block_Markup::get_blocks_schema(),
-									'to'         => array(
+									'blocks'           => WP_Abilities_Block_Markup::get_blocks_schema(),
+									'to'               => array(
 										'type'        => 'string',
 										'description' => __( 'The ref of the block that `position` is about. Without it, this is the whole content.' ),
 									),
-									'position'   => array(
+									'position'         => array(
 										'type'        => 'string',
 										'enum'        => array( 'before', 'after', 'start', 'end' ),
 										'description' => __( '`before` or `after` the block in `to`, or at the `start` or `end` inside of it. The default is `end`.' ),
@@ -549,16 +549,16 @@ final class WP_Abilities_Content_Blocks {
 						'additionalProperties' => false,
 						'required'             => array( 'ref' ),
 						'properties'           => array(
-							'ref'         => array( 'type' => 'string' ),
-							'name'        => array(
+							'ref'          => array( 'type' => 'string' ),
+							'name'         => array(
 								'type'        => 'string',
 								'description' => __( 'The block name. Left out for HTML that is not inside of a block.' ),
 							),
-							'label'       => array(
+							'label'        => array(
 								'type'        => 'string',
 								'description' => __( 'The name that someone gave the block, or the name of its pattern.' ),
 							),
-							'text'        => array(
+							'text'         => array(
 								'type'        => 'string',
 								'description' => __( 'The start of the text in the block, without its inner blocks. Not for blocks with `attributes`.' ),
 							),
@@ -566,16 +566,16 @@ final class WP_Abilities_Content_Blocks {
 								'type'        => 'object',
 								'description' => __( 'Texts of a synced pattern that the instance did not replace, by the name of the content or slot. Visitors see them, and they are often only samples.' ),
 							),
-							'attributes'  => array(
+							'attributes'   => array(
 								'type'        => 'object',
 								'description' => __( 'The attributes that do not have their default value. Left out for blocks with `outdated_markup`, which need an update with empty `attributes` first.' ),
 							),
-							'problems'    => array(
+							'problems'     => array(
 								'type'        => 'array',
 								'items'       => array( 'type' => 'string' ),
 								'description' => __( 'What is wrong with the block, like in `core/block-markup-validate`.' ),
 							),
-							'innerBlocks' => array(
+							'innerBlocks'  => array(
 								'type'        => 'array',
 								'items'       => array( 'type' => 'object' ),
 								'description' => __( 'The blocks inside of the block, in the same format.' ),
@@ -728,7 +728,7 @@ final class WP_Abilities_Content_Blocks {
 			// Patterns have empty images and buttons on purpose, so that people fill them.
 			$types = array_diff( $types, array( 'wp_block' ) );
 		}
-		$per_page   = (int) ( $pagination['per_page'] ?? self::DEFAULT_PER_PAGE );
+		$per_page = (int) ( $pagination['per_page'] ?? self::DEFAULT_PER_PAGE );
 		// The ID of the post to continue with, and how many of its blocks were already returned.
 		list( $last_id, $skip ) = array_map( 'intval', explode( ':', $pagination['after'] ?? '0:0' ) );
 

@@ -291,6 +291,19 @@ abstract class WP_Session_Tokens {
 	}
 
 	/**
+	 * Destroys all sessions but one of a login that is not finished.
+	 *
+	 * @access private
+	 *
+	 * @param string $token_to_keep The token of the pending session.
+	 */
+	final public function destroy_others_than_pending( $token_to_keep ) {
+		if ( $this->get_pending_session( $token_to_keep ) ) {
+			$this->destroy_other_sessions( $this->hash_token( $token_to_keep ) );
+		}
+	}
+
+	/**
 	 * Determines whether a session is still valid, based on its expiration timestamp.
 	 *
 	 * @since 4.0.0

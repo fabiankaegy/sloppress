@@ -139,7 +139,8 @@ final class WP_Passkeys {
 	/**
 	 * Returns what a browser needs to create or use a passkey, and gives it the cookie that belongs to it.
 	 *
-	 * @param string       $purpose `create`, `login`, `step` or `confirm`. An answer only works for the same.
+	 * @param string       $purpose `create`, `setup` (in the login), `login`, `step` or `confirm`. An answer only works for
+	 *                              the same.
 	 * @param WP_User|null $user    The user, or null for a login without a name.
 	 * @return array The data for `wp.passkeys` in `src/js/_enqueues/lib/passkeys.js`.
 	 */
@@ -166,7 +167,7 @@ final class WP_Passkeys {
 			'domain'    => self::get_domain(),
 			'ids'       => $user ? array_column( self::get_usable( $user->ID ), 'id' ) : array(),
 		);
-		if ( 'create' === $purpose ) {
+		if ( in_array( $purpose, array( 'create', 'setup' ), true ) ) {
 			$question += array(
 				'site'  => wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES ),
 				'user'  => self::get_handle( $user->ID ),
@@ -226,9 +227,10 @@ final class WP_Passkeys {
 	 * @param WP_User $user     The current user.
 	 * @param array   $response The answer of the browser.
 	 * @param string  $name     What the user calls it.
+	 * @param string  $purpose  Optional. See get_question(). Default 'create'.
 	 * @return true|WP_Error
 	 */
-	public static function add( WP_User $user, array $response, string $name ): true|WP_Error {
+	public static function add( WP_User $user, array $response, string $name, string $purpose = 'create' ): true|WP_Error {
 		if ( ! self::is_available() ) {
 			return new WP_Error( 'passkey_unavailable', __( 'Passkeys need HTTPS.' ) );
 		}
@@ -236,7 +238,7 @@ final class WP_Passkeys {
 			return new WP_Error( 'passkey_too_many', __( 'You have too many passkeys. Remove one that you do not use anymore.' ) );
 		}
 
-		$challenge = self::find_challenge( $response, 'create', $user );
+		$challenge = self::find_challenge( $response, $purpose, $user );
 		$new       = WP_WebAuthn::check_new( $response, $challenge, self::get_domain(), self::get_origin() );
 		if ( is_wp_error( $new ) ) {
 			return $new;

@@ -368,6 +368,7 @@ if ( ! is_multisite() ) {
 }
 
 wp_login_setting_row();
+wp_two_factor_rule_setting_row();
 
 $languages    = get_available_languages();
 $translations = wp_get_available_translations();

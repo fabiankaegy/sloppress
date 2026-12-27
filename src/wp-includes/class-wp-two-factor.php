@@ -129,12 +129,13 @@ final class WP_Two_Factor {
 	 * Returns what someone has to do so that they are not locked out one day.
 	 *
 	 * @param int $user_id The user.
-	 * @return string `app` when it does not work anymore, `address` when no passkey works at this address and there is no
+	 * @return string `required` when they have not set it up and will have to, `app` when it does not work anymore, `address` when no passkey works at this address and there is no
 	 *                app, `codes` when few are left, or an empty string.
 	 */
 	public static function get_problem( int $user_id ): string {
 		if ( ! self::is_on( $user_id ) ) {
-			return '';
+			$user = get_userdata( $user_id );
+			return $user && WP_Two_Factor_Rule::is_required( $user ) ? 'required' : '';
 		}
 		if ( self::is_app_broken( $user_id ) ) {
 			return 'app';
@@ -172,6 +173,25 @@ final class WP_Two_Factor {
 		$problem = self::get_problem( get_current_user_id() );
 		if ( ! $problem || null !== $args['before'] ) {
 			return array();
+		}
+
+		if ( 'required' === $problem ) {
+			return array(
+				'required' => array(
+					'title'   => __( 'Set up two-factor authentication' ),
+					'text'    => sprintf(
+						/* translators: %s: Date. */
+						__( 'You need it from %s on. If you do not have it by then, you set it up when you log in.' ),
+						wp_date( get_option( 'date_format' ), WP_Two_Factor_Rule::get_deadline( wp_get_current_user() ) )
+					),
+					'actions' => array(
+						array(
+							'label' => __( 'Set up' ),
+							'url'   => self::get_url(),
+						),
+					),
+				),
+			);
 		}
 
 		$left = self::get_state( get_current_user_id() )['recovery']['left'] ?? 0;
@@ -216,21 +236,30 @@ final class WP_Two_Factor {
 	 * Starts to set up an app. Nothing counts before confirm_app().
 	 *
 	 * @param WP_User $user The user.
-	 * @return array{secret: string, uri: string} The secret, and the address for the QR code.
+	 * @param string  $id   Optional. The `id` of an app that this function has returned for the same page. It stays, so
+	 *                      that someone who enters a wrong code does not have to scan again. Default empty string.
+	 * @return array{id: string, secret: string, uri: string} The secret, and the address for the QR code.
 	 */
-	public static function start_app( WP_User $user ): array {
-		$secret = '';
-		foreach ( str_split( random_bytes( 32 ) ) as $byte ) {
-			$secret .= self::BASE32[ ord( $byte ) & 31 ];
+	public static function start_app( WP_User $user, string $id = '' ): array {
+		$old    = get_user_meta( $user->ID, self::NEW_APP_KEY, true );
+		$stored = is_array( $old ) && ( $old['expires'] ?? 0 ) > time() && is_string( $old['secret'] ?? null ) ? $old['secret'] : '';
+		// Only the same one: somebody with a stolen session could have started one, and knows its secret.
+		$secret = '' !== $stored && '' !== $id && hash_equals( hash( 'sha256', $stored ), $id ) ? self::decrypt( $stored ) : null;
+		if ( null === $secret ) {
+			$secret = '';
+			foreach ( str_split( random_bytes( 32 ) ) as $byte ) {
+				$secret .= self::BASE32[ ord( $byte ) & 31 ];
+			}
+			$stored = self::encrypt( $secret );
+			update_user_meta(
+				$user->ID,
+				self::NEW_APP_KEY,
+				array(
+					'secret'  => $stored,
+					'expires' => time() + HOUR_IN_SECONDS,
+				)
+			);
 		}
-		update_user_meta(
-			$user->ID,
-			self::NEW_APP_KEY,
-			array(
-				'secret'  => self::encrypt( $secret ),
-				'expires' => time() + HOUR_IN_SECONDS,
-			)
-		);
 
 		// The apps show these two names. A colon would be a separator there.
 		$site = str_replace( ':', ' ', wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES ) );
@@ -238,6 +267,7 @@ final class WP_Two_Factor {
 		$name = str_replace( ':', ' ', mb_substr( $user->user_login, 0, 60 ) );
 
 		return array(
+			'id'     => hash( 'sha256', $stored ),
 			'secret' => $secret,
 			'uri'    => 'otpauth://totp/' . rawurlencode( $site ) . ':' . rawurlencode( $name ) . '?secret=' . $secret . '&issuer=' . rawurlencode( $site ),
 		);
@@ -248,9 +278,11 @@ final class WP_Two_Factor {
 	 *
 	 * @param WP_User $user The user.
 	 * @param string  $code The code.
+	 * @param bool    $has_codes Optional. Whether to create recovery codes when there are none. Without that, the caller
+	 *                           shows some right after it. Default true.
 	 * @return string[]|WP_Error The recovery codes when there were none before, which nobody can read again.
 	 */
-	public static function confirm_app( WP_User $user, #[\SensitiveParameter] string $code ): array|WP_Error {
+	public static function confirm_app( WP_User $user, #[\SensitiveParameter] string $code, bool $has_codes = true ): array|WP_Error {
 		$new    = get_user_meta( $user->ID, self::NEW_APP_KEY, true );
 		$secret = is_array( $new ) && ( $new['expires'] ?? 0 ) > time() ? self::decrypt( $new['secret'] ?? '' ) : null;
 		if ( null === $secret ) {
@@ -287,7 +319,7 @@ final class WP_Two_Factor {
 				: __( 'From now on, you need a code from your authenticator app to log in.' )
 		);
 
-		return self::get_first_recovery_codes( $user->ID );
+		return $has_codes ? self::get_first_recovery_codes( $user->ID ) : array();
 	}
 
 	/**
@@ -339,10 +371,11 @@ final class WP_Two_Factor {
 	 * @param WP_User $user     The current user.
 	 * @param array   $response The answer of the browser.
 	 * @param string  $name     What the user calls it.
+	 * @param string  $purpose  Optional. See WP_Passkeys::get_question(). Default 'create'.
 	 * @return true|WP_Error
 	 */
-	public static function add_passkey( WP_User $user, array $response, string $name ): true|WP_Error {
-		$result = WP_Passkeys::add( $user, $response, $name );
+	public static function add_passkey( WP_User $user, array $response, string $name, string $purpose = 'create' ): true|WP_Error {
+		$result = WP_Passkeys::add( $user, $response, $name, $purpose );
 		if ( true === $result ) {
 			self::tell(
 				$user,
@@ -356,10 +389,11 @@ final class WP_Two_Factor {
 	/**
 	 * Asks for a second step after the password from now on, which is a passkey.
 	 *
-	 * @param WP_User $user The user.
+	 * @param WP_User $user      The user.
+	 * @param bool    $has_codes Optional. See confirm_app(). Default true.
 	 * @return string[]|WP_Error The recovery codes when there were none before, which nobody can read again.
 	 */
-	public static function turn_on_with_passkeys( WP_User $user ): array|WP_Error {
+	public static function turn_on_with_passkeys( WP_User $user, bool $has_codes = true ): array|WP_Error {
 		if ( ! WP_Passkeys::get_usable( $user->ID ) ) {
 			return new WP_Error( 'two_factor_no_passkey', __( 'Please add a passkey first.' ) );
 		}
@@ -371,7 +405,7 @@ final class WP_Two_Factor {
 			return self::get_not_saved_error();
 		}
 		self::tell( $user, __( 'Two-factor authentication is on' ), __( 'From now on, your password alone is not enough to log in. WordPress also asks for a passkey or a recovery code.' ) );
-		return self::get_first_recovery_codes( $user->ID );
+		return $has_codes ? self::get_first_recovery_codes( $user->ID ) : array();
 	}
 
 	/**
@@ -695,7 +729,7 @@ final class WP_Two_Factor {
 	 * @param array   $login How they log in.
 	 */
 	public static function is_step_needed( WP_User $user, array $login ): bool {
-		return ! $login['second_factor'] && self::is_on( $user->ID ) && (bool) self::get_ways( $user );
+		return ! $login['second_factor'] && self::is_on( $user->ID ) && ! WP_Two_Factor_Rule::needs_codes( $user, $login ) && (bool) self::get_ways( $user );
 	}
 
 	/**

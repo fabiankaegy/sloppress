@@ -42,6 +42,11 @@ final class WP_Login_Email_Code {
 			return true;
 		}
 
+		// The password alone could be the one of a thief, who then sets up their own phone.
+		if ( WP_Two_Factor_Rule::needs_setup( $user, $login ) ) {
+			return true;
+		}
+
 		return '' === $login['method'] && null !== wp_get_only_login_method() && _wp_can_always_use_password( $user );
 	}
 
@@ -110,7 +115,10 @@ final class WP_Login_Email_Code {
 		}
 
 		$login->set_value( 'email_code', array() );
-		self::tell_administrator( $user );
+		// Many people set it up when a rule is new.
+		if ( WP_Two_Factor::is_on( $user->ID ) || null !== wp_get_only_login_method() ) {
+			self::tell_administrator( $user );
+		}
 
 		return true;
 	}

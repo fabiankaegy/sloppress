@@ -90,6 +90,7 @@ if ( $_POST ) {
 	}
 
 	wp_save_login_setting();
+	wp_save_two_factor_rule();
 
 	$options = array(
 		'registrationnotification',
@@ -278,6 +279,7 @@ $pending_new_network_admin_email = $new_network_admin_email && get_site_option( 
 			</tr>
 
 			<?php wp_login_setting_row(); ?>
+			<?php wp_two_factor_rule_setting_row(); ?>
 
 			<tr id="addnewusers">
 				<th scope="row"><?php _e( 'Add Users' ); ?></th>

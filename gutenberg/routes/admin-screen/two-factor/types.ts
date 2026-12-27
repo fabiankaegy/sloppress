@@ -7,11 +7,16 @@ export interface TwoFactorData extends Screen {
 	isSelf: boolean;
 	/** Whether this session had a second factor in the last minutes, or the password when there is none yet. */
 	isConfirmed: boolean;
+	/** Whether the password shows who the current user is. Without that, there is a code by email. */
+	canUsePassword: boolean;
 	/** Whether the current user has a second factor. */
 	hasFactor: boolean;
 	/** Whether the current user has a passkey that works here. */
 	hasPasskey: boolean;
 	isOn: boolean;
+	/** Whether the site requires it for the role of the user, and until when they have to set it up. */
+	isRequired: boolean;
+	deadline: string;
 	/** Since when it is on, or an empty string when nobody knows. */
 	since: string;
 	/** Whether someone else can remove everything, for a person who has lost their device. */
@@ -24,7 +29,7 @@ export interface TwoFactorData extends Screen {
 	/** What to do when they have nothing to confirm it with, and where. */
 	noCode: { text: string; url: string } | null;
 	/** What they have to do, so that they are not locked out one day. */
-	problem: '' | 'app' | 'address' | 'codes';
+	problem: '' | 'required' | 'app' | 'address' | 'codes';
 	app: {
 		created: string;
 		/** How long ago, such as "2 hours". */

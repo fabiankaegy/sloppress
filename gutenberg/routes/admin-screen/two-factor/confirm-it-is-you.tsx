@@ -1,7 +1,7 @@
 import { Button as WCButton, Modal } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { InputControl, Notice, Stack } from '@wordpress/ui';
+import { InputControl, Notice, Stack, Text } from '@wordpress/ui';
 import { confirmSession, getPasskeys, sendCode } from './functions';
 import { BrowserError, getMessage } from './messages';
 import type { TwoFactorData } from './types';
@@ -11,21 +11,24 @@ import type { TwoFactorData } from './types';
  * turns it on has none, and enters the password.
  *
  * @param props
- * @param props.noCode      What to do instead, when there is nothing to confirm it with.
- * @param props.hasFactor   Whether they have a second factor.
- * @param props.hasPasskey  Whether one of them is a passkey.
- * @param props.onConfirmed Goes on.
- * @param props.onClose     Closes the dialog.
+ * @param props.noCode         What to do instead, when there is nothing to confirm it with.
+ * @param props.hasFactor      Whether they have a second factor.
+ * @param props.canUsePassword Whether the password is enough without one.
+ * @param props.hasPasskey     Whether one of them is a passkey.
+ * @param props.onConfirmed    Goes on.
+ * @param props.onClose        Closes the dialog.
  */
 export function ConfirmItIsYou( {
 	noCode,
 	hasFactor,
+	canUsePassword,
 	hasPasskey,
 	onConfirmed,
 	onClose,
 }: {
 	noCode: TwoFactorData[ 'noCode' ];
 	hasFactor: boolean;
+	canUsePassword: boolean;
 	hasPasskey: boolean;
 	onConfirmed: () => void;
 	onClose: () => void;
@@ -33,7 +36,9 @@ export function ConfirmItIsYou( {
 	const [ code, setCode ] = useState( '' );
 	const [ problem, setProblem ] = useState< string >();
 	const [ isBusy, setIsBusy ] = useState( false );
-	const [ way, setWay ] = useState< 'password' | 'email' >( 'password' );
+	const [ way, setWay ] = useState< 'password' | 'email' | null >(
+		canUsePassword ? 'password' : null
+	);
 	const passkeys = hasPasskey ? getPasskeys() : undefined;
 	// Browsers want to show their dialog right after the click, so the question is here before that.
 	const [ question, setQuestion ] = useState< Promise< object > >();
@@ -57,6 +62,9 @@ export function ConfirmItIsYou( {
 		}
 		setIsBusy( false );
 	};
+	const sendText = canUsePassword
+		? __( 'Send a code by email instead' )
+		: __( 'Send a code by email' );
 	if ( noCode ) {
 		return (
 			<Modal
@@ -95,7 +103,7 @@ export function ConfirmItIsYou( {
 				onSubmit={ ( event ) => {
 					event.preventDefault();
 					void run( async () => {
-						await confirmSession( code, way );
+						await confirmSession( code, way ?? 'password' );
 						onConfirmed();
 					} );
 				} }
@@ -152,6 +160,13 @@ export function ConfirmItIsYou( {
 							disabled={ isBusy }
 						/>
 					) }
+					{ ! hasFactor && ! way && (
+						<Text>
+							{ __(
+								'This site requires two-factor authentication for your role. Your password alone is not enough to set it up, because somebody else could have it.'
+							) }
+						</Text>
+					) }
 					{ ! hasFactor && way === 'password' && (
 						<InputControl
 							key="password"
@@ -196,7 +211,7 @@ export function ConfirmItIsYou( {
 						>
 							{ way === 'email'
 								? __( 'Send a new code' )
-								: __( 'Send a code by email instead' ) }
+								: sendText }
 						</WCButton>
 					) }
 					<div className="two-factor__dialog-actions">

@@ -106,7 +106,7 @@ function wp_admin_app_get_general_settings_layout() {
 				'id'          => 'membership',
 				'title'       => __( 'Membership' ),
 				'description' => __( 'Whether visitors can create an account, the role that every new account starts with, and how people log in.' ),
-				'fields'      => array( 'users_can_register', 'default_role', 'login_only_with' ),
+				'fields'      => array( 'users_can_register', 'default_role', 'login_only_with', 'two-factor-required-wrap' ),
 			),
 			array(
 				'id'          => 'region',

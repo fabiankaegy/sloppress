@@ -1426,6 +1426,27 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `webAuthn.php` in `tests/phpunit/tests/login/` has the examples of the specification, and compares each result with the library `lbuchs/webauthn`, which is only there for that. `passkeys.php` next to it, and `tests/e2e/specs/passkeys.test.js`, which uses the device for tests that Chromium has.
 
+### Some roles need two-factor authentication
+
+**Intent:** A site or a network says that its administrators, or other roles, need a second step. Nobody is locked out by that, and somebody who only has the password of an account can not set it up with their own phone.
+
+- **People have some days,** 7 by default. The login reminds them until then, with "Later", and so does the bell. After that, the setup is a part of the login.
+- **That setup starts with a code by email,** because the password alone could be the one of a thief. After it, there are the QR code or a passkey, and the recovery codes, and the person is logged out everywhere else. For the same reason, the profile does not take the password as a confirmation from somebody who has the rule and has not set it up: only a code by email or a passkey.
+- **The days count from the moment when the role was added to the rule,** or when the user was created, and not from the next login. Otherwise, somebody who finds the password of an account that nobody uses has these days, too.
+- **Who can turn it on:** only someone who has logged in to this site with a password and a second step. So the step shows here, although a plugin can lead away from the login, and one person gets in even if the emails of the site do not arrive. Everybody else who can change the settings can only make the rule weaker, also with a stolen session.
+- **In a network,** only the network has a rule. It counts for the roles of someone on any site, because they are logged in on all of them, and for super admins.
+- **Whoever has the rule can not turn it off** for themselves, and adding a passkey turns it on. After a reset, it is part of the next login.
+- **Another way to log in,** such as the account of a company, has rules of its own, so this one is only for passwords. Someone who is logged in when the rule starts stays logged in. A plugin with a form for a password of its own, such as for LDAP, should not use `wp_finish_login()` without a second factor for that reason.
+- **What it can not do:** Until the deadline, a thief who has the password and the mailbox can set it up before the person does. Fewer days are the only answer. An application password that a thief has created before stays, until somebody removes it.
+- **An app that uses the password,** over XML-RPC or REST, works until the deadline. Application passwords work after that.
+- **Who has not set it up yet:** The setting has their number, and leads to the list of users with only them (`two_factor=missing`). `get_condition()` finds them with SQL, and has to agree with `get_deadline()`.
+- **When nobody gets in anymore:** `wp two-factor require --none`, or `define( 'WP_TWO_FACTOR_REQUIRED', false )`.
+- The setup in the login has to be done in 10 minutes, as every login with a step. Someone who has to install an app first may have to start again.
+
+**Files:** `src/wp-includes/class-wp-two-factor-rule.php`, and the row in `src/wp-admin/includes/login-settings.php`. The steps are registered in `login-methods.php`.
+
+**Tests:** `twoFactorRule.php` in `tests/phpunit/tests/login/`, and `tests/e2e/specs/two-factor-rule.test.js`.
+
 ### A new password or email address needs a confirmation
 
 **Intent:** Somebody at an open computer, or with a stolen session, can not take over an account. Before, a session was enough to set a new password, or a new email address that then gets the link for a new password.

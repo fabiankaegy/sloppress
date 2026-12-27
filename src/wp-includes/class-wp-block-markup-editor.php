@@ -598,7 +598,7 @@ final class WP_Block_Markup_Editor {
 			return $this->errors;
 		}
 		foreach ( $paths as $index => $path ) {
-			$expected                             = $paths[0];
+			$expected                            = $paths[0];
 			$expected[ count( $expected ) - 1 ] += $index;
 			if ( $path !== $expected ) {
 				$this->errors->add( 'invalid_edit', "refs[{$index}]: " . __( 'These blocks must be next to each other, in this order.' ) );

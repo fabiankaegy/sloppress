@@ -183,3 +183,9 @@ add_action( 'admin_init', 'wp_admin_app_register_homepage_functions' );
 add_action( 'admin_init', 'wp_admin_app_register_post_form_functions' );
 add_action( 'admin_init', 'wp_admin_app_register_form_functions' );
 add_action( 'current_screen', 'wp_admin_app_prepare_function' );
+
+// The list of people who need two-factor authentication and have not set it up yet.
+add_filter( 'users_list_table_query_args', array( 'WP_Two_Factor_Rule', 'filter_list' ) );
+add_action( 'pre_user_query', array( 'WP_Two_Factor_Rule', 'filter_query' ) );
+add_filter( 'views_users', array( 'WP_Two_Factor_Rule', 'add_view' ) );
+add_filter( 'views_users-network', array( 'WP_Two_Factor_Rule', 'add_view' ) );

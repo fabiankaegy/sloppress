@@ -269,7 +269,7 @@ final class WP_Block_Pattern_Maker {
 						$this->errors->add( 'unknown_ref', "{$where}.ref: " . __( 'This must be one of the blocks.' ) );
 						continue;
 					}
-					$allowed   = 'core/media-text' === $block['name'] ? array_merge( self::OPTION_ATTRIBUTES, array( 'mediaPosition', 'mediaWidth', 'verticalAlignment' ) ) : self::OPTION_ATTRIBUTES;
+					$allowed = 'core/media-text' === $block['name'] ? array_merge( self::OPTION_ATTRIBUTES, array( 'mediaPosition', 'mediaWidth', 'verticalAlignment' ) ) : self::OPTION_ATTRIBUTES;
 					// PHP reads the attributes of a block without HTML when it renders it.
 					$has_html  = '' !== ( $sources[ $change['ref'] ]['originalContent'] ?? '' );
 					$forbidden = ! $has_html ? array() : array_diff( array_keys( $change['attributes'] ?? array() ), $allowed );
