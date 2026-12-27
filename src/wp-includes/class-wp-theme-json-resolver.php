@@ -847,6 +847,14 @@ class WP_Theme_JSON_Resolver {
 		}
 		ksort( $variation_files );
 		foreach ( $variation_files as $path => $file ) {
+			/*
+			 * Every page needs the variations for blocks. Most files are for the whole theme and large, so this looks for the
+			 * key in the text before it decodes a file. JSON can also write a letter as `\u0062`.
+			 */
+			if ( 'block' === $scope && ! isset( static::$theme_json_file_cache[ $path ] ) && ! preg_match( '/"blockTypes"|\\\\u/', (string) file_get_contents( $path ) ) ) {
+				continue;
+			}
+
 			$decoded_file = self::read_json_file( $path );
 			if ( is_array( $decoded_file ) && self::style_variation_has_scope( $decoded_file, $scope ) ) {
 				$translated = static::translate( $decoded_file, wp_get_theme()->get( 'TextDomain' ) );
