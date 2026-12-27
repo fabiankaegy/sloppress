@@ -5,19 +5,13 @@ import { Stack } from '@wordpress/ui';
 import type { ReactNode } from 'react';
 
 /**
- * The button that closes a dialog. It has no color, because that of the scheme can be
- * the red of what deletes.
+ * The button that closes a dialog.
  *
  * @param props
  * @param props.onClick Closes the dialog.
  */
 export const CancelButton = ( { onClick }: { onClick?: () => void } ) => (
-	<WCButton
-		__next40pxDefaultSize
-		variant="secondary"
-		className="admin-app__cancel"
-		onClick={ onClick }
-	>
+	<WCButton __next40pxDefaultSize variant="secondary" onClick={ onClick }>
 		{ __( 'Cancel' ) }
 	</WCButton>
 );

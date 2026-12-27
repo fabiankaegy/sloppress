@@ -1069,6 +1069,27 @@ class Tests_Theme_wpThemeJsonResolver extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Every page needs the variations for blocks. A theme can have many large files for the whole theme.
+	 *
+	 * @covers WP_Theme_JSON_Resolver::get_style_variations
+	 */
+	public function test_get_style_variations_for_blocks_decodes_only_these() {
+		switch_theme( 'block-theme' );
+		wp_clean_theme_json_cache();
+		$cache = new ReflectionProperty( WP_Theme_JSON_Resolver::class, 'theme_json_file_cache' );
+		$cache->setValue( null, array() );
+
+		$block_variations = WP_Theme_JSON_Resolver::get_style_variations( 'block' );
+		$decoded          = array_map( 'basename', array_filter( array_keys( $cache->getValue() ), static fn( $path ) => str_contains( $path, '/block-theme/styles/' ) ) );
+
+		$this->assertCount( count( $block_variations ), $decoded );
+		$this->assertContains( 'block-style-variation-a.json', $decoded );
+		$this->assertNotContains( 'variation-a.json', $decoded );
+		$this->assertNotEmpty( WP_Theme_JSON_Resolver::get_style_variations( 'theme' ) );
+		$this->assertSame( $block_variations, WP_Theme_JSON_Resolver::get_style_variations( 'block' ), 'It is the same after all files were decoded.' );
+	}
+
+	/**
 	 * Data provider for test_get_style_variations
 	 *
 	 * @return array

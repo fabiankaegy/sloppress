@@ -9,24 +9,11 @@
 
 declare( strict_types = 1 );
 
-require_once __DIR__ . '/abilities/class-wp-abilities-block-catalog.php';
-require_once __DIR__ . '/abilities/class-wp-abilities-block-markup.php';
-require_once __DIR__ . '/abilities/class-wp-abilities-changes.php';
-require_once __DIR__ . '/abilities/class-wp-abilities-content-blocks.php';
-require_once __DIR__ . '/abilities/class-wp-abilities-content-many.php';
-require_once __DIR__ . '/abilities/class-wp-abilities-content-preview.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-content.php';
-require_once __DIR__ . '/abilities/class-wp-abilities-design-content.php';
-require_once __DIR__ . '/abilities/class-wp-abilities-many-items.php';
-require_once __DIR__ . '/abilities/class-wp-content-change-question.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-media.php';
-require_once __DIR__ . '/abilities/class-wp-abilities-media-files.php';
-require_once __DIR__ . '/abilities/class-wp-abilities-pattern-create.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-settings.php';
-require_once __DIR__ . '/abilities/class-wp-abilities-styles.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-terms.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-users.php';
-require_once __DIR__ . '/abilities/class-wp-abilities-uses.php';
 
 /**
  * Registers the core ability categories.

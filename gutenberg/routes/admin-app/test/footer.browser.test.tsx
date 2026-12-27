@@ -90,4 +90,40 @@ describe( 'The footer of a form', () => {
 		expect( panel ).toEqual( form );
 		expect( panel.start ).toBe( panel.end );
 	} );
+
+	it( 'has one button with the color of the scheme', async () => {
+		document.body.classList.add( 'has-admin-app' );
+		await render(
+			<>
+				<WCButton __next40pxDefaultSize variant="primary">
+					Save
+				</WCButton>
+				<WCButton __next40pxDefaultSize variant="secondary">
+					Preview
+				</WCButton>
+				<WCButton
+					__next40pxDefaultSize
+					variant="secondary"
+					isDestructive
+				>
+					Reset
+				</WCButton>
+				<p
+					data-testid="neutral"
+					style={ {
+						color: 'var(--wpds-color-foreground-interactive-neutral)',
+					} }
+				/>
+			</>
+		);
+		const getColor = ( name: string ) =>
+			getComputedStyle( get( 'button', name ) ).color;
+		const { color } = getComputedStyle(
+			page.getByTestId( 'neutral' ).element()
+		);
+		expect( getColor( 'Preview' ) ).toBe( color );
+		expect( getColor( 'Save' ) ).not.toBe( color );
+		expect( getColor( 'Reset' ) ).not.toBe( color );
+		document.body.classList.remove( 'has-admin-app' );
+	} );
 } );

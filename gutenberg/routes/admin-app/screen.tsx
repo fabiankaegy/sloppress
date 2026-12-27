@@ -279,13 +279,12 @@ function HeaderControl( {
 			/>
 		);
 	}
+	const isMain =
+		( variant ?? ( opensPanel ? 'primary' : 'secondary' ) ) === 'primary';
 	const props = {
 		className,
-		variant:
-			( variant ?? ( opensPanel ? 'primary' : 'secondary' ) ) ===
-			'primary'
-				? 'solid'
-				: 'outline',
+		variant: isMain ? 'solid' : 'outline',
+		tone: isMain ? 'brand' : 'neutral',
 		size: 'compact',
 		children: (
 			<>
@@ -563,6 +562,7 @@ export function AdminScreen( {
 								{ data.description.text }{ ' ' }
 								{ data.description.link && (
 									<Link
+										className="admin-app__description-link"
 										href={ data.description.link.url }
 										openInNewTab={
 											! data.description.link.isScreen

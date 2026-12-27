@@ -8,6 +8,7 @@
  */
 
 use WordPress\AiClient\AiClient;
+use WordPress\AiClient\Common\Contracts\CachesDataInterface;
 use WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication;
 
 /**
@@ -582,6 +583,12 @@ function _wp_connectors_is_ai_api_key_valid( string $key, string $provider_id ):
 			$provider_id,
 			new ApiKeyRequestAuthentication( $key )
 		);
+
+		// Many providers check a key by asking for their models. That list can still be the one of the key before.
+		$models = $registry->getProviderClassName( $provider_id )::modelMetadataDirectory();
+		if ( $models instanceof CachesDataInterface ) {
+			$models->invalidateCaches();
+		}
 
 		return $registry->isProviderConfigured( $provider_id );
 	} catch ( Exception $e ) {

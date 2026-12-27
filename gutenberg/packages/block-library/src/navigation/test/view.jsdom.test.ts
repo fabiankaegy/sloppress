@@ -10,7 +10,7 @@ vi.mock( import( '@wordpress/interactivity' ), ( () => ( {
 		return config;
 	},
 	getContext: () => mockCurrentContext,
-	getElement: () => ( { ref: {} } ),
+	getElement: () => ( { ref: document.createElement( 'li' ) } ),
 	withSyncEvent: ( fn: unknown ) => fn,
 } ) ) as never );
 

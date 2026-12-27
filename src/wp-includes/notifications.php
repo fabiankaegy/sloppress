@@ -397,7 +397,7 @@ add_action( 'init', '_wp_register_notification_kinds' );
  * @return int The number.
  */
 function _wp_count_request_notifications( $later ) {
-	$waiting = WP_Run_Store::find_requests( get_current_user_id(), 'waiting' );
+	$waiting = WP_Run_Store::find_requests( get_current_user_id(), 'asking' );
 	return count( array_filter( $waiting, static fn( $run ) => ! in_array( $run->id, $later, true ) ) );
 }
 
@@ -411,7 +411,7 @@ function _wp_count_request_notifications( $later ) {
  */
 function _wp_get_request_notifications( $args ) {
 	$items = array();
-	foreach ( WP_Run_Store::find_requests( get_current_user_id(), 'waiting' ) as $run ) {
+	foreach ( WP_Run_Store::find_requests( get_current_user_id(), 'asking' ) as $run ) {
 		$is_wanted = ! in_array( $run->id, $args['exclude'], true )
 			&& ( null === $args['include'] || in_array( $run->id, $args['include'], true ) )
 			&& ( null === $args['before'] || $run->since <= $args['before'] );
@@ -421,7 +421,7 @@ function _wp_get_request_notifications( $args ) {
 		$question          = current( $run->get_questions() );
 		$items[ $run->id ] = array(
 			'title'   => '' === $run->title ? __( 'Request' ) : $run->title,
-			'line'    => __( 'Waits for you' ),
+			'line'    => 'waiting' === $run->state ? __( 'Waits for you' ) : __( 'Goes on meanwhile' ),
 			'text'    => $question ? $question['message'] : '',
 			'date'    => $run->since,
 			'actions' => array(

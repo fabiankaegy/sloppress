@@ -146,4 +146,23 @@ class Tests_Theme_ViewportSizes extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/@media \(100rem <= width < 2400px\)\{\.wp-states-\w+\{color:#fff !important;/', $css );
 		$this->assertContains( 'This site has no screen size with the name "@big". It has: @mobile, @foldable, @tablet, @wide, @huge.', $names );
 	}
+
+	/**
+	 * A page asks for the media queries for most of its blocks. The labels are only for the editor.
+	 */
+	public function test_media_queries_do_not_need_the_labels() {
+		$translated = did_filter( 'gettext' );
+		$queries    = WP_Theme_JSON::get_viewport_media_queries( self::SETTINGS );
+
+		$this->assertSame( $translated, did_filter( 'gettext' ) );
+		$this->assertSame( array( '@mobile', '@foldable', '@tablet', '@wide', '@huge' ), array_keys( $queries ) );
+	}
+
+	public function test_media_queries_follow_the_setting() {
+		$first = WP_Theme_JSON::get_viewport_media_queries( self::SETTINGS );
+
+		$this->assertSame( array( '@mobile', '@tablet' ), array_keys( WP_Theme_JSON::get_viewport_media_queries( null ) ) );
+		$this->assertSame( '@media (width <= 300px)', WP_Theme_JSON::get_viewport_media_queries( array( 'mobile' => '300px' ) )['@mobile'] );
+		$this->assertSame( $first, WP_Theme_JSON::get_viewport_media_queries( self::SETTINGS ) );
+	}
 }

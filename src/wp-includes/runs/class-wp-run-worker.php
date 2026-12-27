@@ -272,6 +272,13 @@ final class WP_Run_Worker {
 	);
 
 	/**
+	 * Number of the last answer that this worker knows.
+	 *
+	 * @since 7.3.0
+	 */
+	private int $answers_until = 0;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 7.3.0
@@ -420,7 +427,11 @@ final class WP_Run_Worker {
 		try {
 			foreach ( WP_Run_Store::get_events( $this->id, 0, PHP_INT_MAX, array( 'step', 'question', 'answer' ) ) as $event ) {
 				$name = $event['data']['name'];
-				if ( 'step' === $event['type'] || ! isset( $this->known[ $event['type'] ][ $name ] ) ) {
+				if ( 'answer' === $event['type'] ) {
+					$this->answers_until = $event['seq'];
+				}
+				// The first answer counts, and the newest of all others.
+				if ( 'answer' !== $event['type'] || ! isset( $this->known[ $event['type'] ][ $name ] ) ) {
 					$this->known[ $event['type'] ][ $name ] = $event['data'];
 				}
 			}
@@ -1018,11 +1029,15 @@ final class WP_Run_Worker {
 	 * @throws WP_Run_Pause When there is no answer yet.
 	 */
 	public function ask( string $name, array $question ) {
+		$is_early = ! empty( $this->known['question'][ $name ]['question']['is_early'] );
+		// The question can be there already, from an early one or from a worker that died. Then somebody can have answered it since this one started.
+		$this->read_answers();
 		if ( isset( $this->known['answer'][ $name ] ) ) {
 			return $this->known['answer'][ $name ]['answer'];
 		}
 
-		if ( ! isset( $this->known['question'][ $name ] ) ) {
+		if ( $is_early || ! isset( $this->known['question'][ $name ] ) ) {
+			unset( $question['is_early'] );
 			$this->write(
 				'question',
 				array(
@@ -1033,11 +1048,64 @@ final class WP_Run_Worker {
 		}
 		if ( null !== WP_Run_Store::renew( $this->id, $this->token ) ) {
 			WP_Run_Store::change_state( $this->id, array( 'running' ), 'waiting' );
+			// The same, right before the run waits. Nobody would wake it up.
+			$this->read_answers();
+			if ( isset( $this->known['answer'][ $name ] ) ) {
+				WP_Run_Store::change_state( $this->id, array( 'waiting' ), 'queued' );
+			}
 		}
 		$this->is_done   = true;
 		$this->is_asking = true;
 
 		$this->leave();
+	}
+
+	/**
+	 * Asks a person and goes on, or returns the answer.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Run::ask_early()
+	 *
+	 * @param string               $name     Name of the question.
+	 * @param array<string, mixed> $question The question.
+	 * @return mixed The answer, or null.
+	 */
+	public function ask_early( string $name, array $question ) {
+		if ( ! isset( $this->known['question'][ $name ] ) ) {
+			$data = array(
+				'name'     => $name,
+				'question' => array( 'is_early' => true ) + $question,
+			);
+			$this->write( 'question', $data );
+			$this->known['question'][ $name ] = $data;
+		} elseif ( ! isset( $this->known['answer'][ $name ] ) ) {
+			$this->read_answers();
+		}
+		return $this->known['answer'][ $name ]['answer'] ?? null;
+	}
+
+	/**
+	 * Gets the answers that arrived since this worker started.
+	 *
+	 * @since 7.3.0
+	 */
+	private function read_answers(): void {
+		foreach ( WP_Run_Store::get_events( $this->id, $this->answers_until, PHP_INT_MAX, array( 'answer' ) ) as $event ) {
+			$this->answers_until                               = $event['seq'];
+			$this->known['answer'][ $event['data']['name'] ] ??= $event['data'];
+		}
+	}
+
+	/**
+	 * Whether a step has started.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Path of the step.
+	 */
+	public function has_step( string $name ): bool {
+		return isset( $this->known['step'][ $name ] );
 	}
 
 	/**
@@ -1374,7 +1442,7 @@ final class WP_Run_Worker {
 	 *
 	 * @since 7.3.0
 	 */
-	private static function expect_death(): void {
+	public static function expect_death(): void {
 		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
 			// Where a visit can do it after its answer, this is only for sites without visits. On a small host, the visit that
 			// starts WP-Cron has to wait for a second, because the run has the other place.
@@ -1397,6 +1465,9 @@ final class WP_Run_Worker {
 			return;
 		}
 		if ( self::has_loopback() ) {
+			if ( $is_due ) {
+				WP_Run_Store::wake_answered();
+			}
 			self::expect( false, true );
 			return;
 		}
@@ -1439,6 +1510,7 @@ final class WP_Run_Worker {
 			return;
 		}
 
+		WP_Run_Store::wake_answered();
 		$id = WP_Run_Store::get_next();
 		if ( $id ) {
 			self::work( $id, is_int( $seconds ) ? $seconds : min( self::LIMIT_WITH_BROWSER, self::get_limit() ) );

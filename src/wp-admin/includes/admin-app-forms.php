@@ -81,7 +81,7 @@ function wp_admin_app_get_new_user_form_layout() {
 		'is_new'      => true,
 		'description' => __( 'Create an account for someone and choose what they can do on the site.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about adding users' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/users-add-new-screen/' ),
 		),
 		'sections'    => array(

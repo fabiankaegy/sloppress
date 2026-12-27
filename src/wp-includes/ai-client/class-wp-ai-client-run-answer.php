@@ -191,7 +191,7 @@ final class WP_AI_Client_Run_Answer {
 				if ( ! $model instanceof StreamingTextGenerationModelInterface ) {
 					$result = $prompt->generate_text_result();
 					if ( ! is_wp_error( $result ) ) {
-						$this->add_result( $result );
+						$this->add_result( $model, $result );
 						$this->write( true );
 					}
 					return is_wp_error( $result ) ? $result : null;
@@ -289,15 +289,32 @@ final class WP_AI_Client_Run_Answer {
 	 *
 	 * @since 7.3.0
 	 *
+	 * @param ModelInterface     $model  The model.
 	 * @param GenerativeAiResult $result The result.
 	 */
-	private function add_result( GenerativeAiResult $result ): void {
+	private function add_result( ModelInterface $model, GenerativeAiResult $result ): void {
 		$this->pending['result'] = $result->toArray();
-		foreach ( $result->getCandidates()[0]->getMessage()->getParts() as $part ) {
-			if ( null !== $part->getText() ) {
-				$channel                   = $part->getChannel()->isThought() ? 'thought' : 'text';
-				$this->pending[ $channel ] = ( $this->pending[ $channel ] ?? '' ) . $part->getText();
+
+		// Some providers make a candidate of each text and each call of the same answer. Only a prompt that asked for several has alternatives.
+		$candidates = $result->getCandidates();
+		if ( 1 < ( $model->getConfig()->getCandidateCount() ?? 1 ) ) {
+			$candidates = array_slice( $candidates, 0, 1 );
+		}
+		$texts = array();
+		foreach ( $candidates as $candidate ) {
+			$text = array();
+			foreach ( $candidate->getMessage()->getParts() as $part ) {
+				if ( null !== $part->getText() ) {
+					$channel          = $part->getChannel()->isThought() ? 'thought' : 'text';
+					$text[ $channel ] = ( $text[ $channel ] ?? '' ) . $part->getText();
+				}
 			}
+			foreach ( array_filter( $text, 'strlen' ) as $channel => $value ) {
+				$texts[ $channel ][] = $value;
+			}
+		}
+		foreach ( $texts as $channel => $values ) {
+			$this->pending[ $channel ] = implode( "\n\n", $values );
 		}
 	}
 

@@ -187,4 +187,59 @@ test.describe( 'The page about a request', () => {
 			region( page ).getByText( 'This request is not here' )
 		).toBeVisible();
 	} );
+
+	test( 'asks for more time while it works', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await requestUtils.rest( {
+			method: 'DELETE',
+			path: `/wp/v2/runs/${ run.id }`,
+		} );
+		const start = async () => {
+			run = await requestUtils.rest( {
+				method: 'POST',
+				path: '/wp/v2/runs',
+				data: { type: 'test/time', title: 'Rewrite the pages' },
+			} );
+			await open( admin );
+			await expect(
+				region( page ).getByText( 'Its time is over soon' )
+			).toBeVisible();
+			await expect(
+				region( page ).getByText( 'In progress', { exact: true } )
+			).toBeVisible();
+		};
+		const goOn = region( page ).getByRole( 'button', {
+			name: 'Go on for 1 hour more',
+		} );
+
+		await start();
+		await goOn.click();
+		await expect(
+			region( page ).getByText( 'All pages are new.' )
+		).toBeVisible();
+		// It never stopped for that.
+		await expect(
+			region( page ).getByText( 'The time is over.' )
+		).toBeHidden();
+
+		// Nobody answers. The tab can be closed meanwhile.
+		await start();
+		await admin.visitAdminPage( 'index.php' );
+		await expect( async () => {
+			await open( admin );
+			await expect(
+				region( page ).getByText( 'The time is over.' )
+			).toBeVisible( { timeout: 1000 } );
+		} ).toPass();
+		await expect(
+			region( page ).getByText( 'The pages 4 and 5.' )
+		).toBeVisible();
+		await goOn.click();
+		await expect(
+			region( page ).getByText( 'All pages are new.' )
+		).toBeVisible();
+	} );
 } );

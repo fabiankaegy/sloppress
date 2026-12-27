@@ -1546,7 +1546,7 @@ test.describe( 'Image - lightbox', () => {
 				);
 			} );
 
-			test( 'should make only the rest of the page inert and restore it on close', async ( {
+			test( 'should be above the whole page, and keep the focus until it closes', async ( {
 				editor,
 				page,
 			} ) => {
@@ -1557,35 +1557,52 @@ test.describe( 'Image - lightbox', () => {
 				const postId = await editor.publishPost();
 				await page.goto( `/?p=${ postId }` );
 
-				const wrapper = page.locator( '#site-wrap' );
-				const pageContent = page.locator(
-					'#site-wrap > :has(.wp-lightbox-container)'
-				);
 				const overlay = page.locator(
 					'#site-wrap > .wp-lightbox-overlay'
 				);
+				const enlargeButton = page.getByRole( 'button', {
+					name: 'Enlarge',
+					exact: true,
+				} );
 				await expect( overlay ).toBeAttached();
+				await expect( overlay ).toBeHidden();
 
-				// A direct child of <body> the theme made inert must stay inert
-				// after closing.
+				// Nothing of the page may cover the lightbox.
 				await page.evaluate( () => {
-					const themeInert = document.createElement( 'div' );
-					themeInert.id = 'theme-inert';
-					themeInert.inert = true;
-					document.body.prepend( themeInert );
+					const header = document.createElement( 'div' );
+					header.style.cssText =
+						'position:fixed;inset:0 0 auto;height:100px;z-index:2147483647';
+					document.body.prepend( header );
 				} );
 
 				await page.locator( '.wp-lightbox-container img' ).click();
 				await expect( overlay ).toHaveClass( /active/ );
-				await expect( wrapper ).not.toHaveAttribute( 'inert' );
-				await expect( pageContent ).toHaveAttribute( 'inert' );
+				await expect( overlay ).toBeFocused();
+				expect(
+					await overlay.evaluate( ( el ) => el.matches( ':modal' ) )
+				).toBe( true );
 
+				// The page is out of reach.
+				await enlargeButton.evaluate( ( el ) => el.focus() );
+				await expect( overlay ).toBeFocused();
+				await page.keyboard.press( 'Tab' );
+				await expect(
+					overlay.getByRole( 'button', { name: 'Close' } )
+				).toBeFocused();
+				await page.keyboard.press( 'Tab' );
+				await expect(
+					overlay.getByRole( 'button', { name: 'Close' } )
+				).toBeFocused();
+
+				await page.keyboard.press( 'Escape' );
+				await expect( overlay ).toBeHidden();
+				await expect( enlargeButton ).toBeFocused();
+
+				// The button is above the header of the page.
+				await enlargeButton.press( 'Enter' );
 				await overlay.getByRole( 'button', { name: 'Close' } ).click();
-				await expect( overlay ).not.toHaveClass( /active/ );
-				await expect( pageContent ).not.toHaveAttribute( 'inert' );
-				await expect( page.locator( '#theme-inert' ) ).toHaveAttribute(
-					'inert'
-				);
+				await expect( overlay ).toBeHidden();
+				await expect( enlargeButton ).toBeFocused();
 			} );
 		} );
 	} );
