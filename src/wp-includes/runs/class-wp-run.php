@@ -303,6 +303,8 @@ final class WP_Run implements JsonSerializable {
 			WP_Run_Store::set_context( $this->id, (string) wp_json_encode( $settings ) );
 		}
 
+		// PHP can die between the answer and the new state. See WP_Run_Store::wake_answered().
+		WP_Run_Worker::expect_death();
 		// When two people answer at the same moment, the first answer in the log counts.
 		WP_Run_Store::append(
 			$this->id,

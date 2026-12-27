@@ -288,6 +288,110 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		$this->assertSame( 'dry', wp_work_on_run( $run )->result );
 	}
 
+	/**
+	 * Data provider. Each writes an answer without the state after it.
+	 *
+	 * @return array<string, array{callable}>
+	 */
+	public static function data_answers_before_a_death(): array {
+		return array(
+			'the run waits already'      => array( static fn( WP_Run $run ) => $run->ask( 'go', array( 'message' => 'Go?' ) ) ),
+			'an early question is open'  => array(
+				static function ( WP_Run $run ) {
+					$run->ask_early( 'more', array( 'message' => 'More?' ) );
+					return $run->ask( 'go', array( 'message' => 'Go?' ) );
+				},
+			),
+			'it was an early one before' => array(
+				static function ( WP_Run $run ) {
+					$run->ask_early( 'go', array( 'message' => 'Go?' ) );
+					return $run->ask( 'go', array( 'message' => 'Go?' ) );
+				},
+			),
+		);
+	}
+
+	/**
+	 * @dataProvider data_answers_before_a_death
+	 */
+	public function test_an_answer_counts_when_php_dies_right_after_it( callable $callback ) {
+		$run = $this->start( $callback );
+		wp_work_on_run( $run );
+		$this->store_answer( $run, 'go' );
+		$this->assertSame( 'waiting', $run->state );
+
+		WP_Run_Worker::continue_runs();
+		$run->refresh();
+		$this->assertSame( 'completed', $run->state );
+		$this->assertSame( 'yes', $run->result );
+	}
+
+	public function test_a_run_without_an_answer_keeps_waiting() {
+		$new  = $this->start( static fn( WP_Run $run ) => $run->ask( 'go', array( 'message' => 'Go?' ) ) );
+		$next = $this->start(
+			static function ( WP_Run $run ) {
+				$run->ask( 'first', array( 'message' => 'Go?' ) );
+				return $run->ask( 'second', array( 'message' => 'Go on?' ) );
+			}
+		);
+		wp_work_on_run( $new );
+		wp_work_on_run( $next );
+		$this->assertTrue( $next->answer( 'first', 'yes' ) );
+		wp_work_on_run( $next );
+		// Another run does its work.
+		$replaced = $this->start( static fn() => 1 );
+		WP_Run_Store::change_state( $replaced->id, array( 'queued' ), 'waiting' );
+
+		$this->assertFalse( WP_Run_Store::wake_answered() );
+		foreach ( array( $new, $next, $replaced ) as $run ) {
+			$run->refresh();
+			$this->assertSame( 'waiting', $run->state );
+		}
+	}
+
+	public function test_somebody_looks_after_the_run_before_an_answer_is_stored() {
+		$run = $this->start( static fn( WP_Run $run ) => $run->ask( 'go', array( 'message' => 'Go?' ) ) );
+		wp_work_on_run( $run );
+		wp_clear_scheduled_hook( WP_Run_Worker::CRON_HOOK );
+		$is_scheduled = null;
+		$look         = static function ( $query ) use ( &$is_scheduled ) {
+			if ( str_starts_with( $query, 'INSERT' ) && str_contains( $query, "'answer'" ) ) {
+				$is_scheduled = (bool) wp_next_scheduled( WP_Run_Worker::CRON_HOOK );
+			}
+			return $query;
+		};
+		add_filter( 'query', $look );
+		$run->answer( 'go', 'yes' );
+		remove_filter( 'query', $look );
+		$this->assertTrue( $is_scheduled );
+	}
+
+	public function test_an_old_answer_counts_before_old_runs_are_deleted() {
+		global $wpdb;
+		$run = $this->start( static fn( WP_Run $run ) => $run->ask( 'go', array( 'message' => 'Go?' ) ) );
+		wp_work_on_run( $run );
+		$this->store_answer( $run, 'go' );
+		$wpdb->update( $wpdb->runs, array( 'state_since' => time() - 2 * MONTH_IN_SECONDS ), array( 'id' => $run->id ) );
+		do_action( 'wp_scheduled_delete' );
+		$run->refresh();
+		$this->assertSame( 'queued', $run->state );
+	}
+
+	/**
+	 * Stores an answer as if PHP died right after it.
+	 */
+	private function store_answer( WP_Run $run, string $name ): void {
+		WP_Run_Store::append(
+			$run->id,
+			'answer',
+			array(
+				'name'   => $name,
+				'answer' => 'yes',
+				'user'   => self::$owner,
+			)
+		);
+	}
+
 	public function test_only_one_worker_has_a_run() {
 		$run = $this->start( static fn() => 1 );
 		$this->assertNotNull( WP_Run_Store::claim( $run->id, 'one' ) );

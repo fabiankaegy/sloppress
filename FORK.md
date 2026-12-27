@@ -660,7 +660,12 @@ An agent that changes one heading should not have to read and send the whole pag
 - **The host:** WordPress tries 240 seconds without a browser. When two workers die after about the same time, it takes less for 30 days.
 - **Site Health** says whether long work goes on after someone closes the tab, and what to ask the host for if not. It sends one real request to the site itself. The result counts for runs too, so they use what works again at once. The test is only there when something uses runs, and it is never critical, because nothing gets lost.
 
+- **An answer and the state after it are two writes.** PHP can die between them, and then nobody can answer again. So WP-Cron also looks for runs that wait although their question has an answer (`WP_Run_Store::wake_answered()`). Something looks after the run before the answer is stored.
+- **Several processes write into the same log,** and the database can end one of them, because each waits for the other. It tries again after a random time. Do not use `FOR UPDATE` for this, because SQLite does not know it.
+
 To test a real host, there is a plugin with one file and a command: see `tools/slopfork/runs/host-test.mjs`.
+
+**After a change to how runs are stored or claimed,** start the workflow "Crash test of runs" by hand. `tools/slopfork/runs/crash-test.php` has workers and people as processes of their own, which die at the worst moments. PHPUnit can not see that, because it has one connection.
 
 **Files:** `runs.php`, `runs/` and `rest-api/endpoints/class-wp-rest-runs-controller.php` in `src/wp-includes/`, `wp_get_runs_schema()` in `src/wp-admin/includes/schema.php`, `wp_ajax_nopriv_continue_run()`, and `gutenberg/packages/runs/`.
 

@@ -1442,7 +1442,7 @@ final class WP_Run_Worker {
 	 *
 	 * @since 7.3.0
 	 */
-	private static function expect_death(): void {
+	public static function expect_death(): void {
 		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
 			// Where a visit can do it after its answer, this is only for sites without visits. On a small host, the visit that
 			// starts WP-Cron has to wait for a second, because the run has the other place.
@@ -1465,6 +1465,9 @@ final class WP_Run_Worker {
 			return;
 		}
 		if ( self::has_loopback() ) {
+			if ( $is_due ) {
+				WP_Run_Store::wake_answered();
+			}
 			self::expect( false, true );
 			return;
 		}
@@ -1507,6 +1510,7 @@ final class WP_Run_Worker {
 			return;
 		}
 
+		WP_Run_Store::wake_answered();
 		$id = WP_Run_Store::get_next();
 		if ( $id ) {
 			self::work( $id, is_int( $seconds ) ? $seconds : min( self::LIMIT_WITH_BROWSER, self::get_limit() ) );

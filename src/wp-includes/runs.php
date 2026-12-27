@@ -558,6 +558,11 @@ function _wp_delete_old_runs(): void {
 		return;
 	}
 
+	// Usually, WP_Run_Worker::continue_runs() has done this minutes after it happened.
+	if ( WP_Run_Store::wake_answered() ) {
+		WP_Run_Worker::expect_at_end();
+	}
+
 	$rows = array_filter(
 		array_map(
 			array( 'WP_Run_Store', 'get' ),
