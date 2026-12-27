@@ -692,15 +692,33 @@
 		display: none;
 	}
 
+	> header {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-lg);
+		align-items: baseline;
+		/* The end has the button that hides it. */
+		padding-block-start: var(--wpds-dimension-padding-lg);
+		padding-inline: var(--wpds-dimension-padding-xl) calc(2 * var(--wpds-dimension-padding-2xl));
+	}
+
+	h2 {
+		margin: 0;
+		padding: 0;
+		font: var(--wp-admin-text-section);
+	}
+
 	> ul {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-		gap: var(--wpds-dimension-gap-xl);
+		gap: var(--wpds-dimension-gap-lg) var(--wpds-dimension-gap-xl);
 		margin: 0;
-		padding: var(--wpds-dimension-padding-2xl) clamp(var(--wpds-dimension-padding-xl), 3cqi, var(--wpds-dimension-padding-3xl));
+		padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-xl);
 	}
 
+	/* The link of a step covers all of it. */
 	> ul > li {
+		position: relative;
 		display: flex;
 		gap: var(--wpds-dimension-gap-md);
 		align-items: flex-start;
@@ -710,66 +728,43 @@
 			flex: none;
 			padding: var(--wpds-dimension-padding-sm);
 			border-radius: var(--wpds-border-radius-md);
-			background: var(--wpds-color-background-surface-brand);
-			fill: var(--wpds-color-foreground-interactive-brand);
+			background: var(--wpds-color-background-surface-neutral-weak);
+			fill: var(--wpds-color-foreground-content-neutral);
 		}
-	}
 
-	h3 {
-		margin: 0;
-		font: var(--wp-admin-text-heading);
-		text-wrap: balance;
+		a {
+			color: var(--wpds-color-foreground-content-neutral);
+			font: var(--wp-admin-text-label);
+			text-decoration: none;
+
+			&::after {
+				position: absolute;
+				inset: 0;
+				border-radius: var(--wpds-border-radius-md);
+				content: "";
+			}
+
+			&:focus {
+				outline: none;
+				box-shadow: none;
+			}
+
+			&:focus-visible::after {
+				outline: var(--wpds-border-width-focus) solid var(--wpds-color-stroke-focus);
+				outline-offset: 2px;
+			}
+		}
+
+		&:hover a {
+			text-decoration: underline;
+		}
 	}
 
 	p {
-		margin: var(--wpds-dimension-gap-xs) 0 var(--wpds-dimension-gap-sm);
+		margin: 2px 0 0;
 		color: var(--wpds-color-foreground-content-neutral-weak);
+		font: var(--wp-admin-text-small);
 		text-wrap: pretty;
-	}
-}
-
-/* stylelint-disable color-no-hex, declaration-property-value-disallowed-list -- The colors belong to the picture, and its title grows with it. */
-.admin-app__welcome-banner {
-	position: relative;
-	isolation: isolate;
-	padding: clamp(var(--wpds-dimension-padding-2xl), 3.5cqi, var(--wpds-dimension-gap-3xl)) clamp(var(--wpds-dimension-padding-xl), 3cqi, var(--wpds-dimension-padding-3xl)) clamp(var(--wpds-dimension-gap-3xl), 5cqi, calc(2 * var(--wpds-dimension-padding-3xl)));
-	background: #151515;
-
-	> div {
-		position: absolute;
-		inset: 0;
-		z-index: -1;
-
-		.rtl & {
-			transform: scaleX(-1);
-		}
-	}
-
-	svg {
-		width: 100%;
-		height: 100%;
-	}
-
-	h2 {
-		margin: 0 0 var(--wpds-dimension-gap-sm);
-		color: #fff;
-		font-size: clamp(26px, 3.2cqi, 40px);
-		font-weight: var(--wpds-typography-font-weight-emphasis);
-		letter-spacing: -0.02em;
-		line-height: 1.2;
-	}
-
-	a,
-	a:hover,
-	a:focus {
-		color: #fff;
-		font-size: var(--wpds-typography-font-size-lg);
-	}
-
-	a:focus-visible {
-		outline: 2px solid currentcolor;
-		outline-offset: 2px;
-		box-shadow: none;
 	}
 }
 
@@ -779,9 +774,3 @@
 	inset-inline-end: var(--wpds-dimension-gap-sm);
 	z-index: 1;
 }
-
-.admin-app__welcome.is-core .admin-app__welcome-dismiss,
-.admin-app__welcome.is-core .admin-app__welcome-dismiss:hover:not(:disabled) {
-	color: #fff;
-}
-/* stylelint-enable color-no-hex, declaration-property-value-disallowed-list */
