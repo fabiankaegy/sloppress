@@ -686,6 +686,11 @@ body {
 	#wpadminbar > #wp-toolbar .ab-top-menu > li > .ab-item::before {
 		color: var(--wp-admin-chrome-fg);
 	}
+
+	/* The name starts where "Log Out" does. */
+	#wpadminbar > #wp-toolbar #wp-admin-bar-user-info > .ab-item {
+		padding-inline: 16px;
+	}
 }
 
 /* A picture of the user that does not load. */
