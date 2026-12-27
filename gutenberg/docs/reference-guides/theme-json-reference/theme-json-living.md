@@ -118,7 +118,7 @@ Settings related to colors.
 | duotone | Duotone presets for the duotone picker. | `[ { name, slug, colors } ]` |  |
 | gradients | Gradient presets for the gradient picker. | `[ { name, slug, gradient } ]` |  |
 | link | Allow users to set link colors in a block. | `boolean` | `false` |
-| palette | Color palette presets for the color picker. | `[ { name, slug, color } ]` |  |
+| palette | Color palette presets for the color picker. | `[ { name, slug, color, dark } ]` |  |
 | text | Allow users to set text colors in a block. | `boolean` | `true` |
 | heading | Allow users to set heading colors in a block. | `boolean` | `true` |
 | button | Allow users to set button colors in a block. | `boolean` | `true` |

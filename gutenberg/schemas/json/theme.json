@@ -272,6 +272,10 @@
 									"color": {
 										"description": "CSS hex or rgb(a) string.",
 										"type": "string"
+									},
+									"dark": {
+										"description": "The color for dark mode. The CSS property `color-scheme` of an element decides if it gets this one, so a single section can be dark too.",
+										"type": "string"
 									}
 								},
 								"required": [ "name", "slug", "color" ],
