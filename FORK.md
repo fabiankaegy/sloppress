@@ -726,12 +726,13 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 - **It is undoable itself,** has an ID of its own, and can be called again when there was no time for all of it. Nothing happens twice.
 - **What can not go back** is noted as a sentence: emails, users, comments, plugins, and posts that were deleted for good. A deleted category does come back, with its ID, because menus and blocks know that, and the posts get it again. New files stay in the media library. The old value of a secret is not kept.
 - **It does not need revisions.** When a revision has the old content and none is ever deleted, the log only has its ID. Otherwise it has the content.
+- **No change without its way back:** when the database refuses a row of the log, for example after a deadlock, WordPress tries again, ten times. When that does not help, it stops, mostly before the change. The person and the app get a sentence that says so (`change_not_noted`), and that a part may be done already, because a new post is there before its first note.
 - **Written before the change:** when PHP stops in between, the field is still what it was, and undoing does nothing. When a callback ends with `exit`, `shutdown` ends the change, so what plugins save there does not belong to it.
 - **Private:** Only the person that something was done for has the change, and an app only has its own ones. The ID gives no right. It is in the tools for personal data, and is deleted with the user, and after 30 days.
 - **In a network,** each site has its part, and undoing goes to all of them.
 - The abilities are `core/changes-query` and `core/change-undo`.
 
-**Files:** `src/wp-includes/changes.php`, `class-wp-change-log.php`, `class-wp-block-markup-undo.php` and `abilities/class-wp-abilities-changes.php` next to it. Each change is a private post of the type `wp_change`, with one row in its meta for each field.
+**Files:** `src/wp-includes/changes.php`, `class-wp-change-log.php`, `class-wp-change-not-noted-exception.php`, `class-wp-block-markup-undo.php` and `abilities/class-wp-abilities-changes.php` next to it. Each change is a private post of the type `wp_change`, with one row in its meta for each field.
 
 **Tests:** `tests/phpunit/tests/changes.php`, `changesByBlock.php` and `abilities-api/wpRegisterCoreChangesAbilities.php` next to it.
 
