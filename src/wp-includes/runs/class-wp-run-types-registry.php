@@ -113,7 +113,13 @@ final class WP_Run_Types_Registry {
 	 * @since 7.3.0
 	 */
 	public function has_conversations(): bool {
-		return (bool) array_filter( array_column( $this->types, 'is_conversation' ) );
+		foreach ( $this->types as $name => $type ) {
+			// The one of WordPress is always registered, and only there when the site has an AI.
+			if ( $type['is_conversation'] && ( 'core/assistant' !== $name || wp_is_assistant_connected() ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
