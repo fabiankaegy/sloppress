@@ -46,10 +46,10 @@ describe( 'ChangedText', () => {
 			/>
 		);
 		expect( screen.getByRole( 'deletion' ) ).toHaveTextContent(
-			/می‌خواهم 👩‍🎨/
+			/می‌خواهم 👩‍🎨 1\ufe0f\u20e3/
 		);
 		expect( screen.getByRole( 'insertion' ) ).toHaveTextContent(
-			/pay\.ex\[U\+200B\]am\[U\+200D\]ple \[U\+202E\]abc/
+			/pay\.ex\[U\+200B\]am\[U\+200D\]ple \[U\+202E\]ab\[U\+00AD\]c\[U\+FE0F\]/
 		);
 	} );
 
