@@ -34,8 +34,14 @@ describe( 'ChangedText', () => {
 		render(
 			<ChangedText
 				parts={ [
-					{ type: 'old', text: 'می\u200cخواهم 👩\u200d🎨' },
-					{ type: 'new', text: 'pay.ex\u200bam\u200dple \u202eabc' },
+					{
+						type: 'old',
+						text: 'می\u200cخواهم 👩\u200d🎨 1\ufe0f\u20e3',
+					},
+					{
+						type: 'new',
+						text: 'pay.ex\u200bam\u200dple \u202eab\u00adc\ufe0f',
+					},
 				] }
 			/>
 		);
