@@ -825,7 +825,18 @@ final class WP_AI_Client_Run_Agent {
 	 * @return mixed What it returns.
 	 */
 	public function run_as_ai( callable $work ) {
-		return function_exists( 'wp_run_as_ability_caller' ) ? wp_run_as_ability_caller( array( 'type' => 'ai' ), $work ) : $work();
+		if ( ! function_exists( 'wp_run_as_ability_caller' ) ) {
+			return $work();
+		}
+		$caller = array(
+			'type' => 'ai',
+			// What this work has proposed before, it can replace, and nothing of another one.
+			'id'   => 'run-' . ( $this->run->conversation ?? $this->run->id ),
+		);
+		if ( null !== $this->run->conversation ) {
+			$caller['name'] = __( 'Assistant' );
+		}
+		return wp_run_as_ability_caller( $caller, $work );
 	}
 
 	/**

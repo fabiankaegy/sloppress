@@ -1484,6 +1484,30 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Tests:** `tests/phpunit/tests/ai-client/Ai_Client_RunAgent_Test.php`, `Ai_Client_PromptCache_Test.php` and `Ai_Client_PromptCacheProvider_Test.php` next to it.
 
+### The assistant: a text with real things in it
+
+**Intent:** Somebody asks for something next to what is open, and reads the answer like a letter. A page, a change or a question in it is the real thing, with its real buttons. A chat with bubbles would be a second place that says how the site is, and could be wrong.
+
+- **It needs an AI that writes text** (`wp_is_assistant_connected()`). Without one, there is no button, no route for it and no file. A screen with the panel closed has one small script more. Everything else loads when somebody opens it.
+- **The words of the person are the heading,** and the answer is normal text below it. There are no faces, no bubbles and no box in a corner.
+- **The model writes Markdown and references,** such as `[[page 149]]` and `[[change 812]]`. It never writes a title, a state or a button. WordPress looks each one up for the person who reads, each time, with the rights of now (`references.php`). So an old text never shows more than its reader may see, and always the current state.
+- **Only what the conversation has seen** can be a reference: what an ability returned or made. A text that the model has read can not bring about anything else. Something that nobody has seen and something that does not exist get the same answer.
+- **Everything else is text.** `markdown.ts` returns data and no HTML. A tag shows as a tag. An address is no link, and no image loads, because an address can carry what the model has read. The words of a link show with their address.
+- **It never publishes.** A change to what visitors see is always a proposal, also where the site lets apps publish on their own (`_wp_let_assistant_propose()`). The buttons act as the person, over a route that no app and no model can use.
+- **Nothing of a proposal is rendered.** The page next to the text is the one that visitors see now, without its scripts, at the place of the change. The old and the new words are text.
+- **WordPress shows what the model leaves out:** a proposal that the text does not name is below it. So a model can not hide that something waits.
+- **"Make it €35 instead" replaces the suggestion** of the same conversation. Another conversation has its own.
+- **While it is written,** nothing shows that is not true a moment later: no half of a sign, and no reference before its end. A part has its height from the start.
+- **Screen readers** hear that the work starts, each question, and the answer when all of it is there, and not each word.
+- **To try it without an AI:** the plugin in `tools/slopfork/assistant-example/` has answers that are written in advance, and works on the real pages. Copy it into the plugins of a site.
+- **A new kind of reference** needs an entry in `_wp_register_core_reference_kinds()` with its rights, its component in `parts.tsx`, and a line in the instructions. There is no public function for plugins yet.
+
+**PHP:** `src/wp-includes/assistant.php` has the instructions and the abilities, `references.php` and `rest-api/endpoints/class-wp-rest-references-controller.php` next to it the things in the text. `src/wp-admin/includes/assistant.php` has the button and the place for the panel. Undo and the check of the lock moved from `admin-app-changes.php` to `changes.php` and `proposals.php`, so that both screens do the same.
+
+**JavaScript:** `gutenberg/packages/admin-app-assistant/`, and `src/js/_enqueues/admin/assistant.js`, which loads it. The parts are the ones in `gutenberg/packages/admin-ui/src/change/`.
+
+**Tests:** `Ai_Client_Assistant_Test.php` in `tests/phpunit/tests/ai-client/`, `tests/phpunit/tests/rest-api/wpRestReferencesController.php`, `tests/e2e/specs/assistant.test.js`, and `src/test/` in the package.
+
 ### One page for one request
 
 **Intent:** Somebody asks an agent for something, closes the tab, and comes back tomorrow: from a notification, the command palette, or a page that was changed. The link always leads to the same page, which says what still waits for them, what really changed, what they decided, and how it ended.

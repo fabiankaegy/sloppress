@@ -1,0 +1,190 @@
+/**
+ * The assistant: a request in the panel, a streamed answer with real things in it, and what the person does with them.
+ *
+ * It uses the example provider, whose answers are written in advance. What the server does is in
+ * `tests/phpunit/tests/ai-client/Ai_Client_Assistant_Test.php`, and who can see what in `wpRestReferencesController.php`.
+ */
+
+/**
+ * External dependencies
+ */
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+/**
+ * Internal dependencies
+ */
+import { test, expect } from '../fixtures';
+import { addPagePlugin } from '../fixtures/page-plugin';
+
+// The screens are those of the admin app.
+test.use( { extraHTTPHeaders: {} } );
+
+test.describe( 'The assistant', () => {
+	let shop;
+	// Tests run at the same time, and the assistant searches the whole site.
+	let price;
+
+	test.beforeEach( async ( { muPlugin, page, postFactory } ) => {
+		await addPagePlugin(
+			page,
+			muPlugin,
+			'assistant-example',
+			await readFile(
+				resolve(
+					'tools/slopfork/assistant-example/assistant-example.php'
+				),
+				'utf8'
+			)
+		);
+		price = `${ Math.floor( Math.random() * 1e8 ) + 1e8 }€`;
+		shop = await postFactory.createPage( {
+			title: 'The shop',
+			status: 'publish',
+			content: `<!-- wp:paragraph -->\n<p>The calendar costs ${ price } in the shop.</p>\n<!-- /wp:paragraph -->`,
+		} );
+	} );
+
+	const getPanel = ( page ) =>
+		page.getByRole( 'complementary', { name: 'Assistant' } );
+	const open = async ( page ) => {
+		await page.getByRole( 'menuitem', { name: 'Assistant' } ).click();
+		return getPanel( page );
+	};
+	const getText = async ( requestUtils ) =>
+		(
+			await requestUtils.rest( {
+				path: `/wp/v2/pages/${ shop.id }`,
+				params: { context: 'edit' },
+			} )
+		 ).content.raw;
+
+	test( 'suggests a change, and the person publishes it and takes it back', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await admin.visitAdminPage( 'edit.php' );
+		const panel = await open( page );
+		await expect( panel.getByRole( 'textbox' ) ).toBeFocused();
+		await page.keyboard.type( `Change ${ price } to 32€` );
+		await page.keyboard.press( 'Enter' );
+
+		await expect(
+			panel.getByRole( 'heading', { name: `Change ${ price } to 32€` } ).last()
+		).toBeVisible();
+		const change = panel
+			.getByRole( 'article' )
+			.filter( { hasText: 'Suggested' } );
+		await expect( change.locator( 'del' ) ).toContainText(
+			price.slice( 0, -1 )
+		);
+		await expect( change.locator( 'ins' ) ).toContainText( '32' );
+		expect( await getText( requestUtils ) ).toContain( price );
+
+		// The page is next to the text, as visitors see it, and the decision is only there.
+		await change.getByRole( 'button', { name: 'The shop' } ).click();
+		const stage = page.getByRole( 'region', { name: 'The shop' } );
+		await expect(
+			stage.frameLocator( 'iframe' ).getByText( `costs ${ price }` )
+		).toBeInViewport();
+		await expect(
+			change.getByRole( 'button', { name: 'Publish' } )
+		).toBeHidden();
+		await stage.getByRole( 'button', { name: 'Publish' } ).click();
+		await expect(
+			stage.getByRole( 'button', { name: 'Undo' } )
+		).toBeFocused();
+		await expect(
+			stage.frameLocator( 'iframe' ).getByText( 'costs 32€' )
+		).toBeVisible();
+		expect( await getText( requestUtils ) ).toContain( '32€' );
+
+		await page.keyboard.press( 'Escape' );
+		await expect( stage ).toBeHidden();
+		const done = panel
+			.getByRole( 'article' )
+			.filter( { hasText: 'Published' } );
+		await done.getByRole( 'button', { name: 'Undo' } ).click();
+		await expect( panel.getByText( 'Undone' ) ).toBeVisible();
+		expect( await getText( requestUtils ) ).toContain( price );
+	} );
+
+	test( 'stays on the next screen, and gives the focus back', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'edit.php' );
+		const panel = await open( page );
+		await panel.getByRole( 'textbox' ).fill( 'What can you do?' );
+		await page.keyboard.press( 'Enter' );
+		await expect( panel.getByText( 'and no AI' ) ).toBeVisible();
+
+		// Another screen of the app, and then a new page.
+		await page
+			.getByRole( 'navigation', { name: 'Main menu' } )
+			.getByRole( 'link', { name: 'Comments' } )
+			.click();
+		await expect(
+			page.getByRole( 'heading', { name: 'Comments', level: 1 } )
+		).toBeVisible();
+		await expect( panel.getByText( 'and no AI' ) ).toBeVisible();
+		await page.reload();
+		await expect( panel.getByText( 'and no AI' ) ).toBeVisible();
+
+		await panel.getByRole( 'textbox' ).press( 'Escape' );
+		await expect( panel ).toBeHidden();
+		await expect(
+			page.getByRole( 'menuitem', { name: 'Assistant' } )
+		).toBeFocused();
+	} );
+
+	test( 'loads nothing before somebody opens it', async ( {
+		admin,
+		page,
+	} ) => {
+		const files = [];
+		page.on( 'request', ( request ) => files.push( request.url() ) );
+		await admin.visitAdminPage( 'edit.php' );
+		await page.waitForLoadState( 'networkidle' );
+		const isOwn = ( url ) => url.includes( 'admin-app-assistant' );
+		expect( files.filter( isOwn ) ).toEqual( [] );
+		await open( page );
+		await expect.poll( () => files.filter( isOwn ).length ).toBe( 2 );
+	} );
+
+	test( 'covers the screen on a phone', async ( { admin, page } ) => {
+		await page.setViewportSize( { width: 360, height: 740 } );
+		await admin.visitAdminPage( 'edit.php' );
+		await page.getByRole( 'menuitem', { name: 'More' } ).click();
+		const panel = await open( page );
+		await panel.getByRole( 'textbox' ).fill( `Change ${ price } to 32€` );
+		await page.keyboard.press( 'Enter' );
+		await expect(
+			panel.getByRole( 'button', { name: 'Publish' } )
+		).toBeVisible();
+		expect( ( await panel.boundingBox() ).width ).toBe( 360 );
+		expect(
+			await page.evaluate(
+				() =>
+					Array.from(
+						document.querySelectorAll( '#wp-assistant *' )
+					).filter(
+						( element ) =>
+							! element.closest( '.assistant__preview' ) &&
+							element.getBoundingClientRect().right > 361
+					).length
+			)
+		).toBe( 0 );
+	} );
+} );
+
+test( 'The assistant does not show without an AI', async ( {
+	admin,
+	page,
+} ) => {
+	await admin.visitAdminPage( 'edit.php' );
+	await expect(
+		page.getByRole( 'menuitem', { name: 'Assistant' } )
+	).toHaveCount( 0 );
+} );

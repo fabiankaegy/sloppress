@@ -540,6 +540,7 @@ module.exports = function(grunt) {
 					[ WORKING_DIR + 'wp-admin/js/admin-navigation.js' ]: [ './src/js/_enqueues/admin/admin-navigation.js' ],
 					[ WORKING_DIR + 'wp-admin/js/admin-notifications.js' ]: [ './src/js/_enqueues/admin/admin-notifications.js' ],
 					[ WORKING_DIR + 'wp-admin/js/application-passwords.js' ]: [ './src/js/_enqueues/admin/application-passwords.js' ],
+					[ WORKING_DIR + 'wp-admin/js/assistant.js' ]: [ './src/js/_enqueues/admin/assistant.js' ],
 					[ WORKING_DIR + 'wp-admin/js/auth-app.js' ]: [ './src/js/_enqueues/admin/auth-app.js' ],
 					[ WORKING_DIR + 'wp-admin/js/code-editor.js' ]: [ './src/js/_enqueues/wp/code-editor.js' ],
 					[ WORKING_DIR + 'wp-admin/js/color-picker.js' ]: [ './src/js/_enqueues/lib/color-picker.js' ],

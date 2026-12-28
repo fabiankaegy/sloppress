@@ -71,6 +71,7 @@ window.wpAdminBarMore = function( settings ) {
 		'LI' === item.nodeName &&
 		item !== more &&
 		! settings.core.includes( item.id.replace( PREFIX, '' ) ) &&
+		( PHONE.matches || ! settings.wide.includes( item.id.replace( PREFIX, '' ) ) ) &&
 		! item.hidden &&
 		'none' !== item.style.display;
 

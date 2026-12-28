@@ -1,0 +1,352 @@
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from '@testing-library/react';
+import { speak } from '@wordpress/a11y';
+import apiFetch from '@wordpress/api-fetch';
+import { watchRun, type ConversationTurn } from '@wordpress/runs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAssistant } from '../conversation';
+import { Panel } from '../panel';
+
+vi.mock( '@wordpress/a11y', () => ( { speak: vi.fn() } ) );
+vi.mock( '@wordpress/api-fetch', () => ( { default: vi.fn() } ) );
+vi.mock( '@wordpress/runs', async ( original ) => ( {
+	...( await original< typeof import( '@wordpress/runs' ) >() ),
+	watchRun: vi.fn(),
+} ) );
+
+const fetchMock = vi.mocked( apiFetch );
+const spoken = () => vi.mocked( speak ).mock.calls.map( ( [ text ] ) => text );
+
+const change = ( status: string, more = {} ) => ( {
+	state: 'ready',
+	kind: 'change',
+	data: {
+		id: 812,
+		page: 149,
+		title: 'Shop',
+		status,
+		details: '',
+		reason: '',
+		warning: '',
+		obstacle: '',
+		isOutdated: false,
+		version: 'v1',
+		canUndo: status === 'published',
+		fields: [
+			{
+				id: 'post_content',
+				name: 'Content',
+				diff: '<table><tr><td class="diff-deletedline">It costs <del>28</del> &lt;b&gt;now&lt;/b&gt;</td><td class="diff-addedline">It costs <ins>32</ins> &lt;b&gt;now&lt;/b&gt;</td></tr></table>',
+			},
+		],
+		viewUrl: 'http://localhost/shop',
+		url: '',
+		...more,
+	},
+} );
+
+const turn = ( more: Partial< ConversationTurn > ): ConversationTurn => ( {
+	id: 'turn-1',
+	said: 'Change 28 to 32',
+	at: Math.floor( Date.now() / 1000 ),
+	state: 'completed',
+	last: 5,
+	items: [],
+	error: '',
+	missing: '',
+	forgets: 0,
+	undo: null,
+	...more,
+} );
+
+/** What the server answers, by the end of the path. */
+let answers: Record< string, ( data: any ) => unknown >;
+
+function open( turns?: ConversationTurn[] ) {
+	const assistant = createAssistant( () => {} );
+	const stage = document.body.appendChild( document.createElement( 'div' ) );
+	const onClose = vi.fn();
+	render(
+		<Panel
+			assistant={ assistant }
+			stage={ stage }
+			isOpen
+			getContext={ () => null }
+			onClose={ onClose }
+		/>
+	);
+	if ( turns ) {
+		answers[ 'conversations/c-1' ] = () => ( {
+			id: 'c-1',
+			title: 'Prices',
+			state: 'completed',
+			turns,
+			more: false,
+		} );
+		act( () => assistant.open( 'c-1' ) );
+	}
+	return { assistant, onClose };
+}
+
+beforeEach( () => {
+	window.matchMedia ??= ( () => ( { matches: true } ) ) as any;
+	window.ResizeObserver ??= class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	} as any;
+	answers = { conversations: () => [] };
+	fetchMock.mockImplementation( ( async ( { path, data }: any ) => {
+		const key = Object.keys( answers )
+			.sort( ( a, b ) => b.length - a.length )
+			.find( ( end ) => path.split( '?' )[ 0 ].endsWith( end ) );
+		if ( ! key ) {
+			throw new Error( `No answer for ${ path }` );
+		}
+		return answers[ key ]( data );
+	} ) as any );
+	vi.mocked( watchRun ).mockResolvedValue( null );
+} );
+afterEach( () => {
+	vi.clearAllMocks();
+} );
+
+describe( 'a change in the text', () => {
+	const text = 'It is there once.\n\n[[change 812]]';
+	const items = [ { type: 'text' as const, id: 'agent/model-1', text } ];
+
+	it( 'shows the words as text, publishes, and can be undone', async () => {
+		answers.references = () => ( { 'change:812': change( 'waiting' ) } );
+		answers[ 'references/act' ] = ( { action } ) => ( {
+			reference: change( action === 'undo' ? 'undone' : 'published' ),
+			message: '',
+			question: '',
+		} );
+		open( [ turn( { items } ) ] );
+		const publish = await screen.findByRole( 'button', {
+			name: 'Publish',
+		} );
+		expect( screen.getByRole( 'deletion' ) ).toHaveTextContent( '28' );
+		// The markup in it is not used.
+		expect( screen.getByRole( 'article' ).innerHTML ).not.toContain(
+			'<b>'
+		);
+
+		publish.focus();
+		fireEvent.click( publish );
+		const undo = await screen.findByRole( 'button', { name: 'Undo' } );
+		expect( fetchMock ).toHaveBeenLastCalledWith(
+			expect.objectContaining( {
+				data: expect.objectContaining( {
+					reference: 'change:812',
+					action: 'publish',
+					version: 'v1',
+				} ),
+			} )
+		);
+		expect( undo ).toHaveFocus();
+		expect( spoken() ).toContain( 'Published' );
+
+		fireEvent.click( undo );
+		expect( await screen.findByText( 'Undone' ) ).toBeVisible();
+	} );
+
+	it( 'asks before it publishes more than the words say', async () => {
+		answers.references = () => ( {
+			'change:812': change( 'waiting', {
+				warning: 'It has a link to evil.example.',
+			} ),
+		} );
+		answers[ 'references/act' ] = () => ( {
+			reference: change( 'published' ),
+			message: '',
+			question: '',
+		} );
+		open( [ turn( { items } ) ] );
+		fireEvent.click(
+			await screen.findByRole( 'button', { name: 'Publish' } )
+		);
+		const again = await screen.findByRole( 'button', {
+			name: 'Publish anyway',
+		} );
+		expect(
+			fetchMock.mock.calls.some( ( [ { path } ] ) =>
+				path?.endsWith( '/act' )
+			)
+		).toBe( false );
+		fireEvent.click( again );
+		expect( await screen.findByText( 'Published' ) ).toBeVisible();
+	} );
+
+	it( 'says why it did not work, and shows how it is now', async () => {
+		let status = 'waiting';
+		answers.references = () => ( { 'change:812': change( status ) } );
+		answers[ 'references/act' ] = () => {
+			status = 'declined';
+			throw new Error( 'Somebody has decided already.' );
+		};
+		open( [ turn( { items } ) ] );
+		fireEvent.click(
+			await screen.findByRole( 'button', { name: 'Publish' } )
+		);
+		await screen.findByText( 'Somebody has decided already.' );
+		await screen.findByText( 'Not used' );
+		expect(
+			screen.queryByRole( 'button', { name: 'Publish' } )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'shows a change that the model does not mention', async () => {
+		answers.references = () => ( { 'change:812': change( 'waiting' ) } );
+		open( [
+			turn( {
+				items: [
+					{
+						type: 'change',
+						id: 3,
+						action: 'propose',
+						object: { type: 'change', id: 812 },
+					},
+					{ type: 'text', id: 'agent/model-1', text: 'All done.' },
+				],
+			} ),
+		] );
+		expect(
+			await screen.findByRole( 'button', { name: 'Publish' } )
+		).toBeVisible();
+	} );
+} );
+
+describe( 'what can not show', () => {
+	it.each( [
+		[ { state: 'gone' }, 'This does not exist anymore.' ],
+		[ { state: 'hidden' }, 'You can’t see this.' ],
+		[ { state: 'unknown' }, 'This can’t be shown here.' ],
+		[
+			{
+				state: 'trash',
+				kind: 'page',
+				data: { title: 'Directions', since: 'December 20' },
+			},
+			'“Directions” is in the trash since December 20.',
+		],
+	] )( 'says so for %o', async ( reference, sentence ) => {
+		answers.references = () => ( { 'page:7': reference } );
+		open( [
+			turn( {
+				items: [ { type: 'text', id: 'm', text: '[[page 7]]' } ],
+			} ),
+		] );
+		expect( await screen.findByText( sentence ) ).toBeVisible();
+	} );
+
+	it( 'loads it again', async () => {
+		answers.references = () => {
+			throw new Error( 'offline' );
+		};
+		open( [
+			turn( {
+				items: [ { type: 'text', id: 'm', text: '[[page 7]]' } ],
+			} ),
+		] );
+		const again = await screen.findByRole( 'button', {
+			name: 'Try again',
+		} );
+		answers.references = () => ( { 'page:7': { state: 'gone' } } );
+		fireEvent.click( again );
+		expect(
+			await screen.findByText( 'This does not exist anymore.' )
+		).toBeVisible();
+	} );
+} );
+
+describe( 'a request', () => {
+	const type = ( value: string ) => {
+		const field = screen.getByRole( 'textbox' );
+		fireEvent.change( field, { target: { value } } );
+		fireEvent.keyDown( field, { key: 'Enter' } );
+		return field as HTMLTextAreaElement;
+	};
+
+	it( 'shows at once, and streams without talking all the time', async () => {
+		let emit: ( event: any ) => void = () => {};
+		let finish: ( run: any ) => void = () => {};
+		vi.mocked( watchRun ).mockImplementation( ( _id, options ) => {
+			emit = options!.onEvent!;
+			return new Promise( ( resolve ) => {
+				finish = resolve;
+			} );
+		} );
+		answers.conversations = ( data ) =>
+			data
+				? {
+						conversation: 'c-1',
+						turn: 'turn-1',
+						is_new: true,
+						state: 'queued',
+					}
+				: [];
+		answers.references = () => ( {} );
+		open();
+		type( 'What is new?' );
+		await screen.findByText( 'What is new?', { selector: 'h2 span' } );
+
+		await waitFor( () => expect( watchRun ).toHaveBeenCalled() );
+		const words = 'There are three new posts.'.split( /(?<= )/ );
+		words.forEach( ( text, index ) =>
+			emit( {
+				seq: index + 1,
+				time: 1,
+				part: 'agent/model-1',
+				type: 'text',
+				data: { text },
+			} )
+		);
+		await screen.findByText( 'There are three new posts.' );
+		expect( spoken() ).toEqual( [ 'Working' ] );
+
+		await act( async () =>
+			finish( { state: 'completed', questions: {}, error: null } )
+		);
+		expect( spoken() ).toEqual( [
+			'Working',
+			'There are three new posts.',
+		] );
+	} );
+
+	it( 'gives the words back when they did not arrive', async () => {
+		answers.conversations = ( data ) => {
+			if ( data ) {
+				throw new Error( 'No connection.' );
+			}
+			return [];
+		};
+		open();
+		type( 'A long request' );
+		await screen.findByText( 'No connection.' );
+		expect(
+			screen.getByRole( 'textbox' ) as HTMLTextAreaElement
+		).toHaveValue( 'A long request' );
+	} );
+
+	it( 'does not send while somebody writes in an IME', async () => {
+		open();
+		await waitFor( () => expect( fetchMock ).toHaveBeenCalled() );
+		const field = screen.getByRole( 'textbox' );
+		fireEvent.change( field, { target: { value: 'にほ' } } );
+		fireEvent.keyDown( field, { key: 'Enter', isComposing: true } );
+		expect( field as HTMLTextAreaElement ).toHaveValue( 'にほ' );
+	} );
+
+	it( 'closes with Escape', async () => {
+		const { onClose } = open();
+		await waitFor( () => expect( fetchMock ).toHaveBeenCalled() );
+		fireEvent.keyDown( screen.getByRole( 'textbox' ), { key: 'Escape' } );
+		expect( onClose ).toHaveBeenCalled();
+	} );
+} );

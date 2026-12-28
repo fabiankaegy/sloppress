@@ -1,0 +1,86 @@
+/**
+ * The assistant: its button in the toolbar, and the place of its panel. What is in the panel comes with its script.
+ *
+ * It works in both directions, so there is no other version for right-to-left languages.
+ */
+
+:root {
+	--wp-assistant-width: 420px;
+}
+
+/* ── The item in the toolbar ── */
+
+#wpadminbar #wp-admin-bar-assistant > .ab-item[aria-expanded="true"] {
+	background: var(--wp-admin-chrome-hover);
+}
+
+/* ── The panel, and a page next to it ── */
+
+#wp-assistant,
+#wp-assistant-stage > section {
+	position: fixed;
+	inset-block: var(--wp-admin--admin-bar--height, 32px) var(--wpds-dimension-gap-sm);
+	box-sizing: border-box;
+	overflow: hidden;
+	border-radius: var(--wpds-border-radius-xl);
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+#wp-assistant {
+	display: flex;
+	inset-inline-end: var(--wpds-dimension-gap-sm);
+	width: var(--wp-assistant-width);
+	/* Below the menus of the toolbar, dialogs and the command palette. */
+	z-index: 9985;
+}
+
+#wp-assistant[hidden] {
+	display: none;
+}
+
+#wp-assistant > p {
+	margin: 0;
+	padding: var(--wpds-dimension-padding-xl);
+	font: var(--wp-admin-text-body);
+}
+
+#wp-assistant-stage > section {
+	inset-inline: var(--wp-admin-menu-size, 160px) calc(var(--wp-assistant-width) + var(--wpds-dimension-gap-sm) * 2);
+	z-index: 9984;
+}
+
+.block-editor-page #wp-assistant-stage > section {
+	inset-inline-start: var(--wpds-dimension-gap-sm);
+}
+
+@media screen and (min-width: 783px) {
+
+	/* What is around both is the frame, also in the editor, which has none. */
+	.has-assistant body {
+		background: var(--wp-admin-chrome-bg);
+	}
+
+	/* The screen makes room. What it has depends on its own width, so it knows nothing about the panel. */
+	.has-assistant #wpcontent {
+		margin-inline-end: calc(var(--wp-assistant-width) + var(--wpds-dimension-gap-sm) * 2);
+	}
+
+	.has-assistant .interface-interface-skeleton {
+		inset-inline-end: calc(var(--wp-assistant-width) + var(--wpds-dimension-gap-sm) * 2);
+	}
+}
+
+/* Without room for both, it covers the screen. */
+@media screen and (max-width: 782px) {
+
+	#wp-assistant,
+	#wp-assistant-stage > section {
+		inset: 46px 0 0;
+		width: auto;
+		border-radius: 0;
+	}
+
+	#wp-assistant-stage > section {
+		z-index: 9986;
+	}
+}
