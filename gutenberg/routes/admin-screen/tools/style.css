@@ -29,8 +29,13 @@
 
 /* The overview. The link of a row covers all of it. */
 .admin-app .admin-app__tools {
-	margin: 0;
-	padding: var(--wpds-dimension-padding-sm) 0;
+	max-width: 720px;
+	margin: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+	padding: 0;
+	overflow: hidden;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-strong);
 	list-style: none;
 
 	li {
@@ -40,7 +45,7 @@
 		justify-content: space-between;
 		gap: var(--wpds-dimension-gap-lg);
 		margin: 0;
-		padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+		padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
 		transition: background-color 0.1s;
 	}
 
@@ -75,9 +80,10 @@
 	}
 
 	p {
-		max-width: 75ch;
-		margin: 0;
+		margin: 2px 0 0;
 		color: var(--wpds-color-foreground-content-neutral-weak);
+		font: var(--wp-admin-text-small);
+		text-wrap: pretty;
 	}
 
 	svg {
@@ -367,6 +373,9 @@
 		gap: var(--wpds-dimension-gap-sm);
 		align-items: center;
 		margin: 0;
+		/* The styles of the classic screen have a color for one with this class. */
+		color: inherit;
+		font-weight: inherit;
 	}
 
 	.admin-app__health-time {
