@@ -34,6 +34,7 @@ const change = ( status: string, more = {} ) => ( {
 		reason: '',
 		warning: '',
 		obstacle: '',
+		hasSpaces: false,
 		isOutdated: false,
 		version: 'v1',
 		canUndo: status === 'published',
@@ -45,7 +46,7 @@ const change = ( status: string, more = {} ) => ( {
 			},
 		],
 		viewUrl: 'http://localhost/shop',
-		url: '',
+		url: 'http://localhost/review',
 		...more,
 	},
 } );
@@ -183,7 +184,7 @@ describe( 'a change in the text', () => {
 		expect( await screen.findByText( 'Published' ) ).toBeVisible();
 	} );
 
-	it( 'shows all changes when somebody asks for them', async () => {
+	it( 'shows all changes before somebody can publish them', async () => {
 		const row = ( word: string ) =>
 			`<tr><td class="diff-deletedline"><del>old</del></td><td class="diff-addedline"><ins>${ word }</ins></td></tr>`;
 		const words = [ 'one', 'two', 'three', 'four', 'five' ];
@@ -199,12 +200,17 @@ describe( 'a change in the text', () => {
 			} ),
 		} );
 		open( [ turn( { items } ) ] );
-		const all = await screen.findByRole( 'button', {
-			name: 'Show all 5 changes',
-		} );
+		await screen.findByRole( 'button', { name: 'Show all 5 changes' } );
 		expect( screen.getAllByRole( 'insertion' ) ).toHaveLength( 3 );
-		fireEvent.click( all );
+		// The first click on "Publish" does the same as the button, and nothing more.
+		fireEvent.click( screen.getByRole( 'button', { name: 'Publish' } ) );
 		expect( screen.getAllByRole( 'insertion' ) ).toHaveLength( 5 );
+		expect( spoken() ).toContain( 'Look at all changes first.' );
+		expect(
+			fetchMock.mock.calls.some( ( [ { path } ] ) =>
+				path?.endsWith( '/act' )
+			)
+		).toBe( false );
 	} );
 
 	it( 'says why it did not work, and shows how it is now', async () => {
@@ -220,6 +226,44 @@ describe( 'a change in the text', () => {
 		);
 		await screen.findByText( 'Somebody has decided already.' );
 		await screen.findByText( 'Not used' );
+		expect(
+			screen.queryByRole( 'button', { name: 'Publish' } )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'shows the words of a change that is only in a sentence', async () => {
+		answers.references = () => ( { 'change:812': change( 'waiting' ) } );
+		open( [
+			turn( {
+				items: [
+					{
+						type: 'change',
+						id: 3,
+						action: 'propose',
+						object: { type: 'change', id: 812 },
+					},
+					{
+						type: 'text',
+						id: 'agent/model-1',
+						text: 'I changed [[change 812]] for you.',
+					},
+				],
+			} ),
+		] );
+		expect(
+			await screen.findByRole( 'button', { name: 'Publish' } )
+		).toBeVisible();
+		expect( screen.getByRole( 'insertion' ) ).toHaveTextContent( '32' );
+	} );
+
+	it( 'leads to the review when the page has changed', async () => {
+		answers.references = () => ( {
+			'change:812': change( 'waiting', { isOutdated: true } ),
+		} );
+		open( [ turn( { items } ) ] );
+		expect(
+			await screen.findByRole( 'link', { name: 'Review' } )
+		).toBeVisible();
 		expect(
 			screen.queryByRole( 'button', { name: 'Publish' } )
 		).not.toBeInTheDocument();

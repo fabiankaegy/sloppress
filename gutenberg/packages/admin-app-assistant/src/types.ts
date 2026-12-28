@@ -28,6 +28,8 @@ export interface ChangeData {
 	warning: string;
 	/** Why this person can not publish it. */
 	obstacle: string;
+	/** Whether spaces change that the words do not show. */
+	hasSpaces: boolean;
 	isOutdated: boolean;
 	/** What the person has seen. */
 	version: string;

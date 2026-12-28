@@ -1493,7 +1493,8 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **The model writes Markdown and references,** such as `[[page 149]]` and `[[change 812]]`. It never writes a title, a state or a button. WordPress looks each one up for the person who reads, each time, with the rights of now (`references.php`). So an old text never shows more than its reader may see, and always the current state.
 - **Only what the conversation has seen** can be a reference: what an ability returned or made. A text that the model has read can not bring about anything else. Something that nobody has seen and something that does not exist get the same answer.
 - **Everything else is text.** `markdown.ts` returns data and no HTML. A tag shows as a tag. An address is no link, and no image loads, because an address can carry what the model has read. The words of a link show with their address.
-- **It never publishes.** A change to what visitors see is always a proposal, also where the site lets apps publish on their own (`_wp_let_assistant_propose()`). The buttons act as the person, over a route that no app and no model can use.
+- **It never publishes by itself, whatever the settings say** (`_wp_let_assistant_propose()`). A change to what visitors see is always a proposal. Publishing something new, deleting, users, settings, and everything that reaches another server need a yes each time. The most open setting is about apps that a person has chosen to trust. The buttons act as the person, over a route that no app and no model can use.
+- **Nobody publishes words that did not show.** When some are folded, the first click on "Publish" only opens them. A change that is only named in a sentence shows below the text. When the page has changed in the meantime, there is "Review" in place of "Publish".
 - **Nothing of a proposal is rendered.** The page next to the text is the one that visitors see now, without its scripts, at the place of the change. The old and the new words are text.
 - **WordPress shows what the model leaves out:** a proposal that the text does not name is below it. So a model can not hide that something waits.
 - **"Make it €35 instead" replaces the suggestion** of the same conversation. Another conversation has its own.
@@ -1506,7 +1507,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **JavaScript:** `gutenberg/packages/admin-app-assistant/`, and `src/js/_enqueues/admin/assistant.js`, which loads it. The parts are the ones in `gutenberg/packages/admin-ui/src/change/`.
 
-**Tests:** `Ai_Client_Assistant_Test.php` in `tests/phpunit/tests/ai-client/`, `tests/phpunit/tests/rest-api/wpRestReferencesController.php`, `tests/e2e/specs/assistant.test.js`, and `src/test/` in the package.
+**Tests:** `Ai_Client_Assistant_Test.php` and `Ai_Client_AssistantSecurityReview_Test.php` in `tests/phpunit/tests/ai-client/`, `tests/phpunit/tests/rest-api/wpRestReferencesController.php`, `tests/e2e/specs/assistant.test.js`, and `src/test/` in the package.
 
 ### One page for one request
 

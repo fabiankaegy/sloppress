@@ -1,13 +1,19 @@
 import { ChangedText, ChangeRow, getReadableLines } from '@wordpress/admin-ui';
 import { speak } from '@wordpress/a11y';
-import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
+import {
+	Fragment,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { page as pageIcon } from '@wordpress/icons';
-import { Button, Icon } from '@wordpress/ui';
+import { Button, ButtonLink, Icon } from '@wordpress/ui';
 import type { ReactNode } from 'react';
 import { useAssistant } from './context';
 import { getKey, type Reference } from './markdown';
-import { getMessage, useReference, type Action } from './references';
+import { getMessage, useIsSeen, useReference, type Action } from './references';
 import type { ChangeData, PageData } from './types';
 
 /** How many changed lines show before somebody asks for all of them. */
@@ -63,7 +69,8 @@ function Loading( { kind }: { kind: string } ) {
  * @param change The change.
  */
 export function useChangeActions( change: ChangeData ) {
-	const { references } = useAssistant();
+	const { references, open } = useAssistant();
+	const isSeen = useIsSeen( references, change );
 	const [ busy, setBusy ] = useState< Action | null >( null );
 	const [ error, setError ] = useState( '' );
 	const [ question, setQuestion ] = useState( '' );
@@ -114,7 +121,12 @@ export function useChangeActions( change: ChangeData ) {
 		setBusy( null );
 	};
 	const publish = () => {
-		if ( change.warning || change.isOutdated ) {
+		if ( ! isSeen ) {
+			// Nobody publishes words that did not show. The first click shows them, next to the text.
+			references.setSeen( change );
+			open( null );
+			speak( __( 'Look at all changes first.' ) );
+		} else if ( change.warning ) {
 			// More happens than the old and the new words say.
 			hadFocusRef.current = true;
 			setAsksFor( 'publish' );
@@ -164,14 +176,26 @@ export function useChangeActions( change: ChangeData ) {
 				>
 					{ __( 'Leave it' ) }
 				</Button>
-				<Button
-					{ ...props( 'publish' ) }
-					tone="brand"
-					disabled={ !! busy || !! change.obstacle }
-					onClick={ publish }
-				>
-					{ __( 'Publish' ) }
-				</Button>
+				{ change.isOutdated ? (
+					// There, it says what publishing would take back.
+					<ButtonLink
+						size="compact"
+						variant="outline"
+						tone="neutral"
+						href={ change.url }
+					>
+						{ __( 'Review' ) }
+					</ButtonLink>
+				) : (
+					<Button
+						{ ...props( 'publish' ) }
+						tone="brand"
+						disabled={ !! busy || !! change.obstacle }
+						onClick={ publish }
+					>
+						{ __( 'Publish' ) }
+					</Button>
+				) }
 			</>
 		);
 	} else if ( canUndo ) {
@@ -214,12 +238,11 @@ export const getNote = (
 	{ error, question }: { error: string; question: string }
 ) =>
 	[
+		change.hasSpaces && __( 'Spaces change, too.' ),
 		change.warning,
 		change.obstacle,
 		change.isOutdated &&
-			__(
-				'The page has changed since this was suggested. Publishing it takes these changes back.'
-			),
+			__( 'The page has changed since this was suggested.' ),
 		question,
 		error,
 	]
@@ -228,7 +251,8 @@ export const getNote = (
 
 /** The old words and the new ones. Only text, whatever is in the change. */
 function ChangeWords( { change }: { change: ChangeData } ) {
-	const [ isOpen, setIsOpen ] = useState( false );
+	const { references } = useAssistant();
+	const isOpen = useIsSeen( references, change );
 	const lines = useMemo(
 		() =>
 			change.fields.flatMap( ( { id, name, diff } ) => {
@@ -258,6 +282,11 @@ function ChangeWords( { change }: { change: ChangeData } ) {
 		[ change.fields ]
 	);
 	const isAll = isOpen || lines.length <= MAX_LINES;
+	useEffect( () => {
+		if ( isAll ) {
+			references.setSeen( change );
+		}
+	}, [ isAll, references, change ] );
 	return (
 		<div className="assistant__words">
 			{ ( isAll ? lines : lines.slice( 0, MAX_LINES ) ).map(
@@ -286,7 +315,7 @@ function ChangeWords( { change }: { change: ChangeData } ) {
 					variant="minimal"
 					tone="neutral"
 					className="assistant__more"
-					onClick={ () => setIsOpen( true ) }
+					onClick={ () => references.setSeen( change ) }
 				>
 					{ sprintf(
 						/* translators: %d: Number of changes. */
@@ -440,41 +469,56 @@ export function Part( { reference }: { reference: Reference } ) {
 	);
 }
 
-/**
- * A thing in a sentence: its title, which opens it.
- *
- * @param props
- * @param props.reference What the model has named.
- */
-export function InlinePart( { reference }: { reference: Reference } ) {
+/** One thing in a sentence. */
+function InlineThing( { kind, id }: { kind: string; id: string } ) {
 	const { references, open } = useAssistant();
-	const { kind, ids } = reference;
-	const key = getKey( kind, ids[ 0 ] );
+	const key = getKey( kind, id );
 	const state = useReference( references, key );
 	useEffect( () => references.need( [ key ] ), [ references, key ] );
 
 	if ( state.state === 'loading' ) {
 		return <span className="assistant__waiting" aria-hidden />;
 	}
-	if ( state.state === 'ready' ) {
+	if ( state.state !== 'ready' ) {
 		return (
-			<button
-				type="button"
-				className="assistant__link"
-				onClick={ () => open( { kind: state.kind, id: ids[ 0 ] } ) }
-			>
-				{ state.kind === 'page' && (
-					<Icon icon={ pageIcon } size={ 18 } />
-				) }
-				<bdi>{ state.data.title }</bdi>
-			</button>
+			<span className="assistant__missing">
+				{ state.state === 'hidden'
+					? __( 'something that you can’t see' )
+					: __( 'something that is gone' ) }
+			</span>
 		);
 	}
+	if ( state.kind === 'change' ) {
+		// Its words are in the text or below it, and only there somebody can decide.
+		return <bdi>{ state.data.title }</bdi>;
+	}
 	return (
-		<span className="assistant__missing">
-			{ state.state === 'hidden'
-				? __( 'something that you can’t see' )
-				: __( 'something that is gone' ) }
-		</span>
+		<button
+			type="button"
+			className="assistant__link"
+			onClick={ () => open( { kind: 'page', id } ) }
+		>
+			<Icon icon={ pageIcon } size={ 18 } />
+			<bdi>{ state.data.title }</bdi>
+		</button>
 	);
+}
+
+/**
+ * Things in a sentence: their titles. That of a page opens it.
+ *
+ * @param props
+ * @param props.reference What the model has named.
+ */
+export function InlinePart( {
+	reference: { kind, ids },
+}: {
+	reference: Reference;
+} ) {
+	return ids.map( ( id, index ) => (
+		<Fragment key={ id }>
+			{ index > 0 && ', ' }
+			<InlineThing kind={ kind } id={ id } />
+		</Fragment>
+	) );
 }

@@ -240,6 +240,7 @@ function _wp_resolve_change_reference( int $id ): array {
 			'reason'     => $changes['reason'],
 			'warning'    => $decision ? '' : wp_get_proposal_warning( $proposal ),
 			'obstacle'   => $obstacle,
+			'hasSpaces'  => ! $decision && array_any( $changes['fields'], static fn( $field ) => _wp_has_changed_spaces( $field['current'], $field['proposed'] ) ),
 			'isOutdated' => ! $decision && $changes['is_outdated'],
 			'version'    => $changes['version'],
 			'canUndo'    => $undo && $undo['count'] && ! $undo['is_undone'],
@@ -248,6 +249,24 @@ function _wp_resolve_change_reference( int $id ): array {
 			'url'        => $decision ? (string) get_edit_post_link( $post->ID, 'raw' ) : wp_get_proposal_url( $id ),
 		),
 	);
+}
+
+/**
+ * Says whether spaces change in lines that are the same otherwise. wp_text_diff() does not show that.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $old The old text.
+ * @param string $new The new text.
+ * @return bool Whether they do.
+ */
+function _wp_has_changed_spaces( string $old, string $new ): bool {
+	$old  = explode( "\n", $old );
+	$new  = explode( "\n", $new );
+	$from = array_map( 'normalize_whitespace', array_diff( $old, $new ) );
+	$to   = array_map( 'normalize_whitespace', array_diff( $new, $old ) );
+	return array() !== array_filter( array_intersect( $to, $from ), 'strlen' );
 }
 
 /**

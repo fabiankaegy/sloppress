@@ -8,7 +8,7 @@ import type {
 } from '@wordpress/runs';
 import { Button, ButtonLink, Icon } from '@wordpress/ui';
 import { isOver, type Assistant } from './conversation';
-import { getKey, getReferences, readText } from './markdown';
+import { getKey, getShownReferences, readText } from './markdown';
 import { Part } from './parts';
 import { Text } from './text';
 
@@ -50,7 +50,9 @@ function groupItems( items: Item[] ): Group[] {
 function getForgottenChanges( items: Item[] ) {
 	const shown = new Set(
 		items.flatMap( ( item ) =>
-			item.type === 'text' ? getReferences( readText( item.text ) ) : []
+			item.type === 'text'
+				? getShownReferences( readText( item.text ) )
+				: []
 		)
 	);
 	const ids = items.flatMap( ( item ) =>

@@ -177,6 +177,10 @@ describe( 'while it is written', () => {
 		);
 	} );
 
+	it( 'survives thousands of marks that never end', () => {
+		expect( () => read( '**a '.repeat( 20000 ), true ) ).not.toThrow();
+	} );
+
 	it( 'is fast with a text without spaces', () => {
 		const start = performance.now();
 		read( '**_`[['.repeat( 3000 ), true );

@@ -86,9 +86,12 @@ function _wp_run_assistant( WP_Run $run ) {
 }
 
 /**
- * Makes a proposal of a change where the person would be asked otherwise.
+ * Never lets the assistant do on its own what visitors see, what can not come back, or what reaches another server.
  *
- * With a question, the work waits, and the person has to agree to something that they have not seen in its place.
+ * No setting changes that. "Everything without asking" is about apps that a person has chosen to trust. Any text that the
+ * assistant reads can tell it to do something, and its panel opens on its own what it has written. A change to something
+ * published becomes a proposal, because with a question, the person would agree to words that they have not seen in their
+ * place.
  *
  * @since 7.3.0
  * @access private
@@ -99,9 +102,19 @@ function _wp_run_assistant( WP_Run $run ) {
  * @return array The answer.
  */
 function _wp_let_assistant_propose( $result, $ability, $input ) {
+	$effects = $ability->get_effects( $input );
+	$answers = wp_get_ability_access_choices()[ WP_ABILITY_DEFAULT_CHOICE ]['answers'];
+	$ranks   = array_flip( WP_ABILITY_ACCESS_ANSWERS );
+	foreach ( $effects as $effect ) {
+		// What nobody knows needs a person.
+		$most = $answers[ $effect ] ?? 'ask';
+		if ( $ranks[ $most ] > $ranks[ $result['access'] ] ) {
+			$result['access'] = $most;
+			$result['reason'] = __( 'The assistant asks before visitors see something.' );
+		}
+	}
 	$can_propose = in_array( $ability->get_name(), array( 'core/content-update', 'core/content-blocks-update' ), true );
-	// With the setting "Everything without asking", too: it is about apps that a person has chosen to trust.
-	if ( $can_propose && 'off' !== $result['access'] && in_array( 'live', $ability->get_effects( $input ), true ) ) {
+	if ( $can_propose && 'off' !== $result['access'] && in_array( 'live', $effects, true ) ) {
 		$result['access'] = 'review';
 		$result['reason'] = __( 'The assistant only suggests changes to what visitors see.' );
 	}

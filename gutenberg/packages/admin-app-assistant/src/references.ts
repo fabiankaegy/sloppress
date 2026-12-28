@@ -1,7 +1,7 @@
 import apiFetch from '@wordpress/api-fetch';
 import { useCallback, useSyncExternalStore } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import type { Resolved } from './types';
+import type { ChangeData, Resolved } from './types';
 
 export type ReferenceState =
 	{ state: 'loading' } | { state: 'error'; message: string } | Resolved;
@@ -33,6 +33,8 @@ export function createReferences( getConversation: () => string ) {
 	const states = new Map< string, ReferenceState >();
 	const listeners = new Set< () => void >();
 	const wanted = new Set< string >();
+	/** Changes whose words all show, each with its version. */
+	const seen = new Set< string >();
 	/** Counts the changes of a person, because an answer from before must not replace what came of it. */
 	const versions = new Map< string, number >();
 	let timer: ReturnType< typeof setTimeout > | undefined;
@@ -91,6 +93,29 @@ export function createReferences( getConversation: () => string ) {
 		},
 		get: ( key: string ): ReferenceState => states.get( key ) ?? LOADING,
 		/**
+		 * Says whether all words of a change show in the text. Nobody can publish it before that.
+		 *
+		 * @param change         The change.
+		 * @param change.id
+		 * @param change.version
+		 */
+		isSeen: ( { id, version }: ChangeData ) =>
+			seen.has( `${ id } ${ version }` ),
+		/**
+		 * Remembers that all words of a change show.
+		 *
+		 * @param change         The change.
+		 * @param change.id
+		 * @param change.version
+		 */
+		setSeen( { id, version }: ChangeData ) {
+			const name = `${ id } ${ version }`;
+			if ( ! seen.has( name ) ) {
+				seen.add( name );
+				listeners.forEach( ( listener ) => listener() );
+			}
+		},
+		/**
 		 * Looks things up that nobody has looked up yet.
 		 *
 		 * @param keys The things.
@@ -147,6 +172,18 @@ export function createReferences( getConversation: () => string ) {
 }
 
 export type References = ReturnType< typeof createReferences >;
+
+/**
+ * Follows whether all words of a change show.
+ *
+ * @param references Knows it.
+ * @param change     The change.
+ */
+export const useIsSeen = ( references: References, change: ChangeData ) =>
+	useSyncExternalStore(
+		references.subscribe,
+		useCallback( () => references.isSeen( change ), [ references, change ] )
+	);
 
 export const useReference = ( references: References, key: string ) =>
 	useSyncExternalStore(

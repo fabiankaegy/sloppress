@@ -45,6 +45,7 @@ export interface SourceBlock {
 
 /** As many as the server looks up at once for one part. */
 const MAX_IDS = 20;
+const MAX_DEPTH = 5;
 
 const REFERENCE =
 	/^\[\[([a-z][a-z0-9-]*(?:\/[a-z0-9-]+)?)((?: +[A-Za-z0-9_-]{1,64})+)\]\]/;
@@ -102,8 +103,13 @@ function findEnd( text: string, mark: string, from: number ) {
  *
  * @param text   The line.
  * @param isOpen Whether more of it can come.
+ * @param depth  How many marks it is in.
  */
-export function readInline( text: string, isOpen = false ): Inline[] {
+export function readInline(
+	text: string,
+	isOpen = false,
+	depth = 0
+): Inline[] {
 	const result: Inline[] = [];
 	let plain = '';
 	const flush = () => {
@@ -155,11 +161,14 @@ export function readInline( text: string, isOpen = false ): Inline[] {
 			i += link[ 0 ].length;
 			continue;
 		}
-		const mark = MARKS.find(
-			( { mark: name } ) =>
-				rest.startsWith( name ) &&
-				! ( name[ 0 ] === '_' && isWord( text[ i - 1 ] ) )
-		);
+		// Nobody writes bold in bold in bold. Without a limit, a long text could stop the page.
+		const mark =
+			depth < MAX_DEPTH &&
+			MARKS.find(
+				( { mark: name } ) =>
+					rest.startsWith( name ) &&
+					! ( name[ 0 ] === '_' && isWord( text[ i - 1 ] ) )
+			);
 		if ( mark ) {
 			const { mark: name, type } = mark;
 			const next = rest[ name.length ];
@@ -174,7 +183,8 @@ export function readInline( text: string, isOpen = false ): Inline[] {
 								.slice( name.length, end > 0 ? end : undefined )
 								// The first half of the mark that ends it.
 								.replace( end > 0 ? /$^/ : /[*_]+$/, '' ),
-							isOpen && end < 0
+							isOpen && end < 0,
+							depth + 1
 						),
 					} );
 					i += end > 0 ? end + name.length : rest.length;
@@ -449,6 +459,18 @@ export function getReferences( blocks: SourceBlock[] ): string[] {
 	}
 	return [ ...found ];
 }
+
+/**
+ * Returns what a text shows as a whole: only what is on a line of its own. In a sentence, there is only a title.
+ *
+ * @param blocks The blocks.
+ */
+export const getShownReferences = ( blocks: SourceBlock[] ): string[] =>
+	blocks.flatMap( ( { block } ) =>
+		block.type === 'reference'
+			? block.ids.map( ( id ) => getKey( block.kind, id ) )
+			: []
+	);
 
 /** Kinds that are several things of another kind. */
 const PLURALS: Record< string, string > = { pages: 'page' };
