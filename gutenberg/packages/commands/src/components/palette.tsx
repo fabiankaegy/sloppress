@@ -444,7 +444,8 @@ function Palette( {
 	const isFirstSafe =
 		! first ||
 		( query
-			? ! isDestructive( first.command )
+			? // Enter must not send to somebody else what a person only looks for.
+				! isDestructive( first.command ) && ! first.command.isForAnyText
 			: isOpener( first.command ) && ! isByPointer );
 	// Rows can still arrive above the others, so this follows the first row until someone moves.
 	// `cmdk` selects the first row by itself, and only gives that up for a value that is new to it.
