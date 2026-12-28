@@ -314,8 +314,8 @@ export function Panel( {
 						href={ pageUrl }
 						// It is not on the page that it leads to.
 						onClick={ () => focusField( inputRef.current ) }
-						aria-label={ __( 'All requests' ) }
-						title={ __( 'All requests' ) }
+						aria-label={ __( 'Open as a page' ) }
+						title={ __( 'Open as a page' ) }
 					>
 						<Icon icon={ fullscreen } />
 					</ButtonLink>

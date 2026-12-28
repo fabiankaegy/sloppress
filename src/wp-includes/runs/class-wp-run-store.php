@@ -944,7 +944,8 @@ final class WP_Run_Store {
 	 * @param int $user_id ID of the user.
 	 * @param int $limit   Highest number.
 	 * @param int $offset  How many to leave out.
-	 * @return array<int, array<string, string|null>> The rows, with the title in `first_context`, the newest `progress` of
+	 * @return array<int, array<string, string|null>> The rows, with the title in `first_context`, the
+	 *                                                last words of the person in `last_context`, the newest `progress` of
 	 *                                                one that works, and `asks` for one with a question that does not wait.
 	 */
 	public static function find_conversations( int $user_id, int $limit, int $offset ): array {
@@ -955,7 +956,7 @@ final class WP_Run_Store {
 		}
 		return $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT r.id, r.conversation, r.state, r.state_since, f.context AS first_context,
+				"SELECT r.id, r.conversation, r.state, r.state_since, r.context AS last_context, f.context AS first_context,
 				CASE WHEN r.state IN ( 'queued', 'running' ) THEN ( SELECT p.data FROM %i p WHERE p.run_id = r.id AND p.type = 'progress' ORDER BY p.seq DESC LIMIT 1 ) END AS progress,
 				CASE WHEN r.state IN ( 'queued', 'running' ) AND ( SELECT COUNT(*) FROM %i q WHERE q.run_id = r.id AND q.type = 'question' ) > ( SELECT COUNT(*) FROM %i a WHERE a.run_id = r.id AND a.type = 'answer' ) THEN 1 ELSE 0 END AS asks
 				FROM %i r JOIN %i f ON f.id = r.conversation

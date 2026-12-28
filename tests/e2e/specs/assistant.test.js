@@ -224,6 +224,23 @@ test.describe( 'The assistant', () => {
 		).toBeFocused();
 	} );
 
+	test( 'is there once after a screen with a classic form', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'profile.php' );
+		const panel = await open( page );
+		await panel.getByRole( 'textbox' ).fill( 'Not sent yet' );
+		await page.getByRole( 'link', { name: 'Media', exact: true } ).click();
+		await expect(
+			page.getByRole( 'heading', { name: 'Media', level: 1 } )
+		).toBeVisible();
+		await expect( page.locator( '#wp-assistant' ) ).toHaveCount( 1 );
+		await expect( panel.getByRole( 'textbox' ) ).toHaveValue(
+			'Not sent yet'
+		);
+	} );
+
 	test( 'loads nothing before somebody opens it', async ( {
 		admin,
 		page,
@@ -319,6 +336,33 @@ test.describe( 'The assistant', () => {
 		).toHaveCount( 0 );
 	} );
 
+	test( 'opens its page from the profile', async ( { admin, page } ) => {
+		await admin.visitAdminPage( 'edit.php' );
+		const panel = await open( page );
+		await panel.getByRole( 'textbox' ).fill( 'What did I publish last?' );
+		await page.keyboard.press( 'Enter' );
+		await expect(
+			panel.getByRole( 'heading', { name: 'What did I publish last?' } )
+		).toBeVisible();
+		// It has an address on the server only after the first answer.
+		await expect(
+			panel.getByRole( 'textbox', { name: 'Answer, or ask' } )
+		).toBeVisible();
+		await panel.getByRole( 'button', { name: 'Close' } ).click();
+
+		// Nothing has loaded the panel on this page yet.
+		await admin.visitAdminPage( 'profile.php' );
+		await page
+			.getByRole( 'link', { name: /^Requests to the assistant: / } )
+			.click();
+		await expect(
+			page.getByRole( 'heading', { name: 'Assistant', level: 1 } )
+		).toBeVisible();
+		await expect(
+			panel.getByRole( 'heading', { name: 'What did I publish last?' } )
+		).toBeVisible();
+	} );
+
 	test( 'has a page with all requests', async ( { admin, page } ) => {
 		await admin.visitAdminPage( 'edit.php' );
 		const panel = await open( page );
@@ -329,9 +373,9 @@ test.describe( 'The assistant', () => {
 			panel.getByRole( 'button', { name: 'Publish' } )
 		).toBeVisible();
 
-		await panel.getByRole( 'link', { name: 'All requests' } ).click();
+		await panel.getByRole( 'link', { name: 'Open as a page' } ).click();
 		await expect(
-			page.getByRole( 'heading', { name: 'Requests', level: 1 } )
+			page.getByRole( 'heading', { name: 'Assistant', level: 1 } )
 		).toBeVisible();
 		// The same text, in its large size.
 		await expect(
@@ -345,6 +389,10 @@ test.describe( 'The assistant', () => {
 		await expect(
 			panel.getByRole( 'button', { name: 'Publish' } )
 		).toBeVisible();
+
+		await expect( row ).toContainText( '1 to decide' );
+		await panel.getByRole( 'button', { name: 'Leave it' } ).click();
+		await expect( row ).not.toContainText( 'to decide' );
 
 		const downloading = page.waitForEvent( 'download' );
 		await page
@@ -363,7 +411,7 @@ test.describe( 'The assistant', () => {
 		await expect( row ).toHaveCount( 0 );
 		await page.reload();
 		await expect(
-			page.getByRole( 'heading', { name: 'Requests', level: 1 } )
+			page.getByRole( 'heading', { name: 'Assistant', level: 1 } )
 		).toBeVisible();
 		await expect( row ).toHaveCount( 0 );
 	} );
