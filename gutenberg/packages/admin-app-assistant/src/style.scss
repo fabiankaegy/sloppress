@@ -556,7 +556,8 @@
 
 	button {
 		width: 100%;
-		padding: var(--wpds-dimension-padding-sm)
+		padding:
+			var(--wpds-dimension-padding-sm)
 			var(--wpds-dimension-padding-2xl);
 		border: 0;
 		background: none;
@@ -576,7 +577,8 @@
 
 	& + .assistant__list {
 		padding-block-start: var(--wpds-dimension-padding-sm);
-		border-block-start: 1px solid
+		border-block-start:
+			1px solid
 			var(--wpds-color-stroke-surface-neutral-weak);
 	}
 }
