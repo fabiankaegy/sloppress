@@ -79,6 +79,13 @@ describe( 'ChangeRow', () => {
 	} );
 } );
 
+describe( 'ChangeRow with a note', () => {
+	it( 'does not cut it', () => {
+		render( <ChangeRow title="Contact" note="The page has changed" /> );
+		expect( screen.getByText( 'The page has changed' ) ).toBeVisible();
+	} );
+} );
+
 describe( 'ChangeRow in a text', () => {
 	it( 'has its state next to what kind of change it is', () => {
 		render(

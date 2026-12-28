@@ -17,6 +17,7 @@ import styles from './style.module.css';
  * @param props.from      Who did it.
  * @param props.time      When.
  * @param props.children  What changes.
+ * @param props.note      What to know before somebody decides.
  * @param props.actions   What one click can finish.
  * @param props.isInText  Whether it stands on its own in a text.
  */
@@ -30,6 +31,7 @@ export function ChangeRow( {
 	from,
 	time,
 	children,
+	note,
 	actions,
 	isInText = false,
 }: ChangeRowProps ) {
@@ -71,6 +73,7 @@ export function ChangeRow( {
 				) }
 			</div>
 			{ children && <div className={ styles.content }>{ children }</div> }
+			{ note && <p className={ styles.note }>{ note }</p> }
 			{ ( first || actions ) && (
 				<div className={ styles.end }>
 					<span className={ clsx( styles.small, styles.by ) }>

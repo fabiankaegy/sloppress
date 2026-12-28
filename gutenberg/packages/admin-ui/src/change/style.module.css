@@ -60,7 +60,7 @@ line in or below the words says the same without color. */
 	line-height: var(--wpds-typography-line-height-sm);
 }
 
-.row:not(.is-in-text):has(.link):hover {
+.row:not(.is-in-text, .is-current):has(.link):hover {
 	background: var(--wpds-color-background-surface-neutral-weak);
 }
 
@@ -162,8 +162,18 @@ line in or below the words says the same without color. */
 	-webkit-line-clamp: 3;
 }
 
+/* Next to a button that agrees, nothing is cut. */
+.is-in-text .content,
 .content:has(.progress) {
 	display: block;
+}
+
+.note {
+	margin: 0;
+	color: inherit;
+	font-size: inherit;
+	line-height: inherit;
+	overflow-wrap: anywhere;
 }
 
 /* The name of an app gets shorter, and the time stays. */
@@ -197,6 +207,7 @@ line in or below the words says the same without color. */
 
 /* The decision. */
 .bar {
+	container-type: inline-size;
 	display: flex;
 	flex: 1;
 	flex-wrap: wrap;
@@ -229,6 +240,21 @@ line in or below the words says the same without color. */
 	flex-wrap: wrap;
 	gap: var(--wpds-dimension-gap-sm);
 	align-items: center;
+}
+
+@container (width < 420px) {
+	.bar-text {
+		flex-basis: 100%;
+	}
+
+	.bar-actions {
+		flex: 1;
+
+		> * {
+			flex: 1;
+			justify-content: center;
+		}
+	}
 }
 
 .question {

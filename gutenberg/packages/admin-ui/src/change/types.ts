@@ -30,8 +30,10 @@ export interface ChangeRowProps {
 	from?: string;
 	/** When, in words. */
 	time?: string;
-	/** What changes: a `ChangedText`, a `ChangeProgress`, or a sentence. */
+	/** What changes: a `ChangedText`, a `ChangeProgress`, or a sentence. In a list, it has three lines at most. */
 	children?: ReactNode;
+	/** What to know before somebody decides. It is never cut. */
+	note?: string;
 	/** Only what one click can finish, such as "Undo". */
 	actions?: ReactNode;
 	/** Whether it stands on its own in a text, and not in a list. Then it has a frame, and its state is at the end. */
