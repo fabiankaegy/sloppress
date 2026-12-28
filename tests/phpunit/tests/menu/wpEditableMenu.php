@@ -26,14 +26,23 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 		parent::tear_down();
 	}
 
+	/**
+	 * Stores a menu exactly like this. In a network, WordPress filters the HTML of everybody but a super admin.
+	 */
 	private function create_block_menu( $content, $title = 'Main' ) {
-		return self::factory()->post->create(
+		$is_filtered = has_filter( 'content_save_pre', 'wp_filter_post_kses' );
+		kses_remove_filters();
+		$id = self::factory()->post->create(
 			array(
 				'post_type'    => 'wp_navigation',
 				'post_title'   => $title,
 				'post_content' => wp_slash( $content ),
 			)
 		);
+		if ( $is_filtered ) {
+			kses_init_filters();
+		}
+		return $id;
 	}
 
 	private function create_classic_menu( ...$items ) {
@@ -85,12 +94,7 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 			. '<!-- wp:navigation-submenu {"label":"More","kind":"custom"} --><!-- wp:navigation-link {"label":"Below","url":"/below"} /--><!-- /wp:navigation-submenu -->'
 			. '<!-- wp:social-links --><ul class="wp-block-social-links"><!-- wp:social-link {"url":"https://example.org","service":"mastodon"} /--></ul><!-- /wp:social-links -->'
 			. '<!-- wp:my/unknown {"a":1} --><p>Kept</p><!-- /wp:my/unknown -->';
-		if ( is_multisite() ) {
-			// Everybody else has the filter for HTML in a network. See the next test.
-			grant_super_admin( get_current_user_id() );
-			kses_init();
-		}
-		$menu = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
 
 		$this->save( $menu, $menu->get_items() );
 
@@ -98,30 +102,50 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 	}
 
 	/**
-	 * For someone without `unfiltered_html`, WordPress saves `&` in the attributes of all blocks as `&amp;`.
+	 * In a network, the administrator of a site may not save all HTML, but what somebody else has put into the menu
+	 * is not theirs to remove.
 	 */
-	public function test_the_filter_for_html_changes_a_menu_like_any_other_post_and_only_once() {
-		$content = '<!-- wp:navigation-link {"label":"Course","url":"https://example.org/?a=1\u0026b=2"} /-->';
-		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
-		$post    = self::factory()->post->create();
-
+	public function test_only_changed_items_are_filtered() {
+		$html    = '<!-- wp:html --><script>one()</script><!-- /wp:html -->';
+		$link    = '<!-- wp:navigation-link {"label":"Course","url":"https://example.org/?a=1\u0026b=2"} /-->';
+		$submenu = '<!-- wp:navigation-submenu {"label":"More","url":"/?c=1\u0026d=2"} -->' . $link . '<!-- /wp:navigation-submenu -->';
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $html . $link . $submenu ) );
 		kses_init_filters();
+
+		// Another order, another label for the submenu, and new items.
+		list( $first, $second, $third ) = $menu->get_items();
+		$third['attrs']['label']        = 'All <b onclick="two()">courses</b>';
+		$changed                        = $first;
+		$changed['content']             = str_replace( 'one', 'three', $first['content'] );
+		$this->save( $menu, array( $second, $third, $first, $changed, $this->link( 'New', 'https://example.org/?e=1&f=2' ) ) );
+
+		$content = get_post( $menu->id )->post_content;
+		$this->assertStringStartsWith( $link . '<!-- wp:navigation-submenu ', $content );
+		$this->assertStringContainsString( '-->' . $link . '<!-- /wp:navigation-submenu -->' . $html, $content );
+		$this->assertStringNotContainsString( 'three', $content );
+		$this->assertStringNotContainsString( 'onclick', $content );
+		$this->assertSame( 1, substr_count( $content, '<script>' ) );
+		$this->assertStringContainsString( '?e=1\u0026amp;f=2', $content, 'WordPress saves the attributes of all blocks like this.' );
+
+		$this->save( $menu, $menu->get_items() );
+		$this->assertSame( $content, get_post( $menu->id )->post_content );
+		$this->assertNotFalse( has_filter( 'content_save_pre', 'wp_filter_post_kses' ) );
+	}
+
+	public function test_a_draft_of_a_menu_does_not_bring_html_to_the_site() {
+		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html -->';
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		kses_remove_filters();
 		wp_update_post(
-			wp_slash(
-				array(
-					'ID'           => $post,
-					'post_content' => $content,
-				)
+			array(
+				'ID'          => $menu->id,
+				'post_status' => 'draft',
 			)
 		);
-		$expected = get_post( $post )->post_content;
-		$this->assertStringContainsString( '?a=1\u0026amp;b=2', $expected );
+		kses_init_filters();
 
 		$this->save( $menu, $menu->get_items() );
-		$this->assertSame( $expected, get_post( $menu->id )->post_content );
-		$this->save( $menu, $menu->get_items() );
-		$this->assertSame( $expected, get_post( $menu->id )->post_content );
-		$this->assertStringContainsString( 'href="https://example.org/?a=1&#038;b=2"', do_blocks( $expected ) );
+		$this->assertStringNotContainsString( 'script', get_post( $menu->id )->post_content );
 	}
 
 	public function test_an_item_is_a_submenu_only_while_it_has_items_or_no_address() {
@@ -428,9 +452,7 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 	 */
 	public function test_a_new_page_is_added_without_filtering_the_rest_of_the_menu() {
 		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html -->';
-		// In a network, the filter is there already, and somebody else has saved the menu.
-		kses_remove_filters();
-		$menu = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
 		$this->save( $menu, $menu->get_items(), array( 'hasNewPages' => true ) );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
 		kses_init_filters();

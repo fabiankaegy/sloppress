@@ -69,11 +69,21 @@ final class WP_Block_Menu extends WP_Editable_Menu {
 			'post_title'   => $data['name'],
 			'post_content' => serialize_blocks( wp_get_menu_item_blocks( $data['items'] ) ),
 		);
+		$keep = $this->get_filter_for_unchanged_items( $data['items'] );
 		// Without this, a new menu would show in all blocks that do not name one.
 		$default = wp_get_default_navigation_id();
-		$id      = $this->id
-			? wp_update_post( wp_slash( array( 'ID' => $this->id ) + $post ), true )
-			: wp_insert_post( wp_slash( $post ), true );
+		if ( $keep ) {
+			add_filter( 'content_save_pre', $keep );
+		}
+		try {
+			$id = $this->id
+				? wp_update_post( wp_slash( array( 'ID' => $this->id ) + $post ), true )
+				: wp_insert_post( wp_slash( $post ), true );
+		} finally {
+			if ( $keep ) {
+				remove_filter( 'content_save_pre', $keep );
+			}
+		}
 		if ( is_wp_error( $id ) ) {
 			return $id;
 		}
@@ -87,6 +97,51 @@ final class WP_Block_Menu extends WP_Editable_Menu {
 			delete_post_meta( $id, self::NEW_PAGES_META );
 		}
 		return new self( $id );
+	}
+
+	/**
+	 * Returns a filter that brings back the items that nobody has changed, after WordPress has filtered all of them.
+	 *
+	 * The screen saves the whole menu. For someone without `unfiltered_html`, moving one link would remove the HTML
+	 * that somebody else has put into another item. The filter of WordPress always runs, and everything that is not
+	 * in this menu already, exactly as it is, stays filtered. When a plugin changes the content too, its result counts.
+	 *
+	 * @param array[] $items The new items.
+	 * @return Closure|null The filter for `content_save_pre`. Null when there is nothing to bring back.
+	 */
+	private function get_filter_for_unchanged_items( $items ) {
+		// Nobody has seen the HTML of a menu that is not published, so it is filtered like a new one.
+		if ( ! has_filter( 'content_save_pre', 'wp_filter_post_kses' ) || ! $this->id || 'publish' !== get_post_status( $this->id ) ) {
+			return null;
+		}
+		$get_key = static fn( $item ) => serialize( array( $item['attrs'] ?? array(), $item['content'] ?? '' ) );
+		$old     = array();
+		$add     = static function ( $items ) use ( &$add, &$old, $get_key ) {
+			foreach ( $items as $item ) {
+				$old[ $get_key( $item ) ] = true;
+				$add( $item['children'] );
+			}
+		};
+		$add( $this->get_items() );
+
+		$filter_changed = static function ( $items ) use ( &$filter_changed, $old, $get_key ) {
+			foreach ( $items as &$item ) {
+				if ( ! is_array( $item ) ) {
+					continue;
+				}
+				if ( ! isset( $old[ $get_key( $item ) ] ) ) {
+					$item['attrs']   = filter_block_kses_value( (array) ( $item['attrs'] ?? array() ), 'post' );
+					$item['content'] = wp_unslash( wp_filter_post_kses( wp_slash( (string) ( $item['content'] ?? '' ) ) ) );
+				}
+				if ( is_array( $item['children'] ?? null ) ) {
+					$item['children'] = $filter_changed( $item['children'] );
+				}
+			}
+			return $items;
+		};
+		$filtered       = wp_filter_post_kses( wp_slash( serialize_blocks( wp_get_menu_item_blocks( $items ) ) ) );
+		$new            = wp_slash( serialize_blocks( wp_get_menu_item_blocks( $filter_changed( $items ) ) ) );
+		return static fn( $content ) => $content === $filtered ? $new : $content;
 	}
 
 	/**
