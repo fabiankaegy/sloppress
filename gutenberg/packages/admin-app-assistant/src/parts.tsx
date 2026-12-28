@@ -2,16 +2,18 @@ import { ChangedText, ChangeRow, getReadableLines } from '@wordpress/admin-ui';
 import { speak } from '@wordpress/a11y';
 import {
 	Fragment,
+	useContext,
 	useEffect,
 	useMemo,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { page as pageIcon } from '@wordpress/icons';
-import { Button, ButtonLink, Icon } from '@wordpress/ui';
+import { Button, ButtonLink, Checkbox, Icon } from '@wordpress/ui';
 import type { ReactNode } from 'react';
-import { useAssistant } from './context';
+import { TurnContext, useAssistant } from './context';
 import { putInEditor, showInEditor, takeOut, useEditorState } from './editor';
 import { getKey, type Reference } from './markdown';
 import { showPlace } from './place';
@@ -535,6 +537,111 @@ function Thing( { kind, id }: { kind: string; id: string } ) {
 	);
 }
 
+/** One page in a list. */
+function PageRow( {
+	id,
+	checked,
+	onChange,
+}: {
+	id: string;
+	checked: boolean;
+	/** Null when there is nothing to choose. */
+	onChange: ( ( isChecked: boolean ) => void ) | null;
+} ) {
+	const { references, thing } = useAssistant();
+	const key = getKey( 'page', id );
+	const state = useReference( references, key );
+	useEffect( () => references.need( [ key ] ), [ references, key ] );
+	const page =
+		state.state === 'ready' && state.kind === 'page' ? state.data : null;
+	return (
+		<li
+			className={
+				thing?.kind === 'page' && thing.id === id ? 'is-open' : ''
+			}
+		>
+			{ onChange && (
+				<Checkbox
+					// What nobody can see can not be chosen.
+					checked={ checked && !! page }
+					disabled={ ! page }
+					aria-label={ page?.title ?? __( 'Page' ) }
+					onCheckedChange={ onChange }
+				/>
+			) }
+			<span className="assistant__page-name" dir="auto">
+				<InlineThing kind="page" id={ id } />
+			</span>
+			{ page?.status && <small>{ page.status }</small> }
+		</li>
+	);
+}
+
+/** Several pages. The person says with which of them it goes on. */
+function Pages( { ids }: { ids: string[] } ) {
+	const { references } = useAssistant();
+	const choose = useContext( TurnContext );
+	const [ left, setLeft ] = useState< string[] >( [] );
+	const unique = [ ...new Set( ids ) ];
+	// Nobody can choose what they do not see, so it does not count.
+	const ready = useSyncExternalStore( references.subscribe, () =>
+		unique
+			.filter(
+				( id ) =>
+					references.get( getKey( 'page', id ) ).state === 'ready'
+			)
+			.join( ' ' )
+	);
+	const selected = ready
+		.split( ' ' )
+		.filter( ( id ) => id && ! left.includes( id ) );
+	return (
+		<div className="assistant__part assistant__pages">
+			<ul>
+				{ unique.map( ( id ) => (
+					<PageRow
+						key={ id }
+						id={ id }
+						checked={ ! left.includes( id ) }
+						onChange={
+							choose &&
+							( ( isChecked ) =>
+								setLeft(
+									isChecked
+										? left.filter(
+												( other ) => other !== id
+											)
+										: [ ...left, id ]
+								) )
+						}
+					/>
+				) ) }
+			</ul>
+			{ choose && (
+				<footer>
+					<Button
+						size="compact"
+						variant="outline"
+						tone="neutral"
+						disabled={ ! selected.length }
+						onClick={ () => choose( selected ) }
+					>
+						{ sprintf(
+							/* translators: %d: Number of pages. */
+							_n(
+								'Go on with %d page',
+								'Go on with %d pages',
+								selected.length
+							),
+							selected.length
+						) }
+					</Button>
+				</footer>
+			) }
+		</div>
+	);
+}
+
 /**
  * Real things on a line of their own.
  *
@@ -542,6 +649,9 @@ function Thing( { kind, id }: { kind: string; id: string } ) {
  * @param props.reference What the model has named.
  */
 export function Part( { reference }: { reference: Reference } ) {
+	if ( reference.kind === 'pages' ) {
+		return <Pages ids={ reference.ids } />;
+	}
 	return (
 		<div className="assistant__part">
 			{ reference.ids.map( ( id ) => (

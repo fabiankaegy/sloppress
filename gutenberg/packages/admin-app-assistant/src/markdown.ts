@@ -423,6 +423,28 @@ export function readText( text: string, isOpen = false ): SourceBlock[] {
 }
 
 /**
+ * Reads only the references in a text, and leaves everything else as it is.
+ *
+ * @param text The text.
+ */
+export function readReferences( text: string ): ( string | Reference )[] {
+	const pieces: ( string | Reference )[] = [];
+	let from = 0;
+	for (
+		let at = text.indexOf( '[[' );
+		at !== -1;
+		at = text.indexOf( '[[', at + 2 )
+	) {
+		const reference = readReference( text.slice( at ) );
+		if ( reference ) {
+			pieces.push( text.slice( from, at ), reference[ 0 ] );
+			from = at + reference[ 1 ];
+		}
+	}
+	return [ ...pieces, text.slice( from ) ].filter( Boolean );
+}
+
+/**
  * Returns what a text refers to, such as `page:149`, each once.
  *
  * @param blocks The blocks.

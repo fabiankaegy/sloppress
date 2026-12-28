@@ -155,6 +155,33 @@ test.describe( 'The assistant', () => {
 		expect( await getText( requestUtils ) ).toContain( '32€' );
 	} );
 
+	test( 'goes on with ticked pages, after a question', async ( {
+		admin,
+		page,
+		postFactory,
+	} ) => {
+		await postFactory.createPage( {
+			title: 'Our boat',
+			status: 'publish',
+			content:
+				'<!-- wp:image -->\n<figure class="wp-block-image"><img src="/boat.jpg" alt=""/></figure>\n<!-- /wp:image -->',
+		} );
+		await admin.visitAdminPage( 'edit.php' );
+		const panel = await open( page );
+		await panel
+			.getByRole( 'list', { name: 'Suggestions' } )
+			.getByRole( 'button', { name: 'Which images have no' } )
+			.click();
+		await expect(
+			panel.getByRole( 'checkbox', { name: 'Our boat' } )
+		).toBeChecked();
+		await panel.getByRole( 'button', { name: /^Go on with/ } ).click();
+		await panel.getByRole( 'button', { name: 'Short and plain' } ).click();
+		await expect(
+			panel.getByText( 'This is where the example ends.' )
+		).toBeVisible();
+	} );
+
 	test( 'stays on the next screen, and gives the focus back', async ( {
 		admin,
 		page,
