@@ -53,6 +53,9 @@ function wp_is_assistant_connected(): bool {
  * @access private
  */
 function _wp_register_assistant(): void {
+	if ( WP_Run_Types_Registry::get_instance()->get( 'core/assistant' ) ) {
+		return;
+	}
 	wp_register_run_type(
 		'core/assistant',
 		array(
