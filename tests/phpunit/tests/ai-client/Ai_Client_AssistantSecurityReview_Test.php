@@ -98,10 +98,7 @@ class Ai_Client_AssistantSecurityReview_Test extends WP_UnitTestCase {
 		remove_all_filters( 'wp_assistant_prompt' );
 		add_filter( 'wp_assistant_prompt', fn( $prompt ) => $prompt->using_model( $this->model ) );
 		add_filter( 'wp_is_assistant_connected', '__return_true' );
-		// WordPress has done this on `init`, and the first test took it away.
-		if ( ! WP_Run_Types_Registry::get_instance()->get( 'core/assistant' ) ) {
-			_wp_register_assistant();
-		}
+		_wp_register_assistant();
 		add_filter( 'pre_http_request', static fn() => new WP_Error( 'no', 'timed out' ) );
 		foreach ( array(
 			'wp_abilities_api_categories_init' => 'wp_register_core_ability_categories',
