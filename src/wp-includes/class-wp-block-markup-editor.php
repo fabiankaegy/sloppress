@@ -100,6 +100,22 @@ final class WP_Block_Markup_Editor {
 	private $repaired = array();
 
 	/**
+	 * The texts of all blocks before and after the changes, or null as long as nobody needs them.
+	 *
+	 * @since 7.3.0
+	 * @var string[]|null
+	 */
+	private $texts = null;
+
+	/**
+	 * The changes with `replace` that found their text, as keys.
+	 *
+	 * @since 7.3.0
+	 * @var array<int, true>
+	 */
+	private $replaced = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 7.3.0
@@ -277,6 +293,32 @@ final class WP_Block_Markup_Editor {
 	}
 
 	/**
+	 * Finds the smallest blocks of a type that have a text in them, also in their inner blocks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $name Name of the block type. Any type if it is empty.
+	 * @param string $text Words. All blocks of the type if it is empty.
+	 * @return string[] References.
+	 */
+	public function find_blocks( string $name, string $text ): array {
+		$found = array();
+		// Returns whether the text is somewhere in the block, and collects from the inside.
+		$walk = static function ( array $block ) use ( &$walk, &$found, $name, $text ): bool {
+			$count   = count( $found );
+			$has     = in_array( true, array_map( $walk, $block['innerBlocks'] ), true );
+			$has     = '' === $text || $has || null !== self::find_words( self::get_text( $block ), $text );
+			$is_type = null !== $block['name'] && ( '' === $name || $name === $block['name'] );
+			if ( $has && $is_type && count( $found ) === $count ) {
+				$found[] = $block['ref'];
+			}
+			return $has;
+		};
+		array_map( $walk, $this->tree['innerBlocks'] );
+		return $found;
+	}
+
+	/**
 	 * Finds blocks that someone should look at.
 	 *
 	 * @since 7.3.0
@@ -287,7 +329,7 @@ final class WP_Block_Markup_Editor {
 	 */
 	public function check_blocks( string $what ): array {
 		// The editor updates outdated markup on its own, so nobody has to repair it. Raw HTML can be there on purpose.
-		$is_wrong = static fn( string $problem ): bool => ! preg_match( '/^(?:outdated_markup|ignored_attribute|not_checked|raw_html):/', $problem );
+		$is_wrong = static fn( string $problem ): bool => ! preg_match( '/^(?:outdated_markup|ignored_attribute|not_checked|raw_html|hidden_with_css):/', $problem );
 		$problems = 'problems' === $what ? array_filter( array_map( static fn( array $list ): array => array_values( array_filter( $list, $is_wrong ) ), $this->get_problems() ) ) : array();
 		$finder   = new WP_Block_Unfinished_Finder();
 		$walk     = function ( array $blocks, string $path, string $key ) use ( &$walk, $what, $problems, $finder ): array {
@@ -426,7 +468,7 @@ final class WP_Block_Markup_Editor {
 		}
 
 		// There is no space between the cells of a table, for example.
-		$text = preg_replace( '~<(?=/?(?:br|cite|div|figcaption|h\d|li|p|summary|t[dhr])\b)~', ' <', $block['originalContent'] );
+		$text = preg_replace( '~<(?=/?(?:br|cite|div|figcaption|h\d|li|p|summary|t[dhr])\b)~', ' <', WP_Block_Footnotes::add_brackets( $block['originalContent'] ) );
 		$text = html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5 );
 		$text = trim( preg_replace( '/\s+/u', ' ', $text ) ?? '' );
 		if ( '' === $text ) {
@@ -535,6 +577,8 @@ final class WP_Block_Markup_Editor {
 
 		$this->accepted = array( $this->content );
 		$this->repaired = array();
+		$this->texts    = null;
+		$this->replaced = array();
 		foreach ( array_values( $edits ) as $index => $edit ) {
 			$path = "edits[{$index}]";
 			switch ( $edit['action'] ?? null ) {
@@ -542,7 +586,9 @@ final class WP_Block_Markup_Editor {
 					$this->update( $edit, $path );
 					break;
 				case 'replace':
-					$this->replace( $edit, $path );
+					if ( $this->replace( $edit, $path ) ) {
+						$this->replaced[ $index ] = true;
+					}
 					break;
 				case 'insert':
 					$this->insert( $edit, $path );
@@ -569,6 +615,17 @@ final class WP_Block_Markup_Editor {
 			}
 		}
 		return $this->errors->has_errors() ? $this->errors : $content;
+	}
+
+	/**
+	 * Returns which changes with `replace` the last `edit()` really made. With `is_any_count`, it is fine to find nothing.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<int, true> The indexes of the changes, as keys.
+	 */
+	public function get_replaced(): array {
+		return $this->replaced;
 	}
 
 	/**
@@ -751,11 +808,32 @@ final class WP_Block_Markup_Editor {
 			$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( $block['attributes']['slug'] ?? '' );
 			$text    = $pattern['title'] ?? '';
 		} else {
-			$text = $block['attributes']['metadata']['name'] ?? ( isset( $block['originalContent'] ) ? self::get_text( $block ) : $block['attributes']['content'] ?? '' );
+			$text = $block['attributes']['metadata']['name'] ?? self::get_first_text( $block );
 		}
 		$text = is_string( $text ) ? wp_strip_all_tags( $text ) : '';
 		/* translators: 1: Type of a block. 2: Name or text of the block. */
 		return '' === $text ? $title : sprintf( __( '%1$s “%2$s”' ), $title, self::shorten( $text, self::TITLE_LENGTH ) );
+	}
+
+	/**
+	 * Returns the text of a block, or of the first block in it that has one.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $block Block, also a new one that has no markup yet.
+	 * @return string Text, which can have HTML.
+	 */
+	private static function get_first_text( array $block ): string {
+		if ( isset( $block['originalContent'] ) || 'core/block' === $block['name'] ) {
+			$text = self::get_text( $block );
+		} else {
+			$text = $block['attributes']['content'] ?? '';
+			$text = is_string( $text ) ? $text : '';
+		}
+		foreach ( $block['innerBlocks'] ?? array() as $inner_block ) {
+			$text = '' === $text ? self::get_first_text( $inner_block ) : $text;
+		}
+		return $text;
 	}
 
 	/**
@@ -799,33 +877,46 @@ final class WP_Block_Markup_Editor {
 		if ( $before === $after ) {
 			return array();
 		}
-		$texts = array_map(
-			static function ( string $content ): string {
-				$parts = array();
-				$walk  = static function ( array $block ) use ( &$walk, &$parts ): void {
-					array_push( $parts, ...self::get_visible_parts( $block['originalContent'] ?? '' ) );
-					// Some blocks have their texts only in attributes.
-					$attributes = (array) ( $block['parsed']['attrs'] ?? array() );
-					array_walk_recursive(
-						$attributes,
-						static function ( $value ) use ( &$parts ): void {
-							if ( is_string( $value ) ) {
-								array_push( $parts, ...self::get_visible_parts( $value ) );
-							}
-						}
-					);
-					array_map( $walk, $block['innerBlocks'] );
-				};
-				$walk( WP_Block_Markup_Tree::parse( $content ) );
-				return implode( ' ', $parts );
-			},
-			array( $this->content, WP_Block_Markup_Tree::serialize( $this->tree ) )
-		);
-		$block = array( implode( ' ', self::get_visible_parts( $before ) ), implode( ' ', self::get_visible_parts( $after ) ) );
-
 		// The same text can be there twice, and another tag can be around it now. So this counts.
 		$is_less = static fn( string $part, array $old_and_new ): bool => substr_count( $old_and_new[1], $part ) < substr_count( $old_and_new[0], $part );
-		return array_values( array_filter( self::get_visible_parts( $before, $has_addresses ), static fn( string $part ): bool => $is_less( $part, $block ) && $is_less( $part, $texts ) ) );
+		$block   = array( implode( ' ', self::get_visible_parts( $before ) ), implode( ' ', self::get_visible_parts( $after ) ) );
+		$lost    = array_filter( self::get_visible_parts( $before, $has_addresses ), static fn( string $part ): bool => $is_less( $part, $block ) );
+		if ( ! $lost ) {
+			return array();
+		}
+		// It can be in another block now. Reading all of them takes long, so this happens once for all changes.
+		if ( null === $this->texts ) {
+			$this->texts = array_map( array( self::class, 'get_all_texts' ), array( $this->content, WP_Block_Markup_Tree::serialize( $this->tree ) ) );
+		}
+		return array_values( array_filter( $lost, fn( string $part ): bool => $is_less( $part, $this->texts ) ) );
+	}
+
+	/**
+	 * Returns what visitors see in all blocks, and the addresses of links and media.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $content Block markup.
+	 * @return string Texts and addresses.
+	 */
+	private static function get_all_texts( string $content ): string {
+		$parts = array();
+		$walk  = static function ( array $block ) use ( &$walk, &$parts ): void {
+			array_push( $parts, ...self::get_visible_parts( $block['originalContent'] ?? '' ) );
+			// Some blocks have their texts only in attributes.
+			$attributes = (array) ( $block['parsed']['attrs'] ?? array() );
+			array_walk_recursive(
+				$attributes,
+				static function ( $value ) use ( &$parts ): void {
+					if ( is_string( $value ) ) {
+						array_push( $parts, ...self::get_visible_parts( $value ) );
+					}
+				}
+			);
+			array_map( $walk, $block['innerBlocks'] );
+		};
+		$walk( WP_Block_Markup_Tree::parse( $content ) );
+		return implode( ' ', $parts );
 	}
 
 	/**
@@ -902,17 +993,18 @@ final class WP_Block_Markup_Editor {
 	 *
 	 * @param array  $edit Change.
 	 * @param string $path Where the change is.
+	 * @return bool Whether it changed something.
 	 */
-	private function replace( array $edit, string $path ): void {
+	private function replace( array $edit, string $path ): bool {
 		$find = $edit['find'] ?? null;
 		$new  = $edit['replace'] ?? null;
 		if ( ! is_string( $find ) || '' === $find || ! is_string( $new ) ) {
 			$this->errors->add( 'invalid_edit', "{$path}: " . __( '`find` and `replace` must be texts, and `find` can not be empty.' ) );
-			return;
+			return false;
 		}
 		$target = isset( $edit['ref'] ) ? $this->find( $edit['ref'], "{$path}.ref" ) : array();
 		if ( null === $target ) {
-			return;
+			return false;
 		}
 
 		$count    = 0;
@@ -932,7 +1024,7 @@ final class WP_Block_Markup_Editor {
 		};
 		$walk( $this->get_block( $target ) );
 
-		$expected = (int) ( $edit['count'] ?? 1 );
+		$expected = empty( $edit['is_any_count'] ) ? (int) ( $edit['count'] ?? 1 ) : $count;
 		if ( $count !== $expected ) {
 			if ( $count ) {
 				/* translators: 1: How often the text is there. 2: How often it should be. */
@@ -941,11 +1033,26 @@ final class WP_Block_Markup_Editor {
 				$message = __( 'The text is not there.' ) . ' ' . ( $has_text ? __( 'All of its words are, so look at the exact text with `core/content-blocks-get` and `refs`.' ) : __( 'It has to be exact, with the same letters, spaces, and quotes.' ) );
 			}
 			$this->errors->add( 'text_not_found', "{$path}.find: {$message}" );
-			return;
+			return false;
+		}
+		$has_half_tag = static function ( $value ) use ( &$has_half_tag ): bool {
+			if ( is_array( $value ) ) {
+				return (bool) array_filter( $value, $has_half_tag );
+			}
+			$processor = new WP_HTML_Tag_Processor( is_string( $value ) ? $value : '' );
+			while ( $processor->next_token() ) {
+				continue;
+			}
+			return $processor->paused_at_incomplete_token();
+		};
+		if ( str_contains( $new, '<' ) && $has_half_tag( $changes ) ) {
+			$this->errors->add( 'invalid_edit', "{$path}.replace: " . __( 'This would leave a part of a tag in the text, and everything after it would be gone. Send the whole tag.' ) );
+			return false;
 		}
 		foreach ( $changes as $ref => $attributes ) {
 			$this->update( compact( 'ref', 'attributes' ), $path );
 		}
+		return (bool) $changes;
 	}
 
 	/**

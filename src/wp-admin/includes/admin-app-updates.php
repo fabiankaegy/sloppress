@@ -49,7 +49,7 @@ function wp_admin_app_read_updates_screen( $body ) {
 		'description' => array(
 			'text' => WP_Admin_App_Screen::get_text( $checked ) . ' ' . __( 'Updates can take several minutes.' ),
 			'link' => array(
-				'text' => __( 'Learn more about updates' ),
+				'text' => __( 'Learn more' ),
 				'url'  => __( 'https://wordpress.org/documentation/article/dashboard-updates-screen/' ),
 			),
 		),

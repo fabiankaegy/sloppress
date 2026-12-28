@@ -797,9 +797,9 @@ class WP_Theme_JSON {
 	 */
 	public static function get_viewport_media_queries( $viewport_settings = null, $options = array() ) {
 		$media_queries = array();
-		foreach ( WP_Viewport_Sizes::get_all( $viewport_settings ) as $name => $size ) {
+		foreach ( WP_Viewport_Sizes::get_media_queries( $viewport_settings ) as $name => $media_query ) {
 			if ( 'desktop' !== $name || ! empty( $options['include_desktop'] ) ) {
-				$media_queries[ "@{$name}" ] = $size['media_query'];
+				$media_queries[ "@{$name}" ] = $media_query;
 			}
 		}
 		return $media_queries;
@@ -3831,6 +3831,11 @@ class WP_Theme_JSON {
 	 * @return array[] Style objects, nearest first.
 	 */
 	private static function get_state_base_styles( array $path, array $tree, array $settings ): array {
+		// Most nodes are not in a state. The names of all states start with one of these.
+		if ( ! array_filter( $path, static fn( $key ) => is_string( $key ) && '' !== $key && str_contains( '@:-', $key[0] ) ) ) {
+			return array();
+		}
+
 		$state_keys  = self::get_style_state_keys( $settings );
 		$base_path   = $path;
 		$base_styles = array();
@@ -5262,7 +5267,8 @@ class WP_Theme_JSON {
 					}
 				}
 
-				if ( ! empty( $escaped_preset ) ) {
+				// An empty list means that nothing of it is used, such as no font of the theme.
+				if ( ! empty( $escaped_preset ) || array() === $presets ) {
 					_wp_array_set( $output, $path_with_origin, $escaped_preset );
 				}
 			}

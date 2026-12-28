@@ -291,11 +291,15 @@ function wp_admin_app_read_tools( $body ) {
 			continue;
 		}
 		// The page of a plugin has a slug without a file.
-		$url     = html_entity_decode( menu_page_url( $slug, false ), ENT_QUOTES, 'UTF-8' );
+		$url = html_entity_decode( menu_page_url( $slug, false ), ENT_QUOTES, 'UTF-8' );
+		// Plugins have no text for their page, but it helps to know whose it is.
+		$plugin = $url ? WP_Admin_Notifications::get_page_plugin_name( get_plugin_page_hookname( $slug, 'tools.php' ) ) : '';
+		/* translators: %s: The name of a plugin. */
+		$from    = $plugin ? sprintf( __( 'Added by %s.' ), $plugin ) : '';
 		$items[] = array(
 			// Without the number of issues.
 			'title'       => wp_admin_app_get_label( html_entity_decode( trim( wp_strip_all_tags( preg_replace( '#<span\b.*</span>#is', '', $title ) ) ), ENT_QUOTES, 'UTF-8' ) ),
-			'description' => $joined['description'] ?? $descriptions[ $slug ] ?? '',
+			'description' => $joined['description'] ?? $descriptions[ $slug ] ?? $from,
 			'url'         => $url ? $url : admin_url( $slug ),
 		);
 	}
@@ -306,13 +310,8 @@ function wp_admin_app_read_tools( $body ) {
 
 	return array(
 		'type'        => 'tools',
-		'description' => array(
-			'text' => __( 'Everything for moving content in and out, checking how the site is doing, and handling personal data requests.' ),
-			'link' => array(
-				'text' => __( 'Learn more about tools' ),
-				'url'  => __( 'https://wordpress.org/documentation/article/tools-screen/' ),
-			),
-		),
+		// The items below say it.
+		'description' => null,
 		'items'       => $items,
 	) + wp_admin_app_read_plugin_sections( $wrap, __( 'More tools' ) );
 }
@@ -398,9 +397,9 @@ function wp_admin_app_read_importers( $body ) {
 	return array(
 		'type'        => 'import',
 		'description' => array(
-			'text' => __( 'Bring posts, pages, comments, and media in from another WordPress site or another platform. Pick the system your content is in.' ),
+			'text' => __( 'Pick the system that your content is in.' ),
 			'link' => array(
-				'text' => __( 'Learn more about importing' ),
+				'text' => __( 'Learn more' ),
 				'url'  => __( 'https://wordpress.org/documentation/article/tools-import-screen/' ),
 			),
 		),
@@ -472,7 +471,7 @@ function wp_admin_app_read_export( $body ) {
 		'description' => array(
 			'text' => __( 'Download a file with your site’s content, to move it to another WordPress site or keep a copy.' ),
 			'link' => array(
-				'text' => __( 'Learn more about exporting' ),
+				'text' => __( 'Learn more' ),
 				'url'  => __( 'https://wordpress.org/documentation/article/tools-export-screen/' ),
 			),
 		),
@@ -498,7 +497,9 @@ function wp_admin_app_read_privacy_requests( $file, $body ) {
 	return array(
 		'type'         => 'requests',
 		'description'  => array(
-			'text' => WP_Admin_App_Screen::get_text( $body->querySelector( '.wrap > p' ) ),
+			'text' => 'erase-personal-data.php' === $file
+				? __( 'Remove what your site knows about someone, when they ask for it.' )
+				: __( 'Send someone a file with what your site knows about them, when they ask for it.' ),
 			'link' => null,
 		),
 		'isErase'      => 'erase-personal-data.php' === $file,

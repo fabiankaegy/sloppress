@@ -1289,6 +1289,19 @@ function apply_block_hooks_to_content_from_post_object(
 	}
 
 	/*
+	 * Most sites have no hooked blocks. Their content does not have to be parsed, written, and parsed again. Only template
+	 * parts get their theme on the way. This is before the filter below, which would look like the one of a plugin.
+	 */
+	if (
+		null === $ignored_hooked_blocks_at_root &&
+		! has_filter( 'hooked_block_types' ) &&
+		! preg_match( '/<!--\s+wp:(core\/)?template-part\s/', $content ) &&
+		! get_hooked_blocks()
+	) {
+		return $content;
+	}
+
+	/*
 	 * If the content was created using the classic editor or using a single Classic block
 	 * (`core/freeform`), it might not contain any block markup at all.
 	 * However, we still might need to inject hooked blocks in the first child or last child

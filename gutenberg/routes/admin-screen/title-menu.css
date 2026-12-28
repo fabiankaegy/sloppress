@@ -6,6 +6,13 @@
 	padding: 0;
 	color: inherit;
 	font: inherit;
+	/* The button has one line, also where a title can have two. */
+	white-space: nowrap;
+}
+
+/* The arrow stays in view next to a long name. */
+:is(.admin-app__page-header-title, .admin-app__panel-title) > .components-dropdown-menu {
+	max-width: 100%;
 }
 
 /* A menu can have a very long name. */

@@ -73,7 +73,7 @@ A screen with parts has one row. FORK.md says which parts of a screen are not co
 | `my-sites.php` | done | What plugins add keeps its markup |
 | `nav-menus.php` | open | Opens `themes.php?page=navigation`. `admin_screen=classic` still shows it, for boxes of plugins that only work there |
 | `network.php` | done | Only shows with `WP_ALLOW_MULTISITE` |
-| `options-connectors.php` | done | A page of the app at the address of the file. See `admin-app-connectors.php` |
+| `options-connectors.php` | done | The screen "Connections", at the address of the file. See `admin-app-connections.php` |
 | `options-discussion.php` | done |  |
 | `options-general.php` | done |  |
 | `options-head.php` | no screen | Part of the screens |

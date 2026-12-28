@@ -30,7 +30,8 @@ use Dom\Element;
  *                                a table row. With a dot in front of it, it is the class of any element.
  *                                An array of two fields shows them side by side.
  *     @type array[] $fields      Optional. What is different from the markup, keyed by the name of the
- *                                field: `label`, `description`, `placeholder`, `control` for a checkbox
+ *                                field: `label`, `description`, `placeholder`, `unit` for what a number
+ *                                counts, such as "pixels", `control` for a checkbox
  *                                that looks like a `toggle`, `options` with new labels keyed by value, or
  *                                arrays with a `label` and a `description`, and `visible_when`, an array with
  *                                a `field` and a `value`.
@@ -81,7 +82,7 @@ function wp_admin_app_get_new_user_form_layout() {
 		'is_new'      => true,
 		'description' => __( 'Create an account for someone and choose what they can do on the site.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about adding users' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/users-add-new-screen/' ),
 		),
 		'sections'    => array(
@@ -437,6 +438,10 @@ function wp_admin_app_arrange_form( $form, $layout ) {
 	foreach ( $rest as $section ) {
 		$content = array();
 		foreach ( $section['content'] as $element ) {
+			if ( $holder->contains( $element ) ) {
+				// A control without a table, which is in a section of the layout.
+				continue;
+			}
 			foreach ( iterator_to_array( $element->querySelectorAll( 'tr' ) ) as $row ) {
 				// The layout has moved the controls of the row.
 				if ( $row->hasAttribute( 'data-admin-app-taken' ) && ! $row->querySelector( 'input:not([type="hidden"]), select, textarea, button, a.button' ) ) {
@@ -773,6 +778,15 @@ function wp_admin_app_take_form_row( $form, $holder, $name, $changes ) {
 		if ( ! $row ) {
 			$controls = iterator_to_array( $form->querySelectorAll( sprintf( ':is(input, select, textarea)[name="%s"]:not([type="hidden"])', $name ) ) );
 			$row      = $controls ? $controls[0]->closest( 'tr' ) : null;
+			if ( ! $row && 1 === count( $controls ) && isset( $changes['label'] ) && ! $controls[0]->matches( '[type="checkbox"], [type="radio"]' ) ) {
+				// It is not in a table, and its label can be a whole paragraph. The layout has a short one.
+				if ( ! $controls[0]->id ) {
+					$controls[0]->id = 'admin-app-' . sanitize_html_class( $name );
+				}
+				$label = $document->createElement( 'label' );
+				$label->setAttribute( 'for', $controls[0]->id );
+				$row = wp_admin_app_create_form_row( $document, $label, $controls[0] );
+			}
 			if ( ! $row ) {
 				return null;
 			}
@@ -916,6 +930,14 @@ function wp_admin_app_change_form_row( $row, $changes ) {
 			$cell->append( $description );
 		}
 		$description->textContent = html_entity_decode( $changes['description'], ENT_QUOTES, 'UTF-8' );
+	}
+	if ( isset( $changes['unit'] ) && $control ) {
+		$unit              = $document->createElement( 'span' );
+		$unit->className   = 'admin-app__unit';
+		$unit->id          = $control->id . '-unit';
+		$unit->textContent = $changes['unit'];
+		$control->setAttribute( 'aria-describedby', trim( $control->getAttribute( 'aria-describedby' ) . ' ' . $unit->id ) );
+		$control->after( ' ', $unit );
 	}
 	if ( isset( $changes['placeholder'] ) && $control ) {
 		$control->setAttribute( 'placeholder', $changes['placeholder'] );

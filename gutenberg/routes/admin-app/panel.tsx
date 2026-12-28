@@ -1,5 +1,5 @@
 import { useMergeRefs } from '@wordpress/compose';
-import { useLayoutEffect, useRef } from '@wordpress/element';
+import { useLayoutEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { chevronLeft, closeSmall } from '@wordpress/icons';
 import { Text } from '@wordpress/ui';
@@ -20,6 +20,19 @@ const isHidden = ( element: Element | null ) =>
 	! element.isConnected ||
 	! element.getClientRects().length;
 
+const getActiveElement = () => {
+	const { activeElement } = document;
+	return activeElement;
+};
+
+/** What someone used in the content of the screen right now, such as a button. */
+function getFocusInApp() {
+	const { activeElement } = document;
+	return activeElement?.closest( '.admin-app' ) && ! isHidden( activeElement )
+		? activeElement
+		: null;
+}
+
 /**
  * A panel next to the content of a screen, for the `panels` of `AdminScreen`.
  *
@@ -38,6 +51,7 @@ const isHidden = ( element: Element | null ) =>
  * @param props.isOpen     Whether to show it when there is no room for all panels.
  * @param props.isEmpty    Whether there is only a hint, such as how to select something. Without room for two panels, it does not show.
  * @param props.canClose   Whether it only shows while it is open, also when there is room.
+ * @param props.takesFocus Whether a button opened it, and it is only there while it is open. Then the focus goes to it, and back to the button.
  * @param props.onClose    Called when the user goes back, or closes it.
  * @param props.panelProps Properties for the element of the panel, such as events.
  * @param props.children   The content.
@@ -54,6 +68,7 @@ export function AdminPanel( {
 	isOpen,
 	isEmpty = false,
 	canClose = false,
+	takesFocus = false,
 	onClose,
 	panelProps,
 	children,
@@ -69,14 +84,46 @@ export function AdminPanel( {
 	isOpen: boolean;
 	isEmpty?: boolean;
 	canClose?: boolean;
+	takesFocus?: boolean;
 	onClose: () => void;
 	panelProps?: Omit< ComponentProps< 'div' >, 'className' >;
 	children: ReactNode;
 } ) {
 	const ref = useRef< HTMLDivElement >( null );
 	const mergedRef = useMergeRefs( [ ref, panelProps?.ref ] );
-	const openerRef = useRef< Element >( null );
+	const mainRef = useRef< Element | null >( null );
+	// `null` when the screen opened with it.
+	const [ firstFocus ] = useState( () =>
+		takesFocus ? getFocusInApp() : null
+	);
+	const openerRef = useRef< Element | null >( firstFocus );
 	const movement = useMovementClass( isOpen );
+
+	// Someone who opens it with a button goes on in it. Otherwise it can be many steps away.
+	useLayoutEffect( () => {
+		if ( ! firstFocus ) {
+			return;
+		}
+		const panel = ref.current;
+		mainRef.current =
+			panel?.parentElement?.querySelector( '.is-main' ) ?? null;
+		if ( ! panel?.contains( getActiveElement() ) ) {
+			panel?.focus();
+		}
+		return () => {
+			// The panel is about to go away together with the focus.
+			if ( ! panel?.contains( getActiveElement() ) ) {
+				return;
+			}
+			( openerRef.current as HTMLElement | null )?.focus();
+			// The same change can take away the button.
+			queueMicrotask( () => {
+				if ( isHidden( getActiveElement() ) ) {
+					( mainRef.current as HTMLElement | null )?.focus();
+				}
+			} );
+		};
+	}, [ firstFocus ] );
 
 	// The focus only moves when what had it is not there anymore.
 	const lastRef = useRef( { isOpen, isEmpty } );

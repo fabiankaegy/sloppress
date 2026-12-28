@@ -21,7 +21,7 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 	 * @return array[] Problems.
 	 */
 	private static function find_problems( string $content, string $post_type = '' ): array {
-		$codes = array( 'wrong_nesting', 'unknown_value', 'unsupported_style', 'unsafe_html', 'raw_html' );
+		$codes = array( 'wrong_nesting', 'unknown_value', 'unsupported_style', 'unsafe_html', 'raw_html', 'hidden_with_css' );
 		return array_values( array_filter( WP_Block_Markup::validate( $content, $post_type ), static fn( $problem ) => in_array( $problem['code'], $codes, true ) ) );
 	}
 
@@ -334,10 +334,59 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 			'script'                 => array( $get_html( '<script src="https://example.com/a.js"></script>' ), '' ),
 			'control in a text'      => array( $get_text( 'What is <button popovertarget="a">Raku</button>?' ), '<button>' ),
 			'style in a text'        => array( $get_text( 'A <span style="color:red">red</span> word' ), 'inline styles' ),
-			'color of the editor'    => array( $get_text( 'A <mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-accent-1-color">red</mark> word' ), '' ),
+			'other style in a text'  => array( $get_text( 'A <span style="text-decoration: underline;color:red">red</span> word' ), 'inline styles' ),
+			'size in a color'        => array( $get_text( 'A <mark style="color:red;font-size:60px" class="has-inline-color">red</mark> word' ), 'inline styles' ),
 			'style of the paragraph' => array( '<!-- wp:paragraph {"style":{"color":{"text":"#ff0000"}}} --><p class="has-text-color" style="color:#ff0000">Text</p><!-- /wp:paragraph -->', '' ),
 			'block with a control'   => array( '<!-- wp:search {"label":"Search"} /-->', '' ),
 		);
+	}
+
+	/**
+	 * What the toolbar of a text writes is not raw HTML. When upstream adds a format, this fails until it is here.
+	 */
+	public function test_formats_of_the_editor_are_fine() {
+		$formats = array(
+			'bold'               => '<strong>Text</strong>',
+			'code'               => '<code>Text</code>',
+			'image'              => '<img class="wp-image-7" style="width: 150px;" src="https://example.org/a.jpg" alt="">',
+			'italic'             => '<em>Text</em>',
+			'keyboard'           => '<kbd>Text</kbd>',
+			'language'           => '<bdo lang="fr" dir="ltr">Texte</bdo>',
+			'link'               => '<a href="https://example.org/" target="_blank" rel="noreferrer noopener">Text</a>',
+			'math'               => '<math data-latex="x^2"><msup><mi>x</mi><mn>2</mn></msup></math>',
+			'non-breaking-space' => "A\u{a0}B",
+			'strikethrough'      => '<s>Text</s>',
+			'subscript'          => '<sub>Text</sub>',
+			'superscript'        => '<sup>Text</sup>',
+			'text-color'         => '<mark style="background-color:rgba(0, 0, 0, 0);color:#ff0000" class="has-inline-color">Text</mark>',
+			'underline'          => '<span style="text-decoration: underline;">Text</span>',
+			'unknown'            => 'Text',
+		);
+		$folders = glob( ABSPATH . '../gutenberg/packages/format-library/src/*', GLOB_ONLYDIR );
+		if ( $folders ) {
+			$this->assertSame( array_keys( $formats ), array_map( 'basename', $folders ) );
+		}
+		foreach ( $formats as $name => $html ) {
+			// WordPress writes it in another way for people who can not save all HTML.
+			foreach ( array( $html, wp_kses_post( $html ) ) as $text ) {
+				$this->assertSame( array(), self::find_problems( "<!-- wp:paragraph --><p>A {$text} word</p><!-- /wp:paragraph -->" ), $name );
+			}
+		}
+	}
+
+	/**
+	 * Hiding is not the same as not showing it to somebody.
+	 */
+	public function test_finds_what_only_css_hides() {
+		$get_block = static fn( array $style ): string => get_comment_delimited_block_content( 'core/paragraph', array( 'style' => $style ), '<p>130 €</p>' );
+		foreach ( array(
+			array( 'css' => 'display: none; &:is(body.logged-in *) { display: block; }' ),
+			array( '@mobile' => array( 'css' => 'visibility:hidden' ) ),
+		) as $style ) {
+			$this->assertSame( array( 'hidden_with_css' ), array_column( self::find_problems( $get_block( $style ) ), 'code' ) );
+		}
+		$this->assertSame( array(), self::find_problems( $get_block( array( 'css' => 'letter-spacing: 1px' ) ) ) );
+		$this->assertSame( array(), self::find_problems( '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"mobile":false}}}} --><p>130 €</p><!-- /wp:paragraph -->' ) );
 	}
 
 	/**
@@ -359,13 +408,14 @@ class Tests_Blocks_wpBlockMarkupSiteProblems extends WP_UnitTestCase {
 	 */
 	public static function data_scripts(): array {
 		return array(
-			'link in text'         => array( '<!-- wp:paragraph --><p><a href=" java&#10;script:alert(1)">Hi</a></p><!-- /wp:paragraph -->', 1 ),
-			'button'               => array( '<!-- wp:buttons --><!-- wp:button --><div class="wp-block-button"><a href="JavaScript:alert(1)">Hi</a></div><!-- /wp:button --><!-- /wp:buttons -->', 1 ),
-			'in the block comment' => array( '<!-- wp:navigation --><!-- wp:navigation-link {"label":"x","url":"javascript:alert(1)"} /--><!-- /wp:navigation -->', 1 ),
-			'data URL'             => array( '<!-- wp:paragraph --><p><a href="data:text/html,<b>">Hi</a></p><!-- /wp:paragraph -->', 1 ),
-			'event handler'        => array( '<!-- wp:paragraph --><p><b onclick="alert(1)">Hi</b><script>1</script></p><!-- /wp:paragraph -->', 2 ),
-			'safe'                 => array( '<!-- wp:paragraph --><p>javascript: <a href="/javascript:1">Hi</a><img src="data:image/png;base64,AA"></p><!-- /wp:paragraph -->', 0 ),
-			'own HTML'             => array( '<!-- wp:html --><script>1</script><!-- /wp:html -->', 0 ),
+			'link in text'          => array( '<!-- wp:paragraph --><p><a href=" java&#10;script:alert(1)">Hi</a></p><!-- /wp:paragraph -->', 1 ),
+			'button'                => array( '<!-- wp:buttons --><!-- wp:button --><div class="wp-block-button"><a href="JavaScript:alert(1)">Hi</a></div><!-- /wp:button --><!-- /wp:buttons -->', 1 ),
+			'in the block comment'  => array( '<!-- wp:navigation --><!-- wp:navigation-link {"label":"x","url":"javascript:alert(1)"} /--><!-- /wp:navigation -->', 1 ),
+			'data URL'              => array( '<!-- wp:paragraph --><p><a href="data:text/html,<b>">Hi</a></p><!-- /wp:paragraph -->', 1 ),
+			'event handler'         => array( '<!-- wp:paragraph --><p><b onclick="alert(1)">Hi</b><script>1</script></p><!-- /wp:paragraph -->', 2 ),
+			'elements for the page' => array( '<!-- wp:paragraph --><p><iframe srcdoc="x"></iframe><base href="/x"><style>x</style></p><!-- /wp:paragraph -->', 4 ),
+			'safe'                  => array( '<!-- wp:paragraph --><p>javascript: <a href="/javascript:1">Hi</a><img src="data:image/png;base64,AA"></p><!-- /wp:paragraph -->', 0 ),
+			'own HTML'              => array( '<!-- wp:html --><script>1</script><!-- /wp:html -->', 0 ),
 		);
 	}
 

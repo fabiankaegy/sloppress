@@ -1479,6 +1479,12 @@ test.describe( 'Synced pattern - entity navigation', () => {
 		await requestUtils.deleteAllBlocks();
 	} );
 
+	// "Show template" is a preference of the user, and a post with its template
+	// around it does not accept the block of the next test.
+	test.beforeEach( async ( { requestUtils } ) => {
+		await requestUtils.resetPreferences();
+	} );
+
 	test.afterAll( async ( { requestUtils } ) => {
 		await requestUtils.activateTheme( 'twentytwentyone' );
 		await requestUtils.deleteAllBlocks();

@@ -82,7 +82,7 @@ function wp_admin_app_get_general_settings_layout() {
 	return array(
 		'description' => __( 'The name and addresses of your site, who can register, and how dates are written.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about general settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-general-screen/' ),
 		),
 		'sections'    => array(
@@ -105,8 +105,8 @@ function wp_admin_app_get_general_settings_layout() {
 			array(
 				'id'          => 'membership',
 				'title'       => __( 'Membership' ),
-				'description' => __( 'Whether visitors can create an account, and the role that every new account starts with.' ),
-				'fields'      => array( 'users_can_register', 'default_role' ),
+				'description' => __( 'Whether visitors can create an account, the role that every new account starts with, and how people log in.' ),
+				'fields'      => array( 'users_can_register', 'default_role', 'login_only_with' ),
 			),
 			array(
 				'id'          => 'region',
@@ -138,7 +138,7 @@ function wp_admin_app_get_writing_settings_layout() {
 	return array(
 		'description' => __( 'What new posts start with, and the ways to publish without opening the editor.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about writing settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-writing-screen/' ),
 		),
 		'sections'    => array(
@@ -205,7 +205,7 @@ function wp_admin_app_get_reading_settings_layout() {
 	return array(
 		'description' => __( 'What your homepage shows, how many posts are on a page, and what feeds and search engines get.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about reading settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-reading-screen/' ),
 		),
 		'sections'    => array(
@@ -239,29 +239,30 @@ function wp_admin_app_get_reading_settings_layout() {
 			),
 		),
 		'fields'      => array(
-			'show_on_front'  => array(
+			'show_on_front'   => array(
 				'options' => array(
 					'posts' => __( 'Your latest posts' ),
 					'page'  => __( 'A static page' ),
 				),
 			),
-			'page_on_front'  => array(
+			'page_on_front'   => array(
 				'label'        => __( 'Homepage' ),
 				'visible_when' => $is_page,
 			),
-			'page_for_posts' => array(
+			'page_for_posts'  => array(
 				'label'        => __( 'Posts page' ),
 				'visible_when' => $is_page,
 			),
-			'posts_per_page' => array(
-				'label'       => __( 'Blog pages show at most' ),
-				'description' => __( 'Posts per page.' ),
+			'posts_per_page'  => array(
+				'label' => __( 'Blog pages show at most' ),
+				'unit'  => __( 'posts' ),
 			),
-			'posts_per_rss'  => array(
-				'label'       => __( 'Feeds show the most recent' ),
-				'description' => __( 'Items per feed.' ),
+			'posts_per_rss'   => array(
+				'label' => __( 'Feeds show the most recent' ),
+				'unit'  => __( 'items' ),
 			),
-			'blog_public'    => array(
+			'rss_use_excerpt' => array( 'description' => __( 'Your theme decides what visitors see in the browser.' ) ),
+			'blog_public'     => array(
 				'description' => __( 'Visitors can still open the site.' ),
 				'control'     => 'toggle',
 			),
@@ -322,7 +323,7 @@ function wp_admin_app_get_discussion_settings_layout() {
 	$fields += array(
 		'close_comments_days_old' => array(
 			'label'        => __( 'Close comments after' ),
-			'description'  => __( 'Days after publishing.' ),
+			'unit'         => __( 'days' ),
 			'visible_when' => $is_on( 'close_comments_for_old_posts' ),
 		),
 		'thread_comments_depth'   => array(
@@ -362,16 +363,13 @@ function wp_admin_app_get_discussion_settings_layout() {
 			'description' => __( 'The same format as above.' ),
 		),
 		'avatar_rating'           => array( 'label' => __( 'Maximum rating' ) ),
-		'avatar_default'          => array(
-			'label'       => __( 'Default avatar' ),
-			'description' => __( 'For people without a Gravatar of their own.' ),
-		),
+		'avatar_default'          => array( 'label' => __( 'Default avatar' ) ),
 	);
 
 	return array(
 		'description' => __( 'Who can comment and how, what needs your approval first, and the avatars next to comments.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about discussion settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-discussion-screen/' ),
 		),
 		'sections'    => array(
@@ -438,8 +436,8 @@ function wp_admin_app_get_media_settings_layout() {
 	$fields = array();
 	foreach ( $labels as $name => $label ) {
 		$fields[ $name ] = array(
-			'label'       => $label,
-			'description' => __( 'Pixels.' ),
+			'label' => $label,
+			'unit'  => __( 'pixels' ),
 		);
 	}
 
@@ -456,7 +454,7 @@ function wp_admin_app_get_media_settings_layout() {
 	return array(
 		'description' => __( 'The sizes that WordPress makes of every image you upload, and where it keeps the files.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about media settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-media-screen/' ),
 		),
 		'sections'    => array(
@@ -491,7 +489,7 @@ function wp_admin_app_get_permalink_settings_layout() {
 	return array(
 		'description' => __( 'What the addresses of your posts and archives look like. Changing them on a live site can break links that others have made.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about permalink settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-permalinks-screen/' ),
 		),
 		'sections'    => array(
@@ -555,7 +553,7 @@ function wp_admin_app_get_privacy_settings_layout() {
 	return array(
 		'description' => __( 'The page that tells visitors what your site does with their personal data.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about privacy settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://wordpress.org/documentation/article/settings-privacy-screen/' ),
 		),
 		'sections'    => array(

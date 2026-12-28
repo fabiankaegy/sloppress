@@ -37,12 +37,6 @@ const touchStartEvent = {
 };
 
 /**
- * Elements made inert while the lightbox is open, so only those are restored
- * when it closes.
- */
-let inertElements: Element[] = [];
-
-/**
  * Timer for the cleanup that runs after the close animation. Reopening the
  * lightbox cancels it, so it can't clear the new selection.
  */
@@ -205,6 +199,9 @@ async function waitForImage( img: HTMLImageElement | null ): Promise< void > {
 /**
  * Finds tabbable caption links and lightbox buttons.
  *
+ * The dialog keeps the focus, but Safari skips links and buttons, unless someone
+ * changed its settings.
+ *
  * @param overlay The lightbox dialog.
  * @return Elements in sequential focus order.
  */
@@ -225,6 +222,18 @@ function getTabbableElements( overlay: HTMLElement ): HTMLElement[] {
 				( a.tabIndex || Number.MAX_SAFE_INTEGER ) -
 				( b.tabIndex || Number.MAX_SAFE_INTEGER )
 		);
+}
+
+/**
+ * Returns the lightbox. The browser opens it above everything else on the page,
+ * keeps the focus in it, and hides the page from assistive technology.
+ *
+ * @return The dialog.
+ */
+function getDialog(): HTMLDialogElement | null {
+	return document.querySelector< HTMLDialogElement >(
+		'dialog.wp-lightbox-overlay'
+	);
 }
 
 /**
@@ -334,12 +343,6 @@ const { state, actions, callbacks } = store< LightboxStore >(
 			get overlayOpened(): boolean {
 				return state.selectedImageId !== null;
 			},
-			get roleAttribute(): string | null {
-				return state.overlayOpened ? 'dialog' : null;
-			},
-			get ariaModal(): string | null {
-				return state.overlayOpened ? 'true' : null;
-			},
 			get ariaLabel(): string | undefined {
 				return (
 					state.selectedImage!.customAriaLabel ||
@@ -424,6 +427,7 @@ const { state, actions, callbacks } = store< LightboxStore >(
 					{};
 				state.selectedGalleryId = galleryId || null;
 				state.overlayEnabled = true;
+				getDialog()?.showModal();
 
 				// Computes the styles of the overlay for the animation.
 				callbacks.setOverlayStyles();
@@ -436,19 +440,25 @@ const { state, actions, callbacks } = store< LightboxStore >(
 					// user to scroll again. The duration of this animation is defined in
 					// the `styles.scss` file, but in any case we should wait a few
 					// milliseconds longer than the duration, otherwise a user may scroll
-					// too soon and cause the animation to look sloppy.
-					closeCleanupTimer = setTimeout( function () {
-						// Delays before changing the focus. Otherwise the focus ring will
-						// appear on Firefox before the image has finished animating, which
-						// looks broken.
-						state.selectedImage?.buttonRef?.focus( {
-							preventScroll: true,
-						} );
+					// too soon and cause the animation to look sloppy. Without an
+					// animation, the page can be used at once.
+					closeCleanupTimer = setTimeout(
+						function () {
+							getDialog()?.close();
 
-						// Resets the selected image and gallery ids.
-						state.selectedImageId = null;
-						state.selectedGalleryId = null;
-					}, 450 );
+							// Delays before changing the focus. Otherwise the focus ring will
+							// appear on Firefox before the image has finished animating, which
+							// looks broken.
+							state.selectedImage?.buttonRef?.focus( {
+								preventScroll: true,
+							} );
+
+							// Resets the selected image and gallery ids.
+							state.selectedImageId = null;
+							state.selectedGalleryId = null;
+						},
+						prefersReducedMotion() ? 0 : 450
+					);
 				}
 			},
 			showPreviousImage: withSyncEvent( ( event: Event ) => {
@@ -469,9 +479,7 @@ const { state, actions, callbacks } = store< LightboxStore >(
 			} ),
 			handleKeydown: withSyncEvent( ( event: KeyboardEvent ) => {
 				if ( state.overlayEnabled ) {
-					if ( event.key === 'Escape' ) {
-						actions.hideLightbox();
-					} else if ( event.key === 'ArrowLeft' ) {
+					if ( event.key === 'ArrowLeft' ) {
 						actions.showPreviousImage( event );
 					} else if ( event.key === 'ArrowRight' ) {
 						actions.showNextImage( event );
@@ -496,6 +504,18 @@ const { state, actions, callbacks } = store< LightboxStore >(
 					}
 				}
 			} ),
+			handleCancel: withSyncEvent( ( event: Event ) => {
+				// Closes after the animation, and not at once.
+				event.preventDefault();
+				actions.hideLightbox();
+			} ),
+			handleClose() {
+				// Browsers can close a dialog without asking first. The event comes
+				// later, so the lightbox can be open again.
+				if ( ! getDialog()?.open ) {
+					actions.hideLightbox();
+				}
+			},
 			handleTouchMove: withSyncEvent( ( event: TouchEvent ) => {
 				if ( ! state.overlayEnabled ) {
 					return;
@@ -1160,30 +1180,6 @@ const { state, actions, callbacks } = store< LightboxStore >(
 					// Moves the focus to the dialog when it opens.
 					const { ref } = getElement();
 					ref!.focus();
-				}
-			},
-			setInertElements() {
-				if ( ! state.overlayEnabled ) {
-					inertElements.forEach( ( el ) =>
-						el.removeAttribute( 'inert' )
-					);
-					inertElements = [];
-					return;
-				}
-				// Inerts the overlay's siblings at each level, not its ancestors.
-				const { ref } = getElement();
-				let node: Element | null = ref;
-				while ( node && node !== document.body && node.parentElement ) {
-					for ( const sibling of node.parentElement.children ) {
-						if (
-							sibling !== node &&
-							! sibling.hasAttribute( 'inert' )
-						) {
-							sibling.setAttribute( 'inert', '' );
-							inertElements.push( sibling );
-						}
-					}
-					node = node.parentElement;
 				}
 			},
 			initTriggerButton() {

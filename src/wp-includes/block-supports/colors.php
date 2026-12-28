@@ -82,6 +82,10 @@ function wp_register_colors_support( $block_type ) {
  * @return array<string, mixed> Colors CSS classes and inline styles.
  */
 function wp_apply_colors_support( WP_Block_Type $block_type, array $block_attributes ): array {
+	if ( ! isset( $block_attributes['textColor'] ) && ! isset( $block_attributes['backgroundColor'] ) && ! isset( $block_attributes['gradient'] ) && ! isset( $block_attributes['style']['color'] ) ) {
+		return array();
+	}
+
 	$color_support = $block_type->supports['color'] ?? false;
 
 	if (

@@ -113,3 +113,35 @@ function _wp_set_block_image_sizes( $content, $parsed_block, $block ) {
 add_filter( 'render_block_core/image', '_wp_set_block_image_sizes', 10, 3 );
 add_filter( 'render_block_core/cover', '_wp_set_block_image_sizes', 10, 3 );
 add_filter( 'render_block_core/post-featured-image', '_wp_set_block_image_sizes', 10, 3 );
+
+/**
+ * Loads the images and the synced patterns of a content with a few queries, before its blocks render.
+ *
+ * Without this, each image needs a query for its metadata, and each synced pattern one for its post.
+ * wp_filter_content_tags() loads the images together too, but only after all blocks are done.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $content The content, with its block comments.
+ * @return string The same content.
+ */
+function _wp_prime_posts_of_blocks( $content ) {
+	$all = (string) $content;
+	if ( preg_match_all( '/<!-- wp:block \{[^>]*?"ref":(\d+)\b/', $all, $matches ) ) {
+		$patterns = array_unique( array_map( 'intval', $matches[1] ) );
+		_prime_post_caches( $patterns, false, true );
+		foreach ( $patterns as $id ) {
+			$all .= get_post( $id )->post_content ?? '';
+		}
+	}
+
+	if ( preg_match_all( '/\bwp-image-(\d+)\b/', $all, $matches ) ) {
+		$images = array_unique( array_map( 'intval', $matches[1] ) );
+		if ( count( $images ) > 1 ) {
+			_prime_post_caches( $images, false, true );
+		}
+	}
+	return $content;
+}
+add_filter( 'the_content', '_wp_prime_posts_of_blocks', 8 );

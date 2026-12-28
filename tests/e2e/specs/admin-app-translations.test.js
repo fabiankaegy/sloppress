@@ -118,7 +118,7 @@ const SCREENS = {
 	Tools: 'tools.php',
 	'Site Health': 'site-health.php',
 	Settings: 'options-general.php',
-	Connectors: 'options-connectors.php',
+	Connections: 'options-connectors.php',
 };
 
 test.describe( 'Translations of the admin app', () => {

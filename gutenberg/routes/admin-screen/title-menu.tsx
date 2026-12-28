@@ -22,7 +22,6 @@ export function TitleMenu( {
 	return (
 		<DropdownMenu
 			icon={ chevronDown }
-			text={ title }
 			label={ label }
 			popoverProps={ {
 				placement: 'bottom-start',
@@ -30,6 +29,8 @@ export function TitleMenu( {
 			} }
 			toggleProps={ {
 				className: 'admin-app__title-menu',
+				// An element, so that a long title ends with an ellipsis before the arrow.
+				children: <span>{ title }</span>,
 				iconPosition: 'right',
 				showTooltip: false,
 				__next40pxDefaultSize: true,

@@ -239,4 +239,24 @@ class Tests_Blocks_ApplyBlockHooksToContentFromPostObject extends WP_UnitTestCas
 			"Hooked block added at 'first_child' position wasn't added to ignoredHookedBlocks metadata."
 		);
 	}
+
+	/**
+	 * Most sites have no hooked blocks, and every page has several contents.
+	 */
+	public function test_content_stays_as_it_is_without_hooked_blocks() {
+		foreach ( get_hooked_blocks() as $positions ) {
+			array_map( 'unregister_block_type', array_unique( array_merge( ...array_values( $positions ) ) ) );
+		}
+		$this->assertSame( array(), get_hooked_blocks() );
+
+		// WordPress would write this comment without the spaces and the name of the namespace.
+		$content = '<!--  wp:core/paragraph   {"align" : "center"}  --><p class="has-text-align-center">Text</p><!-- /wp:core/paragraph -->';
+		$this->assertSame( $content, apply_block_hooks_to_content_from_post_object( $content, self::$post ) );
+
+		$template_part = apply_block_hooks_to_content_from_post_object( '<!-- wp:template-part {"slug":"header"} /-->', self::$post );
+		$this->assertSame( '<!-- wp:template-part {"slug":"header","theme":"' . get_stylesheet() . '"} /-->', $template_part, 'A template part still gets its theme.' );
+
+		add_filter( 'hooked_block_types', static fn( $types, $position, $anchor ) => 'core/paragraph' === $anchor && 'after' === $position ? array( 'core/separator' ) : $types, 10, 3 );
+		$this->assertStringContainsString( '<!-- wp:separator /-->', apply_block_hooks_to_content_from_post_object( $content, self::$post ), 'A plugin can still add blocks with the filter.' );
+	}
 }

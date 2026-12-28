@@ -406,6 +406,8 @@ class WP_Connected_Apps {
 	 *
 	 *     @type int      $id        The ID.
 	 *     @type int      $user_id   The ID of the user.
+	 *     @type string   $client    Stands for the app: the hash of its client ID. An app that registers itself has a new
+	 *                               one each time.
 	 *     @type string   $name      The name that the app has given itself.
 	 *     @type string   $host      The host that the app belongs to. Empty when nothing has checked it.
 	 *     @type string   $return_to The host where the app got its code. Empty for an app on the computer of the user.
@@ -441,6 +443,19 @@ class WP_Connected_Apps {
 			}
 		}
 		return $connections;
+	}
+
+	/**
+	 * Returns one connection.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $id The ID.
+	 * @return array|null The connection, see WP_Connected_Apps::get_connections(), or null when this site has none with this ID.
+	 */
+	public static function get_connection( $id ) {
+		$found = self::read( $id );
+		return $found && ! $found['is_pending'] ? self::prepare( $found['id'], $found['user_id'], $found['row'] ) : null;
 	}
 
 	/**
@@ -616,7 +631,7 @@ class WP_Connected_Apps {
 	 * @param string $client_id The ID.
 	 * @return string The hash.
 	 */
-	private static function hash_client_id( $client_id ) {
+	public static function hash_client_id( $client_id ) {
 		return hash( 'sha256', $client_id );
 	}
 
@@ -913,6 +928,7 @@ class WP_Connected_Apps {
 		return array(
 			'id'        => $id,
 			'user_id'   => $user_id,
+			'client'    => $row['client'],
 			'name'      => $row['name'],
 			'host'      => $row['host'],
 			'return_to' => $row['return_to'],

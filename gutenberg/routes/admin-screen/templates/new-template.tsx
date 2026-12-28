@@ -230,7 +230,6 @@ export function NewTemplateModal( {
 		<WCButton
 			__next40pxDefaultSize
 			variant="secondary"
-			className="admin-app__cancel"
 			onClick={ () => {
 				setError( undefined );
 				setSteps( steps.slice( 0, -1 ) );

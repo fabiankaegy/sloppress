@@ -1,5 +1,7 @@
 /* The rows scroll, and not the panel, so that the row to add something stays in view. */
 .admin-app__menu {
+	--row-height: 32px;
+
 	display: flex;
 	flex: 1;
 	flex-direction: column;
@@ -27,7 +29,7 @@
 	display: flex;
 	position: relative;
 	align-items: center;
-	min-height: 32px;
+	min-height: var(--row-height);
 	padding-inline-start: calc(var(--level) * var(--wpds-dimension-padding-xl));
 	border-radius: var(--wpds-border-radius-sm);
 }
@@ -47,7 +49,7 @@
 	gap: var(--wpds-dimension-gap-xs);
 	align-items: center;
 	width: 100%;
-	height: 32px;
+	height: var(--row-height);
 	padding: 0;
 	border: 0;
 	border-radius: var(--wpds-border-radius-sm);
@@ -218,7 +220,7 @@
 	flex: none;
 	gap: var(--wpds-dimension-gap-xs);
 	align-items: center;
-	height: 32px;
+	height: var(--row-height);
 	margin-inline: var(--wpds-dimension-padding-sm);
 	/* Its icon is below those of the rows, which have a handle. */
 	padding: 0;
@@ -338,6 +340,11 @@
 	color: inherit;
 	font: inherit;
 	outline: 0;
+
+	@media (max-width: 782px) {
+		/* stylelint-disable-next-line declaration-property-value-disallowed-list -- iOS zooms into a field with smaller text. */
+		font-size: 16px;
+	}
 }
 
 .admin-app__picker:has(input:focus) {
@@ -523,6 +530,11 @@
 	flex: none;
 	max-height: 45%;
 	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+
+	/* What a theme has at the bottom of the window, such as a search, would be on top of the header. */
+	> iframe {
+		height: 900px;
+	}
 }
 
 /* A phone shows the menu of the site behind a button. */
@@ -547,6 +559,30 @@
 
 .admin-app__menu-fields :is(h3, p, ul) {
 	margin: 0;
+}
+
+/* "More" is in line with the fields above it, and its arrow is next to it. */
+.admin-app__menu-fields .dataforms-layouts-card__field.dataforms-layouts-card__field {
+	display: block;
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+	overflow: visible;
+
+	> :first-child > * {
+		width: fit-content;
+		gap: var(--wpds-dimension-gap-xs);
+		padding: var(--wpds-dimension-padding-xs) 0;
+	}
+
+	.dataforms-layouts-card__field-header-content > * {
+		font: var(--wp-admin-text-label);
+	}
+
+	> :nth-child(2) > * {
+		padding: var(--wpds-dimension-padding-md) 0 0;
+	}
 }
 
 .admin-app__menu-fields h3 {
@@ -587,4 +623,20 @@
 	display: flex;
 	gap: var(--wpds-dimension-gap-sm);
 	justify-content: flex-end;
+}
+
+/* A finger needs more room than a pointer, because the rows lie next to each other. */
+@media (pointer: coarse) {
+	.admin-app__menu {
+		--row-height: 44px;
+	}
+
+	.admin-app__menu-item .components-dropdown-menu__toggle.components-dropdown-menu__toggle {
+		width: 40px;
+		height: 40px;
+	}
+
+	.admin-app__picker li {
+		min-height: var(--row-height);
+	}
 }

@@ -326,7 +326,7 @@ test.describe( 'Navigation in the admin app', () => {
 			const link = getPreview( page ).getByText( 'People & places' );
 			await expect( link ).toBeVisible();
 
-			await page.getByRole( 'radio', { name: 'Visual' } ).click();
+			await page.getByRole( 'radio', { name: 'Site' } ).click();
 			await getPreview( page ).getByText( 'Contact' ).click();
 			await expect( getItem( page, 'Contact' ) ).toHaveAttribute(
 				'aria-current',
@@ -525,6 +525,59 @@ test.describe( 'Navigation in the admin app', () => {
 			expect(
 				menus.filter( ( { title } ) => title.raw === 'Footer menu' )
 			).toHaveLength( 1 );
+		} );
+
+		test( 'shows a menu at the end of a page above its fields', async ( {
+			admin,
+			page,
+			requestUtils,
+			muPlugin,
+		} ) => {
+			await addPagePlugin(
+				page,
+				muPlugin,
+				'e2e-menu-at-the-end',
+				`add_filter( 'render_block_core/template-part', fn( $html, $block ) =>
+					'header' === ( $block['attrs']['slug'] ?? '' ) ? '<div style="height: 2000px"></div>' . $html : '', 10, 2 );
+				add_filter( 'render_block_core/query', '__return_empty_string' );`
+			);
+			await openMenu( { admin, requestUtils } );
+			await getItem( page, 'Contact' ).click();
+			const strip = page.locator( `${ SCREEN } .admin-app__canvas` );
+			// The frame is smaller than its page, so the places in it need the same factor.
+			const isInside = () =>
+				strip.evaluate( ( element ) => {
+					const frame = element.querySelector( 'iframe' );
+					const box = element.getBoundingClientRect();
+					const outer = frame.getBoundingClientRect();
+					const link = Array.from(
+						frame.contentDocument.querySelectorAll(
+							'[data-menu-item] a'
+						)
+					).find( ( { textContent } ) =>
+						textContent.includes( 'Contact' )
+					);
+					if ( ! link ) {
+						return false;
+					}
+					const { top, bottom } = link.getBoundingClientRect();
+					const scale = outer.height / frame.offsetHeight;
+					return (
+						outer.top + top * scale >= box.top &&
+						outer.top + bottom * scale <= box.bottom
+					);
+				} );
+			await expect.poll( isInside ).toBe( true );
+
+			// The whole site starts at its place again.
+			await page.getByRole( 'radio', { name: 'Site' } ).click();
+			await expect
+				.poll( () =>
+					strip
+						.locator( 'iframe' )
+						.evaluate( ( frame ) => frame.offsetTop )
+				)
+				.toBe( 0 );
 		} );
 
 		test( 'shows no old results when a search does not work', async ( {

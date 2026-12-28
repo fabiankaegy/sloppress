@@ -37,6 +37,47 @@ final class WP_Login_Limit {
 	const TRIES_BEFORE_EMAIL = 10;
 
 	/**
+	 * Emails with a code for each user and hour, and for each of their addresses on the internet.
+	 */
+	const EMAILS             = 20;
+	const EMAILS_PER_ADDRESS = 5;
+
+	/**
+	 * Takes one email with a code.
+	 *
+	 * Someone else who knows the password can use up the emails of their own address, but not at once those of the user.
+	 *
+	 * @param WP_User $user The user.
+	 * @return bool Whether it can be sent.
+	 */
+	public static function take_email( WP_User $user ): bool {
+		// After a new password, the user has a new number of emails, see end_wait().
+		$key   = 'login_emails_' . md5( $user->ID . '|' . ( $_SERVER['REMOTE_ADDR'] ?? '' ) . '|' . self::read( $user->ID )['ended'] );
+		$count = (int) get_site_transient( $key ) + 1;
+		if ( $count > self::EMAILS_PER_ADDRESS ) {
+			return false;
+		}
+
+		$hour  = intdiv( time(), HOUR_IN_SECONDS );
+		$state = self::change(
+			"_login_emails_$user->ID",
+			static function ( array $state ) use ( $hour ) {
+				$count = $state['from'] === $hour ? $state['count'] + 1 : 1;
+				return $count > self::EMAILS ? null : array(
+					'from'  => $hour,
+					'count' => $count,
+				);
+			}
+		);
+		if ( ! $state ) {
+			return false;
+		}
+
+		set_site_transient( $key, $count, HOUR_IN_SECONDS );
+		return true;
+	}
+
+	/**
 	 * Takes one try. Call give_back() when the answer is right or when it was none, and clear() when the user is in.
 	 *
 	 * @param WP_User $user The user.
@@ -121,20 +162,25 @@ final class WP_Login_Limit {
 	}
 
 	/**
-	 * Ends the wait after a new password, once a day.
+	 * Ends the wait after a new password, once a day, also the one for new emails with a code.
 	 *
 	 * The wrong answers still count, so whoever can read the emails of the user gets five more tries, and not more.
 	 *
 	 * @param WP_User $user The user.
 	 */
 	public static function end_wait( WP_User $user ): void {
-		self::change(
+		$emails    = "_login_emails_$user->ID";
+		$has_sent  = self::parse( self::read_row( $emails ) )['count'] > 0;
+		$has_ended = self::change(
 			self::get_name( $user->ID ),
-			static fn( array $state ) => $state['from'] <= time() || $state['ended'] > time() - DAY_IN_SECONDS ? null : array(
+			static fn( array $state ) => ( $state['from'] <= time() && ! $has_sent ) || $state['ended'] > time() - DAY_IN_SECONDS ? null : array(
 				'from'  => 0,
 				'ended' => time(),
 			)
 		);
+		if ( $has_ended && $has_sent ) {
+			self::change( $emails, static fn() => array( 'count' => 0 ) );
+		}
 	}
 
 	/**
@@ -149,7 +195,7 @@ final class WP_Login_Limit {
 
 		$table = self::get_table();
 		for ( $i = 0; $i < 50; $i++ ) {
-			$old   = $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', $table, $name ) );
+			$old   = self::read_row( $name );
 			$state = self::parse( $old );
 			$new   = $change( $state );
 			if ( ! $new ) {
@@ -182,9 +228,13 @@ final class WP_Login_Limit {
 	 *                                             about them, and of the last new password that has ended a wait.
 	 */
 	public static function read( int $user_id ): array {
+		return self::parse( self::read_row( self::get_name( $user_id ) ) );
+	}
+
+	private static function read_row( string $name ): ?string {
 		global $wpdb;
 
-		return self::parse( $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', self::get_table(), self::get_name( $user_id ) ) ) );
+		return $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', self::get_table(), $name ) );
 	}
 
 	private static function parse( ?string $value ): array {

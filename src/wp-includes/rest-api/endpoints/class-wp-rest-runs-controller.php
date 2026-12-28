@@ -80,13 +80,38 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 					'callback'            => array( $this, 'create_item' ),
 					'permission_callback' => array( $this, 'get_item_permissions_check' ),
 					'args'                => array(
-						'type'  => array(
+						'type'       => array(
 							'description' => __( 'Name of the run type.' ),
 							'type'        => 'string',
 							'required'    => true,
 						),
-						'input' => array( 'description' => __( 'What the work is about.' ) ),
-						'key'   => array(
+						'input'      => array( 'description' => __( 'What the work is about.' ) ),
+						'title'      => array(
+							'description' => __( 'What people read in a list of runs.' ),
+							'type'        => 'string',
+							'maxLength'   => 200,
+						),
+						'context'    => array(
+							'description'          => __( 'Where the request started, such as the post that is open.' ),
+							'type'                 => 'object',
+							'properties'           => array(
+								'object' => array(
+									'type'       => 'object',
+									'properties' => array(
+										'type' => array( 'type' => 'string' ),
+										'id'   => array( 'type' => array( 'integer', 'string' ) ),
+									),
+								),
+								'block'  => array( 'type' => 'string' ),
+							),
+							'additionalProperties' => false,
+						),
+						'time_limit' => array(
+							'description' => __( 'How many seconds it may work until a person decides if it goes on. The site has a highest value, and an app gets the default of the site at most.' ),
+							'type'        => 'integer',
+							'minimum'     => MINUTE_IN_SECONDS,
+						),
+						'key'        => array(
 							'description' => __( 'A second request with the same key returns the first run.' ),
 							'type'        => 'string',
 							'maxLength'   => 200,
@@ -210,7 +235,8 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 			$run = new WP_Run( $row );
 			// An app only sees what it started itself.
 			if ( WP_Run_Owner::can_work( $run ) ) {
-				$items[] = $this->describe( $run );
+				// The request and the result can be long, and are for the one that is open.
+				$items[] = array_diff_key( $this->describe( $run ), array_flip( array( 'input', 'result' ) ) );
 			}
 		}
 		return new WP_REST_Response( $items );
@@ -231,12 +257,24 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 		}
 
 		$args = array( 'watched' => true );
-		if ( isset( $request['key'] ) ) {
-			$args['key'] = $request['key'];
+		foreach ( array( 'key', 'title', 'context', 'time_limit' ) as $name ) {
+			if ( isset( $request[ $name ] ) ) {
+				$args[ $name ] = $request[ $name ];
+			}
 		}
 
 		$run = wp_start_run( $request['type'], $request['input'], $args );
-		return is_wp_error( $run ) ? $run : new WP_REST_Response( $this->describe( $run, 0 ), 201 );
+		if ( is_wp_error( $run ) ) {
+			return $run;
+		}
+
+		$data = $this->describe( $run, 0 );
+		if ( isset( $args['time_limit'] ) && $run->time_limit < $args['time_limit'] ) {
+			$data['time_limit_note'] = WP_Run_Owner::is_person()
+				? __( 'This is less time than you asked for, because the site does not allow more at once.' )
+				: __( 'This is less time than you asked for. Only a person who is logged in to the site can give more. If the time is not enough, the site asks them while the work goes on.' );
+		}
+		return new WP_REST_Response( $data, 201 );
 	}
 
 	/**
@@ -352,6 +390,10 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 	 * @param bool   $is_padded Whether each event fills a buffer.
 	 */
 	private function send_stream( WP_Run $run, int $after, string $dead, bool $is_padded ): void {
+		if ( PHP_SESSION_ACTIVE === session_status() ) {
+			// Otherwise, the other tabs of this person wait until the stream ends.
+			session_write_close();
+		}
 		// PHP goes on when the browser leaves, so that nothing gets lost.
 		ignore_user_abort( true );
 		while ( ob_get_level() > 0 && @ob_end_clean() ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Some buffers can not be removed.
@@ -425,10 +467,10 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 			}
 		};
 
-		$worked = WP_Run_Worker::work( $run->id, min( WP_Run_Worker::LIMIT_WITH_BROWSER, WP_Run_Worker::get_limit() ), $listener, $dead );
+		$worked = ! $run->is_waiting_for_long() && WP_Run_Worker::work( $run->id, min( WP_Run_Worker::LIMIT_WITH_BROWSER, WP_Run_Worker::get_limit() ), $listener, $dead );
 		$run->refresh();
 		$is_here = ! connection_aborted();
-		if ( $is_here && ! $run->is_over() && WP_Run_Owner::can_work( $run ) ) {
+		if ( $is_here && ! $run->is_over() && ! $run->is_waiting_for_long() && WP_Run_Owner::can_work( $run ) ) {
 			// Either this browser continues, or the current worker stops for it when it can.
 			WP_Run_Store::want( $run->id );
 		}
@@ -440,7 +482,7 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 			)
 		);
 
-		if ( $worked ) {
+		if ( $worked || $run->is_waiting_for_long() ) {
 			WP_Run_Worker::expect_at_end();
 		}
 	}
@@ -489,7 +531,14 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 			return $data;
 		}
 
-		$data         += array( 'input' => $run->input ) + $run->jsonSerialize();
+		$data         += array(
+			'title'      => $run->title,
+			'context'    => (object) $run->context,
+			'since'      => gmdate( 'Y-m-d\TH:i:s', $run->since ),
+			'changes'    => $run->count_changes(),
+			'time_limit' => $run->time_limit,
+			'input'      => $run->input,
+		) + $run->jsonSerialize();
 		$data['ahead'] = 'queued' === $run->state ? WP_Run_Store::count( 'running' ) + WP_Run_Store::count( 'queued', $run->since ) : 0;
 		if ( null !== $after ) {
 			$data['events'] = array_map( array( WP_Run::class, 'hide_private' ), $run->get_events( $after ) );
@@ -519,38 +568,58 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 			'title'      => 'run',
 			'type'       => 'object',
 			'properties' => array(
-				'id'        => $text( __( 'Unique identifier for the run.' ), array( 'format' => 'uuid' ) ),
-				'type'      => array( 'readonly' => false ) + $text( __( 'Name of the run type.' ) ),
-				'label'     => $text( __( 'Title of the run type.' ) ),
-				'state'     => $text( __( 'State of the run.' ), array( 'enum' => array( 'queued', 'running', 'waiting', 'completed', 'failed', 'canceled' ) ) ),
-				'author'    => array(
+				'id'              => $text( __( 'Unique identifier for the run.' ), array( 'format' => 'uuid' ) ),
+				'type'            => array( 'readonly' => false ) + $text( __( 'Name of the run type.' ) ),
+				'label'           => $text( __( 'Title of the run type.' ) ),
+				'state'           => $text( __( 'State of the run.' ), array( 'enum' => array( 'queued', 'running', 'waiting', 'completed', 'failed', 'canceled' ) ) ),
+				'author'          => array(
 					'description' => __( 'The ID of the user who started the run.' ),
 					'type'        => 'integer',
 					'readonly'    => true,
 				),
-				'created'   => $text( __( 'When the run was started, in GMT.' ), array( 'format' => 'date-time' ) ),
-				'input'     => array( 'description' => __( 'What the work is about. Only for the author, like everything that follows.' ) ),
-				'progress'  => array(
+				'created'         => $text( __( 'When the run was started, in GMT.' ), array( 'format' => 'date-time' ) ),
+				'title'           => array( 'readonly' => false ) + $text( __( 'What people read in a list of runs. Only for the author, like everything that follows.' ) ),
+				'context'         => array(
+					'description' => __( 'Where the request started, such as the post that is open.' ),
+					'type'        => 'object',
+				),
+				'since'           => $text( __( 'Since when it has this state, in GMT.' ), array( 'format' => 'date-time' ) ),
+				'changes'         => array(
+					'description' => __( 'Number of changes to the site.' ),
+					'type'        => 'integer',
+					'readonly'    => true,
+				),
+				'time_limit'      => array(
+					'description' => __( 'How many seconds it may work until a person decides if it goes on.' ),
+					'type'        => 'integer',
+				),
+				'time_limit_note' => array(
+					'description' => __( 'Why it is less than what was asked for. Only in the answer to the request that starts it.' ),
+					'type'        => 'string',
+					'readonly'    => true,
+				),
+				'input'           => array( 'description' => __( 'What the work is about. Not in lists.' ) ),
+				'progress'        => array(
 					'description' => __( 'The newest progress.' ),
 					'type'        => array( 'object', 'null' ),
 					'readonly'    => true,
 				),
-				'result'    => array(
-					'description' => __( 'What came out.' ),
+				'result'          => array(
+					'description' => __( 'What came out. Not in lists.' ),
 					'readonly'    => true,
 				),
-				'error'     => array( 'type' => array( 'string', 'null' ) ) + $text( __( 'Why it failed.' ) ),
-				'questions' => array(
-					'description' => __( 'Questions that wait for an answer, by name.' ),
+				'error'           => array( 'type' => array( 'string', 'null' ) ) + $text( __( 'Why it failed.' ) ),
+				'questions'       => array(
+					'description' => __( 'Questions that wait for an answer, by name. With one that has `is_early`, the work goes on meanwhile.' ),
 					'type'        => 'object',
 					'readonly'    => true,
 				),
-				'ahead'     => array(
+				'ahead'           => array(
 					'description' => __( 'How many runs come before this one.' ),
 					'type'        => 'integer',
 					'readonly'    => true,
 				),
-				'events'    => array(
+				'events'          => array(
 					'description' => __( 'What happened after the last event that the client knows. At most 500 events: ask again for the others.' ),
 					'type'        => 'array',
 					'readonly'    => true,
@@ -559,6 +628,7 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 						'properties' => array(
 							'seq'  => array( 'type' => 'integer' ),
 							'time' => array( 'type' => 'number' ),
+							'part' => array( 'type' => 'string' ),
 							'type' => array( 'type' => 'string' ),
 							'data' => array(),
 						),

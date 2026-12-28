@@ -4,7 +4,7 @@
  *
  * Three things do not know each other. A **connector** answers for one service (`provides` in
  * WP_Connector_Registry::register()). A **use** is a feature that needs something, such as documents to import
- * (wp_register_connector_use()). A person decides on Settings → Connectors which service a use gets, and
+ * (wp_register_connector_use()). A person decides on Settings → Connections which service a use gets, and
  * wp_ask_connector() brings them together.
  *
  *     add_action( 'init', function () {
@@ -205,9 +205,9 @@ function _wp_get_no_connector_error( string $problem ): WP_Error {
 	return new WP_Error(
 		'connector_not_connected',
 		array(
-			'none'   => __( 'No service is connected for this. An administrator can connect one in Settings → Connectors.' ),
-			'choose' => __( 'Several services are connected for this. An administrator has to choose one in Settings → Connectors.' ),
-			'gone'   => __( 'The service that was chosen for this is not connected anymore. An administrator can change that in Settings → Connectors.' ),
+			'none'   => __( 'No service is connected for this. An administrator can connect one in Settings → Connections.' ),
+			'choose' => __( 'Several services are connected for this. An administrator has to choose one in Settings → Connections.' ),
+			'gone'   => __( 'The service that was chosen for this is not connected anymore. An administrator can change that in Settings → Connections.' ),
 		)[ $problem ],
 		array( 'status' => 409 )
 	);

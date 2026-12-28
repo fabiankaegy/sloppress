@@ -4,7 +4,7 @@ import {
 	Button as WCButton,
 } from '@wordpress/components';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
-import { __, isRTL } from '@wordpress/i18n';
+import { __, isRTL, sprintf } from '@wordpress/i18n';
 import {
 	background,
 	backup,
@@ -211,10 +211,23 @@ export function StylesScreen( {
 			return;
 		}
 		change( async () => {
-			await state.save();
+			const removed = await state.save();
 			setHasSaved( true );
 			// This waits until the change is done, so the change can not wait for it.
 			void refreshScreen();
+			if ( removed.length ) {
+				return sprintf(
+					/* translators: %s: Names of settings, such as "color.background". */
+					__(
+						'Saved, but WordPress does not accept these values from your role: %s.'
+					),
+					removed
+						.map( ( place ) =>
+							place.replace( /^(styles|settings)\./, '' )
+						)
+						.join( ', ' )
+				);
+			}
 			return { content: __( 'Styles saved.' ), isVisible: true };
 		}, __( 'The styles could not be saved. Please try again.' ) );
 	}, [ change, state ] );

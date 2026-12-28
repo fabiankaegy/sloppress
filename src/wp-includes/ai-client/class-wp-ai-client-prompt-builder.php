@@ -21,6 +21,7 @@ use WordPress\AiClient\Providers\Models\DTO\ModelConfig;
 use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
 use WordPress\AiClient\Providers\ProviderRegistry;
 use WordPress\AiClient\Results\DTO\GenerativeAiResult;
+use WordPress\AiClient\Results\StreamedGenerativeAiResult;
 use WordPress\AiClient\Tools\DTO\FunctionDeclaration;
 use WordPress\AiClient\Tools\DTO\FunctionResponse;
 use WordPress\AiClient\Tools\DTO\WebSearch;
@@ -103,6 +104,9 @@ use WordPress\AiClient\Tools\DTO\WebSearch;
  * @method list<File>|WP_Error generate_speeches(?int $candidateCount = null) Generates multiple speech outputs from the prompt.
  * @method File|WP_Error generate_video() Generates a video from the prompt.
  * @method list<File>|WP_Error generate_videos(?int $candidateCount = null) Generates multiple videos from the prompt.
+ * @method StreamedGenerativeAiResult|WP_Error stream_generate_text_result() Streams a text result. Its chunks arrive while the model generates them.
+ * @method ModelInterface|WP_Error get_text_generation_model() Gets the model that generates the text for this prompt.
+ * @method StreamedGenerativeAiResult|WP_Error stream_resumable_text_result(?array $position = null) Streams a text result that another request can continue, where the model can do this. See wp_ai_client_generate_in_run().
  */
 class WP_AI_Client_Prompt_Builder extends WP_AI_Client_Builder {
 
@@ -131,6 +135,9 @@ class WP_AI_Client_Prompt_Builder extends WP_AI_Client_Builder {
 		'generate_speeches'             => true,
 		'generate_video'                => true,
 		'generate_videos'               => true,
+		'stream_generate_text_result'   => true,
+		'stream_resumable_text_result'  => true,
+		'get_text_generation_model'     => true,
 	);
 
 	/**
@@ -151,6 +158,96 @@ class WP_AI_Client_Prompt_Builder extends WP_AI_Client_Builder {
 		'is_supported_for_music_generation'          => true,
 		'is_supported_for_embedding_generation'      => true,
 	);
+
+	/**
+	 * Whether the next prompt starts with all of this one.
+	 *
+	 * @since 7.3.0
+	 */
+	private bool $is_continued = false;
+
+	/**
+	 * Says that the next prompt is going to start with all of this one, such as in a conversation.
+	 *
+	 * Providers can keep what they have read, and take much less money for it the next time. Many do that on their own. For
+	 * the others, the {@see 'wp_ai_client_cache_options'} filter says how to ask for it.
+	 *
+	 * It only helps when the start stays exactly the same: the instructions, the functions with their order, and all messages.
+	 * So there must be nothing in it that changes, such as the time.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return self The current instance for method chaining.
+	 */
+	public function will_be_continued(): self {
+		$this->is_continued = true;
+		return $this;
+	}
+
+	/**
+	 * Adds what the provider needs to keep the prompt, right before it is sent.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string            $name      The method name.
+	 * @param array<int, mixed> $arguments The arguments.
+	 * @return mixed The result.
+	 */
+	public function __call( string $name, array $arguments ) {
+		if ( $this->is_continued && 'get_text_generation_model' !== $name && isset( self::$generating_methods[ $name ] ) ) {
+			$this->is_continued = false;
+			$this->add_cache_options();
+		}
+		return parent::__call( $name, $arguments );
+	}
+
+	/**
+	 * Adds the options with which a provider keeps the prompt.
+	 *
+	 * @since 7.3.0
+	 */
+	private function add_cache_options(): void {
+		$model = ( clone $this )->get_text_generation_model();
+		if ( is_wp_error( $model ) ) {
+			// Sending the prompt finds the same error.
+			return;
+		}
+
+		/**
+		 * Filters the options with which a provider keeps a prompt that is going to be continued.
+		 *
+		 * This is for the plugin of a provider that only does it when a request asks for it. They are added to the custom
+		 * options of the prompt, see ModelConfig::setCustomOption(). By default, there are none.
+		 *
+		 * The provider can keep the text for longer with such an option. Look at its terms when the site has promised
+		 * something else.
+		 *
+		 * Example:
+		 *
+		 *     add_filter(
+		 *         'wp_ai_client_cache_options',
+		 *         static fn( $options, $model, $provider ) => 'acme' === $provider->getId() ? array( 'keep_prompt' => true ) : $options,
+		 *         10,
+		 *         3
+		 *     );
+		 *
+		 * @since 7.3.0
+		 *
+		 * @param array<string, mixed> $options  The options, by the name that the provider has for them.
+		 * @param ModelMetadata        $model    The model that gets the prompt.
+		 * @param ProviderMetadata     $provider Its provider.
+		 */
+		$options = (array) apply_filters( 'wp_ai_client_cache_options', array(), $model->metadata(), $model->providerMetadata() );
+		if ( $options ) {
+			// They count when a model is chosen, so another provider could get the whole conversation, with these options.
+			$this->using_model( $model );
+			// Merging a config would lose them when the prompt has custom options already.
+			$config = ( fn() => $this->modelConfig )->call( $this->get_builder_callable( 'usingModelConfig' )[0] ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- The library has this name.
+			foreach ( array_diff_key( $options, $config->getCustomOptions() ) as $key => $value ) {
+				$config->setCustomOption( (string) $key, $value );
+			}
+		}
+	}
 
 	/**
 	 * Registers WordPress abilities as function declarations for the AI model.

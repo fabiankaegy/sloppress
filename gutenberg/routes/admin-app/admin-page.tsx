@@ -75,7 +75,7 @@ function AdminNavigation( {
 				render={ <ul role="list" /> }
 				direction="row"
 				align="center"
-				gap="md"
+				gap="xl"
 				className="admin-app__page-nav-list"
 			>
 				{ items.map( ( item ) => (
@@ -183,6 +183,7 @@ export function AdminPage( {
 							{ title && (
 								<Text
 									className="admin-app__page-header-title"
+									dir="auto"
 									render={ <HeadingTag /> }
 									variant="heading-lg"
 								>

@@ -514,3 +514,11 @@
 .admin-app__theme-footer > .admin-app__theme-link {
 	margin-inline-end: auto;
 }
+
+/* On a phone, the link has a line of its own, so that the buttons stay together. */
+@media (max-width: 600px) {
+	.admin-app__theme-footer > .admin-app__theme-link {
+		flex-basis: 100%;
+		justify-content: flex-start;
+	}
+}
