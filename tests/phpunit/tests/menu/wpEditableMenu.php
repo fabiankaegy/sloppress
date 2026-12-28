@@ -85,11 +85,43 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 			. '<!-- wp:navigation-submenu {"label":"More","kind":"custom"} --><!-- wp:navigation-link {"label":"Below","url":"/below"} /--><!-- /wp:navigation-submenu -->'
 			. '<!-- wp:social-links --><ul class="wp-block-social-links"><!-- wp:social-link {"url":"https://example.org","service":"mastodon"} /--></ul><!-- /wp:social-links -->'
 			. '<!-- wp:my/unknown {"a":1} --><p>Kept</p><!-- /wp:my/unknown -->';
-		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		if ( is_multisite() ) {
+			// Everybody else has the filter for HTML in a network. See the next test.
+			grant_super_admin( get_current_user_id() );
+			kses_init();
+		}
+		$menu = new WP_Block_Menu( $this->create_block_menu( $content ) );
 
 		$this->save( $menu, $menu->get_items() );
 
 		$this->assertSame( $content, get_post( $menu->id )->post_content );
+	}
+
+	/**
+	 * For someone without `unfiltered_html`, WordPress saves `&` in the attributes of all blocks as `&amp;`.
+	 */
+	public function test_the_filter_for_html_changes_a_menu_like_any_other_post_and_only_once() {
+		$content = '<!-- wp:navigation-link {"label":"Course","url":"https://example.org/?a=1\u0026b=2"} /-->';
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		$post    = self::factory()->post->create();
+
+		kses_init_filters();
+		wp_update_post(
+			wp_slash(
+				array(
+					'ID'           => $post,
+					'post_content' => $content,
+				)
+			)
+		);
+		$expected = get_post( $post )->post_content;
+		$this->assertStringContainsString( '?a=1\u0026amp;b=2', $expected );
+
+		$this->save( $menu, $menu->get_items() );
+		$this->assertSame( $expected, get_post( $menu->id )->post_content );
+		$this->save( $menu, $menu->get_items() );
+		$this->assertSame( $expected, get_post( $menu->id )->post_content );
+		$this->assertStringContainsString( 'href="https://example.org/?a=1&#038;b=2"', do_blocks( $expected ) );
 	}
 
 	public function test_an_item_is_a_submenu_only_while_it_has_items_or_no_address() {
@@ -396,6 +428,8 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 	 */
 	public function test_a_new_page_is_added_without_filtering_the_rest_of_the_menu() {
 		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html -->';
+		// In a network, the filter is there already, and somebody else has saved the menu.
+		kses_remove_filters();
 		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
 		$this->save( $menu, $menu->get_items(), array( 'hasNewPages' => true ) );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
