@@ -248,6 +248,8 @@
 
 	svg {
 		flex: none;
+		/* The circle has some room in its icon, and is in line with the text above and below. */
+		margin-inline-start: calc(-1 * var(--wpds-dimension-gap-xs));
 		fill: var(--wpds-color-foreground-content-success);
 	}
 }

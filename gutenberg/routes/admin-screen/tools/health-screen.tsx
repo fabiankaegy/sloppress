@@ -8,7 +8,6 @@ import {
 	useAdminScreen,
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
-import { Badge } from '@wordpress/ui';
 import { getScore } from '../dashboard/widgets/site-health';
 import { getNavigation } from '../tabs';
 import { Disclosure } from './disclosure';
@@ -139,16 +138,6 @@ const COUNT_LABELS: Record< HealthStatus, ( count: number ) => string > = {
 		),
 };
 
-const DESCRIPTIONS = {
-	critical: __(
-		'Critical issues are items that may have a high impact on your site’s performance or security. Resolving these issues should be prioritized.'
-	),
-	recommended: __(
-		'Recommended items are considered beneficial to your site, although not as important to prioritize as a critical issue. They may include improvements in areas such as security, performance, and user experience.'
-	),
-	good: null,
-};
-
 /**
  * What the results say about the site.
  *
@@ -207,7 +196,9 @@ function ResultRow( { entry }: { entry: Entry } ) {
 				</>
 			}
 			detail={
-				badge?.label && <Badge intent="draft">{ badge.label }</Badge>
+				badge?.label && (
+					<span className="admin-app__badge">{ badge.label }</span>
+				)
 			}
 		>
 			{ description === undefined ? (
@@ -295,7 +286,6 @@ export function HealthScreen( { screen, tool }: ToolProps< Health > ) {
 				{ issues.map( ( status ) => (
 					<section key={ status }>
 						<h2>{ COUNT_LABELS[ status ]( counts[ status ] ) }</h2>
-						<p>{ DESCRIPTIONS[ status ] }</p>
 						<ResultList
 							entries={ entries.filter(
 								( entry ) => entry.status === status

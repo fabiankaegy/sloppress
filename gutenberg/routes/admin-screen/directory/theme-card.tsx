@@ -37,15 +37,18 @@ export const getByline = ( author: string ) =>
  * @param props
  * @param props.theme  The theme.
  * @param props.isBusy Whether its action runs.
+ * @param props.isMain Whether it is the main button.
  * @param props.onRun  Runs its action.
  */
 export function ThemeAction( {
 	theme: { slug, name, action, isInstalled },
 	isBusy,
+	isMain,
 	onRun,
 }: {
 	theme: Theme;
 	isBusy: boolean;
+	isMain?: boolean;
 	onRun: Run;
 } ) {
 	if ( action?.isActive ) {
@@ -58,6 +61,7 @@ export function ThemeAction( {
 		<ItemButton
 			action={ action }
 			isBusy={ isBusy }
+			isMain={ isMain }
 			onRun={ ( current ) => onRun( slug, name, current ) }
 		/>
 	);

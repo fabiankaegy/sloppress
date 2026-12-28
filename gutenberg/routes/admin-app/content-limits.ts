@@ -1,6 +1,6 @@
 /** The text that has no room, and the ones that already have a tooltip because of that. */
 const LIMITED =
-	'.dataviews-title-field, .admin-post-list__title-text, .admin-app__title-text, .admin-app__title-detail, .admin-post-list__author, .dataviews-view-table__cell-content-wrapper, .admin-app__plugin-html, .admin-app__clamped, .admin-app__action-label';
+	'.dataviews-title-field, .admin-post-list__title-text, .admin-app__title-text, .admin-app__title-detail, .admin-post-list__author, .dataviews-view-table__cell-content-wrapper, .admin-app__plugin-html, .admin-app__clamped, .plugin-description, .theme-description, .admin-app__action-label';
 const HAS_TOOLTIP = 'data-has-full-text';
 
 /** Longer tooltips cover too much, and the text is on the screen of the item. */
