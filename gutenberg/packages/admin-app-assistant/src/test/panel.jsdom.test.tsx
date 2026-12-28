@@ -419,3 +419,156 @@ describe( 'a request', () => {
 		expect( onClose ).toHaveBeenCalled();
 	} );
 } );
+
+describe( 'a question', () => {
+	const ask = ( question: any, more: any = {} ) => {
+		const sent: unknown[] = [];
+		answers.answer = ( { answer } ) => {
+			sent.push( answer );
+			return {};
+		};
+		vi.mocked( watchRun ).mockReturnValue( new Promise( () => {} ) );
+		open( [
+			turn( {
+				state: 'waiting',
+				items: [
+					{
+						type: 'question',
+						id: 'q-1',
+						question,
+						answer: null,
+						at: null,
+						...more,
+					},
+				],
+			} ),
+		] );
+		return sent;
+	};
+
+	it( 'has likely answers as buttons, and room for another one', async () => {
+		const sent = ask( {
+			message: 'How long?',
+			is_from_model: true,
+			fields: { answer: { type: 'string', examples: [ 'Short' ] } },
+			required: [ 'answer' ],
+		} );
+		await screen.findByText( /Never tell it a password/ );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Something else…' } )
+		);
+		const field = screen.getByRole( 'textbox', { name: 'Your answer' } );
+		expect(
+			screen.getByRole( 'button', { name: 'Answer' } )
+		).toHaveAttribute( 'aria-disabled', 'true' );
+		fireEvent.change( field, { target: { value: 'As long as needed' } } );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Answer' } ) );
+		await waitFor( () =>
+			expect( sent ).toEqual( [
+				{
+					action: 'accept',
+					content: { answer: 'As long as needed' },
+				},
+			] )
+		);
+		expect( screen.getByText( 'As long as needed' ) ).toBeVisible();
+	} );
+
+	it( 'shows all things before somebody can agree to them', async () => {
+		const items = Array.from( { length: 10 }, ( _, index ) => ( {
+			id: `i-${ index }`,
+			message: `Publish number ${ index }?`,
+		} ) );
+		const sent = ask( {
+			message: 'Publish these?',
+			items,
+			button: 'Publish',
+		} );
+		const publish = await screen.findByRole( 'button', {
+			name: 'Publish (10)',
+		} );
+		expect( screen.getAllByRole( 'checkbox' ) ).toHaveLength( 8 );
+		fireEvent.click( publish );
+		expect( screen.getAllByRole( 'checkbox' ) ).toHaveLength( 10 );
+		expect( sent ).toEqual( [] );
+		fireEvent.click(
+			screen.getByRole( 'checkbox', { name: 'Publish number 9?' } )
+		);
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Publish (9)' } )
+		);
+		await waitFor( () => expect( sent ).toHaveLength( 1 ) );
+		expect( ( sent[ 0 ] as any ).content.items ).not.toContain( 'i-9' );
+	} );
+
+	it( 'says no', async () => {
+		const sent = ask( {
+			message: 'Delete “Old” for good?',
+			button: 'Delete',
+			is_destructive: true,
+			parts: {
+				heading: 'Delete “Old” for good?',
+				notes: 'It has <b>2</b> comments.',
+			},
+		} );
+		expect(
+			await screen.findByText( 'It has <b>2</b> comments.' )
+		).toBeVisible();
+		fireEvent.click( screen.getByRole( 'button', { name: 'No' } ) );
+		await waitFor( () =>
+			expect( sent ).toEqual( [ { action: 'decline' } ] )
+		);
+	} );
+} );
+
+describe( 'pages to tick', () => {
+	it( 'goes on with the ones that somebody leaves ticked', async () => {
+		const page = ( id: number ) => ( {
+			state: 'ready',
+			kind: 'page',
+			data: {
+				id,
+				title: `Page ${ id }`,
+				status: '',
+				viewUrl: 'http://localhost/',
+				editUrl: '',
+			},
+		} );
+		answers.references = () => ( {
+			'page:1': page( 1 ),
+			'page:2': page( 2 ),
+			'page:3': { state: 'hidden' },
+		} );
+		const said: string[] = [];
+		answers[ 'conversations/c-1' ] = () => ( {} );
+		open( [
+			turn( {
+				items: [ { type: 'text', id: 'm', text: '[[pages 1 2 3]]' } ],
+			} ),
+		] );
+		const second = await screen.findByRole( 'checkbox', {
+			name: 'Page 2',
+		} );
+		expect(
+			screen.getByRole( 'checkbox', { name: 'Page' } )
+		).toHaveAttribute( 'aria-disabled', 'true' );
+		const load = answers[ 'conversations/c-1' ];
+		answers[ 'conversations/c-1' ] = ( data ) => {
+			if ( data?.text ) {
+				said.push( data.text );
+				return {
+					conversation: 'c-1',
+					turn: 'turn-2',
+					is_new: true,
+					state: 'queued',
+				};
+			}
+			return load( data );
+		};
+		fireEvent.click( second );
+		fireEvent.click( screen.getByRole( 'button', { name: /Go on with/ } ) );
+		await waitFor( () =>
+			expect( said ).toEqual( [ 'Go on with these: [[pages 1]]' ] )
+		);
+	} );
+} );

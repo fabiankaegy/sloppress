@@ -146,6 +146,23 @@ class Assistant_Example_Model extends AbstractOpenAiCompatibleTextGenerationMode
 			return array( 'text' => "$text Visitors see {$old} until you publish this.\n\n[[change {$proposal[1]}]]" . ( $others ? "\n\nIt is also in $others." : '' ) );
 		}
 
+		if ( preg_match( '/\[\[pages ([\d ]+)\]\]/', $request, $chosen ) ) {
+			$count = count( explode( ' ', trim( $chosen[1] ) ) );
+			if ( ! $results ) {
+				return array(
+					'text' => 'One question first, because only you know it.',
+					'call' => array(
+						'core/person-ask',
+						array(
+							'question' => 'How should the new texts sound?',
+							'choices'  => array( 'Short and plain', 'With all details' ),
+						),
+					),
+				);
+			}
+			return array( 'text' => "This is where the example ends. An AI would write the texts for $count " . ( 1 === $count ? 'page' : 'pages' ) . ' now, and each one would be a suggestion that waits for you.' );
+		}
+
 		foreach ( array(
 			'no_alt_text' => array( '/alternative text|alt text/i', 'These have images without an alternative text. Somebody who can not see them does not know what is there.', 'Every image has an alternative text.' ),
 			'unfinished'  => array( '/lead nowhere|broken|unfinished/i', 'These have a button or a link that leads nowhere, or a second main heading.', 'I found no button and no link that leads nowhere.' ),
@@ -157,7 +174,7 @@ class Assistant_Example_Model extends AbstractOpenAiCompatibleTextGenerationMode
 				return array( 'call' => array( 'core/content-blocks-query', array( 'where' => array( 'only' => $only ) ) ) );
 			}
 			$items = array_slice( array_filter( $results[0]['items'] ?? array(), static fn( $item ) => is_int( $item['id'] ) ), 0, 8 );
-			return array( 'text' => $items ? "$found\n\n" . implode( "\n", array_map( static fn( $item ) => "- [[page {$item['id']}]]", $items ) ) : $nothing );
+			return array( 'text' => $items ? "$found\n\n[[pages " . implode( ' ', array_column( $items, 'id' ) ) . ']]' : $nothing );
 		}
 
 		if ( ! $results ) {

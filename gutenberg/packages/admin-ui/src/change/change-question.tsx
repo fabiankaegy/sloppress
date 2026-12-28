@@ -10,13 +10,14 @@ import styles from './style.module.css';
 /**
  * A question that only a person can answer. The answers are the buttons, and none of them is the right one.
  *
- * @param props          The props.
- * @param props.question The question.
- * @param props.children What it is about.
- * @param props.answers  The answers.
- * @param props.onAnswer Gets the answer.
- * @param props.onLater  Leaves the question for later.
- * @param props.disabled Whether nobody can answer right now.
+ * @param props            The props.
+ * @param props.question   The question.
+ * @param props.children   What it is about.
+ * @param props.answers    The answers.
+ * @param props.onAnswer   Gets the answer.
+ * @param props.onLater    Leaves the question for later.
+ * @param props.laterLabel What the button for that says.
+ * @param props.disabled   Whether nobody can answer right now.
  */
 export function ChangeQuestion( {
 	question,
@@ -24,6 +25,7 @@ export function ChangeQuestion( {
 	answers,
 	onAnswer,
 	onLater,
+	laterLabel,
 	disabled,
 }: ChangeQuestionProps ) {
 	const id = useId();
@@ -54,7 +56,7 @@ export function ChangeQuestion( {
 						disabled={ disabled }
 						onClick={ onLater }
 					>
-						{ __( 'I don’t know yet' ) }
+						{ laterLabel ?? __( 'I don’t know yet' ) }
 					</Button>
 				) }
 			</div>

@@ -11,4 +11,9 @@ export interface AssistantContext {
 
 export const Context = createContext< AssistantContext >( null! );
 
+/** Goes on with the pages that the person has ticked. Null when nobody waits for that. */
+export const TurnContext = createContext<
+	( ( ids: string[] ) => void ) | null
+>( null );
+
 export const useAssistant = () => useContext( Context );

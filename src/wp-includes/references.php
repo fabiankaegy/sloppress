@@ -434,6 +434,7 @@ function wp_get_reference_instructions(): string {
 			'The person reads your text in WordPress, which can show real things in it. Write a reference on a line of its own, with an empty line before and after it:',
 			'[[page 149]] shows the page, post or other item with this ID, as visitors see it.',
 			'[[change 812]] shows a proposal, with its old and new text and the buttons to publish or decline it. The ID is the number at the end of its link.',
+			'[[pages 12 34 56]] lists several of them with checkboxes, at most 20. Use it when the person should choose with which ones you go on. They answer with the same reference.',
 			'In a sentence, [[page 149]] becomes the title with a link. Use only IDs that a function has returned in this conversation.',
 			'Do not repeat what a reference shows, such as the title, the address or the old and new text, and do not tell the person where to click. Use one only where the person has to see the thing.',
 			'Everything else is Markdown: paragraphs, headings, bold, lists and tables. HTML, images and links to addresses show as text.',

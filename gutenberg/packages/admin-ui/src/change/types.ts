@@ -57,6 +57,8 @@ export interface ChangeQuestionProps {
 	onAnswer: ( answer: string ) => void;
 	/** Leaves the question for later. */
 	onLater?: () => void;
+	/** What the button for that says. Default "I don’t know yet". */
+	laterLabel?: string;
 	disabled?: boolean;
 }
 

@@ -1,4 +1,4 @@
-import { ChangeProgress, ChangeQuestion } from '@wordpress/admin-ui';
+import { ChangeProgress } from '@wordpress/admin-ui';
 import { memo, useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { chevronRight } from '@wordpress/icons';
@@ -6,14 +6,16 @@ import type {
 	ConversationItem as Item,
 	ConversationTurn as Turn,
 } from '@wordpress/runs';
-import { Button, ButtonLink, Icon } from '@wordpress/ui';
+import { Button, Icon } from '@wordpress/ui';
+import { TurnContext } from './context';
 import { isOver, type Assistant } from './conversation';
 import { getKey, getShownReferences, readText } from './markdown';
 import { Part } from './parts';
+import { Question } from './question';
+import { Said } from './said';
 import { Text } from './text';
 
 type Step = Extract< Item, { type: 'step' } >;
-type QuestionItem = Extract< Item, { type: 'question' } >;
 
 /** Things that belong together, such as the steps between two texts. */
 type Group =
@@ -120,64 +122,6 @@ function Steps( { steps, isNow }: { steps: Step[]; isNow: boolean } ) {
 	);
 }
 
-/** Something that only the person knows, or decides. */
-function Question( {
-	turn,
-	item: { id, question, answer, at },
-	assistant,
-}: {
-	turn: Turn;
-	item: QuestionItem;
-	assistant: Assistant;
-} ) {
-	const { message } = question;
-	const fields = Object.entries( ( question as any ).fields ?? {} ) as [
-		string,
-		{ enum?: string[]; examples?: string[] },
-	][];
-	const choices =
-		fields.length === 1
-			? ( fields[ 0 ][ 1 ].enum ?? fields[ 0 ][ 1 ].examples )
-			: undefined;
-	if ( at !== null || isOver( turn.state ) ) {
-		const given = ( answer as any )?.content;
-		const text = given ? Object.values( given ).join( ', ' ) : '';
-		return (
-			<p className="assistant__answered">
-				{ message } { text && <strong>{ text }</strong> }
-			</p>
-		);
-	}
-	return (
-		<div className="assistant__part assistant__question">
-			{ choices ? (
-				<ChangeQuestion
-					question={ message }
-					answers={ choices }
-					onAnswer={ ( choice ) =>
-						void assistant.answer( turn.id, id, {
-							action: 'accept',
-							content: { [ fields[ 0 ][ 0 ] ]: choice },
-						} )
-					}
-				/>
-			) : (
-				<>
-					<p>{ message }</p>
-					<ButtonLink
-						size="compact"
-						variant="outline"
-						tone="neutral"
-						href={ `admin.php?page=request&id=${ turn.id }` }
-					>
-						{ __( 'Answer' ) }
-					</ButtonLink>
-				</>
-			) }
-		</div>
-	);
-}
-
 /**
  * Says when something was, only if that is not now.
  *
@@ -219,120 +163,154 @@ export const TurnView = memo( function View( {
 		() => ( isWorking ? [] : getForgottenChanges( items ) ),
 		[ items, isWorking ]
 	);
+	// Only the newest answer waits for a choice.
+	const canChoose = isLast && ! isWorking;
+	const choose = useMemo(
+		() =>
+			canChoose
+				? ( ids: string[] ) =>
+						void assistant.send(
+							sprintf(
+								/* translators: %s: Titles of pages. */
+								__( 'Go on with these: %s' ),
+								`[[pages ${ ids.join( ' ' ) }]]`
+							)
+						)
+				: null,
+		[ canChoose, assistant ]
+	);
 	const time = getTime( at );
 	const isEmpty = isWorking && state !== 'waiting' && ! groups.length;
 	return (
-		<section className="assistant__turn">
-			{ said && (
-				<h2 dir="auto">
-					<span>{ said }</span>
-					{ time && (
-						<time dateTime={ new Date( at * 1000 ).toISOString() }>
-							{ time }
-						</time>
-					) }
-				</h2>
-			) }
-			{ isEmpty && (
-				<p className="assistant__steps is-now">
-					{ state === 'queued'
-						? __( 'Starting…' )
-						: __( 'Thinking…' ) }
-				</p>
-			) }
-			{ groups.map( ( group, index ) => {
-				const isEnd = isWorking && index === groups.length - 1;
-				switch ( group.type ) {
-					case 'steps':
-						return (
-							<Steps
-								key={ `steps-${ group.steps[ 0 ].id }` }
-								steps={ group.steps }
-								isNow={ isEnd && state === 'running' }
-							/>
-						);
-					case 'text':
-						return (
-							<div
-								key={ `text-${ group.id }` }
-								className="assistant__text"
-								dir="auto"
+		<TurnContext.Provider value={ choose }>
+			<section className="assistant__turn">
+				{ said && (
+					<h2 dir="auto">
+						<span>
+							<Said text={ said } />
+						</span>
+						{ time && (
+							<time
+								dateTime={ new Date( at * 1000 ).toISOString() }
 							>
-								<Text text={ group.text } isOpen={ isEnd } />
-							</div>
-						);
-					case 'said':
-						return (
-							<p
-								key={ `said-${ group.id }` }
-								className="assistant__said"
-								dir="auto"
+								{ time }
+							</time>
+						) }
+					</h2>
+				) }
+				{ isEmpty && (
+					<p className="assistant__steps is-now">
+						{ state === 'queued'
+							? __( 'Starting…' )
+							: __( 'Thinking…' ) }
+					</p>
+				) }
+				{ groups.map( ( group, index ) => {
+					const isEnd = isWorking && index === groups.length - 1;
+					switch ( group.type ) {
+						case 'steps':
+							return (
+								<Steps
+									key={ `steps-${ group.steps[ 0 ].id }` }
+									steps={ group.steps }
+									isNow={ isEnd && state === 'running' }
+								/>
+							);
+						case 'text':
+							return (
+								<div
+									key={ `text-${ group.id }` }
+									className="assistant__text"
+									dir="auto"
+								>
+									<Text
+										text={ group.text }
+										isOpen={ isEnd }
+									/>
+								</div>
+							);
+						case 'said':
+							return (
+								<p
+									key={ `said-${ group.id }` }
+									className="assistant__said"
+									dir="auto"
+								>
+									<Said text={ group.text } />
+								</p>
+							);
+						case 'question':
+							return (
+								<Question
+									key={ `question-${ group.id }` }
+									item={ group }
+									isOver={ isOver( state ) }
+									onAnswer={ ( answer ) =>
+										void assistant.answer(
+											turn.id,
+											group.id,
+											answer
+										)
+									}
+								/>
+							);
+					}
+					return null;
+				} ) }
+				{ forgotten.length > 0 && (
+					<Part
+						reference={ {
+							type: 'reference',
+							kind: 'change',
+							ids: forgotten,
+						} }
+					/>
+				) }
+				{ state === 'stopped' && (
+					<p className="assistant__stopped">
+						{ __( 'You stopped here.' ) }
+						{ isLast && (
+							<Button
+								size="compact"
+								variant="minimal"
+								tone="neutral"
+								onClick={ () => void assistant.send( '' ) }
 							>
-								{ group.text }
-							</p>
-						);
-					case 'question':
-						return (
-							<Question
-								key={ `question-${ group.id }` }
-								turn={ turn }
-								item={ group }
-								assistant={ assistant }
-							/>
-						);
-				}
-				return null;
-			} ) }
-			{ forgotten.length > 0 && (
-				<Part
-					reference={ {
-						type: 'reference',
-						kind: 'change',
-						ids: forgotten,
-					} }
-				/>
-			) }
-			{ state === 'stopped' && (
-				<p className="assistant__stopped">
-					{ __( 'You stopped here.' ) }
-					{ isLast && (
-						<Button
-							size="compact"
-							variant="minimal"
-							tone="neutral"
-							onClick={ () => void assistant.send( '' ) }
-						>
-							{ __( 'Go on' ) }
-						</Button>
-					) }
-				</p>
-			) }
-			{ state === 'failed' && (
-				<div className="assistant__problem is-error">
-					<p>{ error || __( 'Something went wrong. Try again.' ) }</p>
-					{ isLast && (
-						<Button
-							size="compact"
-							variant="outline"
-							tone="neutral"
-							onClick={ () => void assistant.send( '' ) }
-						>
-							{ __( 'Go on' ) }
-						</Button>
-					) }
-				</div>
-			) }
-			{ missing && (
-				<p className="assistant__note">
-					{ sprintf(
-						/* translators: %s: What the assistant says that is not done. */
-						__(
-							'What is missing, in the words of the assistant: %s'
-						),
-						missing
-					) }
-				</p>
-			) }
-		</section>
+								{ __( 'Go on' ) }
+							</Button>
+						) }
+					</p>
+				) }
+				{ state === 'failed' && (
+					<div className="assistant__problem is-error">
+						<p>
+							{ error ||
+								__( 'Something went wrong. Try again.' ) }
+						</p>
+						{ isLast && (
+							<Button
+								size="compact"
+								variant="outline"
+								tone="neutral"
+								onClick={ () => void assistant.send( '' ) }
+							>
+								{ __( 'Go on' ) }
+							</Button>
+						) }
+					</div>
+				) }
+				{ missing && (
+					<p className="assistant__note">
+						{ sprintf(
+							/* translators: %s: What the assistant says that is not done. */
+							__(
+								'What is missing, in the words of the assistant: %s'
+							),
+							missing
+						) }
+					</p>
+				) }
+			</section>
+		</TurnContext.Provider>
 	);
 } );

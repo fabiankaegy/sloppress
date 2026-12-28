@@ -426,13 +426,104 @@
 }
 
 .assistant__question {
-	justify-items: start;
+	justify-items: stretch;
 	padding: var(--wpds-dimension-padding-lg);
 	border: 1px solid var(--wpds-color-stroke-surface-neutral);
 	border-radius: var(--wpds-border-radius-lg);
 
-	> p {
-		font: var(--wp-admin-text-label);
+	form {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--wpds-dimension-gap-md);
+		overflow-wrap: anywhere;
+	}
+}
+
+.assistant__asked {
+	font: var(--wp-admin-text-label);
+	text-wrap: pretty;
+}
+
+.assistant__hint {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: var(--wp-admin-text-small);
+}
+
+.assistant__choices {
+	display: grid;
+	gap: var(--wpds-dimension-gap-md);
+	list-style: none;
+
+	/* Below the label, and not below the box. */
+	.assistant__fact,
+	p {
+		margin-inline-start: var(--wpds-dimension-padding-2xl);
+	}
+}
+
+.assistant__answers {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	justify-content: flex-end;
+}
+
+/* Pages to tick. */
+.assistant__pages {
+	gap: 0;
+	border: 1px solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-lg);
+
+	ul {
+		list-style: none;
+	}
+
+	li {
+		display: flex;
+		gap: var(--wpds-dimension-gap-md);
+		align-items: center;
+		padding: var(--wpds-dimension-padding-sm)
+			var(--wpds-dimension-padding-lg);
+		border-block-end: 1px solid
+			var(--wpds-color-stroke-surface-neutral-weak);
+
+		&.is-open {
+			background: var(--wpds-color-background-surface-brand);
+		}
+
+		> span {
+			flex: 1;
+			min-width: 0;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	&:not(:has(footer)) li:last-child {
+		border: 0;
+	}
+
+	small {
+		flex: none;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font: var(--wp-admin-text-small);
+	}
+
+	.assistant__link {
+		text-decoration: none;
+
+		&:hover {
+			text-decoration: underline;
+		}
+
+		svg {
+			display: none;
+		}
+	}
+
+	footer {
+		display: flex;
+		justify-content: flex-end;
+		padding: var(--wpds-dimension-padding-sm)
+			var(--wpds-dimension-padding-lg);
 	}
 }
 
@@ -568,12 +659,12 @@
 	}
 
 	& + .assistant__list {
-
-	h3 {
-		padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-2xl);
-		color: var(--wpds-color-foreground-content-neutral-weak);
-		font: var(--wp-admin-text-small);
-	}
+		h3 {
+			padding: var(--wpds-dimension-padding-sm)
+				var(--wpds-dimension-padding-2xl);
+			color: var(--wpds-color-foreground-content-neutral-weak);
+			font: var(--wp-admin-text-small);
+		}
 
 		padding-block-start: var(--wpds-dimension-padding-sm);
 		border-block-start: 1px solid

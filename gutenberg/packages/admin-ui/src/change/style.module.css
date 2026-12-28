@@ -79,7 +79,8 @@ line in or below the words says the same without color. */
 /* On its own in a text, a change is a card. */
 .row.is-in-text {
 	padding: var(--wpds-dimension-padding-lg);
-	border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+	border: var(--wpds-border-width-xs) solid
+		var(--wpds-color-stroke-surface-neutral);
 	border-radius: var(--wpds-border-radius-lg);
 	background: var(--wpds-color-background-surface-neutral-strong);
 
@@ -152,7 +153,8 @@ line in or below the words says the same without color. */
 	}
 
 	&:focus-visible::after {
-		outline: var(--wpds-border-width-focus) solid var(--wpds-color-stroke-focus);
+		outline: var(--wpds-border-width-focus) solid
+			var(--wpds-color-stroke-focus);
 		outline-offset: calc(-1 * var(--wpds-border-width-focus));
 	}
 }
@@ -278,7 +280,6 @@ line in or below the words says the same without color. */
 }
 
 @media (forced-colors: active) {
-
 	.row.is-current {
 		outline: 2px solid Highlight;
 		outline-offset: -2px;
