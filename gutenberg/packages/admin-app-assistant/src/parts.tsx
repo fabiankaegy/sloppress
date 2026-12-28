@@ -24,7 +24,7 @@ import type { ChangeData, ChangedImage, PageData } from './types';
 const MAX_LINES = 3;
 
 /** The words for what a person has decided, or still has to. */
-const getStatus = ( status: ChangeData[ 'status' ] ) =>
+export const getStatus = ( status: ChangeData[ 'status' ] ) =>
 	( {
 		waiting: __( 'Suggested' ),
 		published: __( 'Published' ),
