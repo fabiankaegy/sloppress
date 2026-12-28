@@ -158,6 +158,11 @@
 	margin: var(--wpds-dimension-gap-sm) 0 0;
 }
 
+/* What WordPress says about plugins that this one needs. */
+.admin-app .admin-app__list .admin-app__cell .notice.inline {
+	margin-inline: 0;
+}
+
 .admin-app__list .update-message p::before {
 	margin-inline-end: var(--wpds-dimension-gap-xs);
 }

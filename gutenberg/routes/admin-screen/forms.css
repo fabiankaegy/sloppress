@@ -97,6 +97,19 @@
 	margin: 0;
 }
 
+/* The mark of a field that is missing is in the field, also with a text below it. */
+.admin-app .admin-app__section-fields .form-required.form-invalid > td {
+	position: relative;
+
+	&::after {
+		position: absolute;
+		inset-block-start: 10px;
+		inset-inline-end: 10px;
+		float: none;
+		margin: 0;
+	}
+}
+
 /* On a phone, the classic form shows all fields as blocks. */
 #wp-admin-app .admin-app__section-fields input[hidden] {
 	display: none;

@@ -13,12 +13,15 @@ import { useForms } from '../use-forms';
 
 const canShowAgain = vi.fn();
 const fetchAdmin = vi.fn();
+const showMessage = vi.fn();
 
 // The router comes from the server.
 vi.mock( '@wordpress/routes-admin-app', () => ( {
 	askToLogIn: () => new Error( 'Logged out' ),
 	canShowAgain: () => canShowAgain(),
+	createOfflineError: () => new Error( 'Offline' ),
 	fetchAdmin: ( url: string ) => fetchAdmin( url ),
+	showMessage: ( message: string ) => showMessage( message ),
 	isAppUrl: ( { pathname }: URL ) => pathname.startsWith( '/wp-admin/' ),
 	isSameWindow: ( target: string | null ) => ! target,
 	isActionLink: ( link: HTMLAnchorElement ) =>
@@ -138,6 +141,42 @@ describe( 'useForms', () => {
 		expect( find< HTMLInputElement >( '[name="title"]' ).value ).toBe(
 			'Old'
 		);
+	} );
+
+	it( 'stays on the page without a connection, also when the form needs a page load', () => {
+		canShowAgain.mockReturnValue( false );
+		const { find } = renderForm();
+		const form = find( 'form' );
+		const online = vi
+			.spyOn( window.navigator, 'onLine', 'get' )
+			.mockReturnValue( false );
+		// `fireEvent()` returns false when something has stopped the event.
+		expect( fireEvent.submit( form ) ).toBe( false );
+		expect( showMessage ).toHaveBeenCalledWith( 'Offline' );
+
+		online.mockReturnValue( true );
+		expect( fireEvent.submit( form ) ).toBe( true );
+		expect( showMessage ).toHaveBeenCalledTimes( 1 );
+		online.mockRestore();
+	} );
+
+	it( 'says that it saves, and takes that back when it did not work', async () => {
+		const { find } = renderForm();
+		const status = document.createElement( 'span' );
+		status.className = 'admin-app__form-status';
+		status.textContent = 'You have unsaved changes.';
+		find( 'form' ).append( status );
+		fireEvent.input( find( '[name="title"]' ), {
+			target: { value: 'New' },
+		} );
+		let answer = () => {};
+		( admin.submit as any ).mockImplementationOnce(
+			() => new Promise< void >( ( done ) => ( answer = done ) )
+		);
+		await act( async () => find( 'button' ).click() );
+		expect( status ).toHaveTextContent( 'Saving…' );
+		await act( async () => answer() );
+		expect( status ).toHaveTextContent( 'You have unsaved changes.' );
 	} );
 
 	it( 'leaves a form that a script stopped alone', async () => {

@@ -114,6 +114,11 @@
 		max-width: 48ch;
 	}
 
+	/* A long version and the name of a company have more lines, so that the name of the plugin has room. */
+	.plugins-php .admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper {
+		max-width: 22ch;
+	}
+
 	.admin-app .dataviews-view-table .admin-post-list__icon-cell {
 		max-width: 100%;
 	}
