@@ -44,6 +44,7 @@ const _WP_CLASS_FILES = array(
 	'WP_Block_Menu'                 => '/class-wp-block-menu.php',
 	'WP_Block_Width'                => '/class-wp-block-width.php',
 	'WP_Change_Log'                 => '/class-wp-change-log.php',
+	'WP_Change_Not_Noted_Exception' => '/class-wp-change-not-noted-exception.php',
 	'WP_Classic_Menu'               => '/class-wp-classic-menu.php',
 	'WP_Connected_Apps'             => '/class-wp-connected-apps.php',
 	'WP_Content_Change_Question'    => '/abilities/class-wp-content-change-question.php',
