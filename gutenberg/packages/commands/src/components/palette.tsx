@@ -309,7 +309,8 @@ function Palette( {
 
 	const run = ( command: CommandConfig, isNewTab = false ) => {
 		const { callback, url } = getLatest( command );
-		if ( ! command.isFallback ) {
+		// The text of someone is not for the next search.
+		if ( ! command.isFallback && ! command.isForAnyText ) {
 			remember( command, query );
 		}
 		if ( isNewTab && url ) {
@@ -392,6 +393,20 @@ function Palette( {
 										( { isFallback } ) => isFallback
 									)
 								: [],
+							Infinity
+						),
+					},
+					{
+						name: 'any',
+						heading: '',
+						// It waits for the results, which come above it.
+						rows: getRows(
+							'any',
+							isLoading || isWaiting
+								? []
+								: commands.filter(
+										( { isForAnyText } ) => isForAnyText
+									),
 							Infinity
 						),
 					},

@@ -943,6 +943,7 @@ All of them open and save without a page load. The app asks before unsaved chang
 - **Order:** `rank.ts` compares words, not letters. What someone picked before for the same text comes first. Between matches that are equally good, it is what they used last, then the shorter name. What deletes something is never the first result (`isDestructive()`).
 - **Actions:** `useScreenCommands()` of the admin app keeps the header and the tabs of the screen where the palette finds them when it opens, so the app does not load anything for it. `ActionCommands` in `admin-post-list` does the same for the selected rows of the lists. `PostActionCommands` does it for the editor. They use the same actions as the menus, with the same dialogs.
 - **Nothing found:** It offers to add a page or a post with that title. A command with `isFallback` shows only there.
+- **For any text:** A command with `isForAnyText` shows below all results, such as "Ask: …", which opens the assistant with the text (`ask-command.ts`). There is no answer in the palette. The text is not remembered.
 - **From plugins:** `wp_register_command()` adds an address from PHP. `useCommand()`, `useCommandLoader()` and abilities work as before. A command can have a `url` too, and is a link then.
 - **Speed:** The list has a fixed height, so nothing jumps. With the keys, it opens without a movement and with one layout.
 - What was open last is in the `localStorage` of the browser, for each user. What someone picked is in their preferences.

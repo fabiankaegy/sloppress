@@ -244,4 +244,27 @@ describe( 'CommandMenu', () => {
 			.element( page.getByRole( 'option', { name: 'Add Test' } ) )
 			.toBeVisible();
 	} );
+
+	it( 'has what takes any text below the results', async () => {
+		const callback = vi.fn();
+		dispatch( commandsStore ).registerCommand( {
+			name: 'test/ask',
+			label: 'Ask something',
+			isForAnyText: true,
+			callback,
+		} );
+		await openWithIcon( plus );
+		const all = page.getByRole( 'option' );
+		expect( all.elements() ).toHaveLength( 1 );
+		const label = all.elements()[ 0 ].textContent!;
+		await userEvent.fill( page.getByRole( 'combobox' ), label );
+		await expect
+			.element( page.getByRole( 'option', { name: 'Ask something' } ) )
+			.toBeVisible();
+		expect( all.elements() ).toHaveLength( 2 );
+		expect( all.elements()[ 1 ] ).toHaveTextContent( 'Ask something' );
+		await userEvent.fill( page.getByRole( 'combobox' ), 'zzz' );
+		await page.getByRole( 'option', { name: 'Ask something' } ).click();
+		expect( callback ).toHaveBeenCalledOnce();
+	} );
 } );

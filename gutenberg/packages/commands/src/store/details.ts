@@ -26,6 +26,8 @@ export interface CommandDetails {
 	isUsedHere?: boolean;
 	/** Whether it only shows when nothing else matches, such as to add what someone looked for. */
 	isFallback?: boolean;
+	/** Whether it takes any text, such as a question for an assistant. It shows below all results. */
+	isForAnyText?: boolean;
 }
 
 const NAMES: ( keyof CommandDetails )[] = [
@@ -38,6 +40,7 @@ const NAMES: ( keyof CommandDetails )[] = [
 	'isCurrent',
 	'isUsedHere',
 	'isFallback',
+	'isForAnyText',
 ];
 
 /**
