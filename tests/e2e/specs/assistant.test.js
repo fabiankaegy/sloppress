@@ -288,9 +288,9 @@ test.describe( 'The assistant', () => {
 			panel.getByRole( 'button', { name: 'Publish' } )
 		).toBeVisible();
 
-		await panel.getByRole( 'link', { name: 'All requests' } ).click();
+		await panel.getByRole( 'link', { name: 'Open as a page' } ).click();
 		await expect(
-			page.getByRole( 'heading', { name: 'Requests', level: 1 } )
+			page.getByRole( 'heading', { name: 'Assistant', level: 1 } )
 		).toBeVisible();
 		// The same text, in its large size.
 		await expect(
@@ -322,7 +322,7 @@ test.describe( 'The assistant', () => {
 		await expect( row ).toHaveCount( 0 );
 		await page.reload();
 		await expect(
-			page.getByRole( 'heading', { name: 'Requests', level: 1 } )
+			page.getByRole( 'heading', { name: 'Assistant', level: 1 } )
 		).toBeVisible();
 		await expect( row ).toHaveCount( 0 );
 	} );

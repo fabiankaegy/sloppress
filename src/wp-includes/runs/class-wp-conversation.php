@@ -918,6 +918,8 @@ final class WP_Conversation {
 					'total'    => isset( $progress['total'] ) ? (int) $progress['total'] : null,
 					'question' => 'waiting' === $row['state'] || (bool) $row['asks'],
 					'changed'  => (int) $row['state_since'],
+					// Shortened, as the title.
+					'last'     => $row['id'] === $row['conversation'] ? '' : (string) ( json_decode( $row['last_context'], true )['title'] ?? '' ),
 				);
 			},
 			WP_Run_Store::find_conversations( get_current_user_id(), $limit, $offset )
