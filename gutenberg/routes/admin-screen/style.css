@@ -636,7 +636,9 @@
 	gap: var(--wpds-dimension-gap-sm);
 }
 
+/* A checkbox that looks like `Switch` from `@wordpress/ui`. It stays a checkbox for forms and scripts. */
 .admin-app input.admin-app__toggle[type="checkbox"] {
+	position: relative;
 	flex: none;
 	box-sizing: border-box;
 	width: 32px;
@@ -644,44 +646,104 @@
 	height: 16px;
 	margin: 0;
 	padding: 0;
-	border: 1px solid var(--wpds-color-foreground-content-neutral-weak);
+	border: 1px solid var(--wpds-color-stroke-interactive-neutral);
 	border-radius: var(--wpds-border-radius-lg);
-	background: transparent;
+	background: var(--wpds-color-background-track-neutral);
 	box-shadow: none;
-	transition: background-color 0.1s, border-color 0.1s;
-}
 
-.admin-app input.admin-app__toggle[type="checkbox"]::before {
-	content: "";
-	display: block;
-	float: none;
-	width: 10px;
-	height: 10px;
-	margin: 2px;
-	border-radius: 50%;
-	background: var(--wpds-color-foreground-content-neutral-weak);
-	transition: transform 0.1s;
-}
+	/* The thumb is on top of the border. */
+	&::before {
+		position: absolute;
+		inset-block-start: -1px;
+		inset-inline-start: -1px;
+		z-index: 1;
+		box-sizing: border-box;
+		float: none;
+		width: 20px;
+		height: 16px;
+		margin: 0;
+		border: 1px solid var(--wpds-color-stroke-interactive-neutral);
+		border-radius: var(--wpds-border-radius-lg);
+		background: var(--wpds-color-background-thumb-neutral);
+		content: "";
+	}
 
-.admin-app input.admin-app__toggle[type="checkbox"]:checked {
-	border-color: var(--wp-admin-theme-color);
-	background: var(--wp-admin-theme-color);
-}
+	/* A circle for off, and a line for on, in the part that the thumb leaves free. */
+	&::after {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-end: 3px;
+		box-sizing: border-box;
+		width: 6px;
+		height: 6px;
+		margin-block: auto;
+		border: 1px solid var(--wpds-color-foreground-interactive-neutral-weak);
+		border-radius: 50%;
+		content: "";
+	}
 
-.admin-app input.admin-app__toggle[type="checkbox"]:checked::before {
-	background: var(--wpds-color-background-surface-neutral-strong);
-	transform: translateX(16px);
-}
+	&:hover:not(:checked, :disabled),
+	&:hover:not(:checked, :disabled)::before {
+		border-color: var(--wpds-color-stroke-interactive-neutral-active);
+	}
 
-.admin-app input.admin-app__toggle[type="checkbox"]:focus-visible {
-	outline: var(--wpds-border-width-focus) solid var(--wp-admin-theme-color);
-	outline-offset: 2px;
-}
+	&:checked {
+		border-color: var(--wpds-color-background-interactive-brand-strong);
+		background: var(--wpds-color-background-interactive-brand-strong);
+	}
 
-@media (prefers-reduced-motion: reduce) {
-	.admin-app input.admin-app__toggle[type="checkbox"],
-	.admin-app input.admin-app__toggle[type="checkbox"]::before {
-		transition: none;
+	&:checked::before {
+		inset-inline-start: 11px;
+		border-color: var(--wpds-color-stroke-interactive-brand);
+		background: var(--wpds-color-background-thumb-brand-strong);
+	}
+
+	&:checked::after {
+		inset-inline: 5px auto;
+		width: 1px;
+		border-width: 0;
+		border-inline-start-width: 1px;
+		border-color: var(--wpds-color-foreground-interactive-brand-strong);
+		border-radius: 0;
+	}
+
+	&:disabled,
+	&:disabled::before {
+		border-color: var(--wpds-color-stroke-interactive-neutral-disabled);
+		background: var(--wpds-color-background-track-neutral-disabled);
+	}
+
+	&:disabled::before {
+		background: var(--wpds-color-background-thumb-neutral-disabled);
+	}
+
+	&:focus-visible {
+		outline: var(--wpds-border-width-focus) solid var(--wpds-color-stroke-focus);
+		outline-offset: 2px;
+	}
+
+	@media not (prefers-reduced-motion) {
+		&,
+		&::before {
+			transition:
+				border-color var(--wpds-motion-duration-md) var(--wpds-motion-easing-subtle),
+				background-color var(--wpds-motion-duration-md) var(--wpds-motion-easing-subtle),
+				inset-inline-start var(--wpds-motion-duration-md) var(--wpds-motion-easing-balanced);
+		}
+	}
+
+	/* The colors are gone there, but the place of the thumb still says it. */
+	@media (forced-colors: active) {
+		&:checked {
+			forced-color-adjust: none;
+			border-color: Highlight;
+			background: Highlight;
+		}
+
+		&::before {
+			border-color: CanvasText;
+			background: Canvas;
+		}
 	}
 }
 
