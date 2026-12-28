@@ -503,9 +503,12 @@ describe( 'a question', () => {
 		fireEvent.click(
 			screen.getByRole( 'checkbox', { name: 'Publish number 9?' } )
 		);
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Publish (9)' } )
-		);
+		// Not in the first moment.
+		const agree = screen.getByRole( 'button', { name: 'Publish (9)' } );
+		fireEvent.click( agree );
+		expect( sent ).toEqual( [] );
+		await new Promise( ( done ) => setTimeout( done, 600 ) );
+		fireEvent.click( agree );
 		await waitFor( () => expect( sent ).toHaveLength( 1 ) );
 		expect( ( sent[ 0 ] as any ).content.items ).not.toContain( 'i-9' );
 		expect( screen.getByText( 'Yes, to 9 of 10' ) ).toBeVisible();
