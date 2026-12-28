@@ -140,9 +140,7 @@ test.describe( 'The page about a request', () => {
 		const login = page.frameLocator( '#wp-auth-check-frame' );
 		const { username, password } = requestUtils.user;
 		await login.getByLabel( 'Username or Email Address' ).fill( username );
-		await login
-			.getByLabel( 'Password', { exact: true } )
-			.fill( password );
+		await login.getByLabel( 'Password', { exact: true } ).fill( password );
 		await login.getByRole( 'button', { name: 'Log In' } ).click();
 		await expect( page.locator( '#wp-auth-check-frame' ) ).toHaveCount( 0 );
 
@@ -178,6 +176,8 @@ test.describe( 'The page about a request', () => {
 		await editor.setPreferences( 'core/edit-post', {
 			welcomeGuide: false,
 		} );
+		// Another test can have closed it.
+		await editor.openDocumentSettingsSidebar();
 		await expect(
 			page.getByRole( 'link', { name: /Open the request/ } )
 		).toHaveAttribute( 'href', new RegExp( run.id ) );

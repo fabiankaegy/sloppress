@@ -248,7 +248,8 @@ test.describe( 'Services that answer, in Settings → Connections', () => {
 		await expect( dialog ).toContainText( 'asks Cedar Notes to end it' );
 		await expect( dialog ).toContainText( 'stay connected' );
 		await dialog.getByRole( 'button', { name: 'Disconnect' } ).click();
-		await expect( card ).toBeHidden();
+		// Without another service, the ones to add are in the list, and this is one of them.
+		await expect( page.getByText( 'Connected as Web team' ) ).toBeHidden();
 	} );
 
 	test( 'connects with one click, and stops when a tool has changed', async ( {
