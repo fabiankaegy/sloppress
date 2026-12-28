@@ -27,7 +27,8 @@
 	gap: var(--wpds-dimension-gap-xs);
 	align-items: center;
 	box-sizing: border-box;
-	min-height: 56px;
+	/* As high as the one next to it, so that both are one bar. */
+	min-height: var(--wp-assistant-header, 56px);
 	padding-block: var(--wpds-dimension-padding-sm);
 	padding-inline: var(--wpds-dimension-padding-xl)
 		var(--wpds-dimension-padding-md);
@@ -567,6 +568,13 @@
 	}
 
 	& + .assistant__list {
+
+	h3 {
+		padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-2xl);
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font: var(--wp-admin-text-small);
+	}
+
 		padding-block-start: var(--wpds-dimension-padding-sm);
 		border-block-start: 1px solid
 			var(--wpds-color-stroke-surface-neutral-weak);

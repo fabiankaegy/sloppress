@@ -254,11 +254,6 @@ return array(
 		'collections' => array( 'core', 'core-admin' ),
 		'dashicons'   => array( 'dashicons-admin-comments' ),
 	),
-	'comment-content'     => array(
-		'label'       => _x( 'Comment Content', 'icon label', 'gutenberg' ),
-		'filePath'    => 'library/comment-content.svg',
-		'collections' => array( 'core', 'core-admin' ),
-	),
 	'cover'               => array(
 		'label'       => _x( 'Cover', 'icon label', 'gutenberg' ),
 		'filePath'    => 'library/cover.svg',
@@ -751,6 +746,11 @@ return array(
 		'filePath'    => 'library/tag.svg',
 		'collections' => array( 'core', 'core-admin' ),
 		'dashicons'   => array( 'dashicons-tag' ),
+	),
+	'text-cursor'         => array(
+		'label'       => _x( 'Text Cursor', 'icon label', 'gutenberg' ),
+		'filePath'    => 'library/text-cursor.svg',
+		'collections' => array( 'core', 'core-admin' ),
 	),
 	'thumbs-down'         => array(
 		'label'       => _x( 'Thumbs Down', 'icon label', 'gutenberg' ),

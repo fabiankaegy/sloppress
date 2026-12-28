@@ -435,8 +435,7 @@
 	{
 		"slug": "comment-content",
 		"label": "Comment Content",
-		"filePath": "library/comment-content.svg",
-		"collections": [ "core", "core-admin" ]
+		"filePath": "library/comment-content.svg"
 	},
 	{
 		"slug": "comment-edit-link",
@@ -1858,6 +1857,12 @@
 		"slug": "text-color",
 		"label": "Text Color",
 		"filePath": "library/text-color.svg"
+	},
+	{
+		"slug": "text-cursor",
+		"label": "Text Cursor",
+		"filePath": "library/text-cursor.svg",
+		"collections": [ "core", "core-admin" ]
 	},
 	{
 		"slug": "text-horizontal",

@@ -106,6 +106,7 @@ function OlderRequests( {
 	}
 	return (
 		<nav className="assistant__list" aria-label={ __( 'Older requests' ) }>
+			<h3>{ __( 'Older requests' ) }</h3>
 			<ul>
 				{ list.map( ( conversation ) => {
 					const status = describeState( conversation );

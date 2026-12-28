@@ -260,7 +260,7 @@ When upstream changes a file that is removed here, look whether the new files ne
 
 ### Icons
 
-`gutenberg/packages/icons` has the icons that upstream does not have: `heart` and `heart-filled` for favorites, `cursor` for the Design mode, and `monitor` for screens that are larger than a desktop.
+`gutenberg/packages/icons` has the icons that upstream does not have: `heart` and `heart-filled` for favorites, `cursor` for the Design mode, `monitor` for screens that are larger than a desktop, and `text-cursor` for the assistant.
 
 - **Use an icon of upstream first.** A new one goes into this package, as an SVG in `src/library/` and an entry in `src/manifest.json`, not into the feature that needs it.
 - **Draw it like its neighbors:** a line of 1.5 on a 24 by 24 canvas, one object, about 14 to 16 wide. Compare it with them at 24 pixels.
