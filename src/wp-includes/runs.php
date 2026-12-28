@@ -944,3 +944,51 @@ function wp_conversation_has_seen( string $conversation, string $type, $id ): bo
 function wp_get_seen_in_conversation( string $conversation ): ?array {
 	return WP_Conversation::get_seen( $conversation );
 }
+
+/**
+ * Loads the assistant of WordPress and the things in its text.
+ *
+ * Visitors never need them. So `wp-settings.php` does not load these files, and whoever uses a function in them calls this
+ * first. The admin has them.
+ *
+ * @since 7.3.0
+ */
+function wp_load_assistant(): void {
+	require_once ABSPATH . WPINC . '/assistant.php';
+}
+
+/**
+ * Registers the assistant as a kind of conversation.
+ *
+ * This runs on each page of the site. So nothing here loads a file or asks the database, also not whether the site has an
+ * AI: that happens when somebody asks something.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+function _wp_register_assistant(): void {
+	if ( WP_Run_Types_Registry::get_instance()->get( 'core/assistant' ) ) {
+		// Some code runs `init` again, such as tests.
+		return;
+	}
+	wp_register_run_type(
+		'core/assistant',
+		array(
+			'label'               => __( 'Assistant' ),
+			'show_in_rest'        => true,
+			'is_conversation'     => true,
+			'permission_callback' => static function (): bool {
+				wp_load_assistant();
+				return current_user_can( 'edit_posts' ) && wp_is_assistant_connected();
+			},
+			'callback'            => static function ( WP_Run $run ) {
+				wp_load_assistant();
+				return _wp_run_assistant( $run );
+			},
+			'cancel_callback'     => static function ( WP_Run $run ) {
+				wp_load_assistant();
+				return wp_ai_client_cancel_in_run( $run, 'agent', _wp_get_assistant_prompt( array() ) );
+			},
+		)
+	);
+}

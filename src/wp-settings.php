@@ -355,8 +355,6 @@ require ABSPATH . WPINC . '/ask-person.php';
 require ABSPATH . WPINC . '/ability-access.php';
 require ABSPATH . WPINC . '/ability-questions.php';
 require ABSPATH . WPINC . '/proposals.php';
-require ABSPATH . WPINC . '/references.php';
-require ABSPATH . WPINC . '/assistant.php';
 require ABSPATH . WPINC . '/mcp.php';
 require ABSPATH . WPINC . '/skills.php';
 require ABSPATH . WPINC . '/rest-api.php';

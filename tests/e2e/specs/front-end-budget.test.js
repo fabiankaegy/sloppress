@@ -142,6 +142,14 @@ test.describe( 'The budget of the front end', () => {
 					css: await sum( styles ),
 					js: await sum( scripts ),
 				};
+				expect(
+					[
+						...work.assistant,
+						...styles,
+						...scripts,
+					].filter( ( file ) => /assistant|references/.test( file ) ),
+					'The assistant costs visitors nothing, not even a file.'
+				).toEqual( [] );
 				const limits = budget.pages[ `${ theme }: ${ name }` ];
 				all[ `${ theme }: ${ name }` ] = used;
 				for ( const key of Object.keys( UNITS ) ) {

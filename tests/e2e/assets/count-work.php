@@ -44,10 +44,11 @@ if ( isset( $_SERVER['HTTP_X_E2E_COUNT_WORK'] ) && ! defined( 'E2E_COUNT_WORK' )
 				'<!-- work: %s -->',
 				wp_json_encode(
 					array(
-						'queries' => get_num_queries(),
-						'filters' => array_sum( $wp_filters ),
-						'php'     => count( $files ),
-						'most'    => array_slice( arsort( $wp_filters ) ? $wp_filters : array(), 0, 8 ),
+						'queries'   => get_num_queries(),
+						'filters'   => array_sum( $wp_filters ),
+						'php'       => count( $files ),
+						'assistant' => array_values( preg_grep( '#/(assistant|references)\.php$|admin-app-assistant#', array_map( 'wp_normalize_path', $files ) ) ),
+						'most'      => array_slice( arsort( $wp_filters ) ? $wp_filters : array(), 0, 8 ),
 					)
 				)
 			);
