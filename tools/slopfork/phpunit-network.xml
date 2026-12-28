@@ -1,4 +1,4 @@
-<!-- The tests of the admin app, users and permissions, in a network. `phpunit.xml.dist` runs them on a single site. -->
+<!-- The tests of the admin app, menus, users and permissions, in a network. `phpunit.xml.dist` runs them on a single site. -->
 <phpunit
 		bootstrap="../../tests/phpunit/includes/bootstrap.php"
 		backupGlobals="false"
@@ -19,6 +19,7 @@
 		<testsuite name="default">
 			<directory prefix="wpAdmin" suffix=".php">../../tests/phpunit/tests/admin</directory>
 			<file>../../tests/phpunit/tests/admin/wpCommandPalette.php</file>
+			<file>../../tests/phpunit/tests/menu/wpEditableMenu.php</file>
 			<directory suffix=".php">../../tests/phpunit/tests/user</directory>
 		</testsuite>
 	</testsuites>

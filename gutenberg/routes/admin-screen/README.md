@@ -125,8 +125,9 @@ Where the form for a new item is depends on the form:
 Every form looks the same, on a page and in a panel, no matter whether it is for settings, a new item, or one that exists.
 
 - **Sections, no cards.** A section has its heading at the start, one sentence below it that says what it is for, and the fields next to it. On a phone, and in a panel, the fields are below the heading. A line is between two sections. A short form in a panel, such as the one to add a category, needs no sections.
-- **Fields** have their label above them, and what explains them below. Two short ones that belong together, such as a first and a last name, share a line. A form does not get wider than its fields need.
-- **A switch** is for something that is on or off. A checkbox is for picking several, or for agreeing to something.
+- **Fields** have their label above them, and what explains them below. Two short ones that belong together, such as a first and a last name, share a line. A field is as wide as what goes into it: a text has the whole width, a choice or a password half of it, and a number has room for its digits, with what it counts next to it (`unit` in the layout of a classic form). An address or a format in a text is quiet text, and not in a gray box.
+- **A switch** is for something that is on or off. A checkbox is for picking several, or for agreeing to something. The switch of a classic form is a checkbox that looks like `Switch` of `@wordpress/ui`, with the same size and the same distance to its label (`admin-app__toggle`). A test compares both.
+- **Long explanations of WordPress** get a shorter one in `wp_admin_app_shorten_texts()`, with the same facts. It only looks for the exact text of WordPress, and only in English, so translations and the texts of plugins stay.
 - **A required field** says "(required)" after its label. A star would need a text that explains it.
 - **One footer,** in the color of the panel, with a line above it. It stays in view. `AdminPanel` has it as `footer`, and the class `admin-app__form-footer` is for a form that is the whole page. Do not add styles for the buttons in it.
 - **"Save" is always at the end** and the only primary button. It waits until something is different, and says "Saved" afterwards. A form for something new says what it adds there, such as "Add category".

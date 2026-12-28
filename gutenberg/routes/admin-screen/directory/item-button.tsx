@@ -24,15 +24,18 @@ export type Run = ( slug: string, name: string, action: ItemAction ) => void;
  * @param props
  * @param props.action The action.
  * @param props.isBusy Whether it runs.
+ * @param props.isMain Whether it is the main button, as in the details of an item. A list has many of them.
  * @param props.onRun  Runs it.
  */
 export function ItemButton( {
 	action,
 	isBusy,
+	isMain = false,
 	onRun,
 }: {
 	action: ItemAction | null;
 	isBusy: boolean;
+	isMain?: boolean;
 	onRun: ( action: ItemAction ) => void;
 } ) {
 	if ( ! action ) {
@@ -57,7 +60,7 @@ export function ItemButton( {
 	return (
 		<WCButton
 			className="admin-app__card-action"
-			variant={ type === 'activate' ? 'primary' : 'secondary' }
+			variant={ isMain ? 'primary' : 'secondary' }
 			size="compact"
 			isBusy={ isBusy }
 			disabled={ isBusy || ! type || ! action.url }

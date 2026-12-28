@@ -1053,7 +1053,7 @@ export function NavigationScreen( { screen }: { screen: NavigationData } ) {
 								/>
 								<ToggleGroupControlOption
 									value="visual"
-									label={ __( 'Visual' ) }
+									label={ __( 'Site' ) }
 								/>
 							</ToggleGroupControl>
 							{ editUrl && (
