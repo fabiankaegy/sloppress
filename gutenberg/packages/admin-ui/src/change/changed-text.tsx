@@ -8,6 +8,25 @@ import styles from './style.module.css';
 const TAGS = { same: 'span', old: 'del', new: 'ins', mark: 'mark' } as const;
 
 /**
+ * Letters that nobody sees, and signs that turn the direction of a text. With them, a new address can look like the old
+ * one. Joiners belong to some languages and to emoji, so they only count after a letter that never needs one.
+ */
+const INVISIBLE =
+	/[\u200b\u200e\u200f\u061c\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}]|(?<=[\x21-\x7e])[\u200c\u200d]/gu;
+
+/**
+ * Makes them visible, such as "[U+202E]".
+ *
+ * @param text The text.
+ */
+const showInvisible = ( text: string ) =>
+	text.replace(
+		INVISIBLE,
+		( char ) =>
+			`[U+${ char.codePointAt( 0 )!.toString( 16 ).toUpperCase().padStart( 4, '0' ) }]`
+	);
+
+/**
  * A sentence with its old and its new words. They are text, never HTML.
  *
  * @param props         The props.
@@ -37,7 +56,7 @@ export function ChangedText( { parts, isQuiet = false }: ChangedTextProps ) {
 									{ `${ names[ type ] } ` }
 								</VisuallyHidden>
 							) }
-							{ text }
+							{ type === 'same' ? text : showInvisible( text ) }
 						</Tag>
 					</Fragment>
 				);
