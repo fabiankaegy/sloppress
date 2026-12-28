@@ -7,11 +7,11 @@ import type {
 	ConversationTurn as Turn,
 } from '@wordpress/runs';
 import { Button, Icon } from '@wordpress/ui';
-import { TurnContext } from './context';
+import { TurnContext, useAssistant } from './context';
 import { isOver, type Assistant } from './conversation';
 import { getKey, getShownReferences, readText } from './markdown';
 import { Part } from './parts';
-import { Question } from './question';
+import { Question, type PersonQuestion } from './question';
 import { Said } from './said';
 import { Text } from './text';
 
@@ -38,6 +38,18 @@ function groupItems( items: Item[] ): Group[] {
 				groups.push( { type: 'steps', steps: [ item ] } );
 			}
 		} else if ( item.type !== 'change' ) {
+			const last = groups.at( -1 );
+			if (
+				item.type === 'question' &&
+				( item.question as PersonQuestion ).is_from_model &&
+				last?.type === 'steps'
+			) {
+				// To ask is all that this step did, and the question says it.
+				last.steps.pop();
+				if ( ! last.steps.length ) {
+					groups.pop();
+				}
+			}
 			groups.push( item );
 		}
 	}
@@ -157,6 +169,7 @@ export const TurnView = memo( function View( {
 	assistant: Assistant;
 } ) {
 	const { items, state, said, at, error, missing } = turn;
+	const { focusField } = useAssistant();
 	const isWorking = ! isOver( state );
 	const groups = useMemo( () => groupItems( items ), [ items ] );
 	const forgotten = useMemo(
@@ -168,16 +181,18 @@ export const TurnView = memo( function View( {
 	const choose = useMemo(
 		() =>
 			canChoose
-				? ( ids: string[] ) =>
+				? ( ids: string[] ) => {
 						void assistant.send(
 							sprintf(
 								/* translators: %s: Titles of pages. */
 								__( 'Go on with these: %s' ),
 								`[[pages ${ ids.join( ' ' ) }]]`
 							)
-						)
+						);
+						focusField();
+					}
 				: null,
-		[ canChoose, assistant ]
+		[ canChoose, assistant, focusField ]
 	);
 	const time = getTime( at );
 	const isEmpty = isWorking && state !== 'waiting' && ! groups.length;
@@ -245,13 +260,14 @@ export const TurnView = memo( function View( {
 									key={ `question-${ group.id }` }
 									item={ group }
 									isOver={ isOver( state ) }
-									onAnswer={ ( answer ) =>
+									onAnswer={ ( answer ) => {
 										void assistant.answer(
 											turn.id,
 											group.id,
 											answer
-										)
-									}
+										);
+										focusField();
+									} }
 								/>
 							);
 					}

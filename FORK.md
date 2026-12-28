@@ -1504,6 +1504,9 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Nothing of a proposal is rendered.** The page next to the text is the one that visitors see now, without its scripts, at the place of the change. The old and the new words are text.
 - **WordPress shows what the model leaves out:** a proposal that the text does not name is below it. So a model can not hide that something waits.
 - **"Make it €35 instead" replaces the suggestion** of the same conversation. Another conversation has its own.
+- **A question shows all that WordPress says about it,** because the answer counts for all of that. Several things in one question can be left out one by one, and nobody can agree before all of them showed. Likely answers are buttons, and "Something else…" opens a field. A question from the model says that it is one.
+- **`[[pages 12 34]]` is a list to tick.** "Go on with 2 pages" sends the same reference as words of the person, so it is no permission: each change needs its own yes as always. Only the newest answer has the checkboxes.
+- **The focus is never on nothing:** After a click on something that goes away, it is in the field. With a finger it stays away from there, because the keyboard would cover the text.
 - **While it is written,** nothing shows that is not true a moment later: no half of a sign, and no reference before its end. A part has its height from the start.
 - **Screen readers** hear that the work starts, each question, and the answer when all of it is there, and not each word.
 - **To try it without an AI:** the plugin in `tools/slopfork/assistant-example/` has answers that are written in advance, and works on the real pages. Copy it into the plugins of a site.

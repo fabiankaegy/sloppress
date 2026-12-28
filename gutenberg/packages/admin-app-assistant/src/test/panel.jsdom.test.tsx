@@ -453,11 +453,12 @@ describe( 'a question', () => {
 			fields: { answer: { type: 'string', examples: [ 'Short' ] } },
 			required: [ 'answer' ],
 		} );
-		await screen.findByText( /Never tell it a password/ );
 		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Something else…' } )
+			await screen.findByRole( 'button', { name: 'Something else…' } )
 		);
 		const field = screen.getByRole( 'textbox', { name: 'Your answer' } );
+		expect( field ).toHaveFocus();
+		expect( screen.getByText( /Never tell it a password/ ) ).toBeVisible();
 		expect(
 			screen.getByRole( 'button', { name: 'Answer' } )
 		).toHaveAttribute( 'aria-disabled', 'true' );
@@ -484,11 +485,11 @@ describe( 'a question', () => {
 			items,
 			button: 'Publish',
 		} );
-		const publish = await screen.findByRole( 'button', {
-			name: 'Publish (10)',
+		const showAll = await screen.findByRole( 'button', {
+			name: 'Show all 10',
 		} );
 		expect( screen.getAllByRole( 'checkbox' ) ).toHaveLength( 8 );
-		fireEvent.click( publish );
+		fireEvent.click( showAll );
 		expect( screen.getAllByRole( 'checkbox' ) ).toHaveLength( 10 );
 		expect( sent ).toEqual( [] );
 		fireEvent.click(

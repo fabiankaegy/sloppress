@@ -1,5 +1,5 @@
 import { ChangedText, ChangeQuestion } from '@wordpress/admin-ui';
-import { useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import type { ConversationItem } from '@wordpress/runs';
 import {
@@ -124,6 +124,12 @@ function OpenQuestion( {
 	const [ left, setLeft ] = useState< string[] >( [] );
 	const [ isOpen, setIsOpen ] = useState( items.length <= MAX_ITEMS );
 	const [ writes, setWrites ] = useState( false );
+	const formRef = useRef< HTMLFormElement >( null );
+	useEffect( () => {
+		if ( writes ) {
+			formRef.current?.querySelector( 'textarea' )?.focus();
+		}
+	}, [ writes ] );
 	const selected = items
 		.map( ( { id } ) => id )
 		.filter( ( id ) => ! left.includes( id ) );
@@ -133,14 +139,6 @@ function OpenQuestion( {
 		fields.length === 1
 			? ( onlyField?.enum ?? onlyField?.examples )
 			: undefined;
-	const hint = question.is_from_model && (
-		<p className="assistant__hint">
-			{ __(
-				'The assistant wrote this question. Never tell it a password.'
-			) }
-		</p>
-	);
-
 	// Likely answers are the buttons, and one click is enough.
 	if ( examples?.length && ! writes ) {
 		return (
@@ -157,9 +155,7 @@ function OpenQuestion( {
 					onlyField?.enum ? undefined : () => setWrites( true )
 				}
 				laterLabel={ __( 'Something else…' ) }
-			>
-				{ hint }
-			</ChangeQuestion>
+			/>
 		);
 	}
 
@@ -186,6 +182,7 @@ function OpenQuestion( {
 	};
 	return (
 		<form
+			ref={ formRef }
 			onSubmit={ ( event ) => {
 				event.preventDefault();
 				accept();
@@ -209,7 +206,13 @@ function OpenQuestion( {
 					) }
 				</p>
 			) }
-			{ hint }
+			{ question.is_from_model && (
+				<p className="assistant__hint">
+					{ __(
+						'The assistant wrote this question. Never tell it a password.'
+					) }
+				</p>
+			) }
 			{ items.length > 0 && (
 				<ul className="assistant__choices">
 					{ ( isOpen ? items : items.slice( 0, MAX_ITEMS ) ).map(
@@ -296,14 +299,21 @@ function OpenQuestion( {
 					tone={ question.is_destructive ? 'neutral' : 'brand' }
 					disabled={ ! isComplete }
 				>
-					{ items.length
-						? sprintf(
-								/* translators: 1: A verb, such as "Change". 2: Number of things. */
-								__( '%1$s (%2$d)' ),
-								verb,
-								selected.length
-							)
-						: verb }
+					{ ! isOpen &&
+						sprintf(
+							/* translators: %d: Number of things. */
+							__( 'Show all %d' ),
+							items.length
+						) }
+					{ isOpen && ! items.length && verb }
+					{ isOpen &&
+						items.length > 0 &&
+						sprintf(
+							/* translators: 1: A verb, such as "Change". 2: Number of things. */
+							__( '%1$s (%2$d)' ),
+							verb,
+							selected.length
+						) }
 				</Button>
 			</div>
 		</form>

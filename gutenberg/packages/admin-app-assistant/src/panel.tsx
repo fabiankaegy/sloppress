@@ -93,6 +93,17 @@ function useAnnouncements( { conversation, isOffline }: AssistantState ) {
 	}, [ isOffline ] );
 }
 
+/**
+ * Moves the focus to the field, next to the text of a conversation. On a phone, the keyboard would cover that text.
+ *
+ * @param field The field.
+ */
+function focusField( field: HTMLElement | null ) {
+	if ( window.matchMedia( '(pointer: fine)' ).matches ) {
+		field?.focus( { preventScroll: true } );
+	}
+}
+
 /** What somebody has asked before. */
 function OlderRequests( {
 	assistant,
@@ -217,6 +228,7 @@ export function Panel( {
 					openerRef.current.focus();
 				}
 			},
+			focusField: () => focusField( inputRef.current ),
 		} ),
 		[ assistant, thing, stage ]
 	);
@@ -226,8 +238,9 @@ export function Panel( {
 			setThing( null );
 			return;
 		}
-		// On a phone, the keyboard would cover the text of a conversation.
-		if ( ! id || window.matchMedia( '(pointer: fine)' ).matches ) {
+		if ( id ) {
+			focusField( inputRef.current );
+		} else {
 			inputRef.current?.focus( { preventScroll: true } );
 		}
 	}, [ isOpen, id === '' ] ); // eslint-disable-line react-hooks/exhaustive-deps

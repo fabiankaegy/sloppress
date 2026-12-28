@@ -568,7 +568,7 @@ function PageRow( {
 					onCheckedChange={ onChange }
 				/>
 			) }
-			<span dir="auto">
+			<span className="assistant__page-name" dir="auto">
 				<InlineThing kind="page" id={ id } />
 			</span>
 			{ page?.status && <small>{ page.status }</small> }

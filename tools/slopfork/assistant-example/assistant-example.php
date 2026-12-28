@@ -99,8 +99,12 @@ class Assistant_Example_Model extends AbstractOpenAiCompatibleTextGenerationMode
 		$read    = static fn( $message ) => is_array( $message['content'] ?? '' ) ? implode( ' ', array_column( $message['content'], 'text' ) ) : (string) ( $message['content'] ?? '' );
 		$request = '';
 		$results = array();
+		// The answer to a question is a message of its own, after everything else is done.
+		$has_answer = false;
 		foreach ( $messages as $message ) {
-			if ( 'user' === $message['role'] ) {
+			if ( str_starts_with( $read( $message ), '[WordPress] The person has answered' ) ) {
+				$has_answer = true;
+			} elseif ( 'user' === $message['role'] ) {
 				$request = $read( $message );
 				$results = array();
 			} elseif ( 'tool' === $message['role'] ) {
@@ -159,6 +163,9 @@ class Assistant_Example_Model extends AbstractOpenAiCompatibleTextGenerationMode
 						),
 					),
 				);
+			}
+			if ( ! $has_answer && 'waits_for_person' === ( $results[0]['status'] ?? '' ) ) {
+				return array( 'text' => 'I go on as soon as you have answered.' );
 			}
 			return array( 'text' => "This is where the example ends. An AI would write the texts for $count " . ( 1 === $count ? 'page' : 'pages' ) . ' now, and each one would be a suggestion that waits for you.' );
 		}
