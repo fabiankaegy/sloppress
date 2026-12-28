@@ -430,7 +430,7 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html -->';
 		// In a network, the filter is there already, and somebody else has saved the menu.
 		kses_remove_filters();
-		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		$menu = new WP_Block_Menu( $this->create_block_menu( $content ) );
 		$this->save( $menu, $menu->get_items(), array( 'hasNewPages' => true ) );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
 		kses_init_filters();
