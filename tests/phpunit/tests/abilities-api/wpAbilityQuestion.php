@@ -73,7 +73,7 @@ class Tests_Abilities_API_WpAbilityQuestion extends WP_UnitTestCase {
 		$this->assertSame( array( 'Email address' ), array_keys( $parts['changes'] ) );
 		$this->assertSame( 'mara@example.com', $parts['changes']['Email address']['to'] );
 		$notes = 'This role can publish, change and delete all posts and pages.';
-		$notes = is_multisite() ? $notes : "$notes It can also put code into pages that runs for every visitor.";
+		$notes = is_multisite() ? $notes : "$notes It can also put code into pages that runs for everyone, administrators too.";
 		$this->assertSame( $notes, $parts['notes'] );
 		$this->assertSame( '%s wants to add a user', $parts['title'] );
 		$this->assertSame(
