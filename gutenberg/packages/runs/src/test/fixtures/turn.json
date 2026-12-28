@@ -224,6 +224,18 @@
 			"seq": 21,
 			"time": 120,
 			"part": "",
+			"type": "question",
+			"data": {
+				"name": "agent/call-2-2-question-1",
+				"question": {
+					"message": "Again?"
+				}
+			}
+		},
+		{
+			"seq": 22,
+			"time": 120,
+			"part": "",
 			"type": "completed",
 			"data": null
 		}

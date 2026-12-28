@@ -477,6 +477,7 @@ class Runs_ConversationSecurityReview_Test extends WP_UnitTestCase {
 					),
 				),
 			),
+			'I wait.',
 			'Done.',
 		);
 		$run                  = $this->say( 'Change it' );

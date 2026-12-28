@@ -702,8 +702,12 @@ final class WP_Run_Store {
 		$is_any = false;
 		foreach ( $ids as $id ) {
 			$row = self::get( $id );
-			// Most of them have an old answer, and wait for the next one. A run does not wait for an early question.
-			if ( $row && ! array_filter( ( new WP_Run( $row ) )->get_questions(), static fn( array $question ): bool => empty( $question['is_early'] ) ) ) {
+			// Most of them have an old answer, and wait for the next one. A run does not wait for an early question. With
+			// several questions, one answer is enough, and it is new when the work has not used it yet.
+			if ( $row && (
+				! array_filter( ( new WP_Run( $row ) )->get_questions(), static fn( array $question ): bool => empty( $question['is_early'] ) )
+				|| ( self::get_newest_event( $id, 'answer' )['seq'] ?? 0 ) > max( self::get_newest_event( $id, 'question' )['seq'] ?? 0, self::get_newest_event( $id, 'delivered' )['seq'] ?? 0 )
+			) ) {
 				$is_any = self::change_state( $id, array( 'waiting' ), 'queued' ) || $is_any;
 			}
 		}

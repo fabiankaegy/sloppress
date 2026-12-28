@@ -670,6 +670,22 @@ final class WP_Run implements JsonSerializable {
 	}
 
 	/**
+	 * Waits until the person has answered one of several questions of ask_early(), or has said something new in the
+	 * conversation. Only for the callback of the type.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @param array<string, array<string, mixed>> $questions The questions, by their full name.
+	 * @param int                                 $heard     Number of the last thing that the person said.
+	 *
+	 * @throws WP_Run_Pause While there is nothing new.
+	 */
+	public function wait_for_any( array $questions, int $heard ): void {
+		$this->worker( __METHOD__ )->wait_for_any( $questions, $heard );
+	}
+
+	/**
 	 * Whether a step has started already, in this request or in one before. Only for the callback of the type.
 	 *
 	 * @since 7.3.0

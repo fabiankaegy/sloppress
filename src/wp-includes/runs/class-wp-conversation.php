@@ -23,6 +23,7 @@ use WordPress\AiClient\Messages\DTO\UserMessage;
  * - `said`: what the person added while the turn worked.
  * - `heard`: up to which number the model has got that, and before which of its answers.
  * - `closed`: the turn takes nothing more. What the person says after it is the next turn.
+ * - `delivered`: before which answer the model has got what came of a question.
  * - `did`: a call of an ability is over, with what it was about, and what the model has seen in it.
  * - `proposal`: the ID of a change that waits for a decision.
  * - `forgets`: how many turns were too much for the model.
@@ -37,7 +38,7 @@ final class WP_Conversation {
 	 *
 	 * @since 7.3.0
 	 */
-	const KEPT_EVENTS = array( 'said', 'heard', 'closed', 'did', 'proposal', 'forgets', 'text', 'question', 'answer', 'change', 'completed', 'failed', 'canceled' );
+	const KEPT_EVENTS = array( 'said', 'heard', 'delivered', 'closed', 'did', 'proposal', 'forgets', 'text', 'question', 'answer', 'change', 'completed', 'failed', 'canceled' );
 
 	/**
 	 * What the parts of a run are called in which the model of the conversation answers.
@@ -113,6 +114,8 @@ final class WP_Conversation {
 
 			$before = '' === $key ? null : self::find_by_key( $id, $key );
 			if ( $before ) {
+				// PHP can have died after it was stored.
+				self::wake_up( $before );
 				return array(
 					'run'    => $before,
 					'is_new' => ( $before->input['key'] ?? '' ) === $key,
@@ -130,6 +133,7 @@ final class WP_Conversation {
 				}
 				$run->refresh();
 				if ( ! $run->is_over() ) {
+					self::wake_up( $run );
 					return array(
 						'run'    => $run,
 						'is_new' => false,
@@ -150,6 +154,21 @@ final class WP_Conversation {
 			$input['said'] = $text;
 		}
 		return new WP_Error( 'conversation_busy', __( 'This did not arrive, because too much happens at the same time. Try again.' ), array( 'status' => 503 ) );
+	}
+
+	/**
+	 * Lets a turn go on that waits for an answer, because the person has said something in place of it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run The turn.
+	 */
+	private static function wake_up( WP_Run $run ): void {
+		if ( 'waiting' === $run->state && WP_Run_Store::change_state( $run->id, array( 'waiting' ), 'queued' ) ) {
+			WP_Run_Store::want( $run->id );
+			WP_Run_Worker::expect_at_end();
+			$run->refresh();
+		}
 	}
 
 	/**
@@ -438,7 +457,8 @@ final class WP_Conversation {
 						) + $item;
 					}
 				}
-			} elseif ( 'question' === $type ) {
+			} elseif ( 'question' === $type && null === ( $items[ "question:{$data['name']}" ]['at'] ?? null ) ) {
+				// It can come again when nothing else is left to do, at the same moment as its answer.
 				$add(
 					"question:{$data['name']}",
 					$seq,
