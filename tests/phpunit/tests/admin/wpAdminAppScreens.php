@@ -737,6 +737,48 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The texts are in the files of WordPress, so this fails when upstream changes one of them.
+	 *
+	 * @covers ::wp_admin_app_shorten_texts
+	 *
+	 * @dataProvider data_long_texts
+	 */
+	public function test_a_long_text_gets_shorter( $file, $start ) {
+		$found = preg_match( "/_[_e]\( '(" . preg_quote( $start, '/' ) . "[^']*)'/", file_get_contents( ABSPATH . $file ), $matches );
+		$this->assertSame( 1, $found, 'The text is not in WordPress anymore.' );
+
+		$get_texts = function ( $text ) {
+			$form = $this->parse( '<form><h2 id="wp-settings-section-optional">Optional</h2><p class="permalink-structure-optional-description">' . $text . '</p><p></p></form>' )->querySelector( 'form' );
+			wp_admin_app_shorten_texts( $form );
+			return array_map( static fn ( $element ) => $element->textContent, iterator_to_array( $form->querySelectorAll( 'h2, p' ) ) );
+		};
+
+		$text  = str_replace( array( '%1$s', '%2$s', '%s' ), array( '512', '512', home_url() ), $matches[1] );
+		$texts = $get_texts( $text );
+		$this->assertLessThan( strlen( wp_strip_all_tags( $text ) ), strlen( $texts[1] ) );
+		$this->assertStringNotContainsString( $start, $texts[1] );
+		$this->assertSame( '', $texts[2] );
+
+		// A site can change the texts of WordPress with a filter, also in English.
+		$change = static fn ( $translation, $source ) => $source === $matches[1] ? 'The text of this site.' : $translation;
+		add_filter( 'gettext', $change, 10, 2 );
+		$this->assertSame( array( 'Optional', 'The text of this site.', '' ), $get_texts( __( $matches[1] ) ) ); // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText -- It is a text of WordPress.
+	}
+
+	public function data_long_texts() {
+		return array(
+			'site icon'             => array( 'wp-admin/options-general.php', 'The Site Icon is what' ),
+			'avatars'               => array( 'wp-admin/options-discussion.php', 'For users without a custom avatar' ),
+			'email'                 => array( 'wp-admin/user-edit.php', 'If you change this, an email' ),
+			'biography'             => array( 'wp-admin/user-edit.php', 'Share a little biographical' ),
+			'sessions'              => array( 'wp-admin/user-edit.php', 'Did you lose your phone' ),
+			'application passwords' => array( 'wp-admin/user-edit.php', 'Application passwords allow' ),
+			'application name'      => array( 'wp-admin/user-edit.php', 'Required to create an Application' ),
+			'permalinks'            => array( 'wp-admin/options-permalink.php', 'If you like, you may enter' ),
+		);
+	}
+
+	/**
 	 * @covers ::wp_admin_app_shorten_texts
 	 */
 	public function test_only_the_long_texts_of_wordpress_get_shorter() {

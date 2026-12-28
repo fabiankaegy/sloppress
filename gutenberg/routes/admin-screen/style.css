@@ -670,6 +670,7 @@
 		border: 1px solid var(--wpds-color-stroke-interactive-neutral);
 		border-radius: var(--wpds-border-radius-lg);
 		background: var(--wpds-color-background-thumb-neutral);
+		opacity: 1;
 		content: "";
 	}
 
@@ -716,10 +717,15 @@
 	&:disabled::before {
 		border-color: var(--wpds-color-stroke-interactive-neutral-disabled);
 		background: var(--wpds-color-background-track-neutral-disabled);
+		opacity: 1;
 	}
 
 	&:disabled::before {
 		background: var(--wpds-color-background-thumb-neutral-disabled);
+	}
+
+	&:disabled::after {
+		border-color: var(--wpds-color-foreground-interactive-neutral-disabled);
 	}
 
 	&:focus-visible {
@@ -747,6 +753,26 @@
 
 		&::before {
 			border-color: CanvasText;
+			background: Canvas;
+		}
+
+		&:checked::before {
+			border-color: Highlight;
+			background: Canvas;
+		}
+
+		&:checked::after {
+			border-color: HighlightText;
+		}
+
+		&:disabled {
+			border-color: GrayText;
+			background: Canvas;
+		}
+
+		&:disabled::before,
+		&:disabled::after {
+			border-color: GrayText;
 			background: Canvas;
 		}
 	}

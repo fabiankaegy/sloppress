@@ -3,6 +3,8 @@ import { page } from 'vitest/browser';
 import { describe, expect, it } from 'vitest';
 import '@wordpress/theme/design-tokens.css';
 import { Switch } from '@wordpress/ui';
+// The one of WordPress makes a disabled checkbox lighter.
+import '../../../../src/wp-admin/css/forms.css';
 import '../../admin-screen/style.css';
 
 const PROPERTIES = [
@@ -11,6 +13,7 @@ const PROPERTIES = [
 	'backgroundColor',
 	'borderTopColor',
 	'borderTopWidth',
+	'opacity',
 ] as const;
 
 const read = ( element: Element, pseudo?: string ) => {
@@ -23,6 +26,7 @@ describe( 'A checkbox that is a switch', () => {
 		{ checked: false, disabled: false },
 		{ checked: true, disabled: false },
 		{ checked: false, disabled: true },
+		{ checked: true, disabled: true },
 	] )(
 		'looks like the one of the components (on: $checked, disabled: $disabled)',
 		async ( { checked, disabled } ) => {

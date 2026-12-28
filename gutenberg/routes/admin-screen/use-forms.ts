@@ -233,7 +233,10 @@ export function attachForms(
 		}
 		const request = getRequest( form, event.submitter );
 		if ( needsPageLoad( form, request ) ) {
-			if ( ! window.navigator.onLine ) {
+			if (
+				! window.navigator.onLine &&
+				isSameWindow( form.getAttribute( 'target' ) )
+			) {
 				// The browser would show its own error page, and what someone typed would be gone.
 				event.preventDefault();
 				showMessage( createOfflineError().message );
@@ -312,14 +315,13 @@ export function attachForms(
 			}
 			state.changed = undefined;
 			onSentRef?.current?.( form );
-		} ).then( () => {
+		} ).then( ( isDone ) => {
 			state.isSending = false;
 			// `options.php` adds it, and expects a page load.
 			container
 				.querySelectorAll( '.language-install-spinner' )
 				.forEach( ( spinner ) => spinner.remove() );
-			if ( state.changed ) {
-				// It did not work.
+			if ( ! isDone ) {
 				delete container.dataset.isSent;
 				if ( status ) {
 					status.textContent = statusText;

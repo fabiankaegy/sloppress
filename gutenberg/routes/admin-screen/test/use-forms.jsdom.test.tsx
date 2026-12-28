@@ -44,7 +44,10 @@ const HTML = `
 describe( 'useForms', () => {
 	const send = vi.fn( () => Promise.resolve() );
 	const admin = {
-		submit: vi.fn( ( run ) => run( send ) ),
+		submit: vi.fn( async ( run ) => {
+			await run( send );
+			return true;
+		} ),
 		navigate: vi.fn(),
 	} as unknown as AdminScreenState;
 
@@ -166,16 +169,14 @@ describe( 'useForms', () => {
 		status.className = 'admin-app__form-status';
 		status.textContent = 'You have unsaved changes.';
 		find( 'form' ).append( status );
-		fireEvent.input( find( '[name="title"]' ), {
-			target: { value: 'New' },
-		} );
-		let answer = () => {};
+		// Nothing is changed here, as for an editor whose changes nobody sees.
+		let answer: ( isDone: boolean ) => void = () => {};
 		( admin.submit as any ).mockImplementationOnce(
-			() => new Promise< void >( ( done ) => ( answer = done ) )
+			() => new Promise< boolean >( ( done ) => ( answer = done ) )
 		);
 		await act( async () => find( 'button' ).click() );
 		expect( status ).toHaveTextContent( 'Saving…' );
-		await act( async () => answer() );
+		await act( async () => answer( false ) );
 		expect( status ).toHaveTextContent( 'You have unsaved changes.' );
 	} );
 
@@ -233,7 +234,10 @@ describe( 'useForms', () => {
 		);
 		await act( async () => find( 'button' ).click() );
 		vi.unstubAllGlobals();
-		submit.mockReset().mockImplementation( ( run: any ) => run( send ) );
+		submit.mockReset().mockImplementation( async ( run: any ) => {
+			await run( send );
+			return true;
+		} );
 		expect( isStopped ).toBe( ! isLoggedIn );
 		expect( send ).not.toHaveBeenCalled();
 	} );
