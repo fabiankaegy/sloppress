@@ -191,8 +191,102 @@ function _wp_resolve_page_reference( int $id ): array {
 			'status'  => $status && 'publish' !== $status->name ? (string) $status->label : '',
 			'viewUrl' => ! is_post_type_viewable( $type ) ? '' : (string) ( is_post_publicly_viewable( $post ) ? get_permalink( $post ) : get_preview_post_link( $post ) ),
 			'editUrl' => $can_edit ? (string) get_edit_post_link( $id, 'raw' ) : '',
+			'image'   => $can_edit || '' === $post->post_password ? _wp_get_reference_image( $post ) : '',
 		),
 	);
+}
+
+/**
+ * Returns the address of a small version of an image, only for a file of this site.
+ *
+ * Another server would see who looks at the text, and its address could have what a model has read.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_HTML_Tag_Processor $img Is at the image.
+ * @return string The address, or an empty string.
+ */
+function _wp_get_local_image_url( WP_HTML_Tag_Processor $img ): string {
+	$src     = $img->get_attribute( 'src' );
+	$uploads = wp_get_upload_dir()['baseurl'];
+	if ( ! is_string( $src ) || ! str_starts_with( $src, "$uploads/" ) ) {
+		return '';
+	}
+	// The class only says which image it is. Anybody can write another number there, so the file has to be the same.
+	$id   = preg_match( '/(?:^|\s)wp-image-(\d+)(?:\s|$)/', (string) $img->get_attribute( 'class' ), $match ) ? (int) $match[1] : 0;
+	$file = $id ? (string) get_post_meta( $id, '_wp_attached_file', true ) : '';
+	if ( '' !== $file && str_starts_with( $src, "$uploads/" . preg_replace( '/(-scaled)?\.[^.]+$/', '', $file ) ) ) {
+		$small = wp_get_attachment_image_url( $id, 'thumbnail' );
+		$src   = $small ? $small : $src;
+	}
+	return sanitize_url( $src, array( 'http', 'https' ) );
+}
+
+/**
+ * Returns the image that stands for a page in a list: the first one that has no text for people who do not see it, because
+ * such a list is mostly about these. Otherwise, it is the featured image, or the first one.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Post $post The post. The user may read it.
+ * @return string The address of a small version, or an empty string.
+ */
+function _wp_get_reference_image( WP_Post $post ): string {
+	$first = '';
+	$img   = new WP_HTML_Tag_Processor( $post->post_content );
+	while ( $img->next_tag( 'IMG' ) ) {
+		$url = _wp_get_local_image_url( $img );
+		if ( '' === $url ) {
+			continue;
+		}
+		if ( '' === trim( (string) $img->get_attribute( 'alt' ) ) ) {
+			return $url;
+		}
+		$first = '' === $first ? $url : $first;
+	}
+	$featured = get_the_post_thumbnail_url( $post, 'thumbnail' );
+	return $featured ? $featured : $first;
+}
+
+/**
+ * Returns the images whose alternative text changes, when nothing else does.
+ *
+ * It puts the new texts into the old content, and only when that is exactly the new one, the images say all of the change.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $old The content.
+ * @param string $new The new one.
+ * @return array[] Each with the `url` of a small version, and the `old` and the `new` text. Empty when something else changes.
+ */
+function _wp_get_changed_image_texts( string $old, string $new ): array {
+	$images = array();
+	$from   = new WP_HTML_Tag_Processor( $old );
+	$to     = new WP_HTML_Tag_Processor( $new );
+	while ( $from->next_tag( 'IMG' ) ) {
+		if ( ! $to->next_tag( 'IMG' ) ) {
+			return array();
+		}
+		$before = $from->get_attribute( 'alt' );
+		$after  = $to->get_attribute( 'alt' );
+		if ( $before === $after ) {
+			continue;
+		}
+		// The readable comparison names letters that nobody sees, and this does not.
+		if ( ! is_string( $after ) || preg_match( '/[\p{Cf}\p{Cc}]/u', $after ) ) {
+			return array();
+		}
+		$images[] = array(
+			'url' => _wp_get_local_image_url( $from ),
+			'old' => is_string( $before ) ? $before : '',
+			'new' => $after,
+		);
+		$from->set_attribute( 'alt', $after );
+	}
+	return $from->get_updated_html() === $new ? $images : array();
 }
 
 /**
@@ -233,9 +327,11 @@ function _wp_resolve_change_reference( int $id ): array {
 		// It is empty when only spaces are different. That is a change too, and nobody should publish it without a word.
 		if ( $diff || $field[ $decision ? 'base' : 'current' ] !== $field['proposed'] ) {
 			$fields[] = array(
-				'id'   => $name,
-				'name' => $label,
-				'diff' => (string) $diff,
+				'id'     => $name,
+				'name'   => $label,
+				'diff'   => (string) $diff,
+				// Empty as soon as something else changes, too.
+				'images' => 'post_content' === $name ? _wp_get_changed_image_texts( $field[ $decision ? 'base' : 'current' ], $field['proposed'] ) : array(),
 			);
 		}
 	}

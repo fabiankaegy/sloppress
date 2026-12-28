@@ -13,9 +13,16 @@ export interface AssistantContext {
 
 export const Context = createContext< AssistantContext >( null! );
 
-/** Goes on with the pages that the person has ticked. Null when nobody waits for that. */
-export const TurnContext = createContext<
-	( ( ids: string[] ) => void ) | null
->( null );
+export interface TurnChoice {
+	/** Goes on with the pages that the person has ticked. Null when nobody waits for that. */
+	choose: ( ( ids: string[], total: number ) => void ) | null;
+	/** The pages that the person has ticked before. Null when they did not choose. */
+	chosen: string[] | null;
+}
+
+export const TurnContext = createContext< TurnChoice >( {
+	choose: null,
+	chosen: null,
+} );
 
 export const useAssistant = () => useContext( Context );

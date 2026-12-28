@@ -844,6 +844,7 @@ final class WP_AI_Client_Run_Agent {
 			'is_for_person'  => true,
 			// Whoever shows it has to say that WordPress does not ask this.
 			'is_from_model'  => ! empty( $question['is_from_model'] ),
+			'own_words'      => (string) ( $question['own_words'] ?? '' ),
 			'fields'         => (object) $question['fields'],
 			'required'       => $question['required'],
 			'button'         => $question['button'],

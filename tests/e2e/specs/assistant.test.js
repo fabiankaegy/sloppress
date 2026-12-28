@@ -178,7 +178,16 @@ test.describe( 'The assistant', () => {
 		await panel.getByRole( 'button', { name: /^Go on with/ } ).click();
 		await panel.getByRole( 'button', { name: 'Short and plain' } ).click();
 		await expect(
-			panel.getByText( 'This is where the example ends.' )
+			panel.getByRole( 'heading', { name: 'Go on with 1 of 1 page' } )
+		).toBeVisible();
+		await expect(
+			panel.getByRole( 'checkbox', { name: 'Our boat' } )
+		).toBeDisabled();
+		await expect(
+			panel.getByText( 'Picture for “Our boat”' )
+		).toBeVisible();
+		await expect(
+			panel.getByRole( 'button', { name: 'Publish' } )
 		).toBeVisible();
 	} );
 

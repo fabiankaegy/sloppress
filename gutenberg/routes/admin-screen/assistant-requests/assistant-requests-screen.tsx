@@ -179,7 +179,7 @@ export function AssistantRequestsScreen( {
 				show( '' );
 			}
 			return __( 'Request deleted.' );
-		}, __( 'The request could not be deleted.' ) );
+		}, __( 'The request couldn’t be deleted.' ) );
 
 	const actions: Action< ConversationSummary >[] = [
 		{
@@ -207,7 +207,7 @@ export function AssistantRequestsScreen( {
 									admin.change(
 										download,
 										__(
-											'The requests could not be downloaded.'
+											'The requests couldn’t be downloaded.'
 										)
 									),
 							},
@@ -235,7 +235,7 @@ export function AssistantRequestsScreen( {
 					emptyText={
 						screen.canAsk
 							? __(
-									'What you ask the assistant stays here until you delete it. Other people on this site can not read it.'
+									'What you ask the assistant stays here until you delete it. Other people on this site can’t read it.'
 								)
 							: __( 'No AI is connected to this site.' )
 					}

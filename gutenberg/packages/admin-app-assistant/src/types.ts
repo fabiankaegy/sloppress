@@ -14,6 +14,16 @@ export interface PageData {
 	status: string;
 	viewUrl: string;
 	editUrl: string;
+	/** A small image that stands for it. Empty without one. */
+	image: string;
+}
+
+/** An image whose text for people who do not see it changes. */
+export interface ChangedImage {
+	/** A small version. Empty when it is from another server. */
+	url: string;
+	old: string;
+	new: string;
 }
 
 /** The text of one block. See `_wp_get_simple_edits()`. */
@@ -44,7 +54,13 @@ export interface ChangeData {
 	version: string;
 	canUndo: boolean;
 	/** `diff` is the table of `wp_text_diff()`. */
-	fields: { id: string; name: string; diff: string }[];
+	fields: {
+		id: string;
+		name: string;
+		diff: string;
+		/** All of the change, when it is only about the texts of images. */
+		images?: ChangedImage[];
+	}[];
 	/** What can go into the editor as it is: words with simple formats. Empty when there is more to it. */
 	edits: SimpleEdit[];
 	viewUrl: string;

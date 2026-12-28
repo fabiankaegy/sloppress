@@ -9,7 +9,12 @@ import type {
 import { Button, Icon } from '@wordpress/ui';
 import { TurnContext, useAssistant } from './context';
 import { isOver, type Assistant } from './conversation';
-import { getKey, getShownReferences, readText } from './markdown';
+import {
+	getKey,
+	getListedPages,
+	getShownReferences,
+	readText,
+} from './markdown';
 import { Part } from './parts';
 import { Question, type PersonQuestion } from './question';
 import { Said } from './said';
@@ -159,19 +164,35 @@ function getTime( at: number ) {
  * @param props
  * @param props.turn      The turn.
  * @param props.isLast    Whether it is the newest one.
+ * @param props.next      What the person said after it.
+ * @param props.before    The pages that the answer before it has listed, with a space between two.
  * @param props.assistant The conversation.
  */
 export const TurnView = memo( function View( {
 	turn,
 	isLast,
+	next,
+	before,
 	assistant,
 }: {
 	turn: Turn;
 	isLast: boolean;
+	next: string;
+	before: string;
 	assistant: Assistant;
 } ) {
 	const { items, state, said, at, error, missing } = turn;
 	const { focusField } = useAssistant();
+	// The words of the person say which pages they have ticked.
+	const chosen = useMemo( () => {
+		const ids = getListedPages( next );
+		return ids.length ? ids : null;
+	}, [ next ] );
+	const isChoice = useMemo( () => {
+		const ids = getListedPages( said );
+		const listed = before.split( ' ' );
+		return !! ids.length && ids.every( ( id ) => listed.includes( id ) );
+	}, [ said, before ] );
 	const isWorking = ! isOver( state );
 	const groups = useMemo( () => groupItems( items ), [ items ] );
 	const forgotten = useMemo(
@@ -180,31 +201,41 @@ export const TurnView = memo( function View( {
 	);
 	// Only the newest answer waits for a choice.
 	const canChoose = isLast && ! isWorking;
-	const choose = useMemo(
-		() =>
-			canChoose
-				? ( ids: string[] ) => {
+	const choice = useMemo(
+		() => ( {
+			chosen,
+			choose: canChoose
+				? ( ids: string[], total: number ) => {
+						const words = sprintf(
+							/* translators: 1: Number of pages. 2: Number of all pages in the list. */
+							_n(
+								'Go on with %1$d of %2$d page',
+								'Go on with %1$d of %2$d pages',
+								total
+							),
+							ids.length,
+							total
+						);
 						void assistant.send(
-							sprintf(
-								/* translators: %s: Titles of pages. */
-								__( 'Go on with these: %s' ),
-								`[[pages ${ ids.join( ' ' ) }]]`
+							[ words, `[[pages ${ ids.join( ' ' ) }]]` ].join(
+								' '
 							)
 						);
 						focusField();
 					}
 				: null,
-		[ canChoose, assistant, focusField ]
+		} ),
+		[ canChoose, chosen, assistant, focusField ]
 	);
 	const time = getTime( at );
 	const isEmpty = isWorking && state !== 'waiting' && ! groups.length;
 	return (
-		<TurnContext.Provider value={ choose }>
+		<TurnContext.Provider value={ choice }>
 			<section className="assistant__turn">
 				{ said && (
 					<h2 dir="auto">
 						<span>
-							<Said text={ said } />
+							<Said text={ said } isChoice={ isChoice } />
 						</span>
 						{ time && (
 							<time

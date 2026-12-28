@@ -105,7 +105,7 @@
 			window.console.error( error );
 			const text = document.createElement( 'p' );
 			text.setAttribute( 'role', 'alert' );
-			text.textContent = __( 'This could not be loaded. Close it and try again.' );
+			text.textContent = __( 'This couldn’t be loaded. Close it and try again.' );
 			panel.replaceChildren( text );
 		}
 	}

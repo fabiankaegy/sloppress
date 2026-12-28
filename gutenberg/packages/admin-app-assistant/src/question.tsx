@@ -42,6 +42,8 @@ export interface PersonQuestion {
 	required?: string[];
 	is_destructive?: boolean;
 	is_from_model?: boolean;
+	/** What the model wrote. The message has the same, and says who asks. */
+	own_words?: string;
 	/** What the model says that is not done. */
 	missing?: string;
 	/** Several things with one answer. Each one can be left out. */
@@ -133,7 +135,7 @@ function OpenQuestion( {
 	const selected = items
 		.map( ( { id } ) => id )
 		.filter( ( id ) => ! left.includes( id ) );
-	const heading = parts?.heading ?? message;
+	const heading = parts?.heading ?? ( question.own_words || message );
 	const [ [ onlyName, onlyField ] = [] ] = fields;
 	const examples =
 		fields.length === 1
@@ -352,7 +354,8 @@ export function Question( {
 	const said = at === null ? __( 'Not answered' ) : describeAnswer( answer );
 	return (
 		<p className="assistant__answered" dir="auto">
-			{ question.parts?.heading ?? question.message }{ ' ' }
+			{ question.parts?.heading ??
+				( question.own_words || question.message ) }{ ' ' }
 			<strong>{ said }</strong>
 		</p>
 	);

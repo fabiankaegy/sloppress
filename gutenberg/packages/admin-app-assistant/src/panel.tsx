@@ -18,6 +18,7 @@ import {
 } from './conversation';
 import { Context } from './context';
 import { Field } from './field';
+import { getListedPages } from './markdown';
 import { Scroller } from './scroller';
 import { Stage } from './stage';
 import { TurnView } from './turn';
@@ -387,6 +388,20 @@ export function Panel( {
 										canAsk &&
 										index === conversation.turns.length - 1
 									}
+									next={
+										conversation.turns[ index + 1 ]?.said ??
+										''
+									}
+									before={ (
+										conversation.turns[ index - 1 ]
+											?.items ?? []
+									)
+										.flatMap( ( item ) =>
+											item.type === 'text'
+												? getListedPages( item.text )
+												: []
+										)
+										.join( ' ' ) }
 									assistant={ assistant }
 								/>
 							) ) }
