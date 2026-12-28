@@ -144,15 +144,18 @@
 		wasPage = isPage();
 		updatePage();
 	} );
-	document.addEventListener( 'wp-assistant-show', async ( { detail: { id } } ) => {
+	document.addEventListener( 'wp-assistant-show', async ( { detail: { id = '', text } } ) => {
 		const isLoaded = !! assistant;
 		// It opens this one when it loads.
 		window.sessionStorage.setItem( 'wp-assistant', id );
-		if ( id || hasRoom() ) {
+		if ( id || text || hasRoom() ) {
 			await setOpen( true );
 		}
-		if ( isLoaded ) {
-			assistant.assistant.open( id );
+		if ( isLoaded || text ) {
+			assistant?.assistant.open( id );
+		}
+		if ( text ) {
+			assistant?.ask( text );
 		}
 	} );
 	getButton()?.setAttribute( 'aria-expanded', 'false' );

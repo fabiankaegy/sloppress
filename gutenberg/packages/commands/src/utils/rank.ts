@@ -210,7 +210,10 @@ export function findCommands(
 	const query = normalize( search );
 	const find = ( score: typeof getScore ) =>
 		commands
-			.filter( ( { isFallback } ) => ! isFallback )
+			.filter(
+				( { isFallback, isForAnyText } ) =>
+					! isFallback && ! isForAnyText
+			)
 			.map( ( command ) => ( {
 				command,
 				score: score( command, query ),

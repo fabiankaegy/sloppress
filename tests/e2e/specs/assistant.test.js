@@ -295,6 +295,38 @@ test.describe( 'The assistant', () => {
 		).toBe( 0 );
 	} );
 
+	test( 'gets a question from the command palette', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'edit.php' );
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		const text = `Change ${ price } to 8${ price }`;
+		await page.getByRole( 'combobox' ).fill( text );
+		await page.getByRole( 'option', { name: `Ask: “${ text }”` } ).click();
+		await expect( page.getByRole( 'combobox' ) ).toHaveCount( 0 );
+		const panel = getPanel( page );
+		await expect(
+			panel.getByRole( 'heading', { name: text } )
+		).toBeVisible();
+		await expect(
+			panel.getByRole( 'button', { name: 'Publish' } )
+		).toBeVisible();
+
+		// The next one is another request.
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		await page.getByRole( 'combobox' ).fill( 'What did I publish last?' );
+		await page
+			.getByRole( 'option', { name: 'Ask: “What did I publish last?”' } )
+			.click();
+		await expect(
+			panel.getByRole( 'heading', { name: 'What did I publish last?' } )
+		).toBeVisible();
+		await expect(
+			panel.getByRole( 'heading', { name: text } )
+		).toHaveCount( 0 );
+	} );
+
 	test( 'opens its page from the profile', async ( { admin, page } ) => {
 		await admin.visitAdminPage( 'edit.php' );
 		const panel = await open( page );

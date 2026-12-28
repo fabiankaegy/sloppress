@@ -13,6 +13,7 @@ import {
 	store as commandsStore,
 } from '@wordpress/commands';
 import { useAdminNavigationCommands } from './admin-navigation-commands';
+import { useAskCommand } from './ask-command';
 import { prepareCommandIndex, useCommandIndex } from './command-index';
 import { useContentCommands } from './content-commands';
 import { useSiteEditorNavigationCommands } from './site-editor-navigation-commands';
@@ -79,6 +80,7 @@ function CommandPalette( { settings }: { settings: CommandPaletteSettings } ) {
 	useScreenCommands();
 	useAdminNavigationCommands();
 	useContentCommands( { recentsKey, create, scope } );
+	useAskCommand();
 	useSiteEditorNavigationCommands( scope !== 'site', true );
 	return (
 		<RouterProvider pathArg="p">

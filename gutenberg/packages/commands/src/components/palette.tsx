@@ -58,6 +58,9 @@ const inputLabel = __( 'Search commands and settings' );
 /** How many recent items there are, and how many screens for people who have none. */
 /** How long the rows wait for each other, in milliseconds. */
 const MAX_WAIT = 200;
+
+/** How long what takes any text waits for the results, which come above it. */
+const MAX_WAIT_FOR_RESULTS = 600;
 const MAX_RECENT = 5;
 const MAX_SUGGESTIONS = 8;
 
@@ -144,6 +147,7 @@ function getStart(
 	recent: string[],
 	current?: string
 ): Section[] {
+	commands = commands.filter( ( { isForAnyText } ) => ! isForAnyText );
 	const byName = new Map(
 		commands.map( ( command ) => [ command.name, command ] )
 	);
@@ -307,9 +311,21 @@ function Palette( {
 		return () => window.clearTimeout( timeout );
 	}, [] );
 
+	// A loader that takes long must not hide what works with any text.
+	const [ patientFor, setPatientFor ] = useState( '' );
+	const isPatient = !! query && patientFor === query;
+	useEffect( () => {
+		const timeout = window.setTimeout(
+			() => setPatientFor( query ),
+			MAX_WAIT_FOR_RESULTS
+		);
+		return () => window.clearTimeout( timeout );
+	}, [ query ] );
+
 	const run = ( command: CommandConfig, isNewTab = false ) => {
 		const { callback, url } = getLatest( command );
-		if ( ! command.isFallback ) {
+		// The text of someone is not for the next search.
+		if ( ! command.isFallback && ! command.isForAnyText ) {
 			remember( command, query );
 		}
 		if ( isNewTab && url ) {
@@ -395,6 +411,20 @@ function Palette( {
 							Infinity
 						),
 					},
+					{
+						name: 'any',
+						heading: '',
+						// It waits for the results, which come above it.
+						rows: getRows(
+							'any',
+							( isLoading && ! isPatient ) || isWaiting
+								? []
+								: commands.filter(
+										( { isForAnyText } ) => isForAnyText
+									),
+							Infinity
+						),
+					},
 				]
 			: getStart(
 					commands,
@@ -414,7 +444,8 @@ function Palette( {
 	const isFirstSafe =
 		! first ||
 		( query
-			? ! isDestructive( first.command )
+			? // Enter must not send to somebody else what a person only looks for.
+				! isDestructive( first.command ) && ! first.command.isForAnyText
 			: isOpener( first.command ) && ! isByPointer );
 	// Rows can still arrive above the others, so this follows the first row until someone moves.
 	// `cmdk` selects the first row by itself, and only gives that up for a value that is new to it.

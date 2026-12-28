@@ -74,5 +74,11 @@ export function mount(
 	if ( id ) {
 		assistant.open( id );
 	}
-	return { setOpen: render, assistant };
+	return {
+		setOpen: render,
+		assistant,
+		/** Sends something from another place, such as the command palette. */
+		ask: ( text: string ) =>
+			void assistant.send( text, getContext() ?? undefined ),
+	};
 }

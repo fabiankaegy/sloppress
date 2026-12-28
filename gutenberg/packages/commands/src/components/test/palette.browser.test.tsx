@@ -40,6 +40,7 @@ async function openWithIcon(
 describe( 'CommandMenu', () => {
 	afterEach( () => {
 		dispatch( commandsStore ).unregisterCommand( 'test/broken' );
+		dispatch( commandsStore ).unregisterCommand( 'test/ask' );
 		dispatch( commandsStore ).unregisterCommand( NAME );
 		dispatch( commandsStore ).close();
 	} );
@@ -243,5 +244,49 @@ describe( 'CommandMenu', () => {
 		await expect
 			.element( page.getByRole( 'option', { name: 'Add Test' } ) )
 			.toBeVisible();
+	} );
+
+	it( 'has what takes any text below the results', async () => {
+		const callback = vi.fn();
+		dispatch( commandsStore ).registerCommand( {
+			name: 'test/ask',
+			label: 'Ask something',
+			isForAnyText: true,
+			callback,
+		} );
+		await openWithIcon( plus );
+		const all = page.getByRole( 'option' );
+		expect( all.elements() ).toHaveLength( 2 );
+		expect( all.elements()[ 1 ] ).toHaveTextContent( 'Ask something' );
+		await userEvent.fill( page.getByRole( 'combobox' ), '' );
+		await expect.element( all.first() ).not.toHaveTextContent( 'Ask' );
+		await userEvent.fill( page.getByRole( 'combobox' ), 'zzz' );
+		await page.getByRole( 'option', { name: 'Ask something' } ).click();
+		expect( callback ).toHaveBeenCalledOnce();
+	} );
+
+	it( 'does not wait for a slow loader with what takes any text', async () => {
+		const callback = vi.fn();
+		dispatch( commandsStore ).registerCommand( {
+			name: 'test/ask',
+			label: 'Ask something',
+			isForAnyText: true,
+			callback,
+		} );
+		dispatch( commandsStore ).registerCommandLoader( {
+			name: 'test/slow',
+			hook: () => ( { commands: [], isLoading: true } ),
+		} );
+		await openWithIcon( plus );
+		await userEvent.fill( page.getByRole( 'combobox' ), 'zzz' );
+		await expect
+			.element( page.getByRole( 'option', { name: 'Ask something' } ) )
+			.toBeVisible();
+		// Nobody chose it, so Enter does nothing.
+		await userEvent.keyboard( '{Enter}' );
+		expect( callback ).not.toHaveBeenCalled();
+		await userEvent.keyboard( '{ArrowDown}{Enter}' );
+		expect( callback ).toHaveBeenCalledOnce();
+		dispatch( commandsStore ).unregisterCommandLoader( 'test/slow' );
 	} );
 } );
