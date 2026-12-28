@@ -410,8 +410,9 @@ final class WP_AI_Client_Run_Agent {
 				++$works[ $index ]['attempt'];
 				$given[ $key ][] = $answer;
 			}
-			foreach ( $given as $key => $answers ) {
-				$this->remember_approval( $key, $answers );
+			foreach ( array_keys( $group ) as $index ) {
+				$key                       = self::get_question( $works[ $index ]['result'] )['key'];
+				$works[ $index ]['answer'] = array( $key, $given[ $key ] );
 			}
 		}
 
@@ -551,14 +552,12 @@ final class WP_AI_Client_Run_Agent {
 			foreach ( $answers as $index => $one ) {
 				$given[ self::get_question( $set['works'][ $index ]['result'] )['key'] ][] = $one;
 			}
-			foreach ( $given as $key => $all ) {
-				$this->remember_approval( $key, $all );
-			}
 
 			foreach ( $set['works'] as $index => $work ) {
-				$work['answers'][ self::get_question( $work['result'] )['key'] ] = self::add_version( $work, $answers[ $index ] );
+				$key                     = self::get_question( $work['result'] )['key'];
+				$work['answers'][ $key ] = self::add_version( $work, $answers[ $index ] );
 				++$work['attempt'];
-				$work['result'] = $this->try_once( $work );
+				$work['result'] = $this->try_with_answer( $work, $key, $given[ $key ] );
 				if ( self::get_question( $work['result'] ) && $work['attempt'] <= self::MAX_QUESTIONS ) {
 					// It has another question, such as when somebody has edited the post in the meantime.
 					$this->ask_and_go_on( $this->get_question_name( $work ), array( $work ) );
@@ -803,7 +802,7 @@ final class WP_AI_Client_Run_Agent {
 		$ability = $work['ability'];
 		if ( $work['attempt'] > 1 ) {
 			// The person has answered with one question for several.
-			$work['result'] = $this->try_once( $work );
+			$work['result'] = $this->try_with_answer( $work, ...$work['answer'] );
 		}
 
 		$question = self::get_question( $work['result'] );
@@ -818,8 +817,7 @@ final class WP_AI_Client_Run_Agent {
 			$answer                              = (array) $this->run->ask( $this->get_question_name( $work ), $this->get_question_about( $work ) );
 			$work['answers'][ $question['key'] ] = self::add_version( $work, $answer );
 			++$work['attempt'];
-			$this->remember_approval( $question['key'], array( $answer ) );
-			$work['result'] = $this->try_once( $work );
+			$work['result'] = $this->try_with_answer( $work, $question['key'], array( $answer ) );
 			$question       = self::get_question( $work['result'] );
 		}
 		return $work;
@@ -998,6 +996,29 @@ final class WP_AI_Client_Run_Agent {
 	}
 
 	/**
+	 * Runs an ability with the answer of the person.
+	 *
+	 * A yes only counts for the next calls when this one has used it. Otherwise, somebody has changed the page since the
+	 * question, and the next call would replace that without a word.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed>             $work    The work. See prepare().
+	 * @param string                           $key     Key of the question.
+	 * @param array<int, array<string, mixed>> $answers All answers for it. See remember_approval().
+	 * @return mixed|WP_Error The result. See try_once().
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	private function try_with_answer( array $work, string $key, array $answers ) {
+		$result = $this->try_once( $work );
+		if ( ( self::get_question( $result )['key'] ?? null ) !== $key ) {
+			$this->remember_approval( $key, $answers );
+		}
+		return $result;
+	}
+
+	/**
 	 * Remembers a yes that also counts for the next calls.
 	 *
 	 * A no to one change of a page takes it away. Otherwise, the model could do in the next step what the person has just
@@ -1041,7 +1062,8 @@ final class WP_AI_Client_Run_Agent {
 			// The person has agreed to a change of what was there when they were asked. Somebody else can have worked on it
 			// since then, and nobody would know that their text is gone.
 			if ( $answer && 'accept' === ( $answer['action'] ?? '' ) && isset( $answer['version'] ) && $answer['version'] !== $version ) {
-				return $before;
+				// Another call of the same step can have used the yes already, and made the page different itself.
+				return $this->approvals[ $key ] ?? $before;
 			}
 			return $answer ?? $this->approvals[ $key ] ?? $before;
 		};
