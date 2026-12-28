@@ -7,6 +7,7 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { page as pageIcon } from '@wordpress/icons';
@@ -660,7 +661,18 @@ function Pages( { ids }: { ids: string[] } ) {
 	const { choose, chosen } = useContext( TurnContext );
 	const [ left, setLeft ] = useState< string[] >( [] );
 	const unique = [ ...new Set( ids ) ];
-	const selected = unique.filter( ( id ) => ! left.includes( id ) );
+	// Nobody can choose what they do not see, so it does not count.
+	const ready = useSyncExternalStore( references.subscribe, () =>
+		unique
+			.filter(
+				( id ) =>
+					references.get( getKey( 'page', id ) ).state === 'ready'
+			)
+			.join( ' ' )
+	);
+	const selected = ready
+		.split( ' ' )
+		.filter( ( id ) => id && ! left.includes( id ) );
 	return (
 		<div className="assistant__part assistant__pages">
 			<ul>
@@ -695,16 +707,9 @@ function Pages( { ids }: { ids: string[] } ) {
 						variant="outline"
 						tone="neutral"
 						disabled={ ! selected.length }
-						onClick={ () => {
-							// Nobody can see the others, so they do not count.
-							const isReady = ( id: string ) =>
-								references.get( getKey( 'page', id ) ).state ===
-								'ready';
-							choose(
-								selected.filter( isReady ),
-								unique.filter( isReady ).length
-							);
-						} }
+						onClick={ () =>
+							choose( selected, ready.split( ' ' ).length )
+						}
 					>
 						{ sprintf(
 							/* translators: %d: Number of pages. */

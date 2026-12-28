@@ -492,9 +492,17 @@ describe( 'a question', () => {
 		const showAll = await screen.findByRole( 'button', {
 			name: 'Show all 10',
 		} );
+		// It is not the one that agrees, so two clicks do not agree either.
+		expect(
+			screen.getByRole( 'button', { name: 'Publish (10)' } )
+		).toHaveAttribute( 'aria-disabled', 'true' );
 		expect( screen.getAllByRole( 'checkbox' ) ).toHaveLength( 8 );
-		fireEvent.click( showAll );
+		fireEvent.click( showAll, { detail: 1 } );
+		fireEvent.click( showAll, { detail: 2 } );
 		expect( screen.getAllByRole( 'checkbox' ) ).toHaveLength( 10 );
+		expect(
+			screen.getByRole( 'checkbox', { name: 'Publish number 8?' } )
+		).toHaveFocus();
 		expect( sent ).toEqual( [] );
 		fireEvent.click(
 			screen.getByRole( 'checkbox', { name: 'Publish number 9?' } )
@@ -504,6 +512,32 @@ describe( 'a question', () => {
 		);
 		await waitFor( () => expect( sent ).toHaveLength( 1 ) );
 		expect( ( sent[ 0 ] as any ).content.items ).not.toContain( 'i-9' );
+		expect( screen.getByText( 'Yes, to 9 of 10' ) ).toBeVisible();
+	} );
+
+	it( 'shows what a choice is about, and can be left without one', async () => {
+		const sent = ask( {
+			message: 'Which one?',
+			asker: 'The assistant asks:',
+			note: 'It counts at once.',
+			parts: { heading: 'Which one?', notes: 'It has 2 comments.' },
+			fields: { answer: { type: 'string', enum: [ 'One', 'Two' ] } },
+			required: [ 'answer' ],
+		} );
+		await screen.findByRole( 'button', { name: 'One' } );
+		for ( const text of [
+			'The assistant asks:',
+			'It counts at once.',
+			'It has 2 comments.',
+		] ) {
+			expect( screen.getByText( text ) ).toBeVisible();
+		}
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Do not answer' } )
+		);
+		await waitFor( () =>
+			expect( sent ).toEqual( [ { action: 'decline' } ] )
+		);
 	} );
 
 	it( 'says no', async () => {
@@ -632,6 +666,9 @@ describe( 'pages to tick', () => {
 		expect(
 			screen.getByRole( 'checkbox', { name: 'Page' } )
 		).toHaveAttribute( 'aria-disabled', 'true' );
+		expect(
+			screen.getByRole( 'button', { name: 'Go on with 2 pages' } )
+		).toBeVisible();
 		const load = answers[ 'conversations/c-1' ];
 		answers[ 'conversations/c-1' ] = ( data ) => {
 			if ( data?.text ) {
