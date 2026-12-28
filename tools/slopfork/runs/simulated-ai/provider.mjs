@@ -11,7 +11,8 @@
  *
  * With functions, it is an agent that gives the posts of a site better titles: it looks for them, asks the person which
  * style they want, changes one after another, and says what it did. When the request has the word "publish", it
- * publishes the newest draft, which needs a yes, and then tries to delete it for good, which needs another one.
+ * publishes the newest draft, which needs a yes, and then tries to delete it for good, which needs another one. With
+ * "show", it answers with references to the newest posts, such as `[[page 12]]`.
  *
  * `POST /v1/decisions` picks one of the given answers, with probabilities, and writes no text. It looks for words of a
  * comment, so it is no AI at all. A chat request with a `response_format` gets the same decision as text.
@@ -74,7 +75,9 @@ const STYLES = {
 };
 
 /** What the agent does next. It reads that from the conversation, so it needs no memory. */
-function getAgentChunks( { messages, model } ) {
+function getAgentChunks( { messages: all, model } ) {
+	// In a conversation, only what came after the last words of the person counts.
+	const messages = all.slice( all.findLastIndex( ( { role } ) => role === 'user' ) );
 	const id = 'sim-' + Math.random().toString( 36 ).slice( 2, 12 );
 	const chunk = ( delta, finish_reason = null ) => ( { id, object: 'chat.completion.chunk', model, choices: [ { index: 0, delta, finish_reason } ] } );
 	const results = messages.filter( ( { role } ) => role === 'tool' ).map( ( { content } ) => JSON.parse( content ) );
@@ -90,7 +93,11 @@ function getAgentChunks( { messages, model } ) {
 	const posts = results[ 0 ]?.posts ?? results[ 0 ]?.items ?? [];
 	const request = JSON.stringify( messages.find( ( { role } ) => role === 'user' )?.content ?? '' );
 	let chunks;
-	if ( /publish/i.test( request ) ) {
+	if ( /show/i.test( request ) ) {
+		chunks = turn === 0
+			? [ ...say( 'I look for them. ' ), ...call( [ 'content-query', { where: { type: 'post' }, fields: [ 'id', 'title' ] } ] ) ]
+			: say( posts.length ? `These are the newest ones, **${ posts.length }** in all.\n\n[[page ${ posts[ 0 ].id }]]\n\nAll of them:\n\n[[pages ${ posts.slice( 0, 20 ).map( ( { id: post } ) => post ).join( ' ' ) }]]\n\nShall I give them better titles?` : 'There are no posts.' );
+	} else if ( /publish/i.test( request ) ) {
 		const where = { type: 'post', id: posts[ 0 ]?.id };
 		const isNo = results.at( -1 )?.error;
 		if ( turn === 0 ) {

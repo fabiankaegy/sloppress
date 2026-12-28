@@ -50,7 +50,7 @@ final class WP_Run_Record {
 			return null;
 		}
 		$run = new WP_Run( $row );
-		if ( ! $run->is_request() || ! WP_Run_Owner::can_work( $run ) ) {
+		if ( ! $run->is_request() || ! ( $user_id === $run->user_id ? WP_Run_Owner::can_read( $run ) : WP_Run_Owner::can_work( $run ) ) ) {
 			return null;
 		}
 
@@ -91,7 +91,9 @@ final class WP_Run_Record {
 		$result = $run->is_over() ? $run->result : null;
 		return array(
 			'progress'   => $run->is_over() ? null : $run->get_progress(),
-			'text'       => is_array( $result ) && is_string( $result['text'] ?? null ) ? $result['text'] : '',
+			'text'       => null !== $run->conversation && $run->is_over()
+				? implode( "\n\n", array_column( wp_list_filter( WP_Conversation::get_items( $run->get_events( 0, PHP_INT_MAX ) ), array( 'type' => 'text' ) ), 'text' ) )
+				: ( is_array( $result ) && is_string( $result['text'] ?? null ) ? $result['text'] : '' ),
 			'error'      => is_wp_error( $result ) ? $result->get_error_message() : '',
 			'missing'    => is_wp_error( $result ) ? (string) ( ( (array) $result->get_error_data() )['missing'] ?? '' ) : '',
 			'is_stopped' => is_wp_error( $result ) && 'agent_stopped' === $result->get_error_code(),

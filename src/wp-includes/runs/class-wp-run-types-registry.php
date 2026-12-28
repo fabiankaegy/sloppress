@@ -12,7 +12,7 @@
  *
  * @since 7.3.0
  *
- * @phpstan-type Run_Type array{ label: string, callback: callable, permission_callback: callable, cancel_callback: callable|null, show_in_rest: bool }
+ * @phpstan-type Run_Type array{ label: string, callback: callable, permission_callback: callable, cancel_callback: callable|null, show_in_rest: bool, is_request: bool, is_conversation: bool }
  */
 final class WP_Run_Types_Registry {
 
@@ -65,7 +65,9 @@ final class WP_Run_Types_Registry {
 			'permission_callback' => $args['permission_callback'],
 			'cancel_callback'     => $args['cancel_callback'] ?? null,
 			'show_in_rest'        => ! empty( $args['show_in_rest'] ),
-			'is_request'          => ! empty( $args['is_request'] ),
+			// A person comes back to a conversation, too.
+			'is_request'          => ! empty( $args['is_request'] ) || ! empty( $args['is_conversation'] ),
+			'is_conversation'     => ! empty( $args['is_conversation'] ),
 		);
 
 		return true;
@@ -98,9 +100,20 @@ final class WP_Run_Types_Registry {
 	 * Whether people can ask for something on this site, and come back to it.
 	 *
 	 * @since 7.3.0
+	 *
+	 * @param bool $or_conversations Optional. Whether conversations count, too. Default true.
 	 */
-	public function has_requests(): bool {
-		return (bool) array_filter( array_column( $this->types, 'is_request' ) );
+	public function has_requests( bool $or_conversations = true ): bool {
+		return (bool) array_filter( $this->types, static fn( array $type ): bool => $type['is_request'] && ( $or_conversations || ! $type['is_conversation'] ) );
+	}
+
+	/**
+	 * Whether people can talk to an assistant on this site.
+	 *
+	 * @since 7.3.0
+	 */
+	public function has_conversations(): bool {
+		return (bool) array_filter( array_column( $this->types, 'is_conversation' ) );
 	}
 
 	/**

@@ -234,7 +234,7 @@ class WP_REST_Runs_Controller extends WP_REST_Controller {
 		foreach ( WP_Run_Store::find( $request['all'] ? null : get_current_user_id(), $request['state'] ) as $row ) {
 			$run = new WP_Run( $row );
 			// An app only sees what it started itself.
-			if ( WP_Run_Owner::can_work( $run ) ) {
+			if ( WP_Run_Owner::can_read( $run ) ) {
 				// The request and the result can be long, and are for the one that is open.
 				$items[] = array_diff_key( $this->describe( $run ), array_flip( array( 'input', 'result' ) ) );
 			}

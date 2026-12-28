@@ -217,6 +217,57 @@ function wp_ai_client_run_agent( WP_Run $run, string $name, $messages, array $ab
 }
 
 /**
+ * Answers in a turn of a conversation, for the callback of a run type with `is_conversation`.
+ *
+ * It is wp_ai_client_run_agent() with everything that was said before. What the person says while it works reaches the
+ * model before its next step.
+ *
+ * @since 7.3.0
+ *
+ * @see wp_say_in_conversation()
+ *
+ * @param WP_Run        $run        The run, in its callback.
+ * @param string[]      $abilities  Names of the abilities that the model can use.
+ * @param callable|null $get_prompt Optional. See wp_ai_client_run_agent().
+ * @return GenerativeAiResult|WP_Error The last answer.
+ *
+ * @throws WP_Run_Pause When another request goes on.
+ */
+function wp_ai_client_answer_in_conversation( WP_Run $run, array $abilities, ?callable $get_prompt = null ) {
+	$before = $run->turn > 1 ? WP_Run_Store::get_turns( $run->conversation, $run->user_id, $run->turn, 1 )[0] ?? null : null;
+	if ( $before && ! ( new WP_Run( $before ) )->is_over() ) {
+		// It has said its last word, and ends at this moment.
+		$run->pause();
+	}
+
+	/**
+	 * Filters how much of a conversation the model gets, in bytes of JSON. The oldest requests are left out first.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $size Highest size. Default 200 KB, about 50,000 tokens.
+	 * @param WP_Run $run  The turn.
+	 */
+	$size = (int) apply_filters( 'wp_conversation_max_size', 200 * KB_IN_BYTES, $run );
+	foreach ( array( 'agent', 'agent-short' ) as $name ) {
+		$history = WP_Conversation::get_messages( $run, $size );
+		if ( $history['forgets'] && ( $run->get_last_event( 'forgets' )['data']['count'] ?? 0 ) < $history['forgets'] ) {
+			$run->append( 'forgets', array( 'count' => $history['forgets'] ) );
+		}
+		$result      = wp_ai_client_run_agent( $run, $name, $history['messages'], $abilities, $get_prompt );
+		$is_too_long = is_wp_error( $result ) && 'prompt_client_error' === $result->get_error_code()
+			&& in_array( ( (array) $result->get_error_data() )['status'] ?? 0, array( 400, 413 ), true )
+			&& ! $run->has_step( "$name/model-2" ) && count( $history['messages'] ) > 1;
+		if ( ! $is_too_long ) {
+			break;
+		}
+		// The provider did not accept what came before. That costs nothing, so it gets half of it once.
+		$size = (int) min( $size, strlen( (string) wp_json_encode( $history['messages'] ) ) ) / 2;
+	}
+	return $result;
+}
+
+/**
  * Stops an answer of wp_ai_client_generate_in_run() at the provider. For the `cancel_callback` of a run type.
  *
  * A worker that is busy with the answer stops it on its own. This is for a run that nobody works on at the moment.

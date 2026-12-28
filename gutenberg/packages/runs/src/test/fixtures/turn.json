@@ -1,0 +1,310 @@
+{
+	"events": [
+		{
+			"seq": 1,
+			"time": 100,
+			"part": "agent/model-1",
+			"type": "step",
+			"data": {
+				"name": "agent/model-1"
+			}
+		},
+		{
+			"seq": 2,
+			"time": 101,
+			"part": "agent/model-1",
+			"type": "text",
+			"data": {
+				"text": "I look ",
+				"thought": "Hm."
+			}
+		},
+		{
+			"seq": 3,
+			"time": 102,
+			"part": "agent/model-1",
+			"type": "text",
+			"data": {
+				"text": "first."
+			}
+		},
+		{
+			"seq": 4,
+			"time": 103,
+			"part": "agent",
+			"type": "progress",
+			"data": {
+				"message": "Get content",
+				"ability": "core/content-query",
+				"object": {
+					"type": "page",
+					"id": 149
+				},
+				"step": "agent/call-1-1"
+			}
+		},
+		{
+			"seq": 5,
+			"time": 104,
+			"part": "",
+			"type": "said",
+			"data": {
+				"said": "In green, please.",
+				"context": {},
+				"key": "a"
+			}
+		},
+		{
+			"seq": 6,
+			"time": 105,
+			"part": "agent/call-1-1",
+			"type": "did",
+			"data": {
+				"step": "agent/call-1-1",
+				"message": "Get content",
+				"ability": "core/content-query",
+				"object": {
+					"type": "page",
+					"id": 149
+				},
+				"state": "done",
+				"seen": [
+					"page:149"
+				]
+			}
+		},
+		{
+			"seq": 7,
+			"time": 106,
+			"part": "agent",
+			"type": "heard",
+			"data": {
+				"turn": 2,
+				"until": 5
+			}
+		},
+		{
+			"seq": 8,
+			"time": 107,
+			"part": "agent/model-2",
+			"type": "text",
+			"data": {
+				"text": "Half of "
+			}
+		},
+		{
+			"seq": 9,
+			"time": 108,
+			"part": "agent/model-2",
+			"type": "restart",
+			"data": null
+		},
+		{
+			"seq": 10,
+			"time": 109,
+			"part": "agent/model-2",
+			"type": "text",
+			"data": {
+				"text": "There is [[page 149]]."
+			}
+		},
+		{
+			"seq": 11,
+			"time": 110,
+			"part": "agent",
+			"type": "progress",
+			"data": {
+				"message": "Update many",
+				"step": "agent/call-2-1"
+			}
+		},
+		{
+			"seq": 12,
+			"time": 111,
+			"part": "agent/call-2-1/items",
+			"type": "progress",
+			"data": {
+				"message": "Changes posts",
+				"done": 80,
+				"total": 312
+			}
+		},
+		{
+			"seq": 13,
+			"time": 112,
+			"part": "agent/call-2-1/answer",
+			"type": "text",
+			"data": {
+				"text": "Not from the assistant."
+			}
+		},
+		{
+			"seq": 14,
+			"time": 113,
+			"part": "",
+			"type": "question",
+			"data": {
+				"name": "agent/call-2-2-question-1",
+				"question": {
+					"message": "Publish?"
+				}
+			}
+		},
+		{
+			"seq": 15,
+			"time": 114,
+			"part": "",
+			"type": "change",
+			"data": {
+				"action": "update",
+				"object": {
+					"type": "post",
+					"id": 7,
+					"title": "Secret"
+				}
+			}
+		},
+		{
+			"seq": 16,
+			"time": 115,
+			"part": "agent/call-2-3",
+			"type": "proposal",
+			"data": {
+				"id": 812
+			}
+		},
+		{
+			"seq": 17,
+			"time": 116,
+			"part": "",
+			"type": "answer",
+			"data": {
+				"name": "agent/call-2-2-question-1",
+				"answer": {
+					"action": "accept"
+				},
+				"user": 1
+			}
+		},
+		{
+			"seq": 18,
+			"time": 117,
+			"part": "",
+			"type": "answer",
+			"data": {
+				"name": "agent/call-2-2-question-1",
+				"answer": {
+					"action": "decline"
+				},
+				"user": 1
+			}
+		},
+		{
+			"seq": 19,
+			"time": 118,
+			"part": "",
+			"type": "said",
+			"data": {
+				"said": "And one more.",
+				"context": {},
+				"key": "b"
+			}
+		},
+		{
+			"seq": 20,
+			"time": 119,
+			"part": "agent/model-3",
+			"type": "text",
+			"data": {
+				"text": "All of it.",
+				"from": 10
+			}
+		},
+		{
+			"seq": 21,
+			"time": 120,
+			"part": "",
+			"type": "completed",
+			"data": null
+		}
+	],
+	"items": [
+		{
+			"type": "text",
+			"id": "agent/model-1",
+			"text": "I look first."
+		},
+		{
+			"type": "step",
+			"id": "agent/call-1-1",
+			"label": "Get content",
+			"object": {
+				"type": "page",
+				"id": 149
+			},
+			"done": null,
+			"total": null,
+			"state": "done"
+		},
+		{
+			"type": "said",
+			"id": 5,
+			"text": "In green, please.",
+			"read": true
+		},
+		{
+			"type": "text",
+			"id": "agent/model-2",
+			"text": "There is [[page 149]]."
+		},
+		{
+			"type": "text",
+			"id": "agent/model-3",
+			"text": "All of it."
+		},
+		{
+			"done": 80,
+			"total": 312,
+			"type": "step",
+			"id": "agent/call-2-1",
+			"label": "Update many",
+			"object": null,
+			"state": "working"
+		},
+		{
+			"answer": {
+				"action": "accept"
+			},
+			"at": 116,
+			"type": "question",
+			"id": "agent/call-2-2-question-1",
+			"question": {
+				"message": "Publish?"
+			}
+		},
+		{
+			"type": "change",
+			"id": 15,
+			"action": "update",
+			"object": {
+				"type": "post",
+				"id": 7
+			}
+		},
+		{
+			"type": "change",
+			"id": 16,
+			"action": "propose",
+			"object": {
+				"type": "change",
+				"id": 812
+			}
+		},
+		{
+			"type": "said",
+			"id": 19,
+			"text": "And one more.",
+			"read": false
+		}
+	]
+}

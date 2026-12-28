@@ -371,6 +371,8 @@ function wp_get_runs_schema() {
 	worked bigint(20) NOT NULL default '0',
 	user_id bigint(20) unsigned NOT NULL default '0',
 	run_key char(32) default NULL,
+	conversation char(36) default NULL,
+	turn int(10) unsigned default NULL,
 	input longtext,
 	context longtext,
 	saved longtext,
@@ -391,6 +393,7 @@ function wp_get_runs_schema() {
 	expires bigint(20) unsigned NOT NULL default '0',
 	PRIMARY KEY  (id),
 	UNIQUE KEY run_key (run_key),
+	UNIQUE KEY conversation_turn (conversation,turn),
 	KEY state_since (state,state_since),
 	KEY user_created (user_id,created_gmt),
 	KEY expires (expires)

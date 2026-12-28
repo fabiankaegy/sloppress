@@ -109,6 +109,13 @@ final class WP_AI_Client_Run_Agent {
 	private int $lost = 0;
 
 	/**
+	 * Number of the last thing that the person said while this worked, and that the model has got.
+	 *
+	 * @since 7.3.0
+	 */
+	private int $heard = 0;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 7.3.0
@@ -137,6 +144,7 @@ final class WP_AI_Client_Run_Agent {
 	 */
 	public function work( array $messages ) {
 		for ( $turn = 1; ; $turn++ ) {
+			array_push( $messages, ...$this->hear( $turn ) );
 			$stopped = $this->check_time( $messages, $turn );
 			if ( $stopped ) {
 				return $stopped;
@@ -165,13 +173,66 @@ final class WP_AI_Client_Run_Agent {
 				return new WP_Error( 'agent_cut_off', __( 'The last answer of the model was cut off, because it was longer than its limit. So it is not certain that everything is done. What is done stays.' ) );
 			}
 			if ( ! $calls ) {
-				return self::join_texts( $result );
+				if ( ! $this->is_conversation() || ( ! $this->run->has_step( 'model-' . ( $turn + 1 ) ) && $this->run->get_whole()->close( $this->heard ) ) ) {
+					return self::join_texts( $result );
+				}
+				// The person has said something in the meantime.
+				continue;
 			}
 			foreach ( $this->call_all( $calls, $turn ) as $response ) {
 				// One message for each, because providers want it like that.
 				$messages[] = new UserMessage( array( new MessagePart( $response ) ) );
 			}
 		}
+	}
+
+	/**
+	 * Whether the person can say something while this works.
+	 *
+	 * @since 7.3.0
+	 */
+	private function is_conversation(): bool {
+		return null !== $this->run->conversation;
+	}
+
+	/**
+	 * Returns what the person has said since the last answer of the model.
+	 *
+	 * Each request builds the conversation again, so the log says before which answer the model has got what.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $turn Number of the next answer.
+	 * @return Message[] The messages.
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	private function hear( int $turn ): array {
+		if ( ! $this->is_conversation() ) {
+			return array();
+		}
+		$until = $this->heard;
+		foreach ( WP_Run_Store::get_events( $this->run->id, 0, PHP_INT_MAX, array( 'heard' ) ) as $event ) {
+			if ( $this->run->part === $event['part'] && $event['data']['turn'] === $turn ) {
+				$until = max( $until, $event['data']['until'] );
+			}
+		}
+		$said = WP_Run_Store::get_events( $this->run->id, $this->heard, PHP_INT_MAX, array( 'said' ) );
+		if ( ! $this->run->has_step( "model-$turn" ) && $said && end( $said )['seq'] > $until ) {
+			$until = end( $said )['seq'];
+			$this->run->append(
+				'heard',
+				array(
+					'turn'  => $turn,
+					'until' => $until,
+				)
+			);
+		}
+		$this->heard = $until;
+		return array_map(
+			static fn( array $event ): Message => WP_Conversation::make_message( $event['data']['said'], $event['data']['context'] ?? array() ),
+			array_values( array_filter( $said, static fn( array $event ): bool => $event['seq'] <= $until ) )
+		);
 	}
 
 	/**
@@ -332,10 +393,44 @@ final class WP_AI_Client_Run_Agent {
 		foreach ( $works as $index => $work ) {
 			if ( $work['ability'] ) {
 				$work = $this->finish( $work );
+				$this->remember( $work );
 			}
 			$responses[] = $this->get_response( $calls[ $index ], $work );
 		}
 		return $responses;
+	}
+
+	/**
+	 * Notes in a conversation what a call was about. What the ability returned is deleted at the end.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $work The work after its last try. See prepare().
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	private function remember( array $work ): void {
+		if ( ! $this->is_conversation() || $this->run->within( $work['name'] )->get_last_event( 'did' ) ) {
+			return;
+		}
+		$part     = $this->run->within( $work['name'] );
+		$proposal = WP_Conversation::get_proposal( $work['result'] );
+		if ( $proposal ) {
+			$part->append( 'proposal', array( 'id' => $proposal ) );
+		}
+		$part->append(
+			'did',
+			array_filter(
+				array(
+					'step'    => $part->part,
+					'message' => $work['ability']->get_label(),
+					'ability' => $work['ability']->get_name(),
+					'object'  => $work['object'],
+					'state'   => is_wp_error( $work['result'] ) && ! $proposal ? 'failed' : 'done',
+					'seen'    => WP_Conversation::find_objects( $work['input'], $work['result'], $work['object'] ),
+				)
+			)
+		);
 	}
 
 	/**
@@ -422,6 +517,7 @@ final class WP_AI_Client_Run_Agent {
 							'message' => $ability->get_label(),
 							'ability' => $ability->get_name(),
 							'object'  => $object,
+							'step'    => $this->run->within( $work['name'] )->part,
 						)
 					) + ( $work['total'] > 1 ? array(
 						'done'  => $work['done'],
