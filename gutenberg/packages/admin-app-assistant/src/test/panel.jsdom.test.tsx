@@ -183,6 +183,30 @@ describe( 'a change in the text', () => {
 		expect( await screen.findByText( 'Published' ) ).toBeVisible();
 	} );
 
+	it( 'shows all changes when somebody asks for them', async () => {
+		const row = ( word: string ) =>
+			`<tr><td class="diff-deletedline"><del>old</del></td><td class="diff-addedline"><ins>${ word }</ins></td></tr>`;
+		const words = [ 'one', 'two', 'three', 'four', 'five' ];
+		answers.references = () => ( {
+			'change:812': change( 'waiting', {
+				fields: [
+					{
+						id: 'post_content',
+						name: 'Content',
+						diff: `<table>${ words.map( row ).join( '' ) }</table>`,
+					},
+				],
+			} ),
+		} );
+		open( [ turn( { items } ) ] );
+		const all = await screen.findByRole( 'button', {
+			name: 'Show all 5 changes',
+		} );
+		expect( screen.getAllByRole( 'insertion' ) ).toHaveLength( 3 );
+		fireEvent.click( all );
+		expect( screen.getAllByRole( 'insertion' ) ).toHaveLength( 5 );
+	} );
+
 	it( 'says why it did not work, and shows how it is now', async () => {
 		let status = 'waiting';
 		answers.references = () => ( { 'change:812': change( status ) } );

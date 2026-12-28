@@ -293,9 +293,9 @@ function ChangeWords( { change }: { change: ChangeData } ) {
 						_n(
 							'Show all %d change',
 							'Show all %d changes',
-							count
+							lines.length
 						),
-						count
+						lines.length
 					) }
 				</Button>
 			) }
