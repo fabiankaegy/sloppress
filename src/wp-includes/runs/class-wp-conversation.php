@@ -774,6 +774,38 @@ final class WP_Conversation {
 	}
 
 	/**
+	 * Cancels the runs that an ability has started in a turn, such as a change of many items. These have their own input and
+	 * result.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run The turn.
+	 * @return string[] Their IDs.
+	 */
+	private static function end_started_runs( WP_Run $run ): array {
+		$ids = array();
+		foreach ( WP_Run_Store::find_of_change( $run->user_id, $run->get_change_id() ) as $row ) {
+			$started = new WP_Run( $row );
+			$started->is_over() || $started->end_by_cancel();
+			$ids[] = $started->id;
+		}
+		return $ids;
+	}
+
+	/**
+	 * Cleans up after a worker whose turn was deleted while it worked. An ability can have started a run after that.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run The turn, as the worker knows it.
+	 */
+	public static function clean_up_after_worker( WP_Run $run ): void {
+		if ( null !== $run->conversation && ! WP_Run_Store::get( $run->id ) ) {
+			WP_Run_Store::delete( self::end_started_runs( $run ) );
+		}
+	}
+
+	/**
 	 * Deletes a conversation of the current user for good, also while it works.
 	 *
 	 * @since 7.3.0
@@ -790,12 +822,7 @@ final class WP_Conversation {
 			foreach ( $turns as $run ) {
 				$run->is_over() || $run->end_by_cancel();
 				$ids[] = $run->id;
-				// A change of many items is a run of its own, with its input and result.
-				foreach ( WP_Run_Store::find_of_change( $run->user_id, $run->get_change_id() ) as $row ) {
-					$started = new WP_Run( $row );
-					$started->is_over() || $started->end_by_cancel();
-					$ids[] = $started->id;
-				}
+				array_push( $ids, ...self::end_started_runs( $run ) );
 			}
 			if ( ! WP_Run_Store::delete( array_unique( $ids ) ) ) {
 				return new WP_Error( 'conversation_not_deleted', __( 'This could not be deleted.' ), array( 'status' => 500 ) );

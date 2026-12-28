@@ -377,6 +377,7 @@ final class WP_Run_Worker {
 			self::$is_working = false;
 			self::$offered    = array();
 			WP_Run_Store::let_go( $id );
+			WP_Conversation::clean_up_after_worker( new WP_Run( $row ) );
 		}
 
 		return true;

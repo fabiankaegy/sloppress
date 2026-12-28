@@ -804,7 +804,8 @@ function _wp_export_runs( string $email, int $page = 1 ): array {
 
 	foreach ( $rows as $row ) {
 		$run = new WP_Run( $row );
-		if ( null !== $run->conversation ) {
+		if ( null !== $run->conversation || null !== ( WP_Run_Store::get( $run->get_change_id() )['conversation'] ?? null ) ) {
+			// Also what the assistant has started in one, because that has its words.
 			continue;
 		}
 		$type = WP_Run_Types_Registry::get_instance()->get( $run->type );
