@@ -1012,7 +1012,9 @@ final class WP_AI_Client_Run_Agent {
 	 */
 	private function try_with_answer( array $work, string $key, array $answers ) {
 		$result = $this->try_once( $work );
-		if ( ( self::get_question( $result )['key'] ?? null ) !== $key ) {
+		$is_yes = array() === array_filter( $answers, static fn( array $answer ): bool => 'accept' !== ( $answer['action'] ?? '' ) );
+		// A no counts in any case. A yes was not used when the call has failed, such as when somebody has the page open.
+		if ( ! $is_yes || ! is_wp_error( $result ) ) {
 			$this->remember_approval( $key, $answers );
 		}
 		return $result;
