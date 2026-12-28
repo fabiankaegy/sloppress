@@ -407,7 +407,7 @@ If this was not you, end the connection and change your password:
 			'' === $connection['host'] ? $connection['name'] : "{$connection['name']} ({$connection['host']})",
 			$site_name,
 			implode( "\n", $allowed ),
-			admin_url( 'profile.php#connected-apps' )
+			wp_get_connections_url( array(), $user )
 		),
 		'headers' => '',
 	);

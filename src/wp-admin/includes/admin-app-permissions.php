@@ -1,32 +1,12 @@
 <?php
 /**
- * Admin app: the screen Settings → App permissions, with its data and changes.
+ * Admin app: what apps and AIs may do for the people of this site, for Settings → Connections.
  *
- * It says what apps and AIs may do for the people of this site. The rules are in `wp-includes/ability-access.php`, and
- * the component is in `gutenberg/routes/admin-screen/app-permissions/`.
+ * The rules are in `wp-includes/ability-access.php`, and the components are in `gutenberg/routes/admin-screen/connections/`.
  *
  * @package WordPress
  * @subpackage Administration
  */
-
-/**
- * Adds the screen to the menu.
- */
-function wp_admin_app_add_app_permissions_page() {
-	wp_register_admin_app_page(
-		'app-permissions',
-		array(
-			'parent'     => 'options-general.php',
-			'title'      => __( 'App permissions' ),
-			'capability' => 'manage_options',
-			'data'       => 'wp_admin_app_get_app_permissions_screen',
-			'script'     => 'wp-admin-app-permissions',
-			// After General, Site Facts and Connectors.
-			'position'   => 3,
-		)
-	);
-}
-add_action( 'admin_menu', 'wp_admin_app_add_app_permissions_page', 11 );
 
 /**
  * Says next to the application passwords what the limits of apps do not stop.
@@ -34,18 +14,18 @@ add_action( 'admin_menu', 'wp_admin_app_add_app_permissions_page', 11 );
  * @access private
  */
 function wp_admin_app_print_password_hint() {
-	$url = current_user_can( 'manage_options' ) ? menu_page_url( 'app-permissions', false ) : '';
+	$url = current_user_can( 'manage_options' ) ? wp_get_connections_url( array( 'open' => 'everyone' ) ) : '';
 	echo '<p class="description">';
 	echo esc_html__( 'An app with an application password can do everything that this account can do over the REST API, and with an administrator even install plugins. Limits for apps do not stop it.' );
 	if ( $url ) {
-		printf( ' <a href="%s">%s</a>', esc_url( $url ), esc_html__( 'App permissions' ) );
+		printf( ' <a href="%s">%s</a>', esc_url( $url ), esc_html__( 'Choose what apps may do' ) );
 	}
 	echo '</p>';
 }
 add_action( 'wp_create_application_password_form', 'wp_admin_app_print_password_hint' );
 
 /**
- * Registers what the screen can do.
+ * Registers what the screen can change about the limits.
  */
 function wp_admin_app_register_app_permissions_functions() {
 	foreach ( array( 'save', 'explain' ) as $action ) {
@@ -61,11 +41,11 @@ function wp_admin_app_register_app_permissions_functions() {
 add_action( 'admin_init', 'wp_admin_app_register_app_permissions_functions' );
 
 /**
- * Returns the data of the screen.
+ * Returns the limits of apps and AIs, and what they are about.
  *
- * @return array The data. See `AppPermissionsData` in `gutenberg/routes/admin-screen/app-permissions/types.ts`.
+ * @return array The limits. See `Limits` in `gutenberg/routes/admin-screen/connections/types.ts`.
  */
-function wp_admin_app_get_app_permissions_screen() {
+function wp_admin_app_get_app_limits() {
 	$settings  = wp_get_ability_access_settings();
 	$get_part  = static fn( $part ) => array_map( static fn( $values ) => (object) $values, $part ?? array( 'groups' => array(), 'abilities' => array() ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
 	$abilities = array();
@@ -95,15 +75,6 @@ function wp_admin_app_get_app_permissions_screen() {
 		),
 	);
 	foreach ( wp_roles()->roles as $id => $role ) {
-		$user   = wp_admin_app_get_user_of_role( $id );
-		$cannot = array();
-		foreach ( wp_get_abilities() as $name => $ability ) {
-			foreach ( _wp_get_possible_ability_groups( $ability ) as $group ) {
-				if ( ! _wp_can_use_ability( $user, $ability, $group ) ) {
-					$cannot[] = "$name:$group";
-				}
-			}
-		}
 		$people[] = array(
 			'scope'       => 'roles',
 			'id'          => (string) $id,
@@ -113,7 +84,7 @@ function wp_admin_app_get_app_permissions_screen() {
 			'about'       => '',
 			'settings'    => $get_part( $settings['roles'][ $id ] ?? null ),
 			'default'     => WP_ABILITY_DEFAULT_CHOICE,
-			'cannot'      => $cannot,
+			'cannot'      => wp_admin_app_get_impossible_abilities( wp_admin_app_get_user_of_role( $id ) ),
 		);
 	}
 	$people[] = array(
@@ -161,21 +132,27 @@ function wp_admin_app_get_app_permissions_screen() {
 		$groups[] = compact( 'id', 'label' );
 	}
 
-	// One switch for both ways to connect an app.
-	$has_switch = function_exists( 'wp_get_mcp_url' ) || function_exists( 'wp_is_oauth_server_enabled' );
+	return compact( 'people', 'choices', 'groups', 'abilities' );
+}
 
-	return array(
-		'people'     => $people,
-		'choices'    => $choices,
-		'groups'     => $groups,
-		'abilities'  => $abilities,
-		// It lists the connections and ends them. This screen only has their limits.
-		'appsUrl'    => isset( wp_get_admin_app_pages()['connected-apps'] ) ? menu_page_url( 'connected-apps', false ) : '',
-		'switchUrl'  => $has_switch ? admin_url( 'options-connectors.php' ) : '',
-		'areAppsOff' => $has_switch && ! get_option( 'connected_apps_enabled' ),
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks what is open.
-		'open'       => isset( $_GET['who'] ) && is_string( $_GET['who'] ) ? wp_unslash( $_GET['who'] ) : null,
-	);
+/**
+ * Returns what a user can not do in WordPress, of all that apps can ask for.
+ *
+ * @access private
+ *
+ * @param WP_User $user The user.
+ * @return string[] The names of the abilities with their group, as `name:group`.
+ */
+function wp_admin_app_get_impossible_abilities( $user ) {
+	$cannot = array();
+	foreach ( wp_get_abilities() as $name => $ability ) {
+		foreach ( _wp_get_possible_ability_groups( $ability ) as $group ) {
+			if ( ! _wp_can_use_ability( $user, $ability, $group ) ) {
+				$cannot[] = "$name:$group";
+			}
+		}
+	}
+	return $cannot;
 }
 
 /**
@@ -188,8 +165,9 @@ function wp_admin_app_get_app_permissions_screen() {
  */
 function wp_admin_app_get_user_of_role( $role ) {
 	$user = new WP_User();
-	// Not 0, because WordPress takes that for the current user when it looks for a super admin.
-	$user->ID      = -1;
+	// Not 0, because WordPress takes that for the current user when it looks for a super admin. And somebody without a real ID
+	// can not edit users, but in a network, no role can do that anyway.
+	$user->ID      = is_multisite() ? -1 : PHP_INT_MAX;
 	$user->roles   = array( $role );
 	$user->allcaps = get_role( $role )->capabilities;
 	return $user;

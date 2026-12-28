@@ -1424,6 +1424,117 @@ final class WP_Change_Log {
 	}
 
 	/**
+	 * Returns the last thing that each app changed for each person, for a list of apps.
+	 *
+	 * It takes the same number of queries for any number of apps. It does not check who asks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int $user_id Optional. Only for this person. Default 0, for everyone.
+	 * @return array<string, array{date: int, count: int, kind: string, item: array|null, note: string}> By `user:app`: when
+	 *               it was, how many things there were, what the last one is (`post`, `term` or `option`), the item as in the
+	 *               `wp_change_noted` action, and a sentence when it was something else, such as a new user.
+	 */
+	public static function get_last_of_apps( int $user_id = 0 ): array {
+		global $wpdb;
+
+		$records = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT p.post_author AS user_id, m.meta_value AS callers, MAX( p.ID ) AS id, MAX( p.post_date_gmt ) AS date FROM $wpdb->postmeta m INNER JOIN $wpdb->posts p ON p.ID = m.post_id WHERE m.meta_key = %s AND p.post_type = %s AND ( 0 = %d OR p.post_author = %d ) GROUP BY p.post_author, m.meta_value",
+				self::CALLERS_KEY,
+				self::POST_TYPE,
+				$user_id,
+				$user_id
+			)
+		);
+		$found   = array();
+		foreach ( $records as $record ) {
+			list( $type, $app ) = self::get_app( (array) maybe_unserialize( $record->callers ) );
+			$key                = "{$record->user_id}:{$app}";
+			// An app that used another one inside is there more than once.
+			if ( 'app' === $type && '' !== $app && (int) $record->id > ( $found[ $key ]['id'] ?? 0 ) ) {
+				$found[ $key ] = array(
+					'id'    => (int) $record->id,
+					'date'  => (int) strtotime( "{$record->date} UTC" ),
+					'count' => 0,
+					'kind'  => '',
+					'item'  => null,
+					'note'  => '',
+				);
+			}
+		}
+		if ( ! $found ) {
+			return array();
+		}
+
+		$keys = array_combine( array_column( $found, 'id' ), array_keys( $found ) );
+		$ids  = implode( ',', array_keys( $keys ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- They are numbers.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT post_id, meta_key, meta_value FROM $wpdb->postmeta WHERE post_id IN ( $ids ) AND ( meta_key LIKE %s OR meta_key LIKE %s ) ORDER BY meta_id", $wpdb->esc_like( self::PREFIX . 'item:' ) . '%', $wpdb->esc_like( self::PREFIX . 'note:' ) . '%' ) );
+		foreach ( $rows as $row ) {
+			$value = maybe_unserialize( $row->meta_value );
+			$last  = &$found[ $keys[ (int) $row->post_id ] ];
+			$parts = explode( ':', substr( $row->meta_key, strlen( self::PREFIX ) ), 3 );
+			if ( 'item' === $parts[0] ) {
+				++$last['count'];
+				$last['kind'] = $parts[1];
+				$last['item'] = $value;
+			} elseif ( '' === $last['note'] ) {
+				// The first one, because a new user is also changed right after that.
+				$last['note'] = (string) ( $value['before']['value'] ?? '' );
+			}
+			unset( $last );
+		}
+		return array_map( static fn( array $last ): array => array_diff_key( $last, array( 'id' => 1 ) ), $found );
+	}
+
+	/**
+	 * Returns what one app changed for one person, the newest first. It does not check who asks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int    $user_id ID of the person.
+	 * @param string $app     ID of the app, as in `wp_get_ability_callers()`.
+	 * @param int    $number  Optional. How many. Default 20.
+	 * @param int    $offset  Optional. How many to skip. Default 0.
+	 * @return array[] Changes, see `wp_get_changes()`.
+	 */
+	public static function get_changes_of_app( int $user_id, string $app, int $number = 20, int $offset = 0 ): array {
+		global $wpdb;
+
+		if ( '' === $app ) {
+			return array();
+		}
+		// Each connection has only a few different values, so the database does not have to look into each of the rows.
+		$callers = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT m.meta_value FROM $wpdb->postmeta m INNER JOIN $wpdb->posts p ON p.ID = m.post_id WHERE m.meta_key = %s AND p.post_type = %s AND p.post_author = %d", self::CALLERS_KEY, self::POST_TYPE, $user_id ) );
+		$callers = array_filter( $callers, static fn( string $value ): bool => array( 'app', $app ) === self::get_app( (array) maybe_unserialize( $value ) ) );
+		if ( ! $callers ) {
+			return array();
+		}
+		$records = get_posts(
+			array(
+				'post_type'   => self::POST_TYPE,
+				'author'      => $user_id,
+				'numberposts' => $number,
+				'offset'      => $offset,
+				'orderby'     => 'ID',
+				'meta_query'  => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					array(
+						'key'     => self::CALLERS_KEY,
+						'value'   => array_values( $callers ),
+						'compare' => 'IN',
+					),
+				),
+			)
+		);
+		return array_map( array( self::class, 'describe' ), $records );
+	}
+
+	/**
 	 * Describes a change.
 	 *
 	 * @since 7.3.0

@@ -446,6 +446,19 @@ class WP_Connected_Apps {
 	}
 
 	/**
+	 * Returns one connection.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $id The ID.
+	 * @return array|null The connection, see WP_Connected_Apps::get_connections(), or null when this site has none with this ID.
+	 */
+	public static function get_connection( $id ) {
+		$found = self::read( $id );
+		return $found && ! $found['is_pending'] ? self::prepare( $found['id'], $found['user_id'], $found['row'] ) : null;
+	}
+
+	/**
 	 * Returns how many connections the site has.
 	 *
 	 * @since 7.3.0

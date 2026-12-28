@@ -2,7 +2,7 @@
 /**
  * Admin app: how to connect an app, step by step, for the apps that most people have.
  *
- * Users → Connected apps and Settings → Connectors show it. The component is in
+ * Settings → Connections shows it. The component is in
  * `gutenberg/routes/admin-screen/connect-app/`, and only draws what is here.
  *
  * @package WordPress
@@ -162,6 +162,8 @@ function wp_admin_app_get_apps_to_connect( $url ) {
 			array(
 				'id'       => 'claude',
 				'name'     => 'Claude',
+				'host'     => 'claude.ai',
+				'logo'     => 'anthropic',
 				'about'    => __( 'Web and desktop app' ),
 				'is_cloud' => true,
 				'note'     => __( 'In a team, an owner adds it for everyone first. The free plan can have one site.' ),
@@ -199,6 +201,8 @@ function wp_admin_app_get_apps_to_connect( $url ) {
 			array(
 				'id'       => 'chatgpt',
 				'name'     => 'ChatGPT',
+				'host'     => 'chatgpt.com',
+				'logo'     => 'openai',
 				'about'    => __( 'Web' ),
 				'is_cloud' => true,
 				'note'     => __( 'You need ChatGPT Business, Enterprise or Edu. In Business, only admins and owners can add a site.' ),
@@ -303,6 +307,9 @@ function wp_admin_app_get_apps_to_connect( $url ) {
 	 *     @type bool    $is_cloud Optional. Whether it runs on the internet, so that it needs a public address with
 	 *                             HTTPS. Default false.
 	 *     @type string  $words    Optional. Other names that people look for, for the command palette.
+	 *     @type string  $host     Optional. The host that the app belongs to. Only one that has proven that it is from there gets
+	 *                             the logo.
+	 *     @type string  $logo     Optional. The connector whose logo the app has.
 	 *     @type string  $note     Optional. What someone needs for it, such as a plan.
 	 *     @type array[] $steps {
 	 *         Up to three steps. A button comes before the text, and what someone copies after it.
@@ -326,6 +333,8 @@ function wp_admin_app_get_apps_to_connect( $url ) {
 			'about'   => $app['about'] ?? '',
 			'note'    => $app['note'] ?? '',
 			'words'   => $app['words'] ?? '',
+			'host'    => $app['host'] ?? '',
+			'logo'    => $app['logo'] ?? '',
 			'steps'   => array_values( $app['steps'] ),
 			'problem' => empty( $app['is_cloud'] ) ? '' : $problem,
 		),

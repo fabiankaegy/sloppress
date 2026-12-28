@@ -236,7 +236,8 @@ class Tests_MCP_Access_Tokens extends WP_MCP_TestCase {
 		$this->assertSame( 200, $this->send( 'tools/list' )->get_status() );
 
 		wp_admin_app_turn_on_connected_apps( false );
-		$this->assertSame( 1, wp_admin_app_get_mcp_settings()['connections'], 'The question before turning it on again needs the number.' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( 1, wp_admin_app_get_apps_of_connections()['total'], 'The question before turning it on again needs the number.' );
 		WP_Access_Token_Guard::reset();
 		wp_set_current_user( 0 );
 		$this->start_server();

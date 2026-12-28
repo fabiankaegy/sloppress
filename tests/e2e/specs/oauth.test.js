@@ -452,11 +452,11 @@ test.describe( 'Connected apps', () => {
 			.getByRole( 'link', { name: 'Manage connected apps' } )
 			.click();
 
-		const row = page.getByRole( 'row' ).filter( { hasText: 'Test app' } );
+		const row = page.getByRole( 'button', { name: /^Test app/ } );
 		await expect( row.first() ).toContainText( 'name not checked' );
 		const count = await row.count();
-		await row.first().getByRole( 'button', { name: 'Actions' } ).click();
-		await page.getByRole( 'menuitem', { name: 'End connection' } ).click();
+		await row.first().click();
+		await page.getByRole( 'button', { name: 'End connection' } ).click();
 		await page
 			.getByRole( 'dialog', {
 				name: 'End the connection with “Test app”?',
@@ -500,12 +500,13 @@ test.describe( 'Connected apps', () => {
 		expect( await getStatus() ).toBe( 200 );
 
 		await page.goto(
+			// The address from before leads to the list.
 			`${ baseURL }/wp-admin/users.php?page=connected-apps&view=everyone`
 		);
 		await page
 			.getByRole( 'button', { name: 'Options', exact: true } )
 			.click();
-		await page.getByRole( 'menuitem', { name: 'Turn off' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Turn off connected apps' } ).click();
 		const stop = page.getByRole( 'dialog', { name: 'Turn off connected apps?' } );
 		await expect(
 			stop.getByRole( 'link', {
@@ -523,11 +524,10 @@ test.describe( 'Connected apps', () => {
 		);
 		await expect( stopped ).toBeVisible();
 		await expect(
-			page.getByRole( 'row' ).filter( { hasText: 'Test app' } ).first()
+			page.getByRole( 'button', { name: /^Test app/ } ).first()
 		).toBeVisible();
 		expect( await getStatus() ).toBe( 401 );
 
-		await page.getByRole( 'link', { name: 'Turn on' } ).click();
 		await page
 			.getByRole( 'button', { name: 'Turn on connected apps' } )
 			.click();

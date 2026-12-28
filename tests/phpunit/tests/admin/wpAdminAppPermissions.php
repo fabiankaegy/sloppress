@@ -3,12 +3,12 @@
 require_once ABSPATH . 'wp-admin/includes/admin.php';
 
 /**
- * Tests for the data and the changes of the screen Settings → App permissions.
+ * Tests for the data and the changes of the limits for apps in Settings → Connections.
  *
  * @group admin
  * @group abilities-api
  *
- * @covers ::wp_admin_app_get_app_permissions_screen
+ * @covers ::wp_admin_app_get_app_limits
  * @covers ::wp_admin_app_save_app_permissions
  * @covers ::wp_admin_app_explain_app_permissions
  */
@@ -40,7 +40,7 @@ class Tests_Admin_WpAdminAppPermissions extends WP_UnitTestCase {
 	}
 
 	private function get_person( $name ) {
-		return array_column( wp_admin_app_get_app_permissions_screen()['people'], null, 'name' )[ $name ] ?? null;
+		return array_column( wp_admin_app_get_app_limits()['people'], null, 'name' )[ $name ] ?? null;
 	}
 
 	public function test_only_people_who_can_manage_the_site() {
@@ -92,13 +92,6 @@ class Tests_Admin_WpAdminAppPermissions extends WP_UnitTestCase {
 			array( 'off', '' ),
 			array( null, null ),
 		);
-	}
-
-	public function test_the_switch_only_shows_when_there_is_one() {
-		$screen = wp_admin_app_get_app_permissions_screen();
-		$exists = function_exists( 'wp_get_mcp_url' ) || function_exists( 'wp_is_oauth_server_enabled' );
-		$this->assertSame( $exists, '' !== $screen['switchUrl'] );
-		$this->assertSame( $exists && ! get_option( 'connected_apps_enabled' ), $screen['areAppsOff'] );
 	}
 
 	public function test_an_ability_in_two_groups() {
@@ -155,5 +148,55 @@ class Tests_Admin_WpAdminAppPermissions extends WP_UnitTestCase {
 		// The answer does not depend on who asks.
 		$this->assertSame( array( 'allow', 'ask' ), array_column( $explain( 'roles', 'administrator', 'core/content-update' ), 'access' ) );
 		$this->assertSame( array(), $explain( 'roles', 'editor', 'no/ability' ) );
+	}
+
+	/**
+	 * @covers ::wp_get_app_access_summary
+	 */
+	public function test_the_summary_counts_exceptions_that_allow_more() {
+		$user  = self::factory()->user->create_and_get( array( 'role' => 'editor' ) );
+		$level = static fn() => wp_get_app_access_summary( $user, array( 'type' => 'app' ) )['level'];
+		$this->assertSame( 'draft', $level() );
+		foreach ( array( 'read', 'ask' ) as $choice ) {
+			delete_option( 'ability_access' );
+			wp_admin_app_save_app_permissions( 'everyone', '', array( 'groups' => array( 'content' => $choice ) ) );
+			$this->assertSame( $choice, $level() );
+			wp_admin_app_save_app_permissions( 'everyone', '', array( 'abilities' => array( 'core/content-update' => 'allow' ) ) );
+			$this->assertSame( 'live', $level() );
+		}
+	}
+
+	/**
+	 * @group ms-excluded
+	 *
+	 * @covers ::_wp_get_user_with_scopes
+	 */
+	public function test_an_administrator_can_edit_users() {
+		$user = wp_get_current_user();
+		$this->assertTrue( _wp_get_user_with_scopes( $user, array( 'read', 'write', 'manage' ) )->has_cap( 'edit_users' ) );
+		$this->assertFalse( _wp_get_user_with_scopes( $user, array( 'read', 'write' ) )->has_cap( 'edit_users' ) );
+		$this->assertTrue( wp_admin_app_get_user_of_role( 'administrator' )->has_cap( 'edit_users' ) );
+		$this->assertFalse( wp_admin_app_get_user_of_role( 'editor' )->has_cap( 'edit_users' ) );
+	}
+
+	/**
+	 * @group ms-required
+	 *
+	 * @covers ::_wp_get_user_with_scopes
+	 * @covers ::_wp_get_roles_for_ability_limits
+	 */
+	public function test_the_administrator_of_a_network_without_a_role() {
+		$user = self::factory()->user->create_and_get();
+		grant_super_admin( $user->ID );
+		remove_user_from_blog( $user->ID, get_current_blog_id() );
+		$user = get_userdata( $user->ID );
+		$can  = static fn( $scopes, $name, $group ) => _wp_can_use_ability( _wp_get_user_with_scopes( $user, $scopes ), wp_get_ability( $name ), $group );
+		$this->assertTrue( $can( array( 'read', 'write', 'manage' ), 'core/user-create', 'users' ) );
+		$this->assertFalse( $can( array( 'read', 'write' ), 'core/user-create', 'users' ) );
+		$this->assertTrue( $can( array( 'read', 'write' ), 'core/content-update', 'content' ) );
+
+		wp_admin_app_save_app_permissions( 'everyone', '', array( 'groups' => array( 'content' => 'read' ) ) );
+		wp_admin_app_save_app_permissions( 'roles', 'administrator', array( 'groups' => array( 'content' => 'all' ) ) );
+		$this->assertSame( 'live', wp_get_app_access_summary( $user, array( 'type' => 'app' ) )['level'] );
 	}
 }
