@@ -71,12 +71,13 @@ final class WP_Unchanged_Menu_Items {
 	private $result = null;
 
 	/**
-	 * Which of the two contents the filters have now, if any.
+	 * Which of the two contents the filters have now, if any. A plugin can save another post in the middle, so
+	 * there is one for each level.
 	 *
 	 * @since 7.3.0
-	 * @var string
+	 * @var string[]
 	 */
-	private $filtered = '';
+	private $filtered = array();
 
 	/**
 	 * Compares the new content with the one of the menu.
@@ -130,12 +131,13 @@ final class WP_Unchanged_Menu_Items {
 	 * @return string The slashed content for the other filters.
 	 */
 	public function before_filters( $content ) {
-		$this->filtered = '';
 		if ( null !== $this->result && $content === $this->result ) {
-			$this->filtered = 'result';
+			$this->filtered[] = 'result';
 		} elseif ( null === $this->result && $content === $this->content ) {
-			$this->filtered = 'content';
+			$this->filtered[] = 'content';
 			return $this->reduced;
+		} else {
+			$this->filtered[] = '';
 		}
 		return $content;
 	}
@@ -149,8 +151,7 @@ final class WP_Unchanged_Menu_Items {
 	 * @return string The slashed content to save.
 	 */
 	public function after_filters( $content ) {
-		$filtered       = $this->filtered;
-		$this->filtered = '';
+		$filtered = array_pop( $this->filtered );
 		if ( 'result' === $filtered ) {
 			return $this->result;
 		}

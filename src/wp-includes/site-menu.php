@@ -306,6 +306,8 @@ function wp_get_menu_item_blocks( $items, $is_preview = false ) {
 		$children = is_array( $item['children'] ?? null ) ? $item['children'] : array();
 		if ( ! empty( $item['content'] ) && is_string( $item['content'] ) ) {
 			$block = parse_blocks( $item['content'] )[0];
+			// Its comment can have JSON that is not valid.
+			$block['attrs'] ??= array();
 			// Someone can change the settings that are only in the comment of the block. The rest stays as it is.
 			$old = array_filter( $block['attrs'], 'is_scalar' );
 			$new = array_filter( (array) ( $item['attrs'] ?? array() ), 'is_scalar' );

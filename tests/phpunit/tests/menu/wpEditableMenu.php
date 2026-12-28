@@ -188,6 +188,13 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 				'style',
 			),
 			'custom CSS'                 => array( array( 'attrs' => array( 'style' => $css ) ) + $this->link( 'Red' ), 'color:red' ),
+			'JSON that is not valid'     => array(
+				array(
+					'name'    => 'core/html',
+					'content' => '<!-- wp:html {a} --><script></script><!-- /wp:html -->',
+				),
+				'script',
+			),
 			'wrong types'                => array(
 				array(
 					'name'     => 'core/navigation-link',
@@ -225,6 +232,35 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'unchanged', $saved );
 		$this->assertSame( $saved, array_first( wp_get_post_revisions( $menu->id ) )->post_content );
 		$this->assertSame( 'Text', get_post( $other )->post_content );
+	}
+
+	public function test_a_plugin_can_save_another_post_while_the_menu_is_filtered() {
+		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html --><!-- wp:navigation-link {"label":"Old","url":"/?a=1\u0026b=2"} /-->';
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		$log     = self::factory()->post->create();
+		self::add_filters();
+		$is_logging = false;
+		add_filter(
+			'content_save_pre',
+			static function ( $content ) use ( $log, &$is_logging ) {
+				if ( ! $is_logging ) {
+					$is_logging = true;
+					wp_update_post(
+						array(
+							'ID'           => $log,
+							'post_content' => 'Saved<script>two()</script>',
+						)
+					);
+					$is_logging = false;
+				}
+				return $content;
+			},
+			20
+		);
+
+		$this->save( $menu, $menu->get_items() );
+		$this->assertSame( $content, get_post( $menu->id )->post_content );
+		$this->assertSame( 'Saved', get_post( $log )->post_content );
 	}
 
 	public function test_a_plugin_that_changes_all_blocks_does_not_lose_an_item() {
