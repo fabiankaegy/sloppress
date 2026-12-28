@@ -36,7 +36,10 @@ class Ai_Client_Assistant_Test extends WP_UnitTestCase {
 		}
 		add_filter( 'wp_assistant_prompt', static fn( $prompt ) => $prompt->using_model( $registry->getProviderModel( 'assistant-example', 'example' ) ) );
 		add_filter( 'wp_is_assistant_connected', '__return_true' );
-		_wp_register_assistant();
+		// WordPress has done this on `init`, and the first test took it away.
+		if ( ! WP_Run_Types_Registry::get_instance()->get( 'core/assistant' ) ) {
+			_wp_register_assistant();
+		}
 		add_filter( 'pre_http_request', static fn() => new WP_Error( 'no', 'timed out' ) );
 		foreach ( array(
 			'wp_abilities_api_categories_init' => 'wp_register_core_ability_categories',
@@ -213,5 +216,21 @@ class Ai_Client_Assistant_Test extends WP_UnitTestCase {
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$this->assertSame( array(), wp_admin_app_get_assistant_requests_screen()['requests'] );
+	}
+
+	public function test_a_page_of_the_site_does_not_look_for_an_ai(): void {
+		remove_all_filters( 'wp_is_assistant_connected' );
+		$looks = new MockAction();
+		add_filter( 'wp_is_assistant_connected', array( $looks, 'filter' ) );
+		wp_unregister_run_type( 'core/assistant' );
+		_wp_register_assistant();
+		$this->assertSame( 0, $looks->get_call_count() );
+
+		// Without one, nobody can ask something.
+		$this->assertWPError( wp_say_in_conversation( 'What is new?', array( 'type' => 'core/assistant' ) ) );
+		$this->assertGreaterThan( 0, $looks->get_call_count() );
+		$this->assertFalse( WP_Run_Types_Registry::get_instance()->has_conversations() );
+		add_filter( 'wp_is_assistant_connected', '__return_true', 20 );
+		$this->assertTrue( WP_Run_Types_Registry::get_instance()->has_conversations() );
 	}
 }
