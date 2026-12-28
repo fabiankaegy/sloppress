@@ -49,7 +49,7 @@ function wp_admin_bar_assistant_item( $wp_admin_bar ) {
 		array(
 			'id'     => 'assistant',
 			'parent' => 'top-secondary',
-			'title'  => _wp_admin_bar_icon( 'core-admin/comment-content' ) . '<span class="wp-assistant-name">' . esc_html__( 'Assistant' ) . '</span>',
+			'title'  => _wp_admin_bar_icon( 'core-admin/text-cursor' ) . '<span class="wp-assistant-name">' . esc_html__( 'Assistant' ) . '</span>',
 			// A link, so that it also works in the menu "More" of the toolbar on a phone.
 			'href'   => '#wp-assistant',
 		)

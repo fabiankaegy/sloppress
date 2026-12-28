@@ -6,6 +6,12 @@
 
 :root {
 	--wp-assistant-width: 420px;
+	--wp-assistant-header: 68px;
+}
+
+/* The header of the editor. */
+.block-editor-page {
+	--wp-assistant-header: 65px;
 }
 
 /* ── The item in the toolbar ── */

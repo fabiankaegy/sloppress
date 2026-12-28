@@ -176,6 +176,32 @@ function closeAfterSave( change: ChangeData, onSaved: () => void ) {
 }
 
 /**
+ * Shows a block: goes there when it is not in view, and marks it for a moment.
+ *
+ * @param clientId The block.
+ */
+function reveal( clientId: string ) {
+	const element = document
+		.querySelector< HTMLIFrameElement >( 'iframe[name="editor-canvas"]' )
+		?.contentDocument?.getElementById( `block-${ clientId }` );
+	const view = element?.ownerDocument.defaultView;
+	if ( ! element || ! view ) {
+		return;
+	}
+	const { top, bottom } = element.getBoundingClientRect();
+	if ( top < 0 || bottom > view.innerHeight ) {
+		element.scrollIntoView( {
+			block: 'center',
+			behavior: view.matchMedia( '(prefers-reduced-motion: reduce)' )
+				.matches
+				? 'instant'
+				: 'smooth',
+		} );
+	}
+	getData().dispatch( 'core/block-editor' ).flashBlock( clientId, 1200 );
+}
+
+/**
  * Puts a change into the post, not saved.
  *
  * @param change  The change.
@@ -190,6 +216,7 @@ export function putInEditor( change: ChangeData, onSaved: () => void ) {
 	const isFirst = ! used.has( change.id );
 	write( targets, 'new' );
 	used.set( change.id, targets );
+	reveal( targets[ 0 ].clientId );
 	if ( isFirst ) {
 		closeAfterSave( change, onSaved );
 	}
@@ -223,10 +250,7 @@ export function showInEditor( change: ChangeData ) {
 	void getData()
 		.dispatch( 'core/block-editor' )
 		.selectBlock( target.clientId, null );
-	document
-		.querySelector< HTMLIFrameElement >( 'iframe[name="editor-canvas"]' )
-		?.contentDocument?.getElementById( `block-${ target.clientId }` )
-		?.scrollIntoView( { block: 'center' } );
+	reveal( target.clientId );
 	return true;
 }
 
