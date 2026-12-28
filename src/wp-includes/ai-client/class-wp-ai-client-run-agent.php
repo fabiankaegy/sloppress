@@ -109,6 +109,14 @@ final class WP_AI_Client_Run_Agent {
 	private int $lost = 0;
 
 	/**
+	 * Questions that wait for the person while the work goes on, by their name. Only in a conversation.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, array{ question: array<string, mixed>, works: array<int, array<string, mixed>>, is_group: bool }>
+	 */
+	private array $waiting = array();
+
+	/**
 	 * Number of the last thing that the person said while this worked, and that the model has got.
 	 *
 	 * @since 7.3.0
@@ -143,8 +151,22 @@ final class WP_AI_Client_Run_Agent {
 	 * @throws WP_Run_Pause When another request goes on.
 	 */
 	public function work( array $messages ) {
+		$last = null;
 		for ( $turn = 1; ; $turn++ ) {
-			array_push( $messages, ...$this->hear( $turn ) );
+			$news = array( ...$this->deliver( $turn ), ...$this->hear( $turn ) );
+			if ( $last && ! $news && ! $this->run->has_step( "model-$turn" ) ) {
+				// The model has nothing more to do.
+				if ( $this->waiting ) {
+					$this->run->get_whole()->wait_for_any( array_map( static fn( array $set ): array => $set['question'], $this->waiting ), $this->heard );
+				} elseif ( $this->run->get_whole()->close( $this->heard ) ) {
+					return $last;
+				}
+				// The person has answered or said something in the meantime. Without a new message, it was only another question.
+				--$turn;
+				continue;
+			}
+			$last = null;
+			array_push( $messages, ...$news );
 			$stopped = $this->check_time( $messages, $turn );
 			if ( $stopped ) {
 				return $stopped;
@@ -173,10 +195,10 @@ final class WP_AI_Client_Run_Agent {
 				return new WP_Error( 'agent_cut_off', __( 'The last answer of the model was cut off, because it was longer than its limit. So it is not certain that everything is done. What is done stays.' ) );
 			}
 			if ( ! $calls ) {
-				if ( ! $this->is_conversation() || ( ! $this->run->has_step( 'model-' . ( $turn + 1 ) ) && $this->run->get_whole()->close( $this->heard ) ) ) {
-					return self::join_texts( $result );
+				$last = self::join_texts( $result );
+				if ( ! $this->is_conversation() ) {
+					return $last;
 				}
-				// The person has said something in the meantime.
 				continue;
 			}
 			foreach ( $this->call_all( $calls, $turn ) as $response ) {
@@ -375,6 +397,10 @@ final class WP_AI_Client_Run_Agent {
 			}
 		}
 
+		if ( $this->is_conversation() ) {
+			return $this->answer_later( $calls, $works, $turn );
+		}
+
 		$group = array_filter( $works, static fn( array $work ): bool => ! empty( self::get_question( $work['result'] )['can_group'] ) );
 		if ( count( $group ) > 1 ) {
 			$given = array();
@@ -401,6 +427,223 @@ final class WP_AI_Client_Run_Agent {
 	}
 
 	/**
+	 * Answers the calls of one step, without waiting for the person.
+	 *
+	 * What needs a person always gets "this waits" at first, also when the answer is there already. So it is the same each
+	 * time that a request builds the conversation again. The result comes later, see deliver().
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param FunctionCall[]                   $calls The calls.
+	 * @param array<int, array<string, mixed>> $works The calls after their first try. See prepare().
+	 * @param int                              $turn  Number of the answer of the model.
+	 * @return FunctionResponse[] What the model gets, in the same order.
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	private function answer_later( array $calls, array $works, int $turn ): array {
+		$open  = array();
+		$known = array();
+		foreach ( $this->waiting as $set ) {
+			foreach ( $set['works'] as $work ) {
+				$known[] = self::get_question( $work['result'] )['key'];
+			}
+		}
+		foreach ( $works as $index => $work ) {
+			$question = self::get_question( $work['result'] );
+			if ( $question && in_array( $question['key'], $known, true ) ) {
+				// The model is not patient, or wants another change of the same page. One question about that is enough.
+				$works[ $index ]['result'] = new WP_Error( 'person_not_answered', __( 'The person has a question about this already, and has not answered yet. Do this again after you have got the result of the first one.' ) );
+			} elseif ( $question ) {
+				$works[ $index ]['call'] = $calls[ $index ];
+				$open[ $index ]          = $works[ $index ];
+			}
+		}
+
+		$group = array_filter( $open, static fn( array $work ): bool => ! empty( self::get_question( $work['result'] )['can_group'] ) );
+		if ( count( $group ) > 1 ) {
+			$this->ask_and_go_on( "questions-$turn", $group );
+			$single = array_diff_key( $open, $group );
+		} else {
+			$single = $open;
+		}
+		foreach ( $single as $work ) {
+			$this->ask_and_go_on( $this->get_question_name( $work ), array( $work ) );
+		}
+
+		$responses = array();
+		foreach ( $works as $index => $work ) {
+			if ( isset( $open[ $index ] ) ) {
+				$responses[] = new FunctionResponse(
+					$calls[ $index ]->getId() ?? $work['name'],
+					(string) $calls[ $index ]->getName(),
+					array(
+						'status'  => 'waits_for_person',
+						'message' => __( 'The person has to answer first, and sees the question already. Nothing has happened yet. Do everything that does not depend on it. When there is nothing left, end your answer. You get the result as soon as they have answered.' ),
+					)
+				);
+				continue;
+			}
+			if ( $work['ability'] ) {
+				$this->remember( $work );
+			}
+			$responses[] = $this->get_response( $calls[ $index ], $work );
+		}
+		return $responses;
+	}
+
+	/**
+	 * Shows a question to the person, and does not wait for the answer.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string                           $name  Name of the question.
+	 * @param array<int, array<string, mixed>> $works The calls that it is about.
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	private function ask_and_go_on( string $name, array $works ): void {
+		$is_group = count( $works ) > 1;
+		$question = $is_group ? $this->get_question_about_all( $works ) : $this->get_question_about( reset( $works ) );
+
+		$this->run->ask_early( $name, $question );
+		$this->waiting[ $this->run->within( $name )->part ] = array(
+			'name'     => $name,
+			'question' => $question,
+			'works'    => $works,
+			'is_group' => $is_group,
+		);
+	}
+
+	/**
+	 * Does what the person has agreed to in the meantime, and returns what came of it for the model.
+	 *
+	 * The log says before which answer the model has got which result.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $turn Number of the next answer of the model.
+	 * @return Message[] The messages.
+	 *
+	 * @throws WP_Run_Pause When another request goes on.
+	 */
+	private function deliver( int $turn ): array {
+		$messages = array();
+		foreach ( $this->waiting as $path => $set ) {
+			$part      = $this->run->within( $set['name'] );
+			$delivered = $part->get_last_event( 'delivered' );
+			if ( $delivered ? $delivered['data']['turn'] !== $turn : $this->run->has_step( "model-$turn" ) ) {
+				continue;
+			}
+			$answer = $this->run->ask_early( $set['name'], $set['question'] );
+			if ( null === $answer ) {
+				continue;
+			}
+			if ( ! $delivered ) {
+				$part->append( 'delivered', array( 'turn' => $turn ) );
+			}
+			unset( $this->waiting[ $path ] );
+
+			$answers = $set['is_group'] ? self::read_answer_about_all( $set['works'], (array) $answer ) : array_map( static fn(): array => (array) $answer, $set['works'] );
+			$given   = array();
+			foreach ( $answers as $index => $one ) {
+				$given[ self::get_question( $set['works'][ $index ]['result'] )['key'] ][] = $one;
+			}
+			foreach ( $given as $key => $all ) {
+				$this->remember_approval( $key, $all );
+			}
+
+			foreach ( $set['works'] as $index => $work ) {
+				$work['answers'][ self::get_question( $work['result'] )['key'] ] = $answers[ $index ];
+				++$work['attempt'];
+				$work['result'] = $this->try_once( $work );
+				if ( self::get_question( $work['result'] ) && $work['attempt'] <= self::MAX_QUESTIONS ) {
+					// It has another question, such as when somebody has edited the post in the meantime.
+					$this->ask_and_go_on( $this->get_question_name( $work ), array( $work ) );
+					continue;
+				}
+				$this->remember( $work );
+				$messages[] = new UserMessage( array( new MessagePart( '[WordPress] The person has answered, as JSON: ' . wp_json_encode( $this->get_outcome( $work, $answers[ $index ] ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ) ) );
+			}
+		}
+		return $messages;
+	}
+
+	/**
+	 * Returns what people read while an ability works.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Ability $ability The ability.
+	 * @param mixed      $input   Its input, from the model.
+	 */
+	private static function get_step_label( WP_Ability $ability, $input ): string {
+		/**
+		 * Filters what people read while a model uses an ability, such as "Looked for “opening hours”".
+		 *
+		 * It stays with the conversation. So it should not have the title of a page: that is another one tomorrow, and
+		 * whoever shows the step knows the object, and what the person may see.
+		 *
+		 * @since 7.3.0
+		 *
+		 * @param string     $label   One short sentence, as plain text. Default the label of the ability.
+		 * @param WP_Ability $ability The ability.
+		 * @param mixed      $input   Its input. The model wrote it, so it can be wrong or very long.
+		 */
+		$label = (string) apply_filters( 'wp_ai_client_step_label', $ability->get_label(), $ability, $input );
+		return mb_strlen( $label ) > 120 ? mb_substr( $label, 0, 119 ) . '…' : $label;
+	}
+
+	/**
+	 * Returns what the model gets to know about a call after the answer of the person.
+	 *
+	 * A provider only takes the result of a function right after the call. So this is a message from WordPress, and must not
+	 * have anything that the ability returned: that can be a text of somebody else, and would read like a word of WordPress.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $work   The work. See prepare().
+	 * @param array<string, mixed> $answer The answer of the person.
+	 * @return array<string, mixed> What happened.
+	 */
+	private function get_outcome( array $work, array $answer ): array {
+		$content = $answer['content'] ?? array();
+		// The numbers of the lines that somebody has chosen.
+		unset( $content['items'] );
+		$result   = $work['result'];
+		$proposal = WP_Conversation::get_proposal( $result );
+
+		return array_filter(
+			array(
+				'call'     => $work['call']->getId() ?? $work['name'],
+				'function' => (string) $work['call']->getName(),
+				'answer'   => array_filter(
+					array(
+						'action'  => $answer['action'] ?? '',
+						'content' => $content,
+						'reason'  => $answer['reason'] ?? '',
+					)
+				),
+				'state'    => is_wp_error( $result ) && ! $proposal ? 'not done' : 'done',
+				'code'     => is_wp_error( $result ) ? $result->get_error_code() : '',
+				'about'    => implode( ' ', array_slice( WP_Conversation::find_objects( $work['input'], $result, $work['object'] ), 0, 20 ) ),
+				'hint'     => is_wp_error( $result ) ? '' : 'Read it again when you need what is there now.',
+			)
+		);
+	}
+
+	/**
+	 * Returns the name of the next question about one call.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $work The work. See prepare().
+	 */
+	private function get_question_name( array $work ): string {
+		return "{$work['name']}-question-{$work['attempt']}";
+	}
+
+	/**
 	 * Notes in a conversation what a call was about. What the ability returned is deleted at the end.
 	 *
 	 * @since 7.3.0
@@ -423,7 +666,7 @@ final class WP_AI_Client_Run_Agent {
 			array_filter(
 				array(
 					'step'    => $part->part,
-					'message' => $work['ability']->get_label(),
+					'message' => self::get_step_label( $work['ability'], $work['input'] ),
 					'ability' => $work['ability']->get_name(),
 					'object'  => $work['object'],
 					'state'   => is_wp_error( $work['result'] ) && ! $proposal ? 'failed' : 'done',
@@ -514,7 +757,7 @@ final class WP_AI_Client_Run_Agent {
 					'progress',
 					array_filter(
 						array(
-							'message' => $ability->get_label(),
+							'message' => self::get_step_label( $ability, $input ),
 							'ability' => $ability->get_name(),
 							'object'  => $object,
 							'step'    => $this->run->within( $work['name'] )->part,
@@ -570,28 +813,7 @@ final class WP_AI_Client_Run_Agent {
 					$work['hint'] = __( 'The person has to agree to each of these. Do all that are left in one step, with several calls at once, or with an ability for many items. Then they get one question with a list.' );
 				}
 			}
-			$answer = (array) $this->run->ask(
-				"{$work['name']}-question-{$work['attempt']}",
-				array(
-					'message'        => $question['message'],
-					'note'           => $question['note'],
-					'asker'          => $question['asker'],
-					'parts'          => $question['parts'],
-					'schema'         => $this->get_answer_schema( $question ),
-					'is_for_person'  => true,
-					// Whoever shows it has to say that WordPress does not ask this.
-					'is_from_model'  => ! empty( $question['is_from_model'] ),
-					'fields'         => (object) $question['fields'],
-					'required'       => $question['required'],
-					'button'         => $question['button'],
-					'is_destructive' => ! empty( $ability->get_meta_item( 'annotations', array() )['destructive'] ),
-					'url'            => $question['url'],
-					'ability'        => $ability->get_name(),
-					'object'         => $work['object'],
-					'input'          => $work['input'],
-				)
-			);
-
+			$answer                              = (array) $this->run->ask( $this->get_question_name( $work ), $this->get_question_about( $work ) );
 			$work['answers'][ $question['key'] ] = $answer;
 			++$work['attempt'];
 			$this->remember_approval( $question['key'], array( $answer ) );
@@ -599,6 +821,38 @@ final class WP_AI_Client_Run_Agent {
 			$question       = self::get_question( $work['result'] );
 		}
 		return $work;
+	}
+
+	/**
+	 * Returns the question about one call.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $work The work, whose result has the question of the ability. See prepare().
+	 * @return array<string, mixed> The question. See WP_Run::ask().
+	 */
+	private function get_question_about( array $work ): array {
+		$question = self::get_question( $work['result'] );
+		$ability  = $work['ability'];
+
+		return array(
+			'message'        => $question['message'],
+			'note'           => $question['note'],
+			'asker'          => $question['asker'],
+			'parts'          => $question['parts'],
+			'schema'         => $this->get_answer_schema( $question ),
+			'is_for_person'  => true,
+			// Whoever shows it has to say that WordPress does not ask this.
+			'is_from_model'  => ! empty( $question['is_from_model'] ),
+			'fields'         => (object) $question['fields'],
+			'required'       => $question['required'],
+			'button'         => $question['button'],
+			'is_destructive' => ! empty( $ability->get_meta_item( 'annotations', array() )['destructive'] ),
+			'url'            => $question['url'],
+			'ability'        => $ability->get_name(),
+			'object'         => $work['object'],
+			'input'          => $work['input'],
+		);
 	}
 
 	/**
@@ -616,6 +870,18 @@ final class WP_AI_Client_Run_Agent {
 	 * @throws WP_Run_Pause Until somebody has answered.
 	 */
 	private function ask_about_all( array $works, string $name ): array {
+		return self::read_answer_about_all( $works, (array) $this->run->ask( $name, $this->get_question_about_all( $works ) ) );
+	}
+
+	/**
+	 * Returns one question about several calls.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<int, array<string, mixed>> $works The calls that wait for a question. See prepare().
+	 * @return array<string, mixed> The question. See WP_Run::ask().
+	 */
+	private function get_question_about_all( array $works ): array {
 		$items          = array();
 		$is_destructive = false;
 		$has_scope      = false;
@@ -659,37 +925,46 @@ final class WP_AI_Client_Run_Agent {
 			// Each line needs its own question then.
 			$items = array_map( static fn( array $item ): array => array( 'parts' => null ) + $item, $items );
 		}
-		$ids    = array_column( $items, 'id' );
-		$answer = (array) $this->run->ask(
-			$name,
-			array(
-				'message'        => $message,
-				'asker'          => __( 'The assistant asks:' ),
-				'parts'          => '' === $heading ? null : array( 'heading' => $heading ),
-				'note'           => $has_scope ? __( 'It can then change these again without asking, until this request ends.' ) : '',
-				'schema'         => $this->get_answer_schema(
-					array(
-						'fields'   => array(
-							'items' => array(
-								'type'        => 'array',
-								'minItems'    => 1,
-								'uniqueItems' => true,
-								'items'       => array(
-									'type' => 'string',
-									'enum' => $ids,
-								),
+		$ids = array_column( $items, 'id' );
+
+		return array(
+			'message'        => $message,
+			'asker'          => __( 'The assistant asks:' ),
+			'parts'          => '' === $heading ? null : array( 'heading' => $heading ),
+			'note'           => $has_scope ? __( 'It can then change these again without asking, until this request ends.' ) : '',
+			'schema'         => $this->get_answer_schema(
+				array(
+					'fields'   => array(
+						'items' => array(
+							'type'        => 'array',
+							'minItems'    => 1,
+							'uniqueItems' => true,
+							'items'       => array(
+								'type' => 'string',
+								'enum' => $ids,
 							),
 						),
-						'required' => array( 'items' ),
-					)
-				),
-				'is_for_person'  => true,
-				'items'          => $items,
-				'button'         => 1 === count( $buttons ) ? $buttons[0] : __( 'Allow' ),
-				'is_destructive' => $is_destructive,
-			)
+					),
+					'required' => array( 'items' ),
+				)
+			),
+			'is_for_person'  => true,
+			'items'          => $items,
+			'button'         => 1 === count( $buttons ) ? $buttons[0] : __( 'Allow' ),
+			'is_destructive' => $is_destructive,
 		);
+	}
 
+	/**
+	 * Returns the answer for each call from the one about all of them.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<int, array<string, mixed>> $works  The calls. See prepare().
+	 * @param array<string, mixed>             $answer The answer of the person.
+	 * @return array<int, array<string, mixed>> The answers, by the index of the call.
+	 */
+	private static function read_answer_about_all( array $works, array $answer ): array {
 		$is_yes   = 'accept' === ( $answer['action'] ?? '' );
 		$selected = $is_yes ? (array) ( $answer['content']['items'] ?? array() ) : array();
 		$answers  = array();

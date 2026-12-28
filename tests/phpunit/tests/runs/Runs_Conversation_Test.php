@@ -158,7 +158,10 @@ class Runs_Conversation_Test extends WP_UnitTestCase {
 					'permission_callback' => '__return_true',
 					'execute_callback'    => fn( $input = null ) => ( $this->ability )( $input ),
 					'meta'                => array(
-						'annotations'  => array( 'readonly' => 'look' === $name ),
+						'annotations'  => array(
+							'readonly'   => 'look' === $name,
+							'idempotent' => true,
+						),
 						'needs_person' => 'change' === $name,
 					),
 				)
@@ -645,7 +648,7 @@ class Runs_Conversation_Test extends WP_UnitTestCase {
 				'fields'        => array( 'answer' => array( 'type' => 'string' ) ),
 			)
 		);
-		$this->model->answers = array( array( 'Wait.', array( 'test/look', array() ) ), 'Fine.', 'Red.' );
+		$this->model->answers = array( array( 'Wait.', array( 'test/look', array() ) ), 'Fine.', 'Thanks.', 'Red.' );
 		$run                  = $this->say( 'Paint it' );
 		$answer               = array(
 			'action'  => 'accept',
@@ -653,7 +656,7 @@ class Runs_Conversation_Test extends WP_UnitTestCase {
 		);
 		$this->assertTrue( $run->answer( array_key_first( $run->get_questions() ), $answer ) );
 		$this->work( $run );
-		$this->assertSame( "Wait.\n\nFine.", wp_get_request( $run->id )['text'] );
+		$this->assertSame( "Wait.\n\nFine.\n\nThanks.", wp_get_request( $run->id )['text'] );
 		$this->say( 'Which one was it?', $run->id );
 		$request = end( $this->model->requests );
 		$this->assertStringContainsString( 'Which color?', implode( preg_grep( '/^model:/', $request ) ) );
@@ -796,6 +799,282 @@ class Runs_Conversation_Test extends WP_UnitTestCase {
 		$this->assertSame( '', rest_get_server()->dispatch( $request )->get_data()['text'] );
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
 		$this->assertSame( 403, rest_get_server()->dispatch( $request )->get_status() );
+	}
+
+	/**
+	 * Lets the model go by what it has said already, so that a request can start anywhere.
+	 */
+	private function answer_by_place( callable ...$answers ): void {
+		$this->model->answers = array_fill(
+			0,
+			500,
+			static function ( array $request ) use ( $answers ) {
+				$place = count( preg_grep( '/^model:/', $request ) );
+				return $answers[ $place ]( (string) end( $request ), $request );
+			}
+		);
+	}
+
+	private static function change( string $text ): array {
+		return array( 'test/change', array( 'text' => $text ) );
+	}
+
+	/**
+	 * Remembers what the ability has changed.
+	 */
+	private function count_changes( array &$changed ): void {
+		$this->ability = static function ( $input ) use ( &$changed ) {
+			if ( isset( $input['text'] ) ) {
+				$changed[] = $input['text'];
+			}
+			return array( 'ok' => $input['text'] ?? 'looked' );
+		};
+	}
+
+	public function test_a_question_waits_while_the_rest_goes_on() {
+		$changed = array();
+		$this->count_changes( $changed );
+		$this->answer_by_place(
+			static fn() => array( self::change( 'a' ), array( 'test/look', array() ) ),
+			static function ( string $last, array $request ) {
+				self::assertStringContainsString( 'waits_for_person', implode( $request ) );
+				self::assertStringContainsString( 'looked', $last );
+				return array( array( 'test/look', array() ) );
+			},
+			static fn() => 'The rest is done.',
+			static function ( string $last ) {
+				self::assertStringStartsWith( 'person: [WordPress] The person has answered', $last );
+				self::assertStringContainsString( '"state":"done"', $last );
+				self::assertStringNotContainsString( '"ok"', $last, 'What the ability returned can be from somebody else.' );
+				return 'And a, too.';
+			}
+		);
+
+		$run = $this->say( 'Change a, and look.' );
+		$this->assertSame( 'waiting', $run->state, wp_json_encode( $run->get_events() ) );
+		$this->assertCount( 3, $this->model->requests, 'It went on without an answer.' );
+		$this->assertSame( array(), $changed );
+
+		$this->assertTrue( $run->answer( array_key_first( $run->get_questions() ), array( 'action' => 'accept' ) ) );
+		$run = $this->work( $run );
+		$this->assertSame( 'completed', $run->state );
+		$this->assertSame( array( 'a' ), $changed );
+		$items = WP_Conversation::describe_turn( $run )['items'];
+		$this->assertSame( array( 'The rest is done.', 'And a, too.' ), array_values( array_filter( array_column( $items, 'text' ) ) ) );
+		$this->assertCount( 1, wp_list_filter( $items, array( 'type' => 'question' ) ) );
+		$this->assertCount( 0, wp_list_filter( $items, array( 'state' => 'working' ) ) );
+	}
+
+	public function test_an_answer_during_the_work_counts_from_the_next_step() {
+		$changed = array();
+		$this->count_changes( $changed );
+		$this->answer_by_place(
+			static fn() => array( self::change( 'a' ) ),
+			function () {
+				$this->meanwhile(
+					static function ( $id ) {
+						$run = wp_get_run( $id );
+						self::assertCount( 1, $run->get_questions() );
+						self::assertTrue( WP_Conversation::get_list( 1 )[0]['question'] );
+						self::assertTrue(
+							$run->answer(
+								array_key_first( $run->get_questions() ),
+								array(
+									'action' => 'decline',
+									'reason' => 'Not today',
+								)
+							)
+						);
+					}
+				);
+				return array( array( 'test/look', array() ) );
+			},
+			static function ( string $last ) {
+				self::assertStringContainsString( 'Not today', $last );
+				return 'Then not.';
+			}
+		);
+		$run = $this->say( 'Change a.' );
+		$this->assertSame( 'completed', $run->state, wp_json_encode( $run->get_events() ) );
+		$this->assertSame( array(), $changed );
+	}
+
+	public function test_the_person_can_answer_in_any_order() {
+		$changed = array();
+		$this->count_changes( $changed );
+		$this->answer_by_place(
+			static fn() => array( self::change( 'a' ) ),
+			static fn() => array( self::change( 'b' ) ),
+			static fn() => 'I wait.',
+			static fn() => 'One is done.',
+			static fn() => 'Both are done.'
+		);
+		$run   = $this->say( 'Change both.' );
+		$names = array_keys( $run->get_questions() );
+		$this->assertCount( 2, $names );
+		foreach ( array( 1, 0 ) as $index ) {
+			$this->assertSame( 'waiting', $run->state );
+			$this->assertTrue( $run->answer( $names[ $index ], array( 'action' => 'accept' ) ) );
+			$run = $this->work( $run );
+		}
+		$this->assertSame( 'completed', $run->state );
+		$this->assertSame( array( 'b', 'a' ), $changed );
+	}
+
+	public function test_several_things_of_one_step_are_one_question_here_too() {
+		$changed = array();
+		$this->count_changes( $changed );
+		$this->answer_by_place(
+			static fn() => array( self::change( 'a' ), self::change( 'b' ) ),
+			static fn() => 'I wait.',
+			static function ( string $last, array $request ) {
+				self::assertCount( 2, preg_grep( '/The person has answered/', $request ) );
+				return 'Done.';
+			}
+		);
+		$run       = $this->say( 'Change both.' );
+		$questions = $run->get_questions();
+		$this->assertCount( 1, $questions );
+		$answer = array(
+			'action'  => 'accept',
+			'content' => array( 'items' => array( '1' ) ),
+		);
+		$this->assertTrue( $run->answer( array_key_first( $questions ), $answer ) );
+		$this->assertSame( 'completed', $this->work( $run )->state );
+		$this->assertSame( array( 'b' ), $changed );
+	}
+
+	public function test_words_in_place_of_an_answer() {
+		$changed = array();
+		$this->count_changes( $changed );
+		$this->answer_by_place(
+			static fn() => array( self::change( 'a' ) ),
+			static fn() => 'I wait.',
+			static function ( string $last ) {
+				self::assertSame( 'person: What does it do?', $last );
+				return 'It changes a.';
+			},
+			static fn() => 'Done.'
+		);
+		$run  = $this->say( 'Change a.' );
+		$said = wp_say_in_conversation( 'What does it do?', array( 'conversation' => $run->id ) );
+		$this->assertFalse( $said['is_new'] );
+		$this->assertSame( 'queued', $said['run']->state );
+		$run = $this->work( $said['run'] );
+		$this->assertSame( 'waiting', $run->state );
+		$this->assertCount( 1, $run->get_questions(), 'The question is still there.' );
+		$this->assertTrue( $run->answer( array_key_first( $run->get_questions() ), array( 'action' => 'accept' ) ) );
+		$this->assertSame( 'completed', $this->work( $run )->state );
+		$this->assertSame( array( 'a' ), $changed );
+	}
+
+	public function test_a_step_can_have_a_sentence_for_people() {
+		add_filter( 'wp_ai_client_step_label', static fn( $label, $ability, $input ) => "$label for {$input['text']}", 10, 3 );
+		$this->answer_by_place( static fn() => array( array( 'test/look', array( 'text' => str_repeat( 'ä', 500 ) ) ) ), static fn() => 'Done.' );
+		$label = WP_Conversation::describe_turn( $this->say( 'Look' ) )['items'][0]['label'];
+		$this->assertStringStartsWith( 'Look for ä', $label );
+		$this->assertSame( 120, mb_strlen( $label ) );
+	}
+
+	public function test_the_same_question_is_not_there_twice() {
+		$changed = array();
+		$this->count_changes( $changed );
+		$this->answer_by_place(
+			static fn() => array( self::change( 'a' ) ),
+			static fn() => array( self::change( 'a' ) ),
+			static function ( string $last ) {
+				self::assertStringContainsString( 'person_not_answered', $last );
+				return 'I wait.';
+			},
+			static fn() => 'Done.'
+		);
+		$run = $this->say( 'Change a.' );
+		$this->assertCount( 1, $run->get_questions() );
+		$this->assertTrue( $run->answer( array_key_first( $run->get_questions() ), array( 'action' => 'accept' ) ) );
+		$this->assertSame( 'completed', $this->work( $run )->state );
+		$this->assertSame( array( 'a' ), $changed );
+	}
+
+	/**
+	 * Cuts the log after each event, as if PHP had died there, and lets another worker go on.
+	 */
+	public function test_it_ends_in_the_same_way_wherever_php_dies() {
+		global $wpdb;
+		$changed = array();
+		$this->count_changes( $changed );
+		$this->answer_by_place(
+			static fn() => array( self::change( 'a' ), array( 'test/look', array() ) ),
+			static fn() => array( self::change( 'b' ) ),
+			static fn() => 'I wait.',
+			static fn() => 'One is done.',
+			static fn() => 'All is done.'
+		);
+		$log = array();
+		add_action(
+			'wp_run_ended',
+			static function ( WP_Run $run ) use ( &$log ) {
+				global $wpdb;
+				$log = $log ? $log : $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE run_id = %s ORDER BY seq', $wpdb->run_events, $run->id ), ARRAY_A );
+			}
+		);
+		$finish    = function ( WP_Run $run ): WP_Run {
+			for ( $round = 0; $round < 8 && ! $run->is_over(); $round++ ) {
+				$questions = $run->get_questions();
+				if ( 'waiting' === $run->state ) {
+					$this->assertNotEmpty( $questions );
+					$run->answer( array_key_first( $questions ), array( 'action' => 'accept' ) );
+				}
+				$run = $this->work( $run );
+			}
+			return $run;
+		};
+		$get_story = static fn( WP_Run $run ): array => array( $run->state, array_values( array_filter( array_column( WP_Conversation::describe_turn( $run )['items'], 'text' ) ) ) );
+
+		$run      = $finish( $this->say( 'Change both, and look.' ) );
+		$expected = $get_story( $run );
+		$this->assertSame( array( 'completed', array( 'I wait.', 'One is done.', 'All is done.' ) ), $expected );
+		$this->assertGreaterThan( 25, count( $log ) );
+
+		foreach ( array_keys( $log ) as $last ) {
+			$changed = array();
+			$wpdb->delete( $wpdb->run_events, array( 'run_id' => $run->id ) );
+			foreach ( array_slice( $log, 0, $last + 1 ) as $row ) {
+				$wpdb->insert( $wpdb->run_events, $row );
+			}
+			$wpdb->query( $wpdb->prepare( "UPDATE %i SET state = 'running', result = NULL, worker = '', worker_until = 0, not_before = 0, deaths = 0, deaths_in_row = 0, expires = 0 WHERE id = %s", $wpdb->runs, $run->id ) );
+			$again = $finish( wp_get_run( $run->id ) );
+			$this->assertSame( $expected, $get_story( $again ), "After event $last: {$log[ $last ]['type']} " . wp_json_encode( $again->get_events() ) );
+			$this->assertSame( array_unique( $changed ), $changed, "Nothing happens twice after event $last" );
+		}
+	}
+
+	/**
+	 * PHP dies between an answer and the state after it, and another question is open.
+	 */
+	public function test_an_answer_wakes_it_up_although_another_question_is_open() {
+		$this->answer_by_place(
+			static fn() => array( self::change( 'a' ) ),
+			static fn() => array( self::change( 'b' ) ),
+			static fn() => 'I wait.',
+			static fn() => 'One is done.'
+		);
+		$run = $this->say( 'Change both.' );
+		$this->assertFalse( WP_Run_Store::wake_answered() );
+		WP_Run_Store::append(
+			$run->id,
+			'answer',
+			array(
+				'name'   => array_key_first( $run->get_questions() ),
+				'answer' => array( 'action' => 'accept' ),
+				'user'   => get_current_user_id(),
+			)
+		);
+		$this->assertTrue( WP_Run_Store::wake_answered() );
+		$run->refresh();
+		$run = $this->work( $run );
+		$this->assertSame( 'waiting', $run->state );
+		$this->assertCount( 1, $run->get_questions() );
+		$this->assertFalse( WP_Run_Store::wake_answered(), 'It waits for the other one now.' );
 	}
 
 	public function test_other_code_can_not_start_a_turn_on_its_own() {

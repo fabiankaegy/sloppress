@@ -93,6 +93,23 @@ export function createReferences( getConversation: () => string ) {
 		},
 		get: ( key: string ): ReferenceState => states.get( key ) ?? LOADING,
 		/**
+		 * Returns the change of a page that the text is about, so that a preview can show its place.
+		 *
+		 * @param page The page.
+		 */
+		getChangeOf( page: number ): ChangeData | undefined {
+			for ( const state of [ ...states.values() ].reverse() ) {
+				if (
+					state.state === 'ready' &&
+					state.kind === 'change' &&
+					state.data.page === page
+				) {
+					return state.data;
+				}
+			}
+			return undefined;
+		},
+		/**
 		 * Says whether all words of a change show in the text. Nobody can publish it before that.
 		 *
 		 * @param change         The change.

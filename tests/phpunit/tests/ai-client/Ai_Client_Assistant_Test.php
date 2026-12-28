@@ -89,7 +89,6 @@ class Ai_Client_Assistant_Test extends WP_UnitTestCase {
 		$proposal = array_values( wp_list_filter( $turn['items'], array( 'action' => 'propose' ) ) )[0]['object']['id'];
 		$text     = end( $turn['items'] )['text'];
 		$this->assertStringContainsString( "[[change $proposal]]", $text );
-		$this->assertStringContainsString( "[[page $this->page]]", $text );
 
 		$found = wp_resolve_references( array( "change:$proposal", "page:$this->page" ), $conversation['id'] );
 		$this->assertSame( array( 'ready', 'ready' ), array_column( $found, 'state' ) );
@@ -111,6 +110,51 @@ class Ai_Client_Assistant_Test extends WP_UnitTestCase {
 		$other = $this->say( 'Change €28 to €40' );
 		$this->assertNotSame( $get( $first ), $get( $other ) );
 		$this->assertStringContainsString( '€35', get_post( $get( $first ) )->post_content );
+	}
+
+	/** A proposal overwrites nothing. A draft would really be saved. */
+	public function test_it_can_suggest_for_a_page_that_is_open_but_not_change_a_draft(): void {
+		update_post_meta( $this->page, '_edit_lock', time() . ':' . get_current_user_id() );
+		$turn = $this->say( 'Change €28 to €32' )['turns'][0];
+		$this->assertCount( 1, wp_list_filter( $turn['items'], array( 'action' => 'propose' ) ) );
+
+		$draft = self::factory()->post->create(
+			array(
+				'post_status'  => 'draft',
+				'post_content' => get_post( $this->page )->post_content,
+			)
+		);
+		update_post_meta( $draft, '_edit_lock', time() . ':' . get_current_user_id() );
+		$result = wp_run_as_ability_caller(
+			array( 'type' => 'ai' ),
+			static fn() => wp_get_ability( 'core/content-blocks-update' )->execute(
+				array(
+					'where' => array(
+						'type' => 'post',
+						'id'   => $draft,
+					),
+					'edits' => array(
+						array(
+							'action'  => 'replace',
+							'find'    => '€28',
+							'replace' => '€32',
+						),
+					),
+				)
+			)
+		);
+		$this->assertSame( 'content_in_use', $result->get_error_code() );
+	}
+
+	public function test_every_step_has_a_sentence(): void {
+		foreach ( _wp_get_assistant_abilities() as $name ) {
+			$ability = wp_get_ability( $name );
+			$this->assertNotSame( $ability->get_label(), _wp_describe_assistant_step( $ability->get_label(), $ability, array() ), $name );
+		}
+		$this->assertSame(
+			'Searched the site for “€28”',
+			_wp_describe_assistant_step( '', wp_get_ability( 'core/content-blocks-query' ), array( 'where' => array( 'search' => '€28' ) ) )
+		);
 	}
 
 	/** With "Everything without asking", apps publish on their own. The assistant does not. */

@@ -16,6 +16,15 @@ export interface PageData {
 	editUrl: string;
 }
 
+/** The text of one block. See `_wp_get_simple_edits()`. */
+export interface SimpleEdit {
+	block: string;
+	attribute: string;
+	/** HTML of a rich text. */
+	old: string;
+	new: string;
+}
+
 export interface ChangeData {
 	id: number;
 	page: number;
@@ -36,7 +45,10 @@ export interface ChangeData {
 	canUndo: boolean;
 	/** `diff` is the table of `wp_text_diff()`. */
 	fields: { id: string; name: string; diff: string }[];
+	/** What can go into the editor as it is: words with simple formats. Empty when there is more to it. */
+	edits: SimpleEdit[];
 	viewUrl: string;
+	/** Where a person can look at all of it. */
 	url: string;
 }
 

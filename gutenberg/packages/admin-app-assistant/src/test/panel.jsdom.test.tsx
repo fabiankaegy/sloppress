@@ -75,6 +75,7 @@ function open( turns?: ConversationTurn[] ) {
 	render(
 		<Panel
 			assistant={ assistant }
+			suggestions={ [ 'What is new?' ] }
 			stage={ stage }
 			isOpen
 			getContext={ () => null }

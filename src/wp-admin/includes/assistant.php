@@ -49,7 +49,7 @@ function wp_admin_bar_assistant_item( $wp_admin_bar ) {
 		array(
 			'id'     => 'assistant',
 			'parent' => 'top-secondary',
-			'title'  => esc_html__( 'Assistant' ),
+			'title'  => _wp_admin_bar_icon( 'core-admin/comment-content' ) . '<span class="wp-assistant-name">' . esc_html__( 'Assistant' ) . '</span>',
 			// A link, so that it also works in the menu "More" of the toolbar on a phone.
 			'href'   => '#wp-assistant',
 		)
@@ -74,9 +74,10 @@ function wp_assistant_print_config() {
 	wp_print_inline_script_tag(
 		wp_json_encode(
 			array(
-				'scripts' => wp_admin_app_resolve_bundle_entries( wp_scripts(), 'wp-admin-app-assistant' ),
+				'scripts'     => wp_admin_app_resolve_bundle_entries( wp_scripts(), 'wp-admin-app-assistant' ),
+				'suggestions' => wp_get_assistant_suggestions(),
 				// It works in both directions, so there is no other version for right-to-left languages.
-				'style'   => add_query_arg( 'ver', wp_styles()->default_version, includes_url( "css/dist/admin-app-assistant/style$suffix.css" ) ),
+				'style'       => add_query_arg( 'ver', wp_styles()->default_version, includes_url( "css/dist/admin-app-assistant/style$suffix.css" ) ),
 			),
 			JSON_HEX_TAG | JSON_UNESCAPED_SLASHES
 		),

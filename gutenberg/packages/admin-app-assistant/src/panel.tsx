@@ -139,24 +139,51 @@ function OlderRequests( {
 	);
 }
 
+/** Questions to start with, for somebody who does not know what it can do. */
+function Suggestions( {
+	suggestions,
+	onAsk,
+}: {
+	suggestions: string[];
+	onAsk: ( text: string ) => void;
+} ) {
+	return (
+		<ul
+			className="assistant__suggestions"
+			aria-label={ __( 'Suggestions' ) }
+		>
+			{ suggestions.map( ( text ) => (
+				<li key={ text }>
+					<button type="button" onClick={ () => onAsk( text ) }>
+						<bdi>{ text }</bdi>
+					</button>
+				</li>
+			) ) }
+		</ul>
+	);
+}
+
 /**
  * The assistant next to what is open.
  *
  * @param props
- * @param props.assistant  The conversation.
- * @param props.stage      The element for a page next to the text.
- * @param props.isOpen     Whether the panel is open.
- * @param props.getContext Returns what is open on the screen.
- * @param props.onClose    Closes the panel.
+ * @param props.assistant   The conversation.
+ * @param props.suggestions Questions to start with.
+ * @param props.stage       The element for a page next to the text.
+ * @param props.isOpen      Whether the panel is open.
+ * @param props.getContext  Returns what is open on the screen.
+ * @param props.onClose     Closes the panel.
  */
 export function Panel( {
 	assistant,
+	suggestions,
 	stage,
 	isOpen,
 	getContext,
 	onClose,
 }: {
 	assistant: Assistant;
+	suggestions: string[];
 	stage: HTMLElement;
 	isOpen: boolean;
 	getContext: () => OpenContext | null;
@@ -231,7 +258,10 @@ export function Panel( {
 			>
 				<header className="assistant__header">
 					<h2 dir="auto">
-						{ conversation?.title || __( 'Assistant' ) }
+						{ /* The first words are the heading of the text. Only with more of them, they need to be here too. */ }
+						{ conversation && conversation.turns.length > 1
+							? conversation.title
+							: __( 'Assistant' ) }
 					</h2>
 					{ ! isNew && (
 						<IconButton
@@ -265,6 +295,15 @@ export function Panel( {
 							state={ state }
 							getContext={ getContext }
 							inputRef={ inputRef }
+						/>
+						<Suggestions
+							suggestions={ suggestions }
+							onAsk={ ( text ) =>
+								void assistant.send(
+									text,
+									getContext() ?? undefined
+								)
+							}
 						/>
 						<OlderRequests assistant={ assistant } list={ list } />
 					</div>

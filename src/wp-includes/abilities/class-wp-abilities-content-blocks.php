@@ -1035,7 +1035,8 @@ final class WP_Abilities_Content_Blocks {
 		if ( ! $post || $post->post_content !== $before ) {
 			return self::add_status( new WP_Error( 'content_in_use', __( 'Someone saved this item at the same time. Nothing was changed. Try again.' ) ) );
 		}
-		$editor = self::get_editor( $post );
+		// A proposal changes nothing here. Whoever publishes it checks this again.
+		$editor = _wp_is_proposing() ? null : self::get_editor( $post );
 		if ( null !== $editor ) {
 			/* translators: %s: Name of a user. */
 			return self::add_status( new WP_Error( 'content_in_use', sprintf( __( '%s has this item open in the editor, and would overwrite the change with the next save. Nothing was changed. Try again after they close it.' ), $editor ) ) );

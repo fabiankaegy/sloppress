@@ -12,7 +12,9 @@ import { page as pageIcon } from '@wordpress/icons';
 import { Button, ButtonLink, Icon } from '@wordpress/ui';
 import type { ReactNode } from 'react';
 import { useAssistant } from './context';
+import { putInEditor, showInEditor, takeOut, useEditorState } from './editor';
 import { getKey, type Reference } from './markdown';
+import { showPlace } from './place';
 import { getMessage, useIsSeen, useReference, type Action } from './references';
 import type { ChangeData, PageData } from './types';
 
@@ -24,7 +26,7 @@ const getStatus = ( status: ChangeData[ 'status' ] ) =>
 	( {
 		waiting: __( 'Suggested' ),
 		published: __( 'Published' ),
-		edited: __( 'Changed and published' ),
+		edited: __( 'Published' ),
 		declined: __( 'Not used' ),
 		undone: __( 'Undone' ),
 	} )[ status ];
@@ -70,6 +72,7 @@ function Loading( { kind }: { kind: string } ) {
  */
 export function useChangeActions( change: ChangeData ) {
 	const { references, open } = useAssistant();
+	const editor = useEditorState( change );
 	const isSeen = useIsSeen( references, change );
 	const [ busy, setBusy ] = useState< Action | null >( null );
 	const [ error, setError ] = useState( '' );
@@ -86,7 +89,7 @@ export function useChangeActions( change: ChangeData ) {
 			const next = placeRef.current?.querySelector( 'button' );
 			( next ?? placeRef.current )?.focus( { preventScroll: true } );
 		}
-	}, [ status, question ] );
+	}, [ status, question, editor ] );
 
 	const act = async ( action: Action, isConfirmed = false ) => {
 		hadFocusRef.current = !! placeRef.current?.contains(
@@ -120,13 +123,20 @@ export function useChangeActions( change: ChangeData ) {
 		}
 		setBusy( null );
 	};
-	const publish = () => {
+	/** Nobody publishes or uses words that did not show. The first click shows them, next to the text. */
+	const showAll = () => {
 		if ( ! isSeen ) {
-			// Nobody publishes words that did not show. The first click shows them, next to the text.
 			references.setSeen( change );
 			open( null );
 			speak( __( 'Look at all changes first.' ) );
-		} else if ( change.warning ) {
+		}
+		return isSeen;
+	};
+	const publish = () => {
+		if ( ! showAll() ) {
+			return;
+		}
+		if ( change.warning ) {
 			// More happens than the old and the new words say.
 			hadFocusRef.current = true;
 			setAsksFor( 'publish' );
@@ -164,6 +174,62 @@ export function useChangeActions( change: ChangeData ) {
 						? __( 'Publish anyway' )
 						: __( 'Undo' ) }
 				</Button>
+			</>
+		);
+	} else if ( editor === 'used' ) {
+		buttons = (
+			<Button
+				{ ...props( 'undo' ) }
+				variant="minimal"
+				onClick={ () => {
+					hadFocusRef.current = true;
+					takeOut( change );
+				} }
+			>
+				{ __( 'Undo' ) }
+			</Button>
+		);
+	} else if ( status === 'waiting' && editor !== 'elsewhere' ) {
+		// The next save of the editor would overwrite what somebody publishes here.
+		buttons = (
+			<>
+				<Button
+					{ ...props( 'decline' ) }
+					variant="minimal"
+					onClick={ () => void act( 'decline' ) }
+				>
+					{ __( 'Leave it' ) }
+				</Button>
+				{ editor === 'possible' ? (
+					<Button
+						{ ...props( 'publish' ) }
+						tone="brand"
+						onClick={ () => {
+							if ( ! showAll() ) {
+								return;
+							}
+							hadFocusRef.current = true;
+							if (
+								putInEditor( change, () =>
+									references.refresh()
+								)
+							) {
+								speak( __( 'In the post, not saved' ) );
+							}
+						} }
+					>
+						{ __( 'Use this' ) }
+					</Button>
+				) : (
+					<ButtonLink
+						size="compact"
+						variant="outline"
+						tone="neutral"
+						href={ change.url }
+					>
+						{ __( 'Review' ) }
+					</ButtonLink>
+				) }
 			</>
 		);
 	} else if ( status === 'waiting' ) {
@@ -211,6 +277,7 @@ export function useChangeActions( change: ChangeData ) {
 	}
 
 	return {
+		editor,
 		error,
 		question,
 		actions: (
@@ -334,16 +401,25 @@ function ChangeWords( { change }: { change: ChangeData } ) {
 
 function Change( { change }: { change: ChangeData } ) {
 	const { thing, open } = useAssistant();
-	const { actions, ...problems } = useChangeActions( change );
+	const { actions, editor, ...problems } = useChangeActions( change );
 	const id = String( change.id );
 	const isCurrent = thing?.kind === 'change' && thing.id === id;
 	return (
 		<ChangeRow
 			isInText
 			title={ change.title }
-			state={ getStatus( change.status ) }
+			state={
+				editor === 'used'
+					? __( 'In the post, not saved' )
+					: getStatus( change.status )
+			}
 			isCurrent={ isCurrent }
-			onOpen={ () => open( { kind: 'change', id } ) }
+			onOpen={ () => {
+				// The post is open already, so its place is there.
+				if ( editor === 'elsewhere' || ! showInEditor( change ) ) {
+					open( { kind: 'change', id } );
+				}
+			} }
 			// The bar below the page has them then.
 			actions={ isCurrent ? undefined : actions }
 			note={ getNote( change, problems ) }
@@ -365,7 +441,7 @@ export function getPreviewUrl( url: string ) {
 }
 
 function Page( { page }: { page: PageData } ) {
-	const { thing, open } = useAssistant();
+	const { references, thing, open } = useAssistant();
 	const id = String( page.id );
 	const isCurrent = thing?.kind === 'page' && thing.id === id;
 	return (
@@ -385,6 +461,12 @@ function Page( { page }: { page: PageData } ) {
 						title={ __( 'Preview' ) }
 						src={ getPreviewUrl( page.viewUrl ) }
 						loading="lazy"
+						onLoad={ ( { currentTarget: { contentDocument } } ) => {
+							const change = references.getChangeOf( page.id );
+							if ( contentDocument && change ) {
+								showPlace( contentDocument, change );
+							}
+						} }
 						tabIndex={ -1 }
 						// Without its scripts.
 						sandbox="allow-same-origin"

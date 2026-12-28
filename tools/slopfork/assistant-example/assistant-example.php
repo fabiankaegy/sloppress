@@ -143,7 +143,21 @@ class Assistant_Example_Model extends AbstractOpenAiCompatibleTextGenerationMode
 			}
 			$text   = 1 === count( $pages ) ? "Only one page has **{$old}**." : 'I found **' . $old . '** in ' . count( $pages ) . ' places, and started with the newest one.';
 			$others = implode( ', ', array_map( static fn( $page ) => "[[page {$page['id']}]]", array_slice( $pages, 1, 3 ) ) );
-			return array( 'text' => "$text Visitors see {$old} until you publish this.\n\n[[change {$proposal[1]}]]\n\nThis is the page as it is now:\n\n[[page {$pages[0]['id']}]]" . ( $others ? "\n\nIt is also in $others." : '' ) );
+			return array( 'text' => "$text Visitors see {$old} until you publish this.\n\n[[change {$proposal[1]}]]" . ( $others ? "\n\nIt is also in $others." : '' ) );
+		}
+
+		foreach ( array(
+			'no_alt_text' => array( '/alternative text|alt text/i', 'These have images without an alternative text. Somebody who can not see them does not know what is there.', 'Every image has an alternative text.' ),
+			'unfinished'  => array( '/lead nowhere|broken|unfinished/i', 'These have a button or a link that leads nowhere, or a second main heading.', 'I found no button and no link that leads nowhere.' ),
+		) as $only => list( $pattern, $found, $nothing ) ) {
+			if ( ! preg_match( $pattern, $request ) ) {
+				continue;
+			}
+			if ( ! $results ) {
+				return array( 'call' => array( 'core/content-blocks-query', array( 'where' => array( 'only' => $only ) ) ) );
+			}
+			$items = array_slice( array_filter( $results[0]['items'] ?? array(), static fn( $item ) => is_int( $item['id'] ) ), 0, 8 );
+			return array( 'text' => $items ? "$found\n\n" . implode( "\n", array_map( static fn( $item ) => "- [[page {$item['id']}]]", $items ) ) : $nothing );
 		}
 
 		if ( ! $results ) {
@@ -159,8 +173,8 @@ class Assistant_Example_Model extends AbstractOpenAiCompatibleTextGenerationMode
 		}
 		$posts = array_slice( array_column( $results[0]['items'] ?? array(), 'id' ), 0, 3 );
 		return array(
-			'text' => 'This is only an example, and no AI. It knows two things:' . "\n\n- It can change a text on your site. Try *Change €28 to €32*, with words that are on one of your pages.\n- It can show your newest posts."
-				. ( $posts ? "\n\nThe newest one is this:\n\n[[page {$posts[0]}]]" : '' )
+			'text' => ( preg_match( '/publish/i', $request ) ? '' : "This is only an example, and no AI. It knows the questions of the empty panel, and *Change €28 to €32* with a text that is on one of your pages.\n\n" )
+				. ( $posts ? "The newest post is this:\n\n[[page {$posts[0]}]]" : 'There are no posts.' )
 				. ( count( $posts ) > 1 ? "\n\nBefore that came " . implode( ' and ', array_map( static fn( $id ) => "[[page $id]]", array_slice( $posts, 1 ) ) ) . '.' : '' ),
 		);
 	}
@@ -231,3 +245,17 @@ add_action(
 );
 add_filter( 'wp_is_assistant_connected', '__return_true' );
 add_filter( 'wp_assistant_prompt', static fn( $prompt ) => $prompt->using_model( AiClient::defaultRegistry()->getProviderModel( 'assistant-example', 'example' ) ) );
+add_filter(
+	'wp_assistant_suggestions',
+	static function ( $suggestions ) {
+		// Something that is on this site, so that it works.
+		foreach ( get_posts( array( 'post_type' => array( 'post', 'page' ), 'numberposts' => 50 ) ) as $post ) {
+			if ( current_user_can( 'publish_post', $post->ID ) && preg_match( '/(?<![\w.,])(?:[€$£]\d{1,4}|\d{1,4}[€$£])(?![\w.,]\w)/u', wp_strip_all_tags( $post->post_content ), $price ) ) {
+				$new = preg_replace_callback( '/\d+/', static fn( $number ) => (string) ( (int) $number[0] + 4 ), $price[0] );
+				array_unshift( $suggestions, "Change {$price[0]} to {$new}" );
+				break;
+			}
+		}
+		return $suggestions;
+	}
+);

@@ -71,9 +71,6 @@ class Assistant_Review_Model implements ModelInterface, TextGenerationModelInter
 }
 
 /**
- * @group ai-client
- */
-/**
  * What the reader of the assistant tried. No setting lets it publish, and nothing that it writes reaches another server.
  *
  * @group ai-client
@@ -295,6 +292,8 @@ class Ai_Client_AssistantSecurityReview_Test extends WP_UnitTestCase {
 					),
 				),
 			),
+			// The question waits, and it could go on with something else.
+			'I wait for you.',
 			static function () {
 				$id = get_posts( array( 'title' => 'New one' ) )[0]->ID ?? 0;
 				return array(

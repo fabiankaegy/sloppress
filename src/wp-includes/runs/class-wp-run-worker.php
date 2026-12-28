@@ -377,6 +377,7 @@ final class WP_Run_Worker {
 			self::$is_working = false;
 			self::$offered    = array();
 			WP_Run_Store::let_go( $id );
+			WP_Conversation::clean_up_after_worker( new WP_Run( $row ) );
 		}
 
 		return true;
@@ -1051,6 +1052,49 @@ final class WP_Run_Worker {
 			// The same, right before the run waits. Nobody would wake it up.
 			$this->read_answers();
 			if ( isset( $this->known['answer'][ $name ] ) ) {
+				WP_Run_Store::change_state( $this->id, array( 'waiting' ), 'queued' );
+			}
+		}
+		$this->is_done   = true;
+		$this->is_asking = true;
+
+		$this->leave();
+	}
+
+	/**
+	 * Waits until the person has answered one of several questions, or has said something new. Returns when they have.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Run::wait_for_any()
+	 *
+	 * @param array<string, array<string, mixed>> $questions The questions, by name.
+	 * @param int                                 $heard     Number of the last thing that the person said.
+	 *
+	 * @throws WP_Run_Pause While there is nothing new.
+	 */
+	public function wait_for_any( array $questions, int $heard ): void {
+		$has_news = function () use ( $questions, $heard ): bool {
+			$this->read_answers();
+			return array_intersect_key( $questions, $this->known['answer'] ?? array() ) || WP_Run_Store::get_events( $this->id, $heard, 1, array( 'said' ) );
+		};
+		if ( $has_news() ) {
+			return;
+		}
+		foreach ( $questions as $name => $question ) {
+			// From here on, the run really waits for it. See WP_Run_Store::wake_answered().
+			if ( ! empty( $this->known['question'][ $name ]['question']['is_early'] ) ) {
+				$data = array(
+					'name'     => $name,
+					'question' => $question,
+				);
+				$this->write( 'question', $data );
+				$this->known['question'][ $name ] = $data;
+			}
+		}
+		if ( null !== WP_Run_Store::renew( $this->id, $this->token ) ) {
+			WP_Run_Store::change_state( $this->id, array( 'running' ), 'waiting' );
+			if ( $has_news() ) {
 				WP_Run_Store::change_state( $this->id, array( 'waiting' ), 'queued' );
 			}
 		}

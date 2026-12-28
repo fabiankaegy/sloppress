@@ -116,6 +116,30 @@ wp_register_run_type(
 	)
 );
 
+wp_register_run_type(
+	CRASH_TEST_TYPE . '-patience',
+	array(
+		'permission_callback' => '__return_true',
+		'is_conversation'     => true,
+		// Waits for an answer and for words at the same time, as the agent does.
+		'callback'            => static function ( WP_Run $run ) {
+			do {
+				$answer = $run->ask_early( 'time-1', QUESTION );
+				$heard  = WP_Run_Store::get_newest_event( $run->id, 'said' )['seq'] ?? 0;
+				usleep( wp_rand( 0, 2000 ) );
+				if ( null === $answer || ! $heard ) {
+					$run->wait_for_any( null === $answer ? array( 'time-1' => QUESTION ) : array(), $heard );
+				}
+			} while ( null === $answer || ! $heard );
+			return $run->close( $heard ) ? 'done' : 'more';
+		},
+	)
+);
+
+function lines( string $start ): array {
+	return array_values( array_filter( file( getenv( 'CRASH_TEST_LOG' ), FILE_IGNORE_NEW_LINES ), static fn( $line ) => str_starts_with( $line, $start ) ) );
+}
+
 function row( string $id ): array {
 	return (array) WP_Run_Store::get( $id );
 }
@@ -187,6 +211,47 @@ if ( $is_child ) {
 				);
 				note( is_wp_error( $said ) ? "refused {$args['id']} " . $said->get_error_code() : ( $said['is_new'] ? 'new ' : 'added ' ) . $args['id'] );
 				usleep( wp_rand( 0, 8000 ) );
+			}
+			break;
+		case 'many-waits':
+			for ( $n = 0; $n < $args['count']; $n++ ) {
+				// A run takes the cookies of its request away.
+				$_COOKIE[ LOGGED_IN_COOKIE ] = $args['cookie'];
+				$run                         = wp_say_in_conversation( 'start', array( 'type' => CRASH_TEST_TYPE . '-patience' ) )['run'];
+				note( "patience $run->id" );
+				$end = microtime( true ) + 4;
+				while ( ! $run->is_over() && microtime( true ) < $end ) {
+					WP_Run_Worker::work( $run->id, 30 );
+					$run->refresh();
+				}
+				note( "ended $run->id $run->state" );
+				$run->is_over() || $run->end_by_cancel();
+			}
+			break;
+		case 'many-words':
+			$_COOKIE[ LOGGED_IN_COOKIE ] = $args['cookie'];
+			$end                         = microtime( true ) + $args['seconds'];
+			for ( $seen = 0; $seen < $args['count'] && microtime( true ) < $end; ) {
+				$id = substr( lines( 'patience ' )[ $seen ] ?? '', 9 );
+				if ( '' === $id ) {
+					usleep( 300 );
+					continue;
+				}
+				++$seen;
+				$steps = array(
+					static fn() => wp_say_in_conversation( 'word', array( 'conversation' => $id ) ),
+					static function () use ( $id ) {
+						for ( $i = 0; $i < 2000 && ! wp_get_run( $id )->get_questions(); $i++ ) {
+							usleep( 200 );
+						}
+						return wp_get_run( $id )->answer( 'time-1', true );
+					},
+				);
+				foreach ( $seen % 2 ? $steps : array_reverse( $steps ) as $step ) {
+					usleep( wp_rand( 0, 6000 ) );
+					$result = $step();
+					is_wp_error( $result ) && note( "problem $id " . $result->get_error_code() );
+				}
 			}
 			break;
 		case 'talk':
@@ -334,10 +399,6 @@ function start( array $input ): string {
 function let_lease_end( string $id ): void {
 	global $wpdb;
 	$wpdb->query( $wpdb->prepare( 'UPDATE %i SET worker_until = UNIX_TIMESTAMP() - 1, not_before = 0 WHERE id = %s', $wpdb->runs, $id ) );
-}
-
-function lines( string $start ): array {
-	return array_values( array_filter( file( getenv( 'CRASH_TEST_LOG' ), FILE_IGNORE_NEW_LINES ), static fn( $line ) => str_starts_with( $line, $start ) ) );
 }
 
 function check( bool $is_ok, string $what, $details = null ): void {
@@ -608,6 +669,18 @@ $scenarios = array(
 		check( 301 === count( $heard ) && 1 === max( $heard ), 'everything is heard once', array( count( $heard ), max( $heard ) ) );
 		check( lines( "new $id" ) && lines( "added $id" ), 'The test itself: both ways happened', array( count( lines( "new $id" ) ), count( lines( "added $id" ) ) ) );
 		WP_Conversation::delete( $id );
+	},
+	'16. A turn begins to wait, and a person answers and says something' => static function () {
+		log_in();
+		$count  = 150;
+		$cookie = $_COOKIE[ LOGGED_IN_COOKIE ];
+		array_map( 'finish', array( spawn( array( 'role' => 'many-waits', 'count' => $count, 'cookie' => $cookie ) ), spawn( array( 'role' => 'many-words', 'count' => $count, 'cookie' => $cookie, 'seconds' => 60 ) ) ) );
+		check( array() === lines( 'problem ' ), 'everything arrives', lines( 'problem ' ) );
+		$states = array_count_values( array_map( static fn( string $line ): string => substr( $line, 43 ), lines( 'ended ' ) ) );
+		check( array( 'completed' => $count ) === $states, 'none waits for good', $states );
+		foreach ( lines( 'patience ' ) as $line ) {
+			WP_Conversation::delete( substr( $line, 9 ) );
+		}
 	},
 );
 
