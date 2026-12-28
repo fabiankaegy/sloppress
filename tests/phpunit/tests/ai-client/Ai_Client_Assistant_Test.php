@@ -196,4 +196,22 @@ class Ai_Client_Assistant_Test extends WP_UnitTestCase {
 		$this->assertContains( 'core/content-blocks-query', $names );
 		$this->assertNotContains( 'core/user-create', $names );
 	}
+
+	public function test_the_page_with_all_requests_is_only_about_the_own_ones(): void {
+		$said = wp_say_in_conversation( 'What did I publish last?', array( 'type' => 'core/assistant' ) );
+		$this->assertNotWPError( $said );
+		$screen = wp_admin_app_get_assistant_requests_screen();
+		$this->assertTrue( $screen['canAsk'] );
+		$this->assertSame( array( 'What did I publish last?' ), wp_list_pluck( $screen['requests'], 'title' ) );
+
+		// Without an AI, the person still has what they wrote.
+		remove_filter( 'wp_is_assistant_connected', '__return_true' );
+		add_filter( 'wp_is_assistant_connected', '__return_false' );
+		$screen = wp_admin_app_get_assistant_requests_screen();
+		$this->assertFalse( $screen['canAsk'] );
+		$this->assertCount( 1, $screen['requests'] );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( array(), wp_admin_app_get_assistant_requests_screen()['requests'] );
+	}
 }

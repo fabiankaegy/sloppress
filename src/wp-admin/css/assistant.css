@@ -88,6 +88,15 @@
 	}
 }
 
+/* On the page with all requests, the list keeps the width of a list, and the panel has the rest. With something next to the
+text, it is as narrow as everywhere. */
+@media screen and (min-width: 960px) {
+
+	:root:not(.has-assistant-stage) .admin_page_assistant {
+		--wp-assistant-width: calc(100vw - var(--wp-admin-menu-size, 160px) - 400px);
+	}
+}
+
 /* Without room for both, it covers the screen. */
 @media screen and (max-width: 782px) {
 

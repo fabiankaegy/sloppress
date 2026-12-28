@@ -10,6 +10,10 @@
 	const { __ } = wp.i18n;
 	const KEY = 'wp-assistant-panel';
 	const root = document.documentElement;
+	/** The page with all requests, where the panel is large. See `admin-app-assistant-requests.php`. */
+	const isPage = () => document.body.classList.contains( 'admin_page_assistant' );
+	const updatePage = () => root.classList.toggle( 'has-assistant-page', isPage() );
+	const hasRoom = () => window.matchMedia( '(min-width: 783px)' ).matches;
 
 	const panel = document.createElement( 'aside' );
 	panel.id = 'wp-assistant';
@@ -56,7 +60,7 @@
 				// The list of files is at the end of the page, after the scripts that other parts need too.
 				await new Promise( ( resolve ) => document.addEventListener( 'DOMContentLoaded', resolve, { once: true } ) );
 			}
-			const { scripts, style, suggestions } = JSON.parse( document.getElementById( 'wp-assistant-config' ).textContent );
+			const { scripts, style, ...settings } = JSON.parse( document.getElementById( 'wp-assistant-config' ).textContent );
 			// All at the same time, and then each one after those that it needs.
 			scripts.forEach( ( { id, src } ) => document.getElementById( `${ id }-js` ) || document.head.append( Object.assign( document.createElement( 'link' ), { rel: 'preload', as: 'script', href: src } ) ) );
 			const styles = addElement( 'link', { rel: 'stylesheet', href: style } );
@@ -69,7 +73,7 @@
 				}
 			}
 			await styles;
-			assistant = wp.adminAppAssistant.mount( panel, stage, () => setOpen( false ), suggestions );
+			assistant = wp.adminAppAssistant.mount( panel, stage, () => setOpen( false ), settings );
 		} )();
 		loading.catch( () => {
 			loading = undefined;
@@ -122,11 +126,33 @@
 			load().catch( () => {} );
 		}
 	} );
-	const update = () => getButton()?.setAttribute( 'aria-expanded', String( isOpen() ) );
-	document.addEventListener( 'wp-admin-screen-shown', update );
-	update();
+	let wasPage = isPage();
+	updatePage();
+	document.addEventListener( 'wp-admin-screen-shown', () => {
+		getButton()?.setAttribute( 'aria-expanded', String( isOpen() ) );
+		if ( isPage() && ! wasPage ) {
+			// On a phone, the panel would cover the list.
+			setOpen( hasRoom() );
+		} else if ( wasPage && ! isPage() && ! getButton() ) {
+			setOpen( false );
+		}
+		wasPage = isPage();
+		updatePage();
+	} );
+	document.addEventListener( 'wp-assistant-show', async ( { detail: { id } } ) => {
+		const isLoaded = !! assistant;
+		// It opens this one when it loads.
+		window.sessionStorage.setItem( 'wp-assistant', id );
+		if ( id || hasRoom() ) {
+			await setOpen( true );
+		}
+		if ( isLoaded ) {
+			assistant.assistant.open( id );
+		}
+	} );
+	getButton()?.setAttribute( 'aria-expanded', 'false' );
 
-	if ( 'open' === window.sessionStorage.getItem( KEY ) ) {
+	if ( isPage() ? hasRoom() : 'open' === window.sessionStorage.getItem( KEY ) ) {
 		setOpen( true );
 	}
 }() );

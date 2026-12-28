@@ -29,8 +29,22 @@ type Group =
  */
 function groupItems( items: Item[] ): Group[] {
 	const groups: Group[] = [];
+	// To ask is all that such a step did, and the question says it.
+	const asked = items.flatMap( ( item ) =>
+		item.type === 'question' &&
+		( item.question as PersonQuestion ).is_from_model
+			? [ item.id ]
+			: []
+	);
 	for ( const item of items ) {
 		if ( item.type === 'step' ) {
+			if (
+				asked.some( ( id ) =>
+					id.startsWith( `${ item.id }-question-` )
+				)
+			) {
+				continue;
+			}
 			const last = groups.at( -1 );
 			if ( last?.type === 'steps' ) {
 				last.steps.push( item );
@@ -38,18 +52,6 @@ function groupItems( items: Item[] ): Group[] {
 				groups.push( { type: 'steps', steps: [ item ] } );
 			}
 		} else if ( item.type !== 'change' ) {
-			const last = groups.at( -1 );
-			if (
-				item.type === 'question' &&
-				( item.question as PersonQuestion ).is_from_model &&
-				last?.type === 'steps'
-			) {
-				// To ask is all that this step did, and the question says it.
-				last.steps.pop();
-				if ( ! last.steps.length ) {
-					groups.pop();
-				}
-			}
 			groups.push( item );
 		}
 	}

@@ -64,3 +64,13 @@ export interface Thing {
 	kind: 'page' | 'change';
 	id: string;
 }
+
+/** What the server says about the assistant. See `wp_assistant_print_config()`. */
+export interface Settings {
+	/** Whether an AI is connected. Without one, older requests can still be read. */
+	canAsk: boolean;
+	/** The page with all requests. */
+	pageUrl: string;
+	/** Questions to start with. */
+	suggestions: string[];
+}

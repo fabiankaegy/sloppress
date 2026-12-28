@@ -277,6 +277,72 @@ test.describe( 'The assistant', () => {
 			)
 		).toBe( 0 );
 	} );
+
+	test( 'has a page with all requests', async ( { admin, page } ) => {
+		await admin.visitAdminPage( 'edit.php' );
+		const panel = await open( page );
+		const name = `Change ${ price } to 7${ price }`;
+		await panel.getByRole( 'textbox' ).fill( name );
+		await page.keyboard.press( 'Enter' );
+		await expect(
+			panel.getByRole( 'button', { name: 'Publish' } )
+		).toBeVisible();
+
+		await panel.getByRole( 'link', { name: 'All requests' } ).click();
+		await expect(
+			page.getByRole( 'heading', { name: 'Requests', level: 1 } )
+		).toBeVisible();
+		// The same text, in its large size.
+		await expect(
+			panel.getByRole( 'button', { name: 'Publish' } )
+		).toBeVisible();
+		await expect( panel.getByRole( 'textbox' ) ).toBeFocused();
+		await page.reload();
+		const list = page.getByRole( 'grid' );
+		const row = list.getByRole( 'row' ).filter( { hasText: name } );
+		await row.getByText( name ).click();
+		await expect(
+			panel.getByRole( 'button', { name: 'Publish' } )
+		).toBeVisible();
+
+		const downloading = page.waitForEvent( 'download' );
+		await page
+			.getByRole( 'button', { name: 'More actions' } )
+			.first()
+			.click();
+		await page.getByRole( 'menuitem', { name: 'Download all' } ).click();
+		const file = await ( await downloading ).path();
+		expect( await readFile( file, 'utf8' ) ).toContain( name );
+
+		await row.getByRole( 'button', { name: 'Actions' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
+		await page
+			.getByRole( 'dialog' )
+			.getByRole( 'button', { name: 'Delete' } )
+			.click();
+		await expect( row ).toHaveCount( 0 );
+		await page.reload();
+		await expect(
+			page.getByRole( 'heading', { name: 'Requests', level: 1 } )
+		).toBeVisible();
+		await expect( row ).toHaveCount( 0 );
+	} );
+} );
+
+test( 'The page with all requests works without an AI', async ( {
+	admin,
+	page,
+} ) => {
+	await admin.visitAdminPage( 'admin.php', 'page=assistant' );
+	const panel = page.getByRole( 'complementary', { name: 'Assistant' } );
+	await expect( panel.getByText( 'No AI is connected' ) ).toBeVisible();
+	await expect( panel.getByRole( 'textbox' ) ).toHaveCount( 0 );
+	// It belongs to this page only.
+	await page.getByRole( 'link', { name: 'Media', exact: true } ).click();
+	await expect(
+		page.getByRole( 'heading', { name: 'Media', level: 1 } )
+	).toBeVisible();
+	await expect( panel ).toBeHidden();
 } );
 
 test( 'The assistant does not show without an AI', async ( {
