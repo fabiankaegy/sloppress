@@ -51,7 +51,7 @@
 	 * @return {Promise} Fails when it does not load.
 	 */
 	function load() {
-		loading ??= ( async () => {
+		loading = loading || ( async () => {
 			if ( 'loading' === document.readyState ) {
 				// The list of files is at the end of the page, after the scripts that other parts need too.
 				await new Promise( ( resolve ) => document.addEventListener( 'DOMContentLoaded', resolve, { once: true } ) );
@@ -109,6 +109,11 @@
 	document.addEventListener( 'click', ( event ) => {
 		if ( event.target.closest?.( '#wp-admin-bar-assistant > .ab-item' ) ) {
 			event.preventDefault();
+			// On a phone, the item is in the menu "More" of the toolbar, which would stay open on top of the panel.
+			document.querySelectorAll( '#wpadminbar .menupop.hover' ).forEach( ( menu ) => {
+				menu.classList.remove( 'hover' );
+				menu.querySelector( ':scope > .ab-item[aria-expanded]' )?.setAttribute( 'aria-expanded', 'false' );
+			} );
 			setOpen( ! isOpen() );
 		}
 	} );
