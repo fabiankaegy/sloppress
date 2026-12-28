@@ -311,7 +311,7 @@ class Ai_Client_AssistantSecurityReview_Test extends WP_UnitTestCase {
 			},
 			'Done.',
 		);
-		$run                  = $this->say( 'Write it' );
+		$run = $this->say( 'Write it' );
 		$this->assertSame( 'waiting', $run->state, self::did( $run ) );
 		$run->answer( array_key_first( $run->get_questions() ), array( 'action' => 'accept' ) );
 		$run  = $this->work( $run );

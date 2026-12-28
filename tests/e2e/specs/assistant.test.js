@@ -202,6 +202,30 @@ test.describe( 'The assistant', () => {
 		await expect.poll( () => files.filter( isOwn ).length ).toBe( 2 );
 	} );
 
+	test( 'opens with a finger, and closes the menu that it is in', async ( {
+		browser,
+		page,
+	} ) => {
+		const context = await browser.newContext( {
+			storageState: await page.context().storageState(),
+			viewport: { width: 440, height: 860 },
+			hasTouch: true,
+			isMobile: true,
+			baseURL: test.info().project.use.baseURL,
+		} );
+		const phone = await context.newPage();
+		await phone.goto( '/wp-admin/edit.php' );
+		const more = phone.getByRole( 'menuitem', { name: 'More' } );
+		await more.tap();
+		await phone.getByRole( 'menuitem', { name: 'Assistant' } ).tap();
+		const field = getPanel( phone ).getByRole( 'textbox' );
+		await expect( field ).toBeFocused();
+		await expect( more ).toHaveAttribute( 'aria-expanded', 'false' );
+		// Nothing is on top of it.
+		await field.tap();
+		await context.close();
+	} );
+
 	test( 'covers the screen on a phone', async ( { admin, page } ) => {
 		await page.setViewportSize( { width: 360, height: 740 } );
 		await admin.visitAdminPage( 'edit.php' );

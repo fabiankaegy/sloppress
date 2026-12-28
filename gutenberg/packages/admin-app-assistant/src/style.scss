@@ -30,7 +30,8 @@
 	/* As high as the one next to it, so that both are one bar. */
 	min-height: var(--wp-assistant-header, 56px);
 	padding-block: var(--wpds-dimension-padding-sm);
-	padding-inline: var(--wpds-dimension-padding-xl)
+	padding-inline:
+		var(--wpds-dimension-padding-xl)
 		var(--wpds-dimension-padding-md);
 	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
 
@@ -86,7 +87,8 @@
 	/* Another request is another section. */
 	& + & {
 		padding-block-start: var(--wpds-dimension-padding-2xl);
-		border-block-start: 1px solid
+		border-block-start:
+			1px solid
 			var(--wpds-color-stroke-surface-neutral-weak);
 	}
 
@@ -164,7 +166,8 @@
 		width: 100%;
 		margin: 0;
 		border: 0;
-		border-block-start: 1px solid
+		border-block-start:
+			1px solid
 			var(--wpds-color-stroke-surface-neutral-weak);
 	}
 
@@ -198,7 +201,8 @@
 	td {
 		padding-block: var(--wpds-dimension-padding-sm);
 		padding-inline: 0 var(--wpds-dimension-padding-lg);
-		border-block-end: 1px solid
+		border-block-end:
+			1px solid
 			var(--wpds-color-stroke-surface-neutral-weak);
 		text-align: start;
 		vertical-align: top;
@@ -292,7 +296,8 @@
 	svg {
 		flex: none;
 		fill: currentcolor;
-		transition: transform var(--wpds-motion-duration-sm)
+		transition:
+			transform var(--wpds-motion-duration-sm)
 			var(--wpds-motion-easing-subtle);
 	}
 
@@ -309,7 +314,8 @@
 		gap: var(--wpds-dimension-gap-xs);
 		margin-block-start: var(--wpds-dimension-gap-sm);
 		padding-inline-start: var(--wpds-dimension-padding-md);
-		border-inline-start: 1px solid
+		border-inline-start:
+			1px solid
 			var(--wpds-color-stroke-surface-neutral-weak);
 		list-style: none;
 	}
@@ -475,7 +481,8 @@
 	width: 100%;
 	max-width: 628px;
 	margin-inline: auto;
-	padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md)
+	padding:
+		var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md)
 		var(--wpds-dimension-padding-md);
 
 	.assistant__note {
@@ -488,7 +495,8 @@
 	gap: var(--wpds-dimension-gap-sm);
 	align-items: flex-end;
 	padding-block: var(--wpds-dimension-padding-sm);
-	padding-inline: var(--wpds-dimension-padding-md)
+	padding-inline:
+		var(--wpds-dimension-padding-md)
 		var(--wpds-dimension-padding-sm);
 	border: 1px solid var(--wpds-color-stroke-interactive-neutral);
 	border-radius: var(--wpds-border-radius-lg);
@@ -549,7 +557,8 @@
 
 	button {
 		width: 100%;
-		padding: var(--wpds-dimension-padding-sm)
+		padding:
+			var(--wpds-dimension-padding-sm)
 			var(--wpds-dimension-padding-2xl);
 		border: 0;
 		background: none;
@@ -576,7 +585,8 @@
 	}
 
 		padding-block-start: var(--wpds-dimension-padding-sm);
-		border-block-start: 1px solid
+		border-block-start:
+			1px solid
 			var(--wpds-color-stroke-surface-neutral-weak);
 	}
 }
@@ -592,7 +602,8 @@
 		align-items: baseline;
 		justify-content: space-between;
 		width: 100%;
-		padding: var(--wpds-dimension-padding-sm)
+		padding:
+			var(--wpds-dimension-padding-sm)
 			var(--wpds-dimension-padding-2xl);
 		border: 0;
 		background: none;
@@ -642,9 +653,11 @@
 	}
 
 	> footer {
-		padding: var(--wpds-dimension-padding-md)
+		padding:
+			var(--wpds-dimension-padding-md)
 			var(--wpds-dimension-padding-xl);
-		border-block-start: 1px solid
+		border-block-start:
+			1px solid
 			var(--wpds-color-stroke-surface-neutral-weak);
 	}
 
@@ -660,10 +673,7 @@
 	}
 
 	.assistant__bottom {
-		padding-block-end: max(
-			var(--wpds-dimension-padding-md),
-			env(safe-area-inset-bottom)
-		);
+		padding-block-end: max(var(--wpds-dimension-padding-md), env(safe-area-inset-bottom));
 	}
 
 	.assistant__turn > h2 {
