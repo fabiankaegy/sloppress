@@ -9,10 +9,11 @@ const TAGS = { same: 'span', old: 'del', new: 'ins', mark: 'mark' } as const;
 
 /**
  * Letters that nobody sees, and signs that turn the direction of a text. With them, a new address can look like the old
- * one. Joiners belong to some languages and to emoji, so they only count after a letter that never needs one.
+ * one. Some languages and emoji need joiners and selectors, so these only count after a letter that never does. A digit
+ * can be the start of an emoji.
  */
 const INVISIBLE =
-	/[\u200b\u200e\u200f\u061c\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}]|(?<=[\x21-\x7e])[\u200c\u200d]/gu;
+	/[\u00ad\u061c\u115f\u1160\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\u3164\ufeff\uffa0\u{e0000}-\u{e007f}]|(?<=[\x21-\x7e])[\u200c\u200d]|(?<=[a-z./:-])[\ufe00-\ufe0f]/giu;
 
 /**
  * Makes them visible, such as "[U+202E]".
