@@ -21,6 +21,7 @@ function wp_admin_app_add_assistant_requests_page() {
 			'parent'     => 'admin.php',
 			'title'      => __( 'Requests' ),
 			'capability' => 'read',
+			'script'     => 'wp-admin-app-assistant-requests',
 			'data'       => 'wp_admin_app_get_assistant_requests_screen',
 		)
 	);
