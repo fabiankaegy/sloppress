@@ -235,14 +235,42 @@ const decode = ( parts: ChangedPart[] ) =>
 const BREAK =
 	'[\\s\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}]';
 const HAS_BREAK = new RegExp( BREAK, 'u' );
-const LAST_WORD = new RegExp(
-	`(?!${ BREAK })[^\\s](?:(?!${ BREAK }).)*$`,
-	'su'
-);
-const FIRST_WORD = new RegExp( `^(?:(?!${ BREAK }).)+`, 'su' );
 /** What belongs to the sentence, and not to the word next to it. */
 const OPENING = /^[(\[{"'“‘„‚«‹¿¡]+/;
-const CLOSING = /[)\]}"'”’»›.,;:!?…]+$/;
+const CLOSING = /[)\]}"'”’»›.,;:!?…]/;
+
+/**
+ * Returns the word at the start or at the end of a text. It looks at each letter once, because an app can write a very long
+ * word.
+ *
+ * @param text  The text.
+ * @param isEnd Whether it is the one at the end.
+ */
+function getWord( text: string, isEnd: boolean ) {
+	// Rare Chinese letters that need two units are no break, so a mark can only get larger there.
+	let length = 0;
+	while ( length < text.length ) {
+		const at = isEnd ? text.length - 1 - length : length;
+		if ( HAS_BREAK.test( text[ at ] ) ) {
+			break;
+		}
+		length++;
+	}
+	return isEnd ? text.slice( text.length - length ) : text.slice( 0, length );
+}
+
+/**
+ * Leaves out what closes a sentence or a bracket.
+ *
+ * @param word The word.
+ */
+function withoutClosing( word: string ) {
+	let { length } = word;
+	while ( length && CLOSING.test( word[ length - 1 ] ) ) {
+		length--;
+	}
+	return word.slice( 0, length );
+}
 
 /**
  * Marks whole words. PHP only marks what differs, and "€28" to "€32" is easier to read than "28" to "32" behind the sign.
@@ -284,14 +312,10 @@ function markWords( parts: ChangedPart[] ): ChangedPart[] {
 		// A new word next to one that stays starts with a space, so it does not touch it.
 		const isAtStart = /^\S/.test( old ) || /^\S/.test( next );
 		const isAtEnd = /\S$/.test( old ) || /\S$/.test( next );
-		const before =
-			( isAtStart && change.same.match( LAST_WORD )?.[ 0 ] ) || '';
+		const before = isAtStart ? getWord( change.same, true ) : '';
 		const start = before.replace( OPENING, '' );
 		const rest = changes[ index + 1 ]?.same ?? same;
-		const end = (
-			( isAtEnd && rest.match( FIRST_WORD )?.[ 0 ] ) ||
-			''
-		).replace( CLOSING, '' );
+		const end = isAtEnd ? withoutClosing( getWord( rest, false ) ) : '';
 		if ( changes[ index + 1 ] ) {
 			changes[ index + 1 ].same = rest.slice( end.length );
 		} else {

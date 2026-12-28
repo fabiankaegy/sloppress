@@ -1212,7 +1212,15 @@ final class WP_Run_Worker {
 	 * @throws WP_Run_Pause When the run belongs to somebody else by now, or was canceled.
 	 */
 	private function write( string $type, $data, string $part = '' ): int {
-		$number = $this->is_done ? 0 : WP_Run_Store::append( $this->id, $type, $data, $this->token, $part );
+		try {
+			$number = $this->is_done ? 0 : WP_Run_Store::append( $this->id, $type, $data, $this->token, $part );
+		} catch ( RuntimeException $error ) {
+			if ( 'progress' === $type ) {
+				// The next one says how far it is. Everything else has to be in the log, or the work must not go on.
+				return 0;
+			}
+			throw $error;
+		}
 		if ( ! $number ) {
 			$this->is_done = true;
 			$this->leave();
