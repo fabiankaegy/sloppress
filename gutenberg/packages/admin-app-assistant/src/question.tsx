@@ -222,8 +222,18 @@ function OpenQuestion( {
 		}
 	};
 	return (
+		// eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- For the Enter key of what is in it.
 		<form
 			ref={ formRef }
+			onKeyDown={ ( event ) => {
+				// Enter on a checkbox would agree, also when somebody still holds the key from "Show all".
+				if (
+					event.key === 'Enter' &&
+					( event.target as HTMLElement ).role === 'checkbox'
+				) {
+					event.preventDefault();
+				}
+			} }
 			onSubmit={ ( event ) => {
 				event.preventDefault();
 				accept();

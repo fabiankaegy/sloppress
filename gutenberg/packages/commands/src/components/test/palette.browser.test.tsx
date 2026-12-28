@@ -266,11 +266,12 @@ describe( 'CommandMenu', () => {
 	} );
 
 	it( 'does not wait for a slow loader with what takes any text', async () => {
+		const callback = vi.fn();
 		dispatch( commandsStore ).registerCommand( {
 			name: 'test/ask',
 			label: 'Ask something',
 			isForAnyText: true,
-			callback: () => {},
+			callback,
 		} );
 		dispatch( commandsStore ).registerCommandLoader( {
 			name: 'test/slow',
@@ -281,6 +282,11 @@ describe( 'CommandMenu', () => {
 		await expect
 			.element( page.getByRole( 'option', { name: 'Ask something' } ) )
 			.toBeVisible();
+		// Nobody chose it, so Enter does nothing.
+		await userEvent.keyboard( '{Enter}' );
+		expect( callback ).not.toHaveBeenCalled();
+		await userEvent.keyboard( '{ArrowDown}{Enter}' );
+		expect( callback ).toHaveBeenCalledOnce();
 		dispatch( commandsStore ).unregisterCommandLoader( 'test/slow' );
 	} );
 } );
