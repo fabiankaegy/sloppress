@@ -1,17 +1,11 @@
 import { Button as WCButton } from '@wordpress/components';
 import {
-	filterSortAndPaginate,
-	type Action,
-	type Field,
-	type View,
-} from '@wordpress/dataviews';
-import {
-	createContext,
-	useCallback,
-	useContext,
-	useMemo,
-	useState,
-} from '@wordpress/element';
+	ChangeBar,
+	ChangedText,
+	ChangeRow,
+	type ChangedPart,
+} from '@wordpress/admin-ui';
+import { useCallback, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	AdminPanel,
@@ -19,142 +13,172 @@ import {
 	callFunction,
 	useAdminScreen,
 } from '@wordpress/routes-admin-app';
-import { AdminList } from '@wordpress/routes-admin-app/list';
-import { Link, Notice, Stack } from '@wordpress/ui';
+import { Empty } from '@wordpress/routes-admin-app/empty';
+import { InputControl, Link, Notice, Stack } from '@wordpress/ui';
+import type { KeyboardEvent } from 'react';
 import { ConfirmDialog } from '../confirm-dialog';
-import type { Change, ChangesData, FieldDiff, UndoAnswer } from './types';
+import { ChangeText } from './change-text';
+import type {
+	Change,
+	ChangesData,
+	ChangeSummary,
+	OpenProposal,
+	UndoAnswer,
+} from './types';
+import { useSummaries } from './use-summaries';
 
-/** The markup. The page with the changes is in the editor. */
-const getMarkupUrl = ( { proposal }: Change ) =>
+/** Opens a proposal here. The page with the changes is in the editor. */
+const getOpenUrl = ( { proposal }: Change ) =>
 	`index.php?page=changes&view=markup&proposal=${ proposal }`;
 
-const getOpenUrl = ( change: Change ) =>
-	change.url || ( change.isWaiting ? getMarkupUrl( change ) : '' );
+/** With a longer old text, the row only has room for the new one. */
+const MAX_OLD = 60;
 
-const VIEW: View = {
-	type: 'table',
-	titleField: 'title',
-	descriptionField: 'reason',
-	fields: [ 'from', 'time', 'state', 'do' ],
-	groupBy: { field: 'section', direction: 'desc', showLabel: false },
-	perPage: 50,
-	page: 1,
-	layout: { enableMoving: false },
-};
+/** With fewer changes, nobody has to search. */
+const MIN_FOR_SEARCH = 10;
 
-const FromField = ( { item: { from } }: { item: Change } ) => (
-	<span className="admin-app__change-from">{ from }</span>
-);
-
-const TimeField = ( { item: { timeAgo } }: { item: Change } ) => (
-	<span className="admin-app__change-time">{ timeAgo }</span>
-);
-
-/** What to do next, always in view. The menu of the row has it, too. */
-const DoContext = createContext< ( change: Change ) => void >( () => {} );
-
-function DoField( { item }: { item: Change } ) {
-	const undo = useContext( DoContext );
-	const props = {
-		className: 'admin-app__change-next',
-		size: 'compact',
-		variant: 'secondary',
-	} as const;
-	if ( item.isWaiting ) {
-		return (
-			<WCButton
-				{ ...props }
-				__next40pxDefaultSize
-				href={ getOpenUrl( item ) }
-				aria-label={ sprintf(
-					/* translators: %s: Title of a post. */
-					__( 'Review the change to “%s”' ),
-					item.title
-				) }
-			>
-				{ __( 'Review' ) }
-			</WCButton>
-		);
-	}
-	return item.undo.length > 0 ? (
-		<WCButton
-			{ ...props }
-			__next40pxDefaultSize
-			onClick={ () => undo( item ) }
-			aria-label={ sprintf(
-				/* translators: %s: Title of a post. */
-				__( 'Undo the change to “%s”' ),
-				item.title
-			) }
-		>
-			{ __( 'Undo' ) }
-		</WCButton>
-	) : null;
-}
-
-const ReasonField = ( { item: { reason } }: { item: Change } ) =>
-	reason ? (
-		<span className="admin-app__title-detail admin-app__change-reason">
-			{ reason }
-		</span>
-	) : null;
+const getParts = ( {
+	before,
+	old,
+	new: next,
+	after,
+}: NonNullable< ChangeSummary[ 'sentence' ] > ) =>
+	(
+		[
+			{ type: 'same', text: before },
+			{
+				type: 'old',
+				text: next && old.length > MAX_OLD ? '' : old,
+			},
+			{ type: 'new', text: next },
+			{ type: 'same', text: after },
+		] satisfies ChangedPart[]
+	 ).filter( ( { text } ) => text );
 
 /**
- * The differences, field by field. They are the same tables as on the screen for revisions.
+ * What a change that waits does.
  *
  * @param props
- * @param props.fields The fields.
+ * @param props.summary The summary. It is not there yet for a moment on a later page of the list.
  */
-function Differences( { fields }: { fields: FieldDiff[] } ) {
-	return (
-		<div className="admin-app__revision-diff">
-			{ fields.map( ( { id, name, diff } ) => (
-				<section key={ id }>
-					<h2>{ name }</h2>
-					<div dangerouslySetInnerHTML={ { __html: diff } } />
-				</section>
-			) ) }
-		</div>
+const Summary = ( { summary }: { summary?: ChangeSummary } ) =>
+	summary?.sentence ? (
+		<ChangedText isQuiet parts={ getParts( summary.sentence ) } />
+	) : (
+		// Keeps the line, so that nothing moves.
+		<>{ summary?.words ?? '\u00a0' }</>
+	);
+
+/**
+ * What to know before somebody decides. All of it is above the text, and none of it is in a tooltip.
+ *
+ * @param props
+ * @param props.change  The change.
+ * @param props.open    Its differences.
+ * @param props.problem What did not work.
+ */
+function Notices( {
+	change,
+	open,
+	problem,
+}: {
+	change: Change;
+	open: OpenProposal;
+	problem: string;
+} ) {
+	const lock =
+		open.lockedBy &&
+		sprintf(
+			/* translators: %s: Name of a person. */
+			__(
+				'%s has this open in the editor, and would overwrite the change with the next save. You can publish it after that.'
+			),
+			open.lockedBy
+		);
+	const outdated =
+		change.isOutdated &&
+		__(
+			'This has changed since the proposal was made. Publishing it also takes back these newer changes. They are at the end.'
+		);
+	const texts = [
+		[ 'error', problem || lock ],
+		[ 'warning', change.obstacle ],
+		[ 'warning', change.warning ],
+		[ 'warning', outdated ],
+	] as const;
+	return texts.map(
+		( [ intent, text ], index ) =>
+			text && (
+				<Notice.Root key={ index } intent={ intent }>
+					<Notice.Description>{ text }</Notice.Description>
+				</Notice.Root>
+			)
 	);
 }
 
-/** What had the focus is gone after a decision. */
-const focusList = () =>
-	window.setTimeout( () => {
-		const list = document.querySelector< HTMLElement >(
-			'.admin-app__changes-list'
-		);
-		if (
-			list &&
-			list.ownerDocument.activeElement === list.ownerDocument.body
-		) {
-			list.focus();
-		}
-	} );
-
 /**
- * What apps and AI want to change, and what they have changed. A proposal opens in the editor, and here with its markup.
+ * What apps and AI want to change, and what they have changed: the list, and next to it the old and the new text of the
+ * one that somebody has chosen. Nothing opens on its own.
  *
  * @param props
  * @param props.screen What `wp_admin_app_get_changes_screen()` returned.
  */
 export function ChangesScreen( { screen }: { screen: ChangesData } ) {
-	const { changes, open, gone } = screen;
+	const { changes, open, gone, perPage } = screen;
 	const admin = useAdminScreen( screen );
-	const [ view, setView ] = useState( VIEW );
+	const [ search, setSearch ] = useState( '' );
+	const [ count, setCount ] = useState( perPage );
 	const [ problem, setProblem ] = useState( '' );
 	const [ isAsking, setIsAsking ] = useState( false );
 	const [ undoQuestion, setUndoQuestion ] = useState< {
 		change: Change;
 		text: string;
 	} | null >( null );
+	/** What somebody has just chosen, until it is there. */
+	const [ next, setNext ] = useState< Change | null >( null );
+	const listRef = useRef< HTMLDivElement >( null );
 	const current = changes.find( ( { proposal } ) => proposal === open?.id );
+	const isLoading = !! next && next.proposal !== open?.id;
+	const chosen = isLoading ? next : current;
 
-	const close = () =>
+	const words = search.trim().toLowerCase();
+	const found = words
+		? changes.filter( ( { title, from, reason } ) =>
+				`${ title } ${ from } ${ reason }`
+					.toLowerCase()
+					.includes( words )
+			)
+		: changes;
+	const shown = found.slice( 0, count );
+	const summaries = useSummaries( screen, shown );
+	const waiting = changes.filter( ( { isWaiting } ) => isWaiting ).length;
+
+	/** What had the focus is gone after a decision. */
+	const focusList = useCallback(
+		() =>
+			window.setTimeout( () => {
+				const list = listRef.current;
+				if (
+					list &&
+					list.ownerDocument.activeElement === list.ownerDocument.body
+				) {
+					list.focus();
+				}
+			} ),
+		[]
+	);
+	const show = async ( change: Change ) => {
+		setNext( change );
+		setProblem( '' );
+		await admin.navigate( getOpenUrl( change ) );
+		setNext( null );
+	};
+	const close = () => {
+		setNext( null );
 		void Promise.resolve( admin.navigate( 'index.php?page=changes' ) ).then(
 			focusList
 		);
-	const waiting = changes.filter( ( { isWaiting } ) => isWaiting ).length;
+	};
 	const decide = ( action: 'publish' | 'decline', { title }: Change ) =>
 		admin.change( async () => {
 			setProblem( '' );
@@ -180,245 +204,238 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 						title
 					);
 		}, __( 'That did not work. Look at the page before you try again.' ) );
-	const { change: changeScreen } = admin;
-	const undo = useCallback(
-		( change: Change, isConfirmed = false ) =>
-			changeScreen( async () => {
-				let answer: UndoAnswer;
-				do {
-					// A large one needs several requests.
-					answer = await callFunction< UndoAnswer >(
-						'changes/undo',
-						change.undo,
-						isConfirmed
-					);
-				} while ( ! answer.isDone && ! answer.question );
-				if ( answer.question ) {
-					setUndoQuestion( { change, text: answer.question } );
-					return undefined;
-				}
-				focusList();
-				return answer.message;
-			}, __( 'That did not work. Look at the page before you try again.' ) ),
-		[ changeScreen ]
-	);
+	const undo = ( change: Change, isConfirmed = false ) =>
+		admin.change( async () => {
+			let answer: UndoAnswer;
+			do {
+				// A large one needs several requests.
+				answer = await callFunction< UndoAnswer >(
+					'changes/undo',
+					change.undo,
+					isConfirmed
+				);
+			} while ( ! answer.isDone && ! answer.question );
+			if ( answer.question ) {
+				setUndoQuestion( { change, text: answer.question } );
+				return undefined;
+			}
+			focusList();
+			return answer.message;
+		}, __( 'That did not work. Look at the page before you try again.' ) );
 
-	const fields = useMemo(
-		(): Field< Change >[] => [
-			{
-				id: 'section',
-				label: __( 'What to do' ),
-				filterBy: false,
-				getValue: ( { item: { isWaiting } } ) =>
-					isWaiting ? __( 'Waiting for a person' ) : __( 'Done' ),
-			},
-			{
-				id: 'title',
-				label: __( 'Title' ),
-				filterBy: false,
-				enableGlobalSearch: true,
-			},
-			{
-				id: 'reason',
-				label: __( 'Reason' ),
-				filterBy: false,
-				enableSorting: false,
-				render: ReasonField,
-			},
-			{
-				id: 'from',
-				label: __( 'From' ),
-				filterBy: false,
-				enableGlobalSearch: true,
-				render: FromField,
-			},
-			{
-				id: 'time',
-				label: __( 'When' ),
-				filterBy: false,
-				enableSorting: false,
-				getValue: ( { item: { timeAgo } } ) => timeAgo,
-				render: TimeField,
-			},
-			{
-				id: 'state',
-				label: __( 'What to know' ),
-				filterBy: false,
-				enableSorting: false,
-			},
-			{
-				id: 'do',
-				label: __( 'Next step' ),
-				filterBy: false,
-				enableSorting: false,
-				render: DoField,
-			},
-		],
-		[]
+	/**
+	 * The arrow keys only move the focus. A change opens with Enter or a click.
+	 *
+	 * @param event The event.
+	 */
+	const onKeyDown = ( event: KeyboardEvent ) => {
+		const by = { ArrowDown: 1, ArrowUp: -1 }[ event.key ];
+		const titles = Array.from(
+			listRef.current?.querySelectorAll< HTMLElement >(
+				'h3 :is(a, button)'
+			) ?? []
+		);
+		const index = titles.indexOf( event.target as HTMLElement );
+		if ( by && index >= 0 ) {
+			event.preventDefault();
+			titles[ index + by ]?.focus();
+		}
+	};
+
+	const renderRow = ( change: Change ) => (
+		<li key={ change.id }>
+			<ChangeRow
+				title={ change.title }
+				state={ change.isWaiting ? __( 'Suggested' ) : undefined }
+				note={ change.state }
+				from={ change.from }
+				time={ change.timeAgo }
+				isCurrent={ change.isWaiting && change.id === chosen?.id }
+				onOpen={
+					change.isWaiting ? () => void show( change ) : undefined
+				}
+				href={ change.isWaiting ? undefined : change.url }
+				actions={
+					change.undo.length > 0 ? (
+						<WCButton
+							size="compact"
+							variant="tertiary"
+							__next40pxDefaultSize
+							onClick={ () => void undo( change ) }
+							aria-label={ sprintf(
+								/* translators: %s: Title of a post. */
+								__( 'Undo the change to “%s”' ),
+								change.title
+							) }
+						>
+							{ __( 'Undo' ) }
+						</WCButton>
+					) : undefined
+				}
+			>
+				{ change.isWaiting && (
+					<Summary summary={ summaries[ change.proposal ] } />
+				) }
+			</ChangeRow>
+		</li>
 	);
-	const actions = useMemo(
-		(): Action< Change >[] => [
-			{
-				id: 'open',
-				label: __( 'Review' ),
-				isEligible: ( { isWaiting } ) => isWaiting,
-				callback: ( [ item ] ) =>
-					window.location.assign( getOpenUrl( item ) ),
-			},
-			{
-				id: 'markup',
-				label: __( 'Show the markup' ),
-				isEligible: ( { isWaiting, url } ) => isWaiting && !! url,
-				callback: ( [ item ] ) =>
-					void admin.navigate( getMarkupUrl( item ) ),
-			},
-			{
-				id: 'undo',
-				label: __( 'Undo' ),
-				isEligible: ( item ) => item.undo.length > 0,
-				callback: ( [ item ] ) => void undo( item ),
-			},
-		],
-		[ admin, undo ]
-	);
-	const { data: shown, paginationInfo } = useMemo(
-		() =>
-			// They come in groups, so the order stays the one of PHP.
-			filterSortAndPaginate(
-				changes,
-				{ ...view, groupBy: undefined },
-				fields
-			),
-		[ changes, view, fields ]
-	);
+	const groups = [
+		[ __( 'Waiting for you' ), shown.filter( ( c ) => c.isWaiting ) ],
+		[ __( 'Done' ), shown.filter( ( c ) => ! c.isWaiting ) ],
+	] as const;
+
+	const publishLabel = current?.isOutdated
+		? __( 'Publish anyway' )
+		: __( 'Publish change' );
 
 	return (
 		<AdminScreen
 			admin={ admin }
+			width={ changes.length ? 'list' : undefined }
 			panels={
-				open && current ? (
+				changes.length ? (
 					<AdminPanel
-						title={ current.title }
-						hasPadding
-						isOpen
-						canClose
+						title={ chosen?.title ?? __( 'Change' ) }
+						hasHeader={ !! chosen }
+						hasPadding={ !! chosen && ! isLoading }
+						isOpen={ !! chosen }
+						isEmpty={ ! chosen }
 						onClose={ close }
 						footer={
-							<>
-								<WCButton
-									__next40pxDefaultSize
-									variant="tertiary"
-									isDestructive
-									accessibleWhenDisabled
-									disabled={ admin.isChanging }
-									onClick={ () =>
-										decide( 'decline', current )
+							open &&
+							current &&
+							! isLoading && (
+								<ChangeBar
+									title={
+										current.reason ||
+										__( 'Suggested change' )
+									}
+									details={
+										<>
+											<bdi>{ current.from }</bdi>
+											{ ' · ' }
+											<bdi>{ current.timeAgo }</bdi>
+										</>
 									}
 								>
-									{ __( 'Decline' ) }
-								</WCButton>
-								<WCButton
-									__next40pxDefaultSize
-									variant={
-										current.isOutdated
-											? 'secondary'
-											: 'primary'
-									}
-									accessibleWhenDisabled
-									disabled={
-										admin.isChanging ||
-										!! open.lockedBy ||
-										!! current.obstacle
-									}
-									onClick={ () =>
-										current.isOutdated || current.warning
-											? setIsAsking( true )
-											: decide( 'publish', current )
-									}
-								>
-									{ current.isOutdated
-										? __( 'Publish anyway' )
-										: __( 'Publish change' ) }
-								</WCButton>
-							</>
+									<WCButton
+										__next40pxDefaultSize
+										variant="secondary"
+										accessibleWhenDisabled
+										disabled={ admin.isChanging }
+										onClick={ () =>
+											void decide( 'decline', current )
+										}
+									>
+										{ __( 'Decline' ) }
+									</WCButton>
+									<WCButton
+										__next40pxDefaultSize
+										variant={
+											current.isOutdated
+												? 'secondary'
+												: 'primary'
+										}
+										accessibleWhenDisabled
+										disabled={
+											admin.isChanging ||
+											!! open.lockedBy ||
+											!! current.obstacle
+										}
+										onClick={ () =>
+											current.isOutdated ||
+											current.warning
+												? setIsAsking( true )
+												: void decide(
+														'publish',
+														current
+													)
+										}
+									>
+										{ publishLabel }
+									</WCButton>
+								</ChangeBar>
+							)
 						}
 					>
-						<Stack direction="column" gap="2xl">
-							{ ( problem || open.lockedBy ) && (
-								<Notice.Root intent="error">
-									<Notice.Description>
-										{ problem ||
-											sprintf(
-												/* translators: %s: Name of a person. */
-												__(
-													'%s has this open in the editor, and would overwrite the change with the next save. You can publish it after that.'
-												),
-												open.lockedBy
-											) }
-									</Notice.Description>
-								</Notice.Root>
-							) }
-							{ current.obstacle && (
-								<Notice.Root intent="warning">
-									<Notice.Description>
-										{ current.obstacle }
-									</Notice.Description>
-								</Notice.Root>
-							) }
-							{ current.warning && (
-								<Notice.Root intent="warning">
-									<Notice.Description>
-										{ current.warning }
-									</Notice.Description>
-								</Notice.Root>
-							) }
-							{ current.isOutdated && (
-								<Notice.Root intent="warning">
-									<Notice.Description>
-										{ __(
-											'This has changed since the proposal was made. Publishing it also takes back these newer changes. They are at the end.'
-										) }
-									</Notice.Description>
-								</Notice.Root>
-							) }
-							{ open.others && <p>{ open.others }</p> }
-							{ current.reason && (
-								<p className="admin-app__proposal-reason">
-									{ `${ current.from }: ${ current.reason }` }
-								</p>
-							) }
-							<p className="admin-app__proposal-links">
-								{ open.viewUrl && (
-									<Link href={ open.viewUrl } openInNewTab>
-										{ __( 'What visitors see now' ) }
+						{ ! chosen && (
+							<div className="admin-app__blank">
+								<Empty
+									title={
+										waiting
+											? __( 'Choose a change' )
+											: __( 'Nothing waits for you' )
+									}
+									text={
+										waiting
+											? __(
+													'You see the old and the new text here before you decide.'
+												)
+											: undefined
+									}
+								/>
+							</div>
+						) }
+						{ isLoading && (
+							<div
+								className="admin-app__change-loading"
+								role="status"
+								aria-label={ __( 'Loading' ) }
+							/>
+						) }
+						{ open && current && ! isLoading && (
+							<Stack
+								key={ `${ open.id } ${ open.version }` }
+								direction="column"
+								gap="2xl"
+								className="admin-app__change-detail"
+							>
+								<Notices
+									change={ current }
+									open={ open }
+									problem={ problem }
+								/>
+								{ open.others && <p>{ open.others }</p> }
+								<p className="admin-app__proposal-links">
+									<Link
+										tone="neutral"
+										href={ current.url || open.editUrl }
+									>
+										{ current.url
+											? __( 'Show on the page' )
+											: __( 'Edit it yourself' ) }
 									</Link>
-								) }
-								<Link href={ current.url || open.editUrl }>
-									{ current.url
-										? __( 'Show the changes on the page' )
-										: __( 'Edit it yourself' ) }
-								</Link>
-							</p>
-							{ open.changes.length > 0 ? (
-								<Differences fields={ open.changes } />
-							) : (
-								<p>
-									{ __(
-										'Somebody has already made the same change.'
+									{ open.viewUrl && (
+										<Link
+											tone="neutral"
+											href={ open.viewUrl }
+											openInNewTab
+										>
+											{ __( 'What visitors see now' ) }
+										</Link>
 									) }
 								</p>
-							) }
-							{ open.since.length > 0 && (
-								<section>
-									<h2>
+								{ open.changes.length > 0 ? (
+									<ChangeText fields={ open.changes } />
+								) : (
+									<p>
 										{ __(
-											'What changed since the proposal'
+											'Somebody has already made the same change.'
 										) }
-									</h2>
-									<Differences fields={ open.since } />
-								</section>
-							) }
-						</Stack>
+									</p>
+								) }
+								{ open.since.length > 0 && (
+									<section>
+										<h2>
+											{ __(
+												'What changed since the proposal'
+											) }
+										</h2>
+										<ChangeText fields={ open.since } />
+									</section>
+								) }
+							</Stack>
+						) }
 					</AdminPanel>
 				) : undefined
 			}
@@ -442,45 +459,65 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 					) }
 				</p>
 			) }
-			<div
-				className="admin-app__list admin-app__changes-list"
-				tabIndex={ -1 }
-			>
-				<DoContext.Provider value={ undo }>
-					<AdminList
-						data={ shown }
-						fields={ fields }
-						view={ view }
-						onChangeView={ setView }
-						actions={ actions }
-						paginationInfo={ paginationInfo }
-						defaultLayouts={ { table: {} } }
-						getItemId={ ( { id } ) => id }
-						renderItemLink={ ( { item, children, ...props } ) =>
-							getOpenUrl( item ) ? (
-								<a { ...props } href={ getOpenUrl( item ) }>
-									{ children }
-								</a>
-							) : (
-								<span className={ props.className }>
-									{ children }
-								</span>
-							)
-						}
-						phoneFields={ () => [ 'from', 'time', 'do' ] }
-						emptyTitle={ __( 'No changes' ) }
-						emptyText={ __(
-							'When apps or AI work on this site, this is where you see what they did, undo it, and decide about what waits for you.'
-						) }
-						searchLabel={ __( 'Search changes' ) }
-						itemWords={ [
-							/* translators: %s: Number of changes. */
-							__( '%s change' ),
-							/* translators: %s: Number of changes. */
-							__( '%s changes' ),
-						] }
+			{ changes.length >= MIN_FOR_SEARCH && (
+				<div className="admin-app__changes-search">
+					<InputControl
+						type="search"
+						label={ __( 'Search changes' ) }
+						hideLabelFromVision
+						placeholder={ __( 'Search changes' ) }
+						value={ search }
+						onValueChange={ ( value: string ) => {
+							setSearch( value );
+							setCount( perPage );
+						} }
 					/>
-				</DoContext.Provider>
+				</div>
+			) }
+			{ /* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- For the arrow keys of the titles in it. */ }
+			<div
+				ref={ listRef }
+				className="admin-app__changes-list"
+				tabIndex={ -1 }
+				onKeyDown={ onKeyDown }
+			>
+				{ groups.map(
+					( [ title, rows ] ) =>
+						rows.length > 0 && (
+							<section key={ title }>
+								<h2>{ title }</h2>
+								<ul>{ rows.map( renderRow ) }</ul>
+							</section>
+						)
+				) }
+				{ found.length > count && (
+					<WCButton
+						__next40pxDefaultSize
+						className="admin-app__changes-more"
+						variant="secondary"
+						onClick={ () => setCount( count + perPage ) }
+					>
+						{ __( 'Show more' ) }
+					</WCButton>
+				) }
+				{ ! found.length && (
+					<div className="admin-app__blank">
+						<Empty
+							title={
+								words
+									? __( 'No changes found' )
+									: __( 'No changes' )
+							}
+							text={
+								words
+									? undefined
+									: __(
+											'When apps or AI work on this site, this is where you see what they did, undo it, and decide about what waits for you.'
+										)
+							}
+						/>
+					</div>
+				) }
 			</div>
 			{ isAsking && current && (
 				<ConfirmDialog
@@ -498,11 +535,7 @@ export function ChangesScreen( { screen }: { screen: ChangesData } ) {
 					]
 						.filter( Boolean )
 						.join( ' ' ) }
-					label={
-						current.isOutdated
-							? __( 'Publish anyway' )
-							: __( 'Publish change' )
-					}
+					label={ publishLabel }
 					isDestructive={ current.isOutdated }
 					onConfirm={ () => void decide( 'publish', current ) }
 					onClose={ () => setIsAsking( false ) }

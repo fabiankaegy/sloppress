@@ -157,7 +157,10 @@ test.describe( 'Admin app: Proposals', () => {
 		expect( await getText() ).toContain( 'From ten to five.' );
 
 		// What was done is there too, with a way back.
-		const row = page.getByRole( 'row', { name: /Published by admin/ } ).first();
+		const row = page
+			.getByRole( 'article' )
+			.filter( { hasText: 'Published by admin' } )
+			.first();
 		await expect( row ).toContainText( 'Proposing agent for' );
 		await row.hover();
 		await row.getByRole( 'button', { name: /^Undo/ } ).click();
@@ -165,23 +168,35 @@ test.describe( 'Admin app: Proposals', () => {
 			page.getByTestId( 'snackbar' ).getByText( /^Undone\./ )
 		).toBeVisible();
 		await expect.poll( getText ).toContain( 'From noon to five.' );
-		const undone = page.getByRole( 'row', { name: /Undone: / } ).first();
+		const undone = page
+			.getByRole( 'article' )
+			.filter( { hasText: 'Undone: ' } )
+			.first();
 		await undone.hover();
 		await undone.getByRole( 'button', { name: /^Undo/ } ).click();
 		await expect.poll( getText ).toContain( 'From ten to five.' );
 
 		const second = await ( await propose( id, 'From one to two.' ) ).json();
 		await admin.visitAdminPage( 'index.php', 'page=changes' );
+		// What waits is first, with what it changes. Nothing opens on its own.
+		const waiting = page
+			.getByRole( 'region', { name: 'Changes' } )
+			.getByRole( 'button', { name: 'From ten to five.!' } )
+			.first();
+		const words = page.getByRole( 'article' ).first();
+		await expect( words ).toContainText( '2 places' );
+		await expect( page.getByText( 'Choose a change' ) ).toBeVisible();
+		await waiting.focus();
+		await page.keyboard.press( 'ArrowDown' );
+		await page.keyboard.press( 'ArrowUp' );
+		await expect( waiting ).toBeFocused();
+		await expect( page.getByText( 'Choose a change' ) ).toBeVisible();
+		expect( page.url() ).not.toContain( 'proposal=' );
+		await page.keyboard.press( 'Enter' );
 		await expect(
-			page
-				.getByText( '“From the email of Mara”' )
-				.first()
+			page.getByText( '“From the email of Mara”' )
 		).toBeVisible();
-		// What waits is first.
-		await page
-			.getByRole( 'link', { name: 'From ten to five.!' } )
-			.first()
-			.click();
+		await page.getByRole( 'link', { name: 'Show on the page' } ).click();
 		await header.getByRole( 'button', { name: 'Decline' } ).click();
 		await expect(
 			page.getByText( 'Proposal declined.' ).first()
@@ -271,7 +286,7 @@ test.describe( 'Admin app: Proposals', () => {
 		expect( ( await answer ).status() ).toBe( 409 );
 		await admin.visitAdminPage( 'index.php', 'page=changes' );
 		await expect(
-			page.getByRole( 'link', { name: 'Nine euros.!', exact: true } )
+			page.getByRole( 'button', { name: 'Nine euros.!', exact: true } )
 		).toHaveCount( 1 );
 	} );
 
@@ -325,7 +340,7 @@ test.describe( 'Admin app: Proposals', () => {
 		expect( content.rendered ).toContain( 'Twelve euros.' );
 	} );
 
-	test( 'the markup is there for people who want it', async ( {
+	test( 'the list has the old and the new text, and what is not in the text', async ( {
 		page,
 		requestUtils,
 	} ) => {
@@ -334,10 +349,39 @@ test.describe( 'Admin app: Proposals', () => {
 			content: getContent( 'Twelve euros.' ),
 			status: 'publish',
 		} );
-		const { data } = await ( await propose( id, 'Ten euros.' ) ).json();
+		const { data } = await (
+			await propose(
+				id,
+				'Ten euros.',
+				'\n\n<!-- wp:paragraph -->\n<p>See <a href="https://other.example/">this</a>.</p>\n<!-- /wp:paragraph -->'
+			)
+		).json();
 		await page.goto( `${ data.url }&view=markup` );
 		const panel = page.locator( '.admin-app__panel' ).last();
-		await expect( panel.getByText( '<p>Ten euros.</p>' ) ).toBeVisible();
+		const change = panel.getByRole( 'insertion' );
+		await expect( change.filter( { hasText: 'Ten' } ).first() ).toBeVisible();
+		await expect(
+			panel.getByRole( 'deletion' ).filter( { hasText: 'Twelve' } )
+		).toHaveCount( 1 );
+		await expect( panel.getByText( 'Not in the text:' ) ).toBeVisible();
+		await expect( panel.locator( 'code' ) ).toContainText(
+			'href="https://other.example/"'
+		);
+
+		// A decision only counts for what somebody has seen.
+		await requestUtils.rest( {
+			method: 'POST',
+			path: `/wp/v2/pages/${ id }`,
+			data: { content: getContent( 'Eleven euros.' ) },
+		} );
+		await panel.getByRole( 'button', { name: 'Publish change' } ).click();
+		await page
+			.getByRole( 'dialog', { name: 'Publish this too?' } )
+			.getByRole( 'button', { name: 'Publish change' } )
+			.click();
+		await expect(
+			panel.getByText( 'This has changed while you were looking at it.' )
+		).toBeVisible();
 		await panel.getByRole( 'button', { name: 'Decline' } ).click();
 		await expect(
 			page.getByText( /Declined by admin/ ).first()

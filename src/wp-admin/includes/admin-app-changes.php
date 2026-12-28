@@ -160,11 +160,14 @@ function wp_admin_app_get_changes_screen() {
 		delete_user_option( get_current_user_id(), 'has_changes' );
 	}
 	return array(
-		'changes' => array_merge( $waiting, $done ),
-		'open'    => $open ? wp_admin_app_get_open_proposal( $open ) : null,
+		'changes'   => array_merge( $waiting, $done ),
+		// Only for the first page of the list. The screen asks for the others.
+		'summaries' => (object) wp_admin_app_get_change_summaries( array_slice( array_column( $waiting, 'proposal' ), 0, WP_ADMIN_APP_CHANGES_PER_PAGE ) ),
+		'perPage'   => WP_ADMIN_APP_CHANGES_PER_PAGE,
+		'open'      => $open ? wp_admin_app_get_open_proposal( $open ) : null,
 		// Somebody has decided, or the user can not.
-		'gone'    => $id && ! $open ? $gone->get_error_message() : '',
-		'total'   => count( _wp_get_proposal_ids_to_decide() ),
+		'gone'      => $id && ! $open ? $gone->get_error_message() : '',
+		'total'     => count( _wp_get_proposal_ids_to_decide() ),
 	);
 }
 
