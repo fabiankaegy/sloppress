@@ -202,6 +202,17 @@ final class WP_Admin_Notifications {
 	}
 
 	/**
+	 * Returns the name of the plugin that prints a page.
+	 *
+	 * @param string $hook The hook of the page. See get_plugin_page_hookname().
+	 * @return string The name. Empty for a page of WordPress.
+	 */
+	public static function get_page_plugin_name( $hook ) {
+		$source = self::get_page_source( $hook );
+		return $source ? self::get_name( $source ) : '';
+	}
+
+	/**
 	 * Returns the icons that plugins have in the admin menu.
 	 *
 	 * @global array[] $menu The admin menu. It is not there in a request without a page.

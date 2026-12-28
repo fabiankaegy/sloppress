@@ -263,6 +263,7 @@ function ResetViewButton() {
 		<div className="dataviews-view-config__footer">
 			<Button
 				variant="outline"
+				tone="neutral"
 				disabled={ isDisabled }
 				focusableWhenDisabled
 				className="dataviews-view-config__reset-button"

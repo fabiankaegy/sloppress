@@ -1181,6 +1181,9 @@ class WP_Ability {
 			return $callback( ...$args );
 		} catch ( Throwable $e ) {
 			$this->report_exception( $e );
+			if ( $e instanceof WP_Change_Not_Noted_Exception ) {
+				return $e->get_error();
+			}
 			return new WP_Error(
 				'ability_callback_exception',
 				sprintf(

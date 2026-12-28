@@ -94,7 +94,7 @@
 	 * each would be as wide as its longest text.
 	 */
 	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(
-		:has(.column-comment, .plugin-description, .theme-description)) {
+		:has(.column-comment)) {
 		width: max-content;
 		max-width: 40ch;
 	}
@@ -104,15 +104,19 @@
 		min-width: 15ch;
 	}
 
-	/* A comment is what its list is about. */
-	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
-		width: max-content;
-		max-width: 56ch;
+	/* A comment is what its list is about. The name and the email address before it are short. */
+	.edit-comments-php .admin-app .dataviews-view-table .dataviews-view-table__primary-column {
+		min-width: 26ch;
 	}
 
-	/* Next to many other columns, it would have one word in each line. */
-	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:has(.plugin-description, .theme-description) {
-		min-width: 40ch;
+	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
+		width: max-content;
+		max-width: 48ch;
+	}
+
+	/* A long version and the name of a company have more lines, so that the name of the plugin has room. */
+	.plugins-php .admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper {
+		max-width: 22ch;
 	}
 
 	.admin-app .dataviews-view-table .admin-post-list__icon-cell {

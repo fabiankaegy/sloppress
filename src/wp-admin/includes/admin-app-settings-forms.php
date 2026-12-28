@@ -239,29 +239,30 @@ function wp_admin_app_get_reading_settings_layout() {
 			),
 		),
 		'fields'      => array(
-			'show_on_front'  => array(
+			'show_on_front'   => array(
 				'options' => array(
 					'posts' => __( 'Your latest posts' ),
 					'page'  => __( 'A static page' ),
 				),
 			),
-			'page_on_front'  => array(
+			'page_on_front'   => array(
 				'label'        => __( 'Homepage' ),
 				'visible_when' => $is_page,
 			),
-			'page_for_posts' => array(
+			'page_for_posts'  => array(
 				'label'        => __( 'Posts page' ),
 				'visible_when' => $is_page,
 			),
-			'posts_per_page' => array(
-				'label'       => __( 'Blog pages show at most' ),
-				'description' => __( 'Posts per page.' ),
+			'posts_per_page'  => array(
+				'label' => __( 'Blog pages show at most' ),
+				'unit'  => __( 'posts' ),
 			),
-			'posts_per_rss'  => array(
-				'label'       => __( 'Feeds show the most recent' ),
-				'description' => __( 'Items per feed.' ),
+			'posts_per_rss'   => array(
+				'label' => __( 'Feeds show the most recent' ),
+				'unit'  => __( 'items' ),
 			),
-			'blog_public'    => array(
+			'rss_use_excerpt' => array( 'description' => __( 'Your theme decides what visitors see in the browser.' ) ),
+			'blog_public'     => array(
 				'description' => __( 'Visitors can still open the site.' ),
 				'control'     => 'toggle',
 			),
@@ -322,7 +323,7 @@ function wp_admin_app_get_discussion_settings_layout() {
 	$fields += array(
 		'close_comments_days_old' => array(
 			'label'        => __( 'Close comments after' ),
-			'description'  => __( 'Days after publishing.' ),
+			'unit'         => __( 'days' ),
 			'visible_when' => $is_on( 'close_comments_for_old_posts' ),
 		),
 		'thread_comments_depth'   => array(
@@ -362,10 +363,7 @@ function wp_admin_app_get_discussion_settings_layout() {
 			'description' => __( 'The same format as above.' ),
 		),
 		'avatar_rating'           => array( 'label' => __( 'Maximum rating' ) ),
-		'avatar_default'          => array(
-			'label'       => __( 'Default avatar' ),
-			'description' => __( 'For people without a Gravatar of their own.' ),
-		),
+		'avatar_default'          => array( 'label' => __( 'Default avatar' ) ),
 	);
 
 	return array(
@@ -438,8 +436,8 @@ function wp_admin_app_get_media_settings_layout() {
 	$fields = array();
 	foreach ( $labels as $name => $label ) {
 		$fields[ $name ] = array(
-			'label'       => $label,
-			'description' => __( 'Pixels.' ),
+			'label' => $label,
+			'unit'  => __( 'pixels' ),
 		);
 	}
 

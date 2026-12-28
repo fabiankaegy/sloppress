@@ -4,11 +4,13 @@ import {
 	askToLogIn,
 	canShowAgain,
 	checkAnswer,
+	createOfflineError,
 	fetchAdmin,
 	isActionLink,
 	isAppUrl,
 	isSameWindow,
 	RequestError,
+	showMessage,
 	type AdminScreenState,
 } from '@wordpress/routes-admin-app';
 import type { Screen } from './types';
@@ -232,6 +234,15 @@ export function attachForms(
 		const request = getRequest( form, event.submitter );
 		if ( needsPageLoad( form, request ) ) {
 			if (
+				! window.navigator.onLine &&
+				isSameWindow( form.getAttribute( 'target' ) )
+			) {
+				// The browser would show its own error page, and what someone typed would be gone.
+				event.preventDefault();
+				showMessage( createOfflineError().message );
+				return;
+			}
+			if (
 				request.isPost &&
 				request.url.origin === window.location.origin
 			) {
@@ -272,6 +283,11 @@ export function attachForms(
 			return;
 		}
 		state.isSending = true;
+		const status = form.querySelector( '.admin-app__form-status' );
+		const statusText = status?.textContent ?? '';
+		if ( status ) {
+			status.textContent = __( 'Saving…' );
+		}
 		void submit( async ( send ) => {
 			container.dataset.isSent = 'true';
 			const sendForm = async () => {
@@ -299,14 +315,17 @@ export function attachForms(
 			}
 			state.changed = undefined;
 			onSentRef?.current?.( form );
-		} ).then( () => {
+		} ).then( ( isDone ) => {
 			state.isSending = false;
 			// `options.php` adds it, and expects a page load.
 			container
 				.querySelectorAll( '.language-install-spinner' )
 				.forEach( ( spinner ) => spinner.remove() );
-			if ( state.changed ) {
+			if ( ! isDone ) {
 				delete container.dataset.isSent;
+				if ( status ) {
+					status.textContent = statusText;
+				}
 			}
 		} );
 	};

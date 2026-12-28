@@ -30,6 +30,10 @@ export function showSelection(
 	isStrip: boolean
 ) {
 	const { contentDocument: doc, contentWindow } = frame;
+	if ( ! isStrip ) {
+		// `showHeader()` has moved it.
+		frame.style.insetBlockStart = '';
+	}
 	if ( ! doc || ! contentWindow ) {
 		return;
 	}
@@ -106,6 +110,9 @@ export function showHeader( frame: HTMLIFrameElement ) {
 		header.getBoundingClientRect().top + contentWindow.scrollY
 	);
 	const { top, bottom } = header.getBoundingClientRect();
+	const scale = box.clientWidth / contentWindow.innerWidth;
+	// The last part of a page can not get to the top, so the frame moves up by the rest.
+	frame.style.insetBlockStart = `${ -top * scale }px`;
 	const submenus = Array.from(
 		menu.querySelectorAll(
 			'.wp-block-navigation__submenu-container, .sub-menu'
@@ -117,8 +124,5 @@ export function showHeader( frame: HTMLIFrameElement ) {
 				'visible'
 		)
 		.map( ( element ) => element.getBoundingClientRect().bottom + 16 );
-	return Math.ceil(
-		( Math.max( bottom, ...submenus ) - top ) *
-			( box.clientWidth / contentWindow.innerWidth )
-	);
+	return Math.ceil( ( Math.max( bottom, ...submenus ) - top ) * scale );
 }

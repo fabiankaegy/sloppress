@@ -13,12 +13,15 @@ import { useForms } from '../use-forms';
 
 const canShowAgain = vi.fn();
 const fetchAdmin = vi.fn();
+const showMessage = vi.fn();
 
 // The router comes from the server.
 vi.mock( '@wordpress/routes-admin-app', () => ( {
 	askToLogIn: () => new Error( 'Logged out' ),
 	canShowAgain: () => canShowAgain(),
+	createOfflineError: () => new Error( 'Offline' ),
 	fetchAdmin: ( url: string ) => fetchAdmin( url ),
+	showMessage: ( message: string ) => showMessage( message ),
 	isAppUrl: ( { pathname }: URL ) => pathname.startsWith( '/wp-admin/' ),
 	isSameWindow: ( target: string | null ) => ! target,
 	isActionLink: ( link: HTMLAnchorElement ) =>
@@ -41,7 +44,10 @@ const HTML = `
 describe( 'useForms', () => {
 	const send = vi.fn( () => Promise.resolve() );
 	const admin = {
-		submit: vi.fn( ( run ) => run( send ) ),
+		submit: vi.fn( async ( run ) => {
+			await run( send );
+			return true;
+		} ),
 		navigate: vi.fn(),
 	} as unknown as AdminScreenState;
 
@@ -140,6 +146,40 @@ describe( 'useForms', () => {
 		);
 	} );
 
+	it( 'stays on the page without a connection, also when the form needs a page load', () => {
+		canShowAgain.mockReturnValue( false );
+		const { find } = renderForm();
+		const form = find( 'form' );
+		const online = vi
+			.spyOn( window.navigator, 'onLine', 'get' )
+			.mockReturnValue( false );
+		// `fireEvent()` returns false when something has stopped the event.
+		expect( fireEvent.submit( form ) ).toBe( false );
+		expect( showMessage ).toHaveBeenCalledWith( 'Offline' );
+
+		online.mockReturnValue( true );
+		expect( fireEvent.submit( form ) ).toBe( true );
+		expect( showMessage ).toHaveBeenCalledTimes( 1 );
+		online.mockRestore();
+	} );
+
+	it( 'says that it saves, and takes that back when it did not work', async () => {
+		const { find } = renderForm();
+		const status = document.createElement( 'span' );
+		status.className = 'admin-app__form-status';
+		status.textContent = 'You have unsaved changes.';
+		find( 'form' ).append( status );
+		// Nothing is changed here, as for an editor whose changes nobody sees.
+		let answer: ( isDone: boolean ) => void = () => {};
+		( admin.submit as any ).mockImplementationOnce(
+			() => new Promise< boolean >( ( done ) => ( answer = done ) )
+		);
+		await act( async () => find( 'button' ).click() );
+		expect( status ).toHaveTextContent( 'Saving…' );
+		await act( async () => answer( false ) );
+		expect( status ).toHaveTextContent( 'You have unsaved changes.' );
+	} );
+
 	it( 'leaves a form that a script stopped alone', async () => {
 		const { find } = renderForm();
 		find( 'form' ).addEventListener( 'submit', ( event ) =>
@@ -194,7 +234,10 @@ describe( 'useForms', () => {
 		);
 		await act( async () => find( 'button' ).click() );
 		vi.unstubAllGlobals();
-		submit.mockReset().mockImplementation( ( run: any ) => run( send ) );
+		submit.mockReset().mockImplementation( async ( run: any ) => {
+			await run( send );
+			return true;
+		} );
 		expect( isStopped ).toBe( ! isLoggedIn );
 		expect( send ).not.toHaveBeenCalled();
 	} );
