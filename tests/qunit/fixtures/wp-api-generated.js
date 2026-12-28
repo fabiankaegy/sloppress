@@ -13766,6 +13766,12 @@ mockedApiResponse.Schema = {
                             "additionalProperties": false,
                             "required": false
                         },
+                        "time_limit": {
+                            "description": "How many seconds it may work until a person decides if it goes on. The site has a highest value, and an app gets the default of the site at most.",
+                            "type": "integer",
+                            "minimum": 60,
+                            "required": false
+                        },
                         "key": {
                             "description": "A second request with the same key returns the first run.",
                             "type": "string",
@@ -13892,6 +13898,191 @@ mockedApiResponse.Schema = {
                             "required": false
                         }
                     }
+                }
+            ]
+        },
+        "/wp/v2/conversations": {
+            "namespace": "wp/v2",
+            "methods": [
+                "GET",
+                "POST"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": {
+                        "page": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1,
+                            "required": false
+                        },
+                        "per_page": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50,
+                            "required": false
+                        }
+                    }
+                },
+                {
+                    "methods": [
+                        "POST"
+                    ],
+                    "args": {
+                        "text": {
+                            "description": "What the person says.",
+                            "type": "string",
+                            "default": "",
+                            "required": false
+                        },
+                        "context": {
+                            "description": "Where the person is.",
+                            "type": "object",
+                            "properties": {
+                                "screen": {
+                                    "type": "string"
+                                },
+                                "type": {
+                                    "type": "string"
+                                },
+                                "id": {
+                                    "type": [
+                                        "integer",
+                                        "string"
+                                    ]
+                                }
+                            },
+                            "additionalProperties": false,
+                            "default": [],
+                            "required": false
+                        },
+                        "key": {
+                            "description": "The same key again does nothing twice.",
+                            "type": "string",
+                            "maxLength": 200,
+                            "required": true
+                        },
+                        "type": {
+                            "description": "Name of the run type.",
+                            "type": "string",
+                            "default": "core/assistant",
+                            "required": false
+                        }
+                    }
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp/v2/conversations"
+                    }
+                ]
+            }
+        },
+        "/wp/v2/conversations/export": {
+            "namespace": "wp/v2",
+            "methods": [
+                "GET"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": {
+                        "page": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1,
+                            "required": false
+                        }
+                    }
+                }
+            ],
+            "_links": {
+                "self": [
+                    {
+                        "href": "http://example.org/index.php?rest_route=/wp/v2/conversations/export"
+                    }
+                ]
+            }
+        },
+        "/wp/v2/conversations/(?P<id>[0-9a-f-]{36})": {
+            "namespace": "wp/v2",
+            "methods": [
+                "GET",
+                "POST",
+                "DELETE"
+            ],
+            "endpoints": [
+                {
+                    "methods": [
+                        "GET"
+                    ],
+                    "args": {
+                        "before": {
+                            "description": "Only turns before the one with this ID.",
+                            "type": "string",
+                            "format": "uuid",
+                            "required": false
+                        }
+                    }
+                },
+                {
+                    "methods": [
+                        "POST"
+                    ],
+                    "args": {
+                        "text": {
+                            "description": "What the person says.",
+                            "type": "string",
+                            "default": "",
+                            "required": false
+                        },
+                        "context": {
+                            "description": "Where the person is.",
+                            "type": "object",
+                            "properties": {
+                                "screen": {
+                                    "type": "string"
+                                },
+                                "type": {
+                                    "type": "string"
+                                },
+                                "id": {
+                                    "type": [
+                                        "integer",
+                                        "string"
+                                    ]
+                                }
+                            },
+                            "additionalProperties": false,
+                            "default": [],
+                            "required": false
+                        },
+                        "key": {
+                            "description": "The same key again does nothing twice.",
+                            "type": "string",
+                            "maxLength": 200,
+                            "required": true
+                        },
+                        "go_on": {
+                            "description": "Whether the last turn should go on after it was stopped or failed.",
+                            "type": "boolean",
+                            "default": false,
+                            "required": false
+                        }
+                    }
+                },
+                {
+                    "methods": [
+                        "DELETE"
+                    ],
+                    "args": []
                 }
             ]
         },
