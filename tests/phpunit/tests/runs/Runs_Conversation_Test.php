@@ -720,8 +720,11 @@ class Runs_Conversation_Test extends WP_UnitTestCase {
 		$run                  = $this->say( 'My words' );
 		$user                 = wp_get_current_user();
 		$export               = wp_json_encode( _wp_export_runs( $user->user_email ) );
-		$this->assertStringContainsString( 'My words', $export );
-		$this->assertStringContainsString( 'Assistant: One.', $export );
+		$this->assertStringNotContainsString( 'My words', $export, 'An administrator can open this file.' );
+		$this->assertStringNotContainsString( 'One.', $export );
+		$this->assertStringContainsString( gmdate( 'Y-m-d' ), $export );
+		$this->assertCount( 1, _wp_export_runs( $user->user_email )['data'] );
+		$this->assertSame( array(), _wp_export_runs( $user->user_email, 2 )['data'] );
 
 		if ( is_multisite() ) {
 			wpmu_delete_user( $user->ID );
@@ -743,6 +746,31 @@ class Runs_Conversation_Test extends WP_UnitTestCase {
 	public function test_the_privacy_guide_says_how_long_it_stays() {
 		require_once ABSPATH . 'wp-admin/includes/class-wp-privacy-policy-content.php';
 		$this->assertStringContainsString( 'until you delete it', WP_Privacy_Policy_Content::get_default_content( false, false ) );
+	}
+
+	public function test_only_the_person_gets_the_download() {
+		$this->model->answers = array( 'One.', array( array( 'test/change', array( 'text' => 'x' ) ) ), 'Three.' );
+		$first                = $this->say( 'First' );
+		$this->say( 'Change it', $first->id );
+		$this->say( 'Second' );
+
+		$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( "UPDATE {$GLOBALS['wpdb']->runs} SET state_since = state_since - 10 WHERE conversation = %s", $first->id ) );
+
+		$text = WP_Conversation::export( 1 )['text'];
+		foreach ( array( 'You: First', 'Assistant: One.', 'You: Change it', 'Question:', 'You: Second', 'Assistant: Three.' ) as $line ) {
+			$this->assertStringContainsString( $line, $text );
+		}
+		$page = WP_Conversation::export( 1, 1 );
+		$this->assertTrue( $page['more'] );
+		$this->assertStringNotContainsString( 'First', $page['text'] );
+		$this->assertFalse( WP_Conversation::export( 2, 1 )['more'] );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/conversations/export' );
+		$this->assertSame( $text, rest_get_server()->dispatch( $request )->get_data()['text'] );
+		$this->log_in( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( '', rest_get_server()->dispatch( $request )->get_data()['text'] );
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		$this->assertSame( 403, rest_get_server()->dispatch( $request )->get_status() );
 	}
 
 	public function test_other_code_can_not_start_a_turn_on_its_own() {

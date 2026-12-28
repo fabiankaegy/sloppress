@@ -772,6 +772,67 @@ final class WP_Conversation {
 	}
 
 	/**
+	 * Returns conversations of the current user as a text that people can read.
+	 *
+	 * The file with the personal data of somebody can be opened by an administrator. So it only says that there are
+	 * conversations, and the person gets them here.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $page  Number of the page.
+	 * @param int $limit Optional. How many conversations a page has.
+	 * @return array{ text: string, more: bool } The text, and whether there is another page.
+	 */
+	public static function export( int $page, int $limit = 20 ): array {
+		$text = '';
+		$list = self::get_list( $limit + 1, ( $page - 1 ) * $limit );
+		foreach ( array_slice( $list, 0, $limit ) as $conversation ) {
+			$text .= str_repeat( '=', 60 ) . "\n{$conversation['title']}\n" . str_repeat( '=', 60 ) . "\n\n";
+			foreach ( self::get_turns( $conversation['id'] ) as $run ) {
+				$turn  = self::describe_turn( $run );
+				$text .= wp_date( 'Y-m-d H:i', $turn['at'] ) . "\n\n";
+				$text .= '' === $turn['said'] ? '' : __( 'You:' ) . " {$turn['said']}\n\n";
+				foreach ( $turn['items'] as $item ) {
+					$text .= self::describe_item( $item ) . "\n\n";
+				}
+				$text .= '' === $turn['error'] ? '' : "({$turn['error']})\n\n";
+			}
+		}
+		return array(
+			'text' => $text,
+			'more' => count( $list ) > $limit,
+		);
+	}
+
+	/**
+	 * Returns an item as a text.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $item The item. See get_items().
+	 */
+	private static function describe_item( array $item ): string {
+		switch ( $item['type'] ) {
+			case 'text':
+				return __( 'Assistant:' ) . " {$item['text']}";
+			case 'said':
+				return __( 'You:' ) . " {$item['text']}";
+			case 'step':
+				return "({$item['label']}" . ( $item['object'] ? " {$item['object']['type']}:{$item['object']['id']}" : '' ) . ')';
+			case 'change':
+				return "({$item['action']} {$item['object']['type']}:{$item['object']['id']})";
+		}
+		$lines = array( __( 'Question:' ) . " {$item['question']['message']}" );
+		foreach ( $item['question']['items'] ?? array() as $line ) {
+			$lines[] = "- {$line['message']}";
+		}
+		if ( null !== $item['at'] ) {
+			$lines[] = __( 'Answer:' ) . ' ' . ( is_scalar( $item['answer'] ) && ! is_bool( $item['answer'] ) ? $item['answer'] : wp_json_encode( $item['answer'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) );
+		}
+		return implode( "\n", $lines );
+	}
+
+	/**
 	 * Returns the conversations of the current user, the newest first.
 	 *
 	 * @since 7.3.0

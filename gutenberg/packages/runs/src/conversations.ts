@@ -130,6 +130,24 @@ export function getConversation(
 }
 
 /**
+ * Returns all conversations of the current user as one text that people can read, for a file. Nobody else can get it,
+ * also not with the tools for personal data.
+ */
+export async function exportConversations(): Promise< string > {
+	const texts: string[] = [];
+	for ( let page = 1; ; page++ ) {
+		const { text, more } = await apiFetch< {
+			text: string;
+			more: boolean;
+		} >( { path: `${ PATH }/export?page=${ page }` } );
+		texts.push( text );
+		if ( ! more ) {
+			return texts.join( '' );
+		}
+	}
+}
+
+/**
  * Says something to an assistant. While it works, that is added to the work. Otherwise, it is a new turn: open it with
  * watchRun(), because the site only works on it while somebody watches, or after a moment.
  *

@@ -777,26 +777,39 @@ function _wp_export_runs( string $email, int $page = 1 ): array {
 	$rows = $user ? WP_Run_Store::find( $user->ID, array(), 10, 10 * ( $page - 1 ) ) : array();
 	$data = array();
 
+	$conversations = $user && 1 === $page ? WP_Run_Store::count_conversations( $user->ID ) : null;
+	if ( $conversations && $conversations['count'] ) {
+		// An administrator can create and open this file, and nobody else may read what somebody has said to the assistant.
+		$data[] = array(
+			'group_id'          => 'conversations',
+			'group_label'       => __( 'Conversations with the Assistant' ),
+			'group_description' => __( 'Only you can read these, so their text is not in this file. Log in, and download all of them in the assistant.' ),
+			'item_id'           => 'conversations',
+			'data'              => array(
+				array(
+					'name'  => __( 'Number' ),
+					'value' => number_format_i18n( $conversations['count'] ),
+				),
+				array(
+					'name'  => __( 'From' ),
+					'value' => $conversations['first'],
+				),
+				array(
+					'name'  => __( 'To' ),
+					'value' => $conversations['last'],
+				),
+			),
+		);
+	}
+
 	foreach ( $rows as $row ) {
-		$run  = new WP_Run( $row );
+		$run = new WP_Run( $row );
+		if ( null !== $run->conversation ) {
+			continue;
+		}
 		$type = WP_Run_Types_Registry::get_instance()->get( $run->type );
 		$log  = '';
 		$last = 0;
-		if ( null !== $run->conversation ) {
-			// What both have said, in place of a log.
-			$row['input']  = $run->input['said'] ?? '';
-			$row['result'] = '';
-			foreach ( WP_Conversation::get_items( $run->get_events( 0, PHP_INT_MAX ) ) as $item ) {
-				$log .= array(
-					'text'     => static fn() => __( 'Assistant:' ) . ' ' . $item['text'],
-					'said'     => static fn() => __( 'You:' ) . ' ' . $item['text'],
-					'step'     => static fn() => $item['label'],
-					'question' => static fn() => $item['question']['message'] . ' ' . wp_json_encode( $item['answer'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
-					'change'   => static fn() => "{$item['action']} {$item['object']['type']}:{$item['object']['id']}",
-				)[ $item['type'] ]() . "\n\n";
-			}
-			$last = PHP_INT_MAX;
-		}
 		while ( $events = $run->get_events( $last ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- Until there are none.
 			foreach ( $events as $event ) {
 				$log .= $event['type'] . ': ' . wp_json_encode( WP_Run::hide_private( $event )['data'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n";

@@ -972,6 +972,29 @@ final class WP_Run_Store {
 	}
 
 	/**
+	 * Counts the conversations of a user, for somebody who may not read them.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int $user_id ID of the user.
+	 * @return array{ count: int, first: string, last: string } The number, and when the first and the last turn began, in GMT.
+	 */
+	public static function count_conversations( int $user_id ): array {
+		global $wpdb;
+
+		$row = self::is_installed()
+			? $wpdb->get_row( $wpdb->prepare( 'SELECT COUNT( DISTINCT conversation ) AS number, MIN( created_gmt ) AS first, MAX( created_gmt ) AS last FROM %i WHERE user_id = %d AND conversation IS NOT NULL', $wpdb->runs, $user_id ), ARRAY_A )
+			: null;
+		return array(
+			'count' => (int) ( $row['number'] ?? 0 ),
+			'first' => (string) ( $row['first'] ?? '' ),
+			'last'  => (string) ( $row['last'] ?? '' ),
+		);
+	}
+
+	/**
 	 * Replaces the data of an event of a run that is over.
 	 *
 	 * @since 7.3.0

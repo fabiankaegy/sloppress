@@ -100,6 +100,23 @@ class WP_REST_Conversations_Controller extends WP_REST_Controller {
 
 		register_rest_route(
 			$this->namespace,
+			'/' . $this->rest_base . '/export',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'export_items' ),
+				'permission_callback' => array( $this, 'check_person' ),
+				'args'                => array(
+					'page' => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+						'default' => 1,
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
 			'/' . $this->rest_base . '/(?P<id>[0-9a-f-]{36})',
 			array(
 				array(
@@ -159,6 +176,18 @@ class WP_REST_Conversations_Controller extends WP_REST_Controller {
 	 */
 	public function get_items( $request ) {
 		return $this->respond( WP_Conversation::get_list( $request['per_page'], ( $request['page'] - 1 ) * $request['per_page'] ) );
+	}
+
+	/**
+	 * Returns conversations as a text, for a file that the person downloads.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response The `text` of this page, and whether there is `more`.
+	 */
+	public function export_items( $request ) {
+		return $this->respond( WP_Conversation::export( $request['page'] ) );
 	}
 
 	/**
