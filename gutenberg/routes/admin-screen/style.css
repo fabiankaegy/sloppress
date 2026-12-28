@@ -699,9 +699,13 @@
 	}
 
 	&:checked::before {
-		inset-inline-start: 11px;
+		translate: 12px;
 		border-color: var(--wpds-color-stroke-interactive-brand);
 		background: var(--wpds-color-background-thumb-brand-strong);
+	}
+
+	&:checked:dir(rtl)::before {
+		translate: -12px;
 	}
 
 	&:checked::after {
@@ -739,7 +743,7 @@
 			transition:
 				border-color var(--wpds-motion-duration-md) var(--wpds-motion-easing-subtle),
 				background-color var(--wpds-motion-duration-md) var(--wpds-motion-easing-subtle),
-				inset-inline-start var(--wpds-motion-duration-md) var(--wpds-motion-easing-balanced);
+				translate var(--wpds-motion-duration-md) var(--wpds-motion-easing-balanced);
 		}
 	}
 

@@ -58,9 +58,15 @@ describe( 'A checkbox that is a switch', () => {
 			expect( getComputedStyle( checkbox ).borderTopColor ).toBe(
 				getComputedStyle( component ).borderTopColor
 			);
+			// The checkbox moves its thumb without a new layout.
+			const { insetInlineStart, translate } = getComputedStyle(
+				checkbox,
+				'::before'
+			);
 			expect(
-				getComputedStyle( checkbox, '::before' ).insetInlineStart
-			).toBe( getComputedStyle( thumb ).insetInlineStart );
+				parseFloat( insetInlineStart ) +
+					( parseFloat( translate ) || 0 )
+			).toBe( parseFloat( getComputedStyle( thumb ).insetInlineStart ) );
 		}
 	);
 } );
