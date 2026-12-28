@@ -69,13 +69,25 @@ final class WP_Block_Menu extends WP_Editable_Menu {
 			'post_title'   => $data['name'],
 			'post_content' => serialize_blocks( wp_get_menu_item_blocks( $data['items'] ) ),
 		);
+		// The screen saves the whole menu, also what somebody else has put into it.
+		$unchanged = new WP_Unchanged_Menu_Items( $this->id, $post['post_content'] );
 		// Without this, a new menu would show in all blocks that do not name one.
 		$default = wp_get_default_navigation_id();
-		$id      = $this->id
-			? wp_update_post( wp_slash( array( 'ID' => $this->id ) + $post ), true )
-			: wp_insert_post( wp_slash( $post ), true );
+		$unchanged->start();
+		try {
+			$id = $this->id
+				? wp_update_post( wp_slash( array( 'ID' => $this->id ) + $post ), true )
+				: wp_insert_post( wp_slash( $post ), true );
+		} finally {
+			$unchanged->stop();
+			// With an error, nothing was written, so what is there now can be from somebody else.
+			$is_complete = is_wp_error( $id ?? null ) || $unchanged->check();
+		}
 		if ( is_wp_error( $id ) ) {
 			return $id;
+		}
+		if ( ! $is_complete ) {
+			return new WP_Error( 'menu_items_lost', __( 'The navigation could not be saved, because a plugin or the theme would have removed or changed other items.' ) );
 		}
 		if ( ! $default || in_array( self::DEFAULT_LOCATION, $data['locations'], true ) ) {
 			$default = $id;

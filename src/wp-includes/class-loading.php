@@ -65,6 +65,7 @@ const _WP_CLASS_FILES = array(
 	'WP_Run_Types_Registry'         => '/runs/class-wp-run-types-registry.php',
 	'WP_Run_Worker'                 => '/runs/class-wp-run-worker.php',
 	'WP_Unchanged_Global_Styles'    => '/class-wp-unchanged-global-styles.php',
+	'WP_Unchanged_Menu_Items'       => '/class-wp-unchanged-menu-items.php',
 	'WP_Uses_Finder'                => '/class-wp-uses-finder.php',
 	'WP_Uses_Index'                 => '/class-wp-uses-index.php',
 	'WP_Viewport_Sizes'             => '/class-wp-viewport-sizes.php',

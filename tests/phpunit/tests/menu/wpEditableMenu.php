@@ -26,14 +26,32 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 		parent::tear_down();
 	}
 
+	/**
+	 * Stores a menu exactly like this. In a network, WordPress filters the HTML of everybody but a super admin.
+	 */
 	private function create_block_menu( $content, $title = 'Main' ) {
-		return self::factory()->post->create(
+		$is_filtered = has_filter( 'content_save_pre', 'wp_filter_post_kses' );
+		kses_remove_filters();
+		wp_custom_css_remove_filters();
+		$id = self::factory()->post->create(
 			array(
 				'post_type'    => 'wp_navigation',
 				'post_title'   => $title,
 				'post_content' => wp_slash( $content ),
 			)
 		);
+		if ( $is_filtered ) {
+			self::add_filters();
+		}
+		return $id;
+	}
+
+	/**
+	 * Adds the filters for someone who may not save all HTML.
+	 */
+	private static function add_filters() {
+		kses_init_filters();
+		wp_custom_css_kses_init_filters();
 	}
 
 	private function create_classic_menu( ...$items ) {
@@ -85,12 +103,7 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 			. '<!-- wp:navigation-submenu {"label":"More","kind":"custom"} --><!-- wp:navigation-link {"label":"Below","url":"/below"} /--><!-- /wp:navigation-submenu -->'
 			. '<!-- wp:social-links --><ul class="wp-block-social-links"><!-- wp:social-link {"url":"https://example.org","service":"mastodon"} /--></ul><!-- /wp:social-links -->'
 			. '<!-- wp:my/unknown {"a":1} --><p>Kept</p><!-- /wp:my/unknown -->';
-		if ( is_multisite() ) {
-			// Everybody else has the filter for HTML in a network. See the next test.
-			grant_super_admin( get_current_user_id() );
-			kses_init();
-		}
-		$menu = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
 
 		$this->save( $menu, $menu->get_items() );
 
@@ -98,30 +111,269 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 	}
 
 	/**
-	 * For someone without `unfiltered_html`, WordPress saves `&` in the attributes of all blocks as `&amp;`.
+	 * In a network, the administrator of a site may not save all HTML, but what somebody else has put into the menu
+	 * is not theirs to remove.
 	 */
-	public function test_the_filter_for_html_changes_a_menu_like_any_other_post_and_only_once() {
-		$content = '<!-- wp:navigation-link {"label":"Course","url":"https://example.org/?a=1\u0026b=2"} /-->';
-		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
-		$post    = self::factory()->post->create();
+	public function test_only_changed_items_are_filtered() {
+		$html    = '<!-- wp:html --><script>one()</script><!-- /wp:html -->';
+		$link    = '<!-- wp:navigation-link {"label":"Course","url":"https://example.org/?a=1\u0026b=2"} /-->';
+		$submenu = '<!-- wp:navigation-submenu {"label":"More","url":"/?c=1\u0026d=2"} -->' . $link . '<!-- /wp:navigation-submenu -->';
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $html . $link . $submenu ) );
+		self::add_filters();
 
-		kses_init_filters();
+		// Another order, another label for the submenu, and new items.
+		list( $first, $second, $third ) = $menu->get_items();
+		$third['attrs']['label']        = 'All <b onclick="two()">courses</b>';
+		$changed                        = $first;
+		$changed['content']             = str_replace( 'one', 'three', $first['content'] );
+		$this->save( $menu, array( $second, $third, $first, $changed, $this->link( 'New', 'https://example.org/?e=1&f=2' ) ) );
+
+		$content = get_post( $menu->id )->post_content;
+		$this->assertStringStartsWith( $link . '<!-- wp:navigation-submenu ', $content );
+		$this->assertStringContainsString( '-->' . $link . '<!-- /wp:navigation-submenu -->' . $html, $content );
+		$this->assertStringNotContainsString( 'three', $content );
+		$this->assertStringNotContainsString( 'onclick', $content );
+		$this->assertSame( 1, substr_count( $content, '<script>' ) );
+		$this->assertStringContainsString( '?e=1\u0026amp;f=2', $content, 'WordPress saves the attributes of all blocks like this.' );
+
+		$this->save( $menu, $menu->get_items() );
+		$this->assertSame( serialize_blocks( parse_blocks( $content ) ), get_post( $menu->id )->post_content );
+		$this->assertNotFalse( has_filter( 'content_save_pre', 'wp_filter_post_kses' ) );
+	}
+
+	/**
+	 * What is new is the same as if the menu had only that, also next to an item that stays.
+	 *
+	 * @dataProvider data_new_items
+	 */
+	public function test_new_items_are_filtered_like_in_every_other_post( $item, $not_there ) {
+		$html = '<!-- wp:html --><script>one()</script><!-- /wp:html -->';
+		$menu = new WP_Block_Menu( $this->create_block_menu( $html ) );
+		$post = self::factory()->post->create();
+		self::add_filters();
 		wp_update_post(
-			wp_slash(
-				array(
-					'ID'           => $post,
-					'post_content' => $content,
-				)
+			array(
+				'ID'           => $post,
+				'post_content' => wp_slash( serialize_blocks( wp_get_menu_item_blocks( array( $item ) ) ) ),
 			)
 		);
-		$expected = get_post( $post )->post_content;
-		$this->assertStringContainsString( '?a=1\u0026amp;b=2', $expected );
+		$filtered = get_post( $post )->post_content;
+		$this->assertStringNotContainsString( $not_there, $filtered );
+
+		$this->save( $menu, array( $menu->get_items()[0], $item ) );
+		$this->assertSame( $html . $filtered, get_post( $menu->id )->post_content );
+	}
+
+	public function data_new_items() {
+		$css = array( 'css' => 'color:red;background:url(//example.org)' );
+		return array(
+			'the tag of a template part' => array(
+				array(
+					'name'    => 'core/template-part',
+					'attrs'   => array(
+						'slug'    => 'evil',
+						'tagName' => 'script',
+					),
+					'content' => '<!-- wp:template-part {"slug":"evil"} /-->',
+				),
+				'script',
+			),
+			'content that is no block, with items below it' => array(
+				array(
+					'name'     => 'core/navigation-link',
+					'attrs'    => array(),
+					'content'  => '<script></script>',
+					'children' => array( array( 'attrs' => array( 'style' => $css ) ) + $this->link( 'Below' ) ),
+				),
+				'style',
+			),
+			'custom CSS'                 => array( array( 'attrs' => array( 'style' => $css ) ) + $this->link( 'Red' ), 'color:red' ),
+			'JSON that is not valid'     => array(
+				array(
+					'name'    => 'core/html',
+					'content' => '<!-- wp:html {a} --><script></script><!-- /wp:html -->',
+				),
+				'script',
+			),
+			'wrong types'                => array(
+				array(
+					'name'     => 'core/navigation-link',
+					'attrs'    => 5,
+					'content'  => array( '<script></script>' ),
+					'children' => 'none',
+				),
+				'script',
+			),
+		);
+	}
+
+	/**
+	 * The filter for custom CSS runs before the one for HTML.
+	 */
+	public function test_an_item_with_css_stays_with_its_revision() {
+		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html --><!-- wp:navigation-link {"label":"Red","url":"/red","style":{"css":"color:red"}} /-->';
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		$other   = self::factory()->post->create();
+		self::add_filters();
+		$save = static function () use ( $other, &$save ) {
+			remove_action( 'save_post_wp_navigation', $save );
+			wp_update_post(
+				array(
+					'ID'           => $other,
+					'post_content' => 'Text<script>two()</script>',
+				)
+			);
+		};
+		add_action( 'save_post_wp_navigation', $save );
+
+		$this->save( $menu, array_merge( $menu->get_items(), array( $this->link( 'New' ) ) ) );
+		$saved = get_post( $menu->id )->post_content;
+		$this->assertStringStartsWith( $content, $saved );
+		$this->assertStringNotContainsString( 'unchanged', $saved );
+		$this->assertSame( $saved, array_first( wp_get_post_revisions( $menu->id ) )->post_content );
+		$this->assertSame( 'Text', get_post( $other )->post_content );
+	}
+
+	public function test_a_plugin_can_save_another_post_while_the_menu_is_filtered() {
+		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html --><!-- wp:navigation-link {"label":"Old","url":"/?a=1\u0026b=2"} /-->';
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		$log     = self::factory()->post->create();
+		self::add_filters();
+		$is_logging = false;
+		add_filter(
+			'content_save_pre',
+			static function ( $content ) use ( $log, &$is_logging ) {
+				if ( ! $is_logging ) {
+					$is_logging = true;
+					wp_update_post(
+						array(
+							'ID'           => $log,
+							'post_content' => 'Saved<script>two()</script>',
+						)
+					);
+					$is_logging = false;
+				}
+				return $content;
+			},
+			20
+		);
 
 		$this->save( $menu, $menu->get_items() );
-		$this->assertSame( $expected, get_post( $menu->id )->post_content );
+		$this->assertSame( $content, get_post( $menu->id )->post_content );
+		$this->assertSame( 'Saved', get_post( $log )->post_content );
+	}
+
+	public function test_a_plugin_that_changes_all_blocks_does_not_lose_an_item() {
+		$menu = new WP_Block_Menu( $this->create_block_menu( '<!-- wp:navigation-link {"label":"Old","url":"/?a=1\u0026b=2"} /-->' ) );
+		self::add_filters();
+		add_filter( 'content_save_pre', static fn( $content ) => preg_replace( '/unchanged.*?-->/', '-->', $content ) );
+
+		$this->save( $menu, array_merge( $menu->get_items(), array( $this->link( 'New' ) ) ) );
+		$this->assertSame( array( 'Old', 'New' ), self::get_labels( $menu->get_items() ) );
+	}
+
+	/**
+	 * A post that a plugin saves in the middle can end with an error, which the plugin hides.
+	 */
+	public function test_a_menu_that_would_lose_an_item_keeps_its_old_content() {
+		$pattern = self::factory()->post->create( array( 'post_type' => 'wp_block' ) );
+		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html --><!-- wp:block {"ref":' . $pattern . '} /-->';
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		$log     = self::factory()->post->create();
+		$before  = get_post( $menu->id )->to_array();
+		$version = $menu->get_version();
+		$used    = WP_Uses_Index::get_meta_key( "pattern:$pattern" );
+		$this->assertTrue( metadata_exists( 'post', $menu->id, $used ) );
+		self::add_filters();
+		$is_logging = false;
+		$filter     = static function ( $content ) use ( $log, &$is_logging ) {
+			if ( $is_logging ) {
+				throw new Exception( 'No log.' );
+			}
+			$is_logging = true;
+			try {
+				wp_update_post( array( 'ID' => $log ) );
+			} catch ( Exception $error ) {
+				$is_logging = false;
+			}
+			return $content;
+		};
+		add_filter( 'content_save_pre', $filter );
+
+		$items = array_merge( $menu->get_items(), array( $this->link( 'New' ) ) );
+		$data  = array(
+			'name'        => 'Other name',
+			'hasNewPages' => true,
+		);
+		$saved = $this->save( $menu, $items, $data );
+		$this->assertWPError( $saved );
+		$this->assertSame( 'menu_items_lost', $saved->get_error_code() );
+		$this->assertSame( $before, get_post( $menu->id )->to_array() );
+		$this->assertSame( $version, $menu->get_version() );
+		$this->assertFalse( $menu->has_new_pages() );
+		$this->assertTrue( metadata_exists( 'post', $menu->id, $used ) );
+		foreach ( wp_get_post_revisions( $menu->id ) as $revision ) {
+			$this->assertStringNotContainsString( 'unchanged', $revision->post_content );
+		}
+
+		remove_filter( 'content_save_pre', $filter );
+		$this->assertNotWPError( $this->save( $menu, $items, $data ) );
+		$this->assertStringStartsWith( $content, get_post( $menu->id )->post_content );
+		$this->assertSame( 'Other name', get_post( $menu->id )->post_title );
+	}
+
+	public function test_the_old_menu_comes_back_also_after_an_exception() {
+		$menu   = new WP_Block_Menu( $this->create_block_menu( '<!-- wp:html --><script>one()</script><!-- /wp:html -->' ) );
+		$before = get_post( $menu->id )->to_array();
+		self::add_filters();
+		add_filter( 'wp_insert_post_data', static fn( $data ) => array( 'post_content' => 'Gone' ) + $data );
+		add_action(
+			'save_post_wp_navigation',
+			static function () {
+				throw new Exception( 'Not now.' );
+			}
+		);
+		try {
+			$this->save( $menu, $menu->get_items() );
+			$this->fail( 'The exception is hidden.' );
+		} catch ( Exception $error ) {
+			$this->assertSame( 'Not now.', $error->getMessage() );
+		}
+		$this->assertSame( $before, get_post( $menu->id )->to_array() );
+	}
+
+	public function test_a_save_that_wrote_nothing_does_not_bring_an_old_menu_back() {
+		global $wpdb;
+
+		$menu = new WP_Block_Menu( $this->create_block_menu( '<!-- wp:html --><script>one()</script><!-- /wp:html -->' ) );
+		self::add_filters();
+		add_filter(
+			'wp_insert_post_empty_content',
+			static function () use ( $wpdb, $menu ) {
+				// Somebody else saves at the same time.
+				$wpdb->update( $wpdb->posts, array( 'post_content' => 'Theirs' ), array( 'ID' => $menu->id ) );
+				clean_post_cache( $menu->id );
+				return true;
+			}
+		);
+		$this->assertWPError( $this->save( $menu, $menu->get_items() ) );
+		$this->assertSame( 'Theirs', get_post( $menu->id )->post_content );
+	}
+
+	public function test_a_draft_of_a_menu_does_not_bring_html_to_the_site() {
+		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html -->';
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		kses_remove_filters();
+		wp_update_post(
+			array(
+				'ID'          => $menu->id,
+				'post_status' => 'draft',
+			)
+		);
+		self::add_filters();
+
 		$this->save( $menu, $menu->get_items() );
-		$this->assertSame( $expected, get_post( $menu->id )->post_content );
-		$this->assertStringContainsString( 'href="https://example.org/?a=1&#038;b=2"', do_blocks( $expected ) );
+		$this->assertStringNotContainsString( 'script', get_post( $menu->id )->post_content );
 	}
 
 	public function test_an_item_is_a_submenu_only_while_it_has_items_or_no_address() {
@@ -428,9 +680,7 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 	 */
 	public function test_a_new_page_is_added_without_filtering_the_rest_of_the_menu() {
 		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html -->';
-		// In a network, the filter is there already, and somebody else has saved the menu.
-		kses_remove_filters();
-		$menu = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
 		$this->save( $menu, $menu->get_items(), array( 'hasNewPages' => true ) );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
 		kses_init_filters();
