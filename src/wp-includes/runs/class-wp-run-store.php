@@ -207,9 +207,9 @@ final class WP_Run_Store {
 		// the database ends one of them, because each waits for the other. With another wait for each, they do not meet again.
 		$suppress = $wpdb->suppress_errors();
 		$written  = false;
-		for ( $attempt = 0; $attempt < 8 && false === $written; $attempt++ ) {
+		for ( $attempt = 0; $attempt < 20 && false === $written; $attempt++ ) {
 			if ( $attempt ) {
-				usleep( random_int( 1000, 10000 * $attempt ) );
+				usleep( random_int( 1000, 10000 * min( $attempt, 8 ) ) );
 			}
 			$written = $wpdb->query(
 				$wpdb->prepare(
