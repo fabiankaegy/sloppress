@@ -164,6 +164,7 @@ test.describe( 'The assistant', () => {
 		await admin.visitAdminPage( 'edit.php' );
 		const panel = await open( page );
 		await panel
+			.getByRole( 'list', { name: 'Suggestions' } )
 			.getByRole( 'button', { name: 'What did I publish last?' } )
 			.click();
 		await expect( panel.getByText( 'The newest post is this' ) ).toBeVisible();
