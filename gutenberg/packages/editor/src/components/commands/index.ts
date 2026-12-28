@@ -547,12 +547,16 @@ const getManipulateDocumentCommands = () =>
 		// eslint-disable-next-line @wordpress/no-unused-vars-before-return
 		const { revertTemplate } = unlock( useDispatch( editorStore ) );
 
+		// Nothing will ever come for a post, so this must not count as loading.
 		if (
-			! hasResolved ||
 			! [ TEMPLATE_PART_POST_TYPE, TEMPLATE_POST_TYPE ].includes(
 				postType!
 			)
 		) {
+			return { isLoading: false, commands: [] };
+		}
+
+		if ( ! hasResolved ) {
 			return { isLoading: true, commands: [] };
 		}
 

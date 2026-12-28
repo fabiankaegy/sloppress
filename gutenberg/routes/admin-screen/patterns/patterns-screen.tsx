@@ -184,7 +184,7 @@ function TitleCell( { item }: { item: Pattern } ) {
 				{ item.title || __( '(no title)' ) }
 			</span>
 			{ ( item.hasUpdate || item.isCustomized ) && (
-				<span className="admin-post-list__state">
+				<span className="admin-app__badge">
 					{ item.hasUpdate
 						? __( 'Update available' )
 						: _x( 'Customized', 'template' ) }
