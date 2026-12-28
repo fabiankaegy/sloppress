@@ -967,6 +967,10 @@ function wp_load_assistant(): void {
  * @access private
  */
 function _wp_register_assistant(): void {
+	if ( WP_Run_Types_Registry::get_instance()->get( 'core/assistant' ) ) {
+		// Some code runs `init` again, such as tests.
+		return;
+	}
 	wp_register_run_type(
 		'core/assistant',
 		array(
