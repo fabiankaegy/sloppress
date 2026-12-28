@@ -1,3 +1,4 @@
+import { ChangedText, type ChangedPart } from '@wordpress/admin-ui';
 import {
 	filterSortAndPaginate,
 	type DataViewRenderFieldProps,
@@ -40,6 +41,15 @@ const PlacesContext = createContext< {
 } >( null! );
 
 /**
+ * Why a place is not chosen or can not change, and where a pattern shows up. It is always there to read.
+ *
+ * @param props
+ * @param props.row The row.
+ */
+const Note = ( { row: { note } }: { row: Row } ) =>
+	note ? <span className="admin-app__value-note">{ note }</span> : null;
+
+/**
  * The sentence with the old and the new value, and whether it changes.
  *
  * @param props
@@ -49,11 +59,16 @@ function SentenceCell( { item: row }: DataViewRenderFieldProps< Row > ) {
 	const { chosen, forms, changed, isLocked, choose } =
 		useContext( PlacesContext );
 	const isRangeRef = useRef( false );
-	const { place, parts, item } = row;
+	const {
+		place,
+		parts: [ start, end ],
+		item,
+	} = row;
 	if ( ! place ) {
 		return (
 			<span className="admin-app__value-place has-no-choice">
 				{ item.title }
+				<Note row={ row } />
 			</span>
 		);
 	}
@@ -65,30 +80,28 @@ function SentenceCell( { item: row }: DataViewRenderFieldProps< Row > ) {
 		!! next &&
 		next !== place.written &&
 		( ! changed || isChanged );
+	const parts: ChangedPart[] = [
+		{
+			type: 'same',
+			text: place.before ? `${ place.before } ${ start }` : start,
+		},
+		...( isChanged && hasNext
+			? []
+			: [
+					{
+						type: hasNext
+							? ( 'old' as const )
+							: ( 'mark' as const ),
+						text: place.written,
+					},
+				] ),
+		...( hasNext ? [ { type: 'new' as const, text: next } ] : [] ),
+		{ type: 'same', text: end },
+	];
 	const text = (
 		<span className="admin-app__value-sentence">
-			{ place.before && (
-				<span className="admin-app__value-before">{ `${ place.before } ` }</span>
-			) }
-			{ parts[ 0 ] }
-			{ isChanged && hasNext ? (
-				<ins>{ next }</ins>
-			) : (
-				<>
-					{ hasNext ? (
-						<del>{ place.written }</del>
-					) : (
-						<mark>{ place.written }</mark>
-					) }
-					{ hasNext && (
-						<>
-							{ ' ' }
-							<ins>{ next }</ins>
-						</>
-					) }
-				</>
-			) }
-			{ parts[ 1 ] }
+			<ChangedText parts={ parts.filter( ( part ) => part.text ) } />
+			<Note row={ row } />
 		</span>
 	);
 	if ( row.group === 'own' ) {
@@ -139,7 +152,13 @@ function ItemCell( {
 	const title = item.title || __( '(no title)' );
 	return (
 		<span className="admin-app__value-item">
-			{ url ? <Link href={ url }>{ title }</Link> : title }
+			{ url ? (
+				<Link tone="neutral" href={ url }>
+					{ title }
+				</Link>
+			) : (
+				title
+			) }
 			<span className="admin-app__value-type">
 				{ [ item.typeLabel, place?.whereLabel ]
 					.filter( Boolean )
@@ -149,20 +168,20 @@ function ItemCell( {
 	);
 }
 
-const NoteCell = ( { item }: DataViewRenderFieldProps< Row > ) => (
-	<>{ item.note }</>
-);
-
 const getFields = (): Field< Row >[] => [
 	{
 		id: 'sentence',
 		label: __( 'Text' ),
-		getValue: ( { item: { item, place, parts } } ) =>
+		getValue: ( { item: { item, place, parts, note } } ) =>
 			place
-				? [ place.before, parts[ 0 ], place.written, parts[ 1 ] ].join(
-						''
-					)
-				: item.title,
+				? [
+						place.before,
+						parts[ 0 ],
+						place.written,
+						parts[ 1 ],
+						note,
+					].join( ' ' )
+				: `${ item.title } ${ note }`,
 		render: SentenceCell,
 		enableGlobalSearch: true,
 		enableHiding: false,
@@ -175,14 +194,6 @@ const getFields = (): Field< Row >[] => [
 		getValue: ( { item: { item } } ) => item.title,
 		render: ItemCell,
 		enableGlobalSearch: true,
-		enableSorting: false,
-		filterBy: false,
-	},
-	{
-		id: 'note',
-		label: __( 'Note' ),
-		getValue: ( { item } ) => item.note,
-		render: NoteCell,
 		enableSorting: false,
 		filterBy: false,
 	},
@@ -234,7 +245,7 @@ export function PlacesList( {
 	const [ view, setView ] = useState< View >( {
 		type: 'table',
 		titleField: 'sentence',
-		fields: [ 'item', 'note' ],
+		fields: [ 'item' ],
 		groupBy: { field: 'group', direction: 'asc', showLabel: false },
 		perPage: PER_PAGE,
 		page: 1,
@@ -343,9 +354,7 @@ export function PlacesList( {
 					getItemId={ ( { id } ) => id }
 					searchLabel={ __( 'Search places' ) }
 					itemWords={ getPlaceWords() }
-					phoneFields={ ( { note } ) =>
-						note ? [ 'item', 'note' ] : [ 'item' ]
-					}
+					phoneFields={ () => [ 'item' ] }
 				/>
 			</div>
 		</PlacesContext.Provider>

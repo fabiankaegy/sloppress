@@ -1,6 +1,6 @@
 /* Changing a value everywhere. A sentence is what people read here, so it gets most of the room, and nothing is cut off. */
 .admin-app__value-list th:first-child {
-	width: 50%;
+	width: 65%;
 }
 
 .admin-app__value-place {
@@ -20,23 +20,22 @@
 	font: var(--wp-admin-text-body);
 }
 
-.admin-app__value-sentence :is(mark, ins, del) {
-	color: inherit;
-	background: none;
-	text-decoration: none;
-}
-
-.admin-app__value-sentence :is(mark, ins) {
-	font-weight: var(--wpds-typography-font-weight-emphasis);
-}
-
-.admin-app__value-sentence del {
+.admin-app__value-note {
+	display: block;
+	margin-block-start: var(--wpds-dimension-gap-xs);
+	font: var(--wp-admin-text-small);
 	color: var(--wpds-color-foreground-content-neutral-weak);
-	text-decoration: line-through;
 }
 
-.admin-app__value-before {
-	color: var(--wpds-color-foreground-content-neutral-weak);
+.admin-app__value-item {
+	display: block;
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+/* The sentence is what people read, and not the place. */
+.admin-app__value-item a:not(:hover, :focus-visible) {
+	text-decoration-color: transparent;
 }
 
 .admin-app__value-type {

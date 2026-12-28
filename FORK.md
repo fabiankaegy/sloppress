@@ -814,6 +814,7 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 
 **Intent:** A person changes a price or a phone number once, and sees every sentence that has it before anything changes. This is the screen for "The same value in many places", at `admin.php?page=change-value&find=240 €`. It needs no AI.
 
+- **The sentence is the loudest thing.** The old and the new value are in it while somebody types (see "One look for changes by apps and AI"), and why a place is not chosen is below it, always there to read. The button waits for a new value, and Enter in the empty field says that it is missing. A row keeps its height when somebody ticks it, because the next click would miss.
 - **It is in no menu,** because people need it a few times a year, and then they have the value in front of them. The command palette has "Change a value everywhere", and offers it for everything that looks like a price, a time, a phone number or an email address. In the editor, "Change everywhere" is in the menu of a selected text.
 - **The list and the form next to it are one form.** A checkbox says whether a place changes. It is no selection of `DataViews`: Escape would end that, and a click on a link would tick the row. The arrow keys go through the checkboxes, Enter chooses one and goes on, and Shift chooses several.
 - **Three groups:** what is clear is chosen. What needs a look has its reason, and is not. What only a person can change is in the list too, with a link, so that nobody believes that all is done.
