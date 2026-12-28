@@ -445,6 +445,10 @@ function create_initial_rest_routes() {
 	$conversations_controller = new WP_REST_Conversations_Controller();
 	$conversations_controller->register_routes();
 
+	// Things in the text of a model.
+	$references_controller = new WP_REST_References_Controller();
+	$references_controller->register_routes();
+
 	// Notifications.
 	$notifications_controller = new WP_REST_Notifications_Controller();
 	$notifications_controller->register_routes();
