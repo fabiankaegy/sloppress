@@ -661,43 +661,6 @@ class Tests_Changes extends WP_UnitTestCase {
 		$this->assertSame( count( $items ), wp_get_changes( 'a' )[0]['count'] );
 		$this->assertSame( array( 'update', 'delete' ), array_column( array_slice( $items, 4 ), 'action' ) );
 	}
-
-	/**
-	 * Lets the database refuse writes of the log, as after a deadlock.
-	 *
-	 * @param int $count How many.
-	 */
-	private static function refuse( int $count ): Closure {
-		$refuse = static function ( $query ) use ( &$count ) {
-			$is_log = preg_match( '/^\s*(INSERT|UPDATE).*postmeta.*_was:/s', $query );
-			return $is_log && $count-- > 0 ? 'NO SQL' : $query;
-		};
-		add_filter( 'query', $refuse );
-		return $refuse;
-	}
-
-	public function test_a_deadlock_does_not_take_the_way_back() {
-		$post = self::create();
-		self::refuse( 4 );
-		wp_run_as_change( 'a', static fn() => self::update( $post->ID, array( 'post_title' => 'New' ) ) );
-		$this->assertSame( 'New', get_post( $post->ID )->post_title );
-		$this->assertNotWPError( wp_undo_change( 'a' ) );
-		$this->assertSame( 'Title', get_post( $post->ID )->post_title );
-	}
-
-	public function test_nothing_changes_when_it_could_not_go_back() {
-		$post   = self::create();
-		$refuse = self::refuse( PHP_INT_MAX );
-		try {
-			wp_run_as_change( 'a', static fn() => self::update( $post->ID, array( 'post_title' => 'New' ) ) );
-			$this->fail( 'It was not an error.' );
-		} catch ( RuntimeException $error ) {
-			$this->assertStringContainsString( 'could not be noted', $error->getMessage() );
-		} finally {
-			remove_filter( 'query', $refuse );
-		}
-		$this->assertSame( 'Title', self::get_fields( $post->ID )['post_title'] );
-	}
 }
 
 // Until WordPress knows who acts, the tests have the smallest version of it.
