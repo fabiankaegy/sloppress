@@ -160,6 +160,11 @@ const useDocumentCommands: CommandLoaderHook = () => {
 						'postType',
 						name,
 						id,
+					] ) ||
+					// `canUser()` stays undefined when its request is refused.
+					! hasFinishedResolution( 'canUser', [
+						'update',
+						{ kind: 'postType', name, id },
 					] )
 			);
 		},
@@ -251,10 +256,7 @@ const useDocumentCommands: CommandLoaderHook = () => {
 		used,
 	] );
 
-	return {
-		commands,
-		isLoading: isLoading || editable.includes( undefined ),
-	};
+	return { commands, isLoading };
 };
 
 export default useDocumentCommands;

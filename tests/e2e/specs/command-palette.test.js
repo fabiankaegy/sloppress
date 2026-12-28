@@ -26,6 +26,42 @@ const watchPageLoad = async ( page ) => {
 	return () => page.evaluate( () => window.isSamePage === true );
 };
 
+/** Looks for something in the editor, when it is there. */
+const searchInEditor = async ( page ) => {
+	// The editor adds its loaders some time after it knows the post.
+	await page.waitForFunction( () => {
+		const commands = window.wp?.data?.select( 'core/commands' );
+		const names = [ true, false ].flatMap(
+			( isContextual ) =>
+				commands
+					?.getCommandLoaders( isContextual )
+					.map( ( { name } ) => name ) ?? []
+		);
+		return (
+			names.includes( 'core/editor/documents' ) &&
+			names.includes( 'core/edit-site/manipulate-document' )
+		);
+	} );
+	await page.evaluate( () => {
+		const { dispatch } = window.wp.data;
+		// It opens for new users, and is on top of everything.
+		dispatch( 'core/preferences' ).set(
+			'core/edit-post',
+			'welcomeGuide',
+			false
+		);
+		dispatch( 'core/commands' ).open();
+	} );
+	await getInput( page ).fill( 'settings' );
+};
+
+/** Expects that nothing loads anymore: only then the palette says how many results there are. */
+const expectEnd = async ( page, status = /^\d+ results?$/ ) => {
+	const palette = page.locator( '.commands-command-menu' );
+	await expect( palette.getByRole( 'status' ) ).toHaveText( status );
+	await expect( palette.locator( '.components-spinner' ) ).toHaveCount( 0 );
+};
+
 test.use( { extraHTTPHeaders: {} } );
 
 test.describe( 'Command palette', () => {
@@ -182,6 +218,84 @@ test.describe( 'Command palette', () => {
 
 		await post.click();
 		await expect( page ).toHaveURL( /post\.php\?post=\d+&action=edit/ );
+	} );
+
+	for ( const role of [ 'editor', 'author' ] ) {
+		test( `finishes a search in a post for an ${ role }`, async ( {
+			baseURL,
+			browser,
+			requestUtils,
+		} ) => {
+			const username = `palette-${ role }-${ Date.now() }`;
+			const password = 'a-long-password-for-tests';
+			const { id } = await requestUtils.createUser( {
+				username,
+				password,
+				email: `${ username }@example.org`,
+				roles: [ role ],
+			} );
+			const context = await browser.newContext( {
+				baseURL,
+				storageState: { cookies: [], origins: [] },
+			} );
+			try {
+				const page = await context.newPage();
+				await page.goto( '/wp-login.php' );
+				await page.locator( '#user_login' ).fill( username );
+				await page.locator( '#user_pass' ).fill( password );
+				await page.locator( '#wp-submit' ).click();
+				await page.waitForURL( /wp-admin/ );
+				await page.goto( '/wp-admin/post-new.php' );
+
+				await searchInEditor( page );
+				await expectEnd( page );
+				await getInput( page ).fill( 'qqzzxx' );
+				await expectEnd( page, 'No results found.' );
+			} finally {
+				await context.close();
+				await requestUtils.rest( {
+					method: 'DELETE',
+					path: `/wp/v2/users/${ id }`,
+					params: { force: true, reassign: 1 },
+				} );
+			}
+		} );
+	}
+
+	test( 'finishes a search when the server refuses to say what someone can edit', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		// The answer with a pattern says it too, so this needs one that is gone.
+		const missing = 999999;
+		const post = await requestUtils.createPost( {
+			title: 'With a missing pattern',
+			status: 'draft',
+			content: `<!-- wp:block {"ref":${ missing }} /-->`,
+		} );
+		let refused = 0;
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.href ).includes(
+					`/wp/v2/blocks/${ missing }`
+				),
+			( route ) => {
+				if ( route.request().method() !== 'OPTIONS' ) {
+					return route.continue();
+				}
+				refused++;
+				return route.fulfill( { status: 403, json: {} } );
+			}
+		);
+		await admin.visitAdminPage(
+			'post.php',
+			`post=${ post.id }&action=edit`
+		);
+
+		await searchInEditor( page );
+		await expectEnd( page );
+		expect( refused ).toBeGreaterThan( 0 );
 	} );
 
 	test( 'is the same on every screen', async ( {

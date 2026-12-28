@@ -435,7 +435,8 @@
 	{
 		"slug": "comment-content",
 		"label": "Comment Content",
-		"filePath": "library/comment-content.svg"
+		"filePath": "library/comment-content.svg",
+		"collections": [ "core", "core-admin" ]
 	},
 	{
 		"slug": "comment-edit-link",

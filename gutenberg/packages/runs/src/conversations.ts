@@ -298,15 +298,20 @@ export function createItems( loaded: ConversationItem[] = [] ) {
 					);
 				}
 				break;
-			case 'question':
-				set( seq, {
-					type,
-					id: data.name,
-					question: data.question,
-					answer: null,
-					at: null,
-				} );
+			case 'question': {
+				const before = entries.get( `question:${ data.name }` )?.item;
+				// It can come again when nothing else is left to do, at the same moment as its answer.
+				if ( before?.type !== 'question' || before.at === null ) {
+					set( seq, {
+						type,
+						id: data.name,
+						question: data.question,
+						answer: null,
+						at: null,
+					} );
+				}
 				break;
+			}
 			case 'answer':
 				// The first one counts.
 				each( ( item ) =>

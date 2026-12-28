@@ -1,4 +1,4 @@
-import { ChangeBar, getPlainText, getReadableLines } from '@wordpress/admin-ui';
+import { ChangeBar } from '@wordpress/admin-ui';
 import { useEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { closeSmall } from '@wordpress/icons';
@@ -6,11 +6,16 @@ import { ButtonLink, IconButton } from '@wordpress/ui';
 import { useAssistant } from './context';
 import { getKey } from './markdown';
 import { getNote, getPreviewUrl, useChangeActions } from './parts';
+import { showPlace } from './place';
 import { useReference } from './references';
 import type { ChangeData, PageData, Thing } from './types';
 
 function ChangeFooter( { change }: { change: ChangeData } ) {
-	const { actions, ...problems } = useChangeActions( change );
+	const {
+		actions,
+		editor: _editor,
+		...problems
+	} = useChangeActions( change );
 	return (
 		<ChangeBar
 			title={
@@ -42,36 +47,6 @@ function PageFooter( { page }: { page: PageData } ) {
 			) }
 		</ChangeBar>
 	);
-}
-
-/**
- * Shows the place of a change in the page. A page has no marks, because nothing of a proposal is in it.
- *
- * @param page   The page.
- * @param change The change.
- */
-function showPlace( page: Document, change: ChangeData ) {
-	const when = change.status === 'published' ? 'after' : 'before';
-	const normalize = ( text: string ) => text.replace( /\s+/g, ' ' ).trim();
-	for ( const { diff } of change.fields ) {
-		for ( const { isChanged, parts } of getReadableLines( diff ) ) {
-			const text = normalize( getPlainText( parts, when ) );
-			const element =
-				isChanged && text
-					? Array.from(
-							page.querySelectorAll(
-								'p, h1, h2, h3, h4, h5, h6, li, td, figcaption, a'
-							)
-						).find( ( { textContent } ) =>
-							normalize( textContent ).includes( text )
-						)
-					: undefined;
-			if ( element ) {
-				element.scrollIntoView( { block: 'center' } );
-				return;
-			}
-		}
-	}
 }
 
 /**

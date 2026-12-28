@@ -690,6 +690,124 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_arrange_form
+	 * @covers ::wp_admin_app_take_form_row
+	 */
+	public function test_a_control_without_a_table_moves_into_a_section() {
+		$form = $this->parse(
+			'<form method="post">
+				<table class="form-table"><tr><th><label for="first">First</label></th><td><input name="first" id="first"></td></tr></table>
+				<h2>Services</h2>
+				<p><label for="services">A long explanation, with a <a href="#">link</a>.</label></p>
+				<textarea name="services"></textarea>
+				<h2>Size</h2>
+				<label><input type="radio" name="size" value="a"> A</label>
+				<label><input type="radio" name="size" value="b"> B</label>
+			</form>'
+		)->querySelector( 'form' );
+		wp_admin_app_arrange_form(
+			$form,
+			array(
+				'sections' => array(
+					array(
+						'id'     => 'services',
+						'title'  => 'Services',
+						'fields' => array( 'services', 'size' ),
+					),
+				),
+				'fields'   => array(
+					'services' => array(
+						'label'       => 'Services to notify',
+						'description' => 'One in each line.',
+					),
+					'size'     => array( 'label' => 'Size' ),
+				),
+			)
+		);
+
+		$this->assertSame( 1, $form->querySelectorAll( '[name="services"]' )->length );
+		$row = $form->querySelector( 'section [name="services"]' )->closest( 'tr' );
+		$this->assertSame( 'Services to notify', $row->querySelector( 'th label' )->textContent );
+		$this->assertNotEmpty( $row->querySelector( 'textarea' )->id );
+		$this->assertSame( $row->querySelector( 'textarea' )->id, $row->querySelector( 'label' )->getAttribute( 'for' ) );
+		$this->assertSame( 'One in each line.', $row->querySelector( '.description' )->textContent );
+		$this->assertStringNotContainsString( 'A long explanation', $form->textContent );
+		$this->assertNotNull( $form->querySelector( 'section [name="first"]' ), 'The other fields are still there.' );
+		$this->assertCount( 2, $form->querySelectorAll( '[aria-labelledby="admin-app-section-size"] label > [name="size"]' ), 'Several choices stay together, with their texts.' );
+	}
+
+	/**
+	 * The texts are in the files of WordPress, so this fails when upstream changes one of them.
+	 *
+	 * @covers ::wp_admin_app_shorten_texts
+	 *
+	 * @dataProvider data_long_texts
+	 */
+	public function test_a_long_text_gets_shorter( $file, $start ) {
+		$found = preg_match( "/_[_e]\( '(" . preg_quote( $start, '/' ) . "[^']*)'/", file_get_contents( ABSPATH . $file ), $matches );
+		$this->assertSame( 1, $found, 'The text is not in WordPress anymore.' );
+
+		$get_texts = function ( $text ) {
+			$form = $this->parse( '<form><h2 id="wp-settings-section-optional">Optional</h2><p class="permalink-structure-optional-description">' . $text . '</p><p></p></form>' )->querySelector( 'form' );
+			wp_admin_app_shorten_texts( $form );
+			return array_map( static fn ( $element ) => $element->textContent, iterator_to_array( $form->querySelectorAll( 'h2, p' ) ) );
+		};
+
+		$text  = str_replace( array( '%1$s', '%2$s', '%s' ), array( '512', '512', home_url() ), $matches[1] );
+		$texts = $get_texts( $text );
+		$this->assertLessThan( strlen( wp_strip_all_tags( $text ) ), strlen( $texts[1] ) );
+		$this->assertStringNotContainsString( $start, $texts[1] );
+		$this->assertSame( '', $texts[2] );
+
+		// A site can change the texts of WordPress with a filter, also in English.
+		$change = static fn ( $translation, $source ) => $source === $matches[1] ? 'The text of this site.' : $translation;
+		add_filter( 'gettext', $change, 10, 2 );
+		$this->assertSame( array( 'Optional', 'The text of this site.', '' ), $get_texts( __( $matches[1] ) ) ); // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText -- It is a text of WordPress.
+	}
+
+	public function data_long_texts() {
+		return array(
+			'site icon'             => array( 'wp-admin/options-general.php', 'The Site Icon is what' ),
+			'avatars'               => array( 'wp-admin/options-discussion.php', 'For users without a custom avatar' ),
+			'email'                 => array( 'wp-admin/user-edit.php', 'If you change this, an email' ),
+			'biography'             => array( 'wp-admin/user-edit.php', 'Share a little biographical' ),
+			'sessions'              => array( 'wp-admin/user-edit.php', 'Did you lose your phone' ),
+			'application passwords' => array( 'wp-admin/user-edit.php', 'Application passwords allow' ),
+			'application name'      => array( 'wp-admin/user-edit.php', 'Required to create an Application' ),
+			'permalinks'            => array( 'wp-admin/options-permalink.php', 'If you like, you may enter' ),
+		);
+	}
+
+	/**
+	 * @covers ::wp_admin_app_shorten_texts
+	 */
+	public function test_only_the_long_texts_of_wordpress_get_shorter() {
+		$html = '<form><p>' . __( 'If you change this, an email will be sent at your new address to confirm it. <strong>The new address will not become active until confirmed.</strong>' ) . '</p><p>Another text of a plugin, with <a href="#">a link</a>.</p></form>';
+		$form = $this->parse( $html )->querySelector( 'form' );
+		wp_admin_app_shorten_texts( $form );
+		$texts = $form->querySelectorAll( 'p' );
+		$this->assertSame( 'A new address has to be confirmed first, with an email that goes there.', $texts[0]->textContent );
+		$this->assertNotNull( $texts[1]->querySelector( 'a' ) );
+
+		// The others have a translation of the long text, and none of the short one.
+		add_filter( 'pre_determine_locale', static fn () => 'de_DE' );
+		$form = $this->parse( $html )->querySelector( 'form' );
+		wp_admin_app_shorten_texts( $form );
+		$this->assertStringStartsWith( 'If you change this', trim( $form->querySelector( 'p' )->textContent ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_change_form_row
+	 */
+	public function test_a_number_says_what_it_counts() {
+		$row = $this->parse( '<table><tr><th><label for="size">Size</label></th><td><input type="number" name="size" id="size" aria-describedby="help"></td></tr></table>' )->querySelector( 'tr' );
+		wp_admin_app_change_form_row( $row, array( 'unit' => 'pixels' ) );
+
+		$this->assertSame( 'pixels', $row->querySelector( '#size-unit' )->textContent );
+		$this->assertSame( 'help size-unit', $row->querySelector( 'input' )->getAttribute( 'aria-describedby' ) );
+	}
+
+	/**
 	 * @dataProvider data_rows_that_depend_on_a_field
 	 *
 	 * @covers ::wp_admin_app_hide_form_rows

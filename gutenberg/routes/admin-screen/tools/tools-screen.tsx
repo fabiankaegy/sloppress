@@ -34,7 +34,7 @@ export function ToolsScreen( { screen, tool }: ToolProps< ToolsOverview > ) {
 				className="admin-app__tool"
 				hidden={ ! tool.items.length && ! tool.sections.length }
 			>
-				<ul className="admin-app__tools">
+				<ul className="admin-app__tools" hidden={ ! tool.items.length }>
 					{ tool.items.map( ( { title, description, url } ) => (
 						<li key={ url }>
 							<div>

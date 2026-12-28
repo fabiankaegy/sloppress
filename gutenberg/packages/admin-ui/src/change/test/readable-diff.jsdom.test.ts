@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getPlainText } from '../changed-text';
 import { foldLines, getReadableLines } from '../readable-diff';
 
 const escape = ( text: string ) =>
@@ -57,6 +58,139 @@ describe( 'getReadableLines', () => {
 				isChanged: true,
 			},
 		] );
+	} );
+
+	it.each( [
+		[
+			'an amount',
+			'It costs €[del]28[/del].',
+			'It costs €[ins]32[/ins].',
+			'It costs [-€28-][+€32+].',
+		],
+		[
+			'a time',
+			'At 12.[del]30[/del], come',
+			'At 12.[ins]45[/ins], come',
+			'At [-12.30-][+12.45+], come',
+		],
+		[
+			'two changes in one word',
+			'[del]12[/del].[del]30[/del] h',
+			'[ins]14[/ins].[ins]45[/ins] h',
+			'[-12.30-][+14.45+] h',
+		],
+		[
+			'a phone number',
+			'+49 [del]40[/del] 555',
+			'+49 [ins]41[/ins] 555',
+			'+49 [-40-][+41+] 555',
+		],
+		[
+			'a sign that is new',
+			'(€1200)',
+			'(€1[ins],[/ins]200)',
+			'([-€1200-][+€1,200+])',
+		],
+		[
+			'a date',
+			'[del]03[/del]/14/2027',
+			'[ins]04[/ins]/14/2027',
+			'[-03/14/2027-][+04/14/2027+]',
+		],
+		[
+			'a new word next to one that stays',
+			'Prices',
+			'Prices[ins] from January[/ins]',
+			'Prices[+ from January+]',
+		],
+		[
+			'a word that is gone',
+			'One [del]two [/del]three',
+			'One three',
+			'One [-two -]three',
+		],
+		[
+			'a language without spaces',
+			'料金は[del]二十[/del]ユーロです',
+			'料金は[ins]三十[/ins]ユーロです',
+			'料金は[-二十-][+三十+]ユーロです',
+		],
+	] )( 'marks %s as a whole', ( _, from, to, result ) => {
+		const [ { parts } ] = getReadableLines(
+			table( [ `<p>${ from }</p>`, `<p>${ to }</p>` ] )
+		);
+		const signs = { same: '', old: '-', new: '+', mark: '' };
+		expect(
+			parts
+				.map( ( { type, text } ) =>
+					signs[ type ]
+						? `[${ signs[ type ] }${ text }${ signs[ type ] }]`
+						: text
+				)
+				.join( '' )
+		).toBe( result );
+	} );
+
+	it( 'does not take long for a very long word', () => {
+		const long = `x ${ 'a'.repeat( 200000 ) }${ '!'.repeat( 200000 ) } b `;
+		const start = performance.now();
+		getReadableLines(
+			table( [
+				`<p>${ long }[del]c[/del]${ long }</p>`,
+				`<p>${ long }[ins]d[/ins]${ long }</p>`,
+			] )
+		);
+		// With a pattern that starts again at each letter, this is far more.
+		expect( performance.now() - start ).toBeLessThan( 5000 );
+	} );
+
+	it( 'never changes what the old and the new text say', () => {
+		// The same numbers each time.
+		let seed = 7;
+		const pick = ( list: string[] ) => {
+			seed = ( seed * 16807 ) % 2147483647;
+			return list[ seed % list.length ];
+		};
+		const PIECES = [
+			'a',
+			'28',
+			' ',
+			'. ',
+			'€',
+			'(',
+			')',
+			',',
+			'日',
+			'本 ',
+			'“',
+			'-',
+		];
+		for ( let i = 0; i < 500; i++ ) {
+			let from = '';
+			let to = '';
+			for ( let j = 0; j < 8; j++ ) {
+				const kind = pick( [ 'same', 'same', 'old', 'new', 'both' ] );
+				const same = kind === 'same' ? pick( PIECES ) : '';
+				from +=
+					kind === 'old' || kind === 'both'
+						? `[del]${ pick( PIECES ) }[/del]`
+						: same;
+				to +=
+					kind === 'new' || kind === 'both'
+						? `[ins]${ pick( PIECES ) }[/ins]`
+						: same;
+			}
+			const plain = ( text: string ) =>
+				text.replace( /\[\/?(?:ins|del)\]/g, '' );
+			// Something that is always the same, because the table is different without a change.
+			const [ { parts } ] = getReadableLines(
+				table( [ `<p>x ${ from }</p>`, `<p>x ${ to }</p>` ] )
+			);
+			expect( getPlainText( parts, 'before' ) ).toBe(
+				`x ${ plain( from ) }`
+			);
+			expect( getPlainText( parts ) ).toBe( `x ${ plain( to ) }` );
+		}
 	} );
 
 	it( 'knows headings and lists, and lines that are new or gone', () => {

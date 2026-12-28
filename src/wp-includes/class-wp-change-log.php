@@ -453,6 +453,8 @@ final class WP_Change_Log {
 		self::$site_id = get_current_blog_id();
 		try {
 			return $callback();
+		} catch ( WP_Change_Not_Noted_Exception $exception ) {
+			return $exception->report();
 		} finally {
 			list( self::$id, self::$title, self::$site_id ) = $outer;
 		}
@@ -617,20 +619,23 @@ final class WP_Change_Log {
 		} else {
 			$callers   = self::get_callers();
 			$names     = array_filter( array_column( $callers, 'name' ) );
-			$record_id = wp_insert_post(
-				wp_slash(
-					array(
-						'post_type'   => self::POST_TYPE,
-						'post_status' => 'publish',
-						'post_name'   => $id,
-						'post_title'  => sanitize_text_field( '' === self::$title ? (string) reset( $names ) : self::$title ),
-						'meta_input'  => array( self::CALLERS_KEY => array_map( static fn( array $caller ): array => array_intersect_key( $caller, array_flip( array( 'type', 'id' ) ) ), $callers ) ),
-					)
+			$data      = wp_slash(
+				array(
+					'post_type'   => self::POST_TYPE,
+					'post_status' => 'publish',
+					'post_name'   => $id,
+					'post_title'  => sanitize_text_field( '' === self::$title ? (string) reset( $names ) : self::$title ),
 				)
 			);
-			if ( ! $record_id ) {
-				return;
-			}
+			$record_id = self::write_surely(
+				static function () use ( $data ) {
+					$post_id = wp_insert_post( $data );
+					return $post_id ? $post_id : false;
+				}
+			);
+			// Not with the post, because nobody gets to know when that is refused. An app could not find its own change then.
+			$callers = array_map( static fn( array $caller ): array => array_intersect_key( $caller, array_flip( array( 'type', 'id' ) ) ), $callers );
+			self::write_surely( static fn() => add_post_meta( $record_id, self::CALLERS_KEY, wp_slash( $callers ), true ) );
 			self::$records[ get_current_blog_id() . ":{$id}" ] = $record_id;
 		}
 		if ( str_starts_with( $key, 'item:' ) ) {
@@ -696,6 +701,42 @@ final class WP_Change_Log {
 	}
 
 	/**
+	 * Tries a write until the database takes it.
+	 *
+	 * When many write at the same time, the database can end one of them. Without its row, the change that comes next could
+	 * not go back, and nobody would know. So it is better when it does not happen.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param callable $write Returns false when it did not work.
+	 * @return mixed What it returned.
+	 *
+	 * @throws WP_Change_Not_Noted_Exception When it does not work at all.
+	 */
+	private static function write_surely( callable $write ) {
+		global $wpdb;
+
+		$suppress = $wpdb->suppress_errors();
+		try {
+			for ( $attempt = 0; $attempt < 10; $attempt++ ) {
+				if ( $attempt ) {
+					usleep( random_int( 1000, 10000 * $attempt ) );
+				}
+				$result = $write();
+				// An update that changes nothing returns 0, and is fine.
+				if ( false !== $result ) {
+					return $result;
+				}
+			}
+			throw new WP_Change_Not_Noted_Exception( $wpdb->last_error ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Only for the error log.
+		} finally {
+			$wpdb->suppress_errors( $suppress );
+		}
+	}
+
+	/**
 	 * Writes one row of a change.
 	 *
 	 * @since 7.3.0
@@ -706,6 +747,8 @@ final class WP_Change_Log {
 	 * @param string $key       What it is about.
 	 * @param array  $row       The row.
 	 * @param bool   $is_there  Whether there is one already.
+	 *
+	 * @throws WP_Change_Not_Noted_Exception When the database refuses it.
 	 */
 	private static function set_row( int $record_id, string $key, array $row, bool $is_there ): void {
 		global $wpdb;
@@ -715,11 +758,8 @@ final class WP_Change_Log {
 			'meta_key' => self::PREFIX . $key, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
 		);
 		$value = array( 'meta_value' => maybe_serialize( $row ) ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
-		if ( $is_there ) {
-			$wpdb->update( $wpdb->postmeta, $value, $where );
-		} else {
-			$wpdb->insert( $wpdb->postmeta, $where + $value );
-		}
+		$write = static fn() => $is_there ? $wpdb->update( $wpdb->postmeta, $value, $where ) : $wpdb->insert( $wpdb->postmeta, $where + $value );
+		self::write_surely( $write );
 		wp_cache_delete( $record_id, 'post_meta' );
 	}
 
@@ -850,7 +890,12 @@ final class WP_Change_Log {
 			// Nobody deletes it, so it does not have to be here too.
 			$row['left'] = array( 'revision' => $revision->ID );
 		}
-		self::set_row( $record->ID, $key, $row, true );
+		try {
+			self::set_row( $record->ID, $key, $row, true );
+		} catch ( WP_Change_Not_Noted_Exception $exception ) {
+			// The log has the content itself, which only takes more room.
+			return;
+		}
 	}
 
 	/**

@@ -27,15 +27,17 @@ function getContext(): Context | null {
 /**
  * Shows the assistant. `assistant.js` calls it when somebody opens the panel for the first time.
  *
- * @param element The panel.
- * @param stage   The element for a page next to it.
- * @param onClose Closes the panel.
+ * @param element     The panel.
+ * @param stage       The element for a page next to it.
+ * @param onClose     Closes the panel.
+ * @param suggestions Questions to start with.
  * @return What opens and closes it.
  */
 export function mount(
 	element: HTMLElement,
 	stage: HTMLElement,
-	onClose: () => void
+	onClose: () => void,
+	suggestions: string[] = []
 ) {
 	const assistant = createAssistant( ( id ) =>
 		// The next page has the same one, and another tab does not.
@@ -46,6 +48,7 @@ export function mount(
 		root.render(
 			<Panel
 				assistant={ assistant }
+				suggestions={ suggestions }
 				stage={ stage }
 				isOpen={ isOpen }
 				getContext={ getContext }

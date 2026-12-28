@@ -110,15 +110,64 @@ test.describe( 'The assistant', () => {
 		expect( await getText( requestUtils ) ).toContain( price );
 	} );
 
+	test( 'puts words into the post that is open, and not over other ones', async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		await admin.editPost( shop.id );
+		const text = editor.canvas.getByRole( 'document', {
+			name: 'Block: Paragraph',
+		} );
+		const panel = await open( page );
+		await panel.getByRole( 'textbox' ).fill( `Change ${ price } to 32€` );
+		await page.keyboard.press( 'Enter' );
+		const use = panel.getByRole( 'button', { name: 'Use this' } );
+		await use.click();
+		await expect( text ).toHaveText( 'The calendar costs 32€ in the shop.' );
+		await expect( panel.getByText( 'In the post, not saved' ) ).toBeVisible();
+		expect( await getText( requestUtils ) ).toContain( price );
+
+		// One step for undo.
+		await panel.getByRole( 'button', { name: 'Undo' } ).click();
+		await expect( text ).toHaveText(
+			`The calendar costs ${ price } in the shop.`
+		);
+
+		// Saving other words is no decision about the suggestion.
+		await text.click();
+		await page.keyboard.press( 'End' );
+		await page.keyboard.type( ' Really.' );
+		await expect( use ).toBeHidden();
+		await expect(
+			panel.getByRole( 'link', { name: 'Review' } )
+		).toBeVisible();
+		await page.keyboard.press( 'ControlOrMeta+Z' );
+		await use.click();
+		await page
+			.getByRole( 'region', { name: 'Editor top bar' } )
+			.getByRole( 'button', { name: 'Save', exact: true } )
+			.click();
+		await expect(
+			panel.getByRole( 'article' ).filter( { hasText: 'Published' } )
+		).toBeVisible();
+		expect( await getText( requestUtils ) ).toContain( '32€' );
+	} );
+
 	test( 'stays on the next screen, and gives the focus back', async ( {
 		admin,
 		page,
+		postFactory,
 	} ) => {
+		await postFactory.create( { title: 'News', status: 'publish' } );
 		await admin.visitAdminPage( 'edit.php' );
 		const panel = await open( page );
-		await panel.getByRole( 'textbox' ).fill( 'What can you do?' );
-		await page.keyboard.press( 'Enter' );
-		await expect( panel.getByText( 'and no AI' ) ).toBeVisible();
+		await panel
+			.getByRole( 'list', { name: 'Suggestions' } )
+			.getByRole( 'button', { name: 'What did I publish last?' } )
+			.click();
+		await expect( panel.getByText( 'The newest post is this' ) ).toBeVisible();
 
 		// Another screen of the app, and then a new page.
 		await page
@@ -128,9 +177,9 @@ test.describe( 'The assistant', () => {
 		await expect(
 			page.getByRole( 'heading', { name: 'Comments', level: 1 } )
 		).toBeVisible();
-		await expect( panel.getByText( 'and no AI' ) ).toBeVisible();
+		await expect( panel.getByText( 'The newest post is this' ) ).toBeVisible();
 		await page.reload();
-		await expect( panel.getByText( 'and no AI' ) ).toBeVisible();
+		await expect( panel.getByText( 'The newest post is this' ) ).toBeVisible();
 
 		await panel.getByRole( 'textbox' ).press( 'Escape' );
 		await expect( panel ).toBeHidden();

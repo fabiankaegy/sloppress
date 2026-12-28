@@ -254,6 +254,11 @@ return array(
 		'collections' => array( 'core', 'core-admin' ),
 		'dashicons'   => array( 'dashicons-admin-comments' ),
 	),
+	'comment-content'     => array(
+		'label'       => _x( 'Comment Content', 'icon label', 'gutenberg' ),
+		'filePath'    => 'library/comment-content.svg',
+		'collections' => array( 'core', 'core-admin' ),
+	),
 	'cover'               => array(
 		'label'       => _x( 'Cover', 'icon label', 'gutenberg' ),
 		'filePath'    => 'library/cover.svg',

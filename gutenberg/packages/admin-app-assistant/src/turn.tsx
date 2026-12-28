@@ -82,7 +82,7 @@ function Steps( { steps, isNow }: { steps: Step[]; isNow: boolean } ) {
 		);
 	}
 	if ( isNow ) {
-		return <p className="assistant__steps is-now">{ last.label }…</p>;
+		return <p className="assistant__steps is-now">{ last.label }</p>;
 	}
 	if ( steps.length === 1 ) {
 		return <p className="assistant__steps">{ last.label }</p>;

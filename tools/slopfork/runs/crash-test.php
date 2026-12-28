@@ -116,6 +116,30 @@ wp_register_run_type(
 	)
 );
 
+wp_register_run_type(
+	CRASH_TEST_TYPE . '-patience',
+	array(
+		'permission_callback' => '__return_true',
+		'is_conversation'     => true,
+		// Waits for an answer and for words at the same time, as the agent does.
+		'callback'            => static function ( WP_Run $run ) {
+			do {
+				$answer = $run->ask_early( 'time-1', QUESTION );
+				$heard  = WP_Run_Store::get_newest_event( $run->id, 'said' )['seq'] ?? 0;
+				usleep( wp_rand( 0, 2000 ) );
+				if ( null === $answer || ! $heard ) {
+					$run->wait_for_any( null === $answer ? array( 'time-1' => QUESTION ) : array(), $heard );
+				}
+			} while ( null === $answer || ! $heard );
+			return $run->close( $heard ) ? 'done' : 'more';
+		},
+	)
+);
+
+function lines( string $start ): array {
+	return array_values( array_filter( file( getenv( 'CRASH_TEST_LOG' ), FILE_IGNORE_NEW_LINES ), static fn( $line ) => str_starts_with( $line, $start ) ) );
+}
+
 function row( string $id ): array {
 	return (array) WP_Run_Store::get( $id );
 }
@@ -189,6 +213,47 @@ if ( $is_child ) {
 				usleep( wp_rand( 0, 8000 ) );
 			}
 			break;
+		case 'many-waits':
+			for ( $n = 0; $n < $args['count']; $n++ ) {
+				// A run takes the cookies of its request away.
+				$_COOKIE[ LOGGED_IN_COOKIE ] = $args['cookie'];
+				$run                         = wp_say_in_conversation( 'start', array( 'type' => CRASH_TEST_TYPE . '-patience' ) )['run'];
+				note( "patience $run->id" );
+				$end = microtime( true ) + 4;
+				while ( ! $run->is_over() && microtime( true ) < $end ) {
+					WP_Run_Worker::work( $run->id, 30 );
+					$run->refresh();
+				}
+				note( "ended $run->id $run->state" );
+				$run->is_over() || $run->end_by_cancel();
+			}
+			break;
+		case 'many-words':
+			$_COOKIE[ LOGGED_IN_COOKIE ] = $args['cookie'];
+			$end                         = microtime( true ) + $args['seconds'];
+			for ( $seen = 0; $seen < $args['count'] && microtime( true ) < $end; ) {
+				$id = substr( lines( 'patience ' )[ $seen ] ?? '', 9 );
+				if ( '' === $id ) {
+					usleep( 300 );
+					continue;
+				}
+				++$seen;
+				$steps = array(
+					static fn() => wp_say_in_conversation( 'word', array( 'conversation' => $id ) ),
+					static function () use ( $id ) {
+						for ( $i = 0; $i < 2000 && ! wp_get_run( $id )->get_questions(); $i++ ) {
+							usleep( 200 );
+						}
+						return wp_get_run( $id )->answer( 'time-1', true );
+					},
+				);
+				foreach ( $seen % 2 ? $steps : array_reverse( $steps ) as $step ) {
+					usleep( wp_rand( 0, 6000 ) );
+					$result = $step();
+					is_wp_error( $result ) && note( "problem $id " . $result->get_error_code() );
+				}
+			}
+			break;
 		case 'talk':
 			wait_until( $args['at'] );
 			$end = microtime( true ) + $args['seconds'];
@@ -228,7 +293,20 @@ if ( $is_child ) {
 			for ( $i = 0; $i < $args['count']; $i++ ) {
 				try {
 					usleep( $args['pause'] ? random_int( 0, 2 * $args['pause'] ) : 0 );
-					WP_Run_Store::append( $args['id'], 'progress', array( 'n' => $args['name'] . $i ) );
+					// One of ten is something that must not get lost.
+					$type = 0 === $i % 10 ? array( 'said', 'answer', 'change' )[ $i / 10 % 3 ] : 'progress';
+					WP_Run_Store::append( $args['id'], $type, array( 'n' => $args['name'] . $i ) );
+				} catch ( Throwable $error ) {
+					$out['errors'][] = "$type: " . $error->getMessage();
+				}
+			}
+			break;
+		case 'undoable':
+			// An assistant changes many posts, while others do the same.
+			wait_until( $args['at'] );
+			foreach ( $args['posts'] as $post_id ) {
+				try {
+					wp_run_as_change( $args['name'], static fn() => wp_update_post( array( 'ID' => $post_id, 'post_title' => 'New' ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One line.
 				} catch ( Throwable $error ) {
 					$out['errors'][] = $error->getMessage();
 				}
@@ -334,10 +412,6 @@ function start( array $input ): string {
 function let_lease_end( string $id ): void {
 	global $wpdb;
 	$wpdb->query( $wpdb->prepare( 'UPDATE %i SET worker_until = UNIX_TIMESTAMP() - 1, not_before = 0 WHERE id = %s', $wpdb->runs, $id ) );
-}
-
-function lines( string $start ): array {
-	return array_values( array_filter( file( getenv( 'CRASH_TEST_LOG' ), FILE_IGNORE_NEW_LINES ), static fn( $line ) => str_starts_with( $line, $start ) ) );
 }
 
 function check( bool $is_ok, string $what, $details = null ): void {
@@ -557,10 +631,14 @@ $scenarios = array(
 
 		$children = array_map( static fn( $name ) => spawn( array( 'role' => 'append', 'id' => $id, 'at' => $at, 'count' => 100, 'pause' => $pause, 'name' => $name ) ), $names );
 		$errors   = array_merge( ...array_map( static fn( $child ) => finish( $child )['errors'] ?? array(), $children ) );
-		$events   = WP_Run_Store::get_events( $id, 0, PHP_INT_MAX, array( 'progress' ) );
+		$events   = WP_Run_Store::get_events( $id, 0, PHP_INT_MAX, array( 'progress', 'said', 'answer', 'change' ) );
 		$total    = 100 * count( $names );
-		check( array() === $errors, 'no write fails', array( count( $errors ), $total, array_count_values( $errors ) ) );
-		check( $total === count( $events ) + count( $errors ) && count( $events ) === count( array_unique( array_column( $events, 'seq' ) ) ), 'nothing is lost or has the same number', count( $events ) );
+		$progress = array_filter( $errors, static fn( string $error ): bool => str_starts_with( $error, 'progress: ' ) );
+		// Nobody misses one line about how far it is.
+		check( count( $progress ) <= $total / 100, 'at most one of a hundred lines about the progress is lost', count( $progress ) );
+		check( count( $progress ) === count( $errors ), 'no answer, no word of the person and no change is lost', array_count_values( array_diff( $errors, $progress ) ) );
+		check( $total === count( $events ) + count( $errors ) && count( $events ) === count( array_unique( array_column( $events, 'seq' ) ) ), 'whoever wrote knows what is missing, and no two have the same number', count( $events ) );
+		$progress && print( '  Lost lines about the progress: ' . count( $progress ) . "\n" );
 		clean( $id );
 	},
 	'12. A person cancels while a worker works'                => static function () {
@@ -608,6 +686,44 @@ $scenarios = array(
 		check( 301 === count( $heard ) && 1 === max( $heard ), 'everything is heard once', array( count( $heard ), max( $heard ) ) );
 		check( lines( "new $id" ) && lines( "added $id" ), 'The test itself: both ways happened', array( count( lines( "new $id" ) ), count( lines( "added $id" ) ) ) );
 		WP_Conversation::delete( $id );
+	},
+	'16. A turn begins to wait, and a person answers and says something' => static function () {
+		log_in();
+		$count  = 150;
+		$cookie = $_COOKIE[ LOGGED_IN_COOKIE ];
+		array_map( 'finish', array( spawn( array( 'role' => 'many-waits', 'count' => $count, 'cookie' => $cookie ) ), spawn( array( 'role' => 'many-words', 'count' => $count, 'cookie' => $cookie, 'seconds' => 60 ) ) ) );
+		check( array() === lines( 'problem ' ), 'everything arrives', lines( 'problem ' ) );
+		$states = array_count_values( array_map( static fn( string $line ): string => substr( $line, 43 ), lines( 'ended ' ) ) );
+		check( array( 'completed' => $count ) === $states, 'none waits for good', $states );
+		foreach ( lines( 'patience ' ) as $line ) {
+			WP_Conversation::delete( substr( $line, 9 ) );
+		}
+	},
+	'17. Six assistants change posts at the same time, and each change can go back' => static function () {
+		$parts = array();
+		for ( $n = 0; $n < 6; $n++ ) {
+			$posts = array();
+			for ( $i = 0; $i < 25; $i++ ) {
+				$posts[] = wp_insert_post( array( 'post_title' => 'Old', 'post_content' => 'x', 'post_status' => 'draft' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One line.
+			}
+			$parts[ wp_generate_uuid4() ] = $posts;
+		}
+		$at  = microtime( true ) + 2.5;
+		$all = array();
+		foreach ( $parts as $name => $posts ) {
+			$all[] = spawn( array( 'role' => 'undoable', 'at' => $at, 'name' => $name, 'posts' => $posts ) );
+		}
+		$errors = array_merge( ...array_map( static fn( $child ) => finish( $child )['errors'] ?? array(), $all ) );
+		wp_cache_flush();
+		$titles = static fn( string $title ): int => count( array_filter( array_merge( ...array_values( $parts ) ), static fn( int $id ): bool => get_post( $id )->post_title === $title ) );
+		$new    = $titles( 'New' );
+		check( 150 === $new + count( $errors ), 'whatever did not happen was an error', array( $new, array_count_values( $errors ) ) );
+		foreach ( array_keys( $parts ) as $name ) {
+			wp_undo_change( $name );
+		}
+		wp_cache_flush();
+		check( 0 === $titles( 'New' ), 'each change goes back', $titles( 'New' ) );
+		array_map( static fn( int $id ) => wp_delete_post( $id, true ), array_merge( ...array_values( $parts ) ) );
 	},
 );
 

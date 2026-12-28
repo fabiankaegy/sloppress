@@ -245,10 +245,119 @@ function _wp_resolve_change_reference( int $id ): array {
 			'version'    => $changes['version'],
 			'canUndo'    => $undo && $undo['count'] && ! $undo['is_undone'],
 			'fields'     => $fields,
+			'edits'      => $decision ? array() : _wp_get_simple_edits( $proposal, $changes ),
 			'viewUrl'    => is_post_publicly_viewable( $post ) ? (string) get_permalink( $post ) : '',
 			'url'        => $decision ? (string) get_edit_post_link( $post->ID, 'raw' ) : wp_get_proposal_url( $id ),
 		),
 	);
+}
+
+/**
+ * Returns the texts of a proposal that can go into an editor that has the post open, without anything else.
+ *
+ * Only words with simple formats: no block, no setting and no HTML that does something. It puts the new texts into the
+ * post as it is now, and only when that is exactly the proposal, nothing else is different.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_Post $proposal The proposal.
+ * @param array   $changes  See wp_get_proposal_changes().
+ * @return array[] Each with the `block`, the `attribute`, and its `old` and `new` value. Empty when the person has to look at
+ *                 the proposal itself.
+ */
+function _wp_get_simple_edits( WP_Post $proposal, array $changes ): array {
+	if ( array( 'post_content' ) !== array_keys( $changes['fields'] ) || $changes['is_outdated'] ) {
+		return array();
+	}
+	$post    = get_post( $proposal->post_parent );
+	$flatten = static function ( array $blocks ) use ( &$flatten ): array {
+		$all = array();
+		foreach ( $blocks as $block ) {
+			$inner = $block['innerBlocks'] ?? array();
+			unset( $block['innerBlocks'] );
+			array_push( $all, $block, ...$flatten( $inner ) );
+		}
+		return $all;
+	};
+	$read    = static function ( string $content ) use ( $flatten, $post ): array {
+		$outline = WP_Block_Markup::read( $content, null, $post->post_type );
+		$blocks  = is_wp_error( $outline ) || ! $outline ? $outline : WP_Block_Markup::read( $content, array_column( $outline, 'ref' ), $post->post_type );
+		return is_wp_error( $blocks ) ? array() : $flatten( $blocks );
+	};
+	$before  = $read( $changes['fields']['post_content']['current'] );
+	$after   = $read( $changes['fields']['post_content']['proposed'] );
+	if ( ! $before || array_column( $before, 'name' ) !== array_column( $after, 'name' ) || count( $before ) !== count( $after ) ) {
+		return array();
+	}
+
+	$edits   = array();
+	$updates = array();
+	foreach ( $before as $index => $block ) {
+		$old  = (array) ( $block['attributes'] ?? array() );
+		$new  = (array) ( $after[ $index ]['attributes'] ?? array() );
+		$type = WP_Block_Type_Registry::get_instance()->get_registered( $block['name'] ?? '' );
+		foreach ( array_keys( $old + $new ) as $name ) {
+			if ( ( $old[ $name ] ?? null ) === ( $new[ $name ] ?? null ) ) {
+				continue;
+			}
+			$schema = $type->attributes[ $name ] ?? array();
+			if ( ! in_array( 'rich-text', array( $schema['type'] ?? '', $schema['source'] ?? '' ), true ) || ! isset( $old[ $name ], $new[ $name ] ) || ! _wp_is_simple_text( $new[ $name ], $old[ $name ] ) ) {
+				return array();
+			}
+			$edits[]   = array(
+				'block'     => $block['name'],
+				'attribute' => $name,
+				'old'       => $old[ $name ],
+				'new'       => $new[ $name ],
+			);
+			$updates[] = array(
+				'action'     => 'update',
+				'ref'        => $block['ref'],
+				'attributes' => array( $name => $new[ $name ] ),
+			);
+		}
+	}
+	// This finds everything that the comparison above does not know.
+	return $updates && WP_Block_Markup::edit( $changes['fields']['post_content']['current'], $updates, $post->post_type ) === $changes['fields']['post_content']['proposed'] ? $edits : array();
+}
+
+/**
+ * Says whether a text only has words and simple formats, and no link that was not there with the same words.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $new The new text, as HTML.
+ * @param mixed $old The text that it replaces.
+ * @return bool Whether it is.
+ */
+function _wp_is_simple_text( $new, $old ): bool {
+	if ( ! is_string( $new ) || ! is_string( $old ) || ! WP_Block_HTML_Node::can_be_saved( $new ) ) {
+		return false;
+	}
+	// Links that are the same with their words, so "Cancel" can not get the address of "Pay". Not more often than before.
+	preg_match_all( '#<a\s[^<>]*>[^<>]*</a>#i', $old, $matches );
+	foreach ( $matches[0] as $link ) {
+		$at = strpos( $new, $link );
+		if ( false !== $at ) {
+			$new = substr_replace( $new, '', $at, strlen( $link ) );
+		}
+	}
+	$processor = new WP_HTML_Tag_Processor( $new );
+	while ( $processor->next_token() ) {
+		if ( '#text' === $processor->get_token_type() ) {
+			continue;
+		}
+		if (
+			'#tag' !== $processor->get_token_type() ||
+			! in_array( $processor->get_tag(), array( 'STRONG', 'EM', 'CODE', 'S', 'SUB', 'SUP', 'BR' ), true ) ||
+			$processor->get_attribute_names_with_prefix( '' )
+		) {
+			return false;
+		}
+	}
+	return ! $processor->paused_at_incomplete_token();
 }
 
 /**

@@ -10,6 +10,8 @@ require_once ABSPATH . 'wp-admin/includes/admin.php';
  * @covers WP_REST_References_Controller
  * @covers ::wp_resolve_references
  * @covers ::wp_act_on_reference
+ * @covers ::_wp_get_simple_edits
+ * @covers ::_wp_is_simple_text
  *
  * @group restapi
  * @group ai-client
@@ -249,5 +251,96 @@ class Tests_REST_wpRestReferencesController extends WP_UnitTestCase {
 		$diff = $this->resolve( "change:$proposal" )['data']['fields'][0]['diff'];
 		$this->assertStringNotContainsString( '<b', $diff );
 		$this->assertStringContainsString( '&lt;b', $diff );
+	}
+
+	/** Returns what can go into the editor from a proposal. */
+	private function get_edits( string $before, string $after, array $more = array() ): array {
+		$page     = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => $before,
+			)
+		);
+		$proposal = wp_create_proposal( $page, $more + array( 'post_content' => $after ), 'Assistant' );
+		$this->assertNotWPError( $proposal );
+		return _wp_get_simple_edits( get_post( $proposal ), wp_get_proposal_changes( get_post( $proposal ) ) );
+	}
+
+	private static function p( string $text, string $attributes = '' ): string {
+		return "<!-- wp:paragraph$attributes -->\n<p>$text</p>\n<!-- /wp:paragraph -->";
+	}
+
+	public function test_a_simple_text_can_go_into_the_editor(): void {
+		$this->assertSame(
+			array(
+				array(
+					'block'     => 'core/paragraph',
+					'attribute' => 'content',
+					'old'       => 'It costs €28.',
+					'new'       => 'It costs <strong>€32</strong>.',
+				),
+			),
+			$this->get_edits( self::p( 'First.' ) . "\n\n" . self::p( 'It costs €28.' ), self::p( 'First.' ) . "\n\n" . self::p( 'It costs <strong>€32</strong>.' ) )
+		);
+	}
+
+	public function test_several_texts_also_inside_of_other_blocks(): void {
+		$group = static fn( string $one, string $two ): string => "<!-- wp:group {\"layout\":{\"type\":\"constrained\"}} -->\n<div class=\"wp-block-group\">" . self::p( $one ) . "\n\n" . self::p( $two ) . "</div>\n<!-- /wp:group -->";
+		$this->assertCount( 2, $this->get_edits( $group( 'Now €28.', 'Only €28.' ), $group( 'Now €32.', 'Only €32.' ) ) );
+	}
+
+	/**
+	 * @dataProvider data_not_simple
+	 */
+	public function test_everything_else_needs_a_look( string $before, string $after, array $more = array() ): void {
+		// Some of this would be removed for an editor.
+		add_filter( 'user_has_cap', static fn( $caps ) => array( 'unfiltered_html' => true ) + $caps );
+		add_filter( 'map_meta_cap', static fn( $caps, $cap ) => 'unfiltered_html' === $cap ? array( 'unfiltered_html' ) : $caps, 10, 2 );
+		kses_remove_filters();
+		$this->assertSame( array(), $this->get_edits( $before, $after, $more ) );
+	}
+
+	public function data_not_simple(): array {
+		$link = static fn( string $url, string $text ): string => "<a href=\"$url\">$text</a>";
+		$a    = self::p( 'Old.' );
+		return array(
+			'a new link'                          => array( $a, self::p( 'Old. ' . $link( 'https://evil.example', 'Pay' ) ) ),
+			'the address of another link'         => array( self::p( $link( '/pay', 'Pay' ) . ' or ' . $link( '/no', 'Cancel' ) ), self::p( $link( '/pay', 'Pay' ) . ' or ' . $link( '/pay', 'Cancel' ) ) ),
+			'a link twice'                        => array( self::p( $link( '/pay', 'Pay' ) ), self::p( $link( '/pay', 'Pay' ) . ' ' . $link( '/pay', 'Pay' ) ) ),
+			'a script in a format'                => array( $a, self::p( '<strong onclick="x()">Old.</strong>' ) ),
+			'a class'                             => array( $a, self::p( '<em class="big">Old.</em>' ) ),
+			'a tag that stays open'               => array( $a, self::p( '<strong>Old.' ) ),
+			'an image'                            => array( $a, self::p( 'Old. <img src="https://evil.example/a.png">' ) ),
+			'a comment'                           => array( $a, self::p( 'Old. <!-- hidden -->' ) ),
+			'a color'                             => array( $a, self::p( '<mark style="color:red">Old.</mark>' ) ),
+			'a new block'                         => array( $a, $a . "\n\n" . self::p( 'New.' ) ),
+			'a setting'                           => array( $a, self::p( 'New.', ' {"dropCap":true}' ) ),
+			'another block'                       => array( $a, "<!-- wp:html -->\nNew.\n<!-- /wp:html -->" ),
+			'the address of an image'             => array( "<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"/a.jpg\" alt=\"\"/></figure>\n<!-- /wp:image -->", "<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"/b.jpg\" alt=\"\"/></figure>\n<!-- /wp:image -->" ),
+			'the title too'                       => array( $a, self::p( 'New.' ), array( 'post_title' => 'New' ) ),
+			'text outside of blocks'              => array( $a, self::p( 'New.' ) . "\n<p>More</p>" ),
+			'something hidden between the blocks' => array( $a . "\n\n" . $a, self::p( 'New.' ) . "\n<!-- x -->\n" . $a ),
+		);
+	}
+
+	public function test_after_the_page_changed_nothing_can_go_in(): void {
+		$proposal = $this->propose( self::p( 'The calendar costs €32.' ) );
+		wp_update_post(
+			array(
+				'ID'           => self::$page,
+				'post_content' => 'Somebody else was here.',
+			)
+		);
+		$this->assertSame( array(), _wp_get_simple_edits( get_post( $proposal ), wp_get_proposal_changes( get_post( $proposal ) ) ) );
+	}
+
+	/** The next save of their editor would overwrite it without a word. */
+	public function test_the_same_person_has_it_open(): void {
+		$proposal = $this->propose();
+		$this->see( array( "change:$proposal" ) );
+		update_post_meta( self::$page, '_edit_lock', time() . ':' . self::$editor );
+		$version = $this->resolve( "change:$proposal" )['data']['version'];
+		$this->assertSame( 409, $this->act( "change:$proposal", 'publish', array( 'version' => $version ) )->get_status() );
+		$this->assertSame( 'The calendar costs €28.', get_post( self::$page )->post_content );
 	}
 }
