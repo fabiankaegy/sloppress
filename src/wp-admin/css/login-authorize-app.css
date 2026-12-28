@@ -32,6 +32,52 @@ body.login-action-authorize_app {
 	margin-block-start: 0;
 }
 
+/* The app and the site. The pictures say nothing about who the app is, that is the line below the question. */
+#login .wp-login-logo:has(~ .authorize-app) {
+	display: none;
+}
+
+#login .authorize-app-pair {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin-block-end: var(--wpds-dimension-gap-lg);
+
+	span {
+		display: grid;
+		place-items: center;
+		box-sizing: border-box;
+		width: 56px;
+		height: 56px;
+		overflow: hidden;
+		border: 1px solid var(--wpds-color-stroke-surface-neutral);
+		border-radius: var(--wpds-border-radius-xl);
+		color: var(--wpds-color-foreground-content-neutral);
+		font: var(--wpds-typography-font-weight-emphasis) var(--wpds-typography-font-size-lg) / 1 var(--wpds-typography-font-family-body);
+	}
+
+	.is-site {
+		border: 0;
+		background: var(--wpds-color-background-surface-neutral-weak);
+	}
+
+	img {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+
+	i {
+		width: 40px;
+		margin-inline: var(--wpds-dimension-gap-sm);
+		border-block-start: 2px dotted var(--wpds-color-stroke-surface-neutral-strong);
+	}
+}
+
+#login .authorize-app :is(h2, .authorize-app-origin, .authorize-app-note) {
+	text-align: center;
+}
+
 #login .authorize-app h2 {
 	margin: 0;
 	color: var(--wpds-color-foreground-content-neutral-strong);
@@ -48,6 +94,11 @@ body.login-action-authorize_app {
 
 #login .authorize-app .authorize-app-origin {
 	margin: var(--wpds-dimension-gap-xs) 0 var(--wpds-dimension-gap-lg);
+
+	strong {
+		color: var(--wpds-color-foreground-content-neutral);
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+	}
 }
 
 /* ── Where the answer goes, and for whom ── */
@@ -87,13 +138,6 @@ body.login-action-authorize_app {
 	border: 0;
 }
 
-#login .authorize-app legend {
-	margin-block-end: var(--wpds-dimension-gap-sm);
-	padding: 0;
-	color: var(--wpds-color-foreground-content-neutral);
-	font: var(--wpds-typography-font-weight-emphasis) var(--wpds-typography-font-size-md) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-body);
-}
-
 #login .authorize-app fieldset p {
 	display: grid;
 	grid-template-columns: auto 1fr;
@@ -124,16 +168,43 @@ body.login-action-authorize_app {
 /* A finger needs 44px. The descriptions are not part of it, because nobody should allow something by accident. */
 @media (pointer: coarse) {
 
-	#login .authorize-app dl a,
+	#login .authorize-app-account a,
 	#login .authorize-app fieldset label {
 		position: relative;
 	}
 
-	#login .authorize-app dl a::after,
+	#login .authorize-app-account a::after,
 	#login .authorize-app fieldset label::after {
 		content: "";
 		position: absolute;
 		inset: -12px 0;
+	}
+}
+
+/* ── Whose account ── */
+
+#login .authorize-app-account {
+	display: flex;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: center;
+	margin: 0 0 var(--wpds-dimension-gap-xl);
+	font: var(--wpds-typography-font-weight-default) var(--wpds-typography-font-size-md) / var(--wpds-typography-line-height-sm) var(--wpds-typography-font-family-body);
+
+	img {
+		flex: none;
+		border-radius: 50%;
+	}
+
+	span {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	small {
+		display: block;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font-size: inherit;
 	}
 }
 
@@ -148,7 +219,8 @@ body.login-action-authorize_app {
 }
 
 #login .authorize-app .authorize-app-note {
-	margin: 0 0 var(--wpds-dimension-gap-lg);
+	margin: var(--wpds-dimension-gap-lg) 0 0;
+	text-wrap: balance;
 }
 
 /* Both have the same size, because no answer is better than the other one. */
