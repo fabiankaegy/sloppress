@@ -530,6 +530,11 @@
 	flex: none;
 	max-height: 45%;
 	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+
+	/* What a theme has at the bottom of the window, such as a search, would be on top of the header. */
+	> iframe {
+		height: 900px;
+	}
 }
 
 /* A phone shows the menu of the site behind a button. */
@@ -554,6 +559,30 @@
 
 .admin-app__menu-fields :is(h3, p, ul) {
 	margin: 0;
+}
+
+/* "More" is in line with the fields above it, and its arrow is next to it. */
+.admin-app__menu-fields .dataforms-layouts-card__field.dataforms-layouts-card__field {
+	display: block;
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+	overflow: visible;
+
+	> :first-child > * {
+		width: fit-content;
+		gap: var(--wpds-dimension-gap-xs);
+		padding: var(--wpds-dimension-padding-xs) 0;
+	}
+
+	.dataforms-layouts-card__field-header-content > * {
+		font: var(--wp-admin-text-label);
+	}
+
+	> :nth-child(2) > * {
+		padding: var(--wpds-dimension-padding-md) 0 0;
+	}
 }
 
 .admin-app__menu-fields h3 {

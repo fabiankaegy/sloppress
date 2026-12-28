@@ -77,6 +77,16 @@
 	padding: 0;
 }
 
+/* The label is quiet, so the value needs no bold text next to it. */
+.admin-app .dataforms-layouts-panel__field-control {
+	font-weight: var(--wpds-typography-font-weight-default);
+}
+
+/* The dashes are for a place that is empty. */
+.admin-app .media-edit__picker-button.media-edit__picker-button.has-attachment {
+	border: 1px solid var(--wpds-color-stroke-surface-neutral);
+}
+
 /* With only one section, there is no heading, and no column for it. */
 @container (width >= 1100px) {
 	.admin-app__page .dataforms-record__columns.has-side:not(:has(.dataforms-layouts-card__field > :nth-child(2))) {

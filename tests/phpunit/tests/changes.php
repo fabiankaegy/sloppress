@@ -686,16 +686,63 @@ class Tests_Changes extends WP_UnitTestCase {
 	}
 
 	public function test_nothing_changes_when_it_could_not_go_back() {
+		$log    = ini_set( 'error_log', '/dev/null' );
 		$post   = self::create();
 		$refuse = self::refuse( PHP_INT_MAX );
-		try {
-			wp_run_as_change( 'a', static fn() => self::update( $post->ID, array( 'post_title' => 'New' ) ) );
-			$this->fail( 'It was not an error.' );
-		} catch ( RuntimeException $error ) {
-			$this->assertStringContainsString( 'could not be noted', $error->getMessage() );
-		} finally {
-			remove_filter( 'query', $refuse );
-		}
+		$error  = wp_run_as_change( 'a', static fn() => self::update( $post->ID, array( 'post_title' => 'New' ) ) );
+		remove_filter( 'query', $refuse );
+		ini_set( 'error_log', $log );
+		$this->assertWPError( $error );
+		$this->assertStringStartsWith( 'WordPress stopped this, because its database did not accept the note', $error->get_error_message() );
+		$this->assertStringNotContainsString( 'SQL', $error->get_error_message() );
+		$this->assertSame( 'Title', self::get_fields( $post->ID )['post_title'] );
+
+		// The next one works again.
+		wp_run_as_change( 'a', static fn() => self::update( $post->ID, array( 'post_title' => 'New' ) ) );
+		$this->assertNotWPError( wp_undo_change( 'a' ) );
+		$this->assertSame( 'Title', self::get_fields( $post->ID )['post_title'] );
+	}
+
+	/**
+	 * A revision only saves room: the log has the content already.
+	 */
+	public function test_it_goes_on_without_what_is_not_needed() {
+		$post   = self::create();
+		$count  = 0;
+		$refuse = static function ( $query ) use ( &$count ) {
+			$is_optional = str_contains( $query, '_was:' ) && str_contains( $query, 'revision' );
+			$count      += $is_optional ? 1 : 0;
+			return $is_optional ? 'NO SQL' : $query;
+		};
+		add_filter( 'query', $refuse );
+		$result = wp_run_as_change( 'a', static fn() => wp_update_post( array( 'ID' => $post->ID, 'post_content' => 'After' ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One line.
+		remove_filter( 'query', $refuse );
+		$this->assertGreaterThan( 0, $count, 'The test itself.' );
+		$this->assertSame( $post->ID, $result );
+		$this->assertNotWPError( wp_undo_change( 'a' ) );
+		$this->assertSame( 'Before', self::get_fields( $post->ID )['post_content'] );
+	}
+
+	public function test_an_app_gets_the_same_sentence_from_an_ability() {
+		$log     = ini_set( 'error_log', '/dev/null' );
+		$post    = self::create();
+		$ability = new WP_Ability(
+			'test/change',
+			array(
+				'label'               => 'Change',
+				'description'         => 'Changes a title.',
+				'category'            => 'test',
+				'permission_callback' => '__return_true',
+				'execute_callback'    => static fn() => self::update( $post->ID, array( 'post_title' => 'New' ) ),
+			)
+		);
+		// The error log has the reason.
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		self::refuse( PHP_INT_MAX );
+		$error = wp_run_as_change( 'a', static fn() => $ability->execute() );
+		ini_set( 'error_log', $log );
+		$this->assertSame( 'change_not_noted', $error->get_error_code() );
+		$this->assertStringContainsString( 'needed to undo it', $error->get_error_message() );
 		$this->assertSame( 'Title', self::get_fields( $post->ID )['post_title'] );
 	}
 }
