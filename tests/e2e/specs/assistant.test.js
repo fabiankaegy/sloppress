@@ -322,6 +322,10 @@ test.describe( 'The assistant', () => {
 			panel.getByRole( 'button', { name: 'Publish' } )
 		).toBeVisible();
 
+		await expect( row ).toContainText( '1 to decide' );
+		await panel.getByRole( 'button', { name: 'Leave it' } ).click();
+		await expect( row ).not.toContainText( 'to decide' );
+
 		const downloading = page.waitForEvent( 'download' );
 		await page
 			.getByRole( 'button', { name: 'Options', exact: true } )

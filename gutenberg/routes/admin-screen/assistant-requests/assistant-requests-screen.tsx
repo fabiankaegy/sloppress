@@ -118,21 +118,14 @@ function DetailsField( { item }: { item: AssistantRequest } ) {
 	const status = getStatus( item );
 	const last = getLastWords( item );
 	return (
-		<>
-			{ status && (
-				<>
-					<strong>{ status }</strong>
-					{ ' · ' }
-				</>
-			) }
-			{ last && (
-				<>
-					<bdi>{ last }</bdi>
-					{ ' · ' }
-				</>
-			) }
+		// One element, because the list puts a space between several.
+		<span>
+			{ status && <strong>{ status }</strong> }
+			{ status && ' · ' }
+			{ last && <bdi>{ last }</bdi> }
+			{ last && ' · ' }
 			{ getTime( item, hasDays ) }
-		</>
+		</span>
 	);
 }
 
