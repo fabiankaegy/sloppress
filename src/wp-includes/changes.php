@@ -96,3 +96,52 @@ function wp_get_changes( string $id = '' ): array {
 function wp_undo_change( $ids, float $seconds = 20 ) {
 	return WP_Change_Log::undo( array_map( 'strval', (array) $ids ), $seconds );
 }
+
+/**
+ * Takes changes back for a person who has clicked "Undo", and says in sentences what happened.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string[] $ids          The IDs of wp_get_changes().
+ * @param bool     $is_confirmed Whether the person has agreed that this publishes something.
+ * @return array `question` when somebody has to agree first, or the `message`, and whether it `isDone`.
+ */
+function _wp_undo_changes_for_person( array $ids, bool $is_confirmed ): array {
+	$answer = array(
+		'question' => '',
+		'message'  => '',
+		'isDone'   => true,
+	);
+	$names  = static function ( $titles ) {
+		$titles = array_map( static fn( $title ) => '“' . ( '' === (string) $title ? __( '(no title)' ) : html_entity_decode( wp_strip_all_tags( $title ), ENT_QUOTES ) ) . '”', array_values( array_unique( $titles ) ) );
+		return implode( ', ', array_slice( $titles, 0, 5 ) ) . ( count( $titles ) > 5 ? ', …' : '' );
+	};
+	$posts  = $is_confirmed ? array() : WP_Change_Log::get_posts_to_publish( $ids );
+	if ( $posts ) {
+		/* translators: %s: Titles of posts. */
+		$answer['question'] = sprintf( __( 'Visitors can see this again then: %s.' ), $names( array_column( $posts, 'post_title' ) ) );
+		return $answer;
+	}
+
+	$result = wp_undo_change( $ids );
+	if ( is_wp_error( $result ) ) {
+		$answer['message'] = $result->get_error_message();
+		return $answer;
+	}
+	$sentences = array( $result['items'] ? __( 'Undone.' ) : __( 'Nothing was undone.' ) );
+	if ( $result['others'] ) {
+		$reasons     = array_unique( array_filter( array_column( $result['others'], 'reason' ), 'is_string' ) );
+		$sentences[] = trim(
+			sprintf(
+				/* translators: 1: Titles. 2: Why, as a sentence. */
+				__( 'This stays as it is: %1$s. %2$s' ),
+				$names( array_column( $result['others'], 'title' ) ),
+				implode( ' ', array_slice( $reasons, 0, 2 ) )
+			)
+		);
+	}
+	$answer['message'] = implode( ' ', array_merge( $sentences, array_slice( $result['cannot_undo'], 0, 3 ) ) );
+	$answer['isDone']  = $result['is_done'];
+	return $answer;
+}

@@ -858,6 +858,31 @@ function wp_publish_proposal( int $id, string $version ) {
 }
 
 /**
+ * Publishes a proposal, unless somebody else has its post open in the editor.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int    $id      The proposal.
+ * @param string $version What the person has seen. See wp_publish_proposal().
+ * @return int|WP_Error The ID of the post, or an error when nothing changed.
+ */
+function _wp_publish_unlocked_proposal( int $id, string $version ) {
+	require_once ABSPATH . 'wp-admin/includes/post.php';
+	$proposal = wp_get_proposal( $id );
+	$editor   = $proposal && wp_can_decide_proposal( $proposal ) ? wp_check_post_lock( $proposal->post_parent ) : false;
+	if ( $editor ) {
+		return new WP_Error(
+			'proposal_locked',
+			/* translators: %s: Name of a person. */
+			sprintf( __( '%s has this open in the editor, and would overwrite the change with the next save. Nothing was published.' ), html_entity_decode( (string) get_the_author_meta( 'display_name', $editor ), ENT_QUOTES ) ),
+			array( 'status' => 409 )
+		);
+	}
+	return wp_publish_proposal( $id, $version );
+}
+
+/**
  * Returns the error for a proposal whose post is in the trash. Publishing it would not show it to anybody.
  *
  * @since 7.3.0

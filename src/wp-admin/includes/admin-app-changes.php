@@ -341,43 +341,7 @@ function wp_admin_app_name_changed_items( $row ) {
  * @return array `question` when somebody has to agree first, or the `message`, and whether it `isDone`.
  */
 function wp_admin_app_undo_changes( $ids, $is_confirmed = false ) {
-	$ids    = array_slice( array_filter( (array) $ids, 'is_string' ), 0, 200 );
-	$answer = array(
-		'question' => '',
-		'message'  => '',
-		'isDone'   => true,
-	);
-	$names  = static function ( $titles ) {
-		$titles = array_map( static fn( $title ) => '“' . ( '' === (string) $title ? __( '(no title)' ) : html_entity_decode( wp_strip_all_tags( $title ), ENT_QUOTES ) ) . '”', array_values( array_unique( $titles ) ) );
-		return implode( ', ', array_slice( $titles, 0, 5 ) ) . ( count( $titles ) > 5 ? ', …' : '' );
-	};
-	$posts  = true === $is_confirmed ? array() : WP_Change_Log::get_posts_to_publish( $ids );
-	if ( $posts ) {
-		/* translators: %s: Titles of posts. */
-		$answer['question'] = sprintf( __( 'Visitors can see this again then: %s.' ), $names( array_column( $posts, 'post_title' ) ) );
-		return $answer;
-	}
-
-	$result = wp_undo_change( $ids );
-	if ( is_wp_error( $result ) ) {
-		$answer['message'] = $result->get_error_message();
-		return $answer;
-	}
-	$sentences = array( $result['items'] ? __( 'Undone.' ) : __( 'Nothing was undone.' ) );
-	if ( $result['others'] ) {
-		$reasons     = array_unique( array_filter( array_column( $result['others'], 'reason' ), 'is_string' ) );
-		$sentences[] = trim(
-			sprintf(
-				/* translators: 1: Titles. 2: Why, as a sentence. */
-				__( 'This stays as it is: %1$s. %2$s' ),
-				$names( array_column( $result['others'], 'title' ) ),
-				implode( ' ', array_slice( $reasons, 0, 2 ) )
-			)
-		);
-	}
-	$answer['message'] = implode( ' ', array_merge( $sentences, array_slice( $result['cannot_undo'], 0, 3 ) ) );
-	$answer['isDone']  = $result['is_done'];
-	return $answer;
+	return _wp_undo_changes_for_person( array_slice( array_filter( (array) $ids, 'is_string' ), 0, 200 ), true === $is_confirmed );
 }
 
 /**
@@ -432,15 +396,7 @@ function wp_admin_app_get_open_proposal( $proposal ) {
  * @return array The `error`, or an empty string.
  */
 function wp_admin_app_publish_proposal( $id, $version ) {
-	$proposal = wp_get_proposal( (int) $id );
-	$editor   = $proposal && wp_can_decide_proposal( $proposal ) ? wp_check_post_lock( $proposal->post_parent ) : false;
-	if ( $editor ) {
-		return array(
-			/* translators: %s: Name of a person. */
-			'error' => sprintf( __( '%s has this open in the editor, and would overwrite the change with the next save. Nothing was published.' ), html_entity_decode( (string) get_the_author_meta( 'display_name', $editor ), ENT_QUOTES ) ),
-		);
-	}
-	$result = wp_publish_proposal( (int) $id, is_string( $version ) ? $version : '' );
+	$result = _wp_publish_unlocked_proposal( (int) $id, is_string( $version ) ? $version : '' );
 	return array( 'error' => is_wp_error( $result ) ? $result->get_error_message() : '' );
 }
 
