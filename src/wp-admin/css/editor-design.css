@@ -28,7 +28,7 @@
 }
 
 /* Dashes are for an empty place. An image fills its place. */
-.editor-sidebar fieldset.media-edit .media-edit__expanded .media-edit__picker-button.has-attachment {
+.editor-sidebar fieldset.media-edit .media-edit__expanded .has-preview-image .media-edit__picker-button.has-attachment {
 	padding: 0;
 	border-color: transparent;
 }
@@ -50,23 +50,19 @@
 	color: var(--wpds-color-foreground-content-neutral-weak);
 }
 
-/* The bar of the meta boxes starts where the path below it does, and shows how to drag it to those who point at it. */
-.edit-post-meta-boxes-main__presenter > button[aria-expanded] {
-	padding-inline-start: var(--wpds-dimension-padding-3xl);
-}
-
+/* The bar of the meta boxes is quiet while it is closed, and shows how to drag it to those who point at it. */
 .edit-post-meta-boxes-main__presenter > button[aria-expanded="false"] {
 	color: var(--wpds-color-foreground-content-neutral-weak);
 }
 
 @media (hover: hover) {
 
-	.edit-post-meta-boxes-main__presenter:not(:hover, :focus-within) > button[role="separator"] {
+	.edit-post-meta-boxes-main:not(.is-resizing) .edit-post-meta-boxes-main__presenter:not(:hover, :focus-within) > button[role="separator"] {
 		opacity: 0;
 	}
 }
 
 /* The names of blocks are read next to their icons, forty at a time. */
-.block-editor-inserter__menu .block-editor-block-types-list__item-title {
+:is(.block-editor-inserter__menu, .block-editor-inserter__quick-inserter) .block-editor-block-types-list__item-title {
 	font-weight: var(--wpds-typography-font-weight-default);
 }
