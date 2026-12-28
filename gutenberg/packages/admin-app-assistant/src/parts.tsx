@@ -18,13 +18,13 @@ import { putInEditor, showInEditor, takeOut, useEditorState } from './editor';
 import { getKey, type Reference } from './markdown';
 import { showPlace } from './place';
 import { getMessage, useIsSeen, useReference, type Action } from './references';
-import type { ChangeData, PageData } from './types';
+import type { ChangeData, ChangedImage, PageData } from './types';
 
 /** How many changed lines show before somebody asks for all of them. */
 const MAX_LINES = 3;
 
 /** The words for what a person has decided, or still has to. */
-const getStatus = ( status: ChangeData[ 'status' ] ) =>
+export const getStatus = ( status: ChangeData[ 'status' ] ) =>
 	( {
 		waiting: __( 'Suggested' ),
 		published: __( 'Published' ),
@@ -318,36 +318,85 @@ export const getNote = (
 		.filter( Boolean )
 		.join( ' ' ) || undefined;
 
+/** A changed line of a text, or an image with another text. */
+interface Line {
+	key: string;
+	name: string;
+	parts: ReturnType< typeof getReadableLines >[ number ][ 'parts' ];
+	code: ReturnType< typeof getReadableLines >[ number ][ 'code' ];
+	text: string;
+	image: ChangedImage | null;
+}
+
+/** An image with its old and its new text. */
+function ImageText( { image }: { image: ChangedImage } ) {
+	return (
+		<div className="assistant__image-text">
+			<Picture url={ image.url } />
+			<div>
+				<span className="assistant__field-name">
+					{ __( 'Alternative text' ) }
+				</span>
+				<ChangedText
+					parts={ [
+						...( image.old
+							? [ { type: 'old' as const, text: image.old } ]
+							: [] ),
+						...( image.new
+							? [ { type: 'new' as const, text: image.new } ]
+							: [] ),
+					] }
+				/>
+				{ ! image.new && __( 'None' ) }
+			</div>
+		</div>
+	);
+}
+
 /** The old words and the new ones. Only text, whatever is in the change. */
 function ChangeWords( { change }: { change: ChangeData } ) {
 	const { references } = useAssistant();
 	const isOpen = useIsSeen( references, change );
 	const lines = useMemo(
 		() =>
-			change.fields.flatMap( ( { id, name, diff } ) => {
-				const changed = getReadableLines( diff ).filter(
-					( { isChanged } ) => isChanged
-				);
-				if ( ! changed.length ) {
-					// WordPress does not compare spaces.
-					return [
-						{
-							key: id,
-							name,
+			change.fields.flatMap(
+				( { id, name, diff, images = [] } ): Line[] => {
+					if ( images.length ) {
+						return images.map( ( image, index ) => ( {
+							key: `${ id }-image-${ index }`,
+							name: index === 0 ? name : '',
 							parts: [],
 							code: [],
-							text: __( 'Only spaces are different.' ),
-						},
-					];
+							text: '',
+							image,
+						} ) );
+					}
+					const changed = getReadableLines( diff ).filter(
+						( { isChanged } ) => isChanged
+					);
+					if ( ! changed.length ) {
+						// WordPress does not compare spaces.
+						return [
+							{
+								key: id,
+								name,
+								parts: [],
+								code: [],
+								text: __( 'Only spaces are different.' ),
+								image: null,
+							},
+						];
+					}
+					return changed.map( ( { parts, code }, index ) => ( {
+						key: `${ id }-${ index }`,
+						name: index === 0 ? name : '',
+						parts,
+						code,
+						text: '',
+						image: null,
+					} ) );
 				}
-				return changed.map( ( { parts, code }, index ) => ( {
-					key: `${ id }-${ index }`,
-					name: index === 0 ? name : '',
-					parts,
-					code,
-					text: '',
-				} ) );
-			} ),
+			),
 		[ change.fields ]
 	);
 	const isAll = isOpen || lines.length <= MAX_LINES;
@@ -359,7 +408,7 @@ function ChangeWords( { change }: { change: ChangeData } ) {
 	return (
 		<div className="assistant__words">
 			{ ( isAll ? lines : lines.slice( 0, MAX_LINES ) ).map(
-				( { key, name, parts, code, text } ) => (
+				( { key, name, parts, code, text, image } ) => (
 					<div key={ key } dir="auto">
 						{ name && change.fields.length > 1 && (
 							<span className="assistant__field-name">
@@ -375,6 +424,7 @@ function ChangeWords( { change }: { change: ChangeData } ) {
 							</code>
 						) }
 						{ text }
+						{ image && <ImageText image={ image } /> }
 					</div>
 				)
 			) }
@@ -538,14 +588,41 @@ function Thing( { kind, id }: { kind: string; id: string } ) {
 }
 
 /** One page in a list. */
+/**
+ * A small image, or the icon of a page in its place. Its name is next to it.
+ *
+ * @param props
+ * @param props.url The address. The server only gives the ones of this site.
+ */
+function Picture( { url }: { url: string } ) {
+	const [ failed, setFailed ] = useState( '' );
+	return (
+		<span className="assistant__picture" aria-hidden>
+			{ url && url !== failed ? (
+				<img
+					src={ url }
+					alt=""
+					loading="lazy"
+					onError={ () => setFailed( url ) }
+				/>
+			) : (
+				<Icon icon={ pageIcon } size={ 20 } />
+			) }
+		</span>
+	);
+}
+
 function PageRow( {
 	id,
 	checked,
+	hasChoice,
 	onChange,
 }: {
 	id: string;
 	checked: boolean;
-	/** Null when there is nothing to choose. */
+	/** Whether the person can choose, or did. */
+	hasChoice: boolean;
+	/** Null when nobody can choose anymore. */
 	onChange: ( ( isChecked: boolean ) => void ) | null;
 } ) {
 	const { references, thing } = useAssistant();
@@ -560,15 +637,16 @@ function PageRow( {
 				thing?.kind === 'page' && thing.id === id ? 'is-open' : ''
 			}
 		>
-			{ onChange && (
+			{ hasChoice && (
 				<Checkbox
 					// What nobody can see can not be chosen.
 					checked={ checked && !! page }
-					disabled={ ! page }
+					disabled={ ! page || ! onChange }
 					aria-label={ page?.title ?? __( 'Page' ) }
-					onCheckedChange={ onChange }
+					onCheckedChange={ onChange ?? undefined }
 				/>
 			) }
+			<Picture url={ page?.image ?? '' } />
 			<span className="assistant__page-name" dir="auto">
 				<InlineThing kind="page" id={ id } />
 			</span>
@@ -580,7 +658,7 @@ function PageRow( {
 /** Several pages. The person says with which of them it goes on. */
 function Pages( { ids }: { ids: string[] } ) {
 	const { references } = useAssistant();
-	const choose = useContext( TurnContext );
+	const { choose, chosen } = useContext( TurnContext );
 	const [ left, setLeft ] = useState< string[] >( [] );
 	const unique = [ ...new Set( ids ) ];
 	// Nobody can choose what they do not see, so it does not count.
@@ -602,7 +680,12 @@ function Pages( { ids }: { ids: string[] } ) {
 					<PageRow
 						key={ id }
 						id={ id }
-						checked={ ! left.includes( id ) }
+						checked={
+							chosen
+								? chosen.includes( id )
+								: ! left.includes( id )
+						}
+						hasChoice={ !! ( choose || chosen ) }
 						onChange={
 							choose &&
 							( ( isChecked ) =>
@@ -624,7 +707,9 @@ function Pages( { ids }: { ids: string[] } ) {
 						variant="outline"
 						tone="neutral"
 						disabled={ ! selected.length }
-						onClick={ () => choose( selected ) }
+						onClick={ () =>
+							choose( selected, ready.split( ' ' ).length )
+						}
 					>
 						{ sprintf(
 							/* translators: %d: Number of pages. */

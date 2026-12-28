@@ -112,6 +112,57 @@ class Assistant_Example_Model extends AbstractOpenAiCompatibleTextGenerationMode
 			}
 		}
 
+		if ( preg_match( '/\[\[pages ([\d ]+)\]\]/', $request, $chosen ) ) {
+			if ( ! $results ) {
+				return array(
+					'text' => 'One question first, because only you know it.',
+					'call' => array(
+						'core/person-ask',
+						array(
+							'question' => 'How should the new texts sound?',
+							'choices'  => array( 'Short and plain', 'With all details' ),
+						),
+					),
+				);
+			}
+			if ( ! $has_answer && 'waits_for_person' === ( $results[0]['status'] ?? '' ) ) {
+				return array( 'text' => 'I go on as soon as you have answered.' );
+			}
+			$ids   = array_map( 'intval', explode( ' ', trim( $chosen[1] ) ) );
+			$next  = count( $results ) - 2;
+			$items = array_values( array_filter( $results[1]['items'] ?? array(), static fn( $item ) => in_array( $item['id'], $ids, true ) && ! empty( $item['blocks'][0]['ref'] ) ) );
+			if ( ! isset( $results[1] ) ) {
+				return array( 'call' => array( 'core/content-blocks-query', array( 'where' => array( 'only' => 'no_alt_text' ) ) ) );
+			}
+			if ( isset( $items[ $next ] ) ) {
+				return array(
+					'call' => array(
+						'core/content-blocks-update',
+						array(
+							'where' => array(
+								'type' => $items[ $next ]['type'],
+								'id'   => $items[ $next ]['id'],
+							),
+							'edits' => array(
+								array(
+									'action'     => 'update',
+									'ref'        => $items[ $next ]['blocks'][0]['ref'],
+									'attributes' => array( 'alt' => 'Picture for “' . get_the_title( $items[ $next ]['id'] ) . '”' ),
+								),
+							),
+						),
+					),
+				);
+			}
+			$changes = array();
+			foreach ( array_slice( $results, 2 ) as $result ) {
+				if ( preg_match( '/proposal=(\d+)/', $result['error'] ?? '', $proposal ) ) {
+					$changes[] = "[[change {$proposal[1]}]]";
+				}
+			}
+			return array( 'text' => ( $changes ? "An AI would look at each picture. This example can’t, so it takes the title of the page.\n\n" . implode( "\n\n", $changes ) : 'That did not work: WordPress did not take the texts.' ) );
+		}
+
 		if ( preg_match( '/[“"„\']?([^\s“”"„\']+)[”"\']?\s+(?:to|into|with|by|in|zu|auf|durch)\s+[“"„\']?([^\s“”"„\']+?)[”"\'.!?]*(?:\s|$)/u', $request, $match ) && preg_match( '/\d|["“„\']/u', $match[0] ) ) {
 			list( , $old, $new ) = $match;
 			$pages               = array_values( array_filter( $results[0]['items'] ?? array(), static fn( $item ) => is_int( $item['id'] ) && ! empty( $item['blocks'] ) && in_array( $item['type'], array( 'post', 'page' ), true ) && 'publish' === get_post_status( $item['id'] ) && str_contains( get_post_field( 'post_content', $item['id'] ), $old ) ) );
@@ -150,28 +201,8 @@ class Assistant_Example_Model extends AbstractOpenAiCompatibleTextGenerationMode
 			return array( 'text' => "$text Visitors see {$old} until you publish this.\n\n[[change {$proposal[1]}]]" . ( $others ? "\n\nIt is also in $others." : '' ) );
 		}
 
-		if ( preg_match( '/\[\[pages ([\d ]+)\]\]/', $request, $chosen ) ) {
-			$count = count( explode( ' ', trim( $chosen[1] ) ) );
-			if ( ! $results ) {
-				return array(
-					'text' => 'One question first, because only you know it.',
-					'call' => array(
-						'core/person-ask',
-						array(
-							'question' => 'How should the new texts sound?',
-							'choices'  => array( 'Short and plain', 'With all details' ),
-						),
-					),
-				);
-			}
-			if ( ! $has_answer && 'waits_for_person' === ( $results[0]['status'] ?? '' ) ) {
-				return array( 'text' => 'I go on as soon as you have answered.' );
-			}
-			return array( 'text' => "This is where the example ends. An AI would write the texts for $count " . ( 1 === $count ? 'page' : 'pages' ) . ' now, and each one would be a suggestion that waits for you.' );
-		}
-
 		foreach ( array(
-			'no_alt_text' => array( '/alternative text|alt text/i', 'These have images without an alternative text. Somebody who can not see them does not know what is there.', 'Every image has an alternative text.' ),
+			'no_alt_text' => array( '/alternative text|alt text/i', 'These have images without an alternative text. Somebody who can’t see them doesn’t know what is there.', 'Every image has an alternative text.' ),
 			'unfinished'  => array( '/lead nowhere|broken|unfinished/i', 'These have a button or a link that leads nowhere, or a second main heading.', 'I found no button and no link that leads nowhere.' ),
 		) as $only => list( $pattern, $found, $nothing ) ) {
 			if ( ! preg_match( $pattern, $request ) ) {

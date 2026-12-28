@@ -53,6 +53,7 @@
  *     @type bool   $can_group Optional. Whether an agent can ask this together with others, as one question with a line for
  *                           each. Never for what can not be undone. Default false.
  *     @type string $url     Optional. Where the person can do the same in the admin, when nobody can be asked.
+ *     @type string $own_words     Optional. What the model wrote, without the words around it. Only for its own text.
  *     @type bool   $is_from_model Optional. Whether a model wrote the question. Whoever shows it has to say that WordPress
  *                           does not ask this.
  *     @type string $hint    Optional. What the agent can do instead, when nobody can be asked.
@@ -201,6 +202,8 @@ function _wp_register_person_ask_ability(): void {
 						/* translators: %s: A question. */
 						'message'       => sprintf( __( 'The assistant wants to know: %s' ), '“' . str_replace( array( '“', '”' ), '"', $input['question'] ) . '”' ),
 						'is_from_model' => true,
+						// For a place that belongs to the assistant, where it is clear who asks.
+						'own_words'     => _wp_clean_question( $input['question'] ),
 						'fields'        => array( 'answer' => $field ),
 						'required'      => array( 'answer' ),
 					)

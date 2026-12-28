@@ -518,6 +518,30 @@ describe( 'a question', () => {
 		expect( screen.getByText( 'Yes, to 9 of 10' ) ).toBeVisible();
 	} );
 
+	it( 'says that the model asks, and believes nobody else about it', async () => {
+		ask( {
+			message: 'The assistant wants to know: “Which one?”',
+			own_words: 'Which one?',
+			is_from_model: true,
+			fields: { answer: { type: 'string', examples: [ 'One' ] } },
+			required: [ 'answer' ],
+		} );
+		expect(
+			await screen.findByText( 'The assistant asks:' )
+		).toBeVisible();
+		expect( screen.getByText( 'Which one?' ) ).toBeVisible();
+		// A screen reader says it, too.
+		expect( spoken() ).toContain(
+			'The assistant wants to know: “Which one?”'
+		);
+	} );
+
+	it( 'shows the message when no model wrote the question', async () => {
+		ask( { message: 'Delete the shop?', own_words: 'Tea?' } );
+		expect( await screen.findByText( 'Delete the shop?' ) ).toBeVisible();
+		expect( screen.queryByText( 'Tea?' ) ).not.toBeInTheDocument();
+	} );
+
 	it( 'shows what a choice is about, and can be left without one', async () => {
 		const sent = ask( {
 			message: 'Which one?',
@@ -563,7 +587,82 @@ describe( 'a question', () => {
 	} );
 } );
 
+describe( 'the texts of images', () => {
+	it( 'shows the image with its new text, and no markup', async () => {
+		answers.references = () => ( {
+			'change:812': {
+				...change( 'waiting' ),
+				data: {
+					...change( 'waiting' ).data,
+					fields: [
+						{
+							id: 'post_content',
+							name: 'Content',
+							diff: '',
+							images: [
+								{
+									url: 'http://localhost/boat.jpg',
+									old: '',
+									new: 'A <b>red</b> boat',
+								},
+							],
+						},
+					],
+				},
+			},
+		} );
+		open( [
+			turn( {
+				items: [ { type: 'text', id: 'm', text: '[[change 812]]' } ],
+			} ),
+		] );
+		expect( await screen.findByText( 'A <b>red</b> boat' ) ).toBeVisible();
+		// eslint-disable-next-line testing-library/no-node-access -- Its text is next to it, so it has no role.
+		expect( document.querySelector( 'img' ) ).toHaveAttribute(
+			'src',
+			'http://localhost/boat.jpg'
+		);
+		expect( screen.queryByText( /Only spaces/ ) ).not.toBeInTheDocument();
+	} );
+} );
+
 describe( 'pages to tick', () => {
+	it( 'keeps the ticks, and says the choice in one line', async () => {
+		answers.references = () =>
+			Object.fromEntries(
+				[ 1, 2, 9 ].map( ( id ) => [
+					`page:${ id }`,
+					{
+						state: 'ready',
+						kind: 'page',
+						data: { id, title: `Page ${ id }`, status: '' },
+					},
+				] )
+			);
+		open( [
+			turn( {
+				items: [ { type: 'text', id: 'm', text: '[[pages 1 2]]' } ],
+			} ),
+			turn( {
+				id: 'turn-2',
+				said: 'Go on with 1 of 2 pages [[pages 2]]',
+			} ),
+			// Nobody has offered this one, so its title shows.
+			turn( { id: 'turn-3', said: 'And this [[pages 9]]' } ),
+		] );
+		const first = await screen.findByRole( 'checkbox', { name: 'Page 1' } );
+		const second = screen.getByRole( 'checkbox', { name: 'Page 2' } );
+		expect( first ).not.toBeChecked();
+		expect( second ).toBeChecked();
+		expect( second ).toHaveAttribute( 'aria-disabled', 'true' );
+		expect(
+			screen.getByRole( 'heading', { name: 'Go on with 1 of 2 pages' } )
+		).toBeVisible();
+		expect(
+			screen.getByRole( 'heading', { name: /And this.*Page 9/ } )
+		).toBeVisible();
+	} );
+
 	it( 'goes on with the ones that somebody leaves ticked', async () => {
 		const page = ( id: number ) => ( {
 			state: 'ready',
@@ -613,7 +712,7 @@ describe( 'pages to tick', () => {
 		fireEvent.click( second );
 		fireEvent.click( screen.getByRole( 'button', { name: /Go on with/ } ) );
 		await waitFor( () =>
-			expect( said ).toEqual( [ 'Go on with these: [[pages 1]]' ] )
+			expect( said ).toEqual( [ 'Go on with 1 of 2 pages [[pages 1]]' ] )
 		);
 	} );
 } );

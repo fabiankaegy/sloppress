@@ -254,6 +254,59 @@ class Tests_REST_wpRestReferencesController extends WP_UnitTestCase {
 	}
 
 	/** Returns what can go into the editor from a proposal. */
+	/** Only an image of this site shows, and the one without a text comes first. */
+	public function test_the_image_of_a_page(): void {
+		$uploads = wp_get_upload_dir()['baseurl'];
+		$html    = static fn( string $src, string $alt ): string => "<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"{$src}\" alt=\"{$alt}\"/></figure>\n<!-- /wp:image -->\n\n";
+		$save    = function ( string $content ): string {
+			wp_update_post(
+				array(
+					'ID'           => self::$page,
+					'post_content' => wp_slash( $content ),
+				)
+			);
+			return $this->resolve( 'page:' . self::$page )['data']['image'];
+		};
+		$this->see( array( 'page:' . self::$page ) );
+		$this->assertSame( '', $save( '<p>No image</p>' ) );
+		$this->assertSame( '', $save( $html( 'https://evil.example/a.jpg?secret', '' ) ) );
+		$this->assertSame( '', $save( $html( "$uploads.evil.example/a.jpg", '' ) ) );
+		$this->assertSame( "$uploads/a.jpg", $save( $html( "$uploads/a.jpg", 'A boat' ) ) );
+		$this->assertSame( "$uploads/b.jpg", $save( $html( "$uploads/a.jpg", 'A boat' ) . $html( "$uploads/b.jpg", '' ) ) );
+	}
+
+	/** The images are all of the change, or there is none. */
+	public function test_the_texts_of_images(): void {
+		$url = wp_get_upload_dir()['baseurl'] . '/a.jpg';
+		$old = "<p>One</p><img class=\"x\" src=\"{$url}\" alt=\"\"/><img src=\"https://other.example/b.jpg\" alt=\"Old\"/>";
+		$get = static fn( string $to ): array => _wp_get_changed_image_texts( $old, $to );
+		$new = str_replace( 'alt=""', 'alt="A boat"', $old );
+		$this->assertSame(
+			array(
+				array(
+					'url' => $url,
+					'old' => '',
+					'new' => 'A boat',
+				),
+			),
+			$get( $new )
+		);
+		$this->assertSame( '', $get( str_replace( 'Old', 'New', $old ) )[0]['url'], 'Nothing loads from another server.' );
+		foreach ( array(
+			'a word'           => str_replace( 'One', 'Two', $new ),
+			'the address'      => str_replace( 'a.jpg', 'c.jpg', $new ),
+			'an attribute'     => str_replace( 'class="x"', 'class="y"', $new ),
+			'a handler'        => str_replace( 'alt="A boat"', 'alt="A boat" onerror="x"', $new ),
+			'another image'    => $new . '<img src="c.jpg" alt=""/>',
+			'one less'         => preg_replace( '/<img src="https[^>]+>/', '', $new ),
+			'no text at all'   => str_replace( ' alt=""', '', $old ),
+			'an unseen letter' => str_replace( 'A boat', "A\u{200B} boat", $new ),
+			'the same'         => $old,
+		) as $what => $to ) {
+			$this->assertSame( array(), $get( $to ), $what );
+		}
+	}
+
 	private function get_edits( string $before, string $after, array $more = array() ): array {
 		$page     = self::factory()->post->create(
 			array(

@@ -42,6 +42,8 @@ export interface PersonQuestion {
 	required?: string[];
 	is_destructive?: boolean;
 	is_from_model?: boolean;
+	/** What the model wrote. The message has the same, and says who asks. */
+	own_words?: string;
 	/** What the model says that is not done. */
 	missing?: string;
 	/** Several things with one answer. Each one can be left out. */
@@ -116,6 +118,14 @@ export function describeAnswer( answer: any, items: unknown[] = [] ): string {
 }
 
 /**
+ * Returns the question as a sentence. Only a model has words of its own, and whoever shows them says that it asks.
+ *
+ * @param question The question.
+ */
+const getWords = ( question: PersonQuestion ) =>
+	( question.is_from_model && question.own_words ) || question.message;
+
+/**
  * Something that waits for the person. It shows everything that WordPress says about it, because the answer counts for
  * all of that.
  *
@@ -130,7 +140,7 @@ function OpenQuestion( {
 	question: PersonQuestion;
 	onAnswer: ( answer: unknown ) => void;
 } ) {
-	const { message, parts, required = [], items = [] } = question;
+	const { parts, required = [], items = [] } = question;
 	const fields = Object.entries( question.fields ?? {} );
 	const isBoolean = question.schema?.type === 'boolean';
 	const [ values, setValues ] = useState< Values >( {} );
@@ -172,7 +182,7 @@ function OpenQuestion( {
 	const selected = items
 		.map( ( { id } ) => id )
 		.filter( ( id ) => ! left.includes( id ) );
-	const heading = parts?.heading ?? message;
+	const heading = parts?.heading ?? getWords( question );
 	const [ [ onlyName, onlyField ] = [] ] = fields;
 	const examples =
 		fields.length === 1
@@ -180,6 +190,11 @@ function OpenQuestion( {
 			: undefined;
 	const about = (
 		<>
+			{ question.is_from_model && (
+				<p className="assistant__hint">
+					{ __( 'The assistant asks:' ) }
+				</p>
+			) }
 			{ parts && question.asker && (
 				<p className="assistant__hint">{ question.asker }</p>
 			) }
@@ -439,7 +454,7 @@ export function Question( {
 			: describeAnswer( answer, question.items );
 	return (
 		<p className="assistant__answered" dir="auto">
-			{ question.parts?.heading ?? question.message }{ ' ' }
+			{ question.parts?.heading ?? getWords( question ) }{ ' ' }
 			<strong>{ said }</strong>
 		</p>
 	);

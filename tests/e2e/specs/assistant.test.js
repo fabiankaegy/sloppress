@@ -108,6 +108,14 @@ test.describe( 'The assistant', () => {
 		await done.getByRole( 'button', { name: 'Undo' } ).click();
 		await expect( panel.getByText( 'Undone' ) ).toBeVisible();
 		expect( await getText( requestUtils ) ).toContain( price );
+
+		// The bar below the page does not say that it is still published.
+		await panel
+			.getByRole( 'article' )
+			.getByRole( 'button', { name: 'The shop' } )
+			.click();
+		await expect( stage.getByText( 'Undone' ) ).toBeVisible();
+		await expect( stage.getByText( 'Published' ) ).toHaveCount( 0 );
 	} );
 
 	test( 'puts words into the post that is open, and not over other ones', async ( {
@@ -178,7 +186,16 @@ test.describe( 'The assistant', () => {
 		await panel.getByRole( 'button', { name: /^Go on with/ } ).click();
 		await panel.getByRole( 'button', { name: 'Short and plain' } ).click();
 		await expect(
-			panel.getByText( 'This is where the example ends.' )
+			panel.getByRole( 'heading', { name: 'Go on with 1 of 1 page' } )
+		).toBeVisible();
+		await expect(
+			panel.getByRole( 'checkbox', { name: 'Our boat' } )
+		).toBeDisabled();
+		await expect(
+			panel.getByText( 'Picture for “Our boat”' )
+		).toBeVisible();
+		await expect(
+			panel.getByRole( 'button', { name: 'Publish' } )
 		).toBeVisible();
 	} );
 

@@ -5,7 +5,7 @@ import { closeSmall } from '@wordpress/icons';
 import { ButtonLink, IconButton } from '@wordpress/ui';
 import { useAssistant } from './context';
 import { getKey } from './markdown';
-import { getNote, getPreviewUrl, useChangeActions } from './parts';
+import { getNote, getPreviewUrl, getStatus, useChangeActions } from './parts';
 import { showPlace } from './place';
 import { useReference } from './references';
 import type { ChangeData, PageData, Thing } from './types';
@@ -23,7 +23,9 @@ function ChangeFooter( { change }: { change: ChangeData } ) {
 					? __(
 							'Visitors see this page until you publish the change'
 						)
-					: change.details
+					: // Who has decided is not true anymore after that.
+						( change.status !== 'undone' && change.details ) ||
+						getStatus( change.status )
 			}
 			details={ getNote( change, problems ) }
 		>

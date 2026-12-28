@@ -445,6 +445,16 @@ export function readReferences( text: string ): ( string | Reference )[] {
 }
 
 /**
+ * Returns the pages in the lists of a text, such as `[[pages 12 34]]`.
+ *
+ * @param text The text.
+ */
+export const getListedPages = ( text: string ): string[] =>
+	readReferences( text ).flatMap( ( piece ) =>
+		typeof piece !== 'string' && piece.kind === 'pages' ? piece.ids : []
+	);
+
+/**
  * Returns what a text refers to, such as `page:149`, each once.
  *
  * @param blocks The blocks.
