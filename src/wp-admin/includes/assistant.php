@@ -17,18 +17,28 @@
  * @return bool Whether the user can.
  */
 function wp_has_assistant() {
-	return wp_is_assistant_connected() && current_user_can( 'edit_posts' ) && ! is_network_admin() && ! is_user_admin();
+	return wp_can_ask_assistant() && ! is_network_admin() && ! is_user_admin();
+}
+
+/**
+ * Says whether the current user can ask the assistant something. Without that, they can still read what they have asked.
+ *
+ * @return bool Whether the user can.
+ */
+function wp_can_ask_assistant() {
+	return wp_is_assistant_connected() && current_user_can( 'edit_posts' );
 }
 
 /**
  * Adds the button and the place for the panel to a screen.
  */
 function wp_assistant_init() {
-	if ( ! wp_has_assistant() ) {
+	if ( wp_has_assistant() ) {
+		// Next to the notifications.
+		add_action( 'admin_bar_menu', 'wp_admin_bar_assistant_item', 9992 );
+	} elseif ( 'admin_page_assistant' !== get_current_screen()->id ) {
 		return;
 	}
-	// Next to the notifications.
-	add_action( 'admin_bar_menu', 'wp_admin_bar_assistant_item', 9992 );
 	add_action( 'wp_after_admin_bar_render', 'wp_assistant_print_layout_script' );
 	add_action( 'admin_print_footer_scripts', 'wp_assistant_print_config', 20 );
 
@@ -61,7 +71,7 @@ function wp_admin_bar_assistant_item( $wp_admin_bar ) {
  */
 function wp_assistant_print_layout_script() {
 	wp_print_inline_script_tag(
-		"try { document.documentElement.classList.toggle( 'has-assistant', 'open' === sessionStorage.getItem( 'wp-assistant-panel' ) ); } catch {}",
+		"try { document.documentElement.classList.toggle( 'has-assistant', document.body.classList.contains( 'admin_page_assistant' ) || 'open' === sessionStorage.getItem( 'wp-assistant-panel' ) ); } catch {}",
 		array( 'id' => 'wp-admin-app-assistant-layout' )
 	);
 }
@@ -75,6 +85,8 @@ function wp_assistant_print_config() {
 		wp_json_encode(
 			array(
 				'scripts'     => wp_admin_app_resolve_bundle_entries( wp_scripts(), 'wp-admin-app-assistant' ),
+				'canAsk'      => wp_can_ask_assistant(),
+				'pageUrl'     => admin_url( 'admin.php?page=assistant' ),
 				'suggestions' => wp_get_assistant_suggestions(),
 				// It works in both directions, so there is no other version for right-to-left languages.
 				'style'       => add_query_arg( 'ver', wp_styles()->default_version, includes_url( "css/dist/admin-app-assistant/style$suffix.css" ) ),

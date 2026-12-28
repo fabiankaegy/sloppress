@@ -197,6 +197,24 @@ class Ai_Client_Assistant_Test extends WP_UnitTestCase {
 		$this->assertNotContains( 'core/user-create', $names );
 	}
 
+	public function test_the_page_with_all_requests_is_only_about_the_own_ones(): void {
+		$said = wp_say_in_conversation( 'What did I publish last?', array( 'type' => 'core/assistant' ) );
+		$this->assertNotWPError( $said );
+		$screen = wp_admin_app_get_assistant_requests_screen();
+		$this->assertTrue( $screen['canAsk'] );
+		$this->assertSame( array( 'What did I publish last?' ), wp_list_pluck( $screen['requests'], 'title' ) );
+
+		// Without an AI, the person still has what they wrote.
+		remove_filter( 'wp_is_assistant_connected', '__return_true' );
+		add_filter( 'wp_is_assistant_connected', '__return_false' );
+		$screen = wp_admin_app_get_assistant_requests_screen();
+		$this->assertFalse( $screen['canAsk'] );
+		$this->assertCount( 1, $screen['requests'] );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( array(), wp_admin_app_get_assistant_requests_screen()['requests'] );
+	}
+
 	public function test_a_page_of_the_site_does_not_look_for_an_ai(): void {
 		remove_all_filters( 'wp_is_assistant_connected' );
 		$looks = new MockAction();
@@ -211,5 +229,35 @@ class Ai_Client_Assistant_Test extends WP_UnitTestCase {
 		$this->assertFalse( WP_Run_Types_Registry::get_instance()->has_conversations() );
 		add_filter( 'wp_is_assistant_connected', '__return_true', 20 );
 		$this->assertTrue( WP_Run_Types_Registry::get_instance()->has_conversations() );
+	}
+
+	public function test_the_list_says_what_waits_and_what_was_said_last(): void {
+		$first = $this->say( 'Change €28 to €32' );
+		$this->say( 'Change €28 to €35', $first['id'] );
+		$this->say( 'What did I publish last?' );
+		$list = array_column( wp_admin_app_get_assistant_requests(), null, 'title' );
+
+		$this->assertSame( 1, $list['Change €28 to €32']['decide'], 'The second suggestion took the place of the first.' );
+		$this->assertSame( 'Change €28 to €35', $list['Change €28 to €32']['last'] );
+		$this->assertSame( 0, $list['What did I publish last?']['decide'] );
+		$this->assertSame( '', $list['What did I publish last?']['last'] );
+
+		wp_delete_post_revision( wp_get_proposals()[0] );
+		$list = array_column( wp_admin_app_get_assistant_requests(), null, 'title' );
+		$this->assertSame( 0, $list['Change €28 to €32']['decide'] );
+	}
+
+	public function test_only_the_own_profile_leads_to_the_requests(): void {
+		$person = wp_get_current_user();
+		$get    = static fn( WP_User $user ): string => get_echo( 'wp_admin_app_print_assistant_requests_row', array( $user ) );
+		$this->assertSame( '', $get( $person ), 'Not without a request.' );
+
+		$this->say( 'What did I publish last?' );
+		$this->assertStringContainsString( 'Requests to the assistant: 1', $get( $person ) );
+		add_filter( 'wp_is_assistant_connected', '__return_false', 20 );
+		$this->assertStringContainsString( 'Requests to the assistant: 1', $get( $person ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( '', $get( $person ) );
 	}
 }

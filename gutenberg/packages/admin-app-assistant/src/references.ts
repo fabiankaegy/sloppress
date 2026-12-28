@@ -178,6 +178,12 @@ export function createReferences( getConversation: () => string ) {
 				} );
 				versions.set( key, versions.get( key )! + 1 );
 				set( key, answer.reference );
+				// The page with all requests says how many suggestions wait.
+				document.dispatchEvent(
+					new window.CustomEvent( 'wp-assistant-changed', {
+						detail: { id: getConversation() },
+					} )
+				);
 				return answer;
 			} catch ( error ) {
 				// Somebody else can have decided, or the page is another one now.

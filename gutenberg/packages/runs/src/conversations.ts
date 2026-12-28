@@ -88,6 +88,8 @@ export interface ConversationSummary {
 	/** Whether it needs an answer, also while it goes on with the rest. */
 	question: boolean;
 	changed: number;
+	/** The last words of the person, shortened. Empty when they only said the title. */
+	last: string;
 }
 
 /** Where the person is. */

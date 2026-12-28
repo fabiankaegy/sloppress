@@ -1,7 +1,7 @@
 import { createRoot } from '@wordpress/element';
 import { createAssistant } from './conversation';
 import { Panel } from './panel';
-import type { Context } from './types';
+import type { Context, Settings } from './types';
 
 const ID_KEY = 'wp-assistant';
 
@@ -27,17 +27,17 @@ function getContext(): Context | null {
 /**
  * Shows the assistant. `assistant.js` calls it when somebody opens the panel for the first time.
  *
- * @param element     The panel.
- * @param stage       The element for a page next to it.
- * @param onClose     Closes the panel.
- * @param suggestions Questions to start with.
+ * @param element  The panel.
+ * @param stage    The element for a page next to it.
+ * @param onClose  Closes the panel.
+ * @param settings What the server says about the assistant.
  * @return What opens and closes it.
  */
 export function mount(
 	element: HTMLElement,
 	stage: HTMLElement,
 	onClose: () => void,
-	suggestions: string[] = []
+	settings: Settings
 ) {
 	const assistant = createAssistant( ( id ) =>
 		// The next page has the same one, and another tab does not.
@@ -48,13 +48,28 @@ export function mount(
 		root.render(
 			<Panel
 				assistant={ assistant }
-				suggestions={ suggestions }
+				settings={ settings }
 				stage={ stage }
 				isOpen={ isOpen }
 				getContext={ getContext }
 				onClose={ onClose }
 			/>
 		);
+	let last = '';
+	assistant.subscribe( () => {
+		// For the page with all requests.
+		const { conversation } = assistant.getState();
+		const id = conversation?.id ?? '';
+		const next = `${ id } ${ conversation?.turns.at( -1 )?.state }`;
+		if ( next !== last ) {
+			last = next;
+			document.dispatchEvent(
+				new window.CustomEvent( 'wp-assistant-changed', {
+					detail: { id },
+				} )
+			);
+		}
+	} );
 	const id = window.sessionStorage.getItem( ID_KEY );
 	if ( id ) {
 		assistant.open( id );

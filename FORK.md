@@ -1495,7 +1495,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 
 **Intent:** Somebody asks for something next to what is open, and reads the answer like a letter. A page, a change or a question in it is the real thing, with its real buttons. A chat with bubbles would be a second place that says how the site is, and could be wrong.
 
-- **It needs an AI that writes text** (`wp_is_assistant_connected()`). Without one, there is no button, no route for it and no file. A screen with the panel closed has one small script more. Everything else loads when somebody opens it.
+- **It needs an AI that writes text** (`wp_is_assistant_connected()`). Without one, there is no button and no file, except on the page with all requests. A screen with the panel closed has one small script more. Everything else loads when somebody opens it.
 - **The words of the person are the heading,** and the answer is normal text below it. There are no faces, no bubbles and no box in a corner.
 - **The model writes Markdown and references,** such as `[[page 149]]` and `[[change 812]]`. It never writes a title, a state or a button. WordPress looks each one up for the person who reads, each time, with the rights of now (`references.php`). So an old text never shows more than its reader may see, and always the current state.
 - **Only what the conversation has seen** can be a reference: what an ability returned or made. A text that the model has read can not bring about anything else. Something that nobody has seen and something that does not exist get the same answer.
@@ -1509,6 +1509,8 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **Nothing of a proposal is rendered.** The page next to the text is the one that visitors see now, without its scripts, at the place of the change. The old and the new words are text.
 - **WordPress shows what the model leaves out:** a proposal that the text does not name is below it. So a model can not hide that something waits.
 - **"Make it €35 instead" replaces the suggestion** of the same conversation. Another conversation has its own.
+- **One assistant in two sizes.** The page with all requests (`admin.php?page=assistant`) is a list in the admin app, and the text is the same panel next to it, only wide. So there is no second state and no second component for the text. The list and the panel only know each other by two events, `wp-assistant-show` and `wp-assistant-changed`. "Download all" makes a file of everything, and deleting is for good.
+- **Without an AI,** this page still works, so that people can read, download and delete what they wrote. Then it is the only screen that has the panel, without a field. It is in no menu. The command palette leads there, and the profile of the person, as soon as they have asked something.
 - **A question shows all that WordPress says about it,** because the answer counts for all of that. Several things in one question can be left out one by one, and nobody can agree before all of them showed, nor with a click or a key that began before that, nor in the first half second after it. Likely answers are buttons, and "Something else…" opens a field. A question from the model says that it is one.
 - **`[[pages 12 34]]` is a list to tick.** "Go on with 2 pages" sends the same reference as words of the person, so it is no permission: each change needs its own yes as always. Only the newest answer has the checkboxes.
 - **The focus is never on nothing:** After a click on something that goes away, it is in the field. With a finger it stays away from there, because the keyboard would cover the text.
@@ -1517,9 +1519,9 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **To try it without an AI:** the plugin in `tools/slopfork/assistant-example/` has answers that are written in advance, and works on the real pages. Copy it into the plugins of a site.
 - **A new kind of reference** needs an entry in `_wp_register_core_reference_kinds()` with its rights, its component in `parts.tsx`, and a line in the instructions. There is no public function for plugins yet.
 
-**PHP:** `src/wp-includes/assistant.php` has the instructions and the abilities, `references.php` and `rest-api/endpoints/class-wp-rest-references-controller.php` next to it the things in the text. `src/wp-admin/includes/assistant.php` has the button and the place for the panel. Undo and the check of the lock moved from `admin-app-changes.php` to `changes.php` and `proposals.php`, so that both screens do the same.
+**PHP:** `src/wp-includes/assistant.php` has the instructions and the abilities, `references.php` and `rest-api/endpoints/class-wp-rest-references-controller.php` next to it the things in the text. `src/wp-admin/includes/assistant.php` has the button and the place for the panel, and `admin-app-assistant-requests.php` next to it the page. Undo and the check of the lock moved from `admin-app-changes.php` to `changes.php` and `proposals.php`, so that both screens do the same.
 
-**JavaScript:** `gutenberg/packages/admin-app-assistant/`, and `src/js/_enqueues/admin/assistant.js`, which loads it. The parts are the ones in `gutenberg/packages/admin-ui/src/change/`.
+**JavaScript:** `gutenberg/packages/admin-app-assistant/`, `src/js/_enqueues/admin/assistant.js`, which loads it, and `gutenberg/routes/admin-screen/assistant-requests/`. The parts are the ones in `gutenberg/packages/admin-ui/src/change/`.
 
 **Tests:** `Ai_Client_Assistant_Test.php` and `Ai_Client_AssistantSecurityReview_Test.php` in `tests/phpunit/tests/ai-client/`, `tests/phpunit/tests/rest-api/wpRestReferencesController.php`, `tests/e2e/specs/assistant.test.js`, and `src/test/` in the package.
 

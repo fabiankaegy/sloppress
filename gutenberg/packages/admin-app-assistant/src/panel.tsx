@@ -8,8 +8,8 @@ import {
 	useSyncExternalStore,
 } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { closeSmall, plus } from '@wordpress/icons';
-import { Button, IconButton } from '@wordpress/ui';
+import { closeSmall, fullscreen, plus } from '@wordpress/icons';
+import { Button, ButtonLink, Icon, IconButton } from '@wordpress/ui';
 import {
 	describeState,
 	isOver,
@@ -21,7 +21,10 @@ import { Field } from './field';
 import { Scroller } from './scroller';
 import { Stage } from './stage';
 import { TurnView } from './turn';
-import type { Context as OpenContext, Thing } from './types';
+import type { Context as OpenContext, Settings, Thing } from './types';
+
+/** How many older requests the empty panel has. The page has all of them. */
+const MAX_REQUESTS = 5;
 
 /** Longer answers are only announced, and not read out. */
 const MAX_SPOKEN = 400;
@@ -108,9 +111,11 @@ function focusField( field: HTMLElement | null ) {
 function OlderRequests( {
 	assistant,
 	list,
+	pageUrl,
 }: {
 	assistant: Assistant;
 	list: AssistantState[ 'list' ];
+	pageUrl: string;
 } ) {
 	if ( ! list?.length ) {
 		return null;
@@ -119,7 +124,7 @@ function OlderRequests( {
 		<nav className="assistant__list" aria-label={ __( 'Older requests' ) }>
 			<h3>{ __( 'Older requests' ) }</h3>
 			<ul>
-				{ list.map( ( conversation ) => {
+				{ list.slice( 0, MAX_REQUESTS ).map( ( conversation ) => {
 					const status = describeState( conversation );
 					return (
 						<li key={ conversation.id }>
@@ -147,6 +152,9 @@ function OlderRequests( {
 					);
 				} ) }
 			</ul>
+			{ list.length > MAX_REQUESTS && (
+				<a href={ pageUrl }>{ __( 'All requests' ) }</a>
+			) }
 		</nav>
 	);
 }
@@ -179,23 +187,23 @@ function Suggestions( {
  * The assistant next to what is open.
  *
  * @param props
- * @param props.assistant   The conversation.
- * @param props.suggestions Questions to start with.
- * @param props.stage       The element for a page next to the text.
- * @param props.isOpen      Whether the panel is open.
- * @param props.getContext  Returns what is open on the screen.
- * @param props.onClose     Closes the panel.
+ * @param props.assistant  The conversation.
+ * @param props.settings   What the server says about the assistant.
+ * @param props.stage      The element for a page next to the text.
+ * @param props.isOpen     Whether the panel is open.
+ * @param props.getContext Returns what is open on the screen.
+ * @param props.onClose    Closes the panel.
  */
 export function Panel( {
 	assistant,
-	suggestions,
+	settings: { canAsk, pageUrl, suggestions },
 	stage,
 	isOpen,
 	getContext,
 	onClose,
 }: {
 	assistant: Assistant;
-	suggestions: string[];
+	settings: Settings;
 	stage: HTMLElement;
 	isOpen: boolean;
 	getContext: () => OpenContext | null;
@@ -245,6 +253,12 @@ export function Panel( {
 		}
 	}, [ isOpen, id === '' ] ); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect( () => {
+		// On the page with all requests, the panel is large. Next to something else, it has its usual width.
+		const { classList } = document.documentElement;
+		classList.toggle( 'has-assistant-stage', !! thing );
+		return () => classList.remove( 'has-assistant-stage' );
+	}, [ thing ] );
+	useEffect( () => {
 		if ( isOpen && isNew ) {
 			void assistant.loadList();
 		}
@@ -258,6 +272,20 @@ export function Panel( {
 			document.removeEventListener( 'visibilitychange', refresh );
 	}, [ isOpen, assistant ] );
 
+	const field = canAsk ? (
+		<Field
+			assistant={ assistant }
+			state={ state }
+			getContext={ getContext }
+			inputRef={ inputRef }
+		/>
+	) : (
+		<p className="assistant__no-ai">
+			{ __(
+				'No AI is connected to this site. You can still read what you have asked.'
+			) }
+		</p>
+	);
 	return (
 		<Context.Provider value={ context }>
 			<div
@@ -277,7 +305,20 @@ export function Panel( {
 							? conversation.title
 							: __( 'Assistant' ) }
 					</h2>
-					{ ! isNew && (
+					<ButtonLink
+						className="assistant__to-page"
+						size="compact"
+						variant="minimal"
+						tone="neutral"
+						href={ pageUrl }
+						// It is not on the page that it leads to.
+						onClick={ () => focusField( inputRef.current ) }
+						aria-label={ __( 'Open as a page' ) }
+						title={ __( 'Open as a page' ) }
+					>
+						<Icon icon={ fullscreen } />
+					</ButtonLink>
+					{ ! isNew && canAsk && (
 						<IconButton
 							size="compact"
 							variant="minimal"
@@ -304,22 +345,23 @@ export function Panel( {
 						{ loadError && (
 							<p className="assistant__problem">{ loadError }</p>
 						) }
-						<Field
+						{ field }
+						{ canAsk && (
+							<Suggestions
+								suggestions={ suggestions }
+								onAsk={ ( text ) =>
+									void assistant.send(
+										text,
+										getContext() ?? undefined
+									)
+								}
+							/>
+						) }
+						<OlderRequests
 							assistant={ assistant }
-							state={ state }
-							getContext={ getContext }
-							inputRef={ inputRef }
+							list={ list }
+							pageUrl={ pageUrl }
 						/>
-						<Suggestions
-							suggestions={ suggestions }
-							onAsk={ ( text ) =>
-								void assistant.send(
-									text,
-									getContext() ?? undefined
-								)
-							}
-						/>
-						<OlderRequests assistant={ assistant } list={ list } />
 					</div>
 				) : (
 					<>
@@ -342,6 +384,7 @@ export function Panel( {
 									key={ turn.id }
 									turn={ turn }
 									isLast={
+										canAsk &&
 										index === conversation.turns.length - 1
 									}
 									assistant={ assistant }
@@ -364,12 +407,7 @@ export function Panel( {
 								</p>
 							) }
 						</Scroller>
-						<Field
-							assistant={ assistant }
-							state={ state }
-							getContext={ getContext }
-							inputRef={ inputRef }
-						/>
+						{ field }
 					</>
 				) }
 			</div>

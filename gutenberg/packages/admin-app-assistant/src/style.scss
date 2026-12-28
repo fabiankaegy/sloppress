@@ -46,6 +46,29 @@
 	}
 }
 
+.assistant__no-ai {
+	padding: var(--wpds-dimension-padding-xl);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: var(--wp-admin-text-body);
+}
+
+/* On the page with all requests, the list is next to the panel. */
+.has-assistant-page {
+	.assistant__to-page,
+	.assistant__list {
+		display: none;
+	}
+
+	.assistant__bottom,
+	.assistant__start,
+	.assistant__no-ai {
+		box-sizing: border-box;
+		width: 100%;
+		max-width: 628px;
+		margin-inline: auto;
+	}
+}
+
 /* ── The text ── */
 
 .assistant__scroll {
@@ -113,6 +136,10 @@
 		color: var(--wpds-color-foreground-content-neutral-weak);
 		font: var(--wp-admin-text-small);
 	}
+}
+
+.assistant__chosen {
+	display: block;
 }
 
 .assistant__text {
@@ -688,6 +715,15 @@
 }
 
 .assistant__list {
+	> a {
+		display: block;
+		padding:
+			var(--wpds-dimension-padding-sm)
+			var(--wpds-dimension-padding-2xl);
+		color: inherit;
+		font: var(--wp-admin-text-label);
+	}
+
 	ul {
 		list-style: none;
 	}
