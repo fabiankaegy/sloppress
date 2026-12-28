@@ -138,6 +138,10 @@
 	}
 }
 
+.assistant__chosen {
+	display: block;
+}
+
 .assistant__text {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);

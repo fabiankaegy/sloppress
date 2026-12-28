@@ -300,15 +300,14 @@ test.describe( 'The assistant', () => {
 		await page.reload();
 		const list = page.getByRole( 'grid' );
 		const row = list.getByRole( 'row' ).filter( { hasText: name } );
-		await row.getByText( name ).click();
+		await row.getByRole( 'button', { name } ).first().click();
 		await expect(
 			panel.getByRole( 'button', { name: 'Publish' } )
 		).toBeVisible();
 
 		const downloading = page.waitForEvent( 'download' );
 		await page
-			.getByRole( 'button', { name: 'More actions' } )
-			.first()
+			.getByRole( 'button', { name: 'Options', exact: true } )
 			.click();
 		await page.getByRole( 'menuitem', { name: 'Download all' } ).click();
 		const file = await ( await downloading ).path();

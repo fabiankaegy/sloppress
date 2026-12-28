@@ -13,6 +13,13 @@ export const Said = ( { text }: { text: string } ) =>
 		typeof piece === 'string' ? (
 			<Fragment key={ index }>{ piece }</Fragment>
 		) : (
-			<InlinePart key={ index } reference={ piece } />
+			piece.ids.map( ( id ) => (
+				<span
+					key={ `${ index }-${ id }` }
+					className="assistant__chosen"
+				>
+					<InlinePart reference={ { ...piece, ids: [ id ] } } />
+				</span>
+			) )
 		)
 	);
