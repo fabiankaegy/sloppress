@@ -208,19 +208,35 @@ function _wp_resolve_page_reference( int $id ): array {
  * @return string The address, or an empty string.
  */
 function _wp_get_local_image_url( WP_HTML_Tag_Processor $img ): string {
-	$src     = $img->get_attribute( 'src' );
-	$uploads = wp_get_upload_dir()['baseurl'];
-	if ( ! is_string( $src ) || ! str_starts_with( $src, "$uploads/" ) ) {
+	$src = $img->get_attribute( 'src' );
+	// Browsers leave out some letters, as this does. So it comes before the check.
+	$src = is_string( $src ) ? sanitize_url( $src, array( 'http', 'https' ) ) : '';
+	if ( ! _wp_is_file_in_uploads( $src ) ) {
 		return '';
 	}
 	// The class only says which image it is. Anybody can write another number there, so the file has to be the same.
 	$id   = preg_match( '/(?:^|\s)wp-image-(\d+)(?:\s|$)/', (string) $img->get_attribute( 'class' ), $match ) ? (int) $match[1] : 0;
-	$file = $id ? (string) get_post_meta( $id, '_wp_attached_file', true ) : '';
-	if ( '' !== $file && str_starts_with( $src, "$uploads/" . preg_replace( '/(-scaled)?\.[^.]+$/', '', $file ) ) ) {
+	$meta = $id ? wp_get_attachment_metadata( $id ) : false;
+	if ( $meta && wp_image_file_matches_image_meta( $src, $meta, $id ) ) {
 		$small = wp_get_attachment_image_url( $id, 'thumbnail' );
 		$src   = $small ? $small : $src;
 	}
-	return sanitize_url( $src, array( 'http', 'https' ) );
+	return $src;
+}
+
+/**
+ * Says whether an address is a file of the uploads, and not another address of the site that only starts like one.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $url The address.
+ * @return bool Whether it is.
+ */
+function _wp_is_file_in_uploads( string $url ): bool {
+	$uploads = wp_get_upload_dir()['baseurl'] . '/';
+	$path    = rawurldecode( substr( $url, strlen( $uploads ) ) );
+	return str_starts_with( $url, $uploads ) && ! preg_match( '#[?\#\\\\]|(^|/)\.\.?(/|$)#', $path );
 }
 
 /**
@@ -235,7 +251,8 @@ function _wp_get_local_image_url( WP_HTML_Tag_Processor $img ): string {
  */
 function _wp_get_reference_image( WP_Post $post ): string {
 	$first = '';
-	$img   = new WP_HTML_Tag_Processor( $post->post_content );
+	// Visitors do not get all of the content, such as a block that somebody has hidden.
+	$img = new WP_HTML_Tag_Processor( current_user_can( 'edit_post', $post->ID ) ? $post->post_content : '' );
 	while ( $img->next_tag( 'IMG' ) ) {
 		$url = _wp_get_local_image_url( $img );
 		if ( '' === $url ) {
@@ -247,7 +264,7 @@ function _wp_get_reference_image( WP_Post $post ): string {
 		$first = '' === $first ? $url : $first;
 	}
 	$featured = get_the_post_thumbnail_url( $post, 'thumbnail' );
-	return $featured ? $featured : $first;
+	return $featured && wp_parse_url( $featured, PHP_URL_HOST ) === wp_parse_url( wp_get_upload_dir()['baseurl'], PHP_URL_HOST ) ? $featured : $first;
 }
 
 /**
@@ -276,7 +293,7 @@ function _wp_get_changed_image_texts( string $old, string $new ): array {
 			continue;
 		}
 		// The readable comparison names letters that nobody sees, and this does not.
-		if ( ! is_string( $after ) || preg_match( '/[\p{Cf}\p{Cc}]/u', $after ) ) {
+		if ( ! is_string( $after ) || 0 !== preg_match( '/[\p{Cf}\p{Cc}\p{Zl}\p{Zp}\x{115f}\x{1160}\x{3164}\x{ffa0}]/u', $after ) ) {
 			return array();
 		}
 		$images[] = array(

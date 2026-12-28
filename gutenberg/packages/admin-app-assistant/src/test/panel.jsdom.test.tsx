@@ -515,6 +515,26 @@ describe( 'a question', () => {
 		expect( screen.getByText( 'Yes, to 9 of 10' ) ).toBeVisible();
 	} );
 
+	it( 'says that the model asks, and believes nobody else about it', async () => {
+		ask( {
+			message: 'The assistant wants to know: “Which one?”',
+			own_words: 'Which one?',
+			is_from_model: true,
+			fields: { answer: { type: 'string', examples: [ 'One' ] } },
+			required: [ 'answer' ],
+		} );
+		expect(
+			await screen.findByText( 'The assistant asks:' )
+		).toBeVisible();
+		expect( screen.getByText( 'Which one?' ) ).toBeVisible();
+	} );
+
+	it( 'shows the message when no model wrote the question', async () => {
+		ask( { message: 'Delete the shop?', own_words: 'Tea?' } );
+		expect( await screen.findByText( 'Delete the shop?' ) ).toBeVisible();
+		expect( screen.queryByText( 'Tea?' ) ).not.toBeInTheDocument();
+	} );
+
 	it( 'shows what a choice is about, and can be left without one', async () => {
 		const sent = ask( {
 			message: 'Which one?',
