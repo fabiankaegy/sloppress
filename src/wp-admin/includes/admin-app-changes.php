@@ -160,11 +160,14 @@ function wp_admin_app_get_changes_screen() {
 		delete_user_option( get_current_user_id(), 'has_changes' );
 	}
 	return array(
-		'changes' => array_merge( $waiting, $done ),
-		'open'    => $open ? wp_admin_app_get_open_proposal( $open ) : null,
+		'changes'   => array_merge( $waiting, $done ),
+		// Only for the first page of the list. The screen asks for the others.
+		'summaries' => (object) wp_admin_app_get_change_summaries( array_slice( array_column( $waiting, 'proposal' ), 0, WP_ADMIN_APP_CHANGES_PER_PAGE ) ),
+		'perPage'   => WP_ADMIN_APP_CHANGES_PER_PAGE,
+		'open'      => $open ? wp_admin_app_get_open_proposal( $open ) : null,
 		// Somebody has decided, or the user can not.
-		'gone'    => $id && ! $open ? $gone->get_error_message() : '',
-		'total'   => count( _wp_get_proposal_ids_to_decide() ),
+		'gone'      => $id && ! $open ? $gone->get_error_message() : '',
+		'total'     => count( _wp_get_proposal_ids_to_decide() ),
 	);
 }
 
@@ -279,7 +282,7 @@ function wp_admin_app_get_done_changes() {
 			$rows[ $last ]['state']  = implode( ' ', array_unique( array_filter( array( $rows[ $last ]['state'], $notes ) ) ) );
 			continue;
 		}
-		$last                   = $change['count'] ? $change['id'] : $last;
+		$last                  = $change['count'] ? $change['id'] : $last;
 		$rows[ $change['id'] ] = wp_admin_app_get_change_row(
 			array(
 				'id'    => 'change:' . $change['id'],
@@ -400,11 +403,14 @@ function wp_admin_app_get_open_proposal( $proposal ) {
 		foreach ( array_intersect_key( $labels, $changes['fields'] ) as $name => $label ) {
 			$field = $changes['fields'][ $name ];
 			$diff  = wp_text_diff( $field[ $from ], $field[ $to ], array( 'show_split_view' => true ) );
-			if ( $diff ) {
+			// The table ignores spaces, so without this, nobody would know that they change.
+			$has_spaces = wp_admin_app_has_changed_spaces( $field[ $from ], $field[ $to ] );
+			if ( $diff || $has_spaces ) {
 				$fields[] = array(
-					'id'   => $name,
-					'name' => $label,
-					'diff' => $diff,
+					'id'        => $name,
+					'name'      => $label,
+					'diff'      => (string) $diff,
+					'hasSpaces' => $has_spaces,
 				);
 			}
 		}

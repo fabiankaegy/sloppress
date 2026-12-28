@@ -1,5 +1,18 @@
 import type { ScreenData } from '@wordpress/routes-admin-app';
 
+/** What a change does, in one sentence. It is plain text. */
+export interface ChangeSummary {
+	/** Without a sentence that says it, there are `words`. */
+	sentence: {
+		before: string;
+		old: string;
+		new: string;
+		after: string;
+	} | null;
+	/** Such as "2 images". */
+	words: string;
+}
+
 /** What an app or an AI wants to change, or has changed. */
 export interface Change {
 	id: string;
@@ -33,7 +46,10 @@ export interface Change {
 export interface FieldDiff {
 	id: string;
 	name: string;
+	/** Empty when only spaces change. */
 	diff: string;
+	/** Whether spaces change, which the table does not show. */
+	hasSpaces: boolean;
 }
 
 export interface OpenProposal {
@@ -55,6 +71,10 @@ export interface OpenProposal {
 /** What `wp_admin_app_get_changes_screen()` returns. */
 export interface ChangesData extends ScreenData {
 	changes: Change[];
+	/** By the ID of the proposal, for the first page of the list. */
+	summaries: Record< number, ChangeSummary >;
+	/** How many changes the list shows at once. */
+	perPage: number;
 	open: OpenProposal | null;
 	/** Why the one in the address does not wait anymore, such as who decided. */
 	gone: string;

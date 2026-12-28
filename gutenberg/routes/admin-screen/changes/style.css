@@ -1,11 +1,40 @@
-/* What apps want to change, and what they did. The differences are the ones of the revisions. */
+/* What apps want to change, and what they did. The rows and the bar are the ones of `@wordpress/admin-ui`. */
 
-/* The name of an app comes from outside, so it can be long. */
-.admin-app__change-from {
-	display: inline-block;
-	max-width: 240px;
-	overflow-wrap: anywhere;
-	white-space: normal;
+.admin-app__changes-list {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+
+	/* It only gets the focus when a button is gone. */
+	&:focus {
+		outline: none;
+	}
+
+	h2 {
+		margin: 0;
+		padding: var(--wpds-dimension-padding-xl) var(--wpds-dimension-padding-2xl) var(--wpds-dimension-padding-sm);
+		font: var(--wp-admin-text-heading);
+	}
+
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		margin: 0;
+		border-block-start: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	}
+}
+
+.admin-app__changes-search {
+	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
+	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+}
+
+.admin-app__changes-more {
+	margin: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
 }
 
 .admin-app__proposal-links {
@@ -16,35 +45,93 @@
 }
 
 .admin-app__proposal-gone {
+	margin: 0;
 	padding: var(--wpds-dimension-padding-lg) var(--wpds-dimension-padding-2xl);
 }
 
-.admin-app__proposal-reason {
-	margin: 0;
-	overflow-wrap: anywhere;
+.admin-app__change-detail {
+	width: 100%;
+	max-width: 680px;
+	margin-inline: auto;
 }
 
-/* An app can write one long word. */
-.admin-app__change-reason {
-	overflow-wrap: anywhere;
+.admin-app__change-loading {
+	flex: 1;
 }
 
-/* It only gets the focus when a button is gone. */
-.admin-app__changes-list:focus {
-	outline: none;
+/* The text of the page, for reading. */
+.admin-app__change-text {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-2xl);
 }
 
-/* On a phone, the next step has a line of its own, and stays a button. */
-@container (max-width: 600px) {
-	.admin-app__phone-value:has(.admin-app__change-next) {
-		--display: inline-flex;
+.admin-app__change-field {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-md);
+	justify-items: start;
 
-		display: block;
-		margin-block-start: var(--wpds-dimension-gap-sm);
+	> h3 {
+		margin: 0;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font: var(--wp-admin-text-small);
+	}
+}
+
+.admin-app__change-line {
+	width: 100%;
+	font: var(--wp-admin-text-body);
+	font-size: var(--wpds-typography-font-size-lg);
+	line-height: var(--wpds-typography-line-height-md);
+
+	p {
+		margin: 0;
+		font: inherit;
 	}
 
-	/* So the time is the last value of its line. */
-	.admin-app .admin-app__phone-value:has(.admin-app__change-time)::after {
-		content: none;
+	&.is-heading p {
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+	}
+
+	&.is-item {
+		display: list-item;
+		margin-inline-start: var(--wpds-dimension-padding-xl);
+		width: auto;
+		list-style: disc;
+	}
+}
+
+.admin-app .admin-app__change-fold {
+	margin-inline-start: calc(-1 * var(--wpds-dimension-padding-md));
+	color: var(--wpds-color-foreground-content-neutral-weak);
+
+	&:hover {
+		color: var(--wpds-color-foreground-content-neutral);
+	}
+}
+
+/* What the text can not show. */
+.admin-app__change-spaces {
+	margin: 0;
+	color: var(--wpds-color-foreground-content-neutral);
+	font: var(--wp-admin-text-body);
+}
+
+/* It is markup, so it does not look like the text. */
+.admin-app__change-code {
+	display: grid;
+	gap: var(--wpds-dimension-gap-xs);
+	margin-block-start: var(--wpds-dimension-gap-xs);
+	padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md);
+	border-radius: var(--wpds-border-radius-md);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	font: var(--wp-admin-text-small);
+
+	code {
+		padding: 0;
+		background: none;
+		font-size: inherit;
+		overflow-wrap: anywhere;
 	}
 }
