@@ -392,6 +392,16 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * A line about the progress is not worth the work of an hour. Everything else is.
+	 */
+	public function test_only_the_progress_may_be_missing_in_the_log() {
+		add_filter( 'query', static fn( $query ) => preg_match( "/^\s*INSERT.*run_events.*'(progress|note)'/s", $query ) ? 'NO SQL' : $query );
+		$run = wp_work_on_run( $this->start( static fn( WP_Run $run ) => array( $run->append( 'progress', array( 'done' => 1 ) ), 'done' ) ) );
+		$this->assertSame( array( 0, 'done' ), $run->result );
+		$this->assertSame( 'failed', wp_work_on_run( $this->start( static fn( WP_Run $run ) => $run->append( 'note', 1 ) ) )->state );
+	}
+
 	public function test_only_one_worker_has_a_run() {
 		$run = $this->start( static fn() => 1 );
 		$this->assertNotNull( WP_Run_Store::claim( $run->id, 'one' ) );
