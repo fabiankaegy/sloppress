@@ -667,7 +667,7 @@ An agent that changes one heading should not have to read and send the whole pag
 - **Site Health** says whether long work goes on after someone closes the tab, and what to ask the host for if not. It sends one real request to the site itself. The result counts for runs too, so they use what works again at once. The test is only there when something uses runs, and it is never critical, because nothing gets lost.
 
 - **An answer and the state after it are two writes.** PHP can die between them, and then nobody can answer again. So WP-Cron also looks for runs that wait although their question has an answer (`WP_Run_Store::wake_answered()`). Something looks after the run before the answer is stored.
-- **Several processes write into the same log,** and the database can end one of them, because each waits for the other. It tries again after a random time. Do not use `FOR UPDATE` for this, because SQLite does not know it.
+- **Several processes write into the same log,** and the database can end one of them, because each waits for the other. It tries again after a random time. Only a line about the progress may be missing after that. For everything else, such as an answer, the one who writes gets an exception, so nothing is lost without a word. The crash test tells these two apart. Do not use `FOR UPDATE` for this, because SQLite does not know it.
 
 To test a real host, there is a plugin with one file and a command: see `tools/slopfork/runs/host-test.mjs`.
 
@@ -750,6 +750,7 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 - **It is undoable itself,** has an ID of its own, and can be called again when there was no time for all of it. Nothing happens twice.
 - **What can not go back** is noted as a sentence: emails, users, comments, plugins, and posts that were deleted for good. A deleted category does come back, with its ID, because menus and blocks know that, and the posts get it again. New files stay in the media library. The old value of a secret is not kept.
 - **It does not need revisions.** When a revision has the old content and none is ever deleted, the log only has its ID. Otherwise it has the content.
+- **No change without its way back:** when the database refuses a row of the log, for example after a deadlock, WordPress tries again. When that does not help, the change does not happen, and what wanted it gets an exception.
 - **Written before the change:** when PHP stops in between, the field is still what it was, and undoing does nothing. When a callback ends with `exit`, `shutdown` ends the change, so what plugins save there does not belong to it.
 - **Private:** Only the person that something was done for has the change, and an app only has its own ones. The ID gives no right. It is in the tools for personal data, and is deleted with the user, and after 30 days.
 - **In a network,** each site has its part, and undoing goes to all of them.
