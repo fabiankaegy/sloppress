@@ -11,6 +11,8 @@
  * @subpackage Administration
  */
 
+wp_load_assistant();
+
 /**
  * Says whether the current user can use the assistant on this screen.
  *

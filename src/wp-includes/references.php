@@ -41,6 +41,22 @@ function _wp_register_reference_kind( string $name, array $args ): void {
 }
 
 /**
+ * Returns a kind.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $name The name.
+ * @return array<string, callable>|null See _wp_register_reference_kind(). Null when there is no such kind.
+ */
+function _wp_get_reference_kind( string $name ): ?array {
+	if ( ! isset( $GLOBALS['wp_reference_kinds']['page'] ) ) {
+		_wp_register_core_reference_kinds();
+	}
+	return $GLOBALS['wp_reference_kinds'][ $name ] ?? null;
+}
+
+/**
  * Registers the kinds of WordPress.
  *
  * @since 7.3.0
@@ -85,7 +101,7 @@ function wp_resolve_references( array $references, string $conversation ): array
 	$items = array();
 	foreach ( $references as $reference ) {
 		list( $kind, $id ) = explode( ':', $reference, 2 ) + array( 1 => '' );
-		$definition        = $GLOBALS['wp_reference_kinds'][ $kind ] ?? null;
+		$definition        = _wp_get_reference_kind( $kind );
 		if ( ! $definition ) {
 			$items[ $reference ] = array( 'state' => 'unknown' );
 		} elseif ( ! isset( $seen[ _wp_get_seen_name( $definition, $id ) ] ) ) {
@@ -112,7 +128,7 @@ function wp_resolve_references( array $references, string $conversation ): array
  */
 function wp_act_on_reference( string $reference, string $conversation, string $action, string $version = '', bool $is_confirmed = false ) {
 	list( $kind, $id ) = explode( ':', $reference, 2 ) + array( 1 => '' );
-	$definition        = $GLOBALS['wp_reference_kinds'][ $kind ] ?? null;
+	$definition        = _wp_get_reference_kind( $kind );
 	if ( wp_get_ability_callers() || ! isset( $definition['act'] ) || ! in_array( _wp_get_seen_name( $definition, $id ), wp_get_seen_in_conversation( $conversation ) ?? array(), true ) ) {
 		return new WP_Error( 'reference_not_found', __( 'This does not exist anymore.' ), array( 'status' => 404 ) );
 	}

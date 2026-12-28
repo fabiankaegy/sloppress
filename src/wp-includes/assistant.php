@@ -10,6 +10,8 @@
  * @since 7.3.0
  */
 
+require_once __DIR__ . '/references.php';
+
 /**
  * Says whether the site has an AI for the assistant. Without one, nothing of it shows.
  *
@@ -41,29 +43,6 @@ function wp_is_assistant_connected(): bool {
 	 * @param bool $is_connected Whether an AI has a key.
 	 */
 	return (bool) apply_filters( 'wp_is_assistant_connected', $is_connected );
-}
-
-/**
- * Registers the assistant as a kind of conversation.
- *
- * This runs on each page of the site, and looking for the key of an AI takes queries. So that only happens when somebody
- * asks something.
- *
- * @since 7.3.0
- * @access private
- */
-function _wp_register_assistant(): void {
-	wp_register_run_type(
-		'core/assistant',
-		array(
-			'label'               => __( 'Assistant' ),
-			'show_in_rest'        => true,
-			'is_conversation'     => true,
-			'permission_callback' => static fn() => current_user_can( 'edit_posts' ) && wp_is_assistant_connected(),
-			'callback'            => '_wp_run_assistant',
-			'cancel_callback'     => static fn( WP_Run $run ) => wp_ai_client_cancel_in_run( $run, 'agent', _wp_get_assistant_prompt( array() ) ),
-		)
-	);
 }
 
 /**

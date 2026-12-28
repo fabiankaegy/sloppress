@@ -121,6 +121,7 @@ class WP_REST_References_Controller extends WP_REST_Controller {
 	 * @return WP_REST_Response The things, by their reference.
 	 */
 	public function get_items( $request ) {
+		wp_load_assistant();
 		return rest_ensure_response( (object) wp_resolve_references( array_unique( $request['references'] ), $request['conversation'] ) );
 	}
 
@@ -133,6 +134,7 @@ class WP_REST_References_Controller extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error The response.
 	 */
 	public function act_on_item( $request ) {
+		wp_load_assistant();
 		$result = wp_act_on_reference( $request['reference'], $request['conversation'], $request['action'], $request['version'], $request['is_confirmed'] );
 		return is_wp_error( $result ) ? $result : rest_ensure_response(
 			array(
