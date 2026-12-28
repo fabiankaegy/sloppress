@@ -60,7 +60,12 @@
 				// The list of files is at the end of the page, after the scripts that other parts need too.
 				await new Promise( ( resolve ) => document.addEventListener( 'DOMContentLoaded', resolve, { once: true } ) );
 			}
-			const { scripts, style, ...settings } = JSON.parse( document.getElementById( 'wp-assistant-config' ).textContent );
+			let config;
+			while ( ! ( config = document.getElementById( 'wp-assistant-config' ) ) ) {
+				// The admin app adds it a moment after the next screen shows.
+				await new Promise( ( resolve ) => setTimeout( resolve, 50 ) );
+			}
+			const { scripts, style, ...settings } = JSON.parse( config.textContent );
 			// All at the same time, and then each one after those that it needs.
 			scripts.forEach( ( { id, src } ) => document.getElementById( `${ id }-js` ) || document.head.append( Object.assign( document.createElement( 'link' ), { rel: 'preload', as: 'script', href: src } ) ) );
 			const styles = addElement( 'link', { rel: 'stylesheet', href: style } );

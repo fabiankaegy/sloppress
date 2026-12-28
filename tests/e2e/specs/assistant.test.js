@@ -295,6 +295,33 @@ test.describe( 'The assistant', () => {
 		).toBe( 0 );
 	} );
 
+	test( 'opens its page from the profile', async ( { admin, page } ) => {
+		await admin.visitAdminPage( 'edit.php' );
+		const panel = await open( page );
+		await panel.getByRole( 'textbox' ).fill( 'What did I publish last?' );
+		await page.keyboard.press( 'Enter' );
+		await expect(
+			panel.getByRole( 'heading', { name: 'What did I publish last?' } )
+		).toBeVisible();
+		// It has an address on the server only after the first answer.
+		await expect(
+			panel.getByRole( 'textbox', { name: 'Answer, or ask' } )
+		).toBeVisible();
+		await panel.getByRole( 'button', { name: 'Close' } ).click();
+
+		// Nothing has loaded the panel on this page yet.
+		await admin.visitAdminPage( 'profile.php' );
+		await page
+			.getByRole( 'link', { name: /^Requests to the assistant: / } )
+			.click();
+		await expect(
+			page.getByRole( 'heading', { name: 'Assistant', level: 1 } )
+		).toBeVisible();
+		await expect(
+			panel.getByRole( 'heading', { name: 'What did I publish last?' } )
+		).toBeVisible();
+	} );
+
 	test( 'has a page with all requests', async ( { admin, page } ) => {
 		await admin.visitAdminPage( 'edit.php' );
 		const panel = await open( page );
