@@ -70,7 +70,7 @@ const HANDLED_CODE =
  * screen on their own.
  */
 const CONTENT_FILE =
-	/\/wp-admin\/js\/(?!common|svg-painter|admin-notifications)|\/(plupload\/handlers|media-grid)(\.min)?\.js/;
+	/\/wp-admin\/js\/(?!common|svg-painter|admin-notifications|assistant)|\/(plupload\/handlers|media-grid)(\.min)?\.js/;
 
 /** The packages of WordPress, and what they need, and jQuery. The app adds its own script to that one. */
 const LIBRARY_FILE = /\/wp-includes\/js\/(dist\/|jquery\/jquery(\.min)?\.js)/;

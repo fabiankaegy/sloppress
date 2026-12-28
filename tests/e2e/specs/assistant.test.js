@@ -139,6 +139,23 @@ test.describe( 'The assistant', () => {
 		).toBeFocused();
 	} );
 
+	test( 'is there once after a screen with a classic form', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'profile.php' );
+		const panel = await open( page );
+		await panel.getByRole( 'textbox' ).fill( 'Not sent yet' );
+		await page.getByRole( 'link', { name: 'Media', exact: true } ).click();
+		await expect(
+			page.getByRole( 'heading', { name: 'Media', level: 1 } )
+		).toBeVisible();
+		await expect( page.locator( '#wp-assistant' ) ).toHaveCount( 1 );
+		await expect( panel.getByRole( 'textbox' ) ).toHaveValue(
+			'Not sent yet'
+		);
+	} );
+
 	test( 'loads nothing before somebody opens it', async ( {
 		admin,
 		page,
