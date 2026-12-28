@@ -32,6 +32,7 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 	private function create_block_menu( $content, $title = 'Main' ) {
 		$is_filtered = has_filter( 'content_save_pre', 'wp_filter_post_kses' );
 		kses_remove_filters();
+		wp_custom_css_remove_filters();
 		$id = self::factory()->post->create(
 			array(
 				'post_type'    => 'wp_navigation',
@@ -40,9 +41,17 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 			)
 		);
 		if ( $is_filtered ) {
-			kses_init_filters();
+			self::add_filters();
 		}
 		return $id;
+	}
+
+	/**
+	 * Adds the filters for someone who may not save all HTML.
+	 */
+	private static function add_filters() {
+		kses_init_filters();
+		wp_custom_css_kses_init_filters();
 	}
 
 	private function create_classic_menu( ...$items ) {
@@ -110,7 +119,7 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 		$link    = '<!-- wp:navigation-link {"label":"Course","url":"https://example.org/?a=1\u0026b=2"} /-->';
 		$submenu = '<!-- wp:navigation-submenu {"label":"More","url":"/?c=1\u0026d=2"} -->' . $link . '<!-- /wp:navigation-submenu -->';
 		$menu    = new WP_Block_Menu( $this->create_block_menu( $html . $link . $submenu ) );
-		kses_init_filters();
+		self::add_filters();
 
 		// Another order, another label for the submenu, and new items.
 		list( $first, $second, $third ) = $menu->get_items();
@@ -128,8 +137,103 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 		$this->assertStringContainsString( '?e=1\u0026amp;f=2', $content, 'WordPress saves the attributes of all blocks like this.' );
 
 		$this->save( $menu, $menu->get_items() );
-		$this->assertSame( $content, get_post( $menu->id )->post_content );
+		$this->assertSame( serialize_blocks( parse_blocks( $content ) ), get_post( $menu->id )->post_content );
 		$this->assertNotFalse( has_filter( 'content_save_pre', 'wp_filter_post_kses' ) );
+	}
+
+	/**
+	 * What is new is the same as if the menu had only that, also next to an item that stays.
+	 *
+	 * @dataProvider data_new_items
+	 */
+	public function test_new_items_are_filtered_like_in_every_other_post( $item, $not_there ) {
+		$html = '<!-- wp:html --><script>one()</script><!-- /wp:html -->';
+		$menu = new WP_Block_Menu( $this->create_block_menu( $html ) );
+		$post = self::factory()->post->create();
+		self::add_filters();
+		wp_update_post(
+			array(
+				'ID'           => $post,
+				'post_content' => wp_slash( serialize_blocks( wp_get_menu_item_blocks( array( $item ) ) ) ),
+			)
+		);
+		$filtered = get_post( $post )->post_content;
+		$this->assertStringNotContainsString( $not_there, $filtered );
+
+		$this->save( $menu, array( $menu->get_items()[0], $item ) );
+		$this->assertSame( $html . $filtered, get_post( $menu->id )->post_content );
+	}
+
+	public function data_new_items() {
+		$css = array( 'css' => 'color:red;background:url(//example.org)' );
+		return array(
+			'the tag of a template part' => array(
+				array(
+					'name'    => 'core/template-part',
+					'attrs'   => array(
+						'slug'    => 'evil',
+						'tagName' => 'script',
+					),
+					'content' => '<!-- wp:template-part {"slug":"evil"} /-->',
+				),
+				'script',
+			),
+			'content that is no block, with items below it' => array(
+				array(
+					'name'     => 'core/navigation-link',
+					'attrs'    => array(),
+					'content'  => '<script></script>',
+					'children' => array( array( 'attrs' => array( 'style' => $css ) ) + $this->link( 'Below' ) ),
+				),
+				'style',
+			),
+			'custom CSS'                 => array( array( 'attrs' => array( 'style' => $css ) ) + $this->link( 'Red' ), 'color:red' ),
+			'wrong types'                => array(
+				array(
+					'name'     => 'core/navigation-link',
+					'attrs'    => 5,
+					'content'  => array( '<script></script>' ),
+					'children' => 'none',
+				),
+				'script',
+			),
+		);
+	}
+
+	/**
+	 * The filter for custom CSS runs before the one for HTML.
+	 */
+	public function test_an_item_with_css_stays_with_its_revision() {
+		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html --><!-- wp:navigation-link {"label":"Red","url":"/red","style":{"css":"color:red"}} /-->';
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		$other   = self::factory()->post->create();
+		self::add_filters();
+		$save = static function () use ( $other, &$save ) {
+			remove_action( 'save_post_wp_navigation', $save );
+			wp_update_post(
+				array(
+					'ID'           => $other,
+					'post_content' => 'Text<script>two()</script>',
+				)
+			);
+		};
+		add_action( 'save_post_wp_navigation', $save );
+
+		$this->save( $menu, array_merge( $menu->get_items(), array( $this->link( 'New' ) ) ) );
+		$saved = get_post( $menu->id )->post_content;
+		$this->assertStringStartsWith( $content, $saved );
+		$this->assertStringNotContainsString( 'unchanged', $saved );
+		$this->assertSame( $saved, array_first( wp_get_post_revisions( $menu->id ) )->post_content );
+		$this->assertSame( 'Text', get_post( $other )->post_content );
+	}
+
+	public function test_a_plugin_that_changes_all_blocks_does_not_lose_an_item() {
+		$menu = new WP_Block_Menu( $this->create_block_menu( '<!-- wp:navigation-link {"label":"Old","url":"/?a=1\u0026b=2"} /-->' ) );
+		self::add_filters();
+		add_filter( 'content_save_pre', static fn( $content ) => preg_replace( '/unchanged.*?-->/', '-->', $content ) );
+
+		$this->save( $menu, array_merge( $menu->get_items(), array( $this->link( 'New' ) ) ) );
+		$this->assertSame( array( 'Old', 'New' ), self::get_labels( $menu->get_items() ) );
 	}
 
 	public function test_a_draft_of_a_menu_does_not_bring_html_to_the_site() {
@@ -142,7 +246,7 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 				'post_status' => 'draft',
 			)
 		);
-		kses_init_filters();
+		self::add_filters();
 
 		$this->save( $menu, $menu->get_items() );
 		$this->assertStringNotContainsString( 'script', get_post( $menu->id )->post_content );
