@@ -131,6 +131,19 @@ describe( 'getReadableLines', () => {
 		).toBe( result );
 	} );
 
+	it( 'does not take long for a very long word', () => {
+		const long = `x ${ 'a'.repeat( 200000 ) }${ '!'.repeat( 200000 ) } b `;
+		const start = performance.now();
+		getReadableLines(
+			table( [
+				`<p>${ long }[del]c[/del]${ long }</p>`,
+				`<p>${ long }[ins]d[/ins]${ long }</p>`,
+			] )
+		);
+		// With a pattern that starts again at each letter, this is far more.
+		expect( performance.now() - start ).toBeLessThan( 5000 );
+	} );
+
 	it( 'never changes what the old and the new text say', () => {
 		// The same numbers each time.
 		let seed = 7;
