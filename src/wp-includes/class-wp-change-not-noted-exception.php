@@ -9,7 +9,7 @@
 /**
  * The log of changes could not be written, so something could not be undone.
  *
- * It ends what wants to change something, before it happens where that is possible. wp_run_as_change() and an ability make
+ * It ends what wants to change something, before it happens where that is possible. wp_run_as_change(), an ability and the REST API make
  * an error of it that people and apps can read.
  *
  * @since 7.3.0
@@ -25,6 +25,18 @@ final class WP_Change_Not_Noted_Exception extends RuntimeException {
 	 */
 	public function __construct( string $reason ) {
 		parent::__construct( "A change could not be noted: $reason" );
+	}
+
+	/**
+	 * Writes the reason to the error log, because nobody else gets to know it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return WP_Error The error for people and apps.
+	 */
+	public function report(): WP_Error {
+		error_log( $this->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- For the administrator.
+		return $this->get_error();
 	}
 
 	/**

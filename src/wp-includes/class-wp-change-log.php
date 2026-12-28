@@ -454,8 +454,7 @@ final class WP_Change_Log {
 		try {
 			return $callback();
 		} catch ( WP_Change_Not_Noted_Exception $exception ) {
-			error_log( $exception->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Nobody else gets to know the reason.
-			return $exception->get_error();
+			return $exception->report();
 		} finally {
 			list( self::$id, self::$title, self::$site_id ) = $outer;
 		}
@@ -626,7 +625,6 @@ final class WP_Change_Log {
 					'post_status' => 'publish',
 					'post_name'   => $id,
 					'post_title'  => sanitize_text_field( '' === self::$title ? (string) reset( $names ) : self::$title ),
-					'meta_input'  => array( self::CALLERS_KEY => array_map( static fn( array $caller ): array => array_intersect_key( $caller, array_flip( array( 'type', 'id' ) ) ), $callers ) ),
 				)
 			);
 			$record_id = self::write_surely(
@@ -635,6 +633,9 @@ final class WP_Change_Log {
 					return $post_id ? $post_id : false;
 				}
 			);
+			// Not with the post, because nobody gets to know when that is refused. An app could not find its own change then.
+			$callers = array_map( static fn( array $caller ): array => array_intersect_key( $caller, array_flip( array( 'type', 'id' ) ) ), $callers );
+			self::write_surely( static fn() => add_post_meta( $record_id, self::CALLERS_KEY, wp_slash( $callers ), true ) );
 			self::$records[ get_current_blog_id() . ":{$id}" ] = $record_id;
 		}
 		if ( str_starts_with( $key, 'item:' ) ) {
