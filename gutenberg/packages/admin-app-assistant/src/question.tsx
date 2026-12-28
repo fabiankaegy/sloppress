@@ -54,6 +54,9 @@ type Values = Record< string, string | boolean >;
 /** How many things show at first. Nobody should agree to one that they have not seen. */
 const MAX_ITEMS = 8;
 
+/** How long nobody can agree after everything shows, so that a click or a key for something else does not count. */
+const MIN_TIME = 500;
+
 function QuestionParts( { parts }: { parts: Parts } ) {
 	return (
 		<>
@@ -136,14 +139,27 @@ function OpenQuestion( {
 	const [ writes, setWrites ] = useState( false );
 	const formRef = useRef< HTMLFormElement >( null );
 	const hasShownRef = useRef( false );
+	const shownAtRef = useRef( -MIN_TIME );
+	/** When the click or the key began that is still down. Without one, such as from a screen reader, it is now. */
+	const pressedAtRef = useRef< number | null >( null );
+	const onPress = ( { timeStamp }: { timeStamp: number } ) => {
+		pressedAtRef.current ??= timeStamp;
+	};
+	const onRelease = () => {
+		// The click comes after it.
+		window.setTimeout( () => {
+			pressedAtRef.current = null;
+		} );
+	};
 	useEffect( () => {
 		if ( writes ) {
 			formRef.current?.querySelector( 'textarea' )?.focus();
 		}
 	}, [ writes ] );
-	const showAll = () => {
+	const showAll = ( { timeStamp }: { timeStamp: number } ) => {
 		setIsOpen( true );
 		hasShownRef.current = true;
+		shownAtRef.current = timeStamp;
 	};
 	useEffect( () => {
 		if ( isOpen && hasShownRef.current ) {
@@ -209,7 +225,13 @@ function OpenQuestion( {
 			);
 	const verb =
 		question.button || ( fields.length ? __( 'Answer' ) : __( 'Allow' ) );
-	const accept = () => {
+	const accept = ( { timeStamp }: { timeStamp: number } ) => {
+		if (
+			( pressedAtRef.current ?? timeStamp ) <
+			shownAtRef.current + MIN_TIME
+		) {
+			return;
+		}
 		if ( isComplete ) {
 			onAnswer(
 				isBoolean || {
@@ -223,6 +245,11 @@ function OpenQuestion( {
 		// eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- For the Enter key of what is in it.
 		<form
 			ref={ formRef }
+			onPointerDownCapture={ onPress }
+			onPointerUpCapture={ onRelease }
+			onPointerCancelCapture={ onRelease }
+			onKeyUpCapture={ onRelease }
+			onKeyDownCapture={ onPress }
 			onKeyDown={ ( event ) => {
 				// Enter on a checkbox would agree, also when somebody still holds the key from "Show all".
 				if (
@@ -234,7 +261,7 @@ function OpenQuestion( {
 			} }
 			onSubmit={ ( event ) => {
 				event.preventDefault();
-				accept();
+				accept( event );
 			} }
 		>
 			{ parts && question.asker && (
