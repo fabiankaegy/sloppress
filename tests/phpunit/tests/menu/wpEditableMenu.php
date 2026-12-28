@@ -276,11 +276,14 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 	 * A post that a plugin saves in the middle can end with an error, which the plugin hides.
 	 */
 	public function test_a_menu_that_would_lose_an_item_keeps_its_old_content() {
-		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html --><!-- wp:navigation-link {"label":"Old","url":"/old"} /-->';
+		$pattern = self::factory()->post->create( array( 'post_type' => 'wp_block' ) );
+		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html --><!-- wp:block {"ref":' . $pattern . '} /-->';
 		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
 		$log     = self::factory()->post->create();
 		$before  = get_post( $menu->id )->to_array();
 		$version = $menu->get_version();
+		$used    = WP_Uses_Index::get_meta_key( "pattern:$pattern" );
+		$this->assertTrue( metadata_exists( 'post', $menu->id, $used ) );
 		self::add_filters();
 		$is_logging = false;
 		$filter     = static function ( $content ) use ( $log, &$is_logging ) {
@@ -308,6 +311,7 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 		$this->assertSame( $before, get_post( $menu->id )->to_array() );
 		$this->assertSame( $version, $menu->get_version() );
 		$this->assertFalse( $menu->has_new_pages() );
+		$this->assertTrue( metadata_exists( 'post', $menu->id, $used ) );
 		foreach ( wp_get_post_revisions( $menu->id ) as $revision ) {
 			$this->assertStringNotContainsString( 'unchanged', $revision->post_content );
 		}
@@ -336,6 +340,24 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 			$this->assertSame( 'Not now.', $error->getMessage() );
 		}
 		$this->assertSame( $before, get_post( $menu->id )->to_array() );
+	}
+
+	public function test_a_save_that_wrote_nothing_does_not_bring_an_old_menu_back() {
+		global $wpdb;
+
+		$menu = new WP_Block_Menu( $this->create_block_menu( '<!-- wp:html --><script>one()</script><!-- /wp:html -->' ) );
+		self::add_filters();
+		add_filter(
+			'wp_insert_post_empty_content',
+			static function () use ( $wpdb, $menu ) {
+				// Somebody else saves at the same time.
+				$wpdb->update( $wpdb->posts, array( 'post_content' => 'Theirs' ), array( 'ID' => $menu->id ) );
+				clean_post_cache( $menu->id );
+				return true;
+			}
+		);
+		$this->assertWPError( $this->save( $menu, $menu->get_items() ) );
+		$this->assertSame( 'Theirs', get_post( $menu->id )->post_content );
 	}
 
 	public function test_a_draft_of_a_menu_does_not_bring_html_to_the_site() {

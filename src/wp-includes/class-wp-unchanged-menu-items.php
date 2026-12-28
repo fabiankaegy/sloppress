@@ -161,6 +161,7 @@ final class WP_Unchanged_Menu_Items {
 		$old = array( 'post_title', 'post_content', 'post_name', 'post_modified', 'post_modified_gmt' );
 		$wpdb->update( $wpdb->posts, array_intersect_key( $this->post->to_array(), array_flip( $old ) ), array( 'ID' => $this->post->ID ) );
 		clean_post_cache( $this->post->ID );
+		WP_Uses_Index::update_post( $this->post->ID );
 		$revision = array_first( wp_get_post_revisions( $this->post->ID ) );
 		if ( $revision && $revision->post_content === $stored && $stored !== $this->post->post_content ) {
 			wp_delete_post_revision( $revision );
