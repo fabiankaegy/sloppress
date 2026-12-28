@@ -1,0 +1,655 @@
+/* The assistant: a text with real things of the site in it. The parts are the ones of `@wordpress/admin-ui`. */
+
+.assistant,
+.assistant__stage {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	background: var(--wpds-color-background-surface-neutral-strong);
+	color: var(--wpds-color-foreground-content-neutral);
+	font: var(--wp-admin-text-body);
+
+	:where(p, ul, ol, li, h2, h3, blockquote, pre, figure, table) {
+		margin: 0;
+		padding: 0;
+	}
+
+	:where(button, a, textarea) {
+		touch-action: manipulation;
+	}
+}
+
+.assistant__header {
+	display: flex;
+	flex: none;
+	gap: var(--wpds-dimension-gap-xs);
+	align-items: center;
+	box-sizing: border-box;
+	min-height: 56px;
+	padding-block: var(--wpds-dimension-padding-sm);
+	padding-inline:
+		var(--wpds-dimension-padding-xl)
+		var(--wpds-dimension-padding-md);
+	border-block-end: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+
+	h2 {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		color: inherit;
+		font: var(--wp-admin-text-heading);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+
+/* ── The text ── */
+
+.assistant__scroll {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+}
+
+.assistant__scroller {
+	height: 100%;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.assistant__content {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-3xl);
+	box-sizing: border-box;
+	max-width: 628px;
+	margin-inline: auto;
+	padding: var(--wpds-dimension-padding-xl);
+}
+
+.assistant__down {
+	position: absolute;
+	inset-block-end: var(--wpds-dimension-gap-md);
+	inset-inline: 0;
+	width: max-content;
+	margin-inline: auto;
+	background: var(--wpds-color-background-surface-neutral-strong);
+}
+
+.assistant__turn {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-lg);
+
+	/* Another request is another section. */
+	& + & {
+		padding-block-start: var(--wpds-dimension-padding-2xl);
+		border-block-start:
+			1px solid
+			var(--wpds-color-stroke-surface-neutral-weak);
+	}
+
+	/* The words of the person are the heading of what follows, as in an interview. */
+	> h2 {
+		display: flex;
+		gap: var(--wpds-dimension-gap-lg);
+		align-items: baseline;
+		justify-content: space-between;
+		color: inherit;
+		font-family: var(--wpds-typography-font-family-body);
+		font-size: var(--wpds-typography-font-size-lg);
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+		line-height: var(--wpds-typography-line-height-md);
+		overflow-wrap: anywhere;
+		text-wrap: pretty;
+		white-space: pre-wrap;
+	}
+
+	time {
+		flex: none;
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font: var(--wp-admin-text-small);
+	}
+}
+
+.assistant__text {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-lg);
+	font-size: var(--wpds-typography-font-size-lg);
+	line-height: var(--wpds-typography-line-height-md);
+	overflow-wrap: anywhere;
+
+	/* Only what the text is made of, and nothing in a part. */
+	> :is(p, blockquote),
+	li {
+		font-size: inherit;
+		line-height: inherit;
+		text-wrap: pretty;
+		white-space: pre-line;
+	}
+
+	> h3 {
+		margin-block-start: var(--wpds-dimension-gap-sm);
+		color: inherit;
+		font-size: inherit;
+		font-weight: var(--wpds-typography-font-weight-emphasis);
+		line-height: inherit;
+	}
+
+	> :is(ul, ol),
+	li > :is(ul, ol) {
+		display: grid;
+		gap: var(--wpds-dimension-gap-xs);
+		padding-inline-start: var(--wpds-dimension-padding-xl);
+		list-style: disc;
+	}
+
+	> ol,
+	li > ol {
+		list-style: decimal;
+	}
+
+	li::marker {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+
+	> blockquote {
+		padding-inline-start: var(--wpds-dimension-padding-lg);
+		border-inline-start: 2px solid var(--wpds-color-stroke-surface-neutral);
+	}
+
+	> hr {
+		width: 100%;
+		margin: 0;
+		border: 0;
+		border-block-start:
+			1px solid
+			var(--wpds-color-stroke-surface-neutral-weak);
+	}
+
+	> :is(p, h3, blockquote, pre) code,
+	li code,
+	td code {
+		padding: 1px 2px;
+		border-radius: var(--wpds-border-radius-sm);
+		background: var(--wpds-color-background-surface-neutral-weak);
+		font: var(--wp-admin-text-code);
+	}
+
+	> pre {
+		overflow-x: auto;
+		padding: var(--wpds-dimension-padding-md);
+		border-radius: var(--wpds-border-radius-md);
+		background: var(--wpds-color-background-surface-neutral-weak);
+	}
+}
+
+.assistant__table {
+	overflow-x: auto;
+
+	table {
+		width: 100%;
+		border-collapse: collapse;
+		font: var(--wp-admin-text-body);
+	}
+
+	th,
+	td {
+		padding-block: var(--wpds-dimension-padding-sm);
+		padding-inline: 0 var(--wpds-dimension-padding-lg);
+		border-block-end:
+			1px solid
+			var(--wpds-color-stroke-surface-neutral-weak);
+		text-align: start;
+		vertical-align: top;
+		/* A word in each line helps nobody, and the table can scroll. */
+		overflow-wrap: normal;
+	}
+
+	th {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+		font: var(--wp-admin-text-small);
+	}
+}
+
+/* A thing in a sentence. */
+.assistant__link {
+	display: inline;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-weight: 500;
+	text-align: start;
+	text-decoration: underline 1px var(--wpds-color-stroke-interactive-neutral);
+	text-underline-offset: 3px;
+	cursor: var(--wpds-cursor-control);
+
+	svg {
+		margin-inline-end: 2px;
+		vertical-align: -4px;
+		fill: currentcolor;
+	}
+
+	&:hover {
+		text-decoration-color: currentcolor;
+	}
+}
+
+.assistant__waiting {
+	display: inline-block;
+	width: 8em;
+	height: 0.8em;
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-weak);
+}
+
+.assistant__missing {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+/* What the person added while it worked. */
+.assistant__said {
+	font-size: var(--wpds-typography-font-size-lg);
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+	line-height: var(--wpds-typography-line-height-md);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.assistant__answered {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+
+	strong {
+		color: var(--wpds-color-foreground-content-neutral);
+		font-weight: 500;
+	}
+}
+
+/* What it does, or did on the way. */
+.assistant__steps {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: var(--wp-admin-text-body);
+	overflow-wrap: anywhere;
+
+	button {
+		display: inline-flex;
+		align-items: center;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: start;
+		cursor: var(--wpds-cursor-control);
+
+		&:hover {
+			color: var(--wpds-color-foreground-content-neutral);
+		}
+	}
+
+	svg {
+		flex: none;
+		fill: currentcolor;
+		transition:
+			transform var(--wpds-motion-duration-sm)
+			var(--wpds-motion-easing-subtle);
+	}
+
+	svg:dir(rtl) {
+		transform: scaleX(-1);
+	}
+
+	[aria-expanded="true"] svg {
+		transform: rotate(90deg);
+	}
+
+	ul {
+		display: grid;
+		gap: var(--wpds-dimension-gap-xs);
+		margin-block-start: var(--wpds-dimension-gap-sm);
+		padding-inline-start: var(--wpds-dimension-padding-md);
+		border-inline-start:
+			1px solid
+			var(--wpds-color-stroke-surface-neutral-weak);
+		list-style: none;
+	}
+}
+
+.assistant__stopped {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+:is(
+	.assistant__link,
+	.assistant__steps button,
+	.assistant__list button
+):focus-visible {
+	outline: var(--wpds-border-width-focus) solid var(--wpds-color-stroke-focus);
+	outline-offset: 2px;
+	border-radius: var(--wpds-border-radius-sm);
+	box-shadow: none;
+}
+
+/* ── The parts ── */
+
+.assistant__part {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-sm);
+	font: var(--wp-admin-text-body);
+}
+
+.assistant__actions {
+	display: flex;
+	gap: var(--wpds-dimension-gap-xs);
+	outline: none;
+}
+
+.assistant__words {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+	justify-items: start;
+
+	code {
+		display: block;
+		padding: 0;
+		background: none;
+		font: var(--wp-admin-text-code);
+	}
+}
+
+.assistant__field-name {
+	color: var(--wpds-color-foreground-content-neutral);
+	font-weight: 500;
+}
+
+.assistant__note {
+	margin-block-start: var(--wpds-dimension-gap-sm);
+	color: var(--wpds-color-foreground-content-neutral);
+	font: var(--wp-admin-text-body);
+	overflow-wrap: anywhere;
+
+	&.is-error {
+		color: var(--wpds-color-foreground-content-error);
+	}
+}
+
+/* The page as visitors see it, at half of its size. */
+.assistant__preview {
+	height: 200px;
+	margin-block-start: var(--wpds-dimension-gap-xs);
+	overflow: hidden;
+	border-radius: var(--wpds-border-radius-md);
+	background: var(--wpds-color-background-surface-neutral-weak);
+	outline: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	outline-offset: -1px;
+
+	iframe {
+		display: block;
+		width: 200%;
+		height: 400px;
+		border: 0;
+		transform: scale(0.5);
+		transform-origin: 0 0;
+	}
+
+	&:dir(rtl) iframe {
+		transform-origin: 100% 0;
+	}
+}
+
+.assistant__problem {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm) var(--wpds-dimension-gap-lg);
+	align-items: center;
+	justify-content: space-between;
+	min-height: 32px;
+	padding: var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-lg);
+	border: 1px dashed var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-lg);
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font: var(--wp-admin-text-body);
+	overflow-wrap: anywhere;
+
+	&.is-error {
+		border-style: solid;
+		color: var(--wpds-color-foreground-content-neutral);
+	}
+
+	> :not(p) {
+		flex: none;
+	}
+}
+
+.assistant__question {
+	justify-items: start;
+	padding: var(--wpds-dimension-padding-lg);
+	border: 1px solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-lg);
+
+	> p {
+		font: var(--wp-admin-text-label);
+	}
+}
+
+/* As high as a change of one line, and a page. */
+.assistant__loading {
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm);
+	align-content: center;
+	box-sizing: border-box;
+	height: 126px;
+	padding: var(--wpds-dimension-padding-lg);
+	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak);
+	border-radius: var(--wpds-border-radius-lg);
+
+	&.is-page {
+		height: 266px;
+	}
+
+	i {
+		width: 38%;
+		height: 10px;
+		border-radius: var(--wpds-border-radius-sm);
+		background: var(--wpds-color-background-surface-neutral-weak);
+	}
+
+	i:nth-of-type(2) {
+		width: 84%;
+	}
+
+	i:nth-of-type(3) {
+		width: 24%;
+	}
+}
+
+/* ── The field ── */
+
+.assistant__bottom {
+	flex: none;
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 628px;
+	margin-inline: auto;
+	padding:
+		var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md)
+		var(--wpds-dimension-padding-md);
+
+	.assistant__note {
+		margin: 0 var(--wpds-dimension-gap-sm) var(--wpds-dimension-gap-sm);
+	}
+}
+
+.assistant__field {
+	display: flex;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: flex-end;
+	padding-block: var(--wpds-dimension-padding-sm);
+	padding-inline:
+		var(--wpds-dimension-padding-md)
+		var(--wpds-dimension-padding-sm);
+	border: 1px solid var(--wpds-color-stroke-interactive-neutral);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-strong);
+	cursor: text;
+
+	&:focus-within {
+		border-color: var(--wpds-color-stroke-focus);
+		box-shadow: 0 0 0 1px var(--wpds-color-stroke-focus);
+	}
+
+	/* The styles of WordPress for fields have an ID in some places. */
+	textarea {
+		flex: 1;
+		box-sizing: border-box;
+		min-width: 0;
+		min-height: 32px;
+		margin: 0;
+		padding: var(--wpds-dimension-padding-xs) 0;
+		border: 0;
+		border-radius: 0;
+		outline: none;
+		background: none;
+		box-shadow: none;
+		color: inherit;
+		font-family: var(--wpds-typography-font-family-body);
+		font-size: var(--wpds-typography-font-size-lg);
+		line-height: var(--wpds-typography-line-height-md);
+		resize: none;
+
+		&:focus {
+			border: 0;
+			outline: none;
+			box-shadow: none;
+		}
+
+		&::placeholder {
+			color: var(--wpds-color-foreground-content-neutral-weak);
+		}
+	}
+}
+
+/* ── Before the first words ── */
+
+.assistant__start {
+	flex: 1;
+	padding-block-start: var(--wpds-dimension-padding-sm);
+	overflow-y: auto;
+
+	> .assistant__problem {
+		margin: var(--wpds-dimension-gap-sm) var(--wpds-dimension-gap-md);
+	}
+}
+
+.assistant__list {
+	ul {
+		list-style: none;
+	}
+
+	button {
+		display: flex;
+		gap: var(--wpds-dimension-gap-md);
+		align-items: baseline;
+		justify-content: space-between;
+		width: 100%;
+		padding:
+			var(--wpds-dimension-padding-sm)
+			var(--wpds-dimension-padding-2xl);
+		border: 0;
+		background: none;
+		color: inherit;
+		font: var(--wp-admin-text-body);
+		text-align: start;
+		cursor: var(--wpds-cursor-control);
+
+		&:hover {
+			background: var(--wpds-color-background-surface-neutral-weak);
+		}
+
+		&:focus-visible {
+			outline-offset: -2px;
+		}
+
+		span {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		em {
+			flex: none;
+			color: var(--wpds-color-foreground-content-neutral-weak);
+			font: var(--wp-admin-text-small);
+			font-variant-numeric: tabular-nums;
+		}
+	}
+}
+
+/* ── A page next to the text ── */
+
+.assistant__stage {
+	outline: none;
+
+	> iframe {
+		flex: 1;
+		width: 100%;
+		min-height: 0;
+		border: 0;
+		background: var(--wpds-color-background-surface-neutral-weak);
+	}
+
+	> .assistant__problem {
+		margin: auto;
+	}
+
+	> footer {
+		padding:
+			var(--wpds-dimension-padding-md)
+			var(--wpds-dimension-padding-xl);
+		border-block-start:
+			1px solid
+			var(--wpds-color-stroke-surface-neutral-weak);
+	}
+
+	.assistant__note {
+		margin-block: 0 var(--wpds-dimension-gap-sm);
+	}
+}
+
+@media (max-width: 782px) {
+	.assistant__field textarea {
+		/* Safari zooms into a field with a smaller text. */
+		font-size: max(16px, var(--wpds-typography-font-size-lg));
+	}
+
+	.assistant__bottom {
+		padding-block-end: max(var(--wpds-dimension-padding-md), env(safe-area-inset-bottom));
+	}
+
+	.assistant__turn > h2 {
+		flex-direction: column;
+		gap: 0;
+	}
+}
+
+@media (pointer: coarse) {
+	.assistant__list button,
+	.assistant__steps button {
+		min-height: 40px;
+		align-items: center;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.assistant__steps svg {
+		transition: none;
+	}
+}

@@ -540,7 +540,7 @@ function wp_admin_app_print_page_data() {
 	$script = <<<'JS'
 	( ( page ) => {
 		page.looseElements = Array.from(
-			document.querySelectorAll( ':is(body, #wpwrap) > [id]:not(#wpwrap, #adminmenumain, #wpcontent, #wpfooter, script, style, link)' ),
+			document.querySelectorAll( ':is(body, #wpwrap) > [id]:not(#wpwrap, #wp-assistant, #wp-assistant-stage, #adminmenumain, #wpcontent, #wpfooter, script, style, link)' ),
 			( element ) => {
 				const parent = element.parentElement.cloneNode();
 				parent.append( element.cloneNode( true ) );
@@ -551,7 +551,7 @@ function wp_admin_app_print_page_data() {
 		for ( const id of [ 'wpcontent', 'wpbody-content' ] ) {
 			page.surroundings[ id ] = Array.from(
 				document.getElementById( id ).children
-			).filter( ( element ) => ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, #screen-meta, #screen-meta-links, #wp-admin-notifications, .clear, script, noscript, style, link' ) ).map( ( element ) => element.cloneNode( true ) );
+			).filter( ( element ) => ! element.matches( '#wpadminbar, #wpbody, #wp-admin-app, #screen-meta, #screen-meta-links, #wp-admin-notifications, #wp-assistant, #wp-assistant-stage, .clear, script, noscript, style, link' ) ).map( ( element ) => element.cloneNode( true ) );
 		}
 		page.parts = {};
 		const copyElements = ( element ) => {

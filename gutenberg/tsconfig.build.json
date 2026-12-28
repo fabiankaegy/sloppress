@@ -113,6 +113,7 @@
 		{ "path": "packages/workflow/tsconfig.build.json" },
 		{ "path": "packages/wp-build" },
 		{ "path": "packages/admin-app/tsconfig.json" },
+		{ "path": "packages/admin-app-assistant/tsconfig.build.json" },
 		{ "path": "packages/admin-app-changes/tsconfig.json" },
 		{ "path": "packages/admin-app-connect/tsconfig.json" },
 		{ "path": "packages/admin-app-permissions/tsconfig.json" },

@@ -1,0 +1,54 @@
+/** What is open while somebody asks. */
+export interface Context {
+	screen: string;
+	type?: string;
+	id?: number | string;
+	/** Its name, for the person. The server looks it up itself. */
+	title: string;
+}
+
+export interface PageData {
+	id: number;
+	title: string;
+	/** Such as "Draft". Empty when it is published. */
+	status: string;
+	viewUrl: string;
+	editUrl: string;
+}
+
+export interface ChangeData {
+	id: number;
+	page: number;
+	title: string;
+	status: 'waiting' | 'published' | 'edited' | 'declined' | 'undone';
+	/** Who decided. */
+	details: string;
+	reason: string;
+	/** What the text does not show, such as a link to another site. */
+	warning: string;
+	/** Why this person can not publish it. */
+	obstacle: string;
+	/** Whether spaces change that the words do not show. */
+	hasSpaces: boolean;
+	isOutdated: boolean;
+	/** What the person has seen. */
+	version: string;
+	canUndo: boolean;
+	/** `diff` is the table of `wp_text_diff()`. */
+	fields: { id: string; name: string; diff: string }[];
+	viewUrl: string;
+	url: string;
+}
+
+/** What the server says about a reference. See `wp_resolve_reference()`. */
+export type Resolved =
+	| { state: 'ready'; kind: 'page'; data: PageData }
+	| { state: 'ready'; kind: 'change'; data: ChangeData }
+	| { state: 'trash'; kind: string; data: { title: string; since: string } }
+	| { state: 'gone' | 'hidden' | 'unknown' };
+
+/** What is open next to the text. */
+export interface Thing {
+	kind: 'page' | 'change';
+	id: string;
+}

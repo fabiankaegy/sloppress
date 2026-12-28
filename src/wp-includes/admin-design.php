@@ -249,6 +249,8 @@ function wp_admin_design_print_toolbar_script() {
 		// These always stay. The others are those of plugins, and the links `view`, `preview` and `archive`,
 		// such as "View Post", which have no icon, so a phone has no space for them.
 		'core'  => array( 'menu-toggle', 'wp-logo', 'my-sites', 'site-name', 'site-editor', 'customize', 'updates', 'command-palette', 'comments', 'new-content', 'edit', 'my-account', 'notifications', 'recovery-mode', 'search' ),
+		// These have no icon either, and stay where there is space for their name.
+		'wide'  => array( 'assistant' ),
 		'label' => _x( 'More', 'toolbar menu' ),
 	);
 	echo '<template id="wp-admin-bar-more-icon">' . _wp_admin_bar_icon( 'core-admin/more-horizontal' ) . '</template>';

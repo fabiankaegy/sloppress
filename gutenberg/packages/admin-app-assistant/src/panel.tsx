@@ -1,0 +1,326 @@
+import { speak } from '@wordpress/a11y';
+import {
+	createPortal,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
+import { closeSmall, plus } from '@wordpress/icons';
+import { Button, IconButton } from '@wordpress/ui';
+import {
+	describeState,
+	isOver,
+	type Assistant,
+	type AssistantState,
+} from './conversation';
+import { Context } from './context';
+import { Field } from './field';
+import { Scroller } from './scroller';
+import { Stage } from './stage';
+import { TurnView } from './turn';
+import type { Context as OpenContext, Thing } from './types';
+
+/** Longer answers are only announced, and not read out. */
+const MAX_SPOKEN = 400;
+
+/**
+ * Says what happens, to people who do not see it. The words of an answer come one after another, and a screen reader
+ * would never stop. So it hears when the work starts, when a question waits, and the answer when all of it is there.
+ *
+ * @param state              The state.
+ * @param state.conversation What is open.
+ * @param state.isOffline    Whether the site can not be reached.
+ */
+function useAnnouncements( { conversation, isOffline }: AssistantState ) {
+	const turn = conversation?.turns.at( -1 );
+	const id = turn?.id;
+	const isWorking = !! turn && ! isOver( turn.state );
+	const questions =
+		turn?.items.filter(
+			( item ) => item.type === 'question' && item.at === null
+		) ?? [];
+	const question = questions.at( -1 );
+	const message =
+		isWorking && question?.type === 'question'
+			? question.question.message
+			: '';
+	const wasWorkingRef = useRef( false );
+
+	useEffect( () => {
+		if ( message ) {
+			speak( message );
+		}
+	}, [ message ] );
+	useEffect( () => {
+		if ( isWorking ) {
+			speak( __( 'Working' ) );
+		} else if ( wasWorkingRef.current && turn ) {
+			const text = turn.items
+				.flatMap( ( item ) =>
+					item.type === 'text' ? [ item.text ] : []
+				)
+				.join( ' ' )
+				.replace( /\[\[.*?\]\]|[*#`|]/g, ' ' )
+				.trim();
+			if ( turn.state === 'stopped' ) {
+				speak( __( 'Stopped' ) );
+			} else if ( turn.state === 'failed' ) {
+				speak( turn.error || __( 'Something went wrong. Try again.' ) );
+			} else {
+				speak(
+					text && text.length <= MAX_SPOKEN
+						? text
+						: __( 'The answer is ready.' )
+				);
+			}
+		}
+		wasWorkingRef.current = isWorking;
+		// Only when the work starts and ends, and not with each word.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ isWorking ] );
+	useEffect( () => {
+		wasWorkingRef.current = isWorking;
+		// Another conversation is no news.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ conversation?.id, id ] );
+	useEffect( () => {
+		if ( isOffline ) {
+			speak( __( 'The site can’t be reached. The work goes on.' ) );
+		}
+	}, [ isOffline ] );
+}
+
+/** What somebody has asked before. */
+function OlderRequests( {
+	assistant,
+	list,
+}: {
+	assistant: Assistant;
+	list: AssistantState[ 'list' ];
+} ) {
+	if ( ! list?.length ) {
+		return null;
+	}
+	return (
+		<nav className="assistant__list" aria-label={ __( 'Older requests' ) }>
+			<ul>
+				{ list.map( ( conversation ) => {
+					const status = describeState( conversation );
+					return (
+						<li key={ conversation.id }>
+							<button
+								type="button"
+								onClick={ () =>
+									assistant.open( conversation.id )
+								}
+							>
+								<span dir="auto">{ conversation.title }</span>
+								{ status && (
+									<em>
+										{ status.type === 'progress'
+											? sprintf(
+													/* translators: 1: Number of things that are done. 2: Number of all things. */
+													__( '%1$s of %2$s' ),
+													status.done.toLocaleString(),
+													status.total.toLocaleString()
+												)
+											: status.text }
+									</em>
+								) }
+							</button>
+						</li>
+					);
+				} ) }
+			</ul>
+		</nav>
+	);
+}
+
+/**
+ * The assistant next to what is open.
+ *
+ * @param props
+ * @param props.assistant  The conversation.
+ * @param props.stage      The element for a page next to the text.
+ * @param props.isOpen     Whether the panel is open.
+ * @param props.getContext Returns what is open on the screen.
+ * @param props.onClose    Closes the panel.
+ */
+export function Panel( {
+	assistant,
+	stage,
+	isOpen,
+	getContext,
+	onClose,
+}: {
+	assistant: Assistant;
+	stage: HTMLElement;
+	isOpen: boolean;
+	getContext: () => OpenContext | null;
+	onClose: () => void;
+} ) {
+	const state = useSyncExternalStore(
+		assistant.subscribe,
+		assistant.getState
+	);
+	const { conversation, isLoading, loadError, isOffline, list, added } =
+		state;
+	const [ thing, setThing ] = useState< Thing | null >( null );
+	const inputRef = useRef< HTMLTextAreaElement >( null );
+	const openerRef = useRef< Element | null >( null );
+	const id = conversation?.id ?? '';
+	const isNew = ! conversation && ! isLoading;
+	useAnnouncements( state );
+
+	const context = useMemo(
+		() => ( {
+			references: assistant.references,
+			thing,
+			open( next: Thing | null ) {
+				if ( next ) {
+					openerRef.current = stage.ownerDocument.activeElement;
+				}
+				setThing( next );
+				if ( ! next && openerRef.current instanceof HTMLElement ) {
+					// To the title that opened it.
+					openerRef.current.focus();
+				}
+			},
+		} ),
+		[ assistant, thing, stage ]
+	);
+
+	useEffect( () => {
+		if ( ! isOpen ) {
+			setThing( null );
+			return;
+		}
+		// On a phone, the keyboard would cover the text of a conversation.
+		if ( ! id || window.matchMedia( '(pointer: fine)' ).matches ) {
+			inputRef.current?.focus( { preventScroll: true } );
+		}
+	}, [ isOpen, id === '' ] ); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect( () => {
+		if ( isOpen && isNew ) {
+			void assistant.loadList();
+		}
+	}, [ isOpen, isNew, assistant ] );
+	useEffect( () => {
+		// Somebody else can have decided about a change in the meantime.
+		const refresh = () =>
+			! document.hidden && isOpen && assistant.references.refresh();
+		document.addEventListener( 'visibilitychange', refresh );
+		return () =>
+			document.removeEventListener( 'visibilitychange', refresh );
+	}, [ isOpen, assistant ] );
+
+	return (
+		<Context.Provider value={ context }>
+			<div
+				className="assistant"
+				role="presentation"
+				onKeyDown={ ( event ) => {
+					if ( event.key === 'Escape' && ! event.defaultPrevented ) {
+						event.preventDefault();
+						onClose();
+					}
+				} }
+			>
+				<header className="assistant__header">
+					<h2 dir="auto">
+						{ conversation?.title || __( 'Assistant' ) }
+					</h2>
+					{ ! isNew && (
+						<IconButton
+							size="compact"
+							variant="minimal"
+							tone="neutral"
+							icon={ plus }
+							label={ __( 'New request' ) }
+							onClick={ () => {
+								setThing( null );
+								assistant.open( '' );
+							} }
+						/>
+					) }
+					<IconButton
+						size="compact"
+						variant="minimal"
+						tone="neutral"
+						icon={ closeSmall }
+						label={ __( 'Close' ) }
+						onClick={ onClose }
+					/>
+				</header>
+				{ isNew ? (
+					<div className="assistant__start">
+						{ loadError && (
+							<p className="assistant__problem">{ loadError }</p>
+						) }
+						<Field
+							assistant={ assistant }
+							state={ state }
+							getContext={ getContext }
+							inputRef={ inputRef }
+						/>
+						<OlderRequests assistant={ assistant } list={ list } />
+					</div>
+				) : (
+					<>
+						<Scroller
+							id={ id }
+							last={ conversation?.turns.at( -1 )?.id ?? '' }
+						>
+							{ conversation?.more && (
+								<Button
+									size="compact"
+									variant="minimal"
+									tone="neutral"
+									onClick={ () => void assistant.loadOlder() }
+								>
+									{ __( 'Show what came before' ) }
+								</Button>
+							) }
+							{ conversation?.turns.map( ( turn, index ) => (
+								<TurnView
+									key={ turn.id }
+									turn={ turn }
+									isLast={
+										index === conversation.turns.length - 1
+									}
+									assistant={ assistant }
+								/>
+							) ) }
+							{ added.map( ( text, index ) => (
+								<p
+									key={ index }
+									className="assistant__said"
+									dir="auto"
+								>
+									{ text }
+								</p>
+							) ) }
+							{ isOffline && (
+								<p className="assistant__note">
+									{ __(
+										'The site can’t be reached. The work goes on.'
+									) }
+								</p>
+							) }
+						</Scroller>
+						<Field
+							assistant={ assistant }
+							state={ state }
+							getContext={ getContext }
+							inputRef={ inputRef }
+						/>
+					</>
+				) }
+			</div>
+			{ thing && createPortal( <Stage thing={ thing } />, stage ) }
+		</Context.Provider>
+	);
+}

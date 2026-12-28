@@ -1261,6 +1261,7 @@ export default dedupePlugins( [
 			'routes/admin-app/*.tsx',
 			'routes/admin-post-list/post-list.tsx',
 			'routes/admin-screen/error-screen.tsx',
+			'packages/admin-app-assistant/src/*.tsx',
 		],
 		rules: {
 			'@wordpress/use-recommended-components': [
