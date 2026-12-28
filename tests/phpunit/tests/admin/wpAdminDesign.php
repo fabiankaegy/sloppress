@@ -163,6 +163,20 @@ class Tests_Admin_wpAdminDesign extends WP_UnitTestCase {
 	/**
 	 * @covers ::wp_admin_design_enqueue_styles
 	 */
+	public function test_only_the_block_editor_has_its_stylesheet() {
+		set_current_screen( 'post' );
+		get_current_screen()->is_block_editor( false );
+		wp_admin_design_enqueue_styles();
+		$this->assertFalse( wp_style_is( 'editor-design' ) );
+
+		get_current_screen()->is_block_editor( true );
+		wp_admin_design_enqueue_styles();
+		$this->assertTrue( wp_style_is( 'editor-design' ) );
+	}
+
+	/**
+	 * @covers ::wp_admin_design_enqueue_styles
+	 */
 	public function test_only_the_old_media_window_has_its_stylesheet() {
 		set_current_screen( 'media' );
 		wp_admin_design_enqueue_styles();
