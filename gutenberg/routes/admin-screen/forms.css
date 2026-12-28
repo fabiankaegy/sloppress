@@ -170,7 +170,7 @@
 }
 
 @container (width > 480px) {
-	#wp-admin-app .admin-app__section-fields [name="new_application_password_name"] {
+	#wp-admin-app .admin-app__section-fields .create-application-password input[name="new_application_password_name"] {
 		width: calc(50% - var(--wpds-dimension-gap-lg) / 2);
 	}
 }

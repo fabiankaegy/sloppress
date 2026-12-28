@@ -344,6 +344,7 @@ function wp_admin_app_prepare_comment_form( $form ) {
 function wp_admin_app_arrange_form( $form, $layout ) {
 	wp_admin_app_prepare_comment_form( $form );
 	wp_admin_app_shorten_term_descriptions( $form );
+	wp_admin_app_shorten_texts( $form );
 	// A screen with meta boxes has its own columns.
 	if ( ! $form->querySelector( 'table.form-table' ) || $form->querySelector( '#poststuff' ) ) {
 		return;
@@ -571,6 +572,53 @@ function wp_admin_app_shorten_term_descriptions( $form ) {
 		} else {
 			$form->querySelector( "[aria-describedby=\"$id\"]" )?->removeAttribute( 'aria-describedby' );
 			$element->remove();
+		}
+	}
+}
+
+/**
+ * Makes the long texts of WordPress in the settings and the profile shorter, with the same facts.
+ *
+ * Only a text that is exactly the one of WordPress changes, so those of plugins stay. In other languages, all of
+ * them stay, because they have a translation and the short ones do not.
+ *
+ * @param Element $form The form.
+ */
+function wp_admin_app_shorten_texts( $form ) {
+	if ( ! str_starts_with( determine_locale(), 'en' ) ) {
+		return;
+	}
+	$texts = array(
+		// The general settings.
+		/* translators: 1: pixel value for icon size. 2: pixel value for icon size. */
+		sprintf( __( 'The Site Icon is what you see in browser tabs, bookmark bars, and within the WordPress mobile apps. It should be square and at least <strong>%1$s by %2$s</strong> pixels.' ), 512, 512 ) => __( 'For browser tabs, bookmarks and the WordPress apps. A square image, at least 512 by 512 pixels.' ),
+		// The discussion settings.
+		__( 'For users without a custom avatar of their own, you can either display a generic logo or a generated one based on their email address.' ) => __( 'For people without a picture of their own. A generated one comes from their email address.' ),
+		// The profile.
+		__( 'If you change this, an email will be sent at your new address to confirm it. <strong>The new address will not become active until confirmed.</strong>' ) => __( 'A new address has to be confirmed first, with an email that goes there.' ),
+		__( 'Share a little biographical information to fill out your profile. This may be shown publicly.' ) => __( 'A few sentences about you. Visitors may see them.' ),
+		__( 'Did you lose your phone or leave your account logged in at a public computer? You can log out everywhere else, and stay logged in here.' ) => __( 'For a lost phone or a public computer. You stay logged in here.' ),
+		__( 'Application passwords allow authentication via non-interactive systems, such as XML-RPC or the REST API, without providing your actual password. Application passwords can be easily revoked. They cannot be used for traditional logins to your website.' ) => __( 'For apps that use the REST API or XML-RPC, so that they never get your real password. You can revoke each one. Nobody can log in to the site with them.' ),
+		__( 'Required to create an Application Password, but not to update the user.' ) => __( 'Such as the name of the app.' ),
+	);
+	$short = array();
+	foreach ( $texts as $text => $new_text ) {
+		$short[ wp_strip_all_tags( $text, true ) ] = $new_text;
+	}
+	foreach ( $form->querySelectorAll( 'p' ) as $element ) {
+		$new_text = $short[ WP_Admin_App_Screen::get_text( $element ) ] ?? null;
+		if ( $new_text ) {
+			$element->textContent = $new_text;
+		}
+	}
+
+	// This one has the address of the site in it. Its fields are those of plugins, because the others are in the layout.
+	$optional = $form->querySelector( '.permalink-structure-optional-description' );
+	if ( $optional ) {
+		$optional->textContent = __( 'The first word in the addresses of other content. Leave it empty for the default.' );
+		$heading               = $form->querySelector( '#wp-settings-section-optional' );
+		if ( $heading ) {
+			$heading->textContent = __( 'Other addresses' );
 		}
 	}
 }

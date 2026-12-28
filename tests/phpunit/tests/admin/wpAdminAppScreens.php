@@ -737,6 +737,24 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_shorten_texts
+	 */
+	public function test_only_the_long_texts_of_wordpress_get_shorter() {
+		$html = '<form><p>' . __( 'If you change this, an email will be sent at your new address to confirm it. <strong>The new address will not become active until confirmed.</strong>' ) . '</p><p>Another text of a plugin, with <a href="#">a link</a>.</p></form>';
+		$form = $this->parse( $html )->querySelector( 'form' );
+		wp_admin_app_shorten_texts( $form );
+		$texts = $form->querySelectorAll( 'p' );
+		$this->assertSame( 'A new address has to be confirmed first, with an email that goes there.', $texts[0]->textContent );
+		$this->assertNotNull( $texts[1]->querySelector( 'a' ) );
+
+		// The others have a translation of the long text, and none of the short one.
+		add_filter( 'pre_determine_locale', static fn () => 'de_DE' );
+		$form = $this->parse( $html )->querySelector( 'form' );
+		wp_admin_app_shorten_texts( $form );
+		$this->assertStringStartsWith( 'If you change this', trim( $form->querySelector( 'p' )->textContent ) );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_change_form_row
 	 */
 	public function test_a_number_says_what_it_counts() {
