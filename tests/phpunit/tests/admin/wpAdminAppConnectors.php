@@ -190,6 +190,10 @@ class Tests_Admin_WpAdminAppConnectors extends WP_UnitTestCase {
 	public function data_functions() {
 		return array(
 			array( 'connectors/save', 'test-mail', 'key' ),
+			array( 'connectors/save-app', 'test-mail', 'app', 'secret' ),
+			array( 'connectors/check', array( 'test-mail' ) ),
+			array( 'connectors/choose', 'test/briefs', 'test-mail' ),
+			array( 'connectors/turn-on-apps', true ),
 		);
 	}
 

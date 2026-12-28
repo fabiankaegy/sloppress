@@ -234,6 +234,17 @@ test.describe( 'Services that answer, in Settings → Connections', () => {
 		// The one of the site is still there.
 		await admin.visitAdminPage( 'options-connectors.php' );
 		await expect( card ).toContainText( 'Connected as Web team' );
+
+		// The question says what happens to a login, and to those of people.
+		await openRow( page, 'Cedar Notes' );
+		await page.getByRole( 'button', { name: 'Disconnect' } ).click();
+		const dialog = page.getByRole( 'dialog', {
+			name: 'Disconnect Cedar Notes?',
+		} );
+		await expect( dialog ).toContainText( 'asks Cedar Notes to end it' );
+		await expect( dialog ).toContainText( 'stay connected' );
+		await dialog.getByRole( 'button', { name: 'Disconnect' } ).click();
+		await expect( card ).toBeHidden();
 	} );
 
 	test( 'connects with one click, and stops when a tool has changed', async ( {

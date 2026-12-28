@@ -114,6 +114,45 @@ export function ServicePanel( {
 			state === 'unreadable' ||
 			// A copy of a site can not use the login of the other one.
 			( !! login && state === 'paused' ) );
+	const getDisconnectText = () => {
+		const sentences: string[] = [];
+		if ( ! login ) {
+			sentences.push(
+				__(
+					'WordPress forgets the key. Nothing changes in the service.'
+				)
+			);
+		} else if ( state === 'paused' ) {
+			// It belongs to the other site, which still needs it.
+			sentences.push( __( 'WordPress forgets the login on this site.' ) );
+		} else {
+			sentences.push(
+				sprintf(
+					/* translators: %s: Name of a service. */
+					__( 'WordPress forgets the login, and asks %s to end it.' ),
+					name
+				)
+			);
+		}
+		sentences.push(
+			__( 'AI and apps can’t use this connection anymore.' )
+		);
+		if ( usedFor.length ) {
+			sentences.push(
+				sprintf(
+					/* translators: %s: What the site does with a service, such as "Import drafts". */
+					__( 'This stops working: %s.' ),
+					usedFor.map( ( { label } ) => label ).join( ', ' )
+				)
+			);
+		}
+		if ( login?.isForPeople ) {
+			sentences.push(
+				__( 'People who connected their own account stay connected.' )
+			);
+		}
+		return sentences.join( ' ' );
+	};
 	const formId = 'admin-app-connector';
 
 	return (
@@ -392,21 +431,7 @@ export function ServicePanel( {
 					) }
 					label={ __( 'Disconnect' ) }
 					isDestructive
-					text={
-						usedFor.length
-							? sprintf(
-									/* translators: %s: What the site does with a service, such as "Import drafts". */
-									__(
-										'WordPress forgets the key. This stops working: %s. Nothing changes in the service.'
-									),
-									usedFor
-										.map( ( { label } ) => label )
-										.join( ', ' )
-								)
-							: __(
-									'WordPress forgets the key. Nothing changes in the service.'
-								)
-					}
+					text={ getDisconnectText() }
 					onClose={ () => setIsAsking( false ) }
 					onConfirm={ () => onSave( '' ) }
 				/>
