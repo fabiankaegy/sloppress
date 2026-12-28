@@ -40,6 +40,7 @@ async function openWithIcon(
 describe( 'CommandMenu', () => {
 	afterEach( () => {
 		dispatch( commandsStore ).unregisterCommand( 'test/broken' );
+		dispatch( commandsStore ).unregisterCommand( 'test/ask' );
 		dispatch( commandsStore ).unregisterCommand( NAME );
 		dispatch( commandsStore ).close();
 	} );
@@ -255,16 +256,31 @@ describe( 'CommandMenu', () => {
 		} );
 		await openWithIcon( plus );
 		const all = page.getByRole( 'option' );
-		expect( all.elements() ).toHaveLength( 1 );
-		const label = all.elements()[ 0 ].textContent!;
-		await userEvent.fill( page.getByRole( 'combobox' ), label );
-		await expect
-			.element( page.getByRole( 'option', { name: 'Ask something' } ) )
-			.toBeVisible();
 		expect( all.elements() ).toHaveLength( 2 );
 		expect( all.elements()[ 1 ] ).toHaveTextContent( 'Ask something' );
+		await userEvent.fill( page.getByRole( 'combobox' ), '' );
+		await expect.element( all.first() ).not.toHaveTextContent( 'Ask' );
 		await userEvent.fill( page.getByRole( 'combobox' ), 'zzz' );
 		await page.getByRole( 'option', { name: 'Ask something' } ).click();
 		expect( callback ).toHaveBeenCalledOnce();
+	} );
+
+	it( 'does not wait for a slow loader with what takes any text', async () => {
+		dispatch( commandsStore ).registerCommand( {
+			name: 'test/ask',
+			label: 'Ask something',
+			isForAnyText: true,
+			callback: () => {},
+		} );
+		dispatch( commandsStore ).registerCommandLoader( {
+			name: 'test/slow',
+			hook: () => ( { commands: [], isLoading: true } ),
+		} );
+		await openWithIcon( plus );
+		await userEvent.fill( page.getByRole( 'combobox' ), 'zzz' );
+		await expect
+			.element( page.getByRole( 'option', { name: 'Ask something' } ) )
+			.toBeVisible();
+		dispatch( commandsStore ).unregisterCommandLoader( 'test/slow' );
 	} );
 } );

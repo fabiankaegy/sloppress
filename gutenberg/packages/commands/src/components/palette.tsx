@@ -58,6 +58,9 @@ const inputLabel = __( 'Search commands and settings' );
 /** How many recent items there are, and how many screens for people who have none. */
 /** How long the rows wait for each other, in milliseconds. */
 const MAX_WAIT = 200;
+
+/** How long what takes any text waits for the results, which come above it. */
+const MAX_WAIT_FOR_RESULTS = 600;
 const MAX_RECENT = 5;
 const MAX_SUGGESTIONS = 8;
 
@@ -144,6 +147,7 @@ function getStart(
 	recent: string[],
 	current?: string
 ): Section[] {
+	commands = commands.filter( ( { isForAnyText } ) => ! isForAnyText );
 	const byName = new Map(
 		commands.map( ( command ) => [ command.name, command ] )
 	);
@@ -307,6 +311,17 @@ function Palette( {
 		return () => window.clearTimeout( timeout );
 	}, [] );
 
+	// A loader that takes long must not hide what works with any text.
+	const [ patientFor, setPatientFor ] = useState( '' );
+	const isPatient = !! query && patientFor === query;
+	useEffect( () => {
+		const timeout = window.setTimeout(
+			() => setPatientFor( query ),
+			MAX_WAIT_FOR_RESULTS
+		);
+		return () => window.clearTimeout( timeout );
+	}, [ query ] );
+
 	const run = ( command: CommandConfig, isNewTab = false ) => {
 		const { callback, url } = getLatest( command );
 		// The text of someone is not for the next search.
@@ -402,7 +417,7 @@ function Palette( {
 						// It waits for the results, which come above it.
 						rows: getRows(
 							'any',
-							isLoading || isWaiting
+							( isLoading && ! isPatient ) || isWaiting
 								? []
 								: commands.filter(
 										( { isForAnyText } ) => isForAnyText
