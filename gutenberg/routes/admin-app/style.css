@@ -125,6 +125,7 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 
 /* The lists have the text of the other screens. */
 .admin-app .dataviews-wrapper {
+	position: relative;
 	line-height: inherit;
 }
 
@@ -1416,4 +1417,41 @@ body.has-admin-app #wpwrap #wpcontent > :not(#wpadminbar, #wpbody) > :is(div, he
 /* Without a search above it, the name of the first group is right below the header. */
 .admin-app .dataviews-wrapper > .dataviews-layout__container:first-child > .dataviews-view-list__group {
 	padding-block-start: var(--wpds-dimension-padding-xl);
+}
+
+/*
+ * The bar for the selected items of a grid is on top of the search, as the one of a table is on top of its columns.
+ * It only shows with a selection, or while the keyboard is in it, so it has no row of its own and no card moves.
+ */
+.admin-app .dataviews-view-grid__bulk-actions-header {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: 0;
+	z-index: 3;
+	margin: 0;
+
+	&:not(.is-selecting, :focus-within) {
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	> .dataviews-bulk-actions {
+		height: calc(var(--wpds-dimension-size-md) + 2 * var(--wpds-dimension-padding-lg));
+		border: 0;
+	}
+
+	@container (width <= 430px) {
+		> .dataviews-bulk-actions {
+			height: calc(var(--wpds-dimension-size-md) + 2 * var(--wpds-dimension-padding-md));
+		}
+	}
+
+	@media not (prefers-reduced-motion) {
+		transition: opacity 0.1s;
+	}
+}
+
+/* Nothing is on top of the cards while they scroll. */
+.admin-app .dataviews-view-grid__bulk-actions-header ~ * {
+	--dataviews-view-grid-sticky-offset: 0px;
 }
