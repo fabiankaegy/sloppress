@@ -530,6 +530,10 @@ describe( 'a question', () => {
 			await screen.findByText( 'The assistant asks:' )
 		).toBeVisible();
 		expect( screen.getByText( 'Which one?' ) ).toBeVisible();
+		// A screen reader says it, too.
+		expect( spoken() ).toContain(
+			'The assistant wants to know: “Which one?”'
+		);
 	} );
 
 	it( 'shows the message when no model wrote the question', async () => {
