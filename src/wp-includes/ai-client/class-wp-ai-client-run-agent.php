@@ -406,7 +406,7 @@ final class WP_AI_Client_Run_Agent {
 			$given = array();
 			foreach ( $this->ask_about_all( $group, "questions-$turn" ) as $index => $answer ) {
 				$key                                = self::get_question( $works[ $index ]['result'] )['key'];
-				$works[ $index ]['answers'][ $key ] = $answer;
+				$works[ $index ]['answers'][ $key ] = self::add_version( $works[ $index ], $answer );
 				++$works[ $index ]['attempt'];
 				$given[ $key ][] = $answer;
 			}
@@ -506,6 +506,8 @@ final class WP_AI_Client_Run_Agent {
 		$is_group = count( $works ) > 1;
 		$question = $is_group ? $this->get_question_about_all( $works ) : $this->get_question_about( reset( $works ) );
 
+		// See WP_Run_Store::wake_answered().
+		$question['is_delivered'] = true;
 		$this->run->ask_early( $name, $question );
 		$this->waiting[ $this->run->within( $name )->part ] = array(
 			'name'     => $name,
@@ -554,7 +556,7 @@ final class WP_AI_Client_Run_Agent {
 			}
 
 			foreach ( $set['works'] as $index => $work ) {
-				$work['answers'][ self::get_question( $work['result'] )['key'] ] = $answers[ $index ];
+				$work['answers'][ self::get_question( $work['result'] )['key'] ] = self::add_version( $work, $answers[ $index ] );
 				++$work['attempt'];
 				$work['result'] = $this->try_once( $work );
 				if ( self::get_question( $work['result'] ) && $work['attempt'] <= self::MAX_QUESTIONS ) {
@@ -625,9 +627,9 @@ final class WP_AI_Client_Run_Agent {
 					)
 				),
 				'state'    => is_wp_error( $result ) && ! $proposal ? 'not done' : 'done',
-				'code'     => is_wp_error( $result ) ? $result->get_error_code() : '',
 				'about'    => implode( ' ', array_slice( WP_Conversation::find_objects( $work['input'], $result, $work['object'] ), 0, 20 ) ),
-				'hint'     => is_wp_error( $result ) ? '' : 'Read it again when you need what is there now.',
+				// Not even the code of an error: a plugin can take that from somewhere else.
+				'hint'     => 'Read it again when you need what is there now.',
 			)
 		);
 	}
@@ -814,7 +816,7 @@ final class WP_AI_Client_Run_Agent {
 				}
 			}
 			$answer                              = (array) $this->run->ask( $this->get_question_name( $work ), $this->get_question_about( $work ) );
-			$work['answers'][ $question['key'] ] = $answer;
+			$work['answers'][ $question['key'] ] = self::add_version( $work, $answer );
 			++$work['attempt'];
 			$this->remember_approval( $question['key'], array( $answer ) );
 			$work['result'] = $this->try_once( $work );
@@ -1032,7 +1034,17 @@ final class WP_AI_Client_Run_Agent {
 	 * @throws WP_Run_Pause When another request goes on.
 	 */
 	private function run_ability( WP_Ability $ability, $input, ?array $subject, array $answers ) {
-		$give_answer = fn( $before, $question ) => $answers[ $question['key'] ] ?? $this->approvals[ $question['key'] ] ?? $before;
+		$version     = self::get_version( $subject );
+		$give_answer = function ( $before, $question ) use ( $answers, $version ) {
+			$key    = $question['key'];
+			$answer = $answers[ $key ] ?? null;
+			// The person has agreed to a change of what was there when they were asked. Somebody else can have worked on it
+			// since then, and nobody would know that their text is gone.
+			if ( $answer && 'accept' === ( $answer['action'] ?? '' ) && isset( $answer['version'] ) && $answer['version'] !== $version ) {
+				return $before;
+			}
+			return $answer ?? $this->approvals[ $key ] ?? $before;
+		};
 		$work        = function () use ( $ability, $input, $subject ) {
 			// The permissions for apps and AI ask on their own, when the site has them.
 			if ( ! function_exists( 'wp_get_ability_access' ) ) {
@@ -1083,12 +1095,41 @@ final class WP_AI_Client_Run_Agent {
 			remove_filter( 'wp_ask_person_answer', $give_answer );
 		}
 
+		$question = self::get_question( $result );
+		if ( $question ) {
+			$result->add_data( array( 'version' => $version ) + (array) $result->get_error_data() );
+		}
 		if ( is_wp_error( $result ) && 'ability_callback_exception' === $result->get_error_code() ) {
 			// The text of an exception can have secrets, which are not for the provider of the model.
 			error_log( sprintf( 'The ability %s failed in the run %s: %s', $ability->get_name(), $this->run->id, $result->get_error_message() ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Nobody else gets to know the reason.
 			return new WP_Error( 'ability_failed', __( 'Something went wrong on the site. It may have happened in part.' ) );
 		}
 		return $result;
+	}
+
+	/**
+	 * Returns what is different when somebody has changed an object.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array{ type: string, id: int }|null $subject What a call is about.
+	 */
+	private static function get_version( ?array $subject ): string {
+		$post = $subject && post_type_exists( $subject['type'] ) ? get_post( $subject['id'] ) : null;
+		return $post ? md5( (string) wp_json_encode( array( $post->post_modified_gmt, $post->post_status, $post->post_title, $post->post_excerpt, $post->post_content ) ) ) : '';
+	}
+
+	/**
+	 * Adds to an answer what the object was like when the person was asked.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, mixed> $work   The work, whose result has the question. See prepare().
+	 * @param array<string, mixed> $answer The answer.
+	 * @return array<string, mixed> The answer.
+	 */
+	private static function add_version( array $work, array $answer ): array {
+		return $answer + array( 'version' => ( (array) $work['result']->get_error_data() )['version'] ?? '' );
 	}
 
 	/**
