@@ -16,6 +16,8 @@ line in or below the words says the same without color. */
 	border-radius: var(--wpds-border-radius-xs);
 	-webkit-box-decoration-break: clone;
 	box-decoration-break: clone;
+	/* It does not turn what is around it. */
+	unicode-bidi: isolate;
 }
 
 .old {
