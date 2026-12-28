@@ -28,9 +28,20 @@ const watchPageLoad = async ( page ) => {
 
 /** Looks for something in the editor, when it is there. */
 const searchInEditor = async ( page ) => {
-	await page.waitForFunction( () =>
-		window.wp?.data?.select( 'core/editor' )?.getCurrentPostId()
-	);
+	// The editor adds its loaders some time after it knows the post.
+	await page.waitForFunction( () => {
+		const commands = window.wp?.data?.select( 'core/commands' );
+		const names = [ true, false ].flatMap(
+			( isContextual ) =>
+				commands
+					?.getCommandLoaders( isContextual )
+					.map( ( { name } ) => name ) ?? []
+		);
+		return (
+			names.includes( 'core/editor/documents' ) &&
+			names.includes( 'core/edit-site/manipulate-document' )
+		);
+	} );
 	await page.evaluate( () => {
 		const { dispatch } = window.wp.data;
 		// It opens for new users, and is on top of everything.
@@ -45,11 +56,9 @@ const searchInEditor = async ( page ) => {
 };
 
 /** Expects that nothing loads anymore: only then the palette says how many results there are. */
-const expectEnd = async ( page ) => {
+const expectEnd = async ( page, status = /^\d+ results?$/ ) => {
 	const palette = page.locator( '.commands-command-menu' );
-	await expect( palette.getByRole( 'status' ) ).toHaveText(
-		/^\d+ results?$/
-	);
+	await expect( palette.getByRole( 'status' ) ).toHaveText( status );
 	await expect( palette.locator( '.components-spinner' ) ).toHaveCount( 0 );
 };
 
@@ -229,23 +238,27 @@ test.describe( 'Command palette', () => {
 				baseURL,
 				storageState: { cookies: [], origins: [] },
 			} );
-			const page = await context.newPage();
-			await page.goto( '/wp-login.php' );
-			await page.locator( '#user_login' ).fill( username );
-			await page.locator( '#user_pass' ).fill( password );
-			await page.locator( '#wp-submit' ).click();
-			await page.waitForURL( /wp-admin/ );
-			await page.goto( '/wp-admin/post-new.php' );
+			try {
+				const page = await context.newPage();
+				await page.goto( '/wp-login.php' );
+				await page.locator( '#user_login' ).fill( username );
+				await page.locator( '#user_pass' ).fill( password );
+				await page.locator( '#wp-submit' ).click();
+				await page.waitForURL( /wp-admin/ );
+				await page.goto( '/wp-admin/post-new.php' );
 
-			await searchInEditor( page );
-			await expectEnd( page );
-
-			await context.close();
-			await requestUtils.rest( {
-				method: 'DELETE',
-				path: `/wp/v2/users/${ id }`,
-				params: { force: true, reassign: 1 },
-			} );
+				await searchInEditor( page );
+				await expectEnd( page );
+				await getInput( page ).fill( 'qqzzxx' );
+				await expectEnd( page, 'No results found.' );
+			} finally {
+				await context.close();
+				await requestUtils.rest( {
+					method: 'DELETE',
+					path: `/wp/v2/users/${ id }`,
+					params: { force: true, reassign: 1 },
+				} );
+			}
 		} );
 	}
 
