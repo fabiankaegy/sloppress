@@ -47,7 +47,7 @@ import type {
 	Credentials,
 	ServiceUse,
 } from './types';
-import { getPossible, UsePanel, UseRow } from './use-panel';
+import { getPossible, UseLine, UsePanel } from './use-panel';
 import { usePluginConnectors } from './use-plugin-connectors';
 
 /** With fewer apps, there is nothing to search. */
@@ -899,7 +899,7 @@ export function ConnectionsScreen( { screen }: { screen: ConnectionsData } ) {
 						<GroupHeader
 							title={ __( 'Services this site uses' ) }
 							columns={
-								used.length + needs.length
+								used.length
 									? [
 											__( 'What it is for' ),
 											__( 'State' ),
@@ -909,14 +909,13 @@ export function ConnectionsScreen( { screen }: { screen: ConnectionsData } ) {
 							}
 						>
 							{ ! used.length &&
-								! needs.length &&
 								! custom.length &&
 								! others.length &&
 								__(
 									'None yet. One can write alternative texts for images, for example.'
 								) }
 						</GroupHeader>
-						{ used.length + needs.length > 0 && (
+						{ used.length > 0 && (
 							<ul>
 								{ used.map( ( item ) => (
 									<ServiceRow
@@ -931,37 +930,11 @@ export function ConnectionsScreen( { screen }: { screen: ConnectionsData } ) {
 										}
 									/>
 								) ) }
-								{ needs.map( ( use ) => {
-									// With a service that can do it, someone chooses. Otherwise, they add one.
-									let id = '';
-									if (
-										getPossible( use, connectors ).length
-									) {
-										id = `use:${ use.name }`;
-									} else if ( used.length ) {
-										id = 'services';
-									}
-									return (
-										<UseRow
-											key={ use.name }
-											use={ use }
-											services={ connectors }
-											isOpen={ !! id && openId === id }
-											onClick={
-												id
-													? () => toggle( id )
-													: undefined
-											}
-										/>
-									);
-								} ) }
-								{ used.length > 0 && (
-									<AddRow
-										label={ __( 'Add a service' ) }
-										isOpen={ openId === 'services' }
-										onClick={ () => toggle( 'services' ) }
-									/>
-								) }
+								<AddRow
+									label={ __( 'Add a service' ) }
+									isOpen={ openId === 'services' }
+									onClick={ () => toggle( 'services' ) }
+								/>
 							</ul>
 						) }
 						<PluginServices
@@ -970,6 +943,20 @@ export function ConnectionsScreen( { screen }: { screen: ConnectionsData } ) {
 							known={ inJavaScript }
 						/>
 						{ ! used.length && serviceOffers }
+						{ needs.length > 0 && (
+							<div>
+								{ needs.map( ( use ) => (
+									<UseLine
+										key={ use.name }
+										use={ use }
+										services={ connectors }
+										canAdd={ used.length > 0 }
+										openId={ openId }
+										onToggle={ toggle }
+									/>
+								) ) }
+							</div>
+						) }
 					</section>
 				) }
 			</div>

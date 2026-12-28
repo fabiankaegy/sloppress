@@ -72,8 +72,7 @@ export const PanelTitle = ( props: ComponentProps< typeof Logo > ) => (
 	</span>
 );
 
-/** An icon in place of a logo, for what is no app and no service. */
-export const Plain = ( { icon }: { icon: typeof plus } ) => (
+const Plain = ( { icon }: { icon: typeof plus } ) => (
 	<span className="admin-app__connections-logo is-plain" aria-hidden="true">
 		<Icon icon={ icon } />
 	</span>

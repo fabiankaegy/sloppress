@@ -128,8 +128,10 @@ export function ServicePanel( {
 		} else {
 			sentences.push(
 				sprintf(
-					/* translators: %s: Name of a service. */
-					__( 'WordPress forgets the login, and asks %s to end it.' ),
+					/* translators: %1$s: Name of a service. */
+					__(
+						'WordPress forgets the login, and asks %1$s to end it. If %1$s still lists WordPress after that, remove it there.'
+					),
 					name
 				)
 			);

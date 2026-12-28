@@ -1602,7 +1602,7 @@ Whoever shows the canvas has to wait until the editor has the posts of a query, 
 - **"Every app at most"** is a line below the list, because it is a limit and not an app. Its panel leads to the roles, the AI features of the site, and the apps with a password.
 - **What an app did last** takes the same number of queries for any number of apps (`WP_Change_Log::get_last_of_apps()`), and a test compares 3 with 30. Someone else only sees titles of posts that they can read, and no sentences from the log, because these can have the title of a deleted post or the subject of an email. "Undo" is only there for the person whom the app worked for, as everywhere.
 - **Nothing is a guess.** WordPress notes who enters a key, when, and when it notices that an AI provider does not take it (the option `connector_notes`). The note has a mark of the key, so another key without a note has nobody next to it.
-- **A service says what the site does with it,** and whether it answers. What has no service, because nobody has chosen or connected one, has a row of its own with the next step. See "Work with another service without knowing which one".
+- **A service says what the site does with it,** and whether it answers. What has no service, because nobody has chosen or connected one, is a quiet line below the list with the next step, because it is no service. See "Work with another service without knowing which one".
 - **Search** is only there with more than ten apps.
 
 **PHP:** `src/wp-admin/includes/admin-app-connections.php` has the screen, `admin-app-connected-apps.php`, `admin-app-permissions.php` and `admin-app-connectors.php` its parts. `_wp_connectors_get_note()` is in `src/wp-includes/connectors.php`.

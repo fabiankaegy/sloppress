@@ -1,10 +1,9 @@
 import { Button as WCButton } from '@wordpress/components';
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { plugins } from '@wordpress/icons';
 import { AdminPanel } from '@wordpress/routes-admin-app';
 import { SelectControl, Stack, Text } from '@wordpress/ui';
-import { Chevron, Plain, Problem } from './parts';
+import { Problem } from './parts';
 import type { Connector, ServiceUse } from './types';
 
 /**
@@ -20,70 +19,74 @@ export const getPossible = ( use: ServiceUse, services: Connector[] ) =>
 	);
 
 /**
- * Something that the site does and that has no service, with the next step.
+ * Something that the site does and that has no service, as a quiet line with the next step. It is no service, so it is not
+ * in the list of these.
  *
  * @param props
  * @param props.use      What it does.
  * @param props.services The services.
- * @param props.isOpen   Whether its panel is open.
- * @param props.onClick  Opens and closes the panel. Nothing when all that helps is already on the screen.
+ * @param props.canAdd   Whether "Add a service" is a panel. Otherwise, the services to add are on the screen.
+ * @param props.openId   What is open next to the list.
+ * @param props.onToggle Opens and closes a panel.
  */
-export function UseRow( {
+export function UseLine( {
 	use,
 	services,
-	isOpen,
-	onClick,
+	canAdd,
+	openId,
+	onToggle,
 }: {
 	use: ServiceUse;
 	services: Connector[];
-	isOpen: boolean;
-	onClick?: () => void;
+	canAdd: boolean;
+	openId: string;
+	onToggle: ( id: string ) => void;
 } ) {
-	const { label, description, needed, problem, chosen } = use;
-	const content = (
-		<>
-			<Plain icon={ plugins } />
-			<span className="admin-app__connections-name">
-				<strong dir="auto">{ label }</strong>
-			</span>
-			<span className="admin-app__connections-cell">{ description }</span>
-			<span className="admin-app__connections-cell">
-				{ problem === 'none' && needed }
-				{ problem === 'choose' && __( 'No service chosen yet' ) }
-				{ problem === 'gone' && (
-					<Problem>
-						{ sprintf(
-							/* translators: %s: Name of a service. */
-							__( '%s is not connected anymore' ),
-							services.find( ( { id } ) => id === chosen )
-								?.name ?? chosen
-						) }
-					</Problem>
-				) }
-			</span>
-			<span className="admin-app__connections-by" />
-		</>
+	const { name, label, needed, problem, chosen } = use;
+	const canChoose = getPossible( use, services ).length > 0;
+	const panel = canChoose ? `use:${ name }` : 'services';
+	let state: string = needed;
+	if ( problem === 'choose' ) {
+		state = __( 'No service chosen yet' );
+	} else if ( problem === 'gone' ) {
+		state = sprintf(
+			/* translators: %s: Name of a service. */
+			__( '%s is not connected anymore' ),
+			services.find( ( { id } ) => id === chosen )?.name ?? chosen
+		);
+	}
+	const text = sprintf(
+		/* translators: 1: What the site does with a service. 2: Its state, such as "No service chosen yet". */
+		__( '%1$s: %2$s' ),
+		label,
+		state
 	);
 	return (
-		<li>
-			{ onClick ? (
-				<button
-					type="button"
-					className={ `admin-app__connections-row${
-						isOpen ? ' is-current' : ''
-					}` }
-					aria-expanded={ isOpen }
-					onClick={ onClick }
+		<p className="admin-app__connections-most">
+			{ problem === 'gone' ? <Problem>{ text }</Problem> : text }{ ' ' }
+			{ ( canChoose || canAdd ) && (
+				<WCButton
+					variant="link"
+					aria-expanded={ openId === panel }
+					aria-label={
+						canChoose
+							? sprintf(
+									/* translators: %s: What the site does with a service. */
+									__( 'Choose the service for “%s”' ),
+									label
+								)
+							: sprintf(
+									/* translators: %s: What the site does with a service. */
+									__( 'Add a service for “%s”' ),
+									label
+								)
+					}
+					onClick={ () => onToggle( panel ) }
 				>
-					{ content }
-					<Chevron />
-				</button>
-			) : (
-				<div className="admin-app__connections-row is-fixed">
-					{ content }
-				</div>
+					{ canChoose ? __( 'Choose' ) : __( 'Add a service' ) }
+				</WCButton>
 			) }
-		</li>
+		</p>
 	);
 }
 

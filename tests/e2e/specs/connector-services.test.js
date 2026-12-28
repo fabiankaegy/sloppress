@@ -31,7 +31,7 @@ const PLUGIN = `
 		.join( '\n' ) }
 	}`;
 
-// The row of a service that the site uses, or of something that needs one, and an offer.
+// The row of a service that the site uses.
 const getRow = ( page, name ) =>
 	page
 		.getByRole( 'region', { name: 'Services this site uses' } )
@@ -81,9 +81,9 @@ test.describe( 'Services that answer, in Settings → Connections', () => {
 		page,
 	} ) => {
 		const card = getRow( page, 'Acme Pages' );
-		await expect( getRow( page, READ ) ).toContainText(
-			'Needs a service with documents'
-		);
+		await expect(
+			page.getByText( `${ READ }: Needs a service with documents` )
+		).toBeVisible();
 		await connect( page, 'Acme Pages' );
 		await expect(
 			page.getByText( 'Editors of this site can read everything' ).first()
@@ -164,10 +164,14 @@ test.describe( 'Services that answer, in Settings → Connections', () => {
 			'Connected as website@drafts.harbor.example'
 		);
 
-		await expect( getRow( page, READ ) ).toContainText(
-			'No service chosen yet'
-		);
-		await openRow( page, READ );
+		await expect(
+			page.getByText( `${ READ }: No service chosen yet` )
+		).toBeVisible();
+		await page
+			.getByRole( 'button', {
+				name: `Choose the service for “${ READ }”`,
+			} )
+			.click();
 		await page.getByRole( 'combobox', { name: 'Service' } ).click();
 		await page.getByRole( 'option', { name: 'Harbor Files' } ).click();
 		await page.getByRole( 'button', { name: 'Save', exact: true } ).click();
