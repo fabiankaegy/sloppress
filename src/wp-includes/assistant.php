@@ -46,20 +46,20 @@ function wp_is_assistant_connected(): bool {
 /**
  * Registers the assistant as a kind of conversation.
  *
+ * This runs on each page of the site, and looking for the key of an AI takes queries. So that only happens when somebody
+ * asks something.
+ *
  * @since 7.3.0
  * @access private
  */
 function _wp_register_assistant(): void {
-	if ( ! wp_is_assistant_connected() ) {
-		return;
-	}
 	wp_register_run_type(
 		'core/assistant',
 		array(
 			'label'               => __( 'Assistant' ),
 			'show_in_rest'        => true,
 			'is_conversation'     => true,
-			'permission_callback' => static fn() => current_user_can( 'edit_posts' ),
+			'permission_callback' => static fn() => current_user_can( 'edit_posts' ) && wp_is_assistant_connected(),
 			'callback'            => '_wp_run_assistant',
 			'cancel_callback'     => static fn( WP_Run $run ) => wp_ai_client_cancel_in_run( $run, 'agent', _wp_get_assistant_prompt( array() ) ),
 		)
