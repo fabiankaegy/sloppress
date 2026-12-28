@@ -407,6 +407,7 @@ export function buildRevisionsPageQuery( revisionKey: string, page: number ) {
 				'title',
 				'excerpt',
 				'summary',
+				'request_url',
 				// Not the whole field: `content.rendered` would blow up the
 				// payload of a page of revisions.
 				'content.raw',

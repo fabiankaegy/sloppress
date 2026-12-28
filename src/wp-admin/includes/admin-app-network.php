@@ -500,7 +500,7 @@ function wp_admin_app_get_network_settings_layout() {
 	return array(
 		'description' => __( 'What applies to all sites of the network, and what new sites start with.' ),
 		'link'        => array(
-			'text' => __( 'Learn more about network settings' ),
+			'text' => __( 'Learn more' ),
 			'url'  => __( 'https://developer.wordpress.org/advanced-administration/multisite/admin/#network-admin-settings-screen' ),
 		),
 		'sections'    => array(
@@ -514,7 +514,7 @@ function wp_admin_app_get_network_settings_layout() {
 				'id'          => 'registration',
 				'title'       => __( 'Registration' ),
 				'description' => __( 'Who can create an account or a site by themselves.' ),
-				'fields'      => array( 'registration', 'registrationnotification', 'add_new_users', 'illegal_names', array( 'limited_email_domains', 'banned_email_domains' ) ),
+				'fields'      => array( 'registration', 'registrationnotification', 'login_only_with', 'add_new_users', 'illegal_names', array( 'limited_email_domains', 'banned_email_domains' ) ),
 			),
 			array(
 				'id'          => 'emails',

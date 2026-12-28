@@ -113,9 +113,10 @@ async function handle( { method, params } ) {
 				tools: TOOLS === 'all' ? abilities.map( ( { tool } ) => tool ) : [ ...abilities.filter( ( { isEssential } ) => isEssential ).map( ( { tool } ) => tool ), ...FINDERS ],
 			};
 		case 'tools/call': {
-			const { result, error } = await callTool( params.name, params.arguments );
+			const { result, error, note } = await callTool( params.name, params.arguments );
 			appendFileSync( AGENT_TASKS_LOG, JSON.stringify( { tool: params.name, input: params.arguments, error, result } ) + '\n' );
-			return { content: [ { type: 'text', text: JSON.stringify( error ?? result ) } ], isError: !! error };
+			const texts = [ JSON.stringify( error ?? result ), note ].filter( Boolean );
+			return { content: texts.map( ( text ) => ( { type: 'text', text } ) ), isError: !! error };
 		}
 		default:
 			return {};

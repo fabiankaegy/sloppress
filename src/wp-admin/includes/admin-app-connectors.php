@@ -1,38 +1,13 @@
 <?php
 /**
- * Admin app: the connections to other services, such as AI providers, with their keys.
+ * Admin app: the services that this site uses, such as AI providers, with their keys, for Settings → Connections.
  *
- * The screen takes the place of the one in `options-connectors.php`. The keys are settings, and saving one
- * goes through the REST API for settings, which checks and masks them. See `src/wp-includes/connectors.php`
- * and `gutenberg/routes/admin-screen/connectors/`.
+ * The keys are settings, and saving one goes through the REST API for settings, which checks and masks them. See
+ * `src/wp-includes/connectors.php` and `gutenberg/routes/admin-screen/connections/`.
  *
  * @package WordPress
  * @subpackage Administration
  */
-
-/**
- * Shows the screen in place of the classic one.
- */
-function wp_admin_app_add_connectors_page() {
-	if ( ! wp_get_admin_app_screens() ) {
-		return;
-	}
-	$hook = wp_register_admin_app_page(
-		'connectors',
-		array(
-			'parent'     => 'options-general.php',
-			'file'       => 'options-connectors.php',
-			'title'      => __( 'Connectors' ),
-			'capability' => 'manage_options',
-			'data'       => 'wp_admin_app_get_connectors_screen',
-			'script'     => 'wp-admin-app-connectors',
-		)
-	);
-	if ( $hook ) {
-		add_action( "load-$hook", 'wp_admin_app_load_connectors_screen' );
-	}
-}
-add_action( 'admin_menu', 'wp_admin_app_add_connectors_page' );
 
 /**
  * Prepares the scripts: the one that installs plugins, and what plugins need to draw their own connectors.
@@ -64,9 +39,9 @@ function wp_admin_app_load_connectors_screen() {
 }
 
 /**
- * Returns what the screen shows.
+ * Returns the services.
  *
- * @return array The data. See `ConnectorsData` in `gutenberg/routes/admin-screen/connectors/types.ts`.
+ * @return array The data. See `Services` in `gutenberg/routes/admin-screen/connections/types.ts`.
  */
 function wp_admin_app_get_connectors_screen() {
 	/** This filter is documented in wp-includes/class-wp-script-modules.php */
@@ -80,9 +55,16 @@ function wp_admin_app_get_connectors_screen() {
 		if ( 'akismet' === $id && empty( $plugin['isInstalled'] ) ) {
 			continue;
 		}
-		$has_ai       = $has_ai || 'ai_provider' === $connector['type'];
-		$auth         = $connector['authentication'];
-		$setting      = $auth['settingName'] ?? '';
+		$has_ai     = $has_ai || 'ai_provider' === $connector['type'];
+		$auth       = $connector['authentication'];
+		$setting    = $auth['settingName'] ?? '';
+		$key_source = $auth['keySource'] ?? 'none';
+		// Right after someone removed a key, the client for AI still has it.
+		$is_connected = ! empty( $auth['isConnected'] ) && 'none' !== $key_source;
+		// Only for these, WordPress asks the service.
+		$is_checked   = 'ai_provider' === $connector['type'] && ! empty( $plugin['isActivated'] );
+		$note         = 'database' === $key_source ? _wp_connectors_get_note( $setting, $is_checked ? $is_connected : null ) : array();
+		$person       = ! empty( $note['user'] ) ? get_userdata( $note['user'] ) : false;
 		$connectors[] = array(
 			'id'             => (string) $id,
 			// The name in JavaScript.
@@ -94,10 +76,13 @@ function wp_admin_app_get_connectors_screen() {
 			'method'         => $auth['method'],
 			'setting'        => $setting,
 			'credentialsUrl' => $auth['credentialsUrl'] ?? null,
-			'keySource'      => $auth['keySource'] ?? 'none',
-			// Right after someone removed a key, the client for AI still has it.
-			'isConnected'    => ! empty( $auth['isConnected'] ) && 'none' !== ( $auth['keySource'] ?? 'none' ),
-			'value'          => 'database' === ( $auth['keySource'] ?? '' ) ? wp_admin_app_get_masked_connector_value( $auth['method'], $setting ) : '',
+			'keySource'      => $key_source,
+			'isConnected'    => $is_connected,
+			// Both are empty for a key from before WordPress noted them.
+			'person'         => $person ? wp_admin_app_get_person_of_connection( $person ) : null,
+			'connected'      => empty( $note['time'] ) ? '' : wp_date( get_option( 'date_format' ), $note['time'] ),
+			'failed'         => empty( $note['failed'] ) ? '' : wp_date( get_option( 'date_format' ), $note['failed'] ),
+			'value'          => 'database' === $key_source ? wp_admin_app_get_masked_connector_value( $auth['method'], $setting ) : '',
 			// The rest is for the connectors that plugins draw.
 			'type'           => $connector['type'],
 			'authentication' => $auth,
@@ -112,10 +97,6 @@ function wp_admin_app_get_connectors_screen() {
 		$ai_plugin = wp_admin_app_get_connector_plugin( 'ai/ai.php', __( 'AI' ), 0 === validate_plugin( 'ai/ai.php' ), is_plugin_active( 'ai/ai.php' ) );
 	}
 	return array(
-		'description'    => array(
-			'text' => __( 'The keys and passwords for other services. Plugins share them, so you only enter each one once.' ),
-			'link' => null,
-		),
 		'connectors'     => $connectors,
 		'uses'           => wp_admin_app_get_connector_uses(),
 		// After a login at a service.
@@ -136,7 +117,7 @@ function wp_admin_app_get_connectors_screen() {
  *
  * @access private
  *
- * @return array[] The connectors. See `Connector` in `gutenberg/routes/admin-screen/connectors/types.ts`.
+ * @return array[] The connectors. See `Connector` in `gutenberg/routes/admin-screen/connections/types.ts`.
  */
 function wp_admin_app_get_service_connectors() {
 	$connectors = array();
@@ -163,6 +144,9 @@ function wp_admin_app_get_service_connectors() {
 			'credentialsUrl' => $auth['credentials_url'] ?? null,
 			'keySource'      => $state['source'],
 			'isConnected'    => 'connected' === $state['state'],
+			'person'         => null,
+			'connected'      => '',
+			'failed'         => '',
 			'value'          => '',
 			'type'           => $connector['type'],
 			'authentication' => array( 'method' => $auth['method'] ),
@@ -191,7 +175,7 @@ function wp_admin_app_get_service_connectors() {
  * @access private
  *
  * @param string $id The ID of the connector.
- * @return array The login. See `Connector` in `gutenberg/routes/admin-screen/connectors/types.ts`.
+ * @return array The login. See `Connector` in `gutenberg/routes/admin-screen/connections/types.ts`.
  */
 function wp_admin_app_get_connector_login( $id ) {
 	$app = WP_Connector_Login::get_app( $id );
@@ -227,7 +211,7 @@ function wp_admin_app_save_connector_app( $id, $app_id, #[SensitiveParameter] $s
  *
  * @access private
  *
- * @return array[] The features. See `ConnectorUse` in `gutenberg/routes/admin-screen/connectors/types.ts`.
+ * @return array[] The features. See `ServiceUse` in `gutenberg/routes/admin-screen/connections/types.ts`.
  */
 function wp_admin_app_get_connector_uses() {
 	$uses      = array();
@@ -258,6 +242,15 @@ function wp_admin_app_get_connector_uses() {
 		);
 	}
 	return $uses;
+}
+
+/**
+ * Lets apps connect to the site, or stops all of them.
+ *
+ * @param mixed $is_on Whether they may.
+ */
+function wp_admin_app_turn_on_connected_apps( $is_on ) {
+	update_option( 'connected_apps_enabled', $is_on ? 1 : 0 );
 }
 
 /**
@@ -348,7 +341,7 @@ function wp_admin_app_save_connector( $id, $value ) {
 }
 
 /**
- * Registers the functions that the screen calls. See `gutenberg/routes/admin-screen/connectors/functions.ts`.
+ * Registers the functions that the screen calls. See `gutenberg/routes/admin-screen/connections/functions.ts`.
  */
 function wp_admin_app_register_connector_functions() {
 	wp_register_admin_app_function(
@@ -376,6 +369,13 @@ function wp_admin_app_register_connector_functions() {
 		'connectors/choose',
 		array(
 			'callback'            => 'wp_admin_app_choose_connector',
+			'permission_callback' => static fn() => current_user_can( 'manage_options' ),
+		)
+	);
+	wp_register_admin_app_function(
+		'connectors/turn-on-apps',
+		array(
+			'callback'            => 'wp_admin_app_turn_on_connected_apps',
 			'permission_callback' => static fn() => current_user_can( 'manage_options' ),
 		)
 	);

@@ -93,10 +93,11 @@ export function watchChanges(
 	const canSeeChanges = ! button?.form?.querySelector( EDITORS );
 	/** The controls, and the values of those that do not know what they had. */
 	let controls = new Map< Control, string >();
-	// `user-profile.js` fills in a password for a new user, a moment later. For other users, the
-	// field is off until someone wants a new one, which is a change.
+	// `user-profile.js` fills in a password for a new user, a moment later. For other users, someone
+	// has asked for a new one, which is a change. Only the field for a new user has `data-reveal`:
+	// the other one can be open already when this starts.
 	const passwords = getControls( container ).filter(
-		( { dataset, disabled } ) => dataset.pw && ! disabled
+		( { dataset } ) => dataset.pw && dataset.reveal
 	);
 	const hasFirstPassword = ( control: Control ) =>
 		passwords.includes( control ) && control.value === control.dataset.pw;

@@ -140,3 +140,77 @@ function wp_enable_block_templates() {
 		add_theme_support( 'block-templates' );
 	}
 }
+
+/**
+ * Checks if a query looks for a template, template part or styles that nobody edited in this theme.
+ *
+ * Each page looks for its templates, its template parts and its styles in the database. As soon as somebody has opened
+ * the editor or Styles once, the term of the theme exists, and each of these was a query, mostly for something that is
+ * only a file. So this gets a short list of everything that belongs to the theme with one query.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param WP_Query $query A query for one of the three post types, whose SQL no plugin has changed.
+ * @return bool True only when no post can match. False also means that the database has to answer.
+ */
+function _wp_is_missing_in_theme( $query ) {
+	global $wpdb;
+
+	$vars    = $query->query_vars;
+	$clauses = $query->tax_query->queries ?? array();
+	if ( ! $clauses || 'AND' !== $query->tax_query->relation ) {
+		return false;
+	}
+
+	// A query for one post ignores the theme or the list of names. Plugins can also set these after WordPress has decided what kind of query it is.
+	if ( $query->is_singular || $vars['p'] || $vars['page_id'] || $vars['attachment_id'] || '' !== $vars['name'] . $vars['pagename'] . $vars['attachment'] ) {
+		return false;
+	}
+
+	$clause = null;
+	foreach ( $clauses as $candidate ) {
+		if ( is_array( $candidate ) && 'wp_theme' === ( $candidate['taxonomy'] ?? '' ) && 'IN' === $candidate['operator'] ) {
+			$clause = $candidate;
+			break;
+		}
+	}
+	if ( ! $clause ) {
+		return false;
+	}
+
+	// The query has just looked for the same term, so this comes from the cache.
+	$query->tax_query->transform_query( $clause, 'term_taxonomy_id' );
+	if ( is_wp_error( $clause ) || ! $clause['terms'] ) {
+		return false;
+	}
+
+	$ids          = implode( ',', array_map( 'absint', $clause['terms'] ) );
+	$last_changed = array( wp_cache_get_last_changed( 'posts' ), wp_cache_get_last_changed( 'terms' ) );
+	$edited       = wp_cache_get_salted( "theme-posts:$ids", 'post-queries', $last_changed );
+	if ( ! is_array( $edited ) ) {
+		$limit  = 500;
+		$edited = $wpdb->get_results(
+			"SELECT p.post_type, p.post_name FROM $wpdb->term_relationships AS tr INNER JOIN $wpdb->posts AS p ON p.ID = tr.object_id WHERE tr.term_taxonomy_id IN ( $ids ) LIMIT $limit",
+			ARRAY_N
+		);
+		// Without a complete list, nothing is certain.
+		$edited = $wpdb->last_error || count( $edited ) === $limit ? array( array( 'any', '' ) ) : $edited;
+		wp_cache_set_salted( "theme-posts:$ids", $edited, 'post-queries', $last_changed );
+	}
+
+	$names = is_array( $vars['post_name__in'] ) ? $vars['post_name__in'] : array();
+	foreach ( $edited as list( $type, $name ) ) {
+		if (
+			'any' === $type
+			|| $type === $vars['post_type']
+			// The database takes some other letters for the same, so only these names can be compared here.
+			&& ( ! $names || preg_match( '/[^a-z0-9_-]/', $name . implode( '', $names ) ) || in_array( $name, $names, true ) )
+		) {
+			return false;
+		}
+	}
+	return true;
+}

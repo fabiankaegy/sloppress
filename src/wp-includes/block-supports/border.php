@@ -48,6 +48,10 @@ function wp_register_border_support( $block_type ) {
  * @return array Border CSS classes and inline styles.
  */
 function wp_apply_border_support( $block_type, $block_attributes ) {
+	if ( ! isset( $block_attributes['borderColor'] ) && ! isset( $block_attributes['style']['border'] ) ) {
+		return array();
+	}
+
 	if ( wp_should_skip_block_supports_serialization( $block_type, 'border' ) ) {
 		return array();
 	}

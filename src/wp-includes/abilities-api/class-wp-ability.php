@@ -114,6 +114,40 @@ class WP_Ability {
 	protected $output_schema = array();
 
 	/**
+	 * Whether a person has to agree before an agent runs the ability: a boolean, `always`, or a function that gets the
+	 * input and returns one of these.
+	 *
+	 * @since 7.3.0
+	 * @var bool|string|callable|null
+	 */
+	protected $needs_person = null;
+
+	/**
+	 * The input that somebody has decided about, as a hash, while it runs. Empty otherwise.
+	 *
+	 * @since 7.3.0
+	 * @var string
+	 */
+	private string $decided = '';
+
+	/**
+	 * Returns what the ability is about to do, as one sentence for a person, or as an array of it and a verb for the
+	 * button. Gets the input.
+	 *
+	 * @since 7.3.0
+	 * @var callable|null
+	 */
+	protected $describe_callback = null;
+
+	/**
+	 * Returns a name for what a yes allows beyond one call. Gets the input.
+	 *
+	 * @since 7.3.0
+	 * @var callable|null
+	 */
+	protected $approval_scope_callback = null;
+
+	/**
 	 * The ability execute callback.
 	 *
 	 * @since 6.9.0
@@ -136,6 +170,14 @@ class WP_Ability {
 	 * @var list<string>
 	 */
 	protected $required_capabilities = array();
+
+	/**
+	 * What the ability says about itself, for the limits of apps and AIs.
+	 *
+	 * @since 7.3.0
+	 * @var array<string, mixed>
+	 */
+	protected $access = array();
 
 	/**
 	 * The optional ability metadata.
@@ -174,6 +216,28 @@ class WP_Ability {
 	 *     @type list<string>         $required_capabilities Optional. Minimum capabilities required for every execution of the
 	 *                                                       ability, regardless of input. They are checked before
 	 *                                                       `$permission_callback`, which handles input-dependent requirements.
+	 *     @type array<string, mixed> $access                {
+	 *         Optional. What the ability does, for the limits of apps and AIs. See wp_get_ability_access().
+	 *
+	 *         @type list<string>          $capabilities    Optional. For an ability with a `$permission_callback`: a user needs at
+	 *                                                      least one of these. It is only for people who read it, and the callback
+	 *                                                      still decides. An ability in several groups has a list for each,
+	 *                                                      by the name of the group.
+	 *         @type list<string>|callable $effects         Optional. What the ability does: 'read', 'change', 'live' when visitors
+	 *                                                      see it at once, and 'delete' when nobody can take it back. A callback
+	 *                                                      gets the input, or null. By default, the annotations decide.
+	 *         @type string|callable       $group           Optional. 'content', 'media', 'design', 'users' or 'settings'. A
+	 *                                                      callback gets the input, or null for the main one. It can
+	 *                                                      return a list when the input is about several. Then the
+	 *                                                      strictest limit counts.
+	 *         @type callable              $subject         Optional. Gets the input, and returns a `url` where the person can do
+	 *                                                      the same, and a `version`, because an answer only counts for the
+	 *                                                      one that the person saw. The question is `$describe_callback`.
+	 *                                                      An ability that asks by itself returns its `question`, as
+	 *                                                      wp_ask_person() takes it. Then the person only gets that one: the
+	 *                                                      answer counts for both, because it is the same question.
+	 *         @type callable              $review_callback Optional. Gets the input, and stores a proposal in place of the change.
+	 *     }
 	 *     @type array<string, mixed> $input_schema          Optional. JSON Schema definition for the ability's input.
 	 *     @type array<string, mixed> $output_schema         Optional. JSON Schema definition for the ability's output.
 	 *     @type array<string, mixed> $meta                  {
@@ -407,6 +471,31 @@ class WP_Ability {
 			);
 		}
 
+		if ( isset( $args['needs_person'] ) && ! is_bool( $args['needs_person'] ) && ! in_array( $args['needs_person'], array( 'always', 'connected' ), true ) && ! is_callable( $args['needs_person'] ) ) {
+			throw new InvalidArgumentException(
+				__( 'The ability properties should provide a boolean, `always`, `connected`, or a function as `needs_person`.' )
+			);
+		}
+
+		if ( isset( $args['describe_callback'] ) && ! is_callable( $args['describe_callback'] ) ) {
+			throw new InvalidArgumentException(
+				__( 'The ability properties should provide a valid `describe_callback` function.' )
+			);
+		}
+
+		if ( isset( $args['approval_scope_callback'] ) && ! is_callable( $args['approval_scope_callback'] ) ) {
+			throw new InvalidArgumentException(
+				__( 'The ability properties should provide a valid `approval_scope_callback` function.' )
+			);
+		}
+
+		if ( isset( $args['access'] ) && ! is_array( $args['access'] ) ) {
+			throw new InvalidArgumentException(
+				__( 'The ability properties should provide a valid `access` array.' )
+			);
+		}
+
+		$args['access']                ??= array();
 		$args['input_schema']          ??= array();
 		$args['output_schema']         ??= array();
 		$args['required_capabilities'] ??= array();
@@ -522,6 +611,276 @@ class WP_Ability {
 	 */
 	public function get_required_capabilities(): array {
 		return $this->required_capabilities;
+	}
+
+	/**
+	 * Retrieves what the ability says about itself, for the limits of apps and AIs.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array<string, mixed> See the `$access` argument of the constructor.
+	 */
+	public function get_access(): array {
+		return $this->access;
+	}
+
+	/**
+	 * Retrieves what the ability does.
+	 *
+	 * An ability that does not say it counts as the worst that is possible.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return list<string> 'read', 'change', 'live' and 'delete', at least one of them, 'person' when a person has to decide
+	 *                      about it, see needs_person(), and 'always' when no setting changes that.
+	 */
+	public function get_effects( $input = null ): array {
+		$effects = $this->get_declared_effects( $input );
+		if ( $this->needs_person( $input ) ) {
+			$effects[] = 'person';
+		}
+		if ( $this->always_needs_person( $input ) ) {
+			$effects[] = 'always';
+		}
+		return $effects;
+	}
+
+	/**
+	 * Retrieves what the ability does, without the question who decides about it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return list<string> See get_effects().
+	 */
+	private function get_declared_effects( $input ): array {
+		$effects = $this->access['effects'] ?? null;
+		if ( is_callable( $effects ) ) {
+			try {
+				$effects = $effects( $input );
+			} catch ( Throwable $e ) {
+				$effects = array( 'live', 'delete' );
+			}
+		}
+		if ( null === $effects ) {
+			$annotations = (array) $this->get_meta_item( 'annotations' );
+			if ( true === ( $annotations['readonly'] ?? null ) ) {
+				return array( 'read' );
+			}
+			// It says that nobody has to agree. It can still ask on its own, and that is the only question then.
+			// When it also says that something gets lost, that counts.
+			if ( false === $this->needs_person && true !== ( $annotations['destructive'] ?? null ) ) {
+				return array( 'change' );
+			}
+			return false === ( $annotations['destructive'] ?? null ) ? array( 'live' ) : array( 'live', 'delete' );
+		}
+		$known = array_values( array_intersect( array( 'read', 'change', 'live', 'delete' ), (array) $effects ) );
+		return $known && count( $known ) === count( (array) $effects ) ? $known : array( 'live', 'delete' );
+	}
+
+	/**
+	 * Says whether the ability tells anything about what it does. Many of plugins do not, because nothing asked for it before.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return bool Whether it does.
+	 */
+	public function declares_effects(): bool {
+		$annotations = (array) $this->get_meta_item( 'annotations' );
+		return isset( $this->access['effects'] )
+			|| null !== $this->needs_person
+			|| isset( $annotations['readonly'] )
+			|| isset( $annotations['destructive'] )
+			|| isset( $annotations['open_world'] );
+	}
+
+	/**
+	 * Retrieves what belongs to a question to a person, next to describe().
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return array{ url: string, version?: mixed, question?: array } The address can be empty.
+	 */
+	public function get_subject( $input ): array {
+		$subject = is_callable( $this->access['subject'] ?? null ) ? $this->invoke_callback( $this->access['subject'], $input ) : array();
+		return ( is_array( $subject ) ? $subject : array() ) + array( 'url' => '' );
+	}
+
+	/**
+	 * Says whether a person has to agree before an agent or an app runs the ability with this input.
+	 *
+	 * That is another question than `destructive`, which only says whether something gets lost. Nothing does when somebody
+	 * creates an administrator, or publishes a draft. So an ability that does not say it needs a person, except when it only
+	 * reads something from this site.
+	 *
+	 * This only answers. Whoever runs an ability for an agent asks the person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return bool Whether a person has to agree.
+	 */
+	public function needs_person( $input = null ): bool {
+		return false !== $this->get_need( $input );
+	}
+
+	/**
+	 * Says whether a person has to agree each time, no matter what the settings of the site allow.
+	 *
+	 * That is for what gives somebody else power over the site, or destroys something for good: users, deleting for good,
+	 * who can register, and code. It is `needs_person` with the value `'always'`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return bool Whether a person always has to agree.
+	 */
+	public function always_needs_person( $input = null ): bool {
+		return 'always' === $this->get_need( $input );
+	}
+
+	/**
+	 * Says whether the question about this input can be a line in a question about several things.
+	 *
+	 * A person looks less closely at a long list. So what always needs a person stays a question of its own, and so does what
+	 * destroys something, when the ability does not say itself when it needs a person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 */
+	public function can_group_question( $input = null ): bool {
+		$is_destructive = ! empty( ( (array) $this->get_meta_item( 'annotations' ) )['destructive'] );
+		return ! $this->always_needs_person( $input ) && ( null !== $this->needs_person || ! $is_destructive );
+	}
+
+	/**
+	 * Returns what the mark says about an input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return bool|string A boolean, or `'always'`.
+	 */
+	private function get_need( $input ) {
+		$annotations = (array) $this->get_meta_item( 'annotations' );
+		$needs       = $this->needs_person;
+		if ( 'connected' === $needs ) {
+			// Connecting this service was the yes, although the words of a search leave the site. That is only for reading.
+			return true !== ( $annotations['readonly'] ?? null );
+		}
+		if ( null === $needs ) {
+			$needs = true !== ( $annotations['readonly'] ?? null );
+		} elseif ( ! is_bool( $needs ) && 'always' !== $needs ) {
+			try {
+				$needs = is_callable( $needs ) ? $needs( $input ) : true;
+			} catch ( Throwable $error ) {
+				// Nobody knows what it would do.
+				$needs = 'always';
+			}
+		}
+		if ( 'always' === $needs ) {
+			return $needs;
+		}
+		// With `open_world`, it can send what the agent has read to somebody else, for example in an address.
+		return false !== $needs || true === ( $annotations['open_world'] ?? null );
+	}
+
+	/**
+	 * Says in one sentence what the ability is about to do with this input, for a question to a person.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return string One line of text, such as `Delete “Summer menu” for good?`. Without a function for it, the label and
+	 *                all of the input. It is not escaped, and tags in a title are in it, so that a person sees them.
+	 */
+	public function describe( $input = null ): string {
+		return $this->get_question( $input )[0];
+	}
+
+	/**
+	 * Returns the word for the button with which a person agrees to this input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return string A verb, such as `Publish`. `Allow` when the ability has none.
+	 */
+	public function get_button( $input = null ): string {
+		$button = $this->get_question( $input )[1];
+		return '' === $button ? __( 'Allow' ) : $button;
+	}
+
+	/**
+	 * Returns what the sentence says in parts, for a list of several things with one question above it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return array<string, mixed>|null {
+	 *     The parts, not escaped, or null when there is only the sentence.
+	 *
+	 *     @type string[] $question The question before and after the name of the item, such as `Publish ` and `?`.
+	 *     @type string   $heading  The question with the name in it, for a question about one thing. WordPress adds it when it
+	 *                              is missing. It should say what kind of thing it is.
+	 *     @type string   $kind     What several of these items are called, such as `posts`.
+	 *     @type string   $type     What one of them is called, such as `Post`. For a list with different ones.
+	 *     @type string   $item     Name of the item.
+	 *     @type array[]  $changes  What is different: `label`, `from` and `to`, each of them can be empty.
+	 *     @type string   $notes    What else a person has to know, as sentences.
+	 * }
+	 */
+	public function get_question_parts( $input = null ): ?array {
+		return $this->get_question( $input )[2];
+	}
+
+	/**
+	 * Returns the sentence and the button of a question about an input.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return array{ 0: string, 1: string, 2: array<string, mixed>|null } The sentence, a verb or an empty string, and the parts.
+	 */
+	private function get_question( $input ): array {
+		try {
+			$result = is_callable( $this->describe_callback ) ? (array) ( $this->describe_callback )( $input ) : array();
+		} catch ( Throwable $error ) {
+			$result = array();
+		}
+		$text   = is_string( $result[0] ?? null ) ? _wp_clean_question( $result[0] ) : '';
+		$button = is_string( $result[1] ?? null ) ? _wp_shorten_for_question( $result[1] ) : '';
+		if ( '' === $text ) {
+			$details = _wp_describe_ability_input( $input );
+			$text    = '' === $details
+				? $this->get_label()
+				/* translators: 1: Name of an ability, such as "Delete Content". 2: Names and values. */
+				: _wp_clean_question( sprintf( __( '%1$s (%2$s)' ), $this->get_label(), $details ) );
+		}
+		return array( $text, $button, _wp_clean_question_parts( $result[2] ?? null, $text ) );
+	}
+
+	/**
+	 * Returns what a yes to this input also allows, in the same task.
+	 *
+	 * Someone who has agreed to a change of a published page would only click yes for the next ten. So whoever asks can
+	 * remember the name, and does not ask again for an input with the same one. It never lasts longer than one task.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return string|null A name, such as `change:page:12`. Null when a yes only counts for exactly this input.
+	 */
+	public function get_approval_scope( $input = null ): ?string {
+		try {
+			$scope = is_callable( $this->approval_scope_callback ) ? ( $this->approval_scope_callback )( $input ) : null;
+		} catch ( Throwable $error ) {
+			$scope = null;
+		}
+		return is_string( $scope ) && '' !== $scope ? $scope : null;
 	}
 
 	/**
@@ -938,6 +1297,64 @@ class WP_Ability {
 		if ( ! is_bool( $result ) && ! is_wp_error( $result ) ) {
 			$result = false;
 		}
+
+		// After the filter, so that nothing can give an app more than its limits.
+		if ( true === $result ) {
+			$limit = _wp_get_ability_limit( $this, $input );
+			if ( 'off' === $limit['access'] ) {
+				return _wp_get_ability_not_allowed_error( $this, $limit, $input );
+			}
+		}
+		return $result;
+	}
+
+	/**
+	 * Applies the limits of apps and AIs, right before the ability runs.
+	 *
+	 * It is private and does not trust check_permissions(), because a class of a plugin can replace that.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input      The prepared input.
+	 * @param bool  $is_decided Set to true when a person said yes, or somebody chose that this needs no question.
+	 * @return callable|WP_Error|null Null when the ability can run, a callback to run in its place, or an error.
+	 */
+	private function apply_limits( $input, bool &$is_decided ) {
+		// It runs now, so only the groups count that this input is about, also for an ability without an input.
+		$limit  = _wp_get_ability_limit( $this, $input, array( 'group' => _wp_get_ability_groups_of_input( $this, $input ) ) );
+		$review = $this->access['review_callback'] ?? null;
+		$result = null;
+		if ( 'ask' === $limit['access'] ) {
+			$answer = _wp_ask_before_ability( $this, $input );
+			$result = is_wp_error( $answer ) ? $answer : null;
+
+			$is_decided = null === $result;
+		} elseif ( 'review' === $limit['access'] && is_callable( $review ) ) {
+			$result = $review;
+		} elseif ( 'allow' !== $limit['access'] ) {
+			$result = _wp_get_ability_not_allowed_error( $this, $limit, $input );
+		}
+
+		$callers = wp_get_ability_callers();
+		if ( $callers ) {
+			if ( 'allow' === $limit['access'] ) {
+				// The default asks about this, so it was a choice. One that says nothing about itself can also run without a choice.
+				$is_decided = $this->needs_person( $input ) && $this->declares_effects();
+			}
+
+			/**
+			 * Fires when an app or an AI wants to use an ability, and the user has the rights for it.
+			 *
+			 * @since 7.3.0
+			 *
+			 * @param WP_Ability $ability The ability.
+			 * @param mixed      $input   The prepared input.
+			 * @param array      $limit   The answer. See wp_get_ability_access().
+			 * @param array[]    $callers The callers. See wp_run_as_ability_caller().
+			 * @param bool       $runs    Whether the ability runs now. False when a person has to agree first.
+			 */
+			do_action( 'wp_ability_access_decided', $this, $input, $limit, $callers, null === $result );
+		}
 		return $result;
 	}
 
@@ -1056,6 +1473,55 @@ class WP_Ability {
 	}
 
 	/**
+	 * Executes the ability for an agent or an app, after whoever runs it has decided about the question.
+	 *
+	 * That can be a yes of a person, or a setting that no question is needed. An ability that asks on its own, because
+	 * somebody could run it without asking, does not ask again then, see is_decided(). Never use this when nobody has
+	 * decided, such as when needs_person() is false: the ability would then not ask either.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input Optional. The input. Default `null`.
+	 * @return mixed|WP_Error See execute().
+	 */
+	public function execute_decided( $input = null ) {
+		$before        = $this->decided;
+		$prepared      = $this->prepare_input( $input );
+		$this->decided = is_wp_error( $prepared ) ? '' : self::hash_input( $prepared );
+		try {
+			return $this->execute( $input );
+		} finally {
+			$this->decided = $before;
+		}
+	}
+
+	/**
+	 * Says whether it runs with execute_decided() at the moment, with exactly this input.
+	 *
+	 * Something else can run the same ability meanwhile, such as a plugin on a hook. Nobody has decided about that.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input that the callback got.
+	 * @return bool Whether it does.
+	 */
+	public function is_decided( $input ): bool {
+		return '' !== $this->decided && self::hash_input( $input ) === $this->decided;
+	}
+
+	/**
+	 * Returns a text for an input, to compare it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $input The input.
+	 * @return string The hash.
+	 */
+	private static function hash_input( $input ): string {
+		return md5( serialize( $input ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Nothing reads it again.
+	}
+
+	/**
 	 * Executes the ability after preparing the input and checking permissions.
 	 * Before returning the return value, it also validates the output.
 	 *
@@ -1082,6 +1548,12 @@ class WP_Ability {
 		 * @param WP_Ability $ability      The ability instance.
 		 */
 		do_action( 'wp_ability_invoked', $this->name, $input, $this );
+
+		// An ability that is off does not give a cached result either.
+		$limit = _wp_get_ability_limit( $this );
+		if ( 'off' === $limit['access'] ) {
+			return _wp_get_ability_not_allowed_error( $this, $limit );
+		}
 
 		$pre_execute_sentinel = new WP_Filter_Sentinel();
 
@@ -1119,6 +1591,10 @@ class WP_Ability {
 
 		$has_permissions = $this->check_permissions( $input );
 		if ( true !== $has_permissions ) {
+			if ( is_wp_error( $has_permissions ) && 'ability_not_allowed' === $has_permissions->get_error_code() ) {
+				// The user has the rights, and only the app does not.
+				return $has_permissions;
+			}
 			if ( is_wp_error( $has_permissions ) ) {
 				// Don't leak the permission check error to someone without the correct perms.
 				_doing_it_wrong(
@@ -1135,6 +1611,12 @@ class WP_Ability {
 			);
 		}
 
+		$is_decided = false;
+		$instead    = $this->apply_limits( $input, $is_decided );
+		if ( null !== $instead ) {
+			return is_wp_error( $instead ) ? $instead : $this->invoke_callback( $instead, $input );
+		}
+
 		/**
 		 * Fires before an ability gets executed, after input preparation and permissions check.
 		 *
@@ -1147,7 +1629,15 @@ class WP_Ability {
 		 */
 		do_action( 'wp_before_execute_ability', $this->name, $input, $this );
 
-		$result = $this->do_execute( $input );
+		$before = $this->decided;
+		if ( $is_decided ) {
+			$this->decided = self::hash_input( $input );
+		}
+		try {
+			$result = $this->do_execute( $input );
+		} finally {
+			$this->decided = $before;
+		}
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}

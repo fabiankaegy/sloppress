@@ -95,13 +95,9 @@ function TitleCell( { item }: { item: Template } ) {
 				{ item.title || __( '(no title)' ) }
 			</span>
 			{ item.isHomepage && item.slug !== 'front-page' && (
-				<span className="admin-post-list__state">
-					{ __( 'Homepage' ) }
-				</span>
+				<span className="admin-app__badge">{ __( 'Homepage' ) }</span>
 			) }
-			{ state && (
-				<span className="admin-post-list__state">{ state }</span>
-			) }
+			{ state && <span className="admin-app__badge">{ state }</span> }
 		</span>
 	);
 }

@@ -1,5 +1,14 @@
 <?php
 
+if ( ! function_exists( 'fpm_get_status' ) ) {
+	/**
+	 * PHP-FPM has this function, and the command line does not.
+	 */
+	function fpm_get_status() {
+		return $GLOBALS['test_fpm_status'] ?? false;
+	}
+}
+
 /**
  * Tests work that takes longer than a request.
  *
@@ -60,6 +69,7 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 	public function tear_down() {
 		ini_set( 'error_log', $this->error_log );
 		wp_unregister_run_type( 'test/work' );
+		wp_unregister_run_type( 'test/inner' );
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
 		parent::tear_down();
 	}
@@ -278,6 +288,110 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		$this->assertSame( 'dry', wp_work_on_run( $run )->result );
 	}
 
+	/**
+	 * Data provider. Each writes an answer without the state after it.
+	 *
+	 * @return array<string, array{callable}>
+	 */
+	public static function data_answers_before_a_death(): array {
+		return array(
+			'the run waits already'      => array( static fn( WP_Run $run ) => $run->ask( 'go', array( 'message' => 'Go?' ) ) ),
+			'an early question is open'  => array(
+				static function ( WP_Run $run ) {
+					$run->ask_early( 'more', array( 'message' => 'More?' ) );
+					return $run->ask( 'go', array( 'message' => 'Go?' ) );
+				},
+			),
+			'it was an early one before' => array(
+				static function ( WP_Run $run ) {
+					$run->ask_early( 'go', array( 'message' => 'Go?' ) );
+					return $run->ask( 'go', array( 'message' => 'Go?' ) );
+				},
+			),
+		);
+	}
+
+	/**
+	 * @dataProvider data_answers_before_a_death
+	 */
+	public function test_an_answer_counts_when_php_dies_right_after_it( callable $callback ) {
+		$run = $this->start( $callback );
+		wp_work_on_run( $run );
+		$this->store_answer( $run, 'go' );
+		$this->assertSame( 'waiting', $run->state );
+
+		WP_Run_Worker::continue_runs();
+		$run->refresh();
+		$this->assertSame( 'completed', $run->state );
+		$this->assertSame( 'yes', $run->result );
+	}
+
+	public function test_a_run_without_an_answer_keeps_waiting() {
+		$new  = $this->start( static fn( WP_Run $run ) => $run->ask( 'go', array( 'message' => 'Go?' ) ) );
+		$next = $this->start(
+			static function ( WP_Run $run ) {
+				$run->ask( 'first', array( 'message' => 'Go?' ) );
+				return $run->ask( 'second', array( 'message' => 'Go on?' ) );
+			}
+		);
+		wp_work_on_run( $new );
+		wp_work_on_run( $next );
+		$this->assertTrue( $next->answer( 'first', 'yes' ) );
+		wp_work_on_run( $next );
+		// Another run does its work.
+		$replaced = $this->start( static fn() => 1 );
+		WP_Run_Store::change_state( $replaced->id, array( 'queued' ), 'waiting' );
+
+		$this->assertFalse( WP_Run_Store::wake_answered() );
+		foreach ( array( $new, $next, $replaced ) as $run ) {
+			$run->refresh();
+			$this->assertSame( 'waiting', $run->state );
+		}
+	}
+
+	public function test_somebody_looks_after_the_run_before_an_answer_is_stored() {
+		$run = $this->start( static fn( WP_Run $run ) => $run->ask( 'go', array( 'message' => 'Go?' ) ) );
+		wp_work_on_run( $run );
+		wp_clear_scheduled_hook( WP_Run_Worker::CRON_HOOK );
+		$is_scheduled = null;
+		$look         = static function ( $query ) use ( &$is_scheduled ) {
+			if ( str_starts_with( $query, 'INSERT' ) && str_contains( $query, "'answer'" ) ) {
+				$is_scheduled = (bool) wp_next_scheduled( WP_Run_Worker::CRON_HOOK );
+			}
+			return $query;
+		};
+		add_filter( 'query', $look );
+		$run->answer( 'go', 'yes' );
+		remove_filter( 'query', $look );
+		$this->assertTrue( $is_scheduled );
+	}
+
+	public function test_an_old_answer_counts_before_old_runs_are_deleted() {
+		global $wpdb;
+		$run = $this->start( static fn( WP_Run $run ) => $run->ask( 'go', array( 'message' => 'Go?' ) ) );
+		wp_work_on_run( $run );
+		$this->store_answer( $run, 'go' );
+		$wpdb->update( $wpdb->runs, array( 'state_since' => time() - 2 * MONTH_IN_SECONDS ), array( 'id' => $run->id ) );
+		do_action( 'wp_scheduled_delete' );
+		$run->refresh();
+		$this->assertSame( 'queued', $run->state );
+	}
+
+	/**
+	 * Stores an answer as if PHP died right after it.
+	 */
+	private function store_answer( WP_Run $run, string $name ): void {
+		WP_Run_Store::append(
+			$run->id,
+			'answer',
+			array(
+				'name'   => $name,
+				'answer' => 'yes',
+				'user'   => self::$owner,
+			)
+		);
+	}
+
 	public function test_only_one_worker_has_a_run() {
 		$run = $this->start( static fn() => 1 );
 		$this->assertNotNull( WP_Run_Store::claim( $run->id, 'one' ) );
@@ -351,6 +465,187 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		$this->assertNull( WP_Run_Store::claim( $third->id, 'three' ) );
 	}
 
+	public function test_waiting_for_another_run_inside_of_a_run_fails_at_once() {
+		$other = $this->start( static fn() => 1 );
+		$run   = $this->start(
+			static function () use ( $other ) {
+				do {
+					wp_work_on_run( $other, 20, 20 );
+				} while ( ! $other->is_over() );
+			}
+		);
+		$this->assertSame( 'failed', wp_work_on_run( $run )->state );
+		$this->assertStringContainsString( 'WP_Run::run()', $run->result->get_error_message() );
+		$this->assertSame( 'completed', wp_work_on_run( $other )->state );
+	}
+
+	/**
+	 * An ability that starts a run does the same everywhere. It does not know who calls it.
+	 */
+	public function test_what_an_ability_starts_works_inside_of_the_run_that_calls_it() {
+		$this->register_inner(
+			static function ( WP_Run $run ) {
+				update_option( 'blogname', $run->id );
+				return $run->input . '!';
+			}
+		);
+		$ability = static fn() => wp_work_on_run( wp_start_run( 'test/inner', 'a' ), 20, 20 );
+		$this->assertSame( 'a!', $ability()->result );
+
+		$run   = $this->start( static fn( WP_Run $run ) => $run->step( 'ability', $ability ) );
+		$start = microtime( true );
+		$this->assertSame( 'a!', wp_work_on_run( $run )->result );
+		$this->assertLessThan( 1, microtime( true ) - $start );
+		$change = current( wp_list_filter( $run->get_events(), array( 'type' => 'change' ) ) );
+		$this->assertSame( array( 'ability', 'blogname' ), array( $change['part'], $change['data']['object']['id'] ) );
+	}
+
+	/**
+	 * The permissions for AI hold for what an ability starts, also in later requests.
+	 */
+	public function test_what_is_around_a_step_is_around_the_run_that_it_starts() {
+		$who  = 'person';
+		$seen = array();
+		$this->register_inner(
+			static function ( WP_Run $run ) use ( &$who, &$seen ) {
+				$seen[] = $who;
+				$run->ask( 'go', array( 'message' => 'x' ) );
+				$seen[] = $who;
+				return 1;
+			}
+		);
+		$around = static function ( callable $work ) use ( &$who ) {
+			$who = 'ai';
+			try {
+				return $work();
+			} finally {
+				$who = 'person';
+			}
+		};
+		$run    = $this->start( static fn( WP_Run $run ) => $run->step( 'ability', static fn() => wp_start_run( 'test/inner' ), array( 'around' => $around ) ) );
+		wp_work_on_run( $run );
+		$this->assertSame( 'person', $who );
+		$run->answer( array_key_first( $run->get_questions() ), 'yes' );
+		$this->assertSame( 1, wp_work_on_run( $run )->result );
+		$this->assertSame( array( 'ai', 'ai', 'ai' ), $seen );
+	}
+
+	public function test_it_can_wait_while_somebody_else_works() {
+		$run = $this->start( static fn() => 'mine' );
+		WP_Run_Store::claim( $run->id, 'other' );
+		WP_Run_Store::let_go( $run->id );
+		$start = microtime( true );
+		$this->assertSame( 'running', wp_work_on_run( $run, 20, 1 )->state );
+		$this->assertGreaterThan( 0.9, microtime( true ) - $start );
+
+		// The other one dies.
+		$GLOBALS['wpdb']->query( "UPDATE {$GLOBALS['wpdb']->runs} SET worker_until = 1" );
+		$this->assertSame( 'mine', wp_work_on_run( $run, 20, 5 )->result );
+	}
+
+	/**
+	 * Registers a type that works inside of others.
+	 */
+	private function register_inner( callable $callback, ?callable $cancel = null, bool $is_allowed = true ): void {
+		wp_unregister_run_type( 'test/inner' );
+		wp_register_run_type(
+			'test/inner',
+			array(
+				'callback'            => $callback,
+				'permission_callback' => static fn() => $is_allowed,
+				'cancel_callback'     => $cancel,
+			)
+		);
+	}
+
+	public function test_a_type_works_inside_of_a_run_with_its_own_names() {
+		$calls = array();
+		$this->register_inner(
+			static function ( WP_Run $run ) use ( &$calls ) {
+				$run->step(
+					'same-name',
+					static function () use ( &$calls, $run ) {
+						$calls[] = $run->input;
+					}
+				);
+				$run->save( $run->saved . $run->input );
+				$run->append( 'text', $run->input );
+				if ( strlen( $run->saved ) < 2 ) {
+					$run->pause();
+				}
+				return array( $run->saved, $run->get_last_event( 'text' )['data'] );
+			}
+		);
+		$run = $this->start(
+			static function ( WP_Run $run ) {
+				$run->step( 'same-name', static fn() => 1 );
+				$run->append( 'text', 'outer' );
+				$results = array( $run->run( 'one', 'test/inner', 'a' ), $run->run( 'two', 'test/inner', 'b' ) );
+				return array( $results, $run->saved, $run->get_last_event( 'text' )['data'] );
+			}
+		);
+		for ( $i = 0; $i < 5 && ! $run->is_over(); $i++ ) {
+			wp_work_on_run( $run );
+		}
+		$this->assertSame( array( array( array( 'aa', 'a' ), array( 'bb', 'b' ) ), null, 'outer' ), $run->result );
+		$this->assertSame( array( 'a', 'b' ), $calls, 'Each step happens once.' );
+		$this->assertSame( 3, $i );
+		$parts = array_unique( wp_list_pluck( wp_list_filter( $run->get_events(), array( 'type' => 'text' ) ), 'part' ) );
+		$this->assertSame( array( '', 'one', 'two' ), array_values( $parts ) );
+	}
+
+	public function test_a_run_that_a_step_starts_works_inside_of_it() {
+		$this->register_inner( static fn( WP_Run $run ) => $run->ask( 'ok', array( 'message' => 'Ok?' ) ) . $run->input );
+		$starts = 0;
+		$start  = static function () use ( &$starts ) {
+			++$starts;
+			return wp_start_run( 'test/inner', '!' );
+		};
+		$run    = $this->start( static fn( WP_Run $run ) => $run->step( 'ability', $start ) );
+		wp_work_on_run( $run );
+		$this->assertSame( 'waiting', $run->state );
+		$this->assertSame( array( 'ability/ok' ), array_keys( $run->get_questions() ), 'It is a question of the outer run.' );
+		$this->assertCount( 1, WP_Run_Store::find( self::$owner ), 'There is only one run.' );
+
+		$run->answer( 'ability/ok', 'yes' );
+		$this->assertSame( 'yes!', wp_work_on_run( $run )->result );
+		$this->assertSame( 1, $starts );
+	}
+
+	public function test_canceling_also_stops_what_works_inside() {
+		$canceled = array();
+		$this->register_inner(
+			static fn( WP_Run $run ) => 'done' === $run->input ? 1 : $run->pause(),
+			static function ( WP_Run $run ) use ( &$canceled ) {
+				$canceled[] = $run->input;
+			}
+		);
+		$run = $this->start(
+			static function ( WP_Run $run ) {
+				$run->run( 'one', 'test/inner', 'done' );
+				$run->run( 'two', 'test/inner', 'open' );
+			}
+		);
+		wp_work_on_run( $run )->cancel();
+		$this->assertSame( array( 'open' ), $canceled );
+	}
+
+	public function test_work_inside_needs_the_rights_and_can_fail_alone() {
+		$outer = static fn( WP_Run $run ) => $run->run( 'one', 'test/inner' )->get_error_code();
+		$this->register_inner( static fn() => 1, null, false );
+		$this->assertSame( 'run_forbidden', wp_work_on_run( $this->start( $outer ) )->result );
+
+		$this->register_inner(
+			static function () {
+				throw new Error( 'x' );
+			}
+		);
+		$this->assertSame( 'run_exception', wp_work_on_run( $this->start( $outer ) )->result );
+
+		wp_unregister_run_type( 'test/inner' );
+		$this->assertSame( 'run_unknown_type', wp_work_on_run( $this->start( $outer ) )->result );
+	}
+
 	public function test_a_long_run_lets_others_go_first() {
 		global $wpdb;
 		$long = $this->start( static fn( WP_Run $run ) => $run->pause() );
@@ -361,6 +656,162 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		$this->work_again( $long );
 		$this->assertSame( 'queued', $long->state );
 		$this->assertSame( $next->id, WP_Run_Store::get_next() );
+	}
+
+	public function test_a_new_run_with_a_browser_goes_first_after_the_current_step() {
+		$short = null;
+		$done  = array();
+		$long  = $this->start(
+			function ( WP_Run $run ) use ( &$short, &$done ) {
+				$run->step(
+					'one',
+					function () use ( &$short, &$done ) {
+						$done[] = 'one';
+						// Somebody asks for something short, and watches it.
+						$short = $this->start( static fn() => 'short', null, array( 'watched' => true ) );
+						usleep( 1100000 );
+					}
+				);
+				$run->step(
+					'two',
+					static function () use ( &$done ) {
+						$done[] = 'two';
+					}
+				);
+				return 'long';
+			}
+		);
+		wp_work_on_run( $long );
+		$this->assertSame( array( 'one' ), $done );
+		$this->assertSame( 'queued', $long->state );
+
+		// The browser of the long one asks again at once, also for the same person.
+		$this->assertFalse( WP_Run_Worker::work( $long->id, 5 ) );
+		$this->assertSame( 'short', wp_work_on_run( $short )->result );
+		$this->assertSame( 'long', wp_work_on_run( $long )->result );
+		$this->assertSame( array( 'one', 'two' ), $done );
+	}
+
+	public function test_a_run_keeps_its_place_from_one_that_has_started_and_from_one_without_a_browser() {
+		$other = $this->start( static fn() => 1 );
+		$run   = $this->start( static fn() => 1 );
+		WP_Run_Store::claim( $run->id, 'w' );
+		WP_Run_Store::let_go( $run->id );
+		if ( 'running' !== WP_Run_Store::get( $run->id )['state'] ) {
+			WP_Run_Store::change_state( $run->id, array( 'queued' ), 'running' );
+		}
+		$this->assertFalse( WP_Run_Store::has_waiting( $run->id, true ), 'Nobody watches the other one.' );
+		$this->assertTrue( WP_Run_Store::has_waiting( $run->id, false ), 'It gets a turn later.' );
+
+		WP_Run_Store::want( $other->id );
+		$this->assertTrue( WP_Run_Store::has_waiting( $run->id, true ) );
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->runs, array( 'worker_since' => 5 ), array( 'id' => $other->id ) );
+		$this->assertFalse( WP_Run_Store::has_waiting( $run->id, true ), 'It is as long as this one, and both would only interrupt each other.' );
+
+		add_filter( 'wp_max_runs', static fn() => 2 );
+		$this->assertFalse( WP_Run_Store::has_waiting( $run->id, false ), 'There is another place.' );
+	}
+
+	/**
+	 * A visit that has sent its answer. PHPUnit has no answer that it could end.
+	 */
+	private static function visit( bool $is_due = true ): void {
+		( new ReflectionProperty( WP_Run_Worker::class, 'has_looked' ) )->setValue( null, false );
+		WP_Run_Worker::continue_after_visit( $is_due );
+	}
+
+	public function test_a_visit_finds_a_new_worker_when_php_died() {
+		$requests = 0;
+		remove_all_filters( 'pre_http_request' );
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args ) use ( &$requests ) {
+				$requests += 'continue_run' === ( $args['body']['action'] ?? '' ) ? 1 : 0;
+				return new WP_Error( 'no', 'timed out' );
+			},
+			10,
+			2
+		);
+		$run = $this->start( static fn() => 1 );
+		$this->assertIsArray( WP_Run_Store::claim( $run->id, '1-alive' ) );
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->runs, array( 'wanted_until' => 0 ), array( 'id' => $run->id ) );
+		self::visit();
+		$this->assertSame( 0, $requests, 'Its worker is alive.' );
+
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->runs, array( 'worker_until' => time() - 1 ), array( 'id' => $run->id ) );
+		self::visit();
+		$this->assertSame( 1, $requests );
+		WP_Run_Worker::continue_after_visit( true );
+		$this->assertSame( 1, $requests, 'Once in each request is enough.' );
+		$this->assertFalse( $run->is_over(), 'The visit does not do it itself.' );
+	}
+
+	public function test_a_visit_goes_on_without_loopback_while_visitors_have_a_place() {
+		WP_Run_Worker::set_loopback_error( '403' );
+		$has_time = array();
+		$run      = $this->start(
+			static function ( WP_Run $run ) use ( &$has_time ) {
+				$worker  = ( new ReflectionMethod( $run, 'worker' ) )->invoke( $run, 'test' );
+				$started = new ReflectionProperty( $worker, 'started' );
+				foreach ( array( 5, WP_Run_Worker::LIMIT_WITH_BROWSER + 1 ) as $seconds ) {
+					$started->setValue( $worker, microtime( true ) - $seconds );
+					foreach ( array( false, array( 'idle-processes' => 0 ), array( 'idle-processes' => 1 ) ) as $GLOBALS['test_fpm_status'] ) {
+						$has_time[] = $run->has_time();
+					}
+				}
+				$has_time[] = $run->has_time( WP_Run_Worker::get_limit() + 10 );
+				return 1;
+			}
+		);
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->runs, array( 'wanted_until' => 0 ), array( 'id' => $run->id ) );
+		$GLOBALS['test_fpm_status'] = array( 'idle-processes' => 0 );
+		self::visit( false );
+		$run->refresh();
+		$this->assertSame( array( 'queued', array() ), array( $run->state, $has_time ), 'Somebody has worked a moment ago, and others need the place.' );
+		self::visit();
+		$run->refresh();
+		$this->assertSame( 'completed', $run->state );
+		$this->assertSame( array( true, true, true, false, false, true, false ), $has_time );
+		unset( $GLOBALS['test_fpm_status'] );
+	}
+
+	public function test_the_next_visit_is_due_sooner_when_loopback_does_not_work() {
+		wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, WP_Run_Worker::CRON_HOOK );
+		WP_Run_Worker::set_loopback_error( null );
+		$this->assertGreaterThan( time() + 4 * MINUTE_IN_SECONDS, wp_next_scheduled( WP_Run_Worker::CRON_HOOK ) );
+		WP_Run_Worker::set_loopback_error( '403' );
+		$this->assertLessThanOrEqual( time() + MINUTE_IN_SECONDS, wp_next_scheduled( WP_Run_Worker::CRON_HOOK ) );
+
+		wp_clear_scheduled_hook( WP_Run_Worker::CRON_HOOK );
+		WP_Run_Worker::set_loopback_error( '403' );
+		$this->assertFalse( wp_next_scheduled( WP_Run_Worker::CRON_HOOK ), 'Nothing is scheduled on a site without runs.' );
+	}
+
+	public function test_a_visit_between_two_others_stops_when_somebody_needs_the_place() {
+		WP_Run_Worker::set_loopback_error( '403' );
+		$did                        = array();
+		$GLOBALS['test_fpm_status'] = array( 'idle-processes' => 1 );
+		$run                        = $this->start(
+			static function ( WP_Run $run ) use ( &$did ) {
+				$did[] = $run->has_time();
+				// This one can not stop in the middle.
+				$run->needs_long();
+				$did[] = 'long';
+				return 1;
+			}
+		);
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->runs, array( 'wanted_until' => 0 ), array( 'id' => $run->id ) );
+		$due = time() + 30;
+		wp_clear_scheduled_hook( WP_Run_Worker::CRON_HOOK );
+		wp_schedule_single_event( $due, WP_Run_Worker::CRON_HOOK );
+		self::visit( false );
+		self::visit( false );
+		$this->assertSame( array( true ), $did, 'The second visit knows that it can not do it.' );
+		$this->assertSame( $due, wp_next_scheduled( WP_Run_Worker::CRON_HOOK ), 'Then a visit gets the place in any case.' );
+		$GLOBALS['test_fpm_status'] = array( 'idle-processes' => 2 );
+		self::visit( false );
+		$this->assertSame( array( true, true, 'long' ), $did );
+		unset( $GLOBALS['test_fpm_status'] );
 	}
 
 	public function test_cron_continues_runs_and_stops_when_there_are_none() {
@@ -426,7 +877,7 @@ class Runs_WpRun_Test extends WP_UnitTestCase {
 		wp_work_on_run( $run );
 		$this->assertSame( 'failed', $run->state );
 		$this->assertSame( 'run_forbidden', $run->result->get_error_code() );
-		$this->assertSame( array( 'text', 'failed' ), $this->get_types( $run ) );
+		$this->assertSame( array( 'text', 'failed', 'change' ), $this->get_types( $run ), 'The new role is in the log, also when it ended the run.' );
 	}
 
 	public function test_a_run_ends_with_its_owner() {

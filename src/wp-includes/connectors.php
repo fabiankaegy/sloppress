@@ -8,6 +8,7 @@
  */
 
 use WordPress\AiClient\AiClient;
+use WordPress\AiClient\Common\Contracts\CachesDataInterface;
 use WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication;
 
 /**
@@ -583,6 +584,12 @@ function _wp_connectors_is_ai_api_key_valid( string $key, string $provider_id ):
 			new ApiKeyRequestAuthentication( $key )
 		);
 
+		// Many providers check a key by asking for their models. That list can still be the one of the key before.
+		$models = $registry->getProviderClassName( $provider_id )::modelMetadataDirectory();
+		if ( $models instanceof CachesDataInterface ) {
+			$models->invalidateCaches();
+		}
+
 		return $registry->isProviderConfigured( $provider_id );
 	} catch ( Exception $e ) {
 		wp_trigger_error( __FUNCTION__, $e->getMessage() );
@@ -731,6 +738,118 @@ function _wp_connectors_rest_settings_dispatch( WP_REST_Response $response, WP_R
 add_filter( 'rest_post_dispatch', '_wp_connectors_rest_settings_dispatch', 10, 3 );
 
 /**
+ * Returns the address of the screen with everything that is connected: the apps that use this site, and the services that
+ * the site uses.
+ *
+ * People who can not manage the site only have the apps that use their own account, next to their profile.
+ *
+ * @since 7.3.0
+ *
+ * @param string[]     $args Optional. What is open. `app` is the ID of a connection, for the page about it. `open` is what
+ *                           is next to the list: `app:` or `connector:` with an ID, `connect` for how to connect an app, or
+ *                           whose limits: `everyone`, or `roles:` or `apps:` with an ID. Default empty.
+ * @param WP_User|null $user Optional. Who the address is for. Default the current user.
+ * @return string The address.
+ */
+function wp_get_connections_url( array $args = array(), ?WP_User $user = null ): string {
+	$can_manage = $user ? $user->has_cap( 'manage_options' ) : current_user_can( 'manage_options' );
+	$path       = $can_manage ? 'options-connectors.php' : 'profile.php?page=connections';
+	if ( $can_manage && function_exists( 'wp_get_admin_app_pages' ) && isset( wp_get_admin_app_pages()['connections'] ) ) {
+		// A site without the screens of the admin app has the classic screen for connectors at the other address.
+		$path = 'options-general.php?page=connections';
+	}
+	return add_query_arg( array_map( 'rawurlencode', $args ), admin_url( $path ) );
+}
+
+/**
+ * Notes who has changed the key of a connector, so that the screen can say who connected it.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $setting The name of the setting with the key.
+ */
+function _wp_connectors_note_key( string $setting ): void {
+	$notes = (array) get_option( 'connector_notes', array() );
+	$mark  = _wp_connectors_get_key_mark( $setting );
+	if ( '' === $mark && ! isset( $notes[ $setting ] ) ) {
+		return;
+	}
+	unset( $notes[ $setting ] );
+	if ( '' !== $mark ) {
+		$notes[ $setting ] = array(
+			'mark' => $mark,
+			// Work without a person, such as WP-CLI, has nobody to name.
+			'user' => get_current_user_id(),
+			'time' => time(),
+		);
+	}
+	update_option( 'connector_notes', $notes, false );
+}
+
+/**
+ * Notes a key after WordPress has saved or deleted it. The name of the action has the setting.
+ *
+ * @since 7.3.0
+ * @access private
+ */
+function _wp_connectors_note_changed_key(): void {
+	_wp_connectors_note_key( preg_replace( '/^(?:add|update|delete)_option_/', '', current_action() ) );
+}
+
+/**
+ * Returns a text that is different for each key, and says nothing about it.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $setting The name of the setting with the key.
+ * @return string The text. Empty without a key.
+ */
+function _wp_connectors_get_key_mark( string $setting ): string {
+	$value = get_option( $setting, '' );
+	return array_filter( (array) $value ) ? wp_hash( (string) wp_json_encode( $value ), 'secure_auth' ) : '';
+}
+
+/**
+ * Returns what is noted about the key of a connector.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string    $setting      The name of the setting with the key.
+ * @param bool|null $is_connected Optional. Whether the service takes the key right now, to note since when it does not.
+ * @return array {
+ *     What is known. Empty for a key from before WordPress noted this, or when something has changed the key in another way.
+ *
+ *     @type int $user   ID of the person who entered it, or 0.
+ *     @type int $time   When.
+ *     @type int $failed When WordPress noticed first that the service does not take it, if that is so.
+ * }
+ */
+function _wp_connectors_get_note( string $setting, ?bool $is_connected = null ): array {
+	$notes = (array) get_option( 'connector_notes', array() );
+	$mark  = _wp_connectors_get_key_mark( $setting );
+	if ( '' === $mark ) {
+		return array();
+	}
+	$note = $notes[ $setting ] ?? array();
+	if ( ! hash_equals( $mark, (string) ( $note['mark'] ?? '' ) ) ) {
+		$note = array( 'mark' => $mark );
+	}
+	$is_noted = isset( $note['failed'] );
+	if ( null !== $is_connected && $is_connected === $is_noted ) {
+		if ( $is_connected ) {
+			unset( $note['failed'] );
+		} else {
+			$note['failed'] = time();
+		}
+		update_option( 'connector_notes', array( $setting => $note ) + $notes, false );
+	}
+	return array_diff_key( $note, array( 'mark' => 1 ) );
+}
+
+/**
  * Registers default connector settings.
  *
  * @since 7.0.0
@@ -747,6 +866,12 @@ function _wp_register_default_connector_settings(): void {
 		$auth = $connector_data['authentication'];
 		if ( 'api_key' !== $auth['method'] && 'application_password' !== $auth['method'] ) {
 			continue;
+		}
+
+		if ( ! empty( $auth['setting_name'] ) && ! has_action( "update_option_{$auth['setting_name']}", '_wp_connectors_note_changed_key' ) ) {
+			foreach ( array( 'add', 'update', 'delete' ) as $change ) {
+				add_action( "{$change}_option_{$auth['setting_name']}", '_wp_connectors_note_changed_key' );
+			}
 		}
 
 		if ( empty( $auth['setting_name'] ) || isset( $registered_settings[ $auth['setting_name'] ] ) ) {

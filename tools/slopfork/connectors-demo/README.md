@@ -12,7 +12,7 @@ Examples of connectors for a service, and of a plugin that uses them. The servic
 | `fern-issues.php` | Tasks, with a login and a language for queries. The app is the one of Cedar. The login asks for the right to write |
 | `import-documents.php` | An importer for Tools → Import, for every service with documents. It gets hundreds, waits when the service wants that, goes on after a stop, and the next time only gets what changed |
 
-Copy the folder to `wp-content/plugins/`, and activate all plugins. Then open Settings → Connectors:
+Copy the folder to `wp-content/plugins/`, and activate all plugins. Then open Settings → Connections:
 
 - The key for Acme is `acme_secret_demo`.
 - The key for Elm is `elm_token_demo`. `/?demo-tasks=1` shows the tasks of both services, where a task can get another status.

@@ -27,6 +27,7 @@ test.describe( 'The homepage in the list of pages', () => {
 	test( 'is the first row, and has its settings', async ( {
 		admin,
 		page,
+		requestUtils,
 	} ) => {
 		await admin.visitAdminPage(
 			'edit.php',
@@ -49,6 +50,17 @@ test.describe( 'The homepage in the list of pages', () => {
 		] );
 		// Nothing can be done with it and other pages at once.
 		await expect( first.getByRole( 'checkbox' ) ).toBeDisabled();
+
+		// The focus is at the first choice, and comes back to the row.
+		await choose( 'Homepage settings…' );
+		await expect(
+			dialog.getByRole( 'radio', { name: 'Your latest posts' } )
+		).toBeFocused();
+		await page.keyboard.press( 'Escape' );
+		await expect( dialog ).toBeHidden();
+		await expect(
+			first.getByRole( 'button', { name: 'Actions' } )
+		).toBeFocused();
 
 		await choose( 'Homepage settings…' );
 		await dialog.getByRole( 'radio', { name: 'A page' } ).click();
@@ -84,5 +96,16 @@ test.describe( 'The homepage in the list of pages', () => {
 		await expect( titles.first() ).toHaveText( 'HomepageLatest posts' );
 		await page.getByRole( 'button', { name: 'Undo' } ).click();
 		await expect( titles.first() ).toHaveText( 'WelcomeHomepage' );
+		// The list shows it before the server is done. Without waiting, the last
+		// write can come after the ones of `afterAll()`, and the next test then has
+		// a site whose homepage is a page that nobody chose.
+		await expect
+			.poll( async () => {
+				const settings = await requestUtils.getSiteSettings();
+				return (
+					settings.show_on_front === 'page' && settings.page_on_front > 0
+				);
+			} )
+			.toBe( true );
 	} );
 } );

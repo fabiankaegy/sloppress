@@ -10,7 +10,7 @@
 	"screens": {
 		"Dashboard": {
 			"js": 1256,
-			"css": 230,
+			"css": 232,
 			"html": 40,
 			"files": 103,
 			"queries": 41,
@@ -18,7 +18,7 @@
 		},
 		"Posts": {
 			"js": 1138,
-			"css": 231,
+			"css": 234,
 			"html": 41,
 			"files": 93,
 			"queries": 41,
@@ -26,7 +26,7 @@
 		},
 		"Media": {
 			"js": 1223,
-			"css": 228,
+			"css": 231,
 			"html": 50,
 			"files": 92,
 			"queries": 25,
@@ -34,7 +34,7 @@
 		},
 		"Comments": {
 			"js": 1140,
-			"css": 228,
+			"css": 231,
 			"html": 40,
 			"files": 92,
 			"queries": 23,
@@ -42,7 +42,7 @@
 		},
 		"Categories": {
 			"js": 1140,
-			"css": 228,
+			"css": 231,
 			"html": 38,
 			"files": 92,
 			"queries": 19,
@@ -50,7 +50,7 @@
 		},
 		"Plugins": {
 			"js": 1172,
-			"css": 229,
+			"css": 232,
 			"html": 41,
 			"files": 100,
 			"queries": 20,
@@ -58,7 +58,7 @@
 		},
 		"Users": {
 			"js": 1140,
-			"css": 228,
+			"css": 231,
 			"html": 40,
 			"files": 92,
 			"queries": 22,
@@ -66,7 +66,7 @@
 		},
 		"Settings": {
 			"js": 844,
-			"css": 228,
+			"css": 231,
 			"html": 46,
 			"files": 92,
 			"queries": 17,

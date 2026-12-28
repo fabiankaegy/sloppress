@@ -3,7 +3,7 @@
  * Connects people with services: where a login starts and ends, and the row in the profile.
  *
  * The login itself is in `wp-includes/class-wp-connector-login.php`. The connection of the site is on the screen
- * Settings → Connectors, see `admin-app-connectors.php`.
+ * Settings → Connections, see `admin-app-connectors.php`.
  *
  * @package WordPress
  * @subpackage Administration

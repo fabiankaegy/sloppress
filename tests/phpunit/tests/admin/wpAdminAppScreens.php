@@ -306,6 +306,33 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::wp_admin_app_prepare_post_row
+	 */
+	public function test_a_post_looks_the_same_when_the_user_can_not_edit_it() {
+		self::factory()->post->create( array( 'post_title' => 'Green — a tea' ) );
+		self::factory()->post->create(
+			array(
+				'post_title'  => 'Oolong — black',
+				'post_status' => 'draft',
+			)
+		);
+		$read = fn() => array_map(
+			static fn( $row ) => array( $row['title'], $row['detail'], ! empty( $row['href'] ) ),
+			wp_admin_app_read_list( 'edit.php', $this->parse( $this->print_list( _get_list_table( 'WP_Posts_List_Table', array( 'screen' => 'edit-post' ) ) ) ) )['rows']
+		);
+
+		$_REQUEST['all_posts'] = 1;
+		$_GET['post_type']     = 'post';
+		set_current_screen( 'edit-post' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'contributor' ) ) );
+		$rows = $read();
+		unset( $_REQUEST['all_posts'], $_GET['post_type'] );
+
+		$this->assertContains( array( 'Green — a tea', '', false ), $rows );
+		$this->assertContains( array( 'Oolong — black', 'Draft', false ), $rows );
+	}
+
+	/**
 	 * @covers ::wp_admin_app_prepare_comment_row
 	 */
 	public function test_a_comment_has_its_author_as_the_title() {
@@ -660,6 +687,64 @@ class Tests_Admin_WpAdminAppScreens extends WP_UnitTestCase {
 		$this->assertSame( 'days', $form->querySelector( '[name="days"]' )->closest( 'tr' )->querySelector( 'label' )->getAttribute( 'for' ) );
 		$this->assertSame( $form->querySelector( '[name="email"]' )->hasAttribute( 'checked' ), ! $form->querySelector( '[name="days"]' )->closest( 'tr' )->hasAttribute( 'hidden' ) );
 		$this->assertSame( 'SCRIPT', $form->lastChild->nodeName, 'A script runs after the elements that it looks for.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_arrange_form
+	 * @covers ::wp_admin_app_take_form_row
+	 */
+	public function test_a_control_without_a_table_moves_into_a_section() {
+		$form = $this->parse(
+			'<form method="post">
+				<table class="form-table"><tr><th><label for="first">First</label></th><td><input name="first" id="first"></td></tr></table>
+				<h2>Services</h2>
+				<p><label for="services">A long explanation, with a <a href="#">link</a>.</label></p>
+				<textarea name="services"></textarea>
+				<h2>Size</h2>
+				<label><input type="radio" name="size" value="a"> A</label>
+				<label><input type="radio" name="size" value="b"> B</label>
+			</form>'
+		)->querySelector( 'form' );
+		wp_admin_app_arrange_form(
+			$form,
+			array(
+				'sections' => array(
+					array(
+						'id'     => 'services',
+						'title'  => 'Services',
+						'fields' => array( 'services', 'size' ),
+					),
+				),
+				'fields'   => array(
+					'services' => array(
+						'label'       => 'Services to notify',
+						'description' => 'One in each line.',
+					),
+					'size'     => array( 'label' => 'Size' ),
+				),
+			)
+		);
+
+		$this->assertSame( 1, $form->querySelectorAll( '[name="services"]' )->length );
+		$row = $form->querySelector( 'section [name="services"]' )->closest( 'tr' );
+		$this->assertSame( 'Services to notify', $row->querySelector( 'th label' )->textContent );
+		$this->assertNotEmpty( $row->querySelector( 'textarea' )->id );
+		$this->assertSame( $row->querySelector( 'textarea' )->id, $row->querySelector( 'label' )->getAttribute( 'for' ) );
+		$this->assertSame( 'One in each line.', $row->querySelector( '.description' )->textContent );
+		$this->assertStringNotContainsString( 'A long explanation', $form->textContent );
+		$this->assertNotNull( $form->querySelector( 'section [name="first"]' ), 'The other fields are still there.' );
+		$this->assertCount( 2, $form->querySelectorAll( '[aria-labelledby="admin-app-section-size"] label > [name="size"]' ), 'Several choices stay together, with their texts.' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_change_form_row
+	 */
+	public function test_a_number_says_what_it_counts() {
+		$row = $this->parse( '<table><tr><th><label for="size">Size</label></th><td><input type="number" name="size" id="size" aria-describedby="help"></td></tr></table>' )->querySelector( 'tr' );
+		wp_admin_app_change_form_row( $row, array( 'unit' => 'pixels' ) );
+
+		$this->assertSame( 'pixels', $row->querySelector( '#size-unit' )->textContent );
+		$this->assertSame( 'help size-unit', $row->querySelector( 'input' )->getAttribute( 'aria-describedby' ) );
 	}
 
 	/**

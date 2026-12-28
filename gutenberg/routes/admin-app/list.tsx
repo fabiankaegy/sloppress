@@ -35,7 +35,7 @@ interface FilterView {
 }
 
 const hasValue = ( { value }: { value?: unknown } ) =>
-	Array.isArray( value ) ? value.length > 0 : !! value;
+	Array.isArray( value ) ? value.length > 0 : !! value || value === 0;
 
 /**
  * Returns the fields with the filters that show: the first ones, or none for a short list.

@@ -125,7 +125,7 @@ final class WP_Abilities_Content_Blocks {
 				),
 				'id'   => array(
 					'type'        => array( 'integer', 'string' ),
-					'description' => __( 'Templates and template parts have a name such as `footer`, and so do patterns of the theme or a plugin.' ),
+					'description' => __( 'Templates, template parts, and patterns from a file have a name, such as `footer`.' ),
 				),
 			),
 		);
@@ -185,7 +185,7 @@ final class WP_Abilities_Content_Blocks {
 								'search' => array(
 									'type'        => 'string',
 									'pattern'     => '\\S',
-									'description' => __( 'All of these words have to be in the same block or title, in any order.' ),
+									'description' => __( 'Words that are all in the same block or title, in any order.' ),
 								),
 								'only'   => array(
 									'type'        => 'string',
@@ -249,12 +249,12 @@ final class WP_Abilities_Content_Blocks {
 											'additionalProperties' => false,
 											'required'   => array( 'ref', 'path', 'text' ),
 											'properties' => array(
-												'ref'  => array( 'type' => 'string' ),
-												'path' => array(
+												'ref'      => array( 'type' => 'string' ),
+												'path'     => array(
 													'type' => 'string',
 													'description' => __( 'The position and name of the block, and of the blocks around it.' ),
 												),
-												'text' => array(
+												'text'     => array(
 													'type' => 'string',
 													'description' => __( 'The part of the text with the first match, or the file name of an image.' ),
 												),
@@ -352,7 +352,7 @@ final class WP_Abilities_Content_Blocks {
 			'core/content-blocks-update',
 			array(
 				'label'               => __( 'Update the Blocks of a Content Item' ),
-				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. Everything else stays exactly as it is. What belongs on every page or every post goes into a template or template part. The look of the whole site, such as the color of all headings, is not for this ability but for `core/styles-update`. A `ref` is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. Returns what is different, so there is no need to check it again. To use a pattern, insert the block `core/pattern` with its name as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`. If a text does not fit into it, the error names it.' ),
+				'description'         => __( 'Updates, inserts, moves, and removes single blocks of a post, page, synced pattern, template, template part, or menu, and saves it. Everything else stays exactly as it is. What belongs on every page or every post goes into a template or template part. The look of the whole site, such as the color of all headings, is not for this ability but for `core/styles-update`. A `ref` is only valid until its block changes. Send all changes to one item in one call: either all of them are saved, or none. For the same change in many items, use `core/content-blocks-update-many`. Returns what is different, so there is no need to check it again. To use a pattern, insert the block `core/pattern` with its name as `slug`. To repair a block with `invalid_markup` or `outdated_markup`, first update it with empty `attributes`. If a text does not fit into it, the error names it.' ),
 				'category'            => 'content',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -369,15 +369,15 @@ final class WP_Abilities_Content_Blocks {
 								'additionalProperties' => false,
 								'required'             => array( 'action' ),
 								'properties'           => array(
-									'action'     => array(
+									'action'           => array(
 										'type'        => 'string',
 										'enum'        => array( 'update', 'replace', 'insert', 'move', 'remove' ),
 										'description' => __( '`update` needs `ref` and `attributes`, `replace` needs `find` and `replace`, `insert` needs `blocks`, `move` and `remove` need `ref`.' ),
 									),
-									'ref'        => array(
+									'ref'              => array(
 										'type' => 'string',
 									),
-									'attributes' => array(
+									'attributes'       => array(
 										'type'        => 'object',
 										'description' => __( 'Only the ones to change. Each one replaces the whole old value, also `style`. Null resets an attribute.' ),
 									),
@@ -385,26 +385,26 @@ final class WP_Abilities_Content_Blocks {
 										'type'        => 'boolean',
 										'description' => __( 'For a repair: what the error named can go.' ),
 									),
-									'find'       => array(
+									'find'             => array(
 										'type'        => 'string',
 										'minLength'   => 1,
 										'description' => __( 'An exact part of a text. Shorter and safer than `update` for a few words. Without `ref`, it is replaced in the whole item.' ),
 									),
-									'replace'    => array(
+									'replace'          => array(
 										'type' => 'string',
 									),
-									'count'      => array(
+									'count'            => array(
 										'type'        => 'integer',
 										'minimum'     => 1,
 										'default'     => 1,
 										'description' => __( 'How often `find` is there. Nothing changes if that is not right.' ),
 									),
-									'blocks'     => WP_Abilities_Block_Markup::get_blocks_schema(),
-									'to'         => array(
+									'blocks'           => WP_Abilities_Block_Markup::get_blocks_schema(),
+									'to'               => array(
 										'type'        => 'string',
 										'description' => __( 'The ref of the block that `position` is about. Without it, this is the whole content.' ),
 									),
-									'position'   => array(
+									'position'         => array(
 										'type'        => 'string',
 										'enum'        => array( 'before', 'after', 'start', 'end' ),
 										'description' => __( '`before` or `after` the block in `to`, or at the `start` or `end` inside of it. The default is `end`.' ),
@@ -549,16 +549,16 @@ final class WP_Abilities_Content_Blocks {
 						'additionalProperties' => false,
 						'required'             => array( 'ref' ),
 						'properties'           => array(
-							'ref'         => array( 'type' => 'string' ),
-							'name'        => array(
+							'ref'          => array( 'type' => 'string' ),
+							'name'         => array(
 								'type'        => 'string',
 								'description' => __( 'The block name. Left out for HTML that is not inside of a block.' ),
 							),
-							'label'       => array(
+							'label'        => array(
 								'type'        => 'string',
 								'description' => __( 'The name that someone gave the block, or the name of its pattern.' ),
 							),
-							'text'        => array(
+							'text'         => array(
 								'type'        => 'string',
 								'description' => __( 'The start of the text in the block, without its inner blocks. Not for blocks with `attributes`.' ),
 							),
@@ -566,16 +566,16 @@ final class WP_Abilities_Content_Blocks {
 								'type'        => 'object',
 								'description' => __( 'Texts of a synced pattern that the instance did not replace, by the name of the content or slot. Visitors see them, and they are often only samples.' ),
 							),
-							'attributes'  => array(
+							'attributes'   => array(
 								'type'        => 'object',
 								'description' => __( 'The attributes that do not have their default value. Left out for blocks with `outdated_markup`, which need an update with empty `attributes` first.' ),
 							),
-							'problems'    => array(
+							'problems'     => array(
 								'type'        => 'array',
 								'items'       => array( 'type' => 'string' ),
 								'description' => __( 'What is wrong with the block, like in `core/block-markup-validate`.' ),
 							),
-							'innerBlocks' => array(
+							'innerBlocks'  => array(
 								'type'        => 'array',
 								'items'       => array( 'type' => 'object' ),
 								'description' => __( 'The blocks inside of the block, in the same format.' ),
@@ -593,19 +593,20 @@ final class WP_Abilities_Content_Blocks {
 	 * @since 7.3.0
 	 *
 	 * @param mixed $input Input of the ability.
-	 * @return bool|WP_Error Whether the user can edit it, or an error if there is no such post.
+	 * @return bool Whether the user can edit it. Also true if there is no such post, for someone who can edit posts.
 	 */
 	public static function check_permission( $input ) {
 		$post = self::get_post( rest_sanitize_object( $input ) );
 		if ( $post ) {
 			return WP_Abilities_Design_Content::can_edit( $post );
 		}
-		// Only people who can edit posts can find out which ones exist.
-		return current_user_can( 'edit_posts' ) ? self::get_not_found_error() : false;
+		// Only people who can edit posts can find out which ones exist. The ability then says that there is none. An error
+		// from here would only say that the permission is missing, and an agent would look for a mistake in the wrong place.
+		return current_user_can( 'edit_posts' );
 	}
 
 	/**
-	 * Returns the post that the input selects.
+	 * Returns the post that the input selects, with the footnotes in its text. `save()` takes them out again.
 	 *
 	 * @since 7.3.0
 	 *
@@ -618,7 +619,7 @@ final class WP_Abilities_Content_Blocks {
 			return WP_Abilities_Design_Content::find( $where['type'], $where['id'] ?? 0 );
 		}
 		$post = get_post( WP_Abilities_Utils::parse_filter_int( $where['id'] ?? null, 1 ) ?? 0 );
-		return $post && ( $where['type'] ?? null ) === $post->post_type && ! empty( get_post_type_object( $post->post_type )->show_in_abilities ) ? $post : null;
+		return $post && ( $where['type'] ?? null ) === $post->post_type && ! empty( get_post_type_object( $post->post_type )->show_in_abilities ) ? WP_Block_Footnotes::join_post( $post ) : null;
 	}
 
 	/**
@@ -626,10 +627,10 @@ final class WP_Abilities_Content_Blocks {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @return WP_Error Error, the same as the one of `core/content-update`.
+	 * @return WP_Error Error. Like the one of `core/content-update`, it does not say if there is an item of another type.
 	 */
 	private static function get_not_found_error(): WP_Error {
-		return new WP_Error( 'content_not_found', __( 'The requested content was not found.' ), array( 'status' => 404 ) );
+		return new WP_Error( 'content_not_found', __( 'The requested content was not found. Check `type` and `id`: the ID has to be the one of an item of this type.' ), array( 'status' => 404 ) );
 	}
 
 	/**
@@ -716,7 +717,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param array<string, mixed> $input Input of the ability.
 	 * @return array<string, mixed> Output of the ability.
 	 */
-	private static function search( array $input ): array {
+	public static function search( array $input ): array {
 		$where      = WP_Abilities_Utils::get_input_object( $input, 'where' );
 		$pagination = WP_Abilities_Utils::get_input_object( $input, 'pagination' ) ?? array();
 		$search     = $where['search'] ?? '';
@@ -728,7 +729,7 @@ final class WP_Abilities_Content_Blocks {
 			// Patterns have empty images and buttons on purpose, so that people fill them.
 			$types = array_diff( $types, array( 'wp_block' ) );
 		}
-		$per_page   = (int) ( $pagination['per_page'] ?? self::DEFAULT_PER_PAGE );
+		$per_page = (int) ( $pagination['per_page'] ?? self::DEFAULT_PER_PAGE );
 		// The ID of the post to continue with, and how many of its blocks were already returned.
 		list( $last_id, $skip ) = array_map( 'intval', explode( ':', $pagination['after'] ?? '0:0' ) );
 
@@ -794,7 +795,7 @@ final class WP_Abilities_Content_Blocks {
 				continue;
 			}
 			$offset = $post->ID === $last_id ? $skip : 0;
-			$found  = $find( $post );
+			$found  = $find( WP_Block_Footnotes::join_post( $post ) );
 			if ( null === $found || ( $offset && count( $found ) <= $offset ) ) {
 				continue;
 			}
@@ -861,6 +862,8 @@ final class WP_Abilities_Content_Blocks {
 		preg_match_all( '/[\p{L}\p{N}]+/u', $search, $matches );
 		// The text of a synced pattern is its title, which is not in the content.
 		$sql = " AND ( {$wpdb->posts}.post_content LIKE '%<!-- wp:block %'";
+		// Footnotes are part of the text, but they are not in the content either. Most sites have only a few.
+		$sql .= " OR EXISTS ( SELECT 1 FROM {$wpdb->postmeta} notes WHERE notes.post_id = {$wpdb->posts}.ID AND notes.meta_key = 'footnotes' AND notes.meta_value LIKE '[{%' )";
 		foreach ( array( 'post_title', 'post_content' ) as $column ) {
 			$conditions = array( '1=1' );
 			foreach ( $matches[0] as $word ) {
@@ -901,9 +904,10 @@ final class WP_Abilities_Content_Blocks {
 	 *
 	 * @param mixed    $input  Input of the ability, with the ID of the post in `where`.
 	 * @param callable $change Loads the post, changes it, and returns the output of the ability.
-	 * @return mixed Output of the ability, or an error if the other change takes too long.
+	 * @param float    $wait   Optional. How long to wait for the other change, in seconds.
+	 * @return mixed Output of the ability, or the error `content_in_use` if the other change takes too long.
 	 */
-	public static function run_alone( $input, callable $change ) {
+	public static function run_alone( $input, callable $change, float $wait = self::MAX_WAIT ) {
 		$id      = $input['where']['id'] ?? 0;
 		$post_id = WP_Abilities_Utils::parse_filter_int( $id, 1 ) ?? 0;
 		// Templates and patterns from files can have a name instead of an ID.
@@ -914,7 +918,7 @@ final class WP_Abilities_Content_Blocks {
 		}
 		$start = microtime( true );
 		while ( ! ( $time = self::lock( $lock ) ) ) {
-			if ( microtime( true ) - $start > self::MAX_WAIT ) {
+			if ( microtime( true ) - $start > $wait ) {
 				return self::add_status( new WP_Error( 'content_in_use', __( 'Another change to this item is not finished yet. Nothing was changed. Try again.' ) ) );
 			}
 			usleep( 50000 );
@@ -1067,16 +1071,93 @@ final class WP_Abilities_Content_Blocks {
 	}
 
 	/**
+	 * Finds HTML that WordPress would remove from a field when the current user saves it.
+	 *
+	 * Only the filters of core count, because a plugin can change every text on purpose.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $field Name of the field, such as `post_content`.
+	 * @param string $value Its value, without slashes.
+	 * @return string[] Names of what would be gone, such as `<iframe>`.
+	 */
+	private static function get_removed_html( string $field, string $value ): array {
+		$hook  = substr( $field, strlen( 'post_' ) ) . '_save_pre';
+		$after = wp_slash( $value );
+		foreach ( array( 'wp_strip_custom_css_from_blocks', 'wp_filter_global_styles_post', 'wp_filter_post_kses', 'wp_filter_kses' ) as $filter ) {
+			if ( false !== has_filter( $hook, $filter ) ) {
+				$after = $filter( $after );
+			}
+		}
+		return WP_Removed_Html::find( $value, wp_unslash( $after ) ) ?? array( __( 'markup that WordPress can not compare' ) );
+	}
+
+	/**
+	 * Refuses a change when WordPress would remove HTML from the item.
+	 *
+	 * WordPress filters all fields of a post with each save. So when an administrator of the network has put a map into a
+	 * page, a new title by an administrator of the site would remove it without a word.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array<string, string> $fields What is going to be saved, without slashes.
+	 * @param WP_Post|null          $post   Optional. With a post, only what it has already counts.
+	 * @return WP_Error|null Error, or null when nothing would be gone.
+	 */
+	public static function check_html( array $fields, ?WP_Post $post = null ): ?WP_Error {
+		$guard = WP_Access_Token_Guard::get_current();
+		if ( $guard && $guard->is_html_filtered_because_of_scope() ) {
+			// It keeps what does not change, refuses the rest, and says which scope is missing.
+			return null;
+		}
+		$removed = array();
+		foreach ( array( 'post_title', 'post_content', 'post_excerpt' ) as $field ) {
+			$names = self::get_removed_html( $field, $fields[ $field ] ?? $post->$field ?? '' );
+			if ( $names && $post && isset( $fields[ $field ] ) ) {
+				$names = array_intersect( $names, self::get_removed_html( $field, $post->$field ) );
+			}
+			array_push( $removed, ...$names );
+		}
+		if ( ! $removed ) {
+			return null;
+		}
+		return new WP_Error(
+			'html_not_allowed',
+			sprintf(
+				/* translators: %s: A list of HTML, such as "<iframe>, onclick (<button>)". */
+				__( 'Nothing was saved, because this user is not allowed to save this HTML, and WordPress would remove it: %s. If it is part of your change, leave it out. If it was there before, only someone who can save all HTML can change this item: an administrator, or in a network a super admin.' ),
+				implode( ', ', array_slice( array_unique( $removed ), 0, 5 ) )
+			),
+			array( 'status' => 403 )
+		);
+	}
+
+	/**
 	 * Saves new content, with a revision that says what changed.
 	 *
 	 * @since 7.3.0
 	 *
 	 * @param WP_Post $post    Post.
-	 * @param string  $content New content.
+	 * @param string  $content New content, with the footnotes in its text.
 	 * @param string  $summary What changed.
+	 * @param string  $title   Optional. New title. Without it, the title stays.
 	 * @return int|WP_Error ID of the revision, 0 if there are no revisions, or an error if nothing was saved.
 	 */
-	public static function save( WP_Post $post, string $content, string $summary ) {
+	public static function save( WP_Post $post, string $content, string $summary, ?string $title = null ) {
+		$parts = WP_Block_Footnotes::split( $content, WP_Block_Footnotes::get_notes( $post->ID ), $post->post_type );
+		if ( is_wp_error( $parts ) ) {
+			return $parts;
+		}
+		$error = self::check_html(
+			array(
+				'post_title'   => $title ?? $post->post_title,
+				'post_content' => $parts['content'],
+				'post_excerpt' => $post->post_excerpt,
+			)
+		);
+		if ( $error ) {
+			return $error;
+		}
 		$is_new = ! $post->ID;
 		if ( $is_new ) {
 			// Until now, it was only a file. This makes it the first revision, so that the change can be undone.
@@ -1104,8 +1185,11 @@ final class WP_Abilities_Content_Blocks {
 			wp_slash(
 				array(
 					'ID'           => $post->ID,
-					'post_content' => $content,
-				)
+					'post_content' => $parts['content'],
+					'post_title'   => $title ?? $post->post_title,
+				) + ( $parts['notes'] || WP_Block_Footnotes::get_notes( $post->ID ) ? array(
+					'meta_input' => array( WP_Block_Footnotes::META_KEY => WP_Block_Footnotes::encode( $parts['notes'] ) ),
+				) : array() )
 			),
 			true
 		);
@@ -1141,7 +1225,7 @@ final class WP_Abilities_Content_Blocks {
 		if ( ! $summary || count( $revisions ) < 2 ) {
 			return new WP_Error( 'revision_not_found', __( 'There is no such change to this item, or its revisions were deleted. Only changes by `core/content-blocks-update` and `core/content-blocks-undo` can be undone.' ), array( 'status' => 404 ) );
 		}
-		list( $revision, $previous ) = array_values( $revisions );
+		list( $revision, $previous ) = array_map( array( WP_Block_Footnotes::class, 'join_post' ), array_values( $revisions ) );
 		if ( $revision->post_content !== $post->post_content ) {
 			return new WP_Error( 'content_changed', __( 'The content changed again after this change, and undoing it would remove that too. Nothing was changed. Undo the later changes first, or change single blocks with `core/content-blocks-update`.' ) );
 		}
@@ -1162,7 +1246,7 @@ final class WP_Abilities_Content_Blocks {
 	 * @param string $after  New content.
 	 * @return string Lines that start with `-` or `+`.
 	 */
-	private static function get_diff( string $before, string $after ): string {
+	public static function get_diff( string $before, string $after ): string {
 		if ( ! class_exists( 'Text_Diff', false ) ) {
 			require ABSPATH . WPINC . '/wp-diff.php';
 		}

@@ -94,7 +94,7 @@
 	 * each would be as wide as its longest text.
 	 */
 	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(
-		:has(.column-comment, .plugin-description, .theme-description)) {
+		:has(.column-comment)) {
 		width: max-content;
 		max-width: 40ch;
 	}
@@ -104,15 +104,14 @@
 		min-width: 15ch;
 	}
 
-	/* A comment is what its list is about. */
-	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
-		width: max-content;
-		max-width: 56ch;
+	/* A comment is what its list is about. The name and the email address before it are short. */
+	.edit-comments-php .admin-app .dataviews-view-table .dataviews-view-table__primary-column {
+		min-width: 26ch;
 	}
 
-	/* Next to many other columns, it would have one word in each line. */
-	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:has(.plugin-description, .theme-description) {
-		min-width: 40ch;
+	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:has(.column-comment) {
+		width: max-content;
+		max-width: 48ch;
 	}
 
 	.admin-app .dataviews-view-table .admin-post-list__icon-cell {
@@ -130,6 +129,7 @@
 
 	/* Not for a cell with controls, which can have menus. */
 	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)),
+	.admin-app .dataviews-view-table td .admin-app__phone-value:not(:has(> *)),
 	.admin-app .dataviews-view-table td .admin-app__plugin-html:not(
 		.column-comment,
 		:has(
@@ -156,6 +156,13 @@
 	.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)) {
 		box-sizing: border-box;
 		border-block: calc((var(--wpds-dimension-size-md) - 1lh) / 2) solid transparent;
+	}
+
+	/* Browsers draw these borders there, as two thick lines around each text. */
+	@media (forced-colors: active) {
+		.admin-app .dataviews-view-table td > .dataviews-view-table__cell-content-wrapper:not(:has(> *)) {
+			border-color: Canvas;
+		}
 	}
 }
 

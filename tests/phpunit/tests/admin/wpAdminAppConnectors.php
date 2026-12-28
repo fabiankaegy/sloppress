@@ -119,6 +119,66 @@ class Tests_Admin_WpAdminAppConnectors extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers ::_wp_connectors_note_changed_key
+	 * @covers ::_wp_connectors_note_key
+	 */
+	public function test_the_screen_knows_who_entered_a_key() {
+		wp_update_user(
+			array(
+				'ID'           => get_current_user_id(),
+				'display_name' => 'Ada',
+			)
+		);
+		wp_admin_app_save_connector( 'test-mail', 'a-secret-key-1234' );
+		$connector = $this->get_connector( 'test-mail' );
+		$this->assertSame( 'Ada', $connector['person']['name'] );
+		$this->assertSame( wp_date( get_option( 'date_format' ) ), $connector['connected'] );
+		$this->assertStringNotContainsString( 'secret', wp_json_encode( get_option( 'connector_notes' ) ) );
+
+		// In any way that WordPress saves it.
+		wp_set_current_user( 0 );
+		update_option( 'test_mail_key', 'another-key' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$connector = $this->get_connector( 'test-mail' );
+		$this->assertNull( $connector['person'] );
+		$this->assertNotSame( '', $connector['connected'] );
+
+		wp_admin_app_save_connector( 'test-mail', '' );
+		$this->assertSame( array(), get_option( 'connector_notes' ) );
+	}
+
+	/**
+	 * @covers ::_wp_connectors_get_note
+	 */
+	public function test_nobody_is_named_for_a_key_that_was_not_noted() {
+		global $wpdb;
+
+		wp_admin_app_save_connector( 'test-mail', 'a-secret-key-1234' );
+		// Such as with an import of the database.
+		$wpdb->update( $wpdb->options, array( 'option_value' => 'another-key' ), array( 'option_name' => 'test_mail_key' ) );
+		wp_cache_flush();
+		$connector = $this->get_connector( 'test-mail' );
+		$this->assertTrue( $connector['isConnected'] );
+		$this->assertSame( array( null, '', '' ), array( $connector['person'], $connector['connected'], $connector['failed'] ) );
+	}
+
+	/**
+	 * @covers ::_wp_connectors_get_note
+	 */
+	public function test_a_key_that_does_not_work_has_the_time_when_that_was_noticed() {
+		wp_admin_app_save_connector( 'test-mail', 'a-secret-key-1234' );
+		$this->assertArrayNotHasKey( 'failed', _wp_connectors_get_note( 'test_mail_key', true ) );
+		$failed                           = _wp_connectors_get_note( 'test_mail_key', false )['failed'];
+		$notes                            = get_option( 'connector_notes' );
+		$notes['test_mail_key']['failed'] = $failed - DAY_IN_SECONDS;
+		update_option( 'connector_notes', $notes );
+		$note = _wp_connectors_get_note( 'test_mail_key', false );
+		$this->assertSame( $failed - DAY_IN_SECONDS, $note['failed'], 'The first time counts.' );
+		$this->assertSame( get_current_user_id(), $note['user'] );
+		$this->assertArrayNotHasKey( 'failed', _wp_connectors_get_note( 'test_mail_key', true ) );
+	}
+
+	/**
 	 * @dataProvider data_functions
 	 */
 	public function test_functions_check_the_user( $name, ...$args ) {
@@ -130,6 +190,10 @@ class Tests_Admin_WpAdminAppConnectors extends WP_UnitTestCase {
 	public function data_functions() {
 		return array(
 			array( 'connectors/save', 'test-mail', 'key' ),
+			array( 'connectors/save-app', 'test-mail', 'app', 'secret' ),
+			array( 'connectors/check', array( 'test-mail' ) ),
+			array( 'connectors/choose', 'test/briefs', 'test-mail' ),
+			array( 'connectors/turn-on-apps', true ),
 		);
 	}
 
@@ -185,5 +249,16 @@ class Tests_Admin_WpAdminAppConnectors extends WP_UnitTestCase {
 
 		WP_Connector_Registry::get_instance()->unregister( 'test-pages' );
 		wp_unregister_connector_use( 'test/briefs' );
+	}
+
+	/**
+	 * @covers ::wp_admin_app_turn_on_connected_apps
+	 */
+	public function test_one_option_decides_whether_apps_may_connect() {
+		$this->assertFalse( wp_is_mcp_enabled() );
+		wp_admin_app_turn_on_connected_apps( true );
+		$this->assertTrue( wp_is_mcp_enabled() );
+		wp_admin_app_turn_on_connected_apps( false );
+		$this->assertFalse( wp_is_mcp_enabled() );
 	}
 }

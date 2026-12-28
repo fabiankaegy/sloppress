@@ -53,8 +53,9 @@ export function QuestionForm( {
  * Asks before an action. Where "Undo" works, there is no question.
  *
  * @param props
- * @param props.title   The question.
- * @param props.onClose Closes the dialog.
+ * @param props.title    The question.
+ * @param props.onClose  Closes the dialog.
+ * @param props.children What to know before that.
  */
 export function ConfirmDialog( {
 	title,

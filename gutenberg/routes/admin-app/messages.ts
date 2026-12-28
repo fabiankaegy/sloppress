@@ -83,6 +83,15 @@ export const updateMessage = ( id: string, content: string ) =>
 export const removeMessage = ( id: string ) =>
 	update( messages.filter( ( message ) => message.id !== id ) );
 
+/**
+ * Removes the message about something, because the screen shows by now that it is different.
+ *
+ * @param topic What it is about.
+ */
+export const removeTopic = ( topic?: string ) =>
+	topic &&
+	update( messages.filter( ( message ) => message.topic !== topic ) );
+
 /** Removes what is out of date after the next request, but not what the user can still undo. */
 export const removeOldMessages = () =>
 	update(

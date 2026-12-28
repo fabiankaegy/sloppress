@@ -120,7 +120,13 @@ final class WP_Run_Owner {
 	 */
 	public static function get_origin() {
 		if ( self::$current ) {
-			return self::$current;
+			$origin = self::$current;
+			// What a model starts in a run of a person is the work of the model, also when it goes on alone.
+			$callers = isset( self::$limits['ability-callers'] ) ? self::$limits['ability-callers']['get']() : null;
+			if ( is_array( $callers ) ) {
+				$origin['limits']['ability-callers'] = $callers;
+			}
+			return $origin;
 		}
 
 		$origin   = array(

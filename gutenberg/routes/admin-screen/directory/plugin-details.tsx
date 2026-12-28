@@ -179,6 +179,7 @@ function Details( {
 			</Drawer.Content>
 			<Drawer.Footer>
 				<ItemButton
+					isMain
 					action={
 						plugin ? plugin.action : ( information?.action ?? null )
 					}

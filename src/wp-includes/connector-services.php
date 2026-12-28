@@ -4,7 +4,7 @@
  *
  * Three things do not know each other. A **connector** answers for one service (`provides` in
  * WP_Connector_Registry::register()). A **use** is a feature that needs something, such as documents to import
- * (wp_register_connector_use()). A person decides on Settings → Connectors which service a use gets, and
+ * (wp_register_connector_use()). A person decides on Settings → Connections which service a use gets, and
  * wp_ask_connector() brings them together.
  *
  *     add_action( 'init', function () {
@@ -205,9 +205,9 @@ function _wp_get_no_connector_error( string $problem ): WP_Error {
 	return new WP_Error(
 		'connector_not_connected',
 		array(
-			'none'   => __( 'No service is connected for this. An administrator can connect one in Settings → Connectors.' ),
-			'choose' => __( 'Several services are connected for this. An administrator has to choose one in Settings → Connectors.' ),
-			'gone'   => __( 'The service that was chosen for this is not connected anymore. An administrator can change that in Settings → Connectors.' ),
+			'none'   => __( 'No service is connected for this. An administrator can connect one in Settings → Connections.' ),
+			'choose' => __( 'Several services are connected for this. An administrator has to choose one in Settings → Connections.' ),
+			'gone'   => __( 'The service that was chosen for this is not connected anymore. An administrator can change that in Settings → Connections.' ),
 		)[ $problem ],
 		array( 'status' => 409 )
 	);
@@ -1298,3 +1298,9 @@ function _wp_decrypt_secret( string $encrypted, string $name ) {
 function _wp_get_key_for_secrets( string $name ): string {
 	return hash_hmac( 'sha256', "secret:$name", wp_salt( 'secure_auth' ), true );
 }
+
+// The class only loads when one of these runs, or for a login.
+add_action( 'delete_user', array( 'WP_Connector_Login', 'end_logins_of_user' ) );
+// Also runs for each site when a network deletes a user.
+add_action( 'remove_user_from_blog', array( 'WP_Connector_Login', 'end_logins_of_user' ) );
+add_action( 'rest_api_init', array( 'WP_Connector_Login', 'register_route' ) );

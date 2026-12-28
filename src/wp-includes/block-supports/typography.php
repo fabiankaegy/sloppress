@@ -108,6 +108,14 @@ function wp_apply_typography_support( $block_type, $block_attributes ) {
 		return array();
 	}
 
+	// Most blocks have none of these, and a menu has a hundred of them.
+	if (
+		! isset( $block_attributes['style']['typography'] ) &&
+		! array_intersect_key( $block_attributes, array_flip( array( 'fontSize', 'fontFamily', 'textShadow' ) ) )
+	) {
+		return array();
+	}
+
 	if ( wp_should_skip_block_supports_serialization( $block_type, 'typography' ) ) {
 		return array();
 	}

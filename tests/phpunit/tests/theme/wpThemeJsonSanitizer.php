@@ -679,4 +679,57 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 		$this->assertSame( 'string-value', $settings['appearanceTools'], 'Appearance tools should be string value' );
 		$this->assertSame( array( 'nested' => 'value' ), $settings['custom'], 'Custom should be array value' );
 	}
+
+	/**
+	 * A block can have styles only in a block style variation of another block, or only settings.
+	 */
+	public function test_sanitize_keeps_blocks_in_every_place_and_removes_unknown_ones() {
+		register_block_style( 'core/group', array( 'name' => 'section' ) );
+		$color = array( 'color' => array( 'text' => 'red' ) );
+		$raw   = array(
+			'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+			'settings' => array( 'blocks' => array( 'core/code' => array( 'color' => array( 'custom' => false ) ) ) ),
+			'styles'   => array(
+				'blocks' => array(
+					'core/group' => array(
+						'variations' => array(
+							'section' => array(
+								'blocks' => array(
+									'core/accordion-item' => array( '-open' => $color ),
+									'core/button'         => $color + array( '@mobile' => array( ':hover' => $color ) ),
+								),
+							),
+						),
+					),
+				),
+			),
+		);
+
+		$unknown                      = array( 'acme/missing' => $color );
+		$input                        = $raw;
+		$input['settings']['blocks'] += array( 'acme/missing' => array( 'color' => array( 'custom' => false ) ) );
+		$input['styles']['blocks']   += $unknown;
+		$input['styles']['blocks']['core/group']['variations']['section']['blocks'] += $unknown;
+
+		$result = ( new WP_Theme_JSON( $input ) )->get_raw_data();
+		unregister_block_style( 'core/group', 'section' );
+
+		$this->assertSame( $raw['styles'], $result['styles'] );
+		$this->assertSame( $raw['settings'], $result['settings'] );
+	}
+
+	/**
+	 * Sanitizing runs many times for a page. It once read the states of all blocks each time, with their labels.
+	 */
+	public function test_sanitize_only_looks_at_blocks_that_are_used() {
+		$translated = did_filter( 'gettext' ) + did_filter( 'gettext_with_context' );
+		new WP_Theme_JSON(
+			array(
+				'version' => WP_Theme_JSON::LATEST_SCHEMA,
+				'styles'  => array( 'blocks' => array( 'core/paragraph' => array( 'color' => array( 'text' => 'red' ) ) ) ),
+			)
+		);
+
+		$this->assertSame( $translated, did_filter( 'gettext' ) + did_filter( 'gettext_with_context' ) );
+	}
 }

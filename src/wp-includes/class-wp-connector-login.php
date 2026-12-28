@@ -142,11 +142,11 @@ final class WP_Connector_Login {
 				update_option( "wp_connector.app.$id", array( 'issuer' => $auth['issuer'] ) + $stored, false );
 			} elseif ( $stored['issuer'] !== $auth['issuer'] ) {
 				/* translators: %s: Name of a service. */
-				return new WP_Error( 'connector_no_app', sprintf( __( '%s has another login now. An administrator has to enter an app for it again, in Settings → Connectors.' ), wp_get_connector( $id )['name'] ) );
+				return new WP_Error( 'connector_no_app', sprintf( __( '%s has another login now. An administrator has to enter an app for it again, in Settings → Connections.' ), wp_get_connector( $id )['name'] ) );
 			}
 		}
 		if ( ! $app ) {
-			return new WP_Error( 'connector_no_app', __( 'An administrator has to enter an app for this service first, in Settings → Connectors.' ) );
+			return new WP_Error( 'connector_no_app', __( 'An administrator has to enter an app for this service first, in Settings → Connections.' ) );
 		}
 		$state    = wp_generate_password( 43, false );
 		$verifier = wp_generate_password( 64, false );
@@ -694,7 +694,7 @@ final class WP_Connector_Login {
 				return _wp_get_connector_error( $id, 'refused' );
 			}
 			/* translators: %s: Name of a service. */
-			return new WP_Error( 'connector_invalid', sprintf( __( '%s does not know the app, or its secret is wrong. An administrator can change that in Settings → Connectors.' ), wp_get_connector( $id )['name'] ), array( 'status' => 409 ) );
+			return new WP_Error( 'connector_invalid', sprintf( __( '%s does not know the app, or its secret is wrong. An administrator can change that in Settings → Connections.' ), wp_get_connector( $id )['name'] ), array( 'status' => 409 ) );
 		}
 		return _wp_get_connector_error( $id, 'invalid_grant' === $error ? 'refused' : 'failed' );
 	}
@@ -805,8 +805,3 @@ final class WP_Connector_Login {
 		$wpdb->query( $wpdb->prepare( "UPDATE $wpdb->options SET option_value = 0 WHERE option_name = %s AND option_value = %d", $name, $time ) );
 	}
 }
-
-add_action( 'delete_user', array( 'WP_Connector_Login', 'end_logins_of_user' ) );
-// Also runs for each site when a network deletes a user.
-add_action( 'remove_user_from_blog', array( 'WP_Connector_Login', 'end_logins_of_user' ) );
-add_action( 'rest_api_init', array( 'WP_Connector_Login', 'register_route' ) );

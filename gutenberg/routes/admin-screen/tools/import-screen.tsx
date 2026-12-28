@@ -60,7 +60,7 @@ function ImporterCard( {
 				</div>
 				{ url && (
 					<WCButton
-						variant={ isInstall ? 'secondary' : 'primary' }
+						variant="secondary"
 						size="compact"
 						// The button stays the same element, so it keeps the focus.
 						href={ url }

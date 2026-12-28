@@ -69,6 +69,9 @@ class WP_Theme_JSON_Sanitizer {
 
 		$styles_non_top_level = WP_Theme_JSON::VALID_STYLES;
 
+		// The schema only needs the blocks that are in the input. What is not in the schema is removed.
+		$valid_block_names = array_intersect( $valid_block_names, self::get_used_block_names( $input ) );
+
 		// Build the schema based on valid block & element names.
 		$schema                   = array();
 		$schema_styles_elements   = array();
@@ -340,6 +343,30 @@ class WP_Theme_JSON_Sanitizer {
 		}
 
 		return $output;
+	}
+
+	/**
+	 * Returns the names of the blocks that have settings or styles, also in the styles of a block style variation.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $input Structure to sanitize.
+	 * @return array<int|string> The names. They can have duplicates, and names of blocks that are not registered.
+	 */
+	private static function get_used_block_names( array $input ): array {
+		$get_blocks = static fn( $node ) => is_array( $node ) && is_array( $node['blocks'] ?? null ) ? $node['blocks'] : array();
+
+		$styles = $get_blocks( $input['styles'] ?? null );
+		$names  = array( array_keys( $styles ), array_keys( $get_blocks( $input['settings'] ?? null ) ) );
+		foreach ( $styles as $block ) {
+			if ( ! is_array( $block ) || ! is_array( $block['variations'] ?? null ) ) {
+				continue;
+			}
+			foreach ( $block['variations'] as $variation ) {
+				$names[] = array_keys( $get_blocks( $variation ) );
+			}
+		}
+		return array_merge( ...$names );
 	}
 
 	/**

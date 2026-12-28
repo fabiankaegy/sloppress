@@ -1,8 +1,8 @@
 import apiFetch from '@wordpress/api-fetch';
-import type { Request, Run, RunState, WatchOptions } from './types';
-import { watchRun as watch } from './watch-run';
+import type { Request, Run, RunContext, RunState, WatchOptions } from './types';
+import { wakeUp, watchRun as watch } from './watch-run';
 
-export type { Run, RunEvent, RunQuestion, RunState } from './types';
+export type { Run, RunContext, RunEvent, RunQuestion, RunState } from './types';
 
 const PATH = '/wp/v2/runs';
 
@@ -13,20 +13,28 @@ const request: Request = ( path, options ) =>
  * Starts a run. The site only does the work while somebody watches it, so call watchRun() next. When nobody does, the
  * site starts it by itself after a moment.
  *
- * @param type        Name of the run type. It needs `show_in_rest`.
- * @param input       What the work is about.
- * @param options     Options.
- * @param options.key When this is sent twice, the second one returns the first run.
+ * @param type               Name of the run type. It needs `show_in_rest`.
+ * @param input              What the work is about.
+ * @param options            Options.
+ * @param options.key        When this is sent twice, the second one returns the first run.
+ * @param options.title      What people read in a list.
+ * @param options.context    Where the request started.
+ * @param options.time_limit How many seconds it may work until a person decides if it goes on. The site has a default and a highest value, so the answer says what it got.
  */
 export function startRun< Result = any >(
 	type: string,
 	input?: unknown,
-	{ key }: { key?: string } = {}
+	options: {
+		key?: string;
+		title?: string;
+		context?: RunContext;
+		time_limit?: number;
+	} = {}
 ): Promise< Run< Result > > {
 	return apiFetch( {
 		path: PATH,
 		method: 'POST',
-		data: { type, input, key },
+		data: { type, input, ...options },
 	} );
 }
 
@@ -60,16 +68,18 @@ export function watchRun< Result = any >(
  * @param question Name of the question.
  * @param answer   The answer.
  */
-export function answerRun(
+export async function answerRun(
 	id: string,
 	question: string,
 	answer: unknown
 ): Promise< Run > {
-	return apiFetch( {
+	const run = await apiFetch< Run >( {
 		path: `${ PATH }/${ id }/answer`,
 		method: 'POST',
 		data: { question, answer },
 	} );
+	wakeUp( id );
+	return run;
 }
 
 /**

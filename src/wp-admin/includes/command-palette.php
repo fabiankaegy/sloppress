@@ -259,6 +259,7 @@ function wp_get_command_index_version() {
 				is_multisite() ? array( get_site_option( 'active_sitewide_plugins' ), is_super_admin(), wp_list_pluck( get_blogs_of_user( $user->ID ), 'blogname' ) ) : null,
 				get_stylesheet(),
 				get_option( WP_SETTINGS_SCREENS_OPTION ),
+				get_option( 'connected_apps_enabled' ),
 				$wp_admin_commands,
 			)
 		)
@@ -324,6 +325,10 @@ function wp_get_command_index( $screens ) {
 		$file  = str_contains( $url, '?' ) ? '' : basename( $url );
 		$slug  = $file ? $file : ( wp_parse_args( wp_parse_url( $url, PHP_URL_QUERY ) )['page'] ?? '' );
 		$words = array_filter( array( $item['other'] ?? '', $screen_words[ $slug ? $slug : strtok( basename( $url ), '?' ) ] ?? '' ) );
+		if ( in_array( $slug, array( 'connections', 'options-connectors.php' ), true ) ) {
+			$words[] = wp_admin_app_get_words_of_apps();
+			$words   = array_filter( $words );
+		}
 		unset( $item['other'] );
 		$index[] = $item + ( $words ? array( 'keywords' => implode( ', ', $words ) ) : array() );
 		if ( $slug ) {
@@ -675,9 +680,9 @@ function wp_get_screen_words() {
 		'patterns'                 => __( 'reusable blocks, sections, components' ),
 		'navigation'               => __( 'menus, links' ),
 		'font-library.php'         => __( 'typography, Google Fonts' ),
-		'connected-apps'           => __( 'OAuth, tokens, agents, integrations, API access' ),
+		'connections'              => __( 'connected apps, app permissions, AI, agents, OAuth, tokens, integrations, API access' ),
 		'site-facts'               => __( 'phone number, price, address, live values' ),
-		'options-connectors.php'   => __( 'API keys, AI' ),
+		'options-connectors.php'   => __( 'connectors, connected apps, app permissions, API keys, services, AI, agents, MCP, abilities, limits, assistant, bot, OAuth, tokens, integrations, API access' ),
 		'widgets.php'              => __( 'sidebar, footer' ),
 		'nav-menus.php'            => __( 'navigation, links' ),
 		'customize.php'            => __( 'design, colors, fonts' ),
@@ -736,6 +741,12 @@ function wp_get_setting_words() {
 			'is_available' => $is_single,
 		),
 		'new_admin_email'               => array( 'keywords' => __( 'admin email, notifications' ) ),
+		'login_only_with'               => array(
+			'label'        => __( 'Ways to log in' ),
+			'keywords'     => __( 'single sign-on, SSO, password, login' ),
+			// As in wp_login_setting_row().
+			'is_available' => null !== wp_get_only_login_method() || array_filter( wp_get_login_methods(), static fn( $method ) => ! $method['is_hidden'] ),
+		),
 		'users_can_register'            => array(
 			'label'        => __( 'Anyone can register' ),
 			'keywords'     => __( 'registration, sign up, membership, new accounts' ),

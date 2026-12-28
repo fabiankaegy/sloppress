@@ -12,7 +12,7 @@ const SCREENS = [
 	[ 'upload.php', 'Media' ],
 	[ 'users.php', 'Users' ],
 	[ 'options-general.php', 'General' ],
-	[ 'options-connectors.php', 'Connectors' ],
+	[ 'options-connectors.php', 'Connections' ],
 	[ 'admin.php?page=e2e-order', 'Old screen' ],
 ];
 
