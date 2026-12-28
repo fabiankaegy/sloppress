@@ -1862,7 +1862,7 @@
 		"slug": "text-cursor",
 		"label": "Text Cursor",
 		"filePath": "library/text-cursor.svg",
-		"collections": [ "core", "core-admin" ]
+		"collections": [ "core-admin" ]
 	},
 	{
 		"slug": "text-horizontal",

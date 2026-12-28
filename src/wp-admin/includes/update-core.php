@@ -937,6 +937,7 @@ $_old_files = array(
 	'wp-includes/images/icon-library/column.svg',
 	'wp-includes/images/icon-library/comment-author-avatar.svg',
 	'wp-includes/images/icon-library/comment-author-name.svg',
+	'wp-includes/images/icon-library/comment-content.svg',
 	'wp-includes/images/icon-library/comment-edit-link.svg',
 	'wp-includes/images/icon-library/comment-reply-link.svg',
 	'wp-includes/images/icon-library/connection.svg',

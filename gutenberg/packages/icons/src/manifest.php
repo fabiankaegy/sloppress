@@ -750,7 +750,7 @@ return array(
 	'text-cursor'         => array(
 		'label'       => _x( 'Text Cursor', 'icon label', 'gutenberg' ),
 		'filePath'    => 'library/text-cursor.svg',
-		'collections' => array( 'core', 'core-admin' ),
+		'collections' => array( 'core-admin' ),
 	),
 	'thumbs-down'         => array(
 		'label'       => _x( 'Thumbs Down', 'icon label', 'gutenberg' ),
