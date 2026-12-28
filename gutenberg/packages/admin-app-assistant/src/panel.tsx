@@ -226,8 +226,8 @@ export function Panel( {
 			setThing( null );
 			return;
 		}
-		// On a phone, the keyboard would cover the text.
-		if ( window.matchMedia( '(pointer: fine)' ).matches ) {
+		// On a phone, the keyboard would cover the text of a conversation.
+		if ( ! id || window.matchMedia( '(pointer: fine)' ).matches ) {
 			inputRef.current?.focus( { preventScroll: true } );
 		}
 	}, [ isOpen, id === '' ] ); // eslint-disable-line react-hooks/exhaustive-deps

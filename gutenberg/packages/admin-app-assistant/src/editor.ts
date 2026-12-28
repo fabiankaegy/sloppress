@@ -40,6 +40,27 @@ const canEdit = ( clientId: string ) =>
 	selectBlocks().getBlockEditingMode( clientId ) !== 'disabled';
 
 /**
+ * Lists the blocks of the post itself. A synced pattern in it and the template around it are other posts, and a change
+ * in one of them would show up on other pages.
+ */
+function getBlocksOfPost(): string[] {
+	const blocks = selectBlocks();
+	const ids: string[] = blocks.getClientIdsWithDescendants();
+	const isInTemplate =
+		selectEditor().getRenderingMode?.() === 'template-locked';
+	return ids.filter( ( id ) => {
+		const around: string[] = blocks
+			.getBlockParents( id )
+			.map( blocks.getBlockName );
+		return (
+			! around.includes( 'core/block' ) &&
+			! around.includes( 'core/template-part' ) &&
+			( ! isInTemplate || around.includes( 'core/post-content' ) )
+		);
+	} );
+}
+
+/**
  * Finds the block of each text.
  *
  * @param edits The texts.
@@ -50,7 +71,7 @@ function findTargets( edits: SimpleEdit[] ): Target[] | null {
 	if ( ! edits.length || blocks.getSettings().isPreviewMode ) {
 		return null;
 	}
-	const ids: string[] = blocks.getClientIdsWithDescendants();
+	const ids = getBlocksOfPost();
 	const targets: Target[] = [];
 	for ( const edit of edits ) {
 		const found = ids.filter(
