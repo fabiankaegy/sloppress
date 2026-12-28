@@ -108,8 +108,8 @@ const getPerson = (
 	};
 
 /**
- * Everything about one app: what it waits for, what it may do, and what it did. The panel next to the list and the page
- * for one app have the same.
+ * Everything about one app: what it waits for, what it may do, and what it did. The panel next to the list starts with what
+ * it may do, and the page, which people open to see all changes, with these.
  *
  * @param props
  * @param props.connection The app.
@@ -154,6 +154,43 @@ export function AppDetails( {
 				.map( ( item ) => item.person.name )
 		)
 	);
+	const access = (
+		<Section title={ __( 'What it may do' ) }>
+			{ limits && rights ? (
+				<>
+					<AccessRows
+						person={ getPerson( connection, limits.people ) }
+						app={ { connection, rights } }
+						limits={ limits }
+						onLimit={ onLimit }
+					/>
+					{ others.length > 0 && (
+						<p className="admin-app__connections-quiet">
+							{ sprintf(
+								/* translators: %s: Names of people. */
+								__(
+									'This also counts for the same app of %s.'
+								),
+								others.join( ', ' )
+							) }
+						</p>
+					) }
+				</>
+			) : (
+				<AccessLines connection={ connection } />
+			) }
+		</Section>
+	);
+	const changed = (
+		<Section title={ __( 'What it did' ) }>
+			<ChangeList
+				connection={ connection }
+				admin={ admin }
+				initial={ changes }
+				moreUrl={ moreUrl }
+			/>
+		</Section>
+	);
 	return (
 		<div
 			className={ `admin-app__connections-details${
@@ -188,39 +225,17 @@ export function AppDetails( {
 					</dl>
 				</>
 			) }
-			<Section title={ __( 'What it may do' ) }>
-				{ limits && rights ? (
-					<>
-						<AccessRows
-							person={ getPerson( connection, limits.people ) }
-							app={ { connection, rights } }
-							limits={ limits }
-							onLimit={ onLimit }
-						/>
-						{ others.length > 0 && (
-							<p className="admin-app__connections-quiet">
-								{ sprintf(
-									/* translators: %s: Names of people. */
-									__(
-										'This also counts for the same app of %s.'
-									),
-									others.join( ', ' )
-								) }
-							</p>
-						) }
-					</>
-				) : (
-					<AccessLines connection={ connection } />
-				) }
-			</Section>
-			<Section title={ __( 'What it did' ) }>
-				<ChangeList
-					connection={ connection }
-					admin={ admin }
-					initial={ changes }
-					moreUrl={ moreUrl }
-				/>
-			</Section>
+			{ moreUrl ? (
+				<>
+					{ access }
+					{ changed }
+				</>
+			) : (
+				<>
+					{ changed }
+					{ access }
+				</>
+			) }
 			{ ! moreUrl && limits && (
 				<Why
 					person={ getPerson( connection, limits.people ) }

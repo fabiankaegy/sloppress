@@ -72,8 +72,8 @@ class Tests_Abilities_API_WpAbilityQuestion extends WP_UnitTestCase {
 		$this->assertSame( 'mara3054', $parts['item'] );
 		$this->assertSame( array( 'Email address' ), array_keys( $parts['changes'] ) );
 		$this->assertSame( 'mara@example.com', $parts['changes']['Email address']['to'] );
-		$notes = 'This role can publish, change and delete the posts and pages of everybody.';
-		$notes = is_multisite() ? $notes : "$notes It can also put code into pages, which runs for everybody who opens them.";
+		$notes = 'This role can publish, change and delete all posts and pages.';
+		$notes = is_multisite() ? $notes : "$notes It can also put code into pages that runs for every visitor.";
 		$this->assertSame( $notes, $parts['notes'] );
 		$this->assertSame( '%s wants to add a user', $parts['title'] );
 		$this->assertSame(
@@ -93,7 +93,7 @@ class Tests_Abilities_API_WpAbilityQuestion extends WP_UnitTestCase {
 	public function data_roles() {
 		return array(
 			array( 'administrator', 'can control the site' ),
-			array( 'editor', 'posts and pages of everybody' ),
+			array( 'editor', 'delete all posts and pages' ),
 			array( 'author', 'publish its own posts' ),
 			array( 'contributor', 'but not publish them' ),
 			array( 'subscriber', 'can read' ),
