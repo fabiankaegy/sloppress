@@ -79,8 +79,9 @@ function QuestionParts( { parts }: { parts: Parts } ) {
  * Returns what the person has said, in a few words.
  *
  * @param answer The answer, as it is stored.
+ * @param items  The things of the question, when there are several.
  */
-export function describeAnswer( answer: any ): string {
+export function describeAnswer( answer: any, items: unknown[] = [] ): string {
 	if ( typeof answer === 'boolean' ) {
 		return answer ? __( 'Yes' ) : __( 'No' );
 	}
@@ -95,6 +96,15 @@ export function describeAnswer( answer: any ): string {
 					answer.reason
 				)
 			: __( 'No' );
+	}
+	const chosen = answer.content?.items;
+	if ( Array.isArray( chosen ) && chosen.length < items.length ) {
+		return sprintf(
+			/* translators: 1: Number of things that somebody agreed to. 2: Number of all things. */
+			__( 'Yes, to %1$d of %2$d' ),
+			chosen.length,
+			items.length
+		);
 	}
 	const texts = Object.values( answer.content ?? {} ).filter(
 		( value ) => typeof value === 'string' && value
@@ -125,11 +135,24 @@ function OpenQuestion( {
 	const [ isOpen, setIsOpen ] = useState( items.length <= MAX_ITEMS );
 	const [ writes, setWrites ] = useState( false );
 	const formRef = useRef< HTMLFormElement >( null );
+	const hasShownRef = useRef( false );
 	useEffect( () => {
 		if ( writes ) {
 			formRef.current?.querySelector( 'textarea' )?.focus();
 		}
 	}, [ writes ] );
+	const showAll = () => {
+		setIsOpen( true );
+		hasShownRef.current = true;
+	};
+	useEffect( () => {
+		if ( isOpen && hasShownRef.current ) {
+			// The button is gone, and the first thing that is new comes next.
+			formRef.current
+				?.querySelectorAll< HTMLElement >( '[role=checkbox]' )
+				[ MAX_ITEMS ]?.focus();
+		}
+	}, [ isOpen ] );
 	const selected = items
 		.map( ( { id } ) => id )
 		.filter( ( id ) => ! left.includes( id ) );
@@ -139,6 +162,17 @@ function OpenQuestion( {
 		fields.length === 1
 			? ( onlyField?.enum ?? onlyField?.examples )
 			: undefined;
+	const about = (
+		<>
+			{ parts && question.asker && (
+				<p className="assistant__hint">{ question.asker }</p>
+			) }
+			{ parts && <QuestionParts parts={ parts } /> }
+			{ question.note && (
+				<p className="assistant__hint">{ question.note }</p>
+			) }
+		</>
+	);
 	// Likely answers are the buttons, and one click is enough.
 	if ( examples?.length && ! writes ) {
 		return (
@@ -152,15 +186,23 @@ function OpenQuestion( {
 					} )
 				}
 				onLater={
-					onlyField?.enum ? undefined : () => setWrites( true )
+					onlyField?.enum
+						? () => onAnswer( { action: 'decline' } )
+						: () => setWrites( true )
 				}
-				laterLabel={ __( 'Something else…' ) }
-			/>
+				laterLabel={
+					onlyField?.enum
+						? __( 'Do not answer' )
+						: __( 'Something else…' )
+				}
+			>
+				{ about }
+			</ChangeQuestion>
 		);
 	}
 
 	const isComplete = items.length
-		? selected.length > 0
+		? isOpen && selected.length > 0
 		: required.every(
 				( name ) =>
 					values[ name ] !== undefined && values[ name ] !== ''
@@ -168,10 +210,7 @@ function OpenQuestion( {
 	const verb =
 		question.button || ( fields.length ? __( 'Answer' ) : __( 'Allow' ) );
 	const accept = () => {
-		if ( ! isOpen ) {
-			// The first click only shows the rest.
-			setIsOpen( true );
-		} else if ( isComplete ) {
+		if ( isComplete ) {
 			onAnswer(
 				isBoolean || {
 					action: 'accept',
@@ -239,6 +278,21 @@ function OpenQuestion( {
 					) }
 				</ul>
 			) }
+			{ ! isOpen && (
+				// Not the button that agrees, because a second click would agree then.
+				<Button
+					size="compact"
+					variant="minimal"
+					tone="neutral"
+					onClick={ showAll }
+				>
+					{ sprintf(
+						/* translators: %d: Number of things. */
+						__( 'Show all %d' ),
+						items.length
+					) }
+				</Button>
+			) }
 			{ question.note && (
 				<p className="assistant__hint">{ question.note }</p>
 			) }
@@ -299,15 +353,8 @@ function OpenQuestion( {
 					tone={ question.is_destructive ? 'neutral' : 'brand' }
 					disabled={ ! isComplete }
 				>
-					{ ! isOpen &&
-						sprintf(
-							/* translators: %d: Number of things. */
-							__( 'Show all %d' ),
-							items.length
-						) }
-					{ isOpen && ! items.length && verb }
-					{ isOpen &&
-						items.length > 0 &&
+					{ ! items.length && verb }
+					{ items.length > 0 &&
 						sprintf(
 							/* translators: 1: A verb, such as "Change". 2: Number of things. */
 							__( '%1$s (%2$d)' ),
@@ -349,7 +396,10 @@ export function Question( {
 			</div>
 		);
 	}
-	const said = at === null ? __( 'Not answered' ) : describeAnswer( answer );
+	const said =
+		at === null
+			? __( 'Not answered' )
+			: describeAnswer( answer, question.items );
 	return (
 		<p className="assistant__answered" dir="auto">
 			{ question.parts?.heading ?? question.message }{ ' ' }
