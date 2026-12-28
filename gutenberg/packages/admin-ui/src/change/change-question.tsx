@@ -16,7 +16,7 @@ import styles from './style.module.css';
  * @param props.answers    The answers.
  * @param props.onAnswer   Gets the answer.
  * @param props.onLater    Leaves the question for later.
- * @param props.laterLabel What the button for that says.
+ * @param props.laterLabel The text of the button for that.
  * @param props.disabled   Whether nobody can answer right now.
  */
 export function ChangeQuestion( {
@@ -25,7 +25,7 @@ export function ChangeQuestion( {
 	answers,
 	onAnswer,
 	onLater,
-	laterLabel,
+	laterLabel = __( 'I don’t know yet' ),
 	disabled,
 }: ChangeQuestionProps ) {
 	const id = useId();
@@ -56,7 +56,7 @@ export function ChangeQuestion( {
 						disabled={ disabled }
 						onClick={ onLater }
 					>
-						{ laterLabel ?? __( 'I don’t know yet' ) }
+						{ laterLabel }
 					</Button>
 				) }
 			</div>

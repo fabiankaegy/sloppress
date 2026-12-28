@@ -160,6 +160,21 @@ describe( 'ChangeQuestion', () => {
 		);
 		expect( onLater ).toHaveBeenCalled();
 	} );
+
+	it( 'can offer an answer in own words', () => {
+		render(
+			<ChangeQuestion
+				question="Which one is right?"
+				answers={ [ '€28' ] }
+				onAnswer={ () => {} }
+				onLater={ () => {} }
+				laterLabel="Something else…"
+			/>
+		);
+		expect(
+			screen.getAllByRole( 'button' ).map( ( b ) => b.textContent )
+		).toEqual( [ '€28', 'Something else…' ] );
+	} );
 } );
 
 describe( 'ChangeProgress', () => {
