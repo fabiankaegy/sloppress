@@ -231,6 +231,83 @@ const decode = ( parts: ChangedPart[] ) =>
 			: part
 	);
 
+/** Where a word ends: at a space, and at each letter of a language that has no spaces between words. */
+const BREAK =
+	'[\\s\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}]';
+const HAS_BREAK = new RegExp( BREAK, 'u' );
+const LAST_WORD = new RegExp(
+	`(?!${ BREAK })[^\\s](?:(?!${ BREAK }).)*$`,
+	'su'
+);
+const FIRST_WORD = new RegExp( `^(?:(?!${ BREAK }).)+`, 'su' );
+/** What belongs to the sentence, and not to the word next to it. */
+const OPENING = /^[(\[{"'“‘„‚«‹¿¡]+/;
+const CLOSING = /[)\]}"'”’»›.,;:!?…]+$/;
+
+/**
+ * Marks whole words. PHP only marks what differs, and "€28" to "€32" is easier to read than "28" to "32" behind the sign.
+ * The same goes for a time, a date and a phone number.
+ *
+ * @param parts The pieces.
+ */
+function markWords( parts: ChangedPart[] ): ChangedPart[] {
+	/** What is the same is in front of each change. */
+	const changes: { same: string; old: string; new: string }[] = [];
+	let same = '';
+	for ( const { type, text } of parts ) {
+		const last = changes.at( -1 );
+		if ( type === 'old' || type === 'new' ) {
+			if ( last && ! same && ! ( type === 'old' && last.new ) ) {
+				last[ type ] += text;
+			} else if ( last && same && ! HAS_BREAK.test( same ) ) {
+				// Two changes in one word, such as "12.30" to "14.45".
+				last.old += same;
+				last.new += same;
+				last[ type ] += text;
+				same = '';
+			} else {
+				changes.push( { same, old: '', new: '', [ type ]: text } );
+				same = '';
+			}
+		} else {
+			same += text;
+		}
+	}
+	const words: ChangedPart[] = [];
+	const add = ( type: ChangedPart[ 'type' ], text: string ) => {
+		if ( text ) {
+			words.push( { type, text } );
+		}
+	};
+	changes.forEach( ( change, index ) => {
+		const { old, new: next } = change;
+		// A new word next to one that stays starts with a space, so it does not touch it.
+		const isAtStart = /^\S/.test( old ) || /^\S/.test( next );
+		const isAtEnd = /\S$/.test( old ) || /\S$/.test( next );
+		const before =
+			( isAtStart && change.same.match( LAST_WORD )?.[ 0 ] ) || '';
+		const start = before.replace( OPENING, '' );
+		const rest = changes[ index + 1 ]?.same ?? same;
+		const end = (
+			( isAtEnd && rest.match( FIRST_WORD )?.[ 0 ] ) ||
+			''
+		).replace( CLOSING, '' );
+		if ( changes[ index + 1 ] ) {
+			changes[ index + 1 ].same = rest.slice( end.length );
+		} else {
+			same = rest.slice( end.length );
+		}
+		add(
+			'same',
+			change.same.slice( 0, change.same.length - start.length )
+		);
+		add( 'old', old || start || end ? start + old + end : '' );
+		add( 'new', next || start || end ? start + next + end : '' );
+	} );
+	add( 'same', same );
+	return words;
+}
+
 /**
  * Returns the lines of a difference that somebody can read, and those with a change that is not in the text.
  *
@@ -254,8 +331,10 @@ export function getReadableLines( html: string ): ReadableLine[] {
 				before.read( getText( from ?? [] ) ),
 				after.read( getText( to ?? [] ) )
 			);
-			const parts = decode(
-				getParts( chars.filter( ( { isMarkup } ) => ! isMarkup ) )
+			const parts = markWords(
+				decode(
+					getParts( chars.filter( ( { isMarkup } ) => ! isMarkup ) )
+				)
 			);
 			const hasText = parts.some( ( { text } ) => text.trim() );
 			const isTextChanged = parts.some(
