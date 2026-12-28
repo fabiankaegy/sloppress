@@ -272,6 +272,72 @@ class Tests_Menu_WpEditableMenu extends WP_UnitTestCase {
 		$this->assertSame( array( 'Old', 'New' ), self::get_labels( $menu->get_items() ) );
 	}
 
+	/**
+	 * A post that a plugin saves in the middle can end with an error, which the plugin hides.
+	 */
+	public function test_a_menu_that_would_lose_an_item_keeps_its_old_content() {
+		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html --><!-- wp:navigation-link {"label":"Old","url":"/old"} /-->';
+		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );
+		$log     = self::factory()->post->create();
+		$before  = get_post( $menu->id )->to_array();
+		$version = $menu->get_version();
+		self::add_filters();
+		$is_logging = false;
+		$filter     = static function ( $content ) use ( $log, &$is_logging ) {
+			if ( $is_logging ) {
+				throw new Exception( 'No log.' );
+			}
+			$is_logging = true;
+			try {
+				wp_update_post( array( 'ID' => $log ) );
+			} catch ( Exception $error ) {
+				$is_logging = false;
+			}
+			return $content;
+		};
+		add_filter( 'content_save_pre', $filter );
+
+		$items = array_merge( $menu->get_items(), array( $this->link( 'New' ) ) );
+		$data  = array(
+			'name'        => 'Other name',
+			'hasNewPages' => true,
+		);
+		$saved = $this->save( $menu, $items, $data );
+		$this->assertWPError( $saved );
+		$this->assertSame( 'menu_items_lost', $saved->get_error_code() );
+		$this->assertSame( $before, get_post( $menu->id )->to_array() );
+		$this->assertSame( $version, $menu->get_version() );
+		$this->assertFalse( $menu->has_new_pages() );
+		foreach ( wp_get_post_revisions( $menu->id ) as $revision ) {
+			$this->assertStringNotContainsString( 'unchanged', $revision->post_content );
+		}
+
+		remove_filter( 'content_save_pre', $filter );
+		$this->assertNotWPError( $this->save( $menu, $items, $data ) );
+		$this->assertStringStartsWith( $content, get_post( $menu->id )->post_content );
+		$this->assertSame( 'Other name', get_post( $menu->id )->post_title );
+	}
+
+	public function test_the_old_menu_comes_back_also_after_an_exception() {
+		$menu   = new WP_Block_Menu( $this->create_block_menu( '<!-- wp:html --><script>one()</script><!-- /wp:html -->' ) );
+		$before = get_post( $menu->id )->to_array();
+		self::add_filters();
+		add_filter( 'wp_insert_post_data', static fn( $data ) => array( 'post_content' => 'Gone' ) + $data );
+		add_action(
+			'save_post_wp_navigation',
+			static function () {
+				throw new Exception( 'Not now.' );
+			}
+		);
+		try {
+			$this->save( $menu, $menu->get_items() );
+			$this->fail( 'The exception is hidden.' );
+		} catch ( Exception $error ) {
+			$this->assertSame( 'Not now.', $error->getMessage() );
+		}
+		$this->assertSame( $before, get_post( $menu->id )->to_array() );
+	}
+
 	public function test_a_draft_of_a_menu_does_not_bring_html_to_the_site() {
 		$content = '<!-- wp:html --><script>one()</script><!-- /wp:html -->';
 		$menu    = new WP_Block_Menu( $this->create_block_menu( $content ) );

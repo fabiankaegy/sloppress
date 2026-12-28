@@ -17,6 +17,8 @@
  * already, exactly as it is, is not in the content while they run. Something with a random name is at its place, so
  * nobody can put it into a menu.
  *
+ * After that, the menu in the database has to have all of these items. Otherwise, it gets its old content back.
+ *
  * @since 7.3.0
  * @access private
  */
@@ -29,6 +31,14 @@ final class WP_Unchanged_Menu_Items {
 	 * @var string[]
 	 */
 	private const LINKS = array( 'core/navigation-link', 'core/navigation-submenu' );
+
+	/**
+	 * The menu before.
+	 *
+	 * @since 7.3.0
+	 * @var WP_Post
+	 */
+	private $post;
 
 	/**
 	 * What is in the menu now. The keys are the markup of a block, or the attributes of a link.
@@ -92,7 +102,8 @@ final class WP_Unchanged_Menu_Items {
 		if ( ! $id || 'publish' !== get_post_status( $id ) || ! has_filter( 'content_save_pre', 'wp_filter_post_kses' ) ) {
 			return;
 		}
-		$this->read( parse_blocks( get_post( $id )->post_content ) );
+		$this->post = get_post( $id );
+		$this->read( parse_blocks( $this->post->post_content ) );
 		$blocks = $this->reduce( parse_blocks( $content ), wp_generate_uuid4() );
 		if ( $this->places ) {
 			$this->content = wp_slash( $content );
@@ -120,6 +131,41 @@ final class WP_Unchanged_Menu_Items {
 	public function stop() {
 		remove_filter( 'content_save_pre', array( $this, 'before_filters' ), PHP_INT_MIN );
 		remove_filter( 'content_save_pre', array( $this, 'after_filters' ), PHP_INT_MAX );
+	}
+
+	/**
+	 * Looks at what is in the database after saving, and brings the old menu back when an unchanged item is not there.
+	 *
+	 * A plugin can cause that, for example when it hides an error of a post that it saves in the middle.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return bool Whether all unchanged items are there.
+	 */
+	public function check() {
+		global $wpdb;
+
+		if ( ! $this->places ) {
+			return true;
+		}
+		$stored  = (string) $wpdb->get_var( $wpdb->prepare( "SELECT post_content FROM $wpdb->posts WHERE ID = %d", $this->post->ID ) );
+		$is_same = true;
+		foreach ( array_count_values( $this->places ) as $item => $count ) {
+			$is_same = $is_same && substr_count( $stored, $item ) >= $count;
+		}
+		if ( $is_same ) {
+			return true;
+		}
+
+		// Without any filter, because one of them can be the reason.
+		$old = array( 'post_title', 'post_content', 'post_name', 'post_modified', 'post_modified_gmt' );
+		$wpdb->update( $wpdb->posts, array_intersect_key( $this->post->to_array(), array_flip( $old ) ), array( 'ID' => $this->post->ID ) );
+		clean_post_cache( $this->post->ID );
+		$revision = array_first( wp_get_post_revisions( $this->post->ID ) );
+		if ( $revision && $revision->post_content === $stored && $stored !== $this->post->post_content ) {
+			wp_delete_post_revision( $revision );
+		}
+		return false;
 	}
 
 	/**
@@ -162,8 +208,9 @@ final class WP_Unchanged_Menu_Items {
 		$content = wp_unslash( $content );
 		foreach ( array_keys( $this->places ) as $placeholder ) {
 			if ( 1 !== substr_count( $content, $placeholder ) ) {
-				// A plugin has changed something that it does not know. Without this, the item would be gone.
+				// A plugin has changed something that it does not know. So all items are filtered, as in every other post.
 				$this->stop();
+				$this->places = array();
 				return apply_filters( 'content_save_pre', $this->content );
 			}
 		}

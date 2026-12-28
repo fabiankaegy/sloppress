@@ -80,9 +80,13 @@ final class WP_Block_Menu extends WP_Editable_Menu {
 				: wp_insert_post( wp_slash( $post ), true );
 		} finally {
 			$unchanged->stop();
+			$is_complete = $unchanged->check();
 		}
 		if ( is_wp_error( $id ) ) {
 			return $id;
+		}
+		if ( ! $is_complete ) {
+			return new WP_Error( 'menu_items_lost', __( 'The navigation could not be saved, because a plugin or the theme caused an error.' ) );
 		}
 		if ( ! $default || in_array( self::DEFAULT_LOCATION, $data['locations'], true ) ) {
 			$default = $id;
