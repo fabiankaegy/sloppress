@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { getView, getViewUrl } from '../list-view';
-import type { List } from '../types';
+import { getView, getViewUrl, getVisibleColumns } from '../list-view';
+import type { List, Row } from '../types';
 
 const column = {
 	orderby: null,
@@ -62,6 +62,43 @@ describe( 'getView', () => {
 			mediaField: undefined,
 			showLevels: false,
 		} );
+	} );
+} );
+
+describe( 'The description of a plugin', () => {
+	const plugins: List = {
+		...list,
+		columns: [
+			{ ...column, id: 'description', label: 'Description' },
+			...list.columns,
+		],
+		rows: [ { id: 'tea', switch: { isOn: true, action: null } } as Row ],
+	};
+
+	it( 'is below the name, and not in a column', () => {
+		const view = getView( plugins );
+		expect( view.descriptionField ).toBe( 'description' );
+		expect( view.fields ).toEqual( [ 'email', 'posts' ] );
+		expect( getVisibleColumns( view ) ).toContain( 'description' );
+	} );
+
+	it( 'can be hidden like a column', () => {
+		const view = getView( {
+			...plugins,
+			columns: plugins.columns.map( ( other ) =>
+				other.id === 'description'
+					? { ...other, isHidden: true }
+					: other
+			),
+		} );
+		expect( view.showDescription ).toBe( false );
+		expect( getVisibleColumns( view ) ).toEqual( [ 'email', 'posts' ] );
+	} );
+
+	it( 'is a column in the lists of other things', () => {
+		const view = getView( { ...plugins, rows: [] } );
+		expect( view.descriptionField ).toBeUndefined();
+		expect( view.fields ).toContain( 'description' );
 	} );
 } );
 

@@ -1492,7 +1492,11 @@ class WP_REST_Server {
 			if ( null !== $dispatch_result ) {
 				$response = $dispatch_result;
 			} else {
-				$response = call_user_func( $handler['callback'], $request );
+				try {
+					$response = call_user_func( $handler['callback'], $request );
+				} catch ( WP_Change_Not_Noted_Exception $exception ) {
+					$response = $exception->report();
+				}
 			}
 		}
 

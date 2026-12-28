@@ -30,7 +30,8 @@ use Dom\Element;
  *                                a table row. With a dot in front of it, it is the class of any element.
  *                                An array of two fields shows them side by side.
  *     @type array[] $fields      Optional. What is different from the markup, keyed by the name of the
- *                                field: `label`, `description`, `placeholder`, `control` for a checkbox
+ *                                field: `label`, `description`, `placeholder`, `unit` for what a number
+ *                                counts, such as "pixels", `control` for a checkbox
  *                                that looks like a `toggle`, `options` with new labels keyed by value, or
  *                                arrays with a `label` and a `description`, and `visible_when`, an array with
  *                                a `field` and a `value`.
@@ -343,6 +344,7 @@ function wp_admin_app_prepare_comment_form( $form ) {
 function wp_admin_app_arrange_form( $form, $layout ) {
 	wp_admin_app_prepare_comment_form( $form );
 	wp_admin_app_shorten_term_descriptions( $form );
+	wp_admin_app_shorten_texts( $form );
 	// A screen with meta boxes has its own columns.
 	if ( ! $form->querySelector( 'table.form-table' ) || $form->querySelector( '#poststuff' ) ) {
 		return;
@@ -437,6 +439,10 @@ function wp_admin_app_arrange_form( $form, $layout ) {
 	foreach ( $rest as $section ) {
 		$content = array();
 		foreach ( $section['content'] as $element ) {
+			if ( $holder->contains( $element ) ) {
+				// A control without a table, which is in a section of the layout.
+				continue;
+			}
 			foreach ( iterator_to_array( $element->querySelectorAll( 'tr' ) ) as $row ) {
 				// The layout has moved the controls of the row.
 				if ( $row->hasAttribute( 'data-admin-app-taken' ) && ! $row->querySelector( 'input:not([type="hidden"]), select, textarea, button, a.button' ) ) {
@@ -566,6 +572,53 @@ function wp_admin_app_shorten_term_descriptions( $form ) {
 		} else {
 			$form->querySelector( "[aria-describedby=\"$id\"]" )?->removeAttribute( 'aria-describedby' );
 			$element->remove();
+		}
+	}
+}
+
+/**
+ * Makes the long texts of WordPress in the settings and the profile shorter, with the same facts.
+ *
+ * Only a text that is exactly the one of WordPress changes, so those of plugins stay. In other languages, all of
+ * them stay, because they have a translation and the short ones do not.
+ *
+ * @param Element $form The form.
+ */
+function wp_admin_app_shorten_texts( $form ) {
+	if ( ! str_starts_with( determine_locale(), 'en' ) ) {
+		return;
+	}
+	// The long ones are not translated here, so a text that a plugin or a site has changed with a filter stays.
+	$texts = array(
+		// The general settings.
+		'The Site Icon is what you see in browser tabs, bookmark bars, and within the WordPress mobile apps. It should be square and at least 512 by 512 pixels.' => __( 'For browser tabs, bookmarks and the WordPress apps. A square image, at least 512 by 512 pixels.' ),
+		// The discussion settings.
+		'For users without a custom avatar of their own, you can either display a generic logo or a generated one based on their email address.' => __( 'For people without a picture of their own. A generated one comes from their email address.' ),
+		// The profile.
+		'If you change this, an email will be sent at your new address to confirm it. The new address will not become active until confirmed.' => __( 'A new address has to be confirmed first, with an email that goes there.' ),
+		'Share a little biographical information to fill out your profile. This may be shown publicly.' => __( 'A few sentences about you. Visitors may see them.' ),
+		'Did you lose your phone or leave your account logged in at a public computer? You can log out everywhere else, and stay logged in here.' => __( 'For a lost phone or a public computer. You stay logged in here.' ),
+		'Application passwords allow authentication via non-interactive systems, such as XML-RPC or the REST API, without providing your actual password. Application passwords can be easily revoked. They cannot be used for traditional logins to your website.' => __( 'For apps that use the REST API or XML-RPC, so that they never get your real password. You can revoke each one. Nobody can log in to the site with them.' ),
+		'Required to create an Application Password, but not to update the user.' => __( 'Only for a new application password, such as the name of the app.' ),
+	);
+	foreach ( $form->querySelectorAll( 'p' ) as $element ) {
+		$new_text = $texts[ WP_Admin_App_Screen::get_text( $element ) ] ?? null;
+		if ( $new_text ) {
+			$element->textContent = $new_text;
+		}
+	}
+
+	// This one has the address of the site in it. Its fields are those of plugins, because the others are in the layout.
+	$optional = $form->querySelector( '.permalink-structure-optional-description' );
+	$text     = $optional ? WP_Admin_App_Screen::get_text( $optional ) : '';
+	if (
+		str_starts_with( $text, 'If you like, you may enter custom structures for your category and tag URLs here. For example, using topics as your category base would make your category links like ' ) &&
+		str_ends_with( $text, '/topics/uncategorized/. If you leave these blank the defaults will be used.' )
+	) {
+		$optional->textContent = __( 'The first word in the addresses of other content. Leave it empty for the default.' );
+		$heading               = $form->querySelector( '#wp-settings-section-optional' );
+		if ( $heading && 'Optional' === WP_Admin_App_Screen::get_text( $heading ) ) {
+			$heading->textContent = __( 'Other addresses' );
 		}
 	}
 }
@@ -773,6 +826,15 @@ function wp_admin_app_take_form_row( $form, $holder, $name, $changes ) {
 		if ( ! $row ) {
 			$controls = iterator_to_array( $form->querySelectorAll( sprintf( ':is(input, select, textarea)[name="%s"]:not([type="hidden"])', $name ) ) );
 			$row      = $controls ? $controls[0]->closest( 'tr' ) : null;
+			if ( ! $row && 1 === count( $controls ) && isset( $changes['label'] ) && ! $controls[0]->matches( '[type="checkbox"], [type="radio"]' ) ) {
+				// It is not in a table, and its label can be a whole paragraph. The layout has a short one.
+				if ( ! $controls[0]->id ) {
+					$controls[0]->id = 'admin-app-' . sanitize_html_class( $name );
+				}
+				$label = $document->createElement( 'label' );
+				$label->setAttribute( 'for', $controls[0]->id );
+				$row = wp_admin_app_create_form_row( $document, $label, $controls[0] );
+			}
 			if ( ! $row ) {
 				return null;
 			}
@@ -916,6 +978,14 @@ function wp_admin_app_change_form_row( $row, $changes ) {
 			$cell->append( $description );
 		}
 		$description->textContent = html_entity_decode( $changes['description'], ENT_QUOTES, 'UTF-8' );
+	}
+	if ( isset( $changes['unit'] ) && $control ) {
+		$unit              = $document->createElement( 'span' );
+		$unit->className   = 'admin-app__unit';
+		$unit->id          = $control->id . '-unit';
+		$unit->textContent = $changes['unit'];
+		$control->setAttribute( 'aria-describedby', trim( $control->getAttribute( 'aria-describedby' ) . ' ' . $unit->id ) );
+		$control->after( ' ', $unit );
 	}
 	if ( isset( $changes['placeholder'] ) && $control ) {
 		$control->setAttribute( 'placeholder', $changes['placeholder'] );
