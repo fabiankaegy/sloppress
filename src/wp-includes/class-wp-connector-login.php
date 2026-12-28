@@ -805,8 +805,3 @@ final class WP_Connector_Login {
 		$wpdb->query( $wpdb->prepare( "UPDATE $wpdb->options SET option_value = 0 WHERE option_name = %s AND option_value = %d", $name, $time ) );
 	}
 }
-
-add_action( 'delete_user', array( 'WP_Connector_Login', 'end_logins_of_user' ) );
-// Also runs for each site when a network deletes a user.
-add_action( 'remove_user_from_blog', array( 'WP_Connector_Login', 'end_logins_of_user' ) );
-add_action( 'rest_api_init', array( 'WP_Connector_Login', 'register_route' ) );

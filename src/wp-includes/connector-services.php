@@ -1298,3 +1298,9 @@ function _wp_decrypt_secret( string $encrypted, string $name ) {
 function _wp_get_key_for_secrets( string $name ): string {
 	return hash_hmac( 'sha256', "secret:$name", wp_salt( 'secure_auth' ), true );
 }
+
+// The class only loads when one of these runs, or for a login.
+add_action( 'delete_user', array( 'WP_Connector_Login', 'end_logins_of_user' ) );
+// Also runs for each site when a network deletes a user.
+add_action( 'remove_user_from_blog', array( 'WP_Connector_Login', 'end_logins_of_user' ) );
+add_action( 'rest_api_init', array( 'WP_Connector_Login', 'register_route' ) );
