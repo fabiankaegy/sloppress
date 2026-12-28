@@ -543,9 +543,14 @@ final class WP_Conversation {
 				}
 				$messages[] = self::make_message( $item['text'], array() );
 			} elseif ( 'question' === $item['type'] && null !== $item['at'] ) {
-				$answer  = is_array( $item['answer'] ) ? $item['answer'] : array( 'action' => $item['answer'] ? 'accept' : 'decline' );
+				$answer = is_array( $item['answer'] ) ? $item['answer'] : array( 'action' => $item['answer'] ? 'accept' : 'decline' );
+				if ( ! empty( $item['question']['is_from_model'] ) ) {
+					// Its own words, so they come back as its own, and not as something that WordPress says.
+					$text .= ( '' === $text ? '' : "\n\n" ) . $item['question']['message'];
+				}
 				$notes[] = array(
-					'question' => $item['question']['message'],
+					// Not the sentence: it can have a title that somebody else wrote. `used` says what it was about.
+					'question' => $item['id'],
 					'answer'   => $answer,
 				);
 			} elseif ( 'change' === $item['type'] ) {
@@ -631,8 +636,8 @@ final class WP_Conversation {
 				}
 			}
 			foreach ( $value as $key => $child ) {
-				// Custom fields can have any structure that somebody else has stored.
-				if ( 'meta' !== $key ) {
+				// Custom fields and the attributes of a block can have any structure that somebody else has stored.
+				if ( 'meta' !== $key && 'attributes' !== $key ) {
 					$look( $child, $depth + 1 );
 				}
 			}
@@ -712,9 +717,9 @@ final class WP_Conversation {
 				unset( $texts[ $part ] );
 			} elseif ( 'question' === $type && isset( $data['question'] ) ) {
 				// The answer is about the sentence that the person saw. The input can be a whole page.
-				unset( $data['question']['input'] );
+				unset( $data['question']['input'], $data['question']['parts']['changes'] );
 				foreach ( $data['question']['items'] ?? array() as $index => $item ) {
-					unset( $data['question']['items'][ $index ]['input'] );
+					unset( $data['question']['items'][ $index ]['input'], $data['question']['items'][ $index ]['parts']['changes'] );
 				}
 				WP_Run_Store::set_event_data( $run->id, $seq, $data );
 			} elseif ( 'text' === $type || ! in_array( $type, self::KEPT_EVENTS, true ) ) {
@@ -761,10 +766,18 @@ final class WP_Conversation {
 		// A turn can start at this moment.
 		while ( $turns = self::get_turns( $id ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- Until there are none.
 			$is_known = true;
+			$ids      = array();
 			foreach ( $turns as $run ) {
 				$run->is_over() || $run->end_by_cancel();
+				$ids[] = $run->id;
+				// A change of many items is a run of its own, with its input and result.
+				foreach ( WP_Run_Store::find_of_change( $run->user_id, $run->get_change_id() ) as $row ) {
+					$started = new WP_Run( $row );
+					$started->is_over() || $started->end_by_cancel();
+					$ids[] = $started->id;
+				}
 			}
-			if ( ! WP_Run_Store::delete( wp_list_pluck( $turns, 'id' ) ) ) {
+			if ( ! WP_Run_Store::delete( array_unique( $ids ) ) ) {
 				return new WP_Error( 'conversation_not_deleted', __( 'This could not be deleted.' ), array( 'status' => 500 ) );
 			}
 		}

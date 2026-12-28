@@ -995,6 +995,24 @@ final class WP_Run_Store {
 	}
 
 	/**
+	 * Returns the runs that belong to one change, such as those that an ability has started in another run.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int    $user_id ID of the user.
+	 * @param string $change  ID of the change. See WP_Run::get_change_id().
+	 * @return array<int, array<string, string|null>> The rows.
+	 * @phpstan-return list<Run_Row>
+	 */
+	public static function find_of_change( int $user_id, string $change ): array {
+		global $wpdb;
+
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE user_id = %d AND conversation IS NULL AND context LIKE %s', $wpdb->runs, $user_id, '%"change":' . $wpdb->esc_like( (string) wp_json_encode( $change ) ) . '%' ), ARRAY_A );
+	}
+
+	/**
 	 * Replaces the data of an event of a run that is over.
 	 *
 	 * @since 7.3.0
@@ -1048,7 +1066,10 @@ final class WP_Run_Store {
 	public static function keep( string $id ): void {
 		global $wpdb;
 
-		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET saved = NULL, expires = 0 WHERE id = %s', $wpdb->runs, $id ) );
+		// The text of an answer is in the log. A type can return all of the answer, with the thoughts of the model.
+		$row    = self::get( $id );
+		$result = $row && is_wp_error( WP_Run::decode( $row['result'] ?? '[]' ) ) ? $row['result'] : '';
+		$wpdb->query( $wpdb->prepare( "UPDATE %i SET saved = NULL, result = NULLIF( %s, '' ), expires = 0 WHERE id = %s", $wpdb->runs, $result, $id ) );
 	}
 
 	/**

@@ -636,6 +636,31 @@ class Runs_Conversation_Test extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'input', $question['question'] );
 	}
 
+	public function test_the_model_still_knows_what_it_has_asked() {
+		$this->ability        = static fn() => wp_ask_person(
+			array(
+				'key'           => 'x',
+				'message'       => 'Which color?',
+				'is_from_model' => true,
+				'fields'        => array( 'answer' => array( 'type' => 'string' ) ),
+			)
+		);
+		$this->model->answers = array( array( 'Wait.', array( 'test/look', array() ) ), 'Fine.', 'Red.' );
+		$run                  = $this->say( 'Paint it' );
+		$answer               = array(
+			'action'  => 'accept',
+			'content' => array( 'answer' => 'Red' ),
+		);
+		$this->assertTrue( $run->answer( array_key_first( $run->get_questions() ), $answer ) );
+		$this->work( $run );
+		$this->assertSame( "Wait.\n\nFine.", wp_get_request( $run->id )['text'] );
+		$this->say( 'Which one was it?', $run->id );
+		$request = end( $this->model->requests );
+		$this->assertStringContainsString( 'Which color?', implode( preg_grep( '/^model:/', $request ) ) );
+		$this->assertStringNotContainsString( 'Which color?', implode( preg_grep( '/^person:/', $request ) ) );
+		$this->assertStringContainsString( '"answer":"Red"', implode( $request ) );
+	}
+
 	public function test_the_list_is_one_query() {
 		$this->model->answers = array( 'One.', 'Two.', 'Three.' );
 		$first                = $this->say( 'First ' . str_repeat( 'long ', 30 ) );

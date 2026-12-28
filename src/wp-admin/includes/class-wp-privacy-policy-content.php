@@ -596,7 +596,7 @@ final class WP_Privacy_Policy_Content {
 			}
 			if ( WP_Run_Types_Registry::get_instance()->has_conversations() ) {
 				/* translators: Default privacy policy text. */
-				$strings[] = '<p>' . __( 'If you have an account and talk to the assistant of this website, we keep what you and the assistant said until you delete it. The people who run this website do not see it in WordPress. We do not keep the contents of pages and documents that the assistant has read for you.' ) . '</p>';
+				$strings[] = '<p>' . __( 'If you have an account and talk to the assistant of this website, we keep what you and the assistant said until you delete it. The people who run this website do not see it in WordPress. We do not keep the contents of pages and documents that the assistant has read for you. A change of many pages at once is kept for a week.' ) . '</p>';
 			}
 		}
 
