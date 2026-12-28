@@ -73,10 +73,20 @@ test.describe( 'Changing a value everywhere', () => {
 
 		// The next step has the focus, and the list shows the new value.
 		await expect( parts.next ).toBeFocused();
-		await page.keyboard.type( next );
-		await expect( parts.row( 'It costs' ).locator( 'ins' ) ).toHaveText( next );
-		// In its place in the sentence.
-		await expect( parts.row( 'It costs' ) ).toContainText( `It costs ${ price } ${ next }.` );
+		// Without a new value, there is nothing to change.
+		const change = parts.footer.getByRole( 'button', { name: 'Change 2 places' } );
+		await expect( change ).toHaveAttribute( 'aria-disabled', 'true' );
+		await page.keyboard.press( 'Enter' );
+		await expect( parts.panel ).toContainText( 'Enter the new value.' );
+		await page.keyboard.type( price );
+		await expect( change ).toHaveAttribute( 'aria-disabled', 'true' );
+		await parts.next.fill( next );
+		await expect( change ).not.toHaveAttribute( 'aria-disabled', 'true' );
+		// In its place in the sentence, with the old one. Screen readers get more than the color.
+		await expect( parts.row( 'It costs' ).locator( 'ins' ) ).toHaveText( `Added: ${ next }` );
+		await expect( parts.row( 'It costs' ) ).toContainText(
+			`It costs Deleted: ${ price } Added: ${ next }.`
+		);
 		await parts.row( 'to a friend' ).getByRole( 'checkbox' ).click();
 		await expect( parts.row( 'to a friend' ).locator( 'ins' ) ).toBeHidden();
 		await parts.footer.getByRole( 'button', { name: 'Change 1 place' } ).click();

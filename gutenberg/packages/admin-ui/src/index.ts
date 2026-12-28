@@ -6,6 +6,17 @@ export {
 	getAdminThemeColors,
 } from './admin-theme-colors';
 export {
+	ChangeBar,
+	ChangedText,
+	ChangeProgress,
+	ChangeQuestion,
+	ChangeRow,
+	foldLines,
+	getPlainText,
+	getReadableLines,
+} from './change';
+export type { ChangedPart, LineGroup, ReadableLine } from './change';
+export {
 	getDeleteTitle,
 	getUses,
 	UsedBy,

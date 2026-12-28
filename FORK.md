@@ -713,6 +713,19 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreStylesAbilities.php`.
 
+### One look for changes by apps and AI
+
+**Intent:** Each screen about the work of an app or AI had its own look. Now a change is the same everywhere: what it is about, the old and the new words, and then who and when. Screens add the data and the buttons.
+
+- **The parts** are `ChangedText`, `ChangeRow`, `ChangeBar` for the decision, `ChangeQuestion` and `ChangeProgress` in `@wordpress/admin-ui`. `ChangeRow` with `isInText` is a card in a text. They know nothing about where a change comes from, and save nothing.
+- **Red and green** are the ones of the revisions in the editor. A test compares both. A line and a word for screen readers say the same as the color.
+- **A state is a word,** such as "Suggested", and no icon that people have to learn. What agrees is the last button.
+- **All texts are texts.** `getReadableLines()` makes sentences, headings and items of lists of the escaped table of `wp_text_diff()`, and never uses it as HTML. When something changes that is not in the text, such as the address of a link or a new block, it is in `code`, so that nobody agrees to something unseen. Only the five blocks that are nothing but text, and their tags, are left out. Do not add one that shows or does more. Letters that nobody sees are shown as `[U+200B]`. `foldLines()` folds what stays the same, and the screen has to say so.
+
+**Files:** `gutenberg/packages/admin-ui/src/change/`.
+
+**Tests:** `test/` in it, and the stories "Admin UI/Change".
+
 ### Undo everything that one request changed
 
 **Intent:** "Sorry, wrong number. Undo all of it." A request to an agent can change posts, a template and the styles in many steps. All of them have the same ID, and `wp_undo_change()` takes them back together. That is what makes it safe to let an agent work.
@@ -801,6 +814,7 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 
 **Intent:** A person changes a price or a phone number once, and sees every sentence that has it before anything changes. This is the screen for "The same value in many places", at `admin.php?page=change-value&find=240 €`. It needs no AI.
 
+- **The sentence is the loudest thing.** The old and the new value are in it while somebody types (see "One look for changes by apps and AI"), and why a place is not chosen is below it, always there to read. The button waits for a new value, and Enter in the empty field says that it is missing. A row keeps its height when somebody ticks it, because the next click would miss.
 - **It is in no menu,** because people need it a few times a year, and then they have the value in front of them. The command palette has "Change a value everywhere", and offers it for everything that looks like a price, a time, a phone number or an email address. In the editor, "Change everywhere" is in the menu of a selected text.
 - **The list and the form next to it are one form.** A checkbox says whether a place changes. It is no selection of `DataViews`: Escape would end that, and a click on a link would tick the row. The arrow keys go through the checkboxes, Enter chooses one and goes on, and Shift chooses several.
 - **Three groups:** what is clear is chosen. What needs a look has its reason, and is not. What only a person can change is in the list too, with a link, so that nobody believes that all is done.

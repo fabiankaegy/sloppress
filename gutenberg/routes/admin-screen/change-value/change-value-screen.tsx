@@ -1,3 +1,4 @@
+import { ChangeProgress } from '@wordpress/admin-ui';
 import { Button as WCButton } from '@wordpress/components';
 import { useEvent } from '@wordpress/compose';
 import {
@@ -179,6 +180,11 @@ export function ChangeValueScreen( { screen }: { screen: ChangeValueData } ) {
 	const [ errors, setErrors ] = useState< Partial< Values > >();
 	/** What runs, as a text. Empty when nothing does. */
 	const [ busy, setBusy ] = useState( '' );
+	/** How far a change of many items is. */
+	const [ progress, setProgress ] = useState< {
+		done: number;
+		total: number;
+	} | null >( null );
 	const [ change, setChange ] = useState< Change | null >( () =>
 		screen.change
 			? {
@@ -351,14 +357,10 @@ export function ChangeValueScreen( { screen }: { screen: ChangeValueData } ) {
 				);
 				while ( answer.run ) {
 					if ( answer.total ) {
-						setBusy(
-							sprintf(
-								/* translators: 1: Number of items that are done. 2: Number of all items. */
-								__( 'Changing… %1$s of %2$s' ),
-								( answer.done ?? 0 ).toLocaleString(),
-								answer.total.toLocaleString()
-							)
-						);
+						setProgress( {
+							done: answer.done ?? 0,
+							total: answer.total,
+						} );
 					}
 					answer = await callFunction< Answer >(
 						'change-value/change',
@@ -384,6 +386,7 @@ export function ChangeValueScreen( { screen }: { screen: ChangeValueData } ) {
 				setIsFormOpen( true );
 				return undefined;
 			} finally {
+				setProgress( null );
 				setBusy( '' );
 			}
 		} );
@@ -431,6 +434,11 @@ export function ChangeValueScreen( { screen }: { screen: ChangeValueData } ) {
 		} else if ( ! replace ) {
 			setErrors( { replace: __( 'Enter the new value.' ) } );
 			setIsFormOpen( true );
+		} else if ( replace === find ) {
+			setErrors( {
+				replace: __( 'This is the value that it has now.' ),
+			} );
+			setIsFormOpen( true );
 		} else if ( chosen.size ) {
 			void save();
 		}
@@ -441,6 +449,7 @@ export function ChangeValueScreen( { screen }: { screen: ChangeValueData } ) {
 		replaceAddress( getUrl( {} ) );
 	};
 
+	const canChange = !! replace && replace !== find && chosen.size > 0;
 	const changeLabel = sprintf(
 		/* translators: %s: Number of places, such as "14 places". */
 		__( 'Change %s' ),
@@ -510,7 +519,7 @@ export function ChangeValueScreen( { screen }: { screen: ChangeValueData } ) {
 								accessibleWhenDisabled
 								variant="primary"
 								disabled={
-									!! busy || ( isFound && ! chosen.size )
+									!! busy || ( isFound && ! canChange )
 								}
 								isBusy={ !! busy }
 								onClick={ submit }
@@ -556,7 +565,15 @@ export function ChangeValueScreen( { screen }: { screen: ChangeValueData } ) {
 								className="admin-app__value-hints"
 								role="status"
 							>
-								{ status && <p>{ status }</p> }
+								{ progress ? (
+									<ChangeProgress
+										label={ busy }
+										done={ progress.done }
+										total={ progress.total }
+									/>
+								) : (
+									status && <p>{ status }</p>
+								) }
 								{ isFound && ! busy && toCheck > 0 && (
 									<p>
 										{ sprintf(
