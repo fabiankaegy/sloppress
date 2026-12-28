@@ -59,6 +59,9 @@
  *     @type bool     $is_request          Whether a person asked for it, and wants to come back to it. It has a page then, see
  *                                         wp_get_request_url(), and a short record stays when the rest is deleted.
  *                                         Default false.
+ *     @type bool     $is_conversation     Whether a person can go on after the answer. Such a run only starts with
+ *                                         wp_say_in_conversation(), and its callback uses
+ *                                         wp_ai_client_answer_in_conversation(). Default false.
  * }
  * @return bool Whether the type was registered.
  */
@@ -223,6 +226,7 @@ function _wp_check_runs_after_apps_changed(): void {
  *                            highest value.
  *     @type bool   $watched  Whether a browser opens the run right away and does the work. Default false.
  *     @type int    $keep_for Seconds to keep the run after its end. Default a week.
+ *     @type array  $conversation Private. ID of the conversation, or null for a new one, and the number of the turn.
  * }
  * @return WP_Run|WP_Error The run.
  */
@@ -264,8 +268,9 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 		$settings['keep_for'] = (int) $args['keep_for'];
 	}
 
+	$id  = wp_generate_uuid4();
 	$row = array(
-		'id'          => wp_generate_uuid4(),
+		'id'          => $id,
 		'type'        => $type,
 		'state'       => 'queued',
 		'state_since' => time(),
@@ -288,6 +293,15 @@ function wp_start_run( string $type, $input = null, array $args = array() ) {
 	 */
 	if ( strlen( $row['input'] ) > (int) apply_filters( 'wp_run_max_input_size', 2 * MB_IN_BYTES, $type ) ) {
 		return new WP_Error( 'run_input_too_large', __( 'The input is too large.' ), array( 'status' => 413 ) );
+	}
+
+	if ( $registered['is_conversation'] ) {
+		if ( ! isset( $args['conversation'] ) ) {
+			// Everything that somebody says there needs the checks of that function.
+			return new WP_Error( 'run_is_conversation', __( 'Use wp_say_in_conversation() for this.' ), array( 'status' => 400 ) );
+		}
+		$row['conversation'] = $args['conversation'][0] ?? $id;
+		$row['turn']         = $args['conversation'][1];
 	}
 
 	if ( ! WP_Run_Store::install() ) {
@@ -407,7 +421,7 @@ function wp_get_run( string $id ): ?WP_Run {
 	}
 
 	$run = new WP_Run( $row );
-	return WP_Run_Owner::can_work( $run ) ? $run : null;
+	return WP_Run_Owner::can_read( $run ) ? $run : null;
 }
 
 /**
@@ -580,7 +594,9 @@ function _wp_delete_old_runs(): void {
 	$gone = array();
 	foreach ( $rows as $row ) {
 		$run = new WP_Run( $row );
-		if ( ! $run->is_request() ) {
+		if ( null !== $run->conversation && $run->is_over() ) {
+			WP_Conversation::tidy( $run );
+		} elseif ( ! $run->is_request() ) {
 			$gone[] = $run->id;
 		} elseif ( $run->is_over() ) {
 			WP_Run_Record::shorten( $run );
@@ -766,6 +782,21 @@ function _wp_export_runs( string $email, int $page = 1 ): array {
 		$type = WP_Run_Types_Registry::get_instance()->get( $run->type );
 		$log  = '';
 		$last = 0;
+		if ( null !== $run->conversation ) {
+			// What both have said, in place of a log.
+			$row['input']  = $run->input['said'] ?? '';
+			$row['result'] = '';
+			foreach ( WP_Conversation::get_items( $run->get_events( 0, PHP_INT_MAX ) ) as $item ) {
+				$log .= array(
+					'text'     => static fn() => __( 'Assistant:' ) . ' ' . $item['text'],
+					'said'     => static fn() => __( 'You:' ) . ' ' . $item['text'],
+					'step'     => static fn() => $item['label'],
+					'question' => static fn() => $item['question']['message'] . ' ' . wp_json_encode( $item['answer'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
+					'change'   => static fn() => "{$item['action']} {$item['object']['type']}:{$item['object']['id']}",
+				)[ $item['type'] ]() . "\n\n";
+			}
+			$last = PHP_INT_MAX;
+		}
 		while ( $events = $run->get_events( $last ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- Until there are none.
 			foreach ( $events as $event ) {
 				$log .= $event['type'] . ': ' . wp_json_encode( WP_Run::hide_private( $event )['data'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n";
@@ -832,4 +863,70 @@ function _wp_erase_runs( string $email ): array {
 		'messages'       => array(),
 		'done'           => true,
 	);
+}
+
+/**
+ * Says something to an assistant, in a new conversation or in one that is there.
+ *
+ * While the last request still works, this is added to it, and the model gets it before its next step. Otherwise, it is a
+ * new turn, which knows what was said and done before. Only a person who is logged in with a browser can do this, and
+ * only in their own conversations. Not even an administrator can read them.
+ *
+ * @since 7.3.0
+ *
+ * @param string               $text What the person says.
+ * @param array<string, mixed> $args {
+ *     Optional.
+ *
+ *     @type string $conversation ID of the conversation. A new one without it.
+ *     @type string $type         Name of a run type with `is_conversation`, for a new one. Default 'core/assistant'.
+ *     @type array  $context      Where the person is: `screen`, and the `type` and `id` of what is open.
+ *     @type string $key          The same key again does nothing twice.
+ *     @type bool   $go_on        Whether the last turn should go on after it was stopped or failed. The text can be empty.
+ *     @type int    $time_limit   See wp_start_run().
+ *     @type bool   $watched      See wp_start_run().
+ * }
+ * @return array{ run: WP_Run, is_new: bool }|WP_Error The run that works on it, and whether it is a new one.
+ */
+function wp_say_in_conversation( string $text, array $args = array() ) {
+	return WP_Conversation::say( $text, $args );
+}
+
+/**
+ * Returns a conversation of the current user.
+ *
+ * @since 7.3.0
+ *
+ * @param string $id ID of the conversation.
+ * @return array<string, mixed>|null The conversation with its newest turns, or null. See WP_REST_Conversations_Controller.
+ */
+function wp_get_conversation( string $id ): ?array {
+	return WP_Conversation::get( $id );
+}
+
+/**
+ * Whether an ability has read, changed or made something in a conversation of the current user, or it was open there.
+ *
+ * This says nothing about what the person may see now.
+ *
+ * @since 7.3.0
+ *
+ * @param string     $conversation ID of the conversation.
+ * @param string     $type         A post type, a taxonomy, `user`, or `change` for a proposal.
+ * @param string|int $id           ID of the object.
+ */
+function wp_conversation_has_seen( string $conversation, string $type, $id ): bool {
+	return in_array( "$type:$id", WP_Conversation::get_seen( $conversation ) ?? array(), true );
+}
+
+/**
+ * Returns everything for which wp_conversation_has_seen() is true.
+ *
+ * @since 7.3.0
+ *
+ * @param string $conversation ID of the conversation.
+ * @return string[]|null Such as `page:149`. Null when the current user has no such conversation.
+ */
+function wp_get_seen_in_conversation( string $conversation ): ?array {
+	return WP_Conversation::get_seen( $conversation );
 }

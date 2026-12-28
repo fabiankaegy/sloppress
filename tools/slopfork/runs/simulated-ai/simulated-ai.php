@@ -237,6 +237,23 @@ add_action(
 				'cancel_callback'     => static fn( WP_Run $run ) => wp_ai_client_cancel_in_run( $run, 'agent', simulated_ai_get_prompt( $run->input ) ),
 			)
 		);
+
+		// The same as a conversation, see wp_say_in_conversation() and `POST /wp/v2/conversations`.
+		$get_prompt = static fn( array $messages ) => simulated_ai_get_prompt( array( 'model' => 'simulated-long' ), $messages );
+		wp_register_run_type(
+			'simulated-ai/assistant',
+			array(
+				'label'               => 'Assistant',
+				'show_in_rest'        => true,
+				'is_conversation'     => true,
+				'permission_callback' => static fn() => current_user_can( 'edit_posts' ),
+				'callback'            => static function ( WP_Run $run ) use ( $get_prompt ) {
+					$result = wp_ai_client_answer_in_conversation( $run, array( 'core/content-query', 'core/content-update', 'core/content-delete', 'core/person-ask' ), $get_prompt );
+					return is_wp_error( $result ) ? $result : array( 'text' => $result->toText() );
+				},
+				'cancel_callback'     => static fn( WP_Run $run ) => wp_ai_client_cancel_in_run( $run, 'agent', $get_prompt( array() ) ),
+			)
+		);
 	},
 	30
 );

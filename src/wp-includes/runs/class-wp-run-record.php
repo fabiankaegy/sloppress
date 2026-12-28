@@ -50,7 +50,7 @@ final class WP_Run_Record {
 			return null;
 		}
 		$run = new WP_Run( $row );
-		if ( ! $run->is_request() || ! WP_Run_Owner::can_work( $run ) ) {
+		if ( ! $run->is_request() || ! ( $user_id === $run->user_id ? WP_Run_Owner::can_read( $run ) : WP_Run_Owner::can_work( $run ) ) ) {
 			return null;
 		}
 

@@ -92,6 +92,30 @@ wp_register_run_type(
 	)
 );
 
+wp_register_run_type(
+	CRASH_TEST_TYPE . '-talk',
+	array(
+		'permission_callback' => '__return_true',
+		'is_conversation'     => true,
+		// Hears everything as the agent does, without a model.
+		'callback'            => static function ( WP_Run $run ) {
+			$heard = 0;
+			$words = array( $run->input['said'] );
+			do {
+				usleep( wp_rand( 0, 3000 ) );
+				foreach ( WP_Run_Store::get_events( $run->id, $heard, PHP_INT_MAX, array( 'said' ) ) as $event ) {
+					$heard   = $event['seq'];
+					$words[] = $event['data']['said'];
+				}
+			} while ( ! $run->close( $heard ) );
+			foreach ( $words as $word ) {
+				note( "heard $run->conversation $word" );
+			}
+			return 'done';
+		},
+	)
+);
+
 function row( string $id ): array {
 	return (array) WP_Run_Store::get( $id );
 }
@@ -148,6 +172,32 @@ if ( $is_child ) {
 		case 'work':
 			wait_until( $args['at'] ?? 0 );
 			$out = array( 'worked' => WP_Run_Worker::work( $args['id'], $args['seconds'] ?? 30 ) );
+			break;
+		case 'say':
+			// Both tabs have the same session.
+			$_COOKIE[ LOGGED_IN_COOKIE ] = $args['cookie'];
+			wait_until( $args['at'] );
+			for ( $i = 0; $i < $args['count']; $i++ ) {
+				$said = wp_say_in_conversation(
+					$args['name'] . $i,
+					array(
+						'conversation' => $args['id'],
+						'key'          => $args['name'] . $i,
+					)
+				);
+				note( is_wp_error( $said ) ? "refused {$args['id']} " . $said->get_error_code() : ( $said['is_new'] ? 'new ' : 'added ' ) . $args['id'] );
+				usleep( wp_rand( 0, 8000 ) );
+			}
+			break;
+		case 'talk':
+			wait_until( $args['at'] );
+			$end = microtime( true ) + $args['seconds'];
+			while ( microtime( true ) < $end ) {
+				foreach ( WP_Run_Store::find( 1, array( 'queued', 'running' ) ) as $row ) {
+					WP_Run_Worker::work( $row['id'], 30 );
+				}
+				usleep( 1000 );
+			}
 			break;
 		case 'cron':
 			WP_Run_Worker::continue_runs();
@@ -542,6 +592,22 @@ $scenarios = array(
 		$person = finish( spawn( array( 'role' => 'answer', 'id' => $id, 'answer' => true, 'die_after' => "'answer'" ) ) );
 		check( null === $person && 1 === count( answers( $id ) ), 'The test itself: it died, and the answer is there', $person );
 		check_repair( $id );
+	},
+	'15. Two tabs say something while the turns of a conversation end' => static function () {
+		log_in();
+		$said = wp_say_in_conversation( 'start', array( 'type' => CRASH_TEST_TYPE . '-talk' ) );
+		$id   = $said['run']->id;
+		$at   = microtime( true ) + 2;
+		$all  = array( spawn( array( 'role' => 'talk', 'at' => $at, 'seconds' => 8 ) ), spawn( array( 'role' => 'talk', 'at' => $at, 'seconds' => 8 ) ) );
+		foreach ( array( 'a', 'b' ) as $name ) {
+			$all[] = spawn( array( 'role' => 'say', 'at' => $at, 'id' => $id, 'name' => $name, 'count' => 150, 'cookie' => $_COOKIE[ LOGGED_IN_COOKIE ] ) );
+		}
+		array_map( 'finish', $all );
+		$heard = array_count_values( lines( "heard $id" ) );
+		check( array() === lines( "refused $id" ), 'nothing is refused', array_count_values( lines( "refused $id" ) ) );
+		check( 301 === count( $heard ) && 1 === max( $heard ), 'everything is heard once', array( count( $heard ), max( $heard ) ) );
+		check( lines( "new $id" ) && lines( "added $id" ), 'The test itself: both ways happened', array( count( lines( "new $id" ) ), count( lines( "added $id" ) ) ) );
+		WP_Conversation::delete( $id );
 	},
 );
 

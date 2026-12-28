@@ -92,6 +92,10 @@ final class WP_Run implements JsonSerializable {
 				return (int) $this->row[ $name ];
 			case 'since':
 				return (int) $this->row['state_since'];
+			case 'conversation':
+				return $this->row['conversation'];
+			case 'turn':
+				return (int) $this->row['turn'];
 			case 'part':
 				return $this->part;
 			case 'created':
@@ -123,7 +127,7 @@ final class WP_Run implements JsonSerializable {
 	 * @param string $name Name of the property.
 	 */
 	public function __isset( string $name ): bool {
-		return in_array( $name, array( 'id', 'type', 'state', 'title', 'time_limit', 'part', 'since', 'user_id', 'expires', 'created', 'input', 'saved', 'context', 'result' ), true ) && null !== $this->__get( $name );
+		return in_array( $name, array( 'id', 'type', 'state', 'title', 'time_limit', 'part', 'conversation', 'turn', 'since', 'user_id', 'expires', 'created', 'input', 'saved', 'context', 'result' ), true ) && null !== $this->__get( $name );
 	}
 
 	/**
@@ -530,7 +534,8 @@ final class WP_Run implements JsonSerializable {
 	 * @access private
 	 */
 	public function get_expiry(): int {
-		return time() + (int) ( $this->get_settings()['keep_for'] ?? WEEK_IN_SECONDS );
+		// A turn of a conversation stays. This is only for one that could not be tidied up at its end.
+		return time() + (int) ( null === $this->row['conversation'] ? $this->get_settings()['keep_for'] ?? WEEK_IN_SECONDS : HOUR_IN_SECONDS );
 	}
 
 	/**
@@ -649,6 +654,19 @@ final class WP_Run implements JsonSerializable {
 	 */
 	public function ask_early( string $name, array $question ) {
 		return $this->worker( __METHOD__ )->ask_early( $this->get_path( $name ), $question );
+	}
+
+	/**
+	 * Closes the turn of a conversation. Only for the callback of the type.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @param int $heard Number of the last thing that the model knows.
+	 * @return bool Whether it is closed. False when the person has said something new.
+	 */
+	public function close( int $heard ): bool {
+		return $this->worker( __METHOD__ )->close( $heard );
 	}
 
 	/**

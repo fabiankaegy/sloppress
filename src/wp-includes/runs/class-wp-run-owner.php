@@ -215,6 +215,19 @@ final class WP_Run_Owner {
 	}
 
 	/**
+	 * Whether this request may read a run and steer it.
+	 *
+	 * A conversation is only for the person, and not for an app that has all of their rights. A worker does not need this.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run The run.
+	 */
+	public static function can_read( WP_Run $run ): bool {
+		return self::can_work( $run ) && ( null === $run->conversation || self::is_person() );
+	}
+
+	/**
 	 * Returns what is missing in an origin.
 	 *
 	 * @since 7.3.0

@@ -590,9 +590,13 @@ final class WP_Privacy_Policy_Content {
 			$strings[] = '<p>' . $suggested_text . __( 'If you leave a comment, the comment and its metadata are retained indefinitely. This is so we can recognize and approve any follow-up comments automatically instead of holding them in a moderation queue.' ) . '</p>';
 			/* translators: Default privacy policy text. */
 			$strings[] = '<p>' . __( 'For users that register on our website (if any), we also store the personal information they provide in their user profile. All users can see, edit, or delete their personal information at any time (except they cannot change their username). Website administrators can also see and edit that information.' ) . '</p>';
-			if ( WP_Run_Types_Registry::get_instance()->has_requests() ) {
+			if ( WP_Run_Types_Registry::get_instance()->has_requests( false ) ) {
 				/* translators: Default privacy policy text. */
 				$strings[] = '<p>' . __( 'If you have an account and ask this website for something, such as a change by an assistant, we delete the answer and the conversation a week after it is done. What you asked for, in a few words, and what changed stay until you ask us to erase them.' ) . '</p>';
+			}
+			if ( WP_Run_Types_Registry::get_instance()->has_conversations() ) {
+				/* translators: Default privacy policy text. */
+				$strings[] = '<p>' . __( 'If you have an account and talk to the assistant of this website, we keep what you and the assistant said until you delete it. The people who run this website do not see it in WordPress. We do not keep the contents of pages and documents that the assistant has read for you.' ) . '</p>';
 			}
 		}
 

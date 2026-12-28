@@ -1109,6 +1109,32 @@ final class WP_Run_Worker {
 	}
 
 	/**
+	 * Closes the turn of a conversation, if the model knows everything that the person said.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int $heard Number of the last thing that the model knows.
+	 * @return bool Whether it is closed. False when the person has said something new.
+	 */
+	public function close( int $heard ): bool {
+		if ( null !== WP_Run_Store::get_newest_event( $this->id, 'closed' ) ) {
+			return true;
+		}
+		for ( $attempt = 0; $attempt < 50; $attempt++ ) {
+			$last = WP_Run_Store::get_last_number( $this->id );
+			if ( WP_Run_Store::get_events( $this->id, $heard, 1, array( 'said' ) ) ) {
+				return false;
+			}
+			// Nothing may be written between the look and this.
+			if ( WP_Run_Store::append( $this->id, 'closed', null, $this->token, '', $last ) ) {
+				return true;
+			}
+			$this->renew();
+		}
+		$this->pause();
+	}
+
+	/**
 	 * Appends an event of the callback.
 	 *
 	 * @since 7.3.0
@@ -1121,7 +1147,7 @@ final class WP_Run_Worker {
 	 * @return int Number of the event.
 	 */
 	public function append( string $type, $data, string $part ): int {
-		if ( in_array( $type, array( 'step', 'question', 'answer', 'completed', 'failed', 'canceled' ), true ) ) {
+		if ( in_array( $type, array( 'step', 'question', 'answer', 'completed', 'failed', 'canceled', 'said', 'closed' ), true ) ) {
 			/* translators: %s: Type of an event. */
 			_doing_it_wrong( 'WP_Run::append', sprintf( __( 'Runs use the event type "%s" themselves.' ), esc_html( $type ) ), '7.3.0' );
 			return 0;
@@ -1540,5 +1566,9 @@ final class WP_Run_Worker {
 		 * @param WP_Run $run The run.
 		 */
 		do_action( 'wp_run_ended', $run );
+
+		if ( null !== $run->conversation ) {
+			WP_Conversation::tidy( $run );
+		}
 	}
 }
