@@ -78,6 +78,11 @@ test.describe( 'Settings → Connections', () => {
 			page.getByRole( 'heading', { name: 'Example', level: 1 } )
 		).toBeVisible();
 		await expect( page.getByRole( 'link', { name: 'One' } ) ).toBeVisible();
+		// People came for the changes, so these are first.
+		await expect( page.getByRole( 'heading', { level: 3 } ) ).toHaveText( [
+			'What it did',
+			'What it may do',
+		] );
 
 		await page
 			.getByRole( 'button', { name: /^Undo the change of “Harbour”/ } )
