@@ -124,6 +124,23 @@ class Tests_Admin_WpAdminAppChangeSummary extends WP_UnitTestCase {
 		$this->assertSame( 'new', $this->summarize( "$long<p>An old text.</p>\n$long", "$long<p>An new text.</p>\n$long" )['sentence']['new'] );
 	}
 
+	public function test_spaces_that_change_are_not_a_secret() {
+		$this->assertTrue( wp_admin_app_has_changed_spaces( '<pre>a b</pre>', '<pre>a    b</pre>' ) );
+		$this->assertTrue( wp_admin_app_has_changed_spaces( "<pre>a b</pre>\nOne", "<pre>a    b</pre>\nTwo" ) );
+		$this->assertFalse( wp_admin_app_has_changed_spaces( "a\n\nb", "a\n\nc" ) );
+		$this->assertFalse( wp_admin_app_has_changed_spaces( 'a', 'a' ) );
+
+		$page = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => '<pre>a b</pre>',
+			)
+		);
+		$id   = wp_create_proposal( $page, array( 'post_content' => '<pre>a    b</pre>' ), 'App' );
+		$open = wp_admin_app_get_open_proposal( get_post( $id ) );
+		$this->assertSame( array( '', true ), array( $open['changes'][0]['diff'], $open['changes'][0]['hasSpaces'] ) );
+	}
+
 	public function test_only_who_can_decide_gets_it() {
 		$ids = $this->propose( 2 );
 		$this->assertSameSets( $ids, array_keys( wp_admin_app_get_change_summaries( $ids ) ) );

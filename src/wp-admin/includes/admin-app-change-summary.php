@@ -75,13 +75,13 @@ function wp_admin_app_summarize_change( $fields ) {
 				'words'    => __( 'A large change' ),
 			);
 		}
-		$from     = _wp_admin_app_get_texts( $lines[0] );
-		$to       = _wp_admin_app_get_texts( $lines[1] );
-		$is_text  = $from !== $to;
-		$old      = $is_text ? array_merge( $old, array_values( array_diff( $from, $to ) ) ) : $old;
-		$new      = $is_text ? array_merge( $new, array_values( array_diff( $to, $from ) ) ) : $new;
-		$count    = max( substr_count( implode( $lines[0] ), '<img' ), substr_count( implode( $lines[1] ), '<img' ) );
-		$images  += $count;
+		$from    = _wp_admin_app_get_texts( $lines[0] );
+		$to      = _wp_admin_app_get_texts( $lines[1] );
+		$is_text = $from !== $to;
+		$old     = $is_text ? array_merge( $old, array_values( array_diff( $from, $to ) ) ) : $old;
+		$new     = $is_text ? array_merge( $new, array_values( array_diff( $to, $from ) ) ) : $new;
+		$count   = max( substr_count( implode( $lines[0] ), '<img' ), substr_count( implode( $lines[1] ), '<img' ) );
+		$images += $count;
 		// Tags in the same line, such as the address of a link next to a word that changes.
 		$is_other = ! $is_text || ( count( $from ) === count( $to ) && _wp_admin_app_get_tags( $lines[0] ) !== _wp_admin_app_get_tags( $lines[1] ) );
 		$others  += $is_other && ! $count ? 1 : 0;
@@ -142,6 +142,27 @@ function _wp_admin_app_get_changed_lines( $old, $new ) {
 	$from = explode( "\n", $from );
 	$to   = explode( "\n", $to );
 	return array( array_diff( $from, $to ), array_diff( $to, $from ) );
+}
+
+/**
+ * Says whether spaces change in lines that are the same otherwise. They count in code, for example.
+ *
+ * @param string $old The old text.
+ * @param string $new The new text.
+ * @return bool Whether they do.
+ */
+function wp_admin_app_has_changed_spaces( $old, $new ) {
+	if ( $old === $new ) {
+		return false;
+	}
+	if ( normalize_whitespace( $old ) === normalize_whitespace( $new ) ) {
+		return true;
+	}
+	$old  = explode( "\n", $old );
+	$new  = explode( "\n", $new );
+	$from = array_map( 'normalize_whitespace', array_diff( $old, $new ) );
+	$to   = array_map( 'normalize_whitespace', array_diff( $new, $old ) );
+	return array() !== array_filter( array_intersect( $to, $from ), 'strlen' );
 }
 
 /**

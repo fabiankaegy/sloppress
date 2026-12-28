@@ -111,6 +111,13 @@
 	}
 }
 
+/* What the text can not show. */
+.admin-app__change-spaces {
+	margin: 0;
+	color: var(--wpds-color-foreground-content-neutral);
+	font: var(--wp-admin-text-body);
+}
+
 /* It is markup, so it does not look like the text. */
 .admin-app__change-code {
 	display: grid;

@@ -282,7 +282,7 @@ function wp_admin_app_get_done_changes() {
 			$rows[ $last ]['state']  = implode( ' ', array_unique( array_filter( array( $rows[ $last ]['state'], $notes ) ) ) );
 			continue;
 		}
-		$last                   = $change['count'] ? $change['id'] : $last;
+		$last                  = $change['count'] ? $change['id'] : $last;
 		$rows[ $change['id'] ] = wp_admin_app_get_change_row(
 			array(
 				'id'    => 'change:' . $change['id'],
@@ -403,11 +403,14 @@ function wp_admin_app_get_open_proposal( $proposal ) {
 		foreach ( array_intersect_key( $labels, $changes['fields'] ) as $name => $label ) {
 			$field = $changes['fields'][ $name ];
 			$diff  = wp_text_diff( $field[ $from ], $field[ $to ], array( 'show_split_view' => true ) );
-			if ( $diff ) {
+			// The table ignores spaces, so without this, nobody would know that they change.
+			$has_spaces = wp_admin_app_has_changed_spaces( $field[ $from ], $field[ $to ] );
+			if ( $diff || $has_spaces ) {
 				$fields[] = array(
-					'id'   => $name,
-					'name' => $label,
-					'diff' => $diff,
+					'id'        => $name,
+					'name'      => $label,
+					'diff'      => (string) $diff,
+					'hasSpaces' => $has_spaces,
 				);
 			}
 		}

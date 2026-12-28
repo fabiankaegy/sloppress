@@ -46,7 +46,10 @@ export interface Change {
 export interface FieldDiff {
 	id: string;
 	name: string;
+	/** Empty when only spaces change. */
 	diff: string;
+	/** Whether spaces change, which the table does not show. */
+	hasSpaces: boolean;
 }
 
 export interface OpenProposal {

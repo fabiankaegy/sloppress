@@ -106,6 +106,13 @@ function Field( { field, hasName }: { field: FieldDiff; hasName: boolean } ) {
 					) )
 				)
 			) }
+			{ field.hasSpaces && (
+				<p className="admin-app__change-spaces">
+					{ field.diff
+						? __( 'Spaces change, too.' )
+						: __( 'Only spaces change.' ) }
+				</p>
+			) }
 		</section>
 	);
 }
