@@ -33,8 +33,9 @@ interface Char {
 
 /** Tags that only say what kind of text it is, as WordPress writes them. Everything else is worth a look. */
 const PLAIN_TAGS = [
-	/^<\/?(?:p|h[1-6]|ul|ol|li|strong|em|b|i|br|blockquote|cite)(?: class="(?:wp-[\w-]+ ?)+")?\s*\/?>$/i,
-	/^<!-- \/?wp:[a-z][\w/-]* \/?-->$/,
+	/^<\/?(?:p|h[1-6]|ul|ol|li|strong|em|b|i|br|blockquote|cite)(?: class="wp-block-(?:heading|list|quote)")?\s*\/?>$/i,
+	// Only blocks that are nothing but text. Any other one shows more, or does something.
+	/^<!-- \/?wp:(?:paragraph|heading|list|list-item|quote) -->$/,
 ];
 
 /** Reads the markup of one version from its start to its end, because a tag can have several lines. */
@@ -257,9 +258,15 @@ export function getReadableLines( html: string ): ReadableLine[] {
 				getParts( chars.filter( ( { isMarkup } ) => ! isMarkup ) )
 			);
 			const hasText = parts.some( ( { text } ) => text.trim() );
+			const isTextChanged = parts.some(
+				( { type, text } ) => type !== 'same' && !! text.trim()
+			);
 			const hasCode = chars.some(
 				( { type, isMarkup, isNotable } ) =>
-					type !== 'same' && isMarkup && isNotable
+					type !== 'same' &&
+					// Around a text that stays the same, every tag counts, such as when a heading becomes a paragraph.
+					isMarkup &&
+					( isNotable || ( hasText && ! isTextChanged ) )
 			);
 			if ( ! hasText && ! hasCode ) {
 				return [];
@@ -276,12 +283,7 @@ export function getReadableLines( html: string ): ReadableLine[] {
 					kind,
 					parts: hasText ? parts : [],
 					code: hasCode ? getParts( chars ) : [],
-					isChanged:
-						hasCode ||
-						parts.some(
-							( { type, text } ) =>
-								type !== 'same' && !! text.trim()
-						),
+					isChanged: hasCode || isTextChanged,
 				},
 			];
 		}

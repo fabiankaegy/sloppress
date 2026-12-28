@@ -30,6 +30,23 @@ describe( 'ChangedText', () => {
 		);
 	} );
 
+	it( 'shows signs that nobody sees, and keeps the joiners of a language', () => {
+		render(
+			<ChangedText
+				parts={ [
+					{ type: 'old', text: 'می\u200cخواهم 👩\u200d🎨' },
+					{ type: 'new', text: 'pay.ex\u200bam\u200dple \u202eabc' },
+				] }
+			/>
+		);
+		expect( screen.getByRole( 'deletion' ) ).toHaveTextContent(
+			/می‌خواهم 👩‍🎨/
+		);
+		expect( screen.getByRole( 'insertion' ) ).toHaveTextContent(
+			/pay\.ex\[U\+200B\]am\[U\+200D\]ple \[U\+202E\]abc/
+		);
+	} );
+
 	it( 'reads as before or after the change', () => {
 		expect( getPlainText( PARTS, 'before' ) ).toBe( 'It costs €28.' );
 		expect( getPlainText( PARTS ) ).toBe( 'It costs <b>€32</b>.' );

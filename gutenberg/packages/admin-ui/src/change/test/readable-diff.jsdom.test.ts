@@ -99,6 +99,42 @@ describe( 'getReadableLines', () => {
 		expect( block.code.at( -1 )!.text ).toContain( '"align":"full"' );
 	} );
 
+	it.each( [
+		[ 'a block of a plugin', null, '<!-- wp:acme/newsletter-signup /-->' ],
+		[ 'a block of WordPress', null, '<!-- wp:loginout /-->' ],
+		[ 'a block that is gone', '<!-- wp:post-content /-->', null ],
+		[
+			'another kind of block',
+			'<!-- wp:paragraph -->',
+			'<!-- wp:html -->',
+		],
+		[
+			'a block next to a text',
+			'<p>Hello</p>',
+			'<p>Hello</p>[ins]<!-- wp:acme/x /-->[/ins]',
+		],
+		[
+			'a class that can hide a text',
+			'<p>Hello</p>',
+			'<p[ins] class="wp-hidden-text"[/ins]>Hello</p>',
+		],
+		[
+			'an empty text with a class',
+			null,
+			'<p class="wp-hidden-text"></p>',
+		],
+		[
+			'a heading that becomes a text',
+			'<[del]h2[/del]>Prices</[del]h2[/del]>',
+			'<[ins]p[/ins]>Prices</[ins]p[/ins]>',
+		],
+	] )( 'does not hide %s', ( _, from, to ) => {
+		const lines = getReadableLines( table( [ from, to ] ) );
+		expect( lines ).toHaveLength( 1 );
+		expect( lines[ 0 ].isChanged ).toBe( true );
+		expect( lines[ 0 ].code.length ).toBeGreaterThan( 0 );
+	} );
+
 	it( 'reads a tag with several lines, and one that looks like a tag', () => {
 		const lines = getReadableLines(
 			table(
