@@ -31,7 +31,7 @@ import {
 } from './hooks';
 import type { NoteId } from './utils/types';
 import PostTypeSupportCheck from '../post-type-support-check';
-import { CanvasMargin } from '../visual-editor/canvas-margin';
+import { CanvasMargin, FULL_TIER } from '../visual-editor/canvas-margin';
 import { unlock } from '../../lock-unlock';
 
 function NotesSidebar( {
@@ -56,20 +56,30 @@ function NotesSidebar( {
 			),
 		};
 	}, [] );
-	const { notesDisplayMode, selectedNoteId, isAllNotesSidebarOpen } =
-		useSelect( ( select ) => {
-			const { get } = select( preferencesStore );
-			return {
-				notesDisplayMode: get( 'core', 'notesDisplayMode' ),
-				selectedNoteId: unlock(
-					select( editorStore )
-				).getSelectedNote(),
-				isAllNotesSidebarOpen:
-					select( interfaceStore ).getActiveComplementaryArea(
-						'core'
-					) === ALL_NOTES_SIDEBAR,
-			};
-		}, [] );
+	const {
+		notesDisplayMode,
+		selectedNoteId,
+		isAllNotesSidebarOpen,
+		isCanvasMarginCompact,
+	} = useSelect( ( select ) => {
+		const { get } = select( preferencesStore );
+		const { getSelectedNote, getPhysicalCanvasWidth } = unlock(
+			select( editorStore )
+		);
+		const canvasWidth = getPhysicalCanvasWidth();
+		return {
+			notesDisplayMode: get( 'core', 'notesDisplayMode' ),
+			selectedNoteId: getSelectedNote(),
+			// The canvas margin only has room for minimized notes.
+			isCanvasMarginCompact:
+				canvasWidth !== undefined &&
+				canvasWidth < FULL_TIER.minCanvasWidth,
+			isAllNotesSidebarOpen:
+				select( interfaceStore ).getActiveComplementaryArea(
+					'core'
+				) === ALL_NOTES_SIDEBAR,
+		};
+	}, [] );
 	// A new note is saved in its block.
 	const isLocked = useSelect(
 		( select ) => select( editorStore ).isPostContentLocked(),
@@ -109,6 +119,8 @@ function NotesSidebar( {
 	// "All notes" lists the same threads, so floating notes yield to it.
 	const showFloatingNotes =
 		hasFloatingNotes && ! areNotesHidden && ! isAllNotesSidebarOpen;
+	const areNotesMinimized =
+		notesDisplayMode === 'minimized' || isCanvasMarginCompact;
 
 	function focusNote( {
 		targetClientIds,
@@ -225,7 +237,7 @@ function NotesSidebar( {
 						role="region"
 						aria-label={ __( 'Notes' ) }
 						className={ clsx( 'editor-collab-sidebar-overlay', {
-							'is-minimized': notesDisplayMode === 'minimized',
+							'is-minimized': areNotesMinimized,
 						} ) }
 					>
 						<NoteDraftsContext.Provider value={ drafts }>
@@ -233,6 +245,7 @@ function NotesSidebar( {
 								notes={ unresolvedNotes }
 								sidebarRef={ sidebarRef }
 								isFloating
+								isMinimized={ areNotesMinimized }
 							/>
 						</NoteDraftsContext.Provider>
 					</div>

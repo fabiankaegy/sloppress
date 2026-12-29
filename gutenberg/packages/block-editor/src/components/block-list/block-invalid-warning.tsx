@@ -49,7 +49,7 @@ export default function BlockInvalidWarning( {
 	);
 	const { canInsertBlockType, getBlockName, getBlockRootClientId } =
 		useSelect( blockEditorStore );
-	const { replaceBlock } = useDispatch( blockEditorStore );
+	const { replaceBlock, updateBlock } = useDispatch( blockEditorStore );
 
 	const [ compare, setCompare ] = useState( false );
 	const onCompareClose = useCallback( () => setCompare( false ), [] );
@@ -84,12 +84,13 @@ export default function BlockInvalidWarning( {
 				replaceBlock( block.clientId, newBlocks ?? blocks );
 			},
 			toRecoveredBlock() {
-				const recoveredBlock = createBlock(
-					block.name,
-					block.attributes,
-					block.innerBlocks
-				);
-				return replaceBlock( block.clientId, recoveredBlock );
+				// Unlike replacing the block, this works when a template
+				// lock prevents insertion. Without its invalid source, the
+				// block keeps later edits if it becomes invalid again.
+				return updateBlock( block.clientId, {
+					isValid: true,
+					__unstableBlockSource: undefined,
+				} );
 			},
 		} ),
 		[
@@ -98,6 +99,7 @@ export default function BlockInvalidWarning( {
 			canInsertBlockType,
 			getBlockName,
 			getBlockRootClientId,
+			updateBlock,
 		]
 	);
 
