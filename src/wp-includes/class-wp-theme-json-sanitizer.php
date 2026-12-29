@@ -38,6 +38,7 @@ class WP_Theme_JSON_Sanitizer {
 	 * @since 6.6.0 Updated schema to allow extended block style variations.
 	 * @since 7.1.1 Updated schema to allow responsive breakpoint states and pseudo-selectors
 	 *              at the top level of `styles` for block style variation partials.
+	 * @since 7.3.0 Moved from `WP_Theme_JSON`.
 	 *
 	 * @param array $input               Structure to sanitize.
 	 * @param array $valid_block_names   List of valid block names.
@@ -49,7 +50,7 @@ class WP_Theme_JSON_Sanitizer {
 		$output = array();
 
 		if ( ! is_array( $input ) ) {
-			static::add_diagnostic( 'theme_json_expected_object', array() );
+			self::add_diagnostic( 'theme_json_expected_object', array() );
 			return $output;
 		}
 
@@ -60,7 +61,7 @@ class WP_Theme_JSON_Sanitizer {
 			foreach ( array_keys( array_diff_key( $input, $output ) ) as $key ) {
 				// `$schema` is an editor hint, not a setting. Dropping it is expected.
 				if ( '$schema' !== $key ) {
-					static::add_diagnostic( 'theme_json_unknown_key', array( $key ) );
+					self::add_diagnostic( 'theme_json_unknown_key', array( $key ) );
 				}
 			}
 			// The schema built below only contains registered names. Report unregistered names first, so remove_keys_not_in_schema() does not report them as unknown keys.
@@ -227,7 +228,7 @@ class WP_Theme_JSON_Sanitizer {
 		$schema['styles']['elements']                     = $schema_styles_elements;
 		$schema['settings']                               = WP_Theme_JSON::VALID_SETTINGS;
 		$schema['settings']['blocks']                     = $schema_settings_blocks;
-		$schema['settings']['typography']['fontFamilies'] = static::schema_in_root_and_per_origin( WP_Theme_JSON::FONT_FAMILY_SCHEMA );
+		$schema['settings']['typography']['fontFamilies'] = self::schema_in_root_and_per_origin( WP_Theme_JSON::FONT_FAMILY_SCHEMA );
 		unset( $schema['styles']['transform'] );
 
 		/*
@@ -279,7 +280,7 @@ class WP_Theme_JSON_Sanitizer {
 			}
 
 			if ( ! is_array( $input[ $subtree ] ) ) {
-				static::add_diagnostic( 'theme_json_expected_object', array( $subtree ) );
+				self::add_diagnostic( 'theme_json_expected_object', array( $subtree ) );
 				unset( $output[ $subtree ] );
 				continue;
 			}
@@ -289,7 +290,7 @@ class WP_Theme_JSON_Sanitizer {
 				$schema[ $subtree ]['viewport'] += array_fill_keys( array_filter( array_keys( $input[ $subtree ]['viewport'] ), array( 'WP_Viewport_Sizes', 'is_name' ) ), null );
 			}
 
-			$result = static::remove_keys_not_in_schema( $input[ $subtree ], $schema[ $subtree ], array( $subtree ) );
+			$result = self::remove_keys_not_in_schema( $input[ $subtree ], $schema[ $subtree ], array( $subtree ) );
 
 			if ( 'settings' === $subtree && array_key_exists( 'viewport', $input[ $subtree ] ) ) {
 				$result['viewport'] = self::sanitize_viewport_settings( $input[ $subtree ]['viewport'] );
@@ -301,7 +302,7 @@ class WP_Theme_JSON_Sanitizer {
 					ksort( $given );
 					ksort( $kept );
 					if ( $kept !== $given ) {
-						static::add_diagnostic( 'theme_json_invalid_viewport', array( 'settings', 'viewport' ) );
+						self::add_diagnostic( 'theme_json_invalid_viewport', array( 'settings', 'viewport' ) );
 					}
 				}
 			}
@@ -386,11 +387,11 @@ class WP_Theme_JSON_Sanitizer {
 
 		foreach ( $items as $index => $item ) {
 			if ( ! is_array( $item ) ) {
-				static::add_diagnostic( 'theme_json_expected_object', array_merge( array( 'settings' ), $path, null === $origin ? array() : array( $origin ), array( $index ) ) );
+				self::add_diagnostic( 'theme_json_expected_object', array_merge( array( 'settings' ), $path, null === $origin ? array() : array( $origin ), array( $index ) ) );
 				continue;
 			}
 			if ( isset( $item['slug'] ) && ! is_scalar( $item['slug'] ) ) {
-				static::add_diagnostic( 'theme_json_expected_scalar', array_merge( array( 'settings' ), $path, null === $origin ? array() : array( $origin ), array( $index, 'slug' ) ) );
+				self::add_diagnostic( 'theme_json_expected_scalar', array_merge( array( 'settings' ), $path, null === $origin ? array() : array( $origin ), array( $index, 'slug' ) ) );
 				continue;
 			}
 			$valid[] = $item;
@@ -406,7 +407,7 @@ class WP_Theme_JSON_Sanitizer {
 	 *
 	 * @since 5.8.0
 	 * @since 7.0.0 Added type validation for boolean values.
-	 * @since 7.3.0 Added the `$path` parameter.
+	 * @since 7.3.0 Moved from `WP_Theme_JSON` and added the `$path` parameter.
 	 *
 	 * @param array $tree   Input to process.
 	 * @param array $schema Schema to adhere to.
@@ -425,7 +426,7 @@ class WP_Theme_JSON_Sanitizer {
 			if ( ! array_key_exists( $key, $schema ) ) {
 				// report_unregistered_names() has already reported unregistered block and block style variation names at this path.
 				if ( null !== self::$diagnostics && ! in_array( $key_path, array_column( self::$diagnostics, 'path' ), true ) ) {
-					static::add_diagnostic( 'theme_json_unknown_key', $key_path );
+					self::add_diagnostic( 'theme_json_unknown_key', $key_path );
 				}
 				unset( $tree[ $key ] );
 				continue;
@@ -435,7 +436,7 @@ class WP_Theme_JSON_Sanitizer {
 			if ( is_bool( $schema[ $key ] ) ) {
 				// Schema expects a boolean value - validate the input matches.
 				if ( ! is_bool( $value ) ) {
-					static::add_diagnostic( 'theme_json_expected_boolean', $key_path );
+					self::add_diagnostic( 'theme_json_expected_boolean', $key_path );
 					unset( $tree[ $key ] );
 					continue;
 				}
@@ -445,7 +446,7 @@ class WP_Theme_JSON_Sanitizer {
 
 			if ( is_array( $schema[ $key ] ) ) {
 				if ( ! is_array( $value ) ) {
-					static::add_diagnostic( 'theme_json_expected_object', $key_path );
+					self::add_diagnostic( 'theme_json_expected_object', $key_path );
 					unset( $tree[ $key ] );
 				} elseif ( wp_is_numeric_array( $value ) ) {
 					// If indexed, process each item in the array.
@@ -474,6 +475,7 @@ class WP_Theme_JSON_Sanitizer {
 	 * Return the input schema at the root and per origin.
 	 *
 	 * @since 6.5.0
+	 * @since 7.3.0 Moved from `WP_Theme_JSON`.
 	 *
 	 * @param array $schema The base schema.
 	 * @return array The schema at the root and per origin.
@@ -660,7 +662,7 @@ class WP_Theme_JSON_Sanitizer {
 
 			foreach ( array_keys( $input[ $subtree ]['blocks'] ) as $block_name ) {
 				if ( ! in_array( $block_name, $valid_block_names, true ) ) {
-					static::add_diagnostic( 'theme_json_unregistered_block', array( $subtree, 'blocks', $block_name ) );
+					self::add_diagnostic( 'theme_json_unregistered_block', array( $subtree, 'blocks', $block_name ) );
 					continue;
 				}
 
@@ -670,7 +672,7 @@ class WP_Theme_JSON_Sanitizer {
 
 				foreach ( array_keys( $input['styles']['blocks'][ $block_name ]['variations'] ) as $variation_name ) {
 					if ( ! in_array( $variation_name, $valid_variations[ $block_name ] ?? array(), true ) ) {
-						static::add_diagnostic( 'theme_json_unregistered_variation', array( 'styles', 'blocks', $block_name, 'variations', $variation_name ) );
+						self::add_diagnostic( 'theme_json_unregistered_variation', array( 'styles', 'blocks', $block_name, 'variations', $variation_name ) );
 					}
 				}
 			}
@@ -687,6 +689,7 @@ class WP_Theme_JSON_Sanitizer {
 	 * `mobile`, it is removed.
 	 *
 	 * @since 7.1.0
+	 * @since 7.3.0 Moved from `WP_Theme_JSON`.
 	 * @since 7.3.0 Keeps the sizes that a theme adds, see `WP_Viewport_Sizes`.
 	 *
 	 * @param mixed $viewport_settings Viewport settings from theme.json.
@@ -748,6 +751,7 @@ class WP_Theme_JSON_Sanitizer {
 	 * values are interpolated into generated media queries.
 	 *
 	 * @since 7.1.0
+	 * @since 7.3.0 Moved from `WP_Theme_JSON`.
 	 *
 	 * @param mixed $value Value to check.
 	 * @return bool Whether the value is valid.
@@ -773,6 +777,7 @@ class WP_Theme_JSON_Sanitizer {
 	 * and `rem` lengths use a 16px base for comparison.
 	 *
 	 * @since 7.1.0
+	 * @since 7.3.0 Moved from `WP_Theme_JSON`.
 	 *
 	 * @param mixed $value Viewport breakpoint size.
 	 * @return float|null Viewport breakpoint size in pixels, or null when invalid.
@@ -804,6 +809,7 @@ class WP_Theme_JSON_Sanitizer {
 	 * It is recursive and modifies the input in-place.
 	 *
 	 * @since 6.3.0
+	 * @since 7.3.0 Moved from `WP_Theme_JSON`.
 	 *
 	 * @param array $tree Input to process.
 	 * @return array The modified $tree.
@@ -828,6 +834,7 @@ class WP_Theme_JSON_Sanitizer {
 	 *
 	 * @since 6.3.0
 	 * @since 7.2.0 Preset reference slugs are kebab-cased to match the generated custom properties.
+	 * @since 7.3.0 Moved from `WP_Theme_JSON`.
 	 *
 	 * @param string $value The variable such as var:preset|color|vivid-green-cyan to convert.
 	 * @return string The converted variable.
