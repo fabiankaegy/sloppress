@@ -1926,6 +1926,8 @@ class Tests_Abilities_API_WpRegisterCoreSettingsUpdateAbility extends WP_Abiliti
 				throw new RuntimeException( 'Stopped after the offset.' );
 			}
 		);
+		// PHPUnit would make an exception of the notice for people.
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
 
 		$result = $this->update( array( 'timezone' => 'UTC+2' ) );
 

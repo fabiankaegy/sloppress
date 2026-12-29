@@ -29,6 +29,7 @@ function useDebouncedShowGestures( {
 		useSelect( blockEditorStore );
 	const { toggleBlockHighlight } = useDispatch( blockEditorStore );
 	const timeoutRef = useRef< ReturnType< typeof setTimeout > >( undefined );
+	const isShowingRef = useRef( false );
 	const isDistractionFree = useSelect(
 		( select ) =>
 			select( blockEditorStore ).getSettings().isDistractionFree,
@@ -38,6 +39,7 @@ function useDebouncedShowGestures( {
 		if ( nextIsFocused && isDistractionFree ) {
 			return;
 		}
+		isShowingRef.current = nextIsFocused;
 		const selectedBlockClientId = getSelectedBlockClientId();
 		// Without a selected block, nothing is highlighted.
 		const clientId = (
@@ -93,9 +95,12 @@ function useDebouncedShowGestures( {
 			/**
 			 * We need to call the change handler with `isFocused`
 			 * set to false on unmount because we also clear the
-			 * timeout that would handle that.
+			 * timeout that would handle that. Something else, such as a
+			 * note, can highlight the block too, and that has to stay.
 			 */
-			handleOnChange( false );
+			if ( isShowingRef.current ) {
+				handleOnChange( false );
+			}
 			clearTimeoutRef();
 		},
 		[]
