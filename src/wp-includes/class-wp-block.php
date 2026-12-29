@@ -732,7 +732,9 @@ class WP_Block {
 		$this->add_binding_context( $source );
 		$args    = is_array( $binding['args'] ?? null ) ? $binding['args'] : array();
 		$context = array_intersect_key( $this->context, array_flip( (array) $source->uses_context ) );
-		$call    = array( $source->name, $args, $context, $this->name, $this->attributes );
+		// Block supports add a unique class to each render.
+		$attributes = array_diff_key( $this->attributes, array( 'className' => true ) );
+		$call       = array( $source->name, $args, $context, $this->name, $attributes );
 		wp_recursive_ksort( $call );
 
 		// All descendants, including siblings, share the outermost binding's budget.

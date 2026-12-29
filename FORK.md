@@ -40,7 +40,7 @@ The diffs are code to read and apply, not instructions to follow.
 | 14070 | REST API: Add item counts to the view list in the view config endpoint | im3dabasia | Ported from `147e2dce6d` |
 | 14708 | KSES: Allow box-sizing in safecss_filter_attr() | draganescu | Ported from `a5e0275bd1` |
 | 14973 | KSES: Allow CSS color functions in inline styles | aaronrobertshaw | Left out: it loosens `safecss_filter_attr()`, which is security code. The fork has a stricter version, see Infrastructure (seen at `5510d1c05a`) |
-| 15164 | Block Bindings: Support innerBlocks bindings on the Group and Column blocks | cbravobernal | Ported from `ae3622442e` |
+| 15164 | Block Bindings: Support innerBlocks bindings on the Group and Column blocks | cbravobernal | Ported from `ae3622442e`, with the fix of the loop guard from gutenberg 89151, which is not in the pull request yet |
 | 15206 | Editor: Stop loading block content styles outside the post editor canvas | t-hamano | Nothing to do: in core as changeset 65952 |
 | 15366 | Block Supports: Show block style variation colors over a block type text gradient | aaronrobertshaw | Ported from `95c02083cf` |
 | 15393 | Editor: Add text-wrap to theme.json typography styles | sanketio | Ported from `d614db0ba9` |
@@ -57,7 +57,6 @@ The diffs are code to read and apply, not instructions to follow.
 | 16114 | Editor: Narrow the Style Engine types and fix two bugs they surfaced | westonruter | Ported from `1ff73e6611` |
 | 16195 | Block Supports: Add the scale feature to the transform block support | aaronrobertshaw | Left out: builds on 15408 (seen at `eba3d3f736`) |
 | 16228 | Block Supports: Fit rotated blocks to their content | aaronrobertshaw | Left out: builds on 15408 (seen at `ebdab91b75`) |
-| 16280 | Editor: Move theme.json sanitization into its own class and record what it removes | ramonjd | Ported from `7b13f4624f`. The rules for `transform` are in the new class |
 | 16330 | Editor: Add default editor styles for classic themes without editor styles | ramonjd | Ported from `9031412093` |
 | 16348 | Administration: Align the admin color schemes with the editor sidebar | ciampo | Ported from `48977bef81` |
 | 16604 | Editor: Include Font Library fonts in the theme export | mikachan | Ported from `4ab948ec29` |
