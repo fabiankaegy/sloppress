@@ -675,7 +675,7 @@ export const getBlockVariations = (
  *                 } );
  *             } }
  *          >
- *              __( 'Add a custom variation for core/embed' ) }
+ *              { __( 'Add a custom variation for core/embed' ) }
  *         </Button>
  *     );
  * };
